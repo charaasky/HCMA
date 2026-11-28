@@ -870,7 +870,8 @@ def mincut_binary_linear(D, T, nodes):
     for (u, v), (V00, V01, V10, V11) in T.items():
         i, j = idx[u], idx[v]
         A, B, C, Dk = V00, V10 - V00, V01 - V00, V11 - V10 - V01 + V00
-        assert Dk <= 0, "no submodular"
+        if Dk > 0:
+            raise ValueError(f"término no submodular en arista {u}->{v}: Dk={Dk} > 0")
         const += A
         if B + Dk >= 0:
             cap[i][Tn] += B + Dk
