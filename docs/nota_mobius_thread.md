@@ -118,29 +118,36 @@ inversion — this *explains* the thread but proves nothing new.
    oscillation of `M(x)` — and hence the Riemann Hypothesis, since `M(x) = O(x^{1/2+ε}) ⟺ RH` — has
    an energy/poset interpretation is an honest open question. We state it; we do **not** claim it.
 
-**Candidate (2), tested — negative for natural costs.** We ran the experiment for squarefree
-`n ≤ 1000` (607 numbers), computing the Boolean-lattice interaction `Δ_full` of natural costs
-`C(S) = f(∏_{p∈S} p)` with exact rationals (`mobius_decompose` + `verify_mobius`). None reproduces
-`μ(n) = (-1)^{ω(n)}` for all `n`:
+**Candidate (2), tested — negative for natural costs (sign convention corrected).** We compute
+the **standard Harsanyi dividend** `δ_S = Σ_{T⊆S} (-1)^{|S|-|T|} C(T)` (so `C(S) = Σ_{T⊆S} δ_T`) for
+natural costs `C(S) = f(∏_{p∈S} p)`, squarefree `n`, exact rationals. The closed forms are clean and
+exact (verified over all 60,793 squarefree `n ≤ 100,000`):
 
-| cost C(S) | `Δ_full == μ(n)` | why |
-|---|---|---|
-| `id` (product of primes) | 1 / 607 | driven by prime *magnitudes* |
-| `one` (≡ 1) | 0 / 607 | trivial (all `Δ = 0`) |
-| `ω` (\|S\|) | 168 / 607 | `Δ_full = 0` for `k ≥ 2`; matches only `k = 1` (n prime; 168 = π(1000)) |
-| `d` (2^\|S\|) | 303 / 607 | `Δ_full = -1` always; matches only *odd* `k` |
-| `φ` (totient) | 1 / 607 | magnitude |
-| `σ` (divisor sum) | 0 / 607 | magnitude |
+| cost C(S) | δ_full (standard) |
+|---|---|
+| `id` (product of primes) | `φ(n)` |
+| `σ` (sum of divisors) | `n` |
+| `φ` (totient) | `∏ (p − 2)` |
+| `d` (2^\|S\|) | `1` |
+| `one` (≡ 1) | `0` |
+| `ω` (\|S\|) | `[k = 1]` |
 
-The reason is structural: `μ(n)` is a *parity* (depends on `ω(n) mod 2`), while cardinality-only
-costs yield a constant `Δ_full` and magnitude costs yield a value set by the prime values, not their
-count. A cost that reproduces `(-1)^k` would have to encode the parity itself — i.e., be `μ` — which
-is circular.
+None equals `μ(n) = (-1)^{ω(n)}`: `δ_full(id) = φ(n)` and `δ_full(σ) = n` are positive magnitudes,
+`δ_full(d) = 1` is constant (matches `μ` only for *even* `k`), `δ_full(ω) = [k=1]` matches only prime
+`n`, and `δ_full(one) = 0`. A cost that reproduces `(-1)^k` for all `k` would have to encode the parity
+itself — i.e., be `μ` — which is circular.
 
-This disambiguates two objects that both go by "Möbius inversion": the **poset** Möbius function
-(where `μ(n) = (-1)^k` holds, trivially) and the **set-function** Möbius inversion (the interaction
-`Δ`), which does **not** reproduce `μ` for natural costs. Candidate (2) is therefore closed in the
-negative.
+**Sign convention (important).** `aimip_rp.mobius_decompose` inverts `g(S) = C(∅) − C(S)` (the
+*savings*), not `C`, so it returns `Δ_S = −δ_S` for non-empty `S`; its `verify_mobius` checks the
+round-trip `Σ_{T⊆S} Δ_T = C(∅) − C(S)` and is internally consistent. The table above uses the standard
+`δ`; the earlier `Δ`-based table was its negative.
+
+**Uniqueness (corrected).** The set functions whose interaction is `(-1)^{|S|}` form the family
+`C = a·1 + ε` (constant `a` on every `S ≠ ∅`, `a+1` on `∅`), not just `ε`. Under `C(∅) = 1`
+(satisfied by all six natural costs) the solution is unique (`ε`). The family is degenerate — constant
+off the empty set — so the circularity conclusion is unaffected.
+
+Candidate (2) is therefore closed in the negative.
 
 With candidate (2) closed in the negative, candidates (1) and (3) remain open. Until one of them is stated precisely and tested, the Möbius thread is a **method** (exact decomposition + mechanical verification), not a **result**.
 

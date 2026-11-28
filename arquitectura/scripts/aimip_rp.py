@@ -704,6 +704,13 @@ def _subsets(S):
 
 
 def mobius_decompose(lattice):
+    """Descompone la GANANCIA g(S) = C_∅ - C_S (no C directamente).
+
+    Devuelve Δ_S = Σ_{T⊆S} (-1)^(|S|-|T|) g(T), tal que Σ_{T⊆S} Δ_T = g(S) = C_∅ - C_S.
+    CONVENCIÓN DE SIGNO: esto NO es el dividendo de Harsanyi estándar
+    δ_S = Σ_{T⊆S} (-1)^(|S|-|T|) C(T) (que cumple C(S) = Σ_{T⊆S} δ_T); se tiene
+    Δ_S = -δ_S para S ≠ ∅ y Δ_∅ = 0. verify_mobius reconstruye g, no C.
+    """
     for S, value in lattice.items():
         if value is None:
             raise ValueError(f"MOBIUS_NOT_APPLICABLE: C_{S} infactible")
