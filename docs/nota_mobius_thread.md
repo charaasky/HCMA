@@ -118,8 +118,31 @@ inversion — this *explains* the thread but proves nothing new.
    oscillation of `M(x)` — and hence the Riemann Hypothesis, since `M(x) = O(x^{1/2+ε}) ⟺ RH` — has
    an energy/poset interpretation is an honest open question. We state it; we do **not** claim it.
 
-Until one of (1)–(3) is stated precisely and tested, the Möbius thread is a **method** (exact
-decomposition + mechanical verification), not a **result**.
+**Candidate (2), tested — negative for natural costs.** We ran the experiment for squarefree
+`n ≤ 1000` (607 numbers), computing the Boolean-lattice interaction `Δ_full` of natural costs
+`C(S) = f(∏_{p∈S} p)` with exact rationals (`mobius_decompose` + `verify_mobius`). None reproduces
+`μ(n) = (-1)^{ω(n)}` for all `n`:
+
+| cost C(S) | `Δ_full == μ(n)` | why |
+|---|---|---|
+| `id` (product of primes) | 1 / 607 | driven by prime *magnitudes* |
+| `one` (≡ 1) | 0 / 607 | trivial (all `Δ = 0`) |
+| `ω` (\|S\|) | 168 / 607 | `Δ_full = 0` for `k ≥ 2`; matches only `k = 1` (n prime; 168 = π(1000)) |
+| `d` (2^\|S\|) | 303 / 607 | `Δ_full = -1` always; matches only *odd* `k` |
+| `φ` (totient) | 1 / 607 | magnitude |
+| `σ` (divisor sum) | 0 / 607 | magnitude |
+
+The reason is structural: `μ(n)` is a *parity* (depends on `ω(n) mod 2`), while cardinality-only
+costs yield a constant `Δ_full` and magnitude costs yield a value set by the prime values, not their
+count. A cost that reproduces `(-1)^k` would have to encode the parity itself — i.e., be `μ` — which
+is circular.
+
+This disambiguates two objects that both go by "Möbius inversion": the **poset** Möbius function
+(where `μ(n) = (-1)^k` holds, trivially) and the **set-function** Möbius inversion (the interaction
+`Δ`), which does **not** reproduce `μ` for natural costs. Candidate (2) is therefore closed in the
+negative.
+
+With candidate (2) closed in the negative, candidates (1) and (3) remain open. Until one of them is stated precisely and tested, the Möbius thread is a **method** (exact decomposition + mechanical verification), not a **result**.
 
 ## References
 
