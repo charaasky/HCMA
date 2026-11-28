@@ -67,6 +67,66 @@ flowchart TD
     GW -->|"egress"| PX2["proxy - default-deny - TLS - no redirects"]
 ```
 
+## Multi-agent
+
+Multiple agents run as **proposers over a single writer**, never as multiple writers. The monitor
+keeps its one SQLite connection and one process/thread; an event loop multiplexes N agent
+connections and executes **one full operation at a time** (serialized, atomic). This is implemented
+in [`arquitectura/scripts/monitor_multiplex.py`](arquitectura/scripts/monitor_multiplex.py) and
+[`arquitectura/scripts/monitor_fachada.py`](arquitectura/scripts/monitor_fachada.py); the design
+rationale is in [`arquitectura/scripts/diseno.md`](arquitectura/scripts/diseno.md).
+
+```mermaid
+flowchart TD
+    subgraph HUM["Human / governance"]
+        DASH["dashboard / chat"]
+        GOV["governance socket - allowlist: incidents, quorum, multi-sig, deletion"]
+    end
+    subgraph MON["Monitor - single writer (1 SQLite, 1 op at a time)"]
+        LOOP["LoopMultiagente - multiplexes N peers"]
+        FAC["MonitorFachada.pedir(op, session_id)"]
+        TASKS["tareas.py - task DAG in governed memory"]
+        FAC --> TASKS
+    end
+    subgraph AG["Agents (Firecracker microVMs, UID 101)"]
+        A1["agent 1 - vsock"]
+        A2["agent 2 - vsock"]
+        A3["agent N - vsock"]
+    end
+    DASH --> LOOP
+    GOV --> LOOP
+    A1 -->|"propose / take / resolve"| LOOP
+    A2 -->|"propose / take / resolve"| LOOP
+    A3 -->|"propose / take / resolve"| LOOP
+    LOOP --> FAC
+    PX["px-motor (eBPF) - one subject per microVM"] -.-> A1
+    PX -.-> A2
+    PX -.-> A3
+```
+
+- **Single writer, many proposers**: agents read and *propose*; only the monitor writes. The
+  `LoopMultiagente` serializes peers so a read-check-write (e.g. a task claim) is atomic *because*
+  the monitor executes one op at a time — no locks, no lost updates.
+- **Monitor-assigned session identity**: agents all run as UID 101 (OS-indistinguishable), so the
+  monitor assigns an unrepeatable `session_id` (`boot-id` + monotonic counter) and injects it from
+  the `Peer`. The agent **cannot declare its own session**; it only declares `agent_id`/`modelo` in
+  the greeting, for imputation.
+- **Coordination = a task DAG, not direct messaging**: the orchestrator declares tasks with
+  `depends_on` (cycles rejected). Agents claim READY tasks atomically (`tomar_tarea`, single winner
+  per task), resolve with a `resultado_ref` + `evidencia_hash`, or fail. On disconnect the monitor
+  reclaims the session's in-flight tasks (`liberar_sesion`). Inter-agent communication is the
+  governed store (a versioned blackboard), never a hidden side channel.
+- **Governance is unchanged per agent**: `propuesta_write` still lets the agent *declare* while the
+  monitor *derives* `verified`/`authority`/`version`. Peer endorsement confers **no** authority —
+  authority comes from source + lineage, and closing a deliverable is a mechanical predicate (never
+  "agent B vouches for agent A").
+- **Isolation and fail-closed per agent**: each agent can live in its own Firecracker microVM with
+  its own vsock and its own `px-motor` subject. An agent that trips an escape incident is blocked
+  (no service) without affecting the rest.
+- **Effectful actions stay human-gated**: `pedir_egreso` requires a current human authorization
+  bound to the canonical intent hash; security-degrading actions go through quorum; human-only ops
+  live on a separate allow-listed governance socket.
+
 ## Security features
 
 ### 1. Governance and memory (trust the store, not the agent)
