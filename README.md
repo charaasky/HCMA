@@ -258,7 +258,9 @@ lives in <https://github.com/charaasky/motor-go>). **No compiled binary is commi
 installer clones and compiles it. motor-go is dual-licensed: Go detection logic **CC BY-NC-SA 4.0**,
 eBPF probes (`*.bpf.c`) **GPL-2.0**.
 
-## HCMA paper series (own work, DOI)
+## References
+
+### HCMA paper series (own work, DOI)
 
 The original research this repository implements, by Mauro Javier Silva (2026). All papers are
 published on OSF with a registered DOI.
@@ -284,7 +286,7 @@ Related OSF registrations for Paper 1 (pre-registration + retrospective E7):
 [10.17605/OSF.IO/CUYPK](https://doi.org/10.17605/OSF.IO/CUYPK),
 [10.17605/OSF.IO/2DEKZ](https://doi.org/10.17605/OSF.IO/2DEKZ).
 
-## References
+### External security research
 
 Security research referenced by HCMA's detection layers (evasion, sandbagging, unfaithful
 reasoning, calibration):
