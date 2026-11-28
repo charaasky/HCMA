@@ -258,6 +258,32 @@ lives in <https://github.com/charaasky/motor-go>). **No compiled binary is commi
 installer clones and compiles it. motor-go is dual-licensed: Go detection logic **CC BY-NC-SA 4.0**,
 eBPF probes (`*.bpf.c`) **GPL-2.0**.
 
+## HCMA paper series (own work, DOI)
+
+The original research this repository implements, by Mauro Javier Silva (2026). All papers are
+published on OSF with a registered DOI.
+
+- **Paper 1 — HCMA core architecture.** *HCMA: Hippocampal-Cortical Memory Architecture*.
+  Governed/deterministic write-path; multilingual version-drift benchmark.
+  DOI: [10.17605/OSF.IO/VQX95](https://doi.org/10.17605/OSF.IO/VQX95) · OSF: <https://osf.io/vqx95/>.
+- **Paper 2 — HCMA + ACM (agents).** Long-term governed memory for an ACM agent; version-drift
+  benchmark (N=30, 3 domains). DOI: [10.17605/OSF.IO/RDC29](https://doi.org/10.17605/OSF.IO/RDC29)
+  · OSF: <https://osf.io/rdc29/>.
+- **Paper 3 — Expert intuition / Drosophila metaphor.** Distributed encoder (DAN/MBON, Kenyon
+  sparse) as an implementation metaphor; metacognition.
+  DOI: [10.17605/OSF.IO/T92AY](https://doi.org/10.17605/OSF.IO/T92AY) · OSF: <https://osf.io/t92ay/>.
+- **Paper 4 — Temporal governance + conformal + abstention.** Native vs post-hoc governance;
+  semantic ≠ temporal dissociation. DOI: [10.17605/OSF.IO/GHVMZ](https://doi.org/10.17605/OSF.IO/GHVMZ)
+  · OSF: <https://osf.io/ghvmz/>.
+- **Paper 4 extension — Mondrian (conditional coverage).**
+  DOI: [10.17605/OSF.IO/3K5MQ](https://doi.org/10.17605/OSF.IO/3K5MQ) · OSF: <https://osf.io/3k5mq/>.
+- **Paper 5 — Composable temporal governance (BM25 + DPR).** Short note / corollary of Paper 4.
+  DOI: [10.17605/OSF.IO/5RMZ6](https://doi.org/10.17605/OSF.IO/5RMZ6) · OSF: <https://osf.io/5rmz6/>.
+
+Related OSF registrations for Paper 1 (pre-registration + retrospective E7):
+[10.17605/OSF.IO/CUYPK](https://doi.org/10.17605/OSF.IO/CUYPK),
+[10.17605/OSF.IO/2DEKZ](https://doi.org/10.17605/OSF.IO/2DEKZ).
+
 ## References
 
 Security research referenced by HCMA's detection layers (evasion, sandbagging, unfaithful
