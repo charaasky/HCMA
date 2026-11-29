@@ -2,7 +2,7 @@
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
 """
-v0.6 — núcleo verificado con capa de referencia sobre DATOS PLANOS.
+v1.0 — núcleo verificado con capa de referencia sobre DATOS PLANOS (independencia plena).
 
 Cambios respecto de v0.5:
   (1) Certificado de infactibilidad con contenido chequeable:
@@ -18,6 +18,8 @@ Cambios respecto de v0.5:
       d_star, aciclicidad de w, rechazo de bool, iteración determinista.
   (6) E1 extendido: valor chico, valor grande, asimétrico, diagonal.
   (7) necesidad ⟺ frecuencia == 1 (equivalencia explícita y testeada).
+  (8) independencia plena: la capa de referencia reconstruye `data` desde el input
+      crudo (data_from_raw) sin pasar por Instance, cerrando el último punto.
 """
 from fractions import Fraction
 from itertools import product
@@ -213,6 +215,28 @@ class Instance:
 # --------------------------------------------------------------------------
 # Capa de referencia: datos planos, sin métodos de Instance
 # --------------------------------------------------------------------------
+def data_from_raw(raw):
+    """Reconstrucción INDEPENDIENTE del snapshot plano `data` desde el input crudo.
+
+    No pasa por Instance.__init__ ni Instance.to_data(): es la vía paralela de la
+    capa de referencia. Un bug de normalización del constructor de producción no
+    es invisible para el verificador. `raw` es el dict de entrada (n_nodes, states,
+    D, c, w, adm, cost_function, admissibility, d_star, forbidden).
+    """
+    states = list(raw['states'])
+    return {
+        'n': raw['n_nodes'], 'k': len(states), 'states': states,
+        'D': [list(r) for r in raw['D']],
+        'c': dict(raw['c']),
+        'w': dict(raw['w']),
+        'adm': {e: dict(m) for e, m in raw['adm'].items()},
+        'cost_function': raw['cost_function'],
+        'admissibility': raw['admissibility'],
+        'd_star': dict(raw['d_star']) if raw.get('d_star') is not None else None,
+        'forbidden': frozenset(raw.get('forbidden', ())),
+    }
+
+
 def ref_violation(data, s):
     """Primera restricción violada, o None. Contenido chequeable."""
     for (u, v) in data['w']:
@@ -507,12 +531,12 @@ def classify_necessity(inst, u, v, a, b):
             'ablated_cost': ab_sol.cost, 'infeasibility_certificate': None}
 
 
-def verify_necessity(inst, u, v, a, b, result):
-    """Independiente: datos planos + ablate_reference + enumerate_exact_reference."""
+def verify_necessity(data, u, v, a, b, result):
+    """Independiente: recibe `data` plano (desde data_from_raw), no Instance.
+    Usa ablate_reference + enumerate_exact_reference."""
     st = result.get('status')
     if st not in VALID_NECESSITY_STATUSES:
         return [f"estado desconocido: {st}"]
-    data = inst.to_data()
     orig = enumerate_exact_reference(data)
     if st == 'NOT_APPLICABLE':
         return [] if orig.status != 'OPTIMAL' else ["NOT_APPLICABLE pero original factible"]
@@ -558,9 +582,8 @@ def verify_necessity(inst, u, v, a, b, result):
     return errs
 
 
-def verify_optimal_solution(inst, sol):
+def verify_optimal_solution(data, sol):
     errs = []
-    data = inst.to_data()
     for s in sol.all_optima:
         if not reference_is_feasible(data, s):
             errs.append(f"infactible: {s}")
@@ -882,25 +905,47 @@ def mincut_binary_linear(D, T, nodes):
 # ===========================================================================
 # Suite v0.6
 # ===========================================================================
-def _inst(D, c, w, adm=None, **kw):
+def _raw(D, c, w, adm=None, cost_function='direct', admissibility='restricted', d_star=None, forbidden=()):
     k = len(D[0])
     if adm is None:
         adm = {e: {(a, b): True for a in range(k) for b in range(k)} for e in w}
-    return Instance(len(D), [f'S{i}' for i in range(k)], D, c, w, adm, **kw)
+    return {
+        'n_nodes': len(D), 'states': [f'S{i}' for i in range(k)],
+        'D': [list(r) for r in D], 'c': dict(c), 'w': dict(w),
+        'adm': {e: dict(m) for e, m in adm.items()},
+        'cost_function': cost_function, 'admissibility': admissibility,
+        'd_star': dict(d_star) if d_star is not None else None,
+        'forbidden': tuple(forbidden),
+    }
+
+
+def _inst_from_raw(raw):
+    return Instance(raw['n_nodes'], raw['states'], raw['D'], raw['c'], raw['w'], raw['adm'],
+                    raw['cost_function'], raw['admissibility'], raw['d_star'], raw['forbidden'])
+
+
+def _inst(D, c, w, adm=None, **kw):
+    return _inst_from_raw(_raw(D, c, w, adm, **kw))
+
+
+def _mk(D, c, w, adm=None, **kw):
+    """Fixture: devuelve (raw, inst) para ejercitar la vía independiente."""
+    raw = _raw(D, c, w, adm, **kw)
+    return raw, _inst_from_raw(raw)
 
 
 def test_multiple_optima_partial_necessity():
     D = [[Fraction(0), Fraction(0)], [Fraction(0), Fraction(10)], [Fraction(0), Fraction(10)]]
     c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
     w = {(0, 1): Fraction(1), (1, 2): Fraction(1)}
-    inst = _inst(D, c, w, cost_function='direct', admissibility='universal')
+    raw, inst = _mk(D, c, w, cost_function='direct', admissibility='universal')
     orig = enumerate_exact(inst)
     assert orig.cost == 0 and set(orig.all_optima) == {(0, 0, 0), (1, 0, 0)}
-    assert not verify_optimal_solution(inst, orig)
+    assert not verify_optimal_solution(data_from_raw(raw), orig)
     for (a, b), wit in (((1, 0), (0, 0, 0)), ((0, 0), (1, 0, 0))):
         r = classify_necessity(inst, 0, 1, a, b)
         assert r['status'] == 'ABLATION_NO_INCREASE' and r['witness'] == wit
-        assert not verify_necessity(inst, 0, 1, a, b, r)
+        assert not verify_necessity(data_from_raw(raw), 0, 1, a, b, r)
         pf = presence_and_frequency(inst, orig, 0, 1, a, b)
         assert pf['presence'] and pf['frequency'] == Fraction(1, 2)
         # (7) la equivalencia, explícita:
@@ -912,19 +957,19 @@ def test_global_necessity_and_certificate():
     c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
     w = {(0, 1): Fraction(1)}
     adm = {(0, 1): {(0, 0): True, (0, 1): False, (1, 0): False, (1, 1): False}}
-    inst = _inst(D, c, w, adm)
+    raw, inst = _mk(D, c, w, adm)
     r = classify_necessity(inst, 0, 1, 0, 0)
     assert r['status'] == 'GLOBAL_FEASIBILITY_NECESSITY'
     cert = r['infeasibility_certificate']
     assert cert['proof_type'] == 'ARC_CONSISTENCY'
-    assert not verify_necessity(inst, 0, 1, 0, 0, r)
+    assert not verify_necessity(data_from_raw(raw), 0, 1, 0, 0, r)
     # (1) certificado viejo, auto-declarado: rechazado
     fake = {'proof_type': 'EXHAUSTIVE_ENUMERATION', 'assignment_space_size': 4,
             'assignments_checked': 4, 'feasible_assignments_found': 0}
-    assert verify_necessity(inst, 0, 1, 0, 0, dict(r, infeasibility_certificate=fake))
+    assert verify_necessity(data_from_raw(raw), 0, 1, 0, 0, dict(r, infeasibility_certificate=fake))
     # traza mutilada: detectada
     broken = dict(cert, steps=cert['steps'][:-1])
-    assert verify_necessity(inst, 0, 1, 0, 0, dict(r, infeasibility_certificate=broken))
+    assert verify_necessity(data_from_raw(raw), 0, 1, 0, 0, dict(r, infeasibility_certificate=broken))
 
 
 def test_ablation_independence():
@@ -934,12 +979,12 @@ def test_ablation_independence():
     c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
     w = {(0, 1): Fraction(1)}
     adm = {(0, 1): {(0, 0): True, (0, 1): False, (1, 0): False, (1, 1): False}}
-    inst = _inst(D, c, w, adm)
+    raw, inst = _mk(D, c, w, adm)
     good = ablate
     try:
         ablate = lambda i, u, v, a, b: i          # bug simulado: no ablaciona
         r = classify_necessity(inst, 0, 1, 0, 0)
-        assert verify_necessity(inst, 0, 1, 0, 0, r), "el verificador no detectó ablate roto"
+        assert verify_necessity(data_from_raw(raw), 0, 1, 0, 0, r), "el verificador no detectó ablate roto"
     finally:
         ablate = good
 
@@ -979,10 +1024,10 @@ def test_unreachable_is_infeasible():
     c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
     ds = {(a, b): (None if a != b else Fraction(0)) for a in range(2) for b in range(2)}
     w = {(0, 1): Fraction(1)}
-    inst = _inst(D, c, w, cost_function='closure', admissibility='universal', d_star=ds)
+    raw, inst = _mk(D, c, w, cost_function='closure', admissibility='universal', d_star=ds)
     sol = enumerate_exact(inst)
     assert sol.status == 'OPTIMAL' and set(sol.all_optima) == {(0, 0), (1, 1)}
-    assert not verify_optimal_solution(inst, sol)               # (4) no crashea
+    assert not verify_optimal_solution(data_from_raw(raw), sol)               # (4) no crashea
 
 
 def test_validation_rejects():
@@ -1127,10 +1172,32 @@ def test_b01_mincut():
     assert best_asym == mc_asym == Fraction(1)
 
 
+def test_full_independence():
+    """(8) el verificador NO depende de Instance.to_data: usa data_from_raw(raw)."""
+    D = [[Fraction(0)] * 2 for _ in range(2)]
+    c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
+    w = {(0, 1): Fraction(1)}
+    raw, inst = _mk(D, c, w)
+    sol = enumerate_exact(inst)
+    r = classify_necessity(inst, 0, 1, 0, 0)
+
+    original_to_data = Instance.to_data
+
+    def _broken_to_data(self):
+        raise RuntimeError("to_data corrupto: el verificador no debería depender de él")
+
+    try:
+        Instance.to_data = _broken_to_data
+        assert not verify_optimal_solution(data_from_raw(raw), sol)
+        assert not verify_necessity(data_from_raw(raw), 0, 1, 0, 0, r)
+    finally:
+        Instance.to_data = original_to_data
+
+
 if __name__ == '__main__':
     tests = [(name, fn) for name, fn in sorted(list(globals().items()))
              if name.startswith('test_') and callable(fn)]
     for name, fn in tests:
         fn()
         print(f"OK  {name}")
-    print(f"AIMIP-RP v0.6 — suite completa ({len(tests)} tests) sin errores.")
+    print(f"AIMIP-RP v1.0 — suite completa ({len(tests)} tests) sin errores.")
