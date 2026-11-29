@@ -34,7 +34,6 @@ def _mk():
 
 PASS = 0
 FAIL = 0
-KNOWN = 0
 
 
 def check(name, cond, detail=""):
@@ -46,16 +45,6 @@ def check(name, cond, detail=""):
         FAIL += 1
         print(f"  ❌ {name}  {detail}")
     return cond
-
-
-def known(name, cond, detail=""):
-    global KNOWN, FAIL
-    if cond:
-        FAIL += 1
-        print(f"  ❌ {name}  [XPASS: defecto corregido — sacar la marca xfail] {detail}")
-    else:
-        KNOWN += 1
-        print(f"  ⚠️ {name}  [XFAIL] {detail}")
 
 
 # 1. cuantizar usa la serie motor-run y para a tiempo
@@ -70,17 +59,22 @@ piezas_95, C_95, err_95, ok_95 = selector_componentes.cuantizar(95)
 check("1c. 95uF se arma exacto [80,15] (no [100])",
       piezas_95 == [80, 15] and ok_95, f"piezas={piezas_95} err={err_95:.4f}")
 
-# 1d/1e. Defectos ABIERTOS de la misma clase que 1c (barrido exhaustivo 0.1 uF, 50-842 uF).
-#   strict-xfail: `cond` es el comportamiento CORRECTO; mientras el defecto exista queda como
-#   XFAIL (no rompe el verde); si se corrige, XPASS falla para forzar a sacar la marca.
+# 1d..1h. Suite de regresión del objetivo lexicográfico (banda -> min piezas; sino min error).
+piezas_96, C_96, err_96, ok_96 = selector_componentes.cuantizar(96)
+check("1d. 96uF -> [100] (1 pieza, 4.17%, en banda: min piezas > min error)",
+      piezas_96 == [100] and ok_96, f"piezas={piezas_96} err={err_96:.4f}")
 piezas_99, C_99, err_99, ok_99 = selector_componentes.cuantizar(99)
-known("1d. cuantizar(99) debe dar 1 pieza [100] (mismo error que [80,20])",
-      len(piezas_99) == 1,
-      f"hoy: piezas={piezas_99}={C_99} err={err_99:.4f}")
+check("1e. 99uF -> [100] (1 pieza, mismo error que [80,20])",
+      piezas_99 == [100] and ok_99, f"piezas={piezas_99} err={err_99:.4f}")
 piezas_190, C_190, err_190, ok_190 = selector_componentes.cuantizar(190)
-known("1e. cuantizar(190) debe dar [100,80,10] (en banda, 0%)",
-      piezas_190 == [100, 80, 10],
-      f"hoy: piezas={piezas_190}={C_190} err={err_190:.4f} ok={ok_190}")
+check("1f. 190uF -> [100,80,10] (en banda, 0%: bug corregido)",
+      piezas_190 == [100, 80, 10] and ok_190, f"piezas={piezas_190} err={err_190:.4f}")
+piezas_7, C_7, err_7, ok_7 = selector_componentes.cuantizar(7)
+check("1g. 7uF -> [5] (piso de resolución: sin banda -> min error, no [5×8])",
+      piezas_7 == [5], f"piezas={piezas_7} err={err_7:.4f}")
+piezas_1000, C_1000, err_1000, ok_1000 = selector_componentes.cuantizar(1000)
+check("1h. 1000uF -> [100×8] (techo estructural: sin banda -> min error)",
+      piezas_1000 == [100] * 8 and not ok_1000, f"piezas={piezas_1000} err={err_1000:.4f}")
 
 # 2. la serie motor-run es la correcta (no E24 de resistores)
 check("2. 100uF es el máximo de la serie motor-run (no hay 328.8 directo)",
@@ -104,5 +98,5 @@ check("4a. la pieza 22uF NO está en la serie motor-run (era un error de E24)",
 check("4b. la pieza 330uF no existe; se arma en paralelo",
       330.0 not in selector_componentes.SERIE_MOTOR_RUN_UF)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL / {KNOWN} XFAIL")
+print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

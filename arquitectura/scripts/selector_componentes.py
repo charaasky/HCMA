@@ -17,6 +17,8 @@ Stopping rule: the selector MUST stop when the array error is < the set toleranc
 This module is the skill's CODE (the impl). The spec + golden tests go in the registration.
 """
 
+from functools import lru_cache
+
 # Real motor-run AC capacitor series (µF), with their standard nominal voltage.
 SERIE_MOTOR_RUN_UF = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 100]
 TENSION_AC = 440.0          # VAC (standard maximum of the family)
@@ -24,52 +26,68 @@ TOLERANCIA_TIPICA = 0.05    # ±5% (typical in AC film)
 
 
 def cuantizar(C_ideal, serie=None, tolerancia=0.05, max_piezas=8):
-    """Packs C_ideal as a parallel array of parts from `serie`.
+    """Empaqueta C_ideal como arreglo en paralelo de piezas de `serie`.
 
-    Rule (Fable's correction): use the necessary LARGE parts and reserve the LAST
-    position for the "adjustment part" (the series value CLOSEST to the remainder, which
-    may slightly exceed it). That way unnecessary small parts are not accumulated.
+    Objetivo (lexicográfico, decidido 2026-11-29):
+      1. Si existe una suma dentro de la banda [C·(1−tol), C·(1+tol)] con ≤ max_piezas
+         piezas: minimizar Nº DE PIEZAS; desempatar por menor error.
+      2. Si NO existe (piso de resolución o techo estructural): minimizar error.
 
-    Example: C_ideal=328.8 -> 3x100 (=300) + adjustment part ~28.8 -> 30 => [100,100,100,30].
+    Justificación: la banda ES la especificación — dentro de ella todo valor es aceptable,
+    así que minimizar error adentro de la banda optimiza algo que la spec declaró irrelevante,
+    mientras que las piezas cuestan plata, volumen y puntos de falla.
 
-    Fix (2026-11-28): el loop es DESCENDENTE, así que el `break` al primer valor que NO
-    entra (100 cuando C_ideal < 100) nunca llegaba al mayor que SÍ entra (80 para C_ideal=95).
-    Ahora busca el primer valor que entra, lo usa, y corta. La pieza de ajuste se agrega solo
-    si REDUCE el error (para C_ideal < 50 la pieza más cercana sola es mejor: 7 -> [5], no [5,5]).
+    Implementación: enumera TODAS las sumas alcanzables con ≤ max_piezas piezas (BFS por nº
+    de piezas, iteración descendente → descomposición determinista con piezas grandes). No
+    hay loop greedy de "agregar hasta entrar en banda", así que no hay riesgo de blow-up en
+    el piso de resolución (7 → [5], no [5×8]).
 
-    Objetivo declarado (2026-11-29): este módulo PRIORIZA minimizar ERROR por sobre minimizar
-    cantidad de piezas (asimetría de política, no accidente — ver fix 2026-11-28). NO es
-    "mínimas piezas sujeto a banda ±5%".
-
-    Defectos CONOCIDOS aún abiertos (medidos por barrido exhaustivo 0.1 uF en 50-842 uF):
-      - cuantizar(99)  -> [80,20]=100 (2 piezas, 1.01%); [100] (1 pieza) da el MISMO error:
-        ineficiencia pura (no trade-off), porque la selección es ciega a la banda.
-      - cuantizar(190) -> [100,80]=180 (5.26%, FUERA de banda); existe [100,80,10]=190 (0%):
-        la regla "una sola pieza de ajuste" deja una banda muerta C~189.5-190.4 uF.
+    Ejemplos: 328.8 → [100,100,100,30] · 96 → [100] (1 pza 4.17%) · 190 → [100,80,10] ·
+    7 → [5] (sin banda → min error) · 1000 → [100×8] (techo → min error).
     """
     serie = serie or SERIE_MOTOR_RUN_UF
-    serie_desc = sorted(serie, reverse=True)
-    piezas = []
-    restante = C_ideal
-    # 1) large parts that fit WHOLE, ALWAYS leaving the last slot free
-    #    for the "adjustment part". We only take LARGE parts: when the current part
-    #    no longer fits (restante < p), we stop descending and leave the remainder to
-    #    step 2 (the closest part), instead of continuing to insert smaller parts.
-    for p in serie_desc:
-        if restante >= p - 1e-9:
-            while restante >= p - 1e-9 and len(piezas) < max_piezas - 1:
-                piezas.append(p)
-                restante -= p
-            break  # no bajar a piezas menores: el resto lo cubre el ajuste
-    # 2) adjustment part: closest series value to the remainder, only if it reduces the error.
-    if restante > 1e-9 and len(piezas) < max_piezas:
-        parcial = sum(piezas)
-        ultima = min(serie, key=lambda x: abs(x - restante))
-        if abs(parcial + ultima - C_ideal) < abs(parcial - C_ideal):
-            piezas.append(ultima)
-    C_total = sum(piezas)
-    error = abs(C_total - C_ideal) / C_ideal
+    serie_key = tuple(sorted(set(serie)))
+    reach = _reachable_sums(serie_key, max_piezas)
+
+    lo = C_ideal * (1.0 - tolerancia)
+    hi = C_ideal * (1.0 + tolerancia)
+    in_band = [s for s in reach if lo <= s <= hi]
+
+    if in_band:
+        s = min(in_band, key=lambda x: (reach[x][0], abs(x - C_ideal)))
+    else:
+        s = min(reach, key=lambda x: (abs(x - C_ideal), reach[x][0]))
+
+    piezas = list(reach[s][1])
+    C_total = s
+    error = abs(C_total - C_ideal) / C_ideal if C_ideal else 0.0
     return piezas, C_total, error, error <= tolerancia
+
+
+@lru_cache(maxsize=None)
+def _reachable_sums(serie_tuple, max_piezas):
+    """Map sum -> (n_piezas, descomposición) de toda suma alcanzable con ≤ max_piezas piezas.
+
+    BFS por nº de piezas con la serie en orden DESCENDENTE: la primera descomposición que
+    alcanza cada suma usa las piezas más grandes (determinista), y n_piezas es el mínimo
+    (primer alcance). Funciona para cualquier serie, no solo la canónica de producción.
+    """
+    desc = tuple(sorted(serie_tuple, reverse=True))
+    best = {0: (0, ())}
+    frontier = {0: (0, ())}
+    for k in range(1, max_piezas + 1):
+        nxt = {}
+        for s, (_, decomp) in frontier.items():
+            for p in desc:
+                ns = s + p
+                if ns not in best and ns not in nxt:
+                    nxt[ns] = (k, decomp + (p,))
+        for ns, val in nxt.items():
+            best[ns] = val
+        frontier = nxt
+        if not frontier:
+            break
+    return best
 
 
 def bom_capacitor(C_ideal, V_rms, I_rms_total, serie=None, tolerancia=0.05):
