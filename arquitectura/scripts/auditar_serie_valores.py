@@ -177,7 +177,8 @@ def verdict(valores, fuente='argumento', scan_hi=None):
     if scan_hi is None:
         scan_hi = max(hi_cota + 1, SCAN_MULT * c_m * c_m)
         # Lema propio: 2·c_m² > C&G (c_{m-1} ≥ 2). El scan por defecto cubre Chang & Gill.
-        assert scan_hi >= cg, 'scan por defecto no cubre la cota de Chang & Gill'
+        if scan_hi < cg:
+            raise RuntimeError(f'scan por defecto no cubre la cota de Chang & Gill: {scan_hi} < {cg}')
     else:
         scan_hi = _to_int(scan_hi)        # valida tipo (rechaza 100.5, bool, no-positivos)
     hi_scan = max(scan_hi, hi_cota + 1)   # nunca menor que la cota (evita IndexError)
