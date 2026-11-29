@@ -54,6 +54,11 @@ check("1a. usa serie motor-run (no E24): da 330 uF comercial",
 check("1b. para cuando error < 5% (no persigue 0.1 uF)",
       error < 0.05 and len(piezas) <= 5, f"error={error:.4f} piezas={len(piezas)}")
 
+# 1c. fix del loop descendente: 95uF se arma exacto [80,15], no [100] con error 5.26%
+piezas_95, C_95, err_95, ok_95 = selector_componentes.cuantizar(95)
+check("1c. 95uF se arma exacto [80,15] (no [100])",
+      piezas_95 == [80, 15] and ok_95, f"piezas={piezas_95} err={err_95:.4f}")
+
 # 2. la serie motor-run es la correcta (no E24 de resistores)
 check("2. 100uF es el máximo de la serie motor-run (no hay 328.8 directo)",
       max(selector_componentes.SERIE_MOTOR_RUN_UF) == 100)

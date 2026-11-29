@@ -31,6 +31,11 @@ def cuantizar(C_ideal, serie=None, tolerancia=0.05, max_piezas=8):
     may slightly exceed it). That way unnecessary small parts are not accumulated.
 
     Example: C_ideal=328.8 -> 3x100 (=300) + adjustment part ~28.8 -> 30 => [100,100,100,30].
+
+    Fix (2026-11-28): el loop es DESCENDENTE, así que el `break` al primer valor que NO
+    entra (100 cuando C_ideal < 100) nunca llegaba al mayor que SÍ entra (80 para C_ideal=95).
+    Ahora busca el primer valor que entra, lo usa, y corta. La pieza de ajuste se agrega solo
+    si REDUCE el error (para C_ideal < 50 la pieza más cercana sola es mejor: 7 -> [5], no [5,5]).
     """
     serie = serie or SERIE_MOTOR_RUN_UF
     serie_desc = sorted(serie, reverse=True)
@@ -41,17 +46,17 @@ def cuantizar(C_ideal, serie=None, tolerancia=0.05, max_piezas=8):
     #    no longer fits (restante < p), we stop descending and leave the remainder to
     #    step 2 (the closest part), instead of continuing to insert smaller parts.
     for p in serie_desc:
-        while restante >= p - 1e-9 and len(piezas) < max_piezas - 1:
-            piezas.append(p)
-            restante -= p
-        # when the large part no longer fits, we do NOT go down to smaller parts: the remainder
-        # is covered by the adjustment part (step 2).
-        if restante < p - 1e-9:
-            break
-    # 2) last part: the series value closest to the remaining remainder (it may exceed it).
+        if restante >= p - 1e-9:
+            while restante >= p - 1e-9 and len(piezas) < max_piezas - 1:
+                piezas.append(p)
+                restante -= p
+            break  # no bajar a piezas menores: el resto lo cubre el ajuste
+    # 2) adjustment part: closest series value to the remainder, only if it reduces the error.
     if restante > 1e-9 and len(piezas) < max_piezas:
+        parcial = sum(piezas)
         ultima = min(serie, key=lambda x: abs(x - restante))
-        piezas.append(ultima)
+        if abs(parcial + ultima - C_ideal) < abs(parcial - C_ideal):
+            piezas.append(ultima)
     C_total = sum(piezas)
     error = abs(C_total - C_ideal) / C_ideal
     return piezas, C_total, error, error <= tolerancia
