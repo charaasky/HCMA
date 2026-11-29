@@ -42,6 +42,12 @@ Cotas (una probada, dos de procedencia declarada) y corroboración
    que la FÓRMULA de C&G sea correcta — fuente secundaria; la comparación entre cotas es
    álgebra propia, no un recuerdo.)
 
+Referencias (bibliografía exacta, todas sin leer el texto — ACM/Elsevier eliden abstract):
+  - Chang & Gill 1970, J.ACM 17(1):113-122, doi:10.1145/321556.321567 (cota del menor contraejemplo).
+  - Kozen & Zaks 1994, TCS 123(2):377-388, doi:10.1016/0304-3975(94)90134-1 (cota tight c_{m-1}+c_m).
+  - Pearson 2005, Oper. Res. Lett. 33(3):231-234, doi:10.1016/j.orl.2004.06.001 (test O(m^3) sin cota).
+  - Chang, Lena & Korsh 1976, J.ACM 23(3):418-422, doi:10.1145/321958.321961 (canonicalidad directa).
+
 Requisitos del modelo coin-change:
   - Valor unitario: tras escalar por gcd debe quedar c_1 = 1 (gcd == min).
   - Solo PARALELO (con serie, C = (Σ 1/C_i)^-1 no es aditivo).
