@@ -30,7 +30,7 @@ Dos patas de la decisión
    - RED DE CONTENCIÓN: además de la cota, se escanea hasta un límite relativo a c_m
      (por defecto max(hi_cota+1, 2·c_m²)). Si la cota estuviera mal recordada, el escaneo
      encuentra el contraejemplo y se marca 'discrepancia'. No prueba, pero detecta en la
-     práctica una cota errada. (2·c_m² supera la cota de Chang & Gill para esta lista.)
+     práctica una cota errada.
 
 Requisitos del modelo coin-change:
   - Valor unitario: tras escalar por gcd debe quedar c_1 = 1 (gcd == min).
@@ -155,13 +155,16 @@ def verdict(valores, fuente='argumento', scan_hi=None):
     c_m = coins[-1]
     if scan_hi is None:
         scan_hi = max(hi_cota + 1, SCAN_MULT * c_m * c_m)
+    else:
+        scan_hi = _to_int(scan_hi)        # valida tipo (rechaza 100.5, bool, no-positivos)
     hi_scan = max(scan_hi, hi_cota + 1)   # nunca menor que la cota (evita IndexError)
 
     # Una sola tabla DP para ambos veredictos cuando cabe.
     if hi_scan <= TABLE_CAP:
         dp = dp_table(hi_scan, coins)
-        ce_cota = _min_ce(dp, coins, lo, hi_cota)
         ce_scan = _min_ce(dp, coins, lo, hi_scan)
+        # la cota es un prefijo del scan: si el contraejemplo mínimo cae dentro de la cota, es el mismo.
+        ce_cota = ce_scan if (ce_scan is not None and ce_scan[0] <= hi_cota) else None
         canonico = ce_cota is None
         scan_canonico = ce_scan is None
         discrepancia = canonico and not scan_canonico
@@ -241,6 +244,12 @@ def selftest():
     # scan_hi como piso: si es menor que la cota, se pisa a hi_cota+1 (no IndexError).
     vscan = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE, scan_hi=10)
     assert vscan['canonico'] is True and vscan['scan'] is not None and vscan['scan']['limite'] >= 36, vscan
+    # scan_hi no entero: rechazado (no TypeError).
+    try:
+        verdict([1, 2, 5], scan_hi=100.5)
+        assert False, "debía rechazar scan_hi no entero"
+    except ValueError:
+        pass
     # red de contención: la lista real no dispara discrepancia (con escaneo relativo por defecto).
     vr = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE)
     assert vr['canonico'] is True and vr['scan']['canonico'] is True and vr['discrepancia'] is False, vr
