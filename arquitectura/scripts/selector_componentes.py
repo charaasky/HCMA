@@ -36,6 +36,16 @@ def cuantizar(C_ideal, serie=None, tolerancia=0.05, max_piezas=8):
     entra (100 cuando C_ideal < 100) nunca llegaba al mayor que SÍ entra (80 para C_ideal=95).
     Ahora busca el primer valor que entra, lo usa, y corta. La pieza de ajuste se agrega solo
     si REDUCE el error (para C_ideal < 50 la pieza más cercana sola es mejor: 7 -> [5], no [5,5]).
+
+    Objetivo declarado (2026-11-29): este módulo PRIORIZA minimizar ERROR por sobre minimizar
+    cantidad de piezas (asimetría de política, no accidente — ver fix 2026-11-28). NO es
+    "mínimas piezas sujeto a banda ±5%".
+
+    Defectos CONOCIDOS aún abiertos (medidos por barrido exhaustivo 0.1 uF en 50-842 uF):
+      - cuantizar(99)  -> [80,20]=100 (2 piezas, 1.01%); [100] (1 pieza) da el MISMO error:
+        ineficiencia pura (no trade-off), porque la selección es ciega a la banda.
+      - cuantizar(190) -> [100,80]=180 (5.26%, FUERA de banda); existe [100,80,10]=190 (0%):
+        la regla "una sola pieza de ajuste" deja una banda muerta C~189.5-190.4 uF.
     """
     serie = serie or SERIE_MOTOR_RUN_UF
     serie_desc = sorted(serie, reverse=True)

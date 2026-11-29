@@ -34,6 +34,7 @@ def _mk():
 
 PASS = 0
 FAIL = 0
+KNOWN = 0
 
 
 def check(name, cond, detail=""):
@@ -47,6 +48,16 @@ def check(name, cond, detail=""):
     return cond
 
 
+def known(name, cond, detail=""):
+    global KNOWN, FAIL
+    if cond:
+        FAIL += 1
+        print(f"  ❌ {name}  [XPASS: defecto corregido — sacar la marca xfail] {detail}")
+    else:
+        KNOWN += 1
+        print(f"  ⚠️ {name}  [XFAIL] {detail}")
+
+
 # 1. cuantizar usa la serie motor-run y para a tiempo
 piezas, C_total, error, ok = selector_componentes.cuantizar(328.8)
 check("1a. usa serie motor-run (no E24): da 330 uF comercial",
@@ -58,6 +69,18 @@ check("1b. para cuando error < 5% (no persigue 0.1 uF)",
 piezas_95, C_95, err_95, ok_95 = selector_componentes.cuantizar(95)
 check("1c. 95uF se arma exacto [80,15] (no [100])",
       piezas_95 == [80, 15] and ok_95, f"piezas={piezas_95} err={err_95:.4f}")
+
+# 1d/1e. Defectos ABIERTOS de la misma clase que 1c (barrido exhaustivo 0.1 uF, 50-842 uF).
+#   strict-xfail: `cond` es el comportamiento CORRECTO; mientras el defecto exista queda como
+#   XFAIL (no rompe el verde); si se corrige, XPASS falla para forzar a sacar la marca.
+piezas_99, C_99, err_99, ok_99 = selector_componentes.cuantizar(99)
+known("1d. cuantizar(99) debe dar 1 pieza [100] (mismo error que [80,20])",
+      len(piezas_99) == 1,
+      f"hoy: piezas={piezas_99}={C_99} err={err_99:.4f}")
+piezas_190, C_190, err_190, ok_190 = selector_componentes.cuantizar(190)
+known("1e. cuantizar(190) debe dar [100,80,10] (en banda, 0%)",
+      piezas_190 == [100, 80, 10],
+      f"hoy: piezas={piezas_190}={C_190} err={err_190:.4f} ok={ok_190}")
 
 # 2. la serie motor-run es la correcta (no E24 de resistores)
 check("2. 100uF es el máximo de la serie motor-run (no hay 328.8 directo)",
@@ -81,5 +104,5 @@ check("4a. la pieza 22uF NO está en la serie motor-run (era un error de E24)",
 check("4b. la pieza 330uF no existe; se arma en paralelo",
       330.0 not in selector_componentes.SERIE_MOTOR_RUN_UF)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL / {KNOWN} XFAIL")
 sys.exit(1 if FAIL else 0)
