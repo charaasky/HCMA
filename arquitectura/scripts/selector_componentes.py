@@ -71,7 +71,21 @@ def _reachable_sums(serie_tuple, max_piezas):
     BFS por nº de piezas con la serie en orden DESCENDENTE: la primera descomposición que
     alcanza cada suma usa las piezas más grandes (determinista), y n_piezas es el mínimo
     (primer alcance). Funciona para cualquier serie, no solo la canónica de producción.
+
+    Requiere enteros positivos (una misma unidad). Las sumas forman un retículo acotado por
+    max_piezas · max_valor / gcd (para la serie motor-run: 8·100/5 = 160; el conjunto real
+    alcanzable es {0..760} ∪ {770,780,800}, 156 sumas). Costo O(max_piezas · n_sumas · m)
+    ≈ 2·10⁴ ops, pseudopolinómico (lineal en max_piezas), NO exponencial. Un valor no entero
+    (0.47 µF) rompe la cota del retículo, por eso se rechaza acá y se exige escalar a entero.
+
+    Cobertura (forma cerrada, no el barrido): C queda cubierto por la suma s si
+    s/1.05 ≤ C ≤ s/0.95; hay hueco entre dos sumas consecutivas iff s_{i+1}/s_i > 1.05/0.95
+    ≈ 1.1053. Para s ≥ 50, (s+5)/s ≤ 1.10 < 1.1053 → no hay hueco entre ~47.6 y ~842 µF.
+    Por eso el objetivo post-fix en zona media es EXACTAMENTE cero, no "pocos".
     """
+    for p in serie_tuple:
+        if not (isinstance(p, int) and not isinstance(p, bool) and p > 0):
+            raise ValueError(f"serie debe contener enteros positivos; valor inválido: {p!r}")
     desc = tuple(sorted(serie_tuple, reverse=True))
     best = {0: (0, ())}
     frontier = {0: (0, ())}
