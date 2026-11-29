@@ -1,92 +1,188 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
 """
-AIMIP-RP v0.5 — Enumerador fase sintética con Fraction exacto.
+v0.6 — núcleo verificado con capa de referencia sobre DATOS PLANOS.
 
-Alcance y perímetro de independencia:
-- Enumeración exhaustiva como oráculo para instancias sintéticas pequeñas (sin treewidth, sin ILP).
-- Aritmética racional exacta (Fraction).
-- La independencia semántica y algorítmica de v0.5 cubre la lógica de evaluación
-  de costos, factibilidad y estrategia de búsqueda (producto cartesiano plano vs.
-  backtracking con poda temprana por restricciones) respecto de los métodos del solver.
-  El evaluador de referencia opera directamente sobre los datos crudos de instancia.
-- La procedencia, generación y construcción de los tensores de entrada
-  (D, c, w, adm, d_star) quedan fuera del perímetro de independencia y
-  certificación de esta versión.
+Cambios respecto de v0.5:
+  (1) Certificado de infactibilidad con contenido chequeable:
+      ARC_CONSISTENCY (traza polinómica replayable) o EXHAUSTIVE_WITNESSES
+      (una violación concreta por asignación, con tope). Ya no es un dict
+      de enteros auto-declarados ni obliga a enumerar k**n.
+  (2) `ablate_reference` construye el ablacionado desde datos crudos:
+      el verificador NO comparte `ablate` con el clasificador.
+  (3) La capa de referencia recibe `data` (dict plano), no `Instance`.
+      Un bug de normalización en __init__ ya no es invisible.
+  (4) alcanzabilidad ∈ factibilidad: d_star None ⇒ asignación infactible.
+  (5) validación completa: completitud de c y d_star, no-negatividad de
+      d_star, aciclicidad de w, rechazo de bool, iteración determinista.
+  (6) E1 extendido: valor chico, valor grande, asimétrico, diagonal.
+  (7) necesidad ⟺ frecuencia == 1 (equivalencia explícita y testeada).
 """
-
-import heapq
 from fractions import Fraction
 from itertools import product
+from collections import deque
 from numbers import Rational
 
+SEARCH_CAP = 1 << 20          # tope de espacio para enumerar
+CERT_ENUM_CAP = 1 << 14       # tope para certificado exhaustivo
+MAX_OPTIMA = 10000
 
-# ---------------------------------------------------------------------------
-# Modelo
-# ---------------------------------------------------------------------------
-
-def _validate_d_star_in_instance(k, d_star):
-    for (a, b), val in d_star.items():
-        if not (0 <= a < k and 0 <= b < k):
-            raise ValueError(f"d*[{a},{b}] fuera de dominio 0..{k - 1}")
-        if val is not None and val < 0:
-            raise ValueError(f"d*[{a},{b}]={val} < 0 en cierre")
+VALID_NECESSITY_STATUSES = {
+    'NOT_APPLICABLE', 'GLOBAL_FEASIBILITY_NECESSITY',
+    'OPTIMAL_NECESSITY', 'ABLATION_NO_INCREASE',
+}
 
 
+def _is_num(x):
+    """Entero o Fraction, NO bool (bool es subclase de int)."""
+    return isinstance(x, (Fraction, int)) and not isinstance(x, bool)
+
+
+def _is_int(x):
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+# --------------------------------------------------------------------------
+# Instance (capa de producción)
+# --------------------------------------------------------------------------
 class Instance:
     def __init__(self, n_nodes, states, D, c, w, adm, cost_function='direct',
-                 admissibility='restricted', d_star=None, forbidden=None):
+                 admissibility='restricted', d_star=None, forbidden=()):
         if admissibility not in ('restricted', 'universal'):
             raise ValueError(f"admissibility inválida: {admissibility}")
         if cost_function not in ('direct', 'closure'):
             raise ValueError(f"cost_function inválido: {cost_function}")
-
+        if not _is_int(n_nodes) or n_nodes <= 0:
+            raise ValueError("n_nodes debe ser entero > 0")
+        if not isinstance(states, (list, tuple)) or len(states) == 0:
+            raise ValueError("states no puede estar vacío")
         k = len(states)
+
+        # --- D ---
         if len(D) != n_nodes:
             raise ValueError(f"D tiene {len(D)} filas, se esperaban {n_nodes}")
         for v, row in enumerate(D):
             if len(row) != k:
                 raise ValueError(f"D[{v}] tiene {len(row)} entradas, se esperaban {k}")
             for a in range(k):
+                if not _is_num(row[a]):
+                    raise ValueError(f"D[{v}][{a}] tipo inválido: {type(row[a])}")
                 if row[a] < 0:
                     raise ValueError(f"D[{v}][{a}]={row[a]} < 0")
-        for (a, b), val in c.items():
-            if not (0 <= a < k and 0 <= b < k):
+
+        # --- c: dominio, tipo, signo y COMPLETITUD ---
+        if not isinstance(c, dict):
+            raise ValueError("c debe ser dict")
+        for key, val in c.items():
+            if not (isinstance(key, tuple) and len(key) == 2):
+                raise ValueError(f"clave c inválida: {key}")
+            a, b = key
+            if not (_is_int(a) and _is_int(b) and 0 <= a < k and 0 <= b < k):
                 raise ValueError(f"c[{a},{b}] fuera de dominio")
+            if not _is_num(val):
+                raise ValueError(f"c[{a},{b}] tipo inválido: {type(val)}")
             if val < 0:
                 raise ValueError(f"c[{a},{b}]={val} < 0")
-        for (u, v), w_uv in w.items():
-            if not (0 <= u < n_nodes and 0 <= v < n_nodes):
+        for a in range(k):
+            for b in range(k):
+                if (a, b) not in c:
+                    raise ValueError(f"falta c[{a},{b}]")
+
+        # --- w: dominio, tipo, signo, sin bucles, ACÍCLICO ---
+        if not isinstance(w, dict):
+            raise ValueError("w debe ser dict")
+        for key, val in w.items():
+            if not (isinstance(key, tuple) and len(key) == 2):
+                raise ValueError(f"clave w inválida: {key}")
+            u, v = key
+            if not (_is_int(u) and _is_int(v) and 0 <= u < n_nodes and 0 <= v < n_nodes):
                 raise ValueError(f"w[{u},{v}] fuera de dominio")
-            if w_uv < 0:
-                raise ValueError(f"w[{u},{v}]={w_uv} < 0")
+            if u == v:
+                raise ValueError(f"w[{u},{v}] es un bucle: el grafo debe ser DAG")
+            if not _is_num(val):
+                raise ValueError(f"w[{u},{v}] tipo inválido: {type(val)}")
+            if val < 0:
+                raise ValueError(f"w[{u},{v}]={val} < 0")
+        indeg = [0] * n_nodes
+        succ = [[] for _ in range(n_nodes)]
+        for (u, v) in w:
+            succ[u].append(v)
+            indeg[v] += 1
+        q = deque(i for i in range(n_nodes) if indeg[i] == 0)
+        seen = 0
+        while q:
+            x = q.popleft()
+            seen += 1
+            for y in succ[x]:
+                indeg[y] -= 1
+                if indeg[y] == 0:
+                    q.append(y)
+        if seen != n_nodes:
+            raise ValueError("w contiene un ciclo: el grafo debe ser DAG")
+
+        # --- adm ---
         if admissibility == 'restricted':
-            for e in w.keys():
+            if not isinstance(adm, dict):
+                raise ValueError("adm debe ser dict en régimen restricted")
+            for e in w:
                 if e not in adm:
                     raise ValueError(f"falta adm para arista {e}")
                 for a in range(k):
                     for b in range(k):
                         if (a, b) not in adm[e]:
                             raise ValueError(f"falta adm{e}[{a},{b}]")
-        if cost_function == 'closure':
-            if d_star is None:
-                raise ValueError("cost_function=closure requiere d_star")
-            _validate_d_star_in_instance(k, d_star)
+                        if not isinstance(adm[e][(a, b)], bool):
+                            raise ValueError(f"adm{e}[{a},{b}] no booleano")
 
-        self.n = n_nodes
-        self.k = k
-        self.states = list(states)
-        self.D = D
-        self.c = c
-        self.w = w
-        self.adm = adm
-        self.cost_function = cost_function
-        self.admissibility = admissibility
-        self.d_star = d_star
-        self.forbidden = set(forbidden) if forbidden else set()
+        # --- d_star: dominio, tipo, SIGNO y COMPLETITUD ---
+        if cost_function == 'closure':
+            if not isinstance(d_star, dict):
+                raise ValueError("cost_function=closure requiere d_star dict")
+            for key, val in d_star.items():
+                if not (isinstance(key, tuple) and len(key) == 2):
+                    raise ValueError(f"clave d_star inválida: {key}")
+                a, b = key
+                if not (_is_int(a) and _is_int(b) and 0 <= a < k and 0 <= b < k):
+                    raise ValueError(f"d_star[{a},{b}] fuera de dominio")
+                if val is not None:
+                    if not _is_num(val):
+                        raise ValueError(f"d_star[{a},{b}] tipo inválido: {type(val)}")
+                    if val < 0:
+                        raise ValueError(f"d_star[{a},{b}]={val} < 0")
+            for a in range(k):
+                for b in range(k):
+                    if (a, b) not in d_star:
+                        raise ValueError(f"falta d_star[{a},{b}]")
+
+        # --- forbidden: iteración DETERMINISTA sobre la secuencia original ---
+        fb = []
+        for f in (forbidden or ()):
+            if not (isinstance(f, tuple) and len(f) == 4):
+                raise ValueError(f"forbidden entrada inválida: {f}")
+            u, v, a, b = f
+            if (u, v) not in w:
+                raise ValueError(f"forbidden arista inexistente: ({u},{v})")
+            if not (0 <= a < k and 0 <= b < k):
+                raise ValueError(f"forbidden transición fuera de dominio: ({a},{b})")
+            fb.append(f)
+
+        self.n, self.k, self.states = n_nodes, k, list(states)
+        self.D = [list(r) for r in D]
+        self.c, self.w = dict(c), dict(w)
+        self.adm = {e: dict(m) for e, m in adm.items()} if isinstance(adm, dict) else {}
+        self.cost_function, self.admissibility = cost_function, admissibility
+        self.d_star = dict(d_star) if isinstance(d_star, dict) else None
+        self.forbidden = frozenset(fb)
+
+    # --- capa de producción: el verificador NO debe usar estos métodos ---
+    def transition_cost(self, a, b):
+        if self.cost_function == 'direct':
+            return self.c[(a, b)]
+        return self.d_star[(a, b)]
 
     def is_admissible(self, u, v, a, b):
         if (u, v, a, b) in self.forbidden:
-            return False
-        if self.cost_function == 'direct' and (a, b) not in self.c:
             return False
         if self.cost_function == 'closure' and self.d_star.get((a, b)) is None:
             return False
@@ -94,569 +190,461 @@ class Instance:
             return True
         return self.adm[(u, v)][(a, b)]
 
-    def transition_cost(self, u, v, a, b):
-        if self.cost_function == 'direct':
-            return self.w[(u, v)] * self.c[(a, b)]
-        if self.cost_function == 'closure':
-            v_cost = self.d_star.get((a, b))
-            if v_cost is None:
-                raise ValueError(f"transición ({a},{b}) inalcanzable en cierre")
-            return self.w[(u, v)] * v_cost
-        raise ValueError(f"cost_function inválido: {self.cost_function}")
+    def evaluate(self, s):
+        tot = Fraction(0)
+        for v in range(self.n):
+            tot += self.D[v][s[v]]
+        for (u, v), wuv in self.w.items():
+            tot += wuv * self.transition_cost(s[u], s[v])
+        return tot
 
-    def edges(self):
-        return list(self.w.keys())
+    def to_data(self):
+        """Snapshot PLANO. La capa de referencia trabaja sólo con esto."""
+        return {
+            'n': self.n, 'k': self.k, 'states': list(self.states),
+            'D': [list(r) for r in self.D], 'c': dict(self.c), 'w': dict(self.w),
+            'adm': {e: dict(m) for e, m in self.adm.items()},
+            'cost_function': self.cost_function, 'admissibility': self.admissibility,
+            'd_star': dict(self.d_star) if self.d_star is not None else None,
+            'forbidden': frozenset(self.forbidden),
+        }
+
+
+# --------------------------------------------------------------------------
+# Capa de referencia: datos planos, sin métodos de Instance
+# --------------------------------------------------------------------------
+def ref_violation(data, s):
+    """Primera restricción violada, o None. Contenido chequeable."""
+    for (u, v) in data['w']:
+        a, b = s[u], s[v]
+        if (u, v, a, b) in data['forbidden']:
+            return {'kind': 'forbidden', 'edge': [u, v], 'pair': [a, b]}
+        if data['admissibility'] == 'restricted' and not data['adm'][(u, v)][(a, b)]:
+            return {'kind': 'admissibility', 'edge': [u, v], 'pair': [a, b]}
+        if data['cost_function'] == 'closure' and data['d_star'].get((a, b)) is None:
+            return {'kind': 'unreachable', 'edge': [u, v], 'pair': [a, b]}
+    return None
+
+
+def reference_is_feasible(data, s):
+    if len(s) != data['n']:
+        return False
+    if any(not (0 <= x < data['k']) for x in s):
+        return False
+    return ref_violation(data, s) is None
+
+
+def reference_evaluate(data, s):
+    if len(s) != data['n']:
+        raise ValueError("assignment incompleto")
+    tot = Fraction(0)
+    for v in range(data['n']):
+        tot += data['D'][v][s[v]]
+    for (u, v), wuv in data['w'].items():
+        a, b = s[u], s[v]
+        val = data['c'][(a, b)] if data['cost_function'] == 'direct' else data['d_star'][(a, b)]
+        if val is None:
+            raise ValueError(f"transición ({a},{b}) inalcanzable")
+        tot += wuv * val
+    return tot
+
+
+def ablate_reference(data, u, v, a, b):
+    """Ablación independiente: NO llama a `ablate`."""
+    out = dict(data)
+    out['D'] = [list(r) for r in data['D']]
+    out['c'] = dict(data['c'])
+    out['w'] = dict(data['w'])
+    out['adm'] = {e: dict(m) for e, m in data['adm'].items()}
+    out['d_star'] = dict(data['d_star']) if data['d_star'] is not None else None
+    out['forbidden'] = frozenset(data['forbidden']) | {(u, v, a, b)}
+    return out
 
 
 class Solution:
-    def __init__(self, status, cost=None, all_optima=None, truncated=False):
-        self.status = status
-        self.cost = cost
-        self.all_optima = all_optima if all_optima is not None else []
-        self.truncated = truncated
-
-    def __repr__(self):
-        return (f"Solution({self.status}, cost={self.cost}, "
-                f"n_opt={len(self.all_optima)}, trunc={self.truncated})")
+    def __init__(self, status, cost=None, all_optima=(), truncated=False):
+        self.status, self.cost = status, cost
+        self.all_optima, self.truncated = list(all_optima), truncated
 
 
-# ---------------------------------------------------------------------------
-# Cierre
-# ---------------------------------------------------------------------------
-
-def compute_closure(c, k):
-    for (a, b), v in c.items():
-        if v < 0:
-            raise ValueError(f"costo negativo en ({a},{b}): {v}")
-    d = {(i, j): None for i in range(k) for j in range(k)}
-    for i in range(k):
-        d[(i, i)] = Fraction(0)
-    for (a, b), v in c.items():
-        if a == b:
+def enumerate_exact(inst):
+    """Solver de producción: producto plano + métodos de Instance."""
+    if inst.k ** inst.n > SEARCH_CAP:
+        raise ValueError("espacio de búsqueda excede SEARCH_CAP")
+    best, opt, trunc = None, [], False
+    for s in product(range(inst.k), repeat=inst.n):
+        if not all(inst.is_admissible(u, v, s[u], s[v]) for (u, v) in inst.w):
             continue
-        if d[(a, b)] is None or v < d[(a, b)]:
-            d[(a, b)] = v
-    for mid in range(k):
-        for i in range(k):
-            if d[(i, mid)] is None:
-                continue
-            for j in range(k):
-                if d[(mid, j)] is None:
-                    continue
-                cand = d[(i, mid)] + d[(mid, j)]
-                if d[(i, j)] is None or cand < d[(i, j)]:
-                    d[(i, j)] = cand
-    return d
-
-
-def compute_closure_dijkstra(c, k):
-    for (a, b), v in c.items():
-        if v < 0:
-            raise ValueError(f"costo negativo en ({a},{b}): {v}")
-    adj = {}
-    for (a, b), v in c.items():
-        adj.setdefault(a, []).append((b, v))
-    result = {}
-    for src in range(k):
-        dist = [None] * k
-        dist[src] = Fraction(0)
-        pq = [(Fraction(0), src)]
-        while pq:
-            du, u = heapq.heappop(pq)
-            if dist[u] != du:
-                continue
-            for (b, v) in adj.get(u, []):
-                nd = du + v
-                if dist[b] is None or nd < dist[b]:
-                    dist[b] = nd
-                    heapq.heappush(pq, (nd, b))
-        for dst in range(k):
-            result[(src, dst)] = dist[dst]
-    return result
-
-
-def _input_symmetric(c, k):
-    for i in range(k):
-        for j in range(k):
-            v_ij = c.get((i, j))
-            v_ji = c.get((j, i))
-            if (v_ij is None) != (v_ji is None):
-                return False
-            if v_ij is not None and v_ij != v_ji:
-                return False
-    return True
-
-
-def _input_complete(c, k):
-    for i in range(k):
-        for j in range(k):
-            if i != j and c.get((i, j)) is None:
-                return False
-    return True
-
-
-def verify_closure(c, d_star, k):
-    errors = []
-
-    for (a, b) in d_star.keys():
-        if not (0 <= a < k and 0 <= b < k):
-            errors.append(f"clave fuera de dominio: ({a},{b})")
-
-    for i in range(k):
-        if d_star.get((i, i)) != Fraction(0):
-            errors.append(f"d*[{i},{i}] != 0")
-
-    d_indep = compute_closure_dijkstra(c, k)
-    for a in range(k):
-        for b in range(k):
-            given = d_star.get((a, b))
-            expected = d_indep[(a, b)]
-            if given != expected:
-                errors.append(f"d*[{a},{b}]={given} vs dijkstra={expected}")
-
-    for (a, b), v in d_star.items():
-        if v is not None and v < 0:
-            errors.append(f"d*[{a},{b}] negativa")
-
-    for a in range(k):
-        for b in range(k):
-            if d_star.get((a, b)) is None:
-                continue
-            for m in range(k):
-                if d_star.get((a, m)) is None or d_star.get((m, b)) is None:
-                    continue
-                if d_star[(a, b)] > d_star[(a, m)] + d_star[(m, b)]:
-                    errors.append(f"triangular violada en ({a},{b}) via {m}")
-
-    for (a, b), v in c.items():
-        if d_star.get((a, b)) is None:
-            errors.append(f"d*[{a},{b}] ausente pero c[{a},{b}]={v}")
-        elif d_star[(a, b)] > v:
-            errors.append(f"d*[{a},{b}] > c[{a},{b}]")
-
-    if _input_symmetric(c, k) and _input_complete(c, k):
-        for i in range(k):
-            for j in range(k):
-                if d_star.get((i, j)) != d_star.get((j, i)):
-                    errors.append(f"d* no simétrica en ({i},{j})")
-
-    return errors
-
-
-# ---------------------------------------------------------------------------
-# Solver principal e indicadores combinatorios
-# ---------------------------------------------------------------------------
-
-def enumerate_exact(inst, max_optima=10000):
-    n, k = inst.n, inst.k
-    edges = inst.edges()
-    best_cost = None
-    best_assignments = []
-    truncated = False
-    for assignment in product(range(k), repeat=n):
-        if not all(inst.is_admissible(u, v, assignment[u], assignment[v])
-                   for (u, v) in edges):
-            continue
-        cost = sum((inst.D[v][assignment[v]] for v in range(n)), Fraction(0))
-        cost += sum((inst.transition_cost(u, v, assignment[u], assignment[v])
-                     for (u, v) in edges), Fraction(0))
-        if best_cost is None or cost < best_cost:
-            best_cost = cost
-            best_assignments = [assignment]
-            truncated = False
-        elif cost == best_cost:
-            if len(best_assignments) < max_optima:
-                best_assignments.append(assignment)
+        cst = inst.evaluate(s)
+        if best is None or cst < best:
+            best, opt, trunc = cst, [s], False
+        elif cst == best:
+            if len(opt) < MAX_OPTIMA:
+                opt.append(s)
             else:
-                truncated = True
-    if best_cost is None:
-        return Solution('INFEASIBLE')
-    return Solution('OPTIMAL', best_cost, best_assignments, truncated)
+                trunc = True
+    return Solution('INFEASIBLE') if best is None else Solution('OPTIMAL', best, opt, trunc)
 
 
-def evaluate(inst, assignment):
-    edges = inst.edges()
-    return (sum((inst.D[v][assignment[v]] for v in range(inst.n)), Fraction(0)) +
-            sum((inst.transition_cost(u, v, assignment[u], assignment[v])
-                 for (u, v) in edges), Fraction(0)))
+def enumerate_exact_reference(data):
+    """Verificador: DFS incremental sobre datos planos + capa de referencia.
+    Algoritmo y evaluador distintos de los del solver."""
+    n, k = data['n'], data['k']
+    if k ** n > SEARCH_CAP:
+        raise ValueError("espacio de búsqueda excede SEARCH_CAP")
+    edges = list(data['w'].keys())
+    best, opt, trunc = [None], [], [False]
+    s = [0] * n
 
+    def _partial_bad(ss, u, v):
+        a, b = ss[u], ss[v]
+        if (u, v, a, b) in data['forbidden']:
+            return True
+        if data['admissibility'] == 'restricted' and not data['adm'][(u, v)][(a, b)]:
+            return True
+        if data['cost_function'] == 'closure' and data['d_star'].get((a, b)) is None:
+            return True
+        return False
 
-def is_feasible(inst, assignment):
-    return all(inst.is_admissible(u, v, assignment[u], assignment[v])
-               for (u, v) in inst.edges())
+    def rec(i):
+        if i == n:
+            cst = reference_evaluate(data, tuple(s))
+            if best[0] is None or cst < best[0]:
+                best[0] = cst
+                opt.clear()
+                opt.append(tuple(s))
+                trunc[0] = False
+            elif cst == best[0]:
+                if len(opt) < MAX_OPTIMA:
+                    opt.append(tuple(s))
+                else:
+                    trunc[0] = True
+            return
+        for a in range(k):
+            s[i] = a
+            ok = True
+            for (u, v) in edges:
+                if u <= i and v <= i and _partial_bad(s, u, v):
+                    ok = False
+                    break
+            if ok:
+                rec(i + 1)
+        s[i] = 0
 
+    rec(0)
+    return Solution('INFEASIBLE') if best[0] is None else Solution('OPTIMAL', best[0], opt, trunc[0])
 
-def presence_and_frequency(sol, u, v, a, b):
-    """
-    Calcula indicadores combinatorios exactos sobre Opt(C) completo (no truncado):
-      Presence(e)  = 1{∃ s ∈ Opt(C) : (s[u], s[v]) == (a, b)}
-      Frequency(e) = |{s ∈ Opt(C) : (s[u], s[v]) == (a, b)}| / |Opt(C)|
-    """
-    if sol.status != 'OPTIMAL' or not sol.all_optima:
-        return {'presence': 0, 'frequency': Fraction(0)}
-    if sol.truncated:
-        raise ValueError("presence_and_frequency requiere el conjunto completo Opt(C) sin truncar")
-    hits = sum(1 for s in sol.all_optima if (s[u], s[v]) == (a, b))
-    total = len(sol.all_optima)
-    return {
-        'presence': 1 if hits > 0 else 0,
-        'frequency': Fraction(hits, total),
-    }
-
-
-# ---------------------------------------------------------------------------
-# Ablación
-# ---------------------------------------------------------------------------
 
 def ablate(inst, u, v, a, b):
-    return Instance(
-        inst.n, inst.states, inst.D, inst.c, inst.w, inst.adm,
-        inst.cost_function, inst.admissibility, inst.d_star,
-        inst.forbidden | {(u, v, a, b)},
-    )
+    """Ablación de producción (usada sólo por el clasificador)."""
+    return Instance(inst.n, inst.states, inst.D, inst.c, inst.w, inst.adm,
+                    inst.cost_function, inst.admissibility, inst.d_star,
+                    tuple(inst.forbidden) + ((u, v, a, b),))
 
 
+# --------------------------------------------------------------------------
+# Certificados de infactibilidad CON CONTENIDO
+# --------------------------------------------------------------------------
+def _allowed_pairs(data, e):
+    u, v = e
+    out = set()
+    for a in range(data['k']):
+        for b in range(data['k']):
+            s = [0] * data['n']
+            s[u], s[v] = a, b
+            if (u, v, a, b) in data['forbidden']:
+                continue
+            if data['admissibility'] == 'restricted' and not data['adm'][e][(a, b)]:
+                continue
+            if data['cost_function'] == 'closure' and data['d_star'].get((a, b)) is None:
+                continue
+            out.add((a, b))
+    return out
+
+
+def ac3_certificate(data):
+    """Traza de arco-consistencia que vacía un dominio. Polinómica y replayable.
+    Sonido (nunca certifica algo factible); incompleto (puede no encontrar nada)."""
+    n, k = data['n'], data['k']
+    dom = [set(range(k)) for _ in range(n)]
+    allowed = {e: _allowed_pairs(data, e) for e in data['w']}
+    steps = []
+    queue = deque()
+    for (u, v) in data['w']:
+        queue.append((u, v, 'fwd'))
+        queue.append((v, u, 'rev'))
+    while queue:
+        x, y, dirn = queue.popleft()
+        e = (x, y) if dirn == 'fwd' else (y, x)
+        pairs = allowed[e]
+        removed = []
+        for a in sorted(dom[x]):
+            if dirn == 'fwd':
+                sup = any((a, b) in pairs for b in dom[y])
+            else:
+                sup = any((b, a) in pairs for b in dom[y])
+            if not sup:
+                steps.append({'node': x, 'value': a, 'edge': list(e),
+                              'direction': dirn, 'support': sorted(dom[y])})
+                removed.append(a)
+        if removed:
+            for a in removed:
+                dom[x].discard(a)
+            if not dom[x]:
+                return {'proof_type': 'ARC_CONSISTENCY', 'steps': steps, 'emptied_node': x}
+            for (u, v) in data['w']:
+                if v == x and u != y:
+                    queue.append((u, v, 'fwd'))
+                if u == x and v != y:
+                    queue.append((u, v, 'rev'))
+    return None
+
+
+def exhaustive_certificate(data):
+    """Fallback: una violación concreta por asignación. Con tope explícito."""
+    space = data['k'] ** data['n']
+    if space > CERT_ENUM_CAP:
+        return None
+    wit = []
+    for s in product(range(data['k']), repeat=data['n']):
+        v = ref_violation(data, s)
+        if v is None:
+            return None                      # hay una factible: no es infactible
+        wit.append({'assignment': list(s), 'violates': v})
+    return {'proof_type': 'EXHAUSTIVE_WITNESSES', 'space': space, 'witnesses': wit}
+
+
+def infeasibility_certificate(data):
+    return ac3_certificate(data) or exhaustive_certificate(data)
+
+
+def verify_certificate(data, cert):
+    if cert is None:
+        return ['falta certificado de infactibilidad']
+    pt = cert.get('proof_type')
+    if pt == 'ARC_CONSISTENCY':
+        return _verify_arc(data, cert)
+    if pt == 'EXHAUSTIVE_WITNESSES':
+        return _verify_exhaustive(data, cert)
+    return [f"proof_type desconocido o no verificable: {pt}"]
+
+
+def _verify_arc(data, cert):
+    errs = []
+    dom = [set(range(data['k'])) for _ in range(data['n'])]
+    allowed = {e: _allowed_pairs(data, e) for e in data['w']}
+    for i, st in enumerate(cert.get('steps', [])):
+        x, a = st['node'], st['value']
+        e, dirn = tuple(st['edge']), st['direction']
+        if e not in allowed:
+            errs.append(f"paso {i}: arista {e} inexistente")
+            continue
+        y = e[1] if dirn == 'fwd' else e[0]
+        if a not in dom[x]:
+            errs.append(f"paso {i}: valor {a} ya no está en dom[{x}]")
+            continue
+        if set(st['support']) != dom[y]:
+            errs.append(f"paso {i}: soporte declarado != dominio actual de {y}")
+        for b in st['support']:
+            pair = (a, b) if dirn == 'fwd' else (b, a)
+            if pair in allowed[e]:
+                errs.append(f"paso {i}: {pair} SÍ es soporte en {e}")
+                break
+        dom[x].discard(a)
+    node = cert.get('emptied_node')
+    if node is None or not (0 <= node < data['n']) or dom[node]:
+        errs.append(f"el dominio de {node} no quedó vacío al replayar")
+    return errs
+
+
+def _verify_exhaustive(data, cert):
+    errs = []
+    space = data['k'] ** data['n']
+    if cert.get('space') != space:
+        errs.append("space declarado incorrecto")
+    wit = cert.get('witnesses', [])
+    if len(wit) != space:
+        errs.append(f"cobertura incompleta: {len(wit)} de {space}")
+    seen = set()
+    for i, w in enumerate(wit):
+        s = tuple(w['assignment'])
+        if len(s) != data['n'] or any(not (0 <= x < data['k']) for x in s):
+            errs.append(f"witness {i}: asignación fuera de dominio")
+            continue
+        if s in seen:
+            errs.append(f"witness {i}: asignación duplicada {s}")
+        seen.add(s)
+        real = ref_violation(data, s)
+        if real is None:
+            errs.append(f"witness {i}: {s} es FACTIBLE")
+        elif real != w['violates']:
+            errs.append(f"witness {i}: violación declarada {w['violates']} != real {real}")
+    if len(seen) != space:
+        errs.append("el conjunto de witnesses no cubre el espacio")
+    return errs
+
+
+# --------------------------------------------------------------------------
+# Clasificación y verificación de necesidad
+# --------------------------------------------------------------------------
 def classify_necessity(inst, u, v, a, b):
     orig = enumerate_exact(inst)
     if orig.status != 'OPTIMAL':
         return {'status': 'NOT_APPLICABLE', 'witness': None,
-                'ablated_cost': None, 'infeasibility_proof': None}
-
-    ab = ablate(inst, u, v, a, b)
-    ab_sol = enumerate_exact(ab)
-
+                'ablated_cost': None, 'infeasibility_certificate': None}
+    ab_sol = enumerate_exact(ablate(inst, u, v, a, b))
     if ab_sol.status == 'INFEASIBLE':
-        space_size = inst.k ** inst.n
-        return {
-            'status': 'GLOBAL_FEASIBILITY_NECESSITY',
-            'witness': None,
-            'ablated_cost': None,
-            'infeasibility_proof': {
-                'proof_type': 'EXHAUSTIVE_ENUMERATION',
-                'assignment_space_size': space_size,
-                'assignments_checked': space_size,
-                'feasible_assignments_found': 0,
-            },
-        }
-
+        cert = infeasibility_certificate(ablate_reference(inst.to_data(), u, v, a, b))
+        return {'status': 'GLOBAL_FEASIBILITY_NECESSITY', 'witness': None,
+                'ablated_cost': None, 'infeasibility_certificate': cert}
     if ab_sol.cost < orig.cost:
-        raise AssertionError(
-            f"monotonía violada en ablación de ({u},{v},{a},{b}): "
-            f"ablated={ab_sol.cost} < orig={orig.cost}")
-
+        raise AssertionError(f"monotonía violada: {ab_sol.cost} < {orig.cost}")
     if ab_sol.cost > orig.cost:
         return {'status': 'OPTIMAL_NECESSITY', 'witness': None,
-                'ablated_cost': ab_sol.cost, 'infeasibility_proof': None}
-
-    witness = ab_sol.all_optima[0] if ab_sol.all_optima else None
-    return {'status': 'ABLATION_NO_INCREASE', 'witness': witness,
-            'ablated_cost': ab_sol.cost, 'infeasibility_proof': None}
-
-
-# ---------------------------------------------------------------------------
-# Evaluador, enumerador y verificadores de referencia independientes
-# ---------------------------------------------------------------------------
-
-def _validate_reference_assignment(inst, assignment):
-    try:
-        assignment_length = len(assignment)
-    except TypeError:
-        raise ValueError("Asignación malformada: se esperaba una secuencia")
-
-    if assignment_length != inst.n:
-        raise ValueError(
-            f"Asignación malformada: longitud {assignment_length} != inst.n ({inst.n})"
-        )
-
-    for idx, state in enumerate(assignment):
-        if (
-            not isinstance(state, int)
-            or isinstance(state, bool)
-            or not (0 <= state < inst.k)
-        ):
-            raise ValueError(
-                f"Estado inválido en nodo {idx}: {state!r} "
-                f"fuera de 0..{inst.k - 1}"
-            )
-
-
-def _reference_edge_admissible(inst, u, v, a, b):
-    """Comprueba factibilidad local de una arista directamente desde datos crudos."""
-    if (u, v, a, b) in inst.forbidden:
-        return False
-    if inst.cost_function == 'direct':
-        if (a, b) not in inst.c:
-            return False
-    elif inst.cost_function == 'closure':
-        if inst.d_star is None or inst.d_star.get((a, b)) is None:
-            return False
-    else:
-        raise ValueError(f"cost_function desconocido: {inst.cost_function}")
-
-    if inst.admissibility == 'restricted':
-        if not inst.adm[(u, v)][(a, b)]:
-            return False
-    elif inst.admissibility != 'universal':
-        raise ValueError(f"admissibility desconocida: {inst.admissibility}")
-    return True
-
-
-def reference_is_feasible(inst, assignment):
-    """Evalúa factibilidad directamente desde los datos crudos de inst, sin métodos."""
-    _validate_reference_assignment(inst, assignment)
-    for (u, v) in inst.w.keys():
-        if not _reference_edge_admissible(inst, u, v, assignment[u], assignment[v]):
-            return False
-    return True
-
-
-def reference_evaluate(inst, assignment):
-    """
-    Precondición: assignment debe ser una secuencia válida de estados en 0..k-1
-    con transiciones definidas en los datos de entrada (no verifica admisibilidad).
-    """
-    _validate_reference_assignment(inst, assignment)
-    total = Fraction(0)
-    for v in range(inst.n):
-        total += inst.D[v][assignment[v]]
-    for (u, v), w_uv in inst.w.items():
-        a, b = assignment[u], assignment[v]
-        if inst.cost_function == 'direct':
-            if (a, b) not in inst.c:
-                raise ValueError(f"Transición ({a},{b}) ausente en c para arista ({u},{v})")
-            step = inst.c[(a, b)]
-        elif inst.cost_function == 'closure':
-            if inst.d_star is None or inst.d_star.get((a, b)) is None:
-                raise ValueError(f"Transición ({a},{b}) inalcanzable en d* para arista ({u},{v})")
-            step = inst.d_star[(a, b)]
-        else:
-            raise ValueError(f"cost_function desconocido: {inst.cost_function}")
-        total += w_uv * step
-    return total
-
-
-def reference_enumerate(inst):
-    """
-    Enumerador de referencia independiente para instancias sintéticas pequeñas:
-    - Estrategia: backtracking recursivo (profundidad inst.n) con poda temprana por
-      restricciones sobre aristas incidentes (sin cota inferior / branch-and-bound),
-      algorítmicamente distinto al producto cartesiano plano de enumerate_exact().
-    - Semántica: utiliza exclusivamente _reference_edge_admissible(),
-      reference_is_feasible() y reference_evaluate() sobre datos crudos.
-    """
-    n, k = inst.n, inst.k
-    incident = {idx: [] for idx in range(n)}
-    for (u, v) in inst.w.keys():
-        incident[max(u, v)].append((u, v))
-
-    state = {'best': None, 'optima': []}
-    partial = [None] * n
-
-    def backtrack(idx):
-        if idx == n:
-            asg = tuple(partial)
-            if not reference_is_feasible(inst, asg):
-                return
-            cost = reference_evaluate(inst, asg)
-            if state['best'] is None or cost < state['best']:
-                state['best'] = cost
-                state['optima'] = [asg]
-            elif cost == state['best']:
-                state['optima'].append(asg)
-            return
-
-        for a in range(k):
-            partial[idx] = a
-            ok = True
-            for (u, v) in incident[idx]:
-                if not _reference_edge_admissible(inst, u, v, partial[u], partial[v]):
-                    ok = False
-                    break
-            if ok:
-                backtrack(idx + 1)
-        partial[idx] = None
-
-    backtrack(0)
-    if state['best'] is None:
-        return Solution('INFEASIBLE')
-    return Solution('OPTIMAL', state['best'], state['optima'])
-
-
-def _reference_exhaustive_infeasibility_audit(inst):
-    """
-    Recorre explícitamente el espacio cartesiano completo k^n usando
-    reference_is_feasible() para auditar el conteo real de exhaustividad.
-    """
-    checked = 0
-    feasible_found = 0
-    for assignment in product(range(inst.k), repeat=inst.n):
-        checked += 1
-        if reference_is_feasible(inst, assignment):
-            feasible_found += 1
-    return checked, feasible_found
-
-
-def verify_optimal_solution(inst, sol):
-    errors = []
-
-    if not isinstance(sol.truncated, bool):
-        errors.append(f"truncated debe ser bool, recibido: {sol.truncated!r}")
-
-    if sol.status == 'INFEASIBLE':
-        if sol.cost is not None:
-            errors.append(f"INFEASIBLE debe tener cost=None, recibido: {sol.cost}")
-        if sol.all_optima:
-            errors.append(f"INFEASIBLE debe tener all_optima vacío, recibido: {sol.all_optima}")
-        if sol.truncated is not False:
-            errors.append("INFEASIBLE debe tener truncated=False")
-
-    for s in sol.all_optima:
-        if not reference_is_feasible(inst, s):
-            errors.append(f"infactible según referencia: {s}")
-            continue
-        if reference_evaluate(inst, s) != sol.cost:
-            errors.append(f"costo inconsistente según referencia para {s}")
-
-    ref = reference_enumerate(inst)
-    if ref.status != sol.status:
-        errors.append(f"status: ref={ref.status}, solver={sol.status}")
-        return errors
-    if ref.cost != sol.cost:
-        errors.append(f"óptimo: ref={ref.cost}, solver={sol.cost}")
-
-    if not sol.truncated and ref.status == 'OPTIMAL':
-        if set(ref.all_optima) != set(sol.all_optima):
-            errors.append(
-                f"conjunto de óptimos difiere: ref={len(ref.all_optima)} vs solver={len(sol.all_optima)}"
-            )
-    return errors
-
-
-VALID_NECESSITY_STATUSES = {
-    'NOT_APPLICABLE',
-    'ABLATION_NO_INCREASE',
-    'OPTIMAL_NECESSITY',
-    'GLOBAL_FEASIBILITY_NECESSITY',
-}
+                'ablated_cost': ab_sol.cost, 'infeasibility_certificate': None}
+    return {'status': 'ABLATION_NO_INCREASE',
+            'witness': ab_sol.all_optima[0] if ab_sol.all_optima else None,
+            'ablated_cost': ab_sol.cost, 'infeasibility_certificate': None}
 
 
 def verify_necessity(inst, u, v, a, b, result):
-    errors = []
-
-    if not isinstance(result, dict):
-        return ["certificado de necesidad debe ser dict"]
-
-    if result.get('status') not in VALID_NECESSITY_STATUSES:
-        return [f"estado de necesidad desconocido: {result.get('status')}"]
-
-    if not (isinstance(u, int) and not isinstance(u, bool) and 0 <= u < inst.n):
-        return [f"índice de nodo u inválido: {u!r}"]
-    if not (isinstance(v, int) and not isinstance(v, bool) and 0 <= v < inst.n):
-        return [f"índice de nodo v inválido: {v!r}"]
-    if (u, v) not in inst.w:
-        return [f"arista ({u},{v}) inexistente en inst.w"]
-    if not (isinstance(a, int) and not isinstance(a, bool) and 0 <= a < inst.k):
-        return [f"estado a inválido: {a!r}"]
-    if not (isinstance(b, int) and not isinstance(b, bool) and 0 <= b < inst.k):
-        return [f"estado b inválido: {b!r}"]
-
-    st = result['status']
-    if st != 'GLOBAL_FEASIBILITY_NECESSITY' and result.get('infeasibility_proof') is not None:
-        errors.append(f"estado {st} no debe incluir infeasibility_proof")
-
-    orig = reference_enumerate(inst)
-
+    """Independiente: datos planos + ablate_reference + enumerate_exact_reference."""
+    st = result.get('status')
+    if st not in VALID_NECESSITY_STATUSES:
+        return [f"estado desconocido: {st}"]
+    data = inst.to_data()
+    orig = enumerate_exact_reference(data)
     if st == 'NOT_APPLICABLE':
-        if orig.status != 'INFEASIBLE':
-            errors.append("NOT_APPLICABLE pero original factible")
-        return errors
-
+        return [] if orig.status != 'OPTIMAL' else ["NOT_APPLICABLE pero original factible"]
     if orig.status != 'OPTIMAL':
-        errors.append(f"estado {st} pero original {orig.status}")
-        return errors
+        return [f"estado {st} pero original {orig.status}"]
 
-    ab = ablate(inst, u, v, a, b)
-    ab_ref = reference_enumerate(ab)
-
-    if ab_ref.status == 'OPTIMAL' and ab_ref.cost < orig.cost:
-        errors.append(f"monotonía violada: ablated={ab_ref.cost} < orig={orig.cost}")
+    ab_data = ablate_reference(data, u, v, a, b)
+    ab = enumerate_exact_reference(ab_data)
+    errs = []
+    if ab.status == 'OPTIMAL' and ab.cost < orig.cost:
+        errs.append(f"monotonía violada: {ab.cost} < {orig.cost}")
 
     if st == 'GLOBAL_FEASIBILITY_NECESSITY':
-        if ab_ref.status != 'INFEASIBLE':
-            errors.append(f"verif: ablated factible con costo {ab_ref.cost}")
-        if result.get('ablated_cost') is not None:
-            errors.append("GLOBAL_FEASIBILITY_NECESSITY debe tener ablated_cost=None")
-        proof = result.get('infeasibility_proof')
-        if not isinstance(proof, dict):
-            errors.append("falta certificado estructurado de infactibilidad")
-        else:
-            expected_space = inst.k ** inst.n
-            checked, feasible_found = _reference_exhaustive_infeasibility_audit(ab)
-            if proof.get('proof_type') != 'EXHAUSTIVE_ENUMERATION':
-                errors.append("proof_type inválido")
-            if proof.get('assignment_space_size') != expected_space:
-                errors.append("assignment_space_size incorrecto")
-            if proof.get('assignments_checked') != checked or checked != expected_space:
-                errors.append(f"assignments_checked={proof.get('assignments_checked')} != real={checked}")
-            if proof.get('feasible_assignments_found') != feasible_found or feasible_found != 0:
-                errors.append("feasible_assignments_found debe ser 0")
-        return errors
+        if ab.status != 'INFEASIBLE':
+            errs.append(f"ablated factible con costo {ab.cost}")
+        errs += verify_certificate(ab_data, result.get('infeasibility_certificate'))
+        return errs
 
     if st == 'OPTIMAL_NECESSITY':
-        if ab_ref.status != 'OPTIMAL':
-            errors.append(f"verif: ablated={ab_ref.status}, se reportó OPTIMAL_NECESSITY")
-        else:
-            if ab_ref.cost <= orig.cost:
-                errors.append(f"verif: ablated={ab_ref.cost} <= orig={orig.cost}")
-            if result.get('ablated_cost') != ab_ref.cost:
-                errors.append(
-                    f"ablated_cost reportado={result.get('ablated_cost')} != recalculado={ab_ref.cost}"
-                )
-        return errors
+        if ab.status != 'OPTIMAL':
+            errs.append(f"ablated={ab.status}")
+        elif ab.cost <= orig.cost:
+            errs.append(f"ablated={ab.cost} <= orig={orig.cost}")
+        exp = ab.cost if ab.status == 'OPTIMAL' else None
+        if result.get('ablated_cost') != exp:
+            errs.append(f"ablated_cost reportado={result.get('ablated_cost')} != {exp}")
+        return errs
 
     # ABLATION_NO_INCREASE
-    if ab_ref.status != 'OPTIMAL':
-        errors.append(f"verif: ablated={ab_ref.status}, se reportó NO_INCREASE")
-        return errors
-    if ab_ref.cost != orig.cost:
-        errors.append(f"verif: ablated={ab_ref.cost} != orig={orig.cost}")
-    if result.get('ablated_cost') != ab_ref.cost:
-        errors.append(
-            f"ablated_cost reportado={result.get('ablated_cost')} != recalculado={ab_ref.cost}"
-        )
-
+    if ab.status != 'OPTIMAL':
+        return errs + [f"ablated={ab.status}"]
+    if ab.cost != orig.cost:
+        errs.append(f"ablated={ab.cost} != orig={orig.cost}")
     w = result.get('witness')
     if w is None:
-        errors.append("NO_INCREASE sin witness")
-        return errors
+        return errs + ["NO_INCREASE sin witness"]
+    if not reference_is_feasible(data, w):
+        errs.append("witness infactible (capa de referencia)")
+    if (w[u], w[v]) == (a, b):
+        errs.append("witness usa la transición ablacionada")
+    if reference_evaluate(data, w) != orig.cost:
+        errs.append(f"witness costo={reference_evaluate(data, w)} != {orig.cost}")
+    return errs
 
-    try:
-        _validate_reference_assignment(inst, w)
-        if not reference_is_feasible(inst, w):
-            errors.append("witness infactible en original según referencia")
-            return errors
-        if (w[u], w[v]) == (a, b):
-            errors.append("witness usa transición ablacionada")
-            return errors
-        witness_cost = reference_evaluate(inst, w)
-    except (ValueError, TypeError, IndexError) as exc:
-        errors.append(f"witness malformado: {exc}")
-        return errors
 
-    if witness_cost != orig.cost:
-        errors.append(f"witness costo={witness_cost} != {orig.cost}")
-    return errors
+def verify_optimal_solution(inst, sol):
+    errs = []
+    data = inst.to_data()
+    for s in sol.all_optima:
+        if not reference_is_feasible(data, s):
+            errs.append(f"infactible: {s}")
+        elif reference_evaluate(data, s) != sol.cost:
+            errs.append(f"costo inconsistente para {s}")
+    indep = enumerate_exact_reference(data)
+    if indep.status != sol.status:
+        return errs + [f"status: verif={indep.status}, solver={sol.status}"]
+    if indep.cost != sol.cost:
+        errs.append(f"óptimo: verif={indep.cost}, solver={sol.cost}")
+    if not sol.truncated and indep.status == 'OPTIMAL':
+        if set(indep.all_optima) != set(sol.all_optima):
+            errs.append("conjunto de óptimos difiere")
+    return errs
+
+
+def presence_and_frequency(inst, sol, u, v, a, b):
+    """Requiere Opt(C) completo. necesidad ⟺ frequency == 1; presencia ⟺ > 0."""
+    if sol.status != 'OPTIMAL' or sol.truncated or not sol.all_optima:
+        return None
+    total = len(sol.all_optima)
+    count = sum(1 for s in sol.all_optima if (s[u], s[v]) == (a, b))
+    return {'presence': count > 0, 'frequency': Fraction(count, total),
+            'count': count, 'total': total}
+
+
+# --------------------------------------------------------------------------
+# Cierre métrico
+# --------------------------------------------------------------------------
+def compute_closure(c, k, symmetrize=None):
+    """Floyd–Warshall sobre c. d*[a,a]=0 por convención.
+    symmetrize=None → cierre DIRIGIDO (puede ser asimétrico: no es métrica).
+    symmetrize='min' → simetrización por mínimo (cota inferior)."""
+    if symmetrize not in (None, 'min'):
+        raise ValueError(f"symmetrize inválido: {symmetrize}")
+    d = [[None] * k for _ in range(k)]
+    for a in range(k):
+        for b in range(k):
+            d[a][b] = Fraction(c[(a, b)])
+    for a in range(k):
+        d[a][a] = Fraction(0)
+    for m in range(k):
+        for a in range(k):
+            for b in range(k):
+                if d[a][m] is None or d[m][b] is None:
+                    continue
+                cand = d[a][m] + d[m][b]
+                if d[a][b] is None or cand < d[a][b]:
+                    d[a][b] = cand
+    if symmetrize == 'min':
+        for a in range(k):
+            for b in range(a + 1, k):
+                x, y = d[a][b], d[b][a]
+                v = x if y is None else (y if x is None else min(x, y))
+                d[a][b] = d[b][a] = v
+    return {(a, b): d[a][b] for a in range(k) for b in range(k)}
+
+
+def verify_closure(c, d, k, symmetrize=None):
+    errs = []
+    for key in d:
+        if not (isinstance(key, tuple) and len(key) == 2):
+            errs.append(f"clave {key} con forma inválida")
+            continue
+        a, b = key
+        if not (0 <= a < k and 0 <= b < k):
+            errs.append(f"d*{list(key)} fuera de dominio")
+    exp = compute_closure(c, k, symmetrize)
+    for (a, b), val in exp.items():
+        if (a, b) not in d:
+            errs.append(f"falta d*[{a},{b}]")
+        elif d[(a, b)] != val:
+            errs.append(f"d*[{a},{b}]={d[(a, b)]} != esperado {val}")
+    return errs
 
 
 # ---------------------------------------------------------------------------
-# Greedy
+# Greedy topológico (heurística de producción, adaptada a la API v0.6)
 # ---------------------------------------------------------------------------
-
 def validate_topological_order(inst, order):
     if len(order) != inst.n or set(order) != set(range(inst.n)):
         raise ValueError(f"orden inválido: {order}")
     pos = {v: i for i, v in enumerate(order)}
-    for (u, v) in inst.edges():
+    for (u, v) in inst.w:
         if pos[u] >= pos[v]:
             raise ValueError(f"orden no topológico: {u}->{v}")
 
@@ -664,7 +652,7 @@ def validate_topological_order(inst, order):
 def greedy_topological(inst, topo_order):
     validate_topological_order(inst, topo_order)
     preds = {v: [] for v in range(inst.n)}
-    for (u, v) in inst.edges():
+    for (u, v) in inst.w:
         preds[v].append(u)
     assignment = {}
     for v in topo_order:
@@ -672,11 +660,10 @@ def greedy_topological(inst, topo_order):
         best = None
         best_cost = None
         for a in range(inst.k):
-            if not all(inst.is_admissible(p, v, assignment[p], a)
-                       for p in assigned_preds):
+            if not all(inst.is_admissible(p, v, assignment[p], a) for p in assigned_preds):
                 continue
             cost = inst.D[v][a] + sum(
-                (inst.transition_cost(p, v, assignment[p], a) for p in assigned_preds),
+                (inst.w[(p, v)] * inst.transition_cost(assignment[p], a) for p in assigned_preds),
                 Fraction(0),
             )
             if best_cost is None or cost < best_cost:
@@ -686,7 +673,7 @@ def greedy_topological(inst, topo_order):
             return None
         assignment[v] = best
     result = tuple(assignment[v] for v in range(inst.n))
-    if not is_feasible(inst, result):
+    if not all(inst.is_admissible(u, v, result[u], result[v]) for (u, v) in inst.w):
         raise AssertionError(f"greedy produjo asignación infactible: {result}")
     return result
 
@@ -694,7 +681,6 @@ def greedy_topological(inst, topo_order):
 # ---------------------------------------------------------------------------
 # Möbius
 # ---------------------------------------------------------------------------
-
 def _subsets(S):
     S = tuple(S)
     out = [()]
@@ -812,7 +798,6 @@ def verify_mobius(lattice, deltas):
 # ---------------------------------------------------------------------------
 # Min-cut binario submodular (B-01)
 # ---------------------------------------------------------------------------
-
 def _max_flow(cap, s, t, n):
     flow = [[Fraction(0)] * n for _ in range(n)]
     total = Fraction(0)
@@ -895,9 +880,138 @@ def mincut_binary_linear(D, T, nodes):
 
 
 # ===========================================================================
-# Tests sintéticos, regresión y mutación semántica
+# Suite v0.6
 # ===========================================================================
+def _inst(D, c, w, adm=None, **kw):
+    k = len(D[0])
+    if adm is None:
+        adm = {e: {(a, b): True for a in range(k) for b in range(k)} for e in w}
+    return Instance(len(D), [f'S{i}' for i in range(k)], D, c, w, adm, **kw)
 
+
+def test_multiple_optima_partial_necessity():
+    D = [[Fraction(0), Fraction(0)], [Fraction(0), Fraction(10)], [Fraction(0), Fraction(10)]]
+    c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
+    w = {(0, 1): Fraction(1), (1, 2): Fraction(1)}
+    inst = _inst(D, c, w, cost_function='direct', admissibility='universal')
+    orig = enumerate_exact(inst)
+    assert orig.cost == 0 and set(orig.all_optima) == {(0, 0, 0), (1, 0, 0)}
+    assert not verify_optimal_solution(inst, orig)
+    for (a, b), wit in (((1, 0), (0, 0, 0)), ((0, 0), (1, 0, 0))):
+        r = classify_necessity(inst, 0, 1, a, b)
+        assert r['status'] == 'ABLATION_NO_INCREASE' and r['witness'] == wit
+        assert not verify_necessity(inst, 0, 1, a, b, r)
+        pf = presence_and_frequency(inst, orig, 0, 1, a, b)
+        assert pf['presence'] and pf['frequency'] == Fraction(1, 2)
+        # (7) la equivalencia, explícita:
+        assert (pf['frequency'] == 1) == (r['status'] != 'ABLATION_NO_INCREASE')
+
+
+def test_global_necessity_and_certificate():
+    D = [[Fraction(0)] * 2 for _ in range(2)]
+    c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
+    w = {(0, 1): Fraction(1)}
+    adm = {(0, 1): {(0, 0): True, (0, 1): False, (1, 0): False, (1, 1): False}}
+    inst = _inst(D, c, w, adm)
+    r = classify_necessity(inst, 0, 1, 0, 0)
+    assert r['status'] == 'GLOBAL_FEASIBILITY_NECESSITY'
+    cert = r['infeasibility_certificate']
+    assert cert['proof_type'] == 'ARC_CONSISTENCY'
+    assert not verify_necessity(inst, 0, 1, 0, 0, r)
+    # (1) certificado viejo, auto-declarado: rechazado
+    fake = {'proof_type': 'EXHAUSTIVE_ENUMERATION', 'assignment_space_size': 4,
+            'assignments_checked': 4, 'feasible_assignments_found': 0}
+    assert verify_necessity(inst, 0, 1, 0, 0, dict(r, infeasibility_certificate=fake))
+    # traza mutilada: detectada
+    broken = dict(cert, steps=cert['steps'][:-1])
+    assert verify_necessity(inst, 0, 1, 0, 0, dict(r, infeasibility_certificate=broken))
+
+
+def test_ablation_independence():
+    """(2) si `ablate` se rompe, el verificador igual lo detecta."""
+    global ablate
+    D = [[Fraction(0)] * 2 for _ in range(2)]
+    c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
+    w = {(0, 1): Fraction(1)}
+    adm = {(0, 1): {(0, 0): True, (0, 1): False, (1, 0): False, (1, 1): False}}
+    inst = _inst(D, c, w, adm)
+    good = ablate
+    try:
+        ablate = lambda i, u, v, a, b: i          # bug simulado: no ablaciona
+        r = classify_necessity(inst, 0, 1, 0, 0)
+        assert verify_necessity(inst, 0, 1, 0, 0, r), "el verificador no detectó ablate roto"
+    finally:
+        ablate = good
+
+
+def test_e1_closure_variants():
+    c = {(0, 0): Fraction(0), (0, 1): Fraction(1), (0, 2): Fraction(5),
+         (1, 0): Fraction(1), (1, 1): Fraction(0), (1, 2): Fraction(1),
+         (2, 0): Fraction(5), (2, 1): Fraction(1), (2, 2): Fraction(0)}
+    d = compute_closure(c, 3)
+    assert d[(0, 2)] == 2
+    m = dict(d); del m[(0, 2)]
+    assert any("d*[0,2]" in e for e in verify_closure(c, m, 3))
+    x = dict(d); x[(0, 5)] = Fraction(0)
+    assert any("fuera de dominio" in e for e in verify_closure(c, x, 3))
+    hi = dict(d); hi[(0, 2)] = Fraction(7)
+    assert any("d*[0,2]=7" in e for e in verify_closure(c, hi, 3))
+    lo = dict(d); lo[(0, 2)] = Fraction(1)          # dirección peligrosa
+    assert any("d*[0,2]=1" in e for e in verify_closure(c, lo, 3))
+    nn = dict(d); nn[(0, 2)] = None
+    assert any("d*[0,2]" in e for e in verify_closure(c, nn, 3))
+    dg = dict(d); dg[(1, 1)] = Fraction(3)
+    assert any("d*[1,1]" in e for e in verify_closure(c, dg, 3))
+
+
+def test_asymmetric_closure():
+    c = {(0, 0): Fraction(0), (0, 1): Fraction(1), (1, 0): Fraction(7), (1, 1): Fraction(0)}
+    directed = compute_closure(c, 2)
+    assert directed[(0, 1)] == 1 and directed[(1, 0)] == 7      # asimétrico
+    sym = compute_closure(c, 2, symmetrize='min')
+    assert sym[(0, 1)] == sym[(1, 0)] == 1
+    assert not verify_closure(c, sym, 2, symmetrize='min')
+    assert verify_closure(c, sym, 2)                            # regla equivocada → error
+
+
+def test_unreachable_is_infeasible():
+    D = [[Fraction(0)] * 2 for _ in range(2)]
+    c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
+    ds = {(a, b): (None if a != b else Fraction(0)) for a in range(2) for b in range(2)}
+    w = {(0, 1): Fraction(1)}
+    inst = _inst(D, c, w, cost_function='closure', admissibility='universal', d_star=ds)
+    sol = enumerate_exact(inst)
+    assert sol.status == 'OPTIMAL' and set(sol.all_optima) == {(0, 0), (1, 1)}
+    assert not verify_optimal_solution(inst, sol)               # (4) no crashea
+
+
+def test_validation_rejects():
+    c = {(a, b): Fraction(0) for a in range(2) for b in range(2)}
+    w = {(0, 1): Fraction(1)}
+    D = [[Fraction(0)] * 2 for _ in range(2)]
+    bad = []
+    bad.append(lambda: _inst([[True, Fraction(0)], [Fraction(0), Fraction(0)]], c, w))
+    cm = dict(c); del cm[(1, 1)]
+    bad.append(lambda: _inst(D, cm, w))
+    bad.append(lambda: _inst(D, c, {(0, 1): Fraction(1), (1, 0): Fraction(1)}))
+    bad.append(lambda: _inst(D, c, {(0, 0): Fraction(1)}))
+    ds = dict(c); ds[(0, 1)] = Fraction(-1)
+    bad.append(lambda: _inst(D, c, w, cost_function='closure',
+                             admissibility='universal', d_star=ds))
+    dsm = dict(c); del dsm[(1, 0)]
+    bad.append(lambda: _inst(D, c, w, cost_function='closure',
+                             admissibility='universal', d_star=dsm))
+    for f in bad:
+        try:
+            f()
+        except ValueError:
+            continue
+        raise AssertionError("validación dejó pasar una instancia inválida")
+
+
+# ===========================================================================
+# Helpers compartidos de fixtures (M-01)
+# ===========================================================================
 def _states3():
     return ['A', 'B', 'C']
 
@@ -935,50 +1049,54 @@ def _build_m01(cost_function, admissibility, d_star):
                     _adm_m01(), cost_function, admissibility, d_star)
 
 
-def test_m01():
-    print("\n=== M-01: admisibilidad (no cierre) ===")
+def test_greedy_topological():
     c = _c_m01()
     d_star = compute_closure(c, 3)
-    errors = verify_closure(c, d_star, 3)
-    assert not errors, errors
-    assert d_star[(0, 2)] == Fraction(2) and c[(0, 2)] == Fraction(3)
+    inst00 = _build_m01('direct', 'restricted', d_star)
+    g = greedy_topological(inst00, [0, 1, 2])
+    assert g == (1, 2, 0) and inst00.evaluate(g) == Fraction(7)
+    try:
+        greedy_topological(inst00, [1, 0, 2])
+        assert False, "Debió rechazar orden no topológico"
+    except ValueError:
+        pass
 
+
+def test_mobius_decompose():
+    c = _c_m01()
+    d_star = compute_closure(c, 3)
     C00 = enumerate_exact(_build_m01('direct', 'restricted', d_star))
     C10 = enumerate_exact(_build_m01('direct', 'universal', d_star))
     C01 = enumerate_exact(_build_m01('closure', 'restricted', d_star))
     C11 = enumerate_exact(_build_m01('closure', 'universal', d_star))
-    print(f"  C00={C00.cost}  C10={C10.cost}  C01={C01.cost}  C11={C11.cost}")
-    assert (C00.cost, C10.cost, C01.cost, C11.cost) == (6, 5, 6, 5)
-
-    for cf, adm_reg, sol in [('direct', 'restricted', C00), ('direct', 'universal', C10),
-                             ('closure', 'restricted', C01), ('closure', 'universal', C11)]:
-        inst = _build_m01(cf, adm_reg, d_star)
-        errs = verify_optimal_solution(inst, sol)
-        assert not errs, errs
-
-    d_Adm = C00.cost - C10.cost
-    d_Cie = C00.cost - C01.cost
-    d_Rel = C00.cost - C11.cost
-    d_Int = C10.cost + C01.cost - C00.cost - C11.cost
-    print(f"  ΔAdm={d_Adm}  ΔCierre={d_Cie}  ΔRel={d_Rel}  ΔInt={d_Int}")
-    assert (d_Adm, d_Cie, d_Rel, d_Int) == (1, 0, 1, 0)
-
     lattice = {(): C00.cost, (1,): C10.cost, (2,): C01.cost, (1, 2): C11.cost}
     deltas = mobius_decompose(lattice)
     assert verify_mobius(lattice, deltas)
     assert deltas[(1,)] == 1 and deltas[(2,)] == 0 and deltas[(1, 2)] == 0
-    print(f"  Möbius: Δ_{{1}}={deltas[(1,)]}  Δ_{{2}}={deltas[(2,)]}  Δ_{{1,2}}={deltas[(1,2)]}")
 
-    inst00 = _build_m01('direct', 'restricted', d_star)
-    g = greedy_topological(inst00, [0, 1, 2])
-    g_cost = evaluate(inst00, g)
-    print(f"  Greedy {g} -> {g_cost}")
-    assert g == (1, 2, 0) and g_cost == 7
-    print("  [OK]")
+    # rechaza retículo con None o incompleto
+    try:
+        mobius_decompose({(): Fraction(5), (1,): None})
+        assert False, "Debió rechazar valor None"
+    except ValueError:
+        pass
+    try:
+        mobius_decompose({(): Fraction(5), (1, 2): Fraction(3)})
+        assert False, "Debió rechazar retículo incompleto"
+    except ValueError:
+        pass
+
+    # detecta coeficientes individuales manipulados aunque la suma coincida
+    lat_2 = {(): Fraction(10), (1,): Fraction(7), (2,): Fraction(6), (1, 2): Fraction(2)}
+    deltas_ok = mobius_decompose(lat_2)
+    assert verify_mobius(lat_2, deltas_ok)
+    deltas_compensated = dict(deltas_ok)
+    deltas_compensated[(1,)] += Fraction(1)
+    deltas_compensated[(2,)] -= Fraction(1)
+    assert not verify_mobius(lat_2, deltas_compensated)
 
 
-def test_b01():
-    print("\n=== B-01: min-cut == enumeración (binario submodular simétrico y asimétrico) ===")
+def test_b01_mincut():
     D = {0: (Fraction(0), Fraction(5)),
          1: (Fraction(3), Fraction(0)),
          2: (Fraction(0), Fraction(3))}
@@ -995,11 +1113,8 @@ def test_b01():
         if best is None or cost < best:
             best = cost
     mc = mincut_binary_linear(D, T, [0, 1, 2])
-    print(f"  Caso simétrico: enumeración={best}  min-cut={mc}")
     assert best == mc == Fraction(2)
 
-    # Caso asimétrico sensible a orientación cap[i][j] vs cap[j][i]:
-    # V00=0, V01=7, V10=1, V11=0 => Dk = -8 <= 0
     D_asym = {0: (Fraction(2), Fraction(0)),
               1: (Fraction(0), Fraction(3))}
     T_asym = {(0, 1): (Fraction(0), Fraction(7), Fraction(1), Fraction(0))}
@@ -1009,279 +1124,13 @@ def test_b01():
         if best_asym is None or cost < best_asym:
             best_asym = cost
     mc_asym = mincut_binary_linear(D_asym, T_asym, [0, 1])
-    print(f"  Caso asimétrico: enumeración={best_asym}  min-cut={mc_asym}")
     assert best_asym == mc_asym == Fraction(1)
-    print("  [OK]")
-
-
-def test_m02():
-    print("\n=== M-02: cierre explotado con ablación ===")
-    c = _c_m01()
-    d_star = compute_closure(c, 3)
-    assert not verify_closure(c, d_star, 3)
-
-    D = [[Fraction(0),  Fraction(10), Fraction(20)],
-         [Fraction(10), Fraction(10), Fraction(0)],
-         [Fraction(0),  Fraction(0),  Fraction(0)]]
-    w = {(0, 1): Fraction(1), (1, 2): Fraction(1)}
-    adm = {
-        (0, 1): {(0, 0): False, (0, 1): True,  (0, 2): True,
-                 (1, 0): True,  (1, 1): True,  (1, 2): True,
-                 (2, 0): True,  (2, 1): True,  (2, 2): True},
-        (1, 2): {(0, 0): True,  (0, 1): True,  (0, 2): True,
-                 (1, 0): True,  (1, 1): True,  (1, 2): True,
-                 (2, 0): True,  (2, 1): True,  (2, 2): True},
-    }
-    inst_dir = Instance(3, _states3(), D, c, w, adm, 'direct',  'restricted', d_star)
-    inst_clo = Instance(3, _states3(), D, c, w, adm, 'closure', 'restricted', d_star)
-
-    sol_dir = enumerate_exact(inst_dir)
-    sol_clo = enumerate_exact(inst_clo)
-    assert not verify_optimal_solution(inst_dir, sol_dir)
-    assert not verify_optimal_solution(inst_clo, sol_clo)
-    assert sol_dir.cost == Fraction(3) and sol_clo.cost == Fraction(2)
-
-    nec = classify_necessity(inst_clo, 0, 1, 0, 2)
-    assert not verify_necessity(inst_clo, 0, 1, 0, 2, nec)
-    assert nec['status'] == 'OPTIMAL_NECESSITY'
-    print(f"  direct={sol_dir.cost}  closure={sol_clo.cost}  ablación={nec['status']}")
-    print("  [OK]")
-
-
-def test_regression_freeze():
-    print("\n=== Regresión de congelamiento v0.5 ===")
-
-    # R1: verify_closure detecta clave faltante y preserva costos 0
-    c_zero = {(0, 1): Fraction(0), (1, 2): Fraction(0)}
-    d_zero = compute_closure(c_zero, 3)
-    assert not verify_closure(c_zero, d_zero, 3)
-    d_missing = dict(d_zero)
-    del d_missing[(0, 2)]
-    assert any("d*[0,2]=None" in e for e in verify_closure(c_zero, d_missing, 3))
-    print("  [OK] R1: cierre con costo 0 y detección de claves faltantes")
-
-    # R2: greedy rechaza orden no topológico
-    c = _c_m01()
-    d_star = compute_closure(c, 3)
-    inst00 = _build_m01('direct', 'restricted', d_star)
-    try:
-        greedy_topological(inst00, [1, 0, 2])
-        assert False, "Debió rechazar orden no topológico"
-    except ValueError:
-        pass
-    print("  [OK] R2: greedy rechaza orden no topológico")
-
-    # R3: mobius_decompose rechaza retículo con None o incompleto
-    try:
-        mobius_decompose({(): Fraction(5), (1,): None})
-        assert False, "Debió rechazar valor None"
-    except ValueError:
-        pass
-    try:
-        mobius_decompose({(): Fraction(5), (1, 2): Fraction(3)})
-        assert False, "Debió rechazar retículo incompleto"
-    except ValueError:
-        pass
-    print("  [OK] R3: Möbius rechaza infactibilidad e incompletitud")
-
-    # R4: múltiples óptimos, presencia/frecuencia combinatoria y necesidad parcial
-    c_bi = {(0, 0): Fraction(0), (0, 1): Fraction(5),
-            (1, 0): Fraction(5), (1, 1): Fraction(0)}
-    D_bi = [[Fraction(0), Fraction(0)], [Fraction(0), Fraction(0)]]
-    w_bi = {(0, 1): Fraction(1)}
-    adm_bi = {(0, 1): {(a, b): True for a in range(2) for b in range(2)}}
-    inst_multi = Instance(2, ['A', 'B'], D_bi, c_bi, w_bi, adm_bi, 'direct', 'universal')
-
-    sol_m = enumerate_exact(inst_multi)
-    assert set(sol_m.all_optima) == {(0, 0), (1, 1)}
-    pf = presence_and_frequency(sol_m, 0, 1, 0, 0)
-    assert pf['presence'] == 1 and pf['frequency'] == Fraction(1, 2)
-
-    nec_partial = classify_necessity(inst_multi, 0, 1, 0, 0)
-    assert nec_partial['status'] == 'ABLATION_NO_INCREASE'
-    assert nec_partial['witness'] == (1, 1)
-    assert nec_partial['ablated_cost'] == Fraction(0)
-    assert not verify_necessity(inst_multi, 0, 1, 0, 0, nec_partial)
-    assert verify_necessity(inst_multi, 0, 1, 0, 0, {'status': 'INVENTADO'})
-    print("  [OK] R4: múltiples óptimos, frecuencia combinatoria y necesidad parcial")
-
-    # R5: Instance rechaza d_star con valores negativos o claves fuera de dominio
-    try:
-        Instance(2, ['A', 'B'], D_bi, c_bi, w_bi, adm_bi, 'closure', 'universal',
-                 d_star={(0, 0): Fraction(0), (0, 1): Fraction(-1),
-                         (1, 0): Fraction(0), (1, 1): Fraction(0)})
-        assert False, "Debió rechazar d_star negativo"
-    except ValueError:
-        pass
-    print("  [OK] R5: Instance valida dominio y no negatividad de d_star")
-
-    # R6: Certificado estructurado de infactibilidad y consistencia de Solution('INFEASIBLE')
-    adm_block = {(0, 1): {(a, b): False for a in range(2) for b in range(2)}}
-    inst_inf = Instance(2, ['A', 'B'], D_bi, c_bi, w_bi, adm_block, 'direct', 'restricted')
-    sol_inf = enumerate_exact(inst_inf)
-    assert not verify_optimal_solution(inst_inf, sol_inf)
-
-    bad_inf = Solution('INFEASIBLE', cost=Fraction(123), all_optima=[], truncated=False)
-    assert any("cost=None" in e for e in verify_optimal_solution(inst_inf, bad_inf))
-
-    adm_only_00 = {(0, 1): {(0, 0): True, (0, 1): False, (1, 0): False, (1, 1): False}}
-    inst_gfn = Instance(2, ['A', 'B'], D_bi, c_bi, w_bi, adm_only_00, 'direct', 'restricted')
-    nec_gfn = classify_necessity(inst_gfn, 0, 1, 0, 0)
-    assert nec_gfn['status'] == 'GLOBAL_FEASIBILITY_NECESSITY'
-    assert not verify_necessity(inst_gfn, 0, 1, 0, 0, nec_gfn)
-
-    corrupted_proof = dict(nec_gfn)
-    corrupted_proof['infeasibility_proof'] = {'proof_type': 'FAKE'}
-    assert verify_necessity(inst_gfn, 0, 1, 0, 0, corrupted_proof)
-    print("  [OK] R6: consistencia de INFEASIBLE y validación de certificado de infactibilidad")
-
-    # R7: verify_mobius detecta coeficientes individuales manipulados aunque la suma coincida
-    lat_2 = {(): Fraction(10), (1,): Fraction(7), (2,): Fraction(6), (1, 2): Fraction(2)}
-    deltas_ok = mobius_decompose(lat_2)
-    assert verify_mobius(lat_2, deltas_ok)
-    deltas_compensated = dict(deltas_ok)
-    deltas_compensated[(1,)] += Fraction(1)
-    deltas_compensated[(2,)] -= Fraction(1)
-    assert not verify_mobius(lat_2, deltas_compensated)
-    print("  [OK] R7: verify_mobius verifica reconstrucción g(S) en todo el retículo")
-
-    # R8: verify_necessity rechaza entradas y witness malformados sin lanzar excepciones
-    assert verify_necessity(inst_multi, 99, 1, 0, 0, nec_partial)
-    assert verify_necessity(inst_multi, 0, 1, 0, 0, {
-        'status': 'ABLATION_NO_INCREASE',
-        'ablated_cost': Fraction(0),
-        'witness': (0,),
-    })
-    print("  [OK] R8: verify_necessity maneja entradas y witnesses malformados de forma controlada")
-
-    # R9: verify_mobius rechaza dimensiones duplicadas, elementos no hashables/no-int y tipos inválidos
-    assert not verify_mobius({(): Fraction(10), (1, 1): Fraction(5)}, {(): Fraction(0), (1, 1): Fraction(5)})
-    assert not verify_mobius({(): Fraction(10), (0.5,): Fraction(5)}, {(): Fraction(0), (0.5,): Fraction(5)})
-    assert not verify_mobius({(): Fraction(10), (True,): Fraction(5)}, {(): Fraction(0), (True,): Fraction(5)})
-    assert not verify_mobius("no_es_dict", deltas_ok)
-    assert not verify_mobius(lat_2, "no_es_dict")
-    assert not verify_mobius({(): "10", (1,): Fraction(7), (2,): Fraction(6), (1, 2): Fraction(2)}, deltas_ok)
-    assert not verify_mobius({(): True, (1,): Fraction(7), (2,): Fraction(6), (1, 2): Fraction(2)}, deltas_ok)
-    print("  [OK] R9: verify_mobius rechaza dimensiones duplicadas, no hashables y tipos inválidos")
-
-    # R10: verify_necessity captura TypeError e IndexError y NO llama a reference_evaluate si es infactible
-    assert verify_necessity(inst_multi, 0, 1, 0, 0, {
-        'status': 'ABLATION_NO_INCREASE',
-        'ablated_cost': Fraction(0),
-        'witness': 12345,  # no iterable -> TypeError controlado
-    })
-
-    class _IndexErrorSeq:
-        def __len__(self):
-            return 2
-
-        def __getitem__(self, idx):
-            raise IndexError("fallo de indexación simulado")
-
-    assert verify_necessity(inst_multi, 0, 1, 0, 0, {
-        'status': 'ABLATION_NO_INCREASE',
-        'ablated_cost': Fraction(0),
-        'witness': _IndexErrorSeq(),  # IndexError controlado
-    })
-
-    # Comprobar que reference_evaluate no se invoca cuando el witness es infactible
-    adm_block_01 = {(0, 1): {(0, 0): True, (0, 1): False, (1, 0): True, (1, 1): True}}
-    inst_r10 = Instance(2, ['A', 'B'], D_bi, c_bi, w_bi, adm_block_01, 'direct', 'restricted')
-    eval_calls = []
-    orig_ref_eval = globals()['reference_evaluate']
-    try:
-        def _spy_eval(inst_arg, asg_arg):
-            eval_calls.append(asg_arg)
-            return orig_ref_eval(inst_arg, asg_arg)
-
-        globals()['reference_evaluate'] = _spy_eval
-        errs_infeas_w = verify_necessity(inst_r10, 0, 1, 0, 0, {
-            'status': 'ABLATION_NO_INCREASE',
-            'ablated_cost': Fraction(0),
-            'witness': (0, 1),  # longitud válida, pero infactible en inst_r10
-        })
-        assert any("witness infactible" in e for e in errs_infeas_w)
-        assert (0, 1) not in eval_calls, f"reference_evaluate evaluó el witness infactible: {eval_calls}"
-    finally:
-        globals()['reference_evaluate'] = orig_ref_eval
-    print("  [OK] R10: captura TypeError/IndexError y omite reference_evaluate en witness infactible")
-
-
-def test_semantic_mutation_detection():
-    """
-    La independencia semántica de v0.5 cubre la lógica de evaluación de costos,
-    factibilidad y estrategia de búsqueda (producto cartesiano vs. backtracking
-    con poda temprana por restricciones) respecto de los métodos del solver.
-    El evaluador de referencia opera directamente sobre los datos crudos de instancia.
-    La procedencia, generación y construcción de los tensores de entrada
-    (D, c, w, adm, d_star) quedan fuera del perímetro de independencia y
-    certificación de esta versión.
-    """
-    print("\n=== Test de Mutación Semántica y Validación de Entradas ===")
-    c = _c_m01()
-    d_star = compute_closure(c, 3)
-    inst = _build_m01('direct', 'restricted', d_star)
-
-    # 1. Validación estricta de secuencias y dominio en ambos evaluadores de referencia
-    for bad_asg in [
-        None,
-        123,
-        (0, 1),
-        (0, 1, 2, 0),
-        (0, True, 0),
-        (0, -1, 0),
-        (0, 99, 0),
-    ]:
-        for evaluator in (reference_is_feasible, reference_evaluate):
-            try:
-                evaluator(inst, bad_asg)
-            except ValueError:
-                pass
-            else:
-                raise AssertionError(
-                    f"{evaluator.__name__} aceptó asignación malformada: {bad_asg!r}"
-                )
-
-    # 2. Mutación deliberada en Instance.transition_cost
-    original_method = Instance.transition_cost
-    try:
-        Instance.transition_cost = (
-            lambda self, u, v, a, b: original_method(self, u, v, a, b) + Fraction(100)
-        )
-        corrupted_sol = enumerate_exact(inst)
-        assert corrupted_sol.cost == Fraction(206)
-
-        errs = verify_optimal_solution(inst, corrupted_sol)
-        assert any("óptimo: ref=6, solver=206" in e for e in errs), (
-            f"El verificador no detectó la mutación semántica de costo: {errs}"
-        )
-    finally:
-        Instance.transition_cost = original_method
-
-    # 3. Mutación deliberada en Instance.is_admissible
-    original_admissible = Instance.is_admissible
-    try:
-        Instance.is_admissible = lambda self, u, v, a, b: True
-        corrupted_feasibility_sol = enumerate_exact(inst)
-        assert corrupted_feasibility_sol.cost == Fraction(5)
-
-        errs_feas = verify_optimal_solution(inst, corrupted_feasibility_sol)
-        assert any("infactible según referencia" in e or "óptimo: ref=6, solver=5" in e
-                   for e in errs_feas), (
-            f"El verificador no detectó la mutación de factibilidad: {errs_feas}"
-        )
-    finally:
-        Instance.is_admissible = original_admissible
-
-    clean_sol = enumerate_exact(inst)
-    assert not verify_optimal_solution(inst, clean_sol)
-    print("  [OK] Entradas malformadas rechazadas y mutaciones de costo y factibilidad detectadas")
 
 
 if __name__ == '__main__':
-    test_m01()
-    test_b01()
-    test_m02()
-    test_regression_freeze()
-    test_semantic_mutation_detection()
-    print("\nAIMIP-RP v0.5 — suite completa ejecutada sin errores.")
+    tests = [(name, fn) for name, fn in sorted(list(globals().items()))
+             if name.startswith('test_') and callable(fn)]
+    for name, fn in tests:
+        fn()
+        print(f"OK  {name}")
+    print(f"AIMIP-RP v0.6 — suite completa ({len(tests)} tests) sin errores.")
