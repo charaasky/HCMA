@@ -44,8 +44,9 @@ def cuantizar(C_ideal, serie=None, tolerancia=0.05, max_piezas=8):
         chequeada (bom_capacitor la calcula pero no la valida), así que esto es CONVENCIÓN,
         no "margen de corriente".
       - Descomposición: para la suma elegida se prefiere la de MENOS valores distintos de
-        pieza (menos líneas de BOM = menos stock/compras/montaje); en empate, la
-        lexicográficamente mayor (piezas más grandes primero). Determinista y documentada.
+        pieza (menos números de parte = menos SKUs de stock y operaciones de montaje: proxy
+        de COMPLEJIDAD de BOM, no de costo, que dependería de precios que el código no
+        conoce); en empate, la lexicográficamente mayor (piezas más grandes primero).
 
     Implementación: enumera TODAS las sumas alcanzables con ≤ max_piezas piezas (BFS por nº
     de piezas) y, para la suma elegida, la mejor descomposición por los criterios de arriba.
@@ -140,7 +141,7 @@ def _best_decomposition(s, k, desc):
     best = None
     best_key = None
     for d in _all_decompositions(s, k, desc):
-        key = (len(set(d)), tuple(-x for x in d))
+        key = (len(set(d)), tuple(-x for x in sorted(d, reverse=True)))
         if best_key is None or key < best_key:
             best_key = key
             best = d
