@@ -27,9 +27,11 @@ Dos patas de la decisión
      J.ACM 17:113, doi:10.1145/321556.321567).
    - NO se implementa el test O(m^3) de Pearson (2005, doi:10.1016/j.orl.2004.06.001) porque
      no pude leer su algoritmo exacto (abstract elidido, PDF con 429).
-   - RED DE CONTENCIÓN: además de la cota, se escanea hasta SCAN_LIMIT (sin cota). Si la cota
-     estuviera mal recordada (demasiado chica), el escaneo encuentra el contraejemplo y se
-     marca 'discrepancia'. Esto no prueba nada, pero detecta en la práctica una cota errada.
+   - RED DE CONTENCIÓN: además de la cota, se escanea hasta un límite relativo a c_m
+     (por defecto max(hi_cota+1, 2·c_m²)), o hasta un límite explícito si el llamador lo pide
+     (main() escanea hasta TABLE_CAP para esta lista). Si la cota estuviera mal recordada, el
+     escaneo encuentra el contraejemplo y se marca 'discrepancia'. No prueba, pero detecta en
+     la práctica una cota errada.
 
 Requisitos del modelo coin-change:
   - Valor unitario: tras escalar por gcd debe quedar c_1 = 1 (gcd == min).
@@ -52,8 +54,8 @@ except Exception:
     SERIE_MOTOR_RUN_UF = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 100]
     FUENTE = 'fallback'
 
-SCAN_LIMIT = 5000        # red de contención: rango extra que detecta una cota mal recordada
-TABLE_CAP = 1_000_000    # tope de la tabla DP (para degradar con elegancia, no MemoryError)
+SCAN_MULT = 2          # factor relativo de la red de contención: hi_scan >= 2 · c_m²
+TABLE_CAP = 1_000_000  # tope de la tabla DP (degradación elegante, no MemoryError)
 
 # 'inalcanzable' como None (JSON-safe; no float Infinity).
 INALCANZABLE = None
@@ -87,19 +89,16 @@ def escalar_a_unitario(valores):
 
 
 def greedy_count(monto, coins):
-    """Número de piezas del greedy (mayor denominación <= resto, repetida).
-    Con c_1=1 siempre alcanza 0; devuelve None sólo si encalla (no debería pasar)."""
+    """Número de piezas del greedy, O(len(coins)) por llamada (divmod, no resta de a una)."""
     n = 0
     for c in reversed(coins):
-        while monto >= c:
-            monto -= c
-            n += 1
+        q, monto = divmod(monto, c)
+        n += q
     return n if monto == 0 else INALCANZABLE
 
 
 def dp_table(limit, coins):
-    """Tabla DP de mínimo de piezas para TODO monto en [0, limit]. None = inalcanzable.
-    Se calcula UNA sola vez y se reutiliza."""
+    """Tabla DP de mínimo de piezas para TODO monto en [0, limit]. None = inalcanzable."""
     dp = [INALCANZABLE] * (limit + 1)
     dp[0] = 0
     for w in range(1, limit + 1):
@@ -113,11 +112,9 @@ def dp_table(limit, coins):
     return dp
 
 
-def min_counterexample(coins, lo, hi):
-    """Menor monto en [lo, hi] donde greedy usa MÁS piezas que el óptimo. None si no hay.
-    Los montos inalcanzables (dp is None) son FACTIBILIDAD, no optimalidad: se saltean.
-    Precondición: hi <= TABLE_CAP (la tabla cabe en memoria)."""
-    dp = dp_table(hi, coins)
+def _min_ce(dp, coins, lo, hi):
+    """Menor monto en [lo, hi] donde greedy usa MÁS piezas que el óptimo, reusando una tabla `dp`.
+    Los montos inalcanzables (dp is None) son FACTIBILIDAD, no optimalidad: se saltean."""
     for w in range(lo, hi + 1):
         if dp[w] is None:
             continue
@@ -134,8 +131,9 @@ def _fmt_ce(ce, g):
     return {'monto_escalado': w, 'monto_uF': w * g, 'greedy_piezas': greedy, 'optimo_piezas': optimo}
 
 
-def verdict(valores, fuente='argumento'):
-    """Veredicto de canonicalidad. `fuente` declara de dónde salió la lista (default pesimista)."""
+def verdict(valores, fuente='argumento', scan_hi=None):
+    """Veredicto de canonicalidad. `fuente` declara de dónde salió la lista (default pesimista).
+    `scan_hi` fija el límite de la red de contención; si es None, se usa max(hi_cota+1, 2·c_m²)."""
     coins, g = escalar_a_unitario(valores)
     base = {
         'fuente': fuente,
@@ -145,45 +143,49 @@ def verdict(valores, fuente='argumento'):
     }
     m = len(coins)
     if m < 3:
-        # 1 o 2 denominaciones (con c_1=1) => trivialmente canónicos.
         return {**base, 'canonico': True, 'contraejemplo_minimo': None,
                 'cota_inferior': None, 'cota_superior_kozen_zaks': None,
                 'scan': None, 'discrepancia': None, 'nota': 'trivialmente canónico (m < 3)'}
 
-    lo = coins[2] + 1            # c_3 + 1 (lema propio, probado)
-    hi_cota = coins[-2] + coins[-1]   # c_{m-1} + c_m (Kozen-Zaks, de memoria)
+    lo = coins[2] + 1                # c_3 + 1 (lema propio, probado)
+    hi_cota = coins[-2] + coins[-1]  # c_{m-1} + c_m (Kozen-Zaks, de memoria)
+    c_m = coins[-1]
+    if scan_hi is None:
+        scan_hi = max(hi_cota + 1, SCAN_MULT * c_m * c_m)
+    hi_scan = scan_hi
 
-    # 1) decisión por cota (tight)
-    if hi_cota > TABLE_CAP:
-        ce = None
-        canonico = None
-        nota = f'no certificable: cota {hi_cota} supera el tope {TABLE_CAP}'
-    else:
-        ce = min_counterexample(coins, lo, hi_cota)
-        canonico = ce is None
+    # Una sola tabla DP para ambos veredictos cuando cabe.
+    if hi_scan <= TABLE_CAP:
+        dp = dp_table(hi_scan, coins)
+        ce_cota = _min_ce(dp, coins, lo, hi_cota)
+        ce_scan = _min_ce(dp, coins, lo, hi_scan)
+        canonico = ce_cota is None
+        scan_canonico = ce_scan is None
+        discrepancia = canonico and not scan_canonico
+        scan = {'limite': hi_scan, 'canonico': scan_canonico,
+                'contraejemplo_minimo': _fmt_ce(ce_scan, g),
+                'discrepancia_con_cota': discrepancia}
         nota = None
-
-    # 2) red de contención: escaneo extendido sin cota (detecta cota mal recordada)
-    hi_scan = max(hi_cota + 1, SCAN_LIMIT)
-    if hi_scan > TABLE_CAP:
+    elif hi_cota <= TABLE_CAP:
+        # la cota cabe pero la red de contención no: declararlo, no silenciarlo.
+        dp = dp_table(hi_cota, coins)
+        ce_cota = _min_ce(dp, coins, lo, hi_cota)
+        canonico = ce_cota is None
         scan = None
         discrepancia = None
+        nota = f'red de contención omitida: hi_scan {hi_scan} supera TABLE_CAP {TABLE_CAP}'
     else:
-        ce_scan = min_counterexample(coins, lo, hi_scan)
-        scan_canonico = ce_scan is None
-        discrepancia = (canonico is True) and (scan_canonico is False)
-        scan = {
-            'limite': hi_scan,
-            'canonico': scan_canonico,
-            'contraejemplo_minimo': _fmt_ce(ce_scan, g),
-            'discrepancia_con_cota': discrepancia,
-        }
+        canonico = None
+        ce_cota = None
+        scan = None
+        discrepancia = None
+        nota = f'no certificable: cota {hi_cota} supera TABLE_CAP {TABLE_CAP}'
 
     return {**base,
             'cota_inferior': lo,
             'cota_superior_kozen_zaks': hi_cota,
             'canonico': canonico,
-            'contraejemplo_minimo': _fmt_ce(ce, g),
+            'contraejemplo_minimo': _fmt_ce(ce_cota, g),
             'scan': scan,
             'discrepancia': discrepancia,
             'nota': nota}
@@ -223,7 +225,10 @@ def selftest():
     # tope de tabla: [1,2,10**9] => cota enorme => no certificable, no crash.
     vbig = verdict([1, 2, 10**9])
     assert vbig['canonico'] is None and 'no certificable' in (vbig['nota'] or ''), vbig
-    # red de contención: la lista real no dispara discrepancia con la cota.
+    # red de contención omitida (hi_scan > TABLE_CAP pero hi_cota cabe): nota declarada, no crash.
+    vskip = verdict([1, 2, 1000])
+    assert vskip['canonico'] is True and vskip['scan'] is None and 'omitida' in (vskip['nota'] or ''), vskip
+    # red de contención: la lista real no dispara discrepancia (con escaneo relativo por defecto).
     vr = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE)
     assert vr['canonico'] is True and vr['scan']['canonico'] is True and vr['discrepancia'] is False, vr
     return True
@@ -231,10 +236,12 @@ def selftest():
 
 def main():
     ok = selftest()
-    print("selftest (cota+scan+unitario+m=1/2+floats+duplicados+procedencia+tope): "
+    print("selftest (cota+scan+unitario+m=1/2+floats+duplicados+procedencia+tope+omitida): "
           "OK" if ok else "selftest: FAIL")
 
-    r = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE)
+    # Para ESTA auditoría: escanear al tope (TABLE_CAP) es barato (m=15, ~15M ops) y hace que la
+    # dependencia de la cota recordada sea prácticamente irrelevante.
+    r = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE, scan_hi=TABLE_CAP)
     print("\n=== Veredicto de canonicalidad — lista de valores (µF) ===")
     print(f"fuente: {r['fuente']}")
     print(f"valores normalizados: {r['valores_normalizados']}")
@@ -243,8 +250,11 @@ def main():
     if r['canonico'] is None:
         print(f"canónico: INDECIDIBLE  ({r['nota']})")
     elif r['canonico']:
-        print("canónico: SÍ  (por cota; red de contención hasta "
-              f"{r['scan']['limite']} concuerda, discrepancia={r['discrepancia']})")
+        if r['scan']:
+            print(f"canónico: SÍ  (por cota; escaneo hasta {r['scan']['limite']} concuerda, "
+                  f"discrepancia={r['discrepancia']})")
+        else:
+            print(f"canónico: SÍ  (por cota; {r['nota']})")
     else:
         ce = r['contraejemplo_minimo']
         print("canónico: NO  → hay un monto donde el greedy usa más piezas que el óptimo")
