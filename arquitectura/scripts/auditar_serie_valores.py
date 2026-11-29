@@ -28,16 +28,16 @@ Dos patas de la decisión
    - NO se implementa el test O(m^3) de Pearson (2005, doi:10.1016/j.orl.2004.06.001) porque
      no pude leer su algoritmo exacto (abstract elidido, PDF con 429).
    - RED DE CONTENCIÓN: además de la cota, se escanea hasta un límite relativo a c_m
-     (por defecto max(hi_cota+1, 2·c_m²)), o hasta un límite explícito si el llamador lo pide
-     (main() escanea hasta TABLE_CAP para esta lista). Si la cota estuviera mal recordada, el
-     escaneo encuentra el contraejemplo y se marca 'discrepancia'. No prueba, pero detecta en
-     la práctica una cota errada.
+     (por defecto max(hi_cota+1, 2·c_m²)). Si la cota estuviera mal recordada, el escaneo
+     encuentra el contraejemplo y se marca 'discrepancia'. No prueba, pero detecta en la
+     práctica una cota errada. (2·c_m² supera la cota de Chang & Gill para esta lista.)
 
 Requisitos del modelo coin-change:
   - Valor unitario: tras escalar por gcd debe quedar c_1 = 1 (gcd == min).
   - Solo PARALELO (con serie, C = (Σ 1/C_i)^-1 no es aditivo).
   - Sin TOLERANCIA (target exacto).
-  - Valores ENTEROS (se rechaza 0.22 µF: hay que expresar la lista en una unidad entera, ej. nF).
+  - Valores enteros POSITIVOS (se rechaza 0, negativos y 0.22 µF: hay que expresar la lista en
+    una unidad entera, ej. nF).
 
 La lista a auditar se importa de selector_componentes (la MISMA fuente que usa cuantizar);
 `main()` pasa `fuente=FUENTE` explícitamente; el default de `verdict()` es 'argumento'.
@@ -62,20 +62,22 @@ INALCANZABLE = None
 
 
 def _to_int(v):
-    """Convierte a entero EXACTO; rechaza no-enteros y booleanos (nunca trunca callado)."""
+    """Convierte a entero EXACTO y POSITIVO; rechaza no-enteros, booleanos y no-positivos."""
     if isinstance(v, bool):
         raise ValueError(f"valor booleano: {v!r}")
     try:
         f = v if isinstance(v, Fraction) else Fraction(str(v))
     except (ValueError, TypeError):
         raise ValueError(f"valor no numérico: {v!r}")
+    if f <= 0:
+        raise ValueError(f"valor no positivo: {v!r}")
     if f.denominator != 1:
         raise ValueError(f"valor no entero {v!r}: expresá la lista en una unidad entera (ej. nF)")
     return f.numerator
 
 
 def escalar_a_unitario(valores):
-    """Deduplica, convierte a entero, escala por gcd y EXIGE valor unitario (c_1 = 1)."""
+    """Deduplica, convierte a entero positivo, escala por gcd y EXIGE valor unitario (c_1 = 1)."""
     vals = sorted({_to_int(v) for v in valores})
     if not vals:
         raise ValueError("lista vacía")
@@ -128,12 +130,13 @@ def _fmt_ce(ce, g):
     if ce is None:
         return None
     w, greedy, optimo = ce
-    return {'monto_escalado': w, 'monto_uF': w * g, 'greedy_piezas': greedy, 'optimo_piezas': optimo}
+    return {'monto_escalado': w, 'monto_original': w * g, 'greedy_piezas': greedy, 'optimo_piezas': optimo}
 
 
 def verdict(valores, fuente='argumento', scan_hi=None):
     """Veredicto de canonicalidad. `fuente` declara de dónde salió la lista (default pesimista).
-    `scan_hi` fija el límite de la red de contención; si es None, se usa max(hi_cota+1, 2·c_m²)."""
+    `scan_hi` es un PISO para la red de contención (nunca menor que la cota): si es None, se
+    usa max(hi_cota+1, 2·c_m²)."""
     coins, g = escalar_a_unitario(valores)
     base = {
         'fuente': fuente,
@@ -152,7 +155,7 @@ def verdict(valores, fuente='argumento', scan_hi=None):
     c_m = coins[-1]
     if scan_hi is None:
         scan_hi = max(hi_cota + 1, SCAN_MULT * c_m * c_m)
-    hi_scan = scan_hi
+    hi_scan = max(scan_hi, hi_cota + 1)   # nunca menor que la cota (evita IndexError)
 
     # Una sola tabla DP para ambos veredictos cuando cabe.
     if hi_scan <= TABLE_CAP:
@@ -216,6 +219,13 @@ def selftest():
             assert False, f"debía rechazar no-enteros: {bad}"
         except ValueError:
             pass
+    # no-positivos: rechazados (0 y negativos).
+    for bad in ([0], [0, 5], [-1, 5]):
+        try:
+            escalar_a_unitario(bad)
+            assert False, f"debía rechazar no-positivos: {bad}"
+        except ValueError:
+            pass
     # duplicados: dedup -> [1,3,4] sigue no canónico; valores_normalizados deduplicado.
     vdup = verdict([1, 1, 3, 4])
     assert vdup['canonico'] is False and vdup['valores_normalizados'] == [1, 3, 4], vdup
@@ -228,6 +238,9 @@ def selftest():
     # red de contención omitida (hi_scan > TABLE_CAP pero hi_cota cabe): nota declarada, no crash.
     vskip = verdict([1, 2, 1000])
     assert vskip['canonico'] is True and vskip['scan'] is None and 'omitida' in (vskip['nota'] or ''), vskip
+    # scan_hi como piso: si es menor que la cota, se pisa a hi_cota+1 (no IndexError).
+    vscan = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE, scan_hi=10)
+    assert vscan['canonico'] is True and vscan['scan'] is not None and vscan['scan']['limite'] >= 36, vscan
     # red de contención: la lista real no dispara discrepancia (con escaneo relativo por defecto).
     vr = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE)
     assert vr['canonico'] is True and vr['scan']['canonico'] is True and vr['discrepancia'] is False, vr
@@ -236,12 +249,10 @@ def selftest():
 
 def main():
     ok = selftest()
-    print("selftest (cota+scan+unitario+m=1/2+floats+duplicados+procedencia+tope+omitida): "
+    print("selftest (cota+scan+unitario+m=1/2+floats+no-positivos+duplicados+procedencia+tope+omitida+scan_hi): "
           "OK" if ok else "selftest: FAIL")
 
-    # Para ESTA auditoría: escanear al tope (TABLE_CAP) es barato (m=15, ~15M ops) y hace que la
-    # dependencia de la cota recordada sea prácticamente irrelevante.
-    r = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE, scan_hi=TABLE_CAP)
+    r = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE)
     print("\n=== Veredicto de canonicalidad — lista de valores (µF) ===")
     print(f"fuente: {r['fuente']}")
     print(f"valores normalizados: {r['valores_normalizados']}")
@@ -258,7 +269,7 @@ def main():
     else:
         ce = r['contraejemplo_minimo']
         print("canónico: NO  → hay un monto donde el greedy usa más piezas que el óptimo")
-        print(f"  contraejemplo mínimo: {ce['monto_uF']} µF (escalado {ce['monto_escalado']})")
+        print(f"  contraejemplo mínimo: {ce['monto_original']} µF (escalado {ce['monto_escalado']})")
         print(f"    greedy: {ce['greedy_piezas']} piezas | óptimo: {ce['optimo_piezas']} piezas")
     if r.get('nota'):
         print(f"nota: {r['nota']}")
