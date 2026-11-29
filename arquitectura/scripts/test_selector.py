@@ -67,8 +67,8 @@ piezas_99, C_99, err_99, ok_99 = selector_componentes.cuantizar(99)
 check("1e. 99uF -> [100] (1 pieza, mismo error que [80,20])",
       piezas_99 == [100] and ok_99, f"piezas={piezas_99} err={err_99:.4f}")
 piezas_190, C_190, err_190, ok_190 = selector_componentes.cuantizar(190)
-check("1f. 190uF -> [100,80,10] (en banda, 0%: bug corregido)",
-      piezas_190 == [100, 80, 10] and ok_190, f"piezas={piezas_190} err={err_190:.4f}")
+check("1f. 190uF -> [100,45,45] (en banda, 0%, menos valores distintos: 2 nº de parte)",
+      piezas_190 == [100, 45, 45] and ok_190, f"piezas={piezas_190} err={err_190:.4f}")
 piezas_7, C_7, err_7, ok_7 = selector_componentes.cuantizar(7)
 check("1g. 7uF -> [5] (piso de resolución: sin banda -> min error, no [5×8])",
       piezas_7 == [5], f"piezas={piezas_7} err={err_7:.4f}")
