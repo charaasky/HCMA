@@ -35,7 +35,12 @@ Cotas (una probada, dos de procedencia declarada) y corroboración
 3. Cota superior de Chang & Gill (1970, J.ACM 17:113, doi:10.1145/321556.321567):
    c_m·(c_m·c_{m-1} + c_m − 3·c_{m-1}) / c_{m-1} — fórmula de fuente secundaria, NO leída
    del paper. Para esta lista (c_m=20, c_{m-1}=16) da 365. Es una segunda cota superior de
-   procedencia distinta a Kozen-Zaks (36); el escaneo por defecto (2·c_m² = 800) cubre ambas.
+   procedencia distinta a Kozen-Zaks (36).
+   Lema (propio, álgebra): C&G = c_m² + c_m²/c_{m-1} − 3c_m, luego 2c_m² − C&G =
+   c_m²(1 − 1/c_{m-1}) + 3c_m > 0 para c_{m-1} ≥ 2 (siempre, con m ≥ 3 y c₁=1). El escaneo
+   por defecto (2c_m²) cubre la cota de Chang & Gill para toda lista válida. (Condicional a
+   que la FÓRMULA de C&G sea correcta — fuente secundaria; la comparación entre cotas es
+   álgebra propia, no un recuerdo.)
 
 Requisitos del modelo coin-change:
   - Valor unitario: tras escalar por gcd debe quedar c_1 = 1 (gcd == min).
@@ -168,8 +173,11 @@ def verdict(valores, fuente='argumento', scan_hi=None):
     lo = coins[2] + 1                # c_3 + 1 (lema propio, probado)
     hi_cota = coins[-2] + coins[-1]  # c_{m-1} + c_m (Kozen-Zaks, de memoria)
     c_m = coins[-1]
+    cg = _cota_chang_gill(coins)     # Chang & Gill (fuente secundaria)
     if scan_hi is None:
         scan_hi = max(hi_cota + 1, SCAN_MULT * c_m * c_m)
+        # Lema propio: 2·c_m² > C&G (c_{m-1} ≥ 2). El scan por defecto cubre Chang & Gill.
+        assert scan_hi >= cg, 'scan por defecto no cubre la cota de Chang & Gill'
     else:
         scan_hi = _to_int(scan_hi)        # valida tipo (rechaza 100.5, bool, no-positivos)
     hi_scan = max(scan_hi, hi_cota + 1)   # nunca menor que la cota (evita IndexError)
@@ -205,7 +213,7 @@ def verdict(valores, fuente='argumento', scan_hi=None):
     return {**base,
             'cota_inferior': lo,
             'cota_superior_kozen_zaks': hi_cota,
-            'cota_chang_gill': _cota_chang_gill(coins),
+            'cota_chang_gill': cg,
             'canonico': canonico,
             'contraejemplo_minimo': _fmt_ce(ce_cota, g),
             'scan': scan,
