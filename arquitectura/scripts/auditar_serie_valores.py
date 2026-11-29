@@ -11,7 +11,7 @@ Esto NO audita `cuantizar`: `cuantizar` usa greedy + pieza de ajuste + tope de p
 es greedy puro de mínimo de piezas. La canonicalidad de la lista no es condición necesaria ni
 suficiente para la optimalidad de `cuantizar`.
 
-Dos patas de la decisión
+Cotas (una probada, dos de procedencia declarada) y corroboración
 ------------------------
 1. Cota inferior, PROBADA acá (sin cita):
    No hay contraejemplo <= c_3+1. En efecto:
@@ -31,6 +31,11 @@ Dos patas de la decisión
      (por defecto max(hi_cota+1, 2·c_m²)). Si la cota estuviera mal recordada, el escaneo
      encuentra el contraejemplo y se marca 'discrepancia'. No prueba, pero detecta en la
      práctica una cota errada.
+
+3. Cota superior de Chang & Gill (1970, J.ACM 17:113, doi:10.1145/321556.321567):
+   c_m·(c_m·c_{m-1} + c_m − 3·c_{m-1}) / c_{m-1} — fórmula de fuente secundaria, NO leída
+   del paper. Para esta lista (c_m=20, c_{m-1}=16) da 365. Es una segunda cota superior de
+   procedencia distinta a Kozen-Zaks (36); el escaneo por defecto (2·c_m² = 800) cubre ambas.
 
 Requisitos del modelo coin-change:
   - Valor unitario: tras escalar por gcd debe quedar c_1 = 1 (gcd == min).
@@ -132,6 +137,15 @@ def _fmt_ce(ce, g):
     w, greedy, optimo = ce
     return {'monto_escalado': w, 'monto_original': w * g, 'greedy_piezas': greedy, 'optimo_piezas': optimo}
 
+def _cota_chang_gill(coins):
+    """Cota superior de Chang & Gill (1970) — fórmula de fuente secundaria, NO leída del paper.
+
+    c_m · (c_m·c_{m-1} + c_m − 3·c_{m-1}) / c_{m-1}
+    """
+    c_m = coins[-1]
+    c_m1 = coins[-2]
+    return Fraction(c_m * (c_m * c_m1 + c_m - 3 * c_m1), c_m1)
+
 
 def verdict(valores, fuente='argumento', scan_hi=None):
     """Veredicto de canonicalidad. `fuente` declara de dónde salió la lista (default pesimista).
@@ -148,6 +162,7 @@ def verdict(valores, fuente='argumento', scan_hi=None):
     if m < 3:
         return {**base, 'canonico': True, 'contraejemplo_minimo': None,
                 'cota_inferior': None, 'cota_superior_kozen_zaks': None,
+                'cota_chang_gill': None,
                 'scan': None, 'discrepancia': None, 'nota': 'trivialmente canónico (m < 3)'}
 
     lo = coins[2] + 1                # c_3 + 1 (lema propio, probado)
@@ -190,6 +205,7 @@ def verdict(valores, fuente='argumento', scan_hi=None):
     return {**base,
             'cota_inferior': lo,
             'cota_superior_kozen_zaks': hi_cota,
+            'cota_chang_gill': _cota_chang_gill(coins),
             'canonico': canonico,
             'contraejemplo_minimo': _fmt_ce(ce_cota, g),
             'scan': scan,
@@ -253,6 +269,7 @@ def selftest():
     # red de contención: la lista real no dispara discrepancia (con escaneo relativo por defecto).
     vr = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE)
     assert vr['canonico'] is True and vr['scan']['canonico'] is True and vr['discrepancia'] is False, vr
+    assert vr['cota_chang_gill'] == 365, vr
     return True
 
 
@@ -266,7 +283,8 @@ def main():
     print(f"fuente: {r['fuente']}")
     print(f"valores normalizados: {r['valores_normalizados']}")
     print(f"gcd: {r['gcd']}  →  escalados: {r['valores_escalados']}")
-    print(f"cota: inferior {r['cota_inferior']} (probada) · superior {r['cota_superior_kozen_zaks']} (de memoria)")
+    print(f"cota: inferior {r['cota_inferior']} (probada) · Kozen-Zaks {r['cota_superior_kozen_zaks']} (de memoria) · "
+          f"Chang-Gill {r['cota_chang_gill']} (fuente secundaria)")
     if r['canonico'] is None:
         print(f"canónico: INDECIDIBLE  ({r['nota']})")
     elif r['canonico']:
