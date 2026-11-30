@@ -322,6 +322,52 @@ def _components():
     return comps
 
 
+def _sistema():
+    """Recursos del host: memoria, swap, loadavg, CPU, disco y RSS por proceso HCMA.
+
+    Para diagnosticar "se cuelga / agota recursos" sin shell: loadavg vs cores
+    (sobrecarga), memoria disponible, disco lleno y qué proceso crece en RSS.
+    cpu_percent usa un intervalo corto (0.1s) para dar un valor real, no el 0.0 del
+    primer sampleo de psutil.
+    """
+    import psutil
+    vm = psutil.virtual_memory()
+    sw = psutil.swap_memory()
+    try:
+        load = list(os.getloadavg())
+    except Exception:
+        load = None
+    disco = {}
+    for mp in ("/", "/var/lib"):
+        try:
+            d = psutil.disk_usage(mp)
+            disco[mp] = {"total": d.total, "usado": d.used, "libre": d.free, "pct": d.percent}
+        except Exception:
+            disco[mp] = None
+    marcadores = {"hcma-monitor": "hcma_monitor_daemon", "hcma-proxy": "hcma_proxy_daemon", "dashboard": "dashboard/app.py"}
+    procs = {}
+    for nombre, mark in marcadores.items():
+        procs[nombre] = []
+        for p in psutil.process_iter(["pid", "cmdline", "memory_info"]):
+            try:
+                cl = " ".join(p.info.get("cmdline") or [])
+                if mark in cl:
+                    procs[nombre].append({"pid": p.info["pid"],
+                                           "rss": p.info["memory_info"].rss})
+            except Exception:
+                continue
+    return {
+        "memoria": {"total": vm.total, "usada": vm.used,
+                    "disponible": vm.available, "pct": vm.percent},
+        "swap": {"total": sw.total, "usada": sw.used, "pct": sw.percent},
+        "load": load,
+        "cores": psutil.cpu_count(),
+        "cpu_pct": psutil.cpu_percent(interval=0.1),
+        "disco": disco,
+        "procesos": procs,
+    }
+
+
 def _procedencia_commit():
     """Returns ' · commit <short>' if HEAD can be read, or ''."""
     try:
@@ -1730,6 +1776,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _skills())
         if path == "/api/components":
             return self._send(200, {"components": _components()})
+        if path == "/api/sistema":
+            return self._send(200, _sistema())
         if path == "/api/observabilidad":
             return self._send(200, _observabilidad())
         if path == "/api/reconciliacion":
