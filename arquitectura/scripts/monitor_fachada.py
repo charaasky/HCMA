@@ -340,7 +340,7 @@ class MonitorFachada:
                 "detalle": "claim promovido a verified (fuente promocion:humano)"}
 
     def _op_crear_skill(self, op, session_id=None):
-        """HUMANO (señal explícita) o AUTO (juez del chat): crea una CANDIDATA de skill
+        """HUMANO (señal explícita, HITL): crea una CANDIDATA de skill (ya NO hay auto-creación por juez)
         (autor=modelo, unverified, no ruteable ni ejecutable). Acepta `valor` (spec generada por
         el LLM, dict) y `nombre` (slug explícito); si no, usa el contexto crudo. Escribe DIRECTA:
         el monitor NO importa el router del agente (router_skills vive en dashboard/, fuera de su
