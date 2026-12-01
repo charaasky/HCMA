@@ -25,7 +25,10 @@ _OPS = {
     ast.UAdd: operator.pos,
 }
 
-# DoS limits (P0-C, Fable ruling): node and exponent caps.
+# DoS limits (P0-C, Fable ruling): length, node and exponent caps. La cota de LONGITUD corre
+# ANTES de ast.parse: expresiones muy anidadas ("-"*100000) hacen que el parser lance MemoryError
+# ("Parser stack overflowed"), que NO es SyntaxError, y quedaba sin capturar.
+MAX_EXPR_LENGTH = 4096
 MAX_NODES = 200
 MAX_EXPONENT = 1000
 
@@ -45,11 +48,18 @@ class CalcError(ValueError):
 
 def evaluar(expr, variables=None):
     """Evaluates a SAFE arithmetic expression. Returns float. Raises CalcError on any
-    not-allowed node (calls, attributes, unknown names, non-numeric constants)."""
+    not-allowed node (calls, attributes, unknown names, non-numeric constants) or on
+    unparseable/too-long input (incl. parser stack overflow -> MemoryError)."""
+    s = str(expr).strip()
+    if len(s) > MAX_EXPR_LENGTH:
+        raise CalcError(f"expresión demasiado larga (> {MAX_EXPR_LENGTH} chars)")
     try:
-        tree = ast.parse(str(expr).strip(), mode="eval")
+        tree = ast.parse(s, mode="eval")
     except SyntaxError as e:
         raise CalcError(f"sintaxis inválida: {e}")
+    except (MemoryError, RecursionError, ValueError) as e:
+        # Parser stack overflowed (anidamiento profundo) u otros fallos del parser NO son SyntaxError.
+        raise CalcError(f"expresión no parseable ({type(e).__name__})")
     _count_nodes(tree.body)
     return _eval(tree.body, variables or {})
 
