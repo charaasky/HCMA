@@ -175,6 +175,23 @@ _PRESET_ORIGIN = {
 }
 
 
+def _base_url_allowed_for_provider(base, provider):
+    """Restricts outbound base URLs to known provider origins or local endpoints."""
+    if not _scheme_allowed(base):
+        return False
+    origin = _origin(base)
+    if not origin:
+        return False
+    if provider in _PRESET_ORIGIN and origin == _origin(_PRESET_ORIGIN[provider]):
+        return True
+    p = urllib.parse.urlparse(base)
+    host = (p.hostname or "").lower()
+    if host in ("127.0.0.1", "localhost", "::1", "0.0.0.0") \
+            or host.endswith(".local") or host.endswith(".internal"):
+        return True
+    return False
+
+
 def conn_for(provider=None, base_url=None, api_key=None):
     """Resolves (base, key, provider) for a connection, with the ANTI-LEAK key rule.
 
@@ -189,6 +206,8 @@ def conn_for(provider=None, base_url=None, api_key=None):
     cfg = llm_config.load()
     prov = provider or cfg.get("provider") or "openrouter"
     base = (base_url or cfg.get("base_url") or "https://openrouter.ai/api/v1").rstrip("/")
+    if not _base_url_allowed_for_provider(base, prov):
+        raise GatewayError("base_url no permitida para el proveedor", status=400)
     key = (api_key or "").strip()
     if not key:
         saved_origin = llm_config.api_key_origin_for(prov)
