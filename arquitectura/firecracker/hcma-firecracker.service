@@ -84,5 +84,14 @@ ReadWritePaths=/run/hcma
 ProtectHome=yes
 NoNewPrivileges=yes
 
+# (hallazgo 23) defensa en profundidad extra (Firecracker ya trae su propio seccomp):
+# solo AF_UNIX (vsock UDS + api-sock), sin red, sin ver otros procesos, sin namespaces, W^X.
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
 [Install]
 WantedBy=multi-user.target
