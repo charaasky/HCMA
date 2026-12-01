@@ -169,5 +169,5 @@ check("errores en el ledger común con trace=", "trace=" in led and "llm-egress"
 check("el prompt no se registra", "hola" not in blob)
 
 dm.parar(); up.parar()
-print(f"\nRESULTADO: {len(FAIL)} FAIL" if FAIL else "\nRESULTADO: ✔ gateway→egreso OK")
+print(f"\nRESULT: {len(FAIL)} FAIL" if FAIL else "\nRESULT: ✔ gateway→egress OK")
 sys.exit(1 if FAIL else 0)

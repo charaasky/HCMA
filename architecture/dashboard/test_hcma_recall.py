@@ -78,7 +78,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ todos los casos pasan" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ all cases pass" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

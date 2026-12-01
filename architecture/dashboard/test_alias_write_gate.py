@@ -70,7 +70,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ P0.1/P1.1 OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ P0.1/P1.1 OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

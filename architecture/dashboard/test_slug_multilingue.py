@@ -99,7 +99,7 @@ def main():
     m.close()
     os.remove(db)
 
-    print("\nRESULTADO:", "✔ slug multi-idioma (P0-1) OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ slug multilingual (P0-1) OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

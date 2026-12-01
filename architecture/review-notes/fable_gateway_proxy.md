@@ -1,63 +1,63 @@
-**Veredicto:** daemon separado, key custodiada por el proxy, allowlist root-owned, fail-closed. Sin mover la key o darle UID propio al dashboard, el proxy es solo auditoría cooperativa y no justifica el costo.
+**Verdict:** use a separate daemon, a proxy-custodied key, a root-owned allowlist, and fail-closed behavior. Without moving the key or giving the dashboard its own UID, the proxy only provides cooperative auditing and does not justify its cost.
 
-**Base del dictamen:** no verifiqué nada por mi cuenta; tomo tus HECHOS como dados. Asumo que:
-- El dashboard es una unit de systemd de sistema (por el `User=`).
-- El dashboard no necesita otro egreso a internet además del LLM.
-- El dev tiene sudo.
-- La amenaza es código comprometido o con bugs en la sesión de charasky, no el dev humano.
+**Basis:** I did not independently verify these claims; I take the supplied facts as given. I assume:
+- The dashboard is a system-wide systemd unit (because of `User=`).
+- The dashboard needs no internet egress other than the LLM.
+- The developer has sudo access.
+- The threat is compromised or buggy code in the charasky session, not the human developer.
 
-## A. Daemon separado
-Un frame `llm` rompe los tres invariantes del proxy endurecido: los bytes salientes dejan de ser función del intent (body opaco), devuelve cuerpo y admite un segundo UID. Además, las llamadas LLM sin streaming duran minutos y pesan MB, contra el tope de 1 MiB.
+## A. Separate daemon
+An `llm` frame breaks the hardened proxy's three invariants: outgoing bytes are no longer a function of the intent (the body is opaque), it returns the body, and it accepts a second UID. Non-streaming LLM requests also last minutes and can be megabytes, versus the 1 MiB limit.
 
-- **Qué crear:** `hcma-llm-egress` con UID, socket y regla nft `skuid` propios, con el mismo patrón que la actual y sin `policy drop`.
-- **Qué compartir:** el código de DNS designado, validación de IP pública y pinning, como librería. No compartir proceso, socket ni UID.
-- **Límite a tener claro:** mientras el dashboard sea charasky, `SO_PEERCRED` autentica a todo el escritorio, no al dashboard.
+- **Create:** `hcma-llm-egress` with its own UID, socket, and nft `skuid` rule, following the existing pattern without `policy drop`.
+- **Share:** designated DNS, public-IP validation, and pinning code as a library. Do not share the process, socket, or UID.
+- **Limit:** while the dashboard runs as charasky, `SO_PEERCRED` authenticates the whole desktop session, not the dashboard specifically.
 
-## B. La key la custodia el proxy
-El dashboard manda solo `provider_id`. La key vive en un archivo root-owned legible solo por el UID del proxy.
+## B. Proxy-custodied key
+The dashboard sends only `provider_id`. The key lives in a root-owned file readable only by the proxy UID.
 
-- **Se gana:** es el único enforcement real sin tocar UIDs, porque sin key un bypass directo al proveedor no autentica. Además la key queda atada al host y sale de la memoria y los archivos del UID de escritorio.
-- **Se pierde:** el panel ya no puede editar keys ni `base_url`; pasa a ser un comando con sudo.
-- **Condición:** solo sirve si borrás la key de `llm_config.json` y la rotás, porque ya estuvo expuesta a charasky. Si queda copia, la ganancia es cero.
-- **Riesgo residual:** cualquier proceso de charasky puede usar la key vía socket (gastar cuota), pero no robarla, y queda logueado.
-- **Google:** inyectar la key por header `x-goog-api-key` en vez de `?key=`, para que no caiga en logs. Verificá que tu endpoint lo acepte.
+- **Benefit:** this is the only real enforcement without changing UIDs: a direct provider bypass cannot authenticate without the key. The key is also bound to the host and removed from the desktop UID's memory and files.
+- **Tradeoff:** the panel can no longer edit keys or `base_url`; configuration becomes a sudo command.
+- **Condition:** remove the key from `llm_config.json` and rotate it because charasky has already had access. A remaining copy eliminates the benefit.
+- **Residual risk:** any charasky process can use the key through the socket and consume quota, but cannot steal it; requests are logged.
+- **Google:** inject the key in the `x-goog-api-key` header instead of `?key=` to keep it out of logs. Verify that the endpoint accepts it.
 
-Pasar la key por request no aporta nada de seguridad y suma un lugar más donde redactarla.
+Passing the key with each request adds no security and creates another place requiring redaction.
 
-## C. Hoy es solo auditoría
-Con UID charasky y sin regla de kernel, un gateway comprometido hace urllib directo y listo. Además, el requerimiento 2 (métricas) no necesita proxy: se instrumenta en el gateway. El proxy vale la pena solo con B, con UID propio, o con ambos.
+## C. Auditing only today
+With the charasky UID and no kernel rule, a compromised gateway can use urllib directly. Requirement 2 (metrics) also needs no proxy: instrument it in the gateway. The proxy is worthwhile only with B, a dedicated UID, or both.
 
-- **Cambio mínimo real:** correr el dashboard como `hcma-dash`, con una regla `skuid hcma-dash` que acepte loopback y dropee el resto. El unix socket no pasa por nft y el LLM local en 127.0.0.1:8080 sigue andando.
-- **Interino de 2 líneas:** `IPAddressDeny=any` más `IPAddressAllow=localhost` en la unit. Frena bypass accidental, no compromiso: con el mismo UID se escapa vía el systemd de usuario, cron o `.bashrc`.
+- **Minimum effective change:** run the dashboard as `hcma-dash`, with an `skuid hcma-dash` rule allowing loopback and dropping the rest. Unix sockets bypass nft, and the local LLM at 127.0.0.1:8080 remains available.
+- **Two-line interim measure:** `IPAddressDeny=any` and `IPAddressAllow=localhost` in the unit. This prevents accidental bypass, not compromise: the same UID can escape through user systemd, cron, or `.bashrc`.
 
-## D. Allowlist propia del proxy
-Con B es obligatoria: sin ella, `provider_id` más una `base_url` arbitraria es un oráculo para exfiltrar la key.
+## D. Proxy-owned allowlist
+With B this is mandatory: otherwise `provider_id` plus an arbitrary `base_url` becomes a key-exfiltration oracle.
 
-- **Formato:** `providers.json` root-owned, con `provider_id → {host, 443, paths exactos, estilo de auth, ref a secreto}`.
-- **Quién la controla:** root. El panel solo propone.
-- **Reglas del proxy:** él arma los headers, no sigue redirects, exige body JSON válido con tope de tamaño y rechaza `stream:true`.
-- **Filtro de IP pública y pinning:** quedan como defensa anti-SSRF y rebinding, pero no reemplazan la allowlist, porque no frenan exfiltración a un host público cualquiera.
+- **Format:** root-owned `providers.json`, mapping `provider_id → {host, 443, exact paths, auth style, secret reference}`.
+- **Control:** root; the panel only proposes changes.
+- **Proxy rules:** construct headers itself, do not follow redirects, require valid JSON within a size limit, and reject `stream:true`.
+- **Public-IP filtering and pinning:** retain these defenses against SSRF and rebinding, but they do not replace the allowlist: they cannot prevent exfiltration to an arbitrary public host.
 
-## E. Fail-closed, sin fallback automático
-Con B el fallback directo es estructuralmente imposible, porque el dashboard no tiene key. Eso es una ventaja.
+## E. Fail-closed, with no automatic fallback
+With B, direct fallback is structurally impossible because the dashboard has no key. This is an advantage.
 
-- **Resiliencia:** `Restart=always`, socket activation y un error explícito en la UI ("proxy de egreso caído"). El LLM local queda como degradación.
-- **Si igual querés modo directo:** `egress_mode=direct` en un archivo root-owned, nunca en el panel. Con banner rojo en Resumen, `via=direct` en cada evento y contador propio. Nunca automático.
+- **Resilience:** `Restart=always`, socket activation, and an explicit UI error ("egress proxy down"). The local LLM remains a degraded option.
+- **If direct mode is still needed:** set `egress_mode=direct` in a root-owned file, never in the panel. Display a red banner in Overview, record `via=direct` in every event, and maintain a separate counter. Never switch automatically.
 
-## Plan mínimo
-1. **Instrumentar el gateway ya.** Definir el esquema de evento: `trace_id`, método, `provider_id`, status, tiempos de dns/connect/tls/total, bytes de entrada y salida, `error_stage`, `via`. Con ring buffer de N y p50/p95 tenés el requerimiento 2 y una línea base.
-2. **Crear `hcma-llm-egress`.** UID, socket y regla nft propios, `providers.json` y topes (por ejemplo, 2 MiB de request y 16 MiB de respuesta). Devuelve el cuerpo más los tiempos por etapa, y escribe un JSONL propio como verdad de auditoría, con sha256 y tamaños, sin bodies ni keys.
-3. **Migrar las keys al proxy.** Borrarlas de `llm_config.json` y rotarlas. El gateway manda `provider_id` y queda en `egress_mode=proxy`, fail-closed.
-4. **Dar UID propio al dashboard** con su regla `skuid`. Mientras tanto, el interino de `IPAddressDeny`.
-5. **Pruebas negativas.** Un curl directo desde el UID del dashboard falla, un host fuera de la allowlist da `bloqueado`, y con el proxy caído aparece el error explícito. Después, la pestaña Resumen.
+## Minimum plan
+1. **Instrument the gateway now.** Define an event schema: `trace_id`, method, `provider_id`, status, DNS/connect/TLS/total times, inbound and outbound bytes, `error_stage`, and `via`. A ring buffer of N and p50/p95 provide requirement 2 and a baseline.
+2. **Create `hcma-llm-egress`.** Give it a dedicated UID, socket and nft rule, `providers.json`, and limits (for example 2 MiB per request and 16 MiB per response). Return the body and stage timings; write a separate JSONL audit record with SHA-256 and sizes, but no bodies or keys.
+3. **Move keys to the proxy.** Remove them from `llm_config.json` and rotate them. The gateway sends `provider_id` and uses fail-closed `egress_mode=proxy`.
+4. **Give the dashboard a dedicated UID** with its own `skuid` rule. Use `IPAddressDeny` as an interim measure.
+5. **Negative tests.** A direct curl from the dashboard UID fails, a host outside the allowlist is blocked, and a stopped proxy produces an explicit error. Then add the Overview tab.
 
-## Qué no haría
-- Tocar el proxy endurecido.
-- Un forward proxy genérico o CONNECT: no ve status ni bytes, y la key queda en el dashboard.
-- MITM de TLS.
-- Soportar streaming.
-- Firmar intents con body opaco: no aporta nada.
-- Una allowlist editable desde el panel.
-- Fallback automático.
-- `policy drop` en output.
-- Loguear prompts o keys.
+## What I would not do
+- Change the hardened proxy.
+- Use a generic forward proxy or CONNECT: it cannot see status or byte counts, and the key stays in the dashboard.
+- Use TLS MITM.
+- Support streaming.
+- Sign intents with opaque bodies: it adds nothing.
+- Make the allowlist editable from the panel.
+- Add automatic fallback.
+- Apply `policy drop` on output.
+- Log prompts or keys.

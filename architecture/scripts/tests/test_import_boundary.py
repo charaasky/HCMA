@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_import_boundary.py — verifica que no haya casos de dominio por archivo.
+"""Check architecture boundaries for domain-specific files.
 
-Confirma la frontera de arquitectura:
-  - NO existen archivos `caso_*.py`, `pedir_*.py` ni `dominio_*.py` nuevos (salvo las
-    librerías legítimas generate_domain_candidate.py y domain_pipeline.py + dominio_* legado).
-  - `deliverable.generar_pdf` es la ÚNICA vía que impone el gate de tipo (rechaza dict crudo).
-  - `provenance.py` es la ÚNICA vía sellada de registro.
+There should be no new `caso_*.py`, `pedir_*.py`, or `dominio_*.py` cases,
+except the allowlisted libraries and legacy modules. `deliverable.generar_pdf`
+provides the type gate; `provenance.py` provides sealed registration.
 """
 import os
 import pathlib
@@ -34,11 +32,11 @@ def check(name, cond, detail=""):
     return cond
 
 
-# librerías legítimas que pueden llamarse dominio_*/generar_*/pipeline_*
+# Allowed libraries that may match domain-related filename patterns.
 LIBRERIAS = {"generate_domain_candidate.py", "domain_pipeline.py"}
-# dominio_* legado explícito (etapa vieja)
+# Explicit legacy declarative domain modules.
 DOMINIO_LEGADO = {"cvt_domain.py", "led_luminaire_domain.py"}
-# pedir_* legado (el flujo viejo pre-domainless)
+# Legacy request flow from before domainless.
 PEDIR_LEGADO = {"ask_anything.py"}
 
 
@@ -50,23 +48,23 @@ def _rechaza_dict_crudo():
     except E.EntregableInvalido:
         return True
 
-print("[1] no hay archivos de caso por dominio (caso_/pedir_)")
+print("[1] no domain-specific case files (caso_/pedir_)")
 casos = [p.name for p in SCRIPTS.rglob("*.py")
          if (p.name.startswith("caso_")
              or (p.name.startswith("pedir_") and p.name not in PEDIR_LEGADO))]
-check("1a. sin caso_* ni pedir_* nuevos", casos == [], str(casos))
+check("1a. no new caso_* or pedir_* files", casos == [], str(casos))
 
-print("\n[2] dominio_* solo librería o legado declarativo, no casos nuevos")
+print("\n[2] domain modules are allowlisted libraries or declarative legacy modules")
 dominios = [p.name for p in SCRIPTS.rglob("*.py")
             if p.name.startswith(("dominio_", "domain_")) or p.name.endswith("_domain.py")]
 ok = all(d in LIBRERIAS or d in DOMINIO_LEGADO for d in dominios)
-check("2a. dominio_* dentro de allowlist", ok, str(dominios))
+check("2a. domain files are allowlisted", ok, str(dominios))
 
-print("\n[3] el gate de tipo sale solo de deliverable.generar_pdf")
+print("\n[3] type gate is provided by deliverable.generar_pdf")
 import deliverable as E
-check("3a. deliverable.generar_pdf existen", callable(getattr(E, "generar_pdf", None)))
-check("3b. rechaza dict crudo (gate real)",
+check("3a. deliverable.generar_pdf exists", callable(getattr(E, "generar_pdf", None)))
+check("3b. raw dict is rejected by the type gate",
       _rechaza_dict_crudo())
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

@@ -82,7 +82,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ borrado por herencia aislado (documento) OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ isolated inheritance deletion (document) OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

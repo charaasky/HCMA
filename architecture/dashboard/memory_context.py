@@ -358,9 +358,9 @@ def ejecutar_skill_route(skill_id):
 
 
 def normalizar(query):
-    """Re-exports hcma_respcache.normalizar (normalized EXACT key of the turn)."""
+    """Re-exports hcma_respcache.normalize (normalized EXACT key of the turn)."""
     import hcma_respcache as RC
-    return RC.normalizar(query)
+    return RC.normalize(query)
 
 
 def ctx_fp(hechos):
@@ -378,7 +378,7 @@ def model_fp(provider, model):
 def resolve_respuesta(usuario, query, ctx_fp_actual, model_fp_actual):
     """Lookup of cached response (previous advisory from the SAME user, context and model).
 
-    READ-ONLY (like retrieve/resolve): opens memory read-only and delegates to hcma_respcache.buscar.
+    READ-ONLY (like retrieve/resolve): opens memory read-only and delegates to hcma_respcache.lookup.
     Returns {key, version, value, modelo, ts, meta} or None."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not usuario or not query:
         return None
@@ -389,7 +389,7 @@ def resolve_respuesta(usuario, query, ctx_fp_actual, model_fp_actual):
     except Exception:
         return None
     try:
-        return RC.buscar(usuario, RC.normalizar(query), m, ctx_fp_actual, model_fp_actual)
+        return RC.lookup(usuario, RC.normalize(query), m, ctx_fp_actual, model_fp_actual)
     except Exception:
         return None
     finally:

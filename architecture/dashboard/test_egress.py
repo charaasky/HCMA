@@ -68,7 +68,7 @@ def main():
     out = LG._egress_facts([personal, public, secret], local, "ollama")
     check("local: todo pasa", len(out) == 3, f"n={len(out)}")
 
-    print("\nRESULTADO:", "✔ P0-D (egreso) OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ P0-D (egress) OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

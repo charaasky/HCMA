@@ -38,16 +38,20 @@ _SIN_PREGUNTA = {
 }
 
 
-def normalizar(text):
+def normalize(text):
     """Canonicalizes a query for an EXACT key: NFKC + casefold + collapse non-alphanumerics.
 
-    The cache key is `sha256(normalizar(q))`: two strings equivalent in form collapse to the same
+    The cache key is `sha256(normalize(q))`: two strings equivalent in form collapse to the same
     key; a paraphrase does NOT (that is P1, semantic match with guards)."""
     s = unicodedata.normalize("NFKC", str(text or ""))
     s = s.casefold()
     s = "".join(c if c.isalnum() else " " for c in s)
     s = re.sub(r"\s+", " ", s)
     return s.strip()
+
+
+# Compatibility for callers using the previous public name.
+normalizar = normalize
 
 
 def _sin_acentos(s):
@@ -88,7 +92,7 @@ def model_fp(provider, model):
     return _sha("%s|%s" % (str(provider or ""), str(model or "")))[:16]
 
 
-def buscar(usuario, norm_q, memoria, ctx_fp_actual, model_fp_actual):
+def lookup(usuario, norm_q, memoria, ctx_fp_actual, model_fp_actual):
     """EXACT lookup by user. Returns {key, version, value, modelo, ts, meta} or None.
 
     `memoria` must expose `.current_raw(key)` (latest version WITHOUT filtering authority/verified).
@@ -104,6 +108,10 @@ def buscar(usuario, norm_q, memoria, ctx_fp_actual, model_fp_actual):
         return None
     return {"key": key, "version": f.get("version"), "value": f.get("value"),
             "modelo": meta.get("modelo"), "ts": meta.get("ts"), "meta": meta}
+
+
+# Compatibility for callers using the previous public name.
+buscar = lookup
 
 
 def _es_negativa(content):
@@ -174,7 +182,7 @@ def candidato(usuario, q, hechos, provider, model, resp):
 
     `derived_from` ties to the injected facts (verified AND claimed) for inheritance-based deletion
     and stale invalidation when a cited fact changes."""
-    norm_q = normalizar(q)
+    norm_q = normalize(q)
     content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     df = {}
     for f in (hechos or []):

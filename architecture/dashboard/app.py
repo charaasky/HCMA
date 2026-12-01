@@ -230,7 +230,7 @@ def _ssl_context():
         ctx.load_cert_chain(cert, key)
         return ctx
     except Exception as e:
-        print(f"⚠️  no se pudo generar cert autofirmado ({e}); sirviendo HTTP plano")
+        print(f"⚠️  could not generate a self-signed certificate ({e}); serving plain HTTP")
         return None
 
 
@@ -1693,7 +1693,7 @@ class Handler(BaseHTTPRequestHandler):
         process."""
         import threading
         actor = self._user.get("username") if self._user else "?"
-        print(f"[restart] reinicio del dashboard solicitado por {actor}", flush=True)
+        print(f"[restart] dashboard restart requested by {actor}", flush=True)
         def _do():
             time.sleep(1.0)  # give margin for the response to reach the client
             os._exit(1)      # exit code != 0 => systemd Restart=on-failure relaunches
@@ -2278,10 +2278,10 @@ def main():
     admin, init_pw = auth.init()
     if admin:
         if init_pw:
-            print(f"🔐 admin inicial creado: '{admin}' · contraseña: {init_pw}")
-            print("   (cámbiala tras el primer login; es la única vez que se muestra)")
+            print(f"🔐 initial admin created: '{admin}' · password: {init_pw}")
+            print("   (change it after the first login; it will not be shown again)")
         else:
-            print(f"🔐 admin inicial creado: '{admin}' (contraseña por HCMA_DASH_ADMIN_PASSWORD)")
+            print(f"🔐 initial admin created: '{admin}' (password supplied by HCMA_DASH_ADMIN_PASSWORD)")
     ctx = _ssl_context()
     TLS = ctx is not None
     threading.Thread(target=_hilo_recursos, daemon=True).start()
@@ -2291,7 +2291,7 @@ def main():
     scheme = "https" if TLS else "http"
     print(f"📊 Dashboard HCMA → {scheme}://localhost:{PORT}")
     print(f"   telemetry: {TELEMETRY_DB}")
-    print(f"   memory:    {MEMORY_DB or '(no configurado — set HCMA_DASH_MEMORY_DB)'}")
+    print(f"   memory:    {MEMORY_DB or '(not configured — set HCMA_DASH_MEMORY_DB)'}")
     print(f"   auth db:   {auth.AUTH_DB}")
     # Durable write-back queue: the pool drains (and retries) the facts users tell in the chat, even
     # if the dashboard restarts mid-write.
@@ -2299,11 +2299,11 @@ def main():
         import writeback_queue as WB
         WB.start_worker()
     except Exception as e:
-        print(f"⚠️ writeback worker no arrancó: {e}")
+        print(f"⚠️ writeback worker failed to start: {e}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        print("\n detenido")
+        print("\n stopped")
 
 
 if __name__ == "__main__":

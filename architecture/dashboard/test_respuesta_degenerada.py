@@ -54,7 +54,7 @@ def main():
     r = degen('que es hcma?', 'HCMA es un sistema de memoria gobernada para agentes LLM.')
     check('mencion normal -> no degenerada', r == (False, ''), f'r={r}')
 
-    print('\nRESULTADO:', 'guard anti-degenerada OK' if ok else 'hay fallas')
+    print('\nRESULT:', 'guard anti-degenerada OK' if ok else 'there are failures')
     sys.exit(0 if ok else 1)
 
 

@@ -2,21 +2,16 @@
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
 #
-# setup_users.sh — crea los 3 UIDs de la frontera de privilegios (P0 Fable).
+# setup_users.sh — set up the privilege boundary (Fable P0).
 #
-# Modelo de 3 UIDs (dictamen de Fable 5ta revision):
-#   humano   : el usuario interactivo actual (charasky) — revisa y confirma en su TTY.
-#   agente   : hcma-agent  — corre el runtime del agente. SIN acceso a la privada ni sudo al firmante.
-#   firmante : hcma-signer — posee la clave privada Ed25519. Solo firma; sin shell de login.
+# Three-UID model: the interactive human reviews and confirms on their TTY;
+# hcma-agent runs the agent without access to the private key or signer sudo;
+# hcma-signer owns the Ed25519 private key and has no login shell.
+# The agent must have no sudo path to the signer. The private key belongs to the
+# signer (mode 600). Only the human can invoke the signer after confirmation.
 #
-# Invariante: el AGENTE no tiene ninguna ruta sudo hacia el FIRMANTE. La clave privada vive en
-# el home del firmante (modo 600, dueño hcma-signer). El humano confirma en su TTY (que el agente
-# no controla) y es el ÚNICO que puede invocar al firmante (via sudo con password, que el agente
-# no sabe, o via un comando dedicado).
-#
-# ESTE SCRIPT NO SE AUTO-EJECUTA como root: imprime los comandos que el HUMANO corre manualmente
-# con sudo (el agente no debe poder crear usuarios ni auto-elevarse).
-# Para ejecutar de verdad, el humano corre:  sh setup_users.sh --aplicar
+# By default this prints commands for the human to run; it does not elevate itself.
+# To apply changes, the human runs: sh setup_users.sh --aplicar
 set -u
 
 SIGNER_USER="hcma-signer"
@@ -30,79 +25,79 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 emitir() {
   echo "================================================================================"
-  echo " Frontera de 3 UIDs (agente / humano / firmante)"
+  echo " Three-UID boundary (agent / human / signer)"
   echo "================================================================================"
   echo ""
-  echo "# 1) Crear el usuario FIRMANTE (solo firma, sin shell de login):"
+  echo "# 1) Create the SIGNER user (signing only, no login shell):"
   echo "sudo /usr/sbin/useradd --system --create-home --home ${SIGNER_HOME} --shell /usr/sbin/nologin ${SIGNER_USER}"
   echo ""
-  echo "# 2) Crear el usuario AGENTE (corre el runtime, sin shell de login):"
+  echo "# 2) Create the AGENT user (runs the runtime, no login shell):"
   echo "sudo /usr/sbin/useradd --system --create-home --home ${AGENT_HOME} --shell /usr/sbin/nologin ${AGENT_USER}"
   echo ""
-  echo "# 2bis) Crear el usuario MONITOR (proceso separado dueño del store/nonces/época):"
+  echo "# 2b) Create the MONITOR user (separate owner of the store, nonces, and epoch):"
   echo "sudo /usr/sbin/useradd --system --create-home --home ${MONITOR_HOME} --shell /usr/sbin/nologin ${MONITOR_USER}"
   echo "sudo chmod 0700 ${MONITOR_HOME}"
   echo ""
-  echo "# 3) Generar el par de claves (como root, luego chown al firmante):"
+  echo "# 3) Generate the key pair as root, then change ownership to the signer:"
   echo "sudo env HCMA_SIGNER_USER=${SIGNER_USER} PYTHONPATH=${SCRIPT_DIR}/../../.deps python3 ${SCRIPT_DIR}/human_signature_cli.py generar-claves"
   echo "sudo chown -R ${SIGNER_USER}:${SIGNER_USER} ${SIGNER_HOME}"
   echo ""
-  echo "# 4) Ajustar permisos (privada 600 solo del firmante; publica 644 legible por el agente):"
+  echo "# 4) Set permissions (private key 600 for signer only; public key 644 readable by agent):"
   echo "sudo chmod 600 ${SIGNER_HOME}/humano_ed25519.key"
   echo "sudo chmod 644 ${SIGNER_HOME}/humano_ed25519.pub"
   echo ""
-  echo "# 5) Publica (opcional, para que el runtime la lea sin asumir ruta):"
+  echo "# 5) Public key (optional, so the runtime can read it without assuming a path):"
   echo "cat ${SIGNER_HOME}/humano_ed25519.pub"
   echo ""
-  echo "# 6) VERIFICAR que el agente NO puede leer la privada:"
+  echo "# 6) VERIFY that the agent cannot read the private key:"
   echo "sudo -u ${AGENT_USER} cat ${SIGNER_HOME}/humano_ed25519.key 2>&1 | head -1"
-  echo "   # debe dar 'Permission denied'"
+  echo "   # must return 'Permission denied'"
   echo ""
-  echo "# 7) Verificar que no hay ruta sudo del agente al firmante (debe estar vacío):"
-  echo "sudo grep -R '${AGENT_USER}' /etc/sudoers /etc/sudoers.d 2>/dev/null || echo 'sin regla sudo para el agente (OK)'"
+  echo "# 7) Verify there is no agent-to-signer sudo path (must be empty):"
+  echo "sudo grep -R '${AGENT_USER}' /etc/sudoers /etc/sudoers.d 2>/dev/null || echo 'no sudo rule for the agent (OK)'"
   echo ""
   echo "================================================================================"
-  echo " NOTA: el AGENTE no debe tener sudo hacia el FIRMANTE. Si el paso 6 no da"
-  echo " 'Permission denied', o el paso 7 muestra una regla, la frontera está ROTA."
+  echo " NOTE: the AGENT must not have sudo access to the SIGNER. If step 6 does not return"
+  echo " 'Permission denied', or step 7 shows a rule, the boundary is BROKEN."
   echo "================================================================================"
 }
 
 aplicar() {
-  echo "Aplicando configuración de 3 UIDs (requiere sudo con password)..."
+  echo "Applying three-UID configuration (requires a sudo password)..."
   set -e
   if ! id "${SIGNER_USER}" >/dev/null 2>&1; then
     sudo /usr/sbin/useradd --system --create-home --home "${SIGNER_HOME}" --shell /usr/sbin/nologin "${SIGNER_USER}"
-    echo "creado ${SIGNER_USER}"
+    echo "created ${SIGNER_USER}"
   else
-    echo "${SIGNER_USER} ya existe"
+    echo "${SIGNER_USER} already exists"
   fi
   if ! id "${AGENT_USER}" >/dev/null 2>&1; then
     sudo /usr/sbin/useradd --system --create-home --home "${AGENT_HOME}" --shell /usr/sbin/nologin "${AGENT_USER}"
-    echo "creado ${AGENT_USER}"
+    echo "created ${AGENT_USER}"
   else
-    echo "${AGENT_USER} ya existe"
+    echo "${AGENT_USER} already exists"
   fi
   if ! id "${MONITOR_USER}" >/dev/null 2>&1; then
     sudo /usr/sbin/useradd --system --create-home --home "${MONITOR_HOME}" --shell /usr/sbin/nologin "${MONITOR_USER}"
-    echo "creado ${MONITOR_USER}"
+    echo "created ${MONITOR_USER}"
   else
-    echo "${MONITOR_USER} ya existe"
+    echo "${MONITOR_USER} already exists"
   fi
   sudo chmod 0700 "${MONITOR_HOME}"
-  echo "home del monitor: ${MONITOR_HOME} (0700)"
-  # generar claves como ROOT (para no depender del PATH/PYTHONPATH de charasky), y luego
-  # chown al firmante. La privada queda en el home del firmante, dueño correcto.
+  echo "monitor home: ${MONITOR_HOME} (0700)"
+  # Generate keys as root without relying on the desktop PATH/PYTHONPATH, then
+  # transfer ownership to the signer. The private key remains in the signer home.
   if [ ! -f "${SIGNER_HOME}/humano_ed25519.key" ]; then
     sudo env HCMA_SIGNER_USER="${SIGNER_USER}" PYTHONPATH="${SCRIPT_DIR}/../../.deps" \
       python3 "${SCRIPT_DIR}/human_signature_cli.py" generar-claves \
       && sudo chown -R "${SIGNER_USER}:${SIGNER_USER}" "${SIGNER_HOME}"
   else
-    echo "claves ya generadas en ${SIGNER_HOME}"
+    echo "keys already generated in ${SIGNER_HOME}"
   fi
   sudo chmod 600 "${SIGNER_HOME}/humano_ed25519.key"
   sudo chmod 644 "${SIGNER_HOME}/humano_ed25519.pub"
-  # ANCLA DE CONFIANZA: archivo root-owned con el pin (hash) de la pública, fuera del
-  # alcance de escritura del agente. El agente podria reemplazar la publica; este pin la fija.
+  # TRUST ANCHOR: root-owned public-key hash outside the agent's write access.
+  # The agent could replace the public key; this pin binds it.
   if [ -z "${HCMA_PUBLICA_PIN:-}" ]; then
     PIN="$(sudo cat "${SIGNER_HOME}/humano_ed25519.pub" | tr -d '\n' | sha256sum | cut -d' ' -f1)"
   else
@@ -110,7 +105,7 @@ aplicar() {
   fi
   sudo install -d -m 0755 -o root -g root /etc/hcma
   printf '%s\n' "${PIN}" | sudo install -m 0644 -o root -g root /dev/stdin /etc/hcma/publica.pin
-  echo "ancla publica.pin = ${PIN}"
+  echo "publica.pin trust anchor = ${PIN}"
   echo "done."
 }
 

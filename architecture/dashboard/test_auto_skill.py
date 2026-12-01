@@ -143,7 +143,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ auto-skill (P0-2/P0-3) OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ auto-skill (P0-2/P0-3) OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 
