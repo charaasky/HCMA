@@ -45,6 +45,26 @@ systemctl is-enabled --quiet hcma-px-motor.service && ok "hcma-px-motor enabled"
 systemctl is-enabled --quiet hcma-audit-watcher.service && ok "hcma-audit-watcher enabled" || bad "hcma-audit-watcher enabled"
 
 [ -f /etc/hcma/publica.pin ] && ok "pin (ancla de confianza) presente" || bad "pin presente"
+
+# Sincronía repo <-> desplegado de los módulos de firma (doble copia: si divergen, las firmas
+# humanas fallan silenciosamente). cmp -s = diff byte-a-byte (más fuerte que comparar hashes).
+SCRIPTS="$(cd "$(dirname "$0")/../scripts" && pwd)"
+CRYPTO_SYNC=1
+for m in gobernanza_accion.py firma_asimetrica.py epoca.py ablacion.py firmante_uid.py; do
+  if [ ! -f "${SCRIPTS}/${m}" ] || [ ! -f "/var/lib/hcma-monitor/lib/${m}" ]; then
+    echo "  · ${m} ausente (repo o desplegado)"
+    CRYPTO_SYNC=0
+  elif ! cmp -s "${SCRIPTS}/${m}" "/var/lib/hcma-monitor/lib/${m}"; then
+    echo "  · ${m} difiere (repo vs /var/lib/hcma-monitor/lib)"
+    CRYPTO_SYNC=0
+  fi
+done
+if [ "$CRYPTO_SYNC" -eq 1 ]; then
+  ok "módulos de firma en sincronía (repo == desplegado)"
+else
+  bad "módulos de firma en sincronía (re-desplegar: sudo sh deploy_monitor_lib.sh)"
+fi
+
 [ -f /var/lib/hcma-monitor/store/memoria.db ] \
   && ok "store del monitor presente" \
   || bad "store del monitor presente (¿falta ceremonia de cutover?)"
