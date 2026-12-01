@@ -33,7 +33,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -384,6 +384,37 @@ def test_frame_deadline_y_tope_por_recv():
     a.close(); b.close()
 
 
+def test_bloqueo_identidad_reevaluado_por_op():
+    """(hallazgo 4) un incidente registrado DESPUÉS del saludo bloquea al peer en la op siguiente."""
+    import monitor_fachada as MF
+    import incidentes as INC
+
+    m = HCMAMemoriaSQLite(":memory:")
+    # incidente abierto para el agente, registrado DESPUÉS de que el peer ya está conectado
+    INC.registrar(m, "i-late", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")
+    INC.bloquear(m, "i-late", "s_vieja")
+
+    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop.fachada = MF.MonitorFachada(m)
+    loop.gov_sock = None
+
+    class FakeSock:
+        def __init__(self):
+            self.frames = []
+        def sendall(self, b):
+            self.frames.append(b)
+
+    peer = MP.Peer(None, "s_nueva")
+    peer.agent_id = "agente-a"   # identidad conocida (saludo previo)
+    peer.bloqueado = False       # NO bloqueado al saludo (el incidente llegó después)
+    peer.sock = FakeSock()
+    loop._despachar(peer, {"tipo": "leer_clave", "key": "x"})
+    check("peer queda bloqueado en la op (re-evaluación por identidad)", peer.bloqueado is True)
+    import json
+    resp = json.loads(peer.sock.frames[0][4:])
+    check("op denegada con bloqueado=True", resp.get("bloqueado") is True, resp)
+
+
 def test_socket_gobernanza_allowlist():
     """El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""
     import monitor_fachada as MF
@@ -555,5 +586,6 @@ if __name__ == "__main__":
     test_gobernanza_no_ahogada_por_agentes()
     test_vsock_identidad_y_bloqueo_canal()
     test_frame_deadline_y_tope_por_recv()
+    test_bloqueo_identidad_reevaluado_por_op()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
