@@ -2618,10 +2618,40 @@ Object.assign(I18N.en, {
   'propuesta de borrado registrada':'deletion proposal recorded',
   'ejecutada':'executed'
 });
+// Stable IDs for service and VM controls. API action values remain unchanged.
+Object.assign(I18N.en, {
+  'service.none':'No services', 'service.active':'active', 'service.failed':'failed',
+  'service.inactive':'inactive', 'service.restarts':'restarts', 'service.peak':'peak',
+  'service.restart':'Restart', 'service.stop':'Stop', 'service.start':'Start',
+  'service.journal_unavailable':'System journal unavailable (adm/systemd-journal group or hcma-ctl helper missing).',
+  'service.unavailable':'Unavailable', 'service.confirm':'{action} service {service}?',
+  'service.control_error':'Failed to control {service}',
+  'vm.unavailable':'VM configuration unavailable', 'vm.maximum':'max {max}',
+  'vm.memory':'Memory', 'vm.memory_range':'range {min}–{max} MiB (multiple of 64)',
+  'vm.save_restart':'Save and restart VM',
+  'vm.confirm':'Apply vCPU={vcpu}, memory={memory} MiB, SMT={smt} and restart the VM? Running workloads will be terminated.',
+  'vm.restarted':'VM restarted', 'vm.apply_error':'Failed to apply VM configuration'
+});
+Object.assign(I18N.es, {
+  'service.none':'Sin servicios', 'service.active':'activo', 'service.failed':'falló',
+  'service.inactive':'inactivo', 'service.restarts':'reinicios', 'service.peak':'pico',
+  'service.restart':'Relanzar', 'service.stop':'Detener', 'service.start':'Arrancar',
+  'service.journal_unavailable':'Journal del sistema no legible (falta grupo adm/systemd-journal o helper hcma-ctl).',
+  'service.unavailable':'No disponible', 'service.confirm':'¿{action} el servicio {service}?',
+  'service.control_error':'Error al controlar {service}',
+  'vm.unavailable':'Configuración de VM no disponible', 'vm.maximum':'máx {max}',
+  'vm.memory':'Memoria', 'vm.memory_range':'rango {min}–{max} MiB (múltiplo de 64)',
+  'vm.save_restart':'Guardar y relanzar VM',
+  'vm.confirm':'¿Aplicar vCPU={vcpu}, memoria={memory} MiB, SMT={smt} y relanzar la VM? Se terminarán las cargas en ejecución.',
+  'vm.restarted':'VM relanzada', 'vm.apply_error':'Error al aplicar la configuración de VM'
+});
 const savedLang = localStorage.getItem('hcma_lang');
 let LANG = LANGS.some(l => l.code === savedLang) ? savedLang : 'en';
 // Spanish dynamic messages historically use their source text as the key.
 const t = k => (I18N[LANG] && I18N[LANG][k] !== undefined) ? I18N[LANG][k] : (LANG === 'es' ? k : (I18N.en[k] !== undefined ? I18N.en[k] : k));
+// Substitution is single-pass: values cannot introduce additional placeholders.
+const formatMessage = (key, values) => t(key).replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g,
+  (match, name) => Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match);
 function langOptions(){
   return LANGS.map(l=>`<option value="${l.code}" ${l.code===LANG?'selected':''}>${esc(l.name)}</option>`).join('');
 }
@@ -3722,18 +3752,18 @@ async function loadServicios(){
   try {
     const r = await fetch('/api/servicios').then(x=>x.json());
     const sv = r.servicios || [];
-    if(!sv.length){ $('servicios_wrap').innerHTML = '<span class="muted">sin servicios</span>'; return; }
+    if(!sv.length){ $('servicios_wrap').innerHTML = '<span class="muted">'+esc(t('service.none'))+'</span>'; return; }
     $('servicios_wrap').innerHTML = sv.map(s=>{
-      const badge = s.active ? '<span class="badge b-ok">activo</span>'
-                    : (s.sub==='failed' ? '<span class="badge b-bad">falló</span>'
-                       : '<span class="badge b-warn">'+esc(s.sub||'inactivo')+'</span>');
+      const badge = s.active ? '<span class="badge b-ok">'+esc(t('service.active'))+'</span>'
+                    : (s.sub==='failed' ? '<span class="badge b-bad">'+esc(t('service.failed'))+'</span>'
+                       : '<span class="badge b-warn">'+esc(s.sub||t('service.inactive'))+'</span>');
       const unhealthy = (s.result && s.result!=='success') || (s.exit_status!=null && s.exit_status!==0) || s.restarts>0;
       const detail = [
         unhealthy ? ('result='+esc(s.result)) : null,
         (s.exit_status!=null && s.exit_status!==0) ? ('exit='+s.exit_status) : null,
-        s.restarts>0 ? ('reinicios='+s.restarts) : null,
+        s.restarts>0 ? (esc(t('service.restarts'))+'='+s.restarts) : null,
         s.cpu_pct!=null ? ('cpu '+s.cpu_pct+'%') : null,
-        'mem '+s.mem_mb+' MB (pico '+s.mem_peak_mb+' MB)',
+        'mem '+s.mem_mb+' MB ('+esc(t('service.peak'))+' '+s.mem_peak_mb+' MB)',
         s.uptime_s!=null ? ('up '+fmtUptime(s.uptime_s)) : null
       ].filter(Boolean).join(' · ');
       const journal = (s.journal && s.journal.length)
@@ -3742,12 +3772,12 @@ async function loadServicios(){
       let btns = '';
       if(isAdmin()){
         if(s.servicio==='hcma-dashboard'){
-          btns = '<button onclick="restartDashboard()">relanzar</button>';
+          btns = '<button onclick="restartDashboard()">'+esc(t('service.restart'))+'</button>';
         } else {
-          btns = '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;restart&quot;)">relanzar</button>';
+          btns = '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;restart&quot;)">'+esc(t('service.restart'))+'</button>';
           btns += s.active
-            ? '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;stop&quot;)">detener</button>'
-            : '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;start&quot;)">arrancar</button>';
+            ? '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;stop&quot;)">'+esc(t('service.stop'))+'</button>'
+            : '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;start&quot;)">'+esc(t('service.start'))+'</button>';
         }
       }
       return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">'
@@ -3757,25 +3787,26 @@ async function loadServicios(){
         + '<div style="display:flex;gap:6px">'+btns+'</div>'
         + '</div>' + journal;
     }).join('');
-    $('servicios_hint').textContent = (r.journal_legible || r.journal_helper) ? '' : 'journal del sistema no legible (falta grupo adm/systemd-journal y helper hcma-ctl).';
-  } catch(e){ $('servicios_wrap').innerHTML = '<span class="muted">no disponible</span>'; }
+    $('servicios_hint').textContent = (r.journal_legible || r.journal_helper) ? '' : t('service.journal_unavailable');
+  } catch(e){ $('servicios_wrap').innerHTML = '<span class="muted">'+esc(t('service.unavailable'))+'</span>'; }
 }
 
 async function accionServicio(servicio, accion){
-  if(!confirm('¿'+accion+' '+servicio+'?')) return;
+  const actionKey = {restart:'service.restart', stop:'service.stop', start:'service.start'}[accion];
+  if(!confirm(formatMessage('service.confirm', {action: actionKey ? t(actionKey) : accion, service: servicio}))) return;
   try {
     const r = await fetch('/api/servicio/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({servicio, accion})}).then(x=>x.json());
     if(r.ok){ toast(servicio+': '+(r.detalle||'ok')); }
     else { toast('✖ '+servicio+': '+(r.error||'error')); }
     setTimeout(loadServicios, 700); // refresca en éxito Y fallo: el journal muestra el porqué
-  } catch(e){ toast('error al controlar '+servicio); setTimeout(loadServicios, 700); }
+  } catch(e){ toast(formatMessage('service.control_error', {service: servicio})); setTimeout(loadServicios, 700); }
 }
 
 async function loadVmConfig(){
   try {
     const r = await fetch('/api/vm/config').then(x=>x.json());
     if(!r.disponible){
-      $('vm_wrap').innerHTML = '<span class="muted">config de VM no disponible</span>';
+      $('vm_wrap').innerHTML = '<span class="muted">'+esc(t('vm.unavailable'))+'</span>';
       return;
     }
     const L = r.limites || {};
@@ -3785,31 +3816,31 @@ async function loadVmConfig(){
         + '<div style="font-size:13px">'+esc(String(v))+'</div>'
         + '<div class="muted" style="font-size:11px">'+esc(sub||'')+'</div></div>';
     };
-    let html = fila('vCPU', r.vcpu_count, 'máx '+L.vcpu_max);
-    html += fila('Memoria', r.mem_size_mib+' MiB', 'rango '+L.mem_min+'-'+L.mem_max+' MiB (múltiplo de 64)');
+    let html = fila('vCPU', r.vcpu_count, formatMessage('vm.maximum', {max:L.vcpu_max}));
+    html += fila(t('vm.memory'), r.mem_size_mib+' MiB', formatMessage('vm.memory_range', {min:L.mem_min, max:L.mem_max}));
     html += fila('SMT', r.smt ? 'on' : 'off', '');
     if(isAdmin()){
       html += '<div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
         + '<label style="font-size:12px">vCPU <input id="vm_vcpu" type="number" min="1" max="'+L.vcpu_max+'" value="'+r.vcpu_count+'" style="width:64px"></label>'
         + '<label style="font-size:12px">Mem (MiB) <input id="vm_mem" type="number" step="64" min="'+L.mem_min+'" max="'+L.mem_max+'" value="'+r.mem_size_mib+'" style="width:88px"></label>'
         + '<label style="font-size:12px"><input id="vm_smt" type="checkbox"'+(r.smt?' checked':'')+'> SMT</label>'
-        + '<button onclick="saveVmConfig()">guardar y relanzar VM</button>'
+        + '<button onclick="saveVmConfig()">'+esc(t('vm.save_restart'))+'</button>'
         + '</div>';
     }
     $('vm_wrap').innerHTML = html;
-  } catch(e){ $('vm_wrap').innerHTML = '<span class="muted">no disponible</span>'; }
+  } catch(e){ $('vm_wrap').innerHTML = '<span class="muted">'+esc(t('service.unavailable'))+'</span>'; }
 }
 
 async function saveVmConfig(){
   const vcpu = parseInt($('vm_vcpu').value, 10);
   const mem = parseInt($('vm_mem').value, 10);
   const smt = $('vm_smt').checked;
-  if(!confirm('¿Aplicar vCPU='+vcpu+' mem='+mem+'MiB smt='+(smt?'on':'off')+' y relanzar la VM? (mata lo que corre adentro)')) return;
+  if(!confirm(formatMessage('vm.confirm', {vcpu, memory:mem, smt:smt?'on':'off'}))) return;
   try {
     const r = await fetch('/api/vm/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({vcpu_count:vcpu, mem_size_mib:mem, smt:smt})}).then(x=>x.json());
-    if(r.ok){ toast('VM relanzada'); setTimeout(loadVmConfig, 1500); }
-    else toast(r.error || 'error al aplicar');
-  } catch(e){ toast('error al aplicar la config de VM'); }
+    if(r.ok){ toast(t('vm.restarted')); setTimeout(loadVmConfig, 1500); }
+    else toast(r.error || t('vm.apply_error'));
+  } catch(e){ toast(t('vm.apply_error')); }
 }
 
 async function loadOverview(){

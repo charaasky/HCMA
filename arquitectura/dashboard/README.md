@@ -36,13 +36,21 @@ translation is missing in other non-Spanish locales. An existing valid
 use their original text as keys, and Spanish falls back to that key for
 compatibility; these keys and the other locale entries remain in place.
 Unknown keys are displayed as-is, so they can be identified and added to the
-English catalog. The catalogs are still embedded in `index.html`; extracting
-stable, language-neutral message IDs is future work.
+English catalog. The catalogs are still embedded in `index.html`; migrating
+the remaining messages to stable, language-neutral IDs is future work.
+
+New service and VM control messages use stable `service.*` and `vm.*` IDs.
+Their English and Spanish entries live together in `index.html`; other locales
+fall back to English until translated. Keep placeholders such as `{service}`
+and `{memory}` identical across translations. These labels do not change API
+action names, request fields, or values. Backend-provided messages and other
+dynamic dashboard text still need a separate localization review.
 
 Run `node arquitectura/dashboard/test_i18n.cjs` from the repository root to
-check language selection, fallback, and English coverage of static labels and
-literal translation calls. This does not cover dynamically constructed keys or
-server-provided messages; review those separately when changing a flow.
+check language selection, fallback, English coverage of static labels and
+literal translation calls, and service/VM confirmation and request behavior.
+This does not cover all dynamically constructed keys or server-provided
+messages; review those separately when changing a flow.
 
 ## Configuration
 
