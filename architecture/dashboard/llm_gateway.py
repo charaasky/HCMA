@@ -1133,15 +1133,20 @@ def chat_completions(body):
     if not key and not local_enabled:
         raise GatewayError("LLM no configurado (falta API key en el panel)", status=400)
 
-    if _is_google(base, provider):
-        raw = _forward_google(base, key, body)
-        resp = _from_google(raw, model)
-    elif _is_anthropic(base, provider):
-        raw = _forward_anthropic(base, key, body)
-        resp = _from_anthropic(raw, model)
-    else:
-        raw = _forward_openai(base, key, body)
-        resp = _from_openai(raw, model)
+    resp, veredicto, intentos = _llm_con_verificacion(base, key, provider, body, model, q)
+
+    # Agotado sin verificar: NO entregar la candidata alucinada (paper 1: el script es la autoridad).
+    if veredicto == "fallo":
+        resp = _synthetic_response(
+            model, "No pude verificar mi respuesta de forma determinista. ¿Me das la fuente o el dato?")
+        resp["origen"] = "verificacion"
+        resp["procedencia"] = "verificacion_fallo"
+        resp["llm_llamado"] = True
+        resp["hcma_verificacion"] = {"estado": "agotado", "intentos": intentos}
+        if use_memory:
+            import memory_context as MC
+            resp["hcma_facts"] = MC.facts_payload(facts)
+        return resp
 
     # Anti-degenerate-output guard: if the model does not answer directly (echo with timestamps,
     # spurious poem), the content is discarded and marked for audit (the original remains in
@@ -1200,7 +1205,12 @@ def chat_completions(body):
         resp["hcma_skill"] = hcma_skill
     # Provenance set by CODE (not by the LLM): the model's advisory is general knowledge NOT
     # verified against HCMA. It remains structured for audit (hash chain / dashboard).
-    resp["procedencia"] = "llm_unverified"
+    if veredicto == "ok":
+        resp["procedencia"] = "llm_verificado_mec"
+        resp["hcma_verificado"] = True
+        resp["hcma_verificacion"] = {"estado": "ok", "intentos": intentos}
+    else:
+        resp["procedencia"] = "llm_unverified"
     if use_memory:
         import memory_context as MC
         resp["hcma_facts"] = MC.facts_payload(facts)
@@ -1281,6 +1291,87 @@ def resolver_conteo_letras(query):
     else:
         texto = f"La palabra '{palabra}' tiene {n} letra{'s' if n != 1 else ''} '{letra}'."
     return {"ok": True, "n": n, "letra": letra, "palabra": palabra, "texto": texto}
+
+
+# ── Verificación híbrida (paper 1: "SLM propone + script determinista valida") ──────────────
+# Tras el forward del LLM, verificadores NO-LLM chequean la respuesta contra una ground truth
+# determinista (conteo, cálculo, skill, memoria, herramienta, web). 'ok' => llm_verificado_mec;
+# 'fallo' => reintento con feedback (SIN el valor esperado); agotado => NO se entrega la candidata.
+
+VERIFICADORES = []
+
+
+def _registrar_verificador(fn):
+    VERIFICADORES.append(fn)
+    return fn
+
+
+def _verificador_conteo(q, content):
+    """Verifica si el content contradice el conteo determinista de letras (si aplica).
+
+    Es una red de seguridad para el caso en que la heurística pre-LLM no cortocircuitó (falso
+    negativo), pero el resolver SÍ puede extraer y computar la cuenta correcta."""
+    try:
+        cnt = resolver_conteo_letras(q)
+    except Exception:
+        return None
+    if not cnt.get("ok"):
+        return None
+    numeros = [int(x) for x in re.findall(r"\b\d+\b", content or "")]
+    if not numeros:
+        return None  # no menciona número: no hay contradicción verificable
+    if any(x != cnt["n"] for x in numeros):
+        return "fallo"
+    return "ok"
+
+
+_registrar_verificador(_verificador_conteo)
+
+
+def _verificar_respuesta(q, content):
+    """Corre TODOS los verificadores no-LLM. Devuelve 'ok' | 'fallo' | None."""
+    resultado = None
+    for fn in VERIFICADORES:
+        try:
+            r = fn(q, content)
+        except Exception:
+            r = None
+        if r == "fallo":
+            return "fallo"
+        if r == "ok":
+            resultado = "ok"
+    return resultado
+
+
+def _forward_llm(base, key, provider, body, model):
+    """Forward del LLM (sin verificación)."""
+    if _is_google(base, provider):
+        return _from_google(_forward_google(base, key, body), model)
+    if _is_anthropic(base, provider):
+        return _from_anthropic(_forward_anthropic(base, key, body), model)
+    return _from_openai(_forward_openai(base, key, body), model)
+
+
+def _llm_con_verificacion(base, key, provider, body, model, q, n_max=2):
+    """Forward + verificación con reintentos. Devuelve (resp, veredicto, intentos).
+
+    veredicto: 'ok' (verificado mec), 'fallo' (agotado sin verificar), None (sin verificador aplicable)."""
+    intentos = 0
+    messages = list(body.get("messages") or [])
+    while True:
+        _body = dict(body)
+        _body["messages"] = messages
+        resp = _forward_llm(base, key, provider, _body, model)
+        intentos += 1
+        content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        veredicto = _verificar_respuesta(q, content)
+        if veredicto != "fallo":
+            return resp, veredicto, intentos
+        if intentos >= n_max:
+            return resp, "fallo", intentos
+        # feedback pasa/falla SIN el valor esperado (no se filtra el "3")
+        messages = messages + [{"role": "user", "content":
+                                "Tu respuesta anterior no pasó la verificación determinista. Revisá y respondé de nuevo."}]
 
 
 def _parece_calculo(query):
