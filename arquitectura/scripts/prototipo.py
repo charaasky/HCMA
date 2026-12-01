@@ -12,6 +12,7 @@ The LLM never does arithmetic: it picks the formula and extracts inputs; the cod
 """
 import hashlib, json, math, os, re, sys, time, unicodedata
 from collections import Counter
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 import pint
@@ -239,7 +240,8 @@ def call_llm(prompt, model, system=None, max_tokens=None, json_mode=True):
         except Exception:
             max_tokens = 8000
     base_url, api_key, provider = _llm_conn()
-    anthropic = (provider == "anthropic") or ("anthropic.com" in base_url)
+    host = (urlparse(base_url).hostname or "").lower()
+    anthropic = (provider == "anthropic") or (host == "anthropic.com") or host.endswith(".anthropic.com")
     if anthropic:
         req = _anthropic_request(base_url, api_key, model, prompt, system, max_tokens)
     else:
