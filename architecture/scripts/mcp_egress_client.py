@@ -83,6 +83,21 @@ def pedir_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoca=None, hash
     return _pedir(meta, b"", sock_path=sock_path, timeout=timeout)
 
 
+def ingestar_mcp(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
+    """Envía un MANIFIESTO de ingesta (lista de recetas pineadas) al daemon. Devuelve (meta, body).
+
+    El manifiesto viaja en meta.recetas; nonce/época/hash_accion SEPARADOS. El daemon valida cada
+    receta (hash_schema + args pineadas) y devuelve snapshots content-addressed."""
+    meta = {"v": 1, "op": "ingest", "recetas": recetas}
+    if nonce is not None:
+        meta["nonce"] = nonce
+    if epoca is not None:
+        meta["epoca"] = epoca
+    if hash_accion is not None:
+        meta["hash_accion"] = hash_accion
+    return _pedir(meta, b"", sock_path=sock_path, timeout=timeout)
+
+
 def listar_tools(sock_path=None, timeout=30.0):
     """Devuelve (meta {ok, tools}, body b''). Tools PINEADAS que el daemon conoce."""
     return _pedir({"v": 1, "op": "tools/list"}, b"", sock_path=sock_path, timeout=timeout)
