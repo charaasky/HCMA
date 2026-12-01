@@ -7,6 +7,16 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## M1 (dictamen Fable 5.2): recetas de ingesta MCP en el catálogo — 2026-12-01
+
+- **Política (feature)** `mcp_catalog.py` — receta de ingesta `mcp_receta:<server>:<tool>`: contrato
+  completo (input+output schema, args FIJAS, proyección, plantilla de key, ttl, topes), ciclo
+  `descubierta→pineada→deriva|revocada`. `hash_receta` cubre `{name, description, inputSchema,
+  outputSchema}` (el outputSchema es el vector de deriva de la ingesta). Solo humano pinea/revoca.
+  Test `test_mcp_catalog.py::test_recetas` / `test_receta_validaciones`.
+
+---
+
 ## M0 (dictamen Fable 5.2): cierre de 3 huecos del store para ingesta MCP — 2026-12-01
 
 Prerequisito de la ingesta MCP como `unverified`: sin esto, un hecho MCP 0/0 contaminaba el recall

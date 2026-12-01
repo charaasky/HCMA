@@ -40,6 +40,7 @@ _HASH_RE = IC._MCP_HASH_RE
 PREFIJO = "mcp:"
 SUFIJO_SERVER = ":server"
 SUFIJO_TOOL = ":tool:"
+PREFIJO_RECETA = "mcp_receta:"   # recetas de INGESTA (distintas de tools de consulta)
 
 # ── server states ────────────────────────────────────────────────────────────
 S_DESCUBIERTO = "descubierto"
@@ -74,6 +75,18 @@ def hash_herramienta(tool, descripcion, input_schema):
     La descripción es la superficie de inyección de prompt (el LLM la lee); entra al hash para que
     cualquier edición silenciosa de la descripción/schema sea detectada como deriva por el daemon."""
     obj = {"name": tool, "description": descripcion or "", "inputSchema": input_schema or {}}
+    d = hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+    return "sha256:" + d
+
+
+def hash_receta(tool, descripcion, input_schema, output_schema):
+    """Digest del CONTRATO de una RECETA de ingesta: {name, description, inputSchema, outputSchema}.
+
+    A diferencia de la tool de consulta (que solo necesita la entrada), la ingesta depende del
+    CONTRATO DE SALIDA: el server puede cambiar la forma de lo que devuelve sin generar deriva en
+    la consulta. Incluirlo en el hash hace que cualquier cambio de outputSchema sea deriva => deny."""
+    obj = {"name": tool, "description": descripcion or "",
+           "inputSchema": input_schema or {}, "outputSchema": output_schema or {}}
     d = hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
     return "sha256:" + d
 
@@ -264,6 +277,128 @@ def snapshot_pineado(m):
             if item.get("estado") == S_PINEADO:
                 servers[sid] = {"server_id": sid, "descripcion": item.get("descripcion")}
     return {"servers": servers, "tools": tools}
+
+
+# ── recetas de ingesta (M1, dictamen Fable) ─────────────────────────────────
+# Una receta fija el CONTRATO COMPLETO de una ingesta desde un MCP: server/tool, schemas (entrada
+# y salida), args FIJAS (no elegidas por el LLM), proyección, plantilla de key, ttl y topes. Solo
+# un humano la cura y la pinea; deriva del outputSchema => deny. El hash cubre la SALIDA (lo que
+# importa para ingestar).
+RECETA_TOPE_KEYS = ("max_bytes", "max_registros")
+
+
+def _validar_receta(input_schema, output_schema, args, ttl, topes):
+    _validar_schema(input_schema)
+    _validar_schema(output_schema)
+    if not isinstance(args, dict):
+        raise ValueError("args debe ser dict completo (sin resúmenes)")
+    if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl <= 0:
+        raise ValueError("ttl inválido (int > 0)")
+    if topes is not None:
+        if not isinstance(topes, dict):
+            raise ValueError("topes debe ser dict")
+        for k in RECETA_TOPE_KEYS:
+            if k in topes and (not isinstance(topes[k], int) or isinstance(topes[k], bool) or topes[k] <= 0):
+                raise ValueError("tope inválido: %s" % k)
+
+
+def _clave_receta(server_id, tool):
+    return PREFIJO_RECETA + server_id + ":" + tool
+
+
+def registrar_receta(m, server_id, tool, input_schema, output_schema, args,
+                     proyeccion=None, plantilla_key=None, ttl=3600, topes=None,
+                     descripcion="", session_id=""):
+    """OPERADOR: registra una receta candidata (create-only -> descubierta). No ejecutable aún."""
+    _validar_ids(server_id, tool)
+    _validar_receta(input_schema, output_schema, args, ttl, topes)
+    key = _clave_receta(server_id, tool)
+    if _leer(m, key) is not None:
+        m.log_op("mcp.registrar_receta.rechazo", key=key, session_id=session_id,
+                 payload={"razon": "ya_registrada"})
+        raise ValueError("receta MCP '%s/%s' ya registrada" % (server_id, tool))
+    valor = {"kind": "receta", "server_id": server_id, "tool": tool,
+             "estado": T_DESCUBIERTA,
+             "hash_schema": hash_receta(tool, descripcion, input_schema, output_schema),
+             "input_schema": input_schema, "output_schema": output_schema,
+             "args": args, "proyeccion": proyeccion or {},
+             "plantilla_key": plantilla_key or "", "ttl": ttl,
+             "topes": topes or {"max_bytes": 1 << 20, "max_registros": 100},
+             "descripcion": descripcion or "", "registrada_por": session_id or "operador"}
+    version = m.write(key, valor, unit="", fuente="monitor", verified=False,
+                      meta={"tipo": "mcp_receta"})
+    m.log_op("mcp.registrar_receta", key=key, session_id=session_id,
+             payload={"version": version, "hash_schema": valor["hash_schema"]})
+    return key
+
+
+def pinear_receta(m, server_id, tool, input_schema, output_schema, args,
+                  proyeccion=None, plantilla_key=None, ttl=3600, topes=None,
+                  descripcion="", autor_humano=""):
+    """HUMANO: pineo el CONTRATO exacto de la receta (descubierta|deriva -> pineada)."""
+    _validar_ids(server_id, tool)
+    _validar_receta(input_schema, output_schema, args, ttl, topes)
+    hs = hash_receta(tool, descripcion, input_schema, output_schema)
+    return _transicion(m, _clave_receta(server_id, tool), T_PINEADA, autor_humano,
+                       {"hash_schema": hs, "input_schema": input_schema,
+                        "output_schema": output_schema, "args": args,
+                        "proyeccion": proyeccion or {}, "plantilla_key": plantilla_key or "",
+                        "ttl": ttl, "topes": topes or {"max_bytes": 1 << 20, "max_registros": 100},
+                        "descripcion": descripcion or "", "pineada_por": autor_humano},
+                       "pinear_receta", T_TRANS)
+
+
+def marcar_deriva_receta(m, server_id, tool, autor="detector", motivo=""):
+    """DETECTOR/ingestor: pineada -> deriva (outputSchema observado difiere del pineado)."""
+    _validar_ids(server_id, tool)
+    return _transicion(m, _clave_receta(server_id, tool), T_DERIVA, autor,
+                       {"deriva_detectada_por": autor, "motivo_deriva": motivo},
+                       "marcar_deriva_receta", T_TRANS)
+
+
+def revocar_receta(m, server_id, tool, autor_humano, motivo=""):
+    """HUMANO: cualquier estado -> revocada."""
+    _validar_ids(server_id, tool)
+    return _transicion(m, _clave_receta(server_id, tool), T_REVOCADA, autor_humano,
+                       {"revocada_por": autor_humano, "motivo_revocacion": motivo},
+                       "revocar_receta", T_TRANS)
+
+
+def esta_pineada_receta(m, server_id, tool):
+    """DERIVADO fail-closed: True solo si la receta está PINEADA (consumible por la ingesta)."""
+    t = _leer(m, _clave_receta(server_id, tool))
+    return bool(t and t.get("estado") == T_PINEADA)
+
+
+def listar_recetas(m):
+    """Recetas registradas (todas), con su estado/procedencia."""
+    out = []
+    for k in m.keys_crudas(PREFIJO_RECETA):
+        val = _leer(m, k)
+        if val:
+            out.append(val)
+    out.sort(key=lambda x: (x.get("server_id", ""), x.get("tool", "")))
+    return out
+
+
+def snapshot_recetas(m):
+    """Snapshot SOLO de recetas PINEADAS, para el manifiesto de ingesta (M2/M3)."""
+    out = {}
+    for r in listar_recetas(m):
+        if r.get("estado") == T_PINEADA:
+            sid, tool = r["server_id"], r["tool"]
+            out.setdefault(sid, {})[tool] = {
+                "hash_schema": r.get("hash_schema"),
+                "input_schema": r.get("input_schema"),
+                "output_schema": r.get("output_schema"),
+                "args": r.get("args"),
+                "proyeccion": r.get("proyeccion"),
+                "plantilla_key": r.get("plantilla_key"),
+                "ttl": r.get("ttl"),
+                "topes": r.get("topes"),
+                "descripcion": r.get("descripcion"),
+            }
+    return out
 
 
 if __name__ == "__main__":
