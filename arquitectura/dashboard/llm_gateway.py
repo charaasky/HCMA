@@ -25,6 +25,7 @@ import re
 import sys
 import time
 import uuid
+import http.client
 import ipaddress
 import socket
 import urllib.error
@@ -182,24 +183,34 @@ def _is_public_ip_literal(host):
     return True
 
 
-def _host_resolves_public_only(host, port):
+def _is_public_ip(ip):
+    return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
+                or ip.is_reserved or ip.is_unspecified)
+
+
+def _public_addrs(host, port):
+    """Resuelve `host` y devuelve la lista de IPs (str) SOLO si TODAS son públicas; si alguna es
+    privada/loopback/link-local/etc., o la resolución falla, devuelve []. Fail-closed."""
     try:
         infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     except Exception:
-        return False
-    if not infos:
-        return False
+        return []
+    out = []
     for fam, _, _, _, sockaddr in infos:
+        if fam not in (socket.AF_INET, socket.AF_INET6):
+            return []
         try:
-            ip_txt = sockaddr[0] if fam in (socket.AF_INET, socket.AF_INET6) else None
-            if not ip_txt:
-                return False
-            ip = ipaddress.ip_address(ip_txt)
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
-                return False
-        except Exception:
-            return False
-    return True
+            ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            return []
+        if not _is_public_ip(ip):
+            return []
+        out.append(sockaddr[0])
+    return out
+
+
+def _host_resolves_public_only(host, port):
+    return bool(_public_addrs(host, port))
 
 
 def _ssrf_target_allowed(url):
@@ -234,8 +245,42 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS que valida la resolución DNS y se conecta a LA IP validada (anti DNS rebinding).
+
+    Verificar el host antes de abrir la conexión deja una ventana TOCTOU: un DNS malicioso puede
+    responder una IP pública al chequeo y una privada (169.254.169.254, 127.0.0.1…) a la conexión.
+    Acá se resuelve UNA vez, se exige que todas las IPs sean públicas, y se conecta a esa IP; el
+    SNI y la verificación del certificado siguen usando el hostname original."""
+
+    def connect(self):
+        if self._tunnel_host:
+            # salida vía proxy configurado por entorno (infra de confianza): no hay DNS propio.
+            return super().connect()
+        host, port = self.host, self.port or 443
+        addrs = _public_addrs(host, port)
+        if not addrs:
+            raise OSError("destino no permitido: %s no resuelve solo a IPs públicas" % host)
+        last = None
+        for ip in addrs:
+            try:
+                sock = socket.create_connection((ip, port), self.timeout, self.source_address)
+                break
+            except OSError as e:
+                last = e
+        else:
+            raise last
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock = self._context.wrap_socket(sock, server_hostname=host)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
+
+
 def _opener():
-    return urllib.request.build_opener(_NoRedirect())
+    return urllib.request.build_opener(_NoRedirect(), _PinnedHTTPSHandler())
 
 
 _PRESET_ORIGIN = {
@@ -274,8 +319,9 @@ def conn_for(provider=None, base_url=None, api_key=None):
 
 
 def _post(url, headers, body):
-    if not _scheme_allowed(url):
-        raise GatewayError("URL del proveedor no permitida (solo https, o http local)", status=400)
+    if not _ssrf_target_allowed(url):
+        raise GatewayError("URL del proveedor no permitida o no segura (solo https público, o http local)",
+                           status=400)
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
                                  headers=headers, method="POST")
     try:
