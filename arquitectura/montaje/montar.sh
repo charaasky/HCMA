@@ -111,10 +111,37 @@ fi
 chown -R hcma-signer:hcma-signer "${SIGNER_HOME}"
 chmod 600 "${SIGNER_HOME}/humano_ed25519.key"
 chmod 644 "${SIGNER_HOME}/humano_ed25519.pub"
-PIN="$(tr -d '\n' < "${SIGNER_HOME}/humano_ed25519.pub" | sha256sum | cut -d' ' -f1)"
+PUB="${SIGNER_HOME}/humano_ed25519.pub"
+PIN_FILE="/etc/hcma/publica.pin"
+# Pin canónico: sha256 de los 32 BYTES binarios de la clave (NO del hex ASCII, que es el bug que
+# hacía rechazar el 100% de las firmas). Un python3 valida (64 hex) y hashea el binario; si la
+# pública no es hex válido, falla cerrado. El pin legacy (sha256 del hex) se usa SOLO para migrar
+# instalaciones viejas: NO se regenera a ciegas (sería un segundo TOFU sobre el ancla).
+PIN_RAW="$(python3 -c 'import sys,hashlib; h=sys.stdin.read().strip(); print(hashlib.sha256(bytes.fromhex(h)).hexdigest()) if (len(h)==64 and all(c in "0123456789abcdefABCDEF" for c in h)) else sys.exit(1)' < "${PUB}")" \
+  || { echo "ERROR: pública inválida en ${PUB} (esperaba 64 chars hex)" >&2; exit 1; }
+PIN_LEGACY="$(tr -d '\n' < "${PUB}" | sha256sum | cut -d' ' -f1)"
 install -d -m 0755 /etc/hcma
-printf '%s\n' "$PIN" | install -m 0644 -o root -g root /dev/stdin /etc/hcma/publica.pin
-echo "  pin fijado: ${PIN}"
+if [ -f "${PIN_FILE}" ]; then
+  ACTUAL="$(tr -d '[:space:]' < "${PIN_FILE}")"
+  if [ "${ACTUAL}" = "${PIN_RAW}" ]; then
+    :
+  elif [ "${ACTUAL}" = "${PIN_LEGACY}" ]; then
+    echo "  migrando pin legacy (sha256 hex) -> canónico (sha256 binario)"
+  else
+    echo "ERROR: el pin instalado NO corresponde a la pública actual (¿ancla reemplazada?). Revisar manual." >&2
+    exit 1
+  fi
+fi
+if [ -f "${PIN_FILE}" ] && [ "$(tr -d '[:space:]' < "${PIN_FILE}")" = "${PIN_RAW}" ]; then
+  :
+else
+  TMP="$(mktemp /etc/hcma/.publica.pin.XXXXXX)"
+  printf '%s\n' "${PIN_RAW}" > "${TMP}"
+  chown root:root "${TMP}"
+  chmod 0644 "${TMP}"
+  mv -f "${TMP}" "${PIN_FILE}"
+fi
+echo "  pin fijado: ${PIN_RAW}"
 
 paso "[3/6] Despliegue + ledgers de ejecución + grupo de auditoría (solo lectura)"
 sh "${SCRIPTS}/deploy_monitor_lib.sh"

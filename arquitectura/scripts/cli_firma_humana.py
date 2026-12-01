@@ -148,31 +148,30 @@ def cmd_generar_claves():
 
 
 def _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
-    """SINGLE signing CORE (Fable item 6): serializes, validates content, and signs.
+    """SINGLE signing CORE (Fable item 6): valida contenido, lee época y firma.
 
-    Both paths (test batch and production interactive) converge here. It binds the COMPLETE
-    CONTEXT: need, tool_id, serialized artifact (content), hash, absolute expiration,
-    and nonce. Everything enters the signed message.
+    Single source of truth: NO duplica el payload ni la firma — delega en
+    gobernanza_accion.firmar_accion (que incluye hash/artifacto/época). La época se lee acá
+    fail-closed: sin época legible NO se firma (nunca firmar sin binding de época).
     """
-    exp_absoluta = int(time.time()) + int(ttl_seg)
-    canon_art = json.dumps({"tool_id": tool_id, "params": artifacto},
-                           sort_keys=True, ensure_ascii=False, default=str)
-    payload = {
-        "necesidad": clave_necesidad,
-        "tool_id": tool_id,
-        "hash_accion": _hash_accion(tool_id, artifacto),
-        "artifacto": canon_art,
-        "exp_absoluta": exp_absoluta,
-        "nonce": nonce,
-    }
+    import gobernanza_accion as GA
+    import epoca as EP
+    try:
+        epoca = EP.epoca_actual()
+    except EP.EpocaError as e:
+        return None, {"error": "epoca_ilegible", "detalle": str(e)}
+    canon_art = GA.canon_accion(tool_id, artifacto)
     # WHAT IS SHOWN IS WHAT IS SIGNED: validate content BEFORE signing.
     seguro, motivos = contenido_seguro(canon_art)
     if not seguro:
         return None, {"error": "contenido_no_seguro_rechazado", "motivos": motivos,
                        "tool_id": tool_id, "necesidad": clave_necesidad}
-    firma = FA.firmar("autorizacion", payload)
+    firma, nonce, exp_absoluta = GA.firmar_accion(
+        clave_necesidad, tool_id, artifacto, ttl_seg=ttl_seg, nonce=nonce, epoca=epoca)
+    payload = GA._payload_accion(clave_necesidad, tool_id, artifacto,
+                                 exp_absoluta, nonce, epoca)
     return ({"firma": firma, "nonce": nonce, "exp_absoluta": exp_absoluta,
-             "payload": payload}, None)
+             "epoca": epoca, "payload": payload}, None)
 
 
 def cmd_firmar(clave_necesidad, tool_id, artifacto_json, ttl_seg=DEFAULT_TTL):
@@ -189,13 +188,6 @@ def cmd_firmar(clave_necesidad, tool_id, artifacto_json, ttl_seg=DEFAULT_TTL):
         print(json.dumps(err, sort_keys=True, ensure_ascii=False), file=sys.stderr)
         sys.exit(3)
     print(json.dumps(out, sort_keys=True, ensure_ascii=False))
-
-
-def _hash_accion(tool_id, artifacto):
-    import hashlib
-    canon = json.dumps({"tool_id": tool_id, "params": artifacto},
-                       sort_keys=True, ensure_ascii=False, default=str)
-    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
