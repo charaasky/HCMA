@@ -72,9 +72,9 @@ flowchart TD
 Multiple agents run as **proposers over a single writer**, never as multiple writers. The monitor
 keeps its one SQLite connection and one process/thread; an event loop multiplexes N agent
 connections and executes **one full operation at a time** (serialized, atomic). This is implemented
-in [`arquitectura/scripts/monitor_multiplex.py`](arquitectura/scripts/monitor_multiplex.py) and
-[`arquitectura/scripts/monitor_fachada.py`](arquitectura/scripts/monitor_fachada.py); the design
-rationale is in [`arquitectura/scripts/diseno.md`](arquitectura/scripts/diseno.md).
+in [`architecture/scripts/monitor_multiplex.py`](architecture/scripts/monitor_multiplex.py) and
+[`architecture/scripts/monitor_fachada.py`](architecture/scripts/monitor_fachada.py); the design
+rationale is in [`architecture/scripts/diseno.md`](architecture/scripts/diseno.md).
 
 ```mermaid
 flowchart TD
@@ -158,7 +158,7 @@ flowchart TD
 - **Fail-closed systemd**: `Restart=no`, `BindsTo=hcma-monitor`.
 - **Resource limits**: `MemoryMax`/`MemoryHigh`, `CPUQuota`, `TasksMax`.
 - **Sandboxing**: `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`.
-- **Local LLM option** ([`arquitectura/firecracker/LLM_LOCAL.md`](arquitectura/firecracker/LLM_LOCAL.md)): run the model inside the boundary.
+- **Local LLM option** ([`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md)): run the model inside the boundary.
 
 ### 4. Containment and escape detection (px-motor)
 
@@ -207,8 +207,13 @@ faulty *agent runtime* — it does **not** contain the external model.
 
 ## Quick start
 
+Existing installations upgrading from `arquitectura/` must follow the
+[upgrade procedure](UPGRADING.md) **before updating the checkout** to preserve
+local databases, credentials, and other ignored files. Update existing service
+units and external configuration to use the new path before restarting.
+
 ```bash
-sudo sh arquitectura/instalar.sh
+sudo sh architecture/hcma-install.sh
 ```
 
 The installer is **idempotent** and leaves everything running. At the end it prints:
@@ -217,11 +222,11 @@ The installer is **idempotent** and leaves everything running. At the end it pri
 - Initial admin credentials (force-changed on first login).
 - OpenAI-compatible LLM gateway: `https://localhost:8787/v1` (gateway key is copyable from the dashboard → LLM tab).
 
-Health check: `sudo sh arquitectura/montaje/verificar.sh`.
+Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
 
-Uninstall: `sudo sh arquitectura/desinstalar.sh`.
+Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
 
-Troubleshooting: [`arquitectura/ERRORES.md`](arquitectura/ERRORES.md) — requisitos y errores conocidos con su solución.
+Troubleshooting: [`architecture/ERRORES.md`](architecture/ERRORES.md) — requisitos y errores conocidos con su solución.
 
 The installer auto-detects the Linux distro and uses the right package manager:
 Debian/Ubuntu (`apt`), Fedora/RHEL (`dnf`), Arch (`pacman`), openSUSE (`zypper`), Alpine (`apk`).
@@ -251,11 +256,11 @@ without root by design.
 
 ## Testing in a clean VM
 
-To validate `instalar.sh` end-to-end on a virgin machine without touching your host, use the
-QEMU/cloud-init harness in [`arquitectura/vm/`](arquitectura/vm/README.md):
+To validate `hcma-install.sh` end-to-end on a virgin machine without touching your host, use the
+QEMU/cloud-init harness in [`architecture/vm/`](architecture/vm/README.md):
 
 ```bash
-cd arquitectura/vm
+cd architecture/vm
 sh run_vm_test.sh   # boots Ubuntu 24.04, clones the repo, runs the installer, verifies health
 sh teardown.sh      # (optional) removes the VM image and frees disk
 ```
@@ -265,10 +270,10 @@ Requires KVM on the host (with nested virt enabled for Firecracker).
 ## Repository layout
 
 ```
-arquitectura/
+architecture/
   dashboard/      # web UI + LLM gateway + config persistence (encrypted API keys)
   scripts/        # monitor, proxy, memory store, skills, calculator, incidentes, ...
-  montaje/        # installer + health check + desinstalar.sh
+  setup/        # installer + health check + hcma-uninstall.sh
   firecracker/    # microVM deployment
   px-motor/       # eBPF escape-detector deployment (source in github.com/charaasky/motor-go)
   vm/             # QEMU/cloud-init harness to test the full install in a clean VM
@@ -277,16 +282,16 @@ arquitectura/
 
 ## Documentation
 
-- [`arquitectura/ERRORES.md`](arquitectura/ERRORES.md) — requirements + troubleshooting.
-- [`arquitectura/firecracker/README.md`](arquitectura/firecracker/README.md) — gVisor→Firecracker migration, vsock, kernel/rootfs build.
-- [`arquitectura/firecracker/LLM_LOCAL.md`](arquitectura/firecracker/LLM_LOCAL.md) — run the LLM inside the microVM.
-- [`arquitectura/montaje/README.md`](arquitectura/montaje/README.md) — core mount + CORTE (state-cutover) ceremony.
-- [`arquitectura/px-motor/README.md`](arquitectura/px-motor/README.md) — eBPF escape detector.
-- [`arquitectura/dashboard/README.md`](arquitectura/dashboard/README.md) — dashboard + telemetry.
-- [`arquitectura/vm/README.md`](arquitectura/vm/README.md) — QEMU/cloud-init VM test harness.
-- [`arquitectura/scripts/verificacion_trabajo.md`](arquitectura/scripts/verificacion_trabajo.md) — deterministic work-product verification (don't trust the self-report).
-- [`arquitectura/scripts/detector_evasion.md`](arquitectura/scripts/detector_evasion.md) — evasion / stalling / sandbagging detection (black-box + white-box).
-- [`arquitectura/scripts/perplejidad_poda.md`](arquitectura/scripts/perplejidad_poda.md) — perplexity on a pruned/constrained decoder.
+- [`architecture/ERRORES.md`](architecture/ERRORES.md) — requirements + troubleshooting.
+- [`architecture/firecracker/README.md`](architecture/firecracker/README.md) — gVisor→Firecracker migration, vsock, kernel/rootfs build.
+- [`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md) — run the LLM inside the microVM.
+- [`architecture/setup/README.md`](architecture/setup/README.md) — core mount + CORTE (state-cutover) ceremony.
+- [`architecture/px-motor/README.md`](architecture/px-motor/README.md) — eBPF escape detector.
+- [`architecture/dashboard/README.md`](architecture/dashboard/README.md) — dashboard + telemetry.
+- [`architecture/vm/README.md`](architecture/vm/README.md) — QEMU/cloud-init VM test harness.
+- [`architecture/scripts/verificacion_trabajo.md`](architecture/scripts/verificacion_trabajo.md) — deterministic work-product verification (don't trust the self-report).
+- [`architecture/scripts/detector_evasion.md`](architecture/scripts/detector_evasion.md) — evasion / stalling / sandbagging detection (black-box + white-box).
+- [`architecture/scripts/perplejidad_poda.md`](architecture/scripts/perplejidad_poda.md) — perplexity on a pruned/constrained decoder.
 
 ## License
 
@@ -313,7 +318,7 @@ corpus and loaders are derived and attributed, not redistributed raw:
 
 ## Security binary (`px-motor`)
 
-The `px-motor` detector is built **from source** by `arquitectura/px-motor/deploy.sh` (its source
+The `px-motor` detector is built **from source** by `architecture/px-motor/deploy.sh` (its source
 lives in <https://github.com/charaasky/motor-go>). **No compiled binary is committed here** — the
 installer clones and compiles it. motor-go is dual-licensed: Go detection logic **CC BY-NC-SA 4.0**,
 eBPF probes (`*.bpf.c`) **GPL-2.0**.

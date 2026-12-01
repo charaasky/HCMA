@@ -159,23 +159,23 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
   `deploy.sh` con `HCMA_VM_VCPU/MEM/SMT`. Panel "VM (Firecracker)".
 - **Corrección latente**: `MemoryMax=512M` con guest 512 MiB = overhead 0 (riesgo OOM kill del cgroup);
   ahora `mem+64M`.
-- Dictamen Fable 5.2 (`consultas/fable_vm_params.md`): Go/Rust es overkill (el costo real es el boot de Firecracker).
+- Dictamen Fable 5.2 (`review-notes/fable_vm_params.md`): Go/Rust es overkill (el costo real es el boot de Firecracker).
 
 ### Firma humana — mismatch de pin y binding de época (`f010725`)
-- **Corrección (BUG 1)**: `montar.sh` pineaba `sha256(hex ASCII)`; el runtime espera `sha256(32 bytes
+- **Corrección (BUG 1)**: `hcma-setup.sh` pineaba `sha256(hex ASCII)`; el runtime espera `sha256(32 bytes
   binarios)` → 100 % de firmas rechazadas. Ahora pine en binario, validando 64 hex y migrando el legacy.
 - **Corrección (BUG 2)**: `cli_firma_humana._firmar_nucleo` duplicaba el payload sin `epoca`. Ahora
   delega en `gobernanza_accion.firmar_accion(..., epoca=...)` (single source of truth) y lee la época fail-closed.
 - Verificado: end-to-end (firma con época verifica con `epoca=0` y rechaza `epoca=1/None`); `test_firmante_oraculo` 6/6.
-- Dictamen Fable 5.2 (`consultas/fable_pin_epoca.md`).
+- Dictamen Fable 5.2 (`review-notes/fable_pin_epoca.md`).
 
 ### Verificación de salud — divergencia repo↔desplegado (`bdb2db1`)
-- **Feature**: `verificar.sh` compara byte-a-byte (`cmp -s`) los 5 módulos de firma entre el repo y
+- **Feature**: `hcma-health-check.sh` compara byte-a-byte (`cmp -s`) los 5 módulos de firma entre el repo y
   `/var/lib/hcma-monitor/lib/`; falla si difieren o faltan (remediación: re-desplegar).
 
 ### Despliegue — habilitar audit-watcher (`4ce905f`) + comentarios de UID (este commit)
 - **Corrección**: `firecracker/deploy.sh` instalaba `hcma-audit-watcher.service` sin `enable`/`start`.
-  Ahora lo habilita y arranca; `verificar.sh` lo chequea.
+  Ahora lo habilita y arranca; `hcma-health-check.sh` lo chequea.
 - **Limpieza**: comentarios "UID 997/999/102" → se aclara que son UIDs **preferidos**, auto-resueltos
   en `/etc/hcma/uids.env` y que el firewall/proxy resuelven con `id -u` (no hay UID hardcodeado en código).
 
@@ -222,7 +222,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 ## Pendiente (operativo y de integración)
 
 1. `sudo systemctl enable --now hcma-audit-watcher.service` (el fix del deploy no es retroactivo).
-2. `sudo sh montar.sh` para migrar el pin legacy → canónico.
+2. `sudo sh hcma-setup.sh` para migrar el pin legacy → canónico.
 3. Instalar el helper root: `install ... deploy/hcma-ctl /usr/local/sbin/` + sudoers (habilita control de servicios y VM).
 4. Reintento del LLM (2×): **no implementado** — es capa agente/gobernanza, no dashboard.
 5. **Fixes de seguridad de Copilot**: están en el repo `~/Documentos/HMC` (rama `develop`, p. ej.

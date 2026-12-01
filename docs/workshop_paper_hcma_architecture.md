@@ -215,7 +215,7 @@ something else decides and verifies* — enforced across four fronts: a write-go
 memory; a hardware boundary around the agent; host-side escape detection; and human-gated,
 default-deny actions. The result is a memory the agent cannot silently corrupt and an execution
 surface the operator can actually audit. The code is dual-licensed (Apache-2.0 code / CC BY 4.0
-docs), and the deployment is reproducible from `arquitectura/instalar.sh`.
+docs), and the deployment is reproducible from `architecture/hcma-install.sh`.
 
 ## References
 

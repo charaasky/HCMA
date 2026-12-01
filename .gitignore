@@ -31,15 +31,15 @@ agentic-context-management/
 
 # EXCEPCIÓN: los config.json de los bundles gVisor son FUENTE de seguridad (spec OCI:
 # mounts, noexec, caps, network=none). Irreemplazables, deben versionarse.
-!arquitectura/gvisor/bundle/config.json
-!arquitectura/gvisor/bundle-python/config.json
-!arquitectura/gvisor/bundle-kicad/config.json
-!arquitectura/gvisor/bundle-agente/config.json
-!arquitectura/gvisor/bundle-lean/config.json
-!arquitectura/firecracker/config.json
-!arquitectura/scripts/ejemplo_skill_dag.json
-!arquitectura/scripts/ejemplo_lattice.json
-!arquitectura/scripts/ejemplo_mincut.json
+!architecture/gvisor/bundle/config.json
+!architecture/gvisor/bundle-python/config.json
+!architecture/gvisor/bundle-kicad/config.json
+!architecture/gvisor/bundle-agent/config.json
+!architecture/gvisor/bundle-lean/config.json
+!architecture/firecracker/config.json
+!architecture/scripts/ejemplo_skill_dag.json
+!architecture/scripts/ejemplo_lattice.json
+!architecture/scripts/ejemplo_mincut.json
 
 # Probes de benchmark (InjecAgent, terceros, MIT) NO se versionan: se nombran en README.md
 # y el tester los descarga del repo upstream. Los loaders (build_*.py) sí se versionan.
@@ -52,21 +52,21 @@ agentic-context-management/
 *-shm
 
 # ── Dashboard: certificado/clave autofirmados + base de usuarios (runtime) ──
-arquitectura/dashboard/hcma-dashboard.crt
-arquitectura/dashboard/hcma-dashboard.key
-arquitectura/dashboard/auth.db
-arquitectura/dashboard/auth.db-wal
-arquitectura/dashboard/auth.db-shm
-arquitectura/dashboard/llm_config.json
-arquitectura/dashboard/llm_config.json.tmp
+architecture/dashboard/hcma-dashboard.crt
+architecture/dashboard/hcma-dashboard.key
+architecture/dashboard/auth.db
+architecture/dashboard/auth.db-wal
+architecture/dashboard/auth.db-shm
+architecture/dashboard/llm_config.json
+architecture/dashboard/llm_config.json.tmp
 
 # ── Logs ────────────────────────────────────────────────────────────
 *.log
 
 # ── Artefactos LaTeX / PDF / binarios ───────────────────────────────
 # Los .tex de resultados son regenerables por el orquestador (no son fuente)
-arquitectura/resultados/*.tex
-arquitectura/resultados/*.svg
+architecture/resultados/*.tex
+architecture/resultados/*.svg
 *.aux
 *.out
 *.fls
@@ -92,10 +92,10 @@ Thumbs.db
 !hcma_workshop/entregables/paper/paper_hcma_workshop.pdf
 
 # ── VM test harness (QEMU cloud image + cloud-init seed) — never commit ──
-arquitectura/vm/.vm/
+architecture/vm/.vm/
 
 # ── Firecracker guest image (kernel + rootfs) — regenerables, nunca commit ──
-arquitectura/firecracker/vmlinux
-arquitectura/firecracker/rootfs.ext4
-arquitectura/firecracker/rootfs-firecracker/
-arquitectura/firecracker/linux-*/
+architecture/firecracker/vmlinux
+architecture/firecracker/rootfs.ext4
+architecture/firecracker/rootfs-firecracker/
+architecture/firecracker/linux-*/

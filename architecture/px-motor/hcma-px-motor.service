@@ -1,0 +1,49 @@
+# hcma-px-motor.service — eBPF microVM escape detector (signed policy, fail-closed).
+#
+# px-motor monitors the subject (the Firecracker VMM, cgroup system.slice/hcma-firecracker.service)
+# from the host using eBPF. It enforces a signed runtime policy (Ed25519, domain-separated) and
+# emits ESCAPE_UID / ESCAPE_EXEC / ESCAPE_CGROUP_MIGRATION escape signals, with serial
+# anti-rollback. An invalid, expired, or selector-free policy prevents startup (fail-closed).
+#
+# Runs as root (eBPF requires CAP_BPF/CAP_PERFMON); the subject (microVM) cannot modify it:
+# the binary, policy, and state are root-only and outside the guest's reach.
+#
+# Lifecycle bound to the microVM: if Firecracker stops, there is no subject to monitor, so
+# px-motor stops with it (BindsTo). If Firecracker cannot start, px-motor cannot start (Requires).
+
+[Unit]
+Description=HCMA px-motor — detector eBPF de escape de la microVM (política firmada)
+Documentation=file://__HCMA_REPO__/architecture/px-motor/README.md
+Requires=hcma-firecracker.service
+After=hcma-firecracker.service
+BindsTo=hcma-firecracker.service
+
+# Retry limit (modern systemd: belongs in [Unit], not [Service])
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+
+ExecStart=/usr/local/bin/px-motor \
+  -policy /var/lib/px-motor/policy.json \
+  -policy-state /var/lib/px-motor/policy.serial \
+  -output /var/lib/px-motor/alerts.jsonl
+
+# eBPF: unlimited locked memory (memlock). systemd limits the remaining resources.
+LimitMEMLOCK=infinity
+
+# Restart only on crashes (not on fail-closed: an invalid policy must not trigger a loop).
+Restart=on-failure
+RestartSec=5
+
+# The detector only needs to read /proc and /sys/fs/cgroup and write to /var/lib/px-motor.
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/px-motor
+NoNewPrivileges=yes
+
+[Install]
+# Auto-start: when Firecracker restarts (BindsTo stops but does not start), Firecracker
+# wants px-motor. multi-user.target starts it at boot.
+WantedBy=multi-user.target hcma-firecracker.service
