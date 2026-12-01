@@ -23,6 +23,9 @@ fi
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 MOTOR_REPO="${MOTOR_REPO:-https://github.com/charaasky/motor-go.git}"
+# (hallazgo 22) commit fijado de motor-go: el binario es el ANCLA DE CONFIANZA del detector. Si
+# no se fija, se compila HEAD sin verificar (riesgo de cadena de suministro). Fijalo en el deploy.
+MOTOR_COMMIT="${MOTOR_COMMIT:-}"
 PXMOTOR_SRC="${PXMOTOR_SRC:-/var/lib/px-motor/src}"
 INSTALL_BIN="/usr/local/bin/px-motor"
 POLICYGEN_BIN="/usr/local/bin/policygen"
@@ -58,6 +61,24 @@ done
 if [ ! -d "${PXMOTOR_SRC}/.git" ]; then
   echo "  clonando ${MOTOR_REPO} → ${PXMOTOR_SRC} ..."
   git clone --depth 1 "${MOTOR_REPO}" "${PXMOTOR_SRC}"
+fi
+
+# (hallazgo 22) verificar el commit del ancla de confianza contra un valor esperado.
+if [ -n "${MOTOR_COMMIT}" ]; then
+  actual="$(git -C "${PXMOTOR_SRC}" rev-parse HEAD)"
+  if [ "${actual}" != "${MOTOR_COMMIT}" ]; then
+    echo "  ❌ motor-go está en ${actual}, se esperaba ${MOTOR_COMMIT}." >&2
+    echo "     Fijá MOTOR_COMMIT al commit auditado (o actualizalo tras auditar el nuevo)." >&2
+    exit 1
+  fi
+  echo "  ok: motor-go verificado en ${MOTOR_COMMIT}"
+else
+  echo "  ⚠️  MOTOR_COMMIT no fijado: compilando HEAD sin verificar (riesgo de cadena de suministro)." >&2
+fi
+
+# (hallazgo 22) verificar que las dependencias Go estén fijadas (go.sum) antes de compilar.
+if [ -f "${PXMOTOR_SRC}/go.mod" ]; then
+  (cd "${PXMOTOR_SRC}" && go mod verify)
 fi
 
 # Compilar desde fuente: vmlinux.h + sondas .bpf.c → .bpf.o, luego el binario Go (embebe los .o).
