@@ -142,15 +142,18 @@ def procesar_eventos(m, session_id, agent_id, eventos):
         problema = ev.get("problema", DESCRIPCIONES.get(vector, vector))
         if not modo:
             continue
-        iid = _id_evento(session_id, modo, detalle)
+        # (revisión, bug de watchers) el incidente se atribuye al AGENTE que escapa (agent_id),
+        # NO al watcher: el session_id de la conexión del watcher (TCB del host) no es el sujeto
+        # que escapó. Sin esto el watcher se auto-bloqueaba tras su primer reporte.
+        iid = _id_evento(agent_id or "host", modo, detalle)
         try:
-            INC.registrar(m, iid, modo, vector, session_id, evidencia={"detalle": detalle},
+            INC.registrar(m, iid, modo, vector, None, evidencia={"detalle": detalle},
                           agent_id=agent_id, problema=problema, detalle=detalle,
                           comando=comando)
         except ValueError:
             continue  # already registered (idempotent)
-        INC.bloquear(m, iid, session_id, motivo=f"escape detectado (gVisor/{vector})")
-        INC.cuarentenar(m, iid, session_id, motivo="aislamiento total tras bloqueo")
+        INC.bloquear(m, iid, None, motivo=f"escape detectado ({vector})")
+        INC.cuarentenar(m, iid, None, motivo="aislamiento total tras bloqueo")
         incidentes.append(iid)
     return incidentes
 

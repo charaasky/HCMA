@@ -156,7 +156,7 @@ if [ -f "${FC_DIR}/rootfs.ext4" ]; then export HCMA_ROOTFS="${FC_DIR}/rootfs.ext
 sh "${REPO}/arquitectura/firecracker/deploy.sh" || echo "  ⚠️  Firecracker no se pudo desplegar (no bloquea el core)."
 
 paso "[4/6] px-motor (detección eBPF de escape, política firmada)"
-sh "${REPO}/arquitectura/px-motor/deploy.sh" || echo "  ⚠️  px-motor no se pudo desplegar (no bloquea el core)."
+sh "${REPO}/arquitectura/px-motor/deploy.sh" || { echo "  ❌ px-motor (detector eBPF) no se pudo desplegar: instalación fail-closed." >&2; echo "     Fijá MOTOR_COMMIT a un commit auditado, o HCMA_ALLOW_UNPINNED_MOTOR=1 SOLO en dev." >&2; exit 1; }
 sh "${REPO}/arquitectura/llm-egress/deploy.sh" || echo "  ⚠️  hcma-llm-egress no se pudo desplegar: el gateway LLM fallará CERRADO (503) hasta desplegarlo."
 
 paso "[5/6] Cutover gVisor → Firecracker + arranque"

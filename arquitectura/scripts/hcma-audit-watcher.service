@@ -23,7 +23,7 @@ BindsTo=hcma-monitor.service
 Type=simple
 
 # Args FIJOS: tail del log de auditd, clasificador audit, identidad estable "host".
-ExecStart=/usr/bin/python3 __HCMA_REPO__/arquitectura/scripts/observador_kernel.py --log /var/log/audit/audit.log --clasificador audit --agent-id host
+ExecStart=/usr/bin/python3 __HCMA_REPO__/arquitectura/scripts/observador_kernel.py --log /var/log/audit/audit.log --clasificador audit --agent-id vsock
 
 Environment=PYTHONPATH=__HCMA_REPO__/.deps
 Environment=HCMA_MONITOR_SOCK=/run/hcma/monitor.sock
