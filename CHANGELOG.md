@@ -7,6 +7,19 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## M0 (dictamen Fable 5.2): cierre de 3 huecos del store para ingesta MCP — 2026-12-01 (espejo main)
+
+Prerequisito de la ingesta MCP como `unverified`: sin esto, un hecho MCP 0/0 contaminaba el recall
+como "claim del usuario". Corrección (no política), con tests adversariales.
+
+- **Corrección** `memoria_sqlite.py` — trigger `fuente LIKE 'mcp:%'` (defense in depth).
+- **Corrección** `memoria_sqlite.py` — rama `fuente mcp:*` en `write()`: idempotente por contenido,
+  tier `observed`, nunca pisa un verified.
+- **Corrección** `memoria_sqlite.py` — `buscar_claimed` con allowlist `fuente LIKE 'chat:%'`.
+- **Test** `test_mcp_ingest_store.py`.
+
+---
+
 ## Egreso MCP gobernado (daemon aparte) + endurecimiento validar_mcp — 2026-12-01 (espejo main)
 
 MCP como "una herramienta más" (grounding para contrastar al LLM, no verificador post-hoc). El LLM
