@@ -93,7 +93,7 @@ k, _ = GA.declarar_necesidad(m, "eva", "openfoam", "simular", GA.RIESGO_EXTERNO)
 check("1a. sin autorizar => sin autorización vigente",
       GA.autorizacion_vigente(m, "openfoam", ART) is None)
 firma, _exp, nonce = firmar_como_humano(k, "openfoam", ART, ttl_seg=3600)
-ak, _ = GA.autorizar(m, k, "openfoam", ART, firma, ttl_seg=3600, nonce=nonce)
+ak, _ = GA.autorizar(m, k, "openfoam", ART, firma, nonce=nonce, exp_absoluta=_exp)
 check("1b. con firma Ed25519 válida => autorización vigente",
       GA.autorizacion_vigente(m, "openfoam", ART) is not None)
 check("1c. canal 'modelo' NO puede autorizar",
@@ -139,7 +139,7 @@ print("\n[2-d] NONCE anti-replay: re-inserción con usada=0 NO re-habilita (P0 F
 m_rest = mem()
 kr, _ = GA.declarar_necesidad(m_rest, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
 fir_r, exp_r, nonce_r = firmar_como_humano(kr, "openfoam", ART, ttl_seg=3600)
-GA.autorizar(m_rest, kr, "openfoam", ART, fir_r, nonce=nonce_r)
+GA.autorizar(m_rest, kr, "openfoam", ART, fir_r, nonce=nonce_r, exp_absoluta=exp_r)
 # consumimos el nonce una vez (trackeado globalmente en la tabla nonces_consumidos)
 check("2d1. nonce consumido queda registrado", m_rest.consumir_nonce(nonce_r, "openfoam",
       GA.hash_accion("openfoam", ART)) is True)
@@ -158,7 +158,7 @@ print("\n[2-e] ATOMICIDAD flag+nonce: si el nonce ya está, el flag NO se consum
 m_atom = mem()
 ka, _ = GA.declarar_necesidad(m_atom, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
 fa, _ea, na = firmar_como_humano(ka, "openfoam", ART, ttl_seg=3600)
-ak_atom, _ = GA.autorizar(m_atom, ka, "openfoam", ART, fa, nonce=na)
+ak_atom, _ = GA.autorizar(m_atom, ka, "openfoam", ART, fa, nonce=na, exp_absoluta=_ea)
 # pre-quemamos el nonce (simula un replay de otra instancia)
 m_atom.consumir_nonce(na, "openfoam", GA.hash_accion("openfoam", ART))
 # marcar_usada debe devolver False (nonce ya visto) y NO consumir el flag
@@ -186,7 +186,7 @@ else:
     m3 = mem()
     kn, _ = GA.declarar_necesidad(m3, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
     f3, _e3, n3 = firmar_como_humano(kn, "openfoam", ART, ttl_seg=3600)
-    GA.autorizar(m3, kn, "openfoam", ART, f3, nonce=n3)
+    GA.autorizar(m3, kn, "openfoam", ART, f3, nonce=n3, exp_absoluta=_e3)
     r_ok = CNX.derivar("openfoam", ART, m=m3, objetivo_id="eva")
     check("4a. con permiso corre (ok=True)", r_ok.get("ok") is True, r_ok)
     check("4b. riesgo reportado", r_ok.get("riesgo") >= 1, r_ok.get("riesgo"))
