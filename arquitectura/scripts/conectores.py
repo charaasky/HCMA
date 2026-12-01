@@ -250,10 +250,16 @@ boundary ( movingWall { type wall; faces ( (3 7 6 2) ); }
 mergePatchPairs ();
 """)
     # blockMesh
-    r1 = subprocess.run([os.path.join(FOAM_BIN, "blockMesh"), "-case", tmp],
-                        capture_output=True, text=True, env=env, timeout=120)
-    r2 = subprocess.run([os.path.join(FOAM_BIN, "checkMesh"), "-case", tmp],
-                        capture_output=True, text=True, env=env, timeout=120)
+    try:
+        r1 = subprocess.run([os.path.join(FOAM_BIN, "blockMesh"), "-case", tmp],
+                            capture_output=True, text=True, env=env, timeout=120)
+        r2 = subprocess.run([os.path.join(FOAM_BIN, "checkMesh"), "-case", tmp],
+                            capture_output=True, text=True, env=env, timeout=120)
+    except FileNotFoundError as e:
+        # binario de OpenFOAM ausente (deps no instaladas): fail-closed, no un crash que tumbe
+        # el proceso llamador. El test y el demo de este módulo ya no mueren por esto.
+        return {"ok": False, "observables": {"n_celdas": None},
+                "detalle": f"openfoam no instalado: {e}", "herramienta": "openfoam"}
     ok = r1.returncode == 0 and r2.returncode == 0
     # observables derivados: number of cells and whether checkMesh reports 0 errors
     n_celdas = None
