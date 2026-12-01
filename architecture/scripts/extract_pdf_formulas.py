@@ -57,17 +57,17 @@ def densidad_matematica(texto):
     return len(RE_MATEMATICA.findall(texto))
 
 
-def _es_fuente_math(nombre):
+def _es_source_math(nombre):
     """Detects math fonts by name (without 'symbol', which Word uses for bullets)."""
     nombre = (nombre or "").lower()
     return any(s in nombre for s in
                ("math", "cmsy", "cmmi", "mtextra", "stix", "xits", "latinmodern"))
 
 
-def _tiene_fuente_math(page):
+def _tiene_source_math(page):
     """Detects math fonts even when their ToUnicode is broken (Cambria Math-Identity-H
     returns garbage/PUA in the text layer; the font signal is there)."""
-    return any(_es_fuente_math(f[3]) for f in page.get_fonts())
+    return any(_es_source_math(f[3]) for f in page.get_fonts())
 
 
 def _ratio_pua(texto):
@@ -87,7 +87,7 @@ def detectar_paginas(pdf, max_paginas=8):
     for i, p in enumerate(doc):
         texto = p.get_text()
         score = densidad_matematica(texto)
-        if _tiene_fuente_math(p):
+        if _tiene_source_math(p):
             score += 10
         if _ratio_pua(texto) > 0.02:
             score += 10
@@ -157,14 +157,14 @@ def detectar_regiones_matematicas(doc, page_index, pad=PAD_REGION, margin=MERGE_
     return out
 
 
-def _normalizar_latex(s):
+def _normalize_latex(s):
     return re.sub(r"\s+", " ", str(s).strip())
 
 
 def _es_ecuacion_valida(latex):
     """Post-hoc filter: discards pure arithmetic ('0+7=13') and trivial assignments
     ('ℓ=7' or '\\ell = 7')."""
-    l = _normalizar_latex(latex)
+    l = _normalize_latex(latex)
     if not l:
         return False
     if not re.search(r"[a-zA-Zα-ωΑ-Ωℓ]", l):
@@ -174,7 +174,7 @@ def _es_ecuacion_valida(latex):
     return True
 
 
-def _procesar_salida(out, pagina, region, ecuaciones, vistos):
+def _process_output(out, pagina, region, ecuaciones, vistos):
     """Dumps the equations of an OCR result into the global list, with filter + dedup."""
     filtradas = 0
     ecs = out.get("ecuaciones", [])
@@ -184,7 +184,7 @@ def _procesar_salida(out, pagina, region, ecuaciones, vistos):
         if not isinstance(e, dict):
             filtradas += 1
             continue
-        latex = _normalizar_latex(e.get("latex", ""))
+        latex = _normalize_latex(e.get("latex", ""))
         if not _es_ecuacion_valida(latex):
             filtradas += 1
             continue
@@ -202,7 +202,7 @@ def _procesar_salida(out, pagina, region, ecuaciones, vistos):
     return filtradas
 
 
-def extraer_ecuaciones(pdf, paginas=None, max_paginas=8, dpi=150, recortar=True):
+def extract_ecuaciones(pdf, paginas=None, max_paginas=8, dpi=150, recortar=True):
     """Extracts equations (LaTeX) from the PDF. Returns a dict with statistics + list."""
     if paginas is None:
         paginas = detectar_paginas(pdf, max_paginas)
@@ -225,13 +225,13 @@ def extraer_ecuaciones(pdf, paginas=None, max_paginas=8, dpi=150, recortar=True)
                 pix = page.get_pixmap(clip=rect, dpi=dpi)
                 img = base64.b64encode(pix.tobytes("png")).decode()
                 out = parse_json(call_vision(SYS_VISION, [img]))
-                filtradas += _procesar_salida(out, pagina_1b, ri, ecuaciones, vistos)
+                filtradas += _process_output(out, pagina_1b, ri, ecuaciones, vistos)
                 areas["recortada"] += rect.width * rect.height
         else:
             pix = page.get_pixmap(dpi=dpi)
             img = base64.b64encode(pix.tobytes("png")).decode()
             out = parse_json(call_vision(SYS_VISION, [img]))
-            filtradas += _procesar_salida(out, pagina_1b, None, ecuaciones, vistos)
+            filtradas += _process_output(out, pagina_1b, None, ecuaciones, vistos)
             areas["pagina_completa"] += page.rect.width * page.rect.height
 
     return {"documento": os.path.basename(pdf),
@@ -258,7 +258,7 @@ def main():
     paginas = detectar_paginas(args.pdf, args.max_paginas)
     print(f"Páginas candidatas (1-based): {[p + 1 for p in paginas]}")
 
-    r = extraer_ecuaciones(args.pdf, paginas=paginas, dpi=args.dpi,
+    r = extract_ecuaciones(args.pdf, paginas=paginas, dpi=args.dpi,
                            recortar=not args.pagina_completa)
     print(f"\n=== {r['total_ecuaciones']} ecuaciones extraídas ===\n")
     for e in r["ecuaciones"]:

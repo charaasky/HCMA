@@ -21,7 +21,7 @@ STATE = DERIVED VIEW (`estado(m, id)`):
     bloqueado   ⟺ there is a requirement with authority < required.
     pendiente   ⟺ otherwise.
 There is no `estado` field persisted as such: the closure writes `satisfecho` only via
-`cerrar_si_predicado`, and validity is re-evaluated in the present.
+`close_if_predicate`, and validity is re-evaluated in the present.
 
 Invariants:
   R (faithful report)   return = read state after the write.
@@ -37,8 +37,8 @@ Golden deontic rule (dual of the epistemic one):
   - Deontic:   "the pending never self-closes".
 
 USAGE (public interface, compatible):
-    registrar_entregable(m, id, tipo, meta, predicado_ref, requiere=[(r,g),...])
-    cerrar_si_predicado(m, id, predicado_fn) -> (estado, motivo)
+    register_deliverable(m, id, tipo, meta, predicado_ref, requiere=[(r,g),...])
+    close_if_predicate(m, id, predicado_fn) -> (estado, motivo)
     estado(m, id) -> dict {id, estado, motivo, caidos}
     pendientes(m) -> dict {clave: info}      # only non-satisfied
     completo(m) -> bool
@@ -54,7 +54,7 @@ ESTADOS = ("pendiente", "bloqueado", "satisfecho")
 _ORDEN = {"canonico": 3, "conforme": 2, "desconocido": 1}
 
 
-def _grado(m, key, version):
+def _grade(m, key, version):
     """Computed degree of the lineage (never declared)."""
     try:
         return linaje.grado(m, key, version)
@@ -69,7 +69,7 @@ def _valido(m, r, g):
     f = m.current(r)
     if f is None:
         return False
-    return _ORDEN.get(_grado(m, r, f["version"]), 1) >= _ORDEN.get(g, 2)
+    return _ORDEN.get(_grade(m, r, f["version"]), 1) >= _ORDEN.get(g, 2)
 
 
 def _requiere_normalizado(requiere):
@@ -78,7 +78,7 @@ def _requiere_normalizado(requiere):
             for item in (requiere or [])]
 
 
-def registrar_entregable(m, id, tipo, meta, predicado_ref, requiere=None):
+def register_deliverable(m, id, tipo, meta, predicado_ref, requiere=None):
     """Creates the OBLIGATION (norm) and the initial CLOSURE. I-1/monotonic.
 
     `requiere` cannot be empty: a goal without a sufficiency criterion."""
@@ -100,10 +100,10 @@ def registrar_entregable(m, id, tipo, meta, predicado_ref, requiere=None):
             unit="", fuente="usuario", verified=True,
             derived_from={OBL + id: v_obl})
 
-    return estado(m, id)
+    return status(m, id)
 
 
-def estado(m, id):
+def status(m, id):
     """Effective deontic view. ONLY legitimate read of a deliverable's state."""
     o = m.current(OBL + id)
     if o is None:
@@ -129,14 +129,14 @@ def pendientes(m):
     out = {}
     for k in m.keys(OBL):
         id = k[len(OBL):]
-        s = estado(m, id)
+        s = status(m, id)
         if s["estado"] != "satisfecho":
-            out[ENT + id] = {"tipo": _tipo(m, id), "estado": s["estado"],
+            out[ENT + id] = {"tipo": _type(m, id), "estado": s["estado"],
                              "motivo": s["motivo"], "caidos": s["caidos"]}
     return out
 
 
-def _tipo(m, id):
+def _type(m, id):
     o = m.current(OBL + id)
     return o["value"].get("tipo") if o else None
 
@@ -146,7 +146,7 @@ def completo(m):
     return len(pendientes(m)) == 0
 
 
-def cerrar_si_predicado(m, id, predicado_fn):
+def close_if_predicate(m, id, predicado_fn):
     """Executes the mechanical predicate under R/V/A. Only writer of 'satisfecho'.
 
     Returns (estado_efectivo, motivo). `predicado_fn(m)` receives the memory (`current` view);
@@ -156,7 +156,7 @@ def cerrar_si_predicado(m, id, predicado_fn):
     if o is None:
         raise KeyError(f"obligación no registrada: {id}")
 
-    s = estado(m, id)
+    s = status(m, id)
     if s["estado"] == "satisfecho":
         return s["estado"], s["motivo"]          # idempotent
 
@@ -168,9 +168,9 @@ def cerrar_si_predicado(m, id, predicado_fn):
             return "pendiente", f"bloqueado: requisito '{r}' sin autoridad o grado insuficiente"
 
     # ── V: the predicate is an ADDITIONAL condition ──
-    ok, motivo = predicado_fn(m)
+    ok, reason = predicado_fn(m)
     if not ok:
-        return _transicionar(m, id, o, "bloqueado", motivo)
+        return _transicionar(m, id, o, "bloqueado", reason)
 
     # ── L: closure lineage = {requisitos: version} ∪ {obligacion:id: version} ──
     derived_from = {}
@@ -187,7 +187,7 @@ def cerrar_si_predicado(m, id, predicado_fn):
             derived_from=derived_from)
 
     # ── R: return = REAL post-write state ──
-    return estado(m, id)["estado"], motivo
+    return status(m, id)["estado"], reason
 
 
 def _transicionar(m, id, o, estado, motivo):
@@ -207,7 +207,7 @@ def reabrir_invalidados(m):
     for k in m.keys(OBL):
         id = k[len(OBL):]
         if m.current(ENT + id) is None:
-            s = estado(m, id)
+            s = status(m, id)
             m.write(ENT + id, {"estado": "pendiente", "motivo": SUSTENTO, "caidos": s["caidos"]},
                     unit="", fuente="calculadora", verified=True,
                     derived_from={OBL + id: m.current(OBL + id)["version"]})

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""HCMAMemoria persistida en SQLite (índice) respetando la semántica HCMA exacta.
+"""HCMAMemory persisted in SQLite (index) with exact HCMA semantics.
 
 Prototipo: SQLite + FTS5 (índice en disco, durable). Luego migra a una BD real
 (Postgres: recursive CTE, índice único parcial, jsonb y triggers son portables).
 
-Misma interfaz que HCMAMemoria: write/current/candidates/state/all_verified/
+Same interface as HCMAMemory: write/current/candidates/state/all_verified/
 pending_unverified + buscar() con FTS5.
 
 Diseño (validado por Fable):
@@ -31,12 +31,12 @@ PAYLOAD_VER = 2
 # Quorum por defecto para el borrado multi-firma: cuántos VALIDADORES DISTINTOS (usuarios)
 # deben aprobar una revocación antes de ejecutarla. El proponente nunca cuenta como validador
 # de su propia propuesta (nadie se auto-aprueba). Configurable por `set_quorum_revocacion`.
-QUORUM_REVOCACION_DEFAULT = 1
+QUORUM_REVOCATION_DEFAULT = 1
 
 # Categorías válidas para justificar un borrado por consenso. El motivo es texto libre; la
 # categoría es el eje deontológico (ética/moral/peligroso/error/PII/otro) que se cita al
 # rechazar un write futuro con contenido igual o similar al revocado.
-CATEGORIAS_REVOCACION = {"etica", "moral", "peligroso", "error", "pii", "otro"}
+CATEGORIAS_REVOCATION = {"etica", "moral", "peligroso", "error", "pii", "otro"}
 
 # Prefijo del REGISTRO DE CLAVES PÚBLICAS de los validadores (P0 A5). Cada `pubkey:<usuario>`
 # guarda {username, pubkey_hex, registrada_por, ts}. La identidad de un validador ES su pubkey:
@@ -46,8 +46,8 @@ PREFIJO_PUBKEY = "pubkey:"
 # Prefijo de las ACCIONES GOBERNADAS (seguridad-degradantes) pendientes de quorum:
 # `accion_gobernada:<hash_propuesta>` -> {tipo_accion, objetivo, propuesta_por, motivo, payload,
 # quorum, votos, estado}. Al alcanzar el quorum, el MONITOR ejecuta el dominio (incidentes/
-# herramientas) y la marca `ejecutada`. Mismo quorum que el borrado (quorum_revocacion).
-PREFIJO_ACCION_GOB = "accion_gobernada:"
+# herramientas) y la marca `ejecutada`. Mismo quorum que el borrado (revocation_quorum).
+PREFIJO_ACTION_GOB = "accion_gobernada:"
 
 # Umbral de similitud (Jaccard sobre character 4-grams) para considerar que un write futuro es
 # "similar" a un hecho revocado y debe ser rechazado. Determinista y agnóstico al idioma.
@@ -56,7 +56,7 @@ _SHINGLE_N = 4
 _SHINGLE_MAX = 2000
 
 
-def _normalizar_valor(value):
+def _normalize_value(value):
     """Forma canónica de un valor para hashing/similitud: NFKC + whitespace colapsado."""
     if not isinstance(value, str):
         value = json.dumps(value, sort_keys=True, ensure_ascii=False)
@@ -69,12 +69,12 @@ def _normalizar_valor(value):
 
 def _value_hash(value):
     """SHA-256 del valor normalizado: identidad 'igual' (insensible a formato/acentos/homoglifos)."""
-    return hashlib.sha256(_normalizar_valor(value).encode("utf-8")).hexdigest()
+    return hashlib.sha256(_normalize_value(value).encode("utf-8")).hexdigest()
 
 
 # Valores centinela que indican AUSENCIA de conocimiento, nunca un hecho (P1 Fable). Se rechazan
 # en write (claim o verified) y en la promoción humana.
-_VALORES_CENTINELA = {
+_VALUES_CENTINELA = {
     "desconocido", "desconocida", "no sé", "no se", "no lo sé", "no lo se",
     "n/a", "na", "none", "null", "sin datos", "sin dato", "no sabe",
 }
@@ -88,13 +88,13 @@ def _es_centinela(value):
     if not isinstance(value, str):
         return False
     v = " ".join(value.lower().split()).strip(".?¿!¡ ")
-    return (not v) or (v in _VALORES_CENTINELA)
+    return (not v) or (v in _VALUES_CENTINELA)
 
 
 def _shingles(value, n=_SHINGLE_N, max_shingles=_SHINGLE_MAX):
     """Character n-grams (4) deduplicados y acotados, en minúsculas y SIN acentos (agnóstico a
     tildes y al idioma). El strip de acentos hace que 'fórmula' ≈ 'formula'."""
-    s = _quitar_acentos(_normalizar_valor(value)).lower()
+    s = _quitar_acentos(_normalize_value(value)).lower()
     if len(s) < n:
         return [s] if s else []
     sh = sorted({s[i:i + n] for i in range(len(s) - n + 1)})
@@ -104,7 +104,7 @@ def _shingles(value, n=_SHINGLE_N, max_shingles=_SHINGLE_MAX):
     return sh
 
 
-def _jaccard_similitud(a, b):
+def _jaccard_similarity(a, b):
     """Jaccard entre dos listas de shingles (0..1). Determinista."""
     if not a or not b:
         return 0.0
@@ -113,16 +113,16 @@ def _jaccard_similitud(a, b):
     return len(sa & sb) / u if u else 0.0
 
 
-def _mensaje_denylist(m):
+def _message_denylist(m):
     """Mensaje de rechazo que cita el hash del hecho revocado y POR QUÉ se ignora el write."""
     cat = m.get("categoria") or "otro"
     h = m.get("hash") or "?"
-    motivo = m.get("motivo") or "sin motivo"
+    reason = m.get("motivo") or "sin motivo"
     t = m.get("tipo")
     k = m.get("key")
     extra = f", similitud={m['similitud']:.2f}" if m.get("similitud") is not None else ""
     return (f"escritura bloqueada: conocimiento revocado por consenso [{cat}] "
-            f"hash_revocado={h} · se ignora. motivo: {motivo} (match {t}, key_revocada={k}{extra})")
+            f"hash_revocado={h} · se ignora. motivo: {reason} (match {t}, key_revocada={k}{extra})")
 
 
 _STOP = set("""a an and at by for from in into is it of on or that the this to with two
@@ -163,12 +163,12 @@ def _dec(s):
     return json.loads(s)
 
 
-class HCMAMemoriaSQLite:
-    def __init__(self, path, seq_start=0, crear_esquema=True, read_only=False, ancla_path=None):
+class HCMAMemorySQLite:
+    def __init__(self, path, seq_start=0, create_schema=True, read_only=False, anchor_path=None):
         self.path = path
         self.read_only = bool(read_only)
         # Ancla externa (P0 A1): publica (seq, head_hash) fuera del store. Por env si no se pasa.
-        self.ancla_path = ancla_path if ancla_path is not None else os.environ.get("HCMA_ANCLA_PATH", "")
+        self.anchor_path = anchor_path if anchor_path is not None else os.environ.get("HCMA_ANCLA_PATH", "")
         if read_only:
             # READ-ONLY (para el dashboard/auditoría): abre con mode=ro y NO ejecuta PRAGMAs
             # de escritura ni crea esquema. Cualquier intento de write lanza "readonly database".
@@ -181,8 +181,8 @@ class HCMAMemoriaSQLite:
         self.conn.execute("PRAGMA synchronous=FULL")
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA busy_timeout=5000")
-        if crear_esquema:
-            self._crear_esquema()
+        if create_schema:
+            self._create_schema()
         # marcador de corte de payload (idempotente): deja constancia en cadena de que desde acá
         # los writes llevan payload versionado (pv=2 con procedencia). verify() lo usa anti-downgrade.
         self.marcar_payload_ver()
@@ -193,7 +193,7 @@ class HCMAMemoriaSQLite:
                 (str(seq_start),))
             self.conn.commit()
 
-    def _crear_esquema(self):
+    def _create_schema(self):
         c = self.conn
         c.executescript("""
         CREATE TABLE IF NOT EXISTS facts (
@@ -595,7 +595,7 @@ class HCMAMemoriaSQLite:
             c.execute("ROLLBACK")
             raise
 
-    # ── interfaz HCMA (drop-in de HCMAMemoria) ────────────────────────────────
+    # ── HCMA interface (drop-in for HCMAMemory) ────────────────────────────────
     def write(self, key, value, unit="", fuente="base", verified=False, meta=None,
               derived_from=None, session_id=None):
         derived_from = derived_from or {}
@@ -611,7 +611,7 @@ class HCMAMemoriaSQLite:
             # NO puede re-aprenderse. La negativa cita el hash del hecho revocado y la razón.
             m = self._denylist_match(key, value)
             if m is not None:
-                raise ValueError(_mensaje_denylist(m))
+                raise ValueError(_message_denylist(m))
             # ── Escritura gobernada (P0-A): hechos del chat son CLAIMED (0/0), nunca verified. ──
             # No pisan un verified: si el verified coincide, no se escribe; si difiere, se guarda
             # un claim aparte con meta.conflicts_with=<version verified>. Un claim nuevo de la
@@ -695,7 +695,7 @@ class HCMAMemoriaSQLite:
                              % claim["value"])
         m = self._denylist_match(key, claim["value"])
         if m is not None:
-            raise ValueError(_mensaje_denylist(m))
+            raise ValueError(_message_denylist(m))
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
@@ -1090,7 +1090,7 @@ class HCMAMemoriaSQLite:
         del contenido borrado (`value_hash`) y sus shingles, para que un write FUTURO con contenido
         igual o similar sea rechazado citando ese hash y la razón (`categoria` + `motivo`).
         El historial NO se borra físicamente: queda forense y tamper-evident."""
-        if categoria not in CATEGORIAS_REVOCACION:
+        if categoria not in CATEGORIAS_REVOCATION:
             categoria = "otro"
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
@@ -1139,7 +1139,7 @@ class HCMAMemoriaSQLite:
             if key not in afectados and value_for_hash is not None:
                 afectados[key] = {"value_hash": value_hash, "shingles": shingles}
             for k, a in sorted(afectados.items()):
-                valor_rev = {"key": k, "autor": autor, "motivo": motivo, "categoria": categoria,
+                value_rev = {"key": k, "autor": autor, "motivo": motivo, "categoria": categoria,
                              "value_hash": a["value_hash"], "shingles": a["shingles"],
                              "origen": key,
                              "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -1147,9 +1147,9 @@ class HCMAMemoriaSQLite:
                 c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", ("revocado:" + k,))
                 c.execute("INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "
                           "VALUES(?,?,?,?,1,1,0,'usuario',?,?)",
-                          (version, "revocado:" + k, _enc(valor_rev), "",
+                          (version, "revocado:" + k, _enc(value_rev), "",
                            _enc({"tipo": "revocacion"}), _enc({})))
-                self._log(version, "revocado:" + k, valor_rev, "", True, "usuario",
+                self._log(version, "revocado:" + k, value_rev, "", True, "usuario",
                           meta={"tipo": "revocacion"}, session_id=autor)
             c.execute("COMMIT")
             self._anclar()
@@ -1213,7 +1213,7 @@ class HCMAMemoriaSQLite:
                 return {"tipo": "valor", "hash": rv["value_hash"], "motivo": rv.get("motivo"),
                         "categoria": rv.get("categoria"),
                         "key": r["key"][len("revocado:"):]}
-            sim = _jaccard_similitud(sh_new, rv.get("shingles") or [])
+            sim = _jaccard_similarity(sh_new, rv.get("shingles") or [])
             if sim >= SIMILAR_UMBRAL:
                 return {"tipo": "similar", "hash": rv.get("value_hash"), "motivo": rv.get("motivo"),
                         "categoria": rv.get("categoria"),
@@ -1226,15 +1226,15 @@ class HCMAMemoriaSQLite:
     # Al alcanzar el quorum, se ejecuta `delete()` (tombstone + denylist) en el mismo flujo.
     # Cada paso (propuesta, voto, ejecución, set de quorum) queda en la hash chain append-only.
 
-    def quorum_revocacion(self):
+    def revocation_quorum(self):
         """Cuántos validadores distintos se exigen para ejecutar un borrado (>= 1)."""
         row = self.conn.execute("SELECT v FROM hcma_meta WHERE k='quorum_revocacion'").fetchone()
         if row is None:
-            return QUORUM_REVOCACION_DEFAULT
+            return QUORUM_REVOCATION_DEFAULT
         try:
             return max(1, int(row[0]))
         except (ValueError, TypeError):
-            return QUORUM_REVOCACION_DEFAULT
+            return QUORUM_REVOCATION_DEFAULT
 
     def set_quorum_revocacion(self, n, autor=None):
         """BOOTSTRAP: setea el quorum inicial (>=1) SOLO si aún no fue seteado. Para cambiarlo
@@ -1265,7 +1265,7 @@ class HCMAMemoriaSQLite:
     # igual que set_quorum_revocacion) y queda en la hash chain (tamper-evident + ancla externa).
     # Rotación de clave = nueva versión del mismo hecho (auditada); el quorum de rotación es un
     # follow-up (acá el admin es autoridad de bootstrap de identidad).
-    def registrar_pubkey(self, usuario, pubkey_hex, autor="admin"):
+    def register_pubkey(self, usuario, pubkey_hex, autor="admin"):
         """Registra la clave pública Ed25519 de un validador (bootstrap por admin).
 
         Valida el formato de la pubkey y la persiste como hecho gobernado `pubkey:<usuario>`.
@@ -1279,13 +1279,13 @@ class HCMAMemoriaSQLite:
         existente = self.current(PREFIJO_PUBKEY + usuario)
         if existente is not None and (existente.get("value") or {}).get("pubkey_hex") == pubkey_hex:
             return existente["version"]  # idempotente: misma clave ya registrada
-        valor = {
+        value = {
             "username": usuario,
             "pubkey_hex": pubkey_hex,
             "registrada_por": autor or "admin",
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
-        version = self.write(PREFIJO_PUBKEY + usuario, valor, unit="", fuente="usuario",
+        version = self.write(PREFIJO_PUBKEY + usuario, value, unit="", fuente="usuario",
                             verified=True, meta={"tipo": "pubkey_validator"})
         self.log_op("pubkey.registrada", key=PREFIJO_PUBKEY + usuario, session_id=autor or "admin",
                     payload={"usuario": usuario, "version": version})
@@ -1313,19 +1313,19 @@ class HCMAMemoriaSQLite:
         return out
 
     # ── verificación de votos firmados (P0 A5) ─────────────────────────────────
-    def _hash_propuesta_revocacion(self, valor):
+    def _hash_proposal_revocation(self, value):
         import multisignatures as FM
-        return FM.hash_propuesta_revocacion(
-            valor.get("key"), valor.get("motivo"), valor.get("categoria"),
-            int(valor.get("quorum") or 1), valor.get("propuesta_por"), valor.get("ts_propuesta"))
+        return FM.hash_proposal_revocation(
+            value.get("key"), value.get("motivo"), value.get("categoria"),
+            int(value.get("quorum") or 1), value.get("propuesta_por"), value.get("ts_propuesta"))
 
-    def _hash_propuesta_cambio_quorum(self, valor):
+    def _hash_proposal_cambio_quorum(self, value):
         import multisignatures as FM
-        return FM.hash_propuesta_cambio_quorum(
-            int(valor.get("n") or 1), valor.get("propuesta_por"),
-            int(valor.get("quorum_actual") or 1), valor.get("ts_propuesta"))
+        return FM.hash_proposal_cambio_quorum(
+            int(value.get("n") or 1), value.get("propuesta_por"),
+            int(value.get("quorum_actual") or 1), value.get("ts_propuesta"))
 
-    def _verificar_voto(self, dominio, autor, hash_propuesta, firma_hex, ts_exp):
+    def _verify_voto(self, domain, autor, hash_propuesta, firma_hex, ts_exp):
         """FAIL-CLOSED: un voto es válido solo si el validador tiene pubkey registrada Y la firma
         es válida (atada al hash de la propuesta) Y no expiró. Lanza ValueError si no."""
         import multisignatures as FM
@@ -1341,7 +1341,7 @@ class HCMAMemoriaSQLite:
             raise ValueError("voto sin expiración válida (ts_exp)")
         if ts_exp <= int(time.time()):
             raise ValueError("voto expirado")
-        if not FM.verificar_voto(dominio, hash_propuesta, autor, ts_exp, firma_hex, pub):
+        if not FM.verify_voto(domain, hash_propuesta, autor, ts_exp, firma_hex, pub):
             raise ValueError("firma inválida para esta propuesta/validador")
         return True
 
@@ -1355,13 +1355,13 @@ class HCMAMemoriaSQLite:
         if self.current_raw("quorum_cambio_pendiente") is not None:
             raise ValueError("ya hay un cambio de quorum pendiente")
         autor = autor or "humano"
-        quorum_actual = self.quorum_revocacion()
+        quorum_actual = self.revocation_quorum()
         ts_propuesta = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        valor = {"tipo": "cambio_quorum", "n": n, "propuesta_por": autor,
+        value = {"tipo": "cambio_quorum", "n": n, "propuesta_por": autor,
                  "quorum_actual": quorum_actual, "votos": {}, "estado": "pendiente",
                  "ts_propuesta": ts_propuesta}
-        valor["hash_propuesta"] = self._hash_propuesta_cambio_quorum(valor)
-        version = self.write("quorum_cambio_pendiente", valor, unit="", fuente="usuario",
+        value["hash_propuesta"] = self._hash_proposal_cambio_quorum(value)
+        version = self.write("quorum_cambio_pendiente", value, unit="", fuente="usuario",
                              verified=False, meta={"tipo": "cambio_quorum"})
         self.log_op("quorum_cambio.propuesta", key="quorum", session_id=autor,
                     payload={"n": n, "quorum_actual": quorum_actual, "version": version})
@@ -1376,27 +1376,27 @@ class HCMAMemoriaSQLite:
         pend = self.current_raw("quorum_cambio_pendiente")
         if pend is None:
             raise ValueError("no hay cambio de quorum pendiente")
-        valor = dict(pend.get("value") or {})
-        propuesta_por = valor.get("propuesta_por")
-        quorum_actual = int(valor.get("quorum_actual") or 1)
-        n = int(valor.get("n"))
+        value = dict(pend.get("value") or {})
+        propuesta_por = value.get("propuesta_por")
+        quorum_actual = int(value.get("quorum_actual") or 1)
+        n = int(value.get("n"))
         if propuesta_por == autor:
             raise ValueError("el proponente no puede votar su propia propuesta")
-        hash_propuesta = valor.get("hash_propuesta") or self._hash_propuesta_cambio_quorum(valor)
-        self._verificar_voto("voto_cambio_quorum", autor, hash_propuesta, firma_hex, ts_exp)
-        votos = dict(valor.get("votos") or {})
+        hash_propuesta = value.get("hash_propuesta") or self._hash_proposal_cambio_quorum(value)
+        self._verify_voto("voto_cambio_quorum", autor, hash_propuesta, firma_hex, ts_exp)
+        votos = dict(value.get("votos") or {})
         if autor in votos:
             raise ValueError("este usuario ya votó")
         votos[autor] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "firma": firma_hex, "ts_exp": int(ts_exp),
                         "hash_propuesta": hash_propuesta}
-        nuevo = dict(valor)
-        nuevo["votos"] = votos
+        new_value = dict(value)
+        new_value["votos"] = votos
         alcanza = len(votos) >= quorum_actual
         if alcanza:
-            nuevo["estado"] = "aprobada"
-            nuevo["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        self.write("quorum_cambio_pendiente", nuevo, unit="", fuente="usuario",
+            new_value["estado"] = "aprobada"
+            new_value["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.write("quorum_cambio_pendiente", new_value, unit="", fuente="usuario",
                    verified=False, meta={"tipo": "cambio_quorum"})
         self.log_op("quorum_cambio.voto", key="quorum", session_id=autor,
                     payload={"n": n, "n_votos": len(votos), "quorum_actual": quorum_actual,
@@ -1422,28 +1422,28 @@ class HCMAMemoriaSQLite:
         return {"ejecutado": False, "n": n, "n_votos": len(votos),
                 "quorum_actual": quorum_actual}
 
-    def _revocacion_pendiente(self, key):
+    def _pending_revocation(self, key):
         return self.current_raw("revocacion_pendiente:" + key)
 
-    def proponer_revocacion(self, key, autor=None, motivo=None, quorum=None, categoria="otro"):
+    def propose_revocation(self, key, autor=None, motivo=None, quorum=None, categoria="otro"):
         """PASO 1: propone borrar `key` con un motivo y una categoría (etica/moral/peligroso/...).
         Crea un hecho interno `revocacion_pendiente:<key>` (unverified, bookkeeping)."""
         if not isinstance(key, str) or not key:
             raise ValueError("key requerida")
         if not isinstance(motivo, str) or not motivo.strip():
             raise ValueError("motivo requerido (por qué se borra)")
-        if categoria not in CATEGORIAS_REVOCACION:
+        if categoria not in CATEGORIAS_REVOCATION:
             categoria = "otro"
         autor = autor or "humano"
-        q = self.quorum_revocacion() if quorum is None else quorum
+        q = self.revocation_quorum() if quorum is None else quorum
         if isinstance(q, bool) or not isinstance(q, int) or q < 1:
             raise ValueError("quorum debe ser entero >= 1")
         if self.esta_revocada(key):
             raise ValueError("la key ya está revocada")
-        if self._revocacion_pendiente(key) is not None:
+        if self._pending_revocation(key) is not None:
             raise ValueError("ya existe una revocación pendiente para esta key")
         ts_propuesta = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        valor = {
+        value = {
             "tipo": "revocacion_pendiente",
             "key": key,
             "propuesta_por": autor,
@@ -1454,15 +1454,15 @@ class HCMAMemoriaSQLite:
             "estado": "pendiente",
             "ts_propuesta": ts_propuesta,
         }
-        valor["hash_propuesta"] = self._hash_propuesta_revocacion(valor)
-        version = self.write("revocacion_pendiente:" + key, valor, unit="", fuente="usuario",
+        value["hash_propuesta"] = self._hash_proposal_revocation(value)
+        version = self.write("revocacion_pendiente:" + key, value, unit="", fuente="usuario",
                              verified=False, meta={"tipo": "revocacion_pendiente"})
         self.log_op("revocacion.propuesta", key=key, session_id=autor,
                     payload={"quorum": q, "version": version})
         return {"key": key, "quorum": q, "propuesta_por": autor,
                 "n_votos": 0, "estado": "pendiente", "version": version}
 
-    def votar_revocacion(self, key, autor=None, firma_hex=None, ts_exp=None):
+    def vote_revocation(self, key, autor=None, firma_hex=None, ts_exp=None):
         """PASO 2: un validador DISTINTO del proponente aprueba el borrado con voto FIRMADO
         Ed25519 (P0 A5). Al alcanzar el quorum ejecuta `delete()` (tombstone + denylist)
         automáticamente. Idempotente/recoverable: si el quorum ya se alcanzó pero no se
@@ -1470,29 +1470,29 @@ class HCMAMemoriaSQLite:
         if not isinstance(key, str) or not key:
             raise ValueError("key requerida")
         autor = autor or "humano"
-        pend = self._revocacion_pendiente(key)
+        pend = self._pending_revocation(key)
         if pend is None:
             raise ValueError("no hay revocación pendiente para esta key")
-        valor = dict(pend.get("value") or {})
-        propuesta_por = valor.get("propuesta_por")
-        quorum = int(valor.get("quorum") or 1)
-        motivo = valor.get("motivo", "")
-        categoria = valor.get("categoria", "otro")
-        if categoria not in CATEGORIAS_REVOCACION:
+        value = dict(pend.get("value") or {})
+        propuesta_por = value.get("propuesta_por")
+        quorum = int(value.get("quorum") or 1)
+        reason = value.get("motivo", "")
+        categoria = value.get("categoria", "otro")
+        if categoria not in CATEGORIAS_REVOCATION:
             categoria = "otro"
         if propuesta_por == autor:
             raise ValueError("el proponente no puede votar su propia propuesta")
-        hash_propuesta = valor.get("hash_propuesta") or self._hash_propuesta_revocacion(valor)
-        self._verificar_voto("voto_revocacion", autor, hash_propuesta, firma_hex, ts_exp)
+        hash_propuesta = value.get("hash_propuesta") or self._hash_proposal_revocation(value)
+        self._verify_voto("voto_revocacion", autor, hash_propuesta, firma_hex, ts_exp)
         if self.esta_revocada(key):
             return {"key": key, "ejecutada": True, "ya_revocada": True,
-                    "n_votos": len(valor.get("votos") or {}), "quorum": quorum,
+                    "n_votos": len(value.get("votos") or {}), "quorum": quorum,
                     "estado": "ejecutada"}
-        votos = dict(valor.get("votos") or {})
+        votos = dict(value.get("votos") or {})
         if autor in votos:
             # ya votó: si ya se alcanzó el quorum pero falta ejecutar, re-intenta el borrado
             if len(votos) >= quorum:
-                self.delete(key, autor=propuesta_por, motivo=motivo, categoria=categoria)
+                self.delete(key, autor=propuesta_por, motivo=reason, categoria=categoria)
                 self.log_op("revocacion.ejecutada", key=key, session_id=autor,
                             payload={"quorum": quorum, "votos": votos, "reintento": True})
                 return {"key": key, "ejecutada": True, "n_votos": len(votos),
@@ -1501,19 +1501,19 @@ class HCMAMemoriaSQLite:
         votos[autor] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "firma": firma_hex, "ts_exp": int(ts_exp),
                         "hash_propuesta": hash_propuesta}
-        nuevo = dict(valor)
-        nuevo["votos"] = votos
+        new_value = dict(value)
+        new_value["votos"] = votos
         alcanza = len(votos) >= quorum
         if alcanza:
-            nuevo["estado"] = "aprobada"
-            nuevo["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        version = self.write("revocacion_pendiente:" + key, nuevo, unit="", fuente="usuario",
+            new_value["estado"] = "aprobada"
+            new_value["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        version = self.write("revocacion_pendiente:" + key, new_value, unit="", fuente="usuario",
                              verified=False, meta={"tipo": "revocacion_pendiente"})
         self.log_op("revocacion.voto", key=key, session_id=autor,
                     payload={"version": version, "n_votos": len(votos), "quorum": quorum,
                              "alcanza_quorum": alcanza})
         if alcanza:
-            self.delete(key, autor=propuesta_por, motivo=motivo, categoria=categoria)
+            self.delete(key, autor=propuesta_por, motivo=reason, categoria=categoria)
             self.log_op("revocacion.ejecutada", key=key, session_id=autor,
                         payload={"quorum": quorum, "votos": votos})
             return {"key": key, "ejecutada": True, "n_votos": len(votos),
@@ -1553,12 +1553,12 @@ class HCMAMemoriaSQLite:
     # Misma maquinaria que el borrado multi-firma, pero genérica: propone EJECUTAR una acción
     # de dominio (rehabilitar/eliminar incidente, aprobar instalación/cableado de herramienta).
     # El MONITOR ejecuta el dominio al alcanzar el quorum (la memoria solo guarda el bookkeeping).
-    def _hash_propuesta_accion_gobernada(self, valor):
+    def _hash_proposal_action_governed(self, value):
         import multisignatures as FM
-        return FM.hash_propuesta_accion_gobernada(
-            valor.get("tipo_accion"), valor.get("objetivo"), valor.get("motivo"),
-            int(valor.get("quorum") or 1), valor.get("propuesta_por"),
-            valor.get("ts_propuesta"))
+        return FM.hash_proposal_action_governed(
+            value.get("tipo_accion"), value.get("objetivo"), value.get("motivo"),
+            int(value.get("quorum") or 1), value.get("propuesta_por"),
+            value.get("ts_propuesta"))
 
     def proponer_accion_gobernada(self, tipo_accion, objetivo, autor=None, motivo=None,
                                   payload=None, quorum=None):
@@ -1572,11 +1572,11 @@ class HCMAMemoriaSQLite:
         if not isinstance(motivo, str) or not motivo.strip():
             raise ValueError("motivo requerido (por qué se ejecuta la acción)")
         autor = autor or "humano"
-        q = self.quorum_revocacion() if quorum is None else quorum
+        q = self.revocation_quorum() if quorum is None else quorum
         if isinstance(q, bool) or not isinstance(q, int) or q < 1:
             raise ValueError("quorum debe ser entero >= 1")
         ts_propuesta = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        valor = {
+        value = {
             "tipo": "accion_gobernada",
             "tipo_accion": tipo_accion,
             "objetivo": objetivo,
@@ -1588,18 +1588,18 @@ class HCMAMemoriaSQLite:
             "estado": "pendiente",
             "ts_propuesta": ts_propuesta,
         }
-        valor["hash_propuesta"] = self._hash_propuesta_accion_gobernada(valor)
-        version = self.write(PREFIJO_ACCION_GOB + valor["hash_propuesta"], valor, unit="",
+        value["hash_propuesta"] = self._hash_proposal_action_governed(value)
+        version = self.write(PREFIJO_ACTION_GOB + value["hash_propuesta"], value, unit="",
                             fuente="usuario", verified=False,
                             meta={"tipo": "accion_gobernada"})
         self.log_op("accion_gobernada.propuesta", key=objetivo, session_id=autor,
                     payload={"tipo_accion": tipo_accion, "quorum": q, "version": version})
-        return {"hash_propuesta": valor["hash_propuesta"], "quorum": q,
+        return {"hash_propuesta": value["hash_propuesta"], "quorum": q,
                 "propuesta_por": autor, "n_votos": 0, "estado": "pendiente",
                 "tipo_accion": tipo_accion, "objetivo": objetivo}
 
-    def _accion_gobernada(self, hash_propuesta):
-        return self.current_raw(PREFIJO_ACCION_GOB + hash_propuesta)
+    def _action_governed(self, hash_propuesta):
+        return self.current_raw(PREFIJO_ACTION_GOB + hash_propuesta)
 
     def votar_accion_gobernada(self, hash_propuesta, autor=None, firma_hex=None, ts_exp=None):
         """PASO 2: un validador DISTINTO del proponente aprueba con voto FIRMADO Ed25519.
@@ -1609,75 +1609,75 @@ class HCMAMemoriaSQLite:
         if not isinstance(hash_propuesta, str) or not hash_propuesta:
             raise ValueError("hash_propuesta requerido")
         autor = autor or "humano"
-        pend = self._accion_gobernada(hash_propuesta)
+        pend = self._action_governed(hash_propuesta)
         if pend is None:
             raise ValueError("no hay acción gobernada pendiente con ese hash")
-        valor = dict(pend.get("value") or {})
-        propuesta_por = valor.get("propuesta_por")
-        quorum = int(valor.get("quorum") or 1)
-        tipo_accion = valor.get("tipo_accion")
-        objetivo = valor.get("objetivo")
-        payload = valor.get("payload") or {}
-        estado = valor.get("estado")
+        value = dict(pend.get("value") or {})
+        propuesta_por = value.get("propuesta_por")
+        quorum = int(value.get("quorum") or 1)
+        tipo_accion = value.get("tipo_accion")
+        objective = value.get("objetivo")
+        payload = value.get("payload") or {}
+        state = value.get("estado")
         if propuesta_por == autor:
             raise ValueError("el proponente no puede votar su propia propuesta")
-        if estado == "ejecutada":
+        if state == "ejecutada":
             return {"hash_propuesta": hash_propuesta, "ejecutable": False, "ya_ejecutada": True,
-                    "tipo_accion": tipo_accion, "objetivo": objetivo, "quorum": quorum}
-        hash_calc = valor.get("hash_propuesta") or self._hash_propuesta_accion_gobernada(valor)
-        self._verificar_voto("voto_accion_gobernada", autor, hash_calc, firma_hex, ts_exp)
-        votos = dict(valor.get("votos") or {})
+                    "tipo_accion": tipo_accion, "objetivo": objective, "quorum": quorum}
+        hash_calc = value.get("hash_propuesta") or self._hash_proposal_action_governed(value)
+        self._verify_voto("voto_accion_gobernada", autor, hash_calc, firma_hex, ts_exp)
+        votos = dict(value.get("votos") or {})
         if autor in votos:
             if len(votos) >= quorum:
                 # quorum ya alcanzado pero sin ejecutar (recuperación)
                 return {"hash_propuesta": hash_propuesta, "ejecutable": True,
-                        "n_votos": len(votos), "quorum": quorum, "estado": estado,
-                        "tipo_accion": tipo_accion, "objetivo": objetivo, "payload": payload,
+                        "n_votos": len(votos), "quorum": quorum, "estado": state,
+                        "tipo_accion": tipo_accion, "objetivo": objective, "payload": payload,
                         "propuesta_por": propuesta_por, "reintento": True}
             raise ValueError("este usuario ya votó")
         votos[autor] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "firma": firma_hex, "ts_exp": int(ts_exp),
                         "hash_propuesta": hash_calc}
-        nuevo = dict(valor)
-        nuevo["votos"] = votos
+        new_value = dict(value)
+        new_value["votos"] = votos
         alcanza = len(votos) >= quorum
         if alcanza:
-            nuevo["estado"] = "aprobada"
-            nuevo["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        self.write(PREFIJO_ACCION_GOB + hash_propuesta, nuevo, unit="", fuente="usuario",
+            new_value["estado"] = "aprobada"
+            new_value["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.write(PREFIJO_ACTION_GOB + hash_propuesta, new_value, unit="", fuente="usuario",
                    verified=False, meta={"tipo": "accion_gobernada"})
-        self.log_op("accion_gobernada.voto", key=objetivo, session_id=autor,
+        self.log_op("accion_gobernada.voto", key=objective, session_id=autor,
                     payload={"tipo_accion": tipo_accion, "n_votos": len(votos),
                              "quorum": quorum, "alcanza_quorum": alcanza})
         return {"hash_propuesta": hash_propuesta, "ejecutable": alcanza,
-                "n_votos": len(votos), "quorum": quorum, "estado": nuevo["estado"],
-                "tipo_accion": tipo_accion, "objetivo": objetivo, "payload": payload,
+                "n_votos": len(votos), "quorum": quorum, "estado": new_value["estado"],
+                "tipo_accion": tipo_accion, "objetivo": objective, "payload": payload,
                 "propuesta_por": propuesta_por}
 
     def marcar_accion_gobernada_ejecutada(self, hash_propuesta, autor=None, resultado=None):
         """El MONITOR, tras ejecutar el dominio, marca la acción `aprobada` → `ejecutada`.
         Queda en la hash chain (imputable)."""
-        pend = self._accion_gobernada(hash_propuesta)
+        pend = self._action_governed(hash_propuesta)
         if pend is None:
             return False
-        valor = dict(pend.get("value") or {})
-        nuevo = dict(valor)
-        nuevo["estado"] = "ejecutada"
-        nuevo["resultado"] = resultado or {}
-        nuevo["ejecutada_por"] = autor or "monitor"
-        nuevo["ts_ejecutada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        self.write_cas(PREFIJO_ACCION_GOB + hash_propuesta, nuevo, pend["version"],
+        value = dict(pend.get("value") or {})
+        new_value = dict(value)
+        new_value["estado"] = "ejecutada"
+        new_value["resultado"] = resultado or {}
+        new_value["ejecutada_por"] = autor or "monitor"
+        new_value["ts_ejecutada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.write_cas(PREFIJO_ACTION_GOB + hash_propuesta, new_value, pend["version"],
                        unit="", fuente="monitor", verified=False,
                        meta={"tipo": "accion_gobernada"})
-        self.log_op("accion_gobernada.ejecutada", key=valor.get("objetivo", ""),
+        self.log_op("accion_gobernada.ejecutada", key=value.get("objetivo", ""),
                     session_id=autor or "monitor",
-                    payload={"tipo_accion": valor.get("tipo_accion"), "objetivo": valor.get("objetivo")})
+                    payload={"tipo_accion": value.get("tipo_accion"), "objetivo": value.get("objetivo")})
         return True
 
-    def acciones_gobernadas_pendientes(self):
+    def actions_gobernadas_pendientes(self):
         """Lista las acciones gobernadas pendientes/aprobadas (no ejecutadas) para el dashboard."""
         out = []
-        for k in self.keys_crudas(PREFIJO_ACCION_GOB):
+        for k in self.keys_crudas(PREFIJO_ACTION_GOB):
             f = self.current_raw(k)
             if f is None:
                 continue
@@ -1705,7 +1705,7 @@ class HCMAMemoriaSQLite:
                  if t not in _STOP]
         return " OR ".join(f'"{t}"' for t in terms) if terms else ""
 
-    def buscar(self, query, top_k=5, min_score=None):
+    def search(self, query, top_k=5, min_score=None):
         q = self._fts_query(query)
         if not q:
             return []
@@ -1731,7 +1731,7 @@ class HCMAMemoriaSQLite:
                         "fuente": r["fuente"], "version": r["version"], "score": score})
         return out
 
-    def buscar_claimed(self, query, top_k=5):
+    def search_claimed(self, query, top_k=5):
         """Igual que `buscar` pero sobre el índice de CLAIMS (verified=0, authority=0, stale=0).
 
         Devuelve hechos con `tier='claimed'` (no verificados). El recall los usa como contexto
@@ -1757,7 +1757,7 @@ class HCMAMemoriaSQLite:
                         "tier": "claimed", "meta": _dec(r["meta"])})
         return out
 
-    def buscar_chunks(self, query, top_k=5):
+    def search_chunks(self, query, top_k=5):
         """Recupera CHUNKS del córtex (libros/documentos largos mapeados), no hechos del usuario.
 
         Busca solo `chunk:*` (fuente 'cortex', unverified) por FTS y devuelve la PORCIÓN relevante
@@ -1782,7 +1782,7 @@ class HCMAMemoriaSQLite:
                         "fuente": r["fuente"], "version": r["version"], "score": score})
         return out
 
-    def buscar_chunk_posicion(self, page=None, para=None, doc_sha=None):
+    def find_chunk_by_position(self, page=None, para=None, doc_sha=None):
         """Lookup POSICIONAL de un chunk por coordenadas (page, para): devuelve la PORCIÓN exacta
         ('tercer párrafo de la página 50'), no una búsqueda semántica. `doc_sha` (primeros 16 del
         hash de la raíz) opcional para acotar a UN documento."""
@@ -1805,7 +1805,7 @@ class HCMAMemoriaSQLite:
         return {"key": row["key"], "value": _dec(row["value"]), "meta": _dec(row["meta"]),
                 "fuente": row["fuente"], "version": row["version"]}
 
-    def buscar_chunk_por_ref(self, ref, doc_sha=None):
+    def find_chunk_by_reference(self, ref, doc_sha=None):
         """Lookup de un chunk por su REFERENCIA ('Juan 3:16'): devuelve la PORCIÓN exacta, no una
         búsqueda semántica. `doc_sha` opcional para acotar a UN documento."""
         conds = ["key LIKE 'chunk:%'", "stale=0", "json_extract(meta, '$.ref') = ?"]
@@ -1821,7 +1821,7 @@ class HCMAMemoriaSQLite:
         return {"key": row["key"], "value": _dec(row["value"]), "meta": _dec(row["meta"]),
                 "fuente": row["fuente"], "version": row["version"]}
 
-    def buscar_chunk_por_cap_vers(self, cap_vers, doc_sha=None):
+    def find_chunk_by_chapter_verse(self, cap_vers, doc_sha=None):
         """Lookup de un chunk por el NÚCLEO 'Cap:Vers' (p.ej. '3:16'), ignorando el libro.
 
         Resuelve el desajuste entre lo que dice el usuario ('Juan 3:16') y el `meta.ref` guardado
@@ -1956,7 +1956,7 @@ class HCMAMemoriaSQLite:
         for r in c.execute("SELECT seq, version FROM facts_log WHERE op='write' AND version>0").fetchall():
             if c.execute("SELECT 1 FROM facts WHERE version=?", (r["version"],)).fetchone() is None:
                 problemas.append({"tipo": "evento_sin_fact", "seq": r["seq"], "version": r["version"]})
-        ancla = self._ancla_estado()
+        ancla = self._anchor_status()
         if ancla and ancla.get("truncada"):
             problemas.append({"tipo": "ancla_truncada",
                               "ancla_seq": ancla.get("ancla_seq"),
@@ -1972,27 +1972,27 @@ class HCMAMemoriaSQLite:
     def _anclar(self):
         """Publica (seq, head_hash) en el ancla externa (si está configurada). Best-effort: no
         rompe la operación principal si el ancla no es escribible (pero lo reporta a stderr)."""
-        if not self.ancla_path:
+        if not self.anchor_path:
             return False
         try:
-            from public_anchor import AnclaPublica
+            from public_anchor import PublicAnchor
             seq = self.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
             head = self.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             head = head[0] if head else ""
-            AnclaPublica(self.ancla_path).anclar(seq, head)
+            PublicAnchor(self.anchor_path).anclar(seq, head)
             return True
         except Exception as e:
             import sys
-            print(f"⚠️ ancla externa no escrita ({self.ancla_path}): {e}", file=sys.stderr)
+            print(f"⚠️ ancla externa no escrita ({self.anchor_path}): {e}", file=sys.stderr)
             return False
 
-    def _ancla_estado(self):
+    def _anchor_status(self):
         """Estado del ancla externa vs el store (para verify). None si no hay ancla configurada."""
-        if not self.ancla_path:
+        if not self.anchor_path:
             return None
         try:
-            from public_anchor import AnclaPublica
-            a = AnclaPublica(self.ancla_path)
+            from public_anchor import PublicAnchor
+            a = PublicAnchor(self.anchor_path)
             _entradas, integra = a.leer()
             ultimo = a.ultimo()
             seq_max = self.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]

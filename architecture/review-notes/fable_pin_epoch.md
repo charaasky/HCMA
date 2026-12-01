@@ -49,10 +49,11 @@ With `/var/lib/hcma-monitor/epoca = 0`, `epoca_vigente` is `0` (not `None`). The
 
 ```python
 import action_governance as GA
+import epoch as EP
 
-def _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
-    epoca = GA.leer_epoca_vigente()   # hypothetical name: the SAME reader used by the monitor
-    firma, nonce, exp_absoluta = GA.firmar_accion(
+def _sign_core(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
+    epoca = EP.current_epoch()   # the same epoch reader used by the monitor
+    firma, nonce, exp_absoluta = GA.sign_action(
         clave_necesidad, tool_id, artifacto,
         ttl_seg=ttl_seg, nonce=nonce, epoca=epoca)
     ...  # persist exactly what was signed, including epoca
@@ -66,7 +67,7 @@ def _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
 1. **`HASH_ARTEFACTO` flag:** A includes `hash_accion` and `artifacto` only when the flag is active; B always includes them. If the verifier rebuilds the payload with the flag disabled, B's signature does not verify. Even with unified code, per-process environment flags can make signer and monitor disagree.
 2. **Canonicalization:** B's `json.dumps(..., default=str)` is not guaranteed to match `canon_accion` byte for byte (separators, `ensure_ascii`, normalization). The local `_hash_accion` also differs from `GA.hash_accion`; `default=str` is not deterministic for sets or objects.
 3. **Key order:** A and B insert keys in different orders. This is harmless only if `FA.firmar` canonicalizes using `sort_keys`; that cannot be confirmed without inspecting that code.
-4. **Nonce:** in the snippet, `firmar_accion(nonce=None)` does not generate a nonce. If not omitted from the example, it signs `nonce: null` without replay protection. Generate `secrets.token_hex(16)` when it is `None`.
+4. **Nonce:** in the snippet, `sign_action(nonce=None)` does not generate a nonce. If not omitted from the example, it signs `nonce: null` without replay protection. Generate `secrets.token_hex(16)` when it is `None`.
 5. **Fail-open epoch:** if the epoch file is absent, `epoca_vigente is None` skips the entire check. Deleting the file revives revoked authorizations. Production must reject an absent epoch.
 
 ## Risks of a naive fix
@@ -77,4 +78,4 @@ def _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
 - **Hardcoding `"epoca": 0` in the CLI:** it works only until the first rotation and perpetuates duplicate implementations.
 - **Deploying just one fix:** fixing Bug 1 alone only exposes Bug 2. They must be addressed together.
 - **Production ablation flag:** with `HASH_ARTEFACTO` disabled, a human signature authorizes any artifact for that `tool_id`. The monitor must require `hash_accion` by its own policy, independently of the signer's flag.
-- **Missing end-to-end test:** the pipeline has never verified a real signature. Add CI coverage: sign with the CLI and verify that `autorizacion_vigente` accepts it; increase the epoch and verify rejection; include a golden vector for the canonical payload.
+- **Missing end-to-end test:** the pipeline has never verified a real signature. Add CI coverage: sign with the CLI and verify that `current_authorization` accepts it; increase the epoch and verify rejection; include a golden vector for the canonical payload.

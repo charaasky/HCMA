@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """skill_lib — skills subsystem ON TOP of HCMA (not in parallel).
 
-Reuses the primitives of `HCMAMemoriaSQLite` (write/current/get_version/keys) and does NOT reimplement
+Reuses the primitives of `HCMAMemorySQLite` (write/current/get_version/keys) and does NOT reimplement
 verification. Implements the model validated by Fable (POSTMORTEM_skills.md §7quinquies):
 
   skill:<id>:spec              verified (ingeniero/usuario) — contract + tests_dorados
@@ -28,7 +28,7 @@ import math
 # ─────────────────────────────────────────────────────────────────────────────
 # pure helpers
 # ─────────────────────────────────────────────────────────────────────────────
-def canon_codigo(codigo: str) -> str:
+def canon_code(codigo: str) -> str:
     """Normalizes the text before hashing: \r\n→\n, per-line strip, final strip.
     Hash over TEXT (not AST) so as not to couple identity to the Python version."""
     return "\n".join(line.rstrip() for line in codigo.replace("\r\n", "\n").split("\n")).strip()
@@ -39,7 +39,7 @@ def sha256_hex(s: str) -> str:
 
 
 def impl_hash(codigo: str) -> str:
-    return sha256_hex(canon_codigo(codigo))
+    return sha256_hex(canon_code(codigo))
 
 
 def spec_hash(spec: dict) -> str:
@@ -93,7 +93,7 @@ def _compilar(codigo: str, entrypoint: str):
 # ─────────────────────────────────────────────────────────────────────────────
 # spec validation (minimum schema, rejects without golden tests — Fable P2)
 # ─────────────────────────────────────────────────────────────────────────────
-def _validar_spec(spec: dict):
+def _validate_spec(spec: dict):
     if not isinstance(spec, dict):
         raise ValueError("spec debe ser un dict")
     if not isinstance(spec.get("nombre"), str) or not spec["nombre"]:
@@ -129,41 +129,41 @@ def _comparar(obtenido, esperado, tolerancias):
     """Compares obtained vs expected per output, with the spec's tolerance. Returns (pass, detail)."""
     if not isinstance(esperado, dict):
         return False, f"esperado no es dict: {esperado!r}"
-    detalle = []
+    detail = []
     ok = True
     for k, v in esperado.items():
         if k not in obtenido:
             ok = False
-            detalle.append(f"{k}: ausente (esperado {v})")
+            detail.append(f"{k}: ausente (esperado {v})")
             continue
         got = obtenido[k]
-        t_tipo, t_val = tolerancias.get(k, ("abs", 1e-6))
+        t_type, t_val = tolerancias.get(k, ("abs", 1e-6))
         if isinstance(v, (int, float)) and isinstance(got, (int, float)) and not isinstance(got, bool):
             if math.isnan(got) or math.isinf(got):
                 ok = False
-                detalle.append(f"{k}: no-finito {got}")
-            elif t_tipo == "rel":
+                detail.append(f"{k}: no-finito {got}")
+            elif t_type == "rel":
                 if abs(got - v) > t_val * max(abs(v), 1e-12):
                     ok = False
-                    detalle.append(f"{k}: {got} vs {v} (rel {t_val})")
+                    detail.append(f"{k}: {got} vs {v} (rel {t_val})")
             else:
                 if abs(got - v) > t_val:
                     ok = False
-                    detalle.append(f"{k}: {got} vs {v} (abs {t_val})")
+                    detail.append(f"{k}: {got} vs {v} (abs {t_val})")
         elif got != v:
             ok = False
-            detalle.append(f"{k}: {got!r} vs {v!r}")
-    return ok, "; ".join(detalle)
+            detail.append(f"{k}: {got!r} vs {v!r}")
+    return ok, "; ".join(detail)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # public API (6 functions from the postmortem + evaluar with I7/I8)
 # ─────────────────────────────────────────────────────────────────────────────
-def registrar_spec(m, id, spec, fuente="ingeniero"):
+def register_spec(m, id, spec, fuente="ingeniero"):
     """write spec verified (human authority). Validates schema and rejects without golden tests."""
     if fuente not in ("ingeniero", "usuario"):
         raise ValueError("spec solo de fuente humana (ingeniero/usuario)")
-    _validar_spec(spec)
+    _validate_spec(spec)
     return m.write(f"skill:{id}:spec", spec, unit="", fuente=fuente, verified=True)
 
 
@@ -172,7 +172,7 @@ def proponer_impl(m, id, codigo, fuente="base", entrypoint="calcular", formulas=
     Returns (version, impl_hash). Idempotent by content hash (I3)."""
     spec = m.current(f"skill:{id}:spec")
     if spec is None:
-        raise ValueError(f"no hay spec para '{id}'; registrar_spec primero")
+        raise ValueError(f"no specification for '{id}'; call register_spec first")
     h = impl_hash(codigo)
     # idempotency by (id, hash(codigo)): if the last impl has the same hash, do not rewrite
     value = {
@@ -193,7 +193,7 @@ def proponer_impl(m, id, codigo, fuente="base", entrypoint="calcular", formulas=
     return v, h
 
 
-def evaluar(m, id, impl_version):
+def evaluate(m, id, impl_version):
     """Runs ALL the spec's golden tests against impl@impl_version and, if ALL pass,
     derives `ok:<impl_hash>`. Returns a dict with the result (Evaluacion). I7/I8/I11-I16."""
     spec = m.current(f"skill:{id}:spec")
@@ -304,7 +304,7 @@ def ejecutables(m):
     Returns {id: {impl_hash: {'ok_version': int, 'grado': str}}} partitioned by COMPUTED
     (not declared) grade. `grado` comes from `linaje.grado()` over the `ok`.
     """
-    import lineage as _linaje
+    import lineage as _lineage
     out = {}
     for k in m.keys("skill:"):
         partes = k.split(":")
@@ -314,7 +314,7 @@ def ejecutables(m):
             ok = m.current(k)
             if ok is None:
                 continue
-            g = _linaje.grado(m, k, ok["version"])
+            g = _lineage.grado(m, k, ok["version"])
             out.setdefault(sid, {})[partes[3]] = {"ok_version": ok["version"], "grado": g}
     return out
 
@@ -375,14 +375,14 @@ def registrar_cota(m, dominio, magnitud, regimen, minimo, maximo, unidad, fuente
 
 def grado_skill(m, id, impl_hash):
     """Computed grade of a skill's `ok` (convenience). 'desconocido' if there is no ok."""
-    import lineage as _linaje
+    import lineage as _lineage
     ok = m.current(f"skill:{id}:ok:{impl_hash}")
     if ok is None:
         return "desconocido"
-    return _linaje.grado(m, f"skill:{id}:ok:{impl_hash}", ok["version"])
+    return _lineage.grado(m, f"skill:{id}:ok:{impl_hash}", ok["version"])
 
 
-def registrar_uso(m, id, run_id, impl_hash, ok_version):
+def record_usage(m, id, run_id, impl_hash, ok_version):
     """Records ONE use event with lineage to the impl and the ok that justified it."""
     import time as _time
     return m.write(

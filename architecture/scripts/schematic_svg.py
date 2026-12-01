@@ -32,7 +32,7 @@ ANCHO_SIMB = 120.0       # ancho del cuerpo del símbolo
 ALTO_SIMB = 90.0         # alto del cuerpo del símbolo (para IC)
 
 
-def _pines_lista(c):
+def _pines_list(c):
     """Normaliza `pines` a lista de dict {num, nombre}."""
     raw = c.get("pines") or []
     out = []
@@ -44,7 +44,7 @@ def _pines_lista(c):
     return out
 
 
-def _tipo_simbolo(ref, nombre, tipo):
+def _type_simbolo(ref, nombre, kind):
     """Clasifica el tipo de símbolo eléctrico a dibujar.
 
     Orden de prioridad: el `tipo` del bloque (del grafo) es más fiable que el ref/nombre.
@@ -52,7 +52,7 @@ def _tipo_simbolo(ref, nombre, tipo):
     tierra. Devuelve None si NO reconoce el símbolo (=> defecto declarado, NO se dibuja
     un fallback que mienta sobre el componente).
     """
-    t = (tipo or "").lower()
+    t = (kind or "").lower()
     n = (nombre or "").lower()
     r = (ref or "").upper()
 
@@ -89,12 +89,12 @@ def _svg_escape(s):
             .replace('"', "&quot;"))
 
 
-def _solo_numero(pins):
+def _solo_number(pins):
     """Devuelve el nº de 'pines' (terminales) como texto, para etiquetar puertos."""
     return pins
 
 
-def _dibujar_simbolo(tipo, x, y, pines):
+def _dibujar_simbolo(kind, x, y, pines):
     """Dibuja el símbolo del componente centrado en (x, y). Devuelve (elementos_svg, puntos_pin).
 
     Los puntos_pin son las coordenadas (px, py) del extremo de cada terminal, en orden.
@@ -103,7 +103,7 @@ def _dibujar_simbolo(tipo, x, y, pines):
     e = []
     # todas las conexiones terminan en terminales izquierda/derecha sobre la línea y
     n = len(pines)
-    if tipo in ("fuente_tension", "fuente_corriente", "capacitor", "inductancia") and n == 2:
+    if kind in ("fuente_tension", "fuente_corriente", "capacitor", "inductancia") and n == 2:
         # símbolos de 2 terminales horizontales
         # cable de entrada y salida
         e.append(f'<line x1="{x - ANCHO_SIMB/2 - 40}" y1="{y}" x2="{x - ANCHO_SIMB/2}" y2="{y}" stroke="#1f2937" stroke-width="2"/>')
@@ -118,14 +118,14 @@ def _dibujar_simbolo(tipo, x, y, pines):
         der_pin = (x + ANCHO_SIMB/2 + 40, y)
 
     # cuerpo del símbolo
-    if tipo == "fuente_tension":
+    if kind == "fuente_tension":
         # círculo con + y -
         r = 40.0
         e.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="none" stroke="#1f2937" stroke-width="2.5"/>')
         e.append(f'<text x="{x}" y="{y - 8}" font-size="24" text-anchor="middle" fill="#1f2937" font-weight="bold">+</text>')
         e.append(f'<text x="{x}" y="{y + 20}" font-size="24" text-anchor="middle" fill="#1f2937" font-weight="bold">&#8722;</text>')
 
-    elif tipo == "resistor":
+    elif kind == "resistor":
         # zigzag horizontal grande (US IEC)
         zx = x - ANCHO_SIMB/2
         puntos = []
@@ -135,12 +135,12 @@ def _dibujar_simbolo(tipo, x, y, pines):
             puntos.append(f"{px:.1f},{py:.1f}")
         e.append(f'<polyline points="{" ".join(puntos)}" fill="none" stroke="#1f2937" stroke-width="2.5"/>')
 
-    elif tipo == "capacitor":
+    elif kind == "capacitor":
         # dos barras paralelas verticales
         e.append(f'<line x1="{x - 10}" y1="{y - 30}" x2="{x - 10}" y2="{y + 30}" stroke="#1f2937" stroke-width="3"/>')
         e.append(f'<line x1="{x + 10}" y1="{y - 30}" x2="{x + 10}" y2="{y + 30}" stroke="#1f2937" stroke-width="3"/>')
 
-    elif tipo == "inductancia":
+    elif kind == "inductancia":
         # arcos
         for k in range(4):
             cx = x - ANCHO_SIMB/2 + (k + 0.5) * (ANCHO_SIMB / 4)
@@ -153,7 +153,7 @@ def _dibujar_simbolo(tipo, x, y, pines):
     return e, [izq_pin, der_pin]
 
 
-def calcular_layout(netlist):
+def calculate_layout(netlist):
     """Calcula el layout del esquemático (posiciones, pin_pos, elementos con bbox).
 
     Devuelve dict con:
@@ -177,7 +177,7 @@ def calcular_layout(netlist):
     # del viewBox o lo solapa con el componente de la columna vecina.
     ancho_pin_max = 0.0
     for c in componentes:
-        for p in _pines_lista(c):
+        for p in _pines_list(c):
             if p.get("nombre"):
                 ancho_pin_max = max(ancho_pin_max, len(p["nombre"]) * 7.0)
 
@@ -192,7 +192,7 @@ def calcular_layout(netlist):
         col = i % cols
         row = i // cols
         ref = c.get("ref", f"C{i}")
-        pines = _pines_lista(c)
+        pines = _pines_list(c)
         x = MARGEN + col * ancho_col
         y = MARGEN + row * ALTO_FILA
         pos[ref] = (x, y)
@@ -213,7 +213,7 @@ def calcular_layout(netlist):
     textos = []
     for c in componentes:
         ref = c.get("ref", "?")
-        pines = _pines_lista(c)
+        pines = _pines_list(c)
         x, y = pos[ref]
         # etiqueta del componente (centrada debajo)
         etiqueta = f"{ref}: {c.get('nombre', '')}"
@@ -264,15 +264,15 @@ def calcular_layout(netlist):
     }
 
 
-def render_svg(netlist, salida_svg, titulo="Esquemático"):
+def render_svg(netlist, output_svg, titulo="Esquemático"):
     """Renderiza el netlist a SVG legible. Devuelve path o None."""
     componentes = netlist.get("componentes") or []
     conexiones = netlist.get("conexiones") or []
     if not componentes:
         return None
 
-    # usar el MISMO layout que el verificador (calcular_layout) para no divergir
-    layout = calcular_layout(netlist)
+    # usar el MISMO layout que el verificador (calculate_layout) para no divergir
+    layout = calculate_layout(netlist)
     pos = layout["pos"]
     pin_pos = layout["pin_pos"]
     view_w, view_h = layout["viewbox"]
@@ -312,10 +312,10 @@ def render_svg(netlist, salida_svg, titulo="Esquemático"):
     # símbolos
     for c in componentes:
         ref = c.get("ref", "?")
-        pines = _pines_lista(c)
-        tipo = _tipo_simbolo(ref, c.get("nombre", ""), c.get("tipo", ""))
+        pines = _pines_list(c)
+        kind = _type_simbolo(ref, c.get("nombre", ""), c.get("tipo", ""))
         x, y = pos[ref]
-        elementos, _ = _dibujar_simbolo(tipo, x, y, pines)
+        elementos, _ = _dibujar_simbolo(kind, x, y, pines)
         el.extend(elementos)
 
         # etiqueta del componente (grande, debajo del símbolo)
@@ -344,10 +344,10 @@ def render_svg(netlist, salida_svg, titulo="Esquemático"):
     el.append("</g>")
     el.append("</svg>")
 
-    os.makedirs(os.path.dirname(salida_svg), exist_ok=True)
-    with open(salida_svg, "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(output_svg), exist_ok=True)
+    with open(output_svg, "w", encoding="utf-8") as f:
         f.write("\n".join(el))
-    return salida_svg
+    return output_svg
 
 
 def svg_a_pdf(svg, pdf):

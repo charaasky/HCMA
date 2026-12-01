@@ -99,7 +99,7 @@ def metricas(logprobs_gt, log_mass_valid, sobrevive=None):
     }
 
 
-def extraer_secuencia_logprobs(content):
+def extract_secuencia_logprobs(content):
     """Convierte la forma de OpenRouter `logprobs.content` en (tokens, logprobs_gt).
 
     Útil para `PPL_base` (sin poda). Para `PPL_podado`, el harness debe aportar

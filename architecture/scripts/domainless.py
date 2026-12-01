@@ -33,19 +33,19 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 import skill_lib  # noqa: E402
 import topology as T  # noqa: E402
 
 try:
     from prototype import busqueda_web  # noqa: E402
-    _HAY_BUSQUEDA = True
+    _HAY_SEARCH = True
 except Exception:
-    _HAY_BUSQUEDA = False
+    _HAY_SEARCH = False
 
 
-def dominio_canonico_registrado(m, pedido):
+def domain_canonico_registrado(m, pedido):
     """Does a canonical domain already exist that covers this request? (gap detection)."""
     # iterates canonical specs (human source) and checks whether their name appears in the request
     norm = pedido.lower()
@@ -53,20 +53,20 @@ def dominio_canonico_registrado(m, pedido):
         if k.endswith(":spec"):
             f = m.current(k)
             if f is not None and f["verified"] and f["fuente"] in ("ingeniero", "usuario"):
-                nombre = f["value"].get("nombre", "") if isinstance(f["value"], dict) else ""
-                if nombre and nombre.lower() in norm:
+                name = f["value"].get("nombre", "") if isinstance(f["value"], dict) else ""
+                if name and name.lower() in norm:
                     return k
     return None
 
 
-def resolver(pedido, m=None, usar_llm=True, buscar_web=True, max_queries=8):
+def resolve(pedido, m=None, usar_llm=True, buscar_web=True, max_queries=8):
     """Complete generic flow. Returns a dict with the system's honest decision."""
     if m is None:
-        m = HCMAMemoriaSQLite(":memory:")
+        m = HCMAMemorySQLite(":memory:")
     out = {"pedido": pedido, "via": "sin_dominio"}
 
     # 1. gap detection
-    existente = dominio_canonico_registrado(m, pedido)
+    existente = domain_canonico_registrado(m, pedido)
     if existente is not None:
         out["estado"] = "dominio_existente"
         out["dominio"] = existente
@@ -89,7 +89,7 @@ def resolver(pedido, m=None, usar_llm=True, buscar_web=True, max_queries=8):
     # 3. search ONLY the contingent data the LLM asked to search, as unverified EVIDENCE
     fuentes = []
     lookup_queries = spec.get("lookup_queries", []) if isinstance(spec, dict) else []
-    if isinstance(lookup_queries, list) and buscar_web and _HAY_BUSQUEDA:
+    if isinstance(lookup_queries, list) and buscar_web and _HAY_SEARCH:
         for lq in lookup_queries[:max_queries]:
             if not isinstance(lq, dict):
                 continue
@@ -121,13 +121,13 @@ def resolver(pedido, m=None, usar_llm=True, buscar_web=True, max_queries=8):
     # the state is ASUMIDA (grade derivado_bajo_supuesto); if there is no graph or it fails, it stays
     # AUSENTE (formula_suelta). The LLM NEVER self-declares: to reach 'conectado' the
     # human signature on the graph is required.
-    grado_topo, faltantes_topo = _grado_topologia(spec)
+    grade_topo, faltantes_topo = _grado_topologia(spec)
 
     # 4b. complete REAL grade via grado_general (closes the sub-report gap).
     #     Without a human signature the graph stays ASUMIDA -> grade 1 (derivado_bajo_supuesto);
     #     if the spec also brings mechanisms and puntos_operacion/bom, grado_general
     #     weighs them (but WITHOUT a signature it never passes 1). 'fabricable' stays out (physical).
-    grado_gg = _grado_general_spec(spec)
+    grade_gg = _grade_general_spec(spec)
 
     # 4c. PHYSICAL VERIFICATION (deterministic cross-check, I-SIM): connects the physics when
     #     the domain declares a topology with verifiable typed blocks (tanque_lc,
@@ -138,13 +138,13 @@ def resolver(pedido, m=None, usar_llm=True, buscar_web=True, max_queries=8):
 
     out["gate"] = {
         "es_canonico": GDC.es_canonico(m, did),
-        "invariante_ok": GDC.invariante_sin_camino_modelo_a_autoritativo(m, did)[0],
-        "sin_fuente_humana": _no_hay_fuente_verified_sin_humano(m),
-        "grado_topologico": grado_topo,
+        "invariante_ok": GDC.invariante_without_camino_model_a_autoritativo(m, did)[0],
+        "sin_fuente_humana": _no_hay_source_verified_sin_human(m),
+        "grado_topologico": grade_topo,
         "faltantes_topologia": faltantes_topo,
-        "grado_real": grado_gg["grado"],
-        "escalon_real": grado_gg["escalon"],
-        "falta_para_subir": grado_gg["falta_para_subir"],
+        "grado_real": grade_gg["grado"],
+        "escalon_real": grade_gg["escalon"],
+        "falta_para_subir": grade_gg["falta_para_subir"],
         "verificacion_fisica": verificacion,
     }
     return out
@@ -160,10 +160,10 @@ def _grado_topologia(spec):
     if isinstance(grafo, dict) and grafo.get("bloques"):
         import block_topology as TB
         return TB.grado_desde_bloques(grafo, firmada=False)
-    return T.grado_entregable([T.AUSENTE])
+    return T.deliverable_grade([T.AUSENTE])
 
 
-def _grado_general_spec(spec):
+def _grade_general_spec(spec):
     """Complete REAL grade of a candidate spec via grado_general (without human signature).
 
     Closes the sub-report: before, the PDF only looked at `_grado_topologia` (which stays at
@@ -209,7 +209,7 @@ def _verificacion_fisica(spec, m):
         return {}
     out = {}
     for p in plantillas:
-        v = VF.verificar(p)
+        v = VF.verify(p)
         out[p.get("nombre")] = {
             "coherente": v.get("coherente"),
             "simulada": v.get("simulada"),
@@ -220,7 +220,7 @@ def _verificacion_fisica(spec, m):
     return out
 
 
-def _no_hay_fuente_verified_sin_humano(m):
+def _no_hay_source_verified_sin_human(m):
     """Extended invariant (P0 Fable): no verified source without a human actor.
 
     Returns True if the invariant holds (correct), False if there is a verified source
@@ -278,7 +278,7 @@ def _sane_latex(s):
     return s
 
 
-def generar_pdf(r, salida):
+def generate_pdf(r, salida):
     """Renders a generic PDF of the `resolver` result (candidate + data + gate).
 
     Does NOT hardcode a domain: it shows what the LLM drafted (inputs, formulas), the
@@ -323,7 +323,7 @@ def generar_pdf(r, salida):
 
     # 2b. Block topology (if the LLM proposed it) + automatic visual SCHEMATIC
     grafo = c.get("topologia_bloques")
-    esquema_pdf_path = None
+    schema_pdf_path = None
     if isinstance(grafo, dict) and grafo.get("bloques"):
         cuerpo.append("\\section*{2b. Topología de bloques (propuesta por el modelo)}")
         cuerpo.append("\\begin{itemize}\n")
@@ -354,7 +354,7 @@ def generar_pdf(r, salida):
             import shape_verifier as VF
             netlist = T2E.grafo_a_netlist(grafo)
             if netlist and netlist.get("componentes"):
-                veredicto = VF.verificar_forma(netlist)
+                veredicto = VF.verify_forma(netlist)
                 if veredicto["aprueba"]:
                     # base path of the tex (without extension) to name the schematic
                     base = os.path.splitext(salida)[0]
@@ -364,7 +364,7 @@ def generar_pdf(r, salida):
                     if svg:
                         esq_pdf_out = ESV.svg_a_pdf(svg, esq_pdf)
                         if esq_pdf_out:
-                            esquema_pdf_path = esq_pdf_out
+                            schema_pdf_path = esq_pdf_out
                             cuerpo.append("\\section*{2c. Esquemático del circuito}\n")
                             cuerpo.append("\\begin{center}\n")
                             cuerpo.append(f"  \\includegraphics[width=0.95\\textwidth]"
@@ -497,14 +497,14 @@ def main():
     ap.add_argument("pedido", nargs="+", help="el pedido del usuario")
     ap.add_argument("--sin-web", action="store_true", help="no buscar en web (solo candidata del LLM)")
     args = ap.parse_args()
-    pedido = " ".join(args.pedido)
+    request = " ".join(args.pedido)
 
     # The LLM is MANDATORY: without it there are no formulas and no candidate to register.
     # (--sin-llm was removed: it was a dead path that produced empty formulas and crashed.)
-    r = resolver(pedido, usar_llm=True, buscar_web=not args.sin_web)
+    r = resolve(request, usar_llm=True, buscar_web=not args.sin_web)
 
     print("=" * 74)
-    print(f"PEDIDO: {pedido}")
+    print(f"PEDIDO: {request}")
     print("=" * 74)
     print(f"\n[1] {r['estado']}")
     if r["estado"] == "dominio_existente":
@@ -532,15 +532,15 @@ def main():
     print("como candidatura autor=modelo. El HCMA no lo promueve sin humano.")
 
     # 5. generate generic PDF with a name derived from the domain (does not overwrite previous ones)
-    nombre_seguro = _sanear_nombre_archivo(r.get("dominio_id") or "sin_dominio")
-    out_tex = os.path.join(SCRIPTS, "..", "resultados", f"{nombre_seguro}.tex")
-    pdf = generar_pdf(r, out_tex)
+    name_seguro = _sanear_name_file(r.get("dominio_id") or "sin_dominio")
+    out_tex = os.path.join(SCRIPTS, "..", "resultados", f"{name_seguro}.tex")
+    pdf = generate_pdf(r, out_tex)
     print(f"\n[5] PDF generado: {pdf if pdf else 'FALLO'}")
     print("=" * 74)
     return 0
 
 
-def _sanear_nombre_archivo(s):
+def _sanear_name_file(s):
     """Converts a dominio_id into a safe file name (only [a-z0-9_-])."""
     import re
     s = s.lower().strip()

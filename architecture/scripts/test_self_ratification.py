@@ -28,7 +28,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import self_ratification as A  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -46,7 +46,7 @@ def check(name, cond, detail=""):
 
 
 def mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
 # ── helpers de candidata/oráculo con el contrato CORREGIDO ───────────────────
@@ -118,31 +118,31 @@ print("[4] verificador anti-tautológico (P0-2 corregido): ejecuta fn contra or�
 print("=" * 74)
 oraculo = A.congelar_oraculo({"nombre": "luminaria_led"}, {}, casos=_CASOS)
 # fn correcta => pasa
-v_ok = A.verificar(_DOM, oraculo)
+v_ok = A.verify(_DOM, oraculo)
 check("4a. fn correcta contra oráculo => verificada_mec", v_ok["veredicto"] == "verificada_mec",
       v_ok["veredicto"])
 # fn mentirosa => falla (no se cree en lo que declara la candidata)
 dom_mentiroso = dict(_DOM, fn=_fn_mentirosa)
-v_mentiroso = A.verificar(dom_mentiroso, oraculo)
+v_mentiroso = A.verify(dom_mentiroso, oraculo)
 check("4b. fn mentirosa => fallo (no tautología)", v_mentiroso["veredicto"] == "fallo",
       v_mentiroso["veredicto"])
 # oráculo sin casos => fallo (no hay verdad con qué comparar)
 oraculo_vacio = A.congelar_oraculo({"nombre": "luminaria_led"}, {}, casos=[])
-v_vacio = A.verificar(_DOM, oraculo_vacio)
+v_vacio = A.verify(_DOM, oraculo_vacio)
 check("4c. oráculo sin casos => fallo (no hay tautología)", v_vacio["veredicto"] == "fallo")
 
 print("\n" + "=" * 74)
 print("[3] separación de funciones (I2): evidencia autor=modelo no ratifica")
 print("=" * 74)
 cand = {"nombre": "x", "autor": "modelo"}
-v3 = A.verificar(cand, oraculo, runner=lambda c, o: (True, {"autor_raiz": "modelo"}))
+v3 = A.verify(cand, oraculo, runner=lambda c, o: (True, {"autor_raiz": "modelo"}))
 check("3a. evidencia autor_raíz=modelo => bloqueada", v3["veredicto"] == "bloqueado_sin_oraculo",
       v3["veredicto"])
 
 # [3b] FALSACIÓN del bypass I2: la evidencia que miente con `prueba_verificador_no_llm=True`
 #      Y `autor_raiz=modelo` al mismo tiempo debe bloquearse. Antes este caso pasaba el gate
 #      (el flag auto-declarado salvaba la escalada); ahora se bloquea SIEMPRE, sin excepción.
-v3b = A.verificar(cand, oraculo,
+v3b = A.verify(cand, oraculo,
                   runner=lambda c, o: (True, {"autor_raiz": "modelo",
                                              "prueba_verificador_no_llm": True}))
 check("3b. evidencia autor_raíz=modelo + flag no_llm => IGUAL bloqueada (sin bypass)",
@@ -200,5 +200,5 @@ r9 = A.ciclo_reintentos(m9, dom_falla, artefactos9, n_max=2,
                         consentimiento=lambda motivo: True, casos=_CASOS)
 check("9a. fn mentirosa agota reintentos => AGOTADA", r9["estado"] == A.AGOTADA, r9["estado"])
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

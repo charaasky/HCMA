@@ -27,7 +27,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skill_lib as SK  # noqa: E402
 
 DB = os.environ.get(
@@ -38,7 +38,7 @@ DB = os.environ.get(
 # ─────────────────────────────────────────────────────────────────────────────
 # Oracles (trust roots) — NOT minted by the agent, signed by the human
 # ─────────────────────────────────────────────────────────────────────────────
-FUENTES = [
+SOURCES = [
     ("fisica_electromagnetismo", "texto_referencia",
      "Ley de Ohm, potencia eléctrica, resonancia LC (física clásica)"),
     ("permeabilidad_vacio", "texto_referencia",
@@ -270,40 +270,40 @@ SKILLS = [
 
 
 def main():
-    m = HCMAMemoriaSQLite(DB)
+    m = HCMAMemorySQLite(DB)
 
     # 1. oracles (trust roots)
-    for fid, tipo, ref in FUENTES:
+    for fid, kind, ref in SOURCES:
         if m.current(f"fuente:{fid}") is None:
-            SK.registrar_fuente(m, fid, tipo, ref, fuente="ingeniero")
-    for dominio, magnitud, regimen, mn, mx, unidad in COTAS:
-        if m.current(f"cota:{dominio}:{magnitud}:{regimen}") is None:
-            SK.registrar_cota(m, dominio, magnitud, regimen, mn, mx, unidad,
+            SK.registrar_fuente(m, fid, kind, ref, fuente="ingeniero")
+    for domain, magnitud, regimen, mn, mx, unidad in COTAS:
+        if m.current(f"cota:{domain}:{magnitud}:{regimen}") is None:
+            SK.registrar_cota(m, domain, magnitud, regimen, mn, mx, unidad,
                               fuente="tabla", ref="física/ingeniería de referencia")
 
     # 2. skills in topological order (dependencies first)
-    resumen = []
+    summary = []
     for s in SKILLS:
         sid = s["id"]
         if m.current(f"skill:{sid}:spec") is not None:
-            resumen.append({"id": sid, "estado": "ya_registrado"})
+            summary.append({"id": sid, "estado": "ya_registrado"})
             continue
         spec = {"nombre": s["nombre"], "tests_dorados": s["tests"]}
-        SK.registrar_spec(m, sid, spec, fuente="ingeniero")
+        SK.register_spec(m, sid, spec, fuente="ingeniero")
         version_impl, impl_hash = SK.proponer_impl(m, sid, s["codigo"], fuente="modelo")
-        ev = SK.evaluar(m, sid, version_impl)
-        estado = "ok" if ev.get("todos_ok") else "FALLO:" + str(ev.get("motivo"))
+        ev = SK.evaluate(m, sid, version_impl)
+        state = "ok" if ev.get("todos_ok") else "FALLO:" + str(ev.get("motivo"))
         if ev.get("todos_ok"):
             SK.activar(m, sid, impl_hash)
         # demo usages (for the ranking / 'usos' column)
         for i in range(s.get("usos", 0)):
             ok_v = ev.get("ok_version")
             if ok_v is not None:
-                SK.registrar_uso(m, sid, f"demo-{i}", impl_hash, ok_v)
-        resumen.append({"id": sid, "estado": estado, "impl_hash": impl_hash[:10]})
+                SK.record_usage(m, sid, f"demo-{i}", impl_hash, ok_v)
+        summary.append({"id": sid, "estado": state, "impl_hash": impl_hash[:10]})
 
     print("=== Skills registrados ===")
-    for r in resumen:
+    for r in summary:
         print(f"  {r['id']:28s} {r['estado']}")
 
     # 3. graph summary (nodes + edges via the dashboard tree)

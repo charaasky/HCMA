@@ -10,9 +10,9 @@ what HCMA needs to decide whether the datum is reliable or requires confirmation
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from prototype import busqueda, Estado
+from prototype import busqueda, HCMAState
 
-estado = Estado()  # web_enabled = True by default
+estado = HCMAState()  # web_enabled = True by default
 
 CONSULTAS = [
     ("material", "propiedades mecánicas del acero S235JR: límite elástico (MPa) y densidad (kg/m³)"),

@@ -66,14 +66,14 @@ def _binarios():
     out = []
     # from the capabilities.HERRAMIENTAS catalog (already brings absolute path + env)
     for tid, t in CAP.HERRAMIENTAS.items():
-        disp, detalle = CAP._verificar_binario(t["binario"], t.get("comando_verificacion"),
+        disp, detail = CAP._verify_binario(t["binario"], t.get("comando_verificacion"),
                                                t.get("env"))
         # version: try the verification command if present, otherwise only availability
-        version = detalle if disp else ""
+        version = detail if disp else ""
         out.append({"nombre": tid, "disponible": disp, "version": version,
                     "binario": t["binario"], "proposito": t["proposito"]})
     for tid, binario, args in BINARIOS_EXTRA:
-        disp, version, ruta = _probar(binario, args)
+        disp, version, path = _probar(binario, args)
         out.append({"nombre": tid, "disponible": disp, "version": version,
                     "binario": binario, "proposito": ""})
     return out
@@ -145,7 +145,7 @@ def manifiesto(path=None):
     return doc
 
 
-def registrar(m):
+def register(m):
     """Writes the summary + binaries + mathlib into HCMA memory (auditable)."""
     inv = enumerar()
     m.write("inventario:resumen", {

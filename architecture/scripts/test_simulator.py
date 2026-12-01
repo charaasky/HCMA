@@ -70,6 +70,6 @@ check("4. el LC reduce los armónicos (THD_salida << THD_entrada)",
 check("4b. THD de salida queda bajo (<5%, senoidal limpia)",
       t_out < 5.0, f"salida={t_out}%")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 print(f"  (ngspice {simulator.version_ngspice()})")
 sys.exit(1 if FAIL else 0)

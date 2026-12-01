@@ -11,7 +11,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import sessions as S                           # noqa: E402
 
 FAIL = []
@@ -33,7 +33,7 @@ def _raise(fn, *a):
         return True
 
 
-m = HCMAMemoriaSQLite(":memory:")
+m = HCMAMemorySQLite(":memory:")
 v1 = S.abrir(m, "s1", modelo="claude-sonnet-5.5")
 d = S.datos(m, "s1")
 check("1a. abrir crea sesión con inicio", d is not None and bool(d.get("inicio")))
@@ -48,7 +48,7 @@ check("3a. cerrar sesión inexistente → False", S.cerrar(m, "no_existe") is Fa
 check("3b. abrir sin session_id levanta", _raise(S.abrir, m, ""))
 
 print("\n[4] identificar (metadata del lanzador, first-write-wins)")
-m2 = HCMAMemoriaSQLite(":memory:")
+m2 = HCMAMemorySQLite(":memory:")
 S.abrir(m2, "s2")
 check("4a. identificar completa identidad",
       S.identificar(m2, "s2", agent_id="a1", modelo="sonnet", lanzamiento="run-1") is True)
@@ -65,5 +65,5 @@ check("4f. identificar sin cambios → False",
       S.identificar(m2, "s2", agent_id="a1", modelo="sonnet") is False)
 check("4g. identificar sesión inexistente → False", S.identificar(m2, "nadie", agent_id="x") is False)
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL")
+print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

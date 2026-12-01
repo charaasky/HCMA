@@ -67,7 +67,7 @@ def correr():
     # 1. sizing
     d = dimensionar(Vin=220.0, Vout=220.0, S=S_DISENO_VA, f=50.0)
     print("\n[1] Dimensionamiento (50 Hz, red Argentina):")
-    claves_mostrar = [
+    keys_show = [
         "corriente_A", "area_nucleo_cm2", "seccion_nucleo_cm", "Et_v_vuelta",
         "vueltas_primario", "seccion_alambre_mm2", "resistencia_primario_ohm",
         "perdida_cobre_W", "perdida_hierro_W", "masa_hierro_kg", "eficiencia_pct",
@@ -75,7 +75,7 @@ def correr():
         "vueltas_secundario_resonante", "vout_saturacion_V", "regulacion_exactitud_pct",
         "THD_pct",
     ]
-    for k in claves_mostrar:
+    for k in keys_show:
         v = d.get(k)
         clase = d.get(k + "_clase", "?")
         if v is None:
@@ -109,7 +109,7 @@ def correr():
     # 4. confidence summary
     print("\n[4] Resumen de confianza por clase:")
     clases = {}
-    for k in claves_mostrar:
+    for k in keys_show:
         c = d.get(k + "_clase", "?")
         clases.setdefault(c, []).append(k)
     for c, ks in sorted(clases.items()):
@@ -125,8 +125,8 @@ def correr():
     out = os.path.join(SCRIPTS, "heladera_gafa_resultado.json")
     json.dump({
         "specs": SPECS_HELADERA, "S_diseno_VA": S_DISENO_VA,
-        "dimensionamiento": {k: d[k] for k in claves_mostrar},
-        "clases": {k: d[k + "_clase"] for k in claves_mostrar},
+        "dimensionamiento": {k: d[k] for k in keys_show},
+        "clases": {k: d[k + "_clase"] for k in keys_show},
         "bom_capacitor": bom,
     }, open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     print(f"\n[salvado {out}]")

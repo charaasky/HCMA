@@ -12,9 +12,9 @@ explicitly"): unify
 into ONE flow governed by HCMA. Reuses the primitives that already exist, without reimplementing:
 
     generate_domain_candidate : the LLM drafts WHAT is computed (candidate spec, autor=modelo).
-    skill_lib.registrar_spec  : only a human (engineer/user) ratifies the canonical spec.
+    skill_lib.register_spec  : only a human (engineer/user) ratifies the canonical spec.
     skill_lib.proponer_impl   : the deterministic code (HOW) is ALWAYS proposed unverified.
-    skill_lib.evaluar         : runs golden tests and derives ok:<impl_hash> (canonical if there is
+    skill_lib.evaluate         : runs golden tests and derives ok:<impl_hash> (canonical if there is
                                 a source/oracle in the lineage of the tests).
     skill_lib.activar         : pointer to the executable impl.
 
@@ -26,7 +26,7 @@ This module is the deterministic ORCHESTRATOR that chains the pieces. Does NOT c
 `proponer_candidata` (which delegates to generate_domain_candidate).
 
 Example usage (offline):
-    m = HCMAMemoriaSQLite(':memory:')
+    m = HCMAMemorySQLite(':memory:')
     r = crear_dominio(m, pedido="doblar", spec_candidata=..., spec_canonica=...,
                       codigo_impl="def calcular(inputs): ...", fuente_tests={...})
     print(r)                        # includes the skill's final grade
@@ -41,7 +41,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skill_lib  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 
@@ -57,7 +57,7 @@ def proponer_candidata(m, pedido, spec=None):
     return did, v, spec
 
 
-def ratificar_y_evaluar(m, did, spec_canonica, codigo_impl, fuente_tests=None):
+def ratificar_y_evaluate(m, did, spec_canonica, codigo_impl, fuente_tests=None):
     """Steps 2-5: human ratifies spec, impl is proposed, evaluated, activated.
 
     - `spec_canonica`: dict with `tests_dorados` (with optional `fuente` in each test to give
@@ -71,22 +71,22 @@ def ratificar_y_evaluar(m, did, spec_canonica, codigo_impl, fuente_tests=None):
     out = {"did": did, "pasos": {}}
 
     # Step 2: human ratifies the spec ('ingeniero' source is MANDATORY; 'modelo' fails)
-    v_spec = skill_lib.registrar_spec(m, did, spec_canonica, fuente="ingeniero")
+    v_spec = skill_lib.register_spec(m, did, spec_canonica, fuente="ingeniero")
     out["pasos"]["spec_canonica"] = {"version": v_spec}
 
     # Step 3 (optional but recommended): register independent sources/oracles
-    fuentes_registradas = {}
-    for fid, (tipo, ref) in (fuente_tests or {}).items():
-        v_fuente = skill_lib.registrar_fuente(m, fid, tipo, ref)
-        fuentes_registradas[fid] = v_fuente
-    out["pasos"]["fuentes"] = fuentes_registradas
+    sources_registradas = {}
+    for fid, (kind, ref) in (fuente_tests or {}).items():
+        v_source = skill_lib.registrar_fuente(m, fid, kind, ref)
+        sources_registradas[fid] = v_source
+    out["pasos"]["fuentes"] = sources_registradas
 
     # Step 4: propose the impl (code) — ALWAYS unverified
     v_impl, h = skill_lib.proponer_impl(m, did, codigo_impl)
     out["pasos"]["impl"] = {"version": v_impl, "impl_hash": h}
 
     # Step 5: evaluate (runs golden tests) -> ok:<hash>
-    res = skill_lib.evaluar(m, did, v_impl)
+    res = skill_lib.evaluate(m, did, v_impl)
     out["pasos"]["evaluar"] = res
 
     if res.get("ok_version") is None:
@@ -117,12 +117,12 @@ def crear_dominio(m=None, pedido="", spec_candidata=None, spec_canonica=None,
     Returns a dict with each step and the skill's final grade.
     """
     if m is None:
-        m = HCMAMemoriaSQLite(":memory:")
+        m = HCMAMemorySQLite(":memory:")
 
     did, v, spec = proponer_candidata(m, pedido, spec=spec_candidata)
-    resultado = {"did": did, "candidata_version": v, "candidata": spec}
+    result = {"did": did, "candidata_version": v, "candidata": spec}
 
     if spec_canonica is None:
         spec_canonica = {"nombre": spec["nombre"], "outputs": [], "tests_dorados": []}
-    resultado.update(ratificar_y_evaluar(m, did, spec_canonica, codigo_impl, fuente_tests))
-    return resultado
+    result.update(ratificar_y_evaluate(m, did, spec_canonica, codigo_impl, fuente_tests))
+    return result

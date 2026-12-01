@@ -32,12 +32,12 @@ if SCRIPTS not in sys.path:
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA  # noqa: E402
 import connectors as CNX  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 from cryptography.hazmat.primitives import serialization as _ser  # noqa: E402
 
 # par efímero de TEST: lo firma un "CLI humano" simulado con la privada; el runtime solo ve la
 # pública vía env. En producción la privada está FUERA del proceso (archivo del humano).
-PRIV_PEM, PUB_HEX = FA.generar_par()
+PRIV_PEM, PUB_HEX = FA.generate_key_pair()
 os.environ["HCMA_HUMANO_ED25519_PUB"] = PUB_HEX
 # el pin de confianza debe apuntar a la pública efímera (sino la verificación rechaza el ancla
 # root-owned de producción /etc/hcma/publica.pin). El pin es sha256 de los BYTES de la pública.
@@ -60,10 +60,10 @@ def check(name, cond, detail=""):
 
 
 def mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
-def firmar_como_humano(clave_necesidad, tool_id, artifacto, ttl_seg=3600, nonce=None):
+def sign_como_human(need_key, tool_id, artifacto, ttl_seg=3600, nonce=None):
     """Simula el CLI del humano: firma con la PRIVADA (que el runtime no tiene). Devuelve
     (firma_hex, exp_absoluta, nonce). Genera un nonce único si no se pasa."""
     import time
@@ -71,9 +71,9 @@ def firmar_como_humano(clave_necesidad, tool_id, artifacto, ttl_seg=3600, nonce=
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + ttl_seg
-    payload = GA._payload_accion(clave_necesidad, tool_id, artifacto, exp, nonce)
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce)
     priv = _ser.load_pem_private_key(PRIV_PEM, password=None)
-    return priv.sign(FA.mensaje_accion("autorizacion", payload)).hex(), exp, nonce
+    return priv.sign(FA.action_message("autorizacion", payload)).hex(), exp, nonce
 
 
 ART = {"netlist": {}}
@@ -82,13 +82,13 @@ print("=" * 74)
 print("[1] primitivas: autorización vigente solo con firma Ed25519 humana")
 print("=" * 74)
 m = mem()
-k, _ = GA.declarar_necesidad(m, "eva", "openfoam", "simular", GA.RIESGO_EXTERNO)
+k, _ = GA.declare_need(m, "eva", "openfoam", "simular", GA.RISK_EXTERNO)
 check("1a. sin autorizar => sin autorización vigente",
-      GA.autorizacion_vigente(m, "openfoam", ART) is None)
-firma, _exp, nonce = firmar_como_humano(k, "openfoam", ART, ttl_seg=3600)
+      GA.current_authorization(m, "openfoam", ART) is None)
+firma, _exp, nonce = sign_como_human(k, "openfoam", ART, ttl_seg=3600)
 ak, _ = GA.autorizar(m, k, "openfoam", ART, firma, ttl_seg=3600, nonce=nonce)
 check("1b. con firma Ed25519 válida => autorización vigente",
-      GA.autorizacion_vigente(m, "openfoam", ART) is not None)
+      GA.current_authorization(m, "openfoam", ART) is not None)
 check("1c. canal 'modelo' NO puede autorizar",
       GA.autorizar(m, k, "openfoam", ART, firma, canal="modelo", nonce=nonce) is None)
 
@@ -96,42 +96,42 @@ print("\n[1-d] PROPIEDAD ASIMÉTRICA: el runtime (solo pública) NO puede firmar
 priv_attr = getattr(GA, "_clave_privada", None)
 check("1d. no hay clave privada accesible en el módulo del runtime", priv_attr is None)
 check("1d2. verificar() funciona sin privada (solo pública)",
-      GA.verificar_accion(k, "openfoam", ART, _exp, firma, nonce) is True)
+      GA.verify_action(k, "openfoam", ART, _exp, firma, nonce) is True)
 
 print("\n[1-e] falsación criptográfica: firma FORJADA no autoriza")
 m_forj = mem()
-kf, _ = GA.declarar_necesidad(m_forj, "eva", "openfoam", "simular", GA.RIESGO_EXTERNO)
+kf, _ = GA.declare_need(m_forj, "eva", "openfoam", "simular", GA.RISK_EXTERNO)
 check("1e. firma forjada => autorizar devuelve None",
       GA.autorizar(m_forj, kf, "openfoam", ART, "f" * 128, nonce="x" * 24) is None)
 check("1f. firma forjada => sin autorización vigente",
-      GA.autorizacion_vigente(m_forj, "openfoam", ART) is None)
+      GA.current_authorization(m_forj, "openfoam", ART) is None)
 
 print("\n[1-g] falsación criptográfica: firma de OTRO dominio no vale para esta autorización")
 import time as _t
 import uuid as _uuid
 nonce_x = _uuid.uuid4().hex
 exp_x = int(_t.time()) + 3600
-payload_x = GA._payload_accion(kf, "openfoam", ART, exp_x, nonce_x)
+payload_x = GA._action_payload(kf, "openfoam", ART, exp_x, nonce_x)
 priv = _ser.load_pem_private_key(PRIV_PEM, password=None)
-firma_dominio_cruzado = priv.sign(FA.mensaje_accion("manifiesto", payload_x)).hex()
+signature_domain_cruzado = priv.sign(FA.action_message("manifiesto", payload_x)).hex()
 m_cruz = mem()
-kN, _ = GA.declarar_necesidad(m_cruz, "eva", "openfoam", "simular", GA.RIESGO_EXTERNO)
+kN, _ = GA.declare_need(m_cruz, "eva", "openfoam", "simular", GA.RISK_EXTERNO)
 check("1g. firma bajo dominio 'manifiesto' no autoriza acción",
-      GA.autorizar(m_cruz, kN, "openfoam", ART, firma_dominio_cruzado, nonce=nonce_x) is None)
+      GA.autorizar(m_cruz, kN, "openfoam", ART, signature_domain_cruzado, nonce=nonce_x) is None)
 
 print("\n[2] un solo uso: tras consumir, la autorización caduca (CAS + nonce)")
 consumo1 = GA.marcar_usada(m, ak)
 consumo2 = GA.marcar_usada(m, ak)
 check("2a. autorización consumida => ya no vigente",
-      GA.autorizacion_vigente(m, "openfoam", ART) is None)
+      GA.current_authorization(m, "openfoam", ART) is None)
 check("2b. primer consumo devuelve True", consumo1 is True, consumo1)
 check("2c. segundo consumo devuelve False (replay rechazado)", consumo2 is False, consumo2)
 
 print("\n[2-d] NONCE anti-replay: re-inserción con usada=0 NO re-habilita (P0 Fable)")
 # simulamos restore/re-inserción: escribimos de nuevo la autorización con usada=0 pero MISMO nonce.
 m_rest = mem()
-kr, _ = GA.declarar_necesidad(m_rest, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
-fir_r, exp_r, nonce_r = firmar_como_humano(kr, "openfoam", ART, ttl_seg=3600)
+kr, _ = GA.declare_need(m_rest, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
+fir_r, exp_r, nonce_r = sign_como_human(kr, "openfoam", ART, ttl_seg=3600)
 GA.autorizar(m_rest, kr, "openfoam", ART, fir_r, nonce=nonce_r)
 # consumimos el nonce una vez (trackeado globalmente en la tabla nonces_consumidos)
 check("2d1. nonce consumido queda registrado", m_rest.consumir_nonce(nonce_r, "openfoam",
@@ -143,14 +143,14 @@ m_rest.write("autorizacion:reinsertada", {
     "nonce": nonce_r, "exp_absoluta": exp_r, "emitida": _t.time(), "ttl_seg": 3600, "usada": 0,
 }, unit="", fuente="usuario", verified=True, meta={"tipo": "autorizacion"})
 check("2d2. nonce ya consumido => no vuelve a estar vigente",
-      GA.autorizacion_vigente(m_rest, "openfoam", ART) is None)
+      GA.current_authorization(m_rest, "openfoam", ART) is None)
 
 print("\n[2-e] ATOMICIDAD flag+nonce: si el nonce ya está, el flag NO se consume (rollback)")
 # consumimos el nonce PRIMERO de forma independiente; luego marcar_usada debe fallar
 # y NO setear el flag usada (porque la transacción atómica revierte todo).
 m_atom = mem()
-ka, _ = GA.declarar_necesidad(m_atom, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
-fa, _ea, na = firmar_como_humano(ka, "openfoam", ART, ttl_seg=3600)
+ka, _ = GA.declare_need(m_atom, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
+fa, _ea, na = sign_como_human(ka, "openfoam", ART, ttl_seg=3600)
 ak_atom, _ = GA.autorizar(m_atom, ka, "openfoam", ART, fa, nonce=na)
 # pre-quemamos el nonce (simula un replay de otra instancia)
 m_atom.consumir_nonce(na, "openfoam", GA.hash_accion("openfoam", ART))
@@ -171,8 +171,8 @@ check("3c. declara la necesidad abierta", bool(r.get("necesidad")), r.get("neces
 
 print("\n[4] con autorización, el conector SÍ corre (y consume el permiso)")
 m3 = mem()
-kn, _ = GA.declarar_necesidad(m3, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
-f3, _e3, n3 = firmar_como_humano(kn, "openfoam", ART, ttl_seg=3600)
+kn, _ = GA.declare_need(m3, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
+f3, _e3, n3 = sign_como_human(kn, "openfoam", ART, ttl_seg=3600)
 GA.autorizar(m3, kn, "openfoam", ART, f3, nonce=n3)
 r_ok = CNX.derivar("openfoam", ART, m=m3, objetivo_id="eva")
 check("4a. con permiso corre (ok=True)", r_ok.get("ok") is True, r_ok)
@@ -184,7 +184,7 @@ check("4c. segundo derive con la MISMA acción => bloqueado (permiso ya usado)",
       r_replay.get("bloqueado") is True, r_replay)
 check("4d. replay no ejecuta (ok=False)", r_replay.get("ok") is False, r_replay)
 check("4e. el permiso queda consumido (no reutilizable)",
-      GA.autorizacion_vigente(m3, "openfoam", ART) is None)
+      GA.current_authorization(m3, "openfoam", ART) is None)
 
 print("\n[5] clase 0 (puro, ngspice) corre SIN autorización")
 m4 = mem()
@@ -193,8 +193,8 @@ check("5a. ngspice (riesgo 0) no exige autorización", r_puro.get("bloqueado") i
 
 print("\n[6] necesidades_abiertas vincula por value.id_objetivo (no por key uuid)")
 m5 = mem()
-k1, _ = GA.declarar_necesidad(m5, "eva", "openfoam", "simular", GA.RIESGO_EXTERNO)
-k2, _ = GA.declarar_necesidad(m5, "otro_obj", "ngspice", "simular", GA.RIESGO_EXTERNO)
+k1, _ = GA.declare_need(m5, "eva", "openfoam", "simular", GA.RISK_EXTERNO)
+k2, _ = GA.declare_need(m5, "otro_obj", "ngspice", "simular", GA.RISK_EXTERNO)
 n_eva = GA.necesidades_abiertas(m5, "eva")
 check("6a. necesidades de 'eva' = 1", len(n_eva) == 1, n_eva)
 check("6b. la de 'eva' es la key declarada", bool(n_eva) and n_eva[0]["key"] == k1, n_eva)
@@ -202,5 +202,5 @@ check("6c. necesidades de 'otro_obj' = 1", len(GA.necesidades_abiertas(m5, "otro
 check("6d. todas = 2", len(GA.necesidades_abiertas(m5)) == 2)
 check("6e. objetivo inexistente = 0", len(GA.necesidades_abiertas(m5, "nadie")) == 0)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

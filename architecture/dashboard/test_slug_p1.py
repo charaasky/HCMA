@@ -20,7 +20,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite, _norm_slug, _norm_slug_legacy  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite, _norm_slug, _norm_slug_legacy  # noqa: E402
 import router_skills as RS  # noqa: E402
 import memory_context as MC  # noqa: E402
 import monitor_facade as MF  # noqa: E402
@@ -38,7 +38,7 @@ def main():
     def check(nombre, cond, detalle=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     # 1) alias surface Unicode: no colapsa mixto a 'pdf'
     check("alias: PDF 合并 != PDF 拆分", _norm_slug("PDF 合并") != _norm_slug("PDF 拆分"),
@@ -48,7 +48,7 @@ def main():
 
     # 2) fallback legacy en lectura
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
     m.write("alias:que", "perra", fuente="usuario", verified=True, meta={"tipo": "alias", "target": "perra"})
     check("alias: lectura legacy (qué -> que)", m.alias_target("qué") == ("perra", "verified"),
           f"{m.alias_target('qué')!r}")
@@ -67,14 +67,14 @@ def main():
     check("skill:skill en cuarentena", "skill" not in ids and "control_tv" in ids, f"ids={ids}")
 
     # 5) metadatos de slug
-    fachada = MF.MonitorFachada(m)
-    r = fachada.pedir({"tipo": "crear_skill", "contexto": "control de tv"})
+    fachada = MF.MonitorFacade(m)
+    r = fachada.request({"tipo": "crear_skill", "contexto": "control de tv"})
     fact = m.current_raw("skill:control_de_tv")
     check("slug_algo persistido", fact is not None and fact["meta"].get("slug_algo") == 2,
           f"meta={fact and fact['meta']}")
     check("slug_origen legacy", fact is not None and fact["meta"].get("slug_origen") == "legacy",
           f"meta={fact and fact['meta']}")
-    r2 = fachada.pedir({"tipo": "crear_skill", "contexto": "帮我设计电视遥控器"})
+    r2 = fachada.request({"tipo": "crear_skill", "contexto": "帮我设计电视遥控器"})
     fact2 = m.current_raw("skill:" + r2["skill_id"])
     check("slug_origen hash", fact2 is not None and fact2["meta"].get("slug_origen") == "hash",
           f"meta={fact2 and fact2['meta']}")

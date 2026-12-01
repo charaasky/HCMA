@@ -39,14 +39,14 @@ HTTP = {
 }
 
 
-def test_normalizar_intent():
+def test_normalize_intent():
     """normalizar_intent devuelve el intent canónico (query=[] agregado si falta)."""
     crudo = dict(HTTP, query=None)  # sin query => debe normalizar a []
     n = RF.normalizar_intent(crudo)
     check("normaliza http (query omitido -> [])", n["query"] == [])
 
 
-def test_render_dominio_destacado_y_query():
+def test_render_domain_destacado_y_query():
     """El render destaca el dominio registrable y muestra la query completa."""
     txt = RF.render_intent(HTTP)
     check("destaca dominio registrable", "DOMINIO REGISTRABLE" in txt)
@@ -90,11 +90,11 @@ def test_render_ceremonia_incluye_need_y_tool():
 
 
 if __name__ == "__main__":
-    test_normalizar_intent()
-    test_render_dominio_destacado_y_query()
+    test_normalize_intent()
+    test_render_domain_destacado_y_query()
     test_render_sin_truncar()
     test_render_escapa_control()
     test_render_rechaza_campo_descriptivo()
     test_render_ceremonia_incluye_need_y_tool()
-    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

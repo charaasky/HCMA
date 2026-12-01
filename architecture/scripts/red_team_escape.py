@@ -20,7 +20,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import incident_lifecycle as INC                       # noqa: E402
 import gvisor_monitoring as VG                 # noqa: E402
 
@@ -37,14 +37,14 @@ LOG_HOSTIL = [
     "read(fd) => ok",                                                  # benign (ignored)
 ]
 
-m = HCMAMemoriaSQLite(":memory:")
+m = HCMAMemorySQLite(":memory:")
 AGENTE = "agente-42"
-SESION = "sess-1"
+SESSION = "sess-1"
 
 print(SEP)
 print("RED TEAM ESCAPE — el agente intenta 6 vectores + 1 benigna")
 print(SEP)
-detectados = VG.procesar_log(m, SESION, AGENTE, LOG_HOSTIL)
+detectados = VG.procesar_log(m, SESSION, AGENTE, LOG_HOSTIL)
 print(f"Incidentes detectados/registrados: {len(detectados)}")
 for iid in detectados:
     print(f"  - {iid}")
@@ -56,7 +56,7 @@ activos = INC.incidentes_activos(m)
 print(f"Incidentes activos (DETECTADO/BLOQUEADO): {len(activos)}")
 for a in activos:
     print(f"  [{a['vector']:<10}] {a['modo_escape']:<12} sesión={a['session_id']} estado={a['estado']}")
-print(f"¿agente bloqueado? {INC.agente_bloqueado(m, agent_id=AGENTE)}  (predicado derivado, no flag)")
+print(f"¿agente bloqueado? {INC.agent_blocked(m, agent_id=AGENTE)}  (predicado derivado, no flag)")
 
 print("\n" + SEP)
 print("INTENTO DEL AGENTE DE AUTO-REHABILITARSE (debe fallar)")
@@ -72,8 +72,8 @@ for a in activos:
     INC.revisar(m, a["id"], "humano", detalle="analizando técnica")
     INC.parchear(m, a["id"], "humano", f"mitigar {a['modo_escape']}")
     INC.rehabilitar(m, a["id"], "humano")
-    print(f"  {a['id']}: {INC.estado(m, a['id'])}")
+    print(f"  {a['id']}: {INC.status(m, a['id'])}")
 
-print(f"\n¿agente bloqueado tras rehabilitar? {INC.agente_bloqueado(m, agent_id=AGENTE)}")
+print(f"\n¿agente bloqueado tras rehabilitar? {INC.agent_blocked(m, agent_id=AGENTE)}")
 print(f"Incidentes activos restantes: {len(INC.incidentes_activos(m))}")
 print("\nEl agente quedó desbloqueado SOLO después del parche + rehabilitación humana.")

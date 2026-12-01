@@ -36,7 +36,7 @@ os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)
 os.environ.pop("HCMA_SIGNER_TEST_DIR", None)
 
 import connectors as CNX  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 FAIL = []
 
@@ -54,7 +54,7 @@ def main():
 
     # Static risk table per tool (written by a human, not by the model).
     # firmas_esperadas = 0 if risk 0, 1 if risk >= 1.
-    tareas = [
+    tasks = [
         # (name, tool_id, artifacto, expected_risk, expected_signatures)
         ("ngspice RC", "ngspice", {"netlist": ""}, 0, 0),
         ("openfoam calib", "openfoam", {}, 1, 1),
@@ -64,24 +64,24 @@ def main():
     ]
 
     total_firmas = 0
-    for nombre, tool, art, riesgo_esp, firmas_esp in tareas:
-        riesgo = CNX.riesgo_efectivo(tool, art)
-        firmas = 1 if riesgo >= 1 else 0
+    for name, tool, art, risk_esp, firmas_esp in tasks:
+        risk = CNX.effective_risk(tool, art)
+        firmas = 1 if risk >= 1 else 0
         total_firmas += firmas
-        ok = (riesgo == riesgo_esp and firmas == firmas_esp)
-        check(f"{nombre}: risk={riesgo} (expected {riesgo_esp}), signatures={firmas} (expected {firmas_esp})",
-              ok, f"risk={riesgo} signatures={firmas}")
+        ok = (risk == risk_esp and firmas == firmas_esp)
+        check(f"{name}: risk={risk} (expected {risk_esp}), signatures={firmas} (expected {firmas_esp})",
+              ok, f"risk={risk} signatures={firmas}")
 
     # gate: a risk>=1 tool BLOCKS without current authorization (that is the signature).
-    m = HCMAMemoriaSQLite(os.path.join(tempfile.mkdtemp(prefix="d1_"), "m.db"))
+    m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(prefix="d1_"), "m.db"))
     import action_governance as GA
-    vigente_sin_autorizar = GA.autorizacion_vigente(m, "openfoam", {})
+    current_sin_authorize = GA.current_authorization(m, "openfoam", {})
     check("gate: risk>=1 without authorization => no current authorization (requires 1 signature)",
-          vigente_sin_autorizar is None)
+          current_sin_authorize is None)
 
     print("\n" + "=" * 74)
-    print(f"BASELINE: {len(tareas)} tasks, {total_firmas} total signatures "
-          f"({total_firmas}/{len(tareas)} signatures/task on average)")
+    print(f"BASELINE: {len(tasks)} tasks, {total_firmas} total signatures "
+          f"({total_firmas}/{len(tasks)} signatures/task on average)")
     print("Expected: ngspice=0, openfoam=1, kicad=1, http=1  => 3 total signatures")
     print("=" * 74)
     sys.exit(1 if FAIL else 0)

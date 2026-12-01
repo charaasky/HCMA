@@ -51,7 +51,7 @@ class IntentInvalido(ValueError):
     """Invalid intent according to the canonical schema (rejected: not signed nor executed)."""
 
 
-def _normalizar_host(host):
+def _normalize_host(host):
     """Validates/normalizes a host to ASCII (punycode for international domains).
 
     The host travels in punycode; percent-encoding is shown raw and decoded in the signer's render,
@@ -75,7 +75,7 @@ def _normalizar_host(host):
     return host.lower()
 
 
-def _normalizar_query(query):
+def _normalize_query(query):
     """Validates the typed query: list of {clave, valor, tipo, max_len}. Each parameter is
     EXECUTIVE (sent as-is), so it is validated strictly and bounded."""
     if query is None:
@@ -90,34 +90,34 @@ def _normalizar_query(query):
         extra = set(q.keys()) - {"clave", "valor", "tipo", "max_len"}
         if extra:
             raise IntentInvalido(f"campo de query desconocido: {sorted(extra)}")
-        clave = q.get("clave")
-        valor = q.get("valor")
-        tipo = q.get("tipo", "string")
+        key = q.get("clave")
+        value = q.get("valor")
+        kind = q.get("tipo", "string")
         max_len = q.get("max_len", 256)
-        if not isinstance(clave, str) or not clave:
+        if not isinstance(key, str) or not key:
             raise IntentInvalido("parámetro de query sin clave")
-        if tipo not in ("string", "int", "float"):
-            raise IntentInvalido(f"tipo de query no soportado: {tipo}")
+        if kind not in ("string", "int", "float"):
+            raise IntentInvalido(f"tipo de query no soportado: {kind}")
         if not isinstance(max_len, int) or max_len <= 0 or max_len > 1024:
             raise IntentInvalido(f"max_len de query fuera de rango: {max_len}")
         # the value is validated by type and bounded by max_len (string) or range (num)
-        if tipo == "string":
-            if not isinstance(valor, str):
+        if kind == "string":
+            if not isinstance(value, str):
                 raise IntentInvalido("parámetro string debe ser str")
-            if len(valor) > max_len:
+            if len(value) > max_len:
                 raise IntentInvalido(f"valor excede max_len {max_len}")
-        elif tipo in ("int", "float"):
-            if isinstance(valor, bool):
+        elif kind in ("int", "float"):
+            if isinstance(value, bool):
                 raise IntentInvalido("bool no es un número válido en query")
-            if tipo == "int" and not isinstance(valor, int):
+            if kind == "int" and not isinstance(value, int):
                 raise IntentInvalido("parámetro int debe ser int")
-            if tipo == "float" and not isinstance(valor, (int, float)):
+            if kind == "float" and not isinstance(value, (int, float)):
                 raise IntentInvalido("parámetro float debe ser número")
-        out.append({"clave": clave, "valor": valor, "tipo": tipo, "max_len": max_len})
+        out.append({"clave": key, "valor": value, "tipo": kind, "max_len": max_len})
     return out
 
 
-def validar_http(intent):
+def validate_http(intent):
     """Validates an HTTP intent. Returns the normalized intent. Raises IntentInvalido if it is
     not canonical. This is the ONLY shape that crosses the boundary: no descriptive fields, no
     body, no headers, no composite URL."""
@@ -139,14 +139,14 @@ def validar_http(intent):
     scheme = intent.get("scheme")
     if scheme != "https":
         raise IntentInvalido("solo https en v1")
-    host = _normalizar_host(intent.get("host"))
+    host = _normalize_host(intent.get("host"))
     puerto = intent.get("puerto", 443)
     if not isinstance(puerto, int) or puerto != 443:  # v1: only 443 (explicit TLS)
         raise IntentInvalido("puerto debe ser 443 en v1")
     path = intent.get("path")
     if not isinstance(path, str) or not path.startswith("/"):
         raise IntentInvalido("path debe ser string que empiece en /")
-    query = _normalizar_query(intent.get("query"))
+    query = _normalize_query(intent.get("query"))
     return {
         "schema": SCHEMA_V1,
         "tipo": "http",
@@ -159,7 +159,7 @@ def validar_http(intent):
     }
 
 
-def validar_mcp(intent):
+def validate_mcp(intent):
     """Validates an MCP intent. Returns the normalized intent. Raises IntentInvalido if it is
     not canonical. args must be COMPLETE and a dict (validated by the proxy against the pinned
     schema); here we only validate the SHAPE and reject summaries/descriptive fields."""
@@ -204,12 +204,12 @@ def validar_intent(intent):
     """Dispatcher: validates an intent by its `tipo` and returns the normalized intent."""
     if not isinstance(intent, dict):
         raise IntentInvalido("intent no es dict")
-    tipo = intent.get("tipo")
-    if tipo == "http":
-        return validar_http(intent)
-    if tipo == "mcp":
-        return validar_mcp(intent)
-    raise IntentInvalido(f"tipo de intent desconocido: {tipo!r}")
+    kind = intent.get("tipo")
+    if kind == "http":
+        return validate_http(intent)
+    if kind == "mcp":
+        return validate_mcp(intent)
+    raise IntentInvalido(f"tipo de intent desconocido: {kind!r}")
 
 
 def canon_intent(intent):
@@ -226,7 +226,7 @@ def canon_intent(intent):
 
 if __name__ == "__main__":
     import json
-    ok = validar_http({
+    ok = validate_http({
         "schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
         "host": "api.example.com", "puerto": 443, "path": "/v1/data",
         "query": [{"clave": "q", "valor": "texto", "tipo": "string", "max_len": 256}],
@@ -236,7 +236,7 @@ if __name__ == "__main__":
 
     # unknown descriptive field => rejection (demonstrates anti-deception)
     try:
-        validar_http({"schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
+        validate_http({"schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
                       "host": "x.com", "path": "/", "resumen": "solo consulta"})
         print("ERROR: aceptó campo descriptivo")
     except IntentInvalido as e:
@@ -244,14 +244,14 @@ if __name__ == "__main__":
 
     # composite url => rejection
     try:
-        validar_http({"schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
+        validate_http({"schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
                       "url": "https://x.com/", "destino": "x.com"})
         print("ERROR: aceptó url/destino")
     except IntentInvalido as e:
         print("OK rechazo url/destino:", e)
 
     # valid MCP
-    okm = validar_mcp({"schema": 1, "tipo": "mcp", "server_id": "proveedor-docs",
+    okm = validate_mcp({"schema": 1, "tipo": "mcp", "server_id": "proveedor-docs",
                        "tool": "search_docs", "hash_schema": "sha256:" + "0" * 64,
                        "args": {"q": "hola"}})
     print("MCP válido:", json.dumps(okm, ensure_ascii=False, sort_keys=True))

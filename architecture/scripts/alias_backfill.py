@@ -30,7 +30,7 @@ _RE_DE = re.compile(
 _RE_ES_ENTIDAD = re.compile(r"^(.+):es_(.+)$")
 
 
-def _valor(raw):
+def _value(raw):
     """Decodes the raw value (JSON) into a Python value (primitive string)."""
     try:
         v = json.loads(raw) if isinstance(raw, str) else raw
@@ -48,7 +48,7 @@ def detectar_aliases_legacy(m):
     for r in m.conn.execute(
             "SELECT key, value FROM facts WHERE authority=1 AND stale=0").fetchall():
         key = r["key"] or ""
-        val = _valor(r["value"]).strip()
+        val = _value(r["value"]).strip()
         v = val.lower()
 
         # form 4: S:es_E = 'sí' (e.g. 'guiya:es_perra' = 'sí')
@@ -175,7 +175,7 @@ def retirar_legacy(m, surfaces, dry_run=False):
     return afectados
 
 
-def detectar_alias_por_nombre(m):
+def detectar_alias_por_name(m):
     """Fable P2: facts `E:nombre = V` (verified, a single word) are alias:<v> -> E candidates.
 
     Returns [{'surface','target','origen'}] for human confirmation (does NOT auto-create)."""
@@ -184,7 +184,7 @@ def detectar_alias_por_nombre(m):
             "SELECT key, value FROM facts WHERE key LIKE '%:nombre' AND authority=1 AND stale=0"
     ).fetchall():
         e = _norm_slug(r["key"].rsplit(":nombre", 1)[0])
-        v = _valor(r["value"]).strip()
+        v = _value(r["value"]).strip()
         s = _norm_slug(v)
         # P1.4: sentinels ('desconocido', 'no sé', ...) are NOT names nor alias surfaces.
         if e and s and v.isalpha() and not _es_centinela(v):
@@ -192,7 +192,7 @@ def detectar_alias_por_nombre(m):
     return out
 
 
-def validar_invariantes_alias(m):
+def validate_invariantes_alias(m):
     """Fable P1.2: returns the list of alias invariant violations.
 
     I1: every detected legacy surface has its alias:<S> edge.
@@ -219,7 +219,7 @@ def validar_invariantes_alias(m):
         if vivos:
             violaciones.append({"invariante": "I2", "surface": s,
                                 "detalle": f"existe alias:{s} y hay {vivos} claves {s}/{s}:* vivas"})
-        t = _valor(r["value"])
+        t = _value(r["value"])
         if not m.conn.execute(
                 "SELECT COUNT(*) FROM facts WHERE key LIKE ? AND authority=1 AND stale=0",
                 (t + ":%",)).fetchone()[0]:

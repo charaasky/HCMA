@@ -43,7 +43,7 @@ def registrar_error(componente, error, contexto="", ledger=None, nivel="error"):
         pass
 
 
-def leer_errores(ledger=None, limit=100):
+def read_errores(ledger=None, limit=100):
     """Últimas `limit` líneas del ledger, como lista de dicts (más recientes al final)."""
     path = _ledger_path(ledger)
     if not path or not os.path.exists(path):

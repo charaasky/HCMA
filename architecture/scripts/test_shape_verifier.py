@@ -43,7 +43,7 @@ netlist_ok = {
 }
 
 print("=== [1] netlist válido aprueba ===")
-v = VF.verificar_forma(netlist_ok)
+v = VF.verify_forma(netlist_ok)
 check("1a. aprueba True", v["aprueba"] is True, str(v["defectos"]))
 
 print("=== [2] símbolo no resuelto => defecto (fidelidad) ===")
@@ -56,7 +56,7 @@ netlist_mal = {
     ],
     "conexiones": [],
 }
-v = VF.verificar_forma(netlist_mal)
+v = VF.verify_forma(netlist_mal)
 check("2a. aprueba False", v["aprueba"] is False)
 check("2b. defecto menciona símbolo no resuelto",
       any("símbolo NO resuelto" in d for d in v["defectos"]))
@@ -70,13 +70,13 @@ netlist_pin = {
         {"de": {"ref": "R1", "pin": 1}, "a": {"ref": "R1", "pin": 99}},  # pin 99 no existe
     ],
 }
-v = VF.verificar_forma(netlist_pin)
+v = VF.verify_forma(netlist_pin)
 check("3a. aprueba False", v["aprueba"] is False)
 check("3b. defecto menciona pin inexistente",
       any("pin inexistente" in d for d in v["defectos"]))
 
 print("=== [4] asimetría: nunca dice 'útil', solo 'sin defectos' ===")
-v = VF.verificar_forma(netlist_ok)
+v = VF.verify_forma(netlist_ok)
 check("4a. no hay clave 'util' en el veredicto", "util" not in v and "útil" not in v)
 check("4b. solo tiene aprueba/defectos/reporte", set(v.keys()) <= {"aprueba", "defectos", "reporte"})
 
@@ -91,14 +91,14 @@ netlist_grande = {
     ],
     "conexiones": [],
 }
-v = VF.verificar_forma(netlist_grande)
+v = VF.verify_forma(netlist_grande)
 check("5a. layout generoso no desborda con 8 componentes y nombres largos",
       v["aprueba"] is True, str(v["defectos"][:2]))
 
 print("=== [6] font_size por debajo del umbral => defecto ===")
-v2 = VF.verificar_forma(netlist_ok, umbral={"font_size_minimo": 999.0})
+v2 = VF.verify_forma(netlist_ok, umbral={"font_size_minimo": 999.0})
 check("6a. umbral de font mínimo exagerado => defecto", v2["aprueba"] is False)
 check("6b. defecto menciona font_size", any("font_size" in d for d in v2["defectos"]))
 
-print("\nRESULTADO:", len(FAIL), "FAIL")
+print("\nRESULT:", len(FAIL), "FAIL")
 sys.exit(1 if FAIL else 0)

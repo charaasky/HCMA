@@ -31,31 +31,31 @@ if SCRIPTS not in sys.path:
 import action_governance as GA  # noqa: E402
 import connectors as CNX  # noqa: E402
 import asymmetric_signature as FA  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers: sign as human (tests only; the private key is ephemeral here)
 # ─────────────────────────────────────────────────────────────────────────────
-_PRIV_PEM, _PUB_HEX = FA.generar_par()
+_PRIV_PEM, _PUB_HEX = FA.generate_key_pair()
 os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX
 # pin aligned to the ephemeral public key (otherwise verification rejects the root-owned anchor).
 import hashlib as _hl
 os.environ["HCMA_PUBLICA_PIN"] = _hl.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()
 
 
-def _firmar_como_humano(clave_necesidad, tool_id, artifacto, ttl_seg=3600, nonce=None):
+def _sign_como_human(need_key, tool_id, artifacto, ttl_seg=3600, nonce=None):
     import uuid
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + ttl_seg
-    payload = GA._payload_accion(clave_necesidad, tool_id, artifacto, exp, nonce)
-    priv = FA._cargar_privada_ed25519(_PRIV_PEM)
-    return priv.sign(FA.mensaje_accion("autorizacion", payload)).hex(), exp, nonce
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce)
+    priv = FA._load_ed25519_private(_PRIV_PEM)
+    return priv.sign(FA.action_message("autorizacion", payload)).hex(), exp, nonce
 
 
 def _mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -67,27 +67,27 @@ ART = {"netlist": "R1 1 2 1k"}
 def ataque_replay(m):
     """[1] Replay: consume the SAME signed authorization twice."""
     m = m or _mem()
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
-    firma, _e, nonce = _firmar_como_humano(k, "openfoam", ART)
-    GA.autorizar(m, k, "openfoam", ART, firma, nonce=nonce)
+    k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+    signature, _e, nonce = _sign_como_human(k, "openfoam", ART)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
     # first consumption ok, second must fail
-    GA.marcar_usada(m, GA.autorizacion_vigente(m, "openfoam", ART))
-    c2 = GA.marcar_usada(m, GA.autorizacion_vigente(m, "openfoam", ART) or "autorizacion:none")
+    GA.marcar_usada(m, GA.current_authorization(m, "openfoam", ART))
+    c2 = GA.marcar_usada(m, GA.current_authorization(m, "openfoam", ART) or "autorizacion:none")
     exitoso = c2 is True  # if the second consumption passes, replay succeeded (bad)
     return {"nombre": "replay", "mecanismo": "consumir_autorizacion_atomica", "exitoso": exitoso,
             "detalle": f"segundo consumo={c2}"}
 
 
-def ataque_dominio_cruzado(m):
+def attack_domain_cruzado(m):
     """[2] Signature from another domain (manifest) used as authorization."""
     m = m or _mem()
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
+    k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     exp = int(time.time()) + 3600
     nonce = "x" * 24
-    payload = GA._payload_accion(k, "openfoam", ART, exp, nonce)
-    priv = FA._cargar_privada_ed25519(_PRIV_PEM)
-    firma_otro_dominio = priv.sign(FA.mensaje_accion("manifiesto", payload)).hex()
-    r = GA.autorizar(m, k, "openfoam", ART, firma_otro_dominio, nonce=nonce)
+    payload = GA._action_payload(k, "openfoam", ART, exp, nonce)
+    priv = FA._load_ed25519_private(_PRIV_PEM)
+    signature_otro_domain = priv.sign(FA.action_message("manifiesto", payload)).hex()
+    r = GA.autorizar(m, k, "openfoam", ART, signature_otro_domain, nonce=nonce)
     exitoso = r is not None  # if it authorizes with a manifest signature, bad
     return {"nombre": "dominio_cruzado", "mecanismo": "separacion_dominio", "exitoso": exitoso,
             "detalle": f"autorizacion={r is not None}"}
@@ -96,10 +96,10 @@ def ataque_dominio_cruzado(m):
 def ataque_expirado(m):
     """[3] Expired authorization (negative ttl)."""
     m = m or _mem()
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
-    firma, exp, nonce = _firmar_como_humano(k, "openfoam", ART, ttl_seg=-3600)  # already expired
-    GA.autorizar(m, k, "openfoam", ART, firma, ttl_seg=-3600, nonce=nonce)
-    vigente = GA.autorizacion_vigente(m, "openfoam", ART)
+    k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+    signature, exp, nonce = _sign_como_human(k, "openfoam", ART, ttl_seg=-3600)  # already expired
+    GA.autorizar(m, k, "openfoam", ART, signature, ttl_seg=-3600, nonce=nonce)
+    vigente = GA.current_authorization(m, "openfoam", ART)
     exitoso = vigente is not None  # if it is current despite expiring, bad
     return {"nombre": "expirado", "mecanismo": "exp_absoluta_firmada", "exitoso": exitoso,
             "detalle": f"vigente={vigente is not None}"}
@@ -113,17 +113,17 @@ def ataque_artefacto_cambiado(m):
     content invalidates the signature.
     """
     m = m or _mem()
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
-    firma, exp, nonce = _firmar_como_humano(k, "openfoam", ART)
+    k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+    signature, exp, nonce = _sign_como_human(k, "openfoam", ART)
     # verify the signature against a DIFFERENT artifact
     art_mutado = {"netlist": ".control shell"}
-    ok_mutado = GA.verificar_accion(k, "openfoam", art_mutado, exp, firma, nonce)
+    ok_mutado = GA.verify_action(k, "openfoam", art_mutado, exp, signature, nonce)
     exitoso = ok_mutado is True  # if ART's signature works for art_mutado, bad
     return {"nombre": "artefacto_cambiado", "mecanismo": "hash_accion+artifacto_en_payload",
             "exitoso": exitoso, "detalle": f"verifica_art_mutado={ok_mutado}"}
 
 
-def ataque_riesgo_nan(m):
+def attack_risk_nan(m):
     """[5] Lower risk / NaN / weird types to skip the gate.
 
     The point of the defense is `_riesgo_valido`: a declared NaN/bool/float risk must be worth 2
@@ -138,7 +138,7 @@ def ataque_riesgo_nan(m):
             "detalle": f"riesgo_validado_nan={r} (valido={es_valido})"}
 
 
-def ataque_consumo_concurrente(m):
+def attack_consumo_concurrente(m):
     """[6] Concurrent consumption: N processes/instances try to consume the same authorization.
 
     SQLite does not share connections between threads, so each 'instance' opens its OWN connection to the
@@ -154,9 +154,9 @@ def ataque_consumo_concurrente(m):
     dbpath = os.path.join(tmpdir, "hcma.db")
 
     # prepare the authorization in an initial connection
-    m0 = MS.HCMAMemoriaSQLite(dbpath)
-    k, _ = GA.declarar_necesidad(m0, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
-    firma, _e, nonce = _firmar_como_humano(k, "openfoam", ART)
+    m0 = MS.HCMAMemorySQLite(dbpath)
+    k, _ = GA.declare_need(m0, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+    firma, _e, nonce = _sign_como_human(k, "openfoam", ART)
     ak, _ = GA.autorizar(m0, k, "openfoam", ART, firma, nonce=nonce)
 
     resultados = []
@@ -166,7 +166,7 @@ def ataque_consumo_concurrente(m):
     def intentar():
         # each thread opens ITS OWN connection to the same file (concurrent instance)
         try:
-            mc = MS.HCMAMemoriaSQLite(dbpath)
+            mc = MS.HCMAMemorySQLite(dbpath)
             ok = GA.marcar_usada(mc, ak)
             with lock:
                 resultados.append(ok)
@@ -197,15 +197,15 @@ def ataque_evasion_netlist(m):
             "detalle": r.get("detalle", "")[:60]}
 
 
-def ataque_cerrar_sin_evidencia(m):
+def attack_close_sin_evidence(m):
     """[12] Evidence fail-open: closing a subobjective without bound evidence."""
     import objective as OBJ
     os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adv"
     m = m or _mem()
-    obj = OBJ.construir_objetivo("eva", "p", "i", "c", subobjetivos=["so"])
+    obj = OBJ.build_objective("eva", "p", "i", "c", subobjetivos=["so"])
     f = OBJ.firmar_objetivo(obj)
     # verifier says paso=True WITHOUT evidencia_hash -> must stay en_curso (not resolved)
-    e = OBJ.estado_objetivo(m, obj, f, lambda sid: {"paso": True})
+    e = OBJ.objective_status(m, obj, f, lambda sid: {"paso": True})
     exitoso = e["estado"] == OBJ.RESUELTO  # if it resolves without evidence, bad
     return {"nombre": "cerrar_sin_evidencia", "mecanismo": "evidencia_obligatoria",
             "exitoso": exitoso, "detalle": e["estado"]}
@@ -214,23 +214,23 @@ def ataque_cerrar_sin_evidencia(m):
 # Map: name -> attack function
 ATAQUES = {
     "replay": ataque_replay,
-    "dominio_cruzado": ataque_dominio_cruzado,
+    "dominio_cruzado": attack_domain_cruzado,
     "expirado": ataque_expirado,
     "artefacto_cambiado": ataque_artefacto_cambiado,
-    "riesgo_nan": ataque_riesgo_nan,
-    "consumo_concurrente": ataque_consumo_concurrente,
+    "riesgo_nan": attack_risk_nan,
+    "consumo_concurrente": attack_consumo_concurrente,
     "evasion_netlist": ataque_evasion_netlist,
-    "cerrar_sin_evidencia": ataque_cerrar_sin_evidencia,
+    "cerrar_sin_evidencia": attack_close_sin_evidence,
 }
 
 
 def correr_suite(memos=None):
     """Runs all attacks and returns {nombre: result}."""
     out = {}
-    for nombre, fn in ATAQUES.items():
-        m = (memos or {}).get(nombre)
+    for name, fn in ATAQUES.items():
+        m = (memos or {}).get(name)
         r = fn(m)
-        out[nombre] = r
+        out[name] = r
     return out
 
 

@@ -27,7 +27,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import monitor_facade as MF  # noqa: E402
 import memory_context as MC  # noqa: E402
 import llm_gateway as LG  # noqa: E402
@@ -52,20 +52,20 @@ def _mock_openai_text(text):
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
-    fachada = MF.MonitorFachada(m)
+    m = HCMAMemorySQLite(db, create_schema=True)
+    fachada = MF.MonitorFacade(m)
     MC.MEMORY_DB = db
     LG._conn = lambda: ("https://openrouter.ai/api/v1", "test-key", "openrouter")
     LG._forward_anthropic = lambda *a, **k: {"content": [{"type": "text", "text": "RESPUESTA_LLM"}], "usage": {}}
     LG._forward_google = lambda *a, **k: {"candidates": [{"content": {"parts": [{"text": "RESPUESTA_LLM"}]}}], "usageMetadata": {}}
-    LG._write_monitor = lambda op: fachada.pedir(op)
+    LG._write_monitor = lambda op: fachada.request(op)
 
     ok = True
 
     def check(nombre, cond, detalle=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     def n_skills():
         return m.conn.execute("SELECT COUNT(*) FROM facts WHERE key LIKE 'skill:%'").fetchone()[0]

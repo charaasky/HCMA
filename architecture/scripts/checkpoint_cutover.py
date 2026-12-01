@@ -47,14 +47,14 @@ def head_facts_log(conn):
     returns (None, n) and `cadena_ok=False`.
     """
     import sqlite3
-    filas = conn.execute(
+    rows = conn.execute(
         "SELECT version, key, unit, value, fuente, verified, hash_prev, hash "
         "FROM facts_log ORDER BY version ASC").fetchall()
-    n = len(filas)
+    n = len(rows)
     prev = ""
     head = None
     cadena_ok = True
-    for r in filas:
+    for r in rows:
         # recompute the entry hash to verify the chain (the sqlite_memory module uses its own
         # format; here we only verify that hash_prev chains, without re-deriving the exact
         # content — the chain is validated by comparing hash_prev with the previous head).
@@ -67,7 +67,7 @@ def head_facts_log(conn):
     return head, n, cadena_ok
 
 
-def calcular_checkpoint(store_path, nonces_path=None, epoca_vieja=None):
+def calculate_checkpoint(store_path, nonces_path=None, epoca_vieja=None):
     """Computes the pre-revocation checkpoint and returns it as a stable dict (to sign).
 
     - store_path: path of the store's SQLite (facts).
@@ -119,7 +119,7 @@ if __name__ == "__main__":
         "HCMA_STORE", os.path.join(SCRIPTS, "..", "data", "memoria.db"))
     nonces = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("HCMA_NONCE_LOG", "")
     epoca = int(sys.argv[3]) if len(sys.argv) > 3 else None
-    cp = calcular_checkpoint(store, nonces or None, epoca)
+    cp = calculate_checkpoint(store, nonces or None, epoca)
     print("CHECKPOINT (a firmar por el humano):")
     print(json.dumps(cp, indent=2, sort_keys=True, ensure_ascii=False))
     print("\ncanonical (para firmar):")

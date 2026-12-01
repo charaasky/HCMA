@@ -21,7 +21,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import capabilities as CAP  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -41,16 +41,16 @@ def check(name, cond, detail=""):
 print("=" * 74)
 print("[1] detección de disponibilidad")
 print("=" * 74)
-v_ngspice = CAP.verificar_herramienta("ngspice")
+v_ngspice = CAP.verify_tool("ngspice")
 check("1a. ngspice disponible (está en .deps)", v_ngspice["disponible"] is True,
       v_ngspice["detalle"])
 
-v_moldex = CAP.verificar_herramienta("moldex3d")
+v_moldex = CAP.verify_tool("moldex3d")
 check("1b. moldex3d NO disponible (software comercial sin licencia)",
       v_moldex["disponible"] is False, v_moldex["detalle"])
 
 print("\n[2] propuesta de herramienta faltante")
-p = CAP.proponer_herramienta_faltante(None, "moldex3d")
+p = CAP.propose_tool_faltante(None, "moldex3d")
 check("2a. marca falta=True", p["falta"] is True)
 check("2b. trae instrucción de instalación", bool(p.get("instalacion")), p.get("instalacion"))
 check("2c. trae alternativa", bool(p.get("alternativa")), p.get("alternativa"))
@@ -65,27 +65,27 @@ check("3b. NO incluye ngspice (disponible)", "ngspice" not in ids, ids)
 
 print("\n[3b] mapeo tipo de dominio -> herramienta (sin depender del LLM)")
 check("3b1. goma EVA -> openfoam (CFD de polimeros, disponible)",
-      "openfoam" in CAP.herramientas_para_pedido("fabricar goma EVA espumada"),
-      CAP.herramientas_para_pedido("fabricar goma EVA espumada"))
+      "openfoam" in CAP.tools_para_request("fabricar goma EVA espumada"),
+      CAP.tools_para_request("fabricar goma EVA espumada"))
 check("3b1b. openfoam disponible (instalado en .deps)",
-      CAP.verificar_herramienta("openfoam")["disponible"] is True,
-      CAP.verificar_herramienta("openfoam")["detalle"])
+      CAP.verify_tool("openfoam")["disponible"] is True,
+      CAP.verify_tool("openfoam")["detalle"])
 check("3b2. teclado PCB -> kicad",
-      "kicad" in CAP.herramientas_para_pedido("teclado mecanico PCB"),
-      CAP.herramientas_para_pedido("teclado mecanico PCB"))
+      "kicad" in CAP.tools_para_request("teclado mecanico PCB"),
+      CAP.tools_para_request("teclado mecanico PCB"))
 check("3b3. reloj electronico -> kicad",
-      "kicad" in CAP.herramientas_para_pedido("reloj digital electronico"),
-      CAP.herramientas_para_pedido("reloj digital electronico"))
+      "kicad" in CAP.tools_para_request("reloj digital electronico"),
+      CAP.tools_para_request("reloj digital electronico"))
 check("3b4. motor (sin match) -> vacio",
-      CAP.herramientas_para_pedido("motor electrico") == [],
-      CAP.herramientas_para_pedido("motor electrico"))
+      CAP.tools_para_request("motor electrico") == [],
+      CAP.tools_para_request("motor electrico"))
 
 print("\n[4] registro en HCMA como hecho derivado (calculadora)")
-m = HCMAMemoriaSQLite(":memory:")
-key, version, v = CAP.registrar_estado(m, "kicad")
+m = HCMAMemorySQLite(":memory:")
+key, version, v = CAP.register_status(m, "kicad")
 f = m.get_version(key, version)
 check("4a. tool:<id>:estado existe", f is not None, key)
 check("4b. fuente = calculadora (derivado, no raíz)", f["fuente"] == "calculadora", f["fuente"])
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

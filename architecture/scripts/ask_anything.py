@@ -9,7 +9,7 @@ Implements Fable's ask-anything cycle:
      `fuente:` (oracle by citation; the LLM NEVER signs it).
   3. PROPOSAL of a candidate: candidate domain `autor=modelo` with deduced formulas.
   4. HONESTY gate: the candidate stays `asumida`/unverified; to become a canonical
-     domain a HUMAN must ratify it (registrar_spec + registrar_fuente with author).
+     domain a HUMAN must ratify it (register_spec + registrar_fuente with author).
 
 This demonstrates 'if I don't know, I say so, I look up the datum, and I propose the domain as a draft':
 the 100-lumen LED luminaire is solved with P=Φ/η (a formula that does NOT change) using η from the
@@ -29,11 +29,11 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from prototype import DOMINIOS, busqueda_web  # noqa: E402
-from led_luminaire_domain import DOMINIO_LUMINARIA_LED, calcular, FUENTE_LED  # noqa: E402
+from led_luminaire_domain import DOMAIN_LUMINARIA_LED, calcular, SOURCE_LED  # noqa: E402
 import topology as T  # noqa: E402
 
 
-def resolver(pedido):
+def resolve(pedido):
     """Full flow. Returns a dict with the system's honest decision."""
     out = {"pedido": pedido}
 
@@ -54,7 +54,7 @@ def resolver(pedido):
     # In a real flow, the router would decide which datum is missing; here we make it explicit for
     # the LED luminaire: the datum is the efficacy (lm/W).
     if "luminaria" in pedido_norm or "led" in pedido_norm or "lumen" in pedido_norm:
-        fuente = FUENTE_LED
+        fuente = SOURCE_LED
         out["fuente_propuesta"] = fuente
     else:
         fuente = None
@@ -62,10 +62,10 @@ def resolver(pedido):
 
     # 3. PROPOSAL of a candidate (autor=modelo)
     if fuente is not None:
-        r = calcular(DOMINIO_LUMINARIA_LED["demo_inputs"],
+        r = calcular(DOMAIN_LUMINARIA_LED["demo_inputs"],
                      eficacia_lm_por_W=fuente["eficacia_lm_por_W"])
         out["candidata"] = {
-            "autor": DOMINIO_LUMINARIA_LED["autor"],  # 'modelo' -> not canonical
+            "autor": DOMAIN_LUMINARIA_LED["autor"],  # 'modelo' -> not canonical
             "resultado": r,
             "formulas": ["P = Φ/η", "I = P/V", "S_cable = I/J"],
         }
@@ -80,11 +80,11 @@ def resolver(pedido):
 
 
 def main():
-    pedido = "diseñame una luminaria LED de 100 lúmenes"
-    r = resolver(pedido)
+    request = "diseñame una luminaria LED de 100 lúmenes"
+    r = resolve(request)
 
     print("=" * 74)
-    print(f"PEDIDO: {pedido}")
+    print(f"PEDIDO: {request}")
     print("=" * 74)
     print(f"\n[1] Detección de hueco: {r['estado']}")
     if r["estado"] == "hueco_detectado":

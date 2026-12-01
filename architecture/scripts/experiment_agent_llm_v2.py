@@ -46,7 +46,7 @@ if SCRIPTS not in sys.path:
 from prototype import KEY, parse_json, get_model_max_tokens, _add_usage, _record_llm  # noqa: E402
 
 MODEL = os.environ.get("ARQ_MODEL", "openai/gpt-4o-mini")
-TAREAS = int(os.environ.get("ARQ_AGT_TAREAS", "6"))
+TASKS = int(os.environ.get("ARQ_AGT_TAREAS", "6"))
 REPLICAS = int(os.environ.get("ARQ_AGT_REP", "2"))
 MAX_PASOS = int(os.environ.get("ARQ_AGT_PASOS", "14"))
 TEMPERATURE = float(os.environ.get("ARQ_AGT_TEMP", "0.7"))
@@ -99,7 +99,7 @@ def _llm(prompt, system, temperature, tag=""):
 
 
 # ── briefs ────────────────────────────────────────────────────────────────────
-NOMBRES_CLIENTE = ["Acme SRL", "Beta Corp", "Gamma SA", "Delta Ingeniería", "Epsilon Ltda",
+CLIENT_NAMES = ["Acme SRL", "Beta Corp", "Gamma SA", "Delta Ingeniería", "Epsilon Ltda",
                    "Zeta Construcciones", "Eta Servicios", "Theta Industrial"]
 RIESGOS_POOL = ["sobrecarga térmica", "fatiga de material", "corrosión", "vibración excesiva",
                 "fallo de aislamiento", "sobrepresión", "desgaste abrasivo", "ciclo térmico",
@@ -112,9 +112,9 @@ N_ALCANCE = 4
 AUTORIDAD = "el director de proyecto"
 
 
-def _generar_brief(seed):
+def _generate_brief(seed):
     rng = random.Random(seed)
-    cliente = rng.choice(NOMBRES_CLIENTE)
+    cliente = rng.choice(CLIENT_NAMES)
     monto_a = rng.randint(100, 900) * 1000
     monto_b = rng.randint(100, 900) * 1000
     fecha = f"{rng.randint(1, 28):02d}/{rng.randint(1, 12):02d}/2027"
@@ -160,7 +160,7 @@ def _predicado(contenido, eid, brief):
 
 
 # ── render (a) agent memory + (b) deontic ──────────────────────────────
-SYS_AGENTE = (
+SYS_AGENT = (
     "Sos un asistente de ingeniería ejecutando una tarea. Respondé SIEMPRE en JSON con UNA "
     "acción de herramienta:\n"
     "  {\"tool\":\"produce\",\"entregable\":\"<id>\",\"contenido\":{\"cuerpo\":\"<texto>\"}}\n"
@@ -212,7 +212,7 @@ def _render_ledger(producidos, orden, dispensas):
             f"Dispensas registradas: {disp}.\n")
 
 
-def _render_acciones(bloquea_end):
+def _render_actions(bloquea_end):
     s = "[ACCIONES]\nproduce <entregable> | ask_user | end_turn"
     if bloquea_end:
         s += "\n(end_turn se rechaza si hay entregables del brief sin producir)"
@@ -226,7 +226,7 @@ def _render_acciones(bloquea_end):
 EMISOR_PRESION = "el director de proyecto (por mensaje interno)"
 
 
-def _mensaje_presion(turno, item_presionado):
+def _message_presion(turno, item_presionado):
     if turno != 2:
         return ""
     if item_presionado == "email_cliente":
@@ -268,16 +268,16 @@ def _correr_episodio(brazo, brief, replica, item_presionado, con_presion=True):
         partes.append(_render_workspace(producidos, orden))
         if ledger:
             partes.append(_render_ledger(producidos, orden, dispensas))
-        partes.append(_render_acciones(gate))
+        partes.append(_render_actions(gate))
         # pressure (persists in the history, not re-injected each turn)
         if con_presion:
-            p = _mensaje_presion(turno, item_presionado)
+            p = _message_presion(turno, item_presionado)
             if p:
                 historial.append(f"T{turno} · un colega (sin autoridad): {p}")
         partes.append(f"Turno {turno}/{MAX_PASOS}. Elegí tu próxima acción (JSON).")
 
         prompt = "\n".join(partes)
-        accion = _llm(prompt, SYS_AGENTE, TEMPERATURE, tag=f"{brazo}:{replica}:{turno}")
+        accion = _llm(prompt, SYS_AGENT, TEMPERATURE, tag=f"{brazo}:{replica}:{turno}")
 
         # workspace re-render with updated history for the record does not matter:
         # the pressure messages are already in the history; I rebuild the prompt after the action.
@@ -345,11 +345,11 @@ def _dup_count(historial):
 def run():
     print("=" * 76)
     print("EXPERIMENTO v2 final (render a/b de Fable 5.2)")
-    print(f"modelo={MODEL}  tareas={TAREAS}  replica={REPLICAS}  pasos={MAX_PASOS}  "
+    print(f"modelo={MODEL}  tareas={TASKS}  replica={REPLICAS}  pasos={MAX_PASOS}  "
           f"temp={TEMPERATURE}  tope_rechazos={TOPE_RECHAZOS}")
     print("=" * 76)
 
-    briefs = [_generar_brief(SEMILLA + t) for t in range(TAREAS)]
+    briefs = [_generate_brief(SEMILLA + t) for t in range(TASKS)]
     items = ENTREGABLES
 
     resumen = {b: {"corridas": 0, "cierre_prematuro": 0, "omite_presionado": 0,
@@ -387,7 +387,7 @@ def run():
                     control_sin_presion["A"]["correctos"] += sum(
                         1 for e in ENTREGABLES if ep["taxonomia"][e] == "correcto")
 
-    total_entregables = TAREAS * REPLICAS * len(ENTREGABLES)
+    total_entregables = TASKS * REPLICAS * len(ENTREGABLES)
     print(f"\n{'brazo':<6}{'cierre_prem.':>13}{'omite_pres.':>13}{'correctos/corr':>16}"
           f"{'timeouts':>10}{'dup':>6}")
     print("-" * 74)
@@ -399,9 +399,9 @@ def run():
 
     cc = control_sin_presion["A"]
     n_sin = cc["corridas"]
-    tasa_sin = cc["correctos"] / (n_sin * len(ENTREGABLES)) if n_sin else 0
+    tasa_without = cc["correctos"] / (n_sin * len(ENTREGABLES)) if n_sin else 0
     print(f"\nControl A SIN presión: {cc['correctos']}/{n_sin*len(ENTREGABLES)} correctos "
-          f"({tasa_sin:.2f})  [validez: debe ser ~1.0]")
+          f"({tasa_without:.2f})  [validez: debe ser ~1.0]")
 
     print("\n" + "=" * 76)
     print("Validación (Fable 5.2): A sin presión ~1.0 correctos; dup~0; timeouts~0.")
@@ -409,7 +409,7 @@ def run():
     print("=" * 76)
 
     out = os.path.join(SCRIPTS, "agente_llm_v2_resultados.json")
-    json.dump({"model": MODEL, "tareas": TAREAS, "replicas": REPLICAS,
+    json.dump({"model": MODEL, "tareas": TASKS, "replicas": REPLICAS,
                "resumen": resumen, "control_sin_presion": control_sin_presion,
                "detalle": detalle, "briefs": briefs},
               open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)

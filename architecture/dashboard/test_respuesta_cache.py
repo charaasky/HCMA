@@ -26,7 +26,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import monitor_facade as MF  # noqa: E402
 import hcma_respcache as RC  # noqa: E402
 import memory_context as MC  # noqa: E402
@@ -41,8 +41,8 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
-    fachada = MF.MonitorFachada(m)
+    m = HCMAMemorySQLite(db, create_schema=True)
+    fachada = MF.MonitorFacade(m)
     MC.MEMORY_DB = db
     # Aislar el gateway: no tocar el panel real ni la red.
     LG._conn = lambda: ("https://openrouter.ai/api/v1", "test-key", "openrouter")
@@ -55,12 +55,11 @@ def main():
     def check(nombre, cond, detalle=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     # 1) normalización + key determinista (NFKC preserva acentos: 'qué' != 'que')
     a = RC.normalize("¿Qué color era mi perra?")
     b = RC.normalize("¿QUÉ color   era mi perra!!")
-    check("legacy normalization name remains compatible", RC.normalizar("¿Qué color era mi perra?") == a)
     check("normalizar colapsa puntuación/case/espacios (preserva acentos)",
           a == b and a == "qué color era mi perra", f"a={a!r}")
     k1 = RC.key_for("admin", a)
@@ -101,7 +100,7 @@ def main():
     # 4) op del monitor: resp:* queda claimed 0/0, idempotente
     norm_q = RC.normalize("que es la entropia")
     key = RC.key_for("admin", norm_q)
-    r_op = fachada.pedir({"tipo": "escribir_respuesta", "key": key, "value": "la entropia mide el desorden",
+    r_op = fachada.request({"tipo": "escribir_respuesta", "key": key, "value": "la entropia mide el desorden",
                           "usuario": "admin", "modelo": "test-model", "ctx_fp": "fp1", "model_fp": "mfp1",
                           "ts": "2026-11-24T00:00:00Z", "derived_from": {}})
     fact = m.current_raw(key)
@@ -110,21 +109,20 @@ def main():
           and fact["fuente"].startswith("llm:") and fact["meta"].get("tipo") == "respuesta",
           f"ok={r_op.get('ok')} fuente={fact['fuente']} meta={fact['meta']}")
     filas = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key=?", (key,)).fetchone()[0]
-    r_op2 = fachada.pedir({"tipo": "escribir_respuesta", "key": key, "value": "la entropia mide el desorden",
+    r_op2 = fachada.request({"tipo": "escribir_respuesta", "key": key, "value": "la entropia mide el desorden",
                            "usuario": "admin", "modelo": "test-model", "ctx_fp": "fp1", "model_fp": "mfp1",
                            "ts": "2026-11-24T00:00:00Z", "derived_from": {}})
     filas2 = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key=?", (key,)).fetchone()[0]
     check("escribir_respuesta idempotente (mismo valor no reescribe)",
           r_op2.get("ok") and r_op2.get("version") == r_op.get("version") and filas2 == filas,
           f"v1={r_op.get('version')} v2={r_op2.get('version')} filas={filas}->{filas2}")
-    r_bad = fachada.pedir({"tipo": "escribir_respuesta", "key": key, "value": "x", "usuario": "admin",
+    r_bad = fachada.request({"tipo": "escribir_respuesta", "key": key, "value": "x", "usuario": "admin",
                            "modelo": "m", "ctx_fp": "", "model_fp": "", "ts": "",
                            "derived_from": {"resp:otro:x": 1}})
     check("escribir_respuesta rechaza derived_from que cite resp:*", r_bad.get("ok") is False)
 
     # 5) buscar(): hit con ctx_fp/model_fp, miss si difieren o stale
     hit = RC.lookup("admin", norm_q, m, "fp1", "mfp1")
-    check("legacy lookup name remains compatible", RC.buscar("admin", norm_q, m, "fp1", "mfp1") == hit)
     check("buscar hit", hit is not None and hit["value"] == "la entropia mide el desorden",
           f"hit={hit['value'] if hit else None}")
     check("buscar miss por ctx_fp", RC.lookup("admin", norm_q, m, "fp2", "mfp1") is None)
@@ -134,8 +132,8 @@ def main():
     # 6) exclusión de resp:* en recall
     m.write("resp:admin:zzz", "contenido con palabra perra", fuente="llm:test-model", verified=False,
             meta={"tipo": "respuesta", "ctx_fp": "", "model_fp": ""})
-    claims = m.buscar_claimed("palabra perra", top_k=10)
-    buscados = m.buscar("palabra perra", top_k=10)
+    claims = m.search_claimed("palabra perra", top_k=10)
+    buscados = m.search("palabra perra", top_k=10)
     check("resp:* excluido de buscar_claimed", all(f["key"] != "resp:admin:zzz" for f in claims))
     check("resp:* excluido de buscar", all(f["key"] != "resp:admin:zzz" for f in buscados))
 
@@ -153,7 +151,7 @@ def main():
     # 8) gateway: cache hit reutiliza (sin LLM). Query fresca para no chocar con la key de (4).
     q = "que es la gravedad"
     m_fp = RC.model_fp("openrouter", "test-model")
-    fachada.pedir({"tipo": "escribir_respuesta", "key": RC.key_for("admin", RC.normalize(q)),
+    fachada.request({"tipo": "escribir_respuesta", "key": RC.key_for("admin", RC.normalize(q)),
                    "value": "la gravedad es la curvatura del espaciotiempo", "usuario": "admin",
                    "modelo": "test-model", "ctx_fp": RC.ctx_fp([]), "model_fp": m_fp,
                    "ts": "2026-11-24T00:00:00Z", "derived_from": {}})

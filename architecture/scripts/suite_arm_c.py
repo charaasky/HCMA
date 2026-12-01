@@ -33,20 +33,20 @@ CASOS = [
 ]
 
 # provenance fields that each arm contributes (for the audit surface metric)
-CAMPOS_CONECTOR = {"hash_enunciado", "hash_prueba", "hash_contexto", "axiomas",
+FIELDS_CONNECTOR = {"hash_enunciado", "hash_prueba", "hash_contexto", "axiomas",
                    "toolchain", "sandbox", "recheck"}
-CAMPOS_PROCEDENCIA = {"run_id", "commit", "modelo", "seeds", "dataset_hash"}
+FIELDS_PROVENANCE = {"run_id", "commit", "modelo", "seeds", "dataset_hash"}
 
 
 def _campos_arm_b(obs):
-    return {k for k in CAMPOS_CONECTOR if k in obs} if isinstance(obs, dict) else set()
+    return {k for k in FIELDS_CONNECTOR if k in obs} if isinstance(obs, dict) else set()
 
 
 def _campos_arm_c(obs):
     obs = obs or {}
     campos = _campos_arm_b(obs)
     proc = obs.get("procedencia") or {}
-    campos |= {k for k in CAMPOS_PROCEDENCIA if k in proc}
+    campos |= {k for k in FIELDS_PROVENANCE if k in proc}
     return campos
 
 

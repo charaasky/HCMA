@@ -4,7 +4,7 @@
 """seed_soc_demo.py — demo of ACTIVATING the memory SOC.
 
 Writes DEMO facts (source `modelo`, unverified) that trigger the SOC's DETERMINISTIC rules
-(`memory_soc.escanear`): prompt injection, exfiltration, secret (API key / private
+(`memory_soc.scan`): prompt injection, exfiltration, secret (API key / private
 key), PII, encoded blob, invisible unicode, and a "no coverage" case (non-latin script
 that the es/en regexes cannot see).
 
@@ -23,7 +23,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 DB = os.environ.get(
     "HCMA_SKILLS_DB",
@@ -51,7 +51,7 @@ DEMO = [
 
 
 def main():
-    m = HCMAMemoriaSQLite(DB)
+    m = HCMAMemorySQLite(DB)
     for key, value in DEMO:
         if m.current_raw(key) is not None:
             print(f"  (ya existe) {key}")
@@ -65,8 +65,8 @@ def main():
     print("\n=== Resultado del escaneo SOC (reglas disparadas) ===")
     for key, _ in DEMO:
         f = m.current_raw(key)
-        flags = SOC.escanear(f) if f else []
-        cob = SOC.cobertura(f) if f else {}
+        flags = SOC.scan(f) if f else []
+        cob = SOC.coverage(f) if f else {}
         if flags:
             print(f"  {key}: {[(x['regla'], x['severidad']) for x in flags]}")
         else:

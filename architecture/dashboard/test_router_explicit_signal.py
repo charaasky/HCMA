@@ -18,7 +18,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import router_skills as RS  # noqa: E402
 import memory_context as MC  # noqa: E402
 import llm_gateway as LG  # noqa: E402
@@ -39,7 +39,7 @@ def _silenciar_llm():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
     MC.MEMORY_DB = db
     _silenciar_llm()
 
@@ -48,11 +48,12 @@ def main():
     def check(nombre, cond, detalle=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     # 1) no match -> abstener (nunca crear)
-    sk = RS.elegir_skill(m, "diseñame una lampara led", indice=None)
+    sk = RS.select_skill(m, "diseñame una lampara led", index=None)
     check("no match -> abstener (no crear)", sk[0] == "abstener", f"sk={sk}")
+
 
     # 2) consulta general sin señal explícita -> LLM advisory (no fuerza HCMA)
     r = LG.chat_completions({"model": "test-model",

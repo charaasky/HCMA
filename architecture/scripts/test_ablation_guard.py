@@ -78,5 +78,5 @@ check("5b. defensas_apagadas() muestra el mecanismo (para el runner)",
 AB.reset()
 os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

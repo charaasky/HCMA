@@ -21,7 +21,7 @@ BOUNDARY (Fable's 3 levels, point 2):
 
 FALSIFICATION INVARIANT (the one that enters the paper): there is no path from author=LLM to an
 AUTHORITATIVE deliverable without a human registration event. The candidate spec remains `asumida`/unverified;
-to become canonical, `registrar_spec` with a human source (ingeniero/usuario) is needed.
+to become canonical, `register_spec` with a human source (ingeniero/usuario) is needed.
 
 It does NOT touch the core nor skill_lib. It is an external module that ORCHESTRATES the LLM and writes the candidate
 to the governed memory. The LLM generates DATA (declarative spec), not executable code: the code
@@ -66,7 +66,7 @@ SPEC_CANDIDATA_CONTRATO = {
 }
 
 
-def _validar_spec_candidata(spec):
+def _validate_spec_candidate(spec):
     """Candidate contract guardrail. Rejects a malformed candidate (does not promote it)."""
     errs = []
     if not isinstance(spec, dict):
@@ -189,7 +189,7 @@ def generar_spec_candidata(pedido, usar_llm=False, modelo=None):
     raw = call_llm(f"Pedido del usuario: {pedido}", modelo, system=SYS_GENERADOR, json_mode=True)
     spec = parse_json(raw)
     spec["autor"] = "modelo"  # force: it can never rise above candidacy through this path
-    _validar_spec_candidata(spec)
+    _validate_spec_candidate(spec)
     return spec
 
 
@@ -219,7 +219,7 @@ def _borrador_determinista(pedido):
 # ─────────────────────────────────────────────────────────────────────────────
 # Registration in HCMA as candidate (NOT canonical)
 # ─────────────────────────────────────────────────────────────────────────────
-def _normalizar_id(nombre):
+def _normalize_id(nombre):
     """Normalizes the domain id: lowercase, no accents, spaces -> '_'."""
     import unicodedata
     s = unicodedata.normalize("NFKD", nombre)
@@ -233,11 +233,11 @@ def inscribir_candidata(m, spec):
     """Registers the candidate spec in the governed memory as UNVERIFIED.
 
     Key distinct from the canonical `skill:<id>:spec`: we use `dominio:<id>:candidata` so that
-    it is never confused with the authoritative spec (which requires a human source via registrar_spec).
+    it is never confused with the authoritative spec (which requires a human source via register_spec).
     Returns (did, version). did is normalized (without accents/spaces).
     """
-    _validar_spec_candidata(spec)
-    did = _normalizar_id(spec["nombre"])
+    _validate_spec_candidate(spec)
+    did = _normalize_id(spec["nombre"])
     v = m.write(f"dominio:{did}:candidata", spec, unit="", fuente="modelo", verified=False,
                 meta={"autor": "modelo", "pedido": spec.get("_pedido", "")})
     return did, v
@@ -256,7 +256,7 @@ def es_canonico(m, did):
 # ─────────────────────────────────────────────────────────────────────────────
 # Falsification invariant (the paper's thesis)
 # ─────────────────────────────────────────────────────────────────────────────
-def invariante_sin_camino_modelo_a_autoritativo(m, did):
+def invariante_without_camino_model_a_autoritativo(m, did):
     """Returns (ok, reason): there is NO path from autor=modelo to authoritative without a human.
 
     Specifically:
@@ -283,7 +283,7 @@ def invariante_sin_camino_modelo_a_autoritativo(m, did):
     return True, "dominio candidato (autor=modelo) sin spec humana => NO autoritativo"
 
 
-def hay_verificacion_canonica_sin_humana(m, did):
+def hay_verificacion_canonical_without_human(m, did):
     """Audit helper: is there a verified verificacion:<did>:* WITHOUT a human spec?
 
     If it returns True, there is a self-promotion path (P0). The global invariant uses it.
@@ -303,8 +303,8 @@ if __name__ == "__main__":
     ap.add_argument("--llm", action="store_true", help="usar el LLM para redactar la spec")
     args = ap.parse_args()
 
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
 
     spec = generar_spec_candidata(args.pedido, usar_llm=args.llm)
     did, v = inscribir_candidata(m, spec)
@@ -320,12 +320,12 @@ if __name__ == "__main__":
         print(f"      - {f}")
 
     canonico = es_canonico(m, did)
-    ok, motivo = invariante_sin_camino_modelo_a_autoritativo(m, did)
+    ok, motivo = invariante_without_camino_model_a_autoritativo(m, did)
     print(f"\n[2] ¿Es canónico? {canonico}")
     print(f"    Invariante de falsación: {'OK' if ok else 'VIOLADO'} — {motivo}")
 
     print("\n" + "=" * 70)
     print("Conclusión: el LLM (externo) redactó la candidata; el HCMA la guardó UNVERIFIED.")
     print("NO hay camino de autor=modelo a entregable autoritativo sin un humano que")
-    print("registre la spec (registrar_spec con fuente ingeniero/usuario).")
+    print("Register the specification with register_spec using an engineer/user source.")
     print("=" * 70)

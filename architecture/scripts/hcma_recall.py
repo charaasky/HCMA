@@ -86,7 +86,7 @@ def _flatten(v):
         yield "" if v is None else str(v)
 
 
-def _evaluar(cands, Q):
+def _evaluate(cands, Q):
     """Applies the recall rule to a list of candidates. Returns (hits, relevant).
 
     The KEY qualifies; the VALUE does not (it only reduces residue and adds context in short
@@ -107,8 +107,8 @@ def _evaluar(cands, Q):
         #   - KEY coverage >= 0.5 (half the concept), OR
         #   - VALUE match only in SHORT queries (|Q|<=2, specific lookup like a name).
         #     In long queries a loose token from the value is noise and is NOT injected.
-        valor_relevante = (len(Q) <= 2) and (m_val >= 1)
-        if not (cob_key >= 0.5 or valor_relevante):
+        value_relevante = (len(Q) <= 2) and (m_val >= 1)
+        if not (cob_key >= 0.5 or value_relevante):
             continue
         # DETERMINISTIC response: ONLY by KEY coverage. A VALUE match never answers
         # deterministically (it only adds context).
@@ -127,23 +127,23 @@ def _desempate(items):
     return items[0]
 
 
-def resolver(query, memoria, top_k=5):
+def resolve(query, memoria, top_k=5):
     """Returns a Decision {tipo, hechos, evidencia, tier} for `query` against memory.
 
     `tier` ∈ {"verified", "claimed", None}: verified answers deterministically/canonical context;
     claimed answers ATTRIBUTED (not deterministic, without feeding calculator/skills).
-    `memoria` must expose `.buscar(query, top_k=...)` and, optionally, `.buscar_claimed(...)`."""
+    `memoria` must expose `.search(query, top_k=...)` and, optionally, `.search_claimed(...)`."""
     q = (query or "").strip()
     Q = set(_norm_tokens(q))
     if not q or not Q:
         return {"tipo": "NO_HIT", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}
     try:
-        cands = memoria.buscar(q, top_k=top_k) or []
+        cands = memoria.search(q, top_k=top_k) or []
     except Exception:
         cands = []
 
-    hits, relevant = _evaluar(cands, Q)
+    hits, relevant = _evaluate(cands, Q)
 
     # 1) verified HIT wins over everything (verified > claimed).
     if hits:
@@ -157,10 +157,10 @@ def resolver(query, memoria, top_k=5):
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
     #    'perra:color').
     try:
-        cands_c = memoria.buscar_claimed(q, top_k=top_k) or []
+        cands_c = memoria.search_claimed(q, top_k=top_k) or []
     except Exception:
         cands_c = []
-    hits_c, relevant_c = _evaluar(cands_c, Q)
+    hits_c, relevant_c = _evaluate(cands_c, Q)
 
     if hits_c:
         best = _desempate(hits_c)

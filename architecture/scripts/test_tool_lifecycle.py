@@ -21,7 +21,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import tool_lifecycle as HR                     # noqa: E402
 import monitor_facade as MF                  # noqa: E402
 
@@ -37,13 +37,13 @@ def check(name, cond, detail=""):
 
 
 def _mk():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
 print("[1] Ciclo de vida feliz: solicitar → aprobar instalación → instalar → cablear")
 m = _mk()
 HR.solicitar(m, "kicad", origen="internet", session_id="agente-1")
-check("1a. solicitar → solicitada", HR.estado(m, "kicad") == HR.SOLICITADA)
+check("1a. solicitar → solicitada", HR.status(m, "kicad") == HR.SOLICITADA)
 check("1b. aún no cableada", not HR.esta_cableada(m, "kicad"))
 check("1c. aprobar instalación (humano)", HR.aprobar_instalacion(m, "kicad", "humano"))
 check("1d. marcar instalada", HR.marcar_instalada(m, "kicad", "internet"))
@@ -84,18 +84,18 @@ print("\n[5] CMDB (listar)")
 m5 = _mk()
 HR.solicitar(m5, "a", session_id="x")
 HR.solicitar(m5, "b", session_id="x")
-check("5a. CMDB lista 2 herramientas", len(HR.listar(m5)) == 2)
+check("5a. CMDB lista 2 herramientas", len(HR.list_tools(m5)) == 2)
 
 print("\n[6] Fachada (ops del monitor)")
 m6 = _mk()
-f = MF.MonitorFachada(m6)
-r = f.pedir({"tipo": "solicitar_herramienta", "tool_id": "lean", "origen": "repo_privado"})
+f = MF.MonitorFacade(m6)
+r = f.request({"tipo": "solicitar_herramienta", "tool_id": "lean", "origen": "repo_privado"})
 check("6a. solicitar_herramienta ok", r.get("ok") is True)
-r = f.pedir({"tipo": "aprobar_instalacion_herramienta", "tool_id": "lean"})
+r = f.request({"tipo": "aprobar_instalacion_herramienta", "tool_id": "lean"})
 check("6b. aprobar_instalacion_herramienta ok", r.get("ok") is True)
-r = f.pedir({"tipo": "aprobar_cableado_herramienta", "tool_id": "lean"})
+r = f.request({"tipo": "aprobar_cableado_herramienta", "tool_id": "lean"})
 check("6c. cablear sin instalar → False (ilegal)", r.get("ok") is False)
-r = f.pedir({"tipo": "listar_herramientas"})
+r = f.request({"tipo": "listar_herramientas"})
 check("6d. listar_herramientas ok", r.get("ok") is True and len(r.get("herramientas", [])) == 1)
 
 print("\n[7] Escaneo (hash determinista) + marcar instalada")
@@ -109,9 +109,9 @@ with open(os.path.join(tmp, "x.bin"), "w") as f:
 r7 = HR.escanear_y_marcar_instalada(m7, "toolx", tmp, "repo_privado")
 check("7a. escaneo ok", r7.get("ok") is True, str(r7))
 check("7b. hash computado (no vacío)", bool(r7.get("hash_sha256")), str(r7))
-check("7c. estado instalada", HR.estado(m7, "toolx") == HR.INSTALADA)
+check("7c. estado instalada", HR.status(m7, "toolx") == HR.INSTALADA)
 check("7d. hash registrado == hash computado",
-      HR.listar(m7)[0].get("hash_scan") == r7.get("hash_sha256"))
+      HR.list_tools(m7)[0].get("hash_scan") == r7.get("hash_sha256"))
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL")
+print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

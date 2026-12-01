@@ -4,7 +4,7 @@
 """Behavioral falsification: a FICTIONAL domain passes through the generic flow.
 
 The test fails if a new request requires adding domain-specific code. A fake LLM
-returns the flurbo specification, and domainless.resolver is checked end to end
+returns the flurbo specification, and domainless.resolve is checked end to end
 without hard-coded domain logic. The test checks the detected gap, the unverified
 candidate and its formula, and absence of newly created domain-specific files.
 """
@@ -20,7 +20,7 @@ if str(SCRIPTS) not in sys.path:
 
 import generate_domain_candidate as GDC  # noqa: E402
 import domainless as SD  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -53,11 +53,11 @@ _SPEC_FLURBO = {
 # Monkeypatch: return the fake specification and disable web search
 _orig_gen = GDC.generar_spec_candidata
 GDC.generar_spec_candidata = lambda pedido, usar_llm=False, modelo=None: _SPEC_FLURBO
-SD._HAY_BUSQUEDA = False
+SD._HAY_SEARCH = False
 
 print("[1] fictional domain request passes through the generic flow without hard-coding")
-m = HCMAMemoriaSQLite(":memory:")
-r = SD.resolver("flurbeame una cosa", m=m, usar_llm=True, buscar_web=False)
+m = HCMAMemorySQLite(":memory:")
+r = SD.resolve("flurbeame una cosa", m=m, usar_llm=True, buscar_web=False)
 
 check("1a. hueco_detectado state", r["estado"] == "hueco_detectado", r["estado"])
 check("1b. dominio_id normalized to 'flurbo'", r["dominio_id"] == "flurbo", r["dominio_id"])

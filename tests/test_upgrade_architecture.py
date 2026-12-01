@@ -170,7 +170,7 @@ class ManifestCompatibilityTest(unittest.TestCase):
             bundle = Path(temp) / 'bundle-agent'
             bundle.mkdir()
             (bundle / 'config.json').write_text('{}')
-            images = module.construir_manifiesto_sistema()['imagenes']
+            images = module.build_manifest_sistema()['imagenes']
             self.assertIn('bundle-agente', images)
             self.assertNotIn('bundle-agent', images)
             self.assertIn('config_json_sha256', images['bundle-agente'])

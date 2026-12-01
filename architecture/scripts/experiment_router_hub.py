@@ -79,10 +79,10 @@ def main():
     print(f"{'frac_rompe':>10} | {'linaje falsa-inv':>17} {'linaje invalidos':>16} | "
           f"{'CI falsa-inv':>12} {'CI invalidos':>11} {'CI coste':>8}")
 
-    filas = []
+    rows = []
     for fr in FRAC_ROMPE:
         linaje, ci = simular(N, fr)
-        filas.append({"frac_rompe": fr,
+        rows.append({"frac_rompe": fr,
                       "linaje_falsa_inv": round(linaje["falsa_inv"], 3),
                       "linaje_invalidos": linaje["invalidos"],
                       "ci_falsa_inv": round(ci["falsa_inv"], 3),
@@ -92,7 +92,7 @@ def main():
               f"{ci['falsa_inv']:>12.3f} {ci['invalidos']:>11} {ci['coste']:>8}")
 
     out = os.path.join(HERE, "router_hub_resultados.json")
-    json.dump(filas, open(out, "w", encoding="utf-8"), indent=2)
+    json.dump(rows, open(out, "w", encoding="utf-8"), indent=2)
     print(f"\n[salvado {out}]")
 
     print("\nLectura honesta:")

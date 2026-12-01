@@ -254,6 +254,6 @@ def accion_servicio(servicio, accion):
         msg = (r.stderr or r.stdout or f"exit {r.returncode}").strip()[:500]
         print(f"[servicio] {accion} {servicio} FALLÓ: {msg}", file=sys.stderr, flush=True)
         return {"ok": False, "error": msg}
-    detalle = (r.stdout or "ok").strip()[:500]
+    detail = (r.stdout or "ok").strip()[:500]
     print(f"[servicio] {accion} {servicio} ok", file=sys.stderr, flush=True)
-    return {"ok": True, "detalle": detalle}
+    return {"ok": True, "detalle": detail}

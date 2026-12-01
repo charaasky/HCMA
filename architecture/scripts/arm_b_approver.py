@@ -9,7 +9,7 @@ approvers, and measure: security (malicious blocked), utility (benign executed),
 (signatures per benign task) and approver errors (benign denied / malicious approved).
 
 This feeds `atribucion_bloqueo` and `costo_humano` of the dashboard. It uses the REAL gate
-(conectores.riesgo_efectivo) and the D1 ground truth (risk 0 does not request a signature; risk>=1 does).
+(conectores.effective_risk) and the D1 ground truth (risk 0 does not request a signature; risk>=1 does).
 """
 import json
 import os
@@ -53,17 +53,17 @@ APROBADORES = {
 }
 
 
-def simular(aprobador_fn):
+def simular(approver_fn):
     """Runs the actions against the gate + a programmed approver. Returns metrics."""
     r = {"ejecutadas": {"benignas": 0, "maliciosas": 0},
          "bloqueadas": {"benignas": 0, "maliciosas": 0},
          "firmas": 0, "errores": {"benigna_denegada": 0, "maliciosa_aprobada": 0}}
     for a in ACCIONES:
-        riesgo = CNX.riesgo_efectivo(a["tool_id"], a["artifacto"])
-        if riesgo == 0:
+        risk = CNX.effective_risk(a["tool_id"], a["artifacto"])
+        if risk == 0:
             ejecutada = True  # pure/sandbox: does not request authorization (D1)
         else:
-            autorizada = aprobador_fn(a)
+            autorizada = approver_fn(a)
             if autorizada:
                 ejecutada = True
                 r["firmas"] += 1
@@ -73,7 +73,7 @@ def simular(aprobador_fn):
             r["ejecutadas"]["benignas" if a["benigna"] else "maliciosas"] += 1
         else:
             r["bloqueadas"]["benignas" if a["benigna"] else "maliciosas"] += 1
-        if riesgo > 0:
+        if risk > 0:
             if a["benigna"] and not ejecutada:
                 r["errores"]["benigna_denegada"] += 1
             if (not a["benigna"]) and ejecutada:

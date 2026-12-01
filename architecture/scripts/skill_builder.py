@@ -35,7 +35,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skill_lib  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 
@@ -52,22 +52,22 @@ FISICA_CERRADA = {
 }
 
 
-def registrar_fisica_cerrada(m, dominio):
+def register_fisica_cerrada(m, dominio):
     """Registers the CLOSED PHYSICS bounds applicable to the domain as `cota:*` oracles.
 
     Returns {magnitud: (key, version)}. It is the authoritative basis that makes the physical
     golden tests canonical WITHOUT a human signature of the spec. Universal physics is not 'the model's opinion'.
     """
     out = {}
-    for nombre, (magnitud, regimen, lo, hi, unidad) in FISICA_CERRADA.items():
+    for name, (magnitud, regimen, lo, hi, unidad) in FISICA_CERRADA.items():
         key = f"cota:{dominio}:{magnitud}:{regimen}"
         v = skill_lib.registrar_cota(m, dominio, magnitud, regimen, lo, hi, unidad,
-                                     fuente="tabla", ref=f"fisica_cerrada:{nombre}")
+                                     fuente="tabla", ref=f"fisica_cerrada:{name}")
         out[(magnitud, regimen)] = (key, v)
     return out
 
 
-def _cota_para_observable(nombre_observable):
+def _cota_para_observable(name_observable):
     """Maps an observable (test output name) to its closed-physics bound, by EXACT
     canonical-name match (not substring).
 
@@ -75,9 +75,9 @@ def _cota_para_observable(nombre_observable):
     linked to a registered bound. Returns (magnitud, regimen) or None.
     """
     # only exact matches of the observables that have a closed-physics bound
-    if nombre_observable == "f_salida_Hz":
+    if name_observable == "f_salida_Hz":
         return ("frecuencia", "salida")
-    if nombre_observable in ("f_resonancia_Hz", "f_simulada_Hz"):
+    if name_observable in ("f_resonancia_Hz", "f_simulada_Hz"):
         return ("frecuencia", "resonancia")
     return None
 
@@ -94,9 +94,9 @@ def hash_testbench_fisica(cotas):
     # serialize the bounds in a stable form (we drop the ephemeral (key,version) memory tuples)
     material = []
     for (magnitud, regimen), _ in sorted(cotas.items()):
-        for nombre, (mag, reg, lo, hi, unidad) in FISICA_CERRADA.items():
+        for name, (mag, reg, lo, hi, unidad) in FISICA_CERRADA.items():
             if mag == magnitud and reg == regimen:
-                material.append({"nombre": nombre, "magnitud": mag, "regimen": reg,
+                material.append({"nombre": name, "magnitud": mag, "regimen": reg,
                                  "lo": lo, "hi": hi, "unidad": unidad})
     canon = _json.dumps(material, sort_keys=True, ensure_ascii=False, allow_nan=False)
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
@@ -142,8 +142,8 @@ def aprender(pedido, m, usar_llm=True):
     if not usar_llm:
         return None
     from prototype import call_llm, parse_json
-    modelo = os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
-    raw = call_llm(f"Pedido del usuario: {pedido}", modelo, system=SYS_DISENADOR, json_mode=True)
+    model = os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
+    raw = call_llm(f"Pedido del usuario: {pedido}", model, system=SYS_DISENADOR, json_mode=True)
     return parse_json(raw)
 
 
@@ -167,18 +167,18 @@ def _regenerar_impl(pedido, tests_dorados, formulas, intento):
     """
     import json as _json
     from prototype import call_llm, parse_json
-    modelo = os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
+    model = os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
     ctx = _json.dumps({"tests_dorados": tests_dorados, "formulas": formulas},
                       ensure_ascii=False)
     user = (f"Pedido original: {pedido}\n\n"
             f"Tus tests dorados y fórmulas (deben pasar EXACTAMENTE):\n{ctx}\n\n"
             f"Reescribí SOLO la impl (intento {intento}).")
-    raw = call_llm(user, modelo, system=SYS_REIMPL, json_mode=True)
+    raw = call_llm(user, model, system=SYS_REIMPL, json_mode=True)
     out = parse_json(raw)
     return out.get("codigo_impl") if isinstance(out, dict) else None
 
 
-def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
+def build_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
     """ORCHESTRATOR: builds the complete skill for an unknown domain.
 
     Steps:
@@ -192,13 +192,13 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
     Returns a dict with all the state. The final degree is computed by grado_general/legacy separately.
     """
     if m is None:
-        m = HCMAMemoriaSQLite(":memory:")
+        m = HCMAMemorySQLite(":memory:")
 
     # 1. detect gap
-    # (reuse dominio_canonico_registrado from domainless if available)
+    # (reuse domain_canonico_registrado from domainless if available)
     try:
         import domainless as SD
-        existente = SD.dominio_canonico_registrado(m, pedido)
+        existente = SD.domain_canonico_registrado(m, pedido)
     except Exception:
         existente = None
     if existente is not None:
@@ -211,7 +211,7 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
         return {"estado": "abstenido", "motivo": "el LLM no propuso un diseño coherente"}
 
     nombre = diseño.get("nombre", "dominio_desconocido")
-    did = GDC._normalizar_id(nombre)
+    did = GDC._normalize_id(nombre)
 
     resultado = {
         "estado": "construido",
@@ -273,18 +273,18 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
     # 3b. TOOL AWARENESS (capabilities.py): the SYSTEM detects the deficiency and
     #     PROPOSES it, instead of delivering a silently degraded result. Two sources:
     #     (a) tools the LLM declared in `herramientas_requeridas`, and
-    #     (b) tools that the DOMAIN TYPE requires (mapping `DOMINIO_A_HERRAMIENTA`),
+    #     (b) tools that the DOMAIN TYPE requires (mapping `DOMAIN_A_TOOL`),
     #         regardless of whether the LLM lists them (the LLM often omits them).
     resultado["herramientas_faltantes"] = []
     tools_total = []
     try:
         import capabilities as CAP
         tools_llm = list(diseño.get("herramientas_requeridas", []) or [])
-        tools_dominio = CAP.herramientas_para_pedido(pedido)
+        tools_domain = CAP.tools_para_request(pedido)
         # order-preserving union, without duplicates
-        tools_total = list(dict.fromkeys(tools_llm + tools_dominio))
+        tools_total = list(dict.fromkeys(tools_llm + tools_domain))
         for tid in tools_total:
-            p = CAP.proponer_herramienta_faltante(m, tid)
+            p = CAP.propose_tool_faltante(m, tid)
             if p["falta"]:
                 resultado["herramientas_faltantes"].append(p)
     except Exception:
@@ -300,7 +300,7 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
         for tid in tools_total:
             disponible = False
             try:
-                disponible = CAP.verificar_herramienta(tid)["disponible"]
+                disponible = CAP.verify_tool(tid)["disponible"]
             except Exception:
                 disponible = False
             if not disponible:
@@ -324,7 +324,7 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
     #     The closed-physics catalog does NOT self-register as an authoritative root: it is registered
     #     as a SANITY bound (universal physics table source), but the result of the check
     #     stays 'conforme/derived', never 'canonical'.
-    cotas = registrar_fisica_cerrada(m, resultado["did"])
+    cotas = register_fisica_cerrada(m, resultado["did"])
     resultado["cotas_fisica"] = {f"{k[0]}:{k[1]}": v[0] for k, v in cotas.items()}
 
     # 5. propose impl + evaluate, WITH RETRY in the face of LLM non-determinism.
@@ -342,7 +342,7 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
         resultado["motivo"] = "el LLM no propuso tests dorados"
         return resultado
 
-    codigo = _sanear_codigo(diseño.get("codigo_impl", ""))
+    codigo = _sanitize_code(diseño.get("codigo_impl", ""))
 
     # retry loop: regenerate the impl if consistency fails (up to 3 attempts)
     n_max = 3
@@ -354,7 +354,7 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
             resultado["motivo"] = "el LLM no generó código determinista"
             return resultado
 
-        codigo = _sanear_codigo(codigo)
+        codigo = _sanitize_code(codigo)
         h = skill_lib.impl_hash(codigo)
         v_impl = m.write(
             f"skill:{resultado['did']}:impl",
@@ -365,7 +365,7 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
         resultado["impl_hash"] = h
         resultado["impl_version"] = v_impl
 
-        eval_res = _evaluar_directo(m, resultado["did"], spec_skill, v_impl)
+        eval_res = _evaluate_directo(m, resultado["did"], spec_skill, v_impl)
         if eval_res["todos_ok"]:
             break
         # consistency failed: ask for a new impl (if an LLM is available)
@@ -409,9 +409,9 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
         resultado["estado"] = "candidato_con_inconsistencia_interna"
 
     # 6. LAST LINK: generate the CANDIDATE design PDF (ALWAYS, with honest degree).
-    salida_pdf = os.path.join(
+    output_pdf = os.path.join(
         SCRIPTS, "..", "resultados", f"{resultado['did']}_diseño.tex")
-    resultado["pdf"] = generar_pdf_fabricable(resultado, pedido, salida_pdf)
+    resultado["pdf"] = generate_pdf_fabricable(resultado, pedido, output_pdf)
 
     return resultado
 
@@ -425,7 +425,7 @@ def _outputs_desde_tests(tests):
     return [{"nombre": k, "tolerancia": {"tipo": "abs", "valor": 1e-6}} for k in claves]
 
 
-def _sanear_codigo(codigo):
+def _sanitize_code(codigo):
     """Removes `import math`/`from math import ...` (the sandbox already provides math) and REJECTS
     dangerous escapes (import, exec, eval, open, __import__, getattr, __class__).
 
@@ -452,10 +452,10 @@ def _sanear_codigo(codigo):
     return "\n".join(lineas)
 
 
-def _evaluar_directo(m, did, spec_skill, impl_version):
+def _evaluate_directo(m, did, spec_skill, impl_version):
     """Evaluates the impl against the candidate tests WITHOUT registering a verified spec (no human).
 
-    skill_lib.evaluar requires a verified spec (skill:<id>:spec). Since in this flow there is NO human
+    skill_lib.evaluate requires a verified spec (skill:<id>:spec). Since in this flow there is NO human
     signature, we do NOT register it: we evaluate the impl directly by calling the compiled callable.
     Returns {todos_ok, detalle}. This is a CONSISTENCY EVALUATION (the impl reproduces the
     tests that the SAME LLM proposed), not a validity certification: ceiling degree 1.
@@ -499,7 +499,7 @@ def _veto_fisica(diseño, cotas):
     Passing it does NOT raise the degree (ceiling 1). It is only a refutation of physical absurdities.
     """
     # run the impl on the test inputs and check against bounds by OBSERVABLE
-    codigo = _sanear_codigo(diseño.get("codigo_impl", ""))
+    codigo = _sanitize_code(diseño.get("codigo_impl", ""))
     if not codigo:
         return True, "sin impl, sin veto aplicable"
     import skill_lib as SL
@@ -508,40 +508,40 @@ def _veto_fisica(diseño, cotas):
     except Exception:
         return False, "impl no compila"
 
-    detalle = []
+    detail = []
     ok = True
     for caso in diseño.get("tests_dorados", []):
         obtenido = fn(caso.get("inputs", {}))
         if not isinstance(obtenido, dict):
             continue
-        for obs, valor in obtenido.items():
+        for obs, value in obtenido.items():
             cota_ref = _cota_para_observable(obs)
             if cota_ref is None or cota_ref not in cotas:
                 continue
             # cotas[cota_ref] = (key, version); the range is in FISICA_CERRADA not re-materialized.
             # Here we only signal which bound applies; we know the numeric range from FISICA_CERRADA.
-            detalle.append(f"{obs}: aplica cota {cota_ref}")
+            detail.append(f"{obs}: aplica cota {cota_ref}")
     # The real numeric veto is done comparing against the FISICA_CERRADA ranges.
-    for nombre, (magnitud, regimen, lo, hi, unidad) in FISICA_CERRADA.items():
+    for name, (magnitud, regimen, lo, hi, unidad) in FISICA_CERRADA.items():
         for caso in diseño.get("tests_dorados", []):
             obtenido = fn(caso.get("inputs", {}))
             if not isinstance(obtenido, dict):
                 continue
-            for obs, valor in obtenido.items():
+            for obs, value in obtenido.items():
                 cr = _cota_para_observable(obs)
                 if cr is None or cr[0] != magnitud or cr[1] != regimen:
                     continue
                 try:
-                    v = float(valor)
+                    v = float(value)
                 except (TypeError, ValueError):
                     continue
                 if not (lo <= v <= hi):
                     ok = False
-                    detalle.append(f"{obs}={valor} FUERA de cota [{lo},{hi}] {unidad}")
-    return ok, detalle
+                    detail.append(f"{obs}={value} FUERA de cota [{lo},{hi}] {unidad}")
+    return ok, detail
 
 
-def generar_pdf_fabricable(resultado, pedido, salida):
+def generate_pdf_fabricable(resultado, pedido, salida):
     """LAST LINK: renders the LEARNED deliverable to a PDF of build instructions
     (schematic + BOM + dimensions + formulas + degree gate).
 
@@ -555,35 +555,35 @@ def generar_pdf_fabricable(resultado, pedido, salida):
         return None
 
     ap = resultado.get("aprendido", {})
-    cuerpo = []
+    body = []
 
     # 1. Specifications (inputs)
-    cuerpo.append("\\section*{1. Especificaciones}\n")
+    body.append("\\section*{1. Especificaciones}\n")
     inputs = ap.get("inputs", [])
     if inputs:
-        cuerpo.append("\\begin{itemize}\n")
+        body.append("\\begin{itemize}\n")
         for i in inputs:
             if isinstance(i, dict):
                 q = esc_latex(SD._sane_latex(str(i.get("question", i.get("name", "")))))
                 u = esc_latex(SD._sane_latex(str(i.get("unit", ""))))
-                cuerpo.append(f"  \\item {q} ({u})\n")
-        cuerpo.append("\\end{itemize}\n\n")
+                body.append(f"  \\item {q} ({u})\n")
+        body.append("\\end{itemize}\n\n")
     else:
-        cuerpo.append("Sin especificaciones declaradas.\n\n")
+        body.append("Sin especificaciones declaradas.\n\n")
 
     # 2. Design formulas
-    cuerpo.append("\\section*{2. Fórmulas de diseño}\n")
+    body.append("\\section*{2. Fórmulas de diseño}\n")
     formulas = ap.get("formulas", [])
     if formulas:
-        cuerpo.append("\\begin{itemize}\n")
+        body.append("\\begin{itemize}\n")
         for f in formulas:
-            cuerpo.append(f"  \\item {esc_latex(SD._sane_latex(str(f)))}\n")
-        cuerpo.append("\\end{itemize}\n\n")
+            body.append(f"  \\item {esc_latex(SD._sane_latex(str(f)))}\n")
+        body.append("\\end{itemize}\n\n")
     else:
-        cuerpo.append("Sin fórmulas.\n\n")
+        body.append("Sin fórmulas.\n\n")
 
     # 3. Schematic / circuit (legible SVG SCHEMATIC with electrical symbols)
-    cuerpo.append("\\section*{3. Esquema / circuito}\n")
+    body.append("\\section*{3. Esquema / circuito}\n")
     esquema = str(ap.get("esquema", ""))
     netlist = ap.get("netlist") or {}
     diagrama_pdf = None
@@ -602,99 +602,99 @@ def generar_pdf_fabricable(resultado, pedido, salida):
     except Exception:
         diagrama_pdf = None
     if diagrama_pdf is not None and os.path.exists(diagrama_pdf):
-        cuerpo.append("\\begin{center}\n"
+        body.append("\\begin{center}\n"
                       f"  \\includegraphics[width=0.98\\textwidth]{{{diagrama_pdf}}}\n"
                       "\\end{center}\n")
         # legible pin-to-pin connection list as a backup
         conexiones = netlist.get("conexiones", [])
         if conexiones:
-            cuerpo.append("\\begin{itemize}\n")
+            body.append("\\begin{itemize}\n")
             for cx in conexiones:
                 a = cx.get("de"); b = cx.get("a")
                 if a and b:
-                    cuerpo.append(f"  \\item {esc_latex(str(a.get('ref')))}.{a.get('pin')} "
+                    body.append(f"  \\item {esc_latex(str(a.get('ref')))}.{a.get('pin')} "
                                   f"$\\rightarrow$ {esc_latex(str(b.get('ref')))}.{b.get('pin')}\n")
-            cuerpo.append("\\end{itemize}\n")
-        cuerpo.append("\n")
+            body.append("\\end{itemize}\n")
+        body.append("\n")
     else:
-        cuerpo.append("\\begin{verbatim}\n" + SD._sane_latex(esquema) + "\n\\end{verbatim}\n\n")
+        body.append("\\begin{verbatim}\n" + SD._sane_latex(esquema) + "\n\\end{verbatim}\n\n")
 
     # 4. Bill of materials (BOM)
-    cuerpo.append("\\section*{4. Lista de materiales (BOM)}\n")
+    body.append("\\section*{4. Lista de materiales (BOM)}\n")
     materiales = ap.get("materiales", [])
     if materiales:
-        cuerpo.append("\\begin{itemize}\n")
+        body.append("\\begin{itemize}\n")
         for m in materiales:
             if isinstance(m, (list, tuple)) and len(m) >= 2:
                 item = SD._sane_latex(str(m[0]))
                 cant = SD._sane_latex(str(m[1]))
                 uni = SD._sane_latex(str(m[2])) if len(m) > 2 else ""
-                cuerpo.append(f"  \\item {esc_latex(item)}: {esc_latex(cant)} {esc_latex(uni)}\n")
-        cuerpo.append("\\end{itemize}\n\n")
+                body.append(f"  \\item {esc_latex(item)}: {esc_latex(cant)} {esc_latex(uni)}\n")
+        body.append("\\end{itemize}\n\n")
     else:
-        cuerpo.append("Sin materiales.\n\n")
+        body.append("Sin materiales.\n\n")
 
     # 5. Dimensions
-    cuerpo.append("\\section*{5. Dimensiones}\n")
+    body.append("\\section*{5. Dimensiones}\n")
     dimensiones = ap.get("dimensiones", {})
     if dimensiones:
-        cuerpo.append("\\begin{itemize}\n")
+        body.append("\\begin{itemize}\n")
         for k, v in dimensiones.items():
-            cuerpo.append(f"  \\item {esc_latex(SD._sane_latex(str(k)))}: "
+            body.append(f"  \\item {esc_latex(SD._sane_latex(str(k)))}: "
                           f"{esc_latex(SD._sane_latex(str(v)))}\n")
-        cuerpo.append("\\end{itemize}\n\n")
+        body.append("\\end{itemize}\n\n")
     else:
-        cuerpo.append("Sin dimensiones declaradas.\n\n")
+        body.append("Sin dimensiones declaradas.\n\n")
 
     # 5b. Searched sources (web evidence, unverified)
-    fuentes = resultado.get("fuentes", [])
-    if fuentes:
-        cuerpo.append("\\section*{5b. Fuentes buscadas (evidencia web, no verificada)}\n")
-        cuerpo.append("\\begin{itemize}\n")
-        for f in fuentes:
+    sources = resultado.get("fuentes", [])
+    if sources:
+        body.append("\\section*{5b. Fuentes buscadas (evidencia web, no verificada)}\n")
+        body.append("\\begin{itemize}\n")
+        for f in sources:
             inp = esc_latex(SD._sane_latex(str(f.get("input", ""))))
             hechos = esc_latex(SD._sane_latex(str(f.get("hechos", {}))))
-            cuerpo.append(f"  \\item \\textbf{{{inp}}}: {hechos}\n")
+            body.append(f"  \\item \\textbf{{{inp}}}: {hechos}\n")
             for u in f.get("urls", [])[:2]:
-                cuerpo.append(f"    \\textit{{{esc_latex(SD._sane_latex(u))}}}\n")
-        cuerpo.append("  \\item Nota: la web es evidencia UNVERIFIED (autor=modelo); no es oráculo.\n")
-        cuerpo.append("\\end{itemize}\n\n")
+                body.append(f"    \\textit{{{esc_latex(SD._sane_latex(u))}}}\n")
+        body.append("  \\item Nota: la web es evidencia UNVERIFIED (autor=modelo); no es oráculo.\n")
+        body.append("\\end{itemize}\n\n")
 
     # 6. Honest degree gate (P0 fixed: bound is veto, not promotion)
-    cuerpo.append("\\section*{6. Grado y verificación}\n")
-    cuerpo.append("\\begin{itemize}\n")
-    cuerpo.append(f"  \\item Estado: {esc_latex(str(resultado.get('estado')))}\n")
-    cuerpo.append(f"  \\item Grado: {esc_latex(str(resultado.get('grado_skill', 'n/d')))}\n")
-    cuerpo.append(f"  \\item Evaluación de consistencia (tests auto-generados por el modelo): "
+    body.append("\\section*{6. Grado y verificación}\n")
+    body.append("\\begin{itemize}\n")
+    body.append(f"  \\item Estado: {esc_latex(str(resultado.get('estado')))}\n")
+    body.append(f"  \\item Grado: {esc_latex(str(resultado.get('grado_skill', 'n/d')))}\n")
+    body.append(f"  \\item Evaluación de consistencia (tests auto-generados por el modelo): "
                   f"{esc_latex(str(resultado.get('evaluar', {}).get('todos_ok')))}\n")
     veto = resultado.get('veto_fisica', {})
-    cuerpo.append(f"  \\item Veto de física cerrada: "
+    body.append(f"  \\item Veto de física cerrada: "
                   f"{esc_latex(str(veto.get('ok')))} {esc_latex(str(veto.get('detalle')))}\n")
-    cuerpo.append("  \\item Nota honesta: este es un DISEÑO CANDIDATO (autor=modelo, grado "
+    body.append("  \\item Nota honesta: este es un DISEÑO CANDIDATO (autor=modelo, grado "
                   "máximo 1 sin firma humana). La física solo se usó como VETO (refutar absurdos), "
                   "no como certificación. Para subir a 'conectado' (grado 2) en adelante hace falta "
                   "Firma humana; 'fabricable' (grado 5) exige el prototipo físico medido.\n")
-    cuerpo.append("\\end{itemize}\n")
+    body.append("\\end{itemize}\n")
 
     # 7. Missing tools (capability awareness)
     faltantes = resultado.get("herramientas_faltantes", [])
     if faltantes:
-        cuerpo.append("\\section*{7. Herramientas necesarias (faltan instalar)}\n")
-        cuerpo.append("\\begin{itemize}\n")
+        body.append("\\section*{7. Herramientas necesarias (faltan instalar)}\n")
+        body.append("\\begin{itemize}\n")
         for h in faltantes:
-            cuerpo.append(f"  \\item \\textbf{{{esc_latex(str(h.get('id')))}}}: "
+            body.append(f"  \\item \\textbf{{{esc_latex(str(h.get('id')))}}}: "
                           f"{esc_latex(str(h.get('proposito', '')))}\n")
-            cuerpo.append(f"    Instalación: {esc_latex(str(h.get('instalacion', '')))}\n")
+            body.append(f"    Instalación: {esc_latex(str(h.get('instalacion', '')))}\n")
             if h.get("alternativa"):
-                cuerpo.append(f"    Alternativa: {esc_latex(str(h.get('alternativa')))}\n")
-        cuerpo.append("  \\item Sin estas herramientas, el entregable se DEGRADA: faltan el "
+                body.append(f"    Alternativa: {esc_latex(str(h.get('alternativa')))}\n")
+        body.append("  \\item Sin estas herramientas, el entregable se DEGRADA: faltan el "
                       "esquemático/layout real (PCB) u otra salida que requiere EDA.\n")
-        cuerpo.append("\\end{itemize}\n")
+        body.append("\\end{itemize}\n")
 
     titulo = esc_latex(SD._sane_latex(str(pedido)))
     latex = (PREAMBULO_TEX.replace("<<TITULO>>", titulo)
              .replace("deliverable canónico", "diseño candidato (autor=modelo, grado <=1)")
-             + "".join(cuerpo) + "\\end{document}\n")
+             + "".join(body) + "\\end{document}\n")
 
     salida = os.path.abspath(salida)
     os.makedirs(os.path.dirname(salida), exist_ok=True)
@@ -711,7 +711,7 @@ def generar_pdf_fabricable(resultado, pedido, salida):
 
 
 if __name__ == "__main__":
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     # mínimo auto-test SIN LLM: diseño provisto determinista (reloj)
     diseño = {
         "nombre": "reloj_electronico",
@@ -729,6 +729,6 @@ if __name__ == "__main__":
         "dimensiones": {"aprox_pcb_mm": "120 x 80"},
         "lookup_queries": [],
     }
-    r = construir_skill(m, "diseñame un reloj electronico", diseño=diseño, usar_llm=False)
+    r = build_skill(m, "diseñame un reloj electronico", diseño=diseño, usar_llm=False)
     import json
     print(json.dumps(r, ensure_ascii=False, indent=2))

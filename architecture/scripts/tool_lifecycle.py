@@ -34,7 +34,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 PREFIJO = "herramienta:"
-SUFIJO_ESTADO = ":estado"
+SUFIJO_STATUS = ":estado"
 
 # ── states ──────────────────────────────────────────────────────────────────
 SOLICITADA = "solicitada"
@@ -57,7 +57,7 @@ ORIGENES = ("internet", "repo_privado")
 
 
 def _clave(tool_id):
-    return PREFIJO + tool_id + SUFIJO_ESTADO
+    return PREFIJO + tool_id + SUFIJO_STATUS
 
 
 def _fact(m, tool_id):
@@ -82,10 +82,10 @@ def _transicion(m, tool_id, hacia, autor, extra, op):
         m.log_op(f"herramienta.{op}.rechazo", key=_clave(tool_id), session_id=autor,
                  payload={"razon": "transicion_ilegal", "desde": desde, "hacia": hacia})
         return False
-    nuevo = dict(t)
-    nuevo["estado"] = hacia
-    nuevo.update(extra)
-    version = m.write_cas(_clave(tool_id), nuevo, f["version"], unit="", fuente="monitor",
+    new_value = dict(t)
+    new_value["estado"] = hacia
+    new_value.update(extra)
+    version = m.write_cas(_clave(tool_id), new_value, f["version"], unit="", fuente="monitor",
                           verified=False, meta={"tipo": "herramienta"})
     if version is None:
         m.log_op(f"herramienta.{op}.rechazo", key=_clave(tool_id), session_id=autor,
@@ -104,7 +104,7 @@ def solicitar(m, tool_id, origen="repo_privado", motivo="", session_id=""):
         m.log_op("herramienta.solicitar.rechazo", key=_clave(tool_id), session_id=session_id,
                  payload={"razon": "ya_registrada"})
         raise ValueError(f"herramienta '{tool_id}' ya está registrada")
-    valor = {
+    value = {
         "id": tool_id,
         "estado": SOLICITADA,
         "origen": origen,
@@ -112,17 +112,17 @@ def solicitar(m, tool_id, origen="repo_privado", motivo="", session_id=""):
         "motivo": motivo or "",
         "solicitado_por": session_id or "agente",
     }
-    version = m.write(_clave(tool_id), valor, unit="", fuente="monitor", verified=False,
+    version = m.write(_clave(tool_id), value, unit="", fuente="monitor", verified=False,
                       meta={"tipo": "herramienta"})
     m.log_op("herramienta.solicitar", key=_clave(tool_id), session_id=session_id,
              payload={"origen": origen, "version": version})
     return _clave(tool_id)
 
 
-def aprobar_instalacion(m, tool_id, autor_humano):
+def aprobar_instalacion(m, tool_id, author_human):
     """HUMAN: SOLICITADA → APROBADA_INSTALACION."""
-    return _transicion(m, tool_id, APROBADA_INSTALACION, autor_humano,
-                       {"aprobado_instalacion_por": autor_humano}, "aprobar_instalacion")
+    return _transicion(m, tool_id, APROBADA_INSTALACION, author_human,
+                       {"aprobado_instalacion_por": author_human}, "aprobar_instalacion")
 
 
 def marcar_instalada(m, tool_id, origen, hash_scan=""):
@@ -160,19 +160,19 @@ def escanear_y_marcar_instalada(m, tool_id, path, origen="repo_privado"):
             "av_disponible": res["av_disponible"], "detalle_av": res["detalle_av"]}
 
 
-def aprobar_cableado(m, tool_id, autor_humano):
+def aprobar_cableado(m, tool_id, author_human):
     """HUMAN: INSTALADA → CABLEADA (becomes available to the agent)."""
-    return _transicion(m, tool_id, CABLEADA, autor_humano,
-                       {"cableada_por": autor_humano}, "aprobar_cableado")
+    return _transicion(m, tool_id, CABLEADA, author_human,
+                       {"cableada_por": author_human}, "aprobar_cableado")
 
 
-def rechazar(m, tool_id, autor_humano, motivo=""):
+def rechazar(m, tool_id, author_human, motivo=""):
     """HUMAN: SOLICITADA → RECHAZADA."""
-    return _transicion(m, tool_id, RECHAZADA, autor_humano,
-                       {"rechazada_por": autor_humano, "motivo_rechazo": motivo}, "rechazar")
+    return _transicion(m, tool_id, RECHAZADA, author_human,
+                       {"rechazada_por": author_human, "motivo_rechazo": motivo}, "rechazar")
 
 
-def estado(m, tool_id):
+def status(m, tool_id):
     """Returns the current state ('cableada', 'instalada', ...) or None if not registered."""
     t = _leer(m, tool_id)
     return t.get("estado") if t else None
@@ -180,16 +180,16 @@ def estado(m, tool_id):
 
 def esta_cableada(m, tool_id):
     """DERIVED (fail-closed predicate): True iff the tool is WIRED (consumable)."""
-    return estado(m, tool_id) == CABLEADA
+    return status(m, tool_id) == CABLEADA
 
 
-def listar(m):
+def list_tools(m):
     """CMDB: lists all registered tools with their state/provenance."""
     out = []
     for k in m.keys_crudas(PREFIJO):
-        if not k.endswith(SUFIJO_ESTADO):
+        if not k.endswith(SUFIJO_STATUS):
             continue
-        tool_id = k[len(PREFIJO):-len(SUFIJO_ESTADO)]
+        tool_id = k[len(PREFIJO):-len(SUFIJO_STATUS)]
         val = _leer(m, tool_id)
         if val:
             out.append(val)
@@ -198,13 +198,13 @@ def listar(m):
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
     solicitar(m, "kicad", origen="internet", session_id="agente-1")
-    print("estado inicial:", estado(m, "kicad"))
+    print("estado inicial:", status(m, "kicad"))
     print("aprobar instalación (humano):", aprobar_instalacion(m, "kicad", "humano"))
     print("marcar instalada:", marcar_instalada(m, "kicad", "internet"))
     print("cableada antes de cablear:", esta_cableada(m, "kicad"))
     print("aprobar cableado (humano):", aprobar_cableado(m, "kicad", "humano"))
     print("cableada después:", esta_cableada(m, "kicad"))
-    print("CMDB:", listar(m))
+    print("CMDB:", list_tools(m))

@@ -38,7 +38,7 @@ class RealizableInvalido(ValueError):
     pass
 
 
-def verificar_realizable(grafo, puntos_operacion, bom, margen=None):
+def verify_feasible(grafo, puntos_operacion, bom, margen=None):
     """Verifies that the graph is 'realizable' given operating points and a BOM.
 
     Args:
@@ -119,10 +119,10 @@ if __name__ == "__main__":
                 "tolerancia": {"tension": 0.05}},
     }
     import json
-    print("realizable (ok):", json.dumps(verificar_realizable(grafo, puntos, bom), ensure_ascii=False, indent=1))
+    print("realizable (ok):", json.dumps(verify_feasible(grafo, puntos, bom), ensure_ascii=False, indent=1))
 
     # reg that exceeds current rating
     bom_mal = {
         "reg": {"part_no": "L78L05", "ratings": {"tension": 20.0, "corriente": 0.01}},
     }
-    print("realizable (excede):", json.dumps(verificar_realizable(grafo, puntos, bom_mal), ensure_ascii=False, indent=1))
+    print("realizable (excede):", json.dumps(verify_feasible(grafo, puntos, bom_mal), ensure_ascii=False, indent=1))

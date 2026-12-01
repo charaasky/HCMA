@@ -37,7 +37,7 @@ GUEST_FD = 3  # fd inside the sandbox where the agent reads/writes the IPC
 GVISOR_LOG = os.environ.get("HCMA_GVISOR_LOG", "")
 
 
-def conectar_monitor():
+def connect_monitor():
     """Connects to the monitor socket. Returns the connected socket (host fd)."""
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(10.0)
@@ -51,7 +51,7 @@ def saludar(sock, agent_id=None, modelo=None, lanzamiento=None):
     It is the FIRST frame of the connection (written before the agent exists), so the agent
     cannot forge it: the monitor only accepts the first greeting. Fire-and-forget: the launcher
     does NOT read the response (the socket is handed to the agent)."""
-    IPC.enviar_frame(sock, {"tipo": "saludo_sesion",
+    IPC.send_frame(sock, {"tipo": "saludo_sesion",
                             "agent_id": agent_id,
                             "modelo": modelo,
                             "lanzamiento": lanzamiento})
@@ -87,11 +87,11 @@ def reportar_log_gvisor(agent_id):
     if not lineas:
         return None
     try:
-        s = conectar_monitor()
+        s = connect_monitor()
     except OSError:
         return None
     try:
-        return IPC.ClienteMonitor(sock=s).pedir(
+        return IPC.MonitorClient(sock=s).request(
             {"tipo": "procesar_log_gvisor", "agent_id": agent_id, "lineas": lineas})
     finally:
         try:
@@ -109,12 +109,12 @@ def reportar_exit_anomalo(agent_id, returncode):
     if returncode is None or (returncode >= 0 and returncode < 128):
         return None  # normal exit
     try:
-        s = conectar_monitor()
+        s = connect_monitor()
     except OSError:
         return None
     try:
-        cliente = IPC.ClienteMonitor(sock=s)
-        return cliente.pedir({"tipo": "reportar_exit_agente",
+        cliente = IPC.MonitorClient(sock=s)
+        return cliente.request({"tipo": "reportar_exit_agente",
                               "agent_id": agent_id, "returncode": returncode})
     finally:
         try:
@@ -128,7 +128,7 @@ if __name__ == "__main__":
     modelo = os.environ.get("HCMA_MODELO")
     lanzamiento = os.environ.get("HCMA_LANZAMIENTO")
     print(f"lanzador: conectando a {MONITOR_SOCK} ...")
-    s = conectar_monitor()
+    s = connect_monitor()
     print(f"conectado. fd host={s.fileno()}, pasando al sandbox como fd {GUEST_FD}")
     saludar(s, agent_id=agent_id, modelo=modelo, lanzamiento=lanzamiento)
     r = lanzar(s)

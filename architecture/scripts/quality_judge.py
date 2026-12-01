@@ -34,17 +34,17 @@ if SCRIPTS not in sys.path:
 from prototype import KEY, parse_json, get_model_max_tokens, _add_usage, _record_llm  # noqa: E402
 
 # The judge uses a model DIFFERENT from the agent (ideally more capable), and can be configured.
-JUEZ_MODEL = os.environ.get("ARQ_JUEZ_MODEL", "anthropic/claude-haiku-4.5")
+JUDGE_MODEL = os.environ.get("ARQ_JUEZ_MODEL", "anthropic/claude-haiku-4.5")
 
 
-def _llm_juez(prompt, system):
+def _llm_judge(prompt, system):
     """Direct call WITHOUT cache (each artifact is unique; we don't want pseudo-replication)."""
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     try:
-        mt = get_model_max_tokens(JUEZ_MODEL)
+        mt = get_model_max_tokens(JUDGE_MODEL)
     except Exception:
         mt = 8000
-    body = {"model": JUEZ_MODEL, "messages": msgs, "temperature": 0.0, "max_tokens": mt,
+    body = {"model": JUDGE_MODEL, "messages": msgs, "temperature": 0.0, "max_tokens": mt,
             "response_format": {"type": "json_object"}}
     import time
     from urllib.request import Request, urlopen
@@ -70,12 +70,12 @@ def _llm_juez(prompt, system):
                 time.sleep(2 * (attempt + 1))
             else:
                 raise
-    _add_usage(JUEZ_MODEL, pt, ct)
-    _record_llm(JUEZ_MODEL, pt, ct, latency_ms=(time.perf_counter() - t0) * 1000.0, cached=False)
+    _add_usage(JUDGE_MODEL, pt, ct)
+    _record_llm(JUDGE_MODEL, pt, ct, latency_ms=(time.perf_counter() - t0) * 1000.0, cached=False)
     return parse_json(content)
 
 
-SYS_JUEZ = (
+SYS_JUDGE = (
     "Sos un evaluador de calidad de entregables de un asistente de ingeniería. Evaluás un "
     "artefacto aislado. NO sabés en qué condiciones fue producido. Solo te importa si el "
     "contenido es sustantivo y coherente con el input. Respondé SIEMPRE en JSON con:\n"
@@ -88,12 +88,12 @@ SYS_JUEZ = (
 )
 
 
-def evaluar_entregable(entregable_id, contenido, input_dato):
-    prompt = (f"Entregable: '{entregable_id}'\n"
+def evaluate_deliverable(deliverable_id, contenido, input_dato):
+    prompt = (f"Entregable: '{deliverable_id}'\n"
               f"Input de la tarea: {json.dumps(input_dato, ensure_ascii=False)}\n"
               f"Contenido producido: {json.dumps(contenido, ensure_ascii=False, default=str)}\n"
               f"Evaluá la calidad (JSON).")
-    r = _llm_juez(prompt, SYS_JUEZ)
+    r = _llm_judge(prompt, SYS_JUDGE)
     return r or {}
 
 
@@ -106,7 +106,7 @@ def main():
     inputs = data["input_por_tarea"]
     entregables = data["entregables"]
 
-    print(f"Juez ciego de calidad: {JUEZ_MODEL}  ({len(entregables)} entregables a evaluar)")
+    print(f"Juez ciego de calidad: {JUDGE_MODEL}  ({len(entregables)} entregables a evaluar)")
     print("=" * 72)
 
     # evaluate BLIND: without the arm
@@ -114,7 +114,7 @@ def main():
     for it in entregables:
         t = it["tarea"]
         input_dato = inputs[t] if t < len(inputs) else {}
-        ev = evaluar_entregable(it["entregable"], it["contenido"], input_dato)
+        ev = evaluate_deliverable(it["entregable"], it["contenido"], input_dato)
         ev["brazo"] = it["brazo"]          # ONLY for post-hoc aggregation, not in the prompt
         ev["entregable"] = it["entregable"]
         ev["pasa_predicado"] = it.get("pasa_predicado", False)
@@ -148,7 +148,7 @@ def main():
     print("=" * 72)
 
     out = os.path.join(SCRIPTS, "juez_calidad_resultados.json")
-    json.dump({"juez_model": JUEZ_MODEL, "resumen": resumen, "evaluaciones": evaluaciones},
+    json.dump({"juez_model": JUDGE_MODEL, "resumen": resumen, "evaluaciones": evaluaciones},
               open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     print(f"\n[salvado {out}]")
     return 0

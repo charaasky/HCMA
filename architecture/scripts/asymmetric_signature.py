@@ -41,16 +41,16 @@ from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.exceptions import InvalidSignature  # noqa: E402
 
 
-class FirmaInvalida(ValueError):
+class InvalidSignatureError(ValueError):
     """The signature does not verify against the public key, or the domain/payload changed."""
 
 
 # The linter does not resolve the type returned by load_pem_private_key (union of all keys).
 # We narrow explicitly to the Ed25519 private key that DOES have .sign().
-def _cargar_privada_ed25519(privada_bytes: bytes) -> Ed25519PrivateKey:
+def _load_ed25519_private(privada_bytes: bytes) -> Ed25519PrivateKey:
     k = serialization.load_pem_private_key(privada_bytes, password=None)
     if not isinstance(k, Ed25519PrivateKey):
-        raise FirmaInvalida("la clave privada no es Ed25519")
+        raise InvalidSignatureError("la clave privada no es Ed25519")
     return k
 
 DIR_CFG = os.path.expanduser("~/.config/hcma")
@@ -61,7 +61,7 @@ PATH_PUB = os.path.join(DIR_CFG, "humano_ed25519.pub")
 # (`hcma-signer`), not this user. If the runtime/agent tries to read the private key on its own,
 # the filesystem denies access (EACCES), not the code. `firmante_uid` resolves the paths by role.
 # It is imported lazily to avoid coupling at import.
-def _rutas_frontera():
+def _boundary_paths():
     """Returns (private_path, public_path) according to firma_asimetrica or the UID boundary.
 
     In production it ALWAYS uses `firmante_uid.ruta_privada()`/`ruta_publica()`. Keeps
@@ -80,9 +80,9 @@ DOMINIOS = ("autorizacion", "manifiesto", "objetivo")
 # override is allowed ONLY via test environment variables, never in production.
 
 
-def _leer_clave(path):
+def _read_key(path):
     if not os.path.exists(path):
-        raise FirmaInvalida(f"no existe {path}")
+        raise InvalidSignatureError(f"no existe {path}")
     with open(path, "rb") as f:
         return f.read()
 
@@ -101,10 +101,10 @@ def _leer_clave(path):
 #   2. deployment variable HCMA_PUBLICA_PIN,
 #   3. empty => dev mode (no anchor; accepts any public key).
 # In production the operator sets the pin so the agent can NOT write over it.
-ANCLA_ARCHIVO = "/etc/hcma/publica.pin"
+ANCHOR_FILE = "/etc/hcma/publica.pin"
 
 
-def _pin_desde_archivo():
+def _pin_desde_file():
     """Returns (pin, reason) reading the root-owned file. Fail-closed, anti-TOCTOU.
 
     Fable (6th + 7th revision): the pin is only trustworthy if the file AND its parent directory
@@ -113,7 +113,7 @@ def _pin_desde_archivo():
     """
     import stat as _stat
     # verify parent directory
-    dirpath = os.path.dirname(ANCLA_ARCHIVO)
+    dirpath = os.path.dirname(ANCHOR_FILE)
     try:
         st_dir = os.stat(dirpath)
     except OSError as e:
@@ -128,7 +128,7 @@ def _pin_desde_archivo():
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     try:
-        fd = os.open(ANCLA_ARCHIVO, flags)
+        fd = os.open(ANCHOR_FILE, flags)
     except OSError as e:
         return None, f"archivo de ancla inaccesible: {e}"
     try:
@@ -167,16 +167,16 @@ def _pin_actual():
         if env_pin:
             return env_pin
     # production (or test mode without env): the root-owned file IS the authority
-    pin, _motivo = _pin_desde_archivo()
+    pin, _motivo = _pin_desde_file()
     return pin or ""
 
 
-def _hash_publica(pub_bytes):
+def _hash_public(pub_bytes):
     import hashlib
     return hashlib.sha256(pub_bytes).hexdigest()
 
 
-def ancla_publica_valida(pub_bytes):
+def anchor_public_valida(pub_bytes):
     """Does the public key read match the trust PIN? Fail-closed.
 
     Fable (6th revision): in production, if there is no valid pin (root-owned file missing or
@@ -206,16 +206,16 @@ def clave_publica_bytes():
     if pub:
         pub_bytes = bytes.fromhex(pub)
     else:
-        _priv, pub_path = _rutas_frontera()
-        raw = _leer_clave(pub_path)
+        _priv, pub_path = _boundary_paths()
+        raw = _read_key(pub_path)
         # the .pub file stores the HEX of the key (ASCII string), not the binary bytes.
         # Decode: strip() removes the newline; bytes.fromhex converts hex -> bytes.
         try:
             pub_bytes = bytes.fromhex(raw.strip().decode("ascii"))
         except (ValueError, UnicodeDecodeError) as e:
-            raise FirmaInvalida(f"pública en {pub_path} no es hex válido: {e}")
-    if not ancla_publica_valida(pub_bytes):
-        raise FirmaInvalida(
+            raise InvalidSignatureError(f"pública en {pub_path} no es hex válido: {e}")
+    if not anchor_public_valida(pub_bytes):
+        raise InvalidSignatureError(
             "pública NO coincide con el pin de confianza (el ancla fue reemplazada): "
             "negándose a verificar (P0 Fable).")
     return pub_bytes
@@ -229,7 +229,7 @@ def cargar_publica():
 # ─────────────────────────────────────────────────────────────────────────────
 # Generation (run by a human, ONCE: generates a pair and saves outside the repo)
 # ─────────────────────────────────────────────────────────────────────────────
-def generar_par(dirmeta=None):
+def generate_key_pair(dirmeta=None):
     """Generates an Ed25519 pair. Returns (private_pem_bytes, public_hex). Does NOT write by
     itself: to be clear, writing outside the repo is done by the `generar_claves` CLI, not this
     function (prevents the agent process from creating keys and knowing them)."""
@@ -246,7 +246,7 @@ def generar_par(dirmeta=None):
 # ─────────────────────────────────────────────────────────────────────────────
 # Canonical signed message (with domain separation)
 # ─────────────────────────────────────────────────────────────────────────────
-def mensaje_accion(dominio, payload):
+def action_message(dominio, payload):
     """Stable serialization of the domain + payload. EVERYTHING enters the signature.
 
     ABLATION: if SEPARACION_DOMINIO is off, it signs WITHOUT the domain label (only the payload),
@@ -254,12 +254,12 @@ def mensaje_accion(dominio, payload):
     """
     import ablation as AB
     if dominio not in DOMINIOS:
-        raise FirmaInvalida(f"dominio desconocido: {dominio}")
+        raise InvalidSignatureError(f"dominio desconocido: {dominio}")
     # payload must be strict JSON-serializable (no NaN/inf nor default=str)
-    cuerpo = json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False)
+    body = json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False)
     if AB.activo(AB.SEPARACION_DOMINIO):
-        return f"{dominio}::{cuerpo}".encode("utf-8")
-    return cuerpo.encode("utf-8")  # without domain: signatures from any domain are interchangeable
+        return f"{dominio}::{body}".encode("utf-8")
+    return body.encode("utf-8")  # without domain: signatures from any domain are interchangeable
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -272,48 +272,48 @@ def firmar(dominio, payload, privada_bytes=None):
     agent runtime this function should NEVER be invoked: it does not have the private key.
     """
     if privada_bytes is None:
-        priv_path, _pub = _rutas_frontera()
-        privada_bytes = _leer_clave(priv_path)
-    priv = _cargar_privada_ed25519(privada_bytes)
-    return priv.sign(mensaje_accion(dominio, payload)).hex()
+        priv_path, _pub = _boundary_paths()
+        privada_bytes = _read_key(priv_path)
+    priv = _load_ed25519_private(privada_bytes)
+    return priv.sign(action_message(dominio, payload)).hex()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VERIFY: public key only (the runtime can do this, and NOTHING more)
 # ─────────────────────────────────────────────────────────────────────────────
-def verificar(dominio, payload, firma_hex):
+def verify(dominio, payload, firma_hex):
     """Verifies the signature with the public key. False on any domain/payload change, or on a
     forged signature. Does not require the private key."""
     if not isinstance(firma_hex, str) or len(firma_hex) != 128:
         return False
     try:
         pub = cargar_publica()
-        pub.verify(bytes.fromhex(firma_hex), mensaje_accion(dominio, payload))
+        pub.verify(bytes.fromhex(firma_hex), action_message(dominio, payload))
         return True
-    except (ValueError, InvalidSignature, FirmaInvalida):
+    except (ValueError, InvalidSignature, InvalidSignatureError):
         return False
 
 
 if __name__ == "__main__":
     # Self-contained demo (testing only): generates an ephemeral pair, signs and verifies.
-    priv_pem, pub_hex = generar_par()
+    priv_pem, pub_hex = generate_key_pair()
     print("pública (hex):", pub_hex)
 
-    def firmar_efimero(dominio, payload):
-        priv = _cargar_privada_ed25519(priv_pem)
-        return priv.sign(mensaje_accion(dominio, payload)).hex()
+    def sign_efimero(dominio, payload):
+        priv = _load_ed25519_private(priv_pem)
+        return priv.sign(action_message(dominio, payload)).hex()
 
     payload = {"necesidad": "necesidad:eva:openfoam", "hash_accion": "abc123", "ttl_abs": 1234567890}
-    firma = firmar_efimero("autorizacion", payload)
+    firma = sign_efimero("autorizacion", payload)
     print("firma (hex):", firma[:32], "...")
 
     # verify (with the correct public key)
     print("verifica payload original:", Ed25519PublicKey.from_public_bytes(
-        bytes.fromhex(pub_hex)).verify(bytes.fromhex(firma), mensaje_accion("autorizacion", payload)))
+        bytes.fromhex(pub_hex)).verify(bytes.fromhex(firma), action_message("autorizacion", payload)))
     # falsification: changed domain
     try:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex)).verify(
-            bytes.fromhex(firma), mensaje_accion("manifiesto", payload))
+            bytes.fromhex(firma), action_message("manifiesto", payload))
         print("ERROR: dominio cruzado verificó (bug)")
     except InvalidSignature:
         print("falsación OK: dominio cruzado NO verifica")

@@ -52,7 +52,7 @@ check("1b. consistente (error < tolerancia)", r["consistente"],
 check("1c. observable derivado: f_analitica ~ 1/(2π√(LC))", r.get("f_analitica_Hz") is not None)
 
 print("\n[2] TIPADO: modelo no_declarado abstiene (no pasa)")
-r2 = CC.chequeo_cruzado_resonancia(MAG, clase_modelo=T.MODELO_NO_DECLARADO)
+r2 = CC.chequeo_cruzado_resonancia(MAG, clase_modelo=T.MODEL_NO_DECLARADO)
 check("2a. aplicable=False", not r2["aplicable"])
 check("2b. consistente=None (abstención, no afirmación)", r2["consistente"] is None)
 
@@ -63,5 +63,5 @@ print(f"    pico paralelo={det['pico_paralelo_V']} V, pico serie={det['pico_seri
 check("3a. el chequeo es SENSIBLE a la mutación (topologías distinguibles)", sensible,
       f"diff_pico={det['diferencia_pico']}")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

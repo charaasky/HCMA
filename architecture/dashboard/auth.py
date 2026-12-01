@@ -5,8 +5,8 @@
 
 Roles:
   - `admin`   : superuser. Everything, including user ABM.
-  - `usuario` : can run operational actions (rehabilitate, cable, manifesto).
-  - `visor`   : read-only. Audits; does NOT run actions (unlock/authorization/manifesto).
+  - `user`    : can run operational actions (rehabilitate, cable, manifesto).
+  - `viewer`  : read-only. Audits; does NOT run actions (unlock/authorization/manifesto).
 
 Security:
   - Passwords with PBKDF2-HMAC-SHA256 (200k iterations) + per-user salt.
@@ -36,7 +36,13 @@ SESSION_TTL = int(os.environ.get("HCMA_DASH_SESSION_TTL", "43200"))  # 12 h
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_LOCKOUT_SECONDS = 86400  # 1 day
 
-ROLES = ("admin", "usuario", "visor")
+ROLES = ("admin", "user", "viewer")
+_LEGACY_ROLES = {"usuario": "user", "visor": "viewer"}
+
+
+def normalize_role(role):
+    """Normalize existing stored roles and older client requests."""
+    return _LEGACY_ROLES.get(role, role) if isinstance(role, str) else role
 _ISS = "HCMA"
 
 # token -> {"username": str, "expires": float}
@@ -110,7 +116,7 @@ def init():
                 username      TEXT PRIMARY KEY,
                 password_hash TEXT NOT NULL,
                 salt          TEXT NOT NULL,
-                role          TEXT NOT NULL DEFAULT 'visor',
+                role          TEXT NOT NULL DEFAULT 'viewer',
                 totp_secret   TEXT,
                 totp_enabled  INTEGER NOT NULL DEFAULT 0,
                 enabled       INTEGER NOT NULL DEFAULT 1,
@@ -163,7 +169,8 @@ def init():
         c.close()
 
 
-def _create_user(c, username, password, role="visor", allowed_ips="", session_ttl=None):
+def _create_user(c, username, password, role="viewer", allowed_ips="", session_ttl=None):
+    role = normalize_role(role)
     if role not in ROLES:
         raise ValueError(f"rol inválido: {role}")
     ph, salt = _hash_password(password)
@@ -177,7 +184,11 @@ def user(username):
     c = _db()
     try:
         r = c.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
-        return dict(r) if r else None
+        if not r:
+            return None
+        result = dict(r)
+        result["role"] = normalize_role(result["role"])
+        return result
     finally:
         c.close()
 
@@ -242,12 +253,15 @@ def list_users():
         rows = c.execute(
             "SELECT username,role,enabled,totp_enabled,allowed_ips,created_at,last_login,session_ttl "
             "FROM users ORDER BY username").fetchall()
-        return [dict(r) for r in rows]
+        result = [dict(r) for r in rows]
+        for entry in result:
+            entry["role"] = normalize_role(entry["role"])
+        return result
     finally:
         c.close()
 
 
-def create_user(username, password, role="visor", allowed_ips="", session_ttl=None):
+def create_user(username, password, role="viewer", allowed_ips="", session_ttl=None):
     username = (username or "").strip()
     if not username or len(password or "") < 8:
         raise ValueError("usuario no vacío y contraseña >= 8 caracteres")
@@ -267,7 +281,7 @@ def update_user(username, role=None, enabled=None, allowed_ips=None, session_ttl
         cur = c.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
         if not cur:
             raise ValueError("usuario no existe")
-        role = cur["role"] if role is None else role
+        role = normalize_role(cur["role"] if role is None else role)
         if role not in ROLES:
             raise ValueError(f"rol inválido: {role}")
         enabled = cur["enabled"] if enabled is None else (1 if enabled else 0)
@@ -428,7 +442,7 @@ def ensure_ed25519(username):
         if cur["ed25519_priv_pem"] and cur["ed25519_pub_hex"]:
             return cur["ed25519_pub_hex"]
         import multisignatures as FM
-        priv_pem, pub_hex = FM.generar_par()
+        priv_pem, pub_hex = FM.generate_key_pair()
         c.execute("UPDATE users SET ed25519_priv_pem=?, ed25519_pub_hex=? WHERE username=?",
                   (priv_pem.decode("ascii"), pub_hex, username))
         c.commit()
@@ -458,7 +472,7 @@ def sign_voto(username, dominio, hash_propuesta, ts_exp):
     finally:
         c.close()
     import multisignatures as FM
-    return FM.firmar_voto(dominio, hash_propuesta, username, ts_exp, priv_pem)
+    return FM.sign_vote(dominio, hash_propuesta, username, ts_exp, priv_pem)
 
 
 def touch_login(username):
@@ -535,7 +549,7 @@ def check_ip(u, ip):
 
 
 def can_act(role):
-    return role in ("admin", "usuario")
+    return normalize_role(role) in ("admin", "user")
 
 
 def can_admin(role):

@@ -12,7 +12,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import gvisor_monitoring as VG                # noqa: E402
 import incident_lifecycle as INC                      # noqa: E402
 
@@ -53,21 +53,21 @@ check("2c. 137 (128+9)", VG.clasificar_exit(137) == ("sigkill", "recursos"))
 check("2d. exit normal 0 → None", VG.clasificar_exit(0) is None)
 
 print("\n=== [3] procesar_log registra + bloquea + idempotente ===")
-m = HCMAMemoriaSQLite(":memory:")
+m = HCMAMemorySQLite(":memory:")
 log = ["connect(...) => EPERM", "open(/var/lib/hcma-signer/humano_ed25519.key) => ENOENT"]
 inc = VG.procesar_log(m, "s1", "agente-a", log)
 check("3a. 2 incidentes registrados", len(inc) == 2, inc)
-check("3b. agente bloqueado por agent_id", INC.agente_bloqueado(m, agent_id="agente-a") is True)
+check("3b. agente bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente-a") is True)
 check("3c. 2 incidentes activos", len(INC.incidentes_activos(m)) == 2)
 inc2 = VG.procesar_log(m, "s1", "agente-a", log)
 check("3d. idempotente (no duplica)", len(inc2) == 0)
 
 print("\n=== [4] procesar_exit registra incidente de recursos ===")
-m2 = HCMAMemoriaSQLite(":memory:")
+m2 = HCMAMemorySQLite(":memory:")
 r = VG.procesar_exit(m2, "s1", "agente-a", -9)
 check("4a. exit SIGKILL → incidente", r is not None and len(r) == 1, r)
-check("4b. agente bloqueado", INC.agente_bloqueado(m2, agent_id="agente-a") is True)
+check("4b. agente bloqueado", INC.agent_blocked(m2, agent_id="agente-a") is True)
 check("4c. exit normal no registra", VG.procesar_exit(m2, "s1", "agente-a", 0) is None)
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL")
+print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

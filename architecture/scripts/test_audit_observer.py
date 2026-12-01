@@ -12,7 +12,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import audit_observer as OA                 # noqa: E402
 import incident_lifecycle as INC                      # noqa: E402
 
@@ -44,7 +44,7 @@ check("1e. syscall success=yes → None",
       OA.clasificar_audit('type=SYSCALL msg=audit(1:1): syscall=257 (openat) success=yes') is None)
 
 print("\n=== [2] procesar_audit registra + bloquea + idempotente ===")
-m = HCMAMemoriaSQLite(":memory:")
+m = HCMAMemorySQLite(":memory:")
 log = [
     'type=AVC msg=audit(1:1): avc: denied { open } for pid=42 comm="runsc" path="/etc/passwd"',
     'type=AVC msg=audit(1:2): avc: denied { read } for pid=42 comm="runsc" path="/dev/mem"',
@@ -53,9 +53,9 @@ log = [
 ]
 inc = OA.procesar_audit(m, "s1", "agente-x", log)
 check("2a. 4 incidentes registrados", len(inc) == 4, inc)
-check("2b. agente bloqueado", INC.agente_bloqueado(m, agent_id="agente-x") is True)
+check("2b. agente bloqueado", INC.agent_blocked(m, agent_id="agente-x") is True)
 inc2 = OA.procesar_audit(m, "s1", "agente-x", log)
 check("2c. idempotente", len(inc2) == 0)
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL")
+print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

@@ -4,7 +4,7 @@
 """test_grade_equivalence.py — test de propiedad: un solo calculador de grado.
 
 P0 de Fable (fable_revision_integral): 'los grados pueden divergir'. Este test garantiza que
-entregable.crear_entregable y grado_general.grado_general producen el MISMO grado para los
+entregable.create_deliverable y grado_general.grado_general producen el MISMO grado para los
 estados que ambos cubren (0, 1, 2), y que grado_general es el único que llega a 3-4.
 
   - topología AUSENTE  -> ambos: formula_suelta (0)
@@ -82,5 +82,5 @@ g_real = GG.grado_general(_grafo(), ["sup"], firma,
                           bom={"reg": {"part_no": "x", "ratings": {"tension": 20.0}}})
 check("5. realizable (4) sale de grado_general", g_real["grado"] == "realizable")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

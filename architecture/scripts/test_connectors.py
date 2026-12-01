@@ -59,7 +59,7 @@ check("3a. mismo extract_hash en dos corridas", r1["extract_hash"] == r2["extrac
       f"{r1['extract_hash']} vs {r2['extract_hash']}")
 
 print("\n[4] coherencia con capacidades: lo disponible se puede cablear")
-disp = CAP.verificar_herramienta("openfoam")["disponible"]
+disp = CAP.verify_tool("openfoam")["disponible"]
 check("4a. openfoam disponible y con connector", disp is True and "openfoam" in CNX.CONECTORES,
       f"disponible={disp}")
 
@@ -98,32 +98,32 @@ r_alter = CNX.derivar("ngspice", {"netlist": ".alter"})
 check("6i. directiva fuera de allowlist (.alter) => rechazada", r_alter["ok"] is False, r_alter)
 
 print("\n[7] P0-c: riesgo EFECTIVO = max(estático, argumentos, declarado)")
-check("7a. ngspice netlist limpia => riesgo 0", CNX.riesgo_efectivo("ngspice", {"netlist": "R1 1 2 1k"}) == 0)
+check("7a. ngspice netlist limpia => riesgo 0", CNX.effective_risk("ngspice", {"netlist": "R1 1 2 1k"}) == 0)
 check("7b. ngspice netlist .control => riesgo 2 (ejecución arbitraria)",
-      CNX.riesgo_efectivo("ngspice", {"netlist": ".control"}) == 2)
+      CNX.effective_risk("ngspice", {"netlist": ".control"}) == 2)
 check("7c. openfoam conector riesgo 1, declarado 0 => sigue 1 (modelo no baja)",
-      CNX.riesgo_efectivo("openfoam", {}, riesgo_declarado=0) == 1)
+      CNX.effective_risk("openfoam", {}, riesgo_declarado=0) == 1)
 check("7d. openfoam declarado 2 => sube a 2 (modelo solo puede subir)",
-      CNX.riesgo_efectivo("openfoam", {}, riesgo_declarado=2) == 2)
+      CNX.effective_risk("openfoam", {}, riesgo_declarado=2) == 2)
 check("7e. desconocido => riesgo 2 (default-deny)",
-      CNX.riesgo_efectivo("herramienta_que_no_existe", {}) == 2)
+      CNX.effective_risk("herramienta_que_no_existe", {}) == 2)
 
 print("\n[7-bis] P1: validación estricta de tipos (NO fallo abierto por NaN/bool/float)")
 import math
 check("7f. riesgo_declarado=NaN => 2 (no fallo abierto)",
-      CNX.riesgo_efectivo("openfoam", {}, riesgo_declarado=float("nan")) == 2)
+      CNX.effective_risk("openfoam", {}, riesgo_declarado=float("nan")) == 2)
 check("7g. riesgo_declarado=inf => 2",
-      CNX.riesgo_efectivo("openfoam", {}, riesgo_declarado=float("inf")) == 2)
+      CNX.effective_risk("openfoam", {}, riesgo_declarado=float("inf")) == 2)
 check("7h. riesgo_declarado=True (bool) => 2 (no 1)",
-      CNX.riesgo_efectivo("openfoam", {}, riesgo_declarado=True) == 2)
+      CNX.effective_risk("openfoam", {}, riesgo_declarado=True) == 2)
 check("7i. riesgo_declarado='algo' (str) => 2",
-      CNX.riesgo_efectivo("openfoam", {}, riesgo_declarado="algo") == 2)
+      CNX.effective_risk("openfoam", {}, riesgo_declarado="algo") == 2)
 check("7j. riesgo_declarado=-1 => 2",
-      CNX.riesgo_efectivo("openfoam", {}, riesgo_declarado=-1) == 2)
+      CNX.effective_risk("openfoam", {}, riesgo_declarado=-1) == 2)
 check("7k. riesgo_declarado=1.5 (float no entero) => 2",
-      CNX.riesgo_efectivo("openfoam", {}, riesgo_declarado=1.5) == 2)
+      CNX.effective_risk("openfoam", {}, riesgo_declarado=1.5) == 2)
 check("7l. riesgo_declarado=0 entero => respeta (sigue piso 1 de openfoam)",
-      CNX.riesgo_efectivo("openfoam", {}, riesgo_declarado=0) == 1)
+      CNX.effective_risk("openfoam", {}, riesgo_declarado=0) == 1)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

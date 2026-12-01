@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from prototype import (load_key, call_llm, parse_json, get_model_max_tokens,
-                       report_cost, HCMAMemoria, MODEL, _es_metadata)
+                       report_cost, HCMAMemory, MODEL, _es_metadata)
 import hcma_ingest as ingesta  # reuse: _host_privado (SSRF), SYS_EXTRACTOR, fetch_pdf
 
 STORE_DIR = os.path.join(HERE, "..", "resultados", "conocimiento")
@@ -121,7 +121,7 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def _texto_desde_pdf(path):
+def _text_desde_pdf(path):
     import fitz  # pymupdf
     doc = fitz.open(path)
     partes = []
@@ -130,7 +130,7 @@ def _texto_desde_pdf(path):
     return {"paginas": doc.page_count, "texto": "\n".join(partes)}
 
 
-def _texto_desde_txt(path):
+def _text_desde_txt(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         t = f.read()
     return {"paginas": None, "texto": t}
@@ -163,7 +163,7 @@ def trocear(texto, chunk=6000, solape=400):
     return chunks
 
 
-def extraer_fragmento(frag, procedencia):
+def extract_fragmento(frag, procedencia):
     """Extracts facts/formulas/tables from a fragment. Returns a JSON dict."""
     prompt = (f"Procedencia: {procedencia}\n\n"
               f"Fragmento:\n\n{frag}")
@@ -172,13 +172,13 @@ def extraer_fragmento(frag, procedencia):
                                max_tokens=max_t))
 
 
-def _procedencia(item, sha, texto, parsed, n_done, total, skip=0):
+def _provenance(item, sha, text, parsed, n_done, total, skip=0):
     return {
         "id": item["id"], "titulo": item["titulo"],
         "autor": item.get("autor", "Desconocido"), "anio": item["anio"],
         "licencia": item["licencia"], "fuente": item["fuente"],
         "idioma": item["idioma"], "url": item.get("pdf_url") or item.get("text_url"),
-        "sha256_artefacto": sha, "chars": len(texto),
+        "sha256_artefacto": sha, "chars": len(text),
         "paginas": parsed.get("paginas"),
         "chunks_procesados": n_done, "chunks_total": total, "skip": skip,
         "fecha_ingesta": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -204,13 +204,13 @@ def _merge_uno(store, e, idx):
         store["limitaciones"].append({"chunk": idx, "nota": e["limitacion"]})
 
 
-def cargar_en_hcma(store):
+def load_en_hcma(store):
     """Loads the extracted knowledge into HCMA as UNVERIFIED (source 'libro').
 
     'libro' is NOT in FUENTE_CONFIABLE → all enter as candidates. The engineer
     can promote them with `write(..., fuente='tabla', verified=True)` after validating them.
     """
-    h = HCMAMemoria()
+    h = HCMAMemory()
     for hh in store["hechos"]:
         meta = {"origen": store["procedencia"]["id"], "chunk": hh.get("chunk")}
         h.write(hh["clave"], hh["valor"], unit="", fuente="libro", verified=False,
@@ -231,19 +231,19 @@ def ingerir(item, max_chunks=None):
         artefacto = os.path.join(tmp_dir, item["id"] + ".txt")
         if not os.path.exists(artefacto) or os.path.getsize(artefacto) == 0:
             _descargar(item["text_url"], artefacto)
-        parsed = _texto_desde_txt(artefacto)
+        parsed = _text_desde_txt(artefacto)
     else:
         artefacto = os.path.join(tmp_dir, item["id"] + ".pdf")
         if not os.path.exists(artefacto) or os.path.getsize(artefacto) == 0:
             ingesta.fetch_pdf(item["pdf_url"], artefacto)
-        parsed = _texto_desde_pdf(artefacto)
+        parsed = _text_desde_pdf(artefacto)
 
     sha = _sha256(artefacto)
-    texto = parsed["texto"].strip()
+    text = parsed["texto"].strip()
     print(f"    artefacto: {os.path.basename(artefacto)} "
-          f"({len(texto)} chars, SHA-256 {sha[:16]}…)")
+          f"({len(text)} chars, SHA-256 {sha[:16]}…)")
 
-    chunks = trocear(texto)
+    chunks = trocear(text)
     skip = int(os.environ.get("INGESTA_SKIP_CHUNKS", "0") or 0)
     if skip:
         chunks = chunks[skip:]
@@ -258,17 +258,17 @@ def ingerir(item, max_chunks=None):
     for i, c in enumerate(chunks):
         print(f"    → fragmento {i + 1}/{total} ({len(c)} chars)…", flush=True)
         try:
-            e = extraer_fragmento(
+            e = extract_fragmento(
                 c, f"{item['titulo']} · {item['fuente']} · {item['licencia']}")
         except Exception as ex:
             print(f"       (falló: {ex})")
             e = {"limitacion": f"fallo: {ex}"}
         _merge_uno(store, e, i + skip)
-        store["procedencia"] = _procedencia(item, sha, texto, parsed, i + 1, total, skip)
+        store["procedencia"] = _provenance(item, sha, text, parsed, i + 1, total, skip)
         with open(out_json, "w", encoding="utf-8") as f:
             json.dump(store, f, ensure_ascii=False, indent=2)
 
-    store["procedencia"] = _procedencia(item, sha, texto, parsed, total, total, skip)
+    store["procedencia"] = _provenance(item, sha, text, parsed, total, total, skip)
 
     # 3) per-book manifest (integrity + license)
     manifest = {
@@ -317,7 +317,7 @@ def main():
         print(f"    ≈ fórmula: {f.get('expresion', '')[:70]}")
 
     # 4) load into HCMA as candidates (not verified)
-    h = cargar_en_hcma(store)
+    h = load_en_hcma(store)
     pend = h.pending_unverified()
     print(f"\nHCMA: {len(h.facts)} claves cargadas como UNVERIFIED "
           f"({sum(len(v) for v in pend.values())} versiones candidatas). "

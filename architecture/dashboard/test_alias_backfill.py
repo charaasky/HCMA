@@ -15,7 +15,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import alias_backfill as AB  # noqa: E402
 import hcma_recall as R  # noqa: E402
 import memory_context as MC  # noqa: E402
@@ -29,7 +29,7 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
     MC.MEMORY_DB = db
 
     m.write("perra:nombre", "Luna", fuente="usuario", verified=True)
@@ -44,7 +44,7 @@ def main():
     def check(nombre, cond, detalle=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     # 1) detección
     cands = AB.detectar_aliases_legacy(m)
@@ -54,7 +54,7 @@ def main():
           and guiya["target_mayoritario"] == "perra", f"votos={guiya and guiya['votos']}")
 
     # 2) P2: alias por nombre (luna -> perra)
-    por_nombre = AB.detectar_alias_por_nombre(m)
+    por_nombre = AB.detectar_alias_por_name(m)
     check("P2 detecta luna -> perra",
           any(c["surface"] == "luna" and c["target"] == "perra" for c in por_nombre),
           f"por_nombre={por_nombre}")
@@ -68,11 +68,11 @@ def main():
     check("bare guiya retirado (stale)", m.current("guiya") is None)
 
     # 4) invariantes I1-I4 sin violaciones (tras backfill + retiro)
-    violaciones = AB.validar_invariantes_alias(m)
+    violaciones = AB.validate_invariantes_alias(m)
     check("invariantes sin violaciones", violaciones == [], f"violaciones={violaciones}")
 
     # 5) recall por alias -> bloque de entidad (advisory, no recall directo)
-    dec = R.resolver("de que color era mi guiya", m, top_k=5)
+    dec = R.resolve("de que color era mi guiya", m, top_k=5)
     res = MC.resolve_alias("de que color era mi guiya", dec)
     keys = {f["key"] for f in (res or {}).get("facts", [])}
     check("alias resuelve a bloque de entidad con perra:color",

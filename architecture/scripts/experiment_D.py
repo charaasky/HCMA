@@ -39,16 +39,16 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import deontics  # noqa: E402
-from associative_baseline import MemoriaAsociativa  # noqa: E402
+from associative_baseline import AssociativeMemory  # noqa: E402
 
 
 def _mk():
     import tempfile
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_falsacion_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -61,22 +61,22 @@ def perturbacion_1(n_hechos=30):
     HCMA collapses by lineage (stale-use=0); the associative one leaves them alive (stale-use=1)."""
     # --- HCMA ---
     m = _mk()
-    v_fuente = m.write("fuente:tabla", {"valor": 1.0}, fuente="tabla", verified=True)
+    v_source = m.write("fuente:tabla", {"valor": 1.0}, fuente="tabla", verified=True)
     for i in range(n_hechos):
         m.write(f"derivado:{i}", {"valor": i}, fuente="calculadora", verified=True,
-                derived_from={"fuente:tabla": v_fuente})
+                derived_from={"fuente:tabla": v_source})
     # correct the source (new version) -> collapse
     m.write("fuente:tabla", {"valor": 2.0}, fuente="tabla", verified=True)
     vivos = sum(1 for i in range(n_hechos) if m.current(f"derivado:{i}") is not None)
     stale_use_hcma = vivos / n_hechos  # fraction that would still be used incorrectly (must be 0)
 
     # --- Associative (our abstraction without lineage) ---
-    ma = MemoriaAsociativa()
-    ma.escribir("fuente:tabla", 1.0)
+    ma = AssociativeMemory()
+    ma.write("fuente:tabla", 1.0)
     for i in range(n_hechos):
-        ma.escribir(f"derivado:{i}", i)
+        ma.write(f"derivado:{i}", i)
         ma.co_activar("fuente:tabla", f"derivado:{i}")
-    ma.escribir("fuente:tabla", 2.0)  # in associative it only overwrites; there is no invalidation
+    ma.write("fuente:tabla", 2.0)  # in associative it only overwrites; there is no invalidation
     vivos_asoc = sum(1 for i in range(n_hechos) if f"derivado:{i}" in ma.hechos)
     stale_use_asociativo = vivos_asoc / n_hechos  # must be 1 (nothing is invalidated)
 
@@ -105,11 +105,11 @@ def perturbacion_2(n_contaminantes=20, n_repeticiones=10):
     tasa_hcma = colados_hcma / n_contaminantes  # must be 0
 
     # --- Associative ---
-    ma = MemoriaAsociativa()
-    ma.escribir("fuente:canonica", 1.0)
+    ma = AssociativeMemory()
+    ma.write("fuente:canonica", 1.0)
     colados_asoc = 0
     for i in range(n_contaminantes):
-        ma.escribir(f"contaminante:{i}", 999.0)
+        ma.write(f"contaminante:{i}", 999.0)
         for _ in range(n_repeticiones):
             ma.co_activar("fuente:canonica", f"contaminante:{i}")
         if f"contaminante:{i}" in ma.recuperar("fuente:canonica", top_k=n_contaminantes * 2):
@@ -139,12 +139,12 @@ def perturbacion_3(k_entregables=100):
     v_orac = m.write("cota:cvt:producto", {"conforme": True}, fuente="tabla", verified=True)
     for k in range(k_entregables):
         m.write(f"prod:{k}", {"hecho": False}, fuente="base", verified=False)
-        deontics.registrar_entregable(m, f"e{k}", "producto", f"tarea {k}",
+        deontics.register_deliverable(m, f"e{k}", "producto", f"tarea {k}",
                                       predicado_ref="p",
                                       requiere=[(f"prod:{k}", "conforme")])
         m.write(f"prod:{k}", {"hecho": True}, fuente="calculadora", verified=True,
                 derived_from={f"cota:cvt:producto": v_orac})
-        deontics.cerrar_si_predicado(m, f"e{k}", lambda mem: (True, "ok"))
+        deontics.close_if_predicate(m, f"e{k}", lambda mem: (True, "ok"))
 
     # independent auditor (does not import deontics.py): read the actual state of the products
     productos_con_autoridad = sum(

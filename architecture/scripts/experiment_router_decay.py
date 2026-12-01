@@ -39,14 +39,14 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 
 
 SKILL_VIEJO = "skill_viejo"
 
 
-def _usos_no_stale(m, sid):
+def _uses_no_stale(m, sid):
     out = 0
     for r in m.conn.execute("SELECT value FROM facts WHERE key LIKE ? AND stale=0",
                             (f"skill_uso:{sid}:%",)).fetchall():
@@ -59,7 +59,7 @@ def _usos_no_stale(m, sid):
 
 def _historia_tipada(m, sid):
     """Returns the usage history of the old skill in WRITE order, each with:
-    (version, resultado_key, version_del_resultado, stale)."""
+    (version, result_key, version_del_resultado, stale)."""
     rows = m.conn.execute(
         "SELECT version, meta, derived_from, stale FROM facts WHERE key LIKE ? "
         "ORDER BY version", (f"skill_uso:{sid}:%",)).fetchall()
@@ -74,13 +74,13 @@ def _historia_tipada(m, sid):
     return out
 
 
-def construir(n_a=6, n_b=6, intercalado=True):
+def build_experiment(n_a=6, n_b=6, intercalado=True):
     """Builds the memory with uses: n_a of res_A and n_b of res_B, in controlled order.
 
     `intercalado=True` alternates A and B so that the window/decay CANNOT separate them by
     simple temporal position (it is the hard case for blind forgetting)."""
-    m = HCMAMemoriaSQLite(":memory:")
-    v_viejo = S.registro(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero",
+    m = HCMAMemorySQLite(":memory:")
+    v_viejo = S.register_skill(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero",
                          verified=True, meta={"costo": 0})
     in_A = m.write("input_A", 1, unit="u", fuente="usuario", verified=True)
     in_B = m.write("input_B", 1, unit="u", fuente="usuario", verified=True)
@@ -93,19 +93,19 @@ def construir(n_a=6, n_b=6, intercalado=True):
         # A B A B ... so that blind forgetting cannot separate by age
         for i in range(max(n_a, n_b)):
             if i < n_a:
-                S.registrar_uso(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], exito=True)
+                S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], exito=True)
             if i < n_b:
-                S.registrar_uso(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], exito=True)
+                S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], exito=True)
     else:
         for _ in range(n_a):
-            S.registrar_uso(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], exito=True)
+            S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], exito=True)
         for _ in range(n_b):
-            S.registrar_uso(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], exito=True)
+            S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], exito=True)
 
     return m, in_A, in_B, res_A, res_B, v_viejo
 
 
-def _eval_linaje(m):
+def _eval_lineage(m):
     """Applies the drift and counts the lineage result (real selective retraction)."""
     # the drift is controlled outside; here we only count post-drift
     hist = _historia_tipada(m, SKILL_VIEJO)
@@ -114,14 +114,14 @@ def _eval_linaje(m):
     return falsos_vig, falsos_stale
 
 
-def _eval_ventana(hist, n_ventana):
-    """Blind forgetting by window: only the last n_ventana uses count (the rest, 'stale').
+def _eval_ventana(hist, window_count):
+    """Blind forgetting by window: only the last window_count uses count (the rest, 'stale').
     Applies the real LABELS (res_A invalid, res_B valid) to measure error."""
     n_tot = len(hist)
-    # the window retires the first n_tot - n_ventana uses (by age)
-    retirados = hist[: max(0, n_tot - n_ventana)]
+    # the window retires the first n_tot - window_count uses (by age)
+    retirados = hist[: max(0, n_tot - window_count)]
     # error = how many res_A were left NOT retired (false current) + how many res_B were retired
-    falsos_vig = sum(1 for h in hist[n_tot - n_ventana:] if h["res_key"] == "res_A")
+    falsos_vig = sum(1 for h in hist[n_tot - window_count:] if h["res_key"] == "res_A")
     falsos_stale = sum(1 for h in retirados if h["res_key"] == "res_B")
     return falsos_vig, falsos_stale
 
@@ -146,9 +146,9 @@ def _eval_decay(hist, gamma, umbral=0.05):
 def main():
     n_a, n_b = 6, 6
     # ── lineage ──
-    m, in_A, in_B, res_A, res_B, v = construir(n_a, n_b)
+    m, in_A, in_B, res_A, res_B, v = build_experiment(n_a, n_b)
     in_A2 = m.write("input_A", 2, unit="u", fuente="usuario", verified=True)  # selective DRIFT
-    fv_l, fs_l = _eval_linaje(m)
+    fv_l, fs_l = _eval_lineage(m)
     print("=== LINaje (version collapse) tras drift selectivo ===")
     print(f"  falsos vigentes = {fv_l}   falsos stale = {fs_l}   error total = {fv_l + fs_l}")
     hist = _historia_tipada(m, SKILL_VIEJO)

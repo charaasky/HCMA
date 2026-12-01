@@ -18,7 +18,7 @@ MATEMATICA = re.compile(
 )
 
 
-def extraer_lineas(pdf, paginas):
+def extract_lineas(pdf, paginas):
     """Reconstructs lines (sorted by x) grouping words by (block, line)."""
     doc = fitz.open(pdf)
     por_pagina = {}
@@ -34,17 +34,17 @@ def extraer_lineas(pdf, paginas):
     return por_pagina
 
 
-def extraer_ecuaciones_local(pdf, paginas):
+def extract_ecuaciones_local(pdf, paginas):
     """Returns the candidate equation lines (deterministic, no LLM)."""
-    por_pagina = extraer_lineas(pdf, paginas)
-    resultado = []
+    por_pagina = extract_lineas(pdf, paginas)
+    result = []
     for pag, lineas in por_pagina.items():
         for linea in lineas:
             if not linea:
                 continue
             if len(MATEMATICA.findall(linea)) >= 1:
-                resultado.append({"pagina": pag, "linea": linea})
-    return resultado
+                result.append({"pagina": pag, "linea": linea})
+    return result
 
 
 if __name__ == "__main__":
@@ -52,7 +52,7 @@ if __name__ == "__main__":
     HERE = os.path.dirname(os.path.abspath(__file__))
     pdf = os.path.join(HERE, "documento_ingenieria.pdf")
     paginas = [78, 249, 232]  # the candidates detected before
-    r = extraer_ecuaciones_local(pdf, paginas)
+    r = extract_ecuaciones_local(pdf, paginas)
     print(f"=== extractor LOCAL (determinista) — {len(r)} líneas candidatas ===\n")
     for e in r:
         print(f"  [pág {e['pagina']}] {e['linea'][:120]}")

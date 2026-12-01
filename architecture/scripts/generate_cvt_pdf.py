@@ -25,22 +25,22 @@ DOM_ID = "estabilizador_ferroresonante"
 
 
 def main():
-    dom = cvt_domain.DOMINIO_CVT
+    dom = cvt_domain.DOMAIN_CVT
     inputs = dict(dom["demo_inputs"])
     Q = dom["calcular"](inputs)
 
     ent = build_entregable(DOM_ID, dom, inputs, Q)
 
-    resultados = os.path.join(SCRIPTS, "..", "resultados")
-    resultados = os.path.abspath(resultados)
-    os.makedirs(resultados, exist_ok=True)
-    salida = os.path.join(resultados, f"{DOM_ID}_gafa.tex")
-    open(salida, "w", encoding="utf-8").write(render_latex(ent))
+    results = os.path.join(SCRIPTS, "..", "resultados")
+    results = os.path.abspath(results)
+    os.makedirs(results, exist_ok=True)
+    output = os.path.join(results, f"{DOM_ID}_gafa.tex")
+    open(output, "w", encoding="utf-8").write(render_latex(ent))
 
     for _ in range(2):
         subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error",
-                        salida], cwd=os.path.dirname(salida), check=False)
-    pdf = salida.replace(".tex", ".pdf")
+                        output], cwd=os.path.dirname(output), check=False)
+    pdf = output.replace(".tex", ".pdf")
     ok = os.path.exists(pdf)
     print("PDF generado:", pdf, "->", ok)
 

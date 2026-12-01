@@ -57,7 +57,7 @@ Integrates Copilot autofixes (code scanning #9 and #2) and closes the gaps they 
 ### High CPU: cache memory/telemetry aggregates (`8b64ded`)
 - **Fix:** `/api/overview` and `/api/memory*` recalculated `_verify_chain()` (rehashing 75,884 `facts_log` entries), `_memory_events()`, and `_memory_soc()` (full scan plus SOC) on every request without caching, causing sustained 229% CPU and `Broken pipe`.
 - **Fix:** five-second TTL (`_ttl`) for `/api/overview`, `/api/memory` (without search only), `/api/memory/events`, `/api/memory/soc`, and `/api/memory/documentos`.
-- **Fix:** read-only `HCMAMemoriaSQLite.close()` no longer runs `_anclar()` or `wal_checkpoint`; a reader anchors nothing. Previously it ran `MAX(seq)` plus a checkpoint that failed on read-only access.
+- **Fix:** read-only `HCMAMemorySQLite.close()` no longer runs `_anclar()` or `wal_checkpoint`; a reader anchors nothing. Previously it ran `MAX(seq)` plus a checkpoint that failed on read-only access.
 - **Verified:** `py_compile` and real counts (`facts=75883`, `facts_log=75884`). Fable 5.2 agreed with the cause and fix: per-request cost, not polling frequency.
 
 ### Service journal and action result logging (`75a61fa`)
@@ -92,7 +92,7 @@ Integrates Copilot autofixes (code scanning #9 and #2) and closes the gaps they 
 
 ### Human signature: pin mismatch and epoch binding (`f010725`)
 - **Bug 1 fix:** `hcma-setup.sh` pinned `sha256(hex ASCII)` while runtime expected `sha256(32 bytes binarios)`, rejecting 100% of signatures. It now pins binary bytes, validates 64 hex characters, and migrates the legacy format.
-- **Bug 2 fix:** `human_signature_cli._firmar_nucleo` duplicated the payload without `epoca`. It now delegates to `action_governance.firmar_accion(..., epoca=...)` as the single source of truth and reads the epoch fail-closed.
+- **Bug 2 fix:** `human_signature_cli._firmar_nucleo` duplicated the payload without `epoca`. It now delegates to `action_governance.sign_action(..., epoca=...)` as the single source of truth and reads the epoch fail-closed.
 - **Verified end to end:** an epoch signature verifies with `epoca=0` and rejects `epoca=1/None`; `test_signer_oracle` passed 6/6. Fable 5.2 ruling: `review-notes/fable_pin_epoch.md`.
 
 ### Health check: repository/deployment divergence (`bdb2db1`)

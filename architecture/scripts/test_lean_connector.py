@@ -44,7 +44,7 @@ print("[1] Lean está CABLEADO como autoridad (conector + riesgo acotado)")
 print("=" * 74)
 check("1a. lean en CONECTORES", "lean" in CNX.CONECTORES, list(CNX.CONECTORES))
 check("1b. riesgo estático = 1 (acotado/sandbox, no 0)",
-      CNX.RIESGO_POR_CONECTOR.get("lean") == 1, CNX.RIESGO_POR_CONECTOR.get("lean"))
+      CNX.RISK_BY_CONNECTOR.get("lean") == 1, CNX.RISK_BY_CONNECTOR.get("lean"))
 
 print("\n[2] SANDBOX real (bwrap) disponible (fail-closed si no)")
 check("2a. lean_sandbox_disponible()", VL.lean_sandbox_disponible() is True)
@@ -102,15 +102,15 @@ if binario and checker:
     d = _tf.mkdtemp(prefix="hcma_recheck_")
     with open(os.path.join(d, "Proof.lean"), "w", encoding="utf-8") as f:
         f.write("theorem t : (1 + 1 : Nat) = 2 := rfl\n")
-    r_ok = VL._ejecutar_sandbox(binario, d)
+    r_ok = VL._execute_sandbox(binario, d)
     check("9a. lean -o produce olean",
           r_ok.returncode == 0 and os.path.exists(os.path.join(d, "Proof.olean")), r_ok)
-    rc_ok = VL._ejecutar_leanchecker(checker, d, VL._toolchain_root(binario))
+    rc_ok = VL._execute_leanchecker(checker, d, VL._toolchain_root(binario))
     check("9b. leanchecker acepta olean sano", rc_ok.returncode == 0, rc_ok)
     olean = os.path.join(d, "Proof.olean")
     with open(olean, "w") as f:
         pass  # corromper el olean: truncar a 0 (elaborador 'comprometido' no puede re-chequear)
-    rc_bad = VL._ejecutar_leanchecker(checker, d, VL._toolchain_root(binario))
+    rc_bad = VL._execute_leanchecker(checker, d, VL._toolchain_root(binario))
     check("9c. leanchecker RECHAZA olean corrupto (elaborador no confiable)",
           rc_bad.returncode != 0, rc_bad)
 else:
@@ -127,5 +127,5 @@ check("10a. contexto + teorema => DEMOSTRADO", r_dev["estado"] == VL.DEMOSTRADO,
 check("10b. hash_contexto registrado (procedencia)",
       bool(r_dev.get("observables", {}).get("hash_contexto")), r_dev.get("observables"))
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GOLD = os.path.join(HERE, "..", "resultados", "gold_set.json")
 
 
-def _texto_item(tipo, item):
+def _text_item(tipo, item):
     if tipo == "hecho":
         return f"{item.get('clave', '')} {item.get('valor', '')}"
     v = item.get("variables") or []
@@ -27,7 +27,7 @@ def _texto_item(tipo, item):
     return f"{item.get('expresion', '')} {item.get('contexto', '')} {v}"
 
 
-def evaluar(retriever, top_k=40):
+def evaluate(retriever, top_k=40):
     gold = json.load(open(GOLD, encoding="utf-8"))
     ks = [1, 5, 10, 20, 40]
     recall = {k: 0 for k in ks}
@@ -38,7 +38,7 @@ def evaluar(retriever, top_k=40):
         query = g["query"]
         needles = [n.lower() for n in g["needles"]]
         hits = retriever(query, top_k=top_k)
-        items = [_texto_item(tipo, item).lower() for (s, tipo, item, proc) in hits]
+        items = [_text_item(tipo, item).lower() for (s, tipo, item, proc) in hits]
         primer_rank = None
         for rank, txt in enumerate(items, 1):
             if any(n in txt for n in needles):
@@ -75,7 +75,7 @@ def main():
     else:
         retriever = _recuperar_local
 
-    r = evaluar(retriever)
+    r = evaluate(retriever)
     print(f"Evaluación ({args.retriever}, N={r['n']}):")
     for k in (1, 5, 10, 20, 40):
         print(f"  recall@{k:<3} = {r['recall'][k]:.3f}")

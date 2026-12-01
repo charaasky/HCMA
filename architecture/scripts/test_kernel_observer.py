@@ -13,7 +13,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import kernel_observer as OBS               # noqa: E402
 import gvisor_monitoring as VG                # noqa: E402
 import incident_lifecycle as INC                      # noqa: E402
@@ -40,14 +40,14 @@ lineas = OBS.leer_cola(log_path)
 check("1a. lee 3 líneas", len(lineas) == 3, lineas)
 
 print("\n=== [2] vigilar (once) clasifica y reporta al monitor ===")
-m = HCMAMemoriaSQLite(":memory:")
+m = HCMAMemorySQLite(":memory:")
 
 def reportar(ls):
     # en producción esto envía procesar_log_gvisor al monitor; acá directo a memoria (test)
     return VG.procesar_log(m, "s1", "agente-a", ls)
 
 OBS.vigilar(log_path, "agente-a", reportar, once=True)
-check("2a. agente bloqueado tras escapes", INC.agente_bloqueado(m, agent_id="agente-a") is True)
+check("2a. agente bloqueado tras escapes", INC.agent_blocked(m, agent_id="agente-a") is True)
 activos = INC.incidentes_activos(m)
 check("2b. 2 incidentes (red + kernel_mem), ignora la benigna", len(activos) == 2, activos)
 check("2c. vectores correctos",
@@ -61,10 +61,10 @@ check("3a. no lanza", True)
 print("\n=== [4] _reportar_socket elige la op según clasificador ===")
 capturados = []
 
-class _FakeCliente:
+class _FakeClient:
     def __init__(self, sock=None):
         pass
-    def pedir(self, op):
+    def request(self, op):
         capturados.append(op)
         return {"ok": True}
 
@@ -79,20 +79,20 @@ class _FakeSocket:
         pass
 
 _orig_socket = OBS.socket.socket
-_orig_cli = OBS.IPC.ClienteMonitor
+_orig_cli = OBS.IPC.MonitorClient
 OBS.socket.socket = _FakeSocket
-OBS.IPC.ClienteMonitor = _FakeCliente
+OBS.IPC.MonitorClient = _FakeClient
 try:
     OBS._reportar_socket("host", clasificador="audit")(["avc: denied { open }"])
     OBS._reportar_socket("host")(["connect(...) => EPERM"])
 finally:
     OBS.socket.socket = _orig_socket
-    OBS.IPC.ClienteMonitor = _orig_cli
+    OBS.IPC.MonitorClient = _orig_cli
 
 check("4a. clasificador audit → procesar_log_audit",
       capturados[0]["tipo"] == "procesar_log_audit", str(capturados))
 check("4b. clasificador gvisor (default) → procesar_log_gvisor",
       capturados[1]["tipo"] == "procesar_log_gvisor", str(capturados))
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL")
+print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

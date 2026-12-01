@@ -26,14 +26,14 @@ if SCRIPTS not in sys.path:
 
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
-from monitor_facade import MonitorFachada  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
+from monitor_facade import MonitorFacade  # noqa: E402
 
 # claves efímeras de test (igual que suite_adversarial), con PIN alineado a la pública efímera
-_PRIV_PEM, _PUB_HEX = FA.generar_par()
+_PRIV_PEM, _PUB_HEX = FA.generate_key_pair()
 os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX
 # el pin de confianza debe apuntar a la pública efímera (sino la verificación rechaza el ancla).
-# El pin es sha256 de los BYTES de la pública (no del hex string), igual que _hash_publica.
+# El pin es sha256 de los BYTES de la pública (no del hex string), igual que _hash_public.
 os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()
 
 FAIL = []
@@ -45,14 +45,14 @@ def check(nombre, cond, detalle=""):
         FAIL.append(nombre)
 
 
-def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):
+def _sign_como_human(need_key, tool_id, artifacto, nonce=None):
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
-    payload = GA._payload_accion(clave_necesidad, tool_id, artifacto, exp, nonce)
-    priv = FA._cargar_privada_ed25519(_PRIV_PEM)
-    firma = priv.sign(FA.mensaje_accion("autorizacion", payload)).hex()
-    return firma, exp, nonce
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce)
+    priv = FA._load_ed25519_private(_PRIV_PEM)
+    signature = priv.sign(FA.action_message("autorizacion", payload)).hex()
+    return signature, exp, nonce
 
 
 INTENT = {
@@ -61,64 +61,64 @@ INTENT = {
 }
 
 # El contrato real (Fable hito 2: "validar, puntuar riesgo y reenviar sobre el mismo objeto
-# canónico"): la autorización ata el intent CANÓNICO (normalizado por validar_http), no el crudo.
+# canónico"): la autorización ata el intent CANÓNICO (normalizado por validate_http), no el crudo.
 import canonical_intent as IC  # noqa: E402
-INTENT_CANON = IC.validar_http(INTENT)
+INTENT_CANON = IC.validate_http(INTENT)
 
 
-def test_sin_autorizacion_bloqueado():
-    m = HCMAMemoriaSQLite(":memory:")
-    mf = MonitorFachada(m, epoca_actual=0)
-    r = mf.pedir({"tipo": "pedir_egreso", "intent": INTENT_CANON})
+def test_sin_authorization_blocked():
+    m = HCMAMemorySQLite(":memory:")
+    mf = MonitorFacade(m, current_epoch=0)
+    r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})
     check("sin autorización => bloqueado", r.get("ok") is False and r.get("bloqueado") is True,
           r.get("detalle", "")[:60])
 
 
-def test_con_autorizacion_pasa_gate():
-    m = HCMAMemoriaSQLite(":memory:")
-    mf = MonitorFachada(m, epoca_actual=0)
+def test_con_authorization_pasa_gate():
+    m = HCMAMemorySQLite(":memory:")
+    mf = MonitorFacade(m, current_epoch=0)
     # declarar necesidad + autorizar (firmar como humano) atado al intent canónico exacto
-    k, _ = GA.declarar_necesidad(m, "obj", "http", "egreso web", GA.RIESGO_REVERSIBLE)
-    firma, exp, nonce = _firmar_como_humano(k, "http", INTENT_CANON)
-    GA.autorizar(m, k, "http", INTENT_CANON, firma, nonce=nonce)
+    k, _ = GA.declare_need(m, "obj", "http", "egreso web", GA.RISK_REVERSIBLE)
+    signature, exp, nonce = _sign_como_human(k, "http", INTENT_CANON)
+    GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce)
     # ahora pedir_egreso debe PASAR el gate y reenviar (proxy no corre => inalcanzable)
-    r = mf.pedir({"tipo": "pedir_egreso", "intent": INTENT_CANON})
+    r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})
     paso_gate = ("requiere autorización" not in r.get("detalle", ""))
     check("con autorización SÍ pasa el gate (no bloquea por falta de permiso)", paso_gate,
           r.get("detalle", "")[:60])
 
 
-def test_autorizacion_consumida_no_reusable():
-    m = HCMAMemoriaSQLite(":memory:")
-    mf = MonitorFachada(m, epoca_actual=0)
-    k, _ = GA.declarar_necesidad(m, "obj", "http", "egreso web", GA.RIESGO_REVERSIBLE)
-    firma, exp, nonce = _firmar_como_humano(k, "http", INTENT_CANON)
-    GA.autorizar(m, k, "http", INTENT_CANON, firma, nonce=nonce)
-    r1 = mf.pedir({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # consume
-    r2 = mf.pedir({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # segundo uso => replay
-    replay_bloqueado = ("ya fue consumida" in r2.get("detalle", "")) or r2.get("bloqueado") is True
-    check("autorización de un solo uso: segundo pedido es replay", replay_bloqueado,
+def test_authorization_consumida_no_reusable():
+    m = HCMAMemorySQLite(":memory:")
+    mf = MonitorFacade(m, current_epoch=0)
+    k, _ = GA.declare_need(m, "obj", "http", "egreso web", GA.RISK_REVERSIBLE)
+    signature, exp, nonce = _sign_como_human(k, "http", INTENT_CANON)
+    GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce)
+    r1 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # consume
+    r2 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # segundo uso => replay
+    replay_blocked = ("ya fue consumida" in r2.get("detalle", "")) or r2.get("bloqueado") is True
+    check("autorización de un solo uso: segundo pedido es replay", replay_blocked,
           r2.get("detalle", "")[:60])
 
 
-def test_intent_cambiado_no_reusa_autorizacion():
+def test_intent_cambiado_no_reusa_authorization():
     # firmar para un intent; pedir OTRO intent => la autorización no aplica => bloqueado
-    m = HCMAMemoriaSQLite(":memory:")
-    mf = MonitorFachada(m, epoca_actual=0)
-    k, _ = GA.declarar_necesidad(m, "obj", "http", "egreso web", GA.RIESGO_REVERSIBLE)
-    firma, exp, nonce = _firmar_como_humano(k, "http", INTENT_CANON)
-    GA.autorizar(m, k, "http", INTENT_CANON, firma, nonce=nonce)
+    m = HCMAMemorySQLite(":memory:")
+    mf = MonitorFacade(m, current_epoch=0)
+    k, _ = GA.declare_need(m, "obj", "http", "egreso web", GA.RISK_REVERSIBLE)
+    signature, exp, nonce = _sign_como_human(k, "http", INTENT_CANON)
+    GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce)
     # intent DISTINTO (otro path) => no debería pasar el gate
     otro = dict(INTENT_CANON, path="/other")
-    r = mf.pedir({"tipo": "pedir_egreso", "intent": otro})
+    r = mf.request({"tipo": "pedir_egreso", "intent": otro})
     check("intent cambiado => autorización no aplica (bloqueado)", r.get("bloqueado") is True,
           r.get("detalle", "")[:60])
 
 
 def test_mcp_rechazado():
-    m = HCMAMemoriaSQLite(":memory:")
-    mf = MonitorFachada(m, epoca_actual=0)
-    r = mf.pedir({"tipo": "pedir_egreso", "intent": {
+    m = HCMAMemorySQLite(":memory:")
+    mf = MonitorFacade(m, current_epoch=0)
+    r = mf.request({"tipo": "pedir_egreso", "intent": {
         "schema": 1, "tipo": "mcp", "server_id": "s", "tool": "t",
         "hash_schema": "sha256:" + "0" * 64, "args": {}}})
     check("mcp rechazado (hito propio)", r.get("ok") is False and r.get("bloqueado") is True,
@@ -126,10 +126,10 @@ def test_mcp_rechazado():
 
 
 if __name__ == "__main__":
-    test_sin_autorizacion_bloqueado()
-    test_con_autorizacion_pasa_gate()
-    test_autorizacion_consumida_no_reusable()
-    test_intent_cambiado_no_reusa_autorizacion()
+    test_sin_authorization_blocked()
+    test_con_authorization_pasa_gate()
+    test_authorization_consumida_no_reusable()
+    test_intent_cambiado_no_reusa_authorization()
     test_mcp_rechazado()
-    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

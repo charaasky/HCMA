@@ -38,7 +38,7 @@ def check(name, cond, detail=""):
 
 
 print("[1] pedido desconocido detecta hueco")
-r = P.resolver("diseñame una luminaria LED de 100 lúmenes")
+r = P.resolve("diseñame una luminaria LED de 100 lúmenes")
 check("1a. hueco_detectado", r["estado"] == "hueco_detectado", r["estado"])
 check("1b. lo declara sin mentir", "declaro" in r.get("mensaje", "").lower() or
       "no tengo" in r.get("mensaje", "").lower())
@@ -56,8 +56,8 @@ check("3b. corriente 1W/12V = 0.0833 A", abs(res["corriente_A"] - 0.0833) < 1e-3
       f"I={res['corriente_A']}")
 
 print("\n[4] pedido a dominio existente NO detecta hueco")
-r2 = P.resolver("dimensionar un motor eléctrico de 10 N·m")
+r2 = P.resolve("dimensionar un motor eléctrico de 10 N·m")
 check("4a. matchea dominio existente", r2["estado"] == "dominio_existente", r2["estado"])
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

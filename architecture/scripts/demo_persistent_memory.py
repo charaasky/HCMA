@@ -18,7 +18,7 @@ os.environ["ARQ_WEB"] = "0"
 os.environ["ARQ_DETERMINISTA"] = "1"
 
 from prototype import orquestar, DOMINIOS
-from sqlite_memory import HCMAMemoriaSQLite
+from sqlite_memory import HCMAMemorySQLite
 
 db = os.path.join(tempfile.mkdtemp(), "hcma_motor.db")
 os.environ["ARQ_MEMORIA_DB"] = db
@@ -34,7 +34,7 @@ hcma.close()
 print("\n" + "=" * 68)
 print("PASO 2 — 'reinicio': reabrir el archivo SQLite")
 print("=" * 68)
-m = HCMAMemoriaSQLite(db)
+m = HCMAMemorySQLite(db)
 estado = m.state()
 print(f"Estado persistido ({len(estado)} hechos vigentes):")
 for k, v in sorted(estado.items()):
@@ -42,7 +42,7 @@ for k, v in sorted(estado.items()):
 
 print("\nRecall semántico sobre la memoria persistida (FTS5):")
 for q in ["corriente del motor", "potencia", "par motor"]:
-    r = m.buscar(q)
+    r = m.search(q)
     if r:
         print(f"   '{q}' → {r[0]['key']} = {r[0]['value']} {r[0]['unit']}  (score {r[0]['score']})")
     else:

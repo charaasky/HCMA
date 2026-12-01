@@ -49,7 +49,7 @@ def _peer_uid(conn):
         return None
 
 
-def _crear_socket_propio():
+def _create_socket_propio():
     """Creates the proxy's Unix socket at runtime (fail-closed, same as the monitor)."""
     if os.path.exists(SOCKET_PATH):
         try:
@@ -95,12 +95,12 @@ def _atender_frame(conn, frame):
 def _atender_conn(conn):
     """Serves a monitor connection: reads a single intent, executes, responds."""
     try:
-        frame = IPC.recibir_frame(conn)
+        frame = IPC.receive_frame(conn)
     except IPC.FrameError as e:
         return
-    resultado = _atender_frame(conn, frame)
+    result = _atender_frame(conn, frame)
     try:
-        IPC.enviar_frame(conn, resultado)
+        IPC.send_frame(conn, result)
     except (OSError, IPC.FrameError):
         pass
 
@@ -108,7 +108,7 @@ def _atender_conn(conn):
 def main():
     print("hcma-proxy arrancando (UID %d)..." % os.getuid())
     try:
-        s = _crear_socket_propio()
+        s = _create_socket_propio()
     except Exception as e:
         print(f"HCMA-PROXY MUERE: no se pudo crear el socket: {e}", file=sys.stderr)
         sys.exit(1)
@@ -123,7 +123,7 @@ def main():
                 if uid != MONITOR_UID:
                     # refuse to serve any other UID (fail-closed)
                     try:
-                        IPC.enviar_frame(conn, {"ok": False, "bloqueado": True,
+                        IPC.send_frame(conn, {"ok": False, "bloqueado": True,
                                                 "detalle": f"par no autorizado (uid={uid})"})
                     except (OSError, IPC.FrameError):
                         pass

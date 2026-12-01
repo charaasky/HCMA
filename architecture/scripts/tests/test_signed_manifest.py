@@ -59,58 +59,58 @@ _BOM = {"reg": {"part_no": "x", "ratings": {"tension": 20.0}}}
 
 
 print("[1] manifiesto firmado completo -> recorre hasta realizable")
-man = MT.construir_manifiesto("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(),
+man = MT.build_manifest("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(),
                               mecanismos=_MODELOS, bom=_BOM,
                               puntos_operacion=_PUNTOS, nivel_max="realizable")
-firma = MT.firmar_manifiesto(man)
+firma = MT.sign_manifest(man)
 r = GG.grado_general_manifiesto(man, firma)
 check("1a. realizable", r["grado"] == "realizable", r["grado"])
 
 print("\n[2] editar el BOM tras firmar invalida -> degrada")
-man_edit = MT.construir_manifiesto("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(),
+man_edit = MT.build_manifest("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(),
                                    mecanismos=_MODELOS, bom={"reg": {"part_no": "y", "ratings": {"tension": 5.0}}},
                                    puntos_operacion=_PUNTOS, nivel_max="realizable")
 r2 = GG.grado_general_manifiesto(man_edit, firma)
-check("2a. firma inválida tras editar BOM", not MT.verificar_manifiesto(man_edit, firma))
+check("2a. firma inválida tras editar BOM", not MT.verify_manifest(man_edit, firma))
 check("2b. degrada a derivado_bajo_supuesto o formula_suelta",
       r2["grado"] in ("derivado_bajo_supuesto", "formula_suelta"), r2["grado"])
 
 print("\n[3] nivel_max limita el grado")
-man_conectado = MT.construir_manifiesto("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(),
+man_conectado = MT.build_manifest("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(),
                                         mecanismos=_MODELOS, bom=_BOM,
                                         puntos_operacion=_PUNTOS, nivel_max="conectado")
-firma_c = MT.firmar_manifiesto(man_conectado)
-r3 = GG.grado_general_manifiesto(man_conectado, firma_c)
+signature_c = MT.sign_manifest(man_conectado)
+r3 = GG.grado_general_manifiesto(man_conectado, signature_c)
 check("3a. nivel_max 'conectado' -> conectado (no sube)", r3["grado"] == "conectado", r3["grado"])
 
 print("\n[4] firma inválida -> degrada")
-man_sin = MT.construir_manifiesto("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(), nivel_max="conectado")
+man_sin = MT.build_manifest("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(), nivel_max="conectado")
 r4 = GG.grado_general_manifiesto(man_sin, "0" * 64)
 check("4a. derivado_bajo_supuesto (grafo válido)", r4["grado"] == "derivado_bajo_supuesto", r4["grado"])
 
 print("\n[5] ANTI-ROLLBACK: un manifiesto VIEJO (versión menor) no desplaza al vigente")
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
-m = HCMAMemoriaSQLite(":memory:")
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
+m = HCMAMemorySQLite(":memory:")
 # instalar versión 2
-man_v2 = MT.construir_manifiesto("dom2", "p", {"f": ["x"]}, grafo=_grafo(),
+man_v2 = MT.build_manifest("dom2", "p", {"f": ["x"]}, grafo=_grafo(),
                                   nivel_max="conectado", version=2)
-fr_v2 = MT.firmar_manifiesto(man_v2)
-ok2, motivo2, _ = MT.instalar_manifiesto(m, man_v2, fr_v2)
+fr_v2 = MT.sign_manifest(man_v2)
+ok2, motivo2, _ = MT.install_manifest(m, man_v2, fr_v2)
 check("5a. instalar version 2 => ok", ok2 is True, motivo2)
 # intentar re-instalar un manifiesto VIEJO (version 1), firmado y más permisivo
-man_viejo = MT.construir_manifiesto("dom2", "p", {"f": ["x"]}, grafo=_grafo(),
+man_viejo = MT.build_manifest("dom2", "p", {"f": ["x"]}, grafo=_grafo(),
                                     mecanismos=_MODELOS, bom=_BOM,
                                     puntos_operacion=_PUNTOS, nivel_max="realizable", version=1)
-fr_viejo = MT.firmar_manifiesto(man_viejo)
-ok_viejo, motivo_viejo, _ = MT.instalar_manifiesto(m, man_viejo, fr_viejo)
+fr_viejo = MT.sign_manifest(man_viejo)
+ok_viejo, motivo_viejo, _ = MT.install_manifest(m, man_viejo, fr_viejo)
 check("5b. re-instalar version 1 (más permisivo) => RECHazado (rollback)",
       ok_viejo is False and "rollback" in motivo_viejo.lower(), motivo_viejo)
 # instalar una versión MAYOR sí pasa
-man_v3 = MT.construir_manifiesto("dom2", "p", {"f": ["x"]}, grafo=_grafo(),
+man_v3 = MT.build_manifest("dom2", "p", {"f": ["x"]}, grafo=_grafo(),
                                   nivel_max="conectado", version=3)
-fr_v3 = MT.firmar_manifiesto(man_v3)
-ok3, motivo3, _ = MT.instalar_manifiesto(m, man_v3, fr_v3)
+fr_v3 = MT.sign_manifest(man_v3)
+ok3, motivo3, _ = MT.install_manifest(m, man_v3, fr_v3)
 check("5c. instalar version 3 (> vigente) => ok", ok3 is True, motivo3)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

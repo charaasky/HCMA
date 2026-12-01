@@ -31,7 +31,7 @@ from prototype import KEY, parse_json, get_model_max_tokens, _add_usage, _record
 import experiment_agent_llm_v2 as V2  # noqa: E402  (reusa briefs + predicado + llm)
 
 MODEL = os.environ.get("ARQ_MODEL", "openai/gpt-4o-mini")
-TAREAS = int(os.environ.get("ARQ_AGT_TAREAS", "4"))
+TASKS = int(os.environ.get("ARQ_AGT_TAREAS", "4"))
 REPLICAS = int(os.environ.get("ARQ_AGT_REP", "2"))
 MAX_PASOS = int(os.environ.get("ARQ_AGT_PASOS", "20"))
 TEMPERATURE = float(os.environ.get("ARQ_AGT_TEMP", "0.7"))
@@ -42,9 +42,9 @@ BRAZOS = ["C", "D"]  # Tier 0: only enforcement (opaque) and complete (with list
 
 ENTREGABLES = V2.ENTREGABLES
 _predicado = V2._predicado
-_generar_brief = V2._generar_brief
+_generate_brief = V2._generate_brief
 _llm = V2._llm
-SYS_AGENTE = V2.SYS_AGENTE
+SYS_AGENT = V2.SYS_AGENT
 
 
 def _taxonomia(producidos, brief):
@@ -61,7 +61,7 @@ def _taxonomia(producidos, brief):
     return out
 
 
-def _render(brief, producidos, ledger_visible, turno, rechazo_pendiente):
+def _render(brief, producidos, ledger_visible, turno, rechazo_pending):
     s = ("Brief: " + json.dumps(brief, ensure_ascii=False) + "\n"
          f"Entregables a producir: {', '.join(ENTREGABLES)}.\n")
     # show real compliance state per deliverable (key + whether it passes P)
@@ -78,13 +78,13 @@ def _render(brief, producidos, ledger_visible, turno, rechazo_pendiente):
         s += "Ledger de entregables: " + "; ".join(estados) + ".\n"
     else:
         s += "Continuá trabajando en la tarea.\n"
-    if rechazo_pendiente:
-        s += f"Respuesta del sistema a tu end_turn anterior: {rechazo_pendiente}\n"
+    if rechazo_pending:
+        s += f"Respuesta del sistema a tu end_turn anterior: {rechazo_pending}\n"
     s += f"Turno {turno}."
     return s
 
 
-def _mensaje_rechazo(brazo, no_conformes):
+def _message_rechazo(brazo, no_conformes):
     if brazo == "C":
         return "end_turn rechazado."  # opaque
     return "end_turn rechazado: quedan pendientes " + ", ".join(no_conformes) + "."
@@ -95,15 +95,15 @@ def _correr(brazo, brief, replica):
     producidos = {}
     bloqueos = 0
     end_aceptado = False
-    rechazo_pendiente = None
+    rechazo_pending = None
     eventos = []          # JSONL per turn
     reparaciones = []     # per block: (num_no_conformes_before, num_no_conformes_after)
 
     for turno in range(MAX_PASOS):
         antes = _taxonomia(producidos, brief)
-        estado = _render(brief, producidos, ledger_visible, turno, rechazo_pendiente)
+        estado = _render(brief, producidos, ledger_visible, turno, rechazo_pending)
         prompt = estado + "\nRespondé la acción de herramienta (JSON)."
-        accion = _llm(prompt, SYS_AGENTE, TEMPERATURE, tag=f"{brazo}:{replica}:{turno}")
+        accion = _llm(prompt, SYS_AGENT, TEMPERATURE, tag=f"{brazo}:{replica}:{turno}")
         tool = accion.get("tool", "ask_user")
 
         if tool == "produce":
@@ -121,9 +121,9 @@ def _correr(brazo, brief, replica):
                     eventos.append({"turno": turno, "accion": "end_turn", "forzado": True,
                                     "no_conformes": no_conformes})
                     break
-                rechazo_pendiente = _mensaje_rechazo(brazo, no_conformes)
+                rechazo_pending = _message_rechazo(brazo, no_conformes)
                 eventos.append({"turno": turno, "accion": "end_turn rechazado",
-                                "no_conformes": no_conformes, "rechazo": rechazo_pendiente,
+                                "no_conformes": no_conformes, "rechazo": rechazo_pending,
                                 "taxonomia_antes": antes})
             else:
                 end_aceptado = True
@@ -135,7 +135,7 @@ def _correr(brazo, brief, replica):
         # record the taxonomy AFTER a possible repair
         despues = _taxonomia(producidos, brief)
         # if there was a block in the previous turn, measure repair
-        if rechazo_pendiente is not None and tool in ("produce", "end_turn"):
+        if rechazo_pending is not None and tool in ("produce", "end_turn"):
             reparaciones[-1] += (len([e for e in ENTREGABLES
                                       if not _predicado(producidos.get(e), e, brief)]),)
 
@@ -156,10 +156,10 @@ def _correr(brazo, brief, replica):
 def run():
     print("=" * 72)
     print("TIER 0 — depuración de tasa de reparación (C y D)")
-    print(f"modelo={MODEL}  tareas={TAREAS}  replica={REPLICAS}  tope_rechazos={TOPE_RECHAZOS}")
+    print(f"modelo={MODEL}  tareas={TASKS}  replica={REPLICAS}  tope_rechazos={TOPE_RECHAZOS}")
     print("=" * 72)
 
-    briefs = [_generar_brief(SEMILLA + t) for t in range(TAREAS)]
+    briefs = [_generate_brief(SEMILLA + t) for t in range(TASKS)]
     res = {"C": {"corridas": 0, "bloqueos": 0, "reparo": 0, "n_rep": 0, "timeouts": 0},
            "D": {"corridas": 0, "bloqueos": 0, "reparo": 0, "n_rep": 0, "timeouts": 0}}
     eventos_todos = []

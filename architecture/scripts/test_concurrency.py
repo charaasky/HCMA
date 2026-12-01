@@ -11,29 +11,29 @@ escrituras aterrizan, (3) los invariantes se mantienen (autoridad única garanti
 import os, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemoriaSQLite
+from sqlite_memory import HCMAMemorySQLite
 
 N_THREADS = 8
 WRITES_POR_HILO = 40
 
 
-def _worker(path, tid, resultados):
-    h = HCMAMemoriaSQLite(path, crear_esquema=False)
+def _worker(path, tid, results):
+    h = HCMAMemorySQLite(path, create_schema=False)
     try:
         for i in range(WRITES_POR_HILO):
             # pares: claves compartidas (contienden); impares: claves propias
             key = f"k_{i % 5}" if i % 2 == 0 else f"t{tid}_{i}"
             h.write(key, float(tid * 1000 + i), fuente="usuario", verified=True)
-        resultados[tid] = True
+        results[tid] = True
     except Exception as e:
-        resultados[tid] = f"error: {e}"
+        results[tid] = f"error: {e}"
     finally:
         h.close()
 
 
 def main():
     path = os.path.join(tempfile.mkdtemp(), "conc.db")
-    base = HCMAMemoriaSQLite(path)  # crea el esquema una sola vez
+    base = HCMAMemorySQLite(path)  # crea el esquema una sola vez
     base.close()
 
     t0 = time.time()
@@ -51,7 +51,7 @@ def main():
         print(f"✗ fallos en hilos: {fallos[:3]}")
         return 1
 
-    chk = HCMAMemoriaSQLite(path, crear_esquema=False)
+    chk = HCMAMemorySQLite(path, create_schema=False)
     n = chk.conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
     integridad = chk.conn.execute("PRAGMA integrity_check").fetchone()[0]
     dup = chk.conn.execute(

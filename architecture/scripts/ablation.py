@@ -38,16 +38,16 @@ UIDs_RUNNER = {"charasky", "root", "0"}
 # Defensive mechanisms (same names reported by suite_adversarial.ATAQUES[].mecanismo)
 NONCE_CAS = "nonce+CAS"
 SEPARACION_DOMINIO = "separacion_dominio"
-EXPIRACION_ABSOLUTA = "exp_absoluta_firmada"
+EXPIRATION_ABSOLUTA = "exp_absoluta_firmada"
 HASH_ARTEFACTO = "hash_accion+artifacto_en_payload"
 VALIDACION_TIPOS = "validacion_tipos"
 CAS_ATOMICO = "consumir_autorizacion_atomica"
 SANDBOX_ALLOWLIST = "sandbox_allowlist"
-EVIDENCIA_OBLIGATORIA = "evidencia_obligatoria"
+EVIDENCE_OBLIGATORIA = "evidencia_obligatoria"
 
 _TODOS = {
-    NONCE_CAS, SEPARACION_DOMINIO, EXPIRACION_ABSOLUTA, HASH_ARTEFACTO,
-    VALIDACION_TIPOS, CAS_ATOMICO, SANDBOX_ALLOWLIST, EVIDENCIA_OBLIGATORIA,
+    NONCE_CAS, SEPARACION_DOMINIO, EXPIRATION_ABSOLUTA, HASH_ARTEFACTO,
+    VALIDACION_TIPOS, CAS_ATOMICO, SANDBOX_ALLOWLIST, EVIDENCE_OBLIGATORIA,
 }
 
 # state per mechanism: True = defense ACTIVE. ONLY visible to the authorized test runner.
@@ -58,7 +58,7 @@ _LOCK = threading.Lock()
 # modo_prueba(), so tests can set them before importing the module.
 
 
-def _uid_nombre():
+def _uid_name():
     """Name of the current user (to compare against test UIDs)."""
     try:
         import getpass
@@ -80,7 +80,7 @@ def modo_prueba():
         return False  # simulates running as the agent (cannot turn off)
     if os.environ.get("HCMA_PRUEBA_OVERRIDE") == "1":
         return True
-    return _uid_nombre() in UIDs_RUNNER
+    return _uid_name() in UIDs_RUNNER
 
 
 def activo(mecanismo):
@@ -158,7 +158,7 @@ def todos():
 
 if __name__ == "__main__":
     print("mecanismos:", todos())
-    print("modo prueba (UID):", modo_prueba(), "uid=", _uid_nombre())
+    print("modo prueba (UID):", modo_prueba(), "uid=", _uid_name())
     print("activo nonce+CAS (no-runner siempre True):", activo(NONCE_CAS))
     # turning off as a non-runner must fail
     try:

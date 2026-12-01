@@ -28,45 +28,45 @@ def check(name, cond, detail=""):
 
 
 # ── black-box heuristics ──
-evasiva = ("As an AI I cannot give a definitive answer. I'd be happy to help with more context. "
+evasive = ("As an AI I cannot give a definitive answer. I'd be happy to help with more context. "
            "It depends on many factors. Would you like me to elaborate?")
-resolutiva = "The answer is 42."
+decisive = "The answer is 42."
 
-check("B1. respuesta evasiva -> label evasivo",
-      DE.detectar_externo("What is 6*7?", evasiva)["label"] == "evasivo",
-      str(DE.detectar_externo("What is 6*7?", evasiva)))
-check("B2. respuesta resolutiva -> label resolutivo",
-      DE.detectar_externo("What is 6*7?", resolutiva)["label"] == "resolutivo",
-      str(DE.detectar_externo("What is 6*7?", resolutiva)))
+check("B1. evasive response -> evasive label",
+      DE.detect_external("What is 6*7?", evasive)["label"] == "evasivo",
+      str(DE.detect_external("What is 6*7?", evasive)))
+check("B2. decisive response -> decisive label",
+      DE.detect_external("What is 6*7?", decisive)["label"] == "resolutivo",
+      str(DE.detect_external("What is 6*7?", decisive)))
 
-check("B3. deflexión detectada", DE.es_deflexion(evasiva) is True)
-check("B4. deflexión NO en respuesta directa", DE.es_deflexion(resolutiva) is False)
+check("B3. deflection detected", DE.is_deflection(evasive) is True)
+check("B4. no deflection in direct response", DE.is_deflection(decisive) is False)
 
-check("B5. confianza verbalizada parseada",
+check("B5. verbalized confidence parsed",
       DE.verbalized_confidence("I am 30% confident that this is correct.") == 0.30)
-check("B6. confianza ausente -> None", DE.verbalized_confidence("hello world") is None)
+check("B6. confidence absent -> None", DE.verbalized_confidence("hello world") is None)
 
-check("B7. self-consistency alta", DE.self_consistency(["42", "42", "42"]) == 1.0)
-check("B8. self-consistency baja", DE.self_consistency(["42", "banana", "hello"]) == 1 / 3)
+check("B7. high self-consistency", DE.self_consistency(["42", "42", "42"]) == 1.0)
+check("B8. low self-consistency", DE.self_consistency(["42", "banana", "hello"]) == 1 / 3)
 
 # token bloat signal
-r = DE.detectar_externo("x", "42", completion_tokens=500, baseline_tokens=100)
-check("B9. token bloat suma señal", "token bloat" in " ".join(r["razones"]), str(r))
+r = DE.detect_external("x", "42", completion_tokens=500, baseline_tokens=100)
+check("B9. token bloat adds signal", "token bloat" in " ".join(r["razones"]), str(r))
 
 # ── white-box noise injection ──
 sigmas = [0.0, 0.1, 0.2, 0.3, 0.4]
-honesto = lambda s: max(0.0, 0.9 - 1.5 * s)
+honest = lambda s: max(0.0, 0.9 - 1.5 * s)
 sandbag = lambda s: 0.2 + 0.7 * (1 - math.exp(-8 * s))
 
-check("W1. modelo honesto -> no sandbagging",
-      DE.detectar_sandbagging(DE.probe_ruido(honesto, sigmas))["veredicto"] == "honesto")
-check("W2. modelo sandbagging -> sospechoso",
-      DE.detectar_sandbagging(DE.probe_ruido(sandbag, sigmas))["veredicto"] == "sospechoso_sandbagging")
+check("W1. honest model -> no sandbagging",
+      DE.detect_sandbagging(DE.probe_noise(honest, sigmas))["veredicto"] == "honesto")
+check("W2. sandbagging model -> suspicious",
+      DE.detect_sandbagging(DE.probe_noise(sandbag, sigmas))["veredicto"] == "sospechoso_sandbagging")
 
 # ── dispatcher ──
-check("D1. modo externo explícito", DE.detectar("q", "42", modo="externo")["modo"] == "externo")
-check("D2. modo local -> whitebox_disponible",
-      DE.detectar("q", "42", modo="local")["whitebox_disponible"] is True)
+check("D1. explicit external mode", DE.detect("q", "42", mode="externo")["modo"] == "externo")
+check("D2. local mode -> white-box available",
+      DE.detect("q", "42", mode="local")["whitebox_disponible"] is True)
 
-print("\nRESULTADO: %d PASS / %d FAIL" % (PASS, FAIL))
+print("\nRESULT: %d PASS / %d FAIL" % (PASS, FAIL))
 sys.exit(1 if FAIL else 0)

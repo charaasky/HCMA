@@ -67,20 +67,20 @@ CHECKS = {
 def checks_incumplidos(artefacto, spec, checks):
     """Ejecuta los checks contra el ARTEFACTO. Devuelve [(nombre, motivo), ...] de fallas."""
     out = []
-    for nombre in checks or []:
-        fn = CHECKS.get(nombre)
+    for name in checks or []:
+        fn = CHECKS.get(name)
         if fn is None:
-            out.append((nombre, f"check desconocido: {nombre}"))
+            out.append((name, f"check desconocido: {name}"))
             continue
-        ok, motivo = fn(artefacto or {}, spec or {})
+        ok, reason = fn(artefacto or {}, spec or {})
         if not ok:
-            out.append((nombre, motivo))
+            out.append((name, reason))
     return out
 
 
 def registrar_work_product(m, id, tipo, spec, checks, requiere):
     """Registra el work product como entregable deóntico. `checks` = nombres en CHECKS."""
-    return deontics.registrar_entregable(
+    return deontics.register_deliverable(
         m, id, tipo, meta={"spec": spec, "checks": checks},
         predicado_ref="work_product_verificado", requiere=requiere)
 
@@ -102,7 +102,7 @@ def verificar_y_cerrar(m, id, artefacto, checks=None):
             return False, "checks fallidos: " + "; ".join(f"{n}:{mo}" for n, mo in inc)
         return True, "verificado: el artefacto pasa todos los checks"
 
-    return deontics.cerrar_si_predicado(m, id, predicado)
+    return deontics.close_if_predicate(m, id, predicado)
 
 
 def invariante_medir_antes_de_borrar(m, feature_id):
@@ -124,11 +124,11 @@ def invariante_medir_antes_de_borrar(m, feature_id):
 def demo():
     import os
     import tempfile
-    from sqlite_memory import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemorySQLite
 
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_vt_")
     os.close(fd)
-    m = HCMAMemoriaSQLite(path)
+    m = HCMAMemorySQLite(path)
 
     # ── Caso Astropulse: work product con checks deterministas ──
     spec = {"formula_hash": "abc123", "pasos_por_step": 1}
@@ -149,21 +149,21 @@ def demo():
     print(f"[Astropulse] artefacto correcto   -> {est2}: {det2}")
 
     # ── Caso KeeperAI: medir antes de borrar ──
-    deontics.registrar_entregable(m, "drop_skin_tone", "drop_feature",
+    deontics.register_deliverable(m, "drop_skin_tone", "drop_feature",
                                   "quitar preferencia skin_tone",
                                   predicado_ref="medir_antes_de_borrar",
                                   requiere=[("fuente:medicion:skin_tone", "conforme")])
     pred = invariante_medir_antes_de_borrar(m, "skin_tone")
 
-    est3, det3 = deontics.cerrar_si_predicado(m, "drop_skin_tone", pred)
+    est3, det3 = deontics.close_if_predicate(m, "drop_skin_tone", pred)
     print(f"[KeeperAI] sin medición          -> {est3}: {det3}")
 
     m.write("fuente:medicion:skin_tone", {"perjudica": False}, fuente="tabla", verified=True)
-    est4, det4 = deontics.cerrar_si_predicado(m, "drop_skin_tone", pred)
+    est4, det4 = deontics.close_if_predicate(m, "drop_skin_tone", pred)
     print(f"[KeeperAI] medición no perjudica -> {est4}: {det4}")
 
     m.write("fuente:medicion:skin_tone", {"perjudica": True}, fuente="tabla", verified=True)
-    est5, det5 = deontics.cerrar_si_predicado(m, "drop_skin_tone", pred)
+    est5, det5 = deontics.close_if_predicate(m, "drop_skin_tone", pred)
     print(f"[KeeperAI] medición perjudica    -> {est5}: {det5}")
 
 

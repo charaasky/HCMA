@@ -5,7 +5,7 @@
 
 Decide UNA VEZ (no instancia por instancia) si una lista de denominaciones es "canónica":
 el greedy (tomar siempre la mayor denominación <= resto) produce el mínimo número de piezas
-para todo monto. Es una propiedad de LA LISTA, independiente de cualquier heurística concreta.
+para todo amount. Es una propiedad de LA LISTA, independiente de cualquier heurística concreta.
 
 Esto NO audita `cuantizar`: `cuantizar` usa greedy + pieza de ajuste + tope de piezas, que NO
 es greedy puro de mínimo de piezas. La canonicalidad de la lista no es condición necesaria ni
@@ -106,17 +106,17 @@ def escalar_a_unitario(valores):
     return coins, g
 
 
-def greedy_count(monto, coins):
+def greedy_count(amount, coins):
     """Número de piezas del greedy, O(len(coins)) por llamada (divmod, no resta de a una)."""
     n = 0
     for c in reversed(coins):
-        q, monto = divmod(monto, c)
+        q, amount = divmod(amount, c)
         n += q
-    return n if monto == 0 else INALCANZABLE
+    return n if amount == 0 else INALCANZABLE
 
 
 def dp_table(limit, coins):
-    """Tabla DP de mínimo de piezas para TODO monto en [0, limit]. None = inalcanzable."""
+    """Tabla DP de mínimo de piezas para TODO amount en [0, limit]. None = inalcanzable."""
     dp = [INALCANZABLE] * (limit + 1)
     dp[0] = 0
     for w in range(1, limit + 1):
@@ -131,7 +131,7 @@ def dp_table(limit, coins):
 
 
 def _min_ce(dp, coins, lo, hi):
-    """Menor monto en [lo, hi] donde greedy usa MÁS piezas que el óptimo, reusando una tabla `dp`.
+    """Menor amount en [lo, hi] donde greedy usa MÁS piezas que el óptimo, reusando una tabla `dp`.
     Los montos inalcanzables (dp is None) son FACTIBILIDAD, no optimalidad: se saltean."""
     for w in range(lo, hi + 1):
         if dp[w] is None:

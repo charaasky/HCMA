@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 SKILLS = {
     "luminaria_led": "dimensionar luminaria led: potencia flujo eficacia corriente tension seccion cable (P=flujo/eficacia, I=P/V, S=I/J)",
@@ -38,20 +38,20 @@ SKILLS = {
 def main():
     db = sys.argv[1] if len(sys.argv) > 1 else "/var/lib/hcma-monitor/store/memoria.db"
     if not os.path.exists(db):
-        print(f"ERROR: no existe {db}")
+        print(f"ERROR: {db} does not exist")
         sys.exit(1)
-    m = HCMAMemoriaSQLite(db, crear_esquema=False, read_only=False)
+    m = HCMAMemorySQLite(db, create_schema=False, read_only=False)
     try:
         n = 0
         for sid, desc in SKILLS.items():
             if m.current(f"skill:{sid}") is not None:
-                print(f"  ya registrado: skill:{sid}")
+                print(f"  already registered: skill:{sid}")
                 continue
             m.write(f"skill:{sid}", desc, fuente="ingeniero", verified=True,
                     meta={"tipo": "skill"})
-            print(f"  registrado: skill:{sid}")
+            print(f"  registered: skill:{sid}")
             n += 1
-        print(f"\nSkills sembrados: {n} (total canónicos: {len(SKILLS)})")
+        print(f"\nSkills seeded: {n} (total canonical: {len(SKILLS)})")
     finally:
         m.close()
 

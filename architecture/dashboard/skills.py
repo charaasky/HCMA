@@ -27,7 +27,7 @@ Key conventions:
 import json as _json
 
 _SKILL_PREFIX = "skill:"
-_USO_PREFIX = "skill_uso:"
+_USAGE_PREFIX = "skill_uso:"
 
 
 def _dec(s):
@@ -44,11 +44,11 @@ def _skill_id(key):
     return None
 
 
-def _uso_de(key):
+def _usage_de(key):
     """`skill_uso:area:17` -> 'area'; if it is not a usage key, returns None."""
-    if not key.startswith(_USO_PREFIX):
+    if not key.startswith(_USAGE_PREFIX):
         return None
-    rest = key[len(_USO_PREFIX):]
+    rest = key[len(_USAGE_PREFIX):]
     # split on the last ':' (the id could contain ':' in theory, but our ids don't)
     id_part, _, _seq = rest.rpartition(":")
     return id_part if id_part else None
@@ -115,7 +115,7 @@ def stats(m):
             "usos_totales": usos}
 
 
-def _usos_por_id(m):
+def _uses_by_id(m):
     """View {skill_id: nº non-stale uses}, reading `uso:<id>:*` (canonical, each fact = 1 use)
     and `skill_uso:<id>:<seq>` (legacy, value=1, summed)."""
     c = m.conn
@@ -128,7 +128,7 @@ def _usos_por_id(m):
         out[sid] = out.get(sid, 0) + 1
     for r in c.execute("SELECT key, value FROM facts WHERE key LIKE ? AND stale=0",
                        ("skill_uso:%",)).fetchall():
-        sid = _uso_de(r["key"])
+        sid = _usage_de(r["key"])
         if sid is None:
             continue
         try:
@@ -138,7 +138,7 @@ def _usos_por_id(m):
     return out
 
 
-def costo_skill(m, skill_id):
+def skill_cost(m, skill_id):
     """Declared cost of the skill (meta.costo), 0 by default. O(1) = meta read.
 
     Reads `skill:<id>` (legacy) or `skill:<id>:spec` (canonical). Cost convention (fixed, declared in
@@ -228,7 +228,7 @@ def list_skills(m, limit=500):
         for dk in _dec(r["derived_from"]).keys():
             s["deps_raw"].add(dk)
 
-    usos = _usos_por_id(m)
+    usos = _uses_by_id(m)
     out = []
     for sid in sorted(by_id):
         s = by_id[sid]
@@ -264,7 +264,7 @@ def arbol_skills(m, limit=500):
     nodos = {}
     aristas = []
 
-    def _estado(s):
+    def _status(s):
         if s.get("stale"):
             return "stale"
         if s.get("ok") or s.get("authority"):
@@ -274,7 +274,7 @@ def arbol_skills(m, limit=500):
         return "unverified"
 
     for s in skills:
-        nodos[s["id"]] = {"tipo": "skill", "id": s["id"], "estado": _estado(s),
+        nodos[s["id"]] = {"tipo": "skill", "id": s["id"], "estado": _status(s),
                            "usos": s["usos"], "fuente": s["fuente"],
                            "deps": len(s["dependencias"]), "ok": bool(s.get("ok"))}
         for dep in s["dependencias"]:
@@ -332,7 +332,7 @@ def arbol_skills(m, limit=500):
     }
 
 
-def resultados_test(m, skill_id=None, limit=100):
+def results_test(m, skill_id=None, limit=100):
     """Lists skill test results (`skill_test:*`), auditable.
 
     Returns a list with, per test, all the evidence: pass/fail, expected vs obtained values, failures,
@@ -363,7 +363,7 @@ def resultados_test(m, skill_id=None, limit=100):
     return out
 
 
-def registro(m, skill_id, valor, unit="", fuente="ingeniero", verified=False,
+def register_skill(m, skill_id, valor, unit="", fuente="ingeniero", verified=False,
              meta=None, derived_from=None):
     """Declares (or updates) a skill as a fact in HCMA.
 
@@ -380,7 +380,7 @@ def registro(m, skill_id, valor, unit="", fuente="ingeniero", verified=False,
                    verified=verified, meta=meta, derived_from=derived_from or {})
 
 
-def _next_uso_seq(m):
+def _next_usage_seq(m):
     """Monotonic, unique sequence number for a use (above the global MAX(version))."""
     row = m.conn.execute("SELECT COALESCE(MAX(version),0)+1 v FROM facts").fetchone()
     return int(row["v"])
@@ -449,7 +449,7 @@ def verificar_skill(m, skill_id, calcular, test, fuente_test=None, tolerancia=0.
                 meta={"tipo": "skill"})
 
     # audited record of the test result
-    seq = _next_uso_seq(m)
+    seq = _next_usage_seq(m)
     key_test = f"skill_test:{skill_id}:{seq}"
     meta_test = {
         "tipo": "skill_test",
@@ -481,8 +481,8 @@ def verificar_skill(m, skill_id, calcular, test, fuente_test=None, tolerancia=0.
     return ok, v_test
 
 
-def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
-    """Selective CI: after correcting `clave_padre`, re-runs the calculation of each `stale`
+def reverificar_descendientes(m, parent_key, calcular, tolerancia=0.01):
+    """Selective CI: after correcting `parent_key`, re-runs the calculation of each `stale`
     descendant and only re-certifies the one that STILL gives the correct result (per its implicit
     golden test = the last value it had before going stale, recomputed with the new parent).
 
@@ -491,7 +491,7 @@ def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
     unverified) from 'the change did not affect it' (re-certified with derived_from to the new parent
     version).
 
-    - `clave_padre` : the corrected fact (e.g. 'k_nucleo').
+    - `parent_key` : the corrected fact (e.g. 'k_nucleo').
     - `calcular`    : callable (clave_dominio, valor_padre) -> new descendant value.
 
     Returns {'re_certificados', 'cambiaron', 'no_cambiaron', 'quedan_invalidos'}.
@@ -502,7 +502,7 @@ def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
     the history to be able to invalidate transitively). Compaction of that history belongs to the
     HCMA core (deep_sleep), NOT the skills layer.
     """
-    padre = m.current(clave_padre)
+    padre = m.current(parent_key)
     if padre is None:
         return {"re_certificados": 0, "cambiaron": 0, "no_cambiaron": 0, "quedan_invalidos": 0}
     padre_ver = padre["version"]
@@ -520,27 +520,27 @@ def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
     quedan = 0
     for r in rows:
         df = _dec(r["derived_from"])
-        if clave_padre not in df:
+        if parent_key not in df:
             continue
         try:
-            valor_previo = _dec(r["value"])
+            value_previo = _dec(r["value"])
         except Exception:
-            valor_previo = r["value"]
+            value_previo = r["value"]
         nuevo_val = calcular(r["key"], padre_val)
         if nuevo_val is None:
             quedan += 1
             continue
-        if isinstance(valor_previo, (int, float)) and isinstance(nuevo_val, (int, float)):
-            cambio = abs(valor_previo - nuevo_val) > tolerancia
+        if isinstance(value_previo, (int, float)) and isinstance(nuevo_val, (int, float)):
+            cambio = abs(value_previo - nuevo_val) > tolerancia
         else:
-            cambio = valor_previo != nuevo_val
+            cambio = value_previo != nuevo_val
         # re-certify with derived_from updated to the parent's new version.
         # (The derived_from changes, so the HCMA no-op does NOT apply: a new version of the
         #  descendant is created and the previous one stays stale. That is the correct cost of
         #  auditability by lineage, not a bug. Compaction of that history is NOT the skills
         #  layer's domain: it is the HCMA core, which is not touched.)
         m.write(r["key"], nuevo_val, unit=r["unit"], fuente="calculadora",
-                verified=True, derived_from={clave_padre: padre_ver})
+                verified=True, derived_from={parent_key: padre_ver})
         re_cert += 1
         if cambio:
             cambiaron += 1
@@ -551,12 +551,12 @@ def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
             "no_cambiaron": no_cambiaron, "quedan_invalidos": quedan}
 
 
-def registrar_uso(m, skill_id, skills_version, resultado_refs, exito=True):
+def record_usage(m, skill_id, skills_version, result_refs, exito=True):
     """Records ONE use event (not a counter) with lineage, for real retraction.
 
     - `skill_id`       : id of the used skill.
     - `skills_version` : version of the `skill:<id>` fact that executed (connects use → skill).
-    - `resultado_refs` : iterable of (key, version) of the results that justify the use (all those
+    - `result_refs` : iterable of (key, version) of the results that justify the use (all those
       backing the success). If one is invalidated, this use becomes stale.
     - `exito`          : only recorded if True.
 
@@ -566,11 +566,11 @@ def registrar_uso(m, skill_id, skills_version, resultado_refs, exito=True):
     if not exito:
         return None
     derived_from = {}
-    for rk, rv in (resultado_refs or []):
+    for rk, rv in (result_refs or []):
         derived_from[rk] = rv
     if skills_version is not None:
         derived_from["skill:" + skill_id] = skills_version
-    key = f"{_USO_PREFIX}{skill_id}:{_next_uso_seq(m)}"
+    key = f"{_USAGE_PREFIX}{skill_id}:{_next_usage_seq(m)}"
     return m.write(key, 1, unit="", fuente="orquestador",
                    verified=True, derived_from=derived_from,
                    meta={"tipo": "skill_uso"})

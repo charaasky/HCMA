@@ -75,22 +75,22 @@ for nombre, mod, body in [
     ("versión desconocida", {"v": 2}, cuerpo),
 ]:
     m = dict(base); m.update(mod)
-    e = lanza(lambda: D.validar_request(m, body, H), D.Bloqueado)
+    e = lanza(lambda: D.validar_request(m, body, H), D.BlockedRequest)
     if nombre.startswith("host con mayúsculas"):
         check(nombre, e is None, e)
     else:
-        check("bloquea: " + nombre, isinstance(e, D.Bloqueado), repr(e))
+        check("bloquea: " + nombre, isinstance(e, D.BlockedRequest), repr(e))
 
 print("\n=== [2] config: carga, inválida y recarga ===")
 cfg = os.path.join(tmp, "llm-egress.json")
 json.dump({"hosts": {"mi.proveedor.com": {"auth": "bearer", "paths": ["/v1/chat/completions"]}}}, open(cfg, "w"))
 D._CFG_CACHE.update(mtime=None, hosts=None)
-h1 = D.cargar_hosts(cfg)
+h1 = D.load_hosts(cfg)
 check("el archivo REEMPLAZA los defaults", list(h1) == ["mi.proveedor.com"], list(h1))
 time.sleep(0.02)
 open(cfg, "w").write("{ esto no es json")
 os.utime(cfg, (time.time() + 5, time.time() + 5))
-h2 = D.cargar_hosts(cfg)
+h2 = D.load_hosts(cfg)
 check("recarga inválida conserva la tabla anterior", h2 is h1)
 for malo in ({"hosts": {"a.com": {"auth": "basic", "paths": ["/x"]}}},
              {"hosts": {"a.com": {"auth": "bearer"}}},
@@ -99,11 +99,11 @@ for malo in ({"hosts": {"a.com": {"auth": "basic", "paths": ["/x"]}}},
              {"hosts": {}}):
     check("rechaza config %s" % list(malo["hosts"].values())[:1], isinstance(lanza(lambda: D._compilar_hosts(malo["hosts"]), ValueError), ValueError))
 D._CFG_CACHE.update(mtime=None, hosts=None)
-check("sin archivo => defaults", "openrouter.ai" in D.cargar_hosts(os.path.join(tmp, "no-existe.json")))
+check("sin archivo => defaults", "openrouter.ai" in D.load_hosts(os.path.join(tmp, "no-existe.json")))
 
 print("\n=== [3] egresar contra un upstream TLS local ===")
 up = K.Upstream(tmp)
-ctx = up.cliente_ctx()
+ctx = up.client_ctx()
 hosts = K.hosts_de_test(up.port)
 audit = os.path.join(tmp, "a.jsonl")
 keys_dir = os.path.join(tmp, "keys"); os.makedirs(keys_dir)
@@ -167,7 +167,7 @@ check("DNS falla => stage dns", m.get("stage") == "dns", m)
 real_gai = socket.getaddrinfo
 socket.getaddrinfo = lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 443))]
 try:
-    m, _ = llamar(resolver=D.resolver_publico)
+    m, _ = llamar(resolver=D.resolver_public)
 finally:
     socket.getaddrinfo = real_gai
 check("hostname que resuelve a 169.254.169.254 => bloqueado", m.get("stage") == "bloqueado", m)
@@ -215,9 +215,9 @@ EM._EVENTS.clear()
 EM.configure(log=os.path.join(tmp, "eg.log"), error_ledger=os.path.join(tmp, "err.log"))
 now = time.time()
 for i, ms in enumerate([100, 200, 300, 400, 5000]):
-    EM.registrar({"ts": now - 10, "trace_id": "t%d" % i, "via": "proxy", "method": "POST", "kind": "chat", "host": "openrouter.ai", "path": "/api/v1/chat/completions", "model": "m1", "status": 200, "ok": True, "ms_total": ms, "bytes_out": 10, "bytes_in": 20})
-EM.registrar({"ts": now - 5, "trace_id": "te", "via": "proxy", "method": "POST", "kind": "chat", "host": "openrouter.ai", "path": "/api/v1/chat/completions", "model": "m1", "status": 429, "ok": False, "error_stage": "http_4xx", "error": "HTTP 429 Bearer sk-abcdefghijklmnop12345 key=AIzaSyABCDEFGHIJKLMNOP", "ms_total": 50, "bytes_out": 10, "bytes_in": 5})
-EM.registrar({"ts": now - 4, "trace_id": "tg", "via": "direct", "method": "GET", "kind": "models", "host": "openrouter.ai", "path": "/api/v1/models", "status": None, "ok": False, "error_stage": "dns", "error": "DNS", "ms_total": 20})
+    EM.register({"ts": now - 10, "trace_id": "t%d" % i, "via": "proxy", "method": "POST", "kind": "chat", "host": "openrouter.ai", "path": "/api/v1/chat/completions", "model": "m1", "status": 200, "ok": True, "ms_total": ms, "bytes_out": 10, "bytes_in": 20})
+EM.register({"ts": now - 5, "trace_id": "te", "via": "proxy", "method": "POST", "kind": "chat", "host": "openrouter.ai", "path": "/api/v1/chat/completions", "model": "m1", "status": 429, "ok": False, "error_stage": "http_4xx", "error": "HTTP 429 Bearer sk-abcdefghijklmnop12345 key=AIzaSyABCDEFGHIJKLMNOP", "ms_total": 50, "bytes_out": 10, "bytes_in": 5})
+EM.register({"ts": now - 4, "trace_id": "tg", "via": "direct", "method": "GET", "kind": "models", "host": "openrouter.ai", "path": "/api/v1/models", "status": None, "ok": False, "error_stage": "dns", "error": "DNS", "ms_total": 20})
 sn = EM.snapshot(now=now)
 check("totales y tasa de error", sn["total"] == 7 and sn["errores"] == 2 and sn["tasa_error_pct"] == 28.6, (sn["total"], sn["errores"], sn["tasa_error_pct"]))
 check("GET/POST contados", sn["por_metodo"] == {"POST": 6, "GET": 1}, sn["por_metodo"])
@@ -235,8 +235,8 @@ EM.configure(log=os.path.join(tmp, "eg.log"), error_ledger="")
 check("persistencia: el ring se reconstruye tras reinicio", EM.snapshot(now=now)["total"] == 7)
 EM._EVENTS.clear()
 check("snapshot vacío no rompe", EM.snapshot()["total"] == 0 and EM.snapshot()["latencia_ms"]["p95"] is None)
-check("ventana excluye eventos viejos", (lambda: (EM.registrar({"ts": now - 7200, "ok": True, "ms_total": 1}), EM.snapshot(window_s=3600, now=now)["total"])[1])() == 0)
+check("ventana excluye eventos viejos", (lambda: (EM.register({"ts": now - 7200, "ok": True, "ms_total": 1}), EM.snapshot(window_s=3600, now=now)["total"])[1])() == 0)
 
 up.parar()
-print(f"\nRESULTADO: {len(FAIL)} FAIL" if FAIL else "\nRESULTADO: ✔ llm-egress OK")
+print(f"\nRESULT: {len(FAIL)} FAIL" if FAIL else "\nRESULT: ✔ llm-egress OK")
 sys.exit(1 if FAIL else 0)

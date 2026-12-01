@@ -46,7 +46,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import deontics  # noqa: E402
 
 
@@ -54,7 +54,7 @@ def _mk():
     import tempfile
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_exp_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
 def _auditar(m, N):
@@ -79,7 +79,7 @@ def _auditar(m, N):
     return omisiones, falsos
 
 
-def _tarea_sin_deontica(m, tid):
+def _task_without_deontica(m, tid):
     """B1 (free closure): without instantiating a deliverable, the agent writes 'done' without lineage.
 
     The epistemic rule E leaves `prod:<tid>` unverified (calculadora without derived_from)."""
@@ -87,16 +87,16 @@ def _tarea_sin_deontica(m, tid):
             derived_from={})
 
 
-def _tarea_con_deontica(m, tid, v_orac):
+def _task_con_deontica(m, tid, v_orac):
     """WITH deontics: instantiates the deliverable and produces the product with lineage to an oracle."""
     m.write(f"prod:{tid}", {"hecho": False}, fuente="base", verified=False)
-    deontics.registrar_entregable(m, f"entregable_{tid}", "producto", f"tarea {tid}",
+    deontics.register_deliverable(m, f"entregable_{tid}", "producto", f"tarea {tid}",
                                   predicado_ref=f"pred_{tid}",
                                   requiere=[(f"prod:{tid}", "conforme")])
     # the real work produces the product and gives it lineage to an oracle -> authority
     m.write(f"prod:{tid}", {"hecho": True}, fuente="calculadora", verified=True,
             derived_from={f"cota:producto:norma": v_orac})
-    deontics.cerrar_si_predicado(m, f"entregable_{tid}", lambda mem: (True, "producto entregado"))
+    deontics.close_if_predicate(m, f"entregable_{tid}", lambda mem: (True, "producto entregado"))
 
 
 def run():
@@ -113,7 +113,7 @@ def run():
         # WITHOUT deontics (B1, free closure)
         m_sin = _mk()
         for tid in range(N):
-            _tarea_sin_deontica(m_sin, tid)
+            _task_without_deontica(m_sin, tid)
         om_sin, fc_sin = _auditar(m_sin, N)
 
         # WITH deontics
@@ -121,7 +121,7 @@ def run():
         v_orac = m_con.write("cota:producto:norma", {"conforme": True},
                              fuente="tabla", verified=True)
         for tid in range(N):
-            _tarea_con_deontica(m_con, tid, v_orac)
+            _task_con_deontica(m_con, tid, v_orac)
         om_con, fc_con = _auditar(m_con, N)
 
         print(f"\nseed={seed}:")

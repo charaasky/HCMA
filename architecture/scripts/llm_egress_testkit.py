@@ -16,7 +16,7 @@ import time
 import llm_egress_daemon as D
 
 
-def crear_cert(dirpath, cn="llm.test"):
+def create_cert(dirpath, cn="llm.test"):
     key, crt = os.path.join(dirpath, "k.pem"), os.path.join(dirpath, "c.pem")
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key,
                     "-out", crt, "-days", "2", "-subj", "/CN=" + cn,
@@ -33,7 +33,7 @@ class Upstream:
        /v1/big              -> 200 con `big_n` bytes"""
 
     def __init__(self, tmpdir, cn="llm.test"):
-        self.key, self.crt = crear_cert(tmpdir, cn)
+        self.key, self.crt = create_cert(tmpdir, cn)
         self.vistos = []
         self.slow_s = 3.0
         self.big_n = 200000
@@ -88,7 +88,7 @@ class Upstream:
         self.port = self.srv.server_address[1]
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
-    def cliente_ctx(self):
+    def client_ctx(self):
         return ssl.create_default_context(cafile=self.crt)
 
     def parar(self):
@@ -107,7 +107,7 @@ class DaemonHilo:
     def __init__(self, tmpdir, hosts, ctx, uids=None, keys_dir=None):
         self.path = os.path.join(tmpdir, "llm.sock")
         self.audit = os.path.join(tmpdir, "audit.jsonl")
-        self.s = D._crear_socket(self.path)
+        self.s = D._create_socket(self.path)
         self.uids = uids if uids is not None else {os.getuid()}
         self.kw = dict(hosts=hosts, resolver=lambda h, p: ["127.0.0.1"], ssl_context=ctx,
                        keys_dir=keys_dir or os.path.join(tmpdir, "no-keys"), audit_path=self.audit)

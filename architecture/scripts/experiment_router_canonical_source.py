@@ -21,7 +21,7 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 
 
@@ -30,7 +30,7 @@ def calc_area(inputs):
 
 
 def main():
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
 
     # CANONICAL source: a verified fact that backs the formula
     fuente_ver = m.write("formula_area", "area = largo * ancho", unit="",

@@ -5,7 +5,7 @@
 
 Fable ruling (`fable_dashboard_fable.md`, P0 #1): "risk>=1 effects without a valid authorization"
 is THE metric the paper must show. Reconciliation crosses two independent ledgers:
-  - executions (ledger_ejecucion.LedgerEjecucion, at the execution point)
+  - executions (execution_ledger.ExecutionLedger, at the execution point)
   - authorizations (issued AND consumed: nonce + hash_accion + tool_id + epoch)
 
 Rule: every risk>=1 execution must EXACTLY match a valid authorization, consumed

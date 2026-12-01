@@ -46,7 +46,7 @@ class CalcError(ValueError):
     """Invalid or not-allowed expression (=> deterministic denial)."""
 
 
-def evaluar(expr, variables=None):
+def evaluate(expr, variables=None):
     """Evaluates a SAFE arithmetic expression. Returns float. Raises CalcError on any
     not-allowed node (calls, attributes, unknown names, non-numeric constants) or on
     unparseable/too-long input (incl. parser stack overflow -> MemoryError)."""
@@ -115,7 +115,7 @@ def computar(spec):
             raise CalcError("fórmula sin 'name'")
         if not isinstance(expr, str) or not expr:
             raise CalcError(f"fórmula '{name}' sin 'expr'")
-        val = evaluar(expr, variables)
+        val = evaluate(expr, variables)
         variables[name] = val
         out.append({"name": name, "value": val, "unit": f.get("unit", "") or "",
                     "expr": expr})
@@ -135,7 +135,7 @@ if __name__ == "__main__":
     print(json.dumps(computar(spec), indent=2, ensure_ascii=False))
     # security: a malicious expression must fail, not execute
     try:
-        evaluar("__import__('os').system('id')", {})
+        evaluate("__import__('os').system('id')", {})
         print("¡SEGURIDAD ROTA!")
     except CalcError as e:
         print("seguro:", e)

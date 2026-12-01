@@ -37,11 +37,11 @@ if DEP not in sys.path and os.path.isdir(DEP):
 VERSION = "emb-v1"
 
 # Pinned model. Configurable for multi-language.
-MODELO_DEFAULT = os.environ.get("HCMA_EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+DEFAULT_MODEL = os.environ.get("HCMA_EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 
 # Models with real CROSS-LINGUAL capability (P0-3 Fable). The default all-MiniLM-L6-v2 is English
 # only: it does not match '帮我设计电视遥控器' against 'control_tv'.
-MODELOS_MULTILINGUE = {
+MULTILINGUAL_MODELS = {
     "paraphrase-multilingual-minilm-l12-v2",
     "multilingual-e5-small",
     "multilingual-e5-base",
@@ -52,26 +52,26 @@ MODELOS_MULTILINGUE = {
 _EMB_CACHE = {}
 
 
-def es_modelo_multilingue(modelo=None):
+def is_multilingual_model(model=None):
     """Is the embeddings model multilingual (cross-lingual matching)?
 
     The default all-MiniLM-L6-v2 is English ONLY. P0-3 Fable: without a multilingual model, a
     non-latin query cannot be deduplicated via embeddings -> the router must abstain from auto-creating."""
-    if modelo is None:
-        modelo = os.environ.get("HCMA_EMBED_MODEL", MODELO_DEFAULT)
-    base = (modelo or "").lower().split("/")[-1]
-    return base in MODELOS_MULTILINGUE
+    if model is None:
+        model = os.environ.get("HCMA_EMBED_MODEL", DEFAULT_MODEL)
+    base = (model or "").lower().split("/")[-1]
+    return base in MULTILINGUAL_MODELS
 
 
-def _cargar_modelo(modelo):
-    if modelo in _EMB_CACHE:
-        return _EMB_CACHE[modelo]
+def _load_model(model):
+    if model in _EMB_CACHE:
+        return _EMB_CACHE[model]
     try:
         from sentence_transformers import SentenceTransformer
-        m = SentenceTransformer(modelo)
+        m = SentenceTransformer(model)
     except Exception:
         m = None
-    _EMB_CACHE[modelo] = m
+    _EMB_CACHE[model] = m
     return m
 
 
@@ -95,47 +95,47 @@ def _tokens(s):
     return [t for t in re.findall(r"[a-z0-9]+", _norm(s)) if t not in _STOP]
 
 
-def _aplanar(v):
+def _flatten(v):
     if isinstance(v, dict):
         for k, val in v.items():
             yield str(k)
-            yield from _aplanar(val)
+            yield from _flatten(val)
     elif isinstance(v, (list, tuple)):
         for x in v:
-            yield from _aplanar(x)
+            yield from _flatten(x)
     else:
         yield "" if v is None else str(v)
 
 
-def card_texto(declaracion):
-    if isinstance(declaracion, str):
-        return declaracion
-    return " ".join(_aplanar(declaracion))
+def card_text(declaration):
+    if isinstance(declaration, str):
+        return declaration
+    return " ".join(_flatten(declaration))
 
 
-class IndiceSkills:
-    def __init__(self, tarjetas, modelo=MODELO_DEFAULT, version=VERSION):
-        # tarjetas: {skill_id: text description}
-        self.tarjetas = dict(tarjetas or {})
-        self.modelo = modelo
-        self._emb = _cargar_modelo(modelo) if modelo else None
+class SkillIndex:
+    def __init__(self, cards=None, model=DEFAULT_MODEL, version=VERSION):
+        # cards: {skill_id: text description}
+        self.cards = dict(cards or {})
+        self.model = model
+        self._emb = _load_model(model) if model else None
         self._idf = {}
         self._vecs = {}
-        self._construir()
-        self.version = (self.modelo or "tfidf") + ":" + version
+        self._build()
+        self.version = (self.model or "tfidf") + ":" + version
         self.hash = self._hash()
 
-    def _construir(self):
+    def _build(self):
         if self._emb is not None:
-            ids = list(self.tarjetas.keys())
+            ids = list(self.cards.keys())
             if ids:
-                embs = self._emb.encode([self.tarjetas[s] for s in ids],
+                embs = self._emb.encode([self.cards[s] for s in ids],
                                         normalize_embeddings=True, convert_to_numpy=True)
                 for sid, v in zip(ids, embs):
                     self._vecs[sid] = v
         else:
             # sparse TF-IDF
-            docs = {sid: _tokens(txt) for sid, txt in self.tarjetas.items()}
+            docs = {sid: _tokens(txt) for sid, txt in self.cards.items()}
             df = {}
             for toks in docs.values():
                 for t in set(toks):
@@ -149,11 +149,11 @@ class IndiceSkills:
                 norm = math.sqrt(sum((v * self._idf[t]) ** 2 for t, v in tf.items())) or 1.0
                 self._vecs[sid] = {t: (v * self._idf[t]) / norm for t, v in tf.items()}
 
-    def encode(self, texto):
+    def encode(self, text):
         if self._emb is not None:
-            return self._emb.encode(texto, normalize_embeddings=True, convert_to_numpy=True)
+            return self._emb.encode(text, normalize_embeddings=True, convert_to_numpy=True)
         vec = {}
-        for t in _tokens(texto):
+        for t in _tokens(text):
             if t in self._idf:
                 vec[t] = vec.get(t, 0) + self._idf[t]
         norm = math.sqrt(sum(v * v for v in vec.values())) or 1.0
@@ -162,8 +162,8 @@ class IndiceSkills:
     def get(self, skill_id):
         return self._vecs.get(skill_id)
 
-    def top_k(self, texto, k=5):
-        q = self.encode(texto)
+    def top_k(self, text, k=5):
+        q = self.encode(text)
         if self._emb is not None:
             out = [(sid, round(float(q @ v), 4)) for sid, v in self._vecs.items()]
         else:
@@ -173,20 +173,20 @@ class IndiceSkills:
         return out[:k]
 
     @property
-    def es_embeddings(self):
+    def uses_embeddings(self):
         return self._emb is not None
 
     def _hash(self):
-        canon = json.dumps(self.tarjetas, sort_keys=True, ensure_ascii=False)
+        canon = json.dumps(self.cards, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256((self.version + "|" + canon).encode("utf-8")).hexdigest()[:16]
 
 
-def construir(m, modelo=MODELO_DEFAULT):
-    """Builds the index from memory (canonical skills)."""
+def build_index(memory, model=DEFAULT_MODEL):
+    """Build the index from canonical skills in memory."""
     import skills as SK
-    tarjetas = {}
-    for s in SK.list_skills(m):
-        txt = card_texto(s.get("declaracion") or "")
-        if txt.strip():
-            tarjetas[s["id"]] = txt
-    return IndiceSkills(tarjetas, modelo=modelo)
+    cards = {}
+    for skill in SK.list_skills(memory):
+        text = card_text(skill.get("declaracion") or "")
+        if text.strip():
+            cards[skill["id"]] = text
+    return SkillIndex(cards, model=model)

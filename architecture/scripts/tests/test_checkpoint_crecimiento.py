@@ -91,5 +91,5 @@ _checkpoint(1, 1, "H1")
 r = MON.verificar_checkpoint()
 check("4a. rechaza cadena rota", r["ok"] is False and "cadena" in r["detalle"], r["detalle"])
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

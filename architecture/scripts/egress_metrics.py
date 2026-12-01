@@ -104,7 +104,7 @@ def _cargar():
     _CFG["loaded"] = True
 
 
-def registrar(ev):
+def register(ev):
     """Registra un evento (dict). Fail-open."""
     try:
         ev = dict(ev)

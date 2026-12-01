@@ -11,17 +11,17 @@ Invariantes:
 import os, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemoriaSQLite
-from public_anchor import AnclaPublica
+from sqlite_memory import HCMAMemorySQLite
+from public_anchor import PublicAnchor
 
 
 def _tmp():
     return tempfile.mkdtemp()
 
 
-def test_ancla_append_only_e_integra():
+def test_anchor_append_only_e_integra():
     d = _tmp()
-    a = AnclaPublica(os.path.join(d, "ancla.log"))
+    a = PublicAnchor(os.path.join(d, "ancla.log"))
     a.anclar(1, "h1")
     a.anclar(2, "h2")
     entradas, integra = a.leer()
@@ -39,12 +39,12 @@ def test_verify_detecta_truncado():
     d = _tmp()
     db = os.path.join(d, "hcma.db")
     ancla = os.path.join(d, "ancla.log")
-    m = HCMAMemoriaSQLite(db, ancla_path=ancla)
+    m = HCMAMemorySQLite(db, anchor_path=ancla)
     m.write("a", 1, fuente="usuario", verified=True)
     m.write("b", 2, fuente="usuario", verified=True)
     m.close()
     # reabrir: store intacto => no truncado
-    m2 = HCMAMemoriaSQLite(db, ancla_path=ancla)
+    m2 = HCMAMemorySQLite(db, anchor_path=ancla)
     r = m2.verify()
     assert r["ok"] is True and r["ancla"]["truncada"] is False, r
     # truncar la cola del store (borrar el último evento)
@@ -57,9 +57,9 @@ def test_verify_detecta_truncado():
     print("  ✔ verify() detecta truncado del store vía ancla externa")
 
 
-def test_sin_ancla_no_interfiere():
+def test_sin_anchor_no_interfiere():
     d = _tmp()
-    m = HCMAMemoriaSQLite(os.path.join(d, "hcma.db"))
+    m = HCMAMemorySQLite(os.path.join(d, "hcma.db"))
     m.write("x", 1, fuente="usuario", verified=True)
     r = m.verify()
     assert r["ok"] is True and r["ancla"] is None, r
@@ -68,7 +68,7 @@ def test_sin_ancla_no_interfiere():
 
 
 if __name__ == "__main__":
-    test_ancla_append_only_e_integra()
+    test_anchor_append_only_e_integra()
     test_verify_detecta_truncado()
-    test_sin_ancla_no_interfiere()
+    test_sin_anchor_no_interfiere()
     print("\nTODOS LOS TESTS DE ANCLA EXTERNA (A1) PASARON")
