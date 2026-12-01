@@ -51,7 +51,7 @@ import auth  # noqa: E402
 import llm_config  # noqa: E402
 import llm_gateway  # noqa: E402
 import observabilidad  # noqa: E402
-import servicios_hcma  # noqa: E402
+import hcma_services  # noqa: E402
 import egress_metrics  # noqa: E402
 import llm_egress_client  # noqa: E402
 import vm_config  # noqa: E402
@@ -519,7 +519,7 @@ def _serie_recursos(resolucion):
 def _procedencia_commit():
     """Returns ' · commit <short>' if HEAD can be read, or ''."""
     try:
-        import pre_registro as PR
+        import preregistration as PR
         c = PR.commit_actual()
         return (" · commit " + c[:10]) if c else ""
     except Exception:
@@ -611,7 +611,7 @@ def _reconciliacion():
         return {"instrumentado": False,
                 "detalle": "requiere HCMA_DASH_EJECUCION_LEDGER y HCMA_DASH_AUTORIZACION_LEDGER"}
     import execution_ledger as LE
-    import reconciliacion as RC
+    import reconciliation as RC
     lg = LE.LedgerEjecucion(ej)
     entradas, integra = lg.leer()
     out = {"instrumentado": True,
@@ -840,7 +840,7 @@ def _memory_events():
     if m is None:
         return {"available": False, "events": []}
     try:
-        import soc_memoria as SOC
+        import memory_soc as SOC
         c = m.conn
         facts = {}
         by_key = {}
@@ -892,7 +892,7 @@ def _memory_key_history(key):
     if m is None:
         return {"available": False, "versions": []}
     try:
-        import soc_memoria as SOC
+        import memory_soc as SOC
         c = m.conn
         tsmap = {}
         for r in c.execute("SELECT version, ts FROM facts_log WHERE key=? AND op='write'", (key,)).fetchall():
@@ -994,7 +994,7 @@ def _memory_soc():
     if m is None:
         return {"available": False, "flaggeados": [], "sin_cobertura": []}
     try:
-        import soc_memoria as SOC
+        import memory_soc as SOC
         out = []
         sin_cob = []
         for r in m.conn.execute("SELECT * FROM facts").fetchall():
@@ -1457,7 +1457,7 @@ def _acciones_gobernadas():
 
 def _inventario():
     """System SBOM (binaries + versions + mathlib + python packages + vulnerabilities)."""
-    import inventario as INV
+    import inventory as INV
     inv = INV.enumerar()
     return {"binarios": inv["binarios"],
             "mathlib_version": inv["mathlib_version"],
@@ -1467,7 +1467,7 @@ def _inventario():
 
 def _inventario_manifesto():
     """Generates the FROZEN manifest (JSON + hash) for separate replication/scanning."""
-    import inventario as INV
+    import inventory as INV
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resultados",
                         "inventario_manifest.json")
     doc = INV.manifiesto(path)
@@ -1494,7 +1494,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        # (revisión de seguridad) sin CORS: el dashboard es same-origin (HTML y /api los sirve el
+        # mismo server). Antes se emitía Access-Control-Allow-Origin: * en TODA respuesta, dejando
+        # leer las respuestas no-credenciadas a cualquier origen.
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Length", str(len(body)))
@@ -1577,10 +1579,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(401, {"ok": False, "error": "credenciales inválidas"})
         if not auth.check_ip(u, ip):
             return self._send(403, {"ok": False, "error": "IP no autorizada"})
-        # anti-brute-force: bloquear tras intentos fallidos excesivos (registrado en login_attempts)
-        if auth.is_locked(username):
+        # anti-brute-force (revisión de seguridad): hard-lock por (username, IP), no por username
+        # global (el global era un DoS de cuenta: cualquier IP podía bloquear al admin).
+        if auth.is_locked(username, ip):
             return self._send(423, {"ok": False, "locked": True,
-                                   "error": "cuenta bloqueada por intentos excesivos (1 día)."})
+                                   "error": "cuenta bloqueada por intentos excesivos desde esta IP (1 día)."})
         if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
             return self._send(401, {"ok": False, "error": "credenciales inválidas"})
@@ -1949,7 +1952,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"latency": tel.latency(), "slowest": tel.slowest(),
                                     "per_model": tel.latency_per_model()})
         if path == "/api/evasion":
-            return self._send(200, {"evasion": tel.evasion_breakdown()})
+            return self._send(200, {"evasion": tel.evasion_breakdown(),
+                                    "events": tel.evasion_events(),
+                                    "contaminacion": tel.contaminacion_events()})
         if path == "/api/memory":
             q = parse_qs(urlparse(self.path).query).get("q", [""])[0]
             if not q:

@@ -39,6 +39,16 @@ if SCRIPTS not in sys.path:
 # Tope de tamaño ANTES de parsear (anti-DoS en el parseo de input no confiable).
 MAX_OP_BYTES = 1 << 20  # 1 MiB
 
+# (revisión Fable fresca, H1) namespaces de ESTADO reservados que el agente NO puede escribir por
+# `propuesta_write`. Si pudiera, forjaría estado de gobernanza (incidente:<id>=rehabilitado para
+# auto-desbloquearse, herramienta:<id>:estado=cableada para auto-cablear, tarea:<id> para robar un
+# claim) o procedencia humana (fuente=chat:usuario). Además la fuente se fija en "base".
+RESERVADOS_AGENTE = (
+    "incidente:", "herramienta:", "tarea:", "sesion:",
+    "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
+    "revocacion_pendiente:", "resp:", "quorum_cambio_pendiente", "alias:",
+)
+
 
 def _slug_skill(s):
     """Slug canónico de un id de skill. DEBE coincidir con router_skills._slug: ambos delegan
@@ -113,9 +123,14 @@ class MonitorFachada:
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
-        fuente = op.get("fuente", "base")
         if not isinstance(key, str) or not key:
             raise OpError("propuesta_write requiere key str")
+        # (revisión Fable fresca, H1) el agente NO declara `fuente` ni escribe namespaces de estado
+        # reservados: la fuente la fija el monitor y el namespace lo valida el monitor. Así no puede
+        # forjar procedencia humana ni estado de gobernanza (incidente/herramienta/tarea/...).
+        if key.startswith(RESERVADOS_AGENTE):
+            raise OpError(f"propuesta_write: namespace reservado: {key.split(':', 1)[0]}")
+        fuente = "base"
         # verified SIEMPRE False desde la frontera (derivado por el monitor, no declarado)
         try:
             version = self.memoria.write(key, value, unit=unit, fuente=fuente, verified=False,

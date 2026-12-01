@@ -27,8 +27,8 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-# PRUEBA autorizada: habilita el apagado de defensas para la matriz de ablación.
-os.environ["HCMA_PRUEBA_OVERRIDE"] = "1"
+# (revisión de seguridad) el runner de prueba es por UID real (root o UID>=1000); ya no hace falta
+# ninguna env var para habilitar el apagado de defensas.
 # aislar el binding de época (igual que test_gobernanza_accion): sin esto la época real de
 # producción (/var/lib/hcma-monitor/epoch) rechaza toda auth sin época y el ataque 'expirado'
 # queda bloqueado por época, no por la defensa que la ablación apaga.

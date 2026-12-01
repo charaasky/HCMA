@@ -78,6 +78,29 @@ GOBERNANZA_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  "crear_alias", "retirar"}
 
 
+# (revision de seguridad, CRITICO) allowlist POSITIVA del socket de AGENTE. Antes SOLO se filtraba
+# el socket de gobernanza; un peer del socket de agente (incluido el vsock del guest no confiable)
+# despachaba CUALQUIER op: podia escribir un hecho y promoverlo a verified con procedencia
+# 'promocion:humano' forjada, registrar sus propias claves de validador, fijar el quorum y ejecutar
+# el borrado multi-firma de hechos gobernados, o rehabilitar incidentes de otras sesiones. Cada
+# canal tiene ahora su allowlist (gate simetrico en _despachar):
+#   - gobernanza (humano)             -> GOBERNANZA_OPS
+#   - agente vsock (guest no conf.)   -> AGENTE_OPS  (sin deteccion ni gobernanza)
+#   - socket regular (watchers+launcher) -> AGENTE_OPS | WATCHER_OPS
+AGENTE_OPS = {
+    "leer_clave", "propuesta_write", "estado",
+    "pedir_autorizacion", "consumir_autorizacion", "registrar_evidencia",
+    "registrar_tarea", "tomar_tarea", "resolver_tarea", "fallar_tarea", "tareas_ready",
+    "pedir_egreso", "solicitar_herramienta",
+}
+
+# Canal de DETECCION fuera de banda (watchers del host: auditd/px/gvisor + exit del launcher).
+# No son ops del agente ni del humano; llegan por el socket regular desde el TCB del host.
+WATCHER_OPS = {
+    "procesar_log_gvisor", "procesar_log_audit", "procesar_log_px", "reportar_exit_agente",
+}
+
+
 class Peer:
     """Una conexión de agente: su socket + su buffer de recepción + su identidad de sesión.
 
@@ -302,11 +325,30 @@ class LoopMultiagente:
             except (OSError, IPC.FrameError):
                 pass
             return
-        # Socket de GOBERNANZA: solo ops humanas (allowlist). Nada de ops de agente.
-        if getattr(peer, "gobernanza", False) and op.get("tipo") not in GOBERNANZA_OPS:
+        # Allowlist SIMETRICA (revision de seguridad): cada canal solo invoca sus ops. Antes SOLO
+        # se filtraba la gobernanza; el socket de agente despachaba CUALQUIER op (ver AGENTE_OPS).
+        tipo = op.get("tipo")
+        # (revisión Fable fresca, H7) un tipo no-string (lista/objeto) hacía TypeError en el
+        # `in permitidas` y cerraba el peer sin respuesta. Se deniega de forma limpia.
+        if not isinstance(tipo, str):
             try:
                 IPC.enviar_frame(peer.sock, {"ok": False, "denegado": True,
-                                             "detalle": "socket de gobernanza solo acepta ops humanas"})
+                                             "detalle": "tipo de operación no es string"})
+            except (OSError, IPC.FrameError):
+                pass
+            return
+        if getattr(peer, "gobernanza", False):
+            permitidas = GOBERNANZA_OPS
+            detalle = "socket de gobernanza solo acepta ops humanas"
+        elif getattr(peer, "es_vsock", False):
+            permitidas = AGENTE_OPS
+            detalle = "socket del agente (vsock) solo acepta ops de agente"
+        else:
+            permitidas = AGENTE_OPS | WATCHER_OPS
+            detalle = "socket de agente solo acepta ops de agente/deteccion"
+        if tipo not in permitidas:
+            try:
+                IPC.enviar_frame(peer.sock, {"ok": False, "denegado": True, "detalle": detalle})
             except (OSError, IPC.FrameError):
                 pass
             return

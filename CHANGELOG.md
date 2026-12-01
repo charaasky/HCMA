@@ -6,6 +6,115 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Corrección: imports españoles obsoletos en la rama inglesa + migración del dashboard (2026-12-01)
+
+La migración ES→EN dejó imports viejos sin actualizar en el dashboard, que rompían el arranque
+desde `architecture/`:
+
+- **Corrección** `dashboard/app.py` — `servicios_hcma`→`hcma_services`, `pre_registro`→
+  `preregistration`, `reconciliacion`→`reconciliation`, `inventario`→`inventory`.
+- **Corrección** `dashboard/llm_gateway.py` — `indice_skills`→`skill_index`.
+- (ya antes en esta tanda) `soc_memoria`→`memory_soc` (3 sitios).
+
+**Operativo (esta máquina)**: la unidad instalada `hcma-dashboard.service` apuntaba al path viejo
+`arquitectura/dashboard/app.py` (sin fuente tras la migración) → servía `index.html no encontrado`.
+Se respaldó `arquitectura/` → `arquitectura.old/`, se creó el symlink `arquitectura`→`architecture`,
+se migraron las DB de runtime (auth/telemetry/writeback con backup SQLite consistente) y se reinició.
+El dashboard vuelve a servir en :8788 con el código nuevo.
+
+**Pendiente (root)**: regenerar las unidades instaladas con `sudo sh architecture/hcma-install.sh`
+para que apunten a `architecture/` sin el symlink, y corregir los watchers (`observador_kernel.py`→
+`kernel_observer.py`).
+
+---
+
+## Revisión Fable 5.2 fresca — correcciones aplicadas (2026-12-01)
+
+Revisión adversarial independiente sobre el parche anterior. Cerró un hueco residual (H1) y varias bajas/medias.
+
+- **Corrección (ALTA, H1)** `monitor_facade.py` — `propuesta_write` (op legítima del agente) aceptaba
+  `fuente` arbitraria y cualquier namespace: el agente podía forjar procedencia humana
+  (`fuente=chat:usuario`) o escribir estado de gobernanza (`incidente:<id>=rehabilitado` para
+  auto-desbloquearse, `herramienta:<id>:estado=cableada`, `tarea:<id>`). Ahora la fuente se fija en
+  `base` y se rechazan los namespaces reservados (`RESERVADOS_AGENTE`). Test `[8]` en `test_monitor_facade.py`.
+- **Corrección (media-baja, H5)** `telemetry.py` — las filas de detección (`evasion`/`contaminacion`)
+  inflaban los agregados de uso (`overview`/`per_model`/`per_type`/`timeline`/`latency`). Ahora se
+  excluyen (`call_type NOT IN ('evasion','contaminacion')`).
+- **Corrección (baja, H4)** `ablation.py` — `python3 ablation.py` daba `NameError: _uid_nombre` tras
+  quitar esa función; docstrings obsoletos corregidos.
+- **Corrección (baja, H7)** `monitor_multiplex.py` — un `tipo` no-string hacía `TypeError` y cerraba
+  el peer sin responder; ahora se deniega limpio.
+
+**Sigue abierto (declarado)**: H2 (gVisor legacy: el agente en socket regular recibe `WATCHER_OPS`),
+H3 (instalador no fija `MOTOR_COMMIT` → sin detector eBPF en install estándar), H6 (sin tope global
+anti-brute-force multi-IP), y un bug preexistente de los watchers (se auto-bloquean tras el primer
+reporte). Pendiente de revisar: `skill:`/`verificacion:` no están en `RESERVADOS_AGENTE`.
+
+---
+
+## Evasión/stalling con timestamp + contaminación de código (SOC) en el Resumen (2026-12-01)
+
+- **Corrección (rama inglesa)** `dashboard/app.py` importaba `soc_memoria` pero el módulo se
+  renombró a `memory_soc.py`: el panel SOC de memoria (inyección/exfiltración/secreto) quedaba
+  roto (ImportError silencioso → `available:false`). Se actualiza el import (3 sitios). `main` no
+  tenía el bug (usa `soc_memoria.py`).
+- **Corrección** `deploy_monitor_lib.sh` — el closure de módulos del monitor no incluía
+  `alias_backfill.py`; el monitor en producción fallaba `escribir_hecho` (chat-claim / escribir
+  hecho) con `ModuleNotFoundError: alias_backfill`. Se agrega a la lista (ambas ramas). Requiere
+  re-desplegar la lib del monitor (`sudo sh deploy_monitor_lib.sh`).
+- **Feature** `telemetry.py` — `evasion_events()` y `contaminacion_events()` devuelven las
+  detecciones INDIVIDUALES (timestamp + modelo + tipo); antes `/api/evasion` solo daba el agregado.
+- **Feature** `llm_gateway.py` — además del detector de evasión, se escanea la RESPUESTA del LLM con
+  el SOC estructural (`memory_soc.escanear` / `soc_memoria.escanear`) y se registra cada flag como
+  `call_type='contaminacion'` (modelo + timestamp). Cubre inyección de prompt, exfiltración/ejecución,
+  secretos, ofuscación.
+- **Feature** `/api/evasion` devuelve `{evasion, events, contaminacion}`; el panel "Evasión / stalling
+  (por tipo)" muestra ahora las detecciones recientes y la contaminación (cuándo + qué modelo + tipo).
+
+**Verificado por ejecución**: `test_memory_soc.py` (multi-idioma), `test_ssrf_gateway.py`,
+`test_gateway_egreso.py`, smoke de `memory_soc.escanear` sobre texto de LLM (inyección/exfiltración/
+secreto detectados, texto benigno limpio) y smoke de los nuevos métodos de telemetry.
+
+---
+
+## Revisión adversarial Fable 5.2 — correcciones aplicadas (2026-12-01)
+
+Segunda pasada adversarial (seguridad + fidelidad papers↔código). Un hallazgo CRÍTICO y varios de
+severidad media/baja, aplicados en `main` y `security-english`.
+
+- **Corrección (CRÍTICA)** `monitor_multiplex.py` — allowlist POSITIVA del socket de AGENTE. Antes
+  SOLO se filtraba el socket de gobernanza; el socket de agente (incluido el vsock del guest no
+  confiable) despachaba CUALQUIER op: podía `escribir_hecho`+`promover_claim` para inyectar un hecho
+  `verified` con procedencia `promocion:humano` forjada, registrar sus propias claves de validador,
+  fijar el quórum y ejecutar el borrado multi-firma de hechos gobernados, o rehabilitar incidentes de
+  otras sesiones. Ahora cada canal tiene su allowlist: gobernanza→`GOBERNANZA_OPS`, vsock→
+  `AGENTE_OPS`, socket regular→`AGENTE_OPS|WATCHER_OPS`. Test de regresión: `test_socket_agente_allowlist`.
+- **Corrección (media)** `dashboard/auth.py` — el lockout de login era por SOLO username (DoS de
+  cuenta: cualquier IP podía bloquear al admin por 24 h con 5 contraseñas malas). Ahora el hard-lock
+  es por `(username, ip)`; el ataque distribuido queda mitigado por el costo PBKDF2 (follow-up: rate-limit global).
+- **Política (baja)** `ablation.py` — se quita el username hardcodeado `"charasky"` de `UIDs_RUNNER`;
+  `modo_prueba()` pasa a criterio NEGATIVO por UID real (root o UID≥1000; los servicios de sistema
+  <1000 nunca pueden apagar defensas).
+- **Corrección (baja)** `dashboard/app.py` — se quita `Access-Control-Allow-Origin: *` (el dashboard
+  es same-origin; no hay CORS legítimo).
+- **Política (baja)** `px-motor/deploy.sh` — `MOTOR_COMMIT` vacío ahora falla cerrado (antes
+  compilaba HEAD de motor-go sin auditar); escape hatch `HCMA_ALLOW_UNPINNED_MOTOR=1` solo dev.
+- **Honestidad (doc)** `README.md` + `docs/workshop_paper_hcma_architecture.md` — el egreso NO es
+  "default-deny, solo el proxy sale": es `policy accept` + `drop` por-UID (proxy y llm-egress); el
+  agente no tiene NIC (la microVM tiene `network-interfaces: []`). Texto corregido.
+
+**Verificado por ejecución**: `test_monitor_multiplex.py` (incluye el nuevo allowlist),
+`test_ablacion.py`, `test_ablacion_guard.py`, `test_gobernanza_accion.py` (27 PASS),
+`suite_adversarial.py` (0/8), `test_auth_login_security.py`, `test_auth_ed25519*.py`,
+`test_calculator_finiteness.py`, `test_ip_global_v4.py`, `test_verify_integrity.py`,
+`test_reconciliation.py`, `test_nonces_monitor.py`, `test_skill_lib*.py`. `sh -n` del deploy.sh.
+El exploit original (borrado multi-firma dirigido desde el socket de agente) re-ejecutado: ahora
+denegado.
+
+**Por lectura (no probado)**: el `apply` real de nft y el despliegue systemd (root).
+
+---
+
 ## Revisión de seguridad — hallazgos restantes (4/5/7/9/12/13/14/15/18/22/23/24)
 
 Cierre de los 24 hallazgos. Agrupados por área; cada uno con test de regresión salvo que se indique
