@@ -104,22 +104,39 @@ def _reportar_socket(agent_id, session_id="watcher", clasificador="gvisor"):
         except Exception:
             pass
 
+    # Conexión PERSISTENTE: antes se abría/cerraba una sesión por cada lote de líneas (2 writes
+    # de sesión por conexión). Con auditd escribiendo a ráfagas, eso abría miles de sesiones/h.
+    # Ahora se reutiliza UNA conexión y se re-abre una sola vez si el monitor la cerró (idle 120s).
+    estado = {"sock": None}
+
+    def _conectar():
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(10.0)
+        s.connect(MONITOR_SOCK)
+        return s
+
+    def _enviar(lineas):
+        if estado["sock"] is None:
+            estado["sock"] = _conectar()
+        cli = IPC.ClienteMonitor(sock=estado["sock"])
+        return cli.pedir({"tipo": tipo_op, "agent_id": agent_id, "lineas": lineas})
+
     def _rep(lineas):
         _cortar_si_escape(lineas)   # fail-fast: corte físico ANTES de reportar al monitor
         try:
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.settimeout(10.0)
-            s.connect(MONITOR_SOCK)
-        except OSError:
-            return None
-        try:
-            cli = IPC.ClienteMonitor(sock=s)
-            return cli.pedir({"tipo": tipo_op, "agent_id": agent_id, "lineas": lineas})
-        finally:
+            return _enviar(lineas)
+        except (OSError, IPC.FrameError):
+            # el monitor cerró el peer (idle_timeout) o el socket murió: re-abrir una vez.
             try:
-                s.close()
-            except OSError:
+                estado["sock"].close()
+            except Exception:
                 pass
+            estado["sock"] = None
+            try:
+                return _enviar(lineas)
+            except (OSError, IPC.FrameError):
+                estado["sock"] = None
+                return None
     return _rep
 
 

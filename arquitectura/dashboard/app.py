@@ -250,23 +250,35 @@ def _cookie_header(token):
 
 _TTL_CACHE = {}
 _TTL_LOCK = threading.Lock()
+_TTL_LOCKS = {}   # key -> threading.Lock (single-flight por key)
 
 
 def _ttl(key, ttl, fn):
-    """TTL cache: sirve el valor cacheado si no venció; si no, lo computa y cachea.
+    """TTL cache con single-flight: sirve el valor cacheado si no venció; si venció, UNA sola
+    corrida de `fn` por key (las demás esperan) en vez de N corridas concurrentes (dogpile).
 
-    Para sacar I/O bloqueante (subprocess/psutil) del camino de request. El cómputo
-    corre fuera del lock: una doble-ejecución puntual en la ventana de vencimiento es
-    aceptable (no incorrecta) y evita retener el lock durante I/O lento."""
+    El cómputo corre FUERA del lock global, pero detrás de un lock POR KEY: con agregados caros
+    (scan/re-hash de 75k filas) el vencimiento simultáneo de los endpoints paralelos del poll
+    disparaba N scans del mismo key a la vez. Ahora el segundo hilo que llega bloquea en el lock
+    por key y, al entrar, re-chequea el cache (double-checked locking) y devuelve el valor fresco."""
     now = time.time()
     with _TTL_LOCK:
         ent = _TTL_CACHE.get(key)
         if ent is not None and now - ent[0] < ttl:
             return ent[1]
-    val = fn()
-    with _TTL_LOCK:
-        _TTL_CACHE[key] = (time.time(), val)
-    return val
+        lock = _TTL_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _TTL_LOCKS[key] = lock
+    with lock:
+        with _TTL_LOCK:
+            ent = _TTL_CACHE.get(key)
+            if ent is not None and now - ent[0] < ttl:
+                return ent[1]
+        val = fn()
+        with _TTL_LOCK:
+            _TTL_CACHE[key] = (time.time(), val)
+        return val
 
 
 def _components_raw():
@@ -1896,7 +1908,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/overview":
             # TTL cache: tel.overview/timeline + _memory_stats (re-hashea la cadena completa)
             # son caros y se repiten cada poll del frontend. Cache 5s evita re-scanear 75k filas.
-            return self._send(200, _ttl("overview", 15.0, lambda: {
+            return self._send(200, _ttl("overview", 30.0, lambda: {
                 "telemetry": tel.overview(),
                 "memory": _memory_stats(),
                 "timeline": tel.timeline(),
@@ -1912,13 +1924,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/memory":
             q = parse_qs(urlparse(self.path).query).get("q", [""])[0]
             if not q:
-                return self._send(200, _ttl("memory", 15.0, lambda: {
+                return self._send(200, _ttl("memory", 30.0, lambda: {
                     "stats": _memory_stats(), "facts": _memory_facts(q), "logs": _memory_logs()}))
             return self._send(200, {"stats": _memory_stats(),
                                     "facts": _memory_facts(q),
                                     "logs": _memory_logs()})
         if path == "/api/memory/events":
-            return self._send(200, _ttl("memory_events", 15.0, _memory_events))
+            return self._send(200, _ttl("memory_events", 60.0, _memory_events))
         if path == "/api/memory/key":
             qs = parse_qs(urlparse(self.path).query)
             return self._send(200, _memory_key_history(qs.get("key", [""])[0]))
@@ -1933,9 +1945,9 @@ class Handler(BaseHTTPRequestHandler):
             qs = parse_qs(urlparse(self.path).query)
             return self._send(200, _memory_arbol(qs.get("key", [""])[0]))
         if path == "/api/memory/documentos":
-            return self._send(200, _ttl("memory_documentos", 15.0, _memory_documentos))
+            return self._send(200, _ttl("memory_documentos", 30.0, _memory_documentos))
         if path == "/api/memory/soc":
-            return self._send(200, _ttl("memory_soc", 15.0, _memory_soc))
+            return self._send(200, _ttl("memory_soc", 60.0, _memory_soc))
         if path == "/api/memory/revocaciones":
             return self._send(200, _revocaciones_pendientes())
         if path == "/api/memory/integrity":
