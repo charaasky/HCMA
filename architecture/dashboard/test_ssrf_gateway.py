@@ -111,5 +111,5 @@ finally:
     socket.create_connection = orig_cc
     socket.getaddrinfo = real
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL" if FAIL else "\nRESULTADO: ✔ SSRF gateway OK")
+print(f"\nRESULT: {len(FAIL)} FAIL" if FAIL else "\nRESULT: ✔ SSRF gateway OK")
 sys.exit(1 if FAIL else 0)

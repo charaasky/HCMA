@@ -82,7 +82,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ backfill alias OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ backfill alias OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

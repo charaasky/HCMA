@@ -87,7 +87,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ router P0 (abstener + señal explícita) OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ router P0 (abstain + explicit signal) OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

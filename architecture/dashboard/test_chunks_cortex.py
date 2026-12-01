@@ -100,7 +100,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ chunks córtex + flujo ref OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ chunks córtex + flujo ref OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

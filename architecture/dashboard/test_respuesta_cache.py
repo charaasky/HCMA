@@ -58,8 +58,9 @@ def main():
         print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     # 1) normalización + key determinista (NFKC preserva acentos: 'qué' != 'que')
-    a = RC.normalizar("¿Qué color era mi perra?")
-    b = RC.normalizar("¿QUÉ color   era mi perra!!")
+    a = RC.normalize("¿Qué color era mi perra?")
+    b = RC.normalize("¿QUÉ color   era mi perra!!")
+    check("legacy normalization name remains compatible", RC.normalizar("¿Qué color era mi perra?") == a)
     check("normalizar colapsa puntuación/case/espacios (preserva acentos)",
           a == b and a == "qué color era mi perra", f"a={a!r}")
     k1 = RC.key_for("admin", a)
@@ -98,7 +99,7 @@ def main():
     check("elegible: rechaza deixis temporal", not e5)
 
     # 4) op del monitor: resp:* queda claimed 0/0, idempotente
-    norm_q = RC.normalizar("que es la entropia")
+    norm_q = RC.normalize("que es la entropia")
     key = RC.key_for("admin", norm_q)
     r_op = fachada.pedir({"tipo": "escribir_respuesta", "key": key, "value": "la entropia mide el desorden",
                           "usuario": "admin", "modelo": "test-model", "ctx_fp": "fp1", "model_fp": "mfp1",
@@ -122,12 +123,13 @@ def main():
     check("escribir_respuesta rechaza derived_from que cite resp:*", r_bad.get("ok") is False)
 
     # 5) buscar(): hit con ctx_fp/model_fp, miss si difieren o stale
-    hit = RC.buscar("admin", norm_q, m, "fp1", "mfp1")
+    hit = RC.lookup("admin", norm_q, m, "fp1", "mfp1")
+    check("legacy lookup name remains compatible", RC.buscar("admin", norm_q, m, "fp1", "mfp1") == hit)
     check("buscar hit", hit is not None and hit["value"] == "la entropia mide el desorden",
           f"hit={hit['value'] if hit else None}")
-    check("buscar miss por ctx_fp", RC.buscar("admin", norm_q, m, "fp2", "mfp1") is None)
-    check("buscar miss por model_fp", RC.buscar("admin", norm_q, m, "fp1", "mfp2") is None)
-    check("buscar miss por otro usuario", RC.buscar("otro", norm_q, m, "fp1", "mfp1") is None)
+    check("buscar miss por ctx_fp", RC.lookup("admin", norm_q, m, "fp2", "mfp1") is None)
+    check("buscar miss por model_fp", RC.lookup("admin", norm_q, m, "fp1", "mfp2") is None)
+    check("buscar miss por otro usuario", RC.lookup("otro", norm_q, m, "fp1", "mfp1") is None)
 
     # 6) exclusión de resp:* en recall
     m.write("resp:admin:zzz", "contenido con palabra perra", fuente="llm:test-model", verified=False,
@@ -151,7 +153,7 @@ def main():
     # 8) gateway: cache hit reutiliza (sin LLM). Query fresca para no chocar con la key de (4).
     q = "que es la gravedad"
     m_fp = RC.model_fp("openrouter", "test-model")
-    fachada.pedir({"tipo": "escribir_respuesta", "key": RC.key_for("admin", RC.normalizar(q)),
+    fachada.pedir({"tipo": "escribir_respuesta", "key": RC.key_for("admin", RC.normalize(q)),
                    "value": "la gravedad es la curvatura del espaciotiempo", "usuario": "admin",
                    "modelo": "test-model", "ctx_fp": RC.ctx_fp([]), "model_fp": m_fp,
                    "ts": "2026-11-24T00:00:00Z", "derived_from": {}})
@@ -176,7 +178,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ respuesta-cache OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ respuesta-cache OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

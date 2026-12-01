@@ -167,7 +167,7 @@ def main():
     m3.close()
     os.remove(db3)
 
-    print("\nRESULTADO:", "✔ prop-alias (bloque de entidad) OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ prop-alias (entity block) OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

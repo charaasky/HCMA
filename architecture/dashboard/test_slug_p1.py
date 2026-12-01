@@ -81,7 +81,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ P1 multi-idioma OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ P1 multilingual OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 
