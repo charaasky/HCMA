@@ -140,7 +140,7 @@ signed, serialized signal into the incident lifecycle (§9).
 
 The proxy is the only egress path and it is **default-deny**:
 
-- `nftables` allows only the proxy UID (`997`) to egress; all else is dropped.
+- `nftables` drops non-allowed egress for the proxy UID (`997`) and the LLM-egress UID (DNS to the designated resolver and tcp/443 to public IPv4 only); the untrusted agent has no network device (the microVM has `network-interfaces: []`), so its egress is prevented by the hardware boundary.
 - **TLS always, no redirects, host pinning** (anti-token-leak).
 - `SO_PEERCRED` must equal the monitor UID — only the monitor may ask the proxy.
 - Public unicast only (no private/loopback exfiltration).

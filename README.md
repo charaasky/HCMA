@@ -170,7 +170,7 @@ flowchart TD
 
 ### 5. Network egress (proxy)
 
-- **Default-deny** nftables (only the proxy UID can egress).
+- **Default-deny egress for the proxy and LLM-egress UIDs** (nftables: only DNS to the designated resolver and tcp/443 to public IPv4; all else from those UIDs is dropped). The untrusted agent has **no network device** (the microVM has `network-interfaces: []`), so its egress is prevented by the hardware boundary, not by nft.
 - **TLS always, no redirects, host pinning** (anti-token-leak).
 - **SO_PEERCRED == monitor UID** (only the monitor can ask the proxy).
 - **Public unicast only** (no private/loopback exfiltration).

@@ -99,3 +99,7 @@ architecture/firecracker/vmlinux
 architecture/firecracker/rootfs.ext4
 architecture/firecracker/rootfs-firecracker/
 architecture/firecracker/linux-*/
+
+# ── Migración ES→EN (artefacto local de esta máquina; el camino canónico es architecture/) ──
+/arquitectura
+/arquitectura.old/

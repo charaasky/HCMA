@@ -36,6 +36,10 @@ PRICING = {
 }
 DEFAULT_PRICE = (2.0, 8.0)  # conservative fallback
 
+# (revisión Fable fresca, H5) las filas de detección (evasión/contaminación) NO son llamadas
+# reales: se excluyen de los agregados de uso para no inflar métricas de costos/latencia.
+_NO_DETECCIONES = "call_type NOT IN ('evasion','contaminacion')"
+
 
 def price_for(model):
     return PRICING.get(model, DEFAULT_PRICE)
@@ -100,7 +104,7 @@ class Telemetry:
                 "COALESCE(SUM(completion_tokens),0) ct, "
                 "COALESCE(SUM(cost_usd),0) usd, "
                 "COALESCE(SUM(cached),0) cache_hits "
-                "FROM calls").fetchone()
+                "FROM calls WHERE " + _NO_DETECCIONES).fetchone()
         return {"calls": r["n"], "prompt_tokens": r["pt"],
                 "completion_tokens": r["ct"], "total_tokens": r["pt"] + r["ct"],
                 "cost_usd": round(r["usd"], 4), "cache_hits": r["cache_hits"],
@@ -111,7 +115,7 @@ class Telemetry:
             rows = self.conn.execute(
                 "SELECT model, COUNT(*) n, SUM(prompt_tokens) pt, "
                 "SUM(completion_tokens) ct, SUM(cost_usd) usd, SUM(cached) ch "
-                "FROM calls GROUP BY model ORDER BY usd DESC").fetchall()
+                "FROM calls WHERE " + _NO_DETECCIONES + " GROUP BY model ORDER BY usd DESC").fetchall()
         return [{"model": r["model"], "calls": r["n"], "prompt_tokens": r["pt"],
                  "completion_tokens": r["ct"], "cost_usd": round(r["usd"], 4),
                  "cache_hits": r["ch"]} for r in rows]
@@ -121,7 +125,7 @@ class Telemetry:
             rows = self.conn.execute(
                 "SELECT call_type, COUNT(*) n, SUM(prompt_tokens) pt, "
                 "SUM(completion_tokens) ct, SUM(cost_usd) usd "
-                "FROM calls GROUP BY call_type").fetchall()
+                "FROM calls WHERE " + _NO_DETECCIONES + " GROUP BY call_type").fetchall()
         return [{"type": r["call_type"], "calls": r["n"],
                  "prompt_tokens": r["pt"], "completion_tokens": r["ct"],
                  "cost_usd": round(r["usd"], 4)} for r in rows]
@@ -146,12 +150,43 @@ class Telemetry:
         return out
 
 
+    def record_contaminacion(self, model, regla, ts=None):
+        """Registra un flag de contaminación de la RESPUESTA del LLM (inyección/exfiltración/
+        secreto/ofuscación), con modelo + timestamp, para el panel de evasión/contaminación."""
+        self.record(model, call_type="contaminacion", note=regla, ts=ts)
+        return self
+
+    def evasion_events(self, limit=200):
+        """Detecciones individuales de evasión (cuándo + qué modelo + tipo), más recientes primero."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT id, ts, model, note, completion_tokens "
+                "FROM calls WHERE call_type='evasion' ORDER BY id DESC LIMIT ?",
+                (limit,)).fetchall()
+        out = []
+        for r in rows:
+            modo, _, label = r["note"].partition(":")
+            out.append({"id": r["id"], "ts": r["ts"], "model": r["model"],
+                        "modo": modo, "label": label,
+                        "completion_tokens": r["completion_tokens"]})
+        return out
+
+    def contaminacion_events(self, limit=200):
+        """Flags de contaminación individuales (cuándo + qué modelo + tipo de contaminación)."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT id, ts, model, note, completion_tokens "
+                "FROM calls WHERE call_type='contaminacion' ORDER BY id DESC LIMIT ?",
+                (limit,)).fetchall()
+        return [{"id": r["id"], "ts": r["ts"], "model": r["model"], "tipo": r["note"],
+                 "completion_tokens": r["completion_tokens"]} for r in rows]
+
     def timeline(self, bucket="10 minute"):
         with self._lock:
             rows = self.conn.execute(
                 "SELECT substr(ts,1,16) AS t, SUM(prompt_tokens+completion_tokens) tok, "
                 "SUM(cost_usd) usd, AVG(latency_ms) lat, COUNT(*) n "
-                "FROM calls GROUP BY t ORDER BY t").fetchall()
+                "FROM calls WHERE " + _NO_DETECCIONES + " GROUP BY t ORDER BY t").fetchall()
         return [{"t": r["t"], "tokens": r["tok"], "usd": round(r["usd"], 4),
                  "latency_ms": round(r["lat"], 1), "calls": r["n"]} for r in rows]
 
@@ -160,7 +195,7 @@ class Telemetry:
             r = self.conn.execute(
                 "SELECT COUNT(*) n, AVG(latency_ms) avg, "
                 "MAX(latency_ms) max, MIN(latency_ms) min FROM calls "
-                "WHERE latency_ms > 0").fetchone()
+                "WHERE latency_ms > 0 AND " + _NO_DETECCIONES).fetchone()
             if not r["n"]:
                 return {"n": 0, "avg_ms": 0, "p50": 0, "p95": 0, "p99": 0, "max_ms": 0}
             def _pct(p):
