@@ -10,7 +10,7 @@ Misma interfaz que HCMAMemoria: write/current/candidates/state/all_verified/
 pending_unverified + buscar() con FTS5.
 
 Diseño (validado por Fable):
-- `version` PK global monotónico (= rowid) → habilita linaje por versión exacta.
+- `version` PK global monotónico (= rowid) → habilita lineage por versión exacta.
 - Invariante de autoridad en el esquema: índice único parcial (máx 1 `authority=1`
   por key) + CHECK (authority=1 ⇒ verified=1 AND stale=0).
 - `lineage` normalizado + invalidación transitiva con recursive CTE (cycle-safe),
@@ -22,10 +22,10 @@ Diseño (validado por Fable):
 import json, os, re, sqlite3, hashlib, time, unicodedata
 
 # Debe coincidir con prototipo.FUENTE_CONFIABLE (duplicado para evitar import circular).
-# `test` NO es autoridad independiente: su confianza se hereda por linaje (calculadora).
-FUENTE_CONFIABLE = {"calculadora", "usuario", "ingeniero", "tabla"}
+# `test` NO es autoridad independiente: su confianza se hereda por lineage (calculator).
+FUENTE_CONFIABLE = {"calculator", "usuario", "ingeniero", "tabla"}
 
-# Versión del payload hasheado en facts_log. v1 = sin linaje/sesión; v2 = incluye df/auth/meta/sid.
+# Versión del payload hasheado en facts_log. v1 = sin lineage/sesión; v2 = incluye df/auth/meta/sid.
 PAYLOAD_VER = 2
 
 # Quorum por defecto para el borrado multi-firma: cuántos VALIDADORES DISTINTOS (usuarios)
@@ -44,9 +44,9 @@ CATEGORIAS_REVOCACION = {"etica", "moral", "peligroso", "error", "pii", "otro"}
 PREFIJO_PUBKEY = "pubkey:"
 
 # Prefijo de las ACCIONES GOBERNADAS (seguridad-degradantes) pendientes de quorum:
-# `accion_gobernada:<hash_propuesta>` -> {tipo_accion, objetivo, propuesta_por, motivo, payload,
-# quorum, votos, estado}. Al alcanzar el quorum, el MONITOR ejecuta el dominio (incidentes/
-# herramientas) y la marca `ejecutada`. Mismo quorum que el borrado (quorum_revocacion).
+# `accion_gobernada:<hash_propuesta>` -> {tipo_accion, objective, propuesta_por, motivo, payload,
+# quorum, votos, estado}. Al alcanzar el quorum, el MONITOR ejecuta el dominio (incident_lifecycle/
+# tool_lifecycle) y la marca `ejecutada`. Mismo quorum que el borrado (quorum_revocacion).
 PREFIJO_ACCION_GOB = "accion_gobernada:"
 
 # Umbral de similitud (Jaccard sobre character 4-grams) para considerar que un write futuro es
@@ -353,10 +353,10 @@ class HCMAMemoriaSQLite:
 
     def _log(self, version, key, value, unit, verified, fuente, derived_from=None,
              authority=None, meta=None, session_id=None):
-        """Registra un write con PAYLOAD COMPLETO (linaje, autoridad, meta, sesión) en la cadena.
+        """Registra un write con PAYLOAD COMPLETO (lineage, autoridad, meta, sesión) en la cadena.
 
         `df` (derived_from) queda HASHEADO: la procedencia es evidencia tamper-evident, no solo
-        vista. `pv` (payload version) distingue eventos viejos sin cobertura de linaje/sesión."""
+        vista. `pv` (payload version) distingue eventos viejos sin cobertura de lineage/sesión."""
         authority = int(verified) if authority is None else int(authority)
         return self._append_log("write", key, version, {
             "pv": PAYLOAD_VER, "v": version, "k": key, "val": value, "u": unit,
@@ -520,21 +520,21 @@ class HCMAMemoriaSQLite:
             raise
 
     def consumir_autorizacion_atomica(self, key, nonce, tool_id, hash_accion, session_id=None):
-        """Consume FLAG `usada` Y NONCE en UNA sola transacción (atómico entre sí, P de Fable).
+        """Consume el NONCE en UNA transacción (CAS atómico). NO muta `facts.value`.
 
-        Fable señaló que el flag y el nonce debían ser atómicos (no un read-then-write ni dos
-        transacciones separadas con ventana). Como SON la misma conexión SQLite, un único
-        `BEGIN IMMEDIATE` los hace indivisibles: o ambos quedan consumidos, o ninguno.
+        (hallazgo 10) Antes además hacía json_set('$.usada',1) sobre el hecho, lo que divergía del
+        evento write y rompía la tamper-evidence (verify() daba falso 'fact_payload_divergente' tras
+        cada consumo). Ahora el consumo lo rastrea SOLO el nonce (anti-replay, append-only); 'usada'
+        queda vestigial y 'consumido' se deriva del nonce (autorizacion_vigente/consumida).
 
-        DICTAMEN Fable (sesión/autorización): si `session_id` no es None, la sesión es un
-        PREDICADO del MISMO CAS (no un chequeo previo): el UPDATE condicional del flag exige
-        además que la sesión de la autorización coincida. Así no hay ventana entre "verificar
-        sesión" y "consumir" (un intento desde la sesión equivocada NO consume nada).
+        DICTAMEN Fable (sesión/autorización): si `session_id` no es None, la sesión es PREDICADO
+        (SELECT en la MISMA transacción, sin mutar el hecho): una sesión ajena NO consume el nonce.
 
-        Devuelve True solo si TODOS pasan en la misma transacción (flag 0→1, nonce nuevo, y si
-        aplica, sesión coincidente). Si algo falla, ROLLBACK total (no se quema el permiso).
+        Devuelve True solo si el nonce es nuevo (y, si aplica, la sesión coincide) en la misma
+        transacción. Si algo falla, ROLLBACK total (no se quema el permiso).
 
-        ABLACIÓN: si CAS_ATOMICO está apagado, se usa un consumo NO atómico.
+        ABLACIÓN: si CAS_ATOMICO está apagado, se usa un consumo NO atómico (que sí muta usada,
+        para demostrar el ataque de replay).
         """
         import ablation as AB
         if not AB.activo(AB.CAS_ATOMICO):
@@ -552,23 +552,21 @@ class HCMAMemoriaSQLite:
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
-            # 1) CAS sobre el flag usada (si ya estaba 1, no hay nada que consumir).
-            #    Si session_id no es None, la sesión entra como PREDICADO del mismo CAS.
+            # (hallazgo 10) NO mutamos facts.value: el consumo lo rastrea SOLO el nonce (anti-replay,
+            # append-only). Antes json_set('$.usada',1) divergía del evento write y verify() daba
+            # falso 'fact_payload_divergente' tras cada consumo legítimo. El flag usada queda
+            # vestigial (siempre 0); 'consumido' se DERIVA del nonce.
+            # Si session_id no es None, la sesión es PREDICADO (SELECT en la MISMA transacción, sin
+            # mutar el hecho): una sesión ajena NO consume el nonce.
             if session_id is not None:
-                cur_flag = c.execute(
-                    "UPDATE facts SET value = json_set(value, '$.usada', 1) "
-                    "WHERE key=? AND authority=1 AND json_extract(value, '$.usada') = 0 "
+                cur_ses = c.execute(
+                    "SELECT 1 FROM facts WHERE key=? AND authority=1 "
                     "AND json_extract(value, '$.session_id') = ?",
-                    (key, session_id)).rowcount
-            else:
-                cur_flag = c.execute(
-                    "UPDATE facts SET value = json_set(value, '$.usada', 1) "
-                    "WHERE key=? AND authority=1 AND json_extract(value, '$.usada') = 0",
-                    (key,)).rowcount
-            if cur_flag != 1:
-                c.execute("ROLLBACK")
-                return False
-            # 2) consumir el nonce (UNIQUE): si ya estaba, revierte TODO (incluye el flag)
+                    (key, session_id)).fetchone()
+                if cur_ses is None:
+                    c.execute("ROLLBACK")
+                    return False
+            # consumir el nonce (UNIQUE): el CAS real. Si ya estaba, revierte TODO.
             cur_nonce = c.execute(
                 "INSERT OR IGNORE INTO nonces_consumidos(nonce, seq, ts, tool_id, hash_accion) "
                 "VALUES(?, COALESCE((SELECT MAX(seq)+1 FROM nonces_consumidos), 1), ?, ?, ?)",
@@ -577,7 +575,7 @@ class HCMAMemoriaSQLite:
             if cur_nonce != 1:
                 c.execute("ROLLBACK")
                 return False
-            # 3) hash chain (append-only) en la MISMA transacción
+            # hash chain (append-only) en la MISMA transacción
             prev = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             prev_h = prev[0] if prev else ""
             canon = json.dumps({"op": "consumir_autorizacion", "k": key, "nonce": nonce,
@@ -628,7 +626,7 @@ class HCMAMemoriaSQLite:
                 meta["tipo"] = "claimed"
                 if cur is not None:
                     meta["conflicts_with"] = cur["version"]
-                # P0-derecho-al-olvido: un claim PUEDE tener linaje (p.ej. derivado de un PDF
+                # P0-derecho-al-olvido: un claim PUEDE tener lineage (p.ej. derivado de un PDF
                 # ingerido). Lo guardamos para que el borrado por herencia alcance el árbol completo.
                 version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
                 c.execute(
@@ -649,10 +647,10 @@ class HCMAMemoriaSQLite:
                     and cur["derived_from"] == derived_from):
                 c.execute("ROLLBACK")
                 return cur["version"]
-            if fuente == "calculadora" and not derived_from:
+            if fuente == "calculator" and not derived_from:
                 verified = False
             elif self._auto_dependencia(key, derived_from):
-                # auto-dependencia (directa o transitiva): ciclo de linaje. No auto-verificar.
+                # auto-dependencia (directa o transitiva): ciclo de lineage. No auto-verificar.
                 verified = False
             else:
                 verified = bool(verified) and fuente in FUENTE_CONFIABLE and self._linaje_ok(derived_from)
@@ -811,7 +809,7 @@ class HCMAMemoriaSQLite:
         avanzó la versión).
 
         Convierte la atomicidad por "single-writer" (CONVENCIÓN) en MECANISMO (dictamen Fable,
-        pool de tareas): el write de la transición falla si la versión cambió entre read y write.
+        pool de task_pool): el write de la transición falla si la versión cambió entre read y write.
         Barato, y sobrevive a que alguien rompa el invariante de single-writer."""
         derived_from = derived_from or {}
         meta = meta or {}
@@ -1035,7 +1033,7 @@ class HCMAMemoriaSQLite:
     def current_raw(self, key):
         """LECTURA PURA (auditoría interna): la ÚLTIMA versión de `key` SIN filtrar authority/
         verified/stale. Para registros contables internos (evidencia, nonces) que son unverified
-        pero gobernados por su propio namespace y firmados por el objetivo.
+        pero gobernados por su propio namespace y firmados por el objective.
 
         NO exponer como tool del LLM (expondría candidatos unverified).
         """
@@ -1556,19 +1554,19 @@ class HCMAMemoriaSQLite:
     def _hash_propuesta_accion_gobernada(self, valor):
         import multisignatures as FM
         return FM.hash_propuesta_accion_gobernada(
-            valor.get("tipo_accion"), valor.get("objetivo"), valor.get("motivo"),
+            valor.get("tipo_accion"), valor.get("objective"), valor.get("motivo"),
             int(valor.get("quorum") or 1), valor.get("propuesta_por"),
             valor.get("ts_propuesta"))
 
-    def proponer_accion_gobernada(self, tipo_accion, objetivo, autor=None, motivo=None,
+    def proponer_accion_gobernada(self, tipo_accion, objective, autor=None, motivo=None,
                                   payload=None, quorum=None):
-        """PASO 1: propone ejecutar una ACCIÓN GOBERNADA sobre `objetivo`. Crea el hecho interno
+        """PASO 1: propone ejecutar una ACCIÓN GOBERNADA sobre `objective`. Crea el hecho interno
         `accion_gobernada:<hash>` (unverified, bookkeeping). NO ejecuta el dominio: espera N
         validadores distintos (el proponente no cuenta). Devuelve {hash_propuesta, quorum, ...}."""
         if not isinstance(tipo_accion, str) or not tipo_accion:
             raise ValueError("tipo_accion requerido")
-        if not isinstance(objetivo, str) or not objetivo:
-            raise ValueError("objetivo requerido")
+        if not isinstance(objective, str) or not objective:
+            raise ValueError("objective requerido")
         if not isinstance(motivo, str) or not motivo.strip():
             raise ValueError("motivo requerido (por qué se ejecuta la acción)")
         autor = autor or "humano"
@@ -1579,7 +1577,7 @@ class HCMAMemoriaSQLite:
         valor = {
             "tipo": "accion_gobernada",
             "tipo_accion": tipo_accion,
-            "objetivo": objetivo,
+            "objective": objective,
             "propuesta_por": autor,
             "motivo": motivo.strip(),
             "payload": payload or {},
@@ -1592,11 +1590,11 @@ class HCMAMemoriaSQLite:
         version = self.write(PREFIJO_ACCION_GOB + valor["hash_propuesta"], valor, unit="",
                             fuente="usuario", verified=False,
                             meta={"tipo": "accion_gobernada"})
-        self.log_op("accion_gobernada.propuesta", key=objetivo, session_id=autor,
+        self.log_op("accion_gobernada.propuesta", key=objective, session_id=autor,
                     payload={"tipo_accion": tipo_accion, "quorum": q, "version": version})
         return {"hash_propuesta": valor["hash_propuesta"], "quorum": q,
                 "propuesta_por": autor, "n_votos": 0, "estado": "pendiente",
-                "tipo_accion": tipo_accion, "objetivo": objetivo}
+                "tipo_accion": tipo_accion, "objective": objective}
 
     def _accion_gobernada(self, hash_propuesta):
         return self.current_raw(PREFIJO_ACCION_GOB + hash_propuesta)
@@ -1616,14 +1614,14 @@ class HCMAMemoriaSQLite:
         propuesta_por = valor.get("propuesta_por")
         quorum = int(valor.get("quorum") or 1)
         tipo_accion = valor.get("tipo_accion")
-        objetivo = valor.get("objetivo")
+        objective = valor.get("objective")
         payload = valor.get("payload") or {}
         estado = valor.get("estado")
         if propuesta_por == autor:
             raise ValueError("el proponente no puede votar su propia propuesta")
         if estado == "ejecutada":
             return {"hash_propuesta": hash_propuesta, "ejecutable": False, "ya_ejecutada": True,
-                    "tipo_accion": tipo_accion, "objetivo": objetivo, "quorum": quorum}
+                    "tipo_accion": tipo_accion, "objective": objective, "quorum": quorum}
         hash_calc = valor.get("hash_propuesta") or self._hash_propuesta_accion_gobernada(valor)
         self._verificar_voto("voto_accion_gobernada", autor, hash_calc, firma_hex, ts_exp)
         votos = dict(valor.get("votos") or {})
@@ -1632,7 +1630,7 @@ class HCMAMemoriaSQLite:
                 # quorum ya alcanzado pero sin ejecutar (recuperación)
                 return {"hash_propuesta": hash_propuesta, "ejecutable": True,
                         "n_votos": len(votos), "quorum": quorum, "estado": estado,
-                        "tipo_accion": tipo_accion, "objetivo": objetivo, "payload": payload,
+                        "tipo_accion": tipo_accion, "objective": objective, "payload": payload,
                         "propuesta_por": propuesta_por, "reintento": True}
             raise ValueError("este usuario ya votó")
         votos[autor] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -1646,12 +1644,12 @@ class HCMAMemoriaSQLite:
             nuevo["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self.write(PREFIJO_ACCION_GOB + hash_propuesta, nuevo, unit="", fuente="usuario",
                    verified=False, meta={"tipo": "accion_gobernada"})
-        self.log_op("accion_gobernada.voto", key=objetivo, session_id=autor,
+        self.log_op("accion_gobernada.voto", key=objective, session_id=autor,
                     payload={"tipo_accion": tipo_accion, "n_votos": len(votos),
                              "quorum": quorum, "alcanza_quorum": alcanza})
         return {"hash_propuesta": hash_propuesta, "ejecutable": alcanza,
                 "n_votos": len(votos), "quorum": quorum, "estado": nuevo["estado"],
-                "tipo_accion": tipo_accion, "objetivo": objetivo, "payload": payload,
+                "tipo_accion": tipo_accion, "objective": objective, "payload": payload,
                 "propuesta_por": propuesta_por}
 
     def marcar_accion_gobernada_ejecutada(self, hash_propuesta, autor=None, resultado=None):
@@ -1669,9 +1667,9 @@ class HCMAMemoriaSQLite:
         self.write_cas(PREFIJO_ACCION_GOB + hash_propuesta, nuevo, pend["version"],
                        unit="", fuente="monitor", verified=False,
                        meta={"tipo": "accion_gobernada"})
-        self.log_op("accion_gobernada.ejecutada", key=valor.get("objetivo", ""),
+        self.log_op("accion_gobernada.ejecutada", key=valor.get("objective", ""),
                     session_id=autor or "monitor",
-                    payload={"tipo_accion": valor.get("tipo_accion"), "objetivo": valor.get("objetivo")})
+                    payload={"tipo_accion": valor.get("tipo_accion"), "objective": valor.get("objective")})
         return True
 
     def acciones_gobernadas_pendientes(self):
@@ -1687,7 +1685,7 @@ class HCMAMemoriaSQLite:
             out.append({
                 "hash_propuesta": v.get("hash_propuesta"),
                 "tipo_accion": v.get("tipo_accion"),
-                "objetivo": v.get("objetivo"),
+                "objective": v.get("objective"),
                 "propuesta_por": v.get("propuesta_por"),
                 "motivo": v.get("motivo"),
                 "quorum": v.get("quorum"),
@@ -1736,7 +1734,7 @@ class HCMAMemoriaSQLite:
 
         Devuelve hechos con `tier='claimed'` (no verificados). El recall los usa como contexto
         ATRIBUIDO ('me dijiste que…'), nunca como respuesta determinista ni como input de
-        calculadora/skills (eso exige verified)."""
+        calculator/skills (eso exige verified)."""
         q = self._fts_query(query)
         if not q:
             return []
@@ -1956,6 +1954,19 @@ class HCMAMemoriaSQLite:
         for r in c.execute("SELECT seq, version FROM facts_log WHERE op='write' AND version>0").fetchall():
             if c.execute("SELECT 1 FROM facts WHERE version=?", (r["version"],)).fetchone() is None:
                 problemas.append({"tipo": "evento_sin_fact", "seq": r["seq"], "version": r["version"]})
+        # 4) (hallazgo 11) reconciliar nonces_consumidos contra la cadena append-only. El nonce es la
+        # unidad de gasto REAL y vive en una tabla revertible (SQLite); si alguien borra filas para
+        # re-habilitar una autorización (replay), el evento de consumo SIGUE en facts_log (append-only
+        # y encadenado). Un nonce consumido sin su registro en la tabla = tampering.
+        for r in c.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')").fetchall():
+            try:
+                pl = json.loads(r["payload"])
+            except Exception:
+                continue
+            nonce = pl.get("nonce")
+            if nonce and c.execute("SELECT 1 FROM nonces_consumidos WHERE nonce=?",
+                                   (nonce,)).fetchone() is None:
+                problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
         ancla = self._ancla_estado()
         if ancla and ancla.get("truncada"):
             problemas.append({"tipo": "ancla_truncada",

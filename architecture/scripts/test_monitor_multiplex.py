@@ -8,7 +8,7 @@ Verifica las condiciones P0 del dictamen Fable (fable_multiagente_fable.md):
   - Cada una ejecuta ops sin bloquear a las demás (un agente colgado NO paraliza el loop).
   - El CAS atómico de nonce sigue siendo "exactamente un ganador" entre N clientes.
 
-Se corre como:  python3 architecture/scripts/test_monitor_multiplex.py
+Se corre como:  python3 arquitectura/scripts/test_monitor_multiplex.py
 Exit 0 = OK, 1 = FAIL.
 """
 import os
@@ -33,7 +33,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -295,6 +295,126 @@ def test_saludo_agente_bloqueado():
     check("saludo de agente bloqueado marca peer.bloqueado", peer.bloqueado is True)
 
 
+def test_vsock_identidad_y_bloqueo_canal():
+    """(revisión #21) El canal vsock ES el agente: identidad fija "vsock" y bloqueo por canal que
+    sobrevive a la reconexión, aunque el guest no envíe saludo (y no la pueda reescribir)."""
+    import incident_lifecycle as INC
+    import socket as _s
+
+    m = HCMAMemoriaSQLite(":memory:")
+    # incidente abierto para la identidad de canal "vsock" (de una conexión anterior)
+    INC.registrar(m, "i-vsock", "frame_invalido", "transporte", "s_vieja", agent_id="vsock")
+    INC.bloquear(m, "i-vsock", "s_vieja")
+
+    class Fachada:
+        def __init__(self, memoria):
+            self.memoria = memoria
+
+    def _loop(vsock):
+        l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+        l.max_conns = 4
+        l.max_gob = 2
+        l.n_agentes = 0
+        l.n_gob = 0
+        l.peers = {}
+        l.sel = __import__("selectors").DefaultSelector()
+        l._boot_id = "b"; l._instancia = "i"; l._seq = 0
+        l.gov_sock = None
+        l.idle_timeout = 30.0
+        l.lsocks = []
+        l.vsock_sock = vsock
+        l.fachada = Fachada(m)
+        return l
+
+    class FakeListen:
+        def __init__(self, conn):
+            self.conn = conn
+        def accept(self):
+            return self.conn, None
+
+    a, b = _s.socketpair()
+    fake_vsock = FakeListen(b)
+    l = _loop(fake_vsock)          # l.vsock_sock es el MISMO objeto que se pasa a _aceptar
+    l._aceptar(fake_vsock, gobernanza=False)
+    peer = list(l.peers.values())[0]
+    check("vsock: identidad de canal fija en agent_id", peer.agent_id == "vsock", peer.agent_id)
+    check("vsock: peer marcado es_vsock", peer.es_vsock is True)
+    check("vsock: bloqueado por incidente SIN saludo (bloqueo por canal)", peer.bloqueado is True)
+    a.close(); [p.sock.close() for p in l.peers.values()]; l.sel.close()
+
+    # el saludo del guest NO reescribe la identidad de canal
+    peer2 = MP.Peer(None, "s2")
+    peer2.es_vsock = True
+    peer2.agent_id = "vsock"
+    l2 = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    l2.fachada = Fachada(m)
+    l2._saludar(peer2, {"tipo": "saludo_sesion", "agent_id": "forjado"})
+    check("vsock: el saludo del guest NO reescribe la identidad de canal",
+          peer2.agent_id == "vsock", peer2.agent_id)
+
+
+def test_frame_deadline_y_tope_por_recv():
+    """(hallazgo 5) _leer marca frame_started (anti slow-drip) y acota frames por recv."""
+    import struct
+    import socket as _s
+
+    a, b = _s.socketpair()
+    a.setblocking(False); b.setblocking(False)
+    peer = MP.Peer(a, "s1")
+    peer.buffer = b""  # vacío: el próximo recv es el primer byte de un frame
+
+    # enviar SOLO el header de un frame (4 bytes) + 1 byte de payload => frame incompleto
+    b.sendall(struct.pack(">I", 2) + b"{")
+    frames = MP.LoopMultiagente._leer(peer)
+    check("frame incompleto: frame_started marcado", peer.frame_started is not None)
+    check("frame incompleto: sin frames completos", frames == [])
+
+    # completar el frame => frame_started se limpia
+    b.sendall(b"}")
+    frames = MP.LoopMultiagente._leer(peer)
+    check("frame completo: frame_started limpio", peer.frame_started is None)
+    check("frame completo extraído", len(frames) == 1)
+
+    # tope de frames por recv: enviar MAX_FRAMES_POR_RECV + 5 frames en un solo recv
+    payloads = [struct.pack(">I", 2) + b"{}" for _ in range(MP.MAX_FRAMES_POR_RECV + 5)]
+    b.sendall(b"".join(payloads))
+    frames = MP.LoopMultiagente._leer(peer)
+    check("tope por recv aplicado (no más de MAX_FRAMES_POR_RECV)",
+          len(frames) == MP.MAX_FRAMES_POR_RECV, str(len(frames)))
+    a.close(); b.close()
+
+
+def test_bloqueo_identidad_reevaluado_por_op():
+    """(hallazgo 4) un incidente registrado DESPUÉS del saludo bloquea al peer en la op siguiente."""
+    import monitor_facade as MF
+    import incident_lifecycle as INC
+
+    m = HCMAMemoriaSQLite(":memory:")
+    # incidente abierto para el agente, registrado DESPUÉS de que el peer ya está conectado
+    INC.registrar(m, "i-late", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")
+    INC.bloquear(m, "i-late", "s_vieja")
+
+    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop.fachada = MF.MonitorFachada(m)
+    loop.gov_sock = None
+
+    class FakeSock:
+        def __init__(self):
+            self.frames = []
+        def sendall(self, b):
+            self.frames.append(b)
+
+    peer = MP.Peer(None, "s_nueva")
+    peer.agent_id = "agente-a"   # identidad conocida (saludo previo)
+    peer.bloqueado = False       # NO bloqueado al saludo (el incidente llegó después)
+    peer.sock = FakeSock()
+    loop._despachar(peer, {"tipo": "leer_clave", "key": "x"})
+    check("peer queda bloqueado en la op (re-evaluación por identidad)", peer.bloqueado is True)
+    import json
+    resp = json.loads(peer.sock.frames[0][4:])
+    check("op denegada con bloqueado=True", resp.get("bloqueado") is True, resp)
+
+
 def test_socket_gobernanza_allowlist():
     """El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""
     import monitor_facade as MF
@@ -380,6 +500,71 @@ def test_multi_listener_dos_sockets():
           all(resultados.get(i) is True for i in range(4)), str(resultados))
 
 
+def test_frame_no_dict_rechazado():
+    """(revisión #1) Un JSON válido pero NO objeto (p.ej. []) se rechaza, no llega a op.get()."""
+    import struct
+    peer = MP.Peer(None, "s")
+    payload = b"[]"
+    peer.buffer = struct.pack(">I", len(payload)) + payload
+    try:
+        MP._extraer_frame(peer)
+        check("frame JSON no-objeto rechazado", False)
+    except MP.MultiplexError:
+        check("frame JSON no-objeto rechazado", True)
+
+
+def test_session_id_irrepetible_entre_restarts():
+    """(revisión #3) boot_id es por arranque del SO; la instancia por proceso hace que un
+    systemctl restart sin reboot NO repita session_id."""
+    a = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    a._seq = 0; a._boot_id = "testboot"; a._instancia = "aaaaaaaa"
+    b = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    b._seq = 0; b._boot_id = "testboot"; b._instancia = "bbbbbbbb"
+    sa = a._nueva_sesion(); sb = b._nueva_sesion()
+    check("session_id irrepetible entre restarts (mismo boot_id, mismo contador)",
+          sa != sb, f"{sa} vs {sb}")
+
+
+def test_gobernanza_no_ahogada_por_agentes():
+    """(revisión #2) Con el tope de agentes lleno, el socket de gobernanza sigue aceptando."""
+    def _loop():
+        l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+        l.max_conns = 1
+        l.max_gob = 2
+        l.n_agentes = 1          # agentes: lleno
+        l.n_gob = 0
+        l.peers = {}
+        l.sel = __import__("selectors").DefaultSelector()
+        l._boot_id = "b"; l._instancia = "i"; l._seq = 0
+        l.gov_sock = None
+        l.idle_timeout = 30.0
+        l.lsocks = []
+        return l
+
+    class FakeListen:
+        def __init__(self, conn):
+            self.conn = conn
+        def accept(self):
+            return self.conn, None
+
+    import socket as _s
+
+    # gobernanza entra con agentes llenos
+    a, b = _s.socketpair()
+    l = _loop()
+    l._aceptar(FakeListen(b), gobernanza=True)
+    check("gobernanza aceptada con el tope de agentes lleno", l.n_gob == 1 and len(l.peers) == 1)
+    a.close(); [p.sock.close() for p in l.peers.values()]; l.sel.close()
+
+    # agente NO entra con su propio tope lleno (y gobernanza no ocupa su cupo)
+    a, b = _s.socketpair()
+    l = _loop()
+    l.n_agentes = 1
+    l._aceptar(FakeListen(b), gobernanza=False)
+    check("agente rechazado con su tope lleno", len(l.peers) == 0 and l.n_agentes == 1)
+    a.close(); l.sel.close()
+
+
 if __name__ == "__main__":
     test_frame_incompleto_no_congela()
     test_frame_con_tope_invalido_rechazado()
@@ -396,5 +581,11 @@ if __name__ == "__main__":
     test_socket_gobernanza_allowlist()
     test_n_conexiones_concurrentes()
     test_multi_listener_dos_sockets()
+    test_frame_no_dict_rechazado()
+    test_session_id_irrepetible_entre_restarts()
+    test_gobernanza_no_ahogada_por_agentes()
+    test_vsock_identidad_y_bloqueo_canal()
+    test_frame_deadline_y_tope_por_recv()
+    test_bloqueo_identidad_reevaluado_por_op()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

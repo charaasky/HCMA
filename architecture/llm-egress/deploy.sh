@@ -11,7 +11,7 @@
 #   6) drop-in del dashboard (grupo hcma-llm) + HCMA_LLM_EGRESS_MODE=proxy en dash.env
 #   7) arranca, verifica por el canal real y reinicia el dashboard
 #
-# Uso:  sudo sh architecture/llm-egress/deploy.sh
+# Uso:  sudo sh arquitectura/llm-egress/deploy.sh
 # Salida de emergencia (NO automática, decisión humana): HCMA_LLM_EGRESS_MODE=direct en
 # /etc/hcma/dash.env + restart del dashboard. Queda marcado en rojo en el Resumen.
 set -eu
@@ -23,7 +23,7 @@ fi
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-SCRIPTS="$REPO/architecture/scripts"
+SCRIPTS="$REPO/arquitectura/scripts"
 LIB="/usr/local/lib/hcma-llm-egress"
 DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
 paso() { echo ""; echo "=== $1 ==="; }
@@ -45,7 +45,7 @@ fi
 
 paso "[2/7] Código → $LIB"
 install -d -m 0755 -o root -g root "$LIB"
-for f in llm_egress_daemon.py llm_egress_proto.py hcma_proxy.py; do
+for f in llm_egress_daemon.py llm_egress_proto.py hcma_proxy.py ip_global_v4.py; do
   install -m 0644 -o root -g root "$SCRIPTS/$f" "$LIB/$f"; echo "  copiado $f"
 done
 install -m 0755 -o root -g root "$HERE/firewall_llm_egress.sh" "$LIB/firewall_llm_egress.sh"
@@ -69,7 +69,7 @@ fi
 
 paso "[4/7] Custodia de keys (opcional)"
 install -d -m 0700 -o hcma-llm-egress /etc/hcma/llm-keys
-echo "  ok: /etc/hcma/llm-keys (0700, solo hcma-llm-egress). Para custodiar una key: sh $HERE/hcma-key-custody.sh <host>"
+echo "  ok: /etc/hcma/llm-keys (0700, solo hcma-llm-egress). Para custodiar una key: sh $HERE/custodia.sh <host>"
 
 paso "[5/7] Unidad systemd"
 install -m 0644 "$HERE/hcma-llm-egress.service" /etc/systemd/system/hcma-llm-egress.service

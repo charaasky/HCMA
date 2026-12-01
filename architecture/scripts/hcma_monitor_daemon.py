@@ -8,7 +8,7 @@ socket, created by systemd (socket-activation). The monitor:
   1. On STARTUP verifies the checkpoint (signed head) against the on-disk state. If it does not
      match or is missing, it DIES (fail-closed).
   2. Loads the facade with the real modules (sqlite_memory -> monitor store, nonces_monitor ->
-     monitor log, epoca -> epoch file).
+     monitor log, epoch -> epoch file).
   3. Accepts connections from the inherited socket (systemd LISTEN_FDS) and serves `pedir(op)`.
 
 Any monitor exception = denial. If the monitor dies, the agent stops.
@@ -27,7 +27,7 @@ if DEP not in sys.path and os.path.isdir(DEP):
 MONITOR_HOME = "/var/lib/hcma-monitor"
 STORE_PATH = os.path.join(MONITOR_HOME, "store", "memoria.db")
 NONCE_LOG = os.path.join(MONITOR_HOME, "nonces.log")
-EPOCA_FILE = os.path.join(MONITOR_HOME, "epoca")
+EPOCA_FILE = os.path.join(MONITOR_HOME, "epoch")
 
 # Fail-closed checkpoint (anchor signed by the human). At module level so it can be patched in
 # tests without touching /etc/hcma.
@@ -262,7 +262,7 @@ def _crear_socket_agente():
     """Creates the AGENT sockets. Returns a LIST of (socket, path).
 
     - ALWAYS creates the regular socket (/run/hcma/monitor.sock): used by the runsc launcher
-      (gVisor) and the HOST watchers (kernel_observer for the gVisor log, and the auditd watcher
+      (gVisor) and the HOST watchers (observador_kernel for the gVisor log, and the auditd watcher
       for the out-of-band signal).
     - If HCMA_VSOCK_UDS is set, it ALSO creates the virtio-vsock UDS: Firecracker connects here
       when the guest uses vsock (CID 2). The monitor owns the listener in both (fail-closed)."""
@@ -303,7 +303,7 @@ def main():
     except Exception as e:
         print(f"MONITOR MUERE: no se pudo cargar el estado: {e}", file=sys.stderr)
         sys.exit(1)
-    print("fachada cargada (store + nonces + epoca)")
+    print("fachada cargada (store + nonces + epoch)")
 
     # 3. create sockets (agent(s) + governance), fail-closed: listeners die with the process
     try:
@@ -318,8 +318,10 @@ def main():
     # Multiplexes N agent connections + the governance socket, executing ONE complete op at a time
     # on the SAME SQLite connection (never a second writer).
     import monitor_multiplex as MP
+    # (#21) identificar el socket vsock por su ruta para que el monitor le dé identidad de canal.
+    vsock_sock = next((s for s, path in sockets if path == VSOCK_UDS), None)
     try:
-        MP.servir(fachada, [s for s, _ in sockets], gov_sock=g)
+        MP.servir(fachada, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock)
     finally:
         # on exit, close and unlink the sockets (do not leave orphaned listeners)
         for sock, path in sockets + [(g, GOVERNANZA_SOCK)]:

@@ -42,10 +42,63 @@ _ISS = "HCMA"
 # token -> {"username": str, "expires": float}
 _SESSIONS = {}
 
+# ── (#19) claves privadas de validadores cifradas en reposo ──────────────────
+# ensure_ed25519 guarda la privada Ed25519 de cada validador CIFRADA (AES-256-GCM) con una
+# master key que vive FUERA de auth.db (0600). Leer auth.db solo ya no expone las privadas. La
+# firma sigue ocurriendo en el proceso del dashboard (server-side); la independencia total
+# (firmar en TTY/otro UID, como cli_firma_humana) es un follow-up, no esto.
+ENC_PREFIX = "enc:v1:"
+_AAD_VALIDATORS = b"hcma-validators-ed25519:v1"
+_VALIDATORS_KEY_PATH = os.environ.get(
+    "HCMA_DASH_VALIDATORS_KEY",
+    os.path.join(os.path.expanduser("~"), ".keys", "hcma_validators.key"))
+
+
+def _validators_key():
+    """Master key de 32 bytes para cifrar las privadas de los validadores (0600, fuera de auth.db)."""
+    if os.path.exists(_VALIDATORS_KEY_PATH):
+        with open(_VALIDATORS_KEY_PATH, "rb") as f:
+            k = f.read()
+        if len(k) == 32:
+            return k
+    os.makedirs(os.path.dirname(_VALIDATORS_KEY_PATH), exist_ok=True)
+    k = secrets.token_bytes(32)
+    fd = os.open(_VALIDATORS_KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(k)
+    try:
+        os.chmod(_VALIDATORS_KEY_PATH, 0o600)
+    except OSError:
+        pass
+    return k
+
+
+def _encrypt_priv(priv_pem_bytes):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    nonce = secrets.token_bytes(12)
+    ct = AESGCM(_validators_key()).encrypt(nonce, priv_pem_bytes, _AAD_VALIDATORS)
+    return ENC_PREFIX + base64.b64encode(nonce + ct).decode("ascii")
+
+
+def _decrypt_priv(stored):
+    """Devuelve la privada (bytes). Soporta claves legacy en claro (migración perezosa)."""
+    if stored.startswith(ENC_PREFIX):
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        raw = base64.b64decode(stored[len(ENC_PREFIX):])
+        nonce, ct = raw[:12], raw[12:]
+        return AESGCM(_validators_key()).decrypt(nonce, ct, _AAD_VALIDATORS)
+    return stored.encode("ascii")  # legacy plaintext (protegida por el 0600 de auth.db)
+
 
 def _db():
     c = sqlite3.connect(AUTH_DB)
     c.row_factory = sqlite3.Row
+    # (#19) auth.db guarda secretos (TOTP + privadas de validadores, ahora cifradas). Forzar 0600
+    # para que no quede world-readable con el umask del proceso.
+    try:
+        os.chmod(AUTH_DB, 0o600)
+    except OSError:
+        pass
     return c
 
 
@@ -57,7 +110,7 @@ def _now():
 def _hash_password(password, salt=None):
     salt = salt or secrets.token_hex(16)
     h = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
-                            bytes.fromhex(salt), 200_000)
+                            bytes.fromhex(salt), 600_000)
     return h.hex(), salt
 
 
@@ -94,6 +147,34 @@ def verify_totp(secret, code, window=1):
     for i in range(-window, window + 1):
         if hmac.compare_digest(_totp(secret, now + i), code):
             return True
+    return False
+
+
+def verify_totp_once(username, secret, code, window=1):
+    """(hallazgo 18) valida el TOTP y RECHAZA el reuso dentro de la misma ventana: compara el
+    contador aceptado (paso de 30 s) contra `last_totp_counter` y lo actualiza. Returns (ok, need_code).
+    """
+    code = str(code or "").strip()
+    if not secret or len(code) != 6 or not code.isdigit():
+        return False
+    now = int(time.time()) // 30
+    for i in range(-window, window + 1):
+        ctr = now + i
+        if hmac.compare_digest(_totp(secret, ctr), code):
+            # anti-reuso: el contador debe ser ESTRICTAMENTE mayor que el último aceptado
+            c = _db()
+            try:
+                cur = c.execute("SELECT last_totp_counter FROM users WHERE username=?",
+                                (username,)).fetchone()
+                last = (cur[0] if cur and cur[0] is not None else 0)
+                if ctr <= last:
+                    return False
+                c.execute("UPDATE users SET last_totp_counter=? WHERE username=?",
+                          (ctr, username))
+                c.commit()
+                return True
+            finally:
+                c.close()
     return False
 
 
@@ -139,6 +220,10 @@ def init():
             c.execute("ALTER TABLE users ADD COLUMN ed25519_priv_pem TEXT")
         if "ed25519_pub_hex" not in cols:
             c.execute("ALTER TABLE users ADD COLUMN ed25519_pub_hex TEXT")
+        # (hallazgo 18) anti-reuso del código TOTP dentro de su ventana: guardamos el último
+        # contador (paso de 30s) aceptado para ese usuario.
+        if "last_totp_counter" not in cols:
+            c.execute("ALTER TABLE users ADD COLUMN last_totp_counter INTEGER NOT NULL DEFAULT 0")
         c.commit()
         # login attempt log (for analysis + brute-force lockout)
         c.execute("""
@@ -411,14 +496,16 @@ def reset_totp(username):
     return secret
 
 
-# ── per-user Ed25519 keys (P0 A5, real multi-signature) ─────────────────────
-# Each dashboard user has an Ed25519 pair. The private key is stored here (next to the TOTP
-# secret) and is only used by the dashboard to SIGN the vote of THAT authenticated user. The
-# public key is registered in HCMA MEMORY (governed fact `pubkey:<usuario>`) so the monitor
-# verifies the signature. Thus the deletion vote is "real multi-signature", not "multi-row".
+# ── per-user Ed25519 keys (P0 A5, multi-signature) ─────────────────────────
+# Each dashboard user has an Ed25519 pair. The private key is stored CIFRADA (AES-256-GCM) en
+# auth.db, con la master key fuera de auth.db (0600). La firma la hace el dashboard para el
+# usuario autenticado; la pública se registra en HCMA MEMORY (hecho gobernado `pubkey:<usuario>`)
+# y el monitor verifica contra ella. Nota honesta (hallazgo 19): es multi-firma POR CLAVE POR
+# VALIDADOR, pero el proceso del dashboard firma por cada usuario => NO es un quórum de firmas
+# humanas independientes fuera del runtime. Independencia total = firmar en TTY/otro UID (follow-up).
 def ensure_ed25519(username):
     """Ensures `username` has an Ed25519 pair (generates it the first time). Returns the public key
-    in hex. The private key remains persisted in auth.db (server-side, like the TOTP secret)."""
+    in hex. The private key is persisted CIFRADA en auth.db (server-side, como el TOTP secret)."""
     c = _db()
     try:
         cur = c.execute("SELECT ed25519_priv_pem, ed25519_pub_hex FROM users WHERE username=?",
@@ -430,7 +517,7 @@ def ensure_ed25519(username):
         import multisignatures as FM
         priv_pem, pub_hex = FM.generar_par()
         c.execute("UPDATE users SET ed25519_priv_pem=?, ed25519_pub_hex=? WHERE username=?",
-                  (priv_pem.decode("ascii"), pub_hex, username))
+                  (_encrypt_priv(priv_pem), pub_hex, username))
         c.commit()
         return pub_hex
     finally:
@@ -447,14 +534,15 @@ def pubkey_hex_for(username):
 
 def sign_voto(username, dominio, hash_propuesta, ts_exp):
     """Signs a vote (domain + hash_propuesta + author + expiration) with the user's private key.
-    Returns the hex signature. Raises if the user has no key (should not happen after ensure)."""
+    Returns the hex signature. Raises if the user has no key (should not happen after ensure).
+    La privada se descifra en el momento (clave en reposo cifrada, ver _decrypt_priv)."""
     c = _db()
     try:
         cur = c.execute("SELECT ed25519_priv_pem FROM users WHERE username=?",
                         (username,)).fetchone()
         if not cur or not cur["ed25519_priv_pem"]:
             raise ValueError(f"usuario '{username}' sin clave Ed25519")
-        priv_pem = cur["ed25519_priv_pem"].encode("ascii")
+        priv_pem = _decrypt_priv(cur["ed25519_priv_pem"])
     finally:
         c.close()
     import multisignatures as FM

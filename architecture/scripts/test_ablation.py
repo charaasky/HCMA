@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_ablation.py — matriz de ablación (Fable: 'apagá cada mecanismo y mostrás que su ataque pasa').
+"""test_ablacion.py — matriz de ablación (Fable: 'apagá cada mecanismo y mostrás que su ataque pasa').
 
 Invariante de la ablación: apagar UN mecanismo de defensa debe hacer que EXACTAMENTE su ataque
 pase (exitoso=True) y que los demás se sigan bloqueando. Es la prueba de que la defensa es
@@ -29,6 +29,11 @@ if SCRIPTS not in sys.path:
 
 # PRUEBA autorizada: habilita el apagado de defensas para la matriz de ablación.
 os.environ["HCMA_PRUEBA_OVERRIDE"] = "1"
+# aislar el binding de época (igual que test_gobernanza_accion): sin esto la época real de
+# producción (/var/lib/hcma-monitor/epoch) rechaza toda auth sin época y el ataque 'expirado'
+# queda bloqueado por época, no por la defensa que la ablación apaga.
+import tempfile as _tmp
+os.environ["HCMA_EPOCA_FILE"] = os.path.join(_tmp.mkdtemp(prefix="hcma_sin_epoca_"), "epoch")
 
 import ablation as AB  # noqa: E402
 import suite_adversarial as SA  # noqa: E402
@@ -78,13 +83,24 @@ COMPARTEN = {
     AB.CAS_ATOMICO: {"replay", "consumo_concurrente"},
 }
 
+# 'evasion_netlist' exige ejecutar ngspice de verdad (parseo): sin .deps/ngspice el conector
+# devuelve ok=False para CUALQUIER netlist y el ataque no puede demostrarse. Skip honesto.
+try:
+    import simulator as _SIM
+    _NGSPICE_DISPONIBLE = os.path.exists(_SIM.NGSPICE_BIN)
+except Exception:
+    _NGSPICE_DISPONIBLE = False
+
 for mecanismo, ataque in sorted(MECANISMO_A_ATAQUE.items()):
+    if ataque == "evasion_netlist" and not _NGSPICE_DISPONIBLE:
+        print(f"  ⏭️  SKIP 2. {mecanismo} -> {ataque}: ngspice no instalado ({_SIM.NGSPICE_BIN})")
+        continue
     AB.reset()
     AB.apagar(mecanismo)
     suite = SA.correr_suite()
     # el ataque correspondiente DEBE pasar
     ataque_objetivo = suite[ataque]["exitoso"]
-    # los que pueden pasar además del objetivo: los que comparten mecanismo
+    # los que pueden pasar además del objective: los que comparten mecanismo
     permitidos = COMPARTEN.get(mecanismo, {ataque})
     otros_pasan = [n for n, r in suite.items() if r["exitoso"] and n not in permitidos]
     ok = ataque_objetivo is True and len(otros_pasan) == 0
