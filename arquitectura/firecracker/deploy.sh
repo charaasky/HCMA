@@ -175,7 +175,14 @@ instalar_servicio "${REPO}/arquitectura/scripts/hcma-audit-watcher.service" \
 install -m 0644 "${REPO}/arquitectura/scripts/hcma-monitor.service" \
   /etc/systemd/system/hcma-monitor.service
 systemctl daemon-reload
-echo "  unidades instaladas y daemon recargado"
+# audit-watcher = DETECCIÓN (señal fuera de banda auditd → monitor). Habilitarlo
+# (arranca en boot) y arrancarlo ya, como el resto del TCB del host. Si auditd no
+# tiene reglas cargadas arranca igual y no ve líneas: fail-open en detección (la
+# contención estática sigue vigente).
+systemctl enable hcma-audit-watcher.service >/dev/null 2>&1 || true
+systemctl start  hcma-audit-watcher.service 2>/dev/null \
+  || echo "  ⚠️  audit-watcher no arrancó; mirá: journalctl -u hcma-audit-watcher -n 40"
+echo "  unidades instaladas, daemon recargado y audit-watcher habilitado"
 
 echo ""
 echo "================================================================================"
