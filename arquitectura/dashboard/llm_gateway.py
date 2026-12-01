@@ -41,6 +41,7 @@ if SCRIPTS not in sys.path:
 import llm_config
 import egress_metrics as EM
 import llm_egress_client as EC
+import ip_global_v4 as IPG
 
 
 class GatewayError(Exception):
@@ -183,18 +184,57 @@ def _is_blocked_host_label(host):
 
 
 def _is_public_ip_literal(host):
+    """True si `host` es un literal IPv4 público global; None si no es literal IP; False si no es
+    público. Usa el criterio único (is_global - exclusiones), igual que el proxy y los firewall."""
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return None
-    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
-        return False
-    return True
+    return IPG.ip_permitida(ip)
 
 
 def _is_public_ip(ip):
-    return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
-                or ip.is_reserved or ip.is_unspecified)
+    return IPG.ip_permitida(ip)
+
+
+# rangos "local provider" (LLM local en loopback o LAN privada RFC1918). NO incluye link-local
+# (169.254/16 = metadata cloud) ni CGNAT: un host .internal/.local debe resolver AQUÍ, no a metadata.
+_PRIVADAS_RFC1918 = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+)
+
+
+def _is_local_provider_ip(ip):
+    if ip.version != 4:
+        return ip.is_loopback  # ::1
+    return ip.is_loopback or any(ip in n for n in _PRIVADAS_RFC1918)
+
+
+def _local_provider_addrs(host, port):
+    """Resuelve `host` y devuelve las IPs SOLO si TODAS son loopback/privadas (local provider)."""
+    try:
+        infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    except Exception as e:
+        raise _DnsFail("DNS no resolvió %s: %s" % (host, e))
+    out = []
+    for fam, _, _, _, sockaddr in infos:
+        try:
+            ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            return []
+        if not _is_local_provider_ip(ip):
+            return []
+        out.append(sockaddr[0])
+    return out
+
+
+def _host_resolves_local_provider_only(host, port):
+    try:
+        return bool(_local_provider_addrs(host, port))
+    except _DnsFail:
+        return False
 
 
 class _DnsFail(OSError):
@@ -244,7 +284,18 @@ def _ssrf_target_allowed(url, resolve=True):
     if not host:
         return False
     if p.scheme == "http":
-        return True
+        # local provider: la IP debe ser loopback/privada (RFC1918), no pública/metadata.
+        # Antes retornaba True sin validar IP -> http://metadata.google.internal/ pasaba (hallazgo 16).
+        if not resolve:
+            return True  # modo proxy: el daemon hcma-llm-egress valida la IP
+        try:
+            ip_lit = ipaddress.ip_address(host)
+        except ValueError:
+            ip_lit = None
+        if ip_lit is not None:
+            return _is_local_provider_ip(ip_lit)
+        port = p.port or 80
+        return _host_resolves_local_provider_only(host, port)
     if _is_blocked_host_label(host):
         return False
     ip_lit_ok = _is_public_ip_literal(host)

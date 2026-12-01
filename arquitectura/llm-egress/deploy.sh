@@ -45,7 +45,7 @@ fi
 
 paso "[2/7] Código → $LIB"
 install -d -m 0755 -o root -g root "$LIB"
-for f in llm_egress_daemon.py llm_egress_proto.py hcma_proxy.py; do
+for f in llm_egress_daemon.py llm_egress_proto.py hcma_proxy.py ip_global_v4.py; do
   install -m 0644 -o root -g root "$SCRIPTS/$f" "$LIB/$f"; echo "  copiado $f"
 done
 install -m 0755 -o root -g root "$HERE/firewall_llm_egress.sh" "$LIB/firewall_llm_egress.sh"

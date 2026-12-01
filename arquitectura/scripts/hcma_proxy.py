@@ -42,29 +42,24 @@ SCRIPTS = None  # set en _import_intent() para no acoplar rutas en import
 # v1: IPv4-only (declarable simplification; a hostile AAAA is not resolved/used).
 _IPV6_PERMITIDO = False
 
-# Additional policy subtractions (is_global marks True some ranges that we still block because
-# they are multicast/broadcast/benchmark/reserved and not suitable for public egress).
-_EXCLUIDOS_V4 = [
-    ipaddress.ip_network("0.0.0.0/8"),        # 0.0.0.0 connects to localhost on Linux
-    ipaddress.ip_network("100.64.0.0/10"),    # CGNAT (RFC6598)
-    ipaddress.ip_network("192.0.0.0/24"),     # IETF protocol assignments
-    ipaddress.ip_network("198.18.0.0/15"),    # benchmark
-    ipaddress.ip_network("224.0.0.0/4"),      # multicast
-    ipaddress.ip_network("240.0.0.0/4"),      # reserved/broadcast
-]
+# Fuente única del criterio (hallazgo 8/16/17): ip_global_v4.ip_permitida. Antes esta lógica
+# estaba duplicada acá y divergía del set nft GLOBAL_V4 de los firewall (huecos/sobrebloqueo).
+_EXCLUIDOS_V4 = None  # retrocompat: la lista real vive en ip_global_v4.EXCLUIDOS_V4
+
+
+def _import_ip_global():
+    import os
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import ip_global_v4 as IPG
+    return IPG
 
 
 def _ip_permitida(ip):
     """Returns True only if `ip` is allowed public global unicast IPv4. Default-deny."""
-    if ip.version == 4:
-        if not ip.is_global:
-            return False
-        for r in _EXCLUIDOS_V4:
-            if ip in r:
-                return False
-        return True
-    # v1: IPv4-only (declarable simplification; a hostile AAAA is not resolved/used).
-    return False
+    return _import_ip_global().ip_permitida(ip)
 
 
 class ProxyError(ValueError):

@@ -22,7 +22,23 @@ TABLA="hcma_llm_egreso"
 LLM_UID="${HCMA_LLM_UID:-$(id -u hcma-llm-egress 2>/dev/null || true)}"
 
 # mismo criterio que firewall_hcma_proxy.sh / hcma_proxy._ip_permitida (mantener sincronizados)
-GLOBAL_V4="1.0.0.0/8 101.0.0.0/8 102.0.0.0/7 104.0.0.0/5 11.0.0.0/8 112.0.0.0/5 12.0.0.0/6 120.0.0.0/6 124.0.0.0/7 126.0.0.0/8 128.0.0.0/2 16.0.0.0/4 193.0.0.0/8 194.0.0.0/7 196.0.0.0/7 199.0.0.0/8 2.0.0.0/7 200.0.0.0/5 208.0.0.0/4 32.0.0.0/3 4.0.0.0/6 64.0.0.0/3 8.0.0.0/7 96.0.0.0/6"
+# Fuente única del criterio (hallazgos 8/17): set generado por ip_global_v4.py
+# (is_global - exclusiones). Antes era un colapso de /8 hardcodeado con huecos (dejaba pasar
+# 169.254/16 y 172.16/12) y sobrebloqueo (parte de 100.x/192.x/198.x).
+IP_GLOBAL_V4_PY="${IP_GLOBAL_V4_PY:-}"
+if [ -z "$IP_GLOBAL_V4_PY" ]; then
+  for _c in \
+    "$(dirname "$0")/ip_global_v4.py" \
+    "/var/lib/hcma-llm-egress/lib/ip_global_v4.py" \
+    "/var/lib/hcma-proxy/lib/ip_global_v4.py"; do
+    if [ -f "$_c" ]; then IP_GLOBAL_V4_PY="$_c"; break; fi
+  done
+fi
+GLOBAL_V4="$(python3 "$IP_GLOBAL_V4_PY" 2>/dev/null || true)"
+if [ -z "$GLOBAL_V4" ]; then
+  echo "ERROR: no se pudo generar global_v4 desde ip_global_v4.py" >&2
+  exit 1
+fi
 
 dns_resolver() {
   if [ -n "${HCMA_LLM_DNS:-}" ]; then echo "$HCMA_LLM_DNS"; return; fi
