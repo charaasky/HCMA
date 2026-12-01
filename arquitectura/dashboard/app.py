@@ -125,8 +125,8 @@ def _decode_text(raw):
 
 
 def _strip_html(texto):
-    t = re.sub(r"<script[\s\S]*?</script>", " ", texto, flags=re.IGNORECASE)
-    t = re.sub(r"<style[\s\S]*?</style>", " ", t, flags=re.IGNORECASE)
+    t = re.sub(r"<script\b[\s\S]*?</script\b[^>]*>", " ", texto, flags=re.IGNORECASE)
+    t = re.sub(r"<style\b[\s\S]*?</style\b[^>]*>", " ", t, flags=re.IGNORECASE)
     t = re.sub(r"<[^>]+>", " ", t)
     return html.unescape(t)
 
