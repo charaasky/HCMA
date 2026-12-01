@@ -174,11 +174,14 @@ def pinear_server(m, server_id, autor_humano):
 
 
 def revocar_server(m, server_id, autor_humano, motivo=""):
-    """HUMANO: cualquier estado -> revocado."""
+    """HUMANO: cualquier estado -> revocado. Cascada: marca stale TODO lo ingerido de ese server."""
     _validar_ids(server_id)
-    return _transicion(m, _clave_server(server_id), S_REVOCADO, autor_humano,
-                       {"revocado_por": autor_humano, "motivo_revocacion": motivo},
-                       "revocar_server", S_TRANS)
+    ok = _transicion(m, _clave_server(server_id), S_REVOCADO, autor_humano,
+                     {"revocado_por": autor_humano, "motivo_revocacion": motivo},
+                     "revocar_server", S_TRANS)
+    if ok:
+        m.marcar_stale_fuente("mcp:%s:" % server_id, session_id=autor_humano)
+    return ok
 
 
 def esta_pineado_server(m, server_id):
@@ -230,11 +233,14 @@ def marcar_deriva(m, server_id, tool, autor="detector", motivo=""):
 
 
 def revocar_tool(m, server_id, tool, autor_humano, motivo=""):
-    """HUMANO: cualquier estado -> revocada."""
+    """HUMANO: cualquier estado -> revocada. Cascada: marca stale TODO lo ingerido de esa tool."""
     _validar_ids(server_id, tool)
-    return _transicion(m, _clave_tool(server_id, tool), T_REVOCADA, autor_humano,
-                       {"revocada_por": autor_humano, "motivo_revocacion": motivo},
-                       "revocar_tool", T_TRANS)
+    ok = _transicion(m, _clave_tool(server_id, tool), T_REVOCADA, autor_humano,
+                     {"revocada_por": autor_humano, "motivo_revocacion": motivo},
+                     "revocar_tool", T_TRANS)
+    if ok:
+        m.marcar_stale_fuente("mcp:%s:%s" % (server_id, tool), exact=True, session_id=autor_humano)
+    return ok
 
 
 def esta_pineada(m, server_id, tool):

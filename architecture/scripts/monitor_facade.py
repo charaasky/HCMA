@@ -1020,8 +1020,18 @@ class MonitorFachada:
         if total_bytes > max_bytes:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"ingesta excede tope.max_bytes_total ({max_bytes}): {total_bytes}"}
-        return {"ok": True, "resultados": resultados,
-                "detalle": f"ingesta completada ({len(resultados)} snapshots, {total_bytes} bytes)"}
+        # M3: proyección + escritura (dos capas). El contenido proyectable viaja en `body`.
+        import json as _json
+        import mcp_ingestor as MI
+        try:
+            contenido = _json.loads(body.decode("utf-8")) if body else []
+            ing = MI.ingestar(self.memoria, contenido, pineadas)
+        except (ValueError, UnicodeDecodeError, TypeError) as e:
+            return {"ok": False, "bloqueado": True,
+                    "detalle": f"proyección rechazada: {e}"}
+        return {"ok": True, "resultados": resultados, "ingesta": ing,
+                "detalle": f"ingesta completada ({len(resultados)} snapshots, {total_bytes} bytes, "
+                           f"{ing.get('escritos')} registros)"}
 
     def _op_reportar_exit_agente(self, op, session_id=None):
         agent_id = op.get("agent_id")
