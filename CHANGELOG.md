@@ -6,6 +6,158 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Revisión de seguridad — hallazgos restantes (4/5/7/9/12/13/14/15/18/22/23/24)
+
+Cierre de los 24 hallazgos. Agrupados por área; cada uno con test de regresión salvo que se indique
+que es por lectura/documentación.
+
+**Monitor (4, 5):**
+- (#4) `_despachar` re-evalúa `incident_lifecycle.agente_bloqueado(session_id, agent_id)` en CADA op, no
+  solo al saludo: un incidente registrado después del saludo bloquea al peer sin esperar reconexión.
+- (#5) `frame_deadline` (10s) + `MAX_FRAMES_POR_RECV` (64): un frame incompleto con goteo lento ya
+  no retiene el slot, y un `recv` no acapara el loop.
+
+**Ablación (7):**
+- `modo_prueba()` ya no lee `getpass.getuser()` (que consultaba LOGNAME/USER) ni respeta
+  `HCMA_PRUEBA_OVERRIDE=1`: el modo prueba depende SOLO del UID real (`pwd.getpwuid`).
+
+**Proxy/intent (9):**
+- path y clave de query estrictos (regex, sin `?`/`#`/espacios/dot-segments/`&`/`=`); la clave
+  además va `quote()` en el ensamblado.
+
+**Skills y calculator (12, 13, 14):**
+- (#12) `_validar_ast` (allowlist) cierra el escape del `exec` aislado: rechaza atributos (salvo
+  `math`/`cmath`), nombres con `_`, lambdas/generators, imports, clases y nombres peligrosos.
+- (#13) timeout de wall-clock en la ejecución de skills (un `while True` ya no cuelga el proceso).
+- (#14) la calculator rechaza `inf`/`nan`/complejos con `CalcError` (no llega al store
+  `allow_nan=False`).
+
+**Secreto (15):**
+- `llm_config._master_key` no regenera en silencio si el archivo mide distinto de 32 bytes; escribe
+  atómico (`tmp` + `os.replace`) y relee (race-free).
+
+**Dashboard (18):**
+- allowlist ANTES de password (no confirma la password), fallos TOTP cuentan para el bloqueo,
+  `success` se registra tras la autenticación completa, anti-reuso TOTP (`last_totp_counter`),
+  PBKDF2 600k (OWASP). El bloqueo por username+IP con backoff queda como follow-up.
+
+**Contención (22, 23, 24):**
+- (#22) `deploy.sh` de px-motor: `MOTOR_COMMIT` (verifica `git rev-parse HEAD` y aborta si no
+  coincide) + `go mod verify`. No se fijó un commit concreto (motor-go vive en otro repo).
+- (#23) hardening systemd extra de Firecracker (`RestrictAddressFamilies=AF_UNIX`,
+  `PrivateNetwork`, `ProtectProc=invisible`, `RestrictNamespaces`, `LockPersonality`,
+  `MemoryDenyWriteExecute`). Verificado con `systemd-analyze verify`.
+- (#24) límites del detector declarados en el README (allowlist por nombre, sondeo 2s).
+
+**Verificado por ejecución**: `test_monitor_multiplex.py`, `test_ablation.py`,
+`test_canonical_intent.py`, `test_skill_lib.py` + `test_skill_lib_escape.py`,
+`test_skill_builder.py`, `test_calculator_finiteness.py`, `test_llm_config_key.py`,
+`test_auth_login_security.py`, `test_auth_ed25519.py`, `suite_adversarial.py` (0/8),
+`d1_benign_tasks.py`. `sh -n` de los `.sh`; `systemd-analyze verify` de las unidades.
+
+**Por lectura/no probado**: `deploy.sh` de px-motor y las unidades systemd no se ejecutaron (root);
+el flujo de login punta a punta contra el server (`app.py` se validó por sintaxis + lectura).
+
+---
+
+## Revisión de seguridad — hallazgos 8/16/17/10/11 (2026-12-01)
+
+Tercera y cuarta tanda: criterio único de IP de egreso e integridad del store.
+
+- **Corrección (#8, #17, #16)** `ip_global_v4.py` (nuevo) es la **fuente única** del criterio
+  "IPv4 unicast global público" (`is_global` − exclusiones). Antes divergían tres criterios: el
+  set `GLOBAL_V4` hardcodeado de los firewall nft (colapso de /8 con **huecos** que dejaba pasar
+  `169.254/16` link-local/metadata y `172.16/12` RFC1918, y **sobrebloqueo** de parte de
+  `100.x/192.x/198.x`) y `llm_gateway._is_public_ip` (dejaba pasar `100.64/10` CGNAT = metadata
+  Alibaba/Tailscale). Ahora `hcma_proxy._ip_permitida` y `llm_gateway._is_public_ip` delegan a
+  `ip_global_v4`, y los dos firewall nft **generan** el set en `apply` (no hardcodean). El http
+  "local" del gateway ya no retorna True sin validar IP (exige loopback/RFC1918, no metadata):
+  cierra `http://metadata.google.internal/` y `https://100.100.100.200/`.
+- **Corrección (#10)** `consumir_autorizacion_atomica` **ya no muta** `facts.value` (`usada`). La
+  mutación divergía del evento write y `verify()` daba falso `fact_payload_divergente` tras cada
+  consumo legítimo. "Consumido" se deriva del nonce; el predicado de sesión se conserva como SELECT
+  en la misma transacción.
+- **Corrección (#11)** `verify()` **reconcilia `nonces_consumidos` contra la cadena append-only**:
+  borrar un nonce de la tabla revertible (replay) se detecta como `nonce_sin_registro`.
+
+**Verificado por ejecución**: `test_ip_global_v4.py` (predicado==generador en 100k muestras, huecos
+cerrados), `test_ssrf_gateway.py`, `test_gateway_egreso.py`, `test_hcma_proxy.py`,
+`test_verify_integrity.py` (consumo legítimo no diverge + nonce borrado detectado),
+`test_action_governance.py` 27 PASS, `suite_adversarial.py` 0/8 ataques. Los firewall pasan `sh -n`.
+
+**Por lectura (no probado)**: el `apply` real de nft (requiere root/nft); el deploy de
+`ip_global_v4.py` en los dos libs.
+
+---
+
+## Revisión de seguridad — hallazgos 19/20/21 (2026-12-01)
+
+Segunda tanda: independencia del quórum y contención (orden sugerido por la revisión).
+
+- **Corrección (#19, alta)** `dashboard/auth.py` — las privadas Ed25519 de los validadores quedan
+  **cifradas en reposo** (AES-256-GCM, master key fuera de `auth.db` en `~/.keys/hcma_validators.key`
+  0600) y `_db()` fuerza `auth.db` a **0600** (estaba 0644 world-readable). `sign_voto` descifra en
+  el momento; `_decrypt_priv` acepta claves legacy en claro (migración perezosa).
+  **NO hecho (declarado)**: la firma sigue en el proceso del dashboard, así que el quórum **no** es
+  de firmas humanas independientes fuera del runtime. Eso exige firmar en TTY/otro UID (como
+  `human_signature_cli`), un refactor mayor. Docstrings corregidos para no reclamar «multi-firma
+  independiente».
+- **Corrección (#20, media)** `hcma-firecracker.service` — ahora `Requires`+`BindsTo=hcma-px-motor`:
+  si el detector muere o su política vence, systemd detiene la VM (fail-closed, no correr sin
+  detector). `BindsTo` sin `After` para no crear ciclo de orden con el `After=hcma-firecracker` de
+  px-motor. **Verificado con `systemd-analyze verify`** (sin «Found ordering cycle»). El aviso 30
+  días antes del vencimiento de `not_after` queda como follow-up (no es fail-closed).
+- **Corrección (#21, media)** `monitor_multiplex.py` + `hcma_monitor_daemon.py` — el socket vsock
+  ahora da identidad **de canal** (`agent_id="vsock"` fijada por el monitor, no por el guest) y
+  bloquea por canal en el `accept` si hay un incidente abierto para esa identidad, aunque el guest
+  no envíe saludo. `_saludar` ya no deja que el guest reescriba la identidad de canal.
+
+**Verificado por ejecución**: `test_auth_ed25519_encrypted.py` (privada cifrada, round-trip firma,
+auth.db 0600), `test_auth_ed25519.py` (A5), `test_monitor_multiplex.py` (0 FAIL, incluye el test
+vsock). `systemd-analyze verify` sobre las tres unidades (sin ciclo de orden).
+
+**Por lectura (no probado)**: el despliegue real de las unidades systemd (requiere root); el
+flujo de voto gobernado punta a punta contra el monitor (emisión→firma→quórum).
+
+---
+
+## Revisión de seguridad — hallazgos 1/2/3/6 (2026-12-01)
+
+Primera tanda de la revisión de seguridad de 24 hallazgos (Claude, 1-dic-2026). Se aplicaron los
+hallazgos **1, 2, 3 y 6**, en el orden sugerido por la propia revisión. Cada uno con test de
+regresión.
+
+- **Corrección (#1, alta)** `monitor_multiplex.py` — `_extraer_frame` exige `isinstance(obj, dict)`;
+  antes un JSON válido pero NO objeto (p.ej. `[]`) llegaba a `op.get()` en `run()` y tumbaba el
+  monitor entero (con `Restart=no` y la microVM atada con `BindsTo`, un agente dejaba caído todo).
+  `run()` ahora cierra **solo el peer** ante cualquier excepción.
+- **Corrección (#2, alta)** contadores separados `n_agentes`/`n_gob` y tope `max_gob=8`: los agentes
+  ya no pueden saturar el socket de gobernanza (el canal por el que el humano rehabilita incident_lifecycle
+  / revoca hechos).
+- **Corrección (#3, media)** `session_id` incorpora una instancia `uuid4` por proceso: `boot_id` es
+  por arranque del SO, así que un `systemctl restart` sin reboot repetía el id (viola P0 «no
+  renazca»).
+- **Corrección (#6, media)** `action_governance.autorizar(..., exp_absoluta=...)` verifica contra la
+  expiración **acuñada por el CLI**, no la recalcula con el reloj local. Antes una firma legítima
+  registrada 1–2 s después ya no verificaba (el flujo humano real firmar→registrar no funcionaba).
+
+**Verificado por ejecución**: `test_monitor_multiplex.py` **0 FAIL** (28 checks, incluye los 3
+nuevos) y `test_action_governance.py` **27 PASS / 0 FAIL** (incluye `[7]` expiración absoluta
+7a/7b/7c).
+
+**Arnés, no producción** (el rojo `1b`/`4a` era preexistente y de arnés): `test_action_governance.py`
+ahora aísla el binding de época (`HCMA_EPOCA_FILE` inexistente) — sin eso la época real de
+producción (`/var/lib/hcma-monitor/epoch=0`) rechazaba toda auth sin época y `1b` fallaba pareciendo
+fallo de firma. La sección `[4]` hace *skip* si OpenFOAM no está en `.deps` (deps ausentes, ya
+conocido; el gate de un-solo-uso se cubre en `[2]`/`[2-e]` sin binarios externos).
+
+**Por lectura (no probado)**: no se ejecutó un viaje punta a punta del flujo de autorización contra
+el monitor real (emisión → verificación → consumo); el hallazgo 6 se probó a nivel de primitiva.
+Sigue abierta la «emisión de autorizaciones en producción» que la revisión marca como punto sin
+numerar.
+
+---
+
 ## Egreso LLM gobernado + métricas en el Resumen (2026-12-01)
 
 **Estado previo (verificado leyendo el código):** el gateway **no** pasaba por ningún proxy; hacía
