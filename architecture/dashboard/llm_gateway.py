@@ -1323,7 +1323,7 @@ def resolver_calculo(query, model):
     if not formulas:
         return {"ok": False, "razon": "sin_formulas"}
     try:
-        resultados = CALC.computar({"inputs": spec.get("inputs") or {}, "formulas": formulas})
+        resultados = CALC.computar_en_subproceso({"inputs": spec.get("inputs") or {}, "formulas": formulas})
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"error de cálculo: {e}"}
 
@@ -1388,7 +1388,7 @@ def ejecutar_skill(skill_id, spec, memoria=None):
     if not formulas:
         return {"ok": False, "razon": "spec sin formulas"}
     try:
-        resultados = CALC.computar({"inputs": inputs, "formulas": formulas})
+        resultados = CALC.computar_en_subproceso({"inputs": inputs, "formulas": formulas})
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"error de cálculo: {e}"}
     lineas = [f"Skill {skill_id} (determinista):"]
