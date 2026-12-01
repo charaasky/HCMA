@@ -1494,7 +1494,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        # (revisión de seguridad) sin CORS: el dashboard es same-origin. Antes se emitía
+        # Access-Control-Allow-Origin: * en TODA respuesta.
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Length", str(len(body)))
@@ -1577,10 +1578,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(401, {"ok": False, "error": "credenciales inválidas"})
         if not auth.check_ip(u, ip):
             return self._send(403, {"ok": False, "error": "IP no autorizada"})
-        # anti-brute-force: bloquear tras intentos fallidos excesivos (registrado en login_attempts)
-        if auth.is_locked(username):
+        # anti-brute-force (revisión de seguridad): hard-lock por (username, IP), no por username
+        # global (el global era un DoS de cuenta: cualquier IP podía bloquear al admin).
+        if auth.is_locked(username, ip):
             return self._send(423, {"ok": False, "locked": True,
-                                   "error": "cuenta bloqueada por intentos excesivos (1 día)."})
+                                   "error": "cuenta bloqueada por intentos excesivos desde esta IP (1 día)."})
         if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
             return self._send(401, {"ok": False, "error": "credenciales inválidas"})
@@ -1949,7 +1951,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"latency": tel.latency(), "slowest": tel.slowest(),
                                     "per_model": tel.latency_per_model()})
         if path == "/api/evasion":
-            return self._send(200, {"evasion": tel.evasion_breakdown()})
+            return self._send(200, {"evasion": tel.evasion_breakdown(),
+                                    "events": tel.evasion_events(),
+                                    "contaminacion": tel.contaminacion_events()})
         if path == "/api/memory":
             q = parse_qs(urlparse(self.path).query).get("q", [""])[0]
             if not q:

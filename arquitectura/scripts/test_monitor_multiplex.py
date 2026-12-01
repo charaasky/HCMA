@@ -443,6 +443,54 @@ def test_socket_gobernanza_allowlist():
           denegada.get("ok") is False and denegada.get("denegado") is True, str(denegada))
 
 
+def test_socket_agente_allowlist():
+    """(revision de seguridad) El socket de AGENTE tiene allowlist POSITIVA: un agente (regular o
+    vsock) NO puede invocar ops humanas ni privadas del monitor. Es el gate simetrico al de
+    gobernanza. Antes el socket de agente despachaba cualquier op."""
+    import monitor_fachada as MF
+    m = HCMAMemoriaSQLite(":memory:")
+    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop.fachada = MF.MonitorFachada(m)
+    loop.gov_sock = None
+
+    class FakeSock:
+        def __init__(self):
+            self.frames = []
+        def sendall(self, b):
+            self.frames.append(b)
+
+    def _desp(op, es_vsock=False):
+        peer = MP.Peer(None, "agente-1")
+        peer.es_vsock = es_vsock
+        peer.sock = FakeSock()
+        loop._despachar(peer, op)
+        import json
+        return json.loads(peer.sock.frames[0][4:])
+
+    permitida = _desp({"tipo": "estado"})
+    denegada_humana = _desp({"tipo": "promover_claim", "key": "x", "version": 1})
+    check("op de agente permitida en socket de agente", permitida.get("ok") is True, str(permitida))
+    check("op humana denegada en socket de agente",
+          denegada_humana.get("ok") is False and denegada_humana.get("denegado") is True,
+          str(denegada_humana))
+
+    denegada_pubkey = _desp({"tipo": "registrar_pubkey_hecho", "usuario": "v", "pubkey_hex": "00" * 32})
+    check("registrar_pubkey denegada en socket de agente",
+          denegada_pubkey.get("ok") is False and denegada_pubkey.get("denegado") is True,
+          str(denegada_pubkey))
+
+    permitida_vsock = _desp({"tipo": "leer_clave", "key": "x"}, es_vsock=True)
+    denegada_watcher = _desp({"tipo": "procesar_log_px", "agent_id": "host", "lineas": []}, es_vsock=True)
+    denegada_inc = _desp({"tipo": "rehabilitar_incidente", "id": "i"}, es_vsock=True)
+    check("op de agente permitida en vsock", permitida_vsock.get("ok") is True, str(permitida_vsock))
+    check("op de watcher denegada en vsock",
+          denegada_watcher.get("ok") is False and denegada_watcher.get("denegado") is True,
+          str(denegada_watcher))
+    check("op humana denegada en vsock",
+          denegada_inc.get("ok") is False and denegada_inc.get("denegado") is True,
+          str(denegada_inc))
+
+
 def test_multi_listener_dos_sockets():
     """En modo vsock el monitor escucha en DOS sockets de agente (regular + vsock). Ambos
     aceptan conexiones y despachan ops (un solo loop, una sola conexión SQLite)."""
@@ -579,6 +627,7 @@ if __name__ == "__main__":
     test_registrar_incidente_escape()
     test_saludo_agente_bloqueado()
     test_socket_gobernanza_allowlist()
+    test_socket_agente_allowlist()
     test_n_conexiones_concurrentes()
     test_multi_listener_dos_sockets()
     test_frame_no_dict_rechazado()

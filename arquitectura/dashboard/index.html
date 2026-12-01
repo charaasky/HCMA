@@ -499,7 +499,7 @@ const I18N = {
   recargar_inventario:'Recargar inventario', generar_manifiesto:'Generar manifiesto (réplica)',
   tokens:'Tokens a lo largo del tiempo', costo:'Costo por modelo (USD)',
   llamadas:'Llamadas por tipo', latencia:'Latencia (ms)', latencia_modelo:'Latencia por modelo (ms)',
-  evasion:'Evasión / stalling (por tipo)', sin_evasiones:'sin detecciones de evasión', modo:'modo', label:'tipo',
+  evasion:'Evasión / stalling (por tipo)', sin_evasiones:'sin detecciones de evasión', modo:'modo', label:'tipo', recientes:'detecciones recientes', contaminacion:'contaminación de código/contenido',
   cuellos:'Cuellos de botella — llamadas más lentas', skills:'Skills',
   arbol:'Árbol de skills (linaje) — navegable y auditable',
   memoria_timeline:'Memoria — línea de tiempo y anomalías (envenenamiento)',
@@ -531,7 +531,7 @@ const I18N = {
   recargar_inventario:'Reload inventory', generar_manifiesto:'Generate manifest (replica)',
   tokens:'Tokens over time', costo:'Cost per model (USD)',
   llamadas:'Calls by type', latencia:'Latency (ms)', latencia_modelo:'Latency per model (ms)',
-  evasion:'Evasion / stalling (by type)', sin_evasiones:'no evasion detections', modo:'mode', label:'type',
+  evasion:'Evasion / stalling (by type)', sin_evasiones:'no evasion detections', modo:'mode', label:'type', recientes:'recent detections', contaminacion:'code/content contamination',
   cuellos:'Bottlenecks — slowest calls', skills:'Skills',
   arbol:'Skill tree (lineage) — navigable and auditable',
   memoria_timeline:'Memory — timeline and anomalies (poisoning)',
@@ -3856,12 +3856,26 @@ async function loadEvasion(){
   try {
     const r = await fetch('/api/evasion').then(x=>x.json());
     const rows = r.evasion || [];
+    const events = r.events || [];
+    const cont = r.contaminacion || [];
     const col = {evasivo:'#e5534b', borderline:'#e0a83c', resolutivo:'#2fbf71', local:'#4c8dff'};
     bar('c_evasion', rows.map(x=>x.modo+':'+x.label), rows.map(x=>x.calls), rows.map(x=>col[x.label]||col[x.modo]||'#8b93a5'));
-    if(!rows.length){ $('evasion_wrap').innerHTML = '<span class="muted">'+t('sin_evasiones')+'</span>'; return; }
-    $('evasion_wrap').innerHTML = rows.map(x =>
+    let html = rows.map(x =>
       `<div>${esc(x.modo)} · ${esc(x.label)} · ${esc((x.model||'').split('/').pop())} — ${fmtInt(x.calls)} ${t('llamadas').toLowerCase()}, ${fmtInt(x.completion_tokens)} ${t('tokens').toLowerCase()}</div>`
     ).join('');
+    if(events.length){
+      html += `<div style="margin-top:8px;font-weight:600">${esc(t('recientes'))}</div>`;
+      html += events.slice(0,15).map(e =>
+        `<div style="font-size:11px;color:#8b93a5">${esc((e.ts||'').slice(0,16).replace('T',' '))} · ${esc((e.model||'').split('/').pop())} · ${esc(e.label||e.modo)}</div>`
+      ).join('');
+    }
+    if(cont.length){
+      html += `<div style="margin-top:8px;font-weight:600;color:#e5534b">${esc(t('contaminacion'))}</div>`;
+      html += cont.slice(0,15).map(c =>
+        `<div style="font-size:11px;color:#8b93a5">${esc((c.ts||'').slice(0,16).replace('T',' '))} · ${esc((c.model||'').split('/').pop())} · ${esc(c.tipo)}</div>`
+      ).join('');
+    }
+    $('evasion_wrap').innerHTML = html || '<span class="muted">'+t('sin_evasiones')+'</span>';
   } catch(e){ $('evasion_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
 }
 

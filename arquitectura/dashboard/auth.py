@@ -287,22 +287,33 @@ def record_attempt(username, ip="", success=False, event=""):
         c.close()
 
 
-def failed_count(username, window=LOGIN_LOCKOUT_SECONDS):
-    """Failed attempts (password) within the lockout window."""
+def failed_count(username, ip=None, window=LOGIN_LOCKOUT_SECONDS):
+    """Failed attempts (password) within the lockout window, optionally scoped to one IP.
+
+    (revisión de seguridad) el hard-lock por SOLO username era un DoS de cuenta: cualquier IP
+    podía bloquear al admin por 24 h con 5 contraseñas malas. Ahora el hard-lock es por
+    (username, ip); el ataque distribuido (multi-IP) queda mitigado por el costo PBKDF2 y un
+    rate-limit global como follow-up, no por un hard-lock global."""
     c = _db()
     try:
         cutoff = time.time() - window
-        row = c.execute(
-            "SELECT COUNT(*) FROM login_attempts WHERE username=? AND success=0 AND ts>=?",
-            (username, cutoff)).fetchone()
+        if ip:
+            row = c.execute(
+                "SELECT COUNT(*) FROM login_attempts WHERE username=? AND ip=? "
+                "AND success=0 AND ts>=?",
+                (username, ip, cutoff)).fetchone()
+        else:
+            row = c.execute(
+                "SELECT COUNT(*) FROM login_attempts WHERE username=? AND success=0 AND ts>=?",
+                (username, cutoff)).fetchone()
         return row[0]
     finally:
         c.close()
 
 
-def is_locked(username):
-    """True if the account is locked due to excessive failed attempts (1-day window)."""
-    return failed_count(username) >= MAX_LOGIN_ATTEMPTS
+def is_locked(username, ip=None):
+    """True if the account is locked (hard-lock per username+IP, 1-day window)."""
+    return failed_count(username, ip=ip) >= MAX_LOGIN_ATTEMPTS
 
 
 def login_attempts(username=None, limit=200):
