@@ -47,6 +47,7 @@ import skills  # noqa: E402
 import auth  # noqa: E402
 import llm_config  # noqa: E402
 import llm_gateway  # noqa: E402
+import observabilidad  # noqa: E402
 
 PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
 TELEMETRY_DB = os.environ.get("HCMA_DASH_TELEMETRY_DB", os.path.join(HERE, "telemetry.db"))
@@ -57,6 +58,7 @@ MEMORY_DB = os.environ.get("HCMA_DASH_MEMORY_DB", "")
 MONITOR_SOCK = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")
 LLM_CACHE_DIR = os.environ.get("HCMA_DASH_LLM_CACHE_DIR", os.path.join(SCRIPTS, "llm_cache"))
 INDEX = os.path.join(HERE, "index.html")
+ERROR_LEDGER = os.environ.get("HCMA_DASH_ERROR_LEDGER", os.path.join(HERE, "errores.log"))
 
 COOKIE_NAME = "hcma_session"
 TLS = False
@@ -1330,6 +1332,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass  # silence the standard access log
 
+    def handle(self):
+        try:
+            super().handle()
+        except Exception as e:
+            observabilidad.registrar_error(
+                "dashboard", e, f"{getattr(self, 'command', '?')} {self.path}", ERROR_LEDGER)
+            raise  # no cambia el comportamiento: stderr/journal sigue teniendo el traceback
+
     def _send(self, status, payload, cookie=None):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -1669,8 +1679,8 @@ class Handler(BaseHTTPRequestHandler):
                 cand = resp.get("cache_candidate")
                 if cand:
                     WB.enqueue_respuesta(cand)
-            except Exception:
-                pass  # the durable queue fails open (does not break the chat)
+            except Exception as e:
+                observabilidad.registrar_error("dashboard", e, "writeback_queue", ERROR_LEDGER)
         return self._send(200, {"ok": True, "response": resp})
 
     def _users_op(self, path):
@@ -1778,6 +1788,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"components": _components()})
         if path == "/api/sistema":
             return self._send(200, _sistema())
+        if path == "/api/errores":
+            return self._send(200, {"errores": observabilidad.leer_errores(ERROR_LEDGER)})
         if path == "/api/observabilidad":
             return self._send(200, _observabilidad())
         if path == "/api/reconciliacion":
