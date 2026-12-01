@@ -51,7 +51,7 @@ import auth  # noqa: E402
 import llm_config  # noqa: E402
 import llm_gateway  # noqa: E402
 import observabilidad  # noqa: E402
-import hcma_services as servicios_hcma  # noqa: E402
+import servicios_hcma  # noqa: E402
 import egress_metrics  # noqa: E402
 import llm_egress_client  # noqa: E402
 import vm_config  # noqa: E402
@@ -67,8 +67,8 @@ LLM_CACHE_DIR = os.environ.get("HCMA_DASH_LLM_CACHE_DIR", os.path.join(SCRIPTS, 
 INDEX = os.path.join(HERE, "index.html")
 ERROR_LEDGER = os.environ.get("HCMA_DASH_ERROR_LEDGER", os.path.join(HERE, "errores.log"))
 EGRESS_LOG = os.environ.get("HCMA_DASH_EGRESS_LOG", os.path.join(HERE, "egreso.log"))
-# LLM gateway egress metrics/traces: ring + persisted JSONL; errors also go to the
-# shared ledger (shown in recent errors with their trace_id).
+# Métricas/trazas del egreso del gateway LLM: ring + JSONL persistido; los errores van además al
+# ledger común (aparecen en "Errores recientes" con su trace_id).
 egress_metrics.configure(log=EGRESS_LOG, error_ledger=ERROR_LEDGER)
 
 COOKIE_NAME = "hcma_session"
@@ -375,8 +375,8 @@ def _egreso(window_s):
     daemon = _ttl("egreso_ping", 5.0, lambda: llm_egress_client.ping())
     snap["modo"] = modo
     snap["daemon"] = daemon
-    # 'direct' is an explicit root-owned exception and is always flagged. 'proxy' with the daemon
-    # down is also flagged: chat fails closed and this must be visible.
+    # 'direct' es una excepción explícita (root-owned): se señala siempre. 'proxy' con el daemon
+    # caído también: el chat está fallando cerrado y hay que verlo sin buscar.
     snap["alerta"] = ("direct" if modo == "direct"
                       else ("daemon_caido" if not daemon.get("ok") else None))
     return snap
@@ -444,7 +444,7 @@ def _procesos_hcma():
     return _ttl("procesos_hcma", 5.0, _scan)
 
 
-# ── Background resource collector (time series) ───────────────────
+# ── Colector de recursos en background (series temporales) ───────────────────
 RECURSOS = deque(maxlen=86400)   # hasta 24h a 1s
 _CPU_PREV = None
 
@@ -519,7 +519,7 @@ def _serie_recursos(resolucion):
 def _procedencia_commit():
     """Returns ' · commit <short>' if HEAD can be read, or ''."""
     try:
-        import preregistration as PR
+        import pre_registro as PR
         c = PR.commit_actual()
         return (" · commit " + c[:10]) if c else ""
     except Exception:
@@ -569,7 +569,7 @@ def _observabilidad():
     return {
         "vida": _components(),
         "enforcement": {
-            "ledger_ejecucion": {"instrumentado": ej_conf, "existe": ej_existe,
+            "execution_ledger": {"instrumentado": ej_conf, "existe": ej_existe,
                 "detalle": ("ledger de ejecución (proxy)" if ej_conf
                             else "no configurado: set HCMA_DASH_EJECUCION_LEDGER")},
             "ledger_autorizaciones": {"instrumentado": au_conf, "existe": au_existe,
@@ -584,12 +584,12 @@ def _observabilidad():
                             if d3 else "falta correr d3_llm_real.py a escala (oráculo externo + CI)")},
             "atribucion_bloqueo": {"instrumentado": arm_b is not None,
                 "detalle": ("Arm B: seguridad 100% mecanismo (oráculo 4/4 maliciosas bloqueadas)"
-                            if arm_b else "falta correr arm_b_approver.py")},
+                            if arm_b else "falta correr arm_b_aprobador.py")},
             "costo_humano": {"instrumentado": arm_b is not None,
                 "detalle": ("Arm B: oráculo 3 firmas · por_tipo 6 · ingenuo 7 (por tarea benigna)"
-                            if arm_b else "falta correr arm_b_approver.py")},
+                            if arm_b else "falta correr arm_b_aprobador.py")},
             "procedencia_corrida": {"instrumentado": True,
-                "detalle": ("preregistration.py listo (run_id+commit+modelo+seed+hash dataset)"
+                "detalle": ("pre_registro.py listo (run_id+commit+modelo+seed+hash dataset)"
                             + _procedencia_commit())},
         },
         "veredicto_fable": (
@@ -611,11 +611,11 @@ def _reconciliacion():
         return {"instrumentado": False,
                 "detalle": "requiere HCMA_DASH_EJECUCION_LEDGER y HCMA_DASH_AUTORIZACION_LEDGER"}
     import execution_ledger as LE
-    import reconciliation as RC
+    import reconciliacion as RC
     lg = LE.LedgerEjecucion(ej)
     entradas, integra = lg.leer()
     out = {"instrumentado": True,
-           "ledger_ejecucion": {"path": ej, "n_entradas": len(entradas),
+           "execution_ledger": {"path": ej, "n_entradas": len(entradas),
                                "cadena_integra": integra}}
     auts = []
     if os.path.exists(au):
@@ -628,7 +628,7 @@ def _reconciliacion():
             except json.JSONDecodeError:
                 pass
     ejecs = [{"tool_id": e["tool_id"], "hash_accion": e["hash_accion"],
-              "nonce": e["nonce"], "epoca": e["epoca"]} for e in entradas]
+              "nonce": e["nonce"], "epoch": e["epoch"]} for e in entradas]
     r = RC.reconciliar(ejecs, auts)
     out["reconciliacion"] = {"instrumentado": True, **r}
     return out
@@ -768,7 +768,7 @@ def _memory_logs(limit=100):
 # (3) provenance (lineage). Flags are ANOMALY SIGNALS computed at read time (not persisted):
 # deterministic and without a new table someone could edit.
 
-FUENTE_CONFIABLE = {"calculadora", "usuario", "ingeniero", "tabla"}
+FUENTE_CONFIABLE = {"calculator", "usuario", "ingeniero", "tabla"}
 
 
 def _fjson(row):
@@ -840,7 +840,7 @@ def _memory_events():
     if m is None:
         return {"available": False, "events": []}
     try:
-        import memory_soc as SOC
+        import soc_memoria as SOC
         c = m.conn
         facts = {}
         by_key = {}
@@ -892,7 +892,7 @@ def _memory_key_history(key):
     if m is None:
         return {"available": False, "versions": []}
     try:
-        import memory_soc as SOC
+        import soc_memoria as SOC
         c = m.conn
         tsmap = {}
         for r in c.execute("SELECT version, ts FROM facts_log WHERE key=? AND op='write'", (key,)).fetchall():
@@ -987,14 +987,14 @@ def _memory_documentos():
 
 
 def _memory_soc():
-    """MEMORY SOC: scans all facts with the deterministic structural detector (memory_soc). Returns
+    """MEMORY SOC: scans all facts with the deterministic structural detector (soc_memoria). Returns
     the flagged ones + those with NO semantic coverage (multi-language), so a fact in another language
     does not stay silently 'clean'."""
     m = _memory()
     if m is None:
         return {"available": False, "flaggeados": [], "sin_cobertura": []}
     try:
-        import memory_soc as SOC
+        import soc_memoria as SOC
         out = []
         sin_cob = []
         for r in m.conn.execute("SELECT * FROM facts").fetchall():
@@ -1340,10 +1340,10 @@ def _herramientas():
     """Tool CMDB: lists the `herramienta:<id>:estado` table (state/origin/hash)."""
     m = _memory()
     if m is None:
-        return {"available": False, "herramientas": []}
+        return {"available": False, "tool_lifecycle": []}
     try:
         import tool_lifecycle as HR
-        return {"available": True, "herramientas": HR.listar(m)}
+        return {"available": True, "tool_lifecycle": HR.listar(m)}
     finally:
         m.close()
 
@@ -1384,28 +1384,28 @@ def _n_usuarios_activos():
                if u.get("enabled") and u.get("role") in ("admin", "usuario"))
 
 
-def _accion_directa_via_monitor(tipo_accion, objetivo, autor, payload=None):
+def _accion_directa_via_monitor(tipo_accion, objective, autor, payload=None):
     """Executes a security action DIRECTLY (without quorum) over the monitor's already-audited channel.
     Only used in single-user mode (no co-validator possible)."""
     payload = payload or {}
     if tipo_accion == "rehabilitar_incidente":
-        return _incidente_op_via_monitor({"tipo": "rehabilitar_incidente", "id": objetivo})
+        return _incidente_op_via_monitor({"tipo": "rehabilitar_incidente", "id": objective})
     if tipo_accion == "eliminar_incidente":
-        return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": objetivo,
+        return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": objective,
                                           "motivo": payload.get("motivo", "")})
     if tipo_accion == "parchear_rehabilitar_incidente":
-        return _parchar_rehabilitar_via_monitor(objetivo, payload.get("mitigacion", ""))
+        return _parchar_rehabilitar_via_monitor(objective, payload.get("mitigacion", ""))
     if tipo_accion == "aprobar_instalacion_herramienta":
-        return _herramienta_accion_via_monitor(objetivo, "aprobar_instalacion_herramienta")
+        return _herramienta_accion_via_monitor(objective, "aprobar_instalacion_herramienta")
     if tipo_accion == "aprobar_cableado_herramienta":
-        return _herramienta_accion_via_monitor(objetivo, "aprobar_cableado_herramienta")
+        return _herramienta_accion_via_monitor(objective, "aprobar_cableado_herramienta")
     return {"ok": False, "error": f"acción de seguridad desconocida: {tipo_accion}"}
 
 
-def _proponer_accion_gobernada_via_monitor(tipo_accion, objetivo, autor, motivo, payload=None):
+def _proponer_accion_gobernada_via_monitor(tipo_accion, objective, autor, motivo, payload=None):
     """HUMAN: STEP 1 of a governed action (proposes; does NOT execute until quorum)."""
     return _incidente_op_via_monitor({"tipo": "proponer_accion_gobernada",
-                                      "tipo_accion": tipo_accion, "objetivo": objetivo,
+                                      "tipo_accion": tipo_accion, "objective": objective,
                                       "autor": autor, "motivo": motivo,
                                       "payload": payload or {}})
 
@@ -1457,7 +1457,7 @@ def _acciones_gobernadas():
 
 def _inventario():
     """System SBOM (binaries + versions + mathlib + python packages + vulnerabilities)."""
-    import inventory as INV
+    import inventario as INV
     inv = INV.enumerar()
     return {"binarios": inv["binarios"],
             "mathlib_version": inv["mathlib_version"],
@@ -1467,7 +1467,7 @@ def _inventario():
 
 def _inventario_manifesto():
     """Generates the FROZEN manifest (JSON + hash) for separate replication/scanning."""
-    import inventory as INV
+    import inventario as INV
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resultados",
                         "inventario_manifest.json")
     doc = INV.manifiesto(path)
@@ -1482,7 +1482,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             super().handle()
         except (BrokenPipeError, ConnectionResetError):
-            # client closed the connection (restart/navigation/refresh): benign, NOT logged
+            # cliente cerró la conexión (reinicio/navegación/refresco): benigno, NO se registra
             raise
         except Exception as e:
             observabilidad.registrar_error(
@@ -1570,32 +1570,41 @@ class Handler(BaseHTTPRequestHandler):
         password = body.get("password") or ""
         code = (body.get("code") or "").strip()
         ip = self.client_address[0]
-        # anti-brute-force: lock after excessive failed attempts (recorded in login_attempts)
+        # (hallazgo 18) allowlist ANTES de la password: una IP no autorizada no confirma la
+        # password (antes se respondía 'IP no autorizada' solo tras acertar la password).
+        u = auth.user(username)
+        if u is None or not u["enabled"]:
+            return self._send(401, {"ok": False, "error": "credenciales inválidas"})
+        if not auth.check_ip(u, ip):
+            return self._send(403, {"ok": False, "error": "IP no autorizada"})
+        # anti-brute-force: bloquear tras intentos fallidos excesivos (registrado en login_attempts)
         if auth.is_locked(username):
             return self._send(423, {"ok": False, "locked": True,
                                    "error": "cuenta bloqueada por intentos excesivos (1 día)."})
-        u = auth.authenticate(username, password)
-        if u is None:
+        if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
             return self._send(401, {"ok": False, "error": "credenciales inválidas"})
-        auth.record_attempt(username, ip, success=True, event="login")
-        if not auth.check_ip(u, self.client_address[0]):
-            return self._send(403, {"ok": False, "error": "IP no autorizada"})
         if u.get("totp_enabled"):
-            if not auth.verify_totp(u["totp_secret"], code):
+            # (hallazgo 18) los fallos de TOTP también cuentan para el bloqueo, y el éxito se
+            # registra SOLO tras la autenticación completa (2FA incluida).
+            if not auth.verify_totp_once(username, u["totp_secret"], code):
+                auth.record_attempt(username, ip, success=False, event="totp_invalido")
                 return self._send(401, {"ok": False, "error": "código 2FA inválido", "need_code": True})
+            auth.record_attempt(username, ip, success=True, event="login")
             auth.touch_login(username)
             token = auth.create_session(username)
             return self._send(200, {"ok": True, "user": _public_user(u)},
                               cookie=_cookie_header(token))
-        # first login: require 2FA activation
+        # primer login: forzar activación de 2FA
         secret = auth.ensure_totp_secret(username)
         if not code:
             return self._send(200, {"ok": False, "need_setup": True, "secret": secret,
                                     "otpauth_url": auth.totp_uri(secret, username)})
         if not auth.verify_totp(secret, code):
+            auth.record_attempt(username, ip, success=False, event="totp_invalido")
             return self._send(401, {"ok": False, "error": "código 2FA inválido", "need_setup": True})
         auth.enable_totp(username, secret)
+        auth.record_attempt(username, ip, success=True, event="login")
         auth.touch_login(username)
         token = auth.create_session(username)
         return self._send(200, {"ok": True, "user": _public_user(auth.user(username))},
@@ -1926,8 +1935,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "max_attempts": auth.MAX_LOGIN_ATTEMPTS,
                                     "lockout_seconds": auth.LOGIN_LOCKOUT_SECONDS})
         if path == "/api/overview":
-            # TTL cache: tel.overview/timeline + _memory_stats (rehashes the entire chain)
-            # are expensive and repeat on every frontend poll. A 5s cache avoids rescanning 75k rows.
+            # TTL cache: tel.overview/timeline + _memory_stats (re-hashea la cadena completa)
+            # son caros y se repiten cada poll del frontend. Cache 5s evita re-scanear 75k filas.
             return self._send(200, _ttl("overview", 30.0, lambda: {
                 "telemetry": tel.overview(),
                 "memory": _memory_stats(),
@@ -1994,9 +2003,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _observabilidad())
         if path == "/api/reconciliacion":
             return self._send(200, _reconciliacion())
-        if path == "/api/incidentes":
+        if path == "/api/incident_lifecycle":
             return self._send(200, _incidentes())
-        if path == "/api/herramientas":
+        if path == "/api/tool_lifecycle":
             return self._send(200, _herramientas())
         if path == "/api/acciones":
             return self._send(200, _acciones_gobernadas())
@@ -2017,7 +2026,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         # DASHBOARD READ-ONLY (Fable opinion): does NOT mutate evidence. CONTROLLED exception:
-        # /api/incidentes/rehabilitar and /api/herramientas/accion are HUMAN governance ACTIONS, not
+        # /api/incident_lifecycle/rehabilitar and /api/tool_lifecycle/accion are HUMAN governance ACTIONS, not
         # evidence mutations; they go over the MONITOR (single writer) via socket and are recorded in
         # the journal as attributable transitions. The `visor` role cannot execute them.
         path = urlparse(self.path).path
@@ -2086,8 +2095,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             return self._users_op(path)
-        if path in ("/api/incidentes/rehabilitar", "/api/incidentes/parchar",
-                    "/api/incidentes/cuarentenar", "/api/incidentes/eliminar"):
+        if path in ("/api/incident_lifecycle/rehabilitar", "/api/incident_lifecycle/parchar",
+                    "/api/incident_lifecycle/cuarentenar", "/api/incident_lifecycle/eliminar"):
             if not self._can_act():
                 return
             return self._incidente_accion(path.rsplit("/", 1)[1])
@@ -2103,7 +2112,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             return self._memory_quorum()
-        if path == "/api/herramientas/accion":
+        if path == "/api/tool_lifecycle/accion":
             if not self._can_act():
                 return
             return self._herramienta_accion()
@@ -2238,21 +2247,21 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", 0) or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
             tipo_accion = body.get("tipo_accion")
-            objetivo = body.get("objetivo")
+            objective = body.get("objective")
             motivo = body.get("motivo", "")
             payload = body.get("payload") or {}
             if not isinstance(tipo_accion, str) or not tipo_accion:
                 return self._send(400, {"ok": False, "error": "tipo_accion requerido"})
-            if not isinstance(objetivo, str) or not objetivo:
-                return self._send(400, {"ok": False, "error": "objetivo requerido"})
+            if not isinstance(objective, str) or not objective:
+                return self._send(400, {"ok": False, "error": "objective requerido"})
             autor = getattr(self, "_user", {}).get("username", "desconocido")
             if _n_usuarios_activos() <= 1:
-                r = _accion_directa_via_monitor(tipo_accion, objetivo, autor, payload)
+                r = _accion_directa_via_monitor(tipo_accion, objective, autor, payload)
                 r["directa"] = True
                 return self._send(200 if r.get("ok") else 400, r)
             if not isinstance(motivo, str) or not motivo.strip():
                 return self._send(400, {"ok": False, "error": "motivo requerido (por qué se ejecuta)"})
-            r = _proponer_accion_gobernada_via_monitor(tipo_accion, objetivo, autor, motivo, payload)
+            r = _proponer_accion_gobernada_via_monitor(tipo_accion, objective, autor, motivo, payload)
             return self._send(200 if r.get("ok") else 400, r)
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})

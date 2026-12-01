@@ -8,8 +8,8 @@ verification. Implements the model validated by Fable (POSTMORTEM_skills.md §7q
 
   skill:<id>:spec              verified (ingeniero/usuario) — contract + tests_dorados
   skill:<id>:impl              ALWAYS unverified — candidate (self-contained source code)
-  test:<id>:<impl_hash>:<caso> verified (calculadora), derived_from=spec   (execution record)
-  skill:<id>:ok:<impl_hash>    verified (calculadora), derived_from=ALL the test:* of that impl
+  test:<id>:<impl_hash>:<caso> verified (calculator), derived_from=spec   (execution record)
+  skill:<id>:ok:<impl_hash>    verified (calculator), derived_from=ALL the test:* of that impl
   skill:<id>:activo            verified, derived_from=[ok:@version]  (pointer to the impl to run)
 
 Covered invariants: I1 (frozen source), I2 (ok by impl_hash), I3 (idempotency by hash),
@@ -20,9 +20,13 @@ I15 (purity/isolated compilation), I16 (completeness at the moment). I9 (get_ver
 Does NOT touch hcma_v64.py nor paper6_osf/. Does NOT import dashboard/skills.py (the old lifecycle).
 """
 
+import ast
 import hashlib
 import json as _json
 import math
+import os
+import signal
+import threading
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -67,11 +71,81 @@ _SAFE_BUILTINS = {
 }
 
 
+_PELIGROSOS = {"open", "exec", "eval", "compile", "globals", "locals", "vars", "type",
+               "super", "getattr", "setattr", "delattr", "object", "memoryview",
+               "breakpoint", "input", "reload"}
+
+
+def _validar_ast(codigo: str):
+    """Allowlist AST (hallazgo 12): cierra el escape del `exec` aislado.
+
+    El exec con builtins recortados NO es sandbox: se escapa con atributos arbitrarios
+    (`().__class__.__mro__...`) o con el frame de un generador (`(... for ...).gi_frame.f_back`).
+    Acá rechazamos de raíz los vectores: atributos (salvo math./cmath.), nombres con `_`,
+    lambdas/generators/comprehensions, imports, clases, yield/await y nombres peligrosos.
+    """
+    try:
+        tree = ast.parse(codigo)
+    except SyntaxError as e:
+        raise ValueError(f"impl no parsea: {e!r}") from e
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            base = node.value
+            if not (isinstance(base, ast.Name) and base.id in ("math", "cmath")):
+                raise ValueError("Attribute no permitido (solo math./cmath.)")
+        elif isinstance(node, ast.Name):
+            if node.id.startswith("_"):
+                raise ValueError(f"nombre con '_' no permitido: {node.id}")
+            if node.id in _PELIGROSOS:
+                raise ValueError(f"nombre no permitido: {node.id}")
+        elif isinstance(node, (ast.Lambda, ast.GeneratorExp, ast.ListComp, ast.SetComp,
+                               ast.DictComp)):
+            raise ValueError("lambda/generator/comprehension no permitidos (escape de frame)")
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            raise ValueError("import no permitido (el sandbox ya da math/cmath)")
+        elif isinstance(node, (ast.ClassDef, ast.Global, ast.Nonlocal)):
+            raise ValueError("class/global/nonlocal no permitidos")
+        elif isinstance(node, (ast.Yield, ast.YieldFrom, ast.Await, ast.AsyncFunctionDef)):
+            raise ValueError("yield/await no permitidos")
+    return True
+
+
+def _skill_timeout_seg():
+    try:
+        return float(os.environ.get("HCMA_SKILL_TIMEOUT_SEG", "5"))
+    except (ValueError, TypeError):
+        return 5.0
+
+
+_SKILL_TIMEOUT_SEG = _skill_timeout_seg()
+
+
+def _ejecutar_fn(fn, inputs):
+    """Ejecuta fn(inputs) con TIMEOUT de wall-clock (hallazgo 13): un `while True` no cuelga el
+    proceso. signal.alarm solo funciona en el hilo principal; fuera de él se ejecuta sin timeout
+    (el límite de MEMORIA/CPU real exige subproceso, follow-up)."""
+    if threading.current_thread() is not threading.main_thread():
+        return fn(inputs)
+
+    def handler(signum, frame):
+        raise TimeoutError(f"skill excedió {_SKILL_TIMEOUT_SEG:g}s")
+
+    prev = signal.signal(signal.SIGALRM, handler)
+    signal.alarm(max(1, int(_SKILL_TIMEOUT_SEG)))
+    try:
+        return fn(inputs)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, prev)
+
+
 def _compilar(codigo: str, entrypoint: str):
     """Compiles `codigo` in an isolated namespace and returns the `entrypoint` callable.
 
     I15 (purity): the impl does NOT have access to HCMA, fs, network, time, nor free import.
-    Only `math`/`cmath` (pure modules) and minimal builtins."""
+    Only `math`/`cmath` (pure modules) and minimal builtins. `_validar_ast` (hallazgo 12) cierra
+    el escape por atributos/frames antes del exec."""
+    _validar_ast(codigo)
     ns = {"__builtins__": dict(_SAFE_BUILTINS), "math": math}
     try:
         import cmath
@@ -228,7 +302,8 @@ def evaluar(m, id, impl_version):
         esperado = caso.get("esperado", {})
         try:
             # CONTRACT: fn receives the inputs dict as the ONLY positional argument.
-            obtenido = fn(inputs)
+            # (hallazgo 13) timeout de wall-clock para que un while True no cuelgue el proceso.
+            obtenido = _ejecutar_fn(fn, inputs)
             pass_, detalle = _comparar(obtenido, esperado, tolerancias)
             err = None
         except Exception as e:
@@ -259,7 +334,7 @@ def evaluar(m, id, impl_version):
                 # (the test stays 'conforme', not 'canonico').
                 continue
             df[fk] = fsrc["version"]
-        v = m.write(f"test:{id}:{h_real}:{cid}", val, unit="", fuente="calculadora",
+        v = m.write(f"test:{id}:{h_real}:{cid}", val, unit="", fuente="calculator",
                     verified=True, derived_from=df)
         test_refs.append({"caso": cid, "test_version": v, "pass": pass_})
         all_pass = all_pass and pass_
@@ -280,7 +355,7 @@ def evaluar(m, id, impl_version):
         "tests": test_refs,
         "n_casos": len(tests),
     }
-    ok_v = m.write(f"skill:{id}:ok:{h_real}", ok_value, unit="", fuente="calculadora",
+    ok_v = m.write(f"skill:{id}:ok:{h_real}", ok_value, unit="", fuente="calculator",
                    verified=True, derived_from=derived_from)
     return {"id": id, "impl_hash": h_real, "impl_version": impl_version,
             "spec_version": spec["version"], "ok_version": ok_v, "tests": test_refs,
@@ -302,7 +377,7 @@ def ejecutables(m):
     """Ids of skills with a canonical `ok:<impl_hash>`, with their COMPUTED grade (lineage).
 
     Returns {id: {impl_hash: {'ok_version': int, 'grado': str}}} partitioned by COMPUTED
-    (not declared) grade. `grado` comes from `linaje.grado()` over the `ok`.
+    (not declared) grade. `grado` comes from `lineage.grado()` over the `ok`.
     """
     import lineage as _linaje
     out = {}
@@ -331,7 +406,7 @@ def registrar_fuente(m, id, tipo, ref, unidad="", fuente="ingeniero"):
     `ref` = the citation (document+page / instrument+date / hash).
 
     GOLDEN RULE (P0 corrected after Fable review): a canonical source is ONLY minted by a
-    HUMAN ACTOR. `fuente` must be 'ingeniero' or 'usuario'. If 'tabla'/'calculadora'/
+    HUMAN ACTOR. `fuente` must be 'ingeniero' or 'usuario'. If 'tabla'/'calculator'/
     'modelo'/anything else is passed, it is DEGRADED automatically to unverified (the web is NOT 'tabla').
 
     To register evidence recovered by web (not human-verified), use

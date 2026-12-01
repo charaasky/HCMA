@@ -1,28 +1,31 @@
 #!/bin/sh
-# deploy.sh — deploys px-motor (eBPF escape detector) with a signed policy.
+# deploy.sh — despliegue de px-motor (detector eBPF de escape) con política firmada.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Idempotent. It performs:
-#   1) build px-motor + policygen from the motor-go dependency (github.com/charaasky/motor-go)
-#   2) policy key (separate from vendor.key; root-only) — copy the existing key or generate one
-#   3) signed runtime policy (monotonic serial, subject cgroup/UID/exe, anti-rollback)
-#   4) installation of the binary, policy, and systemd unit
+# Idempotente. Hace:
+#   1) build de px-motor + policygen desde la dependencia motor-go (github.com/charaasky/motor-go)
+#   2) clave de política (separada de vendor.key; root-only) — copia la existente o genera una nueva
+#   3) política runtime firmada (serial monótono, cgroup/UID/exe del sujeto, anti-rollback)
+#   4) instalación del binario + política + unidad systemd
 #
-# The SUBJECT is defined by environment variables (identical to generate_policy.py):
+# El SUJETO se define por variables de entorno (idénticas a generar_policy.py):
 #   PXMOTOR_CGROUP (default system.slice/hcma-firecracker.service)
-#   PXMOTOR_UID   (default: actual hcma-firecracker UID, resolved with id -u)   PXMOTOR_EXE (default firecracker)   PXMOTOR_ALLOW (default python3)
+#   PXMOTOR_UID   (default: UID real de hcma-firecracker, resuelto con id -u)   PXMOTOR_EXE (default firecracker)   PXMOTOR_ALLOW (default python3)
 #   PXMOTOR_MODE  (default kill) PXMOTOR_OUTPUT (default /var/lib/px-motor/alerts.jsonl)
 #
-# Usage:  sudo sh deploy.sh
+# Uso:  sudo sh deploy.sh
 set -eu
 
 if [ "$(id -u)" -ne 0 ]; then
-  echo "Re-running with sudo (root is required)..."
+  echo "Re-ejecutando con sudo (necesito root)..."
   exec sudo sh "$0" "$@"
 fi
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 MOTOR_REPO="${MOTOR_REPO:-https://github.com/charaasky/motor-go.git}"
+# (hallazgo 22) commit fijado de motor-go: el binario es el ANCLA DE CONFIANZA del detector. Si
+# no se fija, se compila HEAD sin verificar (riesgo de cadena de suministro). Fijalo en el deploy.
+MOTOR_COMMIT="${MOTOR_COMMIT:-}"
 PXMOTOR_SRC="${PXMOTOR_SRC:-/var/lib/px-motor/src}"
 INSTALL_BIN="/usr/local/bin/px-motor"
 POLICYGEN_BIN="/usr/local/bin/policygen"
@@ -32,8 +35,8 @@ LEGACY_KEY="/home/charasky/.keys/px-motor/policy.key"
 
 paso() { echo ""; echo "=== $1 ==="; }
 
-# Resolve the __HCMA_REPO__ placeholder to the actual repository path when installing a
-# systemd unit (portability: the .service files do not hard-code /home/charasky).
+# Resuelve el placeholder __HCMA_REPO__ con la ruta real del repo al instalar una unidad
+# systemd (portabilidad: los .service no hardcodean /home/charasky).
 instalar_servicio() {
   sed -e "s|__HCMA_REPO__|${REPO}|g" -e "s|__HCMA_DASH_USER__|${DASH_USER:-}|g" "$1" > "$2"
   chmod 0644 "$2"
@@ -42,27 +45,45 @@ instalar_servicio() {
 
 
 # ---- 1. build ----
-paso "[1/5] Build px-motor + policygen (dependency: motor-go)"
-echo "  dependency: ${MOTOR_REPO}"
+paso "[1/5] Build px-motor + policygen (dependencia: motor-go)"
+echo "  dependencia: ${MOTOR_REPO}"
 
-# Required build tools (motor-go compiles eBPF probes and the Go binary).
+# Herramientas de build requeridas (motor-go compila sondas eBPF + binario Go).
 for tool in git go clang bpftool; do
   if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "  ❌ missing '$tool' (required to build motor-go)." >&2
-    echo "     install git, Go, clang, bpftool, and your distribution kernel headers (${DISTRO_ID:-linux})" >&2
+    echo "  ❌ falta '$tool' (requerido para compilar motor-go)." >&2
+    echo "     instala: git, Go, clang, bpftool y los kernel headers de tu distro (${DISTRO_ID:-linux})" >&2
     exit 1
   fi
 done
 
-# Clone the motor-go dependency if absent (or point PXMOTOR_SRC to a local checkout).
+# Clonar la dependencia motor-go si no está (o apuntar PXMOTOR_SRC a un checkout local).
 if [ ! -d "${PXMOTOR_SRC}/.git" ]; then
-  echo "  cloning ${MOTOR_REPO} → ${PXMOTOR_SRC} ..."
+  echo "  clonando ${MOTOR_REPO} → ${PXMOTOR_SRC} ..."
   git clone --depth 1 "${MOTOR_REPO}" "${PXMOTOR_SRC}"
 fi
 
-# Build from source: vmlinux.h + .bpf.c probes → .bpf.o, then the Go binary (embeds the .o files).
+# (hallazgo 22) verificar el commit del ancla de confianza contra un valor esperado.
+if [ -n "${MOTOR_COMMIT}" ]; then
+  actual="$(git -C "${PXMOTOR_SRC}" rev-parse HEAD)"
+  if [ "${actual}" != "${MOTOR_COMMIT}" ]; then
+    echo "  ❌ motor-go está en ${actual}, se esperaba ${MOTOR_COMMIT}." >&2
+    echo "     Fijá MOTOR_COMMIT al commit auditado (o actualizalo tras auditar el nuevo)." >&2
+    exit 1
+  fi
+  echo "  ok: motor-go verificado en ${MOTOR_COMMIT}"
+else
+  echo "  ⚠️  MOTOR_COMMIT no fijado: compilando HEAD sin verificar (riesgo de cadena de suministro)." >&2
+fi
+
+# (hallazgo 22) verificar que las dependencias Go estén fijadas (go.sum) antes de compilar.
+if [ -f "${PXMOTOR_SRC}/go.mod" ]; then
+  (cd "${PXMOTOR_SRC}" && go mod verify)
+fi
+
+# Compilar desde fuente: vmlinux.h + sondas .bpf.c → .bpf.o, luego el binario Go (embebe los .o).
 if [ ! -f "${PXMOTOR_SRC}/vmlinux.h" ]; then
-  echo "  generating vmlinux.h (bpftool btf dump) ..."
+  echo "  generando vmlinux.h (bpftool btf dump) ..."
   bpftool btf dump file /sys/kernel/btf/vmlinux format c > "${PXMOTOR_SRC}/vmlinux.h"
 fi
 (cd "${PXMOTOR_SRC}" && \
@@ -73,68 +94,68 @@ fi
   CGO_ENABLED=0 go build -o /tmp/policygen ./policygen)
 install -m 0755 /tmp/px-motor     "${INSTALL_BIN}"
 install -m 0755 /tmp/policygen    "${POLICYGEN_BIN}"
-echo "  ok: ${INSTALL_BIN} and ${POLICYGEN_BIN} installed"
+echo "  ok: ${INSTALL_BIN} y ${POLICYGEN_BIN} instalados"
 
-# ---- 2. policy key ----
-paso "[2/5] Policy key (separate from vendor.key)"
+# ---- 2. clave de política ----
+paso "[2/5] Clave de política (separada de vendor.key)"
 install -d -m 0700 "${STATE_DIR}"
 if [ -f "${POLICY_KEY}" ]; then
-  echo "  ok: policy key already exists at ${POLICY_KEY}"
+  echo "  ok: clave de política ya existe en ${POLICY_KEY}"
 elif [ -f "${LEGACY_KEY}" ]; then
   install -m 0600 "${LEGACY_KEY}" "${POLICY_KEY}"
-  echo "  ok: key copied from ${LEGACY_KEY} → ${POLICY_KEY}"
+  echo "  ok: clave copiada desde ${LEGACY_KEY} → ${POLICY_KEY}"
 else
-  echo "  no policy key: generating a new pair and rebuilding the binary with the public key."
+  echo "  no hay clave de política: genero un par nuevo y reconstruyo el binario con la pubkey."
   PUB="$("${POLICYGEN_BIN}" -keygen -priv "${POLICY_KEY}" 2>/dev/null | sed -n 's/.*policyPubKey): \([0-9a-f]\{64\}\).*/\1/p')"
   if [ -z "${PUB}" ]; then
-    echo "  ❌ could not generate or parse the policy key" >&2
+    echo "  ❌ no pude generar/parsear la clave de política" >&2
     exit 1
   fi
-  # The public key is the hard-coded trust anchor; rotate it in the source and rebuild.
+  # La pubkey es el ancla de confianza hardcodeada; la rotamos en el fuente y recompilamos.
   sed -i "s/^const policyPubKey = \"[0-9a-f]\{64\}\"/const policyPubKey = \"${PUB}\"/" \
     "${PXMOTOR_SRC}/policy.go"
   (cd "${PXMOTOR_SRC}" && CGO_ENABLED=0 go build -o /tmp/px-motor .)
   install -m 0755 /tmp/px-motor "${INSTALL_BIN}"
-  echo "  ok: new key pair generated (pubkey ${PUB}), binary rebuilt"
+  echo "  ok: par nuevo generado (pubkey ${PUB}), binario reconstruido"
 fi
 chmod 600 "${POLICY_KEY}"
 
-# ---- 3. signed policy ----
-paso "[3/5] Signed runtime policy (monotonic serial + anti-rollback)"
-# BUG FIX: resolve the subject UID from the system (do not assume 995). If hcma-firecracker
-# received another available UID, the policy's subject pin MUST use it or trigger false ESCAPE_UID alerts.
+# ---- 3. política firmada ----
+paso "[3/5] Política runtime firmada (serial monótono + anti-rollback)"
+# BUG FIX: el UID del sujeto se resuelve del sistema (no se asume 995). Si hcma-firecracker
+# obtuvo otro UID libre, el pinning de sujeto de la política DEBE usar ese UID o dispara falsos ESCAPE_UID.
 PXMOTOR_UID="$(id -u hcma-firecracker 2>/dev/null || echo 995)" \
-  python3 "${REPO}/architecture/px-motor/generate_policy.py" > "${STATE_DIR}/policy.unsigned.json"
+  python3 "${REPO}/arquitectura/px-motor/generar_policy.py" > "${STATE_DIR}/policy.unsigned.json"
 "${POLICYGEN_BIN}" -sign -priv "${POLICY_KEY}" \
   -in  "${STATE_DIR}/policy.unsigned.json" \
   -out "${STATE_DIR}/policy.json"
 chmod 0644 "${STATE_DIR}/policy.json"
-echo "  ok: signed policy at ${STATE_DIR}/policy.json"
-python3 -c "import json; p=json.load(open('${STATE_DIR}/policy.json')); print('     serial=%s cgroup=%s uid=%s exe=%s allow=%s mode=%s' % (p['serial'], p['subject']['cgroup'], p['subject']['uid'], p['subject']['exe'], ','.join(p['subject'].get('allow', [])), p['rules']['mode']))"
+echo "  ok: política firmada en ${STATE_DIR}/policy.json"
+python3 -c "import json; p=json.load(open('${STATE_DIR}/policy.json')); print('     serial=%s cgroup=%s uid=%s exe=%s allow=%s modo=%s' % (p['serial'], p['subject']['cgroup'], p['subject']['uid'], p['subject']['exe'], ','.join(p['subject'].get('allow', [])), p['rules']['mode']))"
 
-# ---- 4. systemd unit ----
-paso "[4/5] systemd unit hcma-px-motor.service"
-instalar_servicio "${REPO}/architecture/px-motor/hcma-px-motor.service" \
+# ---- 4. unidad systemd ----
+paso "[4/5] Unidad systemd hcma-px-motor.service"
+instalar_servicio "${REPO}/arquitectura/px-motor/hcma-px-motor.service" \
   /etc/systemd/system/hcma-px-motor.service
 systemctl daemon-reload
 systemctl enable hcma-px-motor.service >/dev/null 2>&1 || true
-echo "  ok: unit installed and enabled (starts with hcma-firecracker)"
+echo "  ok: unidad instalada y habilitada (arranca junto a hcma-firecracker)"
 
-# ---- 4b. alert watcher (BUG FIX: previously nobody read alerts.jsonl → escape was detected
-#         but NOT recorded by the monitor and the agent was not cut off) ----
-paso "[4b/5] Alerts watcher hcma-px-watcher.service (alerts.jsonl → monitor)"
-instalar_servicio "${REPO}/architecture/px-motor/hcma-px-watcher.service" \
+# ---- 4b. watcher de alertas (BUG FIX: antes nadie leía alerts.jsonl → el escape se detectaba
+#         pero NO se registraba en el monitor ni se cortaba al agente) ----
+paso "[4b/5] Watcher de alertas hcma-px-watcher.service (alerts.jsonl → monitor)"
+instalar_servicio "${REPO}/arquitectura/px-motor/hcma-px-watcher.service" \
   /etc/systemd/system/hcma-px-watcher.service
 systemctl daemon-reload
 systemctl enable hcma-px-watcher.service >/dev/null 2>&1 || true
 systemctl start  hcma-px-watcher.service 2>/dev/null \
-  || echo "  ⚠️  px-watcher did not start; inspect: journalctl -u hcma-px-watcher -n 40"
-echo "  ok: watcher installed and enabled (forwards alerts.jsonl to monitor)"
+  || echo "  ⚠️  px-watcher no arrancó; mirá: journalctl -u hcma-px-watcher -n 40"
+echo "  ok: watcher instalado y habilitado (consume alerts.jsonl → monitor)"
 
-# ---- 5. policy smoke check (dry-run: validates signature/selectors/anti-rollback without eBPF) ----
-paso "[5/5] Policy smoke check (dry-run, without starting eBPF or pinning the serial)"
-# BUG FIX: -policy-check uses a temporary COPY of the serial. If the binary persists state in
-# -policy-check, it must not consume or pin policy.serial before the actual service starts.
+# ---- 5. smoke check de la política (dry-run: valida firma/selectores/anti-rollback sin eBPF) ----
+paso "[5/5] Smoke check de la política (dry-run, sin arrancar eBPF ni fijar el serial)"
+# BUG FIX: -policy-check usa una COPIA temporal del serial. Si el binario persiste estado en
+# -policy-check, no debe consumir/fijar policy.serial antes de que arranque el servicio real.
 TMP_STATE="$(mktemp)"
 if [ -f "${STATE_DIR}/policy.serial" ]; then
   cp "${STATE_DIR}/policy.serial" "${TMP_STATE}"
@@ -142,10 +163,10 @@ else
   echo "0" > "${TMP_STATE}"
 fi
 if "${INSTALL_BIN}" -policy-check -policy "${STATE_DIR}/policy.json" -policy-state "${TMP_STATE}" >/dev/null 2>&1; then
-  echo "  ok: policy verified (signature + serial + selectors)."
+  echo "  ok: la política verifica (firma + serial + selectores)."
   rm -f "${TMP_STATE}"
 else
-  echo "  ❌ policy verification FAILED (fail-closed). Log:" >&2
+  echo "  ❌ la política NO verificó (fail-closed). Log:" >&2
   "${INSTALL_BIN}" -policy-check -policy "${STATE_DIR}/policy.json" -policy-state "${TMP_STATE}" 2>&1 | tail -3 >&2
   rm -f "${TMP_STATE}"
   exit 1
@@ -153,8 +174,8 @@ fi
 
 echo ""
 echo "================================================================================"
-echo " px-motor deployed. To start now (requires hcma-firecracker running):"
-echo "   sudo systemctl start hcma-firecracker.service   # if not running"
+echo " px-motor desplegado. Para arrancar ahora (requiere hcma-firecracker corriendo):"
+echo "   sudo systemctl start hcma-firecracker.service   # si no está corriendo"
 echo "   sudo systemctl start hcma-px-motor.service"
-echo " Alerts: tail -f /var/lib/px-motor/alerts.jsonl"
+echo " Alertas: tail -f /var/lib/px-motor/alerts.jsonl"
 echo "================================================================================"

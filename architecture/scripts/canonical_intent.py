@@ -21,6 +21,7 @@ Hard rules (Fable P0):
   - There are no summaries in MCP: complete canonical args.
   - There are no descriptive fields (`resumen`, `descripcion`, `nota`): everything present executes.
 """
+import re
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Schema: allowed fields PER intent TYPE.
@@ -49,6 +50,23 @@ MCP_OBLIGATORIOS = ("schema", "tipo", "server_id", "tool", "hash_schema", "args"
 
 class IntentInvalido(ValueError):
     """Invalid intent according to the canonical schema (rejected: not signed nor executed)."""
+
+
+# (hallazgo 9) path/clave estrictos: el path se reensambla a mano en la request; sin '?','#',
+# espacios ni dot-segments (parser differential / path traversal). La clave de query va quoted.
+_PATH_RE = re.compile(r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$")
+_CLAVE_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
+
+
+def _validar_path(path):
+    if not isinstance(path, str) or not path.startswith("/"):
+        raise IntentInvalido("path debe ser string que empiece en /")
+    if not _PATH_RE.match(path):
+        raise IntentInvalido(f"path con caracteres no permitidos (sin '?','#',espacios): {path!r}")
+    for seg in path.split("/"):
+        if seg in (".", ".."):
+            raise IntentInvalido(f"path con dot-segment '{seg}' no permitido")
+    return path
 
 
 def _normalizar_host(host):
@@ -96,6 +114,9 @@ def _normalizar_query(query):
         max_len = q.get("max_len", 256)
         if not isinstance(clave, str) or not clave:
             raise IntentInvalido("parámetro de query sin clave")
+        # (hallazgo 9) la clave se reensambla en la query; sin '&','=','?','#' (injecta parámetros)
+        if not _CLAVE_RE.match(clave):
+            raise IntentInvalido(f"clave de query con caracteres no permitidos: {clave!r}")
         if tipo not in ("string", "int", "float"):
             raise IntentInvalido(f"tipo de query no soportado: {tipo}")
         if not isinstance(max_len, int) or max_len <= 0 or max_len > 1024:
@@ -143,9 +164,7 @@ def validar_http(intent):
     puerto = intent.get("puerto", 443)
     if not isinstance(puerto, int) or puerto != 443:  # v1: only 443 (explicit TLS)
         raise IntentInvalido("puerto debe ser 443 en v1")
-    path = intent.get("path")
-    if not isinstance(path, str) or not path.startswith("/"):
-        raise IntentInvalido("path debe ser string que empiece en /")
+    path = _validar_path(intent.get("path"))
     query = _normalizar_query(intent.get("query"))
     return {
         "schema": SCHEMA_V1,

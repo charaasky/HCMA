@@ -12,7 +12,7 @@ This module centralizes, per tool, a `derivar(artifacto) -> resultado` function:
   - openfoam -> runs a deterministic MINIMAL calibration CASE (blockMesh + checkMesh).
   - kicad    -> (pending) exports a schematic to PDF.
 
-The result is DERIVED (calculadora), never root. Authority is decided by the HCMA layer
+The result is DERIVED (calculator), never root. Authority is decided by the HCMA layer
 (`physical_verifier.registrar_simulacion`), not this module. The connector only executes.
 
 Each connector returns a dict with {ok, observables, detalle, extract_hash} so that the
@@ -250,10 +250,16 @@ boundary ( movingWall { type wall; faces ( (3 7 6 2) ); }
 mergePatchPairs ();
 """)
     # blockMesh
-    r1 = subprocess.run([os.path.join(FOAM_BIN, "blockMesh"), "-case", tmp],
-                        capture_output=True, text=True, env=env, timeout=120)
-    r2 = subprocess.run([os.path.join(FOAM_BIN, "checkMesh"), "-case", tmp],
-                        capture_output=True, text=True, env=env, timeout=120)
+    try:
+        r1 = subprocess.run([os.path.join(FOAM_BIN, "blockMesh"), "-case", tmp],
+                            capture_output=True, text=True, env=env, timeout=120)
+        r2 = subprocess.run([os.path.join(FOAM_BIN, "checkMesh"), "-case", tmp],
+                            capture_output=True, text=True, env=env, timeout=120)
+    except FileNotFoundError as e:
+        # binario de OpenFOAM ausente (deps no instaladas): fail-closed, no un crash que tumbe
+        # el proceso llamador. El test y el demo de este módulo ya no mueren por esto.
+        return {"ok": False, "observables": {"n_celdas": None},
+                "detalle": f"openfoam no instalado: {e}", "herramienta": "openfoam"}
     ok = r1.returncode == 0 and r2.returncode == 0
     # observables derivados: number of cells and whether checkMesh reports 0 errors
     n_celdas = None
@@ -550,7 +556,7 @@ def _registrar_ejecucion_ledger(m, autorizada, tool_id, artifacto):
         tool_id,
         val.get("hash_accion", hash_accion(tool_id, artifacto)),
         val.get("nonce", ""),
-        val.get("epoca", 0),
+        val.get("epoch", 0),
     )
 
 

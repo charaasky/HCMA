@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_canonical_intent.py — tests del intent canónico + conectores gobernados http/mcp.
+"""test_intent_canonico.py — tests del intent canónico + connectors gobernados http/mcp.
 
 Cubre el invariante anti-engaño (DISENO_RED_MCP.md §2): ejecución por reconstrucción. Todo
 campo es ejecutivo; un campo desconocido se rechaza; el agente no puede bajar el riesgo.
-Se corre como:  python3 architecture/scripts/test_canonical_intent.py
+Se corre como:  python3 arquitectura/scripts/test_intent_canonico.py
 Exit 0 = todo OK, 1 = FAIL.
 """
 import os
@@ -115,6 +115,25 @@ def test_riesgo_no_bajable():
     check("conector desconocido => default-deny (2)", eff3 == 2)
 
 
+def test_path_y_clave_estrictos():
+    """(hallazgo 9) el path no admite '?','#',espacios ni dot-segments; la clave no inyecta '&'/'='."""
+    for path in ["/v1/x?injected=1", "/v1/x#frag", "/v1/x y", "/v1/../etc", "/v1/./x"]:
+        try:
+            IC.validar_http(dict(HTTP_OK, path=path))
+            check(f"path rechazado: {path!r}", False)
+        except IC.IntentInvalido:
+            check(f"path rechazado: {path!r}", True)
+    for clave in ["a=1&b", "a b", "a?x", "a#frag"]:
+        try:
+            IC.validar_http(dict(HTTP_OK, query=[{"clave": clave, "valor": "1",
+                                                   "tipo": "string", "max_len": 256}]))
+            check(f"clave rechazada: {clave!r}", False)
+        except IC.IntentInvalido:
+            check(f"clave rechazada: {clave!r}", True)
+    # path/clave legítimos siguen pasando
+    check("path/clave legítimos ok", IC.validar_http(HTTP_OK)["path"] == "/v1/data")
+
+
 def test_mcp_valido_y_rechazo():
     r = IC.validar_mcp(MCP_OK)
     check("mcp válido normaliza", r["server_id"] == "proveedor-docs")
@@ -141,6 +160,7 @@ if __name__ == "__main__":
     test_canon_determinista()
     test_conector_http_no_ejecuta_red()
     test_riesgo_no_bajable()
+    test_path_y_clave_estrictos()
     test_mcp_valido_y_rechazo()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
