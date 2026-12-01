@@ -5,6 +5,28 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 `main` (remote `github.com-hmca:charaasky/HMCA`).
 
 ---
+---
+
+## Egreso MCP gobernado (daemon aparte) + endurecimiento validar_mcp — 2026-12-01 (espejo main)
+
+MCP como "una herramienta más" (grounding para contrastar al LLM, no verificador post-hoc). El LLM
+nunca llama MCP directo: HCMA lo invoca gobernado y el resultado se inyecta pre-LLM. (Nota: el bug
+`epoca/epoch` del proxy es solo de la rama inglesa; en main ambos campos ya eran `epoca`.)
+
+- **Corrección** `intent_canonico.py` `validar_mcp` — allowlist POSITIVA de `server_id`/`tool`/
+  `hash_schema` (antes denylist laxa). Test `test_intent_canonico.py::test_mcp_endurecido`.
+- **Política (feature)** `mcp_catalog.py` — catálogo gobernado de servers/tools MCP (estados +
+  hash del contrato `{name, description, inputSchema}`). Ops de gobernanza en `GOBERNANZA_OPS`.
+  Test `test_mcp_catalog.py`.
+- **Política (feature)** `mcp_egress_daemon.py` + `_proto` + `_client` — daemon aparte
+  (`initialize/tools-list/tools-call`), valida `hash_schema` contra el pineado, egreso IP pública,
+  audit JSONL (arg_keys/sha256, nunca valores) + ledger `mcp`. Test `test_mcp_egress.py`.
+- **Política (feature)** `monitor_fachada.py` rama `mcp` en `pedir_egreso` — SIEMPRE autorización
+  humana (riesgo≥1), consumo atómico, daemon aparte. Test `test_pedir_egreso_gate.py`.
+- **Operativo** `arquitectura/mcp-egress/` — deploy, service, firewall nft por UID, README, example.
+
+**Pendiente (M3/M4)**: panel UI `/api/mcp` y grounding pre-LLM en el gateway del chat.
+
 
 ## Revisión Fable 5.2 fresca — correcciones aplicadas (2026-12-01)
 

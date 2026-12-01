@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""test_mcp_catalog.py — catálogo gobernado MCP (sin red): ciclo de vida + fail-closed + hash.
+
+Exit 0 = OK, 1 = FAIL.
+"""
+import os
+import sys
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+
+from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+import mcp_catalog as MC  # noqa: E402
+
+FAIL = []
+
+
+def check(nombre, cond, detalle=""):
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    if not cond:
+        FAIL.append(nombre)
+
+
+SCHEMA = {"type": "object", "properties": {"q": {"type": "string"}}}
+
+
+def nuevo():
+    m = HCMAMemoriaSQLite(":memory:")
+    MC.descubrir_server(m, "proveedor-docs", session_id="op")
+    MC.pinear_server(m, "proveedor-docs", "humano")
+    MC.registrar_tool(m, "proveedor-docs", "search_docs", SCHEMA, descripcion="busca docs", session_id="op")
+    return m
+
+
+def test_server_lifecycle():
+    m = HCMAMemoriaSQLite(":memory:")
+    MC.descubrir_server(m, "s1", session_id="op")
+    check("server descubierto no pineado", not MC.esta_pineado_server(m, "s1"))
+    check("server revocado no pineado (fail-closed)", not MC.esta_pineado_server(m, "no-existe"))
+    check("pinear server ok", MC.pinear_server(m, "s1", "humano") is True)
+    check("server pineado", MC.esta_pineado_server(m, "s1"))
+    # transición ilegal: pineado -> descubierto
+    check("transición ilegal server rechazada", MC._transicion(
+        m, MC._clave_server("s1"), MC.S_DESCUBIERTO, "humano", {}, "x", MC.S_TRANS) is False)
+    check("revocar server ok", MC.revocar_server(m, "s1", "humano", "off") is True)
+    check("server revocado no pineado", not MC.esta_pineado_server(m, "s1"))
+
+
+def test_tool_lifecycle_y_hash():
+    m = nuevo()
+    check("tool descubierta no pineada", not MC.esta_pineada(m, "proveedor-docs", "search_docs"))
+    check("tool inexistente no pineada (fail-closed)", not MC.esta_pineada(m, "proveedor-docs", "nope"))
+    h1 = MC.hash_herramienta("search_docs", "busca docs", SCHEMA)
+    h2 = MC.hash_herramienta("search_docs", "busca docs EDITADA", SCHEMA)
+    check("la descripción entra al hash (vector de inyección)", h1 != h2)
+    check("pinear tool ok", MC.pinear_tool(m, "proveedor-docs", "search_docs", SCHEMA,
+                                           descripcion="busca docs", autor_humano="humano") is True)
+    check("tool pineada", MC.esta_pineada(m, "proveedor-docs", "search_docs"))
+    val = MC._leer(m, MC._clave_tool("proveedor-docs", "search_docs"))
+    check("hash_schema pineado = hash determinista", val["hash_schema"] == h1)
+    check("deriva ok", MC.marcar_deriva(m, "proveedor-docs", "search_docs", motivo="hash difiere") is True)
+    check("tool en deriva no pineada", not MC.esta_pineada(m, "proveedor-docs", "search_docs"))
+    # re-pinear desde deriva
+    check("re-pinear desde deriva ok", MC.pinear_tool(m, "proveedor-docs", "search_docs", SCHEMA,
+                                                      descripcion="busca docs", autor_humano="humano") is True)
+    check("tool re-pineada", MC.esta_pineada(m, "proveedor-docs", "search_docs"))
+    check("revocar tool ok", MC.revocar_tool(m, "proveedor-docs", "search_docs", "humano", "off") is True)
+    check("tool revocada no pineada", not MC.esta_pineada(m, "proveedor-docs", "search_docs"))
+
+
+def test_snapshot_solo_pineado():
+    m = nuevo()
+    # registrar una segunda tool SIN pinear
+    MC.registrar_tool(m, "proveedor-docs", "secret_tool", SCHEMA, session_id="op")
+    snap = MC.snapshot_pineado(m)
+    check("snapshot: server pineado presente", "proveedor-docs" in snap["servers"])
+    check("snapshot: tools vacías (nada pineado aún)", snap["tools"] == {})
+    MC.pinear_tool(m, "proveedor-docs", "search_docs", SCHEMA, descripcion="busca docs", autor_humano="humano")
+    snap = MC.snapshot_pineado(m)
+    check("snapshot: tool pineada presente", "search_docs" in snap["tools"].get("proveedor-docs", {}))
+    check("snapshot: tool NO pineada ausente", "secret_tool" not in snap["tools"].get("proveedor-docs", {}))
+
+
+def test_validaciones():
+    m = HCMAMemoriaSQLite(":memory:")
+    for bad_sid in ["Proveedor", "proveedor:443", "proveedor@x", ""]:
+        try:
+            MC.descubrir_server(m, bad_sid, session_id="op")
+            check("rechaza server_id inválido %r" % bad_sid, False)
+        except ValueError:
+            check("rechaza server_id inválido %r" % bad_sid, True)
+    MC.descubrir_server(m, "ok", session_id="op")
+    try:
+        MC.registrar_tool(m, "ok", "bad tool", SCHEMA, session_id="op")
+        check("rechaza tool con espacio", False)
+    except ValueError:
+        check("rechaza tool con espacio", True)
+    try:
+        MC.registrar_tool(m, "ok", "t", SCHEMA, riesgo=9, session_id="op")
+        check("rechaza riesgo 9", False)
+    except ValueError:
+        check("rechaza riesgo 9", True)
+    try:
+        MC.registrar_tool(m, "ok", "t", "no-dict", session_id="op")
+        check("rechaza input_schema no-dict", False)
+    except ValueError:
+        check("rechaza input_schema no-dict", True)
+
+
+if __name__ == "__main__":
+    test_server_lifecycle()
+    test_tool_lifecycle_y_hash()
+    test_snapshot_solo_pineado()
+    test_validaciones()
+    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    sys.exit(1 if FAIL else 0)

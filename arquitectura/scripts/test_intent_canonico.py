@@ -151,6 +151,33 @@ def test_mcp_valido_y_rechazo():
         check("mcp rechaza hash_schema sin sha256:", True)
 
 
+def test_mcp_endurecido():
+    """(Fable M0) server_id/tool/hash_schema con allowlist POSITIVA (no denylist)."""
+    malos = [
+        dict(MCP_OK, server_id="Proveedor-Docs"),       # mayúsculas
+        dict(MCP_OK, server_id="proveedor:8080"),       # metadato de red
+        dict(MCP_OK, server_id="proveedor@host"),       # userinfo
+        dict(MCP_OK, server_id="proveedor docs"),       # espacio
+        dict(MCP_OK, server_id=""),                     # vacío
+        dict(MCP_OK, server_id="x" * 65),               # excede longitud
+        dict(MCP_OK, tool="search docs"),               # espacio
+        dict(MCP_OK, tool="search/docs"),               # '/' metadato
+        dict(MCP_OK, tool=""),                          # vacío
+        dict(MCP_OK, hash_schema="sha256:" + "g" * 64), # hex inválido
+        dict(MCP_OK, hash_schema="sha256:" + "a" * 63), # largo incorrecto
+        dict(MCP_OK, hash_schema="sha256:" + "A" * 64), # mayúsculas en hex
+        dict(MCP_OK, hash_schema="0" * 64),             # sin prefijo
+    ]
+    for mal in malos:
+        try:
+            IC.validar_mcp(mal)
+            check(f"mcp endurecido rechaza {mal.get('server_id', mal.get('tool', mal.get('hash_schema')))!r}", False)
+        except IC.IntentInvalido:
+            check(f"mcp endurecido rechaza {mal.get('server_id', mal.get('tool', mal.get('hash_schema')))!r}", True)
+    r = IC.validar_mcp(MCP_OK)
+    check("mcp endurecido: legítimo sigue ok", r["hash_schema"] == MCP_OK["hash_schema"])
+
+
 if __name__ == "__main__":
     test_http_valido()
     test_rechaza_campo_descriptivo()
@@ -162,5 +189,6 @@ if __name__ == "__main__":
     test_riesgo_no_bajable()
     test_path_y_clave_estrictos()
     test_mcp_valido_y_rechazo()
+    test_mcp_endurecido()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

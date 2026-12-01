@@ -57,6 +57,13 @@ class IntentInvalido(ValueError):
 _PATH_RE = re.compile(r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$")
 _CLAVE_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
 
+# (MCP, Fable M0) IDs del catálogo gobernado: allowlist POSITIVA (no denylist). server_id y tool
+# son IDs catalogados, no URLs ni metadatos de red. hash_schema es el digest del schema PINEADO
+# (sha256:<64 hex>), no un prefijo suelto. Longitudes acotadas contra abuso de tamaño.
+_MCP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_MCP_TOOL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
+_MCP_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+
 
 def _validar_path(path):
     if not isinstance(path, str) or not path.startswith("/"):
@@ -198,17 +205,14 @@ def validar_mcp(intent):
     tool = intent.get("tool")
     hash_schema = intent.get("hash_schema")
     args = intent.get("args")
-    if not isinstance(server_id, str) or not server_id:
-        raise IntentInvalido("server_id vacío")
-    if not isinstance(tool, str) or not tool:
-        raise IntentInvalido("tool vacía")
-    if not isinstance(hash_schema, str) or not hash_schema.startswith("sha256:"):
-        raise IntentInvalido("hash_schema debe ser sha256:<hex>")
+    if not isinstance(server_id, str) or not _MCP_ID_RE.match(server_id):
+        raise IntentInvalido("server_id inválido (allowlist [a-z0-9][a-z0-9_-]{0,63})")
+    if not isinstance(tool, str) or not _MCP_TOOL_RE.match(tool):
+        raise IntentInvalido("tool inválida (allowlist [a-z0-9][a-z0-9._-]{0,127})")
+    if not isinstance(hash_schema, str) or not _MCP_HASH_RE.match(hash_schema):
+        raise IntentInvalido("hash_schema debe ser sha256:<64 hex> (digest del schema pineado)")
     if not isinstance(args, dict):
         raise IntentInvalido("args debe ser dict completo (sin resúmenes)")
-    # server_id/tool cannot contain network metadata (they are cataloged IDs, not URLs).
-    if any(ch in server_id for ch in ":/@ ") or any(ch in tool for ch in ":/@ "):
-        raise IntentInvalido("server_id/tool con caracteres de red no permitidos")
     return {
         "schema": SCHEMA_V1,
         "tipo": "mcp",
