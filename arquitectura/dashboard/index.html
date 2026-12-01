@@ -184,6 +184,12 @@
     <div id="errores_wrap"><span class="muted">sin errores registrados</span></div>
   </div>
 
+  <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
+    <h2>Servicios HCMA</h2>
+    <div id="servicios_wrap"><span class="muted">cargando…</span></div>
+    <div id="servicios_hint" class="muted" style="margin-top:6px;font-size:11px"></div>
+  </div>
+
   <div class="panel tabpane" data-tab="seguridad" style="margin-bottom:14px">
     <h2 data-i18n="observabilidad">Observabilidad de enforcement (P0)</h2>
     <div id="obs_enforcement"><span class="muted" data-i18n="cargando">cargando…</span></div>
@@ -3593,6 +3599,66 @@ async function loadSistema(){
   finally { SIS_BUSY = false; }
 }
 
+function fmtUptime(sec){
+  if(sec==null) return '';
+  const d = Math.floor(sec/86400), h = Math.floor(sec%86400/3600), m = Math.floor(sec%3600/60);
+  if(d>0) return d+'d '+h+'h';
+  if(h>0) return h+'h '+m+'m';
+  return m+'m';
+}
+
+async function loadServicios(){
+  try {
+    const r = await fetch('/api/servicios').then(x=>x.json());
+    const sv = r.servicios || [];
+    if(!sv.length){ $('servicios_wrap').innerHTML = '<span class="muted">sin servicios</span>'; return; }
+    $('servicios_wrap').innerHTML = sv.map(s=>{
+      const badge = s.active ? '<span class="badge b-ok">activo</span>'
+                    : (s.sub==='failed' ? '<span class="badge b-bad">falló</span>'
+                       : '<span class="badge b-warn">'+esc(s.sub||'inactivo')+'</span>');
+      const unhealthy = (s.result && s.result!=='success') || (s.exit_status!=null && s.exit_status!==0) || s.restarts>0;
+      const detail = [
+        unhealthy ? ('result='+esc(s.result)) : null,
+        (s.exit_status!=null && s.exit_status!==0) ? ('exit='+s.exit_status) : null,
+        s.restarts>0 ? ('reinicios='+s.restarts) : null,
+        s.cpu_pct!=null ? ('cpu '+s.cpu_pct+'%') : null,
+        'mem '+s.mem_mb+' MB (pico '+s.mem_peak_mb+' MB)',
+        s.uptime_s!=null ? ('up '+fmtUptime(s.uptime_s)) : null
+      ].filter(Boolean).join(' · ');
+      const journal = (s.journal && s.journal.length)
+        ? '<div class="muted" style="font-size:11px;margin:4px 0 2px;white-space:pre-wrap">'+esc(s.journal.slice(-6).join('\n'))+'</div>'
+        : '';
+      let btns = '';
+      if(isAdmin()){
+        if(s.servicio==='hcma-dashboard'){
+          btns = '<button onclick="restartDashboard()">relanzar</button>';
+        } else {
+          btns = '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;restart&quot;)">relanzar</button>';
+          btns += s.active
+            ? '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;stop&quot;)">detener</button>'
+            : '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;start&quot;)">arrancar</button>';
+        }
+      }
+      return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">'
+        + '<div style="min-width:150px"><b>'+esc(s.servicio)+'</b></div>'
+        + '<div>'+badge+'</div>'
+        + '<div class="muted" style="flex:1;font-size:12px">'+detail+'</div>'
+        + '<div style="display:flex;gap:6px">'+btns+'</div>'
+        + '</div>' + journal;
+    }).join('');
+    $('servicios_hint').textContent = r.journal_legible ? '' : 'journal del sistema no legible para este proceso: se muestra código de salida, no el traceback.';
+  } catch(e){ $('servicios_wrap').innerHTML = '<span class="muted">no disponible</span>'; }
+}
+
+async function accionServicio(servicio, accion){
+  if(!confirm('¿'+accion+' '+servicio+'?')) return;
+  try {
+    const r = await fetch('/api/servicio/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({servicio, accion})}).then(x=>x.json());
+    if(r.ok){ toast(servicio+': '+(r.detalle||'ok')); setTimeout(loadServicios, 800); }
+    else toast(servicio+': '+(r.error||'error'));
+  } catch(e){ toast('error al controlar '+servicio); }
+}
+
 async function loadOverview(){
   const r = await fetch('/api/overview').then(x=>x.json());
   const tel = r.telemetry || {}, m = r.memory || {};
@@ -4644,7 +4710,7 @@ async function refresh(){
     if(!me.ok){ showLogin(); return; }
     ME = me.user;
   } catch(e){ return; }
-  await Promise.all([loadComponents(), loadObservabilidad(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidentes(), loadHerramientas(), loadAcciones(), loadMemoriaTimeline(), loadSocMemoria(), cargarRevocaciones(), loadDocumentos()]);
+  await Promise.all([loadComponents(), loadObservabilidad(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidentes(), loadHerramientas(), loadAcciones(), loadMemoriaTimeline(), loadSocMemoria(), cargarRevocaciones(), loadDocumentos(), loadServicios()]);
 }
 
 $('mem_q').addEventListener('input', ()=>loadMemory());

@@ -1,0 +1,32 @@
+#!/bin/bash
+# hcma-ctl — control de ciclo de vida de servicios HCMA (allowlist cerrado).
+#
+# Lo invoca el dashboard vía: sudo -n /usr/local/sbin/hcma-ctl <restart|start|stop> <servicio>.
+# Defensa en profundidad: valida acción y servicio ANTES de llamar a systemctl. El endpoint
+# /api/servicio/accion ya valida lo mismo (nunca se lanza systemctl arbitrario desde el dashboard).
+#
+# Instalación (root):
+#   install -o root -g root -m 0750 arquitectura/deploy/hcma-ctl /usr/local/sbin/hcma-ctl
+#   visudo -c -f arquitectura/deploy/sudoers.hcma-dashboard
+#   install -o root -g root -m 0440 arquitectura/deploy/sudoers.hcma-dashboard /etc/sudoers.d/hcma-dashboard
+set -euo pipefail
+
+ACCION="${1:-}"
+SERVICIO="${2:-}"
+
+case "$ACCION" in
+  restart|start|stop) ;;
+  *) echo "acción inválida: '$ACCION' (uso: hcma-ctl <restart|start|stop> <servicio>)" >&2; exit 2 ;;
+esac
+
+case "$SERVICIO" in
+  hcma-monitor|hcma-proxy|hcma-firecracker|hcma-px-motor|hcma-audit-watcher) ;;
+  *) echo "servicio no permitido: '$SERVICIO'" >&2; exit 2 ;;
+esac
+
+# El dashboard se auto-reinicia por /api/restart; nunca se controla desde acá.
+if [ "$SERVICIO" = "hcma-dashboard" ]; then
+  echo "hcma-dashboard se controla vía /api/restart, no desde acá" >&2; exit 2
+fi
+
+exec systemctl "$ACCION" "$SERVICIO.service"

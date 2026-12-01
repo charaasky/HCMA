@@ -51,6 +51,7 @@ import auth  # noqa: E402
 import llm_config  # noqa: E402
 import llm_gateway  # noqa: E402
 import observabilidad  # noqa: E402
+import servicios_hcma  # noqa: E402
 
 PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
 TELEMETRY_DB = os.environ.get("HCMA_DASH_TELEMETRY_DB", os.path.join(HERE, "telemetry.db"))
@@ -1625,6 +1626,21 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {"ok": True,
                                 "detalle": "reiniciando dashboard (logueate de nuevo en ~5s)"})
 
+    def _servicio_accion(self):
+        """Controla el ciclo de vida de un servicio HCMA (relanzar/matar).
+
+        Admin-only. La mutación va por un helper privilegiado con allowlist cerrado
+        (sudo NOPASSWD + /usr/local/sbin/hcma-ctl); sin él, falla cerrado."""
+        body = self._read_json()
+        servicio = (body.get("servicio") or "").strip()
+        accion = (body.get("accion") or "").strip()
+        if not servicio or not accion:
+            return self._send(400, {"ok": False, "error": "servicio y accion requeridos"})
+        actor = self._user.get("username") if self._user else "?"
+        print(f"[servicio] {actor} -> {accion} {servicio}", flush=True)
+        r = servicios_hcma.accion_servicio(servicio, accion)
+        return self._send(200 if r.get("ok") else 502, r)
+
     def _gateway_authorized(self):
         """OpenAI-compatible gateway auth: Authorization: Bearer <gateway_key>.
 
@@ -1869,6 +1885,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _sistema())
         if path == "/api/errores":
             return self._send(200, {"errores": observabilidad.leer_errores(ERROR_LEDGER)})
+        if path == "/api/servicios":
+            return self._send(200, servicios_hcma.estado_servicios())
         if path == "/api/observabilidad":
             return self._send(200, _observabilidad())
         if path == "/api/reconciliacion":
@@ -1952,6 +1970,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             return self._restart()
+        if path == "/api/servicio/accion":
+            if not self._require_admin():
+                return
+            return self._servicio_accion()
         if path in ("/api/users", "/api/users/update", "/api/users/delete",
                     "/api/users/reset_password", "/api/users/reset_totp"):
             if not self._require_admin():

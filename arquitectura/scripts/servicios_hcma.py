@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""Estado read-only de los servicios HCMA (systemd) + control de ciclo de vida.
+
+Dos responsabilidades separadas y con privilegios distintos:
+
+1. `estado_servicios()` — READ-ONLY, sin root. Responde tres preguntas sin abrir
+   shell:
+     - "¿está vivo?"            -> ActiveState / SubState / Result / NRestarts
+     - "¿por qué falló?"        -> ExecMainStatus (código de salida) + Result
+     - "¿está trabajando o quieto?" -> CPU% sobre la última ventana de sampleo
+       (delta de CPUUsageNSec) + memoria actual/pico (crecimiento => posible fuga).
+   Usa `systemctl show` (legible por cualquier usuario) y NO requiere sudo.
+
+   El journal del sistema (el texto del traceback) NO es legible sin el grupo
+   `systemd-journal`/`adm`. Si no se puede leer, se declara `journal_legible=False`
+   en vez de inventar errores. Solo se intenta leer el journal de servicios NO
+   sanos (Result != success, inactivos o con reinicios), para no pagar el costo
+   en los sanos.
+
+2. `accion_servicio(servicio, accion)` — ÚNICA entrada con efecto. Delega en
+   `/usr/local/sbin/hcma-ctl` vía `sudo -n` (NOPASSWD con allowlist cerrado).
+   El allowlist se valida AQUÍ también (defensa en profundidad): nunca se lanza
+   `systemctl` arbitrario desde el dashboard. Sin el helper instalado, falla
+   cerrado con mensaje claro.
+
+`estado_servicios` nunca lanza (fail-open: observar no puede romper lo observado).
+`accion_servicio` devuelve un dict {ok, error|detalle} y nunca lanza.
+"""
+import os
+import subprocess
+import threading
+import time
+
+SERVICIOS = [
+    "hcma-monitor",
+    "hcma-proxy",
+    "hcma-firecracker",
+    "hcma-px-motor",
+    "hcma-audit-watcher",
+    "hcma-dashboard",
+]
+
+# Servicios cuyo ciclo de vida el dashboard puede controlar (excluye el dashboard,
+# que ya tiene su propio /api/restart de auto-reinicio).
+SERVICIOS_CONTROLABLES = [
+    "hcma-monitor",
+    "hcma-proxy",
+    "hcma-firecracker",
+    "hcma-px-motor",
+    "hcma-audit-watcher",
+]
+ACCIONES = {"restart", "start", "stop"}
+
+_PROPS = [
+    "ActiveState", "SubState", "Result", "ExecMainStatus", "NRestarts",
+    "ActiveEnterTimestamp", "MainPID", "MemoryCurrent", "MemoryPeak",
+    "CPUUsageNSec", "WatchdogUSec", "UnitFileState", "LoadState",
+]
+
+# Cache del CPU% (delta entre dos muestras). Protegido: el dashboard es
+# ThreadingHTTPServer, así que /api/servicios puede correr en paralelo.
+_CPU_CACHE = {}
+_CPU_LOCK = threading.Lock()
+
+
+def _show(svc):
+    """systemctl show de un servicio -> dict de propiedades. {} si falla."""
+    try:
+        r = subprocess.run(
+            ["systemctl", "show", svc, "--property=" + ",".join(_PROPS)],
+            capture_output=True, text=True, timeout=5)
+    except Exception:
+        return {}
+    if r.returncode != 0:
+        return {}
+    out = {}
+    for line in r.stdout.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            out[k] = v
+    return out
+
+
+def _to_int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _cpu_delta_pct(svc, cpu_ns):
+    """CPU% sobre la ventana entre dos muestras. None en la primera muestra o tras reinicio."""
+    now = time.monotonic()
+    with _CPU_LOCK:
+        prev = _CPU_CACHE.get(svc)
+        if prev is None:
+            _CPU_CACHE[svc] = (now, cpu_ns)
+            return None
+        p_now, p_ns = prev
+        _CPU_CACHE[svc] = (now, cpu_ns)
+        dt = now - p_now
+        if dt <= 0:
+            return None
+        if cpu_ns < p_ns:  # reinicio del servicio: CPUUsageNSec se reinició
+            return None
+        return round(max(0.0, (cpu_ns - p_ns) / 1e9 / dt * 100.0), 2)
+
+
+def _puede_leer_journal():
+    """¿Este proceso puede leer el journal del sistema (otros usuarios)?"""
+    try:
+        import grp
+        want = {g.gr_gid for g in (grp.getgrnam("systemd-journal"), grp.getgrnam("adm"))
+                if g is not None}
+        return bool(want & set(os.getgroups()))
+    except Exception:
+        return False
+
+
+def _journal_errores(svc, limit=20):
+    """Últimas líneas de error del journal de un servicio, o [] si no se puede leer."""
+    if not _puede_leer_journal():
+        return []
+    try:
+        r = subprocess.run(
+            ["journalctl", "-u", svc, "-p", "err", "-n", str(limit),
+             "--no-pager", "-o", "short"],
+            capture_output=True, text=True, timeout=5)
+    except Exception:
+        return []
+    if r.returncode != 0:
+        return []
+    return [l for l in r.stdout.splitlines() if l.strip()]
+
+
+def _parse_active_since(ts):
+    """'Thu 2026-11-26 18:25:10 -03' -> epoch; None si no se puede parsear."""
+    if not ts or ts == "n/a":
+        return None
+    try:
+        from email.utils import parsedate_to_datetime
+        return parsedate_to_datetime(ts).timestamp()
+    except Exception:
+        return None
+
+
+def estado_servicios():
+    """Estado read-only de todos los servicios HCMA. Nunca lanza."""
+    servicios = []
+    journal_legible = _puede_leer_journal()
+    for svc in SERVICIOS:
+        s = _show(svc)
+        active = s.get("ActiveState") == "active"
+        sub = s.get("SubState") or s.get("ActiveState") or "?"
+        result = s.get("Result") or "?"
+        exit_status = _to_int(s.get("ExecMainStatus"))
+        restarts = _to_int(s.get("NRestarts")) or 0
+        cpu_ns = _to_int(s.get("CPUUsageNSec")) or 0
+        mem_mb = round((_to_int(s.get("MemoryCurrent")) or 0) / 1024 / 1024, 1)
+        mem_peak_mb = round((_to_int(s.get("MemoryPeak")) or 0) / 1024 / 1024, 1)
+        active_since = _parse_active_since(s.get("ActiveEnterTimestamp"))
+        uptime_s = None
+        if active_since is not None:
+            uptime_s = max(0, int(time.time() - active_since))
+        sano = active and result == "success" and restarts == 0
+        journal = []
+        if not sano:
+            journal = _journal_errores(svc)
+        servicios.append({
+            "servicio": svc,
+            "active": active,
+            "sub": sub,
+            "result": result,
+            "exit_status": exit_status,
+            "restarts": restarts,
+            "active_since": s.get("ActiveEnterTimestamp"),
+            "uptime_s": uptime_s,
+            "main_pid": _to_int(s.get("MainPID")),
+            "mem_mb": mem_mb,
+            "mem_peak_mb": mem_peak_mb,
+            "cpu_pct": _cpu_delta_pct(svc, cpu_ns),
+            "watchdog": (_to_int(s.get("WatchdogUSec")) or 0) > 0,
+            "unit_state": s.get("UnitFileState") or s.get("LoadState"),
+            "journal": journal,
+        })
+    return {"servicios": servicios, "journal_legible": journal_legible}
+
+
+def accion_servicio(servicio, accion):
+    """Relanza/mata un servicio HCMA vía helper privilegiado (allowlist cerrado).
+
+    Devuelve {ok: bool, error|detalle: str}. Nunca lanza. Falla cerrado si el
+    helper o el sudoers no están instalados.
+    """
+    if accion not in ACCIONES:
+        return {"ok": False, "error": f"acción inválida: {accion}"}
+    if servicio not in SERVICIOS_CONTROLABLES:
+        return {"ok": False, "error": f"servicio no controlable: {servicio}"}
+    helper = "/usr/local/sbin/hcma-ctl"
+    if not os.path.exists(helper):
+        return {"ok": False, "error":
+                "control de servicios no instalado: falta /usr/local/sbin/hcma-ctl "
+                "(ver arquitectura/deploy/)"}
+    try:
+        r = subprocess.run(
+            ["sudo", "-n", helper, accion, servicio],
+            capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "timeout al controlar el servicio"}
+    except Exception as e:
+        return {"ok": False, "error": f"no se pudo ejecutar sudo: {e}"}
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout or f"exit {r.returncode}").strip()[:500]
+        return {"ok": False, "error": msg}
+    return {"ok": True, "detalle": (r.stdout or "ok").strip()[:500]}
