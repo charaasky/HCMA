@@ -170,6 +170,13 @@
   <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
     <h2>Sistema (recursos)</h2>
     <div id="sistema_wrap"><span class="muted">cargando…</span></div>
+    <div style="display:flex;gap:8px;margin:10px 0 4px">
+      <button onclick="setSistemaVentana('1s')">1s</button>
+      <button onclick="setSistemaVentana('1m')">1m</button>
+      <button onclick="setSistemaVentana('1h')">1h</button>
+      <span class="muted" style="align-self:center;font-size:11px">mem / swap / load / cpu</span>
+    </div>
+    <div style="height:220px"><canvas id="c_recursos"></canvas></div>
   </div>
 
   <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
@@ -2611,6 +2618,7 @@ function switchTab(name){
 /* ── session state / RBAC ──────────────────────────────────────────── */
 let ME = null;
 let TIMER = null;
+let SIS_TIMER = null;
 let PENDING_USER = null;
 const canAct = () => !!ME && ME.role !== 'visor';
 const isAdmin = () => !!ME && ME.role === 'admin';
@@ -2622,6 +2630,19 @@ function line(id, labels, data, color){
     data:{labels, datasets:[{data, borderColor:color, backgroundColor:color+'22', fill:true, tension:.25, pointRadius:0}]},
     options:{plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#8b93a5',maxTicksLimit:8}},
       y:{ticks:{color:'#8b93a5'}}}}});
+}
+function multiLine(id, labels, series){
+  const el=$(id); if(!el) return;
+  if(charts[id]) charts[id].destroy();
+  const col = {mem:'#4c8dff', swap:'#e5534b', load:'#e0a83c', cpu:'#2fbf71'};
+  const datasets = Object.keys(series).map(k => ({
+    label:k, data:series[k], borderColor:col[k], backgroundColor:col[k]+'22',
+    fill:false, tension:.25, pointRadius:0
+  }));
+  charts[id] = new Chart(el, { type:'line',
+    data:{labels, datasets},
+    options:{plugins:{legend:{display:true, labels:{color:'#8b93a5'}}},
+      scales:{x:{ticks:{color:'#8b93a5',maxTicksLimit:8}}, y:{ticks:{color:'#8b93a5'}}}}});
 }
 function bar(id, labels, data, color){ 
   const el=$(id); if(!el) return;
@@ -3021,8 +3042,10 @@ function startApp(user){
   if(ACTIVE_TAB === 'admin' && !isAdmin()) ACTIVE_TAB = 'resumen';
   switchTab(ACTIVE_TAB);
   refresh();
+  loadSistema();
   loadInventario();
   if(!TIMER){ TIMER = setInterval(refresh, 8000); }
+  if(!SIS_TIMER){ SIS_TIMER = setInterval(loadSistema, 2000); }
 }
 
 async function loginStep(){
@@ -3528,6 +3551,24 @@ async function loadComponents(){
     $('comp_cards').innerHTML = cards.map(c=>`<div class="card"><div class="k">${c[0]}</div>
       <div class="v" style="font-size:15px">${c[1]}</div><div class="s">${c[2]}</div></div>`).join('');
   } catch(e) { $('comp_cards').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+}
+
+let SIS_VENTANA = '1m';
+function setSistemaVentana(v){ SIS_VENTANA = v; loadSistema(); }
+async function loadSistema(){
+  try {
+    const r = await fetch('/api/sistema').then(x=>x.json());
+    const s = r['serie_'+SIS_VENTANA] || [];
+    const labels = s.map(p=>{
+      const d = new Date((p.t||0)*1000).toISOString();
+      if(SIS_VENTANA==='1s') return d.slice(14,19);
+      if(SIS_VENTANA==='1m') return d.slice(11,16);
+      return d.slice(11,13)+':00';
+    });
+    multiLine('c_recursos', labels, {
+      mem: s.map(p=>p.mem), swap: s.map(p=>p.swap), load: s.map(p=>p.load), cpu: s.map(p=>p.cpu)
+    });
+  } catch(e){}
 }
 
 async function loadOverview(){

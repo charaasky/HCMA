@@ -31,6 +31,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import threading
+from collections import deque
+import psutil
 import ipaddress
 import socket
 import urllib.request
@@ -367,7 +370,74 @@ def _sistema():
         "cpu_pct": psutil.cpu_percent(interval=0.1),
         "disco": disco,
         "procesos": procs,
+        "serie_1s": _serie_recursos("1s"),
+        "serie_1m": _serie_recursos("1m"),
+        "serie_1h": _serie_recursos("1h"),
     }
+
+
+# ── Colector de recursos en background (series temporales) ───────────────────
+RECURSOS = deque(maxlen=86400)   # hasta 24h a 1s
+_CPU_PREV = None
+
+
+def _cpu_delta():
+    """CPU% por delta de cpu_times (sin interferir con cpu_percent de _sistema)."""
+    global _CPU_PREV
+    cur = psutil.cpu_times()
+    prev = _CPU_PREV
+    _CPU_PREV = cur
+    if prev is None:
+        return 0.0
+    d_total = sum(cur) - sum(prev)
+    d_idle = cur.idle - prev.idle
+    return 100.0 * (1.0 - d_idle / d_total) if d_total > 0 else 0.0
+
+
+def _muestra_recursos():
+    vm = psutil.virtual_memory()
+    sw = psutil.swap_memory()
+    try:
+        load = os.getloadavg()[0]
+    except Exception:
+        load = 0.0
+    RECURSOS.append((time.time(), vm.percent, sw.percent, load, _cpu_delta()))
+
+
+def _hilo_recursos():
+    while True:
+        try:
+            _muestra_recursos()
+        except Exception:
+            pass
+        time.sleep(1.0)
+
+
+def _serie_recursos(resolucion):
+    """Serie temporal de recursos, downsampled.
+
+    '1s' -> últimos 60s (crudo); '1m' -> últimos 60m (media/min); '1h' -> últimas 24h (media/h).
+    """
+    puntos = list(RECURSOS)
+    if resolucion == "1s":
+        return [{"t": t, "mem": m, "swap": s, "load": l, "cpu": c}
+                for (t, m, s, l, c) in puntos[-60:]]
+    ventana = 60 if resolucion == "1m" else 3600
+    limite = 60 if resolucion == "1m" else 24
+    buckets = {}
+    for (t, m, s, l, c) in puntos:
+        b = int(t // ventana)
+        buckets.setdefault(b, []).append((m, s, l, c))
+    out = []
+    for b in sorted(buckets)[-limite:]:
+        vals = buckets[b]
+        n = len(vals)
+        out.append({"t": b * ventana,
+                    "mem": sum(v[0] for v in vals) / n,
+                    "swap": sum(v[1] for v in vals) / n,
+                    "load": sum(v[2] for v in vals) / n,
+                    "cpu": sum(v[3] for v in vals) / n})
+    return out
 
 
 def _procedencia_commit():
@@ -2078,6 +2148,7 @@ def main():
             print(f"🔐 admin inicial creado: '{admin}' (contraseña por HCMA_DASH_ADMIN_PASSWORD)")
     ctx = _ssl_context()
     TLS = ctx is not None
+    threading.Thread(target=_hilo_recursos, daemon=True).start()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     if ctx:
         srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
