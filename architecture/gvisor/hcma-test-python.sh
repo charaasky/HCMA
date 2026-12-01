@@ -1,7 +1,7 @@
 #!/bin/sh
-# prueba_python.sh — verifica python3+numpy+scipy+sympy dentro del sandbox.
+# hcma-test-python.sh — checks python3+numpy+scipy+sympy inside the sandbox.
 
-echo "=== python3 + numpy + scipy + sympy en sandbox ==="
+echo "=== python3 + numpy + scipy + sympy in sandbox ==="
 cd /tmp
 python3 -c "
 import sys, numpy, scipy, sympy
@@ -9,11 +9,11 @@ print('python', sys.version.split()[0])
 print('numpy', numpy.__version__)
 print('scipy', scipy.__version__)
 print('sympy', sympy.__version__)
-# smoke: cálculo real que usa numpy (lo que usa simulador.py)
+# smoke test: actual numpy calculation (used by simulador.py)
 import numpy as np
 a = np.array([1.0, 2.0, 3.0])
 print('numpy mean:', a.mean())
-# sympy: integral simbólica (lo que usa el dominio de fórmulas)
+# sympy: symbolic integral (used by the formula domain)
 x = sympy.symbols('x')
 print('sympy integral x^2 =', sympy.integrate(x**2, x))
 print('PYTHON_OK')

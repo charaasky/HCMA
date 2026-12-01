@@ -292,13 +292,13 @@ def resolve_skill(query):
 
     Returns the router output: ("usar", skill_id, nivel) | ("sugerir", skill_id, nivel) |
     ("crear", contexto, razon) | ("abstener", razon[, top]), or None if there is no memory/router.
-    Injects the semantic index (indice_skills) for top-k retrieval (layer 3)."""
+    Injects the semantic index (skill_index) for top-k retrieval (layer 3)."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return None
     try:
         from memoria_sqlite import HCMAMemoriaSQLite
         import router_skills as RS
-        import indice_skills as IDX
+        import skill_index as IDX
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return None

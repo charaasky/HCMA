@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
 import router_skills as RS  # noqa: E402
-import indice_skills as IDX  # noqa: E402
+import skill_index as IDX  # noqa: E402
 
 # Canonical skills (cards) used for calibration.
 CARDS = {

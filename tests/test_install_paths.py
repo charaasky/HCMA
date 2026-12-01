@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class InstallPathTest(unittest.TestCase):
     def test_repository_script_references_exist(self):
         sources = ('architecture/hcma-install.sh', 'architecture/setup/hcma-setup.sh',
-                   'architecture/vm/provision.sh')
+                   'architecture/vm/hcma-vm-provision.sh')
         pattern = re.compile(r'architecture/(?:setup/)?hcma-[\w-]+\.sh')
         for source in sources:
             text = (ROOT / source).read_text(encoding='utf-8')
@@ -27,6 +27,14 @@ class InstallPathTest(unittest.TestCase):
             with self.subTest(target=name):
                 self.assertIn(name, text)
                 self.assertTrue((ROOT / name).is_file())
+
+    def test_vm_harness_provisions_the_renamed_script(self):
+        vm = ROOT / 'architecture/vm'
+        runner = (vm / 'hcma-vm-test.sh').read_text(encoding='utf-8')
+        self.assertIn('"$HERE/hcma-vm-provision.sh" ubuntu@localhost:/tmp/hcma-vm-provision.sh', runner)
+        self.assertIn("'bash /tmp/hcma-vm-provision.sh'", runner)
+        self.assertTrue((vm / 'hcma-vm-provision.sh').is_file())
+        self.assertTrue((vm / 'hcma-vm-teardown.sh').is_file())
 
 
 if __name__ == '__main__':

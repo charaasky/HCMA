@@ -3715,7 +3715,7 @@ async function loadEgreso(){
     const r = await fetch('/api/egreso?ventana='+EGR_VENTANA).then(x=>x.json());
     EGR_DATA = r;
     const dm = r.daemon || {};
-    // alertas: 'direct' (bypass explícito) o daemon caído (el chat falla cerrado)
+    // alerts: 'direct' (explicit bypass) or daemon down (chat fails closed)
     let alerta = '';
     if(r.alerta === 'direct'){
       alerta = '<div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px">MODO DIRECT: el gateway sale a internet SIN pasar por hcma-llm-egress (HCMA_LLM_EGRESS_MODE=direct en /etc/hcma/dash.env). Cada llamada queda marcada via=direct.</div>';

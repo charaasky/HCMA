@@ -1,30 +1,30 @@
-# hcma-dashboard.service — Dashboard de observabilidad/auditoría HCMA (READ-ONLY + acciones humanas).
+# hcma-dashboard.service — HCMA observability/audit dashboard (READ-ONLY + human actions).
 #
-# PRODUCCIÓN:
-#   - Lee la memoria REAL del monitor (/var/lib/hcma-monitor/store/memoria.db) en modo read-only
-#     (memoria_sqlite read_only=True). El dashboard NUNCA escribe el store.
-#   - El botón "Rehabilitar" envía el flujo humano (revisar→parchear→rehabilitar) al MONITOR por
-#     socket (HCMA_MONITOR_SOCK), que es el ÚNICO escritor. No hay escritura directa desde el
+# PRODUCTION:
+#   - Reads the monitor’s REAL memory (/var/lib/hcma-monitor/store/memoria.db) in read-only mode
+#     (memoria_sqlite read_only=True). The dashboard NEVER writes to the store.
+#   - The "Rehabilitate" button sends the human workflow (review→patch→rehabilitate) to the MONITOR via
+#     socket (HCMA_MONITOR_SOCK), the ONLY writer. There are no direct writes from the
 #     dashboard.
 #
-# REQUISITOS ROOT (ver PRODUCCION.md):
-#   1. Grupo hcma-audit con LECTURA sobre /var/lib/hcma-monitor/store (el store es 0700 de 999).
-#   2. charasky (o el usuario del dashboard) en hcma-audit (SupplementaryGroups).
-#   3. El socket del monitor accesible por hcma-audit (RuntimeDirectoryMode=0750 + socket 0660),
-#      para que el dashboard pueda reenviar las acciones humanas.
+# ROOT REQUIREMENTS (see PRODUCCION.md):
+#   1. hcma-audit group with READ access to /var/lib/hcma-monitor/store (store mode 0700, owner 999).
+#   2. charasky (or the dashboard user) in hcma-audit (SupplementaryGroups).
+#   3. The monitor socket accessible to hcma-audit (RuntimeDirectoryMode=0750 + socket 0660),
+#      so the dashboard can forward human actions.
 #
-# Sin esos permisos el dashboard arranca pero (a) no lee el store y (b) "Rehabilitar" devuelve
-# error de conexión (fail-closed), sin comprometer la seguridad.
+# Without those permissions the dashboard starts but (a) cannot read the store and (b) "Rehabilitate" returns
+# a connection error (fail-closed), without compromising security.
 
 [Unit]
-Description=HCMA dashboard (observabilidad, auditoría y acciones humanas)
+Description=HCMA dashboard (observability, audit, and human actions)
 After=hcma-monitor.service hcma-proxy.service
 
 [Service]
 Type=simple
 User=__HCMA_DASH_USER__
 Group=__HCMA_DASH_USER__
-# grupo de auditoría: lectura del store del monitor + conexión al socket de gobernanza
+# audit group: read access to the monitor store + connection to the governance socket
 SupplementaryGroups=hcma-audit
 WorkingDirectory=__HCMA_REPO__/architecture/dashboard
 
@@ -32,17 +32,17 @@ ExecStart=/usr/bin/python3 __HCMA_REPO__/architecture/dashboard/app.py
 
 EnvironmentFile=/etc/hcma/dash.env
 Environment=HCMA_DASH_TELEMETRY_DB=__HCMA_REPO__/architecture/dashboard/telemetry.db
-# PRODUCCIÓN: store real del monitor (read-only, vía grupo hcma-audit)
+# PRODUCTION: actual monitor store (read-only, via hcma-audit group)
 Environment=HCMA_DASH_MEMORY_DB=/var/lib/hcma-monitor/store/memoria.db
-# Socket de GOBERNANZA del monitor (separado del socket del agente; solo ops humanas)
+# Monitor GOVERNANCE socket (separate from the agent socket; human operations only)
 Environment=HCMA_MONITOR_SOCK=/run/hcma/gobernanza.sock
-# Ledgers de reconciliación (solo LECTURA, vía grupo hcma-audit)
+# Reconciliation ledgers (READ-ONLY, via hcma-audit group)
 Environment=HCMA_DASH_EJECUCION_LEDGER=/var/lib/hcma-proxy/ledger/ejecucion.log
 Environment=HCMA_DASH_AUTORIZACION_LEDGER=/var/lib/hcma-monitor/nonces.log
 
 NoNewPrivileges=yes
 
-# Disponibilidad: se reinicia solo si se cae (no es un componente fail-closed de seguridad).
+# Availability: restart only on failure (not a fail-closed security component).
 Restart=on-failure
 RestartSec=3
 

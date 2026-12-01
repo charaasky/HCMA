@@ -1001,7 +1001,7 @@ def chat_completions(body):
             # embeddings (the default is English only). Do NOT auto-create so as not to fragment the
             # skill.
             import slug_canon as _sc
-            import indice_skills as _IS
+            import skill_index as _IS
             if _sc.contiene_no_latino(q) and not _IS.es_modelo_multilingue():
                 hcma_skill["sin_multilingue"] = True
             else:
