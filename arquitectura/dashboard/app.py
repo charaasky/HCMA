@@ -247,7 +247,28 @@ def _cookie_header(token):
     return f"{COOKIE_NAME}=; {flags}; Max-Age=0"
 
 
-def _components():
+_TTL_CACHE = {}
+_TTL_LOCK = threading.Lock()
+
+
+def _ttl(key, ttl, fn):
+    """TTL cache: sirve el valor cacheado si no venció; si no, lo computa y cachea.
+
+    Para sacar I/O bloqueante (subprocess/psutil) del camino de request. El cómputo
+    corre fuera del lock: una doble-ejecución puntual en la ventana de vencimiento es
+    aceptable (no incorrecta) y evita retener el lock durante I/O lento."""
+    now = time.time()
+    with _TTL_LOCK:
+        ent = _TTL_CACHE.get(key)
+        if ent is not None and now - ent[0] < ttl:
+            return ent[1]
+    val = fn()
+    with _TTL_LOCK:
+        _TTL_CACHE[key] = (time.time(), val)
+    return val
+
+
+def _components_raw():
     """Health of the HCMA security components: monitor, proxy, gVisor, UID boundary, checkpoint, pin,
     egress gate and multi-agent. It is the 'health of everything' view the dashboard needs to audit the
     deployed system (not just telemetry/memory/skills)."""
@@ -328,14 +349,17 @@ def _components():
     return comps
 
 
+def _components():
+    return _ttl("components", 10.0, _components_raw)
+
+
 def _sistema():
     """Recursos del host: memoria, swap, loadavg, CPU, disco y RSS por proceso HCMA.
 
-    Para diagnosticar "se cuelga / agota recursos" sin shell: loadavg vs cores
-    (sobrecarga), memoria disponible, disco lleno y qué proceso crece en RSS.
-    cpu_percent usa un intervalo corto (0.1s) para dar un valor real, no el 0.0 del
-    primer sampleo de psutil.
-    """
+    Sin I/O bloqueante en el camino de request: la CPU% viene del colector de fondo
+    (_hilo_recursos, 1s) y el RSS por proceso de UN solo barrido cacheado. Antes,
+    cpu_percent(interval=0.1) dormía 100ms y process_iter corría 3 veces (~200ms)
+    por cada llamada (cada 2s)."""
     import psutil
     vm = psutil.virtual_memory()
     sw = psutil.swap_memory()
@@ -350,31 +374,41 @@ def _sistema():
             disco[mp] = {"total": d.total, "usado": d.used, "libre": d.free, "pct": d.percent}
         except Exception:
             disco[mp] = None
-    marcadores = {"hcma-monitor": "hcma_monitor_daemon", "hcma-proxy": "hcma_proxy_daemon", "dashboard": "dashboard/app.py"}
-    procs = {}
-    for nombre, mark in marcadores.items():
-        procs[nombre] = []
-        for p in psutil.process_iter(["pid", "cmdline", "memory_info"]):
-            try:
-                cl = " ".join(p.info.get("cmdline") or [])
-                if mark in cl:
-                    procs[nombre].append({"pid": p.info["pid"],
-                                           "rss": p.info["memory_info"].rss})
-            except Exception:
-                continue
     return {
         "memoria": {"total": vm.total, "usada": vm.used,
                     "disponible": vm.available, "pct": vm.percent},
         "swap": {"total": sw.total, "usada": sw.used, "pct": sw.percent},
         "load": load,
         "cores": psutil.cpu_count(),
-        "cpu_pct": psutil.cpu_percent(interval=0.1),
+        "cpu_pct": RECURSOS[-1][4] if RECURSOS else 0.0,
         "disco": disco,
-        "procesos": procs,
+        "procesos": _procesos_hcma(),
         "serie_1s": _serie_recursos("1s"),
         "serie_1m": _serie_recursos("1m"),
         "serie_1h": _serie_recursos("1h"),
     }
+
+
+def _procesos_hcma():
+    """RSS por proceso HCMA en UN solo barrido, cacheado (los PID/RSS no cambian cada request)."""
+    import psutil
+    def _scan():
+        marcadores = {"hcma-monitor": "hcma_monitor_daemon",
+                      "hcma-proxy": "hcma_proxy_daemon",
+                      "dashboard": "dashboard/app.py"}
+        procs = {nombre: [] for nombre in marcadores}
+        for p in psutil.process_iter(["pid", "cmdline", "memory_info"]):
+            try:
+                cl = " ".join(p.info.get("cmdline") or [])
+                for nombre, mark in marcadores.items():
+                    if mark in cl:
+                        procs[nombre].append({"pid": p.info["pid"],
+                                               "rss": p.info["memory_info"].rss})
+                        break
+            except Exception:
+                continue
+        return procs
+    return _ttl("procesos_hcma", 5.0, _scan)
 
 
 # ── Colector de recursos en background (series temporales) ───────────────────
@@ -414,7 +448,7 @@ def _hilo_recursos():
         time.sleep(1.0)
 
 
-def _serie_recursos(resolucion):
+def _serie_recursos_raw(resolucion):
     """Serie temporal de recursos, downsampled.
 
     '1s' -> últimos 60s (crudo); '1m' -> últimos 60m (media/min); '1h' -> últimas 24h (media/h).
@@ -439,6 +473,14 @@ def _serie_recursos(resolucion):
                     "load": sum(v[2] for v in vals) / n,
                     "cpu": sum(v[3] for v in vals) / n})
     return out
+
+
+def _serie_recursos(resolucion):
+    """Serie downsampled cacheada: 1m/1h solo se rebucketean cuando cruzan límite
+    de bucket (60s / 3600s), así que cachearlas evita re-barrer el deque completo
+    (hasta 86400 muestras) en cada request."""
+    ttl = {"1s": 1.0, "1m": 10.0, "1h": 60.0}.get(resolucion, 10.0)
+    return _ttl("serie_" + resolucion, ttl, lambda: _serie_recursos_raw(resolucion))
 
 
 def _procedencia_commit():

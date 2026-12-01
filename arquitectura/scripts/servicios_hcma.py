@@ -10,7 +10,7 @@ Dos responsabilidades separadas y con privilegios distintos:
      - "¿está vivo?"            -> ActiveState / SubState / Result / NRestarts
      - "¿por qué falló?"        -> ExecMainStatus (código de salida) + Result
      - "¿está trabajando o quieto?" -> CPU% sobre la última ventana de sampleo
-       (delta de CPUUsageNSec) + memoria actual/pico (crecimiento => posible fuga).
+       (delta de CPU por proceso, psutil) + memoria actual/pico (crecimiento => posible fuga).
    Usa `systemctl show` (legible por cualquier usuario) y NO requiere sudo.
 
    El journal del sistema (el texto del traceback) NO es legible sin el grupo
@@ -83,6 +83,24 @@ def _show(svc):
     return out
 
 
+_SHOW_CACHE = {}
+_SHOW_LOCK = threading.Lock()
+_SHOW_TTL = 15.0
+
+
+def _show_cached(svc):
+    """systemctl show cacheado (el estado no cambia cada request; TTL 15s)."""
+    now = time.monotonic()
+    with _SHOW_LOCK:
+        ent = _SHOW_CACHE.get(svc)
+        if ent is not None and now - ent[0] < _SHOW_TTL:
+            return ent[1]
+    s = _show(svc)
+    with _SHOW_LOCK:
+        _SHOW_CACHE[svc] = (now, s)
+    return s
+
+
 def _to_int(v):
     try:
         return int(v)
@@ -90,22 +108,27 @@ def _to_int(v):
         return None
 
 
-def _cpu_delta_pct(svc, cpu_ns):
-    """CPU% sobre la ventana entre dos muestras. None en la primera muestra o tras reinicio."""
+def _cpu_delta_pid(svc, pid):
+    """CPU% sobre la ventana entre dos muestras, vía psutil sobre el MainPID (fresco)."""
+    if not pid:
+        return None
+    try:
+        import psutil
+        t = psutil.Process(pid).cpu_times()
+        sec = t.user + t.system
+    except Exception:
+        return None
     now = time.monotonic()
     with _CPU_LOCK:
         prev = _CPU_CACHE.get(svc)
+        _CPU_CACHE[svc] = (now, sec)
         if prev is None:
-            _CPU_CACHE[svc] = (now, cpu_ns)
             return None
-        p_now, p_ns = prev
-        _CPU_CACHE[svc] = (now, cpu_ns)
+        p_now, p_sec = prev
         dt = now - p_now
-        if dt <= 0:
+        if dt <= 0 or sec < p_sec:  # reinicio: el acumulado bajó
             return None
-        if cpu_ns < p_ns:  # reinicio del servicio: CPUUsageNSec se reinició
-            return None
-        return round(max(0.0, (cpu_ns - p_ns) / 1e9 / dt * 100.0), 2)
+        return round(max(0.0, (sec - p_sec) / dt * 100.0), 2)
 
 
 def _puede_leer_journal():
@@ -151,13 +174,12 @@ def estado_servicios():
     servicios = []
     journal_legible = _puede_leer_journal()
     for svc in SERVICIOS:
-        s = _show(svc)
+        s = _show_cached(svc)
         active = s.get("ActiveState") == "active"
         sub = s.get("SubState") or s.get("ActiveState") or "?"
         result = s.get("Result") or "?"
         exit_status = _to_int(s.get("ExecMainStatus"))
         restarts = _to_int(s.get("NRestarts")) or 0
-        cpu_ns = _to_int(s.get("CPUUsageNSec")) or 0
         mem_mb = round((_to_int(s.get("MemoryCurrent")) or 0) / 1024 / 1024, 1)
         mem_peak_mb = round((_to_int(s.get("MemoryPeak")) or 0) / 1024 / 1024, 1)
         active_since = _parse_active_since(s.get("ActiveEnterTimestamp"))
@@ -180,7 +202,7 @@ def estado_servicios():
             "main_pid": _to_int(s.get("MainPID")),
             "mem_mb": mem_mb,
             "mem_peak_mb": mem_peak_mb,
-            "cpu_pct": _cpu_delta_pct(svc, cpu_ns),
+            "cpu_pct": _cpu_delta_pid(svc, _to_int(s.get("MainPID"))),
             "watchdog": (_to_int(s.get("WatchdogUSec")) or 0) > 0,
             "unit_state": s.get("UnitFileState") or s.get("LoadState"),
             "journal": journal,
