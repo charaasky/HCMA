@@ -1147,16 +1147,16 @@ const I18N = {
  ja: { usar_skill:'スキルを使う', crear_skill:'スキルを作成' }
 });
 (function(b){ Object.keys(b).forEach(function(l){ if(I18N[l]) Object.assign(I18N[l], b[l]); }); })({
- es: { skill_creada_auto:'skill candidata creada (requiere ratificación)', ver_skills:'ver en Skills' },
- en: { skill_creada_auto:'skill candidate created (needs ratification)', ver_skills:'view in Skills' },
- fr: { skill_creada_auto:'candidat de skill créé (ratification requise)', ver_skills:'voir dans Skills' },
- pt: { skill_creada_auto:'candidata de skill criada (requer ratificação)', ver_skills:'ver em Skills' },
- zh: { skill_creada_auto:'已创建技能候选（需批准）', ver_skills:'在 Skills 中查看' },
- hi: { skill_creada_auto:'कौशल उम्मीदवार बनाया गया (अनुसमर्थन आवश्यक)', ver_skills:'Skills में देखें' },
- ar: { skill_creada_auto:'تم إنشاء مرشح مهارة (يتطلب مصادقة)', ver_skills:'عرض في Skills' },
- bn: { skill_creada_auto:'দক্ষতা প্রার্থী তৈরি হয়েছে (অনুমোদন প্রয়োজন)', ver_skills:'Skills-এ দেখুন' },
- ru: { skill_creada_auto:'создан кандидат навыка (требуется утверждение)', ver_skills:'смотреть в Skills' },
- ja: { skill_creada_auto:'スキル候補を作成しました（承認が必要）', ver_skills:'Skillsで見る' }
+ es: { ver_skills:'ver en Skills' },
+ en: { ver_skills:'view in Skills' },
+ fr: { ver_skills:'voir dans Skills' },
+ pt: { ver_skills:'ver em Skills' },
+ zh: { ver_skills:'在 Skills 中查看' },
+ hi: { ver_skills:'Skills में देखें' },
+ ar: { ver_skills:'عرض في Skills' },
+ bn: { ver_skills:'Skills-এ দেখুন' },
+ ru: { ver_skills:'смотреть в Skills' },
+ ja: { ver_skills:'Skillsで見る' }
 });
 (function(b){ Object.keys(b).forEach(function(l){ if(I18N[l]) Object.assign(I18N[l], b[l]); }); })({
  es: { documentos_titulo:'Documentos ingeridos (derecho al olvido)', help_documentos:'PDF, texto u otro documento, o un link web: cada origen queda como raíz doc:* y sus hechos derivados por linaje. Ver árbol muestra todo lo que se borraría; Borrar árbol lo retira completo (cascada) sin tocar información ajena.', sin_documentos:'Sin documentos ingeridos.', ver_arbol:'ver árbol', borrar_arbol:'borrar árbol', arbol_de:'Árbol de', nodos:'nodos' },
@@ -3442,17 +3442,6 @@ function chatSugerencia(sid, idx){
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-function chatAutoSkill(sid, idx){
-  const d = document.createElement('div');
-  d.style.maxWidth = '82%';
-  d.style.alignSelf = 'flex-start';
-  if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
-  d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t('skill_creada_auto'))+'</span>'+
-    '<button onclick="verSkills(\''+esc(sid)+'\')" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px">'+t('ver_skills')+': '+esc(sid)+'</button>';
-  $('chat_log').appendChild(d);
-  $('chat_log').scrollTop = $('chat_log').scrollHeight;
-}
-
 function verSkills(sid){
   switchTab('skills');
   loadSkills();
@@ -3475,7 +3464,6 @@ function procesarRespuesta(r){
   if(sk.decision === 'sugerir' && sk.skill_sugerido){ chatSugerencia(sk.skill_sugerido, aIdx); }
   if(sk.sin_spec && sk.id){ chatCrearSkillChip(sk.id, aIdx); }
   if(sk.decision === 'abstener'){ chatAbstencion(aIdx); }
-  if(sk.decision === 'crear_auto' && sk.skill_id){ chatAutoSkill(sk.skill_id, aIdx); }
   if($('chat_mem').checked) toast(t('chat_guardando'));
 }
 
