@@ -12,6 +12,9 @@
 # es el dueño del UDS por-puerto /run/hcma/vsock.sock_5000; si el monitor cae, el listener desaparece y firecracker
 # ya no puede forwardear el vsock → el agente queda sin canal. BindsTo fuerza el apagado conjunto.
 #
+# CONTENCIÓN FAIL-CLOSED (hallazgo 20): si el detector eBPF (px-motor) muere o su política firmada
+# vence, la VM debe detenerse (no correr sin detector). BindsTo=hcma-px-motor.service lo propaga.
+#
 # El VMM corre como usuario NO-root hcma-firecracker (grupos kvm + hcma-vsock): /dev/kvm y
 # /dev/vhost-vsock son 660 root:kvm (acceso por grupo, sin capability), y el UDS del vsock es
 # 0660 hcma-vsock (creado por el monitor). El proceso DENTRO de la VM corre como UID 101
@@ -32,6 +35,13 @@ Documentation=file://__HCMA_REPO__/arquitectura/firecracker/README.md
 Requires=hcma-monitor.service
 After=hcma-monitor.service
 BindsTo=hcma-monitor.service
+# (hallazgo 20) fail-closed de contención: la VM NO corre sin detector. Si px-motor muere (o su
+# política vence y no arranca), systemd detiene la VM. BindsTo (sin After, para no crear ciclo de
+# orden con el After=hcma-firecracker que ya tiene px-motor) propaga el stop en AMBOS sentidos:
+#   - px-motor cae  => firecracker se detiene (este BindsTo).
+#   - firecracker cae => px-motor se detiene (BindsTo ya declarado en hcma-px-motor.service).
+Requires=hcma-px-motor.service
+BindsTo=hcma-px-motor.service
 
 [Service]
 Type=simple
