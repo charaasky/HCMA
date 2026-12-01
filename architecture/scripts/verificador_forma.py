@@ -69,7 +69,7 @@ def verificar_forma(netlist, umbral=None):
     Returns dict: {aprueba: bool, defectos: [str], reporte: {n_componentes, n_conexiones,
     n_simbolos_no_resueltos, ...}}. `aprueba` is True only if there are NO defects.
 
-    This is the point that `sin_dominio.py`/`entregable.py` call at EGRESS: if `aprueba`
+    This is the point that `domainless.py`/`entregable.py` call at EGRESS: if `aprueba`
     is False for the schematic, it degrades honestly (topology as text) and records
     "schematic omitted: did not pass shape control".
     """

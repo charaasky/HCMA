@@ -12,7 +12,7 @@
 # px-motor stops with it (BindsTo). If Firecracker cannot start, px-motor cannot start (Requires).
 
 [Unit]
-Description=HCMA px-motor — detector eBPF de escape de la microVM (política firmada)
+Description=HCMA px-motor — eBPF microVM escape detector (signed policy)
 Documentation=file://__HCMA_REPO__/architecture/px-motor/README.md
 Requires=hcma-firecracker.service
 After=hcma-firecracker.service

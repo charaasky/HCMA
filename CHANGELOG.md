@@ -92,7 +92,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 ### Conector ngspice: ejecuta la netlist y reporta parseo honesto (`a9d1920`)
 - **Corrección**: `conector_ngspice` validaba la netlist (allowlist) pero la ignoraba y devolvía
   `fc_simulada_Hz` de un RC fijo (constante ≈159 Hz, sin relación con la netlist del agente).
-- **Corrección**: `simulador.parsear_netlist()` corre `ngspice -b` en sandbox y reporta si PARSEA;
+- **Corrección**: `simulator.parsear_netlist()` corre `ngspice -b` en sandbox y reporta si PARSEA;
   `conector_ngspice` devuelve observables honestos (`netlist_validada/ejecutada/parse_ngspice`), sin
   inventar métrica física. Verificado: distingue netlist válida de inválida.
 

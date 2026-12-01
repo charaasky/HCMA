@@ -51,7 +51,7 @@ systemctl is-enabled --quiet hcma-llm-egress.service && ok "hcma-llm-egress enab
 # human signatures fail silently). cmp -s compares bytes directly.
 SCRIPTS="$(cd "$(dirname "$0")/../scripts" && pwd)"
 CRYPTO_SYNC=1
-for m in gobernanza_accion.py firma_asimetrica.py epoca.py ablacion.py firmante_uid.py; do
+for m in gobernanza_accion.py asymmetric_signature.py epoca.py ablation.py signer_uid.py; do
   if [ ! -f "${SCRIPTS}/${m}" ] || [ ! -f "/var/lib/hcma-monitor/lib/${m}" ]; then
     echo "  · ${m} missing (repository or deployed copy)"
     CRYPTO_SYNC=0

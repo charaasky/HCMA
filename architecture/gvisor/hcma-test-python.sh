@@ -9,7 +9,7 @@ print('python', sys.version.split()[0])
 print('numpy', numpy.__version__)
 print('scipy', scipy.__version__)
 print('sympy', sympy.__version__)
-# smoke test: actual numpy calculation (used by simulador.py)
+# smoke test: actual numpy calculation (used by simulator.py)
 import numpy as np
 a = np.array([1.0, 2.0, 3.0])
 print('numpy mean:', a.mean())

@@ -31,9 +31,9 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import capacidades as CAP  # noqa: E402
+import capabilities as CAP  # noqa: E402
 
-# EXTRA binaries (besides the capacidades.HERRAMIENTAS catalog). (id, binario, args_version)
+# EXTRA binaries (besides the capabilities.HERRAMIENTAS catalog). (id, binario, args_version)
 BINARIOS_EXTRA = [
     ("python3", "python3", ["python3", "--version"]),
     ("pip", "pip", ["pip", "--version"]),
@@ -64,7 +64,7 @@ def _probar(binario, args, env=None):
 
 def _binarios():
     out = []
-    # from the capacidades.HERRAMIENTAS catalog (already brings absolute path + env)
+    # from the capabilities.HERRAMIENTAS catalog (already brings absolute path + env)
     for tid, t in CAP.HERRAMIENTAS.items():
         disp, detalle = CAP._verificar_binario(t["binario"], t.get("comando_verificacion"),
                                                t.get("env"))

@@ -54,10 +54,10 @@ def arreglo_capacitores(C_ideal_uF, disponibles=CAPACITORES_630V):
 
 
 def bom(cvt=None):
-    """Computes the full BOM of the CVT. `cvt` = dict from `cvt_dimensionamiento.dimensionar()`."""
+    """Computes the full BOM of the CVT. `cvt` = dict from `cvt_sizing.dimensionar()`."""
     if cvt is None:
-        import cvt_dimensionamiento
-        cvt = cvt_dimensionamiento.dimensionar()
+        import cvt_sizing
+        cvt = cvt_sizing.dimensionar()
 
     S = cvt["S_VA"]
     V = cvt["Vin"]

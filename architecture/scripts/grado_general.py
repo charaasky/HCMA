@@ -32,8 +32,8 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import topologia as T  # noqa: E402
-import topologia_bloques as TB  # noqa: E402
+import topology as T  # noqa: E402
+import block_topology as TB  # noqa: E402
 import ratificacion_topo as RT  # noqa: E402
 import mecanismo_funcional as MF  # noqa: E402
 import realizable as RZ  # noqa: E402
@@ -49,7 +49,7 @@ _ORDEN = {
     "fabricable": 5,
 }
 
-# Unique canonical order: all modules (entregable, sin_dominio) import it from here,
+# Unique canonical order: all modules (entregable, domainless) import it from here,
 # so that there are not two diverging degree algebras.
 ORDEN_GRADO = _ORDEN
 

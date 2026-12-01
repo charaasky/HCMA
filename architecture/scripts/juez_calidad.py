@@ -100,7 +100,7 @@ def evaluar_entregable(entregable_id, contenido, input_dato):
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(SCRIPTS, "agente_llm_entregables.json")
     if not os.path.exists(path):
-        print(f"No existe {path}; corré primero experimento_agente_llm.py.")
+        print(f"No existe {path}; corré primero experiment_agent_llm.py.")
         return 1
     data = json.load(open(path, encoding="utf-8"))
     inputs = data["input_por_tarea"]

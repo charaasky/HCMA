@@ -138,7 +138,7 @@ sudo HCMA_VMLINUX=$PWD/vmlinux HCMA_ROOTFS=$PWD/rootfs.ext4 sh deploy.sh
 
 `config.json` already includes the `vsock` device (`guest_cid=3`, `uds_path=/run/hcma/vsock.sock`)
 and `init=/init` in `boot_args`. `guest_init` mounts `/proc` `/sys` `/dev` and starts
-`agente_vsock.py`, which connects to `CID_HOST=2` port `5000`.
+`agent_vsock.py`, which connects to `CID_HOST=2` port `5000`.
 
 ### vsock transport (guest -> host)
 
@@ -187,6 +187,6 @@ agent (Debian guest) -- virtio-vsock (CID=2:5000) --> firecracker --> /run/hcma/
 
 ### Pending (non-blocking for the core)
 
-- `agente_vsock.py` is a demo (connects -> proposes -> exits); `guest_init` relaunches it every 5s.
+- `agent_vsock.py` is a demo (connects -> proposes -> exits); `guest_init` relaunches it every 5s.
   The agent's real service loop is the next step.
 - The CORTE ceremony (signed checkpoint + real-store cutover) is still manual, by design.

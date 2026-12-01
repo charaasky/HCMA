@@ -10,7 +10,7 @@ echo "=== A. ngspice (rebuilt without GUI, in rootfs) ==="
 if [ -x /usr/local/bin/ngspice ]; then
   VER=$(/usr/local/bin/ngspice --version 2>&1 | sed -n '2p')
   echo "binary present: $VER"
-  # real smoke test: .op + .ac analysis with write out.raw (used by simulador.py)
+  # real smoke test: .op + .ac analysis with write out.raw (used by simulator.py)
   printf 'RC low-pass\nV1 n1 0 AC 1\nR1 n1 n2 1000\nC1 n2 0 1u\n.ac dec 100 10 1e6\n.control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n' > /tmp/rc_test.cir
   cd /tmp && /usr/local/bin/ngspice -b /tmp/rc_test.cir 2>&1 | grep -iE 'done|error' | tail -2
   if [ -f /tmp/out.raw ]; then

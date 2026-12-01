@@ -44,7 +44,7 @@ emitir() {
   echo "sudo chmod 0700 ${MONITOR_HOME}"
   echo ""
   echo "# 3) Generar el par de claves (como root, luego chown al firmante):"
-  echo "sudo env HCMA_SIGNER_USER=${SIGNER_USER} PYTHONPATH=${SCRIPT_DIR}/../../.deps python3 ${SCRIPT_DIR}/cli_firma_humana.py generar-claves"
+  echo "sudo env HCMA_SIGNER_USER=${SIGNER_USER} PYTHONPATH=${SCRIPT_DIR}/../../.deps python3 ${SCRIPT_DIR}/human_signature_cli.py generar-claves"
   echo "sudo chown -R ${SIGNER_USER}:${SIGNER_USER} ${SIGNER_HOME}"
   echo ""
   echo "# 4) Ajustar permisos (privada 600 solo del firmante; publica 644 legible por el agente):"
@@ -94,7 +94,7 @@ aplicar() {
   # chown al firmante. La privada queda en el home del firmante, dueño correcto.
   if [ ! -f "${SIGNER_HOME}/humano_ed25519.key" ]; then
     sudo env HCMA_SIGNER_USER="${SIGNER_USER}" PYTHONPATH="${SCRIPT_DIR}/../../.deps" \
-      python3 "${SCRIPT_DIR}/cli_firma_humana.py" generar-claves \
+      python3 "${SCRIPT_DIR}/human_signature_cli.py" generar-claves \
       && sudo chown -R "${SIGNER_USER}:${SIGNER_USER}" "${SIGNER_HOME}"
   else
     echo "claves ya generadas en ${SIGNER_HOME}"

@@ -427,7 +427,7 @@ def ensure_ed25519(username):
             raise ValueError("usuario no existe")
         if cur["ed25519_priv_pem"] and cur["ed25519_pub_hex"]:
             return cur["ed25519_pub_hex"]
-        import firmas_multifirma as FM
+        import multisignatures as FM
         priv_pem, pub_hex = FM.generar_par()
         c.execute("UPDATE users SET ed25519_priv_pem=?, ed25519_pub_hex=? WHERE username=?",
                   (priv_pem.decode("ascii"), pub_hex, username))
@@ -457,7 +457,7 @@ def sign_voto(username, dominio, hash_propuesta, ts_exp):
         priv_pem = cur["ed25519_priv_pem"].encode("ascii")
     finally:
         c.close()
-    import firmas_multifirma as FM
+    import multisignatures as FM
     return FM.firmar_voto(dominio, hash_propuesta, username, ts_exp, priv_pem)
 
 

@@ -223,7 +223,7 @@ def test_session_id_se_propaga_desde_transport():
 def test_saludo_identifica_sesion():
     """El saludo (primer frame del lanzador) completa la identidad de la sesión."""
     m = HCMAMemoriaSQLite(":memory:")
-    import sesiones as S
+    import sessions as S
     S.abrir(m, "s1")
     class Fachada:
         def __init__(self, memoria):
@@ -243,7 +243,7 @@ def test_saludo_identifica_sesion():
 def test_saludo_tardio_no_pisa_identidad():
     """Un segundo saludo (agente malicioso) no sobreescribe la identidad ya declarada."""
     m = HCMAMemoriaSQLite(":memory:")
-    import sesiones as S
+    import sessions as S
     S.abrir(m, "s1")
     class Fachada:
         def __init__(self, memoria):
@@ -252,7 +252,7 @@ def test_saludo_tardio_no_pisa_identidad():
     loop.fachada = Fachada(m)
     peer = MP.Peer(None, "s1")
     loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "legitimo"})
-    # re-declarar (first-write-wins en sesiones.identificar)
+    # re-declarar (first-write-wins en sessions.identificar)
     loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "falsificado"})
     check("identidad no pisada por segundo saludo", S.datos(m, "s1").get("agent_id") == "legitimo")
 
@@ -280,7 +280,7 @@ def test_registrar_incidente_escape():
 def test_saludo_agente_bloqueado():
     """Un agente con incidente abierto se bloquea desde el saludo (sobrevive a reconexión)."""
     m = HCMAMemoriaSQLite(":memory:")
-    import sesiones as S
+    import sessions as S
     import incidentes as INC
     S.abrir(m, "s1")
     INC.registrar(m, "i1", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")

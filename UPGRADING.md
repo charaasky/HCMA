@@ -23,6 +23,37 @@ restarting it; older units still refer to the former launcher path.
 The dashboard semantic-index module is `skill_index.py` and the router
 calibration script is `calibrate_router.py`. Update external imports and
 automation that refer to their former names; no legacy module is provided.
+Several agent, calculator, connector, signer, and audit modules now have English
+filenames. Update external imports and commands, redeploy the monitor and signer
+code, and rebuild the Firecracker and gVisor root filesystems before starting
+the updated services. Stored source identifiers and protocol fields are unchanged.
+The CVT, speaker, associative baseline, and skill builder Python modules also use
+English filenames; update any external imports of their former names.
+The domain pipeline, domainless flow, domain candidate generator, example
+files, and declarative CVT and luminaire domain modules also have English
+filenames. Update external imports and file references; serialized domain IDs
+and response fields retain their existing values.
+Experiment scripts now use `experiment_` names, and `extraccion.py` is now
+`extraction.py`. Update external imports and commands; existing result-data
+filenames and serialized fields have not been renamed.
+The extractor scripts now use `extract_local.py`, `extract_omml.py`, and
+`extract_pdf_formulas.py`; update external imports and invocations accordingly.
+The security scan and deontic modules are now `security_scan.py` and
+`deontics.py`; update external imports and redeploy the monitor modules.
+The ablation module is now `ablation.py`; update external imports and redeploy
+the monitor modules. Existing ablation configuration and stored values retain
+their names.
+The topology modules are now `topology.py`, `block_topology.py`, and
+`topology_to_schematic.py`. Update external imports and redeploy consumers;
+existing topology data fields retain their names.
+The reconciliation and session modules are now `reconciliation.py` and
+`sessions.py`. Update external imports, deploy the updated dashboard and monitor
+code together, and redeploy the monitor library. Existing API paths and stored
+fields retain their names.
+The simulator and verification modules are now `simulator.py`,
+`work_verification.py`, and `symbolic_verification.py`; update external imports
+and rebuild or redeploy components that include them. Existing simulation IDs
+and stored verification data retain their names.
 The health-check script now prints its human-readable status in English; its
 exit status remains 0 for success and 1 for failures. Update any external
 automation that parsed the former Spanish text to use the exit status instead.

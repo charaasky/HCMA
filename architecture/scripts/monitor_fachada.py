@@ -399,12 +399,12 @@ class MonitorFachada:
 
     def _op_pedir_autorizacion(self, op, session_id=None):
         # el monitor DERIVA el riesgo (tabla estática por tool), no lo acepta del agente.
-        # riesgo_efectivo = max(estático, argumentos, declarado por el modelo) — ver conectores.py.
+        # riesgo_efectivo = max(estático, argumentos, declarado por el modelo) — ver connectors.py.
         tool_id = op.get("tool_id")
         artifacto = op.get("artifacto", {})
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("pedir_autorizacion requiere tool_id str")
-        import conectores as C
+        import connectors as C
         riesgo = C.riesgo_efectivo(tool_id, artifacto, riesgo_declarado=op.get("riesgo_declarado"))
         # el nonce y la firma NO los genera el agente aquí; se piden al signer vía monitor.
         return {"ok": True, "tool_id": tool_id, "riesgo": riesgo,
@@ -843,7 +843,7 @@ class MonitorFachada:
         if not isinstance(intent, dict):
             raise OpError("pedir_egreso requiere intent dict")
         import intent_canonico as IC
-        import conectores as C
+        import connectors as C
         import gobernanza_accion as GA
 
         tipo = intent.get("tipo")
@@ -896,7 +896,7 @@ class MonitorFachada:
         # egreso REAL en su ledger externo (P0 observabilidad).
         _auth = self.memoria.current(autorizada)
         _val = (_auth.get("value") or {}) if _auth else {}
-        import proxy_cliente as PC
+        import proxy_client as PC
         return PC.pedir_egreso(intent, nonce=_val.get("nonce"),
                                epoca=_val.get("epoca"),
                                hash_accion=_val.get("hash_accion"))

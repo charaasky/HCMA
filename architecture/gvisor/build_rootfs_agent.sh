@@ -6,7 +6,7 @@
 # This rootfs combines what the COMPLETE BENIGN PATH requires:
 #   python3 + numpy + scipy + sympy   (from bundle-python)
 #   ngspice rebuilt without GUI        (from bundle/artifacts)
-#   agent pipeline modules             (simulador, conectores, monitor_ipc, agente_cliente)
+#   agent pipeline modules             (simulator, connectors, monitor_ipc, agent_client)
 #
 # Does not include KiCad or OpenFOAM (separate per-tool images). The final production
 # agent may use a rootfs per tool (Fable ruling), but for the benign-path harness
@@ -38,12 +38,13 @@ chmod 755 "$ROOTFS/usr/local/bin/ngspice"
 # 3. agent pipeline modules (only what is needed at runtime)
 echo "   installing pipeline modules ..."
 mkdir -p "$ROOTFS/usr/local/lib/hcma_agente"
-AGENT_MODS="monitor_ipc.py agente_cliente.py memoria_sqlite_cliente.py"
+AGENT_MODS="monitor_ipc.py agent_client.py agent_task.py memoria_sqlite_cliente.py"
 # copy modules used by the agent (IPC client + entry point). NOT the full memoria_sqlite
-# (that belongs to the monitor): the agent only speaks over IPC. simulador/conectores stay on
+# (that belongs to the monitor): the agent only speaks over IPC. simulator/connectors stay on
 # the orchestrator side or are mounted separately in the final per-tool rootfs.
 cp "$SCRIPTS/monitor_ipc.py" "$ROOTFS/usr/local/lib/hcma_agente/" 2>/dev/null || true
-cp "$SCRIPTS/agente_cliente.py" "$ROOTFS/usr/local/lib/hcma_agente/" 2>/dev/null || true
+cp "$SCRIPTS/agent_client.py" "$ROOTFS/usr/local/lib/hcma_agente/" 2>/dev/null || true
+cp "$SCRIPTS/agent_task.py" "$ROOTFS/usr/local/lib/hcma_agente/"
 chmod 644 "$ROOTFS/usr/local/lib/hcma_agente/"*.py 2>/dev/null || true
 
 echo "==> Checking inside the rootfs:"

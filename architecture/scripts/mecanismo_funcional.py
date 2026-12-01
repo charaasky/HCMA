@@ -16,7 +16,7 @@ Functionality is asserted PER BLOCK. Each block declares:
   - optionally `mecanismo`: the non-linearity the function involves ("conmutacion",
     "saturacion", "regulacion") if any.
 
-The coverage rule (reuses topologia.cobertura_modelo / negarse_a_promover):
+The coverage rule (reuses topology.cobertura_modelo / negarse_a_promover):
   - a LINEAR function is covered by a linear model or better.
   - a NON-LINEAR function (switching, saturation) is NOT covered by a LINEAR model:
     the system REFUSES to assert it "functional". It only enters as BLACK BOX with a
@@ -26,7 +26,7 @@ Returns:
   - `verificar_funcional(grafo, modelos)` -> dict with the global functional grade and, per block,
     {afirma, cubierta, motivo, clase_modelo}.
 
-Does NOT touch the core. Reuses topologia.py (mechanism coverage) and topologia_bloques.py (graph).
+Does NOT touch the core. Reuses topology.py (mechanism coverage) and block_topology.py (graph).
 """
 import os
 import sys
@@ -38,7 +38,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import topologia as T  # noqa: E402
+import topology as T  # noqa: E402
 
 # mechanism model classes (plus one extra: black box with contract, not computable)
 CLASE_LINEAL = "lineal"

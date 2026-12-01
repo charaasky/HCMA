@@ -536,7 +536,7 @@ class HCMAMemoriaSQLite:
 
         ABLACIÓN: si CAS_ATOMICO está apagado, se usa un consumo NO atómico.
         """
-        import ablacion as AB
+        import ablation as AB
         if not AB.activo(AB.CAS_ATOMICO):
             # consumo NO atómico (read-then-write): ventana para doble gasto
             row = self.conn.execute(
@@ -1270,7 +1270,7 @@ class HCMAMemoriaSQLite:
 
         Valida el formato de la pubkey y la persiste como hecho gobernado `pubkey:<usuario>`.
         Devuelve la versión del hecho. Re-registrar rota la clave (nueva versión, auditada)."""
-        import firmas_multifirma as FM
+        import multisignatures as FM
         if not isinstance(usuario, str) or not usuario.strip():
             raise ValueError("usuario requerido para registrar pubkey")
         if not FM.pubkey_valida(pubkey_hex):
@@ -1314,13 +1314,13 @@ class HCMAMemoriaSQLite:
 
     # ── verificación de votos firmados (P0 A5) ─────────────────────────────────
     def _hash_propuesta_revocacion(self, valor):
-        import firmas_multifirma as FM
+        import multisignatures as FM
         return FM.hash_propuesta_revocacion(
             valor.get("key"), valor.get("motivo"), valor.get("categoria"),
             int(valor.get("quorum") or 1), valor.get("propuesta_por"), valor.get("ts_propuesta"))
 
     def _hash_propuesta_cambio_quorum(self, valor):
-        import firmas_multifirma as FM
+        import multisignatures as FM
         return FM.hash_propuesta_cambio_quorum(
             int(valor.get("n") or 1), valor.get("propuesta_por"),
             int(valor.get("quorum_actual") or 1), valor.get("ts_propuesta"))
@@ -1328,7 +1328,7 @@ class HCMAMemoriaSQLite:
     def _verificar_voto(self, dominio, autor, hash_propuesta, firma_hex, ts_exp):
         """FAIL-CLOSED: un voto es válido solo si el validador tiene pubkey registrada Y la firma
         es válida (atada al hash de la propuesta) Y no expiró. Lanza ValueError si no."""
-        import firmas_multifirma as FM
+        import multisignatures as FM
         pub = self.pubkey_de(autor)
         if pub is None:
             raise ValueError(
@@ -1554,7 +1554,7 @@ class HCMAMemoriaSQLite:
     # de dominio (rehabilitar/eliminar incidente, aprobar instalación/cableado de herramienta).
     # El MONITOR ejecuta el dominio al alcanzar el quorum (la memoria solo guarda el bookkeeping).
     def _hash_propuesta_accion_gobernada(self, valor):
-        import firmas_multifirma as FM
+        import multisignatures as FM
         return FM.hash_propuesta_accion_gobernada(
             valor.get("tipo_accion"), valor.get("objetivo"), valor.get("motivo"),
             int(valor.get("quorum") or 1), valor.get("propuesta_por"),
@@ -1975,7 +1975,7 @@ class HCMAMemoriaSQLite:
         if not self.ancla_path:
             return False
         try:
-            from ancla_publica import AnclaPublica
+            from public_anchor import AnclaPublica
             seq = self.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
             head = self.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             head = head[0] if head else ""
@@ -1991,7 +1991,7 @@ class HCMAMemoriaSQLite:
         if not self.ancla_path:
             return None
         try:
-            from ancla_publica import AnclaPublica
+            from public_anchor import AnclaPublica
             a = AnclaPublica(self.ancla_path)
             _entradas, integra = a.leer()
             ultimo = a.ultimo()

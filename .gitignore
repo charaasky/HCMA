@@ -37,9 +37,9 @@ agentic-context-management/
 !architecture/gvisor/bundle-agent/config.json
 !architecture/gvisor/bundle-lean/config.json
 !architecture/firecracker/config.json
-!architecture/scripts/ejemplo_skill_dag.json
-!architecture/scripts/ejemplo_lattice.json
-!architecture/scripts/ejemplo_mincut.json
+!architecture/scripts/skill_dag_example.json
+!architecture/scripts/lattice_example.json
+!architecture/scripts/mincut_example.json
 
 # Probes de benchmark (InjecAgent, terceros, MIT) NO se versionan: se nombran en README.md
 # y el tester los descarga del repo upstream. Los loaders (build_*.py) sí se versionan.

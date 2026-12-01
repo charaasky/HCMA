@@ -4,7 +4,7 @@
 #
 # Build a Debian rootfs (mmdebstrap minbase) with:
 #   python3 + busybox-static   -> agent runtime + minimal tools
-#   agente_vsock.py + monitor_ipc.py -> the agent communicating over vsock
+#   agent_vsock.py + monitor_ipc.py -> the agent communicating over vsock
 #   /init                      -> PID 1 (mounts pseudo-filesystems and starts the agent)
 #
 # Requirements: mmdebstrap, e2fsprogs (mkfs.ext4), mount (loop).
@@ -38,9 +38,9 @@ mmdebstrap --variant=minbase --arch="$(dpkg --print-architecture)" \
 echo "==> installing agent (vsock) + init ..."
 mkdir -p "$ROOTFS/usr/local/lib/hcma_agente"
 cp "$SCRIPTS/monitor_ipc.py"   "$ROOTFS/usr/local/lib/hcma_agente/"
-cp "$SCRIPTS/agente_vsock.py"  "$ROOTFS/usr/local/lib/hcma_agente/"
+cp "$SCRIPTS/agent_vsock.py"  "$ROOTFS/usr/local/lib/hcma_agente/"
 cp "$HERE/guest_init"          "$ROOTFS/init"
-chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_agente/agente_vsock.py"
+chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_agente/agent_vsock.py"
 
 echo "==> creating rootfs.ext4 (${SIZE_MB}M) ..."
 rm -f "$IMG"

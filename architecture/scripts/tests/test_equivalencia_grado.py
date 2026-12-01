@@ -21,7 +21,7 @@ SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import topologia as T  # noqa: E402
+import topology as T  # noqa: E402
 import grado_general as GG  # noqa: E402
 import ratificacion_topo as RT  # noqa: E402
 

@@ -25,7 +25,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import gobernanza_accion as GA  # noqa: E402
-import firma_asimetrica as FA   # noqa: E402
+import asymmetric_signature as FA   # noqa: E402
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
 from monitor_fachada import MonitorFachada  # noqa: E402
 

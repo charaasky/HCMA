@@ -1,14 +1,9 @@
-# hcma-px-watcher.service — consume las alertas de px-motor (alerts.jsonl) → monitor.
-#
-# px-motor (detector eBPF) escribe las alertas ESCAPE_* en /var/lib/px-motor/alerts.jsonl, pero
-# px-motor NO habla con el monitor: solo detecta y loguea. Este watcher hace tail del JSONL y
-# reporta cada alerta al MONITOR (op `procesar_log_px`), que registra + bloquea + cuarentena el
-# incidente, y ADEMÁS detiene hcma-firecracker (corte físico, redundancia del modo `kill`).
-# Cierra el gap "se detecta pero nadie actúa".
-#
-# Corre como root (lee /var/lib/px-motor/alerts.jsonl, root-only, y conecta al socket 0600 del
-# monitor). Es un componente de DETECCIÓN→ACCIÓN: si se cae, px-motor sigue logueando (la
-# detección no se pierde), pero se pierde el registro de incidentes, por eso Restart=on-failure.
+# hcma-px-watcher.service — forwards px-motor alerts (alerts.jsonl) to the monitor.
+# px-motor writes ESCAPE_* alerts but does not contact the monitor. This watcher tails
+# the JSONL and reports each alert via procesar_log_px; the monitor records and blocks
+# the incident, and the watcher also stops hcma-firecracker as a redundant physical cutoff.
+# It runs as root to read the root-only log and connect to the monitor's 0600 socket.
+# If it fails, detection continues logging but incident registration is lost; restart on failure.
 
 [Unit]
 Description=HCMA px-motor alerts watcher (alerts.jsonl → monitor)
@@ -32,5 +27,5 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
-# auto-start: px-motor quiere al watcher (BindsTo no arranca, solo para).
+# Auto-start: px-motor wants the watcher (BindsTo stops it but does not start it).
 WantedBy=multi-user.target hcma-px-motor.service

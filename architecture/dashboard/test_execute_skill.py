@@ -20,7 +20,7 @@ sys.path.insert(0, SCRIPTS)
 
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
 import llm_gateway as LG  # noqa: E402
-import calculadora as CALC  # noqa: E402
+import calculator as CALC  # noqa: E402
 import memory_context as MC  # noqa: E402
 
 

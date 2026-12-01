@@ -86,7 +86,7 @@ def main():
                 detalle="dictamen Fable 5.2 (fable_wal_fantasma_fable.md)")
     INC.parchear(m, INCIDENTE_ID, "humano:charasky",
                  mitigacion=(
-                     "cutover_estado.sh borra -wal/-shm del destino antes de instalar + copia "
+                     "state_cutover.sh borra -wal/-shm del destino antes de instalar + copia "
                      "atómica (.new + mv); hcma_monitor_daemon.verificar_checkpoint ahora valida "
                      "estado lógico (n_facts/n_facts_log/head_facts_log) y cadena facts_log; "
                      "checkpoint_cutover calcula head por seq (no por version); setgid 2750 en el "

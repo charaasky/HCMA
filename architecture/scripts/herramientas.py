@@ -147,7 +147,7 @@ def escanear_y_marcar_instalada(m, tool_id, path, origen="repo_privado"):
     The hash is NOT declared by hand: it is COMPUTED deterministically
     (escaneo_seguridad.escanear). If the antivirus detects malware, it is NOT marked installed and
     the incident is recorded. Returns {ok, hash_sha256, av_disponible, detalle_av}."""
-    import escaneo_seguridad as ES
+    import security_scan as ES
     res = ES.escanear(path)
     if not res["ok"]:
         return {"ok": False, "detalle": res["detalle"]}

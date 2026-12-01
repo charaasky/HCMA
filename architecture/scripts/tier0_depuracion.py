@@ -28,7 +28,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from prototipo import KEY, parse_json, get_model_max_tokens, _add_usage, _record_llm  # noqa: E402
-import experimento_agente_llm_v2 as V2  # noqa: E402  (reusa briefs + predicado + llm)
+import experiment_agent_llm_v2 as V2  # noqa: E402  (reusa briefs + predicado + llm)
 
 MODEL = os.environ.get("ARQ_MODEL", "openai/gpt-4o-mini")
 TAREAS = int(os.environ.get("ARQ_AGT_TAREAS", "4"))
