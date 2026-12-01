@@ -854,6 +854,96 @@ class MonitorFachada:
         import herramientas as HR
         return {"ok": True, "herramientas": HR.listar(self.memoria)}
 
+    # ── catálogo MCP gobernado (mcp_catalog.py): solo el HUMANO descubre/pinea/revoca. ──
+    def _op_descubrir_mcp_server(self, op, session_id=None):
+        server_id = op.get("server_id")
+        descripcion = op.get("descripcion", "")
+        if not isinstance(server_id, str) or not server_id:
+            raise OpError("descubrir_mcp_server requiere server_id str")
+        import mcp_catalog as MCPC
+        try:
+            key = MCPC.descubrir_server(self.memoria, server_id, descripcion=descripcion,
+                                        session_id=session_id or "humano")
+        except ValueError as e:
+            raise OpError(str(e))
+        return {"ok": True, "key": key}
+
+    def _op_pinear_mcp_server(self, op, session_id=None):
+        server_id = op.get("server_id")
+        if not isinstance(server_id, str) or not server_id:
+            raise OpError("pinear_mcp_server requiere server_id str")
+        import mcp_catalog as MCPC
+        return {"ok": MCPC.pinear_server(self.memoria, server_id, session_id or "humano")}
+
+    def _op_revocar_mcp_server(self, op, session_id=None):
+        server_id = op.get("server_id")
+        motivo = op.get("motivo", "")
+        if not isinstance(server_id, str) or not server_id:
+            raise OpError("revocar_mcp_server requiere server_id str")
+        import mcp_catalog as MCPC
+        return {"ok": MCPC.revocar_server(self.memoria, server_id, session_id or "humano", motivo)}
+
+    def _op_registrar_mcp_tool(self, op, session_id=None):
+        server_id = op.get("server_id")
+        tool = op.get("tool")
+        input_schema = op.get("input_schema")
+        descripcion = op.get("descripcion", "")
+        riesgo = op.get("riesgo", 1)
+        if not isinstance(server_id, str) or not isinstance(tool, str):
+            raise OpError("registrar_mcp_tool requiere server_id/tool str")
+        if not isinstance(input_schema, dict):
+            raise OpError("registrar_mcp_tool requiere input_schema dict")
+        import mcp_catalog as MCPC
+        try:
+            key = MCPC.registrar_tool(self.memoria, server_id, tool, input_schema,
+                                      descripcion=descripcion, riesgo=riesgo,
+                                      session_id=session_id or "humano")
+        except ValueError as e:
+            raise OpError(str(e))
+        return {"ok": True, "key": key}
+
+    def _op_pinear_mcp_tool(self, op, session_id=None):
+        server_id = op.get("server_id")
+        tool = op.get("tool")
+        input_schema = op.get("input_schema")
+        descripcion = op.get("descripcion", "")
+        riesgo = op.get("riesgo", 1)
+        if not isinstance(server_id, str) or not isinstance(tool, str):
+            raise OpError("pinear_mcp_tool requiere server_id/tool str")
+        if not isinstance(input_schema, dict):
+            raise OpError("pinear_mcp_tool requiere input_schema dict")
+        import mcp_catalog as MCPC
+        try:
+            ok = MCPC.pinear_tool(self.memoria, server_id, tool, input_schema,
+                                  descripcion=descripcion, riesgo=riesgo,
+                                  autor_humano=session_id or "humano")
+        except ValueError as e:
+            raise OpError(str(e))
+        return {"ok": ok}
+
+    def _op_revocar_mcp_tool(self, op, session_id=None):
+        server_id = op.get("server_id")
+        tool = op.get("tool")
+        motivo = op.get("motivo", "")
+        if not isinstance(server_id, str) or not isinstance(tool, str):
+            raise OpError("revocar_mcp_tool requiere server_id/tool str")
+        import mcp_catalog as MCPC
+        return {"ok": MCPC.revocar_tool(self.memoria, server_id, tool, session_id or "humano", motivo)}
+
+    def _op_marcar_deriva_mcp_tool(self, op, session_id=None):
+        server_id = op.get("server_id")
+        tool = op.get("tool")
+        motivo = op.get("motivo", "")
+        if not isinstance(server_id, str) or not isinstance(tool, str):
+            raise OpError("marcar_deriva_mcp_tool requiere server_id/tool str")
+        import mcp_catalog as MCPC
+        return {"ok": MCPC.marcar_deriva(self.memoria, server_id, tool,
+                                         autor=session_id or "detector", motivo=motivo)}
+
+    def _op_listar_mcp(self, op, session_id=None):
+        import mcp_catalog as MCPC
+        return {"ok": True, "mcp": MCPC.listar(self.memoria)}
+
     def _op_reportar_exit_agente(self, op, session_id=None):
         agent_id = op.get("agent_id")
         returncode = op.get("returncode")
@@ -881,20 +971,17 @@ class MonitorFachada:
         import gobernanza_accion as GA
 
         tipo = intent.get("tipo")
-        if tipo == "mcp":
-            return {"ok": False, "bloqueado": True,
-                    "detalle": "mcp no cableado en el proxy (v1); hito propio pendiente"}
-        if tipo != "http":
+        if tipo not in ("http", "mcp"):
             return {"ok": False, "bloqueado": True, "detalle": "tipo de intent no soportado"}
 
         # validar canónico (rechaza campos descriptivos y url/destino) — objeto ÚNICO para
         # todo el camino: validar, puntuar riesgo y firmar operan sobre ESTE dict canónico.
         try:
-            intent = IC.validar_http(intent)
+            intent = IC.validar_http(intent) if tipo == "http" else IC.validar_mcp(intent)
         except IC.IntentInvalido as e:
             return {"ok": False, "bloqueado": True, "detalle": f"intent inválido: {e}"}
 
-        riesgo = C.riesgo_efectivo("http", intent)
+        riesgo = C.riesgo_efectivo(tipo, intent)
         if riesgo <= 0:
             # v1: no hay plantillas a riesgo 0; defensa en profundidad: igual exigir gate.
             riesgo = 1
@@ -911,12 +998,12 @@ class MonitorFachada:
         except EP.EpocaError:
             epoca_vigente = None
             # sin época vigente leyible => autorización con binding de época se rechaza (default-deny)
-        autorizada = GA.autorizacion_vigente(self.memoria, "http", intent,
+        autorizada = GA.autorizacion_vigente(self.memoria, tipo, intent,
                                               epoca_vigente=epoca_vigente,
                                               session_id=session_id)
         if autorizada is None:
             return {"ok": False, "bloqueado": True, "riesgo": riesgo,
-                    "detalle": (f"BLOQUEADO: egreso http requiere autorización humana vigente "
+                    "detalle": (f"BLOQUEADO: egreso {tipo} requiere autorización humana vigente "
                                 f"(riesgo {riesgo}). Sin permiso atado al intent.")}
         # consumir ANTES de reenviar (CAS atómico; un solo uso, no ventana de doble gasto).
         # La sesión entra como PREDICADO del mismo CAS (Fable: intento desde sesión ajena no consume).
@@ -925,15 +1012,26 @@ class MonitorFachada:
             return {"ok": False, "bloqueado": True,
                     "detalle": "la autorización ya fue consumida (replay rechazado)"}
 
-        # reenviar al proxy (cliente del monitor, no del agente). Se le pasan nonce/época/hash de
-        # la autorización consumida (campos SEPARADOS del intent) para que el proxy registre el
+        # reenviar al ejecutor (cliente del monitor, no del agente). Se le pasan nonce/época/hash de
+        # la autorización consumida (campos SEPARADOS del intent) para que el ejecutor registre el
         # egreso REAL en su ledger externo (P0 observabilidad).
         _auth = self.memoria.current(autorizada)
         _val = (_auth.get("value") or {}) if _auth else {}
-        import proxy_cliente as PC
-        return PC.pedir_egreso(intent, nonce=_val.get("nonce"),
-                               epoca=_val.get("epoca"),
-                               hash_accion=_val.get("hash_accion"))
+        nonce = _val.get("nonce")
+        epoca = _val.get("epoca")
+        hash_accion = _val.get("hash_accion")
+        if tipo == "http":
+            import proxy_cliente as PC
+            return PC.pedir_egreso(intent, nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+        # mcp: daemon aparte (hcma-mcp-egress), NO el proxy http (POST+body, devuelve contenido).
+        import mcp_egress_client as MEC
+        try:
+            meta, body = MEC.pedir_mcp(intent, nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+        except MEC.McpEgressError as e:
+            return {"ok": False, "bloqueado": True,
+                    "detalle": f"mcp egreso bloqueado ({e.stage}): {e}"}
+        return {"ok": True, "snapshot": meta,
+                "detalle": "mcp completado (contenido sha256=%s)" % meta.get("sha256_in")}
 
 
 def pedir(memoria, op, registro_nonces=None, epoca_actual=0):
