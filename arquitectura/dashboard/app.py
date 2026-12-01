@@ -2234,8 +2234,8 @@ def main():
     admin, init_pw = auth.init()
     if admin:
         if init_pw:
-            print(f"🔐 admin inicial creado: '{admin}' · contraseña: {init_pw}")
-            print("   (cámbiala tras el primer login; es la única vez que se muestra)")
+            print(f"🔐 admin inicial creado: '{admin}' (contraseña inicial generada)")
+            print("   (no se muestra en logs; configúrala/rotála de forma segura tras el primer login)")
         else:
             print(f"🔐 admin inicial creado: '{admin}' (contraseña por HCMA_DASH_ADMIN_PASSWORD)")
     ctx = _ssl_context()
