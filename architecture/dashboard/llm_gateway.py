@@ -1088,55 +1088,12 @@ def chat_completions(body):
             # Gray band: skill_sugerido. Does NOT execute (the UI shows a chip and the LLM answers).
             hcma_skill = {"decision": "sugerir", "skill_sugerido": sk[1], "nivel": sk[2]}
         elif sk and sk[0] == "abstener":
+            # La creación de skill es decisión HUMANA (HITL, dictamen Fable 5.2): el router solo se
+            # abstiene; el frontend ofrece el botón "crear skill". Se quitó el juez LLM automático:
+            # (a) secuestraba la respuesta (el usuario no recibía su pedido), (b) generaba loop de
+            # creación (la candidata no es canónica -> la misma consulta volvía a abstenerse y a
+            # crear v1/v2/v3) y (c) "reuse" afirmaba falso sin validar id_reuse.
             hcma_skill = {"decision": "abstener", "razon": sk[1]}
-            candidatos = sk[2] if len(sk) > 2 else []
-            # P0-3: without a multilingual model, a NON-latin query cannot be deduplicated via
-            # embeddings (the default is English only). Do NOT auto-create so as not to fragment the
-            # skill.
-            import slug_canon as _sc
-            import skill_index as _IS
-            if _sc.contiene_no_latino(q) and not _IS.es_modelo_multilingue():
-                hcma_skill["sin_multilingue"] = True
-            else:
-                # AUTO-CREATION (P0): on abstaining, an LLM JUDGE decides REUSE vs NEW vs NONE.
-                # Only 'new' mints a candidate (author=model, unverified, not executable). Human
-                # ratification is the boundary (there is no auto-approval).
-                try:
-                    juez = juez_auto_skill(q, model, base, key, provider, candidatos=candidatos)
-                except Exception:
-                    juez = {}
-                dec = juez.get("decision") if isinstance(juez, dict) else None
-                if dec == "reuse":
-                    sid = str(juez.get("id_reuse") or "").strip()
-                    if sid:
-                        resp = _synthetic_response(
-                            model, "Ya existe un skill para esto ('%s'); lo reutilizo." % sid)
-                        resp["origen"] = "skill"
-                        resp["hcma_skill"] = {"decision": "reuse", "skill_id": sid}
-                        resp["llm_llamado"] = False
-                        resp["procedencia"] = "skill_reuse"
-                        return resp
-                elif dec == "new":
-                    nombre = str(juez.get("nombre") or "").strip()
-                    desc = str(juez.get("descripcion") or "").strip()
-                    spec = {"descripcion": desc or q,
-                            "inputs": juez.get("inputs") or [],
-                            "formulas": juez.get("formulas") or []}
-                    w = _write_monitor({"tipo": "crear_skill", "contexto": q,
-                                        "valor": spec, "nombre": nombre})
-                    if w.get("ok"):
-                        resp = _synthetic_response(
-                            model, "Creé una candidata de skill '%s' (autor=modelo, unverified). "
-                                   "Ratificala en la pestaña Skills para que sea ejecutable y reutilizable."
-                                   % w.get("skill_id"))
-                        resp["origen"] = "skill"
-                        resp["hcma_skill"] = {"decision": "crear_auto", "skill_id": w.get("skill_id"),
-                                              "version": w.get("version"), "autor": "modelo",
-                                              "es_canonico": False}
-                        resp["llm_llamado"] = False
-                        resp["procedencia"] = "skill_creada_auto"
-                        return resp
-                # dec == 'ninguna' or empty judge -> falls through to normal advisory.
 
     # Cached response (P0, Fable opinion): before re-querying the LLM, if there is a previous
     # advisory response from the SAME user for an exact equivalent query, with the SAME context
@@ -1350,52 +1307,6 @@ def _parse_json_loose(text):
         return json.loads(t[s:e + 1])
     except Exception:
         return None
-
-
-def juez_auto_skill(query, model, base, key, provider, candidatos=None):
-    """LLM judge: decides whether a request REUSES an existing skill or creates a NEW candidate.
-
-    `candidatos` = ids of existing skills (top-k of the index). Returns
-    {decision: 'reuse'|'new'|'ninguna', id_reuse, nombre, descripcion, inputs, formulas} or {} if the
-    LLM does not answer valid JSON. 'reuse' does NOT mint a new id (avoids fragmentation, P0-2 Fable);
-    'new' produces an unverified candidate (author=model, not executable); 'ninguna' is general
-    knowledge. DIRECT call to the provider (does not recurse through chat_completions)."""
-    cand = ", ".join(str(c) for c in (candidatos or [])) or "(ninguno)"
-    sys = (
-        "Sos el orquestador de HCMA. Decidí si el pedido REUTILIZA una skill existente, "
-        "amerita una NUEVA, o NO necesita skill (ninguna). Skills más parecidas (top-k): "
-        "[" + cand + "]. "
-        "CRITERIO (conservador, anti-fragmentación, dictamen Fable 5.2): solo creás una skill "
-        "(decision=new) si el pedido cumple TODOS: (1) REUTILIZABLE — se repetirá con variaciones "
-        "de parámetros/entradas, no un caso de una sola vez; (2) NO trivial ni conocimiento "
-        "general — captura un procedimiento/artefacto/dominio específico y caro de reproducir "
-        "(ej. diseño de circuito, cálculo de dominio, integración con una herramienta); (3) no "
-        "está cubierto por una skill existente (eso sería 'reuse'). Un pedido trivial o de "
-        "conocimiento general que ya sabés resolver sin skill (ej. 'hola mundo en C', una suma, "
-        "una pregunta factual) es decision='ninguna'. Ante la duda, 'ninguna' (no fragmentes con "
-        "skills triviales). Respondé EXCLUSIVAMENTE un JSON: {\"decision\": \"reuse\"|\"new\"|"
-        "\"ninguna\", \"id_reuse\": \"<id>\", \"nombre\": \"slug\", \"descripcion\": "
-        "\"1-3 frases\", \"inputs\": [...], \"formulas\": [...]}. Si reutilizás "
-        "(decision=reuse), poné id_reuse y dejá nombre/descripcion/inputs/formulas vacíos. Si "
-        "creás (decision=new), el slug `nombre` DEBE ser ASCII snake_case canónico (a-z0-9_, NO el "
-        "idioma del usuario, ej. 'control_tv'). Si es 'ninguna', dejá todo vacío."
-    )
-    body = {"model": model,
-            "messages": [{"role": "system", "content": sys},
-                         {"role": "user", "content": str(query)}],
-            "temperature": 0.0}
-    try:
-        if _is_google(base, provider):
-            resp = _from_google(_forward_google(base, key, body), model)
-        elif _is_anthropic(base, provider):
-            resp = _from_anthropic(_forward_anthropic(base, key, body), model)
-        else:
-            resp = _from_openai(_forward_openai(base, key, body), model)
-        content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-    except Exception:
-        return {}
-    d = _parse_json_loose(content)
-    return d if isinstance(d, dict) else {}
 
 
 def resolver_calculo(query, model):
