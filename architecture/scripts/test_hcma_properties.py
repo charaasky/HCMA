@@ -24,7 +24,7 @@ KEYS_IN = ["in_a", "in_b", "in_c"]
 KEYS_DER = ["d_x", "d_y"]
 
 
-def _todos(h):
+def _all(h):
     if hasattr(h, "facts"):
         out = []
         for facts in h.facts.values():
@@ -34,8 +34,8 @@ def _todos(h):
     return [h._fact(r) for r in rows]
 
 
-def chequear_invariantes(h):
-    facts = _todos(h)
+def check_invariants(h):
+    facts = _all(h)
     errs = []
     versions = [f["version"] for f in facts]
     if len(versions) != len(set(versions)):
@@ -65,25 +65,25 @@ def _op(rng, h):
     op = rng.choice(["input", "input", "derivar", "derivar", "unverified", "noop"])
     if op == "input":
         k = rng.choice(KEYS_IN)
-        h.write(k, round(rng.uniform(0, 1000), 2), unit="", fuente="usuario", verified=True)
+        h.write(k, round(rng.uniform(0, 1000), 2), unit="", source="usuario", verified=True)
     elif op == "derivar":
         disp = [k for k in KEYS_IN + KEYS_DER if h.current(k) is not None]
         if not disp:
             return
         deps = rng.sample(disp, rng.randint(1, min(2, len(disp))))
-        linaje = {k: h.current(k)["version"] for k in deps}
+        lineage = {k: h.current(k)["version"] for k in deps}
         target = rng.choice(KEYS_DER)
-        h.write(target, round(rng.uniform(0, 1000), 2), unit="", fuente="calculadora",
-                verified=True, derived_from=linaje)
+        h.write(target, round(rng.uniform(0, 1000), 2), unit="", source="calculadora",
+                verified=True, derived_from=lineage)
     elif op == "unverified":
         k = rng.choice(KEYS_IN + KEYS_DER)
-        h.write(k, round(rng.uniform(0, 1000), 2), unit="", fuente="especialista",
+        h.write(k, round(rng.uniform(0, 1000), 2), unit="", source="especialista",
                 verified=False)
     elif op == "noop":
         k = rng.choice(KEYS_IN)
         f = h.current(k)
         if f is not None:
-            h.write(k, f["value"], unit=f.get("unit", ""), fuente="usuario", verified=True)
+            h.write(k, f["value"], unit=f.get("unit", ""), source="usuario", verified=True)
 
 
 def main():
@@ -96,7 +96,7 @@ def main():
         for _ in range(40):
             _op(rng, h)
             total_ops += 1
-            errs = chequear_invariantes(h)
+            errs = check_invariants(h)
             if errs:
                 print(f"   ✗ secuencia {seq} violó invariantes: {errs}")
                 return 1
@@ -114,28 +114,28 @@ def main():
             if op == "input":
                 k = rng.choice(KEYS_IN)
                 v = round(rng.uniform(0, 1000), 2)
-                ram.write(k, v, fuente="usuario", verified=True)
-                db.write(k, v, fuente="usuario", verified=True)
+                ram.write(k, v, source="usuario", verified=True)
+                db.write(k, v, source="usuario", verified=True)
             elif op == "derivar":
                 disp = [k for k in KEYS_IN + KEYS_DER if ram.current(k) is not None]
                 if disp:
                     deps = rng.sample(disp, rng.randint(1, min(2, len(disp))))
                     t = rng.choice(KEYS_DER)
                     v = round(rng.uniform(0, 1000), 2)
-                    linaje = {k: ram.current(k)["version"] for k in deps}
-                    ram.write(t, v, fuente="calculadora", verified=True, derived_from=linaje)
-                    db.write(t, v, fuente="calculadora", verified=True, derived_from=linaje)
+                    lineage = {k: ram.current(k)["version"] for k in deps}
+                    ram.write(t, v, source="calculadora", verified=True, derived_from=lineage)
+                    db.write(t, v, source="calculadora", verified=True, derived_from=lineage)
             elif op == "unverified":
                 k = rng.choice(KEYS_IN + KEYS_DER)
                 v = round(rng.uniform(0, 1000), 2)
-                ram.write(k, v, fuente="especialista", verified=False)
-                db.write(k, v, fuente="especialista", verified=False)
+                ram.write(k, v, source="especialista", verified=False)
+                db.write(k, v, source="especialista", verified=False)
             else:  # noop
                 k = rng.choice(KEYS_IN)
                 f = ram.current(k)
                 if f is not None:
-                    ram.write(k, f["value"], fuente="usuario", verified=True)
-                    db.write(k, f["value"], fuente="usuario", verified=True)
+                    ram.write(k, f["value"], source="usuario", verified=True)
+                    db.write(k, f["value"], source="usuario", verified=True)
             if ram.state() != db.state():
                 print(f"   ✗ secuencia {seq}: state() difiere RAM vs SQLite")
                 print("     RAM :", sorted(ram.state()))

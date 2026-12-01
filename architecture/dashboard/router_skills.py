@@ -236,11 +236,11 @@ def create_skill(m, context, value=None, source="ingeniero", derived_from=None,
             "slug_algo": slug_canon.SLUG_ALGO,
             "slug_origen": "hash" if sid.startswith("sk_") else "legacy"}
     if _sk is not None:
-        return _sk.register_skill(m, sid, value or context, fuente=source,
+        return _sk.register_skill(m, sid, value or context, source=source,
                             verified=False, meta=meta,
                             derived_from=derived_from or {})
     # direct fallback
-    return m.write("skill:" + sid, value or context, fuente=source,
+    return m.write("skill:" + sid, value or context, source=source,
                    verified=False, meta=meta, derived_from=derived_from or {})
 
 

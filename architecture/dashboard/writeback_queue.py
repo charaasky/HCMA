@@ -54,7 +54,7 @@ def _conn():
     return c
 
 
-def enqueue(messages, usuario=""):
+def enqueue(messages, user=""):
     """Enqueues a user turn (raw) to extract+persist. Durable.
     `usuario` is recorded as meta.usuario on each persisted fact (who loaded it)."""
     c = _conn()
@@ -62,13 +62,13 @@ def enqueue(messages, usuario=""):
         c.execute("INSERT INTO writeback(id, messages, attempts, status, next_retry_at, created_at, usuario) "
                   "VALUES(?,?,?,?,?,?,?)",
                   (uuid.uuid4().hex, json.dumps(messages, ensure_ascii=False),
-                   0, "pending", time.time(), time.time(), usuario or ""))
+                   0, "pending", time.time(), time.time(), user or ""))
         c.commit()
     finally:
         c.close()
 
 
-def _write_fact(key, value, unit="", usuario=""):
+def _write_fact(key, value, unit="", user=""):
     """Writes ONE fact via the monitor (governance socket, single writer)."""
     import socket
     import monitor_ipc as IPC
@@ -81,7 +81,7 @@ def _write_fact(key, value, unit="", usuario=""):
     try:
         cli = IPC.MonitorClient(sock=s)
         return cli.request({"tipo": "escribir_hecho", "key": key, "value": value,
-                          "unit": unit, "usuario": usuario or ""})
+                          "unit": unit, "usuario": user or ""})
     finally:
         s.close()
 
@@ -116,7 +116,7 @@ def _retry(task_id, attempts, reason):
           file=sys.stderr, flush=True)
 
 
-def _process(task_id, messages, attempts, usuario=""):
+def _process(task_id, messages, attempts, user=""):
     """Extracts facts (LLM) and persists them via the monitor. Best effort with retry."""
     import llm_gateway as LG
     try:
@@ -127,17 +127,17 @@ def _process(task_id, messages, attempts, usuario=""):
     if not facts:
         _set_status(task_id, "done")  # no declared facts: task fulfilled
         return
-    fallos = []
+    failures = []
     for f in facts:
         try:
-            r = _write_fact(f["key"], f["value"], f.get("unit", ""), usuario)
+            r = _write_fact(f["key"], f["value"], f.get("unit", ""), user)
         except Exception as e:
-            fallos.append(f"{f['key']}: {e}")
+            failures.append(f"{f['key']}: {e}")
             continue
         if not r.get("ok"):
-            fallos.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
-    if fallos:
-        _retry(task_id, attempts, "; ".join(fallos[:3]))
+            failures.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
+    if failures:
+        _retry(task_id, attempts, "; ".join(failures[:3]))
         return
     print(f"[writeback] persistidos {len(facts)} hechos (task {task_id[:8]})",
           file=sys.stderr, flush=True)

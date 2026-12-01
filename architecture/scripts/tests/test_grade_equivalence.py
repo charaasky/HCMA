@@ -4,7 +4,7 @@
 """test_grade_equivalence.py — test de propiedad: un solo calculador de grado.
 
 P0 de Fable (fable_revision_integral): 'los grados pueden divergir'. Este test garantiza que
-entregable.create_deliverable y grado_general.grado_general producen el MISMO grado para los
+entregable.create_deliverable y general_grade.general_grade producen el MISMO grado para los
 estados que ambos cubren (0, 1, 2), y que grado_general es el único que llega a 3-4.
 
   - topología AUSENTE  -> ambos: formula_suelta (0)
@@ -42,7 +42,7 @@ def check(name, cond, detail=""):
     return cond
 
 
-def _grafo():
+def _graph():
     return {
         "bloques": [
             {"id": "bat", "tipo": "fuente", "puertos": [{"id": "p", "dominio": "potencia"}, {"id": "n", "dominio": "tierra"}]},
@@ -57,28 +57,28 @@ def _grafo():
 
 
 # orden canónico único
-check("0. ORDEN_GRADO es la única fuente", GG.ORDEN_GRADO["conectado"] == 2, str(GG.ORDEN_GRADO))
+check("0. GRADE_ORDER es la única fuente", GG.GRADE_ORDER["conectado"] == 2, str(GG.GRADE_ORDER))
 
 # AUSENTE -> formula_suelta en ambos
-g_ausente = GG.grado_general({"bloques": [], "nets": [], "bindings": []})
+g_ausente = GG.general_grade({"bloques": [], "nets": [], "bindings": []})
 check("1. AUSENTE -> formula_suelta (grado_general)", g_ausente["grado"] == "formula_suelta")
 
 # ASUMIDA (grafo válido sin firma) -> derivado_bajo_supuesto
-g_asumida = GG.grado_general(_grafo())
+g_asumida = GG.general_grade(_graph())
 check("2. ASUMIDA -> derivado_bajo_supuesto (grado_general)", g_asumida["grado"] == "derivado_bajo_supuesto")
 
 # DECLARADA (firma válida) -> conectado
-firma = RT.firmar_topologia(_grafo(), ["sup"])
-g_conectado = GG.grado_general(_grafo(), ["sup"], firma)
+signature = RT.sign_topology(_graph(), ["sup"])
+g_conectado = GG.general_grade(_graph(), ["sup"], signature)
 check("3. DECLARADA -> conectado (grado_general)", g_conectado["grado"] == "conectado")
 
 # grados 3-4 solo de grado_general
-g_func = GG.grado_general(_grafo(), ["sup"], firma, modelos={"reg": {"funcion": "regula", "clase_modelo": "lineal"}})
+g_func = GG.general_grade(_graph(), ["sup"], signature, models={"reg": {"funcion": "regula", "clase_modelo": "lineal"}})
 check("4. funcional (3) sale de grado_general", g_func["grado"] == "funcional")
 
-g_real = GG.grado_general(_grafo(), ["sup"], firma,
-                          modelos={"reg": {"funcion": "regula", "clase_modelo": "lineal"}},
-                          puntos_operacion={"reg": {"tension": 9.0}},
+g_real = GG.general_grade(_graph(), ["sup"], signature,
+                          models={"reg": {"funcion": "regula", "clase_modelo": "lineal"}},
+                          operating_points={"reg": {"tension": 9.0}},
                           bom={"reg": {"part_no": "x", "ratings": {"tension": 20.0}}})
 check("5. realizable (4) sale de grado_general", g_real["grado"] == "realizable")
 

@@ -17,11 +17,11 @@ import os
 import sys
 
 
-def _int(v, default, nombre):
+def _int(v, default, name):
     if v in (None, ""):
         return default
     if not str(v).isdigit():
-        raise SystemExit(f"{nombre} invalid: {v!r}")
+        raise SystemExit(f"{name} invalid: {v!r}")
     return int(v)
 
 

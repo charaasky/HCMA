@@ -56,12 +56,12 @@ DOMAIN_LUMINARIA_LED = {
 }
 
 
-def calcular(inputs, eficacia_lm_por_W=100.0):
+def calculate_luminaire(inputs, efficacy_lm_per_W=100.0):
     """Deterministic deduction (the formulas do NOT change)."""
-    flujo = float(inputs["flujo_lm"])
+    flow = float(inputs["flujo_lm"])
     V = float(inputs["tension_V"])
     J = float(inputs["densidad_corriente_A_mm2"])
-    potencia_W = flujo / eficacia_lm_por_W          # P = Φ/η
+    potencia_W = flow / efficacy_lm_per_W          # P = Φ/η
     corriente_A = potencia_W / V                     # I = P/V
     seccion_mm2 = corriente_A / J                    # S = I/J
     return {
@@ -72,7 +72,7 @@ def calcular(inputs, eficacia_lm_por_W=100.0):
 
 
 if __name__ == "__main__":
-    r = calcular(DOMAIN_LUMINARIA_LED["demo_inputs"])
+    r = calculate_luminaire(DOMAIN_LUMINARIA_LED["demo_inputs"])
     print("Luminaria LED 100 lúmenes — candidata (autor=modelo):")
     for k, v in r.items():
         print(f"  {k}: {v}")

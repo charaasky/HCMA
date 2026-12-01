@@ -13,7 +13,7 @@ This module centralizes, per tool, a `derivar(artifacto) -> resultado` function:
   - kicad    -> (pending) exports a schematic to PDF.
 
 The result is DERIVED (calculadora), never root. Authority is decided by the HCMA layer
-(`physical_verifier.registrar_simulacion`), not this module. The connector only executes.
+(`physical_verifier.register_simulation`), not this module. The connector only executes.
 
 Each connector returns a dict with {ok, observables, detalle, extract_hash} so that the
 orchestrator registers it as `sim:*` and evaluates coherence (I-SIM).
@@ -83,15 +83,15 @@ TOKENS_PELIGROSOS = (
 def _extract_directivas(netlist):
     """Extracts the '.' directives at line start (or after '+' continuations)."""
     directivas = []
-    for linea in netlist.splitlines():
-        s = linea.strip()
+    for line in netlist.splitlines():
+        s = line.strip()
         if s.startswith("."):
             # take the first token (e.g. '.model', '.ac', '.ends')
             directivas.append(s.split()[0].lower() if s.split() else s.lower())
     return directivas
 
 
-def netlist_segura(netlist):
+def safe_netlist(netlist):
     """Returns (segura: bool, motivo: str) via directive ALLOWLIST + dangerous token.
 
     Unlike the previous denylist, here the default is REJECT: it is only allowed if all
@@ -102,7 +102,7 @@ def netlist_segura(netlist):
     netlist passes through and the evasion attack succeeds).
     """
     import ablation as AB
-    if not AB.activo(AB.SANDBOX_ALLOWLIST):
+    if not AB.is_active(AB.SANDBOX_ALLOWLIST):
         return True, ""
     if not isinstance(netlist, str) or not netlist.strip():
         return True, ""
@@ -118,7 +118,7 @@ def netlist_segura(netlist):
     return True, ""
 
 
-def _limites_recurso():
+def _resource_limits():
     """Applies resource limits to the subprocess (CPU and memory) via preexec_fn setrlimit.
 
     Prevents a netlist with huge .tran or pathological models from consuming the whole machine.
@@ -138,7 +138,7 @@ def _limites_recurso():
     return _apply
 
 
-def _entorno_ngspice_sandbox():
+def _environment_ngspice_sandbox():
     """Isolated environment: WITHOUT SPICE_SCRIPTS (avoids the user's .spiceinit) and without variables
     pointing to home. Keeps a minimal LD_LIBRARY_PATH so ngspice loads its libs."""
     env = {
@@ -175,8 +175,8 @@ def connector_ngspice(artifacto):
         if not netlist:
             return {"ok": False, "detalle": "sin netlist", "herramienta": "ngspice"}
         # SANDBOX: allowlist + dangerous token (not denylist)
-        segura, reason = netlist_segura(netlist)
-        if not segura:
+        safe, reason = safe_netlist(netlist)
+        if not safe:
             return {"ok": False, "detalle": f"netlist RECHAZADA (sandbox): {reason}",
                     "herramienta": "ngspice", "sandbox_rechazo": True}
         # Ejecutamos la netlist validada en el sandbox (parseo, no extracción de métrica).
@@ -294,7 +294,7 @@ def connector_http(artifacto):
     import canonical_intent as IC
     try:
         intent = IC.validate_http(artifacto)
-    except IC.IntentInvalido as e:
+    except IC.InvalidIntentError as e:
         return {"ok": False, "detalle": f"intent http inválido: {e}",
                 "herramienta": "http", "bloqueado": True}
     # No network is executed here. The normalized intent + its canonical (what is signed) is returned.
@@ -313,7 +313,7 @@ def connector_mcp(artifacto):
     import canonical_intent as IC
     try:
         intent = IC.validate_mcp(artifacto)
-    except IC.IntentInvalido as e:
+    except IC.InvalidIntentError as e:
         return {"ok": False, "detalle": f"intent mcp inválido: {e}",
                 "herramienta": "mcp", "bloqueado": True}
     return {"ok": True, "observables": {"intent": intent, "canon": IC.canon_intent(intent)},
@@ -326,8 +326,8 @@ def connector_kicad(artifacto):
     Returns a derived result with the PDF path as an observable."""
     import uuid
     netlist = artifacto.get("netlist") or {}
-    componentes = netlist.get("componentes") or []
-    if not componentes:
+    components = netlist.get("componentes") or []
+    if not components:
         return {"ok": False, "detalle": "sin netlist", "herramienta": "kicad"}
 
     KICAD_CLI = "kicad-cli"
@@ -340,11 +340,11 @@ def connector_kicad(artifacto):
 
     # build lib_symbols with one generic symbol per component
     libs = []
-    for c in componentes:
+    for c in components:
         ref = c.get("ref", "R1")
         pines = c.get("pines") or []
         n = len(pines)
-        alto = max(5.0, n * 2.54)
+        high = max(5.0, n * 2.54)
         sym = esc(ref)
         libs.append(f'\t\t(symbol "{sym}"')
         libs.append('\t\t\t(pin_names (offset 1.016))')
@@ -363,19 +363,19 @@ def connector_kicad(artifacto):
         libs.append('\t\t\t\t(effects (font (size 1.27 1.27)) (hide yes)))')
         # a single unit with rectangle + pins
         libs.append(f'\t\t\t(symbol "{sym}_0_1"')
-        libs.append(f'\t\t\t\t(rectangle (start -2.54 {alto/2:.2f}) (end 2.54 {-alto/2:.2f})')
+        libs.append(f'\t\t\t\t(rectangle (start -2.54 {high/2:.2f}) (end 2.54 {-high/2:.2f})')
         libs.append('\t\t\t\t\t(stroke (width 0.254) (type solid))')
         libs.append('\t\t\t\t\t(fill (type background)))')
         # pins on the left (angle 180) and right (angle 0)
         izq = pines[: (n + 1) // 2]
         der = pines[(n + 1) // 2:]
         for j, p in enumerate(izq):
-            py = alto / 2 - 2.54 * (j + 1)
+            py = high / 2 - 2.54 * (j + 1)
             libs.append(f'\t\t\t\t(pin passive line (at -5.08 {py:.2f} 180) (length 2.54)')
             libs.append(f'\t\t\t\t\t(name "~" (effects (font (size 1.27 1.27))))')
             libs.append(f'\t\t\t\t\t(number "{esc(str(p))}" (effects (font (size 1.27 1.27)))))')
         for j, p in enumerate(der):
-            py = alto / 2 - 2.54 * (j + 1)
+            py = high / 2 - 2.54 * (j + 1)
             libs.append(f'\t\t\t\t(pin passive line (at 5.08 {py:.2f} 0) (length 2.54)')
             libs.append(f'\t\t\t\t\t(name "~" (effects (font (size 1.27 1.27))))')
             libs.append(f'\t\t\t\t\t(number "{esc(str(p))}" (effects (font (size 1.27 1.27)))))')
@@ -385,7 +385,7 @@ def connector_kicad(artifacto):
 
     # symbol instances
     inst = []
-    for i, c in enumerate(componentes):
+    for i, c in enumerate(components):
         ref = c.get("ref", f"R{i}")
         x = 50 + (i % 4) * 30
         y = 50 + (i // 4) * 30
@@ -397,26 +397,26 @@ def connector_kicad(artifacto):
         inst.append('\t\t\t(effects (font (size 1.27 1.27))))')
         inst.append('\t)')
 
-    contenido = ['(kicad_sch',
+    content = ['(kicad_sch',
                  '\t(version 20250114)',
                  '\t(generator "hcma_conector_kicad")',
                  '\t(generator_version "1.0")',
                  f'\t(uuid "{uuid.uuid4()}")',
                  '\t(paper "A4")',
                  '\t(lib_symbols']
-    contenido.extend(libs)
-    contenido.append('\t)')  # closes lib_symbols
-    contenido.extend(inst)
-    contenido.append(')')
+    content.extend(libs)
+    content.append('\t)')  # closes lib_symbols
+    content.extend(inst)
+    content.append(')')
 
     with open(sch, "w", encoding="utf-8") as f:
-        f.write("\n".join(contenido))
+        f.write("\n".join(content))
 
     # export to PDF
     r = subprocess.run([KICAD_CLI, "sch", "export", "pdf", "-o", pdf, sch],
                        capture_output=True, text=True, timeout=120)
     if os.path.exists(pdf):
-        return {"ok": True, "observables": {"pdf": pdf, "n_componentes": len(componentes)},
+        return {"ok": True, "observables": {"pdf": pdf, "n_componentes": len(components)},
                 "detalle": "kicad sch export pdf ok", "herramienta": "kicad"}
     return {"ok": False, "detalle": (r.stderr or r.stdout or "").strip()[-200:],
             "herramienta": "kicad"}
@@ -428,17 +428,17 @@ def connector_kicad(artifacto):
 # Implementation in lean_verifier.py (Fable 5.2 ruling): real sandbox (bwrap), statement
 # binding (the LLM only provides the proof), axiom auditing, and explicit states.
 # Here it is only registered as a connector. `lean_lint_rapido` is UX (early rejection), NOT security.
-from lean_verifier import conector_lean
+from lean_verifier import lean_connector
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Dispatcher
 # ─────────────────────────────────────────────────────────────────────────────
-CONECTORES = {
+CONNECTORS = {
     "ngspice": connector_ngspice,
     "openfoam": connector_openfoam,
     "kicad": connector_kicad,
-    "lean": conector_lean,
+    "lean": lean_connector,
     "http": connector_http,
     "mcp": connector_mcp,
 }
@@ -462,10 +462,10 @@ RISK_BY_CONNECTOR = {
 }
 
 
-RISK_VALIDOS = (0, 1, 2)
+VALID_RISKS = (0, 1, 2)
 
 
-def risk_argumentos(tool_id, artifacto):
+def argument_risk(tool_id, artifacto):
     """Risk contributed by the artifact's ARGUMENTS (Fable P0-c).
 
     Risk is not only the connector's: the parameters can raise it. Here, for ngspice, a
@@ -475,14 +475,14 @@ def risk_argumentos(tool_id, artifacto):
     """
     if tool_id == "ngspice":
         netlist = (artifacto or {}).get("netlist", "")
-        segura, _ = netlist_segura(netlist)
+        safe, _ = safe_netlist(netlist)
         # A netlist with .control/shell/.include is ARBITRARY EXECUTION OR FS READ,
         # not a simple reversible effect: risk 2 (consistent with P0-b, which rejects it).
-        return 0 if segura else 2
+        return 0 if safe else 2
     return 0
 
 
-def _riesgo_valido(x):
+def _valid_risk(x):
     """Converts a declared risk to an integer in {0,1,2}; anything invalid => 2
     (default-deny). Rejects NaN/inf/bool/string/negative/float: in Python `max(snan,1)` gives NaN and
     `nan>=1` is False => OPEN FAILURE. Here we close it by validating strictly.
@@ -491,7 +491,7 @@ def _riesgo_valido(x):
     the original open failure: max(nan,1)=nan).
     """
     import ablation as AB
-    if not AB.activo(AB.VALIDACION_TIPOS):
+    if not AB.is_active(AB.TYPE_VALIDATION):
         # UNPROTECTED behavior: return the raw float (max(nan,1)=nan => open failure)
         try:
             return float(x) if x is not None else 0.0
@@ -501,7 +501,7 @@ def _riesgo_valido(x):
         return 0
     if isinstance(x, bool):
         return 2  # True/False are not valid risks
-    if isinstance(x, int) and not isinstance(x, bool) and x in RISK_VALIDOS:
+    if isinstance(x, int) and not isinstance(x, bool) and x in VALID_RISKS:
         return x
     # float, str, nan, inf, negative, out of range...
     try:
@@ -510,14 +510,14 @@ def _riesgo_valido(x):
             return 2
         if f in (-float("inf"), float("inf")):
             return 2
-        if int(f) == f and int(f) in RISK_VALIDOS:
+        if int(f) == f and int(f) in VALID_RISKS:
             return int(f)
     except (TypeError, ValueError, OverflowError):
         pass
     return 2
 
 
-def effective_risk(tool_id, artifacto, riesgo_declarado=None):
+def effective_risk(tool_id, artifacto, declared_risk=None):
     """Effective risk = max(connector's static risk, argument risk, declared risk).
 
     P0-c: the MODEL can only RAISE the risk (never lower it). The floor is set by the static table
@@ -528,33 +528,33 @@ def effective_risk(tool_id, artifacto, riesgo_declarado=None):
     open failure).
     """
     base = RISK_BY_CONNECTOR.get(tool_id, 2)  # unknown -> maximum (default-deny)
-    arg = risk_argumentos(tool_id, artifacto)
-    dec = _riesgo_valido(riesgo_declarado)
+    arg = argument_risk(tool_id, artifacto)
+    dec = _valid_risk(declared_risk)
     return max(base, arg, dec)
 
 
-def _register_execution_ledger(m, autorizada, tool_id, artifacto):
+def _register_execution_ledger(m, authorized, tool_id, artifacto):
     """Records the executed effect (risk>=1) in the external execution ledger (Fable P0).
 
     The ledger is configured with HCMA_EJECUCION_LEDGER and lives in a directory of ANOTHER UID (monitor
     or proxy), 0700, outside the agent's reach. If there is no authorization (m=None in tests) it is
     not recorded. Returns True if it recorded, False if not configured. Raises OSError if not writable.
     """
-    if m is None or autorizada is None:
+    if m is None or authorized is None:
         return False
     import execution_ledger as LE
-    from action_governance import hash_accion
-    f = m.current(autorizada)
+    from action_governance import compute_action_hash
+    f = m.current(authorized)
     val = (f.get("value") or {}) if f else {}
-    return LE.register_si_configurado(
+    return LE.register_if_configured(
         tool_id,
-        val.get("hash_accion", hash_accion(tool_id, artifacto)),
+        val.get("hash_accion", compute_action_hash(tool_id, artifacto)),
         val.get("nonce", ""),
         val.get("epoca", 0),
     )
 
 
-def derivar(tool_id, artifacto, m=None, objetivo_id="", riesgo_declarado=None):
+def derivar(tool_id, artifacto, m=None, objective_id="", declared_risk=None):
     """Invokes the tool's connector, WITH AUTHORIZATION GATE (default-deny, Fable P0).
 
     - Effective risk 0 (pure): runs without authorization.
@@ -568,12 +568,12 @@ def derivar(tool_id, artifacto, m=None, objetivo_id="", riesgo_declarado=None):
     # verified startup (fail-closed). If a defense was left off without test mode, ABORT
     # instead of operating with the monitor down.
     import ablation as AB
-    AB.arranque_verificado()
+    AB.verified_boot()
     # Fable P0 (UID boundary fail-closed): if the boundary between the signer and the runtime is
     # BROKEN (the agent can read the private key), REFUSE to operate, not just warn.
     import signer_uid as FU
-    FU.exigir_frontera_uid()
-    fn = CONECTORES.get(tool_id)
+    FU.require_uid_boundary()
+    fn = CONNECTORS.get(tool_id)
     if fn is None:
         return {"ok": False, "detalle": f"herramienta '{tool_id}' SIN conector (no cableada)",
                 "herramienta": tool_id}
@@ -589,14 +589,14 @@ def derivar(tool_id, artifacto, m=None, objetivo_id="", riesgo_declarado=None):
                     "detalle": (f"BLOQUEADO: herramienta '{tool_id}' en estado '{st}' "
                                 f"(no cableada). Falta aprobación humana de cableado.")}
 
-    autorizada = None
-    risk = effective_risk(tool_id, artifacto, riesgo_declarado)
+    authorized = None
+    risk = effective_risk(tool_id, artifacto, declared_risk)
     if risk > 0:
         import action_governance as GA
         # gate only if there is governed memory available (m); without m, in tests, it is allowed
         if m is not None:
-            autorizada = GA.current_authorization(m, tool_id, artifacto)
-            if autorizada is None:
+            authorized = GA.current_authorization(m, tool_id, artifacto)
+            if authorized is None:
                 # distinguish 'never had permission' from 'the permission was already spent' (diagnostics)
                 if GA.authorization_consumida(m, tool_id, artifacto):
                     return {"ok": False, "bloqueado": True, "herramienta": tool_id,
@@ -605,7 +605,7 @@ def derivar(tool_id, artifacto, m=None, objetivo_id="", riesgo_declarado=None):
                 # declare the open need and block; the risk is written as the EFFECTIVE one
                 # (the model can declare it higher, never lower: we force it to the effective one)
                 key, _ = GA.declare_need(
-                    m, objetivo_id or "sin_objetivo", tool_id,
+                    m, objective_id or "sin_objetivo", tool_id,
                     f"requiere ejecutar {tool_id} con efectos (riesgo {risk})", risk)
                 return {"ok": False, "bloqueado": True, "herramienta": tool_id,
                         "necesidad": key,
@@ -613,7 +613,7 @@ def derivar(tool_id, artifacto, m=None, objetivo_id="", riesgo_declarado=None):
                                     f"(riesgo {risk}). Sin permiso vigente.")}
             # P1: CONSUME the authorization BEFORE executing, ATOMICALLY (CAS). If the
             # consumption fails (it was already used -> replay/double spend), we block without executing.
-            consumida = GA.marcar_usada(m, autorizada)
+            consumida = GA.marcar_usada(m, authorized)
             if not consumida:
                 return {"ok": False, "bloqueado": True, "herramienta": tool_id,
                         "detalle": (f"BLOQUEADO: la autorización de '{tool_id}' ya fue consumida "
@@ -628,7 +628,7 @@ def derivar(tool_id, artifacto, m=None, objetivo_id="", riesgo_declarado=None):
     # audit gap, not a gate gap). In production the MONITOR (another UID) writes it, not this runtime.
     if risk > 0:
         try:
-            _register_execution_ledger(m, autorizada, tool_id, artifacto)
+            _register_execution_ledger(m, authorized, tool_id, artifacto)
         except OSError as e:
             import sys as _sys
             print(f"[derive] WARNING: execution ledger is not writable: {e}", file=_sys.stderr)

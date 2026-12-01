@@ -27,7 +27,7 @@ This module is the deterministic ORCHESTRATOR that chains the pieces. Does NOT c
 
 Example usage (offline):
     m = HCMAMemorySQLite(':memory:')
-    r = crear_dominio(m, pedido="doblar", spec_candidata=..., spec_canonica=...,
+    r = create_domain(m, pedido="doblar", spec_candidata=..., spec_canonica=...,
                       codigo_impl="def calcular(inputs): ...", fuente_tests={...})
     print(r)                        # includes the skill's final grade
 """
@@ -46,18 +46,18 @@ import skill_lib  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 
 
-def proponer_candidata(m, pedido, spec=None):
+def proponer_candidata(m, request, spec=None):
     """Step 1: the LLM (external) drafts the candidate spec and registers it UNVERIFIED.
 
     If `spec` is provided (e.g. by a test stub without network), it uses it; otherwise it calls the
     LLM (usar_llm=True). Returns (did, version, spec). It is NOT canonical (autor=modelo)."""
     if spec is None:
-        spec = GDC.generar_spec_candidata(pedido, usar_llm=True)
+        spec = GDC.generate_candidate_spec(request, usar_llm=True)
     did, v = GDC.inscribir_candidata(m, spec)
     return did, v, spec
 
 
-def ratificar_y_evaluate(m, did, spec_canonica, codigo_impl, fuente_tests=None):
+def ratificar_y_evaluate(m, did, spec_canonica, implementation_code, test_source=None):
     """Steps 2-5: human ratifies spec, impl is proposed, evaluated, activated.
 
     - `spec_canonica`: dict with `tests_dorados` (with optional `fuente` in each test to give
@@ -71,18 +71,18 @@ def ratificar_y_evaluate(m, did, spec_canonica, codigo_impl, fuente_tests=None):
     out = {"did": did, "pasos": {}}
 
     # Step 2: human ratifies the spec ('ingeniero' source is MANDATORY; 'modelo' fails)
-    v_spec = skill_lib.register_spec(m, did, spec_canonica, fuente="ingeniero")
+    v_spec = skill_lib.register_spec(m, did, spec_canonica, source="ingeniero")
     out["pasos"]["spec_canonica"] = {"version": v_spec}
 
     # Step 3 (optional but recommended): register independent sources/oracles
     sources_registradas = {}
-    for fid, (kind, ref) in (fuente_tests or {}).items():
-        v_source = skill_lib.registrar_fuente(m, fid, kind, ref)
+    for fid, (kind, ref) in (test_source or {}).items():
+        v_source = skill_lib.register_source(m, fid, kind, ref)
         sources_registradas[fid] = v_source
     out["pasos"]["fuentes"] = sources_registradas
 
     # Step 4: propose the impl (code) — ALWAYS unverified
-    v_impl, h = skill_lib.proponer_impl(m, did, codigo_impl)
+    v_impl, h = skill_lib.proponer_impl(m, did, implementation_code)
     out["pasos"]["impl"] = {"version": v_impl, "impl_hash": h}
 
     # Step 5: evaluate (runs golden tests) -> ok:<hash>
@@ -100,14 +100,14 @@ def ratificar_y_evaluate(m, did, spec_canonica, codigo_impl, fuente_tests=None):
     out["pasos"]["activo"] = {"impl_hash": h}
 
     # Computed grade of the skill (from the ok's lineage)
-    out["grado"] = skill_lib.grado_skill(m, did, h)
+    out["grado"] = skill_lib.skill_grade(m, did, h)
     out["activo"] = True
     out["impl_hash"] = h
     return out
 
 
-def crear_dominio(m=None, pedido="", spec_candidata=None, spec_canonica=None,
-                 codigo_impl="", fuente_tests=None):
+def create_domain(m=None, request="", spec_candidata=None, spec_canonica=None,
+                 implementation_code="", test_source=None):
     """Generic end-to-end flow: candidate -> human -> impl -> evaluate -> active.
 
     Does NOT know of any concrete domain: it receives everything as a parameter. The deterministic
@@ -119,10 +119,10 @@ def crear_dominio(m=None, pedido="", spec_candidata=None, spec_canonica=None,
     if m is None:
         m = HCMAMemorySQLite(":memory:")
 
-    did, v, spec = proponer_candidata(m, pedido, spec=spec_candidata)
+    did, v, spec = proponer_candidata(m, request, spec=spec_candidata)
     result = {"did": did, "candidata_version": v, "candidata": spec}
 
     if spec_canonica is None:
         spec_canonica = {"nombre": spec["nombre"], "outputs": [], "tests_dorados": []}
-    result.update(ratificar_y_evaluate(m, did, spec_canonica, codigo_impl, fuente_tests))
+    result.update(ratificar_y_evaluate(m, did, spec_canonica, implementation_code, test_source))
     return result

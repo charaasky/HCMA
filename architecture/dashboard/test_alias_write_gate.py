@@ -32,22 +32,22 @@ def _tmp():
 def main():
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)
-    fachada = MF.MonitorFacade(m)
+    facade = MF.MonitorFacade(m)
     MC.MEMORY_DB = db
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # 0) crear_alias y retirar son ops HUMANAS (en GOBERNANZA_OPS, no del agente)
-    check("crear_alias en GOBERNANZA_OPS", "crear_alias" in MM.GOBERNANZA_OPS)
-    check("retirar en GOBERNANZA_OPS", "retirar" in MM.GOBERNANZA_OPS)
+    check("crear_alias en GOBERNANZA_OPS", "crear_alias" in MM.GOVERNANCE_OPS)
+    check("retirar en GOBERNANZA_OPS", "retirar" in MM.GOVERNANCE_OPS)
 
     # 1) P0.1: write con forma de alias se enruta a crear_alias (no a hecho bare)
-    r = fachada.request({"tipo": "escribir_hecho", "key": "guiya", "value": "apodo de mi perra"})
+    r = facade.request({"tipo": "escribir_hecho", "key": "guiya", "value": "apodo de mi perra"})
     fact_alias = m.current_raw("alias:guiya")
     check("P0.1: escribe arista alias:guiya (no bare guiya)",
           r.get("ok") and fact_alias is not None and fact_alias["value"] == "perra",
@@ -56,8 +56,8 @@ def main():
           f"bare={m.current_raw('guiya')}")
 
     # 2) P0.1: rechaza write a X:* si existe alias:X
-    m.crear_alias("guiya", "perra", fuente="usuario", verified=True)
-    r2 = fachada.request({"tipo": "escribir_hecho", "key": "guiya:color", "value": "negro"})
+    m.create_alias("guiya", "perra", source="usuario", verified=True)
+    r2 = facade.request({"tipo": "escribir_hecho", "key": "guiya:color", "value": "negro"})
     check("P0.1: rechaza write a guiya:color (alias existente)",
           r2.get("ok") is False, f"r2={r2}")
 

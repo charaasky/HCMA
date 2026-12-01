@@ -262,11 +262,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _TL = threading.local()
 
 
-def _stage(nombre, t0):
+def _stage(name, t0):
     """Registra la duración de una etapa en el contexto del request en curso (si lo hay)."""
     st = getattr(_TL, "stages", None)
     if st is not None:
-        st[nombre] = round((time.monotonic() - t0) * 1000, 1)
+        st[name] = round((time.monotonic() - t0) * 1000, 1)
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
@@ -422,7 +422,7 @@ def _http(method, url, headers, body, timeout, model=None):
                FAIL-CLOSED: si el daemon no responde => _NetFail('proxy_down'), sin fallback.
       direct : urllib con SSRF + pinning. Solo si HCMA_LLM_EGRESS_MODE=direct (explícito).
     """
-    trace = EM.nuevo_trace_id()
+    trace = EM.new_trace_id()
     p = urllib.parse.urlsplit(url)
     host = (p.hostname or "").lower()
     data = json.dumps(body).encode("utf-8") if body is not None else b""
@@ -479,9 +479,9 @@ def _http(method, url, headers, body, timeout, model=None):
                 ev.update(ms_dns=st.get("dns_ms"), ms_connect=st.get("connect_ms"),
                           ms_tls=st.get("tls_ms"))
         ev.update(status=status, bytes_in=len(rbody))
-        etapa = EM.clasificar_status(status)
-        if etapa:
-            ev.update(error_stage=etapa,
+        stage = EM.clasificar_status(status)
+        if stage:
+            ev.update(error_stage=stage,
                       error="HTTP %d %s" % (status, rbody[:200].decode("utf-8", "replace")))
         else:
             ev["ok"] = True
@@ -671,17 +671,17 @@ def _last_user_text(body, window=1):
     preceded by 'quien es mi vecino?' -> 'vecino' residue -> HIT_CONTEXTUAL instead of RECALL_PURO ->
     the LLM hallucinates). Memory already resolves context via FTS + overlap by VALUE."""
     msgs = body.get("messages") or []
-    textos = []
+    texts = []
     for m in reversed(msgs):
         if m.get("role") == "user":
             c = m.get("content")
             if isinstance(c, str):
-                textos.append(c)
+                texts.append(c)
             elif isinstance(c, list):
-                textos.append(" ".join(str(x.get("text", "")) for x in c if isinstance(x, dict)))
-            if len(textos) >= window:
+                texts.append(" ".join(str(x.get("text", "")) for x in c if isinstance(x, dict)))
+            if len(texts) >= window:
                 break
-    return " ".join(reversed(textos))
+    return " ".join(reversed(texts))
 
 
 def _inject_memory(body, ctx):
@@ -726,7 +726,7 @@ def _attachment_block(attachments):
 _TIMESTAMP_RE = re.compile(r'(?m)^\s*\[\s*\d+\.\d+\s*:\s*\d*(?:\.\d+)?\s*\]')
 
 
-def _respuesta_degenerada(query, content):
+def _degenerate_response(query, content):
     '''Guard: (bool, motivo) if the LLM output is degenerate (echo/timestamps/poem).'''
     if not isinstance(content, str):
         return False, ''
@@ -760,7 +760,7 @@ def chat_completions(body):
         body["model"] = model
     if not model:
         raise GatewayError("falta 'model' en el request", status=400)
-    usuario = body.get("usuario") or ""
+    user = body.get("usuario") or ""
 
     # Attached documents (PDF): text already extracted by the dashboard. Injected as document
     # context (NOT memory) BEFORE recall, so the LLM answers about the attachment.
@@ -892,8 +892,8 @@ def chat_completions(body):
     # Calculation router: if the query looks like a calculation and memory did not answer it, try the
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
     # lineage). If it is not a calculation or fails, continue with the generic LLM.
-    if _parece_calculo(q):
-        calc = resolver_calculo(q, model)
+    if _looks_like_calculation(q):
+        calc = resolve_calculation(q, model)
         if calc.get("ok"):
             resp = _synthetic_response(model, calc["texto"])
             resp["origen"] = "calculadora"
@@ -1009,12 +1009,12 @@ def chat_completions(body):
                 # Only 'new' mints a candidate (author=model, unverified, not executable). Human
                 # ratification is the boundary (there is no auto-approval).
                 try:
-                    juez = juez_auto_skill(q, model, base, key, provider, candidatos=candidatos)
+                    judge = auto_skill_judge(q, model, base, key, provider, candidatos=candidatos)
                 except Exception:
-                    juez = {}
-                dec = juez.get("decision") if isinstance(juez, dict) else None
+                    judge = {}
+                dec = judge.get("decision") if isinstance(judge, dict) else None
                 if dec == "reuse":
-                    sid = str(juez.get("id_reuse") or "").strip()
+                    sid = str(judge.get("id_reuse") or "").strip()
                     if sid:
                         resp = _synthetic_response(
                             model, "Ya existe un skill para esto ('%s'); lo reutilizo." % sid)
@@ -1024,13 +1024,13 @@ def chat_completions(body):
                         resp["procedencia"] = "skill_reuse"
                         return resp
                 elif dec == "new":
-                    nombre = str(juez.get("nombre") or "").strip()
-                    desc = str(juez.get("descripcion") or "").strip()
+                    name = str(judge.get("nombre") or "").strip()
+                    desc = str(judge.get("descripcion") or "").strip()
                     spec = {"descripcion": desc or q,
-                            "inputs": juez.get("inputs") or [],
-                            "formulas": juez.get("formulas") or []}
+                            "inputs": judge.get("inputs") or [],
+                            "formulas": judge.get("formulas") or []}
                     w = _write_monitor({"tipo": "crear_skill", "contexto": q,
-                                        "valor": spec, "nombre": nombre})
+                                        "valor": spec, "nombre": name})
                     if w.get("ok"):
                         resp = _synthetic_response(
                             model, "Creé una candidata de skill '%s' (autor=modelo, unverified). "
@@ -1050,9 +1050,9 @@ def chat_completions(body):
     # (ctx_fp) and model (model_fp), it is reused. It is a replay of the UNVERIFIED advisory, never a
     # verified fact nor an input to deterministic routes. Does not apply if a skill spec was injected.
     skill_inyectado = bool(hcma_skill and hcma_skill.get("id"))
-    if use_memory and usuario and not skill_inyectado:
+    if use_memory and user and not skill_inyectado:
         import memory_context as MC
-        cached = MC.resolve_response(usuario, q, MC.ctx_fp(facts), MC.model_fp(provider, model))
+        cached = MC.resolve_response(user, q, MC.ctx_fp(facts), MC.model_fp(provider, model))
         if cached is not None:
             resp = _synthetic_response(model, cached["value"])
             resp["origen"] = "respuesta_cacheada"
@@ -1087,13 +1087,13 @@ def chat_completions(body):
     # `degenerada_original`; it is not propagated to the chat nor to the cache).
     _msg = (resp.get('choices') or [{}])[0].get('message') or {}
     _content = _msg.get('content') or ''
-    _degen, _motivo = _respuesta_degenerada(q, _content)
+    _degen, _reason_value = _degenerate_response(q, _content)
     if _degen:
-        resp['degenerada'] = _motivo
+        resp['degenerada'] = _reason_value
         resp['degenerada_original'] = _content
         _msg['content'] = (
             '[HCMA] Respuesta descartada: el modelo devolvió una salida degenerada (%s). '
-            'Probá cambiar de modelo.' % _motivo)
+            'Probá cambiar de modelo.' % _reason_value)
 
     # Evasion/stalling detector: black-box for external, white-box for local. See detector_evasion.py.
     try:
@@ -1144,15 +1144,15 @@ def chat_completions(body):
             resp["hcma_alias"] = alias_entidad
         # Advisory response cache (P0, Fable opinion): return the candidate so app._chat ENQUEUES it
         # (write outside the gateway, via monitor op `escribir_respuesta`).
-        if usuario and not skill_inyectado:
+        if user and not skill_inyectado:
             import hcma_respcache as RC
-            ok_cache, _razon = RC.elegible(body, resp, q)
+            ok_cache, _reason = RC.eligible(body, resp, q)
             if ok_cache:
-                resp["cache_candidate"] = RC.candidato(usuario, q, facts, provider, model, resp)
+                resp["cache_candidate"] = RC.candidato(user, q, facts, provider, model, resp)
     return resp
 
 
-def _parece_calculo(query):
+def _looks_like_calculation(query):
     """Cheap heuristic: does the query have numbers + a calculation hint? Avoids calling the
     decomposition LLM on every message (only when it looks like a numeric problem)."""
     q = (query or "").lower()
@@ -1212,7 +1212,7 @@ _CALC_SYS = (
 )
 
 
-def _decompose_calculo(query, model):
+def _decompose_calculation(query, model):
     """LLM decomposes the query into a spec {es_calculo, inputs, formulas}. Returns dict or None.
 
     Provider-agnostic: Google (generateContent), Anthropic (messages) and OpenAI-compatible. The
@@ -1247,7 +1247,7 @@ def _parse_json_loose(text):
         return None
 
 
-def juez_auto_skill(query, model, base, key, provider, candidatos=None):
+def auto_skill_judge(query, model, base, key, provider, candidatos=None):
     """LLM judge: decides whether a request REUSES an existing skill or creates a NEW candidate.
 
     `candidatos` = ids of existing skills (top-k of the index). Returns
@@ -1285,14 +1285,14 @@ def juez_auto_skill(query, model, base, key, provider, candidatos=None):
     return d if isinstance(d, dict) else {}
 
 
-def resolver_calculo(query, model):
+def resolve_calculation(query, model):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
 
     The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculadora.computar, safe
     AST evaluator) and the inputs/results are persisted as verified facts with lineage (source
     calculadora, derived_from → inputs). It remains auditable."""
     import calculator as CALC
-    spec = _decompose_calculo(query, model)
+    spec = _decompose_calculation(query, model)
     if not isinstance(spec, dict) or not spec.get("es_calculo"):
         return {"ok": False, "razon": "no_es_calculo"}
     formulas = spec.get("formulas") or []
@@ -1310,25 +1310,25 @@ def resolver_calculo(query, model):
                             "value": v, "unit": ""})
         if r.get("ok"):
             versions[f"{pref}:in:{k}"] = r.get("version")
-    hechos = []
+    facts = []
     for res in results:
         r = _write_monitor({"tipo": "escribir_calculo", "key": f"{pref}:{res['name']}",
                             "value": res["value"], "unit": res["unit"],
                             "derived_from": dict(versions)})
-        hechos.append({"key": f"{pref}:{res['name']}", "value": res["value"],
+        facts.append({"key": f"{pref}:{res['name']}", "value": res["value"],
                        "unit": res["unit"], "fuente": "calculadora",
                        "version": r.get("version")})
-    lineas = ["Cálculo determinista (fuente calculadora):"]
+    lines = ["Cálculo determinista (fuente calculadora):"]
     for res in results:
-        linea = f"- {res['name']} = {res['value']:.4g}"
+        line = f"- {res['name']} = {res['value']:.4g}"
         if res["unit"]:
-            linea += f" {res['unit']}"
-        lineas.append(linea)
-    return {"ok": True, "texto": "\n".join(lineas), "hechos": hechos,
+            line += f" {res['unit']}"
+        lines.append(line)
+    return {"ok": True, "texto": "\n".join(lines), "hechos": facts,
             "formulas": results}
 
 
-def ejecutar_skill(skill_id, spec, memoria=None):
+def execute_skill(skill_id, spec, memory=None):
     """Executes a DECLARATIVE skill deterministically (P0-C). PURE function: does not write the monitor.
 
     spec = {inputs: {name: {key: <hecho>} | {valor: <literal>} | <literal>},
@@ -1342,22 +1342,22 @@ def ejecutar_skill(skill_id, spec, memoria=None):
     import calculator as CALC
     inputs = {}
     faltan = []
-    todo_verified = True
+    all_verified = True
     for name, src in (spec.get("inputs") or {}).items():
         if isinstance(src, dict) and "key" in src:
-            f = memoria.current(src["key"]) if memoria is not None else None
+            f = memory.current(src["key"]) if memory is not None else None
             if f is None:
                 faltan.append({"name": name, "key": src["key"]})
                 continue
             inputs[name] = f["value"]
             if not f.get("verified"):
-                todo_verified = False
+                all_verified = False
         elif isinstance(src, dict) and "valor" in src:
             inputs[name] = src["valor"]
-            todo_verified = False
+            all_verified = False
         else:
             inputs[name] = src
-            todo_verified = False
+            all_verified = False
     if faltan:
         return {"ok": False, "falta": faltan, "razon": "faltan inputs verificados"}
     formulas = spec.get("formulas") or []
@@ -1367,14 +1367,14 @@ def ejecutar_skill(skill_id, spec, memoria=None):
         results = CALC.computar({"inputs": inputs, "formulas": formulas})
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"error de cálculo: {e}"}
-    lineas = [f"Skill {skill_id} (determinista):"]
+    lines = [f"Skill {skill_id} (determinista):"]
     for res in results:
-        linea = f"- {res['name']} = {res['value']:.4g}"
+        line = f"- {res['name']} = {res['value']:.4g}"
         if res["unit"]:
-            linea += f" {res['unit']}"
-        lineas.append(linea)
-    return {"ok": True, "texto": "\n".join(lineas), "resultados": results,
-            "tier": "verified" if todo_verified else "claimed"}
+            line += f" {res['unit']}"
+        lines.append(line)
+    return {"ok": True, "texto": "\n".join(lines), "resultados": results,
+            "tier": "verified" if all_verified else "claimed"}
 
 
 def list_models():
@@ -1415,8 +1415,8 @@ def modality_type(modality):
         return "text"
     if len(nin) > 1:
         return "multimodal"
-    (solo,) = nin
-    return {"image": "image_in", "audio": "audio_in", "video": "video"}.get(solo, "multimodal")
+    (only,) = nin
+    return {"image": "image_in", "audio": "audio_in", "video": "video"}.get(only, "multimodal")
 
 
 def _is_free(model):

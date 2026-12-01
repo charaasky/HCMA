@@ -21,7 +21,7 @@ class RouterTests(unittest.TestCase):
         with patch.object(router, '_sk', None):
             key, value, meta = router.create_skill(Memory(), context='light', value='example', source='user', cost=2)
             self.assertEqual((key, value), ('skill:light', 'example'))
-            self.assertEqual(meta['fuente'], 'user')
+            self.assertEqual(meta['source'], 'user')
             self.assertEqual(meta['meta']['costo'], 2)
 
 

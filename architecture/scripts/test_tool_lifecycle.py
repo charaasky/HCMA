@@ -42,27 +42,27 @@ def _mk():
 
 print("[1] Ciclo de vida feliz: solicitar → aprobar instalación → instalar → cablear")
 m = _mk()
-HR.solicitar(m, "kicad", origen="internet", session_id="agente-1")
+HR.solicitar(m, "kicad", origin="internet", session_id="agente-1")
 check("1a. solicitar → solicitada", HR.status(m, "kicad") == HR.SOLICITADA)
 check("1b. aún no cableada", not HR.esta_cableada(m, "kicad"))
-check("1c. aprobar instalación (humano)", HR.aprobar_instalacion(m, "kicad", "humano"))
+check("1c. aprobar instalación (humano)", HR.approve_installation(m, "kicad", "humano"))
 check("1d. marcar instalada", HR.marcar_instalada(m, "kicad", "internet"))
-check("1e. aprobar cableado (humano)", HR.aprobar_cableado(m, "kicad", "humano"))
+check("1e. aprobar cableado (humano)", HR.approve_wiring(m, "kicad", "humano"))
 check("1f. cableada (consumible)", HR.esta_cableada(m, "kicad"))
 
 print("\n[2] Transiciones ilegales (fail-closed)")
 m2 = _mk()
 HR.solicitar(m2, "lean", session_id="a")
-check("2a. cablear antes de instalar → False", not HR.aprobar_cableado(m2, "lean", "h"))
+check("2a. cablear antes de instalar → False", not HR.approve_wiring(m2, "lean", "h"))
 check("2b. marcar instalada antes de aprobar → False",
       not HR.marcar_instalada(m2, "lean", "internet"))
 check("2c. aprobar instalación dos veces → False (segunda vez)",
-      HR.aprobar_instalacion(m2, "lean", "h") and not HR.aprobar_instalacion(m2, "lean", "h"))
+      HR.approve_installation(m2, "lean", "h") and not HR.approve_installation(m2, "lean", "h"))
 
 print("\n[3] repo_privado exige hash del escaneo de seguridad")
 m3 = _mk()
-HR.solicitar(m3, "openfoam", origen="repo_privado", session_id="a")
-HR.aprobar_instalacion(m3, "openfoam", "h")
+HR.solicitar(m3, "openfoam", origin="repo_privado", session_id="a")
+HR.approve_installation(m3, "openfoam", "h")
 check("3a. repo_privado sin hash → rechazado", not HR.marcar_instalada(m3, "openfoam",
                                                                       "repo_privado", ""))
 check("3b. repo_privado con hash → ok",
@@ -71,11 +71,11 @@ check("3b. repo_privado con hash → ok",
 print("\n[4] Rechazo humano (terminal) y origen inválido")
 m4 = _mk()
 HR.solicitar(m4, "kicad", session_id="a")
-check("4a. rechazar", HR.rechazar(m4, "kicad", "h", "no confiable"))
-check("4b. rechazada no es cableable", not HR.aprobar_cableado(m4, "kicad", "h"))
+check("4a. rechazar", HR.reject(m4, "kicad", "h", "no confiable"))
+check("4b. rechazada no es cableable", not HR.approve_wiring(m4, "kicad", "h"))
 m4b = _mk()
 try:
-    HR.solicitar(m4b, "x", origen="malware.example", session_id="a")
+    HR.solicitar(m4b, "x", origin="malware.example", session_id="a")
     check("4c. origen inválido → ValueError", False)
 except ValueError:
     check("4c. origen inválido → ValueError", True)
@@ -100,8 +100,8 @@ check("6d. listar_herramientas ok", r.get("ok") is True and len(r.get("herramien
 
 print("\n[7] Escaneo (hash determinista) + marcar instalada")
 m7 = _mk()
-HR.solicitar(m7, "toolx", origen="repo_privado", session_id="a")
-HR.aprobar_instalacion(m7, "toolx", "h")
+HR.solicitar(m7, "toolx", origin="repo_privado", session_id="a")
+HR.approve_installation(m7, "toolx", "h")
 import tempfile
 tmp = tempfile.mkdtemp(prefix="hcma_scan_test_")
 with open(os.path.join(tmp, "x.bin"), "w") as f:

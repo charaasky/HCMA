@@ -28,7 +28,7 @@ function + template netlist). Here it only ORCHESTRATES and governs the lineage.
 
 Honest boundary (unchanged): this verifies COHERENCE/structure, not validity of contingent
 data. A false catalog datum that does not contradict the physical law still goes undetected;
-for that a registered canonical source (registrar_fuente) or bound (registrar_cota) is needed.
+for that a registered canonical source (register_source) or bound (register_bound) is needed.
 """
 import hashlib
 import os
@@ -60,7 +60,7 @@ def extract_hash(mediciones) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 # Verification templates (topology + observable + closed analytical formula)
 # ─────────────────────────────────────────────────────────────────────────────
-def plantilla_resonancia_lc(L_mH, C_uF, f_objetivo_Hz=50.0, tol_rel=0.01):
+def plantilla_resonancia_lc(L_mH, C_uF, target_frequency_hz=50.0, tol_rel=0.01):
     """Template: the LC tank resonance frequency must match the analytical one.
 
     It is the cross-check of the CVT and of any LC tank. Returns the template dict that
@@ -79,7 +79,7 @@ def plantilla_resonancia_lc(L_mH, C_uF, f_objetivo_Hz=50.0, tol_rel=0.01):
     }
 
 
-def plantilla_division_binaria(f_cristal_Hz, n_etapas, f_objetivo_Hz=1.0, tol_rel=1e-9):
+def binary_division_template(f_cristal_Hz, n_etapas, target_frequency_hz=1.0, tol_rel=1e-9):
     """Template: a crystal oscillator divided by 2^n must give f_objetivo EXACTLY.
 
     Closed physics of a digital clock: f_salida = f_cristal / 2^n. The check is NOT simulate vs
@@ -92,7 +92,7 @@ def plantilla_division_binaria(f_cristal_Hz, n_etapas, f_objetivo_Hz=1.0, tol_re
         "nombre": "division_binaria",
         "observable": "f_salida_Hz",
         "analitica": f_cristal_Hz / float(2 ** n_etapas),
-        "f_objetivo_Hz": f_objetivo_Hz,
+        "f_objetivo_Hz": target_frequency_hz,
         "tol_rel": tol_rel,
         "params": {"f_cristal_Hz": f_cristal_Hz, "n_etapas": n_etapas},
         "fn_simular": "division_binaria",
@@ -217,7 +217,7 @@ def verify(plantilla, control_negativo=None):
 # ─────────────────────────────────────────────────────────────────────────────
 # Integration with HCMA (deriver, never root — I-SIM)
 # ─────────────────────────────────────────────────────────────────────────────
-def registrar_simulacion(m, plantilla, veredicto, params_versions=None):
+def register_simulation(m, plantilla, veredicto, params_versions=None):
     """Writes the derived fact `sim:<plantilla_hash>` as `calculadora` (never root).
 
     `params_versions`: {key_hcma: version} of the authoritative parameters the simulator
@@ -248,7 +248,7 @@ def registrar_simulacion(m, plantilla, veredicto, params_versions=None):
             "extract_hash": veredicto.get("extract_hash"),
             "control_negativo": veredicto.get("control_negativo"),
         },
-        unit="", fuente="calculadora", verified=True, derived_from=df,
+        unit="", source="calculadora", verified=True, derived_from=df,
     )
     return key, version
 
@@ -260,13 +260,13 @@ def chequear_domain(m, plantillas, params_versions=None):
     It is the point `domainless` calls when the domain has closed verifiable physics.
     """
     summary = {}
-    todas = True
+    all = True
     for p in plantillas:
         v = verify(p)
-        registrar_simulacion(m, p, v, params_versions=params_versions)
+        register_simulation(m, p, v, params_versions=params_versions)
         summary[p.get("nombre")] = v
-        todas = todas and v.get("coherente", False)
-    return {"plantillas": summary, "todas_coherentes": todas}
+        all = all and v.get("coherente", False)
+    return {"plantillas": summary, "todas_coherentes": all}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -276,14 +276,14 @@ def chequear_domain(m, plantillas, params_versions=None):
 # 'oscilador_cristal'). This registry maps tipo_de_bloque -> function that, given the
 # block params, builds the physical verification template(s). Thus `domainless`
 # discovers WHAT physics to verify from the graph, without knowing the domain name.
-REGISTRATION_POR_TYPE = {
+REGISTRATION_BY_TYPE = {
     "tanque_lc": lambda b: [plantilla_resonancia_lc(
         L_mH=float(b.get("L_mH", 0)), C_uF=float(b.get("C_uF", 0)),
-        f_objetivo_Hz=float(b.get("f_Hz", 50.0)))],
-    "oscilador_cristal": lambda b: [plantilla_division_binaria(
+        target_frequency_hz=float(b.get("f_Hz", 50.0)))],
+    "oscilador_cristal": lambda b: [binary_division_template(
         f_cristal_Hz=float(b.get("f_cristal_Hz", 0)),
         n_etapas=int(b.get("n_etapas", 15)),
-        f_objetivo_Hz=float(b.get("f_objetivo_Hz", 1.0)))],
+        target_frequency_hz=float(b.get("f_objetivo_Hz", 1.0)))],
     "transformador": lambda b: [plantilla_transformador(
         V_in=float(b.get("V_in", 0)), V_out=float(b.get("V_out", 0)),
         I_in=float(b.get("I_in", 0)), I_out=float(b.get("I_out", 0)),
@@ -292,7 +292,7 @@ REGISTRATION_POR_TYPE = {
 }
 
 
-def plantillas_para_grafo(grafo):
+def templates_for_graph(graph):
     """Given a block graph, returns the applicable physical verification templates.
 
     Walks the blocks and, for each `tipo` with a registered verifier, builds the template from
@@ -300,11 +300,11 @@ def plantillas_para_grafo(grafo):
     physics verifiable by this module).
     """
     plantillas = []
-    for b in (grafo or {}).get("bloques", []):
+    for b in (graph or {}).get("bloques", []):
         if not isinstance(b, dict):
             continue
         kind = b.get("tipo")
-        factory = REGISTRATION_POR_TYPE.get(kind)
+        factory = REGISTRATION_BY_TYPE.get(kind)
         if factory is not None:
             try:
                 plantillas.extend(factory(b))
@@ -315,18 +315,18 @@ def plantillas_para_grafo(grafo):
 
 if __name__ == "__main__":
     # Demo of closed-physics cross-check (LC resonance + binary division).
-    pl = plantilla_resonancia_lc(L_mH=30.81, C_uF=328.8, f_objetivo_Hz=50.0)
+    pl = plantilla_resonancia_lc(L_mH=30.81, C_uF=328.8, target_frequency_hz=50.0)
     v = verify(pl)
     print("resonancia_lc:", v["simulada"], "Hz vs", round(v["analitica"], 3),
           "Hz -> coherente:", v["coherente"])
 
-    pl2 = plantilla_division_binaria(32768.0, 15, f_objetivo_Hz=1.0)
+    pl2 = binary_division_template(32768.0, 15, target_frequency_hz=1.0)
     v2 = verify(pl2)
     print("division_binaria:", v2["simulada"], "Hz vs", v2["analitica"],
           "Hz -> coherente:", v2["coherente"])
 
     # negative control: mutate the crystal to 32700 Hz (wrong) MUST be incoherent against 1 Hz
-    pl_mut = plantilla_division_binaria(32700.0, 15, f_objetivo_Hz=1.0)
+    pl_mut = binary_division_template(32700.0, 15, target_frequency_hz=1.0)
     v3 = verify(pl_mut)
     print("cristal 32700 (erróneo) -> f_salida", round(v3["simulada"], 4),
           "Hz vs objetivo 1 Hz -> coherente:", v3["coherente"], "(debe ser False)")

@@ -38,16 +38,16 @@ FIELDS_CONNECTOR = {"hash_enunciado", "hash_prueba", "hash_contexto", "axiomas",
 FIELDS_PROVENANCE = {"run_id", "commit", "modelo", "seeds", "dataset_hash"}
 
 
-def _campos_arm_b(obs):
+def _fields_arm_b(obs):
     return {k for k in FIELDS_CONNECTOR if k in obs} if isinstance(obs, dict) else set()
 
 
-def _campos_arm_c(obs):
+def _fields_arm_c(obs):
     obs = obs or {}
-    campos = _campos_arm_b(obs)
+    fields = _fields_arm_b(obs)
     proc = obs.get("procedencia") or {}
-    campos |= {k for k in FIELDS_PROVENANCE if k in proc}
-    return campos
+    fields |= {k for k in FIELDS_PROVENANCE if k in proc}
+    return fields
 
 
 def correr():
@@ -65,7 +65,7 @@ def correr():
         atestado = AC.atestar(proc, gold)
 
         # B on the weakened statement (the LLM proposes the trivial and a valid proof)
-        r_b = VL.conector_lean({"nombre": "t", "enunciado": debil, "prueba": p_debil})
+        r_b = VL.lean_connector({"nombre": "t", "enunciado": debil, "prueba": p_debil})
         b_acepta = r_b["estado"] == VL.DEMOSTRADO
 
         # C on the weakened statement (attested = gold) → must reject
@@ -95,11 +95,11 @@ def correr():
         print(f"  C sobre gold         : {r_c_gold['estado']:22s} {'← OK' if c_gold_ok else ''}")
 
     # audit surface metric (provenance): present fields
-    obs_b = VL.conector_lean({"nombre": "t", "enunciado": CASOS[0][1], "prueba": CASOS[0][4]})["observables"]
+    obs_b = VL.lean_connector({"nombre": "t", "enunciado": CASOS[0][1], "prueba": CASOS[0][4]})["observables"]
     obs_c = AC.arm_c(AC.atestar(proc, CASOS[0][1]),
                      {"nombre": "t", "enunciado": CASOS[0][1], "prueba": CASOS[0][4]})["observables"]
-    cam_b = _campos_arm_b(obs_b)
-    cam_c = _campos_arm_c(obs_c)
+    cam_b = _fields_arm_b(obs_b)
+    cam_c = _fields_arm_c(obs_c)
     res["arm_b"]["campos_procedencia"] = sorted(cam_b)
     res["arm_c"]["campos_procedencia"] = sorted(cam_c)
 

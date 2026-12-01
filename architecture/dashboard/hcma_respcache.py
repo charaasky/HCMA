@@ -32,7 +32,7 @@ _DEIXIS = {
 }
 
 # Turns that are not a queryable question (greetings/confirmations/write orders).
-_SIN_PREGUNTA = {
+_NO_QUESTION = {
     "hola", "buenas", "gracias", "chau", "adios", "ok", "okey", "listo", "dale",
     "bien", "si", "no", "perfecto", "entendido", "sale", "va",
 }
@@ -50,34 +50,34 @@ def normalize(text):
     return s.strip()
 
 
-def _sin_acentos(s):
+def _without_accents(s):
     s = unicodedata.normalize("NFKD", str(s or ""))
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
 def _tokens(text):
-    return set(re.findall(r"[a-z0-9]+", _sin_acentos(text).lower()))
+    return set(re.findall(r"[a-z0-9]+", _without_accents(text).lower()))
 
 
 def _sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def key_for(usuario, norm_q):
+def key_for(user, norm_q):
     """Deterministic key of the cached response: `resp:<usuario>:<sha256(norm_q)>`.
 
     The scope is PER USER (the dashboard is multi-user/RBAC): A's response is never reused for B.
     Fable opinion: strict per-user scope in P0."""
-    return "resp:%s:%s" % (str(usuario or ""), _sha(norm_q))
+    return "resp:%s:%s" % (str(user or ""), _sha(norm_q))
 
 
-def ctx_fp(hechos):
+def ctx_fp(facts):
     """Fingerprint of the INJECTED context: `sha256(sorted[(key, version)])` of verified and claimed.
 
     Covers the negative dependency: if a fact is DELETED or CHANGED (or a relevant new one appears),
     the current turn's fingerprint differs from the stored one and the cache is a miss. `""` = no context."""
     items = sorted({(str(f.get("key") or ""), str(f.get("version") or ""))
-                    for f in (hechos or []) if f.get("key")})
+                    for f in (facts or []) if f.get("key")})
     if not items:
         return ""
     return _sha(json.dumps(items, ensure_ascii=False))
@@ -88,13 +88,13 @@ def model_fp(provider, model):
     return _sha("%s|%s" % (str(provider or ""), str(model or "")))[:16]
 
 
-def lookup(usuario, norm_q, memoria, ctx_fp_actual, model_fp_actual):
+def lookup(user, norm_q, memory, ctx_fp_actual, model_fp_actual):
     """EXACT lookup by user. Returns {key, version, value, modelo, ts, meta} or None.
 
     `memoria` must expose `.current_raw(key)` (latest version WITHOUT filtering authority/verified).
     It is rejected if the fact became `stale` or if the context/model changed."""
-    key = key_for(usuario, norm_q)
-    f = memoria.current_raw(key)
+    key = key_for(user, norm_q)
+    f = memory.current_raw(key)
     if f is None or f.get("stale"):
         return None
     meta = f.get("meta") or {}
@@ -121,16 +121,16 @@ def _es_deixis(q):
     return bool(_tokens(q) & _DEIXIS)
 
 
-def _es_sin_pregunta(q):
+def _is_without_question(q):
     tok = _tokens(q)
     if len(tok) < 2:
         return True
-    if len(tok) <= 2 and (tok & _SIN_PREGUNTA):
+    if len(tok) <= 2 and (tok & _NO_QUESTION):
         return True
     return False
 
 
-def elegible(body, resp, q):
+def eligible(body, resp, q):
     """Can this turn + response be cached? Returns (ok, razon).
 
     P0 rules (Fable opinion): self-contained turn (no history), no attachments, no explicit skill
@@ -164,12 +164,12 @@ def elegible(body, resp, q):
         return False, "respuesta negativa (no sé)"
     if _es_deixis(q):
         return False, "deixis temporal"
-    if _es_sin_pregunta(q):
+    if _is_without_question(q):
         return False, "no es una pregunta consultable"
     return True, ""
 
 
-def candidato(usuario, q, hechos, provider, model, resp):
+def candidato(user, q, facts, provider, model, resp):
     """Builds the cache_candidate payload that `app._chat` enqueues into writeback_queue.
 
     `derived_from` ties to the injected facts (verified AND claimed) for inheritance-based deletion
@@ -177,7 +177,7 @@ def candidato(usuario, q, hechos, provider, model, resp):
     norm_q = normalize(q)
     content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     df = {}
-    for f in (hechos or []):
+    for f in (facts or []):
         k = f.get("key")
         v = f.get("version")
         if not k or v is None:
@@ -187,11 +187,11 @@ def candidato(usuario, q, hechos, provider, model, resp):
         except (TypeError, ValueError):
             continue
     return {
-        "key": key_for(usuario, norm_q),
+        "key": key_for(user, norm_q),
         "value": content,
-        "usuario": str(usuario or ""),
+        "usuario": str(user or ""),
         "modelo": str(model or ""),
-        "ctx_fp": ctx_fp(hechos),
+        "ctx_fp": ctx_fp(facts),
         "model_fp": model_fp(provider, model),
         "derived_from": df,
         "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

@@ -36,10 +36,10 @@ os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdige
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _sign(need_key, tool_id, artifacto):
@@ -67,7 +67,7 @@ def test_session_copiada_de_need():
           str(val.get("session_id")))
 
 
-def test_filter_por_session_current():
+def test_filter_by_session_current():
     """current_authorization filtra por sesión: la sesión correcta la ve, la ajena no."""
     m = HCMAMemorySQLite(":memory:")
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
@@ -80,7 +80,7 @@ def test_filter_por_session_current():
           GA.current_authorization(m, "openfoam", ART, session_id="boot1:21") is None)
 
 
-def test_cas_no_consume_desde_session_ajena():
+def test_cas_not_consumed_from_other_session():
     """El CAS exige sesión como predicado: un intento desde sesión ajena NO consume nada, y la
     autorización queda INTACTA (el ataque adversarial que Fable pidió)."""
     m = HCMAMemorySQLite(":memory:")
@@ -102,7 +102,7 @@ def test_cas_no_consume_desde_session_ajena():
           GA.current_authorization(m, "openfoam", ART, session_id="boot1:30") is None)
 
 
-def test_fail_closed_sin_session():
+def test_fail_closed_without_session():
     """Una autorización sin sesión (necesidad sin session_id) NO es consumible con filtro activo."""
     m = HCMAMemorySQLite(":memory:")
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE)  # sin sesión
@@ -115,8 +115,8 @@ def test_fail_closed_sin_session():
 
 if __name__ == "__main__":
     test_session_copiada_de_need()
-    test_filter_por_session_current()
-    test_cas_no_consume_desde_session_ajena()
-    test_fail_closed_sin_session()
+    test_filter_by_session_current()
+    test_cas_not_consumed_from_other_session()
+    test_fail_closed_without_session()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

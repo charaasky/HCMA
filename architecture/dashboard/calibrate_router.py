@@ -54,7 +54,7 @@ GOLDEN = [
 ]
 
 
-def _decidir(idx, q, ta, tb):
+def _decide(idx, q, ta, tb):
     # returns the simulated decision (without store or uses): only the semantic band
     top = idx.top_k(q, k=1)
     if not top:
@@ -88,7 +88,7 @@ def main():
                 continue
             acc = 0
             for q, exp, sid in GOLDEN:
-                d, sk = _decidir(idx, q, ta, tb)
+                d, sk = _decide(idx, q, ta, tb)
                 ok = (d == exp) and ((d != "abstener" and sk == sid) or d == "abstener")
                 if ok:
                     acc += 1

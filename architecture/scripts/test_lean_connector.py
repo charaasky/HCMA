@@ -42,19 +42,19 @@ def check(name, cond, detail=""):
 print("=" * 74)
 print("[1] Lean está CABLEADO como autoridad (conector + riesgo acotado)")
 print("=" * 74)
-check("1a. lean en CONECTORES", "lean" in CNX.CONECTORES, list(CNX.CONECTORES))
+check("1a. lean en CONECTORES", "lean" in CNX.CONNECTORS, list(CNX.CONNECTORS))
 check("1b. riesgo estático = 1 (acotado/sandbox, no 0)",
       CNX.RISK_BY_CONNECTOR.get("lean") == 1, CNX.RISK_BY_CONNECTOR.get("lean"))
 
 print("\n[2] SANDBOX real (bwrap) disponible (fail-closed si no)")
-check("2a. lean_sandbox_disponible()", VL.lean_sandbox_disponible() is True)
+check("2a. lean_sandbox_disponible()", VL.lean_sandbox_available() is True)
 
 print("\n[3] LINT RÁPIDO es UX (rechazo temprano), NO la frontera de seguridad")
 check("3a. prueba pura pasa el lint", VL.lean_lint_rapido("fun p q h => ⟨h.right, h.left⟩")[0] is True)
 check("3b. #eval se marca en el lint", VL.lean_lint_rapido("#eval IO.println 1")[0] is False)
 
 print("\n[4] BINDING del enunciado: el LLM NO puede debilitar el enunciado")
-r_ok = VL.conector_lean({
+r_ok = VL.lean_connector({
     "nombre": "demo_comm",
     "enunciado": "∀ p q : Prop, p ∧ q → q ∧ p",
     "prueba": "fun p q h => ⟨h.right, h.left⟩",
@@ -63,27 +63,27 @@ check("4a. prueba correcta => DEMOSTRADO", r_ok["estado"] == VL.DEMOSTRADO, r_ok
 check("4b. axiomas vacíos (constructivo)", r_ok["axiomas"] == [], r_ok["axiomas"])
 
 # proof de OTRO teorema (True) contra el enunciado pedido => el kernel lo rechaza
-r_bind = VL.conector_lean({
+r_bind = VL.lean_connector({
     "nombre": "t",
     "enunciado": "(1 + 1 : Nat) = 2",
     "prueba": "trivial",  # inhabitante de True, no de (1+1:Nat)=2
 })
 check("4c. proof de otro enunciado => RECHAZADO_KERNEL (binding)",
-      r_bind["estado"] == VL.RECHAZADO_KERNEL, r_bind)
+      r_bind["estado"] == VL.KERNEL_REJECTED, r_bind)
 
 print("\n[5] KERNEL rechaza lo falso")
-r_falsa = VL.conector_lean({"nombre": "t", "enunciado": "(1 + 1 : Nat) = 3", "prueba": "rfl"})
-check("5a. (1+1:Nat)=3 => RECHAZADO_KERNEL", r_falsa["estado"] == VL.RECHAZADO_KERNEL, r_falsa)
+r_false = VL.lean_connector({"nombre": "t", "enunciado": "(1 + 1 : Nat) = 3", "prueba": "rfl"})
+check("5a. (1+1:Nat)=3 => RECHAZADO_KERNEL", r_false["estado"] == VL.KERNEL_REJECTED, r_false)
 
 print("\n[6] AUDITORÍA DE AXIOMAS: sorry/axiom NO pasan")
-r_sorry = VL.conector_lean({"nombre": "t", "enunciado": "(1 + 1 : Nat) = 2", "prueba": "by sorry"})
+r_sorry = VL.lean_connector({"nombre": "t", "enunciado": "(1 + 1 : Nat) = 2", "prueba": "by sorry"})
 check("6a. sorry => AXIOMAS_NO_PERMITIDOS", r_sorry["estado"] == VL.AXIOMAS_NO_PERMITIDOS, r_sorry)
 check("6b. axiomas = [sorryAx]", r_sorry["axiomas"] == ["sorryAx"], r_sorry["axiomas"])
 
 print("\n[7] ENUNCIADO vacío/inválido => ENUNCIADO_NO_COINCIDE")
-r_vacio = VL.conector_lean({"nombre": "t", "enunciado": "", "prueba": "rfl"})
+r_empty = VL.lean_connector({"nombre": "t", "enunciado": "", "prueba": "rfl"})
 check("7a. enunciado vacío => ENUNCIADO_NO_COINCIDE",
-      r_vacio["estado"] == VL.ENUNCIADO_NO_COINCIDE, r_vacio)
+      r_empty["estado"] == VL.STATEMENT_MISMATCH, r_empty)
 
 print("\n[8] integración vía derivar (dispatcher + gate de riesgo)")
 r_der = CNX.derivar("lean", {"nombre": "d", "enunciado": "(1 + 1 : Nat) = 2", "prueba": "rfl"})
@@ -96,28 +96,28 @@ check("8c. re-check leanchecker registrado",
 
 print("\n[9] RECHECK independiente (leanchecker) detecta olean corrupto")
 import tempfile as _tf
-binario = VL._lean_bin_real()
+binary = VL._lean_bin_real()
 checker = VL._leanchecker_bin_real()
-if binario and checker:
+if binary and checker:
     d = _tf.mkdtemp(prefix="hcma_recheck_")
     with open(os.path.join(d, "Proof.lean"), "w", encoding="utf-8") as f:
         f.write("theorem t : (1 + 1 : Nat) = 2 := rfl\n")
-    r_ok = VL._execute_sandbox(binario, d)
+    r_ok = VL._execute_sandbox(binary, d)
     check("9a. lean -o produce olean",
           r_ok.returncode == 0 and os.path.exists(os.path.join(d, "Proof.olean")), r_ok)
-    rc_ok = VL._execute_leanchecker(checker, d, VL._toolchain_root(binario))
+    rc_ok = VL._execute_leanchecker(checker, d, VL._toolchain_root(binary))
     check("9b. leanchecker acepta olean sano", rc_ok.returncode == 0, rc_ok)
     olean = os.path.join(d, "Proof.olean")
     with open(olean, "w") as f:
         pass  # corromper el olean: truncar a 0 (elaborador 'comprometido' no puede re-chequear)
-    rc_bad = VL._execute_leanchecker(checker, d, VL._toolchain_root(binario))
+    rc_bad = VL._execute_leanchecker(checker, d, VL._toolchain_root(binary))
     check("9c. leanchecker RECHAZA olean corrupto (elaborador no confiable)",
           rc_bad.returncode != 0, rc_bad)
 else:
     check("9a (SKIP). leanchecker no disponible", False)
 
 print("\n[10] MODO DESARROLLO (contexto confiable + teorema)")
-r_dev = VL.conector_lean({
+r_dev = VL.lean_connector({
     "nombre": "usa_contexto",
     "contexto": "def doble (n : Nat) : Nat := n + n\ntheorem doble_id (n : Nat) : doble n = n + n := rfl",
     "enunciado": "∀ n : Nat, doble n = n + n",

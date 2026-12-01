@@ -8,7 +8,7 @@ STUBBEADOS (sin red), para no probar solo el camino feliz:
 
   [1] Regla de oro: tras resolver, NO existe fuente verified sin actor humano.
   [2] La evidencia web queda como 'fuente:*' UNVERIFIED con autor=modelo (no 'tabla').
-  [3] registrar_fuente exige actor humano: con fuente='tabla'/'modelo' degrada a unverified.
+  [3] register_source exige actor humano: con fuente='tabla'/'modelo' degrada a unverified.
   [4] Sensibilidad del invariante: fabricar una fuente verified no-humana => devuelve False.
   [5] Idempotencia del did: el id de la candidata no depende del nombre que invente el LLM.
   [6] Fallo cerrado: una query que lanza excepción no deja estado parcial ni tumba.
@@ -49,7 +49,7 @@ def mem():
 
 
 # ── stub del LLM: devuelve una spec candidata determinista con lookup_queries ──
-def _spec_stub(pedido, usar_llm=True):
+def _spec_stub(request, usar_llm=True):
     return {
         "nombre": "dominio de prueba",
         "autor": "modelo",
@@ -68,7 +68,7 @@ def _web_stub_ok(query):
             "via": "web"}
 
 
-def _web_stub_sin_url(query):
+def _web_stub_without_url(query):
     return {"hechos": {"valor": "20 V"}, "fuentes": [], "via": "web"}
 
 
@@ -78,37 +78,37 @@ def _web_stub_explota(query):
 
 print("[1] regla de oro: tras resolver, no hay fuente verified sin humano")
 # monkeypatch generating + web con stub
-GDC.generar_spec_candidata = _spec_stub
-SD.busqueda_web = _web_stub_ok
+GDC.generate_candidate_spec = _spec_stub
+SD.web_search = _web_stub_ok
 m = mem()
-r = SD.resolve("diseñame algo", m=m, usar_llm=False, buscar_web=True)
+r = SD.resolve("diseñame algo", m=m, usar_llm=False, search_web=True)
 check("1a. no hay fuente canónica (sin_fuente_humana=True)", r["gate"]["sin_fuente_humana"] is True)
 check("1b. es_canonico False", r["gate"]["es_canonico"] is False)
 
 print("\n[2] evidencia web queda UNVERIFIED autor=modelo (no 'tabla')")
 # la fuente registrada por la web debe ser unverified
-fuente_key = f"fuente:{r['dominio_id']}:dato_contingente"
-raw = m.get_version(fuente_key, m.conn.execute(
+source_key = f"fuente:{r['dominio_id']}:dato_contingente"
+raw = m.get_version(source_key, m.conn.execute(
     "SELECT version FROM facts WHERE key=? ORDER BY version DESC LIMIT 1",
-    (fuente_key,)).fetchone()[0])
+    (source_key,)).fetchone()[0])
 check("2a. evidencia web es unverified", raw["verified"] is False)
 check("2b. autor/fuente = modelo", raw["fuente"] == "modelo", raw["fuente"])
 
-print("\n[3] registrar_fuente exige actor humano")
+print("\n[3] register_source exige actor humano")
 m3 = mem()
 # 'tabla' ya no acuña canónico
-skill_lib.registrar_fuente(m3, "x", "tabla_fabricante", "ref", fuente="tabla")
+skill_lib.register_source(m3, "x", "tabla_fabricante", "ref", source="tabla")
 f = m3.current("fuente:x")
 check("3a. fuente='tabla' degrada a unverified", f is None)  # invisible a current (unverified)
 # ingeniero sí acuña
-skill_lib.registrar_fuente(m3, "y", "tabla_fabricante", "ref", fuente="ingeniero")
+skill_lib.register_source(m3, "y", "tabla_fabricante", "ref", source="ingeniero")
 check("3b. fuente='ingeniero' es canónico", m3.current("fuente:y") is not None)
 
 print("\n[4] sensibilidad del invariante: fuente verified no-humana => False")
 m4 = mem()
 # forzamos una fuente verified con fuente='tabla' directamente (estado malo)
-m4.write("fuente:bad", {"tipo": "x"}, unit="", fuente="tabla", verified=True)
-check("4a. invariante detecta la violación", SD._no_hay_source_verified_sin_human(m4) is False)
+m4.write("fuente:bad", {"tipo": "x"}, unit="", source="tabla", verified=True)
+check("4a. invariante detecta la violación", SD._no_verified_source_without_human(m4) is False)
 
 print("\n[5] idempotencia: el id de candidata no depende del nombre del LLM")
 did_a = GDC._normalize_id("parlante SEALED de 1 vía")
@@ -116,15 +116,15 @@ did_b = GDC._normalize_id("parlante SEALED de 1 vía")
 check("5a. normalización determinista", did_a == did_b)
 
 print("\n[6] fallo cerrado: query que explota no deja estado parcial")
-SD.busqueda_web = _web_stub_explota
+SD.web_search = _web_stub_explota
 m6 = mem()
-r6 = SD.resolve("diseñame algo", m=m6, usar_llm=False, buscar_web=True)
+r6 = SD.resolve("diseñame algo", m=m6, usar_llm=False, search_web=True)
 check("6a. no tira, degrada", r6["estado"] == "hueco_detectado" and "error_web" in r6)
 check("6b. sin fuentes parciales", r6["fuentes"] == [])
 
 print("\n[7] genericidad: pedido de dominio no electrónico")
 m7 = mem()
-r7 = SD.resolve("calcular la dosis de un medicamento", m=m7, usar_llm=False, buscar_web=False)
+r7 = SD.resolve("calcular la dosis de un medicamento", m=m7, usar_llm=False, search_web=False)
 check("7a. funciona sin hardcode de dominio", r7["estado"] == "hueco_detectado")
 check("7b. candidata autor=modelo", r7["candidata"]["autor"] == "modelo")
 

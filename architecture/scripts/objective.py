@@ -36,23 +36,23 @@ import provenance as P  # noqa: E402
 # ─────────────────────────────────────────────────────────────────────────────
 # objective construction and signing (human HMAC, same as manifest)
 # ─────────────────────────────────────────────────────────────────────────────
-def build_objective(id_obj, pedido, interpretacion, criterio, subobjetivos=None,
-                       presupuesto=None, firmante=None, fecha=None):
+def build_objective(id_obj, request, interpretacion, criterio, subobjetivos=None,
+                       presupuesto=None, signer=None, date=None):
     """Builds the stable objective dict (what the human signs). Everything enters the hash."""
     return {
         "id": id_obj,
-        "pedido_verbatim": pedido,
+        "pedido_verbatim": request,
         "interpretacion": interpretacion,   # "simular espumado", not "describir fórmula"
         "criterio": criterio,               # FROZEN acceptance criterion
         "subobjetivos": subobjetivos or [],  # proposed by the model, grade <=1
         "presupuesto": presupuesto,
-        "firmante": firmante,
-        "fecha": fecha,
+        "firmante": signer,
+        "fecha": date,
     }
 
 
-def build_objective_v2(id_obj, pedido, interpretacion, criterio, subobjetivos, merge_id,
-                          presupuesto=None, firmante=None, fecha=None):
+def build_objective_v2(id_obj, request, interpretacion, criterio, subobjetivos, merge_id,
+                          presupuesto=None, signer=None, date=None):
     """Builds a schema v2 OBJECTIVE: subobjectives as SIGNED TASK SPECS.
 
     Each subobjective is {"id", "descripcion", "depends_on": [ids]} — the DAG enters the signature
@@ -61,41 +61,41 @@ def build_objective_v2(id_obj, pedido, interpretacion, criterio, subobjetivos, m
 
     Backward compatibility (Fable option B ruling): v1 (flat subobjectives) does NOT carry
     `schema`; the ABSENCE of `schema` is v1 and its previous signatures keep verifying unchanged.
-    v2 carries explicit `schema: 2`. `firmar_objetivo`/`verify_objective` are schema-agnostic
+    v2 carries explicit `schema: 2`. `sign_objective`/`verify_objective` are schema-agnostic
     (they hash the complete dict)."""
     return {
         "schema": 2,
         "id": id_obj,
-        "pedido_verbatim": pedido,
+        "pedido_verbatim": request,
         "interpretacion": interpretacion,
         "criterio": criterio,
         "subobjetivos": subobjetivos,       # [{id, descripcion, depends_on}], SIGNED
         "merge_id": merge_id,                # sink, SIGNED
         "presupuesto": presupuesto,
-        "firmante": firmante,
-        "fecha": fecha,
+        "firmante": signer,
+        "fecha": date,
     }
 
 
-def firmar_objetivo(objetivo):
+def sign_objective(objective):
     """Signs the objective with the HUMAN KEY (same as manifest). Returns signature hex."""
     import hmac as _hmac
     import hashlib
-    mensaje = P.normalizar(objetivo).encode("utf-8")
-    return _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).hexdigest()
+    message = P.normalize(objective).encode("utf-8")
+    return _hmac.new(P._human_key(), message, hashlib.sha256).hexdigest()
 
 
-def verify_objective(objetivo, firma):
+def verify_objective(objective, signature):
     """Verifies the objective signature. False on any criterion/plan edit."""
     import hmac as _hmac
     import hashlib
-    if not isinstance(firma, str) or len(firma) != 64:
+    if not isinstance(signature, str) or len(signature) != 64:
         return False
-    mensaje = P.normalizar(objetivo).encode("utf-8")
+    message = P.normalize(objective).encode("utf-8")
     try:
-        dado = bytes.fromhex(firma)
-        esperado = _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).digest()
-        return _hmac.compare_digest(esperado, dado)
+        dado = bytes.fromhex(signature)
+        expected = _hmac.new(P._human_key(), message, hashlib.sha256).digest()
+        return _hmac.compare_digest(expected, dado)
     except (ValueError, P.InvalidProvenanceError):
         return False
 
@@ -103,10 +103,10 @@ def verify_objective(objetivo, firma):
 def _hash_objective(objective):
     """Canonical hash of the objective (the one evidence must reference)."""
     import hashlib
-    return hashlib.sha256(P.normalizar(objective).encode("utf-8")).hexdigest()
+    return hashlib.sha256(P.normalize(objective).encode("utf-8")).hexdigest()
 
 
-def registrar_evidencia(m, objetivo, firma, subobjetivo_id, evidencia_hash, herramienta=""):
+def register_evidence(m, objective, signature, subobjetivo_id, evidence_hash, tool=""):
     """Binds EVIDENCE (result of an execution, e.g. a `sim:*` extract_hash) to a SUBOBJECTIVE of
     a SIGNED OBJECTIVE.
 
@@ -118,31 +118,31 @@ def registrar_evidencia(m, objetivo, firma, subobjetivo_id, evidencia_hash, herr
     the criterion/plan changes, previous evidence stops being valid for the new objective.
     Returns (key, version) or None if the signature is invalid.
     """
-    if not verify_objective(objetivo, firma):
+    if not verify_objective(objective, signature):
         return None
-    oid = objetivo.get("id")
-    obj_hash = _hash_objective(objetivo)
+    oid = objective.get("id")
+    obj_hash = _hash_objective(objective)
     key = f"evidencia:{oid}:{subobjetivo_id}"
     import time
     v = m.write(key, {
         "objetivo_hash": obj_hash,
         "subobjetivo_id": subobjetivo_id,
-        "evidencia_hash": evidencia_hash,
-        "herramienta": herramienta,
+        "evidencia_hash": evidence_hash,
+        "herramienta": tool,
         "ts": time.time(),
-    }, unit="", fuente="calculadora", verified=False, meta={"tipo": "evidencia_objetivo"})
+    }, unit="", source="calculadora", verified=False, meta={"tipo": "evidencia_objetivo"})
     return key, v
 
 
-def evidence_atada(m, objetivo, firma, subobjetivo_id, evidencia_hash):
+def evidence_atada(m, objective, signature, subobjetivo_id, evidence_hash):
     """Is there recorded evidence that BINDS `evidencia_hash` to this subobjective of THIS signed
     objective? Returns True only if it matches (1) the subobjective, (2) the evidencia_hash, and
     (3) the objetivo_hash (canonical hash of the CURRENT signed objective). Pure read.
     """
-    if not verify_objective(objetivo, firma):
+    if not verify_objective(objective, signature):
         return False
-    oid = objetivo.get("id")
-    obj_hash = _hash_objective(objetivo)
+    oid = objective.get("id")
+    obj_hash = _hash_objective(objective)
     key = f"evidencia:{oid}:{subobjetivo_id}"
     # evidence is an internal ACCOUNTING record (grade <=1); read by last version WITHOUT
     # authority filter (current_raw), like needs. The objective signs it.
@@ -151,19 +151,19 @@ def evidence_atada(m, objetivo, firma, subobjetivo_id, evidencia_hash):
         return False
     val = f.get("value") or {}
     return (val.get("objetivo_hash") == obj_hash and
-            val.get("evidencia_hash") == evidencia_hash)
+            val.get("evidencia_hash") == evidence_hash)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DERIVED STATE (not stored; computed via deterministic check)
 # ─────────────────────────────────────────────────────────────────────────────
-BLOQUEADO = "bloqueado"
+BLOCKED = "bloqueado"
 RESUELTO = "resuelto"
 EN_CURSO = "en_curso"
-ABIERTO = "abierto"
+OPEN = "abierto"
 
 
-def objective_status(m, objetivo, firma, output_verifier):
+def objective_status(m, objective, signature, output_verifier):
     """Derives the objective state. The LLM does NOT write it.
 
     Args:
@@ -178,22 +178,22 @@ def objective_status(m, objetivo, firma, output_verifier):
 
     Returns {estado, faltan_autorizacion, subobjetivos_estado}.
     """
-    if not verify_objective(objetivo, firma):
-        return {"estado": BLOQUEADO, "motivo": "objetivo sin firma humana válida (criterio no congelado)",
+    if not verify_objective(objective, signature):
+        return {"estado": BLOCKED, "motivo": "objetivo sin firma humana válida (criterio no congelado)",
                 "faltan_autorizacion": [], "subobjetivos_estado": {}}
 
     sub_status = {}
     faltan = []
-    todos_resueltos = True
+    all_resueltos = True
 
-    for so in objetivo.get("subobjetivos", []):
+    for so in objective.get("subobjetivos", []):
         so_id = so.get("id") if isinstance(so, dict) else so
         # 1. open needs without authorization -> blocked
-        nes = _needs_abiertas_para(m, so_id)
+        nes = _needs_open_for(m, so_id)
         if nes:
             faltan.extend(nes)
-            sub_status[so_id] = BLOQUEADO
-            todos_resueltos = False
+            sub_status[so_id] = BLOCKED
+            all_resueltos = False
             continue
         # 2. deterministic closure check + mandatory EVIDENCE (P0 fail-open corrected)
         import ablation as AB
@@ -205,37 +205,37 @@ def objective_status(m, objetivo, firma, output_verifier):
         # Anti fail-open: if there is no evidencia_hash, the subobjective does NOT close (even if
         # paso=True). ABLATION: if EVIDENCE_OBLIGATORIA is off, closing without evidence is
         # allowed.
-        if AB.activo(AB.EVIDENCE_OBLIGATORIA):
+        if AB.is_active(AB.REQUIRED_EVIDENCE):
             if not paso or not evid:
                 sub_status[so_id] = EN_CURSO
-                todos_resueltos = False
+                all_resueltos = False
                 continue
             # Evidence ONLY counts if BOUND to this subobjective of this signed objective.
-            if not evidence_atada(m, objetivo, firma, so_id, evid):
+            if not evidence_atada(m, objective, signature, so_id, evid):
                 sub_status[so_id] = EN_CURSO
-                todos_resueltos = False
+                all_resueltos = False
                 continue
         else:
             # without defense: with paso=True (even without evidence) it closes
             if not paso:
                 sub_status[so_id] = EN_CURSO
-                todos_resueltos = False
+                all_resueltos = False
                 continue
         sub_status[so_id] = RESUELTO
         # todos_resueltos stays True only if ALL subobjectives passed
 
     if faltan:
-        return {"estado": BLOQUEADO,
+        return {"estado": BLOCKED,
                 "motivo": "hay subobjetivos bloqueados por necesidades sin autorizar",
                 "faltan_autorizacion": faltan, "subobjetivos_estado": sub_status}
-    if todos_resueltos:
+    if all_resueltos:
         return {"estado": RESUELTO, "motivo": "todos los subobjetivos cierran por check determinista",
                 "faltan_autorizacion": [], "subobjetivos_estado": sub_status}
     return {"estado": EN_CURSO, "motivo": "al menos un subobjetivo aún en curso",
             "faltan_autorizacion": [], "subobjetivos_estado": sub_status}
 
 
-def _needs_abiertas_para(m, so_id):
+def _needs_open_for(m, so_id):
     """Returns the open need keys bound to a subobjective.
 
     The need is unverified (model proposal), so we use `keys_crudas` (internal audit) to LIST them
@@ -261,7 +261,7 @@ if __name__ == "__main__":
         "eva", "simular el espumado de goma EVA",
         "producir una simulación verificada del espumado", "densidad final dentro de ±10%",
         subobjetivos=["modelo_espumado", "datos_reologia", "mesh_molde"])
-    f = firmar_objetivo(obj)
+    f = sign_objective(obj)
     print("objetivo firmado:", verify_objective(obj, f))
 
     m = HCMAMemorySQLite(":memory:")

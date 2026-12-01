@@ -54,7 +54,7 @@ def check(name, cond, detail=""):
 
 # 1. lee un hecho unverified por versión exacta
 m = _mk()
-v = m.write("skill:demo:impl", "f(x)=x*2", fuente="base", verified=False)
+v = m.write("skill:demo:impl", "f(x)=x*2", source="base", verified=False)
 fact = m.get_version("skill:demo:impl", v)
 check("1. get_version lee impl unverified por versión",
       fact is not None and fact["value"] == "f(x)=x*2",
@@ -82,7 +82,7 @@ check("3. versión inexistente devuelve None",
       m.get_version("skill:demo:impl", 999999) is None)
 
 # versión correcta pero de OTRA key -> None
-v2 = m.write("otro:key", 1.0, fuente="usuario", verified=True)
+v2 = m.write("otro:key", 1.0, source="usuario", verified=True)
 check("3b. versión de otra key no se cuela por (key,version) incorrecto",
       m.get_version("skill:demo:impl", v2) is None)
 

@@ -56,7 +56,7 @@ def main():
         if m.current_raw(key) is not None:
             print(f"  (ya existe) {key}")
             continue
-        m.write(key, value, unit="", fuente="modelo", verified=False,
+        m.write(key, value, unit="", source="modelo", verified=False,
                 meta={"tipo": "demo_soc"})
         print(f"  ok {key}")
 

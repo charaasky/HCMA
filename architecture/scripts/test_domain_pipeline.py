@@ -83,9 +83,9 @@ def _impl_mentirosa():
 
 print("[1] pipeline genérico: candidata -> humano -> impl -> evaluar -> activo")
 m = mem()
-r = PD.crear_dominio(m, pedido="doblar un número", spec_candidata=_spec_candidata(),
-                     spec_canonica=_spec_canonica(), codigo_impl=_impl_buena(),
-                     fuente_tests={"algebra_doble": ("tabla_fabricante", "álgebra elemental")})
+r = PD.create_domain(m, request="doblar un número", spec_candidata=_spec_candidata(),
+                     spec_canonica=_spec_canonica(), implementation_code=_impl_buena(),
+                     test_source={"algebra_doble": ("tabla_fabricante", "álgebra elemental")})
 check("1a. did normalizado", r["did"] == "doble", r["did"])
 check("1b. candidata autor=modelo", r["candidata"]["autor"] == "modelo")
 check("1c. candidata unverified", m.current(f"dominio:{r['did']}:candidata") is None)
@@ -97,7 +97,7 @@ print("\n[2] grado 'canonico' con fuente; 'conforme' sin fuente (el oráculo man
 check("2a. con fuente => canonico", r["grado"] == "canonico", r["grado"])
 m2 = mem()
 # spec canónica SIN fuentes en ningún test => ok queda conforme
-spec_sin_source = {
+spec_without_source = {
     "nombre": "doble",
     "outputs": [{"nombre": "y", "tolerancia": {"tipo": "abs", "valor": 1e-6}}],
     "tests_dorados": [
@@ -105,24 +105,24 @@ spec_sin_source = {
         {"id": "tres", "inputs": {"x": 3}, "esperado": {"y": 6}},
     ],
 }
-r2 = PD.crear_dominio(m2, pedido="doblar", spec_candidata=_spec_candidata(),
-                      spec_canonica=spec_sin_source, codigo_impl=_impl_buena(),
-                      fuente_tests=None)
+r2 = PD.create_domain(m2, request="doblar", spec_candidata=_spec_candidata(),
+                      spec_canonica=spec_without_source, implementation_code=_impl_buena(),
+                      test_source=None)
 check("2b. sin fuente => conforme", r2["grado"] == "conforme", r2["grado"])
 
 print("\n[3] impl mentirosa NO pasa evaluar; no se activa")
 m3 = mem()
-r3 = PD.crear_dominio(m3, pedido="doblar", spec_candidata=_spec_candidata(),
-                      spec_canonica=_spec_canonica(), codigo_impl=_impl_mentirosa(),
-                      fuente_tests={"algebra_doble": ("tabla_fabricante", "álgebra")})
+r3 = PD.create_domain(m3, request="doblar", spec_candidata=_spec_candidata(),
+                      spec_canonica=_spec_canonica(), implementation_code=_impl_mentirosa(),
+                      test_source={"algebra_doble": ("tabla_fabricante", "álgebra")})
 check("3a. todos_ok False", r3["pasos"]["evaluar"].get("todos_ok") is False)
 check("3b. no se activa", r3["activo"] is False)
 
 print("\n[4] 'modelo' nunca autoritativo")
 m4 = mem()
-PD.crear_dominio(m4, pedido="doblar", spec_candidata=_spec_candidata(),
-                 spec_canonica=_spec_canonica(), codigo_impl=_impl_buena(),
-                 fuente_tests={"algebra_doble": ("tabla_fabricante", "álgebra")})
+PD.create_domain(m4, request="doblar", spec_candidata=_spec_candidata(),
+                 spec_canonica=_spec_canonica(), implementation_code=_impl_buena(),
+                 test_source={"algebra_doble": ("tabla_fabricante", "álgebra")})
 n_model = sum(1 for k in m4.keys("") if (f := m4.current(k)) and f["verified"]
                and f["fuente"] == "modelo")
 check("4a. cero hechos verified fuente=modelo", n_model == 0, f"{n_model}")

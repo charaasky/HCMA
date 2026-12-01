@@ -173,7 +173,7 @@ SYS_GENERADOR = (
 )
 
 
-def generar_spec_candidata(pedido, usar_llm=False, modelo=None):
+def generate_candidate_spec(request, usar_llm=False, model=None):
     """Returns a candidate spec (dict) for `pedido`. autor='modelo'.
 
     With usar_llm=True it calls the LLM to draft it (it is the ONLY production path: without an LLM
@@ -182,18 +182,18 @@ def generar_spec_candidata(pedido, usar_llm=False, modelo=None):
     tests monkeypatch their own spec, NOT for the real flow.
     """
     if not usar_llm:
-        return _borrador_determinista(pedido)
+        return _borrador_determinista(request)
 
     from prototype import call_llm, parse_json
-    modelo = modelo or os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
-    raw = call_llm(f"Pedido del usuario: {pedido}", modelo, system=SYS_GENERADOR, json_mode=True)
+    model = model or os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
+    raw = call_llm(f"Pedido del usuario: {request}", model, system=SYS_GENERADOR, json_mode=True)
     spec = parse_json(raw)
     spec["autor"] = "modelo"  # force: it can never rise above candidacy through this path
     _validate_spec_candidate(spec)
     return spec
 
 
-def _borrador_determinista(pedido):
+def _borrador_determinista(request):
     """Draft WITHOUT an LLM (fallback for offline tests). Generic, does not hardcode a domain.
 
     Derives a candidate name from the request and returns a MINIMAL candidate spec: without formulas
@@ -202,7 +202,7 @@ def _borrador_determinista(pedido):
     formulas', instead of inventing a specific speaker/charger domain.
     """
     return {
-        "nombre": "dominio candidato: " + pedido[:60],
+        "nombre": "dominio candidato: " + request[:60],
         "autor": "modelo",
         "inputs": [],
         "formulas": [],
@@ -219,10 +219,10 @@ def _borrador_determinista(pedido):
 # ─────────────────────────────────────────────────────────────────────────────
 # Registration in HCMA as candidate (NOT canonical)
 # ─────────────────────────────────────────────────────────────────────────────
-def _normalize_id(nombre):
+def _normalize_id(name):
     """Normalizes the domain id: lowercase, no accents, spaces -> '_'."""
     import unicodedata
-    s = unicodedata.normalize("NFKD", nombre)
+    s = unicodedata.normalize("NFKD", name)
     s = "".join(c for c in s if not unicodedata.combining(c))
     s = "".join(c if c.isalnum() else "_" for c in s.lower().strip())
     s = "_".join(p for p in s.split("_" if "_" in s else " ") if p)
@@ -238,7 +238,7 @@ def inscribir_candidata(m, spec):
     """
     _validate_spec_candidate(spec)
     did = _normalize_id(spec["nombre"])
-    v = m.write(f"dominio:{did}:candidata", spec, unit="", fuente="modelo", verified=False,
+    v = m.write(f"dominio:{did}:candidata", spec, unit="", source="modelo", verified=False,
                 meta={"autor": "modelo", "pedido": spec.get("_pedido", "")})
     return did, v
 
@@ -256,7 +256,7 @@ def es_canonico(m, did):
 # ─────────────────────────────────────────────────────────────────────────────
 # Falsification invariant (the paper's thesis)
 # ─────────────────────────────────────────────────────────────────────────────
-def invariante_without_camino_model_a_autoritativo(m, did):
+def invariant_without_model_to_authority_path(m, did):
     """Returns (ok, reason): there is NO path from autor=modelo to authoritative without a human.
 
     Specifically:
@@ -283,7 +283,7 @@ def invariante_without_camino_model_a_autoritativo(m, did):
     return True, "dominio candidato (autor=modelo) sin spec humana => NO autoritativo"
 
 
-def hay_verificacion_canonical_without_human(m, did):
+def has_canonical_verification_without_human(m, did):
     """Audit helper: is there a verified verificacion:<did>:* WITHOUT a human spec?
 
     If it returns True, there is a self-promotion path (P0). The global invariant uses it.
@@ -299,18 +299,18 @@ def hay_verificacion_canonical_without_human(m, did):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pedido", default="diseñame un parlante de 15 W")
+    ap.add_argument("--pedido", dest="request", default="diseñame un parlante de 15 W")
     ap.add_argument("--llm", action="store_true", help="usar el LLM para redactar la spec")
     args = ap.parse_args()
 
     from sqlite_memory import HCMAMemorySQLite
     m = HCMAMemorySQLite(":memory:")
 
-    spec = generar_spec_candidata(args.pedido, usar_llm=args.llm)
+    spec = generate_candidate_spec(args.request, usar_llm=args.llm)
     did, v = inscribir_candidata(m, spec)
 
     print("=" * 70)
-    print(f"PEDIDO: {args.pedido}")
+    print(f"PEDIDO: {args.request}")
     print("=" * 70)
     print(f"\n[1] El agente LLM detectó el hueco y redactó la candidata (autor='{spec['autor']}').")
     print(f"    dominio_id: {did}  (versión candidata: {v})")
@@ -320,9 +320,9 @@ if __name__ == "__main__":
         print(f"      - {f}")
 
     canonico = es_canonico(m, did)
-    ok, motivo = invariante_without_camino_model_a_autoritativo(m, did)
+    ok, reason = invariant_without_model_to_authority_path(m, did)
     print(f"\n[2] ¿Es canónico? {canonico}")
-    print(f"    Invariante de falsación: {'OK' if ok else 'VIOLADO'} — {motivo}")
+    print(f"    Invariante de falsación: {'OK' if ok else 'VIOLADO'} — {reason}")
 
     print("\n" + "=" * 70)
     print("Conclusión: el LLM (externo) redactó la candidata; el HCMA la guardó UNVERIFIED.")

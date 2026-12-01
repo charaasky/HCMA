@@ -26,7 +26,7 @@ if DASH not in sys.path:
 
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
-import prototype as prototipo  # noqa: E402  (for FUENTE_CONFIABLE, if needed)
+import prototype  # noqa: E402  (for TRUSTED_SOURCES, if needed)
 
 
 NUCLEO = "k_nucleo"
@@ -43,41 +43,41 @@ DESCENDIENTES = {
 VALUE_FIJO = {"res_geometria": 7.0, "res_logica": 11.0}
 
 
-def _calculate_descendant(key, k_nuevo):
+def _calculate_descendant(key, k_new):
     """Re-computes the value of a descendant given the new k_nucleo.
     Returns None if it cannot be re-computed (should not happen here)."""
     if DESCENDIENTES.get(key) is not None:
-        return k_nuevo * DESCENDIENTES[key]
+        return k_new * DESCENDIENTES[key]
     # not_affected: fixed value, independent of k
     return VALUE_FIJO[key]
 
 
 def main():
     m = HCMAMemorySQLite(":memory:")
-    vn = S.register_skill(m, "integral", "núcleo", fuente="ingeniero", verified=True,
+    vn = S.register_skill(m, "integral", "núcleo", source="ingeniero", verified=True,
                     meta={"costo": 0})
     # `m.write` returns the VERSION (int), not the value. We store the version separately.
-    k_ver = m.write(NUCLEO, 1.0, unit="", fuente="usuario", verified=True)
-    k_value_inicial = 1.0
+    k_ver = m.write(NUCLEO, 1.0, unit="", source="usuario", verified=True)
+    initial_k_value = 1.0
 
     # build descendants (all with lineage to k_nucleo, so that the collapse reaches them)
-    for clave, factor in DESCENDIENTES.items():
-        valor = k_value_inicial * factor if factor is not None else VALUE_FIJO[clave]
-        m.write(clave, valor, unit="", fuente="calculadora", verified=True,
+    for key, factor in DESCENDIENTES.items():
+        value = initial_k_value * factor if factor is not None else VALUE_FIJO[key]
+        m.write(key, value, unit="", source="calculadora", verified=True,
                 derived_from={NUCLEO: k_ver, "skill:integral": vn})
 
     print("=== ANTES de corregir ===")
-    for clave in DESCENDIENTES:
-        f = m.current(clave)
-        print(f"  {clave:<16} value={f['value'] if f else None}")
+    for key in DESCENDIENTES:
+        f = m.current(key)
+        print(f"  {key:<16} value={f['value'] if f else None}")
 
     # ── correct the core (1.0 -> 2.0) ──
-    m.write(NUCLEO, 2.0, unit="", fuente="usuario", verified=True)
+    m.write(NUCLEO, 2.0, unit="", source="usuario", verified=True)
 
     print("\n=== Después del collapse (linaje conservador) ===")
-    for clave in DESCENDIENTES:
-        f = m.current(clave)
-        print(f"  {clave:<16} current={f['value'] if f else None}  "
+    for key in DESCENDIENTES:
+        f = m.current(key)
+        print(f"  {key:<16} current={f['value'] if f else None}  "
               f"(None = quedó stale, sin re-test)")
 
     # ── apply selective CI ──
@@ -86,13 +86,13 @@ def main():
     print(f"\n=== Después del CI selectivo ===")
     print(f"  re-certificados: {res['re_certificados']}  |  cambiaron: {res['cambiaron']}  "
           f"|  no-cambiaron: {res['no_cambiaron']}  |  quedan inválidos: {res['quedan_invalidos']}")
-    for clave in DESCENDIENTES:
-        f = m.current(clave)
-        print(f"  {clave:<16} current={f['value'] if f else None}")
+    for key in DESCENDIENTES:
+        f = m.current(key)
+        print(f"  {key:<16} current={f['value'] if f else None}")
 
     # summary for JSON
-    estados = {clave: (m.current(clave)['value'] if m.current(clave) else None)
-               for clave in DESCENDIENTES}
+    estados = {key: (m.current(key)['value'] if m.current(key) else None)
+               for key in DESCENDIENTES}
     out = os.path.join(HERE, "router_ci_selectivo_resultados.json")
     json.dump({"re_certificados": res["re_certificados"],
                "cambiaron": res["cambiaron"],

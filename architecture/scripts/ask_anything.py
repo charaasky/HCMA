@@ -9,7 +9,7 @@ Implements Fable's ask-anything cycle:
      `fuente:` (oracle by citation; the LLM NEVER signs it).
   3. PROPOSAL of a candidate: candidate domain `autor=modelo` with deduced formulas.
   4. HONESTY gate: the candidate stays `asumida`/unverified; to become a canonical
-     domain a HUMAN must ratify it (register_spec + registrar_fuente with author).
+     domain a HUMAN must ratify it (register_spec + register_source with author).
 
 This demonstrates 'if I don't know, I say so, I look up the datum, and I propose the domain as a draft':
 the 100-lumen LED luminaire is solved with P=Φ/η (a formula that does NOT change) using η from the
@@ -28,19 +28,19 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from prototype import DOMINIOS, busqueda_web  # noqa: E402
-from led_luminaire_domain import DOMAIN_LUMINARIA_LED, calcular, SOURCE_LED  # noqa: E402
+from prototype import DOMAINS, web_search  # noqa: E402
+from led_luminaire_domain import DOMAIN_LUMINARIA_LED, calculate_luminaire, SOURCE_LED  # noqa: E402
 import topology as T  # noqa: E402
 
 
-def resolve(pedido):
+def resolve(request):
     """Full flow. Returns a dict with the system's honest decision."""
-    out = {"pedido": pedido}
+    out = {"pedido": request}
 
     # 1. GAP DETECTION: does it match any registered domain?
-    pedido_norm = pedido.lower()
-    matched = [k for k, v in DOMINIOS.items()
-               if any(tok in pedido_norm for tok in k.replace("_", " ").split())]
+    request_norm = request.lower()
+    matched = [k for k, v in DOMAINS.items()
+               if any(tok in request_norm for tok in k.replace("_", " ").split())]
     if matched:
         out["estado"] = "dominio_existente"
         out["dominios"] = matched
@@ -53,17 +53,17 @@ def resolve(pedido):
     # 2. SOURCE SEARCH (the missing datum, e.g. lm/W efficacy)
     # In a real flow, the router would decide which datum is missing; here we make it explicit for
     # the LED luminaire: the datum is the efficacy (lm/W).
-    if "luminaria" in pedido_norm or "led" in pedido_norm or "lumen" in pedido_norm:
-        fuente = SOURCE_LED
-        out["fuente_propuesta"] = fuente
+    if "luminaria" in request_norm or "led" in request_norm or "lumen" in request_norm:
+        source = SOURCE_LED
+        out["fuente_propuesta"] = source
     else:
-        fuente = None
+        source = None
         out["fuente_propuesta"] = None
 
     # 3. PROPOSAL of a candidate (autor=modelo)
-    if fuente is not None:
-        r = calcular(DOMAIN_LUMINARIA_LED["demo_inputs"],
-                     eficacia_lm_por_W=fuente["eficacia_lm_por_W"])
+    if source is not None:
+        r = calculate_luminaire(DOMAIN_LUMINARIA_LED["demo_inputs"],
+                     efficacy_lm_per_W=source["eficacia_lm_por_W"])
         out["candidata"] = {
             "autor": DOMAIN_LUMINARIA_LED["autor"],  # 'modelo' -> not canonical
             "resultado": r,
@@ -74,7 +74,7 @@ def resolve(pedido):
     out["gate"] = {
         "es_canonico": False,
         "topologia": T.ASUMIDA,
-        "requiere": "registrar_spec + registrar_fuente por humano (ingeniero/usuario)",
+        "requiere": "registrar_spec + register_source por humano (ingeniero/usuario)",
     }
     return out
 

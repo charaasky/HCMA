@@ -19,56 +19,56 @@ def _tmp():
     return os.path.join(tempfile.mkdtemp(), "hcma.db")
 
 
-def _register(m, usuario):
+def _register(m, user):
     priv, pub = FM.generate_key_pair()
-    m.register_pubkey(usuario, pub, autor="admin")
+    m.register_pubkey(user, pub, author="admin")
     return priv
 
 
-def _signature_action(hash_propuesta, usuario, priv):
-    ts_exp = int(time.time()) + FM.EXPIRATION_VOTO_SEG
-    return FM.sign_vote(FM.DOMAIN_VOTO_ACTION, hash_propuesta, usuario, ts_exp, priv), ts_exp
+def _signature_action(proposal_hash, user, priv):
+    ts_exp = int(time.time()) + FM.EXPIRATION_VOTE_SEG
+    return FM.sign_vote(FM.DOMAIN_VOTE_ACTION, proposal_hash, user, ts_exp, priv), ts_exp
 
 
-def test_memory_propose_votar_marcar():
+def test_memory_propose_vote_mark():
     m = HCMAMemorySQLite(_tmp())
-    m.set_quorum_revocacion(2, autor="admin")
-    r = m.proponer_accion_gobernada("rehabilitar_incidente", "i1", autor="admin",
-                                    motivo="desc", payload={})
+    m.set_revocation_quorum(2, author="admin")
+    r = m.propose_governed_action("rehabilitar_incidente", "i1", author="admin",
+                                    reason="desc", payload={})
     assert r["estado"] == "pendiente" and r["quorum"] == 2, r
     hp = r["hash_propuesta"]
     # auto-voto rechazado
     try:
-        m.votar_accion_gobernada(hp, autor="admin")
+        m.vote_governed_action(hp, author="admin")
         assert False, "auto-voto no debería permitirse"
     except ValueError as e:
         assert "propia propuesta" in str(e)
     priv1 = _register(m, "usuario1")
     priv2 = _register(m, "usuario2")
     f1, t1 = _signature_action(hp, "usuario1", priv1)
-    r1 = m.votar_accion_gobernada(hp, autor="usuario1", firma_hex=f1, ts_exp=t1)
+    r1 = m.vote_governed_action(hp, author="usuario1", signature_hex=f1, ts_exp=t1)
     assert r1["ejecutable"] is False and r1["n_votos"] == 1, r1
     f2, t2 = _signature_action(hp, "usuario2", priv2)
-    r2 = m.votar_accion_gobernada(hp, autor="usuario2", firma_hex=f2, ts_exp=t2)
+    r2 = m.vote_governed_action(hp, author="usuario2", signature_hex=f2, ts_exp=t2)
     assert r2["ejecutable"] is True and r2["n_votos"] == 2, r2
-    assert m.actions_gobernadas_pendientes()[0]["estado"] == "aprobada"
+    assert m.pending_governed_actions()[0]["estado"] == "aprobada"
     # el monitor marca ejecutada
-    ok = m.marcar_accion_gobernada_ejecutada(hp, autor="monitor", resultado={"ok": True})
+    ok = m.mark_governed_action_executed(hp, author="monitor", result={"ok": True})
     assert ok
-    assert m.actions_gobernadas_pendientes() == []
+    assert m.pending_governed_actions() == []
     m.close()
     print("  ✔ memoria: proponer → 2 votos firmados → ejecutable → marcar ejecutada")
 
 
-def test_fachada_rehabilitar_incident_quorum():
+def test_facade_rehabilitate_incident_quorum():
     from monitor_facade import MonitorFacade
     import incident_lifecycle as INC
     m = HCMAMemorySQLite(_tmp())
     f = MonitorFacade(m)
-    f.memory.set_quorum_revocacion(2, autor="admin")
+    f.memory.set_revocation_quorum(2, author="admin")
     INC.register(m, "esc1", "socket", "transporte", "s1", agent_id="ag-1")
-    INC.bloquear(m, "esc1", "s1", motivo="escape")
-    INC.cuarentenar(m, "esc1", "monitor", motivo="aislar")
+    INC.block(m, "esc1", "s1", reason="escape")
+    INC.quarantine(m, "esc1", "monitor", reason="aislar")
     assert INC.status(m, "esc1") == "cuarentena"
     # proponer gobernado (NO ejecuta todavía)
     r = f.request({"tipo": "proponer_accion_gobernada", "tipo_accion": "rehabilitar_incidente",
@@ -92,14 +92,14 @@ def test_fachada_rehabilitar_incident_quorum():
     print("  ✔ fachada: rehabilitar incidente exige quorum=2 y ejecuta al alcanzarlo")
 
 
-def test_fachada_approve_cableado_quorum():
+def test_facade_approve_wiring_quorum():
     from monitor_facade import MonitorFacade
     import tool_lifecycle as HR
     m = HCMAMemorySQLite(_tmp())
     f = MonitorFacade(m)
-    f.memory.set_quorum_revocacion(2, autor="admin")
-    HR.solicitar(m, "kicad", origen="internet", session_id="ag-1")
-    HR.aprobar_instalacion(m, "kicad", "admin")
+    f.memory.set_revocation_quorum(2, author="admin")
+    HR.solicitar(m, "kicad", origin="internet", session_id="ag-1")
+    HR.approve_installation(m, "kicad", "admin")
     HR.marcar_instalada(m, "kicad", "internet")
     assert HR.status(m, "kicad") == "instalada"
     r = f.request({"tipo": "proponer_accion_gobernada",
@@ -120,7 +120,7 @@ def test_fachada_approve_cableado_quorum():
 
 
 if __name__ == "__main__":
-    test_memory_propose_votar_marcar()
-    test_fachada_rehabilitar_incident_quorum()
-    test_fachada_approve_cableado_quorum()
+    test_memory_propose_vote_mark()
+    test_facade_rehabilitate_incident_quorum()
+    test_facade_approve_wiring_quorum()
     print("\nTODOS LOS TESTS DE ACCIÓN GOBERNADA PASARON")

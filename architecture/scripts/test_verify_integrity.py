@@ -22,8 +22,8 @@ def _tmp():
 
 def test_verify_sano():
     m = HCMAMemorySQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
-    m.write("y", 2, fuente="calculadora", verified=True, derived_from={"x": 1})
+    m.write("x", 1, source="usuario", verified=True)
+    m.write("y", 2, source="calculadora", verified=True, derived_from={"x": 1})
     r = m.verify()
     assert r["ok"] is True, r
     assert r["seq_total"] >= 3  # marcador + 2 writes
@@ -31,9 +31,9 @@ def test_verify_sano():
     print("  ✔ verify() sano")
 
 
-def test_cadena_rota_por_tamper():
+def test_tampering_breaks_chain():
     m = HCMAMemorySQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
+    m.write("x", 1, source="usuario", verified=True)
     m.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
     m.conn.commit()
     r = m.verify()
@@ -43,9 +43,9 @@ def test_cadena_rota_por_tamper():
     print("  ✔ tamper de hash detectado (cadena_rota)")
 
 
-def test_downgrade_payload_detectado():
+def test_payload_downgrade_detected():
     m = HCMAMemorySQLite(_tmp())
-    m.write("a", 1, fuente="usuario", verified=True)
+    m.write("a", 1, source="usuario", verified=True)
     # inyectar un write pv=1 (sin procedencia) tras el marcador
     prev = m.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()[0]
     canon = json.dumps({"pv": 1, "v": 99, "k": "mal", "val": 1}, sort_keys=True)
@@ -66,7 +66,7 @@ def test_downgrade_payload_detectado():
 
 def test_divergencia_fact_log():
     m = HCMAMemorySQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
+    m.write("x", 1, source="usuario", verified=True)
     # editar el valor del fact in-place (sin tocar el log)
     m.conn.execute("UPDATE facts SET value='999' WHERE key='x'")
     m.conn.commit()
@@ -89,8 +89,8 @@ def test_marcador_idempotente():
 
 if __name__ == "__main__":
     test_verify_sano()
-    test_cadena_rota_por_tamper()
-    test_downgrade_payload_detectado()
+    test_tampering_breaks_chain()
+    test_payload_downgrade_detected()
     test_divergencia_fact_log()
     test_marcador_idempotente()
     print("\nTODOS LOS TESTS DE INTEGRIDAD (verify) PASARON")

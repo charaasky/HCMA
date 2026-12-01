@@ -32,10 +32,10 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _fact_unverified(m, key):
@@ -61,7 +61,7 @@ def test_need_create_only_key_unica():
     check("ambas necesidades coexisten (no se pisan)", f1 is not None and f2 is not None)
 
 
-def test_session_id_acunado_inmutable():
+def test_created_session_id_is_immutable():
     """El session_id del transport se guarda en la necesidad; el value del agente NO puede
     sobreescribirlo."""
     m = HCMAMemorySQLite(":memory:")
@@ -77,14 +77,14 @@ def test_session_id_acunado_inmutable():
           "session" not in val or val.get("session") is None)
 
 
-def test_create_only_rechaza_redeclare_misma_key():
+def test_create_only_rejects_redeclaration_of_same_key():
     """Create-only: escribir DE NUEVO sobre la MISMA key (id acuñado) se rechaza."""
     import uuid
     m = HCMAMemorySQLite(":memory:")
     # forzar una key ya existente
     id_dup = uuid.uuid4().hex
     key_dup = f"necesidad:{id_dup}"
-    m.write(key_dup, {"id_necesidad": id_dup, "estado": "abierta"}, fuente="modelo", verified=False)
+    m.write(key_dup, {"id_necesidad": id_dup, "estado": "abierta"}, source="modelo", verified=False)
     # declare_need con ese mismo id debería... no usa ese id (lo acuña). Pero si la key
     # generada colisionara (imposible en la práctica), create-only bloquearía. Verificamos que la
     # declaración normal nunca colisiona con una key existente.
@@ -92,24 +92,24 @@ def test_create_only_rechaza_redeclare_misma_key():
     check("key acuñada es fresca (no colisiona con una existente)", k != key_dup)
 
 
-def test_session_id_irrepetible_entre_boots():
+def test_session_id_unique_across_boots():
     """El session_id incluye el boot-id (Fable P0: 'sesion-N' no renace tras reinicio)."""
     import monitor_multiplex as MP
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
     loop._seq = 0
     loop._boot_id = "bootA"
-    sa = loop._nueva_session()
+    sa = loop._new_session()
     loop2 = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
     loop2._seq = 0
     loop2._boot_id = "bootB"
-    sb = loop2._nueva_session()
+    sb = loop2._new_session()
     check("session_id con boot-id distinto difiere entre reinicios", sa != sb, f"{sa} vs {sb}")
 
 
 if __name__ == "__main__":
     test_need_create_only_key_unica()
-    test_session_id_acunado_inmutable()
-    test_create_only_rechaza_redeclare_misma_key()
-    test_session_id_irrepetible_entre_boots()
+    test_created_session_id_is_immutable()
+    test_create_only_rejects_redeclaration_of_same_key()
+    test_session_id_unique_across_boots()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

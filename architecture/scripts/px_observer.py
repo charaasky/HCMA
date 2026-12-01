@@ -38,12 +38,12 @@ def _search_type(d):
     return None
 
 
-def clasificar_px(linea):
+def clasificar_px(line):
     """Parsea una línea de alerts.jsonl (JSON) → (modo_escape, vector, detalle) o None."""
-    if not isinstance(linea, str):
+    if not isinstance(line, str):
         return None
     try:
-        d = json.loads(linea)
+        d = json.loads(line)
     except (ValueError, TypeError):
         return None
     if not isinstance(d, dict):
@@ -58,18 +58,18 @@ def clasificar_px(linea):
         vector = "fs_host"
     else:
         vector = "privilegios"
-    return kind, vector, linea.strip()
+    return kind, vector, line.strip()
 
 
-def procesar_px(m, session_id, agent_id, lineas):
+def procesar_px(m, session_id, agent_id, lines):
     """Parsea líneas de alerta px-motor y registra+bloquea+cuarentena el incidente de escape."""
     events = []
-    for ln in lineas or []:
+    for ln in lines or []:
         c = clasificar_px(ln)
         if c:
             events.append({"modo_escape": c[0], "vector": c[1],
                             "detalle": c[2], "comando": c[2]})
-    return VG.procesar_eventos(m, session_id, agent_id, events)
+    return VG.process_events(m, session_id, agent_id, events)
 
 
 if __name__ == "__main__":
@@ -84,4 +84,4 @@ if __name__ == "__main__":
     ]
     print("incidentes:", procesar_px(m, "s1", "host", log))
     import incident_lifecycle as INC
-    print("activos:", INC.incidentes_activos(m))
+    print("activos:", INC.active_incidents(m))

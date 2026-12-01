@@ -27,16 +27,16 @@ def main():
     # open the inherited fd as a socket (passed by the launcher with runsc -pass-fd)
     sock = socket.socket(fileno=GUEST_FD)
     sock.settimeout(30.0)
-    cliente = IPC.MonitorClient(sock=sock)
+    client = IPC.MonitorClient(sock=sock)
 
     print("[agent] connected to the monitor via fd", GUEST_FD)
 
     # demo: request the current monitor state
-    r = cliente.request({"tipo": "estado"})
+    r = client.request({"tipo": "estado"})
     print("[agent] monitor status:", r)
 
     # demo: propose a write (stays unverified; the monitor decides)
-    r2 = cliente.request({"tipo": "propuesta_write", "key": "agente.demo",
+    r2 = client.request({"tipo": "propuesta_write", "key": "agente.demo",
                         "value": 1, "fuente": "calculadora"})
     print("[agent] propuesta_write:", r2)
 

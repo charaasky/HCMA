@@ -73,23 +73,23 @@ def sign_checkpoint(checkpoint):
     """
     priv_pem = _load_private()
     check_canon = json.dumps(checkpoint, sort_keys=True, ensure_ascii=False)
-    signature = FA.firmar("manifiesto", {"checkpoint": checkpoint}, privada_bytes=priv_pem)
+    signature = FA.sign("manifiesto", {"checkpoint": checkpoint}, private_key_bytes=priv_pem)
     # derive the public key from the private one (do not trust a file that might be missing)
-    desde_priv = FA._load_ed25519_private(priv_pem)
-    pub_bytes = desde_priv.public_key().public_bytes(
+    from_priv = FA._load_ed25519_private(priv_pem)
+    pub_bytes = from_priv.public_key().public_bytes(
         FA.serialization.Encoding.Raw, FA.serialization.PublicFormat.Raw)
     pub_hex = pub_bytes.hex()
     return signature, pub_hex, check_canon
 
 
-def write_anchor(firma_hex, pub_hex, check_canon):
+def write_anchor(signature_hex, pub_hex, check_canon):
     """Writes the public key, the signature and the checkpoint to /etc/hcma (root-owned)."""
     os.makedirs(ANCHOR_DIR, exist_ok=True)
     with open(CHECKPOINT_PUB, "w") as f:
         f.write(pub_hex + "\n")
     os.chmod(CHECKPOINT_PUB, 0o644)
     with open(CHECKPOINT_SIG, "w") as f:
-        f.write(firma_hex + "\n")
+        f.write(signature_hex + "\n")
     os.chmod(CHECKPOINT_SIG, 0o644)
     with open(CHECKPOINT_JSON, "w") as f:
         f.write(check_canon + "\n")
@@ -119,17 +119,17 @@ if __name__ == "__main__":
         store = args[1] if len(args) > 1 else os.environ.get(
             "HCMA_STORE", os.path.join(SCRIPTS, "..", "data", "memoria.db"))
         nonces = args[2] if len(args) > 2 else ""
-        epoca = int(args[3]) if len(args) > 3 else None
-        cp = calculate_checkpoint(store, nonces or None, epoca)
+        epoch = int(args[3]) if len(args) > 3 else None
+        cp = calculate_checkpoint(store, nonces or None, epoch)
         check_canon = canonical(cp)
         print("Checkpoint a firmar:")
         print(check_canon)
         print()
-        firma, pub_hex, _ = sign_checkpoint(cp)
+        signature, pub_hex, _ = sign_checkpoint(cp)
         print(f"pública (checkpoint): {pub_hex}")
-        print(f"firma (checkpoint) : {firma}")
+        print(f"firma (checkpoint) : {signature}")
         print()
-        write_anchor(firma, pub_hex, check_canon)
+        write_anchor(signature, pub_hex, check_canon)
         print(f"ancla fijada: {CHECKPOINT_SIG} + {CHECKPOINT_JSON}")
         sys.exit(0)
 

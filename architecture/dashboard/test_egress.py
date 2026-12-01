@@ -24,10 +24,10 @@ import llm_gateway as LG  # noqa: E402
 def main():
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     personal = {"fuente": "usuario", "meta": {}}
     chat = {"fuente": "chat:usuario", "meta": {}}

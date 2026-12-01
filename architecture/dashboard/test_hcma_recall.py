@@ -28,12 +28,12 @@ def _tmp():
 def main():
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)
-    m.write("color_perro", "gris", fuente="usuario", verified=True)
-    m.write("motor.potencia", 1500, unit="W", fuente="ingeniero", verified=True)
-    m.write("peso_motor", 42.5, unit="kg", fuente="ingeniero", verified=True)
-    m.write("perra:apodo", "guiya", fuente="usuario", verified=True)
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    m.write("motor.potencia", 1500, unit="W", source="ingeniero", verified=True)
+    m.write("peso_motor", 42.5, unit="kg", source="ingeniero", verified=True)
+    m.write("perra:apodo", "guiya", source="usuario", verified=True)
     m.write("fuente:teoria_complejidad", "2-SAT decidible en tiempo polinomial",
-            fuente="ingeniero", verified=True)
+            source="ingeniero", verified=True)
 
     casos = [
         # (query, esperado)  — RECALL_PURO es lo que corta sin LLM
@@ -47,12 +47,12 @@ def main():
     ]
 
     ok = True
-    for q, esperado in casos:
+    for q, expected in casos:
         d = R.resolve(q, m, top_k=5)
         got = d["tipo"] if d["tipo"] == "RECALL_PURO" else "NO_RECALL"
-        pass_ = (got == esperado)
+        pass_ = (got == expected)
         ok &= pass_
-        print(f"  [{'OK' if pass_ else 'FAIL'}] {q!r} -> {d['tipo']} (esperado {esperado})")
+        print(f"  [{'OK' if pass_ else 'FAIL'}] {q!r} -> {d['tipo']} (esperado {expected})")
         if not pass_:
             print("       evidencia:", d.get("evidencia"))
 

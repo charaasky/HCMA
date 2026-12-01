@@ -54,16 +54,16 @@ def _coerce_values(values):
     return out
 
 
-def verify_identity(ecuacion, valores, tolerancia_rel=0.01):
+def verify_identity(ecuacion, values, tolerancia_rel=0.01):
     """Substitutes `valores` into `ecuacion` and verifies equality within relative tolerance.
 
     `valores` can use string keys (serializable) or symbols. Returns {ok, error_rel, lhs,
     rhs, detalle}. If symbols remain unsubstituted, returns ok=False (not verifiable).
     """
-    valores = _coerce_values(valores)
+    values = _coerce_values(values)
     eq = sp.simplify(ecuacion)
-    lhs = eq.lhs.subs(valores)
-    rhs = eq.rhs.subs(valores)
+    lhs = eq.lhs.subs(values)
+    rhs = eq.rhs.subs(values)
     libres = (lhs.free_symbols | rhs.free_symbols)
     if libres:
         return {"ok": False, "error_rel": None, "lhs": None, "rhs": None,
@@ -79,14 +79,14 @@ def verify_identity(ecuacion, valores, tolerancia_rel=0.01):
             "detalle": f"{lv:.6g} vs {rv:.6g} (err {err:.3g})"}
 
 
-def resolve(ecuacion, incognita, valores):
+def resolve(ecuacion, incognita, values):
     """Solves the equation for `incognita` given `valores`. Returns the value or None.
 
     Deterministic: it is the 'physics computes the correct value' path.
     """
-    valores = _coerce_values(valores)
+    values = _coerce_values(values)
     eq = sp.simplify(ecuacion)
-    sol = sp.solve(sp.Eq(eq.lhs, eq.rhs).subs(valores), incognita)
+    sol = sp.solve(sp.Eq(eq.lhs, eq.rhs).subs(values), incognita)
     if not sol:
         return None
     return _float(sol[0])
@@ -95,17 +95,17 @@ def resolve(ecuacion, incognita, valores):
 def verify_ecuaciones(ecuaciones, tolerancia_rel=0.01):
     """Verifies a list of (equation_name, values). Returns {todas_ok, resultados}."""
     results = {}
-    todas_ok = True
+    all_ok = True
     for name, values in ecuaciones:
         ec = ECUACIONES.get(name)
         if ec is None:
             results[name] = {"ok": False, "detalle": f"ecuación desconocida: {name}"}
-            todas_ok = False
+            all_ok = False
             continue
         r = verify_identity(ec, values, tolerancia_rel=tolerancia_rel)
         results[name] = r
-        todas_ok = todas_ok and r["ok"]
-    return {"todas_ok": todas_ok, "resultados": results}
+        all_ok = all_ok and r["ok"]
+    return {"todas_ok": all_ok, "resultados": results}
 
 
 if __name__ == "__main__":

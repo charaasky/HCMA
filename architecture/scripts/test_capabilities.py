@@ -58,27 +58,27 @@ check("2c. trae alternativa", bool(p.get("alternativa")), p.get("alternativa"))
 print("\n[3] herramientas_faltantes() filtra solo las ausentes")
 # kicad YA está instalado (lo instalamos), así que no es 'faltante'.
 # Usamos una herramienta claramente ausente (moldex3d) para probar el filtro.
-faltan = CAP.herramientas_faltantes(["moldex3d", "ngspice"])
+faltan = CAP.missing_tools(["moldex3d", "ngspice"])
 ids = [h["id"] for h in faltan]
 check("3a. incluye moldex3d (ausente)", "moldex3d" in ids, ids)
 check("3b. NO incluye ngspice (disponible)", "ngspice" not in ids, ids)
 
 print("\n[3b] mapeo tipo de dominio -> herramienta (sin depender del LLM)")
 check("3b1. goma EVA -> openfoam (CFD de polimeros, disponible)",
-      "openfoam" in CAP.tools_para_request("fabricar goma EVA espumada"),
-      CAP.tools_para_request("fabricar goma EVA espumada"))
+      "openfoam" in CAP.tools_for_request("fabricar goma EVA espumada"),
+      CAP.tools_for_request("fabricar goma EVA espumada"))
 check("3b1b. openfoam disponible (instalado en .deps)",
       CAP.verify_tool("openfoam")["disponible"] is True,
       CAP.verify_tool("openfoam")["detalle"])
 check("3b2. teclado PCB -> kicad",
-      "kicad" in CAP.tools_para_request("teclado mecanico PCB"),
-      CAP.tools_para_request("teclado mecanico PCB"))
+      "kicad" in CAP.tools_for_request("teclado mecanico PCB"),
+      CAP.tools_for_request("teclado mecanico PCB"))
 check("3b3. reloj electronico -> kicad",
-      "kicad" in CAP.tools_para_request("reloj digital electronico"),
-      CAP.tools_para_request("reloj digital electronico"))
+      "kicad" in CAP.tools_for_request("reloj digital electronico"),
+      CAP.tools_for_request("reloj digital electronico"))
 check("3b4. motor (sin match) -> vacio",
-      CAP.tools_para_request("motor electrico") == [],
-      CAP.tools_para_request("motor electrico"))
+      CAP.tools_for_request("motor electrico") == [],
+      CAP.tools_for_request("motor electrico"))
 
 print("\n[4] registro en HCMA como hecho derivado (calculadora)")
 m = HCMAMemorySQLite(":memory:")

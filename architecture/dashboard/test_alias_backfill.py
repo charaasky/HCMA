@@ -32,19 +32,19 @@ def main():
     m = HCMAMemorySQLite(db, create_schema=True)
     MC.MEMORY_DB = db
 
-    m.write("perra:nombre", "Luna", fuente="usuario", verified=True)
-    m.write("perra:color", "negra", fuente="usuario", verified=True)
-    m.write("guiya", "apodo de mi perra", fuente="usuario", verified=True)
-    m.write("guiya:apodo", "de mi perra", fuente="usuario", verified=True)
-    m.write("guiya:es_perra", "sí", fuente="usuario", verified=True)
-    m.write("perro:apodo", "guiya", fuente="usuario", verified=True)
+    m.write("perra:nombre", "Luna", source="usuario", verified=True)
+    m.write("perra:color", "negra", source="usuario", verified=True)
+    m.write("guiya", "apodo de mi perra", source="usuario", verified=True)
+    m.write("guiya:apodo", "de mi perra", source="usuario", verified=True)
+    m.write("guiya:es_perra", "sí", source="usuario", verified=True)
+    m.write("perro:apodo", "guiya", source="usuario", verified=True)
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # 1) detección
     cands = AB.detectar_aliases_legacy(m)
@@ -54,10 +54,10 @@ def main():
           and guiya["target_mayoritario"] == "perra", f"votos={guiya and guiya['votos']}")
 
     # 2) P2: alias por nombre (luna -> perra)
-    por_nombre = AB.detectar_alias_por_name(m)
+    by_name = AB.detect_alias_by_name(m)
     check("P2 detecta luna -> perra",
-          any(c["surface"] == "luna" and c["target"] == "perra" for c in por_nombre),
-          f"por_nombre={por_nombre}")
+          any(c["surface"] == "luna" and c["target"] == "perra" for c in by_name),
+          f"por_nombre={by_name}")
 
     # 3) backfill + retiro del namespace legacy
     AB.backfill(m, {"guiya": "perra", "luna": "perra"})
@@ -68,7 +68,7 @@ def main():
     check("bare guiya retirado (stale)", m.current("guiya") is None)
 
     # 4) invariantes I1-I4 sin violaciones (tras backfill + retiro)
-    violaciones = AB.validate_invariantes_alias(m)
+    violaciones = AB.validate_alias_invariants(m)
     check("invariantes sin violaciones", violaciones == [], f"violaciones={violaciones}")
 
     # 5) recall por alias -> bloque de entidad (advisory, no recall directo)

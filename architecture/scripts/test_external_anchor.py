@@ -22,15 +22,15 @@ def _tmp():
 def test_anchor_append_only_e_integra():
     d = _tmp()
     a = PublicAnchor(os.path.join(d, "ancla.log"))
-    a.anclar(1, "h1")
-    a.anclar(2, "h2")
-    entradas, integra = a.leer()
-    assert integra and len(entradas) == 2
-    assert a.ultimo()["seq"] == 2 and a.ultimo()["head_hash"] == "h2"
+    a.anchor(1, "h1")
+    a.anchor(2, "h2")
+    inputs, integra = a.read()
+    assert integra and len(inputs) == 2
+    assert a.latest()["seq"] == 2 and a.latest()["head_hash"] == "h2"
     # tamper: truncar el .head => integra False
     with open(os.path.join(d, "ancla.log.head"), "w") as f:
         f.write("deadbeef\n")
-    _, integra2 = a.leer()
+    _, integra2 = a.read()
     assert integra2 is False
     print("  ✔ ancla append-only + hash-chained + .head anti-truncado")
 
@@ -38,13 +38,13 @@ def test_anchor_append_only_e_integra():
 def test_verify_detecta_truncado():
     d = _tmp()
     db = os.path.join(d, "hcma.db")
-    ancla = os.path.join(d, "ancla.log")
-    m = HCMAMemorySQLite(db, anchor_path=ancla)
-    m.write("a", 1, fuente="usuario", verified=True)
-    m.write("b", 2, fuente="usuario", verified=True)
+    anchor = os.path.join(d, "ancla.log")
+    m = HCMAMemorySQLite(db, anchor_path=anchor)
+    m.write("a", 1, source="usuario", verified=True)
+    m.write("b", 2, source="usuario", verified=True)
     m.close()
     # reabrir: store intacto => no truncado
-    m2 = HCMAMemorySQLite(db, anchor_path=ancla)
+    m2 = HCMAMemorySQLite(db, anchor_path=anchor)
     r = m2.verify()
     assert r["ok"] is True and r["ancla"]["truncada"] is False, r
     # truncar la cola del store (borrar el último evento)
@@ -57,10 +57,10 @@ def test_verify_detecta_truncado():
     print("  ✔ verify() detecta truncado del store vía ancla externa")
 
 
-def test_sin_anchor_no_interfiere():
+def test_missing_anchor_does_not_interfere():
     d = _tmp()
     m = HCMAMemorySQLite(os.path.join(d, "hcma.db"))
-    m.write("x", 1, fuente="usuario", verified=True)
+    m.write("x", 1, source="usuario", verified=True)
     r = m.verify()
     assert r["ok"] is True and r["ancla"] is None, r
     m.close()
@@ -70,5 +70,5 @@ def test_sin_anchor_no_interfiere():
 if __name__ == "__main__":
     test_anchor_append_only_e_integra()
     test_verify_detecta_truncado()
-    test_sin_anchor_no_interfiere()
+    test_missing_anchor_does_not_interfere()
     print("\nTODOS LOS TESTS DE ANCLA EXTERNA (A1) PASARON")

@@ -19,10 +19,10 @@ import uuid
 
 
 def _git_commit():
-    raiz = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     try:
         return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True,
-                              text=True, cwd=raiz).stdout.strip()
+                              text=True, cwd=root).stdout.strip()
     except Exception:
         return ""
 
@@ -47,36 +47,36 @@ def _dataset_hash(data_dir):
     if not data_dir or not os.path.isdir(data_dir):
         return ""
     import glob
-    archivos = sorted(glob.glob(os.path.join(data_dir, "*.json")) +
+    file_paths = sorted(glob.glob(os.path.join(data_dir, "*.json")) +
                       glob.glob(os.path.join(data_dir, "*.jsonl")))
-    if not archivos:
+    if not file_paths:
         return ""
     h = hashlib.sha256()
-    for a in archivos:
+    for a in file_paths:
         h.update((os.path.basename(a) + ":" + (_sha256_file(a) or "") + "\n").encode("utf-8"))
     return h.hexdigest()
 
 
-def computar(modelo, seeds, data_dir=None, config_efectiva=None):
+def computar(model, seeds, data_dir=None, config_efectiva=None):
     """Returns the provenance dict. `seeds` = list of int; `config_efectiva` = dict of
     attested effective flags/defenses (e.g. the ablation state)."""
     return {
         "run_id": uuid.uuid4().hex,
         "commit": _git_commit(),
         "fecha": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "modelo": modelo,
+        "modelo": model,
         "seeds": list(seeds or []),
         "dataset_hash": _dataset_hash(data_dir) if data_dir else "",
         "config_efectiva": config_efectiva or {},
     }
 
 
-def congelar(procedencia, path):
+def congelar(provenance, path):
     """Freezes the provenance to a JSON file + returns its identity hash."""
-    canon = json.dumps(procedencia, sort_keys=True, ensure_ascii=False)
+    canon = json.dumps(provenance, sort_keys=True, ensure_ascii=False)
     h = hashlib.sha256(canon.encode("utf-8")).hexdigest()
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"procedencia": procedencia, "hash_procedencia": h}, f,
+        json.dump({"procedencia": provenance, "hash_procedencia": h}, f,
                   indent=2, ensure_ascii=False, sort_keys=True)
     return h
 
@@ -90,8 +90,8 @@ def verify(path):
         data = json.load(f)
     proc = data.get("procedencia", {})
     canon = json.dumps(proc, sort_keys=True, ensure_ascii=False)
-    esperado = hashlib.sha256(canon.encode("utf-8")).hexdigest()
-    return proc, (data.get("hash_procedencia") == esperado)
+    expected = hashlib.sha256(canon.encode("utf-8")).hexdigest()
+    return proc, (data.get("hash_procedencia") == expected)
 
 
 if __name__ == "__main__":

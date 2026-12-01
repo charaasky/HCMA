@@ -36,7 +36,7 @@ if SCRIPTS not in sys.path:
 import topology as T  # noqa: E402
 
 
-def diagrama_conexiones(inputs, Q):
+def connection_diagram(inputs, Q):
     """Textual connection diagram (declared topology of the speaker)."""
     V = inputs.get("amplificador_V")
     P = inputs.get("potencia_W")

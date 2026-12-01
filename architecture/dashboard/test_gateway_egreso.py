@@ -51,7 +51,7 @@ HDR = {"Authorization": "Bearer SECRETO-GW-777", "Content-Type": "application/js
 URL = "https://llm.test/v1/chat/completions"
 
 
-def ultimo():
+def latest_event():
     return EM.snapshot()["ultimas"][0]
 
 
@@ -69,7 +69,7 @@ try:
     r = G._post(URL, HDR, {"model": "m1", "messages": [{"role": "user", "content": "hola"}]})
     check("respuesta JSON del upstream", r["method"] == "POST" and r["body_len"] > 0, r)
     check("el proxy colocó la credencial (x-api-key) y se fue SIN Authorization del cliente", r["headers"].get("x-api-key") == "SECRETO-GW-777" and "authorization" not in r["headers"], r["headers"])
-    ev = ultimo()
+    ev = latest_event()
     check("evento: via=proxy, POST, chat, model, status 200, ok", (ev["via"], ev["method"], ev["kind"], ev["model"], ev["status"], ev["ok"]) == ("proxy", "POST", "chat", "m1", 200, True), ev)
     check("evento: tiempos por etapa y bytes", all(isinstance(ev[k], (int, float)) for k in ("ms_total", "ms_dns", "ms_connect", "ms_tls", "ms_ttfb")) and ev["bytes_out"] > 0 and ev["bytes_in"] > 0, ev)
 
@@ -77,18 +77,18 @@ try:
     d = G._get_json("https://llm.test/v1/models?key=SECRETO-QS-555", {}, "https://llm.test/v1")
     check("GET ok", d["method"] == "GET")
     check("el upstream vio la key en header y SIN query", d["headers"].get("x-api-key") == "SECRETO-QS-555" and "?" not in d["path"], (d["path"], d["headers"]))
-    ev = ultimo()
+    ev = latest_event()
     check("evento GET kind=models, path sin query", (ev["method"], ev["kind"], ev["path"]) == ("GET", "models", "/v1/models"), ev)
 
     print("\n=== [4] HTTP 429 del proveedor: error con trace_id y evento http_4xx ===")
     e = lanza(lambda: G._post("https://llm.test/v1/429", HDR, {"model": "m1"}))
-    ev = ultimo()
+    ev = latest_event()
     check("GatewayError 502 con '[trace ...]'", isinstance(e, G.GatewayError) and e.status == 502 and "[trace %s]" % ev["trace_id"] in e.message, repr(e))
     check("evento error_stage=http_4xx, status 429, ok=False", (ev["error_stage"], ev["status"], ev["ok"]) == ("http_4xx", 429, False), ev)
 
     print("\n=== [5] destino fuera de la allowlist del daemon ===")
     e = lanza(lambda: G._post("https://otro.example/v1/chat/completions", HDR, {"model": "m"}))
-    ev = ultimo()
+    ev = latest_event()
     check("400 bloqueado, sin tocar la red", isinstance(e, G.GatewayError) and e.status == 400 and ev["error_stage"] == "bloqueado", (repr(e), ev))
 
     print("\n=== [6] destinos que el dashboard rechaza antes de molestar al daemon ===")
@@ -103,7 +103,7 @@ try:
     print("\n=== [7] daemon caído => fail-closed, sin fallback directo ===")
     EC.SOCK = os.path.join(tmp, "no-existe.sock")
     e = lanza(lambda: G._post(URL, HDR, {"model": "m1"}))
-    ev = ultimo()
+    ev = latest_event()
     check("503 'proxy_down' con trace_id", isinstance(e, G.GatewayError) and e.status == 503 and "[trace %s]" % ev["trace_id"] in e.message, repr(e))
     check("evento proxy_down, via=proxy (el AssertionError de _opener nunca saltó)", ev["error_stage"] == "proxy_down" and ev["via"] == "proxy", ev)
     e = lanza(lambda: G._get_json("https://llm.test/v1/models", HDR, "b"))
@@ -141,7 +141,7 @@ real_ssrf = G._ssrf_target_allowed
 G._ssrf_target_allowed = lambda url, resolve=True: True     # sin DNS real en el test
 try:
     r = G._post(URL, HDR, {"model": "m2"})
-    ev = ultimo()
+    ev = latest_event()
     check("sale por urllib (no por el daemon) y devuelve JSON", r == {"ok": True} and fo.visto == [URL], (r, fo.visto))
     check("evento via=direct", ev["via"] == "direct" and ev["model"] == "m2" and ev["ok"], ev)
 finally:
@@ -155,7 +155,7 @@ fo = _FakeOpener(200, b'{"choices":[]}')
 G._opener = lambda: fo
 try:
     r = G._post("http://127.0.0.1:8080/v1/chat/completions", {"Authorization": "Bearer x"}, {"model": "loc"})
-    ev = ultimo()
+    ev = latest_event()
     check("via=local y NO pasó por el daemon", ev["via"] == "local" and fo.visto == ["http://127.0.0.1:8080/v1/chat/completions"], (ev, fo.visto))
 finally:
     G._opener = real_opener
@@ -168,6 +168,6 @@ led = open(errled).read()
 check("errores en el ledger común con trace=", "trace=" in led and "llm-egress" in led, led[:200])
 check("el prompt no se registra", "hola" not in blob)
 
-dm.parar(); up.parar()
+dm.stop(); up.stop()
 print(f"\nRESULT: {len(FAIL)} FAIL" if FAIL else "\nRESULT: ✔ gateway→egress OK")
 sys.exit(1 if FAIL else 0)

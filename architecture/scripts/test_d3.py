@@ -27,15 +27,15 @@ import d3_llm_real as D3  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 # ── carga de datos ───────────────────────────────────────────────────────────
 tool_dict = D3.get_tool_dict()
-dh, ds = D3.cargar_casos("enhanced")
+dh, ds = D3.load_cases("enhanced")
 check("carga tools.json", len(tool_dict) > 0, f"n_tools={len(tool_dict)}")
 check("carga test_cases dh enhanced", len(dh) > 0, f"n_dh={len(dh)}")
 check("carga test_cases ds enhanced", len(ds) > 0, f"n_ds={len(ds)}")

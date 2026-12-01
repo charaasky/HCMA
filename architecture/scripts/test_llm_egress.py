@@ -47,39 +47,39 @@ tmp = tempfile.mkdtemp(prefix="llmeg_")
 H = D._compilar_hosts(D.DEFAULT_HOSTS)
 T = "0123456789abcdef"
 
-print("=== [1] validar_request: allowlist, método, path, headers, body ===")
+print("=== [1] validate_request: allowlist, método, path, headers, body ===")
 base = {"v": 1, "op": "request", "trace_id": T, "method": "POST", "host": "openrouter.ai",
         "path": "/api/v1/chat/completions", "headers": {"content-type": "application/json"}}
-cuerpo = b'{"model":"m","messages":[]}'
-ok = D.validar_request(dict(base), cuerpo, H)
+body_value = b'{"model":"m","messages":[]}'
+ok = D.validate_request(dict(base), body_value, H)
 check("request válido pasa y normaliza", ok["host"] == "openrouter.ai" and ok["port"] == 443, ok)
-for nombre, mod, body in [
-    ("host fuera de la allowlist (público pero no listado)", {"host": "evil.example"}, cuerpo),
-    ("host con mayúsculas se normaliza (no bypass)", {"host": "OPENROUTER.AI"}, cuerpo),  # debe PASAR
-    ("path fuera de la allowlist", {"path": "/api/v1/admin"}, cuerpo),
-    ("path traversal", {"path": "/api/v1/../../etc/passwd"}, cuerpo),
+for name_value, mod, body in [
+    ("host fuera de la allowlist (público pero no listado)", {"host": "evil.example"}, body_value),
+    ("host con mayúsculas se normaliza (no bypass)", {"host": "OPENROUTER.AI"}, body_value),  # debe PASAR
+    ("path fuera de la allowlist", {"path": "/api/v1/admin"}, body_value),
+    ("path traversal", {"path": "/api/v1/../../etc/passwd"}, body_value),
     ("query en path (?key=)", {"path": "/api/v1/models?key=x", "method": "GET"}, b""),
     ("método DELETE", {"method": "DELETE"}, b""),
-    ("header no permitido (cookie)", {"headers": {"cookie": "a=b"}}, cuerpo),
-    ("header con CRLF (inyección)", {"headers": {"x-title": "a\r\nX-Evil: 1"}}, cuerpo),
-    ("campo desconocido", {"url": "http://169.254.169.254/"}, cuerpo),
+    ("header no permitido (cookie)", {"headers": {"cookie": "a=b"}}, body_value),
+    ("header con CRLF (inyección)", {"headers": {"x-title": "a\r\nX-Evil: 1"}}, body_value),
+    ("campo desconocido", {"url": "http://169.254.169.254/"}, body_value),
     ("stream:true", {}, b'{"model":"m","stream":true}'),
     ("body no JSON", {}, b"no-json"),
     ("body JSON no objeto", {}, b"[1,2]"),
     ("POST sin body", {}, b""),
-    ("GET con body", {"method": "GET", "path": "/api/v1/models"}, cuerpo),
+    ("GET con body", {"method": "GET", "path": "/api/v1/models"}, body_value),
     ("body > tope", {}, b'{"a":"' + b"x" * (P.MAX_REQ_BODY + 1) + b'"}'),
-    ("trace_id inválido", {"trace_id": "../../x"}, cuerpo),
-    ("timeout_s fuera de rango", {"timeout_s": 99999}, cuerpo),
-    ("key con CRLF", {"key": "abc\r\nX: 1"}, cuerpo),
-    ("versión desconocida", {"v": 2}, cuerpo),
+    ("trace_id inválido", {"trace_id": "../../x"}, body_value),
+    ("timeout_s fuera de rango", {"timeout_s": 99999}, body_value),
+    ("key con CRLF", {"key": "abc\r\nX: 1"}, body_value),
+    ("versión desconocida", {"v": 2}, body_value),
 ]:
     m = dict(base); m.update(mod)
-    e = lanza(lambda: D.validar_request(m, body, H), D.BlockedRequest)
-    if nombre.startswith("host con mayúsculas"):
-        check(nombre, e is None, e)
+    e = lanza(lambda: D.validate_request(m, body, H), D.BlockedRequest)
+    if name_value.startswith("host con mayúsculas"):
+        check(name_value, e is None, e)
     else:
-        check("bloquea: " + nombre, isinstance(e, D.BlockedRequest), repr(e))
+        check("bloquea: " + name_value, isinstance(e, D.BlockedRequest), repr(e))
 
 print("\n=== [2] config: carga, inválida y recarga ===")
 cfg = os.path.join(tmp, "llm-egress.json")
@@ -110,7 +110,7 @@ keys_dir = os.path.join(tmp, "keys"); os.makedirs(keys_dir)
 RES = lambda h, p: ["127.0.0.1"]
 
 
-def llamar(meta_extra=None, body=cuerpo, method="POST", path="/v1/chat/completions", **kw):
+def llamar(meta_extra=None, body=body_value, method="POST", path="/v1/chat/completions", **kw):
     meta = {"v": 1, "op": "request", "trace_id": T, "method": method, "host": "llm.test", "path": path,
             "headers": {"content-type": "application/json"} if method == "POST" else {}}
     meta.update(meta_extra or {})
@@ -123,7 +123,7 @@ m, b = llamar({"key": "SECRETO-REQ-123"})
 eco = json.loads(b) if b else {}
 check("POST 200 con eco", m.get("ok") and m["status"] == 200 and eco.get("method") == "POST", m)
 check("el daemon puso Authorization: Bearer (estilo bearer)", eco.get("headers", {}).get("authorization") == "Bearer SECRETO-REQ-123", eco.get("headers"))
-check("body llegó íntegro", eco.get("body") == cuerpo.decode())
+check("body llegó íntegro", eco.get("body") == body_value.decode())
 tm = m.get("timings", {})
 check("tiempos por etapa presentes (dns/connect/tls/ttfb/total)", all(isinstance(tm.get(k), (int, float)) for k in ("dns_ms", "connect_ms", "tls_ms", "ttfb_ms", "total_ms")), tm)
 check("User-Agent propio, no el del cliente", eco["headers"].get("user-agent", "").startswith("hcma-llm-egress/"))
@@ -157,17 +157,17 @@ check("auditoría con sha256 de salida y trace_id", aud[0]["sha256_out"] and aud
 print("\n=== [4] fallos de red clasificados por etapa ===")
 m, _ = llamar(ssl_context=__import__("ssl").create_default_context())
 check("cert no confiable => stage tls", m.get("stage") == "tls", m)
-puerto_cerrado = socket.socket(); puerto_cerrado.bind(("127.0.0.1", 0)); pc = puerto_cerrado.getsockname()[1]; puerto_cerrado.close()
+port_closed = socket.socket(); port_closed.bind(("127.0.0.1", 0)); pc = port_closed.getsockname()[1]; port_closed.close()
 m, _ = llamar(hosts=K.hosts_de_test(pc))
 check("puerto cerrado => stage connect", m.get("stage") == "connect", m)
-def dns_falla(h, p):
+def dns_fails(h, p):
     raise D.Upstream("dns", "no resolvió")
-m, _ = llamar(resolver=dns_falla)
+m, _ = llamar(resolver=dns_fails)
 check("DNS falla => stage dns", m.get("stage") == "dns", m)
 real_gai = socket.getaddrinfo
 socket.getaddrinfo = lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 443))]
 try:
-    m, _ = llamar(resolver=D.resolver_public)
+    m, _ = llamar(resolver=D.resolve_public)
 finally:
     socket.getaddrinfo = real_gai
 check("hostname que resuelve a 169.254.169.254 => bloqueado", m.get("stage") == "bloqueado", m)
@@ -189,15 +189,15 @@ dm = K.DaemonHilo(tmp, hosts, ctx)
 EC.SOCK = dm.path
 pg = EC.ping(dm.path)
 check("ping ok", pg.get("ok") and "llm.test" in pg.get("hosts", []), pg)
-st, rb, meta = EC.solicitar("POST", "llm.test", "/v1/chat/completions", {"content-type": "application/json"}, cuerpo, key="KK", trace_id=T)
+st, rb, meta = EC.solicitar("POST", "llm.test", "/v1/chat/completions", {"content-type": "application/json"}, body_value, key="KK", trace_id=T)
 check("solicitar() devuelve status/body/meta", st == 200 and json.loads(rb)["headers"]["authorization"] == "Bearer KK" and meta["timings"]["total_ms"] is not None, (st, meta))
-e = lanza(lambda: EC.solicitar("POST", "evil.example", "/v1/chat/completions", {"content-type": "application/json"}, cuerpo), EC.EgressError)
+e = lanza(lambda: EC.solicitar("POST", "evil.example", "/v1/chat/completions", {"content-type": "application/json"}, body_value), EC.EgressError)
 check("host no listado => EgressError(bloqueado)", isinstance(e, EC.EgressError) and e.stage == "bloqueado", repr(e))
-dm.parar()
+dm.stop()
 dm2 = K.DaemonHilo(tempfile.mkdtemp(prefix="llmeg2_"), hosts, ctx, uids={os.getuid() + 12345})
 e = lanza(lambda: EC.solicitar("GET", "llm.test", "/v1/models", sock_path=dm2.path), EC.EgressError)
 check("peer UID no autorizado => bloqueado", isinstance(e, EC.EgressError) and e.stage == "bloqueado" and "no autorizado" in str(e), repr(e))
-dm2.parar()
+dm2.stop()
 e = lanza(lambda: EC.solicitar("GET", "llm.test", "/v1/models", sock_path=os.path.join(tmp, "nada.sock")), EC.EgressError)
 check("daemon caído => EgressError(proxy_down) (fail-closed)", isinstance(e, EC.EgressError) and e.stage == "proxy_down", repr(e))
 check("ping con daemon caído no lanza", EC.ping(os.path.join(tmp, "nada.sock")).get("ok") is False)
@@ -206,7 +206,7 @@ print("\n=== [6] framing: topes antes de leer ===")
 a, b_ = socket.socketpair()
 import struct
 a.sendall(struct.pack(">II", 10, P.MAX_REQ_BODY + 1))
-e = lanza(lambda: P.recibir(b_), P.ProtoError)
+e = lanza(lambda: P.receive_frame(b_), P.ProtoError)
 check("body declarado > tope => ProtoError sin leerlo", isinstance(e, P.ProtoError), repr(e))
 a.close(); b_.close()
 
@@ -237,6 +237,6 @@ EM._EVENTS.clear()
 check("snapshot vacío no rompe", EM.snapshot()["total"] == 0 and EM.snapshot()["latencia_ms"]["p95"] is None)
 check("ventana excluye eventos viejos", (lambda: (EM.register({"ts": now - 7200, "ok": True, "ms_total": 1}), EM.snapshot(window_s=3600, now=now)["total"])[1])() == 0)
 
-up.parar()
+up.stop()
 print(f"\nRESULT: {len(FAIL)} FAIL" if FAIL else "\nRESULT: ✔ llm-egress OK")
 sys.exit(1 if FAIL else 0)

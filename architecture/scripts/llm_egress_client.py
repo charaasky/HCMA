@@ -45,8 +45,8 @@ def ping(sock_path=None, timeout=2.0):
     except EgressError as e:
         return {"ok": False, "error": str(e)}
     try:
-        P.enviar(s, {"v": 1, "op": "ping"})
-        meta, _ = P.recibir(s, max_body=P.MAX_RESP_BODY)
+        P.send_frame(s, {"v": 1, "op": "ping"})
+        meta, _ = P.receive_frame(s, max_body=P.MAX_RESP_BODY)
         return meta
     except (OSError, P.ProtoError) as e:
         return {"ok": False, "error": "%s: %s" % (type(e).__name__, e)}
@@ -67,8 +67,8 @@ def solicitar(method, host, path, headers=None, body=b"", key=None, trace_id=Non
     try:
         s.settimeout(float(timeout_s) + 15.0)   # el daemon aplica su propio deadline
         try:
-            P.enviar(s, meta, body, max_body=P.MAX_REQ_BODY)
-            rmeta, rbody = P.recibir(s, max_body=P.MAX_RESP_BODY)
+            P.send_frame(s, meta, body, max_body=P.MAX_REQ_BODY)
+            rmeta, rbody = P.receive_frame(s, max_body=P.MAX_RESP_BODY)
         except socket.timeout:
             raise EgressError("timeout", "timeout esperando al daemon de egreso")
         except (OSError, P.ProtoError) as e:

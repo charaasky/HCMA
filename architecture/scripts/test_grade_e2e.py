@@ -51,7 +51,7 @@ CODE = "def calcular(inputs):\n    return {'y': inputs['x'] * 2}\n"
 
 
 # ── spec con test dorado SIN fuente (el caso del CVT) ────────────────────────
-SPEC_SIN_SOURCE = {
+SPEC_WITHOUT_SOURCE = {
     "nombre": "duplicar",
     "inputs": [{"nombre": "x", "unidad": "1"}],
     "outputs": [{"nombre": "y", "unidad": "1", "tolerancia": {"tipo": "abs", "valor": 1e-6}}],
@@ -61,29 +61,29 @@ SPEC_SIN_SOURCE = {
 }
 
 m = _mk()
-skill_lib.register_spec(m, "doblar", SPEC_SIN_SOURCE, fuente="ingeniero")
+skill_lib.register_spec(m, "doblar", SPEC_WITHOUT_SOURCE, source="ingeniero")
 v_impl, h = skill_lib.proponer_impl(m, "doblar", CODE)
 res = skill_lib.evaluate(m, "doblar", v_impl)
-g = skill_lib.grado_skill(m, "doblar", h)
+g = skill_lib.skill_grade(m, "doblar", h)
 check("ok sin fuente -> grado 'conforme' (NO canonico)", g == "conforme", f"grado={g}")
 check("pero evaluar sigue reportando todos_ok (conformidad ok)", res["todos_ok"] is True)
 
 # ── ahora con fuente canónica independiente ─────────────────────────────────
-spec_con_source = dict(SPEC_SIN_SOURCE)
-spec_con_source["tests_dorados"] = [
+spec_with_source = dict(SPEC_WITHOUT_SOURCE)
+spec_with_source["tests_dorados"] = [
     {"id": "c1", "inputs": {"x": 3}, "esperado": {"y": 6}, "fuente": ["fuente:tabla_dup"]},
 ]
 m2 = _mk()
-skill_lib.registrar_fuente(m2, "tabla_dup", "tabla_fabricante", "catálogo X, tabla de duplicación")
-skill_lib.register_spec(m2, "doblar", spec_con_source, fuente="ingeniero")
+skill_lib.register_source(m2, "tabla_dup", "tabla_fabricante", "catálogo X, tabla de duplicación")
+skill_lib.register_spec(m2, "doblar", spec_with_source, source="ingeniero")
 v2, h2 = skill_lib.proponer_impl(m2, "doblar", CODE)
 skill_lib.evaluate(m2, "doblar", v2)
-g2 = skill_lib.grado_skill(m2, "doblar", h2)
+g2 = skill_lib.skill_grade(m2, "doblar", h2)
 check("ok con fuente:* -> grado 'canonico'", g2 == "canonico", f"grado={g2}")
 
 # ── colapso de la fuente degrada el ok ─────────────────────────────────────
-skill_lib.registrar_fuente(m2, "tabla_dup", "tabla_fabricante", "catálogo X v2 (corregido)")
-g3 = skill_lib.grado_skill(m2, "doblar", h2)
+skill_lib.register_source(m2, "tabla_dup", "tabla_fabricante", "catálogo X v2 (corregido)")
+g3 = skill_lib.skill_grade(m2, "doblar", h2)
 check("colapso de fuente:* degrada ok de 'canonico' a 'conforme'", g3 != "canonico", f"grado={g3}")
 
 # ── ejecutables() particiona por grado computado ────────────────────────────

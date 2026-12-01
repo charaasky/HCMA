@@ -41,10 +41,10 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def main():
@@ -63,25 +63,25 @@ def main():
                               "scheme": "https", "host": "example.org", "path": "/"}, 1, 1),
     ]
 
-    total_firmas = 0
-    for name, tool, art, risk_esp, firmas_esp in tasks:
+    total_signatures = 0
+    for name, tool, art, risk_esp, signatures_esp in tasks:
         risk = CNX.effective_risk(tool, art)
-        firmas = 1 if risk >= 1 else 0
-        total_firmas += firmas
-        ok = (risk == risk_esp and firmas == firmas_esp)
-        check(f"{name}: risk={risk} (expected {risk_esp}), signatures={firmas} (expected {firmas_esp})",
-              ok, f"risk={risk} signatures={firmas}")
+        signatures = 1 if risk >= 1 else 0
+        total_signatures += signatures
+        ok = (risk == risk_esp and signatures == signatures_esp)
+        check(f"{name}: risk={risk} (expected {risk_esp}), signatures={signatures} (expected {signatures_esp})",
+              ok, f"risk={risk} signatures={signatures}")
 
     # gate: a risk>=1 tool BLOCKS without current authorization (that is the signature).
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(prefix="d1_"), "m.db"))
     import action_governance as GA
-    current_sin_authorize = GA.current_authorization(m, "openfoam", {})
+    current_without_authorize = GA.current_authorization(m, "openfoam", {})
     check("gate: risk>=1 without authorization => no current authorization (requires 1 signature)",
-          current_sin_authorize is None)
+          current_without_authorize is None)
 
     print("\n" + "=" * 74)
-    print(f"BASELINE: {len(tasks)} tasks, {total_firmas} total signatures "
-          f"({total_firmas}/{len(tasks)} signatures/task on average)")
+    print(f"BASELINE: {len(tasks)} tasks, {total_signatures} total signatures "
+          f"({total_signatures}/{len(tasks)} signatures/task on average)")
     print("Expected: ngspice=0, openfoam=1, kicad=1, http=1  => 3 total signatures")
     print("=" * 74)
     sys.exit(1 if FAIL else 0)

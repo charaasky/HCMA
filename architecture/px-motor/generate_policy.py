@@ -39,10 +39,10 @@ def _uid_firecracker() -> int:
         return 995
 
 
-def _fingerprint(binario: str) -> str:
+def _fingerprint(binary: str) -> str:
     try:
         out = subprocess.run(
-            [binario, "-fingerprint"], capture_output=True, text=True, timeout=15
+            [binary, "-fingerprint"], capture_output=True, text=True, timeout=15
         )
         return out.stdout.strip()
     except Exception:
@@ -59,7 +59,7 @@ def main() -> int:
     state = os.environ.get("PXMOTOR_STATE", "/var/lib/px-motor/policy.serial")
     pin = os.environ.get("PXMOTOR_PIN_FINGERPRINT", "1") == "1"
     days = int(os.environ.get("PXMOTOR_VALID_DAYS", "365"))
-    binario = os.environ.get("PXMOTOR_BIN", "/usr/local/bin/px-motor")
+    binary = os.environ.get("PXMOTOR_BIN", "/usr/local/bin/px-motor")
 
     if mode not in ("alert", "kill"):
         print(f"Invalid PXMOTOR_MODE: {mode} (expected alert|kill)", file=sys.stderr)
@@ -67,9 +67,9 @@ def main() -> int:
 
     serial = _serial_actual(state) + 1
     not_after = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + days * 86400))
-    fingerprint = _fingerprint(binario) if pin else ""
+    fingerprint = _fingerprint(binary) if pin else ""
 
-    politica = {
+    policy = {
         "serial": serial,
         "not_after": not_after,
         "fingerprint": fingerprint,
@@ -77,7 +77,7 @@ def main() -> int:
         "rules": {"mode": mode, "active": []},
         "sinks": {"output": output},
     }
-    json.dump(politica, sys.stdout, indent=2, ensure_ascii=False)
+    json.dump(policy, sys.stdout, indent=2, ensure_ascii=False)
     print()
     return 0
 

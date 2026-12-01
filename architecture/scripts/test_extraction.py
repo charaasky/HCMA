@@ -60,9 +60,9 @@ ej = extract_example_resolved(example_text)
 print("\nExtraído del texto:")
 print(json.dumps(ej, ensure_ascii=False, indent=2))
 
-ok, detalle = verify_example(fn_beam, ej)
+ok, detail = verify_example(fn_beam, ej)
 print(f"\nVerificación (fórmula determinista reproduce el ejemplo): {ok}")
-print(f"   {detalle}")
+print(f"   {detail}")
 
 # ejemplo con un número MAL a propósito (para ver que detecta el desacuerdo)
 ej_mal = {"inputs": {"masa_kg": 180, "luz_m": 2, "factor_dinamico": 2.0, "fy_mpa": 235},

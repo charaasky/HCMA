@@ -39,7 +39,7 @@ import skills as S  # noqa: E402
 
 
 NUCLEO = "k_nucleo"
-DEPENDIENTES = {"res_mecanica": 2.0, "res_electro": 3.0, "res_economia": 5.0}
+DEPENDENTS = {"res_mecanica": 2.0, "res_electro": 3.0, "res_economia": 5.0}
 
 
 def _calculate(key, k):
@@ -55,24 +55,24 @@ def _stats(m):
     return n_total, n_stale, n_vig
 
 
-def _correctitud(m, k_esperado):
+def _correctitud(m, expected_count):
     """Fraction of dependents whose current value is consistent with k_esperado."""
     ok = 0
-    for key, factor in DEPENDIENTES.items():
+    for key, factor in DEPENDENTS.items():
         f = m.current(key)
-        if f is not None and abs(f["value"] - k_esperado * factor) < 1e-9:
+        if f is not None and abs(f["value"] - expected_count * factor) < 1e-9:
             ok += 1
-    return ok / len(DEPENDIENTES)
+    return ok / len(DEPENDENTS)
 
 
 def main():
     K = 10  # number of consecutive corrections
     m = HCMAMemorySQLite(":memory:")
-    vn = S.register_skill(m, "integral", "núcleo", fuente="ingeniero", verified=True,
+    vn = S.register_skill(m, "integral", "núcleo", source="ingeniero", verified=True,
                     meta={"costo": 0})
-    k_ver = m.write(NUCLEO, 1.0, unit="", fuente="usuario", verified=True)
-    for key, factor in DEPENDIENTES.items():
-        m.write(key, 1.0 * factor, unit="", fuente="calculadora", verified=True,
+    k_ver = m.write(NUCLEO, 1.0, unit="", source="usuario", verified=True)
+    for key, factor in DEPENDENTS.items():
+        m.write(key, 1.0 * factor, unit="", source="calculadora", verified=True,
                 derived_from={NUCLEO: k_ver, "skill:integral": vn})
 
     print(f"{'drift':>5} | {'k':>5} | {'total facts':>11} | {'stale':>6} | {'vigentes':>8} | {'correctitud':>11}")
@@ -84,16 +84,16 @@ def main():
     print(f"{0:>5} | {1.0:>5} | {tt:>11} | {st:>6} | {vig:>8} | {_correctitud(m, 1.0):>11.3f}")
 
     for d in range(1, K + 1):
-        k_nuevo = 1.0 + d * 0.5  # 1.5, 2.0, 2.5, ...
+        k_new = 1.0 + d * 0.5  # 1.5, 2.0, 2.5, ...
         # correct core (drift)
-        m.write(NUCLEO, k_nuevo, unit="", fuente="usuario", verified=True)
+        m.write(NUCLEO, k_new, unit="", source="usuario", verified=True)
         # selective CI: re-certify dependents
         S.reverificar_descendientes(m, NUCLEO, _calculate)
         tt, st, vig = _stats(m)
-        corr = _correctitud(m, k_nuevo)
-        rows.append({"drift": d, "k": k_nuevo, "total": tt, "stale": st,
+        corr = _correctitud(m, k_new)
+        rows.append({"drift": d, "k": k_new, "total": tt, "stale": st,
                       "vigentes": vig, "correctitud": corr})
-        print(f"{d:>5} | {k_nuevo:>5.1f} | {tt:>11} | {st:>6} | {vig:>8} | {corr:>11.3f}")
+        print(f"{d:>5} | {k_new:>5.1f} | {tt:>11} | {st:>6} | {vig:>8} | {corr:>11.3f}")
 
     out = os.path.join(HERE, "router_drift_iterativo_resultados.json")
     json.dump(rows, open(out, "w", encoding="utf-8"), indent=2)

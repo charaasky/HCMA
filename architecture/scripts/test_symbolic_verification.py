@@ -28,10 +28,10 @@ import physical_verifier as VF          # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 # potencia coherente
@@ -55,9 +55,9 @@ p_correcta = VS.resolve(VS.ECUACIONES["potencia"], VS.P, {VS.V: 9, VS.I: 0.5})
 check("resolver P=V*I con V=9,I=0.5 => 4.5", abs(p_correcta - 4.5) < 1e-9, f"P={p_correcta}")
 
 # descubrimiento por grafo
-grafo = {"bloques": [{"tipo": "transformador", "V_in": 220, "V_out": 110,
+graph = {"bloques": [{"tipo": "transformador", "V_in": 220, "V_out": 110,
                       "I_in": 1, "I_out": 2, "N_in": 200, "N_out": 100}]}
-plantillas = VF.plantillas_para_grafo(grafo)
+plantillas = VF.templates_for_graph(graph)
 check("plantillas_para_grafo descubre transformador", len(plantillas) == 1,
       f"n={len(plantillas)}")
 

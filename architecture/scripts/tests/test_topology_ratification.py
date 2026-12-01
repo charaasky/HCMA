@@ -5,7 +5,7 @@
 
 Invariantes del escalón P1 (firma para pasar de ASUMIDA a DECLARADA):
 
-  [1] firmar_topologia produce una firma verificable (grado conectado).
+  [1] sign_topology produce una firma verificable (grado conectado).
   [2] editar el grafo tras firmar invalida la firma (degrade).
   [3] firma inválida/formato incorrecto -> ASUMIDA (no DECLARADA).
   [4] la hoja de ratificación es determinista y lista bloques/nets/bindings/supuestos.
@@ -40,7 +40,7 @@ def check(name, cond, detail=""):
     return cond
 
 
-def _grafo():
+def _graph():
     return {
         "bloques": [
             {"id": "bat", "tipo": "fuente", "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "V-", "dominio": "tierra"}]},
@@ -58,35 +58,35 @@ _SUP = ["supuesto 1", "supuesto 2"]
 
 
 print("[1] firma válida -> grado conectado")
-grafo = _grafo()
-firma = R.firmar_topologia(grafo, _SUP)
-check("1a. firma verificable", R.verificar_ratificacion(grafo, _SUP, firma))
-grado, falt = R.grade_ratificado(grafo, _SUP, firma)
-check("1b. grado conectado", grado == "conectado", grado)
+graph = _graph()
+signature = R.sign_topology(graph, _SUP)
+check("1a. firma verificable", R.verify_ratification(graph, _SUP, signature))
+grade, falt = R.grade_ratificado(graph, _SUP, signature)
+check("1b. grado conectado", grade == "conectado", grade)
 
 print("\n[2] editar el grafo tras firmar invalida")
-grafo_edit = _grafo()
-grafo_edit["bloques"].append({"id": "extra", "tipo": "x", "puertos": []})
-check("2a. firma inválida tras editar", not R.verificar_ratificacion(grafo_edit, _SUP, firma))
-grado2, _ = R.grade_ratificado(grafo_edit, _SUP, firma)
-check("2b. grado no conectado", grado2 != "conectado", grado2)
+graph_edit = _graph()
+graph_edit["bloques"].append({"id": "extra", "tipo": "x", "puertos": []})
+check("2a. firma inválida tras editar", not R.verify_ratification(graph_edit, _SUP, signature))
+grade2, _ = R.grade_ratificado(graph_edit, _SUP, signature)
+check("2b. grado no conectado", grade2 != "conectado", grade2)
 
 print("\n[3] firma inválida -> ASUMIDA")
-estado, _ = R.topology_ratificada(grafo, _SUP, "0" * 64)
-check("3a. ASUMIDA (no DECLARADA)", estado == T.ASUMIDA, estado)
+state, _ = R.topology_ratificada(graph, _SUP, "0" * 64)
+check("3a. ASUMIDA (no DECLARADA)", state == T.ASUMIDA, state)
 
 print("\n[4] hoja de ratificación determinista y completa")
-h1 = R.hoja_de_ratificacion(grafo, _SUP)
-h2 = R.hoja_de_ratificacion(grafo, _SUP)
+h1 = R.ratification_leaf(graph, _SUP)
+h2 = R.ratification_leaf(graph, _SUP)
 check("4a. determinista", h1 == h2)
 check("4b. lista bloques", "bat" in h1 and "adc" in h1)
 check("4c. lista supuestos", "supuesto 1" in h1)
 
 print("\n[5] grafo estructuralmente inválido -> AUSENTE aunque haya firma")
-grafo_mal = _grafo()
-grafo_mal["bloques"] = []  # sin bloques
-estado5, _ = R.topology_ratificada(grafo_mal, _SUP, firma)
-check("5a. AUSENTE", estado5 == T.AUSENTE, estado5)
+graph_bad = _graph()
+graph_bad["bloques"] = []  # sin bloques
+state5, _ = R.topology_ratificada(graph_bad, _SUP, signature)
+check("5a. AUSENTE", state5 == T.AUSENTE, state5)
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

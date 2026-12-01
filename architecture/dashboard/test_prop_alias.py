@@ -38,9 +38,9 @@ def _tmp():
 
 
 def _sembrar_basico(m):
-    m.write("perra:nombre", "Luna", fuente="usuario", verified=True)
-    m.write("perra:color", "negra", fuente="usuario", verified=True)
-    m.crear_alias("guiya", "perra", fuente="usuario", verified=True)
+    m.write("perra:nombre", "Luna", source="usuario", verified=True)
+    m.write("perra:color", "negra", source="usuario", verified=True)
+    m.create_alias("guiya", "perra", source="usuario", verified=True)
 
 
 def main():
@@ -51,10 +51,10 @@ def main():
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     def alias(q, k=8):
         dec = R.resolve(q, m, top_k=5)
@@ -111,10 +111,10 @@ def main():
     db2 = _tmp()
     m2 = HCMAMemorySQLite(db2, create_schema=True)
     MC.MEMORY_DB = db2
-    m2.write("perra:nombre", "Luna", fuente="usuario", verified=True)
-    m2.write("perra:color", "negra", fuente="usuario", verified=True)
-    m2.write("perra:edad", "7", fuente="usuario", verified=True)
-    m2.crear_alias("guiya", "perra", fuente="usuario", verified=True)
+    m2.write("perra:nombre", "Luna", source="usuario", verified=True)
+    m2.write("perra:color", "negra", source="usuario", verified=True)
+    m2.write("perra:edad", "7", source="usuario", verified=True)
+    m2.create_alias("guiya", "perra", source="usuario", verified=True)
 
     dec7 = R.resolve("de que color era mi guiya", m2, top_k=5)
     r7 = MC.resolve_alias("de que color era mi guiya", dec7, k=2)
@@ -131,12 +131,12 @@ def main():
     db3 = _tmp()
     m3 = HCMAMemorySQLite(db3, create_schema=True)
     MC.MEMORY_DB = db3
-    m3.write("auto:color", "rojo", fuente="usuario", verified=True)
-    m3.write("auto:puertas", "5", fuente="usuario", verified=True)
-    m3.crear_alias("coche", "auto", fuente="usuario", verified=True)
-    m3.write("persona:nombre", "Ana", fuente="usuario", verified=True)
-    m3.write("persona:altura", "170", fuente="usuario", verified=True)
-    m3.crear_alias("jefa", "persona", fuente="usuario", verified=True)
+    m3.write("auto:color", "rojo", source="usuario", verified=True)
+    m3.write("auto:puertas", "5", source="usuario", verified=True)
+    m3.create_alias("coche", "auto", source="usuario", verified=True)
+    m3.write("persona:nombre", "Ana", source="usuario", verified=True)
+    m3.write("persona:altura", "170", source="usuario", verified=True)
+    m3.create_alias("jefa", "persona", source="usuario", verified=True)
 
     def alias2(q):
         return MC.resolve_alias(q, R.resolve(q, m3, top_k=5))

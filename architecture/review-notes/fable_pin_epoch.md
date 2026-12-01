@@ -59,14 +59,14 @@ def _sign_core(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
     ...  # persist exactly what was signed, including epoca
 ```
 
-- **Signer imports:** if isolation prevents the CLI from importing `action_governance`, move `_payload_accion`, `canon_accion`, and `hash_accion` to a pure module shared by both.
+- **Signer imports:** if isolation prevents the CLI from importing `action_governance`, move `_payload_accion`, `canon_accion`, and `compute_action_hash` to a pure module shared by both.
 - **`epoca` belongs inside the signed payload.** Outside the signature, anyone with store write access can relabel old authorizations with a new epoch and defeat revocation. Verify that `val.get("epoca")` reads the verified payload, not an unsigned envelope.
 - **CLI epoch reading:** the signer must be able to read the file. If it exists but is unreadable or unparseable, abort; never sign without an epoch.
 
 **Additional discrepancies:**
-1. **`HASH_ARTEFACTO` flag:** A includes `hash_accion` and `artifacto` only when the flag is active; B always includes them. If the verifier rebuilds the payload with the flag disabled, B's signature does not verify. Even with unified code, per-process environment flags can make signer and monitor disagree.
-2. **Canonicalization:** B's `json.dumps(..., default=str)` is not guaranteed to match `canon_accion` byte for byte (separators, `ensure_ascii`, normalization). The local `_hash_accion` also differs from `GA.hash_accion`; `default=str` is not deterministic for sets or objects.
-3. **Key order:** A and B insert keys in different orders. This is harmless only if `FA.firmar` canonicalizes using `sort_keys`; that cannot be confirmed without inspecting that code.
+1. **`ARTIFACT_HASH` flag:** A includes `hash_accion` and `artifacto` only when the flag is active; B always includes them. If the verifier rebuilds the payload with the flag disabled, B's signature does not verify. Even with unified code, per-process environment flags can make signer and monitor disagree.
+2. **Canonicalization:** B's `json.dumps(..., default=str)` is not guaranteed to match `canon_accion` byte for byte (separators, `ensure_ascii`, normalization). The local `_hash_accion` also differs from `GA.compute_action_hash`; `default=str` is not deterministic for sets or objects.
+3. **Key order:** A and B insert keys in different orders. This is harmless only if `FA.sign` canonicalizes using `sort_keys`; that cannot be confirmed without inspecting that code.
 4. **Nonce:** in the snippet, `sign_action(nonce=None)` does not generate a nonce. If not omitted from the example, it signs `nonce: null` without replay protection. Generate `secrets.token_hex(16)` when it is `None`.
 5. **Fail-open epoch:** if the epoch file is absent, `epoca_vigente is None` skips the entire check. Deleting the file revives revoked authorizations. Production must reject an absent epoch.
 
@@ -77,5 +77,5 @@ def _sign_core(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
 - **`install ... /dev/stdin` is not atomic:** an interruption can leave an empty or truncated pin. Use a temporary file and `mv`.
 - **Hardcoding `"epoca": 0` in the CLI:** it works only until the first rotation and perpetuates duplicate implementations.
 - **Deploying just one fix:** fixing Bug 1 alone only exposes Bug 2. They must be addressed together.
-- **Production ablation flag:** with `HASH_ARTEFACTO` disabled, a human signature authorizes any artifact for that `tool_id`. The monitor must require `hash_accion` by its own policy, independently of the signer's flag.
+- **Production ablation flag:** with `ARTIFACT_HASH` disabled, a human signature authorizes any artifact for that `tool_id`. The monitor must require `hash_accion` by its own policy, independently of the signer's flag.
 - **Missing end-to-end test:** the pipeline has never verified a real signature. Add CI coverage: sign with the CLI and verify that `current_authorization` accepts it; increase the epoch and verify rejection; include a golden vector for the canonical payload.

@@ -2,7 +2,7 @@
 # firewall_hcma_proxy.sh — nftables egress policy for the hcma-proxy UID.
 #
 # This kernel enforcement layer is independent of the process-level check in
-# hcma_proxy._ip_permitida. The output chain must use policy accept: a policy
+# hcma_proxy._ip_allowed. The output chain must use policy accept: a policy
 # drop would block the entire host. A final UID-specific rule denies the proxy's
 # remaining traffic without affecting other users.
 #
@@ -17,7 +17,7 @@ PROXY_UID="$(id -u hcma-proxy 2>/dev/null || echo 997)"
 TABLE="hcma_egreso"
 DNS_RESOLVER="192.168.1.1"
 
-# Public global-unicast IPv4 ranges use the same criteria as hcma_proxy._ip_permitida:
+# Public global-unicast IPv4 ranges use the same criteria as hcma_proxy._ip_allowed:
 # ipaddress.is_global excluding reserved ranges, collapsed from non-overlapping /8s.
 GLOBAL_V4="1.0.0.0/8 101.0.0.0/8 102.0.0.0/7 104.0.0.0/5 11.0.0.0/8 112.0.0.0/5 12.0.0.0/6 120.0.0.0/6 124.0.0.0/7 126.0.0.0/8 128.0.0.0/2 16.0.0.0/4 193.0.0.0/8 194.0.0.0/7 196.0.0.0/7 199.0.0.0/8 2.0.0.0/7 200.0.0.0/5 208.0.0.0/4 32.0.0.0/3 4.0.0.0/6 64.0.0.0/3 8.0.0.0/7 96.0.0.0/6"
 

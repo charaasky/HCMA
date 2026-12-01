@@ -34,23 +34,23 @@ def test_ed25519_user_dashboard_signature_y_vota():
     assert len(pub) == 64
 
     m = HCMAMemorySQLite(":memory:")
-    m.write("k", 1, fuente="usuario", verified=True)
-    m.propose_revocation("k", autor="admin", motivo="m")
+    m.write("k", 1, source="usuario", verified=True)
+    m.propose_revocation("k", author="admin", reason="m")
 
     # el dashboard registra la pública del validador y firma el voto
-    m.register_pubkey("usuario1", pub, autor="admin")
+    m.register_pubkey("usuario1", pub, author="admin")
     hp = m._pending_revocation("k")["value"]["hash_propuesta"]
     ts_exp = int(time.time()) + 300
-    signature = auth.sign_voto("usuario1", "voto_revocacion", hp, ts_exp)
+    signature = auth.sign_vote("usuario1", "voto_revocacion", hp, ts_exp)
 
-    r = m.vote_revocation("k", autor="usuario1", firma_hex=signature, ts_exp=ts_exp)
+    r = m.vote_revocation("k", author="usuario1", signature_hex=signature, ts_exp=ts_exp)
     assert r["ejecutada"] is True, r
     assert m.esta_revocada("k")
     m.close()
     print("  ✔ clave por usuario del dashboard -> registro -> voto firmado -> borrado")
 
 
-def test_signature_de_otro_user_no_valida():
+def test_signature_from_other_user_is_invalid():
     auth.init()
     auth.create_user("a", "password123", role="usuario")
     auth.create_user("b", "password123", role="usuario")
@@ -58,15 +58,15 @@ def test_signature_de_otro_user_no_valida():
     pub_b = auth.ensure_ed25519("b")
 
     m = HCMAMemorySQLite(":memory:")
-    m.write("k", 1, fuente="usuario", verified=True)
-    m.propose_revocation("k", autor="admin", motivo="m")
+    m.write("k", 1, source="usuario", verified=True)
+    m.propose_revocation("k", author="admin", reason="m")
     # la pública registrada es la de "a"; "b" intenta votar firmando con SU clave
-    m.register_pubkey("a", pub_a, autor="admin")
+    m.register_pubkey("a", pub_a, author="admin")
     hp = m._pending_revocation("k")["value"]["hash_propuesta"]
     ts_exp = int(time.time()) + 300
-    signature_b = auth.sign_voto("b", "voto_revocacion", hp, ts_exp)
+    signature_b = auth.sign_vote("b", "voto_revocacion", hp, ts_exp)
     try:
-        m.vote_revocation("k", autor="a", firma_hex=signature_b, ts_exp=ts_exp)
+        m.vote_revocation("k", author="a", signature_hex=signature_b, ts_exp=ts_exp)
         assert False, "firma del usuario equivocado no debería validar"
     except ValueError as e:
         assert "firma inválida" in str(e), str(e)
@@ -77,5 +77,5 @@ def test_signature_de_otro_user_no_valida():
 
 if __name__ == "__main__":
     test_ed25519_user_dashboard_signature_y_vota()
-    test_signature_de_otro_user_no_valida()
+    test_signature_from_other_user_is_invalid()
     print("\nTODOS LOS TESTS DE AUTH ED25519 (A5) PASARON")

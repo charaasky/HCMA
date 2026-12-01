@@ -51,26 +51,26 @@ def _es_signer():
     return getpass.getuser() == SIGNER_USER
 
 
-def ruta_privada():
+def private_path():
     """Path of the PRIVATE key. ONLY accessible by the signer user (EACCES for others)."""
     if _DIR_TEST_OVERRIDE:
         return os.path.join(_DIR_TEST_OVERRIDE, "humano_ed25519.key")
     return PRIVATE_SIGNER
 
 
-def ruta_publica():
+def public_path():
     """Path of the PUBLIC key. Readable by the runtime (any UID)."""
     if _DIR_TEST_OVERRIDE:
         return os.path.join(_DIR_TEST_OVERRIDE, "humano_ed25519.pub")
     return PUBLIC_SIGNER
 
 
-def verificar_frontera_uid():
+def verify_uid_boundary():
     """Checks that the UID boundary is correctly set. Returns (ok, reason).
 
     ok=False if the current process (non-signer) can read the private key => the boundary is BROKEN.
     """
-    priv_path = ruta_privada()
+    priv_path = private_path()
     if not _es_signer():
         if os.path.exists(priv_path):
             try:
@@ -85,7 +85,7 @@ def verificar_frontera_uid():
     return True, "corriendo como firmante (acceso legítimo a la privada)"
 
 
-def exigir_frontera_uid():
+def require_uid_boundary():
     """FAIL-CLOSED (Fable P0 4th revision): ABORTS if the UID boundary is BROKEN.
 
     Fable: 'verificar_frontera_uid() only warns; if it only warns, it is fail-open'. Here it
@@ -98,18 +98,18 @@ def exigir_frontera_uid():
     """
     if _DIR_TEST_OVERRIDE:
         return True
-    ok, reason = verificar_frontera_uid()
+    ok, reason = verify_uid_boundary()
     if not ok:
         raise RuntimeError(
             f"frontera UID ROTA, negándose a operar (fail-closed): {reason}. "
-            f"Correr el setup:\n{instrucciones_setup()}")
+            f"Correr el setup:\n{setup_instructions()}")
     return True
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Assisted setup (run by a human/admin with sudo, ONCE)
 # ─────────────────────────────────────────────────────────────────────────────
-def instrucciones_setup():
+def setup_instructions():
     """Returns the EXACT instructions to create the signer user and move the key.
 
     The system does NOT create the user by itself (that would be self-elevating privileges). It
@@ -131,7 +131,7 @@ sudo chmod 644 {PUBLIC_SIGNER}
 
 
 if __name__ == "__main__":
-    ok, motivo = verificar_frontera_uid()
-    print(f"frontera UID: {'OK' if ok else 'ROTA'} — {motivo}")
+    ok, reason = verify_uid_boundary()
+    print(f"frontera UID: {'OK' if ok else 'ROTA'} — {reason}")
     if not ok:
-        print("\n" + instrucciones_setup())
+        print("\n" + setup_instructions())

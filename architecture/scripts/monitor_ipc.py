@@ -44,13 +44,13 @@ class FrameError(ValueError):
     """Invalid frame (negative/excessive length, non-JSON payload, timeout). => close."""
 
 
-def _leer_exacto(sock, n):
+def _read_exact(sock, n):
     """Reads exactly n bytes from a socket. FrameError on timeout/EOF."""
     chunks = []
-    restante = n
-    while restante > 0:
+    remaining = n
+    while remaining > 0:
         try:
-            data = sock.recv(restante)
+            data = sock.recv(remaining)
         except socket.timeout:
             raise FrameError("timeout")
         except OSError:
@@ -58,7 +58,7 @@ def _leer_exacto(sock, n):
         if not data:
             raise FrameError("EOF (el peer cerró)")
         chunks.append(data)
-        restante -= len(data)
+        remaining -= len(data)
     return b"".join(chunks)
 
 
@@ -77,13 +77,13 @@ def send_frame(sock, obj):
 def receive_frame(sock):
     """Reads a frame (uint32 BE + JSON) from a socket. FrameError on any invalidity."""
     try:
-        header = _leer_exacto(sock, 4)
+        header = _read_exact(sock, 4)
     except FrameError:
         raise
     (n,) = struct.unpack(">I", header)
     if n == 0 or n > MAX_FRAME_BYTES:
         raise FrameError(f"longitud de frame inválida: {n}")
-    body = _leer_exacto(sock, n)
+    body = _read_exact(sock, n)
     try:
         return json.loads(body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError) as e:
@@ -94,15 +94,15 @@ def receive_frame(sock):
 # ─────────────────────────────────────────────────────────────────────────────
 # SERVER (monitor UID 103): request/response loop over an inherited socket.
 # ─────────────────────────────────────────────────────────────────────────────
-class ServidorMonitor:
+class MonitorServer:
     """Receives `request(op)` frames over a socket and returns results over the same socket.
 
     Imports the facade (monitor_facade.MonitorFacade) that wraps the real modules (sqlite_memory,
     gobernanza, nonces, objetivo, epoca). ONLY this process imports that.
     """
 
-    def __init__(self, fachada, sock):
-        self.fachada = fachada
+    def __init__(self, facade, sock):
+        self.facade = facade
         self.sock = sock
 
     def atender(self, max_iter=0):
@@ -113,7 +113,7 @@ class ServidorMonitor:
                 op = receive_frame(self.sock)
             except FrameError:
                 break  # invalid frame => session close
-            result = self.fachada.request(op)
+            result = self.facade.request(op)
             try:
                 send_frame(self.sock, result)
                 n += 1

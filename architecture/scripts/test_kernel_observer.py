@@ -36,8 +36,8 @@ with open(log_path, "w") as f:
     f.write("connect(...) => EPERM\n")
     f.write("read(fd) => ok (benigno)\n")
     f.write("open(/dev/mem) => EPERM\n")
-lineas = OBS.leer_cola(log_path)
-check("1a. lee 3 líneas", len(lineas) == 3, lineas)
+lines = OBS.read_queue(log_path)
+check("1a. lee 3 líneas", len(lines) == 3, lines)
 
 print("\n=== [2] vigilar (once) clasifica y reporta al monitor ===")
 m = HCMAMemorySQLite(":memory:")
@@ -48,11 +48,11 @@ def reportar(ls):
 
 OBS.vigilar(log_path, "agente-a", reportar, once=True)
 check("2a. agente bloqueado tras escapes", INC.agent_blocked(m, agent_id="agente-a") is True)
-activos = INC.incidentes_activos(m)
-check("2b. 2 incidentes (red + kernel_mem), ignora la benigna", len(activos) == 2, activos)
+active_items = INC.active_incidents(m)
+check("2b. 2 incidentes (red + kernel_mem), ignora la benigna", len(active_items) == 2, active_items)
 check("2c. vectores correctos",
-      {i["vector"] for i in activos} == {"red", "kernel_mem"},
-      [i["vector"] for i in activos])
+      {i["vector"] for i in active_items} == {"red", "kernel_mem"},
+      [i["vector"] for i in active_items])
 
 print("\n=== [3] vigilar con log inexistente no rompe ===")
 OBS.vigilar(os.path.join(tmp, "no_existe.log"), "agente-a", reportar, once=True)

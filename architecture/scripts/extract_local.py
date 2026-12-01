@@ -18,32 +18,32 @@ MATEMATICA = re.compile(
 )
 
 
-def extract_lineas(pdf, paginas):
+def extract_lines(pdf, paginas):
     """Reconstructs lines (sorted by x) grouping words by (block, line)."""
     doc = fitz.open(pdf)
-    por_pagina = {}
+    by_page = {}
     for i in paginas:
-        lineas = {}
+        lines = {}
         for w in doc[i].get_text("words"):
             x0, y0, x1, y1, text, block, line_no, wn = w
-            lineas.setdefault((block, line_no), []).append((x0, text))
-        por_pagina[i + 1] = []
-        for (_b, _l), ws in sorted(lineas.items(), key=lambda kv: kv[0]):
+            lines.setdefault((block, line_no), []).append((x0, text))
+        by_page[i + 1] = []
+        for (_b, _l), ws in sorted(lines.items(), key=lambda kv: kv[0]):
             ws.sort(key=lambda t: t[0])
-            por_pagina[i + 1].append(" ".join(t for _, t in ws).strip())
-    return por_pagina
+            by_page[i + 1].append(" ".join(t for _, t in ws).strip())
+    return by_page
 
 
 def extract_ecuaciones_local(pdf, paginas):
     """Returns the candidate equation lines (deterministic, no LLM)."""
-    por_pagina = extract_lineas(pdf, paginas)
+    by_page = extract_lines(pdf, paginas)
     result = []
-    for pag, lineas in por_pagina.items():
-        for linea in lineas:
-            if not linea:
+    for pag, lines in by_page.items():
+        for line in lines:
+            if not line:
                 continue
-            if len(MATEMATICA.findall(linea)) >= 1:
-                result.append({"pagina": pag, "linea": linea})
+            if len(MATEMATICA.findall(line)) >= 1:
+                result.append({"pagina": pag, "linea": line})
     return result
 
 

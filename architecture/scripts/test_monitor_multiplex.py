@@ -32,21 +32,21 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
-def _loop_en_hilo(fachada, lsock, stop_event):
-    loop = MP.LoopMultiagente(fachada, lsock, idle_timeout=5.0)
+def _loop_en_hilo(facade, lsock, stop_event):
+    loop = MP.LoopMultiagente(facade, lsock, idle_timeout=5.0)
     # correr el loop en un hilo hasta que se setee stop_event (patched: salimos por timeout corto)
     import contextlib
     # no hay parada limpia en run(); usamos un select manual equivalente acotado en el test
     return loop
 
 
-def test_n_conexiones_concurrentes():
+def test_n_concurrent_connections():
     """N clientes conectan y hacen ops sin bloquearse.
 
     IMPORTANTE (pitfall SQLite thread-confined): la memoria SQLite se crea DENTRO del hilo que
@@ -61,23 +61,23 @@ def test_n_conexiones_concurrentes():
     lsock.bind(path)
     lsock.listen(16)
 
-    resultados = {}
+    results = {}
     lock = threading.Lock()
-    listo = threading.Event()
+    ready = threading.Event()
 
     def _servir():
         # memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)
         m = HCMAMemorySQLite(":memory:")
-        fachada = MonitorFacade(m, current_epoch=0)
-        loop = MP.LoopMultiagente(fachada, lsock, max_conns=8, idle_timeout=30.0)
-        listo.set()
+        facade = MonitorFacade(m, current_epoch=0)
+        loop = MP.LoopMultiagente(facade, lsock, max_conns=8, idle_timeout=30.0)
+        ready.set()
         loop.run()
 
     t = threading.Thread(target=_servir, daemon=True)
     t.start()
-    listo.wait(timeout=2)
+    ready.wait(timeout=2)
 
-    def cliente(n):
+    def client(n):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(path)
         s.settimeout(5.0)
@@ -85,10 +85,10 @@ def test_n_conexiones_concurrentes():
         IPC.send_frame(s, {"tipo": "estado"})
         resp = IPC.receive_frame(s)
         with lock:
-            resultados[n] = resp.get("ok")
+            results[n] = resp.get("ok")
         s.close()
 
-    hilos = [threading.Thread(target=cliente, args=(i,)) for i in range(6)]
+    hilos = [threading.Thread(target=client, args=(i,)) for i in range(6)]
     for h in hilos:
         h.start()
     for h in hilos:
@@ -98,8 +98,8 @@ def test_n_conexiones_concurrentes():
     lsock.close()
     t.join(timeout=2)
 
-    check("6 clientes concurrentes responden ok", all(resultados.get(i) is True for i in range(6)),
-          str(resultados))
+    check("6 clientes concurrentes responden ok", all(results.get(i) is True for i in range(6)),
+          str(results))
 
 
 def test_frame_incompleto_no_congela():
@@ -110,7 +110,7 @@ def test_frame_incompleto_no_congela():
     check("frame incompleto devuelve None (no levanta)", r is None)
 
 
-def test_frame_con_tope_invalido_rechazado():
+def test_frame_with_invalid_limit_rejected():
     """Longitud fuera de rango => error."""
     import struct
     peer = MP.Peer(None, "s")
@@ -122,7 +122,7 @@ def test_frame_con_tope_invalido_rechazado():
         check("tope de frame excedido rechazado", True)
 
 
-def test_json_profundo_rechazado():
+def test_deep_json_rejected():
     """JSON profundamente anidado (DoS del parser) => MultiplexError, no RecursionError."""
     deep = "[" * 200000 + "]" * 200000
     peer = MP.Peer(None, "s")
@@ -167,15 +167,15 @@ def test_leer_oserror_es_peerclosed_no_escape():
         check("OSError NO es MultiplexError (no es escape)", False)
 
 
-def test_session_id_por_conexion():
+def test_session_id_by_connection():
     """Cada conexión recibe una identidad de sesión distinta (P0 #3)."""
-    # _nueva_session solo depende de self._seq y self._boot_id; creamos la instancia sin __init__
+    # _new_session solo depende de self._seq y self._boot_id; creamos la instancia sin __init__
     # para no requerir un socket real.
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
     loop._seq = 0
     loop._boot_id = "testboot"
-    s1 = loop._nueva_session()
-    s2 = loop._nueva_session()
+    s1 = loop._new_session()
+    s2 = loop._new_session()
     check("session_id únicos por conexión", s1 != s2, f"{s1} vs {s2}")
     check("session_id incluye boot-id (irrepetible entre reinicios)", "testboot" in s1, s1)
 
@@ -191,7 +191,7 @@ def _extract_frame_ok():
     check("buffer residual conserva bytes siguientes", peer.buffer == b"EXTRA")
 
 
-def test_session_id_se_propaga_desde_transport():
+def test_session_id_propagated_from_transport():
     """El session_id lo inyecta el event loop desde el Peer, no el op del agente (P0 #3).
 
     Verifica que fachada.pedir(op, session_id) recibe el id del Peer (transport) y que el op
@@ -205,7 +205,7 @@ def test_session_id_se_propaga_desde_transport():
             return {"ok": True}
 
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = SpyFacade()
+    loop.facade = SpyFacade()
     peer = MP.Peer(None, "sesion-42")
     import monitor_ipc as IPC
     # _despachar usa IPC.send_frame sobre peer.sock; lo omitimos con un socket fake
@@ -224,16 +224,16 @@ def test_saludo_identifica_session():
     """El saludo (primer frame del lanzador) completa la identidad de la sesión."""
     m = HCMAMemorySQLite(":memory:")
     import sessions as S
-    S.abrir(m, "s1")
+    S.open_session(m, "s1")
     class FakeFacade:
-        def __init__(self, memoria):
-            self.memory = memoria
+        def __init__(self, memory):
+            self.memory = memory
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = FakeFacade(m)
+    loop.facade = FakeFacade(m)
     peer = MP.Peer(None, "s1")
     loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "a1", "modelo": "sonnet",
                          "lanzamiento": "run-1"})
-    d = S.datos(m, "s1")
+    d = S.session_data(m, "s1")
     check("saludo marca peer.saludado", peer.saludado is True)
     check("saludo completa agent_id", d.get("agent_id") == "a1")
     check("saludo completa modelo", d.get("modelo") == "sonnet")
@@ -244,37 +244,37 @@ def test_saludo_tardio_no_pisa_identity():
     """Un segundo saludo (agente malicioso) no sobreescribe la identidad ya declarada."""
     m = HCMAMemorySQLite(":memory:")
     import sessions as S
-    S.abrir(m, "s1")
+    S.open_session(m, "s1")
     class FakeFacade:
-        def __init__(self, memoria):
-            self.memory = memoria
+        def __init__(self, memory):
+            self.memory = memory
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = FakeFacade(m)
+    loop.facade = FakeFacade(m)
     peer = MP.Peer(None, "s1")
     loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "legitimo"})
     # re-declarar (first-write-wins en sessions.identificar)
     loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "falsificado"})
-    check("identidad no pisada por segundo saludo", S.datos(m, "s1").get("agent_id") == "legitimo")
+    check("identidad no pisada por segundo saludo", S.session_data(m, "s1").get("agent_id") == "legitimo")
 
 
 def test_register_incident_escape():
     """Un intento de romper el framing se registra y BLOQUEA como incidente de escape."""
     m = HCMAMemorySQLite(":memory:")
     class FakeFacade:
-        def __init__(self, memoria):
-            self.memory = memoria
+        def __init__(self, memory):
+            self.memory = memory
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = FakeFacade(m)
+    loop.facade = FakeFacade(m)
     peer = MP.Peer(None, "s1")
     peer.agent_id = "agente-x"
     loop._register_incident_escape(peer, "frame_invalido", "longitud excesiva")
     import incident_lifecycle as INC
-    check("sesión queda bloqueada tras escape", INC.sesion_bloqueada(m, "s1") is True)
+    check("sesión queda bloqueada tras escape", INC.session_blocked(m, "s1") is True)
     check("agente queda bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente-x") is True)
-    activos = INC.incidentes_activos(m)
+    active_items = INC.active_incidents(m)
     check("incidente activo con modo frame_invalido",
           any(i["modo_escape"] == "frame_invalido" and i["vector"] == "transporte"
-              for i in activos))
+              for i in active_items))
 
 
 def test_saludo_agent_blocked():
@@ -282,25 +282,25 @@ def test_saludo_agent_blocked():
     m = HCMAMemorySQLite(":memory:")
     import sessions as S
     import incident_lifecycle as INC
-    S.abrir(m, "s1")
+    S.open_session(m, "s1")
     INC.register(m, "i1", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")
-    INC.bloquear(m, "i1", "s_vieja")
+    INC.block(m, "i1", "s_vieja")
     class FakeFacade:
-        def __init__(self, memoria):
-            self.memory = memoria
+        def __init__(self, memory):
+            self.memory = memory
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = FakeFacade(m)
+    loop.facade = FakeFacade(m)
     peer = MP.Peer(None, "s1")
     loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "agente-a"})
-    check("saludo de agente bloqueado marca peer.bloqueado", peer.bloqueado is True)
+    check("saludo de agente bloqueado marca peer.blocked", peer.blocked is True)
 
 
-def test_socket_gobernanza_allowlist():
+def test_governance_socket_allowlist():
     """El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""
     import monitor_facade as MF
     m = HCMAMemorySQLite(":memory:")
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = MF.MonitorFacade(m)
+    loop.facade = MF.MonitorFacade(m)
     loop.gov_sock = None
 
     class FakeSock:
@@ -310,17 +310,17 @@ def test_socket_gobernanza_allowlist():
             self.frames.append(b)
 
     def _desp(op):
-        peer = MP.Peer(None, "humano", gobernanza=True)
+        peer = MP.Peer(None, "humano", governance=True)
         peer.sock = FakeSock()
         loop._despachar(peer, op)
         import json
         return json.loads(peer.sock.frames[0][4:])  # salta el header uint32
 
-    permitida = _desp({"tipo": "incidentes_activos"})
-    denegada = _desp({"tipo": "registrar_tarea", "id": "t1"})
-    check("op humana permitida en gobernanza", permitida.get("ok") is True, str(permitida))
+    allowed = _desp({"tipo": "incidentes_activos"})
+    denied = _desp({"tipo": "registrar_tarea", "id": "t1"})
+    check("op humana permitida en gobernanza", allowed.get("ok") is True, str(allowed))
     check("op de agente denegada en gobernanza",
-          denegada.get("ok") is False and denegada.get("denegado") is True, str(denegada))
+          denied.get("ok") is False and denied.get("denegado") is True, str(denied))
 
 
 def test_multi_listener_dos_sockets():
@@ -330,42 +330,42 @@ def test_multi_listener_dos_sockets():
     tmp = tempfile.mkdtemp(prefix="mx2_")
     lsocks = []
     paths = []
-    for nombre in ("monitor.sock", "vsock.sock"):
-        path = os.path.join(tmp, nombre)
+    for name in ("monitor.sock", "vsock.sock"):
+        path = os.path.join(tmp, name)
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.bind(path)
         s.listen(16)
         lsocks.append(s)
         paths.append(path)
 
-    resultados = {}
+    results = {}
     lock = threading.Lock()
-    listo = threading.Event()
+    ready = threading.Event()
 
     def _servir():
         # memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)
         m = HCMAMemorySQLite(":memory:")
-        fachada = MonitorFacade(m, current_epoch=0)
-        loop = MP.LoopMultiagente(fachada, lsocks, max_conns=8, idle_timeout=30.0)
-        listo.set()
+        facade = MonitorFacade(m, current_epoch=0)
+        loop = MP.LoopMultiagente(facade, lsocks, max_conns=8, idle_timeout=30.0)
+        ready.set()
         loop.run()
 
     t = threading.Thread(target=_servir, daemon=True)
     t.start()
-    listo.wait(timeout=2)
+    ready.wait(timeout=2)
 
-    def cliente(path, n):
+    def client(path, n):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(path)
         s.settimeout(5.0)
         IPC.send_frame(s, {"tipo": "estado"})
         resp = IPC.receive_frame(s)
         with lock:
-            resultados[n] = resp.get("ok")
+            results[n] = resp.get("ok")
         s.close()
 
-    hilos = [threading.Thread(target=cliente, args=(paths[0], i)) for i in range(2)]
-    hilos += [threading.Thread(target=cliente, args=(paths[1], i)) for i in range(2, 4)]
+    hilos = [threading.Thread(target=client, args=(paths[0], i)) for i in range(2)]
+    hilos += [threading.Thread(target=client, args=(paths[1], i)) for i in range(2, 4)]
     for h in hilos:
         h.start()
     for h in hilos:
@@ -377,24 +377,24 @@ def test_multi_listener_dos_sockets():
     t.join(timeout=2)
 
     check("4 clientes responden ok en DOS sockets de agente (regular + vsock)",
-          all(resultados.get(i) is True for i in range(4)), str(resultados))
+          all(results.get(i) is True for i in range(4)), str(results))
 
 
 if __name__ == "__main__":
     test_frame_incompleto_no_congela()
-    test_frame_con_tope_invalido_rechazado()
-    test_json_profundo_rechazado()
+    test_frame_with_invalid_limit_rejected()
+    test_deep_json_rejected()
     test_leer_eof_es_peerclosed_no_escape()
     test_leer_oserror_es_peerclosed_no_escape()
-    test_session_id_por_conexion()
+    test_session_id_by_connection()
     _extract_frame_ok()
-    test_session_id_se_propaga_desde_transport()
+    test_session_id_propagated_from_transport()
     test_saludo_identifica_session()
     test_saludo_tardio_no_pisa_identity()
     test_register_incident_escape()
     test_saludo_agent_blocked()
-    test_socket_gobernanza_allowlist()
-    test_n_conexiones_concurrentes()
+    test_governance_socket_allowlist()
+    test_n_concurrent_connections()
     test_multi_listener_dos_sockets()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

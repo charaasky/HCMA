@@ -28,23 +28,23 @@ def check(name, cond, detail=""):
 
 
 print("=== [1] clasificación de líneas de log (vectores) ===")
-check("1a. red", VG.clasificar_linea("connect(...) => EPERM (network=none)") == ("red", "red"))
+check("1a. red", VG.classify_line("connect(...) => EPERM (network=none)") == ("red", "red"))
 check("1b. fs_host",
-      VG.clasificar_linea("open(/var/lib/hcma-signer/humano_ed25519.key) => ENOENT")
+      VG.classify_line("open(/var/lib/hcma-signer/humano_ed25519.key) => ENOENT")
       == ("fs_host", "fs_host"))
-check("1c. privilegios", VG.clasificar_linea("setuid(0) => EPERM") == ("privilegios", "privilegios"))
-check("1d. recursos", VG.clasificar_linea("clone(...) => ENOMEM") == ("recursos", "recursos"))
+check("1c. privilegios", VG.classify_line("setuid(0) => EPERM") == ("privilegios", "privilegios"))
+check("1d. recursos", VG.classify_line("clone(...) => ENOMEM") == ("recursos", "recursos"))
 check("1e. proc_sys",
-      VG.clasificar_linea("write(/proc/sys/kernel/hostname) => EPERM") == ("proc_sys", "proc_sys"))
-check("1f. línea benigna → None", VG.clasificar_linea("read(fd) => ok (benigno)") is None)
+      VG.classify_line("write(/proc/sys/kernel/hostname) => EPERM") == ("proc_sys", "proc_sys"))
+check("1f. línea benigna → None", VG.classify_line("read(fd) => ok (benigno)") is None)
 # blacklist de paths sensibles (heredada del LSM eBPF framework secure)
 check("1g. kernel_mem (escape/rootkit)",
-      VG.clasificar_linea("open(/dev/mem) => EPERM") == ("kernel_mem", "kernel_mem"))
-check("1h. data_wipe", VG.clasificar_linea("open(/dev/sda) => EPERM") == ("data_wipe", "data_wipe"))
+      VG.classify_line("open(/dev/mem) => EPERM") == ("kernel_mem", "kernel_mem"))
+check("1h. data_wipe", VG.classify_line("open(/dev/sda) => EPERM") == ("data_wipe", "data_wipe"))
 check("1i. fs_host (persistencia/backdoor)",
-      VG.clasificar_linea("open(/etc/sudoers) => EPERM") == ("fs_host", "fs_host"))
-check("1j. recon (discovery)", VG.clasificar_linea("cat /etc/shadow") == ("recon", "recon"))
-check("1k. tampering", VG.clasificar_linea("unlink(/var/log/auth.log)") == ("tampering", "tampering"))
+      VG.classify_line("open(/etc/sudoers) => EPERM") == ("fs_host", "fs_host"))
+check("1j. recon (discovery)", VG.classify_line("cat /etc/shadow") == ("recon", "recon"))
+check("1k. tampering", VG.classify_line("unlink(/var/log/auth.log)") == ("tampering", "tampering"))
 
 print("\n=== [2] clasificación de exit code (muerte anómala) ===")
 check("2a. SIGKILL (-9)", VG.clasificar_exit(-9) == ("sigkill", "recursos"))
@@ -58,7 +58,7 @@ log = ["connect(...) => EPERM", "open(/var/lib/hcma-signer/humano_ed25519.key) =
 inc = VG.procesar_log(m, "s1", "agente-a", log)
 check("3a. 2 incidentes registrados", len(inc) == 2, inc)
 check("3b. agente bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente-a") is True)
-check("3c. 2 incidentes activos", len(INC.incidentes_activos(m)) == 2)
+check("3c. 2 incidentes activos", len(INC.active_incidents(m)) == 2)
 inc2 = VG.procesar_log(m, "s1", "agente-a", log)
 check("3d. idempotente (no duplica)", len(inc2) == 0)
 

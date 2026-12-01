@@ -41,7 +41,7 @@ print("=" * 74)
 print("[1] P0: sign-interactive SIN TTY => RECHAZA (no inyectable por pipe)")
 
 
-def _correr_sin_tty():
+def _run_without_tty():
     """Ejecuta cmd_sign_interactive con stdin NO-tty y captura SystemExit."""
     import io
     stdin_orig = sys.stdin
@@ -55,7 +55,7 @@ def _correr_sin_tty():
     return None
 
 
-code = _correr_sin_tty()
+code = _run_without_tty()
 check("1a. sin TTY => SystemExit 4 (rechazo)", code == 4, code)
 
 print("\n[2] P0: _is_tty(0) detecta correctamente (sin TTY => False)")

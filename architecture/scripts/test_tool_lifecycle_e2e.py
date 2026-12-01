@@ -46,7 +46,7 @@ def _dashboard_view(m):
     return out
 
 
-def _boton_approve_visible(vista, tool_id):
+def _approve_button_visible(vista, tool_id):
     """El botón «aprobar instalación» aparece sii la fila está en estado `solicitada`."""
     for row in vista:
         if row["id"] == tool_id:
@@ -56,13 +56,13 @@ def _boton_approve_visible(vista, tool_id):
 
 print("[1] ALLOWLIST: separación agente vs humano (gobernanza)")
 check("1a. solicitar_herramienta es op de AGENTE (NO en gobernanza)",
-      "solicitar_herramienta" not in MM.GOBERNANZA_OPS)
+      "solicitar_herramienta" not in MM.GOVERNANCE_OPS)
 check("1b. aprobar_instalacion_herramienta es op HUMANA (en gobernanza)",
-      "aprobar_instalacion_herramienta" in MM.GOBERNANZA_OPS)
+      "aprobar_instalacion_herramienta" in MM.GOVERNANCE_OPS)
 check("1c. aprobar_cableado_herramienta es op HUMANA (en gobernanza)",
-      "aprobar_cableado_herramienta" in MM.GOBERNANZA_OPS)
+      "aprobar_cableado_herramienta" in MM.GOVERNANCE_OPS)
 check("1d. escanear_instalar_herramienta es op HUMANA (en gobernanza)",
-      "escanear_instalar_herramienta" in MM.GOBERNANZA_OPS)
+      "escanear_instalar_herramienta" in MM.GOVERNANCE_OPS)
 
 print("\n[2] Round-trip agente → dashboard → humano")
 m = HCMAMemorySQLite(":memory:")
@@ -79,14 +79,14 @@ check("2b. estado solicitada", HR.status(m, "kicad") == HR.SOLICITADA)
 vista = _dashboard_view(m)
 check("2c. dashboard ve la solicitud", any(x["id"] == "kicad" for x in vista), str(vista))
 check("2d. botón «aprobar instalación» visible (estado solicitada)",
-      _boton_approve_visible(vista, "kicad"))
+      _approve_button_visible(vista, "kicad"))
 
 # 2e. HUMANO aprueba instalación (gobernanza)
 r = f.request({"tipo": "aprobar_instalacion_herramienta", "tool_id": "kicad"})
 check("2e. humano aprueba instalación → ok", r.get("ok") is True, str(r))
-check("2f. estado aprobada_instalacion", HR.status(m, "kicad") == HR.APROBADA_INSTALACION)
+check("2f. estado aprobada_instalacion", HR.status(m, "kicad") == HR.INSTALLATION_APPROVED)
 check("2g. botón «aprobar instalación» ya NO visible",
-      not _boton_approve_visible(_dashboard_view(m), "kicad"))
+      not _approve_button_visible(_dashboard_view(m), "kicad"))
 
 # 2h. SISTEMA escanea y marca instalada (hash computado determinista)
 tmp = tempfile.mkdtemp(prefix="hcma_e2e_tool_")
@@ -107,7 +107,7 @@ print("\n[3] El agente NO puede auto-aprobar (op de gobernanza no es suya)")
 # La fachada en proceso NO distingue agente/humano (eso lo hace el socket); la garantía real es
 # que `aprobar_instalacion_herramienta` está en GOBERNANZA_OPS y NO se sirve en el socket del agente.
 check("3a. aprobar_instalacion_herramienta es SOLO de gobernanza (no del agente)",
-      "aprobar_instalacion_herramienta" in MM.GOBERNANZA_OPS)
+      "aprobar_instalacion_herramienta" in MM.GOVERNANCE_OPS)
 
 print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

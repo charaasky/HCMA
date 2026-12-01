@@ -36,10 +36,10 @@ def _tmp():
 def main():
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # 1) latino puro: slug legacy sin cambio
     check("latino: slug legacy ASCII",
@@ -85,8 +85,8 @@ def main():
     # 7) integración: persistencia bajo id hash + rechazo de contenido no identificable
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)
-    fachada = MF.MonitorFacade(m)
-    r = fachada.request({"tipo": "crear_skill", "contexto": zh})
+    facade = MF.MonitorFacade(m)
+    r = facade.request({"tipo": "crear_skill", "contexto": zh})
     sid = r.get("skill_id")
     check("monitor crea skill no-latino con id hash",
           r.get("ok") and sid and sid.startswith("sk_") and sid != "skill", f"r={r}")
@@ -94,7 +94,7 @@ def main():
     check("skill no-latino persistido bajo id hash",
           fact is not None and fact["key"] == "skill:" + sid and fact["verified"] is False,
           f"key={fact and fact['key']}")
-    r2 = fachada.request({"tipo": "crear_skill", "contexto": "😀"})
+    r2 = facade.request({"tipo": "crear_skill", "contexto": "😀"})
     check("monitor rechaza contexto no identificable", r2.get("ok") is False, f"r2={r2}")
     m.close()
     os.remove(db)

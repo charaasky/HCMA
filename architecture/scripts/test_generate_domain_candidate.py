@@ -13,7 +13,7 @@ Verifica:
   [2] la candidata se inscribe en HCMA como UNVERIFIED (no canónica).
   [3] la candidata SOLA no genera un entregable autoritativo (invariante de falsación).
   [4] solo un humano (register_spec fuente ingeniero/usuario) vuelve canónico el dominio.
-  [5] 'modelo' NO está en FUENTE_CONFIABLE (la raíz del guardrail).
+  [5] 'modelo' NO está en TRUSTED_SOURCES (la raíz del guardrail).
   [6] la candidata malformada (autor != 'modelo') se rechaza.
 """
 import os
@@ -26,7 +26,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import generate_domain_candidate as G  # noqa: E402
-from sqlite_memory import HCMAMemorySQLite, FUENTE_CONFIABLE  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite, TRUSTED_SOURCES  # noqa: E402
 import skill_lib  # noqa: E402
 
 PASS = 0
@@ -63,7 +63,7 @@ _spec = {
     "fuentes_citadas": [],
     "lookup_queries": [],
 }
-spec = G.generar_spec_candidata("diseñame un parlante de 15 W", usar_llm=False)
+spec = G.generate_candidate_spec("diseñame un parlante de 15 W", usar_llm=False)
 check("1a. autor = 'modelo'", spec["autor"] == "modelo", spec["autor"])
 check("1b. no es 'ingeniero'", spec["autor"] != "ingeniero")
 # el fallback sin LLM es GENÉRICO y honesto: no inventa fórmulas (las produce el LLM).
@@ -88,20 +88,20 @@ check("2c. fuente = 'modelo'", raw["fuente"] == "modelo", raw["fuente"])
 print("\n" + "=" * 74)
 print("[3] la candidata SOLA no genera entregable autoritativo (invariante de falsación)")
 print("=" * 74)
-ok, motivo = G.invariante_without_camino_model_a_autoritativo(m, did)
-check("3a. no canónico: invariante se cumple", ok, motivo)
+ok, reason = G.invariant_without_model_to_authority_path(m, did)
+check("3a. no canónico: invariante se cumple", ok, reason)
 check("3b. es_canonico = False", G.es_canonico(m, did) is False)
 
 print("\n" + "=" * 74)
 print("[4] only a human can make the domain canonical (register_spec)")
 print("=" * 74)
 # el invariante sigue OK mientras no haya spec humana
-ok2, _ = G.invariante_without_camino_model_a_autoritativo(m, did)
+ok2, _ = G.invariant_without_model_to_authority_path(m, did)
 check("4a. sin spec humana, sigue NO autoritativo", ok2)
 # intentar registrar spec con fuente 'modelo' DEBE fallar (skill_lib lo rechaza)
 try:
     skill_lib.register_spec(m, did, {"nombre": "x", "tests_dorados": [{"id": "t1"}]},
-                             fuente="modelo")
+                             source="modelo")
     check("4b. register_spec with source 'modelo' fails", False, "NO falló")
 except ValueError:
     check("4b. register_spec with source 'modelo' fails", True)
@@ -111,14 +111,14 @@ spec_canonica = {
     "tests_dorados": [{"id": "t1", "inputs": {}, "esperado": {}}],
     "outputs": [{"nombre": "spl_1m_dB", "tolerancia": {"tipo": "abs", "valor": 0.01}}],
 }
-skill_lib.register_spec(m, did, spec_canonica, fuente="ingeniero")
+skill_lib.register_spec(m, did, spec_canonica, source="ingeniero")
 check("4c. human register_spec => es_canonico True", G.es_canonico(m, did) is True)
 
 print("\n" + "=" * 74)
 print("[5] 'modelo' NO está en FUENTE_CONFIABLE (raíz del guardrail)")
 print("=" * 74)
-check("5a. 'modelo' ausente de FUENTE_CONFIABLE", "modelo" not in FUENTE_CONFIABLE,
-      sorted(FUENTE_CONFIABLE))
+check("5a. 'modelo' ausente de FUENTE_CONFIABLE", "modelo" not in TRUSTED_SOURCES,
+      sorted(TRUSTED_SOURCES))
 
 print("\n" + "=" * 74)
 print("[6] candidata malformada se rechaza")

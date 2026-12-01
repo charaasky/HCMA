@@ -8,9 +8,9 @@ with their VERSIONS, detect whether something is vulnerable, and remain audited/
 to have a REPLICA that is scanned separately.
 
 What it does:
-  - `enumerar()`            : full inventory (binaries + mathlib + python packages + vulns).
+  - `enumerate_inventory()`            : full inventory (binaries + mathlib + python packages + vulns).
   - `registrar(m)`          : writes the summary + binaries + mathlib into HCMA memory (auditable).
-  - `manifiesto(path=None)` : FROZEN manifest (JSON) with hash, to scan separately.
+  - `create_manifest(path=None)` : FROZEN manifest (JSON) with hash, to scan separately.
 
 Vulnerability honesty:
   - `pip check` (broken dependencies) ALWAYS runs (it is local, deterministic).
@@ -33,8 +33,8 @@ if SCRIPTS not in sys.path:
 
 import capabilities as CAP  # noqa: E402
 
-# EXTRA binaries (besides the capabilities.HERRAMIENTAS catalog). (id, binario, args_version)
-BINARIOS_EXTRA = [
+# EXTRA binaries (besides the capabilities.TOOLS catalog). (id, binario, args_version)
+BINARIES_EXTRA = [
     ("python3", "python3", ["python3", "--version"]),
     ("pip", "pip", ["pip", "--version"]),
     ("git", "git", ["git", "--version"]),
@@ -45,14 +45,14 @@ BINARIOS_EXTRA = [
 ]
 
 
-def _probar(binario, args, env=None):
+def _probe(binary, args, env=None):
     """Runs a version command. Returns (available, version, path)."""
     import copy
-    entorno = dict(os.environ)
+    environment = dict(os.environ)
     if env:
-        entorno.update(env)
+        environment.update(env)
     try:
-        r = subprocess.run(args, capture_output=True, text=True, timeout=30, env=entorno)
+        r = subprocess.run(args, capture_output=True, text=True, timeout=30, env=environment)
         out = (r.stdout or r.stderr).strip()
         version = out.splitlines()[0][:120] if out else ""
         return True, version, shutil.which(args[0])
@@ -62,20 +62,20 @@ def _probar(binario, args, env=None):
         return False, repr(e), shutil.which(args[0])
 
 
-def _binarios():
+def _binaries():
     out = []
-    # from the capabilities.HERRAMIENTAS catalog (already brings absolute path + env)
-    for tid, t in CAP.HERRAMIENTAS.items():
-        disp, detail = CAP._verify_binario(t["binario"], t.get("comando_verificacion"),
+    # from the capabilities.TOOLS catalog (already brings absolute path + env)
+    for tid, t in CAP.TOOLS.items():
+        disp, detail = CAP._verify_binary(t["binario"], t.get("comando_verificacion"),
                                                t.get("env"))
         # version: try the verification command if present, otherwise only availability
         version = detail if disp else ""
         out.append({"nombre": tid, "disponible": disp, "version": version,
                     "binario": t["binario"], "proposito": t["proposito"]})
-    for tid, binario, args in BINARIOS_EXTRA:
-        disp, version, path = _probar(binario, args)
+    for tid, binary, args in BINARIES_EXTRA:
+        disp, version, path = _probe(binary, args)
         out.append({"nombre": tid, "disponible": disp, "version": version,
-                    "binario": binario, "proposito": ""})
+                    "binario": binary, "proposito": ""})
     return out
 
 
@@ -87,7 +87,7 @@ def _mathlib_version():
     return None
 
 
-def _python_paquetes():
+def _python_packages():
     try:
         r = subprocess.run([sys.executable, "-m", "pip", "list", "--format=json"],
                            capture_output=True, text=True, timeout=60)
@@ -97,7 +97,7 @@ def _python_paquetes():
         return []
 
 
-def _vulnerabilidades():
+def _vulnerabilities():
     # pip check (broken dependencies) — local and deterministic
     roto = []
     try:
@@ -116,16 +116,16 @@ def _vulnerabilidades():
             "cve_scanner": cve_scanner}
 
 
-def enumerar():
+def enumerate_inventory():
     """Full inventory (SBOM)."""
-    binarios = _binarios()
-    paquetes = _python_paquetes()
+    binaries = _binaries()
+    packages = _python_packages()
     return {
-        "binarios": binarios,
+        "binarios": binaries,
         "mathlib_version": _mathlib_version(),
-        "paquetes_python": paquetes,
-        "n_paquetes_python": len(paquetes),
-        "vulnerabilidades": _vulnerabilidades(),
+        "paquetes_python": packages,
+        "n_paquetes_python": len(packages),
+        "vulnerabilidades": _vulnerabilities(),
     }
 
 
@@ -134,9 +134,9 @@ def _hash_manifesto(inv):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def manifiesto(path=None):
+def create_manifest(path=None):
     """FROZEN manifest (JSON) with hash, for replica/separate scanning."""
-    inv = enumerar()
+    inv = enumerate_inventory()
     hash_ = _hash_manifesto(inv)
     doc = {"hash": hash_, "inventario": inv}
     if path:
@@ -147,24 +147,24 @@ def manifiesto(path=None):
 
 def register(m):
     """Writes the summary + binaries + mathlib into HCMA memory (auditable)."""
-    inv = enumerar()
+    inv = enumerate_inventory()
     m.write("inventario:resumen", {
         "mathlib_version": inv["mathlib_version"],
         "n_binarios": len(inv["binarios"]),
         "n_paquetes_python": inv["n_paquetes_python"],
         "dependencias_rotas": len(inv["vulnerabilidades"]["pip_check_roto"]),
         "cve_scanner": inv["vulnerabilidades"]["cve_scanner"],
-    }, unit="", fuente="calculadora", verified=True, meta={"tipo": "inventario"})
+    }, unit="", source="calculadora", verified=True, meta={"tipo": "inventario"})
     for b in inv["binarios"]:
         m.write(f"inventario:binario:{b['nombre']}",
                 {"disponible": b["disponible"], "version": b["version"],
                  "binario": b["binario"]},
-                unit="", fuente="calculadora", verified=True, meta={"tipo": "inventario"})
+                unit="", source="calculadora", verified=True, meta={"tipo": "inventario"})
     return inv
 
 
 if __name__ == "__main__":
-    inv = enumerar()
+    inv = enumerate_inventory()
     print("== binarios ==")
     for b in inv["binarios"]:
         print(f"  {b['nombre']:14s} disponible={b['disponible']!s:5s} {b['version'][:60]}")

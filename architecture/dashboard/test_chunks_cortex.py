@@ -40,22 +40,22 @@ def main():
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # chunks del córtex (como los escribe _op_write_chunk: fuente cortex, unverified, meta.kind)
     m.write("chunk:abc123:0", "La gravedad es la curvatura del espaciotiempo",
-            fuente="cortex", verified=False, meta={"kind": "chunk", "n": 0, "page": 1, "para": 1})
+            source="cortex", verified=False, meta={"kind": "chunk", "n": 0, "page": 1, "para": 1})
     m.write("chunk:abc123:1", "El tiempo de carga es capacidad dividido corriente",
-            fuente="cortex", verified=False, meta={"kind": "chunk", "n": 1, "page": 1, "para": 2})
+            source="cortex", verified=False, meta={"kind": "chunk", "n": 1, "page": 1, "para": 2})
     m.write("chunk:abc123:2", "La ley de Ohm relaciona voltaje corriente y resistencia",
-            fuente="cortex", verified=False, meta={"kind": "chunk", "n": 2, "page": 2, "para": 1})
+            source="cortex", verified=False, meta={"kind": "chunk", "n": 2, "page": 2, "para": 1})
     m.write("chunk:abc123:3", "Porque de tal manera amó Dios al mundo que dio a su Hijo unigénito",
-            fuente="cortex", verified=False,
+            source="cortex", verified=False,
             meta={"kind": "chunk", "n": 3, "page": 3, "para": 1, "ref": "Juan 3:16"})
-    m.write("perra:color", "negra", fuente="usuario", verified=True)
+    m.write("perra:color", "negra", source="usuario", verified=True)
 
     # 1) recuperación por CONTENIDO
     chunks = m.search_chunks("gravedad curvatura", top_k=3)
@@ -64,7 +64,7 @@ def main():
           f"top={chunks[0]['key'] if chunks else None}")
 
     # 2) recuperación por POSICIÓN (página + párrafo)
-    c = m.find_chunk_by_position(page=2, para=1)
+    c = m.find_chunk_by_position(page=2, paragraph=1)
     check("find_chunk_by_position (page 2, paragraph 1)",
           c is not None and c["key"] == "chunk:abc123:2" and "Ohm" in c["value"],
           f"key={c['key'] if c else None}")

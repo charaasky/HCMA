@@ -38,18 +38,18 @@ def main():
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # skills canónicos para el índice
     m.write("skill:luminaria_led",
             "dimensionar luminaria led: potencia flujo eficacia corriente tension seccion cable",
-            fuente="ingeniero", verified=True, meta={"tipo": "skill"})
+            source="ingeniero", verified=True, meta={"tipo": "skill"})
     m.write("skill:corriente",
             "corriente electrica: potencia tension ley de ohm amperios",
-            fuente="ingeniero", verified=True, meta={"tipo": "skill"})
+            source="ingeniero", verified=True, meta={"tipo": "skill"})
 
     idx = IDX.build_index(m)
     check("índice con 2 skills y hash estable", len(idx.cards) == 2 and len(idx.hash) == 16,

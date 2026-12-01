@@ -47,8 +47,8 @@ STORE = os.path.join(tmpdir, "memoria.db")
 def _poblar():
     from sqlite_memory import HCMAMemorySQLite
     m = HCMAMemorySQLite(STORE)
-    m.write("skill:a:spec", {"x": 1}, unit="", fuente="ingeniero")
-    m.write("skill:b:spec", {"y": 2}, unit="", fuente="ingeniero")
+    m.write("skill:a:spec", {"x": 1}, unit="", source="ingeniero")
+    m.write("skill:b:spec", {"y": 2}, unit="", source="ingeniero")
     # log_op escribe en facts_log con version=-1 (NO un fact): debe ser el head real de la cadena
     m.log_op("incidente.registrar", key="incidente:i", payload={"modo": "wal_fantasma"})
     m.close()
@@ -81,7 +81,7 @@ check("1e. head_by_seq != head_by_version (el fix importa)", head_by_seq != head
 print("\n[2] hcma_monitor_daemon._estado_logico coincide con el checkpoint")
 import hcma_monitor_daemon as MON  # noqa: E402
 MON.STORE_PATH = STORE
-s = MON._estado_logico()
+s = MON._logical_state()
 check("2a. n_facts coincide", s["n_facts"] == cp["n_facts"], s["n_facts"])
 check("2b. n_facts_log coincide", s["n_facts_log"] == cp["n_facts_log"], s["n_facts_log"])
 check("2c. head_facts_log coincide", s["head_facts_log"] == cp["head_facts_log"],
@@ -115,20 +115,20 @@ json.dump(ok_ckp, open(CKP_JSON, "w"))
 open(CKP_SIG, "w").write("firma")
 MON.CKP_JSON = CKP_JSON  # parche: verificar_checkpoint usa constantes locales; se sobreescriben
 MON.CKP_SIG = CKP_SIG
-r_ok = MON.verificar_checkpoint()
+r_ok = MON.verify_checkpoint()
 check("3a. verifica OK con checkpoint coherente", r_ok["ok"] is True, r_ok["detalle"])
 
 # divergencia de n_facts: re-poblamos con UN fact más y firmamos checkpoint con n_facts=999
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 m = HCMAMemorySQLite(STORE)
-m.write("skill:c:spec", {"z": 3}, unit="", fuente="ingeniero")
+m.write("skill:c:spec", {"z": 3}, unit="", source="ingeniero")
 m.close()
 ok_ckp_bad = dict(CC.calculate_checkpoint(STORE))
 ok_ckp_bad["n_facts"] = 999  # forzar divergencia lógica
 ok_ckp_bad["store_digest"] = _digest(STORE)
 json.dump(ok_ckp_bad, open(CKP_JSON, "w"))
 open(CKP_SIG, "w").write("firma")
-r_bad = MON.verificar_checkpoint()
+r_bad = MON.verify_checkpoint()
 check("3b. rechaza con n_facts divergente (ok=False)", r_bad["ok"] is False, r_bad["detalle"])
 check("3c. el motivo cita n_facts", "n_facts" in r_bad["detalle"], r_bad["detalle"])
 

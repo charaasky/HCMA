@@ -43,7 +43,7 @@ def _value(raw):
 
 def detectar_aliases_legacy(m):
     """Returns sorted candidates: [{surface, votos, target_mayoritario, conflicto, formas}]."""
-    votos = {}
+    votes = {}
     formas = {}
     for r in m.conn.execute(
             "SELECT key, value FROM facts WHERE authority=1 AND stale=0").fetchall():
@@ -56,8 +56,8 @@ def detectar_aliases_legacy(m):
         if m_es and v in ("sí", "si", "yes"):
             s, e = _norm_slug(m_es.group(1)), _norm_slug(m_es.group(2))
             if s and e:
-                votos.setdefault(s, {}).setdefault(e, 0)
-                votos[s][e] += 1
+                votes.setdefault(s, {}).setdefault(e, 0)
+                votes[s][e] += 1
                 formas.setdefault(s, []).append(f"{key} = 'sí'")
                 continue
 
@@ -66,8 +66,8 @@ def detectar_aliases_legacy(m):
             e = _norm_slug(key[:-len(":apodo")])
             s = _norm_slug(val)
             if s and e:
-                votos.setdefault(s, {}).setdefault(e, 0)
-                votos[s][e] += 1
+                votes.setdefault(s, {}).setdefault(e, 0)
+                votes[s][e] += 1
                 formas.setdefault(s, []).append(f"{key} = '{val}' (invertida)")
                 continue
 
@@ -77,8 +77,8 @@ def detectar_aliases_legacy(m):
             if m_ap:
                 s, e = _norm_slug(key), _norm_slug(m_ap.group(1))
                 if s and e:
-                    votos.setdefault(s, {}).setdefault(e, 0)
-                    votos[s][e] += 1
+                    votes.setdefault(s, {}).setdefault(e, 0)
+                    votes[s][e] += 1
                     formas.setdefault(s, []).append(f"{key} = '{val}'")
                     continue
 
@@ -89,12 +89,12 @@ def detectar_aliases_legacy(m):
                 s = _norm_slug(key.split(":")[0])
                 e = _norm_slug(m_de.group(1))
                 if s and e:
-                    votos.setdefault(s, {}).setdefault(e, 0)
-                    votos[s][e] += 1
+                    votes.setdefault(s, {}).setdefault(e, 0)
+                    votes[s][e] += 1
                     formas.setdefault(s, []).append(f"{key} = '{val}'")
 
     out = []
-    for s, vs in sorted(votos.items()):
+    for s, vs in sorted(votes.items()):
         top = max(vs.items(), key=lambda kv: kv[1])
         out.append({"surface": s, "votos": vs, "target_mayoritario": top[0],
                     "conflicto": len(vs) > 1, "formas": formas.get(s, [])})
@@ -140,20 +140,20 @@ a write shaped like an alias to `crear_alias` (edge) instead of a legacy fact.""
     return None
 
 
-def backfill(m, confirmaciones, fuente="usuario", dry_run=False):
+def backfill(m, confirmaciones, source="usuario", dry_run=False):
     """Creates the confirmed edges via crear_alias. `confirmaciones` = {surface: target}.
 
     `fuente` defaults to 'usuario': the edge is a human CONFIRMATION (not raw SQL), so it
     inherits authority and becomes verified. To audit the migration it can be distinguished by
     meta.tipo='alias'. Returns [{'surface','target','version'}] (version=None in dry_run)."""
-    creadas = []
+    created = []
     for s, t in confirmaciones.items():
         if dry_run:
-            creadas.append({"surface": s, "target": t, "version": None})
+            created.append({"surface": s, "target": t, "version": None})
             continue
-        v = m.crear_alias(s, t, fuente=fuente, verified=True)
-        creadas.append({"surface": s, "target": t, "version": v})
-    return creadas
+        v = m.create_alias(s, t, source=source, verified=True)
+        created.append({"surface": s, "target": t, "version": v})
+    return created
 
 
 def retirar_legacy(m, surfaces, dry_run=False):
@@ -163,19 +163,19 @@ def retirar_legacy(m, surfaces, dry_run=False):
     Returns [{'key','retirados'}] of the affected keys."""
     afectados = []
     for s in surfaces:
-        claves = [r["key"] for r in m.conn.execute(
+        keys = [r["key"] for r in m.conn.execute(
             "SELECT key FROM facts WHERE (key=? OR key LIKE ?) AND authority=1 AND stale=0",
             (s, s + ":%")).fetchall()]
-        for k in claves:
+        for k in keys:
             if dry_run:
                 afectados.append({"key": k, "retirados": 0})
                 continue
-            n = m.retirar(k, motivo=f"superseded por alias:{s}", autor="migracion:alias_v2")
+            n = m.retirar(k, reason=f"superseded por alias:{s}", author="migracion:alias_v2")
             afectados.append({"key": k, "retirados": n})
     return afectados
 
 
-def detectar_alias_por_name(m):
+def detect_alias_by_name(m):
     """Fable P2: facts `E:nombre = V` (verified, a single word) are alias:<v> -> E candidates.
 
     Returns [{'surface','target','origen'}] for human confirmation (does NOT auto-create)."""
@@ -192,7 +192,7 @@ def detectar_alias_por_name(m):
     return out
 
 
-def validate_invariantes_alias(m):
+def validate_alias_invariants(m):
     """Fable P1.2: returns the list of alias invariant violations.
 
     I1: every detected legacy surface has its alias:<S> edge.

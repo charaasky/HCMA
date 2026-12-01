@@ -25,7 +25,7 @@ import os
 import time
 
 
-def _hash_linea(prev_hash, payload):
+def _hash_line(prev_hash, payload):
     return hashlib.sha256((prev_hash + "|" + payload).encode("utf-8")).hexdigest()
 
 
@@ -34,7 +34,7 @@ class ExecutionLedger:
         self.path = path
         self.head_path = path + ".head"
 
-    def _ultimo_hash(self):
+    def _last_hash(self):
         if os.path.exists(self.head_path):
             with open(self.head_path, "r", encoding="utf-8") as f:
                 h = f.read().strip()
@@ -45,21 +45,21 @@ class ExecutionLedger:
         with open(self.head_path, "w", encoding="utf-8") as f:
             f.write(h + "\n")
 
-    def register(self, tool_id, hash_accion, nonce, epoca):
+    def register(self, tool_id, action_hash, nonce, epoch):
         """Adds an execution to the ledger. Returns the line hash. Serializes with a lock."""
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
-            prev = self._ultimo_hash()
+            prev = self._last_hash()
             entry = {
                 "ts": time.time(),
                 "tool_id": tool_id,
-                "hash_accion": hash_accion,
+                "hash_accion": action_hash,
                 "nonce": nonce,
-                "epoca": epoca,
+                "epoca": epoch,
             }
             payload = json.dumps(entry, sort_keys=True, ensure_ascii=False)
-            h = _hash_linea(prev, payload)
+            h = _hash_line(prev, payload)
             entry["prev"] = prev
             entry["hash"] = h
             f.write(json.dumps(entry, sort_keys=True, ensure_ascii=False) + "\n")
@@ -71,32 +71,32 @@ class ExecutionLedger:
         """Reads all entries. Returns (entries, cadena_integra: bool)."""
         if not os.path.exists(self.path):
             return [], True
-        entradas = []
+        inputs = []
         prev = ""
         integra = True
         with open(self.path, "r", encoding="utf-8") as f:
-            for linea in f:
-                linea = linea.strip()
-                if not linea:
+            for line in f:
+                line = line.strip()
+                if not line:
                     continue
                 try:
-                    e = json.loads(linea)
+                    e = json.loads(line)
                 except json.JSONDecodeError:
                     integra = False
                     continue
                 # recompute the line hash (without the hash nor prev field)
                 payload = {k: v for k, v in e.items() if k not in ("hash", "prev")}
                 payload_json = json.dumps(payload, sort_keys=True, ensure_ascii=False)
-                esperado = _hash_linea(prev, payload_json)
-                if e.get("hash") != esperado or e.get("prev") != prev:
+                expected = _hash_line(prev, payload_json)
+                if e.get("hash") != expected or e.get("prev") != prev:
                     integra = False
-                entradas.append(e)
+                inputs.append(e)
                 prev = e.get("hash", "")
         # verify against .head (anti-truncation)
-        head = self._ultimo_hash()
-        if entradas and (head != entradas[-1].get("hash", "")):
+        head = self._last_hash()
+        if inputs and (head != inputs[-1].get("hash", "")):
             integra = False
-        return entradas, integra
+        return inputs, integra
 
 
 def get_ledger_path():
@@ -104,7 +104,7 @@ def get_ledger_path():
     return os.environ.get("HCMA_EJECUCION_LEDGER", "")
 
 
-def register_si_configurado(tool_id, hash_accion, nonce, epoca):
+def register_if_configured(tool_id, action_hash, nonce, epoch):
     """Records an execution in the external ledger IF configured.
 
     Returns True if recorded, False if no ledger is configured (not an error). Raises OSError if
@@ -115,7 +115,7 @@ def register_si_configurado(tool_id, hash_accion, nonce, epoca):
     path = get_ledger_path()
     if not path:
         return False
-    ExecutionLedger(path).register(tool_id, hash_accion, nonce or "", epoca or 0)
+    ExecutionLedger(path).register(tool_id, action_hash, nonce or "", epoch or 0)
     return True
 
 
@@ -125,5 +125,5 @@ if __name__ == "__main__":
         lg = ExecutionLedger(os.path.join(d, "ejecucion.log"))
         h1 = lg.register("http", "abc123", "n1", 1)
         h2 = lg.register("openfoam", "def456", "n2", 1)
-        entradas, integra = lg.leer()
-        print("entradas:", len(entradas), "integra:", integra, "h1==h2:", h1 == h2)
+        entries, integra = lg.leer()
+        print("entradas:", len(entries), "integra:", integra, "h1==h2:", h1 == h2)

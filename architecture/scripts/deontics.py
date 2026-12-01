@@ -43,7 +43,7 @@ USAGE (public interface, compatible):
     pendientes(m) -> dict {clave: info}      # only non-satisfied
     completo(m) -> bool
 """
-import lineage as linaje
+import lineage
 
 
 OBL = "obligacion:"
@@ -51,53 +51,53 @@ ENT = "entregable:"
 SUSTENTO = "sustento_invalidado"
 
 ESTADOS = ("pendiente", "bloqueado", "satisfecho")
-_ORDEN = {"canonico": 3, "conforme": 2, "desconocido": 1}
+_ORDER = {"canonico": 3, "conforme": 2, "desconocido": 1}
 
 
 def _grade(m, key, version):
     """Computed degree of the lineage (never declared)."""
     try:
-        return linaje.grado(m, key, version)
+        return lineage.grade(m, key, version)
     except Exception:
         return "desconocido"
 
 
-def _valido(m, r, g):
+def _valid(m, r, g):
     """Invariant A: current(r) != None and degree ≥ g."""
     if g is None:
         g = "conforme"
     f = m.current(r)
     if f is None:
         return False
-    return _ORDEN.get(_grade(m, r, f["version"]), 1) >= _ORDEN.get(g, 2)
+    return _ORDER.get(_grade(m, r, f["version"]), 1) >= _ORDER.get(g, 2)
 
 
-def _requiere_normalizado(requiere):
+def _requires_normalized(requires):
     return [(item[0] if isinstance(item, (tuple, list)) else item,
              item[1] if isinstance(item, (tuple, list)) and len(item) >= 2 else None)
-            for item in (requiere or [])]
+            for item in (requires or [])]
 
 
-def register_deliverable(m, id, tipo, meta, predicado_ref, requiere=None):
+def register_deliverable(m, id, kind, meta, predicado_ref, requires=None):
     """Creates the OBLIGATION (norm) and the initial CLOSURE. I-1/monotonic.
 
     `requiere` cannot be empty: a goal without a sufficiency criterion."""
-    requiere = requiere or []
-    if not requiere:
+    requires = requires or []
+    if not requires:
         raise ValueError("entregable sin 'requiere': meta sin criterio de suficiencia (I-1)")
     if m.current(OBL + id) is not None:
         raise ValueError(f"obligación ya registrada: {id}")
 
-    req = [list(x) if isinstance(x, (tuple, list)) else [x, None] for x in requiere]
+    req = [list(x) if isinstance(x, (tuple, list)) else [x, None] for x in requires]
 
     # 1) the norm: no derived_from (M)
-    v_obl = m.write(OBL + id, {"tipo": tipo, "meta": meta, "predicado_ref": predicado_ref,
+    v_obl = m.write(OBL + id, {"tipo": kind, "meta": meta, "predicado_ref": predicado_ref,
                                "requiere": req},
-                    unit="", fuente="usuario", verified=True)
+                    unit="", source="usuario", verified=True)
 
     # 2) the initial closure: derives ONLY from the norm (so it is not orphaned), pending state.
     m.write(ENT + id, {"estado": "pendiente", "motivo": None},
-            unit="", fuente="usuario", verified=True,
+            unit="", source="usuario", verified=True,
             derived_from={OBL + id: v_obl})
 
     return status(m, id)
@@ -108,8 +108,8 @@ def status(m, id):
     o = m.current(OBL + id)
     if o is None:
         raise KeyError(f"obligación no registrada: {id}")
-    requiere = _requiere_normalizado(o["value"].get("requiere", []))
-    caidos = [r for r, g in requiere if not _valido(m, r, g)]
+    requires = _requires_normalized(o["value"].get("requiere", []))
+    caidos = [r for r, g in requires if not _valid(m, r, g)]
 
     e = m.current(ENT + id)
     if e is not None and e["value"].get("estado") == "satisfecho" and not caidos:
@@ -124,7 +124,7 @@ def status(m, id):
     }
 
 
-def pendientes(m):
+def pending(m):
     """Unsatisfied deliverables. Iterates the O domain (monotonic), NOT keys('entregable:')."""
     out = {}
     for k in m.keys(OBL):
@@ -141,9 +141,9 @@ def _type(m, id):
     return o["value"].get("tipo") if o else None
 
 
-def completo(m):
+def is_complete(m):
     """True iff there are NO deliverables with a non-satisfied state (derived view)."""
-    return len(pendientes(m)) == 0
+    return len(pending(m)) == 0
 
 
 def close_if_predicate(m, id, predicado_fn):
@@ -160,11 +160,11 @@ def close_if_predicate(m, id, predicado_fn):
     if s["estado"] == "satisfecho":
         return s["estado"], s["motivo"]          # idempotent
 
-    requiere = _requiere_normalizado(o["value"].get("requiere", []))
+    requires = _requires_normalized(o["value"].get("requiere", []))
 
     # ── A: pre-check requirements BEFORE running fn or writing ──
-    for r, g in requiere:
-        if not _valido(m, r, g):
+    for r, g in requires:
+        if not _valid(m, r, g):
             return "pendiente", f"bloqueado: requisito '{r}' sin autoridad o grado insuficiente"
 
     # ── V: the predicate is an ADDITIONAL condition ──
@@ -174,7 +174,7 @@ def close_if_predicate(m, id, predicado_fn):
 
     # ── L: closure lineage = {requisitos: version} ∪ {obligacion:id: version} ──
     derived_from = {}
-    for r, _ in requiere:
+    for r, _ in requires:
         f = m.current(r)
         if f is None:
             raise RuntimeError(
@@ -183,19 +183,19 @@ def close_if_predicate(m, id, predicado_fn):
     derived_from[OBL + id] = o["version"]
 
     m.write(ENT + id, {"estado": "satisfecho", "motivo": None},
-            unit="", fuente="calculadora", verified=True,
+            unit="", source="calculadora", verified=True,
             derived_from=derived_from)
 
     # ── R: return = REAL post-write state ──
     return status(m, id)["estado"], reason
 
 
-def _transicionar(m, id, o, estado, motivo):
+def _transicionar(m, id, o, current_state, reason):
     """Transitions the closure to 'bloqueado' (failed predicate). Derives from the norm alone."""
-    m.write(ENT + id, {"estado": estado, "motivo": motivo},
-            unit="", fuente="calculadora", verified=True,
+    m.write(ENT + id, {"estado": current_state, "motivo": reason},
+            unit="", source="calculadora", verified=True,
             derived_from={OBL + id: o["version"]})
-    return estado, motivo
+    return current_state, reason
 
 
 def reabrir_invalidados(m):
@@ -209,7 +209,7 @@ def reabrir_invalidados(m):
         if m.current(ENT + id) is None:
             s = status(m, id)
             m.write(ENT + id, {"estado": "pendiente", "motivo": SUSTENTO, "caidos": s["caidos"]},
-                    unit="", fuente="calculadora", verified=True,
+                    unit="", source="calculadora", verified=True,
                     derived_from={OBL + id: m.current(OBL + id)["version"]})
             out.append(id)
     return out

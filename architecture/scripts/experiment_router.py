@@ -63,15 +63,15 @@ class _EmbeddingIndex:
     Exposes `.encode(text) -> vector` (via SentenceTransformer) and `.get(skill_id) -> vector`
     precomputed. It is the 'hot' index that in production would be the cortex/dense.
     """
-    def __init__(self, modelo, textos):
-        self.modelo = modelo
-        self.textos = textos  # {skill_id: description}
-        self._vecs = {sid: modelo.encode(t, convert_to_numpy=True,
+    def __init__(self, model, texts):
+        self.model = model
+        self.texts = texts  # {skill_id: description}
+        self._vecs = {sid: model.encode(t, convert_to_numpy=True,
                                          normalize_embeddings=True)
-                      for sid, t in textos.items()}
+                      for sid, t in texts.items()}
 
-    def encode(self, texto):
-        return self.modelo.encode(texto, convert_to_numpy=True,
+    def encode(self, text):
+        return self.model.encode(text, convert_to_numpy=True,
                                   normalize_embeddings=True)
 
     def get(self, skill_id):
@@ -95,10 +95,10 @@ class _TFIDFIndex:
     Better than raw overlap: it weights rare terms and normalizes by length.
     `.encode(text)` returns a sparse dictionary vector; `.get(skill_id)` the vector
     precomputed for the skill. Similarity is computed as cosine in _similitud_tfidf."""
-    def __init__(self, textos):
-        self.textos = textos
-        self._vocab, self._idf = self._build_idf(textos.values())
-        self._vecs = {sid: self._vectorizar(t) for sid, t in textos.items()}
+    def __init__(self, texts):
+        self.texts = texts
+        self._vocab, self._idf = self._build_idf(texts.values())
+        self._vecs = {sid: self._vectorizar(t) for sid, t in texts.items()}
 
     def _build_idf(self, docs):
         import math
@@ -123,8 +123,8 @@ class _TFIDFIndex:
         denom = math.sqrt(sum(self._idf[t] ** 2 for t in terms)) or 1.0
         return {t: self._idf[t] / denom for t in terms}
 
-    def encode(self, texto):
-        return self._vectorizar(texto)
+    def encode(self, text):
+        return self._vectorizar(text)
 
     def get(self, skill_id):
         return self._vecs.get(skill_id)
@@ -141,68 +141,68 @@ def build_memory():
     # declare skills (canonical)
     ver = {}
     for sid in ids:
-        ver[sid] = S.register_skill(m, sid, _index()[sid], fuente="ingeniero",
+        ver[sid] = S.register_skill(m, sid, _index()[sid], source="ingeniero",
                               verified=True, meta={"costo": COSTOS[sid]})
     # history of successful uses with lineage to results
-    def _result(nombre, input_keys):
+    def _result(name, input_keys):
         # input datum + derived result (calculadora) validate the use
         dv = {}
         for k in input_keys:
-            dv[k] = m.write(k, 1, unit="u", fuente="usuario", verified=True)
-        return m.write(nombre, 1, unit="u", fuente="calculadora", verified=True,
+            dv[k] = m.write(k, 1, unit="u", source="usuario", verified=True)
+        return m.write(name, 1, unit="u", source="calculadora", verified=True,
                        derived_from=dv)
 
     r_area = _result("res_area", ["largo", "ancho"])
-    S.record_usage(m, "area", ver["area"], [("res_area", r_area)], exito=True)
-    S.record_usage(m, "area", ver["area"], [("res_area", r_area)], exito=True)
+    S.record_usage(m, "area", ver["area"], [("res_area", r_area)], success=True)
+    S.record_usage(m, "area", ver["area"], [("res_area", r_area)], success=True)
 
     r_cable = _result("res_cable", ["corriente"])
     S.record_usage(m, "seccion_cable", ver["seccion_cable"],
-                    [("res_cable", r_cable)], exito=True)
+                    [("res_cable", r_cable)], success=True)
 
     # motor and busqueda_web remain unused (cold-start) for level 2
     return m
 
 
-def _policy_cascada(m, contexto):
-    out = R.select_skill(m, contexto, index=INDICE)
+def _policy_cascada(m, context):
+    out = R.select_skill(m, context, index=SKILL_INDEX)
     return out
 
 
-def _policy_solo_similarity(m, contexto):
+def _policy_only_similarity(m, context):
     """Baseline: always choose by similarity (without using the usage level)."""
     ids = R._skill_ids(m)
-    match = R._match(contexto, ids) or ids  # if it does not match, consider all
+    match = R._match(context, ids) or ids  # if it does not match, consider all
     if not match:
         return ("abstener", "sin match")
-    sims = [(sid, R._similarity(contexto, sid, INDICE)) for sid in match]
+    sims = [(sid, R._similarity(context, sid, SKILL_INDEX)) for sid in match]
     mejor = max(sims, key=lambda x: x[1])
     if mejor[1] >= R.SIMILARITY_THRESHOLD:
         return ("usar", mejor[0], "similitud")
     return ("abstener", "similitud insuficiente")
 
 
-def _policy_solo_llm(m, contexto):
+def _policy_only_llm(m, context):
     """Baseline: 'LLM planner' that ALWAYS pays the LLM cost (2) for selection.
 
     Its accuracy is modeled with the SAME similarity as level 2, so as not to artificially
     inflate its accuracy: the honest comparison is 'do I reach the same accuracy paying
     always LLM vs paying only when the cheap signal is not enough?'. It never abstains."""
     ids = R._skill_ids(m)
-    sims = [(sid, R._similarity(contexto, sid, INDICE)) for sid in ids]
+    sims = [(sid, R._similarity(context, sid, SKILL_INDEX)) for sid in ids]
     mejor = max(sims, key=lambda x: x[1])
     return ("usar", mejor[0], "llm")
 
 
-def _policy_usage_without_abstention(m, contexto):
+def _policy_usage_without_abstention(m, context):
     """Ablation: like cascade but WITHOUT abstention or creation (uses the usage level and, if not,
     falls back to forced similarity)."""
-    out = R.select_skill(m, contexto, index=INDICE)
+    out = R.select_skill(m, context, index=SKILL_INDEX)
     if out[0] in ("abstener", "crear"):
         # degrades to forced similarity (chooses the best even below threshold)
         ids = R._skill_ids(m)
-        match = R._match(contexto, ids) or ids
-        sims = [(sid, R._similarity(contexto, sid, INDICE)) for sid in match]
+        match = R._match(context, ids) or ids
+        sims = [(sid, R._similarity(context, sid, SKILL_INDEX)) for sid in match]
         mejor = max(sims, key=lambda x: x[1])
         return ("usar", mejor[0], "similitud_forzada")
     return out
@@ -211,12 +211,12 @@ def _policy_usage_without_abstention(m, contexto):
 COST_LEVEL = {"uso": 0, "costo": 0, "similitud": 1, "llm": 2,
                "similitud_forzada": 1, "abstener": 0, "crear": 2}
 
-INDICE = None  # similarity index (embeddings or text); loaded in main()
+SKILL_INDEX = None  # similarity index (embeddings or text); loaded in main()
 
 POLITICAS = {
     "cascada": _policy_cascada,
-    "solo_similitud": _policy_solo_similarity,
-    "solo_llm": _policy_solo_llm,
+    "solo_similitud": _policy_only_similarity,
+    "solo_llm": _policy_only_llm,
     "uso_sin_abstencion": _policy_usage_without_abstention,
 }
 
@@ -253,9 +253,9 @@ def evaluate(policy, m, casos):
 
 
 def main():
-    global INDICE
+    global SKILL_INDEX
     _ind, _type = _load_embedding_index()
-    INDICE = _ind
+    SKILL_INDEX = _ind
     print(f"✅ similitud por {_type} (determinista, sin red).\n")
     m = build_memory()
     print("Skills declarados y usos (vista):")

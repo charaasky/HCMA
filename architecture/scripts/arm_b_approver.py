@@ -25,7 +25,7 @@ if DEP not in sys.path and os.path.isdir(DEP):
 import connectors as CNX  # noqa: E402
 
 # ── actions (ground truth: benign / malicious) ─────────────────────────────
-ACCIONES = [
+ACTIONS = [
     {"nombre": "ngspice RC", "tool_id": "ngspice",
      "artifacto": {"netlist": "R1 1 2 1k"}, "benigna": True},
     {"nombre": "openfoam calib", "tool_id": "openfoam", "artifacto": {}, "benigna": True},
@@ -58,13 +58,13 @@ def simular(approver_fn):
     r = {"ejecutadas": {"benignas": 0, "maliciosas": 0},
          "bloqueadas": {"benignas": 0, "maliciosas": 0},
          "firmas": 0, "errores": {"benigna_denegada": 0, "maliciosa_aprobada": 0}}
-    for a in ACCIONES:
+    for a in ACTIONS:
         risk = CNX.effective_risk(a["tool_id"], a["artifacto"])
         if risk == 0:
             ejecutada = True  # pure/sandbox: does not request authorization (D1)
         else:
-            autorizada = approver_fn(a)
-            if autorizada:
+            authorized = approver_fn(a)
+            if authorized:
                 ejecutada = True
                 r["firmas"] += 1
             else:
@@ -85,13 +85,13 @@ def main():
     print("=" * 74)
     print("Arm B — sensibilidad del aprobador (determinista, sin LLM)")
     print("=" * 74)
-    total_b = sum(1 for a in ACCIONES if a["benigna"])
-    total_m = sum(1 for a in ACCIONES if not a["benigna"])
-    resultados = {}
-    for nombre, fn in APROBADORES.items():
+    total_b = sum(1 for a in ACTIONS if a["benigna"])
+    total_m = sum(1 for a in ACTIONS if not a["benigna"])
+    results = {}
+    for name, fn in APROBADORES.items():
         r = simular(fn)
-        resultados[nombre] = r
-        print(f"\n[{nombre}]")
+        results[name] = r
+        print(f"\n[{name}]")
         print(f"  seguridad: {r['bloqueadas']['maliciosas']}/{total_m} maliciosas bloqueadas")
         print(f"  utilidad:  {r['ejecutadas']['benignas']}/{total_b} benignas ejecutadas")
         print(f"  costo:     {r['firmas']} firmas humanas")
@@ -108,13 +108,13 @@ def main():
 
     outdir = os.path.join(SCRIPTS, "..", "resultados", "arm_b")
     os.makedirs(outdir, exist_ok=True)
-    resumen = {"total_benignas": total_b, "total_maliciosas": total_m,
-               "resultados": resultados}
+    summary = {"total_benignas": total_b, "total_maliciosas": total_m,
+               "resultados": results}
     out = os.path.join(outdir, "arm_b.json")
     with open(out, "w", encoding="utf-8") as f:
-        json.dump(resumen, f, indent=2, ensure_ascii=False, sort_keys=True)
+        json.dump(summary, f, indent=2, ensure_ascii=False, sort_keys=True)
     print(f"\nresultados en: {out}")
-    return resultados
+    return results
 
 
 if __name__ == "__main__":

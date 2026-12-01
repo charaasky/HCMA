@@ -28,18 +28,18 @@ def hash_sha256_file(path):
     return h.hexdigest()
 
 
-def hash_sha256_directorio(path):
+def sha256_directory_hash(path):
     """Manifest-hash of a directory: hash of the sorted listing (relpath + file hash).
 
     Deterministic: does not depend on filesystem order nor timestamps."""
-    entradas = []
+    inputs = []
     for root, dirs, files in os.walk(path):
         dirs.sort()
         for fn in sorted(files):
             fp = os.path.join(root, fn)
             rel = os.path.relpath(fp, path)
-            entradas.append((rel, hash_sha256_file(fp)))
-    payload = "\n".join(f"{rel} {h}" for rel, h in sorted(entradas)).encode("utf-8")
+            inputs.append((rel, hash_sha256_file(fp)))
+    payload = "\n".join(f"{rel} {h}" for rel, h in sorted(inputs)).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
 
 
@@ -48,7 +48,7 @@ def hash_sha256(path):
     if os.path.isfile(path):
         return hash_sha256_file(path)
     if os.path.isdir(path):
-        return hash_sha256_directorio(path)
+        return sha256_directory_hash(path)
     return None
 
 
@@ -76,9 +76,9 @@ def escanear(path):
     h = hash_sha256(path)
     if h is None:
         return {"ok": False, "detalle": f"path no es archivo ni directorio: {path}"}
-    av, malware, detalle_av = _clamscan(path)
+    av, malware, detail_av = _clamscan(path)
     return {"ok": True, "hash_sha256": h, "malware_encontrado": malware,
-            "av_disponible": av, "detalle_av": detalle_av}
+            "av_disponible": av, "detalle_av": detail_av}
 
 
 if __name__ == "__main__":

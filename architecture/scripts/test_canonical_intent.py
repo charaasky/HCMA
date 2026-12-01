@@ -24,10 +24,10 @@ import connectors as CNX  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 HTTP_OK = {
@@ -42,28 +42,28 @@ MCP_OK = {
 }
 
 
-def test_http_valido():
+def test_http_valid():
     r = IC.validate_http(HTTP_OK)
     check("http válido normaliza host a minúscula", r["host"] == "api.example.com")
     check("http válido conserva query tipada", len(r["query"]) == 1 and r["query"][0]["tipo"] == "string")
 
 
-def test_rechaza_campo_descriptivo():
+def test_rejects_field_descriptive():
     mal = dict(HTTP_OK, resumen="solo consulta")
     try:
         IC.validate_http(mal)
         check("rechaza campo descriptivo", False)
-    except IC.IntentInvalido:
+    except IC.InvalidIntentError:
         check("rechaza campo descriptivo", True)
 
 
-def test_rechaza_url_destino():
+def test_rejects_url_destination():
     mal = {"schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
            "url": "https://x.com/", "destino": "x.com"}
     try:
         IC.validate_http(mal)
         check("rechaza url/destino (dos fuentes de verdad)", False)
-    except IC.IntentInvalido:
+    except IC.InvalidIntentError:
         check("rechaza url/destino (dos fuentes de verdad)", True)
 
 
@@ -76,16 +76,16 @@ def test_rechaza_post_y_http_plano():
         try:
             IC.validate_http(mal)
             check(f"rechaza método/scheme/puerto inválido: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", False)
-        except IC.IntentInvalido:
+        except IC.InvalidIntentError:
             check(f"rechaza método/scheme/puerto inválido: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", True)
 
 
-def test_rechaza_host_invalido():
+def test_rejects_host_invalid():
     for host in ["x.com/evil", "user:pass@x.com", "x y.com"]:
         try:
             IC.validate_http(dict(HTTP_OK, host=host))
             check(f"rechaza host inválido {host!r}", False)
-        except IC.IntentInvalido:
+        except IC.InvalidIntentError:
             check(f"rechaza host inválido {host!r}", True)
 
 
@@ -95,7 +95,7 @@ def test_canon_determinista():
     check("canon_intent determinista", c1 == c2)
 
 
-def test_connector_http_no_ejecuta_red():
+def test_http_connector_does_not_access_network():
     r = CNX.connector_http(HTTP_OK)
     check("conector http ok y no ejecuta", r["ok"] is True and "http" in r["herramienta"])
     # bloquea intent inválido (campo descriptivo)
@@ -105,42 +105,42 @@ def test_connector_http_no_ejecuta_red():
 
 def test_risk_no_bajable():
     # el agente declara riesgo 0, pero el conector http tiene piso 1 => efectivo 1
-    eff = CNX.effective_risk("http", HTTP_OK, riesgo_declarado=0)
+    eff = CNX.effective_risk("http", HTTP_OK, declared_risk=0)
     check("riesgo http no baja por declaración (efectivo=1)", eff == 1)
     # mcp igual
-    eff2 = CNX.effective_risk("mcp", MCP_OK, riesgo_declarado=0)
+    eff2 = CNX.effective_risk("mcp", MCP_OK, declared_risk=0)
     check("riesgo mcp no baja por declaración (efectivo=1)", eff2 == 1)
     # conector desconocido => default-deny (2)
     eff3 = CNX.effective_risk("herramienta_inexistente", {})
     check("conector desconocido => default-deny (2)", eff3 == 2)
 
 
-def test_mcp_valido_y_rechazo():
+def test_valid_mcp_and_rejection():
     r = IC.validate_mcp(MCP_OK)
     check("mcp válido normaliza", r["server_id"] == "proveedor-docs")
     # args no-dict => rechazo
     try:
         IC.validate_mcp(dict(MCP_OK, args="resumen"))
         check("mcp rechaza args no-dict", False)
-    except IC.IntentInvalido:
+    except IC.InvalidIntentError:
         check("mcp rechaza args no-dict", True)
     # hash_schema sin prefijo => rechazo
     try:
         IC.validate_mcp(dict(MCP_OK, hash_schema="0" * 64))
         check("mcp rechaza hash_schema sin sha256:", False)
-    except IC.IntentInvalido:
+    except IC.InvalidIntentError:
         check("mcp rechaza hash_schema sin sha256:", True)
 
 
 if __name__ == "__main__":
-    test_http_valido()
-    test_rechaza_campo_descriptivo()
-    test_rechaza_url_destino()
+    test_http_valid()
+    test_rejects_field_descriptive()
+    test_rejects_url_destination()
     test_rechaza_post_y_http_plano()
-    test_rechaza_host_invalido()
+    test_rejects_host_invalid()
     test_canon_determinista()
-    test_connector_http_no_ejecuta_red()
+    test_http_connector_does_not_access_network()
     test_risk_no_bajable()
-    test_mcp_valido_y_rechazo()
+    test_valid_mcp_and_rejection()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

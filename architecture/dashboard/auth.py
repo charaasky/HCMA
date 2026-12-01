@@ -459,7 +459,7 @@ def pubkey_hex_for(username):
         return None
 
 
-def sign_voto(username, dominio, hash_propuesta, ts_exp):
+def sign_vote(username, domain, proposal_hash, ts_exp):
     """Signs a vote (domain + hash_propuesta + author + expiration) with the user's private key.
     Returns the hex signature. Raises if the user has no key (should not happen after ensure)."""
     c = _db()
@@ -472,7 +472,7 @@ def sign_voto(username, dominio, hash_propuesta, ts_exp):
     finally:
         c.close()
     import multisignatures as FM
-    return FM.sign_vote(dominio, hash_propuesta, username, ts_exp, priv_pem)
+    return FM.sign_vote(domain, proposal_hash, username, ts_exp, priv_pem)
 
 
 def touch_login(username):

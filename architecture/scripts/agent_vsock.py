@@ -35,11 +35,11 @@ def main():
             sock = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
             sock.settimeout(30.0)
             sock.connect((CID_HOST, VSOCK_PORT))
-            cliente = IPC.MonitorClient(sock=sock)
+            client = IPC.MonitorClient(sock=sock)
             print("[agente-vsock] conectado al monitor (cid=%d, port=%d)" % (CID_HOST, VSOCK_PORT))
 
             # Prueba de canal read-only (barata, no escribe al store).
-            r = cliente.request({"tipo": "leer_clave", "key": "skill:selector_capacitor:spec"})
+            r = client.request({"tipo": "leer_clave", "key": "skill:selector_capacitor:spec"})
             print("[agente-vsock] canal ok:", "ok" if r.get("ok") else r)
 
             # Idle: el monitor cierra peers inactivos a los 120s; recv() devuelve b"" al cerrar.

@@ -113,14 +113,14 @@ def run():
     print("=" * 78)
 
     # 1-3. spec + impl + evaluate
-    v_spec = skill_lib.register_spec(m, sid, SPEC_CVT, fuente="ingeniero")
+    v_spec = skill_lib.register_spec(m, sid, SPEC_CVT, source="ingeniero")
     v_impl, h = skill_lib.proponer_impl(m, sid, CODE_FERRORESONANT)
     res = skill_lib.evaluate(m, sid, v_impl)
 
     # 4. The COMPUTED degree: no canonical source -> 'conforme', NOT 'canonico'
-    grado = skill_lib.grado_skill(m, sid, h)
+    grade = skill_lib.skill_grade(m, sid, h)
     print(f"[1] evaluar          -> todos_ok={res['todos_ok']} (la aritmética reprodujo el caso)")
-    print(f"[2] grado computado  -> '{grado}'  ← NO 'canonico'")
+    print(f"[2] grado computado  -> '{grade}'  ← NO 'canonico'")
     print()
     print("  ¿Por qué? Porque ningún test dorado tiene `fuente:`/`cota:*` en su linaje.")
     print("  Los valores esperados del 'caso_nominal' salieron de una SELECCIÓN DE DISEÑO")
@@ -139,10 +139,10 @@ def run():
 
     # 6. Sanity bound: the empirical rule Ac ≈ sqrt(S) as a canonical cota:*.
     #    This bound DOES have a source (winder practice / core catalog).
-    cota = skill_lib.registrar_cota(
+    cota = skill_lib.register_bound(
         m, "nucleo", "area", "minima",
-        minimo=40.0, maximo=60.0, unidad="cm2",
-        fuente="tabla", ref="regla empírica de bobinado Ac≈sqrt(S); catálogo de núcleos EI")
+        minimum=40.0, maximum=60.0, unit="cm2",
+        source="tabla", ref="regla empírica de bobinado Ac≈sqrt(S); catálogo de núcleos EI")
     print(f"[3] cota registrada  -> cota:nucleo:area:minima = [40, 60] cm² (fuente=tabla)")
     area = out["area_nucleo_cm2"]
     if area < 40.0:
@@ -153,7 +153,7 @@ def run():
     # 7. Show that the system is HONEST: the bound does not "fix" the ok, it marks it.
     print("=" * 78)
     print("VEREDICTO del sistema:")
-    print(f"  - El skill '{sid}' quedó en grado → '{grado}' (NO canónico).")
+    print(f"  - El skill '{sid}' quedó en grado → '{grade}' (NO canónico).")
     print("  - La cota de sanidad detecta que el área es implausible.")
     print("  - NO hay fuente canónica de CVT (secreto industrial) => el sistema se")
     print("    ABSTIENE de afirmar que esto es un diseño construíble.")

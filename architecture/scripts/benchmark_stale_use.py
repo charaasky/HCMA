@@ -37,23 +37,23 @@ def medir_plana(inputs, correccion):
     mem.update(derivar(inputs))          # derived facts (no lineage)
     k, v = correccion
     mem[k] = v                           # correction: invalidates nothing
-    derivados_correctos = derivar(mem)   # what it SHOULD be after correcting
-    obsoletos = sum(1 for d in derivados_correctos
-                    if mem[d] != derivados_correctos[d])
-    return obsoletos / len(derivados_correctos)
+    derived_correctos = derivar(mem)   # what it SHOULD be after correcting
+    obsoletos = sum(1 for d in derived_correctos
+                    if mem[d] != derived_correctos[d])
+    return obsoletos / len(derived_correctos)
 
 
 def medir_hcma(inputs, correccion):
     """HCMA: exact lineage + version collapse. Returns stale-use (stale fraction)."""
     h = HCMAMemory()
     for k, v in inputs.items():
-        h.write("in_" + k, v, fuente="usuario", verified=True)
+        h.write("in_" + k, v, source="usuario", verified=True)
     derived = derivar(inputs)
-    linaje = {("in_" + k): h.current("in_" + k)["version"] for k in inputs}
+    lineage = {("in_" + k): h.current("in_" + k)["version"] for k in inputs}
     for d, v in derived.items():
-        h.write(d, v, fuente="calculadora", verified=True, derived_from=linaje)
+        h.write(d, v, source="calculadora", verified=True, derived_from=lineage)
     k, v = correccion
-    h.write("in_" + k, v, fuente="usuario", verified=True)   # correction
+    h.write("in_" + k, v, source="usuario", verified=True)   # correction
     # stale-use: how many derived facts remain canonical (not stale) after the correction?
     obsoletos = sum(1 for d in derived if h.current(d) is not None)
     return obsoletos / len(derived)

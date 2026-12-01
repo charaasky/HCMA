@@ -34,59 +34,59 @@ if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
 
-def grafo_a_netlist(grafo):
+def graph_to_netlist(graph):
     """Converts block graph to schematic netlist. Returns netlist or None."""
-    if not isinstance(grafo, dict):
+    if not isinstance(graph, dict):
         return None
-    bloques = grafo.get("bloques") or []
-    nets = grafo.get("nets") or []
+    bloques = graph.get("bloques") or []
+    nets = graph.get("nets") or []
     if not bloques:
         return None
 
-    componentes = []
+    components = []
     pin_map = {}  # (bloque_id, puerto_id) -> num_pin
     for b in bloques:
         if not isinstance(b, dict) or not isinstance(b.get("id"), str):
             continue
         ref = b["id"]
         kind = b.get("tipo", "")
-        puertos = b.get("puertos") or []
+        ports = b.get("puertos") or []
         pines = []
-        for i, p in enumerate(puertos):
+        for i, p in enumerate(ports):
             pid = p.get("id") if isinstance(p, dict) else str(p)
             dom = p.get("dominio", "") if isinstance(p, dict) else ""
             num = i + 1
             pines.append({"num": num, "nombre": f"{pid}" + (f" ({dom})" if dom else "")})
             pin_map[(ref, pid)] = num
-        componentes.append({"ref": ref, "nombre": kind, "pines": pines})
+        components.append({"ref": ref, "nombre": kind, "pines": pines})
 
     # connections: for each net, chain its ports
-    conexiones = []
+    connections = []
     for n in nets:
         if not isinstance(n, dict):
             continue
         cs = n.get("conexiones") or []
         # collect the pairs (bloque, puerto) that exist
-        pares = []
+        pairs = []
         for c in cs:
             if isinstance(c, dict):
                 b, p = c.get("bloque"), c.get("puerto")
                 if (b, p) in pin_map:
-                    pares.append((b, p))
+                    pairs.append((b, p))
         # chain: each consecutive pair -> one pin-to-pin connection
-        for k in range(len(pares) - 1):
-            b1, p1 = pares[k]
-            b2, p2 = pares[k + 1]
-            conexiones.append({
+        for k in range(len(pairs) - 1):
+            b1, p1 = pairs[k]
+            b2, p2 = pairs[k + 1]
+            connections.append({
                 "de": {"ref": b1, "pin": pin_map[(b1, p1)]},
                 "a": {"ref": b2, "pin": pin_map[(b2, p2)]},
             })
 
-    return {"componentes": componentes, "conexiones": conexiones}
+    return {"componentes": components, "conexiones": connections}
 
 
 if __name__ == "__main__":
-    grafo = {
+    graph = {
         "bloques": [
             {"id": "fuente_12V", "tipo": "fuente_tension",
              "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "GND", "dominio": "tierra"}]},
@@ -101,4 +101,4 @@ if __name__ == "__main__":
         ],
     }
     import json
-    print(json.dumps(grafo_a_netlist(grafo), indent=2, ensure_ascii=False))
+    print(json.dumps(graph_to_netlist(graph), indent=2, ensure_ascii=False))

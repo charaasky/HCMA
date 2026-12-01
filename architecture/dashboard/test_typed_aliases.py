@@ -40,15 +40,15 @@ def main():
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
-    m.write("perra:color", "negra", fuente="usuario", verified=True)
-    m.write("perra:nombre", "Luna", fuente="usuario", verified=True)
-    m.write("gato:color", "blanco", fuente="usuario", verified=True)
-    m.crear_alias("guiya", "perra", fuente="usuario", verified=True)
+    m.write("perra:color", "negra", source="usuario", verified=True)
+    m.write("perra:nombre", "Luna", source="usuario", verified=True)
+    m.write("gato:color", "blanco", source="usuario", verified=True)
+    m.create_alias("guiya", "perra", source="usuario", verified=True)
 
     def keys(res):
         return {f["key"] for f in (res or {}).get("facts", [])}
@@ -62,19 +62,19 @@ def main():
           f"res={res}")
 
     # 2) sin arista alias no resuelve (token en value no basta)
-    m.write("perra:apodo", "guiya", fuente="usuario", verified=True)
+    m.write("perra:apodo", "guiya", source="usuario", verified=True)
     dec2 = R.resolve("de que color era mi gato", m, top_k=5)
     res2 = MC.resolve_alias("de que color era mi gato", dec2)
     check("sin arista alias no resuelve (gato sin alias)", res2 is None, f"res2={res2}")
 
     # 3) dos targets distintos mismo tier => entidad no resuelta
-    m.crear_alias("luna", "gato", fuente="usuario", verified=True)
+    m.create_alias("luna", "gato", source="usuario", verified=True)
     dec3 = R.resolve("de que color es guiya y luna", m, top_k=5)
     res3 = MC.resolve_alias("de que color es guiya y luna", dec3)
     check("dos targets distintos -> entidad no resuelta", res3 is None, f"res3={res3}")
 
     # 4) verified le gana a claimed
-    m.crear_alias("michina", "perra", fuente="extractor", verified=False)  # claimed
+    m.create_alias("michina", "perra", source="extractor", verified=False)  # claimed
     dec4 = R.resolve("de que color era mi michina", m, top_k=5)
     res4 = MC.resolve_alias("de que color era mi michina", dec4)
     check("alias claimed resuelve (sin verified que compita)",

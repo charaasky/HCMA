@@ -45,10 +45,10 @@ def main():
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # 1) no match -> abstener (nunca crear)
     sk = RS.select_skill(m, "diseñame una lampara led", index=None)
@@ -63,12 +63,12 @@ def main():
           f"proc={r.get('procedencia')}")
 
     # 3) señal explícita de uso: body.skill -> ejecuta skill declarativo
-    m.write("motor.potencia", 1500, unit="W", fuente="ingeniero", verified=True)
-    m.write("motor.tension", 12, unit="V", fuente="ingeniero", verified=True)
+    m.write("motor.potencia", 1500, unit="W", source="ingeniero", verified=True)
+    m.write("motor.tension", 12, unit="V", source="ingeniero", verified=True)
     m.write("skill:corriente:spec",
             {"inputs": {"P": {"key": "motor.potencia"}, "V": {"key": "motor.tension"}},
              "formulas": [{"name": "I", "expr": "P / V", "unit": "A"}]},
-            fuente="ingeniero", verified=True)
+            source="ingeniero", verified=True)
     r3 = LG.chat_completions({"model": "test-model",
                               "messages": [{"role": "user", "content": "calcula la corriente"}],
                               "hcma_memory": True, "skill": "corriente"})

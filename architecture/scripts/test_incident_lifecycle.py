@@ -29,29 +29,29 @@ def check(name, cond, detail=""):
 m = HCMAMemorySQLite(":memory:")
 
 print("=== [1] registrar (monitor) → DETECTADO + journal ===")
-INC.register(m, "i1", "frame_invalido", "transporte", "s1", evidencia={"n": 1})
-check("1a. estado detectado", INC.status(m, "i1") == INC.DETECTADO)
-check("1b. sesión bloqueada (predicado derivado)", INC.sesion_bloqueada(m, "s1") is True)
-check("1c. incidente activo listado", any(i["id"] == "i1" for i in INC.incidentes_activos(m)))
+INC.register(m, "i1", "frame_invalido", "transporte", "s1", evidence={"n": 1})
+check("1a. estado detectado", INC.status(m, "i1") == INC.DETECTED)
+check("1b. sesión bloqueada (predicado derivado)", INC.session_blocked(m, "s1") is True)
+check("1c. incidente activo listado", any(i["id"] == "i1" for i in INC.active_incidents(m)))
 
 print("\n=== [2] transiciones legales ===")
-check("2a. bloquear (monitor) → bloqueado", INC.bloquear(m, "i1", "s1", motivo="proto") is True)
-check("2b. sesión sigue bloqueada", INC.sesion_bloqueada(m, "s1") is True)
+check("2a. bloquear (monitor) → bloqueado", INC.block(m, "i1", "s1", reason="proto") is True)
+check("2b. sesión sigue bloqueada", INC.session_blocked(m, "s1") is True)
 # transición ilegal: rehabilitar directo desde bloqueado (sin revisar/parchear)
 check("2c. rehabilitar directo desde bloqueado → False",
-      INC.rehabilitar(m, "i1", "humano") is False)
-check("2d. revisar (humano) → en_revision", INC.revisar(m, "i1", "humano") is True)
+      INC.rehabilitate(m, "i1", "humano") is False)
+check("2d. revisar (humano) → en_revision", INC.review(m, "i1", "humano") is True)
 # transición ilegal: bloquear desde en_revision
-check("2e. bloquear desde en_revision → False", INC.bloquear(m, "i1", "s1") is False)
+check("2e. bloquear desde en_revision → False", INC.block(m, "i1", "s1") is False)
 
 print("\n=== [3] parchear y rehabilitar (humano) ===")
-check("3a. parchear sin mitigación → False", INC.parchear(m, "i1", "humano", "") is False)
+check("3a. parchear sin mitigación → False", INC.patch(m, "i1", "humano", "") is False)
 check("3b. parchear con mitigación → parcheado",
-      INC.parchear(m, "i1", "humano", "endurecer framing") is True)
-check("3c. rehabilitar → rehabilitado", INC.rehabilitar(m, "i1", "humano") is True)
-check("3d. sesión desbloqueada tras rehabilitar", INC.sesion_bloqueada(m, "s1") is False)
-check("3e. rehabilitar de nuevo (terminal) → False", INC.rehabilitar(m, "i1", "humano") is False)
-check("3f. no hay incidentes activos", INC.incidentes_activos(m) == [])
+      INC.patch(m, "i1", "humano", "endurecer framing") is True)
+check("3c. rehabilitar → rehabilitado", INC.rehabilitate(m, "i1", "humano") is True)
+check("3d. sesión desbloqueada tras rehabilitar", INC.session_blocked(m, "s1") is False)
+check("3e. rehabilitar de nuevo (terminal) → False", INC.rehabilitate(m, "i1", "humano") is False)
+check("3f. no hay incidentes activos", INC.active_incidents(m) == [])
 
 print("\n=== [4] duplicado y transición sobre inexistente ===")
 try:
@@ -59,7 +59,7 @@ try:
     check("4a. duplicado rechazado", False)
 except ValueError:
     check("4a. duplicado rechazado", True)
-check("4b. bloquear incidente inexistente → False", INC.bloquear(m, "no_existe", "s1") is False)
+check("4b. bloquear incidente inexistente → False", INC.block(m, "no_existe", "s1") is False)
 
 print("\n=== [5] bloqueo por identidad estable (agent_id) sobrevive a la reconexión ===")
 m2 = HCMAMemorySQLite(":memory:")
@@ -67,10 +67,10 @@ INC.register(m2, "i2", "socket", "red", "s_conn_1", agent_id="agente-a")
 check("5a. agente bloqueado por agent_id", INC.agent_blocked(m2, agent_id="agente-a") is True)
 check("5b. sesión bloqueada por session_id", INC.agent_blocked(m2, session_id="s_conn_1") is True)
 check("5c. otro agente NO bloqueado", INC.agent_blocked(m2, agent_id="otro") is False)
-INC.bloquear(m2, "i2", "s_conn_1")
-INC.revisar(m2, "i2", "humano")
-INC.parchear(m2, "i2", "humano", "bloquear socket")
-INC.rehabilitar(m2, "i2", "humano")
+INC.block(m2, "i2", "s_conn_1")
+INC.review(m2, "i2", "humano")
+INC.patch(m2, "i2", "humano", "bloquear socket")
+INC.rehabilitate(m2, "i2", "humano")
 check("5d. tras rehabilitar, agente desbloqueado", INC.agent_blocked(m2, agent_id="agente-a") is False)
 
 print(f"\nRESULT: {len(FAIL)} FAIL")

@@ -9,7 +9,7 @@ Cubre:
   2) alias lectura con fallback LEGACY (alias viejo sin acentos/ASCII sigue resolviendo).
   3) `_raw_words` (query) extrae palabras Unicode (scripts no latinos).
   4) `_skill_ids` pone en cuarentena el id degenerado `skill`.
-  5) metadatos de slug (slug_algo / slug_origen) en crear_skill y _op_crear_skill.
+  5) Slug metadata (slug_algo / slug_origen) in crear_skill and _op_create_skill.
 """
 import os
 import sys
@@ -35,10 +35,10 @@ def _tmp():
 def main():
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # 1) alias surface Unicode: no colapsa mixto a 'pdf'
     check("alias: PDF 合并 != PDF 拆分", _norm_slug("PDF 合并") != _norm_slug("PDF 拆分"),
@@ -49,7 +49,7 @@ def main():
     # 2) fallback legacy en lectura
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)
-    m.write("alias:que", "perra", fuente="usuario", verified=True, meta={"tipo": "alias", "target": "perra"})
+    m.write("alias:que", "perra", source="usuario", verified=True, meta={"tipo": "alias", "target": "perra"})
     check("alias: lectura legacy (qué -> que)", m.alias_target("qué") == ("perra", "verified"),
           f"{m.alias_target('qué')!r}")
     check("alias: surface nueva directa", m.alias_target("que") == ("perra", "verified"),
@@ -61,20 +61,20 @@ def main():
     check("raw_words: extrae CJK", "电视" in words and "que" in words, f"words={words}")
 
     # 4) cuarentena skill:skill
-    m.write("skill:skill", "degenerado", fuente="ingeniero", verified=True)
-    m.write("skill:control_tv", "spec", fuente="ingeniero", verified=True)
+    m.write("skill:skill", "degenerado", source="ingeniero", verified=True)
+    m.write("skill:control_tv", "spec", source="ingeniero", verified=True)
     ids = RS._skill_ids(m)
     check("skill:skill en cuarentena", "skill" not in ids and "control_tv" in ids, f"ids={ids}")
 
     # 5) metadatos de slug
-    fachada = MF.MonitorFacade(m)
-    r = fachada.request({"tipo": "crear_skill", "contexto": "control de tv"})
+    facade = MF.MonitorFacade(m)
+    r = facade.request({"tipo": "crear_skill", "contexto": "control de tv"})
     fact = m.current_raw("skill:control_de_tv")
     check("slug_algo persistido", fact is not None and fact["meta"].get("slug_algo") == 2,
           f"meta={fact and fact['meta']}")
     check("slug_origen legacy", fact is not None and fact["meta"].get("slug_origen") == "legacy",
           f"meta={fact and fact['meta']}")
-    r2 = fachada.request({"tipo": "crear_skill", "contexto": "帮我设计电视遥控器"})
+    r2 = facade.request({"tipo": "crear_skill", "contexto": "帮我设计电视遥控器"})
     fact2 = m.current_raw("skill:" + r2["skill_id"])
     check("slug_origen hash", fact2 is not None and fact2["meta"].get("slug_origen") == "hash",
           f"meta={fact2 and fact2['meta']}")
