@@ -83,6 +83,16 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ## Contención — Firecracker + px-motor (eBPF) (2026-11-30)
 
+### Firecracker: limpiar UDS vsock viejo antes de arrancar (`44662e0`)
+- **Corrección**: tras el `systemctl stop`/SIGTERM del containment, Firecracker dejaba el
+  `vsock.uds_path` (`/run/hcma/vsock.sock`) sin deslinkear → el siguiente arranque daba
+  `Address in use` (os error 98) y `exit=1`. `lanzar.py` ahora lo deslinkea (best-effort) antes de
+  lanzar, igual que el monitor hace con su propio socket.
+- **Causa raíz (deploy gap)**: la política de px-motor desplegada esperaba UID 995, pero
+  `hcma-firecracker` es UID 102 (porque `hcma-proxy` ya tomó el 995) → falsos `ESCAPE_UID` cada
+  30 s → el watcher paraba firecracker+px-motor. Re-desplegar `px-motor/deploy.sh` regenera la
+  política con el UID real (102). Verificado con `hcma-ctl journal hcma-firecracker`/`hcma-px-motor`.
+
 - **Corrección (BUG 1)**: `firecracker/deploy.sh` creaba `hcma-firecracker` sin `--uid` fijo,
   pero `generar_policy.py` asumía `PXMOTOR_UID=995`. Si el SO asignaba otro UID libre (acá quedó
   102), el pinning de sujeto de px-motor quedaba roto (falsos ESCAPE_UID). Ahora: UID fijo 995 con
