@@ -333,8 +333,4 @@ def regenerate_gateway_key():
 
 
 if __name__ == "__main__":
-    import sys
-    if len(sys.argv) > 1 and sys.argv[1] == "--masked":
-        print(json.dumps(masked(), indent=2, ensure_ascii=False))
-    else:
-        print(json.dumps(load(), indent=2, ensure_ascii=False))
+    print("llm_config module loaded. Direct config dumping is disabled to avoid leaking sensitive data.")
