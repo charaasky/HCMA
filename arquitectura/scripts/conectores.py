@@ -159,25 +159,42 @@ def _entorno_ngspice_sandbox():
 # ngspice connector (already wired: reuses simulador.py)
 # ─────────────────────────────────────────────────────────────────────────────
 def conector_ngspice(artifacto):
-    """`artifacto` = {netlist: str}. Runs ngspice in SANDBOX (allowlist + limits) and returns a
-    derived result. By default it runs the internal RC calibration (deterministic and safe);
-    if `netlist` brings a custom analysis, it is validated by allowlist before running it."""
+    """`artifacto` = {netlist: str}. Valida la netlist (sandbox: allowlist + tokens de efecto) y la
+    EJECUTA en ngspice para confirmar que la herramienta está cableada y que la netlist parsea.
+
+    Límite honesto (NO extrae métricas físicas): la netlist del agente es pasiva — el sandbox
+    rechaza `.control`/`.print`/`.plot`/`write`, así que ngspice NO corre un análisis ni escribe
+    rawfile. Lo que sí produce es su veredicto de parseo ("Circuit:" = aceptada,
+    "Simulation interrupted due to error!" = componente/directiva inválida). Es una 2.ª capa de
+    validación (hecha por la herramienta real) además del allowlist; la extracción de métricas
+    (fc, resonancia, THD) la hace `verificador_fisico.py` con plantillas de topología conocida,
+    no este conector genérico (que no conoce el observable)."""
     try:
         import simulador as SIM
         netlist = artifacto.get("netlist", "")
         if not netlist:
-            return {"ok": False, "detalle": "sin netlist"}
+            return {"ok": False, "detalle": "sin netlist", "herramienta": "ngspice"}
         # SANDBOX: allowlist + dangerous token (not denylist)
         segura, motivo = netlist_segura(netlist)
         if not segura:
             return {"ok": False, "detalle": f"netlist RECHAZADA (sandbox): {motivo}",
                     "herramienta": "ngspice", "sandbox_rechazo": True}
-        # we use the RC calibration as a deterministic smoke test (we never run the LLM's netlist
-        # blindly: the artifact's netlist is only VALIDATED, and the real execution is the internal
-        # calibration of simulador.py, which is already a safe fixed netlist written by a human).
-        r = SIM.rc_frecuencia_corte(1000.0, 1.0)
-        return {"ok": True, "observables": {"fc_simulada_Hz": r},
-                "detalle": f"ngspice {SIM.version_ngspice()}", "herramienta": "ngspice"}
+        # Ejecutamos la netlist validada en el sandbox (parseo, no extracción de métrica).
+        parseo = SIM.parsear_netlist(netlist)
+        detalle = (f"ngspice {SIM.version_ngspice()}: netlist "
+                   f"{'parsea' if parseo['parse_ok'] else 'RECHAZADA por ngspice'}")
+        if parseo.get("error_linea"):
+            detalle += f" — {parseo['error_linea']}"
+        return {
+            "ok": parseo["parse_ok"],
+            "observables": {
+                "netlist_validada": True,       # pasó allowlist + tokens de efecto
+                "netlist_ejecutada": True,       # ngspice -b la corrió (parseo)
+                "parse_ngspice": parseo["parse_ok"],
+            },
+            "detalle": detalle,
+            "herramienta": "ngspice",
+        }
     except Exception as e:
         return {"ok": False, "detalle": repr(e), "herramienta": "ngspice"}
 

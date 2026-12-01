@@ -19,6 +19,7 @@ The authority/grade decision is made by the HCMA layer (not this module).
 
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import hashlib
@@ -90,6 +91,45 @@ def _buscar_raw(tmp):
     if not os.path.exists(raw):
         raise RuntimeError("ngspice no produjo out.raw")
     return raw
+
+
+def parsear_netlist(netlist, timeout=30):
+    """Runs ngspice -b over `netlist` in sandbox and reports whether it PARSES.
+
+    The agent's netlist is passive (the sandbox rejects `.control`/`.print`/`.plot`/`write`), so
+    ngspice does NOT run an analysis nor write a rawfile. What it DOES produce is its parse
+    verdict: "Circuit: <title>" = accepted; "Simulation interrupted due to error!" = invalid
+    component/directive. This is a SECOND validation layer (by the real tool), on top of the
+    allowlist — NOT a physical-metric extraction.
+
+    Returns dict {parse_ok, returncode, error_linea, stdout, stderr}.
+    """
+    tmp = tempfile.mkdtemp(prefix="ngspice_parse_")
+    try:
+        cir = os.path.join(tmp, "net.cir")
+        with open(cir, "w") as f:
+            f.write(netlist)
+        env = _entorno()
+        env["HOME"] = tmp
+        env["TMPDIR"] = tmp
+        r = subprocess.run([NGSPICE_BIN, "-b", cir], capture_output=True, text=True,
+                           env=env, cwd=tmp, timeout=timeout,
+                           preexec_fn=_limites_recurso())
+        stdout = r.stdout or ""
+        stderr = r.stderr or ""
+        out = stdout + "\n" + stderr
+        low = out.lower()
+        parse_ok = ("circuit:" in low) and ("simulation interrupted due to error!" not in low)
+        error_linea = None
+        for line in out.splitlines():
+            t = line.strip()
+            if t.lower().startswith("error") and "incomplete or empty netlist" not in t.lower():
+                error_linea = t
+                break
+        return {"parse_ok": parse_ok, "returncode": r.returncode,
+                "stdout": stdout, "stderr": stderr, "error_linea": error_linea}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
