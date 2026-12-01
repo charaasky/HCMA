@@ -135,7 +135,9 @@ def ensamblar_request(intent):
     partes = []
     for q in query:
         from urllib.parse import quote
-        clave = _sin_bytes_control(q["clave"], "query.clave")
+        # (hallazgo 9) la clave también va quoted (además de la validación estricta en
+        # intent_canonico): una clave 'a=1&b' ya no inyecta parámetros extra en la query.
+        clave = quote(_sin_bytes_control(q["clave"], "query.clave"), safe="")
         if q["tipo"] == "string":
             # quote() already escapes spaces/control from the value; we validate raw that it does not inject
             _sin_bytes_control(q["valor"], "query.valor")
