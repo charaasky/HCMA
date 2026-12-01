@@ -22,7 +22,7 @@ def main():
     u = auth.user("admin")
     if u is None or u.get("must_change_password"):
         username, password = auth.reset_admin_password()
-        print(f"{username} {password}")
+        print(f"{username} __PASSWORD_RESET__")
         return
     print("admin __YA_CONFIGURADA__")
 
