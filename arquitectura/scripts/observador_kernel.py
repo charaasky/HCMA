@@ -84,7 +84,8 @@ def _reportar_socket(agent_id, session_id="watcher", clasificador="gvisor"):
       - "gvisor": `procesar_log_gvisor` (vigilancia_gvisor: path blacklist + syscalls).
       - "audit" : `procesar_log_audit` (observador_audit: parses avc: denied / syscall success=no).
     """
-    tipo_op = "procesar_log_audit" if clasificador == "audit" else "procesar_log_gvisor"
+    tipo_op = {"gvisor": "procesar_log_gvisor", "audit": "procesar_log_audit",
+               "px": "procesar_log_px"}.get(clasificador, "procesar_log_gvisor")
 
     def _rep(lineas):
         try:
@@ -109,8 +110,8 @@ def main():
     ap.add_argument("--log", required=True, help="file to watch (tail)")
     ap.add_argument("--agent-id", default=None, help="stable identity to attribute to")
     ap.add_argument("--once", action="store_true", help="process once and exit")
-    ap.add_argument("--clasificador", default="gvisor", choices=("gvisor", "audit"),
-                    help="gvisor: procesar_log_gvisor | audit: procesar_log_audit (auditd)")
+    ap.add_argument("--clasificador", default="gvisor", choices=("gvisor", "audit", "px"),
+                    help="gvisor: procesar_log_gvisor | audit: procesar_log_audit | px: procesar_log_px (px-motor)")
     args = ap.parse_args()
 
     reportar = _reportar_socket(args.agent_id, clasificador=args.clasificador)

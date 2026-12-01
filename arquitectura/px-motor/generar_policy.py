@@ -3,7 +3,7 @@
 
 Configurable por variables de entorno (idénticas a las que usa deploy.sh):
   PXMOTOR_CGROUP          cgroup systemd del sujeto (default: system.slice/hcma-firecracker.service)
-  PXMOTOR_UID             UID del sujeto (default: 995, hcma-firecracker)
+  PXMOTOR_UID             UID del sujeto (default: UID real de hcma-firecracker)
   PXMOTOR_EXE             binario del sujeto (default: firecracker)
   PXMOTOR_ALLOW           binarios auxiliares permitidos, separados por coma (default: python3)
   PXMOTOR_MODE            alert | kill (default: alert)
@@ -30,6 +30,15 @@ def _serial_actual(state_path: str) -> int:
         return 0
 
 
+def _uid_firecracker() -> int:
+    """Resuelve el UID REAL de hcma-firecracker (no asume 995). Si el usuario no existe, 995."""
+    try:
+        import pwd
+        return pwd.getpwnam("hcma-firecracker").pw_uid
+    except Exception:
+        return 995
+
+
 def _fingerprint(binario: str) -> str:
     try:
         out = subprocess.run(
@@ -42,7 +51,7 @@ def _fingerprint(binario: str) -> str:
 
 def main() -> int:
     cgroup = os.environ.get("PXMOTOR_CGROUP", "system.slice/hcma-firecracker.service")
-    uid = int(os.environ.get("PXMOTOR_UID", "995"))
+    uid = int(os.environ.get("PXMOTOR_UID") or _uid_firecracker())
     exe = os.environ.get("PXMOTOR_EXE", "firecracker")
     allow = [a.strip() for a in os.environ.get("PXMOTOR_ALLOW", "python3").split(",") if a.strip()]
     mode = os.environ.get("PXMOTOR_MODE", "alert")

@@ -10,7 +10,7 @@
 #
 # El SUJETO se define por variables de entorno (idénticas a generar_policy.py):
 #   PXMOTOR_CGROUP (default system.slice/hcma-firecracker.service)
-#   PXMOTOR_UID   (default 995)   PXMOTOR_EXE (default firecracker)   PXMOTOR_ALLOW (default python3)
+#   PXMOTOR_UID   (default: UID real de hcma-firecracker, resuelto con id -u)   PXMOTOR_EXE (default firecracker)   PXMOTOR_ALLOW (default python3)
 #   PXMOTOR_MODE  (default alert) PXMOTOR_OUTPUT (default /var/lib/px-motor/alerts.jsonl)
 #
 # Uso:  sudo sh deploy.sh
@@ -101,7 +101,10 @@ chmod 600 "${POLICY_KEY}"
 
 # ---- 3. política firmada ----
 paso "[3/5] Política runtime firmada (serial monótono + anti-rollback)"
-python3 "${REPO}/arquitectura/px-motor/generar_policy.py" > "${STATE_DIR}/policy.unsigned.json"
+# BUG FIX: el UID del sujeto se resuelve del sistema (no se asume 995). Si hcma-firecracker
+# obtuvo otro UID libre, el pinning de sujeto de la política DEBE usar ese UID o dispara falsos ESCAPE_UID.
+PXMOTOR_UID="$(id -u hcma-firecracker 2>/dev/null || echo 995)" \
+  python3 "${REPO}/arquitectura/px-motor/generar_policy.py" > "${STATE_DIR}/policy.unsigned.json"
 "${POLICYGEN_BIN}" -sign -priv "${POLICY_KEY}" \
   -in  "${STATE_DIR}/policy.unsigned.json" \
   -out "${STATE_DIR}/policy.json"
@@ -117,13 +120,34 @@ systemctl daemon-reload
 systemctl enable hcma-px-motor.service >/dev/null 2>&1 || true
 echo "  ok: unidad instalada y habilitada (arranca junto a hcma-firecracker)"
 
+# ---- 4b. watcher de alertas (BUG FIX: antes nadie leía alerts.jsonl → el escape se detectaba
+#         pero NO se registraba en el monitor ni se cortaba al agente) ----
+paso "[4b/5] Watcher de alertas hcma-px-watcher.service (alerts.jsonl → monitor)"
+instalar_servicio "${REPO}/arquitectura/px-motor/hcma-px-watcher.service" \
+  /etc/systemd/system/hcma-px-watcher.service
+systemctl daemon-reload
+systemctl enable hcma-px-watcher.service >/dev/null 2>&1 || true
+systemctl start  hcma-px-watcher.service 2>/dev/null \
+  || echo "  ⚠️  px-watcher no arrancó; mirá: journalctl -u hcma-px-watcher -n 40"
+echo "  ok: watcher instalado y habilitado (consume alerts.jsonl → monitor)"
+
 # ---- 5. smoke check de la política (dry-run: valida firma/selectores/anti-rollback sin eBPF) ----
-paso "[5/5] Smoke check de la política (dry-run, sin arrancar eBPF)"
-if "${INSTALL_BIN}" -policy-check -policy "${STATE_DIR}/policy.json" -policy-state "${STATE_DIR}/policy.serial" >/dev/null 2>&1; then
+paso "[5/5] Smoke check de la política (dry-run, sin arrancar eBPF ni fijar el serial)"
+# BUG FIX: -policy-check usa una COPIA temporal del serial. Si el binario persiste estado en
+# -policy-check, no debe consumir/fijar policy.serial antes de que arranque el servicio real.
+TMP_STATE="$(mktemp)"
+if [ -f "${STATE_DIR}/policy.serial" ]; then
+  cp "${STATE_DIR}/policy.serial" "${TMP_STATE}"
+else
+  echo "0" > "${TMP_STATE}"
+fi
+if "${INSTALL_BIN}" -policy-check -policy "${STATE_DIR}/policy.json" -policy-state "${TMP_STATE}" >/dev/null 2>&1; then
   echo "  ok: la política verifica (firma + serial + selectores)."
+  rm -f "${TMP_STATE}"
 else
   echo "  ❌ la política NO verificó (fail-closed). Log:" >&2
-  "${INSTALL_BIN}" -policy-check -policy "${STATE_DIR}/policy.json" -policy-state "${STATE_DIR}/policy.serial" 2>&1 | tail -3 >&2
+  "${INSTALL_BIN}" -policy-check -policy "${STATE_DIR}/policy.json" -policy-state "${TMP_STATE}" 2>&1 | tail -3 >&2
+  rm -f "${TMP_STATE}"
   exit 1
 fi
 

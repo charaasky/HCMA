@@ -60,6 +60,19 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Contención — Firecracker + px-motor (eBPF) (2026-11-30)
+
+- **Corrección (BUG 1)**: `firecracker/deploy.sh` creaba `hcma-firecracker` sin `--uid` fijo,
+  pero `generar_policy.py` asumía `PXMOTOR_UID=995`. Si el SO asignaba otro UID libre (acá quedó
+  102), el pinning de sujeto de px-motor quedaba roto (falsos ESCAPE_UID). Ahora: UID fijo 995 con
+  fallback, y el UID real se resuelve dinámicamente (`id -u` en deploy + `pwd.getpwnam` en generar_policy).
+- **Corrección (BUG 2)**: `generar_policy.py` emitía alertas a `alerts.jsonl` pero nadie las leía
+  (detectaba sin actuar). Nuevo `observador_px.py` + op `procesar_log_px` en el monitor +
+  `hcma-px-watcher.service`: hace tail del JSONL, registra + bloquea + cuarentena el incidente.
+- **Corrección (BUG 3)**: el smoke-check de `px-motor/deploy.sh` corría `-policy-check
+  -policy-state policy.serial` antes de arrancar el servicio, consumiendo/fijando el serial. Ahora
+  usa una copia temporal del serial (no toca el estado anti-rollback real).
+
 ## selector — objetivo lexicográfico (2026-11-29)
 
 - Corrección: 10 targets fuera de banda (grilla fina 0.1 µF, banda 189.5–190.4 µF), por la regla de

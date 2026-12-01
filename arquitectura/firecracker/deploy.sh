@@ -150,10 +150,17 @@ else
   echo "  creado: grupo hcma-vsock"
 fi
 if getent passwd hcma-firecracker >/dev/null 2>&1; then
-  echo "  ok: usuario hcma-firecracker ya existe"
+  echo "  ok: usuario hcma-firecracker ya existe (uid $(id -u hcma-firecracker))"
 else
-  useradd --system --no-create-home --shell /usr/sbin/nologin hcma-firecracker
-  echo "  creado: usuario hcma-firecracker"
+  # UID FIJO 995: la política de px-motor pine el sujeto por UID. Si el 995 está ocupado se
+  # AUTO-ASIGNA otro y se resuelve dinámicamente en px-motor/deploy.sh (id -u). No hardcodear.
+  if getent passwd 995 >/dev/null 2>&1; then
+    useradd --system --no-create-home --shell /usr/sbin/nologin hcma-firecracker
+    echo "  creado: usuario hcma-firecracker (uid $(id -u hcma-firecracker); el 995 estaba ocupado)"
+  else
+    useradd --system --no-create-home --uid 995 --shell /usr/sbin/nologin hcma-firecracker
+    echo "  creado: usuario hcma-firecracker (uid 995)"
+  fi
 fi
 usermod -a -G kvm,hcma-vsock hcma-firecracker
 echo "  hcma-firecracker en grupos: kvm + hcma-vsock (sin capabilities, sin home)"

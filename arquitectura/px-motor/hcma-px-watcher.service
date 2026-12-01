@@ -1,0 +1,34 @@
+# hcma-px-watcher.service — consume las alertas de px-motor (alerts.jsonl) → monitor.
+#
+# px-motor (detector eBPF) escribe las alertas ESCAPE_* en /var/lib/px-motor/alerts.jsonl, pero
+# px-motor NO habla con el monitor: solo detecta y loguea. Este watcher hace tail del JSONL y
+# reporta cada alerta al MONITOR (op `procesar_log_px`), que registra + bloquea + cuarentena el
+# incidente (corta la acción del agente). Cierra el gap "se detecta pero nadie actúa".
+#
+# Corre como root (lee /var/lib/px-motor/alerts.jsonl, root-only, y conecta al socket 0600 del
+# monitor). Es un componente de DETECCIÓN→ACCIÓN: si se cae, px-motor sigue logueando (la
+# detección no se pierde), pero se pierde el registro de incidentes, por eso Restart=on-failure.
+
+[Unit]
+Description=HCMA px-motor alerts watcher (alerts.jsonl → monitor)
+After=hcma-px-motor.service hcma-monitor.service
+BindsTo=hcma-px-motor.service
+
+[Service]
+Type=simple
+
+ExecStart=/usr/bin/python3 __HCMA_REPO__/arquitectura/scripts/observador_kernel.py --log /var/lib/px-motor/alerts.jsonl --clasificador px --agent-id host
+
+Environment=PYTHONPATH=__HCMA_REPO__/.deps
+Environment=HCMA_MONITOR_SOCK=/run/hcma/monitor.sock
+
+MemoryMax=64M
+TasksMax=16
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

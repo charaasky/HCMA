@@ -741,6 +741,21 @@ class MonitorFachada:
         return {"ok": True, "incidentes": OA.procesar_audit(self.memoria, session_id,
                                                             agent_id, lineas)}
 
+    # ── señal fuera de banda px-motor (observador_px.py) ────────────────────
+    def _op_procesar_log_px(self, op, session_id=None):
+        """Procesa alertas de px-motor (alerts.jsonl) → incidentes.
+
+        Canal del watcher del HOST (observador_kernel --clasificador px): la señal del detector
+        eBPF (ESCAPE_UID/EXEC/CGROUP_MIGRATION) llega de una fuente FUERA del sandbox. Igual que
+        auditd/gVisor, el incidente es create-only e idempotente (auto-bloqueo + cuarentena)."""
+        agent_id = op.get("agent_id")
+        lineas = op.get("lineas")
+        if not isinstance(lineas, list):
+            raise OpError("procesar_log_px requiere lineas lista")
+        import observador_px as OPX
+        return {"ok": True, "incidentes": OPX.procesar_px(self.memoria, session_id,
+                                                          agent_id, lineas)}
+
     # ── ciclo de vida de HERRAMIENTAS (herramientas.py) ─────────────────────
     # `solicitar_herramienta` es del AGENTE; aprobar/cablear/rechazar son del HUMANO (socket de
     # gobernanza). Solo `cableada` es consumible (el gate se aplica en conectores.derivar).
