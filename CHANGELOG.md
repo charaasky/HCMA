@@ -8,6 +8,27 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ## Dashboard — observabilidad, rendimiento y control (2026-11-30)
 
+### CPU alta: cache de agregados de memoria/telemetría (`8b64ded`)
+- **Corrección**: `/api/overview` y `/api/memory*` recalculaban `_verify_chain()` (re-hashea las
+  75.884 entradas de `facts_log`), `_memory_events()` y `_memory_soc()` (scan completo + SOC) en
+  cada request, sin cache → 229 % CPU sostenido y `Broken pipe`.
+- **Corrección**: TTL 5 s (`_ttl`) sobre `/api/overview`, `/api/memory` (solo sin búsqueda),
+  `/api/memory/events`, `/api/memory/soc`, `/api/memory/documentos`.
+- **Corrección**: `HCMAMemoriaSQLite.close()` en read-only ya no hace `_anclar()` ni
+  `wal_checkpoint` (un lector no ancla nada; antes era `MAX(seq)` + checkpoint fallido por lectura).
+- Verificado: `py_compile` + conteos reales (`facts=75883`, `facts_log=75884`). Dictamen Fable 5.2
+  coincidió en causa y fix (costo por request, no frecuencia de poll).
+
+### Journal de servicios + log del resultado de acciones (`75a61fa`)
+- **Corrección**: "relanzar" no mostraba por qué un servicio quedaba muerto (dashboard sin grupo
+  `adm`/`systemd-journal`; el error solo salía como toast transitorio).
+- **Feature**: `hcma-ctl journal <servicio>` (journalctl como root vía sudo NOPASSWD; allowlist que
+  incluye `hcma-dashboard` solo para lectura). `estado_servicios()` cae a este helper cuando la
+  lectura directa no es posible y expone `journal_helper`.
+- **Feature**: `accion_servicio()` logea el resultado (`ok`/`FALLÓ`) a stderr (queda en el journal
+  del dashboard). El panel refresca tras éxito **y** fallo.
+- Pendiente de deploy: reinstalar `/usr/local/sbin/hcma-ctl` (paso root) + reiniciar dashboard.
+
 ### Gráficas: eliminado el parpadeo (`c50c5b4`)
 - **Corrección**: `line()`/`bar()`/`multiLine()` pasaron de `destroy()`+`new Chart()` por poll a
   actualización in-place con `animation:false`. Antes 5 gráficas del tab Resumen se recreaban cada
