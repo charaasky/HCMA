@@ -13,7 +13,7 @@ dashboard (gateway) ──unix──▶ hcma-llm-egress ──TLS──▶ provi
 `hcma-proxy` is deliberately minimal: it supports only GET/HEAD without a body and returns a hash,
 not the response body. Chat needs POST requests with prompts and response bodies. Extending the
 proxy would break its invariants, so this daemon has **a separate UID, socket, and nft rule**;
-only public IP validation (`hcma_proxy._validar_ip_no_bloqueada`) is shared. See the review note
+only public IP validation (`hcma_proxy._validate_unblocked_ip`) is shared. See the review note
 `review-notes/fable_gateway_proxy.md`.
 
 ## What it provides

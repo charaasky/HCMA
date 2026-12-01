@@ -39,10 +39,10 @@ os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdige
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _sign_como_human(need_key, tool_id, artifacto, nonce=None):
@@ -66,7 +66,7 @@ import canonical_intent as IC  # noqa: E402
 INTENT_CANON = IC.validate_http(INTENT)
 
 
-def test_sin_authorization_blocked():
+def test_without_authorization_blocked():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})
@@ -74,7 +74,7 @@ def test_sin_authorization_blocked():
           r.get("detalle", "")[:60])
 
 
-def test_con_authorization_pasa_gate():
+def test_authorization_passes_gate():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     # declarar necesidad + autorizar (firmar como humano) atado al intent canónico exacto
@@ -109,13 +109,13 @@ def test_intent_cambiado_no_reusa_authorization():
     signature, exp, nonce = _sign_como_human(k, "http", INTENT_CANON)
     GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce)
     # intent DISTINTO (otro path) => no debería pasar el gate
-    otro = dict(INTENT_CANON, path="/other")
-    r = mf.request({"tipo": "pedir_egreso", "intent": otro})
+    other = dict(INTENT_CANON, path="/other")
+    r = mf.request({"tipo": "pedir_egreso", "intent": other})
     check("intent cambiado => autorización no aplica (bloqueado)", r.get("bloqueado") is True,
           r.get("detalle", "")[:60])
 
 
-def test_mcp_rechazado():
+def test_mcp_rejected():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     r = mf.request({"tipo": "pedir_egreso", "intent": {
@@ -126,10 +126,10 @@ def test_mcp_rechazado():
 
 
 if __name__ == "__main__":
-    test_sin_authorization_blocked()
-    test_con_authorization_pasa_gate()
+    test_without_authorization_blocked()
+    test_authorization_passes_gate()
     test_authorization_consumida_no_reusable()
     test_intent_cambiado_no_reusa_authorization()
-    test_mcp_rechazado()
+    test_mcp_rejected()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

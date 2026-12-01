@@ -14,7 +14,7 @@ def _tmp():
 
 def test_basico_y_search():
     m = HCMAMemorySQLite(_tmp())
-    v = m.write("color_perro", "gris", fuente="usuario", verified=True)
+    v = m.write("color_perro", "gris", source="usuario", verified=True)
     assert v == 1, v
     assert m.current("color_perro")["value"] == "gris"
     # FTS: la memoria recuerda semánticamente
@@ -26,18 +26,18 @@ def test_basico_y_search():
     print("  ✔ básico + búsqueda FTS")
 
 
-def test_versionado_y_stale():
+def test_versioning_and_stale():
     m = HCMAMemorySQLite(_tmp())
     # input verificado
-    m.write("in_masa_kg", 100.0, unit="kg", fuente="usuario", verified=True)
+    m.write("in_masa_kg", 100.0, unit="kg", source="usuario", verified=True)
     f = m.current("in_masa_kg")
     # resultado derivado (calculadora) con linaje
-    v2 = m.write("peso_N", 981.0, unit="N", fuente="calculadora", verified=True,
+    v2 = m.write("peso_N", 981.0, unit="N", source="calculadora", verified=True,
                  derived_from={"in_masa_kg": f["version"]})
     assert m.current("peso_N")["value"] == 981.0
     assert m.current("peso_N")["derived_from"] == {"in_masa_kg": f["version"]}
     # corregir el input → el derivado debe quedar stale y perder authority
-    m.write("in_masa_kg", 120.0, unit="kg", fuente="usuario", verified=True)
+    m.write("in_masa_kg", 120.0, unit="kg", source="usuario", verified=True)
     cur = m.current("peso_N")
     assert cur is None, f"peso_N debería haber perdido autoridad, cur={cur}"
     # el derivado viejo sigue existiendo pero stale
@@ -47,10 +47,10 @@ def test_versionado_y_stale():
     print("  ✔ versionado + invalidación transitiva (stale)")
 
 
-def test_noop_y_autoridad_unica():
+def test_noop_and_unique_authority():
     m = HCMAMemorySQLite(_tmp())
-    v1 = m.write("x", 5, fuente="usuario", verified=True)
-    v2 = m.write("x", 5, fuente="usuario", verified=True)  # no-op
+    v1 = m.write("x", 5, source="usuario", verified=True)
+    v2 = m.write("x", 5, source="usuario", verified=True)  # no-op
     assert v1 == v2, (v1, v2)
     # solo una authority por key (el índice único parcial lo garantiza)
     n = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key='x' AND authority=1").fetchone()[0]
@@ -62,7 +62,7 @@ def test_noop_y_autoridad_unica():
 def test_durabilidad():
     path = _tmp()
     m = HCMAMemorySQLite(path)
-    m.write("clave_durable", "valor", fuente="usuario", verified=True)
+    m.write("clave_durable", "valor", source="usuario", verified=True)
     m.close()
     # reabrir: el hecho debe persistir
     m2 = HCMAMemorySQLite(path)
@@ -72,14 +72,14 @@ def test_durabilidad():
     print("  ✔ durabilidad (reabrir archivo)")
 
 
-def test_migration_desde_ram():
+def test_migration_from_ram():
     from prototype import HCMAMemory
     ram = HCMAMemory()
-    ram.write("color", 1, fuente="usuario", verified=True)
+    ram.write("color", 1, source="usuario", verified=True)
     f = ram.current("color")
-    ram.write("peso", 2, fuente="calculadora", verified=True, derived_from={"color": f["version"]})
+    ram.write("peso", 2, source="calculadora", verified=True, derived_from={"color": f["version"]})
     sql = HCMAMemorySQLite(_tmp())
-    sql.migrar_desde_ram(ram)
+    sql.migrate_from_ram(ram)
     assert sql.current("color")["value"] == 1
     assert sql.current("peso")["value"] == 2
     assert sql.search("color")[0]["value"] == 1
@@ -89,8 +89,8 @@ def test_migration_desde_ram():
 
 if __name__ == "__main__":
     test_basico_y_search()
-    test_versionado_y_stale()
-    test_noop_y_autoridad_unica()
+    test_versioning_and_stale()
+    test_noop_and_unique_authority()
     test_durabilidad()
-    test_migration_desde_ram()
+    test_migration_from_ram()
     print("\nTODOS LOS TESTS PASARON")

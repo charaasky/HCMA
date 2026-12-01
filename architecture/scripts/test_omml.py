@@ -80,7 +80,7 @@ def test_minimal():
     assert "error" not in r, r
     lats = [e["latex"] for e in r["ecuaciones"]]
     print("LaTeX extraídos:", lats)
-    esperados = [
+    expected_items = [
         r"\frac{a}{b}",
         r"\sqrt{x}",
         r"\sqrt[3]{y}",
@@ -91,8 +91,8 @@ def test_minimal():
         r"\int_{0}^{1} f(x)",
         r"{lim}_{x{\rightarrow}0}",
     ]
-    assert lats == esperados, f"esperado {esperados}, obtuve {lats}"
-    assert r["total_ecuaciones"] == len(esperados)
+    assert lats == expected_items, f"esperado {expected_items}, obtuve {lats}"
+    assert r["total_ecuaciones"] == len(expected_items)
     print("✅ test_minimal OK")
 
 

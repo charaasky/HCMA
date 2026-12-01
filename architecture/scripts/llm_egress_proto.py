@@ -31,7 +31,7 @@ def _recv_exact(sock, n):
     return bytes(buf)
 
 
-def enviar(sock, meta, body=b"", max_body=MAX_RESP_BODY):
+def send_frame(sock, meta, body=b"", max_body=MAX_RESP_BODY):
     if not isinstance(meta, dict):
         raise ProtoError("meta debe ser dict")
     m = json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -44,7 +44,7 @@ def enviar(sock, meta, body=b"", max_body=MAX_RESP_BODY):
         sock.sendall(body)
 
 
-def recibir(sock, max_body=MAX_REQ_BODY):
+def receive_frame(sock, max_body=MAX_REQ_BODY):
     """Devuelve (meta: dict, body: bytes). Valida longitudes antes de leer el payload."""
     mlen, blen = struct.unpack(">II", _recv_exact(sock, 8))
     if mlen == 0 or mlen > MAX_META_BYTES:

@@ -56,10 +56,10 @@ def evaluate(backend, paises):
     for p in paises:
         backend.write("poblacion", p["pop_old"])
         backend.write("densidad", p["pop_old"] / p["area"],
-                         depende_de={"poblacion": backend.version("poblacion")})
-        backend.corregir("poblacion", p["pop_new"])
+                         depends_on={"poblacion": backend.version("poblacion")})
+        backend.correct("poblacion", p["pop_new"])
         dens_new = p["pop_new"] / p["area"]
-        leido = backend.leer("densidad")
+        leido = backend.read("densidad")
         if leido is None:
             recomputar += 1          # detected invalidity (correct)
         elif abs(leido - dens_new) > 1e-9:

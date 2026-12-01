@@ -38,12 +38,12 @@ _RE_SECRETOS = [
 ]
 
 
-def nuevo_trace_id():
+def new_trace_id():
     return uuid.uuid4().hex[:16]
 
 
-def redactar(texto, maxlen=240):
-    t = str(texto or "")
+def redactar(text, maxlen=240):
+    t = str(text or "")
     for rx, rep in _RE_SECRETOS:
         t = rx.sub(rep, t)
     return t[:maxlen]
@@ -77,10 +77,10 @@ def configure(log=None, error_ledger=None):
             _CFG["error_ledger"] = error_ledger
         _EVENTS.clear()
         _CFG["loaded"] = False
-    _cargar()
+    _load()
 
 
-def _cargar():
+def _load():
     path = _CFG.get("log")
     if not path or not os.path.exists(path):
         _CFG["loaded"] = True
@@ -123,9 +123,9 @@ def register(ev):
                     f.write(json.dumps(ev, ensure_ascii=False) + "\n")
         if not ev.get("ok") and _CFG.get("error_ledger"):
             import observabilidad as OB
-            OB.registrar_error(
+            OB.register_error(
                 "llm-egress", "%s: %s" % (ev.get("error_stage"), ev.get("error") or ""),
-                contexto="trace=%s via=%s %s %s%s" % (ev.get("trace_id"), ev.get("via"),
+                context="trace=%s via=%s %s %s%s" % (ev.get("trace_id"), ev.get("via"),
                                                      ev.get("method"), ev.get("host"), ev.get("path")),
                 ledger=_CFG["error_ledger"])
     except Exception:
@@ -152,30 +152,30 @@ def snapshot(window_s=3600, last=40, now=None):
     lat_chat = [e["ms_total"] for e in win if e.get("kind") == "chat" and e.get("ok")
                 and isinstance(e.get("ms_total"), (int, float))]
 
-    def cuenta(clave, evs_):
+    def count_by(key, evs_):
         d = {}
         for e in evs_:
-            k = e.get(clave) or "—"
+            k = e.get(key) or "—"
             d[k] = d.get(k, 0) + 1
         return d
 
-    por_status = {}
+    by_status = {}
     for e in win:
         st = e.get("status")
         k = ("%dxx" % (st // 100)) if isinstance(st, int) else "sin respuesta"
-        por_status[k] = por_status.get(k, 0) + 1
+        by_status[k] = by_status.get(k, 0) + 1
 
-    grupos = {}
+    groups = {}
     for e in win:
-        g = grupos.setdefault((e.get("host") or "—", e.get("model") or "—"),
+        g = groups.setdefault((e.get("host") or "—", e.get("model") or "—"),
                               {"n": 0, "err": 0, "lat": []})
         g["n"] += 1
         g["err"] += 0 if e.get("ok") else 1
         if isinstance(e.get("ms_total"), (int, float)):
             g["lat"].append(e["ms_total"])
-    por_destino = sorted(
+    by_destination = sorted(
         ({"host": h, "model": m, "n": g["n"], "err": g["err"], "p50_ms": _pct(g["lat"], 50),
-          "p95_ms": _pct(g["lat"], 95)} for (h, m), g in grupos.items()),
+          "p95_ms": _pct(g["lat"], 95)} for (h, m), g in groups.items()),
         key=lambda x: (-x["err"], -x["n"]))[:12]
 
     # serie por minuto (últimos 60 min, relleno de huecos con 0)
@@ -199,16 +199,16 @@ def snapshot(window_s=3600, last=40, now=None):
         "ventana_s": window_s,
         "total": len(win), "ok": len(ok), "errores": len(err),
         "tasa_error_pct": round(100.0 * len(err) / len(win), 1) if win else 0.0,
-        "por_metodo": cuenta("method", win),
-        "por_via": cuenta("via", win),
-        "por_tipo": cuenta("kind", win),
-        "por_status": por_status,
-        "errores_por_etapa": cuenta("error_stage", err),
+        "por_metodo": count_by("method", win),
+        "por_via": count_by("via", win),
+        "por_tipo": count_by("kind", win),
+        "por_status": by_status,
+        "errores_por_etapa": count_by("error_stage", err),
         "latencia_ms": {"p50": _pct(lat, 50), "p95": _pct(lat, 95), "max": round(max(lat), 1) if lat else None,
                         "chat_p50": _pct(lat_chat, 50), "chat_p95": _pct(lat_chat, 95)},
         "bytes": {"out": sum(e.get("bytes_out") or 0 for e in win),
                   "in": sum(e.get("bytes_in") or 0 for e in win)},
-        "por_destino": por_destino,
+        "por_destino": by_destination,
         "serie_1m": serie,
         "ultimas": list(reversed(evs[-last:])),
         "buffer": {"n": len(evs), "max": RING},

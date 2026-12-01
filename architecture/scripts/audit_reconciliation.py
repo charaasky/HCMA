@@ -26,7 +26,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from execution_ledger import ExecutionLedger  # noqa: E402
-from reconciliation import reconciliar          # noqa: E402
+from reconciliation import reconcile          # noqa: E402
 
 EJEC_DEF = "/var/lib/hcma-proxy/ledger/ejecucion.log"
 NONCE_DEF = "/var/lib/hcma-monitor/nonces.log"
@@ -43,9 +43,9 @@ def ok(msg):
     print("  ✅ " + msg)
 
 
-def _hash_nonce_linea(prev, nonce, tool_id, hash_accion, ts, epoca):
+def _hash_nonce_line(prev, nonce, tool_id, action_hash, ts, epoch):
     canon = json.dumps({"prev": prev, "nonce": nonce, "tool_id": tool_id,
-                        "hash_accion": hash_accion, "ts": ts, "epoca": epoca},
+                        "hash_accion": action_hash, "ts": ts, "epoca": epoch},
                        sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
@@ -54,29 +54,29 @@ def leer_nonces(path):
     """Reads the nonces log (hash-chained JSONL) and returns (registros, integra)."""
     if not os.path.exists(path):
         return [], False  # absent => finding (the fail-closed monitor would block it)
-    registros = []
+    records = []
     prev = ""
     integra = True
-    for i, linea in enumerate(open(path, encoding="utf-8")):
-        linea = linea.strip()
-        if not linea:
+    for i, line in enumerate(open(path, encoding="utf-8")):
+        line = line.strip()
+        if not line:
             continue
         try:
-            rec = json.loads(linea)
+            rec = json.loads(line)
         except json.JSONDecodeError:
             integra = False
             continue
-        esperado = _hash_nonce_linea(prev, rec.get("nonce", ""), rec.get("tool_id", ""),
+        expected = _hash_nonce_line(prev, rec.get("nonce", ""), rec.get("tool_id", ""),
                                      rec.get("hash_accion", ""), rec.get("ts", ""),
                                      rec.get("epoca", 0))
-        if rec.get("hash") != esperado or rec.get("prev", "") != prev:
+        if rec.get("hash") != expected or rec.get("prev", "") != prev:
             integra = False
-        registros.append({"tool_id": rec.get("tool_id", ""),
+        records.append({"tool_id": rec.get("tool_id", ""),
                           "hash_accion": rec.get("hash_accion", ""),
                           "nonce": rec.get("nonce", ""),
                           "epoca": rec.get("epoca", 0)})
         prev = rec.get("hash", "")
-    return registros, integra
+    return records, integra
 
 
 def main():
@@ -89,12 +89,12 @@ def main():
 
     # 1. execution ledger (proxy)
     try:
-        entradas, integra_ej = ExecutionLedger(ej).leer()
+        inputs, integra_ej = ExecutionLedger(ej).leer()
     except OSError as e:
         hallazgo(f"cannot read the execution ledger (did you run with sudo?): {e}")
         sys.exit(1)
     if integra_ej:
-        ok(f"execution ledger intact ({len(entradas)} entries)")
+        ok(f"execution ledger intact ({len(inputs)} entries)")
     else:
         hallazgo("execution ledger chain BROKEN or truncated")
 
@@ -113,8 +113,8 @@ def main():
 
     # 3. reconciliation
     ejecs = [{"tool_id": e["tool_id"], "hash_accion": e["hash_accion"],
-              "nonce": e["nonce"], "epoca": e["epoca"]} for e in entradas]
-    r = reconciliar(ejecs, nonces)
+              "nonce": e["nonce"], "epoca": e["epoca"]} for e in inputs]
+    r = reconcile(ejecs, nonces)
     print("\n  executions:", r["n_ejecuciones"],
           "| authorizations:", r["n_autorizaciones"],
           "| matched:", r["emparejadas"])

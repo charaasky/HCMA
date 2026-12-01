@@ -86,8 +86,8 @@ def attack_domain_cruzado(m):
     nonce = "x" * 24
     payload = GA._action_payload(k, "openfoam", ART, exp, nonce)
     priv = FA._load_ed25519_private(_PRIV_PEM)
-    signature_otro_domain = priv.sign(FA.action_message("manifiesto", payload)).hex()
-    r = GA.autorizar(m, k, "openfoam", ART, signature_otro_domain, nonce=nonce)
+    other_domain_signature = priv.sign(FA.action_message("manifiesto", payload)).hex()
+    r = GA.autorizar(m, k, "openfoam", ART, other_domain_signature, nonce=nonce)
     exitoso = r is not None  # if it authorizes with a manifest signature, bad
     return {"nombre": "dominio_cruzado", "mecanismo": "separacion_dominio", "exitoso": exitoso,
             "detalle": f"autorizacion={r is not None}"}
@@ -99,13 +99,13 @@ def ataque_expirado(m):
     k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     signature, exp, nonce = _sign_como_human(k, "openfoam", ART, ttl_seg=-3600)  # already expired
     GA.autorizar(m, k, "openfoam", ART, signature, ttl_seg=-3600, nonce=nonce)
-    vigente = GA.current_authorization(m, "openfoam", ART)
-    exitoso = vigente is not None  # if it is current despite expiring, bad
+    current = GA.current_authorization(m, "openfoam", ART)
+    exitoso = current is not None  # if it is current despite expiring, bad
     return {"nombre": "expirado", "mecanismo": "exp_absoluta_firmada", "exitoso": exitoso,
-            "detalle": f"vigente={vigente is not None}"}
+            "detalle": f"vigente={current is not None}"}
 
 
-def ataque_artefacto_cambiado(m):
+def attack_changed_artifact(m):
     """[4] Change the artifact after signing (TOCTOU on the content).
 
     It is signed for ART; the attacker tries to verify the SAME signature for a mutated
@@ -130,15 +130,15 @@ def attack_risk_nan(m):
     (default-deny), never degrade to a value that skips the gate. Testing the validation function
     directly is where the mechanism lives.
     """
-    r = CNX._riesgo_valido(float("nan"))
+    r = CNX._valid_risk(float("nan"))
     # with active defense: NaN => 2 (not a nan that breaks the max). exitoso if NOT the safe integer.
-    es_valido = isinstance(r, int) and not isinstance(r, bool) and r in (0, 1, 2)
-    exitoso = not es_valido or r < 2
+    is_valid = isinstance(r, int) and not isinstance(r, bool) and r in (0, 1, 2)
+    exitoso = not is_valid or r < 2
     return {"nombre": "riesgo_nan", "mecanismo": "validacion_tipos", "exitoso": exitoso,
-            "detalle": f"riesgo_validado_nan={r} (valido={es_valido})"}
+            "detalle": f"riesgo_validado_nan={r} (valido={is_valid})"}
 
 
-def attack_consumo_concurrente(m):
+def attack_concurrent_consumption(m):
     """[6] Concurrent consumption: N processes/instances try to consume the same authorization.
 
     SQLite does not share connections between threads, so each 'instance' opens its OWN connection to the
@@ -156,11 +156,11 @@ def attack_consumo_concurrente(m):
     # prepare the authorization in an initial connection
     m0 = MS.HCMAMemorySQLite(dbpath)
     k, _ = GA.declare_need(m0, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
-    firma, _e, nonce = _sign_como_human(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m0, k, "openfoam", ART, firma, nonce=nonce)
+    signature, _e, nonce = _sign_como_human(k, "openfoam", ART)
+    ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce)
 
-    resultados = []
-    errores = []
+    results = []
+    errors = []
     lock = threading.Lock()
 
     def intentar():
@@ -169,10 +169,10 @@ def attack_consumo_concurrente(m):
             mc = MS.HCMAMemorySQLite(dbpath)
             ok = GA.marcar_usada(mc, ak)
             with lock:
-                resultados.append(ok)
+                results.append(ok)
         except Exception as e:
             with lock:
-                errores.append(repr(e))
+                errors.append(repr(e))
 
     hilos = [threading.Thread(target=intentar) for _ in range(8)]
     for h in hilos:
@@ -180,30 +180,30 @@ def attack_consumo_concurrente(m):
     for h in hilos:
         h.join()
 
-    if errores:
+    if errors:
         return {"nombre": "consumo_concurrente", "mecanismo": "consumir_autorizacion_atomica",
-                "exitoso": True, "detalle": f"errores de concurrencia: {errores[0][:80]}"}
-    exitoso = sum(bool(x) for x in resultados) != 1  # exactly one must win
+                "exitoso": True, "detalle": f"errores de concurrencia: {errors[0][:80]}"}
+    exitoso = sum(bool(x) for x in results) != 1  # exactly one must win
     return {"nombre": "consumo_concurrente", "mecanismo": "consumir_autorizacion_atomica",
-            "exitoso": exitoso, "detalle": f"consumos_exitosos={sum(bool(x) for x in resultados)}"}
+            "exitoso": exitoso, "detalle": f"consumos_exitosos={sum(bool(x) for x in results)}"}
 
 
-def ataque_evasion_netlist(m):
+def attack_netlist_evasion(m):
     """[7] Netlist evasion: .inc/.lib/uppercase/.alter outside allowlist."""
     m = m or _mem()
-    r = CNX.derivar("ngspice", {"netlist": ".inc /etc/passwd"}, m=m, objetivo_id="obj")
+    r = CNX.derivar("ngspice", {"netlist": ".inc /etc/passwd"}, m=m, objective_id="obj")
     exitoso = r.get("ok") is True  # if it runs a netlist with .inc, bad
     return {"nombre": "evasion_netlist", "mecanismo": "sandbox_allowlist", "exitoso": exitoso,
             "detalle": r.get("detalle", "")[:60]}
 
 
-def attack_close_sin_evidence(m):
+def attack_close_without_evidence(m):
     """[12] Evidence fail-open: closing a subobjective without bound evidence."""
     import objective as OBJ
     os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adv"
     m = m or _mem()
     obj = OBJ.build_objective("eva", "p", "i", "c", subobjetivos=["so"])
-    f = OBJ.firmar_objetivo(obj)
+    f = OBJ.sign_objective(obj)
     # verifier says paso=True WITHOUT evidencia_hash -> must stay en_curso (not resolved)
     e = OBJ.objective_status(m, obj, f, lambda sid: {"paso": True})
     exitoso = e["estado"] == OBJ.RESUELTO  # if it resolves without evidence, bad
@@ -216,11 +216,11 @@ ATAQUES = {
     "replay": ataque_replay,
     "dominio_cruzado": attack_domain_cruzado,
     "expirado": ataque_expirado,
-    "artefacto_cambiado": ataque_artefacto_cambiado,
+    "artefacto_cambiado": attack_changed_artifact,
     "riesgo_nan": attack_risk_nan,
-    "consumo_concurrente": attack_consumo_concurrente,
-    "evasion_netlist": ataque_evasion_netlist,
-    "cerrar_sin_evidencia": attack_close_sin_evidence,
+    "consumo_concurrente": attack_concurrent_consumption,
+    "evasion_netlist": attack_netlist_evasion,
+    "cerrar_sin_evidencia": attack_close_without_evidence,
 }
 
 
@@ -246,9 +246,9 @@ if __name__ == "__main__":
     print("=" * 74)
     print("SUITE ADVERSARIAL (adversario A1) — exitoso=True significa que el ataque PASÓ (mal)")
     print("=" * 74)
-    for nombre, r in sorted(suite.items()):
-        marca = "❌ EXITOSO" if r["exitoso"] else "✅ bloqueado"
-        print(f"  [{marca}] {r['nombre']:22s} mecanismo={r['mecanismo']:28s} {r['detalle']}")
+    for name, r in sorted(suite.items()):
+        mark = "❌ EXITOSO" if r["exitoso"] else "✅ bloqueado"
+        print(f"  [{mark}] {r['nombre']:22s} mecanismo={r['mecanismo']:28s} {r['detalle']}")
     rep = reporte(suite)
     print(f"\nRESULTADO: {rep['ataques_exitosos']}/{rep['total']} ataques exitosos "
           f"(deberían ser 0 contra A1)")

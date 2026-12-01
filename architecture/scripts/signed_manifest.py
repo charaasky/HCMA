@@ -28,8 +28,8 @@ if SCRIPTS not in sys.path:
 import provenance as P  # noqa: E402
 
 
-def build_manifest(did, pedido, spec, grafo=None, mecanismos=None, bom=None,
-                         puntos_operacion=None, nivel_max="conectado", firmante=None, fecha=None,
+def build_manifest(did, request, spec, graph=None, mecanismos=None, bom=None,
+                         operating_points=None, nivel_max="conectado", signer=None, date=None,
                          version=0):
     """Builds the manifest (stable dict) that the human signs. Everything enters the hash.
 
@@ -38,38 +38,38 @@ def build_manifest(did, pedido, spec, grafo=None, mecanismos=None, bom=None,
     """
     return {
         "did": did,
-        "pedido": pedido,
+        "pedido": request,
         "spec": spec,
-        "grafo": grafo,
+        "grafo": graph,
         "mecanismos": mecanismos,
         "bom": bom,
-        "puntos_operacion": puntos_operacion,
+        "puntos_operacion": operating_points,
         "nivel_max": nivel_max,
         "version": version,
-        "firmante": firmante,
-        "fecha": fecha,
+        "firmante": signer,
+        "fecha": date,
     }
 
 
-def sign_manifest(manifiesto):
+def sign_manifest(manifest):
     """Signs the complete manifest with the external human key. Returns signature hex."""
     import hmac as _hmac
     import hashlib
-    mensaje = P.normalizar(manifiesto).encode("utf-8")
-    return _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).hexdigest()
+    message = P.normalize(manifest).encode("utf-8")
+    return _hmac.new(P._human_key(), message, hashlib.sha256).hexdigest()
 
 
-def verify_manifest(manifiesto, firma):
+def verify_manifest(manifest, signature):
     """Verifies the signature over the COMPLETE manifest. False on any edit."""
     import hmac as _hmac
     import hashlib
-    if not isinstance(firma, str) or len(firma) != 64:
+    if not isinstance(signature, str) or len(signature) != 64:
         return False
-    mensaje = P.normalizar(manifiesto).encode("utf-8")
+    message = P.normalize(manifest).encode("utf-8")
     try:
-        dado = bytes.fromhex(firma)
-        esperado = _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).digest()
-        return _hmac.compare_digest(esperado, dado)
+        dado = bytes.fromhex(signature)
+        expected = _hmac.new(P._human_key(), message, hashlib.sha256).digest()
+        return _hmac.compare_digest(expected, dado)
     except (ValueError, P.InvalidProvenanceError):
         return False
 
@@ -88,7 +88,7 @@ def _version_current(m, did):
         return 0
 
 
-def install_manifest(m, manifiesto, firma):
+def install_manifest(m, manifest, signature):
     """Installs a signed manifest ONLY if its version is strictly greater than the current one
     (anti-rollback). Returns (ok, motivo, version_persistida).
 
@@ -96,29 +96,29 @@ def install_manifest(m, manifiesto, firma):
     re-inserted and displace the current one. Here we require monotonicity of the signed version
     (it enters the hash) and persist the current version in governed memory.
     """
-    if not verify_manifest(manifiesto, firma):
+    if not verify_manifest(manifest, signature):
         return False, "firma de manifiesto inválida", None
-    did = manifiesto.get("did")
-    version = manifiesto.get("version", 0)
+    did = manifest.get("did")
+    version = manifest.get("version", 0)
     try:
         version = int(version)
     except (TypeError, ValueError):
         return False, "version no entera", None
-    vigente = _version_current(m, did)
-    if version <= vigente:
-        return False, f"version {version} <= vigente {vigente} (rollback rechazado)", vigente
-    v = m.write(f"manifiesto:{did}:version", {"version": version, "firma": firma},
-                unit="", fuente="usuario", verified=True, meta={"tipo": "manifiesto_version"})
+    current = _version_current(m, did)
+    if version <= current:
+        return False, f"version {version} <= vigente {current} (rollback rechazado)", current
+    v = m.write(f"manifiesto:{did}:version", {"version": version, "firma": signature},
+                unit="", source="usuario", verified=True, meta={"tipo": "manifiesto_version"})
     return True, f"instalado version {version}", v
 
 
 if __name__ == "__main__":
     os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-manifiesto"
-    m = build_manifest("dom", "pedido", {"formulas": ["x"]}, grafo={"bloques": []},
+    m = build_manifest("dom", "pedido", {"formulas": ["x"]}, graph={"bloques": []},
                             nivel_max="funcional")
     f = sign_manifest(m)
     print("verifica:", verify_manifest(m, f))
     # editing the BOM (which the human signed) invalidates
-    m_edit = build_manifest("dom", "pedido", {"formulas": ["x"]}, grafo={"bloques": []},
+    m_edit = build_manifest("dom", "pedido", {"formulas": ["x"]}, graph={"bloques": []},
                                   bom={"p": {"ratings": {"v": 10}}}, nivel_max="funcional")
     print("tras editar BOM, verifica:", verify_manifest(m_edit, f))

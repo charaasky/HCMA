@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 import fitz  # pymupdf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prototype import busqueda_web, call_llm, parse_json, MODEL
+from prototype import web_search, call_llm, parse_json, MODEL
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -33,7 +33,7 @@ SYS_EXTRACTOR = (
 
 
 def descubrir(query):
-    r = busqueda_web(query)
+    r = web_search(query)
     urls = [f["url"] for f in r.get("fuentes", [])]
     return urls, r.get("hechos", {})
 
@@ -41,7 +41,7 @@ def descubrir(query):
 MAX_PDF_BYTES = 50 * 1024 * 1024  # 50 MB cap
 
 
-def _host_privado(url):
+def _host_private(url):
     """True if the host resolves to private/loopback/link-local/reserved IP (E6: SSRF)."""
     host = urlparse(url).hostname
     if not host:
@@ -54,12 +54,12 @@ def _host_privado(url):
             or ip.is_reserved or ip.is_multicast or ip.is_unspecified)
 
 
-def fetch_pdf(url, destino):
+def fetch_pdf(url, destination):
     """Downloads a PDF with security restrictions: only http/https, non-private host, size cap
     and %PDF- magic bytes verification before writing (E1/E6)."""
     if urlparse(url).scheme not in ("http", "https"):
         raise ValueError(f"esquema no permitido: {urlparse(url).scheme}")
-    if _host_privado(url):
+    if _host_private(url):
         raise ValueError("host privado/reservado no permitido (SSRF)")
     req = Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
     with urlopen(req, timeout=120) as resp:
@@ -71,47 +71,47 @@ def fetch_pdf(url, destino):
         raise ValueError("PDF demasiado grande")
     if not data.startswith(b"%PDF-"):
         raise ValueError("no es un PDF (magic bytes)")
-    with open(destino, "wb") as f:
+    with open(destination, "wb") as f:
         f.write(data)
-    return destino
+    return destination
 
 
 def parse_pdf(path):
     doc = fitz.open(path)
-    text, tablas = [], []
+    text, tables = [], []
     for page in doc:
         text.append(page.get_text())
         for t in page.find_tables():
-            tablas.append(t.extract())
+            tables.append(t.extract())
     return {"paginas": doc.page_count, "texto": "\n".join(text),
-            "tablas": tablas, "n_tablas": len(tablas)}
+            "tablas": tables, "n_tablas": len(tables)}
 
 
-def detectar_ecuaciones(texto):
+def detectar_ecuaciones(text):
     """Cheap heuristic: count lines with typical formula signs."""
-    lineas = [l for l in texto.splitlines() if re.search(r"[=×÷√∑∫±·]|[α-ωΑ-Ω]|/(?![/])", l)]
-    return len(lineas)
+    lines = [l for l in text.splitlines() if re.search(r"[=×÷√∑∫±·]|[α-ωΑ-Ω]|/(?![/])", l)]
+    return len(lines)
 
 
-def extraer(fragmento):
-    return parse_json(call_llm(f"Fragmento:\n\n{fragmento}", MODEL, system=SYS_EXTRACTOR))
+def extract(fragment):
+    return parse_json(call_llm(f"Fragmento:\n\n{fragment}", MODEL, system=SYS_EXTRACTOR))
 
 
 def main():
     query = os.environ.get("INGESTA_QUERY",
                            "tesis de ingeniería civil cálculo de vigas de acero filetype:pdf")
     print(f"1) Descubriendo: {query}")
-    urls, hechos = descubrir(query)
+    urls, facts = descubrir(query)
     print(f"   URLs encontradas: {len(urls)}")
     for u in urls[:5]:
         print(f"     - {u}")
 
-    destino = os.path.join(HERE, "documento_ingenieria.pdf")
+    destination = os.path.join(HERE, "documento_ingenieria.pdf")
     ok = False
     for u in urls:
         try:
-            fetch_pdf(u, destino)
-            with open(destino, "rb") as f:
+            fetch_pdf(u, destination)
+            with open(destination, "rb") as f:
                 head = f.read(5)
             if head == b"%PDF-":
                 print(f"2) PDF descargado: {u}")
@@ -125,7 +125,7 @@ def main():
         return
 
     print("3) Parseando...")
-    p = parse_pdf(destino)
+    p = parse_pdf(destination)
     n_eq = detectar_ecuaciones(p["texto"])
     print(f"   Páginas: {p['paginas']} | tablas detectadas: {p['n_tablas']} | "
           f"chars de texto: {len(p['texto'])} | líneas con signos de ecuación: {n_eq}")
@@ -135,7 +135,7 @@ def main():
 
     print("4) Extracción estructurada (fragmento 6000 chars)...")
     frag = p["texto"][:6000]
-    out = extraer(frag)
+    out = extract(frag)
     print(json.dumps(out, ensure_ascii=False, indent=2)[:3500])
 
 

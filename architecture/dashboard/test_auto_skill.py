@@ -11,7 +11,7 @@ Además, P0-3: una consulta NO latina con modelo de embeddings solo-inglés NO a
 (abstenerse para no fragmentar; se marca sin_multilingue).
 
 Se valida:
-  1) juez_auto_skill parsea JSON decision=new; fail-closed ante no-JSON.
+  1) auto_skill_judge parsea JSON decision=new; fail-closed ante no-JSON.
   2) decision=new -> skill_creada_auto + persistencia unverified (spec dict intacta).
   3) decision=reuse -> skill_reuse, NO crea skill.
   4) decision=ninguna -> advisory normal, NO crea skill.
@@ -53,19 +53,19 @@ def _mock_openai_text(text):
 def main():
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)
-    fachada = MF.MonitorFacade(m)
+    facade = MF.MonitorFacade(m)
     MC.MEMORY_DB = db
     LG._conn = lambda: ("https://openrouter.ai/api/v1", "test-key", "openrouter")
     LG._forward_anthropic = lambda *a, **k: {"content": [{"type": "text", "text": "RESPUESTA_LLM"}], "usage": {}}
     LG._forward_google = lambda *a, **k: {"candidates": [{"content": {"parts": [{"text": "RESPUESTA_LLM"}]}}], "usageMetadata": {}}
-    LG._write_monitor = lambda op: fachada.request(op)
+    LG._write_monitor = lambda op: facade.request(op)
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     def n_skills():
         return m.conn.execute("SELECT COUNT(*) FROM facts WHERE key LIKE 'skill:%'").fetchone()[0]
@@ -74,19 +74,19 @@ def main():
     LG._forward_openai = _mock_openai_json({
         "decision": "new", "nombre": "control_tv", "descripcion": "Diseñar un control remoto de TV",
         "inputs": [], "formulas": []})
-    d = LG.juez_auto_skill("diseñame un control de tv", "test-model",
+    d = LG.auto_skill_judge("diseñame un control de tv", "test-model",
                            "https://openrouter.ai/api/v1", "k", "openrouter", candidatos=["luminaria_led"])
     check("juez parsea decision=new", isinstance(d, dict) and d.get("decision") == "new"
           and d.get("nombre") == "control_tv", f"d={d}")
 
     # 2) juez: fail-closed ante no-JSON
     LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")
-    d2 = LG.juez_auto_skill("diseñame un control de tv", "test-model",
+    d2 = LG.auto_skill_judge("diseñame un control de tv", "test-model",
                             "https://openrouter.ai/api/v1", "k", "openrouter")
     check("juez fail-closed ante no-JSON", d2 == {}, f"d2={d2}")
 
     # 3) decision=new -> skill_creada_auto + persistencia
-    LG.juez_auto_skill = lambda *a, **k: {
+    LG.auto_skill_judge = lambda *a, **k: {
         "decision": "new", "nombre": "control_tv", "descripcion": "Diseñar un control remoto de TV",
         "inputs": [], "formulas": []}
     LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")
@@ -108,7 +108,7 @@ def main():
     total = n_skills()
 
     # 4) decision=reuse -> skill_reuse, NO crea skill
-    LG.juez_auto_skill = lambda *a, **k: {"decision": "reuse", "id_reuse": "control_tv"}
+    LG.auto_skill_judge = lambda *a, **k: {"decision": "reuse", "id_reuse": "control_tv"}
     LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")
     r4 = LG.chat_completions({"model": "test-model",
                               "messages": [{"role": "user", "content": "diseñame una lapicera"}],
@@ -119,7 +119,7 @@ def main():
           f"proc={r4.get('procedencia')} skills={n_skills()}")
 
     # 5) decision=ninguna -> advisory, NO crea skill
-    LG.juez_auto_skill = lambda *a, **k: {"decision": "ninguna"}
+    LG.auto_skill_judge = lambda *a, **k: {"decision": "ninguna"}
     LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")
     r5 = LG.chat_completions({"model": "test-model",
                               "messages": [{"role": "user", "content": "que es la entropia"}],
@@ -129,7 +129,7 @@ def main():
           f"proc={r5.get('procedencia')} skills={n_skills()}")
 
     # 6) P0-3: no-latino + modelo solo-inglés -> sin_multilingue, NO auto-crea
-    LG.juez_auto_skill = lambda *a, **k: {"decision": "new", "nombre": "x", "descripcion": "x",
+    LG.auto_skill_judge = lambda *a, **k: {"decision": "new", "nombre": "x", "descripcion": "x",
                                           "inputs": [], "formulas": []}
     LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")
     r6 = LG.chat_completions({"model": "test-model",

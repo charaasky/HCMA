@@ -4,7 +4,7 @@
 """test_signer_uid_guard.py — P0 de Fable: la frontera UID rota NEGA la operación (fail-closed).
 
 QUÉ LO FALSARÍA:
-  - Si `exigir_frontera_uid()` NO abortara cuando el UID actual puede leer la privada del firmante.
+  - Si `require_uid_boundary()` NO abortara cuando el UID actual puede leer la privada del firmante.
   - Si abortara INCLUSO cuando la privada es inaccesible (frontera bien puesta) en producción.
   - Si en modo test se rompiera (debe permitir la evaluación sin frontera real).
 """
@@ -54,7 +54,7 @@ FU._DIR_TEST_OVERRIDE = ""  # sin override de test -> verifica de verdad
 FU.SIGNER_USER = "hcma-signer-inexistente"
 
 try:
-    FU.exigir_frontera_uid()
+    FU.require_uid_boundary()
     check("1a. frontera rota => exigir_frontera_uid ABORTA", False, "no abortó")
 except RuntimeError:
     check("1a. frontera rota => exigir_frontera_uid ABORTA", True)
@@ -63,15 +63,15 @@ print("\n[2] con HCMA_SIGNER_TEST_DIR, exigir_frontera_uid NO aborta (test con c
 FU._DIR_TEST_OVERRIDE = tmp
 FU.SIGNER_HOME = "/var/lib/hcma-signer"  # restaurar (el override de test la ignora)
 try:
-    r = FU.exigir_frontera_uid()
+    r = FU.require_uid_boundary()
     check("2a. con SIGNER_TEST_DIR => pasa (True)", r is True, r)
 except RuntimeError:
     check("2a. con SIGNER_TEST_DIR => pasa (True)", False, "abortó")
 
 print("\n[3] verificar_frontera_uid detecta la frontera rota (legible)")
 FU._DIR_TEST_OVERRIDE = ""  # quitar el override de test
-ok, motivo = FU.verificar_frontera_uid()
-check("3a. verificar detecta 'PUEDE leer la privada'", ok is False and "PUEDE" in motivo, motivo)
+ok, reason = FU.verify_uid_boundary()
+check("3a. verificar detecta 'PUEDE leer la privada'", ok is False and "PUEDE" in reason, reason)
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

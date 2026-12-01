@@ -30,7 +30,7 @@ if SCRIPTS not in sys.path:
 
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skill_lib  # noqa: E402
-import component_selector as selector_componentes  # noqa: E402
+import component_selector  # noqa: E402
 
 SKILL_ID = "selector_capacitor"
 DB_PROD = "/var/lib/hcma-monitor/store/memoria.db"
@@ -71,12 +71,12 @@ def calcular(inputs):
 
 def register(db_path, create_schema=False):
     m = HCMAMemorySQLite(db_path, create_schema=create_schema)
-    v_spec = skill_lib.register_spec(m, SKILL_ID, selector_componentes.SPEC_SELECTOR,
-                                      fuente="ingeniero")
+    v_spec = skill_lib.register_spec(m, SKILL_ID, component_selector.SPEC_SELECTOR,
+                                      source="ingeniero")
     v_impl, h = skill_lib.proponer_impl(m, SKILL_ID, CODE_SELECTOR)
     res = skill_lib.evaluate(m, SKILL_ID, v_impl)
-    grado = skill_lib.grado_skill(m, SKILL_ID, h)
-    return v_spec, v_impl, h, res, grado
+    grade = skill_lib.skill_grade(m, SKILL_ID, h)
+    return v_spec, v_impl, h, res, grade
 
 
 def main():
@@ -92,11 +92,11 @@ def main():
     else:
         db = a.db
 
-    v_spec, v_impl, h, res, grado = register(db, create_schema=a.dry_run)
+    v_spec, v_impl, h, res, grade = register(db, create_schema=a.dry_run)
     print(f"spec  v{v_spec}")
     print(f"impl  v{v_impl}  hash={h}")
     print(f"eval  todos_ok={res.get('todos_ok')}")
-    print(f"grado {grado}")
+    print(f"grado {grade}")
 
     if a.dry_run:
         os.unlink(db)

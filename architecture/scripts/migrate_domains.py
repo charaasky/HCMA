@@ -92,9 +92,9 @@ SPEC_BARRA = {
 }
 
 
-def migrar_bar(m):
+def migrate_bar(m):
     """One-shot: register spec + propose impl + evaluate. Returns the evaluation result."""
-    skill_lib.register_spec(m, "barra_dominadas", SPEC_BARRA, fuente="ingeniero")
+    skill_lib.register_spec(m, "barra_dominadas", SPEC_BARRA, source="ingeniero")
     v_impl, h = skill_lib.proponer_impl(m, "barra_dominadas", CODE_BAR)
     res = skill_lib.evaluate(m, "barra_dominadas", v_impl)
     return res, h
@@ -145,9 +145,9 @@ SPEC_MOTOR = {
 }
 
 
-def migrar_motor(m):
+def migrate_motor(m):
     """One-shot: register spec + propose impl + evaluate for motor_electrico."""
-    skill_lib.register_spec(m, "motor_electrico", SPEC_MOTOR, fuente="ingeniero")
+    skill_lib.register_spec(m, "motor_electrico", SPEC_MOTOR, source="ingeniero")
     v_impl, h = skill_lib.proponer_impl(m, "motor_electrico", CODE_MOTOR)
     res = skill_lib.evaluate(m, "motor_electrico", v_impl)
     return res, h
@@ -223,9 +223,9 @@ SPEC_BOBINA = {
 }
 
 
-def migrar_bobinado(m):
+def migrate_winding(m):
     """One-shot: register spec + propose impl + evaluate for motor_bobinado."""
-    skill_lib.register_spec(m, "motor_bobinado", SPEC_BOBINA, fuente="ingeniero")
+    skill_lib.register_spec(m, "motor_bobinado", SPEC_BOBINA, source="ingeniero")
     v_impl, h = skill_lib.proponer_impl(m, "motor_bobinado", CODE_COIL)
     res = skill_lib.evaluate(m, "motor_bobinado", v_impl)
     return res, h
@@ -242,7 +242,7 @@ if __name__ == "__main__":
     else:
         m = HCMAMemorySQLite(db)
 
-    def reportar(nombre, skill_id, res, h):
+    def reportar(name, skill_id, res, h):
         print("=" * 60)
         print(f"Migración de '{skill_id}' a skill_lib")
         print("=" * 60)
@@ -258,13 +258,13 @@ if __name__ == "__main__":
             print(f"    spec_hash  : {ok['value']['spec_hash'][:16]}...")
             print(f"    derived_from #tests: {len(ok['derived_from'])}")
 
-    res, h = migrar_bar(m)
+    res, h = migrate_bar(m)
     reportar("barra_dominadas", "barra_dominadas", res, h)
 
-    res2, h2 = migrar_motor(m)
+    res2, h2 = migrate_motor(m)
     reportar("motor_electrico", "motor_electrico", res2, h2)
 
-    res3, h3 = migrar_bobinado(m)
+    res3, h3 = migrate_winding(m)
     reportar("motor_bobinado", "motor_bobinado", res3, h3)
 
     print("=" * 60)

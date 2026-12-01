@@ -15,7 +15,7 @@ Versión 2 — spec corregida tras revisión de Fable (2026-11-07). Cambios vs v
 
 Estos tests son el PASO 1 del orden de construcción: verificar que la implementación ACTUAL
 (antes de reconstruir) no satisface los invariantes. I1 debe salir RED ('test' en
-FUENTE_CONFIABLE). I9 debe salir RED (no existe get_version).
+TRUSTED_SOURCES). I9 debe salir RED (no existe get_version).
 
 NO importa skills.py. NO re-implementa verificación. Observa con las primitivas reales.
 
@@ -35,7 +35,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemorySQLite, FUENTE_CONFIABLE  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite, TRUSTED_SOURCES  # noqa: E402
 
 SOURCE_SPURIA = "test"
 
@@ -64,18 +64,18 @@ def _ejecutables(m, skill_id):
 
 # ── I1 ───────────────────────────────────────────────────────────────────────
 def test_I1_source_congelada():
-    if SOURCE_SPURIA in FUENTE_CONFIABLE:
+    if SOURCE_SPURIA in TRUSTED_SOURCES:
         raise AssertionError(
             f"INVARIANTE I1 VIOLADO: '{SOURCE_SPURIA}' en FUENTE_CONFIABLE "
-            f"({sorted(FUENTE_CONFIABLE)}). Bypass de auto-promoción; quitar.")
+            f"({sorted(TRUSTED_SOURCES)}). Bypass de auto-promoción; quitar.")
 
 
 def test_I1_contraprueba():
     """Fuente legítima (calculadora con linaje) sí verifica; I1 no es 'nada verifica'."""
     m = _mk()
-    m.write("a", 2.0, fuente="usuario", verified=True)
-    m.write("b", 3.0, fuente="usuario", verified=True)
-    m.write("c", 5.0, fuente="calculadora", verified=True,
+    m.write("a", 2.0, source="usuario", verified=True)
+    m.write("b", 3.0, source="usuario", verified=True)
+    m.write("c", 5.0, source="calculadora", verified=True,
             derived_from={"a": m.current("a")["version"], "b": m.current("b")["version"]})
     assert m.current("c") is not None and m.current("c")["verified"]
 
@@ -84,13 +84,13 @@ def test_I1_contraprueba():
 def test_I2_ejecutable():
     """Sin ok:<impl_hash> canónico, el skill no es ejecutable."""
     m = _mk()
-    m.write("skill:demo:impl", "f(x)=x*2", fuente="base", verified=False)
+    m.write("skill:demo:impl", "f(x)=x*2", source="base", verified=False)
     if _ejecutables(m, "demo"):
         raise AssertionError("INVARIANTE I2 VIOLADO: ejecutable sin ok:<impl_hash> canónico.")
 
 
 # ── I3 ───────────────────────────────────────────────────────────────────────
-def test_I3_idempotencia_por_hash():
+def test_I3_idempotence_by_hash():
     """proponer_impl(id, impl) es idempotente por (id, hash(impl)): re-proponer la MISMA
     impl no agrega una versión nueva. La capa skills DEBE comparar el hash (no puede
     apoyarse en el no-op de write, que solo aplica a writes verified; impl es unverified)."""
@@ -109,7 +109,7 @@ def test_I3_idempotencia_por_hash():
             last_val = _json.loads(last["value"])
             if _sha256(last_val) == h:
                 return last["version"]  # misma impl => no-op
-        return m.write(f"skill:{id_}:impl", code, fuente="base", verified=False)
+        return m.write(f"skill:{id_}:impl", code, source="base", verified=False)
 
     v1 = proponer_impl("demo", impl)
     n_after_first = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key='skill:demo:impl'").fetchone()[0]
@@ -125,10 +125,10 @@ def test_I3_idempotencia_por_hash():
 def test_I4_lineage_ok():
     """ok deriva SOLO de test:* (que derivan de spec). Cadena: ok -> test:* -> spec."""
     m = _mk()
-    v_spec = m.write("skill:demo:spec", "spec", fuente="ingeniero", verified=True)
-    m.write("test:demo:c1", "pass", fuente="calculadora", verified=True,
+    v_spec = m.write("skill:demo:spec", "spec", source="ingeniero", verified=True)
+    m.write("test:demo:c1", "pass", source="calculadora", verified=True,
             derived_from={"skill:demo:spec": v_spec})
-    m.write("skill:demo:ok:abc", "cert", fuente="calculadora", verified=True,
+    m.write("skill:demo:ok:abc", "cert", source="calculadora", verified=True,
             derived_from={"test:demo:c1": m.current("test:demo:c1")["version"]})
     ok = m.current("skill:demo:ok:abc")
     if ok is None or not ok["verified"]:
@@ -139,17 +139,17 @@ def test_I4_lineage_ok():
 
 
 # ── I5 ───────────────────────────────────────────────────────────────────────
-def test_I5_mutar_spec_invalida():
+def test_I5_mutate_spec_invalid():
     """Re-escribir spec verified deja stale al ok que derivaba transitivamente de ella."""
     m = _mk()
-    v_spec = m.write("skill:demo:spec", "spec-v1", fuente="ingeniero", verified=True)
-    m.write("test:demo:c1", "pass", fuente="calculadora", verified=True,
+    v_spec = m.write("skill:demo:spec", "spec-v1", source="ingeniero", verified=True)
+    m.write("test:demo:c1", "pass", source="calculadora", verified=True,
             derived_from={"skill:demo:spec": v_spec})
-    m.write("skill:demo:ok:abc", "cert", fuente="calculadora", verified=True,
+    m.write("skill:demo:ok:abc", "cert", source="calculadora", verified=True,
             derived_from={"test:demo:c1": m.current("test:demo:c1")["version"]})
     assert m.current("skill:demo:ok:abc") is not None, "setup: ok debe ser canónico"
 
-    m.write("skill:demo:spec", "spec-v2", fuente="ingeniero", verified=True)
+    m.write("skill:demo:spec", "spec-v2", source="ingeniero", verified=True)
 
     ok = m.current("skill:demo:ok:abc")
     if ok is not None and not ok["stale"]:
@@ -159,7 +159,7 @@ def test_I5_mutar_spec_invalida():
 # ── I6 ───────────────────────────────────────────────────────────────────────
 def test_I6_write_version():
     m = _mk()
-    r = m.write("k", 42.0, fuente="usuario", verified=True)
+    r = m.write("k", 42.0, source="usuario", verified=True)
     if not isinstance(r, int):
         raise AssertionError(f"INVARIANTE I6 VIOLADO: write devolvió {r!r} (no int).")
     if m.current("k")["value"] != 42.0:
@@ -172,14 +172,14 @@ def test_I7_completitud_lineage():
     un subconjunto. Agregar un test NUEVO no dispara collapse (clave nueva), así que
     la completitud tiene que chequearse explícitamente en evaluar/loader."""
     m = _mk()
-    v_spec = m.write("skill:demo:spec", "spec", fuente="ingeniero", verified=True)
+    v_spec = m.write("skill:demo:spec", "spec", source="ingeniero", verified=True)
     impl_hash = _sha256("f(x)=x*2")
     for c in ("c1", "c2"):
-        m.write(f"test:demo:{impl_hash}:{c}", "pass", fuente="calculadora", verified=True,
+        m.write(f"test:demo:{impl_hash}:{c}", "pass", source="calculadora", verified=True,
                 derived_from={"skill:demo:spec": v_spec})
     test_keys = [f"test:demo:{impl_hash}:c1", f"test:demo:{impl_hash}:c2"]
     # ok que deriva SOLO de c1 (subconjunto) NO debería ser válido
-    m.write("skill:demo:ok:x", "cert", fuente="calculadora", verified=True,
+    m.write("skill:demo:ok:x", "cert", source="calculadora", verified=True,
             derived_from={test_keys[0]: m.current(test_keys[0])["version"]})
     ok = m.current("skill:demo:ok:x")
     got = set(ok["derived_from"].keys()) if ok else set()
@@ -199,12 +199,12 @@ def test_I8_ok_recomputable():
     m = _mk()
     impl = "f(x)=x*2"
     impl_hash = _sha256(impl)
-    m.write("skill:demo:impl", impl, fuente="base", verified=False)
-    v_spec = m.write("skill:demo:spec", "spec", fuente="ingeniero", verified=True)
-    m.write(f"test:demo:{impl_hash}:c1", "pass", fuente="calculadora", verified=True,
+    m.write("skill:demo:impl", impl, source="base", verified=False)
+    v_spec = m.write("skill:demo:spec", "spec", source="ingeniero", verified=True)
+    m.write(f"test:demo:{impl_hash}:c1", "pass", source="calculadora", verified=True,
             derived_from={"skill:demo:spec": v_spec})
     # certificado canónico: deriva del test y pine el hash de la impl
-    m.write("skill:demo:ok:" + impl_hash, impl_hash, fuente="calculadora", verified=True,
+    m.write("skill:demo:ok:" + impl_hash, impl_hash, source="calculadora", verified=True,
             derived_from={f"test:demo:{impl_hash}:c1": m.current(f"test:demo:{impl_hash}:c1")["version"]})
     ok = m.current("skill:demo:ok:" + impl_hash)
     if ok is None:
@@ -218,7 +218,7 @@ def test_I9_get_version():
     """Debe existir una primitiva que lea un hecho unverified POR VERSIÓN exacta
     (get_version), para ejecutar la impl. current() devuelve None para unverified."""
     m = _mk()
-    v = m.write("skill:demo:impl", "f(x)=x*2", fuente="base", verified=False)
+    v = m.write("skill:demo:impl", "f(x)=x*2", source="base", verified=False)
     # current() no la ve (unverified)
     assert m.current("skill:demo:impl") is None, "setup: impl unverified debe ser invisible a current"
     # la primitiva de lectura por versión debe existir y devolverla
@@ -235,9 +235,9 @@ def test_I9_get_version():
 def test_I10_tests_source_human():
     """Un test dorado escrito por 'calculadora' (no humano) NO debe ser verified."""
     m = _mk()
-    m.write("skill:demo:spec", "spec", fuente="ingeniero", verified=True)
+    m.write("skill:demo:spec", "spec", source="ingeniero", verified=True)
     # 'calculadora' autorando un test (sin fuente humana) es ficción: no debe verificar
-    m.write("test:demo:bad", "pass", fuente="calculadora", verified=True, derived_from={})
+    m.write("test:demo:bad", "pass", source="calculadora", verified=True, derived_from={})
     t = m.current("test:demo:bad")
     # 'calculadora' sin derived_from => write fuerza verified=False (ya en core)
     #   así que current() debe ser None (no canónico), o si existe, no verified.
@@ -251,9 +251,9 @@ TESTS = [
     ("I1 no-auto-promoción (fuente congelada)", test_I1_source_congelada),
     ("I1 contraprueba (fuente legítima sí verifica)", test_I1_contraprueba),
     ("I2 ejecutable ⇔ ok:<impl_hash> canónico", test_I2_ejecutable),
-    ("I3 idempotencia por hash de impl", test_I3_idempotencia_por_hash),
+    ("I3 idempotencia por hash de impl", test_I3_idempotence_by_hash),
     ("I4 linaje ok -> test:* -> spec", test_I4_lineage_ok),
-    ("I5 mutar spec ⇒ ok stale", test_I5_mutar_spec_invalida),
+    ("I5 mutar spec ⇒ ok stale", test_I5_mutate_spec_invalid),
     ("I6 write devuelve versión", test_I6_write_version),
     ("I7 completitud de linaje (todos los tests)", test_I7_completitud_lineage),
     ("I8 ok recomputable (impl_hash pineado)", test_I8_ok_recomputable),
@@ -263,26 +263,26 @@ TESTS = [
 
 
 def main():
-    print(f"FUENTE_CONFIABLE actual: {sorted(FUENTE_CONFIABLE)}")
+    print(f"FUENTE_CONFIABLE actual: {sorted(TRUSTED_SOURCES)}")
     print("=" * 72)
-    red = 0
+    network = 0
     green = 0
     for name, fn in TESTS:
         try:
             fn()
         except AssertionError as e:
-            red += 1
+            network += 1
             print(f"  ❌ {name}: {e}")
         except Exception as e:
-            red += 1
+            network += 1
             print(f"  ❌ {name}: (excepción) {type(e).__name__}: {e}")
         else:
             green += 1
             print(f"  ✅ {name}")
     print("=" * 72)
-    print(f"RESULT: {green} GREEN / {red} RED")
+    print(f"RESULT: {green} GREEN / {network} RED")
     print("Esperado antes de reconstruir: I1 RED ('test' en FUENTE_CONFIABLE) e I9 RED (sin get_version).")
-    return 1 if red else 0
+    return 1 if network else 0
 
 
 if __name__ == "__main__":

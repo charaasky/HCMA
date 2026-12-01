@@ -47,7 +47,7 @@ def simular(n_desc, frac_rompe):
     #  - stale-use: 0 (none reports old, all become 'unverified')
     #  - invalid: ALL (n_desc) remain without an answer until re-test
     #  - false-inv: the n_no_rompe that were discarded unduly
-    linaje = {
+    lineage = {
         "stale_use": 0.0,
         "invalidos": n_desc,
         "falsa_inv": n_no_rompe,
@@ -65,10 +65,10 @@ def simular(n_desc, frac_rompe):
     }
 
     # normalize false_inv as a fraction of valid (not-broken)
-    linaje["falsa_inv_frac"] = linaje["falsa_inv"] / n_no_rompe if n_no_rompe else 0.0
-    linaje["falsa_inv"] = linaje["falsa_inv"] / n_desc  # fraction of the total
+    lineage["falsa_inv_frac"] = lineage["falsa_inv"] / n_no_rompe if n_no_rompe else 0.0
+    lineage["falsa_inv"] = lineage["falsa_inv"] / n_desc  # fraction of the total
 
-    return linaje, ci
+    return lineage, ci
 
 
 def main():
@@ -81,14 +81,14 @@ def main():
 
     rows = []
     for fr in FRAC_ROMPE:
-        linaje, ci = simular(N, fr)
+        lineage, ci = simular(N, fr)
         rows.append({"frac_rompe": fr,
-                      "linaje_falsa_inv": round(linaje["falsa_inv"], 3),
-                      "linaje_invalidos": linaje["invalidos"],
+                      "linaje_falsa_inv": round(lineage["falsa_inv"], 3),
+                      "linaje_invalidos": lineage["invalidos"],
                       "ci_falsa_inv": round(ci["falsa_inv"], 3),
                       "ci_invalidos": ci["invalidos"],
                       "ci_coste": ci["coste"]})
-        print(f"{fr:>10.2f} | {linaje['falsa_inv']:>17.3f} {linaje['invalidos']:>16} | "
+        print(f"{fr:>10.2f} | {lineage['falsa_inv']:>17.3f} {lineage['invalidos']:>16} | "
               f"{ci['falsa_inv']:>12.3f} {ci['invalidos']:>11} {ci['coste']:>8}")
 
     out = os.path.join(HERE, "router_hub_resultados.json")

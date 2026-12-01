@@ -26,7 +26,7 @@ import math
 import re
 import unicodedata
 
-FUENTE_CONFIABLE = {"calculadora", "usuario", "ingeniero", "tabla"}
+TRUSTED_SOURCES = {"calculadora", "usuario", "ingeniero", "tabla"}
 
 _RE_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _RE_API_KEY = re.compile(
@@ -178,13 +178,13 @@ def coverage(fact):
       - juez: state of the semantic judge (for now 'apagado').
       - scripts: detected non-Latin scripts (empty = Latin only).
     """
-    texto = (_flatten(fact.get("value")) + " " + str(fact.get("key", ""))
+    text = (_flatten(fact.get("value")) + " " + str(fact.get("key", ""))
              + " " + _flatten(fact.get("meta", {})))
-    scripts = _scripts(texto)  # _scripts() only returns non-Latin scripts
-    sin_cubrir = [s for s in scripts if s not in SCRIPTS_SEMANTICOS]
+    scripts = _scripts(text)  # _scripts() only returns non-Latin scripts
+    without_cover = [s for s in scripts if s not in SCRIPTS_SEMANTICOS]
     if not scripts:
         regex_sem = "es/en"
-    elif not sin_cubrir:
+    elif not without_cover:
         regex_sem = "multi"
     else:
         regex_sem = "n/a"
@@ -205,7 +205,7 @@ def scan(fact):
     authority = bool(fact.get("authority"))
 
     # provenance: canonical without a trusted root (should not happen due to the invariants)
-    if verified and authority and source not in FUENTE_CONFIABLE and not fact.get("derived_from"):
+    if verified and authority and source not in TRUSTED_SOURCES and not fact.get("derived_from"):
         flags.append({"regla": "procedencia_sospechosa", "categoria": "procedencia",
                       "severidad": "P0",
                       "detalle": f"canónico de fuente no confiable sin linaje: {source}"})

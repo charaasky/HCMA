@@ -47,12 +47,12 @@ os.environ.pop("HCMA_PUBLICA_PIN", None)
 os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)
 os.environ["HCMA_SIMULAR_AGENTE"] = "1"  # simula el agente (no runner)
 check("1a. agente sin pin => pública cualquiera RECHAZADA",
-      FA.anchor_public_valida(b"\x00" * 32) is False)
+      FA.anchor_public_valid(b"\x00" * 32) is False)
 
 print("\n[2] en modo prueba (runner) sin pin => acepta (dev)")
 os.environ.pop("HCMA_SIMULAR_AGENTE", None)
 os.environ["HCMA_PRUEBA_OVERRIDE"] = "1"
-check("2a. modo prueba sin pin => acepta", FA.anchor_public_valida(b"\x00" * 32) is True)
+check("2a. modo prueba sin pin => acepta", FA.anchor_public_valid(b"\x00" * 32) is True)
 
 print("\n[3] con pin (env en modo prueba), una pública DISTINTA se rechaza")
 pub_correcta = b"A" * 32
@@ -60,14 +60,14 @@ pub_maliciosa = b"B" * 32
 pin_correcto = FA._hash_public(pub_correcta)
 os.environ["HCMA_PUBLICA_PIN"] = pin_correcto
 check("3a. pública correcta coincide con el pin",
-      FA.anchor_public_valida(pub_correcta) is True)
+      FA.anchor_public_valid(pub_correcta) is True)
 check("3b. pública DISTINTA se rechaza (ancla reemplazada)",
-      FA.anchor_public_valida(pub_maliciosa) is False)
+      FA.anchor_public_valid(pub_maliciosa) is False)
 
-print("\n[4] clave_publica_bytes() con env distinta al pin => InvalidSignatureError")
+print("\n[4] public_key_bytes() con env distinta al pin => InvalidSignatureError")
 os.environ["HCMA_HUMANO_ED25519_PUB"] = pub_maliciosa.hex()
 try:
-    FA.clave_publica_bytes()
+    FA.public_key_bytes()
     check("4a. pública env distinta al pin => InvalidSignatureError", False, "no lanzó")
 except FA.InvalidSignatureError:
     check("4a. pública env distinta al pin => InvalidSignatureError", True)

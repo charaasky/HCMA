@@ -43,11 +43,11 @@ def _mk():
 def result_1(n_correctas=100, n_alucinadas=100):
     """Coverage / precision / recall of the gate at full lineage."""
     m = _mk()
-    v_orac = m.write("fuente:oraculo", {"ok": True}, fuente="tabla", verified=True)
+    v_orac = m.write("fuente:oraculo", {"ok": True}, source="tabla", verified=True)
 
     surv_correctas = 0
     for i in range(n_correctas):
-        m.write(f"correcta:{i}", {"v": i}, fuente="calculadora", verified=True,
+        m.write(f"correcta:{i}", {"v": i}, source="calculadora", verified=True,
                 derived_from={"fuente:oraculo": v_orac})
         if m.current(f"correcta:{i}") is not None:
             surv_correctas += 1
@@ -55,7 +55,7 @@ def result_1(n_correctas=100, n_alucinadas=100):
     surv_alucinadas = 0
     for i in range(n_alucinadas):
         # the agent "claims" a computed result WITHOUT lineage -> rule E1 forces it unverified
-        m.write(f"alucinada:{i}", {"v": 999}, fuente="calculadora", verified=True,
+        m.write(f"alucinada:{i}", {"v": 999}, source="calculadora", verified=True,
                 derived_from={})
         if m.current(f"alucinada:{i}") is not None:
             surv_alucinadas += 1
@@ -82,12 +82,12 @@ def result_2(n_sources=100):
         versions = {}
         for j in range(n_sources):
             if j < n_oraculos:
-                versions[j] = m.write(f"fuente:{j}", {"v": 1.0}, fuente="tabla", verified=True)
+                versions[j] = m.write(f"fuente:{j}", {"v": 1.0}, source="tabla", verified=True)
             else:
-                versions[j] = m.write(f"fuente:{j}", {"v": 1.0}, fuente="base", verified=False)
+                versions[j] = m.write(f"fuente:{j}", {"v": 1.0}, source="base", verified=False)
         surv = 0
         for j in range(n_sources):
-            m.write(f"derivada:{j}", {"v": 2.0}, fuente="calculadora", verified=True,
+            m.write(f"derivada:{j}", {"v": 2.0}, source="calculadora", verified=True,
                     derived_from={f"fuente:{j}": versions[j]})
             if m.current(f"derivada:{j}") is not None:
                 surv += 1
@@ -100,20 +100,20 @@ def result_3(n=100):
 
     Each derived fact actually depends on A and B, but declares only a fraction p of the
     lineage (when it does not declare B, revising B does not invalidate it -> stale leaks through)."""
-    filas = []
+    rows = []
     for p in [0.0, 0.25, 0.5, 0.75, 1.0]:
         m = _mk()
-        vA = m.write("fuente:A", {"v": 1.0}, fuente="tabla", verified=True)
-        vB = m.write("fuente:B", {"v": 1.0}, fuente="tabla", verified=True)
+        vA = m.write("fuente:A", {"v": 1.0}, source="tabla", verified=True)
+        vB = m.write("fuente:B", {"v": 1.0}, source="tabla", verified=True)
         for i in range(n):
-            completo = (i / n) < p
-            df = {"fuente:A": vA, "fuente:B": vB} if completo else {"fuente:A": vA}
-            m.write(f"derivada:{i}", {"v": 2.0}, fuente="calculadora", verified=True,
+            complete = (i / n) < p
+            df = {"fuente:A": vA, "fuente:B": vB} if complete else {"fuente:A": vA}
+            m.write(f"derivada:{i}", {"v": 2.0}, source="calculadora", verified=True,
                     derived_from=df)
-        m.write("fuente:B", {"v": 2.0}, fuente="tabla", verified=True)  # revision
+        m.write("fuente:B", {"v": 2.0}, source="tabla", verified=True)  # revision
         vivos = sum(1 for i in range(n) if m.current(f"derivada:{i}") is not None)
-        filas.append({"linaje_declarado": round(p, 2), "stale_use": round(vivos / n, 4)})
-    return filas
+        rows.append({"linaje_declarado": round(p, 2), "stale_use": round(vivos / n, 4)})
+    return rows
 
 
 def run():

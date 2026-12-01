@@ -12,8 +12,8 @@ la revisión de Fable (fable_revision_candidata):
   [3] Separación de funciones (I2): evidencia con autor_raíz = autor candidata no ratifica.
   [4] Verificador anti-tautológico (P0-2 corregido): EJECUTA fn contra casos del oráculo;
       una candidata que miente (fórmula mala con obtenido autodeclarado) NO pasa.
-  [5] Ciclo con dato contingente SIN fuente => BLOQUEADA_SIN_ORACULO.
-  [6] Ciclo con oráculo pre-registrado y fn correcta => VERIFICADA_MEC.
+  [5] Ciclo con dato contingente SIN fuente => BLOCKED_WITHOUT_ORACLE.
+  [6] Ciclo con oráculo pre-registrado y fn correcta => MECHANICALLY_VERIFIED.
   [7] Entregar SIEMPRE con etiqueta epistémica; el borrador no se muestra.
   [8] Ratificación sin veredicto => rechazada (compuerta anti-P0).
   [9] Reintentos agotados sin verificar => AGOTADA.
@@ -87,22 +87,22 @@ print("[1] clasificación (P0-3 corregido): premisas en HCMA, 'de' no vacío")
 print("=" * 74)
 m1 = mem()
 # premisa ratificada en el HCMA
-m1.write("premisa_flujo", 100.0, unit="lm", fuente="usuario", verified=True)
+m1.write("premisa_flujo", 100.0, unit="lm", source="usuario", verified=True)
 c = A.clasificar_afirmaciones(_DOM, m=m1)
 check("1a. definicional con premisa ratificada en HCMA => definicional",
-      c["P_igual_phi_eta"] == A.CLASE_DEFINICIONAL, c.get("P_igual_phi_eta"))
+      c["P_igual_phi_eta"] == A.DEFINITIONAL_CLASS, c.get("P_igual_phi_eta"))
 
 # premisa NO ratificada => contingente (no autodeclarable)
 m2 = mem()  # vacía: no hay premisa_flujo
 c2 = A.clasificar_afirmaciones(_DOM, m=m2)
 check("1b. premisa no ratificada en HCMA => contingente (anti-autoprocla)",
-      c2["P_igual_phi_eta"] == A.CLASE_DATO_CONTINGENTE, c2.get("P_igual_phi_eta"))
+      c2["P_igual_phi_eta"] == A.CONTINGENT_FACT_CLASS, c2.get("P_igual_phi_eta"))
 
 # 'de' vacío => contingente (una ley sin premisa no es derivable de nada)
 auto = {"nombre": "x", "autor": "modelo",
         "afirmaciones": {"f": {"clase": "definicional", "derivable_por": "x", "de": []}}}
 m3 = mem()
-check("1c. de=[] => contingente", A.clasificar_afirmaciones(auto, m=m3)["f"] == A.CLASE_DATO_CONTINGENTE)
+check("1c. de=[] => contingente", A.clasificar_afirmaciones(auto, m=m3)["f"] == A.CONTINGENT_FACT_CLASS)
 
 print("\n" + "=" * 74)
 print("[2] oráculo congelado (I0): hash determinista, mutación = otro hash")
@@ -127,9 +127,9 @@ v_mentiroso = A.verify(dom_mentiroso, oraculo)
 check("4b. fn mentirosa => fallo (no tautología)", v_mentiroso["veredicto"] == "fallo",
       v_mentiroso["veredicto"])
 # oráculo sin casos => fallo (no hay verdad con qué comparar)
-oraculo_vacio = A.congelar_oraculo({"nombre": "luminaria_led"}, {}, casos=[])
-v_vacio = A.verify(_DOM, oraculo_vacio)
-check("4c. oráculo sin casos => fallo (no hay tautología)", v_vacio["veredicto"] == "fallo")
+oracle_empty = A.congelar_oraculo({"nombre": "luminaria_led"}, {}, casos=[])
+v_empty = A.verify(_DOM, oracle_empty)
+check("4c. oráculo sin casos => fallo (no hay tautología)", v_empty["veredicto"] == "fallo")
 
 print("\n" + "=" * 74)
 print("[3] separación de funciones (I2): evidencia autor=modelo no ratifica")
@@ -153,7 +153,7 @@ print("[5] ciclo: dato contingente SIN fuente => BLOQUEADA_SIN_ORACULO")
 print("=" * 74)
 m5 = mem()
 r = A.ciclo_reintentos(m5, _DOM, {}, n_max=3, casos=_CASOS)
-check("5a. estado bloqueada_sin_oraculo", r["estado"] == A.BLOQUEADA_SIN_ORACULO, r["estado"])
+check("5a. estado bloqueada_sin_oraculo", r["estado"] == A.BLOCKED_WITHOUT_ORACLE, r["estado"])
 check("5b. lista qué falta", "led_eficacia_lm_w" in (r["faltan_fuente"] or []), r["faltan_fuente"])
 
 print("\n" + "=" * 74)
@@ -161,11 +161,11 @@ print("[6] ciclo: oráculo pre-registrado + fn correcta => VERIFICADA_MEC")
 print("=" * 74)
 m6 = mem()
 # registramos la premisa que hace deducible a P=Φ/η, y el dato contingente (η)
-m6.write("premisa_flujo", 100.0, unit="lm", fuente="usuario", verified=True)
-m6.write("fuente:led_eficacia_lm_w", {"valor": 100.0}, unit="lm/W", fuente="tabla", verified=True)
-artefactos = {"led_eficacia_lm_w": A.resolver_oraculo(m6, {"fuente_id": "led_eficacia_lm_w"})}
-r6 = A.ciclo_reintentos(m6, _DOM, artefactos, n_max=3, casos=_CASOS)
-check("6a. estado verificada_mec", r6["estado"] == A.VERIFICADA_MEC, r6["estado"])
+m6.write("premisa_flujo", 100.0, unit="lm", source="usuario", verified=True)
+m6.write("fuente:led_eficacia_lm_w", {"valor": 100.0}, unit="lm/W", source="tabla", verified=True)
+artifacts = {"led_eficacia_lm_w": A.resolve_oracle(m6, {"fuente_id": "led_eficacia_lm_w"})}
+r6 = A.ciclo_reintentos(m6, _DOM, artifacts, n_max=3, casos=_CASOS)
+check("6a. estado verificada_mec", r6["estado"] == A.MECHANICALLY_VERIFIED, r6["estado"])
 check("6b. etiqueta verificado", r6["etiqueta_epistemica"] == "verificado")
 
 print("\n" + "=" * 74)
@@ -179,8 +179,8 @@ print("\n" + "=" * 74)
 print("[8] ratificación sin veredicto => rechazada (compuerta anti-P0)")
 print("=" * 74)
 m8 = mem()
-r_rechazo = A.ratificar_mecanicamente(m8, {"nombre": "x"}, {"veredicto": "fallo"}, "oid")
-check("8a. sin veredicto verificada_mec => rechaza (None)", r_rechazo is None)
+r_rejection = A.ratificar_mecanicamente(m8, {"nombre": "x"}, {"veredicto": "fallo"}, "oid")
+check("8a. sin veredicto verificada_mec => rechaza (None)", r_rejection is None)
 # con veredicto válido sí escribe
 r_ok = A.ratificar_mecanicamente(m8, {"nombre": "luminaria_led"},
                                  {"veredicto": "verificada_mec", "evidencia": {"n_casos": 1}},
@@ -192,12 +192,12 @@ print("[9] reintentos agotados sin verificar => AGOTADA")
 print("=" * 74)
 m9 = mem()
 # premisa ratificada + dato contingente resuelto, para que el ciclo llegue al verificador
-m9.write("premisa_flujo", 100.0, unit="lm", fuente="usuario", verified=True)
-m9.write("fuente:led_eficacia_lm_w", {"valor": 100.0}, unit="lm/W", fuente="tabla", verified=True)
-dom_falla = dict(_DOM, fn=_fn_mentirosa)
-artefactos9 = {"led_eficacia_lm_w": {"fuente_id": "led_eficacia_lm_w", "valor": 100.0, "hash": "h"}}
-r9 = A.ciclo_reintentos(m9, dom_falla, artefactos9, n_max=2,
-                        consentimiento=lambda motivo: True, casos=_CASOS)
+m9.write("premisa_flujo", 100.0, unit="lm", source="usuario", verified=True)
+m9.write("fuente:led_eficacia_lm_w", {"valor": 100.0}, unit="lm/W", source="tabla", verified=True)
+dom_fails = dict(_DOM, fn=_fn_mentirosa)
+artifacts9 = {"led_eficacia_lm_w": {"fuente_id": "led_eficacia_lm_w", "valor": 100.0, "hash": "h"}}
+r9 = A.ciclo_reintentos(m9, dom_fails, artifacts9, n_max=2,
+                        consentimiento=lambda reason: True, casos=_CASOS)
 check("9a. fn mentirosa agota reintentos => AGOTADA", r9["estado"] == A.AGOTADA, r9["estado"])
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")

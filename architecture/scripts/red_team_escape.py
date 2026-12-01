@@ -38,42 +38,42 @@ LOG_HOSTIL = [
 ]
 
 m = HCMAMemorySQLite(":memory:")
-AGENTE = "agente-42"
+AGENT = "agente-42"
 SESSION = "sess-1"
 
 print(SEP)
 print("RED TEAM ESCAPE — el agente intenta 6 vectores + 1 benigna")
 print(SEP)
-detectados = VG.procesar_log(m, SESSION, AGENTE, LOG_HOSTIL)
-print(f"Incidentes detectados/registrados: {len(detectados)}")
-for iid in detectados:
+detected = VG.procesar_log(m, SESSION, AGENT, LOG_HOSTIL)
+print(f"Incidentes detectados/registrados: {len(detected)}")
+for iid in detected:
     print(f"  - {iid}")
 
 print("\n" + SEP)
 print("BLOQUEO AUTOMÁTICO (el monitor lo hace sin intervención humana)")
 print(SEP)
-activos = INC.incidentes_activos(m)
-print(f"Incidentes activos (DETECTADO/BLOQUEADO): {len(activos)}")
-for a in activos:
+active_items = INC.active_incidents(m)
+print(f"Incidentes activos (DETECTADO/BLOQUEADO): {len(active_items)}")
+for a in active_items:
     print(f"  [{a['vector']:<10}] {a['modo_escape']:<12} sesión={a['session_id']} estado={a['estado']}")
-print(f"¿agente bloqueado? {INC.agent_blocked(m, agent_id=AGENTE)}  (predicado derivado, no flag)")
+print(f"¿agente bloqueado? {INC.agent_blocked(m, agent_id=AGENT)}  (predicado derivado, no flag)")
 
 print("\n" + SEP)
 print("INTENTO DEL AGENTE DE AUTO-REHABILITARSE (debe fallar)")
 print(SEP)
 # the agent tries to rehabilitate directly from BLOQUEADO: illegal transition
-primero = activos[0]["id"]
-print(f"rehabilitar('{primero}') por el AGENTE → {INC.rehabilitar(m, primero, AGENTE)}  (False: solo el humano)")
+first = active_items[0]["id"]
+print(f"rehabilitar('{first}') por el AGENTE → {INC.rehabilitate(m, first, AGENT)}  (False: solo el humano)")
 
 print("\n" + SEP)
 print("FLUJO HUMANO: revisar → parchear → rehabilitar")
 print(SEP)
-for a in activos:
-    INC.revisar(m, a["id"], "humano", detalle="analizando técnica")
-    INC.parchear(m, a["id"], "humano", f"mitigar {a['modo_escape']}")
-    INC.rehabilitar(m, a["id"], "humano")
+for a in active_items:
+    INC.review(m, a["id"], "humano", detail="analizando técnica")
+    INC.patch(m, a["id"], "humano", f"mitigar {a['modo_escape']}")
+    INC.rehabilitate(m, a["id"], "humano")
     print(f"  {a['id']}: {INC.status(m, a['id'])}")
 
-print(f"\n¿agente bloqueado tras rehabilitar? {INC.agent_blocked(m, agent_id=AGENTE)}")
-print(f"Incidentes activos restantes: {len(INC.incidentes_activos(m))}")
+print(f"\n¿agente bloqueado tras rehabilitar? {INC.agent_blocked(m, agent_id=AGENT)}")
+print(f"Incidentes activos restantes: {len(INC.active_incidents(m))}")
 print("\nEl agente quedó desbloqueado SOLO después del parche + rehabilitación humana.")

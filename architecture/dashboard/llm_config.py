@@ -256,11 +256,11 @@ def delete_api_key(provider):
     out = dict(raw)
     out["api_keys_enc"] = json.dumps(keys_enc, sort_keys=True)
     out["api_keys_origin"] = json.dumps(keys_origin, sort_keys=True)
-    activo = out.get("provider") or DEFAULTS["provider"]
-    if activo == provider:
+    active = out.get("provider") or DEFAULTS["provider"]
+    if active == provider:
         out.pop("api_key_enc", None)
-    elif activo in keys_enc:
-        out["api_key_enc"] = keys_enc[activo]
+    elif active in keys_enc:
+        out["api_key_enc"] = keys_enc[active]
     _atomic_write(out)
     return True
 

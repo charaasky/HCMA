@@ -71,25 +71,25 @@ def build_experiment(n_a=6, n_b=6):
 
     Returns (m, versions, number of uses of A, number of uses of B)."""
     m = HCMAMemorySQLite(":memory:")
-    v_viejo = S.register_skill(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero",
+    v_viejo = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero",
                          verified=True, meta={"costo": 0})
-    v_current = S.register_skill(m, SKILL_CURRENT, "norma vigente", fuente="ingeniero",
+    v_current = S.register_skill(m, SKILL_CURRENT, "norma vigente", source="ingeniero",
                            verified=True, meta={"costo": 0})
 
     # TWO independent inputs
-    in_A = m.write("input_A", 1, unit="u", fuente="usuario", verified=True)
-    in_B = m.write("input_B", 1, unit="u", fuente="usuario", verified=True)
+    in_A = m.write("input_A", 1, unit="u", source="usuario", verified=True)
+    in_B = m.write("input_B", 1, unit="u", source="usuario", verified=True)
     # TWO derived results, each from its input
-    res_A = m.write("res_A", 1, unit="u", fuente="calculadora", verified=True,
+    res_A = m.write("res_A", 1, unit="u", source="calculadora", verified=True,
                     derived_from={"input_A": in_A})
-    res_B = m.write("res_B", 1, unit="u", fuente="calculadora", verified=True,
+    res_B = m.write("res_B", 1, unit="u", source="calculadora", verified=True,
                     derived_from={"input_B": in_B})
 
     # uses of the old skill: n_a justified by res_A, n_b by res_B
     for _ in range(n_a):
-        S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], success=True)
     for _ in range(n_b):
-        S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], success=True)
 
     return m, {"viejo": v_viejo, "vigente": v_current}, {"res_A": res_A, "res_B": res_B,
                                                          "in_A": in_A, "in_B": in_B}, n_a, n_b
@@ -108,7 +108,7 @@ def main():
     # input_A is corrected → version collapse marks stale res_A@v1 (descendant of input_A@v1),
     # and transitively the uses of the old skill that depended on res_A@v1.
     # res_B@v1 (which depends on input_B@v1, which did NOT change) MUST remain intact.
-    in_A2 = m.write("input_A", 2, unit="u", fuente="usuario", verified=True)
+    in_A2 = m.write("input_A", 2, unit="u", source="usuario", verified=True)
 
     post = _uses_no_stale(m)
     tot = _uses_totales(m)

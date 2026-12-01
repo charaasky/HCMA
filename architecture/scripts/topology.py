@@ -43,7 +43,7 @@ DECLARADA = "declarada"
 MODEL_NO_DECLARADO = "modelo_no_declarado"
 MODEL_LINEAL = "lineal"           # only covers linear behavior; does NOT cover saturation/regulation
 MODEL_PARAMETRICO = "parametrico"  # generic B-H curve; covers the MECHANISM with capped grade
-MODEL_COMPLETO = "no_lineal_real" # measured material curve; quantitative verification
+MODEL_COMPLETE = "no_lineal_real" # measured material curve; quantitative verification
 
 # Deliverable grades (increasing order)
 _FORMULA_SUELTA = "formula_suelta"
@@ -54,13 +54,13 @@ _REALIZABLE = "realizable"
 _FABRICABLE = "fabricable"
 
 _ORDER_TOPOLOGY = {AUSENTE: 0, ASUMIDA: 1, DECLARADA: 2}
-_ORDEN_MODEL = {
+_ORDER_MODEL = {
     MODEL_NO_DECLARADO: 0,
     MODEL_LINEAL: 1,
     MODEL_PARAMETRICO: 2,
-    MODEL_COMPLETO: 3,
+    MODEL_COMPLETE: 3,
 }
-_ORDEN_GRADO = {
+_GRADE_ORDER = {
     _FORMULA_SUELTA: 0,
     _DERIVED_UNDER_ASSUMPTION: 1,
     _CONECTADO: 2,
@@ -84,53 +84,53 @@ def deliverable_grade(topology_states):
     faltantes = []
 
     if min_status == AUSENTE:
-        grado = _FORMULA_SUELTA
+        grade = _FORMULA_SUELTA
         faltantes.append("topología de conexiones no declarada (fórmulas sueltas)")
     elif min_status == ASUMIDA:
-        grado = _DERIVED_UNDER_ASSUMPTION
+        grade = _DERIVED_UNDER_ASSUMPTION
         faltantes.append("topología solo asumida (propuesta, no ratificada por humano)")
     else:
-        grado = _CONECTADO
+        grade = _CONECTADO
 
-    return grado, faltantes
+    return grade, faltantes
 
 
-def afirmacion_permitida(deliverable_grade, clase_pedida):
+def allowed_claim(deliverable_grade, requested_class):
     """Deontic gate: is it lawful to assert `clase_pedida` given the real `deliverable_grade`?
 
     A class STRONGER than the real grade can never be asserted. Returns (permitido, motivo).
     """
-    if clase_pedida not in _ORDEN_GRADO:
-        return False, f"clase no reconocida: {clase_pedida}"
-    if _ORDEN_GRADO[clase_pedida] <= _ORDEN_GRADO[deliverable_grade]:
+    if requested_class not in _GRADE_ORDER:
+        return False, f"clase no reconocida: {requested_class}"
+    if _GRADE_ORDER[requested_class] <= _GRADE_ORDER[deliverable_grade]:
         return True, ""
-    return False, (f"no se puede afirmar '{clase_pedida}': el grado real es "
+    return False, (f"no se puede afirmar '{requested_class}': el grado real es "
                    f"'{deliverable_grade}'")
 
 
-def degradar_afirmacion(deliverable_grade, clase_pedida, faltantes):
+def degradar_afirmacion(deliverable_grade, requested_class, faltantes):
     """Returns the DEGRADED (honest) assertion from the real grade and the requested one.
 
     If the grade is lower than the requested class, it degrades to the real class and lists what is missing.
     """
-    permitido, _ = afirmacion_permitida(deliverable_grade, clase_pedida)
-    if permitido:
-        return {"afirmacion": clase_pedida, "degradada": False, "faltantes": []}
+    allowed, _ = allowed_claim(deliverable_grade, requested_class)
+    if allowed:
+        return {"afirmacion": requested_class, "degradada": False, "faltantes": []}
     # degrade to the real class (the strongest allowed by the grade)
-    clases_ordenadas = sorted(_ORDEN_GRADO, key=lambda c: _ORDEN_GRADO[c])
-    real_idx = _ORDEN_GRADO[deliverable_grade]
-    clase_real = clases_ordenadas[real_idx]
-    return {"afirmacion": clase_real, "degradada": True, "faltantes": faltantes}
+    ordered_classes = sorted(_GRADE_ORDER, key=lambda c: _GRADE_ORDER[c])
+    real_idx = _GRADE_ORDER[deliverable_grade]
+    class_real = ordered_classes[real_idx]
+    return {"afirmacion": class_real, "degradada": True, "faltantes": faltantes}
 
 
 # ── convenience ───────────────────────────────────────────────────────────────
-CLASE_LISTO_PARA_FABRICAR = _FABRICABLE
-CLASE_DIMENSIONAMIENTO = _FORMULA_SUELTA
-CLASE_FUNCIONAL = _FUNCIONAL
+CLASS_READY_FOR_MANUFACTURE = _FABRICABLE
+CLASS_SIZING = _FORMULA_SUELTA
+CLASS_FUNCTIONAL = _FUNCIONAL
 
 
 # ── step 2: mechanism coverage (grade inflated by model class) ─────────
-def cobertura_modelo(clase_modelo, mecanismo_requerido):
+def model_coverage(model_class, required_mechanism):
     """Does the `clase_modelo` cover the `mecanismo_requerido`?
 
     Fable (debilidades_camino4 D2 generalized): a device whose function lives in a
@@ -139,43 +139,43 @@ def cobertura_modelo(clase_modelo, mecanismo_requerido):
 
     `mecanismo_requerido` ∈ {LINEAL, NO_LINEAL}. Returns (cubre, motivo).
     """
-    if mecanismo_requerido == "lineal":
+    if required_mechanism == "lineal":
         # any non-degenerate model covers a linear mechanism (minimum linear)
-        return clase_modelo != MODEL_NO_DECLARADO, (
-            "modelo no declarado" if clase_modelo == MODEL_NO_DECLARADO else "")
-    if mecanismo_requerido in ("no_lineal", "saturacion", "regulacion"):
-        cubre = clase_modelo in (MODEL_PARAMETRICO, MODEL_COMPLETO)
+        return model_class != MODEL_NO_DECLARADO, (
+            "modelo no declarado" if model_class == MODEL_NO_DECLARADO else "")
+    if required_mechanism in ("no_lineal", "saturacion", "regulacion"):
+        cubre = model_class in (MODEL_PARAMETRICO, MODEL_COMPLETE)
         reason = "" if cubre else (
-            f"mecanismo no-lineal ({mecanismo_requerido}) NO cubierto por modelo {clase_modelo}"
+            f"mecanismo no-lineal ({required_mechanism}) NO cubierto por modelo {model_class}"
         )
         return cubre, reason
-    raise ValueError(f"mecanismo_requerido no reconocido: {mecanismo_requerido}")
+    raise ValueError(f"mecanismo_requerido no reconocido: {required_mechanism}")
 
 
-def grade_funcional(clase_modelo, mecanismo_requerido):
+def grade_funcional(model_class, required_mechanism):
     """REAL functional grade given the model class and the mechanism one intends to assert.
 
     - If the mechanism is non-linear and the model is linear => no coverage => abstain
       (the function cannot be asserted). Returns the honest rung.
     """
-    cubre, reason = cobertura_modelo(clase_modelo, mecanismo_requerido)
+    cubre, reason = model_coverage(model_class, required_mechanism)
     if not cubre:
         return _CONECTADO, reason  # conectado, but the FUNCTION is not covered
-    if clase_modelo == MODEL_COMPLETO:
+    if model_class == MODEL_COMPLETE:
         return _FUNCIONAL, ""
-    if clase_modelo == MODEL_PARAMETRICO:
+    if model_class == MODEL_PARAMETRICO:
         return _FUNCIONAL, "funcional con modelo PARAMÉTRICO (grado topeado; sin medición)"
     return _DERIVED_UNDER_ASSUMPTION, ""
 
 
-def negarse_a_promover(funcion_afirmada, mecanismo, clase_modelo):
+def negarse_a_promover(claimed_function, mecanismo, model_class):
     """The gate that REFUSES to promote a function when the model does not cover it.
 
     Fable: 'that refusal is your best demonstration'. Returns a dict with the decision.
     """
-    cubre, reason = cobertura_modelo(clase_modelo, mecanismo)
+    cubre, reason = model_coverage(model_class, mecanismo)
     if cubre:
-        grado, detail = grade_funcional(clase_modelo, mecanismo)
-        return {"promueve": True, "grado": grado, "motivo": detail}
+        grade, detail = grade_funcional(model_class, mecanismo)
+        return {"promueve": True, "grado": grade, "motivo": detail}
     return {"promueve": False, "grado": _CONECTADO,
-            "motivo": (f"NO se puede afirmar '{funcion_afirmada}': {reason}")}
+            "motivo": (f"NO se puede afirmar '{claimed_function}': {reason}")}

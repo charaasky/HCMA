@@ -40,7 +40,7 @@ DOMAIN_LEGADO = {"cvt_domain.py", "led_luminaire_domain.py"}
 REQUEST_LEGADO = {"ask_anything.py"}
 
 
-def _rechaza_dict_crudo():
+def _rejects_raw_dict():
     import deliverable as E
     try:
         E.generate_pdf({"pedido": "crudo"}, "/tmp/x_crudo.tex")
@@ -55,16 +55,16 @@ casos = [p.name for p in SCRIPTS.rglob("*.py")
 check("1a. no new caso_* or pedir_* files", casos == [], str(casos))
 
 print("\n[2] domain modules are allowlisted libraries or declarative legacy modules")
-dominios = [p.name for p in SCRIPTS.rglob("*.py")
+domains = [p.name for p in SCRIPTS.rglob("*.py")
             if p.name.startswith(("dominio_", "domain_")) or p.name.endswith("_domain.py")]
-ok = all(d in LIBRERIAS or d in DOMAIN_LEGADO for d in dominios)
-check("2a. domain files are allowlisted", ok, str(dominios))
+ok = all(d in LIBRERIAS or d in DOMAIN_LEGADO for d in domains)
+check("2a. domain files are allowlisted", ok, str(domains))
 
 print("\n[3] type gate is provided by deliverable.generate_pdf")
 import deliverable as E
 check("3a. deliverable.generate_pdf exists", callable(getattr(E, "generate_pdf", None)))
 check("3b. raw dict is rejected by the type gate",
-      _rechaza_dict_crudo())
+      _rejects_raw_dict())
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

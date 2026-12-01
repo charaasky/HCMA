@@ -80,27 +80,27 @@ def build_experiment(n_a=6, n_b=6, intercalado=True):
     `intercalado=True` alternates A and B so that the window/decay CANNOT separate them by
     simple temporal position (it is the hard case for blind forgetting)."""
     m = HCMAMemorySQLite(":memory:")
-    v_viejo = S.register_skill(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero",
+    v_viejo = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero",
                          verified=True, meta={"costo": 0})
-    in_A = m.write("input_A", 1, unit="u", fuente="usuario", verified=True)
-    in_B = m.write("input_B", 1, unit="u", fuente="usuario", verified=True)
-    res_A = m.write("res_A", 1, unit="u", fuente="calculadora", verified=True,
+    in_A = m.write("input_A", 1, unit="u", source="usuario", verified=True)
+    in_B = m.write("input_B", 1, unit="u", source="usuario", verified=True)
+    res_A = m.write("res_A", 1, unit="u", source="calculadora", verified=True,
                     derived_from={"input_A": in_A})
-    res_B = m.write("res_B", 1, unit="u", fuente="calculadora", verified=True,
+    res_B = m.write("res_B", 1, unit="u", source="calculadora", verified=True,
                     derived_from={"input_B": in_B})
 
     if intercalado:
         # A B A B ... so that blind forgetting cannot separate by age
         for i in range(max(n_a, n_b)):
             if i < n_a:
-                S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], exito=True)
+                S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], success=True)
             if i < n_b:
-                S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], exito=True)
+                S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], success=True)
     else:
         for _ in range(n_a):
-            S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], exito=True)
+            S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], success=True)
         for _ in range(n_b):
-            S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], exito=True)
+            S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], success=True)
 
     return m, in_A, in_B, res_A, res_B, v_viejo
 
@@ -114,7 +114,7 @@ def _eval_lineage(m):
     return falsos_vig, falsos_stale
 
 
-def _eval_ventana(hist, window_count):
+def _eval_window(hist, window_count):
     """Blind forgetting by window: only the last window_count uses count (the rest, 'stale').
     Applies the real LABELS (res_A invalid, res_B valid) to measure error."""
     n_tot = len(hist)
@@ -126,7 +126,7 @@ def _eval_ventana(hist, window_count):
     return falsos_vig, falsos_stale
 
 
-def _eval_decay(hist, gamma, umbral=0.05):
+def _eval_decay(hist, gamma, threshold=0.05):
     """Blind forgetting by exponential decay: weight = gamma^antiguedad (0 = oldest).
     Discarded if weight < threshold. Measures error the same as above."""
     n = len(hist)
@@ -135,7 +135,7 @@ def _eval_decay(hist, gamma, umbral=0.05):
     for i, h in enumerate(hist):
         antiguedad = n - 1 - i          # the last use has age 0
         peso = gamma ** antiguedad
-        retirado = peso < umbral       # the decay forgets it
+        retirado = peso < threshold       # the decay forgets it
         if h["res_key"] == "res_A" and not retirado:
             falsos_vig += 1             # invalid that keeps counting
         if h["res_key"] == "res_B" and retirado:
@@ -147,7 +147,7 @@ def main():
     n_a, n_b = 6, 6
     # ── lineage ──
     m, in_A, in_B, res_A, res_B, v = build_experiment(n_a, n_b)
-    in_A2 = m.write("input_A", 2, unit="u", fuente="usuario", verified=True)  # selective DRIFT
+    in_A2 = m.write("input_A", 2, unit="u", source="usuario", verified=True)  # selective DRIFT
     fv_l, fs_l = _eval_lineage(m)
     print("=== LINaje (version collapse) tras drift selectivo ===")
     print(f"  falsos vigentes = {fv_l}   falsos stale = {fs_l}   error total = {fv_l + fs_l}")
@@ -158,7 +158,7 @@ def main():
     print("\n=== Ventana deslizante (olvido ciego por antigüedad) ===")
     print(f"  (historia de {len(hist)} usos intercalados A/B)")
     for nw in [12, 10, 8, 6, 4, 2]:
-        fv, fs = _eval_ventana(hist, nw)
+        fv, fs = _eval_window(hist, nw)
         print(f"    ventana={nw:>3} → falsos_vig={fv}  falsos_stale={fs}  err={fv + fs}")
 
     # ── exponential decay ──
@@ -170,7 +170,7 @@ def main():
     # ── summary for JSON ──
     out = {
         "linaje": {"falsos_vigentes": fv_l, "falsos_stale": fs_l, "error": fv_l + fs_l},
-        "ventana": [{"n": nw, "error": sum(_eval_ventana(hist, nw))}
+        "ventana": [{"n": nw, "error": sum(_eval_window(hist, nw))}
                     for nw in [12, 10, 8, 6, 4, 2]],
         "decay": [{"gamma": g, "error": sum(_eval_decay(hist, g))} for g in [1.0, 0.9, 0.8, 0.6, 0.4, 0.2]],
     }

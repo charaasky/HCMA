@@ -75,7 +75,7 @@ DEFAULT_HOSTS = {
 }
 
 AUTH_STYLES = ("bearer", "x-api-key", "x-goog-api-key")
-CAMPOS_REQ = {"v", "op", "trace_id", "method", "host", "path", "headers", "key", "timeout_s"}
+FIELDS_REQ = {"v", "op", "trace_id", "method", "host", "path", "headers", "key", "timeout_s"}
 HEADERS_OK = {"content-type", "accept", "anthropic-version", "http-referer", "x-title"}
 _RE_TRACE = re.compile(r"^[0-9a-f]{8,32}$")
 _RE_PATH = re.compile(r"^/[A-Za-z0-9._~/:-]{0,200}$")
@@ -162,17 +162,17 @@ def load_hosts(path=None):
 # ─────────────────────────────────────────────────────────────────────────────
 # Validación del request (todo lo que no está permitido se rechaza)
 # ─────────────────────────────────────────────────────────────────────────────
-def _sin_control(s, nombre, maxlen):
+def _without_control(s, name, maxlen):
     if not isinstance(s, str) or not s or len(s) > maxlen:
-        raise BlockedRequest("%s inválido" % nombre)
+        raise BlockedRequest("%s inválido" % name)
     if any(ord(c) < 0x20 or ord(c) >= 0x7F for c in s):
-        raise BlockedRequest("%s contiene bytes de control/no ASCII" % nombre)
+        raise BlockedRequest("%s contiene bytes de control/no ASCII" % name)
     return s
 
 
-def validar_request(meta, body, hosts):
+def validate_request(meta, body, hosts):
     """Valida meta+body contra la allowlist. Devuelve dict normalizado. Raises BlockedRequest."""
-    extra = set(meta) - CAMPOS_REQ
+    extra = set(meta) - FIELDS_REQ
     if extra:
         raise BlockedRequest("campo desconocido: %s" % sorted(extra))
     if meta.get("v") != 1:
@@ -201,7 +201,7 @@ def validar_request(meta, body, hosts):
         kl = str(k).lower()
         if kl not in HEADERS_OK:
             raise BlockedRequest("header no permitido: %s" % k)
-        headers[kl] = _sin_control(v, "header " + kl, 200)
+        headers[kl] = _without_control(v, "header " + kl, 200)
     # body
     if method == "GET":
         if body:
@@ -220,7 +220,7 @@ def validar_request(meta, body, hosts):
         headers.setdefault("content-type", "application/json")
     key = meta.get("key")
     if key is not None:
-        key = _sin_control(key, "key", 512)
+        key = _without_control(key, "key", 512)
     timeout_s = meta.get("timeout_s", 60)
     if not isinstance(timeout_s, (int, float)) or isinstance(timeout_s, bool) or not (1 <= timeout_s <= 600):
         raise BlockedRequest("timeout_s fuera de rango [1,600]")
@@ -236,7 +236,7 @@ def _credencial(host, key_req, keys_dir=None):
         with open(p, encoding="utf-8") as f:
             k = f.read().strip()
         if k:
-            return _sin_control(k, "key custodiada", 512), "custodia"
+            return _without_control(k, "key custodiada", 512), "custodia"
     except OSError:
         pass
     return key_req, ("request" if key_req else None)
@@ -256,7 +256,7 @@ def _colocar_credencial(headers, auth, key):
 # ─────────────────────────────────────────────────────────────────────────────
 # Egreso (DNS validado + conexión pinned + TLS verificado), con tiempos por etapa
 # ─────────────────────────────────────────────────────────────────────────────
-def resolver_public(host, port):
+def resolve_public(host, port):
     """IPs IPv4 de `host`; TODAS deben ser públicas (default-deny). Raises BlockedRequest / Upstream(dns)."""
     try:
         infos = socket.getaddrinfo(host, port, family=socket.AF_INET, type=socket.SOCK_STREAM)
@@ -267,7 +267,7 @@ def resolver_public(host, port):
         ip = info[4][0]
         if ip not in ips:
             try:
-                PX._validar_ip_no_bloqueada(ip)
+                PX._validate_unblocked_ip(ip)
             except PX.ProxyError as e:
                 raise BlockedRequest("destino no público: %s" % e)
             ips.append(ip)
@@ -299,7 +299,7 @@ class _ConnPinned(http.client.HTTPSConnection):
 
 def egresar(req, key, resolver=None, ssl_context=None):
     """Ejecuta el request ya validado. Devuelve (status, content_type, body, timings)."""
-    resolver = resolver or resolver_public
+    resolver = resolver or resolve_public
     ctx = ssl_context or ssl.create_default_context()
     st = {"phase": "dns"}
     t0 = time.monotonic()
@@ -324,11 +324,11 @@ def egresar(req, key, resolver=None, ssl_context=None):
         while True:
             if time.monotonic() > deadline:
                 raise socket.timeout("deadline total excedido leyendo la respuesta")
-            dato = resp.read(65536)
-            if not dato:
+            fact = resp.read(65536)
+            if not fact:
                 break
-            chunks.append(dato)
-            total += len(dato)
+            chunks.append(fact)
+            total += len(fact)
             if total > P.MAX_RESP_BODY:
                 raise Upstream("excede_tope", "respuesta excede %d bytes" % P.MAX_RESP_BODY)
         status = resp.status
@@ -395,17 +395,17 @@ def atender(meta, body, peer_uid=None, hosts=None, resolver=None, ssl_context=No
                     b"")
         if meta.get("op") != "request":
             raise BlockedRequest("op desconocida")
-        req = validar_request(meta, body, hosts)
+        req = validate_request(meta, body, hosts)
         req["body"] = body
-        key, fuente = _credencial(req["host"], req["key"], keys_dir)
-        rec["key_source"] = fuente
+        key, source = _credencial(req["host"], req["key"], keys_dir)
+        rec["key_source"] = source
         status, ctype, resp, tim = egresar(req, key, resolver=resolver, ssl_context=ssl_context)
         rec.update(status=status, ok=True, stage=None, n_in=len(resp),
                    sha256_in=hashlib.sha256(resp).hexdigest(), **tim)
         _audit(rec, audit_path)
         return ({"ok": True, "status": status, "content_type": ctype, "trace_id": req["trace_id"],
                  "timings": tim, "bytes_in": len(resp), "bytes_out": len(body),
-                 "key_source": fuente}, resp)
+                 "key_source": source}, resp)
     except (BlockedRequest, Upstream) as e:
         stage = "bloqueado" if isinstance(e, BlockedRequest) else e.stage
         rec.update(ok=False, stage=stage, error=str(e)[:300],
@@ -432,7 +432,7 @@ def _peer_uid(conn):
         return None
 
 
-def _uids_autorizados():
+def _uids_authorized():
     raw = os.environ.get("HCMA_LLM_CLIENT_UIDS", "")
     return {int(x) for x in raw.split(",") if x.strip().isdigit()}
 
@@ -442,17 +442,17 @@ def _servir_conn(conn, uids, sem, **kw):
         conn.settimeout(30.0)
         uid = _peer_uid(conn)
         if uid is None or uid not in uids:
-            P.enviar(conn, {"ok": False, "stage": "bloqueado",
+            P.send_frame(conn, {"ok": False, "stage": "bloqueado",
                             "error": "par no autorizado (uid=%s)" % uid})
             return
         try:
-            meta, body = P.recibir(conn)
+            meta, body = P.receive_frame(conn)
         except P.ProtoError as e:
-            P.enviar(conn, {"ok": False, "stage": "protocolo", "error": str(e)})
+            P.send_frame(conn, {"ok": False, "stage": "protocolo", "error": str(e)})
             return
         conn.settimeout(None)
         rmeta, rbody = atender(meta, body, peer_uid=uid, **kw)
-        P.enviar(conn, rmeta, rbody)
+        P.send_frame(conn, rmeta, rbody)
     except (OSError, P.ProtoError):
         pass
     finally:
@@ -480,7 +480,7 @@ def _create_socket(path):
 
 
 def main():
-    uids = _uids_autorizados()
+    uids = _uids_authorized()
     if not uids:
         print("HCMA-LLM-EGRESS MUERE: HCMA_LLM_CLIENT_UIDS vacío (fail-closed)", file=sys.stderr)
         sys.exit(1)
@@ -502,7 +502,7 @@ def main():
                 continue
             if not sem.acquire(blocking=False):
                 try:
-                    P.enviar(conn, {"ok": False, "stage": "saturado", "error": "demasiadas conexiones"})
+                    P.send_frame(conn, {"ok": False, "stage": "saturado", "error": "demasiadas conexiones"})
                     conn.close()
                 except OSError:
                     pass

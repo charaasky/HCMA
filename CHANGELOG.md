@@ -62,7 +62,7 @@ Integrates Copilot autofixes (code scanning #9 and #2) and closes the gaps they 
 
 ### Service journal and action result logging (`75a61fa`)
 - **Fix:** "restart" did not show why a service died: the dashboard lacked the `adm`/`systemd-journal` group and the error appeared only as a transient toast.
-- **Feature:** `hcma-ctl journal <servicio>` runs journalctl as root via sudo NOPASSWD with an allowlist including read-only `hcma-dashboard`. `estado_servicios()` falls back to this helper when direct reading is unavailable and exposes `journal_helper`.
+- **Feature:** `hcma-ctl journal <servicio>` runs journalctl as root via sudo NOPASSWD with an allowlist including read-only `hcma-dashboard`. `service_status()` falls back to this helper when direct reading is unavailable and exposes `journal_helper`.
 - **Feature:** `accion_servicio()` logs the result (`ok`/`FALLÓ`) to stderr in the dashboard journal. The panel refreshes after both success and failure.
 - **Deployment pending:** reinstall `/usr/local/sbin/hcma-ctl` as root and restart the dashboard.
 
@@ -76,11 +76,11 @@ Integrates Copilot autofixes (code scanning #9 and #2) and closes the gaps they 
 - **Feature:** `scripts/hcma_services.py` exposes read-only state of six HCMA services (`systemctl show`) and control (`accion_servicio`), via `GET /api/servicios` and admin `POST /api/servicio/accion`.
 - **Feature:** `deploy/hcma-ctl` and `deploy/sudoers.hcma-dashboard` provide restart/stop/start with a closed allowlist. The HCMA services panel appears in Overview.
 - **Feature:** `/api/errores` provides a JSON-lines ledger, filtering benign BrokenPipe/ConnectionReset events.
-- **Verified:** `estado_servicios()` works; `accion_servicio` fails closed without the installed helper.
+- **Verified:** `service_status()` works; `accion_servicio` fails closed without the installed helper.
 
 ### Performance: remove blocking I/O from request path (`a5e2b0b`)
 - **Fix:** `_sistema()` removed `psutil.cpu_percent(interval=0.1)` (100 ms sleep) and three `process_iter` scans (~200 ms). CPU% now comes from a background collector; RSS comes from one cached scan.
-- **Fix:** `_serie_recursos` caches 1m/1h downsampling; previously it rescanned up to 86,400 samples.
+- **Fix:** `_series_resources` caches 1m/1h downsampling; previously it rescanned up to 86,400 samples.
 - **Fix:** `_components` (10 s TTL) and `hcma_services` cache `systemctl show` and obtain CPU from psutil.
 - **Measured:** warm `/api/servicios` dropped from ~66 ms to ~0.5 ms. Migration to Go was unnecessary: the bottleneck was I/O, not computation.
 
@@ -92,7 +92,7 @@ Integrates Copilot autofixes (code scanning #9 and #2) and closes the gaps they 
 
 ### Human signature: pin mismatch and epoch binding (`f010725`)
 - **Bug 1 fix:** `hcma-setup.sh` pinned `sha256(hex ASCII)` while runtime expected `sha256(32 bytes binarios)`, rejecting 100% of signatures. It now pins binary bytes, validates 64 hex characters, and migrates the legacy format.
-- **Bug 2 fix:** `human_signature_cli._firmar_nucleo` duplicated the payload without `epoca`. It now delegates to `action_governance.sign_action(..., epoca=...)` as the single source of truth and reads the epoch fail-closed.
+- **Bug 2 fix:** `human_signature_cli._sign_core` duplicated the payload without `epoca`. It now delegates to `action_governance.sign_action(..., epoch=...)` as the single source of truth and reads the epoch fail-closed.
 - **Verified end to end:** an epoch signature verifies with `epoca=0` and rejects `epoca=1/None`; `test_signer_oracle` passed 6/6. Fable 5.2 ruling: `review-notes/fable_pin_epoch.md`.
 
 ### Health check: repository/deployment divergence (`bdb2db1`)

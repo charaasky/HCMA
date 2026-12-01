@@ -127,7 +127,7 @@ def _desempate(items):
     return items[0]
 
 
-def resolve(query, memoria, top_k=5):
+def resolve(query, memory, top_k=5):
     """Returns a Decision {tipo, hechos, evidencia, tier} for `query` against memory.
 
     `tier` ∈ {"verified", "claimed", None}: verified answers deterministically/canonical context;
@@ -139,7 +139,7 @@ def resolve(query, memoria, top_k=5):
         return {"tipo": "NO_HIT", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}
     try:
-        cands = memoria.search(q, top_k=top_k) or []
+        cands = memory.search(q, top_k=top_k) or []
     except Exception:
         cands = []
 
@@ -148,8 +148,8 @@ def resolve(query, memoria, top_k=5):
     # 1) verified HIT wins over everything (verified > claimed).
     if hits:
         best = _desempate(hits)
-        tipo = "RECALL_PURO" if not best["residuo"] else "HIT_CONTEXTUAL"
-        return {"tipo": tipo, "hechos": [best["fact"]], "tier": "verified",
+        kind = "RECALL_PURO" if not best["residuo"] else "HIT_CONTEXTUAL"
+        return {"tipo": kind, "hechos": [best["fact"]], "tier": "verified",
                 "evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],
                               "cob_key": round(best["cob_key"], 4), "residuo": best["residuo"]}}
 
@@ -157,15 +157,15 @@ def resolve(query, memoria, top_k=5):
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
     #    'perra:color').
     try:
-        cands_c = memoria.search_claimed(q, top_k=top_k) or []
+        cands_c = memory.search_claimed(q, top_k=top_k) or []
     except Exception:
         cands_c = []
     hits_c, relevant_c = _evaluate(cands_c, Q)
 
     if hits_c:
         best = _desempate(hits_c)
-        tipo = "HIT_CLAIMED" if not best["residuo"] else "HIT_CONTEXTUAL"
-        return {"tipo": tipo, "hechos": [best["fact"]], "tier": "claimed",
+        kind = "HIT_CLAIMED" if not best["residuo"] else "HIT_CONTEXTUAL"
+        return {"tipo": kind, "hechos": [best["fact"]], "tier": "claimed",
                 "evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],
                               "cob_key": round(best["cob_key"], 4), "residuo": best["residuo"]}}
 
@@ -186,30 +186,30 @@ def resolve(query, memoria, top_k=5):
 
 def render_recall(decision):
     """Template response for RECALL_PURO (deterministic, with provenance)."""
-    partes = []
+    parts = []
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        partes.append(f"{f['key']} = {val}" + (f" {unit}" if unit else ""))
-    base = "Según tu memoria (hipocampo, verificado): " + "; ".join(partes)
-    fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
-    if fuentes:
-        base += " [fuente: " + ", ".join(fuentes) + "]"
+        parts.append(f"{f['key']} = {val}" + (f" {unit}" if unit else ""))
+    base = "Según tu memoria (hipocampo, verificado): " + "; ".join(parts)
+    sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    if sources:
+        base += " [fuente: " + ", ".join(sources) + "]"
     return base
 
 
 def render_claimed(decision):
     """Template response for HIT_CLAIMED (ATTRIBUTED, not deterministic): the fact comes from the
     chat unverified and remains pending human validation (promotion)."""
-    partes = []
+    parts = []
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        partes.append(f"{f['key']} = {val}" + (f" {unit}" if unit else ""))
-    base = "Me dijiste (aún sin verificar): " + "; ".join(partes)
-    fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
-    if fuentes:
-        base += " [fuente: " + ", ".join(fuentes) + "]"
+        parts.append(f"{f['key']} = {val}" + (f" {unit}" if unit else ""))
+    base = "Me dijiste (aún sin verificar): " + "; ".join(parts)
+    sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    if sources:
+        base += " [fuente: " + ", ".join(sources) + "]"
     base += " (claim: queda pendiente de validación humana)"
     return base
 

@@ -19,7 +19,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import ask_anything as P  # noqa: E402
-from led_luminaire_domain import calcular  # noqa: E402
+from led_luminaire_domain import calculate_luminaire  # noqa: E402
 
 
 PASS = 0

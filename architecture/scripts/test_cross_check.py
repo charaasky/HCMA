@@ -45,14 +45,14 @@ def check(name, cond, detail=""):
 MAG = {"L_mH": 41.08, "C_uF": 246.6}
 
 print("[1] chequeo cruzado correcto es consistente (topología paralelo correcta)")
-r = CC.chequeo_cruzado_resonancia(MAG)
+r = CC.cross_check_resonance(MAG)
 check("1a. aplicable", r["aplicable"])
 check("1b. consistente (error < tolerancia)", r["consistente"],
       f"error={r.get('error_relativo')}, sim={r.get('f_simulada_Hz')}, ana={r.get('f_analitica_Hz')}")
 check("1c. observable derivado: f_analitica ~ 1/(2π√(LC))", r.get("f_analitica_Hz") is not None)
 
 print("\n[2] TIPADO: modelo no_declarado abstiene (no pasa)")
-r2 = CC.chequeo_cruzado_resonancia(MAG, clase_modelo=T.MODEL_NO_DECLARADO)
+r2 = CC.cross_check_resonance(MAG, model_class=T.MODEL_NO_DECLARADO)
 check("2a. aplicable=False", not r2["aplicable"])
 check("2b. consistente=None (abstención, no afirmación)", r2["consistente"] is None)
 

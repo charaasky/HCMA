@@ -53,10 +53,10 @@ def is_content_safe(s):
     import unicodedata
     if not isinstance(s, str):
         s = str(s)
-    motivos = []
-    seguro = True
+    reasons = []
+    safe = True
     # confusable spaces outside ASCII space + \t\r\n
-    ESPACIOS_PROHIBIDOS = {'\u00a0', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004',
+    FORBIDDEN_SPACES = {'\u00a0', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004',
                            '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200a',
                            '\u202f', '\u205f', '\u3000'}
     for ch in s:
@@ -65,16 +65,16 @@ def is_content_safe(s):
         if 0x20 <= o <= 0x7E or ch in "\n\t\r":
             continue
         # confusable spaces
-        if ch in ESPACIOS_PROHIBIDOS:
-            seguro = False
-            motivos.append(f"U+{o:04X} (confusable space)")
+        if ch in FORBIDDEN_SPACES:
+            safe = False
+            reasons.append(f"U+{o:04X} (confusable space)")
             continue
         # Default_Ignorable: invisible even with category 'letter/mark/number' (Hangul filler,
         # var selectors, joiners). Checked BEFORE the category whitelist, because
         # these points are 'letter'/'mark' but invisible.
         if _is_default_ignorable(ch):
-            seguro = False
-            motivos.append(f"U+{o:04X} (Default_Ignorable invisible)")
+            safe = False
+            reasons.append(f"U+{o:04X} (Default_Ignorable invisible)")
             continue
         cat = unicodedata.category(ch)
         # Unicode WHITELIST: letters, marks, numbers, separator space
@@ -82,9 +82,9 @@ def is_content_safe(s):
             continue
         # everything else is REJECTED (Cc/Cf control, bidi, zero-width, invisible, Cs surrogate,
         # Co private-use, etc.)
-        seguro = False
-        motivos.append(f"U+{o:04X} ({cat})")
-    return seguro, sorted(set(motivos))
+        safe = False
+        reasons.append(f"U+{o:04X} ({cat})")
+    return safe, sorted(set(reasons))
 
 
 def _is_default_ignorable(ch):
@@ -116,11 +116,11 @@ def _sanitize_for_display(s):
     rejected characters (so the human sees WHY it was rejected), but the real contract is
     `is_content_safe()` — the signer REJECTS non-conforming content, does not sign it 'clean'.
     """
-    seguro, motivos = is_content_safe(s)
-    if seguro:
+    safe, reasons = is_content_safe(s)
+    if safe:
         return s, ""
     # we show the reasons for auditing (nothing is signed with unsafe content)
-    return s, "REJECTED: " + "; ".join(motivos)
+    return s, "REJECTED: " + "; ".join(reasons)
 
 
 def _ensure_dir():
@@ -158,21 +158,21 @@ def _sign_core(need_key, tool_id, artifacto, ttl_seg, nonce):
     import action_governance as GA
     import epoch as EP
     try:
-        epoca = EP.current_epoch()
+        epoch = EP.current_epoch()
     except EP.EpochError as e:
         return None, {"error": "epoca_ilegible", "detalle": str(e)}
     canon_art = GA.canon_action(tool_id, artifacto)
     # WHAT IS SHOWN IS WHAT IS SIGNED: validate content BEFORE signing.
-    seguro, motivos = is_content_safe(canon_art)
-    if not seguro:
-        return None, {"error": "contenido_no_seguro_rechazado", "motivos": motivos,
+    safe, reasons = is_content_safe(canon_art)
+    if not safe:
+        return None, {"error": "contenido_no_seguro_rechazado", "motivos": reasons,
                        "tool_id": tool_id, "necesidad": need_key}
     signature, nonce, exp_absoluta = GA.sign_action(
-        need_key, tool_id, artifacto, ttl_seg=ttl_seg, nonce=nonce, epoca=epoca)
+        need_key, tool_id, artifacto, ttl_seg=ttl_seg, nonce=nonce, epoch=epoch)
     payload = GA._action_payload(need_key, tool_id, artifacto,
-                                 exp_absoluta, nonce, epoca)
+                                 exp_absoluta, nonce, epoch)
     return ({"firma": signature, "nonce": nonce, "exp_absoluta": exp_absoluta,
-             "epoca": epoca, "payload": payload}, None)
+             "epoca": epoch, "payload": payload}, None)
 
 
 def cmd_sign(need_key, tool_id, artifacto_json, ttl_seg=DEFAULT_TTL):
@@ -230,30 +230,30 @@ def cmd_sign_interactive(need_key, tool_id, artifacto_json, ttl_seg=DEFAULT_TTL)
     if es_intent:
         import signature_render
         try:
-            artifacto = signature_render.normalizar_intent(artifacto)
+            artifacto = signature_render.normalize_intent(artifacto)
         except Exception as e:
             print(json.dumps({"error": "intent_invalido", "detalle": str(e),
                               "tool_id": tool_id, "necesidad": need_key},
                              sort_keys=True, ensure_ascii=False), file=sys.stderr)
             sys.exit(3)
-        mostrar = signature_render.render_ceremonia(need_key, tool_id, artifacto)
+        show = signature_render.render_ceremonia(need_key, tool_id, artifacto)
     else:
         canon_art = json.dumps({"tool_id": tool_id, "params": artifacto},
                                sort_keys=True, ensure_ascii=False, default=str)
-        seguro, motivos = is_content_safe(canon_art)
-        if not seguro:
-            print(json.dumps({"error": "contenido_no_seguro_rechazado", "motivos": motivos,
+        safe, reasons = is_content_safe(canon_art)
+        if not safe:
+            print(json.dumps({"error": "contenido_no_seguro_rechazado", "motivos": reasons,
                               "tool_id": tool_id, "necesidad": need_key},
                              sort_keys=True, ensure_ascii=False), file=sys.stderr)
             sys.exit(3)
-        mostrar = (f"=== FIRMA HUMANA (confirme lo que firma) ===\n"
+        show = (f"=== FIRMA HUMANA (confirme lo que firma) ===\n"
                    f"necesidad : {need_key}\n"
                    f"tool_id   : {tool_id}\n"
                    f"contenido : {canon_art}\n"
                    "===========================================")
 
     # show the human WHAT it will sign (what is shown = what is signed)
-    print(mostrar, file=sys.stderr)
+    print(show, file=sys.stderr)
     # read confirmation from the controlling TTY (extra defense: not just stdin)
     try:
         with open("/dev/tty", "r") as tty:

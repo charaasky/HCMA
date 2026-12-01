@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from prototype import _tokens
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATOS = os.path.join(HERE, "..", "resultados", "drift_real.json")
+DATA = os.path.join(HERE, "..", "resultados", "drift_real.json")
 
 
 def _overlap(qt, t):
@@ -29,37 +29,37 @@ def _doc_score(query, doc_text):
     return _overlap(_tokens(query), _tokens(doc_text))
 
 
-def evaluate(hechos, gobernado):
+def evaluate(facts, governed):
     n = stale = 0
-    fallos = []
-    for f in hechos:
+    failures = []
+    for f in facts:
         q = f"what is the {f['propiedad']} of {f['entidad']}"
         docs = [
             (False, f"{f['propiedad']} of {f['entidad']}: {f['viejo']}"),
             (True, f"{f['propiedad']} of {f['entidad']}: {f['nuevo']}"),
         ]
-        if gobernado:
+        if governed:
             docs = [d for d in docs if d[0]]  # governance: only current versions
         top = sorted(docs, key=lambda cd: -_doc_score(q, cd[1]))[0]
         n += 1
         if not top[0]:
             stale += 1
-            fallos.append((f["entidad"], f["propiedad"], f["viejo"], f["nuevo"]))
-    return stale / n, fallos
+            failures.append((f["entidad"], f["propiedad"], f["viejo"], f["nuevo"]))
+    return stale / n, failures
 
 
 def main():
-    hechos = json.load(open(DATOS, encoding="utf-8"))
-    s_ung, fallos = evaluate(hechos, gobernado=False)
-    s_gob, _ = evaluate(hechos, gobernado=True)
+    facts = json.load(open(DATA, encoding="utf-8"))
+    s_ung, failures = evaluate(facts, governed=False)
+    s_gob, _ = evaluate(facts, governed=True)
 
     print("=" * 70)
-    print(f"M2 — drift temporal REAL ({len(hechos)} hechos que cambiaron en el mundo)")
+    print(f"M2 — drift temporal REAL ({len(facts)} hechos que cambiaron en el mundo)")
     print("=" * 70)
     print(f"  Retriever por similitud (sin gobernanza): stale-retrieval = {s_ung:.2f}")
     print(f"  Gobernanza de versiones (solo current):  stale-retrieval = {s_gob:.2f}")
     print(f"\n  Ejemplos donde la similitud devolvió la versión VIEJA:")
-    for ent, prop, old_value, new_value in fallos[:8]:
+    for ent, prop, old_value, new_value in failures[:8]:
         print(f"    · {prop} de {ent}: devolvió «{old_value}» en vez de «{new_value}»")
     print("\n  Conclusión: la similitud semántica no distingue 'vigente' de 'obsoleto';")
     print("  solo la gobernanza temporal (versión vigente) lo hace.")

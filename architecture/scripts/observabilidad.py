@@ -11,7 +11,7 @@ en stderr sin estructura.
 El ledger se configura por componente:
   - parámetro `ledger`, o
   - env `HCMA_ERROR_LEDGER`.
-Sin ledger configurado, `registrar_error` es un no-op (honesto: no instrumentado).
+Sin ledger configurado, `register_error` es un no-op (honesto: no instrumentado).
 
 Cada función NUNCA lanza (fail-open): observar no puede romper lo observado.
 """
@@ -24,7 +24,7 @@ def _ledger_path(ledger=None):
     return ledger or os.environ.get("HCMA_ERROR_LEDGER", "")
 
 
-def registrar_error(componente, error, contexto="", ledger=None, nivel="error"):
+def register_error(component, error, context="", ledger=None, level="error"):
     """Append-only: una línea JSON al ledger. Fail-open: nunca lanza."""
     path = _ledger_path(ledger)
     if not path:
@@ -32,10 +32,10 @@ def registrar_error(componente, error, contexto="", ledger=None, nivel="error"):
     try:
         line = json.dumps({
             "ts": time.time(),
-            "componente": componente,
-            "nivel": nivel,
+            "componente": component,
+            "nivel": level,
             "error": str(error),
-            "contexto": str(contexto)[:2000],
+            "contexto": str(context)[:2000],
         }, ensure_ascii=False)
         with open(path, "a", encoding="utf-8") as f:
             f.write(line + "\n")
@@ -43,7 +43,7 @@ def registrar_error(componente, error, contexto="", ledger=None, nivel="error"):
         pass
 
 
-def read_errores(ledger=None, limit=100):
+def read_errors(ledger=None, limit=100):
     """Últimas `limit` líneas del ledger, como lista de dicts (más recientes al final)."""
     path = _ledger_path(ledger)
     if not path or not os.path.exists(path):

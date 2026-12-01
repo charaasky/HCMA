@@ -31,10 +31,10 @@ SYS = (
 )
 
 
-def etiquetar(png, modelo=None):
+def etiquetar(png, model=None):
     with open(png, "rb") as f:
         b64 = base64.b64encode(f.read()).decode()
-    out = call_vision(SYS, [b64], model=modelo)
+    out = call_vision(SYS, [b64], model=model)
     d = parse_json(out)
     return d
 
@@ -47,7 +47,7 @@ if __name__ == "__main__":
     ap.add_argument("--model", default=None)
     args = ap.parse_args()
 
-    d = etiquetar(args.png, modelo=args.model)
+    d = etiquetar(args.png, model=args.model)
     print(json.dumps(d, ensure_ascii=False, indent=2))
     if args.out:
         json.dump(d, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)

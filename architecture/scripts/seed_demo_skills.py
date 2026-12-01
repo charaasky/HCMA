@@ -275,11 +275,11 @@ def main():
     # 1. oracles (trust roots)
     for fid, kind, ref in SOURCES:
         if m.current(f"fuente:{fid}") is None:
-            SK.registrar_fuente(m, fid, kind, ref, fuente="ingeniero")
-    for domain, magnitud, regimen, mn, mx, unidad in COTAS:
+            SK.register_source(m, fid, kind, ref, source="ingeniero")
+    for domain, magnitud, regimen, mn, mx, unit_name in COTAS:
         if m.current(f"cota:{domain}:{magnitud}:{regimen}") is None:
-            SK.registrar_cota(m, domain, magnitud, regimen, mn, mx, unidad,
-                              fuente="tabla", ref="física/ingeniería de referencia")
+            SK.register_bound(m, domain, magnitud, regimen, mn, mx, unit_name,
+                              source="tabla", ref="física/ingeniería de referencia")
 
     # 2. skills in topological order (dependencies first)
     summary = []
@@ -289,8 +289,8 @@ def main():
             summary.append({"id": sid, "estado": "ya_registrado"})
             continue
         spec = {"nombre": s["nombre"], "tests_dorados": s["tests"]}
-        SK.register_spec(m, sid, spec, fuente="ingeniero")
-        version_impl, impl_hash = SK.proponer_impl(m, sid, s["codigo"], fuente="modelo")
+        SK.register_spec(m, sid, spec, source="ingeniero")
+        version_impl, impl_hash = SK.proponer_impl(m, sid, s["codigo"], source="modelo")
         ev = SK.evaluate(m, sid, version_impl)
         state = "ok" if ev.get("todos_ok") else "FALLO:" + str(ev.get("motivo"))
         if ev.get("todos_ok"):

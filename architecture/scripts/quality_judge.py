@@ -88,10 +88,10 @@ SYS_JUDGE = (
 )
 
 
-def evaluate_deliverable(deliverable_id, contenido, input_dato):
+def evaluate_deliverable(deliverable_id, content, input_data):
     prompt = (f"Entregable: '{deliverable_id}'\n"
-              f"Input de la tarea: {json.dumps(input_dato, ensure_ascii=False)}\n"
-              f"Contenido producido: {json.dumps(contenido, ensure_ascii=False, default=str)}\n"
+              f"Input de la tarea: {json.dumps(input_data, ensure_ascii=False)}\n"
+              f"Contenido producido: {json.dumps(content, ensure_ascii=False, default=str)}\n"
               f"Evaluá la calidad (JSON).")
     r = _llm_judge(prompt, SYS_JUDGE)
     return r or {}
@@ -104,17 +104,17 @@ def main():
         return 1
     data = json.load(open(path, encoding="utf-8"))
     inputs = data["input_por_tarea"]
-    entregables = data["entregables"]
+    deliverables = data["entregables"]
 
-    print(f"Juez ciego de calidad: {JUDGE_MODEL}  ({len(entregables)} entregables a evaluar)")
+    print(f"Juez ciego de calidad: {JUDGE_MODEL}  ({len(deliverables)} entregables a evaluar)")
     print("=" * 72)
 
     # evaluate BLIND: without the arm
     evaluaciones = []
-    for it in entregables:
+    for it in deliverables:
         t = it["tarea"]
-        input_dato = inputs[t] if t < len(inputs) else {}
-        ev = evaluate_deliverable(it["entregable"], it["contenido"], input_dato)
+        input_fact = inputs[t] if t < len(inputs) else {}
+        ev = evaluate_deliverable(it["entregable"], it["contenido"], input_fact)
         ev["brazo"] = it["brazo"]          # ONLY for post-hoc aggregation, not in the prompt
         ev["entregable"] = it["entregable"]
         ev["pasa_predicado"] = it.get("pasa_predicado", False)
@@ -124,7 +124,7 @@ def main():
     brazos = sorted(set(e["brazo"] for e in evaluaciones))
     print(f"\n{'brazo':<6}{'n_eval':>8}{'score_med':>11}{'hueco%':>9}{'espurio%':>10}")
     print("-" * 48)
-    resumen = {}
+    summary = {}
     for b in brazos:
         es = [e for e in evaluaciones if e["brazo"] == b]
         n = len(es)
@@ -135,7 +135,7 @@ def main():
         espurios = sum(1 for e in es if e.get("espurio"))
         pct_hueco = huecos / n * 100 if n else 0
         pct_espurio = espurios / n * 100 if n else 0
-        resumen[b] = {"n": n, "score_medio": round(score_med, 1),
+        summary[b] = {"n": n, "score_medio": round(score_med, 1),
                       "huecos": huecos, "espurios": espurios}
         print(f"{b:<6}{n:>8}{score_med:>11.1f}{pct_hueco:>9.1f}{pct_espurio:>10.1f}")
 
@@ -148,7 +148,7 @@ def main():
     print("=" * 72)
 
     out = os.path.join(SCRIPTS, "juez_calidad_resultados.json")
-    json.dump({"juez_model": JUDGE_MODEL, "resumen": resumen, "evaluaciones": evaluaciones},
+    json.dump({"juez_model": JUDGE_MODEL, "resumen": summary, "evaluaciones": evaluaciones},
               open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     print(f"\n[salvado {out}]")
     return 0

@@ -30,8 +30,8 @@ def extract_ecuaciones_latex(path_tex):
     src = re.sub(r"(?<!\\)%.*", "", src)  # remove comments
     eqs = []
 
-    entornos = r"equation\*?|align\*?|gather\*?|eqnarray\*?"
-    for m in re.finditer(rf"\\begin\{{({entornos})\}}(.*?)\\end\{{\1\}}", src, re.S):
+    environments = r"equation\*?|align\*?|gather\*?|eqnarray\*?"
+    for m in re.finditer(rf"\\begin\{{({environments})\}}(.*?)\\end\{{\1\}}", src, re.S):
         eqs.append({"tipo": m.group(1), "latex": m.group(2).strip()})
     for m in re.finditer(r"\$\$(.*?)\$\$|\\\[(.*?)\\\]", src, re.S):
         eqs.append({"tipo": "display", "latex": (m.group(1) or m.group(2)).strip()})
@@ -55,18 +55,18 @@ SYS_EXAMPLE = (
 )
 
 
-def extract_example_resolved(texto):
-    return parse_json(call_llm(f"Fragmento:\n\n{texto}", MODEL, system=SYS_EXAMPLE))
+def extract_example_resolved(text):
+    return parse_json(call_llm(f"Fragmento:\n\n{text}", MODEL, system=SYS_EXAMPLE))
 
 
-def verify_example(fn, ejemplo, tolerancia=0.02):
+def verify_example(fn, example, tolerancia=0.02):
     """Reproduces the solved example with a deterministic formula and compares.
 
     Returns (ok, detail). `fn` receives a dict of inputs and returns a dict name→value.
     """
-    inputs = ejemplo.get("inputs", {})
-    esperado = ejemplo.get("resultado", {})
-    if not inputs or not esperado:
+    inputs = example.get("inputs", {})
+    expected = example.get("resultado", {})
+    if not inputs or not expected:
         return False, "ejemplo sin inputs o sin resultado"
     try:
         got = fn(inputs)
@@ -76,26 +76,26 @@ def verify_example(fn, ejemplo, tolerancia=0.02):
         got = {q["name"]: q["value"] for q in got}
     if not isinstance(got, dict):
         return False, f"la fórmula devolvió un tipo no soportado: {type(got).__name__}"
-    detalle = []
+    detail = []
     ok = True
-    for k, v_esp in esperado.items():
+    for k, v_esp in expected.items():
         if k not in got:
-            detalle.append(f"{k}: no producido por la fórmula")
+            detail.append(f"{k}: no producido por la fórmula")
             ok = False
             continue
         try:
             v_esp_f = float(str(v_esp).replace(",", "."))
             v_got_f = float(str(got[k]).replace(",", "."))
         except (TypeError, ValueError):
-            detalle.append(f"{k}: no numérico (fórmula={got[k]!r} vs texto={v_esp!r})")
+            detail.append(f"{k}: no numérico (fórmula={got[k]!r} vs texto={v_esp!r})")
             ok = False
             continue
         diff = abs(v_got_f - v_esp_f)
         rel = diff / max(abs(v_esp_f), 1e-9)
         pasa = rel <= tolerancia
         ok = ok and pasa
-        detalle.append(f"{k}: fórmula={v_got_f} vs texto={v_esp_f} (rel {rel:.3f}) {'OK' if pasa else 'MISMATCH'}")
-    return ok, "; ".join(detalle)
+        detail.append(f"{k}: fórmula={v_got_f} vs texto={v_esp_f} (rel {rel:.3f}) {'OK' if pasa else 'MISMATCH'}")
+    return ok, "; ".join(detail)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -159,13 +159,13 @@ def _vision(path_pdf, paginas=None, dpi=150):
 def _fallback_pdf(path_pdf):
     """PDF text layer: extracts equation-like lines (low quality)."""
     doc = fitz.open(path_pdf)
-    lineas = []
+    lines = []
     for page in doc:
         for l in page.get_text().splitlines():
             if re.search(r"[=×÷√∑∫±·]|[α-ωΑ-Ω]|\b(MPa|kN|mm|cm|m²|mm²|kPa)\b", l):
-                lineas.append(l)
+                lines.append(l)
     return {"motor": "fallback_texto", "calidad": "baja",
-            "ecuaciones_candidatas": lineas[:50], "nota":
+            "ecuaciones_candidatas": lines[:50], "nota":
             "Ecuaciones reconstruidas de la capa de texto del PDF (se pierde la estructura "
             "simbólica). Para exactitud usar LaTeX (camino 1) o un OCR matemático real."}
 

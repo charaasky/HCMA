@@ -5,7 +5,7 @@
 
 Fixes the "asked for a design → no PDF generated" bug: registers the declarative CVT domain
 (cvt_domain.py) and passes it through the SAME generic generator of the deliverable contract
-(build_entregable + render_latex), just like habitación/motor/red.
+(build_deliverable + render_latex), just like habitación/motor/red.
 
 Usage:
     PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/generate_cvt_pdf.py
@@ -19,7 +19,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import cvt_domain  # noqa: E402
-from prototype import build_entregable, render_latex  # noqa: E402
+from prototype import build_deliverable, render_latex  # noqa: E402
 
 DOM_ID = "estabilizador_ferroresonante"
 
@@ -29,7 +29,7 @@ def main():
     inputs = dict(dom["demo_inputs"])
     Q = dom["calcular"](inputs)
 
-    ent = build_entregable(DOM_ID, dom, inputs, Q)
+    ent = build_deliverable(DOM_ID, dom, inputs, Q)
 
     results = os.path.join(SCRIPTS, "..", "resultados")
     results = os.path.abspath(results)

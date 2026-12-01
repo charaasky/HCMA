@@ -25,10 +25,10 @@ _SPEC = ('{"es_calculo": true, "inputs": {"a": 2, "b": 3}, '
 def main():
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     via = []
 
@@ -50,7 +50,7 @@ def main():
 
     # 1) Google
     LG._conn = lambda: ("https://generativelanguage.googleapis.com", "k", "google")
-    d = LG._decompose_calculo("cuanto es 2+3", "test-model")
+    d = LG._decompose_calculation("cuanto es 2+3", "test-model")
     check("google -> _forward_google + parses JSON",
           via == ["google"] and isinstance(d, dict) and d.get("es_calculo") is True,
           f"via={via} d={d}")
@@ -58,7 +58,7 @@ def main():
     # 2) Anthropic
     via.clear()
     LG._conn = lambda: ("https://api.anthropic.com", "k", "anthropic")
-    d = LG._decompose_calculo("cuanto es 2+3", "test-model")
+    d = LG._decompose_calculation("cuanto es 2+3", "test-model")
     check("anthropic -> _forward_anthropic + parses JSON",
           via == ["anthropic"] and isinstance(d, dict) and d.get("es_calculo") is True,
           f"via={via} d={d}")
@@ -66,7 +66,7 @@ def main():
     # 3) OpenAI-compatible (OpenRouter uses this route)
     via.clear()
     LG._conn = lambda: ("https://openrouter.ai/api/v1", "k", "openrouter")
-    d = LG._decompose_calculo("cuanto es 2+3", "test-model")
+    d = LG._decompose_calculation("cuanto es 2+3", "test-model")
     check("openrouter -> _forward_openai + parses JSON",
           via == ["openai"] and isinstance(d, dict) and d.get("es_calculo") is True,
           f"via={via} d={d}")
@@ -74,7 +74,7 @@ def main():
     # 4) no JSON -> None (fail-closed, do not invent a specification)
     LG._conn = lambda: ("https://openrouter.ai/api/v1", "k", "openrouter")
     LG._forward_openai = lambda *a, **k: {"choices": [{"message": {"content": "no soy json"}}], "usage": {}}
-    d = LG._decompose_calculo("que es la entropia", "test-model")
+    d = LG._decompose_calculation("que es la entropia", "test-model")
     check("no-JSON -> None", d is None, f"d={d}")
 
     print("\nRESULT:", "✔ provider-agnostic decomposition OK" if ok else "✘ failures detected")

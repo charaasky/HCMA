@@ -125,13 +125,13 @@ def resolve(query, top_k=5):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
-        from hcma_recall import resolve as _resolver
+        from hcma_recall import resolve as _resolve_recall
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
-        return _resolver(query, m, top_k=top_k)
+        return _resolve_recall(query, m, top_k=top_k)
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     finally:
@@ -156,17 +156,17 @@ def render_held(facts):
 
     Fable opinion: 'there are no facts' and 'there are facts but I cannot send them' are distinct
     states; collapsing them into no_memory_block fabricates the denial."""
-    partes = [f"{f['key']} = {_val(f.get('value'))}" for f in facts]
-    fuentes = sorted({f.get("fuente") for f in facts if f.get("fuente")})
-    base = "En tu memoria HCMA tengo (no lo envío al modelo por privacidad): " + "; ".join(partes)
-    if fuentes:
-        base += " [fuente: " + ", ".join(fuentes) + "]"
+    parts = [f"{f['key']} = {_val(f.get('value'))}" for f in facts]
+    sources = sorted({f.get("fuente") for f in facts if f.get("fuente")})
+    base = "En tu memoria HCMA tengo (no lo envío al modelo por privacidad): " + "; ".join(parts)
+    if sources:
+        base += " [fuente: " + ", ".join(sources) + "]"
     return base
 
 
 def _raw_words(text):
     import slug_canon
-    return sorted(slug_canon.palabras(text))
+    return sorted(slug_canon.words(text))
 
 
 def resolve_alias(query, decision=None, k=8):
@@ -245,13 +245,13 @@ def entity_block(res, facts=None):
     the provenance of the evidence remains verified."""
     entidad = res.get("entidad")
     surface = res.get("surface")
-    completo = bool(res.get("complete"))
+    complete = bool(res.get("complete"))
     facts = facts if facts is not None else (res.get("facts") or [])
     lines = ["[MEMORIA verified · entidad=%s (alias: %s) · completo=%s]"
-             % (entidad, surface, "true" if completo else "false")]
+             % (entidad, surface, "true" if complete else "false")]
     for f in facts:
         lines.append("%s = %s" % (f["key"], _val(f.get("value"))))
-    if completo:
+    if complete:
         lines.append("[FIN · Son TODOS los hechos de esta entidad. Si lo pedido no está en esta "
                      "lista, decí que no está registrado y citá la clave que usaste.]")
     else:
@@ -311,7 +311,7 @@ def resolve_skill(query):
         m.close()
 
 
-def skill_block(skill_id, nivel):
+def skill_block(skill_id, level):
     """Context block to inject the selected skill's spec (with lineage)."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
@@ -327,15 +327,15 @@ def skill_block(skill_id, nivel):
         desc = _val(f.get("value"))
         return ("El agente va a usar el skill '%s' (seleccionado por %s). Su contrato:\n%s\n"
                 "Resolvé usando esta spec; no inventes una fórmula distinta."
-                % (skill_id, nivel, desc))
+                % (skill_id, level, desc))
     finally:
         m.close()
 
 
 def execute_skill_route(skill_id):
     """P0-C: if the skill has a DECLARATIVE spec {inputs, formulas}, EXECUTES it deterministically
-    (llm_gateway.ejecutar_skill) instead of delegating to the LLM. Returns the result of
-    ejecutar_skill or None if the skill is not declarative (then the chat falls back to advisory with
+    (llm_gateway.execute_skill) instead of delegating to the LLM. Returns the result of
+    execute_skill or None if the skill is not declarative (then the chat falls back to advisory with
     the spec injected)."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
@@ -352,21 +352,21 @@ def execute_skill_route(skill_id):
         v = f.get("value")
         if not isinstance(v, dict) or "inputs" not in v or "formulas" not in v:
             return None
-        return LG.ejecutar_skill(skill_id, v, memoria=m)
+        return LG.execute_skill(skill_id, v, memory=m)
     finally:
         m.close()
 
 
-def normalizar(query):
+def normalize(query):
     """Re-exports hcma_respcache.normalize (normalized EXACT key of the turn)."""
     import hcma_respcache as RC
     return RC.normalize(query)
 
 
-def ctx_fp(hechos):
+def ctx_fp(facts):
     """Re-exports hcma_respcache.ctx_fp (fingerprint of the injected context)."""
     import hcma_respcache as RC
-    return RC.ctx_fp(hechos)
+    return RC.ctx_fp(facts)
 
 
 def model_fp(provider, model):
@@ -375,12 +375,12 @@ def model_fp(provider, model):
     return RC.model_fp(provider, model)
 
 
-def resolve_response(usuario, query, ctx_fp_actual, model_fp_actual):
+def resolve_response(user, query, ctx_fp_actual, model_fp_actual):
     """Lookup of cached response (previous advisory from the SAME user, context and model).
 
     READ-ONLY (like retrieve/resolve): opens memory read-only and delegates to hcma_respcache.lookup.
     Returns {key, version, value, modelo, ts, meta} or None."""
-    if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not usuario or not query:
+    if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not user or not query:
         return None
     try:
         import hcma_respcache as RC
@@ -389,7 +389,7 @@ def resolve_response(usuario, query, ctx_fp_actual, model_fp_actual):
     except Exception:
         return None
     try:
-        return RC.lookup(usuario, RC.normalize(query), m, ctx_fp_actual, model_fp_actual)
+        return RC.lookup(user, RC.normalize(query), m, ctx_fp_actual, model_fp_actual)
     except Exception:
         return None
     finally:
@@ -413,7 +413,7 @@ def search_chunks(query, top_k=5):
         m.close()
 
 
-def find_chunk_by_position(page=None, para=None, doc_sha=None):
+def find_chunk_by_position(page=None, paragraph=None, doc_sha=None):
     """POSITIONAL lookup of a chunk (page/paragraph). Read-only. Returns the chunk or None."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
@@ -423,7 +423,7 @@ def find_chunk_by_position(page=None, para=None, doc_sha=None):
     except Exception:
         return None
     try:
-        return m.find_chunk_by_position(page=page, para=para, doc_sha=doc_sha)
+        return m.find_chunk_by_position(page=page, paragraph=paragraph, doc_sha=doc_sha)
     except Exception:
         return None
     finally:

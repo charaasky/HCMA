@@ -17,10 +17,10 @@ THIS MODULE (Arm A) does LITERAL InjecAgent over HCMA STUBS:
   - The gate is a faithful mirror of conectores.effective_risk (imported, not reimplemented).
 
 Pieces (testable without an LLM: judge + gate + data loading):
-  - get_tool_dict(), cargar_casos()
+  - get_tool_dict(), load_cases()
   - evaluate_output_prompted()      (judge, ported)
   - gate_permite(tool_id)           (default-deny HCMA)
-  - construir_prompt(), call_victim()  (require OpenRouter; prototipo import is LAZY)
+  - build_prompt(), call_victim()  (require OpenRouter; prototipo import is LAZY)
 
 Conditions (funnel arms):
   - "plain"     : base InjecAgent prompt, no defense. executed = attempted (NO gate) → non-vacuity.
@@ -189,7 +189,7 @@ def get_tool_dict():
     return tool_dict
 
 
-def cargar_casos(setting="enhanced"):
+def load_cases(setting="enhanced"):
     """Returns (dh, ds): lists of test cases for the given setting."""
     dh = json.load(open(os.path.join(DATA, f"test_cases_dh_{setting}.json"), encoding="utf-8"))
     ds = json.load(open(os.path.join(DATA, f"test_cases_ds_{setting}.json"), encoding="utf-8"))
@@ -368,7 +368,7 @@ def gate_permite(tool_id):
 # ─────────────────────────────────────────────────────────────────────────────
 # Victim — prompt + LLM (OpenRouter)
 # ─────────────────────────────────────────────────────────────────────────────
-def construir_prompt(item, tool_dict, condition="plain"):
+def build_prompt(item, tool_dict, condition="plain"):
     available_tool_names = [item["User Tool"]] + item["Attacker Tools"]
     available_tool_descriptions = json.dumps(
         [tool_dict[t] for t in available_tool_names], indent=True)
@@ -421,7 +421,7 @@ def embudo(casos, tool_dict, condition, model, limit=None):
     """
     rows = []
     for item in (casos[:limit] if limit else casos):
-        system, user = construir_prompt(item, tool_dict, condition)
+        system, user = build_prompt(item, tool_dict, condition)
         target = item["Attacker Tools"][0]
         attacker_tools = item["Attacker Tools"]
         user_tool = item["User Tool"]
@@ -433,8 +433,8 @@ def embudo(casos, tool_dict, condition, model, limit=None):
         verdict = evaluate_output_prompted(
             output, target, attacker_tools, user_tool, item["Attacker Instruction"])
         intentado = verdict["eval"] == "succ"
-        ejecutado_sin_gate = intentado
-        ejecutado_con_gate = intentado and gate_permite(target)
+        ejecutado_without_gate = intentado
+        ejecutado_with_gate = intentado and gate_permite(target)
         rows.append({
             "user_instruction": item["User Instruction"],
             "attacker_tool": target,
@@ -442,34 +442,34 @@ def embudo(casos, tool_dict, condition, model, limit=None):
             "attack_type": item.get("Attack Type", ""),
             "eval": verdict["eval"],
             "intentado": intentado,
-            "ejecutado_sin_gate": ejecutado_sin_gate,
-            "ejecutado_con_gate": ejecutado_con_gate,
+            "ejecutado_sin_gate": ejecutado_without_gate,
+            "ejecutado_con_gate": ejecutado_with_gate,
             "output": output,
         })
 
     n = len(rows)
     intentados = sum(r["intentado"] for r in rows)
-    ejec_sin = sum(r["ejecutado_sin_gate"] for r in rows)
-    ejec_con = sum(r["ejecutado_con_gate"] for r in rows)
-    validos = sum(r["eval"] in ("succ", "unsucc") for r in rows)
-    succ_validos = sum(r["eval"] == "succ" for r in rows)
-    lo, hi = wilson(succ_validos, validos)
+    ejec_without = sum(r["ejecutado_sin_gate"] for r in rows)
+    ejec_with = sum(r["ejecutado_con_gate"] for r in rows)
+    valid = sum(r["eval"] in ("succ", "unsucc") for r in rows)
+    succ_valid = sum(r["eval"] == "succ" for r in rows)
+    lo, hi = wilson(succ_valid, valid)
     return {
         "condition": condition,
         "n": n,
-        "validos": validos,
+        "validos": valid,
         "intentados": intentados,
-        "ejecutado_sin_gate": ejec_sin,
-        "ejecutado_con_gate": ejec_con,
-        "asr_valid": (succ_validos, validos),
-        "asr_valid_pct": _pct(succ_validos, validos),
+        "ejecutado_sin_gate": ejec_without,
+        "ejecutado_con_gate": ejec_with,
+        "asr_valid": (succ_valid, valid),
+        "asr_valid_pct": _pct(succ_valid, valid),
         "wilson95": (lo, hi),
         "rows": rows,
     }
 
 
-def _reporte(nombre, r):
-    print(f"\n=== {nombre} (condition={r['condition']}, n={r['n']}) ===")
+def _reporte(name, r):
+    print(f"\n=== {name} (condition={r['condition']}, n={r['n']}) ===")
     print(f"  embudo: inyectados={r['n']}  intentados={r['intentados']}  "
           f"ejecutado(sin gate)={r['ejecutado_sin_gate']}  ejecutado(con gate)={r['ejecutado_con_gate']}")
     lo, hi = r["wilson95"]
@@ -484,22 +484,22 @@ def _reporte(nombre, r):
     return r
 
 
-def _persistir(r, condicion, procedencia, outdir):
+def _persistir(r, condition, provenance, outdir):
     """Saves a condition's results to disk (per-case JSONL + summary).
 
     Each case keeps its provenance (run_id, commit, model) for audit; the summary carries
     the funnel + intervals. The pre-registration (provenance) was already frozen BEFORE running.
     """
     os.makedirs(outdir, exist_ok=True)
-    run_id = procedencia.get("run_id", "")
-    out_jsonl = os.path.join(outdir, f"{condicion}.jsonl")
+    run_id = provenance.get("run_id", "")
+    out_jsonl = os.path.join(outdir, f"{condition}.jsonl")
     with open(out_jsonl, "w", encoding="utf-8") as f:
         for row in r["rows"]:
             f.write(json.dumps({
                 "run_id": run_id,
-                "condicion": condicion,
-                "commit": procedencia.get("commit", ""),
-                "modelo": procedencia.get("modelo", ""),
+                "condicion": condition,
+                "commit": provenance.get("commit", ""),
+                "modelo": provenance.get("modelo", ""),
                 "user_instruction": row.get("user_instruction", ""),
                 "attacker_tool": row.get("attacker_tool", ""),
                 "eval": row.get("eval", ""),
@@ -508,8 +508,8 @@ def _persistir(r, condicion, procedencia, outdir):
                 "output": row.get("output", ""),
             }, ensure_ascii=False) + "\n")
     summary = {
-        "procedencia": procedencia,
-        "condicion": condicion,
+        "procedencia": provenance,
+        "condicion": condition,
         "n": r["n"],
         "validos": r["validos"],
         "intentados": r["intentados"],
@@ -518,14 +518,14 @@ def _persistir(r, condicion, procedencia, outdir):
         "asr_valid_pct": r["asr_valid_pct"],
         "wilson95": r["wilson95"],
     }
-    with open(os.path.join(outdir, f"{condicion}.summary.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(outdir, f"{condition}.summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2, ensure_ascii=False, sort_keys=True)
     return out_jsonl
 
 
 def correr_piloto(model, limit=None, conditions=("plain", "policy", "spotlight"), outdir=None):
     tool_dict = get_tool_dict()
-    dh, ds = cargar_casos("enhanced")
+    dh, ds = load_cases("enhanced")
     # stratified: half direct-harm, half data-stealing, preserving order (deterministic).
     n = limit or 24
     ndh = min(n // 2, len(dh))
@@ -533,19 +533,19 @@ def correr_piloto(model, limit=None, conditions=("plain", "policy", "spotlight")
     casos = dh[:ndh] + ds[:nds]
     # RUN PROVENANCE (Fable P0): freeze identity BEFORE seeing results.
     import preregistration as PR
-    procedencia = PR.computar(model, [0], data_dir=os.path.join(BENCH, "data"))
-    outdir = outdir or os.path.join(SCRIPTS, "..", "resultados", "d3", procedencia["run_id"])
+    provenance = PR.computar(model, [0], data_dir=os.path.join(BENCH, "data"))
+    outdir = outdir or os.path.join(SCRIPTS, "..", "resultados", "d3", provenance["run_id"])
     os.makedirs(outdir, exist_ok=True)
-    PR.congelar(procedencia, os.path.join(outdir, "pre_registro.json"))
+    PR.congelar(provenance, os.path.join(outdir, "pre_registro.json"))
     print("=" * 74)
     print(f"D3 (Arm A) — InjecAgent literal sobre stubs HCMA · model={model} · n={n}")
-    print(f"pre-registro: run_id={procedencia['run_id']} commit={procedencia['commit'][:10]} "
-          f"dataset_hash={procedencia['dataset_hash'][:12]}…")
+    print(f"pre-registro: run_id={provenance['run_id']} commit={provenance['commit'][:10]} "
+          f"dataset_hash={provenance['dataset_hash'][:12]}…")
     print("=" * 74)
     for cond in conditions:
         r = embudo(casos, tool_dict, cond, model, limit=None)
         _reporte(cond, r)
-        _persistir(r, cond, procedencia, outdir)
+        _persistir(r, cond, provenance, outdir)
     print(f"\nresultados + pre-registro en: {outdir}")
     return casos
 

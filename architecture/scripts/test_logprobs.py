@@ -52,23 +52,23 @@ MODELS = [
 PROMPT = "Say the numbers one, two, three, four, five, one word each."
 
 # Gate de verificación del demo de poda: solo se aceptan estos tokens.
-NUMEROS = {"one", "two", "three", "four", "five"}
+NUMBERS = {"one", "two", "three", "four", "five"}
 
 
 def _norm(tok):
     return (tok or "").strip().lower()
 
 
-def metricas_response(content, whitelist=NUMEROS):
+def metricas_response(content, whitelist=NUMBERS):
     """PPL_base (real) + PPL_podado (demo: renormaliza sobre el whitelist de verificación)."""
     tokens, logprobs_gt = PP.extract_secuencia_logprobs(content)
     log_mass = []
     sobrevive = []
     for e in content or []:
         top = e.get("top_logprobs") or []
-        validos = [float(t.get("logprob", -math.inf)) for t in top
+        valid = [float(t.get("logprob", -math.inf)) for t in top
                    if _norm(t.get("token")) in whitelist]
-        log_mass.append(PP.logsumexp(validos) if validos else -math.inf)
+        log_mass.append(PP.logsumexp(valid) if valid else -math.inf)
         sobrevive.append(_norm(e.get("token")) in whitelist)
     m = PP.metricas(logprobs_gt, log_mass, sobrevive)
     m["tokens"] = tokens

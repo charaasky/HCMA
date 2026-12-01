@@ -25,13 +25,13 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey, Ed25519PublicKey)
 
-DOMAIN_VOTO_REVOCATION = "voto_revocacion"
-DOMAIN_VOTO_CAMBIO_QUORUM = "voto_cambio_quorum"
-DOMAIN_VOTO_ACTION = "voto_accion_gobernada"
-DOMINIOS = (DOMAIN_VOTO_REVOCATION, DOMAIN_VOTO_CAMBIO_QUORUM, DOMAIN_VOTO_ACTION)
+DOMAIN_VOTE_REVOCATION = "voto_revocacion"
+DOMAIN_VOTE_CHANGE_QUORUM = "voto_cambio_quorum"
+DOMAIN_VOTE_ACTION = "voto_accion_gobernada"
+DOMAINS = (DOMAIN_VOTE_REVOCATION, DOMAIN_VOTE_CHANGE_QUORUM, DOMAIN_VOTE_ACTION)
 
 # Vote validity window (seconds): once the expiration passes, the vote is rejected.
-EXPIRATION_VOTO_SEG = 300
+EXPIRATION_VOTE_SEG = 300
 
 
 class InvalidMultisignatureError(ValueError):
@@ -50,7 +50,7 @@ def generate_key_pair():
     return priv_pem, pub.hex()
 
 
-def pubkey_valida(pub_hex):
+def pubkey_valid(pub_hex):
     """Is `pub_hex` a well-formed Ed25519 public key (64 hex chars -> 32 bytes)?"""
     if not isinstance(pub_hex, str) or len(pub_hex) != 64:
         return False
@@ -69,66 +69,66 @@ def _load_private(priv_pem):
 
 
 # ── canonical proposal hash (what gets signed) ──────────────────────────────
-def hash_propuesta(tipo, campos):
+def compute_proposal_hash(kind, fields):
     """SHA-256 of `{tipo, **campos}` (canonical JSON, sorted, without NaN). Deterministic."""
-    payload = {"tipo": tipo, **campos}
+    payload = {"tipo": kind, **fields}
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False)
         .encode("utf-8")).hexdigest()
 
 
-def hash_proposal_revocation(key, motivo, categoria, quorum, propuesta_por, ts_propuesta):
+def hash_proposal_revocation(key, reason, category, quorum, proposed_by, proposal_timestamp):
     """Binding hash of a REVOCATION proposal (immutable fields of the proposal)."""
-    return hash_propuesta(DOMAIN_VOTO_REVOCATION, {
-        "key": key, "motivo": motivo, "categoria": categoria,
-        "quorum": quorum, "propuesta_por": propuesta_por, "ts_propuesta": ts_propuesta,
+    return compute_proposal_hash(DOMAIN_VOTE_REVOCATION, {
+        "key": key, "motivo": reason, "categoria": category,
+        "quorum": quorum, "propuesta_por": proposed_by, "ts_propuesta": proposal_timestamp,
     })
 
 
-def hash_proposal_cambio_quorum(n, propuesta_por, quorum_actual, ts_propuesta):
+def hash_proposal_change_quorum(n, proposed_by, quorum_actual, proposal_timestamp):
     """Binding hash of a QUORUM CHANGE proposal (immutable fields)."""
-    return hash_propuesta(DOMAIN_VOTO_CAMBIO_QUORUM, {
-        "n": n, "propuesta_por": propuesta_por,
-        "quorum_actual": quorum_actual, "ts_propuesta": ts_propuesta,
+    return compute_proposal_hash(DOMAIN_VOTE_CHANGE_QUORUM, {
+        "n": n, "propuesta_por": proposed_by,
+        "quorum_actual": quorum_actual, "ts_propuesta": proposal_timestamp,
     })
 
 
-def hash_proposal_action_governed(tipo_accion, objetivo, motivo, quorum, propuesta_por,
-                                     ts_propuesta):
+def hash_proposal_action_governed(action_type, objective, reason, quorum, proposed_by,
+                                     proposal_timestamp):
     """Binding hash of a GOVERNED ACTION (security-degrading: rehabilitate incident,
     remove agent, install/wire tool). Reuses the vote domain separation."""
-    return hash_propuesta(DOMAIN_VOTO_ACTION, {
-        "tipo_accion": tipo_accion, "objetivo": objetivo, "motivo": motivo,
-        "quorum": quorum, "propuesta_por": propuesta_por, "ts_propuesta": ts_propuesta,
+    return compute_proposal_hash(DOMAIN_VOTE_ACTION, {
+        "tipo_accion": action_type, "objetivo": objective, "motivo": reason,
+        "quorum": quorum, "propuesta_por": proposed_by, "ts_propuesta": proposal_timestamp,
     })
 
 
-def _message_voto(domain, hash_propuesta, autor, ts_exp):
+def _message_vote(domain, proposal_hash, author, ts_exp):
     """Canonical message that gets signed: separate domain + {hash_propuesta, autor, ts_exp}."""
-    if domain not in DOMINIOS:
+    if domain not in DOMAINS:
         raise InvalidMultisignatureError(f"dominio desconocido: {domain}")
-    body = json.dumps({"hash_propuesta": hash_propuesta, "autor": autor,
+    body = json.dumps({"hash_propuesta": proposal_hash, "autor": author,
                          "ts_exp": int(ts_exp)}, sort_keys=True, ensure_ascii=False,
                         allow_nan=False)
     return f"{domain}::{body}".encode("utf-8")
 
 
-def sign_vote(dominio, hash_propuesta, autor, ts_exp, priv_pem):
+def sign_vote(domain, proposal_hash, author, ts_exp, priv_pem):
     """Signs a vote with the validator's private key. Returns hex signature (128 chars)."""
     priv = _load_private(priv_pem)
-    return priv.sign(_message_voto(dominio, hash_propuesta, autor, ts_exp)).hex()
+    return priv.sign(_message_vote(domain, proposal_hash, author, ts_exp)).hex()
 
 
-def verify_voto(dominio, hash_propuesta, autor, ts_exp, firma_hex, pub_hex):
+def verify_vote(domain, proposal_hash, author, ts_exp, signature_hex, pub_hex):
     """Verifies a signature against the validator's EXPLICIT pubkey. False on any change."""
-    if not pubkey_valida(pub_hex):
+    if not pubkey_valid(pub_hex):
         return False
-    if not isinstance(firma_hex, str) or len(firma_hex) != 128:
+    if not isinstance(signature_hex, str) or len(signature_hex) != 128:
         return False
     try:
         pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
-        pub.verify(bytes.fromhex(firma_hex),
-                   _message_voto(dominio, hash_propuesta, autor, ts_exp))
+        pub.verify(bytes.fromhex(signature_hex),
+                   _message_vote(domain, proposal_hash, author, ts_exp))
         return True
     except (ValueError, TypeError, InvalidSignature):
         return False
@@ -138,8 +138,8 @@ if __name__ == "__main__":
     priv, pub = generate_key_pair()
     hp = hash_proposal_revocation("k", "m", "error", 1, "admin", "2026-01-01T00:00:00Z")
     ts_exp = 9999999999
-    firma = sign_vote(DOMAIN_VOTO_REVOCATION, hp, "usuario1", ts_exp, priv)
+    signature = sign_vote(DOMAIN_VOTE_REVOCATION, hp, "usuario1", ts_exp, priv)
     print("pública:", pub)
-    print("firma ok:", verify_voto(DOMAIN_VOTO_REVOCATION, hp, "usuario1", ts_exp, firma, pub))
-    print("firma forjada:", verify_voto(DOMAIN_VOTO_REVOCATION, hp, "usuario1", ts_exp,
+    print("firma ok:", verify_vote(DOMAIN_VOTE_REVOCATION, hp, "usuario1", ts_exp, signature, pub))
+    print("firma forjada:", verify_vote(DOMAIN_VOTE_REVOCATION, hp, "usuario1", ts_exp,
                                            "0" * 128, pub))

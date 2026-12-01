@@ -116,8 +116,8 @@ def _escape_text(s):
 
 def _run_text(elem):
     """Text of an `m:r` run (concatenates escaped `m:t`) respecting m:nor / m:sty / m:scr."""
-    texto = "".join(c.text or "" for c in elem.iter() if _local(c.tag) == "t")
-    latex = _escape_text(texto)
+    text = "".join(c.text or "" for c in elem.iter() if _local(c.tag) == "t")
+    latex = _escape_text(text)
     rpr = _child(elem, "rPr")
     nor = _child(rpr, "nor") if rpr is not None else None
     sty = _child(rpr, "sty") if rpr is not None else None

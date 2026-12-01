@@ -22,15 +22,15 @@ if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
 # Epoch file, outside the store. Overridden via env for tests.
-EPOCA_PATH = os.environ.get("HCMA_EPOCA_FILE", "/var/lib/hcma-monitor/epoca")
+EPOCH_PATH = os.environ.get("HCMA_EPOCA_FILE", "/var/lib/hcma-monitor/epoca")
 
 
 class EpochError(RuntimeError):
     """The epoch is missing or is not a monotonic integer (fail-closed)."""
 
 
-def _read_epoca(path=None):
-    path = path or EPOCA_PATH
+def _read_epoch(path=None):
+    path = path or EPOCH_PATH
     if not os.path.exists(path):
         raise EpochError("archivo de época ausente (fail-closed)")
     try:
@@ -43,18 +43,18 @@ def _read_epoca(path=None):
 
 def current_epoch(path=None):
     """Returns the current epoch. Fail-closed: missing/invalid => EpochError."""
-    return _read_epoca(path)
+    return _read_epoch(path)
 
 
-def incrementar_epoca(path=None):
+def increment_epoch(path=None):
     """Increments the epoch (called by the operator/monitor on restore/rollback).
 
     Fail-closed: if the file is missing, it does NOT create a new one by magic (that would reset
 the counter and re-enable old authorizations). It requires the epoch to already exist.
     Returns the new epoch.
     """
-    path = path or EPOCA_PATH
-    current = _read_epoca(path)
+    path = path or EPOCH_PATH
+    current = _read_epoch(path)
     new_value = current + 1
     with open(path, "w", encoding="utf-8") as f:
         f.write(str(new_value) + "\n")
@@ -70,5 +70,5 @@ if __name__ == "__main__":
     with open(p, "w") as f:
         f.write("0\n")
     print("época actual:", current_epoch(p))
-    print("incrementar:", incrementar_epoca(p))
+    print("incrementar:", increment_epoch(p))
     print("época tras incrementar:", current_epoch(p))

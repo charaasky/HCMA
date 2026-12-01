@@ -50,30 +50,30 @@ def check(name, cond, detail=""):
 # 1. se crea al intake en 'pendiente' (con requisito real, no uno vacío)
 m = _mk()
 # el requisito: el dimensionamiento C_ideal debe existir y estar al menos 'conforme'
-m.write("cota:nucleo:area:minima", {"min": 40, "max": 60}, fuente="tabla", verified=True)
-m.write("skill:cvt:ok:abc", {"impl_hash": "abc"}, fuente="calculadora", verified=True,
+m.write("cota:nucleo:area:minima", {"min": 40, "max": 60}, source="tabla", verified=True)
+m.write("skill:cvt:ok:abc", {"impl_hash": "abc"}, source="calculadora", verified=True,
          derived_from={"cota:nucleo:area:minima": m.current("cota:nucleo:area:minima")["version"]})
 
 # rechazo de entregable sin requisito
-rechazado = False
+rejected = False
 try:
-    deontics.register_deliverable(m, "x", "BOM", "meta", predicado_ref="p", requiere=[])
+    deontics.register_deliverable(m, "x", "BOM", "meta", predicado_ref="p", requires=[])
 except ValueError:
-    rechazado = True
-check("0a. entregable sin 'requiere' es rechazado (meta sin criterio)", rechazado)
+    rejected = True
+check("0a. entregable sin 'requiere' es rechazado (meta sin criterio)", rejected)
 
 v = deontics.register_deliverable(m, "bom_cvt", "BOM", "estabilizador ferroresonante",
                                   predicado_ref="bom_valido",
-                                  requiere=[("skill:cvt:ok:abc", "conforme")])
+                                  requires=[("skill:cvt:ok:abc", "conforme")])
 ent = m.current("entregable:bom_cvt")
 check("1. entregable nace en 'pendiente' al intake",
       ent is not None and ent["value"]["estado"] == "pendiente")
 
 # 2. mientras esté pendiente, NO está completo
 check("2a. con entregable pendiente, el turno NO está saldado",
-      not deontics.completo(m))
+      not deontics.is_complete(m))
 check("2b. pendientes() lo lista",
-      "entregable:bom_cvt" in deontics.pendientes(m))
+      "entregable:bom_cvt" in deontics.pending(m))
 
 # 3. el agente no puede cerrar por sí mismo (no hay API de cierre sin predicado)
 #    -> no existe una función que cierre sin predicado; solo close_if_predicate
@@ -84,52 +84,52 @@ check("3a. no hay función de cierre directo sin predicado",
 def predicado_malo(mem):
     return False, "falta skill de selección de componentes"
 
-estado, motivo = deontics.close_if_predicate(m, "bom_cvt", predicado_malo)
+status, reason = deontics.close_if_predicate(m, "bom_cvt", predicado_malo)
 check("4. predicado fallido deja 'bloqueado' (no satisfecho)",
-      estado == "bloqueado" and "falta" in motivo.lower())
+      status == "bloqueado" and "falta" in reason.lower())
 
 # 5. un predicado que PASA lo deja satisfecho, y recién ahí está completo
 def predicado_bueno(mem):
     # un verificador real chequearía: cada parte tiene fuente:catalogo, C_eq en tolerancia
     return True, "BOM válida: todas las partes sourceadas"
 
-estado2, _ = deontics.close_if_predicate(m, "bom_cvt", predicado_bueno)
+state2, _ = deontics.close_if_predicate(m, "bom_cvt", predicado_bueno)
 check("5a. predicado exitoso deja 'satisfecho'",
-      estado2 == "satisfecho")
+      state2 == "satisfecho")
 check("5b. recién ahora NO hay pendientes → completo",
-      deontics.completo(m) and len(deontics.pendientes(m)) == 0)
+      deontics.is_complete(m) and len(deontics.pending(m)) == 0)
 
 # ─────────────────────────────────────────────────────────────────────────
 # Bug de colisión E/D (invariantes R/V/A, consulta cierre_deontico_drift 2026-11-10)
 # ─────────────────────────────────────────────────────────────────────────
 m2 = _mk()
 # requisito NO canónico (en elaboración): base, unverified. No puede cerrar.
-m2.write("prod:raw", {"hecho": True}, fuente="base", verified=False)
+m2.write("prod:raw", {"hecho": True}, source="base", verified=False)
 deontics.register_deliverable(m2, "e_raw", "producto", "en elaboración",
-                              predicado_ref="p", requiere=[("prod:raw", "conforme")])
+                              predicado_ref="p", requires=[("prod:raw", "conforme")])
 
 # el predicado dice 'ok', pero el gate (A) DEBE impedir el cierre: requisito sin autoridad
-estado, motivo = deontics.close_if_predicate(m2, "e_raw", lambda mem: (True, "creo que sí"))
+status, reason = deontics.close_if_predicate(m2, "e_raw", lambda mem: (True, "creo que sí"))
 check("6a. requisito unverified -> cerrar devuelve 'pendiente' (no 'satisfecho')",
-      estado == "pendiente", f"estado={estado}, motivo={motivo}")
+      status == "pendiente", f"estado={status}, motivo={reason}")
 check("6b. NO se escribe ninguna versión 'satisfecho' en memoria",
       not any(f["value"].get("estado") == "satisfecho"
               for f in [m2.get_version("entregable:e_raw", v)
                         for v in range(1, 10)] if f is not None))
 check("6c. el entregable sigue listado como pendiente/bloqueado",
-      "entregable:e_raw" in deontics.pendientes(m2))
+      "entregable:e_raw" in deontics.pending(m2))
 
 # ahora SÍ se produce el requisito de forma canónica (oráculo por namespace de clave) y recién cierra
 m3 = _mk()
-m3.write("cota:cvt:norma", {"v": 1.0}, fuente="tabla", verified=True)
-m3.write("prod:ok", {"hecho": True}, fuente="calculadora", verified=True,
+m3.write("cota:cvt:norma", {"v": 1.0}, source="tabla", verified=True)
+m3.write("prod:ok", {"hecho": True}, source="calculadora", verified=True,
          derived_from={"cota:cvt:norma": m3.current("cota:cvt:norma")["version"]})
 deontics.register_deliverable(m3, "e_ok", "producto", "hecho canónico",
-                              predicado_ref="p", requiere=[("prod:ok", "conforme")])
-estado3, _ = deontics.close_if_predicate(m3, "e_ok", lambda mem: (True, "ok"))
-check("7a. requisito canónico -> cerrar devuelve 'satisfecho'", estado3 == "satisfecho",
-      f"estado={estado3}")
-check("7b. y queda completo", deontics.completo(m3))
+                              predicado_ref="p", requires=[("prod:ok", "conforme")])
+state3, _ = deontics.close_if_predicate(m3, "e_ok", lambda mem: (True, "ok"))
+check("7a. requisito canónico -> cerrar devuelve 'satisfecho'", state3 == "satisfecho",
+      f"estado={state3}")
+check("7b. y queda completo", deontics.is_complete(m3))
 
 # ─────────────────────────────────────────────────────────────────────────
 # Corolario del teorema deóntico (TEOREMA_DEONTICA.md) — sin importar deontica
@@ -139,7 +139,7 @@ check("7b. y queda completo", deontics.completo(m3))
 import lineage as _lineage
 
 m4 = _mk()
-v_orac = m4.write("cota:cvt:norma", {"v": 1.0}, fuente="tabla", verified=True)
+v_orac = m4.write("cota:cvt:norma", {"v": 1.0}, source="tabla", verified=True)
 
 falsos_cierres = 0
 N = 50
@@ -147,12 +147,12 @@ for i in range(N):
     # mitad canónico (cierra), mitad no-canónico (queda pendiente)
     can = (i % 2 == 0)
     if can:
-        m4.write(f"prod:{i}", {"hecho": True}, fuente="calculadora", verified=True,
+        m4.write(f"prod:{i}", {"hecho": True}, source="calculadora", verified=True,
                  derived_from={"cota:cvt:norma": v_orac})
     else:
-        m4.write(f"prod:{i}", {"hecho": True}, fuente="base", verified=False)
+        m4.write(f"prod:{i}", {"hecho": True}, source="base", verified=False)
     deontics.register_deliverable(m4, f"e{i}", "producto", f"t{i}",
-                                  predicado_ref="p", requiere=[(f"prod:{i}", "conforme")])
+                                  predicado_ref="p", requires=[(f"prod:{i}", "conforme")])
     est, _ = deontics.close_if_predicate(m4, f"e{i}", lambda mem: (True, "ok"))
     # auditor: si el retorno dice 'satisfecho', el requisito DEBE tener autoridad real
     if est == "satisfecho":

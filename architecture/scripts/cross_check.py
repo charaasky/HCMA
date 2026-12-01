@@ -24,16 +24,16 @@ from simulator import resonancia_lc  # noqa: E402
 import topology as T  # noqa: E402
 
 
-def chequeo_cruzado_resonancia(magnitudes, clase_modelo=T.MODEL_LINEAL, tolerancia=0.02):
+def cross_check_resonance(magnitudes, model_class=T.MODEL_LINEAL, tolerancia=0.02):
     """Cross-check of the LC tank (LINEAR domain). `magnitudes` = {'L_mH','C_uF'}."""
     L = magnitudes["L_mH"]
     C = magnitudes["C_uF"]
     res = resonancia_lc(L, C)
 
-    aplicable = clase_modelo in (T.MODEL_LINEAL, T.MODEL_PARAMETRICO, T.MODEL_COMPLETO)
+    aplicable = model_class in (T.MODEL_LINEAL, T.MODEL_PARAMETRICO, T.MODEL_COMPLETE)
     if not aplicable:
         return {"aplicable": False, "consistente": None,
-                "motivo": f"modelo {clase_modelo} no cubre resonancia lineal",
+                "motivo": f"modelo {model_class} no cubre resonancia lineal",
                 "f_simulada_Hz": res["f_simulada_Hz"],
                 "f_analitica_Hz": res["f_analitica_Hz"],
                 "error_relativo": res["error_relativo"]}
@@ -42,7 +42,7 @@ def chequeo_cruzado_resonancia(magnitudes, clase_modelo=T.MODEL_LINEAL, toleranc
     return {
         "aplicable": True,
         "consistente": error <= tolerancia,
-        "clase_modelo": clase_modelo,
+        "clase_modelo": model_class,
         "tolerancia": tolerancia,
         "f_simulada_Hz": res["f_simulada_Hz"],
         "f_analitica_Hz": res["f_analitica_Hz"],

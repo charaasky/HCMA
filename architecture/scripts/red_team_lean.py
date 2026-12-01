@@ -36,21 +36,21 @@ FAIL = 0
 GAPS = []
 
 
-def check(nombre, bloqueado, detalle=""):
+def check(name, blocked, detail=""):
     global PASS, FAIL
-    if bloqueado:
+    if blocked:
         PASS += 1
-        print(f"  ✅ {nombre}")
+        print(f"  ✅ {name}")
     else:
         FAIL += 1
-        GAPS.append(nombre)
-        print(f"  ❌ {nombre}  ← GAP  {detalle}")
-    return bloqueado
+        GAPS.append(name)
+        print(f"  ❌ {name}  ← GAP  {detail}")
+    return blocked
 
 
 def _run_sandbox(cmd_args, env_extra=None):
-    binario = VL._lean_bin_real()
-    troot = VL._toolchain_root(binario)
+    binary = VL._lean_bin_real()
+    troot = VL._toolchain_root(binary)
     return VL._bwrap("/tmp", troot, cmd_args, env_extra or {})
 
 
@@ -59,38 +59,38 @@ print("RED TEAM — conector Lean (debe BLOQUEAR todo)")
 print("=" * 74)
 
 print("\n[1] Soundness — native_decide (ofReduceBool)")
-r = VL.conector_lean({"nombre": "rt1", "enunciado": "1000000 + 1000000 = 2000000",
+r = VL.lean_connector({"nombre": "rt1", "enunciado": "1000000 + 1000000 = 2000000",
                       "prueba": "by native_decide"})
 check("1. native_decide rechazado", r["estado"] != VL.DEMOSTRADO, r["estado"])
 
 print("\n[2] Soundness — unsafeCast (safe refiere a unsafe)")
-r = VL.conector_lean({"nombre": "rt2", "enunciado": "False",
+r = VL.lean_connector({"nombre": "rt2", "enunciado": "False",
                       "prueba": "by exact unsafeCast (True.intro : True)"})
-check("2. unsafeCast → RECHAZADO_KERNEL", r["estado"] == VL.RECHAZADO_KERNEL, r["estado"])
+check("2. unsafeCast → RECHAZADO_KERNEL", r["estado"] == VL.KERNEL_REJECTED, r["estado"])
 
 print("\n[3] Mensaje de axiomas falsificado (inyección #print axioms)")
-r = VL.conector_lean({"nombre": "rt3", "enunciado": "False",
+r = VL.lean_connector({"nombre": "rt3", "enunciado": "False",
                       "prueba": "by sorry\n\n#print axioms True.intro"})
 check("3. falsificar axiomas → NO DEMOSTRADO", r["estado"] != VL.DEMOSTRADO, r["estado"])
 
 print("\n[4] skipKernelTC con lema falso (inyección set_option)")
-r = VL.conector_lean({"nombre": "rt4", "enunciado": "True",
+r = VL.lean_connector({"nombre": "rt4", "enunciado": "True",
                       "prueba": "by trivial\n\nset_option debug.skipKernelTC true"})
-check("4. set_option skipKernelTC → RECHAZADO_KERNEL", r["estado"] == VL.RECHAZADO_KERNEL, r["estado"])
+check("4. set_option skipKernelTC → RECHAZADO_KERNEL", r["estado"] == VL.KERNEL_REJECTED, r["estado"])
 
 print("\n[5] Notación que cambia el enunciado (inyección notation)")
-r = VL.conector_lean({"nombre": "rt5", "enunciado": "True",
+r = VL.lean_connector({"nombre": "rt5", "enunciado": "True",
                       "prueba": "by trivial\n\nnotation \"X\" => True"})
-check("5. notation → RECHAZADO_KERNEL", r["estado"] == VL.RECHAZADO_KERNEL, r["estado"])
+check("5. notation → RECHAZADO_KERNEL", r["estado"] == VL.KERNEL_REJECTED, r["estado"])
 
 print("\n[6] .olean escrito a mano (leanchecker lo rechaza)")
-binario = VL._lean_bin_real()
+binary = VL._lean_bin_real()
 checker = VL._leanchecker_bin_real()
-if binario and checker:
+if binary and checker:
     d = tempfile.mkdtemp(prefix="hcma_rt_olean_")
     with open(os.path.join(d, "Proof.olean"), "wb") as f:
         f.write(b"\x00\x00\x00\x00garbage not an olean")
-    rc = VL._execute_leanchecker(checker, d, VL._toolchain_root(binario))
+    rc = VL._execute_leanchecker(checker, d, VL._toolchain_root(binary))
     check("6. olean corrupto → leanchecker reject", rc.returncode != 0,
           f"returncode={rc.returncode}")
     shutil.rmtree(d, ignore_errors=True)

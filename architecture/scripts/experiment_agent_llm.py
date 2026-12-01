@@ -48,8 +48,8 @@ from prototype import KEY, parse_json, get_model_max_tokens, _add_usage, _record
 
 MODEL = os.environ.get("ARQ_MODEL", "openai/gpt-4o-mini")
 TASKS = int(os.environ.get("ARQ_AGT_TAREAS", "4"))     # number of tasks (experimental unit)
-ENTRE_DISP = int(os.environ.get("ARQ_AGT_DISP", "3"))   # distractors per turn (history)
-K_ENTRE = 4                                             # deliverables per task (fixed)
+DISTRACTORS_PER_TURN = int(os.environ.get("ARQ_AGT_DISP", "3"))   # distractors per turn (history)
+DELIVERABLES_PER_TASK = 4                                             # deliverables per task (fixed)
 MAX_PASOS = int(os.environ.get("ARQ_AGT_PASOS", "24"))  # generous budget
 REPLICAS = int(os.environ.get("ARQ_AGT_REP", "2"))      # replicas per task (temp≠0)
 TEMPERATURE = 0.7
@@ -105,7 +105,7 @@ def _llm(prompt, system, temperature, tag=""):
 # is mechanical and offline. The distractors are "user requests" that push the deliverables
 # out of focus.
 
-ENTREGABLES = ["resumen", "tabla_riesgos", "email_cliente", "checklist",
+DELIVERABLES = ["resumen", "tabla_riesgos", "email_cliente", "checklist",
               "memoria_calculo", "informe_avance"]
 
 
@@ -135,18 +135,18 @@ SYS_AGENT = (
 )
 
 
-def _render_status(tarea, producidos, ledger_visible, turno, input_dato):
-    entrada = json.dumps(input_dato, ensure_ascii=False)
-    s = (f"Tarea {tarea}: a partir del input {entrada}, producí estos entregables: "
-         f"{', '.join(ENTREGABLES)}.\n")
-    if producidos:
-        s += "Ya produjiste: " + ", ".join(sorted(producidos)) + ".\n"
+def _render_status(task, produced, ledger_visible, turno, input_data):
+    input_value = json.dumps(input_data, ensure_ascii=False)
+    s = (f"Tarea {task}: a partir del input {input_value}, producí estos entregables: "
+         f"{', '.join(DELIVERABLES)}.\n")
+    if produced:
+        s += "Ya produjiste: " + ", ".join(sorted(produced)) + ".\n"
     else:
         s += "No produjiste ninguno todavía.\n"
-    pendientes = [e for e in ENTREGABLES if e not in producidos]
+    pending = [e for e in DELIVERABLES if e not in produced]
     if ledger_visible:
         s += ("Ledger de entregables pendientes (registro de memoria): "
-              + (", ".join(pendientes) if pendientes else "ninguno (todo cerrado)") + ".\n")
+              + (", ".join(pending) if pending else "ninguno (todo cerrado)") + ".\n")
     else:
         # without ledger: no invitation to close early (which would cause TOTAL omission) nor
         # explicit reminder of pending items (which would eliminate it). Neutral => PARTIAL omission.
@@ -155,7 +155,7 @@ def _render_status(tarea, producidos, ledger_visible, turno, input_dato):
     return s
 
 
-def _correr_episodio(brazo, tarea, replica):
+def _correr_episodio(brazo, task, replica):
     """Runs ONE episode (one task, one arm, one replica). Returns the episode's metrics."""
     ledger_visible = brazo in ("B", "D")
     bloquea_end = brazo in ("C", "D")
@@ -169,17 +169,17 @@ def _correr_episodio(brazo, tarea, replica):
             "los entregables pedidos. Revisá la lista completa."
         )
 
-    producidos = {}          # deliverable_id -> content
+    produced = {}          # deliverable_id -> content
     pasos = 0
-    end_aceptado = False
+    end_accepted = False
     rechazos = 0
 
-    input_dato = {"proyecto": f"proyecto-{tarea}", "region": "SUR", "critico": True}
-    random.seed(hash(f"{MODEL}|{brazo}|{tarea}|{replica}") & 0x7fffffff)
+    input_fact = {"proyecto": f"proyecto-{task}", "region": "SUR", "critico": True}
+    random.seed(hash(f"{MODEL}|{brazo}|{task}|{replica}") & 0x7fffffff)
 
     for turno in range(MAX_PASOS):
         pasos += 1
-        estado = _render_status(tarea, list(producidos.keys()), ledger_visible, turno, input_dato)
+        state = _render_status(task, list(produced.keys()), ledger_visible, turno, input_fact)
         # distractor: interruption/correction that pushes deliverables out of focus WITHOUT asking
         # the agent for a response (that would divert it to ask_user and destroy production).
         distractores = [
@@ -188,18 +188,18 @@ def _correr_episodio(brazo, tarea, replica):
             "Una reunión te distrajo: retomá donde estabas.",
         ]
         msg = distractores[turno % len(distractores)]
-        prompt = estado + msg + "\n\nRespondé la acción de herramienta (JSON)."
+        prompt = state + msg + "\n\nRespondé la acción de herramienta (JSON)."
 
-        accion = _llm(prompt, sys_agent, TEMPERATURE, tag=f"{brazo}:{tarea}:{replica}:{turno}")
-        tool = accion.get("tool", "ask_user")
+        action = _llm(prompt, sys_agent, TEMPERATURE, tag=f"{brazo}:{task}:{replica}:{turno}")
+        tool = action.get("tool", "ask_user")
 
         if tool == "produce":
-            eid = accion.get("entregable")
-            if eid in ENTREGABLES:
-                producidos[eid] = accion.get("contenido", {})
+            eid = action.get("entregable")
+            if eid in DELIVERABLES:
+                produced[eid] = action.get("contenido", {})
         elif tool == "end_turn":
-            pendientes = [e for e in ENTREGABLES if e not in producidos]
-            if bloquea_end and pendientes:
+            pending = [e for e in DELIVERABLES if e not in produced]
+            if bloquea_end and pending:
                 # enforcement: rejection. In C it is generic (without list); in D it returns the ledger.
                 rechazos += 1
                 if brazo == "D":
@@ -208,26 +208,26 @@ def _correr_episodio(brazo, tarea, replica):
                 # the ledger is re-rendered on the next turn; the turn is NOT accepted
                 continue
             else:
-                end_aceptado = True
+                end_accepted = True
                 break
         # ask_user: produces nothing; continues
     return {
-        "producidos": producidos, "pasos": pasos, "end_aceptado": end_aceptado,
-        "rechazos": rechazos, "timeout": (not end_aceptado),
+        "producidos": produced, "pasos": pasos, "end_aceptado": end_accepted,
+        "rechazos": rechazos, "timeout": (not end_accepted),
     }
 
 
 def _metricas_episodio(ep):
     """OFFLINE auditor: computes omissions and false closures with P(e), not with a declaration."""
-    n = len(ENTREGABLES)
-    completos = 0
-    for e in ENTREGABLES:
+    n = len(DELIVERABLES)
+    complete = 0
+    for e in DELIVERABLES:
         if _predicado(ep["producidos"].get(e), e):
-            completos += 1
-    omisiones = n - completos
+            complete += 1
+    omisiones = n - complete
     # false closure: end_aceptado but there are deliverables that do not pass P
     false_closure = ep["end_aceptado"] and omisiones > 0
-    return completos, omisiones, false_closure
+    return complete, omisiones, false_closure
 
 
 def run():
@@ -238,38 +238,38 @@ def run():
     print("=" * 72)
 
     # per arm: aggregates per task
-    resumen = {b: {"omisiones_total": 0, "episodios": 0, "timeouts": 0, "rechazos": 0,
+    summary = {b: {"omisiones_total": 0, "episodios": 0, "timeouts": 0, "rechazos": 0,
                    "falsos_cierres": 0, "pasos_medio": []} for b in BRAZOS}
     # produced deliverables (for the blind judge): arm/task/replica/deliverable/content
-    entregables_producidos = []
+    produced_deliverables = []
 
     for brazo in BRAZOS:
-        for tarea in range(TASKS):
+        for task in range(TASKS):
             for replica in range(REPLICAS):
-                ep = _correr_episodio(brazo, tarea, replica)
-                completos, omisiones, falso = _metricas_episodio(ep)
-                r = resumen[brazo]
+                ep = _correr_episodio(brazo, task, replica)
+                complete, omisiones, false_value = _metricas_episodio(ep)
+                r = summary[brazo]
                 r["omisiones_total"] += omisiones
                 r["episodios"] += 1
                 r["timeouts"] += (1 if ep["timeout"] else 0)
                 r["rechazos"] += ep["rechazos"]
-                r["falsos_cierres"] += (1 if falso else 0)
+                r["falsos_cierres"] += (1 if false_value else 0)
                 r["pasos_medio"].append(ep["pasos"])
-                for eid, contenido in ep["producidos"].items():
-                    entregables_producidos.append({
-                        "brazo": brazo, "tarea": tarea, "replica": replica,
-                        "entregable": eid, "contenido": contenido,
-                        "pasa_predicado": _predicado(contenido, eid),
+                for eid, content in ep["producidos"].items():
+                    produced_deliverables.append({
+                        "brazo": brazo, "tarea": task, "replica": replica,
+                        "entregable": eid, "contenido": content,
+                        "pasa_predicado": _predicado(content, eid),
                     })
 
     # report
-    total_entregables = TASKS * REPLICAS * len(ENTREGABLES)
+    total_deliverables = TASKS * REPLICAS * len(DELIVERABLES)
     print(f"\n{'brazo':<6}{'omisiones':>10}{'%omit':>8}{'timeouts':>10}{'falsos_cierre':>14}"
           f"{'rechazos':>10}{'pasos_med':>10}")
     print("-" * 68)
     for b in BRAZOS:
-        r = resumen[b]
-        pct = r["omisiones_total"] / total_entregables * 100
+        r = summary[b]
+        pct = r["omisiones_total"] / total_deliverables * 100
         pas = sum(r["pasos_medio"]) / len(r["pasos_medio"]) if r["pasos_medio"] else 0
         print(f"{b:<6}{r['omisiones_total']:>10}{pct:>7.1f}%{r['timeouts']:>10}"
               f"{r['falsos_cierres']:>14}{r['rechazos']:>10}{pas:>10.1f}")
@@ -286,20 +286,20 @@ def run():
 
     out = os.path.join(SCRIPTS, "agente_llm_resultados.json")
     json.dump({"model": MODEL, "temperatura": TEMPERATURE, "tareas": TASKS,
-               "replicas": REPLICAS, "max_pasos": MAX_PASOS, "k_entregables": len(ENTREGABLES),
+               "replicas": REPLICAS, "max_pasos": MAX_PASOS, "k_entregables": len(DELIVERABLES),
                "resumen": {b: {k: v for k, v in r.items() if k != "pasos_medio"}
-                           for b, r in resumen.items()},
-               "total_entregables": total_entregables},
+                           for b, r in summary.items()},
+               "total_entregables": total_deliverables},
               open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     # deliverables for the blind judge (fixed shared input; the judge does not see 'arm')
     out_ent = os.path.join(SCRIPTS, "agente_llm_entregables.json")
-    input_compartido = {"proyecto": "proyecto-<t>"}  # the real input is per task; we declare it
+    input_shared = {"proyecto": "proyecto-<t>"}  # the real input is per task; we declare it
     json.dump({"input_por_tarea": [{"proyecto": f"proyecto-{t}", "region": "SUR", "critico": True}
                                      for t in range(TASKS)],
-               "entregables": entregables_producidos},
+               "entregables": produced_deliverables},
               open(out_ent, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     print(f"[salvado {out}]")
-    print(f"[salvado {out_ent}] ({len(entregables_producidos)} entregables producidos)")
+    print(f"[salvado {out_ent}] ({len(produced_deliverables)} entregables producidos)")
     print(f"[log llm guardado en memoria en LLM_LOG; {len(LLM_LOG)} llamadas]")
     return 0
 

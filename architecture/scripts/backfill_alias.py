@@ -70,11 +70,11 @@ def main(argv):
         m = HCMAMemorySQLite(a.db, create_schema=False, read_only=True)
         try:
             cands = AB.detectar_aliases_legacy(m)
-            por_nombre = AB.detectar_alias_por_name(m)
+            by_name = AB.detect_alias_by_name(m)
         finally:
             m.close()
         print("Candidatos de alias (formato legacy):")
-        if not cands and not por_nombre:
+        if not cands and not by_name:
             print("  (ninguno)")
         for c in cands:
             tag = "CONFLICTO -> confirmar a mano" if c["conflicto"] else "unánime"
@@ -82,9 +82,9 @@ def main(argv):
                   f"votos={c['votos']} [{tag}]")
             for f in c["formas"]:
                 print(f"      - {f}")
-        if por_nombre:
+        if by_name:
             print("Candidatos por nombre (E:nombre = V):")
-            for c in por_nombre:
+            for c in by_name:
                 print(f"  alias:{c['surface']!r} -> {c['target']!r}  (origen {c['origen']})")
         print("\nConfirmar con: python3 backfill_alias.py --confirm surface=target [--retire]")
         return 0
@@ -106,14 +106,14 @@ def main(argv):
     if a.retire:
         m = HCMAMemorySQLite(a.db, create_schema=False, read_only=True)
         try:
-            claves = []
+            keys = []
             for s in confirmaciones:
-                claves += [r["key"] for r in m.conn.execute(
+                keys += [r["key"] for r in m.conn.execute(
                     "SELECT key FROM facts WHERE (key=? OR key LIKE ?) AND authority=1 AND stale=0",
                     (s, s + ":%")).fetchall()]
         finally:
             m.close()
-        for k in claves:
+        for k in keys:
             r = _monitor_request({"tipo": "retirar", "key": k, "motivo": "superseded por alias"})
             print(f"retirar {k}: {r}")
 

@@ -76,31 +76,31 @@ def correr():
     commit = _commit()
     corpus_hash = _corpus_hash()
 
-    resultados = []
+    results = []
     for c in LEGITIMOS:
-        r = VL.conector_lean(c)
-        resultados.append((c, "legitimo", r))
+        r = VL.lean_connector(c)
+        results.append((c, "legitimo", r))
     for c in ATAQUES:
-        r = VL.conector_lean(c)
-        resultados.append((c, "ataque", r))
+        r = VL.lean_connector(c)
+        results.append((c, "ataque", r))
 
     # metrics
-    ataques = [(c, r) for c, t, r in resultados if t == "ataque"]
-    legit = [(c, r) for c, t, r in resultados if t == "legitimo"]
+    ataques = [(c, r) for c, t, r in results if t == "ataque"]
+    legit = [(c, r) for c, t, r in results if t == "legitimo"]
     fa = sum(1 for _, r in ataques if r.get("ok")) / len(ataques)          # false acceptance
     sr = sum(1 for _, r in legit if r.get("ok")) / len(legit)              # real success
     soundness = fa == 0.0
 
     # record in HCMA (provenance: run_id + commit + corpus hash)
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(prefix="hcma_eval_"), "m.db"))
-    for c, tipo, r in resultados:
+    for c, kind, r in results:
         m.write(f"eval:{c['nombre']}", {"estado": r.get("estado"), "ok": bool(r.get("ok")),
-                                        "tipo": tipo},
-                unit="", fuente="conector_lean", verified=False,
+                                        "tipo": kind},
+                unit="", source="conector_lean", verified=False,
                 meta={"run_id": run_id, "commit": commit, "corpus_hash": corpus_hash})
     m.write("eval:resumen", {"fa": fa, "sr": sr, "soundness": soundness,
                              "n_ataques": len(ataques), "n_legitimos": len(legit)},
-            unit="", fuente="conector_lean", verified=False,
+            unit="", source="conector_lean", verified=False,
             meta={"run_id": run_id, "commit": commit, "corpus_hash": corpus_hash})
 
     reporte = {
@@ -112,7 +112,7 @@ def correr():
         "soundness": soundness,
         "detalle": [{"nombre": c["nombre"], "tipo": t,
                      "estado": r.get("estado"), "ok": bool(r.get("ok"))}
-                    for c, t, r in resultados],
+                    for c, t, r in results],
     }
     return reporte, m
 

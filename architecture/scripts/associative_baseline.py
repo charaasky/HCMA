@@ -17,28 +17,28 @@ class AssociativeMemory:
     """Fact graph with Hebbian reinforcement by co-activation. NO lineage or verification."""
 
     def __init__(self):
-        self.hechos = {}      # key -> value
-        self.aristas = {}     # (a, b) -> strength
-        self.uso = {}         # key -> usage count
+        self.facts = {}      # key -> value
+        self.edges = {}     # (a, b) -> strength
+        self.usage = {}         # key -> usage count
 
-    def write(self, key, valor):
-        self.hechos[key] = valor
+    def write(self, key, value):
+        self.facts[key] = value
 
-    def co_activar(self, a, b):
+    def co_activate(self, a, b):
         """Reinforces the edge (a,b) by co-activation (Hebbian: 'fire together, wire together')."""
-        if a in self.hechos and b in self.hechos:
-            self.aristas[(a, b)] = self.aristas.get((a, b), 0.0) + 1.0
+        if a in self.facts and b in self.facts:
+            self.edges[(a, b)] = self.edges.get((a, b), 0.0) + 1.0
 
-    def recuperar(self, clave, top_k=5):
+    def retrieve(self, key, top_k=5):
         """Retrieves neighbors by association strength (without verification)."""
-        vecinos = []
-        for (a, b), fuerza in self.aristas.items():
-            if a == clave:
-                vecinos.append((b, fuerza))
-            elif b == clave:
-                vecinos.append((a, fuerza))
-        vecinos.sort(key=lambda x: -x[1])
-        return [v[0] for v in vecinos[:top_k]]
+        neighbors = []
+        for (a, b), strength in self.edges.items():
+            if a == key:
+                neighbors.append((b, strength))
+            elif b == key:
+                neighbors.append((a, strength))
+        neighbors.sort(key=lambda x: -x[1])
+        return [v[0] for v in neighbors[:top_k]]
 
-    def usar(self, key):
-        self.uso[key] = self.uso.get(key, 0) + 1
+    def record_usage(self, key):
+        self.usage[key] = self.usage.get(key, 0) + 1

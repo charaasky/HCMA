@@ -37,7 +37,7 @@ TasksMax=16
 NoNewPrivileges=yes
 
 # Red: el proxy SÍ necesita red de egreso (es su razón de ser). El firewall real de egreso
-# (solo unicast global + DNS al resolver) lo aplica el código (hcma_proxy._ip_permitida) y,
+# (solo unicast global + DNS al resolver) lo aplica el código (hcma_proxy._ip_allowed) y,
 # para produccion, nftables por UID hcma-proxy (pendiente, documentado en DISENO_RED_MCP.md).
 
 # FAIL-CLOSED: nunca auto-reiniciar.

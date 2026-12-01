@@ -41,13 +41,13 @@ os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdige
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
-def _file_epoca(epoch_value):
+def _file_epoch(epoch_value):
     """Crea un archivo de época de test y setea HCMA_EPOCA_FILE a él."""
     tmp = tempfile.mkdtemp(prefix="epoca_test_")
     p = os.path.join(tmp, "epoca")
@@ -57,10 +57,10 @@ def _file_epoca(epoch_value):
     return p
 
 
-def _sign_con_epoca(need_key, tool_id, artifacto, epoca):
+def _sign_with_epoch(need_key, tool_id, artifacto, epoch):
     nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
-    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce, epoca=epoca)
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce, epoch=epoch)
     priv = FA._load_ed25519_private(_PRIV_PEM)
     signature = priv.sign(FA.action_message("autorizacion", payload)).hex()
     return signature, nonce
@@ -69,9 +69,9 @@ def _sign_con_epoca(need_key, tool_id, artifacto, epoca):
 ART = {"netlist": {}}
 
 
-def test_epoca_absent_rechazada():
+def test_absent_epoch_rejected():
     """P1: aut. SIN época + época vigente presente => rechazada (no comodín)."""
-    _file_epoca(1)  # época vigente = 1
+    _file_epoch(1)  # época vigente = 1
     m = HCMAMemorySQLite(":memory:")
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE)
     # firma SIN época (epoca=None)
@@ -83,51 +83,51 @@ def test_epoca_absent_rechazada():
     GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)  # emite SIN época
     # con época vigente=1 leíble, una aut. sin época debe ser rechazada
     check("aut. sin época + época vigente presente => rechazada",
-          GA.current_authorization(m, "openfoam", ART, epoca_vigente=1) is None)
+          GA.current_authorization(m, "openfoam", ART, current_epoch=1) is None)
 
 
-def test_epoca_distinta_rechazada():
+def test_different_epoch_rejected():
     """P1: aut. con época 1 vs época vigente 2 => rechazada (igualdad estricta)."""
-    _file_epoca(2)  # época vigente = 2
+    _file_epoch(2)  # época vigente = 2
     m = HCMAMemorySQLite(":memory:")
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE)
-    signature, nonce = _sign_con_epoca(k, "openfoam", ART, epoca=1)  # firmada con época 1
-    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoca=1)
+    signature, nonce = _sign_with_epoch(k, "openfoam", ART, epoch=1)  # firmada con época 1
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=1)
     check("aut. época 1 vs vigente 2 => rechazada",
-          GA.current_authorization(m, "openfoam", ART, epoca_vigente=2) is None)
+          GA.current_authorization(m, "openfoam", ART, current_epoch=2) is None)
 
 
-def test_epoca_correct_aceptada():
+def test_correct_epoch_accepted():
     """Época coincidente => aceptada."""
-    _file_epoca(3)
+    _file_epoch(3)
     m = HCMAMemorySQLite(":memory:")
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE)
-    signature, nonce = _sign_con_epoca(k, "openfoam", ART, epoca=3)
-    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoca=3)
+    signature, nonce = _sign_with_epoch(k, "openfoam", ART, epoch=3)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=3)
     check("aut. época 3 vs vigente 3 => aceptada",
-          GA.current_authorization(m, "openfoam", ART, epoca_vigente=3) is not None)
+          GA.current_authorization(m, "openfoam", ART, current_epoch=3) is not None)
 
 
-def test_epoca_fresca_no_congelada():
+def test_fresh_epoch_not_frozen():
     """La época se lee FRESCA (no cacheada): si cambia el archivo, cambia el binding."""
-    p = _file_epoca(10)
+    p = _file_epoch(10)
     m = HCMAMemorySQLite(":memory:")
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE)
-    signature, nonce = _sign_con_epoca(k, "openfoam", ART, epoca=10)
-    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoca=10)
+    signature, nonce = _sign_with_epoch(k, "openfoam", ART, epoch=10)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=10)
     check("época 10 vigente => aceptada",
-          GA.current_authorization(m, "openfoam", ART, epoca_vigente=10) is not None)
+          GA.current_authorization(m, "openfoam", ART, current_epoch=10) is not None)
     # rotar la época a 11 (sin reiniciar) — debe invalidar la anterior
     with open(p, "w") as f:
         f.write("11\n")
     check("tras rotar a 11, la aut. época 10 ya no es vigente",
-          GA.current_authorization(m, "openfoam", ART, epoca_vigente=11) is None)
+          GA.current_authorization(m, "openfoam", ART, current_epoch=11) is None)
 
 
 if __name__ == "__main__":
-    test_epoca_absent_rechazada()
-    test_epoca_distinta_rechazada()
-    test_epoca_correct_aceptada()
-    test_epoca_fresca_no_congelada()
+    test_absent_epoch_rejected()
+    test_different_epoch_rejected()
+    test_correct_epoch_accepted()
+    test_fresh_epoch_not_frozen()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

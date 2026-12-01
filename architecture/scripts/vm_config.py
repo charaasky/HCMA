@@ -33,7 +33,7 @@ def _memtotal_mib():
     return 0
 
 
-def _limites():
+def _limits():
     return {
         "vcpu_max": min(32, os.cpu_count() or 1),
         "mem_min": 256,
@@ -43,7 +43,7 @@ def _limites():
 
 def vm_config_actual():
     """Estado actual de la VM + cotas para el dashboard. Nunca lanza."""
-    out = {"disponible": False, "limites": _limites()}
+    out = {"disponible": False, "limites": _limits()}
     if not os.path.exists(CONFIG):
         return out
     try:

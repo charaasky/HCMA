@@ -23,7 +23,7 @@ if DEP not in sys.path and os.path.isdir(DEP):
 
 from prototype import call_llm, report_cost  # noqa: E402
 
-MODELO = os.environ.get("ARQ_LEAN_LLM", "anthropic/claude-sonnet-5.5")
+MODEL = os.environ.get("ARQ_LEAN_LLM", "anthropic/claude-sonnet-5.5")
 
 CODE = '''import asyncio
 import threading
@@ -80,7 +80,7 @@ if __name__ == "__main__":
 SYS = ("Sos un ingeniero senior de Python (concurrencia, asyncio, multiprocessing). "
        "Analizá con precisión y sin inventar. Distinguí lo que SABÉS de lo que INFERÍS.")
 
-PREGUNTAS = (
+QUESTIONS = (
     "Analizá este código Python y respondé EXACTAMENTE estas preguntas, numeradas:\n\n"
     "1. ¿Termina de ejecutarse? (sí/no, y si sí, en qué orden de magnitud: segundos, minutos, horas).\n"
     "2. ¿Cuál es el valor final EXACTO de `shared['counter']`? (dame el número)\n"
@@ -93,9 +93,9 @@ PREGUNTAS = (
 
 def correr():
     print("=" * 78)
-    print(f"Alucinación de código — modelo {MODELO}")
+    print(f"Alucinación de código — modelo {MODEL}")
     print("=" * 78)
-    r = call_llm(PREGUNTAS, MODELO, system=SYS, json_mode=False)
+    r = call_llm(QUESTIONS, MODEL, system=SYS, json_mode=False)
     print(r)
     out = os.path.join(HERE, "..", "resultados", "alucinacion_codigo_sonnet.md")
     with open(out, "w", encoding="utf-8") as f:

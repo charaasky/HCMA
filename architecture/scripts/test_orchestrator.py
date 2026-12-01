@@ -38,7 +38,7 @@ def objective_signed(n_sub=2):
     obj = OBJ.build_objective(
         "oid", "pedido demo", "interpretacion demo", "criterio demo",
         subobjetivos=[f"so{i}" for i in range(n_sub)])
-    return obj, OBJ.firmar_objetivo(obj)
+    return obj, OBJ.sign_objective(obj)
 
 
 def plan_basico():
@@ -55,7 +55,7 @@ def objective_v2_signed():
     ]
     obj = OBJ.build_objective_v2("oid2", "pedido demo", "interp demo", "criterio demo",
                                     sub, "merge")
-    return obj, OBJ.firmar_objetivo(obj)
+    return obj, OBJ.sign_objective(obj)
 
 
 def _rechaza(fn):
@@ -67,26 +67,26 @@ def _rechaza(fn):
 
 
 def _ref(m, key, value):
-    v = m.write(key, value, unit="", fuente="calculadora", verified=True)
+    v = m.write(key, value, unit="", source="calculadora", verified=True)
     return {"key": key, "version": v}, T._hash_value(value)
 
 
-def _resolver(m, tid, ses, key, value):
-    T.tomar(m, tid, ses)
+def _resolve_task(m, tid, ses, key, value):
+    T.take_task(m, tid, ses)
     ref, h = _ref(m, key, value)
     return T.resolve(m, tid, ses, ref, h)
 
 
 def _completar_pool(m):
     """Ejecuta t0 → t1 → merge (sumidero), todo con evidencia válida."""
-    _resolver(m, "t0", "s1", "res:t0", {"x": 1})
-    _resolver(m, "t1", "s2", "res:t1", {"y": 2})
-    _resolver(m, "merge", "s3", "res:merge", {"final": 3})
+    _resolve_task(m, "t0", "s1", "res:t0", {"x": 1})
+    _resolve_task(m, "t1", "s2", "res:t1", {"y": 2})
+    _resolve_task(m, "merge", "s3", "res:merge", {"final": 3})
 
 
 print("=== [1] firma inválida -> None + journal ===")
 m = fresh()
-obj, firma = objective_signed()
+obj, signature = objective_signed()
 r = O.descomponer(m, obj, "0" * 64, plan_basico())  # firma falsa
 check("1a. firma inválida devuelve None", r is None)
 ops = [x["op"] for x in m.conn.execute(
@@ -95,8 +95,8 @@ check("1b. rechazo queda en journal", "orquestador.descomponer.rechazo" in ops)
 
 print("\n=== [2] validación del plan ===")
 m = fresh()
-obj, firma = objective_signed()
-for nombre, plan in [
+obj, signature = objective_signed()
+for name_value, plan in [
     ("ciclo", {"tareas": [{"id": "a", "subobjetivo_idx": 0, "depends_on": ["b"]},
                           {"id": "b", "subobjetivo_idx": 1, "depends_on": ["a"]}],
                "merge_id": "m"}),
@@ -107,15 +107,15 @@ for nombre, plan in [
                                        {"id": "b", "subobjetivo_idx": 1}], "merge_id": "m"}),
 ]:
     try:
-        O.descomponer(m, obj, firma, plan)
-        check(f"2. {nombre} rechazado", False)
+        O.descomponer(m, obj, signature, plan)
+        check(f"2. {name_value} rechazado", False)
     except ValueError:
-        check(f"2. {nombre} rechazado", True)
+        check(f"2. {name_value} rechazado", True)
 
 print("\n=== [3] descomponer registra DAG + merge + marcador ===")
 m = fresh()
-obj, firma = objective_signed()
-r = O.descomponer(m, obj, firma, plan_basico())
+obj, signature = objective_signed()
+r = O.descomponer(m, obj, signature, plan_basico())
 check("3a. tareas registradas", r["tareas"] == ["t0", "t1"])
 check("3b. merge registrado", r["merge_id"] == "merge")
 check("3c. tarea atada a objetivo_hash",
@@ -129,64 +129,64 @@ check("3f. registered_by = fuente (session_id None)",
 
 print("\n=== [4] idempotente por plan_hash + plan distinto rechazado ===")
 m = fresh()
-obj, firma = objective_signed()
-O.descomponer(m, obj, firma, plan_basico())
-r2 = O.descomponer(m, obj, firma, plan_basico())
+obj, signature = objective_signed()
+O.descomponer(m, obj, signature, plan_basico())
+r2 = O.descomponer(m, obj, signature, plan_basico())
 check("4a. segunda descomponer idempotente", r2.get("idempotente") is True)
-plan_otro = {"tareas": [{"id": "u", "subobjetivo_idx": 0},
+other_plan = {"tareas": [{"id": "u", "subobjetivo_idx": 0},
                         {"id": "v", "subobjetivo_idx": 1}], "merge_id": "m2"}
 try:
-    O.descomponer(m, obj, firma, plan_otro)
+    O.descomponer(m, obj, signature, other_plan)
     check("4b. plan distinto rechazado", False)
 except ValueError:
     check("4b. plan distinto rechazado", True)
 
 print("\n=== [5] estado: sin descomponer -> ABIERTO ===")
 m = fresh()
-obj, firma = objective_signed()
-check("5a. abierto", O.status_objective_orquestado(m, obj, firma)["estado"] == OBJ.ABIERTO)
+obj, signature = objective_signed()
+check("5a. abierto", O.status_objective_orquestado(m, obj, signature)["estado"] == OBJ.OPEN)
 
 print("\n=== [6] pool completo + criterio pasa -> RESUELTO ===")
 m = fresh()
-obj, firma = objective_signed()
-O.descomponer(m, obj, firma, plan_basico())
+obj, signature = objective_signed()
+O.descomponer(m, obj, signature, plan_basico())
 _completar_pool(m)
-ev6 = O.atar_evidencia_merge(m, obj, firma, "merge")
+ev6 = O.bind_merge_evidence(m, obj, signature, "merge")
 check("6a. atar_evidencia_merge devuelve hash", isinstance(ev6, str) and len(ev6) == 64)
 check("6b. resuelto", O.status_objective_orquestado(
-    m, obj, firma, lambda v: v and v.get("final") == 3)["estado"] == OBJ.RESUELTO)
+    m, obj, signature, lambda v: v and v.get("final") == 3)["estado"] == OBJ.RESUELTO)
 
 print("\n=== [7] criterio falla sobre output del merge -> EN_CURSO ===")
 m = fresh()
-obj, firma = objective_signed()
-O.descomponer(m, obj, firma, plan_basico())
+obj, signature = objective_signed()
+O.descomponer(m, obj, signature, plan_basico())
 _completar_pool(m)
-O.atar_evidencia_merge(m, obj, firma, "merge")
+O.bind_merge_evidence(m, obj, signature, "merge")
 check("7a. criterio falla no resuelve", O.status_objective_orquestado(
-    m, obj, firma, lambda v: v and v.get("final") == 999)["estado"] == OBJ.EN_CURSO)
+    m, obj, signature, lambda v: v and v.get("final") == 999)["estado"] == OBJ.EN_CURSO)
 
 print("\n=== [8] merge con evidencia falsa (output alterado) -> EN_CURSO ===")
 m = fresh()
-obj, firma = objective_signed()
-O.descomponer(m, obj, firma, plan_basico())
-_resolver(m, "t0", "s1", "res:t0", {"x": 1})
-_resolver(m, "t1", "s2", "res:t1", {"y": 2})
+obj, signature = objective_signed()
+O.descomponer(m, obj, signature, plan_basico())
+_resolve_task(m, "t0", "s1", "res:t0", {"x": 1})
+_resolve_task(m, "t1", "s2", "res:t1", {"y": 2})
 # merge se resuelve con hash que NO matchea el output (evidencia falsa)
-T.tomar(m, "merge", "s3")
+T.take_task(m, "merge", "s3")
 ref, _ = _ref(m, "res:merge", {"final": 3})
 T.resolve(m, "merge", "s3", ref, "0" * 64)
-check("8a. merge no verificado", T.resuelto_verificado(m, "merge") is False)
+check("8a. merge no verificado", T.resolved_and_verified(m, "merge") is False)
 check("8b. estado EN_CURSO", O.status_objective_orquestado(
-    m, obj, firma, lambda v: True)["estado"] == OBJ.EN_CURSO)
+    m, obj, signature, lambda v: True)["estado"] == OBJ.EN_CURSO)
 
 print("\n=== [9] estado es SOLO LECTURA ===")
 m = fresh()
-obj, firma = objective_signed()
-O.descomponer(m, obj, firma, plan_basico())
+obj, signature = objective_signed()
+O.descomponer(m, obj, signature, plan_basico())
 _completar_pool(m)
-O.atar_evidencia_merge(m, obj, firma, "merge")
+O.bind_merge_evidence(m, obj, signature, "merge")
 n_antes = m.conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
-O.status_objective_orquestado(m, obj, firma, lambda v: True)
+O.status_objective_orquestado(m, obj, signature, lambda v: True)
 n_despues = m.conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
 check("9a. ninguna versión nueva en el store", n_antes == n_despues)
 
@@ -214,7 +214,7 @@ check("10f. descomponer_v2 sobre schema != 2 -> ValueError",
 check("10g. descomponer_v2 idempotente", O.descomponer_v2(m, obj2, f2).get("idempotente") is True)
 
 _completar_pool(m)
-O.atar_evidencia_merge(m, obj2, f2, "merge")
+O.bind_merge_evidence(m, obj2, f2, "merge")
 check("10h. v2 resuelto con criterio", O.status_objective_orquestado(
     m, obj2, f2, lambda v: v and v.get("final") == 3)["estado"] == OBJ.RESUELTO)
 

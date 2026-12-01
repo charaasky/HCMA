@@ -36,37 +36,37 @@ _PATRON_AVC = re.compile(r"avc:\s+denied\s+\{\s*(\w+)\s*\}", re.I)
 _PATRON_SYSCALL = re.compile(r"syscall=\d+\s+\(([^)]*)\)\s+success=(\w+)", re.I)
 
 
-def clasificar_audit(linea):
+def clasificar_audit(line):
     """Classifies an auditd line → (modo_escape, vector, comando) or None if benign."""
-    if not isinstance(linea, str):
+    if not isinstance(line, str):
         return None
-    m = _PATRON_AVC_PATH.search(linea)
+    m = _PATRON_AVC_PATH.search(line)
     if m:
         perm = m.group(1)
         path = m.group(2)
         # reuse the path blacklist to refine the vector
-        clas = VG.clasificar_linea(path)
+        clas = VG.classify_line(path)
         vector = clas[0] if clas else "privilegios"
         return f"avc_denied_{perm}", vector, f"{perm} denied path={path}"
-    m2 = _PATRON_AVC.search(linea)
+    m2 = _PATRON_AVC.search(line)
     if m2:
         perm = m2.group(1)
         return f"avc_denied_{perm}", "privilegios", f"{perm} denied"
-    m3 = _PATRON_SYSCALL.search(linea)
+    m3 = _PATRON_SYSCALL.search(line)
     if m3 and m3.group(2) == "no":
         return "syscall_denegada", "privilegios", f"syscall {m3.group(1)} blocked"
     return None
 
 
-def procesar_audit(m, session_id, agent_id, lineas):
+def procesar_audit(m, session_id, agent_id, lines):
     """Classifies auditd lines and registers + blocks incidents (idempotent by hash)."""
     events = []
-    for ln in lineas or []:
+    for ln in lines or []:
         c = clasificar_audit(ln)
         if c:
             events.append({"modo_escape": c[0], "vector": c[1], "comando": c[2],
                             "detalle": ln.strip()})
-    return VG.procesar_eventos(m, session_id, agent_id, events)
+    return VG.process_events(m, session_id, agent_id, events)
 
 
 if __name__ == "__main__":
@@ -82,4 +82,4 @@ if __name__ == "__main__":
     ]
     print("incidentes:", procesar_audit(m, "s1", "agente-x", log))
     import incident_lifecycle as INC
-    print("activos:", INC.incidentes_activos(m))
+    print("activos:", INC.active_incidents(m))

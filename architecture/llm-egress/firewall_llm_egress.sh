@@ -15,7 +15,7 @@ NFT="${NFT:-/usr/sbin/nft}"
 TABLE="hcma_llm_egreso"
 LLM_UID="${HCMA_LLM_UID:-$(id -u hcma-llm-egress 2>/dev/null || true)}"
 
-# Use the same address criteria as firewall_hcma_proxy.sh and hcma_proxy._ip_permitida.
+# Use the same address criteria as firewall_hcma_proxy.sh and hcma_proxy._ip_allowed.
 GLOBAL_V4="1.0.0.0/8 101.0.0.0/8 102.0.0.0/7 104.0.0.0/5 11.0.0.0/8 112.0.0.0/5 12.0.0.0/6 120.0.0.0/6 124.0.0.0/7 126.0.0.0/8 128.0.0.0/2 16.0.0.0/4 193.0.0.0/8 194.0.0.0/7 196.0.0.0/7 199.0.0.0/8 2.0.0.0/7 200.0.0.0/5 208.0.0.0/4 32.0.0.0/3 4.0.0.0/6 64.0.0.0/3 8.0.0.0/7 96.0.0.0/6"
 
 dns_resolver() {

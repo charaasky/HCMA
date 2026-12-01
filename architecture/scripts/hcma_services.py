@@ -5,7 +5,7 @@
 
 Dos responsabilidades separadas y con privilegios distintos:
 
-1. `estado_servicios()` — READ-ONLY, sin root. Responde tres preguntas sin abrir
+1. `service_status()` — READ-ONLY, sin root. Responde tres preguntas sin abrir
    shell:
      - "¿está vivo?"            -> ActiveState / SubState / Result / NRestarts
      - "¿por qué falló?"        -> ExecMainStatus (código de salida) + Result
@@ -19,14 +19,14 @@ Dos responsabilidades separadas y con privilegios distintos:
    sanos (Result != success, inactivos o con reinicios), para no pagar el costo
    en los sanos.
 
-2. `accion_servicio(servicio, accion)` — ÚNICA entrada con efecto. Delega en
+2. `service_action(service, action)` — ÚNICA entrada con efecto. Delega en
    `/usr/local/sbin/hcma-ctl` vía `sudo -n` (NOPASSWD con allowlist cerrado).
    El allowlist se valida AQUÍ también (defensa en profundidad): nunca se lanza
    `systemctl` arbitrario desde el dashboard. Sin el helper instalado, falla
    cerrado con mensaje claro.
 
-`estado_servicios` nunca lanza (fail-open: observar no puede romper lo observado).
-`accion_servicio` devuelve un dict {ok, error|detalle} y nunca lanza.
+`service_status` nunca lanza (fail-open: observar no puede romper lo observado).
+`service_action` devuelve un dict {ok, error|detalle} y nunca lanza.
 """
 import os
 import subprocess
@@ -34,7 +34,7 @@ import sys
 import threading
 import time
 
-SERVICIOS = [
+SERVICES = [
     "hcma-monitor",
     "hcma-proxy",
     "hcma-firecracker",
@@ -47,7 +47,7 @@ SERVICIOS = [
 
 # Servicios cuyo ciclo de vida el dashboard puede controlar (excluye el dashboard,
 # que ya tiene su propio /api/restart de auto-reinicio).
-SERVICIOS_CONTROLABLES = [
+CONTROLLABLE_SERVICES = [
     "hcma-monitor",
     "hcma-proxy",
     "hcma-firecracker",
@@ -56,7 +56,7 @@ SERVICIOS_CONTROLABLES = [
     "hcma-llm-egress",
     "hcma-audit-watcher",
 ]
-ACCIONES = {"restart", "start", "stop"}
+ACTIONS = {"restart", "start", "stop"}
 
 _PROPS = [
     "ActiveState", "SubState", "Result", "ExecMainStatus", "NRestarts",
@@ -185,11 +185,11 @@ def _parse_active_since(ts):
         return None
 
 
-def estado_servicios():
+def service_status():
     """Estado read-only de todos los servicios HCMA. Nunca lanza."""
-    servicios = []
+    services = []
     journal_legible = _puede_leer_journal()
-    for svc in SERVICIOS:
+    for svc in SERVICES:
         s = _show_cached(svc)
         active = s.get("ActiveState") == "active"
         sub = s.get("SubState") or s.get("ActiveState") or "?"
@@ -206,7 +206,7 @@ def estado_servicios():
         journal = []
         if not sano:
             journal = _journal_tail(svc)
-        servicios.append({
+        services.append({
             "servicio": svc,
             "active": active,
             "sub": sub,
@@ -223,20 +223,20 @@ def estado_servicios():
             "unit_state": s.get("UnitFileState") or s.get("LoadState"),
             "journal": journal,
         })
-    return {"servicios": servicios, "journal_legible": journal_legible,
+    return {"servicios": services, "journal_legible": journal_legible,
             "journal_helper": os.path.exists("/usr/local/sbin/hcma-ctl")}
 
 
-def accion_servicio(servicio, accion):
+def service_action(service, action):
     """Relanza/mata un servicio HCMA vía helper privilegiado (allowlist cerrado).
 
     Devuelve {ok: bool, error|detalle: str}. Nunca lanza. Falla cerrado si el
     helper o el sudoers no están instalados.
     """
-    if accion not in ACCIONES:
-        return {"ok": False, "error": f"acción inválida: {accion}"}
-    if servicio not in SERVICIOS_CONTROLABLES:
-        return {"ok": False, "error": f"servicio no controlable: {servicio}"}
+    if action not in ACTIONS:
+        return {"ok": False, "error": f"acción inválida: {action}"}
+    if service not in CONTROLLABLE_SERVICES:
+        return {"ok": False, "error": f"servicio no controlable: {service}"}
     helper = "/usr/local/sbin/hcma-ctl"
     if not os.path.exists(helper):
         return {"ok": False, "error":
@@ -244,7 +244,7 @@ def accion_servicio(servicio, accion):
                 "(ver architecture/deploy/)"}
     try:
         r = subprocess.run(
-            ["sudo", "-n", helper, accion, servicio],
+            ["sudo", "-n", helper, action, service],
             capture_output=True, text=True, timeout=30)
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "timeout al controlar el servicio"}
@@ -252,8 +252,8 @@ def accion_servicio(servicio, accion):
         return {"ok": False, "error": f"no se pudo ejecutar sudo: {e}"}
     if r.returncode != 0:
         msg = (r.stderr or r.stdout or f"exit {r.returncode}").strip()[:500]
-        print(f"[servicio] {accion} {servicio} FALLÓ: {msg}", file=sys.stderr, flush=True)
+        print(f"[servicio] {action} {service} FALLÓ: {msg}", file=sys.stderr, flush=True)
         return {"ok": False, "error": msg}
     detail = (r.stdout or "ok").strip()[:500]
-    print(f"[servicio] {accion} {servicio} ok", file=sys.stderr, flush=True)
+    print(f"[servicio] {action} {service} ok", file=sys.stderr, flush=True)
     return {"ok": True, "detalle": detail}

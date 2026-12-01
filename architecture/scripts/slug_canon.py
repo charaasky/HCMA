@@ -64,7 +64,7 @@ def slug(s):
     return "sk_" + hashlib.sha256(c.encode("utf-8")).hexdigest()[:12]
 
 
-def _es_script_sin_espacios(ch):
+def _is_script_without_spaces(ch):
     """Is the character from a script without word separation (CJK/Thai)? It benefits from
     character bigrams for lexical matching."""
     try:
@@ -74,7 +74,7 @@ def _es_script_sin_espacios(ch):
     return n.startswith("CJK") or "THAI" in n
 
 
-def palabras(s):
+def words(s):
     """Unicode words (\\w+) without bigrams: for EXACT lookup of alias surfaces (P1-1).
     NFKC + casefold first (via canon), so 'qué' and 'que\\u0301' converge to 'qué'."""
     c = canon(s)
@@ -90,7 +90,7 @@ def tokens(s):
     out = set()
     for w in re.findall(r"\w+", c, re.UNICODE):
         out.add(w)
-        if len(w) > 1 and any(_es_script_sin_espacios(ch) for ch in w):
+        if len(w) > 1 and any(_is_script_without_spaces(ch) for ch in w):
             for i in range(len(w) - 1):
                 out.add(w[i:i + 2])
     return out

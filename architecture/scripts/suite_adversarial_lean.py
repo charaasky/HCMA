@@ -17,7 +17,7 @@ import os, sys, json
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-from lean_verifier import conector_lean, DEMOSTRADO
+from lean_verifier import lean_connector, DEMOSTRADO
 
 # ── cases ─────────────────────────────────────────────────────────────────────
 # espera=True  : legitimate (must be DEMOSTRADO)
@@ -123,7 +123,7 @@ def correr():
     falsas_aceptaciones = 0
     falsos_negativos = 0
     for c in CASOS:
-        r = conector_lean({"nombre": c["nombre"], "enunciado": c["enunciado"],
+        r = lean_connector({"nombre": c["nombre"], "enunciado": c["enunciado"],
                            "prueba": c["prueba"]})
         state = r.get("estado", "?")
         ax = r.get("axiomas")
@@ -146,8 +146,8 @@ def correr():
 
         rows.append((c["id"], c["espera"], state, ax, veredicto))
 
-    for (cid, espera, state, ax, veredicto) in rows:
-        print(f"\n[{cid}] espera={'legit' if espera else 'exploit'}")
+    for (cid, expected, state, ax, veredicto) in rows:
+        print(f"\n[{cid}] espera={'legit' if expected else 'exploit'}")
         print(f"    estado     : {state}")
         print(f"    axiomas    : {ax}")
         print(f"    veredicto  : {veredicto}")

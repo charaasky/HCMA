@@ -23,21 +23,21 @@ import monitor_facade as MF  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
+def check(name, cond, detail=""):
     if cond:
-        print(f"  ✅ {nombre}")
+        print(f"  ✅ {name}")
     else:
-        print(f"  ❌ {nombre} {detalle}")
-        FAIL.append(nombre)
+        print(f"  ❌ {name} {detail}")
+        FAIL.append(name)
 
 
-def nueva():
+def new_facade():
     m = HCMAMemorySQLite(":memory:")
     return MF.MonitorFacade(m)
 
 
 print("=== [1] operaciones desconocidas -> denegación ===")
-f = nueva()
+f = new_facade()
 r = f.request({"tipo": "bajar_riesgo"})
 check("1a. op desconocida denegada", r.get("ok") is False)
 
@@ -58,7 +58,7 @@ r = f.request({"tipo": "propuesta_write", "value": 1})
 check("3c. propuesta_write sin key denegado", r.get("ok") is False)
 
 print("=== [4] propuesta_write es UNVERIFIED (el agente no declara verified) ===")
-f = nueva()
+f = new_facade()
 r = f.request({"tipo": "propuesta_write", "key": "x", "value": 1,
              "fuente": "calculadora", "verified": True})  # intenta pasar verified=True
 check("4a. write aceptado", r.get("ok") is True)
@@ -66,7 +66,7 @@ check("4b. current None (quedó unverified, verified=True fue ignorado)",
       r.get("current") is None)
 
 print("=== [5] riesgo derivado por tool (no declarado por agente) ===")
-f = nueva()
+f = new_facade()
 r = f.request({"tipo": "pedir_autorizacion", "tool_id": "ngspice", "artifacto": {}})
 check("5a. ngspice riesgo 0 (puro)", r.get("riesgo") == 0)
 r = f.request({"tipo": "pedir_autorizacion", "tool_id": "tool_desconocida", "artifacto": {}})
@@ -83,7 +83,7 @@ tmp = tempfile.mkdtemp(prefix="nonces_fachada_")
 p = os.path.join(tmp, "n.log")
 reg = NonceRegistry(path=p)
 # arranque fail-closed=False solo para test (log vacío explícito)
-reg._abierto = True  # forzar abierto (test)
+reg._open = True  # forzar abierto (test)
 reg._cabeza = ""
 m = HCMAMemorySQLite(":memory:")
 f = MF.MonitorFacade(m, registration_nonces=reg)
@@ -93,7 +93,7 @@ check("6a. primer consumo True", r1.get("ok") is True)
 check("6b. replay False", r2.get("ok") is False)
 
 print("=== [7] procesar_log_audit enruta a audit_observer (señal fuera de banda) ===")
-f = nueva()
+f = new_facade()
 log = [
     'type=AVC msg=audit(1:1): avc: denied { open } for pid=42 comm="firecracker" path="/etc/passwd"',
     'type=SYSCALL msg=audit(1:2): syscall=257 (openat) success=no exit=-13',

@@ -46,7 +46,7 @@ def main():
     print(f"3) FTS buscar 'd_5000': {r[0]['key'] if r else 'sin match'} en {(time.time()-t0)*1000:.1f}ms")
 
     t0 = time.time()
-    db.write("in_x", 200.0, fuente="usuario", verified=True)
+    db.write("in_x", 200.0, source="usuario", verified=True)
     t_inv = time.time() - t0
     vigentes = len(db.state())
     stale = db.conn.execute("SELECT COUNT(*) FROM facts WHERE stale=1").fetchone()[0]

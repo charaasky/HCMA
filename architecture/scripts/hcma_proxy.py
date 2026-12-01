@@ -40,7 +40,7 @@ SCRIPTS = None  # set en _import_intent() para no acoplar rutas en import
 # etc.). It is more robust and maintainable than enumerating /8 by hand.
 # ─────────────────────────────────────────────────────────────────────────────
 # v1: IPv4-only (declarable simplification; a hostile AAAA is not resolved/used).
-_IPV6_PERMITIDO = False
+_IPV6_ALLOWED = False
 
 # Additional policy subtractions (is_global marks True some ranges that we still block because
 # they are multicast/broadcast/benchmark/reserved and not suitable for public egress).
@@ -54,7 +54,7 @@ _EXCLUIDOS_V4 = [
 ]
 
 
-def _ip_permitida(ip):
+def _ip_allowed(ip):
     """Returns True only if `ip` is allowed public global unicast IPv4. Default-deny."""
     if ip.version == 4:
         if not ip.is_global:
@@ -83,18 +83,18 @@ def import_intent():
     return IC
 
 
-def _validar_ip_no_bloqueada(ip_str):
+def _validate_unblocked_ip(ip_str):
     """Returns True if the IP is ALLOWED (public global unicast). Real default-deny."""
     try:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
         raise ProxyError(f"IP inválida: {ip_str!r}")
-    if not _ip_permitida(ip):
+    if not _ip_allowed(ip):
         raise ProxyError(f"IP NO permitida (default-deny): {ip}")
     return True
 
 
-def resolver_host_exacto(host, timeout=5.0):
+def resolve_exact_host(host, timeout=5.0):
     """Resolves ONE exact host (IPv4-only) to IPs and validates they are public global unicast.
 
     Exact host (no wildcard): a subdomain chosen by the agent is DNS exfiltration.
@@ -110,18 +110,18 @@ def resolver_host_exacto(host, timeout=5.0):
     for info in infos:
         ip = info[4][0]
         if ip not in ips:
-            _validar_ip_no_bloqueada(ip)
+            _validate_unblocked_ip(ip)
             ips.append(ip)
     if not ips:
         raise ProxyError(f"sin IP permitida para {host!r}")
     return ips
 
 
-def _sin_bytes_control(s, nombre):
+def _without_bytes_control(s, name):
     """Asserts that `s` carries no CR/LF/spaces nor control bytes (prevents header injection in
     the hand-assembled HTTP request)."""
     if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in s):
-        raise ProxyError(f"{nombre} contiene bytes de control (CRLF/header injection): {s!r}")
+        raise ProxyError(f"{name} contiene bytes de control (CRLF/header injection): {s!r}")
     return s
 
 
@@ -132,36 +132,36 @@ def ensamblar_request(intent):
     intent = IC.validate_http(intent)
     scheme = intent["scheme"]
     host = intent["host"]
-    puerto = intent["puerto"]
+    port = intent["puerto"]
     path = intent["path"]
     query = intent["query"]
 
     # build the sorted query string (canonical, deterministic, with safe encoding)
-    partes = []
+    parts = []
     for q in query:
         from urllib.parse import quote
-        key = _sin_bytes_control(q["clave"], "query.clave")
+        key = _without_bytes_control(q["clave"], "query.clave")
         if q["tipo"] == "string":
             # quote() already escapes spaces/control from the value; we validate raw that it does not inject
-            _sin_bytes_control(q["valor"], "query.valor")
+            _without_bytes_control(q["valor"], "query.valor")
             value = quote(q["valor"], safe="")
         else:
             value = quote(str(q["valor"]), safe="")
-        partes.append(f"{key}={value}")
-    query_str = ("?" + "&".join(partes)) if partes else ""
+        parts.append(f"{key}={value}")
+    query_str = ("?" + "&".join(parts)) if parts else ""
 
     # CRLF/header injection: path and host must be free of control bytes (the request is assembled
     # by hand below). The host was already punycode-normalized, but we reaffirm it.
-    path = _sin_bytes_control(path, "path")
-    host = _sin_bytes_control(host, "host")
+    path = _without_bytes_control(path, "path")
+    host = _without_bytes_control(host, "host")
     return {
         "scheme": scheme,
         "host": host,
-        "puerto": puerto,
+        "puerto": port,
         "path": path,
         "query_str": query_str,
         "metodo": intent["metodo"],
-        "host_header": host if puerto == 443 else f"{host}:{puerto}",
+        "host_header": host if port == 443 else f"{host}:{port}",
     }
 
 
@@ -181,10 +181,10 @@ def egresar(intent, max_bytes=1 << 20, timeout=15.0):
     req = ensamblar_request(intent)
 
     # 1. resolve and validate IP (exact DNS, firewall)
-    ips = resolver_host_exacto(req["host"])
+    ips = resolve_exact_host(req["host"])
 
     # 2. manual egress: raw socket + TLS (host pinning) + HTTP/1.1 request without redirects.
-    #    We use the FIRST allowed IP (validated in resolver_host_exacto).
+    #    We use the FIRST allowed IP (validated in resolve_exact_host).
     ip = ips[0]
     return _egresar_manual(intent, req, ip, ips, max_bytes, timeout)
 
@@ -195,11 +195,11 @@ def _egresar_manual(intent, req, ip, ips, max_bytes, timeout):
     validated IP and host TLS-pinning. Total wall-clock deadline (Fable milestone 2: a server that
     drips one byte per timeout hangs the proxy without a deadline)."""
     # build the request in bytes (only from req: nothing outside the intent)
-    metodo = req["metodo"]
+    method = req["metodo"]
     objective = req["path"] + req["query_str"]
     host_header = req["host_header"]
-    lineas = [
-        f"{metodo} {objective} HTTP/1.1",
+    lines = [
+        f"{method} {objective} HTTP/1.1",
         f"Host: {host_header}",
         "Connection: close",
         "User-Agent: hcma-proxy/1.0",
@@ -207,7 +207,7 @@ def _egresar_manual(intent, req, ip, ips, max_bytes, timeout):
         "",
         "",
     ]
-    payload = ("\r\n".join(lineas)).encode("ascii")
+    payload = ("\r\n".join(lines)).encode("ascii")
 
     # total deadline: never exceed 2× wall-clock timeout even if the peer drips bytes
     deadline = time.monotonic() + timeout
@@ -232,13 +232,13 @@ def _egresar_manual(intent, req, ip, ips, max_bytes, timeout):
             if time.monotonic() > deadline:
                 raise ProxyError("deadline total excedido leyendo respuesta")
             try:
-                dato = tls.recv(65536)
+                fact = tls.recv(65536)
             except socket.timeout:
                 raise ProxyError("timeout leyendo respuesta")
-            if not dato:
+            if not fact:
                 break
-            chunks.append(dato)
-            total += len(dato)
+            chunks.append(fact)
+            total += len(fact)
             if total > max_bytes:
                 raise ProxyError(f"respuesta excede tope {max_bytes} bytes")
         body = b"".join(chunks)
@@ -248,7 +248,7 @@ def _egresar_manual(intent, req, ip, ips, max_bytes, timeout):
     return _snapshot(intent, req, body)
 
 
-def _snapshot(intent, req, cuerpo_bytes):
+def _snapshot(intent, req, body_bytes):
     """Builds the hashed snapshot (content-addressed evidence).
 
     Marks 3xx status as 'redirect not followed' (the 3xx is a RESULT; it is never followed).
@@ -259,29 +259,29 @@ def _snapshot(intent, req, cuerpo_bytes):
     content_type = None
     redirect_no_seguido = False
     # separate header (up to CRLFCRLF) from body
-    head_bytes = cuerpo_bytes
-    if b"\r\n\r\n" in cuerpo_bytes:
-        head_bytes = cuerpo_bytes.split(b"\r\n\r\n", 1)[0]
-    lineas = head_bytes.split(b"\r\n")
-    if lineas and lineas[0].startswith(b"HTTP/"):
-        partes = lineas[0].split(b" ", 2)
-        if len(partes) >= 2:
+    head_bytes = body_bytes
+    if b"\r\n\r\n" in body_bytes:
+        head_bytes = body_bytes.split(b"\r\n\r\n", 1)[0]
+    lines = head_bytes.split(b"\r\n")
+    if lines and lines[0].startswith(b"HTTP/"):
+        parts = lines[0].split(b" ", 2)
+        if len(parts) >= 2:
             try:
-                status = int(partes[1])
+                status = int(parts[1])
             except ValueError:
                 status = None
     if status is not None and 300 <= status < 400:
         redirect_no_seguido = True
-    for linea in lineas[1:]:
-        if linea.lower().startswith(b"content-type:"):
-            content_type = linea.split(b":", 1)[1].strip().decode("ascii", "replace")[:128]
+    for line in lines[1:]:
+        if line.lower().startswith(b"content-type:"):
+            content_type = line.split(b":", 1)[1].strip().decode("ascii", "replace")[:128]
             break
-    dig = hashlib.sha256(cuerpo_bytes).hexdigest()
+    dig = hashlib.sha256(body_bytes).hexdigest()
     return {
         "ok": True,
         "snapshot": {
             "hash_bytes": dig,
-            "n_bytes": len(cuerpo_bytes),
+            "n_bytes": len(body_bytes),
             "status": status,
             "content_type": content_type,
             "redirect_no_seguido": redirect_no_seguido,
@@ -292,7 +292,7 @@ def _snapshot(intent, req, cuerpo_bytes):
     }
 
 
-def _register_egreso_ledger(intent, nonce, epoca, hash_accion):
+def _register_egreso_ledger(intent, nonce, epoch, action_hash):
     """Records the ACTUALLY-executed egress in the external ledger (Fable P0).
 
     The intent hash is computed by the proxy (canon_intent); nonce/epoch/hash_accion are passed by
@@ -304,15 +304,15 @@ def _register_egreso_ledger(intent, nonce, epoca, hash_accion):
     import execution_ledger as LE
     import sys as _sys
     IC = import_intent()
-    if hash_accion is None:
-        hash_accion = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
+    if action_hash is None:
+        action_hash = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
     try:
-        LE.register_si_configurado("http", hash_accion, nonce, epoca)
+        LE.register_if_configured("http", action_hash, nonce, epoch)
     except OSError as e:
         print(f"[proxy] AVISO: ledger de ejecución no escribible: {e}", file=_sys.stderr)
 
 
-def egresar_intent(intent, nonce=None, epoca=None, hash_accion=None):
+def egresar_intent(intent, nonce=None, epoch=None, action_hash=None):
     """Proxy entry point: validates the intent, executes the egress, returns snapshot.
 
     Any exception => {ok:False, bloqueado:True, detalle}. The proxy never returns unvalidated bytes
@@ -327,7 +327,7 @@ def egresar_intent(intent, nonce=None, epoca=None, hash_accion=None):
         return {"ok": False, "bloqueado": True,
                 "detalle": f"proxy: {type(e).__name__}: {e}"}
     if result.get("ok"):
-        _register_egreso_ledger(intent, nonce, epoca, hash_accion)
+        _register_egreso_ledger(intent, nonce, epoch, action_hash)
     return result
 
 
@@ -341,13 +341,13 @@ if __name__ == "__main__":
     }), ensure_ascii=False))
     print("firewall 127.0.0.1 =>", end=" ")
     try:
-        _validar_ip_no_bloqueada("127.0.0.1")
+        _validate_unblocked_ip("127.0.0.1")
         print("PERMITIDA (bug)")
     except ProxyError as e:
         print("BLOQUEADA:", e)
     print("firewall 169.254.169.254 =>", end=" ")
     try:
-        _validar_ip_no_bloqueada("169.254.169.254")
+        _validate_unblocked_ip("169.254.169.254")
         print("PERMITIDA (bug)")
     except ProxyError as e:
         print("BLOQUEADA:", e)

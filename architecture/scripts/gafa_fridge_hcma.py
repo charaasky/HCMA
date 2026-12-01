@@ -13,7 +13,7 @@ MATERIALIZES all facts into `sqlite_memory.HCMAMemorySQLite` with their lineage,
   heladera:<magnitud>           → each computed value, derived from source/bound/sim.
 
 Golden rule met: what has no source/bound/lineage authority stays unverified and
-the degree is COMPUTED from the lineage (linaje.grado), not declared.
+the degree is COMPUTED from the lineage (lineage.grade), not declared.
 
 At the end, it reads and shows `current()` of each fact (pure read of the governed memory).
 
@@ -32,7 +32,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
-import lineage as linaje  # noqa: E402
+import lineage  # noqa: E402
 from cvt_sizing import dimensionar  # noqa: E402
 from component_selector import bom_capacitor  # noqa: E402
 
@@ -52,7 +52,7 @@ SOURCE_HELADERA = {
         "capacidad_L": 319,
     },
 }
-S_DISENO_VA = 1500.0   # choice (SELECTION) to cover the 800-1200W start peak
+DESIGN_APPARENT_POWER_VA = 1500.0   # choice (SELECTION) to cover the 800-1200W start peak
 
 
 def run():
@@ -69,7 +69,7 @@ def run():
         f"fuente:{SOURCE_HELADERA['fuente_id']}",
         {"tipo": SOURCE_HELADERA["tipo"], "ref": SOURCE_HELADERA["ref"],
          "datos": SOURCE_HELADERA["datos"], "urls": SOURCE_HELADERA["urls"]},
-        unit="", fuente="tabla", verified=True,
+        unit="", source="tabla", verified=True,
     )
     print(f"[1] fuente:{SOURCE_HELADERA['fuente_id']} -> v{v_source} (verified)")
 
@@ -78,14 +78,14 @@ def run():
     #    and metadata documenting WHY 1500 VA (start peak 800-1200W).
     v_cota = m.write(
         "cota:heladera:S_diseno",
-        {"VA": S_DISENO_VA, "motivo": "cubrir pico de arranque del compresor (800-1200W)",
+        {"VA": DESIGN_APPARENT_POWER_VA, "motivo": "cubrir pico de arranque del compresor (800-1200W)",
          "pico_arranque_W": "800-1200"},
-        unit="VA", fuente="ingeniero", verified=True,
+        unit="VA", source="ingeniero", verified=True,
     )
     print(f"[2] cota:heladera:S_diseno -> v{v_cota} (verified, fuente ingeniero)")
 
     # 3. deterministic sizing (derived from the bound)
-    d = dimensionar(Vin=220.0, Vout=220.0, S=S_DISENO_VA, f=50.0)
+    d = dimensionar(Vin=220.0, Vout=220.0, S=DESIGN_APPARENT_POWER_VA, f=50.0)
 
     magnitudes = [
         ("corriente_A", "A", d["corriente_A"]),
@@ -98,15 +98,15 @@ def run():
     ]
     print("\n[3] Hechos derivados (calculadora, linaje -> cota):")
     versions = {}
-    for key, unidad, val in magnitudes:
-        v = m.write(f"heladera:{key}", {"valor": val}, unit=unidad,
-                    fuente="calculadora", verified=True,
+    for key, unit_name, val in magnitudes:
+        v = m.write(f"heladera:{key}", {"valor": val}, unit=unit_name,
+                    source="calculadora", verified=True,
                     derived_from={"cota:heladera:S_diseno": v_cota})
         versions[key] = v
         f = m.current(f"heladera:{key}")
-        grado = linaje.grado(m, f"heladera:{key}", v)
-        print(f"    heladera:{key:<28} = {val} {unidad}  [verified={f['verified']}, "
-              f"grado={grado}]")
+        grade = lineage.grade(m, f"heladera:{key}", v)
+        print(f"    heladera:{key:<28} = {val} {unit_name}  [verified={f['verified']}, "
+              f"grado={grade}]")
 
     # 4. capacitor BOM (derived from the C magnitude and the bound)
     I_rms = d["corriente_A"]
@@ -117,7 +117,7 @@ def run():
          "n_piezas": bom["n_piezas"], "error_relativo": bom["error_relativo"],
          "tension_nominal_VAC": bom["tension_nominal_VAC"],
          "tension_ok": bom["tension_ok"]},
-        unit="", fuente="calculadora", verified=True,
+        unit="", source="calculadora", verified=True,
         derived_from={"heladera:C_uF": versions["C_uF"]},
     )
     f_bom = m.current("heladera:bom_capacitor")
@@ -134,7 +134,7 @@ def run():
             "sim:heladera:thd",
             {"thd_entrada_pct": thd_in, "thd_salida_pct": thd_out,
              "reduccion_x": round(thd_in / thd_out, 1)},
-            unit="%", fuente="calculadora", verified=True,
+            unit="%", source="calculadora", verified=True,
             derived_from={"heladera:L_mH": versions["L_mH"],
                           "heladera:C_uF": versions["C_uF"]},
         )
@@ -152,7 +152,7 @@ def run():
         f = m.current(k)
         if f is None:
             continue
-        gr = linaje.grado(m, k, f["version"])
+        gr = lineage.grade(m, k, f["version"])
         print(f"  {k:<32} = {json.dumps(f['value'], ensure_ascii=False)}  "
               f"[{f['fuente']}][verified={f['verified']}][grado={gr}]")
 

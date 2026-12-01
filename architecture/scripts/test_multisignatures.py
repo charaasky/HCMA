@@ -26,28 +26,28 @@ def _tmp():
     return os.path.join(tempfile.mkdtemp(), "hcma.db")
 
 
-def _register(m, usuario):
+def _register(m, user):
     """Registra una clave nueva para `usuario` y devuelve (priv_pem, pub_hex)."""
     priv, pub = FM.generate_key_pair()
-    m.register_pubkey(usuario, pub, autor="admin")
+    m.register_pubkey(user, pub, author="admin")
     return priv, pub
 
 
-def _signature_revocation(m, key, usuario, priv):
+def _signature_revocation(m, key, user, priv):
     pend = m._pending_revocation(key)
     assert pend is not None, "no hay propuesta pendiente"
     hp = pend["value"]["hash_propuesta"]
-    ts_exp = int(time.time()) + FM.EXPIRATION_VOTO_SEG
-    signature = FM.sign_vote(FM.DOMAIN_VOTO_REVOCATION, hp, usuario, ts_exp, priv)
+    ts_exp = int(time.time()) + FM.EXPIRATION_VOTE_SEG
+    signature = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, hp, user, ts_exp, priv)
     return signature, ts_exp
 
 
-def test_voto_sin_pubkey_rechazado():
+def test_vote_without_public_key_rejected():
     m = HCMAMemorySQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
-    m.propose_revocation("x", autor="admin", motivo="m")
+    m.write("x", 1, source="usuario", verified=True)
+    m.propose_revocation("x", author="admin", reason="m")
     try:
-        m.vote_revocation("x", autor="fantasma", firma_hex="0" * 128, ts_exp=int(time.time()) + 60)
+        m.vote_revocation("x", author="fantasma", signature_hex="0" * 128, ts_exp=int(time.time()) + 60)
         assert False, "voto sin pubkey registrada no debería permitirse"
     except ValueError as e:
         assert "sin clave pública registrada" in str(e), str(e)
@@ -55,20 +55,20 @@ def test_voto_sin_pubkey_rechazado():
     print("  ✔ voto sin pubkey registrada rechazado (fail-closed)")
 
 
-def test_voto_sin_signature_y_signature_forjada_rechazados():
+def test_vote_without_signature_and_forged_signature_rejected():
     m = HCMAMemorySQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
-    m.propose_revocation("x", autor="admin", motivo="m")
+    m.write("x", 1, source="usuario", verified=True)
+    m.propose_revocation("x", author="admin", reason="m")
     _register(m, "usuario1")
     # sin firma
     try:
-        m.vote_revocation("x", autor="usuario1", firma_hex=None, ts_exp=int(time.time()) + 60)
+        m.vote_revocation("x", author="usuario1", signature_hex=None, ts_exp=int(time.time()) + 60)
         assert False, "voto sin firma no debería permitirse"
     except ValueError as e:
         assert "sin firma" in str(e), str(e)
     # firma forjada
     try:
-        m.vote_revocation("x", autor="usuario1", firma_hex="0" * 128, ts_exp=int(time.time()) + 60)
+        m.vote_revocation("x", author="usuario1", signature_hex="0" * 128, ts_exp=int(time.time()) + 60)
         assert False, "firma forjada no debería permitirse"
     except ValueError as e:
         assert "firma inválida" in str(e), str(e)
@@ -77,17 +77,17 @@ def test_voto_sin_signature_y_signature_forjada_rechazados():
     print("  ✔ voto sin firma y firma forjada rechazados")
 
 
-def test_voto_expirado_rechazado():
+def test_expired_vote_rejected():
     m = HCMAMemorySQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
-    m.propose_revocation("x", autor="admin", motivo="m")
+    m.write("x", 1, source="usuario", verified=True)
+    m.propose_revocation("x", author="admin", reason="m")
     priv, _ = _register(m, "usuario1")
     pend = m._pending_revocation("x")
     hp = pend["value"]["hash_propuesta"]
     ts_exp = int(time.time()) - 10  # ya expiró
-    signature = FM.sign_vote(FM.DOMAIN_VOTO_REVOCATION, hp, "usuario1", ts_exp, priv)
+    signature = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, hp, "usuario1", ts_exp, priv)
     try:
-        m.vote_revocation("x", autor="usuario1", firma_hex=signature, ts_exp=ts_exp)
+        m.vote_revocation("x", author="usuario1", signature_hex=signature, ts_exp=ts_exp)
         assert False, "voto expirado no debería permitirse"
     except ValueError as e:
         assert "expirado" in str(e), str(e)
@@ -95,19 +95,19 @@ def test_voto_expirado_rechazado():
     print("  ✔ voto expirado rechazado")
 
 
-def test_signature_sobre_otra_proposal_rechazada():
+def test_signature_for_other_proposal_rejected():
     m = HCMAMemorySQLite(_tmp())
-    m.write("a", 1, fuente="usuario", verified=True)
-    m.write("b", 2, fuente="usuario", verified=True)
-    m.propose_revocation("a", autor="admin", motivo="ma")
-    m.propose_revocation("b", autor="admin", motivo="mb")
+    m.write("a", 1, source="usuario", verified=True)
+    m.write("b", 2, source="usuario", verified=True)
+    m.propose_revocation("a", author="admin", reason="ma")
+    m.propose_revocation("b", author="admin", reason="mb")
     priv, _ = _register(m, "usuario1")
     # firma para la propuesta de "a", pero intenta votar "b" (hash distinto)
     hp_a = m._pending_revocation("a")["value"]["hash_propuesta"]
     ts_exp = int(time.time()) + 60
-    signature = FM.sign_vote(FM.DOMAIN_VOTO_REVOCATION, hp_a, "usuario1", ts_exp, priv)
+    signature = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, hp_a, "usuario1", ts_exp, priv)
     try:
-        m.vote_revocation("b", autor="usuario1", firma_hex=signature, ts_exp=ts_exp)
+        m.vote_revocation("b", author="usuario1", signature_hex=signature, ts_exp=ts_exp)
         assert False, "firma de otra propuesta no debería validar"
     except ValueError as e:
         assert "firma inválida" in str(e), str(e)
@@ -117,15 +117,15 @@ def test_signature_sobre_otra_proposal_rechazada():
 
 def test_separacion_de_domain():
     m = HCMAMemorySQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
-    m.propose_revocation("x", autor="admin", motivo="m")
+    m.write("x", 1, source="usuario", verified=True)
+    m.propose_revocation("x", author="admin", reason="m")
     priv, _ = _register(m, "usuario1")
     hp = m._pending_revocation("x")["value"]["hash_propuesta"]
     ts_exp = int(time.time()) + 60
     # firma como cambio_quorum (dominio equivocado) sobre el mismo hash
-    signature = FM.sign_vote(FM.DOMAIN_VOTO_CAMBIO_QUORUM, hp, "usuario1", ts_exp, priv)
+    signature = FM.sign_vote(FM.DOMAIN_VOTE_CHANGE_QUORUM, hp, "usuario1", ts_exp, priv)
     try:
-        m.vote_revocation("x", autor="usuario1", firma_hex=signature, ts_exp=ts_exp)
+        m.vote_revocation("x", author="usuario1", signature_hex=signature, ts_exp=ts_exp)
         assert False, "firma de otro dominio no debería validar"
     except ValueError as e:
         assert "firma inválida" in str(e), str(e)
@@ -133,20 +133,20 @@ def test_separacion_de_domain():
     print("  ✔ separación de dominio (cambio_quorum ≠ revocación)")
 
 
-def test_flujo_signed_complete_ejecuta():
+def test_complete_signed_flow_executes():
     m = HCMAMemorySQLite(_tmp())
-    m.set_quorum_revocacion(2, autor="admin")
-    m.write("color", "gris", fuente="usuario", verified=True)
-    m.propose_revocation("color", autor="admin", motivo="dato malo")
+    m.set_revocation_quorum(2, author="admin")
+    m.write("color", "gris", source="usuario", verified=True)
+    m.propose_revocation("color", author="admin", reason="dato malo")
     priv1, _ = _register(m, "usuario1")
     priv2, _ = _register(m, "usuario2")
     # voto 1 firmado (no alcanza quorum=2)
     f1, t1 = _signature_revocation(m, "color", "usuario1", priv1)
-    r1 = m.vote_revocation("color", autor="usuario1", firma_hex=f1, ts_exp=t1)
+    r1 = m.vote_revocation("color", author="usuario1", signature_hex=f1, ts_exp=t1)
     assert r1["ejecutada"] is False and r1["n_votos"] == 1, r1
     assert m.current("color") is not None
     f2, t2 = _signature_revocation(m, "color", "usuario2", priv2)
-    r2 = m.vote_revocation("color", autor="usuario2", firma_hex=f2, ts_exp=t2)
+    r2 = m.vote_revocation("color", author="usuario2", signature_hex=f2, ts_exp=t2)
     assert r2["ejecutada"] is True and r2["n_votos"] == 2, r2
     assert m.esta_revocada("color")
     assert m.current("color") is None
@@ -156,18 +156,18 @@ def test_flujo_signed_complete_ejecuta():
 
 def test_vote_change_quorum_signed():
     m = HCMAMemorySQLite(_tmp())
-    m.set_quorum_revocacion(2, autor="admin")
-    m.proponer_cambio_quorum(3, autor="admin")
+    m.set_revocation_quorum(2, author="admin")
+    m.propose_quorum_change(3, author="admin")
     priv1, _ = _register(m, "usuario1")
     priv2, _ = _register(m, "usuario2")
     pend = m.current_raw("quorum_cambio_pendiente")
     hp = pend["value"]["hash_propuesta"]
     ts_exp = int(time.time()) + 60
-    f1 = FM.sign_vote(FM.DOMAIN_VOTO_CAMBIO_QUORUM, hp, "usuario1", ts_exp, priv1)
-    r1 = m.votar_cambio_quorum(autor="usuario1", firma_hex=f1, ts_exp=ts_exp)
+    f1 = FM.sign_vote(FM.DOMAIN_VOTE_CHANGE_QUORUM, hp, "usuario1", ts_exp, priv1)
+    r1 = m.vote_quorum_change(author="usuario1", signature_hex=f1, ts_exp=ts_exp)
     assert r1["ejecutado"] is False and r1["n_votos"] == 1, r1
-    f2 = FM.sign_vote(FM.DOMAIN_VOTO_CAMBIO_QUORUM, hp, "usuario2", ts_exp, priv2)
-    r2 = m.votar_cambio_quorum(autor="usuario2", firma_hex=f2, ts_exp=ts_exp)
+    f2 = FM.sign_vote(FM.DOMAIN_VOTE_CHANGE_QUORUM, hp, "usuario2", ts_exp, priv2)
+    r2 = m.vote_quorum_change(author="usuario2", signature_hex=f2, ts_exp=ts_exp)
     assert r2["ejecutado"] is True and r2["n"] == 3, r2
     assert m.revocation_quorum() == 3
     m.close()
@@ -175,11 +175,11 @@ def test_vote_change_quorum_signed():
 
 
 if __name__ == "__main__":
-    test_voto_sin_pubkey_rechazado()
-    test_voto_sin_signature_y_signature_forjada_rechazados()
-    test_voto_expirado_rechazado()
-    test_signature_sobre_otra_proposal_rechazada()
+    test_vote_without_public_key_rejected()
+    test_vote_without_signature_and_forged_signature_rejected()
+    test_expired_vote_rejected()
+    test_signature_for_other_proposal_rejected()
     test_separacion_de_domain()
-    test_flujo_signed_complete_ejecuta()
+    test_complete_signed_flow_executes()
     test_vote_change_quorum_signed()
     print("\nTODOS LOS TESTS DE FIRMAS MULTI-FIRMA (A5) PASARON")

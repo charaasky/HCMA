@@ -35,7 +35,7 @@ def fresh():
 
 def _ref(m, key, value):
     """Escribe un resultado como fact y devuelve (resultado_ref, evidencia_hash)."""
-    v = m.write(key, value, unit="", fuente="calculadora", verified=True)
+    v = m.write(key, value, unit="", source="calculadora", verified=True)
     return {"key": key, "version": v}, T._hash_value(value)
 
 
@@ -51,8 +51,8 @@ check("1b. a y b ready (sin deps)", T.ready(m, "a") and T.ready(m, "b"))
 
 print("\n[2] tomar (claim) + atomicidad (CAS)")
 print("=" * 70)
-check("2a. tomar a → True", T.tomar(m, "a", "s1") is True)
-check("2b. tomar a de nuevo → False", T.tomar(m, "a", "s2") is False)
+check("2a. tomar a → True", T.take_task(m, "a", "s1") is True)
+check("2b. tomar a de nuevo → False", T.take_task(m, "a", "s2") is False)
 check("2c. estado a = en_curso", T.status(m, "a") == T.EN_CURSO)
 check("2d. agent_id a = s1", (T._leer(m, "a") or {}).get("agent_id") == "s1")
 
@@ -64,15 +64,15 @@ check("3b. resolver a (dueño s1 + evidencia) → True",
       T.resolve(m, "a", "s1", ref_a, hash_a) is True)
 check("3c. resolver a por s2 → False (ya resuelto/no dueño)",
       T.resolve(m, "a", "s2", ref_a, hash_a) is False)
-check("3d. resuelto_verificado a → True", T.resuelto_verificado(m, "a") is True)
-check("3e. resultado a devuelve el fact", (T.resultado(m, "a") or {}).get("value") == {"valor": 42})
+check("3d. resuelto_verificado a → True", T.resolved_and_verified(m, "a") is True)
+check("3e. resultado a devuelve el fact", (T.task_result(m, "a") or {}).get("value") == {"valor": 42})
 check("3f. resolved_by a = s1 (auditable)", (T._leer(m, "a") or {}).get("resolved_by") == "s1")
 
 print("\n[4] fallida es resultado de primera clase")
 print("=" * 70)
 ref_b, hash_b = _ref(m, "resultado:b", {"valor": 7})
-check("4a. tomar b (s2) → True", T.tomar(m, "b", "s2") is True)
-check("4b. fallar b (s2) → True", T.fallar(m, "b", "s2", motivo="timeout") is True)
+check("4a. tomar b (s2) → True", T.take_task(m, "b", "s2") is True)
+check("4b. fallar b (s2) → True", T.fallar(m, "b", "s2", reason="timeout") is True)
 check("4c. estado b = fallida", T.status(m, "b") == T.FALLIDA)
 check("4d. c ready (a resuelto, b fallida cierra DAG)", T.ready(m, "c") is True)
 
@@ -80,11 +80,11 @@ print("\n[5] evidencia que no matchea → NO verificado")
 print("=" * 70)
 m2 = fresh()
 T.register(m2, "a")
-T.tomar(m2, "a", "s1")
+T.take_task(m2, "a", "s1")
 ref, _ = _ref(m2, "resultado:a", {"valor": 42})
 # hash FALSO: no matchea el value del fact
 T.resolve(m2, "a", "s1", ref, "0" * 64)
-check("5a. resuelto_verificado con hash falso → False", T.resuelto_verificado(m2, "a") is False)
+check("5a. resuelto_verificado con hash falso → False", T.resolved_and_verified(m2, "a") is False)
 
 print("\n[6] ciclos (self + forward)")
 print("=" * 70)
@@ -123,7 +123,7 @@ def _journal(mm):
     return [dict(r) for r in rows]
 
 m6 = fresh()
-T.tomar(m6, "no_existe", "s1")                 # tomar que PIERDE (inexistente)
+T.take_task(m6, "no_existe", "s1")                 # tomar que PIERDE (inexistente)
 T.register(m6, "x", depends_on=("y",))          # forward ref OK
 try:
     T.register(m6, "y", depends_on=("x",))      # ciclo → rechazo
@@ -143,15 +143,15 @@ T.register(m7, "a", session_id="sess:1")
 check("8d. registered_by = session_id cuando hay sesión",
       (T._leer(m7, "a") or {}).get("registered_by") == "sess:1")
 
-print("\n[9] reclaim (liberar_sesion, dictamen Fable paso 4)")
+print("\n[9] reclaim (release_session, dictamen Fable paso 4)")
 print("=" * 70)
 m8 = fresh()
 T.register(m8, "a")
 T.register(m8, "b")
-T.tomar(m8, "a", "s1")
-T.tomar(m8, "b", "s2")  # otra sesión, no debe tocarla
-check("9a. liberar s1 devuelve ['a']", T.liberar_sesion(m8, "s1") == ["a"])
-check("9b. a vuelve a pendiente", T.status(m8, "a") == T.PENDIENTE)
+T.take_task(m8, "a", "s1")
+T.take_task(m8, "b", "s2")  # otra sesión, no debe tocarla
+check("9a. liberar s1 devuelve ['a']", T.release_session(m8, "s1") == ["a"])
+check("9b. a vuelve a pendiente", T.status(m8, "a") == T.PENDING)
 check("9c. agent_id a = None", (T._leer(m8, "a") or {}).get("agent_id") is None)
 check("9d. b sigue en_curso (no era de s1)", T.status(m8, "b") == T.EN_CURSO)
 # fencing: el zombi s1 (claim viejo) no puede resolver a tras el reclaim
@@ -159,8 +159,8 @@ ref_a, hash_a = _ref(m8, "resultado:a", {"valor": 1})
 check("9e. zombi s1 no resuelve a tras reclaim",
       T.resolve(m8, "a", "s1", ref_a, hash_a) is False)
 check("9f. a ready de nuevo", T.ready(m8, "a") is True)
-check("9g. s2 puede tomar a ahora", T.tomar(m8, "a", "s2") is True)
-check("9h. liberar sesión sin tareas → []", T.liberar_sesion(m8, "nadie") == [])
+check("9g. s2 puede tomar a ahora", T.take_task(m8, "a", "s2") is True)
+check("9h. liberar sesión sin tareas → []", T.release_session(m8, "nadie") == [])
 
 print("\n[10] flujo de datos (inputs, dictamen Fable paso 5)")
 print("=" * 70)
@@ -168,10 +168,10 @@ m9 = fresh()
 T.register(m9, "a")
 T.register(m9, "b")
 T.register(m9, "merge", depends_on=("a", "b"))
-T.tomar(m9, "a", "s1")
+T.take_task(m9, "a", "s1")
 ref_a, hash_a = _ref(m9, "resultado:a", {"x": 1})
 T.resolve(m9, "a", "s1", ref_a, hash_a)
-T.tomar(m9, "b", "s2")
+T.take_task(m9, "b", "s2")
 ref_b, hash_b = _ref(m9, "resultado:b", {"y": 2})
 T.resolve(m9, "b", "s2", ref_b, hash_b)
 ins = T.inputs(m9, "merge")
@@ -186,8 +186,8 @@ check("10d. estado de deps resuelto", all(i["estado"] == T.RESUELTO for i in ins
 m10 = fresh()
 T.register(m10, "a")
 T.register(m10, "m", depends_on=("a",))
-T.tomar(m10, "a", "s1")
-T.fallar(m10, "a", "s1", motivo="sin datos")
+T.take_task(m10, "a", "s1")
+T.fallar(m10, "a", "s1", reason="sin datos")
 check("10e. dep fallida → resultado None, estado fallida",
       T.inputs(m10, "m")[0]["resultado"] is None
       and T.inputs(m10, "m")[0]["estado"] == T.FALLIDA)

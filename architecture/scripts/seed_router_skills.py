@@ -47,7 +47,7 @@ def main():
             if m.current(f"skill:{sid}") is not None:
                 print(f"  already registered: skill:{sid}")
                 continue
-            m.write(f"skill:{sid}", desc, fuente="ingeniero", verified=True,
+            m.write(f"skill:{sid}", desc, source="ingeniero", verified=True,
                     meta={"tipo": "skill"})
             print(f"  registered: skill:{sid}")
             n += 1

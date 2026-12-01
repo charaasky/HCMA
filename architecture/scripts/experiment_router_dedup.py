@@ -38,7 +38,7 @@ def main():
     m = HCMAMemorySQLite(":memory:")
     # skill 'area' (rich description, the id does not share tokens with the new context)
     S.register_skill(m, "area", "calcular area superficie suelo habitacion piso",
-               fuente="ingeniero", verified=True, meta={"costo": 0})
+               source="ingeniero", verified=True, meta={"costo": 0})
 
     # similarity index over each skill's DESCRIPTION (not the id)
     index = _TFIDFIndex({"area": "calcular area superficie suelo habitacion piso"})

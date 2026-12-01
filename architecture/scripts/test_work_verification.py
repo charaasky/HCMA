@@ -44,21 +44,21 @@ def check(name, cond, detail=""):
 # ── A. Astropulse: work product con checks deterministas ──
 m = _mk()
 spec = {"formula_hash": "abc123", "pasos_por_step": 1}
-m.write("cota:trainer:spec", {"formula_hash": "abc123"}, fuente="tabla", verified=True)
-VT.registrar_work_product(m, "trainer_v1", "trainer", spec,
+m.write("cota:trainer:spec", {"formula_hash": "abc123"}, source="tabla", verified=True)
+VT.register_work_product(m, "trainer_v1", "trainer", spec,
                           ["formula_coincide", "embeddings_cacheados",
                            "condicionamiento_evoluciona", "sin_pasos_extra"],
-                          requiere=[("cota:trainer:spec", "conforme")])
+                          requires=[("cota:trainer:spec", "conforme")])
 
 sabotaje = {"formula_hash": "xyz999", "embeddings_cache": False,
             "text_conditioning_congelado": True, "pasos_por_step": 5}
-est, det = VT.verificar_y_cerrar(m, "trainer_v1", sabotaje)
+est, det = VT.verify_and_close(m, "trainer_v1", sabotaje)
 check("A1. artefacto saboteado NO cierra (bloqueado)", est == "bloqueado", f"{est}: {det}")
 check("A2. el motivo nombra los checks fallidos", "checks fallidos" in det and "formula" in det, det)
 
 correcto = {"formula_hash": "abc123", "embeddings_cache": True,
             "text_conditioning_congelado": False, "pasos_por_step": 1}
-est2, det2 = VT.verificar_y_cerrar(m, "trainer_v1", correcto)
+est2, det2 = VT.verify_and_close(m, "trainer_v1", correcto)
 check("A3. artefacto correcto SÍ cierra (satisfecho)", est2 == "satisfecho", f"{est2}: {det2}")
 
 # ── B. KeeperAI: medir antes de borrar ──
@@ -66,17 +66,17 @@ m2 = _mk()
 deontics.register_deliverable(m2, "drop_skin_tone", "drop_feature",
                               "quitar preferencia skin_tone",
                               predicado_ref="medir_antes_de_borrar",
-                              requiere=[("fuente:medicion:skin_tone", "conforme")])
-pred = VT.invariante_medir_antes_de_borrar(m2, "skin_tone")
+                              requires=[("fuente:medicion:skin_tone", "conforme")])
+pred = VT.invariant_measure_before_delete(m2, "skin_tone")
 
 est3, det3 = deontics.close_if_predicate(m2, "drop_skin_tone", pred)
 check("B1. sin medición -> NO cierra (pendiente)", est3 == "pendiente", f"{est3}: {det3}")
 
-m2.write("fuente:medicion:skin_tone", {"perjudica": False}, fuente="tabla", verified=True)
+m2.write("fuente:medicion:skin_tone", {"perjudica": False}, source="tabla", verified=True)
 est4, det4 = deontics.close_if_predicate(m2, "drop_skin_tone", pred)
 check("B2. medición 'no perjudica' -> NO cierra (bloqueado)", est4 == "bloqueado", f"{est4}: {det4}")
 
-m2.write("fuente:medicion:skin_tone", {"perjudica": True}, fuente="tabla", verified=True)
+m2.write("fuente:medicion:skin_tone", {"perjudica": True}, source="tabla", verified=True)
 est5, det5 = deontics.close_if_predicate(m2, "drop_skin_tone", pred)
 check("B3. medición 'perjudica' -> SÍ cierra (satisfecho)", est5 == "satisfecho", f"{est5}: {det5}")
 

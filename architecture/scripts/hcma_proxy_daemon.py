@@ -49,7 +49,7 @@ def _peer_uid(conn):
         return None
 
 
-def _create_socket_propio():
+def _create_socket_own():
     """Creates the proxy's Unix socket at runtime (fail-closed, same as the monitor)."""
     if os.path.exists(SOCKET_PATH):
         try:
@@ -87,9 +87,9 @@ def _atender_frame(conn, frame):
     # does not admit extra fields (execution by reconstruction). The monitor provides them after
     # consuming the authorization.
     nonce = frame.get("nonce")
-    epoca = frame.get("epoca")
-    hash_accion = frame.get("hash_accion")
-    return PROXY.egresar_intent(intent, nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+    epoch = frame.get("epoca")
+    hash_action = frame.get("hash_accion")
+    return PROXY.egresar_intent(intent, nonce=nonce, epoch=epoch, action_hash=hash_action)
 
 
 def _atender_conn(conn):
@@ -108,7 +108,7 @@ def _atender_conn(conn):
 def main():
     print("hcma-proxy arrancando (UID %d)..." % os.getuid())
     try:
-        s = _create_socket_propio()
+        s = _create_socket_own()
     except Exception as e:
         print(f"HCMA-PROXY MUERE: no se pudo crear el socket: {e}", file=sys.stderr)
         sys.exit(1)

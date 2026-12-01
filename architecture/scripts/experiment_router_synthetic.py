@@ -69,17 +69,17 @@ class SyntheticSimilarity:
         self.rng = random.Random(seed)
         self.n_encode = 0
 
-    def sugerido(self, contexto):
+    def sugerido(self, context):
         # the context hash fixes determinism per case, independent of the global rng
-        h = abs(hash(contexto)) % 1000 / 1000.0
+        h = abs(hash(context)) % 1000 / 1000.0
         if h < self.ambiguedad:
             return SKILL_VIEJO      # the signal 'remembers' the old skill (wrong)
         return SKILL_CURRENT        # the signal hits
 
-    def encode(self, contexto):
+    def encode(self, context):
         self.n_encode += 1
         # one-hot vector: similarity 1 to the suggested, 0 to the other
-        sug = self.sugerido(contexto)
+        sug = self.sugerido(context)
         return {sid: (1.0 if sid == sug else 0.0) for sid in IDS}
 
     def get(self, skill_id):
@@ -95,42 +95,42 @@ class _SimWrapper:
     pass
 
 
-def _similarity_sintetica(contexto, skill_id, idx):
+def _similarity_sintetica(context, skill_id, idx):
     """Synthetic similarity [0,1]: 1 if skill_id is the one suggested by the signal, 0 if not."""
-    sug = idx.sugerido(contexto)
+    sug = idx.sugerido(context)
     return 1.0 if skill_id == sug else 0.0
 
 
-def _choose_cascada(m, contexto, idx):
+def _choose_cascada(m, context, idx):
     """Cascade reimplemented in a THIN way to use synthetic similarity,
     without depending on router_skills' real vectorizer. Keeps the SAME logic:
     use → (cost tie) → similarity → abstention."""
-    usos = _uses_no_stale(m)
+    usages = _uses_no_stale(m)
     # skills that match the context (by semantic id: both contain 'cable'/'norma')
-    match = [sid for sid in IDS if _overlap(contexto, sid)]
+    match = [sid for sid in IDS if _overlap(context, sid)]
 
     if not match:
-        return ("crear", contexto, "no existe")
+        return ("crear", context, "no existe")
 
-    con_usage = [sid for sid in match if usos.get(sid, 0) > 0]
-    if len(con_usage) == 1:
-        return ("usar", con_usage[0], "uso")
-    if len(con_usage) > 1:
+    with_usage = [sid for sid in match if usages.get(sid, 0) > 0]
+    if len(with_usage) == 1:
+        return ("usar", with_usage[0], "uso")
+    if len(with_usage) > 1:
         # tie-break by cost (both cost 0 → the first by stable order); in practice
         # it would be resolved by the one with more uses instead of cost if cost ties:
-        mejor = max(con_usage, key=lambda sid: usos.get(sid, 0))
+        mejor = max(with_usage, key=lambda sid: usages.get(sid, 0))
         return ("usar", mejor, "costo")
 
     # cold start: use synthetic similarity
     idx.n_encode += 1
-    sug = idx.sugerido(contexto)
-    if _similarity_sintetica(contexto, sug, idx) >= R.SIMILARITY_THRESHOLD:
+    sug = idx.sugerido(context)
+    if _similarity_sintetica(context, sug, idx) >= R.SIMILARITY_THRESHOLD:
         return ("usar", sug, "similitud")
     return ("abstener", "sin señal")
 
 
-def _overlap(contexto, skill_id):
-    t = set(contexto.lower().split())
+def _overlap(context, skill_id):
+    t = set(context.lower().split())
     s = set(skill_id.replace("_", " ").split())
     return bool(t & s)
 
@@ -162,23 +162,23 @@ def _uses_totales(m):
 def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=200):
     # memory
     m = HCMAMemorySQLite(":memory:")
-    vx = S.register_skill(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero", verified=True,
+    vx = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero", verified=True,
                     meta={"costo": 0})
-    vy = S.register_skill(m, SKILL_CURRENT, "norma vigente", fuente="ingeniero", verified=True,
+    vy = S.register_skill(m, SKILL_CURRENT, "norma vigente", source="ingeniero", verified=True,
                     meta={"costo": 0})
 
-    in_v1 = m.write("in_c", 10, unit="A", fuente="usuario", verified=True)
-    res_old = m.write("res", 1, unit="u", fuente="calculadora", verified=True,
+    in_v1 = m.write("in_c", 10, unit="A", source="usuario", verified=True)
+    res_old = m.write("res", 1, unit="u", source="calculadora", verified=True,
                       derived_from={"in_c": in_v1})
     for _ in range(fase1_n):
-        S.record_usage(m, SKILL_VIEJO, vx, [("res", res_old)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, vx, [("res", res_old)], success=True)
 
     # drift
-    in_v2 = m.write("in_c", 12, unit="A", fuente="usuario", verified=True)
-    res_new = m.write("res", 1, unit="u", fuente="calculadora", verified=True,
+    in_v2 = m.write("in_c", 12, unit="A", source="usuario", verified=True)
+    res_new = m.write("res", 1, unit="u", source="calculadora", verified=True,
                       derived_from={"in_c": in_v2})
     for _ in range(post_n):
-        S.record_usage(m, SKILL_CURRENT, vy, [("res", res_new)], exito=True)
+        S.record_usage(m, SKILL_CURRENT, vy, [("res", res_new)], success=True)
 
     idx = SyntheticSimilarity(ambiguedad, seed)
     ctx = "dimensionar el cable del circuito"

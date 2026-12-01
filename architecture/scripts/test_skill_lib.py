@@ -64,9 +64,9 @@ CODE_BAD = "def calcular(inputs):\n    return {'y': inputs['x'] * 3}\n"  # falla
 m = _mk()
 
 # 1. spec sin tests dorados => rechazada
-spec_vacia = dict(SPEC_DOBLE, tests_dorados=[])
+spec_empty = dict(SPEC_DOBLE, tests_dorados=[])
 try:
-    skill_lib.register_spec(m, "doblar", spec_vacia)
+    skill_lib.register_spec(m, "doblar", spec_empty)
     check("spec sin tests dorados es rechazada", False)
 except ValueError:
     check("spec sin tests dorados es rechazada", True)
@@ -138,17 +138,17 @@ check("mutar spec deja stale al ok (auto-invalidación)", ok_despues is None)
 
 # 12. activar + ejecutables
 v_impl3, h3 = skill_lib.proponer_impl(m, "doblar", CODE_GOOD)
-m_limpio = _mk()  # spec nueva porque la anterior la mutamos arriba
-skill_lib.register_spec(m_limpio, "doblar", SPEC_DOBLE)
-v_i, hh = skill_lib.proponer_impl(m_limpio, "doblar", CODE_GOOD)
-skill_lib.evaluate(m_limpio, "doblar", v_i)
-skill_lib.activar(m_limpio, "doblar", hh)
-ej = skill_lib.ejecutables(m_limpio)
+clean_memory = _mk()  # spec nueva porque la anterior la mutamos arriba
+skill_lib.register_spec(clean_memory, "doblar", SPEC_DOBLE)
+v_i, hh = skill_lib.proponer_impl(clean_memory, "doblar", CODE_GOOD)
+skill_lib.evaluate(clean_memory, "doblar", v_i)
+skill_lib.activar(clean_memory, "doblar", hh)
+ej = skill_lib.ejecutables(clean_memory)
 check("ejecutables() lista el skill con su impl_hash (I2)",
       "doblar" in ej and hh in ej["doblar"], str(ej))
-activo = m_limpio.current("skill:doblar:activo")
-check("activo apunta a la impl (deriva del ok)", activo is not None
-      and activo["value"].get("impl_hash") == hh)
+active = clean_memory.current("skill:doblar:activo")
+check("activo apunta a la impl (deriva del ok)", active is not None
+      and active["value"].get("impl_hash") == hh)
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

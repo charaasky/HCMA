@@ -12,9 +12,9 @@ complete graph (blocks, nets, bindings) and the explicit assumptions. The signat
 of the graph changes the hash and leaves the signature invalid.
 
 Flow:
-  1. `hoja_de_ratificacion(grafo, supuestos)` -> deterministic text that the human reads.
-  2. the human signs: `firmar_topologia(grafo, supuestos)` -> hex signature (uses external key).
-  3. `verificar_ratificacion(grafo, supuestos, firma)` -> bool (edit-proof).
+  1. `ratification_leaf(grafo, supuestos)` -> deterministic text that the human reads.
+  2. the human signs: `sign_topology(grafo, supuestos)` -> hex signature (uses external key).
+  3. `verify_ratification(grafo, supuestos, firma)` -> bool (edit-proof).
   4. `topologia_firmada(grafo, supuestos, firma)` -> DECLARADA state if it verifies, else ASUMIDA.
 
 Does NOT touch the core. Reuses `procedencia._clave_humana()` (the same external key) to avoid duplication.
@@ -34,83 +34,83 @@ import topology as T  # noqa: E402
 import provenance as P  # noqa: E402
 
 
-def content_signed(grafo, supuestos):
+def content_signed(graph, supuestos):
     """The exact object that is signed: graph + assumptions (stable canonical hash)."""
-    return {"grafo": grafo, "supuestos": list(supuestos or [])}
+    return {"grafo": graph, "supuestos": list(supuestos or [])}
 
 
-def firmar_topologia(grafo, supuestos=None):
+def sign_topology(graph, supuestos=None):
     """Signs the topology with the external human key. Returns the signature (hex 64)."""
     import hmac as _hmac
     import hashlib
-    mensaje = P.normalizar(content_signed(grafo, supuestos)).encode("utf-8")
-    return _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).hexdigest()
+    message = P.normalize(content_signed(graph, supuestos)).encode("utf-8")
+    return _hmac.new(P._human_key(), message, hashlib.sha256).hexdigest()
 
 
-def verificar_ratificacion(grafo, supuestos, firma):
+def verify_ratification(graph, supuestos, signature):
     """Verifies the signature over (graph, assumptions). False on any edit."""
     import hmac as _hmac
     import hashlib
-    if not isinstance(firma, str) or len(firma) != 64:
+    if not isinstance(signature, str) or len(signature) != 64:
         return False
-    mensaje = P.normalizar(content_signed(grafo, supuestos)).encode("utf-8")
+    message = P.normalize(content_signed(graph, supuestos)).encode("utf-8")
     try:
-        dado = bytes.fromhex(firma)
-        esperado = _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).digest()
-        return _hmac.compare_digest(esperado, dado)
+        dado = bytes.fromhex(signature)
+        expected = _hmac.new(P._human_key(), message, hashlib.sha256).digest()
+        return _hmac.compare_digest(expected, dado)
     except (ValueError, P.InvalidProvenanceError):
         return False
 
 
-def topology_ratificada(grafo, supuestos, firma):
+def topology_ratificada(graph, supuestos, signature):
     """Resulting state: DECLARADA if the graph validates AND the signature is correct; otherwise ASUMIDA
     (or AUSENTE if the graph does not even validate structurally)."""
-    ok_estructural, defectos = TB.validate_graph(grafo)
+    ok_estructural, defects = TB.validate_graph(graph)
     if not ok_estructural:
-        return T.AUSENTE, defectos
-    if verificar_ratificacion(grafo, supuestos, firma):
+        return T.AUSENTE, defects
+    if verify_ratification(graph, supuestos, signature):
         return T.DECLARADA, []
     return T.ASUMIDA, ["firma humana ausente o inválida"]
 
 
-def grade_ratificado(grafo, supuestos, firma):
+def grade_ratificado(graph, supuestos, signature):
     """Deliverable grade: 'conectado' only with a valid signature; otherwise it degrades."""
-    state, falt = topology_ratificada(grafo, supuestos, firma)
-    grado, faltantes = T.deliverable_grade([state])
-    return grado, falt + faltantes
+    state, falt = topology_ratificada(graph, supuestos, signature)
+    grade, faltantes = T.deliverable_grade([state])
+    return grade, falt + faltantes
 
 
-def hoja_de_ratificacion(grafo, supuestos):
+def ratification_leaf(graph, supuestos):
     """Deterministic text (for the human to read BEFORE signing). Does not change state."""
-    lineas = ["HOJA DE RATIFICACIÓN DE TOPOLOGÍA", "=" * 40]
-    lineas.append(f"Hash del grafo: {TB.hash_canonico(grafo)[:16]}…")
-    lineas.append("")
-    lineas.append("BLOQUES:")
-    for b in grafo.get("bloques", []):
-        puertos = ", ".join(f"{p['id']}({p['dominio']})" for p in b.get("puertos", []))
-        lineas.append(f"  - {b['id']} [{b.get('tipo','?')}]: {puertos}")
-    lineas.append("")
-    lineas.append("NETS:")
-    for n in grafo.get("nets", []):
+    lines = ["HOJA DE RATIFICACIÓN DE TOPOLOGÍA", "=" * 40]
+    lines.append(f"Hash del grafo: {TB.hash_canonico(graph)[:16]}…")
+    lines.append("")
+    lines.append("BLOQUES:")
+    for b in graph.get("bloques", []):
+        ports = ", ".join(f"{p['id']}({p['dominio']})" for p in b.get("puertos", []))
+        lines.append(f"  - {b['id']} [{b.get('tipo','?')}]: {ports}")
+    lines.append("")
+    lines.append("NETS:")
+    for n in graph.get("nets", []):
         conns = ", ".join(f"{c['bloque']}.{c['puerto']}" for c in n.get("conexiones", []))
-        lineas.append(f"  - {n['id']}: {conns}")
-    lineas.append("")
-    lineas.append("BINDINGS (fórmula → bloque/puerto):")
-    for bi in grafo.get("bindings", []):
-        lineas.append(f"  - {bi['variable']} → {bi['bloque']}.{bi.get('puerto','—')}")
-    lineas.append("")
-    lineas.append("SUPUESTOS QUE SE FIRMAN:")
+        lines.append(f"  - {n['id']}: {conns}")
+    lines.append("")
+    lines.append("BINDINGS (fórmula → bloque/puerto):")
+    for bi in graph.get("bindings", []):
+        lines.append(f"  - {bi['variable']} → {bi['bloque']}.{bi.get('puerto','—')}")
+    lines.append("")
+    lines.append("SUPUESTOS QUE SE FIRMAN:")
     for s in (supuestos or []):
-        lineas.append(f"  * {s}")
-    lineas.append("")
-    lineas.append("El humano firma el hash de lo anterior. Editar el grafo o los supuestos invalida la firma.")
-    return "\n".join(lineas)
+        lines.append(f"  * {s}")
+    lines.append("")
+    lines.append("El humano firma el hash de lo anterior. Editar el grafo o los supuestos invalida la firma.")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
     # demo with test key
     os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-demo"
-    grafo = {
+    graph = {
         "bloques": [
             {"id": "bateria", "tipo": "fuente", "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "V-", "dominio": "tierra"}]},
             {"id": "adc", "tipo": "adc", "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "V-", "dominio": "tierra"}]},
@@ -122,11 +122,11 @@ if __name__ == "__main__":
         "bindings": [],
     }
     supuestos = ["la batería alimenta solo el ADC", "sin carga en la red de señal"]
-    firma = firmar_topologia(grafo, supuestos)
-    print("firma:", firma[:16], "…")
-    print("verifica:", verificar_ratificacion(grafo, supuestos, firma))
+    signature = sign_topology(graph, supuestos)
+    print("firma:", signature[:16], "…")
+    print("verifica:", verify_ratification(graph, supuestos, signature))
     # editing the graph invalidates
-    grafo_editado = {k: (v.copy() if isinstance(v, list) else v) for k, v in grafo.items()}
-    grafo_editado["bloques"].append({"id": "extra", "tipo": "x", "puertos": []})
-    print("tras editar, verifica:", verificar_ratificacion(grafo_editado, supuestos, firma))
-    print("grado firmado:", grade_ratificado(grafo, supuestos, firma))
+    graph_edited = {k: (v.copy() if isinstance(v, list) else v) for k, v in graph.items()}
+    graph_edited["bloques"].append({"id": "extra", "tipo": "x", "puertos": []})
+    print("tras editar, verifica:", verify_ratification(graph_edited, supuestos, signature))
+    print("grado firmado:", grade_ratificado(graph, supuestos, signature))

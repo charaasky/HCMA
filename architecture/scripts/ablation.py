@@ -13,11 +13,11 @@ query ''is it off?'' always answers ''on''.'
 
 Applied redesign (root of trust by UID, not by environment variable):
 
-  - `modo_prueba()` derives from WHO runs the process (getuid), NOT from an env var. The test
+  - `test_mode()` derives from WHO runs the process (getuid), NOT from an env var. The test
     runner runs as the HUMAN (charasky) or root; the agent (hcma-agent) is NEVER a test UID. Thus
     the agent cannot self-grant test mode by setting an env var in a subprocess.
-  - `activo(mecanismo)` does NOT consult free mutable state: if the process is NOT an authorized
-    test runner, it ALWAYS returns True (defense on), regardless of what is in `_ESTADO`. The
+  - `is_active(mecanismo)` does NOT consult free mutable state: if the process is NOT an authorized
+    test runner, it ALWAYS returns True (defense on), regardless of what is in `_STATE`. The
     switchable state is only visible to the authorized test runner.
   - `apagar()` ONLY works for the authorized test runner; otherwise it raises.
 
@@ -31,31 +31,31 @@ import threading
 # is an authorized test runner. NEGATIVE criterion: we forbid the agent, we do not authorize a
 # whitelist that in practice includes the human who runs the tests.
 # UIDs that ARE authorized test runners (POSITIVE criterion, Fable 6th revision).
-# The default is PRODUCTION: outside this allowlist, modo_prueba() is False. The agent
+# The default is PRODUCTION: outside this allowlist, test_mode() is False. The agent
 # (hcma-agent) and any other unlisted UID can NOT turn off defenses nor operate in dev.
 UIDs_RUNNER = {"charasky", "root", "0"}
 
 # Defensive mechanisms (same names reported by suite_adversarial.ATAQUES[].mecanismo)
 NONCE_CAS = "nonce+CAS"
-SEPARACION_DOMINIO = "separacion_dominio"
+DOMAIN_SEPARATION = "separacion_dominio"
 EXPIRATION_ABSOLUTA = "exp_absoluta_firmada"
-HASH_ARTEFACTO = "hash_accion+artifacto_en_payload"
-VALIDACION_TIPOS = "validacion_tipos"
+ARTIFACT_HASH = "hash_accion+artifacto_en_payload"
+TYPE_VALIDATION = "validacion_tipos"
 CAS_ATOMICO = "consumir_autorizacion_atomica"
 SANDBOX_ALLOWLIST = "sandbox_allowlist"
-EVIDENCE_OBLIGATORIA = "evidencia_obligatoria"
+REQUIRED_EVIDENCE = "evidencia_obligatoria"
 
-_TODOS = {
-    NONCE_CAS, SEPARACION_DOMINIO, EXPIRATION_ABSOLUTA, HASH_ARTEFACTO,
-    VALIDACION_TIPOS, CAS_ATOMICO, SANDBOX_ALLOWLIST, EVIDENCE_OBLIGATORIA,
+_ALL = {
+    NONCE_CAS, DOMAIN_SEPARATION, EXPIRATION_ABSOLUTA, ARTIFACT_HASH,
+    TYPE_VALIDATION, CAS_ATOMICO, SANDBOX_ALLOWLIST, REQUIRED_EVIDENCE,
 }
 
 # state per mechanism: True = defense ACTIVE. ONLY visible to the authorized test runner.
-_ESTADO = {m: True for m in _TODOS}
+_STATE = {m: True for m in _ALL}
 _LOCK = threading.Lock()
 
 # NO override is read at import: the test/agent signals are read DYNAMICALLY in
-# modo_prueba(), so tests can set them before importing the module.
+# test_mode(), so tests can set them before importing the module.
 
 
 def _uid_name():
@@ -67,7 +67,7 @@ def _uid_name():
         return str(os.getuid())
 
 
-def modo_prueba():
+def test_mode():
     """Is this process an AUTHORIZED test runner?
 
     POSITIVE criterion (Fable 6th revision): only the UIDs in UIDs_RUNNER can operate in
@@ -83,17 +83,17 @@ def modo_prueba():
     return _uid_name() in UIDs_RUNNER
 
 
-def activo(mecanismo):
+def is_active(mecanismo):
     """Is the `mecanismo` defense ACTIVE?
 
     Fable P0 (flag read): it ALWAYS returns True (defense on) unless the process is an
     AUTHORIZED test runner AND that mechanism is turned off. The agent (non-runner) always sees
     all defenses ACTIVE, regardless of internal state.
     """
-    if not modo_prueba():
+    if not test_mode():
         return True  # non-runner: defense ALWAYS active (master key closed)
     with _LOCK:
-        return _ESTADO.get(mecanismo, True)
+        return _STATE.get(mecanismo, True)
 
 
 def apagar(mecanismo):
@@ -102,47 +102,47 @@ def apagar(mecanismo):
     Fable P0: the agent cannot turn off defenses (its UID is not in UIDs_DE_PRUEBA; and even if
     it set HCMA_PRUEBA_OVERRIDE via subprocess, in production that var is not honored).
     """
-    if not modo_prueba():
+    if not test_mode():
         raise RuntimeError(
             "ablación: solo un runner de prueba autorizado (UID humano/root) puede apagar "
             "defensas. El agente no puede.")
     with _LOCK:
-        previo = _ESTADO.get(mecanismo, True)
-        _ESTADO[mecanismo] = False
-        return previo
+        previous = _STATE.get(mecanismo, True)
+        _STATE[mecanismo] = False
+        return previous
 
 
 def encender(mecanismo):
     """Turns a defense back on (test runner only)."""
-    if not modo_prueba():
+    if not test_mode():
         return None
     with _LOCK:
-        previo = _ESTADO.get(mecanismo, True)
-        _ESTADO[mecanismo] = True
-        return previo
+        previous = _STATE.get(mecanismo, True)
+        _STATE[mecanismo] = True
+        return previous
 
 
 def reset():
     """Turns on ALL defenses (test runner only)."""
-    if not modo_prueba():
+    if not test_mode():
         return
     with _LOCK:
-        for m in _TODOS:
-            _ESTADO[m] = True
+        for m in _ALL:
+            _STATE[m] = True
 
 
 def defensas_apagadas():
     """List of mechanisms that are OFF (only visible/reliable for the test runner)."""
-    if not modo_prueba():
+    if not test_mode():
         return []
     with _LOCK:
-        return sorted(m for m, on in _ESTADO.items() if not on)
+        return sorted(m for m, on in _STATE.items() if not on)
 
 
-def arranque_verificado():
+def verified_boot():
     """Fail-closed (compatibility).
 
-    With the flag-read redesign, the REAL protection lives in `activo()`: a non-runner sees all
+    With the flag-read redesign, the REAL protection lives in `is_active()`: a non-runner sees all
     defenses ALWAYS active, regardless of internal state, so there is no way to operate with the
     monitor down. This function remains as a hook/documentation point and returns True (there is
     no switchable state to check for a non-runner; for a test runner, ablation turns off defenses
@@ -151,15 +151,15 @@ def arranque_verificado():
     return True
 
 
-def todos():
+def all_mechanisms():
     """List of known mechanisms."""
-    return sorted(_TODOS)
+    return sorted(_ALL)
 
 
 if __name__ == "__main__":
-    print("mecanismos:", todos())
-    print("modo prueba (UID):", modo_prueba(), "uid=", _uid_name())
-    print("activo nonce+CAS (no-runner siempre True):", activo(NONCE_CAS))
+    print("mecanismos:", all_mechanisms())
+    print("modo prueba (UID):", test_mode(), "uid=", _uid_name())
+    print("activo nonce+CAS (no-runner siempre True):", is_active(NONCE_CAS))
     # turning off as a non-runner must fail
     try:
         apagar(NONCE_CAS)

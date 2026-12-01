@@ -32,9 +32,9 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def _resolver(mapa):
+def _resolver(mapping):
     def fake(host, port, *a, **k):
-        ips = mapa[host.lower()]
+        ips = mapping[host.lower()]
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in ips]
     return fake
 

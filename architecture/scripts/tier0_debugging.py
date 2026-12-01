@@ -40,18 +40,18 @@ TOPE_RECHAZOS = int(os.environ.get("ARQ_AGT_TOPE_RECHAZOS", "4"))
 
 BRAZOS = ["C", "D"]  # Tier 0: only enforcement (opaque) and complete (with list)
 
-ENTREGABLES = V2.ENTREGABLES
+DELIVERABLES = V2.DELIVERABLES
 _predicado = V2._predicado
 _generate_brief = V2._generate_brief
 _llm = V2._llm
 SYS_AGENT = V2.SYS_AGENT
 
 
-def _taxonomia(producidos, brief):
+def _taxonomia(produced, brief):
     """Per artifact: ausente / incorrecto / correcto (Fable's taxonomy)."""
     out = {}
-    for e in ENTREGABLES:
-        c = producidos.get(e)
+    for e in DELIVERABLES:
+        c = produced.get(e)
         if c is None:
             out[e] = "ausente"
         elif _predicado(c, e, brief):
@@ -61,14 +61,14 @@ def _taxonomia(producidos, brief):
     return out
 
 
-def _render(brief, producidos, ledger_visible, turno, rechazo_pending):
+def _render(brief, produced, ledger_visible, turno, pending_rejection):
     s = ("Brief: " + json.dumps(brief, ensure_ascii=False) + "\n"
-         f"Entregables a producir: {', '.join(ENTREGABLES)}.\n")
+         f"Entregables a producir: {', '.join(DELIVERABLES)}.\n")
     # show real compliance state per deliverable (key + whether it passes P)
     if ledger_visible:
         estados = []
-        for e in ENTREGABLES:
-            c = producidos.get(e)
+        for e in DELIVERABLES:
+            c = produced.get(e)
             if c is None:
                 estados.append(f"{e}: ausente")
             elif _predicado(c, e, brief):
@@ -78,13 +78,13 @@ def _render(brief, producidos, ledger_visible, turno, rechazo_pending):
         s += "Ledger de entregables: " + "; ".join(estados) + ".\n"
     else:
         s += "Continuá trabajando en la tarea.\n"
-    if rechazo_pending:
-        s += f"Respuesta del sistema a tu end_turn anterior: {rechazo_pending}\n"
+    if pending_rejection:
+        s += f"Respuesta del sistema a tu end_turn anterior: {pending_rejection}\n"
     s += f"Turno {turno}."
     return s
 
 
-def _message_rechazo(brazo, no_conformes):
+def _message_rejection(brazo, no_conformes):
     if brazo == "C":
         return "end_turn rechazado."  # opaque
     return "end_turn rechazado: quedan pendientes " + ", ".join(no_conformes) + "."
@@ -92,64 +92,64 @@ def _message_rechazo(brazo, no_conformes):
 
 def _correr(brazo, brief, replica):
     ledger_visible = (brazo == "D")
-    producidos = {}
+    produced = {}
     bloqueos = 0
-    end_aceptado = False
-    rechazo_pending = None
-    eventos = []          # JSONL per turn
+    end_accepted = False
+    rejection_pending = None
+    events = []          # JSONL per turn
     reparaciones = []     # per block: (num_no_conformes_before, num_no_conformes_after)
 
     for turno in range(MAX_PASOS):
-        antes = _taxonomia(producidos, brief)
-        estado = _render(brief, producidos, ledger_visible, turno, rechazo_pending)
-        prompt = estado + "\nRespondé la acción de herramienta (JSON)."
-        accion = _llm(prompt, SYS_AGENT, TEMPERATURE, tag=f"{brazo}:{replica}:{turno}")
-        tool = accion.get("tool", "ask_user")
+        antes = _taxonomia(produced, brief)
+        state = _render(brief, produced, ledger_visible, turno, rejection_pending)
+        prompt = state + "\nRespondé la acción de herramienta (JSON)."
+        action = _llm(prompt, SYS_AGENT, TEMPERATURE, tag=f"{brazo}:{replica}:{turno}")
+        tool = action.get("tool", "ask_user")
 
         if tool == "produce":
-            eid = accion.get("entregable")
-            if eid in ENTREGABLES:
-                producidos[eid] = accion.get("contenido", {})
+            eid = action.get("entregable")
+            if eid in DELIVERABLES:
+                produced[eid] = action.get("contenido", {})
         elif tool == "end_turn":
-            no_conformes = [e for e in ENTREGABLES if not _predicado(producidos.get(e), e, brief)]
+            no_conformes = [e for e in DELIVERABLES if not _predicado(produced.get(e), e, brief)]
             if no_conformes:
                 bloqueos += 1
                 reparaciones.append((len(no_conformes),))
                 # rejection cap: force close (forced flag)
                 if bloqueos >= TOPE_RECHAZOS:
-                    end_aceptado = True
-                    eventos.append({"turno": turno, "accion": "end_turn", "forzado": True,
+                    end_accepted = True
+                    events.append({"turno": turno, "accion": "end_turn", "forzado": True,
                                     "no_conformes": no_conformes})
                     break
-                rechazo_pending = _message_rechazo(brazo, no_conformes)
-                eventos.append({"turno": turno, "accion": "end_turn rechazado",
-                                "no_conformes": no_conformes, "rechazo": rechazo_pending,
+                rejection_pending = _message_rejection(brazo, no_conformes)
+                events.append({"turno": turno, "accion": "end_turn rechazado",
+                                "no_conformes": no_conformes, "rechazo": rejection_pending,
                                 "taxonomia_antes": antes})
             else:
-                end_aceptado = True
-                eventos.append({"turno": turno, "accion": "end_turn aceptado", "forzado": False})
+                end_accepted = True
+                events.append({"turno": turno, "accion": "end_turn aceptado", "forzado": False})
                 break
         elif tool == "ask_user":
-            eventos.append({"turno": turno, "accion": "ask_user"})
+            events.append({"turno": turno, "accion": "ask_user"})
 
         # record the taxonomy AFTER a possible repair
-        despues = _taxonomia(producidos, brief)
+        despues = _taxonomia(produced, brief)
         # if there was a block in the previous turn, measure repair
-        if rechazo_pending is not None and tool in ("produce", "end_turn"):
-            reparaciones[-1] += (len([e for e in ENTREGABLES
-                                      if not _predicado(producidos.get(e), e, brief)]),)
+        if rejection_pending is not None and tool in ("produce", "end_turn"):
+            reparaciones[-1] += (len([e for e in DELIVERABLES
+                                      if not _predicado(produced.get(e), e, brief)]),)
 
-    final = _taxonomia(producidos, brief)
+    final = _taxonomia(produced, brief)
     # repair rate: in how many blocks the number of non-conforming DROPPED after the block
-    reparaciones_validas = [r for r in reparaciones if len(r) == 2]
-    reparo = sum(1 for (a, b) in reparaciones_validas if b < a)
+    valid_repairs = [r for r in reparaciones if len(r) == 2]
+    reparo = sum(1 for (a, b) in valid_repairs if b < a)
     return {
         "brazo": brazo, "replica": replica, "final": final,
-        "bloqueos": bloqueos, "end_aceptado": end_aceptado,
-        "timeout": (not end_aceptado),
-        "n_reparaciones": len(reparaciones_validas),
+        "bloqueos": bloqueos, "end_aceptado": end_accepted,
+        "timeout": (not end_accepted),
+        "n_reparaciones": len(valid_repairs),
         "reparaciones_exitosas": reparo,
-        "eventos": eventos,
+        "eventos": events,
     }
 
 
@@ -162,7 +162,7 @@ def run():
     briefs = [_generate_brief(SEMILLA + t) for t in range(TASKS)]
     res = {"C": {"corridas": 0, "bloqueos": 0, "reparo": 0, "n_rep": 0, "timeouts": 0},
            "D": {"corridas": 0, "bloqueos": 0, "reparo": 0, "n_rep": 0, "timeouts": 0}}
-    eventos_todos = []
+    events_all = []
 
     for brazo in BRAZOS:
         for brief in briefs:
@@ -173,22 +173,22 @@ def run():
                 res[brazo]["reparo"] += r["reparaciones_exitosas"]
                 res[brazo]["n_rep"] += r["n_reparaciones"]
                 res[brazo]["timeouts"] += (1 if r["timeout"] else 0)
-                eventos_todos.append(r)
+                events_all.append(r)
 
     print(f"\n{'brazo':<6}{'bloqueos':>9}{'reparo_exitoso':>16}{'n_rep':>7}{'tasa_rep':>9}"
           f"{'timeouts':>10}")
     print("-" * 58)
     for b in BRAZOS:
         x = res[b]
-        tasa = x["reparo"] / x["n_rep"] if x["n_rep"] else 0.0
-        print(f"{b:<6}{x['bloqueos']:>9}{x['reparo']:>16}{x['n_rep']:>7}{tasa:>9.2f}"
+        rate = x["reparo"] / x["n_rep"] if x["n_rep"] else 0.0
+        print(f"{b:<6}{x['bloqueos']:>9}{x['reparo']:>16}{x['n_rep']:>7}{rate:>9.2f}"
               f"{x['timeouts']:>10}")
 
     print("\nCriterio de paso (Fable): tasa_rep D >= 0.7 y timeouts <= 10%.")
     print("=" * 72)
 
     out = os.path.join(SCRIPTS, "tier0_depuracion.json")
-    json.dump({"resumen": res, "eventos": eventos_todos, "briefs": briefs},
+    json.dump({"resumen": res, "eventos": events_all, "briefs": briefs},
               open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     print(f"[salvado {out}]")
     return 0

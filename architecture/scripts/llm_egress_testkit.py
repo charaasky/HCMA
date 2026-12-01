@@ -55,9 +55,9 @@ class Upstream:
 
             def _atender(self):
                 n = int(self.headers.get("Content-Length") or 0)
-                cuerpo = self.rfile.read(n) if n else b""
+                body = self.rfile.read(n) if n else b""
                 hdrs = {k.lower(): v for k, v in self.headers.items()}
-                up.vistos.append({"method": self.command, "path": self.path, "headers": hdrs, "body": cuerpo})
+                up.vistos.append({"method": self.command, "path": self.path, "headers": hdrs, "body": body})
                 if self.path.endswith("/429"):
                     return self._resp(429, b'{"error":"rate limited"}')
                 if self.path.endswith("/slow"):
@@ -70,12 +70,12 @@ class Upstream:
                     self.send_header("Transfer-Encoding", "chunked")
                     self.send_header("Connection", "close")
                     self.end_headers()
-                    for parte in (b'{"a":', b'"chunk', b'ed"}'):
-                        self.wfile.write(b"%x\r\n%s\r\n" % (len(parte), parte))
+                    for part in (b'{"a":', b'"chunk', b'ed"}'):
+                        self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
                     self.wfile.write(b"0\r\n\r\n")
                     return
                 eco = {"method": self.command, "path": self.path, "headers": hdrs,
-                       "body_len": len(cuerpo), "body": cuerpo.decode("utf-8", "replace")}
+                       "body_len": len(body), "body": body.decode("utf-8", "replace")}
                 self._resp(200, json.dumps(eco).encode())
 
             do_GET = _atender
@@ -91,7 +91,7 @@ class Upstream:
     def client_ctx(self):
         return ssl.create_default_context(cafile=self.crt)
 
-    def parar(self):
+    def stop(self):
         self.srv.shutdown()
         self.srv.server_close()
 
@@ -125,7 +125,7 @@ class DaemonHilo:
             threading.Thread(target=D._servir_conn, args=(conn, self.uids, self.sem), kwargs=self.kw,
                              daemon=True).start()
 
-    def parar(self):
+    def stop(self):
         self._run = False
         try:
             self.s.close()
