@@ -982,6 +982,17 @@ def chat_completions(body):
                     body = _inject_memory(body, MC.no_memory_block())
                     egress_info = {"injected": 0, "held": 0}
 
+    # Deterministic letter/character counter (no LLM, no hallucination): '¿cuántas r hay en strawberry?'.
+    if _parece_conteo_letras(q):
+        cnt = resolver_conteo_letras(q)
+        if cnt.get("ok"):
+            resp = _synthetic_response(model, cnt["texto"])
+            resp["origen"] = "determinista"
+            resp["computo"] = "conteo_letras"
+            resp["conteo"] = {"letra": cnt["letra"], "palabra": cnt["palabra"], "n": cnt["n"]}
+            resp["procedencia"] = "determinista"
+            return resp
+
     # Calculation router: if the query looks like a calculation and memory did not answer it, try the
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
     # lineage). If it is not a calculation or fails, continue with the generic LLM.
@@ -1212,6 +1223,53 @@ def chat_completions(body):
             if ok_cache:
                 resp["cache_candidate"] = RC.candidato(usuario, q, facts, provider, model, resp)
     return resp
+
+
+def _parece_conteo_letras(query):
+    """Heurística barata: ¿el pedido pide CONTAR letras/caracteres de una palabra? (determinista,
+    sin LLM: el LLM alucina el conteo de letras, p.ej. 'strawberry' → 2 en vez de 3)."""
+    q = (query or "").lower()
+    return (("cuántas" in q or "cuantas" in q or "cuántos" in q or "cuantos" in q
+             or "how many" in q or "count" in q or "contar" in q)
+            and ("letra" in q or "letter" in q or "r's" in q or "'r'" in q or '"r"' in q))
+
+
+def resolver_conteo_letras(query):
+    """Contador DETERMINISTA de letras (sin LLM, sin alucinación).
+
+    '¿Cuántas letras 'r' hay en 'strawberry'?' → n=3. Soporta también 'how many r's in strawberry'.
+    Devuelve {ok, n, letra, palabra, texto} o {ok:False, razon} (fail-closed: si no extrae, cae a advisory)."""
+    import re as _re
+    q = query or ""
+    letra = None
+    palabra = None
+    # forma con comillas: la letra (1 char) y la palabra (>=2 chars)
+    for tok in _re.findall(r"['\"\u201c\u201d]([^'\"\u201c\u201d]+?)['\"\u201c\u201d]", q):
+        t = tok.strip()
+        if not t:
+            continue
+        if letra is None and len(t) == 1 and t.isalpha():
+            letra = t.lower()
+        elif palabra is None and len(t) >= 2 and t.isalpha():
+            palabra = t
+    # forma sin comillas: "how many r's in strawberry" / "cuántas r hay en strawberry"
+    if letra is None or palabra is None:
+        m = _re.search(
+            r"(?:how\s+many|cu[aá]nt[oa]s?|count\s+the|contar)\s+['\"]?([a-záéíóúñ])['\"]?(?:'s)?\s+"
+            r"(?:are\s+(?:there\s+)?|hay\s+|en\s+|in\s+|letters?\s+in\s+|letras?\s+(?:hay\s+)?en\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",
+            q, _re.IGNORECASE)
+        if m:
+            letra = letra or m.group(1).lower()
+            palabra = palabra or m.group(2)
+    if letra is None or palabra is None:
+        return {"ok": False, "razon": "no_extraible"}
+    n = palabra.lower().count(letra)
+    en = bool(_re.search(r"how\s+many|count\s+the", q, _re.IGNORECASE))
+    if en:
+        texto = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
+    else:
+        texto = f"La palabra '{palabra}' tiene {n} letra{'s' if n != 1 else ''} '{letra}'."
+    return {"ok": True, "n": n, "letra": letra, "palabra": palabra, "texto": texto}
 
 
 def _parece_calculo(query):
