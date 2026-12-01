@@ -11,6 +11,7 @@ monitor, not by the LLM.
 Stdlib only. Does not import prototipo.py.
 """
 import ast
+import math
 import operator
 
 # Allowed operators. No calls, attributes, subscripts, or comprehensions.
@@ -64,6 +65,16 @@ def evaluar(expr, variables=None):
     return _eval(tree.body, variables or {})
 
 
+def _chequear_resultado(val):
+    """(hallazgo 14) la calculadora debe devolver SOLO float finito, no inf/complejo (que el store
+    JSON allow_nan=False rechazaría tarde)."""
+    if isinstance(val, complex):
+        raise CalcError("resultado complejo no permitido (raíz de negativo)")
+    if isinstance(val, float) and not math.isfinite(val):
+        raise CalcError("resultado no finito (inf/nan)")
+    return val
+
+
 def _eval(node, variables):
     if isinstance(node, ast.Constant):
         if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
@@ -82,7 +93,7 @@ def _eval(node, variables):
         if isinstance(node.op, ast.Pow) and abs(right) > MAX_EXPONENT:
             raise CalcError(f"exponente demasiado grande (|exp| > {MAX_EXPONENT})")
         try:
-            return fn(left, right)
+            return _chequear_resultado(fn(left, right))
         except ZeroDivisionError:
             raise CalcError("división por cero")
         except OverflowError:
@@ -91,7 +102,7 @@ def _eval(node, variables):
         fn = _OPS.get(type(node.op))
         if fn is None:
             raise CalcError(f"operador unario no permitido: {type(node.op).__name__}")
-        return fn(_eval(node.operand, variables))
+        return _chequear_resultado(fn(_eval(node.operand, variables)))
     raise CalcError(f"nodo no permitido: {type(node).__name__}")
 
 
