@@ -17,7 +17,45 @@ Cada función NUNCA lanza (fail-open): observar no puede romper lo observado.
 """
 import json
 import os
+import re
 import time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+_RE_SECRETOS = [
+    (re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}"), r"\1***"),
+    (re.compile(r"(?i)((?:api[_-]?key|key|token|password|passwd|secret|x-api-key)[\"']?\s*[=:]\s*[\"']?)[^\"'\s,;]{4,}"), r"\1***"),
+    (re.compile(r"\b(sk|rk|pk|gsk|AIza)[-_A-Za-z0-9]{12,}"), "***"),
+]
+
+_SENSITIVE_QS_KEYS = {"key", "api_key", "token", "access_token", "password", "passwd", "secret"}
+
+
+def _redact_url_query(texto):
+    s = str(texto or "")
+    try:
+        p = urlsplit(s)
+    except Exception:
+        return s
+    if not p.scheme or not p.netloc or not p.query:
+        return s
+    try:
+        pairs = parse_qsl(p.query, keep_blank_values=True)
+        q2 = []
+        for k, v in pairs:
+            if str(k).lower() in _SENSITIVE_QS_KEYS:
+                q2.append((k, "***"))
+            else:
+                q2.append((k, v))
+        return urlunsplit((p.scheme, p.netloc, p.path, urlencode(q2), p.fragment))
+    except Exception:
+        return s
+
+
+def _redact_text(texto, maxlen=2000):
+    t = _redact_url_query(str(texto or ""))
+    for rx, rep in _RE_SECRETOS:
+        t = rx.sub(rep, t)
+    return t[:maxlen]
 
 
 def _ledger_path(ledger=None):
@@ -34,8 +72,8 @@ def registrar_error(componente, error, contexto="", ledger=None, nivel="error"):
             "ts": time.time(),
             "componente": componente,
             "nivel": nivel,
-            "error": str(error),
-            "contexto": str(contexto)[:2000],
+            "error": _redact_text(error, maxlen=2000),
+            "contexto": _redact_text(contexto, maxlen=2000),
         }, ensure_ascii=False)
         with open(path, "a", encoding="utf-8") as f:
             f.write(line + "\n")
