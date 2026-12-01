@@ -7,6 +7,21 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## M2 (dictamen Fable 5.2): ingesta MCP con manifiesto firmado + presupuesto — 2026-12-01
+
+- **Política (feature)** `mcp_egress_daemon.py` — op `ingest` (batch): valida cada receta contra el
+  catálogo pineado (hash_schema con outputSchema + args EXACTAS), ejecuta `initialize→tools/call`
+  por receta y devuelve snapshots content-addressed. Config `/etc/hcma/mcp.json` con sección
+  `recetas`. Ledger `tool_id="mcp_ingesta"` + audit por receta (arg_keys/sha256, nunca valores).
+- **Política (feature)** `monitor_facade.py` — op gobernanza `ingestar_mcp`: UNA autorización humana
+  (Ed25519) ata el manifiesto completo (recetas + tope), consumo atómico, validación de recetas
+  pineadas, presupuesto (`llamadas`, `max_bytes_total`). NO escribe al store (M3).
+- **Política (feature)** `connectors.py` — `mcp_ingesta` riesgo 1 (siempre autorización humana).
+- **Test** `test_mcp_egress.py` (ingest daemon: deriva/args/receta no pineada) + `test_ingesta_mcp.py`
+  (manifiesto: sin autorización / con autorización / replay / tope / receta inválida).
+
+---
+
 ## M1 (dictamen Fable 5.2): recetas de ingesta MCP en el catálogo — 2026-12-01
 
 - **Política (feature)** `mcp_catalog.py` — receta de ingesta `mcp_receta:<server>:<tool>`: contrato
