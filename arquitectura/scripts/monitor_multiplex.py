@@ -343,6 +343,10 @@ class LoopMultiagente:
         elif getattr(peer, "es_vsock", False):
             permitidas = AGENTE_OPS
             detalle = "socket del agente (vsock) solo acepta ops de agente"
+        elif getattr(peer, "saludado", False):
+            # (H2) conexión de AGENTE ya saludada: SOLO ops de agente, sin ops de detección.
+            permitidas = AGENTE_OPS
+            detalle = "socket de agente (saludado) solo acepta ops de agente"
         else:
             permitidas = AGENTE_OPS | WATCHER_OPS
             detalle = "socket de agente solo acepta ops de agente/deteccion"

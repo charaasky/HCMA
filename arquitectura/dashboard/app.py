@@ -1583,6 +1583,10 @@ class Handler(BaseHTTPRequestHandler):
         if auth.is_locked(username, ip):
             return self._send(423, {"ok": False, "locked": True,
                                    "error": "cuenta bloqueada por intentos excesivos desde esta IP (1 día)."})
+        # (H6) tope global SUAVE (sin hard-lock): ralentizar con 429 ante muchos fallos de todas las IPs.
+        if auth.failed_count(username) >= auth.MAX_LOGIN_ATTEMPTS * 3:
+            return self._send(429, {"ok": False, "rate_limited": True,
+                                   "error": "demasiados intentos globales; reintentá en unos minutos"})
         if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
             return self._send(401, {"ok": False, "error": "credenciales inválidas"})

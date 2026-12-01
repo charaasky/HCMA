@@ -459,9 +459,10 @@ def test_socket_agente_allowlist():
         def sendall(self, b):
             self.frames.append(b)
 
-    def _desp(op, es_vsock=False):
+    def _desp(op, es_vsock=False, saludado=False):
         peer = MP.Peer(None, "agente-1")
         peer.es_vsock = es_vsock
+        peer.saludado = saludado
         peer.sock = FakeSock()
         loop._despachar(peer, op)
         import json
@@ -489,6 +490,14 @@ def test_socket_agente_allowlist():
     check("op humana denegada en vsock",
           denegada_inc.get("ok") is False and denegada_inc.get("denegado") is True,
           str(denegada_inc))
+
+    # (H2) peer SALUDADO (agente gVisor legacy) NO puede mandar ops de detección; el watcher sí.
+    denegada_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, saludado=True)
+    permitida_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, saludado=False)
+    check("H2: peer saludado denegado para op de detección",
+          denegada_h2.get("ok") is False and denegada_h2.get("denegado") is True, str(denegada_h2))
+    check("H2: watcher (sin saludo) permitido para op de detección",
+          permitida_h2.get("ok") is True, str(permitida_h2))
 
 
 def test_multi_listener_dos_sockets():
