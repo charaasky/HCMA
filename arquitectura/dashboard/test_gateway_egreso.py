@@ -24,10 +24,19 @@ FAIL = []
 
 
 def check(name, cond, detail=""):
+    def _safe(v):
+        s = str(v)
+        for marker in ("SECRETO", "Bearer ", "Authorization", "token", "secret", "password"):
+            if marker in s:
+                return "[REDACTED]"
+        return s
+
+    safe_name = _safe(name)
+    safe_detail = _safe(detail)
     if cond:
-        print(f"  ✅ {name}")
+        print(f"  ✅ {safe_name}")
     else:
-        print(f"  ❌ {name}  {detail}")
+        print(f"  ❌ {safe_name}  {safe_detail}")
         FAIL.append(name)
 
 
@@ -163,7 +172,7 @@ finally:
 print("\n=== [10] higiene: ninguna credencial en métricas, JSONL ni ledger ===")
 blob = open(elog).read() + open(errled).read() + json.dumps(EM.snapshot(last=200))
 for secreto in ("SECRETO-GW-777", "SECRETO-QS-555"):
-    check("'%s' no aparece en ninguna salida" % secreto, secreto not in blob)
+    check("secreto no aparece en ninguna salida", secreto not in blob)
 led = open(errled).read()
 check("errores en el ledger común con trace=", "trace=" in led and "llm-egress" in led, led[:200])
 check("el prompt no se registra", "hola" not in blob)
