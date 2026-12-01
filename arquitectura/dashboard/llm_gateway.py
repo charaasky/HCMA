@@ -324,6 +324,35 @@ _PRESET_ORIGIN = {
 }
 
 
+def _is_allowed_base_for_provider(prov, base):
+    """Server-side allowlist for operator-provided base_url (SSRF hardening)."""
+    b = (base or "").strip().rstrip("/")
+    if not b:
+        return False
+    bo = _origin(b)
+    if not bo:
+        return False
+
+    # Known provider preset origin.
+    po = _origin(_PRESET_ORIGIN.get(prov, ""))
+    if po and bo == po:
+        return True
+
+    # Local endpoint explicitly configured on server side.
+    lbase, _ = llm_config.local_llm_endpoint()
+    lo = _origin(lbase) if lbase else ""
+    if lo and bo == lo:
+        return True
+
+    # Optional extra allowlist for custom deployments.
+    extra = os.environ.get("HCMA_LLM_ALLOWED_BASE_ORIGINS", "")
+    for item in extra.split(","):
+        o = _origin(item.strip())
+        if o and bo == o:
+            return True
+    return False
+
+
 def conn_for(provider=None, base_url=None, api_key=None):
     """Resolves (base, key, provider) for a connection, with the ANTI-LEAK key rule.
 
@@ -337,7 +366,14 @@ def conn_for(provider=None, base_url=None, api_key=None):
         return lbase, "", lprov
     cfg = llm_config.load()
     prov = provider or cfg.get("provider") or "openrouter"
-    base = (base_url or cfg.get("base_url") or "https://openrouter.ai/api/v1").rstrip("/")
+
+    candidate = (base_url or "").strip().rstrip("/")
+    if not candidate:
+        candidate = (cfg.get("base_url") or "https://openrouter.ai/api/v1").rstrip("/")
+    if not _is_allowed_base_for_provider(prov, candidate):
+        candidate = (cfg.get("base_url") or _PRESET_ORIGIN.get(prov) or "https://openrouter.ai/api/v1").rstrip("/")
+    base = candidate
+
     key = (api_key or "").strip()
     if not key:
         saved_origin = llm_config.api_key_origin_for(prov)
