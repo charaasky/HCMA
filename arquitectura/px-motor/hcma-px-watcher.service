@@ -32,4 +32,5 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=multi-user.target
+# auto-start: px-motor quiere al watcher (BindsTo no arranca, solo para).
+WantedBy=multi-user.target hcma-px-motor.service

@@ -39,6 +39,7 @@ SERVICIOS = [
     "hcma-proxy",
     "hcma-firecracker",
     "hcma-px-motor",
+    "hcma-px-watcher",
     "hcma-audit-watcher",
     "hcma-dashboard",
 ]
@@ -50,6 +51,7 @@ SERVICIOS_CONTROLABLES = [
     "hcma-proxy",
     "hcma-firecracker",
     "hcma-px-motor",
+    "hcma-px-watcher",
     "hcma-audit-watcher",
 ]
 ACCIONES = {"restart", "start", "stop"}

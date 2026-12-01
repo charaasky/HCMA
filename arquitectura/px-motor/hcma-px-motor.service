@@ -44,4 +44,6 @@ ReadWritePaths=/var/lib/px-motor
 NoNewPrivileges=yes
 
 [Install]
-WantedBy=multi-user.target
+# auto-start: al relanzar firecracker (BindsTo no arranca, solo para), firecracker
+# quiere a px-motor. multi-user.target lo arranca en el boot.
+WantedBy=multi-user.target hcma-firecracker.service
