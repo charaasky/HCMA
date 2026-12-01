@@ -869,6 +869,17 @@ def chat_completions(body):
     alias_legacy_unresolved = None
     alias_entidad = None
     q = _last_user_text(body)
+    # Deterministic letter/character counter (no LLM, no hallucination): '¿cuántas r hay en strawberry?'.
+    if _parece_conteo_letras(q):
+        cnt = resolver_conteo_letras(q)
+        if cnt.get("ok"):
+            resp = _synthetic_response(model, cnt["texto"])
+            resp["origen"] = "determinista"
+            resp["computo"] = "conteo_letras"
+            resp["conteo"] = {"letra": cnt["letra"], "palabra": cnt["palabra"], "n": cnt["n"]}
+            resp["procedencia"] = "determinista"
+            return resp
+
     if use_memory:
         import memory_context as MC
         dec = MC.resolve(q, top_k=5)
@@ -981,17 +992,6 @@ def chat_completions(body):
                 else:
                     body = _inject_memory(body, MC.no_memory_block())
                     egress_info = {"injected": 0, "held": 0}
-
-    # Deterministic letter/character counter (no LLM, no hallucination): '¿cuántas r hay en strawberry?'.
-    if _parece_conteo_letras(q):
-        cnt = resolver_conteo_letras(q)
-        if cnt.get("ok"):
-            resp = _synthetic_response(model, cnt["texto"])
-            resp["origen"] = "determinista"
-            resp["computo"] = "conteo_letras"
-            resp["conteo"] = {"letra": cnt["letra"], "palabra": cnt["palabra"], "n": cnt["n"]}
-            resp["procedencia"] = "determinista"
-            return resp
 
     # Calculation router: if the query looks like a calculation and memory did not answer it, try the
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
@@ -1227,11 +1227,13 @@ def chat_completions(body):
 
 def _parece_conteo_letras(query):
     """Heurística barata: ¿el pedido pide CONTAR letras/caracteres de una palabra? (determinista,
-    sin LLM: el LLM alucina el conteo de letras, p.ej. 'strawberry' → 2 en vez de 3)."""
+    sin LLM: el LLM alucina el conteo de letras, p.ej. 'strawberry' → 2 en vez de 3).
+
+    Solo filtramos el verbo de conteo: el resolver falla cerrado con 'no_extraible', así que no
+    exijas 'letra'/'letter' acá ('¿cuántas r hay en strawberry?' no los trae y caía al LLM)."""
     q = (query or "").lower()
-    return (("cuántas" in q or "cuantas" in q or "cuántos" in q or "cuantos" in q
-             or "how many" in q or "count" in q or "contar" in q)
-            and ("letra" in q or "letter" in q or "r's" in q or "'r'" in q or '"r"' in q))
+    return ("cuántas" in q or "cuantas" in q or "cuántos" in q or "cuantos" in q
+            or "how many" in q or "count" in q or "contar" in q)
 
 
 def resolver_conteo_letras(query):
@@ -1261,6 +1263,15 @@ def resolver_conteo_letras(query):
         if m:
             letra = letra or m.group(1).lower()
             palabra = palabra or m.group(2)
+    # "cuántas r tiene strawberry" / "how many r has strawberry"
+    if letra is None or palabra is None:
+        m2 = _re.search(
+            r"(?:cu[aá]nt[oa]s?|how\s+many)\s+['\"]?([a-záéíóúñ])['\"]?(?:'s)?\s+"
+            r"(?:tiene\s+|tienen\s+|has\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",
+            q, _re.IGNORECASE)
+        if m2:
+            letra = letra or m2.group(1).lower()
+            palabra = palabra or m2.group(2)
     if letra is None or palabra is None:
         return {"ok": False, "razon": "no_extraible"}
     n = palabra.lower().count(letra)

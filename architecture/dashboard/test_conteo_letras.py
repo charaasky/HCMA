@@ -40,6 +40,9 @@ for q, n in [
     ("cuántas letras 'a' hay en 'banana'", 3),
     ("¿cuántas letras 's' hay en 'mississippi'?", 4),
     ("how many 'e' letters are in 'elephant'", 2),
+    # sin comillas / sin la palabra "letra" (regresión P0: la heurística no debe ser más angosta que el resolver)
+    ("cuántas r hay en strawberry", 3),
+    ("cuántas r tiene strawberry", 3),
 ]:
     r = LG.resolver_conteo_letras(q)
     check(f"conteo {q!r} = {n}", r.get("ok") and r.get("n") == n, r)
