@@ -1,8 +1,8 @@
 # /etc/sudoers.d/hcma-dashboard
-# Permite al usuario del dashboard controlar SOLO los servicios HCMA vía el helper
-# /usr/local/sbin/hcma-ctl (allowlist cerrado). NOPASSWD porque el dashboard corre como
-# servicio (no puede pedir password). El endpoint /api/servicio/accion ya valida
-# servicio+accion ANTES de invocar sudo (defensa en profundidad).
+# Allows the dashboard user to control ONLY HCMA services via the
+# /usr/local/sbin/hcma-ctl helper (closed allowlist). NOPASSWD because the dashboard runs as a
+# service (it cannot prompt for a password). The /api/servicio/accion endpoint validates
+# service+action BEFORE invoking sudo (defense in depth).
 #
-# ATENCIÓN: el usuario debe coincidir con `User=` de hcma-dashboard.service (hoy: charasky).
+# IMPORTANT: the user must match `User=` in hcma-dashboard.service (currently: charasky).
 charasky ALL=(root) NOPASSWD: /usr/local/sbin/hcma-ctl

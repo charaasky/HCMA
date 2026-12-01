@@ -2,7 +2,7 @@
 #
 # Proceso aparte de hcma-proxy (que solo admite GET/HEAD sin body): otro UID, otro socket y otra
 # regla nftables, para no ensanchar la superficie del proxy endurecido. Ver
-# consultas/fable_gateway_proxy.md y llm-egress/README.md.
+# review-notes/fable_gateway_proxy.md y llm-egress/README.md.
 #
 # El firewall (nft skuid) se aplica en ExecStartPre con '+' (privilegios completos, fuera del
 # sandbox de la unidad) => la regla de kernel existe siempre que el daemon corre, sin depender de un

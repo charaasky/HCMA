@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""generar_config.py — genera config.json de Firecracker con parámetros de VM elegidos en instalación.
+"""generate_config.py — generate Firecracker config.json with installation VM parameters.
 
-Lee HCMA_VM_VCPU / HCMA_VM_MEM / HCMA_VM_SMT (defaults 1 / 512 / false), valida las cotas y
-sobrescribe SOLO `machine-config` del template (boot-source/drives/vsock quedan intactos).
+Read HCMA_VM_VCPU / HCMA_VM_MEM / HCMA_VM_SMT (defaults 1 / 512 / false), validate bounds,
+and replace ONLY the template's machine-config (boot-source/drives/vsock stay unchanged).
+Bounds match /usr/local/sbin/hcma-ctl vm-set, the runtime authority: vcpu is in
+[1, min(32, nproc)], memory is in [256, MemTotal-2GiB] and a multiple of 64, and
+smt is true or false. With smt=true, vcpu must be 1 or even.
 
-Cotas (coinciden con /usr/local/sbin/hcma-ctl vm-set, que es la autoridad en runtime):
-  vcpu ∈ [1, min(32, nproc)]; mem ∈ [256, MemTotal-2GiB] múltiplo de 64; smt ∈ {true,false}.
-  Con smt=true, vcpu debe ser 1 o par.
-
-Uso: HCMA_VM_VCPU=2 HCMA_VM_MEM=1024 HCMA_VM_SMT=false python3 generar_config.py <template.json>
-Imprime el config.json resultante a stdout.
+Usage: HCMA_VM_VCPU=2 HCMA_VM_MEM=1024 HCMA_VM_SMT=false python3 generate_config.py <template.json>
+Print the resulting config.json to stdout.
 """
 import json
 import os
@@ -22,7 +21,7 @@ def _int(v, default, nombre):
     if v in (None, ""):
         return default
     if not str(v).isdigit():
-        raise SystemExit(f"{nombre} inválido: {v!r}")
+        raise SystemExit(f"{nombre} invalid: {v!r}")
     return int(v)
 
 
@@ -36,7 +35,7 @@ def _memtotal_mib():
 
 def main():
     if len(sys.argv) != 2:
-        raise SystemExit("uso: generar_config.py <template.json>")
+        raise SystemExit("usage: generate_config.py <template.json>")
     template = sys.argv[1]
     vcpu = _int(os.environ.get("HCMA_VM_VCPU"), 1, "HCMA_VM_VCPU")
     mem = _int(os.environ.get("HCMA_VM_MEM"), 512, "HCMA_VM_MEM")
@@ -45,15 +44,15 @@ def main():
 
     vcpu_max = min(32, os.cpu_count() or 1)
     if not (1 <= vcpu <= vcpu_max):
-        raise SystemExit(f"vcpu_count fuera de rango [1, {vcpu_max}]")
+        raise SystemExit(f"vcpu_count out of range [1, {vcpu_max}]")
     if smt and vcpu != 1 and vcpu % 2 != 0:
-        raise SystemExit("smt=true requiere vcpu_count=1 o par")
+        raise SystemExit("smt=true requires vcpu_count=1 or an even number")
 
     techo = max(256, _memtotal_mib() - 2048)
     if not (256 <= mem <= techo):
-        raise SystemExit(f"mem_size_mib fuera de rango [256, {techo}]")
+        raise SystemExit(f"mem_size_mib out of range [256, {techo}]")
     if mem % 64 != 0:
-        raise SystemExit("mem_size_mib debe ser múltiplo de 64")
+        raise SystemExit("mem_size_mib must be a multiple of 64")
 
     cfg = json.load(open(template, encoding="utf-8"))
     cfg["machine-config"] = {"vcpu_count": vcpu, "mem_size_mib": mem, "smt": smt}

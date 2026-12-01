@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""launch.py — Firecracker microVM launcher (hardware boundary).
+
+Replaces lanzador_agente.py (runsc). Firecracker does not pass file descriptors:
+agent-to-monitor communication uses virtio-vsock.
+
+The config's vsock.uds_path is the BASE UDS. Firecracker maps each guest port to
+<base>_<port>, and the monitor listens on that per-port socket. Firecracker binds
+the base socket and may leave it behind after termination, so _limpiar_uds_stale
+removes it before startup. This launcher does not touch the monitor's per-port socket.
+
+It checks the binary and config exist, then runs Firecracker in the foreground.
+Monitor IPC framing, session identity, greeting, and governance remain unchanged.
+"""
+import json
+import os
+import subprocess
+import sys
+
+FIRECRACKER = os.environ.get("HCMA_FIRECRACKER", "/usr/bin/firecracker")
+CONFIG = os.environ.get("HCMA_FIRECRACKER_CONFIG", "/var/lib/hcma-firecracker/config.json")
+VSOCK_UDS = "/run/hcma/vsock.sock_5000"
+API_SOCK = os.environ.get("HCMA_FIRECRACKER_API_SOCK", "/run/hcma-firecracker/api.sock")
+
+
+def _limpiar_uds_stale(config_path):
+    """Remove a stale Firecracker base vsock UDS left by an earlier run.
+
+    A stale socket can cause an address-in-use error. Cleanup is best effort;
+    Firecracker reports any remaining startup error in the journal.
+    """
+    try:
+        with open(config_path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        uds = (cfg.get("vsock") or {}).get("uds_path")
+        if uds and os.path.exists(uds):
+            os.unlink(uds)
+    except (OSError, ValueError):
+        pass
+
+
+def main():
+    if not os.path.exists(FIRECRACKER):
+        print(f"firecracker not found at {FIRECRACKER}", file=sys.stderr)
+        sys.exit(1)
+    if not os.path.exists(CONFIG):
+        print(f"config.json not found at {CONFIG}", file=sys.stderr)
+        sys.exit(1)
+    _limpiar_uds_stale(CONFIG)
+    print(f"starting firecracker with {CONFIG} (vsock → {VSOCK_UDS}, UDS created by the monitor)")
+    # Firecracker stays in the foreground; systemd manages it (Restart=no, fail-closed).
+    r = subprocess.run([FIRECRACKER, "--api-sock", API_SOCK, "--config-file", CONFIG])
+    sys.exit(r.returncode)
+
+
+if __name__ == "__main__":
+    main()

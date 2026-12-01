@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""hcma-ctl — control de ciclo de vida de servicios HCMA + parámetros de la VM (allowlist cerrado).
+"""hcma-ctl — HCMA service lifecycle control and VM parameters (closed allowlist).
 
-Lo invoca el dashboard vía `sudo -n /usr/local/sbin/hcma-ctl <comando> ...`. Es la FRONTERA DE
-CONFIANZA: valida TODO antes de actuar (defensa en profundidad; el dashboard solo da UX).
+The dashboard invokes `sudo -n /usr/local/sbin/hcma-ctl <command> ...`. This is the
+TRUST BOUNDARY: it validates EVERYTHING before acting; the dashboard only provides UX.
 
-Comandos:
-  hcma-ctl restart|start|stop <servicio>      -> systemctl sobre un servicio del allowlist.
-  hcma-ctl vm-get                              -> imprime `machine-config` del config.json actual.
-  hcma-ctl vm-set <vcpu> <mem_mib> <smt>       -> valida, reescribe machine-config (atómico),
-                                                  regenera el drop-in de límites systemd, recarga y
-                                                  reinicia la VM; con rollback si el arranque falla.
+Commands:
+  hcma-ctl restart|start|stop <service>  -> systemctl on an allowlisted service.
+  hcma-ctl vm-get                        -> print the current machine-config.
+  hcma-ctl vm-set <vcpu> <mem_mib> <smt> -> validate and atomically rewrite the config,
+      regenerate systemd limits, reload and restart the VM; roll back on failure.
 
-Cotas de la VM (aplicadas AQUÍ, no en el dashboard):
-  - vcpu_count: entero en [1, min(32, nproc_host)]; con smt=true debe ser 1 o par.
-  - mem_size_mib: entero en [256, MemTotal_host - 2GiB], múltiplo de 64.
+VM bounds (enforced HERE, not in the dashboard):
+  - vcpu_count: integer in [1, min(32, host CPUs)]; with smt=true it must be 1 or even.
+  - mem_size_mib: integer in [256, host MemTotal - 2GiB], multiple of 64.
   - smt: true|false (default false).
-El drop-in derivado (10-limits.conf) sobre hcma-firecracker.service:
-  - MemoryMax = mem_size_mib + 64 MiB (overhead del VMM; hoy el unit hardcodea 512M = 0 overhead).
-  - CPUQuota  = (vcpu_count + 1) * 100%.
+The derived 10-limits.conf for hcma-firecracker.service sets:
+  - MemoryMax = mem_size_mib + 64 MiB (VMM overhead; the unit currently hard-codes 512M).
+  - CPUQuota = (vcpu_count + 1) * 100%.
 """
 import json
 import os
@@ -35,7 +34,7 @@ SERVICIOS = {
     "hcma-monitor", "hcma-proxy", "hcma-firecracker",
     "hcma-px-motor", "hcma-px-watcher", "hcma-llm-egress", "hcma-audit-watcher",
 }
-# El journal también se puede leer del dashboard (read-only); NO se puede restart/stop.
+# The dashboard journal can also be read (read-only); restart/stop is NOT allowed.
 SERVICIOS_JOURNAL = SERVICIOS | {"hcma-dashboard"}
 ACCIONES = {"restart", "start", "stop"}
 
@@ -49,7 +48,7 @@ def _fail(msg):
 
 def _int(s, nombre):
     if not isinstance(s, str) or not s.isdigit():
-        _fail(f"{nombre} debe ser entero positivo, recibido: {s!r}")
+        _fail(f"{nombre} must be a positive integer, received: {s!r}")
     return int(s)
 
 
@@ -63,9 +62,9 @@ def _memtotal_mib():
 
 def cmd_servicio(accion, servicio):
     if accion not in ACCIONES:
-        _fail(f"acción inválida: {accion}")
+        _fail(f"invalid action: {accion}")
     if servicio not in SERVICIOS:
-        _fail(f"servicio no permitido: {servicio}")
+        _fail(f"service not allowed: {servicio}")
     r = subprocess.run(["systemctl", accion, servicio + ".service"],
                        capture_output=True, text=True)
     if r.returncode != 0:
@@ -75,13 +74,13 @@ def cmd_servicio(accion, servicio):
 
 
 def cmd_journal(servicio):
-    """Devuelve el tail del journal de un servicio (por qué falló/está muerto).
+    """Return the tail of a service journal (why it failed or stopped).
 
-    Corre como root (vía sudo NOPASSWD), así que puede leer el journal del sistema aunque el
-    dashboard no esté en el grupo adm/systemd-journal. Allowlist: mismo SERVICIOS que controla.
+    Runs as root (via sudo NOPASSWD), so it can read the system journal even if the
+    dashboard is not in the adm/systemd-journal group. Allowlist: the same controlled services.
     """
     if servicio not in SERVICIOS_JOURNAL:
-        _fail(f"servicio no permitido: {servicio}")
+        _fail(f"service not allowed: {servicio}")
     r = subprocess.run(["journalctl", "-u", servicio + ".service", "-n", "40",
                         "--no-pager", "-o", "short"],
                        capture_output=True, text=True, timeout=10)
@@ -99,7 +98,7 @@ def _leer_config():
 def cmd_vm_get():
     cfg = _leer_config()
     mc = cfg.get("machine-config", {})
-    # además de los 3 editables, exponer el tope real para que el dashboard muestre cotas
+    # also expose the actual limit so the dashboard can show bounds
     techo = max(256, _memtotal_mib() - 2048)
     print(json.dumps({"vcpu_count": mc.get("vcpu_count"),
                       "mem_size_mib": mc.get("mem_size_mib"),
@@ -116,31 +115,31 @@ def cmd_vm_set(vcpu_s, mem_s, smt_s):
     elif smt_s in ("false", "0"):
         smt = False
     else:
-        _fail(f"smt debe ser true|false, recibido: {smt_s!r}")
+        _fail(f"smt must be true|false, received: {smt_s!r}")
 
     vcpu_max = min(32, os.cpu_count() or 1)
     if not (1 <= vcpu <= vcpu_max):
-        _fail(f"vcpu_count fuera de rango [1, {vcpu_max}]")
+        _fail(f"vcpu_count out of range [1, {vcpu_max}]")
     if smt and vcpu != 1 and vcpu % 2 != 0:
-        _fail("smt=true requiere vcpu_count=1 o par")
+        _fail("smt=true requires vcpu_count=1 or an even number")
 
     techo = max(256, _memtotal_mib() - 2048)
     if not (256 <= mem <= techo):
-        _fail(f"mem_size_mib fuera de rango [256, {techo}]")
+        _fail(f"mem_size_mib out of range [256, {techo}]")
     if mem % 64 != 0:
-        _fail("mem_size_mib debe ser múltiplo de 64")
+        _fail("mem_size_mib must be a multiple of 64")
 
     cfg = _leer_config()
     cfg["machine-config"] = {"vcpu_count": vcpu, "mem_size_mib": mem, "smt": smt}
 
-    # 1) backup del config actual (para rollback)
+    # 1) back up the current config (for rollback)
     backup = CONFIG + ".bak"
     with open(CONFIG, encoding="utf-8") as f:
         orig = f.read()
     with open(backup, "w", encoding="utf-8") as f:
         f.write(orig)
 
-    # 2) write atómico (tmp + fsync + os.replace)
+    # 2) atomic write (tmp + fsync + os.replace)
     tmp = CONFIG + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
@@ -149,7 +148,7 @@ def cmd_vm_set(vcpu_s, mem_s, smt_s):
         os.fsync(f.fileno())
     os.replace(tmp, CONFIG)
 
-    # 3) drop-in de límites (derivado de los parámetros, nunca a mano)
+    # 3) limits drop-in (derived from parameters, never edited manually)
     os.makedirs(DROPIN_DIR, exist_ok=True)
     dropin = (f"[Service]\n"
               f"MemoryMax={mem + 64}M\n"
@@ -163,7 +162,7 @@ def cmd_vm_set(vcpu_s, mem_s, smt_s):
     if r.returncode != 0:
         _rollback(backup, r.stderr or r.stdout or f"exit {r.returncode}")
 
-    # 4) health-check: la VM debe quedar active
+    # 4) health check: the VM must remain active
     import time
     for _ in range(20):
         time.sleep(0.25)
@@ -173,7 +172,7 @@ def cmd_vm_set(vcpu_s, mem_s, smt_s):
             print(json.dumps({"ok": True, "vcpu_count": vcpu,
                               "mem_size_mib": mem, "smt": smt}))
             return
-    _rollback(backup, "la VM no quedó active tras el restart")
+    _rollback(backup, "the VM did not remain active after restart")
 
 
 def _rollback(backup, motivo):
@@ -189,31 +188,31 @@ def _rollback(backup, motivo):
         pass
     subprocess.run(["systemctl", "daemon-reload"], check=False)
     subprocess.run(["systemctl", "restart", SERVICIO_VM], check=False)
-    sys.stderr.write(f"vm-set falló ({motivo}); rollback aplicado\n")
+    sys.stderr.write(f"vm-set failed ({motivo}); rollback applied\n")
     sys.exit(1)
 
 
 def main():
     argv = sys.argv[1:]
     if not argv:
-        _fail("uso: hcma-ctl <restart|start|stop> <servicio> | journal <servicio> | vm-get | vm-set <vcpu> <mem_mib> <smt>")
+        _fail("usage: hcma-ctl <restart|start|stop> <service> | journal <service> | vm-get | vm-set <vcpu> <mem_mib> <smt>")
     cmd = argv[0]
     if cmd in ACCIONES:
         if len(argv) != 2:
-            _fail("uso: hcma-ctl <restart|start|stop> <servicio>")
+            _fail("usage: hcma-ctl <restart|start|stop> <service>")
         cmd_servicio(cmd, argv[1])
     elif cmd == "journal":
         if len(argv) != 2:
-            _fail("uso: hcma-ctl journal <servicio>")
+            _fail("usage: hcma-ctl journal <service>")
         cmd_journal(argv[1])
     elif cmd == "vm-get":
         cmd_vm_get()
     elif cmd == "vm-set":
         if len(argv) != 4:
-            _fail("uso: hcma-ctl vm-set <vcpu> <mem_mib> <smt>")
+            _fail("usage: hcma-ctl vm-set <vcpu> <mem_mib> <smt>")
         cmd_vm_set(argv[1], argv[2], argv[3])
     else:
-        _fail(f"comando desconocido: {cmd}")
+        _fail(f"unknown command: {cmd}")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,9 @@ The VM harness entry points are `architecture/vm/hcma-vm-test.sh`,
 The gVisor test scripts use `hcma-test-*` names and the agent rootfs builder is
 `build_rootfs_agent.sh`; update any external commands or guest image build
 steps that invoke the former names.
+The Firecracker launcher is now deployed as `/var/lib/hcma-firecracker/launch.py`.
+Deploy the new launcher and update the installed Firecracker service unit before
+restarting it; older units still refer to the former launcher path.
 The dashboard semantic-index module is `skill_index.py` and the router
 calibration script is `calibrate_router.py`. Update external imports and
 automation that refer to their former names; no legacy module is provided.

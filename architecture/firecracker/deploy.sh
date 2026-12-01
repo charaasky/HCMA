@@ -14,15 +14,15 @@
 # human decision. The cutover commands are printed at the end.
 #
 # Pass the kernel and rootfs through environment variables (or arguments):
-#   sudo HCMA_VMLINUX=/ruta/vmlinux HCMA_ROOTFS=/ruta/rootfs.ext4 sh deploy.sh
+#   sudo HCMA_VMLINUX=/path/vmlinux HCMA_ROOTFS=/path/rootfs.ext4 sh deploy.sh
 # or:
-#   sudo sh deploy.sh /ruta/vmlinux /ruta/rootfs.ext4
+#   sudo sh deploy.sh /path/vmlinux /path/rootfs.ext4
 #
 # Usage:  sudo sh deploy.sh [vmlinux] [rootfs.ext4]
 set -eu
 
 if [ "$(id -u)" -ne 0 ]; then
-  echo "Re-ejecutando con sudo (necesito root)..."
+  echo "Re-running with sudo (root is required)..."
   exec sudo sh "$0" "$@"
 fi
 
@@ -47,20 +47,20 @@ instalar_servicio() {
 
 
 # ---- 1. firecracker ----
-paso "[1/6] Instalar firecracker"
+paso "[1/6] Install Firecracker"
 if [ -x "${FIRECRACKER_BIN}" ]; then
-  echo "  ok: firecracker ya instalado en ${FIRECRACKER_BIN}"
+  echo "  ok: firecracker already installed at ${FIRECRACKER_BIN}"
 else
   if command -v apt-get >/dev/null 2>&1; then
     apt-get update || true
     if apt-cache show firecracker >/dev/null 2>&1; then
-      echo "  instalando firecracker vía apt..."
+      echo "  installing firecracker via apt..."
       apt-get install -y firecracker
       FC_OK=1
     fi
   fi
   if [ "${FC_OK:-0}" != "1" ]; then
-    echo "  firecracker no está en los repos; descargando binario de GitHub..."
+    echo "  firecracker is not in the repositories; downloading the GitHub binary..."
     FC_VERSION="${FIRECRACKER_VERSION:-1.18.0}"
     # Atomic download: use a dedicated temporary file and directory to avoid conflicts
     # with another user's existing .tgz and transient write failures; retry network requests.
@@ -73,118 +73,118 @@ else
     rm -rf "$FC_TGZ" "$FC_EXT"
   fi
   if [ ! -x "${FIRECRACKER_BIN}" ]; then
-    echo "  ❌ firecracker no quedó en ${FIRECRACKER_BIN}; verificalo e instalalo a mano." >&2
+    echo "  ❌ firecracker was not installed at ${FIRECRACKER_BIN}; check and install it manually." >&2
     exit 1
   fi
 fi
 "${FIRECRACKER_BIN}" --version 2>/dev/null | head -n 1 || true
 
 # ---- 2. kernel + rootfs ----
-paso "[2/6] Kernel huésped (vmlinux) + rootfs ext4"
+paso "[2/6] Guest kernel (vmlinux) + rootfs ext4"
 install -d -m 0755 "${FIRECRACKER_DIR}"
 
 if [ -n "${VMLINUX}" ] && [ -f "${VMLINUX}" ]; then
   install -m 0644 "${VMLINUX}" "${FIRECRACKER_DIR}/vmlinux"
   echo "  vmlinux: ${VMLINUX} → ${FIRECRACKER_DIR}/vmlinux"
 elif [ -f "${FIRECRACKER_DIR}/vmlinux" ]; then
-  echo "  ok: vmlinux ya presente en ${FIRECRACKER_DIR}/vmlinux"
+  echo "  ok: vmlinux already present at ${FIRECRACKER_DIR}/vmlinux"
 else
-  echo "  ⚠️  no se encontró vmlinux. Pasalo como: sudo HCMA_VMLINUX=/ruta/vmlinux sh deploy.sh" >&2
+  echo "  ⚠️  vmlinux not found. Provide it as: sudo HCMA_VMLINUX=/path/vmlinux sh deploy.sh" >&2
 fi
 
 if [ -n "${ROOTFS}" ] && [ -f "${ROOTFS}" ]; then
   install -m 0644 "${ROOTFS}" "${FIRECRACKER_DIR}/rootfs.ext4"
   echo "  rootfs: ${ROOTFS} → ${FIRECRACKER_DIR}/rootfs.ext4"
 elif [ -f "${FIRECRACKER_DIR}/rootfs.ext4" ]; then
-  echo "  ok: rootfs ya presente en ${FIRECRACKER_DIR}/rootfs.ext4"
+  echo "  ok: rootfs already present at ${FIRECRACKER_DIR}/rootfs.ext4"
 else
-  echo "  ⚠️  no se encontró rootfs.ext4. Pasalo como: sudo HCMA_ROOTFS=/ruta/rootfs.ext4 sh deploy.sh" >&2
+  echo "  ⚠️  rootfs.ext4 not found. Provide it as: sudo HCMA_ROOTFS=/path/rootfs.ext4 sh deploy.sh" >&2
 fi
 
-# ---- 2b. config.json + lanzar.py (read from /var/lib, NOT /home due to ProtectHome) ----
-paso "[2b/6] config.json (parámetros de VM) + lanzar.py → /var/lib/hcma-firecracker"
+# ---- 2b. config.json + launch.py (read from /var/lib, NOT /home due to ProtectHome) ----
+paso "[2b/6] config.json (VM parameters) + launch.py → /var/lib/hcma-firecracker"
 # Parameters selectable during installation (and subsequently editable in the dashboard):
 #   HCMA_VM_VCPU (default 1), HCMA_VM_MEM (default 512, multiple of 64), HCMA_VM_SMT (default false).
 HCMA_VM_VCPU="${HCMA_VM_VCPU:-1}"
 HCMA_VM_MEM="${HCMA_VM_MEM:-512}"
 HCMA_VM_SMT="${HCMA_VM_SMT:-false}"
 HCMA_VM_VCPU="$HCMA_VM_VCPU" HCMA_VM_MEM="$HCMA_VM_MEM" HCMA_VM_SMT="$HCMA_VM_SMT" \
-  python3 "${REPO}/architecture/firecracker/generar_config.py" \
+  python3 "${REPO}/architecture/firecracker/generate_config.py" \
   "${REPO}/architecture/firecracker/config.json" > "${FIRECRACKER_DIR}/config.json"
 # systemd limits drop-in derived from the parameters (so MemoryMax/CPUQuota do NOT diverge)
 install -d -m 0755 /etc/systemd/system/hcma-firecracker.service.d
 printf '[Service]\nMemoryMax=%dM\nCPUQuota=%d%%\n' \
   "$((HCMA_VM_MEM + 64))" "$(((HCMA_VM_VCPU + 1) * 100))" \
   > /etc/systemd/system/hcma-firecracker.service.d/10-limits.conf
-install -m 0755 "${REPO}/architecture/firecracker/lanzar.py" "${FIRECRACKER_DIR}/lanzar.py"
-echo "  ok: config.json (vcpu=${HCMA_VM_VCPU} mem=${HCMA_VM_MEM}M smt=${HCMA_VM_SMT}) + lanzar.py instalados"
+install -m 0755 "${REPO}/architecture/firecracker/launch.py" "${FIRECRACKER_DIR}/launch.py"
+echo "  ok: config.json (vcpu=${HCMA_VM_VCPU} mem=${HCMA_VM_MEM}M smt=${HCMA_VM_SMT}) + launch.py installed"
 
 # ---- 3. audit group ----
-paso "[3/6] Grupo de auditoría hcma-audit"
+paso "[3/6] hcma-audit audit group"
 if getent group hcma-audit >/dev/null 2>&1; then
-  echo "  ok: grupo hcma-audit ya existe (gid $(getent group hcma-audit | cut -d: -f3))"
+  echo "  ok: hcma-audit group already exists (gid $(getent group hcma-audit | cut -d: -f3))"
 else
   groupadd --system --gid 1002 hcma-audit
-  echo "  creado: grupo hcma-audit (gid 1002)"
+  echo "  created: hcma-audit group (gid 1002)"
 fi
-usermod -a -G hcma-audit "$DASH_USER" 2>/dev/null || echo "  AVISO: no se pudo agregar $DASH_USER a hcma-audit"
+usermod -a -G hcma-audit "$DASH_USER" 2>/dev/null || echo "  WARNING: could not add $DASH_USER to hcma-audit"
 
 # ---- 4. store permissions (read-only for the dashboard) ----
-paso "[4/6] Permisos del store del monitor (read-only hcma-audit)"
+paso "[4/6] Monitor store permissions (read-only hcma-audit)"
 if [ -d /var/lib/hcma-monitor ]; then
   chgrp -R hcma-audit /var/lib/hcma-monitor 2>/dev/null || true
   chmod 750 /var/lib/hcma-monitor /var/lib/hcma-monitor/store 2>/dev/null || true
   [ -f /var/lib/hcma-monitor/store/memoria.db ] && chmod 640 /var/lib/hcma-monitor/store/memoria.db || true
   [ -f /var/lib/hcma-monitor/nonces.log ] && chmod 640 /var/lib/hcma-monitor/nonces.log || true
-  echo "  ok: /var/lib/hcma-monitor legible por hcma-audit (escritura sigue del UID del monitor)"
+  echo "  ok: /var/lib/hcma-monitor readable by hcma-audit (writes remain restricted to the monitor UID)"
 else
-  echo "  AVISO: /var/lib/hcma-monitor no existe aún (¿montaste la arquitectura?)"
+  echo "  WARNING: /var/lib/hcma-monitor does not exist yet (has the architecture been set up?)"
 fi
 
 # ---- 4b. non-root user for Firecracker + hcma-vsock group ----
-paso "[4b/6] Usuario hcma-firecracker (NO-root) + grupo hcma-vsock"
+paso "[4b/6] hcma-firecracker user (non-root) + hcma-vsock group"
 if getent group hcma-vsock >/dev/null 2>&1; then
-  echo "  ok: grupo hcma-vsock ya existe (gid $(getent group hcma-vsock | cut -d: -f3))"
+  echo "  ok: hcma-vsock group already exists (gid $(getent group hcma-vsock | cut -d: -f3))"
 else
   groupadd --system hcma-vsock
-  echo "  creado: grupo hcma-vsock"
+  echo "  created: hcma-vsock group"
 fi
 if getent passwd hcma-firecracker >/dev/null 2>&1; then
-  echo "  ok: usuario hcma-firecracker ya existe (uid $(id -u hcma-firecracker))"
+  echo "  ok: hcma-firecracker user already exists (uid $(id -u hcma-firecracker))"
 else
   # FIXED UID 995: the px-motor policy pins the subject by UID. If 995 is occupied, another
   # is AUTO-ASSIGNED and resolved dynamically in px-motor/deploy.sh (id -u). Do not hard-code it.
   if getent passwd 995 >/dev/null 2>&1; then
     useradd --system --no-create-home --shell /usr/sbin/nologin hcma-firecracker
-    echo "  creado: usuario hcma-firecracker (uid $(id -u hcma-firecracker); el 995 estaba ocupado)"
+    echo "  created: hcma-firecracker user (uid $(id -u hcma-firecracker); 995 was occupied)"
   else
     useradd --system --no-create-home --uid 995 --shell /usr/sbin/nologin hcma-firecracker
-    echo "  creado: usuario hcma-firecracker (uid 995)"
+    echo "  created: hcma-firecracker user (uid 995)"
   fi
 fi
 usermod -a -G kvm,hcma-vsock hcma-firecracker
-echo "  hcma-firecracker en grupos: kvm + hcma-vsock (sin capabilities, sin home)"
+echo "  hcma-firecracker groups: kvm + hcma-vsock (no capabilities, no home)"
 
 # ---- 5. auditd rules ----
-paso "[5/6] Reglas auditd (señal fuera de banda)"
+paso "[5/6] auditd rules (out-of-band signal)"
 if [ -d /etc/audit/rules.d ]; then
   install -m 0640 "${REPO}/architecture/firecracker/auditd.rules" /etc/audit/rules.d/hcma.rules
   if command -v augenrules >/dev/null 2>&1; then
     # The -w watches fail if the path does not exist yet (e.g. deploy.sh without core setup).
     # This is expected and must NOT abort deployment: the out-of-band signal is defense in depth.
-    augenrules --load || echo "  ⚠️  algunas reglas auditd no cargaron (rutas aún no montadas; se cargan en el flujo completo)"
+    augenrules --load || echo "  ⚠️  some auditd rules did not load (paths not yet mounted; loaded in the full flow)"
   elif command -v auditctl >/dev/null 2>&1; then
-    auditctl -R /etc/audit/rules.d/hcma.rules || echo "  ⚠️  algunas reglas auditd no cargaron (rutas aún no montadas)"
+    auditctl -R /etc/audit/rules.d/hcma.rules || echo "  ⚠️  some auditd rules did not load (paths not yet mounted)"
   else
-    echo "  ⚠️  auditd instalado pero augenrules/auditctl no disponible" >&2
+    echo "  ⚠️  auditd installed but augenrules/auditctl unavailable" >&2
   fi
 else
-  echo "  ⚠️  auditd no instalado (sin /etc/audit/rules.d). Se omite la señal fuera de banda."
-  echo "     Para activarla: sudo apt-get install -y auditd y re-correr este script." >&2
+  echo "  ⚠️  auditd not installed (no /etc/audit/rules.d). Out-of-band signal skipped."
+  echo "     To enable it: sudo apt-get install -y auditd and rerun this script." >&2
 fi
 
 # ---- 6. systemd units ----
-paso "[6/6] Unidades systemd (firecracker + audit-watcher + monitor actualizado)"
+paso "[6/6] systemd units (firecracker + audit-watcher + updated monitor)"
 instalar_servicio "${REPO}/architecture/firecracker/hcma-firecracker.service" \
   /etc/systemd/system/hcma-firecracker.service
 instalar_servicio "${REPO}/architecture/scripts/hcma-audit-watcher.service" \
@@ -200,22 +200,22 @@ systemctl daemon-reload
 # containment remains in effect).
 systemctl enable hcma-audit-watcher.service >/dev/null 2>&1 || true
 systemctl start  hcma-audit-watcher.service 2>/dev/null \
-  || echo "  ⚠️  audit-watcher no arrancó; mirá: journalctl -u hcma-audit-watcher -n 40"
-echo "  unidades instaladas, daemon recargado y audit-watcher habilitado"
+  || echo "  ⚠️  audit-watcher did not start; inspect: journalctl -u hcma-audit-watcher -n 40"
+echo "  units installed, daemon reloaded, and audit-watcher enabled"
 
 echo ""
 echo "================================================================================"
-echo " Despliegue Firecracker completo."
+echo " Firecracker deployment complete."
 echo ""
-echo " CUTOVER (decisión humana): reemplaza gVisor por Firecracker:"
-echo "   1. Configurar el monitor en modo vsock (drop-in):"
+echo " CUTOVER (human decision): replace gVisor with Firecracker:"
+echo "   1. Configure the monitor in vsock mode (drop-in):"
 echo "        sudo mkdir -p /etc/systemd/system/hcma-monitor.service.d"
 echo "        printf '[Service]\\nEnvironment=HCMA_VSOCK_UDS=/run/hcma/vsock.sock_5000\\n' |"
 echo "          sudo tee /etc/systemd/system/hcma-monitor.service.d/vsock.conf"
-echo "   2. sudo systemctl stop hcma-agent-sandbox.service    # apagar gVisor"
-echo "   3. sudo systemctl restart hcma-monitor.service      # recargar con vsock"
-echo "   4. sudo systemctl start hcma-firecracker.service    # arrancar la microVM"
-echo "      (para que quede fijo: sudo systemctl enable hcma-firecracker.service)"
+echo "   2. sudo systemctl stop hcma-agent-sandbox.service    # stop gVisor"
+echo "   3. sudo systemctl restart hcma-monitor.service      # reload with vsock"
+echo "   4. sudo systemctl start hcma-firecracker.service    # start the microVM"
+echo "      (to enable at boot: sudo systemctl enable hcma-firecracker.service)"
 echo ""
-echo " Mientras no hagas el cutover, el sandbox gVisor + auditd sigue siendo la defensa vigente."
+echo " Until cutover, the gVisor sandbox + auditd remains the active defense."
 echo "================================================================================"

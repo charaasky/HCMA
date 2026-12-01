@@ -1,24 +1,24 @@
 #!/bin/sh
-# build_vmlinux.sh — compila un vmlinux (ELF) mínimo para Firecracker.
+# build_vmlinux.sh — builds a minimal vmlinux (ELF) for Firecracker.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Produce el kernel huésped de la microVM con todo lo necesario BUILT-IN (sin módulos):
-#   virtio-blk + ext4   -> montar el rootfs
-#   virtio-vsock        -> transporte agente <-> monitor (CID 2)
-#   serial 8250         -> consola ttyS0
+# Builds the microVM guest kernel with all requirements BUILT-IN (no modules):
+#   virtio-blk + ext4   -> mount the rootfs
+#   virtio-vsock        -> agent <-> monitor transport (CID 2)
+#   serial 8250         -> ttyS0 console
 #
-# Requisitos (instalá con el gestor de tu distro):
+# Requirements (install using your distribution package manager):
 #   gcc make bc bison flex libelf-dev curl xz-utils
 #
-# Uso:
-#   sudo sh build_vmlinux.sh                 # vmlinux en ./vmlinux
+# Usage:
+#   sudo sh build_vmlinux.sh                 # vmlinux at ./vmlinux
 #   HCMA_KERNEL_VERSION=6.6.62 sudo sh build_vmlinux.sh
 #
-# El vmlinux se versiona NO (ver .gitignore); se regenera con este script.
+# vmlinux is NOT versioned (see .gitignore); this script rebuilds it.
 set -eu
 
 if [ "$(id -u)" -ne 0 ]; then
-  echo "Re-ejecutando con sudo (necesito root para instalar/compilar)..."
+  echo "Re-running with sudo (root is required to install/build)..."
   exec sudo sh "$0" "$@"
 fi
 
@@ -29,18 +29,18 @@ OUT="${HCMA_VMLINUX_OUT:-$HERE/vmlinux}"
 URL="https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-${KVER}.tar.xz"
 
 for t in gcc make bc bison flex curl tar xz; do
-  command -v "$t" >/dev/null 2>&1 || { echo "  falta '$t' (requerido)" >&2; exit 1; }
+  command -v "$t" >/dev/null 2>&1 || { echo "  missing '$t' (required)" >&2; exit 1; }
 done
-[ -f /usr/include/libelf.h ] || { echo "  falta libelf-dev (requerido)" >&2; exit 1; }
+[ -f /usr/include/libelf.h ] || { echo "  missing libelf-dev (required)" >&2; exit 1; }
 
-echo "==> descargando kernel $KVER (solo la primera vez) ..."
+echo "==> downloading kernel $KVER (first time only) ..."
 if [ ! -d "$SRC" ]; then
   curl -fsSL -o /tmp/linux-${KVER}.tar.xz "$URL"
   tar -xJf /tmp/linux-${KVER}.tar.xz -C "$HERE"
 fi
 
 cd "$SRC"
-echo "==> configurando (defconfig, sin módulos, virtio/vsock/ext4 built-in) ..."
+echo "==> configuring (defconfig, no modules, virtio/vsock/ext4 built-in) ..."
 make defconfig
 scripts/config \
   --disable MODULES \
@@ -68,17 +68,17 @@ scripts/config \
   --enable PRINTK
 make olddefconfig
 
-# gcc >= 15 usa C23 por defecto; el código realmode (16-bit) sobreescribe KBUILD_CFLAGS
-# y no lleva -std=gnu11, lo que rompe bool/false/true (keywords en C23). Forzamos gnu11 ahí.
+# gcc >= 15 defaults to C23; realmode (16-bit) code overrides KBUILD_CFLAGS
+# without -std=gnu11, breaking bool/false/true (C23 keywords). Force gnu11 there.
 grep -q 'REALMODE_CFLAGS.*-std=gnu11' arch/x86/Makefile || \
   sed -i -E 's/^(REALMODE_CFLAGS[[:space:]]*:= )/\1-std=gnu11 /' arch/x86/Makefile
 
-# El EFI stub (drivers/firmware/efi/libstub) también sobreescribe KBUILD_CFLAGS sin -std=gnu11.
+# The EFI stub (drivers/firmware/efi/libstub) also overrides KBUILD_CFLAGS without -std=gnu11.
 grep -q -- '-D__DISABLE_EXPORTS -std=gnu11' drivers/firmware/efi/libstub/Makefile || \
   sed -i 's/-D__DISABLE_EXPORTS$/-D__DISABLE_EXPORTS -std=gnu11/' drivers/firmware/efi/libstub/Makefile
 
-echo "==> compilando vmlinux (puede tardar varios minutos) ..."
+echo "==> building vmlinux (may take several minutes) ..."
 make -j"$(nproc)" vmlinux
 
 install -m 0644 "$SRC/vmlinux" "$OUT"
-echo "==> vmlinux listo: $OUT"
+echo "==> vmlinux ready: $OUT"

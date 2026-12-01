@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """llm_egress_daemon.py — hcma-llm-egress: egreso HTTPS gobernado para el gateway LLM.
 
-POR QUÉ UN DAEMON APARTE (dictamen Fable 5.2, consultas/fable_gateway_proxy.md): hcma-proxy solo
+POR QUÉ UN DAEMON APARTE (dictamen Fable 5.2, review-notes/fable_gateway_proxy.md): hcma-proxy solo
 admite GET/HEAD sin body y devuelve un hash; el gateway necesita POST con prompt y recibir el
 cuerpo. Extender el proxy endurecido rompería sus invariantes (bytes salientes = función del
 intent, no devuelve cuerpo, un único UID). Acá hay otro proceso, otro UID, otro socket y otra

@@ -1,6 +1,6 @@
 #!/bin/sh
-# guest_init — PID 1 dentro de la microVM Firecracker.
-# Monta los pseudo-filesystems y arranca el agente conectando por virtio-vsock.
+# guest_init — PID 1 inside the Firecracker microVM.
+# Mount pseudo-filesystems and start the agent over virtio-vsock.
 BB=/bin/busybox
 
 $BB mount -t proc proc /proc 2>/dev/null || true
@@ -10,9 +10,9 @@ $BB mkdir -p /dev/pts /tmp 2>/dev/null || true
 $BB mount -t devpts devpts /dev/pts 2>/dev/null || true
 $BB mount -t tmpfs tmpfs /tmp 2>/dev/null || true
 
-echo "[guest] arrancando agente vsock ..."
-# PID 1 no debe salir: si el agente termina, el guest se apaga y firecracker (Restart=no) muere.
-# Bucle de supervisión mínimo: reintenta el agente y mantiene vivo el guest.
+echo "[guest] starting vsock agent ..."
+# PID 1 must not exit: if the agent terminates, the guest shuts down and Firecracker stops (Restart=no).
+# Minimal supervision loop: retry the agent and keep the guest alive.
 while true; do
   /usr/bin/python3 /usr/local/lib/hcma_agente/agente_vsock.py || true
   sleep 5
