@@ -24,6 +24,12 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
+# Aislar el binding de ÉPOCA (se testea en test_epoch_binding.py): este test es del GATE de
+# autorización. Apuntar a un archivo de época INEXISTENTE => EP.epoca_actual() lanza EpocaError
+# => epoca_vigente=None => sin binding (dev mode). Si no, el archivo de producción
+# /var/lib/hcma-monitor/epoca (época=0) rechazaría las autorizaciones firmadas SIN epoch.
+os.environ["HCMA_EPOCA_FILE"] = "/tmp/hcma-epoca-inexistente-test"
+
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
 from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
@@ -64,6 +70,12 @@ INTENT = {
 # canónico"): la autorización ata el intent CANÓNICO (normalizado por validar_http), no el crudo.
 import canonical_intent as IC  # noqa: E402
 INTENT_CANON = IC.validar_http(INTENT)
+
+INTENT_MCP = {
+    "schema": 1, "tipo": "mcp", "server_id": "proveedor-docs", "tool": "search_docs",
+    "hash_schema": "sha256:" + "0" * 64, "args": {"q": "hola"},
+}
+INTENT_MCP_CANON = IC.validar_mcp(INTENT_MCP)
 
 
 def test_sin_autorizacion_bloqueado():
@@ -115,14 +127,26 @@ def test_intent_cambiado_no_reusa_autorizacion():
           r.get("detalle", "")[:60])
 
 
-def test_mcp_rechazado():
+def test_mcp_sin_autorizacion_bloqueado():
     m = HCMAMemoriaSQLite(":memory:")
     mf = MonitorFachada(m, epoca_actual=0)
-    r = mf.pedir({"tipo": "pedir_egreso", "intent": {
-        "schema": 1, "tipo": "mcp", "server_id": "s", "tool": "t",
-        "hash_schema": "sha256:" + "0" * 64, "args": {}}})
-    check("mcp rechazado (hito propio)", r.get("ok") is False and r.get("bloqueado") is True,
-          r.get("detalle", "")[:40])
+    r = mf.pedir({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
+    check("mcp sin autorización => bloqueado", r.get("ok") is False and r.get("bloqueado") is True,
+          r.get("detalle", "")[:60])
+
+
+def test_mcp_con_autorizacion_pasa_gate():
+    m = HCMAMemoriaSQLite(":memory:")
+    mf = MonitorFachada(m, epoca_actual=0)
+    k, _ = GA.declarar_necesidad(m, "obj", "mcp", "consulta MCP", GA.RIESGO_REVERSIBLE)
+    firma, exp, nonce = _firmar_como_humano(k, "mcp", INTENT_MCP_CANON)
+    GA.autorizar(m, k, "mcp", INTENT_MCP_CANON, firma, nonce=nonce)
+    # pasa el gate y reenvía al daemon MCP (que NO corre => proxy_down). Que llegue a proxy_down
+    # prueba que PASÓ el gate (no quedó bloqueado por falta de autorización).
+    r = mf.pedir({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
+    paso_gate = "requiere autorización" not in r.get("detalle", "")
+    check("mcp con autorización SÍ pasa el gate (llega a proxy_down)", paso_gate,
+          r.get("detalle", "")[:60])
 
 
 if __name__ == "__main__":
@@ -130,6 +154,7 @@ if __name__ == "__main__":
     test_con_autorizacion_pasa_gate()
     test_autorizacion_consumida_no_reusable()
     test_intent_cambiado_no_reusa_autorizacion()
-    test_mcp_rechazado()
+    test_mcp_sin_autorizacion_bloqueado()
+    test_mcp_con_autorizacion_pasa_gate()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

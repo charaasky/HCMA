@@ -6,6 +6,40 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Egreso MCP gobernado (daemon aparte) + corrección del proxy — 2026-12-01
+
+MCP como "una herramienta más" (grounding para contrastar al LLM, no verificador post-hoc). El LLM
+nunca llama MCP directo: HCMA lo invoca gobernado y el resultado se inyecta pre-LLM. Verificado por
+lectura de papers (`docs/workshop_paper_hcma_architecture.md`, `README_ANTIALUCINACION.md`) y por
+ejecución de los tests nuevos.
+
+- **Corrección (ALTA)** `hcma_proxy_daemon.py:92` — llamaba `egresar_intent(..., epoca=...)` pero la
+  firma es `epoch=`. `TypeError` en el primer frame ⇒ el daemon de egreso moría. Reproducido
+  ejecutando; ahora mapea `epoch=epoca`. Test `test_proxy_daemon_frame.py`.
+- **Corrección** `canonical_intent.py:181` `validar_mcp` — `server_id`/`tool`/`hash_schema` pasaban
+  con denylist laxa (`startswith("sha256:")`, `:/@ `). Ahora allowlist POSITIVA (`^[a-z0-9]…`,
+  `sha256:<64 hex>`). Test `test_canonical_intent.py::test_mcp_endurecido`.
+- **Corrección (test)** `test_request_egress_gate.py` — aisló el binding de época (`HCMA_EPOCA_FILE`
+  inexistente) para que el gate no dependa del archivo de producción `/var/lib/hcma-monitor/epoca`.
+- **Política (feature)** `mcp_catalog.py` — catálogo gobernado (store) de servers/tools MCP, estados
+  `descubierto→pineado→revocado` y `descubierta→pineada→deriva|revocada`; hash cubre
+  `{name, description, inputSchema}`. Ops de gobernanza en `GOBERNANZA_OPS` (solo humano).
+  Test `test_mcp_catalog.py`.
+- **Política (feature)** `mcp_egress_daemon.py` + `_proto` + `_client` — daemon aparte (UID
+  `hcma-mcp-egress`), `initialize→tools/list→tools/call`, valida `hash_schema` contra el catálogo
+  pineado ANTES de tools/call, egreso HTTPS a IP pública validada (reusa `hcma_proxy`), audit JSONL
+  (server_id/tool/arg_keys/sha256, nunca valores) + ledger `tool_id="mcp"`. Test `test_mcp_egress.py`.
+- **Política (feature)** `monitor_facade.py` rama `mcp` en `_op_pedir_egreso` — SIEMPRE autorización
+  humana (riesgo≥1, sin plantillas a riesgo 0), consumo atómico, reenvío al daemon aparte (no al
+  proxy http). Test `test_request_egress_gate.py::test_mcp_con_autorizacion_pasa_gate`.
+- **Operativo** `architecture/mcp-egress/` — `deploy.sh`, `hcma-mcp-egress.service`,
+  `firewall_mcp_egress.sh` (nft por UID), `README.md`, `mcp.json.example`.
+
+**Pendiente (M3/M4)**: panel UI `/api/mcp` y grounding pre-LLM en `llm_gateway.chat_completions`
+(procedencia `llm_grounded_mcp`, señal `body["mcp"]`, exclusión de cache). El daemon/catálogo/red
+ya quedan listos.
+
+
 ## Corrección: imports españoles obsoletos en la rama inglesa + migración del dashboard (2026-12-01)
 
 La migración ES→EN dejó imports viejos sin actualizar en el dashboard, que rompían el arranque
