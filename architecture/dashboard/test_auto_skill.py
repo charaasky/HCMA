@@ -85,6 +85,20 @@ def main():
                             "https://openrouter.ai/api/v1", "k", "openrouter")
     check("juez fail-closed ante no-JSON", d2 == {}, f"d2={d2}")
 
+    # 2b) (regresión, dictamen Fable 5.2) el prompt del juez lleva el CRITERIO conservador:
+    # una tarea trivial/de conocimiento general (hola mundo) NO es una skill.
+    _cap = {}
+    def _capturing_openai(base, key, body):
+        _cap["prompt"] = body["messages"][0]["content"]
+        return {"choices": [{"message": {"role": "assistant",
+                                         "content": '{"decision":"ninguna"}'}}], "usage": {}}
+    LG._forward_openai = _capturing_openai
+    LG.juez_auto_skill("haceme un hola mundo en C", "test-model",
+                       "https://openrouter.ai/api/v1", "k", "openrouter", candidatos=[])
+    check("prompt del juez pide criterio conservador (hola mundo -> ninguna)",
+          "hola mundo" in _cap.get("prompt", "") and "Ante la duda" in _cap.get("prompt", ""),
+          (_cap.get("prompt", "") or "")[:80])
+
     # 3) decision=new -> skill_creada_auto + persistencia
     LG.juez_auto_skill = lambda *a, **k: {
         "decision": "new", "nombre": "control_tv", "descripcion": "Diseñar un control remoto de TV",
