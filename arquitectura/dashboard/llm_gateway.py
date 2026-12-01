@@ -64,7 +64,13 @@ def _conn():
 
 
 def _is_anthropic(base, provider):
-    return provider == "anthropic" or "anthropic.com" in base
+    if provider == "anthropic":
+        return True
+    try:
+        host = (urllib.parse.urlparse((base or "").strip()).hostname or "").lower()
+    except Exception:
+        host = ""
+    return host == "anthropic.com" or host.endswith(".anthropic.com")
 
 
 def _is_google(base, provider):
