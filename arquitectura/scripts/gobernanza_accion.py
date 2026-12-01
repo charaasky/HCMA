@@ -213,8 +213,11 @@ def autorizar(m, clave_necesidad, tool_id, artifacto, firma, ttl_seg=3600,
         # ESA, no la recalculamos con el reloj local (antes una firma legítima registrada 2 s después
         # ya no verificaba porque el payload con exp_absoluta difería).
         exp_absoluta = int(exp_absoluta)
-    # rechazar si la ventana ya venció (la firma puede ser válida pero el permiso expiró)
-    if time.time() > exp_absoluta:
+    # rechazar si la ventana ya venció (la firma puede ser válida pero el permiso expiró).
+    # Ablation-aware: EXPIRACION_ABSOLUTA OFF => no se rechaza acá, para que la matriz de ablación
+    # pueda demostrar la causalidad apagando ESTE check igual que el de autorizacion_vigente.
+    import ablacion as AB
+    if AB.activo(AB.EXPIRACION_ABSOLUTA) and time.time() > exp_absoluta:
         return None
     if nonce is None:
         # stable fallback: the nonce was not in the payload, we derive it from the hash (test only)

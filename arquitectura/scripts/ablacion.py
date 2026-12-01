@@ -59,10 +59,15 @@ _LOCK = threading.Lock()
 
 
 def _uid_nombre():
-    """Name of the current user (to compare against test UIDs)."""
+    """Name of the current user (to compare against test UIDs).
+
+    (hallazgo 7) pwd.getpwuid(os.getuid()) consulta /etc/passwd por el UID REAL; getpass.getuser()
+    leía LOGNAME/USER (variables de entorno) y un proceso sin privilegios podía setear LOGNAME=root
+    para auto-concederse modo prueba y apagar defensas.
+    """
     try:
-        import getpass
-        return getpass.getuser()
+        import pwd
+        return pwd.getpwuid(os.getuid()).pw_name
     except Exception:
         return str(os.getuid())
 
@@ -72,14 +77,15 @@ def modo_prueba():
 
     POSITIVE criterion (Fable 6th revision): only the UIDs in UIDs_RUNNER can operate in
     test/dev mode. The default is PRODUCTION (False). The agent (hcma-agent) and any other
-    unlisted UID return False. Overrides:
-      - HCMA_PRUEBA_OVERRIDE=1 forces True (CI tests), BUT only if there is no agent signal.
-      - HCMA_SIMULAR_AGENTE=1 forces False (simulates running as the agent).
+    unlisted UID return False.
+
+    (hallazgo 7) Se quitó HCMA_PRUEBA_OVERRIDE=1: era una "master key" que cualquier proceso que
+    controlara el entorno podía setear para auto-concederse modo prueba y apagar defensas. El
+    modo prueba ahora depende SOLO del UID real (resuelto por pwd.getpwuid). HCMA_SIMULAR_AGENTE=1
+    sigue solo como señal de fuerza-False (simula correr como el agente), nunca True.
     """
     if os.environ.get("HCMA_SIMULAR_AGENTE") == "1":
         return False  # simulates running as the agent (cannot turn off)
-    if os.environ.get("HCMA_PRUEBA_OVERRIDE") == "1":
-        return True
     return _uid_nombre() in UIDs_RUNNER
 
 
