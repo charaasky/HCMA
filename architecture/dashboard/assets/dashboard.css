@@ -1,0 +1,82 @@
+:root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --fg:#e6e8ee; --dim:#8b93a5;
+          --acc:#4c8dff; --ok:#2fbf71; --warn:#e0a83c; --bad:#e5534b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:14px/1.45 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; }
+  header { padding:16px 22px; border-bottom:1px solid var(--line); display:flex;
+           align-items:baseline; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header .sub { color:var(--dim); font-size:12px; }
+  .wrap { padding:18px 22px; max-width:1280px; margin:0 auto; }
+  .grid { display:grid; gap:14px; }
+  .cards { grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px;
+          padding:14px 16px; }
+  .card .k { color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.4px; }
+  .card .v { font-size:24px; font-weight:600; margin-top:4px; }
+  .card .s { color:var(--dim); font-size:11px; margin-top:2px; }
+  .cols { grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .panel h2 { margin:0 0 10px; font-size:14px; font-weight:600; color:var(--dim);
+              text-transform:uppercase; letter-spacing:.5px; }
+  canvas { max-height:240px; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:500; }
+  .badge { padding:2px 7px; border-radius:20px; font-size:11px; }
+  .b-ok { background:rgba(47,191,113,.15); color:var(--ok); }
+  .b-warn { background:rgba(224,168,60,.15); color:var(--warn); }
+  .b-bad { background:rgba(229,83,75,.15); color:var(--bad); }
+  button { background:var(--acc); color:#fff; border:0; border-radius:6px; padding:5px 10px;
+           cursor:pointer; font-size:12px; }
+  button.danger { background:var(--bad); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  input[type=text] { background:#0d0f13; border:1px solid var(--line); color:var(--fg);
+                     border-radius:6px; padding:7px 10px; font-size:13px; }
+  select { background:var(--panel); color:var(--fg); border:1px solid var(--line);
+           border-radius:6px; padding:5px 8px; font-size:13px; }
+  select option { background:var(--panel); color:var(--fg);
+                  font-family:-apple-system,Segoe UI,Roboto,"Noto Sans","Noto Sans CJK SC",
+                              "Noto Sans Devanagari","Noto Sans Bengali","Noto Sans Arabic",
+                              "Noto Sans JP",Helvetica,Arial,sans-serif; }
+  .muted { color:var(--dim); }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; }
+  .toast { position:fixed; bottom:18px; right:18px; background:var(--panel);
+           border:1px solid var(--line); border-radius:8px; padding:10px 14px;
+           opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+
+  /* ── DataTable (filtros + paginación + consulta avanzada) ─────────────── */
+  .dt-toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; align-items:flex-end; }
+  .dt-toolbar label { display:flex; flex-direction:column; font-size:11px; color:var(--dim); gap:3px; }
+  .dt-toolbar input { background:#0d0f13; border:1px solid var(--line); color:var(--fg);
+                      border-radius:6px; padding:5px 8px; font-size:12px; }
+  .dt-scroll { max-height:380px; overflow:auto; scrollbar-gutter:stable; }
+  .dt-head, .dt-body { table-layout:fixed; width:100%; border-collapse:separate; border-spacing:0; font-size:12.5px; }
+  .dt-head { position:sticky; top:0; background:var(--panel); z-index:2; }
+  .dt-head th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); color:var(--dim);
+                font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dt-body td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top;
+                white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dt-filters th { padding:4px 8px; border-bottom:1px solid var(--line); background:var(--panel); }
+  .dt-filters select, .dt-filters input { width:100%; box-sizing:border-box; background:#0d0f13; border:1px solid var(--line);
+                                          color:var(--fg); border-radius:6px; padding:4px 6px; font-size:12px; }
+  .dt-pager { display:flex; gap:8px; align-items:center; margin-top:8px; font-size:12px; color:var(--dim); flex-wrap:wrap; }
+  .dt-pager button { padding:3px 9px; }
+  .dt-pager button.sel { background:var(--ok); }
+  .dt-pager input[type=number] { background:#0d0f13; border:1px solid var(--line); color:var(--fg);
+                                 border-radius:6px; padding:4px 6px; font-size:12px; width:64px; }
+  th .hint { cursor:help; color:var(--dim); font-weight:400; margin-left:3px; }
+  .help-panel details { margin:8px 0; border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+  .help-panel summary { cursor:pointer; color:var(--acc); font-weight:600; font-size:13px; }
+  .help-panel table { margin-top:6px; }
+  .help-panel .k { color:var(--dim); font-size:11px; }
+
+  /* ── Tabs / navegación ─────────────────────────────── */
+  nav.tabs { display:flex; gap:6px; flex-wrap:wrap; padding:12px 22px 0; max-width:1280px; margin:0 auto; }
+  nav.tabs button { background:var(--panel); color:var(--dim); border:1px solid var(--line);
+                    padding:7px 14px; font-size:13px; border-radius:8px 8px 0 0; cursor:pointer; }
+  nav.tabs button.active { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .tabpane { display:none; }
+  .tabpane.active { display:block; }
+  .langbtn { background:transparent; border:1px solid var(--line); color:var(--fg); }

@@ -30,17 +30,22 @@ python3 app.py
 
 ## Language and translation
 
+The page markup lives in `index.html`. Shared styles, translation catalogs,
+and dashboard behavior live in `assets/dashboard.css`, `assets/catalogs.js`,
+and `assets/dashboard.js` respectively. The dashboard server exposes only
+these explicitly listed assets, including before login.
+
 English is the default for new dashboard sessions and the fallback when a
 translation is missing in other non-Spanish locales. An existing valid
 `hcma_lang` browser preference is preserved. Spanish dynamic messages still
 use their original text as keys, and Spanish falls back to that key for
 compatibility; these keys and the other locale entries remain in place.
 Unknown keys are displayed as-is, so they can be identified and added to the
-English catalog. The catalogs are still embedded in `index.html`; migrating
-the remaining messages to stable, language-neutral IDs is future work.
+English catalog. The catalogs are in `assets/catalogs.js`; migrating the
+remaining messages to stable, language-neutral IDs is future work.
 
 New service and VM control messages use stable `service.*` and `vm.*` IDs.
-Their English and Spanish entries live together in `index.html`; other locales
+Their English and Spanish entries live together in `assets/catalogs.js`; other locales
 fall back to English until translated. Keep placeholders such as `{service}`
 and `{memory}` identical across translations. These labels do not change API
 action names, request fields, or values. Backend-provided messages and other

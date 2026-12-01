@@ -65,6 +65,11 @@ MEMORY_DB = os.environ.get("HCMA_DASH_MEMORY_DB", "")
 MONITOR_SOCK = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")
 LLM_CACHE_DIR = os.environ.get("HCMA_DASH_LLM_CACHE_DIR", os.path.join(SCRIPTS, "llm_cache"))
 INDEX = os.path.join(HERE, "index.html")
+STATIC_ASSETS = {
+    "/assets/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
+    "/assets/catalogs.js": ("catalogs.js", "application/javascript; charset=utf-8"),
+    "/assets/dashboard.js": ("dashboard.js", "application/javascript; charset=utf-8"),
+}
 ERROR_LEDGER = os.environ.get("HCMA_DASH_ERROR_LEDGER", os.path.join(HERE, "errores.log"))
 EGRESS_LOG = os.environ.get("HCMA_DASH_EGRESS_LOG", os.path.join(HERE, "egreso.log"))
 # LLM gateway egress metrics/traces: ring + persisted JSONL; errors also go to the
@@ -1505,12 +1510,28 @@ class Handler(BaseHTTPRequestHandler):
         if not os.path.exists(INDEX):
             self._send(404, {"error": "index.html no encontrado"})
             return
-        body = open(INDEX, "rb").read()
+        with open(INDEX, "rb") as index:
+            body = index.read()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_asset(self, path):
+        filename, content_type = STATIC_ASSETS[path]
+        try:
+            with open(os.path.join(HERE, "assets", filename), "rb") as asset:
+                body = asset.read()
+        except FileNotFoundError:
+            return self._send(404, {"error": "Asset not found"})
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -1902,6 +1923,8 @@ class Handler(BaseHTTPRequestHandler):
         # The SPA is ALWAYS served (no auth): login is handled by the JS via /api/me.
         if path == "/":
             return self._send_html()
+        if path in STATIC_ASSETS:
+            return self._send_asset(path)
         if path == "/api/me":
             u = self._current_user()
             if u is None:
