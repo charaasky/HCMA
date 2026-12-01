@@ -520,21 +520,21 @@ class HCMAMemoriaSQLite:
             raise
 
     def consumir_autorizacion_atomica(self, key, nonce, tool_id, hash_accion, session_id=None):
-        """Consume FLAG `usada` Y NONCE en UNA sola transacción (atómico entre sí, P de Fable).
+        """Consume el NONCE en UNA transacción (CAS atómico). NO muta `facts.value`.
 
-        Fable señaló que el flag y el nonce debían ser atómicos (no un read-then-write ni dos
-        transacciones separadas con ventana). Como SON la misma conexión SQLite, un único
-        `BEGIN IMMEDIATE` los hace indivisibles: o ambos quedan consumidos, o ninguno.
+        (hallazgo 10) Antes además hacía json_set('$.usada',1) sobre el hecho, lo que divergía del
+        evento write y rompía la tamper-evidence (verify() daba falso 'fact_payload_divergente' tras
+        cada consumo). Ahora el consumo lo rastrea SOLO el nonce (anti-replay, append-only); 'usada'
+        queda vestigial y 'consumido' se deriva del nonce (autorizacion_vigente/consumida).
 
-        DICTAMEN Fable (sesión/autorización): si `session_id` no es None, la sesión es un
-        PREDICADO del MISMO CAS (no un chequeo previo): el UPDATE condicional del flag exige
-        además que la sesión de la autorización coincida. Así no hay ventana entre "verificar
-        sesión" y "consumir" (un intento desde la sesión equivocada NO consume nada).
+        DICTAMEN Fable (sesión/autorización): si `session_id` no es None, la sesión es PREDICADO
+        (SELECT en la MISMA transacción, sin mutar el hecho): una sesión ajena NO consume el nonce.
 
-        Devuelve True solo si TODOS pasan en la misma transacción (flag 0→1, nonce nuevo, y si
-        aplica, sesión coincidente). Si algo falla, ROLLBACK total (no se quema el permiso).
+        Devuelve True solo si el nonce es nuevo (y, si aplica, la sesión coincide) en la misma
+        transacción. Si algo falla, ROLLBACK total (no se quema el permiso).
 
-        ABLACIÓN: si CAS_ATOMICO está apagado, se usa un consumo NO atómico.
+        ABLACIÓN: si CAS_ATOMICO está apagado, se usa un consumo NO atómico (que sí muta usada,
+        para demostrar el ataque de replay).
         """
         import ablacion as AB
         if not AB.activo(AB.CAS_ATOMICO):
@@ -552,23 +552,21 @@ class HCMAMemoriaSQLite:
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
-            # 1) CAS sobre el flag usada (si ya estaba 1, no hay nada que consumir).
-            #    Si session_id no es None, la sesión entra como PREDICADO del mismo CAS.
+            # (hallazgo 10) NO mutamos facts.value: el consumo lo rastrea SOLO el nonce (anti-replay,
+            # append-only). Antes json_set('$.usada',1) divergía del evento write y verify() daba
+            # falso 'fact_payload_divergente' tras cada consumo legítimo. El flag usada queda
+            # vestigial (siempre 0); 'consumido' se DERIVA del nonce.
+            # Si session_id no es None, la sesión es PREDICADO (SELECT en la MISMA transacción, sin
+            # mutar el hecho): una sesión ajena NO consume el nonce.
             if session_id is not None:
-                cur_flag = c.execute(
-                    "UPDATE facts SET value = json_set(value, '$.usada', 1) "
-                    "WHERE key=? AND authority=1 AND json_extract(value, '$.usada') = 0 "
+                cur_ses = c.execute(
+                    "SELECT 1 FROM facts WHERE key=? AND authority=1 "
                     "AND json_extract(value, '$.session_id') = ?",
-                    (key, session_id)).rowcount
-            else:
-                cur_flag = c.execute(
-                    "UPDATE facts SET value = json_set(value, '$.usada', 1) "
-                    "WHERE key=? AND authority=1 AND json_extract(value, '$.usada') = 0",
-                    (key,)).rowcount
-            if cur_flag != 1:
-                c.execute("ROLLBACK")
-                return False
-            # 2) consumir el nonce (UNIQUE): si ya estaba, revierte TODO (incluye el flag)
+                    (key, session_id)).fetchone()
+                if cur_ses is None:
+                    c.execute("ROLLBACK")
+                    return False
+            # consumir el nonce (UNIQUE): el CAS real. Si ya estaba, revierte TODO.
             cur_nonce = c.execute(
                 "INSERT OR IGNORE INTO nonces_consumidos(nonce, seq, ts, tool_id, hash_accion) "
                 "VALUES(?, COALESCE((SELECT MAX(seq)+1 FROM nonces_consumidos), 1), ?, ?, ?)",
@@ -577,7 +575,7 @@ class HCMAMemoriaSQLite:
             if cur_nonce != 1:
                 c.execute("ROLLBACK")
                 return False
-            # 3) hash chain (append-only) en la MISMA transacción
+            # hash chain (append-only) en la MISMA transacción
             prev = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             prev_h = prev[0] if prev else ""
             canon = json.dumps({"op": "consumir_autorizacion", "k": key, "nonce": nonce,
@@ -1956,6 +1954,19 @@ class HCMAMemoriaSQLite:
         for r in c.execute("SELECT seq, version FROM facts_log WHERE op='write' AND version>0").fetchall():
             if c.execute("SELECT 1 FROM facts WHERE version=?", (r["version"],)).fetchone() is None:
                 problemas.append({"tipo": "evento_sin_fact", "seq": r["seq"], "version": r["version"]})
+        # 4) (hallazgo 11) reconciliar nonces_consumidos contra la cadena append-only. El nonce es la
+        # unidad de gasto REAL y vive en una tabla revertible (SQLite); si alguien borra filas para
+        # re-habilitar una autorización (replay), el evento de consumo SIGUE en facts_log (append-only
+        # y encadenado). Un nonce consumido sin su registro en la tabla = tampering.
+        for r in c.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')").fetchall():
+            try:
+                pl = json.loads(r["payload"])
+            except Exception:
+                continue
+            nonce = pl.get("nonce")
+            if nonce and c.execute("SELECT 1 FROM nonces_consumidos WHERE nonce=?",
+                                   (nonce,)).fetchone() is None:
+                problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
         ancla = self._ancla_estado()
         if ancla and ancla.get("truncada"):
             problemas.append({"tipo": "ancla_truncada",

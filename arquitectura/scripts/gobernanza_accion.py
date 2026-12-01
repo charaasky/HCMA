@@ -346,11 +346,11 @@ def autorizacion_vigente(m, tool_id, artifacto, epoca_vigente=None, session_id=N
 
 
 def autorizacion_consumida(m, tool_id, artifacto):
-    """Returns True if there is an authorization for this action that was ALREADY consumed
-    (usada=1).
+    """Returns True if there is an authorization for this action that was ALREADY consumed.
 
-    Useful to distinguish 'there was never permission' from 'the permission was already spent'
-    (dashboard diagnostic). Pure read, does not change state.
+    (hallazgo 10) 'consumido' se DERIVA del nonce (anti-replay append-only), no del flag usada
+    (que ya no se muta al consumir). Useful to distinguish 'never had permission' from 'the
+    permission was already spent' (dashboard diagnostic). Pure read, does not change state.
     """
     ha = hash_accion(tool_id, artifacto)
     keys = m.keys("autorizacion:") or []
@@ -359,7 +359,8 @@ def autorizacion_consumida(m, tool_id, artifacto):
         if f is None:
             continue
         val = f.get("value") or {}
-        if val.get("tool_id") == tool_id and val.get("hash_accion") == ha and val.get("usada"):
+        if (val.get("tool_id") == tool_id and val.get("hash_accion") == ha
+                and m.nonce_consumido(val.get("nonce", ""))):
             return True
     return False
 
