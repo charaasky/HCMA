@@ -20,6 +20,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 # Cierre de dependencias del monitor (sin prototipo.py ni módulos del agente).
 MODULOS="
 memoria_sqlite.py
+alias_backfill.py
 slug_canon.py
 nonces_monitor.py
 gobernanza_accion.py

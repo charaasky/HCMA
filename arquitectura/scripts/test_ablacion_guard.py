@@ -23,7 +23,6 @@ if SCRIPTS not in sys.path:
 
 # Arrancar SIMULANDO el agente (producción: runtime corre como hcma-agent, no puede apagar)
 os.environ["HCMA_SIMULAR_AGENTE"] = "1"
-os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)
 
 import ablacion as AB  # noqa: E402
 
@@ -69,7 +68,6 @@ check("4a. arranque_verificado (no-runner) => True", AB.arranque_verificado() is
 
 print("\n[5] runner de prueba (humano/root) SÍ puede apagar (la ablación no se rompe)")
 os.environ.pop("HCMA_SIMULAR_AGENTE", None)  # ya no simulamos el agente
-os.environ["HCMA_PRUEBA_OVERRIDE"] = "1"
 AB.apagar(AB.SANDBOX_ALLOWLIST)
 check("5a. runner de prueba apaga y activo() refleja False",
       AB.activo(AB.SANDBOX_ALLOWLIST) is False)

@@ -1211,6 +1211,18 @@ def chat_completions(body):
                 _u = resp.get("usage") or {}
                 _tel.record_evasion(model, _label, _ev.get("modo") or "externo",
                                     int(_u.get("completion_tokens") or 0))
+                # Contaminación de código/contenido: SOC estructural sobre la RESPUESTA del LLM
+                # (inyección de prompt, exfiltración/ejecución, secretos, ofuscación). Se registra
+                # con modelo + timestamp para el panel de evasión/contaminación.
+                try:
+                    import soc_memoria as _SOC
+                    _flags = _SOC.escanear({"value": _content, "key": "", "fuente": "llm",
+                                            "verified": False, "authority": False,
+                                            "derived_from": {}, "meta": {}})
+                    for _f in _flags:
+                        _tel.record_contaminacion(model, _f.get("regla") or "contaminacion")
+                except Exception:
+                    pass
             except Exception:
                 pass
     except Exception:

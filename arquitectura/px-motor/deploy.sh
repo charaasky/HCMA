@@ -73,7 +73,13 @@ if [ -n "${MOTOR_COMMIT}" ]; then
   fi
   echo "  ok: motor-go verificado en ${MOTOR_COMMIT}"
 else
-  echo "  ⚠️  MOTOR_COMMIT no fijado: compilando HEAD sin verificar (riesgo de cadena de suministro)." >&2
+  if [ "${HCMA_ALLOW_UNPINNED_MOTOR:-}" = "1" ]; then
+    echo "  ⚠️  MOTOR_COMMIT no fijado: compilando HEAD sin verificar (SOLO dev, HCMA_ALLOW_UNPINNED_MOTOR=1)." >&2
+  else
+    echo "  ❌ MOTOR_COMMIT no fijado: el detector es el ancla de confianza y no se compila HEAD sin auditar." >&2
+    echo "     Fijá MOTOR_COMMIT al commit auditado de motor-go (o HCMA_ALLOW_UNPINNED_MOTOR=1 SOLO en dev)." >&2
+    exit 1
+  fi
 fi
 
 # (hallazgo 22) verificar que las dependencias Go estén fijadas (go.sum) antes de compilar.
