@@ -1570,20 +1570,27 @@ class Handler(BaseHTTPRequestHandler):
         password = body.get("password") or ""
         code = (body.get("code") or "").strip()
         ip = self.client_address[0]
+        # (hallazgo 18) allowlist ANTES de la password: una IP no autorizada no confirma la
+        # password (antes se respondía 'IP no autorizada' solo tras acertar la password).
+        u = auth.user(username)
+        if u is None or not u["enabled"]:
+            return self._send(401, {"ok": False, "error": "credenciales inválidas"})
+        if not auth.check_ip(u, ip):
+            return self._send(403, {"ok": False, "error": "IP no autorizada"})
         # anti-brute-force: bloquear tras intentos fallidos excesivos (registrado en login_attempts)
         if auth.is_locked(username):
             return self._send(423, {"ok": False, "locked": True,
                                    "error": "cuenta bloqueada por intentos excesivos (1 día)."})
-        u = auth.authenticate(username, password)
-        if u is None:
+        if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
             return self._send(401, {"ok": False, "error": "credenciales inválidas"})
-        auth.record_attempt(username, ip, success=True, event="login")
-        if not auth.check_ip(u, self.client_address[0]):
-            return self._send(403, {"ok": False, "error": "IP no autorizada"})
         if u.get("totp_enabled"):
-            if not auth.verify_totp(u["totp_secret"], code):
+            # (hallazgo 18) los fallos de TOTP también cuentan para el bloqueo, y el éxito se
+            # registra SOLO tras la autenticación completa (2FA incluida).
+            if not auth.verify_totp_once(username, u["totp_secret"], code):
+                auth.record_attempt(username, ip, success=False, event="totp_invalido")
                 return self._send(401, {"ok": False, "error": "código 2FA inválido", "need_code": True})
+            auth.record_attempt(username, ip, success=True, event="login")
             auth.touch_login(username)
             token = auth.create_session(username)
             return self._send(200, {"ok": True, "user": _public_user(u)},
@@ -1594,8 +1601,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": False, "need_setup": True, "secret": secret,
                                     "otpauth_url": auth.totp_uri(secret, username)})
         if not auth.verify_totp(secret, code):
+            auth.record_attempt(username, ip, success=False, event="totp_invalido")
             return self._send(401, {"ok": False, "error": "código 2FA inválido", "need_setup": True})
         auth.enable_totp(username, secret)
+        auth.record_attempt(username, ip, success=True, event="login")
         auth.touch_login(username)
         token = auth.create_session(username)
         return self._send(200, {"ok": True, "user": _public_user(auth.user(username))},

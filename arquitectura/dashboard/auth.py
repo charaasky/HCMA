@@ -110,7 +110,7 @@ def _now():
 def _hash_password(password, salt=None):
     salt = salt or secrets.token_hex(16)
     h = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
-                            bytes.fromhex(salt), 200_000)
+                            bytes.fromhex(salt), 600_000)
     return h.hex(), salt
 
 
@@ -147,6 +147,34 @@ def verify_totp(secret, code, window=1):
     for i in range(-window, window + 1):
         if hmac.compare_digest(_totp(secret, now + i), code):
             return True
+    return False
+
+
+def verify_totp_once(username, secret, code, window=1):
+    """(hallazgo 18) valida el TOTP y RECHAZA el reuso dentro de la misma ventana: compara el
+    contador aceptado (paso de 30 s) contra `last_totp_counter` y lo actualiza. Returns (ok, need_code).
+    """
+    code = str(code or "").strip()
+    if not secret or len(code) != 6 or not code.isdigit():
+        return False
+    now = int(time.time()) // 30
+    for i in range(-window, window + 1):
+        ctr = now + i
+        if hmac.compare_digest(_totp(secret, ctr), code):
+            # anti-reuso: el contador debe ser ESTRICTAMENTE mayor que el último aceptado
+            c = _db()
+            try:
+                cur = c.execute("SELECT last_totp_counter FROM users WHERE username=?",
+                                (username,)).fetchone()
+                last = (cur[0] if cur and cur[0] is not None else 0)
+                if ctr <= last:
+                    return False
+                c.execute("UPDATE users SET last_totp_counter=? WHERE username=?",
+                          (ctr, username))
+                c.commit()
+                return True
+            finally:
+                c.close()
     return False
 
 
@@ -192,6 +220,10 @@ def init():
             c.execute("ALTER TABLE users ADD COLUMN ed25519_priv_pem TEXT")
         if "ed25519_pub_hex" not in cols:
             c.execute("ALTER TABLE users ADD COLUMN ed25519_pub_hex TEXT")
+        # (hallazgo 18) anti-reuso del código TOTP dentro de su ventana: guardamos el último
+        # contador (paso de 30s) aceptado para ese usuario.
+        if "last_totp_counter" not in cols:
+            c.execute("ALTER TABLE users ADD COLUMN last_totp_counter INTEGER NOT NULL DEFAULT 0")
         c.commit()
         # login attempt log (for analysis + brute-force lockout)
         c.execute("""
