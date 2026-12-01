@@ -86,7 +86,7 @@ class Peer:
     """
 
     __slots__ = ("sock", "buffer", "session_id", "last_activity", "ops", "saludado",
-                 "agent_id", "bloqueado", "gobernanza")
+                 "agent_id", "bloqueado", "gobernanza", "es_vsock")
 
     def __init__(self, sock, session_id, gobernanza=False):
         self.sock = sock
@@ -95,9 +95,10 @@ class Peer:
         self.last_activity = time.monotonic()
         self.ops = 0
         self.saludado = False        # True tras procesar el saludo de identidad (primer frame)
-        self.agent_id = None         # identidad estable declarada por el lanzador (saludo)
+        self.agent_id = None         # identidad estable declarada por el lanzador (saludo) o el canal
         self.bloqueado = False       # True si el agente tiene un incidente abierto (no se le sirve)
         self.gobernanza = gobernanza  # True si es una conexión del socket de GOBERNANZA (humano)
+        self.es_vsock = False        # True si la conexión entra por el socket vsock (canal del guest)
 
 
 def _extraer_frame(peer):
@@ -130,7 +131,7 @@ class LoopMultiagente:
     """Event loop: multiplexa N peers y ejecuta una op completa por vez (single-writer)."""
 
     def __init__(self, fachada, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
-                 max_gob=8):
+                 max_gob=8, vsock_sock=None):
         self.fachada = fachada
         # Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor
         # escucha en DOS sockets de agente: el regular (watchers host: observador_kernel/audit)
@@ -140,6 +141,10 @@ class LoopMultiagente:
         else:
             self.lsocks = [listen_sock]
         self.gov_sock = gov_sock
+        # (#21) socket vsock (canal del guest Firecracker): identidad ESTABLE por canal, no por
+        # saludo. El guest es no confiable y conecta SIEMPRE por acá; el bloqueo debe sobrevivir a
+        # la reconexión aunque el guest no envíe saludo.
+        self.vsock_sock = vsock_sock
         self.max_conns = max_conns
         self.max_gob = max_gob
         self.idle_timeout = idle_timeout
@@ -195,6 +200,22 @@ class LoopMultiagente:
         # gobernanza: session_id fijo 'humano' (no es una sesión de agente, no se registra sesión).
         session_id = "humano" if gobernanza else self._nueva_sesion()
         peer = Peer(conn, session_id, gobernanza=gobernanza)
+        if not gobernanza and self.vsock_sock is not None and listen_sock is self.vsock_sock:
+            # (#21) el canal vsock ES el agente: identidad fija "vsock" fijada por el MONITOR (el
+            # guest no la puede reescribir). Un incidente con agent_id="vsock" bloquea TODA
+            # reconexión futura por este canal, con o sin saludo.
+            peer.es_vsock = True
+            peer.agent_id = "vsock"
+            # bloqueo por CANAL: si ya hay un incidente abierto para "vsock", bloquear YA, sin
+            # depender de un saludo que el guest (no confiable) puede omitir o forjar.
+            m = self._memoria()
+            if m is not None:
+                try:
+                    import incidentes as INC
+                    if INC.agente_bloqueado(m, agent_id="vsock"):
+                        peer.bloqueado = True
+                except Exception:
+                    pass
         self.peers[conn] = peer
         if gobernanza:
             self.n_gob += 1
@@ -312,8 +333,12 @@ class LoopMultiagente:
         respuesta extra aquí rompería el par pedir/responder del agente (que recibiría el ack
         del saludo como respuesta a su primer op)."""
         peer.saludado = True
-        agent_id = frame.get("agent_id")
-        peer.agent_id = agent_id
+        # (#21) la identidad por CANAL es autoritativa: en vsock el monitor fijó peer.agent_id="vsock"
+        # al aceptar y el guest (no confiable) NO la puede reescribir. En el socket regular el saludo
+        # lo envía el lanzador HOST (confiable) y sí fija el agent_id.
+        if not getattr(peer, "es_vsock", False):
+            peer.agent_id = frame.get("agent_id")
+        agent_id = peer.agent_id
         m = self._memoria()
         modelo = frame.get("modelo")
         lanzamiento = frame.get("lanzamiento")
@@ -451,12 +476,15 @@ class LoopMultiagente:
                     self._cerrar(peer)
 
 
-def servir(fachada, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0):
+def servir(fachada, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
+           vsock_sock=None):
     """Punto de entrada: corre el event loop multiagente (agente + gobernanza) hasta el cierre.
 
     `gov_sock` es el socket de GOBERNANZA (opcional): solo acepta las ops humanas de
-    incidentes (allowlist GOBERNANZA_OPS). Corre en el MISMO hilo/selector: nunca hay un
-    segundo escritor SQLite."""
+    incidentes (allowlist GOBERNANZA_OPS). `vsock_sock` es el socket del virtio-vsock (opcional):
+    los peers que entran por ahí reciben la identidad estable de canal "vsock" (#21). Corre en el
+    MISMO hilo/selector: nunca hay un segundo escritor SQLite."""
     loop = LoopMultiagente(fachada, listen_sock, gov_sock=gov_sock,
-                           max_conns=max_conns, idle_timeout=idle_timeout)
+                           max_conns=max_conns, idle_timeout=idle_timeout,
+                           vsock_sock=vsock_sock)
     loop.run()
