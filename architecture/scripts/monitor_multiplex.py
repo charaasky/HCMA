@@ -163,7 +163,7 @@ class LoopMultiagente:
                  max_gob=8, vsock_sock=None, frame_deadline=10.0):
         self.fachada = fachada
         # Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor
-        # escucha en DOS sockets de agente: el regular (watchers host: observador_kernel/audit)
+        # escucha en DOS sockets de agente: el regular (watchers host: kernel_observer/audit)
         # y el UDS del virtio-vsock (Firecracker conecta acá cuando el guest usa vsock).
         if isinstance(listen_sock, (list, tuple)):
             self.lsocks = list(listen_sock)

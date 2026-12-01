@@ -11,7 +11,7 @@
 #   6) drop-in del dashboard (grupo hcma-llm) + HCMA_LLM_EGRESS_MODE=proxy en dash.env
 #   7) arranca, verifica por el canal real y reinicia el dashboard
 #
-# Uso:  sudo sh arquitectura/llm-egress/deploy.sh
+# Uso:  sudo sh architecture/llm-egress/deploy.sh
 # Salida de emergencia (NO automática, decisión humana): HCMA_LLM_EGRESS_MODE=direct en
 # /etc/hcma/dash.env + restart del dashboard. Queda marcado en rojo en el Resumen.
 set -eu
@@ -23,7 +23,7 @@ fi
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-SCRIPTS="$REPO/arquitectura/scripts"
+SCRIPTS="$REPO/architecture/scripts"
 LIB="/usr/local/lib/hcma-llm-egress"
 DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
 paso() { echo ""; echo "=== $1 ==="; }

@@ -131,7 +131,7 @@ paso "[3/5] Política runtime firmada (serial monótono + anti-rollback)"
 # BUG FIX: el UID del sujeto se resuelve del sistema (no se asume 995). Si hcma-firecracker
 # obtuvo otro UID libre, el pinning de sujeto de la política DEBE usar ese UID o dispara falsos ESCAPE_UID.
 PXMOTOR_UID="$(id -u hcma-firecracker 2>/dev/null || echo 995)" \
-  python3 "${REPO}/arquitectura/px-motor/generar_policy.py" > "${STATE_DIR}/policy.unsigned.json"
+  python3 "${REPO}/architecture/px-motor/generar_policy.py" > "${STATE_DIR}/policy.unsigned.json"
 "${POLICYGEN_BIN}" -sign -priv "${POLICY_KEY}" \
   -in  "${STATE_DIR}/policy.unsigned.json" \
   -out "${STATE_DIR}/policy.json"
@@ -141,7 +141,7 @@ python3 -c "import json; p=json.load(open('${STATE_DIR}/policy.json')); print(' 
 
 # ---- 4. unidad systemd ----
 paso "[4/5] Unidad systemd hcma-px-motor.service"
-instalar_servicio "${REPO}/arquitectura/px-motor/hcma-px-motor.service" \
+instalar_servicio "${REPO}/architecture/px-motor/hcma-px-motor.service" \
   /etc/systemd/system/hcma-px-motor.service
 systemctl daemon-reload
 systemctl enable hcma-px-motor.service >/dev/null 2>&1 || true
@@ -150,7 +150,7 @@ echo "  ok: unidad instalada y habilitada (arranca junto a hcma-firecracker)"
 # ---- 4b. watcher de alertas (BUG FIX: antes nadie leía alerts.jsonl → el escape se detectaba
 #         pero NO se registraba en el monitor ni se cortaba al agente) ----
 paso "[4b/5] Watcher de alertas hcma-px-watcher.service (alerts.jsonl → monitor)"
-instalar_servicio "${REPO}/arquitectura/px-motor/hcma-px-watcher.service" \
+instalar_servicio "${REPO}/architecture/px-motor/hcma-px-watcher.service" \
   /etc/systemd/system/hcma-px-watcher.service
 systemctl daemon-reload
 systemctl enable hcma-px-watcher.service >/dev/null 2>&1 || true
