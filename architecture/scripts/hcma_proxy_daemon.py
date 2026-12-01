@@ -89,7 +89,7 @@ def _atender_frame(conn, frame):
     nonce = frame.get("nonce")
     epoca = frame.get("epoca")
     hash_accion = frame.get("hash_accion")
-    return PROXY.egresar_intent(intent, nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+    return PROXY.egresar_intent(intent, nonce=nonce, epoch=epoca, hash_accion=hash_accion)
 
 
 def _atender_conn(conn):

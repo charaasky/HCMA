@@ -75,7 +75,12 @@ GOBERNANZA_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  "escribir_calculo",
                  # backfill/migración de alias (P0.1/P0.3): arista alias:<surface> -> target y retiro
                  # del namespace legacy superseded. Acción humana (confirmación), no del agente.
-                 "crear_alias", "retirar"}
+                 "crear_alias", "retirar",
+                 # catálogo MCP gobernado (mcp_catalog.py): solo el HUMANO descubre/pinea/revoca
+                 # servers y tools; el agente NO administra el catálogo (solo pedir_egreso).
+                 "descubrir_mcp_server", "pinear_mcp_server", "revocar_mcp_server",
+                 "registrar_mcp_tool", "pinear_mcp_tool", "revocar_mcp_tool",
+                 "marcar_deriva_mcp_tool", "listar_mcp"}
 
 
 # (revision de seguridad, CRITICO) allowlist POSITIVA del socket de AGENTE. Antes SOLO se filtraba
