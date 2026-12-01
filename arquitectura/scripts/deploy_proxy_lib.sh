@@ -20,6 +20,7 @@ hcma_proxy_daemon.py
 intent_canonico.py
 monitor_ipc.py
 ledger_ejecucion.py
+ip_global_v4.py
 "
 
 echo "==> Desplegando módulos del proxy a ${LIB_DIR} ..."
