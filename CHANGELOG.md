@@ -6,6 +6,51 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Egreso LLM gobernado + métricas en el Resumen (2026-12-01)
+
+**Estado previo (verificado leyendo el código):** el gateway **no** pasaba por ningún proxy; hacía
+`urllib` directo. `hcma-proxy` no servía: solo GET/HEAD sin body y devuelve un hash, no el cuerpo.
+
+- **Feature — `hcma-llm-egress`** (`scripts/llm_egress_daemon.py`, `llm-egress/`): daemon aparte
+  (otro UID, socket y regla nft; no se tocó `hcma-proxy`, dictamen Fable 5.2 en
+  `consultas/fable_gateway_proxy.md`). Allowlist **root-owned** (`/etc/hcma/llm-egress.json`: host,
+  método, regex de path), headers armados por el daemon, credencial por header (nunca en la URL),
+  DNS+IP pública validados y conexión *pinned*, TLS verificado, sin redirects/streaming, topes de
+  tamaño, auditoría propia (sin body ni key). **Fail-closed**: daemon caído ⇒ 503 `proxy_down`.
+- **Feature — custodia opcional de keys** (`custodia.sh`): si existe `/etc/hcma/llm-keys/<host>`, el
+  daemon usa esa key e ignora la del cliente.
+- **Feature — gateway**: `_http()` es el único punto de egreso (`proxy` por defecto; `direct` solo
+  con `HCMA_LLM_EGRESS_MODE=direct` en `/etc/hcma/dash.env`, nunca desde el panel; LLM local ⇒
+  `local`). Cada llamada genera un evento con `trace_id`; el id viaja en el mensaje de error
+  (`[trace …]`).
+- **Feature — Resumen → «Egreso LLM»**: GET/POST, status, p50/p95 (y chat), bytes, errores por etapa
+  (`bloqueado|proxy_down|dns|connect|tls|timeout|http_4xx|http_5xx|…`), tiempos
+  dns/connect/tls/ttfb, serie por minuto, destino/modelo, últimas llamadas con filtro por trace.
+  Banner rojo si el modo es `direct` o el daemon está caído. Los errores también entran a «Errores
+  recientes». Persistido en `dashboard/egreso.log` (sobrevive a reinicios; secretos redactados).
+- **Corrección**: `firewall_hcma_proxy.sh` hacía `flush ruleset` (borraba tablas ajenas); ahora
+  borra solo `hcma_egreso`. `hcma-llm-egress`, `hcma-px-watcher` en panel/`hcma-ctl`/`verificar.sh`.
+- **Verificado por ejecución**: `test_llm_egress.py` (70 checks: allowlist, estilos de auth,
+  custodia, chunked, 429, timeout, tls/dns/connect, rebinding, topes, uid ajeno, métricas) y
+  `test_gateway_egreso.py` (30 checks: proxy, fail-closed sin fallback, direct, local, sin fugas de
+  credenciales) con upstream TLS local; 16 tests previos en verde. Reglas nft probadas con paquetes
+  reales en un netns descartable (con reglas se descarta, tras `flush` conecta; el firewall del proxy
+  ya no borra la tabla del llm-egress). Daemon arrancado de verdad: fail-closed sin UIDs / con
+  config inválida, ping, bloqueos. DNS dentro del sandbox `RestrictAddressFamilies` (`systemd-run`).
+  Panel renderizado en Chrome headless con datos sintéticos.
+- **NO verificado** (requiere root / secretos): `deploy.sh` y la unidad systemd reales; un viaje
+  completo contra un proveedor real; que Gemini acepte `x-goog-api-key` (recordado de su
+  documentación, no probado).
+- **Límite explícito — todavía NO es enforcement.** El dashboard sigue corriendo como el usuario de
+  escritorio: nada le impide hacer `urllib` directo con ese UID. Hoy da punto único de egreso,
+  allowlist, auditoría y métricas. Para enforcement hace falta (a) custodiar la key **y borrarla de
+  `llm_config.json` + rotarla** y/o (b) UID propio para el dashboard con regla `skuid`.
+- **Cambio de comportamiento**: agregar un proveedor/host ahora es editar
+  `/etc/hcma/llm-egress.json` como root. **Desplegar el daemon antes de reiniciar el dashboard**,
+  o el chat falla cerrado (503).
+
+---
+
 ## Seguridad — SSRF en el gateway LLM (2026-12-01)
 
 Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban abierto.

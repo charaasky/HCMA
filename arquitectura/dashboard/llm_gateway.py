@@ -28,6 +28,7 @@ import uuid
 import http.client
 import ipaddress
 import socket
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,6 +39,8 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import llm_config
+import egress_metrics as EM
+import llm_egress_client as EC
 
 
 class GatewayError(Exception):
@@ -188,13 +191,17 @@ def _is_public_ip(ip):
                 or ip.is_reserved or ip.is_unspecified)
 
 
+class _DnsFail(OSError):
+    """La resolución DNS falló (distinto de 'resolvió a una IP no pública')."""
+
+
 def _public_addrs(host, port):
     """Resuelve `host` y devuelve la lista de IPs (str) SOLO si TODAS son públicas; si alguna es
-    privada/loopback/link-local/etc., o la resolución falla, devuelve []. Fail-closed."""
+    privada/loopback/link-local/etc. devuelve [] (fail-closed). Si el DNS falla lanza _DnsFail."""
     try:
         infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
-    except Exception:
-        return []
+    except Exception as e:
+        raise _DnsFail("DNS no resolvió %s: %s" % (host, e))
     out = []
     for fam, _, _, _, sockaddr in infos:
         if fam not in (socket.AF_INET, socket.AF_INET6):
@@ -210,10 +217,13 @@ def _public_addrs(host, port):
 
 
 def _host_resolves_public_only(host, port):
-    return bool(_public_addrs(host, port))
+    try:
+        return bool(_public_addrs(host, port))
+    except _DnsFail:
+        return False
 
 
-def _ssrf_target_allowed(url):
+def _ssrf_target_allowed(url, resolve=True):
     """Allow only safe outbound targets:
     - Keep existing scheme policy (https, or local-only http).
     - For https, block localhost/internal names and any host resolving to non-public IPs.
@@ -234,6 +244,10 @@ def _ssrf_target_allowed(url):
     ip_lit_ok = _is_public_ip_literal(host)
     if ip_lit_ok is not None:
         return ip_lit_ok
+    if not resolve:
+        # modo proxy: la resolución DNS y la validación de IP las hace hcma-llm-egress (el
+        # dashboard no resuelve ni conecta); acá solo el chequeo estático.
+        return True
     port = p.port or 443
     return _host_resolves_public_only(host, port)
 
@@ -243,6 +257,16 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+_TL = threading.local()
+
+
+def _stage(nombre, t0):
+    """Registra la duración de una etapa en el contexto del request en curso (si lo hay)."""
+    st = getattr(_TL, "stages", None)
+    if st is not None:
+        st[nombre] = round((time.monotonic() - t0) * 1000, 1)
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
@@ -258,10 +282,13 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
             # salida vía proxy configurado por entorno (infra de confianza): no hay DNS propio.
             return super().connect()
         host, port = self.host, self.port or 443
+        t = time.monotonic()
         addrs = _public_addrs(host, port)
+        _stage("dns_ms", t)
         if not addrs:
             raise OSError("destino no permitido: %s no resuelve solo a IPs públicas" % host)
         last = None
+        t = time.monotonic()
         for ip in addrs:
             try:
                 sock = socket.create_connection((ip, port), self.timeout, self.source_address)
@@ -270,8 +297,11 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
                 last = e
         else:
             raise last
+        _stage("connect_ms", t)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        t = time.monotonic()
         self.sock = self._context.wrap_socket(sock, server_hostname=host)
+        _stage("tls_ms", t)
 
 
 class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
@@ -318,25 +348,184 @@ def conn_for(provider=None, base_url=None, api_key=None):
     return base, key, prov
 
 
-def _post(url, headers, body):
-    if not _ssrf_target_allowed(url):
-        raise GatewayError("URL del proveedor no permitida o no segura (solo https público, o http local)",
-                           status=400)
-    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
-                                 headers=headers, method="POST")
+def egress_mode():
+    """'proxy' (default, fail-closed) o 'direct'. Se fija por entorno root-owned
+    (/etc/hcma/dash.env), NUNCA desde el panel. Cualquier valor desconocido => 'proxy'."""
+    m = (os.environ.get("HCMA_LLM_EGRESS_MODE") or "proxy").strip().lower()
+    return m if m in ("proxy", "direct") else "proxy"
+
+
+class _NetFail(Exception):
+    """Fallo de transporte ya clasificado por etapa (dns|connect|tls|timeout|bloqueado|proxy_down|io…)."""
+
+    def __init__(self, stage, reason, trace):
+        super().__init__(reason)
+        self.stage = stage
+        self.reason = reason
+        self.trace = trace
+
+
+def _net_status(stage):
+    return {"bloqueado": 400, "proxy_down": 503}.get(stage, 502)
+
+
+def _split_credencial(url, headers):
+    """Separa la credencial de headers y URL (?key=) para que viaje APARTE al proxy y nunca en la
+    URL. Devuelve (path_sin_query, query_restante, headers_sin_credencial, key)."""
+    key = None
+    h = {}
+    for k, v in (headers or {}).items():
+        kl = k.lower()
+        if kl == "authorization" and str(v).lower().startswith("bearer "):
+            key = str(v)[7:].strip()
+        elif kl in ("x-api-key", "x-goog-api-key"):
+            key = str(v).strip()
+        else:
+            h[k] = v
+    p = urllib.parse.urlsplit(url)
+    resto = []
+    for k, v in urllib.parse.parse_qsl(p.query, keep_blank_values=True):
+        if k == "key":
+            key = key or v
+        else:
+            resto.append((k, v))
+    return p.path, urllib.parse.urlencode(resto), h, key
+
+
+def _clasificar_urlerror(reason):
+    import ssl as _ssl
+    if isinstance(reason, _DnsFail) or isinstance(reason, socket.gaierror):
+        return "dns"
+    if isinstance(reason, (socket.timeout, TimeoutError)):
+        return "timeout"
+    if isinstance(reason, _ssl.SSLError):
+        return "tls"
+    if isinstance(reason, OSError) and "destino no permitido" in str(reason):
+        return "bloqueado"
+    if isinstance(reason, (ConnectionRefusedError, ConnectionResetError, ConnectionAbortedError,
+                           OSError)):
+        return "connect"
+    return "io"
+
+
+def _http(method, url, headers, body, timeout, model=None):
+    """ÚNICO punto de egreso HTTP del gateway. Devuelve (status, body_bytes, trace_id).
+
+    Lanza _NetFail ante fallos de transporte. Los HTTP >= 400 se DEVUELVEN (los interpreta el
+    llamador). Cada llamada genera un evento de métricas (egress_metrics) con trace_id, vía
+    (proxy|direct|local), método, host/path (sin query: ahí puede ir la key), status, tiempos por
+    etapa y bytes. Nunca registra prompts, bodies ni credenciales.
+
+    Vías:
+      local  : LLM en loopback (http). Siempre directo.
+      proxy  : hcma-llm-egress (allowlist root-owned, DNS+IP validados fuera de este proceso).
+               FAIL-CLOSED: si el daemon no responde => _NetFail('proxy_down'), sin fallback.
+      direct : urllib con SSRF + pinning. Solo si HCMA_LLM_EGRESS_MODE=direct (explícito).
+    """
+    trace = EM.nuevo_trace_id()
+    p = urllib.parse.urlsplit(url)
+    host = (p.hostname or "").lower()
+    data = json.dumps(body).encode("utf-8") if body is not None else b""
+    via = "local" if _provider_is_local(url) else ("proxy" if egress_mode() == "proxy" else "direct")
+    ev = {"trace_id": trace, "via": via, "method": method, "kind": EM.kind_de(p.path),
+          "host": host, "path": p.path, "model": model, "status": None, "ok": False,
+          "bytes_out": len(data), "bytes_in": 0, "error_stage": None, "error": None,
+          "ms_dns": None, "ms_connect": None, "ms_tls": None, "ms_ttfb": None}
+    t0 = time.monotonic()
     try:
-        with _opener().open(req, timeout=600) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        try:
-            detail = e.read().decode("utf-8", "replace")[:500]
-        except Exception:
-            detail = ""
-        raise GatewayError("proveedor: HTTP %d %s%s" % (e.code, e.reason,
-                                                        (" — " + detail) if detail else ""),
-                           status=502)
-    except urllib.error.URLError as e:
-        raise GatewayError("proveedor: %s" % e.reason, status=502)
+        if via == "proxy":
+            if not _ssrf_target_allowed(url, resolve=False):
+                raise _NetFail("bloqueado", "destino no permitido o no seguro", trace)
+            if p.port not in (None, 443):
+                raise _NetFail("bloqueado", "puerto %s no permitido por el egreso gobernado" % p.port, trace)
+            path, query, h2, key = _split_credencial(url, headers)
+            if query:
+                raise _NetFail("bloqueado", "query no soportada por el egreso gobernado", trace)
+            try:
+                status, rbody, meta = EC.solicitar(method, host, path, headers=h2, body=data,
+                                                   key=key, trace_id=trace,
+                                                   timeout_s=max(1, min(int(timeout), 600)))
+            except EC.EgressError as e:
+                tm = e.timings or {}
+                ev.update(ms_dns=tm.get("dns_ms"), ms_connect=tm.get("connect_ms"),
+                          ms_tls=tm.get("tls_ms"), ms_ttfb=tm.get("ttfb_ms"))
+                raise _NetFail(e.stage, str(e), trace)
+            tm = meta.get("timings") or {}
+            ev.update(ms_dns=tm.get("dns_ms"), ms_connect=tm.get("connect_ms"),
+                      ms_tls=tm.get("tls_ms"), ms_ttfb=tm.get("ttfb_ms"))
+        else:
+            if not _ssrf_target_allowed(url):
+                raise _NetFail("bloqueado", "destino no permitido o no seguro", trace)
+            req = urllib.request.Request(url, data=data or None, headers=headers or {}, method=method)
+            _TL.stages = {}
+            try:
+                with _opener().open(req, timeout=timeout) as r:
+                    status, rbody = r.status, r.read()
+            except urllib.error.HTTPError as e:
+                status = e.code
+                try:
+                    rbody = e.read()
+                except Exception:
+                    rbody = b""
+            except urllib.error.URLError as e:
+                raise _NetFail(_clasificar_urlerror(e.reason), str(e.reason), trace)
+            except (socket.timeout, TimeoutError) as e:
+                raise _NetFail("timeout", str(e) or "timeout", trace)
+            except OSError as e:
+                raise _NetFail(_clasificar_urlerror(e), str(e), trace)
+            finally:
+                st = getattr(_TL, "stages", None) or {}
+                _TL.stages = None
+                ev.update(ms_dns=st.get("dns_ms"), ms_connect=st.get("connect_ms"),
+                          ms_tls=st.get("tls_ms"))
+        ev.update(status=status, bytes_in=len(rbody))
+        etapa = EM.clasificar_status(status)
+        if etapa:
+            ev.update(error_stage=etapa,
+                      error="HTTP %d %s" % (status, rbody[:200].decode("utf-8", "replace")))
+        else:
+            ev["ok"] = True
+        return status, rbody, trace
+    except _NetFail as e:
+        ev.update(error_stage=e.stage, error=e.reason)
+        raise
+    finally:
+        ev["ms_total"] = round((time.monotonic() - t0) * 1000, 1)
+        EM.registrar(ev)
+
+
+def _json_ok(rbody, trace):
+    try:
+        return json.loads(rbody.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise GatewayError("proveedor: la respuesta no es JSON [trace %s]" % trace, status=502)
+
+
+def _post(url, headers, body):
+    model = body.get("model") if isinstance(body, dict) else None
+    try:
+        status, rbody, trace = _http("POST", url, headers, body, 600, model=model)
+    except _NetFail as e:
+        raise GatewayError("proveedor: %s [trace %s]" % (e.reason, e.trace), status=_net_status(e.stage))
+    if status >= 400:
+        detail = rbody.decode("utf-8", "replace")[:500]
+        raise GatewayError("proveedor: HTTP %d %s%s [trace %s]"
+                           % (status, http.client.responses.get(status, ""),
+                              (" — " + detail) if detail else "", trace), status=502)
+    return _json_ok(rbody, trace)
+
+
+def _get_json(url, headers, base):
+    """GET /models con el mismo egreso gobernado. Mensajes de error con la forma histórica."""
+    try:
+        status, rbody, trace = _http("GET", url, headers, None, 60)
+    except _NetFail as e:
+        raise GatewayError("%s en %s/models (¿base_url correcto?) [trace %s]" % (e.reason, base, e.trace),
+                           status=_net_status(e.stage))
+    if status >= 400:
+        raise GatewayError("HTTP %d %s en %s/models (¿base_url correcto?) [trace %s]"
+                           % (status, http.client.responses.get(status, ""), base, trace), status=502)
+    return _json_ok(rbody, trace)
 
 
 def _forward_openai(base, key, body):
@@ -1242,18 +1431,11 @@ def _list_models(base, key, provider, free_only=False, type=None):
     """Lists the provider's catalog. Google uses `?key=` and its own format; the rest are
     OpenAI-compatible (Bearer). `free_only` only filters on OpenRouter (the only one with pricing=0)."""
     base = (base or "").rstrip("/")
-    if not _ssrf_target_allowed(base):
+    if not _ssrf_target_allowed(base, resolve=(egress_mode() == "direct" or _provider_is_local(base))):
         raise GatewayError("base_url no permitida o no segura (solo https público, o http local)", status=400)
     if _is_google(base, provider):
         url = base + "/models?key=" + urllib.parse.quote(key, safe="")
-        try:
-            with _opener().open(urllib.request.Request(url), timeout=60) as r:
-                data = json.loads(r.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            raise GatewayError("HTTP %d %s en %s/models (¿base_url correcto?)" % (e.code, e.reason, base),
-                               status=502)
-        except urllib.error.URLError as e:
-            raise GatewayError("%s en %s/models (¿base_url correcto?)" % (e.reason, base), status=502)
+        data = _get_json(url, {}, base)
         gmodels = data.get("models", []) if isinstance(data, dict) else []
         out = []
         for m in gmodels:
@@ -1272,14 +1454,7 @@ def _list_models(base, key, provider, free_only=False, type=None):
         headers["HTTP-Referer"] = "https://osf.io/vqx95"
         headers["X-Title"] = "HCMA gateway"
     url = base + "/models"
-    try:
-        with _opener().open(urllib.request.Request(url, headers=headers), timeout=60) as r:
-            data = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        raise GatewayError("HTTP %d %s en %s/models (¿base_url correcto?)" % (e.code, e.reason, base),
-                           status=502)
-    except urllib.error.URLError as e:
-        raise GatewayError("%s en %s/models (¿base_url correcto?)" % (e.reason, base), status=502)
+    data = _get_json(url, headers, base)
     models = data.get("data", []) if isinstance(data, dict) else []
     if free_only and "openrouter.ai" in base:
         models = [m for m in models if _is_free(m)]

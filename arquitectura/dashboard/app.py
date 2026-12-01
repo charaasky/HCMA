@@ -52,6 +52,8 @@ import llm_config  # noqa: E402
 import llm_gateway  # noqa: E402
 import observabilidad  # noqa: E402
 import servicios_hcma  # noqa: E402
+import egress_metrics  # noqa: E402
+import llm_egress_client  # noqa: E402
 import vm_config  # noqa: E402
 
 PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
@@ -64,6 +66,10 @@ MONITOR_SOCK = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")
 LLM_CACHE_DIR = os.environ.get("HCMA_DASH_LLM_CACHE_DIR", os.path.join(SCRIPTS, "llm_cache"))
 INDEX = os.path.join(HERE, "index.html")
 ERROR_LEDGER = os.environ.get("HCMA_DASH_ERROR_LEDGER", os.path.join(HERE, "errores.log"))
+EGRESS_LOG = os.environ.get("HCMA_DASH_EGRESS_LOG", os.path.join(HERE, "egreso.log"))
+# Métricas/trazas del egreso del gateway LLM: ring + JSONL persistido; los errores van además al
+# ledger común (aparecen en "Errores recientes" con su trace_id).
+egress_metrics.configure(log=EGRESS_LOG, error_ledger=ERROR_LEDGER)
 
 COOKIE_NAME = "hcma_session"
 TLS = False
@@ -360,6 +366,20 @@ def _components_raw():
         comps["multiagente"] = {"event_loop": False}
 
     return comps
+
+
+def _egreso(window_s):
+    """Métricas del egreso del gateway LLM + estado del daemon y del modo (para el Resumen)."""
+    snap = egress_metrics.snapshot(window_s=window_s, last=120)
+    modo = llm_gateway.egress_mode()
+    daemon = _ttl("egreso_ping", 5.0, lambda: llm_egress_client.ping())
+    snap["modo"] = modo
+    snap["daemon"] = daemon
+    # 'direct' es una excepción explícita (root-owned): se señala siempre. 'proxy' con el daemon
+    # caído también: el chat está fallando cerrado y hay que verlo sin buscar.
+    snap["alerta"] = ("direct" if modo == "direct"
+                      else ("daemon_caido" if not daemon.get("ok") else None))
+    return snap
 
 
 def _components():
@@ -1962,6 +1982,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"errores": observabilidad.leer_errores(ERROR_LEDGER)})
         if path == "/api/servicios":
             return self._send(200, servicios_hcma.estado_servicios())
+        if path == "/api/egreso":
+            try:
+                v = int(parse_qs(urlparse(self.path).query).get("ventana", ["3600"])[0])
+            except ValueError:
+                v = 3600
+            return self._send(200, _egreso(v if v in (300, 3600, 86400) else 3600))
         if path == "/api/vm/config":
             return self._send(200, vm_config.vm_config_actual())
         if path == "/api/observabilidad":
