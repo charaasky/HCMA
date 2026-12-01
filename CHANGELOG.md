@@ -6,6 +6,29 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Seguridad — SSRF en el gateway LLM (2026-12-01)
+
+Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban abierto.
+
+- **Corrección (#9)** `_is_google` comparaba por substring de la URL (`evil.com/?x=generativelanguage...`
+  pasaba por Google); ahora compara el hostname parseado.
+- **Corrección (#2)** `_list_models` rechaza destinos no públicos (`localhost`, `*.internal`, `*.local`,
+  IPs privadas/loopback/link-local, y hostnames que resuelven a ellas, p. ej. `169.254.169.254`).
+- **Corrección (cobertura)**: el filtro estaba solo en `_list_models`; `_post` (el camino del CHAT, que
+  lleva la API key) seguía validando solo el esquema. Ahora usa el mismo `_ssrf_target_allowed`.
+- **Corrección (DNS rebinding)**: verificar el host y luego conectar deja una ventana TOCTOU (el DNS
+  responde IP pública al chequeo y privada a la conexión). `_opener()` ahora usa
+  `_PinnedHTTPSConnection`: resuelve, exige que TODAS las IPs sean públicas y conecta a esa IP; SNI y
+  verificación de certificado siguen usando el hostname.
+- **Test**: `dashboard/test_ssrf_gateway.py` (sin red; parchea `socket`). Verificado por mutación:
+  con `_post` volviendo a `_scheme_allowed` fallan 8 checks.
+- Verificado por ejecución: HTTPS real a `openrouter.ai` (cert + SNI OK) y 10 tests del gateway en verde.
+- **Fuera de alcance / no verificado**: `scripts/prototipo.py` (4 `urlopen`) tiene sus propios requests
+  salientes y no pasa por este filtro; y si hay un proxy HTTPS por entorno, el pinning se omite en el
+  túnel (la resolución la hace el proxy, tratado como infra de confianza).
+
+---
+
 ## Dashboard — observabilidad, rendimiento y control (2026-11-30)
 
 ### Store: cortar el loop de escritura del agente + dogpile del dashboard (`fe24a76`)
