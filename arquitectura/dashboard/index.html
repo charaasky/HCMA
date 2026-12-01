@@ -190,6 +190,11 @@
     <div id="servicios_hint" class="muted" style="margin-top:6px;font-size:11px"></div>
   </div>
 
+  <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
+    <h2>VM (Firecracker)</h2>
+    <div id="vm_wrap"><span class="muted">cargando…</span></div>
+  </div>
+
   <div class="panel tabpane" data-tab="seguridad" style="margin-bottom:14px">
     <h2 data-i18n="observabilidad">Observabilidad de enforcement (P0)</h2>
     <div id="obs_enforcement"><span class="muted" data-i18n="cargando">cargando…</span></div>
@@ -3659,6 +3664,47 @@ async function accionServicio(servicio, accion){
   } catch(e){ toast('error al controlar '+servicio); }
 }
 
+async function loadVmConfig(){
+  try {
+    const r = await fetch('/api/vm/config').then(x=>x.json());
+    if(!r.disponible){
+      $('vm_wrap').innerHTML = '<span class="muted">config de VM no disponible</span>';
+      return;
+    }
+    const L = r.limites || {};
+    const fila = function(k, v, sub){
+      return '<div style="display:flex;gap:10px;align-items:baseline;padding:4px 0">'
+        + '<div style="min-width:110px"><b>'+esc(k)+'</b></div>'
+        + '<div style="font-size:13px">'+esc(String(v))+'</div>'
+        + '<div class="muted" style="font-size:11px">'+esc(sub||'')+'</div></div>';
+    };
+    let html = fila('vCPU', r.vcpu_count, 'máx '+L.vcpu_max);
+    html += fila('Memoria', r.mem_size_mib+' MiB', 'rango '+L.mem_min+'-'+L.mem_max+' MiB (múltiplo de 64)');
+    html += fila('SMT', r.smt ? 'on' : 'off', '');
+    if(isAdmin()){
+      html += '<div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+        + '<label style="font-size:12px">vCPU <input id="vm_vcpu" type="number" min="1" max="'+L.vcpu_max+'" value="'+r.vcpu_count+'" style="width:64px"></label>'
+        + '<label style="font-size:12px">Mem (MiB) <input id="vm_mem" type="number" step="64" min="'+L.mem_min+'" max="'+L.mem_max+'" value="'+r.mem_size_mib+'" style="width:88px"></label>'
+        + '<label style="font-size:12px"><input id="vm_smt" type="checkbox"'+(r.smt?' checked':'')+'> SMT</label>'
+        + '<button onclick="saveVmConfig()">guardar y relanzar VM</button>'
+        + '</div>';
+    }
+    $('vm_wrap').innerHTML = html;
+  } catch(e){ $('vm_wrap').innerHTML = '<span class="muted">no disponible</span>'; }
+}
+
+async function saveVmConfig(){
+  const vcpu = parseInt($('vm_vcpu').value, 10);
+  const mem = parseInt($('vm_mem').value, 10);
+  const smt = $('vm_smt').checked;
+  if(!confirm('¿Aplicar vCPU='+vcpu+' mem='+mem+'MiB smt='+(smt?'on':'off')+' y relanzar la VM? (mata lo que corre adentro)')) return;
+  try {
+    const r = await fetch('/api/vm/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({vcpu_count:vcpu, mem_size_mib:mem, smt:smt})}).then(x=>x.json());
+    if(r.ok){ toast('VM relanzada'); setTimeout(loadVmConfig, 1500); }
+    else toast(r.error || 'error al aplicar');
+  } catch(e){ toast('error al aplicar la config de VM'); }
+}
+
 async function loadOverview(){
   const r = await fetch('/api/overview').then(x=>x.json());
   const tel = r.telemetry || {}, m = r.memory || {};
@@ -4710,7 +4756,7 @@ async function refresh(){
     if(!me.ok){ showLogin(); return; }
     ME = me.user;
   } catch(e){ return; }
-  await Promise.all([loadComponents(), loadObservabilidad(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidentes(), loadHerramientas(), loadAcciones(), loadMemoriaTimeline(), loadSocMemoria(), cargarRevocaciones(), loadDocumentos(), loadServicios()]);
+  await Promise.all([loadComponents(), loadObservabilidad(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidentes(), loadHerramientas(), loadAcciones(), loadMemoriaTimeline(), loadSocMemoria(), cargarRevocaciones(), loadDocumentos(), loadServicios(), loadVmConfig()]);
 }
 
 $('mem_q').addEventListener('input', ()=>loadMemory());

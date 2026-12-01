@@ -102,10 +102,22 @@ else
 fi
 
 # ---- 2b. config.json + lanzar.py (leídos desde /var/lib, NO desde /home por ProtectHome) ----
-paso "[2b/6] config.json + lanzar.py → /var/lib/hcma-firecracker"
-install -m 0644 "${REPO}/arquitectura/firecracker/config.json" "${FIRECRACKER_DIR}/config.json"
+paso "[2b/6] config.json (parámetros de VM) + lanzar.py → /var/lib/hcma-firecracker"
+# Parámetros seleccionables en instalación (y luego editables desde el dashboard):
+#   HCMA_VM_VCPU (default 1), HCMA_VM_MEM (default 512, múltiplo de 64), HCMA_VM_SMT (default false).
+HCMA_VM_VCPU="${HCMA_VM_VCPU:-1}"
+HCMA_VM_MEM="${HCMA_VM_MEM:-512}"
+HCMA_VM_SMT="${HCMA_VM_SMT:-false}"
+HCMA_VM_VCPU="$HCMA_VM_VCPU" HCMA_VM_MEM="$HCMA_VM_MEM" HCMA_VM_SMT="$HCMA_VM_SMT" \
+  python3 "${REPO}/arquitectura/firecracker/generar_config.py" \
+  "${REPO}/arquitectura/firecracker/config.json" > "${FIRECRACKER_DIR}/config.json"
+# drop-in de límites systemd derivado de los parámetros (para que MemoryMax/CPUQuota NO diverjan)
+install -d -m 0755 /etc/systemd/system/hcma-firecracker.service.d
+printf '[Service]\nMemoryMax=%dM\nCPUQuota=%d%%\n' \
+  "$((HCMA_VM_MEM + 64))" "$(((HCMA_VM_VCPU + 1) * 100))" \
+  > /etc/systemd/system/hcma-firecracker.service.d/10-limits.conf
 install -m 0755 "${REPO}/arquitectura/firecracker/lanzar.py" "${FIRECRACKER_DIR}/lanzar.py"
-echo "  ok: config.json + lanzar.py instalados en ${FIRECRACKER_DIR}"
+echo "  ok: config.json (vcpu=${HCMA_VM_VCPU} mem=${HCMA_VM_MEM}M smt=${HCMA_VM_SMT}) + lanzar.py instalados"
 
 # ---- 3. grupo de auditoría ----
 paso "[3/6] Grupo de auditoría hcma-audit"

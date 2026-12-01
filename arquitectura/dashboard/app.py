@@ -52,6 +52,7 @@ import llm_config  # noqa: E402
 import llm_gateway  # noqa: E402
 import observabilidad  # noqa: E402
 import servicios_hcma  # noqa: E402
+import vm_config  # noqa: E402
 
 PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
 TELEMETRY_DB = os.environ.get("HCMA_DASH_TELEMETRY_DB", os.path.join(HERE, "telemetry.db"))
@@ -1683,6 +1684,20 @@ class Handler(BaseHTTPRequestHandler):
         r = servicios_hcma.accion_servicio(servicio, accion)
         return self._send(200 if r.get("ok") else 502, r)
 
+    def _vm_config_set(self):
+        """Actualiza los parámetros de la VM (vcpu/mem/smt) y la relanza. Admin-only.
+
+        La mutación va por el helper privilegiado (sudo NOPASSWD + /usr/local/sbin/hcma-ctl vm-set):
+        valida, reescribe machine-config atómico, regenera el drop-in de límites y reinicia, con
+        rollback si falla. Sin el helper, falla cerrado."""
+        body = self._read_json()
+        actor = self._user.get("username") if self._user else "?"
+        print(f"[vm] {actor} -> vcpu={body.get('vcpu_count')} "
+              f"mem={body.get('mem_size_mib')} smt={body.get('smt')}", flush=True)
+        r = vm_config.vm_config_set(body.get("vcpu_count"),
+                                    body.get("mem_size_mib"), body.get("smt"))
+        return self._send(200 if r.get("ok") else 502, r)
+
     def _gateway_authorized(self):
         """OpenAI-compatible gateway auth: Authorization: Bearer <gateway_key>.
 
@@ -1929,6 +1944,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"errores": observabilidad.leer_errores(ERROR_LEDGER)})
         if path == "/api/servicios":
             return self._send(200, servicios_hcma.estado_servicios())
+        if path == "/api/vm/config":
+            return self._send(200, vm_config.vm_config_actual())
         if path == "/api/observabilidad":
             return self._send(200, _observabilidad())
         if path == "/api/reconciliacion":
@@ -2016,6 +2033,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             return self._servicio_accion()
+        if path == "/api/vm/config":
+            if not self._require_admin():
+                return
+            return self._vm_config_set()
         if path in ("/api/users", "/api/users/update", "/api/users/delete",
                     "/api/users/reset_password", "/api/users/reset_totp"):
             if not self._require_admin():

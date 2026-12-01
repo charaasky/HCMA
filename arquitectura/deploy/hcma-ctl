@@ -1,32 +1,197 @@
-#!/bin/bash
-# hcma-ctl — control de ciclo de vida de servicios HCMA (allowlist cerrado).
-#
-# Lo invoca el dashboard vía: sudo -n /usr/local/sbin/hcma-ctl <restart|start|stop> <servicio>.
-# Defensa en profundidad: valida acción y servicio ANTES de llamar a systemctl. El endpoint
-# /api/servicio/accion ya valida lo mismo (nunca se lanza systemctl arbitrario desde el dashboard).
-#
-# Instalación (root):
-#   install -o root -g root -m 0750 arquitectura/deploy/hcma-ctl /usr/local/sbin/hcma-ctl
-#   visudo -c -f arquitectura/deploy/sudoers.hcma-dashboard
-#   install -o root -g root -m 0440 arquitectura/deploy/sudoers.hcma-dashboard /etc/sudoers.d/hcma-dashboard
-set -euo pipefail
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""hcma-ctl — control de ciclo de vida de servicios HCMA + parámetros de la VM (allowlist cerrado).
 
-ACCION="${1:-}"
-SERVICIO="${2:-}"
+Lo invoca el dashboard vía `sudo -n /usr/local/sbin/hcma-ctl <comando> ...`. Es la FRONTERA DE
+CONFIANZA: valida TODO antes de actuar (defensa en profundidad; el dashboard solo da UX).
 
-case "$ACCION" in
-  restart|start|stop) ;;
-  *) echo "acción inválida: '$ACCION' (uso: hcma-ctl <restart|start|stop> <servicio>)" >&2; exit 2 ;;
-esac
+Comandos:
+  hcma-ctl restart|start|stop <servicio>      -> systemctl sobre un servicio del allowlist.
+  hcma-ctl vm-get                              -> imprime `machine-config` del config.json actual.
+  hcma-ctl vm-set <vcpu> <mem_mib> <smt>       -> valida, reescribe machine-config (atómico),
+                                                  regenera el drop-in de límites systemd, recarga y
+                                                  reinicia la VM; con rollback si el arranque falla.
 
-case "$SERVICIO" in
-  hcma-monitor|hcma-proxy|hcma-firecracker|hcma-px-motor|hcma-audit-watcher) ;;
-  *) echo "servicio no permitido: '$SERVICIO'" >&2; exit 2 ;;
-esac
+Cotas de la VM (aplicadas AQUÍ, no en el dashboard):
+  - vcpu_count: entero en [1, min(32, nproc_host)]; con smt=true debe ser 1 o par.
+  - mem_size_mib: entero en [256, MemTotal_host - 2GiB], múltiplo de 64.
+  - smt: true|false (default false).
+El drop-in derivado (10-limits.conf) sobre hcma-firecracker.service:
+  - MemoryMax = mem_size_mib + 64 MiB (overhead del VMM; hoy el unit hardcodea 512M = 0 overhead).
+  - CPUQuota  = (vcpu_count + 1) * 100%.
+"""
+import json
+import os
+import subprocess
+import sys
 
-# El dashboard se auto-reinicia por /api/restart; nunca se controla desde acá.
-if [ "$SERVICIO" = "hcma-dashboard" ]; then
-  echo "hcma-dashboard se controla vía /api/restart, no desde acá" >&2; exit 2
-fi
+CONFIG = "/var/lib/hcma-firecracker/config.json"
+DROPIN_DIR = "/etc/systemd/system/hcma-firecracker.service.d"
+DROPIN = os.path.join(DROPIN_DIR, "10-limits.conf")
+SERVICIO_VM = "hcma-firecracker.service"
 
-exec systemctl "$ACCION" "$SERVICIO.service"
+SERVICIOS = {
+    "hcma-monitor", "hcma-proxy", "hcma-firecracker",
+    "hcma-px-motor", "hcma-audit-watcher",
+}
+ACCIONES = {"restart", "start", "stop"}
+
+MIB = 1024 * 1024
+
+
+def _fail(msg):
+    sys.stderr.write(msg + "\n")
+    sys.exit(2)
+
+
+def _int(s, nombre):
+    if not isinstance(s, str) or not s.isdigit():
+        _fail(f"{nombre} debe ser entero positivo, recibido: {s!r}")
+    return int(s)
+
+
+def _memtotal_mib():
+    with open("/proc/meminfo") as f:
+        for line in f:
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) // 1024
+    return 0
+
+
+def cmd_servicio(accion, servicio):
+    if accion not in ACCIONES:
+        _fail(f"acción inválida: {accion}")
+    if servicio not in SERVICIOS:
+        _fail(f"servicio no permitido: {servicio}")
+    r = subprocess.run(["systemctl", accion, servicio + ".service"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.stderr.write((r.stderr or r.stdout or f"exit {r.returncode}").strip())
+        sys.exit(r.returncode)
+    print("ok")
+
+
+def _leer_config():
+    with open(CONFIG, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def cmd_vm_get():
+    cfg = _leer_config()
+    mc = cfg.get("machine-config", {})
+    # además de los 3 editables, exponer el tope real para que el dashboard muestre cotas
+    techo = max(256, _memtotal_mib() - 2048)
+    print(json.dumps({"vcpu_count": mc.get("vcpu_count"),
+                      "mem_size_mib": mc.get("mem_size_mib"),
+                      "smt": bool(mc.get("smt", False)),
+                      "limites": {"vcpu_max": min(32, os.cpu_count() or 1),
+                                  "mem_min": 256, "mem_max": techo}}))
+
+
+def cmd_vm_set(vcpu_s, mem_s, smt_s):
+    vcpu = _int(vcpu_s, "vcpu_count")
+    mem = _int(mem_s, "mem_size_mib")
+    if smt_s in ("true", "1"):
+        smt = True
+    elif smt_s in ("false", "0"):
+        smt = False
+    else:
+        _fail(f"smt debe ser true|false, recibido: {smt_s!r}")
+
+    vcpu_max = min(32, os.cpu_count() or 1)
+    if not (1 <= vcpu <= vcpu_max):
+        _fail(f"vcpu_count fuera de rango [1, {vcpu_max}]")
+    if smt and vcpu != 1 and vcpu % 2 != 0:
+        _fail("smt=true requiere vcpu_count=1 o par")
+
+    techo = max(256, _memtotal_mib() - 2048)
+    if not (256 <= mem <= techo):
+        _fail(f"mem_size_mib fuera de rango [256, {techo}]")
+    if mem % 64 != 0:
+        _fail("mem_size_mib debe ser múltiplo de 64")
+
+    cfg = _leer_config()
+    cfg["machine-config"] = {"vcpu_count": vcpu, "mem_size_mib": mem, "smt": smt}
+
+    # 1) backup del config actual (para rollback)
+    backup = CONFIG + ".bak"
+    with open(CONFIG, encoding="utf-8") as f:
+        orig = f.read()
+    with open(backup, "w", encoding="utf-8") as f:
+        f.write(orig)
+
+    # 2) write atómico (tmp + fsync + os.replace)
+    tmp = CONFIG + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, CONFIG)
+
+    # 3) drop-in de límites (derivado de los parámetros, nunca a mano)
+    os.makedirs(DROPIN_DIR, exist_ok=True)
+    dropin = (f"[Service]\n"
+              f"MemoryMax={mem + 64}M\n"
+              f"CPUQuota={(vcpu + 1) * 100}%\n")
+    with open(DROPIN, "w", encoding="utf-8") as f:
+        f.write(dropin)
+
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    r = subprocess.run(["systemctl", "restart", SERVICIO_VM],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        _rollback(backup, r.stderr or r.stdout or f"exit {r.returncode}")
+
+    # 4) health-check: la VM debe quedar active
+    import time
+    for _ in range(20):
+        time.sleep(0.25)
+        a = subprocess.run(["systemctl", "is-active", SERVICIO_VM],
+                           capture_output=True, text=True).stdout.strip()
+        if a == "active":
+            print(json.dumps({"ok": True, "vcpu_count": vcpu,
+                              "mem_size_mib": mem, "smt": smt}))
+            return
+    _rollback(backup, "la VM no quedó active tras el restart")
+
+
+def _rollback(backup, motivo):
+    try:
+        if os.path.exists(backup):
+            os.replace(backup, CONFIG)
+    except Exception:
+        pass
+    try:
+        if os.path.exists(DROPIN):
+            os.remove(DROPIN)
+    except Exception:
+        pass
+    subprocess.run(["systemctl", "daemon-reload"], check=False)
+    subprocess.run(["systemctl", "restart", SERVICIO_VM], check=False)
+    sys.stderr.write(f"vm-set falló ({motivo}); rollback aplicado\n")
+    sys.exit(1)
+
+
+def main():
+    argv = sys.argv[1:]
+    if not argv:
+        _fail("uso: hcma-ctl <restart|start|stop> <servicio> | vm-get | vm-set <vcpu> <mem_mib> <smt>")
+    cmd = argv[0]
+    if cmd in ACCIONES:
+        if len(argv) != 2:
+            _fail("uso: hcma-ctl <restart|start|stop> <servicio>")
+        cmd_servicio(cmd, argv[1])
+    elif cmd == "vm-get":
+        cmd_vm_get()
+    elif cmd == "vm-set":
+        if len(argv) != 4:
+            _fail("uso: hcma-ctl vm-set <vcpu> <mem_mib> <smt>")
+        cmd_vm_set(argv[1], argv[2], argv[3])
+    else:
+        _fail(f"comando desconocido: {cmd}")
+
+
+if __name__ == "__main__":
+    main()
