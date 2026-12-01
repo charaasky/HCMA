@@ -49,6 +49,19 @@ def redactar(texto, maxlen=240):
     return t[:maxlen]
 
 
+def _sanitizar_evento(v, key=None):
+    if isinstance(v, dict):
+        return {k: _sanitizar_evento(val, k) for k, val in v.items()}
+    if isinstance(v, list):
+        return [_sanitizar_evento(x, key) for x in v]
+    if isinstance(v, str):
+        t = redactar(v)
+        if key == "path":
+            t = t.split("?", 1)[0].split("#", 1)[0]
+        return t
+    return v
+
+
 def clasificar_status(status):
     if status is None:
         return None
@@ -109,9 +122,9 @@ def registrar(ev):
     try:
         ev = dict(ev)
         ev.setdefault("ts", round(time.time(), 3))
-        ev["error"] = redactar(ev.get("error")) if ev.get("error") else None
+        sev = _sanitizar_evento(ev)
         with _LOCK:
-            _EVENTS.append(ev)
+            _EVENTS.append(sev)
             path = _CFG.get("log")
             if path:
                 try:
@@ -120,13 +133,13 @@ def registrar(ev):
                 except OSError:
                     pass
                 with open(path, "a", encoding="utf-8") as f:
-                    f.write(json.dumps(ev, ensure_ascii=False) + "\n")
-        if not ev.get("ok") and _CFG.get("error_ledger"):
+                    f.write(json.dumps(sev, ensure_ascii=False) + "\n")
+        if not sev.get("ok") and _CFG.get("error_ledger"):
             import observabilidad as OB
             OB.registrar_error(
-                "llm-egress", "%s: %s" % (ev.get("error_stage"), ev.get("error") or ""),
-                contexto="trace=%s via=%s %s %s%s" % (ev.get("trace_id"), ev.get("via"),
-                                                     ev.get("method"), ev.get("host"), ev.get("path")),
+                "llm-egress", "%s: %s" % (sev.get("error_stage"), sev.get("error") or ""),
+                contexto="trace=%s via=%s %s %s%s" % (sev.get("trace_id"), sev.get("via"),
+                                                     sev.get("method"), sev.get("host"), sev.get("path")),
                 ledger=_CFG["error_ledger"])
     except Exception:
         pass
