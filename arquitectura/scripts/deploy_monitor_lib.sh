@@ -43,6 +43,7 @@ herramientas.py
 escaneo_seguridad.py
 vigilancia_gvisor.py
 observador_audit.py
+observador_px.py
 sesiones.py
 tareas.py
 "
