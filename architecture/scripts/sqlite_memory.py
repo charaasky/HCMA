@@ -297,6 +297,17 @@ class HCMAMemoriaSQLite:
         WHEN NEW.key LIKE 'resp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
             SELECT RAISE(ABORT, 'resp fact cannot become verified/authority');
         END;
+        -- Defense in depth (dictamen Fable M0): un dato ingerido de un MCP (`fuente mcp:*`) es
+        -- OBSERVADO de un tercero: jamás puede ser verified ni authority. Lo unverified de un
+        -- canal externo nunca se auto-promociona (la promoción es humana/mecánica, vía otro hecho).
+        CREATE TRIGGER IF NOT EXISTS facts_mcp_claimed_bi BEFORE INSERT ON facts
+        WHEN NEW.fuente LIKE 'mcp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'mcp fact must stay observed (verified=0, authority=0)');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_mcp_claimed_bu BEFORE UPDATE OF verified, authority ON facts
+        WHEN NEW.fuente LIKE 'mcp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'mcp fact cannot become verified/authority');
+        END;
         """)
         # Backfill idempotente del índice de claims (para DBs ya existentes).
         c.execute("INSERT INTO facts_fts_claimed(rowid, key, texto) "
@@ -628,6 +639,33 @@ class HCMAMemoriaSQLite:
                     meta["conflicts_with"] = cur["version"]
                 # P0-derecho-al-olvido: un claim PUEDE tener lineage (p.ej. derivado de un PDF
                 # ingerido). Lo guardamos para que el borrado por herencia alcance el árbol completo.
+                version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
+                c.execute(
+                    "INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "
+                    "VALUES(?,?,?,?,0,0,0,?,?,?)",
+                    (version, key, _enc(value), unit, fuente, _enc(meta), _enc(derived_from)))
+                for dk, dv in derived_from.items():
+                    c.execute("INSERT INTO lineage(child_version,dep_key,dep_version) VALUES(?,?,?)",
+                              (version, dk, dv))
+                self._log(version, key, value, unit, False, fuente,
+                          derived_from=derived_from, authority=0, meta=meta, session_id=session_id)
+                c.execute("COMMIT")
+                self._anclar()
+                return version
+            if fuente.startswith("mcp:"):
+                # Observado (Fable M0): datos de un tercero (MCP) entran 0/0, tier 'observed'.
+                # Idempotente por CONTENIDO: re-ingesta igual no crea fila; distinta versiona (la
+                # 0/0 previa -> stale). Nunca pisa un verified (authority no se toca acá).
+                row = c.execute(
+                    "SELECT version, value, unit FROM facts WHERE key=? AND stale=0 "
+                    "ORDER BY version DESC LIMIT 1", (key,)).fetchone()
+                if row is not None and _dec(row["value"]) == value and row["unit"] == unit:
+                    c.execute("ROLLBACK")
+                    return row["version"]
+                c.execute("UPDATE facts SET stale=1 WHERE key=? AND verified=0 AND authority=0 AND stale=0",
+                          (key,))
+                meta = dict(meta or {})
+                meta["tipo"] = "observed"
                 version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
                 c.execute(
                     "INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "
@@ -1743,7 +1781,7 @@ class HCMAMemoriaSQLite:
                 "SELECT f.key, f.value, f.unit, f.fuente, f.version, f.meta, bm25(facts_fts_claimed) AS r "
                 "FROM facts_fts_claimed JOIN facts f ON f.version = facts_fts_claimed.rowid "
                 "WHERE facts_fts_claimed MATCH ? AND f.verified=0 AND f.authority=0 AND f.stale=0 "
-                "AND f.key NOT LIKE 'resp:%' AND f.key NOT LIKE 'chunk:%' ORDER BY r LIMIT ?",
+                "AND f.fuente LIKE 'chat:%' ORDER BY r LIMIT ?",
                 (q, top_k)).fetchall()
         except Exception:
             return []
