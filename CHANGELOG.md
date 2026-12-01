@@ -6,6 +6,36 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Revisión de seguridad — hallazgos 8/16/17/10/11 (2026-12-01)
+
+Tercera y cuarta tanda: criterio único de IP de egreso e integridad del store.
+
+- **Corrección (#8, #17, #16)** `ip_global_v4.py` (nuevo) es la **fuente única** del criterio
+  "IPv4 unicast global público" (`is_global` − exclusiones). Antes divergían tres criterios: el
+  set `GLOBAL_V4` hardcodeado de los firewall nft (colapso de /8 con **huecos** que dejaba pasar
+  `169.254/16` link-local/metadata y `172.16/12` RFC1918, y **sobrebloqueo** de parte de
+  `100.x/192.x/198.x`) y `llm_gateway._is_public_ip` (dejaba pasar `100.64/10` CGNAT = metadata
+  Alibaba/Tailscale). Ahora `hcma_proxy._ip_permitida` y `llm_gateway._is_public_ip` delegan a
+  `ip_global_v4`, y los dos firewall nft **generan** el set en `apply` (no hardcodean). El http
+  "local" del gateway ya no retorna True sin validar IP (exige loopback/RFC1918, no metadata):
+  cierra `http://metadata.google.internal/` y `https://100.100.100.200/`.
+- **Corrección (#10)** `consumir_autorizacion_atomica` **ya no muta** `facts.value` (`usada`). La
+  mutación divergía del evento write y `verify()` daba falso `fact_payload_divergente` tras cada
+  consumo legítimo. "Consumido" se deriva del nonce; el predicado de sesión se conserva como SELECT
+  en la misma transacción.
+- **Corrección (#11)** `verify()` **reconcilia `nonces_consumidos` contra la cadena append-only**:
+  borrar un nonce de la tabla revertible (replay) se detecta como `nonce_sin_registro`.
+
+**Verificado por ejecución**: `test_ip_global_v4.py` (predicado==generador en 100k muestras, huecos
+cerrados), `test_ssrf_gateway.py`, `test_gateway_egreso.py`, `test_hcma_proxy.py`,
+`test_verify_integridad.py` (consumo legítimo no diverge + nonce borrado detectado),
+`test_gobernanza_accion.py` 27 PASS, `suite_adversarial.py` 0/8 ataques. Los firewall pasan `sh -n`.
+
+**Por lectura (no probado)**: el `apply` real de nft (requiere root/nft); el deploy de
+`ip_global_v4.py` en los dos libs.
+
+---
+
 ## Revisión de seguridad — hallazgos 19/20/21 (2026-12-01)
 
 Segunda tanda: independencia del quórum y contención (orden sugerido por la revisión).
