@@ -80,7 +80,9 @@ GOBERNANZA_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  # servers y tools; el agente NO administra el catálogo (solo pedir_egreso).
                  "descubrir_mcp_server", "pinear_mcp_server", "revocar_mcp_server",
                  "registrar_mcp_tool", "pinear_mcp_tool", "revocar_mcp_tool",
-                 "marcar_deriva_mcp_tool", "listar_mcp"}
+                 "marcar_deriva_mcp_tool", "listar_mcp",
+                 # ingesta MCP (M2): manifiesto firmado, solo HUMANO, solo gobernanza
+                 "ingestar_mcp"}
 
 
 # (revision de seguridad, CRITICO) allowlist POSITIVA del socket de AGENTE. Antes SOLO se filtraba

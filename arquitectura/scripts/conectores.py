@@ -464,6 +464,7 @@ RIESGO_POR_CONECTOR = {
     # decided by the monitor against allowlist+template+budget, never the agent.
     "http": 1,        # GET/HEAD egress: requires authorization; template to 0 is decided by the monitor
     "mcp": 1,         # MCP egress over pinned tools: requires authorization
+    "mcp_ingesta": 1,  # ingesta MCP (manifiesto firmado): SIEMPRE autorización humana
     # a future install/network tool would go at risk 2
 }
 

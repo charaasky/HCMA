@@ -58,6 +58,30 @@ def _resolver_que_falla(host, port):
     raise _NoRed("no debería llegar a la red")
 
 
+OUT_SCHEMA = {"type": "object", "properties": {"resultados": {"type": "array"}}}
+ARGS_R = {"q": "hola"}
+HS_R = MC.hash_receta("search_docs", "busca docs", SCHEMA, OUT_SCHEMA)
+
+
+def _cfg_receta():
+    return MD._compilar_config({
+        "servers": {"proveedor-docs": {"host": "mcp.example.com", "port": 443,
+                                       "path": "/mcp", "auth": "bearer"}},
+        "tools": {"proveedor-docs": {"search_docs": {"hash_schema": HS,
+                                                     "input_schema": SCHEMA,
+                                                     "descripcion": "busca docs", "riesgo": 1}}},
+        "recetas": {"proveedor-docs": {"search_docs": {"hash_schema": HS_R,
+                                                       "args": ARGS_R,
+                                                       "input_schema": SCHEMA,
+                                                       "output_schema": OUT_SCHEMA}}},
+    })
+
+
+def _receta(hs=HS_R, args=None):
+    return {"server_id": "proveedor-docs", "tool": "search_docs",
+            "hash_schema": hs, "args": args if args is not None else ARGS_R}
+
+
 def test_config():
     check("config válida compila", MD._compilar_config({
         "servers": {"a": {"host": "mcp.a.com", "port": 443, "path": "/mcp", "auth": "none"}},
@@ -155,6 +179,75 @@ def test_tools_call_ok_y_ledger():
     check("ledger registra hash_accion/nonce/epoca", ledger == {"hash_accion": "ha1", "nonce": "n1", "epoca": 3})
 
 
+def test_config_recetas():
+    check("config con recetas válida compila", "recetas" in _cfg_receta())
+    for nombre, mal in [
+        ("receta hash inválido", {"servers": {"a": {"host": "x.com"}}, "tools": {"a": {}},
+                                   "recetas": {"a": {"t": {"hash_schema": "sha256:zz", "args": {}}}}}),
+        ("receta args no-dict", {"servers": {"a": {"host": "x.com"}}, "tools": {"a": {}},
+                                  "recetas": {"a": {"t": {"hash_schema": HS_R, "args": "x"}}}}),
+        ("receta sin server", {"servers": {"a": {"host": "x.com"}}, "tools": {"a": {}},
+                               "recetas": {"b": {"t": {"hash_schema": HS_R, "args": {}}}}}),
+    ]:
+        try:
+            MD._compilar_config(mal)
+            check("rechaza config receta inválida: %s" % nombre, False)
+        except ValueError:
+            check("rechaza config receta inválida: %s" % nombre, True)
+
+
+def test_ingest_ok_y_ledger():
+    cfg = _cfg_receta()
+    llamadas = []
+    ledger = {}
+
+    def fake_post(server, payload, session_id=None, resolver=None, ssl_context=None):
+        llamadas.append(payload.get("method"))
+        if payload.get("method") == "initialize":
+            return 200, {"Mcp-Session-Id": "sess-1"}, b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"x"}}'
+        if payload.get("method") == "tools/call":
+            return 200, {}, b'{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}'
+        return 500, {}, b'{}'
+
+    def fake_ledger(nonce, epoca, hash_accion):
+        ledger.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+
+    orig_post, orig_ledger = MD._post_jsonrpc, MD._registrar_ledger_ingesta
+    MD._post_jsonrpc, MD._registrar_ledger_ingesta = fake_post, fake_ledger
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta()],
+                               "nonce": "n1", "epoca": 3, "hash_accion": "ha1"},
+                              cfg=cfg, audit_path=os.path.join(d, "audit.jsonl"))
+    finally:
+        MD._post_jsonrpc, MD._registrar_ledger_ingesta = orig_post, orig_ledger
+
+    check("ingest ok", r.get("ok") is True)
+    check("ingest flujo initialize->tools/call por receta", llamadas == ["initialize", "tools/call"])
+    check("ingest devuelve snapshot content-addressed", r["resultados"][0]["sha256_result"]
+          == hashlib.sha256(b'{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}').hexdigest())
+    check("ingest ledger tool_id implícito (hash_accion del manifiesto)",
+          ledger == {"nonce": "n1", "epoca": 3, "hash_accion": "ha1"})
+
+
+def test_ingest_deriva_y_args_bloqueados():
+    cfg = _cfg_receta()
+    with tempfile.TemporaryDirectory() as d:
+        audit = os.path.join(d, "audit.jsonl")
+        # deriva (hash distinto) => bloqueado SIN red
+        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta(hs="sha256:" + "f" * 64)]},
+                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+        check("ingest deriva hash => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
+        # args distintas al pineado => bloqueado
+        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta(args={"q": "OTRA"})]},
+                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+        check("ingest args difieren => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
+        # receta no pineada => bloqueado
+        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta() and dict(_receta(), tool="otra")]},
+                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+        check("ingest receta no pineada => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
+
+
 def test_parse_jsonrpc():
     ok, err = MD._jsonrpc_result(MD._parse_jsonrpc(b'{"jsonrpc":"2.0","id":1,"result":{"a":1}}'))
     check("parse json result", ok == {"a": 1} and err is None)
@@ -170,6 +263,9 @@ if __name__ == "__main__":
     test_config()
     test_decision_no_red()
     test_tools_call_ok_y_ledger()
+    test_config_recetas()
+    test_ingest_ok_y_ledger()
+    test_ingest_deriva_y_args_bloqueados()
     test_parse_jsonrpc()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
