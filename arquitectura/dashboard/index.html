@@ -2625,10 +2625,15 @@ const isAdmin = () => !!ME && ME.role === 'admin';
 
 function line(id, labels, data, color){
   const el=$(id); if(!el) return;
-  if(charts[id]) charts[id].destroy();
+  if(charts[id]){
+    charts[id].data.labels = labels;
+    charts[id].data.datasets[0].data = data;
+    charts[id].update('none');
+    return;
+  }
   charts[id] = new Chart(el, { type:'line',
     data:{labels, datasets:[{data, borderColor:color, backgroundColor:color+'22', fill:true, tension:.25, pointRadius:0}]},
-    options:{plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#8b93a5',maxTicksLimit:8}},
+    options:{animation:false, plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#8b93a5',maxTicksLimit:8}},
       y:{ticks:{color:'#8b93a5'}}}}});
 }
 function multiLine(id, labels, series){
@@ -2639,22 +2644,29 @@ function multiLine(id, labels, series){
     fill:false, tension:.25, pointRadius:0
   }));
   if(charts[id]){
+    const cur = charts[id].data.datasets;
+    datasets.forEach((ds, i) => { if(cur[i]) cur[i].data = ds.data; else cur.push(ds); });
+    cur.length = datasets.length;
     charts[id].data.labels = labels;
-    charts[id].data.datasets = datasets;
     charts[id].update('none');
     return;
   }
   charts[id] = new Chart(el, { type:'line',
     data:{labels, datasets},
-    options:{plugins:{legend:{display:true, labels:{color:'#8b93a5'}}},
+    options:{animation:false, maintainAspectRatio:false, plugins:{legend:{display:true, labels:{color:'#8b93a5'}}},
       scales:{x:{ticks:{color:'#8b93a5',maxTicksLimit:8}}, y:{ticks:{color:'#8b93a5'}}}}});
 }
-function bar(id, labels, data, color){ 
+function bar(id, labels, data, color){
   const el=$(id); if(!el) return;
-  if(charts[id]) charts[id].destroy();
+  if(charts[id]){
+    charts[id].data.labels = labels;
+    charts[id].data.datasets[0].data = data;
+    charts[id].update('none');
+    return;
+  }
   charts[id] = new Chart(el, { type:'bar',
     data:{labels, datasets:[{data, backgroundColor:color, borderRadius:4}]},
-    options:{plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#8b93a5'}},
+    options:{animation:false, plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#8b93a5'}},
       y:{ticks:{color:'#8b93a5'}}}}});
 }
 
@@ -3567,6 +3579,7 @@ async function loadSistema(){
   try {
     const r = await fetch('/api/sistema').then(x=>x.json());
     const s = r['serie_'+SIS_VENTANA] || [];
+    if(!s.length) return;                    // sin datos: no blanquear el gráfico
     const labels = s.map(p=>{
       const d = new Date((p.t||0)*1000).toISOString();
       if(SIS_VENTANA==='1s') return d.slice(14,19);
@@ -3644,13 +3657,7 @@ async function loadEvasion(){
 async function loadLatency(){
   const r = await fetch('/api/latency').then(x=>x.json());
   const l = r.latency || {};
-  $('c_lat') && (function(){
-    if(charts['c_lat']) charts['c_lat'].destroy();
-    charts['c_lat'] = new Chart($('c_lat'), { type:'bar',
-      data:{labels:['avg','p50','p95','p99','max'],
-        datasets:[{data:[l.avg_ms,l.p50,l.p95,l.p99,l.max_ms], backgroundColor:'#e0a83c', borderRadius:4}]},
-      options:{plugins:{legend:{display:false}}, scales:{y:{ticks:{color:'#8b93a5'}}}}});
-  })();
+  bar('c_lat', ['avg','p50','p95','p99','max'], [l.avg_ms,l.p50,l.p95,l.p99,l.max_ms], '#e0a83c');
   const slowRows = (r.slowest||[]).map(s=>({ ts:s.ts, modelo:s.model, tipo:s.type,
     latencia_ms:s.latency_ms, prompt_tokens:s.prompt_tokens, completion_tokens:s.completion_tokens, cost_usd:s.cost_usd }));
   mountTable('slow_wrap', TABLES.slow, slowRows);
