@@ -12,6 +12,7 @@ Exit 0 = OK, 1 = FAIL.
 """
 import os
 import sys
+import json
 
 DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
 if DEP not in sys.path and os.path.isdir(DEP):
@@ -50,7 +51,11 @@ def test_render_dominio_destacado_y_query():
     """El render destaca el dominio registrable y muestra la query completa."""
     txt = RF.render_intent(HTTP)
     check("destaca dominio registrable", "DOMINIO REGISTRABLE" in txt)
-    check("muestra el host", "example.org" in txt)
+    try:
+        obj = json.loads(txt)
+        check("muestra el host", obj.get("host") == "example.org")
+    except Exception:
+        check("muestra el host", False, "render_intent no devolvió JSON parseable")
     check("muestra query completa (valor)", "hola mundo" in txt)
     check("muestra tipo/max de query", "string, máx 256" in txt)
 
