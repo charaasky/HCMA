@@ -74,3 +74,11 @@ tail -f /var/lib/px-motor/alerts.jsonl        # ESCAPE_* alerts
 px-motor makes escapes **observable and attributable** (and terminable in `kill`). It does **not**
 prove the microVM is inescapable: no software boundary is. The honest statement is "hardware
 boundary + host-side escape detection", not "100%".
+
+Límites concretos (revisión de seguridad, hallazgo 24; el código vive en motor-go, otro repo):
+
+- La allowlist `PXMOTOR_ALLOW=python3` compara por **nombre**, no por ruta+hash: un binario
+  copiado como `python3` en un path distinto pasaría. Si el sujeto se puede escribir, esto es un
+  bypass; el cgroup read-only + UID no-root lo acotan, no lo eliminan.
+- El sondeo del cgroup es de **2 segundos**: un proceso que vive menos de ese lapso puede no ser
+  observado.
