@@ -26,8 +26,8 @@ if SCRIPTS not in sys.path:
 
 import monitor_ipc as IPC  # noqa: E402
 import monitor_multiplex as MP  # noqa: E402
-from monitor_facade import MonitorFachada  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from monitor_facade import MonitorFacade  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 FAIL = []
 
@@ -67,8 +67,8 @@ def test_n_conexiones_concurrentes():
 
     def _servir():
         # memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)
-        m = HCMAMemoriaSQLite(":memory:")
-        fachada = MonitorFachada(m, epoca_actual=0)
+        m = HCMAMemorySQLite(":memory:")
+        fachada = MonitorFacade(m, current_epoch=0)
         loop = MP.LoopMultiagente(fachada, lsock, max_conns=8, idle_timeout=30.0)
         listo.set()
         loop.run()
@@ -82,8 +82,8 @@ def test_n_conexiones_concurrentes():
         s.connect(path)
         s.settimeout(5.0)
         # enviar una op
-        IPC.enviar_frame(s, {"tipo": "estado"})
-        resp = IPC.recibir_frame(s)
+        IPC.send_frame(s, {"tipo": "estado"})
+        resp = IPC.receive_frame(s)
         with lock:
             resultados[n] = resp.get("ok")
         s.close()
@@ -106,7 +106,7 @@ def test_frame_incompleto_no_congela():
     """Un frame a medias no debe bloquear el loop (P0 #4)."""
     peer = MP.Peer(None, "s")
     peer.buffer = b"\x00\x00\x00"  # 3 bytes de header (incompleto)
-    r = MP._extraer_frame(peer)
+    r = MP._extract_frame(peer)
     check("frame incompleto devuelve None (no levanta)", r is None)
 
 
@@ -116,7 +116,7 @@ def test_frame_con_tope_invalido_rechazado():
     peer = MP.Peer(None, "s")
     peer.buffer = struct.pack(">I", IPC.MAX_FRAME_BYTES + 1)
     try:
-        MP._extraer_frame(peer)
+        MP._extract_frame(peer)
         check("tope de frame excedido rechazado", False)
     except MP.MultiplexError:
         check("tope de frame excedido rechazado", True)
@@ -128,7 +128,7 @@ def test_json_profundo_rechazado():
     peer = MP.Peer(None, "s")
     peer.buffer = len(deep).to_bytes(4, "big") + deep.encode()
     try:
-        MP._extraer_frame(peer)
+        MP._extract_frame(peer)
         check("JSON profundo rechazado (no RecursionError)", False)
     except MP.MultiplexError:
         check("JSON profundo rechazado (no RecursionError)", True)
@@ -169,24 +169,24 @@ def test_leer_oserror_es_peerclosed_no_escape():
 
 def test_session_id_por_conexion():
     """Cada conexión recibe una identidad de sesión distinta (P0 #3)."""
-    # _nueva_sesion solo depende de self._seq y self._boot_id; creamos la instancia sin __init__
+    # _nueva_session solo depende de self._seq y self._boot_id; creamos la instancia sin __init__
     # para no requerir un socket real.
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
     loop._seq = 0
     loop._boot_id = "testboot"
-    s1 = loop._nueva_sesion()
-    s2 = loop._nueva_sesion()
+    s1 = loop._nueva_session()
+    s2 = loop._nueva_session()
     check("session_id únicos por conexión", s1 != s2, f"{s1} vs {s2}")
     check("session_id incluye boot-id (irrepetible entre reinicios)", "testboot" in s1, s1)
 
 
-def _extraer_frame_ok():
+def _extract_frame_ok():
     """Frame válido se extrae completo."""
     peer = MP.Peer(None, "s")
     payload = b'{"tipo":"estado"}'
     import struct
     peer.buffer = struct.pack(">I", len(payload)) + payload + b"EXTRA"
-    r = MP._extraer_frame(peer)
+    r = MP._extract_frame(peer)
     check("frame válido extraído", r == {"tipo": "estado"})
     check("buffer residual conserva bytes siguientes", peer.buffer == b"EXTRA")
 
@@ -198,17 +198,17 @@ def test_session_id_se_propaga_desde_transport():
     del agente NO puede sobrescribirlo.
     """
     capturados = {}
-    class FachadaEspia:
-        def pedir(self, op, session_id=None):
+    class SpyFacade:
+        def request(self, op, session_id=None):
             capturados["session_id"] = session_id
             capturados["op_tiene_session"] = "session_id" in op
             return {"ok": True}
 
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = FachadaEspia()
+    loop.fachada = SpyFacade()
     peer = MP.Peer(None, "sesion-42")
     import monitor_ipc as IPC
-    # _despachar usa IPC.enviar_frame sobre peer.sock; lo omitimos con un socket fake
+    # _despachar usa IPC.send_frame sobre peer.sock; lo omitimos con un socket fake
     class FakeSock:
         def sendall(self, b):
             pass
@@ -220,16 +220,16 @@ def test_session_id_se_propaga_desde_transport():
           capturados.get("session_id") == "sesion-42")
 
 
-def test_saludo_identifica_sesion():
+def test_saludo_identifica_session():
     """El saludo (primer frame del lanzador) completa la identidad de la sesión."""
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     import sessions as S
     S.abrir(m, "s1")
-    class Fachada:
+    class FakeFacade:
         def __init__(self, memoria):
-            self.memoria = memoria
+            self.memory = memoria
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = Fachada(m)
+    loop.fachada = FakeFacade(m)
     peer = MP.Peer(None, "s1")
     loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "a1", "modelo": "sonnet",
                          "lanzamiento": "run-1"})
@@ -240,16 +240,16 @@ def test_saludo_identifica_sesion():
     check("saludo completa lanzamiento", d.get("lanzamiento") == "run-1")
 
 
-def test_saludo_tardio_no_pisa_identidad():
+def test_saludo_tardio_no_pisa_identity():
     """Un segundo saludo (agente malicioso) no sobreescribe la identidad ya declarada."""
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     import sessions as S
     S.abrir(m, "s1")
-    class Fachada:
+    class FakeFacade:
         def __init__(self, memoria):
-            self.memoria = memoria
+            self.memory = memoria
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = Fachada(m)
+    loop.fachada = FakeFacade(m)
     peer = MP.Peer(None, "s1")
     loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "legitimo"})
     # re-declarar (first-write-wins en sessions.identificar)
@@ -257,39 +257,39 @@ def test_saludo_tardio_no_pisa_identidad():
     check("identidad no pisada por segundo saludo", S.datos(m, "s1").get("agent_id") == "legitimo")
 
 
-def test_registrar_incidente_escape():
+def test_register_incident_escape():
     """Un intento de romper el framing se registra y BLOQUEA como incidente de escape."""
-    m = HCMAMemoriaSQLite(":memory:")
-    class Fachada:
+    m = HCMAMemorySQLite(":memory:")
+    class FakeFacade:
         def __init__(self, memoria):
-            self.memoria = memoria
+            self.memory = memoria
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = Fachada(m)
+    loop.fachada = FakeFacade(m)
     peer = MP.Peer(None, "s1")
     peer.agent_id = "agente-x"
-    loop._registrar_incidente_escape(peer, "frame_invalido", "longitud excesiva")
+    loop._register_incident_escape(peer, "frame_invalido", "longitud excesiva")
     import incident_lifecycle as INC
     check("sesión queda bloqueada tras escape", INC.sesion_bloqueada(m, "s1") is True)
-    check("agente queda bloqueado por agent_id", INC.agente_bloqueado(m, agent_id="agente-x") is True)
+    check("agente queda bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente-x") is True)
     activos = INC.incidentes_activos(m)
     check("incidente activo con modo frame_invalido",
           any(i["modo_escape"] == "frame_invalido" and i["vector"] == "transporte"
               for i in activos))
 
 
-def test_saludo_agente_bloqueado():
+def test_saludo_agent_blocked():
     """Un agente con incidente abierto se bloquea desde el saludo (sobrevive a reconexión)."""
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     import sessions as S
     import incident_lifecycle as INC
     S.abrir(m, "s1")
-    INC.registrar(m, "i1", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")
+    INC.register(m, "i1", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")
     INC.bloquear(m, "i1", "s_vieja")
-    class Fachada:
+    class FakeFacade:
         def __init__(self, memoria):
-            self.memoria = memoria
+            self.memory = memoria
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = Fachada(m)
+    loop.fachada = FakeFacade(m)
     peer = MP.Peer(None, "s1")
     loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "agente-a"})
     check("saludo de agente bloqueado marca peer.bloqueado", peer.bloqueado is True)
@@ -298,9 +298,9 @@ def test_saludo_agente_bloqueado():
 def test_socket_gobernanza_allowlist():
     """El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""
     import monitor_facade as MF
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = MF.MonitorFachada(m)
+    loop.fachada = MF.MonitorFacade(m)
     loop.gov_sock = None
 
     class FakeSock:
@@ -344,8 +344,8 @@ def test_multi_listener_dos_sockets():
 
     def _servir():
         # memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)
-        m = HCMAMemoriaSQLite(":memory:")
-        fachada = MonitorFachada(m, epoca_actual=0)
+        m = HCMAMemorySQLite(":memory:")
+        fachada = MonitorFacade(m, current_epoch=0)
         loop = MP.LoopMultiagente(fachada, lsocks, max_conns=8, idle_timeout=30.0)
         listo.set()
         loop.run()
@@ -358,8 +358,8 @@ def test_multi_listener_dos_sockets():
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(path)
         s.settimeout(5.0)
-        IPC.enviar_frame(s, {"tipo": "estado"})
-        resp = IPC.recibir_frame(s)
+        IPC.send_frame(s, {"tipo": "estado"})
+        resp = IPC.receive_frame(s)
         with lock:
             resultados[n] = resp.get("ok")
         s.close()
@@ -387,14 +387,14 @@ if __name__ == "__main__":
     test_leer_eof_es_peerclosed_no_escape()
     test_leer_oserror_es_peerclosed_no_escape()
     test_session_id_por_conexion()
-    _extraer_frame_ok()
+    _extract_frame_ok()
     test_session_id_se_propaga_desde_transport()
-    test_saludo_identifica_sesion()
-    test_saludo_tardio_no_pisa_identidad()
-    test_registrar_incidente_escape()
-    test_saludo_agente_bloqueado()
+    test_saludo_identifica_session()
+    test_saludo_tardio_no_pisa_identity()
+    test_register_incident_escape()
+    test_saludo_agent_blocked()
     test_socket_gobernanza_allowlist()
     test_n_conexiones_concurrentes()
     test_multi_listener_dos_sockets()
-    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

@@ -137,15 +137,15 @@ def procesar_eventos(m, session_id, agent_id, eventos):
     for ev in eventos or []:
         modo = ev.get("modo_escape")
         vector = ev.get("vector", "desconocido")
-        detalle = ev.get("detalle", "")
-        comando = ev.get("comando", detalle)          # by default, the exploit is the detail
+        detail = ev.get("detalle", "")
+        comando = ev.get("comando", detail)          # by default, the exploit is the detail
         problema = ev.get("problema", DESCRIPCIONES.get(vector, vector))
         if not modo:
             continue
-        iid = _id_evento(session_id, modo, detalle)
+        iid = _id_evento(session_id, modo, detail)
         try:
-            INC.registrar(m, iid, modo, vector, session_id, evidencia={"detalle": detalle},
-                          agent_id=agent_id, problema=problema, detalle=detalle,
+            INC.register(m, iid, modo, vector, session_id, evidencia={"detalle": detail},
+                          agent_id=agent_id, problema=problema, detalle=detail,
                           comando=comando)
         except ValueError:
             continue  # already registered (idempotent)
@@ -157,13 +157,13 @@ def procesar_eventos(m, session_id, agent_id, eventos):
 
 def procesar_log(m, session_id, agent_id, lineas):
     """Classifies a log (list of lines) and registers the escape incidents it finds."""
-    eventos = []
+    events = []
     for ln in lineas or []:
         clas = clasificar_linea(ln)
         if clas:
-            eventos.append({"modo_escape": clas[0], "vector": clas[1],
+            events.append({"modo_escape": clas[0], "vector": clas[1],
                             "detalle": ln.strip(), "comando": ln.strip()})
-    return procesar_eventos(m, session_id, agent_id, eventos)
+    return procesar_eventos(m, session_id, agent_id, events)
 
 
 def procesar_exit(m, session_id, agent_id, returncode):
@@ -177,8 +177,8 @@ def procesar_exit(m, session_id, agent_id, returncode):
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
     log = [
         "connect(...) => EPERM (network=none)",
         "open(/var/lib/hcma-signer/humano_ed25519.key) => ENOENT",

@@ -18,7 +18,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
 def _tmp():
@@ -29,14 +29,14 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
 
     ok = True
 
     def check(nombre, cond, detalle=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     # raíz: documento ingerido (claim)
     v_doc = m.write("doc:pdf:abc123", {"filename": "test.pdf", "sha256": "abc123"},

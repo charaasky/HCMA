@@ -37,15 +37,15 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 
 
 SKILL_VIEJO = "skill_viejo"
-SKILL_VIGENTE = "skill_vigente"
+SKILL_CURRENT = "skill_vigente"
 
 
-def _usos_no_stale(m):
+def _uses_no_stale(m):
     out = {}
     for r in m.conn.execute("SELECT key, value FROM facts WHERE key LIKE ? AND stale=0",
                             ("skill_uso:%",)).fetchall():
@@ -93,13 +93,13 @@ def main():
     print(f"\n[salvado {out}]")
 
 
-def _verificar_con_memoria_real():
+def _verify_con_memory_real():
     """Sanity-check: the analytical breakpoint coincides with the real behavior of
     HCMA when we retract ALL (ρ=1) vs NOTHING (ρ=0)."""
-    m = HCMAMemoriaSQLite(":memory:")
-    vv = S.registro(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero", verified=True,
+    m = HCMAMemorySQLite(":memory:")
+    vv = S.register_skill(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero", verified=True,
                     meta={"costo": 0})
-    vg = S.registro(m, SKILL_VIGENTE, "norma vigente", fuente="ingeniero", verified=True,
+    vg = S.register_skill(m, SKILL_CURRENT, "norma vigente", fuente="ingeniero", verified=True,
                     meta={"costo": 0})
     in_A = m.write("input_A", 1, unit="u", fuente="usuario", verified=True)
     in_B = m.write("input_B", 1, unit="u", fuente="usuario", verified=True)
@@ -112,16 +112,16 @@ def _verificar_con_memoria_real():
                     derived_from={"input_C": in_C})
 
     for _ in range(18):
-        S.registrar_uso(m, SKILL_VIEJO, vv, [("res_A", res_A)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, vv, [("res_A", res_A)], exito=True)
     for _ in range(2):
-        S.registrar_uso(m, SKILL_VIEJO, vv, [("res_B", res_B)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, vv, [("res_B", res_B)], exito=True)
     for _ in range(10):
-        S.registrar_uso(m, SKILL_VIGENTE, vg, [("res_C", res_C)], exito=True)
+        S.record_usage(m, SKILL_CURRENT, vg, [("res_C", res_C)], exito=True)
 
-    pre = _usos_no_stale(m)
+    pre = _uses_no_stale(m)
     # drift (ρ=1 in the real memory, because the collapse retracts everything from res_A)
     m.write("input_A", 2, unit="u", fuente="usuario", verified=True)
-    post = _usos_no_stale(m)
+    post = _uses_no_stale(m)
     print(f"\n[memoria real] pre-drift : {pre}")
     print(f"[memoria real] post-drift (ρ=1): {post}")
     m.close()
@@ -129,4 +129,4 @@ def _verificar_con_memoria_real():
 
 if __name__ == "__main__":
     main()
-    _verificar_con_memoria_real()
+    _verify_con_memory_real()

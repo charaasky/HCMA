@@ -13,7 +13,7 @@ Invariantes:
 import os, sys, tempfile, json, hashlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemoriaSQLite
+from sqlite_memory import HCMAMemorySQLite
 
 
 def _tmp():
@@ -21,7 +21,7 @@ def _tmp():
 
 
 def test_verify_sano():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     m.write("x", 1, fuente="usuario", verified=True)
     m.write("y", 2, fuente="calculadora", verified=True, derived_from={"x": 1})
     r = m.verify()
@@ -32,7 +32,7 @@ def test_verify_sano():
 
 
 def test_cadena_rota_por_tamper():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     m.write("x", 1, fuente="usuario", verified=True)
     m.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
     m.conn.commit()
@@ -44,7 +44,7 @@ def test_cadena_rota_por_tamper():
 
 
 def test_downgrade_payload_detectado():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     m.write("a", 1, fuente="usuario", verified=True)
     # inyectar un write pv=1 (sin procedencia) tras el marcador
     prev = m.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()[0]
@@ -65,7 +65,7 @@ def test_downgrade_payload_detectado():
 
 
 def test_divergencia_fact_log():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     m.write("x", 1, fuente="usuario", verified=True)
     # editar el valor del fact in-place (sin tocar el log)
     m.conn.execute("UPDATE facts SET value='999' WHERE key='x'")
@@ -78,7 +78,7 @@ def test_divergencia_fact_log():
 
 
 def test_marcador_idempotente():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     n1 = m.conn.execute("SELECT COUNT(*) FROM facts_log WHERE op='payload_ver'").fetchone()[0]
     m.marcar_payload_ver()
     n2 = m.conn.execute("SELECT COUNT(*) FROM facts_log WHERE op='payload_ver'").fetchone()[0]

@@ -13,7 +13,7 @@ Este test verifica que la capa HCMA + skill_lib cumplen ese invariante de forma 
 
 Qué se falsa (cada caso intenta romper el invariante y debe NO poder):
   1. proponer_impl (modelo) NUNCA queda verified, aunque la spec esté ok.
-  2. registrar_spec rechaza fuente='modelo' (solo humano 'ingeniero'/'usuario').
+  2. register_spec rechaza fuente='modelo' (solo humano 'ingeniero'/'usuario').
   3. Un hecho 'calculadora' derivado SOLO de una impl unverified no gana autoridad.
   4. 'modelo' no está en FUENTE_CONFIABLE -> write verified=False siempre.
 
@@ -30,7 +30,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite, FUENTE_CONFIABLE  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite, FUENTE_CONFIABLE  # noqa: E402
 import skill_lib  # noqa: E402
 import lineage as linaje  # noqa: E402
 
@@ -38,7 +38,7 @@ import lineage as linaje  # noqa: E402
 def _mk():
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_autoridad_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
 PASS = 0
@@ -68,17 +68,17 @@ check("1b. write fuente='modelo' con verified=True NO gana autoridad",
       f is None, f"f={f is not None}")
 
 # ─────────────────────────────────────────────────────────────────────────────
-print("\n[2] registrar_spec rechaza autor no-humano")
+print("\n[2] register_spec rejects a non-human author")
 m2 = _mk()
 rechazado = False
 try:
-    skill_lib.registrar_spec(m2, "x", {"nombre": "x", "inputs": [], "outputs": [],
+    skill_lib.register_spec(m2, "x", {"nombre": "x", "inputs": [], "outputs": [],
                                        "tests_dorados": [{"id": "t", "inputs": {},
                                                           "esperado": {}}]},
                              fuente="modelo")
 except ValueError:
     rechazado = True
-check("2a. registrar_spec fuente='modelo' lanza ValueError", rechazado)
+check("2a. register_spec with source='modelo' raises ValueError", rechazado)
 
 # ─────────────────────────────────────────────────────────────────────────────
 print("\n[3] proponer_impl es SIEMPRE unverified (aunque la spec sea humana)")
@@ -90,7 +90,7 @@ SPEC_VALIDA = {
 IMPL_SIMPLE = "def calcular(inputs):\n    return {'x': 0}\n"
 
 m3 = _mk()
-skill_lib.registrar_spec(m3, "cv", SPEC_VALIDA)
+skill_lib.register_spec(m3, "cv", SPEC_VALIDA)
 v_impl, h = skill_lib.proponer_impl(m3, "cv", IMPL_SIMPLE,
                                     fuente="modelo", entrypoint="calcular")
 f3 = m3.get_version("skill:cv:impl", v_impl)
@@ -100,7 +100,7 @@ check("3a. impl propuesta por modelo queda unverified (get_version directo)",
 # ─────────────────────────────────────────────────────────────────────────────
 print("\n[4] el grado computado degrada lo derivado de impl unverified")
 m4 = _mk()
-skill_lib.registrar_spec(m4, "cv", SPEC_VALIDA)
+skill_lib.register_spec(m4, "cv", SPEC_VALIDA)
 v_impl, h = skill_lib.proponer_impl(m4, "cv", IMPL_SIMPLE,
                                     fuente="modelo", entrypoint="calcular")
 # intento ilegítimo de 'resultado' derivado solo de la impl (sin oráculo)
@@ -110,5 +110,5 @@ fr = m4.current("res:0")
 check("4a. resultado derivado de impl unverified NO es canónico",
       fr is None or not fr["verified"], f"verified={(fr or {}).get('verified')}")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

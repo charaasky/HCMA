@@ -22,7 +22,7 @@ import time
 import unicodedata
 
 # Size cap for a cacheable response (for storage, not correctness).
-MAX_RESPUESTA_BYTES = 16384  # 16 KB
+MAX_RESPONSE_BYTES = 16384  # 16 KB
 
 # Temporal deixis: turns that depend on "now" are not cached (they would age poorly).
 _DEIXIS = {
@@ -48,10 +48,6 @@ def normalize(text):
     s = "".join(c if c.isalnum() else " " for c in s)
     s = re.sub(r"\s+", " ", s)
     return s.strip()
-
-
-# Compatibility for callers using the previous public name.
-normalizar = normalize
 
 
 def _sin_acentos(s):
@@ -110,10 +106,6 @@ def lookup(usuario, norm_q, memoria, ctx_fp_actual, model_fp_actual):
             "modelo": meta.get("modelo"), "ts": meta.get("ts"), "meta": meta}
 
 
-# Compatibility for callers using the previous public name.
-buscar = lookup
-
-
 def _es_negativa(content):
     """Do not cache an 'I don't know'/'I don't have' (it would freeze a false negative). ES/EN heuristic."""
     t = content.strip().lower()
@@ -166,8 +158,8 @@ def elegible(body, resp, q):
         return False, "respuesta no terminada (%s)" % finish
     if not content.strip():
         return False, "respuesta vacía"
-    if len(content.encode("utf-8")) > MAX_RESPUESTA_BYTES:
-        return False, "respuesta excede %d bytes" % MAX_RESPUESTA_BYTES
+    if len(content.encode("utf-8")) > MAX_RESPONSE_BYTES:
+        return False, "respuesta excede %d bytes" % MAX_RESPONSE_BYTES
     if _es_negativa(content):
         return False, "respuesta negativa (no sé)"
     if _es_deixis(q):

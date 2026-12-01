@@ -61,7 +61,7 @@ def _grafo_ok():
 
 
 print("[1] grafo bien formado (potencia y señal separadas) -> ASUMIDA")
-ok, defs = TB.validar_grafo(_grafo_ok())
+ok, defs = TB.validate_graph(_grafo_ok())
 check("1a. valida ok", ok, str(defs))
 grado, falt = TB.grado_desde_bloques(_grafo_ok(), firmada=False)
 check("1b. grado derivado_bajo_supuesto", grado == "derivado_bajo_supuesto", grado)
@@ -72,7 +72,7 @@ grafo_mal = _grafo_ok()
 grafo_mal["nets"].append(
     {"id": "mezcla", "conexiones": [{"bloque": "bateria", "puerto": "V+"},
                                      {"bloque": "divisor", "puerto": "in"}]})
-ok2, defs2 = TB.validar_grafo(grafo_mal)
+ok2, defs2 = TB.validate_graph(grafo_mal)
 check("2a. mezcla potencia/señal rechazada", not ok2, str(defs2))
 check("2b. defecto menciona dominios incompatibles",
       any("incompatibles" in d for d in defs2), str(defs2))
@@ -84,24 +84,24 @@ check("3a. formula_suelta", grado3 == "formula_suelta", grado3)
 print("\n[4] puerto flotante (net de un solo puerto) rechazado")
 grafo_flot = _grafo_ok()
 grafo_flot["nets"].append({"id": "suelta", "conexiones": [{"bloque": "divisor", "puerto": "in"}]})
-ok4, _ = TB.validar_grafo(grafo_flot)
+ok4, _ = TB.validate_graph(grafo_flot)
 check("4a. net suelta rechazada", not ok4)
 
 print("\n[5] binding a bloque inexistente rechazado")
 grafo_bad_binding = _grafo_ok()
 grafo_bad_binding["bindings"].append({"variable": "x", "bloque": "no_existe"})
-ok5, defs5 = TB.validar_grafo(grafo_bad_binding)
+ok5, defs5 = TB.validate_graph(grafo_bad_binding)
 check("5a. binding inválido rechazado", not ok5, str(defs5))
 
 print("\n[6] el LLM (firmada=False) NUNCA produce DECLARADA")
-estado, _ = TB.estado_topologia_bloques(_grafo_ok(), firmada=False)
+estado, _ = TB.status_topology_blocks(_grafo_ok(), firmada=False)
 check("6a. estado ASUMIDA (no DECLARADA)", estado == T.ASUMIDA, estado)
 
 print("\n[7] firmada=True produce DECLARADA (grado conectado), solo con firma humana")
-estado7, _ = TB.estado_topologia_bloques(_grafo_ok(), firmada=True)
+estado7, _ = TB.status_topology_blocks(_grafo_ok(), firmada=True)
 check("7a. estado DECLARADA", estado7 == T.DECLARADA, estado7)
 grado7, _ = TB.grado_desde_bloques(_grafo_ok(), firmada=True)
 check("7b. grado conectado", grado7 == "conectado", grado7)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

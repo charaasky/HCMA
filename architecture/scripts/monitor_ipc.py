@@ -62,7 +62,7 @@ def _leer_exacto(sock, n):
     return b"".join(chunks)
 
 
-def enviar_frame(sock, obj):
+def send_frame(sock, obj):
     """Serializes and writes a frame (uint32 BE + JSON) over a socket."""
     payload = json.dumps(obj, ensure_ascii=False, allow_nan=False).encode("utf-8")
     if len(payload) > MAX_FRAME_BYTES:
@@ -74,7 +74,7 @@ def enviar_frame(sock, obj):
         raise FrameError("el peer cerró (sendall)")
 
 
-def recibir_frame(sock):
+def receive_frame(sock):
     """Reads a frame (uint32 BE + JSON) from a socket. FrameError on any invalidity."""
     try:
         header = _leer_exacto(sock, 4)
@@ -95,9 +95,9 @@ def recibir_frame(sock):
 # SERVER (monitor UID 103): request/response loop over an inherited socket.
 # ─────────────────────────────────────────────────────────────────────────────
 class ServidorMonitor:
-    """Receives `pedir(op)` frames over a socket and returns results over the same socket.
+    """Receives `request(op)` frames over a socket and returns results over the same socket.
 
-    Imports the facade (monitor_facade.MonitorFachada) that wraps the real modules (sqlite_memory,
+    Imports the facade (monitor_facade.MonitorFacade) that wraps the real modules (sqlite_memory,
     gobernanza, nonces, objetivo, epoca). ONLY this process imports that.
     """
 
@@ -110,12 +110,12 @@ class ServidorMonitor:
         n = 0
         while True:
             try:
-                op = recibir_frame(self.sock)
+                op = receive_frame(self.sock)
             except FrameError:
                 break  # invalid frame => session close
-            resultado = self.fachada.pedir(op)
+            result = self.fachada.request(op)
             try:
-                enviar_frame(self.sock, resultado)
+                send_frame(self.sock, result)
                 n += 1
             except (OSError, FrameError):
                 break
@@ -127,15 +127,15 @@ class ServidorMonitor:
 # ─────────────────────────────────────────────────────────────────────────────
 # CLIENT (agent inside the sandbox): sends an op and receives the result.
 # ─────────────────────────────────────────────────────────────────────────────
-class ClienteMonitor:
-    """Minimal client: does NOT import sqlite_memory/gobernanza/nonces. Only framing + pedir."""
+class MonitorClient:
+    """Minimal client: does NOT import sqlite_memory/gobernanza/nonces. Only framing and request handling."""
 
     def __init__(self, sock):
         self.sock = sock
 
-    def pedir(self, op):
-        enviar_frame(self.sock, op)
-        return recibir_frame(self.sock)
+    def request(self, op):
+        send_frame(self.sock, op)
+        return receive_frame(self.sock)
 
 
 if __name__ == "__main__":

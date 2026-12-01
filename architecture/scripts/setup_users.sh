@@ -11,7 +11,7 @@
 # signer (mode 600). Only the human can invoke the signer after confirmation.
 #
 # By default this prints commands for the human to run; it does not elevate itself.
-# To apply changes, the human runs: sh setup_users.sh --aplicar
+# To apply changes, the human runs: sh setup_users.sh --apply
 set -u
 
 SIGNER_USER="hcma-signer"
@@ -23,7 +23,7 @@ MONITOR_HOME="/var/lib/${MONITOR_USER}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-emitir() {
+print_instructions() {
   echo "================================================================================"
   echo " Three-UID boundary (agent / human / signer)"
   echo "================================================================================"
@@ -39,7 +39,7 @@ emitir() {
   echo "sudo chmod 0700 ${MONITOR_HOME}"
   echo ""
   echo "# 3) Generate the key pair as root, then change ownership to the signer:"
-  echo "sudo env HCMA_SIGNER_USER=${SIGNER_USER} PYTHONPATH=${SCRIPT_DIR}/../../.deps python3 ${SCRIPT_DIR}/human_signature_cli.py generar-claves"
+  echo "sudo env HCMA_SIGNER_USER=${SIGNER_USER} PYTHONPATH=${SCRIPT_DIR}/../../.deps python3 ${SCRIPT_DIR}/human_signature_cli.py generate-keys"
   echo "sudo chown -R ${SIGNER_USER}:${SIGNER_USER} ${SIGNER_HOME}"
   echo ""
   echo "# 4) Set permissions (private key 600 for signer only; public key 644 readable by agent):"
@@ -62,7 +62,7 @@ emitir() {
   echo "================================================================================"
 }
 
-aplicar() {
+apply_changes() {
   echo "Applying three-UID configuration (requires a sudo password)..."
   set -e
   if ! id "${SIGNER_USER}" >/dev/null 2>&1; then
@@ -89,7 +89,7 @@ aplicar() {
   # transfer ownership to the signer. The private key remains in the signer home.
   if [ ! -f "${SIGNER_HOME}/humano_ed25519.key" ]; then
     sudo env HCMA_SIGNER_USER="${SIGNER_USER}" PYTHONPATH="${SCRIPT_DIR}/../../.deps" \
-      python3 "${SCRIPT_DIR}/human_signature_cli.py" generar-claves \
+      python3 "${SCRIPT_DIR}/human_signature_cli.py" generate-keys \
       && sudo chown -R "${SIGNER_USER}:${SIGNER_USER}" "${SIGNER_HOME}"
   else
     echo "keys already generated in ${SIGNER_HOME}"
@@ -110,10 +110,10 @@ aplicar() {
 }
 
 case "${1:-}" in
-  --aplicar)
-    aplicar
+  --apply)
+    apply_changes
     ;;
   *)
-    emitir
+    print_instructions
     ;;
 esac

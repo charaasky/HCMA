@@ -26,7 +26,7 @@ def main():
     def check(nombre, cond, detalle=''):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ''))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ''))
 
     degen = LG._respuesta_degenerada
 

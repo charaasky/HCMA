@@ -28,7 +28,7 @@ if SCRIPTS not in sys.path:
 import provenance as P  # noqa: E402
 
 
-def construir_manifiesto(did, pedido, spec, grafo=None, mecanismos=None, bom=None,
+def build_manifest(did, pedido, spec, grafo=None, mecanismos=None, bom=None,
                          puntos_operacion=None, nivel_max="conectado", firmante=None, fecha=None,
                          version=0):
     """Builds the manifest (stable dict) that the human signs. Everything enters the hash.
@@ -51,7 +51,7 @@ def construir_manifiesto(did, pedido, spec, grafo=None, mecanismos=None, bom=Non
     }
 
 
-def firmar_manifiesto(manifiesto):
+def sign_manifest(manifiesto):
     """Signs the complete manifest with the external human key. Returns signature hex."""
     import hmac as _hmac
     import hashlib
@@ -59,7 +59,7 @@ def firmar_manifiesto(manifiesto):
     return _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).hexdigest()
 
 
-def verificar_manifiesto(manifiesto, firma):
+def verify_manifest(manifiesto, firma):
     """Verifies the signature over the COMPLETE manifest. False on any edit."""
     import hmac as _hmac
     import hashlib
@@ -70,14 +70,14 @@ def verificar_manifiesto(manifiesto, firma):
         dado = bytes.fromhex(firma)
         esperado = _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).digest()
         return _hmac.compare_digest(esperado, dado)
-    except (ValueError, P.ProcedenciaInvalida):
+    except (ValueError, P.InvalidProvenanceError):
         return False
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Manifest TRANSITION (anti-rollback, Fable P0)
 # ─────────────────────────────────────────────────────────────────────────────
-def _version_vigente(m, did):
+def _version_current(m, did):
     """Persisted current version of a domain's manifest, or 0 if none."""
     f = m.current(f"manifiesto:{did}:version")
     if f is None:
@@ -88,7 +88,7 @@ def _version_vigente(m, did):
         return 0
 
 
-def instalar_manifiesto(m, manifiesto, firma):
+def install_manifest(m, manifiesto, firma):
     """Installs a signed manifest ONLY if its version is strictly greater than the current one
     (anti-rollback). Returns (ok, motivo, version_persistida).
 
@@ -96,7 +96,7 @@ def instalar_manifiesto(m, manifiesto, firma):
     re-inserted and displace the current one. Here we require monotonicity of the signed version
     (it enters the hash) and persist the current version in governed memory.
     """
-    if not verificar_manifiesto(manifiesto, firma):
+    if not verify_manifest(manifiesto, firma):
         return False, "firma de manifiesto inválida", None
     did = manifiesto.get("did")
     version = manifiesto.get("version", 0)
@@ -104,7 +104,7 @@ def instalar_manifiesto(m, manifiesto, firma):
         version = int(version)
     except (TypeError, ValueError):
         return False, "version no entera", None
-    vigente = _version_vigente(m, did)
+    vigente = _version_current(m, did)
     if version <= vigente:
         return False, f"version {version} <= vigente {vigente} (rollback rechazado)", vigente
     v = m.write(f"manifiesto:{did}:version", {"version": version, "firma": firma},
@@ -114,11 +114,11 @@ def instalar_manifiesto(m, manifiesto, firma):
 
 if __name__ == "__main__":
     os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-manifiesto"
-    m = construir_manifiesto("dom", "pedido", {"formulas": ["x"]}, grafo={"bloques": []},
+    m = build_manifest("dom", "pedido", {"formulas": ["x"]}, grafo={"bloques": []},
                             nivel_max="funcional")
-    f = firmar_manifiesto(m)
-    print("verifica:", verificar_manifiesto(m, f))
+    f = sign_manifest(m)
+    print("verifica:", verify_manifest(m, f))
     # editing the BOM (which the human signed) invalidates
-    m_edit = construir_manifiesto("dom", "pedido", {"formulas": ["x"]}, grafo={"bloques": []},
+    m_edit = build_manifest("dom", "pedido", {"formulas": ["x"]}, grafo={"bloques": []},
                                   bom={"p": {"ratings": {"v": 10}}}, nivel_max="funcional")
-    print("tras editar BOM, verifica:", verificar_manifiesto(m_edit, f))
+    print("tras editar BOM, verifica:", verify_manifest(m_edit, f))

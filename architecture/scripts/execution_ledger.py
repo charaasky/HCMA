@@ -29,7 +29,7 @@ def _hash_linea(prev_hash, payload):
     return hashlib.sha256((prev_hash + "|" + payload).encode("utf-8")).hexdigest()
 
 
-class LedgerEjecucion:
+class ExecutionLedger:
     def __init__(self, path):
         self.path = path
         self.head_path = path + ".head"
@@ -41,30 +41,30 @@ class LedgerEjecucion:
             return h if h else ""
         return ""
 
-    def _escribir_head(self, h):
+    def _write_head(self, h):
         with open(self.head_path, "w", encoding="utf-8") as f:
             f.write(h + "\n")
 
-    def registrar(self, tool_id, hash_accion, nonce, epoca):
+    def register(self, tool_id, hash_accion, nonce, epoca):
         """Adds an execution to the ledger. Returns the line hash. Serializes with a lock."""
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             prev = self._ultimo_hash()
-            entrada = {
+            entry = {
                 "ts": time.time(),
                 "tool_id": tool_id,
                 "hash_accion": hash_accion,
                 "nonce": nonce,
                 "epoca": epoca,
             }
-            payload = json.dumps(entrada, sort_keys=True, ensure_ascii=False)
+            payload = json.dumps(entry, sort_keys=True, ensure_ascii=False)
             h = _hash_linea(prev, payload)
-            entrada["prev"] = prev
-            entrada["hash"] = h
-            f.write(json.dumps(entrada, sort_keys=True, ensure_ascii=False) + "\n")
+            entry["prev"] = prev
+            entry["hash"] = h
+            f.write(json.dumps(entry, sort_keys=True, ensure_ascii=False) + "\n")
             f.flush()
-        self._escribir_head(h)
+        self._write_head(h)
         return h
 
     def leer(self):
@@ -104,7 +104,7 @@ def get_ledger_path():
     return os.environ.get("HCMA_EJECUCION_LEDGER", "")
 
 
-def registrar_si_configurado(tool_id, hash_accion, nonce, epoca):
+def register_si_configurado(tool_id, hash_accion, nonce, epoca):
     """Records an execution in the external ledger IF configured.
 
     Returns True if recorded, False if no ledger is configured (not an error). Raises OSError if
@@ -115,15 +115,15 @@ def registrar_si_configurado(tool_id, hash_accion, nonce, epoca):
     path = get_ledger_path()
     if not path:
         return False
-    LedgerEjecucion(path).registrar(tool_id, hash_accion, nonce or "", epoca or 0)
+    ExecutionLedger(path).register(tool_id, hash_accion, nonce or "", epoca or 0)
     return True
 
 
 if __name__ == "__main__":
     import tempfile
     with tempfile.TemporaryDirectory() as d:
-        lg = LedgerEjecucion(os.path.join(d, "ejecucion.log"))
-        h1 = lg.registrar("http", "abc123", "n1", 1)
-        h2 = lg.registrar("openfoam", "def456", "n2", 1)
+        lg = ExecutionLedger(os.path.join(d, "ejecucion.log"))
+        h1 = lg.register("http", "abc123", "n1", 1)
+        h2 = lg.register("openfoam", "def456", "n2", 1)
         entradas, integra = lg.leer()
         print("entradas:", len(entradas), "integra:", integra, "h1==h2:", h1 == h2)

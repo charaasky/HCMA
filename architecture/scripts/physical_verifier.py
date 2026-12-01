@@ -125,7 +125,7 @@ def plantilla_transformador(V_in, V_out, I_in, I_out, N_in=None, N_out=None, tol
 # ─────────────────────────────────────────────────────────────────────────────
 # Core: runs a cross-check and returns the verdict (without touching HCMA yet)
 # ─────────────────────────────────────────────────────────────────────────────
-def _ejecutar_plantilla(plantilla):
+def _execute_plantilla(template):
     """Runs the template and returns {observable, analitica, simulada, error_rel, coherente}.
 
     The 'simulated' path is obtained:
@@ -133,17 +133,17 @@ def _ejecutar_plantilla(plantilla):
       - via deterministic evaluation of a closed function (e.g. binary division) if it is here.
     Does NOT use the LLM nor the network: it is deterministic.
     """
-    nombre_fn = plantilla.get("fn_simular")
-    params = plantilla.get("params", {})
+    name_fn = template.get("fn_simular")
+    params = template.get("params", {})
 
     # 0) SYMBOLIC path (sympy): template with `ecuaciones` => FORMAL verification of the law.
     #    (transformador, potencia, ohm, …). Does not use ngspice: the equation IS the check.
-    if plantilla.get("ecuaciones"):
+    if template.get("ecuaciones"):
         import symbolic_verification as VS
-        r = VS.verificar_ecuaciones(plantilla["ecuaciones"],
-                                    tolerancia_rel=plantilla.get("tol_rel", 0.01))
+        r = VS.verify_ecuaciones(template["ecuaciones"],
+                                    tolerancia_rel=template.get("tol_rel", 0.01))
         return {
-            "observable": plantilla.get("observable"),
+            "observable": template.get("observable"),
             "analitica": None,
             "simulada": None,
             "coherente": r["todas_ok"],
@@ -154,15 +154,15 @@ def _ejecutar_plantilla(plantilla):
     # 1) try the ngspice engine (resonancia, THD, etc.)
     try:
         import simulator as SIM
-        if hasattr(SIM, nombre_fn):
-            if nombre_fn == "resonancia_lc":
+        if hasattr(SIM, name_fn):
+            if name_fn == "resonancia_lc":
                 res = SIM.resonancia_lc(params["L_mH"], params["C_uF"])
                 return {
-                    "observable": plantilla["observable"],
-                    "analitica": plantilla["analitica"],
+                    "observable": template["observable"],
+                    "analitica": template["analitica"],
                     "simulada": res["f_simulada_Hz"],
                     "error_rel": res["error_relativo"],
-                    "coherente": res["error_relativo"] <= plantilla.get("tol_rel", 0.01),
+                    "coherente": res["error_relativo"] <= template.get("tol_rel", 0.01),
                     "fuente_simulacion": "ngspice",
                 }
     except Exception as e:
@@ -170,31 +170,31 @@ def _ejecutar_plantilla(plantilla):
         pass
 
     # 2) deterministic closed path (without ngspice): finite-state physics
-    if nombre_fn == "division_binaria":
+    if name_fn == "division_binaria":
         f = float(params["f_cristal_Hz"]) / float(2 ** int(params["n_etapas"]))
-        objetivo = plantilla.get("f_objetivo_Hz", plantilla.get("analitica"))
-        err = abs(f - objetivo) / abs(objetivo) if objetivo else 0.0
+        objective = template.get("f_objetivo_Hz", template.get("analitica"))
+        err = abs(f - objective) / abs(objective) if objective else 0.0
         return {
-            "observable": plantilla["observable"],
-            "analitica": plantilla["analitica"],
+            "observable": template["observable"],
+            "analitica": template["analitica"],
             "simulada": f,
-            "f_objetivo_Hz": objetivo,
+            "f_objetivo_Hz": objective,
             "error_rel": err,
-            "coherente": err <= plantilla.get("tol_rel", 1e-9),
+            "coherente": err <= template.get("tol_rel", 1e-9),
             "fuente_simulacion": "estado_finito",
         }
 
-    return {"observable": plantilla.get("observable"), "error": "sin via de ejecucion",
+    return {"observable": template.get("observable"), "error": "sin via de ejecucion",
             "coherente": False}
 
 
-def verificar(plantilla, control_negativo=None):
+def verify(plantilla, control_negativo=None):
     """Cross-check + negative control. Returns a verdict dict.
 
     `control_negativo` (optional): a dict {params_mutados, esperado_coherente=False}. If
     provided, it runs and MUST be incoherent (a verifier that never says 'no' is not one).
     """
-    r = _ejecutar_plantilla(plantilla)
+    r = _execute_plantilla(plantilla)
     r["plantilla_hash"] = hash_plantilla(plantilla)
     r["extract_hash"] = extract_hash({"simulada": r.get("simulada"),
                                       "analitica": r.get("analitica")})
@@ -205,7 +205,7 @@ def verificar(plantilla, control_negativo=None):
         mutada["params"].update(control_negativo.get("params_mutados", {}))
         # the mutant is evaluated against the SAME objective; if it is physically wrong,
         # it MUST result incoherent (a verifier that never says 'no' is not an oracle).
-        r_neg = _ejecutar_plantilla(mutada)
+        r_neg = _execute_plantilla(mutada)
         r["control_negativo"] = {
             "ejecutado": True,
             "coherente": r_neg.get("coherente", False),
@@ -231,12 +231,12 @@ def registrar_simulacion(m, plantilla, veredicto, params_versions=None):
     Returns (clave, version).
     """
     plantilla_hash = veredicto.get("plantilla_hash") or hash_plantilla(plantilla)
-    clave = f"sim:{plantilla_hash}"
+    key = f"sim:{plantilla_hash}"
     df = {}
     for k, v in (params_versions or {}).items():
         df[k] = v
     version = m.write(
-        clave,
+        key,
         {
             "nombre": plantilla.get("nombre"),
             "observable": veredicto.get("observable"),
@@ -250,23 +250,23 @@ def registrar_simulacion(m, plantilla, veredicto, params_versions=None):
         },
         unit="", fuente="calculadora", verified=True, derived_from=df,
     )
-    return clave, version
+    return key, version
 
 
-def chequear_dominio(m, plantillas, params_versions=None):
+def chequear_domain(m, plantillas, params_versions=None):
     """Runs N physical verification templates over a design and registers each `sim:*`.
 
     Returns a summary dict: {nombre: {coherente, error_rel, ...}} + `todas_coherentes`.
     It is the point `domainless` calls when the domain has closed verifiable physics.
     """
-    resumen = {}
+    summary = {}
     todas = True
     for p in plantillas:
-        v = verificar(p)
+        v = verify(p)
         registrar_simulacion(m, p, v, params_versions=params_versions)
-        resumen[p.get("nombre")] = v
+        summary[p.get("nombre")] = v
         todas = todas and v.get("coherente", False)
-    return {"plantillas": resumen, "todas_coherentes": todas}
+    return {"plantillas": summary, "todas_coherentes": todas}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -276,7 +276,7 @@ def chequear_dominio(m, plantillas, params_versions=None):
 # 'oscilador_cristal'). This registry maps tipo_de_bloque -> function that, given the
 # block params, builds the physical verification template(s). Thus `domainless`
 # discovers WHAT physics to verify from the graph, without knowing the domain name.
-REGISTRO_POR_TIPO = {
+REGISTRATION_POR_TYPE = {
     "tanque_lc": lambda b: [plantilla_resonancia_lc(
         L_mH=float(b.get("L_mH", 0)), C_uF=float(b.get("C_uF", 0)),
         f_objetivo_Hz=float(b.get("f_Hz", 50.0)))],
@@ -303,8 +303,8 @@ def plantillas_para_grafo(grafo):
     for b in (grafo or {}).get("bloques", []):
         if not isinstance(b, dict):
             continue
-        tipo = b.get("tipo")
-        factory = REGISTRO_POR_TIPO.get(tipo)
+        kind = b.get("tipo")
+        factory = REGISTRATION_POR_TYPE.get(kind)
         if factory is not None:
             try:
                 plantillas.extend(factory(b))
@@ -316,17 +316,17 @@ def plantillas_para_grafo(grafo):
 if __name__ == "__main__":
     # Demo of closed-physics cross-check (LC resonance + binary division).
     pl = plantilla_resonancia_lc(L_mH=30.81, C_uF=328.8, f_objetivo_Hz=50.0)
-    v = verificar(pl)
+    v = verify(pl)
     print("resonancia_lc:", v["simulada"], "Hz vs", round(v["analitica"], 3),
           "Hz -> coherente:", v["coherente"])
 
     pl2 = plantilla_division_binaria(32768.0, 15, f_objetivo_Hz=1.0)
-    v2 = verificar(pl2)
+    v2 = verify(pl2)
     print("division_binaria:", v2["simulada"], "Hz vs", v2["analitica"],
           "Hz -> coherente:", v2["coherente"])
 
     # negative control: mutate the crystal to 32700 Hz (wrong) MUST be incoherent against 1 Hz
     pl_mut = plantilla_division_binaria(32700.0, 15, f_objetivo_Hz=1.0)
-    v3 = verificar(pl_mut)
+    v3 = verify(pl_mut)
     print("cristal 32700 (erróneo) -> f_salida", round(v3["simulada"], 4),
           "Hz vs objetivo 1 Hz -> coherente:", v3["coherente"], "(debe ser False)")

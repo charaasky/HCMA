@@ -60,5 +60,5 @@ check("3c. cierre libre (B1) omite productos sin autoridad",
       r3["sin_deontica"]["omisiones"] > 0,
       f"omisiones_sin={r3['sin_deontica']['omisiones']}")
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL")
+print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

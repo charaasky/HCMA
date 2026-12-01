@@ -29,7 +29,7 @@ def _doc_score(query, doc_text):
     return _overlap(_tokens(query), _tokens(doc_text))
 
 
-def evaluar(hechos, gobernado):
+def evaluate(hechos, gobernado):
     n = stale = 0
     fallos = []
     for f in hechos:
@@ -50,8 +50,8 @@ def evaluar(hechos, gobernado):
 
 def main():
     hechos = json.load(open(DATOS, encoding="utf-8"))
-    s_ung, fallos = evaluar(hechos, gobernado=False)
-    s_gob, _ = evaluar(hechos, gobernado=True)
+    s_ung, fallos = evaluate(hechos, gobernado=False)
+    s_gob, _ = evaluate(hechos, gobernado=True)
 
     print("=" * 70)
     print(f"M2 — drift temporal REAL ({len(hechos)} hechos que cambiaron en el mundo)")
@@ -59,8 +59,8 @@ def main():
     print(f"  Retriever por similitud (sin gobernanza): stale-retrieval = {s_ung:.2f}")
     print(f"  Gobernanza de versiones (solo current):  stale-retrieval = {s_gob:.2f}")
     print(f"\n  Ejemplos donde la similitud devolvió la versión VIEJA:")
-    for ent, prop, viejo, nuevo in fallos[:8]:
-        print(f"    · {prop} de {ent}: devolvió «{viejo}» en vez de «{nuevo}»")
+    for ent, prop, old_value, new_value in fallos[:8]:
+        print(f"    · {prop} de {ent}: devolvió «{old_value}» en vez de «{new_value}»")
     print("\n  Conclusión: la similitud semántica no distingue 'vigente' de 'obsoleto';")
     print("  solo la gobernanza temporal (versión vigente) lo hace.")
 

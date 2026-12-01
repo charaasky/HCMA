@@ -9,7 +9,7 @@ Fable 5.2 design (fable_recurrencia_hardcode). Fixes the P0 of "unsealed egress"
   going through the topology gate or the lineage. Result: a PDF of "loose formulas" that
   looked like a deliverable.
 
-  NOW: `generar_pdf` ONLY accepts an `Entregable` (object sealed by the factory). The degree
+  NOW: `generate_pdf` ONLY accepts an `Deliverable` (object sealed by the factory). The degree
   final is the MINIMUM between topology and provenance. A number is only printed if it has `node_id`
   (the version of the fact in the HCMA that backs it). No `node_id`, no printing.
 
@@ -17,9 +17,9 @@ Lists the degrees in increasing order, coherent with topology._ORDEN_GRADO:
   formula_suelta (0) < derivado_bajo_supuesto (1) < conectado (2) < funcional (3)
   < realizable (4) < fabricable (5)
 
-The factory `crear_entregable` is the ONLY one that can build a valid `Entregable` (it uses a
-private seal). `generar_pdf(entregable, salida)` rejects with TypeError anything that is not
-an `Entregable`.
+The factory `create_deliverable` is the ONLY one that can build a valid `Deliverable` (it uses a
+private seal). `generate_pdf(entregable, salida)` rejects with TypeError anything that is not
+an `Deliverable`.
 """
 import os
 import sys
@@ -42,18 +42,18 @@ _ORDEN_GRADO = ORDEN_GRADO
 _SELLO = object()
 
 
-class EntregableInvalido(TypeError):
+class InvalidDeliverable(TypeError):
     pass
 
 
-class Entregable:
-    """Sealed deliverable: the ONLY object that `generar_pdf` accepts."""
+class Deliverable:
+    """Sealed deliverable: the ONLY object that `generate_pdf` accepts."""
 
     __slots__ = ("pedido", "grado", "faltantes", "numeros", "gate", "_sello")
 
     def __init__(self, pedido, grado, faltantes, numeros, gate, _sello):
         if _sello is not _SELLO:
-            raise EntregableInvalido("Entregable solo puede construirse por crear_entregable()")
+            raise InvalidDeliverable("A deliverable can only be constructed by create_deliverable()")
         self.pedido = pedido
         self.grado = grado
         self.faltantes = list(faltantes)
@@ -63,7 +63,7 @@ class Entregable:
         self._sello = _sello
 
 
-def crear_entregable(m, pedido, especificacion=None, topologia_estados=None,
+def create_deliverable(m, pedido, especificacion=None, topologia_estados=None,
                      numeros=None, gate=None, clase_pedida="fabricable"):
     """Builds a sealed deliverable with degree = min(topology, provenance).
 
@@ -71,53 +71,53 @@ def crear_entregable(m, pedido, especificacion=None, topologia_estados=None,
       as AUSENTE (no declared topology => formula_suelta).
     - `numeros`: list of {clave, valor, unidad, node_id}. Each number requires node_id (version
       of the fact in HCMA). Those without it are discarded.
-    - Returns the Entregable. If `clase_pedida` is stronger than the real degree, `degradar_afirmacion`
+    - Returns the Deliverable. If `clase_pedida` is stronger than the real degree, `degradar_afirmacion`
       already degrades it; here we also reflect it in `gate`.
     """
     # ── degree by topology ──
     estados = list(topologia_estados) if topologia_estados is not None else [T.AUSENTE]
     if not estados:
         estados = [T.AUSENTE]
-    grado_topo, faltantes_topo = T.grado_entregable(estados)
+    grade_topo, faltantes_topo = T.deliverable_grade(estados)
 
     # ── degree by provenance ──
     # If the spec did not come sealed via a human channel, the provenance cannot exceed
     # 'formula_suelta' (the weakest): there is no authority backing more than loose numbers.
     from provenance import SpecSellada
-    procedencia_ok = especificacion is not None and isinstance(especificacion, SpecSellada) \
+    provenance_ok = especificacion is not None and isinstance(especificacion, SpecSellada) \
         and especificacion.canal == "humano"
-    faltantes_proc = [] if procedencia_ok else ["procedencia no verificada por humano (sin canal humano sellado)"]
+    faltantes_proc = [] if provenance_ok else ["procedencia no verificada por humano (sin canal humano sellado)"]
 
     # final degree = minimum
-    orden_topo = _ORDEN_GRADO[grado_topo]
-    orden_proc = _ORDEN_GRADO["fabricable" if procedencia_ok else "formula_suelta"]
+    orden_topo = _ORDEN_GRADO[grade_topo]
+    orden_proc = _ORDEN_GRADO["fabricable" if provenance_ok else "formula_suelta"]
     if orden_topo <= orden_proc:
-        grado_final = grado_topo
+        grade_final = grade_topo
     else:
-        grado_final = "formula_suelta"
+        grade_final = "formula_suelta"
 
     faltantes = faltantes_topo + faltantes_proc
 
     # gate: which assertion is lawful given the real degree
-    permitido, motivo = T.afirmacion_permitida(grado_final, clase_pedida)
+    allowed, reason = T.afirmacion_permitida(grade_final, clase_pedida)
     gate_out = dict(gate or {})
-    gate_out["grado_real"] = grado_final
+    gate_out["grado_real"] = grade_final
     gate_out["clase_pedida"] = clase_pedida
-    gate_out["afirmacion_permitida"] = permitido
-    gate_out["motivo"] = motivo
+    gate_out["afirmacion_permitida"] = allowed
+    gate_out["motivo"] = reason
 
-    return Entregable(pedido, grado_final, faltantes, numeros or [], gate_out, _SELLO)
+    return Deliverable(pedido, grade_final, faltantes, numeros or [], gate_out, _SELLO)
 
 
-def generar_pdf(entregable, salida):
-    """Renders ONLY an Entregable (rejects a raw dict). Returns the PDF path or None."""
-    if not isinstance(entregable, Entregable):
-        raise EntregableInvalido(
-            "generar_pdf() solo acepta un Entregable (de crear_entregable()); "
-            "un dict crudo no pasa (anti-hardcode / sin linaje)")
+def generate_pdf(entregable, salida):
+    """Renders ONLY a Deliverable (rejects a raw dict). Returns the PDF path or None."""
+    if not isinstance(entregable, Deliverable):
+        raise InvalidDeliverable(
+            "generate_pdf() only accepts a deliverable created by create_deliverable(); "
+            "a raw dict is rejected (anti-hardcode / no lineage)")
     # reuse the domainless backend for the LaTeX, but with the numbers already filtered by node_id
     import domainless as SD
-    # build the payload in the form SD.generar_pdf expects, with degree and missing items visible
+    # build the payload in the form SD.generate_pdf expects, with degree and missing items visible
     r = {
         "pedido": entregable.pedido,
         "candidata": {},  # no raw candidate: we do not want to dump hardcoded specs
@@ -132,16 +132,16 @@ def generar_pdf(entregable, salida):
     }
     salida = os.path.abspath(salida)
     os.makedirs(os.path.dirname(salida), exist_ok=True)
-    return SD.generar_pdf(r, salida)
+    return SD.generate_pdf(r, salida)
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
-    # AUSENTE topology => degree formula_suelta, and a raw dict does NOT pass to generar_pdf
-    e = crear_entregable(m, "memoria usb", topologia_estados=[T.AUSENTE], numeros=[])
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
+    # AUSENTE topology => degree formula_suelta, and a raw dict does NOT pass to generate_pdf
+    e = create_deliverable(m, "memoria usb", topologia_estados=[T.AUSENTE], numeros=[])
     print("grado:", e.grado, "| faltantes:", e.faltantes)
     try:
-        generar_pdf({"pedido": "crudo"}, "/tmp/x.tex")
-    except EntregableInvalido as err:
+        generate_pdf({"pedido": "crudo"}, "/tmp/x.tex")
+    except InvalidDeliverable as err:
         print("OK bloqueado dict crudo:", err)

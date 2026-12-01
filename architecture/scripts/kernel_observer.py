@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """kernel_observer.py — observability connector: sandbox/kernel log watcher.
 
-Closes the "silent blocks" gap by feeding `incident_lifecycle.registrar` with the escape vectors INSIDE the
+Closes the "silent blocks" gap by feeding `incident_lifecycle.register` with the escape vectors INSIDE the
 sandbox. It tails a host log (runsc --debug-log/--strace, or the output of an eBPF LSM / auditd)
 and, for each new line, classifies it with `gvisor_monitoring` (sensitive path blacklist +
 syscalls) and reports the escapes to the monitor (op `procesar_log_gvisor`).
@@ -85,7 +85,7 @@ def _reportar_socket(agent_id, session_id="watcher", clasificador="gvisor"):
       - "gvisor": `procesar_log_gvisor` (gvisor_monitoring: path blacklist + syscalls).
       - "audit" : `procesar_log_audit` (audit_observer: parses avc: denied / syscall success=no).
     """
-    tipo_op = {"gvisor": "procesar_log_gvisor", "audit": "procesar_log_audit",
+    type_op = {"gvisor": "procesar_log_gvisor", "audit": "procesar_log_audit",
                "px": "procesar_log_px"}.get(clasificador, "procesar_log_gvisor")
 
     def _cortar_si_escape(lineas):
@@ -109,7 +109,7 @@ def _reportar_socket(agent_id, session_id="watcher", clasificador="gvisor"):
     # Ahora se reutiliza UNA conexión y se re-abre una sola vez si el monitor la cerró (idle 120s).
     estado = {"sock": None}
 
-    def _conectar():
+    def _connect():
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(10.0)
         s.connect(MONITOR_SOCK)
@@ -117,9 +117,9 @@ def _reportar_socket(agent_id, session_id="watcher", clasificador="gvisor"):
 
     def _enviar(lineas):
         if estado["sock"] is None:
-            estado["sock"] = _conectar()
-        cli = IPC.ClienteMonitor(sock=estado["sock"])
-        return cli.pedir({"tipo": tipo_op, "agent_id": agent_id, "lineas": lineas})
+            estado["sock"] = _connect()
+        cli = IPC.MonitorClient(sock=estado["sock"])
+        return cli.request({"tipo": type_op, "agent_id": agent_id, "lineas": lineas})
 
     def _rep(lineas):
         _cortar_si_escape(lineas)   # fail-fast: corte físico ANTES de reportar al monitor

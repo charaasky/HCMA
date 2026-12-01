@@ -67,7 +67,7 @@ def test_firewall_default_deny():
             check(f"rechaza {tag} ({ip})", True)
 
 
-def test_firewall_permite_publica():
+def test_firewall_permite_public():
     try:
         PX._validar_ip_no_bloqueada("8.8.8.8")
         check("permite IP pública 8.8.8.8", True)
@@ -84,7 +84,7 @@ def test_host_exacto_no_wildcard():
     # host con wildcard/asterisco debe ser rechazado por canonical_intent antes de llegar al proxy
     import canonical_intent as IC
     try:
-        IC.validar_http(dict(HTTP_OK, host="*.evil.com"))
+        IC.validate_http(dict(HTTP_OK, host="*.evil.com"))
         check("rechaza host con wildcard", False)
     except IC.IntentInvalido:
         check("rechaza host con wildcard", True)
@@ -112,9 +112,9 @@ def test_snapshot_determinista():
 if __name__ == "__main__":
     test_ensamble_solo_desde_intent()
     test_firewall_default_deny()
-    test_firewall_permite_publica()
+    test_firewall_permite_public()
     test_host_exacto_no_wildcard()
     test_egresar_rechaza_no_canonico()
     test_snapshot_determinista()
-    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

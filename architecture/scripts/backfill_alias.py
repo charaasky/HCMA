@@ -23,10 +23,10 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import alias_backfill as AB  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
-def _monitor_pedir(op):
+def _monitor_request(op):
     import socket
     import monitor_ipc as IPC
     sock = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")
@@ -34,8 +34,8 @@ def _monitor_pedir(op):
     s.settimeout(10.0)
     s.connect(sock)
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        return cli.pedir(op)
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request(op)
     finally:
         s.close()
 
@@ -67,10 +67,10 @@ def main(argv):
     a = p.parse_args(argv[1:])
 
     if a.detect:
-        m = HCMAMemoriaSQLite(a.db, crear_esquema=False, read_only=True)
+        m = HCMAMemorySQLite(a.db, create_schema=False, read_only=True)
         try:
             cands = AB.detectar_aliases_legacy(m)
-            por_nombre = AB.detectar_alias_por_nombre(m)
+            por_nombre = AB.detectar_alias_por_name(m)
         finally:
             m.close()
         print("Candidatos de alias (formato legacy):")
@@ -98,13 +98,13 @@ def main(argv):
         return 2
 
     for s, t in confirmaciones.items():
-        r = _monitor_pedir({"tipo": "crear_alias", "surface": s, "target": t,
+        r = _monitor_request({"tipo": "crear_alias", "surface": s, "target": t,
                             "fuente": "usuario", "verified": True})
         print(f"alias:{s} -> {t}: {r}")
 
     # P0.3: retire the legacy namespace of each confirmed surface (via monitor).
     if a.retire:
-        m = HCMAMemoriaSQLite(a.db, crear_esquema=False, read_only=True)
+        m = HCMAMemorySQLite(a.db, create_schema=False, read_only=True)
         try:
             claves = []
             for s in confirmaciones:
@@ -114,7 +114,7 @@ def main(argv):
         finally:
             m.close()
         for k in claves:
-            r = _monitor_pedir({"tipo": "retirar", "key": k, "motivo": "superseded por alias"})
+            r = _monitor_request({"tipo": "retirar", "key": k, "motivo": "superseded por alias"})
             print(f"retirar {k}: {r}")
 
     return 0

@@ -40,16 +40,16 @@ import topology as T  # noqa: E402
 
 
 # ── port domains (for the compatibility validator) ──────────────────
-DOMINIO_POTENCIA = "potencia"
-DOMINIO_SENAL = "senal"
-DOMINIO_MEDICION = "medicion"
-DOMINIO_REFERENCIA = "referencia"
-DOMINIO_TIERRA = "tierra"
+DOMAIN_POTENCIA = "potencia"
+DOMAIN_SIGNAL = "senal"
+DOMAIN_MEASUREMENT = "medicion"
+DOMAIN_REFERENCE = "referencia"
+DOMAIN_TIERRA = "tierra"
 
-DOMINIOS = (DOMINIO_POTENCIA, DOMINIO_SENAL, DOMINIO_MEDICION, DOMINIO_REFERENCIA, DOMINIO_TIERRA)
+DOMINIOS = (DOMAIN_POTENCIA, DOMAIN_SIGNAL, DOMAIN_MEASUREMENT, DOMAIN_REFERENCE, DOMAIN_TIERRA)
 
 
-class TopologiaInvalida(ValueError):
+class InvalidTopologyError(ValueError):
     """The block graph does not pass the structural validator."""
 
 
@@ -65,7 +65,7 @@ def hash_canonico(obj):
 #   "nets": [{"id": str, "conexiones": [{"bloque": str, "puerto": str}]}],
 #   "bindings": [{"variable": str, "bloque": str, "puerto": str | null}],
 # }
-def _normalizar_dominio(dom):
+def _normalize_domain(dom):
     """Normalizes a domain name (removes accents) to tolerate 'medición'/'medicion'."""
     if not isinstance(dom, str):
         return ""
@@ -74,7 +74,7 @@ def _normalizar_dominio(dom):
     return s
 
 
-def validar_grafo(grafo):
+def validate_graph(grafo):
     """Structurally validates a block graph (deterministic, no LLM).
 
     Checks:
@@ -112,7 +112,7 @@ def validar_grafo(grafo):
             if not isinstance(p, dict) or not isinstance(p.get("id"), str):
                 defectos.append(f"bloque {b['id']}: puerto sin id")
                 continue
-            dom = _normalizar_dominio(p.get("dominio"))
+            dom = _normalize_domain(p.get("dominio"))
             if dom not in DOMINIOS:
                 defectos.append(f"bloque {b['id']}.{p.get('id')}: dominio inválido {p.get('dominio')!r}")
             puertos[(b["id"], p.get("id"))] = dom
@@ -126,7 +126,7 @@ def validar_grafo(grafo):
         conexiones = n.get("conexiones", [])
         if len(conexiones) < 2:
             defectos.append(f"net {n['id']}: menos de 2 conexiones (net suelta)")
-        dominios_en_net = set()
+        domains_en_net = set()
         for c in conexiones:
             if not isinstance(c, dict):
                 defectos.append(f"net {n['id']}: conexión inválida")
@@ -138,11 +138,11 @@ def validar_grafo(grafo):
             if (b, p) in puerto_en_net:
                 defectos.append(f"puerto {b}.{p} en más de una net")
             puerto_en_net[(b, p)] = n["id"]
-            dominios_en_net.add(puertos[(b, p)])
+            domains_en_net.add(puertos[(b, p)])
         # domain compatibility (ground is return wildcard)
-        dominios_norm = {d for d in dominios_en_net if d != DOMINIO_TIERRA}
-        if len(dominios_norm) > 1:
-            defectos.append(f"net {n['id']}: dominios incompatibles {sorted(dominios_norm)}")
+        domains_norm = {d for d in domains_en_net if d != DOMAIN_TIERRA}
+        if len(domains_norm) > 1:
+            defectos.append(f"net {n['id']}: dominios incompatibles {sorted(domains_norm)}")
 
     # bindings: each variable -> existing block/port
     for bi in bindings:
@@ -161,10 +161,10 @@ def validar_grafo(grafo):
 
 
 # ── promotion (topology states) ──────────────────────────────────────────
-def estado_topologia_bloques(grafo, firmada=False):
+def status_topology_blocks(grafo, firmada=False):
     """Topology state of the graph: ASUMIDA if the validator passes, DECLARADA if it is also
     signed by a human. If the validator fails, AUSENTE (there is no valid topology)."""
-    ok, defectos = validar_grafo(grafo)
+    ok, defectos = validate_graph(grafo)
     if not ok:
         return T.AUSENTE, defectos
     if firmada:
@@ -173,12 +173,12 @@ def estado_topologia_bloques(grafo, firmada=False):
 
 
 def grado_desde_bloques(grafo, firmada=False):
-    """Deliverable grade of the block graph (delegates to topologia.grado_entregable)."""
-    estado, defectos = estado_topologia_bloques(grafo, firmada=firmada)
-    grado, faltantes_topo = T.grado_entregable([estado])
+    """Deliverable grade of the block graph (delegates to topologia.deliverable_grade)."""
+    state, defectos = status_topology_blocks(grafo, firmada=firmada)
+    grado, faltantes_topo = T.deliverable_grade([state])
     if defectos:
         faltantes_topo = defectos + faltantes_topo
-    if estado == T.ASUMIDA:
+    if state == T.ASUMIDA:
         faltantes_topo = ["topología de bloques propuesta por el modelo, sin ratificación humana"] + defectos
     return grado, faltantes_topo
 
@@ -205,7 +205,7 @@ if __name__ == "__main__":
             {"variable": "tension_entrada_adc", "bloque": "icl7106", "puerto": "IN_HI"},
         ],
     }
-    ok, defectos = validar_grafo(grafo_ok)
+    ok, defectos = validate_graph(grafo_ok)
     print("grafo bien formado?", ok, defectos)
     grafo, falt = grado_desde_bloques(grafo_ok, firmada=False)
     print("grado:", grafo, "| faltantes:", falt)

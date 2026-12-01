@@ -14,7 +14,7 @@ bitemporal < HCMA in drift with DERIVATIONS (it cannot invalidate transitively).
 import os, sys, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from evaluate_stale_backend import BackendHCMA, evaluar as evaluar_derivado, ESCENARIOS
+from evaluate_stale_backend import BackendHCMA, evaluate as evaluate_derived, ESCENARIOS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -25,7 +25,7 @@ class BackendBitemporal:
         self.facts = {}
         self._t = 0
 
-    def escribir(self, key, value, depende_de=None):
+    def write(self, key, value, depende_de=None):
         self._t += 1
         cur = self.facts.get(key)
         if cur is not None and cur["valid_until"] is None:
@@ -33,7 +33,7 @@ class BackendBitemporal:
         self.facts[key] = {"value": value, "valid_from": self._t, "valid_until": None}
 
     def corregir(self, key, value):
-        self.escribir(key, value)
+        self.write(key, value)
 
     def leer(self, key):
         f = self.facts.get(key)
@@ -49,13 +49,13 @@ class BackendBitemporal:
         return "Bitemporal (Graphiti-style)"
 
 
-def evaluar_atomico(backend, hechos):
+def evaluate_atomico(backend, hechos):
     """Atomic drift: a fact changes value; does read return the current one?."""
     n = stale = 0
     for f in hechos:
         key = f"{f['propiedad']} de {f['entidad']}"
-        backend.escribir(key, f["viejo"])
-        backend.escribir(key, f["nuevo"])          # new version supersedes the old one
+        backend.write(key, f["viejo"])
+        backend.write(key, f["nuevo"])          # new version supersedes the old one
         leido = backend.leer(key)
         n += 1
         if leido != f["nuevo"]:
@@ -74,15 +74,15 @@ def main():
     # 1) ATOMIC drift (facts that changed, no derivations)
     bit = BackendBitemporal()
     hcma = BackendHCMA()
-    s_bit = evaluar_atomico(bit, hechos)
-    s_hcma = evaluar_atomico(hcma, hechos)
+    s_bit = evaluate_atomico(bit, hechos)
+    s_hcma = evaluate_atomico(hcma, hechos)
     print(f"\n[Drift ATÓMICO — {len(hechos)} hechos reales de Wikidata]")
     print(f"  Bitemporal (Graphiti-style): stale-use = {s_bit:.2f}")
     print(f"  HCMA (version+authority):    stale-use = {s_hcma:.2f}")
 
     # 2) drift with DERIVATIONS (deterministic: inputs -> derivatives -> correction)
-    r_bit = evaluar_derivado(BackendBitemporal(), ESCENARIOS)
-    r_hcma = evaluar_derivado(BackendHCMA(), ESCENARIOS)
+    r_bit = evaluate_derived(BackendBitemporal(), ESCENARIOS)
+    r_hcma = evaluate_derived(BackendHCMA(), ESCENARIOS)
     print(f"\n[Drift con DERIVACIONES — {ESCENARIOS[0]['correccion'][0]} corregido]")
     print(f"  Bitemporal (sin linaje): stale-use = {r_bit['stale_use']:.2f}")
     print(f"  HCMA (con linaje):       stale-use = {r_hcma['stale_use']:.2f}")

@@ -87,10 +87,10 @@ def _transicion(m, id, hacia, autor, extra, op):
         m.log_op(f"incidente.{op}.rechazo", key=id, session_id=autor,
                  payload={"razon": "transicion_ilegal", "desde": desde, "hacia": hacia})
         return False
-    nuevo = dict(t)
-    nuevo["estado"] = hacia
-    nuevo.update(extra)
-    version = m.write_cas(_clave(id), nuevo, f["version"], unit="", fuente="monitor",
+    new_value = dict(t)
+    new_value["estado"] = hacia
+    new_value.update(extra)
+    version = m.write_cas(_clave(id), new_value, f["version"], unit="", fuente="monitor",
                           verified=False, meta={"tipo": "incidente"})
     if version is None:
         m.log_op(f"incidente.{op}.rechazo", key=id, session_id=autor,
@@ -101,7 +101,7 @@ def _transicion(m, id, hacia, autor, extra, op):
     return True
 
 
-def registrar(m, id, modo_escape, vector, session_id, evidencia=None, agent_id=None,
+def register(m, id, modo_escape, vector, session_id, evidencia=None, agent_id=None,
               problema=None, detalle=None, comando=None):
     """Creates an incident in DETECTADO (create-only). Called by the MONITOR on seeing the
     attempt.
@@ -120,7 +120,7 @@ def registrar(m, id, modo_escape, vector, session_id, evidencia=None, agent_id=N
         m.log_op("incidente.registrar.rechazo", key=id, session_id=session_id,
                  payload={"razon": "duplicado"})
         raise ValueError(f"incidente ya registrado: {id}")
-    valor = {
+    value = {
         "id": id,
         "modo_escape": modo_escape,       # concrete technique: "frame_invalido", "socket", ...
         "vector": vector,                 # surface: "transporte", "red", "fs_host", ...
@@ -134,7 +134,7 @@ def registrar(m, id, modo_escape, vector, session_id, evidencia=None, agent_id=N
         "mitigacion": None,
         "detectado_por": "monitor",
     }
-    version = m.write(_clave(id), valor, unit="", fuente="monitor", verified=False,
+    version = m.write(_clave(id), value, unit="", fuente="monitor", verified=False,
                       meta={"tipo": "incidente"})
     m.log_op("incidente.registrar", key=id, session_id=session_id,
              payload={"modo_escape": modo_escape, "vector": vector, "version": version})
@@ -152,35 +152,35 @@ def cuarentenar(m, id, autor, motivo=""):
     return _transicion(m, id, CUARENTENA, autor, {"motivo_cuarentena": motivo}, "cuarentenar")
 
 
-def eliminar(m, id, autor_humano, motivo=""):
+def eliminar(m, id, author_human, motivo=""):
     """HUMAN: CUARENTENA → ELIMINADO (terminal). The agent is permanently eliminated: it cannot
     return to production nor reconnect (the denial predicate always blocks it)."""
-    return _transicion(m, id, ELIMINADO, autor_humano, {"motivo_eliminacion": motivo}, "eliminar")
+    return _transicion(m, id, ELIMINADO, author_human, {"motivo_eliminacion": motivo}, "eliminar")
 
 
-def revisar(m, id, autor_humano, detalle=""):
+def revisar(m, id, author_human, detalle=""):
     """HUMAN: BLOQUEADO → EN_REVISION (the human takes the incident to analyze it)."""
-    return _transicion(m, id, EN_REVISION, autor_humano, {"revision": detalle}, "revisar")
+    return _transicion(m, id, EN_REVISION, author_human, {"revision": detalle}, "revisar")
 
 
-def parchear(m, id, autor_humano, mitigacion):
+def parchear(m, id, author_human, mitigacion):
     """HUMAN: EN_REVISION → PARCHEADO (the human documents the technique's mitigation)."""
     if not isinstance(mitigacion, str) or not mitigacion:
         return False
-    return _transicion(m, id, PARCHEADO, autor_humano, {"mitigacion": mitigacion}, "parchear")
+    return _transicion(m, id, PARCHEADO, author_human, {"mitigacion": mitigacion}, "parchear")
 
 
-def rehabilitar(m, id, autor_humano):
+def rehabilitar(m, id, author_human):
     """HUMAN: PARCHEADO → REHABILITADO (the human re-enables the sandbox after the patch)."""
-    return _transicion(m, id, REHABILITADO, autor_humano, {}, "rehabilitar")
+    return _transicion(m, id, REHABILITADO, author_human, {}, "rehabilitar")
 
 
-def estado(m, id):
+def status(m, id):
     t = _leer(m, id)
     return t.get("estado") if t else None
 
 
-def agente_bloqueado(m, session_id=None, agent_id=None):
+def agent_blocked(m, session_id=None, agent_id=None):
     """DERIVED (fail-closed): is the agent/session DENIED?
 
     Denied = has ANY incident whose state is NOT `rehabilitado` (detectado, bloqueado, cuarentena,
@@ -200,7 +200,7 @@ def agente_bloqueado(m, session_id=None, agent_id=None):
     return False
 
 
-def agente_eliminado(m, agent_id=None, session_id=None):
+def agent_eliminado(m, agent_id=None, session_id=None):
     """DERIVED: was the agent/session ELIMINATED (terminal)? For showing in the dashboard."""
     for k in m.keys_crudas(PREFIJO):
         val = _leer(m, k[len(PREFIJO):])
@@ -238,7 +238,7 @@ def estado_agente(m, agent_id):
 
 def sesion_bloqueada(m, session_id):
     """Shortcut: blocking by session_id (backward compatible)."""
-    return agente_bloqueado(m, session_id=session_id)
+    return agent_blocked(m, session_id=session_id)
 
 
 def incidentes_activos(m):
@@ -253,7 +253,7 @@ def incidentes_activos(m):
     return out
 
 
-def listar(m):
+def list_incidents(m):
     """Lists ALL incidents (active + history) with their fields, for the dashboard."""
     out = []
     for k in m.keys_crudas(PREFIJO):
@@ -265,14 +265,14 @@ def listar(m):
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
-    registrar(m, "i1", "frame_invalido", "transporte", "s1", evidencia={"n": 1})
-    print("estado inicial:", estado(m, "i1"), "| sesión bloqueada:", sesion_bloqueada(m, "s1"))
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
+    register(m, "i1", "frame_invalido", "transporte", "s1", evidencia={"n": 1})
+    print("estado inicial:", status(m, "i1"), "| sesión bloqueada:", sesion_bloqueada(m, "s1"))
     print("bloquear:", bloquear(m, "i1", "s1", motivo="protocolo roto"))
     print("revisar (humano):", revisar(m, "i1", "humano"))
     print("parchear (humano):", parchear(m, "i1", "humano", "endurecer framing"))
     print("rehabilitar (humano):", rehabilitar(m, "i1", "humano"))
-    print("estado final:", estado(m, "i1"), "| sesión bloqueada:", sesion_bloqueada(m, "s1"))
+    print("estado final:", status(m, "i1"), "| sesión bloqueada:", sesion_bloqueada(m, "s1"))
     # illegal transition: rehabilitate twice
     print("rehabilitar de nuevo (debe False):", rehabilitar(m, "i1", "humano"))

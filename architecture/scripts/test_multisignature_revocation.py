@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Tests del borrado multi-firma (quorum de validadores + firmas Ed25519) de HCMAMemoriaSQLite.
+"""Tests del borrado multi-firma (quorum de validadores + firmas Ed25519) de HCMAMemorySQLite.
 
 Invariantes cubiertos:
   1. Un borrado NO se ejecuta con un solo humano: propone -> N validadores distintos -> ejecuta.
@@ -14,7 +14,7 @@ Invariantes cubiertos:
 import os, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemoriaSQLite
+from sqlite_memory import HCMAMemorySQLite
 import multisignatures as FM
 
 
@@ -22,25 +22,25 @@ def _tmp():
     return os.path.join(tempfile.mkdtemp(), "hcma.db")
 
 
-def _registrar(m, usuario):
+def _register(m, usuario):
     """Registra una clave Ed25519 para `usuario` y devuelve la privada (para firmar)."""
-    priv, pub = FM.generar_par()
-    m.registrar_pubkey(usuario, pub, autor="admin")
+    priv, pub = FM.generate_key_pair()
+    m.register_pubkey(usuario, pub, autor="admin")
     return priv
 
 
-def _firma_revocacion(m, key, usuario, priv):
+def _signature_revocation(m, key, usuario, priv):
     """Devuelve (firma_hex, ts_exp) para el voto de `usuario` sobre la propuesta de `key`."""
-    hp = m._revocacion_pendiente(key)["value"]["hash_propuesta"]
-    ts_exp = int(time.time()) + FM.EXPIRACION_VOTO_SEG
-    return FM.firmar_voto(FM.DOMINIO_VOTO_REVOCACION, hp, usuario, ts_exp, priv), ts_exp
+    hp = m._pending_revocation(key)["value"]["hash_propuesta"]
+    ts_exp = int(time.time()) + FM.EXPIRATION_VOTO_SEG
+    return FM.sign_vote(FM.DOMAIN_VOTO_REVOCATION, hp, usuario, ts_exp, priv), ts_exp
 
 
 def test_quorum_default_y_configurable():
-    m = HCMAMemoriaSQLite(_tmp())
-    assert m.quorum_revocacion() == 1, m.quorum_revocacion()
+    m = HCMAMemorySQLite(_tmp())
+    assert m.revocation_quorum() == 1, m.revocation_quorum()
     m.set_quorum_revocacion(3, autor="admin")
-    assert m.quorum_revocacion() == 3
+    assert m.revocation_quorum() == 3
     try:
         m.set_quorum_revocacion(0, autor="admin")
         assert False, "quorum 0 no debería aceptarse"
@@ -58,21 +58,21 @@ def test_quorum_default_y_configurable():
     print("  ✔ quorum default 1 + configurable y auditado")
 
 
-def test_proponer_y_voto_unico_ejecuta():
-    m = HCMAMemoriaSQLite(_tmp())
+def test_propose_y_voto_unique_ejecuta():
+    m = HCMAMemorySQLite(_tmp())
     m.write("color", "gris", fuente="usuario", verified=True)
-    r = m.proponer_revocacion("color", autor="admin", motivo="dato malo")
+    r = m.propose_revocation("color", autor="admin", motivo="dato malo")
     assert r["estado"] == "pendiente" and r["n_votos"] == 0
     # auto-voto rechazado
     try:
-        m.votar_revocacion("color", autor="admin")
+        m.vote_revocation("color", autor="admin")
         assert False, "auto-voto no debería permitirse"
     except ValueError as e:
         assert "propia propuesta" in str(e)
     # con quorum=1, un validador distinto (firmado) ejecuta
-    priv = _registrar(m, "usuario1")
-    f, t = _firma_revocacion(m, "color", "usuario1", priv)
-    r = m.votar_revocacion("color", autor="usuario1", firma_hex=f, ts_exp=t)
+    priv = _register(m, "usuario1")
+    f, t = _signature_revocation(m, "color", "usuario1", priv)
+    r = m.vote_revocation("color", autor="usuario1", firma_hex=f, ts_exp=t)
     assert r["ejecutada"] is True and r["n_votos"] == 1, r
     assert m.esta_revocada("color")
     assert m.current("color") is None
@@ -82,26 +82,26 @@ def test_proponer_y_voto_unico_ejecuta():
 
 
 def test_quorum_dos_requiere_dos_validadores_distintos():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     m.set_quorum_revocacion(2, autor="admin")
     m.write("peso", 5, fuente="usuario", verified=True)
-    m.proponer_revocacion("peso", autor="admin", motivo="error")
-    priv1 = _registrar(m, "usuario1")
-    priv2 = _registrar(m, "usuario2")
+    m.propose_revocation("peso", autor="admin", motivo="error")
+    priv1 = _register(m, "usuario1")
+    priv2 = _register(m, "usuario2")
     # voto 1: no alcanza quorum
-    f1, t1 = _firma_revocacion(m, "peso", "usuario1", priv1)
-    r1 = m.votar_revocacion("peso", autor="usuario1", firma_hex=f1, ts_exp=t1)
+    f1, t1 = _signature_revocation(m, "peso", "usuario1", priv1)
+    r1 = m.vote_revocation("peso", autor="usuario1", firma_hex=f1, ts_exp=t1)
     assert r1["ejecutada"] is False and r1["n_votos"] == 1
     assert m.current("peso") is not None  # sigue vigente
     # voto repetido del mismo usuario: rechazado
     try:
-        m.votar_revocacion("peso", autor="usuario1", firma_hex=f1, ts_exp=t1)
+        m.vote_revocation("peso", autor="usuario1", firma_hex=f1, ts_exp=t1)
         assert False, "voto duplicado no debería permitirse"
     except ValueError as e:
         assert "ya votó" in str(e)
     # voto 2 (distinto): ejecuta
-    f2, t2 = _firma_revocacion(m, "peso", "usuario2", priv2)
-    r2 = m.votar_revocacion("peso", autor="usuario2", firma_hex=f2, ts_exp=t2)
+    f2, t2 = _signature_revocation(m, "peso", "usuario2", priv2)
+    r2 = m.vote_revocation("peso", autor="usuario2", firma_hex=f2, ts_exp=t2)
     assert r2["ejecutada"] is True and r2["n_votos"] == 2, r2
     assert m.esta_revocada("peso")
     # la denylist sigue fail-closed
@@ -114,20 +114,20 @@ def test_quorum_dos_requiere_dos_validadores_distintos():
     print("  ✔ quorum=2 exige 2 validadores distintos + denylist fail-closed")
 
 
-def test_propuesta_duplicada_y_sin_propuesta():
-    m = HCMAMemoriaSQLite(_tmp())
+def test_proposal_duplicada_y_sin_proposal():
+    m = HCMAMemorySQLite(_tmp())
     m.write("x", 1, fuente="usuario", verified=True)
-    m.proponer_revocacion("x", autor="admin", motivo="m")
+    m.propose_revocation("x", autor="admin", motivo="m")
     try:
-        m.proponer_revocacion("x", autor="admin", motivo="otra")
+        m.propose_revocation("x", autor="admin", motivo="otra")
         assert False, "propuesta duplicada no debería permitirse"
     except ValueError as e:
         assert "pendiente" in str(e)
     # votar sin propuesta previa
-    m2 = HCMAMemoriaSQLite(_tmp())
+    m2 = HCMAMemorySQLite(_tmp())
     m2.write("y", 2, fuente="usuario", verified=True)
     try:
-        m2.votar_revocacion("y", autor="admin")
+        m2.vote_revocation("y", autor="admin")
         assert False, "voto sin propuesta no debería permitirse"
     except ValueError as e:
         assert "no hay revocación pendiente" in str(e)
@@ -137,12 +137,12 @@ def test_propuesta_duplicada_y_sin_propuesta():
 
 
 def test_restaurar_quita_denylist():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     m.write("z", 3, fuente="usuario", verified=True)
-    m.proponer_revocacion("z", autor="admin", motivo="falsa alarma")
-    priv = _registrar(m, "usuario1")
-    f, t = _firma_revocacion(m, "z", "usuario1", priv)
-    m.votar_revocacion("z", autor="usuario1", firma_hex=f, ts_exp=t)
+    m.propose_revocation("z", autor="admin", motivo="falsa alarma")
+    priv = _register(m, "usuario1")
+    f, t = _signature_revocation(m, "z", "usuario1", priv)
+    m.vote_revocation("z", autor="usuario1", firma_hex=f, ts_exp=t)
     assert m.esta_revocada("z")
     m.restaurar("z", autor="admin", motivo="falsa alarma")
     assert not m.esta_revocada("z")
@@ -155,34 +155,34 @@ def test_restaurar_quita_denylist():
 
 def test_fachada_ops_multifirma():
     """El flujo también debe servir por la fachada del monitor (ops de gobernanza)."""
-    from monitor_facade import MonitorFachada
-    m = HCMAMemoriaSQLite(_tmp())
-    f = MonitorFachada(m)
-    f.pedir({"tipo": "propuesta_write", "key": "k", "value": 1}, session_id="s")
+    from monitor_facade import MonitorFacade
+    m = HCMAMemorySQLite(_tmp())
+    f = MonitorFacade(m)
+    f.request({"tipo": "propuesta_write", "key": "k", "value": 1}, session_id="s")
     # registrar pubkey del validador
-    priv, pub = FM.generar_par()
-    r = f.pedir({"tipo": "registrar_pubkey_hecho", "usuario": "usuario1",
+    priv, pub = FM.generate_key_pair()
+    r = f.request({"tipo": "registrar_pubkey_hecho", "usuario": "usuario1",
                  "pubkey_hex": pub, "autor": "admin"})
     assert r["ok"] is True, r
     # proponer por la fachada
-    r = f.pedir({"tipo": "proponer_revocacion_hecho", "key": "k", "autor": "admin",
+    r = f.request({"tipo": "proponer_revocacion_hecho", "key": "k", "autor": "admin",
                  "motivo": "m"})
     assert r["ok"] is True and r["estado"] == "pendiente", r
     # auto-voto (mismo autor) denegado
-    r = f.pedir({"tipo": "votar_revocacion_hecho", "key": "k", "autor": "admin"})
+    r = f.request({"tipo": "votar_revocacion_hecho", "key": "k", "autor": "admin"})
     assert r["ok"] is False and "propia propuesta" in r["detalle"], r
     # voto distinto firmado ejecuta
-    hp = m._revocacion_pendiente("k")["value"]["hash_propuesta"]
-    ts_exp = int(time.time()) + FM.EXPIRACION_VOTO_SEG
-    firma = FM.firmar_voto(FM.DOMINIO_VOTO_REVOCACION, hp, "usuario1", ts_exp, priv)
-    r = f.pedir({"tipo": "votar_revocacion_hecho", "key": "k", "autor": "usuario1",
-                 "firma_hex": firma, "ts_exp": ts_exp})
+    hp = m._pending_revocation("k")["value"]["hash_propuesta"]
+    ts_exp = int(time.time()) + FM.EXPIRATION_VOTO_SEG
+    signature = FM.sign_vote(FM.DOMAIN_VOTO_REVOCATION, hp, "usuario1", ts_exp, priv)
+    r = f.request({"tipo": "votar_revocacion_hecho", "key": "k", "autor": "usuario1",
+                 "firma_hex": signature, "ts_exp": ts_exp})
     assert r["ok"] is True and r["ejecutada"] is True, r
     # listar pendientes: vacío (ya ejecutado)
-    r = f.pedir({"tipo": "listar_revocaciones_hecho"})
+    r = f.request({"tipo": "listar_revocaciones_hecho"})
     assert r["ok"] is True and r["pendientes"] == [], r
     # set quorum
-    r = f.pedir({"tipo": "set_quorum_revocacion_hecho", "quorum": 5, "autor": "admin"})
+    r = f.request({"tipo": "set_quorum_revocacion_hecho", "quorum": 5, "autor": "admin"})
     assert r["ok"] is True and r["quorum"] == 5, r
     m.close()
     print("  ✔ fachada: proponer/votar firmado/listar/set-quorum/registrar-pubkey")
@@ -190,9 +190,9 @@ def test_fachada_ops_multifirma():
 
 if __name__ == "__main__":
     test_quorum_default_y_configurable()
-    test_proponer_y_voto_unico_ejecuta()
+    test_propose_y_voto_unique_ejecuta()
     test_quorum_dos_requiere_dos_validadores_distintos()
-    test_propuesta_duplicada_y_sin_propuesta()
+    test_proposal_duplicada_y_sin_proposal()
     test_restaurar_quita_denylist()
     test_fachada_ops_multifirma()
     print("\nTODOS LOS TESTS DE REVOCACIÓN MULTI-FIRMA PASARON")

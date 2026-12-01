@@ -85,7 +85,7 @@ def vm_config_set(vcpu, mem, smt):
         msg = (r.stderr or r.stdout or f"exit {r.returncode}").strip()[:500]
         return {"ok": False, "error": msg}
     try:
-        detalle = json.loads(r.stdout.strip())
-        return {"ok": True, "detalle": detalle}
+        detail = json.loads(r.stdout.strip())
+        return {"ok": True, "detalle": detail}
     except Exception:
         return {"ok": True, "detalle": (r.stdout or "ok").strip()[:200]}

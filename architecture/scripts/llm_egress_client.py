@@ -27,7 +27,7 @@ class EgressError(Exception):
         self.timings = timings or {}
 
 
-def _conectar(sock_path, timeout):
+def _connect(sock_path, timeout):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(timeout)
     try:
@@ -41,7 +41,7 @@ def _conectar(sock_path, timeout):
 def ping(sock_path=None, timeout=2.0):
     """{ok, version, hosts, custodia} o {ok:False, error}. Nunca lanza."""
     try:
-        s = _conectar(sock_path or SOCK, timeout)
+        s = _connect(sock_path or SOCK, timeout)
     except EgressError as e:
         return {"ok": False, "error": str(e)}
     try:
@@ -63,7 +63,7 @@ def solicitar(method, host, path, headers=None, body=b"", key=None, trace_id=Non
         meta["trace_id"] = trace_id
     if key:
         meta["key"] = key
-    s = _conectar(sock_path or SOCK, 5.0)
+    s = _connect(sock_path or SOCK, 5.0)
     try:
         s.settimeout(float(timeout_s) + 15.0)   # el daemon aplica su propio deadline
         try:

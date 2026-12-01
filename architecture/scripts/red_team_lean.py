@@ -90,7 +90,7 @@ if binario and checker:
     d = tempfile.mkdtemp(prefix="hcma_rt_olean_")
     with open(os.path.join(d, "Proof.olean"), "wb") as f:
         f.write(b"\x00\x00\x00\x00garbage not an olean")
-    rc = VL._ejecutar_leanchecker(checker, d, VL._toolchain_root(binario))
+    rc = VL._execute_leanchecker(checker, d, VL._toolchain_root(binario))
     check("6. olean corrupto → leanchecker reject", rc.returncode != 0,
           f"returncode={rc.returncode}")
     shutil.rmtree(d, ignore_errors=True)

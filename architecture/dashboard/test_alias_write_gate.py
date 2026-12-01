@@ -17,7 +17,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import monitor_facade as MF  # noqa: E402
 import monitor_multiplex as MM  # noqa: E402
 import memory_context as MC  # noqa: E402
@@ -31,8 +31,8 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
-    fachada = MF.MonitorFachada(m)
+    m = HCMAMemorySQLite(db, create_schema=True)
+    fachada = MF.MonitorFacade(m)
     MC.MEMORY_DB = db
 
     ok = True
@@ -40,14 +40,14 @@ def main():
     def check(nombre, cond, detalle=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     # 0) crear_alias y retirar son ops HUMANAS (en GOBERNANZA_OPS, no del agente)
     check("crear_alias en GOBERNANZA_OPS", "crear_alias" in MM.GOBERNANZA_OPS)
     check("retirar en GOBERNANZA_OPS", "retirar" in MM.GOBERNANZA_OPS)
 
     # 1) P0.1: write con forma de alias se enruta a crear_alias (no a hecho bare)
-    r = fachada.pedir({"tipo": "escribir_hecho", "key": "guiya", "value": "apodo de mi perra"})
+    r = fachada.request({"tipo": "escribir_hecho", "key": "guiya", "value": "apodo de mi perra"})
     fact_alias = m.current_raw("alias:guiya")
     check("P0.1: escribe arista alias:guiya (no bare guiya)",
           r.get("ok") and fact_alias is not None and fact_alias["value"] == "perra",
@@ -57,7 +57,7 @@ def main():
 
     # 2) P0.1: rechaza write a X:* si existe alias:X
     m.crear_alias("guiya", "perra", fuente="usuario", verified=True)
-    r2 = fachada.pedir({"tipo": "escribir_hecho", "key": "guiya:color", "value": "negro"})
+    r2 = fachada.request({"tipo": "escribir_hecho", "key": "guiya:color", "value": "negro"})
     check("P0.1: rechaza write a guiya:color (alias existente)",
           r2.get("ok") is False, f"r2={r2}")
 

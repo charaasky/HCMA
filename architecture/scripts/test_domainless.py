@@ -26,7 +26,7 @@ if SCRIPTS not in sys.path:
 
 import domainless as SD  # noqa: E402
 import skill_lib  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 
 PASS = 0
@@ -45,7 +45,7 @@ def check(name, cond, detail=""):
 
 
 def mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
 # ── stub del LLM: devuelve una spec candidata determinista con lookup_queries ──
@@ -81,7 +81,7 @@ print("[1] regla de oro: tras resolver, no hay fuente verified sin humano")
 GDC.generar_spec_candidata = _spec_stub
 SD.busqueda_web = _web_stub_ok
 m = mem()
-r = SD.resolver("diseñame algo", m=m, usar_llm=False, buscar_web=True)
+r = SD.resolve("diseñame algo", m=m, usar_llm=False, buscar_web=True)
 check("1a. no hay fuente canónica (sin_fuente_humana=True)", r["gate"]["sin_fuente_humana"] is True)
 check("1b. es_canonico False", r["gate"]["es_canonico"] is False)
 
@@ -108,28 +108,28 @@ print("\n[4] sensibilidad del invariante: fuente verified no-humana => False")
 m4 = mem()
 # forzamos una fuente verified con fuente='tabla' directamente (estado malo)
 m4.write("fuente:bad", {"tipo": "x"}, unit="", fuente="tabla", verified=True)
-check("4a. invariante detecta la violación", SD._no_hay_fuente_verified_sin_humano(m4) is False)
+check("4a. invariante detecta la violación", SD._no_hay_source_verified_sin_human(m4) is False)
 
 print("\n[5] idempotencia: el id de candidata no depende del nombre del LLM")
-did_a = GDC._normalizar_id("parlante SEALED de 1 vía")
-did_b = GDC._normalizar_id("parlante SEALED de 1 vía")
+did_a = GDC._normalize_id("parlante SEALED de 1 vía")
+did_b = GDC._normalize_id("parlante SEALED de 1 vía")
 check("5a. normalización determinista", did_a == did_b)
 
 print("\n[6] fallo cerrado: query que explota no deja estado parcial")
 SD.busqueda_web = _web_stub_explota
 m6 = mem()
-r6 = SD.resolver("diseñame algo", m=m6, usar_llm=False, buscar_web=True)
+r6 = SD.resolve("diseñame algo", m=m6, usar_llm=False, buscar_web=True)
 check("6a. no tira, degrada", r6["estado"] == "hueco_detectado" and "error_web" in r6)
 check("6b. sin fuentes parciales", r6["fuentes"] == [])
 
 print("\n[7] genericidad: pedido de dominio no electrónico")
 m7 = mem()
-r7 = SD.resolver("calcular la dosis de un medicamento", m=m7, usar_llm=False, buscar_web=False)
+r7 = SD.resolve("calcular la dosis de un medicamento", m=m7, usar_llm=False, buscar_web=False)
 check("7a. funciona sin hardcode de dominio", r7["estado"] == "hueco_detectado")
 check("7b. candidata autor=modelo", r7["candidata"]["autor"] == "modelo")
 
 print("\n[8] generación de PDF genérico (sin hardcode de dominio)")
-# candidata con inputs/fórmulas y fuentes, como las devolvería resolver()
+# candidata con inputs/fórmulas y fuentes, como las returned by resolve()
 r_pdf = {
     "pedido": "diseñame un parlante de 20 watts",
     "dominio_id": "parlante_20w",
@@ -144,7 +144,7 @@ r_pdf = {
     "gate": {"es_canonico": False, "invariante_ok": True, "sin_fuente_humana": True},
 }
 import tempfile
-_pdf = SD.generar_pdf(r_pdf, os.path.join(tempfile.gettempdir(), "test_sin_dominio.tex"))
+_pdf = SD.generate_pdf(r_pdf, os.path.join(tempfile.gettempdir(), "test_sin_dominio.tex"))
 check("8a. genera PDF válido", _pdf is not None and os.path.exists(_pdf), str(_pdf))
 
 print("\n[9] el PDF declara el estado de topología (no es 'fabricable')")
@@ -156,9 +156,9 @@ check("9b. declara 'NO es listo para fabricar'", "listo para fabricar" in txt)
 check("9c. declara falta de topología", "topología" in txt or "topolog\\'ia" in txt)
 
 print("\n[10] el nombre del PDF deriva del dominio (no pisa los anteriores)")
-check("10a. sanear nombre multimetro", SD._sanear_nombre_archivo("multimetro_digital_bateria_9v") == "multimetro_digital_bateria_9v")
-check("10b. sanear quita acentos/espacios", SD._sanear_nombre_archivo("diseño parlante 20W") == "dise_o_parlante_20w")
-check("10c. nombre vacío cae a 'sin_dominio'", SD._sanear_nombre_archivo("!!!") == "sin_dominio")
+check("10a. sanear nombre multimetro", SD._sanear_name_file("multimetro_digital_bateria_9v") == "multimetro_digital_bateria_9v")
+check("10b. sanear quita acentos/espacios", SD._sanear_name_file("diseño parlante 20W") == "dise_o_parlante_20w")
+check("10c. nombre vacío cae a 'sin_dominio'", SD._sanear_name_file("!!!") == "sin_dominio")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

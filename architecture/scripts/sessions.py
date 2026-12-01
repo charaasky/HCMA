@@ -44,7 +44,7 @@ def abrir(m, session_id, agent_id=None, modelo=None, lanzamiento=None):
     f = m.current_raw(_clave(session_id))
     if f is not None and not (f.get("value") or {}).get("fin"):
         return f["version"]  # already open
-    valor = {
+    value = {
         "session_id": session_id,
         "inicio": _ahora(),
         "fin": None,
@@ -52,7 +52,7 @@ def abrir(m, session_id, agent_id=None, modelo=None, lanzamiento=None):
         "modelo": modelo,
         "lanzamiento": lanzamiento,
     }
-    return m.write(_clave(session_id), valor, unit="", fuente="monitor",
+    return m.write(_clave(session_id), value, unit="", fuente="monitor",
                    verified=False, meta={"tipo": "sesion"})
 
 
@@ -65,13 +65,13 @@ def cerrar(m, session_id, motivo=""):
     f = m.current_raw(_clave(session_id))
     if f is None:
         return False
-    valor = f.get("value") or {}
-    if valor.get("fin"):
+    value = f.get("value") or {}
+    if value.get("fin"):
         return False  # already closed
-    nuevo = dict(valor)
-    nuevo["fin"] = _ahora()
-    nuevo["motivo_cierre"] = motivo or ""
-    m.write(_clave(session_id), nuevo, unit="", fuente="monitor",
+    new_value = dict(value)
+    new_value["fin"] = _ahora()
+    new_value["motivo_cierre"] = motivo or ""
+    m.write(_clave(session_id), new_value, unit="", fuente="monitor",
             verified=False, meta={"tipo": "sesion"})
     return True
 
@@ -98,15 +98,15 @@ def identificar(m, session_id, agent_id=None, modelo=None, lanzamiento=None):
     f = m.current_raw(_clave(session_id))
     if f is None:
         return False
-    valor = f.get("value") or {}
-    nuevo = dict(valor)
+    value = f.get("value") or {}
+    new_value = dict(value)
     cambio = False
     for campo, val in (("agent_id", agent_id), ("modelo", modelo), ("lanzamiento", lanzamiento)):
-        if val is not None and not nuevo.get(campo):
-            nuevo[campo] = val
+        if val is not None and not new_value.get(campo):
+            new_value[campo] = val
             cambio = True
     if not cambio:
         return False
-    m.write(_clave(session_id), nuevo, unit="", fuente="monitor",
+    m.write(_clave(session_id), new_value, unit="", fuente="monitor",
             verified=False, meta={"tipo": "sesion"})
     return True

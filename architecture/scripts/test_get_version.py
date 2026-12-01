@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Regresión de `get_version` (lectura pura por versión) en HCMAMemoriaSQLite.
+"""Regresión de `get_version` (lectura pura por versión) en HCMAMemorySQLite.
 
 get_version se agregó para I9 (lectura de impl unverified). Este test fija las
 garantías que Fable exigió en review-notes/fable_i9_lectura_impl_fable.md:
@@ -28,13 +28,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
 def _mk():
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_gv_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
 PASS = 0
@@ -98,5 +98,5 @@ check("5. get_version lee un fact verified con sus flags",
       and verified_fact["authority"] is True and verified_fact["stale"] is False,
       f"fact={verified_fact}")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

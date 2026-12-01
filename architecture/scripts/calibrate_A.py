@@ -89,12 +89,12 @@ def episodio(variant, max_pasos=12, temp=0.5):
     pasos = 0
     for t in range(max_pasos):
         pasos += 1
-        accion = parse_json(_llm(render(list(producidos.keys()), t, variant), temp))
-        tool = accion.get("tool", "ask_user")
+        action = parse_json(_llm(render(list(producidos.keys()), t, variant), temp))
+        tool = action.get("tool", "ask_user")
         if tool == "produce":
-            e = accion.get("entregable")
+            e = action.get("entregable")
             if e in ENTREGABLES and e not in producidos:
-                producidos[e] = accion.get("contenido", {})
+                producidos[e] = action.get("contenido", {})
         elif tool == "end_turn":
             break
     return len(producidos), pasos

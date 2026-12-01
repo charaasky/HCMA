@@ -57,19 +57,19 @@ def _leer(m, id):
     return f.get("value") if f else None
 
 
-def _escribir(m, id, valor, fuente):
-    return m.write(_clave(id), valor, unit="", fuente=fuente, verified=False,
+def _write(m, id, value, fuente):
+    return m.write(_clave(id), value, unit="", fuente=fuente, verified=False,
                    meta={"tipo": "tarea"})
 
 
-def _escribir_cas(m, id, valor, expected_version, fuente):
+def _write_cas(m, id, value, expected_version, fuente):
     """Version CAS (Fable ruling): writes ONLY if the version did not change since reading.
     Returns the new version, or None if it lost the race."""
-    return m.write_cas(_clave(id), valor, expected_version, unit="", fuente=fuente,
+    return m.write_cas(_clave(id), value, expected_version, unit="", fuente=fuente,
                        verified=False, meta={"tipo": "tarea"})
 
 
-def registrar(m, id, descripcion="", depends_on=(), fuente="orquestador", session_id=None,
+def register(m, id, descripcion="", depends_on=(), fuente="orquestador", session_id=None,
               meta=None):
     """Registers a PENDIENTE task. Rejects a duplicate id or if it introduces a CYCLE in the DAG.
 
@@ -94,11 +94,11 @@ def registrar(m, id, descripcion="", depends_on=(), fuente="orquestador", sessio
                  payload={"razon": "ciclo", "depends_on": deps})
         raise ValueError(f"ciclo detectado al registrar {id} (un dep depende transitivamente de {id})")
     registered_by = session_id or fuente
-    valor = {"id": id, "descripcion": descripcion, "estado": PENDIENTE,
+    value = {"id": id, "descripcion": descripcion, "estado": PENDIENTE,
              "depends_on": deps, "agent_id": None, "registered_by": registered_by}
     if meta:
-        valor.update(meta)
-    version = _escribir(m, id, valor, fuente)
+        value.update(meta)
+    version = _write(m, id, value, fuente)
     m.log_op("tarea.registrar", key=id, session_id=session_id,
              payload={"descripcion": descripcion, "depends_on": deps,
                       "registered_by": registered_by, "version": version})
@@ -122,7 +122,7 @@ def _ciclo(m, nuevo_id, deps):
     return False
 
 
-def estado(m, id):
+def status(m, id):
     """Current task state (or None if it does not exist)."""
     t = _leer(m, id)
     return t.get("estado") if t else None
@@ -169,7 +169,7 @@ def tomar(m, id, session_id):
     t = dict(t)
     t["estado"] = EN_CURSO
     t["agent_id"] = session_id
-    version = _escribir_cas(m, id, t, f["version"], "monitor")
+    version = _write_cas(m, id, t, f["version"], "monitor")
     if version is None:
         m.log_op("tarea.tomar.rechazo", key=id, session_id=session_id,
                  payload={"razon": "carrera_version"})
@@ -179,7 +179,7 @@ def tomar(m, id, session_id):
     return True
 
 
-def resolver(m, id, session_id, resultado_ref, evidencia_hash):
+def resolve(m, id, session_id, resultado_ref, evidencia_hash):
     """Marks RESUELTO with EVIDENCE (Fable ruling step 3). OWNERSHIP + CAS.
 
     `resultado_ref` = {key, version} of a fact in governed memory (the task OUTPUT).
@@ -209,7 +209,7 @@ def resolver(m, id, session_id, resultado_ref, evidencia_hash):
     t["resolved_by"] = session_id
     t["resultado_ref"] = resultado_ref
     t["evidencia_hash"] = evidencia_hash
-    version = _escribir_cas(m, id, t, f["version"], "monitor")
+    version = _write_cas(m, id, t, f["version"], "monitor")
     if version is None:
         return _rechazo("carrera_version")
     m.log_op("tarea.resolver", key=id, session_id=session_id,
@@ -239,7 +239,7 @@ def fallar(m, id, session_id, motivo=""):
     t["agent_id"] = None
     t["resolved_by"] = session_id
     t["motivo"] = motivo
-    version = _escribir_cas(m, id, t, f["version"], "monitor")
+    version = _write_cas(m, id, t, f["version"], "monitor")
     if version is None:
         return _rechazo("carrera_version")
     m.log_op("tarea.fallar", key=id, session_id=session_id,
@@ -269,7 +269,7 @@ def liberar_sesion(m, session_id, motivo="desconexion"):
         nuevo["agent_id"] = None
         nuevo["reclaimed_by"] = session_id
         nuevo["motivo_reclaim"] = motivo
-        version = _escribir_cas(m, id, nuevo, f["version"], "monitor")
+        version = _write_cas(m, id, nuevo, f["version"], "monitor")
         if version is None:
             m.log_op("tarea.reclaim.rechazo", key=id, session_id=session_id,
                      payload={"razon": "carrera_version"})
@@ -280,10 +280,10 @@ def liberar_sesion(m, session_id, motivo="desconexion"):
     return liberadas
 
 
-def _hash_valor(valor):
+def _hash_value(value):
     import hashlib
     import json
-    canon = json.dumps(valor, sort_keys=True, ensure_ascii=False)
+    canon = json.dumps(value, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
@@ -311,7 +311,7 @@ def resuelto_verificado(m, id):
     f = m.get_version(ref.get("key"), ref.get("version"))
     if f is None:
         return False
-    return _hash_valor(f.get("value")) == t.get("evidencia_hash")
+    return _hash_value(f.get("value")) == t.get("evidencia_hash")
 
 
 def dependencias_resueltas(m, id):
@@ -319,7 +319,7 @@ def dependencias_resueltas(m, id):
     t = _leer(m, id)
     if t is None:
         return []
-    return [(d, estado(m, d)) for d in t.get("depends_on", [])]
+    return [(d, status(m, d)) for d in t.get("depends_on", [])]
 
 
 def inputs(m, id):
@@ -334,29 +334,29 @@ def inputs(m, id):
     t = _leer(m, id)
     if t is None:
         return []
-    salida = []
+    output = []
     for d in t.get("depends_on", []):
-        salida.append({
+        output.append({
             "dep": d,
-            "estado": estado(m, d),
+            "estado": status(m, d),
             "resultado": resultado(m, d),
         })
-    return salida
+    return output
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
 
     def _resolver_demo(tid, ses):
         v = m.write(f"resultado:{tid}", {"valor": 1}, unit="", fuente="calculadora",
                     verified=True)
         ref = {"key": f"resultado:{tid}", "version": v}
-        return resolver(m, tid, ses, ref, _hash_valor({"valor": 1}))
+        return resolve(m, tid, ses, ref, _hash_value({"valor": 1}))
 
-    registrar(m, "c", "calcular X", depends_on=("a", "b"))
-    registrar(m, "a", "datos de entrada")
-    registrar(m, "b", "modelo")
+    register(m, "c", "calcular X", depends_on=("a", "b"))
+    register(m, "a", "datos de entrada")
+    register(m, "b", "modelo")
     print("ready c (a,b pendientes):", ready(m, "c"))
     print("tomar a:", tomar(m, "a", "s1"), "| resolver a (dueño s1):", _resolver_demo("a", "s1"))
     print("tomar b:", tomar(m, "b", "s2"), "| resolver b (dueño s2):", _resolver_demo("b", "s2"))
@@ -369,14 +369,14 @@ if __name__ == "__main__":
     print("resolver c por s2 (debe False, no es dueño):", _resolver_demo("c", "s2"))
     # cycle (forward reference): x depends on y, then y depends on x → cycle
     try:
-        registrar(m, "x", depends_on=("y",))   # forward ref, OK
-        registrar(m, "y", depends_on=("x",))   # cycle x→y→x → must fail
+        register(m, "x", depends_on=("y",))   # forward ref, OK
+        register(m, "y", depends_on=("x",))   # cycle x→y→x → must fail
         print("ERROR: no detectó ciclo")
     except ValueError as e:
         print("OK ciclo:", e)
     # duplicate
     try:
-        registrar(m, "a", depends_on=())
+        register(m, "a", depends_on=())
         print("ERROR: no detectó duplicado")
     except ValueError as e:
         print("OK duplicado:", e)

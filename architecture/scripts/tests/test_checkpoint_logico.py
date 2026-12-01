@@ -45,8 +45,8 @@ STORE = os.path.join(tmpdir, "memoria.db")
 
 
 def _poblar():
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(STORE)
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(STORE)
     m.write("skill:a:spec", {"x": 1}, unit="", fuente="ingeniero")
     m.write("skill:b:spec", {"y": 2}, unit="", fuente="ingeniero")
     # log_op escribe en facts_log con version=-1 (NO un fact): debe ser el head real de la cadena
@@ -58,9 +58,9 @@ def _poblar():
 print("[1] checkpoint_cutover calcula head_facts_log por seq (no por version)")
 import checkpoint_cutover as CC  # noqa: E402
 _poblar()
-cp = CC.calcular_checkpoint(STORE)
+cp = CC.calculate_checkpoint(STORE)
 check("1a. n_facts == 2", cp.get("n_facts") == 2, cp.get("n_facts"))
-# 2 writes + 1 marcador payload_ver (emite crear_esquema) + 1 log_op
+# 2 writes + 1 marcador payload_ver (emite create_schema) + 1 log_op
 check("1b. n_facts_log == 4 (2 writes + 1 payload_ver + 1 log_op)",
       cp.get("n_facts_log") == 4, cp.get("n_facts_log"))
 
@@ -119,11 +119,11 @@ r_ok = MON.verificar_checkpoint()
 check("3a. verifica OK con checkpoint coherente", r_ok["ok"] is True, r_ok["detalle"])
 
 # divergencia de n_facts: re-poblamos con UN fact más y firmamos checkpoint con n_facts=999
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
-m = HCMAMemoriaSQLite(STORE)
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
+m = HCMAMemorySQLite(STORE)
 m.write("skill:c:spec", {"z": 3}, unit="", fuente="ingeniero")
 m.close()
-ok_ckp_bad = dict(CC.calcular_checkpoint(STORE))
+ok_ckp_bad = dict(CC.calculate_checkpoint(STORE))
 ok_ckp_bad["n_facts"] = 999  # forzar divergencia lógica
 ok_ckp_bad["store_digest"] = _digest(STORE)
 json.dump(ok_ckp_bad, open(CKP_JSON, "w"))
@@ -132,5 +132,5 @@ r_bad = MON.verificar_checkpoint()
 check("3b. rechaza con n_facts divergente (ok=False)", r_bad["ok"] is False, r_bad["detalle"])
 check("3c. el motivo cita n_facts", "n_facts" in r_bad["detalle"], r_bad["detalle"])
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

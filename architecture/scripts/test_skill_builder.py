@@ -23,7 +23,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import skill_builder as CS  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -41,7 +41,7 @@ def check(name, cond, detail=""):
 
 
 def mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
 DISENO_OK = {
@@ -80,7 +80,7 @@ print("=" * 74)
 print("[1] P0 corregido: diseño correcto queda CANDIDATO (grado 1), NO canónico")
 print("=" * 74)
 m = mem()
-r = CS.construir_skill(m, "diseñame un reloj", diseño=DISENO_OK, usar_llm=False)
+r = CS.build_skill(m, "diseñame un reloj", diseño=DISENO_OK, usar_llm=False)
 check("1a. estado no_vetado (pasó el veto, NO 'verificado')",
       r["estado"] == "no_vetado", r["estado"])
 check("1b. evaluar consistencia todos_ok", r["evaluar"]["todos_ok"] is True, r["evaluar"])
@@ -91,7 +91,7 @@ check("1d. veto de física pasa (1.0 Hz dentro de cota)", r["veto_fisica"]["ok"]
 
 print("\n[2] FALSACIÓN: impl mentirosa (999 Hz) VIOLA el veto físico")
 m2 = mem()
-r2 = CS.construir_skill(m2, "reloj", diseño=DISENO_MENTIROSO, usar_llm=False)
+r2 = CS.build_skill(m2, "reloj", diseño=DISENO_MENTIROSO, usar_llm=False)
 check("2a. veto_fisica NO pasa (999 Hz fuera de cota)", r2["veto_fisica"]["ok"] is False,
       r2["veto_fisica"])
 check("2b. estado = inviable_fisicamente (no fabrica)", r2["estado"] == "inviable_fisicamente",
@@ -101,19 +101,19 @@ check("2c. grado = derivado_bajo_supuesto (procedencia), el veto NO degrada el g
 
 print("\n[3] ADVERSARIAL (P1): impl CONSTANTE no sube de grado (no hay promoción)")
 m3 = mem()
-r3 = CS.construir_skill(m3, "reloj", diseño=DISENO_CONSTANTE, usar_llm=False)
+r3 = CS.build_skill(m3, "reloj", diseño=DISENO_CONSTANTE, usar_llm=False)
 check("3a. impl constante NO queda 'canónico' (techo grado 1)",
       r3["grado_skill"] != "canonico", r3["grado_skill"])
 
 print("\n[4] sin impl (abstención) => declara sin_impl, no inventa")
 m4 = mem()
 d4 = dict(DISENO_OK); d4["codigo_impl"] = ""
-r4 = CS.construir_skill(m4, "x", diseño=d4, usar_llm=False)
+r4 = CS.build_skill(m4, "x", diseño=d4, usar_llm=False)
 check("4a. estado sin_impl", r4["estado"] == "sin_impl", r4["estado"])
 
 print("\n[5] FALSACIÓN de coherencia: veto=True + evaluar=False => grado 1, NO 'desconocido'")
 m5 = mem()
-r5 = CS.construir_skill(m5, "reloj", diseño=DISENO_INCONSISTENTE, usar_llm=False)
+r5 = CS.build_skill(m5, "reloj", diseño=DISENO_INCONSISTENTE, usar_llm=False)
 check("5a. veto pasa (1.0 Hz dentro de cota)", r5["veto_fisica"]["ok"] is True, r5["veto_fisica"])
 check("5b. evaluar consistencia False (esperado 2.0 != 1.0)",
       r5["evaluar"]["todos_ok"] is False, r5["evaluar"])
@@ -136,5 +136,5 @@ check("7b. testbench_hash es ESTABLE (no depende de los tests_dorados del diseñ
       r["testbench_hash"] == r2["testbench_hash"] == r5["testbench_hash"],
       f"{r['testbench_hash']} vs {r2['testbench_hash']}")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

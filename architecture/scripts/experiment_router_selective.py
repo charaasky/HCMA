@@ -33,16 +33,16 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 import router_skills as R  # noqa: E402
 
 
 SKILL_VIEJO = "skill_viejo"
-SKILL_VIGENTE = "skill_vigente"
+SKILL_CURRENT = "skill_vigente"
 
 
-def _usos_no_stale(m):
+def _uses_no_stale(m):
     out = {}
     for r in m.conn.execute("SELECT key, value FROM facts WHERE key LIKE ? AND stale=0",
                             ("skill_uso:%",)).fetchall():
@@ -54,7 +54,7 @@ def _usos_no_stale(m):
     return out
 
 
-def _usos_totales(m):
+def _uses_totales(m):
     out = {}
     for r in m.conn.execute("SELECT key, value FROM facts WHERE key LIKE ?",
                             ("skill_uso:%",)).fetchall():
@@ -66,14 +66,14 @@ def _usos_totales(m):
     return out
 
 
-def construir(n_a=6, n_b=6):
+def build_experiment(n_a=6, n_b=6):
     """Builds the memory with uses of the old skill justified by res_A and res_B.
 
     Returns (m, versions, number of uses of A, number of uses of B)."""
-    m = HCMAMemoriaSQLite(":memory:")
-    v_viejo = S.registro(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero",
+    m = HCMAMemorySQLite(":memory:")
+    v_viejo = S.register_skill(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero",
                          verified=True, meta={"costo": 0})
-    v_vigente = S.registro(m, SKILL_VIGENTE, "norma vigente", fuente="ingeniero",
+    v_current = S.register_skill(m, SKILL_CURRENT, "norma vigente", fuente="ingeniero",
                            verified=True, meta={"costo": 0})
 
     # TWO independent inputs
@@ -87,20 +87,20 @@ def construir(n_a=6, n_b=6):
 
     # uses of the old skill: n_a justified by res_A, n_b by res_B
     for _ in range(n_a):
-        S.registrar_uso(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], exito=True)
     for _ in range(n_b):
-        S.registrar_uso(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], exito=True)
 
-    return m, {"viejo": v_viejo, "vigente": v_vigente}, {"res_A": res_A, "res_B": res_B,
+    return m, {"viejo": v_viejo, "vigente": v_current}, {"res_A": res_A, "res_B": res_B,
                                                          "in_A": in_A, "in_B": in_B}, n_a, n_b
 
 
 def main():
     n_a, n_b = 6, 6
-    m, ver, refs, n_a, n_b = construir(n_a, n_b)
+    m, ver, refs, n_a, n_b = build_experiment(n_a, n_b)
 
     # PRE-drift state
-    pre = _usos_no_stale(m)
+    pre = _uses_no_stale(m)
     print(f"PRE-drift : usos vigentes del skill viejo = {pre.get(SKILL_VIEJO, 0)} "
           f"(esperado {n_a + n_b}: {n_a} de res_A + {n_b} de res_B)")
 
@@ -110,8 +110,8 @@ def main():
     # res_B@v1 (which depends on input_B@v1, which did NOT change) MUST remain intact.
     in_A2 = m.write("input_A", 2, unit="u", fuente="usuario", verified=True)
 
-    post = _usos_no_stale(m)
-    tot = _usos_totales(m)
+    post = _uses_no_stale(m)
+    tot = _uses_totales(m)
     print(f"POST-drift: usos vigentes del skill viejo = {post.get(SKILL_VIEJO, 0)} "
           f"(esperado {n_b}: solo los de res_B sobreviven)")
     print(f"           usos totales (incl. stale) = {tot.get(SKILL_VIEJO, 0)}")

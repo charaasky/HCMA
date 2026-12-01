@@ -39,13 +39,13 @@ ALLOWLIST_IMPL = {
     "domain_pipeline.py",  # el 'def calcular' es docstring de uso, no impl de dominio
 }
 
-CLAVES_SPEC_CANDIDATA = {"inputs", "formulas"}
-CLAVE_SPEC_CANONICA = {"tests_dorados"}
+KEYS_SPEC_CANDIDATE = {"inputs", "formulas"}
+KEY_SPEC_CANONICA = {"tests_dorados"}
 
 # Módulos de dominio declarativo LEGADOS (etapa vieja, pre-camino-A). No son casos nuevos
 # de dominio: son los dominios hardcodeados que ya sabemos que existen y que no borramos en
 # este refactor (prototype.py, migrate_domains.py, component_selector.py, ferroresonant_example).
-LEGADO_DOMINIO = {
+LEGADO_DOMAIN = {
     "prototype.py",
     "migrate_domains.py",
     "component_selector.py",
@@ -67,17 +67,17 @@ def check(name, cond, detail=""):
     return cond
 
 
-def _dict_claves(node):
+def _dict_keys(node):
     if not isinstance(node, ast.Dict):
         return None
-    claves = set()
+    keys = set()
     for k in node.keys:
         if isinstance(k, ast.Constant) and isinstance(k.value, str):
-            claves.add(k.value)
-    return claves
+            keys.add(k.value)
+    return keys
 
 
-def _dict_es_literal_de_dominio(node):
+def _dict_es_literal_de_domain(node):
     """True si un dict literal declara inputs/formulas con VALORES literales (no accesos).
 
     Distingue un hardcode de dominio real (p. ej. {'inputs': [...], 'formulas': [...]})
@@ -85,8 +85,8 @@ def _dict_es_literal_de_dominio(node):
     que en domainless.py no es hardcode sino re-envasado de lo que el LLM ya generó.
     Requiere que el valor de 'formulas' sea una lista NO vacía (hardcode real lleva fórmulas).
     """
-    claves = _dict_claves(node)
-    if not (CLAVES_SPEC_CANDIDATA <= (claves or set())):
+    keys = _dict_keys(node)
+    if not (KEYS_SPEC_CANDIDATE <= (keys or set())):
         return False
     # buscar el valor de 'formulas': si es una lista literal con >=1 elemento constante => hardcode
     for k, v in zip(node.keys, node.values):
@@ -103,7 +103,7 @@ def escanear():
         if py.name.startswith("test_"):
             continue
         # módulos de dominio declarativo LEGADOS (etapa vieja, no casos nuevos): no los tocamos
-        if py.name in LEGADO_DOMINIO:
+        if py.name in LEGADO_DOMAIN:
             continue
         src = py.read_text(encoding="utf-8")
         try:
@@ -112,19 +112,19 @@ def escanear():
             violaciones.append(f"{py.name}: SyntaxError {e}")
             continue
         for node in ast.walk(tree):
-            claves = _dict_claves(node)
+            keys = _dict_keys(node)
             # spec candidata hardcodeada: dict literal con inputs+formulas y formulas no vacía
-            if _dict_es_literal_de_dominio(node) and py.name not in ALLOWLIST_SPEC:
+            if _dict_es_literal_de_domain(node) and py.name not in ALLOWLIST_SPEC:
                 violaciones.append(
                     f"{py.name}:{node.lineno} spec candidata hardcodeada (inputs+formulas con contenido)")
             # spec canónica hardcodeada: dict literal con tests_dorados
-            if claves is not None and CLAVE_SPEC_CANONICA <= claves and py.name not in ALLOWLIST_SPEC:
+            if keys is not None and KEY_SPEC_CANONICA <= keys and py.name not in ALLOWLIST_SPEC:
                 violaciones.append(
                     f"{py.name}:{node.lineno} spec canónica hardcodeada (clave 'tests_dorados')")
             # impl hardcodeada: string con 'def calcular' FUERA de docstrings
             if (isinstance(node, ast.Constant) and isinstance(node.value, str)
                     and "def calcular" in node.value
-                    and py.name not in ALLOWLIST_IMPL and py.name not in LEGADO_DOMINIO):
+                    and py.name not in ALLOWLIST_IMPL and py.name not in LEGADO_DOMAIN):
                 violaciones.append(f"{py.name}:{node.lineno} impl hardcodeada ('def calcular')")
     return violaciones
 
@@ -139,7 +139,7 @@ def main():
     else:
         check("sin especs/impls de dominio hardcodeadas", True)
 
-    print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+    print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
     sys.exit(1 if FAIL else 0)
 
 

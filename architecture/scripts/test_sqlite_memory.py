@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Tests de HCMAMemoriaSQLite: semántica HCMA (versiones, linaje, stale) + FTS + durabilidad."""
+"""Tests de HCMAMemorySQLite: semántica HCMA (versiones, linaje, stale) + FTS + durabilidad."""
 import os, sys, tempfile, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemoriaSQLite
+from sqlite_memory import HCMAMemorySQLite
 
 
 def _tmp():
     return os.path.join(tempfile.mkdtemp(), "hcma.db")
 
 
-def test_basico_y_busqueda():
-    m = HCMAMemoriaSQLite(_tmp())
+def test_basico_y_search():
+    m = HCMAMemorySQLite(_tmp())
     v = m.write("color_perro", "gris", fuente="usuario", verified=True)
     assert v == 1, v
     assert m.current("color_perro")["value"] == "gris"
     # FTS: la memoria recuerda semánticamente
-    res = m.buscar("de qué color es mi can")
+    res = m.search("de qué color es mi can")
     assert res and res[0]["key"] == "color_perro" and res[0]["value"] == "gris", res
-    res2 = m.buscar("what color is my dog")
+    res2 = m.search("what color is my dog")
     assert res2 and res2[0]["value"] == "gris", res2
     m.close()
     print("  ✔ básico + búsqueda FTS")
 
 
 def test_versionado_y_stale():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     # input verificado
     m.write("in_masa_kg", 100.0, unit="kg", fuente="usuario", verified=True)
     f = m.current("in_masa_kg")
@@ -48,7 +48,7 @@ def test_versionado_y_stale():
 
 
 def test_noop_y_autoridad_unica():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     v1 = m.write("x", 5, fuente="usuario", verified=True)
     v2 = m.write("x", 5, fuente="usuario", verified=True)  # no-op
     assert v1 == v2, (v1, v2)
@@ -61,36 +61,36 @@ def test_noop_y_autoridad_unica():
 
 def test_durabilidad():
     path = _tmp()
-    m = HCMAMemoriaSQLite(path)
+    m = HCMAMemorySQLite(path)
     m.write("clave_durable", "valor", fuente="usuario", verified=True)
     m.close()
     # reabrir: el hecho debe persistir
-    m2 = HCMAMemoriaSQLite(path)
+    m2 = HCMAMemorySQLite(path)
     assert m2.current("clave_durable")["value"] == "valor"
-    assert m2.buscar("clave durable")[0]["value"] == "valor"
+    assert m2.search("clave durable")[0]["value"] == "valor"
     m2.close()
     print("  ✔ durabilidad (reabrir archivo)")
 
 
-def test_migracion_desde_ram():
-    from prototype import HCMAMemoria
-    ram = HCMAMemoria()
+def test_migration_desde_ram():
+    from prototype import HCMAMemory
+    ram = HCMAMemory()
     ram.write("color", 1, fuente="usuario", verified=True)
     f = ram.current("color")
     ram.write("peso", 2, fuente="calculadora", verified=True, derived_from={"color": f["version"]})
-    sql = HCMAMemoriaSQLite(_tmp())
+    sql = HCMAMemorySQLite(_tmp())
     sql.migrar_desde_ram(ram)
     assert sql.current("color")["value"] == 1
     assert sql.current("peso")["value"] == 2
-    assert sql.buscar("color")[0]["value"] == 1
+    assert sql.search("color")[0]["value"] == 1
     sql.close()
     print("  ✔ migración desde RAM")
 
 
 if __name__ == "__main__":
-    test_basico_y_busqueda()
+    test_basico_y_search()
     test_versionado_y_stale()
     test_noop_y_autoridad_unica()
     test_durabilidad()
-    test_migracion_desde_ram()
+    test_migration_desde_ram()
     print("\nTODOS LOS TESTS PASARON")

@@ -9,7 +9,7 @@
 import os, subprocess, sys, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from extract_omml import extraer_math_docx
+from extract_omml import extract_math_docx
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -76,7 +76,7 @@ def _build_min_docx():
 
 def test_minimal():
     path = _build_min_docx()
-    r = extraer_math_docx(path)
+    r = extract_math_docx(path)
     assert "error" not in r, r
     lats = [e["latex"] for e in r["ecuaciones"]]
     print("LaTeX extraídos:", lats)
@@ -112,7 +112,7 @@ La fórmula es $\frac{a}{b}$ y también $\sqrt{x}$ y $\sum_{i=1}^{n} x_i$.
 \end{document}
 """)
     subprocess.run([pandoc, tex, "-o", docx, "-s"], check=True)
-    r = extraer_math_docx(docx)
+    r = extract_math_docx(docx)
     assert "error" not in r, r
     lats = [e["latex"] for e in r["ecuaciones"]]
     print("pandoc roundtrip LaTeX:", lats)

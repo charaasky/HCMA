@@ -25,7 +25,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import memory_context as MC  # noqa: E402
 import llm_gateway as LG  # noqa: E402
 
@@ -64,7 +64,7 @@ def _preguntar(q):
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
     _sembrar(m)
     MC.MEMORY_DB = db
     _silenciar_llm()
@@ -74,7 +74,7 @@ def main():
     def check(nombre, cond, detalle=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     # 1) memoria-primero determinista (sin LLM)
     r = _preguntar("de que color era mi perra")

@@ -50,15 +50,15 @@ def _hash_linea(prev_hash, nonce, tool_id, hash_accion, ts, epoca):
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
-class RegistroNonces:
+class NonceRegistry:
     """Append-only log of consumed nonces, with hash chain and fail-closed startup."""
 
-    def __init__(self, path=None, epoca_actual=0):
+    def __init__(self, path=None, current_epoch=0):
         self.path = path or LOG_PATH
         self.head_path = self.path + ".head"  # anchored head (detects tail truncation)
         self._consumidos = set()   # in-memory cache
         self._cabeza = ""          # hash of the last record (head of chain)
-        self._epoca = epoca_actual
+        self._epoca = current_epoch
         self._abierto = False
 
     def abrir(self, fail_closed=True):
@@ -93,7 +93,7 @@ class RegistroNonces:
             # TAIL TRUNCATION DETECTION (Fable 7th): the head must match an anchor stored apart.
             # If the log was truncated (the last N lines were deleted), the internal chain remains
             # 'valid' but the head does not match the anchor => fail-closed.
-            self._verificar_cabeza_anclada(fail_closed)
+            self._verify_cabeza_anclada(fail_closed)
             self._abierto = True
             return self
         # log missing
@@ -108,7 +108,7 @@ class RegistroNonces:
         if not self._abierto:
             raise NonceLogError("registro de nonces no abierto")
 
-    def _verificar_cabeza_anclada(self, fail_closed=True):
+    def _verify_cabeza_anclada(self, fail_closed=True):
         """Compares the log head with the anchor stored apart (detects tail truncation).
 
         If the .head file does not exist (first startup) and the log is not empty, it creates it
@@ -187,10 +187,10 @@ class RegistroNonces:
 _instancia = None
 
 
-def registro(epoca_actual=0):
+def registro(current_epoch=0):
     global _instancia
     if _instancia is None:
-        _instancia = RegistroNonces(epoca_actual=epoca_actual)
+        _instancia = NonceRegistry(current_epoch=current_epoch)
     return _instancia
 
 
@@ -199,13 +199,13 @@ if __name__ == "__main__":
     import tempfile
     tmp = tempfile.mkdtemp(prefix="nonces_")
     p = os.path.join(tmp, "nonces.log")
-    r = RegistroNonces(path=p)
+    r = NonceRegistry(path=p)
     r.abrir(fail_closed=False)
     print("consumir abc:", r.consumir("abc", "openfoam", "h1"))
     print("consumir abc de nuevo (replay):", r.consumir("abc", "openfoam", "h1"))
     print("consumir def:", r.consumir("def", "openfoam", "h2"))
     # reopen (persistence + chain)
-    r2 = RegistroNonces(path=p)
+    r2 = NonceRegistry(path=p)
     r2.abrir(fail_closed=True)
     print("tras reabrir, consumido abc:", r2.consumido("abc"))
     print("tras reabrir, consumido def:", r2.consumido("def"))

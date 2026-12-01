@@ -23,7 +23,7 @@ The coverage rule (reuses topology.cobertura_modelo / negarse_a_promover):
     datasheet contract (contingent datum), which is 'functional' with a ceiling, but it is NOT computed.
 
 Returns:
-  - `verificar_funcional(grafo, modelos)` -> dict with the global functional grade and, per block,
+  - `verify_functional(grafo, modelos)` -> dict with the global functional grade and, per block,
     {afirma, cubierta, motivo, clase_modelo}.
 
 Does NOT touch the core. Reuses topology.py (mechanism coverage) and block_topology.py (graph).
@@ -55,9 +55,9 @@ def _cubre(clase_modelo, mecanismo):
         return True, "funcional como caja negra (contrato de datasheet, dato contingente no verificado)"
     if mecanismo in ("no_lineal", "saturacion", "regulacion", "conmutacion", "histéresis"):
         cubre = clase_modelo in (CLASE_PARAMETRICO, CLASE_NO_LINEAL_REAL)
-        motivo = "" if cubre else (
+        reason = "" if cubre else (
             f"mecanismo no-lineal ({mecanismo}) NO cubierto por modelo {clase_modelo}")
-        return cubre, motivo
+        return cubre, reason
     # linear mechanism (or no declared mechanism): any non-degenerate model covers
     if clase_modelo == CLASE_LINEAL:
         return True, ""
@@ -67,7 +67,7 @@ def _cubre(clase_modelo, mecanismo):
     return False, f"modelo no reconocido: {clase_modelo}"
 
 
-def verificar_funcional(grafo, modelos):
+def verify_functional(grafo, modelos):
     """Verifies the graph's functionality. `modelos` = {bloque_id: {funcion?, clase_modelo,
     mecanismo?}}.
 
@@ -112,13 +112,13 @@ def verificar_funcional(grafo, modelos):
             "defectos": defectos}
 
 
-def grado_global(topologia_estado, funcional_ok):
+def grade_global(topology_status, funcional_ok):
     """Global grade combining topology (conectado) and functionality.
 
     - DECLARED topology + funcional_ok -> 'funcional' (grade 3)
     - DECLARED topology without functional -> 'conectado' (grade 2)
     """
-    if topologia_estado == T.DECLARADA and funcional_ok:
+    if topology_status == T.DECLARADA and funcional_ok:
         return T._FUNCIONAL
     return T._CONECTADO
 
@@ -139,7 +139,7 @@ if __name__ == "__main__":
     modelos = {
         "adc": {"funcion": "convierte tensión a cuentas", "clase_modelo": "caja_negra", "mecanismo": "conmutacion"},
     }
-    v = verificar_funcional(grafo, modelos)
+    v = verify_functional(grafo, modelos)
     import json
     print(json.dumps(v, ensure_ascii=False, indent=1))
 
@@ -147,4 +147,4 @@ if __name__ == "__main__":
     modelos_mal = {
         "adc": {"funcion": "convierte tensión a cuentas", "clase_modelo": "lineal", "mecanismo": "conmutacion"},
     }
-    print(json.dumps(verificar_funcional(grafo, modelos_mal), ensure_ascii=False, indent=1))
+    print(json.dumps(verify_functional(grafo, modelos_mal), ensure_ascii=False, indent=1))

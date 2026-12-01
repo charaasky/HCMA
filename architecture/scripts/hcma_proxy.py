@@ -129,7 +129,7 @@ def ensamblar_request(intent):
     """Assembles the HTTP request ONLY from the intent components. Does not return a byte outside
     the intent: scheme/host/port/path/query are rebuilt here (no composite URL, no agent headers)."""
     IC = import_intent()
-    intent = IC.validar_http(intent)
+    intent = IC.validate_http(intent)
     scheme = intent["scheme"]
     host = intent["host"]
     puerto = intent["puerto"]
@@ -140,14 +140,14 @@ def ensamblar_request(intent):
     partes = []
     for q in query:
         from urllib.parse import quote
-        clave = _sin_bytes_control(q["clave"], "query.clave")
+        key = _sin_bytes_control(q["clave"], "query.clave")
         if q["tipo"] == "string":
             # quote() already escapes spaces/control from the value; we validate raw that it does not inject
             _sin_bytes_control(q["valor"], "query.valor")
-            valor = quote(q["valor"], safe="")
+            value = quote(q["valor"], safe="")
         else:
-            valor = quote(str(q["valor"]), safe="")
-        partes.append(f"{clave}={valor}")
+            value = quote(str(q["valor"]), safe="")
+        partes.append(f"{key}={value}")
     query_str = ("?" + "&".join(partes)) if partes else ""
 
     # CRLF/header injection: path and host must be free of control bytes (the request is assembled
@@ -177,7 +177,7 @@ def egresar(intent, max_bytes=1 << 20, timeout=15.0):
     import http.client  # noqa: F401  (usado por _egresar_manual para tipos/centinelas)
 
     IC = import_intent()
-    intent = IC.validar_http(intent)
+    intent = IC.validate_http(intent)
     req = ensamblar_request(intent)
 
     # 1. resolve and validate IP (exact DNS, firewall)
@@ -196,10 +196,10 @@ def _egresar_manual(intent, req, ip, ips, max_bytes, timeout):
     drips one byte per timeout hangs the proxy without a deadline)."""
     # build the request in bytes (only from req: nothing outside the intent)
     metodo = req["metodo"]
-    objetivo = req["path"] + req["query_str"]
+    objective = req["path"] + req["query_str"]
     host_header = req["host_header"]
     lineas = [
-        f"{metodo} {objetivo} HTTP/1.1",
+        f"{metodo} {objective} HTTP/1.1",
         f"Host: {host_header}",
         "Connection: close",
         "User-Agent: hcma-proxy/1.0",
@@ -241,11 +241,11 @@ def _egresar_manual(intent, req, ip, ips, max_bytes, timeout):
             total += len(dato)
             if total > max_bytes:
                 raise ProxyError(f"respuesta excede tope {max_bytes} bytes")
-        cuerpo = b"".join(chunks)
+        body = b"".join(chunks)
     finally:
         raw.close()
 
-    return _snapshot(intent, req, cuerpo)
+    return _snapshot(intent, req, body)
 
 
 def _snapshot(intent, req, cuerpo_bytes):
@@ -292,7 +292,7 @@ def _snapshot(intent, req, cuerpo_bytes):
     }
 
 
-def _registrar_egreso_ledger(intent, nonce, epoca, hash_accion):
+def _register_egreso_ledger(intent, nonce, epoca, hash_accion):
     """Records the ACTUALLY-executed egress in the external ledger (Fable P0).
 
     The intent hash is computed by the proxy (canon_intent); nonce/epoch/hash_accion are passed by
@@ -307,7 +307,7 @@ def _registrar_egreso_ledger(intent, nonce, epoca, hash_accion):
     if hash_accion is None:
         hash_accion = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
     try:
-        LE.registrar_si_configurado("http", hash_accion, nonce, epoca)
+        LE.register_si_configurado("http", hash_accion, nonce, epoca)
     except OSError as e:
         print(f"[proxy] AVISO: ledger de ejecución no escribible: {e}", file=_sys.stderr)
 
@@ -320,15 +320,15 @@ def egresar_intent(intent, nonce=None, epoca=None, hash_accion=None):
     ledger (if configured).
     """
     try:
-        resultado = egresar(intent)
+        result = egresar(intent)
     except ProxyError as e:
         return {"ok": False, "bloqueado": True, "detalle": f"proxy: {e}"}
     except Exception as e:  # noexcept: any exception => denial
         return {"ok": False, "bloqueado": True,
                 "detalle": f"proxy: {type(e).__name__}: {e}"}
-    if resultado.get("ok"):
-        _registrar_egreso_ledger(intent, nonce, epoca, hash_accion)
-    return resultado
+    if result.get("ok"):
+        _register_egreso_ledger(intent, nonce, epoca, hash_accion)
+    return result
 
 
 if __name__ == "__main__":

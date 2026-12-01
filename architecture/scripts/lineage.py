@@ -73,7 +73,7 @@ def _raices(m, key, version):
     return raices
 
 
-def grado_test(m, key, version):
+def grade_test(m, key, version):
     """Grade of a single `test:*`: 'canonico' if its lineage has >=1 current oracle with
     authority=True; 'conforme' if only spec or only evidence; 'desconocido' if nothing useful."""
     raices = _raices(m, key, version)
@@ -88,10 +88,10 @@ def grado_test(m, key, version):
 def grado(m, key, version):
     """Grade of an `ok:*` (or composite fact) = the MINIMUM over its direct `test:*` dependencies.
     If it does not derive from tests, it is classified by its own roots."""
-    return grado_razon(m, key, version)[0]
+    return grade_razon(m, key, version)[0]
 
 
-def grado_razon(m, key, version):
+def grade_razon(m, key, version):
     """Returns (grado, {dep_key: grado_dep}) for audit.
 
     For an `ok:<hash>`, its direct dependencies are the `test:*`; the grade is the minimum of the
@@ -107,7 +107,7 @@ def grado_razon(m, key, version):
         g = "canonico" if t == "oraculo" else ("conforme" if t in ("spec", "evidencia") else "desconocido")
         return g, {key: g}
     for dk, dv in df.items():
-        deps[dk] = grado_test(m, dk, dv)
+        deps[dk] = grade_test(m, dk, dv)
     if not deps:
         return "desconocido", {}
     orden = {"canonico": 3, "conforme": 2, "desconocido": 1}

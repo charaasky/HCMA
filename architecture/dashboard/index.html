@@ -390,7 +390,7 @@
       <div class="dt-toolbar" style="margin-bottom:0">
         <label><span data-i18n="usuario">usuario</span><input type="text" id="nu_user"></label>
         <label><span data-i18n="contrasena">contraseña</span><input type="text" id="nu_pass" placeholder="≥8 chars" data-i18n="nu_pass_ph" data-i18n-placeholder></label>
-        <label><span data-i18n="rol">rol</span><select id="nu_role"><option value="visor" data-i18n="user.role.viewer">visor</option><option value="usuario" data-i18n="user.role.user">usuario</option><option value="admin" data-i18n="user.role.admin">admin</option></select></label>
+        <label><span data-i18n="rol">rol</span><select id="nu_role"><option value="viewer" data-i18n="user.role.viewer">Viewer</option><option value="user" data-i18n="user.role.user">User</option><option value="admin" data-i18n="user.role.admin">admin</option></select></label>
         <label><span data-i18n="ips">IPs permitidas</span><input type="text" id="nu_ips" placeholder="csv / CIDR; vacío=todas" data-i18n="nu_ips_ph" data-i18n-placeholder></label>
         <button onclick="createUser()" data-i18n="crear">crear</button>
       </div>
@@ -1232,7 +1232,7 @@ const I18N_DYN = {
   'Ingresá el código 2FA de tu app.':'Enter the 2FA code from your app.', error:'error',
   editar:'edit', 'reset pass':'reset pass', 'reset 2FA (QR)':'reset 2FA (QR)', baja:'remove', default:'default', 'sin 2FA':'no 2FA',
   deshabilitado:'disabled', sesión:'session', 'último login':'last login', acciones:'actions', 'usuario creado':'user created',
-  'rol (admin/usuario/visor):':'role (admin/usuario/visor):', 'activo (1/0):':'active (1/0):',
+  'rol (admin/user/viewer):':'role (admin/user/viewer):', 'activo (1/0):':'active (1/0):',
   'TTL de sesión (horas, 0 = default global):':'session TTL (hours, 0 = global default):',
   'IPs permitidas (csv/CIDR, vacío=todas):':'allowed IPs (csv/CIDR, empty=all):', actualizado:'updated',
   'nueva contraseña (≥8):':'new password (≥8):', 'contraseña inválida':'invalid password', 'password reseteada':'password reset',
@@ -1373,7 +1373,7 @@ const I18N_DYN = {
   'Ingresá el código 2FA de tu app.':'Entrez le code 2FA de votre app.', error:'erreur',
   editar:'modifier', 'reset pass':'réinit. mdp', 'reset 2FA (QR)':'réinit. 2FA (QR)', baja:'retirer', default:'défaut', 'sin 2FA':'sans 2FA',
   deshabilitado:'désactivé', sesión:'session', 'último login':'dernière connexion', acciones:'actions', 'usuario creado':'utilisateur créé',
-  'rol (admin/usuario/visor):':'rôle (admin/usuario/visor):', 'activo (1/0):':'actif (1/0):',
+  'rol (admin/user/viewer):':'rôle (admin/user/viewer):', 'activo (1/0):':'actif (1/0):',
   'TTL de sesión (horas, 0 = default global):':'TTL de session (heures, 0 = défaut global):',
   'IPs permitidas (csv/CIDR, vacío=todas):':'IP autorisées (csv/CIDR, vide=toutes):', actualizado:'mis à jour',
   'nueva contraseña (≥8):':'nouveau mot de passe (≥8):', 'contraseña inválida':'mot de passe invalide', 'password reseteada':'mot de passe réinitialisé',
@@ -1432,7 +1432,7 @@ const I18N_DYN = {
   'Ingresá el código 2FA de tu app.':'Digite o código 2FA do seu app.', error:'erro',
   editar:'editar', 'reset pass':'redefinir senha', 'reset 2FA (QR)':'redefinir 2FA (QR)', baja:'remover', default:'padrão', 'sin 2FA':'sem 2FA',
   deshabilitado:'desabilitado', sesión:'sessão', 'último login':'último login', acciones:'ações', 'usuario creado':'usuário criado',
-  'rol (admin/usuario/visor):':'papel (admin/usuario/visor):', 'activo (1/0):':'ativo (1/0):',
+  'rol (admin/user/viewer):':'papel (admin/user/viewer):', 'activo (1/0):':'ativo (1/0):',
   'TTL de sesión (horas, 0 = default global):':'TTL de sessão (horas, 0 = padrão global):',
   'IPs permitidas (csv/CIDR, vacío=todas):':'IPs permitidos (csv/CIDR, vazio=todos):', actualizado:'atualizado',
   'nueva contraseña (≥8):':'nova senha (≥8):', 'contraseña inválida':'senha inválida', 'password reseteada':'senha redefinida',
@@ -1492,7 +1492,7 @@ Object.assign(I18N_DYN, { zh: {
   'Ingresá el código 2FA de tu app.':'输入应用中的 2FA 验证码。', error:'错误',
   editar:'编辑', 'reset pass':'重置密码', 'reset 2FA (QR)':'重置 2FA (QR)', baja:'移除', default:'默认', 'sin 2FA':'无 2FA',
   deshabilitado:'已禁用', sesión:'会话', 'último login':'最后登录', acciones:'操作', 'usuario creado':'用户已创建',
-  'rol (admin/usuario/visor):':'角色（admin/usuario/visor）：', 'activo (1/0):':'活跃（1/0）：',
+  'rol (admin/user/viewer):':'角色（admin/user/viewer）：', 'activo (1/0):':'活跃（1/0）：',
   'TTL de sesión (horas, 0 = default global):':'会话 TTL（小时，0 = 全局默认）：',
   'IPs permitidas (csv/CIDR, vacío=todas):':'允许的 IP（csv/CIDR，空=全部）：', actualizado:'已更新',
   'nueva contraseña (≥8):':'新密码（≥8）：', 'contraseña inválida':'密码无效', 'password reseteada':'密码已重置',
@@ -1550,7 +1550,7 @@ Object.assign(I18N_DYN, { zh: {
   'Ingresá el código 2FA de tu app.':'अपने ऐप का 2FA कोड दर्ज करें।', error:'त्रुटि',
   editar:'संपादित करें', 'reset pass':'पासवर्ड रीसेट', 'reset 2FA (QR)':'2FA रीसेट (QR)', baja:'हटाएँ', default:'डिफ़ॉल्ट', 'sin 2FA':'बिना 2FA',
   deshabilitado:'अक्षम', sesión:'सत्र', 'último login':'अंतिम लॉगिन', acciones:'क्रियाएँ', 'usuario creado':'उपयोगकर्ता बनाया',
-  'rol (admin/usuario/visor):':'भूमिका (admin/usuario/visor):', 'activo (1/0):':'सक्रिय (1/0):',
+  'rol (admin/user/viewer):':'भूमिका (admin/user/viewer):', 'activo (1/0):':'सक्रिय (1/0):',
   'TTL de sesión (horas, 0 = default global):':'सत्र TTL (घंटे, 0 = वैश्विक डिफ़ॉल्ट):',
   'IPs permitidas (csv/CIDR, vacío=todas):':'अनुमत IP (csv/CIDR, खाली=सभी):', actualizado:'अपडेट किया',
   'nueva contraseña (≥8):':'नया पासवर्ड (≥8):', 'contraseña inválida':'अमान्य पासवर्ड', 'password reseteada':'पासवर्ड रीसेट',
@@ -1608,7 +1608,7 @@ Object.assign(I18N_DYN, { zh: {
   'Ingresá el código 2FA de tu app.':'أدخل رمز 2FA من تطبيقك.', error:'خطأ',
   editar:'تعديل', 'reset pass':'إعادة تعيين كلمة المرور', 'reset 2FA (QR)':'إعادة تعيين 2FA (QR)', baja:'إزالة', default:'افتراضي', 'sin 2FA':'بدون 2FA',
   deshabilitado:'معطَّل', sesión:'جلسة', 'último login':'آخر تسجيل دخول', acciones:'إجراءات', 'usuario creado':'تم إنشاء المستخدم',
-  'rol (admin/usuario/visor):':'الدور (admin/usuario/visor):', 'activo (1/0):':'نشط (1/0):',
+  'rol (admin/user/viewer):':'الدور (admin/user/viewer):', 'activo (1/0):':'نشط (1/0):',
   'TTL de sesión (horas, 0 = default global):':'TTL الجلسة (ساعات، 0 = الافتراضي العام):',
   'IPs permitidas (csv/CIDR, vacío=todas):':'عناوين IP المسموحة (csv/CIDR، فارغ=الكل):', actualizado:'تم التحديث',
   'nueva contraseña (≥8):':'كلمة مرور جديدة (≥8):', 'contraseña inválida':'كلمة مرور غير صالحة', 'password reseteada':'تمت إعادة تعيين كلمة المرور',
@@ -1666,7 +1666,7 @@ Object.assign(I18N_DYN, { zh: {
   'Ingresá el código 2FA de tu app.':'আপনার অ্যাপের 2FA কোড দিন।', error:'ত্রুটি',
   editar:'সম্পাদনা', 'reset pass':'পাসওয়ার্ড রিসেট', 'reset 2FA (QR)':'2FA রিসেট (QR)', baja:'সরান', default:'ডিফল্ট', 'sin 2FA':'2FA ছাড়া',
   deshabilitado:'অক্ষম', sesión:'সেশন', 'último login':'শেষ লগইন', acciones:'ক্রিয়া', 'usuario creado':'ব্যবহারকারী তৈরি',
-  'rol (admin/usuario/visor):':'ভূমিকা (admin/usuario/visor):', 'activo (1/0):':'সক্রিয় (1/0):',
+  'rol (admin/user/viewer):':'ভূমিকা (admin/user/viewer):', 'activo (1/0):':'সক্রিয় (1/0):',
   'TTL de sesión (horas, 0 = default global):':'সেশন TTL (ঘণ্টা, 0 = বৈশ্বিক ডিফল্ট):',
   'IPs permitidas (csv/CIDR, vacío=todas):':'অনুমোদিত IP (csv/CIDR, খালি=সব):', actualizado:'আপডেট করা',
   'nueva contraseña (≥8):':'নতুন পাসওয়ার্ড (≥৮):', 'contraseña inválida':'অবৈধ পাসওয়ার্ড', 'password reseteada':'পাসওয়ার্ড রিসেট',
@@ -1724,7 +1724,7 @@ Object.assign(I18N_DYN, { zh: {
   'Ingresá el código 2FA de tu app.':'Введите код 2FA из приложения.', error:'ошибка',
   editar:'изменить', 'reset pass':'сброс пароля', 'reset 2FA (QR)':'сброс 2FA (QR)', baja:'удалить', default:'по умолчанию', 'sin 2FA':'без 2FA',
   deshabilitado:'отключено', sesión:'сессия', 'último login':'последний вход', acciones:'действия', 'usuario creado':'пользователь создан',
-  'rol (admin/usuario/visor):':'роль (admin/usuario/visor):', 'activo (1/0):':'активен (1/0):',
+  'rol (admin/user/viewer):':'роль (admin/user/viewer):', 'activo (1/0):':'активен (1/0):',
   'TTL de sesión (horas, 0 = default global):':'TTL сессии (часы, 0 = глобальное значение):',
   'IPs permitidas (csv/CIDR, vacío=todas):':'разрешённые IP (csv/CIDR, пусто=все):', actualizado:'обновлено',
   'nueva contraseña (≥8):':'новый пароль (≥8):', 'contraseña inválida':'неверный пароль', 'password reseteada':'пароль сброшен',
@@ -1782,7 +1782,7 @@ Object.assign(I18N_DYN, { zh: {
   'Ingresá el código 2FA de tu app.':'アプリの 2FA コードを入力してください。', error:'エラー',
   editar:'編集', 'reset pass':'パスワード再設定', 'reset 2FA (QR)':'2FA 再設定 (QR)', baja:'削除', default:'デフォルト', 'sin 2FA':'2FA なし',
   deshabilitado:'無効', sesión:'セッション', 'último login':'最終ログイン', acciones:'操作', 'usuario creado':'ユーザー作成',
-  'rol (admin/usuario/visor):':'役割（admin/usuario/visor）:', 'activo (1/0):':'有効（1/0）:',
+  'rol (admin/user/viewer):':'役割（admin/user/viewer）:', 'activo (1/0):':'有効（1/0）:',
   'TTL de sesión (horas, 0 = default global):':'セッション TTL（時間, 0 = グローバル既定）:',
   'IPs permitidas (csv/CIDR, vacío=todas):':'許可 IP（csv/CIDR, 空=すべて）:', actualizado:'更新済み',
   'nueva contraseña (≥8):':'新しいパスワード（8文字以上）:', 'contraseña inválida':'無効なパスワード', 'password reseteada':'パスワード再設定',
@@ -2672,7 +2672,7 @@ const t = k => (I18N[LANG] && I18N[LANG][k] !== undefined) ? I18N[LANG][k] : (LA
 // Substitution is single-pass: values cannot introduce additional placeholders.
 const formatMessage = (key, values) => t(key).replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g,
   (match, name) => Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match);
-const USER_ROLE_KEYS = {visor:'user.role.viewer', usuario:'user.role.user', admin:'user.role.admin'};
+const USER_ROLE_KEYS = {viewer:'user.role.viewer', user:'user.role.user', visor:'user.role.viewer', usuario:'user.role.user', admin:'user.role.admin'};
 const displayUserRole = role => Object.prototype.hasOwnProperty.call(USER_ROLE_KEYS, role) ? t(USER_ROLE_KEYS[role]) : role;
 // Only exact, known server errors are translated; unrecognized details are preserved.
 const AUTH_ERROR_MESSAGES = new Set([
@@ -2730,7 +2730,7 @@ let ME = null;
 let TIMER = null;
 let SIS_TIMER = null;
 let PENDING_USER = null;
-const canAct = () => !!ME && ME.role !== 'visor';
+const canAct = () => !!ME && ['admin', 'user', 'usuario'].includes(ME.role);
 const isAdmin = () => !!ME && ME.role === 'admin';
 
 function line(id, labels, data, color){
@@ -3600,7 +3600,7 @@ async function createUser(){
 
 function editUser(username){
   const u = _USERS.find(x=>x.username===username); if(!u) return;
-  const nrole = prompt(t('rol (admin/usuario/visor):'), u.role);
+  const nrole = prompt(t('rol (admin/user/viewer):'), u.role);
   if(nrole===null) return;
   const nen = prompt(t('activo (1/0):'), u.enabled?'1':'0');
   if(nen===null) return;

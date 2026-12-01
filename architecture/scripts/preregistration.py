@@ -81,17 +81,17 @@ def congelar(procedencia, path):
     return h
 
 
-def verificar(path):
+def verify(path):
     """Reads a frozen pre-registration and verifies that the hash matches the content.
 
     Returns (procedencia, ok). `ok=False` if the file was altered after being frozen.
     """
     with open(path, "r", encoding="utf-8") as f:
-        datos = json.load(f)
-    proc = datos.get("procedencia", {})
+        data = json.load(f)
+    proc = data.get("procedencia", {})
     canon = json.dumps(proc, sort_keys=True, ensure_ascii=False)
     esperado = hashlib.sha256(canon.encode("utf-8")).hexdigest()
-    return proc, (datos.get("hash_procedencia") == esperado)
+    return proc, (data.get("hash_procedencia") == esperado)
 
 
 if __name__ == "__main__":
@@ -103,5 +103,5 @@ if __name__ == "__main__":
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as f:
         h = congelar(p, f.name)
         print("hash:", h)
-        proc, ok = verificar(f.name)
+        proc, ok = verify(f.name)
         print("verificado:", ok, "run_id coincide:", proc["run_id"] == p["run_id"])

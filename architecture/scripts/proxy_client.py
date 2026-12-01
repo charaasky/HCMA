@@ -43,8 +43,8 @@ def pedir_egreso(intent, sock_path=None, timeout=40.0, nonce=None, epoca=None, h
             frame["epoca"] = epoca
         if hash_accion is not None:
             frame["hash_accion"] = hash_accion
-        IPC.enviar_frame(s, frame)
-        return IPC.recibir_frame(s)
+        IPC.send_frame(s, frame)
+        return IPC.receive_frame(s)
     except (OSError, IPC.FrameError) as e:
         return {"ok": False, "bloqueado": True, "detalle": f"proxy inalcanzable: {e}"}
     finally:

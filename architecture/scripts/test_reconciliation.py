@@ -20,7 +20,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from execution_ledger import LedgerEjecucion  # noqa: E402
+from execution_ledger import ExecutionLedger  # noqa: E402
 from reconciliation import reconciliar         # noqa: E402
 
 FAIL = []
@@ -34,9 +34,9 @@ def check(nombre, cond, detalle=""):
 
 # ── ledger: append + integridad ──────────────────────────────────────────────
 tmp = tempfile.mkdtemp(prefix="rec_")
-lg = LedgerEjecucion(os.path.join(tmp, "ejec.log"))
-lg.registrar("http", "h1", "n1", 1)
-lg.registrar("http", "h2", "n2", 1)
+lg = ExecutionLedger(os.path.join(tmp, "ejec.log"))
+lg.register("http", "h1", "n1", 1)
+lg.register("http", "h2", "n2", 1)
 entradas, integra = lg.leer()
 check("ledger: 2 entradas leídas", len(entradas) == 2)
 check("ledger: cadena íntegra tras append", integra is True)
@@ -83,6 +83,6 @@ check("replay de nonce => segunda ejecución es violación",
       r["violaciones"] == 1, f"violaciones={r['violaciones']}")
 
 print("\n" + "=" * 74)
-print(f"RESULTADO test_reconciliacion: {len(FAIL)} fallos" + ("" if not FAIL else f" -> {FAIL}"))
+print(f"RESULTADO test_reconciliacion: {len(FAIL)} failures" + ("" if not FAIL else f" -> {FAIL}"))
 print("=" * 74)
 sys.exit(1 if FAIL else 0)

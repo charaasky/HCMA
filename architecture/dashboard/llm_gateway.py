@@ -100,8 +100,8 @@ def _fact_sens(fact):
     meta = (fact or {}).get("meta") or {}
     if meta.get("sens"):
         return str(meta["sens"]).lower()
-    fuente = (fact or {}).get("fuente") or ""
-    if fuente == "usuario" or fuente.startswith("chat:"):
+    source = (fact or {}).get("fuente") or ""
+    if source == "usuario" or source.startswith("chat:"):
         return "personal"
     return "public"
 
@@ -160,7 +160,7 @@ def _scheme_allowed(url):
         return True
     if p.scheme == "http":
         host = (p.hostname or "").lower()
-        return host in ("", "127.0.0.1", "localhost", "::1", "0.0.0.0") \
+        return host in ("", "127.0.0.1", "localhost", "::1", "0.0.0.0")\
             or host.endswith(".local") or host.endswith(".internal")
     return False
 
@@ -491,7 +491,7 @@ def _http(method, url, headers, body, timeout, model=None):
         raise
     finally:
         ev["ms_total"] = round((time.monotonic() - t0) * 1000, 1)
-        EM.registrar(ev)
+        EM.register(ev)
 
 
 def _json_ok(rbody, trace):
@@ -871,9 +871,9 @@ def chat_completions(body):
                 # documents/books (external knowledge). First a DETERMINISTIC lookup by reference
                 # (Cap:Vers, e.g. 'traeme Juan 3:16'); otherwise it falls back to content search (FTS)
                 # and injects the relevant PORTION, not the whole book.
-                cap_vers = MC.cap_vers_en_query(q)
+                cap_vers = MC.chapter_verse_in_query(q)
                 if cap_vers:
-                    ch = MC.buscar_chunk_por_cap_vers(cap_vers)
+                    ch = MC.find_chunk_by_chapter_verse(cap_vers)
                     if ch is not None:
                         resp = _synthetic_response(model, MC.render_chunk(ch))
                         resp["origen"] = "cortex"
@@ -881,7 +881,7 @@ def chat_completions(body):
                         resp["llm_llamado"] = False
                         resp["hcma_chunks"] = [{"key": ch["key"], "meta": ch.get("meta")}]
                         return resp
-                chunks = MC.buscar_chunks(q, top_k=5)
+                chunks = MC.search_chunks(q, top_k=5)
                 if chunks:
                     body = _inject_memory(body, MC.chunks_block(chunks))
                     egress_info = {"injected": 0, "held": 0, "chunks": len(chunks)}
@@ -912,7 +912,7 @@ def chat_completions(body):
     if use_memory and body.get("skill"):
         import memory_context as MC
         sk_id = body["skill"]
-        ex = MC.ejecutar_skill_route(sk_id)
+        ex = MC.execute_skill_route(sk_id)
         if ex is not None and ex.get("ok"):
             resp = _synthetic_response(model, ex["texto"])
             resp["origen"] = "skill"
@@ -961,7 +961,7 @@ def chat_completions(body):
             # P0-C: if the skill is DECLARATIVE {inputs, formulas}, EXECUTE it deterministically
             # (do not delegate to the LLM). If it is not declarative, falls back to advisory with the
             # spec injected.
-            ex = MC.ejecutar_skill_route(sk[1])
+            ex = MC.execute_skill_route(sk[1])
             if ex is not None and ex.get("ok"):
                 resp = _synthetic_response(model, ex["texto"])
                 resp["origen"] = "skill"
@@ -1002,7 +1002,7 @@ def chat_completions(body):
             # skill.
             import slug_canon as _sc
             import skill_index as _IS
-            if _sc.contiene_no_latino(q) and not _IS.es_modelo_multilingue():
+            if _sc.contiene_no_latino(q) and not _IS.is_multilingual_model():
                 hcma_skill["sin_multilingue"] = True
             else:
                 # AUTO-CREATION (P0): on abstaining, an LLM JUDGE decides REUSE vs NEW vs NONE.
@@ -1052,7 +1052,7 @@ def chat_completions(body):
     skill_inyectado = bool(hcma_skill and hcma_skill.get("id"))
     if use_memory and usuario and not skill_inyectado:
         import memory_context as MC
-        cached = MC.resolve_respuesta(usuario, q, MC.ctx_fp(facts), MC.model_fp(provider, model))
+        cached = MC.resolve_response(usuario, q, MC.ctx_fp(facts), MC.model_fp(provider, model))
         if cached is not None:
             resp = _synthetic_response(model, cached["value"])
             resp["origen"] = "respuesta_cacheada"
@@ -1103,7 +1103,7 @@ def chat_completions(body):
         if _scripts not in _sys.path:
             _sys.path.insert(0, _scripts)
         import detector_evasion as _DE
-        _ev = _DE.detectar(q, _content, modo=("local" if local_enabled else "externo"))
+        _ev = _DE.detect(q, _content, mode=("local" if local_enabled else "externo"))
         if _ev:
             resp["hcma_evasion"] = _ev
             try:
@@ -1190,8 +1190,8 @@ def _write_monitor(op):
     except OSError as e:
         return {"ok": False, "error": f"no conecta a {sock}: {e}"}
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        return cli.pedir(op)
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request(op)
     finally:
         s.close()
 
@@ -1299,7 +1299,7 @@ def resolver_calculo(query, model):
     if not formulas:
         return {"ok": False, "razon": "sin_formulas"}
     try:
-        resultados = CALC.computar({"inputs": spec.get("inputs") or {}, "formulas": formulas})
+        results = CALC.computar({"inputs": spec.get("inputs") or {}, "formulas": formulas})
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"error de cálculo: {e}"}
 
@@ -1311,7 +1311,7 @@ def resolver_calculo(query, model):
         if r.get("ok"):
             versions[f"{pref}:in:{k}"] = r.get("version")
     hechos = []
-    for res in resultados:
+    for res in results:
         r = _write_monitor({"tipo": "escribir_calculo", "key": f"{pref}:{res['name']}",
                             "value": res["value"], "unit": res["unit"],
                             "derived_from": dict(versions)})
@@ -1319,13 +1319,13 @@ def resolver_calculo(query, model):
                        "unit": res["unit"], "fuente": "calculadora",
                        "version": r.get("version")})
     lineas = ["Cálculo determinista (fuente calculadora):"]
-    for res in resultados:
+    for res in results:
         linea = f"- {res['name']} = {res['value']:.4g}"
         if res["unit"]:
             linea += f" {res['unit']}"
         lineas.append(linea)
     return {"ok": True, "texto": "\n".join(lineas), "hechos": hechos,
-            "formulas": resultados}
+            "formulas": results}
 
 
 def ejecutar_skill(skill_id, spec, memoria=None):
@@ -1364,16 +1364,16 @@ def ejecutar_skill(skill_id, spec, memoria=None):
     if not formulas:
         return {"ok": False, "razon": "spec sin formulas"}
     try:
-        resultados = CALC.computar({"inputs": inputs, "formulas": formulas})
+        results = CALC.computar({"inputs": inputs, "formulas": formulas})
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"error de cálculo: {e}"}
     lineas = [f"Skill {skill_id} (determinista):"]
-    for res in resultados:
+    for res in results:
         linea = f"- {res['name']} = {res['value']:.4g}"
         if res["unit"]:
             linea += f" {res['unit']}"
         lineas.append(linea)
-    return {"ok": True, "texto": "\n".join(lineas), "resultados": resultados,
+    return {"ok": True, "texto": "\n".join(lineas), "resultados": results,
             "tier": "verified" if todo_verified else "claimed"}
 
 

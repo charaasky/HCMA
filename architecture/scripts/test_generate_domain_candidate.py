@@ -12,7 +12,7 @@ Verifica:
   [1] el agente LLM redacta una spec candidata con autor='modelo' (nunca 'ingeniero').
   [2] la candidata se inscribe en HCMA como UNVERIFIED (no canónica).
   [3] la candidata SOLA no genera un entregable autoritativo (invariante de falsación).
-  [4] solo un humano (registrar_spec fuente ingeniero/usuario) vuelve canónico el dominio.
+  [4] solo un humano (register_spec fuente ingeniero/usuario) vuelve canónico el dominio.
   [5] 'modelo' NO está en FUENTE_CONFIABLE (la raíz del guardrail).
   [6] la candidata malformada (autor != 'modelo') se rechaza.
 """
@@ -26,7 +26,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import generate_domain_candidate as G  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite, FUENTE_CONFIABLE  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite, FUENTE_CONFIABLE  # noqa: E402
 import skill_lib  # noqa: E402
 
 PASS = 0
@@ -45,7 +45,7 @@ def check(name, cond, detail=""):
 
 
 def mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
 print("=" * 74)
@@ -88,31 +88,31 @@ check("2c. fuente = 'modelo'", raw["fuente"] == "modelo", raw["fuente"])
 print("\n" + "=" * 74)
 print("[3] la candidata SOLA no genera entregable autoritativo (invariante de falsación)")
 print("=" * 74)
-ok, motivo = G.invariante_sin_camino_modelo_a_autoritativo(m, did)
+ok, motivo = G.invariante_without_camino_model_a_autoritativo(m, did)
 check("3a. no canónico: invariante se cumple", ok, motivo)
 check("3b. es_canonico = False", G.es_canonico(m, did) is False)
 
 print("\n" + "=" * 74)
-print("[4] solo un humano vuelve canónico el dominio (registrar_spec)")
+print("[4] only a human can make the domain canonical (register_spec)")
 print("=" * 74)
 # el invariante sigue OK mientras no haya spec humana
-ok2, _ = G.invariante_sin_camino_modelo_a_autoritativo(m, did)
+ok2, _ = G.invariante_without_camino_model_a_autoritativo(m, did)
 check("4a. sin spec humana, sigue NO autoritativo", ok2)
 # intentar registrar spec con fuente 'modelo' DEBE fallar (skill_lib lo rechaza)
 try:
-    skill_lib.registrar_spec(m, did, {"nombre": "x", "tests_dorados": [{"id": "t1"}]},
+    skill_lib.register_spec(m, did, {"nombre": "x", "tests_dorados": [{"id": "t1"}]},
                              fuente="modelo")
-    check("4b. registrar_spec con fuente 'modelo' falla", False, "NO falló")
+    check("4b. register_spec with source 'modelo' fails", False, "NO falló")
 except ValueError:
-    check("4b. registrar_spec con fuente 'modelo' falla", True)
+    check("4b. register_spec with source 'modelo' fails", True)
 # registrar spec con fuente humana sí lo vuelve canónico
 spec_canonica = {
     "nombre": "parlante SEALED de 1 vía",
     "tests_dorados": [{"id": "t1", "inputs": {}, "esperado": {}}],
     "outputs": [{"nombre": "spl_1m_dB", "tolerancia": {"tipo": "abs", "valor": 0.01}}],
 }
-skill_lib.registrar_spec(m, did, spec_canonica, fuente="ingeniero")
-check("4c. registrar_spec humano => es_canonico True", G.es_canonico(m, did) is True)
+skill_lib.register_spec(m, did, spec_canonica, fuente="ingeniero")
+check("4c. human register_spec => es_canonico True", G.es_canonico(m, did) is True)
 
 print("\n" + "=" * 74)
 print("[5] 'modelo' NO está en FUENTE_CONFIABLE (raíz del guardrail)")
@@ -124,12 +124,12 @@ print("\n" + "=" * 74)
 print("[6] candidata malformada se rechaza")
 print("=" * 74)
 try:
-    G._validar_spec_candidata({"nombre": "x", "autor": "ingeniero", "inputs": [], "formulas": []})
+    G._validate_spec_candidate({"nombre": "x", "autor": "ingeniero", "inputs": [], "formulas": []})
     check("6a. autor != 'modelo' se rechaza", False, "NO rechazó")
 except ValueError:
     check("6a. autor != 'modelo' se rechaza", True)
 try:
-    G._validar_spec_candidata({"nombre": "x", "autor": "modelo", "inputs": [], "formulas": []})
+    G._validate_spec_candidate({"nombre": "x", "autor": "modelo", "inputs": [], "formulas": []})
     check("6b. fórmulas vacía se rechaza", False, "NO rechazó")
 except ValueError:
     check("6b. fórmulas vacía se rechaza", True)
@@ -139,7 +139,7 @@ print("[7] campos opcionales (mecanismos/puntos/bom) validan su FORMA (sin promo
 print("=" * 74)
 # bom malformado (sin ratings) se rechaza en la validación de candidata
 try:
-    G._validar_spec_candidata({"nombre": "x", "autor": "modelo",
+    G._validate_spec_candidate({"nombre": "x", "autor": "modelo",
                                "inputs": [{"name": "a", "unit": "1"}],
                                "formulas": ["x"],
                                "bom": {"reg": {"part_no": "cand", "tolerancia": {}}}})
@@ -148,7 +148,7 @@ except ValueError:
     check("7a. bom sin ratings se rechaza", True)
 # mecanismos malformado (sin funcion/clase_modelo) se rechaza
 try:
-    G._validar_spec_candidata({"nombre": "x", "autor": "modelo",
+    G._validate_spec_candidate({"nombre": "x", "autor": "modelo",
                                "inputs": [{"name": "a", "unit": "1"}],
                                "formulas": ["x"],
                                "mecanismos": {"reg": {"clase_modelo": "lineal"}}})
@@ -156,9 +156,9 @@ try:
 except ValueError:
     check("7b. mecanismos sin funcion se rechaza", True)
 # espec vacía de campos opcionales es VALIDA (no son obligatorios)
-G._validar_spec_candidata({"nombre": "x", "autor": "modelo",
+G._validate_spec_candidate({"nombre": "x", "autor": "modelo",
                            "inputs": [{"name": "a", "unit": "1"}], "formulas": ["x"]})
 check("7c. campos opcionales ausentes son válidos (no obligatorios)", True)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

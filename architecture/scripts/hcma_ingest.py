@@ -78,12 +78,12 @@ def fetch_pdf(url, destino):
 
 def parse_pdf(path):
     doc = fitz.open(path)
-    texto, tablas = [], []
+    text, tablas = [], []
     for page in doc:
-        texto.append(page.get_text())
+        text.append(page.get_text())
         for t in page.find_tables():
             tablas.append(t.extract())
-    return {"paginas": doc.page_count, "texto": "\n".join(texto),
+    return {"paginas": doc.page_count, "texto": "\n".join(text),
             "tablas": tablas, "n_tablas": len(tablas)}
 
 

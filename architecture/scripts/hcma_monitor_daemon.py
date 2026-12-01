@@ -9,7 +9,7 @@ socket, created by systemd (socket-activation). The monitor:
      match or is missing, it DIES (fail-closed).
   2. Loads the facade with the real modules (sqlite_memory -> monitor store, nonces_monitor ->
      monitor log, epoca -> epoch file).
-  3. Accepts connections from the inherited socket (systemd LISTEN_FDS) and serves `pedir(op)`.
+  3. Accepts connections from the inherited socket (systemd LISTEN_FDS) and serves `request(op)`.
 
 Any monitor exception = denial. If the monitor dies, the agent stops.
 """
@@ -128,22 +128,22 @@ def verificar_checkpoint():
                                    f"head={s['head_facts_log'][:12] if s['head_facts_log'] else None}...)"}
 
 
-def construir_fachada():
+def build_fachada():
     """Loads the facade with the real modules pointing at the monitor store."""
-    from sqlite_memory import HCMAMemoriaSQLite
-    from nonces_monitor import RegistroNonces
+    from sqlite_memory import HCMAMemorySQLite
+    from nonces_monitor import NonceRegistry
     import monitor_facade as MF
 
-    memoria = HCMAMemoriaSQLite(STORE_PATH)
+    memory = HCMAMemorySQLite(STORE_PATH)
     # nonce log: open fail-closed (if missing/corrupt, the monitor does not accept authorizations)
-    reg = RegistroNonces(path=NONCE_LOG, epoca_actual=_epoca())
+    reg = NonceRegistry(path=NONCE_LOG, current_epoch=_epoca())
     reg.abrir(fail_closed=True)
-    return MF.MonitorFachada(memoria, registro_nonces=reg, epoca_actual=_epoca())
+    return MF.MonitorFacade(memory, registration_nonces=reg, current_epoch=_epoca())
 
 
 def _epoca():
     import epoch as EP
-    return EP.epoca_actual()
+    return EP.current_epoch()
 
 
 SOCKET_PATH = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/monitor.sock")
@@ -155,7 +155,7 @@ GOVERNANZA_SOCK = os.environ.get("HCMA_GOVERNANZA_SOCK", "/run/hcma/gobernanza.s
 VSOCK_UDS = os.environ.get("HCMA_VSOCK_UDS", "")
 
 
-def _crear_socket_propio():
+def _create_socket_propio():
     """Creates the monitor's Unix socket at runtime (NOT systemd socket-activation).
 
     Fable ruling (fail-closed): the monitor must create its own socket, so that the listener lives
@@ -186,7 +186,7 @@ def _crear_socket_propio():
     return s
 
 
-def _crear_socket_gobernanza():
+def _create_socket_gobernanza():
     """Creates the GOVERNANCE Unix socket (human actions: review/patch/rehabilitate).
 
     Unlike the agent socket (0600), this one can be accessible by the hcma-audit group (0660) so
@@ -229,7 +229,7 @@ def _crear_socket_gobernanza():
     return s
 
 
-def _crear_socket_vsock():
+def _create_socket_vsock():
     """Creates the virtio-vsock UDS (Firecracker connects here when the guest uses vsock).
 
     The monitor OWNS the listener (bind + listen). Firecracker runs as a NON-root user
@@ -258,7 +258,7 @@ def _crear_socket_vsock():
     return s
 
 
-def _crear_socket_agente():
+def _create_socket_agent():
     """Creates the AGENT sockets. Returns a LIST of (socket, path).
 
     - ALWAYS creates the regular socket (/run/hcma/monitor.sock): used by the runsc launcher
@@ -266,9 +266,9 @@ def _crear_socket_agente():
       for the out-of-band signal).
     - If HCMA_VSOCK_UDS is set, it ALSO creates the virtio-vsock UDS: Firecracker connects here
       when the guest uses vsock (CID 2). The monitor owns the listener in both (fail-closed)."""
-    sockets = [(_crear_socket_propio(), SOCKET_PATH)]
+    sockets = [(_create_socket_propio(), SOCKET_PATH)]
     if VSOCK_UDS:
-        sockets.append((_crear_socket_vsock(), VSOCK_UDS))
+        sockets.append((_create_socket_vsock(), VSOCK_UDS))
     return sockets
 
 
@@ -299,7 +299,7 @@ def main():
 
     # 2. load facade
     try:
-        fachada = construir_fachada()
+        fachada = build_fachada()
     except Exception as e:
         print(f"MONITOR MUERE: no se pudo cargar el estado: {e}", file=sys.stderr)
         sys.exit(1)
@@ -307,8 +307,8 @@ def main():
 
     # 3. create sockets (agent(s) + governance), fail-closed: listeners die with the process
     try:
-        sockets = _crear_socket_agente()   # list of (socket, path)
-        g = _crear_socket_gobernanza()
+        sockets = _create_socket_agent()   # list of (socket, path)
+        g = _create_socket_gobernanza()
     except Exception as e:
         print(f"MONITOR MUERE: no se pudo crear los sockets: {e}", file=sys.stderr)
         sys.exit(1)

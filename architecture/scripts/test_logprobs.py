@@ -59,9 +59,9 @@ def _norm(tok):
     return (tok or "").strip().lower()
 
 
-def metricas_respuesta(content, whitelist=NUMEROS):
+def metricas_response(content, whitelist=NUMEROS):
     """PPL_base (real) + PPL_podado (demo: renormaliza sobre el whitelist de verificación)."""
-    tokens, logprobs_gt = PP.extraer_secuencia_logprobs(content)
+    tokens, logprobs_gt = PP.extract_secuencia_logprobs(content)
     log_mass = []
     sobrevive = []
     for e in content or []:
@@ -101,7 +101,7 @@ def run_offline():
             {"token": " five", "logprob": -4.0}]},
     ]
     print("[offline] respuesta sintética (sin red, sin key):")
-    _print_metricas(metricas_respuesta(content))
+    _print_metricas(metricas_response(content))
 
 
 def run_real(key):
@@ -141,7 +141,7 @@ def run_real(key):
             print(f"PARCIAL {model}: respondió SIN logprobs (logprobs={lp})")
             continue
         print(f"OK      {model}: {len(content)} tokens con logprobs")
-        _print_metricas(metricas_respuesta(content))
+        _print_metricas(metricas_response(content))
 
 
 def main(argv):

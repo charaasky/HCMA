@@ -13,7 +13,7 @@ ONE input is corrected and it is measured how many derived facts become stale.
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prototype import HCMAMemoria
+from prototype import HCMAMemory
 
 
 def derivar(inputs):
@@ -45,7 +45,7 @@ def medir_plana(inputs, correccion):
 
 def medir_hcma(inputs, correccion):
     """HCMA: exact lineage + version collapse. Returns stale-use (stale fraction)."""
-    h = HCMAMemoria()
+    h = HCMAMemory()
     for k, v in inputs.items():
         h.write("in_" + k, v, fuente="usuario", verified=True)
     derived = derivar(inputs)

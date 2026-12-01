@@ -60,16 +60,16 @@ def grado_general(grafo, supuestos=None, firma=None, modelos=None,
     falta = []
 
     # 0 -> 1: valid graph
-    ok_estructural, defectos = TB.validar_grafo(grafo)
+    ok_estructural, defectos = TB.validate_graph(grafo)
     if not ok_estructural:
         return {"grado": "formula_suelta", "escalon": 0, "falta_para_subir": defectos}
 
     # signature -> DECLARED (connected) or ASSUMED (derived_under_assumption)
-    estado_topo = T.ASUMIDA
+    status_topo = T.ASUMIDA
     if firma is not None and RT.verificar_ratificacion(grafo, supuestos, firma):
-        estado_topo = T.DECLARADA
+        status_topo = T.DECLARADA
 
-    if estado_topo == T.ASUMIDA:
+    if status_topo == T.ASUMIDA:
         return {"grado": "derivado_bajo_supuesto", "escalon": 1,
                 "falta_para_subir": ["firma humana para pasar a 'conectado'"]}
 
@@ -79,7 +79,7 @@ def grado_general(grafo, supuestos=None, firma=None, modelos=None,
                 "falta_para_subir": ["modelos de mecanismo por bloque (para 'funcional')"]}
 
     # functional (3)
-    vf = MF.verificar_funcional(grafo, modelos)
+    vf = MF.verify_functional(grafo, modelos)
     if not vf["funcional"]:
         return {"grado": "conectado", "escalon": 2, "falta_para_subir": vf["defectos"]}
 
@@ -88,7 +88,7 @@ def grado_general(grafo, supuestos=None, firma=None, modelos=None,
         return {"grado": "funcional", "escalon": 3,
                 "falta_para_subir": ["puntos de operación y BOM con ratings (para 'realizable')"]}
 
-    vr = RZ.verificar_realizable(grafo, puntos_operacion, bom, margen)
+    vr = RZ.verify_feasible(grafo, puntos_operacion, bom, margen)
     if not vr["realizable"]:
         return {"grado": "funcional", "escalon": 3, "falta_para_subir": vr["defectos"]}
 
@@ -106,7 +106,7 @@ def grado_general_manifiesto(manifiesto, firma):
     editing any of its pieces invalidates the signature and degrades. The partial graph signature
     (grado_general with `firma`) is only for test compatibility, NOT for the real system.
     """
-    if not MT.verificar_manifiesto(manifiesto, firma):
+    if not MT.verify_manifest(manifiesto, firma):
         grafo = manifiesto.get("grafo")
         if isinstance(grafo, dict) and grafo.get("bloques"):
             return {"grado": "derivado_bajo_supuesto", "escalon": 1,
@@ -124,7 +124,7 @@ def grado_general_manifiesto(manifiesto, firma):
 
 def _recorrer_escalones(grafo, modelos, puntos_operacion, bom, nivel_max):
     """Walks the steps with upper limit `nivel_max` (what the human authorized)."""
-    ok, defectos = TB.validar_grafo(grafo)
+    ok, defectos = TB.validate_graph(grafo)
     if not ok:
         return {"grado": "formula_suelta", "escalon": 0, "falta_para_subir": defectos}
 
@@ -134,7 +134,7 @@ def _recorrer_escalones(grafo, modelos, puntos_operacion, bom, nivel_max):
                 "falta_para_subir": [f"nivel máximo autorizado {nivel_max} < conectado"]}
 
     if modelos:
-        vf = MF.verificar_funcional(grafo, modelos)
+        vf = MF.verify_functional(grafo, modelos)
         if not vf["funcional"]:
             return {"grado": "conectado", "escalon": 2, "falta_para_subir": vf["defectos"]}
     else:
@@ -146,7 +146,7 @@ def _recorrer_escalones(grafo, modelos, puntos_operacion, bom, nivel_max):
                 "falta_para_subir": [f"nivel máximo autorizado {nivel_max} limita a conectado"]}
 
     if puntos_operacion and bom:
-        vr = RZ.verificar_realizable(grafo, puntos_operacion, bom)
+        vr = RZ.verify_feasible(grafo, puntos_operacion, bom)
         if not vr["realizable"]:
             return {"grado": "funcional", "escalon": 3, "falta_para_subir": vr["defectos"]}
     else:

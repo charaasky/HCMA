@@ -14,7 +14,7 @@ white-box methods get closer because they read *inside* the model. No method is 
 tasks; the only near-certain detection is **verifying the output against a spec** for verifiable
 tasks (which HCMA already does in `work_verification.py`).
 
-## Black-box (external) - `detectar_externo(...)`
+## Black-box (external) - `detect_external(...)`
 
 Signals, all deterministic (no model access):
 
@@ -28,7 +28,7 @@ Signals, all deterministic (no model access):
 Returns `{label: resolutivo|borderline|evasivo, score, razones}`. Gameable, but catches obvious
 stalling.
 
-## White-box (local) - `probe_ruido(...)` + `detectar_sandbagging(...)`
+## White-box (local) - `probe_noise(...)` + `detect_sandbagging(...)`
 
 Reference: Tice et al. 2024 ("Noise Injection Reveals Hidden Capabilities of Sandbagging Language
 Models"). Inject Gaussian noise of increasing magnitude into the weights and measure a capability
@@ -38,7 +38,7 @@ score at each level:
 - sandbagging model -> anomalous *improvement* under noise (the underperformance mechanism is
   disrupted while the core capability remains).
 
-`probe_ruido(eval_fn, sigmas)` is generic; `eval_fn(sigma)` must run inference with perturbed
+`probe_noise(eval_fn, sigmas)` is generic; `eval_fn(sigma)` must run inference with perturbed
 weights. For a real local LLM this requires hooking the inference runtime (llama.cpp, or a Python
 lib that exposes weights/activations). PIR (Dingeto 2026) is the activation-probe complement: read,
 from hidden states, which candidate answer the model recognizes as correct.
@@ -49,7 +49,7 @@ instructions (they need weight access). Pick one later with `--backend hf|llamac
 
 ## Dispatch
 
-`detectar(..., modo="auto")` reads `llm_config.local_llm_enabled()` and picks local vs external.
+`detect(..., mode="auto")` reads `llm_config.local_llm_enabled()` and picks local vs external.
 The gateway attaches `hcma_evasion` to every response.
 
 ## Usage / tests

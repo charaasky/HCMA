@@ -18,7 +18,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import llm_gateway as LG  # noqa: E402
 import calculator as CALC  # noqa: E402
 import memory_context as MC  # noqa: E402
@@ -32,14 +32,14 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
 
     ok = True
 
     def check(nombre, cond, detalle=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
     m.write("motor.potencia", 1500, unit="W", fuente="ingeniero", verified=True)
     m.write("motor.tension", 12, unit="V", fuente="ingeniero", verified=True)
@@ -71,14 +71,14 @@ def main():
 
     # 4) DoS: exponente gigante
     try:
-        CALC.evaluar("9**9**9", {})
+        CALC.evaluate("9**9**9", {})
         check("AST: 9**9**9 rechazado", False)
     except CALC.CalcError:
         check("AST: 9**9**9 rechazado", True)
 
     # 5) DoS: llamada/atributo no permitido
     try:
-        CALC.evaluar("__import__('os').system('id')", {})
+        CALC.evaluate("__import__('os').system('id')", {})
         check("AST: llamada rechazada", False)
     except CALC.CalcError:
         check("AST: llamada rechazada", True)
@@ -86,18 +86,18 @@ def main():
     # 6) DoS: nodos excesivos
     expr = "+".join(["1"] * 500)
     try:
-        CALC.evaluar(expr, {})
+        CALC.evaluate(expr, {})
         check("AST: nodos excesivos rechazado", False)
     except CALC.CalcError:
         check("AST: nodos excesivos rechazado", True)
 
-    # 7) ruta: skill declarativo en memoria -> ejecutar_skill_route lo ejecuta
+    # 7) ruta: skill declarativo en memoria -> execute_skill_route lo ejecuta
     MC.MEMORY_DB = db
     m.write("skill:corriente:spec",
             {"inputs": {"P": {"key": "motor.potencia"}, "V": {"key": "motor.tension"}},
              "formulas": [{"name": "I", "expr": "P / V", "unit": "A"}]},
             fuente="ingeniero", verified=True)
-    rr = MC.ejecutar_skill_route("corriente")
+    rr = MC.execute_skill_route("corriente")
     check("ruta ejecuta skill declarativo verified",
           rr is not None and rr.get("ok") and rr.get("tier") == "verified",
           f"rr={rr}")

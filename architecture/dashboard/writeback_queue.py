@@ -79,8 +79,8 @@ def _write_fact(key, value, unit="", usuario=""):
     except OSError as e:
         return {"ok": False, "error": f"no conecta a {MONITOR_SOCK}: {e}"}
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        return cli.pedir({"tipo": "escribir_hecho", "key": key, "value": value,
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request({"tipo": "escribir_hecho", "key": key, "value": value,
                           "unit": unit, "usuario": usuario or ""})
     finally:
         s.close()
@@ -199,7 +199,7 @@ def _conn_resp():
     return c
 
 
-def enqueue_respuesta(candidate):
+def enqueue_response(candidate):
     """Enqueues an advisory response cache_candidate to persist via the monitor. Durable."""
     if not isinstance(candidate, dict) or not candidate.get("key") or not candidate.get("value"):
         return
@@ -214,7 +214,7 @@ def enqueue_respuesta(candidate):
         c.close()
 
 
-def _write_respuesta(candidate):
+def _write_response(candidate):
     """Persists ONE cached response via the monitor (op `escribir_respuesta`, single writer)."""
     import socket
     import monitor_ipc as IPC
@@ -225,8 +225,8 @@ def _write_respuesta(candidate):
     except OSError as e:
         return {"ok": False, "error": f"no conecta a {MONITOR_SOCK}: {e}"}
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        return cli.pedir({"tipo": "escribir_respuesta",
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request({"tipo": "escribir_respuesta",
                           "key": candidate.get("key"),
                           "value": candidate.get("value"),
                           "usuario": candidate.get("usuario") or "",
@@ -271,7 +271,7 @@ def _retry_resp(task_id, attempts, reason):
 
 def _process_resp(task_id, candidate, attempts):
     try:
-        r = _write_respuesta(candidate)
+        r = _write_response(candidate)
     except Exception as e:
         _retry_resp(task_id, attempts, f"write: {e}")
         return

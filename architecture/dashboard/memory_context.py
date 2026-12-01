@@ -29,12 +29,12 @@ def retrieve(query, top_k=5):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return []
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return []
     try:
-        return m.buscar(query, top_k=top_k)
+        return m.search(query, top_k=top_k)
     except Exception:
         return []
     finally:
@@ -119,15 +119,15 @@ def resolve(query, top_k=5):
     """Deterministic memory-first (recall gate): Decision {tipo, hechos, evidencia}.
 
     RECALL_PURO => the hippocampus responds ALONE, without calling the LLM. Opens memory read-only and
-    delegates to hcma_recall.resolver. ALIAS resolution is via edges materialized at write time
+    delegates to hcma_recall.resolve. ALIAS resolution is via edges materialized at write time
     (`alias:<surface>`), not by parsing the value at read time. If no memory is configured, returns
     NO_HIT."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
-        from hcma_recall import resolver as _resolver
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from hcma_recall import resolve as _resolver
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
@@ -196,8 +196,8 @@ def resolve_alias(query, decision=None, k=8):
     if not q_words:
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
@@ -296,15 +296,15 @@ def resolve_skill(query):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemorySQLite
         import router_skills as RS
         import skill_index as IDX
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
-        indice = IDX.construir(m)
-        return RS.elegir_skill(m, query, indice=indice)
+        index = IDX.build_index(m)
+        return RS.select_skill(m, query, index=index)
     except Exception:
         return None
     finally:
@@ -316,8 +316,8 @@ def skill_block(skill_id, nivel):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
@@ -332,7 +332,7 @@ def skill_block(skill_id, nivel):
         m.close()
 
 
-def ejecutar_skill_route(skill_id):
+def execute_skill_route(skill_id):
     """P0-C: if the skill has a DECLARATIVE spec {inputs, formulas}, EXECUTES it deterministically
     (llm_gateway.ejecutar_skill) instead of delegating to the LLM. Returns the result of
     ejecutar_skill or None if the skill is not declarative (then the chat falls back to advisory with
@@ -340,9 +340,9 @@ def ejecutar_skill_route(skill_id):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemorySQLite
         import llm_gateway as LG
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
@@ -375,7 +375,7 @@ def model_fp(provider, model):
     return RC.model_fp(provider, model)
 
 
-def resolve_respuesta(usuario, query, ctx_fp_actual, model_fp_actual):
+def resolve_response(usuario, query, ctx_fp_actual, model_fp_actual):
     """Lookup of cached response (previous advisory from the SAME user, context and model).
 
     READ-ONLY (like retrieve/resolve): opens memory read-only and delegates to hcma_respcache.lookup.
@@ -384,8 +384,8 @@ def resolve_respuesta(usuario, query, ctx_fp_actual, model_fp_actual):
         return None
     try:
         import hcma_respcache as RC
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
@@ -396,51 +396,51 @@ def resolve_respuesta(usuario, query, ctx_fp_actual, model_fp_actual):
         m.close()
 
 
-def buscar_chunks(query, top_k=5):
+def search_chunks(query, top_k=5):
     """Retrieves cortex CHUNKS (long mapped books/documents) by CONTENT. Read-only."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return []
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return []
     try:
-        return m.buscar_chunks(query, top_k=top_k)
+        return m.search_chunks(query, top_k=top_k)
     except Exception:
         return []
     finally:
         m.close()
 
 
-def buscar_chunk_posicion(page=None, para=None, doc_sha=None):
+def find_chunk_by_position(page=None, para=None, doc_sha=None):
     """POSITIONAL lookup of a chunk (page/paragraph). Read-only. Returns the chunk or None."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
-        return m.buscar_chunk_posicion(page=page, para=para, doc_sha=doc_sha)
+        return m.find_chunk_by_position(page=page, para=para, doc_sha=doc_sha)
     except Exception:
         return None
     finally:
         m.close()
 
 
-def buscar_chunk_por_ref(ref, doc_sha=None):
+def find_chunk_by_reference(ref, doc_sha=None):
     """Lookup of a chunk by its REFERENCE ('Juan 3:16'). Read-only. Returns the chunk or None."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not ref:
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
-        return m.buscar_chunk_por_ref(ref, doc_sha=doc_sha)
+        return m.find_chunk_by_reference(ref, doc_sha=doc_sha)
     except Exception:
         return None
     finally:
@@ -450,7 +450,7 @@ def buscar_chunk_por_ref(ref, doc_sha=None):
 _CAP_VER_RE = re.compile(r"\b(\d+\s*:\s*\d+)\b")
 
 
-def cap_vers_en_query(query):
+def chapter_verse_in_query(query):
     """Extracts the 'Cap:Vers' core from a query ('traeme Juan 3:16' -> '3:16'), or None.
 
     NUMERIC pattern (language-independent), not a lexicon: recognizes the standard reference form
@@ -461,17 +461,17 @@ def cap_vers_en_query(query):
     return re.sub(r"\s+", "", m.group(1))
 
 
-def buscar_chunk_por_cap_vers(cap_vers, doc_sha=None):
+def find_chunk_by_chapter_verse(cap_vers, doc_sha=None):
     """Lookup of a chunk by 'Cap:Vers' (ignoring the book). Read-only."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not cap_vers:
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
-        return m.buscar_chunk_por_cap_vers(cap_vers, doc_sha=doc_sha)
+        return m.find_chunk_by_chapter_verse(cap_vers, doc_sha=doc_sha)
     except Exception:
         return None
     finally:

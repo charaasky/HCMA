@@ -32,18 +32,18 @@ INCIDENTE_ID = "wal_fantasma_2026-11-22"
 
 
 def main():
-    from sqlite_memory import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemorySQLite
     import incident_lifecycle as INC
 
-    m = HCMAMemoriaSQLite(STORE)
+    m = HCMAMemorySQLite(STORE)
 
     # idempotent: if already registered, do not retry (duplicate write raises ValueError).
-    if INC.estado(m, INCIDENTE_ID) is not None:
-        print(f"(ya existe) incidente {INCIDENTE_ID} en estado {INC.estado(m, INCIDENTE_ID)}")
+    if INC.status(m, INCIDENTE_ID) is not None:
+        print(f"(ya existe) incidente {INCIDENTE_ID} en estado {INC.status(m, INCIDENTE_ID)}")
         m.close()
         return 0
 
-    INC.registrar(
+    INC.register(
         m,
         INCIDENTE_ID,
         modo_escape="wal_fantasma",
@@ -95,7 +95,7 @@ def main():
     INC.rehabilitar(m, INCIDENTE_ID, "humano:charasky")
 
     print(f"incidente registrado y rehabilitado: {INCIDENTE_ID}")
-    print(f"  estado final: {INC.estado(m, INCIDENTE_ID)}")
+    print(f"  estado final: {INC.status(m, INCIDENTE_ID)}")
     m.close()
     return 0
 

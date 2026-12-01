@@ -30,7 +30,7 @@ def _hash_linea(prev_hash, payload):
     return hashlib.sha256((prev_hash + "|" + payload).encode("utf-8")).hexdigest()
 
 
-class AnclaPublica:
+class PublicAnchor:
     def __init__(self, path):
         self.path = path
         self.head_path = path + ".head"
@@ -42,7 +42,7 @@ class AnclaPublica:
             return h if h else ""
         return ""
 
-    def _escribir_head(self, h):
+    def _write_head(self, h):
         with open(self.head_path, "w", encoding="utf-8") as f:
             f.write(h + "\n")
 
@@ -52,14 +52,14 @@ class AnclaPublica:
         with open(self.path, "a", encoding="utf-8") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             prev = self._ultimo_hash()
-            cuerpo = {"ts": time.time(), "seq": int(seq), "head_hash": head_hash}
-            payload = json.dumps(cuerpo, sort_keys=True, ensure_ascii=False)
+            body = {"ts": time.time(), "seq": int(seq), "head_hash": head_hash}
+            payload = json.dumps(body, sort_keys=True, ensure_ascii=False)
             h = _hash_linea(prev, payload)
-            cuerpo["prev"] = prev
-            cuerpo["hash"] = h
-            f.write(json.dumps(cuerpo, sort_keys=True, ensure_ascii=False) + "\n")
+            body["prev"] = prev
+            body["hash"] = h
+            f.write(json.dumps(body, sort_keys=True, ensure_ascii=False) + "\n")
             f.flush()
-        self._escribir_head(h)
+        self._write_head(h)
         return h
 
     def leer(self):
@@ -97,7 +97,7 @@ class AnclaPublica:
         return entradas[-1] if entradas else None
 
 
-def get_ancla_path():
+def get_anchor_path():
     """Path of the anchor configured via the environment, or '' if not set."""
     return os.environ.get("HCMA_ANCLA_PATH", "")
 
@@ -105,7 +105,7 @@ def get_ancla_path():
 if __name__ == "__main__":
     import tempfile
     with tempfile.TemporaryDirectory() as d:
-        a = AnclaPublica(os.path.join(d, "ancla.log"))
+        a = PublicAnchor(os.path.join(d, "ancla.log"))
         a.anclar(1, "hash1")
         a.anclar(2, "hash2")
         entradas, integra = a.leer()

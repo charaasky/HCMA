@@ -37,9 +37,9 @@ import objective as OBJ   # noqa: E402
 # (resolved or failed), and its output is the deliverable validated against the criterion.
 
 
-def _objetivo_hash(objetivo):
+def _objective_hash(objective):
     import hashlib
-    return hashlib.sha256(P.normalizar(objetivo).encode("utf-8")).hexdigest()
+    return hashlib.sha256(P.normalizar(objective).encode("utf-8")).hexdigest()
 
 
 def _plan_hash(objetivo_hash, plan):
@@ -78,7 +78,7 @@ def _ciclo_plan(ids, ady):
     return False
 
 
-def _validar_plan(objetivo, plan):
+def _validate_plan(objetivo, plan):
     """Validates the plan BEFORE writing anything (all-or-nothing). Returns (tareas, merge_id, ids)."""
     subobjetivos = objetivo.get("subobjetivos") or []
     n_sub = len(subobjetivos)
@@ -128,20 +128,20 @@ def _validar_plan(objetivo, plan):
 def descomponer(m, objetivo, firma, plan, session_id=None):
     """Decomposes a SIGNED OBJECTIVE into a task DAG of the pool. All-or-nothing and idempotent.
 
-    Verifies the HMAC signature (reuses objective.verificar_objetivo), validates the plan
+    Verifies the HMAC signature (reuses objective.verify_objective), validates the plan
     (subobjective coverage, acyclic, existing deps, single sink), and only then registers the tasks
     + the merge. Each task is bound with `objetivo_hash`, `plan_hash` and `subobjetivo_idx`
     (evidence chain). Returns a descriptive dict, or None if the signature is invalid; raises
     ValueError if the plan is invalid or the objective was already decomposed with ANOTHER plan."""
-    if not OBJ.verificar_objetivo(objetivo, firma):
+    if not OBJ.verify_objective(objetivo, firma):
         m.log_op("orquestador.descomponer.rechazo", key=objetivo.get("id"),
                  session_id=session_id, payload={"razon": "firma_invalida"})
         return None
     oid = objetivo.get("id")
-    objetivo_hash = _objetivo_hash(objetivo)
+    objetivo_hash = _objective_hash(objetivo)
     plan_hash = _plan_hash(objetivo_hash, plan)
     try:
-        tareas, merge_id, ids = _validar_plan(objetivo, plan)
+        tasks, merge_id, ids = _validate_plan(objetivo, plan)
     except ValueError as e:
         m.log_op("orquestador.descomponer.rechazo", key=oid, session_id=session_id,
                  payload={"razon": str(e), "plan_hash": plan_hash})
@@ -159,13 +159,13 @@ def descomponer(m, objetivo, firma, plan, session_id=None):
         raise ValueError(f"objetivo {oid!r} ya descompuesto con otro plan")
 
     # validated before: registering cannot fail (unique ids, no cycles, merge_id does not collide)
-    for t in tareas:
-        T.registrar(m, t["id"], descripcion=t.get("descripcion", ""),
+    for t in tasks:
+        T.register(m, t["id"], descripcion=t.get("descripcion", ""),
                     depends_on=t.get("depends_on") or [], fuente="orquestador",
                     session_id=session_id,
                     meta={"objetivo_hash": objetivo_hash, "plan_hash": plan_hash,
                           "subobjetivo_idx": t["subobjetivo_idx"]})
-    T.registrar(m, merge_id, descripcion="merge", depends_on=ids, fuente="orquestador",
+    T.register(m, merge_id, descripcion="merge", depends_on=ids, fuente="orquestador",
                 session_id=session_id,
                 meta={"objetivo_hash": objetivo_hash, "plan_hash": plan_hash,
                       "es_merge": True})
@@ -179,14 +179,14 @@ def descomponer(m, objetivo, firma, plan, session_id=None):
             "merge_id": merge_id, "tareas": ids, "idempotente": False}
 
 
-def _plan_desde_v2(objetivo):
+def _plan_desde_v2(objective):
     """Derives the plan (tasks + merge_id) from the SIGNED DAG in a schema v2 objective.
 
     In v2 the 'plan' is not proposed by the LLM: it is the objective itself (subobjectives with
     depends_on + merge_id), already frozen by the human HMAC signature. An LLM cannot decompose
     the objective badly: the DAG is immutable (any edit invalidates the signature)."""
-    tareas = []
-    for i, so in enumerate(objetivo.get("subobjetivos") or []):
+    tasks = []
+    for i, so in enumerate(objective.get("subobjetivos") or []):
         if isinstance(so, dict):
             so_id = so.get("id")
             deps = so.get("depends_on") or []
@@ -195,9 +195,9 @@ def _plan_desde_v2(objetivo):
             so_id = so
             deps = []
             desc = ""
-        tareas.append({"id": so_id, "subobjetivo_idx": i, "descripcion": desc,
+        tasks.append({"id": so_id, "subobjetivo_idx": i, "descripcion": desc,
                        "depends_on": deps})
-    return {"tareas": tareas, "merge_id": objetivo.get("merge_id")}
+    return {"tareas": tasks, "merge_id": objective.get("merge_id")}
 
 
 def descomponer_v2(m, objetivo, firma, session_id=None):
@@ -219,27 +219,27 @@ def atar_evidencia_merge(m, objetivo, firma, merge_id):
     Closes the evidence chain: the merge output (resuelto_verificado) is re-hashed and its hash is
     recorded as evidence bound to all subobjectives (via `objective.registrar_evidencia`). Returns
     the evidencia_hash, or None if the signature is invalid or the merge is not verified."""
-    if not OBJ.verificar_objetivo(objetivo, firma):
+    if not OBJ.verify_objective(objetivo, firma):
         return None
     if not T.resuelto_verificado(m, merge_id):
         return None
     fact = T.resultado(m, merge_id)
-    valor = fact.get("value") if isinstance(fact, dict) else None
-    evidencia = T._hash_valor(valor)
+    value = fact.get("value") if isinstance(fact, dict) else None
+    evidencia = T._hash_value(value)
     for so in (objetivo.get("subobjetivos") or []):
         so_id = so.get("id") if isinstance(so, dict) else so
         OBJ.registrar_evidencia(m, objetivo, firma, so_id, evidencia)
     return evidencia
 
 
-def estado_objetivo_orquestado(m, objetivo, firma, verificador_criterio=None):
-    """READ-ONLY: derives the objective state DELEGATING to `objective.estado_objetivo`.
+def status_objective_orquestado(m, objetivo, firma, criterion_verifier=None):
+    """READ-ONLY: derives the objective state DELEGATING to `objective.objective_status`.
 
     Builds a verifier that, for each subobjective, returns the merge OUTPUT as evidence and the
-    result of `verificador_criterio` over that output. Thus closure requires the complete chain:
+    result of `criterion_verifier` over that output. Thus closure requires the complete chain:
     signature → objetivo_hash → plan_hash → verified merge → bound evidence → deterministic
     criterion. RESOLVED only if all of that passes; the LLM never writes 'resuelto'."""
-    if not OBJ.verificar_objetivo(objetivo, firma):
+    if not OBJ.verify_objective(objetivo, firma):
         return {"estado": OBJ.BLOQUEADO, "motivo": "firma inválida"}
     marcador = _marcador(m, objetivo.get("id"))
     if marcador is None:
@@ -249,12 +249,12 @@ def estado_objetivo_orquestado(m, objetivo, firma, verificador_criterio=None):
         return {"estado": OBJ.EN_CURSO, "motivo": "merge no verificado"}
     fact = T.resultado(m, merge_id)
     valor = fact.get("value") if isinstance(fact, dict) else None
-    evidencia = T._hash_valor(valor)
+    evidencia = T._hash_value(valor)
 
     def _verificador(so_id):
         paso = True
-        if callable(verificador_criterio):
-            paso = bool(verificador_criterio(valor))
+        if callable(criterion_verifier):
+            paso = bool(criterion_verifier(valor))
         return {"paso": paso, "evidencia_hash": evidencia}
 
-    return OBJ.estado_objetivo(m, objetivo, firma, _verificador)
+    return OBJ.objective_status(m, objetivo, firma, _verificador)

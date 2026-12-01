@@ -9,7 +9,7 @@ dependen miles de derivados se corrige (fan-out).
 import os, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemoriaSQLite, _enc
+from sqlite_memory import HCMAMemorySQLite, _enc
 
 
 def _bulk_fanout(db, n):
@@ -31,7 +31,7 @@ def _bulk_fanout(db, n):
 
 def main():
     n = 10000
-    db = HCMAMemoriaSQLite(os.path.join(tempfile.mkdtemp(), "escala.db"))
+    db = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "escala.db"))
 
     t0 = time.time()
     _bulk_fanout(db, n)
@@ -42,7 +42,7 @@ def main():
     print(f"2) state(): {len(st)} hechos vigentes en {(time.time()-t0)*1000:.1f}ms")
 
     t0 = time.time()
-    r = db.buscar("d_5000")
+    r = db.search("d_5000")
     print(f"3) FTS buscar 'd_5000': {r[0]['key'] if r else 'sin match'} en {(time.time()-t0)*1000:.1f}ms")
 
     t0 = time.time()

@@ -25,7 +25,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from execution_ledger import LedgerEjecucion  # noqa: E402
+from execution_ledger import ExecutionLedger  # noqa: E402
 from reconciliation import reconciliar          # noqa: E402
 
 EJEC_DEF = "/var/lib/hcma-proxy/ledger/ejecucion.log"
@@ -89,7 +89,7 @@ def main():
 
     # 1. execution ledger (proxy)
     try:
-        entradas, integra_ej = LedgerEjecucion(ej).leer()
+        entradas, integra_ej = ExecutionLedger(ej).leer()
     except OSError as e:
         hallazgo(f"cannot read the execution ledger (did you run with sudo?): {e}")
         sys.exit(1)

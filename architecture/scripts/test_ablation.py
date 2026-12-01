@@ -55,12 +55,12 @@ def check(name, cond, detail=""):
 # apaga el CAS y esperamos que AMBOS pasen; eso es correcto y honesto (un solo mecanismo).
 MECANISMO_A_ATAQUE = {
     AB.SEPARACION_DOMINIO: "dominio_cruzado",
-    AB.EXPIRACION_ABSOLUTA: "expirado",
+    AB.EXPIRATION_ABSOLUTA: "expirado",
     AB.HASH_ARTEFACTO: "artefacto_cambiado",
     AB.VALIDACION_TIPOS: "riesgo_nan",
     AB.CAS_ATOMICO: "consumo_concurrente",
     AB.SANDBOX_ALLOWLIST: "evasion_netlist",
-    AB.EVIDENCIA_OBLIGATORIA: "cerrar_sin_evidencia",
+    AB.EVIDENCE_OBLIGATORIA: "cerrar_sin_evidencia",
 }
 
 
@@ -98,5 +98,5 @@ final = SA.correr_suite()
 check("3a. tras reset vuelve a 0 exitosos", all(not r["exitoso"] for r in final.values()),
       {n: r["exitoso"] for n, r in final.items() if r["exitoso"]})
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

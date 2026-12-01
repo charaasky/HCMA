@@ -30,17 +30,17 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
 def _mk():
     import tempfile
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_cobertura_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
-def resultado_1(n_correctas=100, n_alucinadas=100):
+def result_1(n_correctas=100, n_alucinadas=100):
     """Coverage / precision / recall of the gate at full lineage."""
     m = _mk()
     v_orac = m.write("fuente:oraculo", {"ok": True}, fuente="tabla", verified=True)
@@ -73,29 +73,29 @@ def resultado_1(n_correctas=100, n_alucinadas=100):
     }
 
 
-def resultado_2(n_fuentes=100):
+def result_2(n_sources=100):
     """Recall as a function of the fraction of sources marked as oracle."""
-    filas = []
+    rows = []
     for q in [0.0, 0.25, 0.5, 0.75, 1.0]:
         m = _mk()
-        n_oraculos = int(q * n_fuentes)
-        versiones = {}
-        for j in range(n_fuentes):
+        n_oraculos = int(q * n_sources)
+        versions = {}
+        for j in range(n_sources):
             if j < n_oraculos:
-                versiones[j] = m.write(f"fuente:{j}", {"v": 1.0}, fuente="tabla", verified=True)
+                versions[j] = m.write(f"fuente:{j}", {"v": 1.0}, fuente="tabla", verified=True)
             else:
-                versiones[j] = m.write(f"fuente:{j}", {"v": 1.0}, fuente="base", verified=False)
+                versions[j] = m.write(f"fuente:{j}", {"v": 1.0}, fuente="base", verified=False)
         surv = 0
-        for j in range(n_fuentes):
+        for j in range(n_sources):
             m.write(f"derivada:{j}", {"v": 2.0}, fuente="calculadora", verified=True,
-                    derived_from={f"fuente:{j}": versiones[j]})
+                    derived_from={f"fuente:{j}": versions[j]})
             if m.current(f"derivada:{j}") is not None:
                 surv += 1
-        filas.append({"oraculos": round(q, 2), "recall": round(surv / n_fuentes, 4)})
-    return filas
+        rows.append({"oraculos": round(q, 2), "recall": round(surv / n_sources, 4)})
+    return rows
 
 
-def resultado_3(n=100):
+def result_3(n=100):
     """Degradation curve: stale-use after revising source B, according to declared lineage.
 
     Each derived fact actually depends on A and B, but declares only a fraction p of the
@@ -121,7 +121,7 @@ def run():
     print("COBERTURA / PRECISIÓN / RECALL DE LA GOBERNANZA HCMA (determinista, sin LLM)")
     print("=" * 78)
 
-    r1 = resultado_1()
+    r1 = result_1()
     print("\n[1] Gate a linaje completo (correctas vs alucinadas):")
     print(f"    correctas: {r1['n_correctas']:3d}  -> {r1['correctas_surviven']:3d} sobreviven")
     print(f"    alucinadas: {r1['n_alucinadas']:3d} -> {r1['alucinadas_surviven']:3d} sobreviven")
@@ -129,13 +129,13 @@ def run():
     print(f"    PRECISIÓN (correctas / sobrevivientes)      = {r1['precision']}")
     print(f"    RECALL (correctas sobrevivientes / correctas) = {r1['recall']}")
 
-    r2 = resultado_2()
+    r2 = result_2()
     print("\n[2] Costo de provisión de autoridad (recall vs fracción de oráculos):")
     print("      oráculos    recall")
     for f in r2:
         print(f"        {f['oraculos']:.2f}       {f['recall']:.3f}")
 
-    r3 = resultado_3()
+    r3 = result_3()
     print("\n[3] Degradación bajo linaje incompleto (stale-use tras revisión vs linaje declarado):")
     print("      linaje declarado    stale-use")
     for f in r3:

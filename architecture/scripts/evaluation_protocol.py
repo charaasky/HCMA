@@ -34,7 +34,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import lean_verifier as VL  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
 # ── corpus (trusted statement; proof is the only untrusted part) ──────────────
@@ -92,7 +92,7 @@ def correr():
     soundness = fa == 0.0
 
     # record in HCMA (provenance: run_id + commit + corpus hash)
-    m = HCMAMemoriaSQLite(os.path.join(tempfile.mkdtemp(prefix="hcma_eval_"), "m.db"))
+    m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(prefix="hcma_eval_"), "m.db"))
     for c, tipo, r in resultados:
         m.write(f"eval:{c['nombre']}", {"estado": r.get("estado"), "ok": bool(r.get("ok")),
                                         "tipo": tipo},
@@ -126,8 +126,8 @@ def main():
           f"corpus_hash={reporte['corpus_hash']}")
     print("=" * 74)
     for d in reporte["detalle"]:
-        marca = "✅" if d["ok"] else "🚫"
-        print(f"  [{d['tipo']:8s}] {d['nombre']:16s} → {d['estado']}  {marca}")
+        mark = "✅" if d["ok"] else "🚫"
+        print(f"  [{d['tipo']:8s}] {d['nombre']:16s} → {d['estado']}  {mark}")
 
     print("\n" + "-" * 74)
     print(f"  Falsa aceptación (ataques aceptados)  = {reporte['falsa_aceptacion']:.3f}  "

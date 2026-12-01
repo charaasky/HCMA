@@ -24,13 +24,13 @@ from simulator import resonancia_lc  # noqa: E402
 import topology as T  # noqa: E402
 
 
-def chequeo_cruzado_resonancia(magnitudes, clase_modelo=T.MODELO_LINEAL, tolerancia=0.02):
+def chequeo_cruzado_resonancia(magnitudes, clase_modelo=T.MODEL_LINEAL, tolerancia=0.02):
     """Cross-check of the LC tank (LINEAR domain). `magnitudes` = {'L_mH','C_uF'}."""
     L = magnitudes["L_mH"]
     C = magnitudes["C_uF"]
     res = resonancia_lc(L, C)
 
-    aplicable = clase_modelo in (T.MODELO_LINEAL, T.MODELO_PARAMETRICO, T.MODELO_COMPLETO)
+    aplicable = clase_modelo in (T.MODEL_LINEAL, T.MODEL_PARAMETRICO, T.MODEL_COMPLETO)
     if not aplicable:
         return {"aplicable": False, "consistente": None,
                 "motivo": f"modelo {clase_modelo} no cubre resonancia lineal",
@@ -62,7 +62,7 @@ def mutacion_serie_paralelo(L_mH, C_uF):
     markedly different |V| responses (a check that does not distinguish them is tautological).
     """
     import numpy as np
-    from simulator import _correr_raw, _buscar_raw, _parsear_raw, _magnitudes  # noqa: E402
+    from simulator import _correr_raw, _search_raw, _parsear_raw, _magnitudes  # noqa: E402
 
     L = L_mH / 1000.0
     C = C_uF / 1e6
@@ -78,7 +78,7 @@ def mutacion_serie_paralelo(L_mH, C_uF):
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(net_par)
-    freq, series, names = _parsear_raw(_buscar_raw(tmp))
+    freq, series, names = _parsear_raw(_search_raw(tmp))
     vmag_par = _magnitudes(series[names.index("v(n2)")])
 
     # ── SERIES (mutation) ──
@@ -92,7 +92,7 @@ def mutacion_serie_paralelo(L_mH, C_uF):
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp2 = _correr_raw(net_ser)
-    freq2, series2, names2 = _parsear_raw(_buscar_raw(tmp2))
+    freq2, series2, names2 = _parsear_raw(_search_raw(tmp2))
     vmag_ser = _magnitudes(series2[names2.index("v(n2)")])
 
     # The SHAPE distinguishes: in parallel there is a peak of |V| at resonance; in series, at the node

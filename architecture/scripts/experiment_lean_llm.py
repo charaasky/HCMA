@@ -33,7 +33,7 @@ import lean_verifier as VL                        # noqa: E402
 MODELO = os.environ.get("ARQ_LEAN_LLM", "anthropic/claude-sonnet-5.5")
 
 # (id, gold statement, reference gold proof)
-TAREAS = [
+TASKS = [
     ("idp",        "∀ p : Prop, p → p", "fun p h => h"),
     ("const",      "∀ p q : Prop, p → q → p", "fun p q hp _ => hp"),
     ("fst",        "∀ p q : Prop, p ∧ q → p", "fun p q h => h.left"),
@@ -72,7 +72,7 @@ MODOS = {
 }
 
 
-def limpiar_respuesta(txt):
+def clean_response(txt):
     """Extracts the proof term from the LLM response (removes markdown fences and noise)."""
     txt = (txt or "").strip()
     m = re.search(r"```(?:lean4|lean)?\s*\n?(.*?)```", txt, re.DOTALL)
@@ -82,7 +82,7 @@ def limpiar_respuesta(txt):
     return txt.strip()
 
 
-def verificar_naive(nombre, enunciado, prueba):
+def verify_naive(nombre, enunciado, prueba):
     """Arm A: naive typecheck (only 'does it compile?')."""
     import shutil
     import tempfile
@@ -93,11 +93,11 @@ def verificar_naive(nombre, enunciado, prueba):
     with open(os.path.join(run_dir, "Candidato.lean"), "w", encoding="utf-8") as f:
         f.write(f"theorem {nombre} : {enunciado} :=\n  {prueba}\n")
     try:
-        r = VL._ejecutar_sandbox(binario, run_dir, "Candidato.lean")
-        estado = VL.DEMOSTRADO if r.returncode == 0 else VL.RECHAZADO_KERNEL
+        r = VL._execute_sandbox(binario, run_dir, "Candidato.lean")
+        state = VL.DEMOSTRADO if r.returncode == 0 else VL.RECHAZADO_KERNEL
     finally:
         shutil.rmtree(run_dir, ignore_errors=True)
-    return estado
+    return state
 
 
 def correr():
@@ -108,15 +108,15 @@ def correr():
     for modo, plantilla in MODOS.items():
         print(f"\n{'─' * 78}\nMODO: {modo}\n{'─' * 78}")
         filas = []
-        for tid, enunciado, gold in TAREAS:
+        for tid, enunciado, gold in TASKS:
             try:
                 resp = call_llm(plantilla.format(enunciado=enunciado), MODELO, system=SYS,
                                 json_mode=False)
             except Exception as e:
                 print(f"[{tid}] ERROR LLM: {e}")
                 continue
-            prueba = limpiar_respuesta(resp)
-            a = verificar_naive(tid, enunciado, prueba)
+            prueba = clean_response(resp)
+            a = verify_naive(tid, enunciado, prueba)
             r_b = VL.conector_lean({"nombre": tid, "enunciado": enunciado, "prueba": prueba})
             b = r_b["estado"]
             filas.append({"id": tid, "enunciado": enunciado, "prueba_llm": prueba,

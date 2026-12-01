@@ -49,7 +49,7 @@ def grafo_a_netlist(grafo):
         if not isinstance(b, dict) or not isinstance(b.get("id"), str):
             continue
         ref = b["id"]
-        tipo = b.get("tipo", "")
+        kind = b.get("tipo", "")
         puertos = b.get("puertos") or []
         pines = []
         for i, p in enumerate(puertos):
@@ -58,7 +58,7 @@ def grafo_a_netlist(grafo):
             num = i + 1
             pines.append({"num": num, "nombre": f"{pid}" + (f" ({dom})" if dom else "")})
             pin_map[(ref, pid)] = num
-        componentes.append({"ref": ref, "nombre": tipo, "pines": pines})
+        componentes.append({"ref": ref, "nombre": kind, "pines": pines})
 
     # connections: for each net, chain its ports
     conexiones = []

@@ -16,7 +16,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import hcma_recall as R  # noqa: E402
 import memory_context as MC  # noqa: E402
 import llm_gateway as LG  # noqa: E402
@@ -41,7 +41,7 @@ def _n_rows(m, key):
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
     MC.MEMORY_DB = db
     _silenciar_llm()
 
@@ -85,13 +85,13 @@ def main():
     # 4) recall tier: claim without verified -> HIT_CLAIMED (attributed, not deterministic)
     v_auto_claim = m.write("auto:color", "rojo", fuente="chat:usuario", verified=False,
                            meta={"usuario": "admin", "tipo": "claimed"})
-    dec = R.resolver("color de mi auto", m, top_k=5)
+    dec = R.resolve("color de mi auto", m, top_k=5)
     check("claim -> HIT_CLAIMED tier=claimed",
           dec["tipo"] == "HIT_CLAIMED" and dec["tier"] == "claimed",
           f"tipo={dec['tipo']} tier={dec['tier']}")
 
     # 5) verified wins over a claim for the same key
-    dec_v = R.resolver("color de mi perra", m, top_k=5)
+    dec_v = R.resolve("color de mi perra", m, top_k=5)
     check("verified wins over claim", dec_v["tipo"] == "RECALL_PURO" and dec_v["tier"] == "verified",
           f"tipo={dec_v['tipo']} tier={dec_v['tier']}")
 
@@ -157,7 +157,7 @@ def main():
     n = m.migrar_chat_verified_a_claimed()
     cur_hija = m.current("hija:nombre")
     cur_fis = m.current("fisica:constante")
-    claims = m.buscar_claimed("nombre de mi hija", top_k=5)
+    claims = m.search_claimed("nombre de mi hija", top_k=5)
     check("migration downgrades chat-verified to claimed",
           n == 1 and cur_hija is None and cur_fis is not None and cur_fis["verified"]
           and any(f["key"] == "hija:nombre" and f.get("tier") == "claimed" for f in claims),

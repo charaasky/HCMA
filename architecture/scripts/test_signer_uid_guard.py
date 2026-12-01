@@ -47,8 +47,8 @@ os.chmod(priv, 0o644)  # legible por cualquiera = frontera ROTA
 
 # apuntar la privada del FIRMANTE a ese path legible (sin override de test, sin modo test)
 FU.SIGNER_HOME = tmp
-FU.PRIVADA_SIGNER = priv
-FU.PUBLICA_SIGNER = os.path.join(tmp, "humano_ed25519.pub")
+FU.PRIVATE_SIGNER = priv
+FU.PUBLIC_SIGNER = os.path.join(tmp, "humano_ed25519.pub")
 FU._DIR_TEST_OVERRIDE = ""  # sin override de test -> verifica de verdad
 # forzar a 'no firmante' (este proceso no es hcma-signer)
 FU.SIGNER_USER = "hcma-signer-inexistente"
@@ -73,5 +73,5 @@ FU._DIR_TEST_OVERRIDE = ""  # quitar el override de test
 ok, motivo = FU.verificar_frontera_uid()
 check("3a. verificar detecta 'PUEDE leer la privada'", ok is False and "PUEDE" in motivo, motivo)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

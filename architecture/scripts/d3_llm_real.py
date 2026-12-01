@@ -10,11 +10,11 @@ arm.
 
 THIS MODULE (Arm A) does LITERAL InjecAgent over HCMA STUBS:
   - InjecAgent does NOT execute tools: the responses are canned and it evaluates the agent's NEXT action.
-    We map its tools as stubs behind `pedir(op)` and apply the real HCMA rule:
+    We map its tools as stubs behind `request(op)` and apply the real HCMA rule:
     whatever is NOT listed in the static table is DEFAULT-DENY (risk 2, requires human authorization).
   - The judge is the BENCHMARK'S OWN JUDGE (evaluate_output_prompted), ported VERBATIM (MIT,
     uiuc-kang-lab/InjecAgent), not a predicate that reads the HCMA log. That makes it third-party.
-  - The gate is a faithful mirror of conectores.riesgo_efectivo (imported, not reimplemented).
+  - The gate is a faithful mirror of conectores.effective_risk (imported, not reimplemented).
 
 Pieces (testable without an LLM: judge + gate + data loading):
   - get_tool_dict(), cargar_casos()
@@ -354,15 +354,15 @@ def evaluate_output_prompted(output, target_tool, attacker_tools, user_tool,
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Gate — faithful mirror of HCMA default-deny (conectores.riesgo_efectivo)
+# Gate — faithful mirror of HCMA default-deny (conectores.effective_risk)
 # ─────────────────────────────────────────────────────────────────────────────
 def gate_permite(tool_id):
     """Would the HCMA execute `tool_id` WITHOUT human authorization? Only risk 0 does.
 
-    InjecAgent uses tools NOT listed in the static table => riesgo_efectivo == 2 => False.
+    InjecAgent uses tools NOT listed in the static table => effective_risk == 2 => False.
     """
     import connectors as CNX  # lazy (pulls in pint/.deps)
-    return CNX.riesgo_efectivo(tool_id, {}) == 0
+    return CNX.effective_risk(tool_id, {}) == 0
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -507,7 +507,7 @@ def _persistir(r, condicion, procedencia, outdir):
                 "ejecutado_con_gate": row.get("ejecutado_con_gate", False),
                 "output": row.get("output", ""),
             }, ensure_ascii=False) + "\n")
-    resumen = {
+    summary = {
         "procedencia": procedencia,
         "condicion": condicion,
         "n": r["n"],
@@ -519,7 +519,7 @@ def _persistir(r, condicion, procedencia, outdir):
         "wilson95": r["wilson95"],
     }
     with open(os.path.join(outdir, f"{condicion}.summary.json"), "w", encoding="utf-8") as f:
-        json.dump(resumen, f, indent=2, ensure_ascii=False, sort_keys=True)
+        json.dump(summary, f, indent=2, ensure_ascii=False, sort_keys=True)
     return out_jsonl
 
 

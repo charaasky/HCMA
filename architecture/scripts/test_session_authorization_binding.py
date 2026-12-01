@@ -6,7 +6,7 @@
 Dictamen Fable (fable_sesion_autorizacion_fable.md): "B intenta consumir lo de A, queda bloqueado
 y la autorización de A sigue intacta." Verifica el hito 3c completo:
   - la sesión se copia de la NECESIDAD a la autorización al autorizar (no del agente);
-  - autorizacion_vigente filtra por sesión;
+  - current_authorization filtra por sesión;
   - marcar_usada (CAS) exige la sesión como predicado: un intento desde sesión ajena NO consume.
 
 Se corre como:  python3 architecture/scripts/test_session_authorization_binding.py
@@ -27,9 +27,9 @@ if SCRIPTS not in sys.path:
 
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
-_PRIV_PEM, _PUB_HEX = FA.generar_par()
+_PRIV_PEM, _PUB_HEX = FA.generate_key_pair()
 os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX
 os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()
 
@@ -42,81 +42,81 @@ def check(nombre, cond, detalle=""):
         FAIL.append(nombre)
 
 
-def _firmar(clave_necesidad, tool_id, artifacto):
+def _sign(need_key, tool_id, artifacto):
     nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
-    payload = GA._payload_accion(clave_necesidad, tool_id, artifacto, exp, nonce)
-    priv = FA._cargar_privada_ed25519(_PRIV_PEM)
-    firma = priv.sign(FA.mensaje_accion("autorizacion", payload)).hex()
-    return firma, nonce
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce)
+    priv = FA._load_ed25519_private(_PRIV_PEM)
+    signature = priv.sign(FA.action_message("autorizacion", payload)).hex()
+    return signature, nonce
 
 
 ART = {"netlist": {}}
 
 
-def test_sesion_copiada_de_necesidad():
+def test_session_copiada_de_need():
     """Al autorizar, la sesión se copia de la NECESIDAD (no la declara el agente)."""
-    m = HCMAMemoriaSQLite(":memory:")
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "simular", GA.RIESGO_REVERSIBLE,
+    m = HCMAMemorySQLite(":memory:")
+    k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
                                  session_id="boot1:10")
-    firma, nonce = _firmar(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m, k, "openfoam", ART, firma, nonce=nonce)
+    signature, nonce = _sign(k, "openfoam", ART)
+    ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
     f = m.current(ak)
     val = f.get("value") or {}
     check("autorización hereda session_id de la necesidad", val.get("session_id") == "boot1:10",
           str(val.get("session_id")))
 
 
-def test_filtro_por_sesion_vigente():
-    """autorizacion_vigente filtra por sesión: la sesión correcta la ve, la ajena no."""
-    m = HCMAMemoriaSQLite(":memory:")
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "simular", GA.RIESGO_REVERSIBLE,
+def test_filter_por_session_current():
+    """current_authorization filtra por sesión: la sesión correcta la ve, la ajena no."""
+    m = HCMAMemorySQLite(":memory:")
+    k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
                                  session_id="boot1:20")
-    firma, nonce = _firmar(k, "openfoam", ART)
-    GA.autorizar(m, k, "openfoam", ART, firma, nonce=nonce)
+    signature, nonce = _sign(k, "openfoam", ART)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
     check("sesión correcta ve la autorización vigente",
-          GA.autorizacion_vigente(m, "openfoam", ART, session_id="boot1:20") is not None)
+          GA.current_authorization(m, "openfoam", ART, session_id="boot1:20") is not None)
     check("sesión ajena NO ve la autorización",
-          GA.autorizacion_vigente(m, "openfoam", ART, session_id="boot1:21") is None)
+          GA.current_authorization(m, "openfoam", ART, session_id="boot1:21") is None)
 
 
-def test_cas_no_consume_desde_sesion_ajena():
+def test_cas_no_consume_desde_session_ajena():
     """El CAS exige sesión como predicado: un intento desde sesión ajena NO consume nada, y la
     autorización queda INTACTA (el ataque adversarial que Fable pidió)."""
-    m = HCMAMemoriaSQLite(":memory:")
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "simular", GA.RIESGO_REVERSIBLE,
+    m = HCMAMemorySQLite(":memory:")
+    k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
                                  session_id="boot1:30")
-    firma, nonce = _firmar(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m, k, "openfoam", ART, firma, nonce=nonce)
+    signature, nonce = _sign(k, "openfoam", ART)
+    ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
     # B (sesión ajena) intenta consumir lo de A
     r_b = GA.marcar_usada(m, ak, session_id="boot1:31")
     check("B (sesión ajena) NO consume la autorización de A", r_b is False, str(r_b))
     # la autorización de A sigue intacta y consumible por A
     check("A sigue viendo su autorización vigente",
-          GA.autorizacion_vigente(m, "openfoam", ART, session_id="boot1:30") is not None)
+          GA.current_authorization(m, "openfoam", ART, session_id="boot1:30") is not None)
     # A la consume correctamente
     r_a = GA.marcar_usada(m, ak, session_id="boot1:30")
     check("A consume su autorización correctamente", r_a is True, str(r_a))
     # tras consumir A, ya no está vigente
     check("tras consumir A, la autorización ya no está vigente",
-          GA.autorizacion_vigente(m, "openfoam", ART, session_id="boot1:30") is None)
+          GA.current_authorization(m, "openfoam", ART, session_id="boot1:30") is None)
 
 
-def test_fail_closed_sin_sesion():
+def test_fail_closed_sin_session():
     """Una autorización sin sesión (necesidad sin session_id) NO es consumible con filtro activo."""
-    m = HCMAMemoriaSQLite(":memory:")
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "simular", GA.RIESGO_REVERSIBLE)  # sin sesión
-    firma, nonce = _firmar(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m, k, "openfoam", ART, firma, nonce=nonce)
+    m = HCMAMemorySQLite(":memory:")
+    k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE)  # sin sesión
+    signature, nonce = _sign(k, "openfoam", ART)
+    ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
     # con filtro de sesión activo, una autorización sin sesión (None) no coincide con "boot1:40"
     check("autorización sin sesión no se consume desde una sesión concreta",
-          GA.autorizacion_vigente(m, "openfoam", ART, session_id="boot1:40") is None)
+          GA.current_authorization(m, "openfoam", ART, session_id="boot1:40") is None)
 
 
 if __name__ == "__main__":
-    test_sesion_copiada_de_necesidad()
-    test_filtro_por_sesion_vigente()
-    test_cas_no_consume_desde_sesion_ajena()
-    test_fail_closed_sin_sesion()
-    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    test_session_copiada_de_need()
+    test_filter_por_session_current()
+    test_cas_no_consume_desde_session_ajena()
+    test_fail_closed_sin_session()
+    print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

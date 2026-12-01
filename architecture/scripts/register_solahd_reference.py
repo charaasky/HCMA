@@ -29,13 +29,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skill_lib  # noqa: E402
 import cvt_sizing  # noqa: E402
 
 
 # Real product data obtained by web search (OpenRouter web plugin), with URLs.
-REFERENCIA_SOLAHD = {
+REFERENCE_SOLAHD = {
     "fuente_id": "solahd_cvs_2000va",
     "tipo": "tabla_fabricante",
     "ref": "SolaHD CVS Hardwired, 2000 VA, 220 V (hoja de datos + catálogo)",
@@ -59,9 +59,9 @@ REFERENCIA_SOLAHD = {
 def run():
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_referencia_")
     os.close(fd)
-    m = HCMAMemoriaSQLite(path)
+    m = HCMAMemorySQLite(path)
 
-    ref = REFERENCIA_SOLAHD
+    ref = REFERENCE_SOLAHD
     fid = ref["fuente_id"]
 
     print("=" * 72)
@@ -69,13 +69,13 @@ def run():
     print("=" * 72)
 
     # 1. fuente:<fid> canonical (type tabla_fabricante, with URL as citation)
-    v_fuente = m.write(
+    v_source = m.write(
         f"fuente:{fid}",
         {"tipo": ref["tipo"], "ref": ref["ref"], "datos": ref["datos"],
          "urls": ref["urls"]},
         unit="", fuente="tabla", verified=True,
     )
-    print(f"[1] fuente:{fid}  -> version {v_fuente} (verified, fuente HCMA='tabla')")
+    print(f"[1] fuente:{fid}  -> version {v_source} (verified, fuente HCMA='tabla')")
     print(f"    (la autoridad la da que es una hoja de datos pública de fabricante)")
     print()
 
@@ -88,8 +88,8 @@ def run():
         ("eficiencia_pct", d["eficiencia_pct"], "eficiencia %",
          ref["datos"]["eficiencia_max_pct"]),
     ]
-    for key, nuestro, nombre, real in comparaciones:
-        print(f"    {nombre:<18} nuestro={nuestro:<8} real~={real}")
+    for key, nuestro, name, real in comparaciones:
+        print(f"    {name:<18} nuestro={nuestro:<8} real~={real}")
     print()
 
     # 3. the box: does our core fit?

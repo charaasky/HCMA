@@ -8,7 +8,7 @@ de ejemplo mínimo (doblar), sin hardcode de dominio: toda spec candidata/canón
 inyecta. Invariantes:
 
   [1] Candidata autor=modelo queda UNVERIFIED (no canónica).
-  [2] Solo un humano (registrar_spec fuente ingeniero) vuelve canónica la spec.
+  [2] Solo un humano (register_spec fuente ingeniero) vuelve canónica la spec.
   [3] La impl se propone SIEMPRE unverified y compila en sandbox.
   [4] evaluar con tests dorados + fuente registrada => ok canónico (grado 'canonico').
   [5] SIN fuente registrada => el ok degrada a 'conforme'.
@@ -25,7 +25,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import domain_pipeline as PD  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -43,7 +43,7 @@ def check(name, cond, detail=""):
 
 
 def mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
 # ── dominio de ejemplo genérico "doble" (sin dominio físico específico) ──────
@@ -97,7 +97,7 @@ print("\n[2] grado 'canonico' con fuente; 'conforme' sin fuente (el oráculo man
 check("2a. con fuente => canonico", r["grado"] == "canonico", r["grado"])
 m2 = mem()
 # spec canónica SIN fuentes en ningún test => ok queda conforme
-spec_sin_fuente = {
+spec_sin_source = {
     "nombre": "doble",
     "outputs": [{"nombre": "y", "tolerancia": {"tipo": "abs", "valor": 1e-6}}],
     "tests_dorados": [
@@ -106,7 +106,7 @@ spec_sin_fuente = {
     ],
 }
 r2 = PD.crear_dominio(m2, pedido="doblar", spec_candidata=_spec_candidata(),
-                      spec_canonica=spec_sin_fuente, codigo_impl=_impl_buena(),
+                      spec_canonica=spec_sin_source, codigo_impl=_impl_buena(),
                       fuente_tests=None)
 check("2b. sin fuente => conforme", r2["grado"] == "conforme", r2["grado"])
 
@@ -123,9 +123,9 @@ m4 = mem()
 PD.crear_dominio(m4, pedido="doblar", spec_candidata=_spec_candidata(),
                  spec_canonica=_spec_canonica(), codigo_impl=_impl_buena(),
                  fuente_tests={"algebra_doble": ("tabla_fabricante", "álgebra")})
-n_modelo = sum(1 for k in m4.keys("") if (f := m4.current(k)) and f["verified"]
+n_model = sum(1 for k in m4.keys("") if (f := m4.current(k)) and f["verified"]
                and f["fuente"] == "modelo")
-check("4a. cero hechos verified fuente=modelo", n_modelo == 0, f"{n_modelo}")
+check("4a. cero hechos verified fuente=modelo", n_model == 0, f"{n_model}")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

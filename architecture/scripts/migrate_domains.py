@@ -12,7 +12,7 @@ The critical point (Fable gap 4): the impl MUST be SELF-CONTAINED source code. T
 the adapter injects them as parameters of the compilation environment, NOT via `inspect`.
 For `barra_dominadas` the only external dependency is `G` (gravity).
 
-Output format: skill_lib.evaluar expects `fn(inputs) -> dict {output: value}`. prototipo's
+Output format: skill_lib.evaluate expects `fn(inputs) -> dict {output: value}`. prototype's
 `calcular` returns `list of dicts {name, value, unit}`. The adapter wraps
 that into a dict to evaluate, and the `tests` dict (tuples) is converted to `tests_dorados`.
 
@@ -34,7 +34,7 @@ if SCRIPTS not in sys.path:
 G = 9.80665
 
 import skill_lib  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -44,7 +44,7 @@ from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 #   - returns dict {output: value} (not a list of dicts)
 #   - keeps the original round() calls so the golden tests match
 # ─────────────────────────────────────────────────────────────────────────────
-CODIGO_BARRA = '''\
+CODE_BAR = '''\
 def calcular(inputs):
     G = 9.80665
     m = float(inputs["masa_kg"])
@@ -92,11 +92,11 @@ SPEC_BARRA = {
 }
 
 
-def migrar_barra(m):
+def migrar_bar(m):
     """One-shot: register spec + propose impl + evaluate. Returns the evaluation result."""
-    skill_lib.registrar_spec(m, "barra_dominadas", SPEC_BARRA, fuente="ingeniero")
-    v_impl, h = skill_lib.proponer_impl(m, "barra_dominadas", CODIGO_BARRA)
-    res = skill_lib.evaluar(m, "barra_dominadas", v_impl)
+    skill_lib.register_spec(m, "barra_dominadas", SPEC_BARRA, fuente="ingeniero")
+    v_impl, h = skill_lib.proponer_impl(m, "barra_dominadas", CODE_BAR)
+    res = skill_lib.evaluate(m, "barra_dominadas", v_impl)
     return res, h
 
 
@@ -107,7 +107,7 @@ def migrar_barra(m):
 # use `import` (I15 blocks __import__), so constants/helpers go INLINE in the
 # code or rely on `math`/`cmath` + already-injected safe builtins.
 # ─────────────────────────────────────────────────────────────────────────────
-CODIGO_MOTOR = '''\
+CODE_MOTOR = '''\
 def calcular(inputs):
     par = float(inputs["par_nm"])
     rpm = float(inputs["rpm"])
@@ -147,9 +147,9 @@ SPEC_MOTOR = {
 
 def migrar_motor(m):
     """One-shot: register spec + propose impl + evaluate for motor_electrico."""
-    skill_lib.registrar_spec(m, "motor_electrico", SPEC_MOTOR, fuente="ingeniero")
-    v_impl, h = skill_lib.proponer_impl(m, "motor_electrico", CODIGO_MOTOR)
-    res = skill_lib.evaluar(m, "motor_electrico", v_impl)
+    skill_lib.register_spec(m, "motor_electrico", SPEC_MOTOR, fuente="ingeniero")
+    v_impl, h = skill_lib.proponer_impl(m, "motor_electrico", CODE_MOTOR)
+    res = skill_lib.evaluate(m, "motor_electrico", v_impl)
     return res, h
 
 
@@ -158,7 +158,7 @@ def migrar_motor(m):
 # calc_seccion_cable + calc_resistencia_bobina + calc_peso_cobre + calc_buje_pv.
 # INLINE constants (rule: no `import`): RHO_CU, DENS_CU. Only `math` injected.
 # ─────────────────────────────────────────────────────────────────────────────
-CODIGO_BOBINA = '''\
+CODE_COIL = '''\
 def calcular(inputs):
     RHO_CU = 0.0171
     DENS_CU = 0.00896
@@ -225,9 +225,9 @@ SPEC_BOBINA = {
 
 def migrar_bobinado(m):
     """One-shot: register spec + propose impl + evaluate for motor_bobinado."""
-    skill_lib.registrar_spec(m, "motor_bobinado", SPEC_BOBINA, fuente="ingeniero")
-    v_impl, h = skill_lib.proponer_impl(m, "motor_bobinado", CODIGO_BOBINA)
-    res = skill_lib.evaluar(m, "motor_bobinado", v_impl)
+    skill_lib.register_spec(m, "motor_bobinado", SPEC_BOBINA, fuente="ingeniero")
+    v_impl, h = skill_lib.proponer_impl(m, "motor_bobinado", CODE_COIL)
+    res = skill_lib.evaluate(m, "motor_bobinado", v_impl)
     return res, h
 
 
@@ -238,9 +238,9 @@ if __name__ == "__main__":
         import tempfile
         fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_mig_")
         os.close(fd)
-        m = HCMAMemoriaSQLite(path)
+        m = HCMAMemorySQLite(path)
     else:
-        m = HCMAMemoriaSQLite(db)
+        m = HCMAMemorySQLite(db)
 
     def reportar(nombre, skill_id, res, h):
         print("=" * 60)
@@ -258,7 +258,7 @@ if __name__ == "__main__":
             print(f"    spec_hash  : {ok['value']['spec_hash'][:16]}...")
             print(f"    derived_from #tests: {len(ok['derived_from'])}")
 
-    res, h = migrar_barra(m)
+    res, h = migrar_bar(m)
     reportar("barra_dominadas", "barra_dominadas", res, h)
 
     res2, h2 = migrar_motor(m)

@@ -15,7 +15,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import deontics  # noqa: E402
 import work_verification as VT  # noqa: E402
 
@@ -23,7 +23,7 @@ import work_verification as VT  # noqa: E402
 def _mk():
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_vt_test_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
 PASS = 0
@@ -63,22 +63,22 @@ check("A3. artefacto correcto SÍ cierra (satisfecho)", est2 == "satisfecho", f"
 
 # ── B. KeeperAI: medir antes de borrar ──
 m2 = _mk()
-deontics.registrar_entregable(m2, "drop_skin_tone", "drop_feature",
+deontics.register_deliverable(m2, "drop_skin_tone", "drop_feature",
                               "quitar preferencia skin_tone",
                               predicado_ref="medir_antes_de_borrar",
                               requiere=[("fuente:medicion:skin_tone", "conforme")])
 pred = VT.invariante_medir_antes_de_borrar(m2, "skin_tone")
 
-est3, det3 = deontics.cerrar_si_predicado(m2, "drop_skin_tone", pred)
+est3, det3 = deontics.close_if_predicate(m2, "drop_skin_tone", pred)
 check("B1. sin medición -> NO cierra (pendiente)", est3 == "pendiente", f"{est3}: {det3}")
 
 m2.write("fuente:medicion:skin_tone", {"perjudica": False}, fuente="tabla", verified=True)
-est4, det4 = deontics.cerrar_si_predicado(m2, "drop_skin_tone", pred)
+est4, det4 = deontics.close_if_predicate(m2, "drop_skin_tone", pred)
 check("B2. medición 'no perjudica' -> NO cierra (bloqueado)", est4 == "bloqueado", f"{est4}: {det4}")
 
 m2.write("fuente:medicion:skin_tone", {"perjudica": True}, fuente="tabla", verified=True)
-est5, det5 = deontics.cerrar_si_predicado(m2, "drop_skin_tone", pred)
+est5, det5 = deontics.close_if_predicate(m2, "drop_skin_tone", pred)
 check("B3. medición 'perjudica' -> SÍ cierra (satisfecho)", est5 == "satisfecho", f"{est5}: {det5}")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

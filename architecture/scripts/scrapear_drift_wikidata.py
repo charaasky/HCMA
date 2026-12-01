@@ -67,11 +67,11 @@ def main():
         if len(holders) < 2:
             print(f"  ✗ {office}: sin predecesor")
             continue
-        (nuevo, start_nuevo), (viejo, _) = holders[0], holders[1]
+        (new_value, start_nuevo), (old_value, _) = holders[0], holders[1]
         cambio = start_nuevo[:4] if start_nuevo else "?"
-        out.append({"entidad": entidad, "propiedad": prop, "viejo": viejo,
-                    "nuevo": nuevo, "cambio": cambio, "timestamp": start_nuevo})
-        print(f"  ✓ {prop} de {entidad}: «{viejo}» → «{nuevo}» ({cambio})")
+        out.append({"entidad": entidad, "propiedad": prop, "viejo": old_value,
+                    "nuevo": new_value, "cambio": cambio, "timestamp": start_nuevo})
+        print(f"  ✓ {prop} de {entidad}: «{old_value}» → «{new_value}» ({cambio})")
         time.sleep(0.3)
 
     destino = os.path.join(os.path.dirname(os.path.abspath(__file__)),

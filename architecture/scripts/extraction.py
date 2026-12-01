@@ -23,10 +23,10 @@ from prototype import call_llm, parse_json, MODEL, call_vision
 # ═══════════════════════════════════════════════════════════════════════════════
 # PATH 1 — LaTeX source (exact equations)
 # ═══════════════════════════════════════════════════════════════════════════════
-def extraer_ecuaciones_latex(ruta_tex):
+def extract_ecuaciones_latex(path_tex):
     """Extracts equations from a .tex: equation/align/gather/eqnarray environments,
     display $$...$$ and \\[...\\], and inline $...$."""
-    src = open(ruta_tex, encoding="utf-8").read()
+    src = open(path_tex, encoding="utf-8").read()
     src = re.sub(r"(?<!\\)%.*", "", src)  # remove comments
     eqs = []
 
@@ -43,7 +43,7 @@ def extraer_ecuaciones_latex(ruta_tex):
 # ═══════════════════════════════════════════════════════════════════════════════
 # PATH 2 — solved examples → golden tests
 # ═══════════════════════════════════════════════════════════════════════════════
-SYS_EJEMPLO = (
+SYS_EXAMPLE = (
     "Eres un extractor de ejemplos resueltos de ingeniería. Dado un fragmento técnico, "
     "identificá UN ejemplo numérico resuelto y devolvé SOLO JSON (json_object):\n"
     '- "inputs": objeto {nombre: valor_numerico} (los datos de entrada con sus números)\n'
@@ -55,11 +55,11 @@ SYS_EJEMPLO = (
 )
 
 
-def extraer_ejemplo_resuelto(texto):
-    return parse_json(call_llm(f"Fragmento:\n\n{texto}", MODEL, system=SYS_EJEMPLO))
+def extract_example_resolved(texto):
+    return parse_json(call_llm(f"Fragmento:\n\n{texto}", MODEL, system=SYS_EXAMPLE))
 
 
-def verificar_ejemplo(fn, ejemplo, tolerancia=0.02):
+def verify_example(fn, ejemplo, tolerancia=0.02):
     """Reproduces the solved example with a deterministic formula and compares.
 
     Returns (ok, detail). `fn` receives a dict of inputs and returns a dict name→value.
@@ -101,13 +101,13 @@ def verificar_ejemplo(fn, ejemplo, tolerancia=0.02):
 # ═══════════════════════════════════════════════════════════════════════════════
 # PATH 3 — PDF with mathematical OCR + fallback
 # ═══════════════════════════════════════════════════════════════════════════════
-def _mathpix(ruta_pdf):
+def _mathpix(path_pdf):
     app_id = os.environ.get("MATHPIX_APP_ID")
     app_key = os.environ.get("MATHPIX_APP_KEY")
     if not app_id or not app_key:
         raise RuntimeError("Mathpix requiere MATHPIX_APP_ID y MATHPIX_APP_KEY")
     import base64
-    data = base64.b64encode(open(ruta_pdf, "rb").read()).decode()
+    data = base64.b64encode(open(path_pdf, "rb").read()).decode()
     body = json.dumps({
         "src": f"data:application/pdf;base64,{data}",
         "formats": ["latex_styled"],
@@ -120,11 +120,11 @@ def _mathpix(ruta_pdf):
         return json.loads(r.read().decode())
 
 
-def _nougat(ruta_pdf):
+def _nougat(path_pdf):
     if not shutil.which("nougat"):
         raise RuntimeError("Nougat no está instalado (pip install nougat-ocr; requiere torch)")
     import subprocess
-    out = subprocess.run(["nougat", "pdf", ruta_pdf, "--out", "/tmp/nougat_out"],
+    out = subprocess.run(["nougat", "pdf", path_pdf, "--out", "/tmp/nougat_out"],
                          capture_output=True, text=True, timeout=1800)
     return {"stdout": out.stdout[-2000:], "stderr": out.stderr[-1000:]}
 
@@ -139,10 +139,10 @@ SYS_VISION = (
 )
 
 
-def _vision(ruta_pdf, paginas=None, dpi=150):
+def _vision(path_pdf, paginas=None, dpi=150):
     """Real mathematical OCR with a multimodal LLM: renders PDF pages to PNG and the model
     transcribes the equations to LaTeX. Requires neither Mathpix nor Nougat, only OpenRouter."""
-    doc = fitz.open(ruta_pdf)
+    doc = fitz.open(path_pdf)
     if paginas is None:
         paginas = list(range(min(doc.page_count, 6)))
     imgs_b64 = []
@@ -156,9 +156,9 @@ def _vision(ruta_pdf, paginas=None, dpi=150):
     return out
 
 
-def _fallback_pdf(ruta_pdf):
+def _fallback_pdf(path_pdf):
     """PDF text layer: extracts equation-like lines (low quality)."""
-    doc = fitz.open(ruta_pdf)
+    doc = fitz.open(path_pdf)
     lineas = []
     for page in doc:
         for l in page.get_text().splitlines():
@@ -170,7 +170,7 @@ def _fallback_pdf(ruta_pdf):
             "simbólica). Para exactitud usar LaTeX (camino 1) o un OCR matemático real."}
 
 
-def extraer_ecuaciones_pdf(ruta_pdf, motor="auto", paginas=None):
+def extract_ecuaciones_pdf(path_pdf, motor="auto", paginas=None):
     """Path 3: mathematical OCR. motor = auto|vision|mathpix|nougat|fallback.
 
     `auto` prefers real OCR: Mathpix (if there is a key) → vision (multimodal model) →
@@ -182,9 +182,9 @@ def extraer_ecuaciones_pdf(ruta_pdf, motor="auto", paginas=None):
         else:
             motor = "vision"   # the multimodal model is the default real OCR
     if motor == "mathpix":
-        return _mathpix(ruta_pdf)
+        return _mathpix(path_pdf)
     if motor == "nougat":
-        return _nougat(ruta_pdf)
+        return _nougat(path_pdf)
     if motor == "vision":
-        return _vision(ruta_pdf, paginas=paginas)
-    return _fallback_pdf(ruta_pdf)
+        return _vision(path_pdf, paginas=paginas)
+    return _fallback_pdf(path_pdf)

@@ -34,7 +34,7 @@ import topology as T  # noqa: E402
 import provenance as P  # noqa: E402
 
 
-def contenido_firmado(grafo, supuestos):
+def content_signed(grafo, supuestos):
     """The exact object that is signed: graph + assumptions (stable canonical hash)."""
     return {"grafo": grafo, "supuestos": list(supuestos or [])}
 
@@ -43,7 +43,7 @@ def firmar_topologia(grafo, supuestos=None):
     """Signs the topology with the external human key. Returns the signature (hex 64)."""
     import hmac as _hmac
     import hashlib
-    mensaje = P.normalizar(contenido_firmado(grafo, supuestos)).encode("utf-8")
+    mensaje = P.normalizar(content_signed(grafo, supuestos)).encode("utf-8")
     return _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).hexdigest()
 
 
@@ -53,19 +53,19 @@ def verificar_ratificacion(grafo, supuestos, firma):
     import hashlib
     if not isinstance(firma, str) or len(firma) != 64:
         return False
-    mensaje = P.normalizar(contenido_firmado(grafo, supuestos)).encode("utf-8")
+    mensaje = P.normalizar(content_signed(grafo, supuestos)).encode("utf-8")
     try:
         dado = bytes.fromhex(firma)
         esperado = _hmac.new(P._clave_humana(), mensaje, hashlib.sha256).digest()
         return _hmac.compare_digest(esperado, dado)
-    except (ValueError, P.ProcedenciaInvalida):
+    except (ValueError, P.InvalidProvenanceError):
         return False
 
 
-def topologia_ratificada(grafo, supuestos, firma):
+def topology_ratificada(grafo, supuestos, firma):
     """Resulting state: DECLARADA if the graph validates AND the signature is correct; otherwise ASUMIDA
     (or AUSENTE if the graph does not even validate structurally)."""
-    ok_estructural, defectos = TB.validar_grafo(grafo)
+    ok_estructural, defectos = TB.validate_graph(grafo)
     if not ok_estructural:
         return T.AUSENTE, defectos
     if verificar_ratificacion(grafo, supuestos, firma):
@@ -73,10 +73,10 @@ def topologia_ratificada(grafo, supuestos, firma):
     return T.ASUMIDA, ["firma humana ausente o inválida"]
 
 
-def grado_ratificado(grafo, supuestos, firma):
+def grade_ratificado(grafo, supuestos, firma):
     """Deliverable grade: 'conectado' only with a valid signature; otherwise it degrades."""
-    estado, falt = topologia_ratificada(grafo, supuestos, firma)
-    grado, faltantes = T.grado_entregable([estado])
+    state, falt = topology_ratificada(grafo, supuestos, firma)
+    grado, faltantes = T.deliverable_grade([state])
     return grado, falt + faltantes
 
 
@@ -129,4 +129,4 @@ if __name__ == "__main__":
     grafo_editado = {k: (v.copy() if isinstance(v, list) else v) for k, v in grafo.items()}
     grafo_editado["bloques"].append({"id": "extra", "tipo": "x", "puertos": []})
     print("tras editar, verifica:", verificar_ratificacion(grafo_editado, supuestos, firma))
-    print("grado firmado:", grado_ratificado(grafo, supuestos, firma))
+    print("grado firmado:", grade_ratificado(grafo, supuestos, firma))

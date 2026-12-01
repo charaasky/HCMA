@@ -26,7 +26,7 @@ import signed_manifest as MT  # noqa: E402
 import topology as T  # noqa: E402
 import provenance as P  # noqa: E402
 import deliverable as E  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adversarial"
 
@@ -64,24 +64,24 @@ r = GG.grado_general(_grafo())
 check("1a. derivado_bajo_supuesto (1), no >=2", r["grado"] == "derivado_bajo_supuesto", r["grado"])
 
 print("\n[2] grado_general_manifiesto: firma inválida -> nunca >=2")
-man = MT.construir_manifiesto("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(), nivel_max="conectado")
+man = MT.build_manifest("dom", "pedido", {"formulas": ["x"]}, grafo=_grafo(), nivel_max="conectado")
 r2 = GG.grado_general_manifiesto(man, "0" * 64)
 check("2a. <= derivado_bajo_supuesto", r2["grado"] in ("derivado_bajo_supuesto", "formula_suelta"), r2["grado"])
 
 print("\n[3] procedencia: canal llm_runtime -> techo UNVERIFIED")
-m3 = HCMAMemoriaSQLite(":memory:")
+m3 = HCMAMemorySQLite(":memory:")
 spec = {"nombre": "x", "autor": "modelo", "inputs": [], "formulas": ["y=2x"]}
 s = P.sellar_spec_llm(m3, "pedido", spec)
 check("3a. canal llm_runtime", s.canal == "llm_runtime")
 # registrar no produce spec canónica
-P.registrar_spec_sellada(m3, "dominio_x", s)
+P.register_spec_sellada(m3, "dominio_x", s)
 check("3b. no hay spec canónica (unverified)", m3.current("skill:dominio_x:spec") is None)
 
 print("\n[4] entregable: sin spec humana -> procedencia topa en formula_suelta")
-m4 = HCMAMemoriaSQLite(":memory:")
+m4 = HCMAMemorySQLite(":memory:")
 # topología DECLARADA pero SIN especificación humana sellada
-ent = E.crear_entregable(m4, "x", especificacion=None, topologia_estados=[T.DECLARADA], numeros=[])
+ent = E.create_deliverable(m4, "x", especificacion=None, topologia_estados=[T.DECLARADA], numeros=[])
 check("4a. formula_suelta (procedencia sin humano)", ent.grado == "formula_suelta", ent.grado)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

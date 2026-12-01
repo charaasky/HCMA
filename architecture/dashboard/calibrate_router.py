@@ -68,7 +68,7 @@ def _decidir(idx, q, ta, tb):
 
 
 def main():
-    idx = IDX.IndiceSkills(CARDS)
+    idx = IDX.SkillIndex(CARDS)
     print("=" * 72)
     print("Top-1 score distribution for the golden set:")
     print("=" * 72)
@@ -97,7 +97,7 @@ def main():
                 best = (acc, ta, tb)
     acc, ta, tb = best
     print(f"\nBest: τ_high={ta} τ_low={tb} -> accuracy {acc:.0%} ({int(acc*len(GOLDEN))}/{len(GOLDEN)})")
-    print(f"Current defaults: τ_high={RS.UMBRAL_ALTO} τ_low={RS.UMBRAL_BAJO}")
+    print(f"Current defaults: τ_high={RS.HIGH_THRESHOLD} τ_low={RS.LOW_THRESHOLD}")
 
 
 if __name__ == "__main__":

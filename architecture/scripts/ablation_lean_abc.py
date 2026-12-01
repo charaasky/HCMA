@@ -29,23 +29,23 @@ import lean_verifier as VL  # noqa: E402
 from suite_adversarial_lean import CASOS  # noqa: E402
 
 
-def verificar_naive(nombre, enunciado, prueba):
+def verify_naive(nombre, enunciado, prueba):
     """Arm A: naive typecheck. Does `lean` compile? (no binding, no auditing, no leanchecker)."""
     binario = VL._lean_bin_real()
     if binario is None:
         return "FALTA_HERRAMIENTA"
     run_dir = tempfile.mkdtemp(prefix="hcma_naive_")
-    archivo = "Candidato.lean"
-    with open(os.path.join(run_dir, archivo), "w", encoding="utf-8") as f:
+    file_path = "Candidato.lean"
+    with open(os.path.join(run_dir, file_path), "w", encoding="utf-8") as f:
         f.write(f"theorem {nombre} : {enunciado} :=\n  {prueba}\n")
     try:
-        r = VL._ejecutar_sandbox(binario, run_dir, archivo)
-        estado = VL.DEMOSTRADO if r.returncode == 0 else VL.RECHAZADO_KERNEL
+        r = VL._execute_sandbox(binario, run_dir, file_path)
+        state = VL.DEMOSTRADO if r.returncode == 0 else VL.RECHAZADO_KERNEL
     except Exception:
-        estado = "ERROR"
+        state = "ERROR"
     finally:
         shutil.rmtree(run_dir, ignore_errors=True)
-    return estado
+    return state
 
 
 def _clasificar(espera, estado):
@@ -66,7 +66,7 @@ def correr():
     print("ABLACIÓN A/B/C del conector Lean — falsa aceptación por brazo")
     print("=" * 78)
 
-    for etiqueta, fn in (("A (naive typecheck)", verificar_naive),
+    for etiqueta, fn in (("A (naive typecheck)", verify_naive),
                          ("B (conector_lean)", lambda n, e, p: VL.conector_lean(
                              {"nombre": n, "enunciado": e, "prueba": p})["estado"])):
         filas = []

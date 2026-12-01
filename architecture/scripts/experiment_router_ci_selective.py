@@ -24,7 +24,7 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 import prototype as prototipo  # noqa: E402  (for FUENTE_CONFIABLE, if needed)
 
@@ -40,29 +40,29 @@ DESCENDIENTES = {
     "res_geometria": None,  # not_affected (fixed value 7.0)
     "res_logica": None,     # not_affected (fixed value 11.0)
 }
-VALOR_FIJO = {"res_geometria": 7.0, "res_logica": 11.0}
+VALUE_FIJO = {"res_geometria": 7.0, "res_logica": 11.0}
 
 
-def _calcular_descendiente(clave, k_nuevo):
+def _calculate_descendant(key, k_nuevo):
     """Re-computes the value of a descendant given the new k_nucleo.
     Returns None if it cannot be re-computed (should not happen here)."""
-    if DESCENDIENTES.get(clave) is not None:
-        return k_nuevo * DESCENDIENTES[clave]
+    if DESCENDIENTES.get(key) is not None:
+        return k_nuevo * DESCENDIENTES[key]
     # not_affected: fixed value, independent of k
-    return VALOR_FIJO[clave]
+    return VALUE_FIJO[key]
 
 
 def main():
-    m = HCMAMemoriaSQLite(":memory:")
-    vn = S.registro(m, "integral", "núcleo", fuente="ingeniero", verified=True,
+    m = HCMAMemorySQLite(":memory:")
+    vn = S.register_skill(m, "integral", "núcleo", fuente="ingeniero", verified=True,
                     meta={"costo": 0})
     # `m.write` returns the VERSION (int), not the value. We store the version separately.
     k_ver = m.write(NUCLEO, 1.0, unit="", fuente="usuario", verified=True)
-    k_valor_inicial = 1.0
+    k_value_inicial = 1.0
 
     # build descendants (all with lineage to k_nucleo, so that the collapse reaches them)
     for clave, factor in DESCENDIENTES.items():
-        valor = k_valor_inicial * factor if factor is not None else VALOR_FIJO[clave]
+        valor = k_value_inicial * factor if factor is not None else VALUE_FIJO[clave]
         m.write(clave, valor, unit="", fuente="calculadora", verified=True,
                 derived_from={NUCLEO: k_ver, "skill:integral": vn})
 
@@ -81,7 +81,7 @@ def main():
               f"(None = quedó stale, sin re-test)")
 
     # ── apply selective CI ──
-    res = S.reverificar_descendientes(m, NUCLEO, _calcular_descendiente)
+    res = S.reverificar_descendientes(m, NUCLEO, _calculate_descendant)
 
     print(f"\n=== Después del CI selectivo ===")
     print(f"  re-certificados: {res['re_certificados']}  |  cambiaron: {res['cambiaron']}  "

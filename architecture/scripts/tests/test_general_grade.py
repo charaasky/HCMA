@@ -86,5 +86,5 @@ check("6b. declara evidencia física", any(k in " ".join(r6["falta_para_subir"])
       for k in ("evidencia", "fisica", "física", "layout", "medicion", "medición")),
       str(r6["falta_para_subir"]))
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

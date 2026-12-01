@@ -14,7 +14,7 @@ if SCRIPTS not in sys.path:
 
 os.environ.setdefault("HCMA_HUMANO_HMAC_KEY", "clave-test-orquestador")
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import objective as OBJ                          # noqa: E402
 import task_pool as T                              # noqa: E402
 import orchestrator as O                         # noqa: E402
@@ -31,11 +31,11 @@ def check(name, cond, detail=""):
 
 
 def fresh():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
-def objetivo_firmado(n_sub=2):
-    obj = OBJ.construir_objetivo(
+def objective_signed(n_sub=2):
+    obj = OBJ.build_objective(
         "oid", "pedido demo", "interpretacion demo", "criterio demo",
         subobjetivos=[f"so{i}" for i in range(n_sub)])
     return obj, OBJ.firmar_objetivo(obj)
@@ -48,12 +48,12 @@ def plan_basico():
     ], "merge_id": "merge"}
 
 
-def objetivo_v2_firmado():
+def objective_v2_signed():
     sub = [
         {"id": "t0", "descripcion": "sub 0", "depends_on": []},
         {"id": "t1", "descripcion": "sub 1", "depends_on": ["t0"]},
     ]
-    obj = OBJ.construir_objetivo_v2("oid2", "pedido demo", "interp demo", "criterio demo",
+    obj = OBJ.build_objective_v2("oid2", "pedido demo", "interp demo", "criterio demo",
                                     sub, "merge")
     return obj, OBJ.firmar_objetivo(obj)
 
@@ -66,15 +66,15 @@ def _rechaza(fn):
         return True
 
 
-def _ref(m, key, valor):
-    v = m.write(key, valor, unit="", fuente="calculadora", verified=True)
-    return {"key": key, "version": v}, T._hash_valor(valor)
+def _ref(m, key, value):
+    v = m.write(key, value, unit="", fuente="calculadora", verified=True)
+    return {"key": key, "version": v}, T._hash_value(value)
 
 
-def _resolver(m, tid, ses, key, valor):
+def _resolver(m, tid, ses, key, value):
     T.tomar(m, tid, ses)
-    ref, h = _ref(m, key, valor)
-    return T.resolver(m, tid, ses, ref, h)
+    ref, h = _ref(m, key, value)
+    return T.resolve(m, tid, ses, ref, h)
 
 
 def _completar_pool(m):
@@ -86,7 +86,7 @@ def _completar_pool(m):
 
 print("=== [1] firma inválida -> None + journal ===")
 m = fresh()
-obj, firma = objetivo_firmado()
+obj, firma = objective_signed()
 r = O.descomponer(m, obj, "0" * 64, plan_basico())  # firma falsa
 check("1a. firma inválida devuelve None", r is None)
 ops = [x["op"] for x in m.conn.execute(
@@ -95,7 +95,7 @@ check("1b. rechazo queda en journal", "orquestador.descomponer.rechazo" in ops)
 
 print("\n=== [2] validación del plan ===")
 m = fresh()
-obj, firma = objetivo_firmado()
+obj, firma = objective_signed()
 for nombre, plan in [
     ("ciclo", {"tareas": [{"id": "a", "subobjetivo_idx": 0, "depends_on": ["b"]},
                           {"id": "b", "subobjetivo_idx": 1, "depends_on": ["a"]}],
@@ -114,7 +114,7 @@ for nombre, plan in [
 
 print("\n=== [3] descomponer registra DAG + merge + marcador ===")
 m = fresh()
-obj, firma = objetivo_firmado()
+obj, firma = objective_signed()
 r = O.descomponer(m, obj, firma, plan_basico())
 check("3a. tareas registradas", r["tareas"] == ["t0", "t1"])
 check("3b. merge registrado", r["merge_id"] == "merge")
@@ -129,7 +129,7 @@ check("3f. registered_by = fuente (session_id None)",
 
 print("\n=== [4] idempotente por plan_hash + plan distinto rechazado ===")
 m = fresh()
-obj, firma = objetivo_firmado()
+obj, firma = objective_signed()
 O.descomponer(m, obj, firma, plan_basico())
 r2 = O.descomponer(m, obj, firma, plan_basico())
 check("4a. segunda descomponer idempotente", r2.get("idempotente") is True)
@@ -143,59 +143,59 @@ except ValueError:
 
 print("\n=== [5] estado: sin descomponer -> ABIERTO ===")
 m = fresh()
-obj, firma = objetivo_firmado()
-check("5a. abierto", O.estado_objetivo_orquestado(m, obj, firma)["estado"] == OBJ.ABIERTO)
+obj, firma = objective_signed()
+check("5a. abierto", O.status_objective_orquestado(m, obj, firma)["estado"] == OBJ.ABIERTO)
 
 print("\n=== [6] pool completo + criterio pasa -> RESUELTO ===")
 m = fresh()
-obj, firma = objetivo_firmado()
+obj, firma = objective_signed()
 O.descomponer(m, obj, firma, plan_basico())
 _completar_pool(m)
 ev6 = O.atar_evidencia_merge(m, obj, firma, "merge")
 check("6a. atar_evidencia_merge devuelve hash", isinstance(ev6, str) and len(ev6) == 64)
-check("6b. resuelto", O.estado_objetivo_orquestado(
+check("6b. resuelto", O.status_objective_orquestado(
     m, obj, firma, lambda v: v and v.get("final") == 3)["estado"] == OBJ.RESUELTO)
 
 print("\n=== [7] criterio falla sobre output del merge -> EN_CURSO ===")
 m = fresh()
-obj, firma = objetivo_firmado()
+obj, firma = objective_signed()
 O.descomponer(m, obj, firma, plan_basico())
 _completar_pool(m)
 O.atar_evidencia_merge(m, obj, firma, "merge")
-check("7a. criterio falla no resuelve", O.estado_objetivo_orquestado(
+check("7a. criterio falla no resuelve", O.status_objective_orquestado(
     m, obj, firma, lambda v: v and v.get("final") == 999)["estado"] == OBJ.EN_CURSO)
 
 print("\n=== [8] merge con evidencia falsa (output alterado) -> EN_CURSO ===")
 m = fresh()
-obj, firma = objetivo_firmado()
+obj, firma = objective_signed()
 O.descomponer(m, obj, firma, plan_basico())
 _resolver(m, "t0", "s1", "res:t0", {"x": 1})
 _resolver(m, "t1", "s2", "res:t1", {"y": 2})
 # merge se resuelve con hash que NO matchea el output (evidencia falsa)
 T.tomar(m, "merge", "s3")
 ref, _ = _ref(m, "res:merge", {"final": 3})
-T.resolver(m, "merge", "s3", ref, "0" * 64)
+T.resolve(m, "merge", "s3", ref, "0" * 64)
 check("8a. merge no verificado", T.resuelto_verificado(m, "merge") is False)
-check("8b. estado EN_CURSO", O.estado_objetivo_orquestado(
+check("8b. estado EN_CURSO", O.status_objective_orquestado(
     m, obj, firma, lambda v: True)["estado"] == OBJ.EN_CURSO)
 
 print("\n=== [9] estado es SOLO LECTURA ===")
 m = fresh()
-obj, firma = objetivo_firmado()
+obj, firma = objective_signed()
 O.descomponer(m, obj, firma, plan_basico())
 _completar_pool(m)
 O.atar_evidencia_merge(m, obj, firma, "merge")
 n_antes = m.conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
-O.estado_objetivo_orquestado(m, obj, firma, lambda v: True)
+O.status_objective_orquestado(m, obj, firma, lambda v: True)
 n_despues = m.conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
 check("9a. ninguna versión nueva en el store", n_antes == n_despues)
 
 print("\n=== [10] schema v2: subobjetivos = specs de tarea firmadas (opción B) ===")
-obj1, f1 = objetivo_firmado()  # v1
+obj1, f1 = objective_signed()  # v1
 check("10a. firma v1 sigue verificando (retrocompatibilidad)",
-      OBJ.verificar_objetivo(obj1, f1) is True)
-obj2, f2 = objetivo_v2_firmado()
-check("10b. firma v2 verifica", OBJ.verificar_objetivo(obj2, f2) is True)
+      OBJ.verify_objective(obj1, f1) is True)
+obj2, f2 = objective_v2_signed()
+check("10b. firma v2 verifica", OBJ.verify_objective(obj2, f2) is True)
 
 m = fresh()
 r = O.descomponer_v2(m, obj2, f2)
@@ -206,17 +206,17 @@ check("10d. t1 depende de t0 (DAG del objetivo, no del LLM)",
 
 # editar el DAG (quitar la dependencia) invalida la firma
 sub_edit = [{"id": "t0", "depends_on": []}, {"id": "t1", "depends_on": []}]
-obj2e = OBJ.construir_objetivo_v2("oid2", "pedido demo", "interp demo", "criterio demo",
+obj2e = OBJ.build_objective_v2("oid2", "pedido demo", "interp demo", "criterio demo",
                                   sub_edit, "merge")
-check("10e. editar el DAG invalida la firma", OBJ.verificar_objetivo(obj2e, f2) is False)
+check("10e. editar el DAG invalida la firma", OBJ.verify_objective(obj2e, f2) is False)
 check("10f. descomponer_v2 sobre schema != 2 -> ValueError",
       _rechaza(lambda: O.descomponer_v2(m, obj1, f1)))
 check("10g. descomponer_v2 idempotente", O.descomponer_v2(m, obj2, f2).get("idempotente") is True)
 
 _completar_pool(m)
 O.atar_evidencia_merge(m, obj2, f2, "merge")
-check("10h. v2 resuelto con criterio", O.estado_objetivo_orquestado(
+check("10h. v2 resuelto con criterio", O.status_objective_orquestado(
     m, obj2, f2, lambda v: v and v.get("final") == 3)["estado"] == OBJ.RESUELTO)
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL")
+print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

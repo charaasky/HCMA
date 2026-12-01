@@ -35,7 +35,7 @@ if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
 
-def _layout_componentes(componentes):
+def _layout_components(componentes):
     """Positions components in a 2-column grid, returning {ref: (x, y)} and the pin_map.
 
     Each component is drawn at a position (x, y) with `alto = max(3, len(pines)*0.5)`.
@@ -75,7 +75,7 @@ def _layout_componentes(componentes):
     return pos, pin_pos
 
 
-def dibujar_esquematico(netlist, salida_pdf, titulo="Esquemático"):
+def dibujar_esquematico(netlist, output_pdf, titulo="Esquemático"):
     """Draws the netlist as an electrical schematic (components + pins + connections).
 
     Returns the PDF path or None. Deterministic and offline.
@@ -93,7 +93,7 @@ def dibujar_esquematico(netlist, salida_pdf, titulo="Esquemático"):
     if not componentes:
         return None
 
-    pos, pin_pos = _layout_componentes(componentes)
+    pos, pin_pos = _layout_components(componentes)
 
     # figure dimensions
     n = len(componentes)
@@ -140,13 +140,13 @@ def dibujar_esquematico(netlist, salida_pdf, titulo="Esquemático"):
                     ha="center", va="bottom", fontsize=5.5, color="#0f172a", zorder=4)
 
     ax.set_title(titulo, fontsize=11, color="#0f172a", pad=10)
-    os.makedirs(os.path.dirname(salida_pdf), exist_ok=True)
-    fig.savefig(salida_pdf, format="pdf", bbox_inches="tight")
+    os.makedirs(os.path.dirname(output_pdf), exist_ok=True)
+    fig.savefig(output_pdf, format="pdf", bbox_inches="tight")
     plt.close(fig)
-    return salida_pdf if os.path.exists(salida_pdf) else None
+    return output_pdf if os.path.exists(output_pdf) else None
 
 
-def dibujar(grafo, salida_pdf, titulo="Diagrama de bloques"):
+def dibujar(grafo, output_pdf, titulo="Diagrama de bloques"):
     """Degradation: simple block diagram (only if there is NO netlist). Kept for
     compatibility. A real schematic uses `dibujar_esquematico`."""
     try:
@@ -179,20 +179,20 @@ def dibujar(grafo, salida_pdf, titulo="Diagrama de bloques"):
         ax.add_patch(box)
         ax.text(x, y, etq, ha="center", va="center", fontsize=8.5, color="#0f172a", zorder=4)
     ax.set_title(titulo, fontsize=11, color="#0f172a", pad=10)
-    os.makedirs(os.path.dirname(salida_pdf), exist_ok=True)
-    fig.savefig(salida_pdf, format="pdf", bbox_inches="tight")
+    os.makedirs(os.path.dirname(output_pdf), exist_ok=True)
+    fig.savefig(output_pdf, format="pdf", bbox_inches="tight")
     plt.close(fig)
-    return salida_pdf if os.path.exists(salida_pdf) else None
+    return output_pdf if os.path.exists(output_pdf) else None
 
 
-def esquema_a_grafo(esquema_texto):
+def schema_a_grafo(schema_text):
     """Degradation: converts 'A -> B -> C' into a block graph. Only for when there is no netlist."""
     bloques, conexiones = [], []
-    if not isinstance(esquema_texto, str):
+    if not isinstance(schema_text, str):
         return {"bloques": [], "conexiones": []}
-    partes = [p.strip() for p in esquema_texto.split("->") if p.strip()]
+    partes = [p.strip() for p in schema_text.split("->") if p.strip()]
     if len(partes) < 2:
-        return {"bloques": [{"id": "b0", "etiqueta": esquema_texto.strip()}], "conexiones": []}
+        return {"bloques": [{"id": "b0", "etiqueta": schema_text.strip()}], "conexiones": []}
     def _id(p, i):
         base = "".join(c.lower() for c in p if c.isalnum())[:12] or f"b{i}"
         return base

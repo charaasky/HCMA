@@ -35,9 +35,9 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite, FUENTE_CONFIABLE  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite, FUENTE_CONFIABLE  # noqa: E402
 
-FUENTE_SPURIA = "test"
+SOURCE_SPURIA = "test"
 
 
 def _sha256(s):
@@ -47,7 +47,7 @@ def _sha256(s):
 def _mk():
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_inv_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
 # ── helpers de observación (sin tocar core) ──────────────────────────────────
@@ -63,10 +63,10 @@ def _ejecutables(m, skill_id):
 
 
 # ── I1 ───────────────────────────────────────────────────────────────────────
-def test_I1_fuente_congelada():
-    if FUENTE_SPURIA in FUENTE_CONFIABLE:
+def test_I1_source_congelada():
+    if SOURCE_SPURIA in FUENTE_CONFIABLE:
         raise AssertionError(
-            f"INVARIANTE I1 VIOLADO: '{FUENTE_SPURIA}' en FUENTE_CONFIABLE "
+            f"INVARIANTE I1 VIOLADO: '{SOURCE_SPURIA}' en FUENTE_CONFIABLE "
             f"({sorted(FUENTE_CONFIABLE)}). Bypass de auto-promoción; quitar.")
 
 
@@ -122,7 +122,7 @@ def test_I3_idempotencia_por_hash():
 
 
 # ── I4 ───────────────────────────────────────────────────────────────────────
-def test_I4_linaje_ok():
+def test_I4_lineage_ok():
     """ok deriva SOLO de test:* (que derivan de spec). Cadena: ok -> test:* -> spec."""
     m = _mk()
     v_spec = m.write("skill:demo:spec", "spec", fuente="ingeniero", verified=True)
@@ -167,7 +167,7 @@ def test_I6_write_version():
 
 
 # ── I7 (completitud de linaje) ───────────────────────────────────────────────
-def test_I7_completitud_linaje():
+def test_I7_completitud_lineage():
     """ok debe derivar de TODOS los test:<id>:<impl_hash>:* de ese artefacto, no de
     un subconjunto. Agregar un test NUEVO no dispara collapse (clave nueva), así que
     la completitud tiene que chequearse explícitamente en evaluar/loader."""
@@ -224,7 +224,7 @@ def test_I9_get_version():
     # la primitiva de lectura por versión debe existir y devolverla
     if not hasattr(m, "get_version"):
         raise AssertionError(
-            "INVARIANTE I9 VIOLADO: HCMAMemoriaSQLite no expone get_version(key, version). "
+            "INVARIANTE I9 VIOLADO: HCMAMemorySQLite no expone get_version(key, version). "
             "Sin ella no se puede leer la impl unverified para ejecutar el skill.")
     fact = m.get_version("skill:demo:impl", v)
     if fact is None or fact.get("value") != "f(x)=x*2":
@@ -232,7 +232,7 @@ def test_I9_get_version():
 
 
 # ── I10 (tests dorados solo fuente humana) ───────────────────────────────────
-def test_I10_tests_fuente_humana():
+def test_I10_tests_source_human():
     """Un test dorado escrito por 'calculadora' (no humano) NO debe ser verified."""
     m = _mk()
     m.write("skill:demo:spec", "spec", fuente="ingeniero", verified=True)
@@ -248,17 +248,17 @@ def test_I10_tests_fuente_humana():
 
 # ── runner ───────────────────────────────────────────────────────────────────
 TESTS = [
-    ("I1 no-auto-promoción (fuente congelada)", test_I1_fuente_congelada),
+    ("I1 no-auto-promoción (fuente congelada)", test_I1_source_congelada),
     ("I1 contraprueba (fuente legítima sí verifica)", test_I1_contraprueba),
     ("I2 ejecutable ⇔ ok:<impl_hash> canónico", test_I2_ejecutable),
     ("I3 idempotencia por hash de impl", test_I3_idempotencia_por_hash),
-    ("I4 linaje ok -> test:* -> spec", test_I4_linaje_ok),
+    ("I4 linaje ok -> test:* -> spec", test_I4_lineage_ok),
     ("I5 mutar spec ⇒ ok stale", test_I5_mutar_spec_invalida),
     ("I6 write devuelve versión", test_I6_write_version),
-    ("I7 completitud de linaje (todos los tests)", test_I7_completitud_linaje),
+    ("I7 completitud de linaje (todos los tests)", test_I7_completitud_lineage),
     ("I8 ok recomputable (impl_hash pineado)", test_I8_ok_recomputable),
     ("I9 lectura de impl unverified (get_version)", test_I9_get_version),
-    ("I10 tests dorados solo fuente humana", test_I10_tests_fuente_humana),
+    ("I10 tests dorados solo fuente humana", test_I10_tests_source_human),
 ]
 
 
@@ -280,7 +280,7 @@ def main():
             green += 1
             print(f"  ✅ {name}")
     print("=" * 72)
-    print(f"RESULTADO: {green} GREEN / {red} RED")
+    print(f"RESULT: {green} GREEN / {red} RED")
     print("Esperado antes de reconstruir: I1 RED ('test' en FUENTE_CONFIABLE) e I9 RED (sin get_version).")
     return 1 if red else 0
 

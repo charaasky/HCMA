@@ -4,7 +4,7 @@
 """Check architecture boundaries for domain-specific files.
 
 There should be no new `caso_*.py`, `pedir_*.py`, or `dominio_*.py` cases,
-except the allowlisted libraries and legacy modules. `deliverable.generar_pdf`
+except the allowlisted libraries and legacy modules. `deliverable.generate_pdf`
 provides the type gate; `provenance.py` provides sealed registration.
 """
 import os
@@ -35,34 +35,34 @@ def check(name, cond, detail=""):
 # Allowed libraries that may match domain-related filename patterns.
 LIBRERIAS = {"generate_domain_candidate.py", "domain_pipeline.py"}
 # Explicit legacy declarative domain modules.
-DOMINIO_LEGADO = {"cvt_domain.py", "led_luminaire_domain.py"}
+DOMAIN_LEGADO = {"cvt_domain.py", "led_luminaire_domain.py"}
 # Legacy request flow from before domainless.
-PEDIR_LEGADO = {"ask_anything.py"}
+REQUEST_LEGADO = {"ask_anything.py"}
 
 
 def _rechaza_dict_crudo():
     import deliverable as E
     try:
-        E.generar_pdf({"pedido": "crudo"}, "/tmp/x_crudo.tex")
+        E.generate_pdf({"pedido": "crudo"}, "/tmp/x_crudo.tex")
         return False
-    except E.EntregableInvalido:
+    except E.InvalidDeliverable:
         return True
 
 print("[1] no domain-specific case files (caso_/pedir_)")
 casos = [p.name for p in SCRIPTS.rglob("*.py")
          if (p.name.startswith("caso_")
-             or (p.name.startswith("pedir_") and p.name not in PEDIR_LEGADO))]
+             or (p.name.startswith("pedir_") and p.name not in REQUEST_LEGADO))]
 check("1a. no new caso_* or pedir_* files", casos == [], str(casos))
 
 print("\n[2] domain modules are allowlisted libraries or declarative legacy modules")
 dominios = [p.name for p in SCRIPTS.rglob("*.py")
             if p.name.startswith(("dominio_", "domain_")) or p.name.endswith("_domain.py")]
-ok = all(d in LIBRERIAS or d in DOMINIO_LEGADO for d in dominios)
+ok = all(d in LIBRERIAS or d in DOMAIN_LEGADO for d in dominios)
 check("2a. domain files are allowlisted", ok, str(dominios))
 
-print("\n[3] type gate is provided by deliverable.generar_pdf")
+print("\n[3] type gate is provided by deliverable.generate_pdf")
 import deliverable as E
-check("3a. deliverable.generar_pdf exists", callable(getattr(E, "generar_pdf", None)))
+check("3a. deliverable.generate_pdf exists", callable(getattr(E, "generate_pdf", None)))
 check("3b. raw dict is rejected by the type gate",
       _rechaza_dict_crudo())
 

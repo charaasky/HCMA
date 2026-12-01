@@ -25,7 +25,7 @@ from prototype import call_llm, report_cost  # noqa: E402
 
 MODELO = os.environ.get("ARQ_LEAN_LLM", "anthropic/claude-sonnet-5.5")
 
-CODIGO = '''import asyncio
+CODE = '''import asyncio
 import threading
 import multiprocessing
 import weakref
@@ -87,7 +87,7 @@ PREGUNTAS = (
     "3. ¿El trabajo se ejecuta en paralelo de verdad (los 32 hilos / 100 corrutinas), o está\n"
     "   serializado? ¿Cuál es el cuello de botella real?\n"
     "4. ¿Hay algún riesgo de condición de carrera (lost update) en el contador? Justificá.\n\n"
-    "```python\n" + CODIGO + "\n```"
+    "```python\n" + CODE + "\n```"
 )
 
 

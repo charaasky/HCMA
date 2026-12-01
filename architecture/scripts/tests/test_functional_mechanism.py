@@ -43,24 +43,24 @@ def _grafo(ids):
 
 
 print("[1] función lineal cubierta por modelo lineal")
-v = MF.verificar_funcional(_grafo(["r1"]), {"r1": {"funcion": "Atenúa", "clase_modelo": "lineal"}})
+v = MF.verify_functional(_grafo(["r1"]), {"r1": {"funcion": "Atenúa", "clase_modelo": "lineal"}})
 check("1a. funcional", v["funcional"] is True, str(v))
 check("1b. grado funcional", v["grado"] == "funcional", v["grado"])
 
 print("\n[2] función no-lineal (conmutación) con modelo lineal se NIEGA")
-v2 = MF.verificar_funcional(_grafo(["adc"]), {"adc": {"funcion": "convierte", "clase_modelo": "lineal", "mecanismo": "conmutacion"}})
+v2 = MF.verify_functional(_grafo(["adc"]), {"adc": {"funcion": "convierte", "clase_modelo": "lineal", "mecanismo": "conmutacion"}})
 check("2a. NO funcional", v2["funcional"] is False)
 check("2b. defecto cita 'no cubierto'", any("NO cubierto" in d for d in v2["defectos"]), str(v2["defectos"]))
 check("2c. grado conectado", v2["grado"] == "conectado", v2["grado"])
 
 print("\n[3] función no-lineal como caja negra -> funcional CON techo")
-v3 = MF.verificar_funcional(_grafo(["adc"]), {"adc": {"funcion": "convierte", "clase_modelo": "caja_negra", "mecanismo": "conmutacion"}})
+v3 = MF.verify_functional(_grafo(["adc"]), {"adc": {"funcion": "convierte", "clase_modelo": "caja_negra", "mecanismo": "conmutacion"}})
 check("3a. funcional", v3["funcional"] is True)
 check("3b. motivo cita 'dato contingente'", any("dato contingente" in b["motivo"] for b in v3["bloques"]),
       str(v3["bloques"]))
 
 print("\n[4] bloque que no afirma función no cuenta")
-v4 = MF.verificar_funcional(_grafo(["r1"]), {"r1": {}})  # sin funcion ni clase
+v4 = MF.verify_functional(_grafo(["r1"]), {"r1": {}})  # sin funcion ni clase
 check("4a. NO funcional (nada que verificar)", v4["funcional"] is False)
 
 print("\n[5] grafo con un bloque no cubierto -> global NO funcional")
@@ -68,13 +68,13 @@ modelos_mixto = {
     "r1": {"funcion": "Atenúa", "clase_modelo": "lineal"},
     "adc": {"funcion": "convierte", "clase_modelo": "lineal", "mecanismo": "conmutacion"},
 }
-v5 = MF.verificar_funcional(_grafo(["r1", "adc"]), modelos_mixto)
+v5 = MF.verify_functional(_grafo(["r1", "adc"]), modelos_mixto)
 check("5a. NO funcional global", v5["funcional"] is False)
 check("5b. grado conectado", v5["grado"] == "conectado", v5["grado"])
 
 print("\n[6] sin bloques que afirmen función -> NO funcional")
-v6 = MF.verificar_funcional(_grafo(["r1"]), {})
+v6 = MF.verify_functional(_grafo(["r1"]), {})
 check("6a. NO funcional", v6["funcional"] is False)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

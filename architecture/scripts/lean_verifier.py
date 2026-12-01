@@ -145,7 +145,7 @@ def _mathlib_lean_paths():
     return paths
 
 
-def _mathlib_disponible():
+def _mathlib_available():
     return bool(_mathlib_lean_paths())
 
 
@@ -211,18 +211,18 @@ def _bwrap(run_dir, troot, cmd_args, env_extra=None, timeout=60, mathlib=False):
                           preexec_fn=_limites_recurso())
 
 
-def _ejecutar_sandbox(binario, run_dir, archivo="Proof.lean", salida="Proof.olean", timeout=60,
+def _execute_sandbox(binario, run_dir, file_path="Proof.lean", output="Proof.olean", timeout=60,
                      mathlib=False):
     """Phase 1: compiles `{archivo}` → `{salida}` in bwrap. WITHOUT inline audit: the audit
     runs in a SEPARATE file/process (Phase 2) without the LLM's code (Fable ruling)."""
     troot = _toolchain_root(binario)
     lean_path = _mathlib_path_str() if mathlib else ""
     return _bwrap(run_dir, troot,
-                  [binario, "-o", salida, archivo],
+                  [binario, "-o", output, file_path],
                   {"LEAN_PATH": lean_path}, timeout, mathlib=mathlib)
 
 
-def _ejecutar_audit(binario, run_dir, toolchain_root, timeout=60, mathlib=False):
+def _execute_audit(binario, run_dir, toolchain_root, timeout=60, mathlib=False):
     """Phase 2: audits `Proof.olean` with a SEPARATE file (`Audit.lean` = `import Proof` +
     `#print axioms {nombre}`), 100% written by HCMA, WITHOUT the LLM's code. The LLM's proof
     lives in `Proof.lean` (Phase 1); here only its olean is imported and its axioms listed."""
@@ -234,7 +234,7 @@ def _ejecutar_audit(binario, run_dir, toolchain_root, timeout=60, mathlib=False)
                   mathlib=mathlib)
 
 
-def _ejecutar_leanchecker(checker_bin, run_dir, toolchain_root, timeout=60, mathlib=False):
+def _execute_leanchecker(checker_bin, run_dir, toolchain_root, timeout=60, mathlib=False):
     """Re-checks the olean with `leanchecker` in a SEPARATE process (defense against a compromised
     elaborator, Fable ruling). LEAN_PATH points to the run_dir (/work) + Init of the toolchain, and
     PATH includes the toolchain's bin/ (leanchecker invokes `lean` as an external process)."""
@@ -306,7 +306,7 @@ GVISOR_BUNDLE = os.path.join(SCRIPTS, "..", "gvisor", "bundle-lean")
 GVISOR_WORK = "/var/lib/hcma-lean/work"
 
 
-def lean_runsc_disponible():
+def lean_runsc_available():
     """Is the gVisor Lean bundle ready AND can this process run runsc (root)?
 
     In production the MONITOR (root) runs it via `hcma-lean-sandbox.service` (MemoryMax=cgroup).
@@ -320,7 +320,7 @@ def lean_runsc_disponible():
             and os.path.isdir(GVISOR_BUNDLE + "/rootfs/opt/lean/bin"))
 
 
-def _ejecutar_runsc(run_dir, timeout=60):
+def _execute_runsc(run_dir, timeout=60):
     """Runs the gVisor bundle: copies the candidate to GVISOR_WORK (bind-mount to /work in config.json)
     and runs `runsc run`. Memory is capped by the systemd unit (MemoryMax), not the OCI spec."""
     try:
@@ -349,7 +349,7 @@ def conector_lean(artifacto):
 
     # sandbox: prefer gVisor/runsc (real cgroup) if available; otherwise, bwrap. Without either
     # of the two, fail-closed.
-    runsc_ok = lean_runsc_disponible()
+    runsc_ok = lean_runsc_available()
     bwrap_ok = lean_sandbox_disponible()
     if not runsc_ok and not bwrap_ok:
         return _res(SANDBOX_NO_DISPONIBLE,
@@ -400,7 +400,7 @@ def conector_lean(artifacto):
         f.write(f"import Proof\n#print axioms {nombre}\n")
 
     try:
-        r = _ejecutar_runsc(run_dir) if runsc_ok else _ejecutar_sandbox(binario, run_dir, mathlib=mathlib)
+        r = _execute_runsc(run_dir) if runsc_ok else _execute_sandbox(binario, run_dir, mathlib=mathlib)
     except subprocess.TimeoutExpired:
         shutil.rmtree(run_dir, ignore_errors=True)
         return _res(TIMEOUT, "timeout de verificación (60s)")
@@ -416,7 +416,7 @@ def conector_lean(artifacto):
 
     # Phase 2 (execution): audit in a SEPARATE process (bwrap), without the LLM's code.
     try:
-        ra = _ejecutar_audit(binario, run_dir, _toolchain_root(binario), mathlib=mathlib)
+        ra = _execute_audit(binario, run_dir, _toolchain_root(binario), mathlib=mathlib)
     except subprocess.TimeoutExpired:
         shutil.rmtree(run_dir, ignore_errors=True)
         return _res(TIMEOUT, "timeout de auditoría de axiomas (60s)")
@@ -452,7 +452,7 @@ def conector_lean(artifacto):
             shutil.rmtree(run_dir, ignore_errors=True)
             return _res(FALTA_HERRAMIENTA, "leanchecker no resuelto (re-chequeo imposible)")
         try:
-            rc = _ejecutar_leanchecker(checker_bin, run_dir, _toolchain_root(binario), mathlib=mathlib)
+            rc = _execute_leanchecker(checker_bin, run_dir, _toolchain_root(binario), mathlib=mathlib)
         except subprocess.TimeoutExpired:
             shutil.rmtree(run_dir, ignore_errors=True)
             return _res(TIMEOUT, "timeout del re-chequeo leanchecker (60s)")

@@ -13,7 +13,7 @@ It is NOT part of the system; it is the baseline the experiment must beat.
 """
 
 
-class MemoriaAsociativa:
+class AssociativeMemory:
     """Fact graph with Hebbian reinforcement by co-activation. NO lineage or verification."""
 
     def __init__(self):
@@ -21,7 +21,7 @@ class MemoriaAsociativa:
         self.aristas = {}     # (a, b) -> strength
         self.uso = {}         # key -> usage count
 
-    def escribir(self, key, valor):
+    def write(self, key, valor):
         self.hechos[key] = valor
 
     def co_activar(self, a, b):

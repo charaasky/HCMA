@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 
-def hash_sha256_archivo(path):
+def hash_sha256_file(path):
     """SHA-256 of a file (block reading, without loading it entirely into RAM)."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -38,7 +38,7 @@ def hash_sha256_directorio(path):
         for fn in sorted(files):
             fp = os.path.join(root, fn)
             rel = os.path.relpath(fp, path)
-            entradas.append((rel, hash_sha256_archivo(fp)))
+            entradas.append((rel, hash_sha256_file(fp)))
     payload = "\n".join(f"{rel} {h}" for rel, h in sorted(entradas)).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
 
@@ -46,7 +46,7 @@ def hash_sha256_directorio(path):
 def hash_sha256(path):
     """SHA-256 of a file or a directory (manifest). None if missing/invalid."""
     if os.path.isfile(path):
-        return hash_sha256_archivo(path)
+        return hash_sha256_file(path)
     if os.path.isdir(path):
         return hash_sha256_directorio(path)
     return None

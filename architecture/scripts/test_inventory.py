@@ -20,7 +20,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import inventory as INV                     # noqa: E402
 
 FAIL = []
@@ -45,8 +45,8 @@ check("1e. python3 en el inventario", "python3" in nombres)
 check("1f. lean en el inventario", "lean" in nombres)
 
 print("\n[2] Registrar en HCMA (auditable)")
-m = HCMAMemoriaSQLite(":memory:")
-INV.registrar(m)
+m = HCMAMemorySQLite(":memory:")
+INV.register(m)
 # las observaciones del inventario son 'calculadora' (crudas, sin linaje) → unverified. Se leen
 # con current_raw (auditoría), no con current (que solo devuelve hechos canónicos).
 r = m.current_raw("inventario:resumen")
@@ -63,5 +63,5 @@ check("3a. manifiesto tiene hash", bool(doc.get("hash")), str(doc.get("hash", ""
 check("3b. hash determinista (2 corridas iguales)",
       doc.get("hash") == INV.manifiesto().get("hash"))
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL")
+print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

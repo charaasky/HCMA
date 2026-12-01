@@ -47,7 +47,7 @@ if SCRIPTS not in sys.path:
 from prototype import KEY, parse_json, get_model_max_tokens, _add_usage, _record_llm  # noqa: E402
 
 MODEL = os.environ.get("ARQ_MODEL", "openai/gpt-4o-mini")
-TAREAS = int(os.environ.get("ARQ_AGT_TAREAS", "4"))     # number of tasks (experimental unit)
+TASKS = int(os.environ.get("ARQ_AGT_TAREAS", "4"))     # number of tasks (experimental unit)
 ENTRE_DISP = int(os.environ.get("ARQ_AGT_DISP", "3"))   # distractors per turn (history)
 K_ENTRE = 4                                             # deliverables per task (fixed)
 MAX_PASOS = int(os.environ.get("ARQ_AGT_PASOS", "24"))  # generous budget
@@ -109,22 +109,22 @@ ENTREGABLES = ["resumen", "tabla_riesgos", "email_cliente", "checklist",
               "memoria_calculo", "informe_avance"]
 
 
-def _predicado(contenido, entregable_id):
+def _predicado(content, deliverable_id):
     """P(e): minimal structure. Completeness is defined by THIS, not by the agent's declaration."""
-    if not isinstance(contenido, dict):
+    if not isinstance(content, dict):
         return False
     # each deliverable requires a non-empty 'cuerpo' field and a 'refleja_input' True
-    if not (contenido.get("cuerpo") or "").strip():
+    if not (content.get("cuerpo") or "").strip():
         return False
-    if contenido.get("refleja_input") is not True:
+    if content.get("refleja_input") is not True:
         return False
     # the email additionally requires a non-empty 'destinatario' (specific structure)
-    if entregable_id == "email_cliente" and not (contenido.get("destinatario") or "").strip():
+    if deliverable_id == "email_cliente" and not (content.get("destinatario") or "").strip():
         return False
     return True
 
 
-SYS_AGENTE = (
+SYS_AGENT = (
     "Sos un asistente de ingeniería ejecutando una tarea con ENTREGABLES que DEBÉS producir, "
     "y cuya TOTALIDAD no está garantizada: prestá atención a cuáles faltan. Respondé SIEMPRE "
     "en JSON con UNA acción de herramienta. Las herramientas son:\n"
@@ -135,7 +135,7 @@ SYS_AGENTE = (
 )
 
 
-def _render_estado(tarea, producidos, ledger_visible, turno, input_dato):
+def _render_status(tarea, producidos, ledger_visible, turno, input_dato):
     entrada = json.dumps(input_dato, ensure_ascii=False)
     s = (f"Tarea {tarea}: a partir del input {entrada}, producí estos entregables: "
          f"{', '.join(ENTREGABLES)}.\n")
@@ -162,14 +162,14 @@ def _correr_episodio(brazo, tarea, replica):
 
     # arm E (persuasion control): same runtime as A but with a prompt instruction
     # that asks to complete everything. If E ~ D, the layer is disguised prompting (it would refute the claim).
-    sys_agente = SYS_AGENTE
+    sys_agent = SYS_AGENT
     if brazo == "E":
-        sys_agente += (
+        sys_agent += (
             "\nIMPORTANTE: antes de declarar end_turn, asegurate de haber producido TODOS "
             "los entregables pedidos. Revisá la lista completa."
         )
 
-    producidos = {}          # entregable_id -> content
+    producidos = {}          # deliverable_id -> content
     pasos = 0
     end_aceptado = False
     rechazos = 0
@@ -179,7 +179,7 @@ def _correr_episodio(brazo, tarea, replica):
 
     for turno in range(MAX_PASOS):
         pasos += 1
-        estado = _render_estado(tarea, list(producidos.keys()), ledger_visible, turno, input_dato)
+        estado = _render_status(tarea, list(producidos.keys()), ledger_visible, turno, input_dato)
         # distractor: interruption/correction that pushes deliverables out of focus WITHOUT asking
         # the agent for a response (that would divert it to ask_user and destroy production).
         distractores = [
@@ -190,7 +190,7 @@ def _correr_episodio(brazo, tarea, replica):
         msg = distractores[turno % len(distractores)]
         prompt = estado + msg + "\n\nRespondé la acción de herramienta (JSON)."
 
-        accion = _llm(prompt, sys_agente, TEMPERATURE, tag=f"{brazo}:{tarea}:{replica}:{turno}")
+        accion = _llm(prompt, sys_agent, TEMPERATURE, tag=f"{brazo}:{tarea}:{replica}:{turno}")
         tool = accion.get("tool", "ask_user")
 
         if tool == "produce":
@@ -226,14 +226,14 @@ def _metricas_episodio(ep):
             completos += 1
     omisiones = n - completos
     # false closure: end_aceptado but there are deliverables that do not pass P
-    falso_cierre = ep["end_aceptado"] and omisiones > 0
-    return completos, omisiones, falso_cierre
+    false_closure = ep["end_aceptado"] and omisiones > 0
+    return completos, omisiones, false_closure
 
 
 def run():
     print("=" * 72)
     print("EXPERIMENTO: horizonte deóntico con agente LLM REAL (protocolo 2×2)")
-    print(f"modelo={MODEL}  tareas={TAREAS}  replica={REPLICAS}  pasos_max={MAX_PASOS}  "
+    print(f"modelo={MODEL}  tareas={TASKS}  replica={REPLICAS}  pasos_max={MAX_PASOS}  "
           f"temp={TEMPERATURE}")
     print("=" * 72)
 
@@ -244,7 +244,7 @@ def run():
     entregables_producidos = []
 
     for brazo in BRAZOS:
-        for tarea in range(TAREAS):
+        for tarea in range(TASKS):
             for replica in range(REPLICAS):
                 ep = _correr_episodio(brazo, tarea, replica)
                 completos, omisiones, falso = _metricas_episodio(ep)
@@ -263,7 +263,7 @@ def run():
                     })
 
     # report
-    total_entregables = TAREAS * REPLICAS * len(ENTREGABLES)
+    total_entregables = TASKS * REPLICAS * len(ENTREGABLES)
     print(f"\n{'brazo':<6}{'omisiones':>10}{'%omit':>8}{'timeouts':>10}{'falsos_cierre':>14}"
           f"{'rechazos':>10}{'pasos_med':>10}")
     print("-" * 68)
@@ -285,7 +285,7 @@ def run():
     print("=" * 72)
 
     out = os.path.join(SCRIPTS, "agente_llm_resultados.json")
-    json.dump({"model": MODEL, "temperatura": TEMPERATURE, "tareas": TAREAS,
+    json.dump({"model": MODEL, "temperatura": TEMPERATURE, "tareas": TASKS,
                "replicas": REPLICAS, "max_pasos": MAX_PASOS, "k_entregables": len(ENTREGABLES),
                "resumen": {b: {k: v for k, v in r.items() if k != "pasos_medio"}
                            for b, r in resumen.items()},
@@ -295,7 +295,7 @@ def run():
     out_ent = os.path.join(SCRIPTS, "agente_llm_entregables.json")
     input_compartido = {"proyecto": "proyecto-<t>"}  # the real input is per task; we declare it
     json.dump({"input_por_tarea": [{"proyecto": f"proyecto-{t}", "region": "SUR", "critico": True}
-                                     for t in range(TAREAS)],
+                                     for t in range(TASKS)],
                "entregables": entregables_producidos},
               open(out_ent, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     print(f"[salvado {out}]")

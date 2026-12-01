@@ -45,7 +45,7 @@ UMBRAL_DEFAULT = {
 }
 
 
-def _tipo_simbolo_resuelto(componente):
+def _type_simbolo_resuelto(componente):
     """Returns (resolved: bool, type): does the component have a known electrical symbol?
 
     Reuses the schematic_svg classifier, which returns None if it does not recognize it (see ruling:
@@ -55,15 +55,15 @@ def _tipo_simbolo_resuelto(componente):
     try:
         import schematic_svg as ESV
         ref = componente.get("ref", "")
-        nombre = componente.get("nombre", "")
-        tipo = componente.get("tipo", "")
-        sym = ESV._tipo_simbolo(ref, nombre, tipo)
+        name = componente.get("nombre", "")
+        kind = componente.get("tipo", "")
+        sym = ESV._type_simbolo(ref, name, kind)
         return (sym is not None, sym)
     except Exception:
         return (True, "no_verificado")
 
 
-def verificar_forma(netlist, umbral=None):
+def verify_forma(netlist, umbral=None):
     """Verifies the schematic netlist BEFORE rendering/sealing.
 
     Returns dict: {aprueba: bool, defectos: [str], reporte: {n_componentes, n_conexiones,
@@ -90,7 +90,7 @@ def verificar_forma(netlist, umbral=None):
             continue
         ref = c.get("ref", "")
         refs.add(ref)
-        resuelto, sym = _tipo_simbolo_resuelto(c)
+        resuelto, sym = _type_simbolo_resuelto(c)
         if not resuelto:
             n_no_resueltos += 1
             defectos.append(f"componente '{ref}' tiene símbolo NO resuelto "
@@ -106,7 +106,7 @@ def verificar_forma(netlist, umbral=None):
         # normalize pins to numbers
         try:
             import schematic_svg as ESV
-            for p in ESV._pines_lista(c):
+            for p in ESV._pines_list(c):
                 pines_validos.add((ref, p["num"]))
         except Exception:
             for p in (c.get("pines") or []):
@@ -158,7 +158,7 @@ def verificar_forma(netlist, umbral=None):
     #      NOT over the SVG nor over LaTeX rescaling.
     try:
         import schematic_svg as ESV
-        layout = ESV.calcular_layout(netlist)
+        layout = ESV.calculate_layout(netlist)
         _defectos_layout(layout, defectos, umbral)
     except Exception as _e:
         # if the layout cannot be computed (module absent), it does NOT block: only fidelity measured.
@@ -174,7 +174,7 @@ def verificar_forma(netlist, umbral=None):
     return {"aprueba": not defectos, "defectos": defectos, "reporte": reporte}
 
 
-def _bbox_texto(t):
+def _bbox_text(t):
     """Returns approximate (x_min, y_min, x_max, y_max) of a layout text."""
     x = t["x"]
     y = t["y"]
@@ -213,7 +213,7 @@ def _defectos_layout(layout, defectos, umbral):
 
     # 2) overflow: each text must stay within the viewBox (offset already applied)
     for t in textos:
-        bx = _bbox_texto(t)
+        bx = _bbox_text(t)
         # apply offset
         x0 = bx[0] + offset_x
         x1 = bx[2] + offset_x
@@ -224,7 +224,7 @@ def _defectos_layout(layout, defectos, umbral):
                             f"(bbox {x0:.0f},{y0:.0f},{x1:.0f},{y1:.0f} vs {view_w:.0f}x{view_h:.0f})")
 
     # 3) overlap: text bboxes must not overlap each other
-    bboxes = [(_bbox_texto(t), t) for t in textos]
+    bboxes = [(_bbox_text(t), t) for t in textos]
     for i in range(len(bboxes)):
         for j in range(i + 1, len(bboxes)):
             (a_x0, a_y0, a_x1, a_y1), ta = bboxes[i]
@@ -263,6 +263,6 @@ if __name__ == "__main__":
         "conexiones": [],
     }
     print("netlist OK:")
-    print(json.dumps(verificar_forma(netlist_ok), indent=2, ensure_ascii=False))
+    print(json.dumps(verify_forma(netlist_ok), indent=2, ensure_ascii=False))
     print("\nnetlist MAL (símbolo no resuelto):")
-    print(json.dumps(verificar_forma(netlist_mal), indent=2, ensure_ascii=False))
+    print(json.dumps(verify_forma(netlist_mal), indent=2, ensure_ascii=False))

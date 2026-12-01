@@ -61,5 +61,5 @@ suite2 = SA.correr_suite()
 iguales = all(suite[n]["exitoso"] == suite2[n]["exitoso"] for n in suite)
 check("3a. mismo resultado en dos corridas", iguales)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

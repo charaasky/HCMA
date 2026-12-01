@@ -81,7 +81,7 @@ def _correr_raw(netlist, timeout=60):
     return tmp
 
 
-def _buscar_raw(tmp):
+def _search_raw(tmp):
     raw = os.path.join(tmp, "out.raw")
     if not os.path.exists(raw):
         for fn in os.listdir(tmp):
@@ -211,7 +211,7 @@ def rc_frecuencia_corte(R_ohm, C_uF, start=10.0, stop=1e6, puntos=20000, decimal
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(netlist)
-    raw = _buscar_raw(tmp)
+    raw = _search_raw(tmp)
     freq, series, names = _parsear_raw(raw)
     idx = names.index("v(n2)")
     vmag = _magnitudes(series[idx])
@@ -250,7 +250,7 @@ def resonancia_lc(L_mH, C_uF, start=10.0, stop=1e5, puntos=20000, decimales=2):
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(netlist)
-    raw = _buscar_raw(tmp)
+    raw = _search_raw(tmp)
     freq, series, names = _parsear_raw(raw)
     idx = names.index("v(n2)")
     vmag = _magnitudes(series[idx])
@@ -295,7 +295,7 @@ def thd_tanque_resonante(L_mH, C_uF, f_fund=50.0, decimales=1):
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(netlist)
-    raw = _buscar_raw(tmp)
+    raw = _search_raw(tmp)
     freq, series, names = _parsear_raw(raw)
     dt = float(np.median(np.diff(freq)))
 

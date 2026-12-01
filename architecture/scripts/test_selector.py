@@ -21,7 +21,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skill_lib  # noqa: E402
 import component_selector as selector_componentes  # noqa: E402
 
@@ -29,7 +29,7 @@ import component_selector as selector_componentes  # noqa: E402
 def _mk():
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_selector_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
 PASS = 0
@@ -82,7 +82,7 @@ check("2. 100uF es el máximo de la serie motor-run (no hay 328.8 directo)",
 
 # 3. integración como skill verificable
 m = _mk()
-v_spec = skill_lib.registrar_spec(m, "selector_cap", selector_componentes.SPEC_SELECTOR,
+v_spec = skill_lib.register_spec(m, "selector_cap", selector_componentes.SPEC_SELECTOR,
                                   fuente="ingeniero")
 # la impl es una función Python real (el selector), no un string autocontenido
 # -> para el test, registramos la spec y verificamos el valor directamente
@@ -98,5 +98,5 @@ check("4a. la pieza 22uF NO está en la serie motor-run (era un error de E24)",
 check("4b. la pieza 330uF no existe; se arma en paralelo",
       330.0 not in selector_componentes.SERIE_MOTOR_RUN_UF)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

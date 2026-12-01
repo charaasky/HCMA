@@ -47,7 +47,7 @@ def atestar(procedencia, enunciado, contexto=""):
     }
 
 
-def verificar_atestado(atestado, enunciado, contexto=""):
+def verify_atestado(atestado, enunciado, contexto=""):
     """Verifies that the current statement/context match the attestation.
 
     Returns (ok, motivo). The failure reason is the weakening/substitution of the statement."""
@@ -66,11 +66,11 @@ def arm_c(atestado, artifacto):
     `atestado` = atestar(procedencia, enunciado_gold, contexto). The artifacto brings the statement
     that the LLM proposed to verify; if it does not match the attested gold, it is rejected."""
     enunciado = (artifacto.get("enunciado") or "").strip()
-    contexto = (artifacto.get("contexto") or "").strip()
-    ok, motivo = verificar_atestado(atestado, enunciado, contexto)
+    context = (artifacto.get("contexto") or "").strip()
+    ok, reason = verify_atestado(atestado, enunciado, context)
     if not ok:
         return {"ok": False, "estado": "ENUNCIADO_NO_ATESTADO", "axiomas": None,
-                "detalle": motivo, "herramienta": "lean",
+                "detalle": reason, "herramienta": "lean",
                 "observables": {"procedencia": atestado.get("procedencia", {})}}
     r = VL.conector_lean(artifacto)
     if r.get("observables") is not None:
