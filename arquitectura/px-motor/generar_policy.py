@@ -6,7 +6,7 @@ Configurable por variables de entorno (idénticas a las que usa deploy.sh):
   PXMOTOR_UID             UID del sujeto (default: UID real de hcma-firecracker)
   PXMOTOR_EXE             binario del sujeto (default: firecracker)
   PXMOTOR_ALLOW           binarios auxiliares permitidos, separados por coma (default: python3)
-  PXMOTOR_MODE            alert | kill (default: alert)
+  PXMOTOR_MODE            alert | kill (default: kill, corte físico en ESCAPE_*)
   PXMOTOR_OUTPUT          ruta del JSONL de alertas (default: /var/lib/px-motor/alerts.jsonl)
   PXMOTOR_STATE           archivo de anti-rollback con el serial aceptado (default: /var/lib/px-motor/policy.serial)
   PXMOTOR_PIN_FINGERPRINT 1 para atar la política a ESTA máquina (default: 1)
@@ -54,7 +54,7 @@ def main() -> int:
     uid = int(os.environ.get("PXMOTOR_UID") or _uid_firecracker())
     exe = os.environ.get("PXMOTOR_EXE", "firecracker")
     allow = [a.strip() for a in os.environ.get("PXMOTOR_ALLOW", "python3").split(",") if a.strip()]
-    mode = os.environ.get("PXMOTOR_MODE", "alert")
+    mode = os.environ.get("PXMOTOR_MODE", "kill")
     output = os.environ.get("PXMOTOR_OUTPUT", "/var/lib/px-motor/alerts.jsonl")
     state = os.environ.get("PXMOTOR_STATE", "/var/lib/px-motor/policy.serial")
     pin = os.environ.get("PXMOTOR_PIN_FINGERPRINT", "1") == "1"

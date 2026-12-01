@@ -25,6 +25,7 @@ Usage:
 import argparse
 import os
 import socket
+import subprocess
 import sys
 import time
 
@@ -87,7 +88,24 @@ def _reportar_socket(agent_id, session_id="watcher", clasificador="gvisor"):
     tipo_op = {"gvisor": "procesar_log_gvisor", "audit": "procesar_log_audit",
                "px": "procesar_log_px"}.get(clasificador, "procesar_log_gvisor")
 
+    def _cortar_si_escape(lineas):
+        """Corte físico del VMM si hay una alerta ESCAPE_* (solo para el clasificador px).
+
+        Redundancia del modo `kill` de px-motor: si el detector no dejó el servicio abajo, este
+        watcher (root) lo detiene con systemctl. Conservador: corta con CUALQUIER línea que
+        contenga 'ESCAPE'. El incidente se registra igual en el monitor (auditoría)."""
+        if clasificador != "px":
+            return
+        if not any("ESCAPE" in (ln or "").upper() for ln in (lineas or [])):
+            return
+        try:
+            subprocess.run(["systemctl", "stop", "hcma-firecracker.service"],
+                           capture_output=True, timeout=10)
+        except Exception:
+            pass
+
     def _rep(lineas):
+        _cortar_si_escape(lineas)   # fail-fast: corte físico ANTES de reportar al monitor
         try:
             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             s.settimeout(10.0)

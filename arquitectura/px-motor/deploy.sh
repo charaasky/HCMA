@@ -11,7 +11,7 @@
 # El SUJETO se define por variables de entorno (idénticas a generar_policy.py):
 #   PXMOTOR_CGROUP (default system.slice/hcma-firecracker.service)
 #   PXMOTOR_UID   (default: UID real de hcma-firecracker, resuelto con id -u)   PXMOTOR_EXE (default firecracker)   PXMOTOR_ALLOW (default python3)
-#   PXMOTOR_MODE  (default alert) PXMOTOR_OUTPUT (default /var/lib/px-motor/alerts.jsonl)
+#   PXMOTOR_MODE  (default kill) PXMOTOR_OUTPUT (default /var/lib/px-motor/alerts.jsonl)
 #
 # Uso:  sudo sh deploy.sh
 set -eu

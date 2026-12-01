@@ -3,7 +3,8 @@
 # px-motor (detector eBPF) escribe las alertas ESCAPE_* en /var/lib/px-motor/alerts.jsonl, pero
 # px-motor NO habla con el monitor: solo detecta y loguea. Este watcher hace tail del JSONL y
 # reporta cada alerta al MONITOR (op `procesar_log_px`), que registra + bloquea + cuarentena el
-# incidente (corta la acción del agente). Cierra el gap "se detecta pero nadie actúa".
+# incidente, y ADEMÁS detiene hcma-firecracker (corte físico, redundancia del modo `kill`).
+# Cierra el gap "se detecta pero nadie actúa".
 #
 # Corre como root (lee /var/lib/px-motor/alerts.jsonl, root-only, y conecta al socket 0600 del
 # monitor). Es un componente de DETECCIÓN→ACCIÓN: si se cae, px-motor sigue logueando (la

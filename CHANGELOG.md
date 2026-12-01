@@ -72,6 +72,10 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 - **Corrección (BUG 3)**: el smoke-check de `px-motor/deploy.sh` corría `-policy-check
   -policy-state policy.serial` antes de arrancar el servicio, consumiendo/fijando el serial. Ahora
   usa una copia temporal del serial (no toca el estado anti-rollback real).
+- **Corte físico (complemento BUG 2)**: el aislamiento lógico (bloquear + cuarentenar) no
+  detiene el proceso VMM. Ahora `PXMOTOR_MODE` default `kill` (SIGKILL al ofensor in-kernel)
+  y el watcher `hcma-px-watcher` hace `systemctl stop hcma-firecracker` como redundancia al
+  ver un ESCAPE_*. Dos capas: kill corta el proceso, el incidente queda auditable.
 
 ## selector — objetivo lexicográfico (2026-11-29)
 

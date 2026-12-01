@@ -43,7 +43,7 @@ key, signs a policy with a monotonic `serial` and `not_after`, installs the bina
 | `PXMOTOR_UID` | `995` | subject UID |
 | `PXMOTOR_EXE` | `firecracker` | subject binary |
 | `PXMOTOR_ALLOW` | `python3` | allowed auxiliary binaries (comma-separated) |
-| `PXMOTOR_MODE` | `alert` | `alert` (log only) or `kill` (SIGKILL the offender) |
+| `PXMOTOR_MODE` | `kill` | `kill` (SIGKILL the offender) or `alert` (log only) |
 | `PXMOTOR_OUTPUT` | `/var/lib/px-motor/alerts.jsonl` | alerts JSONL |
 | `PXMOTOR_VALID_DAYS` | `365` | `not_after` validity days |
 | `PXMOTOR_PIN_FINGERPRINT` | `1` | bind the policy to THIS machine |
@@ -65,6 +65,8 @@ recompiles** (so the anchor stays consistent). That is a trust-rotation event: d
 systemctl status hcma-px-motor.service
 journalctl -u hcma-px-motor -n 50 -f          # startup + fail-closed + invariants
 tail -f /var/lib/px-motor/alerts.jsonl        # ESCAPE_* alerts
+# el watcher hcma-px-watcher consume las alertas: registra el incidente en el monitor y
+# (redundancia) detiene hcma-firecracker con systemctl stop
 ```
 
 ## Honesty
