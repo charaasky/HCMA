@@ -42,6 +42,15 @@ from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(HERE, "..", "scripts")
+
+# SSRF guard: explicit allowlist of domains for URL ingestion.
+# Comma-separated env var, e.g.:
+#   HCMA_DASH_URL_ALLOWLIST="example.com,docs.example.org"
+URL_ALLOWLIST = tuple(
+    d.strip().lower().strip(".")
+    for d in (os.getenv("HCMA_DASH_URL_ALLOWLIST", "")).split(",")
+    if d.strip()
+)
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
@@ -155,16 +164,31 @@ def _es_ip_privada(host):
     return False
 
 
+def _host_autorizado(host):
+    """True if host is explicitly allowed by URL_ALLOWLIST (exact or subdomain)."""
+    h = (host or "").lower().strip(".")
+    if not h or not URL_ALLOWLIST:
+        return False
+    for d in URL_ALLOWLIST:
+        if h == d or h.endswith("." + d):
+            return True
+    return False
+
+
 def _fetch_url_text(url):
     """Downloads a URL (http/https) and returns its plain text. SSRF-aware: http/https only,
-    blocks private/reserved hosts, does NOT follow redirects, with timeout and byte cap."""
+    allowed domains only, blocks private/reserved hosts, does NOT follow redirects, with timeout and byte cap."""
     u = (url or "").strip()
     if not u:
         return "", "sin URL"
     p = urlparse(u)
     if p.scheme not in ("http", "https") or not p.netloc:
         return "", "URL inválida (solo http/https)"
-    if not p.hostname or _es_ip_privada(p.hostname):
+    if not p.hostname:
+        return "", "URL inválida (host ausente)"
+    if not _host_autorizado(p.hostname):
+        return "", "URL no autorizada (host fuera de allowlist)"
+    if _es_ip_privada(p.hostname):
         return "", "URL bloqueada (host privado/reservado)"
     try:
         req = urllib.request.Request(u, headers={"User-Agent": "HCMA-dashboard/1.0"})
