@@ -11,8 +11,12 @@ monitor, not by the LLM.
 Stdlib only. Does not import prototipo.py.
 """
 import ast
+import json
 import math
 import operator
+import os
+import subprocess
+import sys
 
 # Allowed operators. No calls, attributes, subscripts, or comprehensions.
 _OPS = {
@@ -32,6 +36,13 @@ _OPS = {
 MAX_EXPR_LENGTH = 4096
 MAX_NODES = 200
 MAX_EXPONENT = 1000
+
+# Subproceso de contención (defensa en profundidad): el spec viene de la descomposición de un
+# LLM (no confiable). El AST ya tiene límites estáticos, pero un bug o caso patológico no debe
+# poder colgar/OOM el proceso del dashboard/monitor.
+SUBPROCESO_CPU = 2.0          # segundos de CPU
+SUBPROCESO_MEM_MIB = 512      # MiB de address space (RLIMIT_AS)
+SUBPROCESO_TIMEOUT = 5.0      # segundos de wall-clock
 
 
 def _count_nodes(node):
@@ -131,6 +142,72 @@ def computar(spec):
         out.append({"name": name, "value": val, "unit": f.get("unit", "") or "",
                     "expr": expr})
     return out
+
+
+def _subprocess_worker():
+    """CHILD: lee un spec JSON de stdin, computa y escribe {ok, resultados|error} a stdout.
+
+    Se ejecuta con RLIMIT_CPU/RLIMIT_AS ya aplicados (vía _WORKER_SRC). Nunca emite stacktrace:
+    cualquier fallo se reporta como {ok:False, error:...} con exit code != 0."""
+    try:
+        spec = json.load(sys.stdin)
+    except Exception as e:
+        sys.stdout.write(json.dumps({"ok": False, "error": f"spec inválida: {e}"}))
+        sys.exit(1)
+    try:
+        out = computar(spec)
+    except CalcError as e:
+        sys.stdout.write(json.dumps({"ok": False, "error": str(e)}))
+        sys.exit(1)
+    except Exception as e:
+        sys.stdout.write(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
+        sys.exit(1)
+    sys.stdout.write(json.dumps({"ok": True, "resultados": out}))
+
+
+_WORKER_SRC = (
+    "import resource, json, sys\n"
+    "cpu, mem, scripts = json.loads(sys.argv[1])\n"
+    "resource.setrlimit(resource.RLIMIT_CPU, (int(cpu), int(cpu)))\n"
+    "resource.setrlimit(resource.RLIMIT_AS, (int(mem), int(mem)))\n"
+    "sys.path.insert(0, scripts)\n"
+    "import calculadora\n"
+    "calculadora._subprocess_worker()\n"
+)
+
+
+def computar_en_subproceso(spec, cpu=SUBPROCESO_CPU, mem_mib=SUBPROCESO_MEM_MIB,
+                           timeout=SUBPROCESO_TIMEOUT):
+    """Ejecuta `computar(spec)` en un subproceso con RLIMIT de CPU y memoria.
+
+    Defensa en profundidad: el spec (inputs + formulas) se origina en la descomposición de un LLM
+    (no confiable). El hijo se limita con RLIMIT_CPU (`cpu` segundos) y RLIMIT_AS (`mem_mib` MiB), y
+    el padre impone además un timeout de wall-clock. Devuelve la lista de resultados (float) o lanza
+    CalcError (denegación determinista) ante cualquier fallo, incluido CPU/memoria/tiempo.
+    """
+    mem = int(mem_mib) * 1024 * 1024
+    scripts = os.path.dirname(os.path.abspath(__file__))
+    arg = json.dumps([cpu, mem, scripts])
+    try:
+        r = subprocess.run([sys.executable, "-c", _WORKER_SRC, arg],
+                           input=json.dumps(spec).encode("utf-8"),
+                           capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise CalcError("límite de tiempo excedido (subproceso de cálculo)")
+    if r.returncode != 0:
+        err = None
+        try:
+            err = json.loads((r.stdout or b"").decode("utf-8", "replace")).get("error")
+        except Exception:
+            pass
+        raise CalcError(err or f"subproceso de cálculo falló (rc={r.returncode})")
+    try:
+        data = json.loads((r.stdout or b"").decode("utf-8", "replace"))
+    except Exception:
+        raise CalcError("respuesta inválida del subproceso de cálculo")
+    if not data.get("ok"):
+        raise CalcError(data.get("error") or "error en subproceso de cálculo")
+    return data.get("resultados", [])
 
 
 if __name__ == "__main__":
