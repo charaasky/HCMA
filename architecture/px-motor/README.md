@@ -65,8 +65,8 @@ recompiles** (so the anchor stays consistent). That is a trust-rotation event: d
 systemctl status hcma-px-motor.service
 journalctl -u hcma-px-motor -n 50 -f          # startup + fail-closed + invariants
 tail -f /var/lib/px-motor/alerts.jsonl        # ESCAPE_* alerts
-# el watcher hcma-px-watcher consume las alertas: registra el incidente en el monitor y
-# (redundancia) detiene hcma-firecracker con systemctl stop
+# the hcma-px-watcher consumes alerts: it records the incident in the monitor and
+# also stops hcma-firecracker with systemctl stop (redundancy)
 ```
 
 ## Honesty

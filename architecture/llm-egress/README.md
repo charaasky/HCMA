@@ -1,63 +1,74 @@
-# hcma-llm-egress — egreso HTTPS gobernado del gateway LLM
+# hcma-llm-egress — governed HTTPS egress for the LLM gateway
 
-El gateway del dashboard (`dashboard/llm_gateway.py`) sale a los proveedores LLM (POST
-`/chat/completions`, GET `/models`) **a través de este daemon**, no con `urllib` directo.
+The dashboard gateway (`dashboard/llm_gateway.py`) reaches LLM providers (POST
+`/chat/completions`, GET `/models`) **through this daemon**, rather than calling `urllib` directly.
 
+```text
+dashboard (gateway) ──unix──▶ hcma-llm-egress ──TLS──▶ provider
+   _http()  [metrics]          root-owned allowlist       (validated, pinned public IP)
 ```
-dashboard (gateway) ──unix──▶ hcma-llm-egress ──TLS──▶ proveedor
-   _http()  [métricas]         allowlist root-owned       (IP pública validada y pinned)
-```
 
-## Por qué un daemon aparte y no `hcma-proxy`
-`hcma-proxy` es deliberadamente mínimo: solo GET/HEAD sin body, devuelve un hash y no el cuerpo.
-Un chat necesita POST con prompt y recibir la respuesta. Extenderlo rompería sus invariantes, así
-que acá hay **otro UID, otro socket y otra regla nft**; solo se comparte la validación de IP
-pública (`hcma_proxy._validar_ip_no_bloqueada`). Dictamen: `review-notes/fable_gateway_proxy.md`.
+## Why a separate daemon instead of `hcma-proxy`
 
-## Qué garantiza
-| | |
+`hcma-proxy` is deliberately minimal: it supports only GET/HEAD without a body and returns a hash,
+not the response body. Chat needs POST requests with prompts and response bodies. Extending the
+proxy would break its invariants, so this daemon has **a separate UID, socket, and nft rule**;
+only public IP validation (`hcma_proxy._validar_ip_no_bloqueada`) is shared. See the review note
+`review-notes/fable_gateway_proxy.md`.
+
+## What it provides
+
+| Area | Behavior |
 |---|---|
-| Destinos | Allowlist **root-owned** `/etc/hcma/llm-egress.json`: host exacto, método y regex de path. Un host público que no esté listado se bloquea. |
-| Headers | Los arma el daemon (lista blanca). La credencial va en header según el host (`bearer` / `x-api-key` / `x-goog-api-key`), **nunca en la URL**. |
-| Red | DNS exacto, todas las IPs públicas, conexión pinned a la IP validada (anti rebinding), TLS verificado, sin redirects. |
-| Límites | request 2 MiB, respuesta 16 MiB, deadline total, sin streaming (`stream:true` se rechaza), 8 conexiones simultáneas. |
-| Fail-closed | Daemon caído ⇒ el chat devuelve **503 `proxy_down`**. No hay fallback automático. |
-| Auditoría | `/var/lib/hcma-llm-egress/audit.jsonl`: trace_id, uid, host/path, status, tamaños, sha256 y tiempos por etapa. **Nunca body ni key.** |
+| Destinations | Root-owned allowlist at `/etc/hcma/llm-egress.json`: exact host, method, and path regex. Unlisted public hosts are blocked. |
+| Headers | The daemon constructs allowlisted headers. Credentials use the host's header style (`bearer`, `x-api-key`, or `x-goog-api-key`), never the URL. |
+| Network | Exact DNS, public IPs only, connection pinned to the validated IP against rebinding, verified TLS, and no redirects. |
+| Limits | 2 MiB request, 16 MiB response, total deadline, no streaming (`stream:true` is rejected), and eight concurrent connections. |
+| Fail-closed | If the daemon is down, chat returns **503 `proxy_down`**. There is no automatic fallback. |
+| Audit | `/var/lib/hcma-llm-egress/audit.jsonl` records trace_id, uid, host/path, status, sizes, SHA-256, and stage timings. It never records the body or key. |
 
-## Lo que NO garantiza (honestidad)
-- **No es enforcement todavía.** El dashboard corre como el usuario de escritorio; `SO_PEERCRED`
-  autentica *ese usuario*, y nada le impide hacer `urllib` directo desde el mismo UID. Hoy da:
-  punto único de egreso, allowlist de destinos, auditoría y métricas.
-- Para convertirlo en enforcement hacen falta **ambas** cosas: (a) **custodia de la key**
-  (`hcma-key-custody.sh`: el daemon usa su propia key e ignora la del cliente) con la key **borrada de
-  `llm_config.json` y rotada**, y/o (b) dar al dashboard un **UID propio** con una regla
-  `skuid` que le corte el egreso externo. Ninguna está activa por defecto.
-- Sin streaming; el panel ya no puede cambiar el host: agregar un proveedor = editar
-  `/etc/hcma/llm-egress.json` como root.
+## Limits
 
-## Instalar
+- **This is not enforcement yet.** The dashboard runs as the desktop user; `SO_PEERCRED`
+  authenticates that user, who can still call `urllib` directly under the same UID. It currently
+  provides a single egress point, destination allowlist, audit, and metrics.
+- Enforcement requires key custody (`hcma-key-custody.sh`: the daemon uses its own key and ignores
+  the client's key), with the key **removed from `llm_config.json` and rotated**, and/or a dedicated
+  dashboard UID with an `skuid` rule blocking external egress. Neither is enabled by default.
+- Streaming is unavailable. The panel cannot change the host; adding a provider requires root to
+  edit `/etc/hcma/llm-egress.json`.
+
+## Install
+
 ```sh
-sudo sh architecture/llm-egress/deploy.sh      # usuario, código, allowlist, unidad, firewall, dashboard
+sudo sh architecture/llm-egress/deploy.sh      # user, code, allowlist, unit, firewall, dashboard
 ```
-Orden: **desplegar el daemon antes de reiniciar el dashboard** con este código; si no, el chat
-falla cerrado (503) hasta que el daemon esté arriba (se ve en rojo en Resumen).
 
-## Modos (`/etc/hcma/dash.env`, root; nunca desde el panel)
-- `HCMA_LLM_EGRESS_MODE=proxy` (default). Cualquier valor desconocido ⇒ `proxy`.
-- `HCMA_LLM_EGRESS_MODE=direct`: bypass explícito. Banner rojo en Resumen y `via=direct` en cada llamada.
-- El LLM local (`http://127.0.0.1:…`) va directo siempre (`via=local`).
+Deploy the daemon **before restarting the dashboard** with this code. Otherwise chat fails closed
+with 503 until the daemon is running, and the Overview tab shows the failure in red.
 
-## Custodia de keys (opcional)
+## Modes (`/etc/hcma/dash.env`, root; never configured from the panel)
+
+- `HCMA_LLM_EGRESS_MODE=proxy` is the default; unknown values resolve to `proxy`.
+- `HCMA_LLM_EGRESS_MODE=direct` explicitly bypasses the daemon. Overview displays a red banner and
+  each call records `via=direct`.
+- A local LLM (`http://127.0.0.1:…`) always uses a direct connection (`via=local`).
+
+## Key custody (optional)
+
 ```sh
-sudo sh architecture/llm-egress/hcma-key-custody.sh openrouter.ai     # lee la key por stdin
+sudo sh architecture/llm-egress/hcma-key-custody.sh openrouter.ai     # read key from stdin
 ```
-## Métricas
-Resumen → «Egreso LLM»: GET/POST, status, p50/p95, bytes, errores por etapa
-(`bloqueado|proxy_down|dns|connect|tls|timeout|http_4xx|http_5xx|…`), serie por minuto, última
-llamadas con filtro por `trace_id`. Los errores también aparecen en «Errores recientes» con
-`trace=<id>`; el mismo id viaja en el mensaje de error del chat (`[trace …]`) y en la auditoría
-del daemon.
+
+## Metrics
+
+Overview → “LLM egress” shows GET/POST, status, p50/p95, bytes, stage errors
+(`bloqueado|proxy_down|dns|connect|tls|timeout|http_4xx|http_5xx|…`), a per-minute series, and
+recent calls filterable by `trace_id`. Errors also appear in “Recent errors” with `trace=<id>`;
+the same ID appears in the chat error (`[trace …]`) and daemon audit.
 
 ## Tests
-`scripts/test_llm_egress.py` (daemon + cliente + métricas), `dashboard/test_gateway_egreso.py`
-(gateway→daemon, fail-closed, sin fugas de credenciales). Sin red real: upstream TLS local.
+
+`scripts/test_llm_egress.py` covers the daemon, client, and metrics;
+`dashboard/test_gateway_egreso.py` covers gateway-to-daemon behavior, fail-closed handling, and
+credential leaks. No real network is used: the upstream is a local TLS server.
