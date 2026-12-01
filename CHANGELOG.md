@@ -6,6 +6,60 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Revisión de seguridad — hallazgos restantes (4/5/7/9/12/13/14/15/18/22/23/24)
+
+Cierre de los 24 hallazgos. Agrupados por área; cada uno con test de regresión salvo que se indique
+que es por lectura/documentación.
+
+**Monitor (4, 5):**
+- (#4) `_despachar` re-evalúa `incidentes.agente_bloqueado(session_id, agent_id)` en CADA op, no
+  solo al saludo: un incidente registrado después del saludo bloquea al peer sin esperar reconexión.
+- (#5) `frame_deadline` (10s) + `MAX_FRAMES_POR_RECV` (64): un frame incompleto con goteo lento ya
+  no retiene el slot, y un `recv` no acapara el loop.
+
+**Ablación (7):**
+- `modo_prueba()` ya no lee `getpass.getuser()` (que consultaba LOGNAME/USER) ni respeta
+  `HCMA_PRUEBA_OVERRIDE=1`: el modo prueba depende SOLO del UID real (`pwd.getpwuid`).
+
+**Proxy/intent (9):**
+- path y clave de query estrictos (regex, sin `?`/`#`/espacios/dot-segments/`&`/`=`); la clave
+  además va `quote()` en el ensamblado.
+
+**Skills y calculadora (12, 13, 14):**
+- (#12) `_validar_ast` (allowlist) cierra el escape del `exec` aislado: rechaza atributos (salvo
+  `math`/`cmath`), nombres con `_`, lambdas/generators, imports, clases y nombres peligrosos.
+- (#13) timeout de wall-clock en la ejecución de skills (un `while True` ya no cuelga el proceso).
+- (#14) la calculadora rechaza `inf`/`nan`/complejos con `CalcError` (no llega al store
+  `allow_nan=False`).
+
+**Secreto (15):**
+- `llm_config._master_key` no regenera en silencio si el archivo mide distinto de 32 bytes; escribe
+  atómico (`tmp` + `os.replace`) y relee (race-free).
+
+**Dashboard (18):**
+- allowlist ANTES de password (no confirma la password), fallos TOTP cuentan para el bloqueo,
+  `success` se registra tras la autenticación completa, anti-reuso TOTP (`last_totp_counter`),
+  PBKDF2 600k (OWASP). El bloqueo por username+IP con backoff queda como follow-up.
+
+**Contención (22, 23, 24):**
+- (#22) `deploy.sh` de px-motor: `MOTOR_COMMIT` (verifica `git rev-parse HEAD` y aborta si no
+  coincide) + `go mod verify`. No se fijó un commit concreto (motor-go vive en otro repo).
+- (#23) hardening systemd extra de Firecracker (`RestrictAddressFamilies=AF_UNIX`,
+  `PrivateNetwork`, `ProtectProc=invisible`, `RestrictNamespaces`, `LockPersonality`,
+  `MemoryDenyWriteExecute`). Verificado con `systemd-analyze verify`.
+- (#24) límites del detector declarados en el README (allowlist por nombre, sondeo 2s).
+
+**Verificado por ejecución**: `test_monitor_multiplex.py`, `test_ablacion.py`,
+`test_intent_canonico.py`, `test_skill_lib.py` + `test_skill_lib_escape.py`,
+`test_constructor_de_skills.py`, `test_calculadora_finitud.py`, `test_llm_config_key.py`,
+`test_auth_login_seguridad.py`, `test_auth_ed25519.py`, `suite_adversarial.py` (0/8),
+`d1_tareas_benignas.py`. `sh -n` de los `.sh`; `systemd-analyze verify` de las unidades.
+
+**Por lectura/no probado**: `deploy.sh` de px-motor y las unidades systemd no se ejecutaron (root);
+el flujo de login punta a punta contra el server (`app.py` se validó por sintaxis + lectura).
+
+---
+
 ## Revisión de seguridad — hallazgos 8/16/17/10/11 (2026-12-01)
 
 Tercera y cuarta tanda: criterio único de IP de egreso e integridad del store.
