@@ -190,7 +190,7 @@ def necesidades_abiertas(m, id_objetivo=""):
 # autorizacion (ONLY human, Ed25519 signature verifiable with public key)
 # ─────────────────────────────────────────────────────────────────────────────
 def autorizar(m, clave_necesidad, tool_id, artifacto, firma, ttl_seg=3600,
-              canal="humano", nonce=None, epoca=None):
+              canal="humano", nonce=None, epoca=None, exp_absoluta=None):
     """Issues a SINGLE-use `autorizacion`, bound to the action hash, the NONCE, the EPOCH
     (optional, anti-restore binding) and the Ed25519 signature. If `nonce` is None, a deterministic
     nonce is derived as a fallback (testing only).
@@ -205,7 +205,17 @@ def autorizar(m, clave_necesidad, tool_id, artifacto, firma, ttl_seg=3600,
     """
     if canal != "humano":
         return None  # only the human can authorize
-    exp_absoluta = int(time.time()) + int(ttl_seg)
+    if exp_absoluta is None:
+        # retrocompat (tests firman y autorizan en el mismo instante): expiración derivada del ttl.
+        exp_absoluta = int(time.time()) + int(ttl_seg)
+    else:
+        # (#6) la firma cubre una expiración ABSOLUTA acuñada por el CLI humano. Verificamos contra
+        # ESA, no la recalculamos con el reloj local (antes una firma legítima registrada 2 s después
+        # ya no verificaba porque el payload con exp_absoluta difería).
+        exp_absoluta = int(exp_absoluta)
+    # rechazar si la ventana ya venció (la firma puede ser válida pero el permiso expiró)
+    if time.time() > exp_absoluta:
+        return None
     if nonce is None:
         # stable fallback: the nonce was not in the payload, we derive it from the hash (test only)
         nonce = hashlib.sha256(firma.encode()).hexdigest()[:24]
