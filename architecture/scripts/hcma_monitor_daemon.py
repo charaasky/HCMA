@@ -262,7 +262,7 @@ def _crear_socket_agente():
     """Creates the AGENT sockets. Returns a LIST of (socket, path).
 
     - ALWAYS creates the regular socket (/run/hcma/monitor.sock): used by the runsc launcher
-      (gVisor) and the HOST watchers (observador_kernel for the gVisor log, and the auditd watcher
+      (gVisor) and the HOST watchers (kernel_observer for the gVisor log, and the auditd watcher
       for the out-of-band signal).
     - If HCMA_VSOCK_UDS is set, it ALSO creates the virtio-vsock UDS: Firecracker connects here
       when the guest uses vsock (CID 2). The monitor owns the listener in both (fail-closed)."""
