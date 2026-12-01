@@ -1405,6 +1405,9 @@ class Handler(BaseHTTPRequestHandler):
     def handle(self):
         try:
             super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            # cliente cerró la conexión (reinicio/navegación/refresco): benigno, NO se registra
+            raise
         except Exception as e:
             observabilidad.registrar_error(
                 "dashboard", e, f"{getattr(self, 'command', '?')} {self.path}", ERROR_LEDGER)
