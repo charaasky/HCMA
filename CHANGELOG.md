@@ -5,6 +5,26 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 `main` (remote `github.com-hmca:charaasky/HMCA`).
 
 ---
+---
+
+## M0 (dictamen Fable 5.2): cierre de 3 huecos del store para ingesta MCP — 2026-12-01
+
+Prerequisito de la ingesta MCP como `unverified`: sin esto, un hecho MCP 0/0 contaminaba el recall
+como "claim del usuario". Corrección (no política), con tests adversariales.
+
+- **Corrección** `sqlite_memory.py` — trigger `fuente LIKE 'mcp:%'` (defense in depth): un dato MCP
+  jamás puede ser `verified`/`authority` (ni por INSERT ni por UPDATE directo).
+- **Corrección** `sqlite_memory.py` — rama `fuente mcp:*` en `write()`: idempotente por contenido
+  (re-ingesta igual = 0 filas; distinta = versión nueva + previa stale), tier `observed`, nunca pisa
+  un verified.
+- **Corrección** `sqlite_memory.py` — `buscar_claimed` con allowlist `fuente LIKE 'chat:%'` (antes
+  denylist de keys `resp:%`/`chunk:%`): un hecho MCP 0/0 ya no aparece como claim del usuario.
+- **Test** `test_mcp_ingest_store.py` — trigger INSERT/UPDATE, observed forzado, idempotencia +
+  versionado, exclusión de `buscar_claimed`, rechazo de `promover_claim`.
+
+Nota: `test_sqlite_memory.py` (rama inglesa) ya fallaba antes por `fuente="calculadora"` vs
+`FUENTE_CONFIABLE={"calculator",...}` (migración ES→EN incompleta); no es regresión de este cambio.
+
 
 ## Egreso MCP gobernado (daemon aparte) + corrección del proxy — 2026-12-01
 
