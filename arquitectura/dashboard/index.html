@@ -3651,7 +3651,7 @@ async function loadServicios(){
         + '<div style="display:flex;gap:6px">'+btns+'</div>'
         + '</div>' + journal;
     }).join('');
-    $('servicios_hint').textContent = r.journal_legible ? '' : 'journal del sistema no legible para este proceso: se muestra código de salida, no el traceback.';
+    $('servicios_hint').textContent = (r.journal_legible || r.journal_helper) ? '' : 'journal del sistema no legible (falta grupo adm/systemd-journal y helper hcma-ctl).';
   } catch(e){ $('servicios_wrap').innerHTML = '<span class="muted">no disponible</span>'; }
 }
 
@@ -3659,9 +3659,10 @@ async function accionServicio(servicio, accion){
   if(!confirm('¿'+accion+' '+servicio+'?')) return;
   try {
     const r = await fetch('/api/servicio/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({servicio, accion})}).then(x=>x.json());
-    if(r.ok){ toast(servicio+': '+(r.detalle||'ok')); setTimeout(loadServicios, 800); }
-    else toast(servicio+': '+(r.error||'error'));
-  } catch(e){ toast('error al controlar '+servicio); }
+    if(r.ok){ toast(servicio+': '+(r.detalle||'ok')); }
+    else { toast('✖ '+servicio+': '+(r.error||'error')); }
+    setTimeout(loadServicios, 700); // refresca en éxito Y fallo: el journal muestra el porqué
+  } catch(e){ toast('error al controlar '+servicio); setTimeout(loadServicios, 700); }
 }
 
 async function loadVmConfig(){

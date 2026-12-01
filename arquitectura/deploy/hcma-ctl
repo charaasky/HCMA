@@ -35,6 +35,8 @@ SERVICIOS = {
     "hcma-monitor", "hcma-proxy", "hcma-firecracker",
     "hcma-px-motor", "hcma-audit-watcher",
 }
+# El journal también se puede leer del dashboard (read-only); NO se puede restart/stop.
+SERVICIOS_JOURNAL = SERVICIOS | {"hcma-dashboard"}
 ACCIONES = {"restart", "start", "stop"}
 
 MIB = 1024 * 1024
@@ -70,6 +72,23 @@ def cmd_servicio(accion, servicio):
         sys.stderr.write((r.stderr or r.stdout or f"exit {r.returncode}").strip())
         sys.exit(r.returncode)
     print("ok")
+
+
+def cmd_journal(servicio):
+    """Devuelve el tail del journal de un servicio (por qué falló/está muerto).
+
+    Corre como root (vía sudo NOPASSWD), así que puede leer el journal del sistema aunque el
+    dashboard no esté en el grupo adm/systemd-journal. Allowlist: mismo SERVICIOS que controla.
+    """
+    if servicio not in SERVICIOS_JOURNAL:
+        _fail(f"servicio no permitido: {servicio}")
+    r = subprocess.run(["journalctl", "-u", servicio + ".service", "-n", "40",
+                        "--no-pager", "-o", "short"],
+                       capture_output=True, text=True, timeout=10)
+    if r.returncode != 0:
+        sys.stderr.write((r.stderr or r.stdout or f"exit {r.returncode}").strip())
+        sys.exit(r.returncode)
+    sys.stdout.write(r.stdout)
 
 
 def _leer_config():
@@ -177,12 +196,16 @@ def _rollback(backup, motivo):
 def main():
     argv = sys.argv[1:]
     if not argv:
-        _fail("uso: hcma-ctl <restart|start|stop> <servicio> | vm-get | vm-set <vcpu> <mem_mib> <smt>")
+        _fail("uso: hcma-ctl <restart|start|stop> <servicio> | journal <servicio> | vm-get | vm-set <vcpu> <mem_mib> <smt>")
     cmd = argv[0]
     if cmd in ACCIONES:
         if len(argv) != 2:
             _fail("uso: hcma-ctl <restart|start|stop> <servicio>")
         cmd_servicio(cmd, argv[1])
+    elif cmd == "journal":
+        if len(argv) != 2:
+            _fail("uso: hcma-ctl journal <servicio>")
+        cmd_journal(argv[1])
     elif cmd == "vm-get":
         cmd_vm_get()
     elif cmd == "vm-set":

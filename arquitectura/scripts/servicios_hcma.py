@@ -30,6 +30,7 @@ Dos responsabilidades separadas y con privilegios distintos:
 """
 import os
 import subprocess
+import sys
 import threading
 import time
 
@@ -142,20 +143,31 @@ def _puede_leer_journal():
         return False
 
 
-def _journal_errores(svc, limit=20):
-    """Últimas líneas de error del journal de un servicio, o [] si no se puede leer."""
-    if not _puede_leer_journal():
-        return []
-    try:
-        r = subprocess.run(
-            ["journalctl", "-u", svc, "-p", "err", "-n", str(limit),
-             "--no-pager", "-o", "short"],
-            capture_output=True, text=True, timeout=5)
-    except Exception:
-        return []
-    if r.returncode != 0:
-        return []
-    return [l for l in r.stdout.splitlines() if l.strip()]
+def _journal_tail(svc, limit=40):
+    """Últimas líneas del journal de un servicio (por qué falló/está muerto).
+
+    Intenta leer directo (si el proceso está en adm/systemd-journal); si no, por el helper
+    privilegiado hcma-ctl (sudo NOPASSWD + allowlist). [] si ninguna vía está disponible.
+    """
+    if _puede_leer_journal():
+        try:
+            r = subprocess.run(
+                ["journalctl", "-u", svc, "-n", str(limit), "--no-pager", "-o", "short"],
+                capture_output=True, text=True, timeout=5)
+            if r.returncode == 0:
+                return [l for l in r.stdout.splitlines() if l.strip()]
+        except Exception:
+            pass
+    helper = "/usr/local/sbin/hcma-ctl"
+    if os.path.exists(helper):
+        try:
+            r = subprocess.run(["sudo", "-n", helper, "journal", svc],
+                               capture_output=True, text=True, timeout=10)
+            if r.returncode == 0:
+                return [l for l in r.stdout.splitlines() if l.strip()]
+        except Exception:
+            pass
+    return []
 
 
 def _parse_active_since(ts):
@@ -189,7 +201,7 @@ def estado_servicios():
         sano = active and result == "success" and restarts == 0
         journal = []
         if not sano:
-            journal = _journal_errores(svc)
+            journal = _journal_tail(svc)
         servicios.append({
             "servicio": svc,
             "active": active,
@@ -207,7 +219,8 @@ def estado_servicios():
             "unit_state": s.get("UnitFileState") or s.get("LoadState"),
             "journal": journal,
         })
-    return {"servicios": servicios, "journal_legible": journal_legible}
+    return {"servicios": servicios, "journal_legible": journal_legible,
+            "journal_helper": os.path.exists("/usr/local/sbin/hcma-ctl")}
 
 
 def accion_servicio(servicio, accion):
@@ -235,5 +248,8 @@ def accion_servicio(servicio, accion):
         return {"ok": False, "error": f"no se pudo ejecutar sudo: {e}"}
     if r.returncode != 0:
         msg = (r.stderr or r.stdout or f"exit {r.returncode}").strip()[:500]
+        print(f"[servicio] {accion} {servicio} FALLÓ: {msg}", file=sys.stderr, flush=True)
         return {"ok": False, "error": msg}
-    return {"ok": True, "detalle": (r.stdout or "ok").strip()[:500]}
+    detalle = (r.stdout or "ok").strip()[:500]
+    print(f"[servicio] {accion} {servicio} ok", file=sys.stderr, flush=True)
+    return {"ok": True, "detalle": detalle}
