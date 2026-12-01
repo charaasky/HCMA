@@ -789,6 +789,28 @@ class HCMAMemoriaSQLite:
             c.execute("ROLLBACK")
             raise
 
+    def marcar_stale_fuente(self, fuente, exact=False, session_id=None):
+        """Cascada de revocación (Fable M3): marca stale=1 todas las filas VIGENTES cuyo `fuente`
+        empiece por `fuente` (o sea exacto si exact=True). Lo usa revocar_server/tool de MCP para
+        sacar de la recuperación todo lo ingerido de un canal revocado. Queda en audit, no se borra.
+
+        Devuelve el nº de filas retiradas."""
+        c = self.conn
+        esc = fuente.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            if exact:
+                n = c.execute("UPDATE facts SET stale=1 WHERE fuente=? AND stale=0", (fuente,)).rowcount
+            else:
+                n = c.execute("UPDATE facts SET stale=1 WHERE fuente LIKE ? ESCAPE '\\' AND stale=0",
+                              (esc + "%",)).rowcount
+            c.execute("COMMIT")
+            self._anclar()
+            return n
+        except Exception:
+            c.execute("ROLLBACK")
+            raise
+
     def migrar_chat_verified_a_claimed(self, session_id="migracion_a2"):
         """Migración A2: degrada hechos que el chat VIEJO escribió como verified a claimed.
 

@@ -7,6 +7,20 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## M3 (dictamen Fable 5.2): ingestor — proyección + dos capas + revocación — 2026-12-01
+
+- **Política (feature)** `mcp_ingestor.py` — proyección `{campo_lista, id_campo, campos}` (allowlist),
+  dos capas: snapshot `mcp_obs:<server>:<tool>:<args_hash>` + registro `mcp:<server>:<tool>:<record_id>`
+  (derived_from=snapshot). Tipos permitidos (número finito / bool / string corto NFC); rechaza texto
+  libre largo, nested, None, NaN/inf; record_id = `id_campo` validado o `sha256(registro)`.
+- **Política (feature)** `mcp_egress_daemon.py` — `ingest` devuelve el contenido (`result`) en el body.
+- **Política (feature)** `monitor_facade.py` — `ingestar_mcp` proyecta y escribe al store (observado).
+- **Corrección** `sqlite_memory.py` — `marcar_stale_fuente` (cascada de revocación: revocar
+  server/tool marca stale todo lo ingerido). `mcp_catalog.revocar_*` la invoca.
+- **Test** `test_mcp_ingestor.py` + `test_ingesta_mcp.py` (escritura al store).
+
+---
+
 ## M2 (dictamen Fable 5.2): ingesta MCP con manifiesto firmado + presupuesto — 2026-12-01
 
 - **Política (feature)** `mcp_egress_daemon.py` — op `ingest` (batch): valida cada receta contra el
