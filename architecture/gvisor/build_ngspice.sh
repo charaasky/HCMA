@@ -1,43 +1,43 @@
 #!/bin/sh
-# build_ngspice.sh — recompila ngspice SIN GUI/X/audio/readline (dictamen de Fable, opción B).
+# build_ngspice.sh — rebuilds ngspice WITHOUT GUI/X/audio/readline (Fable ruling, option B).
 #
-# Produce un binario mínimo para modo batch (-b), con superficie de dependencias reducida a
-# libm/libstdc++/libgcc/libc (vs ~30 libs X11/audio/readline del binario con GUI).
+# Produces a minimal batch-mode binary (-b), with dependencies limited to
+# libm/libstdc++/libgcc/libc (vs ~30 X11/audio/readline libraries of the GUI binary).
 #
-# Dictamen de Fable (fable_gvisor_positiva_fable.md): "B es la correcta. ngspice compila en
-# minutos. La toolchain vive en una etapa de build y nunca entra a la imagen de runtime.
-# Fijá el tarball por hash."
+# Fable ruling (fable_gvisor_positiva_fable.md): "B is correct. ngspice builds in
+# minutes. The toolchain stays in a build stage and never enters the runtime image.
+# Pin the tarball by hash."
 #
-# Uso:
-#   sh build_ngspice.sh          # descarga, compila e instala en ./artifacts/ngspice
+# Usage:
+#   sh build_ngspice.sh          # downloads, builds and installs in ./artifacts/ngspice
 #
-# Resultado: ./artifacts/ngspice/usr/bin/ngspice  (binario mínimo, no versionado en git)
+# Result: ./artifacts/ngspice/usr/bin/ngspice  (minimal binary, not tracked by git)
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 OUT="$HERE/artifacts/ngspice"
 VERSION="47"
 TARBALL="ngspice-${VERSION}.tar.gz"
-# Hash fijado (sha256) del tarball oficial ngspice-47 de SourceForge. Verificado el 2026-11-15.
+# Pinned SHA-256 of the official ngspice-47 SourceForge tarball. Verified on 2026-11-15.
 HASH="894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f"
 URL="https://sourceforge.net/projects/ngspice/files/ng-spice-rework/${VERSION}/${TARBALL}/download"
 WORK="/tmp/ngspice-build"
 
-echo "==> Preparando directorio de trabajo $WORK ..."
+echo "==> Preparing working directory $WORK ..."
 rm -rf "$WORK"
 mkdir -p "$WORK"
 
-echo "==> Descargando $TARBALL ..."
+echo "==> Downloading $TARBALL ..."
 wget -q "$URL" -O "$WORK/$TARBALL"
 
-echo "==> Verificando hash sha256 ..."
+echo "==> Checking SHA-256 hash ..."
 echo "$HASH  $WORK/$TARBALL" | sha256sum -c -
 
-echo "==> Extrayendo ..."
+echo "==> Extracting ..."
 tar xzf "$WORK/$TARBALL" -C "$WORK"
 SRC="$WORK/ngspice-${VERSION}"
 
-echo "==> Configurando (sin X, sin readline, sin openmp, KLU activo) ..."
+echo "==> Configuring (without X, readline or openmp; KLU enabled) ..."
 cd "$SRC"
 ./configure \
   --without-x \
@@ -45,19 +45,19 @@ cd "$SRC"
   --disable-openmp \
   --prefix="$OUT" 2>&1 | tail -3
 
-echo "==> Compilando con $([ -n "${NPROC:-}" ] && echo "$NPROC" || nproc) núcleos ..."
+echo "==> Building with $([ -n "${NPROC:-}" ] && echo "$NPROC" || nproc) cores ..."
 make -j"$([ -n "${NPROC:-}" ] && echo "$NPROC" || nproc)" 2>&1 | tail -3
 
-echo "==> Instalando en $OUT ..."
+echo "==> Installing in $OUT ..."
 make install-strip 2>&1 | tail -3
 
-echo "==> Verificando dependencias del binario final (deben ser solo libm/libstdc++/libgcc/libc):"
+echo "==> Checking final binary dependencies (should only be libm/libstdc++/libgcc/libc):"
 ldd "$OUT/bin/ngspice" 2>&1 | grep -iE 'X11|Xaw|sndfile|readline|FLAC|vorbis|mpg123|fontconfig|freetype' \
-  && echo "  ⚠️  HAY dependencias de GUI/audio inesperadas" \
-  || echo "  ✅ sin dependencias de GUI/audio (mínimo correcto)"
+  && echo "  ⚠️  Unexpected GUI/audio dependencies found" \
+  || echo "  ✅ no GUI/audio dependencies (minimal build)"
 
-echo "==> Smoke test (análisis .op):"
+echo "==> Smoke test (.op analysis):"
 printf 'RC test\nV1 n1 0 DC 1\nR1 n1 n2 1000\nC1 n2 0 1u\n.op\n.end\n' > /tmp/ngspice_smoke.cir
 "$OUT/bin/ngspice" -b /tmp/ngspice_smoke.cir 2>&1 | grep -iE 'done|error' | tail -2
 
-echo "==> ngspice mínimo listo en $OUT"
+echo "==> minimal ngspice ready in $OUT"

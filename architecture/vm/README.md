@@ -17,7 +17,7 @@ The script installs only the missing QEMU pieces (`qemu-system-x86 qemu-utils cl
 
 ```bash
 cd architecture/vm
-sh run_vm_test.sh
+bash hcma-vm-test.sh
 ```
 
 What it does:
@@ -26,7 +26,7 @@ What it does:
 2. Downloads the Ubuntu 24.04 cloud image (only the first time).
 3. Generates a cloud-init seed with the `ubuntu` user + your SSH key.
 4. Boots the VM with `-cpu host` (nested virt) and SSH forwarding to port `2222`.
-5. Waits for the VM to come up, copies `provision.sh` and runs it.
+5. Waits for the VM to come up, copies `hcma-vm-provision.sh` and runs it.
 6. Prints the result.
 
 ## Manual check
@@ -38,7 +38,7 @@ If you prefer to control the process:
 ssh -p 2222 ubuntu@localhost
 
 # run the install
-bash /tmp/provision.sh        # (or copy provision.sh again)
+bash /tmp/hcma-vm-provision.sh        # (or copy hcma-vm-provision.sh again)
 
 # follow the log
 tail -f /var/log/hcma-install.log
@@ -47,7 +47,7 @@ tail -f /var/log/hcma-install.log
 ## Shut down the VM
 
 ```bash
-sh teardown.sh
+sh hcma-vm-teardown.sh
 ```
 
 Stops the test qemu and removes `.vm/` (image + seed), freeing disk. HCMA uninstall (inside the VM or

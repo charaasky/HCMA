@@ -1,15 +1,15 @@
 #!/bin/sh
-# prueba_kicad.sh — verifica kicad-cli exporta esquemático a PDF dentro del sandbox.
+# hcma-test-kicad.sh — checks kicad-cli schematic PDF export inside the sandbox.
 
-echo "=== kicad-cli en sandbox ==="
+echo "=== kicad-cli in sandbox ==="
 kicad-cli version 2>&1 | head -2
 
-# workdir en /tmp (tmpfs escribible)
+# working directory in /tmp (writable tmpfs)
 WORK=/tmp/kicad_test
 mkdir -p "$WORK"
 cd "$WORK"
 
-# esquemático .kicad_sch mínimo (un resistor genérico, autocontenido)
+# minimal .kicad_sch schematic (one generic resistor, self-contained)
 cat > esq.kicad_sch <<'EOF'
 (kicad_sch (version 20240108) (generator eeschema)
   (paper "A4")
@@ -30,13 +30,13 @@ cat > esq.kicad_sch <<'EOF'
     (property "Value" "1k" (at 0 7.62 0) (effects (font (size 1.27 1.27))))))
 EOF
 
-echo "=== exportar a PDF ==="
+echo "=== export to PDF ==="
 kicad-cli sch export pdf -o esq.pdf esq.kicad_sch 2>&1 | head -10
 RC=$?
 if [ -f esq.pdf ]; then
-  echo "CHECK_POS_kicad_ok (PDF generado: $(ls -la esq.pdf | awk '{print $5}') bytes)"
+  echo "CHECK_POS_kicad_ok (PDF generated: $(ls -la esq.pdf | awk '{print $5}') bytes)"
 else
-  echo "CHECK_POS_kicad_fail (no se generó PDF, rc=$RC)"
+  echo "CHECK_POS_kicad_fail (PDF not generated, rc=$RC)"
 fi
 
 echo "KICAD_DONE"

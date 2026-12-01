@@ -1,19 +1,19 @@
-# hcma-lean-sandbox.service — Unidad systemd que corre el VERIFICADOR FORMAL (Lean) en gVisor.
+# hcma-lean-sandbox.service — systemd unit that runs the FORMAL VERIFIER (Lean) in gVisor.
 #
-# Dictamen Fable 5.2 (fable_lean_fable.md) + hallazgo de cgroups (IMPLEMENTACION_gvisor_sandbox.md):
-# gVisor NO aplica linux.resources.memory/pids.limit (solo accounting). Por eso el límite de
-# memoria REAL va acá como límite nativo de systemd (cgroup) sobre todo el sandbox:
-#   MemoryMax  (anti globo de memoria)  = 2G  (core-only + LEAN_NUM_THREADS=1)
+# Fable 5.2 ruling (fable_lean_fable.md) + cgroup finding (IMPLEMENTACION_gvisor_sandbox.md):
+# gVisor does NOT enforce linux.resources.memory/pids.limit (accounting only). Therefore the
+# REAL memory limit is a native systemd (cgroup) limit over the entire sandbox:
+#   MemoryMax  (against memory balloons)  = 2G  (core-only + LEAN_NUM_THREADS=1)
 #   MemoryHigh = 1.5G
-#   CPUQuota   (anti quema de CPU)       = 200% (2 núcleos)
+#   CPUQuota   (against CPU exhaustion)       = 200% (2 cores)
 #   TasksMax   (anti fork bomb)          = 64
 #
-# El bundle y los args son FIJOS (no parametrizables). El archivo candidato se escribe en
-# /var/lib/hcma-lean/work (bind-mount a /work en config.json) antes de arrancar la unidad.
-# El proceso adentro corre como UID 101 (hcma-agent), definido en config.json.
+# The bundle and arguments are FIXED (not configurable). The candidate file is written to
+# /var/lib/hcma-lean/work (bind-mounted to /work in config.json) before starting the unit.
+# The process inside runs as UID 101 (hcma-agent), defined in config.json.
 #
-# El monitor solo puede arrancar/parar esta unidad (y escribir el candidato en el work dir),
-# nunca inyectar args.
+# The monitor can only start/stop this unit (and write the candidate in the work directory),
+# never inject arguments.
 
 [Unit]
 Description=HCMA Lean formal verifier sandbox (gVisor/runsc)
@@ -23,19 +23,19 @@ Documentation=file://__HCMA_REPO__/architecture/PENDIENTE_lean_cgroup_lean4check
 Type=oneshot
 RemainAfterExit=no
 
-# Bundle y args FIJOS. El candidato vive en /var/lib/hcma-lean/work/Candidato.lean (bind-mount).
+# FIXED bundle and arguments. The candidate is /var/lib/hcma-lean/work/Candidato.lean (bind mount).
 ExecStart=/usr/bin/runsc --network=none run --bundle=__HCMA_REPO__/architecture/gvisor/bundle-lean hcma-lean-sandbox
 
-# Límites de recursos nativos (cgroup) — cierran el hueco de cgroups de gVisor.
+# Native resource limits (cgroup) close the gVisor cgroup gap.
 MemoryMax=2G
 MemoryHigh=1536M
 CPUQuota=200%
 TasksMax=64
 
-# Nunca reiniciar automáticamente.
+# Never restart automatically.
 Restart=no
 
-# El home del humano y la clave del firmante no deben ser visibles para el wrapper.
+# The human home and signer key must not be visible to the wrapper.
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes

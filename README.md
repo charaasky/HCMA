@@ -261,8 +261,8 @@ QEMU/cloud-init harness in [`architecture/vm/`](architecture/vm/README.md):
 
 ```bash
 cd architecture/vm
-sh run_vm_test.sh   # boots Ubuntu 24.04, clones the repo, runs the installer, verifies health
-sh teardown.sh      # (optional) removes the VM image and frees disk
+bash hcma-vm-test.sh   # boots Ubuntu 24.04, clones the repo, runs the installer, verifies health
+sh hcma-vm-teardown.sh      # (optional) removes the VM image and frees disk
 ```
 
 Requires KVM on the host (with nested virt enabled for Firecracker).

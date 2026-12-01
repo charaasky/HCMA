@@ -1,6 +1,6 @@
 #!/bin/sh
-# teardown.sh — stops the installation test VM and deletes its image/seed (.vm/).
-# Runs on the HOST (where run_vm_test.sh was executed).
+# hcma-vm-teardown.sh — stops the installation test VM and deletes its image/seed (.vm/).
+# Runs on the HOST (where hcma-vm-test.sh was executed).
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

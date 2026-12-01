@@ -12,6 +12,14 @@ the previous filenames; they are not retained as wrappers.
 The core setup and health-check scripts are now `architecture/setup/hcma-setup.sh`
 and `architecture/setup/hcma-health-check.sh`. Update external commands and
 automation that invoke their former filenames as well.
+The VM harness entry points are `architecture/vm/hcma-vm-test.sh`,
+`hcma-vm-provision.sh`, and `hcma-vm-teardown.sh`; update external invocations.
+The gVisor test scripts use `hcma-test-*` names and the agent rootfs builder is
+`build_rootfs_agent.sh`; update any external commands or guest image build
+steps that invoke the former names.
+The dashboard semantic-index module is `skill_index.py` and the router
+calibration script is `calibrate_router.py`. Update external imports and
+automation that refer to their former names; no legacy module is provided.
 The health-check script now prints its human-readable status in English; its
 exit status remains 0 for success and 1 for failures. Update any external
 automation that parsed the former Spanish text to use the exit status instead.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""indice_skills.py — semantic skill index (layer 3 of the router, Fable 5.2 opinion).
+"""skill_index.py — semantic skill index (layer 3 of the router, Fable 5.2 opinion).
 
 Uses REAL EMBEDDINGS (sentence-transformers) when the model is available; otherwise degrades to
 sparse TF-IDF (stdlib). The interface is unified:

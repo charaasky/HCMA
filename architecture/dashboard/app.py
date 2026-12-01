@@ -67,8 +67,8 @@ LLM_CACHE_DIR = os.environ.get("HCMA_DASH_LLM_CACHE_DIR", os.path.join(SCRIPTS, 
 INDEX = os.path.join(HERE, "index.html")
 ERROR_LEDGER = os.environ.get("HCMA_DASH_ERROR_LEDGER", os.path.join(HERE, "errores.log"))
 EGRESS_LOG = os.environ.get("HCMA_DASH_EGRESS_LOG", os.path.join(HERE, "egreso.log"))
-# Métricas/trazas del egreso del gateway LLM: ring + JSONL persistido; los errores van además al
-# ledger común (aparecen en "Errores recientes" con su trace_id).
+# LLM gateway egress metrics/traces: ring + persisted JSONL; errors also go to the
+# shared ledger (shown in recent errors with their trace_id).
 egress_metrics.configure(log=EGRESS_LOG, error_ledger=ERROR_LEDGER)
 
 COOKIE_NAME = "hcma_session"
@@ -375,8 +375,8 @@ def _egreso(window_s):
     daemon = _ttl("egreso_ping", 5.0, lambda: llm_egress_client.ping())
     snap["modo"] = modo
     snap["daemon"] = daemon
-    # 'direct' es una excepción explícita (root-owned): se señala siempre. 'proxy' con el daemon
-    # caído también: el chat está fallando cerrado y hay que verlo sin buscar.
+    # 'direct' is an explicit root-owned exception and is always flagged. 'proxy' with the daemon
+    # down is also flagged: chat fails closed and this must be visible.
     snap["alerta"] = ("direct" if modo == "direct"
                       else ("daemon_caido" if not daemon.get("ok") else None))
     return snap
@@ -444,7 +444,7 @@ def _procesos_hcma():
     return _ttl("procesos_hcma", 5.0, _scan)
 
 
-# ── Colector de recursos en background (series temporales) ───────────────────
+# ── Background resource collector (time series) ───────────────────
 RECURSOS = deque(maxlen=86400)   # hasta 24h a 1s
 _CPU_PREV = None
 
@@ -1482,7 +1482,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             super().handle()
         except (BrokenPipeError, ConnectionResetError):
-            # cliente cerró la conexión (reinicio/navegación/refresco): benigno, NO se registra
+            # client closed the connection (restart/navigation/refresh): benign, NOT logged
             raise
         except Exception as e:
             observabilidad.registrar_error(
@@ -1570,7 +1570,7 @@ class Handler(BaseHTTPRequestHandler):
         password = body.get("password") or ""
         code = (body.get("code") or "").strip()
         ip = self.client_address[0]
-        # anti-brute-force: bloquear tras intentos fallidos excesivos (registrado en login_attempts)
+        # anti-brute-force: lock after excessive failed attempts (recorded in login_attempts)
         if auth.is_locked(username):
             return self._send(423, {"ok": False, "locked": True,
                                    "error": "cuenta bloqueada por intentos excesivos (1 día)."})
@@ -1588,7 +1588,7 @@ class Handler(BaseHTTPRequestHandler):
             token = auth.create_session(username)
             return self._send(200, {"ok": True, "user": _public_user(u)},
                               cookie=_cookie_header(token))
-        # primer login: forzar activación de 2FA
+        # first login: require 2FA activation
         secret = auth.ensure_totp_secret(username)
         if not code:
             return self._send(200, {"ok": False, "need_setup": True, "secret": secret,
@@ -1926,8 +1926,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "max_attempts": auth.MAX_LOGIN_ATTEMPTS,
                                     "lockout_seconds": auth.LOGIN_LOCKOUT_SECONDS})
         if path == "/api/overview":
-            # TTL cache: tel.overview/timeline + _memory_stats (re-hashea la cadena completa)
-            # son caros y se repiten cada poll del frontend. Cache 5s evita re-scanear 75k filas.
+            # TTL cache: tel.overview/timeline + _memory_stats (rehashes the entire chain)
+            # are expensive and repeat on every frontend poll. A 5s cache avoids rescanning 75k rows.
             return self._send(200, _ttl("overview", 30.0, lambda: {
                 "telemetry": tel.overview(),
                 "memory": _memory_stats(),

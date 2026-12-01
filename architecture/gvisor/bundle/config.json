@@ -9,7 +9,7 @@
     },
     "args": [
       "/bin/sh",
-      "/usr/local/bin/payload_hostil.sh"
+      "/usr/local/bin/hcma-containment-probe.sh"
     ],
     "env": [
       "PATH=/usr/bin:/bin",

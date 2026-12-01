@@ -65,7 +65,7 @@ install the packages by hand (names are in `distro.sh`).
 - **Cause**: hardware virtualization disabled in BIOS/UEFI, or (on a VM host) no *nested virt*.
 - **Solution**: enable VT-x/AMD-V in BIOS. To run Firecracker *inside* a VM, enable nested virt:
   ```bash
-  # QEMU host: -cpu host  (run_vm_test.sh already uses it)
+  # QEMU host: -cpu host  (hcma-vm-test.sh already uses it)
   # verify inside the VM: grep -m1 -oE 'vmx|svm' /proc/cpuinfo
   ```
 
