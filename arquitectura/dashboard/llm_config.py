@@ -337,4 +337,5 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--masked":
         print(json.dumps(masked(), indent=2, ensure_ascii=False))
     else:
-        print(json.dumps(load(), indent=2, ensure_ascii=False))
+        # Never print cleartext secrets from `load()`; default to redacted output.
+        print(json.dumps(masked(), indent=2, ensure_ascii=False))
