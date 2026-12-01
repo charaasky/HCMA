@@ -257,6 +257,20 @@ def _cookie_header(token):
 _TTL_CACHE = {}
 _TTL_LOCK = threading.Lock()
 _TTL_LOCKS = {}   # key -> threading.Lock (single-flight por key)
+# Scans full-table (verificación de cadena, timeline, SOC) son O(n) sobre ~91k filas; sha256/regex
+# liberan el GIL, así que si varios TTL vencen juntos corren en paralelo y saturan varios cores
+# (pico de CPU + cuelgue del dashboard). Un lock global los serializa (decorador _serial).
+_HEAVY_LOCK = threading.Lock()
+
+
+def _serial(fn):
+    """Serializa un scan full-table detrás de _HEAVY_LOCK (evita que N keys venzan y saturen cores)."""
+    def _wrapped(*a, **k):
+        with _HEAVY_LOCK:
+            return fn(*a, **k)
+    _wrapped.__name__ = getattr(fn, "__name__", "serial")
+    return _wrapped
+
 
 
 def _ttl(key, ttl, fn):
@@ -698,6 +712,7 @@ def _verify_chain(m):
             "chain_matches_meta": prev == stored_last}
 
 
+@_serial
 def _memory_stats():
     m = _memory()
     if m is None:
@@ -833,6 +848,7 @@ def _flags(f, prev):
     return flags
 
 
+@_serial
 def _memory_events():
     """TIMELINE: events (writes + rejections) joining facts_log with facts, with diff (prev→new) and
     anomaly flags. Causal order by `seq` (ts is wall clock)."""
@@ -986,6 +1002,7 @@ def _memory_documentos():
         m.close()
 
 
+@_serial
 def _memory_soc():
     """MEMORY SOC: scans all facts with the deterministic structural detector (soc_memoria). Returns
     the flagged ones + those with NO semantic coverage (multi-language), so a fact in another language
@@ -1967,7 +1984,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "facts": _memory_facts(q),
                                     "logs": _memory_logs()})
         if path == "/api/memory/events":
-            return self._send(200, _ttl("memory_events", 60.0, _memory_events))
+            return self._send(200, _ttl("memory_events", 120.0, _memory_events))
         if path == "/api/memory/key":
             qs = parse_qs(urlparse(self.path).query)
             return self._send(200, _memory_key_history(qs.get("key", [""])[0]))
@@ -1984,7 +2001,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/memory/documentos":
             return self._send(200, _ttl("memory_documentos", 30.0, _memory_documentos))
         if path == "/api/memory/soc":
-            return self._send(200, _ttl("memory_soc", 60.0, _memory_soc))
+            return self._send(200, _ttl("memory_soc", 300.0, _memory_soc))
         if path == "/api/memory/revocaciones":
             return self._send(200, _revocaciones_pendientes())
         if path == "/api/memory/integrity":
