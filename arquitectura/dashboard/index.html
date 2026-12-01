@@ -185,6 +185,30 @@
   </div>
 
   <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
+    <h2>Egreso LLM (gateway → proxy)</h2>
+    <div id="egreso_alerta"></div>
+    <div id="egreso_estado" class="muted" style="font-size:12px;margin-bottom:8px">cargando…</div>
+    <div style="display:flex;gap:8px;margin:6px 0 10px;align-items:center;flex-wrap:wrap">
+      <button onclick="setEgresoVentana(300)">5 min</button>
+      <button onclick="setEgresoVentana(3600)">1 h</button>
+      <button onclick="setEgresoVentana(86400)">24 h</button>
+      <span id="egreso_ventana_lbl" class="muted" style="font-size:11px"></span>
+    </div>
+    <div class="grid cards" id="egreso_cards"></div>
+    <div style="height:190px;margin-top:10px"><canvas id="c_egreso"></canvas></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:12px">
+      <div><div class="muted" style="font-size:11px;text-transform:uppercase;margin-bottom:4px">Errores por etapa</div><div id="egreso_etapas"></div></div>
+      <div><div class="muted" style="font-size:11px;text-transform:uppercase;margin-bottom:4px">Por destino / modelo</div><div id="egreso_destinos"></div></div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;margin:14px 0 6px;flex-wrap:wrap">
+      <span class="muted" style="font-size:11px;text-transform:uppercase">Últimas llamadas</span>
+      <input type="text" id="egreso_q" placeholder="filtrar: trace, host, modelo, error…" style="width:260px" oninput="renderEgresoUltimas()">
+      <label class="muted" style="font-size:12px"><input type="checkbox" id="egreso_solo_err" onchange="renderEgresoUltimas()"> solo errores</label>
+    </div>
+    <div id="egreso_ultimas" style="overflow:auto"></div>
+  </div>
+
+  <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
     <h2>Servicios HCMA</h2>
     <div id="servicios_wrap"><span class="muted">cargando…</span></div>
     <div id="servicios_hint" class="muted" style="margin-top:6px;font-size:11px"></div>
@@ -2649,7 +2673,7 @@ function line(id, labels, data, color){
 }
 function multiLine(id, labels, series){
   const el=$(id); if(!el) return;
-  const col = {mem:'#4c8dff', swap:'#e5534b', load:'#e0a83c', cpu:'#2fbf71'};
+  const col = {mem:'#4c8dff', swap:'#e5534b', load:'#e0a83c', cpu:'#2fbf71', llamadas:'#4c8dff', errores:'#e5534b'};
   const datasets = Object.keys(series).map(k => ({
     label:k, data:series[k], borderColor:col[k], backgroundColor:col[k]+'22',
     fill:false, tension:.25, pointRadius:0
@@ -3602,6 +3626,80 @@ async function loadSistema(){
     });
   } catch(e){}
   finally { SIS_BUSY = false; }
+}
+
+let EGR_VENTANA = 3600, EGR_DATA = null, EGR_BUSY = false;
+function setEgresoVentana(v){ EGR_VENTANA = v; loadEgreso(); }
+function egrBytes(n){ n = n||0; if(n<1024) return n+' B'; if(n<1048576) return (n/1024).toFixed(1)+' KB'; return (n/1048576).toFixed(1)+' MB'; }
+function egrMs(n){ return n==null ? '—' : (n>=1000 ? (n/1000).toFixed(2)+' s' : Math.round(n)+' ms'); }
+
+async function loadEgreso(){
+  if(EGR_BUSY) return;
+  EGR_BUSY = true;
+  try {
+    const r = await fetch('/api/egreso?ventana='+EGR_VENTANA).then(x=>x.json());
+    EGR_DATA = r;
+    const dm = r.daemon || {};
+    // alertas: 'direct' (bypass explícito) o daemon caído (el chat falla cerrado)
+    let alerta = '';
+    if(r.alerta === 'direct'){
+      alerta = '<div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px">MODO DIRECT: el gateway sale a internet SIN pasar por hcma-llm-egress (HCMA_LLM_EGRESS_MODE=direct en /etc/hcma/dash.env). Cada llamada queda marcada via=direct.</div>';
+    } else if(r.alerta === 'daemon_caido'){
+      alerta = '<div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px">hcma-llm-egress INALCANZABLE: el chat LLM falla cerrado (503, etapa proxy_down). '+esc(dm.error||'')+' — ver «Servicios HCMA» y su journal.</div>';
+    }
+    $('egreso_alerta').innerHTML = alerta;
+    $('egreso_estado').innerHTML =
+      'modo <span class="badge '+(r.modo==='proxy'?'b-ok':'b-bad')+'">'+esc(r.modo)+'</span> · daemon ' +
+      (dm.ok ? '<span class="badge b-ok">activo v'+esc(dm.version||'?')+'</span> · '+(dm.hosts||[]).length+' hosts en allowlist · key custodiada: '+((dm.custodia||[]).length ? esc((dm.custodia||[]).join(', ')) : 'ninguna (la key viaja por request)')
+             : '<span class="badge b-bad">caído</span>');
+    $('egreso_ventana_lbl').textContent = 'ventana '+(r.ventana_s>=3600 ? (r.ventana_s/3600)+' h' : (r.ventana_s/60)+' min')+' · buffer '+r.buffer.n+'/'+r.buffer.max+' eventos';
+    const lat = r.latencia_ms||{}, m = r.por_metodo||{}, st = r.por_status||{}, v = r.por_via||{};
+    const card = (k,val,sub) => `<div class="card"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${sub}</div></div>`;
+    $('egreso_cards').innerHTML =
+      card('Llamadas', r.total, 'GET '+(m.GET||0)+' · POST '+(m.POST||0)) +
+      card('Errores', r.errores, r.tasa_error_pct+'% de las llamadas') +
+      card('Latencia p50', egrMs(lat.p50), 'p95 '+egrMs(lat.p95)+' · máx '+egrMs(lat.max)) +
+      card('Chat p50 / p95', egrMs(lat.chat_p50), 'p95 '+egrMs(lat.chat_p95)) +
+      card('Tráfico', egrBytes((r.bytes||{}).out)+' ↑', egrBytes((r.bytes||{}).in)+' ↓') +
+      card('Por vía', Object.keys(v).map(k=>k+' '+v[k]).join(' · ')||'—', Object.keys(st).map(k=>k+':'+st[k]).join(' · ')||'sin llamadas');
+    const sr = r.serie_1m||[];
+    multiLine('c_egreso', sr.map(x=>new Date(x.t*1000).toISOString().slice(11,16)),
+              {llamadas: sr.map(x=>x.n), errores: sr.map(x=>x.err)});
+    const et = r.errores_por_etapa||{};
+    $('egreso_etapas').innerHTML = Object.keys(et).length
+      ? '<table>'+Object.keys(et).sort((a,b)=>et[b]-et[a]).map(k=>`<tr><td><span class="badge b-bad">${esc(k)}</span></td><td>${et[k]}</td></tr>`).join('')+'</table>'
+      : '<span class="muted">sin errores en la ventana</span>';
+    const pd = r.por_destino||[];
+    $('egreso_destinos').innerHTML = pd.length
+      ? '<table><tr><th>host</th><th>modelo</th><th>n</th><th>err</th><th>p95</th></tr>'+pd.map(d=>`<tr><td>${esc(d.host)}</td><td>${esc(d.model)}</td><td>${d.n}</td><td>${d.err?'<span class="badge b-bad">'+d.err+'</span>':'0'}</td><td>${egrMs(d.p95_ms)}</td></tr>`).join('')+'</table>'
+      : '<span class="muted">sin llamadas</span>';
+    renderEgresoUltimas();
+  } catch(e){ $('egreso_estado').textContent = 'no disponible'; }
+  finally { EGR_BUSY = false; }
+}
+
+function renderEgresoUltimas(){
+  const r = EGR_DATA; if(!r) return;
+  const q = ($('egreso_q').value||'').toLowerCase().trim();
+  const soloErr = $('egreso_solo_err').checked;
+  let ev = (r.ultimas||[]).filter(e => (!soloErr || !e.ok) &&
+    (!q || [e.trace_id,e.host,e.path,e.model,e.error,e.error_stage,e.via,e.method].join(' ').toLowerCase().includes(q)));
+  const n = ev.length;
+  ev = ev.slice(0, q||soloErr ? 60 : 25);
+  const viaCls = {proxy:'b-ok', local:'', direct:'b-bad'};
+  $('egreso_ultimas').innerHTML = ev.length
+    ? '<table><tr><th>hora</th><th>trace</th><th>vía</th><th>método</th><th>destino</th><th>modelo</th><th>status</th><th>total</th><th>etapas (dns·conn·tls·ttfb)</th><th>bytes ↑/↓</th><th>error</th></tr>' +
+      ev.map(e=>{
+        const etapas = [e.ms_dns,e.ms_connect,e.ms_tls,e.ms_ttfb].map(x=>x==null?'—':Math.round(x)).join(' · ');
+        const stc = e.status==null ? '<span class="badge b-bad">sin resp.</span>' : '<span class="badge '+(e.status<400?'b-ok':'b-bad')+'">'+e.status+'</span>';
+        const err = e.ok ? '' : '<span class="badge b-bad">'+esc(e.error_stage||'error')+'</span> <span class="muted">'+esc(e.error||'')+'</span>';
+        return `<tr><td class="muted">${new Date((e.ts||0)*1000).toISOString().slice(11,19)}</td>
+          <td style="font-family:monospace;font-size:11px;cursor:pointer" title="clic: filtrar por este trace" onclick="$('egreso_q').value='${esc(e.trace_id||'')}';renderEgresoUltimas()">${esc(e.trace_id||'')}</td>
+          <td><span class="badge ${viaCls[e.via]||''}">${esc(e.via||'')}</span></td><td>${esc(e.method||'')} <span class="muted">${esc(e.kind||'')}</span></td>
+          <td>${esc(e.host||'')}<span class="muted">${esc(e.path||'')}</span></td><td>${esc(e.model||'')}</td><td>${stc}</td>
+          <td>${egrMs(e.ms_total)}</td><td class="muted">${etapas}</td><td class="muted">${egrBytes(e.bytes_out)} / ${egrBytes(e.bytes_in)}</td><td>${err}</td></tr>`;
+      }).join('') + '</table>' + (n>ev.length ? '<div class="muted" style="font-size:11px;margin-top:4px">mostrando '+ev.length+' de '+n+' (usá el filtro)</div>' : '')
+    : '<span class="muted">'+((q||soloErr)?'sin coincidencias':'sin llamadas registradas')+'</span>';
 }
 
 function fmtUptime(sec){
@@ -4757,7 +4855,7 @@ async function refresh(){
     if(!me.ok){ showLogin(); return; }
     ME = me.user;
   } catch(e){ return; }
-  await Promise.all([loadComponents(), loadObservabilidad(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidentes(), loadHerramientas(), loadAcciones(), loadMemoriaTimeline(), loadSocMemoria(), cargarRevocaciones(), loadDocumentos(), loadServicios(), loadVmConfig()]);
+  await Promise.all([loadComponents(), loadObservabilidad(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidentes(), loadHerramientas(), loadAcciones(), loadMemoriaTimeline(), loadSocMemoria(), cargarRevocaciones(), loadDocumentos(), loadServicios(), loadVmConfig(), loadEgreso()]);
 }
 
 $('mem_q').addEventListener('input', ()=>loadMemory());

@@ -43,6 +43,7 @@ systemctl is-enabled --quiet hcma-dashboard.service && ok "hcma-dashboard enable
 systemctl is-enabled --quiet hcma-firecracker.service && ok "hcma-firecracker enabled" || bad "hcma-firecracker enabled"
 systemctl is-enabled --quiet hcma-px-motor.service && ok "hcma-px-motor enabled" || bad "hcma-px-motor enabled"
 systemctl is-enabled --quiet hcma-audit-watcher.service && ok "hcma-audit-watcher enabled" || bad "hcma-audit-watcher enabled"
+systemctl is-enabled --quiet hcma-llm-egress.service && ok "hcma-llm-egress enabled" || bad "hcma-llm-egress enabled (sudo sh arquitectura/llm-egress/deploy.sh)"
 
 [ -f /etc/hcma/publica.pin ] && ok "pin (ancla de confianza) presente" || bad "pin presente"
 

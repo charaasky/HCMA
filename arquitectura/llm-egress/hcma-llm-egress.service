@@ -1,0 +1,58 @@
+# hcma-llm-egress.service — egreso HTTPS gobernado del gateway LLM (POST/GET con allowlist).
+#
+# Proceso aparte de hcma-proxy (que solo admite GET/HEAD sin body): otro UID, otro socket y otra
+# regla nftables, para no ensanchar la superficie del proxy endurecido. Ver
+# consultas/fable_gateway_proxy.md y llm-egress/README.md.
+#
+# El firewall (nft skuid) se aplica en ExecStartPre con '+' (privilegios completos, fuera del
+# sandbox de la unidad) => la regla de kernel existe siempre que el daemon corre, sin depender de un
+# paso manual ni de persistencia de nftables.
+
+[Unit]
+Description=HCMA hcma-llm-egress — egreso HTTPS gobernado del gateway LLM
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hcma-llm-egress
+Group=hcma-llm
+
+ExecStartPre=+/bin/sh /usr/local/lib/hcma-llm-egress/firewall_llm_egress.sh apply
+ExecStart=/usr/bin/python3 /usr/local/lib/hcma-llm-egress/llm_egress_daemon.py
+
+EnvironmentFile=/etc/hcma/llm-egress.env
+Environment=PYTHONPATH=/usr/local/lib/hcma-llm-egress
+Environment=HCMA_LLM_EGRESS_SOCK=/run/hcma-llm-egress/llm.sock
+Environment=HCMA_LLM_EGRESS_AUDIT=/var/lib/hcma-llm-egress/audit.jsonl
+
+# socket en /run/hcma-llm-egress (dir 0750 grupo hcma-llm; el dashboard entra por SupplementaryGroups)
+RuntimeDirectory=hcma-llm-egress
+RuntimeDirectoryMode=0750
+StateDirectory=hcma-llm-egress
+StateDirectoryMode=0750
+
+# Sandbox: solo necesita sockets AF_UNIX (cliente) y AF_INET (salida a proveedores).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+LockPersonality=yes
+ReadOnlyPaths=/etc/hcma
+
+# 8 conexiones x 16 MiB de respuesta máx + intérprete; holgado pero acotado.
+MemoryMax=256M
+TasksMax=64
+
+# Servicio sin estado: reiniciar es seguro. Un daemon caído hace que el chat falle CERRADO (503).
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

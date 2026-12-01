@@ -157,6 +157,7 @@ sh "${REPO}/arquitectura/firecracker/deploy.sh" || echo "  ⚠️  Firecracker n
 
 paso "[4/6] px-motor (detección eBPF de escape, política firmada)"
 sh "${REPO}/arquitectura/px-motor/deploy.sh" || echo "  ⚠️  px-motor no se pudo desplegar (no bloquea el core)."
+sh "${REPO}/arquitectura/llm-egress/deploy.sh" || echo "  ⚠️  hcma-llm-egress no se pudo desplegar: el gateway LLM fallará CERRADO (503) hasta desplegarlo."
 
 paso "[5/6] Cutover gVisor → Firecracker + arranque"
 # 4a. monitor en modo vsock. Firecracker reenvía guest->host a <uds_path>_<puerto>; el agente

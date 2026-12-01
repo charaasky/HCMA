@@ -33,7 +33,7 @@ SERVICIO_VM = "hcma-firecracker.service"
 
 SERVICIOS = {
     "hcma-monitor", "hcma-proxy", "hcma-firecracker",
-    "hcma-px-motor", "hcma-px-watcher", "hcma-audit-watcher",
+    "hcma-px-motor", "hcma-px-watcher", "hcma-llm-egress", "hcma-audit-watcher",
 }
 # El journal también se puede leer del dashboard (read-only); NO se puede restart/stop.
 SERVICIOS_JOURNAL = SERVICIOS | {"hcma-dashboard"}

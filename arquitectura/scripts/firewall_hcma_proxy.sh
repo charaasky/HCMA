@@ -32,7 +32,8 @@ DNS_RESOLVER="192.168.1.1"
 GLOBAL_V4="1.0.0.0/8 101.0.0.0/8 102.0.0.0/7 104.0.0.0/5 11.0.0.0/8 112.0.0.0/5 12.0.0.0/6 120.0.0.0/6 124.0.0.0/7 126.0.0.0/8 128.0.0.0/2 16.0.0.0/4 193.0.0.0/8 194.0.0.0/7 196.0.0.0/7 199.0.0.0/8 2.0.0.0/7 200.0.0.0/5 208.0.0.0/4 32.0.0.0/3 4.0.0.0/6 64.0.0.0/3 8.0.0.0/7 96.0.0.0/6"
 
 apply() {
-  $NFT flush ruleset
+  # borra SOLO nuestra tabla (antes 'flush ruleset' se llevaba puestas las tablas ajenas, p. ej. hcma_llm_egreso)
+  $NFT delete table inet "$TABLA" 2>/dev/null || true
   $NFT add table inet "$TABLA"
   # set de unicast global público (interval)
   $NFT add set inet "$TABLA" global_v4 '{ type ipv4_addr; flags interval; }'
@@ -64,8 +65,8 @@ show() {
 }
 
 flush_() {
-  $NFT flush ruleset
-  echo "OK: ruleset nftables vaciado"
+  $NFT delete table inet "$TABLA" 2>/dev/null || true
+  echo "OK: tabla $TABLA eliminada (otras tablas intactas)"
 }
 
 case "${1:-apply}" in
