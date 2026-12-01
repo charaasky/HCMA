@@ -1324,6 +1324,14 @@ def _restaurar_hecho_via_monitor(key, autor, motivo):
                                       "autor": autor, "motivo": motivo})
 
 
+def _eliminar_hecho_via_monitor(key, autor, motivo, categoria="otro"):
+    """HUMAN (mono-usuario): borrado gobernado DIRECTO (sin quorum). Solo cuando hay un único
+    usuario activo; de lo contrario se usa el flujo multi-firma (proponer -> votar)."""
+    return _incidente_op_via_monitor({"tipo": "eliminar_hecho", "key": key,
+                                      "autor": autor, "motivo": motivo,
+                                      "categoria": categoria})
+
+
 def _parchar_rehabilitar_via_monitor(iid, mitigacion):
     """HUMAN: QUARANTINE → EN_REVISION → PATCHED → REHABILITATED (remove threat and re-enable).
 
@@ -2200,7 +2208,11 @@ class Handler(BaseHTTPRequestHandler):
             if accion == "delete":
                 if not isinstance(motivo, str) or not motivo.strip():
                     return self._send(400, {"ok": False, "error": "motivo requerido (por qué se borra)"})
-                r = _proponer_revocacion_via_monitor(key, autor, motivo, categoria)
+                if _n_usuarios_activos() <= 1:
+                    # mono-usuario: no hay co-validador -> borrado directo (auditado + denylist)
+                    r = _eliminar_hecho_via_monitor(key, autor, motivo, categoria)
+                else:
+                    r = _proponer_revocacion_via_monitor(key, autor, motivo, categoria)
             else:
                 r = _restaurar_hecho_via_monitor(key, autor, motivo)
             return self._send(200 if r.get("ok") else 400, r)

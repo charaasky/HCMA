@@ -49,7 +49,7 @@ GOBERNANZA_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  # borrado multi-firma de hechos (memoria): proponer → votar (N validadores) → ejecutar
                  "proponer_revocacion_hecho", "votar_revocacion_hecho",
                  "listar_revocaciones_hecho", "set_quorum_revocacion_hecho",
-                 "restaurar_hecho",
+                 "restaurar_hecho", "eliminar_hecho",
                  # registro de claves públicas de validadores (P0 A5, multi-firma real)
                  "registrar_pubkey_hecho", "listar_pubkeys_hecho",
                  # ciclo de vida de tool_lifecycle (tool_lifecycle.py): solo el HUMANO aprueba
