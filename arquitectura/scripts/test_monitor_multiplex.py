@@ -353,6 +353,37 @@ def test_vsock_identidad_y_bloqueo_canal():
           peer2.agent_id == "vsock", peer2.agent_id)
 
 
+def test_frame_deadline_y_tope_por_recv():
+    """(hallazgo 5) _leer marca frame_started (anti slow-drip) y acota frames por recv."""
+    import struct
+    import socket as _s
+
+    a, b = _s.socketpair()
+    a.setblocking(False); b.setblocking(False)
+    peer = MP.Peer(a, "s1")
+    peer.buffer = b""  # vacío: el próximo recv es el primer byte de un frame
+
+    # enviar SOLO el header de un frame (4 bytes) + 1 byte de payload => frame incompleto
+    b.sendall(struct.pack(">I", 2) + b"{")
+    frames = MP.LoopMultiagente._leer(peer)
+    check("frame incompleto: frame_started marcado", peer.frame_started is not None)
+    check("frame incompleto: sin frames completos", frames == [])
+
+    # completar el frame => frame_started se limpia
+    b.sendall(b"}")
+    frames = MP.LoopMultiagente._leer(peer)
+    check("frame completo: frame_started limpio", peer.frame_started is None)
+    check("frame completo extraído", len(frames) == 1)
+
+    # tope de frames por recv: enviar MAX_FRAMES_POR_RECV + 5 frames en un solo recv
+    payloads = [struct.pack(">I", 2) + b"{}" for _ in range(MP.MAX_FRAMES_POR_RECV + 5)]
+    b.sendall(b"".join(payloads))
+    frames = MP.LoopMultiagente._leer(peer)
+    check("tope por recv aplicado (no más de MAX_FRAMES_POR_RECV)",
+          len(frames) == MP.MAX_FRAMES_POR_RECV, str(len(frames)))
+    a.close(); b.close()
+
+
 def test_socket_gobernanza_allowlist():
     """El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""
     import monitor_fachada as MF
@@ -523,5 +554,6 @@ if __name__ == "__main__":
     test_session_id_irrepetible_entre_restarts()
     test_gobernanza_no_ahogada_por_agentes()
     test_vsock_identidad_y_bloqueo_canal()
+    test_frame_deadline_y_tope_por_recv()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

@@ -86,7 +86,7 @@ class Peer:
     """
 
     __slots__ = ("sock", "buffer", "session_id", "last_activity", "ops", "saludado",
-                 "agent_id", "bloqueado", "gobernanza", "es_vsock")
+                 "agent_id", "bloqueado", "gobernanza", "es_vsock", "frame_started")
 
     def __init__(self, sock, session_id, gobernanza=False):
         self.sock = sock
@@ -99,6 +99,12 @@ class Peer:
         self.bloqueado = False       # True si el agente tiene un incidente abierto (no se le sirve)
         self.gobernanza = gobernanza  # True si es una conexión del socket de GOBERNANZA (humano)
         self.es_vsock = False        # True si la conexión entra por el socket vsock (canal del guest)
+        self.frame_started = None    # monotonic() del PRIMER byte del frame en curso (anti slow-drip)
+
+
+# (hallazgo 5) tope de frames despachados por recv: un recv con muchos frames no acapara el loop
+# (equidad entre peers).
+MAX_FRAMES_POR_RECV = 64
 
 
 def _extraer_frame(peer):
@@ -131,7 +137,7 @@ class LoopMultiagente:
     """Event loop: multiplexa N peers y ejecuta una op completa por vez (single-writer)."""
 
     def __init__(self, fachada, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
-                 max_gob=8, vsock_sock=None):
+                 max_gob=8, vsock_sock=None, frame_deadline=10.0):
         self.fachada = fachada
         # Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor
         # escucha en DOS sockets de agente: el regular (watchers host: observador_kernel/audit)
@@ -148,6 +154,9 @@ class LoopMultiagente:
         self.max_conns = max_conns
         self.max_gob = max_gob
         self.idle_timeout = idle_timeout
+        # (hallazgo 5) deadline de frame: un frame incompleto con goteo de 1 byte/min no retiene
+        # el slot. El tope de frames por recv es MAX_FRAMES_POR_RECV (constante de módulo).
+        self.frame_deadline = frame_deadline
         self.sel = selectors.DefaultSelector()
         self.peers = {}          # sock -> Peer
         self.n_agentes = 0       # contadores SEPARADOS (#2): los agentes no pueden ahogar gobernanza
@@ -237,14 +246,20 @@ class LoopMultiagente:
             raise PeerClosed("peer cerró")
         if not dato:
             raise PeerClosed("EOF (peer cerró)")
+        if not peer.buffer:
+            peer.frame_started = time.monotonic()  # primer byte del frame en curso
         peer.buffer += dato
         peer.last_activity = time.monotonic()
-        # extraer todos los frames completos que quepan
-        while True:
+        # extraer frames completos, con tope (equidad: un recv no acapara el loop)
+        n = 0
+        while n < MAX_FRAMES_POR_RECV:
             frame = _extraer_frame(peer)
             if frame is None:
                 break
             frames.append(frame)
+            n += 1
+        if not peer.buffer:
+            peer.frame_started = None  # frame completo consumido
         return frames
 
     def _conn_sqlite(self):
@@ -470,9 +485,13 @@ class LoopMultiagente:
                         # y tirar el monitor entero con un solo frame).
                         self._cerrar(peer)
                         break
-            # purgar peers inactivos (idle_timeout) — un agente colgado no retiene el monitor
+            # purgar peers inactivos (idle_timeout) — un agente colgado no retiene el monitor.
+            # (hallazgo 5) además, un frame incompleto con goteo lento no retiene el slot: si lleva
+            # más de frame_deadline sin completarse, se cierra (deadline por frame).
             for sock, peer in list(self.peers.items()):
                 if ahora - peer.last_activity > self.idle_timeout:
+                    self._cerrar(peer)
+                elif peer.buffer and peer.frame_started is not None                         and ahora - peer.frame_started > self.frame_deadline:
                     self._cerrar(peer)
 
 
