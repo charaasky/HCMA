@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""test_ingesta_mcp.py — M2: op gobernanza `ingestar_mcp` (manifiesto firmado + presupuesto).
+
+Verifica el invariante: la ingesta MCP exige UNA autorización humana vigente atada al manifiesto
+completo (lista de recetas + tope), consumida atómicamente. Sin autorización/receta no pineada/
+deriva/tope excedido => bloqueado. NO escribe al store (solo devuelve snapshots).
+Exit 0 = OK, 1 = FAIL.
+"""
+import hashlib
+import os
+import sys
+import tempfile
+import time
+import uuid
+
+DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
+if DEP not in sys.path and os.path.isdir(DEP):
+    sys.path.insert(0, DEP)
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+
+os.environ["HCMA_EPOCA_FILE"] = "/tmp/hcma-epoca-inexistente-test"
+
+import gobernanza_accion as GA  # noqa: E402
+import firma_asimetrica as FA  # noqa: E402
+import mcp_catalog as MC  # noqa: E402
+import mcp_egress_client as MEC  # noqa: E402
+from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from monitor_fachada import MonitorFachada  # noqa: E402
+
+_PRIV_PEM, _PUB_HEX = FA.generar_par()
+os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX
+os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()
+
+FAIL = []
+
+
+def check(nombre, cond, detalle=""):
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    if not cond:
+        FAIL.append(nombre)
+
+
+INP = {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}
+OUT = {"type": "object", "properties": {"resultados": {"type": "array"}}}
+ARGS = {"q": "hola"}
+
+
+def _memoria_con_receta():
+    m = HCMAMemoriaSQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
+    MC.descubrir_server(m, "proveedor-docs", session_id="op")
+    MC.pinear_server(m, "proveedor-docs", "humano")
+    MC.registrar_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
+                        descripcion="busca docs", session_id="op")
+    MC.pinear_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
+                     descripcion="busca docs", autor_humano="humano")
+    return m
+
+
+def _manifesto():
+    m = _memoria_con_receta()
+    snap = MC.snapshot_recetas(m)
+    receta = snap["proveedor-docs"]["search_docs"]
+    manif = {"recetas": [{"server_id": "proveedor-docs", "tool": "search_docs",
+                          "hash_schema": receta["hash_schema"], "args": ARGS}],
+             "tope": {"llamadas": 5, "max_bytes_total": 1 << 20}}
+    return m, manif
+
+
+def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):
+    if nonce is None:
+        nonce = uuid.uuid4().hex
+    exp = int(time.time()) + 3600
+    payload = GA._payload_accion(clave_necesidad, tool_id, artifacto, exp, nonce)
+    priv = FA._cargar_privada_ed25519(_PRIV_PEM)
+    firma = priv.sign(FA.mensaje_accion("autorizacion", payload)).hex()
+    return firma, exp, nonce
+
+
+def _autorizar(m, manif):
+    k, _ = GA.declarar_necesidad(m, "obj", "mcp_ingesta", "ingesta MCP", GA.RIESGO_REVERSIBLE)
+    firma, exp, nonce = _firmar_como_humano(k, "mcp_ingesta", manif)
+    GA.autorizar(m, k, "mcp_ingesta", manif, firma, nonce=nonce)
+    return k
+
+
+def _mock_ingesta(resultados=None, n_bytes=10):
+    capturado = {}
+
+    def fake(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
+        capturado.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+        return ({"ok": True, "resultados": resultados or [
+            {"server_id": "proveedor-docs", "tool": "search_docs", "hash_schema": recetas[0]["hash_schema"],
+             "sha256_result": "ab" * 32, "n_bytes": n_bytes, "status": 200, "ok": True}]}, b"")
+
+    return fake, capturado
+
+
+def test_sin_autorizacion_bloqueado():
+    m, manif = _manifesto()
+    mf = MonitorFachada(m, epoca_actual=0)
+    r = mf.pedir({"tipo": "ingestar_mcp", "manifesto": manif})
+    check("ingesta sin autorización => bloqueado", r.get("ok") is False and r.get("bloqueado") is True,
+          r.get("detalle", "")[:60])
+
+
+def test_con_autorizacion_pasa_gate():
+    m, manif = _manifesto()
+    _autorizar(m, manif)
+    fake, cap = _mock_ingesta()
+    orig = MEC.ingestar_mcp
+    MEC.ingestar_mcp = fake
+    try:
+        r = mf = MonitorFachada(m, epoca_actual=0).pedir({"tipo": "ingestar_mcp", "manifesto": manif})
+    finally:
+        MEC.ingestar_mcp = orig
+    check("ingesta con autorización => ok + snapshots", r.get("ok") is True and len(r.get("resultados", [])) == 1,
+          r.get("detalle", "")[:60])
+    check("hash_accion del manifiesto llega al daemon", cap.get("hash_accion") is not None)
+
+
+def test_replay_bloqueado():
+    m, manif = _manifesto()
+    _autorizar(m, manif)
+    fake, _ = _mock_ingesta()
+    orig = MEC.ingestar_mcp
+    MEC.ingestar_mcp = fake
+    try:
+        mf = MonitorFachada(m, epoca_actual=0)
+        r1 = mf.pedir({"tipo": "ingestar_mcp", "manifesto": manif})
+        r2 = mf.pedir({"tipo": "ingestar_mcp", "manifesto": manif})
+    finally:
+        MEC.ingestar_mcp = orig
+    check("ingesta primer uso ok", r1.get("ok") is True)
+    check("ingesta segundo uso => replay", "ya fue consumida" in r2.get("detalle", "") or r2.get("bloqueado") is True,
+          r2.get("detalle", "")[:60])
+
+
+def test_tope_y_receta_invalida():
+    m, manif = _manifesto()
+    # excede tope.llamadas
+    manif_llamadas = dict(manif, tope={"llamadas": 1, "max_bytes_total": 1 << 20},
+                          recetas=manif["recetas"] * 2)
+    mf = MonitorFachada(m, epoca_actual=0)
+    r = mf.pedir({"tipo": "ingestar_mcp", "manifesto": manif_llamadas})
+    check("excede tope.llamadas => bloqueado", r.get("bloqueado") is True, r.get("detalle", "")[:50])
+    # receta no pineada (tool distinta)
+    manif_bad = dict(manif, recetas=[dict(manif["recetas"][0], tool="otra")])
+    r = mf.pedir({"tipo": "ingestar_mcp", "manifesto": manif_bad})
+    check("receta no pineada => bloqueado", r.get("bloqueado") is True, r.get("detalle", "")[:50])
+    # receta derivada (hash distinto)
+    manif_deriva = dict(manif, recetas=[dict(manif["recetas"][0], hash_schema="sha256:" + "f" * 64)])
+    r = mf.pedir({"tipo": "ingestar_mcp", "manifesto": manif_deriva})
+    check("receta derivada => bloqueado", r.get("bloqueado") is True, r.get("detalle", "")[:50])
+
+
+if __name__ == "__main__":
+    test_sin_autorizacion_bloqueado()
+    test_con_autorizacion_pasa_gate()
+    test_replay_bloqueado()
+    test_tope_y_receta_invalida()
+    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    sys.exit(1 if FAIL else 0)

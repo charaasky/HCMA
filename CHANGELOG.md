@@ -7,6 +7,16 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## M2 (dictamen Fable 5.2): ingesta MCP con manifiesto firmado + presupuesto — 2026-12-01 (espejo main)
+
+- **Política (feature)** `mcp_egress_daemon.py` — op `ingest` (batch, snapshots content-addressed),
+  config con sección `recetas`, ledger `mcp_ingesta` + audit.
+- **Política (feature)** `monitor_fachada.py` — op gobernanza `ingestar_mcp` (manifiesto firmado,
+  consumo atómico, presupuesto). `conectores.py` — `mcp_ingesta` riesgo 1.
+- **Test** `test_mcp_egress.py` + `test_ingesta_mcp.py`.
+
+---
+
 ## M1 (dictamen Fable 5.2): recetas de ingesta MCP en el catálogo — 2026-12-01 (espejo main)
 
 - **Política (feature)** `mcp_catalog.py` — receta `mcp_receta:<server>:<tool>` con input+output

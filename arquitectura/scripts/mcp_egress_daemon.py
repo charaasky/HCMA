@@ -77,10 +77,13 @@ def _compilar_config(raw):
     if not isinstance(raw, dict):
         raise ValueError("config: debe ser objeto")
     servers, tools = raw.get("servers"), raw.get("tools")
+    recetas = raw.get("recetas", {})
     if not isinstance(servers, dict):
         raise ValueError("config: 'servers' requerido (mapa server_id -> red; puede ser {} = sin servers aún)")
     if not isinstance(tools, dict):
         raise ValueError("config: 'tools' requerido (mapa server_id -> tool pineada)")
+    if not isinstance(recetas, dict):
+        raise ValueError("config: 'recetas' debe ser objeto (mapa server_id -> receta pineada)")
 
     out_servers = {}
     for sid, cfg in servers.items():
@@ -133,7 +136,31 @@ def _compilar_config(raw):
                 "descripcion": ts.get("descripcion", "") or "",
                 "riesgo": ts.get("riesgo", 1),
             }
-    return {"servers": out_servers, "tools": out_tools}
+    out_recetas = {}
+    for sid, rmap in recetas.items():
+        if sid not in out_servers:
+            raise ValueError("config: recetas[%s] sin server correspondiente" % sid)
+        if not isinstance(rmap, dict):
+            raise ValueError("recetas[%s]: debe ser objeto" % sid)
+        out_recetas[sid] = {}
+        for tool, rs in rmap.items():
+            if not isinstance(tool, str) or not _RE_TOOL.match(tool):
+                raise ValueError("recetas[%s]: tool inválida %r" % (sid, tool))
+            if not isinstance(rs, dict):
+                raise ValueError("recetas[%s][%s]: debe ser objeto" % (sid, tool))
+            hs = rs.get("hash_schema")
+            if not isinstance(hs, str) or not _RE_HASH.match(hs):
+                raise ValueError("recetas[%s][%s]: hash_schema inválido" % (sid, tool))
+            args = rs.get("args")
+            if not isinstance(args, dict):
+                raise ValueError("recetas[%s][%s]: args debe ser dict" % (sid, tool))
+            out_recetas[sid][tool] = {
+                "hash_schema": hs,
+                "args": args,
+                "input_schema": rs.get("input_schema") if isinstance(rs.get("input_schema"), dict) else {},
+                "output_schema": rs.get("output_schema") if isinstance(rs.get("output_schema"), dict) else {},
+            }
+    return {"servers": out_servers, "tools": out_tools, "recetas": out_recetas}
 
 
 _CFG_CACHE = {"mtime": None, "cfg": None}
@@ -316,20 +343,45 @@ def _audit(rec, path=None):
         print("[mcp-egress] AVISO: auditoría no escribible: %s" % e, file=sys.stderr, flush=True)
 
 
-def _registrar_ledger(intent, nonce, epoca, hash_accion):
+def _registrar_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):
     import ledger_ejecucion as LE
     if hash_accion is None:
         hash_accion = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
     try:
-        LE.registrar_si_configurado("mcp", hash_accion, nonce, epoca)
+        LE.registrar_si_configurado(tool_id, hash_accion, nonce, epoca)
     except OSError as e:
         print("[mcp-egress] AVISO: ledger de ejecución no escribible: %s" % e, file=sys.stderr, flush=True)
+
+
+def _registrar_ledger_ingesta(nonce, epoca, hash_accion):
+    """Ledger de una INGESTA (manifiesto): tool_id='mcp_ingesta', hash del manifiesto."""
+    import ledger_ejecucion as LE
+    try:
+        LE.registrar_si_configurado("mcp_ingesta", hash_accion or "", nonce, epoca)
+    except OSError as e:
+        print("[mcp-egress] AVISO: ledger de ingesta no escribible: %s" % e, file=sys.stderr, flush=True)
 
 
 def _arg_keys(args):
     if not isinstance(args, dict):
         return []
     return sorted(str(k) for k in args.keys())
+
+
+def _tools_call_once(server, tool, args, resolver=None, ssl_context=None):
+    """initialize (capturar session) -> tools/call. Devuelve (status, body, result, err)."""
+    st_i, hd_i, _b = _post_jsonrpc(server, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                            "params": {"protocolVersion": "2025-03-26",
+                                                       "capabilities": {},
+                                                       "clientInfo": {"name": "hcma-mcp", "version": VERSION}}},
+                                   resolver=resolver, ssl_context=ssl_context)
+    sess = _session_id(hd_i)
+    st, hd, body = _post_jsonrpc(server, {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                          "params": {"name": tool, "arguments": args}},
+                                 session_id=sess, resolver=resolver, ssl_context=ssl_context)
+    msg = _parse_jsonrpc(body)
+    result, err = _jsonrpc_result(msg)
+    return st, body, result, err
 
 
 # ── atender (nunca lanza) ────────────────────────────────────────────────────
@@ -342,7 +394,8 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
         if op == "ping":
             return ({"ok": True, "version": VERSION,
                      "servers": sorted(cfg["servers"]),
-                     "tools": sum(len(t) for t in cfg["tools"].values())}, b"")
+                     "tools": sum(len(t) for t in cfg["tools"].values()),
+                     "recetas": sum(len(r) for r in cfg.get("recetas", {}).values())}, b"")
 
         if op == "tools/list":
             out = []
@@ -397,17 +450,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                     raise Bloqueado("faltan argumentos requeridos: %s" % sorted(faltan))
 
             # flujo: initialize (capturar session) -> tools/call
-            st_i, hd_i, _b_i = _post_jsonrpc(server, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                                                      "params": {"protocolVersion": "2025-03-26",
-                                                                 "capabilities": {},
-                                                                 "clientInfo": {"name": "hcma-mcp", "version": VERSION}}},
-                                             resolver=resolver, ssl_context=ssl_context)
-            sess = _session_id(hd_i)
-            st, hd, body = _post_jsonrpc(server, {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                                                  "params": {"name": tool, "arguments": args}},
-                                         session_id=sess, resolver=resolver, ssl_context=ssl_context)
-            msg = _parse_jsonrpc(body)
-            result, err = _jsonrpc_result(msg)
+            st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
             content = json.dumps(result, ensure_ascii=False).encode("utf-8") if result is not None else b""
             rec.update(status=st, ok=err is None, n_out=len(json.dumps(args).encode()),
                        sha256_args=hashlib.sha256(json.dumps(args, ensure_ascii=False, sort_keys=True).encode()).hexdigest(),
@@ -422,6 +465,48 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
             return ({"ok": True, "status": st, "server_id": sid, "tool": tool,
                      "content_type": "application/json", "bytes_in": len(content),
                      "sha256_in": hashlib.sha256(content).hexdigest()}, content)
+
+        if op == "ingest":
+            recetas = meta.get("recetas")
+            if not isinstance(recetas, list) or not recetas:
+                raise Bloqueado("ingest requiere 'recetas' (lista no vacía)")
+            resultados = []
+            for r in recetas:
+                if not isinstance(r, dict):
+                    raise Bloqueado("cada receta del manifiesto debe ser dict")
+                sid, tool, hs, args = r.get("server_id"), r.get("tool"), r.get("hash_schema"), r.get("args")
+                if not isinstance(sid, str) or not isinstance(tool, str) or not isinstance(hs, str) or not isinstance(args, dict):
+                    raise Bloqueado("receta incompleta (server_id/tool/hash_schema/args)")
+                server = cfg["servers"].get(sid)
+                if server is None:
+                    raise Bloqueado("server_id no pineado: %s" % sid)
+                pinned = cfg.get("recetas", {}).get(sid, {}).get(tool)
+                if pinned is None:
+                    raise Bloqueado("receta no pineada: %s/%s" % (sid, tool))
+                # guard principal (M1): deriva del outputSchema/descripción => hash distinto => deny
+                if hs != pinned["hash_schema"]:
+                    raise Bloqueado("deriva: hash_schema de receta difiere del pineado: %s/%s" % (sid, tool))
+                # args FIJAS de la receta: la firma humana ata EXACTAMENTE estas args (no hay args del LLM)
+                if args != pinned.get("args"):
+                    raise Bloqueado("args difieren del pineado: %s/%s" % (sid, tool))
+                st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
+                resultados.append({
+                    "server_id": sid, "tool": tool, "hash_schema": hs,
+                    "sha256_result": hashlib.sha256(body).hexdigest(),
+                    "n_bytes": len(body), "status": st,
+                    "ok": err is None, "error": str(err)[:300] if err else None,
+                })
+                _audit({"ts": round(time.time(), 3), "peer_uid": peer_uid, "op": op,
+                        "server_id": sid, "tool": tool, "hash_schema": hs,
+                        "arg_keys": _arg_keys(args),
+                        "sha256_args": hashlib.sha256(json.dumps(args, ensure_ascii=False, sort_keys=True).encode()).hexdigest(),
+                        "n_in": len(body), "sha256_in": hashlib.sha256(body).hexdigest(),
+                        "status": st, "ok": err is None,
+                        "error": str(err)[:300] if err else None,
+                        "total_ms": round((time.monotonic() - t0) * 1000, 1)}, audit_path)
+            # efecto REAL ejecutado => ledger externo (tool_id='mcp_ingesta', hash del manifiesto)
+            _registrar_ledger_ingesta(meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
+            return ({"ok": True, "resultados": resultados}, b"")
 
         raise Bloqueado("op desconocida")
     except Bloqueado as e:

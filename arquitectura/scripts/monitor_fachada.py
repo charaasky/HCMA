@@ -944,6 +944,85 @@ class MonitorFachada:
         import mcp_catalog as MCPC
         return {"ok": True, "mcp": MCPC.listar(self.memoria)}
 
+    def _op_ingestar_mcp(self, op, session_id=None):
+        """HUMANO (gobernanza, M2): ingesta MCP con MANIFIESTO FIRMADO.
+
+        El manifiesto es la lista de recetas pineadas + tope. UNA autorización humana (Ed25519) ata
+        el manifiesto completo (renderizado sin pérdida); no hay N firmas por receta ni args elegidas
+        por el LLM. El monitor valida recetas contra el catálogo, consume la autorización
+        atómicamente y reenvía al daemon `ingest` (batch). Devuelve snapshots content-addressed;
+        NO escribe al store (eso es M3)."""
+        manifesto = op.get("manifesto")
+        if not isinstance(manifesto, dict):
+            raise OpError("ingestar_mcp requiere 'manifesto' dict")
+        recetas = manifesto.get("recetas")
+        tope = manifesto.get("tope") or {}
+        if not isinstance(recetas, list) or not recetas:
+            raise OpError("manifesto.recetas debe ser lista no vacía")
+        if not isinstance(tope, dict):
+            raise OpError("manifesto.tope debe ser dict")
+        llamadas = tope.get("llamadas", 5)
+        max_bytes = tope.get("max_bytes_total", 1 << 20)
+        if not isinstance(llamadas, int) or isinstance(llamadas, bool) or llamadas <= 0:
+            raise OpError("tope.llamadas inválido")
+        if not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0:
+            raise OpError("tope.max_bytes_total inválido")
+        if len(recetas) > llamadas:
+            return {"ok": False, "bloqueado": True,
+                    "detalle": f"manifiesto excede tope.llamadas ({llamadas})"}
+        if self.memoria is None:
+            return {"ok": False, "bloqueado": True, "detalle": "monitor sin memoria gobernada"}
+        # validar cada receta contra el catálogo (pineada + hash + args EXACTAS)
+        import mcp_catalog as MCPC
+        pineadas = MCPC.snapshot_recetas(self.memoria)
+        for r in recetas:
+            sid = r.get("server_id")
+            tool = r.get("tool")
+            hs = r.get("hash_schema")
+            args = r.get("args")
+            pr = (pineadas.get(sid) or {}).get(tool)
+            if pr is None:
+                return {"ok": False, "bloqueado": True,
+                        "detalle": f"receta no pineada: {sid}/{tool}"}
+            if hs != pr["hash_schema"] or args != pr["args"]:
+                return {"ok": False, "bloqueado": True,
+                        "detalle": f"receta derivó (hash o args): {sid}/{tool}"}
+        # autorización humana vigente atada al manifiesto canónico
+        import gobernanza_accion as GA
+        try:
+            import epoca as EP
+            epoca_vigente = EP.epoca_actual()
+        except EP.EpocaError:
+            epoca_vigente = None
+        autorizada = GA.autorizacion_vigente(self.memoria, "mcp_ingesta", manifesto,
+                                              epoca_vigente=epoca_vigente,
+                                              session_id=session_id)
+        if autorizada is None:
+            return {"ok": False, "bloqueado": True,
+                    "detalle": "BLOQUEADO: ingesta mcp requiere autorización humana vigente "
+                               "atada al manifiesto"}
+        consumida = GA.marcar_usada(self.memoria, autorizada, session_id=session_id)
+        if not consumida:
+            return {"ok": False, "bloqueado": True,
+                    "detalle": "la autorización ya fue consumida (replay rechazado)"}
+        _auth = self.memoria.current(autorizada)
+        _val = (_auth.get("value") or {}) if _auth else {}
+        import mcp_egress_client as MEC
+        try:
+            meta, body = MEC.ingestar_mcp(recetas, nonce=_val.get("nonce"),
+                                          epoca=_val.get("epoca"),
+                                          hash_accion=_val.get("hash_accion"))
+        except MEC.McpEgressError as e:
+            return {"ok": False, "bloqueado": True,
+                    "detalle": f"mcp ingesta bloqueada ({e.stage}): {e}"}
+        resultados = meta.get("resultados") or []
+        total_bytes = sum(x.get("n_bytes") or 0 for x in resultados)
+        if total_bytes > max_bytes:
+            return {"ok": False, "bloqueado": True,
+                    "detalle": f"ingesta excede tope.max_bytes_total ({max_bytes}): {total_bytes}"}
+        return {"ok": True, "resultados": resultados,
+                "detalle": f"ingesta completada ({len(resultados)} snapshots, {total_bytes} bytes)"}
+
     def _op_reportar_exit_agente(self, op, session_id=None):
         agent_id = op.get("agent_id")
         returncode = op.get("returncode")
