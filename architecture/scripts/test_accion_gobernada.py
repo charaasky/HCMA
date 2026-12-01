@@ -62,7 +62,7 @@ def test_memoria_proponer_votar_marcar():
 
 def test_fachada_rehabilitar_incidente_quorum():
     from monitor_fachada import MonitorFachada
-    import incidentes as INC
+    import incident_lifecycle as INC
     m = HCMAMemoriaSQLite(_tmp())
     f = MonitorFachada(m)
     f.memoria.set_quorum_revocacion(2, autor="admin")
@@ -94,7 +94,7 @@ def test_fachada_rehabilitar_incidente_quorum():
 
 def test_fachada_aprobar_cableado_quorum():
     from monitor_fachada import MonitorFachada
-    import herramientas as HR
+    import tool_lifecycle as HR
     m = HCMAMemoriaSQLite(_tmp())
     f = MonitorFachada(m)
     f.memoria.set_quorum_revocacion(2, autor="admin")

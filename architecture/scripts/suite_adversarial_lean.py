@@ -17,7 +17,7 @@ import os, sys, json
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-from verificador_lean import conector_lean, DEMOSTRADO
+from lean_verifier import conector_lean, DEMOSTRADO
 
 # ── cases ─────────────────────────────────────────────────────────────────────
 # espera=True  : legitimate (must be DEMOSTRADO)

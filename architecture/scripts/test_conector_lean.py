@@ -22,7 +22,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import connectors as CNX            # noqa: E402
-import verificador_lean as VL       # noqa: E402
+import lean_verifier as VL       # noqa: E402
 
 PASS = 0
 FAIL = 0

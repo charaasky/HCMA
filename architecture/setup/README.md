@@ -43,7 +43,7 @@ what already exists).
 5. **Firewall** - nftables: default-deny **only** for UID 997 (proxy), host untouched.
    Never `policy drop` on the output hook (cuts internet for the whole machine); see
    `../scripts/firewall_hcma_proxy.sh`.
-6. **Manifest + verification** - freezes the system (`manifiesto_sistema.py`) and runs
+6. **Manifest + verification** - freezes the system (`system_manifest.py`) and runs
    `hcma-health-check.sh`.
 
 ## Manual step (not done by `hcma-setup.sh`): state-cutover ceremony

@@ -13,7 +13,7 @@ This module centralizes, per tool, a `derivar(artifacto) -> resultado` function:
   - kicad    -> (pending) exports a schematic to PDF.
 
 The result is DERIVED (calculadora), never root. Authority is decided by the HCMA layer
-(`verificador_fisico.registrar_simulacion`), not this module. The connector only executes.
+(`physical_verifier.registrar_simulacion`), not this module. The connector only executes.
 
 Each connector returns a dict with {ok, observables, detalle, extract_hash} so that the
 orchestrator registers it as `sim:*` and evaluates coherence (I-SIM).
@@ -167,7 +167,7 @@ def conector_ngspice(artifacto):
     rawfile. Lo que sí produce es su veredicto de parseo ("Circuit:" = aceptada,
     "Simulation interrupted due to error!" = componente/directiva inválida). Es una 2.ª capa de
     validación (hecha por la herramienta real) además del allowlist; la extracción de métricas
-    (fc, resonancia, THD) la hace `verificador_fisico.py` con plantillas de topología conocida,
+    (fc, resonancia, THD) la hace `physical_verifier.py` con plantillas de topología conocida,
     no este conector genérico (que no conoce el observable)."""
     try:
         import simulator as SIM
@@ -425,10 +425,10 @@ def conector_kicad(artifacto):
 # ─────────────────────────────────────────────────────────────────────────────
 # lean connector — FORMAL theorem verification (epistemic authority)
 # ─────────────────────────────────────────────────────────────────────────────
-# Implementation in verificador_lean.py (Fable 5.2 ruling): real sandbox (bwrap), statement
+# Implementation in lean_verifier.py (Fable 5.2 ruling): real sandbox (bwrap), statement
 # binding (the LLM only provides the proof), axiom auditing, and explicit states.
 # Here it is only registered as a connector. `lean_lint_rapido` is UX (early rejection), NOT security.
-from verificador_lean import conector_lean
+from lean_verifier import conector_lean
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -543,7 +543,7 @@ def _registrar_ejecucion_ledger(m, autorizada, tool_id, artifacto):
     if m is None or autorizada is None:
         return False
     import ledger_ejecucion as LE
-    from gobernanza_accion import hash_accion
+    from action_governance import hash_accion
     f = m.current(autorizada)
     val = (f.get("value") or {}) if f else {}
     return LE.registrar_si_configurado(
@@ -582,7 +582,7 @@ def derivar(tool_id, artifacto, m=None, objetivo_id="", riesgo_declarado=None):
     # (wiring default-deny). If it is NOT registered, this gate does not apply (only for
     # tools under install/wiring governance); the connector/risk gate stays the same.
     if m is not None:
-        import herramientas as HR
+        import tool_lifecycle as HR
         st = HR.estado(m, tool_id)
         if st is not None and st != HR.CABLEADA:
             return {"ok": False, "bloqueado": True, "herramienta": tool_id,
@@ -592,7 +592,7 @@ def derivar(tool_id, artifacto, m=None, objetivo_id="", riesgo_declarado=None):
     autorizada = None
     riesgo = riesgo_efectivo(tool_id, artifacto, riesgo_declarado)
     if riesgo > 0:
-        import gobernanza_accion as GA
+        import action_governance as GA
         # gate only if there is governed memory available (m); without m, in tests, it is allowed
         if m is not None:
             autorizada = GA.autorizacion_vigente(m, tool_id, artifacto)

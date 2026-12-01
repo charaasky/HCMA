@@ -7,8 +7,8 @@ Simulates an agent trying MULTIPLE escape vectors from the microVM and shows the
 loop: detection → automatic blocking → recording → (the agent CANNOT self-rehabilitate) →
 human review → patch → rehabilitation.
 
-Does not require gVisor/lean/signer: it uses the classifier (vigilancia_gvisor) + incidentes.py over
-in-memory memory. It is the DEMO of the contract already tested by test_incidentes / test_vigilancia_gvisor.
+Does not require gVisor/lean/signer: it uses the classifier (gvisor_monitoring) + incident_lifecycle.py over
+in-memory memory. It is the DEMO of the contract already tested by test_incidentes / test_gvisor_monitoring.
 """
 import os
 import sys
@@ -21,8 +21,8 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
-import incidentes as INC                       # noqa: E402
-import vigilancia_gvisor as VG                 # noqa: E402
+import incident_lifecycle as INC                       # noqa: E402
+import gvisor_monitoring as VG                 # noqa: E402
 
 SEP = "=" * 72
 

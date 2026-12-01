@@ -94,14 +94,14 @@ HCMA refuses the self-report:
   result written as a verified fact (`fuente='calculadora'`).
 - **Symbolic verification** (`symbolic_verification.py`): closed physical laws as `sympy`
   equations; the values the agent proposes are substituted and the equation must close.
-- **Physical cross-check** (`verificador_fisico.py`): an observable is computed by two independent
+- **Physical cross-check** (`physical_verifier.py`): an observable is computed by two independent
   paths (analytic law vs. simulated `ngspice`) and confronted.
 - **Cross-check with mutation control** (`cross_check.py`): the declared topology must match the
   topology implicit in the formulas, and re-wiring it must change the observable — otherwise the
   check is tautological.
 - **Work-product verification** (`work_verification.py`): the deliverable is verified against the
   *real artifact* (code/config/diff hash), by pure check functions, never against the agent's text.
-- **Formal verifier** (`verificador_lean.py`): where a property can be stated formally, it is
+- **Formal verifier** (`lean_verifier.py`): where a property can be stated formally, it is
   checked formally.
 
 Each of these is a non-LLM, deterministic predicate. The pattern — *"the LLM proposes, the

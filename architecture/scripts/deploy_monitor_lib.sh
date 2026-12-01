@@ -22,10 +22,10 @@ MODULOS="
 memoria_sqlite.py
 slug_canon.py
 nonces_monitor.py
-gobernanza_accion.py
-objetivo.py
+action_governance.py
+objective.py
 asymmetric_signature.py
-epoca.py
+epoch.py
 monitor_fachada.py
 monitor_ipc.py
 monitor_multiplex.py
@@ -39,14 +39,14 @@ proxy_client.py
 public_anchor.py
 ledger_ejecucion.py
 multisignatures.py
-incidentes.py
-herramientas.py
+incident_lifecycle.py
+tool_lifecycle.py
 security_scan.py
-vigilancia_gvisor.py
-observador_audit.py
-observador_px.py
+gvisor_monitoring.py
+audit_observer.py
+px_observer.py
 sessions.py
-tareas.py
+task_pool.py
 "
 
 echo "==> Desplegando módulos del monitor a ${LIB_DIR} ..."

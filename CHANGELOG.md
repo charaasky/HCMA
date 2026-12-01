@@ -81,7 +81,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
   (connect→estado→propuesta_write→close) → 75k filas en `facts_log` y 396 MB de WAL. Ahora conexión
   PERSISTENTE con una sola op read-only (`leer_clave`) al conectar, idle hasta que el monitor cierra
   el peer (idle 120 s). No escribe al store.
-- **Corrección**: `observador_kernel.py` abría/cerraba una sesión (2 writes) por lote de líneas de
+- **Corrección**: `kernel_observer.py` abría/cerraba una sesión (2 writes) por lote de líneas de
   auditd; ahora reutiliza una conexión (reabre una vez si el monitor la cerró).
 - **Corrección (dogpile)**: `_ttl` ahora es single-flight por key (double-checked locking). Antes el
   vencimiento simultáneo de los endpoints paralelos del poll disparaba N scans del mismo key (py-spy
@@ -165,7 +165,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 - **Corrección (BUG 1)**: `hcma-setup.sh` pineaba `sha256(hex ASCII)`; el runtime espera `sha256(32 bytes
   binarios)` → 100 % de firmas rechazadas. Ahora pine en binario, validando 64 hex y migrando el legacy.
 - **Corrección (BUG 2)**: `cli_firma_humana._firmar_nucleo` duplicaba el payload sin `epoca`. Ahora
-  delega en `gobernanza_accion.firmar_accion(..., epoca=...)` (single source of truth) y lee la época fail-closed.
+  delega en `action_governance.firmar_accion(..., epoca=...)` (single source of truth) y lee la época fail-closed.
 - Verificado: end-to-end (firma con época verifica con `epoca=0` y rechaza `epoca=1/None`); `test_firmante_oraculo` 6/6.
 - Dictamen Fable 5.2 (`review-notes/fable_pin_epoch.md`).
 
@@ -198,7 +198,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
   102), el pinning de sujeto de px-motor quedaba roto (falsos ESCAPE_UID). Ahora: UID fijo 995 con
   fallback, y el UID real se resuelve dinámicamente (`id -u` en deploy + `pwd.getpwnam` en generar_policy).
 - **Corrección (BUG 2)**: `generar_policy.py` emitía alertas a `alerts.jsonl` pero nadie las leía
-  (detectaba sin actuar). Nuevo `observador_px.py` + op `procesar_log_px` en el monitor +
+  (detectaba sin actuar). Nuevo `px_observer.py` + op `procesar_log_px` en el monitor +
   `hcma-px-watcher.service`: hace tail del JSONL, registra + bloquea + cuarentena el incidente.
 - **Corrección (BUG 3)**: el smoke-check de `px-motor/deploy.sh` corría `-policy-check
   -policy-state policy.serial` antes de arrancar el servicio, consumiendo/fijando el serial. Ahora

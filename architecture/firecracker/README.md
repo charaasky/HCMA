@@ -19,7 +19,7 @@ the largest security jump available without dedicated hardware.
 | `config.json` | Static VMM config: vsock (unique `guest_cid`), no network, read-only rootfs, 1 vCPU + 512 MiB. |
 | `launch.py` | Entrypoint: checks binary+config and runs firecracker in the foreground (systemd manages it). |
 | `hcma-firecracker.service` | Fail-closed systemd unit (`Restart=no`, `MemoryMax`, `TasksMax`, `BindsTo` monitor). |
-| `auditd.rules` | Out-of-band signal: auditd watches sandbox network/secrets/privs -> `observador_audit.py`. |
+| `auditd.rules` | Out-of-band signal: auditd watches sandbox network/secrets/privs -> `audit_observer.py`. |
 | `deploy.sh` | Idempotent root deployment (firecracker + kernel + rootfs + group + permissions + auditd + unit). |
 
 ## Deployment (root, once)
@@ -52,8 +52,8 @@ agent (guest) -- vsock --> firecracker -- uds (/run/hcma/vsock.sock) --> monitor
 - **Guest**: connects to `vsock` CID=2 (host), port 5000, and speaks the SAME `monitor_ipc` framing.
 
 The framing (`monitor_ipc`), `session_id`, reclaim, greeting and governance **do not change**: only
-the transport changes (vsock instead of inherited FD). The blacklist (`vigilancia_gvisor`) and
-`observador_audit.py` (out-of-band signal) stay the same.
+the transport changes (vsock instead of inherited FD). The blacklist (`gvisor_monitoring`) and
+`audit_observer.py` (out-of-band signal) stay the same.
 
 ## Static config (`config.json`)
 
@@ -72,10 +72,10 @@ the transport changes (vsock instead of inherited FD). The blacklist (`vigilanci
 3. **Privileges** - `setuid`/`setgid`/`capset` (`mount`/`unshare`/`ptrace` are excluded because
    runsc uses them legitimately when building the sandbox).
 
-`observador_audit.py` parses the result (`avc: denied {...}` and `syscall ... success=no`) and
-`observador_kernel.py --clasificador audit` reports it to the monitor via the `procesar_log_audit`
+`audit_observer.py` parses the result (`avc: denied {...}` and `syscall ... success=no`) and
+`kernel_observer.py --clasificador audit` reports it to the monitor via the `procesar_log_audit`
 op. The watcher runs as systemd (`hcma-audit-watcher.service`, installed by `deploy.sh`) and tails
-`/var/log/audit/audit.log`, feeding `incidentes.registrar` + blocking.
+`/var/log/audit/audit.log`, feeding `incident_lifecycle.registrar` + blocking.
 
 The monitor, in vsock mode, listens on **two** agent sockets: the regular one
 (`/run/hcma/monitor.sock`, for the host watchers) and the vsock UDS (`/run/hcma/vsock.sock`, for
@@ -101,7 +101,7 @@ sudo systemctl start hcma-firecracker.service
 sudo systemctl enable hcma-firecracker.service   # optional, to keep it persistent
 ```
 
-While Firecracker is not deployed, the gVisor sandbox + `observador_audit.py` (out-of-band signal)
+While Firecracker is not deployed, the gVisor sandbox + `audit_observer.py` (out-of-band signal)
 is the active defense.
 
 ## Honesty (there is no 100%)

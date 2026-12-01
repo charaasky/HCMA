@@ -136,7 +136,7 @@ check("7b. y queda completo", deontics.completo(m3))
 # ─────────────────────────────────────────────────────────────────────────
 # Auditor independiente: verifica que NO exista un 'satisfecho' con requisito sin
 # autoridad, sobre N clausuras mezclando requisitos canónicos y no-canónicos.
-import linaje as _linaje
+import lineage as _linaje
 
 m4 = _mk()
 v_orac = m4.write("cota:cvt:norma", {"v": 1.0}, fuente="tabla", verified=True)

@@ -43,7 +43,7 @@ USAGE (public interface, compatible):
     pendientes(m) -> dict {clave: info}      # only non-satisfied
     completo(m) -> bool
 """
-import linaje
+import lineage as linaje
 
 
 OBL = "obligacion:"

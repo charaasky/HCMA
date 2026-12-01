@@ -1062,7 +1062,7 @@ def _incidentes():
     if m is None:
         return {"available": False, "activos": [], "historia": []}
     try:
-        import incidentes as INC
+        import incident_lifecycle as INC
         historia = []
         for i in INC.listar(m):
             i = dict(i)
@@ -1342,7 +1342,7 @@ def _herramientas():
     if m is None:
         return {"available": False, "herramientas": []}
     try:
-        import herramientas as HR
+        import tool_lifecycle as HR
         return {"available": True, "herramientas": HR.listar(m)}
     finally:
         m.close()
@@ -1457,7 +1457,7 @@ def _acciones_gobernadas():
 
 def _inventario():
     """System SBOM (binaries + versions + mathlib + python packages + vulnerabilities)."""
-    import inventario as INV
+    import inventory as INV
     inv = INV.enumerar()
     return {"binarios": inv["binarios"],
             "mathlib_version": inv["mathlib_version"],
@@ -1467,7 +1467,7 @@ def _inventario():
 
 def _inventario_manifesto():
     """Generates the FROZEN manifest (JSON + hash) for separate replication/scanning."""
-    import inventario as INV
+    import inventory as INV
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resultados",
                         "inventario_manifest.json")
     doc = INV.manifiesto(path)

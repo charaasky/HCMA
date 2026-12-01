@@ -92,7 +92,7 @@ r2 = f.pedir({"tipo": "consumir_autorizacion", "nonce": "N1", "tool_id": "t", "h
 check("6a. primer consumo True", r1.get("ok") is True)
 check("6b. replay False", r2.get("ok") is False)
 
-print("=== [7] procesar_log_audit enruta a observador_audit (señal fuera de banda) ===")
+print("=== [7] procesar_log_audit enruta a audit_observer (señal fuera de banda) ===")
 f = nueva()
 log = [
     'type=AVC msg=audit(1:1): avc: denied { open } for pid=42 comm="firecracker" path="/etc/passwd"',
@@ -101,7 +101,7 @@ log = [
 r = f.pedir({"tipo": "procesar_log_audit", "agent_id": "host", "lineas": log})
 check("7a. op aceptada", r.get("ok") is True)
 check("7b. 2 incidentes registrados", len(r.get("incidentes", [])) == 2, str(r))
-import incidentes as INC
+import incident_lifecycle as INC
 check("7c. incidente avc (open /etc/passwd) presente",
       any(i["modo_escape"] == "avc_denied_open" and i["vector"] == "fs_host"
           for i in INC.listar(f.memoria)))

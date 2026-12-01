@@ -151,11 +151,11 @@ def _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
     """SINGLE signing CORE (Fable item 6): valida contenido, lee época y firma.
 
     Single source of truth: NO duplica el payload ni la firma — delega en
-    gobernanza_accion.firmar_accion (que incluye hash/artifacto/época). La época se lee acá
+    action_governance.firmar_accion (que incluye hash/artifacto/época). La época se lee acá
     fail-closed: sin época legible NO se firma (nunca firmar sin binding de época).
     """
-    import gobernanza_accion as GA
-    import epoca as EP
+    import action_governance as GA
+    import epoch as EP
     try:
         epoca = EP.epoca_actual()
     except EP.EpocaError as e:

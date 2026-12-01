@@ -2,7 +2,7 @@
 #
 # Hace tail de /var/log/audit/audit.log y, por cada línea nueva, la reporta al MONITOR por el
 # socket regular del agente (/run/hcma/monitor.sock) con la op `procesar_log_audit`
-# (observador_audit.py: parsea `avc: denied {..}` y `syscall .. success=no` → incidentes).
+# (audit_observer.py: parsea `avc: denied {..}` y `syscall .. success=no` → incidentes).
 #
 # Es un proceso del HOST (TCB), FUERA del sandbox: el guest NO puede manipular auditd. Si el
 # Sentry/VMM se compromete, este watcher sigue viendo las syscalls reales del proceso runsc/
@@ -23,7 +23,7 @@ BindsTo=hcma-monitor.service
 Type=simple
 
 # Args FIJOS: tail del log de auditd, clasificador audit, identidad estable "host".
-ExecStart=/usr/bin/python3 __HCMA_REPO__/architecture/scripts/observador_kernel.py --log /var/log/audit/audit.log --clasificador audit --agent-id host
+ExecStart=/usr/bin/python3 __HCMA_REPO__/architecture/scripts/kernel_observer.py --log /var/log/audit/audit.log --clasificador audit --agent-id host
 
 Environment=PYTHONPATH=__HCMA_REPO__/.deps
 Environment=HCMA_MONITOR_SOCK=/run/hcma/monitor.sock

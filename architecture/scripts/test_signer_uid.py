@@ -18,7 +18,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import human_signature_cli as CLI  # noqa: E402
-import gobernanza_accion as GA  # noqa: E402
+import action_governance as GA  # noqa: E402
 
 PASS = 0
 FAIL = 0

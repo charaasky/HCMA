@@ -1,10 +1,10 @@
 # auditd.rules — HCMA out-of-band kernel audit signal for the sandbox.
 # These rules report sandbox syscalls that may indicate escape independently of the
-# gVisor Sentry or Firecracker VMM. observador_audit.py processes the resulting events.
+# gVisor Sentry or Firecracker VMM. audit_observer.py processes the resulting events.
 # Network: the sandbox has no network; connect/socket/sendto/recvfrom may indicate escape.
 # Secrets: the guest must not access the signer key or monitor/proxy state.
 # Privileges: setuid/setgid/capset may indicate escalation. mount/unshare/ptrace are
-# excluded for runsc because it legitimately uses them; vigilancia_gvisor covers guest events.
+# excluded for runsc because it legitimately uses them; gvisor_monitoring covers guest events.
 #
 # Persistent installation:
 #   sudo install -m 0640 architecture/firecracker/auditd.rules /etc/audit/rules.d/hcma.rules

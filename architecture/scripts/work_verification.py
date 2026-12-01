@@ -10,7 +10,7 @@ nunca contra la afirmación del agente.
 
 Se apoya en primitivos ya existentes:
   - deontics.py          -> `entregable` que solo cierra por predicado mecánico ("lo pendiente no se auto-cierra").
-  - gobernanza_accion.py -> decisiones/políticas con efecto = acciones => requieren autorización humana.
+  - action_governance.py -> decisiones/políticas con efecto = acciones => requieren autorización humana.
   - autoratificacion.py  -> lo deducible se auto-verifica con verificador no-LLM; lo contingente pide fuente o frena.
 
 API:

@@ -22,7 +22,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
-import incidentes as INC                       # noqa: E402
+import incident_lifecycle as INC                       # noqa: E402
 
 FAIL = []
 

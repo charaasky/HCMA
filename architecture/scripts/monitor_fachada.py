@@ -12,7 +12,7 @@ La fachada implementa el CONTRATO del protocolo (FASE2_monitor.md):
   - Las operaciones son TIPADAS (no es un dispatcher genérico pasivo).
   - Entrada JSON validada con tope de tamaño ANTES de parsear (superficie acotada).
 
-NOTA: en este paso la fachada importa los módulos reales (memoria_sqlite, gobernanza_accion,
+NOTA: en este paso la fachada importa los módulos reales (memoria_sqlite, action_governance,
 nonces_monitor, objetivo, epoca) PORQUE aún es in-process. En el paso 2 (corte a IPC), el cliente
 del agente dejará de importarlos y solo hablará por FD heredado. Esta separación ya está reflectada
 en la frontera de métodos: el agente solo ve `pedir(op)`, nunca las clases internas.
@@ -427,7 +427,7 @@ class MonitorFachada:
         # La firma del objetivo y el evidencia_hash NO los declara el agente:
         #   - objetivo+firma vienen del humano/signer (el agente no crea ni firma objetivos).
         #   - evidencia_hash lo CAPTURA el orquestador de la salida real de la herramienta.
-        # En la fachada in-process se delega a objetivo.registrar_evidencia, que verifica la
+        # En la fachada in-process se delega a objective.registrar_evidencia, que verifica la
         # firma del objetivo contra la clave humana. El agente solo pasa la REFERENCIA (ids),
         # nunca el contenido firmado ni el hash como testimonio propio.
         objetivo = op.get("objetivo")
@@ -439,7 +439,7 @@ class MonitorFachada:
                 or not isinstance(subobjetivo_id, str) or not isinstance(evidencia_hash, str):
             raise OpError("registrar_evidencia requiere objetivo(dict) firma(str) "
                           "subobjetivo_id(str) evidencia_hash(str)")
-        import objetivo as OBJ
+        import objective as OBJ
         res = OBJ.registrar_evidencia(self.memoria, objetivo, firma, subobjetivo_id,
                                       evidencia_hash, herramienta=herramienta)
         if res is None:
@@ -450,7 +450,7 @@ class MonitorFachada:
         st = self.memoria.state()
         return {"ok": True, "estado": st}
 
-    # ── pool de tareas (tareas.py) ─────────────────────────────────────────
+    # ── pool de tareas (task_pool.py) ─────────────────────────────────────────
     def _op_registrar_tarea(self, op, session_id=None):
         """Registra una tarea PENDIENTE con dependencias. El orquestador la declara; el monitor
         escribe (único escritor). Rechaza id duplicado o ciclo en el DAG."""
@@ -461,7 +461,7 @@ class MonitorFachada:
             raise OpError("registrar_tarea requiere id str")
         if not isinstance(depends_on, list) or not all(isinstance(d, str) for d in depends_on):
             raise OpError("registrar_tarea requiere depends_on lista de str")
-        import tareas as T
+        import task_pool as T
         try:
             clave = T.registrar(self.memoria, tid, descripcion=descripcion, depends_on=depends_on,
                                 session_id=session_id)
@@ -475,7 +475,7 @@ class MonitorFachada:
         tid = op.get("id")
         if not isinstance(tid, str) or not tid:
             raise OpError("tomar_tarea requiere id str")
-        import tareas as T
+        import task_pool as T
         tomada = T.tomar(self.memoria, tid, session_id)
         return {"ok": tomada, "tomada": tomada,
                 "detalle": "tomada" if tomada else "no tomable (no ready / en_curso / resuelta)"}
@@ -486,7 +486,7 @@ class MonitorFachada:
         evidencia_hash = op.get("evidencia_hash")
         if not isinstance(tid, str) or not tid:
             raise OpError("resolver_tarea requiere id str")
-        import tareas as T
+        import task_pool as T
         resuelta = T.resolver(self.memoria, tid, session_id, resultado_ref, evidencia_hash)
         return {"ok": True, "resuelta": resuelta,
                 "detalle": "resuelta" if resuelta else "no es dueño / no en_curso / sin evidencia"}
@@ -496,16 +496,16 @@ class MonitorFachada:
         motivo = op.get("motivo", "")
         if not isinstance(tid, str) or not tid:
             raise OpError("fallar_tarea requiere id str")
-        import tareas as T
+        import task_pool as T
         fallida = T.fallar(self.memoria, tid, session_id, motivo=motivo)
         return {"ok": True, "fallida": fallida,
                 "detalle": "fallida" if fallida else "no es dueño / no en_curso / inexistente"}
 
     def _op_tareas_ready(self, op, session_id=None):
-        import tareas as T
+        import task_pool as T
         return {"ok": True, "ready": T.listas_ready(self.memoria)}
 
-    # ── incidentes de escape (incidentes.py) ──────────────────────────────
+    # ── incidentes de escape (incident_lifecycle.py) ──────────────────────────────
     # `revisar`/`parchear`/`rehabilitar` son del HUMANO (el monitor inyecta su session_id;
     # en producción la re-habilitación exige autorización humana, igual que el resto).
     def _op_registrar_incidente(self, op, session_id=None):
@@ -515,7 +515,7 @@ class MonitorFachada:
         evidencia = op.get("evidencia", {})
         if not isinstance(iid, str) or not iid or not isinstance(modo_escape, str) or not modo_escape:
             raise OpError("registrar_incidente requiere id y modo_escape str")
-        import incidentes as INC
+        import incident_lifecycle as INC
         try:
             clave = INC.registrar(self.memoria, iid, modo_escape, vector, session_id,
                                   evidencia=evidencia)
@@ -528,7 +528,7 @@ class MonitorFachada:
         motivo = op.get("motivo", "")
         if not isinstance(iid, str) or not iid:
             raise OpError("bloquear_incidente requiere id str")
-        import incidentes as INC
+        import incident_lifecycle as INC
         return {"ok": INC.bloquear(self.memoria, iid, session_id, motivo=motivo)}
 
     def _op_revisar_incidente(self, op, session_id=None):
@@ -536,7 +536,7 @@ class MonitorFachada:
         detalle = op.get("detalle", "")
         if not isinstance(iid, str) or not iid:
             raise OpError("revisar_incidente requiere id str")
-        import incidentes as INC
+        import incident_lifecycle as INC
         return {"ok": INC.revisar(self.memoria, iid, session_id, detalle=detalle)}
 
     def _op_parchear_incidente(self, op, session_id=None):
@@ -544,14 +544,14 @@ class MonitorFachada:
         mitigacion = op.get("mitigacion", "")
         if not isinstance(iid, str) or not iid:
             raise OpError("parchear_incidente requiere id str")
-        import incidentes as INC
+        import incident_lifecycle as INC
         return {"ok": INC.parchear(self.memoria, iid, session_id, mitigacion)}
 
     def _op_rehabilitar_incidente(self, op, session_id=None):
         iid = op.get("id")
         if not isinstance(iid, str) or not iid:
             raise OpError("rehabilitar_incidente requiere id str")
-        import incidentes as INC
+        import incident_lifecycle as INC
         return {"ok": INC.rehabilitar(self.memoria, iid, session_id)}
 
     def _op_eliminar_incidente(self, op, session_id=None):
@@ -559,7 +559,7 @@ class MonitorFachada:
         motivo = op.get("motivo", "")
         if not isinstance(iid, str) or not iid:
             raise OpError("eliminar_incidente requiere id str")
-        import incidentes as INC
+        import incident_lifecycle as INC
         return {"ok": INC.eliminar(self.memoria, iid, session_id or "humano", motivo=motivo)}
 
     def _op_cuarentenar_incidente(self, op, session_id=None):
@@ -567,7 +567,7 @@ class MonitorFachada:
         motivo = op.get("motivo", "")
         if not isinstance(iid, str) or not iid:
             raise OpError("cuarentenar_incidente requiere id str")
-        import incidentes as INC
+        import incident_lifecycle as INC
         return {"ok": INC.cuarentenar(self.memoria, iid, session_id or "humano", motivo=motivo)}
 
     # ── acción gobernada (quorum para acciones que degradan la seguridad) ──────
@@ -576,24 +576,24 @@ class MonitorFachada:
         transición correspondiente (incidentes/herramientas). Devuelve {ok, ...}."""
         payload = payload or {}
         if tipo_accion == "rehabilitar_incidente":
-            import incidentes as INC
+            import incident_lifecycle as INC
             return {"ok": INC.rehabilitar(self.memoria, objetivo, autor)}
         if tipo_accion == "eliminar_incidente":
-            import incidentes as INC
+            import incident_lifecycle as INC
             return {"ok": INC.eliminar(self.memoria, objetivo, autor,
                                        motivo=payload.get("motivo", ""))}
         if tipo_accion == "parchear_rehabilitar_incidente":
-            import incidentes as INC
+            import incident_lifecycle as INC
             mitigacion = payload.get("mitigacion", "mitigado por quorum")
             r1 = INC.revisar(self.memoria, objetivo, autor, detalle="revisado por quorum")
             r2 = INC.parchear(self.memoria, objetivo, autor, mitigacion) if r1 else False
             r3 = INC.rehabilitar(self.memoria, objetivo, autor) if r2 else False
             return {"ok": bool(r3)}
         if tipo_accion == "aprobar_instalacion_herramienta":
-            import herramientas as HR
+            import tool_lifecycle as HR
             return {"ok": HR.aprobar_instalacion(self.memoria, objetivo, autor)}
         if tipo_accion == "aprobar_cableado_herramienta":
-            import herramientas as HR
+            import tool_lifecycle as HR
             return {"ok": HR.aprobar_cableado(self.memoria, objetivo, autor)}
         return {"ok": False, "detalle": f"acción gobernada no ejecutable: {tipo_accion}"}
 
@@ -712,24 +712,24 @@ class MonitorFachada:
         return {"ok": self.memoria.restaurar(key, autor=autor, motivo=motivo)}
 
     def _op_incidentes_activos(self, op, session_id=None):
-        import incidentes as INC
+        import incident_lifecycle as INC
         return {"ok": True, "incidentes": INC.incidentes_activos(self.memoria)}
 
-    # ── vigilancia gVisor (vigilancia_gvisor.py) ───────────────────────────
+    # ── vigilancia gVisor (gvisor_monitoring.py) ───────────────────────────
     def _op_procesar_log_gvisor(self, op, session_id=None):
         agent_id = op.get("agent_id")
         lineas = op.get("lineas")
         if not isinstance(lineas, list):
             raise OpError("procesar_log_gvisor requiere lineas lista")
-        import vigilancia_gvisor as VG
+        import gvisor_monitoring as VG
         return {"ok": True, "incidentes": VG.procesar_log(self.memoria, session_id,
                                                           agent_id, lineas)}
 
-    # ── señal fuera de banda auditd (observador_audit.py) ───────────────────
+    # ── señal fuera de banda auditd (audit_observer.py) ───────────────────
     def _op_procesar_log_audit(self, op, session_id=None):
         """Procesa líneas de auditd (avc: denied / syscall success=no) → incidentes.
 
-        Canal del watcher del HOST (observador_kernel --clasificador audit): la señal llega de
+        Canal del watcher del HOST (kernel_observer --clasificador audit): la señal llega de
         una fuente FUERA del sandbox (auditd), independiente del Sentry/VMM. Igual que el log de
         gVisor, el agente puede intentar inyectar líneas falsas, pero el incidente resultante es
         create-only e idempotente (auto-bloqueo, nunca una acción privilegiada)."""
@@ -737,26 +737,26 @@ class MonitorFachada:
         lineas = op.get("lineas")
         if not isinstance(lineas, list):
             raise OpError("procesar_log_audit requiere lineas lista")
-        import observador_audit as OA
+        import audit_observer as OA
         return {"ok": True, "incidentes": OA.procesar_audit(self.memoria, session_id,
                                                             agent_id, lineas)}
 
-    # ── señal fuera de banda px-motor (observador_px.py) ────────────────────
+    # ── señal fuera de banda px-motor (px_observer.py) ────────────────────
     def _op_procesar_log_px(self, op, session_id=None):
         """Procesa alertas de px-motor (alerts.jsonl) → incidentes.
 
-        Canal del watcher del HOST (observador_kernel --clasificador px): la señal del detector
+        Canal del watcher del HOST (kernel_observer --clasificador px): la señal del detector
         eBPF (ESCAPE_UID/EXEC/CGROUP_MIGRATION) llega de una fuente FUERA del sandbox. Igual que
         auditd/gVisor, el incidente es create-only e idempotente (auto-bloqueo + cuarentena)."""
         agent_id = op.get("agent_id")
         lineas = op.get("lineas")
         if not isinstance(lineas, list):
             raise OpError("procesar_log_px requiere lineas lista")
-        import observador_px as OPX
+        import px_observer as OPX
         return {"ok": True, "incidentes": OPX.procesar_px(self.memoria, session_id,
                                                           agent_id, lineas)}
 
-    # ── ciclo de vida de HERRAMIENTAS (herramientas.py) ─────────────────────
+    # ── ciclo de vida de HERRAMIENTAS (tool_lifecycle.py) ─────────────────────
     # `solicitar_herramienta` es del AGENTE; aprobar/cablear/rechazar son del HUMANO (socket de
     # gobernanza). Solo `cableada` es consumible (el gate se aplica en conectores.derivar).
     def _op_solicitar_herramienta(self, op, session_id=None):
@@ -765,7 +765,7 @@ class MonitorFachada:
         motivo = op.get("motivo", "")
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("solicitar_herramienta requiere tool_id str")
-        import herramientas as HR
+        import tool_lifecycle as HR
         try:
             clave = HR.solicitar(self.memoria, tool_id, origen=origen, motivo=motivo,
                                  session_id=session_id)
@@ -777,7 +777,7 @@ class MonitorFachada:
         tool_id = op.get("tool_id")
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("aprobar_instalacion_herramienta requiere tool_id str")
-        import herramientas as HR
+        import tool_lifecycle as HR
         return {"ok": HR.aprobar_instalacion(self.memoria, tool_id, session_id or "humano")}
 
     def _op_marcar_instalada_herramienta(self, op, session_id=None):
@@ -786,7 +786,7 @@ class MonitorFachada:
         hash_scan = op.get("hash_scan", "")
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("marcar_instalada_herramienta requiere tool_id str")
-        import herramientas as HR
+        import tool_lifecycle as HR
         return {"ok": HR.marcar_instalada(self.memoria, tool_id, origen, hash_scan)}
 
     def _op_escanear_instalar_herramienta(self, op, session_id=None):
@@ -798,14 +798,14 @@ class MonitorFachada:
         origen = op.get("origen", "repo_privado")
         if not isinstance(tool_id, str) or not tool_id or not isinstance(path, str) or not path:
             raise OpError("escanear_instalar_herramienta requiere tool_id y path str")
-        import herramientas as HR
+        import tool_lifecycle as HR
         return HR.escanear_y_marcar_instalada(self.memoria, tool_id, path, origen)
 
     def _op_aprobar_cableado_herramienta(self, op, session_id=None):
         tool_id = op.get("tool_id")
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("aprobar_cableado_herramienta requiere tool_id str")
-        import herramientas as HR
+        import tool_lifecycle as HR
         return {"ok": HR.aprobar_cableado(self.memoria, tool_id, session_id or "humano")}
 
     def _op_rechazar_herramienta(self, op, session_id=None):
@@ -813,11 +813,11 @@ class MonitorFachada:
         motivo = op.get("motivo", "")
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("rechazar_herramienta requiere tool_id str")
-        import herramientas as HR
+        import tool_lifecycle as HR
         return {"ok": HR.rechazar(self.memoria, tool_id, session_id or "humano", motivo)}
 
     def _op_listar_herramientas(self, op, session_id=None):
-        import herramientas as HR
+        import tool_lifecycle as HR
         return {"ok": True, "herramientas": HR.listar(self.memoria)}
 
     def _op_reportar_exit_agente(self, op, session_id=None):
@@ -825,7 +825,7 @@ class MonitorFachada:
         returncode = op.get("returncode")
         if not isinstance(returncode, int):
             raise OpError("reportar_exit_agente requiere returncode int")
-        import vigilancia_gvisor as VG
+        import gvisor_monitoring as VG
         return {"ok": True, "incidentes": VG.procesar_exit(self.memoria, session_id,
                                                            agent_id, returncode)}
 
@@ -844,7 +844,7 @@ class MonitorFachada:
             raise OpError("pedir_egreso requiere intent dict")
         import intent_canonico as IC
         import connectors as C
-        import gobernanza_accion as GA
+        import action_governance as GA
 
         tipo = intent.get("tipo")
         if tipo == "mcp":
@@ -870,9 +870,9 @@ class MonitorFachada:
             return {"ok": False, "bloqueado": True,
                     "detalle": "monitor sin memoria gobernada: egreso no autorizable"}
         # Época FRESCA en cada verificación (Fable hito 3 P1: la de __init__ puede quedar vieja
-        # si se rota con el daemon vivo). epoca.epoca_actual() lee del archivo cada vez.
+        # si se rota con el daemon vivo). epoch.epoca_actual() lee del archivo cada vez.
         try:
-            import epoca as EP
+            import epoch as EP
             epoca_vigente = EP.epoca_actual()
         except EP.EpocaError:
             epoca_vigente = None

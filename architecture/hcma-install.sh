@@ -57,7 +57,7 @@ if [ -f /sys/kernel/btf/vmlinux ]; then
   echo "  ok: BTF del kernel (/sys/kernel/btf/vmlinux)"
 else
   echo "  aviso: sin BTF (/sys/kernel/btf/vmlinux) — px-motor no podrá generar vmlinux.h"
-  echo "         (kernel con CONFIG_DEBUG_INFO_BTF=n; ver ERRORES.md)"
+  echo "         (kernel has CONFIG_DEBUG_INFO_BTF=n; see TROUBLESHOOTING.md)"
 fi
 
 # ── Guest kernel build (vmlinux) ──
@@ -249,6 +249,6 @@ echo ""
 echo " La ceremonia de CORTE de estado (checkpoint + store al monitor) sigue siendo manual:"
 echo " ver ${REPO}/architecture/setup/README.md"
 echo ""
-echo " Requisitos + errores conocidos y cómo resolverlos:"
-echo "   ${REPO}/architecture/ERRORES.md"
+echo " Requirements and solutions to known issues:"
+echo "   ${REPO}/architecture/TROUBLESHOOTING.md"
 echo "================================================================================"

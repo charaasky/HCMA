@@ -24,7 +24,7 @@ if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
 from prototipo import call_llm, report_cost  # noqa: E402
-import verificador_lean as VL                # noqa: E402
+import lean_verifier as VL                # noqa: E402
 
 MODELO = os.environ.get("ARQ_LEAN_LLM", "anthropic/claude-sonnet-5.5")
 
