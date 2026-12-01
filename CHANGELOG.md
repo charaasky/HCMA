@@ -8,6 +8,38 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ## Dashboard — observabilidad, rendimiento y control (2026-11-30)
 
+### Store: cortar el loop de escritura del agente + dogpile del dashboard (`fe24a76`)
+- **Corrección (causa raíz)**: `agente_vsock.py` escribía `agente.demo` cada 5 s
+  (connect→estado→propuesta_write→close) → 75k filas en `facts_log` y 396 MB de WAL. Ahora conexión
+  PERSISTENTE con una sola op read-only (`leer_clave`) al conectar, idle hasta que el monitor cierra
+  el peer (idle 120 s). No escribe al store.
+- **Corrección**: `observador_kernel.py` abría/cerraba una sesión (2 writes) por lote de líneas de
+  auditd; ahora reutiliza una conexión (reabre una vez si el monitor la cerró).
+- **Corrección (dogpile)**: `_ttl` ahora es single-flight por key (double-checked locking). Antes el
+  vencimiento simultáneo de los endpoints paralelos del poll disparaba N scans del mismo key (py-spy
+  mostró 3+ hilos en `_memory_events`/`_verify_chain`). TTL: overview/memory 30 s, events/soc 60 s.
+- Medido (DB real): `_memory_soc` 2.9 s, `_memory_events` 0.42 s, `_verify_chain` 0.22 s sobre 76k facts.
+- **Pendiente (no automático)**: podar los 76k facts demo ya acumulados.
+
+### Conector ngspice: ejecuta la netlist y reporta parseo honesto (`a9d1920`)
+- **Corrección**: `conector_ngspice` validaba la netlist (allowlist) pero la ignoraba y devolvía
+  `fc_simulada_Hz` de un RC fijo (constante ≈159 Hz, sin relación con la netlist del agente).
+- **Corrección**: `simulador.parsear_netlist()` corre `ngspice -b` en sandbox y reporta si PARSEA;
+  `conector_ngspice` devuelve observables honestos (`netlist_validada/ejecutada/parse_ngspice`), sin
+  inventar métrica física. Verificado: distingue netlist válida de inválida.
+
+### vsock: docstring de lanzar.py alineado al modelo per-puerto (`b3ecb10`)
+- **Documentación**: `config.json` aporta el UDS BASE (`vsock.uds_path=/run/hcma/vsock.sock`),
+  Firecracker mapea cada puerto a `<base>_<puerto>` y el monitor escucha en el per-puerto
+  (`HCMA_VSOCK_UDS=/run/hcma/vsock.sock_5000`). El BASE lo bindea Firecracker y no lo deslinkea al
+  ser matado (por eso `_limpiar_uds_stale`).
+
+### Contención: px-watcher visible/controlable + auto-start (`f3b1b21`)
+- **Corrección**: `hcma-px-watcher` (alerts.jsonl → monitor + corte físico) estaba invisible (no en
+  el panel ni en `hcma-ctl`) y quedó dead por `BindsTo` con px-motor (BindsTo para, no arranca).
+- **Corrección**: `WantedBy` → firecracker quiere a px-motor, px-motor quiere a px-watcher (auto-start
+  de la cadena; requiere `systemctl enable` + redeploy). px-watcher entra en panel + allowlist `hcma-ctl`.
+
 ### CPU alta: cache de agregados de memoria/telemetría (`8b64ded`)
 - **Corrección**: `/api/overview` y `/api/memory*` recalculaban `_verify_chain()` (re-hashea las
   75.884 entradas de `facts_log`), `_memory_events()` y `_memory_soc()` (scan completo + SOC) en
