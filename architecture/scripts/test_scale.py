@@ -9,7 +9,7 @@ dependen miles de derivados se corrige (fan-out).
 import os, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from memoria_sqlite import HCMAMemoriaSQLite, _enc
+from sqlite_memory import HCMAMemoriaSQLite, _enc
 
 
 def _bulk_fanout(db, n):

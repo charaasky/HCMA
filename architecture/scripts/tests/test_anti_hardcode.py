@@ -31,7 +31,7 @@ SCRIPTS = pathlib.Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # Archivos que por diseño SÍ contienen estos literales (librería, no un caso de dominio).
 ALLOWLIST_SPEC = {
     "generate_domain_candidate.py",   # el borrador genérico del fallback (formulas vacías)
-    "procedencia.py",                 # el ejemplo/demo de sello
+    "provenance.py",                 # el ejemplo/demo de sello
     "domain_pipeline.py",            # ejemplo docstring / demo genérico
 }
 ALLOWLIST_IMPL = {
@@ -44,11 +44,11 @@ CLAVE_SPEC_CANONICA = {"tests_dorados"}
 
 # Módulos de dominio declarativo LEGADOS (etapa vieja, pre-camino-A). No son casos nuevos
 # de dominio: son los dominios hardcodeados que ya sabemos que existen y que no borramos en
-# este refactor (prototipo.py, migrate_domains.py, selector_componentes.py, ferroresonant_example).
+# este refactor (prototype.py, migrate_domains.py, component_selector.py, ferroresonant_example).
 LEGADO_DOMINIO = {
-    "prototipo.py",
+    "prototype.py",
     "migrate_domains.py",
-    "selector_componentes.py",
+    "component_selector.py",
     "ferroresonant_example.py",
 }
 

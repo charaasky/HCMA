@@ -21,9 +21,9 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 import tool_lifecycle as HR                     # noqa: E402
-import monitor_fachada as MF                  # noqa: E402
+import monitor_facade as MF                  # noqa: E402
 import monitor_multiplex as MM                # noqa: E402
 
 FAIL = []

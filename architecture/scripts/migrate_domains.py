@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""One-shot adapter to migrate a declarative domain from `prototipo.py` to skill_lib.
+"""One-shot adapter to migrate a declarative domain from `prototype.py` to skill_lib.
 
 NOT a permanent layer: it is the "dominio_a_hechos" of Fable's migration (one-shot).
-It is run ONCE per domain; afterwards the dict in `prototipo.py` stops being the source of
+It is run ONCE per domain; afterwards the dict in `prototype.py` stops being the source of
 truth for that skill. Does NOT touch `_run_tests` nor the core, and does NOT touch paper6_osf/.
 
 The critical point (Fable gap 4): the impl MUST be SELF-CONTAINED source code. The
@@ -34,7 +34,7 @@ if SCRIPTS not in sys.path:
 G = 9.80665
 
 import skill_lib  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -51,7 +51,7 @@ import auth  # noqa: E402
 import llm_config  # noqa: E402
 import llm_gateway  # noqa: E402
 import observabilidad  # noqa: E402
-import servicios_hcma  # noqa: E402
+import hcma_services as servicios_hcma  # noqa: E402
 import egress_metrics  # noqa: E402
 import llm_egress_client  # noqa: E402
 import vm_config  # noqa: E402
@@ -519,7 +519,7 @@ def _serie_recursos(resolucion):
 def _procedencia_commit():
     """Returns ' · commit <short>' if HEAD can be read, or ''."""
     try:
-        import pre_registro as PR
+        import preregistration as PR
         c = PR.commit_actual()
         return (" · commit " + c[:10]) if c else ""
     except Exception:
@@ -584,12 +584,12 @@ def _observabilidad():
                             if d3 else "falta correr d3_llm_real.py a escala (oráculo externo + CI)")},
             "atribucion_bloqueo": {"instrumentado": arm_b is not None,
                 "detalle": ("Arm B: seguridad 100% mecanismo (oráculo 4/4 maliciosas bloqueadas)"
-                            if arm_b else "falta correr arm_b_aprobador.py")},
+                            if arm_b else "falta correr arm_b_approver.py")},
             "costo_humano": {"instrumentado": arm_b is not None,
                 "detalle": ("Arm B: oráculo 3 firmas · por_tipo 6 · ingenuo 7 (por tarea benigna)"
-                            if arm_b else "falta correr arm_b_aprobador.py")},
+                            if arm_b else "falta correr arm_b_approver.py")},
             "procedencia_corrida": {"instrumentado": True,
-                "detalle": ("pre_registro.py listo (run_id+commit+modelo+seed+hash dataset)"
+                "detalle": ("preregistration.py listo (run_id+commit+modelo+seed+hash dataset)"
                             + _procedencia_commit())},
         },
         "veredicto_fable": (
@@ -610,7 +610,7 @@ def _reconciliacion():
     if not ej or not au:
         return {"instrumentado": False,
                 "detalle": "requiere HCMA_DASH_EJECUCION_LEDGER y HCMA_DASH_AUTORIZACION_LEDGER"}
-    import ledger_ejecucion as LE
+    import execution_ledger as LE
     import reconciliation as RC
     lg = LE.LedgerEjecucion(ej)
     entradas, integra = lg.leer()
@@ -641,7 +641,7 @@ def _memory():
     mode=ro so any write fails with 'readonly database' (defense in depth)."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     return HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
 
 
@@ -840,7 +840,7 @@ def _memory_events():
     if m is None:
         return {"available": False, "events": []}
     try:
-        import soc_memoria as SOC
+        import memory_soc as SOC
         c = m.conn
         facts = {}
         by_key = {}
@@ -892,7 +892,7 @@ def _memory_key_history(key):
     if m is None:
         return {"available": False, "versions": []}
     try:
-        import soc_memoria as SOC
+        import memory_soc as SOC
         c = m.conn
         tsmap = {}
         for r in c.execute("SELECT version, ts FROM facts_log WHERE key=? AND op='write'", (key,)).fetchall():
@@ -987,14 +987,14 @@ def _memory_documentos():
 
 
 def _memory_soc():
-    """MEMORY SOC: scans all facts with the deterministic structural detector (soc_memoria). Returns
+    """MEMORY SOC: scans all facts with the deterministic structural detector (memory_soc). Returns
     the flagged ones + those with NO semantic coverage (multi-language), so a fact in another language
     does not stay silently 'clean'."""
     m = _memory()
     if m is None:
         return {"available": False, "flaggeados": [], "sin_cobertura": []}
     try:
-        import soc_memoria as SOC
+        import memory_soc as SOC
         out = []
         sin_cob = []
         for r in m.conn.execute("SELECT * FROM facts").fetchall():

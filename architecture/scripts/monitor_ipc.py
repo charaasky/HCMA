@@ -97,7 +97,7 @@ def recibir_frame(sock):
 class ServidorMonitor:
     """Receives `pedir(op)` frames over a socket and returns results over the same socket.
 
-    Imports the facade (monitor_fachada.MonitorFachada) that wraps the real modules (memoria_sqlite,
+    Imports the facade (monitor_facade.MonitorFachada) that wraps the real modules (sqlite_memory,
     gobernanza, nonces, objetivo, epoca). ONLY this process imports that.
     """
 
@@ -128,7 +128,7 @@ class ServidorMonitor:
 # CLIENT (agent inside the sandbox): sends an op and receives the result.
 # ─────────────────────────────────────────────────────────────────────────────
 class ClienteMonitor:
-    """Minimal client: does NOT import memoria_sqlite/gobernanza/nonces. Only framing + pedir."""
+    """Minimal client: does NOT import sqlite_memory/gobernanza/nonces. Only framing + pedir."""
 
     def __init__(self, sock):
         self.sock = sock

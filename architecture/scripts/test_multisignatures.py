@@ -18,7 +18,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 import multisignatures as FM  # noqa: E402
 
 

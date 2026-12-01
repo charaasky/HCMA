@@ -7,7 +7,7 @@ Fable (fable_fase2_revocacion_fable.md): the monitor as a daemon does justify a 
 socket, created by systemd (socket-activation). The monitor:
   1. On STARTUP verifies the checkpoint (signed head) against the on-disk state. If it does not
      match or is missing, it DIES (fail-closed).
-  2. Loads the facade with the real modules (memoria_sqlite -> monitor store, nonces_monitor ->
+  2. Loads the facade with the real modules (sqlite_memory -> monitor store, nonces_monitor ->
      monitor log, epoca -> epoch file).
   3. Accepts connections from the inherited socket (systemd LISTEN_FDS) and serves `pedir(op)`.
 
@@ -130,9 +130,9 @@ def verificar_checkpoint():
 
 def construir_fachada():
     """Loads the facade with the real modules pointing at the monitor store."""
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     from nonces_monitor import RegistroNonces
-    import monitor_fachada as MF
+    import monitor_facade as MF
 
     memoria = HCMAMemoriaSQLite(STORE_PATH)
     # nonce log: open fail-closed (if missing/corrupt, the monitor does not accept authorizations)

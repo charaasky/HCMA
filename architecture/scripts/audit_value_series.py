@@ -64,7 +64,7 @@ from functools import reduce
 from math import gcd
 
 try:
-    from selector_componentes import SERIE_MOTOR_RUN_UF
+    from component_selector import SERIE_MOTOR_RUN_UF
     FUENTE = 'selector_componentes'
 except Exception:
     SERIE_MOTOR_RUN_UF = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 100]

@@ -28,7 +28,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from prototipo import DOMINIOS, busqueda_web  # noqa: E402
+from prototype import DOMINIOS, busqueda_web  # noqa: E402
 from led_luminaire_domain import DOMINIO_LUMINARIA_LED, calcular, FUENTE_LED  # noqa: E402
 import topology as T  # noqa: E402
 

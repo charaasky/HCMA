@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """px_observer.py — parsea alertas de px-motor (alerts.jsonl) → incidentes.
 
-Lo consume el op del monitor `procesar_log_px` (dispatch en monitor_fachada). El watcher
+Lo consume el op del monitor `procesar_log_px` (dispatch en monitor_facade). El watcher
 (kernel_observer --clasificador px) hace tail de /var/lib/px-motor/alerts.jsonl y reporta las
 líneas crudas; ESTE módulo parsea cada línea JSON y registra+bloquea+cuarentena el incidente de
 escape.
@@ -73,7 +73,7 @@ def procesar_px(m, session_id, agent_id, lineas):
 
 
 if __name__ == "__main__":
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     m = HCMAMemoriaSQLite(":memory:")
     log = [
         '{"type": "ESCAPE_UID", "subject": "hcma-firecracker", "uid": 0}',

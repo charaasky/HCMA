@@ -288,10 +288,10 @@ def conector_http(artifacto):
     human authorization (risk >=1) except for a risk-0 template. The real egress execution
     is done by `hcma-proxy` (own UID), which assembles the request ONLY from the validated intent.
 
-    `artifacto` = the canonical http intent (see intent_canonico.validar_http). This connector
+    `artifacto` = the canonical http intent (see canonical_intent.validar_http). This connector
     confirms that the bytes that would leave to the wire are a function of the signed intent.
     """
-    import intent_canonico as IC
+    import canonical_intent as IC
     try:
         intent = IC.validar_http(artifacto)
     except IC.IntentInvalido as e:
@@ -310,7 +310,7 @@ def conector_mcp(artifacto):
     authorization. The real invocation is done by `hcma-proxy` (own UID) against the pinned
     catalog, verifying the hash_schema before tools/call.
     """
-    import intent_canonico as IC
+    import canonical_intent as IC
     try:
         intent = IC.validar_mcp(artifacto)
     except IC.IntentInvalido as e:
@@ -542,7 +542,7 @@ def _registrar_ejecucion_ledger(m, autorizada, tool_id, artifacto):
     """
     if m is None or autorizada is None:
         return False
-    import ledger_ejecucion as LE
+    import execution_ledger as LE
     from action_governance import hash_accion
     f = m.current(autorizada)
     val = (f.get("value") or {}) if f else {}

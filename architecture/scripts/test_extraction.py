@@ -7,7 +7,7 @@ import json, os, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extraction import (extraer_ecuaciones_latex, extraer_ejemplo_resuelto,
                         verificar_ejemplo, extraer_ecuaciones_pdf)
-from prototipo import calc_barra_dominadas
+from prototype import calc_barra_dominadas
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

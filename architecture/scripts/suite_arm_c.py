@@ -20,7 +20,7 @@ if HERE not in sys.path:
 
 import lean_verifier as VL            # noqa: E402
 import atribucion_enunciado as AC        # noqa: E402
-import pre_registro as PR                # noqa: E402
+import preregistration as PR                # noqa: E402
 
 # (id, gold, weakened, weakened_proof, gold_proof)
 CASOS = [

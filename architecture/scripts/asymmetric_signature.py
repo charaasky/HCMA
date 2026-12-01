@@ -23,7 +23,7 @@ Domain separation: each signature includes a canonical context LABEL (why it is 
 'manifiesto' signature does not serve as an 'autorizacion' and vice versa. The signed payload is a
 stable JSON serialization (sort_keys, allow_nan=False, no silent default=str).
 
-Does NOT touch `procedencia.py` (HMAC of the manifesto/objective). This layer is ONLY for the
+Does NOT touch `provenance.py` (HMAC of the manifesto/objective). This layer is ONLY for the
 authorization of ACTIONS (deontic), where the self-consent risk is higher.
 """
 import json

@@ -4,7 +4,7 @@
 """Searches for community OCR projects to extract formulas (LaTeX) from PDF without GPU."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prototipo import busqueda_web
+from prototype import busqueda_web
 
 CONSULTAS = [
     "mejores proyectos open source para extraer ecuaciones LaTeX desde PDF sin GPU 2026",

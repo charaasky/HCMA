@@ -13,7 +13,7 @@ subsequent turns ONLY if:
   - the provider/model did not change (`model_fp`).
 
 It is NOT a verified fact nor an input to the deterministic routes (recall/alias/calculation/skill).
-Stdlib only. Does not import memoria_sqlite nor skills/pint (memory_context does the DB read).
+Stdlib only. Does not import sqlite_memory nor skills/pint (memory_context does the DB read).
 """
 import hashlib
 import json

@@ -14,7 +14,7 @@ Invariantes cubiertos:
 import os, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from memoria_sqlite import HCMAMemoriaSQLite
+from sqlite_memory import HCMAMemoriaSQLite
 import multisignatures as FM
 
 
@@ -155,7 +155,7 @@ def test_restaurar_quita_denylist():
 
 def test_fachada_ops_multifirma():
     """El flujo también debe servir por la fachada del monitor (ops de gobernanza)."""
-    from monitor_fachada import MonitorFachada
+    from monitor_facade import MonitorFachada
     m = HCMAMemoriaSQLite(_tmp())
     f = MonitorFachada(m)
     f.pedir({"tipo": "propuesta_write", "key": "k", "value": 1}, session_id="s")

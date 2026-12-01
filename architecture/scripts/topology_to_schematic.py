@@ -2,7 +2,7 @@
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
 """topology_to_schematic.py — converts the block graph (LLM) into the netlist that
-`esquematico_svg.render_svg` expects, to be able to draw the PDF's SCHEMATIC.
+`schematic_svg.render_svg` expects, to be able to draw the PDF's SCHEMATIC.
 
 The block graph (block_topology) has structure:
     {
@@ -10,7 +10,7 @@ The block graph (block_topology) has structure:
       "nets": [{"id": str, "conexiones": [{"bloque": str, "puerto": str}]}],
     }
 
-The schematic (esquematico_svg) expects:
+The schematic (schematic_svg) expects:
     {
       "componentes": [{"ref": str, "nombre": str, "pines": [{"num": int, "nombre": str}]}],
       "conexiones": [{"de": {"ref": str, "pin": int}, "a": {"ref": str, "pin": int}}],

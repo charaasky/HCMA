@@ -32,7 +32,7 @@ if SCRIPTS not in sys.path:
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA  # noqa: E402
 import connectors as CNX  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 from cryptography.hazmat.primitives import serialization as _ser  # noqa: E402
 
 # par efímero de TEST: lo firma un "CLI humano" simulado con la privada; el runtime solo ve la

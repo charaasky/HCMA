@@ -24,9 +24,9 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 import skills as S  # noqa: E402
-import prototipo  # noqa: E402  (for FUENTE_CONFIABLE, if needed)
+import prototype as prototipo  # noqa: E402  (for FUENTE_CONFIABLE, if needed)
 
 
 NUCLEO = "k_nucleo"

@@ -21,7 +21,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import signature_render as RF  # noqa: E402
-import intent_canonico as IC  # noqa: E402
+import canonical_intent as IC  # noqa: E402
 
 FAIL = []
 

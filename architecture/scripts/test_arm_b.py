@@ -23,7 +23,7 @@ DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".dep
 if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
-import arm_b_aprobador as AB  # noqa: E402
+import arm_b_approver as AB  # noqa: E402
 
 FAIL = []
 

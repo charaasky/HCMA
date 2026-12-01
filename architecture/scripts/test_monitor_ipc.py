@@ -21,8 +21,8 @@ if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
 import monitor_ipc as IPC  # noqa: E402
-import monitor_fachada as MF  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+import monitor_facade as MF  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 FAIL = []
 

@@ -22,7 +22,7 @@ import argparse, base64, json, os, re, sys
 import fitz  # pymupdf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prototipo import call_vision, parse_json, report_cost
+from prototype import call_vision, parse_json, report_cost
 
 SYS_VISION = (
     "Sos un extractor de ECUACIONES de una página de un documento de ingeniería. Devolvé SOLO "

@@ -21,12 +21,12 @@ SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import grado_general as GG  # noqa: E402
+import general_grade as GG  # noqa: E402
 import signed_manifest as MT  # noqa: E402
 import topology as T  # noqa: E402
-import procedencia as P  # noqa: E402
-import entregable as E  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+import provenance as P  # noqa: E402
+import deliverable as E  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adversarial"
 

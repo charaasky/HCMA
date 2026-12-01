@@ -28,7 +28,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import procedencia as P  # noqa: E402  (normalizar canónico, igual que objective.py)
+import provenance as P  # noqa: E402  (normalizar canónico, igual que objective.py)
 import task_pool as T       # noqa: E402
 import objective as OBJ   # noqa: E402
 

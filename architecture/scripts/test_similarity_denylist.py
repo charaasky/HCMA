@@ -13,7 +13,7 @@ Invariantes:
 import os, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from memoria_sqlite import HCMAMemoriaSQLite
+from sqlite_memory import HCMAMemoriaSQLite
 import multisignatures as FM
 
 

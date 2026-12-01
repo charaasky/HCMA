@@ -32,7 +32,7 @@ INCIDENTE_ID = "wal_fantasma_2026-11-22"
 
 
 def main():
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     import incident_lifecycle as INC
 
     m = HCMAMemoriaSQLite(STORE)

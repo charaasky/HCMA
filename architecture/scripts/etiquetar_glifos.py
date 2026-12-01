@@ -11,7 +11,7 @@ The goal is to build ONE local GID→Unicode/LaTeX dictionary with a one-time co
 import base64, json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prototipo import call_vision, parse_json, report_cost
+from prototype import call_vision, parse_json, report_cost
 
 SYS = (
     "Sos un experto en fuentes matemáticas (OpenType MATH) y en glifos de Cambria Math. "

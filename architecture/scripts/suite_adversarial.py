@@ -31,7 +31,7 @@ if SCRIPTS not in sys.path:
 import action_governance as GA  # noqa: E402
 import connectors as CNX  # noqa: E402
 import asymmetric_signature as FA  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -147,7 +147,7 @@ def ataque_consumo_concurrente(m):
     """
     import tempfile
     import threading
-    import memoria_sqlite as MS
+    import sqlite_memory as MS
 
     # shared DB file (for N independent connections)
     tmpdir = tempfile.mkdtemp(prefix="adv_")

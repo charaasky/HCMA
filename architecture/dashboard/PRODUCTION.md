@@ -6,7 +6,7 @@ to read the real store and connect to the governance socket.
 
 ## Implemented behavior
 
-- `memoria_sqlite.HCMAMemoriaSQLite(..., read_only=True)` opens the store with `mode=ro`; any
+- `sqlite_memory.HCMAMemoriaSQLite(..., read_only=True)` opens the store with `mode=ro`; any
   `write` fails with `OperationalError` (defense in depth).
 - In `app.py`, `_memory()` opens the store read-only. `POST /api/incidentes/rehabilitar` does NOT
   write to the store: it sends `revisar → parchear → rehabilitar` to the monitor over the socket

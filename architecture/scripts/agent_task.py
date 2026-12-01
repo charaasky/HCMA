@@ -10,7 +10,7 @@ This entrypoint runs INSIDE the sandbox (UID 101, gVisor) and executes a REAL TA
      `registrar_evidencia`/`propuesta_write` (derived fact).
 
 This demonstrates the complete benign path: proposal -> derivation (tool) -> effect ->
-output (observables) -> governed registration in the monitor. It does NOT import memoria_sqlite or the
+output (observables) -> governed registration in the monitor. It does NOT import sqlite_memory or the
 monitor modules: only the IPC client + the local ngspice binary.
 """
 import os

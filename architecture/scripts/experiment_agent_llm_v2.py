@@ -43,7 +43,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from prototipo import KEY, parse_json, get_model_max_tokens, _add_usage, _record_llm  # noqa: E402
+from prototype import KEY, parse_json, get_model_max_tokens, _add_usage, _record_llm  # noqa: E402
 
 MODEL = os.environ.get("ARQ_MODEL", "openai/gpt-4o-mini")
 TAREAS = int(os.environ.get("ARQ_AGT_TAREAS", "6"))

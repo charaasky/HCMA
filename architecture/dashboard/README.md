@@ -71,14 +71,14 @@ messages; review those separately when changing a flow.
 
 ## Orchestrator instrumentation
 
-`prototipo.py` already records telemetry automatically (`call_llm`, `call_vision`, `busqueda_web`):
+`prototype.py` already records telemetry automatically (`call_llm`, `call_vision`, `busqueda_web`):
 model, tokens, latency, cost and cache hit. To make the orchestrator and the dashboard share the same
 DB:
 
 ```bash
 ARQ_MEMORIA_DB=/path/memoria.db \
 ARQ_TELEMETRY_DB=architecture/dashboard/telemetry.db \
-python3 architecture/scripts/prototipo.py
+python3 architecture/scripts/prototype.py
 ```
 
 Telemetry is **optional and fail-safe**: if the DB does not exist or recording fails, it does not
@@ -102,5 +102,5 @@ interrupt the run (ignored silently).
 - `telemetry.py` - SQLite recorder + aggregations (tokens/cost/latency).
 - `app.py` - HTTP server + endpoints.
 - `index.html` - UI (Chart.js via CDN, degrades to tables if offline).
-- (instrumented) `../scripts/prototipo.py` - writes telemetry.
-- (added) `../scripts/memoria_sqlite.py` - `delete(key)` method.
+- (instrumented) `../scripts/prototype.py` - writes telemetry.
+- (added) `../scripts/sqlite_memory.py` - `delete(key)` method.

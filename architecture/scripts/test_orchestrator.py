@@ -14,7 +14,7 @@ if SCRIPTS not in sys.path:
 
 os.environ.setdefault("HCMA_HUMANO_HMAC_KEY", "clave-test-orquestador")
 
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 import objective as OBJ                          # noqa: E402
 import task_pool as T                              # noqa: E402
 import orchestrator as O                         # noqa: E402

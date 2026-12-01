@@ -384,7 +384,7 @@ def marcar_usada(m, clave_autorizacion, session_id=None):
 
 
 if __name__ == "__main__":
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     import uuid
     # self-contained demo: generates an ephemeral pair and exposes it via test env, then signs/verifies
     priv_pem, pub_hex = generar_par()

@@ -21,7 +21,7 @@ os.environ.setdefault("HCMA_HUMANO_HMAC_KEY", "clave-test-objetivo")
 
 import objective as OBJ  # noqa: E402
 import action_governance as GA  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 PASS = 0
 FAIL = 0

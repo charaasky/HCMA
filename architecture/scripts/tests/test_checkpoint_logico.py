@@ -45,7 +45,7 @@ STORE = os.path.join(tmpdir, "memoria.db")
 
 
 def _poblar():
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     m = HCMAMemoriaSQLite(STORE)
     m.write("skill:a:spec", {"x": 1}, unit="", fuente="ingeniero")
     m.write("skill:b:spec", {"y": 2}, unit="", fuente="ingeniero")
@@ -119,7 +119,7 @@ r_ok = MON.verificar_checkpoint()
 check("3a. verifica OK con checkpoint coherente", r_ok["ok"] is True, r_ok["detalle"])
 
 # divergencia de n_facts: re-poblamos con UN fact más y firmamos checkpoint con n_facts=999
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 m = HCMAMemoriaSQLite(STORE)
 m.write("skill:c:spec", {"z": 3}, unit="", fuente="ingeniero")
 m.close()

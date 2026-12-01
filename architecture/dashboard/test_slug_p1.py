@@ -20,10 +20,10 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from memoria_sqlite import HCMAMemoriaSQLite, _norm_slug, _norm_slug_legacy  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite, _norm_slug, _norm_slug_legacy  # noqa: E402
 import router_skills as RS  # noqa: E402
 import memory_context as MC  # noqa: E402
-import monitor_fachada as MF  # noqa: E402
+import monitor_facade as MF  # noqa: E402
 
 
 def _tmp():

@@ -30,7 +30,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import procedencia as P  # noqa: E402
+import provenance as P  # noqa: E402
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -255,7 +255,7 @@ def _necesidades_abiertas_para(m, so_id):
 
 
 if __name__ == "__main__":
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-objetivo-demo"
     obj = construir_objetivo(
         "eva", "simular el espumado de goma EVA",

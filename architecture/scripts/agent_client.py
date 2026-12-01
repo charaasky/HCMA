@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """agent_client.py — Phase 2 (closure): entrypoint of the AGENT inside the sandbox.
 
-This process runs INSIDE the gVisor sandbox as UID 101. It does NOT import memoria_sqlite,
+This process runs INSIDE the gVisor sandbox as UID 101. It does NOT import sqlite_memory,
 gobernanza, nonces, or objetivo (those live in the monitor). Only:
   1. Opens the fd inherited from the launcher (fd 3) as an IPC socket.
   2. Uses ClienteMonitor to send `pedir(op)` to the monitor and receive responses.

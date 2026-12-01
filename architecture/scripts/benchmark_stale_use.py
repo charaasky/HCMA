@@ -13,7 +13,7 @@ ONE input is corrected and it is measured how many derived facts become stale.
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prototipo import HCMAMemoria
+from prototype import HCMAMemoria
 
 
 def derivar(inputs):

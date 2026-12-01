@@ -29,7 +29,7 @@ def retrieve(query, top_k=5):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return []
     try:
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return []
@@ -126,7 +126,7 @@ def resolve(query, top_k=5):
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
         from hcma_recall import resolver as _resolver
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
@@ -196,7 +196,7 @@ def resolve_alias(query, decision=None, k=8):
     if not q_words:
         return None
     try:
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return None
@@ -296,7 +296,7 @@ def resolve_skill(query):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return None
     try:
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         import router_skills as RS
         import skill_index as IDX
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
@@ -316,7 +316,7 @@ def skill_block(skill_id, nivel):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
     try:
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return None
@@ -340,7 +340,7 @@ def ejecutar_skill_route(skill_id):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
     try:
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         import llm_gateway as LG
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
@@ -384,7 +384,7 @@ def resolve_respuesta(usuario, query, ctx_fp_actual, model_fp_actual):
         return None
     try:
         import hcma_respcache as RC
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return None
@@ -401,7 +401,7 @@ def buscar_chunks(query, top_k=5):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return []
     try:
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return []
@@ -418,7 +418,7 @@ def buscar_chunk_posicion(page=None, para=None, doc_sha=None):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
     try:
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return None
@@ -435,7 +435,7 @@ def buscar_chunk_por_ref(ref, doc_sha=None):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not ref:
         return None
     try:
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return None
@@ -466,7 +466,7 @@ def buscar_chunk_por_cap_vers(cap_vers, doc_sha=None):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not cap_vers:
         return None
     try:
-        from memoria_sqlite import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemoriaSQLite
         m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
     except Exception:
         return None

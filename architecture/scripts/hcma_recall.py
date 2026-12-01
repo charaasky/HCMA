@@ -30,7 +30,7 @@ The KEY qualifies; the VALUE does not (in recall the user asks about the key and
 value). V only reduces the residue. The residue is the defense against weak overlap ("opinás", "el
 perro de Juan" stay in the residue and do not cut).
 
-Stdlib only. Does not import prototipo.py (so as not to drag in skills/pint).
+Stdlib only. Does not import prototype.py (so as not to drag in skills/pint).
 """
 import re
 import unicodedata
