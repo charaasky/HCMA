@@ -21,6 +21,7 @@ Este lanzador:
 
 El framing (monitor_ipc), el session_id, el saludo y la gobernanza NO cambian.
 """
+import json
 import os
 import subprocess
 import sys
@@ -31,6 +32,23 @@ VSOCK_UDS = "/run/hcma/vsock.sock_5000"
 API_SOCK = os.environ.get("HCMA_FIRECRACKER_API_SOCK", "/run/hcma-firecracker/api.sock")
 
 
+def _limpiar_uds_stale(config_path):
+    """Deslinkea el UDS del vsock de Firecracker si quedó de una corrida anterior.
+
+    Firecracker binda el `vsock.uds_path` del config y NO lo deslinkea al ser matado (SIGTERM
+    del containment / systemctl stop). El siguiente arranque falla con 'Address in use'
+    (os error 98). Best-effort: si no se puede, firecracker falla con el error visible en el journal.
+    """
+    try:
+        with open(config_path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        uds = (cfg.get("vsock") or {}).get("uds_path")
+        if uds and os.path.exists(uds):
+            os.unlink(uds)
+    except (OSError, ValueError):
+        pass
+
+
 def main():
     if not os.path.exists(FIRECRACKER):
         print(f"firecracker no encontrado en {FIRECRACKER}", file=sys.stderr)
@@ -38,6 +56,7 @@ def main():
     if not os.path.exists(CONFIG):
         print(f"config.json no encontrado en {CONFIG}", file=sys.stderr)
         sys.exit(1)
+    _limpiar_uds_stale(CONFIG)
     print(f"firecracker arrancando con {CONFIG} (vsock → {VSOCK_UDS}, UDS creado por el monitor)")
     # Firecracker queda en foreground; systemd lo gestiona (Restart=no, fail-closed).
     r = subprocess.run([FIRECRACKER, "--api-sock", API_SOCK, "--config-file", CONFIG])
