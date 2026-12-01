@@ -8,12 +8,13 @@ agente↔monitor pasa por virtio-vsock:
 
     agente (guest) ── vsock ──▶ firecracker ── uds (/run/hcma/vsock.sock) ──▶ monitor
 
-Propiedad del UDS (importante): el MONITOR es quien crea `/run/hcma/vsock.sock` (bind + listen +
-0600) vía `hcma_monitor_daemon._crear_socket_agente` cuando `HCMA_VSOCK_UDS` está seteado.
-# Firecracker (este proceso, como usuario NO-root hcma-firecracker) se CONECTA a ese socket
-# cuando el guest inicia una conexión
-vsock (CID 2). Por eso este lanzador NO crea ni deslinkea el UDS: el dueño del listener es el
-monitor, y su ciclo de vida (bind/unlink) muere con el proceso del monitor (fail-closed).
+Modelo vsock (ver firecracker/README.md "vsock transport"): el config aporta el UDS BASE
+(`vsock.uds_path` = /run/hcma/vsock.sock); Firecracker mapea cada puerto del guest a un UDS
+per-puerto `<base>_<puerto>` (ej. /run/hcma/vsock.sock_5000), y el MONITOR escucha en ese
+per-puerto (`HCMA_VSOCK_UDS=/run/hcma/vsock.sock_5000`). El socket BASE lo bindea Firecracker
+(host-initiated) y NO lo deslinkea al ser matado: por eso `_limpiar_uds_stale` lo borra antes de
+arrancar. Este lanzador NO toca el per-puerto del monitor (fail-closed: el dueño del listener es
+el monitor, y su bind/unlink muere con el proceso del monitor).
 
 Este lanzador:
   1. verifica que `firecracker` y `config.json` existan (fail-closed),
