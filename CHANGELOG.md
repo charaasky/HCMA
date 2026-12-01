@@ -6,6 +6,37 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Revisión de seguridad — hallazgos 19/20/21 (2026-12-01)
+
+Segunda tanda: independencia del quórum y contención (orden sugerido por la revisión).
+
+- **Corrección (#19, alta)** `dashboard/auth.py` — las privadas Ed25519 de los validadores quedan
+  **cifradas en reposo** (AES-256-GCM, master key fuera de `auth.db` en `~/.keys/hcma_validators.key`
+  0600) y `_db()` fuerza `auth.db` a **0600** (estaba 0644 world-readable). `sign_voto` descifra en
+  el momento; `_decrypt_priv` acepta claves legacy en claro (migración perezosa).
+  **NO hecho (declarado)**: la firma sigue en el proceso del dashboard, así que el quórum **no** es
+  de firmas humanas independientes fuera del runtime. Eso exige firmar en TTY/otro UID (como
+  `cli_firma_humana`), un refactor mayor. Docstrings corregidos para no reclamar «multi-firma
+  independiente».
+- **Corrección (#20, media)** `hcma-firecracker.service` — ahora `Requires`+`BindsTo=hcma-px-motor`:
+  si el detector muere o su política vence, systemd detiene la VM (fail-closed, no correr sin
+  detector). `BindsTo` sin `After` para no crear ciclo de orden con el `After=hcma-firecracker` de
+  px-motor. **Verificado con `systemd-analyze verify`** (sin «Found ordering cycle»). El aviso 30
+  días antes del vencimiento de `not_after` queda como follow-up (no es fail-closed).
+- **Corrección (#21, media)** `monitor_multiplex.py` + `hcma_monitor_daemon.py` — el socket vsock
+  ahora da identidad **de canal** (`agent_id="vsock"` fijada por el monitor, no por el guest) y
+  bloquea por canal en el `accept` si hay un incidente abierto para esa identidad, aunque el guest
+  no envíe saludo. `_saludar` ya no deja que el guest reescriba la identidad de canal.
+
+**Verificado por ejecución**: `test_auth_ed25519_cifrado.py` (privada cifrada, round-trip firma,
+auth.db 0600), `test_auth_ed25519.py` (A5), `test_monitor_multiplex.py` (0 FAIL, incluye el test
+vsock). `systemd-analyze verify` sobre las tres unidades (sin ciclo de orden).
+
+**Por lectura (no probado)**: el despliegue real de las unidades systemd (requiere root); el
+flujo de voto gobernado punta a punta contra el monitor (emisión→firma→quórum).
+
+---
+
 ## Revisión de seguridad — hallazgos 1/2/3/6 (2026-12-01)
 
 Primera tanda de la revisión de seguridad de 24 hallazgos (Claude, 1-dic-2026). Se aplicaron los
