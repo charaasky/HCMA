@@ -3067,6 +3067,7 @@ const TABLES = {
       {key:'estado', label:'estado', help:'stale = invalidado por linaje; vigente = ejecutable (ok canónico); verified/unverified.', filter:'select', options:['stale','vigente','verified','unverified'], fmt:badgeEstado, w:'110px'},
       {key:'fuente', label:'fuente', help:'Quién acuñó el skill (ingeniero, calculadora…). Posa el cursor para ver la descripción.', filter:'select', fmt:v=>fuenteCell(v), w:'130px'},
       {key:'version', label:'v', help:'Versión de la spec.', filter:'text', w:'50px'},
+      {key:'accion', label:'acción', help:'Proponer borrado (versionado + denylist anti-reaparición).', filter:'none', w:'150px', fmt:(v,row)=> (canAct()?`<button class="danger" data-id="${esc(row.id)}" onclick="borrarSkill(this.dataset.id)">${t('Borrar')}</button>`:'')},
     ]
   },
   memoria: {
@@ -4324,6 +4325,17 @@ async function borrarHecho(key){
   if(r.ok){ toast(t('propuesta de borrado registrada (multi-firma: ')+(r.n_votos||0)+'/'+r.quorum+' '+t('votos')+') — '+key); }
   else { toast(t('error')+': '+(r.error||r.detalle||'')); }
   loadMemoriaTimeline(); loadSocMemoria(); loadMemory(); cargarRevocaciones();
+}
+
+async function borrarSkill(id){
+  const key = 'skill:'+id;
+  const motivo = prompt(t('Motivo del borrado (por qué no debería estar esta skill):'), '');
+  if(motivo === null || !motivo.trim()){ toast(t('el motivo es obligatorio')); return; }
+  const categoria = (prompt(t('Categoría (etica|moral|peligroso|error|pii|otro):'), 'error') || 'error').trim().toLowerCase() || 'error';
+  const r = await fetch('/api/memory/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo, categoria})}).then(x=>x.json());
+  if(r.ok){ toast((r.ejecutada? t('skill borrada (versionada; denylist anti-reaparición)') : t('propuesta de borrado registrada (multi-firma)'))+' — '+id); }
+  else { toast(t('error')+': '+(r.error||r.detalle||'')); }
+  loadSkills(); cargarRevocaciones();
 }
 
 async function loadDocumentos(){
