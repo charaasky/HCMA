@@ -9,6 +9,7 @@ deriva/tope excedido => bloqueado. NO escribe al store (solo devuelve snapshots)
 Exit 0 = OK, 1 = FAIL.
 """
 import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -47,6 +48,8 @@ def check(nombre, cond, detalle=""):
 INP = {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}
 OUT = {"type": "object", "properties": {"resultados": {"type": "array"}}}
 ARGS = {"q": "hola"}
+PROY = {"campo_lista": "structuredContent.resultados", "id_campo": "id", "campos": ["nombre"]}
+RESULT = {"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual"}]}}
 
 
 def _memoria_con_receta():
@@ -54,9 +57,9 @@ def _memoria_con_receta():
     MC.descubrir_server(m, "proveedor-docs", session_id="op")
     MC.pinear_server(m, "proveedor-docs", "humano")
     MC.registrar_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
-                        descripcion="busca docs", session_id="op")
+                        proyeccion=PROY, descripcion="busca docs", session_id="op")
     MC.pinear_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
-                     descripcion="busca docs", autor_humano="humano")
+                     proyeccion=PROY, descripcion="busca docs", autor_humano="humano")
     return m
 
 
@@ -92,9 +95,10 @@ def _mock_ingesta(resultados=None, n_bytes=10):
 
     def fake(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
         capturado.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+        body = json.dumps([{"server_id": "proveedor-docs", "tool": "search_docs", "result": RESULT}]).encode()
         return ({"ok": True, "resultados": resultados or [
             {"server_id": "proveedor-docs", "tool": "search_docs", "hash_schema": recetas[0]["hash_schema"],
-             "sha256_result": "ab" * 32, "n_bytes": n_bytes, "status": 200, "ok": True}]}, b"")
+             "sha256_result": "ab" * 32, "n_bytes": n_bytes, "status": 200, "ok": True}]}, body)
 
     return fake, capturado
 
@@ -120,6 +124,12 @@ def test_con_autorizacion_pasa_gate():
     check("ingesta con autorización => ok + snapshots", r.get("ok") is True and len(r.get("resultados", [])) == 1,
           r.get("detalle", "")[:60])
     check("hash_accion del manifiesto llega al daemon", cap.get("hash_accion") is not None)
+    # M3: el monitor PROYECTA y ESCRIBE el registro observado al store
+    reg = m.current_raw("mcp:proveedor-docs:search_docs:doc-1")
+    check("M3: registro observado escrito al store", reg is not None and reg["value"] == {"nombre": "Manual"},
+          str(reg["value"] if reg else None))
+    check("M3: registro con fuente mcp (0/0)", reg is not None and reg["fuente"] == "mcp:proveedor-docs:search_docs"
+          and reg["verified"] is False)
 
 
 def test_replay_bloqueado():

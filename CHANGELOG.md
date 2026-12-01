@@ -7,6 +7,15 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## M3 (dictamen Fable 5.2): ingestor — proyección + dos capas + revocación — 2026-12-01 (espejo main)
+
+- **Política (feature)** `mcp_ingestor.py` — proyección + dos capas (snapshot/registro), tipos
+  permitidos, record_id. `mcp_egress_daemon.py` devuelve contenido; `monitor_fachada.py` escribe al store.
+- **Corrección** `memoria_sqlite.py` — `marcar_stale_fuente` (cascada de revocación).
+- **Test** `test_mcp_ingestor.py` + `test_ingesta_mcp.py`.
+
+---
+
 ## M2 (dictamen Fable 5.2): ingesta MCP con manifiesto firmado + presupuesto — 2026-12-01 (espejo main)
 
 - **Política (feature)** `mcp_egress_daemon.py` — op `ingest` (batch, snapshots content-addressed),
