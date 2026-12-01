@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -475,9 +475,8 @@ function fuenteCell(f){
 const charts = {};
 
 /* ── i18n (10 languages) ────────────────────────────────────────────────── */
-// `es` is the canonical source: dynamic strings use their Spanish literal as the key,
-// and t() falls back to the literal (Spanish) if a language does not have the entry. It must not be
-// mixed: each key is present in ALL non-es languages.
+// English is the default and fallback. Existing Spanish keys and literals are kept for
+// compatibility; a future catalog migration can replace them with stable message IDs.
 const LANGS = [
   {code:'es', name:'Español'}, {code:'en', name:'English'}, {code:'zh', name:'中文'},
   {code:'hi', name:'हिन्दी'}, {code:'fr', name:'Français'}, {code:'ar', name:'العربية'},
@@ -2612,8 +2611,17 @@ Object.assign(I18N_DYN, {
   pt: { 'todas las profundidades':'todas as profundidades', profundidad:'profundidade', mostrar:'mostrar', ocultar:'ocultar', skill:'skill', 'sin nodos con este filtro':'sem nós com este filtro', 'filtrar por oráculo':'filtrar por oráculo', 'todos los oráculos':'todos os oráculos' }
 });
 Object.keys(I18N_DYN).forEach(l => { if(I18N[l]) Object.assign(I18N[l], I18N_DYN[l]); });
-let LANG = (localStorage.getItem('hcma_lang') || 'es');
-const t = k => (I18N[LANG] && I18N[LANG][k] !== undefined) ? I18N[LANG][k] : (I18N.es[k] !== undefined ? I18N.es[k] : k);
+// Keep the category codes literal: they are accepted by the deletion API.
+Object.assign(I18N.en, {
+  'Motivo legal del borrado del árbol:':'Legal reason for deleting the tree:',
+  'Categoría (etica|moral|peligroso|error|pii|legal|otro):':'Category (etica|moral|peligroso|error|pii|legal|otro):',
+  'propuesta de borrado registrada':'deletion proposal recorded',
+  'ejecutada':'executed'
+});
+const savedLang = localStorage.getItem('hcma_lang');
+let LANG = LANGS.some(l => l.code === savedLang) ? savedLang : 'en';
+// Spanish dynamic messages historically use their source text as the key.
+const t = k => (I18N[LANG] && I18N[LANG][k] !== undefined) ? I18N[LANG][k] : (LANG === 'es' ? k : (I18N.en[k] !== undefined ? I18N.en[k] : k));
 function langOptions(){
   return LANGS.map(l=>`<option value="${l.code}" ${l.code===LANG?'selected':''}>${esc(l.name)}</option>`).join('');
 }

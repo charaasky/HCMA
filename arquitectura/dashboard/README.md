@@ -28,6 +28,22 @@ python3 app.py
 # -> http://localhost:8787
 ```
 
+## Language and translation
+
+English is the default for new dashboard sessions and the fallback when a
+translation is missing in other non-Spanish locales. An existing valid
+`hcma_lang` browser preference is preserved. Spanish dynamic messages still
+use their original text as keys, and Spanish falls back to that key for
+compatibility; these keys and the other locale entries remain in place.
+Unknown keys are displayed as-is, so they can be identified and added to the
+English catalog. The catalogs are still embedded in `index.html`; extracting
+stable, language-neutral message IDs is future work.
+
+Run `node arquitectura/dashboard/test_i18n.cjs` from the repository root to
+check language selection, fallback, and English coverage of static labels and
+literal translation calls. This does not cover dynamically constructed keys or
+server-provided messages; review those separately when changing a flow.
+
 ## Configuration
 
 | Variable | Default | What it is |
