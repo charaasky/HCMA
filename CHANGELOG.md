@@ -6,6 +6,43 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 ---
 
+## Revisión de seguridad — hallazgos 1/2/3/6 (2026-12-01)
+
+Primera tanda de la revisión de seguridad de 24 hallazgos (Claude, 1-dic-2026). Se aplicaron los
+hallazgos **1, 2, 3 y 6**, en el orden sugerido por la propia revisión. Cada uno con test de
+regresión.
+
+- **Corrección (#1, alta)** `monitor_multiplex.py` — `_extraer_frame` exige `isinstance(obj, dict)`;
+  antes un JSON válido pero NO objeto (p.ej. `[]`) llegaba a `op.get()` en `run()` y tumbaba el
+  monitor entero (con `Restart=no` y la microVM atada con `BindsTo`, un agente dejaba caído todo).
+  `run()` ahora cierra **solo el peer** ante cualquier excepción.
+- **Corrección (#2, alta)** contadores separados `n_agentes`/`n_gob` y tope `max_gob=8`: los agentes
+  ya no pueden saturar el socket de gobernanza (el canal por el que el humano rehabilita incidentes
+  / revoca hechos).
+- **Corrección (#3, media)** `session_id` incorpora una instancia `uuid4` por proceso: `boot_id` es
+  por arranque del SO, así que un `systemctl restart` sin reboot repetía el id (viola P0 «no
+  renazca»).
+- **Corrección (#6, media)** `gobernanza_accion.autorizar(..., exp_absoluta=...)` verifica contra la
+  expiración **acuñada por el CLI**, no la recalcula con el reloj local. Antes una firma legítima
+  registrada 1–2 s después ya no verificaba (el flujo humano real firmar→registrar no funcionaba).
+
+**Verificado por ejecución**: `test_monitor_multiplex.py` **0 FAIL** (28 checks, incluye los 3
+nuevos) y `test_gobernanza_accion.py` **27 PASS / 0 FAIL** (incluye `[7]` expiración absoluta
+7a/7b/7c).
+
+**Arnés, no producción** (el rojo `1b`/`4a` era preexistente y de arnés): `test_gobernanza_accion.py`
+ahora aísla el binding de época (`HCMA_EPOCA_FILE` inexistente) — sin eso la época real de
+producción (`/var/lib/hcma-monitor/epoca=0`) rechazaba toda auth sin época y `1b` fallaba pareciendo
+fallo de firma. La sección `[4]` hace *skip* si OpenFOAM no está en `.deps` (deps ausentes, ya
+conocido; el gate de un-solo-uso se cubre en `[2]`/`[2-e]` sin binarios externos).
+
+**Por lectura (no probado)**: no se ejecutó un viaje punta a punta del flujo de autorización contra
+el monitor real (emisión → verificación → consumo); el hallazgo 6 se probó a nivel de primitiva.
+Sigue abierta la «emisión de autorizaciones en producción» que la revisión marca como punto sin
+numerar.
+
+---
+
 ## Egreso LLM gobernado + métricas en el Resumen (2026-12-01)
 
 **Estado previo (verificado leyendo el código):** el gateway **no** pasaba por ningún proxy; hacía
