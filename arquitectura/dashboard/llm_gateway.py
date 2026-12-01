@@ -25,6 +25,8 @@ import re
 import sys
 import time
 import uuid
+import ipaddress
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -157,6 +159,72 @@ def _scheme_allowed(url):
         return host in ("", "127.0.0.1", "localhost", "::1", "0.0.0.0") \
             or host.endswith(".local") or host.endswith(".internal")
     return False
+
+
+def _is_blocked_host_label(host):
+    h = (host or "").strip().lower().rstrip(".")
+    if not h:
+        return True
+    if h in ("localhost",):
+        return True
+    if h.endswith(".local") or h.endswith(".internal"):
+        return True
+    return False
+
+
+def _is_public_ip_literal(host):
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+        return False
+    return True
+
+
+def _host_resolves_public_only(host, port):
+    try:
+        infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    except Exception:
+        return False
+    if not infos:
+        return False
+    for fam, _, _, _, sockaddr in infos:
+        try:
+            ip_txt = sockaddr[0] if fam in (socket.AF_INET, socket.AF_INET6) else None
+            if not ip_txt:
+                return False
+            ip = ipaddress.ip_address(ip_txt)
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+                return False
+        except Exception:
+            return False
+    return True
+
+
+def _ssrf_target_allowed(url):
+    """Allow only safe outbound targets:
+    - Keep existing scheme policy (https, or local-only http).
+    - For https, block localhost/internal names and any host resolving to non-public IPs.
+    """
+    if not _scheme_allowed(url):
+        return False
+    try:
+        p = urllib.parse.urlparse(str(url))
+    except Exception:
+        return False
+    host = (p.hostname or "").strip()
+    if not host:
+        return False
+    if p.scheme == "http":
+        return True
+    if _is_blocked_host_label(host):
+        return False
+    ip_lit_ok = _is_public_ip_literal(host)
+    if ip_lit_ok is not None:
+        return ip_lit_ok
+    port = p.port or 443
+    return _host_resolves_public_only(host, port)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -1128,8 +1196,8 @@ def _list_models(base, key, provider, free_only=False, type=None):
     """Lists the provider's catalog. Google uses `?key=` and its own format; the rest are
     OpenAI-compatible (Bearer). `free_only` only filters on OpenRouter (the only one with pricing=0)."""
     base = (base or "").rstrip("/")
-    if not _scheme_allowed(base):
-        raise GatewayError("base_url no permitida (solo https, o http local)", status=400)
+    if not _ssrf_target_allowed(base):
+        raise GatewayError("base_url no permitida o no segura (solo https público, o http local)", status=400)
     if _is_google(base, provider):
         url = base + "/models?key=" + urllib.parse.quote(key, safe="")
         try:
