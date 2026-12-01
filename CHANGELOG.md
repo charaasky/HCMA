@@ -13,7 +13,7 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 
 - **Feature — `hcma-llm-egress`** (`scripts/llm_egress_daemon.py`, `llm-egress/`): daemon aparte
   (otro UID, socket y regla nft; no se tocó `hcma-proxy`, dictamen Fable 5.2 en
-  `consultas/fable_gateway_proxy.md`). Allowlist **root-owned** (`/etc/hcma/llm-egress.json`: host,
+  `review-notes/fable_gateway_proxy.md`). Allowlist **root-owned** (`/etc/hcma/llm-egress.json`: host,
   método, regex de path), headers armados por el daemon, credencial por header (nunca en la URL),
   DNS+IP pública validados y conexión *pinned*, TLS verificado, sin redirects/streaming, topes de
   tamaño, auditoría propia (sin body ni key). **Fail-closed**: daemon caído ⇒ 503 `proxy_down`.
@@ -167,7 +167,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 - **Corrección (BUG 2)**: `cli_firma_humana._firmar_nucleo` duplicaba el payload sin `epoca`. Ahora
   delega en `gobernanza_accion.firmar_accion(..., epoca=...)` (single source of truth) y lee la época fail-closed.
 - Verificado: end-to-end (firma con época verifica con `epoca=0` y rechaza `epoca=1/None`); `test_firmante_oraculo` 6/6.
-- Dictamen Fable 5.2 (`review-notes/fable_pin_epoca.md`).
+- Dictamen Fable 5.2 (`review-notes/fable_pin_epoch.md`).
 
 ### Verificación de salud — divergencia repo↔desplegado (`bdb2db1`)
 - **Feature**: `hcma-health-check.sh` compara byte-a-byte (`cmp -s`) los 5 módulos de firma entre el repo y

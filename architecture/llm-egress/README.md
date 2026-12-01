@@ -12,7 +12,7 @@ dashboard (gateway) ──unix──▶ hcma-llm-egress ──TLS──▶ prove
 `hcma-proxy` es deliberadamente mínimo: solo GET/HEAD sin body, devuelve un hash y no el cuerpo.
 Un chat necesita POST con prompt y recibir la respuesta. Extenderlo rompería sus invariantes, así
 que acá hay **otro UID, otro socket y otra regla nft**; solo se comparte la validación de IP
-pública (`hcma_proxy._validar_ip_no_bloqueada`). Dictamen: `consultas/fable_gateway_proxy.md`.
+pública (`hcma_proxy._validar_ip_no_bloqueada`). Dictamen: `review-notes/fable_gateway_proxy.md`.
 
 ## Qué garantiza
 | | |
@@ -29,7 +29,7 @@ pública (`hcma_proxy._validar_ip_no_bloqueada`). Dictamen: `consultas/fable_gat
   autentica *ese usuario*, y nada le impide hacer `urllib` directo desde el mismo UID. Hoy da:
   punto único de egreso, allowlist de destinos, auditoría y métricas.
 - Para convertirlo en enforcement hacen falta **ambas** cosas: (a) **custodia de la key**
-  (`custodia.sh`: el daemon usa su propia key e ignora la del cliente) con la key **borrada de
+  (`hcma-key-custody.sh`: el daemon usa su propia key e ignora la del cliente) con la key **borrada de
   `llm_config.json` y rotada**, y/o (b) dar al dashboard un **UID propio** con una regla
   `skuid` que le corte el egreso externo. Ninguna está activa por defecto.
 - Sin streaming; el panel ya no puede cambiar el host: agregar un proveedor = editar
@@ -49,7 +49,7 @@ falla cerrado (503) hasta que el daemon esté arriba (se ve en rojo en Resumen).
 
 ## Custodia de keys (opcional)
 ```sh
-sudo sh architecture/llm-egress/custodia.sh openrouter.ai     # lee la key por stdin
+sudo sh architecture/llm-egress/hcma-key-custody.sh openrouter.ai     # lee la key por stdin
 ```
 ## Métricas
 Resumen → «Egreso LLM»: GET/POST, status, p50/p95, bytes, errores por etapa

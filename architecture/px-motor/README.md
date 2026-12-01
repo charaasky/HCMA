@@ -16,7 +16,7 @@ integrates it into HCMA.
 | **Anti-rollback** | persists the highest accepted `serial` (root-only, atomic write) and rejects policies with a lower serial. |
 
 The default subject is the Firecracker microVM: `system.slice/hcma-firecracker.service`, UID 995
-(`hcma-firecracker`), binary `firecracker`, with the `python3` launcher (`lanzar.py`) allowlisted.
+(`hcma-firecracker`), binary `firecracker`, with the `python3` launcher (`launch.py`) allowlisted.
 
 ## Deployment
 

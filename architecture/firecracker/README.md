@@ -17,7 +17,7 @@ the largest security jump available without dedicated hardware.
 | File | What it does |
 |---|---|
 | `config.json` | Static VMM config: vsock (unique `guest_cid`), no network, read-only rootfs, 1 vCPU + 512 MiB. |
-| `lanzar.py` | Entrypoint: checks binary+config and runs firecracker in the foreground (systemd manages it). |
+| `launch.py` | Entrypoint: checks binary+config and runs firecracker in the foreground (systemd manages it). |
 | `hcma-firecracker.service` | Fail-closed systemd unit (`Restart=no`, `MemoryMax`, `TasksMax`, `BindsTo` monitor). |
 | `auditd.rules` | Out-of-band signal: auditd watches sandbox network/secrets/privs -> `observador_audit.py`. |
 | `deploy.sh` | Idempotent root deployment (firecracker + kernel + rootfs + group + permissions + auditd + unit). |
@@ -48,7 +48,7 @@ agent (guest) -- vsock --> firecracker -- uds (/run/hcma/vsock.sock) --> monitor
   on `/run/hcma/vsock.sock` when `HCMA_VSOCK_UDS` is set. The monitor OWNS the UDS (its lifecycle
   dies with the monitor process: fail-closed).
 - **VMM (firecracker)**: **connects** to that UDS when the guest starts a vsock connection
-  (CID 2). `lanzar.py` does NOT create or unlink the UDS (the monitor does).
+  (CID 2). `launch.py` does NOT create or unlink the UDS (the monitor does).
 - **Guest**: connects to `vsock` CID=2 (host), port 5000, and speaks the SAME `monitor_ipc` framing.
 
 The framing (`monitor_ipc`), `session_id`, reclaim, greeting and governance **do not change**: only

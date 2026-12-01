@@ -69,7 +69,7 @@ fi
 
 paso "[4/7] Custodia de keys (opcional)"
 install -d -m 0700 -o hcma-llm-egress /etc/hcma/llm-keys
-echo "  ok: /etc/hcma/llm-keys (0700, solo hcma-llm-egress). Para custodiar una key: sh $HERE/custodia.sh <host>"
+echo "  ok: /etc/hcma/llm-keys (0700, solo hcma-llm-egress). Para custodiar una key: sh $HERE/hcma-key-custody.sh <host>"
 
 paso "[5/7] Unidad systemd"
 install -m 0644 "$HERE/hcma-llm-egress.service" /etc/systemd/system/hcma-llm-egress.service
