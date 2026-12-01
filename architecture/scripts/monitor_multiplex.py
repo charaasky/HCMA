@@ -343,7 +343,14 @@ class LoopMultiagente:
         elif getattr(peer, "es_vsock", False):
             permitidas = AGENTE_OPS
             detalle = "socket del agente (vsock) solo acepta ops de agente"
+        elif getattr(peer, "saludado", False):
+            # (H2) conexión de AGENTE ya saludada (gVisor legacy: el launcher saludó y entregó el
+            # FD): SOLO ops de agente. Un agente no debe poder enviar ops de detección
+            # (procesar_log_*/reportar_exit) para bloquear el canal "vsock" u otro agente.
+            permitidas = AGENTE_OPS
+            detalle = "socket de agente (saludado) solo acepta ops de agente"
         else:
+            # watchers del host + conexiones de control del launcher: sin saludo, sí detección.
             permitidas = AGENTE_OPS | WATCHER_OPS
             detalle = "socket de agente solo acepta ops de agente/deteccion"
         if tipo not in permitidas:
