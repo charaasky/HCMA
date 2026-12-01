@@ -726,6 +726,25 @@ class MonitorFachada:
             raise OpError("restaurar_hecho requiere key str")
         return {"ok": self.memoria.restaurar(key, autor=autor, motivo=motivo)}
 
+    def _op_eliminar_hecho(self, op, session_id=None):
+        """HUMANO (mono-usuario): borrado gobernado DIRECTO de un hecho (sin quorum). Lo invoca el
+        dashboard SOLO cuando hay un único usuario activo (no existe co-validador para el quorum).
+        Queda auditado: op=delete en la hash chain + tombstone `revocado:<key>` (denylist que
+        bloquea la re-aparición por key/valor similar)."""
+        key = op.get("key")
+        autor = op.get("autor") or session_id or "humano"
+        motivo = op.get("motivo", "")
+        categoria = op.get("categoria", "otro")
+        if not isinstance(key, str) or not key:
+            raise OpError("eliminar_hecho requiere key str")
+        if not isinstance(motivo, str) or not motivo.strip():
+            raise OpError("eliminar_hecho requiere motivo (por qué se borra)")
+        try:
+            self.memoria.delete(key, autor=autor, motivo=motivo, categoria=categoria)
+        except ValueError as e:
+            return {"ok": False, "detalle": str(e)}
+        return {"ok": True, "key": key, "ejecutada": True}
+
     def _op_incidentes_activos(self, op, session_id=None):
         import incidentes as INC
         return {"ok": True, "incidentes": INC.incidentes_activos(self.memoria)}

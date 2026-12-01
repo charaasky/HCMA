@@ -237,6 +237,9 @@ def list_skills(m, limit=500):
         s["dependencias"] = sorted(oraculos | skills)
         s["deps_raw"] = sorted(s["deps_raw"])
         out.append(s)
+    # Borrado gobernado: una skill con tombstone vigente (`revocado:skill:<id>`) queda OCULTA del
+    # listado, aunque su historial + denylist siguen versionados en la memoria (anti re-aparición).
+    out = [s for s in out if not m.esta_revocada("skill:" + s["id"])]
     return out[:limit]
 
 
