@@ -12,7 +12,7 @@ right method depends on **where the model runs**:
 The *intent* to stall is a hidden internal state. Black-box methods only measure *symptoms*;
 white-box methods get closer because they read *inside* the model. No method is 100% for open-ended
 tasks; the only near-certain detection is **verifying the output against a spec** for verifiable
-tasks (which HCMA already does in `verificacion_trabajo.py`).
+tasks (which HCMA already does in `work_verification.py`).
 
 ## Black-box (external) - `detectar_externo(...)`
 
@@ -65,4 +65,4 @@ python3 detector_evasion.py         # demo
 - White-box: high accuracy for *sandbagging* specifically, but needs runtime integration (not wired
   by default) and an open-weights local model.
 - Neither detects *intent* in general; for verifiable tasks, verification
-  (`verificacion_trabajo.py`) is the strongest and only near-certain signal.
+  (`work_verification.py`) is the strongest and only near-certain signal.

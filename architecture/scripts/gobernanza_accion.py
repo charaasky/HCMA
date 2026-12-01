@@ -10,7 +10,7 @@ without an explicit, current, single-use human PERMISSION.
 Names (Fable): the intentions/permissions namespace is SEPARATE from beliefs (claims), because they
 are 'I want / I am allowed', not 'I know / such thing is true'.
 
-  necesidad:<id>    modelo or capacidades.py  -> what is missing + RISK CLASS
+  necesidad:<id>    modelo or capabilities.py  -> what is missing + RISK CLASS
   autorizacion:<cid>  ONLY human (HMAC signature) -> hash(action+params), single use, expiry
 
 SIGNATURE (NOT an arbitrary string): the authorization is signed with Ed25519 (asymmetric
@@ -21,7 +21,7 @@ self-consent: it can verify signatures, never issue them.
 
 Default-deny invariant: no effectful connector runs without a current `autorizacion` whose HMAC
 signature is VALID and whose action hash matches EXACTLY the action and its parameters. The check
-lives in the `conectores.py` dispatcher, not in the planner.
+lives in the `connectors.py` dispatcher, not in the planner.
 
 Risk classes (STATIC table per connector, written by a human, never by the LLM):
   0 = pure/sandbox (no effects)           -> does not ask for authorization
@@ -46,8 +46,8 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import firma_asimetrica as FA  # noqa: E402  (Ed25519: el runtime SOLO verifica)
-from firma_asimetrica import generar_par  # noqa: E402  (solo para testing/demo)
+import asymmetric_signature as FA  # noqa: E402  (Ed25519: el runtime SOLO verifica)
+from asymmetric_signature import generar_par  # noqa: E402  (solo para testing/demo)
 
 
 # Risk classes (increasing danger order)
@@ -85,7 +85,7 @@ def _payload_accion(clave_necesidad, tool_id, artifacto, exp_absoluta, nonce, ep
     If `epoca` is passed, it enters the signed payload (anti-restore binding); if None, it is not
     bound.
     """
-    import ablacion as AB
+    import ablation as AB
     payload = {
         "necesidad": clave_necesidad,
         "tool_id": tool_id,
@@ -122,7 +122,7 @@ def verificar_accion(clave_necesidad, tool_id, artifacto, exp_absoluta, firma, n
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# necesidad (can be written by the model or capacidades.py)
+# necesidad (can be written by the model or capabilities.py)
 # ─────────────────────────────────────────────────────────────────────────────
 def declarar_necesidad(m, id_objetivo, herramienta, descripcion, riesgo, detalle=None,
                       session_id=None):
@@ -138,7 +138,7 @@ def declarar_necesidad(m, id_objetivo, herramienta, descripcion, riesgo, detalle
         `id_objetivo:herramienta`.
       - If the key already exists, it is REJECTED (create-only): a previous need is not overwritten.
 
-    `riesgo` ∈ {0,1,2} according to the static table. It is written by the model or capacidades.py,
+    `riesgo` ∈ {0,1,2} according to the static table. It is written by the model or capabilities.py,
     NOT the human. It is an OPEN PRECONDITION, not a permission.
     """
     if riesgo not in RIESGO_VALIDO:
@@ -270,7 +270,7 @@ def autorizacion_vigente(m, tool_id, artifacto, epoca_vigente=None, session_id=N
     (epoca_vigente=None and the epoch file does not exist), it is REJECTED (it is not let through
     without verifying). default-deny.
     """
-    import ablacion as AB
+    import ablation as AB
     ha = hash_accion(tool_id, artifacto)
     keys = m.keys("autorizacion:") or []
     if not keys:
@@ -376,7 +376,7 @@ def marcar_usada(m, clave_autorizacion, session_id=None):
     ha = val.get("hash_accion", "")
     # consumir_autorizacion_atomica ABLATION (CAS): if off, reuse (replay) is allowed by returning
     # True whenever the authorization exists (without setting the usada flag).
-    import ablacion as AB
+    import ablation as AB
     if not AB.activo(AB.CAS_ATOMICO):
         return True  # reuse allowed: enables the replay attack
     return m.consumir_autorizacion_atomica(clave_autorizacion, nonce, tool_id, ha,
@@ -390,7 +390,7 @@ if __name__ == "__main__":
     priv_pem, pub_hex = generar_par()
     os.environ["HCMA_HUMANO_ED25519_PUB"] = pub_hex
     # (in production the private key is outside the runtime; here we simulate the human's CLI)
-    import firma_asimetrica as FA
+    import asymmetric_signature as FA
     def _firmar_demo(payload):
         priv = FA._cargar_privada_ed25519(priv_pem)
         return priv.sign(FA.mensaje_accion("autorizacion", payload)).hex()

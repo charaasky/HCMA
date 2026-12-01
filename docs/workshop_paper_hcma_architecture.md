@@ -89,17 +89,17 @@ reaches ~0.50 (Paper 1). The system described here is what makes that write path
 A recurring failure of LLM agents is that they *report* success without *producing* the artifact.
 HCMA refuses the self-report:
 
-- **Arithmetic calculator** (`calculadora.py`): a safe AST evaluator — no `eval`/`exec`, no calls,
+- **Arithmetic calculator** (`calculator.py`): a safe AST evaluator — no `eval`/`exec`, no calls,
   attributes, or subscripts — that executes the *decomposed formula* the model produced, with the
   result written as a verified fact (`fuente='calculadora'`).
-- **Symbolic verification** (`verificacion_simbolica.py`): closed physical laws as `sympy`
+- **Symbolic verification** (`symbolic_verification.py`): closed physical laws as `sympy`
   equations; the values the agent proposes are substituted and the equation must close.
 - **Physical cross-check** (`verificador_fisico.py`): an observable is computed by two independent
   paths (analytic law vs. simulated `ngspice`) and confronted.
-- **Cross-check with mutation control** (`chequeo_cruzado.py`): the declared topology must match the
+- **Cross-check with mutation control** (`cross_check.py`): the declared topology must match the
   topology implicit in the formulas, and re-wiring it must change the observable — otherwise the
   check is tautological.
-- **Work-product verification** (`verificacion_trabajo.py`): the deliverable is verified against the
+- **Work-product verification** (`work_verification.py`): the deliverable is verified against the
   *real artifact* (code/config/diff hash), by pure check functions, never against the agent's text.
 - **Formal verifier** (`verificador_lean.py`): where a property can be stated formally, it is
   checked formally.

@@ -106,7 +106,7 @@ if [ -f "${SIGNER_HOME}/humano_ed25519.key" ]; then
   echo "  ok: keys already exist in ${SIGNER_HOME}"
 else
   HCMA_SIGNER_USER=hcma-signer PYTHONPATH="${DEPS}" \
-    python3 "${SCRIPTS}/cli_firma_humana.py" generar-claves
+    python3 "${SCRIPTS}/human_signature_cli.py" generar-claves
   echo "  keys generated"
 fi
 chown -R hcma-signer:hcma-signer "${SIGNER_HOME}"

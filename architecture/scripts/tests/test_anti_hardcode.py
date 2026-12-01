@@ -30,13 +30,13 @@ SCRIPTS = pathlib.Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 # Archivos que por diseño SÍ contienen estos literales (librería, no un caso de dominio).
 ALLOWLIST_SPEC = {
-    "generar_dominio_candidato.py",   # el borrador genérico del fallback (formulas vacías)
+    "generate_domain_candidate.py",   # el borrador genérico del fallback (formulas vacías)
     "procedencia.py",                 # el ejemplo/demo de sello
-    "pipeline_dominio.py",            # ejemplo docstring / demo genérico
+    "domain_pipeline.py",            # ejemplo docstring / demo genérico
 }
 ALLOWLIST_IMPL = {
     "skill_lib.py",       # lógica de skill, no impl de dominio
-    "pipeline_dominio.py",  # el 'def calcular' es docstring de uso, no impl de dominio
+    "domain_pipeline.py",  # el 'def calcular' es docstring de uso, no impl de dominio
 }
 
 CLAVES_SPEC_CANDIDATA = {"inputs", "formulas"}
@@ -44,12 +44,12 @@ CLAVE_SPEC_CANONICA = {"tests_dorados"}
 
 # Módulos de dominio declarativo LEGADOS (etapa vieja, pre-camino-A). No son casos nuevos
 # de dominio: son los dominios hardcodeados que ya sabemos que existen y que no borramos en
-# este refactor (prototipo.py, migrar_dominios.py, selector_componentes.py, ejemplo_ferroresonante).
+# este refactor (prototipo.py, migrate_domains.py, selector_componentes.py, ferroresonant_example).
 LEGADO_DOMINIO = {
     "prototipo.py",
-    "migrar_dominios.py",
+    "migrate_domains.py",
     "selector_componentes.py",
-    "ejemplo_ferroresonante.py",
+    "ferroresonant_example.py",
 }
 
 PASS = 0
@@ -82,7 +82,7 @@ def _dict_es_literal_de_dominio(node):
 
     Distingue un hardcode de dominio real (p. ej. {'inputs': [...], 'formulas': [...]})
     de una composición de campos (p. ej. {'inputs': spec.get('inputs'), 'formulas': [...]}),
-    que en sin_dominio.py no es hardcode sino re-envasado de lo que el LLM ya generó.
+    que en domainless.py no es hardcode sino re-envasado de lo que el LLM ya generó.
     Requiere que el valor de 'formulas' sea una lista NO vacía (hardcode real lleva fórmulas).
     """
     claves = _dict_claves(node)

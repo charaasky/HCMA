@@ -223,4 +223,4 @@ If the LLM **reports one thing and does another** (invents a rule, drops a featu
 or writes code different from what was agreed), that is NOT an output hallucination - it is a
 **governance drift**. The answer is not the sandbox nor perplexity, but: do not trust the
 self-report, verify the *work product* with a deterministic verifier, and require human
-authorization for effectful decisions. See `architecture/scripts/verificacion_trabajo.md`.
+authorization for effectful decisions. See `architecture/scripts/work_verification.md`.

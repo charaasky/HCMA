@@ -350,7 +350,7 @@ def _components_raw():
 
     # 7. egress gate (registered http/mcp connectors + static risk)
     try:
-        import conectores as CNX
+        import connectors as CNX
         comps["gate_egreso"] = {"http": "http" in CNX.CONECTORES,
                                  "mcp": "mcp" in CNX.CONECTORES,
                                  "http_riesgo": CNX.RIESGO_POR_CONECTOR.get("http"),
@@ -611,7 +611,7 @@ def _reconciliacion():
         return {"instrumentado": False,
                 "detalle": "requiere HCMA_DASH_EJECUCION_LEDGER y HCMA_DASH_AUTORIZACION_LEDGER"}
     import ledger_ejecucion as LE
-    import reconciliacion as RC
+    import reconciliation as RC
     lg = LE.LedgerEjecucion(ej)
     entradas, integra = lg.leer()
     out = {"instrumentado": True,

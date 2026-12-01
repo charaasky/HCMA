@@ -24,7 +24,7 @@ if SCRIPTS not in sys.path:
 
 import epoca as EP  # noqa: E402
 import gobernanza_accion as GA  # noqa: E402
-import firma_asimetrica as FA  # noqa: E402
+import asymmetric_signature as FA  # noqa: E402
 
 PASS = 0
 FAIL = 0

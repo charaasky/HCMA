@@ -29,8 +29,8 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import topologia_bloques as TB  # noqa: E402
-import topologia as T  # noqa: E402
+import block_topology as TB  # noqa: E402
+import topology as T  # noqa: E402
 import procedencia as P  # noqa: E402
 
 

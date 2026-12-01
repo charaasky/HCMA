@@ -52,8 +52,8 @@ The state cutover (signed checkpoint + store copy to the monitor) is a **one-tim
 not safely automatable. On a **new** machine it must be done by hand:
 
 1. `python3 ../scripts/checkpoint_cutover.py` - computes the store checkpoint.
-2. `python3 ../scripts/firmar_checkpoint.py` - the human signs it (offline).
-3. `sudo sh ../scripts/cutover_estado.sh --aplicar` - copies the store to
+2. `python3 ../scripts/sign_checkpoint.py` - the human signs it (offline).
+3. `sudo sh ../scripts/state_cutover.sh --aplicar` - copies the store to
    `/var/lib/hcma-monitor/store/memoria.db` (new inode, verified digest) and creates the nonce log.
 4. Verify the digest and remove the original manually.
 
@@ -69,7 +69,7 @@ curl -skS https://localhost:8787/api/components   # dashboard (more readable; se
 
 # PUNCTUAL reconciliation audit (Option A): cross executions (proxy 997)
 # against consumed authorizations (monitor 999 nonces). Both append-only, distinct UIDs.
-sudo python3 architecture/scripts/auditar_reconciliacion.py   # from the repo root
+sudo python3 architecture/scripts/audit_reconciliation.py   # from the repo root
 ```
 
 ## Host prerequisites

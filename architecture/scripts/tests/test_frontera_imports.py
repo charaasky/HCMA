@@ -5,7 +5,7 @@
 
 Confirma la frontera de arquitectura:
   - NO existen archivos `caso_*.py`, `pedir_*.py` ni `dominio_*.py` nuevos (salvo las
-    librerías legítimas generar_dominio_candidato.py y pipeline_dominio.py + dominio_* legado).
+    librerías legítimas generate_domain_candidate.py y domain_pipeline.py + dominio_* legado).
   - `entregable.generar_pdf` es la ÚNICA vía que impone el gate de tipo (rechaza dict crudo).
   - `procedencia.py` es la ÚNICA vía sellada de registro.
 """
@@ -35,10 +35,10 @@ def check(name, cond, detail=""):
 
 
 # librerías legítimas que pueden llamarse dominio_*/generar_*/pipeline_*
-LIBRERIAS = {"generar_dominio_candidato.py", "pipeline_dominio.py"}
+LIBRERIAS = {"generate_domain_candidate.py", "domain_pipeline.py"}
 # dominio_* legado explícito (etapa vieja)
-DOMINIO_LEGADO = {"dominio_cvt.py", "dominio_luminaria_led.py"}
-# pedir_* legado (el flujo viejo pre-sin_dominio)
+DOMINIO_LEGADO = {"cvt_domain.py", "led_luminaire_domain.py"}
+# pedir_* legado (el flujo viejo pre-domainless)
 PEDIR_LEGADO = {"pedir_cualquier_cosa.py"}
 
 
@@ -57,7 +57,8 @@ casos = [p.name for p in SCRIPTS.rglob("*.py")
 check("1a. sin caso_* ni pedir_* nuevos", casos == [], str(casos))
 
 print("\n[2] dominio_* solo librería o legado declarativo, no casos nuevos")
-dominios = [p.name for p in SCRIPTS.rglob("*.py") if p.name.startswith("dominio_")]
+dominios = [p.name for p in SCRIPTS.rglob("*.py")
+            if p.name.startswith(("dominio_", "domain_")) or p.name.endswith("_domain.py")]
 ok = all(d in LIBRERIAS or d in DOMINIO_LEGADO for d in dominios)
 check("2a. dominio_* dentro de allowlist", ok, str(dominios))
 

@@ -9,7 +9,7 @@
     },
     "args": [
       "/usr/bin/python3",
-      "/usr/local/lib/hcma_agente/agente_tarea.py"
+      "/usr/local/lib/hcma_agente/agent_task.py"
     ],
     "env": [
       "PATH=/usr/bin:/bin",

@@ -23,7 +23,7 @@ if SCRIPTS not in sys.path:
 
 import grado_general as GG  # noqa: E402
 import manifiesto as MT  # noqa: E402
-import topologia as T  # noqa: E402
+import topology as T  # noqa: E402
 import procedencia as P  # noqa: E402
 import entregable as E  # noqa: E402
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402

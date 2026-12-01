@@ -194,7 +194,7 @@ def registrar_spec_sellada(m, did, especificacion):
 
     # llm_runtime / humano_simulado: NEVER promote to canonical. The real did is derived by
     # inscribir_candidata from the spec name (the caller does NOT choose the authoritative id).
-    import generar_dominio_candidato as GDC
+    import generate_domain_candidate as GDC
     try:
         did_real, version = GDC.inscribir_candidata(m, especificacion.spec)
     except ValueError as e:

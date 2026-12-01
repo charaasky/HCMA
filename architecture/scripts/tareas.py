@@ -19,7 +19,7 @@ thread). The read-check-write of `tomar()` is atomic WITHIN a monitor op. Outsid
 
 Fable 5.2 ruling (5 steps) — implemented state:
   1. ownership + legal transitions + CAS + cycle          ✅
-  2. traceability: journal (`log_op`) + session registry ✅ (sesiones.py)
+  2. traceability: journal (`log_op`) + session registry ✅ (sessions.py)
   3. evidence: `resolver` requires resultado_ref + hash; `fallar` as a 1st-class result ✅
   4. reclaim: `liberar_sesion` (disconnection) + fencing by claim version ✅
   5. data flow: `inputs` (dep results by pinned version); merge = sink node ✅

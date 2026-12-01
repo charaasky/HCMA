@@ -21,7 +21,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import ratificacion_topo as R  # noqa: E402
-import topologia as T  # noqa: E402
+import topology as T  # noqa: E402
 
 os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-de-prueba-ratificacion"
 

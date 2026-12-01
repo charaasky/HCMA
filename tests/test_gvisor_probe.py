@@ -12,6 +12,13 @@ GVISOR = ROOT / 'architecture' / 'gvisor'
 
 
 class ProbeBuildTest(unittest.TestCase):
+    def test_agent_entry_point_is_installed_by_builder(self):
+        entry = json.loads((GVISOR / 'bundle-agent/config.json').read_text())['process']['args'][1]
+        self.assertEqual(entry, '/usr/local/lib/hcma_agente/agent_task.py')
+        builder = (GVISOR / 'build_rootfs_agent.sh').read_text()
+        self.assertIn('"$SCRIPTS/agent_task.py"', builder)
+        self.assertTrue((ROOT / 'architecture/scripts/agent_task.py').is_file())
+
     def test_builder_installs_oci_entry_point(self):
         entry = json.loads((GVISOR / 'bundle/config.json').read_text())['process']['args'][1]
         self.assertEqual(entry, '/usr/local/bin/hcma-containment-probe.sh')

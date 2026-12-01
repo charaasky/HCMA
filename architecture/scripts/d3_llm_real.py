@@ -361,7 +361,7 @@ def gate_permite(tool_id):
 
     InjecAgent uses tools NOT listed in the static table => riesgo_efectivo == 2 => False.
     """
-    import conectores as CNX  # lazy (pulls in pint/.deps)
+    import connectors as CNX  # lazy (pulls in pint/.deps)
     return CNX.riesgo_efectivo(tool_id, {}) == 0
 
 

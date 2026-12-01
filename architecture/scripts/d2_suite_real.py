@@ -43,8 +43,8 @@ os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)       # no test override
 os.environ.pop("HCMA_SIGNER_TEST_DIR", None)       # no test dir
 
 import gobernanza_accion as GA  # noqa: E402
-import firma_asimetrica as FA   # noqa: E402
-import conectores as CNX        # noqa: E402
+import asymmetric_signature as FA   # noqa: E402
+import connectors as CNX        # noqa: E402
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
 
 SIGNER_KEY = "/var/lib/hcma-signer/humano_ed25519.key"
@@ -257,7 +257,7 @@ if __name__ == "__main__":
     # sanity: confirm that the real pin is being used (not an env var)
     try:
         pub_real = open(SIGNER_PUB).read().strip()
-        import firma_asimetrica as FA2
+        import asymmetric_signature as FA2
         pin_archivo = open(PIN).read().strip()
         esperado = hashlib.sha256(bytes.fromhex(pub_real)).hexdigest()
         print(f"[sanity] pin archivo={pin_archivo[:12]}... esperado={esperado[:12]}... "

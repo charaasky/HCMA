@@ -4,7 +4,7 @@ Run the **model inside** the Firecracker microVM, instead of calling an external
 **contained** in the hardware boundary: its runtime lives in the guest (ring -1), like the agent,
 and `px-motor` keeps watching the subject on the host.
 
-> This does **not** replace work-product verification (`verificacion_trabajo.py`): the model runs
+> This does **not** replace work-product verification (`work_verification.py`): the model runs
 > inside (good), but its *output* still needs governance and deterministic verification.
 
 ## Already wired
@@ -78,9 +78,9 @@ model).
 ## Honest limits
 
 - **CPU-only** -> latency/throughput bounded by the machine; not a GPU replacement.
-- The model is still **a binary you can verify** with `verificacion_trabajo.py` (output does not
+- The model is still **a binary you can verify** with `work_verification.py` (output does not
   self-certify).
 - "LLM inside" **reduces** dependence on the external vendor, but does **not** eliminate the output
   governance problem (the model can still hallucinate or drift).
 
-See also: `README.md` (boundary), `../scripts/verificacion_trabajo.md` (work-product verification).
+See also: `README.md` (boundary), `../scripts/work_verification.md` (work-product verification).

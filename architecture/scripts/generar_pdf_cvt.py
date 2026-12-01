@@ -4,7 +4,7 @@
 """generar_pdf_cvt.py — generates the PDF of the ferroresonant stabilizer (Gafa refrigerator).
 
 Fixes the "asked for a design → no PDF generated" bug: registers the declarative CVT domain
-(dominio_cvt.py) and passes it through the SAME generic generator of the deliverable contract
+(cvt_domain.py) and passes it through the SAME generic generator of the deliverable contract
 (build_entregable + render_latex), just like habitación/motor/red.
 
 Usage:
@@ -18,14 +18,14 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import dominio_cvt  # noqa: E402
+import cvt_domain  # noqa: E402
 from prototipo import build_entregable, render_latex  # noqa: E402
 
 DOM_ID = "estabilizador_ferroresonante"
 
 
 def main():
-    dom = dominio_cvt.DOMINIO_CVT
+    dom = cvt_domain.DOMINIO_CVT
     inputs = dict(dom["demo_inputs"])
     Q = dom["calcular"](inputs)
 

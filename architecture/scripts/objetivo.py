@@ -196,7 +196,7 @@ def estado_objetivo(m, objetivo, firma, verificador_outputs):
             todos_resueltos = False
             continue
         # 2. deterministic closure check + mandatory EVIDENCE (P0 fail-open corrected)
-        import ablacion as AB
+        import ablation as AB
         res = verificador_outputs(so_id) if callable(verificador_outputs) else {"paso": False}
         if not isinstance(res, dict):
             res = {}

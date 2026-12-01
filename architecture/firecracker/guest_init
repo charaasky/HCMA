@@ -14,6 +14,6 @@ echo "[guest] starting vsock agent ..."
 # PID 1 must not exit: if the agent terminates, the guest shuts down and Firecracker stops (Restart=no).
 # Minimal supervision loop: retry the agent and keep the guest alive.
 while true; do
-  /usr/bin/python3 /usr/local/lib/hcma_agente/agente_vsock.py || true
+  /usr/bin/python3 /usr/local/lib/hcma_agente/agent_vsock.py || true
   sleep 5
 done

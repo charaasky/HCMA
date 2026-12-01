@@ -13,7 +13,7 @@ Fable 5.2 design (fable_recurrencia_hardcode). Fixes the P0 of "unsealed egress"
   final is the MINIMUM between topology and provenance. A number is only printed if it has `node_id`
   (the version of the fact in the HCMA that backs it). No `node_id`, no printing.
 
-Lists the degrees in increasing order, coherent with topologia._ORDEN_GRADO:
+Lists the degrees in increasing order, coherent with topology._ORDEN_GRADO:
   formula_suelta (0) < derivado_bajo_supuesto (1) < conectado (2) < funcional (3)
   < realizable (4) < fabricable (5)
 
@@ -31,7 +31,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import topologia as T  # noqa: E402
+import topology as T  # noqa: E402
 from grado_general import ORDEN_GRADO  # noqa: E402  (single canonical order)
 
 # The degree order is no longer duplicated here: it is ORDEN_GRADO from grado_general.py, the only
@@ -115,8 +115,8 @@ def generar_pdf(entregable, salida):
         raise EntregableInvalido(
             "generar_pdf() solo acepta un Entregable (de crear_entregable()); "
             "un dict crudo no pasa (anti-hardcode / sin linaje)")
-    # reuse the sin_dominio backend for the LaTeX, but with the numbers already filtered by node_id
-    import sin_dominio as SD
+    # reuse the domainless backend for the LaTeX, but with the numbers already filtered by node_id
+    import domainless as SD
     # build the payload in the form SD.generar_pdf expects, with degree and missing items visible
     r = {
         "pedido": entregable.pedido,

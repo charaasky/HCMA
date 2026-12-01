@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Tests deterministas para extractor_omml.py (sin API, sin modelo).
+"""Tests deterministas para extract_omml.py (sin API, sin modelo).
 
 1. Construye un .docx mínimo con OMML a mano y verifica la conversión a LaTeX.
 2. Si hay pandoc, verificación end-to-end: LaTeX -> .docx -> OMML -> LaTeX.
@@ -9,7 +9,7 @@
 import os, subprocess, sys, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from extractor_omml import extraer_math_docx
+from extract_omml import extraer_math_docx
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

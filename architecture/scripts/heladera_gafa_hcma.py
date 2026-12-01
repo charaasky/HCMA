@@ -33,7 +33,7 @@ if SCRIPTS not in sys.path:
 
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
 import linaje  # noqa: E402
-from cvt_dimensionamiento import dimensionar  # noqa: E402
+from cvt_sizing import dimensionar  # noqa: E402
 from selector_componentes import bom_capacitor  # noqa: E402
 
 
@@ -128,7 +128,7 @@ def run():
     # 5. THD by simulation (derived from the simulator, not root)
     print("\n[5] THD por simulación ngspice (derivado):")
     try:
-        from simulador import thd_tanque_resonante
+        from simulator import thd_tanque_resonante
         thd_in, thd_out = thd_tanque_resonante(d["L_mH"], d["C_uF"])
         v_thd = m.write(
             "sim:heladera:thd",

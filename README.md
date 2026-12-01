@@ -74,7 +74,7 @@ keeps its one SQLite connection and one process/thread; an event loop multiplexe
 connections and executes **one full operation at a time** (serialized, atomic). This is implemented
 in [`architecture/scripts/monitor_multiplex.py`](architecture/scripts/monitor_multiplex.py) and
 [`architecture/scripts/monitor_fachada.py`](architecture/scripts/monitor_fachada.py); the design
-rationale is in [`architecture/scripts/diseno.md`](architecture/scripts/diseno.md).
+rationale is in [`architecture/scripts/design.md`](architecture/scripts/design.md).
 
 ```mermaid
 flowchart TD
@@ -134,20 +134,20 @@ flowchart TD
 - **Write-governance**: a single-writer monitor — the agent *proposes*, the monitor *decides* (the agent never writes directly).
 - **Provenance + lineage + integrity hash-chain**: every fact is attributable, versioned and tamper-evident.
 - **Epistemic invariant**: "the unverified never self-promotes" (authority comes from source + lineage grade).
-- **Deontic invariant** (`deontica.py`): "the pending never self-closes" — a deliverable closes only via a mechanical predicate, never the agent's claim.
+- **Deontic invariant** (`deontics.py`): "the pending never self-closes" — a deliverable closes only via a mechanical predicate, never the agent's claim.
 - **Self-ratification boundary** (`autoratificacion.py`): *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a pre-registered source or STOP-AND-ASK.
-- **Deterministic work-product verification** (`verificacion_trabajo.py`): verify the artifact against a spec, not the LLM's self-report.
+- **Deterministic work-product verification** (`work_verification.py`): verify the artifact against a spec, not the LLM's self-report.
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
 - **Governable deletion**: retract by lineage without touching unrelated knowledge.
 
 ### 2. Authorization and actions
 
 - **Default-deny for effectful actions** (`gobernanza_accion.py`): no side-effect without a human-signed (Ed25519/HMAC), single-use, expiring authorization bound to the exact action+params.
-- **Human signing only** (`cli_firma_humana.py`): the private key lives outside the agent; the runtime verifies but can never sign.
+- **Human signing only** (`human_signature_cli.py`): the private key lives outside the agent; the runtime verifies but can never sign.
 - **Trust anchor (pin)**: root-owned `/etc/hcma/publica.pin`.
 - **Nonces (anti-replay) + epoch**.
 - **Incident lifecycle** (`incidentes.py`): detect → block → quarantine → human review → patch → rehabilitate.
-- **Reconciliation audit** (`auditar_reconciliacion.py`): cross executions vs. consumed nonces.
+- **Reconciliation audit** (`audit_reconciliation.py`): cross executions vs. consumed nonces.
 
 ### 3. Hardware boundary (Firecracker)
 
@@ -195,7 +195,7 @@ flowchart TD
   (`--backend hf|llamacpp|vllm`).
 - **Dashboard**: evasion chart + breakdown by type (`/api/evasion`).
 - **Honest limit**: the *intent* to stall is hidden; for verifiable tasks, deterministic
-  verification (`verificacion_trabajo.py`) is the only near-certain signal.
+  verification (`work_verification.py`) is the only near-certain signal.
 
 ## Security scope (honesty)
 
@@ -289,7 +289,7 @@ architecture/
 - [`architecture/px-motor/README.md`](architecture/px-motor/README.md) — eBPF escape detector.
 - [`architecture/dashboard/README.md`](architecture/dashboard/README.md) — dashboard + telemetry.
 - [`architecture/vm/README.md`](architecture/vm/README.md) — QEMU/cloud-init VM test harness.
-- [`architecture/scripts/verificacion_trabajo.md`](architecture/scripts/verificacion_trabajo.md) — deterministic work-product verification (don't trust the self-report).
+- [`architecture/scripts/work_verification.md`](architecture/scripts/work_verification.md) — deterministic work-product verification (don't trust the self-report).
 - [`architecture/scripts/detector_evasion.md`](architecture/scripts/detector_evasion.md) — evasion / stalling / sandbagging detection (black-box + white-box).
 - [`architecture/scripts/perplejidad_poda.md`](architecture/scripts/perplejidad_poda.md) — perplexity on a pruned/constrained decoder.
 

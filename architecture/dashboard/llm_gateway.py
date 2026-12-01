@@ -1291,7 +1291,7 @@ def resolver_calculo(query, model):
     The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculadora.computar, safe
     AST evaluator) and the inputs/results are persisted as verified facts with lineage (source
     calculadora, derived_from → inputs). It remains auditable."""
-    import calculadora as CALC
+    import calculator as CALC
     spec = _decompose_calculo(query, model)
     if not isinstance(spec, dict) or not spec.get("es_calculo"):
         return {"ok": False, "razon": "no_es_calculo"}
@@ -1339,7 +1339,7 @@ def ejecutar_skill(skill_id, spec, memoria=None):
     Result verified only if ALL inputs are verified (tier is inherited).
 
     Returns {ok, texto, resultados, tier, faltan} or {ok:False, falta|razon}."""
-    import calculadora as CALC
+    import calculator as CALC
     inputs = {}
     faltan = []
     todo_verified = True

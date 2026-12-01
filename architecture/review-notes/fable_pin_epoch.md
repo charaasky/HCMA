@@ -4,7 +4,7 @@
 
 **Representación canónica:** `sha256` de los 32 bytes crudos de la pública, en hex minúscula. El pin debe comprometer la clave, no su encoding: el hash del hex depende de mayúsculas, CRLF y espacios. Además `tr -d '\n'` y `.strip()` no normalizan igual.
 
-**Fix:** en `hcma-setup.sh`. `firma_asimetrica.py` ya hace lo correcto y no se toca.
+**Fix:** en `hcma-setup.sh`. `asymmetric_signature.py` ya hace lo correcto y no se toca.
 
 ```bash
 set -euo pipefail

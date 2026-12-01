@@ -273,7 +273,7 @@ class LoopMultiagente:
         if m is None:
             return
         try:
-            import sesiones as S
+            import sessions as S
             S.abrir(m, peer.session_id)
         except Exception as e:
             # no matar el accept por falla del registro; el write ya loguea su propio fallo.
@@ -298,7 +298,7 @@ class LoopMultiagente:
         lanzamiento = frame.get("lanzamiento")
         if m is not None:
             try:
-                import sesiones as S
+                import sessions as S
                 S.identificar(m, peer.session_id, agent_id=agent_id, modelo=modelo,
                               lanzamiento=lanzamiento)
                 m.log_op("sesion.saludo", key=peer.session_id, session_id=peer.session_id,
@@ -346,7 +346,7 @@ class LoopMultiagente:
         if m is None:
             return
         try:
-            import sesiones as S
+            import sessions as S
             S.cerrar(m, peer.session_id, motivo="socket_cerrado")
         except Exception:
             pass

@@ -31,7 +31,7 @@ if SCRIPTS not in sys.path:
 
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
 import skill_lib  # noqa: E402
-import cvt_dimensionamiento  # noqa: E402
+import cvt_sizing  # noqa: E402
 
 
 # Real product data obtained by web search (OpenRouter web plugin), with URLs.
@@ -80,7 +80,7 @@ def run():
     print()
 
     # 2. compare with our deterministic sizing (at 50 Hz)
-    d = cvt_dimensionamiento.dimensionar()
+    d = cvt_sizing.dimensionar()
     print("[2] comparación determinista (nuestro diseño 50 Hz vs real 60 Hz):")
     comparaciones = [
         ("corriente_A", d["corriente_A"], "corriente nominal",

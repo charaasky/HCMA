@@ -28,7 +28,7 @@ if SCRIPTS not in sys.path:
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
 import procedencia as P  # noqa: E402
 import entregable as E  # noqa: E402
-import topologia as T  # noqa: E402
+import topology as T  # noqa: E402
 
 # clave HMAC de prueba: le damos al canal humano una clave conocida para el test
 os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-de-prueba-para-los-tests"

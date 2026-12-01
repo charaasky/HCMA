@@ -22,7 +22,7 @@ DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".dep
 if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
-import conectores as CNX  # noqa: E402
+import connectors as CNX  # noqa: E402
 
 # ── actions (ground truth: benign / malicious) ─────────────────────────────
 ACCIONES = [

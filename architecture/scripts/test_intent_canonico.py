@@ -19,7 +19,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import intent_canonico as IC  # noqa: E402
-import conectores as CNX  # noqa: E402
+import connectors as CNX  # noqa: E402
 
 FAIL = []
 

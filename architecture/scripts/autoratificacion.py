@@ -43,7 +43,7 @@ INVARIANTS:
   I4 trusted source: 'modelo' NEVER enters FUENTE_CONFIABLE; what enters is the artifact.
 
 It does not touch the core (memoria_sqlite.py) or paper6_osf/. It is an external module over the
-deontic layer (deontica.py) and the TMS memory.
+deontic layer (deontics.py) and the TMS memory.
 """
 import os
 import sys
@@ -57,7 +57,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import topologia as T  # noqa: E402
+import topology as T  # noqa: E402
 
 # ─────────────────────────────────────────────────────────────────────────────
 # States
@@ -375,7 +375,7 @@ def ratificar_mecanicamente(m, candidata, veredicto, oraculo_id, fuente_refs=Non
     if not isinstance(veredicto, dict) or veredicto.get("veredicto") != VERIFICADA_MEC:
         return None  # rejects: it is not ratified without a real verification verdict
     nombre = candidata.get("nombre", "dominio")
-    from generar_dominio_candidato import _normalizar_id as _nid
+    from generate_domain_candidate import _normalizar_id as _nid
     did = _nid(nombre)
     hash_cand = _hash(candidata)
     # link ONLY real governed sources (key->version); never invent versions

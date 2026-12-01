@@ -4,7 +4,7 @@
 """verificador_fisico.py — integrates the DETERMINISTIC simulator with HCMA (I-SIM, §7decies).
 
 Closes the pending item documented in POSTMORTEM_skills.md §7decies ("Integration with HCMA: fact
-`simulador:<sid>` + derived `sim:...` + complete I-SIM"): today the engine `simulador.py` is pure
+`simulador:<sid>` + derived `sim:...` + complete I-SIM"): today the engine `simulator.py` is pure
 execution (runs ngspice and extracts metrics) but does NOT live in governed memory as a DERIVER.
 
 This module is the GOVERNANCE LAYER: wraps the engine and produces derived facts, applying Fable's
@@ -19,7 +19,7 @@ I-SIM invariant:
 WHAT IT VERIFIES (closed-physics cross-check):
   An OBSERVABLE is computed by TWO independent paths and confronted:
     1. ANALYTICAL: closed physical law formula (faraday, resonance, binary division, …).
-    2. SIMULATED: the engine `simulador.py` (ngspice) derives it from the topology.
+    2. SIMULATED: the engine `simulator.py` (ngspice) derives it from the topology.
   If |simulated - analytical| <= tolerance => the design is COHERENT (the structure does what the
   formula asserts). This "connects the physics" without believing the LLM: it is double derivation.
 
@@ -129,7 +129,7 @@ def _ejecutar_plantilla(plantilla):
     """Runs the template and returns {observable, analitica, simulada, error_rel, coherente}.
 
     The 'simulated' path is obtained:
-      - via ngspice (engine `simulador.py`) if `fn_simular` is in that module, or
+      - via ngspice (engine `simulator.py`) if `fn_simular` is in that module, or
       - via deterministic evaluation of a closed function (e.g. binary division) if it is here.
     Does NOT use the LLM nor the network: it is deterministic.
     """
@@ -139,7 +139,7 @@ def _ejecutar_plantilla(plantilla):
     # 0) SYMBOLIC path (sympy): template with `ecuaciones` => FORMAL verification of the law.
     #    (transformador, potencia, ohm, …). Does not use ngspice: the equation IS the check.
     if plantilla.get("ecuaciones"):
-        import verificacion_simbolica as VS
+        import symbolic_verification as VS
         r = VS.verificar_ecuaciones(plantilla["ecuaciones"],
                                     tolerancia_rel=plantilla.get("tol_rel", 0.01))
         return {
@@ -153,7 +153,7 @@ def _ejecutar_plantilla(plantilla):
 
     # 1) try the ngspice engine (resonancia, THD, etc.)
     try:
-        import simulador as SIM
+        import simulator as SIM
         if hasattr(SIM, nombre_fn):
             if nombre_fn == "resonancia_lc":
                 res = SIM.resonancia_lc(params["L_mH"], params["C_uF"])
@@ -257,7 +257,7 @@ def chequear_dominio(m, plantillas, params_versions=None):
     """Runs N physical verification templates over a design and registers each `sim:*`.
 
     Returns a summary dict: {nombre: {coherente, error_rel, ...}} + `todas_coherentes`.
-    It is the point `sin_dominio` calls when the domain has closed verifiable physics.
+    It is the point `domainless` calls when the domain has closed verifiable physics.
     """
     resumen = {}
     todas = True
@@ -274,7 +274,7 @@ def chequear_dominio(m, plantillas, params_versions=None):
 # ─────────────────────────────────────────────────────────────────────────────
 # A domain declares its topology by TYPED blocks (e.g. tipo='tanque_lc',
 # 'oscilador_cristal'). This registry maps tipo_de_bloque -> function that, given the
-# block params, builds the physical verification template(s). Thus `sin_dominio`
+# block params, builds the physical verification template(s). Thus `domainless`
 # discovers WHAT physics to verify from the graph, without knowing the domain name.
 REGISTRO_POR_TIPO = {
     "tanque_lc": lambda b: [plantilla_resonancia_lc(

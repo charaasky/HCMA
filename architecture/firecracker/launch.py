@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """launch.py — Firecracker microVM launcher (hardware boundary).
 
-Replaces lanzador_agente.py (runsc). Firecracker does not pass file descriptors:
+Replaces agent_launcher.py (runsc). Firecracker does not pass file descriptors:
 agent-to-monitor communication uses virtio-vsock.
 
 The config's vsock.uds_path is the BASE UDS. Firecracker maps each guest port to

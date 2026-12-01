@@ -6,7 +6,7 @@
 Checks the complete HCMA flow end-to-end on a concrete case:
   1. Input of real specs (annual consumption 370 kWh @ 220V; compressor 150-250W nominal,
      start peak 800-1200W — OpenRouter web search).
-  2. Deterministic sizing (cvt_dimensionamiento.dimensionar) with S chosen by margin.
+  2. Deterministic sizing (cvt_sizing.dimensionar) with S chosen by margin.
   3. Component selector (selector_componentes.bom_capacitor) -> commercial BOM.
   4. Resonance and THD verification (simulator, if present) + confidence summary by class.
 
@@ -28,7 +28,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from cvt_dimensionamiento import dimensionar  # noqa: E402
+from cvt_sizing import dimensionar  # noqa: E402
 from selector_componentes import bom_capacitor  # noqa: E402
 
 
@@ -97,7 +97,7 @@ def correr():
     # 3. THD by simulation (if available)
     print("\n[3] THD (verificable por simulación ngspice):")
     try:
-        from simulador import thd_tanque_resonante
+        from simulator import thd_tanque_resonante
         # the simulator receives L in mH and C in uF directly (normalizes internally)
         thd_in, thd_out = thd_tanque_resonante(d["L_mH"], d["C_uF"])
         print(f"    THD entrada (con 3er+5to armónico)  : {thd_in}%")

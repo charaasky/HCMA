@@ -42,7 +42,7 @@ def verificar_realizable(grafo, puntos_operacion, bom, margen=None):
     """Verifies that the graph is 'realizable' given operating points and a BOM.
 
     Args:
-      grafo: block graph (from topologia_bloques).
+      grafo: block graph (from block_topology).
       puntos_operacion: {bloque_id: {magnitud: valor}} with the magnitudes that block
                         supports (e.g. {'tension': 9.0} in volts). POSITIVE values = worst case.
       bom: {bloque_id: {part_no, ratings: {magnitud: valor_rating}, tolerancia: {magnitud: pct}}}

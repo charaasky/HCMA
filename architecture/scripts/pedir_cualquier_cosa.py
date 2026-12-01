@@ -29,8 +29,8 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from prototipo import DOMINIOS, busqueda_web  # noqa: E402
-from dominio_luminaria_led import DOMINIO_LUMINARIA_LED, calcular, FUENTE_LED  # noqa: E402
-import topologia as T  # noqa: E402
+from led_luminaire_domain import DOMINIO_LUMINARIA_LED, calcular, FUENTE_LED  # noqa: E402
+import topology as T  # noqa: E402
 
 
 def resolver(pedido):
