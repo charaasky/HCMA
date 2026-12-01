@@ -167,6 +167,16 @@
     <div class="grid cards" id="comp_cards"></div>
   </div>
 
+  <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
+    <h2>Sistema (recursos)</h2>
+    <div id="sistema_wrap"><span class="muted">cargando…</span></div>
+  </div>
+
+  <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
+    <h2>Errores recientes</h2>
+    <div id="errores_wrap"><span class="muted">sin errores registrados</span></div>
+  </div>
+
   <div class="panel tabpane" data-tab="seguridad" style="margin-bottom:14px">
     <h2 data-i18n="observabilidad">Observabilidad de enforcement (P0)</h2>
     <div id="obs_enforcement"><span class="muted" data-i18n="cargando">cargando…</span></div>
@@ -3535,6 +3545,26 @@ async function loadOverview(){
   ];
   $('cards').innerHTML = cards.map(c=>`<div class="card"><div class="k">${c[0]}</div>
       <div class="v">${c[1]}</div><div class="s">${c[2]}</div></div>`).join('');
+  const sis = r.sistema || {};
+  if(sis.memoria){
+    const mb = n => Math.round((n||0)/1024/1024);
+    const sc = (k,v,s) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+    const proc = (n) => ((sis.procesos||{})[n]||[]).map(x=>`${x.pid}·${mb(x.rss)}MB`).join(' ');
+    $('sistema_wrap').innerHTML =
+      '<div class="grid cards">' +
+      sc('Memoria', sis.memoria.pct+'%', mb(sis.memoria.disponible)+' MB libres') +
+      sc('Swap', sis.swap.pct+'%', mb(sis.swap.usada)+' MB usados') +
+      sc('Load', (sis.load||[]).map(x=>x.toFixed(2)).join(' / '), (sis.cores||'')+' cores') +
+      sc('CPU', sis.cpu_pct+'%', 'instantáneo') +
+      sc('Disco /', (((sis.disco||{})['/']||{}).pct||'—')+'%', '/var/lib '+(((sis.disco||{})['/var/lib']||{}).pct||'—')+'%') +
+      '</div><div style="margin-top:8px;font-size:12px" class="muted">' +
+      'monitor '+ (proc('hcma-monitor')||'—') + ' · proxy '+(proc('hcma-proxy')||'—')+' · dashboard '+(proc('dashboard')||'—') +
+      '</div>';
+  }
+  const errs = r.errores || [];
+  $('errores_wrap').innerHTML = errs.length
+    ? errs.slice(-10).reverse().map(e=>`<div style="margin-bottom:4px"><span class="muted">${new Date((e.ts||0)*1000).toISOString().slice(11,19)}</span> <b>${esc(e.componente)}</b> · ${esc(e.error)} <span class="muted">(${esc(e.contexto||'')})</span></div>`).join('')
+    : '<span class="muted">sin errores registrados</span>';
   const tl = tel.timeline || r.timeline || [];
   line('c_tokens', tl.map(x=>x.t), tl.map(x=>x.tokens), '#4c8dff');
 }

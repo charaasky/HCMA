@@ -1746,7 +1746,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/overview":
             return self._send(200, {"telemetry": tel.overview(),
                                     "memory": _memory_stats(),
-                                    "timeline": tel.timeline()})
+                                    "timeline": tel.timeline(),
+                                    "sistema": _sistema(),
+                                    "errores": observabilidad.leer_errores(ERROR_LEDGER)})
         if path == "/api/models":
             return self._send(200, {"models": tel.per_model(), "types": tel.per_type()})
         if path == "/api/latency":
