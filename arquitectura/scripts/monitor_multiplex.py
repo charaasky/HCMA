@@ -281,6 +281,19 @@ class LoopMultiagente:
         CONDICIÓN P0 #3: el session_id lo inyecta el event loop desde el Peer (NUNCA del frame
         del agente). El agente no puede declarar su propia sesión.
         """
+        # (hallazgo 4) re-chequear el bloqueo por identidad en CADA op, no solo al saludo: si un
+        # incidente se registra DESPUÉS del saludo (por otro canal), el peer queda bloqueado sin
+        # esperar a reconectar. Cubre además el reconnect sin saludo vía session_id.
+        if not getattr(peer, "gobernanza", False):
+            m = self._memoria()
+            if m is not None:
+                try:
+                    import incidentes as INC
+                    if INC.agente_bloqueado(m, session_id=peer.session_id,
+                                            agent_id=getattr(peer, "agent_id", None)):
+                        peer.bloqueado = True
+                except Exception:
+                    pass
         if getattr(peer, "bloqueado", False):
             # fail-closed: un agente con incidente abierto NO recibe servicio.
             try:
