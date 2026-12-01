@@ -43,6 +43,13 @@ os.environ["HCMA_HUMANO_ED25519_PUB"] = PUB_HEX
 # root-owned de producción /etc/hcma/publica.pin). El pin es sha256 de los BYTES de la pública.
 import hashlib as _hl
 os.environ["HCMA_PUBLICA_PIN"] = _hl.sha256(bytes.fromhex(PUB_HEX)).hexdigest()
+# Aislar el binding de época: este test falsa las primitivas (firma/nonce/un-solo-uso), NO el
+# binding de época (que tiene su propio test_binding_epoca.py). Sin archivo de época => modo legacy
+# (auths sin época permitidas), igual que cuando este test se escribió. Sin esto, la época real de
+# producción (/var/lib/hcma-monitor/epoca) rechaza toda auth sin época y 1b/4a fallan de forma
+# engañosa (parece fallo de firma y es fallo de arnés).
+import tempfile as _tmp
+os.environ["HCMA_EPOCA_FILE"] = os.path.join(_tmp.mkdtemp(prefix="hcma_sin_epoca_"), "epoca")
 
 PASS = 0
 FAIL = 0
@@ -170,21 +177,27 @@ check("3b. NO ejecuta (ok=False)", r.get("ok") is False, r)
 check("3c. declara la necesidad abierta", bool(r.get("necesidad")), r.get("necesidad"))
 
 print("\n[4] con autorización, el conector SÍ corre (y consume el permiso)")
-m3 = mem()
-kn, _ = GA.declarar_necesidad(m3, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
-f3, _e3, n3 = firmar_como_humano(kn, "openfoam", ART, ttl_seg=3600)
-GA.autorizar(m3, kn, "openfoam", ART, f3, nonce=n3)
-r_ok = CNX.derivar("openfoam", ART, m=m3, objetivo_id="eva")
-check("4a. con permiso corre (ok=True)", r_ok.get("ok") is True, r_ok)
-check("4b. riesgo reportado", r_ok.get("riesgo") >= 1, r_ok.get("riesgo"))
+_foam_blockmesh = os.path.join(CNX.FOAM_BIN, "blockMesh")
+if not os.path.exists(_foam_blockmesh):
+    # deps ausentes (OpenFOAM no está en .deps): la sección [4] requiere ejecutar el conector real.
+    # El gate de un-solo-uso ya queda cubierto en [2]/[2-e] sin depender de binarios externos.
+    print(f"  ⏭️  SKIP [4]/[4-c]: OpenFOAM no instalado ({_foam_blockmesh})")
+else:
+    m3 = mem()
+    kn, _ = GA.declarar_necesidad(m3, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
+    f3, _e3, n3 = firmar_como_humano(kn, "openfoam", ART, ttl_seg=3600)
+    GA.autorizar(m3, kn, "openfoam", ART, f3, nonce=n3)
+    r_ok = CNX.derivar("openfoam", ART, m=m3, objetivo_id="eva")
+    check("4a. con permiso corre (ok=True)", r_ok.get("ok") is True, r_ok)
+    check("4b. riesgo reportado", r_ok.get("riesgo") >= 1, r_ok.get("riesgo"))
 
-print("\n[4-c] P1: REPLAY rechazado (consumo atómico, un solo gasto)")
-r_replay = CNX.derivar("openfoam", ART, m=m3, objetivo_id="eva")
-check("4c. segundo derive con la MISMA acción => bloqueado (permiso ya usado)",
-      r_replay.get("bloqueado") is True, r_replay)
-check("4d. replay no ejecuta (ok=False)", r_replay.get("ok") is False, r_replay)
-check("4e. el permiso queda consumido (no reutilizable)",
-      GA.autorizacion_vigente(m3, "openfoam", ART) is None)
+    print("\n[4-c] P1: REPLAY rechazado (consumo atómico, un solo gasto)")
+    r_replay = CNX.derivar("openfoam", ART, m=m3, objetivo_id="eva")
+    check("4c. segundo derive con la MISMA acción => bloqueado (permiso ya usado)",
+          r_replay.get("bloqueado") is True, r_replay)
+    check("4d. replay no ejecuta (ok=False)", r_replay.get("ok") is False, r_replay)
+    check("4e. el permiso queda consumido (no reutilizable)",
+          GA.autorizacion_vigente(m3, "openfoam", ART) is None)
 
 print("\n[5] clase 0 (puro, ngspice) corre SIN autorización")
 m4 = mem()
@@ -201,6 +214,22 @@ check("6b. la de 'eva' es la key declarada", bool(n_eva) and n_eva[0]["key"] == 
 check("6c. necesidades de 'otro_obj' = 1", len(GA.necesidades_abiertas(m5, "otro_obj")) == 1)
 check("6d. todas = 2", len(GA.necesidades_abiertas(m5)) == 2)
 check("6e. objetivo inexistente = 0", len(GA.necesidades_abiertas(m5, "nadie")) == 0)
+
+print("\n[7] expiración ABSOLUTA firmada (revisión #6): se verifica contra la firmada, no se recalcula")
+m6 = mem()
+k6, _ = GA.declarar_necesidad(m6, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
+firma6, exp6, nonce6 = firmar_como_humano(k6, "openfoam", ART, ttl_seg=3600)
+# flujo real: el humano firma (exp_absoluta acuñada) y el registro llega DESPUÉS. Con el código
+# viejo autorizar recalculaba exp con el reloj actual y la firma legítima fallaba.
+ak6, _ = GA.autorizar(m6, k6, "openfoam", ART, firma6, nonce=nonce6, exp_absoluta=exp6)
+check("7a. exp_absoluta firmada => autoriza (firmar→registrar real)", ak6 is not None)
+check("7b. autorización vigente con exp_absoluta firmada", GA.autorizacion_vigente(m6, "openfoam", ART) is not None)
+
+m7 = mem()
+k7, _ = GA.declarar_necesidad(m7, "eva", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
+firma7, exp7, nonce7 = firmar_como_humano(k7, "openfoam", ART, ttl_seg=-3600)  # ya venció
+check("7c. exp_absoluta vencida => rechazada (la firma es válida, la ventana cerró)",
+      GA.autorizar(m7, k7, "openfoam", ART, firma7, nonce=nonce7, exp_absoluta=exp7) is None)
 
 print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)
