@@ -295,6 +295,64 @@ def test_saludo_agente_bloqueado():
     check("saludo de agente bloqueado marca peer.bloqueado", peer.bloqueado is True)
 
 
+def test_vsock_identidad_y_bloqueo_canal():
+    """(revisión #21) El canal vsock ES el agente: identidad fija "vsock" y bloqueo por canal que
+    sobrevive a la reconexión, aunque el guest no envíe saludo (y no la pueda reescribir)."""
+    import incidentes as INC
+    import socket as _s
+
+    m = HCMAMemoriaSQLite(":memory:")
+    # incidente abierto para la identidad de canal "vsock" (de una conexión anterior)
+    INC.registrar(m, "i-vsock", "frame_invalido", "transporte", "s_vieja", agent_id="vsock")
+    INC.bloquear(m, "i-vsock", "s_vieja")
+
+    class Fachada:
+        def __init__(self, memoria):
+            self.memoria = memoria
+
+    def _loop(vsock):
+        l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+        l.max_conns = 4
+        l.max_gob = 2
+        l.n_agentes = 0
+        l.n_gob = 0
+        l.peers = {}
+        l.sel = __import__("selectors").DefaultSelector()
+        l._boot_id = "b"; l._instancia = "i"; l._seq = 0
+        l.gov_sock = None
+        l.idle_timeout = 30.0
+        l.lsocks = []
+        l.vsock_sock = vsock
+        l.fachada = Fachada(m)
+        return l
+
+    class FakeListen:
+        def __init__(self, conn):
+            self.conn = conn
+        def accept(self):
+            return self.conn, None
+
+    a, b = _s.socketpair()
+    fake_vsock = FakeListen(b)
+    l = _loop(fake_vsock)          # l.vsock_sock es el MISMO objeto que se pasa a _aceptar
+    l._aceptar(fake_vsock, gobernanza=False)
+    peer = list(l.peers.values())[0]
+    check("vsock: identidad de canal fija en agent_id", peer.agent_id == "vsock", peer.agent_id)
+    check("vsock: peer marcado es_vsock", peer.es_vsock is True)
+    check("vsock: bloqueado por incidente SIN saludo (bloqueo por canal)", peer.bloqueado is True)
+    a.close(); [p.sock.close() for p in l.peers.values()]; l.sel.close()
+
+    # el saludo del guest NO reescribe la identidad de canal
+    peer2 = MP.Peer(None, "s2")
+    peer2.es_vsock = True
+    peer2.agent_id = "vsock"
+    l2 = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    l2.fachada = Fachada(m)
+    l2._saludar(peer2, {"tipo": "saludo_sesion", "agent_id": "forjado"})
+    check("vsock: el saludo del guest NO reescribe la identidad de canal",
+          peer2.agent_id == "vsock", peer2.agent_id)
+
+
 def test_socket_gobernanza_allowlist():
     """El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""
     import monitor_fachada as MF
@@ -464,5 +522,6 @@ if __name__ == "__main__":
     test_frame_no_dict_rechazado()
     test_session_id_irrepetible_entre_restarts()
     test_gobernanza_no_ahogada_por_agentes()
+    test_vsock_identidad_y_bloqueo_canal()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

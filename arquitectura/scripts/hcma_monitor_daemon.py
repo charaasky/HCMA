@@ -318,8 +318,10 @@ def main():
     # Multiplexes N agent connections + the governance socket, executing ONE complete op at a time
     # on the SAME SQLite connection (never a second writer).
     import monitor_multiplex as MP
+    # (#21) identificar el socket vsock por su ruta para que el monitor le dé identidad de canal.
+    vsock_sock = next((s for s, path in sockets if path == VSOCK_UDS), None)
     try:
-        MP.servir(fachada, [s for s, _ in sockets], gov_sock=g)
+        MP.servir(fachada, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock)
     finally:
         # on exit, close and unlink the sockets (do not leave orphaned listeners)
         for sock, path in sockets + [(g, GOVERNANZA_SOCK)]:
