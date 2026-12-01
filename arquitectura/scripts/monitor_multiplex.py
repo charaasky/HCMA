@@ -24,6 +24,7 @@ import struct
 import socket
 import sys
 import time
+import uuid
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
@@ -114,16 +115,22 @@ def _extraer_frame(peer):
     peer.buffer = peer.buffer[4 + n:]  # consumir el frame
     try:
         import json
-        return json.loads(payload.decode("utf-8"))
+        obj = json.loads(payload.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError) as e:
         # RecursionError: JSON profundamente anidado (DoS del parser del monitor).
         raise MultiplexError(f"payload no JSON válido: {e}")
+    if not isinstance(obj, dict):
+        # Regresión (revisión de seguridad #1): un JSON válido pero NO objeto (p.ej. []) llegaba a
+        # op.get() en run() y tiraba el monitor entero. Un frame siempre debe ser un objeto.
+        raise MultiplexError(f"payload JSON no es un objeto: {type(obj).__name__}")
+    return obj
 
 
 class LoopMultiagente:
     """Event loop: multiplexa N peers y ejecuta una op completa por vez (single-writer)."""
 
-    def __init__(self, fachada, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0):
+    def __init__(self, fachada, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
+                 max_gob=8):
         self.fachada = fachada
         # Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor
         # escucha en DOS sockets de agente: el regular (watchers host: observador_kernel/audit)
@@ -134,11 +141,15 @@ class LoopMultiagente:
             self.lsocks = [listen_sock]
         self.gov_sock = gov_sock
         self.max_conns = max_conns
+        self.max_gob = max_gob
         self.idle_timeout = idle_timeout
         self.sel = selectors.DefaultSelector()
         self.peers = {}          # sock -> Peer
+        self.n_agentes = 0       # contadores SEPARADOS (#2): los agentes no pueden ahogar gobernanza
+        self.n_gob = 0
         self._seq = 0            # contador de sesión (reinicia por proceso, ver _nueva_sesion)
         self._boot_id = self._leer_boot_id()  # irrepetible entre reinicios (P0 Fable)
+        self._instancia = uuid.uuid4().hex[:8]  # irrepetible entre RESTARTS (#3): boot_id es por SO
         for s in self.lsocks:
             s.setblocking(False)
             self.sel.register(s, selectors.EVENT_READ, data=("agente", s))
@@ -161,13 +172,19 @@ class LoopMultiagente:
 
     def _nueva_sesion(self):
         self._seq += 1
-        # boot-id (fijo por arranque) + contador (monótono por proceso) => irrepetible
-        return f"{self._boot_id[:8]}:{self._seq}"
+        # boot-id (por arranque del SO) + instancia (uuid por proceso) + contador monótono.
+        # (#3) boot_id NO cambia con un `systemctl restart` sin reboot, así que el contador renacía
+        # y repetía session_id; la instancia por proceso lo rompe.
+        inst = getattr(self, "_instancia", "") or ""
+        return f"{self._boot_id[:8]}:{inst}:{self._seq}" if inst else f"{self._boot_id[:8]}:{self._seq}"
 
     def _aceptar(self, listen_sock, gobernanza=False):
         conn, _ = listen_sock.accept()
-        if len(self.peers) >= self.max_conns:
-            # límite de conexiones (P0 #4): rechazar cerrando con un frame de error
+        # (#2) límites SEPARADOS: un agente que satura su tope no debe dejar sin servicio al socket
+        # de gobernanza (por donde el humano rehabilita incidentes / revoca hechos).
+        limite = self.max_gob if gobernanza else self.max_conns
+        ocupados = self.n_gob if gobernanza else self.n_agentes
+        if ocupados >= limite:
             try:
                 IPC.enviar_frame(conn, {"ok": False, "detalle": "límite de conexiones alcanzado"})
             except Exception:
@@ -179,6 +196,10 @@ class LoopMultiagente:
         session_id = "humano" if gobernanza else self._nueva_sesion()
         peer = Peer(conn, session_id, gobernanza=gobernanza)
         self.peers[conn] = peer
+        if gobernanza:
+            self.n_gob += 1
+        else:
+            self.n_agentes += 1
         self.sel.register(conn, selectors.EVENT_READ, data=peer)
         if not gobernanza:
             self._abrir_sesion(peer)
@@ -363,6 +384,10 @@ class LoopMultiagente:
         except Exception:
             pass
         self.peers.pop(peer.sock, None)
+        if getattr(peer, "gobernanza", False):
+            self.n_gob = max(0, self.n_gob - 1)
+        else:
+            self.n_agentes = max(0, self.n_agentes - 1)
         try:
             peer.sock.close()
         except OSError:
@@ -406,11 +431,18 @@ class LoopMultiagente:
                     # escribe antes de lanzar el agente). Un saludo tardío es un op normal => la
                     # fachada lo rechaza como desconocido (fail-closed).
                     if op.get("tipo") == "saludo_sesion" and not peer.saludado and peer.ops == 0:
-                        self._saludar(peer, op)
+                        try:
+                            self._saludar(peer, op)
+                        except Exception:
+                            self._cerrar(peer)
+                            break
                         continue
                     try:
                         self._despachar(peer, op)
-                    except (OSError, IPC.FrameError, MultiplexError):
+                    except Exception:
+                        # transporte/protocolo O excepción inesperada: cierra SOLO este peer, nunca
+                        # el loop (regresión #1: un op no-dict podía llegar a op.get() fuera del try
+                        # y tirar el monitor entero con un solo frame).
                         self._cerrar(peer)
                         break
             # purgar peers inactivos (idle_timeout) — un agente colgado no retiene el monitor

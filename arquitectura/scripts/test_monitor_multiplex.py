@@ -380,6 +380,71 @@ def test_multi_listener_dos_sockets():
           all(resultados.get(i) is True for i in range(4)), str(resultados))
 
 
+def test_frame_no_dict_rechazado():
+    """(revisión #1) Un JSON válido pero NO objeto (p.ej. []) se rechaza, no llega a op.get()."""
+    import struct
+    peer = MP.Peer(None, "s")
+    payload = b"[]"
+    peer.buffer = struct.pack(">I", len(payload)) + payload
+    try:
+        MP._extraer_frame(peer)
+        check("frame JSON no-objeto rechazado", False)
+    except MP.MultiplexError:
+        check("frame JSON no-objeto rechazado", True)
+
+
+def test_session_id_irrepetible_entre_restarts():
+    """(revisión #3) boot_id es por arranque del SO; la instancia por proceso hace que un
+    systemctl restart sin reboot NO repita session_id."""
+    a = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    a._seq = 0; a._boot_id = "testboot"; a._instancia = "aaaaaaaa"
+    b = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    b._seq = 0; b._boot_id = "testboot"; b._instancia = "bbbbbbbb"
+    sa = a._nueva_sesion(); sb = b._nueva_sesion()
+    check("session_id irrepetible entre restarts (mismo boot_id, mismo contador)",
+          sa != sb, f"{sa} vs {sb}")
+
+
+def test_gobernanza_no_ahogada_por_agentes():
+    """(revisión #2) Con el tope de agentes lleno, el socket de gobernanza sigue aceptando."""
+    def _loop():
+        l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+        l.max_conns = 1
+        l.max_gob = 2
+        l.n_agentes = 1          # agentes: lleno
+        l.n_gob = 0
+        l.peers = {}
+        l.sel = __import__("selectors").DefaultSelector()
+        l._boot_id = "b"; l._instancia = "i"; l._seq = 0
+        l.gov_sock = None
+        l.idle_timeout = 30.0
+        l.lsocks = []
+        return l
+
+    class FakeListen:
+        def __init__(self, conn):
+            self.conn = conn
+        def accept(self):
+            return self.conn, None
+
+    import socket as _s
+
+    # gobernanza entra con agentes llenos
+    a, b = _s.socketpair()
+    l = _loop()
+    l._aceptar(FakeListen(b), gobernanza=True)
+    check("gobernanza aceptada con el tope de agentes lleno", l.n_gob == 1 and len(l.peers) == 1)
+    a.close(); [p.sock.close() for p in l.peers.values()]; l.sel.close()
+
+    # agente NO entra con su propio tope lleno (y gobernanza no ocupa su cupo)
+    a, b = _s.socketpair()
+    l = _loop()
+    l.n_agentes = 1
+    l._aceptar(FakeListen(b), gobernanza=False)
+    check("agente rechazado con su tope lleno", len(l.peers) == 0 and l.n_agentes == 1)
+    a.close(); l.sel.close()
+
+
 if __name__ == "__main__":
     test_frame_incompleto_no_congela()
     test_frame_con_tope_invalido_rechazado()
@@ -396,5 +461,8 @@ if __name__ == "__main__":
     test_socket_gobernanza_allowlist()
     test_n_conexiones_concurrentes()
     test_multi_listener_dos_sockets()
+    test_frame_no_dict_rechazado()
+    test_session_id_irrepetible_entre_restarts()
+    test_gobernanza_no_ahogada_por_agentes()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
