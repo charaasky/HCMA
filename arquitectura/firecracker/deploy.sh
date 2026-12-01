@@ -136,7 +136,7 @@ if [ -d /var/lib/hcma-monitor ]; then
   chmod 750 /var/lib/hcma-monitor /var/lib/hcma-monitor/store 2>/dev/null || true
   [ -f /var/lib/hcma-monitor/store/memoria.db ] && chmod 640 /var/lib/hcma-monitor/store/memoria.db || true
   [ -f /var/lib/hcma-monitor/nonces.log ] && chmod 640 /var/lib/hcma-monitor/nonces.log || true
-  echo "  ok: /var/lib/hcma-monitor legible por hcma-audit (escritura sigue del UID 999)"
+  echo "  ok: /var/lib/hcma-monitor legible por hcma-audit (escritura sigue del UID del monitor)"
 else
   echo "  AVISO: /var/lib/hcma-monitor no existe aún (¿montaste la arquitectura?)"
 fi

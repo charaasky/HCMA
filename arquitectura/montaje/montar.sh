@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Monta la arquitectura de punta a punta, de forma reproducible:
-#   1) frontera de UIDs (hcma-agent 101 / hcma-signer 102 / hcma-monitor 999 / hcma-proxy 997
-#      + grupo hcma-red 1001)
+#   1) frontera de UIDs (preferidos: hcma-agent 101 / hcma-signer 102 / hcma-monitor 999 /
+#      hcma-proxy 997 + grupo hcma-red 1001). Si un UID está ocupado se AUTO-ASIGNA otro y el
+#      real queda en /etc/hcma/uids.env; el firewall y el proxy resuelven con id -u, no hardcodean.
 #   2) claves Ed25519 + ancla de confianza (pin root-owned)
 #   3) despliegue de los módulos del monitor y del proxy a sus homes
 #   4) unidades systemd (monitor, proxy, dashboard)
@@ -199,7 +200,7 @@ systemctl daemon-reload
 systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service
 echo "  unidades habilitadas (monitor, proxy, dashboard)"
 
-paso "[5/6] Egreso de red (nftables default-deny SOLO UID 997)"
+paso "[5/6] Egreso de red (nftables default-deny SOLO el UID del proxy, resuelto con id -u)"
 sh "${SCRIPTS}/firewall_hcma_proxy.sh" apply
 
 paso "[6/6] Manifiesto congelado + verificación"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# firewall_hcma_proxy.sh — firewall nftables de egreso POR UID del proxy (hcma-proxy, UID 997).
+# firewall_hcma_proxy.sh — firewall nftables de egreso POR UID del proxy (hcma-proxy; UID resuelto con id -u, ver /etc/hcma/uids.env).
 #
 # Dictamen Fable (fable_proxy_red_fable.md §2): "el default-deny real va en kernel: nftables por
 # UID del proxy, solo tcp/443 a rangos globales y DNS solo al resolver designado."
@@ -14,7 +14,7 @@
 #
 # Política (v1, IPv4-only):
 #   - host normal: sin cambios (policy accept).
-#   - UID 997 (hcma-proxy):
+#   - UID del proxy (hcma-proxy, resuelto con id -u):
 #       * udp/53 y tcp/53 SOLO al resolver designado (DNS).
 #       * tcp/443 SOLO a unicast global IPv4 público.
 #       * el resto se dropea (default-deny SOLO para el proxy).
@@ -52,7 +52,7 @@ apply() {
   # HTTPS: tcp/443 solo a unicast global público (solo el proxy)
   $NFT add rule inet "$TABLA" egreso_proxy meta skuid "$PROXY_UID" tcp dport 443 ip daddr @global_v4 accept
 
-  # Default-deny SOLO para el proxy: todo lo demás del UID 997 se dropea.
+  # Default-deny SOLO para el proxy: todo lo demás del UID del proxy se dropea.
   # El resto del host (otros UIDs) NO es tocado (policy accept).
   $NFT add rule inet "$TABLA" egreso_proxy meta skuid "$PROXY_UID" drop
 

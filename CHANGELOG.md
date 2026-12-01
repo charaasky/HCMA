@@ -1,12 +1,83 @@
 # CHANGELOG
 
-## selector: objetivo lexicográfico (2026-11-29)
+Registro de cambios por área. Cada entrada distingue **corrección** (bug) de **política**
+(decisión) y declara cómo se verificó (ejecución vs. lectura/procedencia). Los commits están en
+`main` (remote `github.com-hmca:charaasky/HMCA`).
 
-- Corrección: 10 targets fuera de banda (grilla fina 0.1 µF, banda 189.5–190.4 µF),
-  por la regla de "una sola pieza de ajuste".
-- Política: mínimas piezas dentro de banda (Fable §7duodecies) + descomposición
-  determinista. 90/357 de la grilla de referencia cambian de lista; ninguno de esos
-  90 corrige un fallo de tolerancia en esa grilla.
-- Regeneración: un golden actualizado en el commit del fix (1f/190). Nada más pendiente.
-  Los tests de pipeline no se ejecutaron (ngspice ausente); su independencia se
-  verificó por lectura.
+---
+
+## Dashboard — observabilidad, rendimiento y control (2026-11-30)
+
+### Gráficas: eliminado el parpadeo (`c50c5b4`)
+- **Corrección**: `line()`/`bar()`/`multiLine()` pasaron de `destroy()`+`new Chart()` por poll a
+  actualización in-place con `animation:false`. Antes 5 gráficas del tab Resumen se recreaban cada
+  8 s (y `c_recursos` cada 2 s) → parpadeo.
+- **Corrección**: `_send_html`/`_send` ahora mandan `Cache-Control: no-store` (el navegador servía JS viejo).
+- **Corrección**: `loadSistema` no blanquea el gráfico cuando la serie viene vacía (reinicio).
+- Verificado: `node --check` + `py_compile`. No verificado en navegador (requiere reinicio + hard refresh).
+
+### Observabilidad de servicios + control de ciclo de vida (`4cde2d0`)
+- **Feature**: `scripts/servicios_hcma.py` — estado read-only de los 6 servicios HCMA (`systemctl show`)
+  + control (`accion_servicio`). `GET /api/servicios` y `POST /api/servicio/accion` (admin).
+- **Feature**: `deploy/hcma-ctl` + `deploy/sudoers.hcma-dashboard` — relanzar/detener/arrancar con
+  allowlist cerrado. Panel "Servicios HCMA" en Resumen.
+- **Feature**: `/api/errores` (ledger JSON-lines; se filtran BrokenPipe/ConnectionReset benignos).
+- Verificado: `estado_servicios()` correcto; `accion_servicio` falla cerrado sin helper instalado.
+
+### Rendimiento: sacado I/O bloqueante del camino de request (`a5e2b0b`)
+- **Corrección**: `_sistema()` eliminó `psutil.cpu_percent(interval=0.1)` (100 ms de sleep) y los 3
+  barridos de `process_iter` (~200 ms). CPU% ahora viene del colector de fondo; RSS de 1 barrido cacheado.
+- **Corrección**: `_serie_recursos` cachea el downsampling 1m/1h (antes re-barría hasta 86400 muestras).
+- **Corrección**: `_components` (TTL 10 s) y `servicios_hcma` (`systemctl show` cacheado + CPU por psutil).
+- Medido: `/api/servicios` de ~66 ms a ~0.5 ms (caliente). No hizo falta migrar a Go (el cuello era I/O, no cómputo).
+
+### VM (Firecracker) — parámetros seleccionables y editables (`7d35351`)
+- **Feature**: `deploy/hcma-ctl` reescrito en Python (única frontera de confianza); agrega `vm-get`/`vm-set`
+  (valida cotas, escribe `machine-config` atómico, regenera drop-in `MemoryMax`/`CPUQuota`, reinicia con rollback).
+- **Feature**: `scripts/vm_config.py` + `GET/POST /api/vm/config`. `firecracker/generar_config.py` +
+  `deploy.sh` con `HCMA_VM_VCPU/MEM/SMT`. Panel "VM (Firecracker)".
+- **Corrección latente**: `MemoryMax=512M` con guest 512 MiB = overhead 0 (riesgo OOM kill del cgroup);
+  ahora `mem+64M`.
+- Dictamen Fable 5.2 (`consultas/fable_vm_params.md`): Go/Rust es overkill (el costo real es el boot de Firecracker).
+
+### Firma humana — mismatch de pin y binding de época (`f010725`)
+- **Corrección (BUG 1)**: `montar.sh` pineaba `sha256(hex ASCII)`; el runtime espera `sha256(32 bytes
+  binarios)` → 100 % de firmas rechazadas. Ahora pine en binario, validando 64 hex y migrando el legacy.
+- **Corrección (BUG 2)**: `cli_firma_humana._firmar_nucleo` duplicaba el payload sin `epoca`. Ahora
+  delega en `gobernanza_accion.firmar_accion(..., epoca=...)` (single source of truth) y lee la época fail-closed.
+- Verificado: end-to-end (firma con época verifica con `epoca=0` y rechaza `epoca=1/None`); `test_firmante_oraculo` 6/6.
+- Dictamen Fable 5.2 (`consultas/fable_pin_epoca.md`).
+
+### Verificación de salud — divergencia repo↔desplegado (`bdb2db1`)
+- **Feature**: `verificar.sh` compara byte-a-byte (`cmp -s`) los 5 módulos de firma entre el repo y
+  `/var/lib/hcma-monitor/lib/`; falla si difieren o faltan (remediación: re-desplegar).
+
+### Despliegue — habilitar audit-watcher (`4ce905f`) + comentarios de UID (este commit)
+- **Corrección**: `firecracker/deploy.sh` instalaba `hcma-audit-watcher.service` sin `enable`/`start`.
+  Ahora lo habilita y arranca; `verificar.sh` lo chequea.
+- **Limpieza**: comentarios "UID 997/999/102" → se aclara que son UIDs **preferidos**, auto-resueltos
+  en `/etc/hcma/uids.env` y que el firewall/proxy resuelven con `id -u` (no hay UID hardcodeado en código).
+
+---
+
+## selector — objetivo lexicográfico (2026-11-29)
+
+- Corrección: 10 targets fuera de banda (grilla fina 0.1 µF, banda 189.5–190.4 µF), por la regla de
+  "una sola pieza de ajuste".
+- Política: mínimas piezas dentro de banda (Fable §7duodecies) + descomposición determinista.
+  90/357 de la grilla de referencia cambian de lista; ninguno corrige un fallo de tolerancia en esa grilla.
+- Regeneración: un golden actualizado (1f/190). Tests de pipeline no ejecutados (ngspice ausente);
+  independencia verificada por lectura.
+
+---
+
+## Pendiente (operativo y de integración)
+
+1. `sudo systemctl enable --now hcma-audit-watcher.service` (el fix del deploy no es retroactivo).
+2. `sudo sh montar.sh` para migrar el pin legacy → canónico.
+3. Instalar el helper root: `install ... deploy/hcma-ctl /usr/local/sbin/` + sudoers (habilita control de servicios y VM).
+4. Reintento del LLM (2×): **no implementado** — es capa agente/gobernanza, no dashboard.
+5. **Fixes de seguridad de Copilot**: están en el repo `~/Documentos/HMC` (rama `develop`, p. ej.
+   `624ee3b` "bloquear SSRF en ingesta de URLs") y con cambios sin commitear en
+   `selector_componentes.py`/`test_selector.py`. NO están en `~/HMCA` (canónico). Queda integrarlos
+   sin pisar lo de acá.
