@@ -25,7 +25,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from ledger_ejecucion import LedgerEjecucion  # noqa: E402
+from execution_ledger import LedgerEjecucion  # noqa: E402
 from reconciliation import reconciliar          # noqa: E402
 
 EJEC_DEF = "/var/lib/hcma-proxy/ledger/ejecucion.log"

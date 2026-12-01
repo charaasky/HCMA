@@ -8,7 +8,7 @@ a SAFE arithmetic evaluator (AST, no eval/exec, no functions, no attributes) com
 formula. The result is written as a verified fact with lineage (derived_from → inputs) by the
 monitor, not by the LLM.
 
-Stdlib only. Does not import prototipo.py.
+Stdlib only. Does not import prototype.py.
 """
 import ast
 import operator

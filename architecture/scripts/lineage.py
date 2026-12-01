@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """lineage.py — classification of a fact's confidence GRADE, computed from lineage.
 
-Does NOT touch the core (`memoria_sqlite.py`). It is Fable's "ontology of bases" (§7septies):
+Does NOT touch the core (`sqlite_memory.py`). It is Fable's "ontology of bases" (§7septies):
 which root types exist and how strong they are. The core is domain-agnostic; this module
 distinguishes, ON TOP of the existing `derived_from` DAG, which root is an independent oracle vs
 a role axiom.

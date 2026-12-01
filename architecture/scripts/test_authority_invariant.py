@@ -30,7 +30,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from memoria_sqlite import HCMAMemoriaSQLite, FUENTE_CONFIABLE  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite, FUENTE_CONFIABLE  # noqa: E402
 import skill_lib  # noqa: E402
 import lineage as linaje  # noqa: E402
 

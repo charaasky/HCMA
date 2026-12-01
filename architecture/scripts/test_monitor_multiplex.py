@@ -26,8 +26,8 @@ if SCRIPTS not in sys.path:
 
 import monitor_ipc as IPC  # noqa: E402
 import monitor_multiplex as MP  # noqa: E402
-from monitor_fachada import MonitorFachada  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from monitor_facade import MonitorFachada  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 FAIL = []
 
@@ -297,7 +297,7 @@ def test_saludo_agente_bloqueado():
 
 def test_socket_gobernanza_allowlist():
     """El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""
-    import monitor_fachada as MF
+    import monitor_facade as MF
     m = HCMAMemoriaSQLite(":memory:")
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
     loop.fachada = MF.MonitorFachada(m)

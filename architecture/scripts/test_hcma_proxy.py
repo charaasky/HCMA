@@ -81,8 +81,8 @@ def test_firewall_permite_publica():
 
 
 def test_host_exacto_no_wildcard():
-    # host con wildcard/asterisco debe ser rechazado por intent_canonico antes de llegar al proxy
-    import intent_canonico as IC
+    # host con wildcard/asterisco debe ser rechazado por canonical_intent antes de llegar al proxy
+    import canonical_intent as IC
     try:
         IC.validar_http(dict(HTTP_OK, host="*.evil.com"))
         check("rechaza host con wildcard", False)

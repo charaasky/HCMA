@@ -1,36 +1,36 @@
 #!/bin/sh
-# deploy_proxy_lib.sh — copia los MÓDULOS DEL PROXY a /var/lib/hcma-proxy/lib/.
+# deploy_proxy_lib.sh — copy proxy modules to /var/lib/hcma-proxy/lib/.
 #
-# Diseño A (DISENO_RED_MCP.md): el proxy-red (UID hcma-proxy) es un proceso SEPARADO del monitor
-# y del agente, dueño de la red de egreso. Su código vive en su propio home (legible por él),
-# separado del monitor y del humano. El proxy NO importa memoria_sqlite ni nada del monitor.
+# The network proxy (UID hcma-proxy) is a separate process responsible for
+# outbound traffic. Its code lives in its own readable home, separate from the
+# monitor and human. It does not import sqlite_memory or monitor modules.
 #
-# Uso:  sudo sh deploy_proxy_lib.sh
+# Usage: sudo sh deploy_proxy_lib.sh
 set -eu
 
 PROXY_HOME="/var/lib/hcma-proxy"
 LIB_DIR="${PROXY_HOME}/lib"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
-# Cierre de dependencias del proxy: SOLO lo necesario para validar intent + egreso + framing.
-# NO memoria_sqlite, NO gobernanza, NO objetivo (eso es del monitor).
+# Proxy dependency closure: only intent validation, egress, and framing.
+# SQLite memory, governance, and objectives belong to the monitor.
 MODULOS="
 hcma_proxy.py
 hcma_proxy_daemon.py
-intent_canonico.py
+canonical_intent.py
 monitor_ipc.py
-ledger_ejecucion.py
+execution_ledger.py
 "
 
-echo "==> Desplegando módulos del proxy a ${LIB_DIR} ..."
+echo "==> Deploying proxy modules to ${LIB_DIR} ..."
 install -d -m 0700 -o hcma-proxy -g hcma-proxy "${LIB_DIR}"
 for m in ${MODULOS}; do
   if [ -f "${SRC}/${m}" ]; then
     install -m 0600 -o hcma-proxy -g hcma-proxy "${SRC}/${m}" "${LIB_DIR}/${m}"
-    echo "  copiado ${m}"
+    echo "  copied ${m}"
   else
-    echo "  AVISO: no existe ${SRC}/${m}"
+    echo "  WARNING: ${SRC}/${m} does not exist"
   fi
 done
-echo "==> módulos del proxy desplegados en ${LIB_DIR}"
+echo "==> proxy modules deployed to ${LIB_DIR}"
 ls -la "${LIB_DIR}"

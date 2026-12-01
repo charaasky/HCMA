@@ -10,7 +10,7 @@ to be IMMUTABLE, `(seq, head_hash)` must be published OUTSIDE the writer's trust
 This module implements the LOCAL mode (chosen option): an external file with:
   - append-only: only lines are added; there is no deletion or rewriting.
   - hash-chained: each line = sha256(prev_hash | payload), with the last hash in an anti-truncation
-    `.head` (same pattern as ledger_ejecucion.py / nonces_monitor.py).
+    `.head` (same pattern as execution_ledger.py / nonces_monitor.py).
   - in production it must live in a directory of ANOTHER UID (or with permissions that the store
     writer cannot alter); the REMOTE mode (syslog/Object Lock bucket/another host) remains a future
     option.

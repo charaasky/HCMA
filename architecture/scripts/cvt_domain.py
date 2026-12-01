@@ -6,7 +6,7 @@
 Fixes the bug: the ferroresonant stabilizer was a loose script without `entregable`, so
 "request design → generate PDF" was NOT fulfilled. Here it is wrapped as a declarative domain of
 the deliverable CONTRACT (INVARIANTES_DOMINIO.md), like room/mains/motor, so that
-the generic generator (`generar_pdf.py`) produces the PDF by construction.
+the generic generator (`generate_pdf.py`) produces the PDF by construction.
 
 The deterministic calculation is the existing one (cvt_sizing.dimensionar + selector).
 The design power S is an INPUT that is asked for (not presumed): 1500 VA for the refrigerator.
@@ -20,7 +20,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from cvt_sizing import dimensionar  # noqa: E402
-from selector_componentes import bom_capacitor, SERIE_MOTOR_RUN_UF  # noqa: E402
+from component_selector import bom_capacitor, SERIE_MOTOR_RUN_UF  # noqa: E402
 from cvt_circuit import netlist_spice, diagrama_conexiones  # noqa: E402
 import topology as T  # noqa: E402
 

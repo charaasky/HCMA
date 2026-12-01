@@ -15,7 +15,7 @@ collapse. Rules:
     there is non-latin content (the MIXED case also goes to hash, so as not to collapse 'PDF 合并'
     to 'pdf').
 
-Imported by router_skills.py (dashboard), monitor_fachada.py and memoria_sqlite.py (scripts) so as
+Imported by router_skills.py (dashboard), monitor_facade.py and sqlite_memory.py (scripts) so as
 NOT to duplicate the algorithm (Fable P0-2). The monitor does NOT import the router: it imports
 this leaf.
 """

@@ -26,7 +26,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import generate_domain_candidate as G  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite, FUENTE_CONFIABLE  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite, FUENTE_CONFIABLE  # noqa: E402
 import skill_lib  # noqa: E402
 
 PASS = 0

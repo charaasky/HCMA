@@ -19,7 +19,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 import router_skills as RS  # noqa: E402
 import skill_index as IDX  # noqa: E402
 import memory_context as MC  # noqa: E402

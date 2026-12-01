@@ -25,7 +25,7 @@ the dashboard, which self-promotes only when the lineage is solid.
 """
 try:
     import skills as _sk
-    from memoria_sqlite import HCMAMemoriaSQLite  # noqa: F401 (referencia de tipo)
+    from sqlite_memory import HCMAMemoriaSQLite  # noqa: F401 (referencia de tipo)
 except ImportError:
     _sk = None
 

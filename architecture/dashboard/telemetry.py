@@ -10,7 +10,7 @@ Records, for each LLM / vision / web search call:
   - cost_usd    (money spent, computed with PRICING)
   - cached      (cache-hit vs real call)
 
-Used by the dashboard (`app.py`) and written by the orchestrator (`prototipo.py`)
+Used by the dashboard (`app.py`) and written by the orchestrator (`prototype.py`)
 via `telemetry.record(...)`. If the DB does not exist, nothing breaks (it is optional).
 
 Cost: computed with PRICING (USD per 1M tokens). For unlisted models a conservative

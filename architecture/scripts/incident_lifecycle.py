@@ -265,7 +265,7 @@ def listar(m):
 
 
 if __name__ == "__main__":
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     m = HCMAMemoriaSQLite(":memory:")
     registrar(m, "i1", "frame_invalido", "transporte", "s1", evidencia={"n": 1})
     print("estado inicial:", estado(m, "i1"), "| sesión bloqueada:", sesion_bloqueada(m, "s1"))

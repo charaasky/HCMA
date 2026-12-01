@@ -2,7 +2,7 @@
 #
 # PRODUCTION:
 #   - Reads the monitor’s REAL memory (/var/lib/hcma-monitor/store/memoria.db) in read-only mode
-#     (memoria_sqlite read_only=True). The dashboard NEVER writes to the store.
+#     (sqlite_memory read_only=True). The dashboard NEVER writes to the store.
 #   - The "Rehabilitate" button sends the human workflow (review→patch→rehabilitate) to the MONITOR via
 #     socket (HCMA_MONITOR_SOCK), the ONLY writer. There are no direct writes from the
 #     dashboard.

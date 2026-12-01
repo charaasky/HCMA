@@ -15,7 +15,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 import alias_backfill as AB  # noqa: E402
 import hcma_recall as R  # noqa: E402
 import memory_context as MC  # noqa: E402

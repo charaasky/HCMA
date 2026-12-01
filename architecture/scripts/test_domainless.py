@@ -26,7 +26,7 @@ if SCRIPTS not in sys.path:
 
 import domainless as SD  # noqa: E402
 import skill_lib  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 
 PASS = 0

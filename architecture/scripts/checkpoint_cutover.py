@@ -55,12 +55,12 @@ def head_facts_log(conn):
     head = None
     cadena_ok = True
     for r in filas:
-        # recompute the entry hash to verify the chain (the memoria_sqlite module uses its own
+        # recompute the entry hash to verify the chain (the sqlite_memory module uses its own
         # format; here we only verify that hash_prev chains, without re-deriving the exact
         # content — the chain is validated by comparing hash_prev with the previous head).
         hash_prev = r["hash_prev"] if isinstance(r, dict) else None
         # Note: the real schema is inspected at runtime; if there is no hash_prev/hash, the
-        # checkpoint only reports n and the file digest (memoria_sqlite validates the chain on
+        # checkpoint only reports n and the file digest (sqlite_memory validates the chain on
         # startup).
         prev = head
         head = None
@@ -78,7 +78,7 @@ def calcular_checkpoint(store_path, nonces_path=None, epoca_vieja=None):
         "store_digest": _sha256_file(store_path),
         "store_path": store_path,
     }
-    # nº of facts and head of facts_log from the SQLite (without importing memoria_sqlite, so this
+    # nº of facts and head of facts_log from the SQLite (without importing sqlite_memory, so this
     # tool runs without the monitor library — it is independent and audited).
     import sqlite3
     try:

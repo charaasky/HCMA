@@ -23,7 +23,7 @@ if DASH not in sys.path:
 os.environ["HCMA_DASH_AUTH_DB"] = os.path.join(tempfile.mkdtemp(prefix="hcma_auth_"), "auth.db")
 
 import auth  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 
 def test_ed25519_usuario_dashboard_firma_y_vota():

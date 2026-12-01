@@ -33,13 +33,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 import skill_lib  # noqa: E402
 import topology as T  # noqa: E402
 
 try:
-    from prototipo import busqueda_web  # noqa: E402
+    from prototype import busqueda_web  # noqa: E402
     _HAY_BUSQUEDA = True
 except Exception:
     _HAY_BUSQUEDA = False
@@ -179,7 +179,7 @@ def _grado_general_spec(spec):
     mecanismos = spec.get("mecanismos")
     puntos_operacion = spec.get("puntos_operacion")
     bom = spec.get("bom")
-    import grado_general as GG
+    import general_grade as GG
     # without a signature: the graph stays ASUMIDA -> grade 1 (maximum without a human).
     # The extra data (mechanisms/bom) is passed anyway, but grado_general does NOT use it
     # to move above 1 without a signature; it stays documented and 'falta_para_subir' clarifies it.
@@ -283,10 +283,10 @@ def generar_pdf(r, salida):
 
     Does NOT hardcode a domain: it shows what the LLM drafted (inputs, formulas), the
     contingent data searched (with their URLs), and the honesty gate. Reuses the LaTeX preamble
-    from prototipo.py. Returns the PDF path (or None if the render fails).
+    from prototype.py. Returns the PDF path (or None if the render fails).
     """
     try:
-        from prototipo import PREAMBULO_TEX, esc_latex
+        from prototype import PREAMBULO_TEX, esc_latex
     except Exception:
         return None
 
@@ -349,7 +349,7 @@ def generar_pdf(r, salida):
         #   4. if it FAILS -> HONEST DEGRADATION: the schematic is omitted and
         #      "did not pass shape control" is recorded in the gate (a lying drawing is NOT delivered).
         try:
-            import esquematico_svg as ESV
+            import schematic_svg as ESV
             import topology_to_schematic as T2E
             import shape_verifier as VF
             netlist = T2E.grafo_a_netlist(grafo)
@@ -427,7 +427,7 @@ def generar_pdf(r, salida):
     cuerpo.append("\\section*{5b. Estado de topología (¿fabricable?)}\n")
     cuerpo.append("\\begin{itemize}\n")
     # complete REAL grade (closing the sub-report gap): if the gate brings `grado_real`
-    # from grado_general we use it; otherwise we fall back to the old topological grade.
+    # from general_grade we use it; otherwise we fall back to the old topological grade.
     grado_real = gate.get("grado_real", gate.get("grado_topologico", "formula_suelta"))
     cuerpo.append(f"  \\item Grado real: {esc_latex(str(grado_real))}\n")
     fal = gate.get("falta_para_subir") or gate.get("faltantes_topologia") or \

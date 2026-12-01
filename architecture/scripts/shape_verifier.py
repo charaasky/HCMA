@@ -48,12 +48,12 @@ UMBRAL_DEFAULT = {
 def _tipo_simbolo_resuelto(componente):
     """Returns (resolved: bool, type): does the component have a known electrical symbol?
 
-    Reuses the esquematico_svg classifier, which returns None if it does not recognize it (see ruling:
+    Reuses the schematic_svg classifier, which returns None if it does not recognize it (see ruling:
     no silent fallback). If it cannot be imported, it assumes 'resolved=True' in permissive
     mode ONLY so as not to break the flow when the module is absent (but it is reported).
     """
     try:
-        import esquematico_svg as ESV
+        import schematic_svg as ESV
         ref = componente.get("ref", "")
         nombre = componente.get("nombre", "")
         tipo = componente.get("tipo", "")
@@ -69,7 +69,7 @@ def verificar_forma(netlist, umbral=None):
     Returns dict: {aprueba: bool, defectos: [str], reporte: {n_componentes, n_conexiones,
     n_simbolos_no_resueltos, ...}}. `aprueba` is True only if there are NO defects.
 
-    This is the point that `domainless.py`/`entregable.py` call at EGRESS: if `aprueba`
+    This is the point that `domainless.py`/`deliverable.py` call at EGRESS: if `aprueba`
     is False for the schematic, it degrades honestly (topology as text) and records
     "schematic omitted: did not pass shape control".
     """
@@ -105,7 +105,7 @@ def verificar_forma(netlist, umbral=None):
         ref = c.get("ref", "")
         # normalize pins to numbers
         try:
-            import esquematico_svg as ESV
+            import schematic_svg as ESV
             for p in ESV._pines_lista(c):
                 pines_validos.add((ref, p["num"]))
         except Exception:
@@ -157,7 +157,7 @@ def verificar_forma(netlist, umbral=None):
     #      of legibility, deterministic). They are measured over the LAYOUT computed by the renderer,
     #      NOT over the SVG nor over LaTeX rescaling.
     try:
-        import esquematico_svg as ESV
+        import schematic_svg as ESV
         layout = ESV.calcular_layout(netlist)
         _defectos_layout(layout, defectos, umbral)
     except Exception as _e:

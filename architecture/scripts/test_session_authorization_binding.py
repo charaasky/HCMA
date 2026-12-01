@@ -27,7 +27,7 @@ if SCRIPTS not in sys.path:
 
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 _PRIV_PEM, _PUB_HEX = FA.generar_par()
 os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX

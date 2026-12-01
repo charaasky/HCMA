@@ -35,7 +35,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 import skill_lib  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 
@@ -141,7 +141,7 @@ def aprender(pedido, m, usar_llm=True):
     hardcoded. With usar_llm=False it uses a deterministic draft for tests."""
     if not usar_llm:
         return None
-    from prototipo import call_llm, parse_json
+    from prototype import call_llm, parse_json
     modelo = os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
     raw = call_llm(f"Pedido del usuario: {pedido}", modelo, system=SYS_DISENADOR, json_mode=True)
     return parse_json(raw)
@@ -166,7 +166,7 @@ def _regenerar_impl(pedido, tests_dorados, formulas, intento):
     Returns the code (string) or None. autor=modelo. It is the anti-non-determinism retry.
     """
     import json as _json
-    from prototipo import call_llm, parse_json
+    from prototype import call_llm, parse_json
     modelo = os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
     ctx = _json.dumps({"tests_dorados": tests_dorados, "formulas": formulas},
                       ensure_ascii=False)
@@ -235,7 +235,7 @@ def construir_skill(m, pedido, diseño=None, usar_llm=True, buscar_web=True):
     #     it does not mint authority, but it stays traced and available for human ratification.
     if buscar_web:
         try:
-            from prototipo import busqueda_web
+            from prototype import busqueda_web
             from skill_lib import registrar_evidencia_web
             for lq in diseño.get("lookup_queries", []):
                 if not isinstance(lq, dict):
@@ -549,7 +549,7 @@ def generar_pdf_fabricable(resultado, pedido, salida):
     `resultado['aprendido']` and prints it. Returns the PDF path or None if it fails.
     """
     try:
-        from prototipo import PREAMBULO_TEX, esc_latex
+        from prototype import PREAMBULO_TEX, esc_latex
         import domainless as SD
     except Exception:
         return None
@@ -588,7 +588,7 @@ def generar_pdf_fabricable(resultado, pedido, salida):
     netlist = ap.get("netlist") or {}
     diagrama_pdf = None
     try:
-        import esquematico_svg as ESVG
+        import schematic_svg as ESVG
         import tempfile
         tmp_svg = os.path.join(tempfile.gettempdir(),
                                f"esq_{resultado.get('did','x')}.svg")

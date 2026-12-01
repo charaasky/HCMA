@@ -22,8 +22,8 @@ if SCRIPTS not in sys.path:
 
 import monitor_multiplex as MP  # noqa: E402
 import monitor_ipc as IPC       # noqa: E402
-from monitor_fachada import MonitorFachada  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from monitor_facade import MonitorFachada  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 FAIL = []
 

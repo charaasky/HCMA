@@ -36,7 +36,7 @@ os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)
 os.environ.pop("HCMA_SIGNER_TEST_DIR", None)
 
 import connectors as CNX  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 FAIL = []
 

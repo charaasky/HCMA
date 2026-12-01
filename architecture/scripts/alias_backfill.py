@@ -17,7 +17,7 @@ Legacy forms detected (inconsistent direction):
 import json
 import re
 
-from memoria_sqlite import _norm_slug, _es_centinela  # noqa: E402
+from sqlite_memory import _norm_slug, _es_centinela  # noqa: E402
 
 # Form 1 (bare S): "apodo de [mi] E" -> E
 _RE_APODO_DE = re.compile(

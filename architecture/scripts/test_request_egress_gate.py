@@ -26,8 +26,8 @@ if SCRIPTS not in sys.path:
 
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
-from monitor_fachada import MonitorFachada  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from monitor_facade import MonitorFachada  # noqa: E402
 
 # claves efímeras de test (igual que suite_adversarial), con PIN alineado a la pública efímera
 _PRIV_PEM, _PUB_HEX = FA.generar_par()
@@ -62,7 +62,7 @@ INTENT = {
 
 # El contrato real (Fable hito 2: "validar, puntuar riesgo y reenviar sobre el mismo objeto
 # canónico"): la autorización ata el intent CANÓNICO (normalizado por validar_http), no el crudo.
-import intent_canonico as IC  # noqa: E402
+import canonical_intent as IC  # noqa: E402
 INTENT_CANON = IC.validar_http(INTENT)
 
 

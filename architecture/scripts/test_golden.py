@@ -9,7 +9,7 @@ agregar un dominio nuevo trae sus tests sin tocar este runner (más allá de imp
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from prototipo import DOMINIOS, verificar, HCMAMemoria, FUENTE_CONFIABLE
+from prototype import DOMINIOS, verificar, HCMAMemoria, FUENTE_CONFIABLE
 
 
 def qd(qs):
@@ -81,7 +81,7 @@ check("calculadora" in FUENTE_CONFIABLE and "ingeniero" in FUENTE_CONFIABLE,
 print()
 
 # ── Mejoras (Opus): propagación de contaminación + unidades pint + conflicto ──
-from prototipo import _hay_conflicto
+from prototype import _hay_conflicto
 
 # Propagación de contaminación: un input unverified => el output NO es verified
 mem3 = HCMAMemoria()
@@ -125,7 +125,7 @@ check(mem5.current("b") is None, "B quedó stale (hijo directo)")
 check(mem5.current("c") is None, "C quedó stale (transitivo)")
 
 # Iteración 3 (Opus): los 3 tests de convergencia sobre `derived_from`
-from prototipo import _ejecutar_calculo
+from prototype import _ejecutar_calculo
 
 barra = DOMINIOS["barra_dominadas"]
 

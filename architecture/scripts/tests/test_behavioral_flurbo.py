@@ -20,7 +20,7 @@ if str(SCRIPTS) not in sys.path:
 
 import generate_domain_candidate as GDC  # noqa: E402
 import domainless as SD  # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 PASS = 0
 FAIL = 0

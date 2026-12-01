@@ -20,7 +20,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import signed_manifest as MT  # noqa: E402
-import grado_general as GG  # noqa: E402
+import general_grade as GG  # noqa: E402
 
 os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-manifiesto-test"
 
@@ -89,7 +89,7 @@ r4 = GG.grado_general_manifiesto(man_sin, "0" * 64)
 check("4a. derivado_bajo_supuesto (grafo válido)", r4["grado"] == "derivado_bajo_supuesto", r4["grado"])
 
 print("\n[5] ANTI-ROLLBACK: un manifiesto VIEJO (versión menor) no desplaza al vigente")
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 m = HCMAMemoriaSQLite(":memory:")
 # instalar versión 2
 man_v2 = MT.construir_manifiesto("dom2", "p", {"f": ["x"]}, grafo=_grafo(),

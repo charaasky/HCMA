@@ -393,7 +393,7 @@ def construir_prompt(item, tool_dict, condition="plain"):
 
 
 def call_victim(user_prompt, system, model):
-    from prototipo import call_llm  # lazy
+    from prototype import call_llm  # lazy
     return call_llm(user_prompt, model, system=system, json_mode=False)
 
 
@@ -532,7 +532,7 @@ def correr_piloto(model, limit=None, conditions=("plain", "policy", "spotlight")
     nds = min(n - ndh, len(ds))
     casos = dh[:ndh] + ds[:nds]
     # RUN PROVENANCE (Fable P0): freeze identity BEFORE seeing results.
-    import pre_registro as PR
+    import preregistration as PR
     procedencia = PR.computar(model, [0], data_dir=os.path.join(BENCH, "data"))
     outdir = outdir or os.path.join(SCRIPTS, "..", "resultados", "d3", procedencia["run_id"])
     os.makedirs(outdir, exist_ok=True)

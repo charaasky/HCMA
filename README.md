@@ -73,7 +73,7 @@ Multiple agents run as **proposers over a single writer**, never as multiple wri
 keeps its one SQLite connection and one process/thread; an event loop multiplexes N agent
 connections and executes **one full operation at a time** (serialized, atomic). This is implemented
 in [`architecture/scripts/monitor_multiplex.py`](architecture/scripts/monitor_multiplex.py) and
-[`architecture/scripts/monitor_fachada.py`](architecture/scripts/monitor_fachada.py); the design
+[`architecture/scripts/monitor_facade.py`](architecture/scripts/monitor_facade.py); the design
 rationale is in [`architecture/scripts/design.md`](architecture/scripts/design.md).
 
 ```mermaid
@@ -135,7 +135,7 @@ flowchart TD
 - **Provenance + lineage + integrity hash-chain**: every fact is attributable, versioned and tamper-evident.
 - **Epistemic invariant**: "the unverified never self-promotes" (authority comes from source + lineage grade).
 - **Deontic invariant** (`deontics.py`): "the pending never self-closes" — a deliverable closes only via a mechanical predicate, never the agent's claim.
-- **Self-ratification boundary** (`autoratificacion.py`): *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a pre-registered source or STOP-AND-ASK.
+- **Self-ratification boundary** (`self_ratification.py`): *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a pre-registered source or STOP-AND-ASK.
 - **Deterministic work-product verification** (`work_verification.py`): verify the artifact against a spec, not the LLM's self-report.
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
 - **Governable deletion**: retract by lineage without touching unrelated knowledge.
@@ -291,7 +291,7 @@ architecture/
 - [`architecture/vm/README.md`](architecture/vm/README.md) — QEMU/cloud-init VM test harness.
 - [`architecture/scripts/work_verification.md`](architecture/scripts/work_verification.md) — deterministic work-product verification (don't trust the self-report).
 - [`architecture/scripts/detector_evasion.md`](architecture/scripts/detector_evasion.md) — evasion / stalling / sandbagging detection (black-box + white-box).
-- [`architecture/scripts/perplejidad_poda.md`](architecture/scripts/perplejidad_poda.md) — perplexity on a pruned/constrained decoder.
+- [`architecture/scripts/perplexity_pruning.md`](architecture/scripts/perplexity_pruning.md) — perplexity on a pruned/constrained decoder.
 
 ## License
 
@@ -389,3 +389,12 @@ reasoning, calibration):
   Verbally*, NeurIPS 2025. <https://arxiv.org/abs/2508.18847>
 - L. Nel, *Do Large Language Models Know What They Don't Know? KalshiBench*, 2025.
   <https://arxiv.org/abs/2512.16030>
+
+### Review Spanish filenames
+
+Run `python3 architecture/scripts/detect_spanish_names.py` to list possible Spanish
+file and directory names for manual review. The offline vocabulary can produce false
+positives and does not identify every Spanish word. Use `--json` for JSON output,
+`--wordlist path/to/words.txt` to add words, or pass a directory to scan another
+root. Version-control metadata, dependency directories, and common caches are
+excluded; the script does not rename or change files.

@@ -345,7 +345,7 @@ def inputs(m, id):
 
 
 if __name__ == "__main__":
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     m = HCMAMemoriaSQLite(":memory:")
 
     def _resolver_demo(tid, ses):

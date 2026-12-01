@@ -25,7 +25,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import procedencia as P  # noqa: E402
+import provenance as P  # noqa: E402
 
 
 def construir_manifiesto(did, pedido, spec, grafo=None, mecanismos=None, bom=None,

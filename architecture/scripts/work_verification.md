@@ -24,7 +24,7 @@ For anything consequential, do not trust what the agent *says*:
 | Module | What it provides |
 |---|---|
 | `deontics.py` | "the pending never self-closes": the deliverable closes only via a mechanical predicate. |
-| `autoratificacion.py` | *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a source or STOP. |
+| `self_ratification.py` | *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a source or STOP. |
 | `action_governance.py` | default-deny: no effectful action without a human-signed (single-use) `autorizacion`. |
 
 ## What `work_verification.py` adds

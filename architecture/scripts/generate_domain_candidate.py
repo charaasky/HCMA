@@ -184,7 +184,7 @@ def generar_spec_candidata(pedido, usar_llm=False, modelo=None):
     if not usar_llm:
         return _borrador_determinista(pedido)
 
-    from prototipo import call_llm, parse_json
+    from prototype import call_llm, parse_json
     modelo = modelo or os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
     raw = call_llm(f"Pedido del usuario: {pedido}", modelo, system=SYS_GENERADOR, json_mode=True)
     spec = parse_json(raw)
@@ -303,7 +303,7 @@ if __name__ == "__main__":
     ap.add_argument("--llm", action="store_true", help="usar el LLM para redactar la spec")
     args = ap.parse_args()
 
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     m = HCMAMemoriaSQLite(":memory:")
 
     spec = generar_spec_candidata(args.pedido, usar_llm=args.llm)

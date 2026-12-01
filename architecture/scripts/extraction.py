@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 import fitz  # pymupdf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prototipo import call_llm, parse_json, MODEL, call_vision
+from prototype import call_llm, parse_json, MODEL, call_vision
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

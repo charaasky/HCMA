@@ -19,7 +19,7 @@ Promotion (who declares what):
     (derivado_bajo_supuesto).
   - A HUMAN signs it (external HMAC) over the canonical hash of the graph + bindings -> DECLARADA
     -> grade 2 (conectado).
-  - The LLM NEVER declares alone. If the author could self-promote, procedencia.py is useless.
+  - The LLM NEVER declares alone. If the author could self-promote, provenance.py is useless.
 
 Does NOT touch the core. It is a declarative layer over governed memory.
 """

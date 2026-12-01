@@ -6,7 +6,7 @@
 The network proxy is the ONLY process with egress network access. It receives ONLY already-decided
 intents from the monitor (never from the agent), and:
 
-  1. Validates the canonical intent (intent_canonico) for defense in depth.
+  1. Validates the canonical intent (canonical_intent) for defense in depth.
   2. Applies a default-deny EGRESS FIREWALL (loopback, RFC1918, link-local, metadata).
   3. Resolves DNS with EXACT host (no wildcards) and validates the resulting IP.
   4. Assembles the request ONLY from the intent components (no composite URL: avoids the parser
@@ -72,14 +72,14 @@ class ProxyError(ValueError):
 
 
 def import_intent():
-    """Imports intent_canonico from the proxy's own dir (runtime) or scripts (dev)."""
+    """Imports canonical_intent from the proxy's own dir (runtime) or scripts (dev)."""
     import os
     import sys
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
         sys.path.insert(0, here)
-    # in production, the proxy deploys intent_canonico.py alongside hcma_proxy.py in its lib/
-    import intent_canonico as IC
+    # in production, the proxy deploys canonical_intent.py alongside hcma_proxy.py in its lib/
+    import canonical_intent as IC
     return IC
 
 
@@ -101,7 +101,7 @@ def resolver_host_exacto(host, timeout=5.0):
     We explicitly request ONLY AF_INET (declarable IPv4-only, Fable milestone 2): a hostile AAAA
     is not resolved/used by accident.
     """
-    # host was already normalized to punycode by intent_canonico; here we request only AF_INET.
+    # host was already normalized to punycode by canonical_intent; here we request only AF_INET.
     try:
         infos = socket.getaddrinfo(host, 443, family=socket.AF_INET, type=socket.SOCK_STREAM)
     except socket.gaierror as e:
@@ -301,7 +301,7 @@ def _registrar_egreso_ledger(intent, nonce, epoca, hash_accion):
     record; if it is configured and not writable, it warns on stderr (egress already happened:
     audit gap).
     """
-    import ledger_ejecucion as LE
+    import execution_ledger as LE
     import sys as _sys
     IC = import_intent()
     if hash_accion is None:

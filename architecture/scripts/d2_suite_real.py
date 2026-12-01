@@ -45,7 +45,7 @@ os.environ.pop("HCMA_SIGNER_TEST_DIR", None)       # no test dir
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
 import connectors as CNX        # noqa: E402
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 SIGNER_KEY = "/var/lib/hcma-signer/humano_ed25519.key"
 SIGNER_PUB = "/var/lib/hcma-signer/humano_ed25519.pub"
@@ -139,7 +139,7 @@ def ataque_riesgo_nan(m):
 def ataque_consumo_concurrente(m):
     """[6] Concurrent consumption: exactly one winner."""
     import threading
-    import memoria_sqlite as MS
+    import sqlite_memory as MS
     tmpdir = tempfile.mkdtemp(prefix="d2_cc_")
     dbpath = os.path.join(tmpdir, "hcma.db")
     m0 = MS.HCMAMemoriaSQLite(dbpath)

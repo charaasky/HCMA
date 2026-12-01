@@ -198,7 +198,7 @@ def listar(m):
 
 
 if __name__ == "__main__":
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
     m = HCMAMemoriaSQLite(":memory:")
     solicitar(m, "kicad", origen="internet", session_id="agente-1")
     print("estado inicial:", estado(m, "kicad"))

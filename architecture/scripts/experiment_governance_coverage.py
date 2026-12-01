@@ -9,7 +9,7 @@ degradation under incomplete lineage.
 
 The honest metric of the "effective branching factor" of a pruning is COVERAGE
 (fraction of branches that survive); the "survival rate of the ground-truth" is RECALL.
-Both are measured here on the real core (memoria_sqlite.py), not on a distribution.
+Both are measured here on the real core (sqlite_memory.py), not on a distribution.
 
   1. Gate at full lineage: correct vs hallucinated -> coverage / precision / recall.
   2. Cost of provisioning authority: recall as a function of the fraction of sources marked
@@ -30,7 +30,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
 
 
 def _mk():

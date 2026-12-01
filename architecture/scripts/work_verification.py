@@ -11,7 +11,7 @@ nunca contra la afirmación del agente.
 Se apoya en primitivos ya existentes:
   - deontics.py          -> `entregable` que solo cierra por predicado mecánico ("lo pendiente no se auto-cierra").
   - action_governance.py -> decisiones/políticas con efecto = acciones => requieren autorización humana.
-  - autoratificacion.py  -> lo deducible se auto-verifica con verificador no-LLM; lo contingente pide fuente o frena.
+  - self_ratification.py  -> lo deducible se auto-verifica con verificador no-LLM; lo contingente pide fuente o frena.
 
 API:
   registrar_work_product(m, id, tipo, spec, checks, requiere) -> estado
@@ -124,7 +124,7 @@ def invariante_medir_antes_de_borrar(m, feature_id):
 def demo():
     import os
     import tempfile
-    from memoria_sqlite import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemoriaSQLite
 
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_vt_")
     os.close(fd)

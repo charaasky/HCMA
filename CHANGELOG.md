@@ -17,7 +17,7 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
   método, regex de path), headers armados por el daemon, credencial por header (nunca en la URL),
   DNS+IP pública validados y conexión *pinned*, TLS verificado, sin redirects/streaming, topes de
   tamaño, auditoría propia (sin body ni key). **Fail-closed**: daemon caído ⇒ 503 `proxy_down`.
-- **Feature — custodia opcional de keys** (`custodia.sh`): si existe `/etc/hcma/llm-keys/<host>`, el
+- **Feature — custodia opcional de keys** (`hcma-key-custody.sh`): si existe `/etc/hcma/llm-keys/<host>`, el
   daemon usa esa key e ignora la del cliente.
 - **Feature — gateway**: `_http()` es el único punto de egreso (`proxy` por defecto; `direct` solo
   con `HCMA_LLM_EGRESS_MODE=direct` en `/etc/hcma/dash.env`, nunca desde el panel; LLM local ⇒
@@ -29,7 +29,7 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
   Banner rojo si el modo es `direct` o el daemon está caído. Los errores también entran a «Errores
   recientes». Persistido en `dashboard/egreso.log` (sobrevive a reinicios; secretos redactados).
 - **Corrección**: `firewall_hcma_proxy.sh` hacía `flush ruleset` (borraba tablas ajenas); ahora
-  borra solo `hcma_egreso`. `hcma-llm-egress`, `hcma-px-watcher` en panel/`hcma-ctl`/`verificar.sh`.
+  borra solo `hcma_egreso`. `hcma-llm-egress`, `hcma-px-watcher` en panel/`hcma-ctl`/`hcma-health-check.sh`.
 - **Verificado por ejecución**: `test_llm_egress.py` (70 checks: allowlist, estilos de auth,
   custodia, chunked, 429, timeout, tls/dns/connect, rebinding, topes, uid ajeno, métricas) y
   `test_gateway_egreso.py` (30 checks: proxy, fail-closed sin fallback, direct, local, sin fugas de
@@ -68,7 +68,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 - **Test**: `dashboard/test_ssrf_gateway.py` (sin red; parchea `socket`). Verificado por mutación:
   con `_post` volviendo a `_scheme_allowed` fallan 8 checks.
 - Verificado por ejecución: HTTPS real a `openrouter.ai` (cert + SNI OK) y 10 tests del gateway en verde.
-- **Fuera de alcance / no verificado**: `scripts/prototipo.py` (4 `urlopen`) tiene sus propios requests
+- **Fuera de alcance / no verificado**: `scripts/prototype.py` (4 `urlopen`) tiene sus propios requests
   salientes y no pasa por este filtro; y si hay un proxy HTTPS por entorno, el pinning se omite en el
   túnel (la resolución la hace el proxy, tratado como infra de confianza).
 
@@ -77,7 +77,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 ## Dashboard — observabilidad, rendimiento y control (2026-11-30)
 
 ### Store: cortar el loop de escritura del agente + dogpile del dashboard (`fe24a76`)
-- **Corrección (causa raíz)**: `agente_vsock.py` escribía `agente.demo` cada 5 s
+- **Corrección (causa raíz)**: `agent_vsock.py` escribía `agente.demo` cada 5 s
   (connect→estado→propuesta_write→close) → 75k filas en `facts_log` y 396 MB de WAL. Ahora conexión
   PERSISTENTE con una sola op read-only (`leer_clave`) al conectar, idle hasta que el monitor cierra
   el peer (idle 120 s). No escribe al store.
@@ -96,7 +96,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
   `conector_ngspice` devuelve observables honestos (`netlist_validada/ejecutada/parse_ngspice`), sin
   inventar métrica física. Verificado: distingue netlist válida de inválida.
 
-### vsock: docstring de lanzar.py alineado al modelo per-puerto (`b3ecb10`)
+### vsock: docstring de launch.py alineado al modelo per-puerto (`b3ecb10`)
 - **Documentación**: `config.json` aporta el UDS BASE (`vsock.uds_path=/run/hcma/vsock.sock`),
   Firecracker mapea cada puerto a `<base>_<puerto>` y el monitor escucha en el per-puerto
   (`HCMA_VSOCK_UDS=/run/hcma/vsock.sock_5000`). El BASE lo bindea Firecracker y no lo deslinkea al
@@ -138,7 +138,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 - Verificado: `node --check` + `py_compile`. No verificado en navegador (requiere reinicio + hard refresh).
 
 ### Observabilidad de servicios + control de ciclo de vida (`4cde2d0`)
-- **Feature**: `scripts/servicios_hcma.py` — estado read-only de los 6 servicios HCMA (`systemctl show`)
+- **Feature**: `scripts/hcma_services.py` — estado read-only de los 6 servicios HCMA (`systemctl show`)
   + control (`accion_servicio`). `GET /api/servicios` y `POST /api/servicio/accion` (admin).
 - **Feature**: `deploy/hcma-ctl` + `deploy/sudoers.hcma-dashboard` — relanzar/detener/arrancar con
   allowlist cerrado. Panel "Servicios HCMA" en Resumen.
@@ -155,7 +155,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 ### VM (Firecracker) — parámetros seleccionables y editables (`7d35351`)
 - **Feature**: `deploy/hcma-ctl` reescrito en Python (única frontera de confianza); agrega `vm-get`/`vm-set`
   (valida cotas, escribe `machine-config` atómico, regenera drop-in `MemoryMax`/`CPUQuota`, reinicia con rollback).
-- **Feature**: `scripts/vm_config.py` + `GET/POST /api/vm/config`. `firecracker/generar_config.py` +
+- **Feature**: `scripts/vm_config.py` + `GET/POST /api/vm/config`. `firecracker/generate_config.py` +
   `deploy.sh` con `HCMA_VM_VCPU/MEM/SMT`. Panel "VM (Firecracker)".
 - **Corrección latente**: `MemoryMax=512M` con guest 512 MiB = overhead 0 (riesgo OOM kill del cgroup);
   ahora `mem+64M`.
@@ -186,7 +186,7 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 ### Firecracker: limpiar UDS vsock viejo antes de arrancar (`44662e0`)
 - **Corrección**: tras el `systemctl stop`/SIGTERM del containment, Firecracker dejaba el
   `vsock.uds_path` (`/run/hcma/vsock.sock`) sin deslinkear → el siguiente arranque daba
-  `Address in use` (os error 98) y `exit=1`. `lanzar.py` ahora lo deslinkea (best-effort) antes de
+  `Address in use` (os error 98) y `exit=1`. `launch.py` ahora lo deslinkea (best-effort) antes de
   lanzar, igual que el monitor hace con su propio socket.
 - **Causa raíz (deploy gap)**: la política de px-motor desplegada esperaba UID 995, pero
   `hcma-firecracker` es UID 102 (porque `hcma-proxy` ya tomó el 995) → falsos `ESCAPE_UID` cada
@@ -194,10 +194,10 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
   política con el UID real (102). Verificado con `hcma-ctl journal hcma-firecracker`/`hcma-px-motor`.
 
 - **Corrección (BUG 1)**: `firecracker/deploy.sh` creaba `hcma-firecracker` sin `--uid` fijo,
-  pero `generar_policy.py` asumía `PXMOTOR_UID=995`. Si el SO asignaba otro UID libre (acá quedó
+  pero `generate_policy.py` asumía `PXMOTOR_UID=995`. Si el SO asignaba otro UID libre (acá quedó
   102), el pinning de sujeto de px-motor quedaba roto (falsos ESCAPE_UID). Ahora: UID fijo 995 con
   fallback, y el UID real se resuelve dinámicamente (`id -u` en deploy + `pwd.getpwnam` en generar_policy).
-- **Corrección (BUG 2)**: `generar_policy.py` emitía alertas a `alerts.jsonl` pero nadie las leía
+- **Corrección (BUG 2)**: `generate_policy.py` emitía alertas a `alerts.jsonl` pero nadie las leía
   (detectaba sin actuar). Nuevo `px_observer.py` + op `procesar_log_px` en el monitor +
   `hcma-px-watcher.service`: hace tail del JSONL, registra + bloquea + cuarentena el incidente.
 - **Corrección (BUG 3)**: el smoke-check de `px-motor/deploy.sh` corría `-policy-check
@@ -227,5 +227,5 @@ Integra los autofix de Copilot (code scanning #9 y #2) y cierra lo que dejaban a
 4. Reintento del LLM (2×): **no implementado** — es capa agente/gobernanza, no dashboard.
 5. **Fixes de seguridad de Copilot**: están en el repo `~/Documentos/HMC` (rama `develop`, p. ej.
    `624ee3b` "bloquear SSRF en ingesta de URLs") y con cambios sin commitear en
-   `selector_componentes.py`/`test_selector.py`. NO están en `~/HMCA` (canónico). Queda integrarlos
+   `component_selector.py`/`test_selector.py`. NO están en `~/HMCA` (canónico). Queda integrarlos
    sin pisar lo de acá.

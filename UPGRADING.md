@@ -65,6 +65,21 @@ The objective and request flow modules are now `objective.py` and
 `ask_anything.py`. Update external imports and commands and redeploy the monitor
 and consumers together. Existing objective fields and operation names remain
 unchanged.
+The SQLite memory, monitor facade, canonical intent, deliverable, and ingestion
+modules now use English filenames, including `sqlite_memory.py`,
+`monitor_facade.py`, `canonical_intent.py`, `deliverable.py`, and
+`hcma_ingest.py`. Update external imports and commands, deploy the updated
+monitor, proxy, dashboard, and their libraries together, and rebuild affected
+guest images. Existing database contents, protocol fields, and output paths
+retain their names.
+The reviewed Spanish filenames, including `prototype.py`, `provenance.py`,
+`execution_ledger.py`, `hcma_services.py`, and `component_selector.py`, now use
+English names. Update external imports and script invocations, and redeploy the
+monitor, proxy, dashboard, and their dependencies together. Existing serialized
+data, API fields, and operation names retain their names.
+The functional mechanism module is now `functional_mechanism.py`. Update
+external imports and redeploy its consumers; existing mechanism data and grades
+retain their names.
 The lineage, inventory, epoch, orchestrator, and observer modules now use English
 filenames. Update external imports and commands, redeploy the monitor library,
 and reinstall the audit and px watcher service units before restarting them.

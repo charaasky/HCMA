@@ -39,7 +39,7 @@ chmod 755 "$ROOTFS/usr/local/bin/ngspice"
 echo "   installing pipeline modules ..."
 mkdir -p "$ROOTFS/usr/local/lib/hcma_agente"
 AGENT_MODS="monitor_ipc.py agent_client.py agent_task.py memoria_sqlite_cliente.py"
-# copy modules used by the agent (IPC client + entry point). NOT the full memoria_sqlite
+# copy modules used by the agent (IPC client + entry point). NOT the full sqlite_memory
 # (that belongs to the monitor): the agent only speaks over IPC. simulator/connectors stay on
 # the orchestrator side or are mounted separately in the final per-tool rootfs.
 cp "$SCRIPTS/monitor_ipc.py" "$ROOTFS/usr/local/lib/hcma_agente/" 2>/dev/null || true

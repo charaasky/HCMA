@@ -15,7 +15,7 @@ Internally:
 Not a blind proxy: the gateway auth is its own key (gateway_key), distinct from the provider's API
 key, so it can be revoked/regenerated without touching the provider's key.
 
-Stdlib only + cryptography (via llm_config). Does not import prototipo (to avoid dragging in
+Stdlib only + cryptography (via llm_config). Does not import prototype (to avoid dragging in
 pint/skills).
 """
 import hashlib
