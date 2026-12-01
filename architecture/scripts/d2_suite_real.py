@@ -42,7 +42,7 @@ os.environ.pop("HCMA_HUMANO_ED25519_PUB", None)    # read the signer's real publ
 os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)       # no test override
 os.environ.pop("HCMA_SIGNER_TEST_DIR", None)       # no test dir
 
-import gobernanza_accion as GA  # noqa: E402
+import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
 import connectors as CNX        # noqa: E402
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
@@ -176,7 +176,7 @@ def ataque_evasion_netlist(m):
 
 def ataque_cerrar_sin_evidencia(m):
     """[12] Close a sub-objective without attached evidence."""
-    import objetivo as OBJ
+    import objective as OBJ
     os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adv"
     obj = OBJ.construir_objetivo("eva", "p", "i", "c", subobjetivos=["so"])
     f = OBJ.firmar_objetivo(obj)

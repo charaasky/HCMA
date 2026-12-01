@@ -54,6 +54,31 @@ The simulator and verification modules are now `simulator.py`,
 `work_verification.py`, and `symbolic_verification.py`; update external imports
 and rebuild or redeploy components that include them. Existing simulation IDs
 and stored verification data retain their names.
+The physical, shape, and Lean verifier modules are now `physical_verifier.py`,
+`shape_verifier.py`, and `lean_verifier.py`; the gVisor monitoring module is
+now `gvisor_monitoring.py`. Update external imports and commands, redeploy the
+monitor library and consumers together, and rebuild affected guest images.
+The requirements and troubleshooting guide is now
+`architecture/TROUBLESHOOTING.md`; update external links to the former filename.
+The dashboard's existing error API and ledger names remain unchanged.
+The objective and request flow modules are now `objective.py` and
+`ask_anything.py`. Update external imports and commands and redeploy the monitor
+and consumers together. Existing objective fields and operation names remain
+unchanged.
+The lineage, inventory, epoch, orchestrator, and observer modules now use English
+filenames. Update external imports and commands, redeploy the monitor library,
+and reinstall the audit and px watcher service units before restarting them.
+Existing epoch state, ledger fields, and operation names remain unchanged.
+The action-governance module is now `action_governance.py`, and the governance
+incident registration script is `register_governance_incident.py`. Update
+external imports and commands and redeploy the monitor library and its consumers
+together. Existing authorization records and operation names remain unchanged.
+The tool, incident, and task modules are now `tool_lifecycle.py`,
+`incident_lifecycle.py`, and `task_pool.py`; the manifest modules are
+`signed_manifest.py` and `system_manifest.py`. Update external imports and
+commands, redeploy the monitor library and consumers together, and use the
+updated setup script. Existing manifest formats and stored operation names remain
+unchanged.
 The health-check script now prints its human-readable status in English; its
 exit status remains 0 for success and 1 for failures. Update any external
 automation that parsed the former Spanish text to use the exit status instead.

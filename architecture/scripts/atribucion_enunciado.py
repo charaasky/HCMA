@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import verificador_lean as VL  # noqa: E402
+import lean_verifier as VL  # noqa: E402
 
 
 def _hash(s):

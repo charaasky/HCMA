@@ -304,7 +304,7 @@ def ejecutables(m):
     Returns {id: {impl_hash: {'ok_version': int, 'grado': str}}} partitioned by COMPUTED
     (not declared) grade. `grado` comes from `linaje.grado()` over the `ok`.
     """
-    import linaje as _linaje
+    import lineage as _linaje
     out = {}
     for k in m.keys("skill:"):
         partes = k.split(":")
@@ -375,7 +375,7 @@ def registrar_cota(m, dominio, magnitud, regimen, minimo, maximo, unidad, fuente
 
 def grado_skill(m, id, impl_hash):
     """Computed grade of a skill's `ok` (convenience). 'desconocido' if there is no ok."""
-    import linaje as _linaje
+    import lineage as _linaje
     ok = m.current(f"skill:{id}:ok:{impl_hash}")
     if ok is None:
         return "desconocido"

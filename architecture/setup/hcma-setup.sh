@@ -204,7 +204,7 @@ paso "[5/6] Network egress (nftables default-deny ONLY for the proxy UID, resolv
 sh "${SCRIPTS}/firewall_hcma_proxy.sh" apply
 
 paso "[6/6] Frozen manifest + verification"
-python3 "${SCRIPTS}/manifiesto_sistema.py"
+python3 "${SCRIPTS}/system_manifest.py"
 # The FULL health check (store, "dashboard responds") runs after
 # starting services (hcma-install.sh step 5 / hcma-vm-provision.sh). Here the services have not
 # started yet and Firecracker has replaced runsc/gVisor, so it is normal to see

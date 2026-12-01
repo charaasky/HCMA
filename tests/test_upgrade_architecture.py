@@ -159,7 +159,7 @@ class ArchitectureUpgradeTest(unittest.TestCase):
 
 class ManifestCompatibilityTest(unittest.TestCase):
     def test_agent_bundle_directory_uses_existing_manifest_key(self):
-        script = HELPER.parent / 'architecture/scripts/manifiesto_sistema.py'
+        script = HELPER.parent / 'architecture/scripts/system_manifest.py'
         spec = importlib.util.spec_from_file_location('hcma_manifest_test', script)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

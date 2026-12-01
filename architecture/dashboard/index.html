@@ -180,8 +180,8 @@
   </div>
 
   <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
-    <h2>Errores recientes</h2>
-    <div id="errores_wrap"><span class="muted">sin errores registrados</span></div>
+    <h2>Recent errors</h2>
+    <div id="errores_wrap"><span class="muted">no errors recorded</span></div>
   </div>
 
   <div class="panel tabpane" data-tab="resumen" style="margin-bottom:14px">
@@ -197,13 +197,13 @@
     <div class="grid cards" id="egreso_cards"></div>
     <div style="height:190px;margin-top:10px"><canvas id="c_egreso"></canvas></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:12px">
-      <div><div class="muted" style="font-size:11px;text-transform:uppercase;margin-bottom:4px">Errores por etapa</div><div id="egreso_etapas"></div></div>
+      <div><div class="muted" style="font-size:11px;text-transform:uppercase;margin-bottom:4px">Errors by stage</div><div id="egreso_etapas"></div></div>
       <div><div class="muted" style="font-size:11px;text-transform:uppercase;margin-bottom:4px">Por destino / modelo</div><div id="egreso_destinos"></div></div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;margin:14px 0 6px;flex-wrap:wrap">
       <span class="muted" style="font-size:11px;text-transform:uppercase">Últimas llamadas</span>
       <input type="text" id="egreso_q" placeholder="filtrar: trace, host, modelo, error…" style="width:260px" oninput="renderEgresoUltimas()">
-      <label class="muted" style="font-size:12px"><input type="checkbox" id="egreso_solo_err" onchange="renderEgresoUltimas()"> solo errores</label>
+      <label class="muted" style="font-size:12px"><input type="checkbox" id="egreso_solo_err" onchange="renderEgresoUltimas()"> errors only</label>
     </div>
     <div id="egreso_ultimas" style="overflow:auto"></div>
   </div>
@@ -3732,7 +3732,7 @@ async function loadEgreso(){
     const card = (k,val,sub) => `<div class="card"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${sub}</div></div>`;
     $('egreso_cards').innerHTML =
       card('Llamadas', r.total, 'GET '+(m.GET||0)+' · POST '+(m.POST||0)) +
-      card('Errores', r.errores, r.tasa_error_pct+'% de las llamadas') +
+      card('Errors', r.errores, r.tasa_error_pct+'% de las llamadas') +
       card('Latencia p50', egrMs(lat.p50), 'p95 '+egrMs(lat.p95)+' · máx '+egrMs(lat.max)) +
       card('Chat p50 / p95', egrMs(lat.chat_p50), 'p95 '+egrMs(lat.chat_p95)) +
       card('Tráfico', egrBytes((r.bytes||{}).out)+' ↑', egrBytes((r.bytes||{}).in)+' ↓') +
@@ -3743,7 +3743,7 @@ async function loadEgreso(){
     const et = r.errores_por_etapa||{};
     $('egreso_etapas').innerHTML = Object.keys(et).length
       ? '<table>'+Object.keys(et).sort((a,b)=>et[b]-et[a]).map(k=>`<tr><td><span class="badge b-bad">${esc(k)}</span></td><td>${et[k]}</td></tr>`).join('')+'</table>'
-      : '<span class="muted">sin errores en la ventana</span>';
+      : '<span class="muted">no errors in this time window</span>';
     const pd = r.por_destino||[];
     $('egreso_destinos').innerHTML = pd.length
       ? '<table><tr><th>host</th><th>modelo</th><th>n</th><th>err</th><th>p95</th></tr>'+pd.map(d=>`<tr><td>${esc(d.host)}</td><td>${esc(d.model)}</td><td>${d.n}</td><td>${d.err?'<span class="badge b-bad">'+d.err+'</span>':'0'}</td><td>${egrMs(d.p95_ms)}</td></tr>`).join('')+'</table>'
@@ -3914,7 +3914,7 @@ async function loadOverview(){
   const errs = r.errores || [];
   $('errores_wrap').innerHTML = errs.length
     ? errs.slice(-10).reverse().map(e=>`<div style="margin-bottom:4px"><span class="muted">${new Date((e.ts||0)*1000).toISOString().slice(11,19)}</span> <b>${esc(e.componente)}</b> · ${esc(e.error)} <span class="muted">(${esc(e.contexto||'')})</span></div>`).join('')
-    : '<span class="muted">sin errores registrados</span>';
+    : '<span class="muted">no errors recorded</span>';
   const tl = tel.timeline || r.timeline || [];
   line('c_tokens', tl.map(x=>x.t), tl.map(x=>x.tokens), '#4c8dff');
 }

@@ -33,7 +33,7 @@ BUNDLE = os.environ.get("HCMA_AGENT_BUNDLE",
                         os.path.join(SCRIPTS, "..", "gvisor", "bundle-agent"))
 GUEST_FD = 3  # fd inside the sandbox where the agent reads/writes the IPC
 # Containment observability (opt-in): if set, runsc writes its debug-log to the host and
-# the launcher reports it to the monitor at the end to classify/record escapes (vigilancia_gvisor).
+# the launcher reports it to the monitor at the end to classify/record escapes (gvisor_monitoring).
 GVISOR_LOG = os.environ.get("HCMA_GVISOR_LOG", "")
 
 
@@ -76,7 +76,7 @@ def reportar_log_gvisor(agent_id):
 
     It is processed AT THE END (when runsc finishes): immediate protocol blocking is covered by the
     monitor (invalid frame); escapes INSIDE the sandbox (network/fs_host/privileges/resources)
-    are recorded here at close. The classifier (vigilancia_gvisor) is conservative."""
+    are recorded here at close. The classifier (gvisor_monitoring) is conservative."""
     if not GVISOR_LOG or not os.path.exists(GVISOR_LOG):
         return None
     try:

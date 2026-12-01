@@ -17,7 +17,7 @@ For anything consequential, do not trust what the agent *says*:
 1. The **work product** (code/feature) is a deontic `deliverable` that **only closes** with a
    **deterministic (non-LLM) verifier** against the **real artifact**, not against the claim.
 2. **"Drop a feature" / "change a rule"** are *effectful actions*: they require human authorization
-   (`gobernanza_accion.py`) and, in addition, **measuring before dropping**.
+   (`action_governance.py`) and, in addition, **measuring before dropping**.
 
 ## Primitives that already existed (and are reused)
 
@@ -25,7 +25,7 @@ For anything consequential, do not trust what the agent *says*:
 |---|---|
 | `deontics.py` | "the pending never self-closes": the deliverable closes only via a mechanical predicate. |
 | `autoratificacion.py` | *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a source or STOP. |
-| `gobernanza_accion.py` | default-deny: no effectful action without a human-signed (single-use) `autorizacion`. |
+| `action_governance.py` | default-deny: no effectful action without a human-signed (single-use) `autorizacion`. |
 
 ## What `work_verification.py` adds
 
@@ -65,7 +65,7 @@ flags, step count). The agent **cannot** close its own deliverable.
   the boundary** (you can't see its CoT or internal rerouting).
 - The verifier is **only as good as the invariants you write**: it catches *specified* deviations,
   not subtle unanticipated sabotage (that requires human review).
-- Action **authorization** comes from `gobernanza_accion.py`; here we add **verification of the
+- Action **authorization** comes from `action_governance.py`; here we add **verification of the
   result**. They are complementary: authorizing != verifying.
 
 ## Tests

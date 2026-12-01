@@ -39,7 +39,7 @@ LIBRERIAS = {"generate_domain_candidate.py", "domain_pipeline.py"}
 # dominio_* legado explícito (etapa vieja)
 DOMINIO_LEGADO = {"cvt_domain.py", "led_luminaire_domain.py"}
 # pedir_* legado (el flujo viejo pre-domainless)
-PEDIR_LEGADO = {"pedir_cualquier_cosa.py"}
+PEDIR_LEGADO = {"ask_anything.py"}
 
 
 def _rechaza_dict_crudo():

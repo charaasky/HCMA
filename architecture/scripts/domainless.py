@@ -191,14 +191,14 @@ def _verificacion_fisica(spec, m):
     """Deterministic cross-check of the domain's physics, if the topology allows it.
 
     From the typed block graph, it discovers verification templates (tanque_lc,
-    oscilador_cristal, …) via `verificador_fisico.plantillas_para_grafo` and runs the
+    oscilador_cristal, …) via `physical_verifier.plantillas_para_grafo` and runs the
     simulated-vs-physical-law check. It is NOT an oracle nor a source: it is DERIVATION (calculator, never a root).
 
     Returns {nombre: {coherente, simulada, analitica, error_rel}} or {} if there is no closed
     verifiable physics. It does not raise the grade by itself (raising still requires a human signature).
     """
     try:
-        import verificador_fisico as VF
+        import physical_verifier as VF
     except Exception:
         return {}
     grafo = spec.get("topologia_bloques") if isinstance(spec, dict) else None
@@ -351,7 +351,7 @@ def generar_pdf(r, salida):
         try:
             import esquematico_svg as ESV
             import topology_to_schematic as T2E
-            import verificador_forma as VF
+            import shape_verifier as VF
             netlist = T2E.grafo_a_netlist(grafo)
             if netlist and netlist.get("componentes"):
                 veredicto = VF.verificar_forma(netlist)

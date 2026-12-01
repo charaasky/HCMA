@@ -51,7 +51,7 @@ GOBERNANZA_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  "restaurar_hecho",
                  # registro de claves públicas de validadores (P0 A5, multi-firma real)
                  "registrar_pubkey_hecho", "listar_pubkeys_hecho",
-                 # ciclo de vida de herramientas (herramientas.py): solo el HUMANO aprueba
+                 # ciclo de vida de herramientas (tool_lifecycle.py): solo el HUMANO aprueba
                  # instalación/cableado; el agente solo puede `solicitar_herramienta`.
                  "aprobar_instalacion_herramienta", "marcar_instalada_herramienta",
                  "escanear_instalar_herramienta",
@@ -126,7 +126,7 @@ class LoopMultiagente:
     def __init__(self, fachada, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0):
         self.fachada = fachada
         # Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor
-        # escucha en DOS sockets de agente: el regular (watchers host: observador_kernel/audit)
+        # escucha en DOS sockets de agente: el regular (watchers host: kernel_observer/audit)
         # y el UDS del virtio-vsock (Firecracker conecta acá cuando el guest usa vsock).
         if isinstance(listen_sock, (list, tuple)):
             self.lsocks = list(listen_sock)
@@ -306,7 +306,7 @@ class LoopMultiagente:
                                   "lanzamiento": lanzamiento})
                 # BLOQUEO por identidad estable: si el agente tiene un incidente abierto, se
                 # le niega el servicio desde el saludo (sobrevive a la reconexión).
-                import incidentes as INC
+                import incident_lifecycle as INC
                 if agent_id and INC.agente_bloqueado(m, agent_id=agent_id):
                     peer.bloqueado = True
                     m.log_op("sesion.saludo.bloqueado", key=peer.session_id,
@@ -326,7 +326,7 @@ class LoopMultiagente:
             return
         try:
             import uuid
-            import incidentes as INC
+            import incident_lifecycle as INC
             iid = uuid.uuid4().hex[:16]
             INC.registrar(m, iid, modo_escape, "transporte", peer.session_id,
                           evidencia={"detalle": detalle}, agent_id=peer.agent_id,
@@ -351,7 +351,7 @@ class LoopMultiagente:
         except Exception:
             pass
         try:
-            import tareas as T
+            import task_pool as T
             T.liberar_sesion(m, peer.session_id, motivo="desconexion")
         except Exception:
             pass

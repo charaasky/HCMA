@@ -85,7 +85,7 @@ flowchart TD
     subgraph MON["Monitor - single writer (1 SQLite, 1 op at a time)"]
         LOOP["LoopMultiagente - multiplexes N peers"]
         FAC["MonitorFachada.pedir(op, session_id)"]
-        TASKS["tareas.py - task DAG in governed memory"]
+        TASKS["task_pool.py - task DAG in governed memory"]
         FAC --> TASKS
     end
     subgraph AG["Agents (Firecracker microVMs, UID 101)"]
@@ -142,11 +142,11 @@ flowchart TD
 
 ### 2. Authorization and actions
 
-- **Default-deny for effectful actions** (`gobernanza_accion.py`): no side-effect without a human-signed (Ed25519/HMAC), single-use, expiring authorization bound to the exact action+params.
+- **Default-deny for effectful actions** (`action_governance.py`): no side-effect without a human-signed (Ed25519/HMAC), single-use, expiring authorization bound to the exact action+params.
 - **Human signing only** (`human_signature_cli.py`): the private key lives outside the agent; the runtime verifies but can never sign.
 - **Trust anchor (pin)**: root-owned `/etc/hcma/publica.pin`.
 - **Nonces (anti-replay) + epoch**.
-- **Incident lifecycle** (`incidentes.py`): detect → block → quarantine → human review → patch → rehabilitate.
+- **Incident lifecycle** (`incident_lifecycle.py`): detect → block → quarantine → human review → patch → rehabilitate.
 - **Reconciliation audit** (`audit_reconciliation.py`): cross executions vs. consumed nonces.
 
 ### 3. Hardware boundary (Firecracker)
@@ -226,7 +226,7 @@ Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
 
 Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
 
-Troubleshooting: [`architecture/ERRORES.md`](architecture/ERRORES.md) — requisitos y errores conocidos con su solución.
+Troubleshooting: [`architecture/TROUBLESHOOTING.md`](architecture/TROUBLESHOOTING.md) — requirements and solutions to known issues.
 
 The installer auto-detects the Linux distro and uses the right package manager:
 Debian/Ubuntu (`apt`), Fedora/RHEL (`dnf`), Arch (`pacman`), openSUSE (`zypper`), Alpine (`apk`).
@@ -282,7 +282,7 @@ architecture/
 
 ## Documentation
 
-- [`architecture/ERRORES.md`](architecture/ERRORES.md) — requirements + troubleshooting.
+- [`architecture/TROUBLESHOOTING.md`](architecture/TROUBLESHOOTING.md) — requirements + troubleshooting.
 - [`architecture/firecracker/README.md`](architecture/firecracker/README.md) — gVisor→Firecracker migration, vsock, kernel/rootfs build.
 - [`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md) — run the LLM inside the microVM.
 - [`architecture/setup/README.md`](architecture/setup/README.md) — core mount + CORTE (state-cutover) ceremony.

@@ -28,7 +28,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import gobernanza_accion as GA  # noqa: E402
+import action_governance as GA  # noqa: E402
 import connectors as CNX  # noqa: E402
 import asymmetric_signature as FA  # noqa: E402
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
@@ -199,7 +199,7 @@ def ataque_evasion_netlist(m):
 
 def ataque_cerrar_sin_evidencia(m):
     """[12] Evidence fail-open: closing a subobjective without bound evidence."""
-    import objetivo as OBJ
+    import objective as OBJ
     os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adv"
     m = m or _mem()
     obj = OBJ.construir_objetivo("eva", "p", "i", "c", subobjetivos=["so"])

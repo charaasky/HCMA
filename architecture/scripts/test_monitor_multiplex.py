@@ -268,7 +268,7 @@ def test_registrar_incidente_escape():
     peer = MP.Peer(None, "s1")
     peer.agent_id = "agente-x"
     loop._registrar_incidente_escape(peer, "frame_invalido", "longitud excesiva")
-    import incidentes as INC
+    import incident_lifecycle as INC
     check("sesión queda bloqueada tras escape", INC.sesion_bloqueada(m, "s1") is True)
     check("agente queda bloqueado por agent_id", INC.agente_bloqueado(m, agent_id="agente-x") is True)
     activos = INC.incidentes_activos(m)
@@ -281,7 +281,7 @@ def test_saludo_agente_bloqueado():
     """Un agente con incidente abierto se bloquea desde el saludo (sobrevive a reconexión)."""
     m = HCMAMemoriaSQLite(":memory:")
     import sessions as S
-    import incidentes as INC
+    import incident_lifecycle as INC
     S.abrir(m, "s1")
     INC.registrar(m, "i1", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")
     INC.bloquear(m, "i1", "s_vieja")

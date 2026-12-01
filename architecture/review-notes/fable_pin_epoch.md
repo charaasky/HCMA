@@ -48,7 +48,7 @@ Con `/var/lib/hcma-monitor/epoca = 0`, `epoca_vigente` es `0` (no `None`). El pa
 **Fix:** sí, single source of truth. Borrar del CLI el payload, `canon_art` y `_hash_accion` locales:
 
 ```python
-import gobernanza_accion as GA
+import action_governance as GA
 
 def _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
     epoca = GA.leer_epoca_vigente()   # nombre hipotético: el MISMO lector que usa el monitor
@@ -58,7 +58,7 @@ def _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
     ...  # persistir exactamente lo firmado, incluida epoca
 ```
 
-- **Imports del firmante:** si el CLI no puede importar `gobernanza_accion` por aislamiento, mover `_payload_accion`, `canon_accion` y `hash_accion` a un módulo puro que importen ambos.
+- **Imports del firmante:** si el CLI no puede importar `action_governance` por aislamiento, mover `_payload_accion`, `canon_accion` y `hash_accion` a un módulo puro que importen ambos.
 - **`epoca` va dentro del payload firmado.** Fuera de la firma, cualquiera con escritura en el store re-etiqueta autorizaciones viejas a la época nueva y anula la revocación. Verificá que `val.get("epoca")` lea del payload ya verificado, no de un sobre sin firmar.
 - **Lectura de época en el CLI:** el usuario firmante necesita permiso de lectura sobre el archivo. Si existe pero es ilegible o no parseable, abortar; nunca firmar sin época.
 

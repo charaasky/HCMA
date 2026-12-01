@@ -74,7 +74,7 @@ def main():
 
     # gate: a risk>=1 tool BLOCKS without current authorization (that is the signature).
     m = HCMAMemoriaSQLite(os.path.join(tempfile.mkdtemp(prefix="d1_"), "m.db"))
-    import gobernanza_accion as GA
+    import action_governance as GA
     vigente_sin_autorizar = GA.autorizacion_vigente(m, "openfoam", {})
     check("gate: risk>=1 without authorization => no current authorization (requires 1 signature)",
           vigente_sin_autorizar is None)

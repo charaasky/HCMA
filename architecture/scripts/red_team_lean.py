@@ -29,7 +29,7 @@ DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".dep
 if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
-import verificador_lean as VL  # noqa: E402
+import lean_verifier as VL  # noqa: E402
 
 PASS = 0
 FAIL = 0

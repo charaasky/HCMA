@@ -34,7 +34,7 @@ if SCRIPTS not in sys.path:
 
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
 import deontics  # noqa: E402
-import linaje  # noqa: E402
+import lineage as linaje  # noqa: E402
 
 
 def _mk():

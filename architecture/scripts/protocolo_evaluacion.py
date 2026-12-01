@@ -33,7 +33,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import verificador_lean as VL  # noqa: E402
+import lean_verifier as VL  # noqa: E402
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
 
 

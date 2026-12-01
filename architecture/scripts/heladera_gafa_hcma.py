@@ -32,7 +32,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from memoria_sqlite import HCMAMemoriaSQLite  # noqa: E402
-import linaje  # noqa: E402
+import lineage as linaje  # noqa: E402
 from cvt_sizing import dimensionar  # noqa: E402
 from selector_componentes import bom_capacitor  # noqa: E402
 

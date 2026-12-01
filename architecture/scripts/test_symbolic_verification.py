@@ -23,7 +23,7 @@ if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
 import symbolic_verification as VS      # noqa: E402
-import verificador_fisico as VF          # noqa: E402
+import physical_verifier as VF          # noqa: E402
 
 FAIL = []
 

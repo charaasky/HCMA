@@ -37,7 +37,7 @@ import block_topology as TB  # noqa: E402
 import ratificacion_topo as RT  # noqa: E402
 import mecanismo_funcional as MF  # noqa: E402
 import realizable as RZ  # noqa: E402
-import manifiesto as MT  # noqa: E402
+import signed_manifest as MT  # noqa: E402
 
 
 _ORDEN = {
