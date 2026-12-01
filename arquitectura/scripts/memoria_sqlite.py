@@ -166,6 +166,7 @@ def _dec(s):
 class HCMAMemoriaSQLite:
     def __init__(self, path, seq_start=0, crear_esquema=True, read_only=False, ancla_path=None):
         self.path = path
+        self.read_only = bool(read_only)
         # Ancla externa (P0 A1): publica (seq, head_hash) fuera del store. Por env si no se pasa.
         self.ancla_path = ancla_path if ancla_path is not None else os.environ.get("HCMA_ANCLA_PATH", "")
         if read_only:
@@ -2005,6 +2006,11 @@ class HCMAMemoriaSQLite:
             return {"error": str(e)}
 
     def close(self):
+        if getattr(self, "read_only", False):
+            # READ-ONLY (dashboard/auditoría): no ancla nada y no puede checkpointear (mode=ro).
+            # Cerrar sin tocar el store evita un MAX(seq) + checkpoint fallido por cada lectura.
+            self.conn.close()
+            return
         self._anclar()
         try:
             self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

@@ -1894,11 +1894,14 @@ class Handler(BaseHTTPRequestHandler):
                                     "max_attempts": auth.MAX_LOGIN_ATTEMPTS,
                                     "lockout_seconds": auth.LOGIN_LOCKOUT_SECONDS})
         if path == "/api/overview":
-            return self._send(200, {"telemetry": tel.overview(),
-                                    "memory": _memory_stats(),
-                                    "timeline": tel.timeline(),
-                                    "sistema": _sistema(),
-                                    "errores": observabilidad.leer_errores(ERROR_LEDGER)})
+            # TTL cache: tel.overview/timeline + _memory_stats (re-hashea la cadena completa)
+            # son caros y se repiten cada poll del frontend. Cache 5s evita re-scanear 75k filas.
+            return self._send(200, _ttl("overview", 5.0, lambda: {
+                "telemetry": tel.overview(),
+                "memory": _memory_stats(),
+                "timeline": tel.timeline(),
+                "sistema": _sistema(),
+                "errores": observabilidad.leer_errores(ERROR_LEDGER)}))
         if path == "/api/models":
             return self._send(200, {"models": tel.per_model(), "types": tel.per_type()})
         if path == "/api/latency":
@@ -1908,11 +1911,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"evasion": tel.evasion_breakdown()})
         if path == "/api/memory":
             q = parse_qs(urlparse(self.path).query).get("q", [""])[0]
+            if not q:
+                return self._send(200, _ttl("memory", 5.0, lambda: {
+                    "stats": _memory_stats(), "facts": _memory_facts(q), "logs": _memory_logs()}))
             return self._send(200, {"stats": _memory_stats(),
                                     "facts": _memory_facts(q),
                                     "logs": _memory_logs()})
         if path == "/api/memory/events":
-            return self._send(200, _memory_events())
+            return self._send(200, _ttl("memory_events", 5.0, _memory_events))
         if path == "/api/memory/key":
             qs = parse_qs(urlparse(self.path).query)
             return self._send(200, _memory_key_history(qs.get("key", [""])[0]))
@@ -1927,9 +1933,9 @@ class Handler(BaseHTTPRequestHandler):
             qs = parse_qs(urlparse(self.path).query)
             return self._send(200, _memory_arbol(qs.get("key", [""])[0]))
         if path == "/api/memory/documentos":
-            return self._send(200, _memory_documentos())
+            return self._send(200, _ttl("memory_documentos", 5.0, _memory_documentos))
         if path == "/api/memory/soc":
-            return self._send(200, _memory_soc())
+            return self._send(200, _ttl("memory_soc", 5.0, _memory_soc))
         if path == "/api/memory/revocaciones":
             return self._send(200, _revocaciones_pendientes())
         if path == "/api/memory/integrity":
