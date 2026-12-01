@@ -1,0 +1,82 @@
+# Upgrading the architecture directory
+
+The source directory is now `architecture/`. The old directory name is not
+retained as a link. Existing installations must update service units, local
+configuration, and operational commands before restarting.
+Within `architecture/`, the directories are now `review-notes`, `setup`, and
+`gvisor/bundle-agent`. The previous names are not retained as links, so update
+external references to those paths as part of the migration.
+The installer and uninstaller are now `architecture/hcma-install.sh` and
+`architecture/hcma-uninstall.sh`. Update scripts and operator runbooks that invoke
+the previous filenames; they are not retained as wrappers.
+The core setup and health-check scripts are now `architecture/setup/hcma-setup.sh`
+and `architecture/setup/hcma-health-check.sh`. Update external commands and
+automation that invoke their former filenames as well.
+The health-check script now prints its human-readable status in English; its
+exit status remains 0 for success and 1 for failures. Update any external
+automation that parsed the former Spanish text to use the exit status instead.
+
+## Existing installations: back up before updating
+
+**Do not update the checkout before taking the backup.** Git can replace the
+old directory and silently remove ignored files inside it, including the
+dashboard database, certificates, or VM artifacts. This applies whether the
+current source directory is `arquitectura/` or `architecture/`: Git can also
+replace the three renamed nested directories. Save or commit any tracked changes
+under the current source directory; do not rely on a normal Git stash to save
+ignored files. Use a backup location outside the repository with enough free
+space, accessible only to the operator, and retain a separate verified backup
+of important data.
+
+Stop all HCMA services that read or write the checkout, including the dashboard,
+before backing up, and leave them stopped until after restoring and checking the
+files. Stopping writers is necessary for a consistent SQLite backup. Follow the
+site's service shutdown procedure and preserve the service enablement state.
+
+After fetching the target revision, obtain the helper from that revision without
+checking it out, and run it from the root of the **current** checkout. Replace
+`<target-ref>` with the fetched revision to install and choose a new backup path:
+
+```sh
+git show <target-ref>:upgrade_architecture.py > /tmp/hcma-upgrade-architecture.py
+python3 /tmp/hcma-upgrade-architecture.py backup /secure/path/hcma-architecture-backup
+python3 /tmp/hcma-upgrade-architecture.py prepare /secure/path/hcma-architecture-backup
+```
+
+The helper refuses an existing backup directory, a location inside the
+repository, or tracked modifications under the old directory. It copies the
+entire old directory and records its tracked paths; the backup may be large and
+may contain secrets. `prepare` checks that local files still match the backup,
+then moves untracked and ignored files into its `staged/` directory. This also
+prevents untracked files from blocking the checkout. If either step fails, do
+not update the checkout: retain the backup and inspect both the old directory
+and `staged/` before recovering any files. Do not restart services yet.
+
+Update the checkout using the project's normal procedure, then, still with the
+services stopped, run:
+
+```sh
+python3 /tmp/hcma-upgrade-architecture.py restore /secure/path/hcma-architecture-backup
+```
+
+Restore copies the previously untracked or ignored files into `architecture/`
+from the backup without overwriting existing paths. It stops if it finds a conflict or a symlink
+in a destination parent; resolve conflicts manually using the retained backup.
+Files previously under the three renamed directories are restored under their
+English paths, including generated gVisor agent root filesystems. The helper
+rejects mappings that would cause multiple files to overwrite one another.
+The helper removes only empty directories left at the old location; if files
+remain there, it reports them for manual inspection and does not delete them.
+Inspect ownership, permissions, database contents, configuration, and artifacts
+before restarting the services that were running. The helper copies file metadata
+where possible but does not replace a system-level backup or verify a database.
+Before restarting, inspect installed HCMA systemd units and their drop-ins with
+`systemctl cat <unit>` and update any old repository paths to the corresponding
+`architecture/` paths. Apply the same change to external configuration,
+automation, aliases, and deployment scripts that refer to the old location.
+Use the site's normal unit deployment process, preserving custom settings and
+service enablement; run `systemctl daemon-reload` after updating unit files.
+Do not restart a unit until its effective configuration and restored data have
+been checked. Keep the backup until the installation has passed its health
+checks. The helper restores files only; it does not modify installed services or
+external configuration.

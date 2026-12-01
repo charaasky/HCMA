@@ -157,5 +157,5 @@ With candidate (2) closed in the negative, candidates (1) and (3) remain open. U
   Zeitschrift für Wahrscheinlichkeitstheorie.
 - Silva, M. J. (2026). *HCMA: Hippocampal-Cortical Memory Architecture*. OSF.
   https://doi.org/10.17605/OSF.IO/VQX95
-- `arquitectura/scripts/aimip_rp.py` — `mobius_decompose`, `verify_mobius` (frozen v0.5, SHA-256
+- `architecture/scripts/aimip_rp.py` — `mobius_decompose`, `verify_mobius` (frozen v0.5, SHA-256
   `d9cdf418…8ff20`).
