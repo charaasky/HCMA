@@ -62,7 +62,13 @@ def _is_anthropic(base, provider):
 
 
 def _is_google(base, provider):
-    return provider == "google" or "generativelanguage.googleapis.com" in base
+    if provider == "google":
+        return True
+    try:
+        host = (urllib.parse.urlparse((base or "").strip()).hostname or "").lower()
+    except Exception:
+        host = ""
+    return host == "generativelanguage.googleapis.com"
 
 
 def _provider_is_local(base):
