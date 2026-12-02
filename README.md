@@ -9,6 +9,43 @@ monitor), **auditable** (provenance + lineage + hash chain), and supports **gove
 The pipeline is: `user → orchestrator → { memory | alias | calculator | skill | LLM } → user`,
 with **memory-first deterministic recall** (the LLM never decides whether a fact exists).
 
+## Memory model and deterministic recall
+
+HCMA memory is **structured, scoped and content-addressed**, and retrieval is **deterministic
+(memory-first)**: the LLM proposes and injects, but it never decides whether a fact exists.
+
+### Facts and scope
+
+- Every fact carries **provenance** (who/what wrote it), a **monotonic version**, **lineage**
+  (`derived_from`) and a **hash-chain** entry. `verified`/`authority` are **derived by the monitor**,
+  never declared by the agent.
+- **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
+  visible only to its owner) or public (attributed "según <autor>"). The tilde is a **human**
+  decision, default **private** (fail-closed). The scope filter runs **inside** the SQL query
+  (public + own private), never as a post-filter.
+- **Claim identity = (key, author)**: dedup and staleness are per author, so two users keep distinct
+  claims on the same key, and re-extraction is idempotent.
+
+### Deterministic recall (memory-first)
+
+- A deterministic **coverage gate** (`hcma_recall.py`, FTS + shared stem) returns `RECALL_PURO`
+  (answer without the LLM), `HIT_CONTEXTUAL` (inject + advisory LLM) or `NO_HIT`. Claims are always
+  attributed ("me dijiste" / "según <autor>"), never presented as canon.
+- **Entity-scoped keys + multi-word alias**: entities resolve through materialized
+  `alias:<surface>` edges (multi-word "san martin" included) and a **closed-world** block per entity
+  (`facts_entidad`), so "caballo de san martin" never collides with "caballo de delaware".
+- **Unicode recall**: tokenization is script-aware (Cyrillic/Arabic/Devanagari); only Latin accents
+  are stripped. CJK segmentation is still pending.
+
+### Content classification (no code execution)
+
+- A deterministic gate (`_parece_codigo`) detects code (word boundaries + call context) and stops it
+  **before** the arithmetic calculator, so a script with digits and a "calculate" hint can never be
+  re-encoded as a verified calculation fact.
+- Code is stored **byte-exact** (`chunk:<sha>:raw`) for audit and LLM iteration, but is **never
+  executed**. Formulas run through the deterministic arithmetic calculator (AST, subprocess +
+  RLIMIT); documents are stored as `chunk:*` portions.
+
 ## Architecture (three layers)
 
 | Layer | Component | Role |
