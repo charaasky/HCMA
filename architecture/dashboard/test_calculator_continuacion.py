@@ -47,6 +47,8 @@ def test_continuacion_deteccion():
     check("'menos 25?' -> ('-', 25.0)", LG._continuacion_calculo("menos 25?") == ("-", 25.0))
     check("'+ 3' -> ('+', 3.0)", LG._continuacion_calculo("+ 3") == ("+", 3.0))
     check("'por 2' -> ('*', 2.0)", LG._continuacion_calculo("por 2") == ("*", 2.0))
+    check("'sumale cinco' -> ('+', 5.0)", LG._continuacion_calculo("sumale cinco") == ("+", 5.0))
+    check("'restale tres' -> ('-', 3.0)", LG._continuacion_calculo("restale tres") == ("-", 3.0))
     check("'20 mas 7' NO es continuación", LG._continuacion_calculo("20 mas 7") is None)
     check("'menos mal' NO es continuación", LG._continuacion_calculo("menos mal") is None)
 
@@ -68,6 +70,11 @@ def test_continuidad_end_to_end():
         r2 = LG.resolver_calculo("menos 25?", "test-model", usuario="mauro", alcance="privado")
         check("turno 2: resultado = 2 (27 - 25)", r2.get("ok") and "resultado = 2" in r2["texto"], r2.get("texto"))
         check("turno 2 NO llamó al descomponedor", len(llamado) == 0, str(llamado))
+
+        r3 = LG.resolver_calculo("sumale cinco", "test-model", usuario="mauro", alcance="privado")
+        check("turno 3: resultado = 7 (2 + 5, verbo clítico 'sumale')",
+              r3.get("ok") and "resultado = 7" in r3["texto"], r3.get("texto"))
+        check("turno 3 NO llamó al descomponedor", len(llamado) == 0, str(llamado))
     finally:
         LG._decompose_calculo = original_decomp
         LG._write_monitor = original_write
