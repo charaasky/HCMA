@@ -1653,7 +1653,9 @@ class Handler(BaseHTTPRequestHandler):
             # (hallazgo 18) los fallos de TOTP también cuentan para el bloqueo, y el éxito se
             # registra SOLO tras la autenticación completa (2FA incluida).
             if not auth.verify_totp_once(username, u["totp_secret"], code):
-                auth.record_attempt(username, ip, success=False, event="totp_invalido")
+                off = auth.totp_offset(u["totp_secret"], code)
+                ev = "totp_invalido" + (f":offset={off:+d}" if off is not None else ":sin_match")
+                auth.record_attempt(username, ip, success=False, event=ev)
                 return self._send(401, {"ok": False, "error": "código 2FA inválido", "need_code": True})
             auth.record_attempt(username, ip, success=True, event="login")
             auth.touch_login(username)
@@ -1666,7 +1668,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": False, "need_setup": True, "secret": secret,
                                     "otpauth_url": auth.totp_uri(secret, username)})
         if not auth.verify_totp(secret, code):
-            auth.record_attempt(username, ip, success=False, event="totp_invalido")
+            off = auth.totp_offset(secret, code)
+            ev = "totp_invalido" + (f":offset={off:+d}" if off is not None else ":sin_match")
+            auth.record_attempt(username, ip, success=False, event=ev)
             return self._send(401, {"ok": False, "error": "código 2FA inválido", "need_setup": True})
         auth.enable_totp(username, secret)
         auth.record_attempt(username, ip, success=True, event="login")

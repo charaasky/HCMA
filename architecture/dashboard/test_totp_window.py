@@ -37,6 +37,17 @@ def test_ventana():
     check("window=1 rechaza now+2", not auth.verify_totp(secret, auth._totp(secret, now + 2), window=1))
 
 
+def test_offset_diagnostico():
+    secret = auth.new_totp_secret()
+    now = int(time.time()) // 30
+    check("totp_offset(now+3) == +3", auth.totp_offset(secret, auth._totp(secret, now + 3)) == 3)
+    check("totp_offset(now-4) == -4", auth.totp_offset(secret, auth._totp(secret, now - 4)) == -4)
+    check("totp_offset(código inválido) == None", auth.totp_offset(secret, "000000", max_window=2) is None)
+    # ventana por defecto ampliada: acepta now±5
+    check("verify_totp (default) acepta now+5", auth.verify_totp(secret, auth._totp(secret, now + 5)))
+    check("verify_totp (default) acepta now-5", auth.verify_totp(secret, auth._totp(secret, now - 5)))
+
+
 def test_antireuso():
     auth.AUTH_DB = os.path.join(tempfile.mkdtemp(), "auth.db")
     auth.init()
@@ -57,6 +68,7 @@ def test_antireuso():
 
 if __name__ == "__main__":
     test_ventana()
+    test_offset_diagnostico()
     test_antireuso()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

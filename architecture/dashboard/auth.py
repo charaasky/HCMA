@@ -125,8 +125,10 @@ def _verify_password(password, salt, stored_hash):
 
 # ── TOTP (RFC 6238) ───────────────────────────────────────────────────────────
 # Margen de pasos para tolerar deriva de reloj del AUTENTICADOR (el server está con NTP).
-# 1 = ±30 s (RFC mínimo); 2 = ±60 s (default, tolera deriva de hasta un paso extra).
-TOTP_WINDOW = int(os.environ.get("HCMA_TOTP_WINDOW", "2"))
+# 1 = ±30 s (RFC mínimo); 5 = ±150 s (default: red de seguridad para autenticadores con RTC que
+# deriva). El anti-reuso (last_totp_counter) sigue impidiendo reutilizar un código. Ajustable con
+# HCMA_TOTP_WINDOW; bajar a 2 una vez que el autenticador esté sincronizado.
+TOTP_WINDOW = int(os.environ.get("HCMA_TOTP_WINDOW", "5"))
 
 
 def _totp(secret_b32, counter):
@@ -157,6 +159,21 @@ def verify_totp(secret, code, window=TOTP_WINDOW):
         if hmac.compare_digest(_totp(secret, now + i), code):
             return True
     return False
+
+
+def totp_offset(secret, code, max_window=12):
+    """Diagnóstico: devuelve el offset en PASOS (now+i) donde calza el código, o None.
+
+    Sirve para medir la deriva real del autenticador cuando falla el login: se escanea un rango
+    más amplio (±12 pasos = ±6 min) y se reporta el offset para ver cuánto está desincronizado."""
+    code = str(code or "").strip()
+    if not secret or len(code) != 6 or not code.isdigit():
+        return None
+    now = int(time.time()) // 30
+    for i in range(-max_window, max_window + 1):
+        if hmac.compare_digest(_totp(secret, now + i), code):
+            return i
+    return None
 
 
 def verify_totp_once(username, secret, code, window=TOTP_WINDOW):
