@@ -135,6 +135,20 @@ def _quitar_acentos(s):
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
+def stem_token(tok):
+    """Stem liviano ES/EN de género/plural: 'perras'/'perros'/'perra'/'perro' -> 'perr'.
+
+    FUNCIÓN ÚNICA compartida por la generación de candidatos (FTS) y el gate de recall
+    (hcma_recall): si difieren, el gate acepta cosas que el FTS nunca le entrega (bug
+    perra/perro). Solo poda si queda un tronco de >= 3 letras. El tronco es siempre un PREFIJO
+    del token, por eso una consulta FTS de prefijo `"<tronco>"*` cubre todo lo que el gate acepta."""
+    if len(tok) > 3 and tok.endswith("s"):
+        tok = tok[:-1]
+    if len(tok) > 3 and tok.endswith(("a", "o")):
+        tok = tok[:-1]
+    return tok
+
+
 # ── Alcance privado / público (tilde "información pública" del chat) ─────────────────────────
 # Un hecho PRIVADO vive bajo `u:<dueño>:<key>`; el prefijo lo pone el MONITOR con el usuario de la
 # sesión autenticada (nunca el LLM). Un hecho PÚBLICO no lleva prefijo. El dueño va EN LA KEY (no
@@ -1857,9 +1871,16 @@ class HCMAMemoriaSQLite:
 
     # ── búsqueda (índice FTS5) ────────────────────────────────────────────────
     def _fts_query(self, query):
+        """Candidatos FTS: cada término por su TRONCO como prefijo (`"perr"*` matchea perra,
+        perro, perras…). Invariante: candidatos ⊇ lo que acepta el gate (mismo stem_token)."""
         terms = [t for t in re.findall(r"[a-z0-9]+", _quitar_acentos(query).lower())
                  if t not in _STOP]
-        return " OR ".join(f'"{t}"' for t in terms) if terms else ""
+        partes = []
+        for t in terms:
+            for x in (f'"{t}"', f'"{stem_token(t)}"*'):
+                if x not in partes:
+                    partes.append(x)
+        return " OR ".join(partes)
 
     def buscar(self, query, top_k=5, min_score=None, usuario=None):
         """FTS sobre hechos vigentes. Alcance: público + privados de `usuario` (sin usuario => solo
