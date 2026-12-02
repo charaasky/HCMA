@@ -300,6 +300,32 @@ class MonitorFachada:
         return {"ok": True, "version": version, "key": key,
                 "detalle": "respuesta cacheada (unverified, no promovible)"}
 
+    def _op_escribir_forecast(self, op, session_id=None):
+        """HUMANO (dashboard): persiste una SEÑAL advisory de forecast (drift) como OBSERVED.
+
+        Invariantes: clave `forecast:*`, fuente 'forecast:<metodo>', verified=0/authority=0
+        (NUNCA promovible: lo blinda el trigger DB facts_forecast_claimed_*), meta.tipo='forecast'.
+        Es una PREDICCIÓN, no un hecho: no decide nada; la consume un detector/humano."""
+        key = op.get("key")
+        value = op.get("value")
+        metodo = op.get("metodo") or "ewma"
+        ts = op.get("ts") or ""
+        if not isinstance(key, str) or not key.startswith("forecast:"):
+            raise OpError("escribir_forecast requiere key con prefijo forecast:")
+        if value is None:
+            raise OpError("escribir_forecast requiere value")
+        if not isinstance(metodo, str) or not metodo:
+            metodo = "ewma"
+        fuente = "forecast:" + metodo.replace(" ", "_")
+        meta = {"tipo": "forecast", "metodo": metodo, "ts": ts}
+        try:
+            version = self.memoria.write(key, value, unit="", fuente=fuente, verified=False,
+                                         meta=meta, session_id=session_id or "humano")
+        except Exception as e:
+            return {"ok": False, "detalle": f"write rechazado: {e}"}
+        return {"ok": True, "version": version, "key": key, "tier": "observed",
+                "detalle": "señal de forecast persistida (observed, no promovible)"}
+
     def _op_escribir_chunk(self, op, session_id=None):
         """HUMANO (ingesta de documento largo): persiste un CHUNK del córtex (libro mapeado).
 

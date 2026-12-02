@@ -1125,6 +1125,28 @@ def _escribir_hecho_via_monitor(key, value, unit=""):
                                       "value": value, "unit": unit})
 
 
+_ULTIMO_FORECAST = {}  # metrica -> value (último signal escrito, para no versionar en cada poll)
+
+
+def _persistir_forecast(signal):
+    """Persiste la señal de forecast como observed SOLO si cambió (evita versionar cada poll).
+
+    La clave es `forecast:drift:<metrica>`; el monitor la escribe con fuente 'forecast:<metodo>',
+    verified=0/authority=0 (no promovible por el trigger DB)."""
+    metrica = signal["metrica"]
+    value = {"actual": signal["ultimo_valor"], "forecast": signal["forecast"],
+             "drift": signal["drift"], "metodo": signal["metodo"]}
+    if _ULTIMO_FORECAST.get(metrica) == value:
+        return {"ok": True, "version": None, "detalle": "sin cambios (no re-versiona)"}
+    r = _incidente_op_via_monitor({"tipo": "escribir_forecast",
+                                   "key": "forecast:drift:" + metrica,
+                                   "value": value, "metodo": signal["metodo"],
+                                   "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+    if r.get("ok"):
+        _ULTIMO_FORECAST[metrica] = value
+    return r
+
+
 CHUNK_THRESHOLD = 4000  # if text exceeds this, it is stored mapped in chunks (book)
 
 
@@ -1998,6 +2020,17 @@ class Handler(BaseHTTPRequestHandler):
                 "timeline": tel.timeline(),
                 "sistema": _sistema(),
                 "errores": observabilidad.leer_errores(ERROR_LEDGER)}))
+        if path == "/api/forecast":
+            # Señal ADVISORY de drift sobre la telemetría de detección (evasion/contaminacion).
+            # Se calcula con el baseline EWMA y se persiste como observed (no promovible) si cambió.
+            import forecast as FC
+            signal = FC.forecast_signal(TELEMETRY_DB, metrica="conteo",
+                                        call_types=("evasion", "contaminacion"),
+                                        granularidad="hora", metodo="ewma")
+            if signal is None:
+                return self._send(200, {"ok": True, "signal": None, "nota": "serie muy corta"})
+            persistido = _persistir_forecast(signal)
+            return self._send(200, {"ok": True, "signal": signal, "persistido": persistido})
         if path == "/api/models":
             return self._send(200, {"models": tel.per_model(), "types": tel.per_type()})
         if path == "/api/latency":
