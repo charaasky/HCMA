@@ -35,9 +35,11 @@ def check(nombre, cond, detalle=""):
 
 
 def test_parece_calculo():
-    for q in ("3 + 4 = 7", "menos 25?", "2+2", "20 mas 7", "cuanto es 20 mas siete"):
+    for q in ("3 + 4 = 7", "menos 25?", "2+2", "20 mas 7", "cuanto es 20 mas siete",
+              "y eso sumado a veintiuno menos dos?", "veintiuno menos dos"):
         check(f"detecta cálculo: {q!r}", LG._parece_calculo(q))
-    for q in ("hola mundo", "T-800", "como era mi perra", "mi cumpleaños es el 25"):
+    for q in ("hola mundo", "T-800", "como era mi perra", "mi cumpleaños es el 25",
+              "menos mal", "todos menos el rojo"):
         check(f"NO es cálculo: {q!r}", not LG._parece_calculo(q))
 
 
@@ -99,11 +101,42 @@ def test_buscar_filtra_internos():
     m.close()
 
 
+def test_anafora():
+    r = LG._resolver_anafora("y eso sumado a veintiuno menos dos?", -2.0)
+    check("anáfora: 'eso' -> valor previo", r == "y -2 sumado a veintiuno menos dos?", r)
+
+    LG._ULTIMO_CALCULO.clear()
+    LG._ULTIMO_CALCULO["mauro"] = {"value": -2.0, "name": "resultado"}
+    original_decomp = LG._decompose_calculo
+    original_write = LG._write_monitor
+    captured = {}
+
+    def fake_decomp(q, m):
+        captured["q"] = q
+        return {"es_calculo": True, "inputs": {},
+                "formulas": [{"name": "resultado", "expr": "-2 + 21 - 2", "unit": ""}]}
+
+    LG._decompose_calculo = fake_decomp
+    LG._write_monitor = lambda op: {"ok": True, "version": 1}
+    try:
+        r = LG.resolver_calculo("y eso sumado a veintiuno menos dos?", "test-model",
+                                usuario="mauro", alcance="privado")
+        check("anáfora end-to-end: resultado = 17",
+              r.get("ok") and "resultado = 17" in r["texto"], r.get("texto"))
+        check("descomponedor recibió la sustitución",
+              captured.get("q") == "y -2 sumado a veintiuno menos dos?", captured.get("q"))
+    finally:
+        LG._decompose_calculo = original_decomp
+        LG._write_monitor = original_write
+        LG._ULTIMO_CALCULO.clear()
+
+
 if __name__ == "__main__":
     test_parece_calculo()
     test_continuacion_deteccion()
     test_continuidad_end_to_end()
     test_continuidad_sin_contexto()
     test_buscar_filtra_internos()
+    test_anafora()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
