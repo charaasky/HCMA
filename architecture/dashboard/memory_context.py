@@ -189,6 +189,24 @@ def _raw_words(text):
     return sorted(slug_canon.palabras(text))
 
 
+def _candidate_surfaces(query, max_words=4):
+    """Surfaces candidatas (slugs) para el hop 1 de alias: palabras sueltas + n-gramas contiguos
+    (1..max_words). Cubre aliases multi-palabra ('san martin' -> 'san_martin'), no solo palabras.
+
+    El slug usa sqlite_memory._norm_slug (la MISMA normalización que crear_alias), no
+    slug_canon.slug (que difiere en acentos/no-latino)."""
+    import slug_canon
+    from sqlite_memory import _norm_slug
+    toks = slug_canon.canon(query).split()
+    out = []
+    for i in range(len(toks)):
+        for j in range(i + 1, min(i + max_words, len(toks)) + 1):
+            s = _norm_slug(" ".join(toks[i:j]))
+            if s:
+                out.append(s)
+    return out
+
+
 def resolve_alias(query, decision=None, k=8, usuario=None):
     """ENTITY resolution via alias edges (hop 1) + closed-world block (hop 2).
 
@@ -213,7 +231,8 @@ def resolve_alias(query, decision=None, k=8, usuario=None):
             "HIT_CONTEXTUAL", "NO_HIT", "HIT_CLAIMED"):
         return None
     q_words = sorted(set(_raw_words(query)))
-    if not q_words:
+    surfaces = _candidate_surfaces(query)
+    if not surfaces:
         return None
     try:
         from sqlite_memory import HCMAMemoriaSQLite
@@ -222,7 +241,7 @@ def resolve_alias(query, decision=None, k=8, usuario=None):
         return None
     try:
         found = []  # (surface, target, tier)
-        for s in q_words:
+        for s in surfaces:
             t = m.alias_target(s, usuario=usuario)
             if t is not None:
                 found.append((s, t[0], t[1]))
