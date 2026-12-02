@@ -49,7 +49,19 @@ const AUTH_ERROR_MESSAGES = new Set([
   'no podés eliminar tu propio usuario', 'no se puede eliminar el último admin activo',
   'op de usuario desconocida'
 ]);
-const displayAuthError = error => error ? (AUTH_ERROR_MESSAGES.has(error) ? t(error) : error) : t('error');
+// English server messages map to the existing locale keys; older servers remain supported.
+const AUTH_ERROR_ALIASES = {
+  'Account locked for one day after too many attempts.':'cuenta bloqueada por intentos excesivos (1 día).',
+  'Invalid credentials':'credenciales inválidas', 'IP address not authorized':'IP no autorizada',
+  'Invalid 2FA code':'código 2FA inválido', 'Not authenticated':'no autenticado',
+  'User disabled':'usuario deshabilitado', 'Admin role required':'requiere rol admin',
+  'Viewer role: read-only access':'rol visor: solo lectura', 'Unknown user operation':'op de usuario desconocida'
+};
+const displayAuthError = error => {
+  if (!error) return t('error');
+  const key = AUTH_ERROR_ALIASES[error] || error;
+  return AUTH_ERROR_MESSAGES.has(key) ? t(key) : error;
+};
 function langOptions(){
   return LANGS.map(l=>`<option value="${l.code}" ${l.code===LANG?'selected':''}>${esc(l.name)}</option>`).join('');
 }

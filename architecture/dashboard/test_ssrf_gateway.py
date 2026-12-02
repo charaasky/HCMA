@@ -89,7 +89,7 @@ try:
         G._PinnedHTTPSConnection("rebind.example", 443, timeout=3).connect()
         check("la conexión a la IP privada es rechazada", False, "conectó")
     except OSError as e:
-        check("la conexión a la IP privada es rechazada", "no permitido" in str(e), e)
+        check("la conexión a la IP privada es rechazada", "not allowed" in str(e), e)
 finally:
     socket.getaddrinfo = real
 

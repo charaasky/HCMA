@@ -193,10 +193,10 @@ def register_spec_sellada(m, did, especificacion):
         return skill_lib.register_spec(m, did, especificacion.spec, source="ingeniero")
 
     # llm_runtime / humano_simulado: NEVER promote to canonical. The real did is derived by
-    # inscribir_candidata from the spec name (the caller does NOT choose the authoritative id).
+    # register_candidate from the spec name (the caller does NOT choose the authoritative id).
     import generate_domain_candidate as GDC
     try:
-        did_real, version = GDC.inscribir_candidata(m, especificacion.spec)
+        did_real, version = GDC.register_candidate(m, especificacion.spec)
     except ValueError as e:
         raise InvalidProvenanceError(f"candidata rechazada por validación: {e}")
     return version

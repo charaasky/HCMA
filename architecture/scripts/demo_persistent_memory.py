@@ -17,7 +17,7 @@ os.environ["ARQ_DEMO"] = "1"
 os.environ["ARQ_WEB"] = "0"
 os.environ["ARQ_DETERMINISTA"] = "1"
 
-from prototype import orquestar, DOMAINS
+from prototype import orchestrate, DOMAINS
 from sqlite_memory import HCMAMemorySQLite
 
 db = os.path.join(tempfile.mkdtemp(), "hcma_motor.db")
@@ -26,7 +26,7 @@ os.environ["ARQ_MEMORIA_DB"] = db
 print("=" * 68)
 print("PASO 1 — orquestar motor eléctrico (memoria → SQLite)")
 print("=" * 68)
-hcma = orquestar(
+hcma = orchestrate(
     "Dimensionar un motor eléctrico: calcular potencia y corriente a partir de par y velocidad.",
     {"motor_electrico": DOMAINS["motor_electrico"]})
 hcma.close()

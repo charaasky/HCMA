@@ -63,18 +63,18 @@ def context_block(facts):
     if not facts:
         return ""
     lines = [
-        "Estos son hechos VERIFICADOS que el usuario ya te contó y están guardados en su memoria "
-        "HCMA (son datos del propio usuario, no información privada de terceros). Usalos para "
-        "responder de forma directa.",
-        "Reglas anti-alucinación: (1) usá los términos EXACTOS de los hechos (nombres, apodos, "
-        "valores) — NO los corrijas, traduzcas ni les cambies la ortografía; (2) NO agregues "
-        "datos personales que no figuren en esta lista; (3) si la consulta pide algo que no está "
-        "acá, decí que no lo sabés en vez de inventarlo.",
+        "These are VERIFIED facts the user already shared and stored in their HCMA memory. "
+        "They are the user's own data, not private information about third parties. "
+        "Use them to answer directly.",
+        "Anti-hallucination rules: (1) use the EXACT terms in the facts, including names, "
+        "nicknames and values; do not correct, translate or change their spelling; (2) do not add "
+        "personal information absent from this list; (3) if the request asks for something not "
+        "listed here, say you do not know rather than inventing it.",
         "",
-        "Hechos vigentes (con procedencia):",
+        "Current facts (with provenance):",
     ]
     for f in facts:
-        lines.append("- %s = %s [fuente: %s]" % (f["key"], _val(f.get("value")),
+        lines.append("- %s = %s [source: %s]" % (f["key"], _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
@@ -87,14 +87,14 @@ def claimed_block(facts):
     if not facts:
         return ""
     lines = [
-        "El usuario te contó los siguientes hechos pero TODAVÍA NO están verificados en la "
-        "memoria HCMA (son 'claims' pendientes de validación humana, no datos canónicos). "
-        "Podés usarlos como contexto con la salvedad de que no están verificados.",
+        "The user shared the following facts, but they are NOT YET verified in HCMA memory. "
+        "They are claims pending human validation, not canonical data. You may use them as "
+        "context while making their unverified status clear.",
         "",
-        "Claims del usuario (sin verificar):",
+        "User claims (unverified):",
     ]
     for f in facts:
-        lines.append("- %s = %s [fuente: %s]" % (f["key"], _val(f.get("value")),
+        lines.append("- %s = %s [source: %s]" % (f["key"], _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
@@ -106,12 +106,11 @@ def no_memory_block():
     the assistant itself such as "what model are you") it lets the LLM answer normally, without
     guessing the user's personal data, and mark its response as unverified general knowledge."""
     return (
-        "No hay hechos personales del usuario en la memoria para esta consulta. "
-        "Si la consulta es sobre datos personales del usuario (su familia, mascotas, etc.), "
-        "respondé que no lo sabés y NO adivines ni menciones otros datos personales de la "
-        "conversación. Si es una pregunta general o sobre vos mismo (qué modelo sos, qué podés "
-        "hacer), respondé normalmente y aclarale al final que es conocimiento general no "
-        "verificado contra la memoria HCMA del usuario."
+        "There are no personal facts about the user in memory for this request. If the request "
+        "concerns the user's personal information, such as family or pets, say you do not know; "
+        "do not guess or mention other personal information from the conversation. For a general "
+        "question or a question about yourself, answer normally and clarify at the end that the "
+        "answer is general knowledge not verified against the user's HCMA memory."
     )
 
 
@@ -158,9 +157,9 @@ def render_held(facts):
     states; collapsing them into no_memory_block fabricates the denial."""
     parts = [f"{f['key']} = {_val(f.get('value'))}" for f in facts]
     sources = sorted({f.get("fuente") for f in facts if f.get("fuente")})
-    base = "En tu memoria HCMA tengo (no lo envío al modelo por privacidad): " + "; ".join(parts)
+    base = "Your HCMA memory contains (not sent to the model for privacy): " + "; ".join(parts)
     if sources:
-        base += " [fuente: " + ", ".join(sources) + "]"
+        base += " [source: " + ", ".join(sources) + "]"
     return base
 
 
@@ -216,7 +215,7 @@ def resolve_alias(query, decision=None, k=8):
         if len(targets) > 1:
             return None
         surface, target, _tier = found[0]
-        facts = m.facts_entidad(target)
+        facts = m.entity_facts(target)
         # The literal ORDERS, it does not decide: literal hit first, then the rest by key.
         q_set = set(q_words)
         hits = [f for f in facts if f.get("prop") in q_set]
@@ -247,16 +246,16 @@ def entity_block(res, facts=None):
     surface = res.get("surface")
     complete = bool(res.get("complete"))
     facts = facts if facts is not None else (res.get("facts") or [])
-    lines = ["[MEMORIA verified · entidad=%s (alias: %s) · completo=%s]"
+    lines = ["[VERIFIED MEMORY · entity=%s (alias: %s) · complete=%s]"
              % (entidad, surface, "true" if complete else "false")]
     for f in facts:
         lines.append("%s = %s" % (f["key"], _val(f.get("value"))))
     if complete:
-        lines.append("[FIN · Son TODOS los hechos de esta entidad. Si lo pedido no está en esta "
-                     "lista, decí que no está registrado y citá la clave que usaste.]")
+        lines.append("[END · These are ALL facts for this entity. If the requested item is absent, "
+                     "say it is not registered and cite the key used.]")
     else:
-        lines.append("[FIN · Hechos de esta entidad (TRUNCADO: hay más). Citá la clave que usaste; "
-                     "si lo pedido no está acá, aclaralo en vez de inventarlo.]")
+        lines.append("[END · Facts for this entity (TRUNCATED: more exist). Cite the key used; "
+                     "if the requested item is absent, say so rather than inventing it.]")
     return "\n".join(lines)
 
 
@@ -273,7 +272,7 @@ def validate_used_key(used_key, res):
     return used_key in keys
 
 
-def superficie_alias_legacy(facts):
+def legacy_alias_surface(facts):
     """P1.1 Fable: among the retrieved facts, returns the bare KEY (without ':') whose value looks like
     a legacy alias ('apodo/alias/sobrenombre of E') and that did NOT resolve via an edge. If none,
     None. Used to make the alias miss NOISY (not silent)."""
@@ -325,8 +324,8 @@ def skill_block(skill_id, level):
         if f is None:
             return None
         desc = _val(f.get("value"))
-        return ("El agente va a usar el skill '%s' (seleccionado por %s). Su contrato:\n%s\n"
-                "Resolvé usando esta spec; no inventes una fórmula distinta."
+        return ("The agent will use skill '%s' (selected by %s). Its contract:\n%s\n"
+                "Solve using this specification; do not invent a different formula."
                 % (skill_id, level, desc))
     finally:
         m.close()

@@ -1,25 +1,24 @@
-# hcma-monitor.service — Proceso monitor daemon (UID hcma-monitor, dueño del estado).
+# hcma-monitor.service — monitor daemon (UID hcma-monitor owns the state).
 #
-# Fase 2 (extraer el monitor a proceso separado). FAIL-CLOSED (dictamen Fable,
-# fable_failclosed_monitor_fable.md): el monitor crea su PROPIO socket en runtime (no hay
-# socket-activation). Si el monitor muere, el kernel cierra el listener y NO hay nada que lo
-# reviva. El agente se ata con BindsTo= (muerte inesperada del monitor => el agente se detiene).
+# Fail closed: the separate monitor process creates its own socket at runtime without socket
+# activation. If it dies, the kernel closes the listener and nothing automatically revives it.
+# Agents use BindsTo= and stop on unexpected monitor death.
 #
-# Sin triggers (socket/path/timer/D-Bus), sin Restart (default no). El humano decide el reinicio.
+# No socket, path, timer, or D-Bus triggers; no automatic restart. A human decides when to restart.
 
 [Unit]
-Description=HCMA monitor (proceso separado dueño del estado, fail-closed)
+Description=HCMA monitor (separate state-owning process, fail-closed)
 
 [Service]
 Type=simple
 User=hcma-monitor
 Group=hcma-monitor
-# Necesario para que el monitor pueda chown el socket de gobernanza al grupo hcma-audit
-# (sin esto, el socket queda 0600 y el dashboard no puede conectar).
+# Allows the monitor to assign the governance socket to hcma-audit; otherwise its mode remains
+# 0600 and the dashboard cannot connect.
 SupplementaryGroups=hcma-audit hcma-vsock
 
-# Entrypoint del monitor daemon (verifica checkpoint, carga store+nonces+epoca, crea su socket
-# y atiende el IPC). El socket vive en /run/hcma-monitor.sock SOLO mientras el proceso corre.
+# Monitor entry point: verify the checkpoint, load the store, nonces and epoch, create the
+# socket, and serve IPC. The socket exists only while the process runs.
 ExecStart=/usr/bin/python3 /var/lib/hcma-monitor/lib/hcma_monitor_daemon.py
 
 Environment=PYTHONPATH=/var/lib/hcma-monitor/lib
@@ -27,17 +26,17 @@ Environment=HCMA_NONCE_LOG=/var/lib/hcma-monitor/nonces.log
 Environment=HCMA_EPOCA_FILE=/var/lib/hcma-monitor/epoca
 Environment=HCMA_MONITOR_SOCK=/run/hcma/monitor.sock
 
-# Directorio /run/hcma (0711) propiedad del monitor, para que cree su socket ahí y sea transitable
-# por hcma-audit (dashboard). systemd lo crea con el UID correcto y lo limpia al parar el servicio.
+# systemd creates /run/hcma with the monitor UID and mode 0711, allowing hcma-audit to traverse
+# it to reach the socket, and removes it when the service stops.
 RuntimeDirectory=hcma
 RuntimeDirectoryMode=0711
 
-# Límites de recursos (anti-DoS sobre el monitor).
+# Resource limits protect the monitor against denial of service.
 MemoryMax=256M
 TasksMax=32
 NoNewPrivileges=yes
 
-# FAIL-CLOSED: nunca auto-reiniciar. Un crash deja el sistema inactivo; lo levanta el humano.
+# Fail closed: never restart automatically. A crash leaves the system down until a human starts it.
 Restart=no
 
 [Install]

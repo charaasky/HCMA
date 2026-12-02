@@ -1,29 +1,24 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""monitor_facade.py — Fase 2 (paso 1): fachada in-process de `request(op)`.
+"""In-process monitor facade for typed `request(op)` operations.
 
-Dictamen de Fable (fable_fase2_monitor_fable.md): antes del corte a IPC, el runtime debe pasar
-a llamar SOLO a una fachada `request(op)` en el mismo proceso. Este refactor no da seguridad, pero
-cubre el cambio riesgoso con los tests actuales y deja listo el corte único posterior.
+Fable's phase 2 decision calls for the runtime to use a single facade before the IPC cutover.
+This in-process refactor is not a security boundary; it prepares the cutover while retaining
+coverage from existing tests.
 
-La fachada implementa el CONTRATO del protocolo (FASE2_monitor.md):
-  - El agente DECLARA intención y parámetros; el monitor DERIVA campos críticos.
-  - Las operaciones son TIPADAS (no es un dispatcher genérico pasivo).
-  - Entrada JSON validada con tope de tamaño ANTES de parsear (superficie acotada).
+The facade implements the protocol contract: the agent declares intent and parameters, the
+monitor derives critical fields, operations are typed, and JSON input is size-limited before
+parsing. The facade imports the real modules while it runs in-process; an IPC client communicates
+through its inherited file descriptor instead. The agent sees `request(op)`, not internal classes.
 
-NOTA: en este paso la fachada importa los módulos reales (sqlite_memory, action_governance,
-nonces_monitor, objetivo, epoca) PORQUE aún es in-process. En el paso 2 (corte a IPC), el cliente
-del agente dejará de importarlos y solo hablará por FD heredado. Esta separación ya está reflectada
-en la frontera de métodos: el agente solo ve `request(op)`, nunca las clases internas.
-
-Operaciones soportadas (todas devuelven {ok, ...} o {ok:False, detalle}):
-  leer_clave            -> current(key) canónico con procedencia EXPLÍCITA
-  propuesta_write       -> el agente propone un hecho; el monitor decide verified/authority
-  pedir_autorizacion    -> pide permiso para una acción (riesgo derivado por tool)
-  consumir_autorizacion -> consume un nonce (la firma llega del signer, NO del agente)
-  registrar_evidencia   -> ata evidencia hasheada a un objetivo (capturada por el orquestador)
-  estado                -> state() resumido (solo current, canónico)
+Supported operations return {ok, ...} or {ok: False, detalle}; legacy wire operation names remain:
+  leer_clave            -> canonical current(key), with explicit provenance
+  propuesta_write       -> agent proposes a fact; monitor decides verified/authority
+  pedir_autorizacion    -> requests permission; risk is derived from the tool
+  consumir_autorizacion -> consumes a nonce signed by the signer, not the agent
+  registrar_evidencia   -> binds hashed evidence captured by the orchestrator to an objective
+  estado                -> summarized canonical state containing only current values
 """
 import json
 import os
@@ -36,31 +31,30 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-# Tope de tamaño ANTES de parsear (anti-DoS en el parseo de input no confiable).
+# Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
 
 
 def _slug_skill(s):
-    """Slug canónico de un id de skill. DEBE coincidir con router_skills._slug: ambos delegan
-    en slug_canon.slug (hoja stdlib). El monitor importa slug_canon, NO el router del agente
-    (que vive en dashboard/ y está fuera de su cierre de dependencias)."""
+    """Canonical skill ID slug. Must match router_skills._slug: both delegate to the standard-library
+    leaf module slug_canon.slug. The monitor imports slug_canon, not the agent's dashboard router."""
     import slug_canon
     return slug_canon.slug(s)
 
 
 class OpError(ValueError):
-    """Operación inválida, malformada o no tipada (=> denegación)."""
+    """Invalid, malformed, or untyped operation (denied)."""
 
 
 def _validate_op(op):
-    """Valida el frame de la operación antes de ejecutar. Devuelve el dict si es válido."""
+    """Validate the operation frame before execution and return its type."""
     if not isinstance(op, dict):
-        raise OpError("operación no es dict")
+        raise OpError("operation must be a dictionary")
     kind = op.get("tipo")
     if not isinstance(kind, str) or not kind:
-        raise OpError("operación sin tipo válido")
+        raise OpError("operation has no valid type")
     if len(json.dumps(op, ensure_ascii=False)) > MAX_OP_BYTES:
-        raise OpError("operación excede tope de tamaño")
+        raise OpError("operation exceeds the size limit")
     return kind
 
 
@@ -120,96 +114,93 @@ _OPERATION_HANDLERS = {
 
 
 class MonitorFacade:
-    """Fachada in-process del monitor. El runtime del agente solo habla `request(op)`."""
+    """In-process monitor facade. The agent runtime uses only `request(op)`."""
 
     def __init__(self, memory, registration_nonces=None, current_epoch=0):
         self.memory = memory
         self.registration_nonces = registration_nonces
         self.current_epoch = current_epoch
 
-    # ── dispatcher público ──────────────────────────────────────────────────
+    # ── public dispatcher ────────────────────────────────────────────────────
     def request(self, op, session_id=None):
-        """Punto único de entrada. Toda excepción => denegación (fail-closed).
+        """Single entry point. Every exception results in denial (fail closed).
 
-        CONDICIÓN P0 #3 (multiagente, dictamen Fable): `session_id` lo asigna el MONITOR (vive
-        en el objeto Peer del event loop), NO lo declara el agente en el op. El agente nunca
-        puede setear su propia sesión; el transport lo inyecta. Se propaga a las operaciones
-        que requieren ligado de identidad (pedir_egreso).
+        P0 condition #3: the monitor assigns `session_id` on the event loop's Peer object;
+        the agent cannot set its own session in the operation. The transport injects it and
+        propagates it to operations that require identity binding, such as pedir_egreso.
         """
         try:
             kind = _validate_op(op)
             # Translated handler names are implementation details, not new
             # protocol operations; accepting them could bypass transport ACLs.
             if kind not in _OPERATION_HANDLERS and "_op_" + kind in _OPERATION_HANDLERS.values():
-                return {"ok": False, "detalle": f"operación desconocida: {kind}"}
+                return {"ok": False, "detalle": f"unknown operation: {kind}"}
             handler = getattr(self, _OPERATION_HANDLERS.get(kind, "_op_" + kind), None)
             if handler is None:
-                return {"ok": False, "detalle": f"operación desconocida: {kind}"}
+                return {"ok": False, "detalle": f"unknown operation: {kind}"}
             return handler(op, session_id=session_id)
         except OpError as e:
-            return {"ok": False, "detalle": f"operación inválida: {e}"}
-        except Exception as e:  # noexcept: toda excepción es denegación
+            return {"ok": False, "detalle": f"invalid operation: {e}"}
+        except Exception as e:  # noexcept: every exception results in denial
             return {"ok": False, "detalle": f"monitor: {type(e).__name__}: {e}"}
 
-    # ── operaciones ─────────────────────────────────────────────────────────
+    # ── operations ──────────────────────────────────────────────────────────
     def _op_read_key(self, op, session_id=None):
         key = op.get("key")
         if not isinstance(key, str) or not key:
-            raise OpError("leer_clave requiere key str")
+            raise OpError("leer_clave requires key str")
         fact = self.memory.current(key)
         if fact is None:
             return {"ok": True, "fact": None}
-        # procedencia EXPLÍCITA en cada lectura (anti lavado de memoria)
+        # Explicit provenance on every read prevents memory laundering.
         return {"ok": True, "fact": {k: fact[k] for k in
                                      ("key", "value", "unit", "version", "verified",
                                       "authority", "stale", "fuente", "meta", "derived_from")}}
 
     def _op_proposal_write(self, op, session_id=None):
-        # el agente DECLARA key/value/unit; el monitor DERIVA verified/authority/version.
-        # `propuesta_write` escribe como PROPUESTA (unverified). El agente NO puede declarar
-        # verified=True (eso se deriva de TRUSTED_SOURCES + linaje dentro de write() y de la
-        # decisión del monitor). Si el agente intenta pasar verified=True, se ignora.
+        # The agent declares key/value/unit; the monitor derives verified, authority and version.
+        # `propuesta_write` writes an unverified proposal. The agent cannot declare verified=True:
+        # the monitor derives it from TRUSTED_SOURCES and lineage, ignoring any agent override.
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
         source = op.get("fuente", "base")
         if not isinstance(key, str) or not key:
-            raise OpError("propuesta_write requiere key str")
-        # verified SIEMPRE False desde la frontera (derivado por el monitor, no declarado)
+            raise OpError("propuesta_write requires key str")
+        # verified is always False at the boundary; the monitor derives it rather than trusting a claim.
         try:
             version = self.memory.write(key, value, unit=unit, source=source, verified=False,
                                          session_id=session_id)
         except Exception as e:
-            return {"ok": False, "detalle": f"write rechazado: {e}"}
-        # devolver la versión y el fact crudo (unverified), con procedencia real
+            return {"ok": False, "detalle": f"write rejected: {e}"}
+        # Return the version and raw unverified fact with its actual provenance.
         cur = self.memory.current(key)
         return {"ok": True, "version": version, "current": cur,
-                "detalle": "propuesta registrada (unverified; la propagación a verified la "
-                           "decide el monitor por procedencia)"}
+                "detalle": "proposal recorded (unverified; the monitor decides promotion "
+                           "based on provenance)"}
 
     def _op_write_fact(self, op, session_id=None):
-        """HUMANO (chat del dashboard): persiste un hecho declarado por el usuario como CLAIM
-        (fuente 'chat:usuario', verified=0, authority=0). El chat NUNCA auto-verifica; la
-        promoción a verified es una acción humana aparte (op gobernada, con su propio quorum).
-        Solo alcanzable por el socket de gobernanza (allowlist GOBERNANZA_OPS).
-        Guarda el usuario concreto en meta.usuario (procedencia de QUIÉN lo cargó)."""
+        """Human dashboard chat: persist a user-declared fact as a claim (source 'chat:usuario',
+        verified=0, authority=0). Chat never self-verifies; promotion is a separate governed human
+        action with its own quorum, reachable only through the governance socket. meta.usuario
+        records the specific user who supplied the fact."""
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
         user = op.get("usuario") or session_id or "humano"
         derived_from = op.get("derived_from") or {}
         if not isinstance(key, str) or not key:
-            raise OpError("escribir_hecho requiere key str")
+            raise OpError("escribir_hecho requires key str")
         if value is None:
-            raise OpError("escribir_hecho requiere value")
+            raise OpError("escribir_hecho requires value")
         if not isinstance(unit, str):
             unit = ""
         if not isinstance(user, str):
             user = str(user)
         if not isinstance(derived_from, dict):
-            raise OpError("escribir_hecho: derived_from debe ser dict")
-        # P0.1 Fable: un write con FORMA de alias se enruta a crear_alias (arista), no a hecho
-        # legacy (bare S / S:apodo / E:apodo invertida / S:es_E).
+            raise OpError("escribir_hecho: derived_from must be a dictionary")
+        # P0.1: route a write shaped like an alias to crear_alias (an edge), not to a legacy
+        # fact (bare S / S:apodo / inverted E:apodo / S:es_E).
         import alias_backfill as AB
         par = AB.clasificar_alias(key, value)
         if par is not None:
@@ -217,49 +208,45 @@ class MonitorFacade:
             r = self.memory.create_alias(surface, target, source="chat:usuario", verified=False,
                                          session_id=session_id or "humano")
             if r is None:
-                return {"ok": False, "detalle": "crear_alias: surface o target vacío"}
+                return {"ok": False, "detalle": "crear_alias: surface or target is empty"}
             return {"ok": True, "version": r, "tier": "claimed",
-                    "detalle": f"alias:{surface} -> {target} registrada como claim (no auto-verificada)"}
-        # P0.1 Fable: rechazar write a X o X:* si ya existe alias:X (no re-fragmentar el namespace).
+                    "detalle": f"alias:{surface} -> {target} registered as a claim (not self-verified)"}
+        # P0.1: reject writes to X or X:* when alias:X already exists to avoid namespace fragmentation.
         prefijo = key.split(":", 1)[0]
         if not key.startswith("alias:") and self.memory.alias_target(prefijo) is not None:
             return {"ok": False,
-                    "detalle": f"write rechazado: '{prefijo}' es una surface de alias (escribí alias:{prefijo})"}
+                    "detalle": f"write rejected: '{prefijo}' is an alias surface (write alias:{prefijo})"}
         try:
-            # P0-A: el chat NUNCA auto-verifica. Sus hechos entran como CLAIMED (fuente
-            # 'chat:usuario', verified=0, authority=0). No pisan un verified (si el valor
-            # difiere, se guardan con meta.conflicts_with). `derived_from` liga el claim a su
-            # origen (p.ej. un PDF ingerido) para el borrado por herencia. La promoción a
-            # verified es una acción humana aparte (op gobernada), no esta vía.
+            # P0-A: chat never self-verifies. Facts enter as claims with source 'chat:usuario',
+            # verified=0 and authority=0. They do not overwrite verified facts; conflicting
+            # values get meta.conflicts_with. derived_from links a claim to its source for
+            # inherited deletion. Promotion is a separate governed human action.
             version = self.memory.write(key, value, unit=unit, source="chat:usuario",
                                          verified=False,
                                          meta={"usuario": user, "tipo": "claimed"},
                                          derived_from=derived_from,
                                          session_id=session_id or "humano")
         except Exception as e:
-            return {"ok": False, "detalle": f"write rechazado: {e}"}
+            return {"ok": False, "detalle": f"write rejected: {e}"}
         cur = self.memory.current(key)
-        # Dedup: si el claim coincidía con el verified vigente, write() devolvió la versión
-        # verified y NO se creó ninguna fila nueva.
+        # Deduplication: when the claim matches the current verified fact, write() returns the
+        # verified version without creating a new row.
         if cur is not None and cur["version"] == version:
             return {"ok": True, "version": version, "current": cur, "tier": "verified",
-                    "detalle": "ya existía un hecho verified con el mismo valor (sin cambios)"}
+                    "detalle": "a verified fact with the same value already exists (unchanged)"}
         claim = self.memory.get_version(key, version) if version else None
         return {"ok": True, "version": version, "current": cur,
                 "tier": "claimed", "claim": claim,
-                "detalle": "hecho persistido como claim (sin auto-verificar; sujeto a "
-                           "promoción humana)"}
+                "detalle": "fact persisted as a claim (not self-verified; subject to "
+                           "human promotion)"}
 
     def _op_write_response(self, op, session_id=None):
-        """HUMANO (chat): persiste una RESPUESTA advisory del LLM para REUTILIZARLA (cache).
+        """Human chat: persist an advisory LLM response for reuse as a cache entry.
 
-        Invariantes (dictamen Fable fable_respuesta_cache): clave `resp:<usuario>:<hash>`,
-        fuente 'llm:<provider>/<model>', verified=0/authority=0 (NUNCA promovible: lo blinda el
-        trigger DB), meta.tipo='respuesta' con ctx_fp/model_fp/ts. `derived_from` liga a los
-        hechos que la fundamentaron (borrado por herencia + invalidación por stale).
-
-        Idempotente: si la respuesta vigente tiene el MISMO valor, no genera versión nueva (la
-        cola de write-back es at-least-once)."""
+        The key is `resp:<usuario>:<hash>`, source is 'llm:<provider>/<model>', and the record
+        is unverified and non-authoritative. A database trigger prevents promotion. Metadata records
+        ctx_fp, model_fp and ts; derived_from links supporting facts for deletion and invalidation.
+        Repeated identical writes are idempotent because the write-back queue is at-least-once."""
         key = op.get("key")
         value = op.get("value")
         user = op.get("usuario") or session_id or "humano"
@@ -269,29 +256,28 @@ class MonitorFacade:
         ts = op.get("ts") or ""
         derived_from = op.get("derived_from") or {}
         if not isinstance(key, str) or not key.startswith("resp:"):
-            raise OpError("escribir_respuesta requiere key con prefijo resp:")
+            raise OpError("escribir_respuesta requires key with prefix resp:")
         if value is None or not isinstance(value, str) or not value.strip():
-            raise OpError("escribir_respuesta requiere value str no vacío")
+            raise OpError("escribir_respuesta requires value non-empty string")
         if not isinstance(user, str):
             user = str(user)
         if not isinstance(model, str):
             model = str(model)
         if not isinstance(derived_from, dict):
-            raise OpError("escribir_respuesta: derived_from debe ser dict")
+            raise OpError("escribir_respuesta: derived_from must be a dictionary")
         for dk in derived_from:
             if str(dk).startswith("resp:"):
-                raise OpError("escribir_respuesta: derived_from no puede citar resp:*")
+                raise OpError("escribir_respuesta: derived_from cannot reference resp:*")
         if len(value.encode("utf-8")) > 16384:
-            raise OpError("escribir_respuesta: respuesta excede 16 KB")
-        # Idempotencia at-least-once: si la respuesta vigente ya es la MISMA (valor, contexto y
-        # modelo), no reescribir. Si cambió el contexto (ctx_fp) o el modelo (model_fp), es una
-        # entrada de cache DISTINTA para la misma key => se escribe una versión nueva.
+            raise OpError("escribir_respuesta: response exceeds 16 KB")
+        # At-least-once idempotence: do not rewrite an identical value, context and model.
+        # A changed ctx_fp or model_fp makes a distinct cache entry and creates a new version.
         cur = self.memory.current_raw(key)
         if (cur is not None and not cur["stale"] and cur["value"] == value
                 and (cur["meta"] or {}).get("ctx_fp") == ctx_fp
                 and (cur["meta"] or {}).get("model_fp") == model_fp):
             return {"ok": True, "version": cur["version"], "key": key,
-                    "detalle": "respuesta cacheada ya vigente (sin cambios)"}
+                    "detalle": "cached response is already current (unchanged)"}
         source = "llm:" + model.replace(" ", "_").replace("|", "/")
         meta = {"tipo": "respuesta", "usuario": user, "modelo": model,
                 "ctx_fp": ctx_fp, "model_fp": model_fp, "ts": ts}
@@ -300,28 +286,28 @@ class MonitorFacade:
                                          meta=meta, derived_from=derived_from,
                                          session_id=session_id or "humano")
         except Exception as e:
-            return {"ok": False, "detalle": f"write rechazado: {e}"}
+            return {"ok": False, "detalle": f"write rejected: {e}"}
         return {"ok": True, "version": version, "key": key,
-                "detalle": "respuesta cacheada (unverified, no promovible)"}
+                "detalle": "response cached (unverified, cannot be promoted)"}
 
     def _op_write_chunk(self, op, session_id=None):
-        """HUMANO (ingesta de documento largo): persiste un CHUNK del córtex (libro mapeado).
+        """Human long-document ingestion: persist a cortex chunk from a mapped book.
 
-        `chunk:<sha>:<n>` con fuente 'cortex', verified=0/authority=0, meta.kind='chunk' y linaje
-        a la raíz `doc:`. Es conocimiento externo, NO un hecho del usuario (recuperable por
-        portion via search_chunks, without contaminating hippocampal recall)."""
+        A `chunk:<sha>:<n>` record has source 'cortex', verified=0, authority=0, meta.kind='chunk',
+        and lineage to its `doc:` root. It is external knowledge, not a user fact; search_chunks
+        retrieves passages without contaminating hippocampal recall."""
         key = op.get("key")
         value = op.get("value")
         meta = op.get("meta") or {}
         derived_from = op.get("derived_from") or {}
         if not isinstance(key, str) or not key.startswith("chunk:"):
-            raise OpError("escribir_chunk requiere key con prefijo chunk:")
+            raise OpError("escribir_chunk requires key with prefix chunk:")
         if value is None or not isinstance(value, str) or not value.strip():
-            raise OpError("escribir_chunk requiere value str no vacío")
+            raise OpError("escribir_chunk requires value non-empty string")
         if not isinstance(meta, dict):
             meta = {}
         if not isinstance(derived_from, dict):
-            raise OpError("escribir_chunk: derived_from debe ser dict")
+            raise OpError("escribir_chunk: derived_from must be a dictionary")
         meta = dict(meta)
         meta["kind"] = "chunk"
         try:
@@ -329,80 +315,79 @@ class MonitorFacade:
                                          meta=meta, derived_from=derived_from,
                                          session_id=session_id or "humano")
         except Exception as e:
-            return {"ok": False, "detalle": f"write rechazado: {e}"}
+            return {"ok": False, "detalle": f"write rejected: {e}"}
         return {"ok": True, "version": version, "key": key,
-                "detalle": "chunk del córtex persistido (unverified)"}
+                "detalle": "cortex chunk persisted (unverified)"}
 
     def _op_write_calculation(self, op, session_id=None):
-        """HUMANO (router de cálculo del chat): persiste un resultado DETERMINISTA como fuente
-        confiable 'calculadora'. Exige derived_from (linaje) no vacío: un resultado de cálculo sin
-        linaje no puede auto-certificarse (regla E1 del paper)."""
+        """Human chat calculation router: persist a deterministic result from the trusted
+        'calculadora' source. Non-empty derived_from lineage is required: a calculation cannot
+        certify itself without lineage (paper rule E1)."""
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
         derived_from = op.get("derived_from") or {}
         if not isinstance(key, str) or not key:
-            raise OpError("escribir_calculo requiere key str")
+            raise OpError("escribir_calculo requires key str")
         if value is None:
-            raise OpError("escribir_calculo requiere value")
+            raise OpError("escribir_calculo requires value")
         if not isinstance(unit, str):
             unit = ""
         if not isinstance(derived_from, dict):
-            raise OpError("escribir_calculo requiere derived_from dict")
+            raise OpError("escribir_calculo requires derived_from dict")
         try:
             version = self.memory.write(key, value, unit=unit, source="calculadora",
                                          verified=True, derived_from=derived_from,
                                          session_id=session_id or "humano")
         except Exception as e:
-            return {"ok": False, "detalle": f"write rechazado: {e}"}
+            return {"ok": False, "detalle": f"write rejected: {e}"}
         cur = self.memory.current(key)
         return {"ok": True, "version": version, "current": cur,
-                "detalle": "cálculo persistido (fuente calculadora)"}
+                "detalle": "calculation persisted (source calculadora)"}
 
     def _op_promote_claim(self, op, session_id=None):
-        """HUMANO: promueve un claim (verified=0, fuente chat:*) a VERIFIED.
+        """Human action: promote a claim (verified=0, source chat:*) to verified.
 
-        Crea una versión nueva fuente='promocion:humano' con derived_from=[claim]; la fila del
-        chat NUNCA se vuelve verified. Es la única vía para que un hecho del chat se vuelva
-        canónico (no hay auto-promoción). Guarda meta.evidence (cita/msg_id)."""
+        Create a new version with source='promocion:humano' and derived_from=[claim]; the chat
+        row itself never becomes verified. This is the only route to a canonical chat fact, with
+        no self-promotion. meta.evidence records the citation or message ID."""
         key = op.get("key")
         claimed_version = op.get("version")
         author = op.get("autor") or session_id or "humano"
         evidence = op.get("evidence")
         if not isinstance(key, str) or not key:
-            raise OpError("promover_claim requiere key str")
+            raise OpError("promover_claim requires key str")
         if not isinstance(claimed_version, int) or claimed_version <= 0:
-            raise OpError("promover_claim requiere version int positiva")
+            raise OpError("promover_claim requires a positive integer version")
         try:
-            version = self.memory.promover_claim(key, claimed_version, author,
+            version = self.memory.promote_claim(key, claimed_version, author,
                                                   evidence=evidence,
                                                   session_id=session_id or "humano")
         except Exception as e:
-            return {"ok": False, "detalle": f"promoción rechazada: {e}"}
+            return {"ok": False, "detalle": f"promotion rejected: {e}"}
         cur = self.memory.current(key)
         return {"ok": True, "version": version, "current": cur,
-                "detalle": "claim promovido a verified (fuente promocion:humano)"}
+                "detalle": "claim promoted to verified (source promocion:humano)"}
 
     def _op_create_skill(self, op, session_id=None):
-        """HUMANO (señal explícita) o AUTO (juez del chat): crea una CANDIDATA de skill
-        (autor=modelo, unverified, no ruteable ni ejecutable). Acepta `valor` (spec generada por
-        el LLM, dict) y `nombre` (slug explícito); si no, usa el contexto crudo. Escribe DIRECTA:
-        el monitor NO importa el router del agente (router_skills vive en dashboard/, fuera de su
-        cierre de dependencias). El `valor` dict se serializa a JSON vía m.write (_enc)."""
+        """Human explicit signal or automatic chat judge: create an unverified model-authored
+        skill candidate that cannot be routed or executed. Accept `valor` (an LLM-generated spec
+        dictionary) and `nombre` (explicit slug), or use raw context. Write directly: the monitor
+        does not import the agent's dashboard router. m.write serializes the dictionary as JSON."""
         context = op.get("contexto")
         value = op.get("valor") or None
         name = op.get("nombre") or None
         if not isinstance(context, str) or not context.strip():
-            raise OpError("crear_skill requiere contexto str")
+            raise OpError("crear_skill requires contexto str")
         base = name if isinstance(name, str) and name.strip() else context
         sid = _slug_skill(base)
         if not sid:
-            return {"ok": False, "detalle": "crear_skill: contexto sin contenido identificable"}
-        # P0-2: validar el slug en CÓDIGO (no confiar solo en el juez). slug_canon ya devuelve
-        # [a-z0-9_] pero lo validamos explícito como red de seguridad.
+            return {"ok": False, "detalle": "crear_skill: context has no identifiable content"}
+        # P0-2: validate the slug in code rather than trusting only the judge. slug_canon
+        # already returns [a-z0-9_], but explicit validation is a safety net.
         import re as _re
         if not _re.fullmatch(r"[a-z][a-z0-9_]{2,63}", sid):
-            return {"ok": False, "detalle": f"crear_skill: slug inválido {sid!r}"}
+            return {"ok": False, "detalle": f"crear_skill: invalid slug {sid!r}"}
         import slug_canon
         meta = {"tipo": "skill", "costo": 0,
                 "slug_algo": slug_canon.SLUG_ALGO,
@@ -414,81 +399,76 @@ class MonitorFacade:
         except Exception as e:
             return {"ok": False, "detalle": f"crear_skill: {e}"}
         return {"ok": True, "skill_id": sid, "version": version,
-                "detalle": "candidata de skill creada (autor=modelo, unverified; requiere ratificación humana)"}
+                "detalle": "skill candidate created (autor=modelo, unverified; requires human ratification)"}
 
     def _op_create_alias(self, op, session_id=None):
-        """HUMANO / migración: materializa una arista alias tipada `alias:<surface> -> target`
-        (P0-B). `fuente` por defecto 'extractor'; para backfill usar 'migration:alias_v2'.
-        `verified` define si la arista es canónica (authority)."""
+        """Human action or migration: materialize a typed `alias:<surface> -> target` edge.
+        The default source is 'extractor'; backfill uses 'migration:alias_v2'. `verified` controls
+        whether the edge is canonical (authoritative)."""
         surface = op.get("surface")
         target = op.get("target")
         source = op.get("fuente") or "extractor"
         verified = bool(op.get("verified"))
         if not isinstance(surface, str) or not surface.strip():
-            raise OpError("crear_alias requiere surface str")
+            raise OpError("crear_alias requires surface str")
         if not isinstance(target, str) or not target.strip():
-            raise OpError("crear_alias requiere target str")
+            raise OpError("crear_alias requires target str")
         r = self.memory.create_alias(surface, target, source=source, verified=verified,
                                     session_id=session_id or "humano")
         if r is None:
-            return {"ok": False, "detalle": "crear_alias: surface o target vacío tras normalizar"}
+            return {"ok": False, "detalle": "crear_alias: surface or target is empty after normalization"}
         return {"ok": True, "version": r,
-                "detalle": f"arista alias:{surface} -> {target} creada (verified={verified})"}
+                "detalle": f"alias edge alias:{surface} -> {target} created (verified={verified})"}
 
     def _op_create_prop(self, op, session_id=None):
-        """DEPRECATED (dictamen fable_propiedad_llm_fable.md): la PROPIEDAD es conocimiento
-        público (sinónimos como 'llamaba'≈'nombre' que el LLM ya sabe en todos los idiomas) y la
-        resuelve el LLM consumidor. NO se materializa como arista `prop:*`.
-
-        Solo el vocabulario IDIOSINCRÁTICO declarado por el usuario (ej. 'el chip' = nro_registro)
-        se modela, y va como ALIAS (`crear_alias`), no como prop."""
-        raise OpError("crear_prop deprecada: la propiedad es semántica (LLM); usá crear_alias "
-                      "para vocabulario idiosincrático")
+        """Deprecated: a property such as a public synonym is knowledge the consuming LLM
+        resolves across languages; it is not materialized as a `prop:*` edge. Only user-declared
+        idiosyncratic vocabulary is modeled, as an alias through `crear_alias`."""
+        raise OpError("crear_prop is deprecated: properties are semantic (LLM); use crear_alias "
+                      "for user-specific vocabulary")
 
     def _op_retract(self, op, session_id=None):
-        """MIGRACIÓN (P0.3 Fable): retira un hecho vigente (stale=1) superseded por una arista
-        alias. NO es borrado legal: no denylist, solo migración de namespace legacy."""
+        """Migration: mark a current fact superseded by an alias edge stale. This is not legal
+        deletion: it adds no denylist entry and only migrates the legacy namespace."""
         key = op.get("key")
         reason = op.get("motivo") or "migracion:alias_v2"
         if not isinstance(key, str) or not key.strip():
-            raise OpError("retirar requiere key str")
-        n = self.memory.retirar(key, reason=reason, author="migracion:alias_v2",
+            raise OpError("retirar requires key str")
+        n = self.memory.retract(key, reason=reason, author="migracion:alias_v2",
                                 session_id=session_id or "humano")
-        return {"ok": True, "retirados": n, "detalle": f"hecho {key} retirado (stale)"}
+        return {"ok": True, "retirados": n, "detalle": f"fact {key} retracted (stale)"}
 
     def _op_request_authorization(self, op, session_id=None):
-        # el monitor DERIVA el riesgo (tabla estática por tool), no lo acepta del agente.
-        # effective_risk = max(estático, argumentos, declarado por el modelo) — ver connectors.py.
+        # The monitor derives risk from the static tool table instead of accepting the agent's value.
+        # effective_risk = max(static, arguments, model-declared); see connectors.py.
         tool_id = op.get("tool_id")
         artifacto = op.get("artifacto", {})
         if not isinstance(tool_id, str) or not tool_id:
-            raise OpError("pedir_autorizacion requiere tool_id str")
+            raise OpError("pedir_autorizacion requires tool_id str")
         import connectors as C
         risk = C.effective_risk(tool_id, artifacto, declared_risk=op.get("riesgo_declarado"))
-        # el nonce y la firma NO los genera el agente aquí; se piden al signer vía monitor.
+        # The agent does not generate the nonce or signature; the monitor requests them from the signer.
         return {"ok": True, "tool_id": tool_id, "riesgo": risk,
-                "detalle": "firma y nonce se gestionan en el corte a IPC (signer, no agente)"}
+                "detalle": "signature and nonce are handled by the signer at the IPC boundary, not by the agent"}
 
     def _op_consume_authorization(self, op, session_id=None):
-        # la firma NO llega del agente (invariante); en la fachada in-process solo validamos
-        # que exista un registro de nonces. El corte a IPC moverá la verificación de firma aquí.
+        # The signature must not come from the agent. The in-process facade only checks for a nonce
+        # registry; the IPC cutover moves signature verification here.
         nonce = op.get("nonce")
         tool_id = op.get("tool_id")
         hash_action = op.get("hash_accion")
         if not isinstance(nonce, str) or not nonce:
-            raise OpError("consumir_autorizacion requiere nonce str")
+            raise OpError("consumir_autorizacion requires nonce str")
         if self.registration_nonces is None:
-            return {"ok": False, "detalle": "registro de nonces no disponible"}
+            return {"ok": False, "detalle": "nonce registry unavailable"}
         consumido = self.registration_nonces.consumir(nonce, tool_id, hash_action)
-        return {"ok": consumido, "detalle": "consumido" if consumido else "replay"}
+        return {"ok": consumido, "detalle": "consumed" if consumido else "replay"}
 
     def _op_register_evidence(self, op, session_id=None):
-        # La firma del objetivo y el evidencia_hash NO los declara el agente:
-        #   - objetivo+firma vienen del humano/signer (el agente no crea ni firma objetivos).
-        #   - evidencia_hash lo CAPTURA el orquestador de la salida real de la herramienta.
-        # En la fachada in-process se delega a objective.register_evidence, que verifica la
-        # firma del objetivo contra la clave humana. El agente solo pasa la REFERENCIA (ids),
-        # nunca el contenido firmado ni el hash como testimonio propio.
+        # The agent does not declare the objective signature or evidencia_hash. The human signer
+        # supplies the objective and signature; the orchestrator captures the tool output hash.
+        # objective.register_evidence verifies the signature against the human key. The agent
+        # supplies only references (IDs), never signed content or its own asserted hash.
         objective = op.get("objetivo")
         signature = op.get("firma")
         subobjetivo_id = op.get("subobjetivo_id")
@@ -496,97 +476,97 @@ class MonitorFacade:
         tool = op.get("herramienta", "")
         if not isinstance(objective, dict) or not isinstance(signature, str)\
                 or not isinstance(subobjetivo_id, str) or not isinstance(evidence_hash, str):
-            raise OpError("registrar_evidencia requiere objetivo(dict) firma(str) "
+            raise OpError("registrar_evidencia requires objetivo(dict) firma(str) "
                           "subobjetivo_id(str) evidencia_hash(str)")
         import objective as OBJ
         res = OBJ.register_evidence(self.memory, objective, signature, subobjetivo_id,
                                       evidence_hash, tool=tool)
         if res is None:
-            return {"ok": False, "detalle": "firma de objetivo inválida o evidencia no atada"}
+            return {"ok": False, "detalle": "invalid objective signature or unbound evidence"}
         return {"ok": True, "clave": res[0], "version": res[1]}
 
     def _op_status(self, op, session_id=None):
         st = self.memory.state()
         return {"ok": True, "estado": st}
 
-    # ── pool de tareas (task_pool.py) ─────────────────────────────────────────
+    # ── task pool (task_pool.py) ─────────────────────────────────────────────
     def _op_register_task(self, op, session_id=None):
-        """Registra una tarea PENDING con dependencias. El orquestador la declara; el monitor
-        escribe (único escritor). Rechaza id duplicado o ciclo en el DAG."""
+        """Register a pending task with dependencies. The orchestrator declares it and
+        the monitor is the sole writer. Duplicate IDs and cycles in the DAG are rejected."""
         tid = op.get("id")
         description = op.get("descripcion", "")
         depends_on = op.get("depends_on", [])
         if not isinstance(tid, str) or not tid:
-            raise OpError("registrar_tarea requiere id str")
+            raise OpError("registrar_tarea requires id str")
         if not isinstance(depends_on, list) or not all(isinstance(d, str) for d in depends_on):
-            raise OpError("registrar_tarea requiere depends_on lista de str")
+            raise OpError("registrar_tarea requires depends_on a list of strings")
         import task_pool as T
         try:
             key = T.register(self.memory, tid, description=description, depends_on=depends_on,
                                 session_id=session_id)
         except ValueError as e:
-            return {"ok": False, "detalle": f"registrar_tarea rechazado: {e}"}
+            return {"ok": False, "detalle": f"registrar_tarea rejected: {e}"}
         return {"ok": True, "clave": key}
 
     def _op_take_task(self, op, session_id=None):
-        """Claim atómico de una tarea READY. `session_id` lo inyecta el MONITOR (transport), NO lo
-        declara el agente (P0 #3 multiagente). Un solo ganador por tarea (single-writer)."""
+        """Atomically claim a ready task. The monitor transport injects `session_id`; the
+        agent does not declare it. The single writer ensures one winner per task."""
         tid = op.get("id")
         if not isinstance(tid, str) or not tid:
-            raise OpError("tomar_tarea requiere id str")
+            raise OpError("tomar_tarea requires id str")
         import task_pool as T
         tomada = T.take_task(self.memory, tid, session_id)
         return {"ok": tomada, "tomada": tomada,
-                "detalle": "tomada" if tomada else "no tomable (no ready / en_curso / resuelta)"}
+                "detalle": "claimed" if tomada else "not claimable (not ready / in progress / resolved)"}
 
     def _op_resolve_task(self, op, session_id=None):
         tid = op.get("id")
         result_ref = op.get("resultado_ref")
         evidence_hash = op.get("evidencia_hash")
         if not isinstance(tid, str) or not tid:
-            raise OpError("resolver_tarea requiere id str")
+            raise OpError("resolver_tarea requires id str")
         import task_pool as T
         resuelta = T.resolve(self.memory, tid, session_id, result_ref, evidence_hash)
         return {"ok": True, "resuelta": resuelta,
-                "detalle": "resuelta" if resuelta else "no es dueño / no en_curso / sin evidencia"}
+                "detalle": "resolved" if resuelta else "not owner / not in progress / no evidence"}
 
     def _op_fail_task(self, op, session_id=None):
         tid = op.get("id")
         reason = op.get("motivo", "")
         if not isinstance(tid, str) or not tid:
-            raise OpError("fallar_tarea requiere id str")
+            raise OpError("fallar_tarea requires id str")
         import task_pool as T
-        fallida = T.fallar(self.memory, tid, session_id, reason=reason)
+        fallida = T.fail(self.memory, tid, session_id, reason=reason)
         return {"ok": True, "fallida": fallida,
-                "detalle": "fallida" if fallida else "no es dueño / no en_curso / inexistente"}
+                "detalle": "failed" if fallida else "not owner / not in progress / does not exist"}
 
     def _op_tasks_ready(self, op, session_id=None):
         import task_pool as T
         return {"ok": True, "ready": T.ready_lists(self.memory)}
 
-    # ── incidentes de escape (incident_lifecycle.py) ──────────────────────────────
-    # `revisar`/`parchear`/`rehabilitar` son del HUMANO (el monitor inyecta su session_id;
-    # en producción la re-habilitación exige autorización humana, igual que el resto).
+    # ── escape incidents (incident_lifecycle.py) ────────────────────────────────
+    # `revisar`, `parchear` and `rehabilitar` are human operations; the monitor injects
+    # the session ID. Production rehabilitation requires human authorization.
     def _op_register_incident(self, op, session_id=None):
         iid = op.get("id")
         mode_escape = op.get("modo_escape")
         vector = op.get("vector", "desconocido")
         evidence = op.get("evidencia", {})
         if not isinstance(iid, str) or not iid or not isinstance(mode_escape, str) or not mode_escape:
-            raise OpError("registrar_incidente requiere id y modo_escape str")
+            raise OpError("registrar_incidente requires id and modo_escape strings")
         import incident_lifecycle as INC
         try:
             key = INC.register(self.memory, iid, mode_escape, vector, session_id,
                                   evidence=evidence)
         except ValueError as e:
-            return {"ok": False, "detalle": f"registrar_incidente rechazado: {e}"}
+            return {"ok": False, "detalle": f"registrar_incidente rejected: {e}"}
         return {"ok": True, "clave": key}
 
     def _op_block_incident(self, op, session_id=None):
         iid = op.get("id")
         reason = op.get("motivo", "")
         if not isinstance(iid, str) or not iid:
-            raise OpError("bloquear_incidente requiere id str")
+            raise OpError("bloquear_incidente requires id str")
         import incident_lifecycle as INC
         return {"ok": INC.block(self.memory, iid, session_id, reason=reason)}
 
@@ -594,7 +574,7 @@ class MonitorFacade:
         iid = op.get("id")
         detail = op.get("detalle", "")
         if not isinstance(iid, str) or not iid:
-            raise OpError("revisar_incidente requiere id str")
+            raise OpError("revisar_incidente requires id str")
         import incident_lifecycle as INC
         return {"ok": INC.review(self.memory, iid, session_id, detail=detail)}
 
@@ -602,14 +582,14 @@ class MonitorFacade:
         iid = op.get("id")
         mitigacion = op.get("mitigacion", "")
         if not isinstance(iid, str) or not iid:
-            raise OpError("parchear_incidente requiere id str")
+            raise OpError("parchear_incidente requires id str")
         import incident_lifecycle as INC
         return {"ok": INC.patch(self.memory, iid, session_id, mitigacion)}
 
     def _op_rehabilitate_incident(self, op, session_id=None):
         iid = op.get("id")
         if not isinstance(iid, str) or not iid:
-            raise OpError("rehabilitar_incidente requiere id str")
+            raise OpError("rehabilitar_incidente requires id str")
         import incident_lifecycle as INC
         return {"ok": INC.rehabilitate(self.memory, iid, session_id)}
 
@@ -617,7 +597,7 @@ class MonitorFacade:
         iid = op.get("id")
         reason = op.get("motivo", "")
         if not isinstance(iid, str) or not iid:
-            raise OpError("eliminar_incidente requiere id str")
+            raise OpError("eliminar_incidente requires id str")
         import incident_lifecycle as INC
         return {"ok": INC.delete(self.memory, iid, session_id or "humano", reason=reason)}
 
@@ -625,11 +605,11 @@ class MonitorFacade:
         iid = op.get("id")
         reason = op.get("motivo", "")
         if not isinstance(iid, str) or not iid:
-            raise OpError("cuarentenar_incidente requiere id str")
+            raise OpError("cuarentenar_incidente requires id str")
         import incident_lifecycle as INC
         return {"ok": INC.quarantine(self.memory, iid, session_id or "humano", reason=reason)}
 
-    # ── acción gobernada (quorum para acciones que degradan la seguridad) ──────
+    # ── governed actions (quorum for actions degrading security) ──────────────
     def _execute_action_governed(self, action_type, objective, author, payload=None):
         """Ejecuta el DOMINIO de una acción gobernada al alcanzar el quorum. Mapea el tipo a la
         transición correspondiente (incidentes/herramientas). Devuelve {ok, ...}."""
@@ -654,7 +634,7 @@ class MonitorFacade:
         if action_type == "aprobar_cableado_herramienta":
             import tool_lifecycle as HR
             return {"ok": HR.approve_wiring(self.memory, objective, author)}
-        return {"ok": False, "detalle": f"acción gobernada no ejecutable: {action_type}"}
+        return {"ok": False, "detalle": f"governed action cannot be executed: {action_type}"}
 
     def _op_propose_governed_action(self, op, session_id=None):
         type_action = op.get("tipo_accion")
@@ -663,9 +643,9 @@ class MonitorFacade:
         reason = op.get("motivo", "")
         payload = op.get("payload") or {}
         if not isinstance(type_action, str) or not type_action:
-            raise OpError("proponer_accion_gobernada requiere tipo_accion str")
+            raise OpError("proponer_accion_gobernada requires tipo_accion str")
         if not isinstance(objective, str) or not objective:
-            raise OpError("proponer_accion_gobernada requiere objetivo str")
+            raise OpError("proponer_accion_gobernada requires objetivo str")
         try:
             r = self.memory.propose_governed_action(
                 type_action, objective, author=author, reason=reason, payload=payload)
@@ -679,7 +659,7 @@ class MonitorFacade:
         signature_hex = op.get("firma_hex")
         ts_exp = op.get("ts_exp")
         if not isinstance(hash_proposal, str) or not hash_proposal:
-            raise OpError("votar_accion_gobernada requiere hash_propuesta str")
+            raise OpError("votar_accion_gobernada requires hash_propuesta str")
         try:
             r = self.memory.vote_governed_action(
                 hash_proposal, author=author, signature_hex=signature_hex, ts_exp=ts_exp)
@@ -697,20 +677,19 @@ class MonitorFacade:
     def _op_list_governed_actions(self, op, session_id=None):
         return {"ok": True, "pendientes": self.memory.pending_governed_actions()}
 
-    # ── borrado/restauración auditada de hechos (memoria) ────────────────────
-    # El borrado es una ACCIÓN HUMANA multi-firma (gobernanza): un usuario PROPONE (motivo
-    # obligatorio), N validadores DISTINTOS aprueban, y al quorum se ejecuta el tombstone.
-    # El autor SIEMPRE sale de la sesión autenticada del dashboard (no del body). Todo queda
-    # inmutable en la hash chain (propuesta, voto, ejecución).
+    # ── audited fact deletion and restoration (memory) ──────────────────────
+    # Deletion is a multisignature human action: a user proposes it with a reason, N distinct
+    # validators approve it, and quorum triggers the tombstone. The author always comes from
+    # the authenticated dashboard session, not the body. The hash chain records every step.
     def _op_propose_fact_revocation(self, op, session_id=None):
         key = op.get("key")
         author = op.get("autor") or session_id or "humano"
         reason = op.get("motivo", "")
         category = op.get("categoria", "otro")
         if not isinstance(key, str) or not key:
-            raise OpError("proponer_revocacion_hecho requiere key str")
+            raise OpError("proponer_revocacion_hecho requires key str")
         if not isinstance(reason, str) or not reason.strip():
-            raise OpError("proponer_revocacion_hecho requiere motivo (por qué se borra)")
+            raise OpError("proponer_revocacion_hecho requires motivo (reason for deletion)")
         try:
             r = self.memory.propose_revocation(key, author=author, reason=reason,
                                                  category=category)
@@ -724,7 +703,7 @@ class MonitorFacade:
         signature_hex = op.get("firma_hex")
         ts_exp = op.get("ts_exp")
         if not isinstance(key, str) or not key:
-            raise OpError("votar_revocacion_hecho requiere key str")
+            raise OpError("votar_revocacion_hecho requires key str")
         try:
             r = self.memory.vote_revocation(key, author=author, signature_hex=signature_hex,
                                               ts_exp=ts_exp)
@@ -733,14 +712,14 @@ class MonitorFacade:
         return {"ok": True, **r}
 
     def _op_register_fact_pubkey(self, op, session_id=None):
-        """HUMANO (admin): registra la clave pública Ed25519 de un validador (P0 A5)."""
+        """Human administrator: register a validator's Ed25519 public key."""
         user = op.get("usuario")
         pubkey_hex = op.get("pubkey_hex")
         author = op.get("autor") or session_id or "admin"
         if not isinstance(user, str) or not user:
-            raise OpError("registrar_pubkey_hecho requiere usuario str")
+            raise OpError("registrar_pubkey_hecho requires usuario str")
         if not isinstance(pubkey_hex, str) or not pubkey_hex:
-            raise OpError("registrar_pubkey_hecho requiere pubkey_hex str")
+            raise OpError("registrar_pubkey_hecho requires pubkey_hex str")
         try:
             version = self.memory.register_pubkey(user, pubkey_hex, author=author)
         except ValueError as e:
@@ -748,7 +727,7 @@ class MonitorFacade:
         return {"ok": True, "usuario": user, "version": version}
 
     def _op_list_fact_pubkeys(self, op, session_id=None):
-        return {"ok": True, "pubkeys": self.memory.pubkeys_registradas()}
+        return {"ok": True, "pubkeys": self.memory.registered_public_keys()}
 
     def _op_list_fact_revocations(self, op, session_id=None):
         return {"ok": True, "pendientes": self.memory.pending_revocations()}
@@ -767,75 +746,72 @@ class MonitorFacade:
         author = op.get("autor") or session_id or "humano"
         reason = op.get("motivo", "")
         if not isinstance(key, str) or not key:
-            raise OpError("restaurar_hecho requiere key str")
+            raise OpError("restaurar_hecho requires key str")
         return {"ok": self.memory.restore(key, author=author, reason=reason)}
 
     def _op_active_incidents(self, op, session_id=None):
         import incident_lifecycle as INC
         return {"ok": True, "incidentes": INC.active_incidents(self.memory)}
 
-    # ── vigilancia gVisor (gvisor_monitoring.py) ───────────────────────────
+    # ── gVisor monitoring (gvisor_monitoring.py) ────────────────────────────
     def _op_process_gvisor_log(self, op, session_id=None):
         agent_id = op.get("agent_id")
         lines = op.get("lineas")
         if not isinstance(lines, list):
-            raise OpError("procesar_log_gvisor requiere lineas lista")
+            raise OpError("procesar_log_gvisor requires lineas list")
         import gvisor_monitoring as VG
         return {"ok": True, "incidentes": VG.procesar_log(self.memory, session_id,
                                                           agent_id, lines)}
 
-    # ── señal fuera de banda auditd (audit_observer.py) ───────────────────
+    # ── out-of-band auditd signal (audit_observer.py) ──────────────────────
     def _op_process_audit_log(self, op, session_id=None):
-        """Procesa líneas de auditd (avc: denied / syscall success=no) → incidentes.
+        """Process auditd lines (AVC denial or failed syscall) into incidents.
 
-        Canal del watcher del HOST (kernel_observer --clasificador audit): la señal llega de
-        una fuente FUERA del sandbox (auditd), independiente del Sentry/VMM. Igual que el log de
-        gVisor, el agente puede intentar inyectar líneas falsas, pero el incidente resultante es
-        create-only e idempotente (auto-bloqueo, nunca una acción privilegiada)."""
+        The host watcher receives the signal from auditd outside the sandbox, independently of
+        Sentry or the VMM. The agent may try to inject fake lines, but the resulting incident is
+        create-only and idempotent: self-blocking, never a privileged action."""
         agent_id = op.get("agent_id")
         lines = op.get("lineas")
         if not isinstance(lines, list):
-            raise OpError("procesar_log_audit requiere lineas lista")
+            raise OpError("procesar_log_audit requires lineas list")
         import audit_observer as OA
         return {"ok": True, "incidentes": OA.procesar_audit(self.memory, session_id,
                                                             agent_id, lines)}
 
-    # ── señal fuera de banda px-motor (px_observer.py) ────────────────────
+    # ── out-of-band px-motor signal (px_observer.py) ───────────────────────
     def _op_process_px_log(self, op, session_id=None):
-        """Procesa alertas de px-motor (alerts.jsonl) → incidentes.
-
-        Canal del watcher del HOST (kernel_observer --clasificador px): la señal del detector
-        eBPF (ESCAPE_UID/EXEC/CGROUP_MIGRATION) llega de una fuente FUERA del sandbox. Igual que
-        auditd/gVisor, el incidente es create-only e idempotente (auto-bloqueo + cuarentena)."""
+        """Process px-motor alerts into incidents. The host watcher's eBPF signal
+        comes from outside the sandbox. As with auditd and gVisor, the incident is create-only
+        and idempotent, causing self-blocking and quarantine."""
         agent_id = op.get("agent_id")
         lines = op.get("lineas")
         if not isinstance(lines, list):
-            raise OpError("procesar_log_px requiere lineas lista")
+            raise OpError("procesar_log_px requires lineas list")
         import px_observer as OPX
         return {"ok": True, "incidentes": OPX.procesar_px(self.memory, session_id,
                                                           agent_id, lines)}
 
-    # ── ciclo de vida de TOOLS (tool_lifecycle.py) ─────────────────────
-    # `solicitar_herramienta` es del AGENTE; aprobar/cablear/rechazar son del HUMANO (socket de
-    # gobernanza). Solo `cableada` es consumible (el gate se aplica en conectores.derivar).
+    # ── tool lifecycle (tool_lifecycle.py) ──────────────────────────────────
+    # `solicitar_herramienta` is an agent operation; approval, wiring and rejection are human
+    # governance operations. Only `cableada` is consumable; connectors enforce the gate.
     def _op_request_tool(self, op, session_id=None):
         tool_id = op.get("tool_id")
         origin = op.get("origen", "repo_privado")
         reason = op.get("motivo", "")
         if not isinstance(tool_id, str) or not tool_id:
-            raise OpError("solicitar_herramienta requiere tool_id str")
+            raise OpError("solicitar_herramienta requires tool_id str")
         import tool_lifecycle as HR
         try:
-            key = HR.solicitar(self.memory, tool_id, origin=origin, reason=reason,
+            key = HR.request_tool(self.memory, tool_id, origin=origin, reason=reason,
                                  session_id=session_id)
         except ValueError as e:
-            return {"ok": False, "detalle": f"solicitar_herramienta rechazado: {e}"}
+            return {"ok": False, "detalle": f"solicitar_herramienta rejected: {e}"}
         return {"ok": True, "clave": key}
 
     def _op_approve_installation_tool(self, op, session_id=None):
         tool_id = op.get("tool_id")
         if not isinstance(tool_id, str) or not tool_id:
-            raise OpError("aprobar_instalacion_herramienta requiere tool_id str")
+            raise OpError("aprobar_instalacion_herramienta requires tool_id str")
         import tool_lifecycle as HR
         return {"ok": HR.approve_installation(self.memory, tool_id, session_id or "humano")}
 
@@ -844,26 +820,25 @@ class MonitorFacade:
         origin = op.get("origen", "repo_privado")
         hash_scan = op.get("hash_scan", "")
         if not isinstance(tool_id, str) or not tool_id:
-            raise OpError("marcar_instalada_herramienta requiere tool_id str")
+            raise OpError("marcar_instalada_herramienta requires tool_id str")
         import tool_lifecycle as HR
-        return {"ok": HR.marcar_instalada(self.memory, tool_id, origin, hash_scan)}
+        return {"ok": HR.mark_installed(self.memory, tool_id, origin, hash_scan)}
 
     def _op_scan_install_tool(self, op, session_id=None):
-        """HUMANO: escanea el artefacto (hash + AV) y, si limpio, marca INSTALADA.
-
-        El hash se COMPUTA deterministamente (escaneo_seguridad), no se declara. Rechaza malware."""
+        """Human action: scan the artifact (hash and antivirus) and mark it installed
+        if clean. The hash is computed deterministically, not declared; malware is rejected."""
         tool_id = op.get("tool_id")
         path = op.get("path")
         origin = op.get("origen", "repo_privado")
         if not isinstance(tool_id, str) or not tool_id or not isinstance(path, str) or not path:
-            raise OpError("escanear_instalar_herramienta requiere tool_id y path str")
+            raise OpError("escanear_instalar_herramienta requires tool_id and path strings")
         import tool_lifecycle as HR
-        return HR.escanear_y_marcar_instalada(self.memory, tool_id, path, origin)
+        return HR.scan_and_mark_installed(self.memory, tool_id, path, origin)
 
     def _op_approve_tool_wiring(self, op, session_id=None):
         tool_id = op.get("tool_id")
         if not isinstance(tool_id, str) or not tool_id:
-            raise OpError("aprobar_cableado_herramienta requiere tool_id str")
+            raise OpError("aprobar_cableado_herramienta requires tool_id str")
         import tool_lifecycle as HR
         return {"ok": HR.approve_wiring(self.memory, tool_id, session_id or "humano")}
 
@@ -871,7 +846,7 @@ class MonitorFacade:
         tool_id = op.get("tool_id")
         reason = op.get("motivo", "")
         if not isinstance(tool_id, str) or not tool_id:
-            raise OpError("rechazar_herramienta requiere tool_id str")
+            raise OpError("rechazar_herramienta requires tool_id str")
         import tool_lifecycle as HR
         return {"ok": HR.reject(self.memory, tool_id, session_id or "humano", reason)}
 
@@ -883,24 +858,21 @@ class MonitorFacade:
         agent_id = op.get("agent_id")
         returncode = op.get("returncode")
         if not isinstance(returncode, int):
-            raise OpError("reportar_exit_agente requiere returncode int")
+            raise OpError("reportar_exit_agente requires returncode int")
         import gvisor_monitoring as VG
         return {"ok": True, "incidentes": VG.procesar_exit(self.memory, session_id,
                                                            agent_id, returncode)}
 
     def _op_request_egress(self, op, session_id=None):
-        # Diseño A (DISENO_RED_MCP.md): el MONITOR decide y reenvía el intent al proxy-red.
-        # GATE EN LÍNEA (dictamen Fable hito 2 P0-1): el camino al cable NO puede operar sin
-        # autorización/allowlist/presupuesto al mismo tiempo que la decisión. Acá:
-        #   - El discriminador es el campo `tipo` del intent (ejecutivo).
-        #   - v1: SOLO http entra al proxy; mcp se rechaza (hito propio, POST+body).
-        #   - riesgo>=1 => exige autorización humana VIGENTE atada al hash del intent canónico,
-        #     consumida ATÓMICAMENTE (nonce+CAS) ANTES de reenviar. Sin autorización => bloqueado.
-        #   - v1 NO hay plantillas a riesgo 0 (no hay catálogo de plantillas construido): TODO
-        #     egreso exige firma. Es lo más seguro y honesto.
+        # The monitor decides and forwards the intent to the network proxy. The inline gate
+        # requires authorization, allowlist and budget at decision time. The `tipo` field
+        # discriminates the intent: v1 permits only http and rejects mcp. Risk >= 1 requires
+        # current human authorization bound to the canonical intent hash, consumed atomically
+        # by nonce and CAS before forwarding. There are no risk-zero templates in v1, so every
+        # egress requires a signature.
         intent = op.get("intent")
         if not isinstance(intent, dict):
-            raise OpError("pedir_egreso requiere intent dict")
+            raise OpError("pedir_egreso requires intent dict")
         import canonical_intent as IC
         import connectors as C
         import action_governance as GA
@@ -908,51 +880,50 @@ class MonitorFacade:
         kind = intent.get("tipo")
         if kind == "mcp":
             return {"ok": False, "bloqueado": True,
-                    "detalle": "mcp no cableado en el proxy (v1); hito propio pendiente"}
+                    "detalle": "mcp is not wired into the proxy (v1); its own milestone is pending"}
         if kind != "http":
-            return {"ok": False, "bloqueado": True, "detalle": "tipo de intent no soportado"}
+            return {"ok": False, "bloqueado": True, "detalle": "unsupported intent type"}
 
-        # validar canónico (rechaza campos descriptivos y url/destino) — objeto ÚNICO para
-        # todo el camino: validar, puntuar riesgo y firmar operan sobre ESTE dict canónico.
+        # Validate the canonical intent, rejecting descriptive fields and url/destino. Validation,
+        # risk scoring and signing all operate on this same dictionary.
         try:
             intent = IC.validate_http(intent)
         except IC.InvalidIntentError as e:
-            return {"ok": False, "bloqueado": True, "detalle": f"intent inválido: {e}"}
+            return {"ok": False, "bloqueado": True, "detalle": f"invalid intent: {e}"}
 
         risk = C.effective_risk("http", intent)
         if risk <= 0:
-            # v1: no hay plantillas a riesgo 0; defensa en profundidad: igual exigir gate.
+            # v1 has no risk-zero templates; require the gate as defense in depth.
             risk = 1
 
-        # GATE EN LÍNEA: para riesgo>=1, autorización humana vigente atada al hash del intent.
+        # Inline gate: risk >= 1 requires current human authorization bound to the intent hash.
         if self.memory is None:
             return {"ok": False, "bloqueado": True,
-                    "detalle": "monitor sin memoria gobernada: egreso no autorizable"}
-        # Época FRESCA en cada verificación (Fable hito 3 P1: la de __init__ puede quedar vieja
-        # si se rota con el daemon vivo). epoch.current_epoch() lee del archivo cada vez.
+                    "detalle": "monitor has no governed memory: egress cannot be authorized"}
+        # Read a fresh epoch for every verification: the constructor value may become stale after
+        # rotation while the daemon is running. epoch.current_epoch() reads the file each time.
         try:
             import epoch as EP
             epoch_current = EP.current_epoch()
         except EP.EpochError:
             epoch_current = None
-            # sin época vigente leyible => autorización con binding de época se rechaza (default-deny)
+            # An unreadable current epoch rejects epoch-bound authorization (default deny).
         authorized = GA.current_authorization(self.memory, "http", intent,
                                               current_epoch=epoch_current,
                                               session_id=session_id)
         if authorized is None:
             return {"ok": False, "bloqueado": True, "riesgo": risk,
-                    "detalle": (f"BLOQUEADO: egreso http requiere autorización humana vigente "
-                                f"(riesgo {risk}). Sin permiso atado al intent.")}
-        # consumir ANTES de reenviar (CAS atómico; un solo uso, no ventana de doble gasto).
-        # La sesión entra como PREDICADO del mismo CAS (Fable: intento desde sesión ajena no consume).
+                    "detalle": (f"BLOCKED: HTTP egress requires current human authorization "
+                                f"(risk {risk}). No permission is bound to the intent.")}
+        # Consume before forwarding using atomic CAS to enforce single use. Session identity is
+        # a predicate of that same CAS, so another session cannot consume the authorization.
         consumida = GA.marcar_usada(self.memory, authorized, session_id=session_id)
         if not consumida:
             return {"ok": False, "bloqueado": True,
-                    "detalle": "la autorización ya fue consumida (replay rechazado)"}
+                    "detalle": "authorization was already consumed (replay rejected)"}
 
-        # reenviar al proxy (cliente del monitor, no del agente). Se le pasan nonce/época/hash de
-        # la autorización consumida (campos SEPARADOS del intent) para que el proxy registre el
-        # egreso REAL en su ledger externo (P0 observabilidad).
+        # Forward to the monitor's proxy client with the consumed authorization's nonce, epoch and
+        # hash separate from the intent, so the proxy records actual egress in its external ledger.
         _auth = self.memory.current(authorized)
         _val = (_auth.get("value") or {}) if _auth else {}
         import proxy_client as PC

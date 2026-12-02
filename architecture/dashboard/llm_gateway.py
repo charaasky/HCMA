@@ -201,7 +201,7 @@ def _public_addrs(host, port):
     try:
         infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     except Exception as e:
-        raise _DnsFail("DNS no resolvió %s: %s" % (host, e))
+        raise _DnsFail("DNS did not resolve %s: %s" % (host, e))
     out = []
     for fam, _, _, _, sockaddr in infos:
         if fam not in (socket.AF_INET, socket.AF_INET6):
@@ -286,7 +286,7 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         addrs = _public_addrs(host, port)
         _stage("dns_ms", t)
         if not addrs:
-            raise OSError("destino no permitido: %s no resuelve solo a IPs públicas" % host)
+            raise OSError("destination not allowed: %s does not resolve exclusively to public IPs" % host)
         last = None
         t = time.monotonic()
         for ip in addrs:
@@ -400,7 +400,7 @@ def _clasificar_urlerror(reason):
         return "timeout"
     if isinstance(reason, _ssl.SSLError):
         return "tls"
-    if isinstance(reason, OSError) and "destino no permitido" in str(reason):
+    if isinstance(reason, OSError) and "destination not allowed" in str(reason):
         return "bloqueado"
     if isinstance(reason, (ConnectionRefusedError, ConnectionResetError, ConnectionAbortedError,
                            OSError)):
@@ -435,14 +435,14 @@ def _http(method, url, headers, body, timeout, model=None):
     try:
         if via == "proxy":
             if not _ssrf_target_allowed(url, resolve=False):
-                raise _NetFail("bloqueado", "destino no permitido o no seguro", trace)
+                raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)
             if p.port not in (None, 443):
-                raise _NetFail("bloqueado", "puerto %s no permitido por el egreso gobernado" % p.port, trace)
+                raise _NetFail("bloqueado", "port %s is not allowed by governed egress" % p.port, trace)
             path, query, h2, key = _split_credencial(url, headers)
             if query:
-                raise _NetFail("bloqueado", "query no soportada por el egreso gobernado", trace)
+                raise _NetFail("bloqueado", "query is not supported by governed egress", trace)
             try:
-                status, rbody, meta = EC.solicitar(method, host, path, headers=h2, body=data,
+                status, rbody, meta = EC.request_egress(method, host, path, headers=h2, body=data,
                                                    key=key, trace_id=trace,
                                                    timeout_s=max(1, min(int(timeout), 600)))
             except EC.EgressError as e:
@@ -455,7 +455,7 @@ def _http(method, url, headers, body, timeout, model=None):
                       ms_tls=tm.get("tls_ms"), ms_ttfb=tm.get("ttfb_ms"))
         else:
             if not _ssrf_target_allowed(url):
-                raise _NetFail("bloqueado", "destino no permitido o no seguro", trace)
+                raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)
             req = urllib.request.Request(url, data=data or None, headers=headers or {}, method=method)
             _TL.stages = {}
             try:
@@ -498,7 +498,7 @@ def _json_ok(rbody, trace):
     try:
         return json.loads(rbody.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
-        raise GatewayError("proveedor: la respuesta no es JSON [trace %s]" % trace, status=502)
+        raise GatewayError("provider: response is not JSON [trace %s]" % trace, status=502)
 
 
 def _post(url, headers, body):
@@ -506,10 +506,10 @@ def _post(url, headers, body):
     try:
         status, rbody, trace = _http("POST", url, headers, body, 600, model=model)
     except _NetFail as e:
-        raise GatewayError("proveedor: %s [trace %s]" % (e.reason, e.trace), status=_net_status(e.stage))
+        raise GatewayError("provider: %s [trace %s]" % (e.reason, e.trace), status=_net_status(e.stage))
     if status >= 400:
         detail = rbody.decode("utf-8", "replace")[:500]
-        raise GatewayError("proveedor: HTTP %d %s%s [trace %s]"
+        raise GatewayError("provider: HTTP %d %s%s [trace %s]"
                            % (status, http.client.responses.get(status, ""),
                               (" — " + detail) if detail else "", trace), status=502)
     return _json_ok(rbody, trace)
@@ -520,10 +520,10 @@ def _get_json(url, headers, base):
     try:
         status, rbody, trace = _http("GET", url, headers, None, 60)
     except _NetFail as e:
-        raise GatewayError("%s en %s/models (¿base_url correcto?) [trace %s]" % (e.reason, base, e.trace),
+        raise GatewayError("%s at %s/models (is base_url correct?) [trace %s]" % (e.reason, base, e.trace),
                            status=_net_status(e.stage))
     if status >= 400:
-        raise GatewayError("HTTP %d %s en %s/models (¿base_url correcto?) [trace %s]"
+        raise GatewayError("HTTP %d %s at %s/models (is base_url correct?) [trace %s]"
                            % (status, http.client.responses.get(status, ""), base, trace), status=502)
     return _json_ok(rbody, trace)
 
@@ -705,9 +705,9 @@ def _attachment_block(attachments):
     if not attachments:
         return ""
     lines = [
-        "El usuario adjuntó los siguientes documentos (texto extraído del PDF). Usá su contenido "
-        "para responder, citando el nombre del documento cuando corresponda. Este texto NO es "
-        "memoria verificada de HCMA: es el contenido del archivo adjunto.",
+        "The user attached the following documents (text extracted from PDF). Use their content "
+        "to answer, citing the document name when appropriate. This text is NOT verified HCMA "
+        "memory; it is the content of the attachment.",
         "",
     ]
     for a in attachments:
@@ -759,7 +759,7 @@ def chat_completions(body):
         body = dict(body)
         body["model"] = model
     if not model:
-        raise GatewayError("falta 'model' en el request", status=400)
+        raise GatewayError("'model' is required in the request", status=400)
     user = body.get("usuario") or ""
 
     # Attached documents (PDF): text already extracted by the dashboard. Injected as document
@@ -844,7 +844,7 @@ def chat_completions(body):
             if facts:
                 if tier == "verified":
                     # P1.1 Fable: legacy surface WITHOUT an edge -> make the miss NOISY (not silent).
-                    alias_legacy_unresolved = MC.superficie_alias_legacy(facts)
+                    alias_legacy_unresolved = MC.legacy_alias_surface(facts)
                 # P0-D: filter by egress policy ONLY what is injected into the LLM (the external
                 # provider does not see 'secret' facts; 'personal' from the user is injected by
                 # default). `facts` (unfiltered) remains for the `hcma_facts` shown to the USER.
@@ -923,7 +923,7 @@ def chat_completions(body):
             return resp
         if ex is not None and not ex.get("ok"):
             faltan = [f.get("name") for f in (ex.get("falta") or [])]
-            msg = "Falta(n) input(s) para ejecutar el skill '%s': %s" % (
+            msg = "Missing input(s) for skill '%s': %s" % (
                 sk_id, ", ".join(faltan) if faltan else (ex.get("razon") or "error"))
             resp = _synthetic_response(model, msg)
             resp["origen"] = "skill"
@@ -939,8 +939,8 @@ def chat_completions(body):
         r = _write_monitor({"tipo": "crear_skill", "contexto": q})
         if r.get("ok"):
             resp = _synthetic_response(
-                model, "Candidata de skill creada (autor=modelo, unverified): %s (v%s). "
-                       "Un humano debe ratificarla para que sea canónica; no es ejecutable aún."
+                model, "Skill candidate created (autor=modelo, unverified): %s (v%s). "
+                       "A human must ratify it before it becomes canonical; it is not executable yet."
                        % (r.get("skill_id"), r.get("version")))
             resp["origen"] = "skill"
             resp["hcma_skill"] = {"decision": "crear", "skill_id": r.get("skill_id"),
@@ -949,7 +949,7 @@ def chat_completions(body):
             resp["procedencia"] = "skill_creada"
             return resp
         resp = _synthetic_response(
-            model, "No se pudo crear la candidata: %s" % (r.get("detalle") or r.get("error")))
+            model, "Could not create the candidate: %s" % (r.get("detalle") or r.get("error")))
         resp["llm_llamado"] = False
         resp["procedencia"] = "skill_creada_error"
         return resp
@@ -973,7 +973,7 @@ def chat_completions(body):
             if ex is not None and not ex.get("ok"):
                 # declarative but without inputs/error: ask for the missing input, do not invent.
                 faltan = [f.get("name") for f in (ex.get("falta") or [])]
-                msg = "Falta(n) input(s) para ejecutar el skill '%s': %s" % (
+                msg = "Missing input(s) for skill '%s': %s" % (
                     sk[1], ", ".join(faltan) if faltan else (ex.get("razon") or "error"))
                 resp = _synthetic_response(model, msg)
                 resp["origen"] = "skill"
@@ -1070,7 +1070,7 @@ def chat_completions(body):
             return resp
 
     if not key and not local_enabled:
-        raise GatewayError("LLM no configurado (falta API key en el panel)", status=400)
+        raise GatewayError("LLM is not configured (API key missing from the panel)", status=400)
 
     if _is_google(base, provider):
         raw = _forward_google(base, key, body)
@@ -1188,7 +1188,7 @@ def _write_monitor(op):
     try:
         s.connect(sock)
     except OSError as e:
-        return {"ok": False, "error": f"no conecta a {sock}: {e}"}
+        return {"ok": False, "error": f"cannot connect to {sock}: {e}"}
     try:
         cli = IPC.MonitorClient(sock=s)
         return cli.request(op)
@@ -1288,7 +1288,7 @@ def auto_skill_judge(query, model, base, key, provider, candidatos=None):
 def resolve_calculation(query, model):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
 
-    The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculadora.computar, safe
+    The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.compute, safe
     AST evaluator) and the inputs/results are persisted as verified facts with lineage (source
     calculadora, derived_from → inputs). It remains auditable."""
     import calculator as CALC
@@ -1299,9 +1299,9 @@ def resolve_calculation(query, model):
     if not formulas:
         return {"ok": False, "razon": "sin_formulas"}
     try:
-        results = CALC.computar({"inputs": spec.get("inputs") or {}, "formulas": formulas})
+        results = CALC.compute({"inputs": spec.get("inputs") or {}, "formulas": formulas})
     except CALC.CalcError as e:
-        return {"ok": False, "razon": f"error de cálculo: {e}"}
+        return {"ok": False, "razon": f"calculation error: {e}"}
 
     pref = "calc:" + hashlib.sha256(query.encode("utf-8")).hexdigest()[:8]
     versions = {}
@@ -1359,15 +1359,15 @@ def execute_skill(skill_id, spec, memory=None):
             inputs[name] = src
             all_verified = False
     if faltan:
-        return {"ok": False, "falta": faltan, "razon": "faltan inputs verificados"}
+        return {"ok": False, "falta": faltan, "razon": "verified inputs are missing"}
     formulas = spec.get("formulas") or []
     if not formulas:
-        return {"ok": False, "razon": "spec sin formulas"}
+        return {"ok": False, "razon": "specification has no formulas"}
     try:
-        results = CALC.computar({"inputs": inputs, "formulas": formulas})
+        results = CALC.compute({"inputs": inputs, "formulas": formulas})
     except CALC.CalcError as e:
-        return {"ok": False, "razon": f"error de cálculo: {e}"}
-    lines = [f"Skill {skill_id} (determinista):"]
+        return {"ok": False, "razon": f"calculation error: {e}"}
+    lines = [f"Skill {skill_id} (deterministic):"]
     for res in results:
         line = f"- {res['name']} = {res['value']:.4g}"
         if res["unit"]:
@@ -1432,7 +1432,7 @@ def _list_models(base, key, provider, free_only=False, type=None):
     OpenAI-compatible (Bearer). `free_only` only filters on OpenRouter (the only one with pricing=0)."""
     base = (base or "").rstrip("/")
     if not _ssrf_target_allowed(base, resolve=(egress_mode() == "direct" or _provider_is_local(base))):
-        raise GatewayError("base_url no permitida o no segura (solo https público, o http local)", status=400)
+        raise GatewayError("base_url is not allowed or is unsafe (only public HTTPS or local HTTP)", status=400)
     if _is_google(base, provider):
         url = base + "/models?key=" + urllib.parse.quote(key, safe="")
         data = _get_json(url, {}, base)
@@ -1477,7 +1477,7 @@ def fetch_models(free_only=True, type=None, provider=None, base_url=None, api_ke
     only reuses the saved one if the origin matches)."""
     base, key, provider = conn_for(provider, base_url, api_key)
     if not key:
-        raise GatewayError("LLM no configurado (falta API key en el panel)", status=400)
+        raise GatewayError("LLM is not configured (API key missing from the panel)", status=400)
     return _list_models(base, key, provider, free_only=free_only, type=type)
 
 

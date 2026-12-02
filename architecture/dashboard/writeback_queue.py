@@ -77,7 +77,7 @@ def _write_fact(key, value, unit="", user=""):
     try:
         s.connect(MONITOR_SOCK)
     except OSError as e:
-        return {"ok": False, "error": f"no conecta a {MONITOR_SOCK}: {e}"}
+        return {"ok": False, "error": f"cannot connect to {MONITOR_SOCK}: {e}"}
     try:
         cli = IPC.MonitorClient(sock=s)
         return cli.request({"tipo": "escribir_hecho", "key": key, "value": value,
@@ -106,13 +106,13 @@ def _retry(task_id, attempts, reason):
     attempts += 1
     if attempts >= MAX_ATTEMPTS:
         _set_status(task_id, "failed", attempts=attempts, last_error=reason)
-        print(f"[writeback] ABANDONADO {task_id} tras {attempts} intentos: {reason}",
+        print(f"[writeback] ABANDONED {task_id} after {attempts} attempts: {reason}",
               file=sys.stderr, flush=True)
         return
     backoff = BACKOFF_BASE * (2 ** (attempts - 1))
     _set_status(task_id, "pending", attempts=attempts,
                 next_retry_at=time.time() + backoff, last_error=reason)
-    print(f"[writeback] reintento {attempts}/{MAX_ATTEMPTS} para {task_id} en {backoff:.0f}s: {reason}",
+    print(f"[writeback] retry {attempts}/{MAX_ATTEMPTS} for {task_id} in {backoff:.0f}s: {reason}",
           file=sys.stderr, flush=True)
 
 
@@ -139,7 +139,7 @@ def _process(task_id, messages, attempts, user=""):
     if failures:
         _retry(task_id, attempts, "; ".join(failures[:3]))
         return
-    print(f"[writeback] persistidos {len(facts)} hechos (task {task_id[:8]})",
+    print(f"[writeback] persisted {len(facts)} facts (task {task_id[:8]})",
           file=sys.stderr, flush=True)
     _set_status(task_id, "done")
 
@@ -179,7 +179,7 @@ def start_worker():
         threading.Thread(target=_worker_loop, daemon=True, name=f"writeback-{i}").start()
     for i in range(max(1, WORKERS)):
         threading.Thread(target=_resp_worker_loop, daemon=True, name=f"writeback-resp-{i}").start()
-    print(f"[writeback] pool de {max(1, WORKERS)} worker(s) + {max(1, WORKERS)} resp arrancado",
+    print(f"[writeback] started pool of {max(1, WORKERS)} worker(s) + {max(1, WORKERS)} response worker(s)",
           file=sys.stderr, flush=True)
 
 
@@ -223,7 +223,7 @@ def _write_response(candidate):
     try:
         s.connect(MONITOR_SOCK)
     except OSError as e:
-        return {"ok": False, "error": f"no conecta a {MONITOR_SOCK}: {e}"}
+        return {"ok": False, "error": f"cannot connect to {MONITOR_SOCK}: {e}"}
     try:
         cli = IPC.MonitorClient(sock=s)
         return cli.request({"tipo": "escribir_respuesta",
@@ -259,13 +259,13 @@ def _retry_resp(task_id, attempts, reason):
     attempts += 1
     if attempts >= MAX_ATTEMPTS:
         _set_resp_status(task_id, "failed", attempts=attempts, last_error=reason)
-        print(f"[writeback-resp] ABANDONADO {task_id} tras {attempts} intentos: {reason}",
+        print(f"[writeback-resp] ABANDONED {task_id} after {attempts} attempts: {reason}",
               file=sys.stderr, flush=True)
         return
     backoff = BACKOFF_BASE * (2 ** (attempts - 1))
     _set_resp_status(task_id, "pending", attempts=attempts,
                      next_retry_at=time.time() + backoff, last_error=reason)
-    print(f"[writeback-resp] reintento {attempts}/{MAX_ATTEMPTS} para {task_id} en {backoff:.0f}s: {reason}",
+    print(f"[writeback-resp] retry {attempts}/{MAX_ATTEMPTS} for {task_id} in {backoff:.0f}s: {reason}",
           file=sys.stderr, flush=True)
 
 
@@ -278,7 +278,7 @@ def _process_resp(task_id, candidate, attempts):
     if not r.get("ok"):
         _retry_resp(task_id, attempts, r.get("detalle") or r.get("error"))
         return
-    print(f"[writeback-resp] respuesta cacheada {candidate.get('key', '')[:24]}... (task {task_id[:8]})",
+    print(f"[writeback-resp] cached response {candidate.get('key', '')[:24]}... (task {task_id[:8]})",
           file=sys.stderr, flush=True)
     _set_resp_status(task_id, "done")
 

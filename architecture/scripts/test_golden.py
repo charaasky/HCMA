@@ -81,7 +81,7 @@ check("calculadora" in TRUSTED_SOURCES and "ingeniero" in TRUSTED_SOURCES,
 print()
 
 # ── Mejoras (Opus): propagación de contaminación + unidades pint + conflicto ──
-from prototype import _hay_conflicto
+from prototype import _has_conflict
 
 # Propagación de contaminación: un input unverified => el output NO es verified
 mem3 = HCMAMemory()
@@ -101,10 +101,10 @@ ok, _ = verify([{"name": "momento_maximo_kNm", "value": 1.765, "unit": "kN·m"}]
 check(ok, "acepta unidad válida 'kN·m' (pint)")
 
 # Conflicto modelo vs web (precio: rango del modelo vs punto de la web)
-check(_hay_conflicto({"precio": "3.5 - 4.5"}, {"precio": 14.25}),
+check(_has_conflict({"precio": "3.5 - 4.5"}, {"precio": 14.25}),
       "detecta conflicto modelo (rango) vs web (14.25)")
-check(not _hay_conflicto({"x": 1.0}, {"x": 1.02}), "no conflicto si difieren <25%")
-check(_hay_conflicto({"a": 1}, {"b": 2}) is None, "comparison_unknown cuando no hay claves coincidentes")
+check(not _has_conflict({"x": 1.0}, {"x": 1.02}), "no conflicto si difieren <25%")
+check(_has_conflict({"a": 1}, {"b": 2}) is None, "comparison_unknown cuando no hay claves coincidentes")
 
 # Iteración 2: `verified` es derivado, no declarado
 mem4 = HCMAMemory()

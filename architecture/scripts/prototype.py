@@ -38,12 +38,12 @@ DEMO = os.environ.get("ARQ_DEMO", "1") == "1"
 G = 9.80665
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# NÚCLEO GENÉRICO (no cambia por dominio)
+# GENERIC CORE (does not change by domain)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def load_key():
     env = {}
-    # busca .env en: HMC/.env (2 niveles arriba), architecture/.env (1), scripts/.env (acá)
+    # Search for .env in the repository root, architecture, and scripts directories.
     for p in (os.path.join(HERE, "..", "..", ".env"),
               os.path.join(HERE, "..", ".env"),
               os.path.join(HERE, ".env")):
@@ -61,10 +61,10 @@ KEY = load_key()
 USAGE = {}
 WEB_COST = {"usd": 0.0, "llamadas": 0, "cache_hits": 0}
 
-# ── Config del panel LLM del dashboard (un humano configura la conexión sin editar .env) ──
-# Prioridad: variable de entorno explícita > panel (llm_config.json) > default. La API key del
-# panel solo se usa si no hay OPENROUTER_API_KEY en .env/entorno (el panel es el single source
-# para el humano, pero un override explícito gana).
+# ── Dashboard LLM settings: configure the connection without editing .env ──
+# Priority: explicit environment variable > panel (llm_config.json) > default. The panel's
+# API key is used only when OPENROUTER_API_KEY is absent from .env and the environment.
+# The panel is the human's single source, but an explicit override takes precedence.
 def _llm_config_panel():
     try:
         import llm_config as _lc
@@ -128,8 +128,7 @@ def _catalog():
 
 
 def get_model_max_tokens(model, default=8000):
-    """Devuelve el max_tokens del modelo, capado a 16384 (E1: pedir context_length entero
-    da 400 en muchos providers para JSON corto)."""
+    """Return the model's max_tokens capped at 16384; requesting the entire context length can cause HTTP 400 for short JSON requests."""
     for m in _catalog():
         if m.get("id") == model or m.get("canonical_slug") == model:
             tp = m.get("top_provider") or {}
@@ -158,7 +157,7 @@ def report_cost():
     except Exception:
         pricing = {}
     print("\n" + "=" * 60)
-    print("💰 Costo de cómputo (tokens / USD):")
+    print("💰 Compute cost (tokens / USD):")
     tp = tc = total_usd = 0
     for model, (pt, ct) in sorted(USAGE.items()):
         p = pricing.get(model, {"prompt": 0, "completion": 0})
@@ -166,16 +165,14 @@ def report_cost():
         tp += pt; tc += ct; total_usd += usd
         print(f"   {model}: {pt} prompt + {ct} completion = ${usd:.4f}")
     if WEB_COST["llamadas"]:
-        print(f"   🌐 búsqueda web: {WEB_COST['llamadas']} llamada(s) "
-              f"({WEB_COST['cache_hits']} en caché) = ${WEB_COST['usd']:.4f}")
+        print(f"   🌐 web search: {WEB_COST['llamadas']} call(s) "
+              f"({WEB_COST['cache_hits']} cached) = ${WEB_COST['usd']:.4f}")
         total_usd += WEB_COST["usd"]
     print(f"   TOTAL: {tp + tc} tokens = ${total_usd:.4f} USD")
 
 
 def _llm_conn():
-    """Devuelve (base_url, api_key, provider) del LLM: panel (llm_config) > KEY/env > OpenRouter.
-
-    Leer acá (no cachear) hace que un cambio en el panel tome efecto sin reiniciar prototipo."""
+    """Return (base_url, api_key, provider): panel configuration, then KEY/environment, then OpenRouter. Read on each call so panel changes take effect without restarting."""
     base = "https://openrouter.ai/api/v1"
     key = KEY
     provider = "openrouter"
@@ -203,7 +200,7 @@ def _openai_request(base_url, api_key, model, prompt, system, max_tokens, json_m
     headers = {"Authorization": "Bearer " + api_key, "Content-Type": "application/json"}
     if "openrouter.ai" in base_url:
         headers["HTTP-Referer"] = "https://osf.io/vqx95"
-        headers["X-Title"] = "HCMA arquitectura"
+        headers["X-Title"] = "HCMA architecture"
     return Request(base_url + "/chat/completions", data=json.dumps(body).encode(),
                    headers=headers, method="POST")
 
@@ -231,8 +228,8 @@ def call_llm(prompt, model, system=None, max_tokens=None, json_mode=True):
             return d["content"]
         except Exception:
             pass
-    # max_tokens se resuelve SOLO si hay caché-miss, para que un fallo del catálogo no
-    # tumbe un cache-hit (y no hacer una llamada de red antes de mirar la caché).
+    # Resolve max_tokens only on a cache miss, so a catalog failure cannot break a cache hit
+    # or trigger a network request before checking the cache.
     if max_tokens is None:
         try:
             max_tokens = get_model_max_tokens(model)
@@ -271,7 +268,7 @@ def call_llm(prompt, model, system=None, max_tokens=None, json_mode=True):
             else:
                 raise
     os.makedirs(CACHE_DIR, exist_ok=True)
-    # no cachear respuestas vacías/inválidas (envenenarían la caché y re-dispararían el frontier)
+    # Do not cache empty or invalid responses; they poison the cache and retrigger the frontier.
     cacheable = bool((content or "").strip())
     if json_mode:
         cacheable = cacheable and bool(parse_json(content))
@@ -297,10 +294,7 @@ def parse_json(text):
 
 
 def call_vision(prompt, images_b64, model=None, max_tokens=None):
-    """LLM multimodal (visión) vía OpenRouter: envía imágenes y devuelve texto.
-
-    Tiene caché por hash(prompt+imágenes+modelo) y reintentos, igual que call_llm.
-    """
+    """Send images to a multimodal LLM through OpenRouter and return text. Cache by prompt, images and model hash, with retries as in call_llm."""
     model = model or os.environ.get("ARQ_VISION_MODEL", "openai/gpt-4o-mini")
     key = hashlib.sha256(json.dumps({"p": prompt, "imgs": images_b64, "m": model}).encode()).hexdigest()
     cp = os.path.join(CACHE_DIR, "vis_" + key + ".json")
@@ -326,7 +320,7 @@ def call_vision(prompt, images_b64, model=None, max_tokens=None):
                           "temperature": 0.0, "max_tokens": max_tokens}).encode()
     req = Request("https://openrouter.ai/api/v1/chat/completions", data=payload,
                   headers={"Authorization": f"Bearer {KEY}", "Content-Type": "application/json",
-                           "HTTP-Referer": "https://osf.io/vqx95", "X-Title": "HCMA arquitectura"},
+                           "HTTP-Referer": "https://osf.io/vqx95", "X-Title": "HCMA architecture"},
                   method="POST")
     content_out = None
     pt = ct = 0
@@ -356,12 +350,7 @@ def call_vision(prompt, images_b64, model=None, max_tokens=None):
 
 
 def search_model(query):
-    """Búsqueda sobre el CONOCIMIENTO INTERNO del modelo (sin web).
-
-    Devuelve hechos + marca de vigencia: 'estable' (constante física / tabla estándar) vs
-    'drift_temporal' (precios/fechas/normas que cambian). Los hechos drift_temporal NO se
-    confirman solos: quedan unverified y el ingeniero los valida.
-    """
+    """Search the model's internal knowledge without the web. Return facts marked 'estable' or 'drift_temporal'; time-sensitive facts remain unverified until an engineer validates them."""
     return parse_json(call_llm(query, MODEL, system=SYS_SEARCH_MODEL))
 
 
@@ -373,12 +362,7 @@ def _safe_max_tokens(model, default=8000):
 
 
 def web_search(query, max_results=3):
-    """Búsqueda WEB REAL (plugin de OpenRouter) → hechos estructurados + fuentes (URLs).
-
-    Se usa para datos drift_temporal (precios, normativa vigente, disponibilidad). Devuelve
-    hechos + citas; sigue entrando como `unverified`. Tiene caché por query (para no repetir
-    lookups caros) y registra el costo real (usage.cost, que incluye la recuperación web).
-    """
+    """Use the OpenRouter web plugin to retrieve structured facts and source URLs for time-sensitive data. Facts remain unverified. Cache by query and record actual usage.cost, including web retrieval."""
     key = hashlib.sha256(query.encode()).hexdigest()
     cp = os.path.join(CACHE_DIR, "web_" + key + ".json")
     if os.path.exists(cp):
@@ -402,7 +386,7 @@ def web_search(query, max_results=3):
     }).encode()
     req = Request("https://openrouter.ai/api/v1/chat/completions", data=payload,
                   headers={"Authorization": f"Bearer {KEY}", "Content-Type": "application/json",
-                           "HTTP-Referer": "https://osf.io/vqx95", "X-Title": "HCMA arquitectura"},
+                           "HTTP-Referer": "https://osf.io/vqx95", "X-Title": "HCMA architecture"},
                   method="POST")
     msg = None
     t0 = time.perf_counter()
@@ -423,8 +407,8 @@ def web_search(query, max_results=3):
             if attempt < 3:
                 time.sleep(2 * (attempt + 1))
             else:
-                # degradación: un fallo de web no debe tumbar la corrida (E2)
-                return {"hechos": {}, "fuentes": [], "via": "web", "nota": "búsqueda web falló"}
+                # Graceful degradation: a web failure must not abort the run (E2).
+                return {"hechos": {}, "fuentes": [], "via": "web", "nota": "web search failed"}
     out = parse_json(msg.get("content") or "") if msg is not None else {}
     if not isinstance(out, dict):
         out = {}
@@ -435,7 +419,7 @@ def web_search(query, max_results=3):
             sources.append({"url": c["url"], "title": c.get("title", "")})
     out["fuentes"] = sources
     out["via"] = "web"
-    # no cachear resultados vacíos (evita persistir un lookup fallido para siempre)
+    # Do not cache empty results; failed lookups must not persist indefinitely.
     if out.get("hechos"):
         os.makedirs(CACHE_DIR, exist_ok=True)
         json.dump(out, open(cp, "w", encoding="utf-8"))
@@ -443,15 +427,15 @@ def web_search(query, max_results=3):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Retrieval LOCAL determinista sobre el conocimiento ingerido (ingest_books.py).
-# Se consulta PRIMERO (gratis, determinista, con procedencia); si no hay match
-# suficiente se degrada a modelo → web. Los hechos locales son OCR + UNVERIFIED.
+# Deterministic local retrieval over ingested knowledge (ingest_books.py). Query it first:
+# it is free, deterministic and has provenance. On insufficient matches, fall back to model
+# then web. Local facts are OCR-derived and unverified.
 # ═══════════════════════════════════════════════════════════════════════════════
 CONOCIMIENTO_DIR = os.path.join(HERE, "..", "resultados", "conocimiento")
 _stores_cache = {"mtime": None, "data": []}
 
-# Claves bibliográficas/de portada: NO son conocimiento de ingeniería. Se separan
-# en "metadata" (no buscables) para no ensuciar el retrieval local.
+# Bibliographic and cover keys are not engineering knowledge. Separate them as
+# nonsearchable metadata so they do not pollute local retrieval.
 METADATA_EXACTAS = {
     "autor", "autores", "author", "authors", "editor", "editores", "editorial",
     "publisher", "publicacion", "publication", "ano", "anio", "año", "year",
@@ -469,29 +453,29 @@ METADATA_SUBCADENAS = (
 )
 
 
-def _quitar_acentos(s):
+def _strip_accents(s):
     s = unicodedata.normalize("NFKD", str(s))
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
 def _norm_key(k):
-    return re.sub(r"[^a-z0-9]+", "", _quitar_acentos(k).lower())
+    return re.sub(r"[^a-z0-9]+", "", _strip_accents(k).lower())
 
 
 def _es_metadata(key):
-    # matching por tokens EXACTOS (no subcadenas): evita falsos positivos tipo
+    # Match exact tokens, not substrings, to prevent false positives such as
     # "medicion"⊂"edicion", "nivelacion"⊂"nivel", "series winding"⊂"series".
-    parts = set(re.split(r"[^a-z0-9]+", _quitar_acentos(key).lower()))
+    parts = set(re.split(r"[^a-z0-9]+", _strip_accents(key).lower()))
     return bool(parts & METADATA_EXACTAS)
 
 
-# Stopwords ES/EN (bajan el ruido de palabras vacías; sin ellas el score se satura).
+# ES/EN stopwords reduce noise; without them the score saturates.
 STOP = set("""a an and at by for from in into is it of on or that the this to with two
 de del la el los las un una unos unas y o en por para con al se que es son como entre
 sobre su sus lo cuando donde""".split())
 
-# Símbolos matemáticos → palabras, ANTES de quitar acentos (NFKD pegaría '²' al token
-# anterior, p. ej. 'P1²' → 'p12'; acá se separa primero).
+# Expand mathematical symbols to words before removing accents. NFKD would attach '²'
+# to the preceding token (e.g. 'P1²' → 'p12'); separate it first.
 _SIMBOLOS = str.maketrans({
     "√": " sqrt ", "θ": " theta ", "α": " alpha ", "β": " beta ", "π": " pi ",
     "Σ": " sum ", "Φ": " phi ", "φ": " phi ", "ω": " omega ", "μ": " mu ",
@@ -499,7 +483,7 @@ _SIMBOLOS = str.maketrans({
     "·": " ",
 })
 
-# Glosario ES↔EN estático (cognados técnicos frecuentes). Ampliable; no rompe determinismo.
+# Static extensible ES↔EN glossary of common technical cognates; remains deterministic.
 SINONIMOS = {
     "force": ["fuerza"], "fuerza": ["force"], "angle": ["angulo"], "angulo": ["angle"],
     "beam": ["viga"], "viga": ["beam"], "load": ["carga"], "carga": ["load"],
@@ -519,14 +503,14 @@ def _stem(t):
 
 
 def _tokens(s, quitar_stop=True):
-    s = _quitar_acentos(str(s).translate(_SIMBOLOS)).lower()
+    s = _strip_accents(str(s).translate(_SIMBOLOS)).lower()
     s = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", s)  # 2p1p2cos → 2 p 1 p 2 cos
     toks = re.findall(r"[a-z]+|\d+", s)
     return [_stem(t) for t in toks if not (quitar_stop and t in STOP)]
 
 
 def _fields(kind, item):
-    """Devuelve [(texto, peso)]: campos de alta señal (clave/contexto) pesan más."""
+    """Return (text, weight) pairs, giving high-signal key and context fields more weight."""
     if kind == "hecho":
         return [(item.get("clave", ""), 3), (item.get("valor", ""), 1)]
     v = item.get("variables") or []
@@ -575,7 +559,7 @@ def _expandir_query(query):
 
 
 def _load_stores():
-    """Carga (y cachea por mtime) los stores de conocimiento ingeridos."""
+    """Load ingested knowledge stores and cache them by modification time."""
     try:
         mtimes = [os.path.getmtime(os.path.join(CONOCIMIENTO_DIR, f))
                   for f in os.listdir(CONOCIMIENTO_DIR)
@@ -600,10 +584,7 @@ def _load_stores():
 
 
 def _retrieve_local(query, top_k=40, k1=1.2, b=0.75):
-    """BM25 determinista con pesos por campo, stopwords y glosario ES↔EN.
-
-    Score normalizado a [0,1] (fracción de la masa IDF de la query cubierta) para
-    mantener compatible `min_score`. Devuelve [(score, tipo, item, procedencia)]."""
+    """Deterministic BM25 with field weights, stopwords and an ES↔EN glossary. Normalize scores to [0,1] for min_score compatibility and return (score, type, item, provenance)."""
     idx = _load_index()
     if not idx:
         return []
@@ -630,7 +611,7 @@ _dense_cache = {"model": None, "docs": None, "embs": None}
 
 
 def _text_item(kind, item):
-    """Texto indexable de un ítem (hecho o fórmula) para el retrieval denso."""
+    """Return indexable item text (fact or formula) for dense retrieval."""
     if kind == "hecho":
         return f"{item.get('clave', '')}: {item.get('valor', '')}"
     v = item.get("variables") or []
@@ -642,7 +623,7 @@ def _text_item(kind, item):
 
 
 def _build_dense():
-    """Indexa el store con embeddings multilingües (CPU). Se calcula una sola vez."""
+    """Index the store once using multilingual embeddings on CPU."""
     idx = _load_index()
     if not idx:
         return None
@@ -658,8 +639,7 @@ def _build_dense():
 
 
 def _retrieve_dense(query, top_k=40):
-    """Retrieval denso (embeddings multilingües MiniLM) — CPU, cosine sobre vectores
-    normalizados. Devuelve [(score, tipo, item, procedencia)] con score = coseno."""
+    """Retrieve with multilingual MiniLM embeddings on CPU and cosine similarity over normalized vectors. Return (score, type, item, provenance)."""
     import numpy as np
     if _dense_cache["model"] is None:
         _dense_cache["model"], _dense_cache["docs"], _dense_cache["embs"] = _build_dense()
@@ -677,8 +657,7 @@ def _retrieve_dense(query, top_k=40):
 
 
 def _retrieve_hybrid(query, top_k=40, k=60):
-    """Fusión RRF (Reciprocal Rank Fusion) de BM25 + denso: combina la precisión
-    léxica de BM25 con el recall semántico/cross-lingual del denso. Determinista."""
+    """Deterministic reciprocal-rank fusion of BM25 and dense retrieval, combining lexical precision with semantic and cross-lingual recall."""
     bm = _retrieve_local(query, top_k=100)
     dn = _retrieve_dense(query, top_k=100)
     if not dn:
@@ -715,7 +694,7 @@ def _formato_candidatos(hits):
 
 
 def search_local(query, top_k=6, min_score=0.35):
-    """Retrieval determinista (sin re-rank) — para uso directo/debug."""
+    """Deterministic local retrieval without reranking, for direct use or debugging."""
     hits = _retrieve_local(query, top_k=top_k)
     if not hits or hits[0][0] < min_score:
         return None
@@ -733,29 +712,23 @@ def search_local(query, top_k=6, min_score=0.35):
                             "score": round(s, 3)})
     return {"tema": query, "hechos": facts, "via": "local", "vigencia": "estable",
             "procedencia": provenance,
-            "nota": "conocimiento ingerido (OCR, UNVERIFIED) — validar antes de usar como canónico"}
+            "nota": "ingested knowledge (OCR, UNVERIFIED) — validate before using as canonical"}
 
 
 SYS_RERANK = (
-    "Eres un lector/reranker de conocimiento de ingeniería recuperado de libros de dominio "
-    "público. Recibís una consulta y una lista de candidatos con su procedencia. Devolvé SOLO "
-    "JSON (json_object) con:\n"
-    '- "relevantes": lista de IDs (enteros) de los candidatos que realmente responden la consulta\n'
-    '- "respuesta": string breve con la respuesta, usando SOLO los candidatos elegidos\n'
-    '- "confianza": número 0-1 (qué tan bien cubren los candidatos la consulta)\n'
-    '- "sin_datos": bool (true si NINGÚN candidato permite responder)\n'
-    '- "nota": string breve sobre fiabilidad\n'
-    "Reglas: NO inventes hechos, números ni fórmulas que no estén en los candidatos. "
-    "Si los candidatos no alcanzan, poné sin_datos=true y respuesta vacía. "
-    "Citá la fuente (libro/año) en la respuesta cuando corresponda."
+    "You are an engineering-knowledge reader/reranker using public-domain books. Given a query "
+    "and candidates with provenance, return only JSON (json_object) with:\n"
+    '- "relevantes": integer IDs of candidates that actually answer the query\n'
+    '- "respuesta": a short answer using only selected candidates\n'
+    '- "confianza": number 0–1 representing coverage of the query\n'
+    '- "sin_datos": true if no candidate can answer\n'
+    '- "nota": a short reliability note\n'
+    "Do not invent facts, numbers or formulas outside the candidates. If they are insufficient, "
+    "set sin_datos=true and return an empty respuesta. Cite book and year when appropriate."
 )
 
-
 def re_rank_local(query, hits):
-    """Re-rank con el modelo sobre los candidatos locales (retriever → reader).
-
-    El modelo NO inventa: está limitado a los candidatos. Devuelve hechos + procedencia
-    con via='local_rerank', o sin_datos=True si los candidatos no cubren la consulta."""
+    """Rerank local candidates with the model, constrained to those candidates. Return facts and provenance with via='local_rerank', or sin_datos=True if they do not cover the query."""
     if not hits:
         return None
     candidatos = _formato_candidatos(hits)
@@ -766,7 +739,7 @@ def re_rank_local(query, hits):
         return None
     if out.get("sin_datos"):
         return {"tema": query, "hechos": {}, "via": "local_rerank", "vigencia": "estable",
-                "sin_datos": True, "nota": out.get("nota", "candidatos locales no cubren la consulta")}
+                "sin_datos": True, "nota": out.get("nota", "local candidates do not cover the query")}
     relevantes = out.get("relevantes") or []
     facts, provenance = {}, []
     for i in relevantes:
@@ -788,16 +761,11 @@ def re_rank_local(query, hits):
     return {"tema": query, "hechos": facts, "respuesta": out.get("respuesta", ""),
             "confianza": out.get("confianza"), "via": "local_rerank", "vigencia": "estable",
             "fuente_tipo": "libro", "fuentes": provenance, "procedencia": provenance,
-            "nota": "conocimiento ingerido (OCR, UNVERIFIED) — re-rankeado por modelo sobre candidatos locales"}
+            "nota": "ingested knowledge (OCR, UNVERIFIED) — model-reranked over local candidates"}
 
 
 def search_en_memory(hcma, query, top_k=5):
-    """Recupera hechos de la MEMORIA HCMA (solo verified/canónicos) por consulta.
-
-    Es el 'hipocampo': lo que se escribió en la sesión. Delega en `hcma_recall.resolve` (el
-    gate de recall determinista COMPARTIDO con el chat del dashboard): RECALL_PURO/HIT_CONTEXTUAL
-    devuelven el hecho; NO_HIT devuelve None (cae a córtex/modelo). Así el orquestador y el chat
-    usan UNA sola fuente de verdad para decidir si la memoria responde."""
+    """Retrieve verified canonical HCMA memory facts through hcma_recall.resolve, shared with dashboard chat. RECALL_PURO and HIT_CONTEXTUAL return a fact; NO_HIT returns None for cortex/model fallback."""
     if hcma is None:
         return None
     try:
@@ -813,20 +781,12 @@ def search_en_memory(hcma, query, top_k=5):
             "procedencia": [{"fuente": f.get("fuente"), "unit": f.get("unit"),
                              "score": f.get("score")} for f in dec["hechos"]],
             "decision": dec["tipo"],
-            "nota": "recuperado de la memoria HCMA (verified/canónico)"}
+            "nota": "retrieved from HCMA memory (verified/canonical)"}
 
 
 def search_memory(query, current_state, hcma=None):
-    """Módulo de búsqueda HÍBRIDO con modo determinista por defecto.
-
-    Orden: 1) memoria HCMA (verified) → 2) retrieval local → 3) modelo → web.
-    - ARQ_DETERMINISTA=1 (default): SOLO BM25 (sin LLM, sin embeddings, sin web).
-      Cero error probabilístico: si no hay match, devuelve sin_datos y NO consulta
-      modelo/web. La decisión la toma el camino determinista + validación.
-    - ARQ_DETERMINISTA=0 (advisory): re-rank con LLM (+ denso con ARQ_DENSE=1),
-      luego modelo → web. Mayor recall, pero NO determinista. Sus hechos entran
-      UNVERIFIED a HCMA igual que los deterministas."""
-    # 1) memoria (verified/canónico) — siempre primero, en ambos modos
+    """Hybrid search with deterministic mode by default: HCMA verified memory, then local retrieval, then model and web. ARQ_DETERMINISTA=1 uses BM25 only and returns sin_datos on a miss. In advisory mode, optional dense retrieval and LLM reranking precede model/web; all retrieved facts remain unverified."""
+    # 1) Verified canonical memory always comes first in both modes.
     mem = search_en_memory(hcma, query)
     if mem:
         return mem
@@ -838,7 +798,7 @@ def search_memory(query, current_state, hcma=None):
             return res
         return {"tema": query, "hechos": {}, "via": "local_determinista",
                 "vigencia": "estable", "sin_datos": True,
-                "nota": "sin match determinista (no se consulta LLM ni web)"}
+                "nota": "no deterministic match (neither LLM nor web queried)"}
     try:
         hits = (_retrieve_hybrid(query) if os.environ.get("ARQ_DENSE", "0") == "1"
                 else _retrieve_local(query))
@@ -858,7 +818,7 @@ def search_memory(query, current_state, hcma=None):
         if w.get("hechos"):
             w["vigencia"] = "drift_temporal"
             w["modelo_dijo"] = r.get("hechos", {})
-            w["conflicto"] = _hay_conflicto(r.get("hechos", {}), w.get("hechos", {}))
+            w["conflicto"] = _has_conflict(r.get("hechos", {}), w.get("hechos", {}))
             return w
     r["via"] = "modelo"
     r["conflicto"] = False
@@ -866,8 +826,7 @@ def search_memory(query, current_state, hcma=None):
 
 
 def _token_num(s):
-    """Parsea un token numérico con heurística de miles (locale AR/ES): grupos de 3 con
-    cualquier separador → miles; si no, el separador es decimal."""
+    """Parse a numeric token using the AR/ES locale thousands heuristic: groups of three indicate thousands; otherwise the separator is decimal."""
     s = s.strip().replace(" ", "")
     if not s:
         return None
@@ -889,7 +848,7 @@ def _token_num(s):
 
 
 def _num(v):
-    """Convierte un valor a float (primer número, con heurística de miles). None si no hay."""
+    """Convert the first number in a value to float using the thousands heuristic, or return None."""
     if isinstance(v, bool) or isinstance(v, (dict, list, tuple)):
         return None
     m = re.search(r"-?\d[\d.,]*", str(v))
@@ -897,7 +856,7 @@ def _num(v):
 
 
 def _separate_value_unit(v):
-    """Devuelve (magnitud, unidad) de un valor tipo '1.5 USD/kg' o '1500 USD/t'."""
+    """Return (magnitude, unit) for a value such as '1.5 USD/kg' or '1500 USD/t'."""
     if isinstance(v, bool) or isinstance(v, (dict, list, tuple)):
         return None, ""
     if isinstance(v, (int, float)):
@@ -911,9 +870,8 @@ def _separate_value_unit(v):
     return num, unit_name
 
 
-def _hay_conflicto(model_facts, web_facts, tol=0.25):
-    """Compara valores numéricos por clave, convirtiendo unidades (pint) cuando ambas
-    parsean. True si hay conflicto, False si todo coincide, None si no se puede concluir."""
+def _has_conflict(model_facts, web_facts, tol=0.25):
+    """Compare numeric values by key, converting compatible parsed units with Pint. Return True for a conflict, False for agreement, or None when inconclusive."""
     comparados = 0
     no_comparables = 0
     conflicto = False
@@ -958,16 +916,16 @@ class HCMAMemory:
     def __init__(self, seq_start=0):
         self.facts = {}
         self.log = []
-        # Contador monotónico. Si algún día se persiste HCMA, pasar seq_start = última versión
-        # + 1 para que las versiones no colisionen y el linaje (< versión) siga siendo válido.
+        # Monotonic counter. When persisting HCMA, set seq_start to the last version + 1 to
+        # avoid version collisions and keep lineage versions strictly earlier.
         self._seq = seq_start
 
     def write(self, key, value, unit="", source="base", verified=False, meta=None,
               derived_from=None):
-        # `verified` es DERIVADO, no declarado. Un resultado de `calculadora` (derivado) sin
-        # `derived_from` NO puede auto-certificarse: la fuente confiable exige linaje no vacío.
+        # `verified` is derived, not declared. A calculator result without derived_from
+        # cannot certify itself: trusted derived sources require nonempty lineage.
         derived_from = derived_from or {}
-        # no-op: re-escribir el MISMO valor verified no debe invalidar descendientes (B2)
+        # A no-op rewrite of the same verified value must not invalidate descendants (B2).
         cur = self.current(key)
         if (cur is not None and verified and cur["value"] == value
                 and cur["unit"] == unit and cur["fuente"] == source
@@ -976,8 +934,8 @@ class HCMAMemory:
         if source == "calculadora" and not derived_from:
             verified = False
         elif self._auto_dependency(key, derived_from):
-            # auto-dependencia (directa o transitiva) de una versión anterior de la propia
-            # clave: crea un ciclo de linaje. No auto-verificar.
+            # Direct or transitive self-dependency on an earlier version creates a lineage cycle.
+            # Do not self-verify.
             verified = False
         else:
             verified = bool(verified) and source in TRUSTED_SOURCES and self._lineage_ok(derived_from)
@@ -1129,8 +1087,8 @@ class HCMAState:
 # postmortem de skills; jamás reintroducir una fuente para desbloquear un verified bloqueado.)
 TRUSTED_SOURCES = {"calculadora", "usuario", "ingeniero", "tabla"}
 
-# Dimensión/unidad canónica esperada por cantidad (la del rango). Se usa para convertir el
-# valor a esa unidad antes de comparar el rango y para rechazar unidades de dimensión equivocada.
+# Expected canonical dimension/unit per quantity. Convert to that unit before range
+# comparison and reject units with incompatible dimensions.
 DIMENSIONES = {
     "carga_diseno_kN": "kN",
     "momento_maximo_kNm": "kN*m",
@@ -1149,8 +1107,8 @@ DIMENSIONES = {
     "peso_viga_t_hormigon_kg": "kg",
 }
 
-# Ambigüedad dimensional: unidades con la MISMA dimensión pero distinto significado
-# (momento kN·m vs energía J). Acá se fuerza la allowlist textual (formas normalizadas).
+# Dimensional ambiguity: units can share a dimension but differ in meaning (torque
+# kN·m versus energy J). Enforce a textual allowlist of normalized forms.
 VALID_UNITS = {
     "momento_maximo_kNm": {"N*m", "kN*m", "N*mm", "kN*cm"},
     "seccion_requerida_cm3": {"cm**3", "mm**3", "m**3"},
@@ -1159,8 +1117,7 @@ VALID_UNITS = {
 
 
 def _normalize_unit(u):
-    """Convierte una unidad legible ('kN·m', 'cm3', 'mm2', 'MPa·m/s') a pint-parseable.
-    Devuelve None si es moneda (sin dimensión) o vacía."""
+    """Convert a readable unit such as kN·m or cm3 to a Pint-parseable form. Return None for currency or an empty unit."""
     u = str(u).strip()
     if u in ("", "1", "dimensionless"):
         return "dimensionless"
@@ -1168,7 +1125,7 @@ def _normalize_unit(u):
         return None  # moneda: no aplica chequeo dimensional
     u = (u.replace("·", "*").replace("²", "**2").replace("³", "**3")
           .replace("Ω", "ohm").replace("µ", "u").replace("μ", "u"))
-    # unidades pegadas comunes (antes del exponente): kNm→kN*m, Nmm→N*mm, etc.
+    # Common joined units before the exponent: kNm→kN*m, Nmm→N*mm, etc.
     for a, b in (("kNmm", "kN*mm"), ("Nmm", "N*mm"), ("kNm", "kN*m"),
                  ("kgm", "kg*m"), ("Nm", "N*m"), ("kNcm", "kN*cm")):
         u = u.replace(a, b)
@@ -1178,8 +1135,7 @@ def _normalize_unit(u):
 
 
 def _convert_to_canonical(val, unit, canonica):
-    """Convierte val a la unidad canónica (pint). Devuelve (magnitud, error).
-    El error es None si la unidad parsea y la dimensión coincide."""
+    """Convert a value to its canonical Pint unit and return (magnitude, error). Error is None when parsing and dimensions match."""
     n_unit = _normalize_unit(unit)
     n_canon = _normalize_unit(canonica)
     if n_unit is None or n_canon is None:
@@ -1195,8 +1151,7 @@ def _convert_to_canonical(val, unit, canonica):
 
 
 def verify(quantities, ranges, dimensiones=None, allowlist=None):
-    """Verifica rango + dimensión de cantidades. `dimensiones`/`allowlist` vienen del
-    dominio (B1): el núcleo solo aporta defaults para no romper tests sueltos."""
+    """Verify quantity ranges and dimensions. The domain supplies dimensiones and allowlist; core defaults support standalone tests."""
     if dimensiones is None:
         dimensiones = DIMENSIONES
     if allowlist is None:
@@ -1207,13 +1162,13 @@ def verify(quantities, ranges, dimensiones=None, allowlist=None):
         val = q.get("value")
         unit = q.get("unit", "")
         if isinstance(val, bool) or not isinstance(val, (int, float)):
-            errs.append(f"{name}: valor no numérico ({val!r})")
+            errs.append(f"{name}: non-numeric value ({val!r})")
             continue
         if isinstance(val, float) and (math.isnan(val) or math.isinf(val)):
-            errs.append(f"{name}: valor NaN/inf")
+            errs.append(f"{name}: NaN/infinite value")
             continue
         if not unit:
-            errs.append(f"{name}: falta unidad")
+            errs.append(f"{name}: missing unit")
             continue
         canon = dimensiones.get(name)
         mag = val
@@ -1221,7 +1176,7 @@ def verify(quantities, ranges, dimensiones=None, allowlist=None):
             n_unit = _normalize_unit(unit)
             allow = allowlist.get(name)
             if allow is not None and n_unit not in allow:
-                errs.append(f"{name}: unidad '{unit}' no permitida (esperada {allow})")
+                errs.append(f"{name}: unit '{unit}' not allowed (expected {allow})")
                 continue
             mag, dimerr = _convert_to_canonical(val, unit, canon)
             if dimerr:
@@ -1233,78 +1188,71 @@ def verify(quantities, ranges, dimensiones=None, allowlist=None):
                 try:
                     ureg.Quantity(val, norm)
                 except Exception:
-                    errs.append(f"{name}: unidad '{unit}' no reconocida")
+                    errs.append(f"{name}: unrecognized unit '{unit}'")
         lo, hi = ranges.get(name, (None, None))
         if lo is not None and hi is not None and not (lo <= mag <= hi):
-            errs.append(f"{name}: {val} {unit} fuera de rango [{lo}, {hi}]")
+            errs.append(f"{name}: {val} {unit} outside range [{lo}, {hi}]")
     return (not errs, errs)
 
 
 PLAN_SYS = (
-    "Eres un orquestador. Dada una tarea y una lista de dominios disponibles, dividí la tarea "
-    "en pasos secuenciales, cada uno con el dominio que lo resuelve. Devolvé SOLO JSON "
-    "(json_object) con:\n"
-    '{"pasos":[{"dominio":"<id exacto de la lista>","paso":"<descripción>"}]}\n'
-    "Reglas: usá SOLO ids de la lista de dominios disponibles; ordená los pasos para que las "
-    "salidas de un dominio alimenten al siguiente; 1-5 pasos."
+    "You are an orchestrator. Given a task and available domains, split the task into sequential "
+    "steps, each assigned to a domain. Return only JSON (json_object):\n"
+    '{"pasos":[{"dominio":"<exact ID from the list>","paso":"<description>"}]}\n'
+    "Use only IDs from the available-domain list. Order the steps so one domain's outputs feed "
+    "the next. Return one to five steps."
 )
 
-
-def sys_especialista(domain):
+def specialist_system_prompt(domain):
     return (
-        f"Eres un especialista en {domain['nombre']}. Devuelve SOLO JSON (json_object) con:\n"
-        '- "status": uno de ["ok","needs_input","needs_compute","needs_lookup","uncertain"]\n'
-        '- "missing_inputs": lista de {"name","question"} (solo si needs_input)\n'
-        '- "calc_request": {"formula_id","inputs":[{"name","value","unit"}]} (solo si needs_compute)\n'
-        '- "quantities": lista de {"name","value","unit"} (solo si status=ok)\n'
-        '- "assumptions": lista de {"name","value","unit","why"}\n'
-        '- "note": frase corta (máx 200 chars)\n'
-        "REGLAS DURAS:\n"
-        "1. NUNCA hagas aritmética: si hay que calcular, status=needs_compute.\n"
-        "2. Todo número lleva 'unit'.\n"
-        "3. Si te falta un dato del usuario, status=needs_input.\n"
-        "4. Si no sabés o es un juicio difícil, status=uncertain. No inventes.\n"
-        f"\nFÓRMULAS DISPONIBLES: {list(domain['formulas'].keys())}\n"
-        f"EJEMPLOS DE RUTEO:\n{domain['ejemplos']}"
+        f"You are a specialist in {domain['nombre']}. Return only JSON (json_object) with:\n"
+        '- "status": one of ["ok","needs_input","needs_compute","needs_lookup","uncertain"]\n'
+        '- "missing_inputs": list of {"name","question"} (only for needs_input)\n'
+        '- "calc_request": {"formula_id","inputs":[{"name","value","unit"}]} (only for needs_compute)\n'
+        '- "quantities": list of {"name","value","unit"} (only for status=ok)\n'
+        '- "assumptions": list of {"name","value","unit","why"}\n'
+        '- "note": short sentence (at most 200 characters)\n'
+        "HARD RULES:\n"
+        "1. Never perform arithmetic; use status=needs_compute when calculation is required.\n"
+        "2. Every number has a unit.\n"
+        "3. If user data is missing, use status=needs_input.\n"
+        "4. If you do not know or judgment is difficult, use status=uncertain. Do not invent.\n"
+        f"\nAVAILABLE FORMULAS: {list(domain['formulas'].keys())}\n"
+        f"ROUTING EXAMPLES:\n{domain['ejemplos']}"
     )
 
-
-SYS_COMPRAS = (
-    "Eres un especialista en compras/abastecimiento en Argentina. Dada la lista de materiales, "
-    "determina QUÉ comprar y DÓNDE (proveedor real: Acindar/Ternium/Siderar para acero, "
-    "Sodimac/Easy para construcción, casas de eléctrica para cobre/bobinados). Devuelve SOLO JSON "
-    "(json_object) con el mismo contrato: status, quantities, missing_inputs, lookup_query, "
-    "assumptions, note. Si no sabés el precio real de un proveedor argentino, status=needs_lookup "
-    "y no inventes precios."
+PROCUREMENT_SYSTEM_PROMPT = (
+    "You are a procurement specialist in Argentina. Given a bill of materials, determine what "
+    "to buy and where, using real suppliers such as Acindar/Ternium/Siderar for steel, "
+    "Sodimac/Easy for construction, and electrical suppliers for copper and windings. Return "
+    "only JSON with status, quantities, missing_inputs, lookup_query, assumptions and note. "
+    "If an Argentine supplier's actual price is unknown, use status=needs_lookup and do not invent prices."
 )
-
 
 SYS_SEARCH_MODEL = (
-    "Eres un módulo de búsqueda/consulta técnica (materiales, precios, normativa, geología, "
-    "etc.). Dado un tema, devolvé SOLO JSON (json_object) con:\n"
-    '- "tema": string (el tema consultado)\n'
-    '- "hechos": objeto {clave: valor} con los datos concretos (números con unidad si aplica)\n'
+    "You are a technical search module for materials, prices, standards, geology and similar "
+    "topics. Given a topic, return only JSON (json_object) with:\n"
+    '- "tema": queried topic\n'
+    '- "hechos": object {key: value} with concrete data and units for numbers when applicable\n'
     '- "fuente_tipo": "constante_fisica" | "norma_tecnica" | "precio_mercado" | "catalogo" | "otro"\n'
     '- "vigencia": "estable" | "drift_temporal"\n'
-    '- "nota": aclaración breve sobre fiabilidad y fuente\n'
-    "Reglas: si es un precio, fecha o norma que cambia con el tiempo, vigencia=drift_temporal y "
-    "aclará que es aproximado; si es una constante física o tabla estándar, vigencia=estable. "
-    "No inventes un precio exacto: dale un rango y marcá drift_temporal."
+    '- "nota": brief clarification of reliability and source\n'
+    "For prices, dates and standards that change, set vigencia=drift_temporal and identify "
+    "approximations. Physical constants and standard tables use vigencia=estable. Do not invent "
+    "an exact price: provide a range and mark drift_temporal."
 )
-
 
 SYS_SEARCH_WEB = (
-    "Eres un módulo de búsqueda con acceso a la WEB. Basate SOLO en los resultados de búsqueda "
-    "obtenidos; citá la fuente de cada dato. Devolvé SOLO JSON (json_object) con:\n"
-    '- "hechos": objeto {clave: valor} con los datos encontrados (números con unidad)\n'
-    '- "nota": aclaración breve\n'
-    "Si no hay resultado fiable, devolvé hechos vacíos. No inventes."
+    "You are a web search module. Use only retrieved search results and cite the source for "
+    "each fact. Return only JSON (json_object) with:\n"
+    '- "hechos": object {key: value} containing found facts and units for numbers\n'
+    '- "nota": brief clarification\n'
+    "If there is no reliable result, return empty hechos. Do not invent."
 )
 
-
-def preguntar_user(faltantes, demo_inputs, demo_lookup=None):
+def ask_user(faltantes, demo_inputs, demo_lookup=None):
     demo_lookup = demo_lookup or {}
-    print(f"  👤 Se pide al usuario: {len(faltantes)} input(s).")
+    print(f"  👤 Requesting from the user: {len(faltantes)} input(s).")
     if DEMO:
         resp = {}
         for i in faltantes:
@@ -1313,7 +1261,7 @@ def preguntar_user(faltantes, demo_inputs, demo_lookup=None):
                 resp.update(demo_lookup)
             else:
                 resp[name] = demo_inputs.get(name, "demo")
-        print(f"     [demo] responde: {json.dumps(resp, ensure_ascii=False)}")
+        print(f"     [demo] response: {json.dumps(resp, ensure_ascii=False)}")
         return resp
     out = {}
     for i in faltantes:
@@ -1325,20 +1273,12 @@ def preguntar_user(faltantes, demo_inputs, demo_lookup=None):
 def _req(hcma, name):
     f = hcma.current(name)
     if f is None:
-        raise ValueError(f"input requerido ausente: {name}")
+        raise ValueError(f"required input missing: {name}")
     return f["value"]
 
 
 def _register_usage_skill(hcma, domain, res):
-    """Registra el USO de un skill (dominio) como EVENTO con linaje, a prueba de fallos.
-
-    Solo se registran los usos EXITOSOS (accion 'in_range'). Cada uso es UN hecho
-    `skill_uso:<id>:<seq>` con linaje hacia (a) la versión del skill que se ejecutó y (b)
-    todos los resultados canónicos que lo justificaron. Si alguno se invalida, version
-    collapse marca ese uso `stale` y el contador (vista) se recomputa — retractación real.
-
-    Es opcional: si `skills` no está disponible, no interrumpe la corrida (como telemetría).
-    """
+    """Record successful in_range skill use as a lineage-linked event. Each skill_uso fact references the executed skill version and all supporting canonical results. Invalidating any dependency marks the use stale and recomputes its count. Optional telemetry: missing skills does not interrupt execution."""
     if _skills_mod is None:
         return
     qs = [q for q in res.get("quantities", []) if isinstance(q, dict) and q.get("name")]
@@ -1348,7 +1288,7 @@ def _register_usage_skill(hcma, domain, res):
     if not isinstance(skill_id, str) or not skill_id:
         return
     try:
-        # resultados canónicos (verified ∧ authority ∧ ¬stale) que justifican este uso
+        # Canonical results (verified ∧ authority ∧ ¬stale) supporting this use.
         refs = []
         for q in qs:
             f = hcma.current(q["name"])
@@ -1356,13 +1296,13 @@ def _register_usage_skill(hcma, domain, res):
                 refs.append((q["name"], f["version"]))
         if not refs:
             return  # sin resultado canónico no hay nada que justifique un uso exitoso
-        # declarar el skill (no-op si ya está igual); obtengo su versión para el linaje
+        # Declare the skill (no-op if unchanged) and obtain its version for lineage.
         v_skill = _skills_mod.register_skill(hcma, skill_id, domain.get("nombre", skill_id),
                                        source="ingeniero", verified=True,
                                        meta={"dominio": skill_id})
         _skills_mod.record_usage(hcma, skill_id, v_skill, refs, success=True)
     except Exception as e:
-        print(f"     ⚠️ registro de skill falló (no crítico): {e}")
+        print(f"     ⚠️ skill registration failed (noncritical): {e}")
 
 
 def write_result(hcma, res):
@@ -1375,15 +1315,12 @@ def write_result(hcma, res):
 
 
 def _write_inputs(hcma, resp, domain):
-    """Escribe inputs del usuario con la UNIDAD del spec y convierte a número si es numérico.
-
-    Solo acepta nombres declarados en `dominio["inputs"]` (A9) y valida el TIPO antes de
-    escribir (B8): un input no numérico NO queda verified."""
+    """Write user inputs using specification units, converting numeric values to numbers. Only declared domain inputs are accepted; nonnumeric inputs are not verified."""
     specs = {i["name"]: i for i in domain["inputs"]}
     for n, v in resp.items():
         spec = specs.get(n)
         if spec is None:
-            print(f"     ↳ ignorando input no declarado del LLM: {n}")
+            print(f"     ↳ ignoring undeclared LLM input: {n}")
             continue
         unit = spec.get("unit", "")
         kind = spec.get("tipo", "num" if unit not in ("", "1") else "str")
@@ -1391,55 +1328,50 @@ def _write_inputs(hcma, resp, domain):
             try:
                 v = float(v)
             except (TypeError, ValueError):
-                print(f"     ⚠️ input {n}='{v}' no numérico → NO se escribe como verified")
+                print(f"     ⚠️ input {n}='{v}' not numeric → NOT written as verified")
                 continue
             if not math.isfinite(v):
-                print(f"     ⚠️ input {n}={v} no finito → NO se escribe")
+                print(f"     ⚠️ input {n}={v} not finite → NOT written")
                 continue
         hcma.write("in_" + n, v, unit=unit, source="usuario", verified=True)
 
 
 def _validate_domain(domain):
-    """Guardrail de diseño de dominio (ver INVARIANTES_DOMINIO.md).
-
-    Evita la clase de bug "parámetro del caso presupuesto como constante":
-    (1) todo nombre que lee el cálculo debe estar DECLARADO como input (se pregunta,
-        no se presupone); (2) toda constante universal debe estar DOCUMENTADA en
-        `constantes` con `fuente` y `porque_no_input` (auditable por un revisor)."""
+    """Validate the domain design: every calculation input must be declared, and every universal constant documented in constantes with fuente and porque_no_input. This prevents treating case-specific parameters as constants."""
     errs = []
     declarados = {i["name"] for i in domain.get("inputs", [])}
     outputs = set(domain.get("dimensiones", {}))
     for n in domain.get("calc_inputs", []):
         if n not in declarados:
-            errs.append(f"calc_input '{n}' no está declarado en 'inputs' (se presupone)")
+            errs.append(f"calc_input '{n}' is not declared in 'inputs' (assumed)")
     for fid, spec in domain.get("formulas", {}).items():
         if isinstance(spec, dict):
             for n in spec.get("inputs", []):
-                # input de fórmula puede ser: input declarado, o salida de OTRA fórmula del dominio
+                # A formula input may be declared input or another formula output in the domain.
                 if n not in declarados and n not in outputs:
-                    errs.append(f"fórmula '{fid}' lee input '{n}' no declarado ni salida del dominio")
+                    errs.append(f"formula '{fid}' reads input '{n}' that is neither declared nor a domain output")
     consts = domain.get("constantes")
     if consts is None:
-        print(f"   ⚠️ dominio '{domain.get('nombre')}' no documenta 'constantes' "
-              "(revisar qué se presupone y por qué)")
+        print(f"   ⚠️ domain '{domain.get('nombre')}' does not document 'constantes' "
+              "(review what is assumed and why)")
     else:
         for c in consts:
             if not c.get("fuente"):
-                errs.append(f"constante '{c.get('name')}' sin 'fuente'")
+                errs.append(f"constant '{c.get('name')}' missing 'fuente'")
             if not c.get("porque_no_input"):
-                errs.append(f"constante '{c.get('name')}' sin 'porque_no_input'")
+                errs.append(f"constant '{c.get('name')}' missing 'porque_no_input'")
     dims, ranges = domain.get("dimensiones", {}), domain.get("ranges", {})
     for n in dims:
         if n not in ranges:
-            errs.append(f"salida '{n}' tiene dimensión pero no rango")
+            errs.append(f"output '{n}' has a dimension but no range")
     if errs:
-        raise RuntimeError("dominio inválido: " + "; ".join(errs))
+        raise RuntimeError("invalid domain: " + "; ".join(errs))
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # CONTRATO CANÓNICO DE ENTREGABLE (ver INVARIANTES_DOMINIO.md, Invariante 2)
-# El deliverable es un DATO (build_deliverable); reporte y PDF son renderers genéricos
-# que recorren la MISMA tupla de secciones. No hay render por dominio.
+# The deliverable is data from build_deliverable; generic console and PDF renderers
+# traverse the same section tuple. There is no domain-specific renderer.
 # ═══════════════════════════════════════════════════════════════════════════════
 SECCIONES_DELIVERABLE = (
     "especificaciones",   # derivada de dom["inputs"]
@@ -1449,18 +1381,18 @@ SECCIONES_DELIVERABLE = (
     "presupuesto",        # derivada: join(materiales, precios) + subtotal
     "exclusiones",        # lista NO vacía de limitaciones/supuestos
 )
-TITULOS = {
-    "especificaciones": "Especificaciones",
-    "esquema": "Plano / esquema",
-    "calculo": "Cálculo",
-    "materiales": "Lista de materiales",
-    "presupuesto": "Presupuesto aproximado (drift temporal)",
-    "exclusiones": "Supuestos y exclusiones",
+SECTION_TITLES = {
+    "especificaciones": "Specifications",
+    "esquema": "Drawing / schematic",
+    "calculo": "Calculation",
+    "materiales": "Bill of materials",
+    "presupuesto": "Approximate budget (time-sensitive)",
+    "exclusiones": "Assumptions and exclusions",
 }
-# Dominios viejos aún sin 'entregable': warning (no abort) para no romperlos.
+# Legacy domains without 'entregable' warn without aborting.
 DELIVERABLE_DEBT = {"barra_dominadas", "motor_electrico", "motor_bobinado"}
 
-PREAMBULO_TEX = r"""\documentclass[11pt,a4paper]{article}
+LATEX_PREAMBLE = r"""\documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{geometry}
@@ -1473,7 +1405,7 @@ PREAMBULO_TEX = r"""\documentclass[11pt,a4paper]{article}
 \hypersetup{colorlinks=true,urlcolor=blue}
 
 \title{\vspace{-1.2cm}<<TITULO>>\\[2mm]
-\large HCMA — memoria de cálculo y cómputo (deliverable canónico)}
+\large HCMA — calculation and computation memory (canonical deliverable)}
 \author{Mauro Javier Silva}
 \date{2026-11-03}
 
@@ -1482,7 +1414,7 @@ PREAMBULO_TEX = r"""\documentclass[11pt,a4paper]{article}
 """
 
 
-def esc_latex(s):
+def escape_latex(s):
     s = str(s)
     return (s.replace("\\", r"\textbackslash{}")
              .replace("&", r"\&").replace("%", r"\%").replace("#", r"\#")
@@ -1495,7 +1427,7 @@ def _fmt_unit(u):
     return "—" if u in ("", "1") else u
 
 
-def _bloque_txt(b):
+def _block_text(b):
     t = b.get("tipo")
     if t == "tabla":
         lines = ["   " + "  ".join(str(c) for c in b["columnas"])]
@@ -1511,22 +1443,22 @@ def _bloque_txt(b):
     return ""
 
 
-def _bloque_tex(b):
+def _block_latex(b):
     t = b.get("tipo")
     if t == "tabla":
         n = len(b["columnas"])
         spec = "l" + "r" * (n - 1)
-        hdr = " & ".join(esc_latex(c) for c in b["columnas"])
-        rows = [" & ".join(esc_latex(x) for x in f) for f in b["filas"]]
+        hdr = " & ".join(escape_latex(c) for c in b["columnas"])
+        rows = [" & ".join(escape_latex(x) for x in f) for f in b["filas"]]
         body = " \\\\".join(rows) + " \\\\"
-        pie = (f"\n\\par\\small {esc_latex(b['pie'])}" if b.get("pie") else "")
+        pie = (f"\n\\par\\small {escape_latex(b['pie'])}" if b.get("pie") else "")
         return (f"\\begin{{table}}[h]\n\\centering\n\\small\n"
                 f"\\begin{{tabular}}{{{spec}}}\n\\toprule\n{hdr} \\\\\n\\midrule\n"
                 f"{body}\n\\bottomrule\n\\end{{tabular}}\n{pie}\n\\end{{table}}")
     if t == "mono":
         return "\\begin{verbatim}\n" + b["texto"] + "\n\\end{verbatim}"
     if t == "lista":
-        items = "\n".join("  \\item " + esc_latex(i) for i in b["items"])
+        items = "\n".join("  \\item " + escape_latex(i) for i in b["items"])
         return "\\begin{itemize}\n" + items + "\n\\end{itemize}"
     return ""
 
@@ -1540,8 +1472,8 @@ def build_deliverable(dom_id, dom, inputs, Q):
     precios = {p[0]: p for p in e["precios"]}
     rows, total, usados = [], 0.0, []
     for item, cant, _unit in mat:
-        # Pieza sin precio catalogado -> NO revienta: se marca como 'pendiente de cotización'
-        # (drift temporal honesto) con costo None, en vez de un KeyError que cortaba el BOM.
+        # A part without a catalog price is marked pending quotation with cost None rather
+        # than raising KeyError and interrupting the bill of materials.
         if item in precios:
             precio = precios[item][2]
             cost = round(cant * precio, 2)
@@ -1556,7 +1488,7 @@ def build_deliverable(dom_id, dom, inputs, Q):
     rows_spec = [[i["question"], inputs[i["name"]], _fmt_unit(i["unit"])]
                    for i in dom["inputs"]]
     rows_calc = [[etq.get(k, k), Q[k], dom["dimensiones"][k]] for k in dom["dimensiones"]]
-    # título: string fijo, o callable(inputs) para derivarlo del caso (ej. potencia/carga).
+    # Title: fixed string or callable(inputs) derived from the case (e.g. power/load).
     titulo = e["titulo"]
     if callable(titulo):
         titulo = titulo(inputs)
@@ -1573,32 +1505,32 @@ def build_deliverable(dom_id, dom, inputs, Q):
                            "filas": [[m[0], m[1], m[2]] for m in mat]},
             "presupuesto": {"tipo": "tabla", "columnas": ["Item", "Cant.", f"{moneda}/u", moneda],
                             "filas": rows,
-                            "pie": f"Subtotal materiales: {total:.2f} {moneda} (drift temporal, validar proveedor)"},
+                            "pie": f"Materials subtotal: {total:.2f} {moneda} (time-sensitive; validate with supplier)"},
             "exclusiones": {"tipo": "lista", "items": list(e["exclusiones"]) + list(notas)},
         },
     }
 
 
-def render_consola(ent):
+def render_console(ent):
     lines = ["=" * 60, ent["titulo"]]
     for s in SECCIONES_DELIVERABLE:
-        lines.append(f"\n   {TITULOS[s]}:")
-        lines.append(_bloque_txt(ent["secciones"][s]))
+        lines.append(f"\n   {SECTION_TITLES[s]}:")
+        lines.append(_block_text(ent["secciones"][s]))
     return "\n".join(lines)
 
 
 def render_latex(ent):
     body = []
     for i, s in enumerate(SECCIONES_DELIVERABLE, 1):
-        body.append(f"\\section*{{{i}. {esc_latex(TITULOS[s])}}}\n")
-        body.append(_bloque_tex(ent["secciones"][s]))
+        body.append(f"\\section*{{{i}. {escape_latex(SECTION_TITLES[s])}}}\n")
+        body.append(_block_latex(ent["secciones"][s]))
         body.append("")
-    return (PREAMBULO_TEX.replace("<<TITULO>>", esc_latex(ent["titulo"]))
+    return (LATEX_PREAMBLE.replace("<<TITULO>>", escape_latex(ent["titulo"]))
             + "\n".join(body) + "\n\\end{document}\n")
 
 
-def register_presupuesto(hcma, ent):
-    """Efecto secundario HCMA: los precios entran UNVERIFIED (drift_temporal), nunca canónicos."""
+def register_budget(hcma, ent):
+    """Record prices in HCMA as unverified time-sensitive facts, never canonical facts."""
     for item, unit, precio, proveedor in ent["precios_usados"]:
         hcma.write(f"precio_{item}", precio, unit=unit, source="busqueda", verified=False,
                    meta={"vigencia": "drift_temporal", "proveedor": proveedor})
@@ -1606,18 +1538,18 @@ def register_presupuesto(hcma, ent):
                source="busqueda", verified=False, meta={"vigencia": "drift_temporal"})
 
 
-def report_generico(dom_id, dom):
-    """Reemplaza a todos los report_<dominio> a mano: build + registrar + imprimir + gate."""
+def generic_report(dom_id, dom):
+    """Replace hand-written domain reports by building, registering, printing and gating the deliverable."""
     def _report(hcma):
         inputs = {i["name"]: hcma.current(f"in_{i['name']}")["value"] for i in dom["inputs"]}
         Q = {k: hcma.current(k)["value"] for k in dom["dimensiones"]}
         ent = build_deliverable(dom_id, dom, inputs, Q)
-        register_presupuesto(hcma, ent)
-        print(render_consola(ent))
+        register_budget(hcma, ent)
+        print(render_console(ent))
         if dom.get("requerimientos"):
             matrix = _validate_coverage(dom, inputs, Q, ent)
             print("\n" + "=" * 60)
-            print("✔ Gate de aceptación — cobertura de requerimientos:")
+            print("✔ Acceptance gate — requirement coverage:")
             for m in matrix:
                 print(f"   [{m['estado']:>11}] {m['id']}: {m['texto']}")
                 for d in m["detalles"]:
@@ -1627,32 +1559,31 @@ def report_generico(dom_id, dom):
 
 
 def _validate_deliverable(dom_id, dom):
-    """Guardrail del contrato de entregable (Invariante 2). Aborta si un dominio NUEVO
-    omite una sección; warning para dominios viejos en DEUDA_ENTREGABLE."""
+    """Enforce the deliverable contract: abort if a new domain omits a section; warn for older domains in DEUDA_ENTREGABLE."""
     e = dom.get("entregable")
     if e is None:
         if dom_id in DELIVERABLE_DEBT:
-            print(f"   ⚠️ dominio '{dom_id}' en deuda: sin 'entregable' (retroajustar)")
+            print(f"   ⚠️ domain '{dom_id}' has outstanding work: missing 'entregable' (backfill)")
             return
-        raise RuntimeError(f"dominio '{dom_id}' sin 'entregable' (contrato de deliverable)")
+        raise RuntimeError(f"domain '{dom_id}' missing 'entregable' (deliverable contract)")
     for k in ("titulo", "esquema", "materiales", "precios", "exclusiones"):
         if k not in e:
-            raise RuntimeError(f"{dom_id}: entregable sin '{k}'")
+            raise RuntimeError(f"{dom_id}: deliverable missing '{k}'")
     if e["materiales"] is None and not e.get("porque_sin_materiales"):
-        raise RuntimeError(f"{dom_id}: materiales=None sin justificación")
+        raise RuntimeError(f"{dom_id}: materiales=None without justification")
     if not e["exclusiones"]:
-        raise RuntimeError(f"{dom_id}: exclusiones vacías")
+        raise RuntimeError(f"{dom_id}: empty exclusions")
     inp = dict(dom["demo_inputs"])
     Q = {o["name"]: o["value"] for o in dom["calcular"](inp)}
     ent = build_deliverable(dom_id, dom, inp, Q)  # KeyError si un item no tiene precio
     for s in SECCIONES_DELIVERABLE:
         b = ent["secciones"][s]
         if not (b.get("filas") or b.get("texto") or b.get("items")):
-            raise RuntimeError(f"{dom_id}: sección '{s}' vacía")
+            raise RuntimeError(f"{dom_id}: empty section '{s}'")
     items = {m[0] for m in e["materiales"](inp, Q)} if e["materiales"] else set()
     precios = {p[0] for p in e["precios"]}
     if not items <= precios:
-        raise RuntimeError(f"{dom_id}: items sin precio: {items - precios}")
+        raise RuntimeError(f"{dom_id}: items without prices: {items - precios}")
     corr = dom.get("correccion", {})
     name = corr.get("input", "").removeprefix("in_")
     if name in inp:
@@ -1660,19 +1591,19 @@ def _validate_deliverable(dom_id, dom):
         inp2[name] = corr.get("valor")
         Q2 = {o["name"]: o["value"] for o in dom["calcular"](inp2)}
         if e["esquema"](inp2, Q2) == e["esquema"](inp, Q):
-            raise RuntimeError(f"{dom_id}: esquema no depende del caso (hardcodeado)")
+            raise RuntimeError(f"{dom_id}: schematic does not depend on the case (hardcoded)")
     total = sum(f[-1] for f in ent["secciones"]["presupuesto"]["filas"])
     if abs(total - ent["presupuesto_total"]) >= 0.01:
-        raise RuntimeError(f"{dom_id}: presupuesto_total ≠ suma de filas")
-    for render in (render_consola, render_latex):
+        raise RuntimeError(f"{dom_id}: presupuesto_total ≠ sum of rows")
+    for render in (render_console, render_latex):
         txt = render(ent)
         for s in SECCIONES_DELIVERABLE:
-            if TITULOS[s] not in txt:
-                raise RuntimeError(f"{dom_id}: {render.__name__} omite '{s}'")
+            if SECTION_TITLES[s] not in txt:
+                raise RuntimeError(f"{dom_id}: {render.__name__} omits '{s}'")
 
 
 def _eval_evidence(ev, dom, inputs, Q, ent):
-    """Evalúa UNA evidencia de un requerimiento → dict(ok, seccion, detalle)."""
+    """Evaluate one requirement evidence item and return a dictionary with ok, seccion and detalle."""
     t = ev["tipo"]
     S = ent["secciones"]
     if t == "salida":
@@ -1715,11 +1646,11 @@ def _eval_evidence(ev, dom, inputs, Q, ent):
         return {"ok": not malos, "seccion": "presupuesto",
                 "detalle": ("precios demo detectados: " + ", ".join(p[0] for p in malos))
                 if malos else f"{len(ent['precios_usados'])} precios no-demo"}
-    raise RuntimeError(f"tipo de evidencia desconocido: {t}")
+    raise RuntimeError(f"unknown evidence type: {t}")
 
 
 def _validate_coverage(dom, inputs, Q, ent):
-    """Evalúa todos los requerimientos → matriz [{id, texto, estado, detalles}]."""
+    """Evaluate all requirements and return rows with id, texto, estado and detalles."""
     matrix = []
     for r in dom.get("requerimientos", []):
         evs = [dict(ev, **_eval_evidence(ev, dom, inputs, Q, ent)) for ev in r["satisface_con"]]
@@ -1730,40 +1661,40 @@ def _validate_coverage(dom, inputs, Q, ent):
     return matrix
 
 
-def _validate_requerimientos(dom_id, dom):
-    """Guardrail ESTÁTICO de requerimientos: estructura + referencias válidas (no evalúa)."""
+def _validate_requirements(dom_id, dom):
+    """Statically validate requirement structure and references without evaluating them."""
     reqs = dom.get("requerimientos")
     if reqs is None:
         if dom_id in DELIVERABLE_DEBT:
             return
-        raise RuntimeError(f"dominio '{dom_id}' sin 'requerimientos' (contrato de completitud)")
+        raise RuntimeError(f"domain '{dom_id}' missing 'requerimientos' (completeness contract)")
     if not reqs:
-        raise RuntimeError(f"dominio '{dom_id}': requerimientos vacíos")
+        raise RuntimeError(f"domain '{dom_id}': empty requirements")
     declarados = {i["name"] for i in dom["inputs"]}
     dims = set(dom["dimensiones"])
     precios = {p[0] for p in dom["entregable"]["precios"]}
     for r in reqs:
         for field in ("id", "texto", "satisface_con"):
             if field not in r:
-                raise RuntimeError(f"{dom_id}: requerimiento sin '{field}'")
+                raise RuntimeError(f"{dom_id}: requirement missing '{field}'")
         if not r["satisface_con"]:
-            raise RuntimeError(f"{dom_id}: requerimiento {r.get('id')} sin evidencias")
+            raise RuntimeError(f"{dom_id}: requirement {r.get('id')} has no evidence")
         for ev in r["satisface_con"]:
             t = ev["tipo"]
             if t == "salida" and ev.get("name") not in dims:
-                raise RuntimeError(f"{dom_id}: evidencia salida '{ev.get('name')}' no es salida")
+                raise RuntimeError(f"{dom_id}: evidence output '{ev.get('name')}' is not an output")
             if t == "input" and ev.get("name") not in declarados:
-                raise RuntimeError(f"{dom_id}: evidencia input '{ev.get('name')}' no declarado")
+                raise RuntimeError(f"{dom_id}: evidence input '{ev.get('name')}' is undeclared")
             if t == "material" and ev.get("item") not in precios:
-                raise RuntimeError(f"{dom_id}: evidencia material '{ev.get('item')}' sin precio")
+                raise RuntimeError(f"{dom_id}: evidence material '{ev.get('item')}' has no price")
 
 
 def _run_tests(domain, dom_id=None):
-    """Valida la spec (cálculo + entregable + requerimientos) y corre tests dorados."""
+    """Validate the calculation, deliverable and requirement specification, then run golden tests."""
     _validate_domain(domain)
     if dom_id is not None:
         _validate_deliverable(dom_id, domain)
-        _validate_requerimientos(dom_id, domain)
+        _validate_requirements(dom_id, domain)
         if domain.get("requerimientos"):
             inp = dict(domain["demo_inputs"])
             Q = {o["name"]: o["value"] for o in domain["calcular"](inp)}
@@ -1771,22 +1702,22 @@ def _run_tests(domain, dom_id=None):
             matrix = _validate_coverage(domain, inp, Q, ent)
             failures = [m["id"] for m in matrix if m["estado"] != "cubierto"]
             if failures:
-                raise RuntimeError(f"{dom_id}: requerimientos NO cubiertos: {failures}")
+                raise RuntimeError(f"{dom_id}: requirements NOT covered: {failures}")
     tests = domain.get("tests", [])
     for i, (inputs, expected) in enumerate(tests):
         try:
             got = domain["calcular"](inputs)
         except Exception as e:
-            raise RuntimeError(f"test dorado {i} falló (excepción): {e}")
+            raise RuntimeError(f"golden test {i} failed (exception): {e}")
         got_d = {q["name"]: q["value"] for q in got}
         for k, v in expected.items():
             if k not in got_d or abs(got_d[k] - v) > 0.01:
-                raise RuntimeError(f"test dorado {i} falló: {k} = {got_d.get(k)} vs {v}")
-    print(f"   ✔ tests dorados ({len(tests)}) pasaron")
+                raise RuntimeError(f"golden test {i} failed: {k} = {got_d.get(k)} vs {v}")
+    print(f"   ✔ golden tests ({len(tests)}) passed")
 
 
 def _expected_unit(domain, name):
-    """Unidad esperada para un input: la del spec (in_*) o la canónica de su salida (dimensiones)."""
+    """Return an input's expected specification unit, or its output's canonical unit from dimensiones."""
     for i in domain["inputs"]:
         if i["name"] == name:
             return i.get("unit", "")
@@ -1794,8 +1725,7 @@ def _expected_unit(domain, name):
 
 
 def _convert_value(val, unit_actual, expected_unit):
-    """Convierte val de unit_actual a unit_esperada con pint si ambas parsean y son
-    conmensurables; si no, devuelve val sin tocar (B2)."""
+    """Convert a value between parseable, commensurable Pint units; otherwise return it unchanged."""
     if not unit_actual or not expected_unit or unit_actual == expected_unit:
         return val
     n_a = _normalize_unit(unit_actual)
@@ -1810,13 +1740,7 @@ def _convert_value(val, unit_actual, expected_unit):
 
 
 def _execute_calculation(hcma, domain, fid=None):
-    """Corre la calculadora (o una fórmula puntual) y devuelve
-    (qs, verified, inputs_ok, derived_from, errs, missing).
-
-    Lee de HCMA SOLO los inputs declarados: primero `in_<name>` (input de usuario) y si no
-    existe `<name>` (salida previa en HCMA, p. ej. `potencia_W`). Guarda `derived_from` con
-    la versión exacta de cada hecho consumido para poder invalidar el resultado si cambia.
-    """
+    """Run the calculator or one formula and return (qs, verified, inputs_ok, derived_from, errs, missing). Read only declared inputs, preferring in_<name> over an existing output <name>, and record exact consumed versions for invalidation."""
     if fid is not None:
         spec = domain["formulas"].get(fid)
         fn = spec["fn"] if isinstance(spec, dict) else spec
@@ -1859,22 +1783,21 @@ STATUS_VALID = {"ok", "needs_input", "needs_compute", "needs_lookup", "uncertain
 
 
 def _normalize_output(out):
-    """Valida/normaliza el contrato JSON del LLM: un output malformado degrada a
-    'uncertain' en vez de lanzar AttributeError/TypeError (E7)."""
+    """Validate and normalize the LLM JSON contract; malformed output degrades to uncertain instead of raising AttributeError or TypeError."""
     if not isinstance(out, dict):
         return {}
     if not isinstance(out.get("calc_request"), dict):
         out["calc_request"] = {}
-    # A6: formula_id debe ser str (hashable); si no, None
+    # A6: formula_id must be a hashable string, otherwise None.
     fid = out["calc_request"].get("formula_id")
     out["calc_request"]["formula_id"] = fid if isinstance(fid, str) else None
     for lista in ("quantities", "missing_inputs", "assumptions"):
         if not isinstance(out.get(lista), list):
             out[lista] = []
         out[lista] = [x for x in out[lista] if isinstance(x, dict)]
-    # A6: missing_inputs con name str hashable
+    # A6: missing_inputs require a hashable string name.
     out["missing_inputs"] = [x for x in out["missing_inputs"] if isinstance(x.get("name"), str)]
-    # B9: cada quantity debe tener name str y value numérico (no bool)
+    # B9: each quantity requires a string name and numeric, non-boolean value.
     out["quantities"] = [q for q in out["quantities"]
                          if isinstance(q.get("name"), str)
                          and isinstance(q.get("value"), (int, float))
@@ -1884,12 +1807,9 @@ def _normalize_output(out):
     return out
 
 
-def execute_paso(domain, step, hcma, current_state, system=None):
-    """Router por status (genérico): usa las fórmulas y rangos del dominio.
-
-    La acción devuelta es 'in_range'/'out_of_range' (el chequeo de RANGO+DIMENSIÓN),
-    NO 'verified': la canonicidad la decide HCMA por PROCEDENCIA en el write."""
-    sys_prompt = system or sys_especialista(domain)
+def execute_step(domain, step, hcma, current_state, system=None):
+    """Route a step by status using the domain's formulas and ranges. Return in_range or out_of_range for the range and dimension check; HCMA decides verification from provenance during write."""
+    sys_prompt = system or specialist_system_prompt(domain)
     ctx = json.dumps(hcma.state(), ensure_ascii=False) if hcma.state() else "(vacío)"
     out = _normalize_output(parse_json(call_llm(f"Tarea: {step}\n\nEstado vigente (HCMA):\n{ctx}",
                                                 MODEL, system=sys_prompt)))
@@ -1902,12 +1822,12 @@ def execute_paso(domain, step, hcma, current_state, system=None):
         fid = (out.get("calc_request") or {}).get("formula_id")
         if fid not in domain["formulas"]:
             return "user", {"faltan": [{"name": "formula_id",
-                                        "question": f"fórmula desconocida: {fid}"}]}
-        # El LLM valida la fórmula; el PIPELINE determinista produce TODOS los outputs del
-        # dominio (así cross-domain no depende de que el LLM acierte qué fórmula correr).
+                                        "question": f"unknown formula: {fid}"}]}
+        # The LLM validates the formula; the deterministic pipeline produces every domain
+        # output so cross-domain flow does not depend on the LLM choosing the right formula.
         qs, verified, inputs_ok, derived_from, errs, missing = _execute_calculation(hcma, domain)
         if missing:
-            return "user", {"faltan": [{"name": m, "question": f"falta input: {m}"}
+            return "user", {"faltan": [{"name": m, "question": f"missing input: {m}"}
                                          for m in missing]}
         action = "in_range" if verified else "out_of_range"
         return action, {"quantities": qs,
@@ -1915,10 +1835,10 @@ def execute_paso(domain, step, hcma, current_state, system=None):
                         "fuente": "calculadora", "derived_from": derived_from}
 
     if status == "needs_lookup":
-        # search_memory() ya degrada a modelo cuando no hay web; no gatear acá (B7).
+        # search_memory() already falls back to the model when web is unavailable; do not gate here.
         q = out.get("lookup_query") or step
         query = q if isinstance(q, str) else json.dumps(q, ensure_ascii=False)
-        print(f"     ↳ status=needs_lookup → búsqueda híbrida: {query[:80]}")
+        print(f"     ↳ status=needs_lookup → hybrid search: {query[:80]}")
         return "lookup", search_memory(query, current_state, hcma=hcma)
 
     if status == "uncertain":
@@ -1926,19 +1846,19 @@ def execute_paso(domain, step, hcma, current_state, system=None):
             json.dumps(hcma.state(), sort_keys=True).encode()).hexdigest()[:12])
         if key in current_state.frontier_failed or current_state.frontier_calls >= current_state.frontier_budget:
             return "user", {"faltan": [{"name": "uncertain",
-                                        "question": out.get("note") or "juicio sin resolver"}]}
+                                        "question": out.get("note") or "unresolved judgment"}]}
         current_state.frontier_calls += 1
-        print("     ↳ status=uncertain → llamo a modelo frontera (Luna, breaker 1/corrida)")
+        print("     ↳ status=uncertain → calling frontier model (Luna, one attempt per run)")
         try:
             luna = _normalize_output(parse_json(call_llm(
                 f"Tarea difícil: {step}\n\nEstado (HCMA):\n{ctx}\n"
                 f"El modelo base la marcó como uncertain. Respondé con el MISMO contrato JSON.",
                 FRONTIER_MODEL, system=sys_prompt)))
         except Exception as e:
-            print(f"     ⚠️ modelo frontera falló: {e} → devuelvo a usuario")
+            print(f"     ⚠️ frontier model failed: {e} → returning to user")
             current_state.frontier_failed.add(key)
             return "user", {"faltan": [{"name": "uncertain",
-                                        "question": out.get("note") or "juicio sin resolver"}]}
+                                        "question": out.get("note") or "unresolved judgment"}]}
         ls = luna.get("status", "uncertain")
         if ls == "ok":
             qs = luna.get("quantities", [])
@@ -1951,17 +1871,17 @@ def execute_paso(domain, step, hcma, current_state, system=None):
         if ls == "needs_compute":
             fid = (luna.get("calc_request") or {}).get("formula_id")
             if fid in domain["formulas"]:
-                # inputs se leen de HCMA (única fuente), pipeline completo (A5 + cross-domain)
+                # Read inputs from HCMA as the single source; run the full cross-domain pipeline.
                 qs, verified, inputs_ok, derived_from, errs, missing = _execute_calculation(hcma, domain)
                 if missing:
-                    return "user", {"faltan": [{"name": m, "question": f"falta input: {m}"}
+                    return "user", {"faltan": [{"name": m, "question": f"missing input: {m}"}
                                                  for m in missing]}
                 return ("in_range" if verified else "out_of_range"), \
                        {"quantities": qs, "errores": errs, "fuente": "calculadora",
                         "derived_from": derived_from}
         current_state.frontier_failed.add(key)
         return "user", {"faltan": [{"name": "uncertain",
-                                    "question": luna.get("note") or "juicio sin resolver"}]}
+                                    "question": luna.get("note") or "unresolved judgment"}]}
 
     qs = out.get("quantities", [])
     if not qs:
@@ -1979,42 +1899,44 @@ def _norm_domain(s):
 
 
 def _resolve_domain(dom_id, domains):
-    """Devuelve (key, spec) de un id del plan; None si no resuelve o es ambiguo (B10)."""
+    """Return (key, spec) for a plan domain ID, or None if unresolved or ambiguous."""
     if not isinstance(dom_id, str):
         return None
     if dom_id in domains:
         return dom_id, domains[dom_id]
     n = _norm_domain(dom_id)
     matches = [(k, v) for k, v in domains.items()
-               if _norm_domain(k) == n or (n and n in _norm_domain(v.get("nombre", "")))]
+               if _norm_domain(k) == n or (n and any(
+                   n in _norm_domain(name)
+                   for name in [v.get("nombre", ""), *(v.get("legacy_names") or [])]))]
     return matches[0] if len(matches) == 1 else None
 
 
 def _preflight_domain(hcma, domain):
-    """Pide SOLO los inputs que aún no están en HCMA (input previo u output de otro dominio)."""
+    """Request only inputs not already present in HCMA as earlier inputs or outputs."""
     faltantes = []
     for i in domain["inputs"]:
         name = i["name"]
         if hcma.current("in_" + name) is None and hcma.current(name) is None:
             faltantes.append(i)
     if faltantes:
-        resp = preguntar_user(faltantes, domain["demo_inputs"], domain.get("demo_lookup"))
+        resp = ask_user(faltantes, domain["demo_inputs"], domain.get("demo_lookup"))
         _write_inputs(hcma, resp, domain)
 
 
-def _manejar_action(action, res, domain, hcma, current_state):
+def _handle_action(action, res, domain, hcma, current_state):
     if action == "in_range":
         write_result(hcma, res)  # HCMA decide verified por fuente
         _register_usage_skill(hcma, domain, res)  # refuerza el skill (uso con linaje)
-        print(f"   ✔ [{domain['nombre']}] en rango: {res.get('quantities')}")
+        print(f"   ✔ [{domain['nombre']}] in range: {res.get('quantities')}")
     elif action == "out_of_range":
-        # escribir como borrador unverified para trazabilidad (no todo-o-nada; B3)
+        # Write an unverified draft for traceability rather than all-or-nothing behavior (B3).
         for q in res.get("quantities", []):
             if isinstance(q, dict) and q.get("name"):
                 hcma.write(q["name"], q.get("value"), unit=q.get("unit", ""),
                            source="especialista", verified=False,
                            meta={"errores": res.get("errores", [])})
-        print(f"   ✗ [{domain['nombre']}] fuera de rango / no verificable: {res.get('errores')}")
+        print(f"   ✗ [{domain['nombre']}] out of range / unverifiable: {res.get('errores')}")
     elif action == "lookup":
         facts = res.get("hechos", {}) or {}
         if not isinstance(facts, dict):
@@ -2028,18 +1950,17 @@ def _manejar_action(action, res, domain, hcma, current_state):
                              "via": via, "fuentes": sources,
                              "procedencia": res.get("procedencia", []),
                              "conflicto": res.get("conflicto", False)})
-        print(f"   🔎 [{domain['nombre']}] búsqueda [{vigencia}] vía {via}: {facts}")
+        print(f"   🔎 [{domain['nombre']}] search [{vigencia}] via {via}: {facts}")
         if res.get("conflicto") is True:
-            print("      ⚠️ CONFLICTO modelo vs web → NO se colapsa")
+            print("      ⚠️ CONFLICT between model and web → do not collapse")
         elif res.get("conflicto") is None:
-            print("      ⚠️ comparación no concluyente")
+            print("      ⚠️ comparison inconclusive")
     else:
-        print(f"   ⚠️ acción desconocida: {action!r}")
+        print(f"   ⚠️ unknown action: {action!r}")
 
 
-def _apply_correccion(hcma, domain):
-    """Demo de version collapse al final del plan: corrige un input y verifica stale-use=0.
-    Sin `assert` (se pierden con -O): reporta errores en vez de abortar (B5/B7)."""
+def _apply_correction(hcma, domain):
+    """Demonstrate version collapse at the end of a plan by correcting an input and checking stale-use=0. Report errors instead of relying on assertions removed by -O."""
     corr = domain.get("correccion")
     if not corr:
         return
@@ -2048,7 +1969,7 @@ def _apply_correccion(hcma, domain):
         return  # ya corregido
     key = domain["clave"]
     print("=" * 60)
-    print(f"✏️  El ingeniero corrige: {corr['input']} = {corr['valor']}.")
+    print(f"✏️  Engineer correction: {corr['input']} = {corr['valor']}.")
     name = corr["input"].replace("in_", "", 1)
     spec = next((i for i in domain["inputs"] if i["name"] == name), {})
     hcma.write(corr["input"], corr["valor"], unit=spec.get("unit", ""),
@@ -2056,7 +1977,7 @@ def _apply_correccion(hcma, domain):
     try:
         qs2, verified2, inputs_ok2, derived_from2, errs2, missing2 = _execute_calculation(hcma, domain)
     except Exception as e:
-        print(f"⚠️ recálculo falló: {e}\n")
+        print(f"⚠️ recalculation failed: {e}\n")
         return
     for q in qs2:
         hcma.write(q["name"], q["value"], unit=q.get("unit", ""), source="calculadora",
@@ -2064,22 +1985,22 @@ def _apply_correccion(hcma, domain):
                    derived_from=derived_from2)
     f = hcma.current(key)
     if f is None or not qs2:
-        print(f"⚠️ no hay resultado canónico tras la corrección (errs={errs2}, missing={missing2}).\n")
+        print(f"⚠️ no canonical result after correction (errs={errs2}, missing={missing2}).\n")
         return
     expected = next((q["value"] for q in qs2 if q["name"] == key), None)
     if expected is None:
-        print(f"⚠️ '{key}' no está en las salidas del recálculo.\n")
+        print(f"⚠️ '{key}' is not among recalculated outputs.\n")
         return
     if abs(f["value"] - expected) >= 1e-9:
-        print(f"⚠️ ¡stale-use! {key}={f['value']} vs recalculado {expected}")
+        print(f"⚠️ ¡stale-use! {key}={f['value']} vs recalculated {expected}")
     else:
-        print(f"🔎 '{key}' vigente = {f['value']} {f['unit']} "
-              f"(version {f['version']}, fuente {f['fuente']})")
-        print("✅ stale-use = 0: usa la versión corregida, no la vieja.\n")
+        print(f"🔎 '{key}' current = {f['value']} {f['unit']} "
+              f"(version {f['version']}, source {f['fuente']})")
+        print("✅ stale-use = 0: uses the corrected version.\n")
 
 
 def _normalize_plan(plan, ids, max_pasos=5):
-    """Normaliza el plan del LLM: lista de dicts con dominio/paso str, dedup y tope (B9)."""
+    """Normalize the LLM plan into dictionaries with string dominio/paso, deduplicating and enforcing a limit."""
     pasos = plan.get("pasos", []) if isinstance(plan, dict) else []
     out = []
     vistos = set()
@@ -2099,31 +2020,30 @@ def _normalize_plan(plan, ids, max_pasos=5):
 
 
 def _execute_step_with_retry(domain, step, hcma, current_state, max_intentos=3):
-    """Ejecuta un paso con reintento tras 'user' y aislamiento de fallos (B1/B2/B11).
-    Solo pide al usuario inputs DECLARADOS; los internos (formula_id, salidas) → paso fallido."""
+    """Execute a step with retry after user input and failure isolation. Request only declared inputs; internal formula IDs or outputs fail the step."""
     declarados = {i["name"] for i in domain["inputs"]}
     for attempt in range(max_intentos):
         try:
-            action, res = execute_paso(domain, step, hcma, current_state)
+            action, res = execute_step(domain, step, hcma, current_state)
         except Exception as e:
-            print(f"   ⚠️ paso falló (excepción): {e}")
+            print(f"   ⚠️ step failed (exception): {e}")
             return
         if action != "user":
-            _manejar_action(action, res, domain, hcma, current_state)
+            _handle_action(action, res, domain, hcma, current_state)
             return
         faltan = [f for f in (res.get("faltan") or []) if f.get("name") in declarados]
         if not faltan:
-            print(f"   ⚠️ el modelo pidió inputs no declarados/internos → paso fallido: "
+            print(f"   ⚠️ model requested undeclared/internal inputs → step failed: "
                   f"{[f.get('name') for f in (res.get('faltan') or [])]}")
             return
-        resp = preguntar_user(faltan, domain["demo_inputs"], domain.get("demo_lookup"))
+        resp = ask_user(faltan, domain["demo_inputs"], domain.get("demo_lookup"))
         _write_inputs(hcma, resp, domain)
-        print(f"   ↳ reintento {attempt + 1} tras pedir inputs")
-    print(f"   ⚠️ paso sin resolver tras {max_intentos} intentos")
+        print(f"   ↳ retry {attempt + 1} after requesting inputs")
+    print(f"   ⚠️ step unresolved after {max_intentos} attempts")
 
 
-def _recalcular_domain(hcma, domain):
-    """Re-ejecuta el pipeline del dominio y escribe sus salidas (re-propagación downstream)."""
+def _recalculate_domain(hcma, domain):
+    """Rerun the domain pipeline and write its outputs to propagate downstream changes."""
     qs, verified, inputs_ok, derived_from, _, _ = _execute_calculation(hcma, domain)
     for q in qs:
         hcma.write(q["name"], q["value"], unit=q.get("unit", ""), source="calculadora",
@@ -2132,11 +2052,8 @@ def _recalcular_domain(hcma, domain):
     return verified
 
 
-def orquestar(task, domains=None):
-    """Orquestador REAL: plan → ejecuta cada paso (dominio) → router por status → reportes.
-
-    Una sola HCMA compartida entre pasos: las salidas de un dominio (p. ej. `corriente_A` del
-    motor) alimentan al siguiente (bobinado) vía `_ejecutar_calculo` (fallback in_<name> → <name>)."""
+def orchestrate(task, domains=None):
+    """Run the full plan, dispatching each domain step by status and producing reports. Steps share one HCMA instance so one domain's outputs can feed the next through in_<name> -> <name> fallback."""
     domains = domains or DOMAINS
     for did, d in domains.items():
         _run_tests(d, did)
@@ -2144,18 +2061,18 @@ def orquestar(task, domains=None):
     if memory_db:
         from sqlite_memory import HCMAMemorySQLite
         hcma = HCMAMemorySQLite(memory_db)
-        print(f"🗄️  Memoria persistida en SQLite: {memory_db}")
+        print(f"🗄️  Memory persisted in SQLite: {memory_db}")
     else:
         hcma = HCMAMemory()
     state = HCMAState()
-    print(f"🏗️  Tarea: {task}\n")
+    print(f"🏗️  Task: {task}\n")
 
     ids = list(domains)
     plan = parse_json(call_llm(
         f"Tarea: {task}\n\nDominios disponibles (ids exactos): {json.dumps(ids, ensure_ascii=False)}",
         MODEL, system=PLAN_SYS))
     pasos = _normalize_plan(plan, ids) or [{"dominio": ids[0], "paso": task}]
-    print(f"📋 Plan ({len(pasos)} pasos):")
+    print(f"📋 Plan ({len(pasos)} steps):")
     for p in pasos:
         print(f"   - [{p.get('dominio')}] {p.get('paso')}")
     print()
@@ -2165,7 +2082,7 @@ def orquestar(task, domains=None):
         dom_id = p.get("dominio")
         resuelto = _resolve_domain(dom_id, domains)
         if resuelto is None:
-            print(f"⚠️ dominio no reconocido/ambiguo '{dom_id}' → salteado\n")
+            print(f"⚠️ unrecognized or ambiguous domain '{dom_id}' → skipped\n")
             continue
         dom_key, domain = resuelto
         paso = p.get("paso") or task
@@ -2173,26 +2090,26 @@ def orquestar(task, domains=None):
         try:
             _preflight_domain(hcma, domain)
         except Exception as e:
-            print(f"   ⚠️ preflight falló: {e}")
+            print(f"   ⚠️ preflight failed: {e}")
             continue
         state.frontier_calls = 0  # breaker de frontera por paso (B8)
         _execute_step_with_retry(domain, paso, hcma, state)
         order.append(dom_key)
         print()
 
-    # corrección (demo version collapse) al final, solo dominios ejecutados, en orden de plan
+    # Demonstrate version collapse after executed domains, in plan order.
     for dom_key in order:
-        _apply_correccion(hcma, domains[dom_key])
-    # re-propagación downstream tras las correcciones
+        _apply_correction(hcma, domains[dom_key])
+    # Re-propagate downstream after corrections.
     for dom_key in order:
-        _recalcular_domain(hcma, domains[dom_key])
+        _recalculate_domain(hcma, domains[dom_key])
 
     for dom_id, domain in domains.items():
         if domain.get("report") and hcma.current(domain["clave"]) is not None:
             domain["report"](hcma)
 
     print("=" * 60)
-    print("📄 Documento final (estado vigente en HCMA):")
+    print("📄 Final document (current HCMA state):")
     for k, v in sorted(hcma.state().items()):
         val = v["value"]
         if isinstance(val, (dict, list)):
@@ -2200,25 +2117,25 @@ def orquestar(task, domains=None):
         print(f"   {k}: {val} {v['unit']}  [{v['fuente']}]")
     pend = hcma.pending_unverified()
     if pend:
-        print(f"\n⚠️  Hechos `unverified` (borradores NO canónicos): {list(pend)}")
+        print(f"\n⚠️  Unverified facts (noncanonical drafts): {list(pend)}")
     report_cost()
     return hcma
 
 
-def correr_task(task, domain=None):
-    """Wrapper: orquesta todos los dominios, o uno solo si se pasa una spec."""
+def run_task(task, domain=None):
+    """Orchestrate all domains, or one domain when a specification is supplied."""
     if domain is None:
-        return orquestar(task, DOMAINS)
+        return orchestrate(task, DOMAINS)
     dom_id = next((k for k, v in DOMAINS.items() if v is domain), next(iter(DOMAINS)))
-    return orquestar(task, {dom_id: domain})
+    return orchestrate(task, {dom_id: domain})
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# DOMAINS (specs declarativas — acá se agrega un dominio nuevo sin tocar el núcleo)
+# DOMAINS (add a declarative domain here without changing the core)
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# ── Dominio 1: barra de dominadas ──────────────────────────────────────────────
-def calc_barra_dominadas(inputs):
+# ── Domain 1: pull-up bar ─────────────────────────────────────────────────
+def calc_pullup_bar(inputs):
     m = float(inputs["masa_kg"])
     L = float(inputs["luz_m"])
     k = float(inputs.get("factor_dinamico", 2.0))
@@ -2252,56 +2169,57 @@ MATERIALES = {
 }
 
 
-def calculate_barra(inputs):
-    return calc_barra_dominadas(inputs)
+def calculate_pullup_bar(inputs):
+    return calc_pullup_bar(inputs)
 
 
-def report_barra(hcma):
+def report_pullup_bar(hcma):
     fW = hcma.current("seccion_requerida_cm3")
     fL = hcma.current("in_luz_m")
     if fW is None or fL is None:
-        print("⚠️ faltan datos canónicos para el reporte.")
+        print("⚠️ canonical data is missing for the report.")
         return
     W_req = fW["value"]
     L = fL["value"]
     derived_from = {"seccion_requerida_cm3": fW["version"], "in_luz_m": fL["version"]}
     print("=" * 60)
-    print(f"📊 Comparativa de sección (W_req = {W_req} cm³, L = {L} m):")
-    print(f"   {'Opción':<24}{'W_el cm³':>9}{'Cumple':>8}{'Peso kg':>9}")
+    print(f"📊 Section comparison (W_req = {W_req} cm³, L = {L} m):")
+    print(f"   {'Option':<24}{'W_el cm³':>9}{'Passes':>8}{'Weight kg':>9}")
     opciones = []
     for s in SECTIONS:
         cumple = s["W_cm3"] >= W_req
         peso = round(s["peso_kg_m"] * L, 1)
         opciones.append({"id": s["id"], "W_cm3": s["W_cm3"], "cumple": cumple, "peso_kg": peso})
-        print(f"   {s['id']:<24}{s['W_cm3']:>9}{'sí' if cumple else 'no':>8}{peso:>9}")
+        print(f"   {s['id']:<24}{s['W_cm3']:>9}{'yes' if cumple else 'no':>8}{peso:>9}")
     vol_ha = 0.2 * 0.3 * L
     masa_ha = round(vol_ha * MATERIALES["hormigon"]["densidad_kg_m3"] + 8, 0)
     hcma.write("opciones_acero", opciones, source="calculadora", verified=True, derived_from=derived_from)
     hcma.write("peso_viga_t_hormigon_kg", masa_ha, unit="kg", source="calculadora",
                verified=True, derived_from=derived_from)
-    print(f"   {'viga T hormigón 200x300':<24}{'—':>9}{'sí':>8}{masa_ha:>9.0f}  (no agarrable)")
-    print("\n⚠️  Este cálculo cubre flexión/corte/sección. El ANCLAJE y las fijaciones NO se "
-          "verifican aquí y suelen ser lo que falla en una barra de dominadas. Revisar por separado.\n")
+    print(f"   {'concrete T-beam 200x300':<24}{'—':>9}{'yes':>8}{masa_ha:>9.0f}  (not suitable for gripping)")
+    print("\n⚠️  This calculation covers bending, shear and section. Anchorage and fasteners are NOT "
+          "checked here and often fail in a pull-up bar. Review them separately.\n")
 
 
 DOMAIN_BARRA = {
-    "nombre": "barra de dominadas",
+    "nombre": "pull-up bar",
+    "legacy_names": ["barra de dominadas"],
     "inputs": [
-        {"name": "masa_kg", "question": "masa de la persona (kg)", "unit": "kg"},
-        {"name": "luz_m", "question": "luz de la viga (m)", "unit": "m"},
-        {"name": "factor_dinamico", "question": "factor de carga dinámica", "unit": "1", "tipo": "num"},
-        {"name": "fy_mpa", "question": "límite elástico del acero (MPa)", "unit": "MPa"},
-        {"name": "grado_acero", "question": "grado del acero", "unit": "1", "tipo": "str"},
-        {"name": "tipo_apoyo", "question": "tipo de apoyo", "unit": "1", "tipo": "str"},
+        {"name": "masa_kg", "question": "person mass (kg)", "unit": "kg"},
+        {"name": "luz_m", "question": "beam span (m)", "unit": "m"},
+        {"name": "factor_dinamico", "question": "dynamic load factor", "unit": "1", "tipo": "num"},
+        {"name": "fy_mpa", "question": "steel yield strength (MPa)", "unit": "MPa"},
+        {"name": "grado_acero", "question": "steel grade", "unit": "1", "tipo": "str"},
+        {"name": "tipo_apoyo", "question": "support type", "unit": "1", "tipo": "str"},
     ],
     "demo_inputs": {
         "masa_kg": 180.0, "luz_m": 2.0, "factor_dinamico": 2.0, "fy_mpa": 235.0,
         "grado_acero": "S235JR", "tipo_apoyo": "simples",
     },
     "demo_lookup": {"precio_acero_usd_kg": 1.5, "proveedor": "Acindar (demo)"},
-    "formulas": {"barra_dominadas": {"fn": calc_barra_dominadas,
+    "formulas": {"barra_dominadas": {"fn": calc_pullup_bar,
                                      "inputs": ["masa_kg", "luz_m", "factor_dinamico", "fy_mpa"]}},
-    "calcular": calculate_barra,
+    "calcular": calculate_pullup_bar,
     "calc_inputs": ["masa_kg", "luz_m", "factor_dinamico", "fy_mpa"],
     "ranges": {
         "carga_diseno_kN": (0.5, 10.0),
@@ -2320,15 +2238,15 @@ DOMAIN_BARRA = {
     "clave": "momento_maximo_kNm",
     "correccion": {"input": "in_factor_dinamico", "valor": 3.0},
     "ejemplos": (
-        'Ejemplo: "calcular el momento de una viga simplemente apoyada" → '
+        'Example: "calculate the bending moment of a simply supported beam" → '
         '{"status":"needs_compute","calc_request":{"formula_id":"barra_dominadas",'
         '"inputs":[{"name":"masa_kg","value":180,"unit":"kg"},'
         '{"name":"luz_m","value":2,"unit":"m"}]}}'
     ),
-    "report": report_barra,
-    "materiales_prompt": ("Con la lista de materiales (viga de acero para barra de dominadas), "
-                          "determina qué comprar (especificación) y dónde (proveedor en Argentina) "
-                          "+ precio."),
+    "report": report_pullup_bar,
+    "materiales_prompt": ("Given the bill of materials (steel beam for a pull-up bar), "
+                          "determine what to buy, where to buy it from an Argentine supplier, "
+                          "and the price."),
     "tests": [
         ({"masa_kg": 180, "luz_m": 2, "factor_dinamico": 2.0, "fy_mpa": 235},
          {"momento_maximo_kNm": 1.765, "seccion_requerida_cm3": 11.38}),
@@ -2340,8 +2258,8 @@ DOMAIN_BARRA = {
 }
 
 
-# ── Dominio 2: motor eléctrico (agregado SIN tocar el núcleo) ──────────────────
-def calc_potencia_motor(inputs):
+# ── Domain 2: electric motor ──────────────────────────────────────────────
+def calc_motor_power(inputs):
     par_nm = float(inputs["par_nm"])
     rpm = float(inputs["rpm"])
     omega = 2.0 * math.pi * rpm / 60.0
@@ -2352,7 +2270,7 @@ def calc_potencia_motor(inputs):
     ]
 
 
-def calc_corriente_motor(inputs):
+def calc_motor_current(inputs):
     P_w = float(inputs["potencia_W"])
     eta = float(inputs.get("eficiencia", 0.9))
     V = float(inputs["tension_V"])
@@ -2361,9 +2279,9 @@ def calc_corriente_motor(inputs):
 
 
 def calculate_motor(inputs):
-    qs = calc_potencia_motor({"par_nm": inputs["par_nm"], "rpm": inputs["rpm"]})
+    qs = calc_motor_power({"par_nm": inputs["par_nm"], "rpm": inputs["rpm"]})
     P_w = next(q["value"] for q in qs if q["name"] == "potencia_W")
-    qs += calc_corriente_motor({"potencia_W": P_w,
+    qs += calc_motor_current({"potencia_W": P_w,
                                 "tension_V": inputs["tension_V"],
                                 "eficiencia": inputs["eficiencia"]})
     return qs
@@ -2376,31 +2294,32 @@ def report_motor(hcma):
     fP = hcma.current("potencia_kW")
     fI = hcma.current("corriente_A")
     if fP is None or fI is None:
-        print("⚠️ faltan datos canónicos para el reporte del motor.")
+        print("⚠️ canonical data is missing for the motor report.")
         return
     P_kW = fP["value"]
     I = fI["value"]
     sug = next((m for m in MOTOR_ESTANDAR if m >= P_kW * 1.15), MOTOR_ESTANDAR[-1])
     print("=" * 60)
-    print(f"📊 Motor eléctrico: P = {P_kW} kW, I = {I} A")
-    print(f"   Tamaño comercial sugerido (con margen de servicio ~15%): {sug} kW")
-    print("\n⚠️  Esto dimensiona potencia/corriente desde par y velocidad. No cubre: térmica, "
-          "aislamiento, ventilación, par de arranque ni selección del bobinado. Revisar por separado.\n")
+    print(f"📊 Electric motor: P = {P_kW} kW, I = {I} A")
+    print(f"   Suggested commercial size (approximately 15% service margin): {sug} kW")
+    print("\n⚠️  This sizes power and current from torque and speed. It does not cover thermal behavior, "
+          "insulation, ventilation, starting torque or winding selection. Review them separately.\n")
 
 
 DOMAIN_MOTOR = {
-    "nombre": "motor eléctrico (dimensionado básico)",
+    "nombre": "electric motor (basic sizing)",
+    "legacy_names": ["motor eléctrico (dimensionado básico)"],
     "inputs": [
-        {"name": "par_nm", "question": "par requerido (N·m)", "unit": "N·m"},
-        {"name": "rpm", "question": "velocidad nominal (rpm)", "unit": "rpm"},
-        {"name": "tension_V", "question": "tensión de alimentación (V)", "unit": "V"},
-        {"name": "eficiencia", "question": "eficiencia (0..1)", "unit": "1", "tipo": "num"},
+        {"name": "par_nm", "question": "required torque (N·m)", "unit": "N·m"},
+        {"name": "rpm", "question": "rated speed (rpm)", "unit": "rpm"},
+        {"name": "tension_V", "question": "supply voltage (V)", "unit": "V"},
+        {"name": "eficiencia", "question": "efficiency (0..1)", "unit": "1", "tipo": "num"},
     ],
     "demo_inputs": {"par_nm": 10.0, "rpm": 1500.0, "tension_V": 220.0, "eficiencia": 0.9},
     "demo_lookup": {"precio_cobre_usd_kg": 9.0, "proveedor": "casa eléctrica (demo)"},
     "formulas": {
-        "potencia_motor": {"fn": calc_potencia_motor, "inputs": ["par_nm", "rpm"]},
-        "corriente_motor": {"fn": calc_corriente_motor,
+        "potencia_motor": {"fn": calc_motor_power, "inputs": ["par_nm", "rpm"]},
+        "corriente_motor": {"fn": calc_motor_current,
                             "inputs": ["potencia_W", "tension_V", "eficiencia"]},
     },
     "calcular": calculate_motor,
@@ -2419,10 +2338,10 @@ DOMAIN_MOTOR = {
     "clave": "potencia_kW",
     "correccion": {"input": "in_rpm", "valor": 1750.0},
     "ejemplos": (
-        'Ejemplo: "potencia a partir de par y velocidad" → '
+        'Example: "power from torque and speed" → '
         '{"status":"needs_compute","calc_request":{"formula_id":"potencia_motor",'
         '"inputs":[{"name":"par_nm","value":10,"unit":"N·m"},{"name":"rpm","value":1500,"unit":"rpm"}]}}\n'
-        'Ejemplo: "corriente del motor" → '
+        'Example: "motor current" → '
         '{"status":"needs_compute","calc_request":{"formula_id":"corriente_motor",'
         '"inputs":[{"name":"potencia_W","value":1570.8,"unit":"W"},'
         '{"name":"tension_V","value":220,"unit":"V"}]}}'
@@ -2438,7 +2357,7 @@ DOMAIN_MOTOR = {
 }
 
 
-# ── Dominio 3: bobinado de motor (alambre de cobre + buje) ─────────────────────
+# ── Domain 3: motor winding (copper wire and bushing) ─────────────────────
 RHO_CU = 0.0171   # Ω·mm²/m (cobre, ~20 °C)
 DENS_CU = 0.00896  # kg por (mm² × m)
 AWG = [
@@ -2508,7 +2427,7 @@ def report_bobinado(hcma):
     cur = {k: hcma.current(k) for k in ("seccion_cable_mm2", "diametro_cable_mm",
                                         "resistencia_ohm", "peso_cobre_kg", "pv_MPa_m_s")}
     if any(v is None for v in cur.values()):
-        print("⚠️ faltan datos canónicos para el reporte del bobinado.")
+        print("⚠️ canonical data is missing for the winding report.")
         return
     A = cur["seccion_cable_mm2"]["value"]
     d = cur["diametro_cable_mm"]["value"]
@@ -2521,33 +2440,34 @@ def report_bobinado(hcma):
             awg = a
     outside_table = awg is None and A > AWG[0][1]
     print("=" * 60)
-    print("📊 Bobinado del motor:")
+    print("📊 Motor winding:")
     if outside_table:
-        print(f"   Sección del alambre: {A} mm² excede la tabla AWG (máx AWG {AWG[0][0]} = "
-              f"{AWG[0][1]} mm²) → usar multifilar / conductores en paralelo. Diámetro ≈ {d} mm")
+        print(f"   Wire cross-section: {A} mm² exceeds the AWG table (maximum AWG {AWG[0][0]} = "
+              f"{AWG[0][1]} mm²) → use stranded wire / parallel conductors. Diameter ≈ {d} mm")
     else:
         if awg is None:
             awg = AWG[0][0]
-        print(f"   Sección del alambre: {A} mm² (≈ AWG {awg}), diámetro ≈ {d} mm")
-    print(f"   Resistencia de la bobina: {R} Ω")
-    print(f"   Peso del cobre: {m} kg")
-    print(f"   Buje: PV = {PV} MPa·m/s (límite bronce autolubricado ≈ {PV_LIMIT_BUSHING})")
+        print(f"   Wire cross-section: {A} mm² (≈ AWG {awg}), diameter ≈ {d} mm")
+    print(f"   Coil resistance: {R} Ω")
+    print(f"   Copper weight: {m} kg")
+    print(f"   Bushing: PV = {PV} MPa·m/s (self-lubricating bronze limit ≈ {PV_LIMIT_BUSHING})")
     if PV > PV_LIMIT_BUSHING:
-        print("   ⚠️  PV excede el límite: aumentar diámetro/longitud del buje o reducir carga/velocidad.")
-    print("\n⚠️  No cubre: aislación, factor de llenado de ranura, pérdidas en el hierro ni térmica. "
-          "Revisar por separado.\n")
+        print("   ⚠️  PV exceeds the limit: increase bushing diameter/length or reduce load/speed.")
+    print("\n⚠️  Does not cover insulation, slot fill factor, iron losses or thermal behavior. "
+          "Review separately.\n")
 
 
 DOMAIN_BOBINA = {
-    "nombre": "bobinado de motor (alambre de cobre + buje)",
+    "nombre": "motor winding (copper wire and bushing)",
+    "legacy_names": ["bobinado de motor (alambre de cobre + buje)"],
     "inputs": [
-        {"name": "corriente_A", "question": "corriente de fase (A)", "unit": "A"},
-        {"name": "densidad_corriente_A_mm2", "question": "densidad de corriente (A/mm², típico 3-6)", "unit": "A/mm2"},
-        {"name": "largo_alambre_m", "question": "longitud total del alambre (m)", "unit": "m"},
-        {"name": "diametro_eje_mm", "question": "diámetro del eje (mm)", "unit": "mm"},
-        {"name": "velocidad_rpm", "question": "velocidad (rpm)", "unit": "rpm"},
-        {"name": "carga_radial_N", "question": "carga radial sobre el buje (N)", "unit": "N"},
-        {"name": "longitud_buje_mm", "question": "longitud del buje (mm)", "unit": "mm"},
+        {"name": "corriente_A", "question": "phase current (A)", "unit": "A"},
+        {"name": "densidad_corriente_A_mm2", "question": "current density (A/mm², typically 3–6)", "unit": "A/mm2"},
+        {"name": "largo_alambre_m", "question": "total wire length (m)", "unit": "m"},
+        {"name": "diametro_eje_mm", "question": "shaft diameter (mm)", "unit": "mm"},
+        {"name": "velocidad_rpm", "question": "speed (rpm)", "unit": "rpm"},
+        {"name": "carga_radial_N", "question": "radial load on the bushing (N)", "unit": "N"},
+        {"name": "longitud_buje_mm", "question": "bushing length (mm)", "unit": "mm"},
     ],
     "demo_inputs": {
         "corriente_A": 7.93, "densidad_corriente_A_mm2": 4.0, "largo_alambre_m": 50.0,
@@ -2591,11 +2511,11 @@ DOMAIN_BOBINA = {
     "clave": "seccion_cable_mm2",
     "correccion": {"input": "in_densidad_corriente_A_mm2", "valor": 5.0},
     "ejemplos": (
-        'Ejemplo: "sección del alambre a partir de corriente y densidad" → '
+        'Example: "wire cross-section from current and current density" → '
         '{"status":"needs_compute","calc_request":{"formula_id":"seccion_cable",'
         '"inputs":[{"name":"corriente_A","value":7.93,"unit":"A"},'
         '{"name":"densidad_corriente_A_mm2","value":4,"unit":"A/mm2"}]}}\n'
-        'Ejemplo: "verificar el buje" → '
+        'Example: "check the bushing" → '
         '{"status":"needs_compute","calc_request":{"formula_id":"buje_pv","inputs":[...]}}'
     ),
     "report": report_bobinado,
@@ -2615,21 +2535,21 @@ DOMAIN_BOBINA = {
 }
 
 
-# ── Dominio 4: habitación (planta rectangular + cómputo de mampostería) ───────
-# Constantes de anteproyecto (mampostería de ladrillo común 15 cm, Argentina).
-# Son ESTIMACIONES de cómputo, no un cálculo estructural.
+# ── Domain 4: room (rectangular floor plan and masonry quantities) ────────
+# Preliminary design constants (15 cm common brick masonry, Argentina).
+# These are quantity estimates, not structural calculations.
 LADRILLOS_M2 = 60.0          # unid/m² de muro (ladrillo común 15 cm, con mezcla)
 CEMENTO_M2_BOLSAS = 0.35     # bolsas de 50 kg por m² de muro (mortero 1:3, aprox.)
 ARENA_M2_M3 = 0.02           # m³ de arena por m² de muro
 ENCADENADO_REFUERZOS = 4     # barras longitudinales por encadenado (2 inferiores + 2 superiores)
 HIERRO_PESOS = {8: 0.395, 10: 0.617, 12: 0.888}  # kg/m (Ø8/Ø10/Ø12, IRAM-IAS U 500-528)
-# Diámetro de la armadura del encadenado según zona sísmica (INPRES-CIRSOC 103).
-# Se PREGUNTA al usuario (input `zona_sismica`), NO se presupone.
+# Tie-beam reinforcement diameter by seismic zone (INPRES-CIRSOC 103).
+# Ask the user for `zona_sismica`; do not assume it.
 ZONA_SISMICA_DIAMETRO = {"baja": 8, "media": 8, "moderada": 8, "alta": 10}
 DIAMETRO_FALLBACK = 10  # solo si la zona declarada no se reconoce (lado conservador)
 
 
-def calc_habitacion(inputs):
+def calc_room(inputs):
     a = float(inputs["ancho_m"])
     l = float(inputs["largo_m"])
     h = float(inputs["alto_m"])
@@ -2637,6 +2557,7 @@ def calc_habitacion(inputs):
     ap = float(inputs["ancho_puerta_m"])
     hp = float(inputs["alto_puerta_m"])
     zona = str(inputs.get("zona_sismica", "")).strip().lower()
+    zona = {"low": "baja", "medium": "media", "moderate": "moderada", "high": "alta"}.get(zona, zona)
     diametro = ZONA_SISMICA_DIAMETRO.get(zona, DIAMETRO_FALLBACK)
     surface = a * l
     perimetro = 2.0 * (a + l)
@@ -2667,9 +2588,8 @@ def calc_habitacion(inputs):
     ]
 
 
-# Precios de referencia (drift_temporal: cambian con mercado/fecha/ubicación).
-# El reporte los escribe como UNVERIFIED en HCMA para que quede explícito que
-# NO son canónicos y requieren validación del proveedor.
+# Reference prices vary with market, date and location. The report writes them as
+# unverified in HCMA: they are not canonical and need supplier validation.
 PRECIOS_HABITACION = [
     ("ladrillo_comun", "unidad", 0.12, "corralón de materiales (demo)"),
     ("cemento_50kg", "bolsa", 10.0, "corralón de materiales (demo)"),
@@ -2681,19 +2601,19 @@ PRECIOS_HABITACION = [
 ]
 
 
-def schema_habitacion(inputs, Q):
+def room_schema(inputs, Q):
     a, l, h = inputs["ancho_m"], inputs["largo_m"], inputs["alto_m"]
     return (
-        f"Planta {a:.2f} m x {l:.2f} m, altura libre {h:.2f} m\n"
+        f"Floor plan {a:.2f} m x {l:.2f} m, clear height {h:.2f} m\n"
         f"      +{'-' * 24}+\n"
         "      |                        |\n"
-        f"      |   superficie {Q['superficie_m2']:.2f} m2   |\n"
+        f"      |   area {Q['superficie_m2']:.2f} m2   |\n"
         "      |                        |\n"
-        f"      +--[puerta {Q['area_puerta_m2']:.2f} m2]--+"
+        f"      +--[door {Q['area_puerta_m2']:.2f} m2]--+"
     )
 
 
-def materiales_habitacion(inputs, Q):
+def room_materials(inputs, Q):
     return [
         ("ladrillo_comun", Q["cantidad_ladrillos"], "unidad"),
         ("cemento_50kg", Q["cemento_muro_bolsas"], "bolsa"),
@@ -2705,25 +2625,26 @@ def materiales_habitacion(inputs, Q):
     ]
 
 
-def notas_habitacion(inputs, Q):
+def room_notes(inputs, Q):
     z = inputs["zona_sismica"]
     d = int(Q["diametro_hierro_mm"])
-    return [f"Zona sísmica declarada: {z} -> armadura del encadenado: Ø{d}"]
+    return [f"Declared seismic zone: {z} -> tie-beam reinforcement: Ø{d}"]
 
 
 DOMAIN_HABITACION = {
-    "nombre": "habitación (planta + mampostería + presupuesto)",
+    "nombre": "room (floor plan, masonry and budget)",
+    "legacy_names": ["habitación (planta + mampostería + presupuesto)"],
     "inputs": [
-        {"name": "ancho_m", "question": "ancho interior de la habitación (m)", "unit": "m"},
-        {"name": "largo_m", "question": "largo interior de la habitación (m)", "unit": "m"},
-        {"name": "alto_m", "question": "altura libre (m)", "unit": "m"},
-        {"name": "espesor_muro_cm", "question": "espesor del muro (cm)", "unit": "cm"},
-        {"name": "ancho_puerta_m", "question": "ancho de la puerta (m)", "unit": "m"},
-        {"name": "alto_puerta_m", "question": "alto de la puerta (m)", "unit": "m"},
-        {"name": "zona_sismica", "question": "zona sísmica (baja/moderada/alta)", "unit": "1", "tipo": "str"},
-        {"name": "tipo_muro", "question": "tipo de muro", "unit": "1", "tipo": "str"},
-        {"name": "tipo_techo", "question": "tipo de techo", "unit": "1", "tipo": "str"},
-        {"name": "tipo_piso", "question": "tipo de piso", "unit": "1", "tipo": "str"},
+        {"name": "ancho_m", "question": "interior room width (m)", "unit": "m"},
+        {"name": "largo_m", "question": "interior room length (m)", "unit": "m"},
+        {"name": "alto_m", "question": "clear height (m)", "unit": "m"},
+        {"name": "espesor_muro_cm", "question": "wall thickness (cm)", "unit": "cm"},
+        {"name": "ancho_puerta_m", "question": "door width (m)", "unit": "m"},
+        {"name": "alto_puerta_m", "question": "door height (m)", "unit": "m"},
+        {"name": "zona_sismica", "question": "seismic zone (low/moderate/high)", "unit": "1", "tipo": "str"},
+        {"name": "tipo_muro", "question": "wall type", "unit": "1", "tipo": "str"},
+        {"name": "tipo_techo", "question": "roof type", "unit": "1", "tipo": "str"},
+        {"name": "tipo_piso", "question": "floor type", "unit": "1", "tipo": "str"},
     ],
     "demo_inputs": {
         "ancho_m": 4.0, "largo_m": 4.0, "alto_m": 2.6, "espesor_muro_cm": 15.0,
@@ -2731,10 +2652,10 @@ DOMAIN_HABITACION = {
         "tipo_muro": "ladrillo_comun", "tipo_techo": "losa", "tipo_piso": "ceramica",
     },
     "demo_lookup": {"precio_ladrillo_usd": 0.12, "proveedor": "corralón (demo)"},
-    "formulas": {"habitacion": {"fn": calc_habitacion,
+    "formulas": {"habitacion": {"fn": calc_room,
                                  "inputs": ["ancho_m", "largo_m", "alto_m", "espesor_muro_cm",
                                             "ancho_puerta_m", "alto_puerta_m", "zona_sismica"]}},
-    "calcular": calc_habitacion,
+    "calcular": calc_room,
     "calc_inputs": ["ancho_m", "largo_m", "alto_m", "espesor_muro_cm",
                     "ancho_puerta_m", "alto_puerta_m", "zona_sismica"],
     # Documentación AUDITABLE de lo que se presupone como constante (no se pregunta).
@@ -2798,7 +2719,7 @@ DOMAIN_HABITACION = {
     "clave": "area_muros_m2",
     "correccion": {"input": "in_alto_m", "valor": 3.0},
     "ejemplos": (
-        'Ejemplo: "calcular los materiales de una habitación de 4x4 m con puerta estándar" → '
+        'Example: "calculate materials for a 4x4 m room with a standard door" → '
         '{"status":"needs_compute","calc_request":{"formula_id":"habitacion",'
         '"inputs":[{"name":"ancho_m","value":4,"unit":"m"},'
         '{"name":"largo_m","value":4,"unit":"m"},'
@@ -2809,34 +2730,34 @@ DOMAIN_HABITACION = {
         '{"name":"zona_sismica","value":"baja","unit":"1"}]}}'
     ),
     "entregable": {
-        "titulo": "Habitación 4x4 — plano, cómputo de mampostería y presupuesto",
+        "titulo": "4x4 room — floor plan, masonry quantities and budget",
         "etiquetas": {
-            "superficie_m2": "superficie",
-            "area_muros_m2": "muros (sin hueco)",
-            "volumen_muros_m3": "volumen muros",
-            "cantidad_ladrillos": "ladrillos",
-            "cemento_muro_bolsas": "cemento (50 kg)",
-            "arena_muro_m3": "arena",
-            "ml_encadenado_m": "encadenado (m lineales)",
-            "diametro_hierro_mm": "diámetro hierro",
-            "hierro_encadenado_kg": "hierro (encadenado)",
-            "revoque_m2": "revoque (ambas caras)",
-            "contrapiso_m2": "contrapiso",
-            "piso_m2": "piso",
+            "superficie_m2": "floor area",
+            "area_muros_m2": "walls (excluding opening)",
+            "volumen_muros_m3": "wall volume",
+            "cantidad_ladrillos": "bricks",
+            "cemento_muro_bolsas": "cement (50 kg)",
+            "arena_muro_m3": "sand",
+            "ml_encadenado_m": "tie beam (linear m)",
+            "diametro_hierro_mm": "reinforcement diameter",
+            "hierro_encadenado_kg": "tie-beam reinforcement",
+            "revoque_m2": "plaster (both sides)",
+            "contrapiso_m2": "subfloor",
+            "piso_m2": "floor",
         },
-        "esquema": schema_habitacion,
-        "materiales": materiales_habitacion,
+        "esquema": room_schema,
+        "materiales": room_materials,
         "precios": PRECIOS_HABITACION,
         "exclusiones": [
-            "Cómputo de anteproyecto (mampostería + piso + puerta), no un proyecto ejecutivo apto para construir sin revisión profesional.",
-            "NO incluye losa/techo estructural (armadura, espesor, apuntalamiento), fundaciones, instalaciones (eléctrica/sanitaria), aberturas de ventana, mano de obra ni impuestos.",
-            "No incluye los estribos Ø6 del encadenado.",
-            "Precios de referencia (drift_temporal): validar contra proveedor.",
+            "Preliminary quantities (masonry, floor and door), not construction-ready plans without professional review.",
+            "Excludes structural slab or roof (reinforcement, thickness and shoring), foundations, electrical and plumbing systems, windows, labor and taxes.",
+            "Excludes Ø6 tie-beam stirrups.",
+            "Reference prices are time-sensitive; validate with the supplier.",
         ],
-        "notas": notas_habitacion,
+        "notas": room_notes,
     },
     "requerimientos": [
-        {"id": "RE-01", "texto": "Dimensiones de la habitación declaradas y superficie calculada",
+        {"id": "RE-01", "texto": "Room dimensions declared and floor area calculated",
          "satisface_con": [
             {"tipo": "input", "name": "ancho_m"},
             {"tipo": "input", "name": "largo_m"},
@@ -2844,7 +2765,7 @@ DOMAIN_HABITACION = {
             {"tipo": "salida", "name": "superficie_m2"},
             {"tipo": "salida", "name": "perimetro_m"},
         ]},
-        {"id": "RE-02", "texto": "Cómputo de mampostería (muros, ladrillos, mortero)",
+        {"id": "RE-02", "texto": "Masonry quantities (walls, bricks and mortar)",
          "satisface_con": [
             {"tipo": "salida", "name": "area_muros_m2"},
             {"tipo": "salida", "name": "volumen_muros_m3"},
@@ -2852,18 +2773,18 @@ DOMAIN_HABITACION = {
             {"tipo": "material", "item": "ladrillo_comun"},
             {"tipo": "material", "item": "cemento_50kg"},
         ]},
-        {"id": "RE-03", "texto": "Encadenado según zona sísmica declarada (no presupuesta)",
+        {"id": "RE-03", "texto": "Tie beam based on the declared seismic zone (not assumed)",
          "satisface_con": [
             {"tipo": "input", "name": "zona_sismica"},
             {"tipo": "salida", "name": "diametro_hierro_mm"},
             {"tipo": "salida", "name": "hierro_encadenado_kg"},
             {"tipo": "material", "item": "hierro"},
         ]},
-        {"id": "RE-04", "texto": "Plano de planta incluido",
+        {"id": "RE-04", "texto": "Floor plan included",
          "satisface_con": [
-            {"tipo": "esquema", "regex": "Planta"},
+            {"tipo": "esquema", "regex": "Floor plan"},
         ]},
-        {"id": "RE-05", "texto": "Lista de materiales y presupuesto presentes",
+        {"id": "RE-05", "texto": "Bill of materials and budget present",
          "satisface_con": [
             {"tipo": "seccion", "name": "materiales"},
             {"tipo": "seccion", "name": "presupuesto"},
@@ -2883,8 +2804,8 @@ DOMAIN_HABITACION = {
 }
 
 
-# ── Dominio 5: instalación eléctrica (motor + iluminación + toma + p.a.t.) ─────
-# Tablas/constantes UNIVERSALES (AEA 90364, Argentina). No dependen del caso.
+# ── Domain 5: electrical installation (motor, lighting, outlet, grounding) ──
+# Universal tables and constants (AEA 90364, Argentina), independent of the case.
 CABLE_CAPACITY_A = {1.5: 15.0, 2.5: 21.0, 4.0: 28.0, 6.0: 36.0, 10.0: 50.0}  # A, Cu PVC, 2 cargados en caño
 SECCIONES_CABLE = [1.5, 2.5, 4.0, 6.0, 10.0]
 TERMICAS_A = [6, 10, 16, 20, 25, 32, 40, 50]
@@ -2906,7 +2827,7 @@ def _section_by_capability(I):
 
 def _section_by_failure(I, L, cosphi, V, fase):
     dv = CAIDA_ADMISIBLE_PCT / 100.0 * V
-    k = 2.0 if fase in ("monofasica", "monofásica") else math.sqrt(3.0)
+    k = 2.0 if fase in ("monofasica", "monofásica", "single-phase", "single phase", "single_phase") else math.sqrt(3.0)
     s = k * RHO_CU_OHM_MM2_M * L * I * cosphi / dv
     for sec in SECCIONES_CABLE:
         if sec >= s:
@@ -2921,7 +2842,7 @@ def _termica_minima(corriente, margen=1.0):
     return float(TERMICAS_A[-1])
 
 
-# Alturas de montaje (AEA 90364 / práctica normalizada): constantes UNIVERSALES.
+# Mounting heights (AEA 90364 / standard practice): universal constants.
 PANEL_HEIGHT_M = 1.5
 KEY_HEIGHT_M = 1.2
 OUTLET_HEIGHT_M = 0.3
@@ -2932,12 +2853,8 @@ def _manh(p0, p1):
     return abs(p1[0] - p0[0]) + abs(p1[1] - p0[1])
 
 
-def derivar_longitudes(inputs):
-    """Deriva las longitudes de cable de la DISPOSICIÓN física (no un input genérico).
-
-    Supuestos documentados: puerta en pared Sur (y=0), tecla junto a la puerta, tablero junto
-    a la tecla, lámpara en el centro del techo, tomacorriente en la pared opuesta (Norte)
-    centrado, motor junto al tablero. Recorrido por cielorraso: subida + Manhattan + bajada."""
+def derive_lengths(inputs):
+    """Derive cable lengths from the physical layout rather than a generic input. Assume the door on the south wall, switch and panel beside it, lamp at ceiling center, outlet centered on the north wall, and motor by the panel. The ceiling route is ascent plus Manhattan distance plus descent."""
     L, A, H = float(inputs["largo_m"]), float(inputs["ancho_m"]), float(inputs["alto_m"])
     tablero = (1.0, 0.0)      # pared Sur, junto a la puerta
     tecla = (2.2, 0.0)        # pared Sur, junto a la puerta
@@ -2964,12 +2881,12 @@ def calculate_electrical_network(inputs):
     P_motor = float(inputs["potencia_motor_W"])
     P_luz = float(inputs["potencia_lampara_W"])
     P_toma = float(inputs["potencia_toma_W"])
-    longs = derivar_longitudes(inputs)
+    longs = derive_lengths(inputs)
     L_ilum = longs["longitud_circ_iluminacion_m"]
     L_toma = longs["longitud_circ_toma_m"]
     L_motor = longs["longitud_circ_motor_m"]
 
-    if fase in ("trifasica", "trifásica"):
+    if fase in ("trifasica", "trifásica", "three-phase", "three phase", "three_phase"):
         I_motor = P_motor / (math.sqrt(3.0) * V * cosphi * eta)
     else:
         I_motor = P_motor / (V * cosphi * eta)
@@ -2983,7 +2900,7 @@ def calculate_electrical_network(inputs):
     s_motor = max(SECCION_MIN_MOTOR, _section_by_capability(I_motor),
                   _section_by_failure(I_motor, L_motor, cosphi, V, fase))
 
-    k = 2.0 if fase in ("monofasica", "monofásica") else math.sqrt(3.0)
+    k = 2.0 if fase in ("monofasica", "monofásica", "single-phase", "single phase", "single_phase") else math.sqrt(3.0)
     dv_motor = k * RHO_CU_OHM_MM2_M * L_motor * I_motor * cosphi / s_motor
 
     t_ilum = 10.0   # protege el conductor de 1.5 mm² (estándar)
@@ -3013,9 +2930,9 @@ def calculate_electrical_network(inputs):
     ]
 
 
-# Precios de referencia en ARS, obtenidos vía búsqueda web (drift_temporal) — NO demo.
-# Fuentes: obramaestra.com / propdata.com.ar (2026). Los marcados "estimado" no salieron
-# en la búsqueda y se aproximan; todos quedan UNVERIFIED en HCMA.
+# ARS reference prices from web search (time-sensitive, not demo values). Sources:
+# obramaestra.com / propdata.com.ar (2026). Entries marked "estimado" are estimates;
+# all remain unverified in HCMA.
 ELECTRICAL_NETWORK_PRICES = [
     ("cable_1.5_mm2", "m", 1200.0, "obramaestra.com (2026, ARS, estimado)"),
     ("cable_2.5_mm2", "m", 1800.0, "obramaestra.com (2026, ARS)"),
@@ -3036,9 +2953,7 @@ ELECTRICAL_NETWORK_PRICES = [
 
 
 def electrical_network_quantities(L_ilum, L_toma, L_motor):
-    """Cantidades de materiales a partir de las longitudes de circuito DERIVADAS de la
-    disposición. Aproximación de anteproyecto: fase+neutro por circuito, PE acompaña,
-    3 m de conductor tablero→jabalina, caño corrugado en tramos de 3 m."""
+    """Estimate material quantities from circuit lengths derived from the layout: phase and neutral per circuit, protective earth alongside, three meters from panel to earth rod, and conduit in three-meter sections."""
     return {
         "cable_1.5_mm2": round(2.0 * L_ilum, 1),                        # fase + neutro (iluminación)
         "cable_2.5_mm2": round(2.0 * L_toma + 2.0 * L_motor, 1),        # fase+neutro (toma y motor)
@@ -3061,27 +2976,27 @@ def electrical_network_quantities(L_ilum, L_toma, L_motor):
 def electrical_network_schema(inputs, Q):
     L, A = inputs["largo_m"], inputs["ancho_m"]
     planta = (
-        "   PLANTA (disposicion fisica):\n"
+        "   FLOOR PLAN (physical layout):\n"
         f"   +{'-' * 28}+\n"
-        "   |          [O] toma        |   <- pared opuesta a la puerta\n"
+        "   |          [O] outlet      |   <- wall opposite the door\n"
         "   |                          |\n"
-        f"   |          (L) lampara     |   {A:.1f} m\n"
-        "   |          centro          |\n"
+        f"   |          (L) lamp        |   {A:.1f} m\n"
+        "   |          center          |\n"
         "   |                          |\n"
-        "   | [tablero][T tecla] [=]   |   <- pared de la puerta\n"
+        "   | [panel][T switch] [=]    |   <- door wall\n"
         f"   +{'-' * 28}+\n"
         f"            {L:.1f} m\n"
-        "   T = tecla junto a la puerta · O = tomacorriente · L = lampara · = = puerta"
+        "   T = switch by the door · O = outlet · L = lamp · = = door"
     )
     unifilar = (
-        "   UNIFILAR:\n"
-        "   TABLERO\n"
-        f"   +-- Diferencial {DIFERENCIAL_MA} mA (clase AC)\n"
-        f"   |   +-- TM {Q['termica_iluminacion_A']:.0f} A -- iluminacion (LED + tecla) --- {Q['seccion_iluminacion_mm2']} mm2\n"
-        f"   |   +-- TM {Q['termica_toma_A']:.0f} A -- tomacorriente ---------------------- {Q['seccion_toma_mm2']} mm2\n"
+        "   SINGLE-LINE DIAGRAM:\n"
+        "   PANEL\n"
+        f"    +-- RCD {DIFERENCIAL_MA} mA (class AC)\n"
+        f"   |   +-- TM {Q['termica_iluminacion_A']:.0f} A -- lighting (LED + switch) --- {Q['seccion_iluminacion_mm2']} mm2\n"
+        f"   |   +-- TM {Q['termica_toma_A']:.0f} A -- outlet ----------------------------- {Q['seccion_toma_mm2']} mm2\n"
         f"   |   +-- TM {Q['termica_motor_A']:.0f} A C -- motor --------------------------- {Q['seccion_motor_mm2']} mm2\n"
-        f"   +-- PE {Q['seccion_pe_mm2']} mm2 (verde-amarillo) -- todos los circuitos\n"
-        f"        +-- Jabalina p.a.t. ({Q['seccion_jabalina_mm2']:.0f} mm2, R <= 40 ohm)"
+        f"   +-- PE {Q['seccion_pe_mm2']} mm2 (green-yellow) -- all circuits\n"
+        f"        +-- Ground rod ({Q['seccion_jabalina_mm2']:.0f} mm2, R <= 40 ohm)"
     )
     return planta + "\n\n" + unifilar
 
@@ -3097,28 +3012,29 @@ def electrical_network_materials(inputs, Q):
 def electrical_network_notes(inputs, Q):
     pct = Q["caida_tension_motor_V"] / inputs["tension_V"] * 100.0
     kind = str(inputs["tipo_instalacion"]).lower()
-    cano = ("caño corrugado PVC (embutido)" if kind in ("embutida", "embutido", "embutidas")
-            else "caño rígido PVC (a la vista)")
+    cano = ("corrugated PVC conduit (concealed)" if kind in ("embutida", "embutido", "embutidas", "concealed")
+            else "rigid PVC conduit (surface-mounted)")
     return [
-        f"Caída de tensión (motor): {Q['caida_tension_motor_V']} V ({pct:.2f} %) <= {CAIDA_ADMISIBLE_PCT} %",
-        f"Cañería {kind}: {cano}, Ø{Q['diametro_canio_mm']:.0f} mm",
+        f"Voltage drop (motor): {Q['caida_tension_motor_V']} V ({pct:.2f} %) <= {CAIDA_ADMISIBLE_PCT} %",
+        f"Conduit {kind}: {cano}, Ø{Q['diametro_canio_mm']:.0f} mm",
     ]
 
 
 DOMAIN_NETWORK = {
-    "nombre": "instalación eléctrica (motor + iluminación + toma + p.a.t.)",
+    "nombre": "electrical installation (motor, lighting, outlet and grounding)",
+    "legacy_names": ["instalación eléctrica (motor + iluminación + toma + p.a.t.)"],
     "inputs": [
-        {"name": "potencia_motor_W", "question": "potencia del motor (W)", "unit": "W"},
-        {"name": "tension_V", "question": "tensión nominal (V)", "unit": "V"},
-        {"name": "fase", "question": "alimentación (monofásica/trifásica)", "unit": "1", "tipo": "str"},
-        {"name": "cos_phi", "question": "factor de potencia del motor (0..1)", "unit": "1", "tipo": "num"},
-        {"name": "eficiencia_motor", "question": "eficiencia del motor (0..1)", "unit": "1", "tipo": "num"},
-        {"name": "potencia_lampara_W", "question": "potencia de la lámpara LED (W)", "unit": "W"},
-        {"name": "potencia_toma_W", "question": "potencia prevista del tomacorriente (W)", "unit": "W"},
-        {"name": "largo_m", "question": "largo de la habitación (m)", "unit": "m"},
-        {"name": "ancho_m", "question": "ancho de la habitación (m)", "unit": "m"},
-        {"name": "alto_m", "question": "altura de cielorraso (m)", "unit": "m"},
-        {"name": "tipo_instalacion", "question": "instalación embutida o a la vista", "unit": "1", "tipo": "str"},
+        {"name": "potencia_motor_W", "question": "motor power (W)", "unit": "W"},
+        {"name": "tension_V", "question": "rated voltage (V)", "unit": "V"},
+        {"name": "fase", "question": "supply (single-phase/three-phase)", "unit": "1", "tipo": "str"},
+        {"name": "cos_phi", "question": "motor power factor (0..1)", "unit": "1", "tipo": "num"},
+        {"name": "eficiencia_motor", "question": "motor efficiency (0..1)", "unit": "1", "tipo": "num"},
+        {"name": "potencia_lampara_W", "question": "LED lamp power (W)", "unit": "W"},
+        {"name": "potencia_toma_W", "question": "expected outlet power (W)", "unit": "W"},
+        {"name": "largo_m", "question": "room length (m)", "unit": "m"},
+        {"name": "ancho_m", "question": "room width (m)", "unit": "m"},
+        {"name": "alto_m", "question": "ceiling height (m)", "unit": "m"},
+        {"name": "tipo_instalacion", "question": "concealed or surface-mounted installation", "unit": "1", "tipo": "str"},
     ],
     "demo_inputs": {
         "potencia_motor_W": 1500.0, "tension_V": 220.0, "fase": "monofasica",
@@ -3196,7 +3112,7 @@ DOMAIN_NETWORK = {
     "clave": "corriente_motor_A",
     "correccion": {"input": "in_potencia_motor_W", "valor": 2200.0},
     "ejemplos": (
-        'Ejemplo: "calcular la instalación eléctrica para un motor monofásico y una lámpara" → '
+        'Example: "calculate the electrical installation for a single-phase motor and a lamp" → '
         '{"status":"needs_compute","calc_request":{"formula_id":"red_electrica",'
         '"inputs":[{"name":"potencia_motor_W","value":1500,"unit":"W"},'
         '{"name":"tension_V","value":220,"unit":"V"},'
@@ -3210,36 +3126,36 @@ DOMAIN_NETWORK = {
         '{"name":"alto_m","value":2.6,"unit":"m"}]}}'
     ),
     "entregable": {
-        "titulo": "Instalación eléctrica — motor + iluminación + toma + puesta a tierra",
+        "titulo": "Electrical installation — motor, lighting, outlet and grounding",
         "moneda": "ARS",
         "etiquetas": {
-            "corriente_motor_A": "corriente motor",
-            "corriente_lampara_A": "corriente lámpara",
-            "corriente_toma_A": "corriente tomacorriente",
-            "seccion_iluminacion_mm2": "sección iluminación",
-            "seccion_toma_mm2": "sección tomacorriente",
-            "seccion_motor_mm2": "sección motor",
-            "termica_iluminacion_A": "térmica iluminación",
-            "termica_toma_A": "térmica tomacorriente",
-            "termica_motor_A": "térmica motor (curva C)",
-            "caida_tension_motor_V": "caída de tensión (motor)",
-            "seccion_pe_mm2": "conductor PE",
-            "seccion_jabalina_mm2": "conductor tablero->jabalina",
-            "diametro_canio_mm": "diámetro caño",
+            "corriente_motor_A": "motor current",
+            "corriente_lampara_A": "lamp current",
+            "corriente_toma_A": "outlet current",
+            "seccion_iluminacion_mm2": "lighting conductor section",
+            "seccion_toma_mm2": "outlet conductor section",
+            "seccion_motor_mm2": "motor conductor section",
+            "termica_iluminacion_A": "lighting breaker",
+            "termica_toma_A": "outlet breaker",
+            "termica_motor_A": "motor breaker (C curve)",
+            "caida_tension_motor_V": "motor voltage drop",
+            "seccion_pe_mm2": "protective earth conductor",
+            "seccion_jabalina_mm2": "panel-to-earth-rod conductor",
+            "diametro_canio_mm": "conduit diameter",
         },
         "esquema": electrical_network_schema,
         "materiales": electrical_network_materials,
         "precios": ELECTRICAL_NETWORK_PRICES,
         "exclusiones": [
-            "Dimensionamiento de anteproyecto según AEA 90364; no sustituye la verificación de cortocircuito, selectividad ni la certificación de un electricista/matriculado.",
-            "El motor requiere arranque/parada propio y protección térmica de motor (relé) además de la termomagnética del circuito.",
-            "BOM asume secciones 1.5/2.5 mm² (motor <= 2.5); si el cálculo diera mayor sección, ampliar el catálogo de precios.",
-            "Precios de referencia (drift_temporal): validar contra proveedor.",
+            "Preliminary sizing under AEA 90364; it does not replace short-circuit and selectivity checks or certification by a licensed electrician.",
+            "The motor requires its own start/stop and thermal overload relay in addition to the circuit breaker.",
+            "The BOM assumes 1.5/2.5 mm² conductors (motor <= 2.5); expand the price catalog if calculations require a larger section.",
+            "Reference prices are time-sensitive; validate with the supplier.",
         ],
         "notas": electrical_network_notes,
     },
     "requerimientos": [
-        {"id": "RE-01", "texto": "Alimentar el motor con circuito propio dimensionado",
+        {"id": "RE-01", "texto": "Supply the motor through its own sized circuit",
          "satisface_con": [
             {"tipo": "salida", "name": "corriente_motor_A"},
             {"tipo": "salida", "name": "seccion_motor_mm2"},
@@ -3248,25 +3164,25 @@ DOMAIN_NETWORK = {
             {"tipo": "material", "item": "cable_2.5_mm2"},
             {"tipo": "esquema", "regex": "motor"},
         ]},
-        {"id": "RE-02", "texto": "Lámpara LED alimentada desde circuito de iluminación",
+        {"id": "RE-02", "texto": "Supply the LED lamp from the lighting circuit",
          "satisface_con": [
             {"tipo": "salida", "name": "corriente_lampara_A"},
             {"tipo": "salida", "name": "seccion_iluminacion_mm2"},
             {"tipo": "material", "item": "lampara_led_100w"},
-            {"tipo": "esquema", "regex": "lampara"},
+            {"tipo": "esquema", "regex": "lamp"},
         ]},
-        {"id": "RE-03", "texto": "Un tomacorriente en circuito de tomas",
+        {"id": "RE-03", "texto": "One outlet on the outlet circuit",
          "satisface_con": [
             {"tipo": "salida", "name": "corriente_toma_A"},
             {"tipo": "salida", "name": "seccion_toma_mm2"},
             {"tipo": "material", "item": "tomacorriente_10A"},
         ]},
-        {"id": "RE-04", "texto": "Tecla de encendido/apagado de la lámpara",
+        {"id": "RE-04", "texto": "Lamp on/off switch",
          "satisface_con": [
             {"tipo": "material", "item": "tecla_punto"},
-            {"tipo": "esquema", "regex": "tecla"},
+            {"tipo": "esquema", "regex": "switch"},
         ]},
-        {"id": "RE-05", "texto": "Puesta a tierra incluida (PE + jabalina)",
+        {"id": "RE-05", "texto": "Grounding included (protective earth and earth rod)",
          "satisface_con": [
             {"tipo": "salida", "name": "seccion_pe_mm2"},
             {"tipo": "salida", "name": "seccion_jabalina_mm2"},
@@ -3274,7 +3190,7 @@ DOMAIN_NETWORK = {
             {"tipo": "material", "item": "cable_16_mm2"},
             {"tipo": "material", "item": "jabalina_bornes"},
         ]},
-        {"id": "RE-06", "texto": "Protecciones: termomagnéticas por circuito + diferencial 30 mA",
+        {"id": "RE-06", "texto": "Protection: circuit breakers and 30 mA residual-current device",
          "satisface_con": [
             {"tipo": "salida", "name": "termica_iluminacion_A"},
             {"tipo": "salida", "name": "termica_toma_A"},
@@ -3284,30 +3200,30 @@ DOMAIN_NETWORK = {
             {"tipo": "material", "item": "termica_16A_curvaC"},
             {"tipo": "material", "item": "diferencial_30mA"},
         ]},
-        {"id": "RE-07", "texto": "Cañería adecuada al tipo de instalación",
+        {"id": "RE-07", "texto": "Conduit suitable for the installation type",
          "satisface_con": [
             {"tipo": "input", "name": "tipo_instalacion"},
             {"tipo": "salida", "name": "diametro_canio_mm"},
             {"tipo": "material", "item": "canio_corrugado_20mm_tramo3m"},
         ]},
-        {"id": "RE-08", "texto": "Plano de planta (disposición) + esquema unifilar",
+        {"id": "RE-08", "texto": "Floor plan (layout) and single-line diagram",
          "satisface_con": [
-            {"tipo": "esquema", "regex": "PLANTA"},
-            {"tipo": "esquema", "regex": "UNIFILAR"},
+            {"tipo": "esquema", "regex": "FLOOR PLAN"},
+            {"tipo": "esquema", "regex": "SINGLE-LINE DIAGRAM"},
         ]},
-        {"id": "RE-09", "texto": "Lista de materiales completa",
+        {"id": "RE-09", "texto": "Complete bill of materials",
          "satisface_con": [
             {"tipo": "seccion", "name": "materiales"},
         ]},
-        {"id": "RE-10", "texto": "Presupuesto con precios buscados (no demo) en moneda declarada",
+        {"id": "RE-10", "texto": "Budget with researched prices (not demo) in the stated currency",
          "satisface_con": [
             {"tipo": "precio"},
             {"tipo": "seccion", "name": "presupuesto"},
         ]},
-        {"id": "RE-11", "texto": "Disposición física: tecla junto a puerta, toma en pared opuesta, lámpara centro; longitudes derivadas",
+        {"id": "RE-11", "texto": "Physical layout: switch by the door, outlet on the opposite wall, lamp in the center; lengths derived",
          "satisface_con": [
-            {"tipo": "esquema", "regex": "tecla junto a la puerta"},
-            {"tipo": "esquema", "regex": "pared opuesta a la puerta"},
+            {"tipo": "esquema", "regex": "switch by the door"},
+            {"tipo": "esquema", "regex": "wall opposite the door"},
             {"tipo": "derivacion", "salida": "longitud_circ_motor_m", "no_input": True},
             {"tipo": "salida", "name": "longitud_circ_iluminacion_m"},
             {"tipo": "salida", "name": "longitud_circ_toma_m"},
@@ -3339,10 +3255,10 @@ DOMAINS = {
     "red_electrica": DOMAIN_NETWORK,
 }
 
-# Los dominios sin `report` propio usan el reporte genérico del contrato de entregable.
+# Domains without their own `report` use the generic deliverable-contract report.
 for _did, _dom in DOMAINS.items():
     if "report" not in _dom:
-        _dom["report"] = report_generico(_did, _dom)
+        _dom["report"] = generic_report(_did, _dom)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -3354,7 +3270,7 @@ def main():
         task = ("Diseñar un motor eléctrico completo: (1) dimensionar potencia y corriente a partir "
                  "de par y velocidad, (2) diseñar el bobinado (sección del alambre, resistencia, peso) "
                  "y verificar el buje usando la corriente ya calculada.")
-        return orquestar(task, DOMAINS)
+        return orchestrate(task, DOMAINS)
     domain = DOMAINS[domain_id]
     if domain_id == "motor_electrico":
         task = ("Dimensionar un motor eléctrico: calcular la potencia y la corriente necesarias "
@@ -3376,7 +3292,7 @@ def main():
                  "persona de 180 kg. Luz 2 m, apoyos simples, con factor de carga dinámica. "
                  "Entregar: comparativa de viga T vs doble T, material acero vs hormigón armado, "
                  "peso y estructura necesaria de cada opción, y presupuesto.")
-    correr_task(task, domain)
+    run_task(task, domain)
 
 
 if __name__ == "__main__":

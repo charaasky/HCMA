@@ -62,10 +62,10 @@ def main():
           r2.get("ok") is False, f"r2={r2}")
 
     # 3) P1.1: helper detecta surface legacy (bare key con value 'apodo de E')
-    sup = MC.superficie_alias_legacy([{"key": "guiya", "value": "apodo de mi perra"},
+    sup = MC.legacy_alias_surface([{"key": "guiya", "value": "apodo de mi perra"},
                                       {"key": "perra:color", "value": "negra"}])
-    check("P1.1: superficie_alias_legacy detecta guiya", sup == "guiya", f"sup={sup!r}")
-    sup2 = MC.superficie_alias_legacy([{"key": "perra:color", "value": "negra"}])
+    check("P1.1: legacy_alias_surface detecta guiya", sup == "guiya", f"sup={sup!r}")
+    sup2 = MC.legacy_alias_surface([{"key": "perra:color", "value": "negra"}])
     check("P1.1: sin surface legacy -> None", sup2 is None, f"sup2={sup2!r}")
 
     m.close()

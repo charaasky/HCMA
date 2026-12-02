@@ -40,15 +40,15 @@ DB = os.environ.get(
 # ─────────────────────────────────────────────────────────────────────────────
 SOURCES = [
     ("fisica_electromagnetismo", "texto_referencia",
-     "Ley de Ohm, potencia eléctrica, resonancia LC (física clásica)"),
+     "Ohm's law, electric power, LC resonance (classical physics)"),
     ("permeabilidad_vacio", "texto_referencia",
-     "Permeabilidad magnética del vacío μ0 = 4π×10⁻⁷ H/m"),
+     "Vacuum magnetic permeability μ0 = 4π×10⁻⁷ H/m"),
     ("eficacia_led", "tabla_fabricante",
-     "Eficacia luminosa típica de LED blancos 80–120 lm/W"),
+     "Typical luminous efficacy of white LEDs: 80–120 lm/W"),
     ("norma_audio", "norma",
-     "SPL de referencia a 1 W / 1 m (sensibilidad de parlantes)"),
+     "Reference SPL at 1 W / 1 m (speaker sensitivity)"),
     ("teoria_complejidad", "texto_referencia",
-     "2-SAT decidible en tiempo polinomial (implicación + SCC)"),
+     "2-SAT decidable in polynomial time (implication + SCC)"),
 ]
 
 COTAS = [
@@ -66,7 +66,7 @@ COTAS = [
 SKILLS = [
     {
         "id": "ley_ohm",
-        "nombre": "Ley de Ohm y potencia",
+        "nombre": "Ohm's law and power",
         "codigo": (
             "def calcular(d):\n"
             "    V = d.get('V'); I = d.get('I'); R = d.get('R')\n"
@@ -79,7 +79,7 @@ SKILLS = [
             "    if V is not None and I is not None and I != 0:\n"
             "        V = float(V); I = float(I)\n"
             "        return {'R': V / I, 'P': V * I}\n"
-            "    raise ValueError('datos insuficientes')\n"),
+            "    raise ValueError('insufficient data')\n"),
         "tests": [
             {"id": "corriente_potencia", "inputs": {"V": 12, "R": 4},
              "esperado": {"I": 3.0, "P": 36.0},
@@ -89,7 +89,7 @@ SKILLS = [
     },
     {
         "id": "inductancia_bobina",
-        "nombre": "Inductancia de una bobina (L = μ·N²·A/l)",
+        "nombre": "Coil inductance (L = μ·N²·A/l)",
         "codigo": (
             "def calcular(d):\n"
             "    mu0 = 4 * math.pi * 1e-7\n"
@@ -105,7 +105,7 @@ SKILLS = [
     },
     {
         "id": "capacitancia_placas",
-        "nombre": "Capacitancia de placas paralelas (C = ε·A/d)",
+        "nombre": "Parallel-plate capacitance (C = ε·A/d)",
         "codigo": (
             "def calcular(d):\n"
             "    e0 = 8.8541878128e-12\n"
@@ -120,7 +120,7 @@ SKILLS = [
     },
     {
         "id": "resonancia_lc",
-        "nombre": "Frecuencia de resonancia LC (f = 1/(2π√(LC)))",
+        "nombre": "LC resonant frequency (f = 1/(2π√(LC)))",
         "codigo": (
             "def calcular(d):\n"
             "    L = float(d['L']); C = float(d['C'])\n"
@@ -136,7 +136,7 @@ SKILLS = [
     },
     {
         "id": "transformador",
-        "nombre": "Relación de transformación (Vs = Vp·Ns/Np)",
+        "nombre": "Transformer ratio (Vs = Vp·Ns/Np)",
         "codigo": (
             "def calcular(d):\n"
             "    Vp = float(d['Vp']); Np = float(d['Np']); Ns = float(d['Ns'])\n"
@@ -150,7 +150,7 @@ SKILLS = [
     },
     {
         "id": "fuente_lineal",
-        "nombre": "Rectificación + filtro (Vdc = Vrms·√2 − Vdrop)",
+        "nombre": "Rectification and filtering (Vdc = Vrms·√2 − Vdrop)",
         "codigo": (
             "def calcular(d):\n"
             "    Vrms = float(d['Vrms']); Vdrop = float(d['Vdrop'])\n"
@@ -165,7 +165,7 @@ SKILLS = [
     },
     {
         "id": "estabilizador_ferroresonante",
-        "nombre": "Estabilizador ferroresonante (CVT): flujo en el núcleo",
+        "nombre": "Ferroresonant stabilizer (CVT): core flux",
         "codigo": (
             "def calcular(d):\n"
             "    V = float(d['V']); f = float(d['f'])\n"
@@ -183,7 +183,7 @@ SKILLS = [
     },
     {
         "id": "parlante",
-        "nombre": "SPL de un parlante (sensibilidad + 10·log10(P))",
+        "nombre": "Speaker SPL (sensitivity + 10·log10(P))",
         "codigo": (
             "def calcular(d):\n"
             "    P = float(d['P']); sens = float(d['sensibilidad'])\n"
@@ -197,7 +197,7 @@ SKILLS = [
     },
     {
         "id": "luminaria_led",
-        "nombre": "Flujo luminoso de un LED (lm = P · eficacia)",
+        "nombre": "LED luminous flux (lm = P · efficacy)",
         "codigo": (
             "def calcular(d):\n"
             "    P = float(d['P']); ef = float(d['eficacia'])\n"
@@ -211,7 +211,7 @@ SKILLS = [
     },
     {
         "id": "cargador_bateria",
-        "nombre": "Tiempo de carga (t = capacidad / corriente)",
+        "nombre": "Charging time (t = capacity / current)",
         "codigo": (
             "def calcular(d):\n"
             "    cap = float(d['capacidad_mAh']); I = float(d['corriente_mA'])\n"
@@ -225,7 +225,7 @@ SKILLS = [
     },
     {
         "id": "multimetro",
-        "nombre": "Medición de corriente por shunt (I = Vshunt/Rshunt)",
+        "nombre": "Shunt current measurement (I = Vshunt/Rshunt)",
         "codigo": (
             "def calcular(d):\n"
             "    V = float(d['Vshunt']); R = float(d['Rshunt'])\n"
@@ -239,7 +239,7 @@ SKILLS = [
     },
     {
         "id": "sat2",
-        "nombre": "Decisor 2-SAT (búsqueda exhaustiva determinista)",
+        "nombre": "2-SAT decision (deterministic exhaustive search)",
         "codigo": (
             "def calcular(d):\n"
             "    n = int(d['n']); clauses = d['clausulas']\n"
@@ -286,15 +286,15 @@ def main():
     for s in SKILLS:
         sid = s["id"]
         if m.current(f"skill:{sid}:spec") is not None:
-            summary.append({"id": sid, "estado": "ya_registrado"})
+            summary.append({"id": sid, "estado": "already_registered"})
             continue
         spec = {"nombre": s["nombre"], "tests_dorados": s["tests"]}
         SK.register_spec(m, sid, spec, source="ingeniero")
-        version_impl, impl_hash = SK.proponer_impl(m, sid, s["codigo"], source="modelo")
+        version_impl, impl_hash = SK.propose_impl(m, sid, s["codigo"], source="modelo")
         ev = SK.evaluate(m, sid, version_impl)
-        state = "ok" if ev.get("todos_ok") else "FALLO:" + str(ev.get("motivo"))
+        state = "ok" if ev.get("todos_ok") else "FAILED:" + str(ev.get("motivo"))
         if ev.get("todos_ok"):
-            SK.activar(m, sid, impl_hash)
+            SK.activate(m, sid, impl_hash)
         # demo usages (for the ranking / 'usos' column)
         for i in range(s.get("usos", 0)):
             ok_v = ev.get("ok_version")
@@ -302,7 +302,7 @@ def main():
                 SK.record_usage(m, sid, f"demo-{i}", impl_hash, ok_v)
         summary.append({"id": sid, "estado": state, "impl_hash": impl_hash[:10]})
 
-    print("=== Skills registrados ===")
+    print("=== Registered skills ===")
     for r in summary:
         print(f"  {r['id']:28s} {r['estado']}")
 
@@ -312,16 +312,16 @@ def main():
         import skills as DSK
         arbol = DSK.arbol_skills(m)
         a = arbol["analisis"]
-        print(f"\n=== Árbol de skills (linaje) ===")
-        print(f"  skills: {a['n_skills']} · nodos: {a['n_nodos']} · oráculos: {a['n_oraculos']}")
-        print(f"  raíces: {a['raices']}")
-        print(f"  hojas: {a['hojas']}")
-        print(f"  profundidad máxima: {a['profundidad_maxima']} · ciclos: {a['ciclos']}")
-        print(f"  aristas (skill → dependencia):")
+        print(f"\n=== Skill tree (lineage) ===")
+        print(f"  skills: {a['n_skills']} · nodes: {a['n_nodos']} · oracles: {a['n_oraculos']}")
+        print(f"  roots: {a['raices']}")
+        print(f"  leaves: {a['hojas']}")
+        print(f"  maximum depth: {a['profundidad_maxima']} · cycles: {a['ciclos']}")
+        print(f"  edges (skill → dependency):")
         for e in arbol["aristas"]:
             print(f"    {e['de']}  →  {e['a']}")
     except Exception as e:
-        print(f"\n(árbol no calculado: {e})")
+        print(f"\n(tree not calculated: {e})")
 
     m.close()
     return 0

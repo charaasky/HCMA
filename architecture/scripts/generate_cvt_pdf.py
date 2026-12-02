@@ -45,8 +45,8 @@ def main():
     print("PDF generado:", pdf, "->", ok)
 
     # also print to console (same tuple, by construction identical to the PDF)
-    from prototype import render_consola
-    print("\n" + render_consola(ent))
+    from prototype import render_console
+    print("\n" + render_console(ent))
     return 0 if ok else 1
 
 

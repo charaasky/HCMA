@@ -50,7 +50,7 @@ def _approve_button_visible(vista, tool_id):
     """El botón «aprobar instalación» aparece sii la fila está en estado `solicitada`."""
     for row in vista:
         if row["id"] == tool_id:
-            return row["estado"] == HR.SOLICITADA
+            return row["estado"] == HR.REQUESTED
     return False
 
 
@@ -73,7 +73,7 @@ r = f.request({"tipo": "solicitar_herramienta", "tool_id": "kicad",
              "origen": "repo_privado", "motivo": "necesito diseñar PCB"},
             session_id="agente-1")
 check("2a. agente solicita → ok", r.get("ok") is True, str(r))
-check("2b. estado solicitada", HR.status(m, "kicad") == HR.SOLICITADA)
+check("2b. estado solicitada", HR.status(m, "kicad") == HR.REQUESTED)
 
 # 2c. DASHBOARD lee: la solicitud aparece y el botón «aprobar instalación» es visible
 vista = _dashboard_view(m)
@@ -95,13 +95,13 @@ with open(os.path.join(tmp, "artefacto.bin"), "w") as fh:
 r = f.request({"tipo": "escanear_instalar_herramienta", "tool_id": "kicad",
              "path": tmp, "origen": "repo_privado"})
 check("2h. escanear + marcar instalada → ok", r.get("ok") is True, str(r))
-check("2i. estado instalada (con hash)", HR.status(m, "kicad") == HR.INSTALADA
+check("2i. estado instalada (con hash)", HR.status(m, "kicad") == HR.INSTALLED
       and bool(_dashboard_view(m)[0]["hash"]))
 
 # 2j. HUMANO cablea (queda consumible)
 r = f.request({"tipo": "aprobar_cableado_herramienta", "tool_id": "kicad"})
 check("2j. humano cablea → ok", r.get("ok") is True, str(r))
-check("2k. cableada (consumible por el agente)", HR.esta_cableada(m, "kicad"))
+check("2k. cableada (consumible por el agente)", HR.is_wired(m, "kicad"))
 
 print("\n[3] El agente NO puede auto-aprobar (op de gobernanza no es suya)")
 # La fachada en proceso NO distingue agente/humano (eso lo hace el socket); la garantía real es

@@ -36,7 +36,7 @@ import re
 import unicodedata
 
 # Stopwords ES+EN: articles/prepositions, interrogatives, possessives and ser/estar/tener/haber.
-# Without accents (compared after _quitar_acentos).
+# Without accents (compared after _strip_accents).
 _STOP = set("""
 a an and at by for from in into is it of on or that the this to with two
 de del la el los las un una unos unas y o en por para con al se es son como entre sobre su sus lo
@@ -46,7 +46,7 @@ ser estar tener haber era fue fueron son esta estaba estan estas estaban tiene t
 """.split())
 
 
-def _quitar_acentos(s):
+def _strip_accents(s):
     s = unicodedata.normalize("NFKD", str(s))
     return "".join(c for c in s if not unicodedata.combining(c))
 
@@ -64,7 +64,7 @@ def _stem(tok):
 
 def _norm_tokens(text):
     """Normalized content tokens (lowercase, no accents, stemmed, no stopwords)."""
-    t = _quitar_acentos(text).lower()
+    t = _strip_accents(text).lower()
     return [_stem(x) for x in re.findall(r"[a-z0-9]+", t) if x not in _STOP]
 
 
@@ -191,10 +191,10 @@ def render_recall(decision):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
         parts.append(f"{f['key']} = {val}" + (f" {unit}" if unit else ""))
-    base = "Según tu memoria (hipocampo, verificado): " + "; ".join(parts)
+    base = "According to your memory (hippocampus, verified): " + "; ".join(parts)
     sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
     if sources:
-        base += " [fuente: " + ", ".join(sources) + "]"
+        base += " [source: " + ", ".join(sources) + "]"
     return base
 
 
@@ -206,11 +206,11 @@ def render_claimed(decision):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
         parts.append(f"{f['key']} = {val}" + (f" {unit}" if unit else ""))
-    base = "Me dijiste (aún sin verificar): " + "; ".join(parts)
+    base = "You told me (not yet verified): " + "; ".join(parts)
     sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
     if sources:
-        base += " [fuente: " + ", ".join(sources) + "]"
-    base += " (claim: queda pendiente de validación humana)"
+        base += " [source: " + ", ".join(sources) + "]"
+    base += " (claim: human validation is pending)"
     return base
 
 

@@ -51,7 +51,7 @@ def _fields_arm_c(obs):
 
 
 def correr():
-    proc = PR.computar("deterministico", [0])
+    proc = PR.compute("deterministico", [0])
     res = {"casos": {}, "arm_b": {"falsas_aceptaciones": 0, "falsos_negativos": 0,
                                   "campos_procedencia": 0},
            "arm_c": {"falsas_aceptaciones": 0, "falsos_negativos": 0,

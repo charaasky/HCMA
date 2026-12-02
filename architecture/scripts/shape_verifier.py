@@ -45,7 +45,7 @@ THRESHOLD_DEFAULT = {
 }
 
 
-def _type_simbolo_resuelto(component):
+def _resolved_symbol(component):
     """Returns (resolved: bool, type): does the component have a known electrical symbol?
 
     Reuses the schematic_svg classifier, which returns None if it does not recognize it (see ruling:
@@ -57,7 +57,7 @@ def _type_simbolo_resuelto(component):
         ref = component.get("ref", "")
         name = component.get("nombre", "")
         kind = component.get("tipo", "")
-        sym = ESV._type_simbolo(ref, name, kind)
+        sym = ESV._symbol_type(ref, name, kind)
         return (sym is not None, sym)
     except Exception:
         return (True, "no_verificado")
@@ -82,19 +82,19 @@ def verify_form(netlist, threshold=None):
     n_connections = len(connections)
 
     # 1. symbol fidelity: no unresolved symbol
-    n_no_resueltos = 0
+    unresolved_count = 0
     refs = set()
     for c in components:
         if not isinstance(c, dict):
-            defects.append("componente no es dict")
+            defects.append("component is not a dictionary")
             continue
         ref = c.get("ref", "")
         refs.add(ref)
-        resuelto, sym = _type_simbolo_resuelto(c)
-        if not resuelto:
-            n_no_resueltos += 1
-            defects.append(f"componente '{ref}' tiene símbolo NO resuelto "
-                            f"(tipo='{c.get('tipo','')}') => no se dibuja (fidelidad)")
+        resolved, sym = _resolved_symbol(c)
+        if not resolved:
+            unresolved_count += 1
+            defects.append(f"component '{ref}' has an unresolved symbol "
+                            f"(tipo='{c.get('tipo','')}') => not drawn (fidelity)")
 
     # 2. connection fidelity: every connection points to an existing (ref, pin)
     #    build set of valid (ref, pin)
@@ -106,7 +106,7 @@ def verify_form(netlist, threshold=None):
         # normalize pins to numbers
         try:
             import schematic_svg as ESV
-            for p in ESV._pines_list(c):
+            for p in ESV._pin_list(c):
                 pins_valid.add((ref, p["num"]))
         except Exception:
             for p in (c.get("pines") or []):
@@ -115,42 +115,42 @@ def verify_form(netlist, threshold=None):
 
     for cx in connections:
         if not isinstance(cx, dict):
-            defects.append("conexión no es dict")
+            defects.append("connection is not a dictionary")
             continue
-        for lado in ("de", "a"):
-            ep = cx.get(lado)
+        for side in ("de", "a"):
+            ep = cx.get(side)
             if not isinstance(ep, dict):
-                defects.append(f"conexión sin extremo '{lado}' válido")
+                defects.append(f"connection has no valid '{side}' endpoint")
                 continue
-            par = (ep.get("ref"), ep.get("pin"))
-            if par not in pins_valid:
-                defects.append(f"conexión apunta a pin inexistente {ep.get('ref')}.{ep.get('pin')}")
+            pair = (ep.get("ref"), ep.get("pin"))
+            if pair not in pins_valid:
+                defects.append(f"connection references nonexistent pin {ep.get('ref')}.{ep.get('pin')}")
 
     # 3. integrity: no component is omitted
     if threshold.get("exigir_todo_componente_dibujado", True):
         if n_components > 0 and not refs:
-            defects.append("no hay componentes dibujables")
+            defects.append("no drawable components")
 
     # 4. orphan component (optional, per threshold)
     if not threshold.get("permitir_huerfanos", True) and n_components > 1:
-        conectados = set()
+        connected = set()
         for cx in connections:
             if not isinstance(cx, dict):
                 continue
-            for lado in ("de", "a"):
-                ep = cx.get(lado)
+            for side in ("de", "a"):
+                ep = cx.get(side)
                 if isinstance(ep, dict) and ep.get("ref"):
-                    conectados.add(ep["ref"])
+                    connected.add(ep["ref"])
         for ref in refs:
-            if ref not in conectados:
-                defects.append(f"componente huérfano: '{ref}' (sin conexiones)")
+            if ref not in connected:
+                defects.append(f"orphan component: '{ref}' (no connections)")
 
     # 5. resolved symbols threshold
     if n_components > 0:
-        resolved_percentage = (n_components - n_no_resueltos) / n_components
+        resolved_percentage = (n_components - unresolved_count) / n_components
         if resolved_percentage < threshold.get("min_porcentaje_simbolos_resueltos", 1.0):
             defects.append(
-                f"símbolos resueltos {resolved_percentage:.0%} < umbral "
+                f"resolved symbols {resolved_percentage:.0%} < threshold "
                 f"{threshold.get('min_porcentaje_simbolos_resueltos', 1.0):.0%}")
 
     # 6-8. TEXT SIZE, OVERFLOW and OVERLAP (Fable ruling: necessary conditions
@@ -162,16 +162,16 @@ def verify_form(netlist, threshold=None):
         _defects_layout(layout, defects, threshold)
     except Exception as _e:
         # if the layout cannot be computed (module absent), it does NOT block: only fidelity measured.
-        defects.append(f"layout no medible: {type(_e).__name__}")
+        defects.append(f"layout cannot be measured: {type(_e).__name__}")
 
-    reporte = {
+    report = {
         "n_componentes": n_components,
         "n_conexiones": n_connections,
-        "n_simbolos_no_resueltos": n_no_resueltos,
+        "n_simbolos_no_resueltos": unresolved_count,
         "n_defectos": len(defects),
     }
 
-    return {"aprueba": not defects, "defectos": defects, "reporte": reporte}
+    return {"aprueba": not defects, "defectos": defects, "reporte": report}
 
 
 def _bbox_text(t):
@@ -208,8 +208,8 @@ def _defects_layout(layout, defects, threshold):
         # the component label (bold) and the title can be OK; pin names cannot.
         fs = t.get("font_size", 12)
         if fs < font_min:
-            defects.append(f"texto '{t.get('texto','')[:20]}' font_size={fs} < umbral {font_min} "
-                            f"(ilegible a escala de impresión)")
+            defects.append(f"text '{t.get('texto','')[:20]}' font_size={fs} < threshold {font_min} "
+                            f"(illegible at print scale)")
 
     # 2) overflow: each text must stay within the viewBox (offset already applied)
     for t in texts:
@@ -220,7 +220,7 @@ def _defects_layout(layout, defects, threshold):
         y0 = bx[1] + offset_y
         y1 = bx[3] + offset_y
         if x0 < 0 or x1 > view_w or y0 < 0 or y1 > view_h:
-            defects.append(f"texto '{t.get('texto','')[:20]}' desborda el lienzo "
+            defects.append(f"text '{t.get('texto','')[:20]}' overflows the canvas "
                             f"(bbox {x0:.0f},{y0:.0f},{x1:.0f},{y1:.0f} vs {view_w:.0f}x{view_h:.0f})")
 
     # 3) overlap: text bboxes must not overlap each other
@@ -230,12 +230,12 @@ def _defects_layout(layout, defects, threshold):
             (a_x0, a_y0, a_x1, a_y1), ta = bboxes[i]
             (b_x0, b_y0, b_x1, b_y1), tb = bboxes[j]
             # they overlap if the X and Y ranges cross
-            solapan_x = a_x0 < b_x1 and b_x0 < a_x1
-            solapan_y = a_y0 < b_y1 and b_y0 < a_y1
-            if solapan_x and solapan_y:
+            overlap_x = a_x0 < b_x1 and b_x0 < a_x1
+            overlap_y = a_y0 < b_y1 and b_y0 < a_y1
+            if overlap_x and overlap_y:
                 # only report pairs of distinct components (same-component ones don't matter)
                 if ta.get("ref") != tb.get("ref"):
-                    defects.append(f"solapamiento de texto: '{ta.get('texto','')[:15]}' vs "
+                    defects.append(f"text overlap: '{ta.get('texto','')[:15]}' vs "
                                     f"'{tb.get('texto','')[:15]}'")
 
 
@@ -264,5 +264,5 @@ if __name__ == "__main__":
     }
     print("netlist OK:")
     print(json.dumps(verify_form(netlist_ok), indent=2, ensure_ascii=False))
-    print("\nnetlist MAL (símbolo no resuelto):")
+    print("\ninvalid netlist (unresolved symbol):")
     print(json.dumps(verify_form(netlist_mal), indent=2, ensure_ascii=False))

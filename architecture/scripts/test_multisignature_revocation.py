@@ -68,13 +68,13 @@ def test_proposal_and_unique_vote_execute():
         m.vote_revocation("color", author="admin")
         assert False, "auto-voto no debería permitirse"
     except ValueError as e:
-        assert "propia propuesta" in str(e)
+        assert "own proposal" in str(e)
     # con quorum=1, un validador distinto (firmado) ejecuta
     priv = _register(m, "usuario1")
     f, t = _signature_revocation(m, "color", "usuario1", priv)
     r = m.vote_revocation("color", author="usuario1", signature_hex=f, ts_exp=t)
     assert r["ejecutada"] is True and r["n_votos"] == 1, r
-    assert m.esta_revocada("color")
+    assert m.is_revoked("color")
     assert m.current("color") is None
     assert m.pending_revocations() == [], m.pending_revocations()
     m.close()
@@ -98,18 +98,18 @@ def test_quorum_two_requires_two_distinct_validators():
         m.vote_revocation("peso", author="usuario1", signature_hex=f1, ts_exp=t1)
         assert False, "voto duplicado no debería permitirse"
     except ValueError as e:
-        assert "ya votó" in str(e)
+        assert "already voted" in str(e)
     # voto 2 (distinto): ejecuta
     f2, t2 = _signature_revocation(m, "peso", "usuario2", priv2)
     r2 = m.vote_revocation("peso", author="usuario2", signature_hex=f2, ts_exp=t2)
     assert r2["ejecutada"] is True and r2["n_votos"] == 2, r2
-    assert m.esta_revocada("peso")
+    assert m.is_revoked("peso")
     # la denylist sigue fail-closed
     try:
         m.write("peso", 6, source="usuario", verified=True)
         assert False, "write sobre key revocada no debería permitirse"
     except ValueError as e:
-        assert "bloqueada" in str(e) and "hash_revocado" in str(e), str(e)
+        assert "blocked" in str(e) and "revoked_hash" in str(e), str(e)
     m.close()
     print("  ✔ quorum=2 exige 2 validadores distintos + denylist fail-closed")
 
@@ -122,7 +122,7 @@ def test_duplicate_proposal_and_missing_proposal():
         m.propose_revocation("x", author="admin", reason="otra")
         assert False, "propuesta duplicada no debería permitirse"
     except ValueError as e:
-        assert "pendiente" in str(e)
+        assert "pending" in str(e)
     # votar sin propuesta previa
     m2 = HCMAMemorySQLite(_tmp())
     m2.write("y", 2, source="usuario", verified=True)
@@ -130,7 +130,7 @@ def test_duplicate_proposal_and_missing_proposal():
         m2.vote_revocation("y", author="admin")
         assert False, "voto sin propuesta no debería permitirse"
     except ValueError as e:
-        assert "no hay revocación pendiente" in str(e)
+        assert "no revocation is pending" in str(e)
     m.close()
     m2.close()
     print("  ✔ propuesta duplicada y voto sin propuesta rechazados")
@@ -143,9 +143,9 @@ def test_restore_removes_denylist():
     priv = _register(m, "usuario1")
     f, t = _signature_revocation(m, "z", "usuario1", priv)
     m.vote_revocation("z", author="usuario1", signature_hex=f, ts_exp=t)
-    assert m.esta_revocada("z")
+    assert m.is_revoked("z")
     m.restore("z", author="admin", reason="falsa alarma")
-    assert not m.esta_revocada("z")
+    assert not m.is_revoked("z")
     # ahora se puede re-aprender
     m.write("z", 4, source="usuario", verified=True)
     assert m.current("z")["value"] == 4
@@ -170,7 +170,7 @@ def test_facade_multisignature_operations():
     assert r["ok"] is True and r["estado"] == "pendiente", r
     # auto-voto (mismo autor) denegado
     r = f.request({"tipo": "votar_revocacion_hecho", "key": "k", "autor": "admin"})
-    assert r["ok"] is False and "propia propuesta" in r["detalle"], r
+    assert r["ok"] is False and "own proposal" in r["detalle"], r
     # voto distinto firmado ejecuta
     hp = m._pending_revocation("k")["value"]["hash_propuesta"]
     ts_exp = int(time.time()) + FM.EXPIRATION_VOTE_SEG

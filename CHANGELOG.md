@@ -57,7 +57,7 @@ Integrates Copilot autofixes (code scanning #9 and #2) and closes the gaps they 
 ### High CPU: cache memory/telemetry aggregates (`8b64ded`)
 - **Fix:** `/api/overview` and `/api/memory*` recalculated `_verify_chain()` (rehashing 75,884 `facts_log` entries), `_memory_events()`, and `_memory_soc()` (full scan plus SOC) on every request without caching, causing sustained 229% CPU and `Broken pipe`.
 - **Fix:** five-second TTL (`_ttl`) for `/api/overview`, `/api/memory` (without search only), `/api/memory/events`, `/api/memory/soc`, and `/api/memory/documentos`.
-- **Fix:** read-only `HCMAMemorySQLite.close()` no longer runs `_anclar()` or `wal_checkpoint`; a reader anchors nothing. Previously it ran `MAX(seq)` plus a checkpoint that failed on read-only access.
+- **Fix:** read-only `HCMAMemorySQLite.close()` no longer runs `_anchor()` or `wal_checkpoint`; a reader anchors nothing. Previously it ran `MAX(seq)` plus a checkpoint that failed on read-only access.
 - **Verified:** `py_compile` and real counts (`facts=75883`, `facts_log=75884`). Fable 5.2 agreed with the cause and fix: per-request cost, not polling frequency.
 
 ### Service journal and action result logging (`75a61fa`)

@@ -62,7 +62,7 @@ def main():
     m.delete("doc:pdf:abc123", author="admin", reason="orden judicial", category="legal")
 
     # los tres del árbol quedan stale (no vigentes)
-    desc = m._descendientes_transitivos("doc:pdf:abc123")
+    desc = m._transitive_descendants("doc:pdf:abc123")
     all_stale = all(d["stale"] for d in desc) and len(desc) == 3
     check("borrado invalida toda la clausura transitiva", all_stale,
           f"desc={[(d['key'], d['stale']) for d in desc]}")
@@ -78,7 +78,7 @@ def main():
                 meta={"usuario": "user3"})
         check("re-escritura de hecho borrado se rechaza", False)
     except ValueError as e:
-        check("re-escritura de hecho borrado se rechaza", "revocado" in str(e), f"e={e}")
+        check("re-escritura de hecho borrado se rechaza", "revoked" in str(e), f"e={e}")
 
     m.close()
     os.remove(db)

@@ -584,7 +584,7 @@ def derivar(tool_id, artifacto, m=None, objective_id="", declared_risk=None):
     if m is not None:
         import tool_lifecycle as HR
         st = HR.status(m, tool_id)
-        if st is not None and st != HR.CABLEADA:
+        if st is not None and st != HR.WIRED:
             return {"ok": False, "bloqueado": True, "herramienta": tool_id,
                     "detalle": (f"BLOQUEADO: herramienta '{tool_id}' en estado '{st}' "
                                 f"(no cableada). Falta aprobación humana de cableado.")}

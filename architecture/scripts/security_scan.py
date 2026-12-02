@@ -55,27 +55,27 @@ def hash_sha256(path):
 def _clamscan(path):
     """ClamAV if available. Returns (av_disponible, malware_encontrado, detalle)."""
     if shutil.which("clamscan") is None:
-        return False, False, "clamav no disponible (solo integridad por hash)"
+        return False, False, "ClamAV unavailable (hash integrity only)"
     try:
         r = subprocess.run(["clamscan", "--no-summary", "-r", path],
                            capture_output=True, text=True, timeout=180)
         if r.returncode == 0:
-            return True, False, "limpio"
+            return True, False, "clean"
         if r.returncode == 1:
-            return True, True, "MALWARE detectado: " + (r.stdout or r.stderr)[:200]
+            return True, True, "MALWARE detected: " + (r.stdout or r.stderr)[:200]
         return True, False, f"clamscan error rc={r.returncode}"
     except Exception as e:  # noqa: BLE001
-        return False, False, f"clamscan falló: {e}"
+        return False, False, f"clamscan failed: {e}"
 
 
-def escanear(path):
+def scan(path):
     """Scans an artifact. Returns {ok, hash_sha256, malware_encontrado, av_disponible,
     detalle_av}. If the path is missing or invalid, {ok: False, detalle}."""
     if not os.path.exists(path):
-        return {"ok": False, "detalle": f"path no existe: {path}"}
+        return {"ok": False, "detalle": f"path does not exist: {path}"}
     h = hash_sha256(path)
     if h is None:
-        return {"ok": False, "detalle": f"path no es archivo ni directorio: {path}"}
+        return {"ok": False, "detalle": f"path is neither a file nor a directory: {path}"}
     av, malware, detail_av = _clamscan(path)
     return {"ok": True, "hash_sha256": h, "malware_encontrado": malware,
             "av_disponible": av, "detalle_av": detail_av}
@@ -85,5 +85,5 @@ if __name__ == "__main__":
     import tempfile
     tmp = tempfile.mkdtemp(prefix="hcma_scan_")
     with open(os.path.join(tmp, "a.txt"), "w") as f:
-        f.write("hola")
-    print(escanear(tmp))
+        f.write("hello")
+    print(scan(tmp))

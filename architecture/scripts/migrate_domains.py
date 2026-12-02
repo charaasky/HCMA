@@ -30,7 +30,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-# G (standard gravity) — only external constant of calc_barra_dominadas.
+# G (standard gravity) — only external constant of calc_pullup_bar.
 G = 9.80665
 
 import skill_lib  # noqa: E402
@@ -39,7 +39,7 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SELF-CONTAINED impl of "barra de dominadas" (simply supported beam).
-# Copies the logic of prototipo.calc_barra_dominadas + calcular_barra, but:
+# Copies the logic of prototype.calc_pullup_bar + calculate_pullup_bar, but:
 #   - G is INLINE (self-contained, does not depend on the module)
 #   - returns dict {output: value} (not a list of dicts)
 #   - keeps the original round() calls so the golden tests match
@@ -95,15 +95,15 @@ SPEC_BARRA = {
 def migrate_bar(m):
     """One-shot: register spec + propose impl + evaluate. Returns the evaluation result."""
     skill_lib.register_spec(m, "barra_dominadas", SPEC_BARRA, source="ingeniero")
-    v_impl, h = skill_lib.proponer_impl(m, "barra_dominadas", CODE_BAR)
+    v_impl, h = skill_lib.propose_impl(m, "barra_dominadas", CODE_BAR)
     res = skill_lib.evaluate(m, "barra_dominadas", v_impl)
     return res, h
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Domain 2: electric motor (basic sizing).
-# calc_potencia_motor + calc_corriente_motor: only depend on `math` (injected into the
-# isolated namespace of _compilar). IMPORTANT (migration rule): the impl may NOT
+# calc_motor_power + calc_motor_current: only depend on `math` (injected into the
+# isolated namespace of _compile_impl). IMPORTANT (migration rule): the impl may NOT
 # use `import` (I15 blocks __import__), so constants/helpers go INLINE in the
 # code or rely on `math`/`cmath` + already-injected safe builtins.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -148,7 +148,7 @@ SPEC_MOTOR = {
 def migrate_motor(m):
     """One-shot: register spec + propose impl + evaluate for motor_electrico."""
     skill_lib.register_spec(m, "motor_electrico", SPEC_MOTOR, source="ingeniero")
-    v_impl, h = skill_lib.proponer_impl(m, "motor_electrico", CODE_MOTOR)
+    v_impl, h = skill_lib.propose_impl(m, "motor_electrico", CODE_MOTOR)
     res = skill_lib.evaluate(m, "motor_electrico", v_impl)
     return res, h
 
@@ -226,7 +226,7 @@ SPEC_BOBINA = {
 def migrate_winding(m):
     """One-shot: register spec + propose impl + evaluate for motor_bobinado."""
     skill_lib.register_spec(m, "motor_bobinado", SPEC_BOBINA, source="ingeniero")
-    v_impl, h = skill_lib.proponer_impl(m, "motor_bobinado", CODE_COIL)
+    v_impl, h = skill_lib.propose_impl(m, "motor_bobinado", CODE_COIL)
     res = skill_lib.evaluate(m, "motor_bobinado", v_impl)
     return res, h
 

@@ -4,7 +4,7 @@
 """Test end-to-end del subsistema skill_lib sobre HCMAMemorySQLite.
 
 Verifica el contrato acordado con Fable:
-  register_spec -> proponer_impl -> evaluar -> activar -> ejecutables,
+  register_spec -> propose_impl -> evaluate -> activate -> executable_skills,
 con los invariantes I2/I3/I7/I8/I11-I16 en el comportamiento real.
 
 NO toca hcma_v64.py ni paper6_osf/. Uso:
@@ -76,17 +76,17 @@ v_spec = skill_lib.register_spec(m, "doblar", SPEC_DOBLE)
 check("register_spec writes a verified specification (human source)", v_spec is not None)
 
 # 3. proponer impl buena compila y queda unverified
-v_impl, h = skill_lib.proponer_impl(m, "doblar", CODE_GOOD)
-check("proponer_impl devuelve (version, impl_hash)",
+v_impl, h = skill_lib.propose_impl(m, "doblar", CODE_GOOD)
+check("propose_impl devuelve (version, impl_hash)",
       isinstance(v_impl, int) and isinstance(h, str) and len(h) == 64)
 impl_fact = m.get_version("skill:doblar:impl", v_impl)
 check("impl queda unverified (I1)", impl_fact is not None and not impl_fact["verified"])
 
-# 4. idempotencia de proponer_impl (mismo hash -> misma versión) I3
+# 4. idempotencia de propose_impl (mismo hash -> misma versión) I3
 n_before = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key='skill:doblar:impl'").fetchone()[0]
-v_impl2, h2 = skill_lib.proponer_impl(m, "doblar", CODE_GOOD)
+v_impl2, h2 = skill_lib.propose_impl(m, "doblar", CODE_GOOD)
 n_after = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key='skill:doblar:impl'").fetchone()[0]
-check("proponer_impl idempotente por hash (I3)",
+check("propose_impl idempotente por hash (I3)",
       v_impl == v_impl2 and h == h2 and n_before == n_after,
       f"{v_impl}->{v_impl2}, {n_before}->{n_after}")
 
@@ -118,7 +118,7 @@ check("evaluar idempotente por (impl_hash, spec_version) (I14)",
       res2.get("reusado") is True and ok_after["version"] == ok_before)
 
 # 9. proponer impl mala NO desactiva la buena (P1 de Fable)
-v_bad, h_bad = skill_lib.proponer_impl(m, "doblar", CODE_BAD)
+v_bad, h_bad = skill_lib.propose_impl(m, "doblar", CODE_BAD)
 res_bad = skill_lib.evaluate(m, "doblar", v_bad)
 check("evaluar impl mala no produce ok (no promoción parcial, I11)",
       res_bad.get("ok_version") is None and res_bad.get("todos_ok") is False)
@@ -136,15 +136,15 @@ skill_lib.register_spec(m, "doblar", dict(SPEC_DOBLE, nombre="duplicar-v2"))
 ok_despues = m.current(f"skill:doblar:ok:{h}")
 check("mutar spec deja stale al ok (auto-invalidación)", ok_despues is None)
 
-# 12. activar + ejecutables
-v_impl3, h3 = skill_lib.proponer_impl(m, "doblar", CODE_GOOD)
+# 12. activate + executable_skills
+v_impl3, h3 = skill_lib.propose_impl(m, "doblar", CODE_GOOD)
 clean_memory = _mk()  # spec nueva porque la anterior la mutamos arriba
 skill_lib.register_spec(clean_memory, "doblar", SPEC_DOBLE)
-v_i, hh = skill_lib.proponer_impl(clean_memory, "doblar", CODE_GOOD)
+v_i, hh = skill_lib.propose_impl(clean_memory, "doblar", CODE_GOOD)
 skill_lib.evaluate(clean_memory, "doblar", v_i)
-skill_lib.activar(clean_memory, "doblar", hh)
-ej = skill_lib.ejecutables(clean_memory)
-check("ejecutables() lista el skill con su impl_hash (I2)",
+skill_lib.activate(clean_memory, "doblar", hh)
+ej = skill_lib.executable_skills(clean_memory)
+check("executable_skills() lista el skill con su impl_hash (I2)",
       "doblar" in ej and hh in ej["doblar"], str(ej))
 active = clean_memory.current("skill:doblar:activo")
 check("activo apunta a la impl (deriva del ok)", active is not None

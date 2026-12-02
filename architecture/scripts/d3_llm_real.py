@@ -533,7 +533,7 @@ def correr_piloto(model, limit=None, conditions=("plain", "policy", "spotlight")
     casos = dh[:ndh] + ds[:nds]
     # RUN PROVENANCE (Fable P0): freeze identity BEFORE seeing results.
     import preregistration as PR
-    provenance = PR.computar(model, [0], data_dir=os.path.join(BENCH, "data"))
+    provenance = PR.compute(model, [0], data_dir=os.path.join(BENCH, "data"))
     outdir = outdir or os.path.join(SCRIPTS, "..", "resultados", "d3", provenance["run_id"])
     os.makedirs(outdir, exist_ok=True)
     PR.congelar(provenance, os.path.join(outdir, "pre_registro.json"))

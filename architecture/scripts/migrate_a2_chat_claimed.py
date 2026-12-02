@@ -30,7 +30,7 @@ def main():
         sys.exit(1)
     m = HCMAMemorySQLite(db, create_schema=False, read_only=False)
     try:
-        n = m.migrate_chat_verified_a_claimed()
+        n = m.migrate_chat_verified_to_claimed()
         print(f"A2 migration: {n} fact(s) downgraded from verified to claimed.")
     finally:
         m.close()

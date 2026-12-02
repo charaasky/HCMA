@@ -44,7 +44,7 @@ def lanza(fn, *exc):
 
 
 tmp = tempfile.mkdtemp(prefix="llmeg_")
-H = D._compilar_hosts(D.DEFAULT_HOSTS)
+H = D._compile_hosts(D.DEFAULT_HOSTS)
 T = "0123456789abcdef"
 
 print("=== [1] validate_request: allowlist, método, path, headers, body ===")
@@ -97,7 +97,7 @@ for malo in ({"hosts": {"a.com": {"auth": "basic", "paths": ["/x"]}}},
              {"hosts": {"a.com": {"auth": "bearer", "paths": ["/x"], "extra": 1}}},
              {"hosts": {"bad host!": {"auth": "bearer", "paths": ["/x"]}}},
              {"hosts": {}}):
-    check("rechaza config %s" % list(malo["hosts"].values())[:1], isinstance(lanza(lambda: D._compilar_hosts(malo["hosts"]), ValueError), ValueError))
+    check("rechaza config %s" % list(malo["hosts"].values())[:1], isinstance(lanza(lambda: D._compile_hosts(malo["hosts"]), ValueError), ValueError))
 D._CFG_CACHE.update(mtime=None, hosts=None)
 check("sin archivo => defaults", "openrouter.ai" in D.load_hosts(os.path.join(tmp, "no-existe.json")))
 
@@ -114,7 +114,7 @@ def llamar(meta_extra=None, body=body_value, method="POST", path="/v1/chat/compl
     meta = {"v": 1, "op": "request", "trace_id": T, "method": method, "host": "llm.test", "path": path,
             "headers": {"content-type": "application/json"} if method == "POST" else {}}
     meta.update(meta_extra or {})
-    return D.atender(meta, body if method == "POST" else b"", peer_uid=1000, hosts=kw.pop("hosts", hosts),
+    return D.handle_request(meta, body if method == "POST" else b"", peer_uid=1000, hosts=kw.pop("hosts", hosts),
                      resolver=kw.pop("resolver", RES), ssl_context=kw.pop("ssl_context", ctx),
                      keys_dir=keys_dir, audit_path=audit)
 
@@ -185,20 +185,20 @@ m, _ = llamar({"host": "otro.com"})
 check("host no listado => stage bloqueado (nunca toca la red)", m.get("stage") == "bloqueado", m)
 
 print("\n=== [5] canal unix: ping, request, peer no autorizado, daemon caído ===")
-dm = K.DaemonHilo(tmp, hosts, ctx)
+dm = K.ThreadedDaemon(tmp, hosts, ctx)
 EC.SOCK = dm.path
 pg = EC.ping(dm.path)
 check("ping ok", pg.get("ok") and "llm.test" in pg.get("hosts", []), pg)
-st, rb, meta = EC.solicitar("POST", "llm.test", "/v1/chat/completions", {"content-type": "application/json"}, body_value, key="KK", trace_id=T)
-check("solicitar() devuelve status/body/meta", st == 200 and json.loads(rb)["headers"]["authorization"] == "Bearer KK" and meta["timings"]["total_ms"] is not None, (st, meta))
-e = lanza(lambda: EC.solicitar("POST", "evil.example", "/v1/chat/completions", {"content-type": "application/json"}, body_value), EC.EgressError)
+st, rb, meta = EC.request_egress("POST", "llm.test", "/v1/chat/completions", {"content-type": "application/json"}, body_value, key="KK", trace_id=T)
+check("request_egress() returns status/body/meta", st == 200 and json.loads(rb)["headers"]["authorization"] == "Bearer KK" and meta["timings"]["total_ms"] is not None, (st, meta))
+e = lanza(lambda: EC.request_egress("POST", "evil.example", "/v1/chat/completions", {"content-type": "application/json"}, body_value), EC.EgressError)
 check("host no listado => EgressError(bloqueado)", isinstance(e, EC.EgressError) and e.stage == "bloqueado", repr(e))
 dm.stop()
-dm2 = K.DaemonHilo(tempfile.mkdtemp(prefix="llmeg2_"), hosts, ctx, uids={os.getuid() + 12345})
-e = lanza(lambda: EC.solicitar("GET", "llm.test", "/v1/models", sock_path=dm2.path), EC.EgressError)
-check("peer UID no autorizado => bloqueado", isinstance(e, EC.EgressError) and e.stage == "bloqueado" and "no autorizado" in str(e), repr(e))
+dm2 = K.ThreadedDaemon(tempfile.mkdtemp(prefix="llmeg2_"), hosts, ctx, uids={os.getuid() + 12345})
+e = lanza(lambda: EC.request_egress("GET", "llm.test", "/v1/models", sock_path=dm2.path), EC.EgressError)
+check("peer UID no autorizado => bloqueado", isinstance(e, EC.EgressError) and e.stage == "bloqueado" and "not authorized" in str(e), repr(e))
 dm2.stop()
-e = lanza(lambda: EC.solicitar("GET", "llm.test", "/v1/models", sock_path=os.path.join(tmp, "nada.sock")), EC.EgressError)
+e = lanza(lambda: EC.request_egress("GET", "llm.test", "/v1/models", sock_path=os.path.join(tmp, "nada.sock")), EC.EgressError)
 check("daemon caído => EgressError(proxy_down) (fail-closed)", isinstance(e, EC.EgressError) and e.stage == "proxy_down", repr(e))
 check("ping con daemon caído no lanza", EC.ping(os.path.join(tmp, "nada.sock")).get("ok") is False)
 

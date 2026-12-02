@@ -59,7 +59,7 @@ netlist_mal = {
 v = VF.verify_form(netlist_mal)
 check("2a. aprueba False", v["aprueba"] is False)
 check("2b. defecto menciona símbolo no resuelto",
-      any("símbolo NO resuelto" in d for d in v["defectos"]))
+      any("unresolved symbol" in d for d in v["defectos"]))
 
 print("=== [3] conexión a pin inexistente => defecto ===")
 netlist_pin = {
@@ -73,7 +73,7 @@ netlist_pin = {
 v = VF.verify_form(netlist_pin)
 check("3a. aprueba False", v["aprueba"] is False)
 check("3b. defecto menciona pin inexistente",
-      any("pin inexistente" in d for d in v["defectos"]))
+      any("nonexistent pin" in d for d in v["defectos"]))
 
 print("=== [4] asimetría: nunca dice 'útil', solo 'sin defectos' ===")
 v = VF.verify_form(netlist_ok)

@@ -88,13 +88,13 @@ print("=" * 74)
 m1 = mem()
 # premisa ratificada en el HCMA
 m1.write("premisa_flujo", 100.0, unit="lm", source="usuario", verified=True)
-c = A.clasificar_afirmaciones(_DOM, m=m1)
+c = A.classify_assertions(_DOM, m=m1)
 check("1a. definicional con premisa ratificada en HCMA => definicional",
       c["P_igual_phi_eta"] == A.DEFINITIONAL_CLASS, c.get("P_igual_phi_eta"))
 
 # premisa NO ratificada => contingente (no autodeclarable)
 m2 = mem()  # vacía: no hay premisa_flujo
-c2 = A.clasificar_afirmaciones(_DOM, m=m2)
+c2 = A.classify_assertions(_DOM, m=m2)
 check("1b. premisa no ratificada en HCMA => contingente (anti-autoprocla)",
       c2["P_igual_phi_eta"] == A.CONTINGENT_FACT_CLASS, c2.get("P_igual_phi_eta"))
 
@@ -102,32 +102,32 @@ check("1b. premisa no ratificada en HCMA => contingente (anti-autoprocla)",
 auto = {"nombre": "x", "autor": "modelo",
         "afirmaciones": {"f": {"clase": "definicional", "derivable_por": "x", "de": []}}}
 m3 = mem()
-check("1c. de=[] => contingente", A.clasificar_afirmaciones(auto, m=m3)["f"] == A.CONTINGENT_FACT_CLASS)
+check("1c. de=[] => contingente", A.classify_assertions(auto, m=m3)["f"] == A.CONTINGENT_FACT_CLASS)
 
 print("\n" + "=" * 74)
 print("[2] oráculo congelado (I0): hash determinista, mutación = otro hash")
 print("=" * 74)
-o1 = A.congelar_oraculo({"nombre": "luminaria_led"}, {"a": {"valor": 1.0}}, casos=_CASOS)
-o2 = A.congelar_oraculo({"nombre": "luminaria_led"}, {"a": {"valor": 1.0}}, casos=_CASOS)
-o3 = A.congelar_oraculo({"nombre": "luminaria_led"}, {"a": {"valor": 10.0}}, casos=_CASOS)
+o1 = A.freeze_oracle({"nombre": "luminaria_led"}, {"a": {"valor": 1.0}}, cases=_CASOS)
+o2 = A.freeze_oracle({"nombre": "luminaria_led"}, {"a": {"valor": 1.0}}, cases=_CASOS)
+o3 = A.freeze_oracle({"nombre": "luminaria_led"}, {"a": {"valor": 10.0}}, cases=_CASOS)
 check("2a. mismo contenido => mismo oraculo_id", o1["oraculo_id"] == o2["oraculo_id"])
 check("2b. mutar el oráculo => distinto oraculo_id", o1["oraculo_id"] != o3["oraculo_id"])
 
 print("\n" + "=" * 74)
 print("[4] verificador anti-tautológico (P0-2 corregido): ejecuta fn contra oráculo")
 print("=" * 74)
-oraculo = A.congelar_oraculo({"nombre": "luminaria_led"}, {}, casos=_CASOS)
+oracle = A.freeze_oracle({"nombre": "luminaria_led"}, {}, cases=_CASOS)
 # fn correcta => pasa
-v_ok = A.verify(_DOM, oraculo)
+v_ok = A.verify(_DOM, oracle)
 check("4a. fn correcta contra oráculo => verificada_mec", v_ok["veredicto"] == "verificada_mec",
       v_ok["veredicto"])
 # fn mentirosa => falla (no se cree en lo que declara la candidata)
 dom_mentiroso = dict(_DOM, fn=_fn_mentirosa)
-v_mentiroso = A.verify(dom_mentiroso, oraculo)
+v_mentiroso = A.verify(dom_mentiroso, oracle)
 check("4b. fn mentirosa => fallo (no tautología)", v_mentiroso["veredicto"] == "fallo",
       v_mentiroso["veredicto"])
 # oráculo sin casos => fallo (no hay verdad con qué comparar)
-oracle_empty = A.congelar_oraculo({"nombre": "luminaria_led"}, {}, casos=[])
+oracle_empty = A.freeze_oracle({"nombre": "luminaria_led"}, {}, cases=[])
 v_empty = A.verify(_DOM, oracle_empty)
 check("4c. oráculo sin casos => fallo (no hay tautología)", v_empty["veredicto"] == "fallo")
 
@@ -135,14 +135,14 @@ print("\n" + "=" * 74)
 print("[3] separación de funciones (I2): evidencia autor=modelo no ratifica")
 print("=" * 74)
 cand = {"nombre": "x", "autor": "modelo"}
-v3 = A.verify(cand, oraculo, runner=lambda c, o: (True, {"autor_raiz": "modelo"}))
+v3 = A.verify(cand, oracle, runner=lambda c, o: (True, {"autor_raiz": "modelo"}))
 check("3a. evidencia autor_raíz=modelo => bloqueada", v3["veredicto"] == "bloqueado_sin_oraculo",
       v3["veredicto"])
 
 # [3b] FALSACIÓN del bypass I2: la evidencia que miente con `prueba_verificador_no_llm=True`
 #      Y `autor_raiz=modelo` al mismo tiempo debe bloquearse. Antes este caso pasaba el gate
 #      (el flag auto-declarado salvaba la escalada); ahora se bloquea SIEMPRE, sin excepción.
-v3b = A.verify(cand, oraculo,
+v3b = A.verify(cand, oracle,
                   runner=lambda c, o: (True, {"autor_raiz": "modelo",
                                              "prueba_verificador_no_llm": True}))
 check("3b. evidencia autor_raíz=modelo + flag no_llm => IGUAL bloqueada (sin bypass)",
@@ -152,7 +152,7 @@ print("\n" + "=" * 74)
 print("[5] ciclo: dato contingente SIN fuente => BLOQUEADA_SIN_ORACULO")
 print("=" * 74)
 m5 = mem()
-r = A.ciclo_reintentos(m5, _DOM, {}, n_max=3, casos=_CASOS)
+r = A.retry_cycle(m5, _DOM, {}, n_max=3, cases=_CASOS)
 check("5a. estado bloqueada_sin_oraculo", r["estado"] == A.BLOCKED_WITHOUT_ORACLE, r["estado"])
 check("5b. lista qué falta", "led_eficacia_lm_w" in (r["faltan_fuente"] or []), r["faltan_fuente"])
 
@@ -164,14 +164,14 @@ m6 = mem()
 m6.write("premisa_flujo", 100.0, unit="lm", source="usuario", verified=True)
 m6.write("fuente:led_eficacia_lm_w", {"valor": 100.0}, unit="lm/W", source="tabla", verified=True)
 artifacts = {"led_eficacia_lm_w": A.resolve_oracle(m6, {"fuente_id": "led_eficacia_lm_w"})}
-r6 = A.ciclo_reintentos(m6, _DOM, artifacts, n_max=3, casos=_CASOS)
+r6 = A.retry_cycle(m6, _DOM, artifacts, n_max=3, cases=_CASOS)
 check("6a. estado verificada_mec", r6["estado"] == A.MECHANICALLY_VERIFIED, r6["estado"])
 check("6b. etiqueta verificado", r6["etiqueta_epistemica"] == "verificado")
 
 print("\n" + "=" * 74)
 print("[7] entregar: etiqueta epistémica obligatoria + borrador oculto")
 print("=" * 74)
-e = A.entregar(r6)
+e = A.deliver(r6)
 check("7a. sin campos internos", all(not k.startswith("_") for k in e["entregable"]))
 check("7b. etiqueta presente", bool(e["etiqueta_epistemica"]))
 
@@ -179,10 +179,10 @@ print("\n" + "=" * 74)
 print("[8] ratificación sin veredicto => rechazada (compuerta anti-P0)")
 print("=" * 74)
 m8 = mem()
-r_rejection = A.ratificar_mecanicamente(m8, {"nombre": "x"}, {"veredicto": "fallo"}, "oid")
+r_rejection = A.ratify_mechanically(m8, {"nombre": "x"}, {"veredicto": "fallo"}, "oid")
 check("8a. sin veredicto verificada_mec => rechaza (None)", r_rejection is None)
 # con veredicto válido sí escribe
-r_ok = A.ratificar_mecanicamente(m8, {"nombre": "luminaria_led"},
+r_ok = A.ratify_mechanically(m8, {"nombre": "luminaria_led"},
                                  {"veredicto": "verificada_mec", "evidencia": {"n_casos": 1}},
                                  "oid")
 check("8b. con veredicto válido escribe registro", r_ok is not None)
@@ -196,8 +196,8 @@ m9.write("premisa_flujo", 100.0, unit="lm", source="usuario", verified=True)
 m9.write("fuente:led_eficacia_lm_w", {"valor": 100.0}, unit="lm/W", source="tabla", verified=True)
 dom_fails = dict(_DOM, fn=_fn_mentirosa)
 artifacts9 = {"led_eficacia_lm_w": {"fuente_id": "led_eficacia_lm_w", "valor": 100.0, "hash": "h"}}
-r9 = A.ciclo_reintentos(m9, dom_fails, artifacts9, n_max=2,
-                        consentimiento=lambda reason: True, casos=_CASOS)
+r9 = A.retry_cycle(m9, dom_fails, artifacts9, n_max=2,
+                        consent=lambda reason: True, cases=_CASOS)
 check("9a. fn mentirosa agota reintentos => AGOTADA", r9["estado"] == A.AGOTADA, r9["estado"])
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")

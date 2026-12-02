@@ -23,13 +23,13 @@ class MonitorDispatchTests(unittest.TestCase):
         try:
             facade = monitor_facade.MonitorFacade(memory)
             result = facade.request({'tipo': 'leer_clave', 'key': 'missing'})
-            self.assertNotIn('operación desconocida', result.get('detalle', ''))
+            self.assertNotIn('unknown operation', result.get('detalle', ''))
             unknown = facade.request({'tipo': 'not_a_real_operation'})
             self.assertFalse(unknown['ok'])
-            self.assertIn('operación desconocida', unknown['detalle'])
+            self.assertIn('unknown operation', unknown['detalle'])
             translated = facade.request({'tipo': 'delete_incident', 'id': 'example'})
             self.assertFalse(translated['ok'])
-            self.assertIn('operación desconocida', translated['detalle'])
+            self.assertIn('unknown operation', translated['detalle'])
         finally:
             memory.close()
 
@@ -58,7 +58,7 @@ class MonitorDispatchTests(unittest.TestCase):
                 with self.subTest(operation=operation):
                     result = facade.request({'tipo': operation})
                     self.assertFalse(result['ok'])
-                    self.assertIn('operación desconocida', result.get('detalle', ''))
+                    self.assertIn('unknown operation', result.get('detalle', ''))
         finally:
             memory.close()
 

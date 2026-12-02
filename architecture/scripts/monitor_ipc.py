@@ -54,9 +54,9 @@ def _read_exact(sock, n):
         except socket.timeout:
             raise FrameError("timeout")
         except OSError:
-            raise FrameError("el peer cerró")
+            raise FrameError("peer closed")
         if not data:
-            raise FrameError("EOF (el peer cerró)")
+            raise FrameError("EOF (peer closed)")
         chunks.append(data)
         remaining -= len(data)
     return b"".join(chunks)
@@ -66,12 +66,12 @@ def send_frame(sock, obj):
     """Serializes and writes a frame (uint32 BE + JSON) over a socket."""
     payload = json.dumps(obj, ensure_ascii=False, allow_nan=False).encode("utf-8")
     if len(payload) > MAX_FRAME_BYTES:
-        raise FrameError("payload excede tope")
+        raise FrameError("payload exceeds the size limit")
     header = struct.pack(">I", len(payload))
     try:
         sock.sendall(header + payload)
     except OSError:
-        raise FrameError("el peer cerró (sendall)")
+        raise FrameError("peer closed (sendall)")
 
 
 def receive_frame(sock):
@@ -82,13 +82,13 @@ def receive_frame(sock):
         raise
     (n,) = struct.unpack(">I", header)
     if n == 0 or n > MAX_FRAME_BYTES:
-        raise FrameError(f"longitud de frame inválida: {n}")
+        raise FrameError(f"invalid frame length: {n}")
     body = _read_exact(sock, n)
     try:
         return json.loads(body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError) as e:
         # RecursionError: deeply nested JSON (parser DoS). Treated as invalid frame.
-        raise FrameError(f"payload no JSON válido: {e}")
+        raise FrameError(f"invalid JSON payload: {e}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -139,4 +139,4 @@ class MonitorClient:
 
 
 if __name__ == "__main__":
-    print("monitor_ipc.py cargado (framing estricto + servidor/cliente monitor, Fase 2 paso 2)")
+    print("monitor_ipc.py loaded (strict framing and monitor server/client, phase 2 step 2)")

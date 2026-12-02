@@ -238,13 +238,13 @@ def objective_status(m, objective, signature, output_verifier):
 def _needs_open_for(m, so_id):
     """Returns the open need keys bound to a subobjective.
 
-    The need is unverified (model proposal), so we use `keys_crudas` (internal audit) to LIST them
+    The need is unverified (model proposal), so we use `raw_keys` (internal audit) to LIST them
     and `current_raw` (LAST version without authority filter) to read them. The objective→need link
     lives in the VALUE (`id_objetivo`), NOT in the key: since P0#3 milestone 3a the key is
     `necesidad:<uuid>` minted by the monitor, not `necesidad:<id_objetivo>:...`.
     """
     out = []
-    for k in m.keys_crudas("necesidad:"):
+    for k in m.raw_keys("necesidad:"):
         f = m.current_raw(k)
         if f is None:
             continue

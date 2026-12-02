@@ -80,7 +80,7 @@ def test_divergencia_fact_log():
 def test_marcador_idempotente():
     m = HCMAMemorySQLite(_tmp())
     n1 = m.conn.execute("SELECT COUNT(*) FROM facts_log WHERE op='payload_ver'").fetchone()[0]
-    m.marcar_payload_ver()
+    m.mark_payload_version()
     n2 = m.conn.execute("SELECT COUNT(*) FROM facts_log WHERE op='payload_ver'").fetchone()[0]
     assert n1 == 1 and n2 == 1, (n1, n2)
     m.close()
