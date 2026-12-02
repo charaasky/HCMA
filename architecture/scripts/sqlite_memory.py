@@ -630,9 +630,22 @@ class HCMAMemoriaSQLite:
                 if cur is not None and cur["value"] == value and cur["unit"] == unit:
                     c.execute("ROLLBACK")
                     return cur["version"]
+                # Identidad del claim = (key, autor). El dedup compara contra el ÚLTIMO CLAIM VIGENTE
+                # del MISMO autor (antes comparaba solo contra el verified => toda re-extracción del
+                # historial creaba una fila nueva). El stale tampoco es global por key: un claim de
+                # otro usuario sobre la misma key queda vigente (atribuido), no se pisa.
+                autor = (meta or {}).get("usuario")
+                prev = c.execute(
+                    "SELECT version, value, unit FROM facts WHERE key=? AND verified=0 AND authority=0 "
+                    "AND stale=0 AND json_extract(meta,'$.usuario') IS ? ORDER BY version DESC LIMIT 1",
+                    (key, autor)).fetchone()
+                if prev is not None and _dec(prev["value"]) == value and prev["unit"] == unit:
+                    c.execute("ROLLBACK")
+                    return prev["version"]
                 c.execute(
-                    "UPDATE facts SET stale=1 WHERE key=? AND verified=0 AND authority=0 AND stale=0",
-                    (key,))
+                    "UPDATE facts SET stale=1 WHERE key=? AND verified=0 AND authority=0 AND stale=0 "
+                    "AND json_extract(meta,'$.usuario') IS ?",
+                    (key, autor))
                 meta = dict(meta or {})
                 meta["tipo"] = "claimed"
                 if cur is not None:
