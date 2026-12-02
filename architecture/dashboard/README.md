@@ -8,9 +8,29 @@ dependencies) to operate the HCMA architecture.
 - **Telemetry** (tokens in/out, cost in USD, latency p50/p95/p99, calls, cache hits).
 - **Bottlenecks** (slowest calls per model/type).
 - **Data flow** (input vs output tokens + timeline).
-- **Memory (hippocampus)**: current/stale/unverified facts, search, and **governed deletion** (marks
-  `stale` + removes authority; stays in the hash chain with `op=delete`).
+- **Memory (hippocampus)**: facts with **private/public scope**, deterministic **recall gate**
+  (memory-first), search, and **governed deletion** (marks `stale` + removes authority; stays in the
+  hash chain with `op=delete`).
 - **Audit log** (`facts_log` hash chain).
+
+## Memory, recall and content classification
+
+The dashboard is the read/chat side of HCMA memory; the monitor is the single writer.
+
+- **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
+  visible only to its owner) or public (attributed). The tilde is a human decision, default private;
+  the scope filter runs inside the SQL query, never post-filtered.
+- **Deterministic recall gate (memory-first)**: the LLM never decides whether a fact exists. A
+  coverage gate (FTS + shared stem) returns `RECALL_PURO` / `HIT_CONTEXTUAL` / `NO_HIT`; claims are
+  attributed, never canon.
+- **Entity-scoped keys + multi-word alias**: entities resolve via `alias:<surface>` edges (multi-word
+  included) and a closed-world block per entity.
+- **Unicode recall**: Cyrillic/Arabic/Devanagari tokenization; CJK segmentation pending.
+- **Content classification (never execute code)**: a deterministic gate (`_parece_codigo`) stops code
+  before the arithmetic calculator; code is stored byte-exact (`chunk:<sha>:raw`) for audit, never
+  executed.
+- **`/v1` gateway is public-scoped**: the OpenAI-compatible endpoint ignores client-supplied
+  `usuario`; only the authenticated `/api/chat` passes the session user.
 
 ## Usage
 
@@ -94,13 +114,21 @@ interrupt the run (ignored silently).
 | `/api/latency` | GET | percentiles + slowest calls |
 | `/api/memory` | GET | facts (`?q=` filter) + stats + logs |
 | `/api/memory/delete` | POST `{"key":"..."}` | governed deletion |
+| `/api/memory/revocaciones` | GET | pending multi-sig deletions (validators) |
+| `/api/memory/vote` | POST | validator vote (multi-sig deletion) |
+| `/api/chat` | POST | authenticated chat (memory-first recall + writeback) |
+| `/v1/chat/completions` | POST | OpenAI-compatible gateway (public-scoped) |
+| `/api/chat/ingest` | POST | ingest a document/PDF/text (content-addressed) |
 | `/api/backfill` | POST | populate from `llm_cache` |
 | `/api/health` | GET | status |
 
 ## Files
 
 - `telemetry.py` - SQLite recorder + aggregations (tokens/cost/latency).
-- `app.py` - HTTP server + endpoints.
+- `app.py` - HTTP server + endpoints (chat, gateway, memory, auth, ingestion).
 - `index.html` - UI (Chart.js via CDN, degrades to tables if offline).
-- (instrumented) `../scripts/prototype.py` - writes telemetry.
-- (added) `../scripts/sqlite_memory.py` - `delete(key)` method.
+- `llm_gateway.py` - memory-first recall, calculator + code gate, gateway.
+- `memory_context.py` - deterministic recall gate, alias resolution, context blocks.
+- `writeback_queue.py` - durable queue that persists chat facts via the monitor.
+- `../scripts/sqlite_memory.py` - the governed store (read-only here) + `delete()`.
+- `../scripts/hcma_recall.py` - the deterministic coverage gate.
