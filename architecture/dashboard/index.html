@@ -3643,7 +3643,7 @@ async function loadLoginAttempts(){
   }));
   if(!rows.length){ $('login_attempts_wrap').innerHTML = '<span class="muted">'+t('sin intentos registrados')+'</span>'; return; }
   const meta = {
-    title:'Intentos de login', desc:'Bloqueo anti fuerza bruta: '+r.max_attempts+' fallos en '+(r.lockout_seconds/3600)+'h bloquean la cuenta 1 día.',
+    title:'Intentos de login', desc:'Bloqueo anti fuerza bruta (backoff exponencial): '+r.backoff_base_seconds+'s base, máx '+Math.round(r.backoff_max_seconds/60)+' min.',
     cols:[
       {key:'ts', label:'fecha', filter:'text', w:'170px'},
       {key:'username', label:'usuario', filter:'text', w:'140px'},

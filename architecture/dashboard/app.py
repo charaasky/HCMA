@@ -1613,11 +1613,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(401, {"ok": False, "error": "credenciales inválidas"})
         if not auth.check_ip(u, ip):
             return self._send(403, {"ok": False, "error": "IP no autorizada"})
-        # anti-brute-force (revisión de seguridad): hard-lock por (username, IP), no por username
-        # global (el global era un DoS de cuenta: cualquier IP podía bloquear al admin).
+        # anti-brute-force: backoff exponencial por (username, IP), no por username global
+        # (el global era un DoS de cuenta: cualquier IP podía bloquear al admin).
         if auth.is_locked(username, ip):
-            return self._send(423, {"ok": False, "locked": True,
-                                   "error": "cuenta bloqueada por intentos excesivos desde esta IP (1 día)."})
+            wait = int(round(auth.backoff_remaining(username, ip)))
+            return self._send(423, {"ok": False, "locked": True, "backoff_seconds": wait,
+                                   "error": f"demasiados intentos fallidos; reintentá en {wait} s."})
         # (H6) tope global SUAVE (sin hard-lock): si hay muchísimos fallos de TODAS las IPs,
         # ralentizar con 429. Un hard-lock global reintroduciría el DoS que se sacó en A3.
         if auth.failed_count(username) >= auth.MAX_LOGIN_ATTEMPTS * 3:
@@ -1986,8 +1987,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             return self._send(200, {"attempts": auth.login_attempts(),
-                                    "max_attempts": auth.MAX_LOGIN_ATTEMPTS,
-                                    "lockout_seconds": auth.LOGIN_LOCKOUT_SECONDS})
+                                    "backoff_base_seconds": auth.LOGIN_BACKOFF_BASE_SECONDS,
+                                    "backoff_max_seconds": auth.LOGIN_BACKOFF_MAX_SECONDS})
         if path == "/api/overview":
             # TTL cache: tel.overview/timeline + _memory_stats (re-hashea la cadena completa)
             # son caros y se repiten cada poll del frontend. Cache 5s evita re-scanear 75k filas.
