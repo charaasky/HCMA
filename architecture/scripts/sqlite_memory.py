@@ -1992,7 +1992,10 @@ class HCMAMemoriaSQLite:
                 "WHERE facts_fts MATCH ? AND f.authority=1 AND f.key NOT LIKE 'resp:%' "
                 "AND f.key NOT LIKE 'chunk:%' "
                 "AND f.key NOT LIKE 'revocado:%' AND f.key NOT LIKE 'u:%:revocado:%' "
-                "AND f.key NOT LIKE 'revocacion_pendiente:%' AND " + sc + " ORDER BY r LIMIT ?",
+                "AND f.key NOT LIKE 'revocacion_pendiente:%' "
+                "AND f.key NOT LIKE 'skill:%' AND f.key NOT LIKE 'test:%' "
+                "AND f.key NOT LIKE 'skill_test:%' AND f.key NOT LIKE 'skill_uso:%' "
+                "AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
         except Exception:
             return []

@@ -1387,17 +1387,31 @@ def _llm_con_verificacion(base, key, provider, body, model, q, n_max=2):
                                 "Tu respuesta anterior no pasó la verificación determinista. Revisá y respondé de nuevo."}]
 
 
+_PISTAS_CALCULO = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",
+                   "velocidad", "choque", "encuentro", "pesa", "peso", "masa", "tiempo", "fuerza",
+                   "km/h", "m/s", "kg", "joule", "watt", "volt", "amper", "potencia", "impacto",
+                   "aceleracion", "aceleración", "volumen", "area", "área", "perimetro", "perímetro")
+
+_ARIT_VERBOS = ("mas", "más", "menos", "suma", "resta", "sumar", "restar",
+                "multiplica", "multiplicar", "divide", "dividir", "elevado")
+
+
 def _parece_calculo(query):
-    """Cheap heuristic: does the query have numbers + a calculation hint? Avoids calling the
-    decomposition LLM on every message (only when it looks like a numeric problem)."""
+    """Cheap heuristic: does the query look numeric? Avoids calling the decomposition LLM on every
+    message. A false positive only costs one decomposer call (it answers `es_calculo=false`); a false
+    negative drops the deterministic calculator, so we bias toward detecting arithmetic."""
     q = (query or "").lower()
     if not re.search(r"\d", q):
         return False
-    pistas = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",
-              "velocidad", "choque", "encuentro", "pesa", "peso", "masa", "tiempo", "fuerza",
-              "km/h", "m/s", "kg", "joule", "watt", "volt", "amper", "potencia", "impacto",
-              "aceleracion", "aceleración", "volumen", "area", "área", "perimetro", "perímetro")
-    return any(p in q for p in pistas)
+    if any(p in q for p in _PISTAS_CALCULO):
+        return True
+    # aritmética explícita: operador aritmético (sin '-' suelto: es guion en 'T-800' / 'anti-replay')
+    if re.search(r"[+*/=×÷^]|\d\s*-\s*\d", q):
+        return True
+    # verbo aritmético + número ("menos 25", "mas 3", "suma 2 y 3")
+    if any(v in q for v in _ARIT_VERBOS):
+        return True
+    return False
 
 
 def _parece_codigo(text):
@@ -1519,6 +1533,31 @@ def _parse_json_loose(text):
         return None
 
 
+_ULTIMO_CALCULO = {}   # usuario -> {"value": float, "name": str} (último resultado determinista)
+
+_CONT_RE = re.compile(
+    r"^\s*(mas|más|menos|por|entre|\+|-|\*|/)\s*([+-]?\d+(?:[.,]\d+)?)\s*\??\s*$",
+    re.IGNORECASE)
+
+
+def _continuacion_calculo(query):
+    """Detecta una consulta que CONTINÚA el cálculo anterior ("menos 25?", "+ 3", "por 2").
+
+    Devuelve (simbolo_operador, numero) o None. Exige un ÚNICO número y un operador al inicio, así
+    "20 mas 7" (dos números) o "menos mal" (sin número) NO se tratan como continuación."""
+    m = _CONT_RE.match(query or "")
+    if not m:
+        return None
+    op = m.group(1).lower()
+    try:
+        num = float(m.group(2).replace(",", "."))
+    except ValueError:
+        return None
+    sym = {"mas": "+", "más": "+", "menos": "-", "por": "*", "entre": "/",
+           "+": "+", "-": "-", "*": "*", "/": "/"}.get(op)
+    return (sym, num) if sym else None
+
+
 def resolver_calculo(query, model, usuario="", alcance="privado"):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
 
@@ -1531,9 +1570,20 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
     import sqlite_memory as SM
     if _parece_codigo(query):
         return {"ok": False, "razon": "parece_codigo"}
-    spec = _decompose_calculo(query, model)
-    if not isinstance(spec, dict) or not spec.get("es_calculo"):
-        return {"ok": False, "razon": "no_es_calculo"}
+    cont = _continuacion_calculo(query)
+    if cont:
+        if usuario and usuario in _ULTIMO_CALCULO:
+            prev = _ULTIMO_CALCULO[usuario]["value"]
+            spec = {"inputs": {"previo": prev},
+                    "formulas": [{"name": "resultado",
+                                  "expr": f"previo {cont[0]} {cont[1]}", "unit": ""}]}
+        else:
+            # "menos 25?" sin resultado previo es ambiguo: no se descompone como "-25".
+            return {"ok": False, "razon": "no_es_calculo"}
+    else:
+        spec = _decompose_calculo(query, model)
+        if not isinstance(spec, dict) or not spec.get("es_calculo"):
+            return {"ok": False, "razon": "no_es_calculo"}
     formulas = spec.get("formulas") or []
     if not formulas:
         return {"ok": False, "razon": "sin_formulas"}
@@ -1575,6 +1625,9 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
         if res["unit"]:
             linea += f" {res['unit']}"
         lineas.append(linea)
+    if usuario and resultados:
+        _ULTIMO_CALCULO[usuario] = {"value": resultados[-1]["value"],
+                                    "name": resultados[-1]["name"]}
     return {"ok": True, "texto": "\n".join(lineas), "hechos": hechos,
             "formulas": resultados}
 
