@@ -124,6 +124,11 @@ def _verify_password(password, salt, stored_hash):
 
 
 # ── TOTP (RFC 6238) ───────────────────────────────────────────────────────────
+# Margen de pasos para tolerar deriva de reloj del AUTENTICADOR (el server está con NTP).
+# 1 = ±30 s (RFC mínimo); 2 = ±60 s (default, tolera deriva de hasta un paso extra).
+TOTP_WINDOW = int(os.environ.get("HCMA_TOTP_WINDOW", "2"))
+
+
 def _totp(secret_b32, counter):
     pad = "=" * ((8 - len(secret_b32) % 8) % 8)
     key = base64.b32decode(secret_b32.upper() + pad)
@@ -143,7 +148,7 @@ def totp_uri(secret, username):
             f"&algorithm=SHA1&digits=6&period=30")
 
 
-def verify_totp(secret, code, window=1):
+def verify_totp(secret, code, window=TOTP_WINDOW):
     code = str(code or "").strip()
     if not secret or len(code) != 6 or not code.isdigit():
         return False
@@ -154,7 +159,7 @@ def verify_totp(secret, code, window=1):
     return False
 
 
-def verify_totp_once(username, secret, code, window=1):
+def verify_totp_once(username, secret, code, window=TOTP_WINDOW):
     """(hallazgo 18) valida el TOTP y RECHAZA el reuso dentro de la misma ventana: compara el
     contador aceptado (paso de 30 s) contra `last_totp_counter` y lo actualiza. Returns (ok, need_code).
     """
