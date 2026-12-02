@@ -7,6 +7,20 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## Recall Unicode: tokenización no-latina (cirílico/árabe/devanagari) — 2026-12-01
+
+- **Corrección (MEDIA)** `sqlite_memory.py` + `hcma_recall.py` — `_norm_tokens`/`_fts_query` usaban
+  `re.findall(r"[a-z0-9]+")` (solo ASCII), por eso el gate devolvía `NO_HIT` para TODO script no-latino
+  (cirílico/árabe/devanagari/CJK). Ahora `word_tokens()` extrae corridas de letras/dígitos/marcas
+  (L/N/M) y `_quitar_acentos` quita SOLO las marcas LATINAS (U+0300–U+036F), preservando nukta/virama
+  devanagari y harakat árabe. Verificado ejecutando: cirílico/árabe/devanagari ya encuentran el hecho
+  de la entidad (el gate inyecta la key correcta). CJK queda PENDIENTE (sin espacios, requiere
+  segmentación o char n-gramas).
+- **Test** `test_recall_multilingue.py` — tokenización (latin/cirílico/árabe/devanagari con matras),
+  acentos latinos vs preservación de marcas índicas, y gate end-to-end para los 3 scripts con espacios.
+
+---
+
 ## Etapa 3 (parcial): alias multi-palabra en el hop 1 de entidad — 2026-12-01
 
 - **Corrección (MEDIA)** `memory_context.py::resolve_alias` — buscaba solo palabras sueltas, así que
