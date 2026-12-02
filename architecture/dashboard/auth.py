@@ -31,10 +31,14 @@ AUTH_DB = os.environ.get(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "auth.db"))
 SESSION_TTL = int(os.environ.get("HCMA_DASH_SESSION_TTL", "43200"))  # 12 h
 
-# Anti-brute-force: after MAX_LOGIN_ATTEMPTS failed (password) within LOGIN_LOCKOUT_SECONDS,
-# the account is locked. Every attempt is recorded in `login_attempts` for analysis.
-MAX_LOGIN_ATTEMPTS = 5
-LOGIN_LOCKOUT_SECONDS = 86400  # 1 day
+# Anti-brute-force: EXPONENTIAL BACKOFF (no hard full-day lock). Each consecutive failure
+# since the last success doubles the lockout: 1 min, 2, 4, 8, ... capped at
+# LOGIN_BACKOFF_MAX_SECONDS. A successful login resets the streak. Every attempt is
+# recorded in `login_attempts` for analysis.
+MAX_LOGIN_ATTEMPTS = 5                # threshold for the GLOBAL soft rate-limit (H6)
+LOGIN_BACKOFF_BASE_SECONDS = 60       # 1st failure -> 1 minute
+LOGIN_BACKOFF_MAX_SECONDS = 3600      # cap -> 1 hour (never a full day)
+LOGIN_FAILURE_WINDOW_SECONDS = 86400  # window (1 day) for the global soft rate-limit
 
 ROLES = ("admin", "usuario", "visor")
 _ISS = "HCMA"
@@ -287,13 +291,12 @@ def record_attempt(username, ip="", success=False, event=""):
         c.close()
 
 
-def failed_count(username, ip=None, window=LOGIN_LOCKOUT_SECONDS):
-    """Failed attempts (password) within the lockout window, optionally scoped to one IP.
+def failed_count(username, ip=None, window=LOGIN_FAILURE_WINDOW_SECONDS):
+    """Failed attempts (password) within a window, optionally scoped to one IP.
 
-    (revisión de seguridad) el hard-lock por SOLO username era un DoS de cuenta: cualquier IP
-    podía bloquear al admin por 24 h con 5 contraseñas malas. Ahora el hard-lock es por
-    (username, ip); el ataque distribuido (multi-IP) queda mitigado por el costo PBKDF2 y un
-    rate-limit global como follow-up, no por un hard-lock global."""
+    Se usa para el rate-limit GLOBAL suave (H6): si TODAS las IPs suman muchísimos fallos,
+    se ralentiza con 429. El bloqueo duro por (username, ip) ya NO es de 1 día: ahora es
+    backoff exponencial (ver is_locked / backoff_seconds)."""
     c = _db()
     try:
         cutoff = time.time() - window
@@ -311,9 +314,64 @@ def failed_count(username, ip=None, window=LOGIN_LOCKOUT_SECONDS):
         c.close()
 
 
+def consecutive_failures(username, ip=None):
+    """Consecutive failures since the last SUCCESS (the backoff streak). A success resets it."""
+    c = _db()
+    try:
+        if ip:
+            return c.execute(
+                "SELECT COUNT(*) FROM login_attempts WHERE username=? AND ip=? AND success=0 "
+                "AND ts > COALESCE((SELECT MAX(ts) FROM login_attempts "
+                "  WHERE username=? AND ip=? AND success=1), 0)",
+                (username, ip, username, ip)).fetchone()[0]
+        return c.execute(
+            "SELECT COUNT(*) FROM login_attempts WHERE username=? AND success=0 "
+            "AND ts > COALESCE((SELECT MAX(ts) FROM login_attempts "
+            "  WHERE username=? AND success=1), 0)",
+            (username, username)).fetchone()[0]
+    finally:
+        c.close()
+
+
+def last_failure_ts(username, ip=None):
+    """Timestamp of the most recent failure for (username[, ip])."""
+    c = _db()
+    try:
+        if ip:
+            row = c.execute(
+                "SELECT MAX(ts) FROM login_attempts WHERE username=? AND ip=? AND success=0",
+                (username, ip)).fetchone()
+        else:
+            row = c.execute(
+                "SELECT MAX(ts) FROM login_attempts WHERE username=? AND success=0",
+                (username,)).fetchone()
+        return row[0]
+    finally:
+        c.close()
+
+
+def backoff_seconds(username, ip=None):
+    """Exponential backoff duration for the current streak: 2**(n-1) * BASE, capped at MAX."""
+    n = consecutive_failures(username, ip=ip)
+    if n <= 0:
+        return 0
+    return min((2 ** (n - 1)) * LOGIN_BACKOFF_BASE_SECONDS, LOGIN_BACKOFF_MAX_SECONDS)
+
+
+def backoff_remaining(username, ip=None):
+    """Seconds remaining in the current backoff window (0 if not locked)."""
+    last = last_failure_ts(username, ip=ip)
+    if last is None:
+        return 0
+    return max(0, backoff_seconds(username, ip=ip) - (time.time() - last))
+
+
 def is_locked(username, ip=None):
-    """True if the account is locked (hard-lock per username+IP, 1-day window)."""
-    return failed_count(username, ip=ip) >= MAX_LOGIN_ATTEMPTS
+    """True if the account is inside the exponential backoff window after the last failure."""
+    last = last_failure_ts(username, ip=ip)
+    if last is None:
+        return False
+    return (time.time() - last) < backoff_seconds(username, ip=ip)
 
 
 def login_attempts(username=None, limit=200):
