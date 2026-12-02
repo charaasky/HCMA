@@ -7,6 +7,25 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## Forecast advisory (TimesFM, arXiv:2310.10688) + fixes de sesión — 2026-12-02
+
+- **Política (MEDIA)** `forecast.py` + `monitor_facade.py` + `monitor_multiplex.py` +
+  `sqlite_memory.py` + `app.py` — nueva capa ADVISORY de forecast. `forecast_signal()` calcula el
+  drift (último valor vs baseline EWMA) sobre la telemetría de detección y `/api/forecast` lo
+  persiste como `forecast:drift:*` con tier **observed** (verified=0/authority=0) vía la op
+  `escribir_forecast` (GOBERNANZA_OPS). Trigger DB `facts_forecast_claimed_*` blinda la promoción.
+  TimesFM (paper aplicado) queda como drop-in opcional para benchmark con GPU/CPU; el baseline
+  EWMA es lo que corre hoy. No reemplaza ningún detector determinista: es una señal de segunda
+  opinión (drift), nunca un veredicto.
+- **Corrección (MEDIA)** `llm_gateway.py` — calculadora: números en palabras ("veintiuno"),
+  anáfora ("eso sumado a...") y continuidad con verbo clítico ("sumale cinco") siguen el resultado
+  previo determinísticamente sin llamar al descomponedor; `buscar()` ya no filtra hechos internos
+  `skill:`/`test:` (contaminación del recall).
+- **Política (MEDIA)** `auth.py` — backoff exponencial de login (1 min → 2 → 4 … tope 1 h) en vez
+  del hard-lock de 1 día; un login exitoso resetea la racha.
+- **Test** `test_forecast.py`, `test_forecast_signal.py`, `test_forecast_compare.py`,
+  `test_calculator_continuacion.py`, `test_auth_backoff.py` (todos verdes por ejecución).
+
 ## Bridge calculadora/calculator (migración ES→EN incompleta) — 2026-12-01
 
 - **Corrección (MEDIA)** `sqlite_memory.py` — `FUENTE_CONFIABLE` y la regla "calculator sin

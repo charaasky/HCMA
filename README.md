@@ -266,6 +266,12 @@ flowchart TD
   al. 2024) for a local open-weights LLM inside Firecracker; runtime-agnostic
   (`--backend hf|llamacpp|vllm`).
 - **Dashboard**: evasion chart + breakdown by type (`/api/evasion`).
+- **Statistical drift / forecast** (`forecast.py`, `/api/forecast`): a zero-shot time-series
+  baseline (EWMA; **TimesFM** arXiv:2310.10688 as optional drop-in) forecasts the expected rate
+  of detection events and persists the `forecast:drift:*` signal as **observed**
+  (verified=0/authority=0, never promotable) for early warning of anomaly spikes — advisory,
+  never a verdict. The write path is `forecast_signal()` → `escribir_forecast` (governance op)
+  → `forecast:drift:*` fact, with a DB trigger that keeps it unverified.
 - **Honest limit**: the *intent* to stall is hidden; for verifiable tasks, deterministic
   verification (`work_verification.py`) is the only near-certain signal.
 
@@ -344,7 +350,7 @@ Requires KVM on the host (with nested virt enabled for Firecracker).
 ```
 architecture/
   dashboard/      # web UI + LLM gateway + config persistence (encrypted API keys)
-  scripts/        # monitor, proxy, memory store, skills, calculator, incidentes, ...
+  scripts/        # monitor, proxy, memory store, skills, calculator, forecast, incidentes, ...
   setup/        # installer + health check + hcma-uninstall.sh
   firecracker/    # microVM deployment
   px-motor/       # eBPF escape-detector deployment (source in github.com/charaasky/motor-go)
@@ -438,6 +444,12 @@ reasoning, calibration):
   Reveal* (PIR), 2026.
 - Maheep Chaudhary, *In-Context Environments Induce Evaluation-Awareness in Language Models*,
   2026.
+
+**Forecasting / anomaly detection (advisory drift)**
+
+- Abhimanyu Das, Weihao Kong, Rajat Sen, Yichen Zhou, *A decoder-only foundation model for
+  time-series forecasting* (TimesFM), arXiv:2310.10688.
+  <https://arxiv.org/abs/2310.10688>
 
 **Unfaithful chain-of-thought**
 
