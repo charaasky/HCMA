@@ -783,7 +783,7 @@ def _memory_logs(limit=100):
 # (3) provenance (lineage). Flags are ANOMALY SIGNALS computed at read time (not persisted):
 # deterministic and without a new table someone could edit.
 
-FUENTE_CONFIABLE = {"calculator", "usuario", "ingeniero", "tabla"}
+FUENTE_CONFIABLE = {"calculator", "calculadora", "usuario", "ingeniero", "tabla"}  # calculadora = legacy ES->EN
 
 
 def _fjson(row):

@@ -7,6 +7,22 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## Bridge calculadora/calculator (migración ES→EN incompleta) — 2026-12-01
+
+- **Corrección (MEDIA)** `sqlite_memory.py` — `FUENTE_CONFIABLE` y la regla "calculator sin
+  `derived_from`" aceptan también el string LEGACY `calculadora` (los callers del monitor aún
+  escriben en español: `monitor_facade`, `task_pool`, `objective`, etc.). Antes
+  `m.write(..., fuente="calculadora", verified=True, derived_from=...)` quedaba SIEMPRE unverified
+  (el resultado de cálculo perdía autoridad aunque tuviera linaje). Bridge hasta migrar los callers
+  a `calculator`; ambos strings significan la MISMA fuente de cálculo. `app.py` recibe el mismo
+  bridge en su copia local.
+- **Test** `test_sqlite_memory.py::test_versionado_y_stale` (calculadora con linaje ⇒ verified) ahora
+  PASA; el único fallo restante es `pint` (dependencia faltante) en `test_migracion_desde_ram`.
+  `test_skill_invariants.py` I7 (completitud de linaje) sigue RED como gap documentado ("PASO 1"),
+  no es regresión de este cambio.
+
+---
+
 ## Compuerta código≠fórmula + crudo byte-exacto (dictamen Fable 5.2) — 2026-12-01
 
 - **Corrección (ALTA)** `llm_gateway.py` — `_parece_codigo` (detector DETERMINISTA de código) y
