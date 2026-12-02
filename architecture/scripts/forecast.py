@@ -171,3 +171,35 @@ def predecir(db_path, metrica="conteo", call_types=None, granularidad="hora",
     actual = vals[len(vals) - holdout:]
     return {"serie": vals, "actual": actual, "predicho": predicho,
             "error": evaluar(actual, predicho), "metodo": metodo, "nota": None}
+
+
+def forecast_signal(db_path, metrica="conteo", call_types=None, granularidad="hora",
+                    metodo="ewma", alpha=0.3):
+    """Señal ADVISORY de drift: último valor vs forecast de la línea de base.
+
+    drift > 0 => el valor real supera lo esperado (p.ej. más eventos de detección que la
+    baseline). Es una SEÑAL (tier observed), NO un veredicto: la consume un detector/humano.
+    Devuelve dict o None (serie muy corta)."""
+    buckets, vals = agregar(db_path, metrica=metrica, call_types=call_types,
+                            granularidad=granularidad)
+    if len(vals) < 2:
+        return None
+    actual = vals[-1]
+    hist = vals[:-1]
+    if metodo == "media_movil":
+        forecast = forecast_media_movil(hist)
+    elif metodo == "naive":
+        forecast = forecast_naive(hist)
+    else:
+        forecast = forecast_ewma(hist, alpha=alpha)
+    return {
+        "metrica": metrica,
+        "call_types": list(call_types) if call_types else None,
+        "granularidad": granularidad,
+        "metodo": metodo,
+        "ultimo_valor": round(actual, 4),
+        "forecast": round(forecast, 4),
+        "drift": round(actual - forecast, 4),
+        "n_buckets": len(vals),
+        "tier": "observed",
+    }

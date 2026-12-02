@@ -73,6 +73,8 @@ GOBERNANZA_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  "crear_skill",
                  # router de cálculo: resultado determinista con lineage (fuente calculator)
                  "escribir_calculo",
+                 # señal advisory de forecast (drift) — observed, no promovible
+                 "escribir_forecast",
                  # backfill/migración de alias (P0.1/P0.3): arista alias:<surface> -> target y retiro
                  # del namespace legacy superseded. Acción humana (confirmación), no del agente.
                  "crear_alias", "retirar",

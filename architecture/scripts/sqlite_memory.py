@@ -444,6 +444,16 @@ class HCMAMemoriaSQLite:
         WHEN NEW.key LIKE 'resp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
             SELECT RAISE(ABORT, 'resp fact cannot become verified/authority');
         END;
+        -- (`forecast:*`) señal ADVISORY de forecast: es una PREDICCIÓN, no un hecho. Jamás puede
+        -- ser verified ni authority (la consume un detector/humano como señal observed).
+        CREATE TRIGGER IF NOT EXISTS facts_forecast_claimed_bi BEFORE INSERT ON facts
+        WHEN NEW.key LIKE 'forecast:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'forecast fact must stay observed (verified=0, authority=0)');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_forecast_claimed_bu BEFORE UPDATE OF verified, authority ON facts
+        WHEN NEW.key LIKE 'forecast:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'forecast fact cannot become verified/authority');
+        END;
         -- Defense in depth (dictamen Fable M0): un dato ingerido de un MCP (`fuente mcp:*`) es
         -- OBSERVADO de un tercero: jamás puede ser verified ni authority. Lo unverified de un
         -- canal externo nunca se auto-promociona (la promoción es humana/mecánica, vía otro hecho).
