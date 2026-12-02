@@ -1479,7 +1479,8 @@ _CALC_SYS = (
     "anteriores. NADA de funciones (sin sqrt/pow/sin), sin comas, sin unidades dentro de la expr.\n"
     "3. Ordená las fórmulas para que cada una use solo lo ya definido.\n"
     "4. Si la consulta NO es un problema de cálculo, devolvé exactamente {\"es_calculo\": false}.\n"
-    "5. Redondeá los inputs a 4 decimales."
+    "5. Redondeá los inputs a 4 decimales.\n"
+    "6. Si el resultado es adimensional (sin unidad), `unit` es la cadena vacía \"\" (nunca un número como 1, ni 'adimensional' ni '-')."
 )
 
 
