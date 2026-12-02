@@ -1400,17 +1400,26 @@ _ARIT_VERBOS = ("mas", "más", "menos", "suma", "sumar", "sumado", "sumale",
 # Números escritos con palabras (ES/EN): el descomponedor LLM los entiende ("veintiuno" = 21), pero
 # la heurística exigía un dígito literal. Cubre los comunes; otros idiomas los resuelve el LLM.
 _NUM_PALABRAS = {
-    "cero", "uno", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve",
-    "diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "dieciséis",
-    "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintiun",
-    "veintidos", "veintidós", "veintitres", "veintitrés", "veinticuatro", "veinticinco",
-    "veintiseis", "veintiséis", "veintisiete", "veintiocho", "veintinueve",
-    "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa",
-    "cien", "ciento", "mil", "millon", "millón",
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
-    "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
-    "hundred", "thousand", "million", "billion",
+    # ES
+    "cero": 0, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
+    "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
+    "trece": 13, "catorce": 14, "quince": 15, "dieciseis": 16, "dieciséis": 16,
+    "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20,
+    "veintiuno": 21, "veintiun": 21, "veintidos": 22, "veintidós": 22,
+    "veintitres": 23, "veintitrés": 23, "veinticuatro": 24, "veinticinco": 25,
+    "veintiseis": 26, "veintiséis": 26, "veintisiete": 27, "veintiocho": 28,
+    "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60,
+    "setenta": 70, "ochenta": 80, "noventa": 90, "cien": 100, "ciento": 100,
+    "doscientos": 200, "trescientos": 300, "cuatrocientos": 400, "quinientos": 500,
+    "seiscientos": 600, "setecientos": 700, "ochocientos": 800, "novecientos": 900,
+    "mil": 1000, "millon": 1000000, "millón": 1000000,
+    # EN
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
+    "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+    "hundred": 100, "thousand": 1000, "million": 1000000, "billion": 1000000000,
 }
 
 
@@ -1419,7 +1428,21 @@ def _tiene_numero(q):
     if re.search(r"\d", q):
         return True
     toks = set(re.findall(r"[a-záéíóúüñ]+", q))
-    return bool(toks & _NUM_PALABRAS)
+    return any(t in _NUM_PALABRAS for t in toks)
+
+
+def _numero(texto):
+    """Parsea un número: dígito ('25', '3.5') o palabra numérica ES/EN ('cinco' -> 5, 'veinticinco' -> 25).
+
+    Devuelve float o None. Multi-palabra ('veinte y cinco') -> None: lo resuelve el descomponedor."""
+    s = (texto or "").strip().lower().replace(",", ".")
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        pass
+    return _NUM_PALABRAS.get(s)
 
 
 def _parece_calculo(query):
@@ -1561,26 +1584,28 @@ def _parse_json_loose(text):
 
 _ULTIMO_CALCULO = {}   # usuario -> {"value": float, "name": str} (último resultado determinista)
 
-_CONT_RE = re.compile(
-    r"^\s*(mas|más|menos|por|entre|\+|-|\*|/)\s*([+-]?\d+(?:[.,]\d+)?)\s*\??\s*$",
-    re.IGNORECASE)
+_CONT_OPS = {
+    "mas": "+", "más": "+", "menos": "-", "por": "*", "entre": "/",
+    "sumale": "+", "súmale": "+", "sumar": "+",
+    "restale": "-", "réstale": "-", "restar": "-",
+    "+": "+", "-": "-", "*": "*", "/": "/",
+}
 
 
 def _continuacion_calculo(query):
-    """Detecta una consulta que CONTINÚA el cálculo anterior ("menos 25?", "+ 3", "por 2").
+    """Detecta una consulta que CONTINÚA el cálculo anterior ('menos 25?', '+ 3', 'sumale cinco').
 
-    Devuelve (simbolo_operador, numero) o None. Exige un ÚNICO número y un operador al inicio, así
-    "20 mas 7" (dos números) o "menos mal" (sin número) NO se tratan como continuación."""
-    m = _CONT_RE.match(query or "")
+    Devuelve (simbolo_operador, numero) o None. Acepta número en dígito o palabra ES/EN; exige un
+    operador al inicio y UN solo número, así '20 mas 7' o 'menos mal' NO se tratan como continuación."""
+    q = (query or "").strip().rstrip("?").strip().lower()
+    m = re.match(r"^([a-záéíóúñ]+|[+\-*/])\s*(.*)$", q)
     if not m:
         return None
-    op = m.group(1).lower()
-    try:
-        num = float(m.group(2).replace(",", "."))
-    except ValueError:
+    op = m.group(1)
+    num = _numero(m.group(2).strip())
+    if num is None:
         return None
-    sym = {"mas": "+", "más": "+", "menos": "-", "por": "*", "entre": "/",
-           "+": "+", "-": "-", "*": "*", "/": "/"}.get(op)
+    sym = _CONT_OPS.get(op)
     return (sym, num) if sym else None
 
 _ANAFORA_RE = re.compile(
