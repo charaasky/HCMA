@@ -68,8 +68,9 @@ def enqueue(messages, usuario=""):
         c.close()
 
 
-def _write_fact(key, value, unit="", usuario=""):
-    """Writes ONE fact via the monitor (governance socket, single writer)."""
+def _write_fact(key, value, unit="", usuario="", alcance="privado"):
+    """Writes ONE fact via the monitor (governance socket, single writer).
+    `alcance` privado (default, la tilde destildada) o publico."""
     import socket
     import monitor_ipc as IPC
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -81,7 +82,7 @@ def _write_fact(key, value, unit="", usuario=""):
     try:
         cli = IPC.ClienteMonitor(sock=s)
         return cli.pedir({"tipo": "escribir_hecho", "key": key, "value": value,
-                          "unit": unit, "usuario": usuario or ""})
+                          "unit": unit, "usuario": usuario or "", "alcance": alcance})
     finally:
         s.close()
 
@@ -116,26 +117,49 @@ def _retry(task_id, attempts, reason):
           file=sys.stderr, flush=True)
 
 
+def grupos_por_alcance(messages):
+    """Separa los turnos del USUARIO por alcance: {'privado': [...], 'publico': [...]}.
+
+    Invariante de privacidad: el alcance de un hecho es el del turno del que salió, y cada pasada
+    del extractor ve SOLO los turnos de su alcance (un turno privado nunca llega a la pasada
+    pública, ni siquiera como contexto). Sin marca => privado (default seguro)."""
+    out = {"privado": [], "publico": []}
+    for m in messages or []:
+        if (m or {}).get("role") != "user":
+            continue
+        alc = "publico" if m.get("publico") is True else "privado"
+        out[alc].append({"role": "user", "content": m.get("content", "")})
+    return out
+
+
 def _process(task_id, messages, attempts, usuario=""):
-    """Extracts facts (LLM) and persists them via the monitor. Best effort with retry."""
+    """Extracts facts (LLM) and persists them via the monitor. Best effort with retry.
+
+    Re-extrae TODO el historial (formularios cargados antes siguen recuperables), una pasada por
+    alcance; el dedup por (key, autor) del store hace la re-extracción idempotente."""
     import llm_gateway as LG
+    lotes = []
     try:
-        facts = LG.extract_facts(messages)
+        for alcance, msgs in grupos_por_alcance(messages).items():
+            if msgs:
+                lotes.append((alcance, LG.extract_facts(msgs)))
     except Exception as e:
         _retry(task_id, attempts, f"extract: {e}")
         return
-    if not facts:
+    if not any(f for _a, f in lotes):
         _set_status(task_id, "done")  # no declared facts: task fulfilled
         return
     fallos = []
-    for f in facts:
-        try:
-            r = _write_fact(f["key"], f["value"], f.get("unit", ""), usuario)
-        except Exception as e:
-            fallos.append(f"{f['key']}: {e}")
-            continue
-        if not r.get("ok"):
-            fallos.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
+    facts = [f for _a, fs in lotes for f in fs]
+    for alcance, fs in lotes:
+        for f in fs:
+            try:
+                r = _write_fact(f["key"], f["value"], f.get("unit", ""), usuario, alcance)
+            except Exception as e:
+                fallos.append(f"{f['key']}: {e}")
+                continue
+            if not r.get("ok"):
+                fallos.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
     if fallos:
         _retry(task_id, attempts, "; ".join(fallos[:3]))
         return

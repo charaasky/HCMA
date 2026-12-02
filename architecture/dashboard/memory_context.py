@@ -47,10 +47,27 @@ def _val(v):
     return "" if v is None else str(v)
 
 
+def _alcance(f):
+    k = f.get("key") or ""
+    return "privado" if k.startswith("u:") else "publico"
+
+
+def _autor(f):
+    meta = f.get("meta") or {}
+    return meta.get("usuario") if isinstance(meta, dict) else None
+
+
+def _key_vista(k):
+    import sqlite_memory as SM
+    return SM.sin_prefijo(k or "")
+
+
 def facts_payload(facts):
-    """Shape for showing provenance to the user: {key, value, unit, fuente, score}."""
-    return [{"key": f["key"], "value": _val(f.get("value")), "unit": f.get("unit") or "",
-             "fuente": f.get("fuente") or "", "score": f.get("score")} for f in facts]
+    """Shape for showing provenance to the user: {key, value, unit, fuente, score, alcance, autor}.
+    La key se muestra SIN el prefijo de dueño (u:<dueño>:); el alcance va aparte."""
+    return [{"key": _key_vista(f["key"]), "value": _val(f.get("value")), "unit": f.get("unit") or "",
+             "fuente": f.get("fuente") or "", "score": f.get("score"),
+             "alcance": _alcance(f), "autor": _autor(f)} for f in facts]
 
 
 def context_block(facts):
@@ -74,12 +91,12 @@ def context_block(facts):
         "Hechos vigentes (con procedencia):",
     ]
     for f in facts:
-        lines.append("- %s = %s [fuente: %s]" % (f["key"], _val(f.get("value")),
+        lines.append("- %s = %s [fuente: %s]" % (_key_vista(f["key"]), _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
 
-def claimed_block(facts):
+def claimed_block(facts, usuario=None):
     """Context block to inject CLAIMED (unverified) facts into the advisory LLM.
 
     Unlike `context_block`, it makes clear these are the user's unvalidated CLAIMS (tier=claimed), so
@@ -94,8 +111,11 @@ def claimed_block(facts):
         "Claims del usuario (sin verificar):",
     ]
     for f in facts:
-        lines.append("- %s = %s [fuente: %s]" % (f["key"], _val(f.get("value")),
-                                                 f.get("fuente") or "?"))
+        autor = _autor(f)
+        ajeno = (_alcance(f) == "publico" and usuario and autor and autor != usuario)
+        lines.append("- %s = %s [fuente: %s%s]" % (
+            _key_vista(f["key"]), _val(f.get("value")), f.get("fuente") or "?",
+            (" · lo dijo %s, NO el usuario actual" % autor) if ajeno else ""))
     return "\n".join(lines)
 
 
@@ -115,7 +135,7 @@ def no_memory_block():
     )
 
 
-def resolve(query, top_k=5):
+def resolve(query, top_k=5, usuario=None):
     """Deterministic memory-first (recall gate): Decision {tipo, hechos, evidencia}.
 
     RECALL_PURO => the hippocampus responds ALONE, without calling the LLM. Opens memory read-only and
@@ -131,7 +151,7 @@ def resolve(query, top_k=5):
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
-        return _resolver(query, m, top_k=top_k)
+        return _resolver(query, m, top_k=top_k, usuario=usuario)
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     finally:
@@ -144,10 +164,10 @@ def render_recall(decision):
     return _render(decision)
 
 
-def render_claimed(decision):
+def render_claimed(decision, usuario=None):
     """Template response for HIT_CLAIMED (re-exports hcma_recall.render_claimed)."""
     from hcma_recall import render_claimed as _render
-    return _render(decision)
+    return _render(decision, usuario=usuario)
 
 
 def render_held(facts):
@@ -156,7 +176,7 @@ def render_held(facts):
 
     Fable opinion: 'there are no facts' and 'there are facts but I cannot send them' are distinct
     states; collapsing them into no_memory_block fabricates the denial."""
-    partes = [f"{f['key']} = {_val(f.get('value'))}" for f in facts]
+    partes = [f"{_key_vista(f['key'])} = {_val(f.get('value'))}" for f in facts]
     fuentes = sorted({f.get("fuente") for f in facts if f.get("fuente")})
     base = "En tu memoria HCMA tengo (no lo envío al modelo por privacidad): " + "; ".join(partes)
     if fuentes:
@@ -169,7 +189,7 @@ def _raw_words(text):
     return sorted(slug_canon.palabras(text))
 
 
-def resolve_alias(query, decision=None, k=8):
+def resolve_alias(query, decision=None, k=8, usuario=None):
     """ENTITY resolution via alias edges (hop 1) + closed-world block (hop 2).
 
     Fable 5.2 opinion (fable_propiedad_llm_fable.md): the ENTITY is PRIVATE knowledge and is resolved
@@ -203,7 +223,7 @@ def resolve_alias(query, decision=None, k=8):
     try:
         found = []  # (surface, target, tier)
         for s in q_words:
-            t = m.alias_target(s)
+            t = m.alias_target(s, usuario=usuario)
             if t is not None:
                 found.append((s, t[0], t[1]))
         if not found:
@@ -216,7 +236,7 @@ def resolve_alias(query, decision=None, k=8):
         if len(targets) > 1:
             return None
         surface, target, _tier = found[0]
-        facts = m.facts_entidad(target)
+        facts = m.facts_entidad(target, usuario=usuario)
         # The literal ORDERS, it does not decide: literal hit first, then the rest by key.
         q_set = set(q_words)
         hits = [f for f in facts if f.get("prop") in q_set]
@@ -250,7 +270,7 @@ def entity_block(res, facts=None):
     lines = ["[MEMORIA verified · entidad=%s (alias: %s) · completo=%s]"
              % (entidad, surface, "true" if completo else "false")]
     for f in facts:
-        lines.append("%s = %s" % (f["key"], _val(f.get("value"))))
+        lines.append("%s = %s" % (_key_vista(f["key"]), _val(f.get("value"))))
     if completo:
         lines.append("[FIN · Son TODOS los hechos de esta entidad. Si lo pedido no está en esta "
                      "lista, decí que no está registrado y citá la clave que usaste.]")
@@ -270,6 +290,7 @@ def validate_used_key(used_key, res):
     if not used_key:
         return False
     keys = {f["key"] for f in (res.get("facts") or [])}
+    keys |= {_key_vista(k) for k in keys}
     return used_key in keys
 
 

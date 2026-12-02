@@ -164,6 +164,26 @@ class MonitorFachada:
             usuario = str(usuario)
         if not isinstance(derived_from, dict):
             raise OpError("escribir_hecho: derived_from debe ser dict")
+        # Alcance (tilde "información pública" del chat). 'privado' => el MONITOR antepone
+        # u:<dueño>: con el usuario autenticado; 'publico' o ausente => sin prefijo (compat: los
+        # escritores no-chat —documentos, cálculo— siguen siendo públicos). El namespace `u:` es
+        # RESERVADO: nadie (ni el extractor) puede escribir una key privada a mano (ni la propia
+        # ni la de otro usuario).
+        alcance = op.get("alcance", "publico")
+        if alcance not in ("privado", "publico"):
+            raise OpError("escribir_hecho: alcance debe ser 'privado' o 'publico'")
+        if key.lower().startswith("u:"):
+            return {"ok": False, "detalle": "write rechazado: namespace 'u:' reservado (alcance privado lo asigna el monitor)"}
+        privado_de = None
+        if alcance == "privado":
+            # el dueño es el usuario AUTENTICADO que manda el dashboard; sin él no hay privado
+            # (fail-closed: nunca cae al genérico "humano" ni al session_id).
+            import sqlite_memory as SM
+            try:
+                SM.dueno_id(op.get("usuario"))
+            except ValueError as e:
+                return {"ok": False, "detalle": f"write rechazado: {e}"}
+            privado_de = op.get("usuario")
         # P0.1 Fable: un write con FORMA de alias se enruta a crear_alias (arista), no a hecho
         # legacy (bare S / S:apodo / E:apodo invertida / S:es_E).
         import alias_backfill as AB
@@ -171,16 +191,21 @@ class MonitorFachada:
         if par is not None:
             surface, target = par
             r = self.memoria.crear_alias(surface, target, fuente="chat:usuario", verified=False,
-                                         session_id=session_id or "humano")
+                                         session_id=session_id or "humano",
+                                         usuario_privado=privado_de,
+                                         meta_extra={"usuario": usuario, "alcance": alcance})
             if r is None:
                 return {"ok": False, "detalle": "crear_alias: surface o target vacío"}
-            return {"ok": True, "version": r, "tier": "claimed",
+            return {"ok": True, "version": r, "tier": "claimed", "alcance": alcance,
                     "detalle": f"alias:{surface} -> {target} registrada como claim (no auto-verificada)"}
         # P0.1 Fable: rechazar write a X o X:* si ya existe alias:X (no re-fragmentar el namespace).
         prefijo = key.split(":", 1)[0]
-        if not key.startswith("alias:") and self.memoria.alias_target(prefijo) is not None:
+        if not key.startswith("alias:") and self.memoria.alias_target(prefijo, usuario=privado_de) is not None:
             return {"ok": False,
                     "detalle": f"write rechazado: '{prefijo}' es una surface de alias (escribí alias:{prefijo})"}
+        if privado_de is not None:
+            import sqlite_memory as SM
+            key = SM.clave_privada(privado_de, key)
         try:
             # P0-A: el chat NUNCA auto-verifica. Sus hechos entran como CLAIMED (fuente
             # 'chat:usuario', verified=0, authority=0). No pisan un verified (si el valor
@@ -189,7 +214,8 @@ class MonitorFachada:
             # verified es una acción humana aparte (op gobernada), no esta vía.
             version = self.memoria.write(key, value, unit=unit, fuente="chat:usuario",
                                          verified=False,
-                                         meta={"usuario": usuario, "tipo": "claimed"},
+                                         meta={"usuario": usuario, "tipo": "claimed",
+                                               "alcance": alcance},
                                          derived_from=derived_from,
                                          session_id=session_id or "humano")
         except Exception as e:
@@ -201,7 +227,7 @@ class MonitorFachada:
             return {"ok": True, "version": version, "current": cur, "tier": "verified",
                     "detalle": "ya existía un hecho verified con el mismo valor (sin cambios)"}
         claim = self.memoria.get_version(key, version) if version else None
-        return {"ok": True, "version": version, "current": cur,
+        return {"ok": True, "version": version, "current": cur, "key": key, "alcance": alcance,
                 "tier": "claimed", "claim": claim,
                 "detalle": "hecho persistido como claim (sin auto-verificar; sujeto a "
                            "promoción humana)"}
