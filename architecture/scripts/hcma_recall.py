@@ -86,6 +86,29 @@ def _flatten(v):
         yield "" if v is None else str(v)
 
 
+def _sin_prefijo(key):
+    """`u:<dueño>:perra:color` -> `perra:color` (misma regla que sqlite_memory.sin_prefijo)."""
+    if isinstance(key, str) and key.startswith("u:"):
+        partes = key.split(":", 2)
+        if len(partes) == 3:
+            return partes[2]
+    return key
+
+
+def _buscar(memoria, metodo, q, top_k, usuario):
+    """Llama memoria.buscar / buscar_claimed con ALCANCE. Si hay usuario y el backend no acepta
+    `usuario` (p.ej. el prototipo en RAM), devuelve [] (fail-closed: sin alcance no se busca)."""
+    fn = getattr(memoria, metodo, None)
+    if fn is None:
+        return []
+    if usuario is None:
+        return fn(q, top_k=top_k) or []
+    try:
+        return fn(q, top_k=top_k, usuario=usuario) or []
+    except TypeError:
+        return []
+
+
 def _evaluar(cands, Q):
     """Applies the recall rule to a list of candidates. Returns (hits, relevant).
 
@@ -96,7 +119,8 @@ def _evaluar(cands, Q):
     relevant = []
     for c in cands:
         key = c.get("key") or ""
-        K = set(_norm_tokens(key))
+        # el prefijo de dueño (u:<dueño>:) no es contenido: no debe bajar la cobertura de la key
+        K = set(_norm_tokens(_sin_prefijo(key)))
         V = set(_norm_tokens(_plain(c.get("value"))))
         if not K:
             continue
@@ -127,7 +151,7 @@ def _desempate(items):
     return items[0]
 
 
-def resolver(query, memoria, top_k=5):
+def resolver(query, memoria, top_k=5, usuario=None):
     """Returns a Decision {tipo, hechos, evidencia, tier} for `query` against memory.
 
     `tier` ∈ {"verified", "claimed", None}: verified answers deterministically/canonical context;
@@ -139,7 +163,7 @@ def resolver(query, memoria, top_k=5):
         return {"tipo": "NO_HIT", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}
     try:
-        cands = memoria.buscar(q, top_k=top_k) or []
+        cands = _buscar(memoria, "buscar", q, top_k, usuario)
     except Exception:
         cands = []
 
@@ -157,7 +181,7 @@ def resolver(query, memoria, top_k=5):
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
     #    'perra:color').
     try:
-        cands_c = memoria.buscar_claimed(q, top_k=top_k) or []
+        cands_c = _buscar(memoria, "buscar_claimed", q, top_k, usuario)
     except Exception:
         cands_c = []
     hits_c, relevant_c = _evaluar(cands_c, Q)
@@ -190,7 +214,7 @@ def render_recall(decision):
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        partes.append(f"{f['key']} = {val}" + (f" {unit}" if unit else ""))
+        partes.append(f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else ""))
     base = "Según tu memoria (hipocampo, verificado): " + "; ".join(partes)
     fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
     if fuentes:
@@ -198,15 +222,40 @@ def render_recall(decision):
     return base
 
 
-def render_claimed(decision):
+def autor_de(fact):
+    """Autor de un claim: meta.usuario (o None)."""
+    meta = fact.get("meta") or {}
+    return meta.get("usuario") if isinstance(meta, dict) else None
+
+
+def es_propio(fact, usuario):
+    """¿El hecho es del usuario actual? Privado => siempre propio (el alcance ya lo filtró)."""
+    if _sin_prefijo(fact.get("key") or "") != (fact.get("key") or ""):
+        return True
+    a = autor_de(fact)
+    return a is None or usuario is None or a == usuario
+
+
+def render_claimed(decision, usuario=None):
     """Template response for HIT_CLAIMED (ATTRIBUTED, not deterministic): the fact comes from the
-    chat unverified and remains pending human validation (promotion)."""
-    partes = []
+    chat unverified and remains pending human validation (promotion).
+
+    Atribución: 'Me dijiste' SOLO para lo propio; lo público de otro usuario se cita 'Según <autor>'."""
+    propios, ajenos = [], {}
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        partes.append(f"{f['key']} = {val}" + (f" {unit}" if unit else ""))
-    base = "Me dijiste (aún sin verificar): " + "; ".join(partes)
+        txt = f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else "")
+        if es_propio(f, usuario):
+            propios.append(txt)
+        else:
+            ajenos.setdefault(autor_de(f), []).append(txt)
+    trozos = []
+    if propios:
+        trozos.append("Me dijiste (aún sin verificar): " + "; ".join(propios))
+    for autor, items in ajenos.items():
+        trozos.append("Según %s (aún sin verificar): %s" % (autor, "; ".join(items)))
+    base = " · ".join(trozos)
     fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
     if fuentes:
         base += " [fuente: " + ", ".join(fuentes) + "]"

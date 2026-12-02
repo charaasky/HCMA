@@ -135,6 +135,67 @@ def _quitar_acentos(s):
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
+# ── Alcance privado / público (tilde "información pública" del chat) ─────────────────────────
+# Un hecho PRIVADO vive bajo `u:<dueño>:<key>`; el prefijo lo pone el MONITOR con el usuario de la
+# sesión autenticada (nunca el LLM). Un hecho PÚBLICO no lleva prefijo. El dueño va EN LA KEY (no
+# solo en meta) para que "un solo verified por key" valga por dueño y el filtro de lectura sea un
+# predicado sobre la key, aplicado DENTRO de la misma query (antes del LIMIT, nunca post-filtro).
+PRIV_PREFIX = "u:"
+_RE_DUENO = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+def dueno_id(usuario):
+    """Id de dueño estable y seguro para la key. Username válido => tal cual; si no (mayúsculas,
+    espacios, unicode…) => '~' + sha256 (el '~' no es válido en usernames crudos: inyectivo).
+    Vacío/None => ValueError (fail-closed: un privado exige dueño autenticado)."""
+    u = str(usuario or "").strip()
+    if not u:
+        raise ValueError("hecho privado sin usuario autenticado")
+    if _RE_DUENO.match(u):
+        return u
+    return "~" + hashlib.sha256(u.encode("utf-8")).hexdigest()[:24]
+
+
+def prefijo_privado(usuario):
+    return PRIV_PREFIX + dueno_id(usuario) + ":"
+
+
+def clave_privada(usuario, key):
+    return prefijo_privado(usuario) + key
+
+
+def es_privada(key):
+    return isinstance(key, str) and key.startswith(PRIV_PREFIX)
+
+
+def sin_prefijo(key):
+    """Key sin el prefijo de dueño (para mostrar y para la cobertura del gate)."""
+    if es_privada(key):
+        partes = key.split(":", 2)
+        if len(partes) == 3:
+            return partes[2]
+    return key
+
+
+def dueno_de(key):
+    """Dueño (dueno_id) de una key privada, o None si es pública."""
+    if es_privada(key):
+        partes = key.split(":", 2)
+        if len(partes) == 3:
+            return partes[1]
+    return None
+
+
+def _scope_sql(col, usuario):
+    """Predicado SQL de visibilidad: lo público + lo privado PROPIO. Sin usuario => solo público.
+
+    Usa substr (comparación exacta, case-sensitive) en vez de LIKE (case-insensitive en SQLite)."""
+    if usuario is None or str(usuario).strip() == "":
+        return "substr(%s,1,2) <> 'u:'" % col, []
+    pref = prefijo_privado(usuario)
+    return "(substr(%s,1,2) <> 'u:' OR substr(%s,1,%d) = ?)" % (col, col, len(pref)), [pref]
+
+
 def _norm_slug(s):
     """Slug de surface de alias que PRESERVA Unicode (multi-idioma, P1 Fable): NFKC + casefold +
     colapso de whitespace, luego no-palabra -> '_'. NO usa hash: la surface es clave de lookup
@@ -946,35 +1007,47 @@ class HCMAMemoriaSQLite:
             "SELECT * FROM facts WHERE key=? AND authority=1 LIMIT 1", (key,)).fetchone()
         return self._fact(row) if row else None
 
-    def _alias_row(self, surface):
-        """Lookup de una arista alias por surface exacta: (target, tier) o None."""
-        f = self.current("alias:" + surface)
+    def _alias_row(self, surface, prefijo=""):
+        """Lookup de una arista alias por surface exacta: (target, tier) o None.
+        `prefijo` = '' (alias público) o 'u:<dueño>:' (alias privado del dueño)."""
+        key = prefijo + "alias:" + surface
+        f = self.current(key)
         if f is not None:
             return (f["value"], "verified")
         row = self.conn.execute(
             "SELECT value FROM facts WHERE key=? AND verified=0 AND authority=0 AND stale=0 "
-            "ORDER BY version DESC LIMIT 1", ("alias:" + surface,)).fetchone()
+            "ORDER BY version DESC LIMIT 1", (key,)).fetchone()
         if row is not None:
             return (_dec(row["value"]), "claimed")
         return None
 
-    def alias_target(self, surface):
+    def alias_target(self, surface, usuario=None):
+        """Alcance: primero el alias PRIVADO del usuario (`u:<dueño>:alias:<s>`), luego el público.
+        Un alias privado de otro usuario nunca se consulta."""
+        if usuario is not None and str(usuario).strip():
+            pref = prefijo_privado(usuario)
+            r = self._alias_publico_o_legacy(surface, pref)
+            if r is not None:
+                return r
+        return self._alias_publico_o_legacy(surface, "")
+
+    def _alias_publico_o_legacy(self, surface, prefijo):
         """Devuelve (target, tier) para una surface de alias tipada, o None (P0-B).
 
         La arista alias es un hecho `alias:<surface>` cuyo value es la ENTIDAD canónica. tier
         ∈ {'verified','claimed'} según el estado de la arista. Un salto de alias, no recursivo.
         P1 multi-idioma: intenta la surface nueva (Unicode) y luego la LEGACY (sin acentos/ASCII)
         para no romper aliases persistidos antes del fix."""
-        r = self._alias_row(surface)
+        r = self._alias_row(surface, prefijo)
         if r is not None:
             return r
         legacy = _norm_slug_legacy(surface)
         if legacy and legacy != surface:
-            return self._alias_row(legacy)
+            return self._alias_row(legacy, prefijo)
         return None
 
     def crear_alias(self, surface, target, fuente="extractor", verified=False,
-                    session_id=None):
+                    session_id=None, usuario_privado=None, meta_extra=None):
         """Escribe una arista alias tipada `alias:<surface>` -> target (P0-B).
 
         Se usa en la INGESTA (el extractor propone surface/target) y en el backfill. La surface
@@ -986,12 +1059,18 @@ class HCMAMemoriaSQLite:
         surface = _norm_slug(surface)
         if not surface or not target:
             return None
-        existing = self.alias_target(target)
+        existing = self.alias_target(target, usuario=usuario_privado)
         while existing is not None:
             target = existing[0]
-            existing = self.alias_target(target)
-        return self.write("alias:" + surface, target, fuente=fuente,
-                         verified=verified, meta={"tipo": "alias", "target": target},
+            existing = self.alias_target(target, usuario=usuario_privado)
+        key = "alias:" + surface
+        if usuario_privado is not None:
+            # alias PRIVADO: hereda el alcance del dueño (no revela ni resuelve entidades ajenas)
+            key = clave_privada(usuario_privado, key)
+        meta = {"tipo": "alias", "target": target}
+        meta.update(meta_extra or {})
+        return self.write(key, target, fuente=fuente,
+                         verified=verified, meta=meta,
                          session_id=session_id)
 
     def crear_prop(self, surface, propiedad, fuente="extractor", verified=False,
@@ -1027,7 +1106,7 @@ class HCMAMemoriaSQLite:
             out.add(r["key"][len(pref):])
         return out
 
-    def facts_entidad(self, entidad):
+    def facts_entidad(self, entidad, usuario=None):
         """Devuelve TODOS los hechos vigentes (verified, authority=1, stale=0) de una ENTIDAD
         `<entidad>:*`, ordenados por key. Cada hecho lleva `prop` (sufijo tras '<entidad>:') para
         poder ordenar por hit literal sin hardcodear idioma.
@@ -1036,13 +1115,19 @@ class HCMAMemoriaSQLite:
         fable_propiedad_llm_fable.md): la PROPIEDAD es semántica y la selecciona el LLM, pero la
         evidencia inyectada es determinista (conjunto + orden)."""
         out = []
-        pref = entidad + ":"
-        for r in self.conn.execute(
-                "SELECT * FROM facts WHERE key LIKE ? AND authority=1 AND stale=0 "
-                "ORDER BY key", (pref + "%",)).fetchall():
-            f = self._fact(r)
-            f["prop"] = f["key"][len(pref):]
-            out.append(f)
+        # Alcance: la entidad pública `<entidad>:*` + la privada PROPIA `u:<dueño>:<entidad>:*`.
+        # Nunca la privada de otro (el prefijo exacto se compara con substr, no con LIKE).
+        prefs = [entidad + ":"]
+        if usuario is not None and str(usuario).strip():
+            prefs.append(prefijo_privado(usuario) + entidad + ":")
+        for pref in prefs:
+            for r in self.conn.execute(
+                    "SELECT * FROM facts WHERE substr(key,1,?) = ? AND authority=1 AND stale=0 "
+                    "ORDER BY key", (len(pref), pref)).fetchall():
+                f = self._fact(r)
+                f["prop"] = f["key"][len(pref):]
+                out.append(f)
+        out.sort(key=lambda f: sin_prefijo(f["key"]))
         return out
 
     def get_version(self, key, version):
@@ -1776,17 +1861,20 @@ class HCMAMemoriaSQLite:
                  if t not in _STOP]
         return " OR ".join(f'"{t}"' for t in terms) if terms else ""
 
-    def buscar(self, query, top_k=5, min_score=None):
+    def buscar(self, query, top_k=5, min_score=None, usuario=None):
+        """FTS sobre hechos vigentes. Alcance: público + privados de `usuario` (sin usuario => solo
+        público). El filtro va en la MISMA query, antes del LIMIT."""
         q = self._fts_query(query)
         if not q:
             return []
+        sc, sp = _scope_sql("f.key", usuario)
         try:
             rows = self.conn.execute(
                 "SELECT f.key, f.value, f.unit, f.fuente, f.version, bm25(facts_fts) AS r "
                 "FROM facts_fts JOIN facts f ON f.version = facts_fts.rowid "
                 "WHERE facts_fts MATCH ? AND f.authority=1 AND f.key NOT LIKE 'resp:%' "
-                "AND f.key NOT LIKE 'chunk:%' ORDER BY r LIMIT ?",
-                (q, top_k)).fetchall()
+                "AND f.key NOT LIKE 'chunk:%' AND " + sc + " ORDER BY r LIMIT ?",
+                [q] + sp + [top_k]).fetchall()
         except Exception:
             return []
         # bm25() de FTS5 devuelve valores NEGATIVOS (más negativo = mejor match) que crecen en
@@ -1802,7 +1890,7 @@ class HCMAMemoriaSQLite:
                         "fuente": r["fuente"], "version": r["version"], "score": score})
         return out
 
-    def buscar_claimed(self, query, top_k=5):
+    def buscar_claimed(self, query, top_k=5, usuario=None):
         """Igual que `buscar` pero sobre el índice de CLAIMS (verified=0, authority=0, stale=0).
 
         Devuelve hechos con `tier='claimed'` (no verificados). El recall los usa como contexto
@@ -1811,13 +1899,14 @@ class HCMAMemoriaSQLite:
         q = self._fts_query(query)
         if not q:
             return []
+        sc, sp = _scope_sql("f.key", usuario)
         try:
             rows = self.conn.execute(
                 "SELECT f.key, f.value, f.unit, f.fuente, f.version, f.meta, bm25(facts_fts_claimed) AS r "
                 "FROM facts_fts_claimed JOIN facts f ON f.version = facts_fts_claimed.rowid "
                 "WHERE facts_fts_claimed MATCH ? AND f.verified=0 AND f.authority=0 AND f.stale=0 "
-                "AND f.fuente LIKE 'chat:%' ORDER BY r LIMIT ?",
-                (q, top_k)).fetchall()
+                "AND f.fuente LIKE 'chat:%' AND " + sc + " ORDER BY r LIMIT ?",
+                [q] + sp + [top_k]).fetchall()
         except Exception:
             return []
         out = []

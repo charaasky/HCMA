@@ -882,7 +882,7 @@ def chat_completions(body):
 
     if use_memory:
         import memory_context as MC
-        dec = MC.resolve(q, top_k=5)
+        dec = MC.resolve(q, top_k=5, usuario=usuario or None)
         tier = dec.get("tier")
         # Anaphora: if the last message is a follow-up WITHOUT a hit (e.g. "mi guiya es mi perra"
         # followed by "¿y de qué color es?"), retry with the previous turn (focus entity), CAPPED to
@@ -891,7 +891,7 @@ def chat_completions(body):
         if dec.get("tipo") == "NO_HIT" and not dec.get("hechos"):
             q2 = _last_user_text(body, window=2)
             if q2 and q2 != q:
-                dec2 = MC.resolve(q2, top_k=5)
+                dec2 = MC.resolve(q2, top_k=5, usuario=usuario or None)
                 if dec2.get("hechos") or dec2.get("tipo") in ("RECALL_PURO", "HIT_CONTEXTUAL"):
                     dec = dec2
                     dec["tipo"] = "HIT_CONTEXTUAL"
@@ -910,7 +910,7 @@ def chat_completions(body):
         # selected by the consuming LLM. If an alias edge resolves, a closed-world BLOCK (verified
         # facts of the entity) is injected and the answer is ADVISORY (not deterministic). A verified
         # edge beats the claim and the weak context.
-        alias_res = MC.resolve_alias(q, dec)
+        alias_res = MC.resolve_alias(q, dec, usuario=usuario or None)
         if alias_res is not None:
             inject = _egress_facts(alias_res["facts"], base, provider)
             egress_info = {"injected": len(inject), "held": len(alias_res["facts"]) - len(inject)}
@@ -932,7 +932,7 @@ def chat_completions(body):
         elif dec.get("tipo") == "HIT_CLAIMED":
             # HIT_CLAIMED without a resolved entity: UNVERIFIED chat fact -> deterministic ATTRIBUTED
             # answer (not canon), without LLM.
-            resp = _synthetic_response(model, MC.render_claimed(dec))
+            resp = _synthetic_response(model, MC.render_claimed(dec, usuario=usuario or None))
             resp["hcma_facts"] = MC.facts_payload(dec.get("hechos", []))
             resp["origen"] = "hipocampo"
             resp["llm_llamado"] = False
@@ -967,7 +967,7 @@ def chat_completions(body):
                     resp["hcma_egress"] = egress_info
                     return resp
                 if tier == "claimed":
-                    body = _inject_memory(body, MC.claimed_block(inject))
+                    body = _inject_memory(body, MC.claimed_block(inject, usuario=usuario or None))
                 else:
                     body = _inject_memory(body, MC.context_block(inject))
             else:
@@ -1715,7 +1715,8 @@ def extract_facts(messages):
         return []
     # Only the USER's turns: never extract from what the assistant, the system nor injected context
     # said (prevents the model's self-description from being saved as a user fact).
-    user_msgs = [dict(m) for m in messages if (m or {}).get("role") == "user"]
+    user_msgs = [{"role": "user", "content": (m or {}).get("content", "")}
+                 for m in messages if (m or {}).get("role") == "user"]
     if not user_msgs:
         return []
     sys_msg = {"role": "system", "content": (

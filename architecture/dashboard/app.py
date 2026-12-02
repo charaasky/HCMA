@@ -1876,9 +1876,11 @@ class Handler(BaseHTTPRequestHandler):
         if not messages:
             return self._send(400, {"ok": False, "error": "falta messages"})
         usuario = (self._user or {}).get("username", "")
+        # La marca `publico` (tilde del chat) es metadata de HCMA: no viaja al proveedor LLM.
+        msgs_llm = [{k: v for k, v in (m or {}).items() if k != "publico"} for m in messages]
         req = {
             "model": body.get("model") or llm_config.load().get("model"),
-            "messages": messages,
+            "messages": msgs_llm,
             "hcma_memory": bool(body.get("use_memory")),
             "usuario": usuario,
         }
@@ -1985,6 +1987,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"evasion": tel.evasion_breakdown(),
                                     "events": tel.evasion_events(),
                                     "contaminacion": tel.contaminacion_events()})
+        if path.startswith("/api/memory"):
+            # Auditoría de memoria: lista TODOS los hechos (incluidos los PRIVADOS de cada usuario,
+            # `u:<dueño>:*`). Solo el admin (operador de confianza: borrado legal, SOC). Un usuario
+            # no-admin consulta lo suyo + lo público por el chat (recall con alcance), no acá.
+            if not self._require_admin():
+                return
         if path == "/api/memory":
             q = parse_qs(urlparse(self.path).query).get("q", [""])[0]
             if not q:
@@ -2191,6 +2199,20 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
 
+    def _puede_tocar_key(self, key):
+        """Una key privada `u:<dueño>:*` solo la toca su dueño o el admin."""
+        import sqlite_memory as SM
+        dueno = SM.dueno_de(key)
+        if dueno is None:
+            return True
+        u = getattr(self, "_user", None) or {}
+        if u.get("role") == "admin":
+            return True
+        try:
+            return SM.dueno_id(u.get("username")) == dueno
+        except ValueError:
+            return False
+
     def _memory_delete(self, accion):
         # HUMAN governance ACTION over MEMORY. "delete" PROPOSES the multi-signature deletion (does
         # not execute until quorum); "restore" removes the denylist. Goes over the MONITOR (single
@@ -2202,6 +2224,8 @@ class Handler(BaseHTTPRequestHandler):
             key = body.get("key")
             if not isinstance(key, str) or not key:
                 return self._send(400, {"ok": False, "error": "key requerida"})
+            if not self._puede_tocar_key(key):
+                return self._send(403, {"ok": False, "error": "sin acceso"})
             motivo = body.get("motivo", "")
             categoria = body.get("categoria", "otro")
             autor = getattr(self, "_user", {}).get("username", "desconocido")
@@ -2228,6 +2252,8 @@ class Handler(BaseHTTPRequestHandler):
             key = body.get("key")
             if not isinstance(key, str) or not key:
                 return self._send(400, {"ok": False, "error": "key requerida"})
+            if not self._puede_tocar_key(key):
+                return self._send(403, {"ok": False, "error": "sin acceso"})
             autor = getattr(self, "_user", {}).get("username", "desconocido")
             r = _votar_revocacion_via_monitor(key, autor)
             return self._send(200 if r.get("ok") else 400, r)
