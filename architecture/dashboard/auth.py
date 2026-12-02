@@ -125,10 +125,10 @@ def _verify_password(password, salt, stored_hash):
 
 # ── TOTP (RFC 6238) ───────────────────────────────────────────────────────────
 # Margen de pasos para tolerar deriva de reloj del AUTENTICADOR (el server está con NTP).
-# 1 = ±30 s (RFC mínimo); 5 = ±150 s (default: red de seguridad para autenticadores con RTC que
-# deriva). El anti-reuso (last_totp_counter) sigue impidiendo reutilizar un código. Ajustable con
-# HCMA_TOTP_WINDOW; bajar a 2 una vez que el autenticador esté sincronizado.
-TOTP_WINDOW = int(os.environ.get("HCMA_TOTP_WINDOW", "5"))
+# 1 = ±30 s (RFC 6238 §5.2). No subir de más: cada paso extra multiplica los códigos válidos
+# simultáneos (una ventana ±5 deja 11 códigos = 11× más fácil de adivinar). El bug de "desincronía"
+# era en realidad el code vacío del loginStep (no deriva de reloj); por eso se vuelve a 1.
+TOTP_WINDOW = int(os.environ.get("HCMA_TOTP_WINDOW", "1"))
 
 
 def _totp(secret_b32, counter):

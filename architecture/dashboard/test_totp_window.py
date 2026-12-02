@@ -43,9 +43,11 @@ def test_offset_diagnostico():
     check("totp_offset(now+3) == +3", auth.totp_offset(secret, auth._totp(secret, now + 3)) == 3)
     check("totp_offset(now-4) == -4", auth.totp_offset(secret, auth._totp(secret, now - 4)) == -4)
     check("totp_offset(código inválido) == None", auth.totp_offset(secret, "000000", max_window=2) is None)
-    # ventana por defecto ampliada: acepta now±5
-    check("verify_totp (default) acepta now+5", auth.verify_totp(secret, auth._totp(secret, now + 5)))
-    check("verify_totp (default) acepta now-5", auth.verify_totp(secret, auth._totp(secret, now - 5)))
+    # ventana por defecto (1, RFC): acepta now±1 y rechaza now±2
+    check("verify_totp (default=1) acepta now+1", auth.verify_totp(secret, auth._totp(secret, now + 1)))
+    check("verify_totp (default=1) acepta now-1", auth.verify_totp(secret, auth._totp(secret, now - 1)))
+    check("verify_totp (default=1) rechaza now+2", not auth.verify_totp(secret, auth._totp(secret, now + 2)))
+    check("verify_totp (default=1) rechaza now-2", not auth.verify_totp(secret, auth._totp(secret, now - 2)))
 
 
 def test_antireuso():

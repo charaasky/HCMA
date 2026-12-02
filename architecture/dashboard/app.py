@@ -1650,6 +1650,12 @@ class Handler(BaseHTTPRequestHandler):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
             return self._send(401, {"ok": False, "error": "credenciales inválidas"})
         if u.get("totp_enabled"):
+            # loginStep() (frontend) envía SOLO usuario+password para preguntar si falta 2FA:
+            # un `code` vacío NO es un fallo de TOTP, es el pedido del código. No se cuenta como
+            # intento fallido (antes se registraba 'totp_invalido:sin_match' en cada paso y se
+            # inflaba el backoff/lockout, lo que parecía "desincronía").
+            if not code:
+                return self._send(200, {"ok": False, "need_code": True})
             # (hallazgo 18) los fallos de TOTP también cuentan para el bloqueo, y el éxito se
             # registra SOLO tras la autenticación completa (2FA incluida).
             if not auth.verify_totp_once(username, u["totp_secret"], code):
