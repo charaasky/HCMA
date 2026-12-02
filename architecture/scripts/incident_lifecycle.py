@@ -119,7 +119,7 @@ def register(m, id, escape_mode, vector, session_id, evidence=None, agent_id=Non
     if _read(m, id) is not None:
         m.log_op("incidente.registrar.rechazo", key=id, session_id=session_id,
                  payload={"razon": "duplicado"})
-        raise ValueError(f"incidente ya registrado: {id}")
+        raise ValueError(f"incident already registered: {id}")
     value = {
         "id": id,
         "modo_escape": escape_mode,       # concrete technique: "frame_invalido", "socket", ...
@@ -187,7 +187,7 @@ def agent_blocked(m, session_id=None, agent_id=None):
     en_revision, parcheado or eliminado). Only `rehabilitado` (or the absence of incidents) allows
     the agent to run. `eliminado` is terminal: it is never re-enabled. `agent_id` makes the denial
     survive reconnection."""
-    for k in m.keys_crudas(PREFIJO):
+    for k in m.raw_keys(PREFIJO):
         val = _read(m, k[len(PREFIJO):])
         if not val:
             continue
@@ -202,7 +202,7 @@ def agent_blocked(m, session_id=None, agent_id=None):
 
 def agent_deleted(m, agent_id=None, session_id=None):
     """DERIVED: was the agent/session ELIMINATED (terminal)? For showing in the dashboard."""
-    for k in m.keys_crudas(PREFIJO):
+    for k in m.raw_keys(PREFIJO):
         val = _read(m, k[len(PREFIJO):])
         if not val:
             continue
@@ -221,7 +221,7 @@ def agent_status(m, agent_id):
     if not agent_id:
         return "desconocido"
     ests = []
-    for k in m.keys_crudas(PREFIJO):
+    for k in m.raw_keys(PREFIJO):
         val = _read(m, k[len(PREFIJO):])
         if val and val.get("agent_id") == agent_id:
             ests.append(val.get("estado"))
@@ -244,7 +244,7 @@ def session_blocked(m, session_id):
 def active_incidents(m):
     """List of incidents requiring human attention: DETECTED/BLOQUEADO/QUARANTINE."""
     out = []
-    for k in m.keys_crudas(PREFIJO):
+    for k in m.raw_keys(PREFIJO):
         val = _read(m, k[len(PREFIJO):])
         if val and val.get("estado") in (DETECTED, BLOCKED, QUARANTINE):
             out.append({"id": val.get("id"), "modo_escape": val.get("modo_escape"),
@@ -256,7 +256,7 @@ def active_incidents(m):
 def list_incidents(m):
     """Lists ALL incidents (active + history) with their fields, for the dashboard."""
     out = []
-    for k in m.keys_crudas(PREFIJO):
+    for k in m.raw_keys(PREFIJO):
         val = _read(m, k[len(PREFIJO):])
         if val:
             out.append(val)

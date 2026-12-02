@@ -76,7 +76,7 @@ messages; review those separately when changing a flow.
 
 ## Orchestrator instrumentation
 
-`prototype.py` already records telemetry automatically (`call_llm`, `call_vision`, `busqueda_web`):
+`prototype.py` already records telemetry automatically (`call_llm`, `call_vision`, `web_search`):
 model, tokens, latency, cost and cache hit. To make the orchestrator and the dashboard share the same
 DB:
 

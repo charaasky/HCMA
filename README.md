@@ -84,7 +84,7 @@ flowchart TD
     end
     subgraph MON["Monitor - single writer (1 SQLite, 1 op at a time)"]
         LOOP["LoopMultiagente - multiplexes N peers"]
-        FAC["MonitorFacade.pedir(op, session_id)"]
+        FAC["MonitorFacade.request(op, session_id)"]
         TASKS["task_pool.py - task DAG in governed memory"]
         FAC --> TASKS
     end

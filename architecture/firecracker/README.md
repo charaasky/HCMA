@@ -44,7 +44,7 @@ it uses **virtio-vsock**. The shim is already implemented in the monitor:
 agent (guest) -- vsock --> firecracker -- uds (/run/hcma/vsock.sock) --> monitor
 ```
 
-- **Host (monitor)**: `hcma_monitor_daemon._crear_socket_agente` does `bind` + `listen` + `0600`
+- **Host (monitor)**: `hcma_monitor_daemon._create_socket_agent` does `bind` + `listen` + `0600`
   on `/run/hcma/vsock.sock` when `HCMA_VSOCK_UDS` is set. The monitor OWNS the UDS (its lifecycle
   dies with the monitor process: fail-closed).
 - **VMM (firecracker)**: **connects** to that UDS when the guest starts a vsock connection
@@ -75,7 +75,7 @@ the transport changes (vsock instead of inherited FD). The blacklist (`gvisor_mo
 `audit_observer.py` parses the result (`avc: denied {...}` and `syscall ... success=no`) and
 `kernel_observer.py --clasificador audit` reports it to the monitor via the `procesar_log_audit`
 op. The watcher runs as systemd (`hcma-audit-watcher.service`, installed by `deploy.sh`) and tails
-`/var/log/audit/audit.log`, feeding `incident_lifecycle.registrar` + blocking.
+`/var/log/audit/audit.log`, feeding `incident_lifecycle.register` + blocking.
 
 The monitor, in vsock mode, listens on **two** agent sockets: the regular one
 (`/run/hcma/monitor.sock`, for the host watchers) and the vsock UDS (`/run/hcma/vsock.sock`, for
@@ -109,7 +109,7 @@ is the active defense.
 Firecracker raises the escape barrier from "a Sentry bug" to "a VMM/KVM bug", the maximum achievable
 without dedicated hardware. It **does not eliminate** the possibility of escape: there is still a
 surface (the ~50k LOC VMM + KVM). The honest statement is "it reduces the probability to 'requires a
-hypervisor bug'", not "it is impossible". See `review-notes/modelo_amenazas.md`.
+hypervisor bug'", not "it is impossible".
 
 **Scope (caveat):** the microVM + px-motor contain and watch the *agent runtime* (the code that runs
 here). The LLM is an **external** service we do not control: for demonstration purposes an external

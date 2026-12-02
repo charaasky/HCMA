@@ -57,7 +57,7 @@ def _dataset_hash(data_dir):
     return h.hexdigest()
 
 
-def computar(model, seeds, data_dir=None, config_efectiva=None):
+def compute(model, seeds, data_dir=None, config_efectiva=None):
     """Returns the provenance dict. `seeds` = list of int; `config_efectiva` = dict of
     attested effective flags/defenses (e.g. the ablation state)."""
     return {
@@ -96,7 +96,7 @@ def verify(path):
 
 if __name__ == "__main__":
     import tempfile
-    p = computar("openai/gpt-4o-mini", [0, 1, 2],
+    p = compute("openai/gpt-4o-mini", [0, 1, 2],
                  data_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                        "..", "benchmarks", "injecagent", "data"))
     print(json.dumps(p, indent=2, ensure_ascii=False))

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""llm_egress_client.py — cliente del daemon hcma-llm-egress (lo usa el gateway del dashboard).
+"""Client for the hcma-llm-egress daemon, used by the dashboard gateway.
 
-Fail-closed: si el daemon no responde NO hay fallback directo; el llamador recibe EgressError con
-stage='proxy_down' y decide (el gateway lo convierte en un error explícito para la UI).
+Fail closed: if the daemon does not respond, there is no direct fallback. The caller receives
+EgressError with stage='proxy_down'; the gateway reports it explicitly to the UI.
 """
 import os
 import socket
@@ -19,7 +19,7 @@ SOCK = os.environ.get("HCMA_LLM_EGRESS_SOCK", "/run/hcma-llm-egress/llm.sock")
 
 
 class EgressError(Exception):
-    """Fallo del egreso. `stage`: proxy_down|bloqueado|dns|connect|tls|timeout|io|protocolo|..."""
+    """Egress failure. `stage`: proxy_down|bloqueado|dns|connect|tls|timeout|io|protocolo|..."""
 
     def __init__(self, stage, msg, timings=None):
         super().__init__(msg)
@@ -34,12 +34,12 @@ def _connect(sock_path, timeout):
         s.connect(sock_path)
     except OSError as e:
         s.close()
-        raise EgressError("proxy_down", "hcma-llm-egress inalcanzable (%s): %s" % (sock_path, e))
+        raise EgressError("proxy_down", "hcma-llm-egress unreachable (%s): %s" % (sock_path, e))
     return s
 
 
 def ping(sock_path=None, timeout=2.0):
-    """{ok, version, hosts, custodia} o {ok:False, error}. Nunca lanza."""
+    """Return {ok, version, hosts, custodia} or {ok:False, error}; never raise."""
     try:
         s = _connect(sock_path or SOCK, timeout)
     except EgressError as e:
@@ -54,9 +54,9 @@ def ping(sock_path=None, timeout=2.0):
         s.close()
 
 
-def solicitar(method, host, path, headers=None, body=b"", key=None, trace_id=None,
+def request_egress(method, host, path, headers=None, body=b"", key=None, trace_id=None,
               timeout_s=60, sock_path=None):
-    """Envía un request al daemon. Devuelve (status, body_bytes, meta). Lanza EgressError."""
+    """Send a request to the daemon. Return (status, body_bytes, meta), or raise EgressError."""
     meta = {"v": 1, "op": "request", "method": method, "host": host, "path": path,
             "headers": headers or {}, "timeout_s": timeout_s}
     if trace_id:
@@ -65,18 +65,18 @@ def solicitar(method, host, path, headers=None, body=b"", key=None, trace_id=Non
         meta["key"] = key
     s = _connect(sock_path or SOCK, 5.0)
     try:
-        s.settimeout(float(timeout_s) + 15.0)   # el daemon aplica su propio deadline
+        s.settimeout(float(timeout_s) + 15.0)   # the daemon enforces its own deadline
         try:
             P.send_frame(s, meta, body, max_body=P.MAX_REQ_BODY)
             rmeta, rbody = P.receive_frame(s, max_body=P.MAX_RESP_BODY)
         except socket.timeout:
-            raise EgressError("timeout", "timeout esperando al daemon de egreso")
+            raise EgressError("timeout", "timed out waiting for the egress daemon")
         except (OSError, P.ProtoError) as e:
-            raise EgressError("proxy_down", "canal con hcma-llm-egress roto: %s: %s"
+            raise EgressError("proxy_down", "hcma-llm-egress channel failed: %s: %s"
                               % (type(e).__name__, e))
     finally:
         s.close()
     if not rmeta.get("ok"):
-        raise EgressError(rmeta.get("stage") or "io", rmeta.get("error") or "error de egreso",
+        raise EgressError(rmeta.get("stage") or "io", rmeta.get("error") or "egress error",
                           rmeta.get("timings"))
     return rmeta["status"], rbody, rmeta

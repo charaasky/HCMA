@@ -42,7 +42,7 @@ def lanza(fn):
 tmp = tempfile.mkdtemp(prefix="gweg_")
 up = K.Upstream(tmp)
 hosts = K.hosts_de_test(up.port, auth="x-api-key")
-dm = K.DaemonHilo(tmp, hosts, up.client_ctx())
+dm = K.ThreadedDaemon(tmp, hosts, up.client_ctx())
 EC.SOCK = dm.path
 elog, errled = os.path.join(tmp, "eg.log"), os.path.join(tmp, "err.log")
 EM.configure(log=elog, error_ledger=errled)

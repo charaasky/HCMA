@@ -114,7 +114,7 @@ def run():
 
     # 1-3. spec + impl + evaluate
     v_spec = skill_lib.register_spec(m, sid, SPEC_CVT, source="ingeniero")
-    v_impl, h = skill_lib.proponer_impl(m, sid, CODE_FERRORESONANT)
+    v_impl, h = skill_lib.propose_impl(m, sid, CODE_FERRORESONANT)
     res = skill_lib.evaluate(m, sid, v_impl)
 
     # 4. The COMPUTED degree: no canonical source -> 'conforme', NOT 'canonico'
@@ -129,7 +129,7 @@ def run():
     print()
 
     # 5. Show the number that BEFORE was self-certified
-    fn = skill_lib._compilar(CODE_FERRORESONANT, "calcular")
+    fn = skill_lib._compile_impl(CODE_FERRORESONANT, "calcular")
     out = fn({"Vin": 220.0, "S": 2000.0, "f": 50.0, "Bmax": 1.5, "Et": 0.5, "factor_Qc": 3.0})
     print("-" * 78)
     print("  Lo que la aritmética produce (grado 'conforme', sin validez física):")

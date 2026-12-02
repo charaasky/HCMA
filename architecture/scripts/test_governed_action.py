@@ -42,7 +42,7 @@ def test_memory_propose_vote_mark():
         m.vote_governed_action(hp, author="admin")
         assert False, "auto-voto no debería permitirse"
     except ValueError as e:
-        assert "propia propuesta" in str(e)
+        assert "own proposal" in str(e)
     priv1 = _register(m, "usuario1")
     priv2 = _register(m, "usuario2")
     f1, t1 = _signature_action(hp, "usuario1", priv1)
@@ -98,9 +98,9 @@ def test_facade_approve_wiring_quorum():
     m = HCMAMemorySQLite(_tmp())
     f = MonitorFacade(m)
     f.memory.set_revocation_quorum(2, author="admin")
-    HR.solicitar(m, "kicad", origin="internet", session_id="ag-1")
+    HR.request_tool(m, "kicad", origin="internet", session_id="ag-1")
     HR.approve_installation(m, "kicad", "admin")
-    HR.marcar_instalada(m, "kicad", "internet")
+    HR.mark_installed(m, "kicad", "internet")
     assert HR.status(m, "kicad") == "instalada"
     r = f.request({"tipo": "proponer_accion_gobernada",
                  "tipo_accion": "aprobar_cableado_herramienta", "objetivo": "kicad",

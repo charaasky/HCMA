@@ -46,8 +46,8 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import asymmetric_signature as FA  # noqa: E402  (Ed25519: el runtime SOLO verifica)
-from asymmetric_signature import generate_key_pair  # noqa: E402  (solo para testing/demo)
+import asymmetric_signature as FA  # noqa: E402  (Ed25519: the runtime ONLY verifies)
+from asymmetric_signature import generate_key_pair  # noqa: E402  (testing/demo only)
 
 
 # Risk classes (increasing danger order)
@@ -142,13 +142,13 @@ def declare_need(m, objective_id, tool, description, risk, detail=None,
     NOT the human. It is an OPEN PRECONDITION, not a permission.
     """
     if risk not in RISK_VALID:
-        raise ValueError(f"clase de riesgo inválida: {risk}")
+        raise ValueError(f"invalid risk class: {risk}")
     import uuid as _uuid
     id_need = _uuid.uuid4().hex  # minted by the monitor (unique and unpredictable)
     key = f"necesidad:{id_need}"
     # CREATE-ONLY: if it already exists (extremely improbable collision or redeclare), reject.
     if m.current(key) is not None:
-        raise ValueError(f"necesidad ya existe (create-only): {key}")
+        raise ValueError(f"need already exists (create-only): {key}")
     v = m.write(key, {
         "id_necesidad": id_need,
         "id_objetivo": objective_id,
@@ -167,12 +167,12 @@ def declare_need(m, objective_id, tool, description, risk, detail=None,
 def open_needs(m, objective_id=""):
     """Returns the open needs for an objective (or all if id is empty).
 
-    The need is unverified (model proposal), so we use `keys_crudas` (internal audit) to LIST them
+    The need is unverified (model proposal), so we use `raw_keys` (internal audit) to LIST them
     and `current_raw` (LAST version without authority filter) to read them. The objective→need link
     lives in the VALUE (`id_objetivo`), not in the key (which is `necesidad:<uuid>` since P0#3
     milestone 3a)."""
     out = []
-    for k in m.keys_crudas("necesidad:"):
+    for k in m.raw_keys("necesidad:"):
         f = m.current_raw(k)
         if f is None:
             continue
@@ -329,7 +329,7 @@ def current_authorization(m, tool_id, artifacto, current_epoch=None, session_id=
         # we reject. The nonce is the real spending unit, not the mutable flag. ABLATION: switchable
         # off.
         if AB.is_active(AB.NONCE_CAS):
-            if m.nonce_consumido(val.get("nonce", "")):
+            if m.nonce_consumed(val.get("nonce", "")):
                 continue
         return k
     return None

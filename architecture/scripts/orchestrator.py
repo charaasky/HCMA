@@ -83,45 +83,45 @@ def _validate_plan(objective, plan):
     subobjetivos = objective.get("subobjetivos") or []
     n_sub = len(subobjetivos)
     if not isinstance(plan, dict):
-        raise ValueError("plan debe ser dict")
+        raise ValueError("plan must be a dictionary")
     tasks = plan.get("tareas")
     merge_id = plan.get("merge_id")
     if not isinstance(tasks, list) or not tasks:
-        raise ValueError("plan.tareas debe ser lista no vacía")
+        raise ValueError("plan.tareas must be a nonempty list")
     if not isinstance(merge_id, str) or not merge_id:
-        raise ValueError("plan.merge_id requerido")
+        raise ValueError("plan.merge_id is required")
     ids = []
     for t in tasks:
         if not isinstance(t, dict):
-            raise ValueError("cada tarea del plan debe ser dict")
+            raise ValueError("each task in the plan must be a dictionary")
         tid = t.get("id")
         if not isinstance(tid, str) or not tid:
-            raise ValueError("tarea sin id")
+            raise ValueError("task is missing an id")
         ids.append(tid)
         sidx = t.get("subobjetivo_idx")
         if not isinstance(sidx, int) or not (0 <= sidx < n_sub):
-            raise ValueError(f"subobjetivo_idx inválido en {tid!r}")
+            raise ValueError(f"invalid subobjetivo_idx in {tid!r}")
         deps = t.get("depends_on") or []
         if not isinstance(deps, list) or not all(isinstance(d, str) for d in deps):
-            raise ValueError(f"depends_on inválido en {tid!r}")
+            raise ValueError(f"invalid depends_on in {tid!r}")
     if len(ids) != len(set(ids)):
-        raise ValueError("ids de tareas duplicados")
+        raise ValueError("duplicate task ids")
     if merge_id in ids:
-        raise ValueError("merge_id no puede ser una tarea")
+        raise ValueError("merge_id cannot be a task")
     id_set = set(ids)
     for t in tasks:
         for d in (t.get("depends_on") or []):
             if d not in id_set:
-                raise ValueError(f"dependencia inexistente: {d}")
+                raise ValueError(f"dependency does not exist: {d}")
     # coverage: each signed subobjective maps to at least one task
     cubiertos = {t["subobjetivo_idx"] for t in tasks}
     faltan = sorted(set(range(n_sub)) - cubiertos)
     if faltan:
-        raise ValueError(f"subobjetivos sin cubrir: {faltan}")
+        raise ValueError(f"uncovered subobjectives: {faltan}")
     # acyclic
     ady = {t["id"]: (t.get("depends_on") or []) for t in tasks}
     if _ciclo_plan(ids, ady):
-        raise ValueError("ciclo en el plan")
+        raise ValueError("cycle in the plan")
     return tasks, merge_id, ids
 
 
@@ -156,7 +156,7 @@ def descomponer(m, objective, signature, plan, session_id=None):
                     "tareas": marcador.get("tareas"), "idempotente": True}
         m.log_op("orquestador.descomponer.rechazo", key=oid, session_id=session_id,
                  payload={"razon": "plan_distinto", "vigente": marcador.get("plan_hash")})
-        raise ValueError(f"objetivo {oid!r} ya descompuesto con otro plan")
+        raise ValueError(f"objective {oid!r} was already decomposed with another plan")
 
     # validated before: registering cannot fail (unique ids, no cycles, merge_id does not collide)
     for t in tasks:
@@ -209,7 +209,7 @@ def descomponer_v2(m, objective, signature, session_id=None):
     if objective.get("schema") != 2:
         m.log_op("orquestador.descomponer.rechazo", key=objective.get("id"),
                  session_id=session_id, payload={"razon": "schema_no_v2"})
-        raise ValueError("descomponer_v2 requiere objetivo schema 2")
+        raise ValueError("descomponer_v2 requires an objective with schema 2")
     return descomponer(m, objective, signature, _plan_from_v2(objective), session_id=session_id)
 
 

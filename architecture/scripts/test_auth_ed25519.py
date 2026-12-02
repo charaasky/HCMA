@@ -45,7 +45,7 @@ def test_ed25519_user_dashboard_signature_y_vota():
 
     r = m.vote_revocation("k", author="usuario1", signature_hex=signature, ts_exp=ts_exp)
     assert r["ejecutada"] is True, r
-    assert m.esta_revocada("k")
+    assert m.is_revoked("k")
     m.close()
     print("  ✔ clave por usuario del dashboard -> registro -> voto firmado -> borrado")
 

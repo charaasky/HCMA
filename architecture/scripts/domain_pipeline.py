@@ -13,10 +13,10 @@ into ONE flow governed by HCMA. Reuses the primitives that already exist, withou
 
     generate_domain_candidate : the LLM drafts WHAT is computed (candidate spec, autor=modelo).
     skill_lib.register_spec  : only a human (engineer/user) ratifies the canonical spec.
-    skill_lib.proponer_impl   : the deterministic code (HOW) is ALWAYS proposed unverified.
+    skill_lib.propose_impl   : the deterministic code (HOW) is ALWAYS proposed unverified.
     skill_lib.evaluate         : runs golden tests and derives ok:<impl_hash> (canonical if there is
                                 a source/oracle in the lineage of the tests).
-    skill_lib.activar         : pointer to the executable impl.
+    skill_lib.activate         : pointer to the executable impl.
 
 The deontic/epistemic boundary is NOT relaxed: at NO point does an autor=modelo become
 authority. The trust gradient goes candidate(unverified) -> spec(canonical, human) ->
@@ -50,10 +50,10 @@ def proponer_candidata(m, request, spec=None):
     """Step 1: the LLM (external) drafts the candidate spec and registers it UNVERIFIED.
 
     If `spec` is provided (e.g. by a test stub without network), it uses it; otherwise it calls the
-    LLM (usar_llm=True). Returns (did, version, spec). It is NOT canonical (autor=modelo)."""
+    LLM (use_llm=True). Returns (did, version, spec). It is NOT canonical (autor=modelo)."""
     if spec is None:
-        spec = GDC.generate_candidate_spec(request, usar_llm=True)
-    did, v = GDC.inscribir_candidata(m, spec)
+        spec = GDC.generate_candidate_spec(request, use_llm=True)
+    did, v = GDC.register_candidate(m, spec)
     return did, v, spec
 
 
@@ -82,7 +82,7 @@ def ratificar_y_evaluate(m, did, spec_canonica, implementation_code, test_source
     out["pasos"]["fuentes"] = sources_registradas
 
     # Step 4: propose the impl (code) — ALWAYS unverified
-    v_impl, h = skill_lib.proponer_impl(m, did, implementation_code)
+    v_impl, h = skill_lib.propose_impl(m, did, implementation_code)
     out["pasos"]["impl"] = {"version": v_impl, "impl_hash": h}
 
     # Step 5: evaluate (runs golden tests) -> ok:<hash>
@@ -96,7 +96,7 @@ def ratificar_y_evaluate(m, did, spec_canonica, implementation_code, test_source
         return out
 
     # Step 6: activate (pointer to the executable impl)
-    skill_lib.activar(m, did, h)
+    skill_lib.activate(m, did, h)
     out["pasos"]["activo"] = {"impl_hash": h}
 
     # Computed grade of the skill (from the ok's lineage)

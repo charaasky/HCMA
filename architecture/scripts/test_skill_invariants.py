@@ -91,13 +91,13 @@ def test_I2_ejecutable():
 
 # ── I3 ───────────────────────────────────────────────────────────────────────
 def test_I3_idempotence_by_hash():
-    """proponer_impl(id, impl) es idempotente por (id, hash(impl)): re-proponer la MISMA
+    """propose_impl(id, impl) es idempotente por (id, hash(impl)): re-proponer la MISMA
     impl no agrega una versión nueva. La capa skills DEBE comparar el hash (no puede
     apoyarse en el no-op de write, que solo aplica a writes verified; impl es unverified)."""
     m = _mk()
     impl = "f(x)=x*2"
-    # simulamos lo que DEBE hacer proponer_impl: comparar hash contra la última versión
-    def proponer_impl(id_, code):
+    # simulamos lo que DEBE hacer propose_impl: comparar hash contra la última versión
+    def propose_impl(id_, code):
         # última versión de la impl (lectura cruda por key, sin filtro verified)
         rows = m.conn.execute(
             "SELECT version, value FROM facts WHERE key=? ORDER BY version DESC LIMIT 1",
@@ -111,9 +111,9 @@ def test_I3_idempotence_by_hash():
                 return last["version"]  # misma impl => no-op
         return m.write(f"skill:{id_}:impl", code, source="base", verified=False)
 
-    v1 = proponer_impl("demo", impl)
+    v1 = propose_impl("demo", impl)
     n_after_first = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key='skill:demo:impl'").fetchone()[0]
-    v2 = proponer_impl("demo", impl)  # misma impl
+    v2 = propose_impl("demo", impl)  # misma impl
     n_after_second = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key='skill:demo:impl'").fetchone()[0]
     if v1 != v2 or n_after_first != n_after_second:
         raise AssertionError(

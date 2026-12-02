@@ -46,10 +46,10 @@ def test_same_value_under_other_key():
     msg = _blocked(lambda: m.write("otra_key", "la formula del veneno es X",
                                      source="usuario", verified=True))
     assert msg is not False, "mismo valor bajo otra key debería estar bloqueado"
-    assert "hash_revocado=" in msg, msg
+    assert "revoked_hash=" in msg, msg
     assert "[peligroso]" in msg, msg
     assert "peligroso para humanos" in msg, msg
-    assert "match valor" in msg, msg
+    assert "match value" in msg, msg
     m.close()
     print("  ✔ valor exacto bajo otra key bloqueado (cita hash + motivo + categoría)")
 

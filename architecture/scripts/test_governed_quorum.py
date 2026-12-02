@@ -44,7 +44,7 @@ def test_bootstrap_and_direct_set_rejected():
         m.set_revocation_quorum(3, author="admin")
         assert False, "segundo set directo no debería permitirse"
     except ValueError as e:
-        assert "proponer_cambio_quorum" in str(e), e
+        assert "propose_quorum_change" in str(e), e
     m.close()
     print("  ✔ bootstrap + set directo posterior rechazado")
 
@@ -60,7 +60,7 @@ def test_change_quorum_governed():
         m.vote_quorum_change(author="admin")
         assert False, "auto-voto no debería permitirse"
     except ValueError as e:
-        assert "propia propuesta" in str(e)
+        assert "own proposal" in str(e)
     priv1 = _register(m, "usuario1")
     priv2 = _register(m, "usuario2")
     # voto 1: no alcanza quorum=2

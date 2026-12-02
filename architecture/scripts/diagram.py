@@ -54,28 +54,28 @@ def _layout_components(components):
         x = col * 12.0
         y = -row * 10.0
         ref = c.get("ref", f"C{i}")
-        pines = c.get("pines") or []
+        pins = c.get("pines") or []
         pos[ref] = (x, y)
-        n_pines = len(pines)
+        pin_count = len(pins)
         # component height larger as it has more pins
-        high = max(2.5, n_pines * 0.45)
+        high = max(2.5, pin_count * 0.45)
         c["_alto"] = high
         c["_ancho"] = 5.0
         # distribute pins: left half, right half
-        left = pines[: (n_pines + 1) // 2]
-        derecha = pines[(n_pines + 1) // 2:]
+        left = pins[: (pin_count + 1) // 2]
+        right = pins[(pin_count + 1) // 2:]
         # left pins
         for j, p in enumerate(left):
             py = y + high / 2 - (j + 1) * (high / (len(left) + 1))
             pin_pos[(ref, p)] = (x - c["_ancho"] / 2, py)
         # right pins
-        for j, p in enumerate(derecha):
-            py = y + high / 2 - (j + 1) * (high / (len(derecha) + 1))
+        for j, p in enumerate(right):
+            py = y + high / 2 - (j + 1) * (high / (len(right) + 1))
             pin_pos[(ref, p)] = (x + c["_ancho"] / 2, py)
     return pos, pin_pos
 
 
-def draw_schematic(netlist, output_pdf, titulo="Esquemático"):
+def draw_schematic(netlist, output_pdf, title="Schematic"):
     """Draws the netlist as an electrical schematic (components + pins + connections).
 
     Returns the PDF path or None. Deterministic and offline.
@@ -133,20 +133,20 @@ def draw_schematic(netlist, output_pdf, titulo="Esquemático"):
             if pp is None:
                 continue
             # stub toward the edge + number
-            lado = -1 if pp[0] < x else 1
-            ax.plot([pp[0], x + lado * w / 2], [pp[1], pp[1]],
+            side = -1 if pp[0] < x else 1
+            ax.plot([pp[0], x + side * w / 2], [pp[1], pp[1]],
                     color="#334155", lw=0.8, zorder=2)
-            ax.text(pp[0] - lado * 0.3, pp[1] + 0.25, str(p),
+            ax.text(pp[0] - side * 0.3, pp[1] + 0.25, str(p),
                     ha="center", va="bottom", fontsize=5.5, color="#0f172a", zorder=4)
 
-    ax.set_title(titulo, fontsize=11, color="#0f172a", pad=10)
+    ax.set_title(title, fontsize=11, color="#0f172a", pad=10)
     os.makedirs(os.path.dirname(output_pdf), exist_ok=True)
     fig.savefig(output_pdf, format="pdf", bbox_inches="tight")
     plt.close(fig)
     return output_pdf if os.path.exists(output_pdf) else None
 
 
-def dibujar(graph, output_pdf, titulo="Diagrama de bloques"):
+def draw_block_diagram(graph, output_pdf, title="Block diagram"):
     """Degradation: simple block diagram (only if there is NO netlist). Kept for
     compatibility. A real schematic uses `draw_schematic`."""
     try:
@@ -156,13 +156,13 @@ def dibujar(graph, output_pdf, titulo="Diagrama de bloques"):
         from matplotlib.patches import FancyBboxPatch
     except Exception:
         return None
-    bloques = graph.get("bloques", [])
+    blocks = graph.get("bloques", [])
     connections = graph.get("conexiones", [])
-    if not bloques:
+    if not blocks:
         return None
-    n = len(bloques)
-    ids = [b["id"] for b in bloques]
-    label_values = [b.get("etiqueta", b["id"]) for b in bloques]
+    n = len(blocks)
+    ids = [b["id"] for b in blocks]
+    label_values = [b.get("etiqueta", b["id"]) for b in blocks]
     fig, ax = plt.subplots(figsize=(max(6, n * 2.6), 3.0))
     ax.set_xlim(-1, n * 2 + 1); ax.set_ylim(-2, 2); ax.axis("off")
     pos = {bid: (i * 2.0, 0.0) for i, bid in enumerate(ids)}
@@ -171,14 +171,14 @@ def dibujar(graph, output_pdf, titulo="Diagrama de bloques"):
             xa, ya = pos[a]; xb, yb = pos[b]
             ax.annotate("", xy=(xb - 0.55, yb), xytext=(xa + 0.55, ya),
                         arrowprops=dict(arrowstyle="->", color="#334155", lw=1.6))
-    for bid, etq in zip(ids, label_values):
+    for bid, label in zip(ids, label_values):
         x, y = pos[bid]
         box = FancyBboxPatch((x - 0.55, y - 0.42), 1.1, 0.85,
                              boxstyle="round,pad=0.08,rounding_size=0.15",
                              linewidth=1.4, edgecolor="#1e293b", facecolor="#e2e8f0", zorder=3)
         ax.add_patch(box)
-        ax.text(x, y, etq, ha="center", va="center", fontsize=8.5, color="#0f172a", zorder=4)
-    ax.set_title(titulo, fontsize=11, color="#0f172a", pad=10)
+        ax.text(x, y, label, ha="center", va="center", fontsize=8.5, color="#0f172a", zorder=4)
+    ax.set_title(title, fontsize=11, color="#0f172a", pad=10)
     os.makedirs(os.path.dirname(output_pdf), exist_ok=True)
     fig.savefig(output_pdf, format="pdf", bbox_inches="tight")
     plt.close(fig)
@@ -187,7 +187,7 @@ def dibujar(graph, output_pdf, titulo="Diagrama de bloques"):
 
 def schema_to_graph(schema_text):
     """Degradation: converts 'A -> B -> C' into a block graph. Only for when there is no netlist."""
-    bloques, connections = [], []
+    blocks, connections = [], []
     if not isinstance(schema_text, str):
         return {"bloques": [], "conexiones": []}
     parts = [p.strip() for p in schema_text.split("->") if p.strip()]
@@ -198,18 +198,18 @@ def schema_to_graph(schema_text):
         return base
     for i, p in enumerate(parts):
         bid = _id(p, i)
-        while bid in [b["id"] for b in bloques]:
+        while bid in [b["id"] for b in blocks]:
             bid = bid + "_"
-        bloques.append({"id": bid, "etiqueta": p})
-    for i in range(len(bloques) - 1):
-        connections.append([bloques[i]["id"], bloques[i + 1]["id"]])
-    return {"bloques": bloques, "conexiones": connections}
+        blocks.append({"id": bid, "etiqueta": p})
+    for i in range(len(blocks) - 1):
+        connections.append([blocks[i]["id"], blocks[i + 1]["id"]])
+    return {"bloques": blocks, "conexiones": connections}
 
 
 if __name__ == "__main__":
     netlist = {
         "componentes": [
-            {"ref": "X1", "nombre": "Cristal 32.768kHz", "pines": [1, 2]},
+            {"ref": "X1", "nombre": "Crystal 32.768kHz", "pines": [1, 2]},
             {"ref": "U1", "nombre": "CD4060", "pines": [8, 9, 10, 12, 16]},
             {"ref": "R1", "nombre": "10M", "pines": [1, 2]},
             {"ref": "C1", "nombre": "22pF", "pines": [1, 2]},
@@ -223,5 +223,5 @@ if __name__ == "__main__":
     }
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resultados",
                        "_esquematico_test.pdf")
-    r = draw_schematic(netlist, out, titulo="Reloj — oscilador de cristal")
-    print("esquemático:", r)
+    r = draw_schematic(netlist, out, title="Clock — crystal oscillator")
+    print("schematic:", r)

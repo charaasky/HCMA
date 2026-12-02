@@ -52,12 +52,12 @@ _SPEC_FLURBO = {
 
 # Monkeypatch: return the fake specification and disable web search
 _orig_gen = GDC.generate_candidate_spec
-GDC.generate_candidate_spec = lambda request, usar_llm=False, model=None: _SPEC_FLURBO
-SD._HAY_SEARCH = False
+GDC.generate_candidate_spec = lambda request, use_llm=False, model=None: _SPEC_FLURBO
+SD._SEARCH_AVAILABLE = False
 
 print("[1] fictional domain request passes through the generic flow without hard-coding")
 m = HCMAMemorySQLite(":memory:")
-r = SD.resolve("flurbeame una cosa", m=m, usar_llm=True, search_web=False)
+r = SD.resolve("flurbeame una cosa", m=m, use_llm=True, search_web=False)
 
 check("1a. hueco_detectado state", r["estado"] == "hueco_detectado", r["estado"])
 check("1b. dominio_id normalized to 'flurbo'", r["dominio_id"] == "flurbo", r["dominio_id"])

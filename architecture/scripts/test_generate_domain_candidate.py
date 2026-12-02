@@ -63,7 +63,7 @@ _spec = {
     "fuentes_citadas": [],
     "lookup_queries": [],
 }
-spec = G.generate_candidate_spec("diseñame un parlante de 15 W", usar_llm=False)
+spec = G.generate_candidate_spec("diseñame un parlante de 15 W", use_llm=False)
 check("1a. autor = 'modelo'", spec["autor"] == "modelo", spec["autor"])
 check("1b. no es 'ingeniero'", spec["autor"] != "ingeniero")
 # el fallback sin LLM es GENÉRICO y honesto: no inventa fórmulas (las produce el LLM).
@@ -76,7 +76,7 @@ print("\n" + "=" * 74)
 print("[2] la candidata se inscribe UNVERIFIED (no canónica)")
 print("=" * 74)
 m = mem()
-did, v = G.inscribir_candidata(m, spec)
+did, v = G.register_candidate(m, spec)
 cand = m.current(f"dominio:{did}:candidata")
 check("2a. la candidata NO es canónica (current -> None para unverified)",
       cand is None, "" if cand is None else f"verified={cand['verified']}")
@@ -90,7 +90,7 @@ print("[3] la candidata SOLA no genera entregable autoritativo (invariante de fa
 print("=" * 74)
 ok, reason = G.invariant_without_model_to_authority_path(m, did)
 check("3a. no canónico: invariante se cumple", ok, reason)
-check("3b. es_canonico = False", G.es_canonico(m, did) is False)
+check("3b. es_canonico = False", G.is_canonical(m, did) is False)
 
 print("\n" + "=" * 74)
 print("[4] only a human can make the domain canonical (register_spec)")
@@ -112,7 +112,7 @@ spec_canonica = {
     "outputs": [{"nombre": "spl_1m_dB", "tolerancia": {"tipo": "abs", "valor": 0.01}}],
 }
 skill_lib.register_spec(m, did, spec_canonica, source="ingeniero")
-check("4c. human register_spec => es_canonico True", G.es_canonico(m, did) is True)
+check("4c. human register_spec => es_canonico True", G.is_canonical(m, did) is True)
 
 print("\n" + "=" * 74)
 print("[5] 'modelo' NO está en FUENTE_CONFIABLE (raíz del guardrail)")

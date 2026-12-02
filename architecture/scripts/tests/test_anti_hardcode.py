@@ -5,7 +5,7 @@
 
 Blinda el anti-patrón que volvió a aparecer dos veces: escribir `SPEC_CANDIDATA_*`,
 `SPEC_CANONICA_*`, `IMPL_*` o `FUENTES_*` a mano en un archivo, en vez de dejar que el LLM las
-redacte en runtime (generate_candidate_spec usar_llm=True) o que un humano las ratifique por
+redacte en runtime (generate_candidate_spec use_llm=True) o que un humano las ratifique por
 canal sellado.
 
 Detecta, por AST:

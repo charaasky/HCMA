@@ -119,13 +119,13 @@ r = O.descomponer(m, obj, signature, plan_basico())
 check("3a. tareas registradas", r["tareas"] == ["t0", "t1"])
 check("3b. merge registrado", r["merge_id"] == "merge")
 check("3c. tarea atada a objetivo_hash",
-      (T._leer(m, "t0") or {}).get("objetivo_hash") == r["objetivo_hash"])
+      (T._read_task(m, "t0") or {}).get("objetivo_hash") == r["objetivo_hash"])
 check("3d. merge atado a plan_hash",
-      (T._leer(m, "merge") or {}).get("plan_hash") == r["plan_hash"])
+      (T._read_task(m, "merge") or {}).get("plan_hash") == r["plan_hash"])
 check("3e. merge depende de todas las tareas",
-      (T._leer(m, "merge") or {}).get("depends_on") == ["t0", "t1"])
+      (T._read_task(m, "merge") or {}).get("depends_on") == ["t0", "t1"])
 check("3f. registered_by = fuente (session_id None)",
-      (T._leer(m, "t0") or {}).get("registered_by") == "orquestador")
+      (T._read_task(m, "t0") or {}).get("registered_by") == "orquestador")
 
 print("\n=== [4] idempotente por plan_hash + plan distinto rechazado ===")
 m = fresh()
@@ -202,7 +202,7 @@ r = O.descomponer_v2(m, obj2, f2)
 check("10c. descomponer_v2 registra el DAG firmado",
       r["tareas"] == ["t0", "t1"] and r["merge_id"] == "merge")
 check("10d. t1 depende de t0 (DAG del objetivo, no del LLM)",
-      (T._leer(m, "t1") or {}).get("depends_on") == ["t0"])
+      (T._read_task(m, "t1") or {}).get("depends_on") == ["t0"])
 
 # editar el DAG (quitar la dependencia) invalida la firma
 sub_edit = [{"id": "t0", "depends_on": []}, {"id": "t1", "depends_on": []}]

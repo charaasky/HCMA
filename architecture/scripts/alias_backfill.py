@@ -17,7 +17,7 @@ Legacy forms detected (inconsistent direction):
 import json
 import re
 
-from sqlite_memory import _norm_slug, _es_centinela  # noqa: E402
+from sqlite_memory import _norm_slug, _is_sentinel  # noqa: E402
 
 # Form 1 (bare S): "apodo de [mi] E" -> E
 _RE_APODO_DE = re.compile(
@@ -170,7 +170,7 @@ def retirar_legacy(m, surfaces, dry_run=False):
             if dry_run:
                 afectados.append({"key": k, "retirados": 0})
                 continue
-            n = m.retirar(k, reason=f"superseded por alias:{s}", author="migracion:alias_v2")
+            n = m.retract(k, reason=f"superseded por alias:{s}", author="migracion:alias_v2")
             afectados.append({"key": k, "retirados": n})
     return afectados
 
@@ -187,7 +187,7 @@ def detect_alias_by_name(m):
         v = _value(r["value"]).strip()
         s = _norm_slug(v)
         # P1.4: sentinels ('desconocido', 'no sé', ...) are NOT names nor alias surfaces.
-        if e and s and v.isalpha() and not _es_centinela(v):
+        if e and s and v.isalpha() and not _is_sentinel(v):
             out.append({"surface": s, "target": e, "origen": r["key"]})
     return out
 

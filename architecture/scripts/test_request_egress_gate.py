@@ -83,7 +83,7 @@ def test_authorization_passes_gate():
     GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce)
     # ahora pedir_egreso debe PASAR el gate y reenviar (proxy no corre => inalcanzable)
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})
-    paso_gate = ("requiere autorización" not in r.get("detalle", ""))
+    paso_gate = ("requires current human authorization" not in r.get("detalle", ""))
     check("con autorización SÍ pasa el gate (no bloquea por falta de permiso)", paso_gate,
           r.get("detalle", "")[:60])
 
@@ -96,7 +96,7 @@ def test_authorization_consumida_no_reusable():
     GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce)
     r1 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # consume
     r2 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # segundo uso => replay
-    replay_blocked = ("ya fue consumida" in r2.get("detalle", "")) or r2.get("bloqueado") is True
+    replay_blocked = ("already consumed" in r2.get("detalle", "")) or r2.get("bloqueado") is True
     check("autorización de un solo uso: segundo pedido es replay", replay_blocked,
           r2.get("detalle", "")[:60])
 

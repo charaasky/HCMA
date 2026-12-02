@@ -148,7 +148,7 @@ def test_complete_signed_flow_executes():
     f2, t2 = _signature_revocation(m, "color", "usuario2", priv2)
     r2 = m.vote_revocation("color", author="usuario2", signature_hex=f2, ts_exp=t2)
     assert r2["ejecutada"] is True and r2["n_votos"] == 2, r2
-    assert m.esta_revocada("color")
+    assert m.is_revoked("color")
     assert m.current("color") is None
     m.close()
     print("  ✔ flujo firmado completo (quorum=2) ejecuta tombstone")

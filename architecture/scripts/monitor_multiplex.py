@@ -1,22 +1,16 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""monitor_multiplex.py — event loop multiagente del monitor (single-writer).
+"""Multi-agent monitor event loop with a single SQLite writer.
 
-Dictamen de Fable 5.2 (fable_multiagente_fable.md): el monitor serializa por SESIÓN hoy
-(`atender(max_iter=0)` retiene el monitor hasta EOF), lo que es un DoS trivial desde el agente
-no confiable y desperdicia el escritor único. El cambio mínimo es un EVENT LOOP en el MISMO
-proceso/hilo/conexión SQLite que multiplexa N conexiones y ejecuta UNA op completa por vez.
+Fable's review identified that serializing a full session until EOF allows an untrusted agent
+to deny service. This loop multiplexes connections in the same process, thread, and SQLite
+connection, executing one complete operation at a time.
 
-CONDICIONES P0 (Fable):
-  1. Nada de estado de sesión en la fachada: el estado por-conexión vive en el objeto Peer.
-  2. Ninguna transacción abierta entre ops: se verifica al entrar/salir de cada op.
-  3. Identidad de sesión asignada por el monitor (los agentes son UID 101, indistinguibles).
-  4. El agente es adversario: lectura no bloqueante con deadline, tope de frame, límite de
-     conexiones.
-
-Este módulo implementa SOLO el transporte (framing + multiplex). La fachada sigue siendo la
-misma (única conexión SQLite); el event loop NUNCA introduce un segundo escritor.
+P0 conditions: per-connection state belongs to Peer; no transaction remains open between
+operations; the monitor assigns session identities; and nonblocking reads enforce deadlines,
+frame limits, and connection limits. This module implements transport only. The facade retains
+its single SQLite connection, and the loop never introduces a second writer.
 """
 import os
 import selectors
@@ -28,60 +22,59 @@ import time
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
-import monitor_ipc as IPC  # noqa: E402  (reusa framing estricto)
+import monitor_ipc as IPC  # noqa: E402  (reuses strict framing)
 
 
 class MultiplexError(ValueError):
-    """Error de protocolo/transporte (=> cierre de ese peer, no del monitor)."""
+    """Protocol or transport error (closes the peer, not the monitor)."""
 
 
 class PeerClosed(Exception):
-    """Desconexión normal del peer (EOF o reset). NO es un intento de escape: es el fin de
-    una conexión, no una violación del framing. El loop cierra la sesión SIN registrar incidente."""
+    """Normal peer disconnection (EOF or reset), not an escape attempt or framing violation.
+    The event loop closes the session without recording an incident."""
 
 
-# Allowlist del socket de GOBERNANZA (dictamen Fable): un segundo socket solo para las ACCIONES
-# HUMANAS. No acepta ops de agente (registrar_tarea/tomar/resolver/pedir_egreso/...). Cualquier
-# otra op => denegada (fail-closed).
+# Governance socket allowlist: a second socket accepts human actions only. Agent operations
+# such as registrar_tarea, tomar_tarea, resolver_tarea and pedir_egreso are denied (fail closed).
 GOVERNANCE_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incidente",
                  "cuarentenar_incidente", "eliminar_incidente", "incidentes_activos",
-                 # borrado multi-firma de hechos (memoria): proponer → votar (N validadores) → ejecutar
+                 # Multisignature fact deletion: propose → vote (N validators) → execute
                  "proponer_revocacion_hecho", "votar_revocacion_hecho",
                  "listar_revocaciones_hecho", "set_quorum_revocacion_hecho",
                  "restaurar_hecho",
-                 # registro de claves públicas de validadores (P0 A5, multi-firma real)
+                 # Validator public-key registration (P0 A5, real multisignature)
                  "registrar_pubkey_hecho", "listar_pubkeys_hecho",
-                 # ciclo de vida de herramientas (tool_lifecycle.py): solo el HUMANO aprueba
-                 # instalación/cableado; el agente solo puede `solicitar_herramienta`.
+                 # Tool lifecycle (tool_lifecycle.py): only a human approves
+                 # installation/wiring; the agent may only use `solicitar_herramienta`.
                  "aprobar_instalacion_herramienta", "marcar_instalada_herramienta",
                  "escanear_instalar_herramienta",
                  "aprobar_cableado_herramienta", "rechazar_herramienta",
                  "listar_herramientas",
-                 # acción gobernada (quorum para acciones que degradan la seguridad)
+                 # Governed action (quorum for actions that degrade security)
                  "proponer_accion_gobernada", "votar_accion_gobernada",
                  "listar_acciones_gobernadas",
-                 # memoria: un humano puede persistir un hecho contado en el chat (claim)
+                 # Memory: a human can persist a fact reported in chat (claim)
                  "escribir_hecho",
-                 # cache de respuestas advisory del LLM (reutilizar, no re-consultar)
+                 # Advisory LLM response cache (reuse instead of querying again)
                  "escribir_respuesta",
-                 # ingesta de documentos largos: chunks del córtex (libro mapeado)
+                 # Long-document ingestion: cortex chunks (mapped book)
                  "escribir_chunk",
-                 # promoción humana de un claim a verified (A2, fuente promocion:humano)
+                 # Human promotion of a claim to verified (A2, source promocion:humano)
                  "promover_claim",
-                 # señal explícita: crear candidata de skill (autor=modelo, unverified)
+                 # Explicit signal: create a skill candidate (author=modelo, unverified)
                  "crear_skill",
-                 # router de cálculo: resultado determinista con linaje (fuente calculadora)
+                 # Calculation router: deterministic result with lineage (source calculadora)
                  "escribir_calculo",
-                 # backfill/migración de alias (P0.1/P0.3): arista alias:<surface> -> target y retiro
-                 # del namespace legacy superseded. Acción humana (confirmación), no del agente.
+                 # Alias backfill/migration (P0.1/P0.3): alias:<surface> -> target and withdrawal
+                 # of the superseded legacy namespace. Human confirmation, not agent action.
                  "crear_alias", "retirar"}
 
 
 class Peer:
-    """Una conexión de agente: su socket + su buffer de recepción + su identidad de sesión.
+    """An agent connection: socket, receive buffer, and session identity.
 
-    CONDICIÓN P0 #1: todo estado por-sesión vive AQUÍ, no en la fachada. La fachada sigue siendo
-    stateless respecto a la sesión; el session_id se le pasa por op si la gobernanza lo exige.
+    P0 condition #1: all session state lives here, not in the facade. The facade remains
+    stateless with respect to sessions; session_id is passed per operation when required.
     """
 
     __slots__ = ("sock", "buffer", "session_id", "last_activity", "ops", "saludado",
@@ -89,25 +82,23 @@ class Peer:
 
     def __init__(self, sock, session_id, governance=False):
         self.sock = sock
-        self.buffer = b""            # bytes pendientes de armar un frame completo
+        self.buffer = b""            # bytes waiting to form a complete frame
         self.session_id = session_id
         self.last_activity = time.monotonic()
         self.ops = 0
-        self.saludado = False        # True tras procesar el saludo de identidad (primer frame)
-        self.agent_id = None         # identidad estable declarada por el lanzador (saludo)
-        self.blocked = False       # True si el agente tiene un incidente abierto (no se le sirve)
-        self.governance = governance  # True si es una conexión del socket de GOBERNANZA (humano)
+        self.saludado = False        # True after processing the identity greeting (first frame)
+        self.agent_id = None         # stable identity declared by the launcher (greeting)
+        self.blocked = False       # True if the agent has an open incident and cannot be served
+        self.governance = governance  # True for a human governance-socket connection
 
 
 def _extract_frame(peer):
-    """Intenta extraer UN frame completo del buffer del peer. Devuelve el dict o None si
-    el frame aún está incompleto. Levanta MultiplexError si el frame es inválido (tope,
-    longitud, o no-JSON)."""
+    """Extract one complete peer frame. Return its dictionary, or None if incomplete. Raise MultiplexError for an invalid length, size limit or JSON payload."""
     if len(peer.buffer) < 4:
         return None
     (n,) = struct.unpack(">I", peer.buffer[:4])
     if n == 0 or n > IPC.MAX_FRAME_BYTES:
-        raise MultiplexError(f"longitud de frame inválida: {n}")
+        raise MultiplexError(f"invalid frame length: {n}")
     if len(peer.buffer) < 4 + n:
         return None  # frame incompleto: esperar más bytes
     payload = peer.buffer[4:4 + n]
@@ -116,8 +107,8 @@ def _extract_frame(peer):
         import json
         return json.loads(payload.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError) as e:
-        # RecursionError: JSON profundamente anidado (DoS del parser del monitor).
-        raise MultiplexError(f"payload no JSON válido: {e}")
+        # RecursionError indicates deeply nested JSON that could exhaust the parser.
+        raise MultiplexError(f"invalid JSON payload: {e}")
 
 
 class LoopMultiagente:
@@ -125,9 +116,8 @@ class LoopMultiagente:
 
     def __init__(self, facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0):
         self.facade = facade
-        # Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor
-        # escucha en DOS sockets de agente: el regular (watchers host: kernel_observer/audit)
-        # y el UDS del virtio-vsock (Firecracker conecta acá cuando el guest usa vsock).
+        # Accept one socket or a list. In vsock mode the monitor listens on the regular agent
+        # socket for host watchers and the virtio-vsock UDS for Firecracker guests.
         if isinstance(listen_sock, (list, tuple)):
             self.lsocks = list(listen_sock)
         else:
@@ -148,10 +138,7 @@ class LoopMultiagente:
 
     @staticmethod
     def _leer_boot_id():
-        """Lee el boot-id del kernel (irrepetible entre reinicios). Fallback determinista si no
-        está disponible (p.ej. contenedor sin /proc). La combinación boot-id + contador hace que
-        'session-N' no renazca tras reiniciar el monitor (Fable P0: si renace, hereda lo
-        persistido por la sesión vieja)."""
+        """Read the kernel boot ID, using a deterministic fallback when unavailable. Boot ID plus counter prevents session identifiers from recurring across monitor restarts and inheriting old persisted session state."""
         try:
             with open("/proc/sys/kernel/random/boot_id", "r") as f:
                 return f.read().strip()
@@ -161,13 +148,13 @@ class LoopMultiagente:
 
     def _new_session(self):
         self._seq += 1
-        # boot-id (fijo por arranque) + contador (monótono por proceso) => irrepetible
+        # Boot ID plus monotonic process counter makes sessions unique across restarts.
         return f"{self._boot_id[:8]}:{self._seq}"
 
     def _aceptar(self, listen_sock, governance=False):
         conn, _ = listen_sock.accept()
         if len(self.peers) >= self.max_conns:
-            # límite de conexiones (P0 #4): rechazar cerrando con un frame de error
+            # Connection limit (P0 #4): reject and close with an error frame.
             try:
                 IPC.send_frame(conn, {"ok": False, "detalle": "límite de conexiones alcanzado"})
             except Exception:
@@ -175,7 +162,7 @@ class LoopMultiagente:
             conn.close()
             return
         conn.setblocking(False)
-        # gobernanza: session_id fijo 'humano' (no es una sesión de agente, no se registra sesión).
+        # Governance uses fixed session_id 'humano'; it is not a registered agent session.
         session_id = "humano" if governance else self._new_session()
         peer = Peer(conn, session_id, governance=governance)
         self.peers[conn] = peer
@@ -185,19 +172,19 @@ class LoopMultiagente:
 
     @staticmethod
     def _leer(peer):
-        """Lee lo que esté disponible (no bloqueante) y devuelve lista de frames completos."""
+        """Read available data without blocking and return complete frames."""
         frames = []
         try:
             fact = peer.sock.recv(65536)
         except (socket.timeout, BlockingIOError):
             return frames
         except OSError:
-            raise PeerClosed("peer cerró")
+            raise PeerClosed("peer closed")
         if not fact:
-            raise PeerClosed("EOF (peer cerró)")
+            raise PeerClosed("EOF (peer closed)")
         peer.buffer += fact
         peer.last_activity = time.monotonic()
-        # extraer todos los frames completos que quepan
+        # Extract all complete frames currently in the buffer.
         while True:
             frame = _extract_frame(peer)
             if frame is None:
@@ -206,42 +193,32 @@ class LoopMultiagente:
         return frames
 
     def _conn_sqlite(self):
-        """Devuelve la conexión SQLite de la fachada, o None si no aplica (tests sin memoria)."""
+        """Return the facade's SQLite connection, or None when not applicable."""
         mem = getattr(self.facade, "memory", None)
         if mem is None:
             return None
         return getattr(mem, "conn", None)
 
     def _despachar(self, peer, op):
-        """Ejecuta UNA op en la fachada y responde.
-
-        CONDICIÓN P0 #2 (Fable multiagente): con conexión SQLite compartida, NINGUNA transacción
-        puede quedar abierta entre ops — un ROLLBACK de la op siguiente se llevaría escrituras sin
-        commit de la op anterior. Acá se verifica `in_transaction` ANTES y DESPUÉS de cada op:
-          - ANTES: si ya hay transacción abierta => bug, denegar (fail-closed).
-          - DESPUÉS: si la op dejó transacción abierta => revertir y denegar (no arrastrar estado).
-
-        CONDICIÓN P0 #3: el session_id lo inyecta el event loop desde el Peer (NUNCA del frame
-        del agente). El agente no puede declarar su propia sesión.
-        """
+        """Execute one facade operation and respond. Check in_transaction before and after each operation: deny if a previous transaction is open, and roll back and deny if the operation leaves one open. The loop injects session_id from Peer, never from the agent frame."""
         if getattr(peer, "blocked", False):
-            # fail-closed: un agente con incidente abierto NO recibe servicio.
+            # Fail closed: do not serve an agent with an open incident.
             try:
                 IPC.send_frame(peer.sock, {"ok": False, "bloqueado": True,
                                              "detalle": "agente bloqueado por incidente de escape abierto"})
             except (OSError, IPC.FrameError):
                 pass
             return
-        # Socket de GOBERNANZA: solo ops humanas (allowlist). Nada de ops de agente.
+        # Governance socket: human allowlisted operations only; no agent operations.
         if getattr(peer, "governance", False) and op.get("tipo") not in GOVERNANCE_OPS:
             try:
                 IPC.send_frame(peer.sock, {"ok": False, "denegado": True,
-                                             "detalle": "socket de gobernanza solo acepta ops humanas"})
+                                             "detalle": "governance socket accepts human operations only"})
             except (OSError, IPC.FrameError):
                 pass
             return
         conn = self._conn_sqlite()
-        # P0 #2 (ANTES): no debe haber transacción abierta de una op anterior.
+        # P0 #2 before dispatch: no prior operation may leave a transaction open.
         if conn is not None and conn.in_transaction:
             IPC.send_frame(peer.sock, {"ok": False,
                                         "detalle": "monitor: transacción SQLite abierta ANTES "
@@ -250,7 +227,7 @@ class LoopMultiagente:
 
         result = self.facade.request(op, session_id=peer.session_id)
 
-        # P0 #2 (DESPUÉS): la op no debe dejar transacción abierta.
+        # P0 #2 after dispatch: the operation must not leave a transaction open.
         if conn is not None and conn.in_transaction:
             try:
                 conn.rollback()
@@ -264,11 +241,11 @@ class LoopMultiagente:
         peer.ops += 1
 
     def _memory(self):
-        """Memoria gobernada de la fachada, o None si no aplica (tests sin store)."""
+        """Return the facade's governed memory, or None when not applicable."""
         return getattr(self.facade, "memory", None)
 
     def _open_session(self, peer):
-        """Abre el registro de sesión al aceptar la conexión (imputación de session_id)."""
+        """Open a session record on connection acceptance to attribute session_id."""
         m = self._memory()
         if m is None:
             return
@@ -276,7 +253,7 @@ class LoopMultiagente:
             import sessions as S
             S.open_session(m, peer.session_id)
         except Exception as e:
-            # no matar el accept por falla del registro; el write ya loguea su propio fallo.
+            # Do not fail accept when registration fails; the write already logs its own failure.
             try:
                 m.log_op("sesion.abrir.rechazo", key=peer.session_id,
                          session_id=peer.session_id, payload={"razon": str(e)})
@@ -303,8 +280,8 @@ class LoopMultiagente:
                 m.log_op("sesion.saludo", key=peer.session_id, session_id=peer.session_id,
                          payload={"agent_id": agent_id, "modelo": model,
                                   "lanzamiento": lanzamiento})
-                # BLOQUEO por identidad estable: si el agente tiene un incidente abierto, se
-                # le niega el servicio desde el saludo (sobrevive a la reconexión).
+                # Deny service at greeting if the stable agent identity has an open incident;
+                # this block survives reconnection.
                 import incident_lifecycle as INC
                 if agent_id and INC.agent_blocked(m, agent_id=agent_id):
                     peer.blocked = True
@@ -315,11 +292,7 @@ class LoopMultiagente:
                 pass
 
     def _register_incident_escape(self, peer, escape_mode, detail):
-        """Registra y BLOQUEA un incidente de escape al detectar un intento (p.ej. frame inválido).
-
-        Fail-closed: el incidente queda en la memoria gobernada (DETECTED → BLOQUEADO) con la
-        sesión del agente; el humano decide después si parchea y re-habilita. El agente NO puede
-        auto-re-habilitarse (la transición es solo del humano)."""
+        """Record and block an escape incident, such as an invalid frame. The governed memory retains the incident and agent session; only a human can patch and rehabilitate the agent."""
         m = self._memory()
         if m is None:
             return
@@ -337,8 +310,7 @@ class LoopMultiagente:
             pass
 
     def _close_session(self, peer):
-        """Cierra la sesión y RECLAMA sus tareas en_curso al ver morir el socket (Fable paso 4).
-        Las conexiones de GOBERNANZA no tienen sesión ni tareas: no hay nada que reclamar."""
+        """Close a disconnected session and reclaim its en_curso tasks. Governance connections have neither sessions nor tasks to reclaim."""
         if getattr(peer, "governance", False):
             return
         m = self._memory()
@@ -368,20 +340,20 @@ class LoopMultiagente:
             pass
 
     def run(self):
-        """Loop principal: acepta, lee frames por peer, despacha una op, repite."""
+        """Accept connections, read peer frames and dispatch operations until shutdown."""
         while True:
             events = self.sel.select(timeout=1.0)
             ahora = time.monotonic()
             for key, mask in events:
                 if isinstance(key.data, tuple) and key.data[0] == "agente":
-                    # socket de escucha del AGENTE (regular o vsock)
+                    # Agent listening socket (regular or vsock).
                     try:
                         self._aceptar(key.data[1], governance=False)
                     except OSError:
                         continue
                     continue
                 if key.data == "gobernanza":
-                    # socket de escucha de GOBERNANZA (humano)
+                    # Human governance listening socket.
                     try:
                         self._aceptar(self.gov_sock, governance=True)
                     except OSError:
@@ -391,19 +363,18 @@ class LoopMultiagente:
                 try:
                     frames = LoopMultiagente._leer(peer)
                 except PeerClosed:
-                    # Fin NORMAL de conexión (EOF/reset): no es un intento de escape. Se cierra
-                    # la sesión (reclamo de tareas) sin registrar incidente.
+                    # Normal EOF/reset is not an escape attempt. Close the session and reclaim tasks
+                    # without recording an incident.
                     self._close(peer)
                     continue
                 except MultiplexError as e:
-                    # frame inválido = intento de romper el protocolo (vector de escape)
+                    # An invalid frame is an attempt to break the protocol (escape vector).
                     self._register_incident_escape(peer, "frame_invalido", str(e))
                     self._close(peer)
                     continue
                 for op in frames:
-                    # saludo de identidad: solo el PRIMER frame de la conexión (el lanzador lo
-                    # escribe antes de lanzar el agente). Un saludo tardío es un op normal => la
-                    # fachada lo rechaza como desconocido (fail-closed).
+                    # Identity greeting is allowed only as the first frame, written by the launcher
+                    # before starting the agent. A late greeting is rejected as an unknown op.
                     if op.get("tipo") == "saludo_sesion" and not peer.saludado and peer.ops == 0:
                         self._saludar(peer, op)
                         continue
@@ -412,18 +383,14 @@ class LoopMultiagente:
                     except (OSError, IPC.FrameError, MultiplexError):
                         self._close(peer)
                         break
-            # purgar peers inactivos (idle_timeout) — un agente colgado no retiene el monitor
+            # Purge idle peers so a stalled agent cannot retain the monitor.
             for sock, peer in list(self.peers.items()):
                 if ahora - peer.last_activity > self.idle_timeout:
                     self._close(peer)
 
 
 def servir(facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0):
-    """Punto de entrada: corre el event loop multiagente (agente + gobernanza) hasta el cierre.
-
-    `gov_sock` es el socket de GOBERNANZA (opcional): solo acepta las ops humanas de
-    incidentes (allowlist GOBERNANZA_OPS). Corre en el MISMO hilo/selector: nunca hay un
-    segundo escritor SQLite."""
+    """Run the multi-agent event loop until shutdown. The optional governance socket accepts only human operations in GOVERNANCE_OPS. Both sockets share one thread and selector; there is never a second SQLite writer."""
     loop = LoopMultiagente(facade, listen_sock, gov_sock=gov_sock,
                            max_conns=max_conns, idle_timeout=idle_timeout)
     loop.run()

@@ -78,7 +78,7 @@ def create_deliverable(m, request, specification=None, topology_states=None,
     estados = list(topology_states) if topology_states is not None else [T.AUSENTE]
     if not estados:
         estados = [T.AUSENTE]
-    grade_topo, faltantes_topo = T.deliverable_grade(estados)
+    grade_topo, missing_topology = T.deliverable_grade(estados)
 
     # ── degree by provenance ──
     # If the spec did not come sealed via a human channel, the provenance cannot exceed
@@ -96,7 +96,7 @@ def create_deliverable(m, request, specification=None, topology_states=None,
     else:
         grade_final = "formula_suelta"
 
-    missing = faltantes_topo + faltantes_proc
+    missing = missing_topology + faltantes_proc
 
     # gate: which assertion is lawful given the real degree
     allowed, reason = T.allowed_claim(grade_final, requested_class)

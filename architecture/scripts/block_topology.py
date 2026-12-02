@@ -175,12 +175,12 @@ def status_topology_blocks(graph, signed=False):
 def grade_from_blocks(graph, signed=False):
     """Deliverable grade of the block graph (delegates to topologia.deliverable_grade)."""
     state, defects = status_topology_blocks(graph, signed=signed)
-    grade, faltantes_topo = T.deliverable_grade([state])
+    grade, missing_topology = T.deliverable_grade([state])
     if defects:
-        faltantes_topo = defects + faltantes_topo
+        missing_topology = defects + missing_topology
     if state == T.ASUMIDA:
-        faltantes_topo = ["topología de bloques propuesta por el modelo, sin ratificación humana"] + defects
-    return grade, faltantes_topo
+        missing_topology = ["topología de bloques propuesta por el modelo, sin ratificación humana"] + defects
+    return grade, missing_topology
 
 
 if __name__ == "__main__":

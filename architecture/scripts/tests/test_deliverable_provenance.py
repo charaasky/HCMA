@@ -85,7 +85,7 @@ print("\n[2] canal llm_runtime: techo UNVERIFIED")
 m2 = mem()
 s_llm = P.sellar_spec_llm(m2, "pedido", SPEC)
 P.register_spec_sellada(m2, "dominio_ejemplo", s_llm)
-# el did real lo deriva inscribir_candidata del nombre normalizado: 'dominio_ejemplo'
+# el did real lo deriva register_candidate del nombre normalizado: 'dominio_ejemplo'
 check("2a. no hay spec canónica", m2.current("skill:dominio_ejemplo:spec") is None)
 check("2b. candidata unverified", m2.current("dominio:dominio_ejemplo:candidata") is None)
 check("2c. canal = llm_runtime", s_llm.channel == "llm_runtime")

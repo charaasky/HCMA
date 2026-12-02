@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_action_governance.py — test de falsación de las primitivas necesidad/autorización (P0 Fable).
+"""Falsification tests for the need/authorization primitives (Fable P0).
 
-Principio: ningún conector con efectos corre sin autorización humana vigente y de UN SOLO USO. La
-autorización se firma con Ed25519 (asimetría): el RUNTIME solo tiene la clave PÚBLICA y por lo
-tanto NO PUEDE firmar. Solo el humano (CLI separado, con la privada) puede emitir permisos.
+No effectful connector runs without current, SINGLE-USE human authorization. Authorization is
+signed using Ed25519: the runtime holds only the PUBLIC key and therefore CANNOT sign. Only the
+human, through a separate CLI with the private key, can issue permissions.
 
-Además añadimos NONCE anti-replay (P0 Fable): el nonce es la unidad de gasto real, consumido en
-una tabla UNIQUE monotónica fuera del estado versionable, de modo que restaurar un backup o
-re-insertar el hecho con usada=0 NO vuelve a habilitar la acción.
+The anti-replay NONCE is the actual unit of consumption, recorded in a monotonic UNIQUE table
+outside versioned state. Restoring a backup or reinserting a fact with usada=0 does NOT re-enable
+the action.
 
-QUÉ LO FALSARÍA:
-  - Si una acción de riesgo>=1 se ejecutara sin autorización (default-deny violado).
-  - Si una autorización se pudiera reusar (no un solo uso).
-  - Si 'canal=modelo' pudiera emitir una autorización (lavado de autoridad).
-  - Si una firma FORJADA (sin la privada) pudiera emitir una autorización.
-  - Si el RUNTIME (solo con la pública) pudiera FIRMAR (la propiedad asimétrica clave).
-  - Si una firma de OTRO dominio/payload valiera para esta acción (separación de dominio).
-  - Si un NONCE ya consumido (por re-inserción/restore) se pudiera re-usar.
+FALSIFICATION CONDITIONS:
+  - A risk >= 1 action runs without authorization (default-deny violated).
+  - An authorization can be reused.
+  - 'canal=modelo' can issue authorization (authority laundering).
+  - A FORGED signature can issue authorization without the private key.
+  - The runtime can SIGN using only the public key (violating the asymmetric property).
+  - A signature for a DIFFERENT domain or payload is accepted (domain separation).
+  - A consumed NONCE can be reused after reinsertion or restore.
 """
 import os
 import sys
@@ -35,12 +35,12 @@ import connectors as CNX  # noqa: E402
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 from cryptography.hazmat.primitives import serialization as _ser  # noqa: E402
 
-# par efímero de TEST: lo firma un "CLI humano" simulado con la privada; el runtime solo ve la
-# pública vía env. En producción la privada está FUERA del proceso (archivo del humano).
+# Ephemeral TEST key pair: a simulated human CLI signs with the private key; the runtime sees
+# only the public key through the environment. In production the private key is outside the process.
 PRIV_PEM, PUB_HEX = FA.generate_key_pair()
 os.environ["HCMA_HUMANO_ED25519_PUB"] = PUB_HEX
-# el pin de confianza debe apuntar a la pública efímera (sino la verificación rechaza el ancla
-# root-owned de producción /etc/hcma/publica.pin). El pin es sha256 de los BYTES de la pública.
+# The trust pin must point to the ephemeral public key, or verification rejects the production
+# root-owned anchor /etc/hcma/publica.pin. The pin is the SHA-256 of the public key bytes.
 import hashlib as _hl
 os.environ["HCMA_PUBLICA_PIN"] = _hl.sha256(bytes.fromhex(PUB_HEX)).hexdigest()
 
@@ -64,8 +64,10 @@ def mem():
 
 
 def sign_como_human(need_key, tool_id, artifacto, ttl_seg=3600, nonce=None):
-    """Simula el CLI del humano: firma con la PRIVADA (que el runtime no tiene). Devuelve
-    (firma_hex, exp_absoluta, nonce). Genera un nonce único si no se pasa."""
+    """Simulate the human CLI signing with its PRIVATE key, unavailable to the runtime.
+
+    Return (signature_hex, absolute_expiry, nonce); generate a unique nonce when omitted.
+    """
     import time
     import uuid
     if nonce is None:
@@ -134,7 +136,7 @@ kr, _ = GA.declare_need(m_rest, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE
 fir_r, exp_r, nonce_r = sign_como_human(kr, "openfoam", ART, ttl_seg=3600)
 GA.autorizar(m_rest, kr, "openfoam", ART, fir_r, nonce=nonce_r)
 # consumimos el nonce una vez (trackeado globalmente en la tabla nonces_consumidos)
-check("2d1. nonce consumido queda registrado", m_rest.consumir_nonce(nonce_r, "openfoam",
+check("2d1. nonce consumido queda registrado", m_rest.consume_nonce(nonce_r, "openfoam",
       GA.compute_action_hash("openfoam", ART)) is True)
 # re-escribimos el hecho con usada=0 (como si restauráramos un backup) — mismo nonce
 m_rest.write("autorizacion:reinsertada", {
@@ -153,7 +155,7 @@ ka, _ = GA.declare_need(m_atom, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE
 fa, _ea, na = sign_como_human(ka, "openfoam", ART, ttl_seg=3600)
 ak_atom, _ = GA.autorizar(m_atom, ka, "openfoam", ART, fa, nonce=na)
 # pre-quemamos el nonce (simula un replay de otra instancia)
-m_atom.consumir_nonce(na, "openfoam", GA.compute_action_hash("openfoam", ART))
+m_atom.consume_nonce(na, "openfoam", GA.compute_action_hash("openfoam", ART))
 # marcar_usada debe devolver False (nonce ya visto) y NO consumir el flag
 r_atom = GA.marcar_usada(m_atom, ak_atom)
 check("2e1. nonce pre-quemado => marcar_usada False (atómico)", r_atom is False, r_atom)

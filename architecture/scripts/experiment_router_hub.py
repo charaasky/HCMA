@@ -103,7 +103,7 @@ def main():
     print("    a costa de re-testear todos (coste = N).")
     print("  - Trade-off real: linaje = 0 coste inmediato pero máxima falsa-invalidación;")
     print("    CI = coste N pero 0 falsos. La decisión depende del coste relativo de")
-    print("    re-test vs. re-computar un descendiente válido descartado.")
+    print("    re-test vs. recomputing a discarded valid descendant.")
 
 
 if __name__ == "__main__":

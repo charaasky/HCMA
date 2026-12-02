@@ -1,19 +1,12 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""schematic_svg.py — renderiza un ESQUEMÁTICO ELÉCTRICO legible a SVG + PDF.
+"""Render a legible electrical schematic to SVG and PDF.
 
-Rediseñado para legibilidad: SÍMBOLOS ELÉCTRICOS ESTÁNDAR y CORRECTOS por tipo de bloque
-(fuente de tensión = círculo con +/-, resistor = zigzag, capacitor = barras, carga = resistencia),
-letras GRANDES (font 12-14), espaciado holgado, y nombres de pin que NO se superponen con el
-cuerpo del componente.
-
-Entrada: netlist = {
-    "componentes": [{"ref": str, "nombre": str, "pines": [{"num": int, "nombre": str}]}],
-    "conexiones": [{"de": {"ref": str, "pin": int}, "a": {"ref": str, "pin": int}}],
-}
-
-El SVG se convierte a PDF con google-chrome (headless --print-to-pdf).
+Use standard symbols for each block type, readable typography, generous spacing, and pin labels
+that do not overlap component bodies. The netlist has `componentes` with refs, names and pins,
+and `conexiones` with source and destination ref/pin pairs. Convert SVG to PDF with headless
+Chrome's print-to-PDF mode.
 """
 import os
 import sys
@@ -24,16 +17,16 @@ if DEP not in sys.path and os.path.isdir(DEP):
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 
 
-# ── dimensiones del lienzo (generosas para legibilidad) ─────────────────────
-COMPONENT_WIDTH = 460.0       # separación horizontal entre columnas (suficiente para pin names largos)
-HIGH_ROW = 340.0        # separación vertical entre filas (evita solapamiento etiqueta/pin)
-MARGEN = 80.0
-SYMBOL_WIDTH = 120.0       # ancho del cuerpo del símbolo
-HIGH_SIMB = 90.0         # alto del cuerpo del símbolo (para IC)
+# ── Canvas dimensions (generous for readability) ─────────────────────────
+COMPONENT_WIDTH = 460.0       # column spacing sufficient for long pin names
+HIGH_ROW = 340.0        # row spacing prevents label/pin overlap
+MARGIN = 80.0
+SYMBOL_WIDTH = 120.0       # symbol body width
+SYMBOL_HEIGHT = 90.0         # symbol body height for ICs
 
 
-def _pines_list(c):
-    """Normaliza `pines` a lista de dict {num, nombre}."""
+def _pin_list(c):
+    """Normalize pines to a list of dictionaries with num and nombre."""
     raw = c.get("pines") or []
     out = []
     for p in raw:
@@ -44,19 +37,13 @@ def _pines_list(c):
     return out
 
 
-def _type_simbolo(ref, name, kind):
-    """Clasifica el tipo de símbolo eléctrico a dibujar.
-
-    Orden de prioridad: el `tipo` del bloque (del grafo) es más fiable que el ref/nombre.
-    Devuelve uno de: fuente_tension, fuente_corriente, resistor, capacitor, inductancia,
-    tierra. Devuelve None si NO reconoce el símbolo (=> defecto declarado, NO se dibuja
-    un fallback que mienta sobre el componente).
-    """
+def _symbol_type(ref, name, kind):
+    """Classify an electrical symbol, preferring the graph block type over reference and name. Return a supported type or None for an unrecognized symbol; never silently draw a misleading fallback."""
     t = (kind or "").lower()
     n = (name or "").lower()
     r = (ref or "").upper()
 
-    # tipos del grafo (fuente_tension, resistor, carga_resistiva, ...)
+    # Graph types (fuente_tension, resistor, carga_resistiva, etc.).
     if "fuente" in t and "tension" in t:
         return "fuente_tension"
     if "fuente" in t and "corriente" in t:
@@ -80,7 +67,7 @@ def _type_simbolo(ref, name, kind):
     if r.startswith("V") or "fuente" in n or "bateria" in n or "battery" in n:
         return "fuente_tension"
 
-    # NO reconocido: None => defecto declarado (nunca fallback silencioso)
+    # Unrecognized: return None and report a defect, never silently fall back.
     return None
 
 
@@ -90,43 +77,39 @@ def _svg_escape(s):
 
 
 def _only_number(pins):
-    """Devuelve el nº de 'pines' (terminales) como texto, para etiquetar puertos."""
+    """Return pin numbers as text for port labels."""
     return pins
 
 
-def _dibujar_simbolo(kind, x, y, pines):
-    """Dibuja el símbolo del componente centrado en (x, y). Devuelve (elementos_svg, puntos_pin).
-
-    Los puntos_pin son las coordenadas (px, py) del extremo de cada terminal, en orden.
-    Un símbolo de 2 terminales devuelve 2 puntos (izq, der). Un IC multi-pin devuelve N puntos.
-    """
+def _draw_symbol(kind, x, y, pines):
+    """Draw a component symbol centered at (x, y) and return SVG elements and pin-end coordinates. Two-terminal symbols have left and right points; a multipin IC has N points."""
     e = []
-    # todas las conexiones terminan en terminales izquierda/derecha sobre la línea y
+    # All connections end at left/right terminals on the y line.
     n = len(pines)
     if kind in ("fuente_tension", "fuente_corriente", "capacitor", "inductancia") and n == 2:
-        # símbolos de 2 terminales horizontales
-        # cable de entrada y salida
+        # Horizontal two-terminal symbols.
+        # Input and output wires.
         e.append(f'<line x1="{x - SYMBOL_WIDTH/2 - 40}" y1="{y}" x2="{x - SYMBOL_WIDTH/2}" y2="{y}" stroke="#1f2937" stroke-width="2"/>')
         e.append(f'<line x1="{x + SYMBOL_WIDTH/2}" y1="{y}" x2="{x + SYMBOL_WIDTH/2 + 40}" y2="{y}" stroke="#1f2937" stroke-width="2"/>')
         izq_pin = (x - SYMBOL_WIDTH/2 - 40, y)
         der_pin = (x + SYMBOL_WIDTH/2 + 40, y)
     else:
-        # genérico resistor / cualquier cosa: 2 terminales
+        # Generic resistor or other component: two terminals.
         e.append(f'<line x1="{x - SYMBOL_WIDTH/2 - 40}" y1="{y}" x2="{x - SYMBOL_WIDTH/2}" y2="{y}" stroke="#1f2937" stroke-width="2"/>')
         e.append(f'<line x1="{x + SYMBOL_WIDTH/2}" y1="{y}" x2="{x + SYMBOL_WIDTH/2 + 40}" y2="{y}" stroke="#1f2937" stroke-width="2"/>')
         izq_pin = (x - SYMBOL_WIDTH/2 - 40, y)
         der_pin = (x + SYMBOL_WIDTH/2 + 40, y)
 
-    # cuerpo del símbolo
+    # Symbol body.
     if kind == "fuente_tension":
-        # círculo con + y -
+        # Circle with + and -.
         r = 40.0
         e.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="none" stroke="#1f2937" stroke-width="2.5"/>')
         e.append(f'<text x="{x}" y="{y - 8}" font-size="24" text-anchor="middle" fill="#1f2937" font-weight="bold">+</text>')
         e.append(f'<text x="{x}" y="{y + 20}" font-size="24" text-anchor="middle" fill="#1f2937" font-weight="bold">&#8722;</text>')
 
     elif kind == "resistor":
-        # zigzag horizontal grande (US IEC)
+        # Large horizontal zigzag (US IEC).
         zx = x - SYMBOL_WIDTH/2
         points = []
         for k in range(10):
@@ -136,54 +119,40 @@ def _dibujar_simbolo(kind, x, y, pines):
         e.append(f'<polyline points="{" ".join(points)}" fill="none" stroke="#1f2937" stroke-width="2.5"/>')
 
     elif kind == "capacitor":
-        # dos barras paralelas verticales
+        # Two parallel vertical bars.
         e.append(f'<line x1="{x - 10}" y1="{y - 30}" x2="{x - 10}" y2="{y + 30}" stroke="#1f2937" stroke-width="3"/>')
         e.append(f'<line x1="{x + 10}" y1="{y - 30}" x2="{x + 10}" y2="{y + 30}" stroke="#1f2937" stroke-width="3"/>')
 
     elif kind == "inductancia":
-        # arcos
+        # Arcs.
         for k in range(4):
             cx = x - SYMBOL_WIDTH/2 + (k + 0.5) * (SYMBOL_WIDTH / 4)
             e.append(f'<path d="M {cx - 20:.1f} {y} A 20 20 0 0 1 {cx + 20:.1f} {y}" fill="none" stroke="#1f2937" stroke-width="2.5"/>')
 
     else:
-        # fallback: rectángulo claro
-        e.append(f'<rect x="{x - SYMBOL_WIDTH/2}" y="{y - HIGH_SIMB/2}" width="{SYMBOL_WIDTH}" height="{HIGH_SIMB}" fill="none" stroke="#1f2937" stroke-width="2.5"/>')
+        # Fallback: clear rectangle.
+        e.append(f'<rect x="{x - SYMBOL_WIDTH/2}" y="{y - SYMBOL_HEIGHT/2}" width="{SYMBOL_WIDTH}" height="{SYMBOL_HEIGHT}" fill="none" stroke="#1f2937" stroke-width="2.5"/>')
 
     return e, [izq_pin, der_pin]
 
 
 def calculate_layout(netlist):
-    """Calcula el layout del esquemático (posiciones, pin_pos, elementos con bbox).
-
-    Devuelve dict con:
-      - pos: {ref: (x, y)} centro de cada componente.
-      - pin_pos: {(ref, pin): (px, py)} extremo de cada terminal.
-      - textos: lista de {ref, texto, x, y, font_size, ancla, ancho_est} cada etiqueta/texto que
-        se va a dibujar, con su bounding box aproximada (ancho estimado por longitud).
-      - viewbox: (max_x, max_y) del lienzo final.
-
-    Se usa para el VERIFICADOR DE FORMA (tamaño de texto, solapamiento, desborde) de forma
-    determinista, SIN parsear el SVG ni depender del reescalado de LaTeX.
-    """
+    """Calculate deterministic schematic positions, pin endpoints, text bounding boxes and final viewbox. The shape verifier uses this same layout for text size, overlap and overflow checks without parsing the SVG or relying on LaTeX rescaling."""
     components = netlist.get("componentes") or []
     connections = netlist.get("conexiones") or []
     cols = 2
 
-    # Ancho estimado del nombre de pin MÁS largo (fuente de verdad para el espaciado).
-    # Los nombres largos desbordan si el offset/margen/separación son fijos; por eso toda la
-    # geometría horizontal (offset X, separación entre columnas y ancho del lienzo) deriva de
-    # este valor, con margen de seguridad. Sin esto, un pin name largo empuja el texto fuera
-    # del viewBox o lo solapa con el componente de la columna vecina.
+    # Derive horizontal geometry from the estimated width of the longest pin name, with a
+    # safety margin. Fixed offsets and column spacing would overflow the viewBox or overlap
+    # a neighboring component when labels are long.
     width_pin_max = 0.0
     for c in components:
-        for p in _pines_list(c):
+        for p in _pin_list(c):
             if p.get("nombre"):
                 width_pin_max = max(width_pin_max, len(p["nombre"]) * 7.0)
 
-    # Separación horizontal entre columnas: lo que ocupan dos nombres de pin enfrentados
-    # (izquierdo del comp B + derecho del comp A) más el cuerpo y un margen de holgura.
-    # Nunca baja del piso base: un netlist con pins cortos no debe apretarse.
+    # Column spacing fits two facing pin names, the component body and clearance. Never
+    # go below the base spacing even when pin names are short.
     width_col = max(COMPONENT_WIDTH, SYMBOL_WIDTH + 2 * (40.0 + 8.0 + width_pin_max) + 120.0)
 
     pos = {}
@@ -192,9 +161,9 @@ def calculate_layout(netlist):
         col = i % cols
         row = i // cols
         ref = c.get("ref", f"C{i}")
-        pines = _pines_list(c)
-        x = MARGEN + col * width_col
-        y = MARGEN + row * HIGH_ROW
+        pines = _pin_list(c)
+        x = MARGIN + col * width_col
+        y = MARGIN + row * HIGH_ROW
         pos[ref] = (x, y)
         if len(pines) == 2:
             pin_pos[(ref, pines[0]["num"])] = (x - SYMBOL_WIDTH/2 - 40, y)
@@ -203,27 +172,27 @@ def calculate_layout(netlist):
             izq = pines[:(len(pines)+1)//2]
             der = pines[(len(pines)+1)//2:]
             for j, p in enumerate(izq):
-                py = y - HIGH_SIMB/2 + (j + 1) * (HIGH_SIMB / (len(izq) + 1))
+                py = y - SYMBOL_HEIGHT/2 + (j + 1) * (SYMBOL_HEIGHT / (len(izq) + 1))
                 pin_pos[(ref, p["num"])] = (x - SYMBOL_WIDTH/2 - 40, py)
             for j, p in enumerate(der):
-                py = y - HIGH_SIMB/2 + (j + 1) * (HIGH_SIMB / (len(der) + 1))
+                py = y - SYMBOL_HEIGHT/2 + (j + 1) * (SYMBOL_HEIGHT / (len(der) + 1))
                 pin_pos[(ref, p["num"])] = (x + SYMBOL_WIDTH/2 + 40, py)
 
-    # construir la lista de textos con bounding box aproximada
+    # Build text entries with approximate bounding boxes.
     texts = []
     for c in components:
         ref = c.get("ref", "?")
-        pines = _pines_list(c)
+        pines = _pin_list(c)
         x, y = pos[ref]
-        # etiqueta del componente (centrada debajo)
+        # Component label, centered underneath.
         label = f"{ref}: {c.get('nombre', '')}"
-        # estimación de ancho: ~0.6 em por caracter + márgenes
+        # Estimate width at ~0.6 em per character plus margins.
         width_est = len(label) * 8.0  # font 14 aprox 8px/char
         texts.append({
-            "ref": ref, "texto": label, "x": x, "y": y + HIGH_SIMB/2 + 30,
+            "ref": ref, "texto": label, "x": x, "y": y + SYMBOL_HEIGHT/2 + 30,
             "font_size": 14, "ancla": "middle", "ancho_est": width_est,
         })
-        # nombres de pines
+        # Pin names.
         if len(pines) == 2:
             p_izq, p_der = pines[0], pines[1]
             px_izq, py_izq = pin_pos[(ref, p_izq["num"])]
@@ -239,15 +208,13 @@ def calculate_layout(netlist):
                                "y": py_der - 10, "font_size": 12, "ancla": "start",
                                "ancho_est": width})
 
-    # OFFSET X y viewbox: derivan del ancho de pin MÁS largo (con margen), NO de constantes
-    # fijas. El offset izquierdo debe albergar el nombre de pin más largo del lado izquierdo;
-    # el ancho del lienzo debe albergar la última columna + el nombre de pin derecho más largo.
-    OFFSET_X = MARGEN + width_pin_max + 20.0
+    # Derive the x offset and viewBox from the longest pin label, not fixed constants.
+    # Allow room on the left and beyond the last column for the longest right label.
+    OFFSET_X = MARGIN + width_pin_max + 20.0
     OFFSET_Y = 20.0
     last_x = max((p[0] for p in pos.values()), default=0.0)
-    # ancho del lienzo: el contenido se dibuja con translate(OFFSET_X, ...). El extremo derecho
-    # real = OFFSET_X + (última columna + cuerpo + pin derecho más largo). Una holgura final
-    # evita recortar el pin name de la última columna.
+    # Content is translated by OFFSET_X. The right edge includes the last column, body
+    # and longest right pin label; final clearance prevents clipping.
     max_x = OFFSET_X + last_x + SYMBOL_WIDTH/2 + 40.0 + 8.0 + width_pin_max + 60.0
     max_y = max((p[1] for p in pos.values()), default=0.0) + HIGH_ROW/2 + 140
     max_x = max(max_x, 800.0)
@@ -264,21 +231,21 @@ def calculate_layout(netlist):
     }
 
 
-def render_svg(netlist, output_svg, titulo="Esquemático"):
-    """Renderiza el netlist a SVG legible. Devuelve path o None."""
+def render_svg(netlist, output_svg, title="Schematic"):
+    """Render the netlist to a legible SVG and return its path, or None."""
     components = netlist.get("componentes") or []
     connections = netlist.get("conexiones") or []
     if not components:
         return None
 
-    # usar el MISMO layout que el verificador (calculate_layout) para no divergir
+    # Use the verifier's calculate_layout result to avoid divergence.
     layout = calculate_layout(netlist)
     pos = layout["pos"]
     pin_pos = layout["pin_pos"]
     view_w, view_h = layout["viewbox"]
     OFFSET_X, OFFSET_Y = layout["offset"]
 
-    # cables (wires): ruteo ortogonal, cable grueso y claro
+    # Wires: orthogonal routing with thick, clear lines.
     wires = []
     for cx in connections:
         a = cx.get("de"); b = cx.get("a")
@@ -290,45 +257,45 @@ def render_svg(netlist, output_svg, titulo="Esquemático"):
             continue
         x1, y1 = pa; x2, y2 = pb
         midx = (x1 + x2) / 2
-        # ruteo ortogonal con cable grueso verde
+        # Orthogonal routing with thick green wire.
         d = f'<polyline points="{x1:.1f},{y1:.1f} {midx:.1f},{y1:.1f} {midx:.1f},{y2:.1f} {x2:.1f},{y2:.1f}" fill="none" stroke="#047857" stroke-width="2"/>'
         wires.append(d)
         wires.append(f'<circle cx="{x1:.1f}" cy="{y1:.1f}" r="3" fill="#047857"/>')
         wires.append(f'<circle cx="{x2:.1f}" cy="{y2:.1f}" r="3" fill="#047857"/>')
 
-    # viewbox y offset vienen del LAYOUT calculado (consistente con el verificador)
+    # ViewBox and offset come from the layout used by the verifier.
     el = []
     el.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{view_w:.0f}" height="{view_h:.0f}" '
               f'viewBox="0 0 {view_w:.0f} {view_h:.0f}">')
     el.append(f'<rect width="100%" height="100%" fill="white"/>')
-    el.append(f'<text x="40" y="40" font-size="20" font-weight="bold" fill="#111827">{_svg_escape(titulo)}</text>')
-    # offset: todo el contenido se dibuja dentro de un <g> desplazado
+    el.append(f'<text x="40" y="40" font-size="20" font-weight="bold" fill="#111827">{_svg_escape(title)}</text>')
+    # Draw all content inside an offset <g>.
     el.append(f'<g transform="translate({OFFSET_X:.0f},{OFFSET_Y:.0f})">')
 
-    # wires primero (detrás)
+    # Wires first, behind components.
     for w in wires:
         el.append(w)
 
-    # símbolos
+    # Symbols.
     for c in components:
         ref = c.get("ref", "?")
-        pines = _pines_list(c)
-        kind = _type_simbolo(ref, c.get("nombre", ""), c.get("tipo", ""))
+        pines = _pin_list(c)
+        kind = _symbol_type(ref, c.get("nombre", ""), c.get("tipo", ""))
         x, y = pos[ref]
-        elementos, _ = _dibujar_simbolo(kind, x, y, pines)
+        elementos, _ = _draw_symbol(kind, x, y, pines)
         el.extend(elementos)
 
-        # etiqueta del componente (grande, debajo del símbolo)
+        # Component label, large and below the symbol.
         label = f"{ref}: {c.get('nombre', '')}"
-        el.append(f'<text x="{x}" y="{y + HIGH_SIMB/2 + 30}" font-size="14" text-anchor="middle" '
+        el.append(f'<text x="{x}" y="{y + SYMBOL_HEIGHT/2 + 30}" font-size="14" text-anchor="middle" '
                   f'font-weight="bold" fill="#111827">{_svg_escape(label)}</text>')
 
-        # nombres de pines (a los costados, legibles)
+        # Legible pin names beside the symbol.
         if len(pines) == 2:
             p_izq, p_der = pines[0], pines[1]
             px_izq, py_izq = pin_pos[(ref, p_izq["num"])]
             px_der, py_der = pin_pos[(ref, p_der["num"])]
-            # nombre del pin izquierdo a la izquierda
+            # Place the left pin name on the left.
             if p_izq.get("nombre"):
                 el.append(f'<text x="{px_izq - 8}" y="{py_izq - 10}" font-size="12" text-anchor="end" fill="#374151">{_svg_escape(p_izq["nombre"])}</text>')
             if p_der.get("nombre"):
@@ -350,8 +317,8 @@ def render_svg(netlist, output_svg, titulo="Esquemático"):
     return output_svg
 
 
-def svg_a_pdf(svg, pdf):
-    """Convierte SVG a PDF. Usa google-chrome (headless --print-to-pdf)."""
+def svg_to_pdf(svg, pdf):
+    """Convert SVG to PDF using headless Chrome's print-to-PDF mode."""
     import subprocess
     for print_cmd in (
         ["google-chrome", "--headless", "--disable-gpu", "--no-sandbox",
@@ -387,7 +354,7 @@ if __name__ == "__main__":
         ],
     }
     svg = os.path.join(SCRIPTS, "..", "resultados", "_test_esquematico_nuevo.svg")
-    r = render_svg(netlist, svg, "Divisor de tensión")
+    r = render_svg(netlist, svg, "Voltage divider")
     print("SVG:", r)
     pdf = os.path.join(SCRIPTS, "..", "resultados", "_test_esquematico_nuevo.pdf")
-    print("PDF:", svg_a_pdf(r, pdf) if r else None)
+    print("PDF:", svg_to_pdf(r, pdf) if r else None)

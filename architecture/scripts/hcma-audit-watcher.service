@@ -1,40 +1,37 @@
-# hcma-audit-watcher.service — watcher de la señal FUERA DE BANDA (auditd) → monitor.
+# hcma-audit-watcher.service — forward out-of-band auditd signals to the monitor.
 #
-# Hace tail de /var/log/audit/audit.log y, por cada línea nueva, la reporta al MONITOR por el
-# socket regular del agente (/run/hcma/monitor.sock) con la op `procesar_log_audit`
-# (audit_observer.py: parsea `avc: denied {..}` y `syscall .. success=no` → incidentes).
+# Tail /var/log/audit/audit.log and report each new line over the agent socket using
+# `procesar_log_audit`. audit_observer.py converts denied AVC and failed syscall events to incidents.
 #
-# Es un proceso del HOST (TCB), FUERA del sandbox: el guest NO puede manipular auditd. Si el
-# Sentry/VMM se compromete, este watcher sigue viendo las syscalls reales del proceso runsc/
-# firecracker/gofer. A diferencia del monitor (fail-closed) o del sandbox (fail-closed), este es
-# un componente de DETECCIÓN: si se cae, la contención estática sigue vigente pero se pierde
-# observabilidad, por eso Restart=on-failure (restaurar detección, no auto-revivir contención).
+# This trusted host process runs outside the sandbox, so the guest cannot alter auditd. It sees
+# actual runsc, firecracker and gofer syscalls even if Sentry or the VMM is compromised. If it
+# fails, static containment remains in place but observability is lost. Restart=on-failure
+# restores detection; it does not restart containment.
 #
-# Corre como root (igual que runsc/firecracker, los otros componentes del TCB del host): necesita
-# leer /var/log/audit/audit.log (root:adm 0640) y conectar al socket 0600 del monitor. Es un
-# proceso de args FIJOS (no parametrizable por el monitor ni por el agente).
+# It runs as root to read the audit log and connect to the monitor socket. Its arguments are
+# fixed and cannot be configured by the monitor or agent.
 
 [Unit]
-Description=HCMA auditd watcher (señal fuera de banda → monitor)
+Description=HCMA auditd watcher (out-of-band signal to monitor)
 After=hcma-monitor.service
 BindsTo=hcma-monitor.service
 
 [Service]
 Type=simple
 
-# Args FIJOS: tail del log de auditd, clasificador audit, identidad estable "host".
+# Fixed arguments: auditd log tail, audit classifier, stable "host" identity.
 ExecStart=/usr/bin/python3 __HCMA_REPO__/architecture/scripts/kernel_observer.py --log /var/log/audit/audit.log --clasificador audit --agent-id host
 
 Environment=PYTHONPATH=__HCMA_REPO__/.deps
 Environment=HCMA_MONITOR_SOCK=/run/hcma/monitor.sock
 
-# Límites de recursos (anti-DoS sobre el watcher).
+# Resource limits protect the watcher against denial of service.
 MemoryMax=64M
 TasksMax=16
 NoNewPrivileges=yes
 PrivateTmp=yes
 
-# Detección: si se cae, restaurar la observabilidad (la contención es estática y sigue vigente).
+# Restore observability if detection fails; static containment remains in place.
 Restart=on-failure
 RestartSec=5
 

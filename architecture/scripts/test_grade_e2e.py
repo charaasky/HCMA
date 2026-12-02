@@ -62,7 +62,7 @@ SPEC_WITHOUT_SOURCE = {
 
 m = _mk()
 skill_lib.register_spec(m, "doblar", SPEC_WITHOUT_SOURCE, source="ingeniero")
-v_impl, h = skill_lib.proponer_impl(m, "doblar", CODE)
+v_impl, h = skill_lib.propose_impl(m, "doblar", CODE)
 res = skill_lib.evaluate(m, "doblar", v_impl)
 g = skill_lib.skill_grade(m, "doblar", h)
 check("ok sin fuente -> grado 'conforme' (NO canonico)", g == "conforme", f"grado={g}")
@@ -76,7 +76,7 @@ spec_with_source["tests_dorados"] = [
 m2 = _mk()
 skill_lib.register_source(m2, "tabla_dup", "tabla_fabricante", "catálogo X, tabla de duplicación")
 skill_lib.register_spec(m2, "doblar", spec_with_source, source="ingeniero")
-v2, h2 = skill_lib.proponer_impl(m2, "doblar", CODE)
+v2, h2 = skill_lib.propose_impl(m2, "doblar", CODE)
 skill_lib.evaluate(m2, "doblar", v2)
 g2 = skill_lib.skill_grade(m2, "doblar", h2)
 check("ok con fuente:* -> grado 'canonico'", g2 == "canonico", f"grado={g2}")
@@ -86,9 +86,9 @@ skill_lib.register_source(m2, "tabla_dup", "tabla_fabricante", "catálogo X v2 (
 g3 = skill_lib.skill_grade(m2, "doblar", h2)
 check("colapso de fuente:* degrada ok de 'canonico' a 'conforme'", g3 != "canonico", f"grado={g3}")
 
-# ── ejecutables() particiona por grado computado ────────────────────────────
-ej = skill_lib.ejecutables(m)
-check("ejecutables() expone grado 'conforme' computado",
+# ── executable_skills() particiona por grado computado ────────────────────────────
+ej = skill_lib.executable_skills(m)
+check("executable_skills() expone grado 'conforme' computado",
       ej.get("doblar", {}).get(h, {}).get("grado") == "conforme", str(ej))
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")

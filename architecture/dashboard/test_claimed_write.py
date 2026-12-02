@@ -133,7 +133,7 @@ def main():
         check("trigger: UPDATE chat -> verified aborts", False, f"ex={e}")
 
     # 9) human promotion (A2): claim -> new verified; the claim row remains untouched
-    v_prom = m.promover_claim("auto:color", v_auto_claim, "admin", evidence="revisado por admin",
+    v_prom = m.promote_claim("auto:color", v_auto_claim, "admin", evidence="revisado por admin",
                               session_id="humano")
     cur_auto = m.current("auto:color")
     prom = m.get_version("auto:color", v_prom)
@@ -146,7 +146,7 @@ def main():
 
     # 10) promoting a non-claim (verified) is rejected
     try:
-        m.promover_claim("perra:color", v_negra, "admin")
+        m.promote_claim("perra:color", v_negra, "admin")
         check("promoting a verified fact is rejected", False)
     except ValueError:
         check("promoting a verified fact is rejected", True)
@@ -154,7 +154,7 @@ def main():
     # 11) A2 migration: chat-verified (source usuario + meta.usuario) -> claimed
     m.write("hija:nombre", "Rocio", source="usuario", verified=True, meta={"usuario": "admin"})
     m.write("fisica:constante", 9.81, unit="m/s2", source="usuario", verified=True)  # without meta.usuario
-    n = m.migrate_chat_verified_a_claimed()
+    n = m.migrate_chat_verified_to_claimed()
     current_child = m.current("hija:nombre")
     cur_fis = m.current("fisica:constante")
     claims = m.search_claimed("nombre de mi hija", top_k=5)
@@ -163,7 +163,7 @@ def main():
           and any(f["key"] == "hija:nombre" and f.get("tier") == "claimed" for f in claims),
           f"n={n} cur_hija={current_child} claims={[f['key'] for f in claims]}")
     # idempotent: a second pass downgrades nothing new
-    n2 = m.migrate_chat_verified_a_claimed()
+    n2 = m.migrate_chat_verified_to_claimed()
     check("idempotent migration", n2 == 0, f"n2={n2}")
 
     m.close()
