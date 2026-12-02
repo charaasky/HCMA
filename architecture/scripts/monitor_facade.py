@@ -47,6 +47,7 @@ RESERVADOS_AGENTE = (
     "incidente:", "herramienta:", "tarea:", "sesion:",
     "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
     "revocacion_pendiente:", "resp:", "quorum_cambio_pendiente", "alias:",
+    "u:",
 )
 
 
@@ -107,6 +108,11 @@ class MonitorFachada:
         key = op.get("key")
         if not isinstance(key, str) or not key:
             raise OpError("leer_clave requiere key str")
+        # PRIVACIDAD (dictamen Fable #5): el agente (runtime no confiable) NO lee hechos privados
+        # `u:<dueño>:*`. El alcance privado es solo del chat autenticado (recall del dashboard).
+        import sqlite_memory as SM
+        if SM.es_privada(key):
+            raise OpError("leer_clave: clave privada no accesible para el agente")
         fact = self.memoria.current(key)
         if fact is None:
             return {"ok": True, "fact": None}
@@ -152,7 +158,7 @@ class MonitorFachada:
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
-        usuario = op.get("usuario") or session_id or "humano"
+        usuario = op.get("usuario") or session_id or "~anon"
         derived_from = op.get("derived_from") or {}
         if not isinstance(key, str) or not key:
             raise OpError("escribir_hecho requiere key str")
@@ -199,10 +205,18 @@ class MonitorFachada:
             return {"ok": True, "version": r, "tier": "claimed", "alcance": alcance,
                     "detalle": f"alias:{surface} -> {target} registrada como claim (no auto-verificada)"}
         # P0.1 Fable: rechazar write a X o X:* si ya existe alias:X (no re-fragmentar el namespace).
+        # PRIVACIDAD (dictamen Fable #9): el guard se evalúa en el MISMO alcance donde caerá el
+        # write. Un alias PÚBLICO de OTRO usuario NO bloquea un write PRIVADO (son entidades
+        # distintas: el alias ajeno no resuelve mi 'perro').
         prefijo = key.split(":", 1)[0]
-        if not key.startswith("alias:") and self.memoria.alias_target(prefijo, usuario=privado_de) is not None:
-            return {"ok": False,
-                    "detalle": f"write rechazado: '{prefijo}' es una surface de alias (escribí alias:{prefijo})"}
+        if not key.startswith("alias:"):
+            if privado_de is not None:
+                bloquea = self.memoria.alias_privado(prefijo, privado_de) is not None
+            else:
+                bloquea = self.memoria.alias_target(prefijo) is not None
+            if bloquea:
+                return {"ok": False,
+                        "detalle": f"write rechazado: '{prefijo}' es una surface de alias (escribí alias:{prefijo})"}
         if privado_de is not None:
             import sqlite_memory as SM
             key = SM.clave_privada(privado_de, key)
@@ -244,7 +258,7 @@ class MonitorFachada:
         cola de write-back es at-least-once)."""
         key = op.get("key")
         value = op.get("value")
-        usuario = op.get("usuario") or session_id or "humano"
+        usuario = op.get("usuario") or session_id or "~anon"
         modelo = op.get("modelo") or "desconocido"
         ctx_fp = op.get("ctx_fp") or ""
         model_fp = op.get("model_fp") or ""
@@ -318,10 +332,15 @@ class MonitorFachada:
     def _op_escribir_calculo(self, op, session_id=None):
         """HUMANO (router de cálculo del chat): persiste un resultado DETERMINISTA como fuente
         confiable 'calculadora'. Exige derived_from (linaje) no vacío: un resultado de cálculo sin
-        linaje no puede auto-certificarse (regla E1 del paper)."""
+        linaje no puede auto-certificarse (regla E1 del paper).
+
+        Alcance (dictamen Fable #6): un cálculo del chat sigue la tilde del usuario; `privado`
+        antepone `u:<dueño>:` (el caller `resolver_calculo` pasa `privado` por default)."""
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
+        usuario = op.get("usuario") or ""
+        alcance = op.get("alcance", "publico")
         derived_from = op.get("derived_from") or {}
         if not isinstance(key, str) or not key:
             raise OpError("escribir_calculo requiere key str")
@@ -329,16 +348,27 @@ class MonitorFachada:
             raise OpError("escribir_calculo requiere value")
         if not isinstance(unit, str):
             unit = ""
+        if alcance not in ("privado", "publico"):
+            raise OpError("escribir_calculo: alcance debe ser 'privado' o 'publico'")
         if not isinstance(derived_from, dict):
             raise OpError("escribir_calculo requiere derived_from dict")
+        if key.lower().startswith("u:"):
+            return {"ok": False, "detalle": "write rechazado: namespace 'u:' reservado"}
+        if alcance == "privado":
+            import sqlite_memory as SM
+            try:
+                SM.dueno_id(usuario)
+            except ValueError as e:
+                return {"ok": False, "detalle": f"write rechazado: {e}"}
+            key = SM.clave_privada(usuario, key)
         try:
             version = self.memoria.write(key, value, unit=unit, fuente="calculadora",
                                          verified=True, derived_from=derived_from,
-                                         session_id=session_id or "humano")
+                                         session_id=session_id or "~anon")
         except Exception as e:
             return {"ok": False, "detalle": f"write rechazado: {e}"}
         cur = self.memoria.current(key)
-        return {"ok": True, "version": version, "current": cur,
+        return {"ok": True, "version": version, "current": cur, "key": key,
                 "detalle": "cálculo persistido (fuente calculadora)"}
 
     def _op_promover_claim(self, op, session_id=None):
@@ -489,6 +519,10 @@ class MonitorFachada:
 
     def _op_estado(self, op, session_id=None):
         st = self.memoria.state()
+        # PRIVACIDAD (dictamen Fable #5): state() es el canónico que ve el AGENTE; los hechos
+        # privados `u:<dueño>:*` no deben llegar al runtime no confiable.
+        import sqlite_memory as SM
+        st = {k: v for k, v in st.items() if not SM.es_privada(k)}
         return {"ok": True, "estado": st}
 
     # ── pool de tareas (task_pool.py) ─────────────────────────────────────────

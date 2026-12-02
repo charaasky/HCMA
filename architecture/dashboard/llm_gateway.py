@@ -837,6 +837,16 @@ def _respuesta_degenerada(query, content):
     return False, ''
 
 
+def sin_usuario_gateway(body):
+    """Endpoint /v1 (solo gateway key, SIN sesión de usuario): el `usuario` del body es
+    controlable por el cliente y abriría la lectura de privados ajenos vía recall con alcance.
+    El dashboard autenticado (`_chat`) no pasa por acá: construye su propio req con el usuario
+    de la sesión. Devuelve el body SIN usuario (solo lo público)."""
+    body = dict(body or {})
+    body["usuario"] = ""
+    return body
+
+
 def chat_completions(body):
     """OpenAI-compatible body {model, messages:[{role,content}], ...} -> OpenAI response.
 
@@ -854,6 +864,7 @@ def chat_completions(body):
     if not model:
         raise GatewayError("falta 'model' en el request", status=400)
     usuario = body.get("usuario") or ""
+    alcance = body.get("alcance") or "privado"
 
     # Attached documents (PDF): text already extracted by the dashboard. Injected as document
     # context (NOT memory) BEFORE recall, so the LLM answers about the attachment.
@@ -911,7 +922,9 @@ def chat_completions(body):
         # facts of the entity) is injected and the answer is ADVISORY (not deterministic). A verified
         # edge beats the claim and the weak context.
         alias_res = MC.resolve_alias(q, dec, usuario=usuario or None)
-        if alias_res is not None:
+        # (dictamen Fable #9) un bloque de entidad VACÍO no pisa un hit propio (HIT_CLAIMED /
+        # contexto relevante): sin facts, el alias no aporta nada y se sigue por la vía del recall.
+        if alias_res is not None and alias_res.get("facts"):
             inject = _egress_facts(alias_res["facts"], base, provider)
             egress_info = {"injected": len(inject), "held": len(alias_res["facts"]) - len(inject)}
             if not inject:
@@ -997,7 +1010,7 @@ def chat_completions(body):
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
     # lineage). If it is not a calculation or fails, continue with the generic LLM.
     if _parece_calculo(q):
-        calc = resolver_calculo(q, model)
+        calc = resolver_calculo(q, model, usuario=usuario, alcance=alcance)
         if calc.get("ok"):
             resp = _synthetic_response(model, calc["texto"])
             resp["origen"] = "calculator"
@@ -1469,13 +1482,16 @@ def _parse_json_loose(text):
         return None
 
 
-def resolver_calculo(query, model):
+def resolver_calculo(query, model, usuario="", alcance="privado"):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
 
     The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.computar, safe
     AST evaluator) and the inputs/results are persisted as verified facts with lineage (source
-    calculator, derived_from → inputs). It remains auditable."""
+    calculator, derived_from → inputs). It remains auditable.
+
+    Alcance (dictamen Fable #6): `privado` (default) antepone `u:<dueño>:` a inputs y resultados."""
     import calculator as CALC
+    import sqlite_memory as SM
     spec = _decompose_calculo(query, model)
     if not isinstance(spec, dict) or not spec.get("es_calculo"):
         return {"ok": False, "razon": "no_es_calculo"}
@@ -1487,19 +1503,31 @@ def resolver_calculo(query, model):
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"error de cálculo: {e}"}
 
+    if alcance not in ("privado", "publico"):
+        alcance = "privado"
     pref = "calc:" + hashlib.sha256(query.encode("utf-8")).hexdigest()[:8]
+
+    def _k(sufijo):
+        k = f"{pref}:{sufijo}"
+        if alcance == "privado" and usuario:
+            k = SM.clave_privada(usuario, k)
+        return k
+
     versions = {}
     for k, v in (spec.get("inputs") or {}).items():
-        r = _write_monitor({"tipo": "escribir_hecho", "key": f"{pref}:in:{k}",
-                            "value": v, "unit": ""})
+        kk = _k("in:" + k)
+        r = _write_monitor({"tipo": "escribir_hecho", "key": kk, "value": v, "unit": "",
+                            "usuario": usuario, "alcance": alcance})
         if r.get("ok"):
-            versions[f"{pref}:in:{k}"] = r.get("version")
+            versions[kk] = r.get("version")
     hechos = []
     for res in resultados:
-        r = _write_monitor({"tipo": "escribir_calculo", "key": f"{pref}:{res['name']}",
+        kk = _k(res['name'])
+        r = _write_monitor({"tipo": "escribir_calculo", "key": kk,
                             "value": res["value"], "unit": res["unit"],
+                            "usuario": usuario, "alcance": alcance,
                             "derived_from": dict(versions)})
-        hechos.append({"key": f"{pref}:{res['name']}", "value": res["value"],
+        hechos.append({"key": kk, "value": res["value"],
                        "unit": res["unit"], "fuente": "calculator",
                        "version": r.get("version")})
     lineas = ["Cálculo determinista (fuente calculator):"]
@@ -1529,9 +1557,14 @@ def ejecutar_skill(skill_id, spec, memoria=None):
     todo_verified = True
     for name, src in (spec.get("inputs") or {}).items():
         if isinstance(src, dict) and "key" in src:
-            f = memoria.current(src["key"]) if memoria is not None else None
+            k = src["key"]
+            if isinstance(k, str) and k.startswith("u:"):
+                # PRIVACIDAD (dictamen Fable #7): el binding es una key literal del spec; no lleva
+                # usuario. Leer `u:<dueño>:*` acá expondría un privado ajeno vía memoria.current.
+                return {"ok": False, "razon": f"input '{name}': key privada no permitida en el binding"}
+            f = memoria.current(k) if memoria is not None else None
             if f is None:
-                faltan.append({"name": name, "key": src["key"]})
+                faltan.append({"name": name, "key": k})
                 continue
             inputs[name] = f["value"]
             if not f.get("verified"):

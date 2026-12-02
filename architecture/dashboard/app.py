@@ -1176,7 +1176,7 @@ def _chunk_text(texto):
     return parrafos
 
 
-def _ingest_documento(filename, data_b64, url, texto, usuario):
+def _ingest_documento(filename, data_b64, url, texto, usuario, alcance="privado"):
     """Ingests an ORIGIN into governed memory with PROVENANCE (right to be forgotten).
 
     Supported: PDF (file), text/other documents (file or pasted) and WEB LINK (url).
@@ -1219,7 +1219,8 @@ def _ingest_documento(filename, data_b64, url, texto, usuario):
     if url:
         doc_meta["url"] = url.strip()
     r = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": doc_key,
-                                   "value": doc_meta, "unit": "", "usuario": usuario})
+                                   "value": doc_meta, "unit": "", "usuario": usuario,
+                                   "alcance": alcance})
     if not r.get("ok"):
         return {"ok": False, "error": "raíz del documento: " + (r.get("detalle") or r.get("error"))}
     doc_version = r.get("version")
@@ -1252,7 +1253,7 @@ def _ingest_documento(filename, data_b64, url, texto, usuario):
     for f in facts[:100]:
         rr = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": f["key"],
                                         "value": f["value"], "unit": f.get("unit", ""),
-                                        "usuario": usuario,
+                                        "usuario": usuario, "alcance": alcance,
                                         "derived_from": {doc_key: doc_version}})
         if rr.get("ok"):
             n += 1
@@ -1260,9 +1261,9 @@ def _ingest_documento(filename, data_b64, url, texto, usuario):
             "chars": len(texto_doc), "n_hechos": n}
 
 
-def _ingest_pdf(filename, data_b64, usuario):
+def _ingest_pdf(filename, data_b64, usuario, alcance="privado"):
     """Compat: PDF ingestion via the unified path (tipo 'pdf')."""
-    return _ingest_documento(filename, data_b64, None, None, usuario)
+    return _ingest_documento(filename, data_b64, None, None, usuario, alcance=alcance)
 
 
 def _proponer_revocacion_via_monitor(key, autor, motivo, categoria="otro"):
@@ -1788,7 +1789,9 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _llm_gateway_chat(self):
-        body = self._read_json()
+        # (dictamen Fable privacidad #1) el body crudo del cliente NO puede elegir `usuario`:
+        # el endpoint /v1 solo autentica la gateway key, no la sesión de un usuario.
+        body = llm_gateway.sin_usuario_gateway(self._read_json())
         try:
             resp = llm_gateway.chat_completions(body)
         except llm_gateway.GatewayError as e:
@@ -1876,6 +1879,13 @@ class Handler(BaseHTTPRequestHandler):
         if not messages:
             return self._send(400, {"ok": False, "error": "falta messages"})
         usuario = (self._user or {}).get("username", "")
+        # La tilde (destildada=privado, default seguro) del ÚLTIMO turno del usuario rige el
+        # alcance del cálculo y de la ingesta; no se deduce del LLM ni del body no autenticado.
+        alcance = "privado"
+        for _m in reversed(messages or []):
+            if (_m or {}).get("role") == "user":
+                alcance = "publico" if _m.get("publico") is True else "privado"
+                break
         # La marca `publico` (tilde del chat) es metadata de HCMA: no viaja al proveedor LLM.
         msgs_llm = [{k: v for k, v in (m or {}).items() if k != "publico"} for m in messages]
         req = {
@@ -1883,6 +1893,7 @@ class Handler(BaseHTTPRequestHandler):
             "messages": msgs_llm,
             "hcma_memory": bool(body.get("use_memory")),
             "usuario": usuario,
+            "alcance": alcance,
         }
         if body.get("attachments"):
             req["attachments"] = body["attachments"]
@@ -1988,6 +1999,12 @@ class Handler(BaseHTTPRequestHandler):
                                     "events": tel.evasion_events(),
                                     "contaminacion": tel.contaminacion_events()})
         if path.startswith("/api/memory"):
+            if path == "/api/memory/revocaciones":
+                # (dictamen Fable #12) un validador NO-admin debe ver las propuestas que puede votar
+                # (no votar a ciegas). Se filtra a lo que puede tocar y no es su propia propuesta.
+                if not self._can_act():
+                    return
+                return self._send(200, self._revocaciones_visibles())
             # Auditoría de memoria: lista TODOS los hechos (incluidos los PRIVADOS de cada usuario,
             # `u:<dueño>:*`). Solo el admin (operador de confianza: borrado legal, SOC). Un usuario
             # no-admin consulta lo suyo + lo público por el chat (recall con alcance), no acá.
@@ -2198,6 +2215,26 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200 if r.get("ok") else 400, r)
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
+
+    def _revocaciones_visibles(self):
+        """Propuestas de revocación pendientes visibles para el usuario actual (no-admin incluido).
+
+        (dictamen Fable #12) un validador no-admin debe poder VOTAR informado: se filtran las
+        propuestas propias (no se vota a uno mismo) y, para keys privadas ajenas, las que no puede
+        tocar. El admin ve todo."""
+        u = getattr(self, "_user", None) or {}
+        username = u.get("username", "")
+        pend = _revocaciones_pendientes()
+        if not pend.get("available"):
+            return pend
+        visibles = []
+        for p in pend.get("pendientes", []):
+            if p.get("propuesta_por") == username:
+                continue
+            if u.get("role") == "admin" or self._puede_tocar_key(p.get("key")):
+                visibles.append(p)
+        return {"available": pend.get("available"), "quorum": pend.get("quorum"),
+                "pendientes": visibles}
 
     def _puede_tocar_key(self, key):
         """Una key privada `u:<dueño>:*` solo la toca su dueño o el admin."""

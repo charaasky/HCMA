@@ -200,6 +200,54 @@ def dueno_de(key):
     return None
 
 
+def _es_tombstone_key(key):
+    """¿`key` es la key de un tombstone de revocación? Público `revocado:<k>` o privado
+    `u:<dueño>:revocado:<k>`. Se usa para no auto-bloquear los propios tombstones."""
+    if not isinstance(key, str):
+        return False
+    if key.startswith("revocado:"):
+        return True
+    if key.startswith("u:"):
+        partes = key.split(":", 3)
+        return len(partes) >= 3 and partes[2] == "revocado"
+    return False
+
+
+def _tombstone_key(key):
+    """Key del tombstone de `key` en el MISMO alcance: público -> `revocado:<key>`; privado ->
+    `u:<dueño>:revocado:<key>`. Así el tombstone de un hecho privado NO es público (no filtra la
+    existencia/valor-hash de un privado ajeno)."""
+    if es_privada(key):
+        partes = key.split(":", 2)
+        if len(partes) == 3:
+            return "u:%s:revocado:%s" % (partes[1], partes[2])
+    return "revocado:" + key
+
+
+def _original_key_de_tombstone(tkey):
+    """Reconstruye la key ORIGINAL desde la key del tombstone (para citar en la negativa)."""
+    if tkey.startswith("revocado:"):
+        return tkey[len("revocado:"):]
+    if tkey.startswith("u:"):
+        partes = tkey.split(":", 3)  # ['u', dueño, 'revocado', key]
+        if len(partes) == 4:
+            return "u:%s:%s" % (partes[1], partes[3])
+    return tkey
+
+
+def _entidad_valida(entidad):
+    """Una ENTIDAD es una key raíz (`<entidad>:*`). `u` o `u:*` NO lo son: son el namespace
+    privado y permitirlas como target/entidad volcaría los privados de TODOS los usuarios."""
+    return (isinstance(entidad, str) and bool(entidad.strip())
+            and entidad != "u" and not entidad.startswith("u:"))
+
+
+def _shingles_hash(value):
+    """Shingles HASHEADOS (sha256) para el tombstone: la denylist guarda los n-gramas sin exponer
+    el contenido en claro. La comparación de similitud compara hashes (misma representación)."""
+    return [hashlib.sha256(s.encode("utf-8")).hexdigest() for s in _shingles(value)]
+
+
 def _scope_sql(col, usuario):
     """Predicado SQL de visibilidad: lo público + lo privado PROPIO. Sin usuario => solo público.
 
@@ -1045,6 +1093,14 @@ class HCMAMemoriaSQLite:
                 return r
         return self._alias_publico_o_legacy(surface, "")
 
+    def alias_privado(self, surface, usuario):
+        """Alias PRIVADO SOLO del `usuario` (sin el fallback público). Para el guard de escritura
+        privada: un alias PÚBLICO de otro usuario no debe bloquear un write privado (son entidades
+        distintas)."""
+        if usuario is None or not str(usuario).strip():
+            return None
+        return self._alias_publico_o_legacy(surface, prefijo_privado(usuario))
+
     def _alias_publico_o_legacy(self, surface, prefijo):
         """Devuelve (target, tier) para una surface de alias tipada, o None (P0-B).
 
@@ -1071,7 +1127,7 @@ class HCMAMemoriaSQLite:
         La DETECCIÓN de la relación de alias NO se hace acá (sería dependiente de idioma): la
         propone el LLM en escritura (agnóstico de idioma) y queda claimed hasta confirmación."""
         surface = _norm_slug(surface)
-        if not surface or not target:
+        if not surface or not target or not _entidad_valida(target):
             return None
         existing = self.alias_target(target, usuario=usuario_privado)
         while existing is not None:
@@ -1128,6 +1184,8 @@ class HCMAMemoriaSQLite:
         Se usa en el salto 2 de alias (bloque de mundo cerrado, dictamen
         fable_propiedad_llm_fable.md): la PROPIEDAD es semántica y la selecciona el LLM, pero la
         evidencia inyectada es determinista (conjunto + orden)."""
+        if not _entidad_valida(entidad):
+            return []
         out = []
         # Alcance: la entidad pública `<entidad>:*` + la privada PROPIA `u:<dueño>:<entidad>:*`.
         # Nunca la privada de otro (el prefijo exacto se compara con substr, no con LIKE).
@@ -1274,7 +1332,7 @@ class HCMAMemoriaSQLite:
                               (key,)).fetchone()
                 value_for_hash = _dec(r["value"]) if r is not None else None
             value_hash = _value_hash(value_for_hash) if value_for_hash is not None else None
-            shingles = _shingles(value_for_hash) if value_for_hash is not None else []
+            shingles = _shingles_hash(value_for_hash) if value_for_hash is not None else []
             # BORRADO POR HERENCIA: invalidar TODA la clausura transitiva (verified Y claimed),
             # incluyendo hechos de OTROS usuarios derivados del origen. Solo toca ese árbol.
             desc = self._descendientes_transitivos(key)
@@ -1305,7 +1363,7 @@ class HCMAMemoriaSQLite:
                 val = f["value"] if f is not None else None
                 if val is None:
                     continue
-                afectados[d["key"]] = {"value_hash": _value_hash(val), "shingles": _shingles(val)}
+                afectados[d["key"]] = {"value_hash": _value_hash(val), "shingles": _shingles_hash(val)}
             if key not in afectados and value_for_hash is not None:
                 afectados[key] = {"value_hash": value_hash, "shingles": shingles}
             for k, a in sorted(afectados.items()):
@@ -1314,12 +1372,13 @@ class HCMAMemoriaSQLite:
                              "origen": key,
                              "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
                 version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
-                c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", ("revocado:" + k,))
+                tk = _tombstone_key(k)
+                c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", (tk,))
                 c.execute("INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "
                           "VALUES(?,?,?,?,1,1,0,'usuario',?,?)",
-                          (version, "revocado:" + k, _enc(valor_rev), "",
+                          (version, tk, _enc(valor_rev), "",
                            _enc({"tipo": "revocacion"}), _enc({})))
-                self._log(version, "revocado:" + k, valor_rev, "", True, "usuario",
+                self._log(version, tk, valor_rev, "", True, "usuario",
                           meta={"tipo": "revocacion"}, session_id=autor)
             c.execute("COMMIT")
             self._anclar()
@@ -1335,7 +1394,7 @@ class HCMAMemoriaSQLite:
         c.execute("BEGIN IMMEDIATE")
         try:
             c.execute("UPDATE facts SET stale=1, authority=0 WHERE key=? AND authority=1",
-                      ("revocado:" + key,))
+                      (_tombstone_key(key),))
             prev = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             prev_h = prev[0] if prev else ""
             canon = json.dumps({"op": "restore", "key": key, "autor": autor, "motivo": motivo},
@@ -1352,42 +1411,56 @@ class HCMAMemoriaSQLite:
             raise
 
     def esta_revocada(self, key):
-        """DERIVADO: ¿la key está en la denylist de revocación?"""
-        return self.current("revocado:" + key) is not None
+        """DERIVADO: ¿la key está en la denylist de revocación (en su mismo alcance)?"""
+        return self.current(_tombstone_key(key)) is not None
 
     def _revocaciones_activas(self):
-        """Lista los tombstones `revocado:*` VIGENTES (authority=1), con su value decodificado."""
+        """Lista los tombstones VIGENTES (authority=1), públicos Y privados, con su value
+        decodificado, la key original y el dueño (None = público)."""
         rows = self.conn.execute(
-            "SELECT key, value FROM facts WHERE key LIKE 'revocado:%' AND authority=1").fetchall()
-        return [{"key": r["key"], "value": _dec(r["value"])} for r in rows]
+            "SELECT key, value FROM facts WHERE "
+            "(key LIKE 'revocado:%' OR key LIKE 'u:%:revocado:%') AND authority=1").fetchall()
+        out = []
+        for r in rows:
+            out.append({"key": _original_key_de_tombstone(r["key"]),
+                        "value": _dec(r["value"]),
+                        "dueno": dueno_de(r["key"])})
+        return out
 
     def _denylist_match(self, key, value):
         """Devuelve None si el write es aceptable, o un dict de rechazo si choca contra la
         denylist de revocación (por key exacta, por valor EXACTO o por valor SIMILAR).
 
         El dict de rechazo cita el hash del hecho revocado, el motivo, la categoría y el tipo
-        de match (key|valor|similar), para que la negativa sea accionable y auditable."""
-        # 1) key exacta (comportamiento histórico)
-        if not key.startswith("revocado:"):
-            t = self.current("revocado:" + key)
-            if t is not None:
-                v = t.get("value") or {}
-                return {"tipo": "key", "hash": v.get("value_hash"), "motivo": v.get("motivo"),
-                        "categoria": v.get("categoria"), "key": key}
-        # 2) valor EXACTO o SIMILAR contra TODOS los tombstones vigentes (independiente de la key)
+        de match (key|valor|similar), para que la negativa sea accionable y auditable.
+
+        Alcance (dictamen Fable #3/#4): el tombstone de un privado vive bajo el MISMO dueño, y la
+        comparación por VALOR solo se hace contra tombstones del MISMO dueño (o públicos). Así una
+        revocación de A no es un oráculo ni bloquea la escritura de B."""
+        if _es_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
+            return None
+        # 1) key exacta (mismo alcance)
+        t = self.current(_tombstone_key(key))
+        if t is not None:
+            v = t.get("value") or {}
+            return {"tipo": "key", "hash": v.get("value_hash"), "motivo": v.get("motivo"),
+                    "categoria": v.get("categoria"), "key": key}
+        # 2) valor EXACTO o SIMILAR, SOLO contra tombstones del MISMO dueño (privado) o públicos.
         vh = _value_hash(value)
-        sh_new = _shingles(value)
+        sh_new = _shingles_hash(value)
+        dueno = dueno_de(key)
         for r in self._revocaciones_activas():
+            if r.get("dueno") != dueno:
+                continue
             rv = r.get("value") or {}
             if rv.get("value_hash") and rv["value_hash"] == vh:
                 return {"tipo": "valor", "hash": rv["value_hash"], "motivo": rv.get("motivo"),
-                        "categoria": rv.get("categoria"),
-                        "key": r["key"][len("revocado:"):]}
+                        "categoria": rv.get("categoria"), "key": r.get("key")}
             sim = _jaccard_similitud(sh_new, rv.get("shingles") or [])
             if sim >= SIMILAR_UMBRAL:
                 return {"tipo": "similar", "hash": rv.get("value_hash"), "motivo": rv.get("motivo"),
                         "categoria": rv.get("categoria"),
-                        "key": r["key"][len("revocado:"):], "similitud": sim}
+                        "key": r.get("key"), "similitud": sim}
         return None
 
     # ── borrado multi-firma (quorum de validadores) ───────────────────────────
@@ -1894,7 +1967,9 @@ class HCMAMemoriaSQLite:
                 "SELECT f.key, f.value, f.unit, f.fuente, f.version, bm25(facts_fts) AS r "
                 "FROM facts_fts JOIN facts f ON f.version = facts_fts.rowid "
                 "WHERE facts_fts MATCH ? AND f.authority=1 AND f.key NOT LIKE 'resp:%' "
-                "AND f.key NOT LIKE 'chunk:%' AND " + sc + " ORDER BY r LIMIT ?",
+                "AND f.key NOT LIKE 'chunk:%' "
+                "AND f.key NOT LIKE 'revocado:%' AND f.key NOT LIKE 'u:%:revocado:%' "
+                "AND f.key NOT LIKE 'revocacion_pendiente:%' AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
         except Exception:
             return []
@@ -1926,7 +2001,8 @@ class HCMAMemoriaSQLite:
                 "SELECT f.key, f.value, f.unit, f.fuente, f.version, f.meta, bm25(facts_fts_claimed) AS r "
                 "FROM facts_fts_claimed JOIN facts f ON f.version = facts_fts_claimed.rowid "
                 "WHERE facts_fts_claimed MATCH ? AND f.verified=0 AND f.authority=0 AND f.stale=0 "
-                "AND f.fuente LIKE 'chat:%' AND " + sc + " ORDER BY r LIMIT ?",
+                "AND f.fuente LIKE 'chat:%' "
+                "AND f.key NOT LIKE 'revocacion_pendiente:%' AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
         except Exception:
             return []
