@@ -117,6 +117,35 @@ def _eval(node, variables):
     raise CalcError(f"nodo no permitido: {type(node).__name__}")
 
 
+def _normalizar_unidad(u):
+    """Normaliza el campo `unit` (metadata del spec, provisto por el LLM de descomposición).
+
+    Un `unit` válido es una unidad SI/derivada ('m/s', 'kg', 'J', 's', ...). El LLM a veces
+    devuelve basura para magnitudes adimensionales ('1', 'adimensional', '-', 'n/a'), lo que
+    contaminaba la respuesta ('sum = 4 1'). Regla determinista: coercer a str; si es un número
+    puro (float() lo parsea) o un token 'sin unidad' conocido, devolver ''; si no, la unidad
+    limpia (strip). No afecta el cálculo (solo el metadata mostrado/persistido).
+    """
+    if u is None:
+        return ""
+    if not isinstance(u, str):
+        u = str(u)
+    u = u.strip()
+    if not u:
+        return ""
+    try:
+        float(u)
+        return ""  # número puro (1, 1.0, 1e3, ...) -> no es una unidad
+    except ValueError:
+        pass
+    if u.lower() in {
+        "adimensional", "adim", "dimensionless", "unitless", "sin_unidad",
+        "sin unidad", "none", "n/a", "na", "-", "/", "u.a.",
+    }:
+        return ""
+    return u
+
+
 def computar(spec):
     """spec = {inputs: {name: value}, formulas: [{name, expr, unit}]}.
 
@@ -139,7 +168,7 @@ def computar(spec):
             raise CalcError(f"fórmula '{name}' sin 'expr'")
         val = evaluar(expr, variables)
         variables[name] = val
-        out.append({"name": name, "value": val, "unit": f.get("unit", "") or "",
+        out.append({"name": name, "value": val, "unit": _normalizar_unidad(f.get("unit")),
                     "expr": expr})
     return out
 
