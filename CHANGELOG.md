@@ -7,6 +7,19 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## Etapa 3 (parcial): alias multi-palabra en el hop 1 de entidad — 2026-12-01
+
+- **Corrección (MEDIA)** `memory_context.py::resolve_alias` — buscaba solo palabras sueltas, así que
+  un alias multi-palabra ("san martin" → `alias:san_martin`) no resolvía (devuelve `None`). Ahora
+  genera n-gramas contiguos (1..4) como surfaces candidatas, con `_norm_slug` (la MISMA
+  normalización que `crear_alias`). El `q_words` original se conserva para el orden literal de
+  propiedades (prop) dentro del bloque de entidad.
+- **Test** `test_alias_multipalabra.py` — "san martin" y "jose de san martin" (4 palabras, con
+  stopword) resuelven; regresión de una palabra ("delaware"); bloque de entidad cerrado sin filtrar
+  hechos ajenos.
+
+---
+
 ## Privacidad del alcance privado/público — 12 hallazgos (dictamen Fable 5.2) — 2026-12-01
 
 Cierre de los 12 hallazgos del dictamen de privacidad sobre el alcance `u:<dueño>:*` (tilde). Cada
