@@ -14,6 +14,21 @@ with **memory-first deterministic recall** (the LLM never decides whether a fact
 HCMA memory is **structured, scoped and content-addressed**, and retrieval is **deterministic
 (memory-first)**: the LLM proposes and injects, but it never decides whether a fact exists.
 
+```mermaid
+flowchart TD
+    IN["user content (chat / document)"] --> CLS{"classify (deterministic)"}
+    CLS -->|"code"| RAW["chunk:<sha>:raw — byte-exact, never executed"]
+    CLS -->|"formula"| CALC["calculator — AST + RLIMIT subprocess"]
+    CLS -->|"document"| CORTEX["chunk:* — cortex, search by portion"]
+    CLS -->|"fact"| CLAIM["claim — chat:usuario (key:value)"]
+    IN --> GATE["recall gate — memory-first, deterministic"]
+    GATE --> SCOPED["scope: public + own private (u:<dueño>:)"]
+    GATE -->|"RECALL_PURO"| PURE["answer without LLM"]
+    GATE -->|"HIT_CONTEXTUAL"| CTX["inject + advisory LLM"]
+    GATE -->|"NO_HIT"| FALL["LLM / cortex / skill"]
+    GATE --> ALIAS["alias:<surface>"] --> BLOCK["closed-world entity block"]
+```
+
 ### Facts and scope
 
 - Every fact carries **provenance** (who/what wrote it), a **monotonic version**, **lineage**
