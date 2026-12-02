@@ -32,8 +32,15 @@ perro de Juan" stay in the residue and do not cut).
 
 Stdlib only. Does not import prototype.py (so as not to drag in skills/pint).
 """
+import os
 import re
+import sys
 import unicodedata
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from sqlite_memory import stem_token as _stem_token  # noqa: E402  (función única gate/FTS)
 
 # Stopwords ES+EN: articles/prepositions, interrogatives, possessives and ser/estar/tener/haber.
 # Without accents (compared after _quitar_acentos).
@@ -52,14 +59,9 @@ def _quitar_acentos(s):
 
 
 def _stem(tok):
-    """Light stem (ES/EN gender/plural): 'perras'/'perros'/'perra'/'perro' -> 'perr'.
-
-    It only prunes if a stem of at least 3 characters remains, so as not to destroy short tokens."""
-    if len(tok) > 3 and tok.endswith("s"):
-        tok = tok[:-1]
-    if len(tok) > 3 and tok.endswith(("a", "o")):
-        tok = tok[:-1]
-    return tok
+    """Light stem (ES/EN gender/plural). Delegates to sqlite_memory.stem_token: the gate and the
+    FTS candidate generation MUST share one function (candidates ⊇ gate)."""
+    return _stem_token(tok)
 
 
 def _norm_tokens(text):
