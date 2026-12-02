@@ -470,3 +470,7 @@ positives and does not identify every Spanish word. Use `--json` for JSON output
 `--wordlist path/to/words.txt` to add words, or pass a directory to scan another
 root. Version-control metadata, dependency directories, and common caches are
 excluded; the script does not rename or change files.
+
+## Contact
+
+Mauro Javier Silva — <mauro.silva@hiperactiva.org>

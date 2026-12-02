@@ -1,6 +1,6 @@
 # HCMA: A Governed, Verifiable Memory Runtime for LLM Agents
 
-**Author:** Mauro Javier Silva (2026)
+**Author:** Mauro Javier Silva (2026) — <mauro.silva@hiperactiva.org>
 **Type:** Systems / security workshop paper — OSF preprint
 **Status:** Companion to the HCMA paper series (Papers 1–5)
 
