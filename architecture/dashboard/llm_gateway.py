@@ -1400,6 +1400,42 @@ def _parece_calculo(query):
     return any(p in q for p in pistas)
 
 
+def _parece_codigo(text):
+    """Señales DETERMINISTAS de código (dictamen Fable, benchmark adversarial): word boundaries +
+    contexto de llamada, SIN regla de llaves (que bloquea LaTeX/set/JSON = el caso de uso principal
+    de la calculadora). Fail-safe: el falso positivo (fórmula que no se autocalcula) es seguro; el
+    falso negativo (script que llega al descomponedor) es el peligro. El código ofuscado sin
+    ninguna señal se acepta como limitación (no se persigue con keywords)."""
+    t = text or ""
+    tl = t.lstrip()
+    if "```" in t or "~~~" in t or tl.startswith("#!"):
+        return True
+    # keywords con límite de palabra (evita 'excepto', 'CIF ', 'importante', 'Country:')
+    if re.search(r"\b(def|class|import|return|self|async|await|yield|elif|except)\b", t, re.I):
+        return True
+    if re.search(r"\bfrom\s+\w+\s+import\b", t, re.I):
+        return True
+    # llamadas con '(' (acepta 'print (' y 'print(')
+    if re.search(r"\b(print|range|len|exec|eval)\s*\(", t, re.I):
+        return True
+    # lambda como función (lambda x: / lambda:), no 'lambda = 500 nm'
+    if re.search(r"\blambda\s*\w*\s*:", t, re.I):
+        return True
+    # control: if(/if: , for( , for x in , while(/while: , try: , else:
+    if re.search(r"\bif\s*[:(]|\bfor\s*\(|\bfor\s+\w+\s+in\b|\bwhile\s*[:(]|\btry\s*:|\belse\s*:", t, re.I):
+        return True
+    # SQL
+    if re.search(r"\b(select|update|insert|delete|drop|create|where)\b", t, re.I):
+        return True
+    # JS
+    if re.search(r"=>|\b(const|let|var|function)\b|\.(log|map|filter|join|forEach)\s*\(", t, re.I):
+        return True
+    # Lisp
+    if re.search(r"\((define|lambda|letrec|let)\b", t, re.I):
+        return True
+    return False
+
+
 def _synthetic_response(model, content):
     """Locally built OpenAI-compatible response (without calling the provider)."""
     return {
@@ -1492,6 +1528,8 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
     Alcance (dictamen Fable #6): `privado` (default) antepone `u:<dueño>:` a inputs y resultados."""
     import calculator as CALC
     import sqlite_memory as SM
+    if _parece_codigo(query):
+        return {"ok": False, "razon": "parece_codigo"}
     spec = _decompose_calculo(query, model)
     if not isinstance(spec, dict) or not spec.get("es_calculo"):
         return {"ok": False, "razon": "no_es_calculo"}

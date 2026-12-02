@@ -7,6 +7,24 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## Compuerta código≠fórmula + crudo byte-exacto (dictamen Fable 5.2) — 2026-12-01
+
+- **Corrección (ALTA)** `llm_gateway.py` — `_parece_codigo` (detector DETERMINISTA de código) y
+  compuerta en `resolver_calculo`: si hay señales de código, NO se llama al descomponedor de cálculo.
+  Cierra el vector "un script con dígitos + palabra pista se 'traduce' a aritmética y se persiste
+  como `fuente: calculadora`". Usa word boundaries + contexto de llamada, SIN regla de llaves (que
+  bloqueaba LaTeX/set/JSON = el caso de uso principal de la calculadora). El código ofuscado sin
+  señales se acepta como limitación.
+- **Corrección (MEDIA)** `app.py` `_ingest_documento` — guarda el crudo byte-exacto como
+  `chunk:<sha>:raw` para documentos CORTOS (antes el cuerpo de un script corto se perdía: el
+  extractor no extrae hechos y solo quedaba la raíz `doc:`).
+- **Test** `test_codigo_benchmark.py` (20 casos adversariales del dictamen Fable: falsos positivos
+  LaTeX/JSON/set/palabras españolas "excepto/CIF/Country/lambda=500nm" + falsos negativos
+  SQL/JS/Lisp/tabs/minificado/`print (`/`if(`) y `test_codigo_no_calculadora.py` (compuerta
+  end-to-end sin llamar al descomponedor + crudo byte-exacto).
+
+---
+
 ## Recall Unicode: tokenización no-latina (cirílico/árabe/devanagari) — 2026-12-01
 
 - **Corrección (MEDIA)** `sqlite_memory.py` + `hcma_recall.py` — `_norm_tokens`/`_fts_query` usaban

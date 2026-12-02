@@ -1243,6 +1243,14 @@ def _ingest_documento(filename, data_b64, url, texto, usuario, alcance="privado"
         return {"ok": True, "doc_key": doc_key, "tipo": tipo, "sha256": sha,
                 "chars": len(texto_doc), "n_chunks": n,
                 "n_pages": (chunks[-1]["page"] if chunks else 0)}
+    # Fable paso 1: SIEMPRE guardar el crudo byte-exacto. Un script/documento corto no debe
+    # perderse (el extractor de hechos no extrae nada de un script). chunk:<sha>:raw con el texto
+    # íntegro, sin pasar por _chunk_text (que hace .strip() y muta la reconstrucción).
+    _incidente_op_via_monitor({"tipo": "escribir_chunk",
+                               "key": f"chunk:{sha[:16]}:raw",
+                               "value": texto_doc, "usuario": usuario,
+                               "meta": {"raw": True, "chars": len(texto_doc)},
+                               "derived_from": {doc_key: doc_version}})
     facts = []
     try:
         import llm_gateway as LG
