@@ -139,6 +139,23 @@ flowchart TD
 - **Deterministic work-product verification** (`work_verification.py`): verify the artifact against a spec, not the LLM's self-report.
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
 - **Governable deletion**: retract by lineage without touching unrelated knowledge.
+- **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
+  visible only to its owner) or public (attributed "según <autor>"). The tilde is a **human**
+  decision, default **private** (fail-closed). The scope filter runs **inside** the SQL query
+  (public + own private), never as a post-filter.
+- **Claim identity = (key, author)**: dedup and staleness are per author, so two users keep
+  distinct claims on the same key and re-extraction is idempotent.
+- **Deterministic recall gate (memory-first)**: the LLM never decides whether a fact exists. A
+  deterministic coverage gate (FTS + shared stem) returns `RECALL_PURO` (answer without LLM),
+  `HIT_CONTEXTUAL` (inject + advisory LLM) or `NO_HIT`; claims are always attributed, never canon.
+- **Entity-scoped keys + multi-word alias**: entities resolve via materialized `alias:<surface>`
+  edges (multi-word "san martin" included), and `facts_entidad` returns a **closed-world** block of
+  one entity, so "caballo de san martin" never collides with "caballo de delaware".
+- **Unicode recall**: tokenization is script-aware (Cyrillic/Arabic/Devanagari); only Latin accents
+  are stripped (Indic/Arabic marks are preserved). CJK segmentation is still pending.
+- **Content classification (never execute code)**: a deterministic gate (`_parece_codigo`) stops
+  code before it reaches the arithmetic calculator; code is saved **byte-exact**
+  (`chunk:<sha>:raw`) for audit/iteration, never executed.
 
 ### 2. Authorization and actions
 
@@ -184,6 +201,9 @@ flowchart TD
 - **No redirects** (Authorization is never forwarded cross-host).
 - **Anti-degenerate-output guard** (echo/poem outputs are discarded for audit).
 - **Dashboard auth**: forced password change, TOTP 2FA, role + IP allowlist.
+- **`/v1` gateway is public-scoped**: the unauthenticated OpenAI-compatible endpoint ignores any
+  client-supplied `usuario` (recall runs with no per-user scope); only the authenticated dashboard
+  chat passes the session user.
 
 ### 7. Evasion / sandbagging detection
 

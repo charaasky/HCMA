@@ -80,6 +80,24 @@ The core of HCMA is that memory is **write-governed**, not read-governed:
   *contingent* facts require a pre-registered source or a STOP-AND-ASK.
 - **Governable deletion**: facts are retracted *by lineage*, without touching unrelated knowledge.
 
+**Scope and retrieval.** Memory is also *scoped* and *deterministic at read time*:
+
+- **Private/public scope (tilde "información pública")**: a fact is private
+  (`u:<dueño>:<key>`) or public (attributed). The tilde is a human decision, default **private**;
+  the scope filter runs inside the SQL query (public + own private), never post-filtered.
+- **Claim identity = (key, author)**: dedup and staleness are per author, so two users keep
+  distinct claims on the same key.
+- **Deterministic recall gate (memory-first)**: the LLM never decides whether a fact exists. A
+  coverage gate (FTS + shared stem) returns `RECALL_PURO` / `HIT_CONTEXTUAL` / `NO_HIT`; claims are
+  attributed ("me dijiste" / "según <autor>"), never canon.
+- **Entity-scoped keys + multi-word alias**: entities resolve via materialized `alias:<surface>`
+  edges (multi-word included) and `facts_entidad` returns a closed-world block, so distinct entities
+  never collide on a flat key.
+- **Unicode recall**: script-aware tokenization (Cyrillic/Arabic/Devanagari); only Latin accents are
+  stripped. CJK segmentation is pending.
+- **No code execution**: a deterministic gate stops code before the arithmetic calculator; code is
+  saved byte-exact for audit/iteration, never executed.
+
 This is the part whose empirical backing is the HCMA series: a deterministic filter over structured
 write metadata reaches ~0.99 on the version-drift benchmark, while an LLM reading the same metadata
 reaches ~0.50 (Paper 1). The system described here is what makes that write path real and auditable.
@@ -106,6 +124,11 @@ HCMA refuses the self-report:
 
 Each of these is a non-LLM, deterministic predicate. The pattern — *"the LLM proposes, the
 verifier disposes"* — is the AlphaProof principle applied to agent actions.
+
+The calculator is guarded by a **deterministic code detector** (`_parece_codigo`, word boundaries +
+call context): an input that looks like code is refused *before* the decomposition LLM runs, so a
+script with digits and a "calculate" hint can never be re-encoded as an arithmetic fact. Code is
+stored byte-exact (`chunk:<sha>:raw`) for audit and LLM iteration, but is **never executed**.
 
 ## 6. Hardware boundary (Firecracker)
 
