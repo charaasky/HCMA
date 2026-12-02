@@ -33,14 +33,13 @@ perro de Juan" stay in the residue and do not cut).
 Stdlib only. Does not import prototype.py (so as not to drag in skills/pint).
 """
 import os
-import re
 import sys
 import unicodedata
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-from sqlite_memory import stem_token as _stem_token  # noqa: E402  (función única gate/FTS)
+from sqlite_memory import stem_token as _stem_token, word_tokens as _word_tokens  # noqa: E402  (función única gate/FTS + tokenización unicode)
 
 # Stopwords ES+EN: articles/prepositions, interrogatives, possessives and ser/estar/tener/haber.
 # Without accents (compared after _quitar_acentos).
@@ -54,8 +53,11 @@ ser estar tener haber era fue fueron son esta estaba estan estas estaban tiene t
 
 
 def _quitar_acentos(s):
+    """NFKD + quitar SOLO las marcas combinantes LATINAS (U+0300–U+036F). Preserva los scripts
+    no-latinos: sus marcas (nukta/virama devanagari, harakat árabe, etc.) son fonéticamente
+    relevantes y no deben destruirse."""
     s = unicodedata.normalize("NFKD", str(s))
-    return "".join(c for c in s if not unicodedata.combining(c))
+    return "".join(c for c in s if not (0x0300 <= ord(c) <= 0x036F))
 
 
 def _stem(tok):
@@ -67,7 +69,7 @@ def _stem(tok):
 def _norm_tokens(text):
     """Normalized content tokens (lowercase, no accents, stemmed, no stopwords)."""
     t = _quitar_acentos(text).lower()
-    return [_stem(x) for x in re.findall(r"[a-z0-9]+", t) if x not in _STOP]
+    return [_stem(x) for x in _word_tokens(t) if x not in _STOP]
 
 
 def _plain(v):

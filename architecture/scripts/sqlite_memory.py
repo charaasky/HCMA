@@ -131,8 +131,30 @@ sobre su sus lo cuando donde""".split())
 
 
 def _quitar_acentos(s):
+    """NFKD + quitar SOLO las marcas combinantes LATINAS (U+0300–U+036F). Preserva los scripts
+    no-latinos: sus marcas (nukta/virama devanagari, harakat árabe, etc.) son fonéticamente
+    relevantes y no deben destruirse."""
     s = unicodedata.normalize("NFKD", str(s))
-    return "".join(c for c in s if not unicodedata.combining(c))
+    return "".join(c for c in s if not (0x0300 <= ord(c) <= 0x036F))
+
+
+def word_tokens(text):
+    """Tokens de palabra UNICODE: corridas de letras (L*), dígitos (N*) y marcas (M*: Mn/Mc/Me).
+
+    A diferencia de la clase de palabra de regex (que parte los scripts índicos en las matras Mc),
+    incluye las marcas para NO partir 'घोड़ा'. `_` y `:` siguen siendo separadores. CJK queda
+    como un token por corrida sin espacios (la segmentación es follow-up)."""
+    out = []
+    cur = []
+    for c in text:
+        if unicodedata.category(c)[0] in ("L", "N", "M"):
+            cur.append(c)
+        elif cur:
+            out.append("".join(cur))
+            cur = []
+    if cur:
+        out.append("".join(cur))
+    return out
 
 
 def stem_token(tok):
@@ -1946,8 +1968,7 @@ class HCMAMemoriaSQLite:
     def _fts_query(self, query):
         """Candidatos FTS: cada término por su TRONCO como prefijo (`"perr"*` matchea perra,
         perro, perras…). Invariante: candidatos ⊇ lo que acepta el gate (mismo stem_token)."""
-        terms = [t for t in re.findall(r"[a-z0-9]+", _quitar_acentos(query).lower())
-                 if t not in _STOP]
+        terms = [t for t in word_tokens(_quitar_acentos(query).lower()) if t not in _STOP]
         partes = []
         for t in terms:
             for x in (f'"{t}"', f'"{stem_token(t)}"*'):
