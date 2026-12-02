@@ -1392,8 +1392,34 @@ _PISTAS_CALCULO = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "ene
                    "km/h", "m/s", "kg", "joule", "watt", "volt", "amper", "potencia", "impacto",
                    "aceleracion", "aceleración", "volumen", "area", "área", "perimetro", "perímetro")
 
-_ARIT_VERBOS = ("mas", "más", "menos", "suma", "resta", "sumar", "restar",
-                "multiplica", "multiplicar", "divide", "dividir", "elevado")
+_ARIT_VERBOS = ("mas", "más", "menos", "suma", "sumar", "sumado", "sumale",
+                "resta", "restar", "restado", "restale",
+                "multiplica", "multiplicar", "multiplicado",
+                "divide", "dividir", "dividido", "elevado", "elevar")
+
+# Números escritos con palabras (ES/EN): el descomponedor LLM los entiende ("veintiuno" = 21), pero
+# la heurística exigía un dígito literal. Cubre los comunes; otros idiomas los resuelve el LLM.
+_NUM_PALABRAS = {
+    "cero", "uno", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve",
+    "diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "dieciséis",
+    "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintiun",
+    "veintidos", "veintidós", "veintitres", "veintitrés", "veinticuatro", "veinticinco",
+    "veintiseis", "veintiséis", "veintisiete", "veintiocho", "veintinueve",
+    "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa",
+    "cien", "ciento", "mil", "millon", "millón",
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+    "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+    "hundred", "thousand", "million", "billion",
+}
+
+
+def _tiene_numero(q):
+    """¿El texto lleva un número (dígito literal o palabra numérica ES/EN)? Cubre 'veintiuno', 'dos'…"""
+    if re.search(r"\d", q):
+        return True
+    toks = set(re.findall(r"[a-záéíóúüñ]+", q))
+    return bool(toks & _NUM_PALABRAS)
 
 
 def _parece_calculo(query):
@@ -1401,14 +1427,14 @@ def _parece_calculo(query):
     message. A false positive only costs one decomposer call (it answers `es_calculo=false`); a false
     negative drops the deterministic calculator, so we bias toward detecting arithmetic."""
     q = (query or "").lower()
-    if not re.search(r"\d", q):
+    if not _tiene_numero(q):
         return False
     if any(p in q for p in _PISTAS_CALCULO):
         return True
     # aritmética explícita: operador aritmético (sin '-' suelto: es guion en 'T-800' / 'anti-replay')
     if re.search(r"[+*/=×÷^]|\d\s*-\s*\d", q):
         return True
-    # verbo aritmético + número ("menos 25", "mas 3", "suma 2 y 3")
+    # verbo aritmético + número ("menos 25", "mas 3", "sumado a veintiuno")
     if any(v in q for v in _ARIT_VERBOS):
         return True
     return False
@@ -1557,6 +1583,19 @@ def _continuacion_calculo(query):
            "+": "+", "-": "-", "*": "*", "/": "/"}.get(op)
     return (sym, num) if sym else None
 
+_ANAFORA_RE = re.compile(
+    r"\b(eso mismo|ese resultado|ese valor|ese numero|ese número|el resultado|"
+    r"el valor|el numero|el número|lo anterior|el anterior|el de antes|eso)\b",
+    re.IGNORECASE)
+
+
+def _resolver_anafora(query, valor):
+    """Sustituye la referencia al resultado previo ('eso', 'el resultado', ...) por su valor
+    numérico, para que el descomponedor continúe el cálculo anterior.
+
+    "y eso sumado a veintiuno menos dos?" -> "y -2 sumado a veintiuno menos dos?"."""
+    return _ANAFORA_RE.sub(f"{valor:.4g}", query or "")
+
 
 def resolver_calculo(query, model, usuario="", alcance="privado"):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
@@ -1570,18 +1609,21 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
     import sqlite_memory as SM
     if _parece_codigo(query):
         return {"ok": False, "razon": "parece_codigo"}
+    prev = _ULTIMO_CALCULO.get(usuario) if usuario else None
     cont = _continuacion_calculo(query)
     if cont:
-        if usuario and usuario in _ULTIMO_CALCULO:
-            prev = _ULTIMO_CALCULO[usuario]["value"]
-            spec = {"inputs": {"previo": prev},
+        if prev:
+            spec = {"inputs": {"previo": prev["value"]},
                     "formulas": [{"name": "resultado",
                                   "expr": f"previo {cont[0]} {cont[1]}", "unit": ""}]}
         else:
             # "menos 25?" sin resultado previo es ambiguo: no se descompone como "-25".
             return {"ok": False, "razon": "no_es_calculo"}
     else:
-        spec = _decompose_calculo(query, model)
+        # anáfora natural ("eso sumado a 21 menos 2"): sustituir la referencia por el valor previo
+        # y dejar que el descomponedor LLM arme la expresión completa.
+        q2 = _resolver_anafora(query, prev["value"]) if prev else query
+        spec = _decompose_calculo(q2, model)
         if not isinstance(spec, dict) or not spec.get("es_calculo"):
             return {"ok": False, "razon": "no_es_calculo"}
     formulas = spec.get("formulas") or []
