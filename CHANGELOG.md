@@ -7,6 +7,46 @@ Registro de cambios por área. Cada entrada distingue **corrección** (bug) de *
 ---
 ---
 
+## Privacidad del alcance privado/público — 12 hallazgos (dictamen Fable 5.2) — 2026-12-01
+
+Cierre de los 12 hallazgos del dictamen de privacidad sobre el alcance `u:<dueño>:*` (tilde). Cada
+punto es **corrección** (no política) salvo la nota de #12. Verificado por ejecución de
+`test_privacidad_fable12.py` y re-ejecución de la suite de regresión (alcance/claims/stem/recall/
+alias/delete/skill/multiplex).
+
+- **Corrección (CRÍTICA, V)** `app.py` `_llm_gateway_chat` — el endpoint `/v1` (solo gateway key) ya
+  no honra `usuario` del body (controlable por el cliente); `llm_gateway.sin_usuario_gateway()` lo
+  fuerza a `""` (solo público). #1
+- **Corrección (ALTA, V)** `sqlite_memory.py` `facts_entidad`/`crear_alias` — `_entidad_valida()`
+  rechaza target/entidad `u` o `u:*` (antes volcaba privados verificados de todos). #2
+- **Corrección (ALTA, V)** `sqlite_memory.py` — tombstone con alcance (`_tombstone_key`: privado →
+  `u:<dueño>:revocado:…`), shingles hasheados (`_shingles_hash`) y `buscar`/`buscar_claimed` excluyen
+  `revocado:%`/`u:%:revocado:%`/`revocacion_pendiente:%`. #3
+- **Corrección (MEDIA, V)** `sqlite_memory.py` `_denylist_match` — comparación por valor SOLO contra
+  tombstones del MISMO dueño (sin oráculo ni bloqueo de escritura ajena). #4
+- **Corrección (MEDIA, V)** `monitor_facade.py` — `leer_clave` rechaza keys privadas y `estado` las
+  filtra (el agente/runtime no ve `u:*`). #5
+- **Corrección (MEDIA, L)** `app.py`/`llm_gateway.py`/`monitor_facade.py` — ingesta y cálculo propagan
+  `alcance`/`usuario` con default privado (la tilde rige el cálculo y el documento). #6
+- **Corrección (BAJA-MEDIA, L)** `llm_gateway.py` `ejecutar_skill` — rechaza keys `u:*` en el binding
+  de inputs (antes leía privado ajeno vía `memoria.current`). #7
+- **Corrección (MEDIA, V)** `monitor_facade.py` `RESERVADOS_AGENTE` — incluye `u:` (el agente no
+  escribe el namespace privado). #8
+- **Corrección (ALTA, V)** `monitor_facade.py` + `llm_gateway.py` — alias público ajeno no bloquea
+  write privado (`alias_privado`); bloque de entidad vacío no pisa hit propio. #9
+- **Corrección (BAJA, V)** `hcma_recall.py` — claim sin `meta.usuario` ya no rinde "Me dijiste"
+  (atribución neutra "Según un usuario"). #10
+- **Corrección (BAJA, V)** `monitor_facade.py` — autor centinela `~anon` para writes públicos sin
+  usuario (evita colisión con un usuario real "humano"). #11
+- **Corrección (BAJA, L)** `app.py` — `/api/memory/revocaciones` visible para validadores no-admin
+  (`_revocaciones_visibles`). NOTA política: el quorum para borrar un PRIVADO multi-usuario sigue
+  abierto (el voto exige `_puede_tocar_key`), a decidir como política de multi-firma. #12
+- **Test** `test_privacidad_fable12.py` (24 checks: entidad `u`/`u:*`, tombstone+shingles hasheados,
+  denylist por dueño, agente sin privados, cálculo con alcance, binding de skill, namespace `u:`,
+  alias ajeno, bloque de entidad vacío, claim sin autor, autor `~anon`, gateway sin usuario).
+
+---
+
 ## M3 (dictamen Fable 5.2): ingestor — proyección + dos capas + revocación — 2026-12-01
 
 - **Política (feature)** `mcp_ingestor.py` — proyección `{campo_lista, id_campo, campos}` (allowlist),

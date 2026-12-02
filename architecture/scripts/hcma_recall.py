@@ -231,11 +231,14 @@ def autor_de(fact):
 
 
 def es_propio(fact, usuario):
-    """¿El hecho es del usuario actual? Privado => siempre propio (el alcance ya lo filtró)."""
+    """¿El hecho es del usuario actual? Privado => siempre propio (el alcance ya lo filtró).
+
+    Un claim SIN autor (meta.usuario ausente) NO es propio de nadie: no se rinde "Me dijiste" a
+    cualquiera."""
     if _sin_prefijo(fact.get("key") or "") != (fact.get("key") or ""):
         return True
     a = autor_de(fact)
-    return a is None or usuario is None or a == usuario
+    return a is not None and usuario is not None and a == usuario
 
 
 def render_claimed(decision, usuario=None):
@@ -256,7 +259,8 @@ def render_claimed(decision, usuario=None):
     if propios:
         trozos.append("Me dijiste (aún sin verificar): " + "; ".join(propios))
     for autor, items in ajenos.items():
-        trozos.append("Según %s (aún sin verificar): %s" % (autor, "; ".join(items)))
+        label = autor if autor else "un usuario"
+        trozos.append("Según %s (aún sin verificar): %s" % (label, "; ".join(items)))
     base = " · ".join(trozos)
     fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
     if fuentes:
