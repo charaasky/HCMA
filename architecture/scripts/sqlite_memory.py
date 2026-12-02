@@ -23,7 +23,9 @@ import json, os, re, sqlite3, hashlib, time, unicodedata
 
 # Debe coincidir con prototipo.FUENTE_CONFIABLE (duplicado para evitar import circular).
 # `test` NO es autoridad independiente: su confianza se hereda por lineage (calculator).
-FUENTE_CONFIABLE = {"calculator", "usuario", "ingeniero", "tabla"}
+# 'calculadora' es el string LEGACY (migración ES→EN incompleta en los callers): se acepta como
+# bridge hasta migrarlos a 'calculator'. Ambos significan la MISMA fuente de cálculo.
+FUENTE_CONFIABLE = {"calculator", "calculadora", "usuario", "ingeniero", "tabla"}
 
 # Versión del payload hasheado en facts_log. v1 = sin lineage/sesión; v2 = incluye df/auth/meta/sid.
 PAYLOAD_VER = 2
@@ -843,7 +845,7 @@ class HCMAMemoriaSQLite:
                     and cur["derived_from"] == derived_from):
                 c.execute("ROLLBACK")
                 return cur["version"]
-            if fuente == "calculator" and not derived_from:
+            if fuente in ("calculator", "calculadora") and not derived_from:
                 verified = False
             elif self._auto_dependencia(key, derived_from):
                 # auto-dependencia (directa o transitiva): ciclo de lineage. No auto-verificar.
