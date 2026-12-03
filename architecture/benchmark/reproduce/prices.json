@@ -1,0 +1,9 @@
+{
+  "_note": "Tabla de precios PINEDA. Placeholder: actualizar con el modelo real antes de reportar CostUSD.",
+  "currency": "USD",
+  "default_model": "placeholder",
+  "models": {
+    "placeholder": {"input_per_1k_tokens": 0.003, "output_per_1k_tokens": 0.015},
+    "local_embedding": {"input_per_1k_tokens": 0.0, "output_per_1k_tokens": 0.0}
+  }
+}

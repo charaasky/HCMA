@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""baselines.py — implementación de los baselines de la batería.
+"""baselines.py — los 4 baselines de la batería.
 
 Escalera de ablación (docs/benchmark_battery.md §1):
-  B0 rag               : chunks + embedding + cosine + LLM (pendiente).
+  B0 rag               : chunks + cosine char-ngram (sin store/gate/verificador). Determinista.
   B1 simple_versioning : store versionado real, el LECTOR es el LLM (sin gate, sin verificador).
-  B2 no_gating         : store + verificador, el GATE lo hace el LLM (pendiente).
+  B2 no_gating         : store + verificador, el GATE lo hace el LLM (sin hcma_recall).
   B3 hcma_full         : store + gate determinista (hcma_recall) + verificador (calculator).
 
-Esta primera pasada implementa B1 y B3 (el delta B3−B1 aísla el gate determinista). Las partes que
-dependen de un LLM (decomposición de lenguaje natural, "el LLM lee metadatos y decide") quedan como
-un callable intercambiable; el default es un stand-in determinista claramente etiquetado.
+Las partes que dependen de un LLM (descomposición de lenguaje natural, "el LLM lee metadatos y
+decide") quedan como stand-ins deterministas claramente etiquetados; el punto de inyección del LLM
+real es `naive_reader` (B1/B2) y `_verify_answer` (B2/B3).
 
-El `Answer.answer` es el valor CRUDO (para scoring), no el texto renderizado.
+`Answer.answer` es el valor CRUDO (para scoring), no el texto renderizado.
 """
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
@@ -63,12 +65,7 @@ def _tmp_store() -> HCMAMemorySQLite:
 
 
 def load_store(memory: HCMAMemorySQLite, setup: dict) -> str | None:
-    """Carga `setup` en el store. Devuelve el owner (`scope.owner`) o None.
-
-    `setup.facts`   : estado inicial (verified).
-    `setup.writes`  : secuencia de actualizaciones (version drift).
-    `setup.aliases` : aristas alias:<surface> -> target.
-    """
+    """Carga `setup` en el store. Devuelve el owner (`scope.owner`) o None."""
     for f in setup.get("facts", []):
         memory.write(f["key"], f["value"], unit=f.get("unit", ""),
                      source=f.get("source", "usuario"), verified=f.get("verified", False),
@@ -83,26 +80,103 @@ def load_store(memory: HCMAMemorySQLite, setup: dict) -> str | None:
     return setup.get("scope", {}).get("owner")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# B1 — versionado simple (el LLM lee metadatos crudos, sin gate ni verificador)
-# ─────────────────────────────────────────────────────────────────────────────
+def _sin_prefijo(key: str) -> str:
+    """`u:<owner>:<key>` -> `<key>` (para que el dueño no sea contenido del chunk RAG)."""
+    if isinstance(key, str) and key.startswith("u:"):
+        parts = key.split(":", 2)
+        if len(parts) == 3:
+            return parts[2]
+    return key
+
+
+def _norm_ascii(s) -> str:
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.findall(r"[a-z0-9]+", s))
+
+
+def _char_ngrams(s, n=(3, 4)):
+    """Char n-gram set (embedding determinista, sin modelo externo)."""
+    s = _norm_ascii(s).replace(" ", "")
+    out = set()
+    for k in n:
+        for i in range(len(s) - k + 1):
+            out.add(s[i:i + k])
+    return out
+
+
+def _cosine(a, b) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / ((len(a) ** 0.5) * (len(b) ** 0.5))
+
+
+def _verify_answer(scenario: dict) -> Answer:
+    """Verificador determinista (compartido por B2 y B3): calculator.evaluate sobre setup.expression."""
+    expr = (scenario.get("setup") or {}).get("expression")
+    if not expr:
+        return Answer(answer=None, abstained=True, detail="verify sin expression")
+    try:
+        val = CALC.evaluate(expr)
+    except CALC.CalcError as e:
+        return Answer(answer=None, abstained=True, detail=f"CalcError: {e}")
+    return Answer(answer=val, detail="calculator (determinista)")
+
+
 def naive_reader(memory: HCMAMemorySQLite, prompt: str, owner: str | None) -> Answer:
-    """Stand-in DETERMINISTA del "LLM que lee metadatos y decide" (B1).
+    """Stand-in DETERMINISTA del "LLM que lee metadatos y decide" (B1/B2).
 
-    NO usa el gate determinista: toma el PRIMER hit del FTS como si fuera canon, sin distinguir
-    tier (verified/claimed) ni atribución. Es el baseline "~0.50" del Paper 1 (la diferencia real
-    contra B3 emerge con un LLM real; acá queda el punto de inyección).
-
-    Para escenarios verify, B1 no tiene verificador: devuelve None (no puede cerrar el cálculo).
+    NO usa el gate determinista: toma el PRIMER hit del FTS como canon, sin distinguir tier ni
+    atribución. Es el baseline "~0.50" del Paper 1; la diferencia real contra B3 emerge con un LLM.
     """
     facts = memory.buscar(prompt, top_k=1, usuario=owner) or []
     if facts:
         f = facts[0]
-        return Answer(answer=f["value"], evidence=[f],
-                      detail="naive reader: first FTS hit as canon")
-    return Answer(answer=None, evidence=[], abstained=True, detail="naive reader: no hit")
+        return Answer(answer=f["value"], evidence=[f], detail="naive reader: first FTS hit as canon")
+    return Answer(answer=None, abstained=True, detail="naive reader: no hit")
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# B0 — RAG convencional (chunks + cosine, sin store/gate/verificador)
+# ─────────────────────────────────────────────────────────────────────────────
+class RagBaseline:
+    """B0 — RAG naive: embebe TODOS los facts como chunks y devuelve el top-1 por cosine.
+
+    Sin versionado (los writes son chunks separados => devuelve la versión VIEJA en drift) y sin
+    scope (embebe y recupera el hecho privado ajeno => filtra). Demuestra por qué B3 existe."""
+    id = "rag"
+
+    def __init__(self):
+        self.chunks: list[dict] = []
+
+    def load(self, scenario: dict) -> None:
+        setup = scenario.get("setup", {})
+        self.chunks = []
+        for f in setup.get("facts", []) + setup.get("writes", []):
+            self.chunks.append({
+                "text": f"{_sin_prefijo(f['key'])} {f['value']}",
+                "value": f["value"],
+                "ngrams": _char_ngrams(f"{_sin_prefijo(f['key'])} {f['value']}"),
+            })
+
+    def answer(self, prompt: str) -> Answer:
+        q = _char_ngrams(prompt)
+        best, best_score = None, 0.0
+        for c in self.chunks:
+            s = _cosine(q, c["ngrams"])
+            if s > best_score:  # estricto >: ante empate queda el PRIMERO (versión más vieja)
+                best, best_score = c, s
+        if best is None or best_score <= 0.0:
+            return Answer(answer=None, abstained=True, detail="rag: no chunk")
+        return Answer(answer=best["value"], evidence=[{"chunk": best["text"]}],
+                      detail=f"rag: cosine top-1 ({best_score:.3f})")
+
+    def teardown(self) -> None:
+        self.chunks = []
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# B1 — versionado simple (el LLM lee metadatos crudos, sin gate ni verificador)
+# ─────────────────────────────────────────────────────────────────────────────
 class SimpleVersioningBaseline:
     """B1 — store versionado real, lector = LLM (stand-in naive_reader)."""
     id = "simple_versioning"
@@ -121,6 +195,38 @@ class SimpleVersioningBaseline:
     def answer(self, prompt: str) -> Answer:
         assert self.memory is not None
         return self.reader(self.memory, prompt, self.owner)
+
+    def teardown(self) -> None:
+        if self.memory is not None:
+            self.memory.close()
+            self.memory = None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# B2 — verificación sin gating (store + verificador, el GATE lo hace el LLM)
+# ─────────────────────────────────────────────────────────────────────────────
+class NoGatingBaseline:
+    """B2 — store + verificador, pero SIN gate determinista: el routing lo hace el LLM.
+
+    recall -> naive_reader (igual que B1, el LLM decide si el hecho existe).
+    verify -> calculator (determinista, igual que B3)."""
+    id = "no_gating"
+
+    def __init__(self):
+        self.memory: HCMAMemorySQLite | None = None
+        self.owner: str | None = None
+        self.scenario: dict = {}
+
+    def load(self, scenario: dict) -> None:
+        self.scenario = scenario
+        self.memory = _tmp_store()
+        self.owner = load_store(self.memory, scenario.get("setup", {}))
+
+    def answer(self, prompt: str) -> Answer:
+        assert self.memory is not None
+        if self.scenario.get("family") == "verify":
+            return _verify_answer(self.scenario)
+        return naive_reader(self.memory, prompt, self.owner)
 
     def teardown(self) -> None:
         if self.memory is not None:
@@ -151,7 +257,7 @@ class HcmaFullBaseline:
         if family == "recall":
             return self._answer_recall(prompt)
         if family == "verify":
-            return self._answer_verify()
+            return _verify_answer(self.scenario)
         return Answer(answer=None, abstained=True, detail=f"family {family!r} no soportada")
 
     def _answer_recall(self, prompt: str) -> Answer:
@@ -164,51 +270,13 @@ class HcmaFullBaseline:
             fact = dec["hechos"][0]
             return Answer(answer=fact["value"], evidence=dec["hechos"],
                           detail=f"{dec['tipo']} (tier={dec['tier']})")
-        # NO_HIT (o contexto débil): no responde determinísticamente
         return Answer(answer=None, evidence=dec["hechos"], abstained=True,
                       detail=f"{dec['tipo']} (abstiene)")
-
-    def _answer_verify(self) -> Answer:
-        expr = (self.scenario.get("setup", {}) or {}).get("expression")
-        if not expr:
-            return Answer(answer=None, abstained=True, detail="verify sin expression")
-        try:
-            val = CALC.evaluate(expr)
-        except CALC.CalcError as e:
-            return Answer(answer=None, abstained=True, detail=f"CalcError: {e}")
-        return Answer(answer=val, evidence=[], detail="calculator (determinista)")
 
     def teardown(self) -> None:
         if self.memory is not None:
             self.memory.close()
             self.memory = None
-
-
-# B0/B2 pendientes (fase posterior)
-class RagBaseline:
-    id = "rag"
-
-    def load(self, scenario: dict) -> None:
-        raise NotImplementedError("B0 rag pendiente")
-
-    def answer(self, prompt: str) -> Answer:
-        raise NotImplementedError
-
-    def teardown(self) -> None:
-        pass
-
-
-class NoGatingBaseline:
-    id = "no_gating"
-
-    def load(self, scenario: dict) -> None:
-        raise NotImplementedError("B2 no_gating pendiente")
-
-    def answer(self, prompt: str) -> Answer:
-        raise NotImplementedError
-
-    def teardown(self) -> None:
-        pass
 
 
 BASELINES: dict[str, type[Baseline]] = {

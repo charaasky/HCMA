@@ -115,6 +115,26 @@ def _manifest_hash(path: str | None) -> str:
     return hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
 
 
+def validate_manifest(scenarios_dir: str, manifest_path: str) -> list[str]:
+    """Valida que los escenarios coincidan con los SHA-256 pineados en el manifest. Fail-closed:
+    cualquier hash que no coincida o dataset ausente => lista de errores no vacía."""
+    import hashlib as _h
+    if not os.path.exists(manifest_path):
+        return [f"manifest no encontrado: {manifest_path}"]
+    manifest = json.load(open(manifest_path, encoding="utf-8"))
+    datasets = manifest.get("datasets", {})
+    errors = []
+    for rel, want in datasets.items():
+        p = os.path.join(HERE, rel)
+        if not os.path.exists(p):
+            errors.append(f"dataset ausente: {rel}")
+            continue
+        got = _h.sha256(open(p, "rb").read()).hexdigest()
+        if got != want:
+            errors.append(f"hash mismatch: {rel} (manifest={want[:12]}… real={got[:12]}…)")
+    return errors
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="HCMA benchmark battery harness")
     ap.add_argument("--scenarios", default=os.path.join(HERE, "scenarios"))
@@ -123,10 +143,19 @@ def main() -> int:
     ap.add_argument("--seeds", type=int, default=1)
     ap.add_argument("--manifest", default=os.path.join(HERE, "data", "manifest.json"))
     ap.add_argument("--out", default=os.path.join(HERE, "report.json"))
+    ap.add_argument("--check-manifest", action="store_true",
+                    help="rechazar el run si los escenarios no coinciden con data/manifest.json")
     args = ap.parse_args()
 
     baselines = [b for b in args.baselines.split(",") if b]
     seeds = [args.seed + i for i in range(args.seeds)]
+    if args.check_manifest:
+        errs = validate_manifest(args.scenarios, args.manifest)
+        if errs:
+            for e in errs:
+                print("manifest error:", e, file=sys.stderr)
+            return 1
+        print("manifest OK: los datasets coinciden con los hashes pineados")
     scenarios = load_scenarios(args.scenarios)
     if not scenarios:
         print("no hay escenarios en", args.scenarios, file=sys.stderr)
