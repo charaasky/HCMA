@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""harness.py — runner de la batería (esqueleto, §7 del diseño).
+"""harness.py — runner de la batería (primera pasada funcional).
 
 Contrato del run:
   scenarios × baselines × seeds -> report.json (content-addressed)
 
 Reproducibilidad (§5): un run es reproducible sii, dado el mismo `manifest.json` (hashes de
-dataset/prompts/prices), produce el mismo `report.json`. El harness es determinista salvo el LLM;
-el LLM se fija con temperature=0 + seed + prompt/modelo pineados, y el veredicto del judge se
-guarda como artefacto versionado.
+dataset/prompts/prices), produce el mismo `report.json`. El harness es determinista salvo el LLM.
 """
 from __future__ import annotations
 
@@ -27,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from baselines import BASELINES, BASELINE_IDS  # noqa: E402
+from scoring import score, aggregate  # noqa: E402
 
 
 @dataclass
@@ -36,6 +35,7 @@ class RunReport:
     manifest_hash: str
     seed: int
     results: list[dict] = field(default_factory=list)
+    aggregates: dict = field(default_factory=dict)
     created_ts: str = ""
 
     def to_json(self) -> str:
@@ -56,13 +56,12 @@ def _commit() -> str:
 
 
 def load_scenarios(path: str) -> list[dict]:
-    """Carga escenarios. En v1: archivos .json/.jsonl bajo path, validados contra el schema."""
+    """Carga escenarios (.json/.jsonl). En esta pasada NO valida manifest.json (hash) todavía."""
     out: list[dict] = []
     if os.path.isdir(path):
         for root, _dirs, files in os.walk(path):
             for f in sorted(files):
                 if f.endswith((".json", ".jsonl")):
-                    # TODO: validar contra scenarios/schema.md + manifest.json (sha256)
                     with open(os.path.join(root, f), encoding="utf-8") as fh:
                         for line in fh:
                             line = line.strip()
@@ -90,20 +89,23 @@ def run(scenarios: list[dict], baselines: list[str], seeds: list[int],
             for seed in seeds:
                 cls = BASELINES[bid]
                 bl = cls()
-                # TODO: fijar random/numpy/LLM con `seed` antes de load/answer
                 bl.load(scenario)
                 t0 = time.monotonic()
                 ans = bl.answer(scenario["prompt"])
                 lat = time.monotonic() - t0
                 bl.teardown()
+                s = score(scenario, ans)
                 report.results.append({
                     "scenario": scenario["id"], "family": scenario["family"],
                     "baseline": bid, "seed": seed,
                     "answer": ans.answer, "evidence": ans.evidence,
-                    "abstained": ans.abstained, "latency_s": lat,
+                    "abstained": ans.abstained, "latency_s": round(lat, 6),
                     "tokens": ans.tokens, "trace": ans.trace,
-                    # TODO: scoring (§3) -> task_success / faithfulness / recall@1 / ...
+                    "task_success": s["task_success"], "kind": s["kind"],
+                    "detail": s["detail"],
                 })
+
+    report.aggregates = aggregate(report.results)
     return report
 
 
@@ -134,6 +136,8 @@ def main() -> int:
     with open(args.out, "w", encoding="utf-8") as f:
         f.write(report.to_json())
     print(f"report: {args.out}  sha256={report.sha256}  items={len(report.results)}")
+    for k, v in report.aggregates.items():
+        print(f"  {k}: {v}")
     return 0
 
 

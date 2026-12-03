@@ -104,3 +104,7 @@ architecture/firecracker/linux-*/
 # ── Migración ES→EN (artefacto local de esta máquina; el camino canónico es architecture/) ──
 /arquitectura
 /arquitectura.old/
+
+# Datasets de benchmark (fuente irreemplazable: ground truth pineado)
+!architecture/benchmark/scenarios/*.jsonl
+!architecture/benchmark/scenarios/**/*.jsonl
