@@ -6,7 +6,7 @@
 This process runs INSIDE the gVisor sandbox as UID 101. It does NOT import sqlite_memory,
 gobernanza, nonces, or objetivo (those live in the monitor). Only:
   1. Opens the fd inherited from the launcher (fd 3) as an IPC socket.
-  2. Uses ClienteMonitor to send `pedir(op)` to the monitor and receive responses.
+  2. Uses MonitorClient to send `request(op)` to the monitor and receive responses.
 
 The agent PROPOSES operations; the monitor DECIDES. The agent never touches the store.
 """
@@ -27,21 +27,21 @@ def main():
     # open the inherited fd as a socket (passed by the launcher with runsc -pass-fd)
     sock = socket.socket(fileno=GUEST_FD)
     sock.settimeout(30.0)
-    cliente = IPC.ClienteMonitor(sock=sock)
+    client = IPC.MonitorClient(sock=sock)
 
-    print("[agente] conectado al monitor vía fd", GUEST_FD)
+    print("[agent] connected to the monitor via fd", GUEST_FD)
 
     # demo: request the current monitor state
-    r = cliente.pedir({"tipo": "estado"})
-    print("[agente] estado del monitor:", r)
+    r = client.request({"tipo": "estado"})
+    print("[agent] monitor status:", r)
 
     # demo: propose a write (stays unverified; the monitor decides)
-    r2 = cliente.pedir({"tipo": "propuesta_write", "key": "agente.demo",
+    r2 = client.request({"tipo": "propuesta_write", "key": "agente.demo",
                         "value": 1, "fuente": "calculadora"})
-    print("[agente] propuesta_write:", r2)
+    print("[agent] propuesta_write:", r2)
 
     sock.close()
-    print("[agente] listo")
+    print("[agent] ready")
 
 
 if __name__ == "__main__":

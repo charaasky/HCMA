@@ -1,18 +1,18 @@
 #!/bin/sh
-# distro.sh — detección de distro Linux + mapeo de paquetes.
-# Debe SOURCearse (`.`) desde los scripts de instalación; no se ejecuta solo.
+# distro.sh — Linux distribution detection and package mapping.
+# Source this file (`.`) from installation scripts; do not execute it directly.
 #
-# Expone:
+# Exposes:
 #   DISTRO_ID     -> ubuntu / debian / fedora / arch / opensuse / alpine / ...
-#   distro_ok     -> 0 si la distro es soportada, 1 si no
-#   PKG_UPDATE    -> refresca índices
-#   PKG_INSTALL   -> instala paquetes (sin confirmación)
-#   HEADERS_PKG   -> paquete de kernel headers
+#   distro_ok     -> 0 for supported distributions, 1 otherwise
+#   PKG_UPDATE    -> refresh package indexes
+#   PKG_INSTALL   -> install packages without confirmation
+#   HEADERS_PKG   -> kernel headers package
 #   GO_PKG, BPFTOOL_PKG, NFT_PKG, AUDIT_PKG, SS_PKG, SHADOW_PKG, PYTHON_PKG
-#   BUILD_PKGS    -> toolchain para compilar el kernel huésped (vmlinux)
-#   ROOTFS_PKGS   -> herramientas para construir el rootfs ext4 (mmdebstrap es solo Debian/Ubuntu)
-#   LIBELF_PKG    -> headers de libelf (build del kernel huésped)
-#   QEMU_PKGS     -> paquetes qemu + cloud-image-utils (para el host del test de VM)
+#   BUILD_PKGS    -> toolchain to build the guest kernel (vmlinux)
+#   ROOTFS_PKGS   -> ext4 rootfs build tools (mmdebstrap is Debian/Ubuntu only)
+#   LIBELF_PKG    -> libelf headers for the guest kernel build
+#   QEMU_PKGS     -> QEMU and cloud-image tools for the VM test host
 
 if [ -f /etc/os-release ]; then
   . /etc/os-release
@@ -84,7 +84,7 @@ case "$DISTRO_ID" in
     LIBELF_PKG="elfutils-dev"
     QEMU_PKGS="qemu-system-x86_64 qemu-img"
     ;;
-  # ── fallback por ID_LIKE ───────────────────────────────────────────────
+  # ── fallback by ID_LIKE ───────────────────────────────────────────────
   *)
     case "${ID_LIKE:-}" in
       *debian*|*ubuntu*)

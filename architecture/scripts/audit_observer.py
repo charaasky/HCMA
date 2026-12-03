@@ -6,7 +6,7 @@
 Unlike the gVisor watcher (which depends on the Sentry it watches), this one reads HOST events
 (`auditd`, `/var/log/audit/audit.log` or the `auditctl` pipe) that the guest can NOT manipulate:
 if the Sentry is compromised, auditd keeps seeing the real syscalls of the `runsc`/gofer process.
-It feeds `incident_lifecycle.registrar` through a channel independent of the sandbox.
+It feeds `incident_lifecycle.register` through a channel independent of the sandbox.
 
 This closes Fable's "the watcher depends on the Sentry" gap: escape detection is backed by a source
 of truth EXTERNAL to the sandbox.
@@ -36,42 +36,42 @@ _PATRON_AVC = re.compile(r"avc:\s+denied\s+\{\s*(\w+)\s*\}", re.I)
 _PATRON_SYSCALL = re.compile(r"syscall=\d+\s+\(([^)]*)\)\s+success=(\w+)", re.I)
 
 
-def clasificar_audit(linea):
+def clasificar_audit(line):
     """Classifies an auditd line → (modo_escape, vector, comando) or None if benign."""
-    if not isinstance(linea, str):
+    if not isinstance(line, str):
         return None
-    m = _PATRON_AVC_PATH.search(linea)
+    m = _PATRON_AVC_PATH.search(line)
     if m:
         perm = m.group(1)
         path = m.group(2)
         # reuse the path blacklist to refine the vector
-        clas = VG.clasificar_linea(path)
+        clas = VG.classify_line(path)
         vector = clas[0] if clas else "privilegios"
         return f"avc_denied_{perm}", vector, f"{perm} denied path={path}"
-    m2 = _PATRON_AVC.search(linea)
+    m2 = _PATRON_AVC.search(line)
     if m2:
         perm = m2.group(1)
         return f"avc_denied_{perm}", "privilegios", f"{perm} denied"
-    m3 = _PATRON_SYSCALL.search(linea)
+    m3 = _PATRON_SYSCALL.search(line)
     if m3 and m3.group(2) == "no":
         return "syscall_denegada", "privilegios", f"syscall {m3.group(1)} blocked"
     return None
 
 
-def procesar_audit(m, session_id, agent_id, lineas):
+def procesar_audit(m, session_id, agent_id, lines):
     """Classifies auditd lines and registers + blocks incidents (idempotent by hash)."""
-    eventos = []
-    for ln in lineas or []:
+    events = []
+    for ln in lines or []:
         c = clasificar_audit(ln)
         if c:
-            eventos.append({"modo_escape": c[0], "vector": c[1], "comando": c[2],
+            events.append({"modo_escape": c[0], "vector": c[1], "comando": c[2],
                             "detalle": ln.strip()})
-    return VG.procesar_eventos(m, session_id, agent_id, eventos)
+    return VG.process_events(m, session_id, agent_id, events)
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
     log = [
         'type=AVC msg=audit(100.0:1): avc: denied { open } for pid=42 comm="runsc" '
         'path="/etc/passwd" scontext=u:r:untrusted tcontext=u:object_r:etc_t tclass=file',
@@ -82,4 +82,4 @@ if __name__ == "__main__":
     ]
     print("incidentes:", procesar_audit(m, "s1", "agente-x", log))
     import incident_lifecycle as INC
-    print("activos:", INC.incidentes_activos(m))
+    print("activos:", INC.active_incidents(m))

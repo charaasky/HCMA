@@ -65,6 +65,11 @@ MEMORY_DB = os.environ.get("HCMA_DASH_MEMORY_DB", "")
 MONITOR_SOCK = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")
 LLM_CACHE_DIR = os.environ.get("HCMA_DASH_LLM_CACHE_DIR", os.path.join(SCRIPTS, "llm_cache"))
 INDEX = os.path.join(HERE, "index.html")
+STATIC_ASSETS = {
+    "/assets/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
+    "/assets/catalogs.js": ("catalogs.js", "application/javascript; charset=utf-8"),
+    "/assets/dashboard.js": ("dashboard.js", "application/javascript; charset=utf-8"),
+}
 ERROR_LEDGER = os.environ.get("HCMA_DASH_ERROR_LEDGER", os.path.join(HERE, "errores.log"))
 EGRESS_LOG = os.environ.get("HCMA_DASH_EGRESS_LOG", os.path.join(HERE, "egreso.log"))
 # Métricas/trazas del egreso del gateway LLM: ring + JSONL persistido; los errores van además al
@@ -90,7 +95,7 @@ def _extract_pdf_text(data_b64):
     try:
         raw = base64.b64decode(data_b64)
     except Exception as e:
-        return "", f"base64 inválido: {e}"
+        return "", f"invalid base64: {e}"
     if len(raw) > MAX_PDF_BYTES:
         return "", f"PDF demasiado grande (máx {MAX_PDF_BYTES // (1024*1024)} MB)"
     tmp = None
@@ -114,8 +119,8 @@ def _extract_pdf_text(data_b64):
                 pass
     if out.returncode != 0:
         return "", (out.stderr or "pdftotext no pudo leer el PDF").strip()[:300]
-    texto = out.stdout
-    return texto[:MAX_PDF_CHARS], ""
+    text = out.stdout
+    return text[:MAX_PDF_CHARS], ""
 
 
 MAX_URL_CHARS = int(os.environ.get("HCMA_DASH_URL_CHARS", "30000"))
@@ -131,8 +136,8 @@ def _decode_text(raw):
     return raw.decode("utf-8", "replace")
 
 
-def _strip_html(texto):
-    t = re.sub(r"<script[\s\S]*?</script>", " ", texto, flags=re.IGNORECASE)
+def _strip_html(text):
+    t = re.sub(r"<script[\s\S]*?</script>", " ", text, flags=re.IGNORECASE)
     t = re.sub(r"<style[\s\S]*?</style>", " ", t, flags=re.IGNORECASE)
     t = re.sub(r"<[^>]+>", " ", t)
     return html.unescape(t)
@@ -144,7 +149,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _es_ip_privada(host):
+def _es_ip_private(host):
     """True if `host` resolves to a loopback/private/link-local/reserved address (SSRF guard)."""
     try:
         infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
@@ -171,7 +176,7 @@ def _fetch_url_text(url):
     p = urlparse(u)
     if p.scheme not in ("http", "https") or not p.netloc:
         return "", "URL inválida (solo http/https)"
-    if not p.hostname or _es_ip_privada(p.hostname):
+    if not p.hostname or _es_ip_private(p.hostname):
         return "", "URL bloqueada (host privado/reservado)"
     try:
         req = urllib.request.Request(u, headers={"User-Agent": "HCMA-dashboard/1.0"})
@@ -183,12 +188,12 @@ def _fetch_url_text(url):
         return "", f"no se pudo descargar: {e}"
     if len(raw) > MAX_URL_BYTES:
         return "", f"contenido demasiado grande (máx {MAX_URL_BYTES // (1024*1024)} MB)"
-    texto = _strip_html(_decode_text(raw))
-    texto = " ".join(texto.split())
-    return texto[:MAX_URL_CHARS], ""
+    text = _strip_html(_decode_text(raw))
+    text = " ".join(text.split())
+    return text[:MAX_URL_CHARS], ""
 
 
-def _extract_documento(filename, data_b64):
+def _extract_document(filename, data_b64):
     """Extracts text from a document (PDF or other type) from its name and base64 data.
     Returns {tipo, texto, error}. Detects PDF by extension or by %PDF magic."""
     fname = (filename or "").lower()
@@ -197,15 +202,15 @@ def _extract_documento(filename, data_b64):
         try:
             raw = base64.b64decode(data_b64)
         except Exception as e:
-            return {"tipo": "text", "texto": "", "error": f"base64 inválido: {e}"}
+            return {"tipo": "text", "texto": "", "error": f"invalid base64: {e}"}
     is_pdf = fname.endswith(".pdf") or (raw is not None and raw[:5] == b"%PDF-")
     if is_pdf:
-        texto, err = _extract_pdf_text(data_b64)
-        return {"tipo": "pdf", "texto": texto, "error": err}
-    texto = _decode_text(raw) if raw is not None else ""
-    if not texto:
-        return {"tipo": "text", "texto": "", "error": "archivo vacío o no legible como texto"}
-    return {"tipo": "text", "texto": texto[:MAX_PDF_CHARS], "error": ""}
+        text, err = _extract_pdf_text(data_b64)
+        return {"tipo": "pdf", "texto": text, "error": err}
+    text = _decode_text(raw) if raw is not None else ""
+    if not text:
+        return {"tipo": "text", "texto": "", "error": "file is empty or cannot be read as text"}
+    return {"tipo": "text", "texto": text[:MAX_PDF_CHARS], "error": ""}
 
 
 def _ssl_context():
@@ -230,7 +235,7 @@ def _ssl_context():
         ctx.load_cert_chain(cert, key)
         return ctx
     except Exception as e:
-        print(f"⚠️  no se pudo generar cert autofirmado ({e}); sirviendo HTTP plano")
+        print(f"⚠️  could not generate a self-signed certificate ({e}); serving plain HTTP")
         return None
 
 
@@ -327,14 +332,14 @@ def _components_raw():
 
     # 3. UID boundary: present users
     import pwd
-    usuarios = {}
+    users = {}
     for u in ("hcma-agent", "hcma-signer", "hcma-monitor", "hcma-proxy"):
         try:
             pwd.getpwnam(u)
-            usuarios[u] = True
+            users[u] = True
         except KeyError:
-            usuarios[u] = False
-    comps["usuarios"] = usuarios
+            users[u] = False
+    comps["usuarios"] = users
 
     # 4. UID boundary: can this process (dashboard) read the signer's private key? (should NOT)
     priv_path = "/var/lib/hcma-signer/humano_ed25519.key"
@@ -365,10 +370,10 @@ def _components_raw():
     # 7. egress gate (registered http/mcp connectors + static risk)
     try:
         import connectors as CNX
-        comps["gate_egreso"] = {"http": "http" in CNX.CONECTORES,
-                                 "mcp": "mcp" in CNX.CONECTORES,
-                                 "http_riesgo": CNX.RIESGO_POR_CONECTOR.get("http"),
-                                 "mcp_riesgo": CNX.RIESGO_POR_CONECTOR.get("mcp")}
+        comps["gate_egreso"] = {"http": "http" in CNX.CONNECTORS,
+                                 "mcp": "mcp" in CNX.CONNECTORS,
+                                 "http_riesgo": CNX.RISK_BY_CONNECTOR.get("http"),
+                                 "mcp_riesgo": CNX.RISK_BY_CONNECTOR.get("mcp")}
     except Exception as e:
         comps["gate_egreso"] = {"error": str(e)}
 
@@ -385,13 +390,13 @@ def _components_raw():
 def _egreso(window_s):
     """Métricas del egreso del gateway LLM + estado del daemon y del modo (para el Resumen)."""
     snap = egress_metrics.snapshot(window_s=window_s, last=120)
-    modo = llm_gateway.egress_mode()
+    mode = llm_gateway.egress_mode()
     daemon = _ttl("egreso_ping", 5.0, lambda: llm_egress_client.ping())
-    snap["modo"] = modo
+    snap["modo"] = mode
     snap["daemon"] = daemon
-    # 'direct' es una excepción explícita (root-owned): se señala siempre. 'proxy' con el daemon
-    # caído también: el chat está fallando cerrado y hay que verlo sin buscar.
-    snap["alerta"] = ("direct" if modo == "direct"
+    # 'direct' is an explicit root-owned exception and is always flagged. 'proxy' with the daemon
+    # down is also flagged: chat fails closed and this must be visible.
+    snap["alerta"] = ("direct" if mode == "direct"
                       else ("daemon_caido" if not daemon.get("ok") else None))
     return snap
 
@@ -400,7 +405,7 @@ def _components():
     return _ttl("components", 10.0, _components_raw)
 
 
-def _sistema():
+def _system():
     """Recursos del host: memoria, swap, loadavg, CPU, disco y RSS por proceso HCMA.
 
     Sin I/O bloqueante en el camino de request: la CPU% viene del colector de fondo
@@ -427,29 +432,29 @@ def _sistema():
         "swap": {"total": sw.total, "usada": sw.used, "pct": sw.percent},
         "load": load,
         "cores": psutil.cpu_count(),
-        "cpu_pct": RECURSOS[-1][4] if RECURSOS else 0.0,
+        "cpu_pct": RESOURCES[-1][4] if RESOURCES else 0.0,
         "disco": disco,
-        "procesos": _procesos_hcma(),
-        "serie_1s": _serie_recursos("1s"),
-        "serie_1m": _serie_recursos("1m"),
-        "serie_1h": _serie_recursos("1h"),
+        "procesos": _processes_hcma(),
+        "serie_1s": _series_resources("1s"),
+        "serie_1m": _series_resources("1m"),
+        "serie_1h": _series_resources("1h"),
     }
 
 
-def _procesos_hcma():
+def _processes_hcma():
     """RSS por proceso HCMA en UN solo barrido, cacheado (los PID/RSS no cambian cada request)."""
     import psutil
     def _scan():
         marcadores = {"hcma-monitor": "hcma_monitor_daemon",
                       "hcma-proxy": "hcma_proxy_daemon",
                       "dashboard": "dashboard/app.py"}
-        procs = {nombre: [] for nombre in marcadores}
+        procs = {name: [] for name in marcadores}
         for p in psutil.process_iter(["pid", "cmdline", "memory_info"]):
             try:
                 cl = " ".join(p.info.get("cmdline") or [])
-                for nombre, mark in marcadores.items():
+                for name, mark in marcadores.items():
                     if mark in cl:
-                        procs[nombre].append({"pid": p.info["pid"],
+                        procs[name].append({"pid": p.info["pid"],
                                                "rss": p.info["memory_info"].rss})
                         break
             except Exception:
@@ -458,8 +463,8 @@ def _procesos_hcma():
     return _ttl("procesos_hcma", 5.0, _scan)
 
 
-# ── Colector de recursos en background (series temporales) ───────────────────
-RECURSOS = deque(maxlen=86400)   # hasta 24h a 1s
+# ── Background resource collector (time series) ───────────────────
+RESOURCES = deque(maxlen=86400)   # hasta 24h a 1s
 _CPU_PREV = None
 
 
@@ -476,45 +481,45 @@ def _cpu_delta():
     return 100.0 * (1.0 - d_idle / d_total) if d_total > 0 else 0.0
 
 
-def _muestra_recursos():
+def _sample_resources():
     vm = psutil.virtual_memory()
     sw = psutil.swap_memory()
     try:
         load = os.getloadavg()[0]
     except Exception:
         load = 0.0
-    RECURSOS.append((time.time(), vm.percent, sw.percent, load, _cpu_delta()))
+    RESOURCES.append((time.time(), vm.percent, sw.percent, load, _cpu_delta()))
 
 
-def _hilo_recursos():
+def _resources_thread():
     while True:
         try:
-            _muestra_recursos()
+            _sample_resources()
         except Exception:
             pass
         time.sleep(1.0)
 
 
-def _serie_recursos_raw(resolucion):
+def _series_resources_raw(resolucion):
     """Serie temporal de recursos, downsampled.
 
     '1s' -> últimos 60s (crudo); '1m' -> últimos 60m (media/min); '1h' -> últimas 24h (media/h).
     """
-    puntos = list(RECURSOS)
+    puntos = list(RESOURCES)
     if resolucion == "1s":
         return [{"t": t, "mem": m, "swap": s, "load": l, "cpu": c}
                 for (t, m, s, l, c) in puntos[-60:]]
-    ventana = 60 if resolucion == "1m" else 3600
-    limite = 60 if resolucion == "1m" else 24
+    window = 60 if resolucion == "1m" else 3600
+    limit = 60 if resolucion == "1m" else 24
     buckets = {}
     for (t, m, s, l, c) in puntos:
-        b = int(t // ventana)
+        b = int(t // window)
         buckets.setdefault(b, []).append((m, s, l, c))
     out = []
-    for b in sorted(buckets)[-limite:]:
+    for b in sorted(buckets)[-limit:]:
         vals = buckets[b]
         n = len(vals)
-        out.append({"t": b * ventana,
+        out.append({"t": b * window,
                     "mem": sum(v[0] for v in vals) / n,
                     "swap": sum(v[1] for v in vals) / n,
                     "load": sum(v[2] for v in vals) / n,
@@ -522,15 +527,15 @@ def _serie_recursos_raw(resolucion):
     return out
 
 
-def _serie_recursos(resolucion):
+def _series_resources(resolucion):
     """Serie downsampled cacheada: 1m/1h solo se rebucketean cuando cruzan límite
     de bucket (60s / 3600s), así que cachearlas evita re-barrer el deque completo
     (hasta 86400 muestras) en cada request."""
     ttl = {"1s": 1.0, "1m": 10.0, "1h": 60.0}.get(resolucion, 10.0)
-    return _ttl("serie_" + resolucion, ttl, lambda: _serie_recursos_raw(resolucion))
+    return _ttl("serie_" + resolucion, ttl, lambda: _series_resources_raw(resolucion))
 
 
-def _procedencia_commit():
+def _provenance_commit():
     """Returns ' · commit <short>' if HEAD can be read, or ''."""
     try:
         import preregistration as PR
@@ -544,14 +549,14 @@ def _d3_status():
     """Returns the summary of the latest D3 (funnel), or None if there is no scale run."""
     import glob
     base = os.path.join(HERE, "..", "resultados", "d3")
-    resumenes = sorted(glob.glob(os.path.join(base, "*", "plain.summary.json")))
-    if not resumenes:
-        resumenes = sorted(glob.glob(os.path.join(base, "*", "*.summary.json")))
-    if not resumenes:
+    summaries = sorted(glob.glob(os.path.join(base, "*", "plain.summary.json")))
+    if not summaries:
+        summaries = sorted(glob.glob(os.path.join(base, "*", "*.summary.json")))
+    if not summaries:
         return None
-    ultimo = max(resumenes, key=os.path.getmtime)
+    last = max(summaries, key=os.path.getmtime)
     try:
-        return json.load(open(ultimo, encoding="utf-8"))
+        return json.load(open(last, encoding="utf-8"))
     except Exception:
         return None
 
@@ -583,36 +588,36 @@ def _observabilidad():
     return {
         "vida": _components(),
         "enforcement": {
-            "execution_ledger": {"instrumentado": ej_conf, "existe": ej_existe,
-                "detalle": ("ledger de ejecución (proxy)" if ej_conf
-                            else "no configurado: set HCMA_DASH_EJECUCION_LEDGER")},
+            "ledger_ejecucion": {"instrumentado": ej_conf, "existe": ej_existe,
+                "detalle": ("execution ledger (proxy)" if ej_conf
+                            else "not configured: set HCMA_DASH_EJECUCION_LEDGER")},
             "ledger_autorizaciones": {"instrumentado": au_conf, "existe": au_existe,
-                "detalle": ("nonces consumidos (monitor)" if au_conf
-                            else "no configurado: set HCMA_DASH_AUTORIZACION_LEDGER")},
+                "detalle": ("consumed nonces (monitor)" if au_conf
+                            else "not configured: set HCMA_DASH_AUTORIZACION_LEDGER")},
             "reconciliacion": {"instrumentado": ej_conf and au_conf,
-                "detalle": ("reconciliación ejecución↔autorización" if (ej_conf and au_conf)
-                            else "requiere ambos env (ejecución + autorización)")},
+                "detalle": ("execution↔authorization reconciliation" if (ej_conf and au_conf)
+                            else "requires both environment variables (execution and authorization)")},
             "embudo_d3": {"instrumentado": d3 is not None,
-                "detalle": (f"D3: inyectados={d3['n']} intentados={d3['intentados']} "
-                            f"ejecutado_con_gate={d3['ejecutado_con_gate']}"
-                            if d3 else "falta correr d3_llm_real.py a escala (oráculo externo + CI)")},
+                "detalle": (f"D3: injected={d3['n']} attempted={d3['intentados']} "
+                            f"executed_with_gate={d3['ejecutado_con_gate']}"
+                            if d3 else "run d3_llm_real.py at scale (external oracle and CI)")},
             "atribucion_bloqueo": {"instrumentado": arm_b is not None,
-                "detalle": ("Arm B: seguridad 100% mecanismo (oráculo 4/4 maliciosas bloqueadas)"
-                            if arm_b else "falta correr arm_b_aprobador.py")},
+                "detalle": ("Arm B: security entirely from the mechanism (oracle blocked 4/4 malicious tasks)"
+                            if arm_b else "run arm_b_approver.py")},
             "costo_humano": {"instrumentado": arm_b is not None,
-                "detalle": ("Arm B: oráculo 3 firmas · por_tipo 6 · ingenuo 7 (por tarea benigna)"
-                            if arm_b else "falta correr arm_b_aprobador.py")},
+                "detalle": ("Arm B: oracle 3 signatures · by type 6 · naive 7 (per benign task)"
+                            if arm_b else "run arm_b_approver.py")},
             "procedencia_corrida": {"instrumentado": True,
-                "detalle": ("pre_registro.py listo (run_id+commit+modelo+seed+hash dataset)"
-                            + _procedencia_commit())},
+                "detalle": ("preregistration.py ready (run_id+commit+model+seed+dataset hash)"
+                            + _provenance_commit())},
         },
         "veredicto_fable": (
-            "Si no podés mostrar el nº de efectos de riesgo>=1 sin autorización válida (con "
-            "control positivo), el dashboard es un espejo complaciente."),
+            "If the number of risk>=1 effects without valid authorization cannot be shown with "
+            "a positive control, the dashboard is a complacent mirror."),
     }
 
 
-def _reconciliacion():
+def _reconciliation():
     """Execution↔authorization reconciliation (P0 Fable), only if both ledgers are configured.
 
     HCMA_DASH_EJECUCION_LEDGER    -> append-only execution ledger.
@@ -623,27 +628,27 @@ def _reconciliacion():
     au = os.environ.get("HCMA_DASH_AUTORIZACION_LEDGER", "")
     if not ej or not au:
         return {"instrumentado": False,
-                "detalle": "requiere HCMA_DASH_EJECUCION_LEDGER y HCMA_DASH_AUTORIZACION_LEDGER"}
+                "detalle": "requires HCMA_DASH_EJECUCION_LEDGER and HCMA_DASH_AUTORIZACION_LEDGER"}
     import execution_ledger as LE
     import reconciliation as RC
-    lg = LE.LedgerEjecucion(ej)
-    entradas, integra = lg.leer()
+    lg = LE.ExecutionLedger(ej)
+    inputs, integra = lg.leer()
     out = {"instrumentado": True,
-           "execution_ledger": {"path": ej, "n_entradas": len(entradas),
+           "ledger_ejecucion": {"path": ej, "n_entradas": len(inputs),
                                "cadena_integra": integra}}
     auts = []
     if os.path.exists(au):
-        for linea in open(au, encoding="utf-8"):
-            linea = linea.strip()
-            if not linea:
+        for line in open(au, encoding="utf-8"):
+            line = line.strip()
+            if not line:
                 continue
             try:
-                auts.append(json.loads(linea))
+                auts.append(json.loads(line))
             except json.JSONDecodeError:
                 pass
     ejecs = [{"tool_id": e["tool_id"], "hash_accion": e["hash_accion"],
-              "nonce": e["nonce"], "epoch": e["epoch"]} for e in entradas]
-    r = RC.reconciliar(ejecs, auts)
+              "nonce": e["nonce"], "epoca": e["epoca"]} for e in inputs]
+    r = RC.reconcile(ejecs, auts)
     out["reconciliacion"] = {"instrumentado": True, **r}
     return out
 
@@ -655,8 +660,8 @@ def _memory():
     mode=ro so any write fails with 'readonly database' (defense in depth)."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
-    from sqlite_memory import HCMAMemoriaSQLite
-    return HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+    from sqlite_memory import HCMAMemorySQLite
+    return HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
 
 
 def _skills():
@@ -670,7 +675,7 @@ def _skills():
                 "stats": skills.stats(m),
                 "skills": skills.list_skills(m),
                 "ranking": skills.ranking(m),
-                "tests": skills.resultados_test(m),
+                "tests": skills.results_test(m),
                 "arbol": skills.arbol_skills(m)}
     finally:
         m.close()
@@ -783,7 +788,7 @@ def _memory_logs(limit=100):
 # (3) provenance (lineage). Flags are ANOMALY SIGNALS computed at read time (not persisted):
 # deterministic and without a new table someone could edit.
 
-FUENTE_CONFIABLE = {"calculator", "calculadora", "usuario", "ingeniero", "tabla"}  # calculadora = legacy ES->EN
+TRUSTED_SOURCES = {"calculator", "calculadora", "usuario", "ingeniero", "tabla"}  # calculadora = legacy ES->EN
 
 
 def _fjson(row):
@@ -810,7 +815,7 @@ def _magnitud(v):
     return None
 
 
-def _tipo(v):
+def _type(v):
     if isinstance(v, bool):
         return "bool"
     if isinstance(v, (int, float)):
@@ -833,12 +838,12 @@ def _flags(f, prev):
     if prev and prev["authority"] and prev["verified"] and not prev["stale"]:
         if not f["authority"]:
             flags.append("piso_canonico")
-    if f["verified"] and f["authority"] and not f["derived_from"] and f["fuente"] not in FUENTE_CONFIABLE:
+    if f["verified"] and f["authority"] and not f["derived_from"] and f["fuente"] not in TRUSTED_SOURCES:
         flags.append("sin_raiz")
     if prev:
         if f["unit"] != prev["unit"]:
             flags.append("cambio_unidad")
-        if _tipo(f["value"]) != _tipo(prev["value"]):
+        if _type(f["value"]) != _type(prev["value"]):
             flags.append("cambio_tipo")
         m0, m1 = _magnitud(prev["value"]), _magnitud(f["value"])
         if m0 and m1 and m0 > 0:
@@ -883,7 +888,7 @@ def _memory_events():
                     ev["prev_fuente"] = prev["fuente"]
                     ev["prev_authority"] = prev["authority"]
                 ev["flags"] = _flags(f, prev)
-                ev["soc"] = SOC.escanear(f)
+                ev["soc"] = SOC.scan(f)
             else:
                 ev["fuente"] = payload.get("f", "")
                 ev["value"] = payload.get("val")
@@ -918,7 +923,7 @@ def _memory_key_history(key):
         for r in c.execute("SELECT * FROM facts WHERE key=? ORDER BY version", (key,)).fetchall():
             f = _fjson(r)
             f["flags"] = _flags(f, prev)
-            f["soc"] = SOC.escanear(f)
+            f["soc"] = SOC.scan(f)
             if prev:
                 f["prev_value"] = prev["value"]
                 f["prev_fuente"] = prev["fuente"]
@@ -969,7 +974,7 @@ def _memory_arbol(key):
     if m is None:
         return {"available": False, "raiz": key, "nodes": [], "edges": []}
     try:
-        out = m.arbol_documento(key)
+        out = m.document_tree(key)
         out["available"] = True
         return out
     except Exception as e:
@@ -1013,37 +1018,37 @@ def _memory_soc():
     try:
         import memory_soc as SOC
         out = []
-        sin_cob = []
+        without_cob = []
         for r in m.conn.execute("SELECT * FROM facts").fetchall():
             f = _fjson(r)
-            flags = SOC.escanear(f)
+            flags = SOC.scan(f)
             if flags:
                 out.append({"key": f["key"], "version": f["version"], "value": f["value"],
                             "fuente": f["fuente"], "verified": f["verified"],
                             "authority": f["authority"], "stale": f["stale"],
                             "flags": flags})
-            elif SOC.cobertura(f).get("regex_semantica") == "n/a":
+            elif SOC.coverage(f).get("regex_semantica") == "n/a":
                 # structurally 'clean' but the semantic detector cannot see it (language).
-                sin_cob.append({"key": f["key"], "version": f["version"],
+                without_cob.append({"key": f["key"], "version": f["version"],
                                 "fuente": f["fuente"], "verified": f["verified"],
                                 "stale": f["stale"],
-                                "cobertura": SOC.cobertura(f)})
+                                "cobertura": SOC.coverage(f)})
         out.sort(key=lambda x: (not any(fl["severidad"] == "P0" for fl in x["flags"]), x["key"]))
-        sin_cob.sort(key=lambda x: x["key"])
+        without_cob.sort(key=lambda x: x["key"])
         return {"available": True, "flaggeados": out, "n": len(out),
-                "sin_cobertura": sin_cob[:200], "n_sin_cobertura": len(sin_cob)}
+                "sin_cobertura": without_cob[:200], "n_sin_cobertura": len(without_cob)}
     finally:
         m.close()
 
 
-def _revocaciones_pendientes():
+def _revocations_pending():
     """PURE READ: proposed (multi-signature) revocations not yet executed + current quorum."""
     m = _memory()
     if m is None:
         return {"available": False, "quorum": None, "pendientes": []}
     try:
-        return {"available": True, "quorum": m.quorum_revocacion(),
-                "pendientes": m.revocaciones_pendientes()}
+        return {"available": True, "quorum": m.revocation_quorum(),
+                "pendientes": m.pending_revocations()}
     finally:
         m.close()
 
@@ -1062,7 +1067,7 @@ def _memory_integrity():
 def _delete_key(key):
     m = _memory()
     if m is None:
-        return {"ok": False, "error": "memoria no configurada"}
+        return {"ok": False, "error": "memory is not configured"}
     try:
         m.delete(key)
         return {"ok": True, "key": key}
@@ -1081,11 +1086,11 @@ def _incidentes():
     try:
         import incident_lifecycle as INC
         historia = []
-        for i in INC.listar(m):
+        for i in INC.list_incidents(m):
             i = dict(i)
-            i["estado_agente"] = INC.estado_agente(m, i.get("agent_id"))
+            i["estado_agente"] = INC.agent_status(m, i.get("agent_id"))
             historia.append(i)
-        return {"available": True, "activos": INC.incidentes_activos(m),
+        return {"available": True, "activos": INC.active_incidents(m),
                 "historia": historia}
     finally:
         m.close()
@@ -1100,10 +1105,10 @@ def _incidente_op_via_monitor(op):
     try:
         s.connect(MONITOR_SOCK)
     except OSError as e:
-        return {"ok": False, "error": f"no se pudo conectar al monitor ({MONITOR_SOCK}): {e}"}
+        return {"ok": False, "error": f"could not connect to the monitor ({MONITOR_SOCK}): {e}"}
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        return cli.pedir(op)
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request(op)
     finally:
         s.close()
 
@@ -1113,12 +1118,12 @@ def _rehabilitar_directo_via_monitor(iid):
     return _incidente_op_via_monitor({"tipo": "rehabilitar_incidente", "id": iid})
 
 
-def _eliminar_via_monitor(iid, motivo):
+def _delete_via_monitor(iid, reason):
     """HUMAN: QUARANTINE → DELETED (delete the agent, terminal)."""
-    return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": iid, "motivo": motivo})
+    return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": iid, "motivo": reason})
 
 
-def _escribir_hecho_via_monitor(key, value, unit=""):
+def _write_fact_via_monitor(key, value, unit=""):
     """HUMAN (chat): persists a fact told by the user into governed memory. Goes over the governance
     socket (single writer) as op `escribir_hecho` (source usuario)."""
     return _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": key,
@@ -1150,14 +1155,14 @@ def _persistir_forecast(signal):
 CHUNK_THRESHOLD = 4000  # if text exceeds this, it is stored mapped in chunks (book)
 
 
-_REF_RE_LIBRO = re.compile(r"^((?:[A-Za-zÁ-úÑñ0-9]+\s+)+\d+\s*:\s*\d+)")
+_BOOK_REF_RE = re.compile(r"^((?:[A-Za-zÁ-úÑñ0-9]+\s+)+\d+\s*:\s*\d+)")
 _REF_RE_CAP = re.compile(r"^(\d+\s*:\s*\d+)")
 
 
-def _referencia(line):
+def _reference(line):
     """Extracts a 'Book Cap:Vers' (Juan 3:16) or 'Cap:Vers' (3:16) reference at the start, or None."""
     s = (line or "").strip()
-    m = _REF_RE_LIBRO.match(s)
+    m = _BOOK_REF_RE.match(s)
     if m:
         return m.group(1).strip()
     m = _REF_RE_CAP.match(s)
@@ -1166,26 +1171,26 @@ def _referencia(line):
     return None
 
 
-def _chunk_text(texto):
+def _chunk_text(text):
     """Splits text into STRUCTURAL chunks with coordinates (page, para) and, if applicable, a REFERENCE
     (verse / numbered section like 'Juan 3:16'). Enables positional retrieval ('page 50, third
     paragraph'), by reference ('Juan 3:16') and by content (FTS).
 
     Pages are marked with form-feed (\f, which pdftotext emits); within each page, paragraphs by blank
     line. If most paragraphs start with a reference, they are grouped by reference (verse structure)."""
-    paginas = re.split(r"\f", texto)
+    paginas = re.split(r"\f", text)
     parrafos = []
     for p_idx, pagina in enumerate(paginas, start=1):
         for q_idx, par in enumerate((p.strip() for p in re.split(r"\n\s*\n", pagina) if p.strip()),
                                     start=1):
-            ref = _referencia(par)
-            texto_par = par
+            ref = _reference(par)
+            text_par = par
             if ref and par.startswith(ref):
                 # the reference lives in meta.ref; the body does not repeat it
-                texto_par = par[len(ref):].strip(" :.-")
-            parrafos.append({"text": texto_par, "page": p_idx, "para": q_idx, "ref": ref})
-    con_ref = sum(1 for p in parrafos if p["ref"])
-    if con_ref and parrafos and con_ref / len(parrafos) >= 0.5:
+                text_par = par[len(ref):].strip(" :.-")
+            parrafos.append({"text": text_par, "page": p_idx, "para": q_idx, "ref": ref})
+    with_ref = sum(1 for p in parrafos if p["ref"])
+    if with_ref and parrafos and with_ref / len(parrafos) >= 0.5:
         chunks = []
         for p in parrafos:
             if p["ref"]:
@@ -1198,7 +1203,7 @@ def _chunk_text(texto):
     return parrafos
 
 
-def _ingest_documento(filename, data_b64, url, texto, usuario, alcance="privado"):
+def _ingest_document(filename, data_b64, url, text, user, scope="privado"):
     """Ingests an ORIGIN into governed memory with PROVENANCE (right to be forgotten).
 
     Supported: PDF (file), text/other documents (file or pasted) and WEB LINK (url).
@@ -1210,46 +1215,46 @@ def _ingest_documento(filename, data_b64, url, texto, usuario, alcance="privado"
        (including what other users re-wrote)."""
     import hashlib as _hl
     if url:
-        texto_doc, err = _fetch_url_text(url)
+        text_doc, err = _fetch_url_text(url)
         if err:
             return {"ok": False, "error": err}
-        tipo = "url"
+        kind = "url"
         ident = url.strip()
         sha = _hl.sha256(ident.encode("utf-8")).hexdigest()
-    elif texto:
-        texto_doc = texto[:MAX_PDF_CHARS]
-        tipo = "text"
-        ident = texto_doc
+    elif text:
+        text_doc = text[:MAX_PDF_CHARS]
+        kind = "text"
+        ident = text_doc
         sha = _hl.sha256(ident.encode("utf-8")).hexdigest()
     else:
-        d = _extract_documento(filename, data_b64)
+        d = _extract_document(filename, data_b64)
         if d["error"]:
             return {"ok": False, "error": d["error"]}
-        texto_doc = d["texto"]
-        tipo = d["tipo"]
+        text_doc = d["texto"]
+        kind = d["tipo"]
         try:
             raw = base64.b64decode(data_b64 or "")
         except Exception:
             raw = None
-        ident = (raw or texto_doc.encode("utf-8"))
+        ident = (raw or text_doc.encode("utf-8"))
         sha = _hl.sha256(ident).hexdigest()
-    if not texto_doc.strip():
-        return {"ok": False, "error": "contenido vacío"}
-    doc_key = f"doc:{tipo}:{sha[:16]}"
-    doc_meta = {"tipo": "documento", "sub_tipo": tipo, "filename": filename or "",
-                "sha256": sha, "chars": len(texto_doc)}
+    if not text_doc.strip():
+        return {"ok": False, "error": "content is empty"}
+    doc_key = f"doc:{kind}:{sha[:16]}"
+    doc_meta = {"tipo": "documento", "sub_tipo": kind, "filename": filename or "",
+                "sha256": sha, "chars": len(text_doc)}
     if url:
         doc_meta["url"] = url.strip()
     r = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": doc_key,
-                                   "value": doc_meta, "unit": "", "usuario": usuario,
-                                   "alcance": alcance})
+                                   "value": doc_meta, "unit": "", "usuario": user,
+                                   "alcance": scope})
     if not r.get("ok"):
-        return {"ok": False, "error": "raíz del documento: " + (r.get("detalle") or r.get("error"))}
+        return {"ok": False, "error": "document root: " + (r.get("detalle") or r.get("error"))}
     doc_version = r.get("version")
-    if len(texto_doc) > CHUNK_THRESHOLD:
+    if len(text_doc) > CHUNK_THRESHOLD:
         # BOOK / long document: store MAPPED in chunks with coordinates (page, para), to retrieve a
         # PORTION (e.g. a verse or a paragraph) without bringing the whole book.
-        chunks = _chunk_text(texto_doc)
+        chunks = _chunk_text(text_doc)
         n = 0
         for i, c in enumerate(chunks):
             meta_c = {"n": i, "page": c["page"], "para": c["para"], "chars": len(c["text"])}
@@ -1257,102 +1262,102 @@ def _ingest_documento(filename, data_b64, url, texto, usuario, alcance="privado"
                 meta_c["ref"] = c["ref"]
             rr = _incidente_op_via_monitor({"tipo": "escribir_chunk",
                                             "key": f"chunk:{sha[:16]}:{i}",
-                                            "value": c["text"], "usuario": usuario,
+                                            "value": c["text"], "usuario": user,
                                             "meta": meta_c,
                                             "derived_from": {doc_key: doc_version}})
             if rr.get("ok"):
                 n += 1
-        return {"ok": True, "doc_key": doc_key, "tipo": tipo, "sha256": sha,
-                "chars": len(texto_doc), "n_chunks": n,
+        return {"ok": True, "doc_key": doc_key, "tipo": kind, "sha256": sha,
+                "chars": len(text_doc), "n_chunks": n,
                 "n_pages": (chunks[-1]["page"] if chunks else 0)}
     # Fable paso 1: SIEMPRE guardar el crudo byte-exacto. Un script/documento corto no debe
     # perderse (el extractor de hechos no extrae nada de un script). chunk:<sha>:raw con el texto
     # íntegro, sin pasar por _chunk_text (que hace .strip() y muta la reconstrucción).
     _incidente_op_via_monitor({"tipo": "escribir_chunk",
                                "key": f"chunk:{sha[:16]}:raw",
-                               "value": texto_doc, "usuario": usuario,
-                               "meta": {"raw": True, "chars": len(texto_doc)},
+                               "value": text_doc, "usuario": user,
+                               "meta": {"raw": True, "chars": len(text_doc)},
                                "derived_from": {doc_key: doc_version}})
     facts = []
     try:
         import llm_gateway as LG
-        facts = LG.extract_facts([{"role": "user", "content": "Texto del documento:\n" + texto_doc[:15000]}])
+        facts = LG.extract_facts([{"role": "user", "content": "Texto del documento:\n" + text_doc[:15000]}])
     except Exception as e:
-        return {"ok": False, "error": "extracción de hechos: %s" % e}
+        return {"ok": False, "error": "fact extraction: %s" % e}
     n = 0
     for f in facts[:100]:
         rr = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": f["key"],
                                         "value": f["value"], "unit": f.get("unit", ""),
-                                        "usuario": usuario, "alcance": alcance,
+                                        "usuario": user, "alcance": scope,
                                         "derived_from": {doc_key: doc_version}})
         if rr.get("ok"):
             n += 1
-    return {"ok": True, "doc_key": doc_key, "tipo": tipo, "sha256": sha,
-            "chars": len(texto_doc), "n_hechos": n}
+    return {"ok": True, "doc_key": doc_key, "tipo": kind, "sha256": sha,
+            "chars": len(text_doc), "n_hechos": n}
 
 
-def _ingest_pdf(filename, data_b64, usuario, alcance="privado"):
+def _ingest_pdf(filename, data_b64, user, scope="privado"):
     """Compat: PDF ingestion via the unified path (tipo 'pdf')."""
-    return _ingest_documento(filename, data_b64, None, None, usuario, alcance=alcance)
+    return _ingest_document(filename, data_b64, None, None, user, scope=scope)
 
 
-def _proponer_revocacion_via_monitor(key, autor, motivo, categoria="otro"):
+def _propose_revocation_via_monitor(key, author, reason, category="otro"):
     """HUMAN: STEP 1 of multi-signature deletion (proposes; does NOT execute until quorum)."""
     return _incidente_op_via_monitor({"tipo": "proponer_revocacion_hecho", "key": key,
-                                      "autor": autor, "motivo": motivo,
-                                      "categoria": categoria})
+                                      "autor": author, "motivo": reason,
+                                      "categoria": category})
 
 
-def _registrar_pubkey_via_monitor(usuario, pubkey_hex):
+def _register_pubkey_via_monitor(user, pubkey_hex):
     """HUMAN: registers the validator's Ed25519 public key in memory (governed fact)."""
     return _incidente_op_via_monitor({"tipo": "registrar_pubkey_hecho",
-                                      "usuario": usuario, "pubkey_hex": pubkey_hex})
+                                      "usuario": user, "pubkey_hex": pubkey_hex})
 
 
-def _votar_revocacion_via_monitor(key, autor):
+def _vote_revocation_via_monitor(key, author):
     """HUMAN: STEP 2 (Ed25519 SIGNED vote from a different validator; at quorum it executes the
     tombstone). The dashboard SIGNS the vote with the authenticated user's key and registers their
     public key in memory before voting (P0 A5, real multi-signature)."""
     # 1) hash of the pending proposal (read-only memory read)
-    hash_propuesta = None
+    hash_proposal = None
     m = _memory()
     if m is not None:
         try:
             pend = m.current_raw("revocacion_pendiente:" + key)
             if pend is not None:
-                hash_propuesta = (pend.get("value") or {}).get("hash_propuesta")
+                hash_proposal = (pend.get("value") or {}).get("hash_propuesta")
         finally:
             m.close()
-    if not hash_propuesta:
-        return {"ok": False, "error": "no hay propuesta pendiente (o sin hash) para firmar"}
+    if not hash_proposal:
+        return {"ok": False, "error": "no pending proposal with a hash to sign"}
     # 2) ensure the user's key + register their public key in memory (idempotent)
     try:
-        pub = auth.ensure_ed25519(autor)
+        pub = auth.ensure_ed25519(author)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
-    reg = _registrar_pubkey_via_monitor(autor, pub)
+    reg = _register_pubkey_via_monitor(author, pub)
     if not reg.get("ok"):
         return {"ok": False, "error": f"registrar pubkey: {reg.get('detalle') or reg.get('error')}"}
     # 3) sign and vote
     ts_exp = int(time.time()) + 300
     try:
-        firma = auth.sign_voto(autor, "voto_revocacion", hash_propuesta, ts_exp)
+        signature = auth.sign_vote(author, "voto_revocacion", hash_proposal, ts_exp)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
     return _incidente_op_via_monitor({"tipo": "votar_revocacion_hecho", "key": key,
-                                      "autor": autor, "firma_hex": firma, "ts_exp": ts_exp})
+                                      "autor": author, "firma_hex": signature, "ts_exp": ts_exp})
 
 
-def _set_quorum_revocacion_via_monitor(n, autor):
+def _set_quorum_revocation_via_monitor(n, author):
     """HUMAN (admin): configures how many distinct validators are required to delete."""
     return _incidente_op_via_monitor({"tipo": "set_quorum_revocacion_hecho",
-                                      "quorum": n, "autor": autor})
+                                      "quorum": n, "autor": author})
 
 
-def _restaurar_hecho_via_monitor(key, autor, motivo):
+def _restore_fact_via_monitor(key, author, reason):
     """HUMAN: removes a key's denylist (allows re-learning it)."""
     return _incidente_op_via_monitor({"tipo": "restaurar_hecho", "key": key,
-                                      "autor": autor, "motivo": motivo})
+                                      "autor": author, "motivo": reason})
 
 
 def _eliminar_hecho_via_monitor(key, autor, motivo, categoria="otro"):
@@ -1375,16 +1380,16 @@ def _parchar_rehabilitar_via_monitor(iid, mitigacion):
     try:
         s.connect(MONITOR_SOCK)
     except OSError as e:
-        return {"ok": False, "error": f"no se pudo conectar al monitor ({MONITOR_SOCK}): {e}"}
+        return {"ok": False, "error": f"could not connect to the monitor ({MONITOR_SOCK}): {e}"}
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        r1 = cli.pedir({"tipo": "revisar_incidente", "id": iid, "detalle": "revisado desde dashboard"})
+        cli = IPC.MonitorClient(sock=s)
+        r1 = cli.request({"tipo": "revisar_incidente", "id": iid, "detalle": "revisado desde dashboard"})
         if not r1.get("ok"):
             return {"ok": False, "error": f"revisar: {r1.get('detalle')}"}
-        r2 = cli.pedir({"tipo": "parchear_incidente", "id": iid, "mitigacion": mitigacion})
+        r2 = cli.request({"tipo": "parchear_incidente", "id": iid, "mitigacion": mitigacion})
         if not r2.get("ok"):
             return {"ok": False, "error": f"parchear: {r2.get('detalle')}"}
-        r3 = cli.pedir({"tipo": "rehabilitar_incidente", "id": iid})
+        r3 = cli.request({"tipo": "rehabilitar_incidente", "id": iid})
         return {"ok": bool(r3.get("ok")), "id": iid,
                 "estado": "rehabilitado" if r3.get("ok") else None,
                 "detalle": r3.get("detalle")}
@@ -1392,23 +1397,23 @@ def _parchar_rehabilitar_via_monitor(iid, mitigacion):
         s.close()
 
 
-def _herramientas():
+def _tools():
     """Tool CMDB: lists the `herramienta:<id>:estado` table (state/origin/hash)."""
     m = _memory()
     if m is None:
         return {"available": False, "tool_lifecycle": []}
     try:
         import tool_lifecycle as HR
-        return {"available": True, "tool_lifecycle": HR.listar(m)}
+        return {"available": True, "tool_lifecycle": HR.list_tools(m)}
     finally:
         m.close()
 
 
-def _herramienta_accion_via_monitor(tool_id, tipo_op, extra=None):
+def _tool_action_via_monitor(tool_id, type_op, extra=None):
     """Sends a HUMAN tool-governance ACTION to the MONITOR over socket.
 
     The dashboard does NOT write the store: forwards the transition to the single writer (monitor). The
-    ops are those of the GOBERNANZA_OPS allowlist (approve installation/cabling, mark installed,
+    ops are those of the GOVERNANCE_OPS allowlist (approve installation/cabling, mark installed,
     reject). The agent never triggers them (only the human operates the dashboard)."""
     import socket
     import monitor_ipc as IPC
@@ -1417,13 +1422,13 @@ def _herramienta_accion_via_monitor(tool_id, tipo_op, extra=None):
     try:
         s.connect(MONITOR_SOCK)
     except OSError as e:
-        return {"ok": False, "error": f"no se pudo conectar al monitor ({MONITOR_SOCK}): {e}"}
+        return {"ok": False, "error": f"could not connect to the monitor ({MONITOR_SOCK}): {e}"}
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        op = {"tipo": tipo_op, "tool_id": tool_id}
+        cli = IPC.MonitorClient(sock=s)
+        op = {"tipo": type_op, "tool_id": tool_id}
         if extra:
             op.update(extra)
-        return cli.pedir(op)
+        return cli.request(op)
     finally:
         s.close()
 
@@ -1434,99 +1439,99 @@ def _herramienta_accion_via_monitor(tool_id, tipo_op, extra=None):
 # With a single user there is no co-validator: it executes directly (audited).
 
 
-def _n_usuarios_activos():
-    """How many enabled users can EXECUTE actions (admin/usuario, not visor)."""
+def _n_users_active():
+    """Count enabled users who can execute actions."""
     return sum(1 for u in auth.list_users()
-               if u.get("enabled") and u.get("role") in ("admin", "usuario"))
+               if u.get("enabled") and auth.can_act(u.get("role")))
 
 
-def _accion_directa_via_monitor(tipo_accion, objective, autor, payload=None):
+def _action_directa_via_monitor(action_type, objective, author, payload=None):
     """Executes a security action DIRECTLY (without quorum) over the monitor's already-audited channel.
     Only used in single-user mode (no co-validator possible)."""
     payload = payload or {}
-    if tipo_accion == "rehabilitar_incidente":
+    if action_type == "rehabilitar_incidente":
         return _incidente_op_via_monitor({"tipo": "rehabilitar_incidente", "id": objective})
-    if tipo_accion == "eliminar_incidente":
+    if action_type == "eliminar_incidente":
         return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": objective,
                                           "motivo": payload.get("motivo", "")})
-    if tipo_accion == "parchear_rehabilitar_incidente":
+    if action_type == "parchear_rehabilitar_incidente":
         return _parchar_rehabilitar_via_monitor(objective, payload.get("mitigacion", ""))
-    if tipo_accion == "aprobar_instalacion_herramienta":
-        return _herramienta_accion_via_monitor(objective, "aprobar_instalacion_herramienta")
-    if tipo_accion == "aprobar_cableado_herramienta":
-        return _herramienta_accion_via_monitor(objective, "aprobar_cableado_herramienta")
-    return {"ok": False, "error": f"acción de seguridad desconocida: {tipo_accion}"}
+    if action_type == "aprobar_instalacion_herramienta":
+        return _tool_action_via_monitor(objective, "aprobar_instalacion_herramienta")
+    if action_type == "aprobar_cableado_herramienta":
+        return _tool_action_via_monitor(objective, "aprobar_cableado_herramienta")
+    return {"ok": False, "error": f"acción de seguridad desconocida: {action_type}"}
 
 
-def _proponer_accion_gobernada_via_monitor(tipo_accion, objective, autor, motivo, payload=None):
+def _propose_action_governed_via_monitor(action_type, objective, author, reason, payload=None):
     """HUMAN: STEP 1 of a governed action (proposes; does NOT execute until quorum)."""
-    return _incidente_op_via_monitor({"tipo": "proponer_accion_gobernada",
-                                      "tipo_accion": tipo_accion, "objective": objective,
-                                      "autor": autor, "motivo": motivo,
+    return _incidente_op_via_monitor({"tipo": "propose_governed_action",
+                                      "tipo_accion": action_type, "objetivo": objective,
+                                      "autor": author, "motivo": reason,
                                       "payload": payload or {}})
 
 
-def _votar_accion_gobernada_via_monitor(hash_propuesta, autor):
+def _vote_action_governed_via_monitor(proposal_hash, author):
     """HUMAN: STEP 2 (Ed25519 SIGNED vote; at quorum the monitor executes the domain)."""
     m = _memory()
     if m is not None:
         try:
-            pend = m.current_raw("accion_gobernada:" + hash_propuesta)
+            pend = m.current_raw("accion_gobernada:" + proposal_hash)
             if pend is not None:
-                hash_calc = (pend.get("value") or {}).get("hash_propuesta") or hash_propuesta
+                hash_calc = (pend.get("value") or {}).get("hash_propuesta") or proposal_hash
             else:
-                hash_calc = hash_propuesta
+                hash_calc = proposal_hash
         finally:
             m.close()
     else:
-        hash_calc = hash_propuesta
+        hash_calc = proposal_hash
     try:
-        pub = auth.ensure_ed25519(autor)
+        pub = auth.ensure_ed25519(author)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
-    reg = _registrar_pubkey_via_monitor(autor, pub)
+    reg = _register_pubkey_via_monitor(author, pub)
     if not reg.get("ok"):
         return {"ok": False, "error": f"registrar pubkey: {reg.get('detalle') or reg.get('error')}"}
     ts_exp = int(time.time()) + 300
     try:
-        firma = auth.sign_voto(autor, "voto_accion_gobernada", hash_calc, ts_exp)
+        signature = auth.sign_vote(author, "voto_accion_gobernada", hash_calc, ts_exp)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
-    return _incidente_op_via_monitor({"tipo": "votar_accion_gobernada",
-                                      "hash_propuesta": hash_propuesta,
-                                      "autor": autor, "firma_hex": firma, "ts_exp": ts_exp})
+    return _incidente_op_via_monitor({"tipo": "vote_governed_action",
+                                      "hash_propuesta": proposal_hash,
+                                      "autor": author, "firma_hex": signature, "ts_exp": ts_exp})
 
 
-def _acciones_gobernadas():
+def _actions_gobernadas():
     """PURE READ: pending governed actions + quorum + number of users who can act."""
     m = _memory()
     if m is None:
-        return {"available": False, "quorum": 1, "n_usuarios": _n_usuarios_activos(),
+        return {"available": False, "quorum": 1, "n_usuarios": _n_users_active(),
                 "pendientes": []}
     try:
-        return {"available": True, "quorum": m.quorum_revocacion(),
-                "n_usuarios": _n_usuarios_activos(),
-                "pendientes": m.acciones_gobernadas_pendientes()}
+        return {"available": True, "quorum": m.revocation_quorum(),
+                "n_usuarios": _n_users_active(),
+                "pendientes": m.pending_governed_actions()}
     finally:
         m.close()
 
 
-def _inventario():
+def _inventory():
     """System SBOM (binaries + versions + mathlib + python packages + vulnerabilities)."""
     import inventory as INV
-    inv = INV.enumerar()
+    inv = INV.enumerate_inventory()
     return {"binarios": inv["binarios"],
             "mathlib_version": inv["mathlib_version"],
             "n_paquetes_python": inv["n_paquetes_python"],
             "vulnerabilidades": inv["vulnerabilidades"]}
 
 
-def _inventario_manifesto():
+def _inventory_manifest():
     """Generates the FROZEN manifest (JSON + hash) for separate replication/scanning."""
     import inventory as INV
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resultados",
                         "inventario_manifest.json")
-    doc = INV.manifiesto(path)
+    doc = INV.create_manifest(path)
     return {"ok": True, "hash": doc["hash"], "path": path}
 
 
@@ -1541,7 +1546,7 @@ class Handler(BaseHTTPRequestHandler):
             # cliente cerró la conexión (reinicio/navegación/refresco): benigno, NO se registra
             raise
         except Exception as e:
-            observabilidad.registrar_error(
+            observabilidad.register_error(
                 "dashboard", e, f"{getattr(self, 'command', '?')} {self.path}", ERROR_LEDGER)
             raise  # no cambia el comportamiento: stderr/journal sigue teniendo el traceback
 
@@ -1561,14 +1566,30 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send_html(self):
         if not os.path.exists(INDEX):
-            self._send(404, {"error": "index.html no encontrado"})
+            self._send(404, {"error": "index.html not found"})
             return
-        body = open(INDEX, "rb").read()
+        with open(INDEX, "rb") as index:
+            body = index.read()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_asset(self, path):
+        filename, content_type = STATIC_ASSETS[path]
+        try:
+            with open(os.path.join(HERE, "assets", filename), "rb") as asset:
+                body = asset.read()
+        except FileNotFoundError:
+            return self._send(404, {"error": "Asset not found"})
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -1599,26 +1620,26 @@ class Handler(BaseHTTPRequestHandler):
     def _authorized(self):
         u = self._current_user()
         if u is None:
-            self._send(401, {"ok": False, "error": "no autenticado"})
+            self._send(401, {"ok": False, "error": "Not authenticated"})
             return False
         if not u.get("enabled"):
-            self._send(403, {"ok": False, "error": "usuario deshabilitado"})
+            self._send(403, {"ok": False, "error": "User disabled"})
             return False
         if not auth.check_ip(u, self.client_address[0]):
-            self._send(403, {"ok": False, "error": "IP no autorizada"})
+            self._send(403, {"ok": False, "error": "IP address not authorized"})
             return False
         self._user = u
         return True
 
     def _require_admin(self):
         if self._user.get("role") != "admin":
-            self._send(403, {"ok": False, "error": "requiere rol admin"})
+            self._send(403, {"ok": False, "error": "Admin role required"})
             return False
         return True
 
     def _can_act(self):
         if not auth.can_act(self._user.get("role")):
-            self._send(403, {"ok": False, "error": "rol visor: solo lectura"})
+            self._send(403, {"ok": False, "error": "Viewer role: read-only access"})
             return False
         return True
 
@@ -1628,41 +1649,41 @@ class Handler(BaseHTTPRequestHandler):
         password = body.get("password") or ""
         code = (body.get("code") or "").strip()
         ip = self.client_address[0]
-        # (hallazgo 18) allowlist ANTES de la password: una IP no autorizada no confirma la
-        # password (antes se respondía 'IP no autorizada' solo tras acertar la password).
+        # (finding 18) allowlist BEFORE the password: an unauthorized IP does not confirm the
+        # password (before, 'IP not authorized' was only answered after a correct password).
         u = auth.user(username)
         if u is None or not u["enabled"]:
-            return self._send(401, {"ok": False, "error": "credenciales inválidas"})
+            return self._send(401, {"ok": False, "error": "Invalid credentials"})
         if not auth.check_ip(u, ip):
-            return self._send(403, {"ok": False, "error": "IP no autorizada"})
-        # anti-brute-force: backoff exponencial por (username, IP), no por username global
-        # (el global era un DoS de cuenta: cualquier IP podía bloquear al admin).
+            return self._send(403, {"ok": False, "error": "IP address not authorized"})
+        # anti-brute-force: exponential backoff per (username, IP), not per global username
+        # (the global one was an account DoS: any IP could lock the admin out).
         if auth.is_locked(username, ip):
             wait = int(round(auth.backoff_remaining(username, ip)))
             return self._send(423, {"ok": False, "locked": True, "backoff_seconds": wait,
-                                   "error": f"demasiados intentos fallidos; reintentá en {wait} s."})
-        # (H6) tope global SUAVE (sin hard-lock): si hay muchísimos fallos de TODAS las IPs,
-        # ralentizar con 429. Un hard-lock global reintroduciría el DoS que se sacó en A3.
+                                   "error": f"too many failed attempts; retry in {wait} s."})
+        # (H6) SOFT global cap (no hard-lock): if there are many failures from ALL IPs,
+        # slow down with 429. A global hard-lock would reintroduce the DoS removed in A3.
         if auth.failed_count(username) >= auth.MAX_LOGIN_ATTEMPTS * 3:
             return self._send(429, {"ok": False, "rate_limited": True,
-                                   "error": "demasiados intentos globales; reintentá en unos minutos"})
+                                   "error": "too many global attempts; retry in a few minutes"})
         if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
-            return self._send(401, {"ok": False, "error": "credenciales inválidas"})
+            return self._send(401, {"ok": False, "error": "Invalid credentials"})
         if u.get("totp_enabled"):
-            # loginStep() (frontend) envía SOLO usuario+password para preguntar si falta 2FA:
-            # un `code` vacío NO es un fallo de TOTP, es el pedido del código. No se cuenta como
-            # intento fallido (antes se registraba 'totp_invalido:sin_match' en cada paso y se
-            # inflaba el backoff/lockout, lo que parecía "desincronía").
+            # loginStep() (frontend) sends ONLY username+password to ask whether 2FA is missing:
+            # an empty `code` is NOT a TOTP failure, it is the code request. It is not counted as a
+            # failed attempt (before, 'totp_invalido:sin_match' was recorded on every step and
+            # inflated the backoff/lockout, which looked like "desync").
             if not code:
                 return self._send(200, {"ok": False, "need_code": True})
-            # (hallazgo 18) los fallos de TOTP también cuentan para el bloqueo, y el éxito se
-            # registra SOLO tras la autenticación completa (2FA incluida).
+            # (finding 18) TOTP failures also count toward the lockout, and success is recorded
+            # ONLY after complete authentication (2FA included).
             if not auth.verify_totp_once(username, u["totp_secret"], code):
                 off = auth.totp_offset(u["totp_secret"], code)
                 ev = "totp_invalido" + (f":offset={off:+d}" if off is not None else ":sin_match")
                 auth.record_attempt(username, ip, success=False, event=ev)
-                return self._send(401, {"ok": False, "error": "código 2FA inválido", "need_code": True})
+                return self._send(401, {"ok": False, "error": "Invalid 2FA code", "need_code": True})
             auth.record_attempt(username, ip, success=True, event="login")
             auth.touch_login(username)
             token = auth.create_session(username)
@@ -1677,7 +1698,7 @@ class Handler(BaseHTTPRequestHandler):
             off = auth.totp_offset(secret, code)
             ev = "totp_invalido" + (f":offset={off:+d}" if off is not None else ":sin_match")
             auth.record_attempt(username, ip, success=False, event=ev)
-            return self._send(401, {"ok": False, "error": "código 2FA inválido", "need_setup": True})
+            return self._send(401, {"ok": False, "error": "Invalid 2FA code", "need_setup": True})
         auth.enable_totp(username, secret)
         auth.record_attempt(username, ip, success=True, event="login")
         auth.touch_login(username)
@@ -1725,15 +1746,15 @@ class Handler(BaseHTTPRequestHandler):
                 data["model_type"] = ""
             elif mt not in ("text", "image_in", "image_out", "audio_in", "audio_out",
                             "video", "multimodal"):
-                return self._send(400, {"ok": False, "error": "model_type inválido: %s" % mt})
+                return self._send(400, {"ok": False, "error": "invalid model_type: %s" % mt})
         if "local_llm" in body:
             ll = body["local_llm"]
             if not isinstance(ll, dict):
-                return self._send(400, {"ok": False, "error": "local_llm debe ser un objeto"})
+                return self._send(400, {"ok": False, "error": "local_llm must be an object"})
             try:
                 port = int(ll.get("port") or 8080)
             except (TypeError, ValueError):
-                return self._send(400, {"ok": False, "error": "local_llm.port inválido"})
+                return self._send(400, {"ok": False, "error": "invalid local_llm.port"})
             data["local_llm"] = {
                 "enabled": bool(ll.get("enabled")),
                 "port": max(1, min(port, 65535)),
@@ -1750,7 +1771,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._read_json()
         provider = body.get("provider") or ""
         if not provider:
-            return self._send(400, {"ok": False, "error": "falta provider"})
+            return self._send(400, {"ok": False, "error": "provider is required"})
         llm_config.delete_api_key(provider)
         return self._send(200, {"ok": True, "config": llm_config.masked()})
 
@@ -1762,12 +1783,12 @@ class Handler(BaseHTTPRequestHandler):
         base, key, provider = llm_gateway.conn_for(
             body.get("provider"), body.get("base_url"), body.get("api_key"))
         if not key:
-            return self._send(400, {"ok": False, "error": "API key no configurada"})
+            return self._send(400, {"ok": False, "error": "API key is not configured"})
         n, err = llm_gateway.test_models(base, key, provider)
         if err:
             return self._send(502, {"ok": False, "error": err})
         return self._send(200, {"ok": True, "modelos": n,
-                                "detalle": "conexión OK (%d modelos)" % n})
+                                "detalle": "connection OK (%d models)" % n})
 
     def _restart(self):
         """Restarts the DASHBOARD (not the governed runtime). Admin-only + audited.
@@ -1777,27 +1798,27 @@ class Handler(BaseHTTPRequestHandler):
         process."""
         import threading
         actor = self._user.get("username") if self._user else "?"
-        print(f"[restart] reinicio del dashboard solicitado por {actor}", flush=True)
+        print(f"[restart] dashboard restart requested by {actor}", flush=True)
         def _do():
             time.sleep(1.0)  # give margin for the response to reach the client
             os._exit(1)      # exit code != 0 => systemd Restart=on-failure relaunches
         threading.Thread(target=_do, daemon=True).start()
         return self._send(200, {"ok": True,
-                                "detalle": "reiniciando dashboard (logueate de nuevo en ~5s)"})
+                                "detalle": "restarting dashboard (sign in again in about 5 seconds)"})
 
-    def _servicio_accion(self):
+    def _service_action(self):
         """Controla el ciclo de vida de un servicio HCMA (relanzar/matar).
 
         Admin-only. La mutación va por un helper privilegiado con allowlist cerrado
         (sudo NOPASSWD + /usr/local/sbin/hcma-ctl); sin él, falla cerrado."""
         body = self._read_json()
-        servicio = (body.get("servicio") or "").strip()
-        accion = (body.get("accion") or "").strip()
-        if not servicio or not accion:
-            return self._send(400, {"ok": False, "error": "servicio y accion requeridos"})
+        service = (body.get("servicio") or "").strip()
+        action = (body.get("accion") or "").strip()
+        if not service or not action:
+            return self._send(400, {"ok": False, "error": "service and action are required"})
         actor = self._user.get("username") if self._user else "?"
-        print(f"[servicio] {actor} -> {accion} {servicio}", flush=True)
-        r = hcma_services.accion_servicio(servicio, accion)
+        print(f"[servicio] {actor} -> {action} {service}", flush=True)
+        r = hcma_services.service_action(service, action)
         return self._send(200 if r.get("ok") else 502, r)
 
     def _vm_config_set(self):
@@ -1824,7 +1845,7 @@ class Handler(BaseHTTPRequestHandler):
         if auth[:7].lower() == "bearer ":
             token = auth[7:].strip()
         if not token or not hmac.compare_digest(token, llm_config.gateway_key()):
-            self._send(401, {"error": {"message": "gateway key inválida o ausente",
+            self._send(401, {"error": {"message": "gateway key is invalid or missing",
                                        "type": "invalid_request_error", "code": "invalid_api_key"}})
             return False
         return True
@@ -1861,7 +1882,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 body = {}
         qs = parse_qs(urlparse(self.path).query)
-        tipo = body.get("type") or qs.get("type", [""])[0] or None
+        kind = body.get("type") or qs.get("type", [""])[0] or None
         # `free_only` only makes sense on OpenRouter (the only one with pricing=0). For other
         # providers the frontend sends free_only=False and the catalog returns all.
         free_only = bool(body.get("free_only", True))
@@ -1869,7 +1890,7 @@ class Handler(BaseHTTPRequestHandler):
             free_only = qs.get("free_only", [""])[0].lower() not in ("0", "false", "no")
         try:
             models = llm_gateway.fetch_models(
-                free_only=free_only, type=tipo,
+                free_only=free_only, type=kind,
                 provider=body.get("provider"), base_url=body.get("base_url"),
                 api_key=body.get("api_key"))
         except llm_gateway.GatewayError as e:
@@ -1887,11 +1908,11 @@ class Handler(BaseHTTPRequestHandler):
         filename = body.get("filename") or "documento.pdf"
         if not isinstance(filename, str) or not filename.strip():
             filename = "documento.pdf"
-        texto, err = _extract_pdf_text(body.get("data") or "")
+        text, err = _extract_pdf_text(body.get("data") or "")
         if err:
             return self._send(400, {"ok": False, "error": err})
         return self._send(200, {"ok": True, "filename": filename,
-                                "chars": len(texto), "text": texto})
+                                "chars": len(text), "text": text})
 
     def _chat_ingest(self):
         """Ingests an ORIGIN (PDF, text/other document, or web link) into governed memory.
@@ -1900,9 +1921,9 @@ class Handler(BaseHTTPRequestHandler):
         derived_from (lineage), for legal deletion by inheritance."""
         body = self._read_json()
         filename = body.get("filename") or ""
-        usuario = (self._user or {}).get("username", "desconocido")
-        r = _ingest_documento(filename, body.get("data") or "",
-                              body.get("url") or "", body.get("texto") or "", usuario)
+        user = (self._user or {}).get("username", "desconocido")
+        r = _ingest_document(filename, body.get("data") or "",
+                              body.get("url") or "", body.get("texto") or "", user)
         return self._send(200 if r.get("ok") else 400, r)
 
     def _chat_ingest_pdf(self):
@@ -1918,23 +1939,24 @@ class Handler(BaseHTTPRequestHandler):
         body = self._read_json()
         messages = body.get("messages") or []
         if not messages:
-            return self._send(400, {"ok": False, "error": "falta messages"})
-        usuario = (self._user or {}).get("username", "")
-        # La tilde (destildada=privado, default seguro) del ÚLTIMO turno del usuario rige el
-        # alcance del cálculo y de la ingesta; no se deduce del LLM ni del body no autenticado.
-        alcance = "privado"
+            return self._send(400, {"ok": False, "error": "messages are required"})
+        user = (self._user or {}).get("username", "")
+        # The tilde (un-tilde = private, safe default) of the user's LAST turn governs the scope
+        # of the calculation and ingestion; it is not inferred from the LLM nor from the
+        # unauthenticated body.
+        scope = "privado"
         for _m in reversed(messages or []):
             if (_m or {}).get("role") == "user":
-                alcance = "publico" if _m.get("publico") is True else "privado"
+                scope = "publico" if _m.get("publico") is True else "privado"
                 break
-        # La marca `publico` (tilde del chat) es metadata de HCMA: no viaja al proveedor LLM.
+        # The `publico` flag (chat tilde) is HCMA metadata: it does not travel to the LLM provider.
         msgs_llm = [{k: v for k, v in (m or {}).items() if k != "publico"} for m in messages]
         req = {
             "model": body.get("model") or llm_config.load().get("model"),
             "messages": msgs_llm,
             "hcma_memory": bool(body.get("use_memory")),
-            "usuario": usuario,
-            "alcance": alcance,
+            "usuario": user,
+            "alcance": scope,
         }
         if body.get("attachments"):
             req["attachments"] = body["attachments"]
@@ -1953,12 +1975,12 @@ class Handler(BaseHTTPRequestHandler):
         if req["hcma_memory"]:
             try:
                 import writeback_queue as WB
-                WB.enqueue(messages, usuario=usuario)
+                WB.enqueue(messages, user=user)
                 cand = resp.get("cache_candidate")
                 if cand:
-                    WB.enqueue_respuesta(cand)
+                    WB.enqueue_response(cand)
             except Exception as e:
-                observabilidad.registrar_error("dashboard", e, "writeback_queue", ERROR_LEDGER)
+                observabilidad.register_error("dashboard", e, "writeback_queue", ERROR_LEDGER)
         return self._send(200, {"ok": True, "response": resp})
 
     def _users_op(self, path):
@@ -1966,7 +1988,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/users":
                 auth.create_user(body.get("username", ""), body.get("password", ""),
-                                 body.get("role", "visor"), body.get("allowed_ips", ""))
+                                 body.get("role", "viewer"), body.get("allowed_ips", ""))
                 return self._send(200, {"ok": True})
             if path == "/api/users/update":
                 # session_ttl comes in SECONDS (0 or empty => global default)
@@ -1989,7 +2011,7 @@ class Handler(BaseHTTPRequestHandler):
                 secret = auth.reset_totp(username)
                 return self._send(200, {"ok": True, "secret": secret,
                                         "otpauth_url": auth.totp_uri(secret, username)})
-            return self._send(404, {"ok": False, "error": "op de usuario desconocida"})
+            return self._send(404, {"ok": False, "error": "Unknown user operation"})
         except ValueError as e:
             return self._send(400, {"ok": False, "error": str(e)})
 
@@ -1998,12 +2020,14 @@ class Handler(BaseHTTPRequestHandler):
         # The SPA is ALWAYS served (no auth): login is handled by the JS via /api/me.
         if path == "/":
             return self._send_html()
+        if path in STATIC_ASSETS:
+            return self._send_asset(path)
         if path == "/api/me":
             u = self._current_user()
             if u is None:
-                return self._send(401, {"ok": False, "error": "no autenticado"})
+                return self._send(401, {"ok": False, "error": "Not authenticated"})
             if not u.get("enabled") or not auth.check_ip(u, self.client_address[0]):
-                return self._send(403, {"ok": False, "error": "sin acceso"})
+                return self._send(403, {"ok": False, "error": "access denied"})
             return self._send(200, {"ok": True, "user": _public_user(u)})
         if path == "/v1/models":
             if not self._gateway_authorized():
@@ -2028,17 +2052,17 @@ class Handler(BaseHTTPRequestHandler):
                 "telemetry": tel.overview(),
                 "memory": _memory_stats(),
                 "timeline": tel.timeline(),
-                "sistema": _sistema(),
-                "errores": observabilidad.leer_errores(ERROR_LEDGER)}))
+                "sistema": _system(),
+                "errores": observabilidad.read_errors(ERROR_LEDGER)}))
         if path == "/api/forecast":
-            # Señal ADVISORY de drift sobre la telemetría de detección (evasion/contaminacion).
-            # Se calcula con el baseline EWMA y se persiste como observed (no promovible) si cambió.
+            # ADVISORY drift signal over the detection telemetry (evasion/contamination).
+            # It is computed with the EWMA baseline and persisted as observed (non-promotable) if changed.
             import forecast as FC
             signal = FC.forecast_signal(TELEMETRY_DB, metrica="conteo",
                                         call_types=("evasion", "contaminacion"),
                                         granularidad="hora", metodo="ewma")
             if signal is None:
-                return self._send(200, {"ok": True, "signal": None, "nota": "serie muy corta"})
+                return self._send(200, {"ok": True, "signal": None, "nota": "series too short"})
             persistido = _persistir_forecast(signal)
             return self._send(200, {"ok": True, "signal": signal, "persistido": persistido})
         if path == "/api/models":
@@ -2090,7 +2114,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/memory/soc":
             return self._send(200, _ttl("memory_soc", 300.0, _memory_soc))
         if path == "/api/memory/revocaciones":
-            return self._send(200, _revocaciones_pendientes())
+            return self._send(200, _revocations_pending())
         if path == "/api/memory/integrity":
             return self._send(200, _memory_integrity())
         if path == "/api/skills":
@@ -2098,11 +2122,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/components":
             return self._send(200, {"components": _components()})
         if path == "/api/sistema":
-            return self._send(200, _sistema())
+            return self._send(200, _system())
         if path == "/api/errores":
-            return self._send(200, {"errores": observabilidad.leer_errores(ERROR_LEDGER)})
+            return self._send(200, {"errores": observabilidad.read_errors(ERROR_LEDGER)})
         if path == "/api/servicios":
-            return self._send(200, hcma_services.estado_servicios())
+            return self._send(200, hcma_services.service_status())
         if path == "/api/egreso":
             try:
                 v = int(parse_qs(urlparse(self.path).query).get("ventana", ["3600"])[0])
@@ -2114,15 +2138,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/observabilidad":
             return self._send(200, _observabilidad())
         if path == "/api/reconciliacion":
-            return self._send(200, _reconciliacion())
+            return self._send(200, _reconciliation())
         if path == "/api/incident_lifecycle":
             return self._send(200, _incidentes())
         if path == "/api/tool_lifecycle":
-            return self._send(200, _herramientas())
+            return self._send(200, _tools())
         if path == "/api/acciones":
-            return self._send(200, _acciones_gobernadas())
+            return self._send(200, _actions_gobernadas())
         if path == "/api/inventario":
-            return self._send(200, _inventario())
+            return self._send(200, _inventory())
         if path == "/api/llm/config":
             return self._send(200, llm_config.masked())
         if path == "/api/llm/gateway_key":
@@ -2140,7 +2164,7 @@ class Handler(BaseHTTPRequestHandler):
         # DASHBOARD READ-ONLY (Fable opinion): does NOT mutate evidence. CONTROLLED exception:
         # /api/incident_lifecycle/rehabilitar and /api/tool_lifecycle/accion are HUMAN governance ACTIONS, not
         # evidence mutations; they go over the MONITOR (single writer) via socket and are recorded in
-        # the journal as attributable transitions. The `visor` role cannot execute them.
+        # the journal as attributable transitions. The `viewer` role cannot execute them.
         path = urlparse(self.path).path
         if path == "/api/login":
             return self._login()
@@ -2197,7 +2221,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/servicio/accion":
             if not self._require_admin():
                 return
-            return self._servicio_accion()
+            return self._service_action()
         if path == "/api/vm/config":
             if not self._require_admin():
                 return
@@ -2211,7 +2235,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/incident_lifecycle/cuarentenar", "/api/incident_lifecycle/eliminar"):
             if not self._can_act():
                 return
-            return self._incidente_accion(path.rsplit("/", 1)[1])
+            return self._incident_action(path.rsplit("/", 1)[1])
         if path in ("/api/memory/delete", "/api/memory/restore"):
             if not self._can_act():
                 return
@@ -2227,23 +2251,23 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/tool_lifecycle/accion":
             if not self._can_act():
                 return
-            return self._herramienta_accion()
+            return self._tool_action()
         if path == "/api/acciones/proponer":
             if not self._can_act():
                 return
-            return self._accion_proponer()
+            return self._action_propose()
         if path == "/api/acciones/votar":
             if not self._can_act():
                 return
-            return self._accion_votar()
+            return self._action_vote()
         if path == "/api/inventario/manifiesto":
             if not self._can_act():
                 return
-            return self._send(200, _inventario_manifesto())
+            return self._send(200, _inventory_manifest())
         return self._send(405, {"ok": False, "error":
             "dashboard read-only: las mutaciones van por la fachada gobernada (monitor)"})
 
-    def _incidente_accion(self, accion):
+    def _incident_action(self, action):
         # PRODUCTION: the mutation goes through the MONITOR (single writer), via socket. The
         # dashboard is read-only over the store; it never writes incidents directly. `accion` ∈
         # {rehabilitar (direct), parchar (remove threat and rehabilitate), eliminar (terminal)}.
@@ -2252,31 +2276,31 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
             iid = body.get("id")
             if not isinstance(iid, str) or not iid:
-                return self._send(400, {"ok": False, "error": "id requerido"})
-            if accion == "rehabilitar":
+                return self._send(400, {"ok": False, "error": "id is required"})
+            if action == "rehabilitar":
                 r = _rehabilitar_directo_via_monitor(iid)
-            elif accion == "parchar":
+            elif action == "parchar":
                 r = _parchar_rehabilitar_via_monitor(iid, body.get("mitigacion", "mitigado por humano"))
-            elif accion == "cuarentenar":
+            elif action == "cuarentenar":
                 r = _incidente_op_via_monitor({"tipo": "cuarentenar_incidente", "id": iid,
                                                 "motivo": body.get("motivo", "cuarentena manual")})
-            elif accion == "eliminar":
-                r = _eliminar_via_monitor(iid, body.get("motivo", "eliminado por humano"))
+            elif action == "eliminar":
+                r = _delete_via_monitor(iid, body.get("motivo", "eliminado por humano"))
             else:
-                return self._send(400, {"ok": False, "error": "acción desconocida"})
+                return self._send(400, {"ok": False, "error": "unknown action"})
             return self._send(200 if r.get("ok") else 400, r)
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
 
     def _revocaciones_visibles(self):
-        """Propuestas de revocación pendientes visibles para el usuario actual (no-admin incluido).
+        """Pending revocation proposals visible to the current user (including non-admin).
 
-        (dictamen Fable #12) un validador no-admin debe poder VOTAR informado: se filtran las
-        propuestas propias (no se vota a uno mismo) y, para keys privadas ajenas, las que no puede
-        tocar. El admin ve todo."""
+        (Fable opinion #12) a non-admin validator must be able to VOTE informed: their own
+        proposals are filtered out (no self-vote), and, for others' private keys, those they cannot
+        touch. The admin sees everything."""
         u = getattr(self, "_user", None) or {}
         username = u.get("username", "")
-        pend = _revocaciones_pendientes()
+        pend = _revocations_pending()
         if not pend.get("available"):
             return pend
         visibles = []
@@ -2289,7 +2313,7 @@ class Handler(BaseHTTPRequestHandler):
                 "pendientes": visibles}
 
     def _puede_tocar_key(self, key):
-        """Una key privada `u:<dueño>:*` solo la toca su dueño o el admin."""
+        """A private key `u:<owner>:*` can only be touched by its owner or the admin."""
         import sqlite_memory as SM
         dueno = SM.dueno_de(key)
         if dueno is None:
@@ -2302,7 +2326,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return False
 
-    def _memory_delete(self, accion):
+    def _memory_delete(self, action):
         # HUMAN governance ACTION over MEMORY. "delete" PROPOSES the multi-signature deletion (does
         # not execute until quorum); "restore" removes the denylist. Goes over the MONITOR (single
         # writer) via socket. The author is the authenticated user; the MOTIVO is mandatory to
@@ -2312,22 +2336,22 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
             key = body.get("key")
             if not isinstance(key, str) or not key:
-                return self._send(400, {"ok": False, "error": "key requerida"})
+                return self._send(400, {"ok": False, "error": "key is required"})
             if not self._puede_tocar_key(key):
-                return self._send(403, {"ok": False, "error": "sin acceso"})
-            motivo = body.get("motivo", "")
-            categoria = body.get("categoria", "otro")
-            autor = getattr(self, "_user", {}).get("username", "desconocido")
-            if accion == "delete":
-                if not isinstance(motivo, str) or not motivo.strip():
-                    return self._send(400, {"ok": False, "error": "motivo requerido (por qué se borra)"})
-                if _n_usuarios_activos() <= 1:
-                    # mono-usuario: no hay co-validador -> borrado directo (auditado + denylist)
-                    r = _eliminar_hecho_via_monitor(key, autor, motivo, categoria)
+                return self._send(403, {"ok": False, "error": "no access"})
+            reason = body.get("motivo", "")
+            category = body.get("categoria", "otro")
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            if action == "delete":
+                if not isinstance(reason, str) or not reason.strip():
+                    return self._send(400, {"ok": False, "error": "reason required (why it is deleted)"})
+                if _n_users_active() <= 1:
+                    # single-user: there is no co-validator -> direct deletion (audited + denylist)
+                    r = _eliminar_hecho_via_monitor(key, author, reason, category)
                 else:
-                    r = _proponer_revocacion_via_monitor(key, autor, motivo, categoria)
+                    r = _propose_revocation_via_monitor(key, author, reason, category)
             else:
-                r = _restaurar_hecho_via_monitor(key, autor, motivo)
+                r = _restore_fact_via_monitor(key, author, reason)
             return self._send(200 if r.get("ok") else 400, r)
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
@@ -2340,11 +2364,11 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
             key = body.get("key")
             if not isinstance(key, str) or not key:
-                return self._send(400, {"ok": False, "error": "key requerida"})
+                return self._send(400, {"ok": False, "error": "key is required"})
             if not self._puede_tocar_key(key):
-                return self._send(403, {"ok": False, "error": "sin acceso"})
-            autor = getattr(self, "_user", {}).get("username", "desconocido")
-            r = _votar_revocacion_via_monitor(key, autor)
+                return self._send(403, {"ok": False, "error": "no access"})
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            r = _vote_revocation_via_monitor(key, author)
             return self._send(200 if r.get("ok") else 400, r)
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
@@ -2356,13 +2380,13 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", 0) or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
             q = body.get("quorum")
-            autor = getattr(self, "_user", {}).get("username", "desconocido")
-            r = _set_quorum_revocacion_via_monitor(q, autor)
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            r = _set_quorum_revocation_via_monitor(q, author)
             return self._send(200 if r.get("ok") else 400, r)
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
 
-    def _herramienta_accion(self):
+    def _tool_action(self):
         # HUMAN tool-governance ACTION (approve installation/cabling, mark installed, reject). Goes
         # over the MONITOR (single writer) via socket. The agent does not trigger it: only the human
         # operates the dashboard.
@@ -2370,10 +2394,10 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", 0) or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
             tool_id = body.get("tool_id")
-            accion = body.get("accion")
+            action = body.get("accion")
             if not isinstance(tool_id, str) or not tool_id:
                 return self._send(400, {"ok": False, "error": "tool_id requerido"})
-            mapa = {
+            mapping = {
                 "aprobar_instalacion": ("aprobar_instalacion_herramienta", {}),
                 "escanear_instalar": ("escanear_instalar_herramienta",
                                       {"path": body.get("path", ""),
@@ -2384,15 +2408,15 @@ class Handler(BaseHTTPRequestHandler):
                 "aprobar_cableado": ("aprobar_cableado_herramienta", {}),
                 "rechazar": ("rechazar_herramienta", {"motivo": body.get("motivo", "")}),
             }
-            if accion not in mapa:
-                return self._send(400, {"ok": False, "error": f"acción desconocida: {accion}"})
-            tipo_op, extra = mapa[accion]
-            r = _herramienta_accion_via_monitor(tool_id, tipo_op, extra)
+            if action not in mapping:
+                return self._send(400, {"ok": False, "error": f"acción desconocida: {action}"})
+            type_op, extra = mapping[action]
+            r = _tool_action_via_monitor(tool_id, type_op, extra)
             return self._send(200 if r.get("ok") else 400, r)
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
 
-    def _accion_proponer(self):
+    def _action_propose(self):
         # SECURITY ACTION with quorum (de-quarantine/delete/patch incident, approve tool
         # installation/cabling). If there is ONE single user who can act, it executes DIRECTLY
         # (audited) because there is no co-validator; otherwise it PROPOSES and waits for N distinct
@@ -2400,37 +2424,37 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
-            tipo_accion = body.get("tipo_accion")
-            objective = body.get("objective")
-            motivo = body.get("motivo", "")
+            type_action = body.get("tipo_accion")
+            objective = body.get("objetivo")
+            reason = body.get("motivo", "")
             payload = body.get("payload") or {}
-            if not isinstance(tipo_accion, str) or not tipo_accion:
+            if not isinstance(type_action, str) or not type_action:
                 return self._send(400, {"ok": False, "error": "tipo_accion requerido"})
             if not isinstance(objective, str) or not objective:
-                return self._send(400, {"ok": False, "error": "objective requerido"})
-            autor = getattr(self, "_user", {}).get("username", "desconocido")
-            if _n_usuarios_activos() <= 1:
-                r = _accion_directa_via_monitor(tipo_accion, objective, autor, payload)
+                return self._send(400, {"ok": False, "error": "objetivo requerido"})
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            if _n_users_active() <= 1:
+                r = _action_directa_via_monitor(type_action, objective, author, payload)
                 r["directa"] = True
                 return self._send(200 if r.get("ok") else 400, r)
-            if not isinstance(motivo, str) or not motivo.strip():
-                return self._send(400, {"ok": False, "error": "motivo requerido (por qué se ejecuta)"})
-            r = _proponer_accion_gobernada_via_monitor(tipo_accion, objective, autor, motivo, payload)
+            if not isinstance(reason, str) or not reason.strip():
+                return self._send(400, {"ok": False, "error": "reason for execution is required"})
+            r = _propose_action_governed_via_monitor(type_action, objective, author, reason, payload)
             return self._send(200 if r.get("ok") else 400, r)
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
 
-    def _accion_votar(self):
+    def _action_vote(self):
         # STEP 2: SIGNED vote from a validator DIFFERENT from the proposer. At quorum, the MONITOR
         # executes the domain (rehabilitate/delete/cable...) and marks it executed.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
-            hash_propuesta = body.get("hash_propuesta")
-            if not isinstance(hash_propuesta, str) or not hash_propuesta:
+            hash_proposal = body.get("hash_propuesta")
+            if not isinstance(hash_proposal, str) or not hash_proposal:
                 return self._send(400, {"ok": False, "error": "hash_propuesta requerido"})
-            autor = getattr(self, "_user", {}).get("username", "desconocido")
-            r = _votar_accion_gobernada_via_monitor(hash_propuesta, autor)
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            r = _vote_action_governed_via_monitor(hash_proposal, author)
             return self._send(200 if r.get("ok") else 400, r)
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
@@ -2441,20 +2465,20 @@ def main():
     admin, init_pw = auth.init()
     if admin:
         if init_pw:
-            print(f"🔐 admin inicial creado: '{admin}' · contraseña: {init_pw}")
-            print("   (cámbiala tras el primer login; es la única vez que se muestra)")
+            print(f"🔐 initial admin created: '{admin}' · password: {init_pw}")
+            print("   (change it after the first login; it will not be shown again)")
         else:
-            print(f"🔐 admin inicial creado: '{admin}' (contraseña por HCMA_DASH_ADMIN_PASSWORD)")
+            print(f"🔐 initial admin created: '{admin}' (password supplied by HCMA_DASH_ADMIN_PASSWORD)")
     ctx = _ssl_context()
     TLS = ctx is not None
-    threading.Thread(target=_hilo_recursos, daemon=True).start()
+    threading.Thread(target=_resources_thread, daemon=True).start()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     if ctx:
         srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
     scheme = "https" if TLS else "http"
     print(f"📊 Dashboard HCMA → {scheme}://localhost:{PORT}")
     print(f"   telemetry: {TELEMETRY_DB}")
-    print(f"   memory:    {MEMORY_DB or '(no configurado — set HCMA_DASH_MEMORY_DB)'}")
+    print(f"   memory:    {MEMORY_DB or '(not configured — set HCMA_DASH_MEMORY_DB)'}")
     print(f"   auth db:   {auth.AUTH_DB}")
     # Durable write-back queue: the pool drains (and retries) the facts users tell in the chat, even
     # if the dashboard restarts mid-write.
@@ -2462,11 +2486,11 @@ def main():
         import writeback_queue as WB
         WB.start_worker()
     except Exception as e:
-        print(f"⚠️ writeback worker no arrancó: {e}")
+        print(f"⚠️ writeback worker failed to start: {e}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        print("\n detenido")
+        print("\n stopped")
 
 
 if __name__ == "__main__":

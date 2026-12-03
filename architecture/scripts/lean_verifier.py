@@ -33,14 +33,14 @@ if SCRIPTS not in __import__("sys").path:
 
 # ── states (Fable 5.2 ruling) ──────────────────────────────────────────────
 DEMOSTRADO = "DEMOSTRADO"
-ENUNCIADO_NO_COINCIDE = "ENUNCIADO_NO_COINCIDE"
+STATEMENT_MISMATCH = "ENUNCIADO_NO_COINCIDE"
 AXIOMAS_NO_PERMITIDOS = "AXIOMAS_NO_PERMITIDOS"
-RECHAZADO_KERNEL = "RECHAZADO_KERNEL"
+KERNEL_REJECTED = "RECHAZADO_KERNEL"
 TIMEOUT = "TIMEOUT"
-FALTA_HERRAMIENTA = "FALTA_HERRAMIENTA"
-SANDBOX_NO_DISPONIBLE = "SANDBOX_NO_DISPONIBLE"
-AUDITORIA_FALLO = "AUDITORIA_FALLO"
-RECHECK_FALLO = "RECHECK_FALLO"
+TOOL_MISSING = "FALTA_HERRAMIENTA"
+SANDBOX_UNAVAILABLE = "SANDBOX_NO_DISPONIBLE"
+AUDIT_FAILED = "AUDITORIA_FALLO"
+RECHECK_FAILED = "RECHECK_FALLO"
 
 # The 3 core Lean 4 axioms (sound). Any other (sorryAx, Lean.ofReduceBool,
 # an `axiom` declared by the LLM, ...) is default-deny.
@@ -67,13 +67,13 @@ TOKENS_METAPROGRAMACION = ("run_tac", "unsafe", "elabTerm", "TermElabM", "Comman
                            "unsafeCast")
 
 
-def lean_lint_rapido(codigo):
+def lean_lint_rapido(code):
     """FAST UX LINT (early rejection), NOT the security boundary.
 
     Returns (pasa, motivo). The real security is sandbox + binding + axiom audit."""
-    if not isinstance(codigo, str) or not codigo.strip():
+    if not isinstance(code, str) or not code.strip():
         return True, ""
-    low = codigo.lower()
+    low = code.lower()
     for tok in TOKENS_LINT:
         if tok in low:
             return False, f"lint: {tok.strip()}"
@@ -92,13 +92,13 @@ def _lean_bin_real():
     return _tool_bin_real("lean")
 
 
-def _tool_bin_real(nombre):
+def _tool_bin_real(name):
     """Resolves the REAL toolchain binary for `nombre` (lean, leanchecker, ...) via elan."""
     elan = shutil.which("elan") or os.path.expanduser("~/.elan/bin/elan")
     if not elan or not os.path.exists(elan):
         return None
     try:
-        r = subprocess.run([elan, "which", nombre], capture_output=True, text=True, timeout=30)
+        r = subprocess.run([elan, "which", name], capture_output=True, text=True, timeout=30)
         if r.returncode == 0 and r.stdout.strip():
             p = r.stdout.strip().splitlines()[0].strip()
             if os.path.exists(p):
@@ -113,14 +113,14 @@ def _leanchecker_bin_real():
     return _tool_bin_real("leanchecker")
 
 
-def lean_sandbox_disponible():
+def lean_sandbox_available():
     """Is there a real sandbox (bwrap) to run Lean? Without it, the connector is fail-closed."""
     return shutil.which("bwrap") is not None
 
 
-def _toolchain_root(binario):
+def _toolchain_root(binary):
     # binario = .../toolchains/leanprover--lean4---v4.36.0/bin/lean
-    return os.path.dirname(os.path.dirname(binario))
+    return os.path.dirname(os.path.dirname(binary))
 
 
 # ── Mathlib (ro-bind + frozen LEAN_PATH, Fable ruling: option a) ──────────
@@ -145,7 +145,7 @@ def _mathlib_lean_paths():
     return paths
 
 
-def _mathlib_disponible():
+def _mathlib_available():
     return bool(_mathlib_lean_paths())
 
 
@@ -153,7 +153,7 @@ def _mathlib_path_str():
     return ":".join(_mathlib_lean_paths())
 
 
-def _limites_recurso():
+def _resource_limits():
     """Resource backstop (defense in depth). NOT the main boundary (the boundary
     is the bwrap sandbox). Caps CPU and file size; does NOT cap RLIMIT_AS because Lean 4 under
     user-namespace (bwrap) reserves a lot of virtual address space and 8GiB kills it with 'failed to create
@@ -208,33 +208,33 @@ def _bwrap(run_dir, troot, cmd_args, env_extra=None, timeout=60, mathlib=False):
     cmd += ["--"] + list(cmd_args)
     return subprocess.run(cmd, capture_output=True, text=True,
                           timeout=timeout, start_new_session=True,
-                          preexec_fn=_limites_recurso())
+                          preexec_fn=_resource_limits())
 
 
-def _ejecutar_sandbox(binario, run_dir, archivo="Proof.lean", salida="Proof.olean", timeout=60,
+def _execute_sandbox(binary, run_dir, file_path="Proof.lean", output="Proof.olean", timeout=60,
                      mathlib=False):
     """Phase 1: compiles `{archivo}` → `{salida}` in bwrap. WITHOUT inline audit: the audit
     runs in a SEPARATE file/process (Phase 2) without the LLM's code (Fable ruling)."""
-    troot = _toolchain_root(binario)
+    troot = _toolchain_root(binary)
     lean_path = _mathlib_path_str() if mathlib else ""
     return _bwrap(run_dir, troot,
-                  [binario, "-o", salida, archivo],
+                  [binary, "-o", output, file_path],
                   {"LEAN_PATH": lean_path}, timeout, mathlib=mathlib)
 
 
-def _ejecutar_audit(binario, run_dir, toolchain_root, timeout=60, mathlib=False):
+def _execute_audit(binary, run_dir, toolchain_root, timeout=60, mathlib=False):
     """Phase 2: audits `Proof.olean` with a SEPARATE file (`Audit.lean` = `import Proof` +
     `#print axioms {nombre}`), 100% written by HCMA, WITHOUT the LLM's code. The LLM's proof
     lives in `Proof.lean` (Phase 1); here only its olean is imported and its axioms listed."""
     base = _mathlib_path_str() if mathlib else ""
     prefix = f"{base}:" if base else ""
     return _bwrap(run_dir, toolchain_root,
-                  [binario, "Audit.lean"],
+                  [binary, "Audit.lean"],
                   {"LEAN_PATH": f"/work:{prefix}{toolchain_root}/lib/lean"}, timeout,
                   mathlib=mathlib)
 
 
-def _ejecutar_leanchecker(checker_bin, run_dir, toolchain_root, timeout=60, mathlib=False):
+def _execute_leanchecker(checker_bin, run_dir, toolchain_root, timeout=60, mathlib=False):
     """Re-checks the olean with `leanchecker` in a SEPARATE process (defense against a compromised
     elaborator, Fable ruling). LEAN_PATH points to the run_dir (/work) + Init of the toolchain, and
     PATH includes the toolchain's bin/ (leanchecker invokes `lean` as an external process)."""
@@ -247,17 +247,17 @@ def _ejecutar_leanchecker(checker_bin, run_dir, toolchain_root, timeout=60, math
                    "PATH": f"{bin_dir}:/usr/bin:/bin"}, timeout, mathlib=mathlib)
 
 
-def _parsear_axiomas(salida, nombre):
+def _parsear_axiomas(output, name):
     """Extracts the axiom list from `#print axioms {nombre}`. Returns None if there is no line
     (fail-closed: it could have been truncated with #exit or the audit not run).
 
     It binds to the theorem NAME (not to any `#print axioms`): an injection of
     `#print axioms <clean_name>` must not hijack the audit (finding of the adversarial
     suite)."""
-    if not salida:
+    if not output:
         return None
-    marcador = f"'{nombre}'"
-    for line in salida.splitlines():
+    marcador = f"'{name}'"
+    for line in output.splitlines():
         line = line.strip()
         if marcador not in line:
             continue
@@ -275,7 +275,7 @@ def _parsear_axiomas(salida, nombre):
     return None
 
 
-def _sanitizar_prueba(prueba):
+def _sanitize_test(test_value):
     """Rejects injection of top-level commands/declarations in the PROOF (defense in depth).
 
     The harness writes `theorem {nombre} : {enunciado} := {prueba}`; the proof MUST be a
@@ -283,8 +283,8 @@ def _sanitizar_prueba(prueba):
     keyword ends the theorem and can run commands in the sandbox or hijack
     `#print axioms` (adversarial suite: `by sorry\n\n#print axioms True.intro` faked DEMOSTRADO).
     Returns (ok, motivo)."""
-    for linea in prueba.splitlines():
-        s = linea.strip()
+    for line in test_value.splitlines():
+        s = line.strip()
         if not s:
             continue
         if s.startswith("#"):
@@ -294,7 +294,7 @@ def _sanitizar_prueba(prueba):
             return False, f"declaración top-level inyectada en la prueba: {prim}"
     # metaprogramming/unsafe: runs code in the elaborator without declaring top-level.
     for tok in TOKENS_METAPROGRAMACION:
-        if tok in prueba:
+        if tok in test_value:
             return False, f"metaprogramación/unsafe no permitido en la prueba: {tok}"
     return True, ""
 
@@ -306,7 +306,7 @@ GVISOR_BUNDLE = os.path.join(SCRIPTS, "..", "gvisor", "bundle-lean")
 GVISOR_WORK = "/var/lib/hcma-lean/work"
 
 
-def lean_runsc_disponible():
+def lean_runsc_available():
     """Is the gVisor Lean bundle ready AND can this process run runsc (root)?
 
     In production the MONITOR (root) runs it via `hcma-lean-sandbox.service` (MemoryMax=cgroup).
@@ -320,7 +320,7 @@ def lean_runsc_disponible():
             and os.path.isdir(GVISOR_BUNDLE + "/rootfs/opt/lean/bin"))
 
 
-def _ejecutar_runsc(run_dir, timeout=60):
+def _execute_runsc(run_dir, timeout=60):
     """Runs the gVisor bundle: copies the candidate to GVISOR_WORK (bind-mount to /work in config.json)
     and runs `runsc run`. Memory is capped by the systemd unit (MemoryMax), not the OCI spec."""
     try:
@@ -333,7 +333,7 @@ def _ejecutar_runsc(run_dir, timeout=60):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 
-def conector_lean(artifacto):
+def lean_connector(artifacto):
     """`artifacto` = {enunciado, prueba, nombre, contexto?}.
 
     - `contexto` (OPTIONAL): TRUSTED prelude of definitions/lemmas (approved source, NOT from the LLM).
@@ -345,44 +345,44 @@ def conector_lean(artifacto):
 
     Returns {ok, estado, axiomas, detalle, ...}. Only `DEMOSTRADO` (ok=True) is a proof."""
     if not isinstance(artifacto, dict):
-        return _res(SANDBOX_NO_DISPONIBLE, "artifacto inválido")
+        return _res(SANDBOX_UNAVAILABLE, "artifacto inválido")
 
     # sandbox: prefer gVisor/runsc (real cgroup) if available; otherwise, bwrap. Without either
     # of the two, fail-closed.
-    runsc_ok = lean_runsc_disponible()
-    bwrap_ok = lean_sandbox_disponible()
+    runsc_ok = lean_runsc_available()
+    bwrap_ok = lean_sandbox_available()
     if not runsc_ok and not bwrap_ok:
-        return _res(SANDBOX_NO_DISPONIBLE,
+        return _res(SANDBOX_UNAVAILABLE,
                     "no hay sandbox (ni bwrap ni runsc/gVisor) disponible: verificación formal fail-closed")
 
-    contexto = (artifacto.get("contexto") or "").strip()
+    context = (artifacto.get("contexto") or "").strip()
 
     # Mathlib is enabled if the (trusted) CONTEXTO imports it. The LLM cannot inject it:
     # it only contributes the `prueba`; `contexto`/`enunciado` come from an approved source.
-    mathlib = "import Mathlib" in contexto
+    mathlib = "import Mathlib" in context
     enunciado = (artifacto.get("enunciado") or "").strip()
-    prueba = (artifacto.get("prueba") or "").strip()
-    nombre = (artifacto.get("nombre") or "teorema").strip()
+    test = (artifacto.get("prueba") or "").strip()
+    name = (artifacto.get("nombre") or "teorema").strip()
 
     if not enunciado:
-        return _res(ENUNCIADO_NO_COINCIDE, "enunciado vacío (fuente confiable obligatoria)")
-    if not prueba:
-        return _res(RECHAZADO_KERNEL, "prueba vacía")
+        return _res(STATEMENT_MISMATCH, "enunciado vacío (fuente confiable obligatoria)")
+    if not test:
+        return _res(KERNEL_REJECTED, "prueba vacía")
 
-    ok_prueba, motivo = _sanitizar_prueba(prueba)
-    if not ok_prueba:
-        return _res(RECHAZADO_KERNEL, motivo)
+    ok_test, reason = _sanitize_test(test)
+    if not ok_test:
+        return _res(KERNEL_REJECTED, reason)
 
     # The statement is TRUSTED, but defense in depth: it cannot be a declaration nor
     # inject top-level commands. (It is an authority assertion, not a sandbox.)
     if "theorem" in enunciado.lower() or ":=" in enunciado or "\n#" in enunciado:
-        return _res(ENUNCIADO_NO_COINCIDE, "enunciado con forma inválida (no es una proposición)")
+        return _res(STATEMENT_MISMATCH, "enunciado con forma inválida (no es una proposición)")
 
     # only for the bwrap path the host binary is resolved (the gVisor bundle already brings it inside).
     # It is ALWAYS resolved for the audit/re-check (Phases 2-3), which run in bwrap outside the VM.
-    binario = _lean_bin_real()
-    if binario is None:
-        return _res(FALTA_HERRAMIENTA,
+    binary = _lean_bin_real()
+    if binary is None:
+        return _res(TOOL_MISSING,
                     "lean no está instalado (elan which lean no resolvió). "
                     "Instalación: curl https://raw.githubusercontent.com/leanprover/elan/master/"
                     "elan-init.sh -sSf | sh")
@@ -390,24 +390,24 @@ def conector_lean(artifacto):
     run_dir = tempfile.mkdtemp(prefix="hcma_lean_")
     # Phase 1: Proof.lean (context + theorem + proof), WITHOUT `#print axioms`. The LLM only contributes
     # `prueba`; enunciado/contexto are trusted.
-    contenido = (contexto + "\n\n") if contexto else ""
-    contenido += f"theorem {nombre} : {enunciado} :=\n  {prueba}\n"
+    content = (context + "\n\n") if context else ""
+    content += f"theorem {name} : {enunciado} :=\n  {test}\n"
     with open(os.path.join(run_dir, "Proof.lean"), "w", encoding="utf-8") as f:
-        f.write(contenido)
+        f.write(content)
 
     # Phase 2 (file): Audit.lean = import Proof + #print axioms. 100% HCMA, WITHOUT the LLM's code.
     with open(os.path.join(run_dir, "Audit.lean"), "w", encoding="utf-8") as f:
-        f.write(f"import Proof\n#print axioms {nombre}\n")
+        f.write(f"import Proof\n#print axioms {name}\n")
 
     try:
-        r = _ejecutar_runsc(run_dir) if runsc_ok else _ejecutar_sandbox(binario, run_dir, mathlib=mathlib)
+        r = _execute_runsc(run_dir) if runsc_ok else _execute_sandbox(binary, run_dir, mathlib=mathlib)
     except subprocess.TimeoutExpired:
         shutil.rmtree(run_dir, ignore_errors=True)
         return _res(TIMEOUT, "timeout de verificación (60s)")
 
     if r.returncode != 0:
         shutil.rmtree(run_dir, ignore_errors=True)
-        return _res(RECHAZADO_KERNEL, (r.stderr or r.stdout or "error de type-checking").strip()[:500])
+        return _res(KERNEL_REJECTED, (r.stderr or r.stdout or "error de type-checking").strip()[:500])
 
     # In gVisor the olean stays in GVISOR_WORK (bind to /work); bring it to run_dir for the audit.
     if runsc_ok:
@@ -416,23 +416,23 @@ def conector_lean(artifacto):
 
     # Phase 2 (execution): audit in a SEPARATE process (bwrap), without the LLM's code.
     try:
-        ra = _ejecutar_audit(binario, run_dir, _toolchain_root(binario), mathlib=mathlib)
+        ra = _execute_audit(binary, run_dir, _toolchain_root(binary), mathlib=mathlib)
     except subprocess.TimeoutExpired:
         shutil.rmtree(run_dir, ignore_errors=True)
         return _res(TIMEOUT, "timeout de auditoría de axiomas (60s)")
 
-    salida = (ra.stdout or "") + "\n" + (ra.stderr or "")
-    axiomas = _parsear_axiomas(salida, nombre)
+    output = (ra.stdout or "") + "\n" + (ra.stderr or "")
+    axiomas = _parsear_axiomas(output, name)
 
     if ra.returncode != 0:
         shutil.rmtree(run_dir, ignore_errors=True)
-        return _res(AUDITORIA_FALLO,
+        return _res(AUDIT_FAILED,
                     "la auditoría no pudo leer el olean (import Proof falló): "
                     + (ra.stderr or ra.stdout or "audit fail").strip()[:300], axiomas=axiomas)
 
     if axiomas is None:
         shutil.rmtree(run_dir, ignore_errors=True)
-        return _res(AUDITORIA_FALLO,
+        return _res(AUDIT_FAILED,
                     "la auditoría de axiomas no produjo resultado (posible #exit/truncado): fail-closed",
                     axiomas=None)
 
@@ -450,26 +450,26 @@ def conector_lean(artifacto):
         checker_bin = _leanchecker_bin_real()
         if checker_bin is None:
             shutil.rmtree(run_dir, ignore_errors=True)
-            return _res(FALTA_HERRAMIENTA, "leanchecker no resuelto (re-chequeo imposible)")
+            return _res(TOOL_MISSING, "leanchecker no resuelto (re-chequeo imposible)")
         try:
-            rc = _ejecutar_leanchecker(checker_bin, run_dir, _toolchain_root(binario), mathlib=mathlib)
+            rc = _execute_leanchecker(checker_bin, run_dir, _toolchain_root(binary), mathlib=mathlib)
         except subprocess.TimeoutExpired:
             shutil.rmtree(run_dir, ignore_errors=True)
             return _res(TIMEOUT, "timeout del re-chequeo leanchecker (60s)")
         if rc.returncode != 0:
             shutil.rmtree(run_dir, ignore_errors=True)
-            return _res(RECHECK_FALLO,
+            return _res(RECHECK_FAILED,
                         "leanchecker no re-verificó el olean (elaborador no confiable): "
                         + (rc.stderr or rc.stdout or "recheck fail").strip()[:300])
 
     shutil.rmtree(run_dir, ignore_errors=True)
     obs = {
-        "nombre": nombre,
+        "nombre": name,
         "hash_enunciado": _hash(enunciado),
-        "hash_prueba": _hash(prueba),
-        "hash_contexto": _hash(contexto) if contexto else "",
+        "hash_prueba": _hash(test),
+        "hash_contexto": _hash(context) if context else "",
         "axiomas": axiomas,
-        "toolchain": binario or (GVISOR_BUNDLE + "/rootfs/opt/lean/bin/lean"),
+        "toolchain": binary or (GVISOR_BUNDLE + "/rootfs/opt/lean/bin/lean"),
         "sandbox": "runsc" if runsc_ok else "bwrap",
         "recheck": recheck,
     }
@@ -477,16 +477,16 @@ def conector_lean(artifacto):
             "herramienta": "lean", "observables": obs}
 
 
-def _res(estado, detalle, axiomas=None):
-    return {"ok": False, "estado": estado, "axiomas": axiomas, "detalle": detalle,
+def _res(current_state, detail, axiomas=None):
+    return {"ok": False, "estado": current_state, "axiomas": axiomas, "detalle": detail,
             "herramienta": "lean"}
 
 
 if __name__ == "__main__":
     import json
-    print("sandbox disponible:", lean_sandbox_disponible())
+    print("sandbox disponible:", lean_sandbox_available())
     print("binario real:", _lean_bin_real())
-    r = conector_lean({
+    r = lean_connector({
         "nombre": "demo_comm",
         "enunciado": "∀ p q : Prop, p ∧ q → q ∧ p",
         "prueba": "fun p q h => And.intro h.right h.left",

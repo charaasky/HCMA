@@ -54,7 +54,7 @@ GOLDEN = [
 ]
 
 
-def _decidir(idx, q, ta, tb):
+def _decide(idx, q, ta, tb):
     # returns the simulated decision (without store or uses): only the semantic band
     top = idx.top_k(q, k=1)
     if not top:
@@ -68,9 +68,9 @@ def _decidir(idx, q, ta, tb):
 
 
 def main():
-    idx = IDX.IndiceSkills(CARDS)
+    idx = IDX.SkillIndex(CARDS)
     print("=" * 72)
-    print("Distribución de scores (top-1) para el golden set:")
+    print("Top-1 score distribution for the golden set:")
     print("=" * 72)
     for q, exp, sid in GOLDEN:
         top = idx.top_k(q, k=1)
@@ -79,7 +79,7 @@ def main():
         print(f"  {exp:8s} {s:.3f}  {sk:14s}  {q!r}")
 
     print("\n" + "=" * 72)
-    print("Grid search (τ_alto, τ_bajo) -> exactitud:")
+    print("Grid search (τ_high, τ_low) -> accuracy:")
     print("=" * 72)
     best = None
     for ta in [round(x / 100, 2) for x in range(15, 71, 5)]:
@@ -88,7 +88,7 @@ def main():
                 continue
             acc = 0
             for q, exp, sid in GOLDEN:
-                d, sk = _decidir(idx, q, ta, tb)
+                d, sk = _decide(idx, q, ta, tb)
                 ok = (d == exp) and ((d != "abstener" and sk == sid) or d == "abstener")
                 if ok:
                     acc += 1
@@ -96,8 +96,8 @@ def main():
             if best is None or acc > best[0]:
                 best = (acc, ta, tb)
     acc, ta, tb = best
-    print(f"\nMejor: τ_alto={ta} τ_bajo={tb} -> exactitud {acc:.0%} ({int(acc*len(GOLDEN))}/{len(GOLDEN)})")
-    print(f"Actuales default: τ_alto={RS.UMBRAL_ALTO} τ_bajo={RS.UMBRAL_BAJO}")
+    print(f"\nBest: τ_high={ta} τ_low={tb} -> accuracy {acc:.0%} ({int(acc*len(GOLDEN))}/{len(GOLDEN)})")
+    print(f"Current defaults: τ_high={RS.HIGH_THRESHOLD} τ_low={RS.LOW_THRESHOLD}")
 
 
 if __name__ == "__main__":

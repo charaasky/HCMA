@@ -22,7 +22,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -36,10 +36,10 @@ INTENT_HTTP = {
 def test_atender_frame_mapea_epoca_a_epoch():
     capturado = {}
 
-    def fake_egresar(intent, nonce=None, epoch=None, hash_accion=None):
+    def fake_egresar(intent, nonce=None, epoch=None, action_hash=None):
         capturado["nonce"] = nonce
         capturado["epoch"] = epoch
-        capturado["hash_accion"] = hash_accion
+        capturado["hash_accion"] = action_hash
         return {"ok": True, "snapshot": {}}
 
     original = PROXY.egresar_intent

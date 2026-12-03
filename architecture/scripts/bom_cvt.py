@@ -27,7 +27,7 @@ def _mantisa_exp(v):
     return v / (10 ** exp), exp
 
 
-def valor_estandar(ideal, serie=E24):
+def value_estandar(ideal, serie=E24):
     m, e = _mantisa_exp(ideal)
     best = min(serie, key=lambda x: abs(x - m))
     return round(best * (10 ** e), 4)
@@ -38,17 +38,17 @@ def valor_estandar(ideal, serie=E24):
 CAPACITORES_630V = [100, 68, 47, 33, 22, 10, 4.7, 2.2, 1.0]
 
 
-def arreglo_capacitores(C_ideal_uF, disponibles=CAPACITORES_630V):
+def array_capacitors(C_ideal_uF, available=CAPACITORES_630V):
     """Packs `C_ideal_uF` as a parallel sum of commercial parts (greedy)."""
-    restante = C_ideal_uF
+    remaining = C_ideal_uF
     sel = []
-    for p in disponibles:
-        while restante >= p - 0.005:
+    for p in available:
+        while remaining >= p - 0.005:
             sel.append(p)
-            restante -= p
-            if restante < 0.005:
+            remaining -= p
+            if remaining < 0.005:
                 break
-        if restante < 0.005:
+        if remaining < 0.005:
             break
     return sel, sum(sel)
 
@@ -65,14 +65,14 @@ def bom(cvt=None):
 
     # 1. Resonant capacitor: commercial arrangement
     C_ideal = cvt["C_uF"]
-    piezas, C_total = arreglo_capacitores(C_ideal)
+    piezas, C_total = array_capacitors(C_ideal)
     # 3 pieces of 100uF -> 300uF; add to reach 328.8
     # with 100+100+100+22+4.7+1+1 = 328.7
     omega = 2 * math.pi * f
     L_real = 1 / (omega ** 2 * C_total * 1e-6)  # H
 
     Ic_total = cvt.get("Qc_var", 0) / V  # total reactive current ~22.7 A
-    Ic_por_pieza = Ic_total / len(piezas) if piezas else 0
+    Ic_by_piece = Ic_total / len(piezas) if piezas else 0
 
     return {
         "capacitor_resonante": {
@@ -83,7 +83,7 @@ def bom(cvt=None):
             "tension_nominal": "630 VDC / 400 VAC",
             "dielectrico": "polipropileno metalizado (PP)",
             "corriente_total_A": round(Ic_total, 2),
-            "corriente_por_pieza_A": round(Ic_por_pieza, 2),
+            "corriente_por_pieza_A": round(Ic_by_piece, 2),
             "capacidad_corriente_pieza_A": 9.0,  # 100uF handles ~9A RMS
         },
         "inductancia_resonante": {

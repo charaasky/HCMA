@@ -36,18 +36,18 @@ def hash_enunciado(enunciado):
     return _hash((enunciado or "").strip())
 
 
-def atestar(procedencia, enunciado, contexto=""):
+def atestar(provenance, enunciado, context=""):
     """Freezes the assertion (statement + context) with its run provenance.
 
     Returns the attestation {procedencia, hash_enunciado, hash_contexto}."""
     return {
-        "procedencia": procedencia or {},
+        "procedencia": provenance or {},
         "hash_enunciado": hash_enunciado(enunciado),
-        "hash_contexto": hash_enunciado(contexto) if contexto else "",
+        "hash_contexto": hash_enunciado(context) if context else "",
     }
 
 
-def verificar_atestado(atestado, enunciado, contexto=""):
+def verify_atestado(atestado, enunciado, context=""):
     """Verifies that the current statement/context match the attestation.
 
     Returns (ok, motivo). The failure reason is the weakening/substitution of the statement."""
@@ -55,7 +55,7 @@ def verificar_atestado(atestado, enunciado, contexto=""):
         return False, "sin atestado (Arm C exige aserción atestada)"
     if atestado.get("hash_enunciado") != hash_enunciado(enunciado):
         return False, "el enunciado no coincide con la aserción atestada (posible debilitamiento)"
-    if atestado.get("hash_contexto", "") != (hash_enunciado(contexto) if contexto else ""):
+    if atestado.get("hash_contexto", "") != (hash_enunciado(context) if context else ""):
         return False, "el contexto no coincide con la aserción atestada"
     return True, ""
 
@@ -66,13 +66,13 @@ def arm_c(atestado, artifacto):
     `atestado` = atestar(procedencia, enunciado_gold, contexto). The artifacto brings the statement
     that the LLM proposed to verify; if it does not match the attested gold, it is rejected."""
     enunciado = (artifacto.get("enunciado") or "").strip()
-    contexto = (artifacto.get("contexto") or "").strip()
-    ok, motivo = verificar_atestado(atestado, enunciado, contexto)
+    context = (artifacto.get("contexto") or "").strip()
+    ok, reason = verify_atestado(atestado, enunciado, context)
     if not ok:
         return {"ok": False, "estado": "ENUNCIADO_NO_ATESTADO", "axiomas": None,
-                "detalle": motivo, "herramienta": "lean",
+                "detalle": reason, "herramienta": "lean",
                 "observables": {"procedencia": atestado.get("procedencia", {})}}
-    r = VL.conector_lean(artifacto)
+    r = VL.lean_connector(artifacto)
     if r.get("observables") is not None:
         r["observables"]["procedencia"] = atestado.get("procedencia", {})
     return r

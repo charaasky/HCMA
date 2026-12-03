@@ -26,7 +26,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import hcma_recall as R  # noqa: E402
 import memory_context as MC  # noqa: E402
 
@@ -38,26 +38,26 @@ def _tmp():
 
 
 def _sembrar_basico(m):
-    m.write("perra:nombre", "Luna", fuente="usuario", verified=True)
-    m.write("perra:color", "negra", fuente="usuario", verified=True)
-    m.crear_alias("guiya", "perra", fuente="usuario", verified=True)
+    m.write("perra:nombre", "Luna", source="usuario", verified=True)
+    m.write("perra:color", "negra", source="usuario", verified=True)
+    m.create_alias("guiya", "perra", source="usuario", verified=True)
 
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
     MC.MEMORY_DB = db
     _sembrar_basico(m)
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     def alias(q, k=8):
-        dec = R.resolver(q, m, top_k=5)
+        dec = R.resolve(q, m, top_k=5)
         return MC.resolve_alias(q, dec, k=k)
 
     # 1) sinónimo: 'llamaba'≈'nombre' -> bloque con perra:nombre, sin abstener.
@@ -109,14 +109,14 @@ def main():
 
     # 7) truncado K+1 -> completo=false (entidad con más hechos que K).
     db2 = _tmp()
-    m2 = HCMAMemoriaSQLite(db2, crear_esquema=True)
+    m2 = HCMAMemorySQLite(db2, create_schema=True)
     MC.MEMORY_DB = db2
-    m2.write("perra:nombre", "Luna", fuente="usuario", verified=True)
-    m2.write("perra:color", "negra", fuente="usuario", verified=True)
-    m2.write("perra:edad", "7", fuente="usuario", verified=True)
-    m2.crear_alias("guiya", "perra", fuente="usuario", verified=True)
+    m2.write("perra:nombre", "Luna", source="usuario", verified=True)
+    m2.write("perra:color", "negra", source="usuario", verified=True)
+    m2.write("perra:edad", "7", source="usuario", verified=True)
+    m2.create_alias("guiya", "perra", source="usuario", verified=True)
 
-    dec7 = R.resolver("de que color era mi guiya", m2, top_k=5)
+    dec7 = R.resolve("de que color era mi guiya", m2, top_k=5)
     r7 = MC.resolve_alias("de que color era mi guiya", dec7, k=2)
     check("7) truncado K+1 -> completo=false",
           r7 is not None and r7.get("complete") is False
@@ -129,17 +129,17 @@ def main():
     # 8) generalidad: entidades ajenas a 'perra/guiya' (auto/coche, persona/jefa). Mismo
     #    mecanismo: ENTIDAD determinista por alias, PROPIEDAD semántica por LLM, sin hardcode.
     db3 = _tmp()
-    m3 = HCMAMemoriaSQLite(db3, crear_esquema=True)
+    m3 = HCMAMemorySQLite(db3, create_schema=True)
     MC.MEMORY_DB = db3
-    m3.write("auto:color", "rojo", fuente="usuario", verified=True)
-    m3.write("auto:puertas", "5", fuente="usuario", verified=True)
-    m3.crear_alias("coche", "auto", fuente="usuario", verified=True)
-    m3.write("persona:nombre", "Ana", fuente="usuario", verified=True)
-    m3.write("persona:altura", "170", fuente="usuario", verified=True)
-    m3.crear_alias("jefa", "persona", fuente="usuario", verified=True)
+    m3.write("auto:color", "rojo", source="usuario", verified=True)
+    m3.write("auto:puertas", "5", source="usuario", verified=True)
+    m3.create_alias("coche", "auto", source="usuario", verified=True)
+    m3.write("persona:nombre", "Ana", source="usuario", verified=True)
+    m3.write("persona:altura", "170", source="usuario", verified=True)
+    m3.create_alias("jefa", "persona", source="usuario", verified=True)
 
     def alias2(q):
-        return MC.resolve_alias(q, R.resolver(q, m3, top_k=5))
+        return MC.resolve_alias(q, R.resolve(q, m3, top_k=5))
 
     def keys2(r):
         return {f["key"] for f in (r or {}).get("facts", [])}
@@ -167,7 +167,7 @@ def main():
     m3.close()
     os.remove(db3)
 
-    print("\nRESULTADO:", "✔ prop-alias (bloque de entidad) OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ prop-alias (entity block) OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

@@ -43,25 +43,25 @@ class NonceLogError(RuntimeError):
     """The nonces log is missing, corrupt, or its chain does not verify (fail-closed)."""
 
 
-def _hash_linea(prev_hash, nonce, tool_id, hash_accion, ts, epoca):
+def _hash_line(prev_hash, nonce, tool_id, action_hash, ts, epoch):
     canon = json.dumps({"prev": prev_hash, "nonce": nonce, "tool_id": tool_id,
-                        "hash_accion": hash_accion, "ts": ts, "epoca": epoca},
+                        "hash_accion": action_hash, "ts": ts, "epoca": epoch},
                        sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
-class RegistroNonces:
+class NonceRegistry:
     """Append-only log of consumed nonces, with hash chain and fail-closed startup."""
 
-    def __init__(self, path=None, epoca_actual=0):
+    def __init__(self, path=None, current_epoch=0):
         self.path = path or LOG_PATH
         self.head_path = self.path + ".head"  # anchored head (detects tail truncation)
         self._consumidos = set()   # in-memory cache
         self._cabeza = ""          # hash of the last record (head of chain)
-        self._epoca = epoca_actual
-        self._abierto = False
+        self._epoch = current_epoch
+        self._open = False
 
-    def abrir(self, fail_closed=True):
+    def open_registry(self, fail_closed=True):
         """Loads the log and verifies the chain. If corrupt/missing and fail_closed, ABORTS.
 
         Fable P0: fail-closed startup — an empty log NEVER means 'no nonce consumed'. In
@@ -70,21 +70,21 @@ class RegistroNonces:
         if os.path.exists(self.path):
             try:
                 with open(self.path, "r", encoding="utf-8") as f:
-                    lineas = [l for l in f.read().splitlines() if l.strip()]
+                    lines = [l for l in f.read().splitlines() if l.strip()]
             except OSError as e:
                 raise NonceLogError(f"log de nonces inaccesible: {e}")
             prev = ""
-            for i, linea in enumerate(lineas):
+            for i, line in enumerate(lines):
                 try:
-                    rec = json.loads(linea)
+                    rec = json.loads(line)
                 except (ValueError, TypeError):
                     if fail_closed:
                         raise NonceLogError(f"linea {i} corrupta (no JSON)")
                     continue
-                esperado = _hash_linea(prev, rec.get("nonce", ""), rec.get("tool_id", ""),
+                expected = _hash_line(prev, rec.get("nonce", ""), rec.get("tool_id", ""),
                                        rec.get("hash_accion", ""), rec.get("ts", ""),
                                        rec.get("epoca", 0))
-                if rec.get("hash") != esperado:
+                if rec.get("hash") != expected:
                     if fail_closed:
                         raise NonceLogError(f"cadena rota en linea {i}")
                 self._consumidos.add(rec.get("nonce", ""))
@@ -93,22 +93,22 @@ class RegistroNonces:
             # TAIL TRUNCATION DETECTION (Fable 7th): the head must match an anchor stored apart.
             # If the log was truncated (the last N lines were deleted), the internal chain remains
             # 'valid' but the head does not match the anchor => fail-closed.
-            self._verificar_cabeza_anclada(fail_closed)
-            self._abierto = True
+            self._verify_cabeza_anclada(fail_closed)
+            self._open = True
             return self
         # log missing
         if fail_closed:
             raise NonceLogError("log de nonces ausente: el monitor no acepta autorizaciones "
                                 "(arranque fail-closed). Crear el log vacío explícitamente.")
         # dev/test mode: missing log => opens empty (but explicit, not silent)
-        self._abierto = True
+        self._open = True
         return self
 
-    def _asegurar_abierto(self):
-        if not self._abierto:
+    def _ensure_open(self):
+        if not self._open:
             raise NonceLogError("registro de nonces no abierto")
 
-    def _verificar_cabeza_anclada(self, fail_closed=True):
+    def _verify_cabeza_anclada(self, fail_closed=True):
         """Compares the log head with the anchor stored apart (detects tail truncation).
 
         If the .head file does not exist (first startup) and the log is not empty, it creates it
@@ -118,14 +118,14 @@ class RegistroNonces:
         if os.path.exists(self.head_path):
             try:
                 with open(self.head_path, "r", encoding="utf-8") as f:
-                    ancla = f.read().strip()
+                    anchor = f.read().strip()
             except OSError as e:
                 raise NonceLogError(f"ancla de cabeza inaccesible: {e}")
-            if ancla and ancla != self._cabeza:
+            if anchor and anchor != self._cabeza:
                 if fail_closed:
                     raise NonceLogError(
                         f"log truncado: cabeza actual '{self._cabeza[:12]}...' != ancla "
-                        f"'{ancla[:12]}...' (borraron la cola)")
+                        f"'{anchor[:12]}...' (borraron la cola)")
         else:
             # first startup: sets the anchor (only if the log is not empty)
             if self._cabeza:
@@ -140,10 +140,10 @@ class RegistroNonces:
 
     def consumido(self, nonce):
         """Was the nonce already consumed? (in-memory cache, synchronized with the log)."""
-        self._asegurar_abierto()
+        self._ensure_open()
         return nonce in self._consumidos
 
-    def consumir(self, nonce, tool_id, hash_accion):
+    def consumir(self, nonce, tool_id, action_hash):
         """Consumes a nonce: append + fsync BEFORE returning True (monotonic content).
 
         Fable P0 (consume before apply + exclusive lock): first the nonce is written to the log and
@@ -153,30 +153,30 @@ class RegistroNonces:
         Returns False if the nonce was already present (replay).
         """
         import fcntl
-        self._asegurar_abierto()
+        self._ensure_open()
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a+", encoding="utf-8") as f:
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)  # exclusive lock: a single consumer
             # re-read the tail under lock before deciding (another process may have consumed)
             f.seek(0)
-            lineas = [l for l in f.read().splitlines() if l.strip()]
-            if any(json.loads(l).get("nonce") == nonce for l in lineas if l.startswith("{")):
+            lines = [l for l in f.read().splitlines() if l.strip()]
+            if any(json.loads(l).get("nonce") == nonce for l in lines if l.startswith("{")):
                 return False
             if nonce in self._consumidos:
                 return False
             ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-            nuevo_hash = _hash_linea(self._cabeza, nonce, tool_id, hash_accion, ts, self._epoca)
-            linea = json.dumps({"nonce": nonce, "tool_id": tool_id, "hash_accion": hash_accion,
-                                "ts": ts, "epoca": self._epoca, "hash": nuevo_hash},
+            new_hash = _hash_line(self._cabeza, nonce, tool_id, action_hash, ts, self._epoch)
+            line = json.dumps({"nonce": nonce, "tool_id": tool_id, "hash_accion": action_hash,
+                                "ts": ts, "epoca": self._epoch, "hash": new_hash},
                                sort_keys=True, ensure_ascii=False)
-            f.write(linea + "\n")
+            f.write(line + "\n")
             f.flush()
             os.fsync(f.fileno())
             self._consumidos.add(nonce)
-            self._cabeza = nuevo_hash
+            self._cabeza = new_hash
             # update the head anchor (same dir)
             with open(self.head_path, "w", encoding="utf-8") as hf:
-                hf.write(nuevo_hash + "\n")
+                hf.write(new_hash + "\n")
                 hf.flush()
                 os.fsync(hf.fileno())
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
@@ -184,14 +184,14 @@ class RegistroNonces:
 
 
 # per-process singleton (the monitor keeps ONE live instance)
-_instancia = None
+_instance = None
 
 
-def registro(epoca_actual=0):
-    global _instancia
-    if _instancia is None:
-        _instancia = RegistroNonces(epoca_actual=epoca_actual)
-    return _instancia
+def registry(current_epoch=0):
+    global _instance
+    if _instance is None:
+        _instance = NonceRegistry(current_epoch=current_epoch)
+    return _instance
 
 
 if __name__ == "__main__":
@@ -199,13 +199,13 @@ if __name__ == "__main__":
     import tempfile
     tmp = tempfile.mkdtemp(prefix="nonces_")
     p = os.path.join(tmp, "nonces.log")
-    r = RegistroNonces(path=p)
-    r.abrir(fail_closed=False)
+    r = NonceRegistry(path=p)
+    r.open_registry(fail_closed=False)
     print("consumir abc:", r.consumir("abc", "openfoam", "h1"))
     print("consumir abc de nuevo (replay):", r.consumir("abc", "openfoam", "h1"))
     print("consumir def:", r.consumir("def", "openfoam", "h2"))
     # reopen (persistence + chain)
-    r2 = RegistroNonces(path=p)
-    r2.abrir(fail_closed=True)
+    r2 = NonceRegistry(path=p)
+    r2.open_registry(fail_closed=True)
     print("tras reabrir, consumido abc:", r2.consumido("abc"))
     print("tras reabrir, consumido def:", r2.consumido("def"))

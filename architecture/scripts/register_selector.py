@@ -28,14 +28,14 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skill_lib  # noqa: E402
-import component_selector as selector_componentes  # noqa: E402
+import component_selector  # noqa: E402
 
 SKILL_ID = "selector_capacitor"
 DB_PROD = "/var/lib/hcma-monitor/store/memoria.db"
 
-CODIGO_SELECTOR = '''\
+CODE_SELECTOR = '''\
 def calcular(inputs):
     C = float(inputs["C_ideal"])
     tol = 0.05
@@ -69,14 +69,14 @@ def calcular(inputs):
 '''
 
 
-def registrar(db_path, crear_esquema=False):
-    m = HCMAMemoriaSQLite(db_path, crear_esquema=crear_esquema)
-    v_spec = skill_lib.registrar_spec(m, SKILL_ID, selector_componentes.SPEC_SELECTOR,
-                                      fuente="ingeniero")
-    v_impl, h = skill_lib.proponer_impl(m, SKILL_ID, CODIGO_SELECTOR)
-    res = skill_lib.evaluar(m, SKILL_ID, v_impl)
-    grado = skill_lib.grado_skill(m, SKILL_ID, h)
-    return v_spec, v_impl, h, res, grado
+def register(db_path, create_schema=False):
+    m = HCMAMemorySQLite(db_path, create_schema=create_schema)
+    v_spec = skill_lib.register_spec(m, SKILL_ID, component_selector.SPEC_SELECTOR,
+                                      source="ingeniero")
+    v_impl, h = skill_lib.propose_impl(m, SKILL_ID, CODE_SELECTOR)
+    res = skill_lib.evaluate(m, SKILL_ID, v_impl)
+    grade = skill_lib.skill_grade(m, SKILL_ID, h)
+    return v_spec, v_impl, h, res, grade
 
 
 def main():
@@ -92,11 +92,11 @@ def main():
     else:
         db = a.db
 
-    v_spec, v_impl, h, res, grado = registrar(db, crear_esquema=a.dry_run)
+    v_spec, v_impl, h, res, grade = register(db, create_schema=a.dry_run)
     print(f"spec  v{v_spec}")
     print(f"impl  v{v_impl}  hash={h}")
     print(f"eval  todos_ok={res.get('todos_ok')}")
-    print(f"grado {grado}")
+    print(f"grado {grade}")
 
     if a.dry_run:
         os.unlink(db)

@@ -26,7 +26,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import monitor_facade as MF  # noqa: E402
 import hcma_respcache as RC  # noqa: E402
 import memory_context as MC  # noqa: E402
@@ -41,8 +41,8 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
-    fachada = MF.MonitorFachada(m)
+    m = HCMAMemorySQLite(db, create_schema=True)
+    facade = MF.MonitorFacade(m)
     MC.MEMORY_DB = db
     # Aislar el gateway: no tocar el panel real ni la red.
     LG._conn = lambda: ("https://openrouter.ai/api/v1", "test-key", "openrouter")
@@ -52,14 +52,14 @@ def main():
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # 1) normalización + key determinista (NFKC preserva acentos: 'qué' != 'que')
-    a = RC.normalizar("¿Qué color era mi perra?")
-    b = RC.normalizar("¿QUÉ color   era mi perra!!")
+    a = RC.normalize("¿Qué color era mi perra?")
+    b = RC.normalize("¿QUÉ color   era mi perra!!")
     check("normalizar colapsa puntuación/case/espacios (preserva acentos)",
           a == b and a == "qué color era mi perra", f"a={a!r}")
     k1 = RC.key_for("admin", a)
@@ -69,10 +69,10 @@ def main():
           k1 == k2 and k1.startswith("resp:admin:") and k1 != k3, f"k1={k1}")
 
     # 2) ctx_fp y model_fp
-    hechos = [{"key": "perra:color", "version": 7}, {"key": "perra:nombre", "version": 3}]
-    hechos_rev = [{"key": "perra:nombre", "version": 3}, {"key": "perra:color", "version": 7}]
+    facts = [{"key": "perra:color", "version": 7}, {"key": "perra:nombre", "version": 3}]
+    facts_rev = [{"key": "perra:nombre", "version": 3}, {"key": "perra:color", "version": 7}]
     check("ctx_fp orden-independiente y no vacío",
-          RC.ctx_fp(hechos) == RC.ctx_fp(hechos_rev) and RC.ctx_fp(hechos) != "" and RC.ctx_fp([]) == "")
+          RC.ctx_fp(facts) == RC.ctx_fp(facts_rev) and RC.ctx_fp(facts) != "" and RC.ctx_fp([]) == "")
     check("model_fp depende de provider+modelo",
           RC.model_fp("openrouter", "a") == RC.model_fp("openrouter", "a")
           and RC.model_fp("openrouter", "a") != RC.model_fp("openrouter", "b")
@@ -82,58 +82,58 @@ def main():
     base_body = {"messages": [{"role": "user", "content": "que es la entropia"}]}
     resp_ok = {"choices": [{"message": {"role": "assistant", "content": "la entropia mide el desorden"},
                             "finish_reason": "stop"}]}
-    e, r = RC.elegible(base_body, resp_ok, "que es la entropia")
+    e, r = RC.eligible(base_body, resp_ok, "que es la entropia")
     check("elegible: turno autocontenido OK", e, r)
-    e2, _ = RC.elegible({"messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": "y"},
+    e2, _ = RC.eligible({"messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": "y"},
                                       {"role": "user", "content": "z"}]}, resp_ok, "z")
     check("elegible: rechaza historial multi-turno", not e2)
-    e3, _ = RC.elegible({"messages": [{"role": "user", "content": "que es x"}],
+    e3, _ = RC.eligible({"messages": [{"role": "user", "content": "que es x"}],
                          "attachments": [{"filename": "a.pdf", "text": "..."}]}, resp_ok, "que es x")
     check("elegible: rechaza adjuntos", not e3)
     resp_neg = {"choices": [{"message": {"role": "assistant", "content": "No sé, no lo tengo"},
                              "finish_reason": "stop"}]}
-    e4, _ = RC.elegible(base_body, resp_neg, "que es la entropia")
+    e4, _ = RC.eligible(base_body, resp_neg, "que es la entropia")
     check("elegible: rechaza respuesta negativa", not e4)
-    e5, _ = RC.elegible(base_body, resp_ok, "cuanto vale hoy")
+    e5, _ = RC.eligible(base_body, resp_ok, "cuanto vale hoy")
     check("elegible: rechaza deixis temporal", not e5)
 
     # 4) op del monitor: resp:* queda claimed 0/0, idempotente
-    norm_q = RC.normalizar("que es la entropia")
+    norm_q = RC.normalize("que es la entropia")
     key = RC.key_for("admin", norm_q)
-    r_op = fachada.pedir({"tipo": "escribir_respuesta", "key": key, "value": "la entropia mide el desorden",
+    r_op = facade.request({"tipo": "escribir_respuesta", "key": key, "value": "la entropia mide el desorden",
                           "usuario": "admin", "modelo": "test-model", "ctx_fp": "fp1", "model_fp": "mfp1",
                           "ts": "2026-11-24T00:00:00Z", "derived_from": {}})
     fact = m.current_raw(key)
     check("escribir_respuesta escribe claim 0/0 llm:*",
           r_op.get("ok") and fact["verified"] is False and fact["authority"] is False
           and fact["fuente"].startswith("llm:") and fact["meta"].get("tipo") == "respuesta",
-          f"ok={r_op.get('ok')} fuente={fact['fuente']} meta={fact['meta']}")
-    filas = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key=?", (key,)).fetchone()[0]
-    r_op2 = fachada.pedir({"tipo": "escribir_respuesta", "key": key, "value": "la entropia mide el desorden",
+          f"ok={r_op.get('ok')} source={fact['fuente']} meta={fact['meta']}")
+    rows = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key=?", (key,)).fetchone()[0]
+    r_op2 = facade.request({"tipo": "escribir_respuesta", "key": key, "value": "la entropia mide el desorden",
                            "usuario": "admin", "modelo": "test-model", "ctx_fp": "fp1", "model_fp": "mfp1",
                            "ts": "2026-11-24T00:00:00Z", "derived_from": {}})
-    filas2 = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key=?", (key,)).fetchone()[0]
+    rows2 = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key=?", (key,)).fetchone()[0]
     check("escribir_respuesta idempotente (mismo valor no reescribe)",
-          r_op2.get("ok") and r_op2.get("version") == r_op.get("version") and filas2 == filas,
-          f"v1={r_op.get('version')} v2={r_op2.get('version')} filas={filas}->{filas2}")
-    r_bad = fachada.pedir({"tipo": "escribir_respuesta", "key": key, "value": "x", "usuario": "admin",
+          r_op2.get("ok") and r_op2.get("version") == r_op.get("version") and rows2 == rows,
+          f"v1={r_op.get('version')} v2={r_op2.get('version')} filas={rows}->{rows2}")
+    r_bad = facade.request({"tipo": "escribir_respuesta", "key": key, "value": "x", "usuario": "admin",
                            "modelo": "m", "ctx_fp": "", "model_fp": "", "ts": "",
                            "derived_from": {"resp:otro:x": 1}})
     check("escribir_respuesta rechaza derived_from que cite resp:*", r_bad.get("ok") is False)
 
     # 5) buscar(): hit con ctx_fp/model_fp, miss si difieren o stale
-    hit = RC.buscar("admin", norm_q, m, "fp1", "mfp1")
+    hit = RC.lookup("admin", norm_q, m, "fp1", "mfp1")
     check("buscar hit", hit is not None and hit["value"] == "la entropia mide el desorden",
           f"hit={hit['value'] if hit else None}")
-    check("buscar miss por ctx_fp", RC.buscar("admin", norm_q, m, "fp2", "mfp1") is None)
-    check("buscar miss por model_fp", RC.buscar("admin", norm_q, m, "fp1", "mfp2") is None)
-    check("buscar miss por otro usuario", RC.buscar("otro", norm_q, m, "fp1", "mfp1") is None)
+    check("buscar miss por ctx_fp", RC.lookup("admin", norm_q, m, "fp2", "mfp1") is None)
+    check("buscar miss por model_fp", RC.lookup("admin", norm_q, m, "fp1", "mfp2") is None)
+    check("buscar miss por otro usuario", RC.lookup("otro", norm_q, m, "fp1", "mfp1") is None)
 
     # 6) exclusión de resp:* en recall
-    m.write("resp:admin:zzz", "contenido con palabra perra", fuente="llm:test-model", verified=False,
+    m.write("resp:admin:zzz", "contenido con palabra perra", source="llm:test-model", verified=False,
             meta={"tipo": "respuesta", "ctx_fp": "", "model_fp": ""})
-    claims = m.buscar_claimed("palabra perra", top_k=10)
-    buscados = m.buscar("palabra perra", top_k=10)
+    claims = m.search_claimed("palabra perra", top_k=10)
+    buscados = m.search("palabra perra", top_k=10)
     check("resp:* excluido de buscar_claimed", all(f["key"] != "resp:admin:zzz" for f in claims))
     check("resp:* excluido de buscar", all(f["key"] != "resp:admin:zzz" for f in buscados))
 
@@ -151,7 +151,7 @@ def main():
     # 8) gateway: cache hit reutiliza (sin LLM). Query fresca para no chocar con la key de (4).
     q = "que es la gravedad"
     m_fp = RC.model_fp("openrouter", "test-model")
-    fachada.pedir({"tipo": "escribir_respuesta", "key": RC.key_for("admin", RC.normalizar(q)),
+    facade.request({"tipo": "escribir_respuesta", "key": RC.key_for("admin", RC.normalize(q)),
                    "value": "la gravedad es la curvatura del espaciotiempo", "usuario": "admin",
                    "modelo": "test-model", "ctx_fp": RC.ctx_fp([]), "model_fp": m_fp,
                    "ts": "2026-11-24T00:00:00Z", "derived_from": {}})
@@ -176,7 +176,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ respuesta-cache OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ respuesta-cache OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

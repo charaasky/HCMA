@@ -1,24 +1,23 @@
-# hcma-proxy.service — Proxy-red de egreso (UID hcma-proxy, dueño de la red de egreso).
+# hcma-proxy.service — network egress proxy (UID hcma-proxy owns the egress network).
 #
-# Diseño A (DISENO_RED_MCP.md): el proxy separa la red del monitor. NO toca el store ni la clave.
-# Recibe SOLO intents ya decididos del monitor por socket Unix con SO_PEERCRED==hcma-monitor.
+# Design A: the proxy separates the network from the monitor and cannot access the store or key.
+# It receives only monitor-approved intents over a Unix socket with SO_PEERCRED==hcma-monitor.
 #
-# FAIL-CLOSED (dictamen Fable): crea su PROPIO socket en runtime (no socket-activation). Si el
-# proxy muere, el kernel cierra el listener y no hay reactivación silenciosa. Restart=no.
+# Fail closed: the proxy creates its own socket at runtime, without socket activation. If it dies,
+# the kernel closes the listener without silently reactivating it. Restart=no.
 
 [Unit]
-Description=HCMA proxy-red de egreso (proceso separado dueño de la red)
+Description=HCMA network egress proxy (separate process owning network access)
 
 [Service]
 Type=simple
 User=hcma-proxy
-# Grupo hcma-red: el socket nace con este grupo para que el MONITOR (también en hcma-red)
-# pueda conectar. La autorización real del par es por SO_PEERCRED==999 (hcma-proxy daemon), no
-# solo por el permiso de grupo.
+# The socket uses group hcma-red so the monitor, also in that group, can connect.
+# Peer authorization checks SO_PEERCRED==999 (hcma-proxy daemon), not just group permissions.
 Group=hcma-red
 
-# Entrypoint del proxy: crea el socket /run/hcma-proxy.sock, verifica SO_PEERCRED del par y
-# ejecuta el egreso HTTP/HTTPS (solo unicast global, TLS siempre, sin redirects).
+# Proxy entry point: create the Unix socket, verify peer credentials, and perform HTTP/HTTPS
+# egress (global unicast only, TLS required, no redirects).
 ExecStart=/usr/bin/python3 /var/lib/hcma-proxy/lib/hcma_proxy_daemon.py
 
 Environment=PYTHONPATH=/var/lib/hcma-proxy/lib
@@ -26,21 +25,20 @@ Environment=HCMA_PROXY_SOCK=/run/hcma-proxy/proxy.sock
 EnvironmentFile=/etc/hcma/uids.env
 Environment=HCMA_EJECUCION_LEDGER=/var/lib/hcma-proxy/ledger/ejecucion.log
 
-# Directorio /run para el socket. 0750 (dueño proxy, grupo hcma-red) para que el monitor
-# pueda atravesarlo hasta el socket. La autorización real del par es SO_PEERCRED==999.
+# Runtime directory mode 0750 allows the monitor to reach the socket via group hcma-red.
+# Actual peer authorization checks SO_PEERCRED==999.
 RuntimeDirectory=hcma-proxy
 RuntimeDirectoryMode=0750
 
-# Límites de recursos (anti-DoS sobre el proxy de red).
+# Resource limits protect the network proxy against denial of service.
 MemoryMax=128M
 TasksMax=16
 NoNewPrivileges=yes
 
-# Red: el proxy SÍ necesita red de egreso (es su razón de ser). El firewall real de egreso
-# (solo unicast global + DNS al resolver) lo aplica el código (hcma_proxy._ip_permitida) y,
-# para produccion, nftables por UID hcma-proxy (pendiente, documentado en DISENO_RED_MCP.md).
+# The proxy requires egress. The code applies the egress filter (global unicast and DNS to
+# the resolver); production also requires a per-UID nftables rule, which remains pending.
 
-# FAIL-CLOSED: nunca auto-reiniciar.
+# Fail closed: never restart automatically.
 Restart=no
 
 [Install]

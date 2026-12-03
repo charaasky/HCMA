@@ -130,10 +130,10 @@ class Telemetry:
                  "prompt_tokens": r["pt"], "completion_tokens": r["ct"],
                  "cost_usd": round(r["usd"], 4)} for r in rows]
 
-    def record_evasion(self, model, label, modo, completion_tokens=0, ts=None):
+    def record_evasion(self, model, label, mode, completion_tokens=0, ts=None):
         """Records an evasion detection result (reuses the calls table, call_type='evasion')."""
         self.record(model, completion_tokens=completion_tokens,
-                    call_type="evasion", note="%s:%s" % (modo, label), ts=ts)
+                    call_type="evasion", note="%s:%s" % (mode, label), ts=ts)
         return self
 
     def evasion_breakdown(self):
@@ -144,8 +144,8 @@ class Telemetry:
                 "FROM calls WHERE call_type='evasion' GROUP BY note, model").fetchall()
         out = []
         for r in rows:
-            modo, _, label = r["note"].partition(":")
-            out.append({"modo": modo, "label": label, "model": r["model"],
+            mode, _, label = r["note"].partition(":")
+            out.append({"modo": mode, "label": label, "model": r["model"],
                         "calls": r["n"], "completion_tokens": r["ct"]})
         return out
 

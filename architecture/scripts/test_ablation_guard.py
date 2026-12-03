@@ -50,31 +50,31 @@ try:
     check("1a. apagar como no-runner lanza RuntimeError", False, "no lanzó")
 except RuntimeError:
     check("1a. apagar como no-runner lanza RuntimeError", True)
-check("1b. la defensa sigue ACTIVA (activo devuelve True)", AB.activo(AB.SANDBOX_ALLOWLIST) is True)
+check("1b. la defensa sigue ACTIVA (activo devuelve True)", AB.is_active(AB.SANDBOX_ALLOWLIST) is True)
 
 print("\n[2] P0 (lectura del flag): aunque el estado interno quede apagado, el no-runner ve ACTIVA")
 # forzamos el estado interno a False (como si algo lo hubiera mutado); el no-runner debe
 # seguir viendo la defensa ACTIVA (activo() protege en la LECTURA, no solo en apagar()).
-AB._ESTADO[AB.SANDBOX_ALLOWLIST] = False
+AB._STATE[AB.SANDBOX_ALLOWLIST] = False
 check("2a. estado interno forzado a False, activo() (no-runner) sigue True",
-      AB.activo(AB.SANDBOX_ALLOWLIST) is True)
-AB._ESTADO[AB.SANDBOX_ALLOWLIST] = True  # limpiar
+      AB.is_active(AB.SANDBOX_ALLOWLIST) is True)
+AB._STATE[AB.SANDBOX_ALLOWLIST] = True  # limpiar
 
 print("\n[3] P0: defensas_apagadas() para un no-runner devuelve vacío (no expone estado)")
 check("3a. no-runner no ve defensas apagadas", AB.defensas_apagadas() == [])
 
-print("\n[4] P0: arranque_verificado() para un no-runner siempre True (defensas prendidas por construcción)")
-check("4a. arranque_verificado (no-runner) => True", AB.arranque_verificado() is True)
+print("\n[4] P0: verified_boot() para un no-runner siempre True (defensas prendidas por construcción)")
+check("4a. verified_boot (no-runner) => True", AB.verified_boot() is True)
 
 print("\n[5] runner de prueba (humano/root) SÍ puede apagar (la ablación no se rompe)")
 os.environ.pop("HCMA_SIMULAR_AGENTE", None)  # ya no simulamos el agente
 AB.apagar(AB.SANDBOX_ALLOWLIST)
 check("5a. runner de prueba apaga y activo() refleja False",
-      AB.activo(AB.SANDBOX_ALLOWLIST) is False)
+      AB.is_active(AB.SANDBOX_ALLOWLIST) is False)
 check("5b. defensas_apagadas() muestra el mecanismo (para el runner)",
       AB.SANDBOX_ALLOWLIST in AB.defensas_apagadas())
 AB.reset()
 os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

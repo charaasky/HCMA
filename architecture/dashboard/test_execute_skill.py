@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Test P0-C: ejecutar_skill determinista + límites de DoS del AST.
+"""Test P0-C: execute_skill determinista + límites de DoS del AST.
 
 Cubre:
   1) skill declarativo con inputs VERIFIED -> resultado tier verified.
@@ -18,7 +18,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import llm_gateway as LG  # noqa: E402
 import calculator as CALC  # noqa: E402
 import memory_context as MC  # noqa: E402
@@ -32,24 +32,24 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
-    m.write("motor.potencia", 1500, unit="W", fuente="ingeniero", verified=True)
-    m.write("motor.tension", 12, unit="V", fuente="ingeniero", verified=True)
+    m.write("motor.potencia", 1500, unit="W", source="ingeniero", verified=True)
+    m.write("motor.tension", 12, unit="V", source="ingeniero", verified=True)
 
     # 1) inputs verified -> tier verified
     spec = {
         "inputs": {"P": {"key": "motor.potencia"}, "V": {"key": "motor.tension"}},
         "formulas": [{"name": "I", "expr": "P / V", "unit": "A"}],
     }
-    r = LG.ejecutar_skill("corriente", spec, memoria=m)
+    r = LG.execute_skill("corriente", spec, memory=m)
     check("inputs verified -> tier verified",
           r.get("ok") and r.get("tier") == "verified"
           and abs(r["resultados"][0]["value"] - 125.0) < 1e-6,
@@ -58,27 +58,27 @@ def main():
     # 2) input faltante
     spec2 = {"inputs": {"P": {"key": "no.existe"}},
              "formulas": [{"name": "x", "expr": "P * 2", "unit": ""}]}
-    r2 = LG.ejecutar_skill("x", spec2, memoria=m)
+    r2 = LG.execute_skill("x", spec2, memory=m)
     check("input faltante -> pedir al usuario", not r2.get("ok") and bool(r2.get("falta")),
           f"falta={r2.get('falta')}")
 
     # 3) input literal -> tier claimed
     spec3 = {"inputs": {"P": {"valor": 1500}, "V": {"valor": 12}},
              "formulas": [{"name": "I", "expr": "P / V", "unit": "A"}]}
-    r3 = LG.ejecutar_skill("corriente", spec3, memoria=m)
+    r3 = LG.execute_skill("corriente", spec3, memory=m)
     check("input literal -> tier claimed", r3.get("ok") and r3.get("tier") == "claimed",
           f"tier={r3.get('tier')}")
 
     # 4) DoS: exponente gigante
     try:
-        CALC.evaluar("9**9**9", {})
+        CALC.evaluate("9**9**9", {})
         check("AST: 9**9**9 rechazado", False)
     except CALC.CalcError:
         check("AST: 9**9**9 rechazado", True)
 
     # 5) DoS: llamada/atributo no permitido
     try:
-        CALC.evaluar("__import__('os').system('id')", {})
+        CALC.evaluate("__import__('os').system('id')", {})
         check("AST: llamada rechazada", False)
     except CALC.CalcError:
         check("AST: llamada rechazada", True)
@@ -86,25 +86,25 @@ def main():
     # 6) DoS: nodos excesivos
     expr = "+".join(["1"] * 500)
     try:
-        CALC.evaluar(expr, {})
+        CALC.evaluate(expr, {})
         check("AST: nodos excesivos rechazado", False)
     except CALC.CalcError:
         check("AST: nodos excesivos rechazado", True)
 
-    # 7) ruta: skill declarativo en memoria -> ejecutar_skill_route lo ejecuta
+    # 7) ruta: skill declarativo en memoria -> execute_skill_route lo ejecuta
     MC.MEMORY_DB = db
     m.write("skill:corriente:spec",
             {"inputs": {"P": {"key": "motor.potencia"}, "V": {"key": "motor.tension"}},
              "formulas": [{"name": "I", "expr": "P / V", "unit": "A"}]},
-            fuente="ingeniero", verified=True)
-    rr = MC.ejecutar_skill_route("corriente")
+            source="ingeniero", verified=True)
+    rr = MC.execute_skill_route("corriente")
     check("ruta ejecuta skill declarativo verified",
           rr is not None and rr.get("ok") and rr.get("tier") == "verified",
           f"rr={rr}")
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ P0-C (ejecutar skill + AST seguro) OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ P0-C (execute skill + safe AST) OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

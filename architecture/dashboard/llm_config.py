@@ -273,11 +273,11 @@ def delete_api_key(provider):
     out = dict(raw)
     out["api_keys_enc"] = json.dumps(keys_enc, sort_keys=True)
     out["api_keys_origin"] = json.dumps(keys_origin, sort_keys=True)
-    activo = out.get("provider") or DEFAULTS["provider"]
-    if activo == provider:
+    active = out.get("provider") or DEFAULTS["provider"]
+    if active == provider:
         out.pop("api_key_enc", None)
-    elif activo in keys_enc:
-        out["api_key_enc"] = keys_enc[activo]
+    elif active in keys_enc:
+        out["api_key_enc"] = keys_enc[active]
     _atomic_write(out)
     return True
 
@@ -309,7 +309,7 @@ def api_key_for(provider):
 
 
 def local_llm():
-    """Config del LLM local (dentro de la microVM): {enabled, port, model}. Sin secretos."""
+    """Local LLM configuration inside the microVM: {enabled, port, model}. No secrets."""
     d = dict(DEFAULTS["local_llm"])
     raw = _read_raw()
     if isinstance(raw.get("local_llm"), dict):
@@ -322,9 +322,9 @@ def local_llm_enabled():
 
 
 def local_llm_endpoint():
-    """(base_url, provider) del LLM local si está habilitado; si no, (None, None).
+    """Return (base_url, provider) for an enabled local LLM, or (None, None).
 
-    El endpoint es loopback: el gateway habla por http a un forwarder vsock/tap del host."""
+    The loopback endpoint connects the gateway over HTTP to a host vsock/tap forwarder."""
     ll = local_llm()
     if not ll.get("enabled"):
         return None, None

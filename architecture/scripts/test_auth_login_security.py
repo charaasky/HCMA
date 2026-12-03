@@ -26,7 +26,7 @@ FAIL = []
 
 
 def check(name, cond, detail=""):
-    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
         FAIL.append(name)
 

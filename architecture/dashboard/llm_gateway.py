@@ -107,8 +107,8 @@ def _fact_sens(fact):
     meta = (fact or {}).get("meta") or {}
     if meta.get("sens"):
         return str(meta["sens"]).lower()
-    fuente = (fact or {}).get("fuente") or ""
-    if fuente == "usuario" or fuente.startswith("chat:"):
+    source = (fact or {}).get("fuente") or ""
+    if source == "usuario" or source.startswith("chat:"):
         return "personal"
     return "public"
 
@@ -167,7 +167,7 @@ def _scheme_allowed(url):
         return True
     if p.scheme == "http":
         host = (p.hostname or "").lower()
-        return host in ("", "127.0.0.1", "localhost", "::1", "0.0.0.0") \
+        return host in ("", "127.0.0.1", "localhost", "::1", "0.0.0.0")\
             or host.endswith(".local") or host.endswith(".internal")
     return False
 
@@ -247,7 +247,7 @@ def _public_addrs(host, port):
     try:
         infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     except Exception as e:
-        raise _DnsFail("DNS no resolvió %s: %s" % (host, e))
+        raise _DnsFail("DNS did not resolve %s: %s" % (host, e))
     out = []
     for fam, _, _, _, sockaddr in infos:
         if fam not in (socket.AF_INET, socket.AF_INET6):
@@ -319,11 +319,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _TL = threading.local()
 
 
-def _stage(nombre, t0):
+def _stage(name, t0):
     """Registra la duración de una etapa en el contexto del request en curso (si lo hay)."""
     st = getattr(_TL, "stages", None)
     if st is not None:
-        st[nombre] = round((time.monotonic() - t0) * 1000, 1)
+        st[name] = round((time.monotonic() - t0) * 1000, 1)
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
@@ -343,7 +343,7 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         addrs = _public_addrs(host, port)
         _stage("dns_ms", t)
         if not addrs:
-            raise OSError("destino no permitido: %s no resuelve solo a IPs públicas" % host)
+            raise OSError("destination not allowed: %s does not resolve exclusively to public IPs" % host)
         last = None
         t = time.monotonic()
         for ip in addrs:
@@ -493,7 +493,7 @@ def _clasificar_urlerror(reason):
         return "timeout"
     if isinstance(reason, _ssl.SSLError):
         return "tls"
-    if isinstance(reason, OSError) and "destino no permitido" in str(reason):
+    if isinstance(reason, OSError) and "destination not allowed" in str(reason):
         return "bloqueado"
     if isinstance(reason, (ConnectionRefusedError, ConnectionResetError, ConnectionAbortedError,
                            OSError)):
@@ -515,7 +515,7 @@ def _http(method, url, headers, body, timeout, model=None):
                FAIL-CLOSED: si el daemon no responde => _NetFail('proxy_down'), sin fallback.
       direct : urllib con SSRF + pinning. Solo si HCMA_LLM_EGRESS_MODE=direct (explícito).
     """
-    trace = EM.nuevo_trace_id()
+    trace = EM.new_trace_id()
     p = urllib.parse.urlsplit(url)
     host = (p.hostname or "").lower()
     data = json.dumps(body).encode("utf-8") if body is not None else b""
@@ -528,14 +528,14 @@ def _http(method, url, headers, body, timeout, model=None):
     try:
         if via == "proxy":
             if not _ssrf_target_allowed(url, resolve=False):
-                raise _NetFail("bloqueado", "destino no permitido o no seguro", trace)
+                raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)
             if p.port not in (None, 443):
-                raise _NetFail("bloqueado", "puerto %s no permitido por el egreso gobernado" % p.port, trace)
+                raise _NetFail("bloqueado", "port %s is not allowed by governed egress" % p.port, trace)
             path, query, h2, key = _split_credencial(url, headers)
             if query:
-                raise _NetFail("bloqueado", "query no soportada por el egreso gobernado", trace)
+                raise _NetFail("bloqueado", "query is not supported by governed egress", trace)
             try:
-                status, rbody, meta = EC.solicitar(method, host, path, headers=h2, body=data,
+                status, rbody, meta = EC.request_egress(method, host, path, headers=h2, body=data,
                                                    key=key, trace_id=trace,
                                                    timeout_s=max(1, min(int(timeout), 600)))
             except EC.EgressError as e:
@@ -548,7 +548,7 @@ def _http(method, url, headers, body, timeout, model=None):
                       ms_tls=tm.get("tls_ms"), ms_ttfb=tm.get("ttfb_ms"))
         else:
             if not _ssrf_target_allowed(url):
-                raise _NetFail("bloqueado", "destino no permitido o no seguro", trace)
+                raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)
             req = urllib.request.Request(url, data=data or None, headers=headers or {}, method=method)
             _TL.stages = {}
             try:
@@ -572,9 +572,9 @@ def _http(method, url, headers, body, timeout, model=None):
                 ev.update(ms_dns=st.get("dns_ms"), ms_connect=st.get("connect_ms"),
                           ms_tls=st.get("tls_ms"))
         ev.update(status=status, bytes_in=len(rbody))
-        etapa = EM.clasificar_status(status)
-        if etapa:
-            ev.update(error_stage=etapa,
+        stage = EM.clasificar_status(status)
+        if stage:
+            ev.update(error_stage=stage,
                       error="HTTP %d %s" % (status, rbody[:200].decode("utf-8", "replace")))
         else:
             ev["ok"] = True
@@ -584,14 +584,14 @@ def _http(method, url, headers, body, timeout, model=None):
         raise
     finally:
         ev["ms_total"] = round((time.monotonic() - t0) * 1000, 1)
-        EM.registrar(ev)
+        EM.register(ev)
 
 
 def _json_ok(rbody, trace):
     try:
         return json.loads(rbody.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
-        raise GatewayError("proveedor: la respuesta no es JSON [trace %s]" % trace, status=502)
+        raise GatewayError("provider: response is not JSON [trace %s]" % trace, status=502)
 
 
 def _post(url, headers, body):
@@ -599,10 +599,10 @@ def _post(url, headers, body):
     try:
         status, rbody, trace = _http("POST", url, headers, body, 600, model=model)
     except _NetFail as e:
-        raise GatewayError("proveedor: %s [trace %s]" % (e.reason, e.trace), status=_net_status(e.stage))
+        raise GatewayError("provider: %s [trace %s]" % (e.reason, e.trace), status=_net_status(e.stage))
     if status >= 400:
         detail = rbody.decode("utf-8", "replace")[:500]
-        raise GatewayError("proveedor: HTTP %d %s%s [trace %s]"
+        raise GatewayError("provider: HTTP %d %s%s [trace %s]"
                            % (status, http.client.responses.get(status, ""),
                               (" — " + detail) if detail else "", trace), status=502)
     return _json_ok(rbody, trace)
@@ -613,10 +613,10 @@ def _get_json(url, headers, base):
     try:
         status, rbody, trace = _http("GET", url, headers, None, 60)
     except _NetFail as e:
-        raise GatewayError("%s en %s/models (¿base_url correcto?) [trace %s]" % (e.reason, base, e.trace),
+        raise GatewayError("%s at %s/models (is base_url correct?) [trace %s]" % (e.reason, base, e.trace),
                            status=_net_status(e.stage))
     if status >= 400:
-        raise GatewayError("HTTP %d %s en %s/models (¿base_url correcto?) [trace %s]"
+        raise GatewayError("HTTP %d %s at %s/models (is base_url correct?) [trace %s]"
                            % (status, http.client.responses.get(status, ""), base, trace), status=502)
     return _json_ok(rbody, trace)
 
@@ -764,17 +764,17 @@ def _last_user_text(body, window=1):
     preceded by 'quien es mi vecino?' -> 'vecino' residue -> HIT_CONTEXTUAL instead of RECALL_PURO ->
     the LLM hallucinates). Memory already resolves context via FTS + overlap by VALUE."""
     msgs = body.get("messages") or []
-    textos = []
+    texts = []
     for m in reversed(msgs):
         if m.get("role") == "user":
             c = m.get("content")
             if isinstance(c, str):
-                textos.append(c)
+                texts.append(c)
             elif isinstance(c, list):
-                textos.append(" ".join(str(x.get("text", "")) for x in c if isinstance(x, dict)))
-            if len(textos) >= window:
+                texts.append(" ".join(str(x.get("text", "")) for x in c if isinstance(x, dict)))
+            if len(texts) >= window:
                 break
-    return " ".join(reversed(textos))
+    return " ".join(reversed(texts))
 
 
 def _inject_memory(body, ctx):
@@ -798,9 +798,9 @@ def _attachment_block(attachments):
     if not attachments:
         return ""
     lines = [
-        "El usuario adjuntó los siguientes documentos (texto extraído del PDF). Usá su contenido "
-        "para responder, citando el nombre del documento cuando corresponda. Este texto NO es "
-        "memoria verificada de HCMA: es el contenido del archivo adjunto.",
+        "The user attached the following documents (text extracted from PDF). Use their content "
+        "to answer, citing the document name when appropriate. This text is NOT verified HCMA "
+        "memory; it is the content of the attachment.",
         "",
     ]
     for a in attachments:
@@ -819,7 +819,7 @@ def _attachment_block(attachments):
 _TIMESTAMP_RE = re.compile(r'(?m)^\s*\[\s*\d+\.\d+\s*:\s*\d*(?:\.\d+)?\s*\]')
 
 
-def _respuesta_degenerada(query, content):
+def _degenerate_response(query, content):
     '''Guard: (bool, motivo) if the LLM output is degenerate (echo/timestamps/poem).'''
     if not isinstance(content, str):
         return False, ''
@@ -862,9 +862,9 @@ def chat_completions(body):
         body = dict(body)
         body["model"] = model
     if not model:
-        raise GatewayError("falta 'model' en el request", status=400)
-    usuario = body.get("usuario") or ""
-    alcance = body.get("alcance") or "privado"
+        raise GatewayError("'model' is required in the request", status=400)
+    user = body.get("usuario") or ""
+    scope = body.get("alcance") or "privado"
 
     # Attached documents (PDF): text already extracted by the dashboard. Injected as document
     # context (NOT memory) BEFORE recall, so the LLM answers about the attachment.
@@ -893,7 +893,7 @@ def chat_completions(body):
 
     if use_memory:
         import memory_context as MC
-        dec = MC.resolve(q, top_k=5, usuario=usuario or None)
+        dec = MC.resolve(q, top_k=5, usuario=user or None)
         tier = dec.get("tier")
         # Anaphora: if the last message is a follow-up WITHOUT a hit (e.g. "mi guiya es mi perra"
         # followed by "¿y de qué color es?"), retry with the previous turn (focus entity), CAPPED to
@@ -902,7 +902,7 @@ def chat_completions(body):
         if dec.get("tipo") == "NO_HIT" and not dec.get("hechos"):
             q2 = _last_user_text(body, window=2)
             if q2 and q2 != q:
-                dec2 = MC.resolve(q2, top_k=5, usuario=usuario or None)
+                dec2 = MC.resolve(q2, top_k=5, usuario=user or None)
                 if dec2.get("hechos") or dec2.get("tipo") in ("RECALL_PURO", "HIT_CONTEXTUAL"):
                     dec = dec2
                     dec["tipo"] = "HIT_CONTEXTUAL"
@@ -921,7 +921,7 @@ def chat_completions(body):
         # selected by the consuming LLM. If an alias edge resolves, a closed-world BLOCK (verified
         # facts of the entity) is injected and the answer is ADVISORY (not deterministic). A verified
         # edge beats the claim and the weak context.
-        alias_res = MC.resolve_alias(q, dec, usuario=usuario or None)
+        alias_res = MC.resolve_alias(q, dec, usuario=user or None)
         # (dictamen Fable #9) un bloque de entidad VACÍO no pisa un hit propio (HIT_CLAIMED /
         # contexto relevante): sin facts, el alias no aporta nada y se sigue por la vía del recall.
         if alias_res is not None and alias_res.get("facts"):
@@ -945,7 +945,7 @@ def chat_completions(body):
         elif dec.get("tipo") == "HIT_CLAIMED":
             # HIT_CLAIMED without a resolved entity: UNVERIFIED chat fact -> deterministic ATTRIBUTED
             # answer (not canon), without LLM.
-            resp = _synthetic_response(model, MC.render_claimed(dec, usuario=usuario or None))
+            resp = _synthetic_response(model, MC.render_claimed(dec, usuario=user or None))
             resp["hcma_facts"] = MC.facts_payload(dec.get("hechos", []))
             resp["origen"] = "hipocampo"
             resp["llm_llamado"] = False
@@ -961,7 +961,7 @@ def chat_completions(body):
             if facts:
                 if tier == "verified":
                     # P1.1 Fable: legacy surface WITHOUT an edge -> make the miss NOISY (not silent).
-                    alias_legacy_unresolved = MC.superficie_alias_legacy(facts)
+                    alias_legacy_unresolved = MC.legacy_alias_surface(facts)
                 # P0-D: filter by egress policy ONLY what is injected into the LLM (the external
                 # provider does not see 'secret' facts; 'personal' from the user is injected by
                 # default). `facts` (unfiltered) remains for the `hcma_facts` shown to the USER.
@@ -980,7 +980,7 @@ def chat_completions(body):
                     resp["hcma_egress"] = egress_info
                     return resp
                 if tier == "claimed":
-                    body = _inject_memory(body, MC.claimed_block(inject, usuario=usuario or None))
+                    body = _inject_memory(body, MC.claimed_block(inject, usuario=user or None))
                 else:
                     body = _inject_memory(body, MC.context_block(inject))
             else:
@@ -988,9 +988,9 @@ def chat_completions(body):
                 # documents/books (external knowledge). First a DETERMINISTIC lookup by reference
                 # (Cap:Vers, e.g. 'traeme Juan 3:16'); otherwise it falls back to content search (FTS)
                 # and injects the relevant PORTION, not the whole book.
-                cap_vers = MC.cap_vers_en_query(q)
+                cap_vers = MC.chapter_verse_in_query(q)
                 if cap_vers:
-                    ch = MC.buscar_chunk_por_cap_vers(cap_vers)
+                    ch = MC.find_chunk_by_chapter_verse(cap_vers)
                     if ch is not None:
                         resp = _synthetic_response(model, MC.render_chunk(ch))
                         resp["origen"] = "cortex"
@@ -998,7 +998,7 @@ def chat_completions(body):
                         resp["llm_llamado"] = False
                         resp["hcma_chunks"] = [{"key": ch["key"], "meta": ch.get("meta")}]
                         return resp
-                chunks = MC.buscar_chunks(q, top_k=5)
+                chunks = MC.search_chunks(q, top_k=5)
                 if chunks:
                     body = _inject_memory(body, MC.chunks_block(chunks))
                     egress_info = {"injected": 0, "held": 0, "chunks": len(chunks)}
@@ -1010,7 +1010,7 @@ def chat_completions(body):
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
     # lineage). If it is not a calculation or fails, continue with the generic LLM.
     if _parece_calculo(q):
-        calc = resolver_calculo(q, model, usuario=usuario, alcance=alcance)
+        calc = resolver_calculo(q, model, usuario=user, alcance=scope)
         if calc.get("ok"):
             resp = _synthetic_response(model, calc["texto"])
             resp["origen"] = "calculator"
@@ -1029,7 +1029,7 @@ def chat_completions(body):
     if use_memory and body.get("skill"):
         import memory_context as MC
         sk_id = body["skill"]
-        ex = MC.ejecutar_skill_route(sk_id)
+        ex = MC.execute_skill_route(sk_id)
         if ex is not None and ex.get("ok"):
             resp = _synthetic_response(model, ex["texto"])
             resp["origen"] = "skill"
@@ -1040,7 +1040,7 @@ def chat_completions(body):
             return resp
         if ex is not None and not ex.get("ok"):
             faltan = [f.get("name") for f in (ex.get("falta") or [])]
-            msg = "Falta(n) input(s) para ejecutar el skill '%s': %s" % (
+            msg = "Missing input(s) for skill '%s': %s" % (
                 sk_id, ", ".join(faltan) if faltan else (ex.get("razon") or "error"))
             resp = _synthetic_response(model, msg)
             resp["origen"] = "skill"
@@ -1056,8 +1056,8 @@ def chat_completions(body):
         r = _write_monitor({"tipo": "crear_skill", "contexto": q})
         if r.get("ok"):
             resp = _synthetic_response(
-                model, "Candidata de skill creada (autor=modelo, unverified): %s (v%s). "
-                       "Un humano debe ratificarla para que sea canónica; no es ejecutable aún."
+                model, "Skill candidate created (autor=modelo, unverified): %s (v%s). "
+                       "A human must ratify it before it becomes canonical; it is not executable yet."
                        % (r.get("skill_id"), r.get("version")))
             resp["origen"] = "skill"
             resp["hcma_skill"] = {"decision": "crear", "skill_id": r.get("skill_id"),
@@ -1066,7 +1066,7 @@ def chat_completions(body):
             resp["procedencia"] = "skill_creada"
             return resp
         resp = _synthetic_response(
-            model, "No se pudo crear la candidata: %s" % (r.get("detalle") or r.get("error")))
+            model, "Could not create the candidate: %s" % (r.get("detalle") or r.get("error")))
         resp["llm_llamado"] = False
         resp["procedencia"] = "skill_creada_error"
         return resp
@@ -1078,7 +1078,7 @@ def chat_completions(body):
             # P0-C: if the skill is DECLARATIVE {inputs, formulas}, EXECUTE it deterministically
             # (do not delegate to the LLM). If it is not declarative, falls back to advisory with the
             # spec injected.
-            ex = MC.ejecutar_skill_route(sk[1])
+            ex = MC.execute_skill_route(sk[1])
             if ex is not None and ex.get("ok"):
                 resp = _synthetic_response(model, ex["texto"])
                 resp["origen"] = "skill"
@@ -1090,7 +1090,7 @@ def chat_completions(body):
             if ex is not None and not ex.get("ok"):
                 # declarative but without inputs/error: ask for the missing input, do not invent.
                 faltan = [f.get("name") for f in (ex.get("falta") or [])]
-                msg = "Falta(n) input(s) para ejecutar el skill '%s': %s" % (
+                msg = "Missing input(s) for skill '%s': %s" % (
                     sk[1], ", ".join(faltan) if faltan else (ex.get("razon") or "error"))
                 resp = _synthetic_response(model, msg)
                 resp["origen"] = "skill"
@@ -1124,9 +1124,9 @@ def chat_completions(body):
     # (ctx_fp) and model (model_fp), it is reused. It is a replay of the UNVERIFIED advisory, never a
     # verified fact nor an input to deterministic routes. Does not apply if a skill spec was injected.
     skill_inyectado = bool(hcma_skill and hcma_skill.get("id"))
-    if use_memory and usuario and not skill_inyectado:
+    if use_memory and user and not skill_inyectado:
         import memory_context as MC
-        cached = MC.resolve_respuesta(usuario, q, MC.ctx_fp(facts), MC.model_fp(provider, model))
+        cached = MC.resolve_response(user, q, MC.ctx_fp(facts), MC.model_fp(provider, model))
         if cached is not None:
             resp = _synthetic_response(model, cached["value"])
             resp["origen"] = "respuesta_cacheada"
@@ -1144,7 +1144,7 @@ def chat_completions(body):
             return resp
 
     if not key and not local_enabled:
-        raise GatewayError("LLM no configurado (falta API key en el panel)", status=400)
+        raise GatewayError("LLM is not configured (API key missing from the panel)", status=400)
 
     resp, veredicto, intentos = _llm_con_verificacion(base, key, provider, body, model, q)
 
@@ -1166,13 +1166,13 @@ def chat_completions(body):
     # `degenerada_original`; it is not propagated to the chat nor to the cache).
     _msg = (resp.get('choices') or [{}])[0].get('message') or {}
     _content = _msg.get('content') or ''
-    _degen, _motivo = _respuesta_degenerada(q, _content)
+    _degen, _reason_value = _degenerate_response(q, _content)
     if _degen:
-        resp['degenerada'] = _motivo
+        resp['degenerada'] = _reason_value
         resp['degenerada_original'] = _content
         _msg['content'] = (
             '[HCMA] Respuesta descartada: el modelo devolvió una salida degenerada (%s). '
-            'Probá cambiar de modelo.' % _motivo)
+            'Probá cambiar de modelo.' % _reason_value)
 
     # Evasion/stalling detector: black-box for external, white-box for local. See detector_evasion.py.
     try:
@@ -1182,7 +1182,7 @@ def chat_completions(body):
         if _scripts not in _sys.path:
             _sys.path.insert(0, _scripts)
         import detector_evasion as _DE
-        _ev = _DE.detectar(q, _content, modo=("local" if local_enabled else "externo"))
+        _ev = _DE.detect(q, _content, mode=("local" if local_enabled else "externo"))
         if _ev:
             resp["hcma_evasion"] = _ev
             try:
@@ -1240,20 +1240,21 @@ def chat_completions(body):
             resp["hcma_alias"] = alias_entidad
         # Advisory response cache (P0, Fable opinion): return the candidate so app._chat ENQUEUES it
         # (write outside the gateway, via monitor op `escribir_respuesta`).
-        if usuario and not skill_inyectado:
+        if user and not skill_inyectado:
             import hcma_respcache as RC
-            ok_cache, _razon = RC.elegible(body, resp, q)
+            ok_cache, _reason = RC.eligible(body, resp, q)
             if ok_cache:
-                resp["cache_candidate"] = RC.candidato(usuario, q, facts, provider, model, resp)
+                resp["cache_candidate"] = RC.candidato(user, q, facts, provider, model, resp)
     return resp
 
 
 def _parece_conteo_letras(query):
-    """Heurística barata: ¿el pedido pide CONTAR letras/caracteres de una palabra? (determinista,
-    sin LLM: el LLM alucina el conteo de letras, p.ej. 'strawberry' → 2 en vez de 3).
+    """Cheap heuristic: does the request ask to COUNT letters/characters of a word? (deterministic,
+    without LLM: the LLM hallucinates letter counts, e.g. 'strawberry' -> 2 instead of 3).
 
-    Solo filtramos el verbo de conteo: el resolver falla cerrado con 'no_extraible', así que no
-    exijas 'letra'/'letter' acá ('¿cuántas r hay en strawberry?' no los trae y caía al LLM)."""
+    We only filter the counting verb: the resolver fails closed with 'no_extraible', so do not
+    require 'letra'/'letter' here ('how many r are in strawberry?' does not bring them and fell
+    to the LLM)."""
     q = (query or "").lower()
     return ("cuántas" in q or "cuantas" in q or "cuántos" in q or "cuantos" in q
             or "how many" in q or "count" in q or "contar" in q)
@@ -1522,10 +1523,10 @@ def _write_monitor(op):
     try:
         s.connect(sock)
     except OSError as e:
-        return {"ok": False, "error": f"no conecta a {sock}: {e}"}
+        return {"ok": False, "error": f"cannot connect to {sock}: {e}"}
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        return cli.pedir(op)
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request(op)
     finally:
         s.close()
 
@@ -1547,7 +1548,7 @@ _CALC_SYS = (
 )
 
 
-def _decompose_calculo(query, model):
+def _decompose_calculation(query, model):
     """LLM decomposes the query into a spec {es_calculo, inputs, formulas}. Returns dict or None.
 
     Provider-agnostic: Google (generateContent), Anthropic (messages) and OpenAI-compatible. The
@@ -1582,7 +1583,7 @@ def _parse_json_loose(text):
         return None
 
 
-_ULTIMO_CALCULO = {}   # usuario -> {"value": float, "name": str} (último resultado determinista)
+_ULTIMO_CALCULO = {}   # user -> {"value": float, "name": str} (last deterministic result)
 
 _CONT_OPS = {
     "mas": "+", "más": "+", "menos": "-", "por": "*", "entre": "/",
@@ -1593,10 +1594,11 @@ _CONT_OPS = {
 
 
 def _continuacion_calculo(query):
-    """Detecta una consulta que CONTINÚA el cálculo anterior ('menos 25?', '+ 3', 'sumale cinco').
+    """Detects a query that CONTINUES the previous calculation ('minus 25?', '+ 3', 'add five').
 
-    Devuelve (simbolo_operador, numero) o None. Acepta número en dígito o palabra ES/EN; exige un
-    operador al inicio y UN solo número, así '20 mas 7' o 'menos mal' NO se tratan como continuación."""
+    Returns (operator_symbol, number) or None. Accepts a number as digit or ES/EN word; requires an
+    operator at the start and ONE single number, so '20 plus 7' or 'minus bad' are NOT treated as
+    continuations."""
     q = (query or "").strip().rstrip("?").strip().lower()
     m = re.match(r"^([a-záéíóúñ]+|[+\-*/])\s*(.*)$", q)
     if not m:
@@ -1615,17 +1617,17 @@ _ANAFORA_RE = re.compile(
 
 
 def _resolver_anafora(query, valor):
-    """Sustituye la referencia al resultado previo ('eso', 'el resultado', ...) por su valor
-    numérico, para que el descomponedor continúe el cálculo anterior.
+    """Substitutes the reference to the previous result ('that', 'the result', ...) with its numeric
+    value, so the decomposer continues the previous calculation.
 
-    "y eso sumado a veintiuno menos dos?" -> "y -2 sumado a veintiuno menos dos?"."""
+    "and that added to twenty-one minus two?" -> "and -2 added to twenty-one minus two?"."""
     return _ANAFORA_RE.sub(f"{valor:.4g}", query or "")
 
 
 def resolver_calculo(query, model, usuario="", alcance="privado"):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
 
-    The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.computar, safe
+    The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.computar_en_subproceso, safe
     AST evaluator) and the inputs/results are persisted as verified facts with lineage (source
     calculator, derived_from → inputs). It remains auditable.
 
@@ -1642,13 +1644,13 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
                     "formulas": [{"name": "resultado",
                                   "expr": f"previo {cont[0]} {cont[1]}", "unit": ""}]}
         else:
-            # "menos 25?" sin resultado previo es ambiguo: no se descompone como "-25".
+            # "minus 25?" with no previous result is ambiguous: it is not decomposed as "-25".
             return {"ok": False, "razon": "no_es_calculo"}
     else:
-        # anáfora natural ("eso sumado a 21 menos 2"): sustituir la referencia por el valor previo
-        # y dejar que el descomponedor LLM arme la expresión completa.
+        # natural anaphora ("that added to 21 minus 2"): substitute the reference with the previous
+        # value and let the LLM decomposer build the full expression.
         q2 = _resolver_anafora(query, prev["value"]) if prev else query
-        spec = _decompose_calculo(q2, model)
+        spec = _decompose_calculation(q2, model)
         if not isinstance(spec, dict) or not spec.get("es_calculo"):
             return {"ok": False, "razon": "no_es_calculo"}
     formulas = spec.get("formulas") or []
@@ -1657,7 +1659,7 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
     try:
         resultados = CALC.computar_en_subproceso({"inputs": spec.get("inputs") or {}, "formulas": formulas})
     except CALC.CalcError as e:
-        return {"ok": False, "razon": f"error de cálculo: {e}"}
+        return {"ok": False, "razon": f"calculation error: {e}"}
 
     if alcance not in ("privado", "publico"):
         alcance = "privado"
@@ -1686,7 +1688,7 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
         hechos.append({"key": kk, "value": res["value"],
                        "unit": res["unit"], "fuente": "calculator",
                        "version": r.get("version")})
-    lineas = ["Cálculo determinista (fuente calculator):"]
+    lineas = ["Deterministic calculation (source calculator):"]
     for res in resultados:
         linea = f"- {res['name']} = {res['value']:.4g}"
         if res["unit"]:
@@ -1699,7 +1701,7 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
             "formulas": resultados}
 
 
-def ejecutar_skill(skill_id, spec, memoria=None):
+def execute_skill(skill_id, spec, memory=None):
     """Executes a DECLARATIVE skill deterministically (P0-C). PURE function: does not write the monitor.
 
     spec = {inputs: {name: {key: <hecho>} | {valor: <literal>} | <literal>},
@@ -1713,44 +1715,45 @@ def ejecutar_skill(skill_id, spec, memoria=None):
     import calculator as CALC
     inputs = {}
     faltan = []
-    todo_verified = True
+    all_verified = True
     for name, src in (spec.get("inputs") or {}).items():
         if isinstance(src, dict) and "key" in src:
             k = src["key"]
             if isinstance(k, str) and k.startswith("u:"):
-                # PRIVACIDAD (dictamen Fable #7): el binding es una key literal del spec; no lleva
-                # usuario. Leer `u:<dueño>:*` acá expondría un privado ajeno vía memoria.current.
-                return {"ok": False, "razon": f"input '{name}': key privada no permitida en el binding"}
-            f = memoria.current(k) if memoria is not None else None
+                # PRIVACY (Fable opinion #7): the binding is a literal key of the spec; it does not
+                # carry a user. Reading `u:<owner>:*` here would expose someone else's private key
+                # via memory.current.
+                return {"ok": False, "razon": f"input '{name}': private key not allowed in the binding"}
+            f = memory.current(k) if memory is not None else None
             if f is None:
                 faltan.append({"name": name, "key": k})
                 continue
             inputs[name] = f["value"]
             if not f.get("verified"):
-                todo_verified = False
+                all_verified = False
         elif isinstance(src, dict) and "valor" in src:
             inputs[name] = src["valor"]
-            todo_verified = False
+            all_verified = False
         else:
             inputs[name] = src
-            todo_verified = False
+            all_verified = False
     if faltan:
-        return {"ok": False, "falta": faltan, "razon": "faltan inputs verificados"}
+        return {"ok": False, "falta": faltan, "razon": "verified inputs are missing"}
     formulas = spec.get("formulas") or []
     if not formulas:
-        return {"ok": False, "razon": "spec sin formulas"}
+        return {"ok": False, "razon": "specification has no formulas"}
     try:
-        resultados = CALC.computar_en_subproceso({"inputs": inputs, "formulas": formulas})
+        results = CALC.computar_en_subproceso({"inputs": inputs, "formulas": formulas})
     except CALC.CalcError as e:
-        return {"ok": False, "razon": f"error de cálculo: {e}"}
-    lineas = [f"Skill {skill_id} (determinista):"]
-    for res in resultados:
-        linea = f"- {res['name']} = {res['value']:.4g}"
+        return {"ok": False, "razon": f"calculation error: {e}"}
+    lines = [f"Skill {skill_id} (deterministic):"]
+    for res in results:
+        line = f"- {res['name']} = {res['value']:.4g}"
         if res["unit"]:
-            linea += f" {res['unit']}"
-        lineas.append(linea)
-    return {"ok": True, "texto": "\n".join(lineas), "resultados": resultados,
-            "tier": "verified" if todo_verified else "claimed"}
+            line += f" {res['unit']}"
+        lines.append(line)
+    return {"ok": True, "texto": "\n".join(lines), "resultados": results,
+            "tier": "verified" if all_verified else "claimed"}
 
 
 def list_models():
@@ -1791,8 +1794,8 @@ def modality_type(modality):
         return "text"
     if len(nin) > 1:
         return "multimodal"
-    (solo,) = nin
-    return {"image": "image_in", "audio": "audio_in", "video": "video"}.get(solo, "multimodal")
+    (only,) = nin
+    return {"image": "image_in", "audio": "audio_in", "video": "video"}.get(only, "multimodal")
 
 
 def _is_free(model):
@@ -1808,7 +1811,7 @@ def _list_models(base, key, provider, free_only=False, type=None):
     OpenAI-compatible (Bearer). `free_only` only filters on OpenRouter (the only one with pricing=0)."""
     base = (base or "").rstrip("/")
     if not _ssrf_target_allowed(base, resolve=(egress_mode() == "direct" or _provider_is_local(base))):
-        raise GatewayError("base_url no permitida o no segura (solo https público, o http local)", status=400)
+        raise GatewayError("base_url is not allowed or is unsafe (only public HTTPS or local HTTP)", status=400)
     if _is_google(base, provider):
         url = base + "/models?key=" + urllib.parse.quote(key, safe="")
         data = _get_json(url, {}, base)
@@ -1853,7 +1856,7 @@ def fetch_models(free_only=True, type=None, provider=None, base_url=None, api_ke
     only reuses the saved one if the origin matches)."""
     base, key, provider = conn_for(provider, base_url, api_key)
     if not key:
-        raise GatewayError("LLM no configurado (falta API key en el panel)", status=400)
+        raise GatewayError("LLM is not configured (API key missing from the panel)", status=400)
     return _list_models(base, key, provider, free_only=free_only, type=type)
 
 

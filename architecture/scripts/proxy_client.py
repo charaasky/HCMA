@@ -23,7 +23,7 @@ import monitor_ipc as IPC  # noqa: E402  (reusa framing estricto)
 PROXY_SOCK = os.environ.get("HCMA_PROXY_SOCK", "/run/hcma-proxy/proxy.sock")
 
 
-def pedir_egreso(intent, sock_path=None, timeout=40.0, nonce=None, epoca=None, hash_accion=None):
+def request_egress(intent, sock_path=None, timeout=40.0, nonce=None, epoch=None, action_hash=None):
     """Connects to the proxy, sends {intent, nonce, epoca, hash_accion}, receives the snapshot.
 
     nonce/epoch/hash_accion travel SEPARATE from the intent (the canonical intent does not admit
@@ -39,12 +39,12 @@ def pedir_egreso(intent, sock_path=None, timeout=40.0, nonce=None, epoca=None, h
         frame = {"intent": intent}
         if nonce is not None:
             frame["nonce"] = nonce
-        if epoca is not None:
-            frame["epoca"] = epoca
-        if hash_accion is not None:
-            frame["hash_accion"] = hash_accion
-        IPC.enviar_frame(s, frame)
-        return IPC.recibir_frame(s)
+        if epoch is not None:
+            frame["epoca"] = epoch
+        if action_hash is not None:
+            frame["hash_accion"] = action_hash
+        IPC.send_frame(s, frame)
+        return IPC.receive_frame(s)
     except (OSError, IPC.FrameError) as e:
         return {"ok": False, "bloqueado": True, "detalle": f"proxy inalcanzable: {e}"}
     finally:
@@ -57,7 +57,7 @@ def pedir_egreso(intent, sock_path=None, timeout=40.0, nonce=None, epoca=None, h
 if __name__ == "__main__":
     import json
     # smoke: attempts an egress (fails if no proxy is running, but confirms the plumbing)
-    r = pedir_egreso({
+    r = request_egress({
         "schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
         "host": "example.com", "puerto": 443, "path": "/",
     })

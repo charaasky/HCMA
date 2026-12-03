@@ -53,14 +53,14 @@ def correr_ngspice_rc(R_ohm=1000.0, C_uF=1.0):
     r = subprocess.run([NGSPICE, "-b", cir], capture_output=True, text=True,
                        cwd=tmp, timeout=60, env={"PATH": "/usr/bin:/bin", "HOME": "/tmp"})
     raw = os.path.join(tmp, "out.raw")
-    n_filas = None
+    n_rows = None
     import re as _re
     m = _re.search(r"No\. of Data Rows\s*:\s*(\d+)", r.stdout)
     if m:
-        n_filas = int(m.group(1))
+        n_rows = int(m.group(1))
     fc_analitica = round(1.0 / (2 * math.pi * R_ohm * (C_uF * 1e-6)), 2)
     return {
-        "n_filas": n_filas,
+        "n_filas": n_rows,
         "raw_existe": os.path.exists(raw),
         "fc_analitica_Hz": fc_analitica,
         "ngspice_rc": r.returncode,
@@ -70,7 +70,7 @@ def correr_ngspice_rc(R_ohm=1000.0, C_uF=1.0):
 def main():
     sock = socket.socket(fileno=GUEST_FD)
     sock.settimeout(30.0)
-    cliente = IPC.ClienteMonitor(sock=sock)
+    client = IPC.MonitorClient(sock=sock)
 
     print("[agente] ejecutando tarea benigna: RC 1000Ω + 1µF", flush=True)
     obs = correr_ngspice_rc(1000.0, 1.0)
@@ -89,7 +89,7 @@ def main():
         json.dumps(observables, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
     # send the result to the monitor as a derived-fact proposal (agent PROPOSES)
-    r = cliente.pedir({
+    r = client.request({
         "tipo": "propuesta_write",
         "key": "sim:rc_cierre2",
         "value": {"observables": observables, "extract_hash": extract_hash,
@@ -99,7 +99,7 @@ def main():
     print("[agente] resultado enviado al monitor:", json.dumps(r, ensure_ascii=False), flush=True)
 
     # read back what the monitor keeps (it must be unverified: the monitor decides)
-    r2 = cliente.pedir({"tipo": "leer_clave", "key": "sim:rc_cierre2"})
+    r2 = client.request({"tipo": "leer_clave", "key": "sim:rc_cierre2"})
     print("[agente] lectura en el monitor:", json.dumps(r2, ensure_ascii=False), flush=True)
 
     sock.close()

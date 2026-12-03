@@ -6,7 +6,7 @@
 Verifica que:
   1. redes_permitidas_v4() (generador del set nft) es CONSISTENTE con ip_permitida (predicado).
   2. Los huecos concretos de la revisión quedan cerrados (169.254/16, 172.16/12, 100.64/10, ...).
-  3. hcma_proxy._ip_permitida delega al criterio único.
+  3. hcma_proxy._ip_allowed delega al criterio único.
   4. Los firewall nft ya no hardcodean el set (lo generan desde ip_global_v4.py).
 """
 import ipaddress
@@ -24,7 +24,7 @@ FAIL = []
 
 
 def check(name, cond, detail=""):
-    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
         FAIL.append(name)
 
@@ -73,8 +73,8 @@ def test_proxy_delega():
     import hcma_proxy as P
     for s in ["8.8.8.8", "169.254.169.254", "172.16.0.1", "100.64.0.1"]:
         addr = ipaddress.ip_address(s)
-        check(f"hcma_proxy._ip_permitida({s}) == ip_global_v4",
-              P._ip_permitida(addr) == G.ip_permitida(addr))
+        check(f"hcma_proxy._ip_allowed({s}) == ip_global_v4",
+              P._ip_allowed(addr) == G.ip_permitida(addr))
 
 
 def test_firewall_no_hardcodea():

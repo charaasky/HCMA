@@ -28,7 +28,7 @@ FAIL = []
 
 
 def check(name, cond, detail=""):
-    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
         FAIL.append(name)
 
@@ -50,16 +50,16 @@ def test_privada_cifrada_en_reposo():
 
     # round-trip: sign_voto descifra y firma; la firma verifica contra la pública
     import multisignatures as FM
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
-    m.write("k", 1, fuente="usuario", verified=True)
-    m.proponer_revocacion("k", autor="admin", motivo="m")
-    m.registrar_pubkey("val", pub, autor="admin")
-    hp = m._revocacion_pendiente("k")["value"]["hash_propuesta"]
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
+    m.write("k", 1, source="usuario", verified=True)
+    m.propose_revocation("k", author="admin", reason="m")
+    m.register_pubkey("val", pub, author="admin")
+    hp = m._pending_revocation("k")["value"]["hash_propuesta"]
     ts_exp = int(time.time()) + 300
-    firma = auth.sign_voto("val", "voto_revocacion", hp, ts_exp)
+    firma = auth.sign_vote("val", "voto_revocacion", hp, ts_exp)
     check("round-trip firma con privada cifrada ok",
-          FM.verificar_voto("voto_revocacion", hp, "val", ts_exp, firma, pub))
+          FM.verify_vote("voto_revocacion", hp, "val", ts_exp, firma, pub))
     m.close()
 
     mode = os.stat(os.environ["HCMA_DASH_AUTH_DB"]).st_mode & 0o777

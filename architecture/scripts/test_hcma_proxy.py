@@ -24,10 +24,10 @@ import hcma_proxy as PX  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 HTTP_OK = {
@@ -37,7 +37,7 @@ HTTP_OK = {
 }
 
 
-def test_ensamble_solo_desde_intent():
+def test_assembly_only_from_intent():
     r = PX.ensamblar_request(HTTP_OK)
     check("compute scheme", r["scheme"] == "https")
     check("computa host exacto", r["host"] == "api.example.com")
@@ -61,32 +61,32 @@ def test_firewall_default_deny():
         ("::ffff:127.0.0.1", "IPv4-mapped loopback"),
     ]:
         try:
-            PX._validar_ip_no_bloqueada(ip)
+            PX._validate_unblocked_ip(ip)
             check(f"rechaza {tag} ({ip})", False)
         except PX.ProxyError:
             check(f"rechaza {tag} ({ip})", True)
 
 
-def test_firewall_permite_publica():
+def test_firewall_permite_public():
     try:
-        PX._validar_ip_no_bloqueada("8.8.8.8")
+        PX._validate_unblocked_ip("8.8.8.8")
         check("permite IP pública 8.8.8.8", True)
     except PX.ProxyError:
         check("permite IP pública 8.8.8.8", False)
     try:
-        PX._validar_ip_no_bloqueada("1.1.1.1")
+        PX._validate_unblocked_ip("1.1.1.1")
         check("permite IP pública 1.1.1.1", True)
     except PX.ProxyError:
         check("permite IP pública 1.1.1.1", False)
 
 
-def test_host_exacto_no_wildcard():
+def test_exact_host_without_wildcard():
     # host con wildcard/asterisco debe ser rechazado por canonical_intent antes de llegar al proxy
     import canonical_intent as IC
     try:
-        IC.validar_http(dict(HTTP_OK, host="*.evil.com"))
+        IC.validate_http(dict(HTTP_OK, host="*.evil.com"))
         check("rechaza host con wildcard", False)
-    except IC.IntentInvalido:
+    except IC.InvalidIntentError:
         check("rechaza host con wildcard", True)
 
 
@@ -110,11 +110,11 @@ def test_snapshot_determinista():
 
 
 if __name__ == "__main__":
-    test_ensamble_solo_desde_intent()
+    test_assembly_only_from_intent()
     test_firewall_default_deny()
-    test_firewall_permite_publica()
-    test_host_exacto_no_wildcard()
+    test_firewall_permite_public()
+    test_exact_host_without_wildcard()
     test_egresar_rechaza_no_canonico()
     test_snapshot_determinista()
-    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

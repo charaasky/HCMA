@@ -48,18 +48,18 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import router_skills as R  # noqa: E402
 import skills as S  # noqa: E402
 
 
 SKILL_VIEJO = "dimensionar_cable_norma_antigua"
-SKILL_VIGENTE = "dimensionar_cable_norma_vigente"
-IDS = [SKILL_VIEJO, SKILL_VIGENTE]
-CORRECTO = SKILL_VIGENTE  # post-drift
+SKILL_CURRENT = "dimensionar_cable_norma_vigente"
+IDS = [SKILL_VIEJO, SKILL_CURRENT]
+CORRECTO = SKILL_CURRENT  # post-drift
 
 
-class SyntheticSimilitud:
+class SyntheticSimilarity:
     """Controllable similarity signal: with probability `ambiguedad` it suggests the OLD
     skill (wrong post-drift); with 1-ambiguedad it suggests the CURRENT one (correct).
     Exposes `.encode` (counts calls) and `.get` (compatibility with _similitud)."""
@@ -69,17 +69,17 @@ class SyntheticSimilitud:
         self.rng = random.Random(seed)
         self.n_encode = 0
 
-    def sugerido(self, contexto):
+    def sugerido(self, context):
         # the context hash fixes determinism per case, independent of the global rng
-        h = abs(hash(contexto)) % 1000 / 1000.0
+        h = abs(hash(context)) % 1000 / 1000.0
         if h < self.ambiguedad:
             return SKILL_VIEJO      # the signal 'remembers' the old skill (wrong)
-        return SKILL_VIGENTE        # the signal hits
+        return SKILL_CURRENT        # the signal hits
 
-    def encode(self, contexto):
+    def encode(self, context):
         self.n_encode += 1
         # one-hot vector: similarity 1 to the suggested, 0 to the other
-        sug = self.sugerido(contexto)
+        sug = self.sugerido(context)
         return {sid: (1.0 if sid == sug else 0.0) for sid in IDS}
 
     def get(self, skill_id):
@@ -88,54 +88,54 @@ class SyntheticSimilitud:
 
 
 class _SimWrapper:
-    """Adapts SyntheticSimilitud to the interface router_skills._similitud expects:
-    _similitud calls indice.encode(contexto) and expects a vector, then compares with
+    """Adapts SyntheticSimilarity to the interface router_skills._similarity expects:
+    _similarity calls indice.encode(contexto) and expects a vector, then compares with
     indice.get(skill_id). To keep control, we instead redefine the similarity
     here directly and use our own thin router."""
     pass
 
 
-def _similitud_sintetica(contexto, skill_id, idx):
+def _similarity_sintetica(context, skill_id, idx):
     """Synthetic similarity [0,1]: 1 if skill_id is the one suggested by the signal, 0 if not."""
-    sug = idx.sugerido(contexto)
+    sug = idx.sugerido(context)
     return 1.0 if skill_id == sug else 0.0
 
 
-def _elegir_cascada(m, contexto, idx):
+def _choose_cascada(m, context, idx):
     """Cascade reimplemented in a THIN way to use synthetic similarity,
     without depending on router_skills' real vectorizer. Keeps the SAME logic:
     use → (cost tie) → similarity → abstention."""
-    usos = _usos_no_stale(m)
+    usages = _uses_no_stale(m)
     # skills that match the context (by semantic id: both contain 'cable'/'norma')
-    match = [sid for sid in IDS if _overlap(contexto, sid)]
+    match = [sid for sid in IDS if _overlap(context, sid)]
 
     if not match:
-        return ("crear", contexto, "no existe")
+        return ("crear", context, "no existe")
 
-    con_uso = [sid for sid in match if usos.get(sid, 0) > 0]
-    if len(con_uso) == 1:
-        return ("usar", con_uso[0], "uso")
-    if len(con_uso) > 1:
+    with_usage = [sid for sid in match if usages.get(sid, 0) > 0]
+    if len(with_usage) == 1:
+        return ("usar", with_usage[0], "uso")
+    if len(with_usage) > 1:
         # tie-break by cost (both cost 0 → the first by stable order); in practice
         # it would be resolved by the one with more uses instead of cost if cost ties:
-        mejor = max(con_uso, key=lambda sid: usos.get(sid, 0))
+        mejor = max(with_usage, key=lambda sid: usages.get(sid, 0))
         return ("usar", mejor, "costo")
 
     # cold start: use synthetic similarity
     idx.n_encode += 1
-    sug = idx.sugerido(contexto)
-    if _similitud_sintetica(contexto, sug, idx) >= R.UMBRAL_SIMILITUD:
+    sug = idx.sugerido(context)
+    if _similarity_sintetica(context, sug, idx) >= R.SIMILARITY_THRESHOLD:
         return ("usar", sug, "similitud")
     return ("abstener", "sin señal")
 
 
-def _overlap(contexto, skill_id):
-    t = set(contexto.lower().split())
+def _overlap(context, skill_id):
+    t = set(context.lower().split())
     s = set(skill_id.replace("_", " ").split())
     return bool(t & s)
 
 
-def _usos_no_stale(m):
+def _uses_no_stale(m):
     out = {}
     for r in m.conn.execute("SELECT key, value FROM facts WHERE key LIKE ? AND stale=0",
                             ("skill_uso:%",)).fetchall():
@@ -147,7 +147,7 @@ def _usos_no_stale(m):
     return out
 
 
-def _usos_totales(m):
+def _uses_totales(m):
     out = {}
     for r in m.conn.execute("SELECT key, value FROM facts WHERE key LIKE ?",
                             ("skill_uso:%",)).fetchall():
@@ -161,26 +161,26 @@ def _usos_totales(m):
 
 def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=200):
     # memory
-    m = HCMAMemoriaSQLite(":memory:")
-    vx = S.registro(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero", verified=True,
+    m = HCMAMemorySQLite(":memory:")
+    vx = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero", verified=True,
                     meta={"costo": 0})
-    vy = S.registro(m, SKILL_VIGENTE, "norma vigente", fuente="ingeniero", verified=True,
+    vy = S.register_skill(m, SKILL_CURRENT, "norma vigente", source="ingeniero", verified=True,
                     meta={"costo": 0})
 
-    in_v1 = m.write("in_c", 10, unit="A", fuente="usuario", verified=True)
-    res_old = m.write("res", 1, unit="u", fuente="calculadora", verified=True,
+    in_v1 = m.write("in_c", 10, unit="A", source="usuario", verified=True)
+    res_old = m.write("res", 1, unit="u", source="calculadora", verified=True,
                       derived_from={"in_c": in_v1})
     for _ in range(fase1_n):
-        S.registrar_uso(m, SKILL_VIEJO, vx, [("res", res_old)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, vx, [("res", res_old)], success=True)
 
     # drift
-    in_v2 = m.write("in_c", 12, unit="A", fuente="usuario", verified=True)
-    res_new = m.write("res", 1, unit="u", fuente="calculadora", verified=True,
+    in_v2 = m.write("in_c", 12, unit="A", source="usuario", verified=True)
+    res_new = m.write("res", 1, unit="u", source="calculadora", verified=True,
                       derived_from={"in_c": in_v2})
     for _ in range(post_n):
-        S.registrar_uso(m, SKILL_VIGENTE, vy, [("res", res_new)], exito=True)
+        S.record_usage(m, SKILL_CURRENT, vy, [("res", res_new)], success=True)
 
-    idx = SyntheticSimilitud(ambiguedad, seed)
+    idx = SyntheticSimilarity(ambiguedad, seed)
     ctx = "dimensionar el cable del circuito"
 
     # cascade
@@ -192,7 +192,7 @@ def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=200):
     for i in range(n_eval):
         prev = idx.n_encode
         t0 = time.perf_counter()
-        out = _elegir_cascada(m, f"{ctx} {i}", idx)
+        out = _choose_cascada(m, f"{ctx} {i}", idx)
         wall_c += (time.perf_counter() - t0) * 1e6  # µs per decision
         enc_c += idx.n_encode - prev
         if out[0] == "usar":
@@ -210,14 +210,14 @@ def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=200):
         idx.n_encode += 1
         t0 = time.perf_counter()
         sug = idx.sugerido(f"{ctx} {i}")
-        if _similitud_sintetica(f"{ctx} {i}", sug, idx) >= R.UMBRAL_SIMILITUD and sug == CORRECTO:
+        if _similarity_sintetica(f"{ctx} {i}", sug, idx) >= R.SIMILARITY_THRESHOLD and sug == CORRECTO:
             acc_s += 1
         wall_s += (time.perf_counter() - t0) * 1e6  # µs per decision
     enc_s = idx.n_encode  # accumulated
 
     # without retracting
     acc_r = 0
-    ut = _usos_totales(m)
+    ut = _uses_totales(m)
     mejor = max(ut, key=lambda k: ut.get(k, 0))
     acc_r = 1.0 if mejor == CORRECTO else 0.0
 

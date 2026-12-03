@@ -20,9 +20,9 @@ for p in (HERE, SCRIPTS):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import sqlite_memory as SM  # noqa: E402
-from monitor_facade import MonitorFachada  # noqa: E402
+from monitor_facade import MonitorFacade  # noqa: E402
 import hcma_recall as HR  # noqa: E402
 import memory_context as MC  # noqa: E402
 import llm_gateway as LG  # noqa: E402
@@ -31,7 +31,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -41,12 +41,12 @@ def _tmp():
 
 
 def _priv(m, key, value, usuario):
-    return m.write("u:%s:%s" % (usuario, key), value, fuente="usuario", verified=True)
+    return m.write("u:%s:%s" % (usuario, key), value, source="usuario", verified=True)
 
 
 # ── #2: facts_entidad no vuelca el namespace u: ─────────────────────────────
 def test_entidad_rechaza_namespace_u():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
     check("facts_entidad('u') vacío", m.facts_entidad("u") == [])
     check("facts_entidad('u:alice') vacío", m.facts_entidad("u:alice") == [])
@@ -56,11 +56,11 @@ def test_entidad_rechaza_namespace_u():
 
 # ── #3: tombstone con alcance + shingles hasheados + buscar sin tombstones ──
 def test_tombstone_alcance_y_buscar():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
-    m.write("publico:nota", "reunion a las 5", fuente="usuario", verified=True)
-    m.delete("u:alice:banco:pin", autor="alice", motivo="pii", categoria="pii")
-    m.delete("publico:nota", autor="alice", motivo="otro", categoria="otro")
+    m.write("publico:nota", "reunion a las 5", source="usuario", verified=True)
+    m.delete("u:alice:banco:pin", author="alice", reason="pii", category="pii")
+    m.delete("publico:nota", author="alice", reason="otro", category="otro")
     check("tombstone privado bajo u:alice:revocado:",
           m.current("u:alice:revocado:banco:pin") is not None)
     check("no hay tombstone PÚBLICO del privado",
@@ -74,9 +74,9 @@ def test_tombstone_alcance_y_buscar():
 
 # ── #4: denylist por dueño (sin oráculo ni bloqueo cross-user) ──────────────
 def test_denylist_por_dueno():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
-    m.delete("u:alice:banco:pin", autor="alice", motivo="pii", categoria="pii")
+    m.delete("u:alice:banco:pin", author="alice", reason="pii", category="pii")
     ok_bob = True
     try:
         _priv(m, "banco:pin", "1234", "bob")
@@ -93,36 +93,36 @@ def test_denylist_por_dueno():
 
 # ── #5: el agente no lee privados (leer_clave / estado) ─────────────────────
 def test_agente_no_lee_privado():
-    m = HCMAMemoriaSQLite(_tmp())
-    mf = MonitorFachada(m)
-    mf.pedir({"tipo": "escribir_hecho", "key": "banco:pin", "value": "1234",
+    m = HCMAMemorySQLite(_tmp())
+    mf = MonitorFacade(m)
+    mf.request({"tipo": "escribir_hecho", "key": "banco:pin", "value": "1234",
               "usuario": "alice", "alcance": "privado"})
     v = m.conn.execute("SELECT version FROM facts WHERE key='u:alice:banco:pin'").fetchone()[0]
-    m.promover_claim("u:alice:banco:pin", v, "alice")
-    r = mf.pedir({"tipo": "leer_clave", "key": "u:alice:banco:pin"})
+    m.promote_claim("u:alice:banco:pin", v, "alice")
+    r = mf.request({"tipo": "leer_clave", "key": "u:alice:banco:pin"})
     check("leer_clave rechaza key privada", r.get("ok") is False, r.get("detalle", "")[:50])
-    st = mf.pedir({"tipo": "estado"})["estado"]
+    st = mf.request({"tipo": "estado"})["estado"]
     check("estado no expone privados", not any(k.startswith("u:") for k in st), str(list(st)[:5]))
 
 
 # ── #6: cálculo con alcance (privado antepone u:<dueño>:) ───────────────────
 def test_escribir_calculo_alcance():
-    m = HCMAMemoriaSQLite(_tmp())
-    mf = MonitorFachada(m)
-    m.write("u:mauro:calc:x:in:a", 2, fuente="usuario", verified=True)
-    r = mf.pedir({"tipo": "escribir_calculo", "key": "calc:x:res", "value": 4.0, "unit": "",
+    m = HCMAMemorySQLite(_tmp())
+    mf = MonitorFacade(m)
+    m.write("u:mauro:calc:x:in:a", 2, source="usuario", verified=True)
+    r = mf.request({"tipo": "escribir_calculo", "key": "calc:x:res", "value": 4.0, "unit": "",
                   "usuario": "mauro", "alcance": "privado",
                   "derived_from": {"u:mauro:calc:x:in:a": 1}})
     check("escribir_calculo privado => u:mauro:calc:x:res",
           r.get("ok") is True and (r.get("key") or "") == "u:mauro:calc:x:res", str(r.get("key")))
-    r2 = mf.pedir({"tipo": "escribir_calculo", "key": "calc:y:res", "value": 1.0, "unit": "",
+    r2 = mf.request({"tipo": "escribir_calculo", "key": "calc:y:res", "value": 1.0, "unit": "",
                    "alcance": "privado", "derived_from": {"u:mauro:calc:x:in:a": 1}})
     check("escribir_calculo privado sin usuario => rechazado (fail-closed)", r2.get("ok") is False)
 
 
 # ── #7: binding de skill rechaza key privada ────────────────────────────────
 def test_skill_binding_rechaza_privado():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
     spec = {"inputs": {"pin": {"key": "u:alice:banco:pin"}},
             "formulas": [{"name": "x", "expr": "pin", "unit": ""}]}
@@ -133,19 +133,19 @@ def test_skill_binding_rechaza_privado():
 
 # ── #8: propuesta_write rechaza namespace u: ────────────────────────────────
 def test_propuesta_write_rechaza_u():
-    m = HCMAMemoriaSQLite(_tmp())
-    mf = MonitorFachada(m)
-    r = mf.pedir({"tipo": "propuesta_write", "key": "u:ana:banco:pin", "value": "1234"})
+    m = HCMAMemorySQLite(_tmp())
+    mf = MonitorFacade(m)
+    r = mf.request({"tipo": "propuesta_write", "key": "u:ana:banco:pin", "value": "1234"})
     check("propuesta_write rechaza namespace u:", r.get("ok") is False, r.get("detalle", "")[:60])
 
 
 # ── #9a: alias público ajeno no bloquea write privado ───────────────────────
 def test_alias_publico_ajeno_no_bloquea_privado():
-    m = HCMAMemoriaSQLite(_tmp())
-    mf = MonitorFachada(m)
-    m.crear_alias("perro", "ana_perro", fuente="chat:usuario", verified=False,
+    m = HCMAMemorySQLite(_tmp())
+    mf = MonitorFacade(m)
+    m.create_alias("perro", "ana_perro", source="chat:usuario", verified=False,
                   meta_extra={"usuario": "ana"})
-    r = mf.pedir({"tipo": "escribir_hecho", "key": "perro:color", "value": "negro",
+    r = mf.request({"tipo": "escribir_hecho", "key": "perro:color", "value": "negro",
                   "usuario": "mauro", "alcance": "privado"})
     check("write privado de mauro no bloqueado por alias público ajeno",
           r.get("ok") is True, r.get("detalle", "")[:70])
@@ -154,9 +154,9 @@ def test_alias_publico_ajeno_no_bloquea_privado():
 
 # ── #9b: bloque de entidad vacío (el caller lo debe saltear) ────────────────
 def test_bloque_entidad_vacio():
-    m = HCMAMemoriaSQLite(_tmp())
-    mf = MonitorFachada(m)
-    mf.pedir({"tipo": "escribir_hecho", "key": "mascota:apodo", "value": "nina",
+    m = HCMAMemorySQLite(_tmp())
+    mf = MonitorFacade(m)
+    mf.request({"tipo": "escribir_hecho", "key": "mascota:apodo", "value": "nina",
               "usuario": "ana", "alcance": "publico"})
     MC.MEMORY_DB = m.path
     res = MC.resolve_alias("de que color es nina", None, usuario="mauro")
@@ -166,9 +166,9 @@ def test_bloque_entidad_vacio():
 
 # ── #10: claim sin autor no rinde "Me dijiste" ──────────────────────────────
 def test_claim_sin_autor_neutro():
-    m = HCMAMemoriaSQLite(_tmp())
-    m.write("perra:nombre", "luna", fuente="chat:usuario", meta={"tipo": "claimed"})
-    d = HR.resolver("como se llama mi perra", m, usuario="mauro")
+    m = HCMAMemorySQLite(_tmp())
+    m.write("perra:nombre", "luna", source="chat:usuario", meta={"tipo": "claimed"})
+    d = HR.resolve("como se llama mi perra", m, usuario="mauro")
     txt = HR.render_claimed(d, usuario="mauro")
     check("claim sin autor no rinde 'Me dijiste'", "Me dijiste" not in txt, txt[:70])
     check("atribución neutra ('un usuario')", "un usuario" in txt, txt[:70])
@@ -176,9 +176,9 @@ def test_claim_sin_autor_neutro():
 
 # ── #11: write público sin usuario => autor centinela ~anon ────────────────
 def test_autor_anonimo():
-    m = HCMAMemoriaSQLite(_tmp())
-    mf = MonitorFachada(m)
-    r = mf.pedir({"tipo": "escribir_hecho", "key": "publico:nota", "value": "x",
+    m = HCMAMemorySQLite(_tmp())
+    mf = MonitorFacade(m)
+    r = mf.request({"tipo": "escribir_hecho", "key": "publico:nota", "value": "x",
                   "alcance": "publico"})
     claim = r.get("claim") or {}
     autor = (claim.get("meta") or {}).get("usuario")

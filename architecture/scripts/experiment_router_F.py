@@ -30,112 +30,112 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 
 
 NUCLEO = "integral"
 # domains that DEPEND on the core (their result = k_nucleo * factor)
-DEPENDIENTES = {"mecanica": 2.0, "electro": 3.0, "economia": 5.0}
+DEPENDENTS = {"mecanica": 2.0, "electro": 3.0, "economia": 5.0}
 # domains INDEPENDENT (their result does not depend on k_nucleo)
 INDEPENDIENTES = {"geometria": 7.0, "logica": 11.0}
 
 
-def _estado(m, dominio, k_nuevo, factores_indep):
+def _status(m, domain, k_new, factores_indep):
     """Returns the state of a domain after the correction."""
-    f = m.current("res_" + dominio)
+    f = m.current("res_" + domain)
     if f is None:
         return "invalido"
-    if dominio in DEPENDIENTES:
-        esperado = k_nuevo * DEPENDIENTES[dominio]
+    if domain in DEPENDENTS:
+        expected = k_new * DEPENDENTS[domain]
     else:
-        esperado = factores_indep[dominio]
-    return "correcto" if abs(f["value"] - esperado) < 1e-9 else "stale-use"
+        expected = factores_indep[domain]
+    return "correcto" if abs(f["value"] - expected) < 1e-9 else "stale-use"
 
 
-def construir(nucleo_ver=1.0):
+def build_experiment(nucleo_ver=1.0):
     """Builds core + dependent and independent domains, with real lineage."""
-    m = HCMAMemoriaSQLite(":memory:")
-    vn = S.registro(m, NUCLEO, "integral base", fuente="ingeniero", verified=True,
+    m = HCMAMemorySQLite(":memory:")
+    vn = S.register_skill(m, NUCLEO, "integral base", source="ingeniero", verified=True,
                     meta={"costo": 0})
-    k = m.write("k_nucleo", nucleo_ver, unit="", fuente="usuario", verified=True)
-    for d, f in DEPENDIENTES.items():
-        res = m.write("res_" + d, nucleo_ver * f, unit="", fuente="calculadora",
+    k = m.write("k_nucleo", nucleo_ver, unit="", source="usuario", verified=True)
+    for d, f in DEPENDENTS.items():
+        res = m.write("res_" + d, nucleo_ver * f, unit="", source="calculadora",
                       verified=True, derived_from={"k_nucleo": k, "skill:" + NUCLEO: vn})
-        vd = S.registro(m, d, f"dominio {d}", fuente="ingeniero", verified=True,
+        vd = S.register_skill(m, d, f"dominio {d}", source="ingeniero", verified=True,
                         meta={"costo": 0})
-        S.registrar_uso(m, d, vd, [("res_" + d, res)], exito=True)
+        S.record_usage(m, d, vd, [("res_" + d, res)], success=True)
     for d, f in INDEPENDIENTES.items():
         # independent: does NOT derive from k_nucleo. It is a BASE DATUM (not a derived calculation),
-        # hence fuente='usuario' (not 'calculadora' without lineage, which would be born unverified).
-        res = m.write("res_" + d, f, unit="", fuente="usuario", verified=True,
+        # hence source='usuario' (not 'calculadora' without lineage, which would be born unverified).
+        res = m.write("res_" + d, f, unit="", source="usuario", verified=True,
                       derived_from={})
-        vd = S.registro(m, d, f"dominio {d}", fuente="ingeniero", verified=True,
+        vd = S.register_skill(m, d, f"dominio {d}", source="ingeniero", verified=True,
                         meta={"costo": 0})
-        S.registrar_uso(m, d, vd, [("res_" + d, res)], exito=True)
+        S.record_usage(m, d, vd, [("res_" + d, res)], success=True)
     return m
 
 
-def _clasificar_post(m, k_nuevo):
+def _clasificar_post(m, k_new):
     estados = {}
-    for d in list(DEPENDIENTES) + list(INDEPENDIENTES):
-        estados[d] = _estado(m, d, k_nuevo, INDEPENDIENTES)
+    for d in list(DEPENDENTS) + list(INDEPENDIENTES):
+        estados[d] = _status(m, d, k_new, INDEPENDIENTES)
     return estados
 
 
-def cond_linaje():
+def cond_lineage():
     """4) pure lineage: correcting k_nucleo → collapse marks stale ALL dependents.
     The independent ones remain intact. NO one is re-verified (no re-test)."""
-    m = construir(1.0)
-    m.write("k_nucleo", 2.0, unit="", fuente="usuario", verified=True)
+    m = build_experiment(1.0)
+    m.write("k_nucleo", 2.0, unit="", source="usuario", verified=True)
     estados = _clasificar_post(m, 2.0)
     n = len(estados)
     stale_use = sum(1 for e in estados.values() if e == "stale-use") / n
-    invalidos = sum(1 for e in estados.values() if e == "invalido") / n
+    invalid_items = sum(1 for e in estados.values() if e == "invalido") / n
     # false invalidation = independent ones that ended up 'invalido' (they should not)
-    falsa_inv = sum(1 for d in INDEPENDIENTES if estados[d] == "invalido") / len(INDEPENDIENTES)
+    false_invalidation = sum(1 for d in INDEPENDIENTES if estados[d] == "invalido") / len(INDEPENDIENTES)
     coste = 0  # nothing re-verified yet
     m.close()
-    return stale_use, invalidos, falsa_inv, coste
+    return stale_use, invalid_items, false_invalidation, coste
 
 
-def cond_linaje_ci():
+def cond_lineage_ci():
     """5) lineage + CI: after the collapse, re-tests and re-certifies the dependents.
     The independent ones are not touched (they are preserved)."""
-    m = construir(1.0)
-    m.write("k_nucleo", 2.0, unit="", fuente="usuario", verified=True)
+    m = build_experiment(1.0)
+    m.write("k_nucleo", 2.0, unit="", source="usuario", verified=True)
     coste = 0
     # re-verify only the dependents (which are the ones that ended up stale)
-    for d, f in DEPENDIENTES.items():
-        m.write("res_" + d, 2.0 * f, unit="", fuente="calculadora", verified=True,
+    for d, f in DEPENDENTS.items():
+        m.write("res_" + d, 2.0 * f, unit="", source="calculadora", verified=True,
                 derived_from={"k_nucleo": m.current("k_nucleo")["version"],
                               "skill:" + NUCLEO: m.current("skill:" + NUCLEO)["version"]})
         coste += 1
     estados = _clasificar_post(m, 2.0)
     n = len(estados)
     stale_use = sum(1 for e in estados.values() if e == "stale-use") / n
-    invalidos = sum(1 for e in estados.values() if e == "invalido") / n
-    falsa_inv = sum(1 for d in INDEPENDIENTES if estados[d] == "invalido") / len(INDEPENDIENTES)
+    invalid_items = sum(1 for e in estados.values() if e == "invalido") / n
+    false_invalidation = sum(1 for d in INDEPENDIENTES if estados[d] == "invalido") / len(INDEPENDIENTES)
     m.close()
-    return stale_use, invalidos, falsa_inv, coste
+    return stale_use, invalid_items, false_invalidation, coste
 
 
 def main():
     print("=== Experimento F v3 (diversidad de dependencias, HCMA real) ===\n")
-    print(f"Dominios dependientes del núcleo: {list(DEPENDIENTES)}")
+    print(f"Dominios dependientes del núcleo: {list(DEPENDENTS)}")
     print(f"Dominios independientes:          {list(INDEPENDIENTES)}\n")
 
     # measurable conditions
-    s4, inv4, f4, c4 = cond_linaje()
-    s5, inv5, f5, c5 = cond_linaje_ci()
+    s4, inv4, f4, c4 = cond_lineage()
+    s5, inv5, f5, c5 = cond_lineage_ci()
 
     # simulated conditions (without versioning)
     # flat (1): nothing is invalidated → the DEPENDENTS end up stale-use (old), cost 0
-    s1 = len(DEPENDIENTES) / (len(DEPENDIENTES) + len(INDEPENDIENTES))
+    s1 = len(DEPENDENTS) / (len(DEPENDENTS) + len(INDEPENDIENTES))
     inv1, f1, c1 = 0.0, 0.0, 0.0
     # re-verify everything (3): re-tests EVERYTHING (dependents + independents) → stale 0, high cost
     s3, inv3, f3 = 0.0, 0.0, 0.0
-    c3 = len(DEPENDIENTES) + len(INDEPENDIENTES)
+    c3 = len(DEPENDENTS) + len(INDEPENDIENTES)
 
     print(f"{'condición':<30} {'stale-use':>10} {'invalidos':>10} {'falsa-inv':>10} {'coste':>7}")
     print(f"{'plano (no versiona)':<30} {s1:>10.2f} {inv1:>10.2f} {f1:>10.2f} {c1:>7.1f}")

@@ -12,14 +12,14 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import mcp_catalog as MC  # noqa: E402
 
 FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -28,7 +28,7 @@ SCHEMA = {"type": "object", "properties": {"q": {"type": "string"}}}
 
 
 def nuevo():
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     MC.descubrir_server(m, "proveedor-docs", session_id="op")
     MC.pinear_server(m, "proveedor-docs", "humano")
     MC.registrar_tool(m, "proveedor-docs", "search_docs", SCHEMA, descripcion="busca docs", session_id="op")
@@ -36,7 +36,7 @@ def nuevo():
 
 
 def test_server_lifecycle():
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     MC.descubrir_server(m, "s1", session_id="op")
     check("server descubierto no pineado", not MC.esta_pineado_server(m, "s1"))
     check("server revocado no pineado (fail-closed)", not MC.esta_pineado_server(m, "no-existe"))
@@ -85,7 +85,7 @@ def test_snapshot_solo_pineado():
 
 
 def test_validaciones():
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     for bad_sid in ["Proveedor", "proveedor:443", "proveedor@x", ""]:
         try:
             MC.descubrir_server(m, bad_sid, session_id="op")

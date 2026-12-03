@@ -5,7 +5,7 @@
 
 Decide UNA VEZ (no instancia por instancia) si una lista de denominaciones es "canónica":
 el greedy (tomar siempre la mayor denominación <= resto) produce el mínimo número de piezas
-para todo monto. Es una propiedad de LA LISTA, independiente de cualquier heurística concreta.
+para todo amount. Es una propiedad de LA LISTA, independiente de cualquier heurística concreta.
 
 Esto NO audita `cuantizar`: `cuantizar` usa greedy + pieza de ajuste + tope de piezas, que NO
 es greedy puro de mínimo de piezas. La canonicalidad de la lista no es condición necesaria ni
@@ -56,7 +56,7 @@ Requisitos del modelo coin-change:
     una unidad entera, ej. nF).
 
 La lista a auditar se importa de selector_componentes (la MISMA fuente que usa cuantizar);
-`main()` pasa `fuente=FUENTE` explícitamente; el default de `verdict()` es 'argumento'.
+`main()` pasa `source=FUENTE` explícitamente; el default de `verdict()` es 'argumento'.
 """
 import sys
 from fractions import Fraction
@@ -65,10 +65,10 @@ from math import gcd
 
 try:
     from component_selector import SERIE_MOTOR_RUN_UF
-    FUENTE = 'selector_componentes'
+    SOURCE = 'selector_componentes'
 except Exception:
     SERIE_MOTOR_RUN_UF = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 100]
-    FUENTE = 'fallback'
+    SOURCE = 'fallback'
 
 SCAN_MULT = 2          # factor relativo de la red de contención: hi_scan >= 2 · c_m²
 TABLE_CAP = 1_000_000  # tope de la tabla DP (degradación elegante, no MemoryError)
@@ -92,9 +92,9 @@ def _to_int(v):
     return f.numerator
 
 
-def escalar_a_unitario(valores):
+def escalar_a_unitario(values):
     """Deduplica, convierte a entero positivo, escala por gcd y EXIGE valor unitario (c_1 = 1)."""
-    vals = sorted({_to_int(v) for v in valores})
+    vals = sorted({_to_int(v) for v in values})
     if not vals:
         raise ValueError("lista vacía")
     g = reduce(gcd, vals)
@@ -106,17 +106,17 @@ def escalar_a_unitario(valores):
     return coins, g
 
 
-def greedy_count(monto, coins):
+def greedy_count(amount, coins):
     """Número de piezas del greedy, O(len(coins)) por llamada (divmod, no resta de a una)."""
     n = 0
     for c in reversed(coins):
-        q, monto = divmod(monto, c)
+        q, amount = divmod(amount, c)
         n += q
-    return n if monto == 0 else INALCANZABLE
+    return n if amount == 0 else INALCANZABLE
 
 
 def dp_table(limit, coins):
-    """Tabla DP de mínimo de piezas para TODO monto en [0, limit]. None = inalcanzable."""
+    """Tabla DP de mínimo de piezas para TODO amount en [0, limit]. None = inalcanzable."""
     dp = [INALCANZABLE] * (limit + 1)
     dp[0] = 0
     for w in range(1, limit + 1):
@@ -131,7 +131,7 @@ def dp_table(limit, coins):
 
 
 def _min_ce(dp, coins, lo, hi):
-    """Menor monto en [lo, hi] donde greedy usa MÁS piezas que el óptimo, reusando una tabla `dp`.
+    """Menor amount en [lo, hi] donde greedy usa MÁS piezas que el óptimo, reusando una tabla `dp`.
     Los montos inalcanzables (dp is None) son FACTIBILIDAD, no optimalidad: se saltean."""
     for w in range(lo, hi + 1):
         if dp[w] is None:
@@ -158,14 +158,14 @@ def _cota_chang_gill(coins):
     return Fraction(c_m * (c_m * c_m1 + c_m - 3 * c_m1), c_m1)
 
 
-def verdict(valores, fuente='argumento', scan_hi=None):
+def verdict(values, source='argumento', scan_hi=None):
     """Veredicto de canonicalidad. `fuente` declara de dónde salió la lista (default pesimista).
     `scan_hi` es un PISO para la red de contención (nunca menor que la cota): si es None, se
     usa max(hi_cota+1, 2·c_m²)."""
-    coins, g = escalar_a_unitario(valores)
+    coins, g = escalar_a_unitario(values)
     base = {
-        'fuente': fuente,
-        'valores_normalizados': sorted({_to_int(v) for v in valores}),
+        'fuente': source,
+        'valores_normalizados': sorted({_to_int(v) for v in values}),
         'gcd': g,
         'valores_escalados': coins,
     }
@@ -265,7 +265,7 @@ def selftest():
     assert vdup['canonico'] is False and vdup['valores_normalizados'] == [1, 3, 4], vdup
     # procedencia: default pesimista; explícita respetada.
     assert verdict([3, 4, 1])['fuente'] == 'argumento'
-    assert verdict([3, 4, 1], fuente='selector_componentes')['fuente'] == 'selector_componentes'
+    assert verdict([3, 4, 1], source='selector_componentes')['fuente'] == 'selector_componentes'
     # tope de tabla: [1,2,10**9] => cota enorme => no certificable, no crash.
     vbig = verdict([1, 2, 10**9])
     assert vbig['canonico'] is None and 'no certificable' in (vbig['nota'] or ''), vbig
@@ -273,7 +273,7 @@ def selftest():
     vskip = verdict([1, 2, 1000])
     assert vskip['canonico'] is True and vskip['scan'] is None and 'omitida' in (vskip['nota'] or ''), vskip
     # scan_hi como piso: si es menor que la cota, se pisa a hi_cota+1 (no IndexError).
-    vscan = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE, scan_hi=10)
+    vscan = verdict(SERIE_MOTOR_RUN_UF, source=SOURCE, scan_hi=10)
     assert vscan['canonico'] is True and vscan['scan'] is not None and vscan['scan']['limite'] >= 36, vscan
     # scan_hi no entero: rechazado (no TypeError).
     try:
@@ -282,7 +282,7 @@ def selftest():
     except ValueError:
         pass
     # red de contención: la lista real no dispara discrepancia (con escaneo relativo por defecto).
-    vr = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE)
+    vr = verdict(SERIE_MOTOR_RUN_UF, source=SOURCE)
     assert vr['canonico'] is True and vr['scan']['canonico'] is True and vr['discrepancia'] is False, vr
     assert vr['cota_chang_gill'] == 365, vr
     return True
@@ -293,7 +293,7 @@ def main():
     print("selftest (cota+scan+unitario+m=1/2+floats+no-positivos+duplicados+procedencia+tope+omitida+scan_hi): "
           "OK" if ok else "selftest: FAIL")
 
-    r = verdict(SERIE_MOTOR_RUN_UF, fuente=FUENTE)
+    r = verdict(SERIE_MOTOR_RUN_UF, source=SOURCE)
     print("\n=== Veredicto de canonicalidad — lista de valores (µF) ===")
     print(f"fuente: {r['fuente']}")
     print(f"valores normalizados: {r['valores_normalizados']}")

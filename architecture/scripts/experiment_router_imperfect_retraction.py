@@ -37,15 +37,15 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 
 
 SKILL_VIEJO = "skill_viejo"
-SKILL_VIGENTE = "skill_vigente"
+SKILL_CURRENT = "skill_vigente"
 
 
-def _usos_no_stale(m):
+def _uses_no_stale(m):
     out = {}
     for r in m.conn.execute("SELECT key, value FROM facts WHERE key LIKE ? AND stale=0",
                             ("skill_uso:%",)).fetchall():
@@ -59,11 +59,11 @@ def _usos_no_stale(m):
 
 def simular(n_a, n_b, n_c, rho):
     """First-order model: accuracy of the router 'chooses the one with more non-stale uses'."""
-    usos_viejo = (1 - rho) * n_a + n_b
-    usos_vigente = n_c
-    if usos_vigente > usos_viejo:
+    usages_old = (1 - rho) * n_a + n_b
+    usages_current = n_c
+    if usages_current > usages_old:
         return 1.0
-    if abs(usos_vigente - usos_viejo) < 1e-9:
+    if abs(usages_current - usages_old) < 1e-9:
         return 0.5  # tie → chance
     return 0.0
 
@@ -93,35 +93,35 @@ def main():
     print(f"\n[salvado {out}]")
 
 
-def _verificar_con_memoria_real():
+def _verify_with_memory_real():
     """Sanity-check: the analytical breakpoint coincides with the real behavior of
     HCMA when we retract ALL (ρ=1) vs NOTHING (ρ=0)."""
-    m = HCMAMemoriaSQLite(":memory:")
-    vv = S.registro(m, SKILL_VIEJO, "norma antigua", fuente="ingeniero", verified=True,
+    m = HCMAMemorySQLite(":memory:")
+    vv = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero", verified=True,
                     meta={"costo": 0})
-    vg = S.registro(m, SKILL_VIGENTE, "norma vigente", fuente="ingeniero", verified=True,
+    vg = S.register_skill(m, SKILL_CURRENT, "norma vigente", source="ingeniero", verified=True,
                     meta={"costo": 0})
-    in_A = m.write("input_A", 1, unit="u", fuente="usuario", verified=True)
-    in_B = m.write("input_B", 1, unit="u", fuente="usuario", verified=True)
-    in_C = m.write("input_C", 1, unit="u", fuente="usuario", verified=True)
-    res_A = m.write("res_A", 1, unit="u", fuente="calculadora", verified=True,
+    in_A = m.write("input_A", 1, unit="u", source="usuario", verified=True)
+    in_B = m.write("input_B", 1, unit="u", source="usuario", verified=True)
+    in_C = m.write("input_C", 1, unit="u", source="usuario", verified=True)
+    res_A = m.write("res_A", 1, unit="u", source="calculadora", verified=True,
                     derived_from={"input_A": in_A})
-    res_B = m.write("res_B", 1, unit="u", fuente="calculadora", verified=True,
+    res_B = m.write("res_B", 1, unit="u", source="calculadora", verified=True,
                     derived_from={"input_B": in_B})
-    res_C = m.write("res_C", 1, unit="u", fuente="calculadora", verified=True,
+    res_C = m.write("res_C", 1, unit="u", source="calculadora", verified=True,
                     derived_from={"input_C": in_C})
 
     for _ in range(18):
-        S.registrar_uso(m, SKILL_VIEJO, vv, [("res_A", res_A)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, vv, [("res_A", res_A)], success=True)
     for _ in range(2):
-        S.registrar_uso(m, SKILL_VIEJO, vv, [("res_B", res_B)], exito=True)
+        S.record_usage(m, SKILL_VIEJO, vv, [("res_B", res_B)], success=True)
     for _ in range(10):
-        S.registrar_uso(m, SKILL_VIGENTE, vg, [("res_C", res_C)], exito=True)
+        S.record_usage(m, SKILL_CURRENT, vg, [("res_C", res_C)], success=True)
 
-    pre = _usos_no_stale(m)
+    pre = _uses_no_stale(m)
     # drift (ρ=1 in the real memory, because the collapse retracts everything from res_A)
-    m.write("input_A", 2, unit="u", fuente="usuario", verified=True)
-    post = _usos_no_stale(m)
+    m.write("input_A", 2, unit="u", source="usuario", verified=True)
+    post = _uses_no_stale(m)
     print(f"\n[memoria real] pre-drift : {pre}")
     print(f"[memoria real] post-drift (ρ=1): {post}")
     m.close()
@@ -129,4 +129,4 @@ def _verificar_con_memoria_real():
 
 if __name__ == "__main__":
     main()
-    _verificar_con_memoria_real()
+    _verify_with_memory_real()

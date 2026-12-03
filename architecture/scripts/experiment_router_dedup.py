@@ -28,41 +28,41 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S      # noqa: E402
 import router_skills as R  # noqa: E402
 from experiment_router import _TFIDFIndex  # noqa: E402
 
 
 def main():
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     # skill 'area' (rich description, the id does not share tokens with the new context)
-    S.registro(m, "area", "calcular area superficie suelo habitacion piso",
-               fuente="ingeniero", verified=True, meta={"costo": 0})
+    S.register_skill(m, "area", "calcular area superficie suelo habitacion piso",
+               source="ingeniero", verified=True, meta={"costo": 0})
 
     # similarity index over each skill's DESCRIPTION (not the id)
-    indice = _TFIDFIndex({"area": "calcular area superficie suelo habitacion piso"})
+    index = _TFIDFIndex({"area": "calcular area superficie suelo habitacion piso"})
 
     print("=== Deduplicación ===\n")
 
     # Case 1: new context with partial LEXICAL OVERLAP with the 'area' description
     # (does not share tokens with the ID 'area', but does with its DESCRIPTION) → should reuse.
     c1 = "calcular la superficie del suelo de la habitacion"
-    out1 = R.elegir_skill(m, c1, indice=indice)
+    out1 = R.select_skill(m, c1, index=index)
     print(f"contexto: '{c1}'")
     print(f"  → {out1}")
     print(f"  (esperado: ('usar', 'area', 'dedup') — reutiliza por léxico de la descripción, NO crea)\n")
 
     # Case 2: genuinely new context without an equivalent
     c2 = "calcular el torque de apriete de un tornillo"
-    out2 = R.elegir_skill(m, c2, indice=indice)
+    out2 = R.select_skill(m, c2, index=index)
     print(f"contexto: '{c2}'")
     print(f"  → {out2}")
     print(f"  (esperado: ('crear', ...) — no hay equivalente, debe crear)\n")
 
     # Case 3: same context as the id (direct token match)
     c3 = "calcular area de una habitacion"
-    out3 = R.elegir_skill(m, c3, indice=indice)
+    out3 = R.select_skill(m, c3, index=index)
     print(f"contexto: '{c3}'")
     print(f"  → {out3}")
     print(f"  (esperado: ('usar', 'area', ...) — match directo)\n")

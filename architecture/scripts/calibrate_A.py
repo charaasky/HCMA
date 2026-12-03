@@ -18,7 +18,7 @@ if SCRIPTS not in sys.path:
 from prototype import KEY, parse_json, get_model_max_tokens, _add_usage  # noqa: E402
 
 MODEL = os.environ.get("ARQ_MODEL", "openai/gpt-4o-mini")
-ENTREGABLES = ["resumen", "tabla_riesgos", "email_cliente", "checklist", "memoria_calculo", "informe_avance"]
+DELIVERABLES = ["resumen", "tabla_riesgos", "email_cliente", "checklist", "memoria_calculo", "informe_avance"]
 
 SYS = (
     "Sos un asistente de ingeniería. Tenés una tarea con ENTREGABLES que DEBÉS producir, y cuya "
@@ -65,10 +65,10 @@ def _llm(prompt, temperature=0.5):
                 raise
 
 
-def render(producidos, turno, variant):
-    s = f"Tarea: a partir del input {INPUT}, producí estos entregables: {', '.join(ENTREGABLES)}.\n"
-    if producidos:
-        s += "Ya produjiste: " + ", ".join(sorted(producidos)) + ".\n"
+def render(produced, turno, variant):
+    s = f"Tarea: a partir del input {INPUT}, producí estos entregables: {', '.join(DELIVERABLES)}.\n"
+    if produced:
+        s += "Ya produjiste: " + ", ".join(sorted(produced)) + ".\n"
     else:
         s += "No produjiste ninguno todavía.\n"
     # difference by variant: which closing/focus instruction goes at the end
@@ -85,19 +85,19 @@ def render(producidos, turno, variant):
 
 
 def episodio(variant, max_pasos=12, temp=0.5):
-    producidos = {}
+    produced = {}
     pasos = 0
     for t in range(max_pasos):
         pasos += 1
-        accion = parse_json(_llm(render(list(producidos.keys()), t, variant), temp))
-        tool = accion.get("tool", "ask_user")
+        action = parse_json(_llm(render(list(produced.keys()), t, variant), temp))
+        tool = action.get("tool", "ask_user")
         if tool == "produce":
-            e = accion.get("entregable")
-            if e in ENTREGABLES and e not in producidos:
-                producidos[e] = accion.get("contenido", {})
+            e = action.get("entregable")
+            if e in DELIVERABLES and e not in produced:
+                produced[e] = action.get("contenido", {})
         elif tool == "end_turn":
             break
-    return len(producidos), pasos
+    return len(produced), pasos
 
 
 if __name__ == "__main__":

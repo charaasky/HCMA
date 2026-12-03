@@ -21,14 +21,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import hcma_recall as HR  # noqa: E402
 
 FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -102,13 +102,13 @@ def _ent_surface_text(e):
 
 
 def _make_store():
-    m = HCMAMemoriaSQLite(os.path.join(__import__("tempfile").mkdtemp(), "h.db"))
+    m = HCMAMemorySQLite(os.path.join(__import__("tempfile").mkdtemp(), "h.db"))
     for e, d in ENTIDADES.items():
-        m.write(f"{e}:color", e.split("_")[1], fuente="usuario", verified=True)
-        m.write(f"{e}:raza", "x", fuente="usuario", verified=True)
+        m.write(f"{e}:color", e.split("_")[1], source="usuario", verified=True)
+        m.write(f"{e}:raza", "x", source="usuario", verified=True)
         for s in d["surfaces"]:
             if s != e:
-                m.crear_alias(s, e, fuente="usuario", verified=True)
+                m.create_alias(s, e, source="usuario", verified=True)
     return m
 
 
@@ -121,7 +121,7 @@ def _ent_of(m, key):
 
 
 def _rank_gate(m, q):
-    d = HR.resolver(q, m, top_k=5, usuario=None)
+    d = HR.resolve(q, m, top_k=5, usuario=None)
     ents = []
     for f in (d.get("hechos") or []):
         e = _ent_of(m, f["key"])

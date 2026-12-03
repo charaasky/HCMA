@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """skill_lib — skills subsystem ON TOP of HCMA (not in parallel).
 
-Reuses the primitives of `HCMAMemoriaSQLite` (write/current/get_version/keys) and does NOT reimplement
+Reuses the primitives of `HCMAMemorySQLite` (write/current/get_version/keys) and does NOT reimplement
 verification. Implements the model validated by Fable (POSTMORTEM_skills.md §7quinquies):
 
   skill:<id>:spec              verified (ingeniero/usuario) — contract + tests_dorados
@@ -32,32 +32,32 @@ import threading
 # ─────────────────────────────────────────────────────────────────────────────
 # pure helpers
 # ─────────────────────────────────────────────────────────────────────────────
-def canon_codigo(codigo: str) -> str:
+def canon_code(code: str) -> str:
     """Normalizes the text before hashing: \r\n→\n, per-line strip, final strip.
     Hash over TEXT (not AST) so as not to couple identity to the Python version."""
-    return "\n".join(line.rstrip() for line in codigo.replace("\r\n", "\n").split("\n")).strip()
+    return "\n".join(line.rstrip() for line in code.replace("\r\n", "\n").split("\n")).strip()
 
 
 def sha256_hex(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
-def impl_hash(codigo: str) -> str:
-    return sha256_hex(canon_codigo(codigo))
+def impl_hash(code: str) -> str:
+    return sha256_hex(canon_code(code))
 
 
 def spec_hash(spec: dict) -> str:
     return sha256_hex(_json.dumps(spec, sort_keys=True, ensure_ascii=False))
 
 
-def _sanear(v):
+def _sanitize(v):
     """Converts non-finites to a marker dict so `_enc` (allow_nan=False) does not explode."""
     if isinstance(v, float) and not math.isfinite(v):
         return {"no_finito": "nan" if math.isnan(v) else ("inf" if v > 0 else "-inf")}
     if isinstance(v, dict):
-        return {k: _sanear(x) for k, x in v.items()}
+        return {k: _sanitize(x) for k, x in v.items()}
     if isinstance(v, (list, tuple)):
-        return [_sanear(x) for x in v]
+        return [_sanitize(x) for x in v]
     return v
 
 
@@ -77,36 +77,36 @@ _PELIGROSOS = {"open", "exec", "eval", "compile", "globals", "locals", "vars", "
 
 
 def _validar_ast(codigo: str):
-    """Allowlist AST (hallazgo 12): cierra el escape del `exec` aislado.
+    """AST allowlist (finding 12): closes the escape from the isolated `exec`.
 
-    El exec con builtins recortados NO es sandbox: se escapa con atributos arbitrarios
-    (`().__class__.__mro__...`) o con el frame de un generador (`(... for ...).gi_frame.f_back`).
-    Acá rechazamos de raíz los vectores: atributos (salvo math./cmath.), nombres con `_`,
-    lambdas/generators/comprehensions, imports, clases, yield/await y nombres peligrosos.
+    The exec with trimmed builtins is NOT a sandbox: it escapes via arbitrary attributes
+    (`().__class__.__mro__...`) or via a generator's frame (`(... for ...).gi_frame.f_back`).
+    Here we reject the vectors at the root: attributes (except math./cmath.), names with `_`,
+    lambdas/generators/comprehensions, imports, classes, yield/await and dangerous names.
     """
     try:
         tree = ast.parse(codigo)
     except SyntaxError as e:
-        raise ValueError(f"impl no parsea: {e!r}") from e
+        raise ValueError(f"impl does not parse: {e!r}") from e
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute):
             base = node.value
             if not (isinstance(base, ast.Name) and base.id in ("math", "cmath")):
-                raise ValueError("Attribute no permitido (solo math./cmath.)")
+                raise ValueError("Attribute not allowed (only math./cmath.)")
         elif isinstance(node, ast.Name):
             if node.id.startswith("_"):
-                raise ValueError(f"nombre con '_' no permitido: {node.id}")
+                raise ValueError(f"name with '_' not allowed: {node.id}")
             if node.id in _PELIGROSOS:
-                raise ValueError(f"nombre no permitido: {node.id}")
+                raise ValueError(f"name not allowed: {node.id}")
         elif isinstance(node, (ast.Lambda, ast.GeneratorExp, ast.ListComp, ast.SetComp,
                                ast.DictComp)):
-            raise ValueError("lambda/generator/comprehension no permitidos (escape de frame)")
+            raise ValueError("lambda/generator/comprehension not allowed (frame escape)")
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            raise ValueError("import no permitido (el sandbox ya da math/cmath)")
+            raise ValueError("import not allowed (the sandbox already provides math/cmath)")
         elif isinstance(node, (ast.ClassDef, ast.Global, ast.Nonlocal)):
-            raise ValueError("class/global/nonlocal no permitidos")
+            raise ValueError("class/global/nonlocal not allowed")
         elif isinstance(node, (ast.Yield, ast.YieldFrom, ast.Await, ast.AsyncFunctionDef)):
-            raise ValueError("yield/await no permitidos")
+            raise ValueError("yield/await not allowed")
     return True
 
 
@@ -121,14 +121,14 @@ _SKILL_TIMEOUT_SEG = _skill_timeout_seg()
 
 
 def _ejecutar_fn(fn, inputs):
-    """Ejecuta fn(inputs) con TIMEOUT de wall-clock (hallazgo 13): un `while True` no cuelga el
-    proceso. signal.alarm solo funciona en el hilo principal; fuera de él se ejecuta sin timeout
-    (el límite de MEMORIA/CPU real exige subproceso, follow-up)."""
+    """Runs fn(inputs) with wall-clock TIMEOUT (finding 13): a `while True` does not hang the
+    process. signal.alarm only works on the main thread; outside it it runs without timeout
+    (the real MEMORY/CPU limit requires a subprocess, follow-up)."""
     if threading.current_thread() is not threading.main_thread():
         return fn(inputs)
 
     def handler(signum, frame):
-        raise TimeoutError(f"skill excedió {_SKILL_TIMEOUT_SEG:g}s")
+        raise TimeoutError(f"skill exceeded {_SKILL_TIMEOUT_SEG:g}s")
 
     prev = signal.signal(signal.SIGALRM, handler)
     signal.alarm(max(1, int(_SKILL_TIMEOUT_SEG)))
@@ -139,13 +139,13 @@ def _ejecutar_fn(fn, inputs):
         signal.signal(signal.SIGALRM, prev)
 
 
-def _compilar(codigo: str, entrypoint: str):
-    """Compiles `codigo` in an isolated namespace and returns the `entrypoint` callable.
+def _compile_impl(code: str, entrypoint: str):
+    """Compiles `code` in an isolated namespace and returns the `entrypoint` callable.
 
     I15 (purity): the impl does NOT have access to HCMA, fs, network, time, nor free import.
-    Only `math`/`cmath` (pure modules) and minimal builtins. `_validar_ast` (hallazgo 12) cierra
-    el escape por atributos/frames antes del exec."""
-    _validar_ast(codigo)
+    Only `math`/`cmath` (pure modules) and minimal builtins. `_validar_ast` (finding 12) closes
+    the escape via attributes/frames before the exec."""
+    _validar_ast(code)
     ns = {"__builtins__": dict(_SAFE_BUILTINS), "math": math}
     try:
         import cmath
@@ -153,44 +153,44 @@ def _compilar(codigo: str, entrypoint: str):
     except Exception:
         pass
     try:
-        exec(compile(codigo, "<skill>", "exec"), ns)
+        exec(compile(code, "<skill>", "exec"), ns)
     except Exception as e:
-        raise ValueError(f"impl no compila: {e!r}") from e
+        raise ValueError(f"implementation does not compile: {e!r}") from e
     fn = ns.get(entrypoint)
     if fn is None:
-        raise ValueError(f"entrypoint '{entrypoint}' ausente en la impl")
+        raise ValueError(f"entrypoint '{entrypoint}' missing from implementation")
     if not callable(fn):
-        raise ValueError(f"entrypoint '{entrypoint}' no es callable")
+        raise ValueError(f"entrypoint '{entrypoint}' is not callable")
     return fn
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # spec validation (minimum schema, rejects without golden tests — Fable P2)
 # ─────────────────────────────────────────────────────────────────────────────
-def _validar_spec(spec: dict):
+def _validate_spec(spec: dict):
     if not isinstance(spec, dict):
-        raise ValueError("spec debe ser un dict")
+        raise ValueError("specification must be a dictionary")
     if not isinstance(spec.get("nombre"), str) or not spec["nombre"]:
-        raise ValueError("spec.nombre ausente")
+        raise ValueError("spec.nombre is missing")
     if not isinstance(spec.get("tests_dorados"), list) or not spec["tests_dorados"]:
-        raise ValueError("spec sin tests_dorados (un ok vacío pasaría _linaje_ok trivial)")
+        raise ValueError("specification has no tests_dorados (an empty ok would trivially pass lineage validation)")
     ids = []
     for t in spec["tests_dorados"]:
         if not isinstance(t, dict) or not isinstance(t.get("id"), str) or not t["id"]:
-            raise ValueError("cada test dorado necesita 'id' string único")
+            raise ValueError("each golden test requires a unique string 'id'")
         ids.append(t["id"])
     if len(ids) != len(set(ids)):
-        raise ValueError("ids de tests dorados repetidos")
+        raise ValueError("duplicate golden-test IDs")
     # outputs with comparison tolerance (does not live in the evaluar code)
     for o in spec.get("outputs", []):
         if not isinstance(o.get("nombre"), str) or not o["nombre"]:
-            raise ValueError("output sin nombre")
+            raise ValueError("output missing nombre")
         tol = o.get("tolerancia")
         if tol is None:
-            raise ValueError(f"output '{o['nombre']}' sin tolerancia")
+            raise ValueError(f"output '{o['nombre']}' missing tolerance")
 
 
-def _tolerancia_por_output(spec: dict):
+def _tolerance_by_output(spec: dict):
     """Map output.nombre -> (tipo, valor). Default: abs 1e-6 if not declared."""
     out = {}
     for o in spec.get("outputs", []):
@@ -199,90 +199,90 @@ def _tolerancia_por_output(spec: dict):
     return out
 
 
-def _comparar(obtenido, esperado, tolerancias):
+def _compare(obtained, expected, tolerances):
     """Compares obtained vs expected per output, with the spec's tolerance. Returns (pass, detail)."""
-    if not isinstance(esperado, dict):
-        return False, f"esperado no es dict: {esperado!r}"
-    detalle = []
+    if not isinstance(expected, dict):
+        return False, f"expected value is not a dictionary: {expected!r}"
+    detail = []
     ok = True
-    for k, v in esperado.items():
-        if k not in obtenido:
+    for k, v in expected.items():
+        if k not in obtained:
             ok = False
-            detalle.append(f"{k}: ausente (esperado {v})")
+            detail.append(f"{k}: missing (expected {v})")
             continue
-        got = obtenido[k]
-        t_tipo, t_val = tolerancias.get(k, ("abs", 1e-6))
+        got = obtained[k]
+        t_type, t_val = tolerances.get(k, ("abs", 1e-6))
         if isinstance(v, (int, float)) and isinstance(got, (int, float)) and not isinstance(got, bool):
             if math.isnan(got) or math.isinf(got):
                 ok = False
-                detalle.append(f"{k}: no-finito {got}")
-            elif t_tipo == "rel":
+                detail.append(f"{k}: non-finite {got}")
+            elif t_type == "rel":
                 if abs(got - v) > t_val * max(abs(v), 1e-12):
                     ok = False
-                    detalle.append(f"{k}: {got} vs {v} (rel {t_val})")
+                    detail.append(f"{k}: {got} vs {v} (rel {t_val})")
             else:
                 if abs(got - v) > t_val:
                     ok = False
-                    detalle.append(f"{k}: {got} vs {v} (abs {t_val})")
+                    detail.append(f"{k}: {got} vs {v} (abs {t_val})")
         elif got != v:
             ok = False
-            detalle.append(f"{k}: {got!r} vs {v!r}")
-    return ok, "; ".join(detalle)
+            detail.append(f"{k}: {got!r} vs {v!r}")
+    return ok, "; ".join(detail)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # public API (6 functions from the postmortem + evaluar with I7/I8)
 # ─────────────────────────────────────────────────────────────────────────────
-def registrar_spec(m, id, spec, fuente="ingeniero"):
+def register_spec(m, id, spec, source="ingeniero"):
     """write spec verified (human authority). Validates schema and rejects without golden tests."""
-    if fuente not in ("ingeniero", "usuario"):
-        raise ValueError("spec solo de fuente humana (ingeniero/usuario)")
-    _validar_spec(spec)
-    return m.write(f"skill:{id}:spec", spec, unit="", fuente=fuente, verified=True)
+    if source not in ("ingeniero", "usuario"):
+        raise ValueError("specification requires a human source (ingeniero/usuario)")
+    _validate_spec(spec)
+    return m.write(f"skill:{id}:spec", spec, unit="", source=source, verified=True)
 
 
-def proponer_impl(m, id, codigo, fuente="base", entrypoint="calcular", formulas=None):
+def propose_impl(m, id, code, source="base", entrypoint="calcular", formulas=None):
     """write impl ALWAYS unverified. Compiles early to fail on SyntaxError/entrypoint.
     Returns (version, impl_hash). Idempotent by content hash (I3)."""
     spec = m.current(f"skill:{id}:spec")
     if spec is None:
-        raise ValueError(f"no hay spec para '{id}'; registrar_spec primero")
-    h = impl_hash(codigo)
+        raise ValueError(f"no specification for '{id}'; call register_spec first")
+    h = impl_hash(code)
     # idempotency by (id, hash(codigo)): if the last impl has the same hash, do not rewrite
     value = {
         "lenguaje": "python",
         "entrypoint": entrypoint,
-        "codigo": codigo,
+        "codigo": code,
         "formulas": formulas or {},
         "impl_hash": h,
         "spec_version_objetivo": spec["version"],
     }
     # compile to fail early (before persisting)
-    _compilar(codigo, entrypoint)
+    _compile_impl(code, entrypoint)
     # if a current impl with the same value already exists, return its version (no-op)
     existing = _latest_impl(m, id)
     if existing is not None and existing.get("metadata", {}).get("impl_hash") == h:
         return existing["version"], h
-    v = m.write(f"skill:{id}:impl", value, unit="", fuente=fuente, verified=False)
+    v = m.write(f"skill:{id}:impl", value, unit="", source=source, verified=False)
     return v, h
 
 
-def evaluar(m, id, impl_version):
+def evaluate(m, id, impl_version):
     """Runs ALL the spec's golden tests against impl@impl_version and, if ALL pass,
     derives `ok:<impl_hash>`. Returns a dict with the result (Evaluacion). I7/I8/I11-I16."""
     spec = m.current(f"skill:{id}:spec")
     if spec is None:
-        raise ValueError(f"no hay spec para '{id}'")
+        raise ValueError(f"no specification for '{id}'")
     impl = m.get_version(f"skill:{id}:impl", impl_version)
     if impl is None:
-        raise ValueError(f"impl@v{impl_version} no existe para '{id}'")
+        raise ValueError(f"impl@v{impl_version} does not exist for '{id}'")
     value = impl["value"]
-    codigo = value.get("codigo")
+    code = value.get("codigo")
     entrypoint = value.get("entrypoint", "calcular")
     h_declarado = value.get("impl_hash")
-    h_real = impl_hash(codigo) if isinstance(codigo, str) else None
+    h_real = impl_hash(code) if isinstance(code, str) else None
     if h_declarado != h_real:
-        raise ValueError(f"impl corrupta: hash decl {h_declarado} != {h_real}")  # I12
+        raise ValueError(f"corrupted implementation: declared hash {h_declarado} != {h_real}")  # I12
 
     # idempotency (I14): if a current ok already exists for (impl_hash, spec_version), return it
     prev = m.current(f"skill:{id}:ok:{h_real}")
@@ -291,33 +291,33 @@ def evaluar(m, id, impl_version):
                 "spec_version": spec["version"], "ok_version": prev["version"],
                 "todos_ok": True, "reusado": True}
 
-    fn = _compilar(codigo, entrypoint)  # I15 (purity already validated in compilar)
-    tolerancias = _tolerancia_por_output(spec["value"])
+    fn = _compile_impl(code, entrypoint)  # I15 (purity already validated in _compile_impl)
+    tolerances = _tolerance_by_output(spec["value"])
     tests = spec["value"].get("tests_dorados", [])
     test_refs = []   # [(caso_id, version, pass)]
     all_pass = True
-    for caso in tests:
-        cid = caso["id"]
-        inputs = caso.get("inputs", {})
-        esperado = caso.get("esperado", {})
+    for case in tests:
+        cid = case["id"]
+        inputs = case.get("inputs", {})
+        expected = case.get("esperado", {})
         try:
             # CONTRACT: fn receives the inputs dict as the ONLY positional argument.
-            # (hallazgo 13) timeout de wall-clock para que un while True no cuelgue el proceso.
-            obtenido = _ejecutar_fn(fn, inputs)
-            pass_, detalle = _comparar(obtenido, esperado, tolerancias)
+            # (finding 13) wall-clock timeout so a `while True` does not hang the process.
+            obtained = _ejecutar_fn(fn, inputs)
+            pass_, detail = _compare(obtained, expected, tolerances)
             err = None
         except Exception as e:
-            obtenido = None
+            obtained = None
             pass_ = False
-            detalle = f"excepción: {e!r}"
+            detail = f"excepción: {e!r}"
             err = repr(e)
         val = {
             "caso": cid,
-            "inputs": _sanear(inputs),
-            "esperado": _sanear(esperado),
-            "obtenido": _sanear(obtenido),
+            "inputs": _sanitize(inputs),
+            "esperado": _sanitize(expected),
+            "obtenido": _sanitize(obtained),
             "pass": pass_,
-            "detalle": detalle,
+            "detalle": detail,
             "error": err,
             "impl_hash": h_real,
             "impl_version": impl_version,
@@ -327,14 +327,14 @@ def evaluar(m, id, impl_version):
         # includes them, making it an oracle (grade 'canonico'). Without them, it derives
         # only from spec (grade 'conforme': consistency, not validity).
         df = {f"skill:{id}:spec": spec["version"]}
-        for fk in caso.get("fuente", []):
+        for fk in case.get("fuente", []):
             fsrc = m.current(fk)
             if fsrc is None:
                 # declared source but not current -> it does not serve as an oracle; we ignore it
                 # (the test stays 'conforme', not 'canonico').
                 continue
             df[fk] = fsrc["version"]
-        v = m.write(f"test:{id}:{h_real}:{cid}", val, unit="", fuente="calculator",
+        v = m.write(f"test:{id}:{h_real}:{cid}", val, unit="", source="calculator",
                     verified=True, derived_from=df)
         test_refs.append({"caso": cid, "test_version": v, "pass": pass_})
         all_pass = all_pass and pass_
@@ -342,7 +342,7 @@ def evaluar(m, id, impl_version):
     if not all_pass:
         return {"id": id, "impl_hash": h_real, "impl_version": impl_version,
                 "spec_version": spec["version"], "ok_version": None, "tests": test_refs,
-                "todos_ok": False, "motivo": "fallan: " + "; ".join(
+                "todos_ok": False, "motivo": "failed: " + "; ".join(
                     f"{t['caso']}" for t in test_refs if not t["pass"])}
 
     # I7 (completeness): derived_from == ALL the test:* of this run, by full KEY
@@ -355,7 +355,7 @@ def evaluar(m, id, impl_version):
         "tests": test_refs,
         "n_casos": len(tests),
     }
-    ok_v = m.write(f"skill:{id}:ok:{h_real}", ok_value, unit="", fuente="calculator",
+    ok_v = m.write(f"skill:{id}:ok:{h_real}", ok_value, unit="", source="calculator",
                    verified=True, derived_from=derived_from)
     return {"id": id, "impl_hash": h_real, "impl_version": impl_version,
             "spec_version": spec["version"], "ok_version": ok_v, "tests": test_refs,
@@ -363,7 +363,7 @@ def evaluar(m, id, impl_version):
 
 
 def _latest_impl(m, id):
-    """Latest impl version (by descending version) for proponer_impl idempotency.
+    """Latest impl version (by descending version) for propose_impl idempotency.
     Uses direct SQL read (there is no 'latest' primitive; get_version requires a version)."""
     row = m.conn.execute(
         "SELECT version, value FROM facts WHERE key=? ORDER BY version DESC LIMIT 1",
@@ -373,33 +373,33 @@ def _latest_impl(m, id):
     return {"version": row["version"], "metadata": _json.loads(row["value"])}
 
 
-def ejecutables(m):
+def executable_skills(m):
     """Ids of skills with a canonical `ok:<impl_hash>`, with their COMPUTED grade (lineage).
 
     Returns {id: {impl_hash: {'ok_version': int, 'grado': str}}} partitioned by COMPUTED
-    (not declared) grade. `grado` comes from `lineage.grado()` over the `ok`.
+    (not declared) grade. `grado` comes from `lineage.grade()` over the `ok`.
     """
-    import lineage as _linaje
+    import lineage as _lineage
     out = {}
     for k in m.keys("skill:"):
-        partes = k.split(":")
+        parts = k.split(":")
         # skill:<id>:ok:<impl_hash>
-        if len(partes) == 4 and partes[2] == "ok":
-            sid = partes[1]
+        if len(parts) == 4 and parts[2] == "ok":
+            sid = parts[1]
             ok = m.current(k)
             if ok is None:
                 continue
-            g = _linaje.grado(m, k, ok["version"])
-            out.setdefault(sid, {})[partes[3]] = {"ok_version": ok["version"], "grado": g}
+            g = _lineage.grade(m, k, ok["version"])
+            out.setdefault(sid, {})[parts[3]] = {"ok_version": ok["version"], "grado": g}
     return out
 
 
-def existentes(m, id):
+def existing_skills(m, id):
     """True if there is ANY `skill:<id>:*` fact (spec/impl/ok/activo) in any state."""
     return len(m.keys(f"skill:{id}:")) > 0
 
 
-def registrar_fuente(m, id, tipo, ref, unidad="", fuente="ingeniero"):
+def register_source(m, id, kind, ref, unit="", source="ingeniero"):
     """`fuente:<fid>` fact (independent oracle) canonical. I11.
 
     tipo ∈ {norma, tabla_fabricante, medición, texto_referencia, cálculo_independiente}.
@@ -410,17 +410,17 @@ def registrar_fuente(m, id, tipo, ref, unidad="", fuente="ingeniero"):
     'modelo'/anything else is passed, it is DEGRADED automatically to unverified (the web is NOT 'tabla').
 
     To register evidence recovered by web (not human-verified), use
-    registrar_evidencia_web() instead, which stays ALWAYS unverified with autor=modelo.
+    register_web_evidence() instead, which stays ALWAYS unverified with autor=modelo.
     """
-    if fuente not in ("ingeniero", "usuario"):
+    if source not in ("ingeniero", "usuario"):
         # degrade: no one other than a human mints a canonical source
-        return m.write(f"fuente:{id}", {"tipo": tipo, "ref": ref}, unit=unidad,
-                       fuente="modelo", verified=False)
-    return m.write(f"fuente:{id}", {"tipo": tipo, "ref": ref}, unit=unidad,
-                   fuente=fuente, verified=True)
+        return m.write(f"fuente:{id}", {"tipo": kind, "ref": ref}, unit=unit,
+                       source="modelo", verified=False)
+    return m.write(f"fuente:{id}", {"tipo": kind, "ref": ref}, unit=unit,
+                   source=source, verified=True)
 
 
-def registrar_evidencia_web(m, id, query, urls, extracto, unidad=""):
+def register_web_evidence(m, id, query, urls, extract, unit=""):
     """Evidence recovered by web search. ALWAYS unverified, autor=modelo.
 
     It is the RECOVERY channel, not an oracle. The Lenovo/DOE/etc. URL does not prove that the
@@ -430,47 +430,47 @@ def registrar_evidencia_web(m, id, query, urls, extracto, unidad=""):
     """
     import time as _time
     val = {"tipo": "web_no_verificada", "query": query, "urls": urls or [],
-           "extracto": extracto or {},
+           "extracto": extract or {},
            "ts": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())}
-    return m.write(f"fuente:{id}", val, unit=unidad, fuente="modelo", verified=False,
+    return m.write(f"fuente:{id}", val, unit=unit, source="modelo", verified=False,
                    meta={"autor": "modelo", "canal": "web"})
 
 
-def registrar_cota(m, dominio, magnitud, regimen, minimo, maximo, unidad, fuente="tabla",
+def register_bound(m, domain, magnitude, regime, minimum, maximum, unit, source="tabla",
                    ref=None):
     """`cota:<dominio>:<magnitud>:<regimen>` fact canonical (physical sanity filter). I12.
 
     `fuente` HCMA that signs it (tabla/norma/medición). `ref` optional citation."""
-    val = {"min": minimo, "max": maximo, "unidad": unidad}
+    val = {"min": minimum, "max": maximum, "unidad": unit}
     if ref:
         val["ref"] = ref
-    return m.write(f"cota:{dominio}:{magnitud}:{regimen}", val, unit=unidad,
-                   fuente=fuente, verified=True)
+    return m.write(f"cota:{domain}:{magnitude}:{regime}", val, unit=unit,
+                   source=source, verified=True)
 
 
-def grado_skill(m, id, impl_hash):
+def skill_grade(m, id, impl_hash):
     """Computed grade of a skill's `ok` (convenience). 'desconocido' if there is no ok."""
-    import lineage as _linaje
+    import lineage as _lineage
     ok = m.current(f"skill:{id}:ok:{impl_hash}")
     if ok is None:
         return "desconocido"
-    return _linaje.grado(m, f"skill:{id}:ok:{impl_hash}", ok["version"])
+    return _lineage.grade(m, f"skill:{id}:ok:{impl_hash}", ok["version"])
 
 
-def registrar_uso(m, id, run_id, impl_hash, ok_version):
+def record_usage(m, id, run_id, impl_hash, ok_version):
     """Records ONE use event with lineage to the impl and the ok that justified it."""
     import time as _time
     return m.write(
-        f"uso:{id}:{run_id}", {"impl_hash": impl_hash}, unit="", fuente="orquestador",
+        f"uso:{id}:{run_id}", {"impl_hash": impl_hash}, unit="", source="orquestador",
         verified=True,
         derived_from={f"skill:{id}:ok:{impl_hash}": ok_version},
         meta={"tipo": "uso", "timestamp": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())})
 
 
-def activar(m, id, impl_hash):
+def activate(m, id, impl_hash):
     """`activo` pointer to the impl that runs. derived_from the corresponding ok (I13)."""
     ok = m.current(f"skill:{id}:ok:{impl_hash}")
     if ok is None:
-        raise ValueError(f"no hay ok vigente para '{id}' impl_hash={impl_hash}")
-    return m.write(f"skill:{id}:activo", {"impl_hash": impl_hash}, unit="", fuente="ingeniero",
+        raise ValueError(f"no current ok for '{id}' impl_hash={impl_hash}")
+    return m.write(f"skill:{id}:activo", {"impl_hash": impl_hash}, unit="", source="ingeniero",
                    verified=True, derived_from={f"skill:{id}:ok:{impl_hash}": ok["version"]})

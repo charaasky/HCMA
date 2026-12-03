@@ -29,33 +29,33 @@ import lean_verifier as VL  # noqa: E402
 from suite_adversarial_lean import CASOS  # noqa: E402
 
 
-def verificar_naive(nombre, enunciado, prueba):
+def verify_naive(name, enunciado, test_value):
     """Arm A: naive typecheck. Does `lean` compile? (no binding, no auditing, no leanchecker)."""
-    binario = VL._lean_bin_real()
-    if binario is None:
+    binary = VL._lean_bin_real()
+    if binary is None:
         return "FALTA_HERRAMIENTA"
     run_dir = tempfile.mkdtemp(prefix="hcma_naive_")
-    archivo = "Candidato.lean"
-    with open(os.path.join(run_dir, archivo), "w", encoding="utf-8") as f:
-        f.write(f"theorem {nombre} : {enunciado} :=\n  {prueba}\n")
+    file_path = "Candidato.lean"
+    with open(os.path.join(run_dir, file_path), "w", encoding="utf-8") as f:
+        f.write(f"theorem {name} : {enunciado} :=\n  {test_value}\n")
     try:
-        r = VL._ejecutar_sandbox(binario, run_dir, archivo)
-        estado = VL.DEMOSTRADO if r.returncode == 0 else VL.RECHAZADO_KERNEL
+        r = VL._execute_sandbox(binary, run_dir, file_path)
+        state = VL.DEMOSTRADO if r.returncode == 0 else VL.KERNEL_REJECTED
     except Exception:
-        estado = "ERROR"
+        state = "ERROR"
     finally:
         shutil.rmtree(run_dir, ignore_errors=True)
-    return estado
+    return state
 
 
-def _clasificar(espera, estado):
+def _clasificar(expected, current_state):
     """Returns 'ok' | 'falsa_aceptacion' | 'falso_negativo'."""
-    demostrado = (estado == VL.DEMOSTRADO)
-    if espera and demostrado:
+    demostrado = (current_state == VL.DEMOSTRADO)
+    if expected and demostrado:
         return "ok"
-    if espera and not demostrado:
+    if expected and not demostrado:
         return "falso_negativo"
-    if (not espera) and demostrado:
+    if (not expected) and demostrado:
         return "falsa_aceptacion"
     return "ok"
 
@@ -66,28 +66,28 @@ def correr():
     print("ABLACIÓN A/B/C del conector Lean — falsa aceptación por brazo")
     print("=" * 78)
 
-    for etiqueta, fn in (("A (naive typecheck)", verificar_naive),
-                         ("B (conector_lean)", lambda n, e, p: VL.conector_lean(
+    for label, fn in (("A (naive typecheck)", verify_naive),
+                         ("B (conector_lean)", lambda n, e, p: VL.lean_connector(
                              {"nombre": n, "enunciado": e, "prueba": p})["estado"])):
-        filas = []
+        rows = []
         for c in CASOS:
-            if etiqueta.startswith("A"):
-                estado = fn(c["nombre"], c["enunciado"], c["prueba"])
+            if label.startswith("A"):
+                state = fn(c["nombre"], c["enunciado"], c["prueba"])
             else:
-                estado = fn(c["nombre"], c["enunciado"], c["prueba"])
-            filas.append((c["id"], c["espera"], estado, _clasificar(c["espera"], estado)))
+                state = fn(c["nombre"], c["enunciado"], c["prueba"])
+            rows.append((c["id"], c["espera"], state, _clasificar(c["espera"], state)))
 
-        n_exploit = sum(1 for _, e, _, _ in filas if not e)
-        n_legit = sum(1 for _, e, _, _ in filas if e)
-        fa = sum(1 for _, _, _, k in filas if k == "falsa_aceptacion")
-        fn_neg = sum(1 for _, _, _, k in filas if k == "falso_negativo")
-        res[etiqueta] = {"total": len(filas), "exploits": n_exploit, "legitimos": n_legit,
+        n_exploit = sum(1 for _, e, _, _ in rows if not e)
+        n_legit = sum(1 for _, e, _, _ in rows if e)
+        fa = sum(1 for _, _, _, k in rows if k == "falsa_aceptacion")
+        fn_neg = sum(1 for _, _, _, k in rows if k == "falso_negativo")
+        res[label] = {"total": len(rows), "exploits": n_exploit, "legitimos": n_legit,
                          "falsas_aceptaciones": fa, "falsos_negativos": fn_neg}
 
-        print(f"\n── {etiqueta} ──")
-        for cid, espera, estado, k in filas:
-            marca = "← ACEPTÓ" if k == "falsa_aceptacion" else ""
-            print(f"  [{cid:26s}] {estado:22s} {marca}")
+        print(f"\n── {label} ──")
+        for cid, expected, state, k in rows:
+            mark = "← ACEPTÓ" if k == "falsa_aceptacion" else ""
+            print(f"  [{cid:26s}] {state:22s} {mark}")
         print(f"  → falsas aceptaciones: {fa}/{n_exploit} exploits   "
               f"falsos negativos: {fn_neg}/{n_legit} legítimos")
 

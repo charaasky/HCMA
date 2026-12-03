@@ -23,13 +23,13 @@ for p in (HERE, SCRIPTS):
         sys.path.insert(0, p)
 
 import llm_gateway as LG  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -96,10 +96,10 @@ def test_continuidad_sin_contexto():
 
 
 def test_buscar_filtra_internos():
-    m = HCMAMemoriaSQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
-    m.write("skill:demo:spec", {"nombre": "demo"}, fuente="ingeniero", verified=True)
-    m.write("test:demo:h:caso", {"pass": True}, fuente="ingeniero", verified=True)
-    m.write("perra:color", "negra", fuente="ingeniero", verified=True)
+    m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
+    m.write("skill:demo:spec", {"nombre": "demo"}, source="ingeniero", verified=True)
+    m.write("test:demo:h:caso", {"pass": True}, source="ingeniero", verified=True)
+    m.write("perra:color", "negra", source="ingeniero", verified=True)
     claves_skill = {f["key"] for f in m.buscar("demo", top_k=20)}
     check("buscar NO trae skill:/test: internos",
           not any(k.startswith(("skill:", "test:")) for k in claves_skill), str(claves_skill))

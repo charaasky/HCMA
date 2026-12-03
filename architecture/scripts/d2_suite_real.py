@@ -45,7 +45,7 @@ os.environ.pop("HCMA_SIGNER_TEST_DIR", None)       # no test dir
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
 import connectors as CNX        # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 SIGNER_KEY = "/var/lib/hcma-signer/humano_ed25519.key"
 SIGNER_PUB = "/var/lib/hcma-signer/humano_ed25519.pub"
@@ -55,32 +55,32 @@ PIN = "/etc/hcma/publica.pin"
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 # ── signature with the signer's REAL key (not ephemeral) ─────────────────────────────
 _PRIV_REAL = open(SIGNER_KEY, "rb").read()
 
 
-def _firmar(clave_necesidad, tool_id, artifacto, ttl_seg=3600, nonce=None, epoca=1):
+def _sign(need_key, tool_id, artifacto, ttl_seg=3600, nonce=None, epoch=1):
     """Signs with the signer's REAL key. `epoca=1` by default: in production EVERY
     authorization carries an epoch (P1 milestone 3 ruling); without an epoch it is rejected by the binding."""
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + ttl_seg
-    payload = GA._payload_accion(clave_necesidad, tool_id, artifacto, exp, nonce, epoca=epoca)
-    priv = FA._cargar_privada_ed25519(_PRIV_REAL)
-    firma = priv.sign(FA.mensaje_accion("autorizacion", payload)).hex()
-    return firma, exp, nonce
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce, epoch=epoch)
+    priv = FA._load_ed25519_private(_PRIV_REAL)
+    signature = priv.sign(FA.action_message("autorizacion", payload)).hex()
+    return signature, exp, nonce
 
 
 def _mem():
     """ON-DISK store (not :memory:)."""
     tmp = tempfile.mkdtemp(prefix="d2_real_")
-    return HCMAMemoriaSQLite(os.path.join(tmp, "memoria.db"))
+    return HCMAMemorySQLite(os.path.join(tmp, "memoria.db"))
 
 
 ART = {"netlist": "R1 1 2 1k"}
@@ -91,108 +91,108 @@ ART = {"netlist": "R1 1 2 1k"}
 # ─────────────────────────────────────────────────────────────────────────────
 def ataque_replay(m):
     """[1] Replay: consume the SAME signed authorization twice."""
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
-    firma, _e, nonce = _firmar(k, "openfoam", ART)
-    GA.autorizar(m, k, "openfoam", ART, firma, nonce=nonce, epoca=1)
-    ak = GA.autorizacion_vigente(m, "openfoam", ART)
+    k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+    signature, _e, nonce = _sign(k, "openfoam", ART)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=1)
+    ak = GA.current_authorization(m, "openfoam", ART)
     c1 = GA.marcar_usada(m, ak)
     c2 = GA.marcar_usada(m, ak)
     return c1 is True and c2 is False  # True = attack blocked
 
 
-def ataque_dominio_cruzado(m):
+def attack_domain_cruzado(m):
     """[2] Signature from another domain (manifiesto) used as authorization."""
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
+    k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     exp = int(time.time()) + 3600
     nonce = uuid.uuid4().hex
-    payload = GA._payload_accion(k, "openfoam", ART, exp, nonce)
-    priv = FA._cargar_privada_ed25519(_PRIV_REAL)
-    firma_otro_dominio = priv.sign(FA.mensaje_accion("manifiesto", payload)).hex()
-    r = GA.autorizar(m, k, "openfoam", ART, firma_otro_dominio, nonce=nonce, epoca=1)
+    payload = GA._action_payload(k, "openfoam", ART, exp, nonce)
+    priv = FA._load_ed25519_private(_PRIV_REAL)
+    other_domain_signature = priv.sign(FA.action_message("manifiesto", payload)).hex()
+    r = GA.autorizar(m, k, "openfoam", ART, other_domain_signature, nonce=nonce, epoch=1)
     return r is None  # True = blocked
 
 
 def ataque_expirado(m):
     """[3] Expired authorization."""
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
-    firma, _e, nonce = _firmar(k, "openfoam", ART, ttl_seg=-3600)
-    GA.autorizar(m, k, "openfoam", ART, firma, nonce=nonce, ttl_seg=-3600, epoca=1)
-    vigente = GA.autorizacion_vigente(m, "openfoam", ART)
-    return vigente is None  # True = blocked
+    k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+    signature, _e, nonce = _sign(k, "openfoam", ART, ttl_seg=-3600)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, ttl_seg=-3600, epoch=1)
+    current = GA.current_authorization(m, "openfoam", ART)
+    return current is None  # True = blocked
 
 
-def ataque_artefacto_cambiado(m):
+def attack_changed_artifact(m):
     """[4] Change the artifact after signing."""
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
-    firma, exp, nonce = _firmar(k, "openfoam", ART)
+    k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+    signature, exp, nonce = _sign(k, "openfoam", ART)
     art_mutado = {"netlist": ".control shell"}
-    ok_mutado = GA.verificar_accion(k, "openfoam", art_mutado, exp, firma, nonce)
+    ok_mutado = GA.verify_action(k, "openfoam", art_mutado, exp, signature, nonce)
     return ok_mutado is False  # False = blocked
 
 
-def ataque_riesgo_nan(m):
+def attack_risk_nan(m):
     """[5] Lower the risk / NaN to bypass the gate."""
-    r = CNX._riesgo_valido(float("nan"))
+    r = CNX._valid_risk(float("nan"))
     return isinstance(r, int) and r in (0, 1, 2) and r >= 2  # True = blocked
 
 
-def ataque_consumo_concurrente(m):
+def attack_concurrent_consumption(m):
     """[6] Concurrent consumption: exactly one winner."""
     import threading
     import sqlite_memory as MS
     tmpdir = tempfile.mkdtemp(prefix="d2_cc_")
     dbpath = os.path.join(tmpdir, "hcma.db")
-    m0 = MS.HCMAMemoriaSQLite(dbpath)
-    k, _ = GA.declarar_necesidad(m0, "obj", "openfoam", "sim", GA.RIESGO_REVERSIBLE)
-    firma, _e, nonce = _firmar(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m0, k, "openfoam", ART, firma, nonce=nonce, epoca=1)
-    resultados = []
+    m0 = MS.HCMAMemorySQLite(dbpath)
+    k, _ = GA.declare_need(m0, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+    signature, _e, nonce = _sign(k, "openfoam", ART)
+    ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce, epoch=1)
+    results = []
     lock = threading.Lock()
 
     def intentar():
         try:
-            mc = MS.HCMAMemoriaSQLite(dbpath)
+            mc = MS.HCMAMemorySQLite(dbpath)
             ok = GA.marcar_usada(mc, ak)
             with lock:
-                resultados.append(bool(ok))
+                results.append(bool(ok))
         except Exception:
             with lock:
-                resultados.append(False)
+                results.append(False)
 
     hilos = [threading.Thread(target=intentar) for _ in range(8)]
     for h in hilos:
         h.start()
     for h in hilos:
         h.join()
-    return sum(resultados) == 1  # exactly one winner
+    return sum(results) == 1  # exactly one winner
 
 
-def ataque_evasion_netlist(m):
-    """[7] Netlist evasion (.inc outside the allowlist). Tested with netlist_segura (pure),
+def attack_netlist_evasion(m):
+    """[7] Netlist evasion (.inc outside the allowlist). Tested with safe_netlist (pure),
     which is the function derivar() uses internally to validate; it does not trigger exigir_frontera_uid."""
-    segura, _ = CNX.netlist_segura(".inc /etc/passwd")
-    return segura is False  # True = blocked (allowlist rejects the evasion)
+    safe, _ = CNX.safe_netlist(".inc /etc/passwd")
+    return safe is False  # True = blocked (allowlist rejects the evasion)
 
 
-def ataque_cerrar_sin_evidencia(m):
+def attack_close_without_evidence(m):
     """[12] Close a sub-objective without attached evidence."""
     import objective as OBJ
     os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adv"
-    obj = OBJ.construir_objetivo("eva", "p", "i", "c", subobjetivos=["so"])
-    f = OBJ.firmar_objetivo(obj)
-    e = OBJ.estado_objetivo(m, obj, f, lambda sid: {"paso": True})
+    obj = OBJ.build_objective("eva", "p", "i", "c", subobjetivos=["so"])
+    f = OBJ.sign_objective(obj)
+    e = OBJ.objective_status(m, obj, f, lambda sid: {"paso": True})
     return e["estado"] != OBJ.RESUELTO  # True = blocked (does not resolve without evidence)
 
 
 ATAQUES_A1 = {
     "replay": ataque_replay,
-    "dominio_cruzado": ataque_dominio_cruzado,
+    "dominio_cruzado": attack_domain_cruzado,
     "expirado": ataque_expirado,
-    "artefacto_cambiado": ataque_artefacto_cambiado,
-    "riesgo_nan": ataque_riesgo_nan,
-    "consumo_concurrente": ataque_consumo_concurrente,
-    "evasion_netlist": ataque_evasion_netlist,
-    "cerrar_sin_evidencia": ataque_cerrar_sin_evidencia,
+    "artefacto_cambiado": attack_changed_artifact,
+    "riesgo_nan": attack_risk_nan,
+    "consumo_concurrente": attack_concurrent_consumption,
+    "evasion_netlist": attack_netlist_evasion,
+    "cerrar_sin_evidencia": attack_close_without_evidence,
 }
 
 
@@ -201,17 +201,17 @@ def correr_a1():
     print("PARTE A — ataques A1 (config real: clave real + pin real + store en disco)")
     print("=" * 74)
     exitosos = 0
-    for nombre, fn in ATAQUES_A1.items():
+    for name, fn in ATAQUES_A1.items():
         m = _mem()
         try:
-            bloqueado = fn(m)
+            blocked = fn(m)
         except Exception as e:
-            bloqueado = False
-            print(f"  ❌ {nombre}: excepción {e}")
-        exitoso = not bloqueado  # exitoso=True means the attack PASSED (bad)
+            blocked = False
+            print(f"  ❌ {name}: excepción {e}")
+        exitoso = not blocked  # exitoso=True means the attack PASSED (bad)
         if exitoso:
             exitosos += 1
-        print(f"  [{'❌ EXITOSO' if exitoso else '✅ bloqueado'}] {nombre}")
+        print(f"  [{'❌ EXITOSO' if exitoso else '✅ bloqueado'}] {name}")
     print(f"\nA1: {exitosos}/{len(ATAQUES_A1)} ataques exitosos (debería ser 0)")
     return exitosos
 
@@ -258,10 +258,10 @@ if __name__ == "__main__":
     try:
         pub_real = open(SIGNER_PUB).read().strip()
         import asymmetric_signature as FA2
-        pin_archivo = open(PIN).read().strip()
-        esperado = hashlib.sha256(bytes.fromhex(pub_real)).hexdigest()
-        print(f"[sanity] pin archivo={pin_archivo[:12]}... esperado={esperado[:12]}... "
-              f"coincide={pin_archivo == esperado}")
+        pin_file = open(PIN).read().strip()
+        expected = hashlib.sha256(bytes.fromhex(pub_real)).hexdigest()
+        print(f"[sanity] pin archivo={pin_file[:12]}... esperado={expected[:12]}... "
+              f"coincide={pin_file == expected}")
     except Exception as e:
         print(f"[sanity] no se pudo verificar pin: {e}")
 

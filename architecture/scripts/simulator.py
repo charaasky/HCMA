@@ -12,7 +12,7 @@ Engine: local ngspice binary (in `.deps/ngspice/`), ASCII rawfile parsed in a si
 and stable way (without depending on the PySpice API, which changes).
 
 Functions:
-  rc_frecuencia_corte()      -> -3dB cutoff frequency of an RC (calibration)
+  rc_cutoff_frequency()      -> -3dB cutoff frequency of an RC (calibration)
   thd_tanque_resonante()     -> THD input vs LC-filtered output (harmonics)
 The authority/grade decision is made by the HCMA layer (not this module).
 """
@@ -30,14 +30,14 @@ NGSPICE_LIB = os.path.join(DEP, "ngspice", "usr", "lib", "x86_64-linux-gnu")
 NGSPICE_SCRIPTS = os.path.join(DEP, "ngspice", "usr", "share", "ngspice", "scripts")
 
 
-def _entorno():
+def _environment():
     env = dict(os.environ)
     env["LD_LIBRARY_PATH"] = NGSPICE_LIB + ":" + env.get("LD_LIBRARY_PATH", "")
     env["SPICE_SCRIPTS"] = NGSPICE_SCRIPTS
     return env
 
 
-def _limites_recurso():
+def _resource_limits():
     """Resource limits (CPU/memory/file) for the ngspice subprocess.
 
     Prevents a pathological netlist from consuming the machine (DoS). Used as preexec_fn.
@@ -59,7 +59,7 @@ def hash_de(s) -> str:
 
 def version_ngspice() -> str:
     out = subprocess.run([NGSPICE_BIN, "--version"], capture_output=True, text=True,
-                         env=_entorno(), timeout=30)
+                         env=_environment(), timeout=30)
     lines = out.stdout.splitlines()
     return lines[1].strip() if len(lines) > 1 else "?"
 
@@ -71,17 +71,17 @@ def _correr_raw(netlist, timeout=60):
     cir = os.path.join(tmp, "net.cir")
     with open(cir, "w") as f:
         f.write(netlist)
-    env = _entorno()
+    env = _environment()
     # isolation: HOME to a temp dir (not the real home, where the key is)
     env["HOME"] = tmp
     env["TMPDIR"] = tmp
     subprocess.run([NGSPICE_BIN, "-b", cir], capture_output=True, text=True,
                    env=env, cwd=tmp, timeout=timeout,
-                   preexec_fn=_limites_recurso())
+                   preexec_fn=_resource_limits())
     return tmp
 
 
-def _buscar_raw(tmp):
+def _search_raw(tmp):
     raw = os.path.join(tmp, "out.raw")
     if not os.path.exists(raw):
         for fn in os.listdir(tmp):
@@ -109,25 +109,25 @@ def parsear_netlist(netlist, timeout=30):
         cir = os.path.join(tmp, "net.cir")
         with open(cir, "w") as f:
             f.write(netlist)
-        env = _entorno()
+        env = _environment()
         env["HOME"] = tmp
         env["TMPDIR"] = tmp
         r = subprocess.run([NGSPICE_BIN, "-b", cir], capture_output=True, text=True,
                            env=env, cwd=tmp, timeout=timeout,
-                           preexec_fn=_limites_recurso())
+                           preexec_fn=_resource_limits())
         stdout = r.stdout or ""
         stderr = r.stderr or ""
         out = stdout + "\n" + stderr
         low = out.lower()
         parse_ok = ("circuit:" in low) and ("simulation interrupted due to error!" not in low)
-        error_linea = None
+        error_line = None
         for line in out.splitlines():
             t = line.strip()
             if t.lower().startswith("error") and "incomplete or empty netlist" not in t.lower():
-                error_linea = t
+                error_line = t
                 break
         return {"parse_ok": parse_ok, "returncode": r.returncode,
-                "stdout": stdout, "stderr": stderr, "error_linea": error_linea}
+                "stdout": stdout, "stderr": stderr, "error_linea": error_line}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -201,7 +201,7 @@ def _magnitudes(series_idx):
 # ─────────────────────────────────────────────────────────────────────────────
 # Calibration: RC low-pass -> -3 dB cutoff frequency
 # ─────────────────────────────────────────────────────────────────────────────
-def rc_frecuencia_corte(R_ohm, C_uF, start=10.0, stop=1e6, puntos=20000, decimales=2):
+def rc_cutoff_frequency(R_ohm, C_uF, start=10.0, stop=1e6, puntos=20000, decimales=2):
     netlist = (
         "RC low-pass (calibracion)\n"
         "V1 n1 0 AC 1\n"
@@ -211,7 +211,7 @@ def rc_frecuencia_corte(R_ohm, C_uF, start=10.0, stop=1e6, puntos=20000, decimal
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(netlist)
-    raw = _buscar_raw(tmp)
+    raw = _search_raw(tmp)
     freq, series, names = _parsear_raw(raw)
     idx = names.index("v(n2)")
     vmag = _magnitudes(series[idx])
@@ -250,7 +250,7 @@ def resonancia_lc(L_mH, C_uF, start=10.0, stop=1e5, puntos=20000, decimales=2):
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(netlist)
-    raw = _buscar_raw(tmp)
+    raw = _search_raw(tmp)
     freq, series, names = _parsear_raw(raw)
     idx = names.index("v(n2)")
     vmag = _magnitudes(series[idx])
@@ -295,7 +295,7 @@ def thd_tanque_resonante(L_mH, C_uF, f_fund=50.0, decimales=1):
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(netlist)
-    raw = _buscar_raw(tmp)
+    raw = _search_raw(tmp)
     freq, series, names = _parsear_raw(raw)
     dt = float(np.median(np.diff(freq)))
 
@@ -322,7 +322,7 @@ def thd_tanque_resonante(L_mH, C_uF, f_fund=50.0, decimales=1):
 
 if __name__ == "__main__":
     import math
-    fc_medido = rc_frecuencia_corte(1000.0, 1.0)
+    fc_medido = rc_cutoff_frequency(1000.0, 1.0)
     fc_analitico = 1.0 / (2 * math.pi * 1000.0 * 1e-6)
     err = abs(fc_medido - fc_analitico) / fc_analitico * 100
     print(f"frecuencia -3dB simulada : {fc_medido} Hz")

@@ -54,7 +54,7 @@ def _conn():
     return c
 
 
-def enqueue(messages, usuario=""):
+def enqueue(messages, user=""):
     """Enqueues a user turn (raw) to extract+persist. Durable.
     `usuario` is recorded as meta.usuario on each persisted fact (who loaded it)."""
     c = _conn()
@@ -62,15 +62,15 @@ def enqueue(messages, usuario=""):
         c.execute("INSERT INTO writeback(id, messages, attempts, status, next_retry_at, created_at, usuario) "
                   "VALUES(?,?,?,?,?,?,?)",
                   (uuid.uuid4().hex, json.dumps(messages, ensure_ascii=False),
-                   0, "pending", time.time(), time.time(), usuario or ""))
+                   0, "pending", time.time(), time.time(), user or ""))
         c.commit()
     finally:
         c.close()
 
 
-def _write_fact(key, value, unit="", usuario="", alcance="privado"):
+def _write_fact(key, value, unit="", user="", scope="privado"):
     """Writes ONE fact via the monitor (governance socket, single writer).
-    `alcance` privado (default, la tilde destildada) o publico."""
+    `scope` is 'privado' (private, default) or 'publico' (public)."""
     import socket
     import monitor_ipc as IPC
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -78,11 +78,11 @@ def _write_fact(key, value, unit="", usuario="", alcance="privado"):
     try:
         s.connect(MONITOR_SOCK)
     except OSError as e:
-        return {"ok": False, "error": f"no conecta a {MONITOR_SOCK}: {e}"}
+        return {"ok": False, "error": f"cannot connect to {MONITOR_SOCK}: {e}"}
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        return cli.pedir({"tipo": "escribir_hecho", "key": key, "value": value,
-                          "unit": unit, "usuario": usuario or "", "alcance": alcance})
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request({"tipo": "escribir_hecho", "key": key, "value": value,
+                          "unit": unit, "usuario": user or "", "alcance": scope})
     finally:
         s.close()
 
@@ -107,22 +107,22 @@ def _retry(task_id, attempts, reason):
     attempts += 1
     if attempts >= MAX_ATTEMPTS:
         _set_status(task_id, "failed", attempts=attempts, last_error=reason)
-        print(f"[writeback] ABANDONADO {task_id} tras {attempts} intentos: {reason}",
+        print(f"[writeback] ABANDONED {task_id} after {attempts} attempts: {reason}",
               file=sys.stderr, flush=True)
         return
     backoff = BACKOFF_BASE * (2 ** (attempts - 1))
     _set_status(task_id, "pending", attempts=attempts,
                 next_retry_at=time.time() + backoff, last_error=reason)
-    print(f"[writeback] reintento {attempts}/{MAX_ATTEMPTS} para {task_id} en {backoff:.0f}s: {reason}",
+    print(f"[writeback] retry {attempts}/{MAX_ATTEMPTS} for {task_id} in {backoff:.0f}s: {reason}",
           file=sys.stderr, flush=True)
 
 
 def grupos_por_alcance(messages):
-    """Separa los turnos del USUARIO por alcance: {'privado': [...], 'publico': [...]}.
+    """Separates the USER turns by scope: {'privado': [...], 'publico': [...]}.
 
-    Invariante de privacidad: el alcance de un hecho es el del turno del que salió, y cada pasada
-    del extractor ve SOLO los turnos de su alcance (un turno privado nunca llega a la pasada
-    pública, ni siquiera como contexto). Sin marca => privado (default seguro)."""
+    Privacy invariant: the scope of a fact is that of the turn it came from, and each extractor pass
+    sees ONLY the turns of its scope (a private turn never reaches the public pass, not even as
+    context). No mark => private (safe default)."""
     out = {"privado": [], "publico": []}
     for m in messages or []:
         if (m or {}).get("role") != "user":
@@ -132,11 +132,11 @@ def grupos_por_alcance(messages):
     return out
 
 
-def _process(task_id, messages, attempts, usuario=""):
+def _process(task_id, messages, attempts, user=""):
     """Extracts facts (LLM) and persists them via the monitor. Best effort with retry.
 
-    Re-extrae TODO el historial (formularios cargados antes siguen recuperables), una pasada por
-    alcance; el dedup por (key, autor) del store hace la re-extracción idempotente."""
+    Re-extracts the WHOLE history (forms loaded before remain recoverable), one pass per scope; the
+    store's dedup by (key, author) makes re-extraction idempotent."""
     import llm_gateway as LG
     lotes = []
     try:
@@ -149,21 +149,21 @@ def _process(task_id, messages, attempts, usuario=""):
     if not any(f for _a, f in lotes):
         _set_status(task_id, "done")  # no declared facts: task fulfilled
         return
-    fallos = []
+    failures = []
     facts = [f for _a, fs in lotes for f in fs]
     for alcance, fs in lotes:
         for f in fs:
             try:
-                r = _write_fact(f["key"], f["value"], f.get("unit", ""), usuario, alcance)
+                r = _write_fact(f["key"], f["value"], f.get("unit", ""), user, alcance)
             except Exception as e:
-                fallos.append(f"{f['key']}: {e}")
+                failures.append(f"{f['key']}: {e}")
                 continue
             if not r.get("ok"):
-                fallos.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
-    if fallos:
-        _retry(task_id, attempts, "; ".join(fallos[:3]))
+                failures.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
+    if failures:
+        _retry(task_id, attempts, "; ".join(failures[:3]))
         return
-    print(f"[writeback] persistidos {len(facts)} hechos (task {task_id[:8]})",
+    print(f"[writeback] persisted {len(facts)} facts (task {task_id[:8]})",
           file=sys.stderr, flush=True)
     _set_status(task_id, "done")
 
@@ -203,7 +203,7 @@ def start_worker():
         threading.Thread(target=_worker_loop, daemon=True, name=f"writeback-{i}").start()
     for i in range(max(1, WORKERS)):
         threading.Thread(target=_resp_worker_loop, daemon=True, name=f"writeback-resp-{i}").start()
-    print(f"[writeback] pool de {max(1, WORKERS)} worker(s) + {max(1, WORKERS)} resp arrancado",
+    print(f"[writeback] started pool of {max(1, WORKERS)} worker(s) + {max(1, WORKERS)} response worker(s)",
           file=sys.stderr, flush=True)
 
 
@@ -223,7 +223,7 @@ def _conn_resp():
     return c
 
 
-def enqueue_respuesta(candidate):
+def enqueue_response(candidate):
     """Enqueues an advisory response cache_candidate to persist via the monitor. Durable."""
     if not isinstance(candidate, dict) or not candidate.get("key") or not candidate.get("value"):
         return
@@ -238,7 +238,7 @@ def enqueue_respuesta(candidate):
         c.close()
 
 
-def _write_respuesta(candidate):
+def _write_response(candidate):
     """Persists ONE cached response via the monitor (op `escribir_respuesta`, single writer)."""
     import socket
     import monitor_ipc as IPC
@@ -247,10 +247,10 @@ def _write_respuesta(candidate):
     try:
         s.connect(MONITOR_SOCK)
     except OSError as e:
-        return {"ok": False, "error": f"no conecta a {MONITOR_SOCK}: {e}"}
+        return {"ok": False, "error": f"cannot connect to {MONITOR_SOCK}: {e}"}
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        return cli.pedir({"tipo": "escribir_respuesta",
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request({"tipo": "escribir_respuesta",
                           "key": candidate.get("key"),
                           "value": candidate.get("value"),
                           "usuario": candidate.get("usuario") or "",
@@ -283,26 +283,26 @@ def _retry_resp(task_id, attempts, reason):
     attempts += 1
     if attempts >= MAX_ATTEMPTS:
         _set_resp_status(task_id, "failed", attempts=attempts, last_error=reason)
-        print(f"[writeback-resp] ABANDONADO {task_id} tras {attempts} intentos: {reason}",
+        print(f"[writeback-resp] ABANDONED {task_id} after {attempts} attempts: {reason}",
               file=sys.stderr, flush=True)
         return
     backoff = BACKOFF_BASE * (2 ** (attempts - 1))
     _set_resp_status(task_id, "pending", attempts=attempts,
                      next_retry_at=time.time() + backoff, last_error=reason)
-    print(f"[writeback-resp] reintento {attempts}/{MAX_ATTEMPTS} para {task_id} en {backoff:.0f}s: {reason}",
+    print(f"[writeback-resp] retry {attempts}/{MAX_ATTEMPTS} for {task_id} in {backoff:.0f}s: {reason}",
           file=sys.stderr, flush=True)
 
 
 def _process_resp(task_id, candidate, attempts):
     try:
-        r = _write_respuesta(candidate)
+        r = _write_response(candidate)
     except Exception as e:
         _retry_resp(task_id, attempts, f"write: {e}")
         return
     if not r.get("ok"):
         _retry_resp(task_id, attempts, r.get("detalle") or r.get("error"))
         return
-    print(f"[writeback-resp] respuesta cacheada {candidate.get('key', '')[:24]}... (task {task_id[:8]})",
+    print(f"[writeback-resp] cached response {candidate.get('key', '')[:24]}... (task {task_id[:8]})",
           file=sys.stderr, flush=True)
     _set_resp_status(task_id, "done")
 

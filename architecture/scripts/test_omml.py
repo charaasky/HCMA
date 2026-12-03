@@ -9,7 +9,7 @@
 import os, subprocess, sys, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from extract_omml import extraer_math_docx
+from extract_omml import extract_math_docx
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -76,11 +76,11 @@ def _build_min_docx():
 
 def test_minimal():
     path = _build_min_docx()
-    r = extraer_math_docx(path)
+    r = extract_math_docx(path)
     assert "error" not in r, r
     lats = [e["latex"] for e in r["ecuaciones"]]
     print("LaTeX extraídos:", lats)
-    esperados = [
+    expected_items = [
         r"\frac{a}{b}",
         r"\sqrt{x}",
         r"\sqrt[3]{y}",
@@ -91,8 +91,8 @@ def test_minimal():
         r"\int_{0}^{1} f(x)",
         r"{lim}_{x{\rightarrow}0}",
     ]
-    assert lats == esperados, f"esperado {esperados}, obtuve {lats}"
-    assert r["total_ecuaciones"] == len(esperados)
+    assert lats == expected_items, f"esperado {expected_items}, obtuve {lats}"
+    assert r["total_ecuaciones"] == len(expected_items)
     print("✅ test_minimal OK")
 
 
@@ -112,7 +112,7 @@ La fórmula es $\frac{a}{b}$ y también $\sqrt{x}$ y $\sum_{i=1}^{n} x_i$.
 \end{document}
 """)
     subprocess.run([pandoc, tex, "-o", docx, "-s"], check=True)
-    r = extraer_math_docx(docx)
+    r = extract_math_docx(docx)
     assert "error" not in r, r
     lats = [e["latex"] for e in r["ecuaciones"]]
     print("pandoc roundtrip LaTeX:", lats)

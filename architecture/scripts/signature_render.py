@@ -40,71 +40,71 @@ def _escapar(s):
     return "".join(out)
 
 
-def normalizar_intent(intent):
+def normalize_intent(intent):
     """Validates and returns the canonical NORMALIZED intent (http or mcp).
 
     The signing ceremony must operate on the CANONICAL (normalized) intent, not the agent's raw
     one: so the render and the signature point to the SAME object, without fields the agent might
     have left out (e.g. query omitted => normalized to [])."""
     if not isinstance(intent, dict):
-        raise IC.IntentInvalido("intent no es dict")
-    tipo = intent.get("tipo")
-    if tipo == "http":
-        return IC.validar_http(intent)
-    if tipo == "mcp":
-        return IC.validar_mcp(intent)
-    raise IC.IntentInvalido(f"tipo de intent desconocido: {tipo!r}")
+        raise IC.InvalidIntentError("intent no es dict")
+    kind = intent.get("tipo")
+    if kind == "http":
+        return IC.validate_http(intent)
+    if kind == "mcp":
+        return IC.validate_mcp(intent)
+    raise IC.InvalidIntentError(f"tipo de intent desconocido: {kind!r}")
 
 
 def render_intent(intent):
     """Returns the readable text of the canonical intent (http or mcp). TOTAL, without truncation.
 
-    Raises IC.IntentInvalido if the intent is not canonical (nothing is signed that cannot be
+    Raises IC.InvalidIntentError if the intent is not canonical (nothing is signed that cannot be
     rendered completely).
     """
     if not isinstance(intent, dict):
-        raise IC.IntentInvalido("intent no es dict")
-    tipo = intent.get("tipo")
-    if tipo == "http":
+        raise IC.InvalidIntentError("intent no es dict")
+    kind = intent.get("tipo")
+    if kind == "http":
         return _render_http(intent)
-    if tipo == "mcp":
+    if kind == "mcp":
         return _render_mcp(intent)
-    raise IC.IntentInvalido(f"tipo de intent desconocido: {tipo!r}")
+    raise IC.InvalidIntentError(f"tipo de intent desconocido: {kind!r}")
 
 
 def _render_http(intent):
-    intent = IC.validar_http(intent)  # canonical (normalizes, rejects descriptive fields)
-    lineas = []
-    lineas.append("INTENTO DE EGRESO — HTTP")
-    lineas.append(f"  Método : {intent['metodo']}")
-    lineas.append(f"  Esquema: {intent['scheme']}")
-    # registerable domain HIGHLIGHTED (and in punycode, already normalized by validar_http)
+    intent = IC.validate_http(intent)  # canonical (normalizes, rejects descriptive fields)
+    lines = []
+    lines.append("INTENTO DE EGRESO — HTTP")
+    lines.append(f"  Método : {intent['metodo']}")
+    lines.append(f"  Esquema: {intent['scheme']}")
+    # registerable domain HIGHLIGHTED (and in punycode, already normalized by validate_http)
     host = intent["host"]
-    lineas.append(f"  Host   : {host}   <== DOMINIO REGISTRABLE")
-    lineas.append(f"  Puerta : {intent['puerto']}")
-    lineas.append(f"  Path   : {_escapar(intent['path'])}")
+    lines.append(f"  Host   : {host}   <== DOMINIO REGISTRABLE")
+    lines.append(f"  Puerta : {intent['puerto']}")
+    lines.append(f"  Path   : {_escapar(intent['path'])}")
     query = intent.get("query") or []
     if query:
-        lineas.append("  Query  :")
+        lines.append("  Query  :")
         for q in query:
-            lineas.append(f"    {_escapar(q['clave'])} = {_escapar(str(q['valor']))} "
+            lines.append(f"    {_escapar(q['clave'])} = {_escapar(str(q['valor']))} "
                           f"({q['tipo']}, máx {q['max_len']})")
     else:
-        lineas.append("  Query  : (ninguna)")
-    return "\n".join(lineas)
+        lines.append("  Query  : (ninguna)")
+    return "\n".join(lines)
 
 
 def _render_mcp(intent):
-    intent = IC.validar_mcp(intent)
-    lineas = []
-    lineas.append("INTENTO DE EGRESO — MCP")
-    lineas.append(f"  Server : {_escapar(intent['server_id'])}")
-    lineas.append(f"  Tool   : {_escapar(intent['tool'])}")
-    lineas.append(f"  Schema : {intent['hash_schema']}")
-    lineas.append("  Args   :")
+    intent = IC.validate_mcp(intent)
+    lines = []
+    lines.append("INTENTO DE EGRESO — MCP")
+    lines.append(f"  Server : {_escapar(intent['server_id'])}")
+    lines.append(f"  Tool   : {_escapar(intent['tool'])}")
+    lines.append(f"  Schema : {intent['hash_schema']}")
+    lines.append("  Args   :")
     for k, v in sorted(intent["args"].items()):
-        lineas.append(f"    {_escapar(k)} = {_escapar(json_repr(v))}")
-    return "\n".join(lineas)
+        lines.append(f"    {_escapar(k)} = {_escapar(json_repr(v))}")
+    return "\n".join(lines)
 
 
 def json_repr(v):
@@ -112,7 +112,7 @@ def json_repr(v):
     return json.dumps(v, ensure_ascii=False, sort_keys=True)
 
 
-def render_ceremonia(clave_necesidad, tool_id, intent):
+def render_ceremonia(need_key, tool_id, intent):
     """COMPLETE text of the signing ceremony: what is going to be signed, without summary or truncation.
 
     `tool_id` and `intent` are what enter the signed payload; the render is of the SAME object."""
@@ -120,7 +120,7 @@ def render_ceremonia(clave_necesidad, tool_id, intent):
         "=" * 60,
         "FIRMA HUMANA — confirme EXACTAMENTE lo que firma",
         "=" * 60,
-        f"Necesidad : {_escapar(clave_necesidad)}",
+        f"Necesidad : {_escapar(need_key)}",
         f"Tool      : {_escapar(tool_id)}",
         "",
         render_intent(intent),

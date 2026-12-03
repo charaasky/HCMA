@@ -23,7 +23,7 @@ Honest about what it models:
 """
 
 
-def netlist_spice(d, bom, carga_VA=1500.0, f=50.0):
+def netlist_spice(d, bom, load_VA=1500.0, f=50.0):
     """Returns the SPICE netlist (text) of the CVT with the computed values.
 
     Nodes:
@@ -39,7 +39,7 @@ def netlist_spice(d, bom, carga_VA=1500.0, f=50.0):
     n3 = n2  # load winding ~ equal to the resonant one in this approximation
     L_tanque = d["L_mH"] / 1000.0          # H (series tank inductance)
     C_tanque = bom["valor_comercial_uF"] / 1e6  # F (commercial array capacitance)
-    R_carga = V * V / carga_VA             # equivalent load resistance (Ω)
+    load_R = V * V / load_VA             # equivalent load resistance (Ω)
 
     # turns ratio for coupling (linear K=1, approximation; saturation is not modeled)
     k = 0.98
@@ -63,7 +63,7 @@ def netlist_spice(d, bom, carga_VA=1500.0, f=50.0):
     lines.append(f"Ltanque 3 4 {L_tanque:.6f}")
     lines.append(f"Ctanque 4 0 {C_tanque:.9f}")
     # equivalent load
-    lines.append(f"Rcarga 4 0 {R_carga:.1f}")
+    lines.append(f"Rcarga 4 0 {load_R:.1f}")
     lines.append("")
     lines.append(".tran 10u 100m 0 10u")
     lines.append(".control")
@@ -74,12 +74,12 @@ def netlist_spice(d, bom, carga_VA=1500.0, f=50.0):
     return "\n".join(lines)
 
 
-def diagrama_conexiones(d, bom, carga_VA=1500.0):
+def connection_diagram(d, bom, load_VA=1500.0):
     """Structured textual diagram (nodes and components with real values) for building."""
     V = d["Vin"]
     n1 = int(round(d["vueltas_primario"]))
     n2 = int(round(d["vueltas_secundario_resonante"]))
-    arreglo = bom["arreglo"]
+    arrangement = bom["arreglo"]
     return (
         "CIRCUITO DEL ESTABILIZADOR FERRORESONANTE (conexiones reales)\n"
         f"\n"
@@ -90,7 +90,7 @@ def diagrama_conexiones(d, bom, carga_VA=1500.0):
         f"    N2_a ---- L serie ({d['L_mH']} mH) ---- o---- SALIDA (a carga)\n"
         f"                                          |\n"
         f"                           C paralelo {bom['valor_comercial_uF']} uF\n"
-        f"     (arreglo: {arreglo})  |\n"
+        f"     (arreglo: {arrangement})  |\n"
         f"    N2_b ----------------------------------o---- RETORNO\n"
         f"\n"
         f"  Punto de operación: tanque sintonizado a {d['f_Hz']} Hz.\n"

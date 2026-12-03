@@ -50,7 +50,7 @@ def _count_nodes(node):
     for _ in ast.walk(node):
         n += 1
         if n > MAX_NODES:
-            raise CalcError(f"expresión demasiado compleja (> {MAX_NODES} nodos)")
+            raise CalcError(f"expression is too complex (> {MAX_NODES} nodes)")
     return n
 
 
@@ -58,20 +58,20 @@ class CalcError(ValueError):
     """Invalid or not-allowed expression (=> deterministic denial)."""
 
 
-def evaluar(expr, variables=None):
+def evaluate(expr, variables=None):
     """Evaluates a SAFE arithmetic expression. Returns float. Raises CalcError on any
     not-allowed node (calls, attributes, unknown names, non-numeric constants) or on
     unparseable/too-long input (incl. parser stack overflow -> MemoryError)."""
     s = str(expr).strip()
     if len(s) > MAX_EXPR_LENGTH:
-        raise CalcError(f"expresión demasiado larga (> {MAX_EXPR_LENGTH} chars)")
+        raise CalcError(f"expression is too long (> {MAX_EXPR_LENGTH} chars)")
     try:
         tree = ast.parse(s, mode="eval")
     except SyntaxError as e:
-        raise CalcError(f"sintaxis inválida: {e}")
+        raise CalcError(f"invalid syntax: {e}")
     except (MemoryError, RecursionError, ValueError) as e:
-        # Parser stack overflowed (anidamiento profundo) u otros fallos del parser NO son SyntaxError.
-        raise CalcError(f"expresión no parseable ({type(e).__name__})")
+        # A deeply nested parser stack overflow or other parser failure is not a SyntaxError.
+        raise CalcError(f"expression cannot be parsed ({type(e).__name__})")
     _count_nodes(tree.body)
     return _eval(tree.body, variables or {})
 
@@ -90,41 +90,41 @@ def _eval(node, variables):
     if isinstance(node, ast.Constant):
         if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
             return float(node.value)
-        raise CalcError(f"constante no numérica: {node.value!r}")
+        raise CalcError(f"non-numeric constant: {node.value!r}")
     if isinstance(node, ast.Name):
         if node.id in variables:
             return float(variables[node.id])
-        raise CalcError(f"variable desconocida: {node.id!r}")
+        raise CalcError(f"unknown variable: {node.id!r}")
     if isinstance(node, ast.BinOp):
         fn = _OPS.get(type(node.op))
         if fn is None:
-            raise CalcError(f"operador no permitido: {type(node.op).__name__}")
+            raise CalcError(f"operator not allowed: {type(node.op).__name__}")
         left = _eval(node.left, variables)
         right = _eval(node.right, variables)
         if isinstance(node.op, ast.Pow) and abs(right) > MAX_EXPONENT:
-            raise CalcError(f"exponente demasiado grande (|exp| > {MAX_EXPONENT})")
+            raise CalcError(f"exponent too large (|exp| > {MAX_EXPONENT})")
         try:
             return _chequear_resultado(fn(left, right))
         except ZeroDivisionError:
-            raise CalcError("división por cero")
+            raise CalcError("division by zero")
         except OverflowError:
-            raise CalcError("desbordamiento numérico")
+            raise CalcError("numeric overflow")
     if isinstance(node, ast.UnaryOp):
         fn = _OPS.get(type(node.op))
         if fn is None:
-            raise CalcError(f"operador unario no permitido: {type(node.op).__name__}")
+            raise CalcError(f"unary operator not allowed: {type(node.op).__name__}")
         return _chequear_resultado(fn(_eval(node.operand, variables)))
-    raise CalcError(f"nodo no permitido: {type(node).__name__}")
+    raise CalcError(f"node not allowed: {type(node).__name__}")
 
 
 def _normalizar_unidad(u):
-    """Normaliza el campo `unit` (metadata del spec, provisto por el LLM de descomposición).
+    """Normalizes the `unit` field (spec metadata, provided by the decomposition LLM).
 
-    Un `unit` válido es una unidad SI/derivada ('m/s', 'kg', 'J', 's', ...). El LLM a veces
-    devuelve basura para magnitudes adimensionales ('1', 'adimensional', '-', 'n/a'), lo que
-    contaminaba la respuesta ('sum = 4 1'). Regla determinista: coercer a str; si es un número
-    puro (float() lo parsea) o un token 'sin unidad' conocido, devolver ''; si no, la unidad
-    limpia (strip). No afecta el cálculo (solo el metadata mostrado/persistido).
+    A valid `unit` is an SI/derived unit ('m/s', 'kg', 'J', 's', ...). The LLM sometimes returns
+    garbage for dimensionless magnitudes ('1', 'adimensional', '-', 'n/a'), which polluted the
+    response ('sum = 4 1'). Deterministic rule: coerce to str; if it is a pure number (float()
+    parses it) or a known 'unitless' token, return ''; otherwise, the clean unit (strip). It does
+    not affect the calculation (only the metadata shown/persisted).
     """
     if u is None:
         return ""
@@ -135,7 +135,7 @@ def _normalizar_unidad(u):
         return ""
     try:
         float(u)
-        return ""  # número puro (1, 1.0, 1e3, ...) -> no es una unidad
+        return ""  # pure number (1, 1.0, 1e3, ...) -> not a unit
     except ValueError:
         pass
     if u.lower() in {
@@ -157,16 +157,16 @@ def computar(spec):
         try:
             variables[k] = float(v)
         except (TypeError, ValueError):
-            raise CalcError(f"input no numérico: {k}={v!r}")
+            raise CalcError(f"non-numeric input: {k}={v!r}")
     out = []
     for f in spec.get("formulas") or []:
         name = f.get("name")
         expr = f.get("expr")
         if not isinstance(name, str) or not name:
-            raise CalcError("fórmula sin 'name'")
+            raise CalcError("formula missing 'name'")
         if not isinstance(expr, str) or not expr:
-            raise CalcError(f"fórmula '{name}' sin 'expr'")
-        val = evaluar(expr, variables)
+            raise CalcError(f"formula '{name}' missing 'expr'")
+        val = evaluate(expr, variables)
         variables[name] = val
         out.append({"name": name, "value": val, "unit": _normalizar_unidad(f.get("unit")),
                     "expr": expr})
@@ -246,15 +246,15 @@ if __name__ == "__main__":
     spec = {
         "inputs": {"v1": 4.17, "v2": 11.11, "d": 100, "m1": 120, "m2": 70},
         "formulas": [
-            {"name": "tiempo_s", "expr": "d / (v1 + v2)", "unit": "s"},
-            {"name": "distancia_A_m", "expr": "v1 * tiempo_s", "unit": "m"},
-            {"name": "energia_J", "expr": "0.5 * m1 * v1**2 + 0.5 * m2 * v2**2", "unit": "J"},
+            {"name": "time_s", "expr": "d / (v1 + v2)", "unit": "s"},
+            {"name": "distance_A_m", "expr": "v1 * time_s", "unit": "m"},
+            {"name": "energy_J", "expr": "0.5 * m1 * v1**2 + 0.5 * m2 * v2**2", "unit": "J"},
         ],
     }
-    print(json.dumps(computar(spec), indent=2, ensure_ascii=False))
+    print(json.dumps(compute(spec), indent=2, ensure_ascii=False))
     # security: a malicious expression must fail, not execute
     try:
-        evaluar("__import__('os').system('id')", {})
-        print("¡SEGURIDAD ROTA!")
+        evaluate("__import__('os').system('id')", {})
+        print("SECURITY FAILURE!")
     except CalcError as e:
-        print("seguro:", e)
+        print("safe:", e)

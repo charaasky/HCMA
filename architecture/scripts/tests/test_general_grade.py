@@ -41,7 +41,7 @@ def check(name, cond, detail=""):
     return cond
 
 
-def _grafo_valido():
+def _graph_valid():
     return {
         "bloques": [
             {"id": "bat", "tipo": "fuente", "puertos": [{"id": "p", "dominio": "potencia"}, {"id": "n", "dominio": "tierra"}]},
@@ -59,32 +59,32 @@ _SUP = ["supuesto"]
 
 
 print("[1] grafo inválido -> formula_suelta")
-check("1a.", GG.grado_general({"bloques": [], "nets": [], "bindings": []})["grado"] == "formula_suelta")
+check("1a.", GG.general_grade({"bloques": [], "nets": [], "bindings": []})["grado"] == "formula_suelta")
 
 print("\n[2] grafo válido sin firma -> derivado_bajo_supuesto")
-g = _grafo_valido()
-check("2a.", GG.grado_general(g)["grado"] == "derivado_bajo_supuesto")
+g = _graph_valid()
+check("2a.", GG.general_grade(g)["grado"] == "derivado_bajo_supuesto")
 
 print("\n[3] grafo firmado -> conectado")
-firma = RT.firmar_topologia(g, _SUP)
-check("3a.", GG.grado_general(g, _SUP, firma)["grado"] == "conectado")
+signature = RT.sign_topology(g, _SUP)
+check("3a.", GG.general_grade(g, _SUP, signature)["grado"] == "conectado")
 
 print("\n[4] + mecanismo cubierto -> funcional")
-modelos = {"reg": {"funcion": "regula", "clase_modelo": "lineal"}}
-check("4a.", GG.grado_general(g, _SUP, firma, modelos=modelos)["grado"] == "funcional")
+model_values = {"reg": {"funcion": "regula", "clase_modelo": "lineal"}}
+check("4a.", GG.general_grade(g, _SUP, signature, models=model_values)["grado"] == "funcional")
 
 print("\n[5] + BOM/ratings -> realizable")
-puntos = {"reg": {"tension": 9.0}}
+points = {"reg": {"tension": 9.0}}
 bom = {"reg": {"part_no": "x", "ratings": {"tension": 20.0}}}
-check("5a.", GG.grado_general(g, _SUP, firma, modelos=modelos,
-      puntos_operacion=puntos, bom=bom)["grado"] == "realizable")
+check("5a.", GG.general_grade(g, _SUP, signature, models=model_values,
+      operating_points=points, bom=bom)["grado"] == "realizable")
 
 print("\n[6] fabricable (5) declarado como NO software")
-r6 = GG.grado_general(g, _SUP, firma, modelos=modelos, puntos_operacion=puntos, bom=bom)
+r6 = GG.general_grade(g, _SUP, signature, models=model_values, operating_points=points, bom=bom)
 check("6a. tope es realizable (4), no fabricable", r6["grado"] == "realizable")
 check("6b. declara evidencia física", any(k in " ".join(r6["falta_para_subir"]).lower()
       for k in ("evidencia", "fisica", "física", "layout", "medicion", "medición")),
       str(r6["falta_para_subir"]))
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

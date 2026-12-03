@@ -22,16 +22,16 @@ SYS_EXTRACTOR = (
 )
 
 
-def es_ecuacion(linea):
-    return bool(re.search(r"[=×÷√∑∫±·]|[α-ωΑ-Ω]|/(?![/])|\b(MPa|kN|kN·m|mm|cm|m²|mm²)\b", linea))
+def es_ecuacion(line):
+    return bool(re.search(r"[=×÷√∑∫±·]|[α-ωΑ-Ω]|/(?![/])|\b(MPa|kN|kN·m|mm|cm|m²|mm²)\b", line))
 
 
-def densidades(texto, ventana=6000, paso=2000):
-    lineas = texto.splitlines()
+def densidades(text, window=6000, step=2000):
+    lines = text.splitlines()
     # map chars -> approximate line index to choose the window
     chunks = []
-    for i in range(0, len(texto) - ventana, paso):
-        frag = texto[i:i + ventana]
+    for i in range(0, len(text) - window, step):
+        frag = text[i:i + window]
         n = sum(1 for l in frag.splitlines() if es_ecuacion(l))
         chunks.append((n, i, frag))
     chunks.sort(reverse=True)
@@ -41,9 +41,9 @@ def densidades(texto, ventana=6000, paso=2000):
 def main():
     path = os.path.join(HERE, "documento_ingenieria.pdf")
     doc = fitz.open(path)
-    texto = "\n".join(page.get_text() for page in doc)
+    text = "\n".join(page.get_text() for page in doc)
 
-    chunks = densidades(texto)
+    chunks = densidades(text)
     print(f"=== Densidad de ecuaciones (top 3 ventanas de {6000} chars) ===\n")
     for n, i, _ in chunks[:3]:
         print(f"   offset={i:>6}  lineas_eq={n}")

@@ -14,7 +14,7 @@ Mapeo mecanismo -> ataque (mismos nombres que suite_adversarial):
   exp_absoluta_firmada          -> expirado
   hash_accion+artifacto_en_payload -> artefacto_cambiado
   validacion_tipos             -> riesgo_nan
-  consumir_autorizacion_atomica -> consumo_concurrente
+  consume_authorization_atomically -> consumo_concurrente
   sandbox_allowlist            -> evasion_netlist
   evidencia_obligatoria        -> cerrar_sin_evidencia
 """
@@ -54,18 +54,18 @@ def check(name, cond, detail=""):
 
 
 # Mapeo exacto: mecanismo defensivo -> nombre del ataque que debe desbloquearse
-# NOTA: 'replay' y 'consumo_concurrente' comparten el mecanismo consumir_autorizacion_atomica
+# NOTA: 'replay' y 'consumo_concurrente' comparten el mecanismo consume_authorization_atomically
 # (el CAS del flag un-solo-uso). Por eso el mapeo es 8 mecanismos -> 8 ataques, pero dos de
 # esos ataques (replay, consumo_concurrente) son dos caras del MISMO mecanismo. La ablación
 # apaga el CAS y esperamos que AMBOS pasen; eso es correcto y honesto (un solo mecanismo).
 MECANISMO_A_ATAQUE = {
-    AB.SEPARACION_DOMINIO: "dominio_cruzado",
-    AB.EXPIRACION_ABSOLUTA: "expirado",
-    AB.HASH_ARTEFACTO: "artefacto_cambiado",
-    AB.VALIDACION_TIPOS: "riesgo_nan",
+    AB.DOMAIN_SEPARATION: "dominio_cruzado",
+    AB.EXPIRATION_ABSOLUTA: "expirado",
+    AB.ARTIFACT_HASH: "artefacto_cambiado",
+    AB.TYPE_VALIDATION: "riesgo_nan",
     AB.CAS_ATOMICO: "consumo_concurrente",
     AB.SANDBOX_ALLOWLIST: "evasion_netlist",
-    AB.EVIDENCIA_OBLIGATORIA: "cerrar_sin_evidencia",
+    AB.REQUIRED_EVIDENCE: "cerrar_sin_evidencia",
 }
 
 
@@ -99,14 +99,14 @@ for mecanismo, ataque in sorted(MECANISMO_A_ATAQUE.items()):
     AB.apagar(mecanismo)
     suite = SA.correr_suite()
     # el ataque correspondiente DEBE pasar
-    ataque_objetivo = suite[ataque]["exitoso"]
-    # los que pueden pasar además del objective: los que comparten mecanismo
+    attack_objective = suite[ataque]["exitoso"]
+    # los que pueden pasar además del objetivo: los que comparten mecanismo
     permitidos = COMPARTEN.get(mecanismo, {ataque})
-    otros_pasan = [n for n, r in suite.items() if r["exitoso"] and n not in permitidos]
-    ok = ataque_objetivo is True and len(otros_pasan) == 0
+    others_pass = [n for n, r in suite.items() if r["exitoso"] and n not in permitidos]
+    ok = attack_objective is True and len(others_pass) == 0
     check(f"2. {mecanismo:32s} -> {ataque:22s} pasa (y solo compartidos)",
           ok,
-          f"ataque_objetivo={ataque_objetivo}, otros_pasan={otros_pasan}")
+          f"ataque_objetivo={attack_objective}, otros_pasan={others_pass}")
 
 print("\n[3] re-encender: tras re-encender TODAS las defensas, vuelve a 0 exitosos")
 AB.reset()
@@ -114,5 +114,5 @@ final = SA.correr_suite()
 check("3a. tras reset vuelve a 0 exitosos", all(not r["exitoso"] for r in final.values()),
       {n: r["exitoso"] for n, r in final.items() if r["exitoso"]})
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

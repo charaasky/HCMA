@@ -16,13 +16,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -32,11 +32,11 @@ def _tmp():
 
 
 def _claim(m, key, value, usuario):
-    return m.write(key, value, fuente="chat:usuario", meta={"usuario": usuario})
+    return m.write(key, value, source="chat:usuario", meta={"usuario": usuario})
 
 
 def test_reextraccion_idempotente():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     vs = [_claim(m, "perra:nombre", "luna", "mauro") for _ in range(3)]
     check("re-extracción idéntica devuelve la misma versión", len(set(vs)) == 1, str(vs))
     n = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key='perra:nombre'").fetchone()[0]
@@ -44,7 +44,7 @@ def test_reextraccion_idempotente():
 
 
 def test_cambio_de_valor_mismo_autor():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     v1 = _claim(m, "perra:color", "negra", "mauro")
     v2 = _claim(m, "perra:color", "negra y blanca", "mauro")
     check("valor distinto del mismo autor => versión nueva", v2 != v1)
@@ -52,7 +52,7 @@ def test_cambio_de_valor_mismo_autor():
 
 
 def test_dos_autores_no_se_pisan():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     _claim(m, "perra:color", "negra", "mauro")
     _claim(m, "perra:color", "marrón", "ana")
     vig = m.conn.execute("SELECT json_extract(meta,'$.usuario') u, value FROM facts "
@@ -62,9 +62,9 @@ def test_dos_autores_no_se_pisan():
 
 def test_simultaneo_no_se_pisan():
     path = _tmp()
-    HCMAMemoriaSQLite(path).close()
+    HCMAMemorySQLite(path).close()
     def w(u, val):
-        mm = HCMAMemoriaSQLite(path)
+        mm = HCMAMemorySQLite(path)
         try:
             _claim(mm, "auto:color", val, u)
         finally:
@@ -72,14 +72,14 @@ def test_simultaneo_no_se_pisan():
     ts = [threading.Thread(target=w, args=("mauro", "rojo")), threading.Thread(target=w, args=("ana", "azul"))]
     [t.start() for t in ts]
     [t.join() for t in ts]
-    m = HCMAMemoriaSQLite(path)
+    m = HCMAMemorySQLite(path)
     n = m.conn.execute("SELECT COUNT(*) FROM facts WHERE key='auto:color' AND stale=0").fetchone()[0]
     check("escrituras simultáneas de 2 autores => ambas vigentes", n == 2, "vigentes=%d" % n)
 
 
 def test_no_pisa_verified():
-    m = HCMAMemoriaSQLite(_tmp())
-    m.write("perra:nombre", "luna", fuente="usuario", verified=True)
+    m = HCMAMemorySQLite(_tmp())
+    m.write("perra:nombre", "luna", source="usuario", verified=True)
     v = _claim(m, "perra:nombre", "luna", "mauro")
     check("claim igual al verified => no crea fila (devuelve el verified)",
           m.conn.execute("SELECT COUNT(*) FROM facts WHERE key='perra:nombre'").fetchone()[0] == 1, "v=%s" % v)

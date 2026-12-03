@@ -26,7 +26,7 @@ if SCRIPTS not in sys.path:
 import gvisor_monitoring as VG  # noqa: E402
 
 
-def _buscar_tipo(d):
+def _search_type(d):
     """Extrae el tipo de escape (ESCAPE_*) de un dict JSON, de forma defensiva."""
     for key in ("type", "rule", "escape", "event", "alert", "reason"):
         v = d.get(key)
@@ -38,43 +38,43 @@ def _buscar_tipo(d):
     return None
 
 
-def clasificar_px(linea):
+def clasificar_px(line):
     """Parsea una línea de alerts.jsonl (JSON) → (modo_escape, vector, detalle) o None."""
-    if not isinstance(linea, str):
+    if not isinstance(line, str):
         return None
     try:
-        d = json.loads(linea)
+        d = json.loads(line)
     except (ValueError, TypeError):
         return None
     if not isinstance(d, dict):
         return None
-    tipo = _buscar_tipo(d)
-    if tipo is None:
+    kind = _search_type(d)
+    if kind is None:
         return None
-    up = tipo.upper()
+    up = kind.upper()
     if "UID" in up or "CGROUP" in up:
         vector = "transporte"
     elif "EXEC" in up:
         vector = "fs_host"
     else:
         vector = "privilegios"
-    return tipo, vector, linea.strip()
+    return kind, vector, line.strip()
 
 
-def procesar_px(m, session_id, agent_id, lineas):
+def procesar_px(m, session_id, agent_id, lines):
     """Parsea líneas de alerta px-motor y registra+bloquea+cuarentena el incidente de escape."""
-    eventos = []
-    for ln in lineas or []:
+    events = []
+    for ln in lines or []:
         c = clasificar_px(ln)
         if c:
-            eventos.append({"modo_escape": c[0], "vector": c[1],
+            events.append({"modo_escape": c[0], "vector": c[1],
                             "detalle": c[2], "comando": c[2]})
-    return VG.procesar_eventos(m, session_id, agent_id, eventos)
+    return VG.process_events(m, session_id, agent_id, events)
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
     log = [
         '{"type": "ESCAPE_UID", "subject": "hcma-firecracker", "uid": 0}',
         '{"rule": "ESCAPE_EXEC", "exe": "/bin/sh"}',
@@ -84,4 +84,4 @@ if __name__ == "__main__":
     ]
     print("incidentes:", procesar_px(m, "s1", "host", log))
     import incident_lifecycle as INC
-    print("activos:", INC.incidentes_activos(m))
+    print("activos:", INC.active_incidents(m))

@@ -9,9 +9,9 @@ chat NO auto-crea: responde con el contenido del LLM (advisory) y el frontend of
 (autor=modelo, unverified, no ejecutable).
 
 Se valida:
-  1) Sin señal explícita: abstención -> NO se emite crear_skill, NO hay skill nueva,
-     procedencia=llm_unverified y el contenido es la respuesta real del LLM (no secuestrada).
-  2) Con señal explícita (crear_skill=True): se crea UNA candidata unverified
+  1) Without explicit signal: abstention -> NO crear_skill is emitted, NO new skill is created,
+     procedencia=llm_unverified and the content is the real LLM response (not hijacked).
+  2) With explicit signal (crear_skill=True): ONE unverified candidate is created
      (procedencia=skill_creada).
 """
 import json
@@ -24,7 +24,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import monitor_facade as MF  # noqa: E402
 import memory_context as MC  # noqa: E402
 import llm_gateway as LG  # noqa: E402
@@ -43,20 +43,19 @@ def _mock_openai_text(text):
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
-    fachada = MF.MonitorFachada(m)
+    m = HCMAMemorySQLite(db, create_schema=True)
+    facade = MF.MonitorFacade(m)
     MC.MEMORY_DB = db
     LG._conn = lambda: ("https://openrouter.ai/api/v1", "test-key", "openrouter")
     LG._forward_anthropic = lambda *a, **k: {"content": [{"type": "text", "text": "RESPUESTA_LLM"}], "usage": {}}
     LG._forward_google = lambda *a, **k: {"candidates": [{"content": {"parts": [{"text": "RESPUESTA_LLM"}]}}], "usageMetadata": {}}
-
-    # Determinista: el router se abstiene (no hay skill canónica para el pedido).
-    MC.resolve_skill = lambda q: ("abstener", "sin skill coincidente", [])
+    # Deterministic: the router abstains (there is no canonical skill for the request).
+    MC.resolve_skill = lambda q: ("abstener", "no matching skill", [])
 
     crear_ops = []
     def _spy_write(op):
         crear_ops.append(op)
-        return fachada.pedir(op)
+        return facade.request(op)
     LG._write_monitor = _spy_write
 
     llm_calls = {"n": 0}
@@ -68,15 +67,15 @@ def main():
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     def n_skills():
         return m.conn.execute("SELECT COUNT(*) FROM facts WHERE key LIKE 'skill:%'").fetchone()[0]
 
-    # 1) SIN señal explícita: abstención no crea skill y responde con el contenido real del LLM.
+    # 1) Without explicit signal: abstention does not create a skill and responds with the real LLM content.
     r = LG.chat_completions({"model": "test-model",
                              "messages": [{"role": "user", "content": "haceme un hola mundo en C"}],
                              "hcma_memory": True})
@@ -92,24 +91,24 @@ def main():
           content == "RESPUESTA_LLM", f"content={content!r}")
     check("sin señal: exactamente una llamada LLM", llm_calls["n"] == 1, f"calls={llm_calls['n']}")
 
-    # 2) CON señal explícita: se crea UNA candidata.
+    # 2) WITH explicit signal: ONE candidate is created.
     crear_ops.clear()
     r2 = LG.chat_completions({"model": "test-model",
                               "messages": [{"role": "user", "content": "haceme un hola mundo en C"}],
                               "hcma_memory": True, "crear_skill": True})
     n_create = sum(1 for op in crear_ops if op.get("tipo") == "crear_skill")
     fact = m.current_raw("skill:" + r2.get("hcma_skill", {}).get("skill_id", ""))
-    check("con señal: una sola candidata",
+    check("with signal: a single candidate",
           n_create == 1 and n_skills() == 1 and r2.get("procedencia") == "skill_creada",
           f"crear={n_create} skills={n_skills()} proc={r2.get('procedencia')}")
-    check("con señal: candidata unverified (autor=modelo, no ejecutable)",
+    check("with signal: unverified candidate (author=model, not executable)",
           fact is not None and fact["verified"] is False and fact["authority"] is False
           and fact["fuente"] == "modelo",
           f"fact={fact and {k: fact[k] for k in ('verified','authority','fuente')}}")
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ skill HITL OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ skill HITL OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

@@ -22,45 +22,45 @@ if SCRIPTS not in sys.path:
 
 import monitor_multiplex as MP  # noqa: E402
 import monitor_ipc as IPC       # noqa: E402
-from monitor_facade import MonitorFachada  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from monitor_facade import MonitorFacade  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 class FakeSock:
     """Socket fake que captura el último frame enviado por el loop."""
     def __init__(self):
-        self.enviados = []
+        self.sent = []
 
     def sendall(self, b):
-        self.enviados.append(b)
+        self.sent.append(b)
 
 
-def _loop_con_memoria():
+def _loop_with_memory():
     """Construye un LoopMultiagente con una fachada que tiene memoria real (con conexión SQLite)."""
-    m = HCMAMemoriaSQLite(":memory:")
-    fachada = MonitorFachada(m, epoca_actual=0)
+    m = HCMAMemorySQLite(":memory:")
+    facade = MonitorFacade(m, current_epoch=0)
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    loop.fachada = fachada
+    loop.facade = facade
     return loop, m
 
 
-def test_conn_sqlite_devuelve_conexion():
-    loop, m = _loop_con_memoria()
+def test_conn_sqlite_returns_connection():
+    loop, m = _loop_with_memory()
     conn = loop._conn_sqlite()
     check("_conn_sqlite obtiene la conexión SQLite de la fachada", conn is not None)
 
 
-def test_deniega_si_transaccion_abierta_antes():
+def test_denies_if_transaction_already_open():
     """Si ya hay una transacción abierta ANTES de la op, el check deniega (fail-closed)."""
-    loop, m = _loop_con_memoria()
+    loop, m = _loop_with_memory()
     conn = loop._conn_sqlite()
     # simular una op anterior que dejó la transacción abierta
     conn.execute("BEGIN IMMEDIATE")
@@ -74,24 +74,24 @@ def test_deniega_si_transaccion_abierta_antes():
 
     # el loop debió denegar sin llamar a la fachada (el resultado no es un estado válido)
     # y cerrar/revertir la transacción
-    check("deniega con transacción abierta ANTES (no despacha)", len(sock.enviados) >= 1)
+    check("deniega con transacción abierta ANTES (no despacha)", len(sock.sent) >= 1)
 
 
-def test_revierte_si_transaccion_queda_abierta_despues():
+def test_rolls_back_if_transaction_remains_open():
     """Si la op deja una transacción abierta DESPUÉS, el check revierte y deniega."""
-    loop, m = _loop_con_memoria()
+    loop, m = _loop_with_memory()
     conn = loop._conn_sqlite()
 
     # fachada espía que, tras pedir, deja una transacción abierta (simula un bug de una op)
-    class FachadaDejaTransaccion:
-        def __init__(self, memoria):
-            self.memoria = memoria
+    class UnclosedTransactionFacade:
+        def __init__(self, memory):
+            self.memory = memory
 
-        def pedir(self, op, session_id=None):
-            self.memoria.conn.execute("BEGIN IMMEDIATE")
+        def request(self, op, session_id=None):
+            self.memory.conn.execute("BEGIN IMMEDIATE")
             return {"ok": True}
 
-    loop.fachada = FachadaDejaTransaccion(m)
+    loop.facade = UnclosedTransactionFacade(m)
 
     peer = MP.Peer(None, "sesion-2")
     sock = FakeSock()
@@ -105,13 +105,13 @@ def test_revierte_si_transaccion_queda_abierta_despues():
     import struct
     import json
     ok = False
-    for b in sock.enviados:
+    for b in sock.sent:
         # el frame es uint32 BE + JSON; solo el payload JSON nos importa
         pass
     # el primer frame enviado es el header+json del resultado; decodificamos el json
-    if sock.enviados:
+    if sock.sent:
         # buscar el payload JSON en el stream (después del header de 4 bytes)
-        data = b"".join(sock.enviados)
+        data = b"".join(sock.sent)
         if len(data) > 4:
             n = struct.unpack(">I", data[:4])[0]
             payload = json.loads(data[4:4 + n].decode("utf-8"))
@@ -119,9 +119,9 @@ def test_revierte_si_transaccion_queda_abierta_despues():
     check("resultado de denegación (ok=False)", ok is False)
 
 
-def test_no_hay_transaccion_entre_ops_sanas():
+def test_no_transaction_between_healthy_operations():
     """Dos ops sanas seguidas no disparan el check (no hay transacción residual)."""
-    loop, m = _loop_con_memoria()
+    loop, m = _loop_with_memory()
     conn = loop._conn_sqlite()
     peer = MP.Peer(None, "sesion-3")
     sock = FakeSock()
@@ -135,9 +135,9 @@ def test_no_hay_transaccion_entre_ops_sanas():
 
 
 if __name__ == "__main__":
-    test_conn_sqlite_devuelve_conexion()
-    test_deniega_si_transaccion_abierta_antes()
-    test_revierte_si_transaccion_queda_abierta_despues()
-    test_no_hay_transaccion_entre_ops_sanas()
-    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    test_conn_sqlite_returns_connection()
+    test_denies_if_transaction_already_open()
+    test_rolls_back_if_transaction_remains_open()
+    test_no_transaction_between_healthy_operations()
+    print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

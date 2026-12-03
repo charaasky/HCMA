@@ -67,17 +67,17 @@ def main():
         if len(holders) < 2:
             print(f"  ✗ {office}: sin predecesor")
             continue
-        (nuevo, start_nuevo), (viejo, _) = holders[0], holders[1]
-        cambio = start_nuevo[:4] if start_nuevo else "?"
-        out.append({"entidad": entidad, "propiedad": prop, "viejo": viejo,
-                    "nuevo": nuevo, "cambio": cambio, "timestamp": start_nuevo})
-        print(f"  ✓ {prop} de {entidad}: «{viejo}» → «{nuevo}» ({cambio})")
+        (new_value, start_new), (old_value, _) = holders[0], holders[1]
+        change = start_new[:4] if start_new else "?"
+        out.append({"entidad": entidad, "propiedad": prop, "viejo": old_value,
+                    "nuevo": new_value, "cambio": change, "timestamp": start_new})
+        print(f"  ✓ {prop} de {entidad}: «{old_value}» → «{new_value}» ({change})")
         time.sleep(0.3)
 
-    destino = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+    destination = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "..", "resultados", "drift_real.json")
-    json.dump(out, open(destino, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-    print(f"\n{len(out)} hechos 100% automáticos (Wikidata, viejo+nuevo+timestamp) → {destino}")
+    json.dump(out, open(destination, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print(f"\n{len(out)} hechos 100% automáticos (Wikidata, viejo+nuevo+timestamp) → {destination}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Regresión de `get_version` (lectura pura por versión) en HCMAMemoriaSQLite.
+"""Regresión de `get_version` (lectura pura por versión) en HCMAMemorySQLite.
 
 get_version se agregó para I9 (lectura de impl unverified). Este test fija las
 garantías que Fable exigió en review-notes/fable_i9_lectura_impl_fable.md:
@@ -28,13 +28,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
 def _mk():
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_gv_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
 PASS = 0
@@ -54,7 +54,7 @@ def check(name, cond, detail=""):
 
 # 1. lee un hecho unverified por versión exacta
 m = _mk()
-v = m.write("skill:demo:impl", "f(x)=x*2", fuente="base", verified=False)
+v = m.write("skill:demo:impl", "f(x)=x*2", source="base", verified=False)
 fact = m.get_version("skill:demo:impl", v)
 check("1. get_version lee impl unverified por versión",
       fact is not None and fact["value"] == "f(x)=x*2",
@@ -82,7 +82,7 @@ check("3. versión inexistente devuelve None",
       m.get_version("skill:demo:impl", 999999) is None)
 
 # versión correcta pero de OTRA key -> None
-v2 = m.write("otro:key", 1.0, fuente="usuario", verified=True)
+v2 = m.write("otro:key", 1.0, source="usuario", verified=True)
 check("3b. versión de otra key no se cuela por (key,version) incorrecto",
       m.get_version("skill:demo:impl", v2) is None)
 
@@ -98,5 +98,5 @@ check("5. get_version lee un fact verified con sus flags",
       and verified_fact["authority"] is True and verified_fact["stale"] is False,
       f"fact={verified_fact}")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

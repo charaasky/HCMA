@@ -32,9 +32,9 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def _resolver(mapa):
+def _resolver(mapping):
     def fake(host, port, *a, **k):
-        ips = mapa[host.lower()]
+        ips = mapping[host.lower()]
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in ips]
     return fake
 
@@ -89,7 +89,7 @@ try:
         G._PinnedHTTPSConnection("rebind.example", 443, timeout=3).connect()
         check("la conexión a la IP privada es rechazada", False, "conectó")
     except OSError as e:
-        check("la conexión a la IP privada es rechazada", "no permitido" in str(e), e)
+        check("la conexión a la IP privada es rechazada", "not allowed" in str(e), e)
 finally:
     socket.getaddrinfo = real
 
@@ -111,5 +111,5 @@ finally:
     socket.create_connection = orig_cc
     socket.getaddrinfo = real
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL" if FAIL else "\nRESULTADO: ✔ SSRF gateway OK")
+print(f"\nRESULT: {len(FAIL)} FAIL" if FAIL else "\nRESULT: ✔ SSRF gateway OK")
 sys.exit(1 if FAIL else 0)

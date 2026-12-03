@@ -25,7 +25,7 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import router_skills as R  # noqa: E402
 import skills as S  # noqa: E402
 from experiment_router import _TFIDFIndex  # noqa: E402
@@ -52,10 +52,10 @@ class MeteredIndex:
         self.n_encode = 0
         self.encode_ns = 0.0
 
-    def encode(self, texto):
+    def encode(self, text):
         self.n_encode += 1
         t0 = time.perf_counter()
-        v = self.inner.encode(texto)
+        v = self.inner.encode(text)
         self.encode_ns += (time.perf_counter() - t0) * 1e9
         return v
 
@@ -66,38 +66,38 @@ class MeteredIndex:
 def _cascada(m, c, idx):
     """Cascade with metering. Returns (out, n_encode_este, ns_este)."""
     t0 = time.perf_counter()
-    out = R.elegir_skill(m, c, indice=idx)
+    out = R.select_skill(m, c, index=idx)
     ns = (time.perf_counter() - t0) * 1e9
     n_enc = idx.n_encode  # accumulated; we subtract it outside per decision
     return out, n_enc, ns
 
 
-def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=40, umbral=0.5):
+def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=40, threshold=0.5):
     random.seed(seed)
     # set similarity threshold for the ablation
-    old_umbral = R.UMBRAL_SIMILITUD
-    R.UMBRAL_SIMILITUD = umbral
+    old_threshold = R.SIMILARITY_THRESHOLD
+    R.SIMILARITY_THRESHOLD = threshold
 
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     ver = {}
     for sid, spec in SKILLS.items():
-        ver[sid] = S.registro(m, sid, spec["desc"], fuente="ingeniero", verified=True,
+        ver[sid] = S.register_skill(m, sid, spec["desc"], source="ingeniero", verified=True,
                               meta={"costo": spec["costo"]})
 
     # pre-drift: the "old" standard was correct → uses of that skill
-    in_v1 = m.write("in_c", 10, unit="A", fuente="usuario", verified=True)
-    res_old = m.write("res", 1, unit="u", fuente="calculadora", verified=True,
+    in_v1 = m.write("in_c", 10, unit="A", source="usuario", verified=True)
+    res_old = m.write("res", 1, unit="u", source="calculadora", verified=True,
                       derived_from={"in_c": in_v1})
     early = "dimensionar_cable_norma_antigua"
     for _ in range(fase1_n):
-        S.registrar_uso(m, early, ver[early], [("res", res_old)], exito=True)
+        S.record_usage(m, early, ver[early], [("res", res_old)], success=True)
 
     # DRIFT: the regulation changes → res becomes stale, the correct one becomes "current"
-    in_v2 = m.write("in_c", 12, unit="A", fuente="usuario", verified=True)
-    res_new = m.write("res", 1, unit="u", fuente="calculadora", verified=True,
+    in_v2 = m.write("in_c", 12, unit="A", source="usuario", verified=True)
+    res_new = m.write("res", 1, unit="u", source="calculadora", verified=True,
                       derived_from={"in_c": in_v2})
     for _ in range(post_n):
-        S.registrar_uso(m, CORRECTO, ver[CORRECTO], [("res", res_new)], exito=True)
+        S.record_usage(m, CORRECTO, ver[CORRECTO], [("res", res_new)], success=True)
 
     # neutral (ambiguous) context according to ambiguity
     if ambiguedad < 0.5:
@@ -131,21 +131,21 @@ def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=40, umbral=0.5):
         c = f"{ctx_base} tramo {i}"
         prev_enc = idx.n_encode
         t0 = time.perf_counter()
-        sims = [(sid, R._similitud(c, sid, idx)) for sid in SKILLS]
+        sims = [(sid, R._similarity(c, sid, idx)) for sid in SKILLS]
         ns_s += (time.perf_counter() - t0) * 1e9
         enc_s += idx.n_encode - prev_enc
         mejor = max(sims, key=lambda x: x[1])
-        if mejor[1] >= umbral and mejor[0] == CORRECTO:
+        if mejor[1] >= threshold and mejor[0] == CORRECTO:
             acc_s += 1
 
     # ── use-without-retraction policy ──
     acc_r = 0
-    usos_tot = _usos_totales(m)
+    uses_tot = _uses_totales(m)
     for i in range(n_eval):
-        if max(usos_tot, key=lambda k: usos_tot.get(k, 0)) == CORRECTO:
+        if max(uses_tot, key=lambda k: uses_tot.get(k, 0)) == CORRECTO:
             acc_r += 1
 
-    R.UMBRAL_SIMILITUD = old_umbral
+    R.SIMILARITY_THRESHOLD = old_threshold
     m.close()
     return {
         "acc_cascada": acc_c / n_eval,
@@ -159,7 +159,7 @@ def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=40, umbral=0.5):
     }
 
 
-def _usos_totales(m):
+def _uses_totales(m):
     out = {}
     for r in m.conn.execute("SELECT key, value FROM facts WHERE key LIKE ?",
                             ("skill_uso:%",)).fetchall():

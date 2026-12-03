@@ -25,7 +25,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import memory_context as MC  # noqa: E402
 import llm_gateway as LG  # noqa: E402
 
@@ -40,13 +40,13 @@ def _tmp():
 
 def _sembrar(m):
     # hechos personales (fuente usuario, verified)
-    m.write("perra:color", "negra", fuente="usuario", verified=True)
-    m.write("perra:nombre", "Luna", fuente="usuario", verified=True)
-    m.write("guiya", "apodo de mi perra", fuente="usuario", verified=True)
+    m.write("perra:color", "negra", source="usuario", verified=True)
+    m.write("perra:nombre", "Luna", source="usuario", verified=True)
+    m.write("guiya", "apodo de mi perra", source="usuario", verified=True)
     # arista alias TIPADA (P0-B): guiya -> perra
-    m.crear_alias("guiya", "perra", fuente="usuario", verified=True)
+    m.create_alias("guiya", "perra", source="usuario", verified=True)
     # hechos de ingeniería
-    m.write("motor.potencia", 1500, unit="W", fuente="ingeniero", verified=True)
+    m.write("motor.potencia", 1500, unit="W", source="ingeniero", verified=True)
 
 
 def _silenciar_llm():
@@ -64,17 +64,17 @@ def _preguntar(q):
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
     _sembrar(m)
     MC.MEMORY_DB = db
     _silenciar_llm()
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # 1) memoria-primero determinista (sin LLM)
     r = _preguntar("de que color era mi perra")
@@ -101,12 +101,12 @@ def main():
           f"skill={sk}")
 
     # 5) procedencia siempre en el conjunto conocido
-    todas = True
+    all = True
     for q in ["de que color era mi perra", "de que color era mi guiya", "quien fue Einstein",
               "diseñame una lapicera de tinta", "quien es mi vecino"]:
         p = _preguntar(q).get("procedencia")
-        todas &= p in PROCEDENCIAS
-    check("procedencia siempre estructurada", todas)
+        all &= p in PROCEDENCIAS
+    check("procedencia siempre estructurada", all)
 
     # 6) anáfora multi-turno: follow-up sin entidad recupera por el turno previo (contexto, no determinista)
     r = LG.chat_completions({"model": "test-model",
@@ -121,7 +121,7 @@ def main():
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ pipeline fiel a la arquitectura" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ pipeline follows the architecture" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

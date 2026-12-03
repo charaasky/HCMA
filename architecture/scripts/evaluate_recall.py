@@ -10,14 +10,14 @@ case-insensitive) appears in the text of a retrieved item.
 import json, os, sys, argparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prototype import _recuperar_local
+from prototype import _retrieve_local
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GOLD = os.path.join(HERE, "..", "resultados", "gold_set.json")
 
 
-def _texto_item(tipo, item):
-    if tipo == "hecho":
+def _text_item(kind, item):
+    if kind == "hecho":
         return f"{item.get('clave', '')} {item.get('valor', '')}"
     v = item.get("variables") or []
     if isinstance(v, dict):
@@ -27,18 +27,18 @@ def _texto_item(tipo, item):
     return f"{item.get('expresion', '')} {item.get('contexto', '')} {v}"
 
 
-def evaluar(retriever, top_k=40):
+def evaluate(retriever, top_k=40):
     gold = json.load(open(GOLD, encoding="utf-8"))
     ks = [1, 5, 10, 20, 40]
     recall = {k: 0 for k in ks}
     precision_sum = 0.0
     mrr_sum = 0.0
-    detalles = []
+    details = []
     for g in gold:
         query = g["query"]
         needles = [n.lower() for n in g["needles"]]
         hits = retriever(query, top_k=top_k)
-        items = [_texto_item(tipo, item).lower() for (s, tipo, item, proc) in hits]
+        items = [_text_item(type, item).lower() for (s, type, item, proc) in hits]
         primer_rank = None
         for rank, txt in enumerate(items, 1):
             if any(n in txt for n in needles):
@@ -52,12 +52,12 @@ def evaluar(retriever, top_k=40):
         precision_sum += n_hits / max(len(items), 1)
         if primer_rank:
             mrr_sum += 1.0 / primer_rank
-        detalles.append({"query": query, "hit": primer_rank is not None,
+        details.append({"query": query, "hit": primer_rank is not None,
                          "rank": primer_rank, "n_retrieved": len(items), "n_hits": n_hits})
     n = len(gold)
     recall = {k: v / n for k, v in recall.items()}
     return {"n": n, "recall": recall, "mrr": mrr_sum / n,
-            "precision@40": precision_sum / n, "detalles": detalles}
+            "precision@40": precision_sum / n, "detalles": details}
 
 
 def main():
@@ -67,15 +67,15 @@ def main():
     args = ap.parse_args()
 
     if args.retriever == "dense":
-        from prototype import _recuperar_dense
-        retriever = _recuperar_dense
+        from prototype import _retrieve_dense
+        retriever = _retrieve_dense
     elif args.retriever == "hybrid":
-        from prototype import _recuperar_hibrido
-        retriever = _recuperar_hibrido
+        from prototype import _retrieve_hybrid
+        retriever = _retrieve_hybrid
     else:
-        retriever = _recuperar_local
+        retriever = _retrieve_local
 
-    r = evaluar(retriever)
+    r = evaluate(retriever)
     print(f"Evaluación ({args.retriever}, N={r['n']}):")
     for k in (1, 5, 10, 20, 40):
         print(f"  recall@{k:<3} = {r['recall'][k]:.3f}")

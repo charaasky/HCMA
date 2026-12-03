@@ -1,18 +1,18 @@
 // Run with: node architecture/dashboard/test_i18n.cjs
-// Exercise the actual embedded catalogs and resolver without starting the dashboard.
+// Exercise the dashboard catalogs and resolver without starting the dashboard.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-const mainScript = html.match(/<script>\s*([\s\S]*?)<\/script>/);
-assert.ok(mainScript, 'dashboard script not found');
-new vm.Script(mainScript[1], {filename:'index.html'});
-const start = html.indexOf('const LANGS =');
-const end = html.indexOf('function langOptions()');
-assert(start !== -1 && end > start, 'dashboard localization code not found');
-const localization = html.slice(start, end);
+const catalog = fs.readFileSync(path.join(__dirname, 'assets', 'catalogs.js'), 'utf8');
+const mainScript = fs.readFileSync(path.join(__dirname, 'assets', 'dashboard.js'), 'utf8');
+new vm.Script(catalog, {filename:'catalogs.js'});
+new vm.Script(mainScript, {filename:'dashboard.js'});
+const end = mainScript.indexOf('function langOptions()');
+assert(end !== -1, 'dashboard localization code not found');
+const localization = catalog + '\n' + mainScript.slice(mainScript.indexOf('const savedLang'), end);
 
 function load(saved) {
   const context = { localStorage: { getItem: () => saved } };
@@ -49,11 +49,13 @@ assert.equal(fresh.displayUserRole('usuario'), 'User');
 assert.equal(fresh.displayUserRole('visor'), 'Viewer');
 assert.equal(fresh.displayUserRole('new-role'), 'new-role');
 assert.equal(fresh.displayAuthError('credenciales inválidas'), 'Invalid credentials');
+assert.equal(fresh.displayAuthError('Invalid credentials'), 'Invalid credentials');
 assert.equal(fresh.displayAuthError('Unknown error detail'), 'Unknown error detail');
 for (const error of fresh.AUTH_ERROR_MESSAGES) assert.ok(Object.hasOwn(fresh.I18N.en, error), `missing English error: ${error}`);
 fresh.setLang('es');
 assert.equal(fresh.displayUserRole('usuario'), 'Usuario');
 assert.equal(fresh.displayAuthError('credenciales inválidas'), 'credenciales inválidas');
+assert.equal(fresh.displayAuthError('Invalid credentials'), 'credenciales inválidas');
 fresh.setLang('fr');
 assert.equal(fresh.displayAuthError('credenciales inválidas'), 'Invalid credentials');
 fresh.setLang('en');
@@ -66,15 +68,37 @@ fresh.setLang('en');
 // All static labels and literal t() calls need English entries. Product names
 // are deliberately passed through unchanged rather than translated.
 const staticKeys = [...html.matchAll(/data-i18n="([^"]+)"/g)].map(m => m[1]);
-const literalKeys = [...html.matchAll(/\bt\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*\)/g)].map(m => m[2]);
+const literalKeys = [...mainScript.matchAll(/\bt\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*\)/g)].map(m => m[2]);
 const unchanged = new Set(['hcma-monitor', 'hcma-proxy', 'gVisor (runsc)']);
 const missing = [...new Set([...staticKeys, ...literalKeys].filter(k => !(k in fresh.I18N.en) && !unchanged.has(k)))];
 assert.deepEqual(missing, [], 'missing English message keys');
 
+// Table labels and tooltips use metadata passed to t(), not literal t() calls.
+const spanishWords = /\b(?:de|la|el|por|para|con|los|las|un|una|del|en|sin|que|se|al|más|último|usuario|estado|resultado|evento|origen|modelo|memoria|acción|nombre)\b|[áéíóúñ]/i;
+const missingMetadata = [...mainScript.matchAll(/\b(?:label|help|title|desc):\s*(['"])((?:\\.|(?!\1).)*)\1/g)]
+  .map(m => m[2]).filter(value => spanishWords.test(value) && !(value in fresh.I18N.en));
+assert.deepEqual([...new Set(missingMetadata)], [], 'missing English table metadata');
+
+for (const tab of ['overview', 'memory', 'security', 'tools']) {
+  assert.ok(html.includes(`data-tab="${tab}"`), `missing English tab: ${tab}`);
+}
+const tabInit = mainScript.slice(mainScript.indexOf('const savedTab ='), mainScript.indexOf('function switchTab('));
+for (const [oldName, newName] of Object.entries({resumen:'overview', memoria:'memory', seguridad:'security', herramientas:'tools'})) {
+  const context = {localStorage:{getItem:() => oldName}};
+  vm.runInNewContext(tabInit + '\nthis.tab = ACTIVE_TAB;', context);
+  assert.equal(context.tab, newName);
+}
+const filterSource = mainScript.slice(mainScript.indexOf('function filterCell('), mainScript.indexOf('function renderHead('));
+const filterContext = {t:fresh.t, esc:s => String(s), distinctValues:() => []};
+vm.runInNewContext(filterSource + '\nthis.filterCell = filterCell;', filterContext);
+const filterMarkup = filterContext.filterCell({id:'table', filters:{status:'bloqueado'}},
+  {key:'status', filter:'select', options:['bloqueado']});
+assert.match(filterMarkup, /value="bloqueado"\s+selected>blocked<\/option>/i);
+
 // Exercise the real confirmation and request paths with mocked I/O. No service
 // or VM is touched, and cancel must not send a request.
 async function checkControls() {
-  const controls = html.slice(html.indexOf('async function accionServicio('), html.indexOf('async function loadOverview()'));
+  const controls = mainScript.slice(mainScript.indexOf('async function accionServicio('), mainScript.indexOf('async function loadOverview()'));
   let accepted = false, prompt = '', requests = [];
   const elements = {vm_vcpu:{value:'2'}, vm_mem:{value:'512'}, vm_smt:{checked:true}};
   const context = {
@@ -106,8 +130,8 @@ async function checkControls() {
 
 async function checkAuthAndUsers() {
   fresh.setLang('en');
-  const authCode = html.slice(html.indexOf('async function loginStep()'), html.indexOf('function showChangePassword('));
-  const userCode = html.slice(html.indexOf('let _USERS = []'), html.indexOf('function editUser('));
+  const authCode = mainScript.slice(mainScript.indexOf('async function loginStep()'), mainScript.indexOf('function showChangePassword('));
+  const userCode = mainScript.slice(mainScript.indexOf('let _USERS = []'), mainScript.indexOf('function editUser('));
   const elements = Object.fromEntries(['lg_user','lg_pass','lg_code','login_err','nu_user','nu_pass','nu_role','nu_ips','users_wrap'].map(id => [id,{value:'',textContent:'',innerHTML:''}]));
   elements.lg_user.value='alice'; elements.lg_pass.value='password'; elements.lg_code.value='123456';
   elements.nu_user.value='bob'; elements.nu_pass.value='password'; elements.nu_role.value='usuario'; elements.nu_ips.value='';

@@ -7,10 +7,10 @@ Usage:
   # 1) Detect candidates (read-only, does not write):
   python3 backfill_alias.py --detect --db /var/lib/hcma-monitor/store/memoria.db
 
-  # 2) Confirm edges (sends the crear_alias op to the monitor, the only writer):
+  # 2) Confirm edges (sends the create_alias op to the monitor, the only writer):
   python3 backfill_alias.py --confirm guiya=perra --confirm luna=perra --retire
 
-The confirmed target is written via `crear_alias` with source 'usuario' (human confirmation),
+The confirmed target is written via `create_alias` with source 'usuario' (human confirmation),
 so the edge becomes verified and `resolve_alias` resolves the surface again. With `--retire`
 the legacy namespace (bare S and S:*) is also retired.
 """
@@ -23,10 +23,10 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import alias_backfill as AB  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
-def _monitor_pedir(op):
+def _monitor_request(op):
     import socket
     import monitor_ipc as IPC
     sock = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")
@@ -34,8 +34,8 @@ def _monitor_pedir(op):
     s.settimeout(10.0)
     s.connect(sock)
     try:
-        cli = IPC.ClienteMonitor(sock=s)
-        return cli.pedir(op)
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request(op)
     finally:
         s.close()
 
@@ -67,14 +67,14 @@ def main(argv):
     a = p.parse_args(argv[1:])
 
     if a.detect:
-        m = HCMAMemoriaSQLite(a.db, crear_esquema=False, read_only=True)
+        m = HCMAMemorySQLite(a.db, create_schema=False, read_only=True)
         try:
             cands = AB.detectar_aliases_legacy(m)
-            por_nombre = AB.detectar_alias_por_nombre(m)
+            by_name = AB.detect_alias_by_name(m)
         finally:
             m.close()
         print("Candidatos de alias (formato legacy):")
-        if not cands and not por_nombre:
+        if not cands and not by_name:
             print("  (ninguno)")
         for c in cands:
             tag = "CONFLICTO -> confirmar a mano" if c["conflicto"] else "unánime"
@@ -82,14 +82,14 @@ def main(argv):
                   f"votos={c['votos']} [{tag}]")
             for f in c["formas"]:
                 print(f"      - {f}")
-        if por_nombre:
+        if by_name:
             print("Candidatos por nombre (E:nombre = V):")
-            for c in por_nombre:
+            for c in by_name:
                 print(f"  alias:{c['surface']!r} -> {c['target']!r}  (origen {c['origen']})")
         print("\nConfirmar con: python3 backfill_alias.py --confirm surface=target [--retire]")
         return 0
 
-    # alias edges (human-confirmed): written via crear_alias (there are no prop:* edges).
+    # alias edges (human-confirmed): written via create_alias (there are no prop:* edges).
     confirmaciones = _parse_confirmaciones(a.confirm)
     if confirmaciones is None:
         return 2
@@ -98,23 +98,23 @@ def main(argv):
         return 2
 
     for s, t in confirmaciones.items():
-        r = _monitor_pedir({"tipo": "crear_alias", "surface": s, "target": t,
+        r = _monitor_request({"tipo": "create_alias", "surface": s, "target": t,
                             "fuente": "usuario", "verified": True})
         print(f"alias:{s} -> {t}: {r}")
 
     # P0.3: retire the legacy namespace of each confirmed surface (via monitor).
     if a.retire:
-        m = HCMAMemoriaSQLite(a.db, crear_esquema=False, read_only=True)
+        m = HCMAMemorySQLite(a.db, create_schema=False, read_only=True)
         try:
-            claves = []
+            keys = []
             for s in confirmaciones:
-                claves += [r["key"] for r in m.conn.execute(
+                keys += [r["key"] for r in m.conn.execute(
                     "SELECT key FROM facts WHERE (key=? OR key LIKE ?) AND authority=1 AND stale=0",
                     (s, s + ":%")).fetchall()]
         finally:
             m.close()
-        for k in claves:
-            r = _monitor_pedir({"tipo": "retirar", "key": k, "motivo": "superseded por alias"})
+        for k in keys:
+            r = _monitor_request({"tipo": "retirar", "key": k, "motivo": "superseded por alias"})
             print(f"retirar {k}: {r}")
 
     return 0

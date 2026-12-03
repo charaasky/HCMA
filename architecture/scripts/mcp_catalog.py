@@ -137,7 +137,7 @@ def _transicion(m, key, hacia, autor, extra, op, trans):
     nuevo = dict(t)
     nuevo["estado"] = hacia
     nuevo.update(extra)
-    version = m.write_cas(key, nuevo, f["version"], unit="", fuente="monitor",
+    version = m.write_cas(key, nuevo, f["version"], unit="", source="monitor",
                           verified=False, meta={"tipo": "mcp_catalogo"})
     if version is None:
         m.log_op("mcp." + op + ".rechazo", key=key, session_id=autor,
@@ -159,7 +159,7 @@ def descubrir_server(m, server_id, descripcion="", session_id=""):
         raise ValueError("server MCP '%s' ya registrado" % server_id)
     valor = {"server_id": server_id, "estado": S_DESCUBIERTO,
              "descripcion": descripcion or "", "descubierto_por": session_id or "operador"}
-    version = m.write(key, valor, unit="", fuente="monitor", verified=False,
+    version = m.write(key, valor, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_catalogo"})
     m.log_op("mcp.descubrir_server", key=key, session_id=session_id,
              payload={"version": version})
@@ -205,7 +205,7 @@ def registrar_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, s
              "hash_schema": hash_herramienta(tool, descripcion, input_schema),
              "input_schema": input_schema, "descripcion": descripcion or "",
              "riesgo": riesgo, "registrada_por": session_id or "operador"}
-    version = m.write(key, valor, unit="", fuente="monitor", verified=False,
+    version = m.write(key, valor, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_catalogo"})
     m.log_op("mcp.registrar_tool", key=key, session_id=session_id,
              payload={"version": version, "hash_schema": valor["hash_schema"]})
@@ -252,7 +252,7 @@ def esta_pineada(m, server_id, tool):
 def listar(m):
     """CMDB: todos los servers y tools registrados con su estado/procedencia."""
     out = []
-    for k in m.keys_crudas(PREFIJO):
+    for k in m.raw_keys(PREFIJO):
         if not k.startswith(PREFIJO):
             continue
         val = _leer(m, k)
@@ -331,7 +331,7 @@ def registrar_receta(m, server_id, tool, input_schema, output_schema, args,
              "plantilla_key": plantilla_key or "", "ttl": ttl,
              "topes": topes or {"max_bytes": 1 << 20, "max_registros": 100},
              "descripcion": descripcion or "", "registrada_por": session_id or "operador"}
-    version = m.write(key, valor, unit="", fuente="monitor", verified=False,
+    version = m.write(key, valor, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_receta"})
     m.log_op("mcp.registrar_receta", key=key, session_id=session_id,
              payload={"version": version, "hash_schema": valor["hash_schema"]})
@@ -379,7 +379,7 @@ def esta_pineada_receta(m, server_id, tool):
 def listar_recetas(m):
     """Recetas registradas (todas), con su estado/procedencia."""
     out = []
-    for k in m.keys_crudas(PREFIJO_RECETA):
+    for k in m.raw_keys(PREFIJO_RECETA):
         val = _leer(m, k)
         if val:
             out.append(val)
@@ -408,8 +408,8 @@ def snapshot_recetas(m):
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
     descubrir_server(m, "proveedor-docs", session_id="operador")
     print("server descubierto:", esta_pineado_server(m, "proveedor-docs"))
     print("pinear server:", pinear_server(m, "proveedor-docs", "humano"))

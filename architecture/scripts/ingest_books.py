@@ -24,8 +24,8 @@ from urllib.parse import urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from prototype import (load_key, call_llm, parse_json, get_model_max_tokens,
-                       report_cost, HCMAMemoria, MODEL, _es_metadata)
-import hcma_ingest as ingesta  # reuse: _host_privado (SSRF), SYS_EXTRACTOR, fetch_pdf
+                       report_cost, HCMAMemory, MODEL, _es_metadata)
+import hcma_ingest  # reuse: _host_private (SSRF), SYS_EXTRACTOR, fetch_pdf
 
 STORE_DIR = os.path.join(HERE, "..", "resultados", "conocimiento")
 
@@ -97,20 +97,20 @@ CATALOGO = [
 # Core (does not change per book)
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def _descargar(url, destino, max_bytes=80 * 1024 * 1024):
+def _descargar(url, destination, max_bytes=80 * 1024 * 1024):
     """Secure download (E1/E6): http/https only, non-private host, size cap."""
     if urlparse(url).scheme not in ("http", "https"):
         raise ValueError(f"esquema no permitido: {urlparse(url).scheme}")
-    if ingesta._host_privado(url):
+    if hcma_ingest._host_private(url):
         raise ValueError("host privado/reservado no permitido (SSRF)")
     req = Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
     with urlopen(req, timeout=180) as resp:
         data = resp.read(max_bytes + 1)
     if len(data) > max_bytes:
         raise ValueError("artefacto demasiado grande")
-    with open(destino, "wb") as f:
+    with open(destination, "wb") as f:
         f.write(data)
-    return destino
+    return destination
 
 
 def _sha256(path):
@@ -121,64 +121,64 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def _texto_desde_pdf(path):
+def _text_from_pdf(path):
     import fitz  # pymupdf
     doc = fitz.open(path)
-    partes = []
+    parts = []
     for page in doc:
-        partes.append(page.get_text())
-    return {"paginas": doc.page_count, "texto": "\n".join(partes)}
+        parts.append(page.get_text())
+    return {"paginas": doc.page_count, "texto": "\n".join(parts)}
 
 
-def _texto_desde_txt(path):
+def _text_from_txt(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         t = f.read()
     return {"paginas": None, "texto": t}
 
 
-def trocear(texto, chunk=6000, solape=400):
+def trocear(text, chunk=6000, solape=400):
     """Splits into fragments of ~`chunk` chars with `solape` overlap.
 
     Robust against regions with many line breaks (stamp pages, tables):
     the advance between fragments is always >= `chunk - solape`, so it never generates
     tiny fragments nor loops (the previous version did, in bursts of '\n')."""
-    n = len(texto)
+    n = len(text)
     if n <= chunk:
-        return [texto]
+        return [text]
     paso = chunk - solape
     chunks = []
-    inicio = 0
-    while inicio < n:
-        fin = min(inicio + chunk, n)
-        if fin < n:
+    start = 0
+    while start < n:
+        end = min(start + chunk, n)
+        if end < n:
             # cut at the last '\n' in the window, but never before
             # `inicio + paso` (guarantees minimum advance and non-tiny chunks).
-            corte = texto.rfind("\n", inicio + paso, fin)
-            if corte != -1:
-                fin = corte + 1
-        chunks.append(texto[inicio:fin])
-        if fin >= n:
+            cutoff = text.rfind("\n", start + paso, end)
+            if cutoff != -1:
+                end = cutoff + 1
+        chunks.append(text[start:end])
+        if end >= n:
             break
-        inicio = fin - solape
+        start = end - solape
     return chunks
 
 
-def extraer_fragmento(frag, procedencia):
+def extract_fragment(frag, provenance):
     """Extracts facts/formulas/tables from a fragment. Returns a JSON dict."""
-    prompt = (f"Procedencia: {procedencia}\n\n"
+    prompt = (f"Procedencia: {provenance}\n\n"
               f"Fragmento:\n\n{frag}")
     max_t = get_model_max_tokens(MODEL, default=8000)
-    return parse_json(call_llm(prompt, MODEL, system=ingesta.SYS_EXTRACTOR,
+    return parse_json(call_llm(prompt, MODEL, system=hcma_ingest.SYS_EXTRACTOR,
                                max_tokens=max_t))
 
 
-def _procedencia(item, sha, texto, parsed, n_done, total, skip=0):
+def _provenance(item, sha, text, parsed, n_done, total, skip=0):
     return {
         "id": item["id"], "titulo": item["titulo"],
         "autor": item.get("autor", "Desconocido"), "anio": item["anio"],
         "licencia": item["licencia"], "fuente": item["fuente"],
         "idioma": item["idioma"], "url": item.get("pdf_url") or item.get("text_url"),
-        "sha256_artefacto": sha, "chars": len(texto),
+        "sha256_artefacto": sha, "chars": len(text),
         "paginas": parsed.get("paginas"),
         "chunks_procesados": n_done, "chunks_total": total, "skip": skip,
         "fecha_ingesta": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -190,8 +190,8 @@ def _merge_uno(store, e, idx):
     if not isinstance(e, dict):
         return
     for k, v in (e.get("hechos") or {}).items():
-        destino = "metadata" if _es_metadata(k) else "hechos"
-        store[destino].append({"clave": k, "valor": v, "chunk": idx})
+        destination = "metadata" if _es_metadata(k) else "hechos"
+        store[destination].append({"clave": k, "valor": v, "chunk": idx})
     for f in (e.get("formulas") or []):
         if isinstance(f, dict):
             f = dict(f); f["chunk"] = idx
@@ -204,16 +204,16 @@ def _merge_uno(store, e, idx):
         store["limitaciones"].append({"chunk": idx, "nota": e["limitacion"]})
 
 
-def cargar_en_hcma(store):
+def load_en_hcma(store):
     """Loads the extracted knowledge into HCMA as UNVERIFIED (source 'libro').
 
-    'libro' is NOT in FUENTE_CONFIABLE → all enter as candidates. The engineer
-    can promote them with `write(..., fuente='tabla', verified=True)` after validating them.
+    'libro' is NOT in TRUSTED_SOURCES → all enter as candidates. The engineer
+    can promote them with `write(..., source='tabla', verified=True)` after validating them.
     """
-    h = HCMAMemoria()
+    h = HCMAMemory()
     for hh in store["hechos"]:
         meta = {"origen": store["procedencia"]["id"], "chunk": hh.get("chunk")}
-        h.write(hh["clave"], hh["valor"], unit="", fuente="libro", verified=False,
+        h.write(hh["clave"], hh["valor"], unit="", source="libro", verified=False,
                 meta=meta)
     return h
 
@@ -228,22 +228,22 @@ def ingerir(item, max_chunks=None):
 
     # 1) download (with cache): prefer OCR text, else PDF.
     if item.get("text_url"):
-        artefacto = os.path.join(tmp_dir, item["id"] + ".txt")
-        if not os.path.exists(artefacto) or os.path.getsize(artefacto) == 0:
-            _descargar(item["text_url"], artefacto)
-        parsed = _texto_desde_txt(artefacto)
+        artifact = os.path.join(tmp_dir, item["id"] + ".txt")
+        if not os.path.exists(artifact) or os.path.getsize(artifact) == 0:
+            _descargar(item["text_url"], artifact)
+        parsed = _text_from_txt(artifact)
     else:
-        artefacto = os.path.join(tmp_dir, item["id"] + ".pdf")
-        if not os.path.exists(artefacto) or os.path.getsize(artefacto) == 0:
-            ingesta.fetch_pdf(item["pdf_url"], artefacto)
-        parsed = _texto_desde_pdf(artefacto)
+        artifact = os.path.join(tmp_dir, item["id"] + ".pdf")
+        if not os.path.exists(artifact) or os.path.getsize(artifact) == 0:
+            hcma_ingest.fetch_pdf(item["pdf_url"], artifact)
+        parsed = _text_from_pdf(artifact)
 
-    sha = _sha256(artefacto)
-    texto = parsed["texto"].strip()
-    print(f"    artefacto: {os.path.basename(artefacto)} "
-          f"({len(texto)} chars, SHA-256 {sha[:16]}…)")
+    sha = _sha256(artifact)
+    text = parsed["texto"].strip()
+    print(f"    artefacto: {os.path.basename(artifact)} "
+          f"({len(text)} chars, SHA-256 {sha[:16]}…)")
 
-    chunks = trocear(texto)
+    chunks = trocear(text)
     skip = int(os.environ.get("INGESTA_SKIP_CHUNKS", "0") or 0)
     if skip:
         chunks = chunks[skip:]
@@ -258,17 +258,17 @@ def ingerir(item, max_chunks=None):
     for i, c in enumerate(chunks):
         print(f"    → fragmento {i + 1}/{total} ({len(c)} chars)…", flush=True)
         try:
-            e = extraer_fragmento(
+            e = extract_fragment(
                 c, f"{item['titulo']} · {item['fuente']} · {item['licencia']}")
         except Exception as ex:
             print(f"       (falló: {ex})")
             e = {"limitacion": f"fallo: {ex}"}
         _merge_uno(store, e, i + skip)
-        store["procedencia"] = _procedencia(item, sha, texto, parsed, i + 1, total, skip)
+        store["procedencia"] = _provenance(item, sha, text, parsed, i + 1, total, skip)
         with open(out_json, "w", encoding="utf-8") as f:
             json.dump(store, f, ensure_ascii=False, indent=2)
 
-    store["procedencia"] = _procedencia(item, sha, texto, parsed, total, total, skip)
+    store["procedencia"] = _provenance(item, sha, text, parsed, total, total, skip)
 
     # 3) per-book manifest (integrity + license)
     manifest = {
@@ -317,7 +317,7 @@ def main():
         print(f"    ≈ fórmula: {f.get('expresion', '')[:70]}")
 
     # 4) load into HCMA as candidates (not verified)
-    h = cargar_en_hcma(store)
+    h = load_en_hcma(store)
     pend = h.pending_unverified()
     print(f"\nHCMA: {len(h.facts)} claves cargadas como UNVERIFIED "
           f"({sum(len(v) for v in pend.values())} versiones candidatas). "

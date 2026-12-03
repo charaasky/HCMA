@@ -27,15 +27,15 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import action_governance as GA  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _fact_unverified(m, key):
@@ -46,13 +46,13 @@ def _fact_unverified(m, key):
     return m._fact(row) if row else None
 
 
-def test_necesidad_create_only_key_unica():
+def test_need_create_only_key_unica():
     """Dos declaraciones del mismo objetivo+herramienta producen keys DISTINTAS (id acuñado),
     no colisionan, y no se pisan entre sí."""
-    m = HCMAMemoriaSQLite(":memory:")
-    k1, _ = GA.declarar_necesidad(m, "obj", "openfoam", "simular", GA.RIESGO_REVERSIBLE,
+    m = HCMAMemorySQLite(":memory:")
+    k1, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
                                   session_id="boot1:1")
-    k2, _ = GA.declarar_necesidad(m, "obj", "openfoam", "simular", GA.RIESGO_REVERSIBLE,
+    k2, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
                                   session_id="boot1:2")
     check("dos necesidades del mismo objetivo => keys distintas", k1 != k2, f"{k1} vs {k2}")
     # ambas persisten (no se pisan)
@@ -61,12 +61,12 @@ def test_necesidad_create_only_key_unica():
     check("ambas necesidades coexisten (no se pisan)", f1 is not None and f2 is not None)
 
 
-def test_session_id_acunado_inmutable():
+def test_created_session_id_is_immutable():
     """El session_id del transport se guarda en la necesidad; el value del agente NO puede
     sobreescribirlo."""
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     sid = "boot1:7"
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "simular", GA.RIESGO_REVERSIBLE,
+    k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
                                  session_id=sid)
     f = _fact_unverified(m, k)
     val = f.get("value") or {}
@@ -77,39 +77,39 @@ def test_session_id_acunado_inmutable():
           "session" not in val or val.get("session") is None)
 
 
-def test_create_only_rechaza_redeclare_misma_key():
+def test_create_only_rejects_redeclaration_of_same_key():
     """Create-only: escribir DE NUEVO sobre la MISMA key (id acuñado) se rechaza."""
     import uuid
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
     # forzar una key ya existente
     id_dup = uuid.uuid4().hex
     key_dup = f"necesidad:{id_dup}"
-    m.write(key_dup, {"id_necesidad": id_dup, "estado": "abierta"}, fuente="modelo", verified=False)
-    # declarar_necesidad con ese mismo id debería... no usa ese id (lo acuña). Pero si la key
+    m.write(key_dup, {"id_necesidad": id_dup, "estado": "abierta"}, source="modelo", verified=False)
+    # declare_need con ese mismo id debería... no usa ese id (lo acuña). Pero si la key
     # generada colisionara (imposible en la práctica), create-only bloquearía. Verificamos que la
     # declaración normal nunca colisiona con una key existente.
-    k, _ = GA.declarar_necesidad(m, "obj", "openfoam", "simular", GA.RIESGO_REVERSIBLE)
+    k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE)
     check("key acuñada es fresca (no colisiona con una existente)", k != key_dup)
 
 
-def test_session_id_irrepetible_entre_boots():
+def test_session_id_unique_across_boots():
     """El session_id incluye el boot-id (Fable P0: 'sesion-N' no renace tras reinicio)."""
     import monitor_multiplex as MP
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
     loop._seq = 0
     loop._boot_id = "bootA"
-    sa = loop._nueva_sesion()
+    sa = loop._new_session()
     loop2 = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
     loop2._seq = 0
     loop2._boot_id = "bootB"
-    sb = loop2._nueva_sesion()
+    sb = loop2._new_session()
     check("session_id con boot-id distinto difiere entre reinicios", sa != sb, f"{sa} vs {sb}")
 
 
 if __name__ == "__main__":
-    test_necesidad_create_only_key_unica()
-    test_session_id_acunado_inmutable()
-    test_create_only_rechaza_redeclare_misma_key()
-    test_session_id_irrepetible_entre_boots()
-    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    test_need_create_only_key_unica()
+    test_created_session_id_is_immutable()
+    test_create_only_rejects_redeclaration_of_same_key()
+    test_session_id_unique_across_boots()
+    print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

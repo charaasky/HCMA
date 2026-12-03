@@ -32,7 +32,7 @@ if SCRIPTS not in sys.path:
 
 # Catalog of tools KNOWN by the system (declarative, not domain hardcode).
 # Each one: {binario, comando_verificacion, version_minima, proposito, instalacion}.
-HERRAMIENTAS = {
+TOOLS = {
     "kicad": {
         "binario": "kicad-cli",
         "comando_verificacion": ["kicad-cli", "version"],
@@ -88,7 +88,7 @@ HERRAMIENTAS = {
 # The SYSTEM knows which tool each domain FAMILY requires, even if the LLM does not list it.
 # Thus, for 'goma EVA' (foamed polymer material), it detects that the rheology/foaming simulator
 # is missing and PROPOSES it, instead of delivering only text without warning about the gap.
-DOMINIO_A_HERRAMIENTA = {
+DOMAIN_A_TOOL = {
     # electronics / PCB -> kicad
     ("pcb", "circuito", "electronica", "electronico", "esquematico"): ["kicad", "ngspice"],
     # polymer materials / foaming / formulation -> polymer CFD
@@ -101,69 +101,69 @@ DOMINIO_A_HERRAMIENTA = {
 }
 
 
-def _matchea_dominio(pedido_lower):
+def _matches_domain(request_lower):
     """Returns the list of tool_ids required by the request according to its domain vocabulary."""
     tools = []
-    for claves, tids in DOMINIO_A_HERRAMIENTA.items():
-        if any(k in pedido_lower for k in claves):
+    for keys, tids in DOMAIN_A_TOOL.items():
+        if any(k in request_lower for k in keys):
             tools.extend(tids)
     # dedupe preserving order
     return list(dict.fromkeys(tools))
 
 
-def herramientas_para_pedido(pedido):
+def tools_for_request(request):
     """Given a request (text), returns the tools that the domain REQUIRES (by mapping),
     regardless of whether the LLM declares them. It is the SYSTEM's gap awareness."""
-    p = (pedido or "").lower()
-    return _matchea_dominio(p)
+    p = (request or "").lower()
+    return _matches_domain(p)
 
 
-def _verificar_binario(binario, comando, env=None):
+def _verify_binary(binary, comando, env=None):
     """Returns (available, detail). Runs the verification command if present (with the tool's own
     env), or looks for the binary in PATH/fixed path."""
     import copy
-    entorno = dict(os.environ)
+    environment = dict(os.environ)
     if env:
-        entorno.update(env)
+        environment.update(env)
     if comando is not None:
         try:
             out = subprocess.run(comando, capture_output=True, text=True, timeout=30,
-                                 env=entorno)
+                                 env=environment)
             return out.returncode == 0, (out.stdout or out.stderr).strip()[:120]
         except FileNotFoundError:
             return False, "comando no encontrado"
         except Exception as e:
             return False, repr(e)
     # no verification command: check existence of the binary
-    if os.path.isabs(binario):
-        ok = os.path.exists(binario)
-        return ok, (f"presente en {binario}" if ok else f"ausente ({binario})")
-    return shutil.which(binario) is not None, f"PATH: {shutil.which(binario)}"
+    if os.path.isabs(binary):
+        ok = os.path.exists(binary)
+        return ok, (f"presente en {binary}" if ok else f"ausente ({binary})")
+    return shutil.which(binary) is not None, f"PATH: {shutil.which(binary)}"
 
 
-def verificar_herramienta(tool_id):
+def verify_tool(tool_id):
     """Deterministically verifies whether a tool is available. Returns a dict."""
-    t = HERRAMIENTAS.get(tool_id)
+    t = TOOLS.get(tool_id)
     if t is None:
         return {"id": tool_id, "disponible": False, "detalle": "herramienta no registrada"}
-    disp, detalle = _verificar_binario(t["binario"], t.get("comando_verificacion"),
+    disp, detail = _verify_binary(t["binario"], t.get("comando_verificacion"),
                                        t.get("env"))
-    return {"id": tool_id, "disponible": disp, "detalle": detalle,
+    return {"id": tool_id, "disponible": disp, "detalle": detail,
             "proposito": t["proposito"], "instalacion": t.get("instalacion"),
             "alternativa": t.get("alternativa")}
 
 
-def registrar_estado(m, tool_id):
+def register_status(m, tool_id):
     """Writes `tool:<id>:estado` as a DERIVED fact (calculadora). Returns (key, version)."""
-    v = verificar_herramienta(tool_id)
+    v = verify_tool(tool_id)
     key = f"tool:{tool_id}:estado"
-    version = m.write(key, v, unit="", fuente="calculadora", verified=True)
+    version = m.write(key, v, unit="", source="calculadora", verified=True)
     return key, version, v
 
 
-def proponer_herramienta_faltante(m, tool_id):
+def propose_tool_faltante(m, tool_id):
     """If the tool is not available, returns an installation PROPOSAL (dict)."""
-    v = verificar_herramienta(tool_id)
+    v = verify_tool(tool_id)
     if v["disponible"]:
         return {"falta": False, "id": tool_id, "detalle": v["detalle"]}
     return {
@@ -178,11 +178,11 @@ def proponer_herramienta_faltante(m, tool_id):
     }
 
 
-def herramientas_faltantes(tool_ids):
+def missing_tools(tool_ids):
     """Verifies several and returns a list of proposals (only the missing ones)."""
     out = []
     for tid in tool_ids:
-        p = proponer_herramienta_faltante(None, tid)
+        p = propose_tool_faltante(None, tid)
         if p["falta"]:
             out.append(p)
     return out
@@ -190,8 +190,8 @@ def herramientas_faltantes(tool_ids):
 
 if __name__ == "__main__":
     for tid in ("kicad", "ngspice", "graphviz"):
-        v = verificar_herramienta(tid)
+        v = verify_tool(tid)
         print(f"{tid}: disponible={v['disponible']}  {v['detalle']}")
     print()
-    print("Herramientas faltantes:", [h["id"] for h in herramientas_faltantes(
+    print("Herramientas faltantes:", [h["id"] for h in missing_tools(
         ["kicad", "ngspice", "graphviz"])])

@@ -1,39 +1,31 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""aimip_cli.py — interfaz de producción (JSON + CLI + API) sobre el núcleo verificado aimip_rp.
+"""Production JSON, CLI, and API interface to the verified AIMIP core.
 
-Convierte el solver exacto + verificación + atribución en una herramienta invocable desde
-HCMA (dashboard / API / scripts): entrada JSON, salida JSON, exit codes explícitos y
-aritmética racional exacta preservada (los costos se emiten como strings de Fraction).
+The interface exposes exact solving, verification, and attribution to HCMA. It accepts and
+returns JSON, uses explicit exit codes, and preserves exact rational arithmetic by emitting
+Fraction values as strings.
 
-Subcomandos
------------
-  solve      problema.json   -> asignación óptima + costo + óptimos, verificado contra la
-                                capa de referencia independiente (data_from_raw).
-  necessity  problema.json   -> por cada transición (arista, par de estados): ¿es load-bearing?
-                                (OPTIMAL_NECESSITY / GLOBAL_FEASIBILITY_NECESSITY /
-                                 ABLATION_NO_INCREASE), con certificado de infactibilidad
-                                cuando aplica.
-  mobius     lattice.json    -> inversión de Möbius (atribución estilo Shapley/Harsanyi) de la
-                                ganancia g(S)=C(∅)-C(S) a cada factor.
-  mincut     problema.json   -> energía mínima binaria submodular (reducción Kolmogorov-Zabih).
+Commands: solve verifies an optimum against the independent reference layer; necessity
+classifies load-bearing transitions with infeasibility certificates when applicable; mobius
+attributes gain g(S)=C(∅)-C(S); and mincut solves submodular binary energy.
 
-Esquema JSON de `problema` (claves de dict como "i,j", normalizadas a tuplas por este módulo):
+Problem JSON schema (dictionary keys such as "i,j" are normalized to tuples):
   {
     "n_nodes": int,
-    "states": [str, ...],                 # k estados por nodo
-    "D": [[num, ...], ...],               # costo unario D[v][estado]
-    "c": {"a,b": num, ...},               # costo de transición c[a][b]  (completo)
-    "w": {"u,v": num, ...},               # peso de arista w[u][v]       (DAG, acíclico)
-    "adm": {"u,v": {"a,b": bool, ...}, ...},  # requerido si admissibility=restricted
+    "states": [str, ...],                 # k states per node
+    "D": [[num, ...], ...],               # unary cost D[v][state]
+    "c": {"a,b": num, ...},               # complete transition costs
+    "w": {"u,v": num, ...},               # edge weights (DAG)
+    "adm": {"u,v": {"a,b": bool, ...}, ...},  # required in restricted mode
     "cost_function": "direct" | "closure",
     "admissibility": "restricted" | "universal",
-    "d_star": {"a,b": num|null, ...},     # requerido si cost_function=closure
-    "forbidden": [[u,v,a,b], ...]         # opcional
+    "d_star": {"a,b": num|null, ...},     # required for closure
+    "forbidden": [[u,v,a,b], ...]         # optional
   }
 
-Esquema JSON de `lattice`: {"": C_empty, "1": C_{1}, "2": C_{2}, "1,2": C_{1,2}, ...}
+Lattice JSON: {"": C_empty, "1": C_{1}, "2": C_{2}, "1,2": C_{1,2}, ...}.
 """
 from __future__ import annotations
 
@@ -46,10 +38,10 @@ import aimip_rp as A
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# JSON <-> Python (claves string "i,j" -> tuplas; números -> Fraction exacto)
+# JSON <-> Python (string keys "i,j" -> tuples; numbers -> exact Fraction)
 # ─────────────────────────────────────────────────────────────────────────────
 def _key(s):
-    """'i,j' | '[i,j]' | '(i,j)' -> (i, j). Acepta también tuplas/listas ya parseadas."""
+    """'i,j' | '[i,j]' | '(i,j)' -> (i, j). Also accept parsed tuples and lists."""
     if isinstance(s, (tuple, list)):
         return tuple(s)
     t = str(s).strip()
@@ -57,7 +49,7 @@ def _key(s):
         t = t[1:-1]
     parts = [p.strip() for p in t.split(',') if p.strip() != '']
     if len(parts) != 2:
-        raise ValueError(f"clave inválida: {s!r}")
+        raise ValueError(f"invalid key: {s!r}")
     return (int(parts[0]), int(parts[1]))
 
 
@@ -66,12 +58,12 @@ def _num(x):
         return None
     if isinstance(x, (int, Fraction)) and not isinstance(x, bool):
         return x
-    # Fraction(str(x)) mantiene exactitud para decimales JSON (0.5 -> 1/2).
+    # Fraction(str(x)) preserves exact JSON decimals (0.5 -> 1/2).
     return Fraction(str(x))
 
 
 def _parse_problem(obj: dict) -> dict:
-    """Convierte el dict JSON del problema en `raw` (claves tupla, valores exactos)."""
+    """Convert the JSON problem dictionary to `raw` (tuple keys and exact values)."""
     def _table(d):
         return {_key(key): _num(val) for key, val in (d or {}).items()}
 
@@ -100,7 +92,7 @@ def _parse_lattice(obj: dict) -> dict:
 
 
 def _ser(x):
-    """Serializa a JSON: Fraction -> str exacto; tuplas de claves -> listas/str."""
+    """Serialize to JSON: Fraction -> exact string; tuple keys -> lists or strings."""
     if isinstance(x, Fraction):
         return str(x)
     if isinstance(x, bool):
@@ -125,10 +117,10 @@ def _instance(raw: dict):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# API de producción (importable por el dashboard)
+# Production API (importable by the dashboard)
 # ─────────────────────────────────────────────────────────────────────────────
 def solve(raw: dict) -> dict:
-    """Óptimo exacto, verificado contra la capa de referencia independiente."""
+    """Exact optimum, verified against the independent reference layer."""
     inst = _instance(raw)
     sol = A.enumerate_exact(inst)
     data = A.data_from_raw(raw)
@@ -145,7 +137,7 @@ def solve(raw: dict) -> dict:
 
 
 def necessity(raw: dict) -> dict:
-    """Clasifica la necesidad (load-bearing) de cada transición, verificada."""
+    """Classify and verify the load-bearing necessity of each transition."""
     inst = _instance(raw)
     data = A.data_from_raw(raw)
     orig = A.enumerate_exact(inst)
@@ -216,7 +208,7 @@ def _run_mincut(path: str) -> int:
 
 
 def _selftest() -> int:
-    """Verificación end-to-end con la instancia M-01 (costo exacto esperado 6)."""
+    """End-to-end verification with instance M-01 (expected exact cost 6)."""
     raw = {
         'n_nodes': 3, 'states': ['A', 'B', 'C'],
         'D': [[6, 1, 2], [3, 5, 2], [0, 0, 4]],
@@ -243,21 +235,21 @@ def _selftest() -> int:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(prog='aimip', description='Optimización discreta exacta + atribución (HCMA)')
-    p.add_argument('--selftest', action='store_true', help='verificación end-to-end y salida')
+    p = argparse.ArgumentParser(prog='aimip', description='Exact discrete optimization and attribution (HCMA)')
+    p.add_argument('--selftest', action='store_true', help='run end-to-end verification and exit')
     sub = p.add_subparsers(dest='cmd', required=False)
 
-    ps = sub.add_parser('solve', help='óptimo exacto verificado')
-    ps.add_argument('problem', help='archivo JSON del problema')
+    ps = sub.add_parser('solve', help='verified exact optimum')
+    ps.add_argument('problem', help='problem JSON file')
 
-    pn = sub.add_parser('necessity', help='transiciones load-bearing (ablación + certificado)')
-    pn.add_argument('problem', help='archivo JSON del problema')
+    pn = sub.add_parser('necessity', help='load-bearing transitions (ablation and certificate)')
+    pn.add_argument('problem', help='problem JSON file')
 
-    pm = sub.add_parser('mobius', help='atribución Möbius/Shapley sobre un retículo')
-    pm.add_argument('lattice', help='archivo JSON del retículo')
+    pm = sub.add_parser('mobius', help='Möbius/Shapley attribution over a lattice')
+    pm.add_argument('lattice', help='lattice JSON file')
 
-    pc = sub.add_parser('mincut', help='energía mínima binaria submodular (KZ)')
-    pc.add_argument('problem', help='archivo JSON (nodes, D, T)')
+    pc = sub.add_parser('mincut', help='minimum submodular binary energy (KZ)')
+    pc.add_argument('problem', help='JSON file (nodes, D, T)')
 
     args = p.parse_args(argv)
     if args.selftest:

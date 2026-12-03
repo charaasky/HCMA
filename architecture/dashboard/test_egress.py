@@ -24,10 +24,10 @@ import llm_gateway as LG  # noqa: E402
 def main():
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
     personal = {"fuente": "usuario", "meta": {}}
     chat = {"fuente": "chat:usuario", "meta": {}}
@@ -68,7 +68,7 @@ def main():
     out = LG._egress_facts([personal, public, secret], local, "ollama")
     check("local: todo pasa", len(out) == 3, f"n={len(out)}")
 
-    print("\nRESULTADO:", "✔ P0-D (egreso) OK" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ P0-D (egress) OK" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

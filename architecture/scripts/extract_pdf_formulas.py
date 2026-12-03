@@ -49,31 +49,31 @@ RE_MATEMATICA = re.compile(
 # Cropping parameters (in PDF points, 1pt = 1/72 inch).
 PAD_REGION = 18.0        # margin around each math symbol
 MERGE_MARGIN = 20.0      # maximum distance to merge nearby symbols into the same region
-MAX_REGIONES_POR_PAGINA = 10  # if there are more regions, it is better to send the full page
+MAX_REGIONS_BY_PAGE = 10  # if there are more regions, it is better to send the full page
 
 
-def densidad_matematica(texto):
+def densidad_matematica(text):
     """Cheap heuristic: count typical equation symbols in the text layer."""
-    return len(RE_MATEMATICA.findall(texto))
+    return len(RE_MATEMATICA.findall(text))
 
 
-def _es_fuente_math(nombre):
+def _es_source_math(name):
     """Detects math fonts by name (without 'symbol', which Word uses for bullets)."""
-    nombre = (nombre or "").lower()
-    return any(s in nombre for s in
+    name = (name or "").lower()
+    return any(s in name for s in
                ("math", "cmsy", "cmmi", "mtextra", "stix", "xits", "latinmodern"))
 
 
-def _tiene_fuente_math(page):
+def _tiene_source_math(page):
     """Detects math fonts even when their ToUnicode is broken (Cambria Math-Identity-H
     returns garbage/PUA in the text layer; the font signal is there)."""
-    return any(_es_fuente_math(f[3]) for f in page.get_fonts())
+    return any(_es_source_math(f[3]) for f in page.get_fonts())
 
 
-def _ratio_pua(texto):
-    if not texto:
+def _ratio_pua(text):
+    if not text:
         return 0.0
-    return sum(1 for ch in texto if 0xE000 <= ord(ch) <= 0xF8FF or ch == "\ufffd") / len(texto)
+    return sum(1 for ch in text if 0xE000 <= ord(ch) <= 0xF8FF or ch == "\ufffd") / len(text)
 
 
 def detectar_paginas(pdf, max_paginas=8):
@@ -85,11 +85,11 @@ def detectar_paginas(pdf, max_paginas=8):
     doc = fitz.open(pdf)
     scored = []
     for i, p in enumerate(doc):
-        texto = p.get_text()
-        score = densidad_matematica(texto)
-        if _tiene_fuente_math(p):
+        text = p.get_text()
+        score = densidad_matematica(text)
+        if _tiene_source_math(p):
             score += 10
-        if _ratio_pua(texto) > 0.02:
+        if _ratio_pua(text) > 0.02:
             score += 10
         if score > 0:
             scored.append((score, i))
@@ -104,20 +104,20 @@ def detectar_regiones_matematicas(doc, page_index, pad=PAD_REGION, margin=MERGE_
     (not the word), so as not to cut the equation in half; then vertically close lines
     are grouped (multi-line fractions/radicals)."""
     page = doc[page_index]
-    lineas = []
+    lines = []
     for b in page.get_text("dict").get("blocks", []):
         if b.get("type") != 0:
             continue
         for l in b.get("lines", []):
             spans = l.get("spans", [])
-            texto = "".join(s.get("text", "") for s in spans)
+            text = "".join(s.get("text", "") for s in spans)
             # math if the line has symbols OR if it is PUA garbage (broken Identity-H)
-            if RE_MATEMATICA.search(texto) or _ratio_pua(texto) > 0.2:
-                lineas.append(fitz.Rect(l["bbox"]))
-    if not lineas:
+            if RE_MATEMATICA.search(text) or _ratio_pua(text) > 0.2:
+                lines.append(fitz.Rect(l["bbox"]))
+    if not lines:
         return []
 
-    rects = [fitz.Rect(r.x0 - pad, r.y0 - pad, r.x1 + pad, r.y1 + pad) for r in lineas]
+    rects = [fitz.Rect(r.x0 - pad, r.y0 - pad, r.x1 + pad, r.y1 + pad) for r in lines]
     # transitive union of nearby rectangles (union-find)
     n = len(rects)
     parent = list(range(n))
@@ -140,13 +140,13 @@ def detectar_regiones_matematicas(doc, page_index, pad=PAD_REGION, margin=MERGE_
                     r.y0 <= s.y1 + margin and s.y0 <= r.y1 + margin):
                 union(i, j)
 
-    grupos = {}
+    groups = {}
     for i in range(n):
-        grupos.setdefault(find(i), []).append(rects[i])
+        groups.setdefault(find(i), []).append(rects[i])
 
     page_rect = page.rect
     out = []
-    for g in grupos.values():
+    for g in groups.values():
         r = fitz.Rect(min(x.x0 for x in g), min(x.y0 for x in g),
                       max(x.x1 for x in g), max(x.y1 for x in g)) & page_rect
         if not r.is_empty:
@@ -157,14 +157,14 @@ def detectar_regiones_matematicas(doc, page_index, pad=PAD_REGION, margin=MERGE_
     return out
 
 
-def _normalizar_latex(s):
+def _normalize_latex(s):
     return re.sub(r"\s+", " ", str(s).strip())
 
 
-def _es_ecuacion_valida(latex):
+def _is_equation_valid(latex):
     """Post-hoc filter: discards pure arithmetic ('0+7=13') and trivial assignments
     ('ℓ=7' or '\\ell = 7')."""
-    l = _normalizar_latex(latex)
+    l = _normalize_latex(latex)
     if not l:
         return False
     if not re.search(r"[a-zA-Zα-ωΑ-Ωℓ]", l):
@@ -174,7 +174,7 @@ def _es_ecuacion_valida(latex):
     return True
 
 
-def _procesar_salida(out, pagina, region, ecuaciones, vistos):
+def _process_output(out, pagina, region, ecuaciones, vistos):
     """Dumps the equations of an OCR result into the global list, with filter + dedup."""
     filtradas = 0
     ecs = out.get("ecuaciones", [])
@@ -184,8 +184,8 @@ def _procesar_salida(out, pagina, region, ecuaciones, vistos):
         if not isinstance(e, dict):
             filtradas += 1
             continue
-        latex = _normalizar_latex(e.get("latex", ""))
-        if not _es_ecuacion_valida(latex):
+        latex = _normalize_latex(e.get("latex", ""))
+        if not _is_equation_valid(latex):
             filtradas += 1
             continue
         if latex in vistos:
@@ -202,7 +202,7 @@ def _procesar_salida(out, pagina, region, ecuaciones, vistos):
     return filtradas
 
 
-def extraer_ecuaciones(pdf, paginas=None, max_paginas=8, dpi=150, recortar=True):
+def extract_ecuaciones(pdf, paginas=None, max_paginas=8, dpi=150, recortar=True):
     """Extracts equations (LaTeX) from the PDF. Returns a dict with statistics + list."""
     if paginas is None:
         paginas = detectar_paginas(pdf, max_paginas)
@@ -219,19 +219,19 @@ def extraer_ecuaciones(pdf, paginas=None, max_paginas=8, dpi=150, recortar=True)
         pagina_1b = i + 1
 
         regiones = detectar_regiones_matematicas(doc, i) if recortar else []
-        if regiones and len(regiones) <= MAX_REGIONES_POR_PAGINA:
+        if regiones and len(regiones) <= MAX_REGIONS_BY_PAGE:
             areas["paginas_recortadas"] += 1
             for ri, rect in enumerate(regiones):
                 pix = page.get_pixmap(clip=rect, dpi=dpi)
                 img = base64.b64encode(pix.tobytes("png")).decode()
                 out = parse_json(call_vision(SYS_VISION, [img]))
-                filtradas += _procesar_salida(out, pagina_1b, ri, ecuaciones, vistos)
+                filtradas += _process_output(out, pagina_1b, ri, ecuaciones, vistos)
                 areas["recortada"] += rect.width * rect.height
         else:
             pix = page.get_pixmap(dpi=dpi)
             img = base64.b64encode(pix.tobytes("png")).decode()
             out = parse_json(call_vision(SYS_VISION, [img]))
-            filtradas += _procesar_salida(out, pagina_1b, None, ecuaciones, vistos)
+            filtradas += _process_output(out, pagina_1b, None, ecuaciones, vistos)
             areas["pagina_completa"] += page.rect.width * page.rect.height
 
     return {"documento": os.path.basename(pdf),
@@ -250,7 +250,7 @@ def main():
     ap.add_argument("--max-paginas", type=int, default=8)
     ap.add_argument("--dpi", type=int, default=150)
     ap.add_argument("--out", default=None)
-    ap.add_argument("--pagina-completa", action="store_true",
+    ap.add_argument("--pagina-completa", dest="full_page", action="store_true",
                     help="desactiva el recorte de regiones (manda páginas completas)")
     args = ap.parse_args()
 
@@ -258,8 +258,8 @@ def main():
     paginas = detectar_paginas(args.pdf, args.max_paginas)
     print(f"Páginas candidatas (1-based): {[p + 1 for p in paginas]}")
 
-    r = extraer_ecuaciones(args.pdf, paginas=paginas, dpi=args.dpi,
-                           recortar=not args.pagina_completa)
+    r = extract_ecuaciones(args.pdf, paginas=paginas, dpi=args.dpi,
+                           recortar=not args.full_page)
     print(f"\n=== {r['total_ecuaciones']} ecuaciones extraídas ===\n")
     for e in r["ecuaciones"]:
         loc = f"[pág {e['pagina']}" + (f", región {e['region']}]" if "region" in e else "]")

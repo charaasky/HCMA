@@ -26,6 +26,7 @@ agentic-context-management/
 # experimentos, no código fuente. Si hay algún dataset fuente irreemplazable,
 # re-incluirlo explícitamente aquí con `!ruta`.
 *.json
+!docs/python-spanish-identifiers.json
 *.jsonl
 *.parquet
 

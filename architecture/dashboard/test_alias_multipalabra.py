@@ -5,7 +5,7 @@
 
 Regresión del gap: `resolve_alias` buscaba solo palabras sueltas, así que "san martin" (multi-palabra)
 no resolvía la arista `alias:san_martin` (devuelve None). Ahora genera n-gramas contiguos (1..4) como
-surfaces candidatas, con la MISMA normalización que `crear_alias` (`_norm_slug`). Exit 0 = OK, 1 = FAIL.
+surfaces candidatas, con la MISMA normalización que `create_alias` (`_norm_slug`). Exit 0 = OK, 1 = FAIL.
 """
 import os
 import sys
@@ -17,28 +17,28 @@ for p in (HERE, SCRIPTS):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import memory_context as MC  # noqa: E402
 
 FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
 
 def main():
     db = os.path.join(tempfile.mkdtemp(), "h.db")
-    m = HCMAMemoriaSQLite(db)
-    m.write("caballo_san_martin:color", "blanco", fuente="usuario", verified=True)
-    m.write("caballo_san_martin:nombre", "Blanco", fuente="usuario", verified=True)
-    m.write("caballo_delaware:color", "gris", fuente="usuario", verified=True)
-    m.write("caballo_trump:color", "negro", fuente="usuario", verified=True)
-    m.crear_alias("san martin", "caballo_san_martin", fuente="usuario", verified=True)
-    m.crear_alias("delaware", "caballo_delaware", fuente="usuario", verified=True)
-    m.crear_alias("trump", "caballo_trump", fuente="usuario", verified=True)
+    m = HCMAMemorySQLite(db)
+    m.write("caballo_san_martin:color", "blanco", source="usuario", verified=True)
+    m.write("caballo_san_martin:nombre", "Blanco", source="usuario", verified=True)
+    m.write("caballo_delaware:color", "gris", source="usuario", verified=True)
+    m.write("caballo_trump:color", "negro", source="usuario", verified=True)
+    m.create_alias("san martin", "caballo_san_martin", source="usuario", verified=True)
+    m.create_alias("delaware", "caballo_delaware", source="usuario", verified=True)
+    m.create_alias("trump", "caballo_trump", source="usuario", verified=True)
     MC.MEMORY_DB = db
 
     r = MC.resolve_alias("color del caballo de san martin", None, usuario="admin")
@@ -55,7 +55,7 @@ def main():
           all(f["key"] == "caballo_delaware:color" for f in r["facts"]), str([f["key"] for f in (r or {}).get("facts", [])]))
 
     # 'jose de san martin' (4 palabras, con stopword) también debe resolver
-    m.crear_alias("jose de san martin", "caballo_san_martin", fuente="usuario", verified=True)
+    m.create_alias("jose de san martin", "caballo_san_martin", source="usuario", verified=True)
     r = MC.resolve_alias("color del caballo de jose de san martin", None, usuario="admin")
     check("multi-palabra larga 'jose de san martin' resuelve",
           r is not None and r.get("entidad") == "caballo_san_martin", str((r or {}).get("entidad")))

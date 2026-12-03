@@ -20,14 +20,14 @@ for p in (HERE, SCRIPTS):
         sys.path.insert(0, p)
 
 import llm_gateway as LG  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
-from monitor_facade import MonitorFachada  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
+from monitor_facade import MonitorFacade  # noqa: E402
 
 FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -75,10 +75,10 @@ def test_resolver_calculo_no_llama_descomponedor():
 
 
 def test_escribir_chunk_raw_byte_exacto():
-    m = HCMAMemoriaSQLite(os.path.join(tempfile.mkdtemp(), "h.db"))
-    mf = MonitorFachada(m)
+    m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "h.db"))
+    mf = MonitorFacade(m)
     cuerpo = "def f():\n    x = 1\n    return x"
-    r = mf.pedir({"tipo": "escribir_chunk", "key": "chunk:abc:raw", "value": cuerpo,
+    r = mf.request({"tipo": "escribir_chunk", "key": "chunk:abc:raw", "value": cuerpo,
                   "meta": {"raw": True, "chars": len(cuerpo)}})
     check("chunk raw se escribe", r.get("ok") is True, r.get("detalle", ""))
     f = m.current_raw("chunk:abc:raw")

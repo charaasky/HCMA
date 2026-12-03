@@ -23,7 +23,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import skill_builder as CS  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -41,10 +41,10 @@ def check(name, cond, detail=""):
 
 
 def mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
-DISENO_OK = {
+DESIGN_OK = {
     "nombre": "reloj_electronico",
     "inputs": [{"name": "f_cristal_Hz", "question": "frecuencia", "unit": "Hz"}],
     "formulas": ["f_salida_Hz = f_cristal_Hz / 2^15"],
@@ -61,17 +61,17 @@ DISENO_OK = {
 }
 
 # impl que devuelve 999 Hz (físicamente inviable, viola la cota de 1 Hz)
-DISENO_MENTIROSO = dict(DISENO_OK)
-DISENO_MENTIROSO["codigo_impl"] = "def calcular(inputs):\n    return {'f_salida_Hz': 999.0}\n"
+DISHONEST_DESIGN = dict(DESIGN_OK)
+DISHONEST_DESIGN["codigo_impl"] = "def calcular(inputs):\n    return {'f_salida_Hz': 999.0}\n"
 
 # impl CONSTANTE que devuelve exactamente 1.0 (hardcodea el valor, no calcula física)
-DISENO_CONSTANTE = dict(DISENO_OK)
-DISENO_CONSTANTE["codigo_impl"] = "def calcular(inputs):\n    return {'f_salida_Hz': 1.0}\n"
+CONSTANT_DESIGN = dict(DESIGN_OK)
+CONSTANT_DESIGN["codigo_impl"] = "def calcular(inputs):\n    return {'f_salida_Hz': 1.0}\n"
 
 # impl que PASA el veto (1.0 Hz dentro de cota) pero NO reconcilia los tests (esperado 2.0)
-DISENO_INCONSISTENTE = dict(DISENO_OK)
-DISENO_INCONSISTENTE["codigo_impl"] = "def calcular(inputs):\n    return {'f_salida_Hz': 1.0}\n"
-DISENO_INCONSISTENTE["tests_dorados"] = [
+INCONSISTENT_DESIGN = dict(DESIGN_OK)
+INCONSISTENT_DESIGN["codigo_impl"] = "def calcular(inputs):\n    return {'f_salida_Hz': 1.0}\n"
+INCONSISTENT_DESIGN["tests_dorados"] = [
     {"id": "t1", "inputs": {"f_cristal_Hz": 32768.0}, "esperado": {"f_salida_Hz": 2.0}},
 ]
 
@@ -80,52 +80,52 @@ print("=" * 74)
 print("[1] P0 corregido: diseño correcto queda CANDIDATO (grado 1), NO canónico")
 print("=" * 74)
 m = mem()
-r = CS.construir_skill(m, "diseñame un reloj", diseño=DISENO_OK, usar_llm=False)
+r = CS.build_skill(m, "diseñame un reloj", design=DESIGN_OK, use_llm=False)
 check("1a. estado no_vetado (pasó el veto, NO 'verificado')",
       r["estado"] == "no_vetado", r["estado"])
 check("1b. evaluar consistencia todos_ok", r["evaluar"]["todos_ok"] is True, r["evaluar"])
 check("1c. grado <= 1 (derivado_bajo_supuesto), NO canonico",
-      r["grado_skill"] == "derivado_bajo_supuesto", r["grado_skill"])
+      r["skill_grade"] == "derivado_bajo_supuesto", r["skill_grade"])
 check("1d. veto de física pasa (1.0 Hz dentro de cota)", r["veto_fisica"]["ok"] is True,
       r["veto_fisica"])
 
 print("\n[2] FALSACIÓN: impl mentirosa (999 Hz) VIOLA el veto físico")
 m2 = mem()
-r2 = CS.construir_skill(m2, "reloj", diseño=DISENO_MENTIROSO, usar_llm=False)
+r2 = CS.build_skill(m2, "reloj", design=DISHONEST_DESIGN, use_llm=False)
 check("2a. veto_fisica NO pasa (999 Hz fuera de cota)", r2["veto_fisica"]["ok"] is False,
       r2["veto_fisica"])
 check("2b. estado = inviable_fisicamente (no fabrica)", r2["estado"] == "inviable_fisicamente",
       r2["estado"])
 check("2c. grado = derivado_bajo_supuesto (procedencia), el veto NO degrada el grado",
-      r2["grado_skill"] == "derivado_bajo_supuesto", r2["grado_skill"])
+      r2["skill_grade"] == "derivado_bajo_supuesto", r2["skill_grade"])
 
 print("\n[3] ADVERSARIAL (P1): impl CONSTANTE no sube de grado (no hay promoción)")
 m3 = mem()
-r3 = CS.construir_skill(m3, "reloj", diseño=DISENO_CONSTANTE, usar_llm=False)
+r3 = CS.build_skill(m3, "reloj", design=CONSTANT_DESIGN, use_llm=False)
 check("3a. impl constante NO queda 'canónico' (techo grado 1)",
-      r3["grado_skill"] != "canonico", r3["grado_skill"])
+      r3["skill_grade"] != "canonico", r3["skill_grade"])
 
 print("\n[4] sin impl (abstención) => declara sin_impl, no inventa")
 m4 = mem()
-d4 = dict(DISENO_OK); d4["codigo_impl"] = ""
-r4 = CS.construir_skill(m4, "x", diseño=d4, usar_llm=False)
+d4 = dict(DESIGN_OK); d4["codigo_impl"] = ""
+r4 = CS.build_skill(m4, "x", design=d4, use_llm=False)
 check("4a. estado sin_impl", r4["estado"] == "sin_impl", r4["estado"])
 
 print("\n[5] FALSACIÓN de coherencia: veto=True + evaluar=False => grado 1, NO 'desconocido'")
 m5 = mem()
-r5 = CS.construir_skill(m5, "reloj", diseño=DISENO_INCONSISTENTE, usar_llm=False)
+r5 = CS.build_skill(m5, "reloj", design=INCONSISTENT_DESIGN, use_llm=False)
 check("5a. veto pasa (1.0 Hz dentro de cota)", r5["veto_fisica"]["ok"] is True, r5["veto_fisica"])
 check("5b. evaluar consistencia False (esperado 2.0 != 1.0)",
       r5["evaluar"]["todos_ok"] is False, r5["evaluar"])
 check("5c. grado = derivado_bajo_supuesto (NO 'desconocido')",
-      r5["grado_skill"] == "derivado_bajo_supuesto", r5["grado_skill"])
+      r5["skill_grade"] == "derivado_bajo_supuesto", r5["skill_grade"])
 check("5d. estado = candidato_con_inconsistencia_interna",
       r5["estado"] == "candidato_con_inconsistencia_interna", r5["estado"])
 
 print("\n[6] ORTOGONALIDAD grado/veto (test que pide Fable): grado idéntico pase o falle el veto")
 check("6a. grado idéntico con veto OK y veto FALLA (grado != f(veto))",
-      r["grado_skill"] == r2["grado_skill"] == "derivado_bajo_supuesto",
-      f"r={r['grado_skill']} r2={r2['grado_skill']}")
+      r["skill_grade"] == r2["skill_grade"] == "derivado_bajo_supuesto",
+      f"r={r['skill_grade']} r2={r2['skill_grade']}")
 check("6b. lo que cambia con el veto es el ESTADO, no el grado",
       r["estado"] != r2["estado"], f"{r['estado']} vs {r2['estado']}")
 
@@ -136,5 +136,5 @@ check("7b. testbench_hash es ESTABLE (no depende de los tests_dorados del diseñ
       r["testbench_hash"] == r2["testbench_hash"] == r5["testbench_hash"],
       f"{r['testbench_hash']} vs {r2['testbench_hash']}")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

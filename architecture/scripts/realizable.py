@@ -34,11 +34,11 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 
-class RealizableInvalido(ValueError):
+class InvalidRealizableError(ValueError):
     pass
 
 
-def verificar_realizable(grafo, puntos_operacion, bom, margen=None):
+def verify_feasible(graph, operating_points, bom, margen=None):
     """Verifies that the graph is 'realizable' given operating points and a BOM.
 
     Args:
@@ -52,60 +52,60 @@ def verificar_realizable(grafo, puntos_operacion, bom, margen=None):
     Returns {bloques: [...], realizable: bool, defectos: [str]}.
     """
     margen = margen or {}
-    defectos = []
+    defects = []
     veredictos = []
 
-    ids_grafo = {b.get("id") for b in (grafo.get("bloques", []) or []) if isinstance(b, dict)}
+    ids_graph = {b.get("id") for b in (graph.get("bloques", []) or []) if isinstance(b, dict)}
 
     # 1. Complete BOM: every block with an operating point must have a part
-    for bid, oper in (puntos_operacion or {}).items():
-        if bid not in ids_grafo:
-            defectos.append(f"punto de operación para bloque inexistente: {bid}")
+    for bid, oper in (operating_points or {}).items():
+        if bid not in ids_graph:
+            defects.append(f"punto de operación para bloque inexistente: {bid}")
             continue
         if bid not in bom:
-            defectos.append(f"bloque {bid}: sin pieza en el BOM")
+            defects.append(f"bloque {bid}: sin pieza en el BOM")
             veredictos.append({"bloque": bid, "ok": False, "motivo": "sin pieza"})
             continue
         pieza = bom[bid]
         ratings = pieza.get("ratings", {})
         tolerancias = pieza.get("tolerancia", {})
         ok_bloque = True
-        motivos = []
-        for mag, valor in oper.items():
+        reasons = []
+        for mag, value in oper.items():
             rating = ratings.get(mag)
             if rating is None:
-                defectos.append(f"bloque {bid}: pieza sin rating para '{mag}'")
+                defects.append(f"bloque {bid}: pieza sin rating para '{mag}'")
                 ok_bloque = False
-                motivos.append(f"sin rating de {mag}")
+                reasons.append(f"sin rating de {mag}")
                 continue
             factor = margen.get(mag, 1.0)
             # derating: the operation must fit within the rating after discounting the margin
-            limite = rating / float(factor) if factor else rating
-            if float(valor) > limite:
-                defectos.append(
-                    f"bloque {bid}: {mag}={valor} excede rating {rating}"
+            limit = rating / float(factor) if factor else rating
+            if float(value) > limit:
+                defects.append(
+                    f"bloque {bid}: {mag}={value} excede rating {rating}"
                     f" (con margen {factor} o derating)")
                 ok_bloque = False
-                motivos.append(f"{mag} excede rating")
+                reasons.append(f"{mag} excede rating")
             # tolerance: worst-case of the rating must not drop below the operating point
             tol = tolerancias.get(mag)
             if tol is not None:
                 # rating_peor = rating * (1 - tol); must still cover valor
                 rating_peor = rating * (1.0 - float(tol))
-                if float(valor) > rating_peor:
-                    defectos.append(
-                        f"bloque {bid}: {mag}={valor} no cubierto en peor caso de tolerancia"
+                if float(value) > rating_peor:
+                    defects.append(
+                        f"bloque {bid}: {mag}={value} no cubierto en peor caso de tolerancia"
                         f" ({tol*100:.1f}% -> rating {rating_peor:.3f})")
                     ok_bloque = False
-                    motivos.append(f"tolerancia de {mag} no cierra")
-        veredictos.append({"bloque": bid, "ok": ok_bloque, "motivo": "; ".join(motivos) or "ok"})
+                    reasons.append(f"tolerancia de {mag} no cierra")
+        veredictos.append({"bloque": bid, "ok": ok_bloque, "motivo": "; ".join(reasons) or "ok"})
 
-    realizable = len(puntos_operacion or {}) > 0 and not defectos
-    return {"bloques": veredictos, "realizable": realizable, "defectos": defectos}
+    realizable = len(operating_points or {}) > 0 and not defects
+    return {"bloques": veredictos, "realizable": realizable, "defectos": defects}
 
 
 if __name__ == "__main__":
-    grafo = {
+    graph = {
         "bloques": [
             {"id": "bateria", "tipo": "fuente", "puertos": []},
             {"id": "reg", "tipo": "regulador", "puertos": []},
@@ -119,10 +119,10 @@ if __name__ == "__main__":
                 "tolerancia": {"tension": 0.05}},
     }
     import json
-    print("realizable (ok):", json.dumps(verificar_realizable(grafo, puntos, bom), ensure_ascii=False, indent=1))
+    print("realizable (ok):", json.dumps(verify_feasible(graph, puntos, bom), ensure_ascii=False, indent=1))
 
     # reg that exceeds current rating
     bom_mal = {
         "reg": {"part_no": "L78L05", "ratings": {"tension": 20.0, "corriente": 0.01}},
     }
-    print("realizable (excede):", json.dumps(verificar_realizable(grafo, puntos, bom_mal), ensure_ascii=False, indent=1))
+    print("realizable (excede):", json.dumps(verify_feasible(graph, puntos, bom_mal), ensure_ascii=False, indent=1))

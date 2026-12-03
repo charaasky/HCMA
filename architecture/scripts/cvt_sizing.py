@@ -135,8 +135,8 @@ if __name__ == "__main__":
     for k, v in d.items():
         if k.endswith("_clase"):
             continue
-        clase = d.get(k + "_clase", "?")
-        print(f"  {k:<28} {v!s:>12}   [{clase}]")
+        category = d.get(k + "_clase", "?")
+        print(f"  {k:<28} {v!s:>12}   [{category}]")
 
     print()
     print("Clases de confianza:")

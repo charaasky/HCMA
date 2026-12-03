@@ -46,8 +46,8 @@ def check(name, cond, detail=""):
 
 
 # 1. determinismo
-fc_a = simulator.rc_frecuencia_corte(1000.0, 1.0)
-fc_b = simulator.rc_frecuencia_corte(1000.0, 1.0)
+fc_a = simulator.rc_cutoff_frequency(1000.0, 1.0)
+fc_b = simulator.rc_cutoff_frequency(1000.0, 1.0)
 check("1. determinismo: dos corridas idénticas dan el mismo valor", fc_a == fc_b,
       f"{fc_a} vs {fc_b}")
 
@@ -58,7 +58,7 @@ check("2. concordancia: fc simulada ≈ 1/(2πRC) dentro de 1%",
       err_pct < 1.0, f"sim={fc_a} analit={fc_analitico:.2f} err={err_pct:.2f}%")
 
 # 3. control negativo: R x10 => fc /10 (el simulador detecta el desplazamiento)
-fc_mutante = simulator.rc_frecuencia_corte(10000.0, 1.0)  # R 1k -> 10k
+fc_mutante = simulator.rc_cutoff_frequency(10000.0, 1.0)  # R 1k -> 10k
 ratio = fc_a / fc_mutante
 check("3. control negativo: R x10 desplaza fc ~1 década",
       9.0 < ratio < 11.0, f"ratio {ratio:.2f} (esperado ~10)")
@@ -70,6 +70,6 @@ check("4. el LC reduce los armónicos (THD_salida << THD_entrada)",
 check("4b. THD de salida queda bajo (<5%, senoidal limpia)",
       t_out < 5.0, f"salida={t_out}%")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 print(f"  (ngspice {simulator.version_ngspice()})")
 sys.exit(1 if FAIL else 0)

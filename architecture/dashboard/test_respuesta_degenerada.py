@@ -23,12 +23,12 @@ import llm_gateway as LG  # noqa: E402
 def main():
     ok = True
 
-    def check(nombre, cond, detalle=''):
+    def check(name, cond, detail=''):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ''))
+        print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ''))
 
-    degen = LG._respuesta_degenerada
+    degen = LG._degenerate_response
 
     # 1) transcripcion con timestamps
     r = degen('que modelo sos?', '''[4.0:8.0] que modelo sos?
@@ -54,7 +54,7 @@ def main():
     r = degen('que es hcma?', 'HCMA es un sistema de memoria gobernada para agentes LLM.')
     check('mencion normal -> no degenerada', r == (False, ''), f'r={r}')
 
-    print('\nRESULTADO:', 'guard anti-degenerada OK' if ok else 'hay fallas')
+    print('\nRESULT:', 'guard anti-degenerada OK' if ok else 'there are failures')
     sys.exit(0 if ok else 1)
 
 

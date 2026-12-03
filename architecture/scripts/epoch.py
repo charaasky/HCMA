@@ -22,45 +22,45 @@ if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
 # Epoch file, outside the store. Overridden via env for tests.
-EPOCA_PATH = os.environ.get("HCMA_EPOCA_FILE", "/var/lib/hcma-monitor/epoca")
+EPOCH_PATH = os.environ.get("HCMA_EPOCA_FILE", "/var/lib/hcma-monitor/epoca")
 
 
-class EpocaError(RuntimeError):
+class EpochError(RuntimeError):
     """The epoch is missing or is not a monotonic integer (fail-closed)."""
 
 
-def _leer_epoca(path=None):
-    path = path or EPOCA_PATH
+def _read_epoch(path=None):
+    path = path or EPOCH_PATH
     if not os.path.exists(path):
-        raise EpocaError("archivo de época ausente (fail-closed)")
+        raise EpochError("archivo de época ausente (fail-closed)")
     try:
         with open(path, "r", encoding="utf-8") as f:
             v = f.read().strip()
         return int(v)
     except (OSError, ValueError) as e:
-        raise EpocaError(f"época inválida: {e}")
+        raise EpochError(f"época inválida: {e}")
 
 
-def epoca_actual(path=None):
-    """Returns the current epoch. Fail-closed: missing/invalid => EpocaError."""
-    return _leer_epoca(path)
+def current_epoch(path=None):
+    """Returns the current epoch. Fail-closed: missing/invalid => EpochError."""
+    return _read_epoch(path)
 
 
-def incrementar_epoca(path=None):
+def increment_epoch(path=None):
     """Increments the epoch (called by the operator/monitor on restore/rollback).
 
     Fail-closed: if the file is missing, it does NOT create a new one by magic (that would reset
 the counter and re-enable old authorizations). It requires the epoch to already exist.
     Returns the new epoch.
     """
-    path = path or EPOCA_PATH
-    actual = _leer_epoca(path)
-    nueva = actual + 1
+    path = path or EPOCH_PATH
+    current = _read_epoch(path)
+    new_value = current + 1
     with open(path, "w", encoding="utf-8") as f:
-        f.write(str(nueva) + "\n")
+        f.write(str(new_value) + "\n")
         f.flush()
         os.fsync(f.fileno())
-    return nueva
+    return new_value
 
 
 if __name__ == "__main__":
@@ -69,6 +69,6 @@ if __name__ == "__main__":
     p = os.path.join(tmp, "epoca")
     with open(p, "w") as f:
         f.write("0\n")
-    print("época actual:", epoca_actual(p))
-    print("incrementar:", incrementar_epoca(p))
-    print("época tras incrementar:", epoca_actual(p))
+    print("época actual:", current_epoch(p))
+    print("incrementar:", increment_epoch(p))
+    print("época tras incrementar:", current_epoch(p))

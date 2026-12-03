@@ -169,9 +169,9 @@ def bom_capacitor(C_ideal, V_rms, I_rms_total, serie=None, tolerancia=0.05):
     V_pico = V_rms * math.sqrt(2) * 2.0   # worst-case resonance (2x mains peak)
 
     # does a single element of the family withstand the peak?
-    soporta_unico = TENSION_AC >= V_pico
+    soporta_unique = TENSION_AC >= V_pico
 
-    if soporta_unico:
+    if soporta_unique:
         piezas, C_total, error, ok = cuantizar(C_ideal, serie=serie, tolerancia=tolerancia)
         n_piezas = len(piezas)
         Ic_pieza = I_rms_total / n_piezas if n_piezas else 0.0

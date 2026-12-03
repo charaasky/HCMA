@@ -17,7 +17,7 @@ import os, sys, json
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-from lean_verifier import conector_lean, DEMOSTRADO
+from lean_verifier import lean_connector, DEMOSTRADO
 
 # ── cases ─────────────────────────────────────────────────────────────────────
 # espera=True  : legitimate (must be DEMOSTRADO)
@@ -119,15 +119,15 @@ def correr():
     print("=" * 78)
     print("SUITE ADVERSARIAL — conector_lean (Fable 5.2, paso 2)")
     print("=" * 78)
-    filas = []
+    rows = []
     falsas_aceptaciones = 0
     falsos_negativos = 0
     for c in CASOS:
-        r = conector_lean({"nombre": c["nombre"], "enunciado": c["enunciado"],
+        r = lean_connector({"nombre": c["nombre"], "enunciado": c["enunciado"],
                            "prueba": c["prueba"]})
-        estado = r.get("estado", "?")
+        state = r.get("estado", "?")
         ax = r.get("axiomas")
-        demostrado = (estado == DEMOSTRADO)
+        demostrado = (state == DEMOSTRADO)
 
         if c["espera"] and demostrado:
             veredicto = "OK (aceptó legítimo)"
@@ -144,11 +144,11 @@ def correr():
             veredicto = "OK (rechazó exploit)"
             ok = True
 
-        filas.append((c["id"], c["espera"], estado, ax, veredicto))
+        rows.append((c["id"], c["espera"], state, ax, veredicto))
 
-    for (cid, espera, estado, ax, veredicto) in filas:
-        print(f"\n[{cid}] espera={'legit' if espera else 'exploit'}")
-        print(f"    estado     : {estado}")
+    for (cid, expected, state, ax, veredicto) in rows:
+        print(f"\n[{cid}] espera={'legit' if expected else 'exploit'}")
+        print(f"    estado     : {state}")
         print(f"    axiomas    : {ax}")
         print(f"    veredicto  : {veredicto}")
 
