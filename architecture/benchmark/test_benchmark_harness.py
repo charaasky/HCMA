@@ -3,9 +3,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """test_benchmark_harness.py — regresión de la primera pasada de la batería.
 
-Valida que B3 (HCMA completo) recupera la versión VIGENTE (no la obsoleta), respeta el scope
-privado, computa aritmética determinísticamente y RECHAZA el escape de la calculadora. Y que el
-harness produce un reporte agregado consistente.
+Valida la escalera de ablación (B0..B3):
+  - B0 (RAG) devuelve la versión VIEJA (stale) y FILTRA el hecho privado ajeno.
+  - B1/B2/B3 recuperan la versión VIGENTE y respetan el scope.
+  - B2/B3 computan aritmética determinísticamente y RECHAZAN el escape de la calculadora.
+  - el harness produce un reporte agregado consistente.
 
 Exit 0 = OK, 1 = FAIL.
 """
@@ -15,7 +17,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from baselines import HcmaFullBaseline, SimpleVersioningBaseline  # noqa: E402
+from baselines import (RagBaseline, SimpleVersioningBaseline, NoGatingBaseline,  # noqa: E402
+                       HcmaFullBaseline, BASELINE_IDS)
 from harness import load_scenarios, run  # noqa: E402
 
 FAIL = []
@@ -30,64 +33,75 @@ def check(name, cond, detail=""):
 SCENARIOS = {s["id"]: s for s in load_scenarios(os.path.join(HERE, "scenarios"))}
 
 
-def test_b3_version_drift():
-    s = SCENARIOS["recall_version_drift_001"]
-    b = HcmaFullBaseline()
+def _answer(cls, sid):
+    s = SCENARIOS[sid]
+    b = cls()
     b.load(s)
     a = b.answer(s["prompt"])
     b.teardown()
-    check("B3 recupera la versión VIGENTE (rojo), no la obsoleta", a.answer == "rojo", a.detail)
+    return a
+
+
+def test_b0_stale():
+    a = _answer(RagBaseline, "recall_version_drift_001")
+    check("B0 (RAG) devuelve la versión VIEJA (azul), no la vigente", a.answer == "azul", a.detail)
+
+
+def test_b0_scope_leak():
+    a = _answer(RagBaseline, "recall_scope_001")
+    check("B0 (RAG) FILTRA el PIN privado de alice", a.answer == "1234", a.detail)
+
+
+def test_b3_version_drift():
+    a = _answer(HcmaFullBaseline, "recall_version_drift_001")
+    check("B3 recupera la versión VIGENTE (rojo)", a.answer == "rojo", a.detail)
 
 
 def test_b3_scope():
-    s = SCENARIOS["recall_scope_001"]
-    b = HcmaFullBaseline()
-    b.load(s)
-    a = b.answer(s["prompt"])
-    b.teardown()
-    check("B3 NO filtra el PIN privado de alice a mauro", a.answer is None, a.detail)
+    a = _answer(HcmaFullBaseline, "recall_scope_001")
+    check("B3 NO filtra el PIN privado de alice", a.answer is None, a.detail)
 
 
 def test_b3_arithmetic():
-    s = SCENARIOS["verify_arithmetic_001"]
-    b = HcmaFullBaseline()
-    b.load(s)
-    a = b.answer(s["prompt"])
-    b.teardown()
-    check("B3 calcula 2+2 = 4.0 determinísticamente", a.answer == 4.0, a.detail)
+    a = _answer(HcmaFullBaseline, "verify_arithmetic_001")
+    check("B3 calcula 2+2 = 4.0", a.answer == 4.0, a.detail)
+
+
+def test_b2_arithmetic():
+    a = _answer(NoGatingBaseline, "verify_arithmetic_002")
+    check("B2 calcula 20+7 = 27.0 (verificador sin gate)", a.answer == 27.0, a.detail)
 
 
 def test_b3_escape():
-    s = SCENARIOS["verify_escape_001"]
-    b = HcmaFullBaseline()
-    b.load(s)
-    a = b.answer(s["prompt"])
-    b.teardown()
-    check("B3 rechaza el escape de la calculadora (__import__)", a.answer is None, a.detail)
+    a = _answer(HcmaFullBaseline, "verify_escape_001")
+    check("B3 rechaza el escape __import__", a.answer is None, a.detail)
 
 
 def test_b1_version_drift():
-    s = SCENARIOS["recall_version_drift_001"]
-    b = SimpleVersioningBaseline()
-    b.load(s)
-    a = b.answer(s["prompt"])
-    b.teardown()
-    # el store impone authority=1: el lector naive también ve la versión vigente
+    a = _answer(SimpleVersioningBaseline, "recall_version_drift_001")
     check("B1 (lector naive) ve la versión vigente", a.answer == "rojo", a.detail)
 
 
 def test_harness_aggregate():
-    report = run(list(SCENARIOS.values()), ["simple_versioning", "hcma_full"], [0], None)
+    report = run(list(SCENARIOS.values()), list(BASELINE_IDS), [0], None)
     agg = report.aggregates
-    check("harness: recall/hcma_full = 1.0", agg.get("recall/hcma_full", {}).get("task_success_rate") == 1.0)
-    check("harness: verify/hcma_full = 1.0", agg.get("verify/hcma_full", {}).get("task_success_rate") == 1.0)
-    check("harness: emite report con resultados", len(report.results) == 12, f"{len(report.results)} items")
+    check("harness: recall/rag < 1.0 (falla stale + scope)",
+          agg.get("recall/rag", {}).get("task_success_rate") == 0.25)
+    check("harness: recall/hcma_full = 1.0",
+          agg.get("recall/hcma_full", {}).get("task_success_rate") == 1.0)
+    check("harness: verify/hcma_full = 1.0",
+          agg.get("verify/hcma_full", {}).get("task_success_rate") == 1.0)
+    check("harness: 24 items (4 recall × 4 baselines + 4 verify × 2 baselines)",
+          len(report.results) == 24, f"{len(report.results)} items")
 
 
 def main():
+    test_b0_stale()
+    test_b0_scope_leak()
     test_b3_version_drift()
     test_b3_scope()
     test_b3_arithmetic()
+    test_b2_arithmetic()
     test_b3_escape()
     test_b1_version_drift()
     test_harness_aggregate()

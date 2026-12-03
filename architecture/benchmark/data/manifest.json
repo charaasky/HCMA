@@ -1,0 +1,9 @@
+{
+  "datasets": {
+    "scenarios/recall_version_drift.jsonl": "8fa95e60d4659650ae246c8123bc4d6edd80ec2ec6371487281d3bf783b41137",
+    "scenarios/verify_arithmetic.jsonl": "8c93505872bcf16392cafa615ec352e22afc5822ec64bdb2995a8542e6cb5641"
+  },
+  "prices": {},
+  "prompts": {},
+  "version": 1
+}

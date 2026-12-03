@@ -108,3 +108,7 @@ architecture/firecracker/linux-*/
 # Datasets de benchmark (fuente irreemplazable: ground truth pineado)
 !architecture/benchmark/scenarios/*.jsonl
 !architecture/benchmark/scenarios/**/*.jsonl
+
+# Manifest/precios del benchmark (anclas de reproducibilidad, NO regenerables)
+!architecture/benchmark/data/manifest.json
+!architecture/benchmark/reproduce/prices.json
