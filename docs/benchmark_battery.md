@@ -235,7 +235,7 @@ Orden sugerido, cada fase con entregable y criterio de salida.
 
 | Fase | Entregable | Criterio de salida |
 |---|---|---|
-| **R0 — Threat model + spec formal** | `docs/threat_model.md` + especificación del **estado y transiciones** (tipos de estado, pre/post de cada op) | invariantes enumerados y escritos como aserciones |
+| **R0 — Threat model + spec formal** | ✅ `docs/threat_model.md` + `docs/formal_spec.md` (I1–I13 + transiciones T-Write/Consume/Promote/Retract/Epoch) | invariantes enumerados y mapeados a módulo/trigger/test |
 | **R1 — TLA+** | `spec/tla/HCMA.tla` (safety, concurrencia single-writer, autorización, quorum, epoch) | propiedades de safety chequeadas por TLC |
 | **R2 — Lean 4** | `spec/lean/` (invariantes de datos: versionado, hash-chain, preservación histórica) | teoremas probados (no `sorry`) |
 | **R3 — Refinement** | mapeo spec↔implementación (¿la implementación refina la spec?) | trazabilidad spec→código por invariante |

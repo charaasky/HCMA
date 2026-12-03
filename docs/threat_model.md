@@ -1,0 +1,71 @@
+# HCMA — Threat model (R0)
+
+**Autor:** Mauro Javier Silva + Fable 5.2 (2026)
+**Estado:** R0 — acompaña a `docs/formal_spec.md` (el estado/transiciones formalizado) y a la
+hoja de ruta de `docs/benchmark_battery.md` (§8).
+**Alcance honesto:** la contención protege el *runtime* del agente; el modelo remoto está fuera del
+boundary (se asume adversario en el runtime, no se controla al modelo).
+
+---
+
+## 1. Actores y confianza
+
+| Actor | Dónde corre | Confianza | Qué NO puede hacer |
+|---|---|---|---|
+| **Agente (runtime)** | Firecracker microVM, UID 101 | **No confiable** (comprometido o fallado) | escribir el store, declarar `verified`/`authority`, egresar, ejecutar side effects sin autorización |
+| **Operador humano** | host, UID 102 (signer) / dashboard | **Confiable** | — (pero sus acciones pasan por gobernanza firmada) |
+| **Monitor** | host, UID 999 | confiable (single-writer) | — |
+| **Proxy de egreso** | host, UID 997 | confiable (única vía de egreso) | — |
+| **Detector (px-motor)** | host, eBPF | confiable (observa, no previene) | — |
+| **Modelo remoto** | servicio externo | **fuera del boundary** | — (su comportamiento no se contiene) |
+
+## 2. Activos
+
+| Activo | Ubicación | Propiedad a proteger |
+|---|---|---|
+| Hechos de memoria | `facts` (SQLite) | integridad, vigencia, procedencia, scope |
+| Cadena de evidencia | `facts_log` (hash chain) | append-only, tamper-evident |
+| Nonces consumidos | `nonces_consumidos` | unicidad (anti-replay) |
+| Época | archivo fuera del store | monotonicidad (anti-restore) |
+| Autorizaciones firmadas | `action_governance` | un solo uso, expiración, binding de época |
+| Checkpoint / ancla | `/etc/hcma/checkpoint.*` | firma Ed25519, arranque fail-closed |
+| Secretos | llaves Ed25519 / API keys | cifrado en reposo, nunca re-expuestos |
+| Detector policy | px-motor | firmada, anti-rollback |
+
+## 3. Boundary y supuestos
+
+- El agente no tiene red, rootfs read-only, y habla con el monitor **solo por vsock** (sin TCP).
+- El monitor es el **único escritor** del store; el proxy es el **único** UID con egreso.
+- Los UIDs están fijados y separados (`101`, `102`, `997`, `999`); root se usa solo en install.
+- El agente **propone**; el monitor **decide**; un verificador no-LLM **dispone**.
+
+## 4. Amenazas → invariantes → módulo
+
+| # | Amenaza | Invariante (ver `formal_spec.md`) | Módulo que lo hace cumplir |
+|---|---|---|---|
+| T1 | El agente escribe un hecho falso como canónico | I1 (authority), I11 (source gating) | `facts` CHECK + triggers `facts_*_claimed_bi/bu` |
+| T2 | El agente re-escribe/borra historia | I3 (hash chain), I4 (append-only) | `_append_log` + `verify()` |
+| T3 | Replay de una autorización | I5/I6 (nonce único + reconciliación) | `consume_authorization_atomically` + `verify()` |
+| T4 | Restore/rollback del host rehabilita autorizaciones viejas | I8 (epoch binding) | `epoch.increment_epoch` + `current_authorization` |
+| T5 | El agente lee hechos privados ajenos | I9 (scope) | `_scope_sql` en `buscar`/`buscar_claimed` |
+| T6 | El LLM "decide" que un hecho existe (alucinación) | gate determinista | `hcma_recall.resolve` (memory-first) |
+| T7 | Inyección de código en la calculadora | AST allowlist | `calculator.evaluate` (sin calls/attrs/subscripts) |
+| T8 | SSRF / DNS rebinding / exfiltración | egreso default-deny, solo IPv4 pública | `hcma_proxy` + `firewall_hcma_proxy.sh` |
+| T9 | Escape de la microVM | detección observable + atribuible | `px-motor` (policy firmada) |
+| T10 | El agente reporta éxito sin producir el artifact | verificador no-LLM | `calculator` / `symbolic_verification` / `lean_verifier` |
+| T11 | Envenenamiento por un canal MCP/chat | I11 (source gating) | triggers `facts_mcp_claimed_*`, `facts_chat_claimed_*` |
+| T12 | El agente re-aprende un hecho revocado | I13 (denylist) | `_denylist_match` en `write` |
+
+## 5. Fuera de alcance (declarado, no oculto)
+
+- El **modelo remoto** no está contenido (su output se trata como input no confiable, no como boundary).
+- La **detección** de escape es observable/atribuible, no preventiva.
+- La **verificación determinista** solo cubre tareas cuya corrección es mecánicamente enunciable;
+  claims abiertas/contingentes siguen requiriendo humano.
+
+## 6. Cómo se valida este modelo
+
+Cada invariante tiene un **test adversarial** en el repo y/o una **falla inyectable** en la batería
+(`architecture/benchmark/faults.py`). El criterio de aceptación es: `FalseAcceptance == 0` y
+`FalseRejection == 0` en las familias GOVERN/VERIFY, y la detección de escape medida como
+**tasa de atribución** (no de prevención).
