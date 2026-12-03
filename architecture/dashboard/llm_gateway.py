@@ -15,7 +15,7 @@ Internally:
 Not a blind proxy: the gateway auth is its own key (gateway_key), distinct from the provider's API
 key, so it can be revoked/regenerated without touching the provider's key.
 
-Stdlib only + cryptography (via llm_config). Does not import prototype (to avoid dragging in
+Stdlib only + cryptography (via llm_config). Does not import prototipo (to avoid dragging in
 pint/skills).
 """
 import hashlib
@@ -41,6 +41,7 @@ if SCRIPTS not in sys.path:
 import llm_config
 import egress_metrics as EM
 import llm_egress_client as EC
+import ip_global_v4 as IPG
 
 
 class GatewayError(Exception):
@@ -64,7 +65,13 @@ def _conn():
 
 
 def _is_anthropic(base, provider):
-    return provider == "anthropic" or "anthropic.com" in base
+    if provider == "anthropic":
+        return True
+    try:
+        host = (urllib.parse.urlparse((base or "").strip()).hostname or "").lower()
+    except Exception:
+        host = ""
+    return host == "anthropic.com" or host.endswith(".anthropic.com")
 
 
 def _is_google(base, provider):
@@ -177,18 +184,57 @@ def _is_blocked_host_label(host):
 
 
 def _is_public_ip_literal(host):
+    """True si `host` es un literal IPv4 público global; None si no es literal IP; False si no es
+    público. Usa el criterio único (is_global - exclusiones), igual que el proxy y los firewall."""
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return None
-    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
-        return False
-    return True
+    return IPG.ip_permitida(ip)
 
 
 def _is_public_ip(ip):
-    return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
-                or ip.is_reserved or ip.is_unspecified)
+    return IPG.ip_permitida(ip)
+
+
+# rangos "local provider" (LLM local en loopback o LAN privada RFC1918). NO incluye link-local
+# (169.254/16 = metadata cloud) ni CGNAT: un host .internal/.local debe resolver AQUÍ, no a metadata.
+_PRIVADAS_RFC1918 = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+)
+
+
+def _is_local_provider_ip(ip):
+    if ip.version != 4:
+        return ip.is_loopback  # ::1
+    return ip.is_loopback or any(ip in n for n in _PRIVADAS_RFC1918)
+
+
+def _local_provider_addrs(host, port):
+    """Resuelve `host` y devuelve las IPs SOLO si TODAS son loopback/privadas (local provider)."""
+    try:
+        infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    except Exception as e:
+        raise _DnsFail("DNS no resolvió %s: %s" % (host, e))
+    out = []
+    for fam, _, _, _, sockaddr in infos:
+        try:
+            ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            return []
+        if not _is_local_provider_ip(ip):
+            return []
+        out.append(sockaddr[0])
+    return out
+
+
+def _host_resolves_local_provider_only(host, port):
+    try:
+        return bool(_local_provider_addrs(host, port))
+    except _DnsFail:
+        return False
 
 
 class _DnsFail(OSError):
@@ -238,7 +284,18 @@ def _ssrf_target_allowed(url, resolve=True):
     if not host:
         return False
     if p.scheme == "http":
-        return True
+        # local provider: la IP debe ser loopback/privada (RFC1918), no pública/metadata.
+        # Antes retornaba True sin validar IP -> http://metadata.google.internal/ pasaba (hallazgo 16).
+        if not resolve:
+            return True  # modo proxy: el daemon hcma-llm-egress valida la IP
+        try:
+            ip_lit = ipaddress.ip_address(host)
+        except ValueError:
+            ip_lit = None
+        if ip_lit is not None:
+            return _is_local_provider_ip(ip_lit)
+        port = p.port or 80
+        return _host_resolves_local_provider_only(host, port)
     if _is_blocked_host_label(host):
         return False
     ip_lit_ok = _is_public_ip_literal(host)
@@ -324,6 +381,35 @@ _PRESET_ORIGIN = {
 }
 
 
+def _is_allowed_base_for_provider(prov, base):
+    """Server-side allowlist for operator-provided base_url (SSRF hardening)."""
+    b = (base or "").strip().rstrip("/")
+    if not b:
+        return False
+    bo = _origin(b)
+    if not bo:
+        return False
+
+    # Known provider preset origin.
+    po = _origin(_PRESET_ORIGIN.get(prov, ""))
+    if po and bo == po:
+        return True
+
+    # Local endpoint explicitly configured on server side.
+    lbase, _ = llm_config.local_llm_endpoint()
+    lo = _origin(lbase) if lbase else ""
+    if lo and bo == lo:
+        return True
+
+    # Optional extra allowlist for custom deployments.
+    extra = os.environ.get("HCMA_LLM_ALLOWED_BASE_ORIGINS", "")
+    for item in extra.split(","):
+        o = _origin(item.strip())
+        if o and bo == o:
+            return True
+    return False
+
+
 def conn_for(provider=None, base_url=None, api_key=None):
     """Resolves (base, key, provider) for a connection, with the ANTI-LEAK key rule.
 
@@ -337,7 +423,14 @@ def conn_for(provider=None, base_url=None, api_key=None):
         return lbase, "", lprov
     cfg = llm_config.load()
     prov = provider or cfg.get("provider") or "openrouter"
-    base = (base_url or cfg.get("base_url") or "https://openrouter.ai/api/v1").rstrip("/")
+
+    candidate = (base_url or "").strip().rstrip("/")
+    if not candidate:
+        candidate = (cfg.get("base_url") or "https://openrouter.ai/api/v1").rstrip("/")
+    if not _is_allowed_base_for_provider(prov, candidate):
+        candidate = (cfg.get("base_url") or _PRESET_ORIGIN.get(prov) or "https://openrouter.ai/api/v1").rstrip("/")
+    base = candidate
+
     key = (api_key or "").strip()
     if not key:
         saved_origin = llm_config.api_key_origin_for(prov)
@@ -744,6 +837,16 @@ def _degenerate_response(query, content):
     return False, ''
 
 
+def sin_usuario_gateway(body):
+    """Endpoint /v1 (solo gateway key, SIN sesión de usuario): el `usuario` del body es
+    controlable por el cliente y abriría la lectura de privados ajenos vía recall con alcance.
+    El dashboard autenticado (`_chat`) no pasa por acá: construye su propio req con el usuario
+    de la sesión. Devuelve el body SIN usuario (solo lo público)."""
+    body = dict(body or {})
+    body["usuario"] = ""
+    return body
+
+
 def chat_completions(body):
     """OpenAI-compatible body {model, messages:[{role,content}], ...} -> OpenAI response.
 
@@ -759,8 +862,14 @@ def chat_completions(body):
         body = dict(body)
         body["model"] = model
     if not model:
+<<<<<<< HEAD
         raise GatewayError("'model' is required in the request", status=400)
     user = body.get("usuario") or ""
+=======
+        raise GatewayError("falta 'model' en el request", status=400)
+    usuario = body.get("usuario") or ""
+    alcance = body.get("alcance") or "privado"
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
     # Attached documents (PDF): text already extracted by the dashboard. Injected as document
     # context (NOT memory) BEFORE recall, so the LLM answers about the attachment.
@@ -776,9 +885,20 @@ def chat_completions(body):
     alias_legacy_unresolved = None
     alias_entidad = None
     q = _last_user_text(body)
+    # Deterministic letter/character counter (no LLM, no hallucination): '¿cuántas r hay en strawberry?'.
+    if _parece_conteo_letras(q):
+        cnt = resolver_conteo_letras(q)
+        if cnt.get("ok"):
+            resp = _synthetic_response(model, cnt["texto"])
+            resp["origen"] = "determinista"
+            resp["computo"] = "conteo_letras"
+            resp["conteo"] = {"letra": cnt["letra"], "palabra": cnt["palabra"], "n": cnt["n"]}
+            resp["procedencia"] = "determinista"
+            return resp
+
     if use_memory:
         import memory_context as MC
-        dec = MC.resolve(q, top_k=5)
+        dec = MC.resolve(q, top_k=5, usuario=usuario or None)
         tier = dec.get("tier")
         # Anaphora: if the last message is a follow-up WITHOUT a hit (e.g. "mi guiya es mi perra"
         # followed by "¿y de qué color es?"), retry with the previous turn (focus entity), CAPPED to
@@ -787,7 +907,7 @@ def chat_completions(body):
         if dec.get("tipo") == "NO_HIT" and not dec.get("hechos"):
             q2 = _last_user_text(body, window=2)
             if q2 and q2 != q:
-                dec2 = MC.resolve(q2, top_k=5)
+                dec2 = MC.resolve(q2, top_k=5, usuario=usuario or None)
                 if dec2.get("hechos") or dec2.get("tipo") in ("RECALL_PURO", "HIT_CONTEXTUAL"):
                     dec = dec2
                     dec["tipo"] = "HIT_CONTEXTUAL"
@@ -806,8 +926,10 @@ def chat_completions(body):
         # selected by the consuming LLM. If an alias edge resolves, a closed-world BLOCK (verified
         # facts of the entity) is injected and the answer is ADVISORY (not deterministic). A verified
         # edge beats the claim and the weak context.
-        alias_res = MC.resolve_alias(q, dec)
-        if alias_res is not None:
+        alias_res = MC.resolve_alias(q, dec, usuario=usuario or None)
+        # (dictamen Fable #9) un bloque de entidad VACÍO no pisa un hit propio (HIT_CLAIMED /
+        # contexto relevante): sin facts, el alias no aporta nada y se sigue por la vía del recall.
+        if alias_res is not None and alias_res.get("facts"):
             inject = _egress_facts(alias_res["facts"], base, provider)
             egress_info = {"injected": len(inject), "held": len(alias_res["facts"]) - len(inject)}
             if not inject:
@@ -828,7 +950,7 @@ def chat_completions(body):
         elif dec.get("tipo") == "HIT_CLAIMED":
             # HIT_CLAIMED without a resolved entity: UNVERIFIED chat fact -> deterministic ATTRIBUTED
             # answer (not canon), without LLM.
-            resp = _synthetic_response(model, MC.render_claimed(dec))
+            resp = _synthetic_response(model, MC.render_claimed(dec, usuario=usuario or None))
             resp["hcma_facts"] = MC.facts_payload(dec.get("hechos", []))
             resp["origen"] = "hipocampo"
             resp["llm_llamado"] = False
@@ -863,7 +985,7 @@ def chat_completions(body):
                     resp["hcma_egress"] = egress_info
                     return resp
                 if tier == "claimed":
-                    body = _inject_memory(body, MC.claimed_block(inject))
+                    body = _inject_memory(body, MC.claimed_block(inject, usuario=usuario or None))
                 else:
                     body = _inject_memory(body, MC.context_block(inject))
             else:
@@ -892,15 +1014,20 @@ def chat_completions(body):
     # Calculation router: if the query looks like a calculation and memory did not answer it, try the
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
     # lineage). If it is not a calculation or fails, continue with the generic LLM.
+<<<<<<< HEAD
     if _looks_like_calculation(q):
         calc = resolve_calculation(q, model)
+=======
+    if _parece_calculo(q):
+        calc = resolver_calculo(q, model, usuario=usuario, alcance=alcance)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
         if calc.get("ok"):
             resp = _synthetic_response(model, calc["texto"])
-            resp["origen"] = "calculadora"
+            resp["origen"] = "calculator"
             resp["computo"] = "determinista"
             resp["hcma_facts"] = calc["hechos"]
             resp["formulas"] = calc["formulas"]
-            resp["procedencia"] = "calculadora"
+            resp["procedencia"] = "calculator"
             return resp
 
     # Skill router (metacognition): decide WHICH tool/skill the agent needs.
@@ -995,7 +1122,13 @@ def chat_completions(body):
             # Gray band: skill_sugerido. Does NOT execute (the UI shows a chip and the LLM answers).
             hcma_skill = {"decision": "sugerir", "skill_sugerido": sk[1], "nivel": sk[2]}
         elif sk and sk[0] == "abstener":
+            # La creación de skill es decisión HUMANA (HITL, dictamen Fable 5.2): el router solo se
+            # abstiene; el frontend ofrece el botón "crear skill". Se quitó el juez LLM automático:
+            # (a) secuestraba la respuesta (el usuario no recibía su pedido), (b) generaba loop de
+            # creación (la candidata no es canónica -> la misma consulta volvía a abstenerse y a
+            # crear v1/v2/v3) y (c) "reuse" afirmaba falso sin validar id_reuse.
             hcma_skill = {"decision": "abstener", "razon": sk[1]}
+<<<<<<< HEAD
             candidatos = sk[2] if len(sk) > 2 else []
             # P0-3: without a multilingual model, a NON-latin query cannot be deduplicated via
             # embeddings (the default is English only). Do NOT auto-create so as not to fragment the
@@ -1044,6 +1177,8 @@ def chat_completions(body):
                         resp["procedencia"] = "skill_creada_auto"
                         return resp
                 # dec == 'ninguna' or empty judge -> falls through to normal advisory.
+=======
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
     # Cached response (P0, Fable opinion): before re-querying the LLM, if there is a previous
     # advisory response from the SAME user for an exact equivalent query, with the SAME context
@@ -1072,15 +1207,20 @@ def chat_completions(body):
     if not key and not local_enabled:
         raise GatewayError("LLM is not configured (API key missing from the panel)", status=400)
 
-    if _is_google(base, provider):
-        raw = _forward_google(base, key, body)
-        resp = _from_google(raw, model)
-    elif _is_anthropic(base, provider):
-        raw = _forward_anthropic(base, key, body)
-        resp = _from_anthropic(raw, model)
-    else:
-        raw = _forward_openai(base, key, body)
-        resp = _from_openai(raw, model)
+    resp, veredicto, intentos = _llm_con_verificacion(base, key, provider, body, model, q)
+
+    # Agotado sin verificar: NO entregar la candidata alucinada (paper 1: el script es la autoridad).
+    if veredicto == "fallo":
+        resp = _synthetic_response(
+            model, "No pude verificar mi respuesta de forma determinista. ¿Me das la fuente o el dato?")
+        resp["origen"] = "verificacion"
+        resp["procedencia"] = "verificacion_fallo"
+        resp["llm_llamado"] = True
+        resp["hcma_verificacion"] = {"estado": "agotado", "intentos": intentos}
+        if use_memory:
+            import memory_context as MC
+            resp["hcma_facts"] = MC.facts_payload(facts)
+        return resp
 
     # Anti-degenerate-output guard: if the model does not answer directly (echo with timestamps,
     # spurious poem), the content is discarded and marked for audit (the original remains in
@@ -1118,6 +1258,18 @@ def chat_completions(body):
                 _u = resp.get("usage") or {}
                 _tel.record_evasion(model, _label, _ev.get("modo") or "externo",
                                     int(_u.get("completion_tokens") or 0))
+                # Contaminación de código/contenido: SOC estructural sobre la RESPUESTA del LLM
+                # (inyección de prompt, exfiltración/ejecución, secretos, ofuscación). Se registra
+                # con modelo + timestamp para el panel de evasión/contaminación.
+                try:
+                    import memory_soc as _SOC
+                    _flags = _SOC.escanear({"value": _content, "key": "", "fuente": "llm",
+                                            "verified": False, "authority": False,
+                                            "derived_from": {}, "meta": {}})
+                    for _f in _flags:
+                        _tel.record_contaminacion(model, _f.get("regla") or "contaminacion")
+                except Exception:
+                    pass
             except Exception:
                 pass
     except Exception:
@@ -1127,7 +1279,12 @@ def chat_completions(body):
         resp["hcma_skill"] = hcma_skill
     # Provenance set by CODE (not by the LLM): the model's advisory is general knowledge NOT
     # verified against HCMA. It remains structured for audit (hash chain / dashboard).
-    resp["procedencia"] = "llm_unverified"
+    if veredicto == "ok":
+        resp["procedencia"] = "llm_verificado_mec"
+        resp["hcma_verificado"] = True
+        resp["hcma_verificacion"] = {"estado": "ok", "intentos": intentos}
+    else:
+        resp["procedencia"] = "llm_unverified"
     if use_memory:
         import memory_context as MC
         resp["hcma_facts"] = MC.facts_payload(facts)
@@ -1152,17 +1309,261 @@ def chat_completions(body):
     return resp
 
 
+<<<<<<< HEAD
 def _looks_like_calculation(query):
     """Cheap heuristic: does the query have numbers + a calculation hint? Avoids calling the
     decomposition LLM on every message (only when it looks like a numeric problem)."""
+=======
+def _parece_conteo_letras(query):
+    """Heurística barata: ¿el pedido pide CONTAR letras/caracteres de una palabra? (determinista,
+    sin LLM: el LLM alucina el conteo de letras, p.ej. 'strawberry' → 2 en vez de 3).
+
+    Solo filtramos el verbo de conteo: el resolver falla cerrado con 'no_extraible', así que no
+    exijas 'letra'/'letter' acá ('¿cuántas r hay en strawberry?' no los trae y caía al LLM)."""
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     q = (query or "").lower()
-    if not re.search(r"\d", q):
+    return ("cuántas" in q or "cuantas" in q or "cuántos" in q or "cuantos" in q
+            or "how many" in q or "count" in q or "contar" in q)
+
+
+def resolver_conteo_letras(query):
+    """Contador DETERMINISTA de letras (sin LLM, sin alucinación).
+
+    '¿Cuántas letras 'r' hay en 'strawberry'?' → n=3. Soporta también 'how many r's in strawberry'.
+    Devuelve {ok, n, letra, palabra, texto} o {ok:False, razon} (fail-closed: si no extrae, cae a advisory)."""
+    import re as _re
+    q = query or ""
+    letra = None
+    palabra = None
+    # forma con comillas: la letra (1 char) y la palabra (>=2 chars)
+    for tok in _re.findall(r"['\"\u201c\u201d]([^'\"\u201c\u201d]+?)['\"\u201c\u201d]", q):
+        t = tok.strip()
+        if not t:
+            continue
+        if letra is None and len(t) == 1 and t.isalpha():
+            letra = t.lower()
+        elif palabra is None and len(t) >= 2 and t.isalpha():
+            palabra = t
+    # forma sin comillas: "how many r's in strawberry" / "cuántas r hay en strawberry"
+    if letra is None or palabra is None:
+        m = _re.search(
+            r"(?:how\s+many|cu[aá]nt[oa]s?|count\s+the|contar)\s+['\"]?([a-záéíóúñ])['\"]?(?:'s)?\s+"
+            r"(?:are\s+(?:there\s+)?|hay\s+|en\s+|in\s+|letters?\s+in\s+|letras?\s+(?:hay\s+)?en\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",
+            q, _re.IGNORECASE)
+        if m:
+            letra = letra or m.group(1).lower()
+            palabra = palabra or m.group(2)
+    # "cuántas r tiene strawberry" / "how many r has strawberry"
+    if letra is None or palabra is None:
+        m2 = _re.search(
+            r"(?:cu[aá]nt[oa]s?|how\s+many)\s+['\"]?([a-záéíóúñ])['\"]?(?:'s)?\s+"
+            r"(?:tiene\s+|tienen\s+|has\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",
+            q, _re.IGNORECASE)
+        if m2:
+            letra = letra or m2.group(1).lower()
+            palabra = palabra or m2.group(2)
+    if letra is None or palabra is None:
+        return {"ok": False, "razon": "no_extraible"}
+    n = palabra.lower().count(letra)
+    en = bool(_re.search(r"how\s+many|count\s+the", q, _re.IGNORECASE))
+    if en:
+        texto = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
+    else:
+        texto = f"La palabra '{palabra}' tiene {n} letra{'s' if n != 1 else ''} '{letra}'."
+    return {"ok": True, "n": n, "letra": letra, "palabra": palabra, "texto": texto}
+
+
+# ── Verificación híbrida (paper 1: "SLM propone + script determinista valida") ──────────────
+# Tras el forward del LLM, verificadores NO-LLM chequean la respuesta contra una ground truth
+# determinista (conteo, cálculo, skill, memoria, herramienta, web). 'ok' => llm_verificado_mec;
+# 'fallo' => reintento con feedback (SIN el valor esperado); agotado => NO se entrega la candidata.
+
+VERIFICADORES = []
+
+
+def _registrar_verificador(fn):
+    VERIFICADORES.append(fn)
+    return fn
+
+
+def _verificador_conteo(q, content):
+    """Verifica si el content contradice el conteo determinista de letras (si aplica).
+
+    Es una red de seguridad para el caso en que la heurística pre-LLM no cortocircuitó (falso
+    negativo), pero el resolver SÍ puede extraer y computar la cuenta correcta."""
+    try:
+        cnt = resolver_conteo_letras(q)
+    except Exception:
+        return None
+    if not cnt.get("ok"):
+        return None
+    numeros = [int(x) for x in re.findall(r"\b\d+\b", content or "")]
+    if not numeros:
+        return None  # no menciona número: no hay contradicción verificable
+    if any(x != cnt["n"] for x in numeros):
+        return "fallo"
+    return "ok"
+
+
+_registrar_verificador(_verificador_conteo)
+
+
+def _verificar_respuesta(q, content):
+    """Corre TODOS los verificadores no-LLM. Devuelve 'ok' | 'fallo' | None."""
+    resultado = None
+    for fn in VERIFICADORES:
+        try:
+            r = fn(q, content)
+        except Exception:
+            r = None
+        if r == "fallo":
+            return "fallo"
+        if r == "ok":
+            resultado = "ok"
+    return resultado
+
+
+def _forward_llm(base, key, provider, body, model):
+    """Forward del LLM (sin verificación)."""
+    if _is_google(base, provider):
+        return _from_google(_forward_google(base, key, body), model)
+    if _is_anthropic(base, provider):
+        return _from_anthropic(_forward_anthropic(base, key, body), model)
+    return _from_openai(_forward_openai(base, key, body), model)
+
+
+def _llm_con_verificacion(base, key, provider, body, model, q, n_max=2):
+    """Forward + verificación con reintentos. Devuelve (resp, veredicto, intentos).
+
+    veredicto: 'ok' (verificado mec), 'fallo' (agotado sin verificar), None (sin verificador aplicable)."""
+    intentos = 0
+    messages = list(body.get("messages") or [])
+    while True:
+        _body = dict(body)
+        _body["messages"] = messages
+        resp = _forward_llm(base, key, provider, _body, model)
+        intentos += 1
+        content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        veredicto = _verificar_respuesta(q, content)
+        if veredicto != "fallo":
+            return resp, veredicto, intentos
+        if intentos >= n_max:
+            return resp, "fallo", intentos
+        # feedback pasa/falla SIN el valor esperado (no se filtra el "3")
+        messages = messages + [{"role": "user", "content":
+                                "Tu respuesta anterior no pasó la verificación determinista. Revisá y respondé de nuevo."}]
+
+
+_PISTAS_CALCULO = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",
+                   "velocidad", "choque", "encuentro", "pesa", "peso", "masa", "tiempo", "fuerza",
+                   "km/h", "m/s", "kg", "joule", "watt", "volt", "amper", "potencia", "impacto",
+                   "aceleracion", "aceleración", "volumen", "area", "área", "perimetro", "perímetro")
+
+_ARIT_VERBOS = ("mas", "más", "menos", "suma", "sumar", "sumado", "sumale",
+                "resta", "restar", "restado", "restale",
+                "multiplica", "multiplicar", "multiplicado",
+                "divide", "dividir", "dividido", "elevado", "elevar")
+
+# Números escritos con palabras (ES/EN): el descomponedor LLM los entiende ("veintiuno" = 21), pero
+# la heurística exigía un dígito literal. Cubre los comunes; otros idiomas los resuelve el LLM.
+_NUM_PALABRAS = {
+    # ES
+    "cero": 0, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
+    "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
+    "trece": 13, "catorce": 14, "quince": 15, "dieciseis": 16, "dieciséis": 16,
+    "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20,
+    "veintiuno": 21, "veintiun": 21, "veintidos": 22, "veintidós": 22,
+    "veintitres": 23, "veintitrés": 23, "veinticuatro": 24, "veinticinco": 25,
+    "veintiseis": 26, "veintiséis": 26, "veintisiete": 27, "veintiocho": 28,
+    "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60,
+    "setenta": 70, "ochenta": 80, "noventa": 90, "cien": 100, "ciento": 100,
+    "doscientos": 200, "trescientos": 300, "cuatrocientos": 400, "quinientos": 500,
+    "seiscientos": 600, "setecientos": 700, "ochocientos": 800, "novecientos": 900,
+    "mil": 1000, "millon": 1000000, "millón": 1000000,
+    # EN
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
+    "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+    "hundred": 100, "thousand": 1000, "million": 1000000, "billion": 1000000000,
+}
+
+
+def _tiene_numero(q):
+    """¿El texto lleva un número (dígito literal o palabra numérica ES/EN)? Cubre 'veintiuno', 'dos'…"""
+    if re.search(r"\d", q):
+        return True
+    toks = set(re.findall(r"[a-záéíóúüñ]+", q))
+    return any(t in _NUM_PALABRAS for t in toks)
+
+
+def _numero(texto):
+    """Parsea un número: dígito ('25', '3.5') o palabra numérica ES/EN ('cinco' -> 5, 'veinticinco' -> 25).
+
+    Devuelve float o None. Multi-palabra ('veinte y cinco') -> None: lo resuelve el descomponedor."""
+    s = (texto or "").strip().lower().replace(",", ".")
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        pass
+    return _NUM_PALABRAS.get(s)
+
+
+def _parece_calculo(query):
+    """Cheap heuristic: does the query look numeric? Avoids calling the decomposition LLM on every
+    message. A false positive only costs one decomposer call (it answers `es_calculo=false`); a false
+    negative drops the deterministic calculator, so we bias toward detecting arithmetic."""
+    q = (query or "").lower()
+    if not _tiene_numero(q):
         return False
-    pistas = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",
-              "velocidad", "choque", "encuentro", "pesa", "peso", "masa", "tiempo", "fuerza",
-              "km/h", "m/s", "kg", "joule", "watt", "volt", "amper", "potencia", "impacto",
-              "aceleracion", "aceleración", "volumen", "area", "área", "perimetro", "perímetro")
-    return any(p in q for p in pistas)
+    if any(p in q for p in _PISTAS_CALCULO):
+        return True
+    # aritmética explícita: operador aritmético (sin '-' suelto: es guion en 'T-800' / 'anti-replay')
+    if re.search(r"[+*/=×÷^]|\d\s*-\s*\d", q):
+        return True
+    # verbo aritmético + número ("menos 25", "mas 3", "sumado a veintiuno")
+    if any(v in q for v in _ARIT_VERBOS):
+        return True
+    return False
+
+
+def _parece_codigo(text):
+    """Señales DETERMINISTAS de código (dictamen Fable, benchmark adversarial): word boundaries +
+    contexto de llamada, SIN regla de llaves (que bloquea LaTeX/set/JSON = el caso de uso principal
+    de la calculadora). Fail-safe: el falso positivo (fórmula que no se autocalcula) es seguro; el
+    falso negativo (script que llega al descomponedor) es el peligro. El código ofuscado sin
+    ninguna señal se acepta como limitación (no se persigue con keywords)."""
+    t = text or ""
+    tl = t.lstrip()
+    if "```" in t or "~~~" in t or tl.startswith("#!"):
+        return True
+    # keywords con límite de palabra (evita 'excepto', 'CIF ', 'importante', 'Country:')
+    if re.search(r"\b(def|class|import|return|self|async|await|yield|elif|except)\b", t, re.I):
+        return True
+    if re.search(r"\bfrom\s+\w+\s+import\b", t, re.I):
+        return True
+    # llamadas con '(' (acepta 'print (' y 'print(')
+    if re.search(r"\b(print|range|len|exec|eval)\s*\(", t, re.I):
+        return True
+    # lambda como función (lambda x: / lambda:), no 'lambda = 500 nm'
+    if re.search(r"\blambda\s*\w*\s*:", t, re.I):
+        return True
+    # control: if(/if: , for( , for x in , while(/while: , try: , else:
+    if re.search(r"\bif\s*[:(]|\bfor\s*\(|\bfor\s+\w+\s+in\b|\bwhile\s*[:(]|\btry\s*:|\belse\s*:", t, re.I):
+        return True
+    # SQL
+    if re.search(r"\b(select|update|insert|delete|drop|create|where)\b", t, re.I):
+        return True
+    # JS
+    if re.search(r"=>|\b(const|let|var|function)\b|\.(log|map|filter|join|forEach)\s*\(", t, re.I):
+        return True
+    # Lisp
+    if re.search(r"\((define|lambda|letrec|let)\b", t, re.I):
+        return True
+    return False
 
 
 def _synthetic_response(model, content):
@@ -1208,7 +1609,8 @@ _CALC_SYS = (
     "anteriores. NADA de funciones (sin sqrt/pow/sin), sin comas, sin unidades dentro de la expr.\n"
     "3. Ordená las fórmulas para que cada una use solo lo ya definido.\n"
     "4. Si la consulta NO es un problema de cálculo, devolvé exactamente {\"es_calculo\": false}.\n"
-    "5. Redondeá los inputs a 4 decimales."
+    "5. Redondeá los inputs a 4 decimales.\n"
+    "6. Si el resultado es adimensional (sin unidad), `unit` es la cadena vacía \"\" (nunca un número como 1, ni 'adimensional' ni '-')."
 )
 
 
@@ -1247,74 +1649,137 @@ def _parse_json_loose(text):
         return None
 
 
+<<<<<<< HEAD
 def auto_skill_judge(query, model, base, key, provider, candidatos=None):
     """LLM judge: decides whether a request REUSES an existing skill or creates a NEW candidate.
+=======
+_ULTIMO_CALCULO = {}   # usuario -> {"value": float, "name": str} (último resultado determinista)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
-    `candidatos` = ids of existing skills (top-k of the index). Returns
-    {decision: 'reuse'|'new'|'ninguna', id_reuse, nombre, descripcion, inputs, formulas} or {} if the
-    LLM does not answer valid JSON. 'reuse' does NOT mint a new id (avoids fragmentation, P0-2 Fable);
-    'new' produces an unverified candidate (author=model, not executable); 'ninguna' is general
-    knowledge. DIRECT call to the provider (does not recurse through chat_completions)."""
-    cand = ", ".join(str(c) for c in (candidatos or [])) or "(ninguno)"
-    sys = (
-        "Sos el orquestador de HCMA. Decidí si el pedido del usuario REUTILIZA una skill "
-        "existente o amerita una NUEVA. Skills existentes más parecidas (top-k del índice): "
-        "[" + cand + "]. Respondé EXCLUSIVAMENTE un JSON: {\"decision\": \"reuse\"|\"new\"|"
-        "\"ninguna\", \"id_reuse\": \"<id>\", \"nombre\": \"slug\", \"descripcion\": "
-        "\"1-3 frases\", \"inputs\": [...], \"formulas\": [...]}. Si reutilizás (decision=reuse), "
-        "poné id_reuse y dejá nombre/descripcion/inputs/formulas vacíos. Si creás (decision=new), "
-        "el slug `nombre` DEBE ser ASCII snake_case canónico (a-z0-9_, NO el idioma del usuario, "
-        "ej. 'control_tv'). Si es conocimiento general sin skill reutilizable (decision=ninguna), "
-        "dejá todo vacío."
-    )
-    body = {"model": model,
-            "messages": [{"role": "system", "content": sys},
-                         {"role": "user", "content": str(query)}],
-            "temperature": 0.0}
-    try:
-        if _is_google(base, provider):
-            resp = _from_google(_forward_google(base, key, body), model)
-        elif _is_anthropic(base, provider):
-            resp = _from_anthropic(_forward_anthropic(base, key, body), model)
-        else:
-            resp = _from_openai(_forward_openai(base, key, body), model)
-        content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-    except Exception:
-        return {}
-    d = _parse_json_loose(content)
-    return d if isinstance(d, dict) else {}
+_CONT_OPS = {
+    "mas": "+", "más": "+", "menos": "-", "por": "*", "entre": "/",
+    "sumale": "+", "súmale": "+", "sumar": "+",
+    "restale": "-", "réstale": "-", "restar": "-",
+    "+": "+", "-": "-", "*": "*", "/": "/",
+}
 
 
+<<<<<<< HEAD
 def resolve_calculation(query, model):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
 
     The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.compute, safe
+=======
+def _continuacion_calculo(query):
+    """Detecta una consulta que CONTINÚA el cálculo anterior ('menos 25?', '+ 3', 'sumale cinco').
+
+    Devuelve (simbolo_operador, numero) o None. Acepta número en dígito o palabra ES/EN; exige un
+    operador al inicio y UN solo número, así '20 mas 7' o 'menos mal' NO se tratan como continuación."""
+    q = (query or "").strip().rstrip("?").strip().lower()
+    m = re.match(r"^([a-záéíóúñ]+|[+\-*/])\s*(.*)$", q)
+    if not m:
+        return None
+    op = m.group(1)
+    num = _numero(m.group(2).strip())
+    if num is None:
+        return None
+    sym = _CONT_OPS.get(op)
+    return (sym, num) if sym else None
+
+_ANAFORA_RE = re.compile(
+    r"\b(eso mismo|ese resultado|ese valor|ese numero|ese número|el resultado|"
+    r"el valor|el numero|el número|lo anterior|el anterior|el de antes|eso)\b",
+    re.IGNORECASE)
+
+
+def _resolver_anafora(query, valor):
+    """Sustituye la referencia al resultado previo ('eso', 'el resultado', ...) por su valor
+    numérico, para que el descomponedor continúe el cálculo anterior.
+
+    "y eso sumado a veintiuno menos dos?" -> "y -2 sumado a veintiuno menos dos?"."""
+    return _ANAFORA_RE.sub(f"{valor:.4g}", query or "")
+
+
+def resolver_calculo(query, model, usuario="", alcance="privado"):
+    """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
+
+    The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.computar, safe
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     AST evaluator) and the inputs/results are persisted as verified facts with lineage (source
-    calculadora, derived_from → inputs). It remains auditable."""
+    calculator, derived_from → inputs). It remains auditable.
+
+    Alcance (dictamen Fable #6): `privado` (default) antepone `u:<dueño>:` a inputs y resultados."""
     import calculator as CALC
+<<<<<<< HEAD
     spec = _decompose_calculation(query, model)
     if not isinstance(spec, dict) or not spec.get("es_calculo"):
         return {"ok": False, "razon": "no_es_calculo"}
+=======
+    import sqlite_memory as SM
+    if _parece_codigo(query):
+        return {"ok": False, "razon": "parece_codigo"}
+    prev = _ULTIMO_CALCULO.get(usuario) if usuario else None
+    cont = _continuacion_calculo(query)
+    if cont:
+        if prev:
+            spec = {"inputs": {"previo": prev["value"]},
+                    "formulas": [{"name": "resultado",
+                                  "expr": f"previo {cont[0]} {cont[1]}", "unit": ""}]}
+        else:
+            # "menos 25?" sin resultado previo es ambiguo: no se descompone como "-25".
+            return {"ok": False, "razon": "no_es_calculo"}
+    else:
+        # anáfora natural ("eso sumado a 21 menos 2"): sustituir la referencia por el valor previo
+        # y dejar que el descomponedor LLM arme la expresión completa.
+        q2 = _resolver_anafora(query, prev["value"]) if prev else query
+        spec = _decompose_calculo(q2, model)
+        if not isinstance(spec, dict) or not spec.get("es_calculo"):
+            return {"ok": False, "razon": "no_es_calculo"}
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     formulas = spec.get("formulas") or []
     if not formulas:
         return {"ok": False, "razon": "sin_formulas"}
     try:
+<<<<<<< HEAD
         results = CALC.compute({"inputs": spec.get("inputs") or {}, "formulas": formulas})
+=======
+        resultados = CALC.computar_en_subproceso({"inputs": spec.get("inputs") or {}, "formulas": formulas})
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"calculation error: {e}"}
 
+    if alcance not in ("privado", "publico"):
+        alcance = "privado"
     pref = "calc:" + hashlib.sha256(query.encode("utf-8")).hexdigest()[:8]
+
+    def _k(sufijo):
+        k = f"{pref}:{sufijo}"
+        if alcance == "privado" and usuario:
+            k = SM.clave_privada(usuario, k)
+        return k
+
     versions = {}
     for k, v in (spec.get("inputs") or {}).items():
-        r = _write_monitor({"tipo": "escribir_hecho", "key": f"{pref}:in:{k}",
-                            "value": v, "unit": ""})
+        kk = _k("in:" + k)
+        r = _write_monitor({"tipo": "escribir_hecho", "key": kk, "value": v, "unit": "",
+                            "usuario": usuario, "alcance": alcance})
         if r.get("ok"):
+<<<<<<< HEAD
             versions[f"{pref}:in:{k}"] = r.get("version")
     facts = []
     for res in results:
         r = _write_monitor({"tipo": "escribir_calculo", "key": f"{pref}:{res['name']}",
+=======
+            versions[kk] = r.get("version")
+    hechos = []
+    for res in resultados:
+        kk = _k(res['name'])
+        r = _write_monitor({"tipo": "escribir_calculo", "key": kk,
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
                             "value": res["value"], "unit": res["unit"],
+                            "usuario": usuario, "alcance": alcance,
                             "derived_from": dict(versions)})
+<<<<<<< HEAD
         facts.append({"key": f"{pref}:{res['name']}", "value": res["value"],
                        "unit": res["unit"], "fuente": "calculadora",
                        "version": r.get("version")})
@@ -1326,6 +1791,22 @@ def resolve_calculation(query, model):
         lines.append(line)
     return {"ok": True, "texto": "\n".join(lines), "hechos": facts,
             "formulas": results}
+=======
+        hechos.append({"key": kk, "value": res["value"],
+                       "unit": res["unit"], "fuente": "calculator",
+                       "version": r.get("version")})
+    lineas = ["Cálculo determinista (fuente calculator):"]
+    for res in resultados:
+        linea = f"- {res['name']} = {res['value']:.4g}"
+        if res["unit"]:
+            linea += f" {res['unit']}"
+        lineas.append(linea)
+    if usuario and resultados:
+        _ULTIMO_CALCULO[usuario] = {"value": resultados[-1]["value"],
+                                    "name": resultados[-1]["name"]}
+    return {"ok": True, "texto": "\n".join(lineas), "hechos": hechos,
+            "formulas": resultados}
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 
 def execute_skill(skill_id, spec, memory=None):
@@ -1345,9 +1826,18 @@ def execute_skill(skill_id, spec, memory=None):
     all_verified = True
     for name, src in (spec.get("inputs") or {}).items():
         if isinstance(src, dict) and "key" in src:
+<<<<<<< HEAD
             f = memory.current(src["key"]) if memory is not None else None
+=======
+            k = src["key"]
+            if isinstance(k, str) and k.startswith("u:"):
+                # PRIVACIDAD (dictamen Fable #7): el binding es una key literal del spec; no lleva
+                # usuario. Leer `u:<dueño>:*` acá expondría un privado ajeno vía memoria.current.
+                return {"ok": False, "razon": f"input '{name}': key privada no permitida en el binding"}
+            f = memoria.current(k) if memoria is not None else None
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
             if f is None:
-                faltan.append({"name": name, "key": src["key"]})
+                faltan.append({"name": name, "key": k})
                 continue
             inputs[name] = f["value"]
             if not f.get("verified"):
@@ -1364,7 +1854,11 @@ def execute_skill(skill_id, spec, memory=None):
     if not formulas:
         return {"ok": False, "razon": "specification has no formulas"}
     try:
+<<<<<<< HEAD
         results = CALC.compute({"inputs": inputs, "formulas": formulas})
+=======
+        resultados = CALC.computar_en_subproceso({"inputs": inputs, "formulas": formulas})
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"calculation error: {e}"}
     lines = [f"Skill {skill_id} (deterministic):"]
@@ -1531,7 +2025,8 @@ def extract_facts(messages):
         return []
     # Only the USER's turns: never extract from what the assistant, the system nor injected context
     # said (prevents the model's self-description from being saved as a user fact).
-    user_msgs = [dict(m) for m in messages if (m or {}).get("role") == "user"]
+    user_msgs = [{"role": "user", "content": (m or {}).get("content", "")}
+                 for m in messages if (m or {}).get("role") == "user"]
     if not user_msgs:
         return []
     sys_msg = {"role": "system", "content": (

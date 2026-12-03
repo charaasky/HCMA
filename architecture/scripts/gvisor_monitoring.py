@@ -142,6 +142,7 @@ def process_events(m, session_id, agent_id, events):
         problema = ev.get("problema", DESCRIPTIONS.get(vector, vector))
         if not mode:
             continue
+<<<<<<< HEAD
         iid = _id_event(session_id, mode, detail)
         try:
             INC.register(m, iid, mode, vector, session_id, evidence={"detalle": detail},
@@ -151,6 +152,22 @@ def process_events(m, session_id, agent_id, events):
             continue  # already registered (idempotent)
         INC.block(m, iid, session_id, reason=f"escape detectado (gVisor/{vector})")
         INC.quarantine(m, iid, session_id, reason="aislamiento total tras bloqueo")
+=======
+        # (revisión, bug de watchers) el incidente se atribuye al AGENTE que escapa (agent_id),
+        # NO al watcher: el `session_id` de la conexión del watcher (TCB del host) no es el sujeto
+        # que escapó. Antes el incidente guardaba la sesión del watcher y el re-chequeo por op
+        # (monitor_multiplex._despachar) bloqueaba al PROPIO watcher tras su primer reporte, y el
+        # guest (vsock) no quedaba bloqueado. Idempotencia por identidad estable del agente.
+        iid = _id_evento(agent_id or "host", modo, detalle)
+        try:
+            INC.registrar(m, iid, modo, vector, None, evidencia={"detalle": detalle},
+                          agent_id=agent_id, problema=problema, detalle=detalle,
+                          comando=comando)
+        except ValueError:
+            continue  # already registered (idempotent)
+        INC.bloquear(m, iid, None, motivo=f"escape detectado ({vector})")
+        INC.cuarentenar(m, iid, None, motivo="aislamiento total tras bloqueo")
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
         incidentes.append(iid)
     return incidentes
 

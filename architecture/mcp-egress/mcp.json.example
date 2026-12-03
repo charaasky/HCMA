@@ -1,0 +1,21 @@
+{
+  "servers": {
+    "proveedor-docs": {
+      "host": "mcp.proveedor.com",
+      "port": 443,
+      "path": "/mcp",
+      "auth": "bearer",
+      "key_file": "/etc/hcma/mcp-keys/proveedor-docs"
+    }
+  },
+  "tools": {
+    "proveedor-docs": {
+      "search_docs": {
+        "hash_schema": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "input_schema": {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]},
+        "descripcion": "busca en la documentación del proveedor",
+        "riesgo": 1
+      }
+    }
+  }
+}

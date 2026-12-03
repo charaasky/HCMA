@@ -42,29 +42,24 @@ SCRIPTS = None  # set en _import_intent() para no acoplar rutas en import
 # v1: IPv4-only (declarable simplification; a hostile AAAA is not resolved/used).
 _IPV6_ALLOWED = False
 
-# Additional policy subtractions (is_global marks True some ranges that we still block because
-# they are multicast/broadcast/benchmark/reserved and not suitable for public egress).
-_EXCLUIDOS_V4 = [
-    ipaddress.ip_network("0.0.0.0/8"),        # 0.0.0.0 connects to localhost on Linux
-    ipaddress.ip_network("100.64.0.0/10"),    # CGNAT (RFC6598)
-    ipaddress.ip_network("192.0.0.0/24"),     # IETF protocol assignments
-    ipaddress.ip_network("198.18.0.0/15"),    # benchmark
-    ipaddress.ip_network("224.0.0.0/4"),      # multicast
-    ipaddress.ip_network("240.0.0.0/4"),      # reserved/broadcast
-]
+# Fuente única del criterio (hallazgo 8/16/17): ip_global_v4.ip_permitida. Antes esta lógica
+# estaba duplicada acá y divergía del set nft GLOBAL_V4 de los firewall (huecos/sobrebloqueo).
+_EXCLUIDOS_V4 = None  # retrocompat: la lista real vive en ip_global_v4.EXCLUIDOS_V4
+
+
+def _import_ip_global():
+    import os
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import ip_global_v4 as IPG
+    return IPG
 
 
 def _ip_allowed(ip):
     """Returns True only if `ip` is allowed public global unicast IPv4. Default-deny."""
-    if ip.version == 4:
-        if not ip.is_global:
-            return False
-        for r in _EXCLUIDOS_V4:
-            if ip in r:
-                return False
-        return True
-    # v1: IPv4-only (declarable simplification; a hostile AAAA is not resolved/used).
-    return False
+    return _import_ip_global().ip_permitida(ip)
 
 
 class ProxyError(ValueError):
@@ -140,7 +135,13 @@ def ensamblar_request(intent):
     parts = []
     for q in query:
         from urllib.parse import quote
+<<<<<<< HEAD
         key = _without_bytes_control(q["clave"], "query.clave")
+=======
+        # (hallazgo 9) la clave también va quoted (además de la validación estricta en
+        # canonical_intent): una clave 'a=1&b' ya no inyecta parámetros extra en la query.
+        clave = quote(_sin_bytes_control(q["clave"], "query.clave"), safe="")
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
         if q["tipo"] == "string":
             # quote() already escapes spaces/control from the value; we validate raw that it does not inject
             _without_bytes_control(q["valor"], "query.valor")
@@ -195,11 +196,19 @@ def _egresar_manual(intent, req, ip, ips, max_bytes, timeout):
     validated IP and host TLS-pinning. Total wall-clock deadline (Fable milestone 2: a server that
     drips one byte per timeout hangs the proxy without a deadline)."""
     # build the request in bytes (only from req: nothing outside the intent)
+<<<<<<< HEAD
     method = req["metodo"]
     objective = req["path"] + req["query_str"]
     host_header = req["host_header"]
     lines = [
         f"{method} {objective} HTTP/1.1",
+=======
+    metodo = req["metodo"]
+    objective = req["path"] + req["query_str"]
+    host_header = req["host_header"]
+    lineas = [
+        f"{metodo} {objective} HTTP/1.1",
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
         f"Host: {host_header}",
         "Connection: close",
         "User-Agent: hcma-proxy/1.0",
@@ -292,7 +301,11 @@ def _snapshot(intent, req, body_bytes):
     }
 
 
+<<<<<<< HEAD
 def _register_egreso_ledger(intent, nonce, epoch, action_hash):
+=======
+def _registrar_egreso_ledger(intent, nonce, epoch, hash_accion):
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     """Records the ACTUALLY-executed egress in the external ledger (Fable P0).
 
     The intent hash is computed by the proxy (canon_intent); nonce/epoch/hash_accion are passed by
@@ -307,12 +320,20 @@ def _register_egreso_ledger(intent, nonce, epoch, action_hash):
     if action_hash is None:
         action_hash = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
     try:
+<<<<<<< HEAD
         LE.register_if_configured("http", action_hash, nonce, epoch)
+=======
+        LE.registrar_si_configurado("http", hash_accion, nonce, epoch)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     except OSError as e:
         print(f"[proxy] AVISO: ledger de ejecución no escribible: {e}", file=_sys.stderr)
 
 
+<<<<<<< HEAD
 def egresar_intent(intent, nonce=None, epoch=None, action_hash=None):
+=======
+def egresar_intent(intent, nonce=None, epoch=None, hash_accion=None):
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     """Proxy entry point: validates the intent, executes the egress, returns snapshot.
 
     Any exception => {ok:False, bloqueado:True, detalle}. The proxy never returns unvalidated bytes
@@ -326,9 +347,15 @@ def egresar_intent(intent, nonce=None, epoch=None, action_hash=None):
     except Exception as e:  # noexcept: any exception => denial
         return {"ok": False, "bloqueado": True,
                 "detalle": f"proxy: {type(e).__name__}: {e}"}
+<<<<<<< HEAD
     if result.get("ok"):
         _register_egreso_ledger(intent, nonce, epoch, action_hash)
     return result
+=======
+    if resultado.get("ok"):
+        _registrar_egreso_ledger(intent, nonce, epoch, hash_accion)
+    return resultado
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 
 if __name__ == "__main__":

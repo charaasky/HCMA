@@ -87,9 +87,15 @@ def _atender_frame(conn, frame):
     # does not admit extra fields (execution by reconstruction). The monitor provides them after
     # consuming the authorization.
     nonce = frame.get("nonce")
+<<<<<<< HEAD
     epoch = frame.get("epoca")
     hash_action = frame.get("hash_accion")
     return PROXY.egresar_intent(intent, nonce=nonce, epoch=epoch, action_hash=hash_action)
+=======
+    epoca = frame.get("epoca")
+    hash_accion = frame.get("hash_accion")
+    return PROXY.egresar_intent(intent, nonce=nonce, epoch=epoca, hash_accion=hash_accion)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 
 def _atender_conn(conn):

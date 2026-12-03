@@ -46,22 +46,39 @@ _AAD = b"hcma-llm-config:v1"
 
 
 def _master_key():
-    """Returns the master key (32 bytes), creating it if missing (0600)."""
+    """Returns the master key (32 bytes), creating it atomically if missing (0600).
+
+    (hallazgo 15) Antes regeneraba en silencio si el archivo no medía exactamente 32 bytes y
+    escribía con O_TRUNC (no atómico): un crash entre el truncado y el write dejaba un archivo
+    vacío y la corrida siguiente regeneraba la clave, perdiendo lo cifrado (InvalidTag) sin aviso.
+    Ahora: si el archivo existe y mide distinto de 32 bytes, FALLA con error explícito (no pisa);
+    si no existe, escribe tmp + os.replace (atómico) y relee (un hilo concurrente puede haber
+    ganado el replace; la clave canónica es la del archivo).
+    """
     if os.path.exists(KEY_PATH):
         with open(KEY_PATH, "rb") as f:
             k = f.read()
         if len(k) == 32:
             return k
+        raise RuntimeError(
+            f"master key {KEY_PATH} tiene {len(k)} bytes (se esperan 32); no se regenera en "
+            f"silencio (hallazgo 15). Revisá si quedó truncada por un crash.")
     os.makedirs(os.path.dirname(KEY_PATH), exist_ok=True)
     k = secrets.token_bytes(32)
-    fd = os.open(KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    tmp = f"{KEY_PATH}.tmp.{os.getpid()}.{secrets.token_hex(4)}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(k)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, KEY_PATH)
     try:
         os.chmod(KEY_PATH, 0o600)
     except OSError:
         pass
-    return k
+    # releer: la clave canónica es la que quedó en el archivo (gana el último replace).
+    with open(KEY_PATH, "rb") as f:
+        return f.read()
 
 
 def _encrypt(plaintext):

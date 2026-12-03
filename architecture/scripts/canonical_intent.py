@@ -21,6 +21,7 @@ Hard rules (Fable P0):
   - There are no summaries in MCP: complete canonical args.
   - There are no descriptive fields (`resumen`, `descripcion`, `nota`): everything present executes.
 """
+import re
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Schema: allowed fields PER intent TYPE.
@@ -51,7 +52,35 @@ class InvalidIntentError(ValueError):
     """Invalid intent according to the canonical schema (rejected: not signed nor executed)."""
 
 
+<<<<<<< HEAD
 def _normalize_host(host):
+=======
+# (hallazgo 9) path/clave estrictos: el path se reensambla a mano en la request; sin '?','#',
+# espacios ni dot-segments (parser differential / path traversal). La clave de query va quoted.
+_PATH_RE = re.compile(r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$")
+_CLAVE_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
+
+# (MCP, Fable M0) IDs del catálogo gobernado: allowlist POSITIVA (no denylist). server_id y tool
+# son IDs catalogados, no URLs ni metadatos de red. hash_schema es el digest del schema PINEADO
+# (sha256:<64 hex>), no un prefijo suelto. Longitudes acotadas contra abuso de tamaño.
+_MCP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_MCP_TOOL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
+_MCP_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def _validar_path(path):
+    if not isinstance(path, str) or not path.startswith("/"):
+        raise IntentInvalido("path debe ser string que empiece en /")
+    if not _PATH_RE.match(path):
+        raise IntentInvalido(f"path con caracteres no permitidos (sin '?','#',espacios): {path!r}")
+    for seg in path.split("/"):
+        if seg in (".", ".."):
+            raise IntentInvalido(f"path con dot-segment '{seg}' no permitido")
+    return path
+
+
+def _normalizar_host(host):
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     """Validates/normalizes a host to ASCII (punycode for international domains).
 
     The host travels in punycode; percent-encoding is shown raw and decoded in the signer's render,
@@ -94,10 +123,20 @@ def _normalize_query(query):
         value = q.get("valor")
         kind = q.get("tipo", "string")
         max_len = q.get("max_len", 256)
+<<<<<<< HEAD
         if not isinstance(key, str) or not key:
             raise InvalidIntentError("parámetro de query sin clave")
         if kind not in ("string", "int", "float"):
             raise InvalidIntentError(f"tipo de query no soportado: {kind}")
+=======
+        if not isinstance(clave, str) or not clave:
+            raise IntentInvalido("parámetro de query sin clave")
+        # (hallazgo 9) la clave se reensambla en la query; sin '&','=','?','#' (injecta parámetros)
+        if not _CLAVE_RE.match(clave):
+            raise IntentInvalido(f"clave de query con caracteres no permitidos: {clave!r}")
+        if tipo not in ("string", "int", "float"):
+            raise IntentInvalido(f"tipo de query no soportado: {tipo}")
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
         if not isinstance(max_len, int) or max_len <= 0 or max_len > 1024:
             raise InvalidIntentError(f"max_len de query fuera de rango: {max_len}")
         # the value is validated by type and bounded by max_len (string) or range (num)
@@ -138,6 +177,7 @@ def validate_http(intent):
         raise InvalidIntentError(f"método no permitido en v1: {method}")
     scheme = intent.get("scheme")
     if scheme != "https":
+<<<<<<< HEAD
         raise InvalidIntentError("solo https en v1")
     host = _normalize_host(intent.get("host"))
     port = intent.get("puerto", 443)
@@ -147,6 +187,15 @@ def validate_http(intent):
     if not isinstance(path, str) or not path.startswith("/"):
         raise InvalidIntentError("path debe ser string que empiece en /")
     query = _normalize_query(intent.get("query"))
+=======
+        raise IntentInvalido("solo https en v1")
+    host = _normalizar_host(intent.get("host"))
+    puerto = intent.get("puerto", 443)
+    if not isinstance(puerto, int) or puerto != 443:  # v1: only 443 (explicit TLS)
+        raise IntentInvalido("puerto debe ser 443 en v1")
+    path = _validar_path(intent.get("path"))
+    query = _normalizar_query(intent.get("query"))
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     return {
         "schema": SCHEMA_V1,
         "tipo": "http",
@@ -179,6 +228,7 @@ def validate_mcp(intent):
     tool = intent.get("tool")
     hash_schema = intent.get("hash_schema")
     args = intent.get("args")
+<<<<<<< HEAD
     if not isinstance(server_id, str) or not server_id:
         raise InvalidIntentError("server_id vacío")
     if not isinstance(tool, str) or not tool:
@@ -190,6 +240,16 @@ def validate_mcp(intent):
     # server_id/tool cannot contain network metadata (they are cataloged IDs, not URLs).
     if any(ch in server_id for ch in ":/@ ") or any(ch in tool for ch in ":/@ "):
         raise InvalidIntentError("server_id/tool con caracteres de red no permitidos")
+=======
+    if not isinstance(server_id, str) or not _MCP_ID_RE.match(server_id):
+        raise IntentInvalido("server_id inválido (allowlist [a-z0-9][a-z0-9_-]{0,63})")
+    if not isinstance(tool, str) or not _MCP_TOOL_RE.match(tool):
+        raise IntentInvalido("tool inválida (allowlist [a-z0-9][a-z0-9._-]{0,127})")
+    if not isinstance(hash_schema, str) or not _MCP_HASH_RE.match(hash_schema):
+        raise IntentInvalido("hash_schema debe ser sha256:<64 hex> (digest del schema pineado)")
+    if not isinstance(args, dict):
+        raise IntentInvalido("args debe ser dict completo (sin resúmenes)")
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     return {
         "schema": SCHEMA_V1,
         "tipo": "mcp",

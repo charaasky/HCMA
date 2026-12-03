@@ -1,0 +1,53 @@
+# hcma-mcp-egress.service — egreso MCP gobernado (tools/call), daemon aparte.
+#
+# Proceso aparte de hcma-proxy (GET/HEAD sin body) y de hcma-llm-egress (gateway LLM): otro UID,
+# otro socket, otra regla nft, otro archivo root-owned (/etc/hcma/mcp.json). Ver mcp-egress/README.md.
+#
+# El firewall (nft skuid) se aplica en ExecStartPre con '+' (fuera del sandbox) => la regla de
+# kernel existe siempre que el daemon corre.
+
+[Unit]
+Description=HCMA hcma-mcp-egress — egreso MCP gobernado (tools/call)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hcma-mcp-egress
+Group=hcma-mcp
+
+ExecStartPre=+/bin/sh /usr/local/lib/hcma-mcp-egress/firewall_mcp_egress.sh apply
+ExecStart=/usr/bin/python3 /usr/local/lib/hcma-mcp-egress/mcp_egress_daemon.py
+
+EnvironmentFile=/etc/hcma/mcp-egress.env
+Environment=PYTHONPATH=/usr/local/lib/hcma-mcp-egress
+Environment=HCMA_MCP_EGRESS_SOCK=/run/hcma-mcp-egress/mcp.sock
+Environment=HCMA_MCP_EGRESS_AUDIT=/var/lib/hcma-mcp-egress/audit.jsonl
+Environment=HCMA_MCP_EGRESS_CONFIG=/etc/hcma/mcp.json
+
+RuntimeDirectory=hcma-mcp-egress
+RuntimeDirectoryMode=0750
+StateDirectory=hcma-mcp-egress
+StateDirectoryMode=0750
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+LockPersonality=yes
+ReadOnlyPaths=/etc/hcma
+
+MemoryMax=256M
+TasksMax=64
+
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

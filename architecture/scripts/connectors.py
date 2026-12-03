@@ -12,8 +12,13 @@ This module centralizes, per tool, a `derivar(artifacto) -> resultado` function:
   - openfoam -> runs a deterministic MINIMAL calibration CASE (blockMesh + checkMesh).
   - kicad    -> (pending) exports a schematic to PDF.
 
+<<<<<<< HEAD
 The result is DERIVED (calculadora), never root. Authority is decided by the HCMA layer
 (`physical_verifier.register_simulation`), not this module. The connector only executes.
+=======
+The result is DERIVED (calculator), never root. Authority is decided by the HCMA layer
+(`physical_verifier.registrar_simulacion`), not this module. The connector only executes.
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 Each connector returns a dict with {ok, observables, detalle, extract_hash} so that the
 orchestrator registers it as `sim:*` and evaluates coherence (I-SIM).
@@ -250,10 +255,16 @@ boundary ( movingWall { type wall; faces ( (3 7 6 2) ); }
 mergePatchPairs ();
 """)
     # blockMesh
-    r1 = subprocess.run([os.path.join(FOAM_BIN, "blockMesh"), "-case", tmp],
-                        capture_output=True, text=True, env=env, timeout=120)
-    r2 = subprocess.run([os.path.join(FOAM_BIN, "checkMesh"), "-case", tmp],
-                        capture_output=True, text=True, env=env, timeout=120)
+    try:
+        r1 = subprocess.run([os.path.join(FOAM_BIN, "blockMesh"), "-case", tmp],
+                            capture_output=True, text=True, env=env, timeout=120)
+        r2 = subprocess.run([os.path.join(FOAM_BIN, "checkMesh"), "-case", tmp],
+                            capture_output=True, text=True, env=env, timeout=120)
+    except FileNotFoundError as e:
+        # binario de OpenFOAM ausente (deps no instaladas): fail-closed, no un crash que tumbe
+        # el proceso llamador. El test y el demo de este módulo ya no mueren por esto.
+        return {"ok": False, "observables": {"n_celdas": None},
+                "detalle": f"openfoam no instalado: {e}", "herramienta": "openfoam"}
     ok = r1.returncode == 0 and r2.returncode == 0
     # observables derivados: number of cells and whether checkMesh reports 0 errors
     n_celdas = None
@@ -458,6 +469,7 @@ RISK_BY_CONNECTOR = {
     # decided by the monitor against allowlist+template+budget, never the agent.
     "http": 1,        # GET/HEAD egress: requires authorization; template to 0 is decided by the monitor
     "mcp": 1,         # MCP egress over pinned tools: requires authorization
+    "mcp_ingesta": 1,  # ingesta MCP (manifiesto firmado): SIEMPRE autorización humana
     # a future install/network tool would go at risk 2
 }
 
@@ -550,7 +562,7 @@ def _register_execution_ledger(m, authorized, tool_id, artifacto):
         tool_id,
         val.get("hash_accion", compute_action_hash(tool_id, artifacto)),
         val.get("nonce", ""),
-        val.get("epoca", 0),
+        val.get("epoch", 0),
     )
 
 

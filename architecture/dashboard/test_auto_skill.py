@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Test de auto-creación / reuso de skill cuando el router se ABSTIENE (P0-2 + P0-3).
+"""Test de política de creación de skill: HITL (dictamen Fable 5.2).
 
-El router NUNCA auto-aprueba. Ante ("abstener", ...), un JUEZ LLM decide:
-  - 'reuse'  -> reutiliza un skill existente (NO acuña id nuevo; evita fragmentación).
-  - 'new'    -> crea una CANDIDATA (autor=modelo, unverified, no ejecutable).
-  - 'ninguna'-> conocimiento general, cae a advisory.
-Además, P0-3: una consulta NO latina con modelo de embeddings solo-inglés NO auto-crea
-(abstenerse para no fragmentar; se marca sin_multilingue).
+La creación de una skill es decisión HUMANA. Ante la abstención del router ("abstener"), el
+chat NO auto-crea: responde con el contenido del LLM (advisory) y el frontend ofrece el botón
+"crear skill". Solo con señal explícita (body.crear_skill) se crea UNA candidata
+(autor=modelo, unverified, no ejecutable).
 
 Se valida:
+<<<<<<< HEAD
   1) auto_skill_judge parsea JSON decision=new; fail-closed ante no-JSON.
   2) decision=new -> skill_creada_auto + persistencia unverified (spec dict intacta).
   3) decision=reuse -> skill_reuse, NO crea skill.
   4) decision=ninguna -> advisory normal, NO crea skill.
   5) P0-3: consulta no-latina + modelo no-multilingüe -> sin_multilingue, NO crea skill.
+=======
+  1) Sin señal explícita: abstención -> NO se emite crear_skill, NO hay skill nueva,
+     procedencia=llm_unverified y el contenido es la respuesta real del LLM (no secuestrada).
+  2) Con señal explícita (crear_skill=True): se crea UNA candidata unverified
+     (procedencia=skill_creada).
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 """
 import json
 import os
@@ -39,12 +44,6 @@ def _tmp():
     return p
 
 
-def _mock_openai_json(payload):
-    content = json.dumps(payload, ensure_ascii=False)
-    return lambda *a, **k: {"choices": [{"message": {"role": "assistant", "content": content}}],
-                            "usage": {}}
-
-
 def _mock_openai_text(text):
     return lambda *a, **k: {"choices": [{"message": {"role": "assistant", "content": text}}],
                             "usage": {}}
@@ -58,7 +57,26 @@ def main():
     LG._conn = lambda: ("https://openrouter.ai/api/v1", "test-key", "openrouter")
     LG._forward_anthropic = lambda *a, **k: {"content": [{"type": "text", "text": "RESPUESTA_LLM"}], "usage": {}}
     LG._forward_google = lambda *a, **k: {"candidates": [{"content": {"parts": [{"text": "RESPUESTA_LLM"}]}}], "usageMetadata": {}}
+<<<<<<< HEAD
     LG._write_monitor = lambda op: facade.request(op)
+=======
+
+    # Determinista: el router se abstiene (no hay skill canónica para el pedido).
+    MC.resolve_skill = lambda q: ("abstener", "sin skill coincidente", [])
+
+    crear_ops = []
+    def _spy_write(op):
+        crear_ops.append(op)
+        return fachada.pedir(op)
+    LG._write_monitor = _spy_write
+
+    llm_calls = {"n": 0}
+    def _count_openai(*a, **k):
+        llm_calls["n"] += 1
+        return {"choices": [{"message": {"role": "assistant", "content": "RESPUESTA_LLM"}}],
+                "usage": {}}
+    LG._forward_openai = _count_openai
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
     ok = True
 
@@ -70,6 +88,7 @@ def main():
     def n_skills():
         return m.conn.execute("SELECT COUNT(*) FROM facts WHERE key LIKE 'skill:%'").fetchone()[0]
 
+<<<<<<< HEAD
     # 1) juez: JSON decision=new parseado
     LG._forward_openai = _mock_openai_json({
         "decision": "new", "nombre": "control_tv", "descripcion": "Diseñar un control remoto de TV",
@@ -90,23 +109,25 @@ def main():
         "decision": "new", "nombre": "control_tv", "descripcion": "Diseñar un control remoto de TV",
         "inputs": [], "formulas": []}
     LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")
+=======
+    # 1) SIN señal explícita: abstención no crea skill y responde con el contenido real del LLM.
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     r = LG.chat_completions({"model": "test-model",
-                             "messages": [{"role": "user", "content": "diseñame un control de tv"}],
+                             "messages": [{"role": "user", "content": "haceme un hola mundo en C"}],
                              "hcma_memory": True})
     sk = r.get("hcma_skill") or {}
-    check("new -> skill_creada_auto", r.get("procedencia") == "skill_creada_auto"
-          and sk.get("decision") == "crear_auto" and sk.get("es_canonico") is False,
-          f"proc={r.get('procedencia')} skill={sk}")
-    fact = m.current_raw("skill:control_tv")
-    check("skill persistido unverified", fact is not None and fact["verified"] is False
-          and fact["authority"] is False and fact["fuente"] == "modelo"
-          and (fact.get("meta") or {}).get("tipo") == "skill",
-          f"fact={fact and {k: fact[k] for k in ('key','verified','authority','fuente')}}")
-    check("spec guardada como JSON", fact is not None and isinstance(fact["value"], dict)
-          and fact["value"].get("descripcion") == "Diseñar un control remoto de TV",
-          f"value={fact and fact['value']!r}")
-    total = n_skills()
+    content = ((r.get("choices") or [{}])[0].get("message") or {}).get("content")
+    check("sin señal: no se emite crear_skill",
+          not any(op.get("tipo") == "crear_skill" for op in crear_ops) and n_skills() == 0,
+          f"ops={[o.get('tipo') for o in crear_ops]} skills={n_skills()}")
+    check("sin señal: abstener + advisory",
+          sk.get("decision") == "abstener" and r.get("procedencia") == "llm_unverified",
+          f"skill={sk} proc={r.get('procedencia')}")
+    check("sin señal: responde el contenido del LLM (no secuestrado)",
+          content == "RESPUESTA_LLM", f"content={content!r}")
+    check("sin señal: exactamente una llamada LLM", llm_calls["n"] == 1, f"calls={llm_calls['n']}")
 
+<<<<<<< HEAD
     # 4) decision=reuse -> skill_reuse, NO crea skill
     LG.auto_skill_judge = lambda *a, **k: {"decision": "reuse", "id_reuse": "control_tv"}
     LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")
@@ -144,6 +165,26 @@ def main():
     m.close()
     os.remove(db)
     print("\nRESULT:", "✔ auto-skill (P0-2/P0-3) OK" if ok else "✘ there are failures")
+=======
+    # 2) CON señal explícita: se crea UNA candidata.
+    crear_ops.clear()
+    r2 = LG.chat_completions({"model": "test-model",
+                              "messages": [{"role": "user", "content": "haceme un hola mundo en C"}],
+                              "hcma_memory": True, "crear_skill": True})
+    n_create = sum(1 for op in crear_ops if op.get("tipo") == "crear_skill")
+    fact = m.current_raw("skill:" + r2.get("hcma_skill", {}).get("skill_id", ""))
+    check("con señal: una sola candidata",
+          n_create == 1 and n_skills() == 1 and r2.get("procedencia") == "skill_creada",
+          f"crear={n_create} skills={n_skills()} proc={r2.get('procedencia')}")
+    check("con señal: candidata unverified (autor=modelo, no ejecutable)",
+          fact is not None and fact["verified"] is False and fact["authority"] is False
+          and fact["fuente"] == "modelo",
+          f"fact={fact and {k: fact[k] for k in ('verified','authority','fuente')}}")
+
+    m.close()
+    os.remove(db)
+    print("\nRESULTADO:", "✔ skill HITL OK" if ok else "✘ hay fallas")
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     sys.exit(0 if ok else 1)
 
 

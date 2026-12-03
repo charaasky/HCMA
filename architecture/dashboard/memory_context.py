@@ -47,10 +47,27 @@ def _val(v):
     return "" if v is None else str(v)
 
 
+def _alcance(f):
+    k = f.get("key") or ""
+    return "privado" if k.startswith("u:") else "publico"
+
+
+def _autor(f):
+    meta = f.get("meta") or {}
+    return meta.get("usuario") if isinstance(meta, dict) else None
+
+
+def _key_vista(k):
+    import sqlite_memory as SM
+    return SM.sin_prefijo(k or "")
+
+
 def facts_payload(facts):
-    """Shape for showing provenance to the user: {key, value, unit, fuente, score}."""
-    return [{"key": f["key"], "value": _val(f.get("value")), "unit": f.get("unit") or "",
-             "fuente": f.get("fuente") or "", "score": f.get("score")} for f in facts]
+    """Shape for showing provenance to the user: {key, value, unit, fuente, score, alcance, autor}.
+    La key se muestra SIN el prefijo de dueño (u:<dueño>:); el alcance va aparte."""
+    return [{"key": _key_vista(f["key"]), "value": _val(f.get("value")), "unit": f.get("unit") or "",
+             "fuente": f.get("fuente") or "", "score": f.get("score"),
+             "alcance": _alcance(f), "autor": _autor(f)} for f in facts]
 
 
 def context_block(facts):
@@ -74,12 +91,16 @@ def context_block(facts):
         "Current facts (with provenance):",
     ]
     for f in facts:
+<<<<<<< HEAD
         lines.append("- %s = %s [source: %s]" % (f["key"], _val(f.get("value")),
+=======
+        lines.append("- %s = %s [fuente: %s]" % (_key_vista(f["key"]), _val(f.get("value")),
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
 
-def claimed_block(facts):
+def claimed_block(facts, usuario=None):
     """Context block to inject CLAIMED (unverified) facts into the advisory LLM.
 
     Unlike `context_block`, it makes clear these are the user's unvalidated CLAIMS (tier=claimed), so
@@ -94,8 +115,16 @@ def claimed_block(facts):
         "User claims (unverified):",
     ]
     for f in facts:
+<<<<<<< HEAD
         lines.append("- %s = %s [source: %s]" % (f["key"], _val(f.get("value")),
                                                  f.get("fuente") or "?"))
+=======
+        autor = _autor(f)
+        ajeno = (_alcance(f) == "publico" and usuario and autor and autor != usuario)
+        lines.append("- %s = %s [fuente: %s%s]" % (
+            _key_vista(f["key"]), _val(f.get("value")), f.get("fuente") or "?",
+            (" · lo dijo %s, NO el usuario actual" % autor) if ajeno else ""))
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     return "\n".join(lines)
 
 
@@ -114,7 +143,7 @@ def no_memory_block():
     )
 
 
-def resolve(query, top_k=5):
+def resolve(query, top_k=5, usuario=None):
     """Deterministic memory-first (recall gate): Decision {tipo, hechos, evidencia}.
 
     RECALL_PURO => the hippocampus responds ALONE, without calling the LLM. Opens memory read-only and
@@ -130,7 +159,11 @@ def resolve(query, top_k=5):
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
+<<<<<<< HEAD
         return _resolve_recall(query, m, top_k=top_k)
+=======
+        return _resolver(query, m, top_k=top_k, usuario=usuario)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     finally:
@@ -143,10 +176,10 @@ def render_recall(decision):
     return _render(decision)
 
 
-def render_claimed(decision):
+def render_claimed(decision, usuario=None):
     """Template response for HIT_CLAIMED (re-exports hcma_recall.render_claimed)."""
     from hcma_recall import render_claimed as _render
-    return _render(decision)
+    return _render(decision, usuario=usuario)
 
 
 def render_held(facts):
@@ -155,11 +188,19 @@ def render_held(facts):
 
     Fable opinion: 'there are no facts' and 'there are facts but I cannot send them' are distinct
     states; collapsing them into no_memory_block fabricates the denial."""
+<<<<<<< HEAD
     parts = [f"{f['key']} = {_val(f.get('value'))}" for f in facts]
     sources = sorted({f.get("fuente") for f in facts if f.get("fuente")})
     base = "Your HCMA memory contains (not sent to the model for privacy): " + "; ".join(parts)
     if sources:
         base += " [source: " + ", ".join(sources) + "]"
+=======
+    partes = [f"{_key_vista(f['key'])} = {_val(f.get('value'))}" for f in facts]
+    fuentes = sorted({f.get("fuente") for f in facts if f.get("fuente")})
+    base = "En tu memoria HCMA tengo (no lo envío al modelo por privacidad): " + "; ".join(partes)
+    if fuentes:
+        base += " [fuente: " + ", ".join(fuentes) + "]"
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     return base
 
 
@@ -168,7 +209,25 @@ def _raw_words(text):
     return sorted(slug_canon.words(text))
 
 
-def resolve_alias(query, decision=None, k=8):
+def _candidate_surfaces(query, max_words=4):
+    """Surfaces candidatas (slugs) para el hop 1 de alias: palabras sueltas + n-gramas contiguos
+    (1..max_words). Cubre aliases multi-palabra ('san martin' -> 'san_martin'), no solo palabras.
+
+    El slug usa sqlite_memory._norm_slug (la MISMA normalización que crear_alias), no
+    slug_canon.slug (que difiere en acentos/no-latino)."""
+    import slug_canon
+    from sqlite_memory import _norm_slug
+    toks = slug_canon.canon(query).split()
+    out = []
+    for i in range(len(toks)):
+        for j in range(i + 1, min(i + max_words, len(toks)) + 1):
+            s = _norm_slug(" ".join(toks[i:j]))
+            if s:
+                out.append(s)
+    return out
+
+
+def resolve_alias(query, decision=None, k=8, usuario=None):
     """ENTITY resolution via alias edges (hop 1) + closed-world block (hop 2).
 
     Fable 5.2 opinion (fable_propiedad_llm_fable.md): the ENTITY is PRIVATE knowledge and is resolved
@@ -192,7 +251,8 @@ def resolve_alias(query, decision=None, k=8):
             "HIT_CONTEXTUAL", "NO_HIT", "HIT_CLAIMED"):
         return None
     q_words = sorted(set(_raw_words(query)))
-    if not q_words:
+    surfaces = _candidate_surfaces(query)
+    if not surfaces:
         return None
     try:
         from sqlite_memory import HCMAMemorySQLite
@@ -201,8 +261,8 @@ def resolve_alias(query, decision=None, k=8):
         return None
     try:
         found = []  # (surface, target, tier)
-        for s in q_words:
-            t = m.alias_target(s)
+        for s in surfaces:
+            t = m.alias_target(s, usuario=usuario)
             if t is not None:
                 found.append((s, t[0], t[1]))
         if not found:
@@ -215,7 +275,11 @@ def resolve_alias(query, decision=None, k=8):
         if len(targets) > 1:
             return None
         surface, target, _tier = found[0]
+<<<<<<< HEAD
         facts = m.entity_facts(target)
+=======
+        facts = m.facts_entidad(target, usuario=usuario)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
         # The literal ORDERS, it does not decide: literal hit first, then the rest by key.
         q_set = set(q_words)
         hits = [f for f in facts if f.get("prop") in q_set]
@@ -249,10 +313,17 @@ def entity_block(res, facts=None):
     lines = ["[VERIFIED MEMORY · entity=%s (alias: %s) · complete=%s]"
              % (entidad, surface, "true" if complete else "false")]
     for f in facts:
+<<<<<<< HEAD
         lines.append("%s = %s" % (f["key"], _val(f.get("value"))))
     if complete:
         lines.append("[END · These are ALL facts for this entity. If the requested item is absent, "
                      "say it is not registered and cite the key used.]")
+=======
+        lines.append("%s = %s" % (_key_vista(f["key"]), _val(f.get("value"))))
+    if completo:
+        lines.append("[FIN · Son TODOS los hechos de esta entidad. Si lo pedido no está en esta "
+                     "lista, decí que no está registrado y citá la clave que usaste.]")
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     else:
         lines.append("[END · Facts for this entity (TRUNCATED: more exist). Cite the key used; "
                      "if the requested item is absent, say so rather than inventing it.]")
@@ -269,6 +340,7 @@ def validate_used_key(used_key, res):
     if not used_key:
         return False
     keys = {f["key"] for f in (res.get("facts") or [])}
+    keys |= {_key_vista(k) for k in keys}
     return used_key in keys
 
 

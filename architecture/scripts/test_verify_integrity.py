@@ -21,9 +21,15 @@ def _tmp():
 
 
 def test_verify_sano():
+<<<<<<< HEAD
     m = HCMAMemorySQLite(_tmp())
     m.write("x", 1, source="usuario", verified=True)
     m.write("y", 2, source="calculadora", verified=True, derived_from={"x": 1})
+=======
+    m = HCMAMemoriaSQLite(_tmp())
+    m.write("x", 1, fuente="usuario", verified=True)
+    m.write("y", 2, fuente="calculator", verified=True, derived_from={"x": 1})
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     r = m.verify()
     assert r["ok"] is True, r
     assert r["seq_total"] >= 3  # marcador + 2 writes
@@ -77,6 +83,34 @@ def test_divergencia_fact_log():
     print("  ✔ divergencia fact↔log detectada")
 
 
+def test_consumo_legitimo_no_diverge():
+    """(hallazgo 10) consumir una autorización NO muta el hecho => verify() sigue ok=True."""
+    m = HCMAMemoriaSQLite(_tmp())
+    m.write("autorizacion:k", {"tool_id": "openfoam", "hash_accion": "h", "nonce": "n1",
+                               "usada": 0}, fuente="usuario", verified=True)
+    assert m.consumir_autorizacion_atomica("autorizacion:k", "n1", "openfoam", "h") is True
+    r = m.verify()
+    assert r["ok"] is True, r
+    m.close()
+    print("  ✔ consumo legítimo no diverge (hallazgo 10)")
+
+
+def test_nonce_borrado_detectado():
+    """(hallazgo 11) borrar un nonce de la tabla revertible se detecta contra la cadena append-only."""
+    m = HCMAMemoriaSQLite(_tmp())
+    m.write("autorizacion:k", {"tool_id": "openfoam", "hash_accion": "h", "nonce": "n1",
+                               "usada": 0}, fuente="usuario", verified=True)
+    assert m.consumir_autorizacion_atomica("autorizacion:k", "n1", "openfoam", "h") is True
+    # atacante con escritura borra el nonce para re-habilitar (replay)
+    m.conn.execute("DELETE FROM nonces_consumidos WHERE nonce='n1'")
+    m.conn.commit()
+    r = m.verify()
+    assert r["ok"] is False
+    assert any(p["tipo"] == "nonce_sin_registro" for p in r["problemas"]), r
+    m.close()
+    print("  ✔ nonce borrado detectado (hallazgo 11)")
+
+
 def test_marcador_idempotente():
     m = HCMAMemorySQLite(_tmp())
     n1 = m.conn.execute("SELECT COUNT(*) FROM facts_log WHERE op='payload_ver'").fetchone()[0]
@@ -92,5 +126,7 @@ if __name__ == "__main__":
     test_tampering_breaks_chain()
     test_payload_downgrade_detected()
     test_divergencia_fact_log()
+    test_consumo_legitimo_no_diverge()
+    test_nonce_borrado_detectado()
     test_marcador_idempotente()
     print("\nTODOS LOS TESTS DE INTEGRIDAD (verify) PASARON")

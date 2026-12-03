@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_canonical_intent.py — tests del intent canónico + conectores gobernados http/mcp.
+"""test_intent_canonico.py — tests del intent canónico + connectors gobernados http/mcp.
 
 Cubre el invariante anti-engaño (DISENO_RED_MCP.md §2): ejecución por reconstrucción. Todo
 campo es ejecutivo; un campo desconocido se rechaza; el agente no puede bajar el riesgo.
-Se corre como:  python3 architecture/scripts/test_canonical_intent.py
+Se corre como:  python3 arquitectura/scripts/test_intent_canonico.py
 Exit 0 = todo OK, 1 = FAIL.
 """
 import os
@@ -115,8 +115,32 @@ def test_risk_no_bajable():
     check("conector desconocido => default-deny (2)", eff3 == 2)
 
 
+<<<<<<< HEAD
 def test_valid_mcp_and_rejection():
     r = IC.validate_mcp(MCP_OK)
+=======
+def test_path_y_clave_estrictos():
+    """(hallazgo 9) el path no admite '?','#',espacios ni dot-segments; la clave no inyecta '&'/'='."""
+    for path in ["/v1/x?injected=1", "/v1/x#frag", "/v1/x y", "/v1/../etc", "/v1/./x"]:
+        try:
+            IC.validar_http(dict(HTTP_OK, path=path))
+            check(f"path rechazado: {path!r}", False)
+        except IC.IntentInvalido:
+            check(f"path rechazado: {path!r}", True)
+    for clave in ["a=1&b", "a b", "a?x", "a#frag"]:
+        try:
+            IC.validar_http(dict(HTTP_OK, query=[{"clave": clave, "valor": "1",
+                                                   "tipo": "string", "max_len": 256}]))
+            check(f"clave rechazada: {clave!r}", False)
+        except IC.IntentInvalido:
+            check(f"clave rechazada: {clave!r}", True)
+    # path/clave legítimos siguen pasando
+    check("path/clave legítimos ok", IC.validar_http(HTTP_OK)["path"] == "/v1/data")
+
+
+def test_mcp_valido_y_rechazo():
+    r = IC.validar_mcp(MCP_OK)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     check("mcp válido normaliza", r["server_id"] == "proveedor-docs")
     # args no-dict => rechazo
     try:
@@ -132,6 +156,35 @@ def test_valid_mcp_and_rejection():
         check("mcp rechaza hash_schema sin sha256:", True)
 
 
+def test_mcp_endurecido():
+    """(Fable M0) server_id/tool/hash_schema con allowlist POSITIVA (no denylist)."""
+    # casos que DEBEN rechazarse
+    malos = [
+        dict(MCP_OK, server_id="Proveedor-Docs"),       # mayúsculas
+        dict(MCP_OK, server_id="proveedor:8080"),       # metadato de red
+        dict(MCP_OK, server_id="proveedor@host"),       # userinfo
+        dict(MCP_OK, server_id="proveedor docs"),       # espacio
+        dict(MCP_OK, server_id=""),                     # vacío
+        dict(MCP_OK, server_id="x" * 65),               # excede longitud
+        dict(MCP_OK, tool="search docs"),               # espacio
+        dict(MCP_OK, tool="search/docs"),               # '/' metadato
+        dict(MCP_OK, tool=""),                          # vacío
+        dict(MCP_OK, hash_schema="sha256:" + "g" * 64), # hex inválido
+        dict(MCP_OK, hash_schema="sha256:" + "a" * 63), # largo incorrecto
+        dict(MCP_OK, hash_schema="sha256:" + "A" * 64), # mayúsculas en hex
+        dict(MCP_OK, hash_schema="0" * 64),             # sin prefijo
+    ]
+    for mal in malos:
+        try:
+            IC.validar_mcp(mal)
+            check(f"mcp endurecido rechaza {mal.get('server_id', mal.get('tool', mal.get('hash_schema')))!r}", False)
+        except IC.IntentInvalido:
+            check(f"mcp endurecido rechaza {mal.get('server_id', mal.get('tool', mal.get('hash_schema')))!r}", True)
+    # el legítimo sigue pasando
+    r = IC.validar_mcp(MCP_OK)
+    check("mcp endurecido: legítimo sigue ok", r["hash_schema"] == MCP_OK["hash_schema"])
+
+
 if __name__ == "__main__":
     test_http_valid()
     test_rejects_field_descriptive()
@@ -139,8 +192,17 @@ if __name__ == "__main__":
     test_rechaza_post_y_http_plano()
     test_rejects_host_invalid()
     test_canon_determinista()
+<<<<<<< HEAD
     test_http_connector_does_not_access_network()
     test_risk_no_bajable()
     test_valid_mcp_and_rejection()
     print("\nRESULT: %d FAIL" % len(FAIL))
+=======
+    test_conector_http_no_ejecuta_red()
+    test_riesgo_no_bajable()
+    test_path_y_clave_estrictos()
+    test_mcp_valido_y_rechazo()
+    test_mcp_endurecido()
+    print("\nRESULTADO: %d FAIL" % len(FAIL))
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     sys.exit(1 if FAIL else 0)
