@@ -15,7 +15,7 @@ Guardrails (Fable M3):
     dicts/listas anidados, NO None, NO NaN/inf.
   - Si la estructura no coincide (no hay array, tipo/tamaño inválido), se rechaza la CORRIDA ENTERA
     (no parcial).
-  - Todo entra por `write(fuente='mcp:<server>:<tool>', verified=False)` => cae en la rama
+  - Todo entra por `write(source='mcp:<server>:<tool>', verified=False)` => cae en la rama
     `observed` de M0 (idempotente + stale automático).
 """
 import hashlib
@@ -107,7 +107,7 @@ def ingestar(m, contenido, recetas_pineadas):
         payload = json.dumps(result, sort_keys=True, ensure_ascii=False, default=str)
         snap_v = m.write(snap_key, {"payload_hash": hashlib.sha256(payload.encode()).hexdigest(),
                                     "n_bytes": len(payload.encode("utf-8"))},
-                         unit="", fuente="mcp:%s:%s" % (sid, tool), verified=False)
+                         unit="", source="mcp:%s:%s" % (sid, tool), verified=False)
         for reg in arr:
             if not isinstance(reg, dict):
                 raise ValueError("registro no es dict: %s/%s" % (sid, tool))
@@ -120,15 +120,15 @@ def ingestar(m, contenido, recetas_pineadas):
                     raise ValueError("campo inválido (tipo/tamaño): %s.%s = %r" % (sid, c, reg[c]))
                 projected[c] = reg[c]
             rec_key = "mcp:%s:%s:%s" % (sid, tool, rid)
-            m.write(rec_key, projected, unit="", fuente="mcp:%s:%s" % (sid, tool),
+            m.write(rec_key, projected, unit="", source="mcp:%s:%s" % (sid, tool),
                     verified=False, derived_from={snap_key: snap_v})
             escritos.append(rec_key)
     return {"ok": True, "escritos": len(escritos), "registros": escritos}
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
     recetas = {"proveedor-docs": {"search_docs": {
         "args": {"q": "hola"},
         "proyeccion": {"campo_lista": "structuredContent.resultados", "id_campo": "id",

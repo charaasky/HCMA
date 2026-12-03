@@ -1,15 +1,14 @@
-# hcma-llm-egress.service — egreso HTTPS gobernado del gateway LLM (POST/GET con allowlist).
+# hcma-llm-egress.service — governed HTTPS egress for the LLM gateway (allowlisted POST/GET).
 #
-# Proceso aparte de hcma-proxy (que solo admite GET/HEAD sin body): otro UID, otro socket y otra
-# regla nftables, para no ensanchar la superficie del proxy endurecido. Ver
-# review-notes/fable_gateway_proxy.md y llm-egress/README.md.
+# Separate from hcma-proxy, which only permits GET/HEAD without a body: a separate UID, socket,
+# and nftables rule avoid expanding the hardened proxy's surface. See review-notes/fable_gateway_proxy.md
+# and llm-egress/README.md.
 #
-# El firewall (nft skuid) se aplica en ExecStartPre con '+' (privilegios completos, fuera del
-# sandbox de la unidad) => la regla de kernel existe siempre que el daemon corre, sin depender de un
-# paso manual ni de persistencia de nftables.
+# ExecStartPre applies the nft skuid firewall with '+' privileges outside the unit sandbox. The
+# kernel rule is therefore present while the daemon runs without manual nftables persistence.
 
 [Unit]
-Description=HCMA hcma-llm-egress — egreso HTTPS gobernado del gateway LLM
+Description=HCMA LLM gateway governed HTTPS egress
 After=network-online.target
 Wants=network-online.target
 
@@ -26,13 +25,13 @@ Environment=PYTHONPATH=/usr/local/lib/hcma-llm-egress
 Environment=HCMA_LLM_EGRESS_SOCK=/run/hcma-llm-egress/llm.sock
 Environment=HCMA_LLM_EGRESS_AUDIT=/var/lib/hcma-llm-egress/audit.jsonl
 
-# socket en /run/hcma-llm-egress (dir 0750 grupo hcma-llm; el dashboard entra por SupplementaryGroups)
+# Socket directory mode 0750, group hcma-llm; the dashboard uses SupplementaryGroups.
 RuntimeDirectory=hcma-llm-egress
 RuntimeDirectoryMode=0750
 StateDirectory=hcma-llm-egress
 StateDirectoryMode=0750
 
-# Sandbox: solo necesita sockets AF_UNIX (cliente) y AF_INET (salida a proveedores).
+# The sandbox only needs AF_UNIX client sockets and AF_INET for provider egress.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -46,11 +45,11 @@ RestrictNamespaces=yes
 LockPersonality=yes
 ReadOnlyPaths=/etc/hcma
 
-# 8 conexiones x 16 MiB de respuesta máx + intérprete; holgado pero acotado.
+# Eight connections × 16 MiB maximum response plus interpreter; generous but bounded.
 MemoryMax=256M
 TasksMax=64
 
-# Servicio sin estado: reiniciar es seguro. Un daemon caído hace que el chat falle CERRADO (503).
+# Stateless service: restart is safe. A stopped daemon makes chat fail closed (503).
 Restart=on-failure
 RestartSec=2
 

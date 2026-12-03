@@ -40,7 +40,7 @@ import realizable as RZ  # noqa: E402
 import signed_manifest as MT  # noqa: E402
 
 
-_ORDEN = {
+_ORDER = {
     "formula_suelta": 0,
     "derivado_bajo_supuesto": 1,
     "conectado": 2,
@@ -51,44 +51,44 @@ _ORDEN = {
 
 # Unique canonical order: all modules (entregable, domainless) import it from here,
 # so that there are not two diverging degree algebras.
-ORDEN_GRADO = _ORDEN
+GRADE_ORDER = _ORDER
 
 
-def grado_general(grafo, supuestos=None, firma=None, modelos=None,
-                  puntos_operacion=None, bom=None, margen=None):
+def general_grade(graph, supuestos=None, signature=None, models=None,
+                  operating_points=None, bom=None, margen=None):
     """Returns {grado, escalon, falta_para_subir}. Maximum real degree reached."""
     falta = []
 
     # 0 -> 1: valid graph
-    ok_estructural, defectos = TB.validar_grafo(grafo)
+    ok_estructural, defects = TB.validate_graph(graph)
     if not ok_estructural:
-        return {"grado": "formula_suelta", "escalon": 0, "falta_para_subir": defectos}
+        return {"grado": "formula_suelta", "escalon": 0, "falta_para_subir": defects}
 
     # signature -> DECLARED (connected) or ASSUMED (derived_under_assumption)
-    estado_topo = T.ASUMIDA
-    if firma is not None and RT.verificar_ratificacion(grafo, supuestos, firma):
-        estado_topo = T.DECLARADA
+    status_topo = T.ASUMIDA
+    if signature is not None and RT.verify_ratification(graph, supuestos, signature):
+        status_topo = T.DECLARADA
 
-    if estado_topo == T.ASUMIDA:
+    if status_topo == T.ASUMIDA:
         return {"grado": "derivado_bajo_supuesto", "escalon": 1,
                 "falta_para_subir": ["firma humana para pasar a 'conectado'"]}
 
     # connected (2). To go up to functional, mechanism models are needed.
-    if not modelos:
+    if not models:
         return {"grado": "conectado", "escalon": 2,
                 "falta_para_subir": ["modelos de mecanismo por bloque (para 'funcional')"]}
 
     # functional (3)
-    vf = MF.verificar_funcional(grafo, modelos)
+    vf = MF.verify_functional(graph, models)
     if not vf["funcional"]:
         return {"grado": "conectado", "escalon": 2, "falta_para_subir": vf["defectos"]}
 
     # realizable (4)
-    if not puntos_operacion or not bom:
+    if not operating_points or not bom:
         return {"grado": "funcional", "escalon": 3,
                 "falta_para_subir": ["puntos de operación y BOM con ratings (para 'realizable')"]}
 
-    vr = RZ.verificar_realizable(grafo, puntos_operacion, bom, margen)
+    vr = RZ.verify_feasible(graph, operating_points, bom, margen)
     if not vr["realizable"]:
         return {"grado": "funcional", "escalon": 3, "falta_para_subir": vr["defectos"]}
 
@@ -99,42 +99,42 @@ def grado_general(grafo, supuestos=None, firma=None, modelos=None,
                 "medición del prototipo y cumplimiento normativo — no es software"]}
 
 
-def grado_general_manifiesto(manifiesto, firma):
+def general_manifest_grade(manifest, signature):
     """REAL degree from a SIGNED MANIFEST (covers spec+graph+mechanisms+bom).
 
     It is the CORRECT path for degrees >= 2: the signature endorses the COMPLETE manifest, so that
     editing any of its pieces invalidates the signature and degrades. The partial graph signature
     (grado_general with `firma`) is only for test compatibility, NOT for the real system.
     """
-    if not MT.verificar_manifiesto(manifiesto, firma):
-        grafo = manifiesto.get("grafo")
-        if isinstance(grafo, dict) and grafo.get("bloques"):
+    if not MT.verify_manifest(manifest, signature):
+        graph = manifest.get("grafo")
+        if isinstance(graph, dict) and graph.get("bloques"):
             return {"grado": "derivado_bajo_supuesto", "escalon": 1,
                     "falta_para_subir": ["firma de manifiesto inválida o ausente"]}
         return {"grado": "formula_suelta", "escalon": 0,
                 "falta_para_subir": ["grafo inválido o sin firma de manifiesto"]}
 
-    grafo = manifiesto.get("grafo") or {}
-    modelos = manifiesto.get("mecanismos")
-    bom = manifiesto.get("bom")
-    puntos_operacion = manifiesto.get("puntos_operacion")
-    nivel_max = manifiesto.get("nivel_max", "conectado")
-    return _recorrer_escalones(grafo, modelos, puntos_operacion, bom, nivel_max)
+    graph = manifest.get("grafo") or {}
+    models = manifest.get("mecanismos")
+    bom = manifest.get("bom")
+    operating_points = manifest.get("puntos_operacion")
+    nivel_max = manifest.get("nivel_max", "conectado")
+    return _recorrer_escalones(graph, models, operating_points, bom, nivel_max)
 
 
-def _recorrer_escalones(grafo, modelos, puntos_operacion, bom, nivel_max):
+def _recorrer_escalones(graph, models, operating_points, bom, nivel_max):
     """Walks the steps with upper limit `nivel_max` (what the human authorized)."""
-    ok, defectos = TB.validar_grafo(grafo)
+    ok, defects = TB.validate_graph(graph)
     if not ok:
-        return {"grado": "formula_suelta", "escalon": 0, "falta_para_subir": defectos}
+        return {"grado": "formula_suelta", "escalon": 0, "falta_para_subir": defects}
 
-    tope = ORDEN_GRADO.get(nivel_max, 2)
+    tope = GRADE_ORDER.get(nivel_max, 2)
     if tope < 2:
         return {"grado": "derivado_bajo_supuesto", "escalon": 1,
                 "falta_para_subir": [f"nivel máximo autorizado {nivel_max} < conectado"]}
 
-    if modelos:
-        vf = MF.verificar_funcional(grafo, modelos)
+    if models:
+        vf = MF.verify_functional(graph, models)
         if not vf["funcional"]:
             return {"grado": "conectado", "escalon": 2, "falta_para_subir": vf["defectos"]}
     else:
@@ -145,8 +145,8 @@ def _recorrer_escalones(grafo, modelos, puntos_operacion, bom, nivel_max):
         return {"grado": "conectado", "escalon": 2,
                 "falta_para_subir": [f"nivel máximo autorizado {nivel_max} limita a conectado"]}
 
-    if puntos_operacion and bom:
-        vr = RZ.verificar_realizable(grafo, puntos_operacion, bom)
+    if operating_points and bom:
+        vr = RZ.verify_feasible(graph, operating_points, bom)
         if not vr["realizable"]:
             return {"grado": "funcional", "escalon": 3, "falta_para_subir": vr["defectos"]}
     else:
@@ -162,7 +162,7 @@ def _recorrer_escalones(grafo, modelos, puntos_operacion, bom, nivel_max):
 
 
 if __name__ == "__main__":
-    grafo = {
+    graph = {
         "bloques": [
             {"id": "bateria", "tipo": "fuente", "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "V-", "dominio": "tierra"}]},
             {"id": "reg", "tipo": "regulador", "puertos": [{"id": "in", "dominio": "potencia"}, {"id": "out", "dominio": "potencia"}, {"id": "gnd", "dominio": "tierra"}]},
@@ -174,4 +174,4 @@ if __name__ == "__main__":
         "bindings": [],
     }
     import json
-    print(json.dumps(grado_general(grafo), ensure_ascii=False, indent=1))
+    print(json.dumps(general_grade(graph), ensure_ascii=False, indent=1))

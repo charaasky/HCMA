@@ -20,7 +20,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import inventory as INV                     # noqa: E402
 
 FAIL = []
@@ -35,18 +35,18 @@ def check(name, cond, detail=""):
 
 
 print("[1] Enumerar (SBOM)")
-inv = INV.enumerar()
+inv = INV.enumerate_inventory()
 check("1a. hay binarios", len(inv["binarios"]) > 0, str(len(inv["binarios"])))
 check("1b. mathlib version presente", bool(inv["mathlib_version"]), str(inv["mathlib_version"]))
 check("1c. paquetes python > 0", inv["n_paquetes_python"] > 0, str(inv["n_paquetes_python"]))
 check("1d. vulnerabilidades con pip_check_roto", "pip_check_roto" in inv["vulnerabilidades"])
-nombres = {b["nombre"] for b in inv["binarios"]}
-check("1e. python3 en el inventario", "python3" in nombres)
-check("1f. lean en el inventario", "lean" in nombres)
+names = {b["nombre"] for b in inv["binarios"]}
+check("1e. python3 en el inventario", "python3" in names)
+check("1f. lean en el inventario", "lean" in names)
 
 print("\n[2] Registrar en HCMA (auditable)")
-m = HCMAMemoriaSQLite(":memory:")
-INV.registrar(m)
+m = HCMAMemorySQLite(":memory:")
+INV.register(m)
 # las observaciones del inventario son 'calculadora' (crudas, sin linaje) → unverified. Se leen
 # con current_raw (auditoría), no con current (que solo devuelve hechos canónicos).
 r = m.current_raw("inventario:resumen")
@@ -58,10 +58,10 @@ check("2d. hechos quedaron en facts_log (hash chain)",
       m.conn.execute("SELECT COUNT(*) FROM facts_log").fetchone()[0] > 0)
 
 print("\n[3] Manifiesto congelado (réplica/escaneo aparte)")
-doc = INV.manifiesto()
+doc = INV.create_manifest()
 check("3a. manifiesto tiene hash", bool(doc.get("hash")), str(doc.get("hash", ""))[:20])
 check("3b. hash determinista (2 corridas iguales)",
-      doc.get("hash") == INV.manifiesto().get("hash"))
+      doc.get("hash") == INV.create_manifest().get("hash"))
 
-print(f"\nRESULTADO: {len(FAIL)} FAIL")
+print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

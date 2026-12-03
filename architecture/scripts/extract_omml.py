@@ -116,8 +116,8 @@ def _escape_text(s):
 
 def _run_text(elem):
     """Text of an `m:r` run (concatenates escaped `m:t`) respecting m:nor / m:sty / m:scr."""
-    texto = "".join(c.text or "" for c in elem.iter() if _local(c.tag) == "t")
-    latex = _escape_text(texto)
+    text = "".join(c.text or "" for c in elem.iter() if _local(c.tag) == "t")
+    latex = _escape_text(text)
     rpr = _child(elem, "rPr")
     nor = _child(rpr, "nor") if rpr is not None else None
     sty = _child(rpr, "sty") if rpr is not None else None
@@ -359,7 +359,7 @@ def _paragraph_context(elem, parent):
     return " ".join(" ".join(parts).split())
 
 
-def extraer_math_docx(path):
+def extract_math_docx(path):
     """Extracts all OMML formulas from a .docx and returns them as LaTeX."""
     z = zipfile.ZipFile(path)
     doc = next((n for n in z.namelist()
@@ -391,7 +391,7 @@ def main():
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
-    r = extraer_math_docx(args.docx)
+    r = extract_math_docx(args.docx)
     if "error" in r:
         print("ERROR:", r["error"])
         sys.exit(1)

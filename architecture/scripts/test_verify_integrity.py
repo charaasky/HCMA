@@ -13,7 +13,7 @@ Invariantes:
 import os, sys, tempfile, json, hashlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemoriaSQLite
+from sqlite_memory import HCMAMemorySQLite
 
 
 def _tmp():
@@ -21,9 +21,9 @@ def _tmp():
 
 
 def test_verify_sano():
-    m = HCMAMemoriaSQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
-    m.write("y", 2, fuente="calculator", verified=True, derived_from={"x": 1})
+    m = HCMAMemorySQLite(_tmp())
+    m.write("x", 1, source="usuario", verified=True)
+    m.write("y", 2, source="calculadora", verified=True, derived_from={"x": 1})
     r = m.verify()
     assert r["ok"] is True, r
     assert r["seq_total"] >= 3  # marcador + 2 writes
@@ -31,9 +31,9 @@ def test_verify_sano():
     print("  ✔ verify() sano")
 
 
-def test_cadena_rota_por_tamper():
-    m = HCMAMemoriaSQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
+def test_tampering_breaks_chain():
+    m = HCMAMemorySQLite(_tmp())
+    m.write("x", 1, source="usuario", verified=True)
     m.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
     m.conn.commit()
     r = m.verify()
@@ -43,9 +43,9 @@ def test_cadena_rota_por_tamper():
     print("  ✔ tamper de hash detectado (cadena_rota)")
 
 
-def test_downgrade_payload_detectado():
-    m = HCMAMemoriaSQLite(_tmp())
-    m.write("a", 1, fuente="usuario", verified=True)
+def test_payload_downgrade_detected():
+    m = HCMAMemorySQLite(_tmp())
+    m.write("a", 1, source="usuario", verified=True)
     # inyectar un write pv=1 (sin procedencia) tras el marcador
     prev = m.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()[0]
     canon = json.dumps({"pv": 1, "v": 99, "k": "mal", "val": 1}, sort_keys=True)
@@ -65,8 +65,8 @@ def test_downgrade_payload_detectado():
 
 
 def test_divergencia_fact_log():
-    m = HCMAMemoriaSQLite(_tmp())
-    m.write("x", 1, fuente="usuario", verified=True)
+    m = HCMAMemorySQLite(_tmp())
+    m.write("x", 1, source="usuario", verified=True)
     # editar el valor del fact in-place (sin tocar el log)
     m.conn.execute("UPDATE facts SET value='999' WHERE key='x'")
     m.conn.commit()
@@ -79,10 +79,10 @@ def test_divergencia_fact_log():
 
 def test_consumo_legitimo_no_diverge():
     """(hallazgo 10) consumir una autorización NO muta el hecho => verify() sigue ok=True."""
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     m.write("autorizacion:k", {"tool_id": "openfoam", "hash_accion": "h", "nonce": "n1",
-                               "usada": 0}, fuente="usuario", verified=True)
-    assert m.consumir_autorizacion_atomica("autorizacion:k", "n1", "openfoam", "h") is True
+                               "usada": 0}, source="usuario", verified=True)
+    assert m.consume_authorization_atomically("autorizacion:k", "n1", "openfoam", "h") is True
     r = m.verify()
     assert r["ok"] is True, r
     m.close()
@@ -91,10 +91,10 @@ def test_consumo_legitimo_no_diverge():
 
 def test_nonce_borrado_detectado():
     """(hallazgo 11) borrar un nonce de la tabla revertible se detecta contra la cadena append-only."""
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     m.write("autorizacion:k", {"tool_id": "openfoam", "hash_accion": "h", "nonce": "n1",
-                               "usada": 0}, fuente="usuario", verified=True)
-    assert m.consumir_autorizacion_atomica("autorizacion:k", "n1", "openfoam", "h") is True
+                               "usada": 0}, source="usuario", verified=True)
+    assert m.consume_authorization_atomically("autorizacion:k", "n1", "openfoam", "h") is True
     # atacante con escritura borra el nonce para re-habilitar (replay)
     m.conn.execute("DELETE FROM nonces_consumidos WHERE nonce='n1'")
     m.conn.commit()
@@ -106,9 +106,9 @@ def test_nonce_borrado_detectado():
 
 
 def test_marcador_idempotente():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     n1 = m.conn.execute("SELECT COUNT(*) FROM facts_log WHERE op='payload_ver'").fetchone()[0]
-    m.marcar_payload_ver()
+    m.mark_payload_version()
     n2 = m.conn.execute("SELECT COUNT(*) FROM facts_log WHERE op='payload_ver'").fetchone()[0]
     assert n1 == 1 and n2 == 1, (n1, n2)
     m.close()
@@ -117,8 +117,8 @@ def test_marcador_idempotente():
 
 if __name__ == "__main__":
     test_verify_sano()
-    test_cadena_rota_por_tamper()
-    test_downgrade_payload_detectado()
+    test_tampering_breaks_chain()
+    test_payload_downgrade_detected()
     test_divergencia_fact_log()
     test_consumo_legitimo_no_diverge()
     test_nonce_borrado_detectado()

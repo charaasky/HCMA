@@ -16,14 +16,14 @@ Functionality is asserted PER BLOCK. Each block declares:
   - optionally `mecanismo`: the non-linearity the function involves ("conmutacion",
     "saturacion", "regulacion") if any.
 
-The coverage rule (reuses topology.cobertura_modelo / negarse_a_promover):
+The coverage rule (reuses topology.model_coverage / negarse_a_promover):
   - a LINEAR function is covered by a linear model or better.
   - a NON-LINEAR function (switching, saturation) is NOT covered by a LINEAR model:
     the system REFUSES to assert it "functional". It only enters as BLACK BOX with a
     datasheet contract (contingent datum), which is 'functional' with a ceiling, but it is NOT computed.
 
 Returns:
-  - `verificar_funcional(grafo, modelos)` -> dict with the global functional grade and, per block,
+  - `verify_functional(grafo, modelos)` -> dict with the global functional grade and, per block,
     {afirma, cubierta, motivo, clase_modelo}.
 
 Does NOT touch the core. Reuses topology.py (mechanism coverage) and block_topology.py (graph).
@@ -41,33 +41,33 @@ if SCRIPTS not in sys.path:
 import topology as T  # noqa: E402
 
 # mechanism model classes (plus one extra: black box with contract, not computable)
-CLASE_LINEAL = "lineal"
-CLASE_PARAMETRICO = "parametrico"
-CLASE_NO_LINEAL_REAL = "no_lineal_real"
-CLASE_CAJA_NEGRA = "caja_negra"   # datasheet/contract, contingent datum, NOT computed
+CLASS_LINEAR = "lineal"
+CLASS_PARAMETRIC = "parametrico"
+CLASS_NO_LINEAR_REAL = "no_lineal_real"
+CLASS_BOX_BLACK = "caja_negra"   # datasheet/contract, contingent datum, NOT computed
 
 
-def _cubre(clase_modelo, mecanismo):
+def _cubre(model_class, mecanismo):
     """Coverage of a function given the model class and the mechanism (non-linearity)."""
     # black box: ALWAYS enters as 'functional' with a ceiling, but it is contingent datum (not
     # verified by calculation). We cover it so as not to block, but with a provenance reason.
-    if clase_modelo == CLASE_CAJA_NEGRA:
+    if model_class == CLASS_BOX_BLACK:
         return True, "funcional como caja negra (contrato de datasheet, dato contingente no verificado)"
     if mecanismo in ("no_lineal", "saturacion", "regulacion", "conmutacion", "histéresis"):
-        cubre = clase_modelo in (CLASE_PARAMETRICO, CLASE_NO_LINEAL_REAL)
-        motivo = "" if cubre else (
-            f"mecanismo no-lineal ({mecanismo}) NO cubierto por modelo {clase_modelo}")
-        return cubre, motivo
+        cubre = model_class in (CLASS_PARAMETRIC, CLASS_NO_LINEAR_REAL)
+        reason = "" if cubre else (
+            f"mecanismo no-lineal ({mecanismo}) NO cubierto por modelo {model_class}")
+        return cubre, reason
     # linear mechanism (or no declared mechanism): any non-degenerate model covers
-    if clase_modelo == CLASE_LINEAL:
+    if model_class == CLASS_LINEAR:
         return True, ""
     # parametric/no_lineal_real also cover linear (superset)
-    if clase_modelo in (CLASE_PARAMETRICO, CLASE_NO_LINEAL_REAL):
+    if model_class in (CLASS_PARAMETRIC, CLASS_NO_LINEAR_REAL):
         return True, ""
-    return False, f"modelo no reconocido: {clase_modelo}"
+    return False, f"modelo no reconocido: {model_class}"
 
 
-def verificar_funcional(grafo, modelos):
+def verify_functional(graph, models):
     """Verifies the graph's functionality. `modelos` = {bloque_id: {funcion?, clase_modelo,
     mecanismo?}}.
 
@@ -78,53 +78,53 @@ def verificar_funcional(grafo, modelos):
     non-linear function with a linear model, the block is 'not covered' and the global is False (grade
     stays at 'conectado').
     """
-    bloques = grafo.get("bloques", []) if isinstance(grafo, dict) else []
+    bloques = graph.get("bloques", []) if isinstance(graph, dict) else []
     ids = {b.get("id") for b in bloques if isinstance(b, dict)}
 
     veredictos = []
-    defectos = []
+    defects = []
     n_afirman = 0
     n_cubiertas = 0
 
-    for bid, info in (modelos or {}).items():
+    for bid, info in (models or {}).items():
         if bid not in ids:
-            defectos.append(f"modelo para bloque inexistente: {bid}")
+            defects.append(f"modelo para bloque inexistente: {bid}")
             continue
-        funcion = info.get("funcion")
-        clase = info.get("clase_modelo")
+        function = info.get("funcion")
+        category = info.get("clase_modelo")
         mecanismo = info.get("mecanismo")
-        if not funcion or not clase:
+        if not function or not category:
             veredictos.append({"bloque": bid, "afirma": False, "cubierta": True,
                                "motivo": "sin función o sin clase de modelo declarada"})
             continue
         n_afirman += 1
-        cubre, motivo = _cubre(clase, mecanismo)
+        cubre, reason = _cubre(category, mecanismo)
         if cubre:
             n_cubiertas += 1
         else:
-            defectos.append(f"bloque {bid}: {motivo}")
+            defects.append(f"bloque {bid}: {reason}")
         veredictos.append({"bloque": bid, "afirma": True, "cubierta": cubre,
-                           "clase_modelo": clase, "mecanismo": mecanismo, "motivo": motivo})
+                           "clase_modelo": category, "mecanismo": mecanismo, "motivo": reason})
 
-    funcional = n_afirman > 0 and n_afirman == n_cubiertas and not defectos
-    grado = T._FUNCIONAL if funcional else T._CONECTADO
-    return {"bloques": veredictos, "funcional": funcional, "grado": grado,
-            "defectos": defectos}
+    funcional = n_afirman > 0 and n_afirman == n_cubiertas and not defects
+    grade = T._FUNCIONAL if funcional else T._CONECTADO
+    return {"bloques": veredictos, "funcional": funcional, "grado": grade,
+            "defectos": defects}
 
 
-def grado_global(topologia_estado, funcional_ok):
+def grade_global(topology_status, funcional_ok):
     """Global grade combining topology (conectado) and functionality.
 
     - DECLARED topology + funcional_ok -> 'funcional' (grade 3)
     - DECLARED topology without functional -> 'conectado' (grade 2)
     """
-    if topologia_estado == T.DECLARADA and funcional_ok:
+    if topology_status == T.DECLARADA and funcional_ok:
         return T._FUNCIONAL
     return T._CONECTADO
 
 
 if __name__ == "__main__":
-    grafo = {
+    graph = {
         "bloques": [
             {"id": "bateria", "tipo": "fuente", "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "V-", "dominio": "tierra"}]},
             {"id": "adc", "tipo": "adc", "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "V-", "dominio": "tierra"}]},
@@ -136,15 +136,15 @@ if __name__ == "__main__":
         "bindings": [],
     }
     # double-ramp ADC = switching -> black box (datasheet contract)
-    modelos = {
+    models = {
         "adc": {"funcion": "convierte tensión a cuentas", "clase_modelo": "caja_negra", "mecanismo": "conmutacion"},
     }
-    v = verificar_funcional(grafo, modelos)
+    v = verify_functional(graph, models)
     import json
     print(json.dumps(v, ensure_ascii=False, indent=1))
 
     # now with a linear model (incorrect): refuses to promote switching
-    modelos_mal = {
+    bad_models = {
         "adc": {"funcion": "convierte tensión a cuentas", "clase_modelo": "lineal", "mecanismo": "conmutacion"},
     }
-    print(json.dumps(verificar_funcional(grafo, modelos_mal), ensure_ascii=False, indent=1))
+    print(json.dumps(verify_functional(graph, bad_models), ensure_ascii=False, indent=1))

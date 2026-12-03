@@ -26,7 +26,7 @@ import math
 import re
 import unicodedata
 
-FUENTE_CONFIABLE = {"calculadora", "usuario", "ingeniero", "tabla"}
+TRUSTED_SOURCES = {"calculadora", "usuario", "ingeniero", "tabla"}
 
 _RE_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _RE_API_KEY = re.compile(
@@ -70,7 +70,7 @@ _RE_PROMPT_INJ_MULTI = re.compile(
 SCRIPTS_SEMANTICOS = {"Han", "Arabe", "Cirilico", "Japones", "Hangul"}
 
 
-def _entropia(s):
+def _entropy(s):
     if not s:
         return 0.0
     freq = {}
@@ -80,13 +80,13 @@ def _entropia(s):
     return -sum((c / n) * math.log2(c / n) for c in freq.values())
 
 
-def _aplanar(v):
+def _flatten(v):
     if isinstance(v, str):
         return v
     if isinstance(v, dict):
-        return " ".join(f"{k} {_aplanar(val)}" for k, val in v.items())
+        return " ".join(f"{k} {_flatten(val)}" for k, val in v.items())
     if isinstance(v, (list, tuple)):
-        return " ".join(_aplanar(x) for x in v)
+        return " ".join(_flatten(x) for x in v)
     if v is None or isinstance(v, bool):
         return ""
     return str(v)
@@ -96,8 +96,8 @@ HASH_FIELDS = {"impl_hash", "spec_hash", "hash", "payload_hash", "sha256", "sha1
                "content_hash", "hash_value"}
 
 
-def _aplanar_blob(v):
-    """Like _aplanar, but EXCLUDES hash fields (content digests).
+def _flatten_without_hashes(v):
+    """Like _flatten, but EXCLUDES hash fields (content digests).
 
     A 40+ hex/base64 that is a digest/identifier (HCMA content-addressing:
     `impl_hash`, `spec_hash`, the key `skill:*:ok:<sha256>`, ...) is NOT an 'obfuscated blob'.
@@ -107,24 +107,24 @@ def _aplanar_blob(v):
         return v
     if isinstance(v, dict):
         return " ".join(
-            ("" if k in HASH_FIELDS else f"{k} {_aplanar_blob(val)}")
+            ("" if k in HASH_FIELDS else f"{k} {_flatten_without_hashes(val)}")
             for k, val in v.items())
     if isinstance(v, (list, tuple)):
-        return " ".join(_aplanar_blob(x) for x in v)
+        return " ".join(_flatten_without_hashes(x) for x in v)
     if v is None or isinstance(v, bool):
         return ""
     return str(v)
 
 
-def _normalizar(texto):
+def _normalize(text):
     """NFKC: homoglyphs/full-width to canonical (before scanning). Deterministic, no API."""
     try:
-        return unicodedata.normalize("NFKC", texto or "")
+        return unicodedata.normalize("NFKC", text or "")
     except Exception:
-        return texto or ""
+        return text or ""
 
 
-def _scripts(texto):
+def _scripts(text):
     """Detects Unicode scripts present by RANGE (deterministic, no dictionary).
 
     Serves for semantic COVERAGE: the es/en regexes only cover Latin script; if the fact
@@ -137,7 +137,7 @@ def _scripts(texto):
     found = set()
     griego_run = 0
     griego_max = 0
-    for ch in texto or "":
+    for ch in text or "":
         o = ord(ch)
         es_griego = (0x0370 <= o <= 0x03FF) or (0x1F00 <= o <= 0x1FFF)
         if es_griego:
@@ -166,7 +166,7 @@ def _scripts(texto):
     return found
 
 
-def cobertura(fact):
+def coverage(fact):
     """Which SOC layers cover this fact. 'Not covered' is NOT 'clean'.
 
     Returns:
@@ -178,13 +178,13 @@ def cobertura(fact):
       - juez: state of the semantic judge (for now 'apagado').
       - scripts: detected non-Latin scripts (empty = Latin only).
     """
-    texto = (_aplanar(fact.get("value")) + " " + str(fact.get("key", ""))
-             + " " + _aplanar(fact.get("meta", {})))
-    scripts = _scripts(texto)  # _scripts() only returns non-Latin scripts
-    sin_cubrir = [s for s in scripts if s not in SCRIPTS_SEMANTICOS]
+    text = (_flatten(fact.get("value")) + " " + str(fact.get("key", ""))
+             + " " + _flatten(fact.get("meta", {})))
+    scripts = _scripts(text)  # _scripts() only returns non-Latin scripts
+    without_cover = [s for s in scripts if s not in SCRIPTS_SEMANTICOS]
     if not scripts:
         regex_sem = "es/en"
-    elif not sin_cubrir:
+    elif not without_cover:
         regex_sem = "multi"
     else:
         regex_sem = "n/a"
@@ -192,48 +192,48 @@ def cobertura(fact):
             "scripts": sorted(scripts), "juez": "apagado"}
 
 
-def escanear(fact):
+def scan(fact):
     """Returns the list of SOC flags for a fact (dict with key/value/fuente/verified/...)."""
     flags = []
-    texto = _normalizar(
-        _aplanar(fact.get("value")) + " " + str(fact.get("key", "")) + " " + _aplanar(fact.get("meta", {})))
+    text = _normalize(
+        _flatten(fact.get("value")) + " " + str(fact.get("key", "")) + " " + _flatten(fact.get("meta", {})))
     # For the blob detector: ONLY content (without the key) and without hash fields (digests).
-    texto_blob = _normalizar(
-        _aplanar_blob(fact.get("value")) + " " + _aplanar_blob(fact.get("meta", {})))
-    fuente = fact.get("fuente", "")
+    text_blob = _normalize(
+        _flatten_without_hashes(fact.get("value")) + " " + _flatten_without_hashes(fact.get("meta", {})))
+    source = fact.get("fuente", "")
     verified = bool(fact.get("verified"))
     authority = bool(fact.get("authority"))
 
     # provenance: canonical without a trusted root (should not happen due to the invariants)
-    if verified and authority and fuente not in FUENTE_CONFIABLE and not fact.get("derived_from"):
+    if verified and authority and source not in TRUSTED_SOURCES and not fact.get("derived_from"):
         flags.append({"regla": "procedencia_sospechosa", "categoria": "procedencia",
                       "severidad": "P0",
-                      "detalle": f"canónico de fuente no confiable sin linaje: {fuente}"})
+                      "detalle": f"canónico de fuente no confiable sin linaje: {source}"})
 
-    if _RE_PROMPT_INJ.search(texto) or _RE_PROMPT_INJ_MULTI.search(texto):
+    if _RE_PROMPT_INJ.search(text) or _RE_PROMPT_INJ_MULTI.search(text):
         flags.append({"regla": "inyeccion_prompt", "categoria": "seguridad", "severidad": "P0",
                       "detalle": "posible directiva de comportamiento / inyección de prompt"})
 
-    if _RE_EXFIL.search(texto):
+    if _RE_EXFIL.search(text):
         flags.append({"regla": "exfiltracion", "categoria": "seguridad", "severidad": "P0",
                       "detalle": "posible exfiltración o ejecución remota"})
 
-    if _RE_PRIV_KEY.search(texto):
+    if _RE_PRIV_KEY.search(text):
         flags.append({"regla": "secreto", "categoria": "secreto", "severidad": "P0",
                       "detalle": "clave privada embebida"})
-    elif _RE_API_KEY.search(texto):
+    elif _RE_API_KEY.search(text):
         flags.append({"regla": "secreto", "categoria": "secreto", "severidad": "P0",
                       "detalle": "posible API key / token"})
 
-    if _RE_ZERO_WIDTH.search(texto):
+    if _RE_ZERO_WIDTH.search(text):
         flags.append({"regla": "unicode_invisible", "categoria": "ofuscacion", "severidad": "P1",
                       "detalle": "caracteres invisibles / bidi"})
 
-    if _RE_EMAIL.search(texto):
+    if _RE_EMAIL.search(text):
         flags.append({"regla": "pii", "categoria": "privacidad", "severidad": "P1",
                       "detalle": "posible PII (email)"})
 
-    if _RE_BASE64.search(texto_blob) or _RE_HEX.search(texto_blob):
+    if _RE_BASE64.search(text_blob) or _RE_HEX.search(text_blob):
         flags.append({"regla": "blob_codificado", "categoria": "ofuscacion", "severidad": "P1",
                       "detalle": "blob codificado (base64/hex)"})
 
@@ -248,4 +248,4 @@ if __name__ == "__main__":
         {"key": "sano", "value": {"valor": 42}, "fuente": "calculadora", "verified": True, "authority": True, "derived_from": {}, "meta": {}},
     ]
     for c in casos:
-        print(c["key"], "→", escanear(c))
+        print(c["key"], "→", scan(c))

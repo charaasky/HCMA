@@ -54,12 +54,12 @@ def _mean_log(xs):
     return sum(xs) / len(xs)
 
 
-def perplejidad_base(logprobs_gt):
+def base_perplexity(logprobs_gt):
     """PPL del modelo base: exp(-mean(logprobs_gt))."""
     return _exp_neg(_mean_log(logprobs_gt))
 
 
-def perplejidad_podada(logprobs_gt, log_mass_valid, sobrevive=None):
+def pruned_perplexity(logprobs_gt, log_mass_valid, sobrevive=None):
     """PPL post-poda (renormalizada sobre la masa de ramas válidas).
 
     log_podado[i] = logprobs_gt[i] - log_mass_valid[i]   (log de la prob. renormalizada).
@@ -85,8 +85,8 @@ def metricas(logprobs_gt, log_mass_valid, sobrevive=None):
     n = len(logprobs_gt)
     if sobrevive is None:
         sobrevive = [True] * n
-    ppl_base = perplejidad_base(logprobs_gt)
-    ppl_podado = perplejidad_podada(logprobs_gt, log_mass_valid, sobrevive)
+    ppl_base = base_perplexity(logprobs_gt)
+    ppl_podado = pruned_perplexity(logprobs_gt, log_mass_valid, sobrevive)
     sobrevivientes = sum(1 for s in sobrevive if s)
     return {
         "n_tokens": n,
@@ -99,7 +99,7 @@ def metricas(logprobs_gt, log_mass_valid, sobrevive=None):
     }
 
 
-def extraer_secuencia_logprobs(content):
+def extract_secuencia_logprobs(content):
     """Convierte la forma de OpenRouter `logprobs.content` en (tokens, logprobs_gt).
 
     Útil para `PPL_base` (sin poda). Para `PPL_podado`, el harness debe aportar

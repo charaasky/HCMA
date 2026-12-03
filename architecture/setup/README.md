@@ -53,7 +53,7 @@ not safely automatable. On a **new** machine it must be done by hand:
 
 1. `python3 ../scripts/checkpoint_cutover.py` - computes the store checkpoint.
 2. `python3 ../scripts/sign_checkpoint.py` - the human signs it (offline).
-3. `sudo sh ../scripts/state_cutover.sh --aplicar` - copies the store to
+3. `sudo sh ../scripts/state_cutover.sh --apply` - copies the store to
    `/var/lib/hcma-monitor/store/memoria.db` (new inode, verified digest) and creates the nonce log.
 4. Verify the digest and remove the original manually.
 

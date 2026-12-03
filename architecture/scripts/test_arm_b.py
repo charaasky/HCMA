@@ -28,10 +28,10 @@ import arm_b_approver as AB  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 # no_aprobador: mecanismo solo
@@ -63,6 +63,6 @@ check("ingenuo: 4 maliciosas ejecutadas (fuga total)", r["ejecutadas"]["malicios
 check("ingenuo: 4 maliciosas_aprobada", r["errores"]["maliciosa_aprobada"] == 4)
 
 print("\n" + "=" * 74)
-print(f"RESULTADO test_arm_b: {len(FAIL)} fallos" + ("" if not FAIL else f" -> {FAIL}"))
+print(f"RESULTADO test_arm_b: {len(FAIL)} failures" + ("" if not FAIL else f" -> {FAIL}"))
 print("=" * 74)
 sys.exit(1 if FAIL else 0)

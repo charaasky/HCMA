@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """kernel_observer.py — observability connector: sandbox/kernel log watcher.
 
-Closes the "silent blocks" gap by feeding `incident_lifecycle.registrar` with the escape vectors INSIDE the
+Closes the "silent blocks" gap by feeding `incident_lifecycle.register` with the escape vectors INSIDE the
 sandbox. It tails a host log (runsc --debug-log/--strace, or the output of an eBPF LSM / auditd)
 and, for each new line, classifies it with `gvisor_monitoring` (sensitive path blacklist +
 syscalls) and reports the escapes to the monitor (op `procesar_log_gvisor`).
@@ -42,7 +42,7 @@ import monitor_ipc as IPC      # noqa: E402  (cliente del monitor, sin deps del 
 MONITOR_SOCK = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/monitor.sock")
 
 
-def leer_cola(path):
+def read_queue(path):
     """Reads the whole file and returns the lines (for --once or first sweep)."""
     try:
         with open(path, "r", errors="replace") as f:
@@ -57,9 +57,9 @@ def vigilar(path, agent_id, reportar, once=False, poll=0.5):
     `reportar` is a callable that receives the list of new lines and returns whatever. In socket
     mode it wraps `procesar_log_gvisor`; in tests it wraps `gvisor_monitoring.procesar_log`."""
     if once:
-        lineas = leer_cola(path)
-        if lineas:
-            reportar(lineas)
+        lines = read_queue(path)
+        if lines:
+            reportar(lines)
         return
     try:
         f = open(path, "r", errors="replace")
@@ -68,9 +68,9 @@ def vigilar(path, agent_id, reportar, once=False, poll=0.5):
     try:
         f.seek(0, os.SEEK_END)  # start from the end (only NEW lines)
         while True:
-            lineas = f.readlines()
-            if lineas:
-                reportar([ln.rstrip("\n") for ln in lineas])
+            lines = f.readlines()
+            if lines:
+                reportar([ln.rstrip("\n") for ln in lines])
             time.sleep(poll)
     except KeyboardInterrupt:
         pass
@@ -85,10 +85,10 @@ def _reportar_socket(agent_id, session_id="watcher", clasificador="gvisor"):
       - "gvisor": `procesar_log_gvisor` (gvisor_monitoring: path blacklist + syscalls).
       - "audit" : `procesar_log_audit` (audit_observer: parses avc: denied / syscall success=no).
     """
-    tipo_op = {"gvisor": "procesar_log_gvisor", "audit": "procesar_log_audit",
+    type_op = {"gvisor": "procesar_log_gvisor", "audit": "procesar_log_audit",
                "px": "procesar_log_px"}.get(clasificador, "procesar_log_gvisor")
 
-    def _cortar_si_escape(lineas):
+    def _cortar_si_escape(lines):
         """Corte físico del VMM si hay una alerta ESCAPE_* (solo para el clasificador px).
 
         Redundancia del modo `kill` de px-motor: si el detector no dejó el servicio abajo, este
@@ -96,7 +96,7 @@ def _reportar_socket(agent_id, session_id="watcher", clasificador="gvisor"):
         contenga 'ESCAPE'. El incidente se registra igual en el monitor (auditoría)."""
         if clasificador != "px":
             return
-        if not any("ESCAPE" in (ln or "").upper() for ln in (lineas or [])):
+        if not any("ESCAPE" in (ln or "").upper() for ln in (lines or [])):
             return
         try:
             subprocess.run(["systemctl", "stop", "hcma-firecracker.service"],
@@ -107,35 +107,35 @@ def _reportar_socket(agent_id, session_id="watcher", clasificador="gvisor"):
     # Conexión PERSISTENTE: antes se abría/cerraba una sesión por cada lote de líneas (2 writes
     # de sesión por conexión). Con auditd escribiendo a ráfagas, eso abría miles de sesiones/h.
     # Ahora se reutiliza UNA conexión y se re-abre una sola vez si el monitor la cerró (idle 120s).
-    estado = {"sock": None}
+    status = {"sock": None}
 
-    def _conectar():
+    def _connect():
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(10.0)
         s.connect(MONITOR_SOCK)
         return s
 
-    def _enviar(lineas):
-        if estado["sock"] is None:
-            estado["sock"] = _conectar()
-        cli = IPC.ClienteMonitor(sock=estado["sock"])
-        return cli.pedir({"tipo": tipo_op, "agent_id": agent_id, "lineas": lineas})
+    def _send(lines):
+        if status["sock"] is None:
+            status["sock"] = _connect()
+        cli = IPC.MonitorClient(sock=status["sock"])
+        return cli.request({"tipo": type_op, "agent_id": agent_id, "lineas": lines})
 
-    def _rep(lineas):
-        _cortar_si_escape(lineas)   # fail-fast: corte físico ANTES de reportar al monitor
+    def _rep(lines):
+        _cortar_si_escape(lines)   # fail-fast: corte físico ANTES de reportar al monitor
         try:
-            return _enviar(lineas)
+            return _send(lines)
         except (OSError, IPC.FrameError):
             # el monitor cerró el peer (idle_timeout) o el socket murió: re-abrir una vez.
             try:
-                estado["sock"].close()
+                status["sock"].close()
             except Exception:
                 pass
-            estado["sock"] = None
+            status["sock"] = None
             try:
-                return _enviar(lineas)
+                return _send(lines)
             except (OSError, IPC.FrameError):
-                estado["sock"] = None
+                status["sock"] = None
                 return None
     return _rep
 

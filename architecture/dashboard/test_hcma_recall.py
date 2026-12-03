@@ -15,7 +15,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import hcma_recall as R  # noqa: E402
 
 
@@ -27,13 +27,13 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
-    m.write("color_perro", "gris", fuente="usuario", verified=True)
-    m.write("motor.potencia", 1500, unit="W", fuente="ingeniero", verified=True)
-    m.write("peso_motor", 42.5, unit="kg", fuente="ingeniero", verified=True)
-    m.write("perra:apodo", "guiya", fuente="usuario", verified=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    m.write("motor.potencia", 1500, unit="W", source="ingeniero", verified=True)
+    m.write("peso_motor", 42.5, unit="kg", source="ingeniero", verified=True)
+    m.write("perra:apodo", "guiya", source="usuario", verified=True)
     m.write("fuente:teoria_complejidad", "2-SAT decidible en tiempo polinomial",
-            fuente="ingeniero", verified=True)
+            source="ingeniero", verified=True)
 
     casos = [
         # (query, esperado)  — RECALL_PURO es lo que corta sin LLM
@@ -47,38 +47,38 @@ def main():
     ]
 
     ok = True
-    for q, esperado in casos:
-        d = R.resolver(q, m, top_k=5)
+    for q, expected in casos:
+        d = R.resolve(q, m, top_k=5)
         got = d["tipo"] if d["tipo"] == "RECALL_PURO" else "NO_RECALL"
-        pass_ = (got == esperado)
+        pass_ = (got == expected)
         ok &= pass_
-        print(f"  [{'OK' if pass_ else 'FALLA'}] {q!r} -> {d['tipo']} (esperado {esperado})")
+        print(f"  [{'OK' if pass_ else 'FAIL'}] {q!r} -> {d['tipo']} (esperado {expected})")
         if not pass_:
             print("       evidencia:", d.get("evidencia"))
 
     # Overlap por VALUE (no por KEY): preguntar por el CONTENIDO de un hecho debe devolverlo como
     # contexto (no RECALL_PURO, pero sí en hechos), para que el LLM pueda responder
     # "guiya era el apodo de tu perra". Antes esto se descartaba (m<1 en la KEY).
-    d_val = R.resolver("quién era mi guiya", m, top_k=5)
+    d_val = R.resolve("quién era mi guiya", m, top_k=5)
     keys_val = [f["key"] for f in d_val.get("hechos", [])]
     val_ok = (d_val["tipo"] != "RECALL_PURO") and ("perra:apodo" in keys_val)
     ok &= val_ok
-    print(f"  [{'OK' if val_ok else 'FALLA'}] value-overlap 'quién era mi guiya' -> {d_val['tipo']} hechos={keys_val}")
+    print(f"  [{'OK' if val_ok else 'FAIL'}] value-overlap 'quién era mi guiya' -> {d_val['tipo']} hechos={keys_val}")
     if not val_ok:
         print("       evidencia:", d_val.get("evidencia"))
 
     # Solapamiento DÉBIL (1 token de una key larga): NO debe inyectar ruido. Antes 'teoria' hacía
     # que el LLM contestara 'no sé' a 'relatividad general' por arrastrar 'fuente:teoria_complejidad'.
-    d_deb = R.resolver("cual es la formula de la teoria de la relatividad general", m, top_k=5)
+    d_deb = R.resolve("cual es la formula de la teoria de la relatividad general", m, top_k=5)
     deb_ok = (d_deb["tipo"] == "NO_HIT") and (len(d_deb.get("hechos", [])) == 0)
     ok &= deb_ok
-    print(f"  [{'OK' if deb_ok else 'FALLA'}] weak-overlap 'relatividad general' -> {d_deb['tipo']} hechos={[f['key'] for f in d_deb.get('hechos', [])]}")
+    print(f"  [{'OK' if deb_ok else 'FAIL'}] weak-overlap 'relatividad general' -> {d_deb['tipo']} hechos={[f['key'] for f in d_deb.get('hechos', [])]}")
     if not deb_ok:
         print("       evidencia:", d_deb.get("evidencia"))
 
     m.close()
     os.remove(db)
-    print("\nRESULTADO:", "✔ todos los casos pasan" if ok else "✘ hay fallas")
+    print("\nRESULT:", "✔ all cases pass" if ok else "✘ there are failures")
     sys.exit(0 if ok else 1)
 
 

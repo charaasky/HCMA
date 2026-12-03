@@ -72,6 +72,27 @@ modules now use English filenames, including `sqlite_memory.py`,
 monitor, proxy, dashboard, and their libraries together, and rebuild affected
 guest images. Existing database contents, protocol fields, and output paths
 retain their names.
+The SQLite memory class is now `HCMAMemorySQLite`; update existing imports to
+the new name.
+Dashboard role values are now `admin`, `user`, and `viewer`. Existing database
+rows and requests using `usuario` or `visor` remain accepted and are normalized
+when read or updated. API responses expose the English values, so external API
+clients that compare role strings should accept the new values before upgrading.
+The skill router uses `select_skill` and `create_skill` and English keyword names.
+Update external imports and calls; router decision values and stored fields are unchanged.
+The skill index exposes `SkillIndex`, `build_index`, and English helper names.
+Update imports and calls that use the former Spanish names or keywords. The memory
+SOC exposes `scan` and `coverage`; update calls using the former names.
+Existing SOC fields and classification values are unchanged.
+Chunk retrieval functions now use `search_chunks`, `find_chunk_by_position`,
+`find_chunk_by_reference`, `find_chunk_by_chapter_verse`, and
+`chapter_verse_in_query`. Update external callers to use these names.
+Several Python APIs now use English names, including `declare_need`,
+`current_authorization`, `sign_action`, `generate_key_pair`, `record_usage`,
+and `register_deliverable`. Update external callers when deploying the updated
+monitor, dashboard, and signer together; old method names are not retained.
+The deliverable types are now `Deliverable` and `InvalidDeliverable`, and the
+rendering functions are named `generate_pdf`. Update external Python callers.
 The reviewed Spanish filenames, including `prototype.py`, `provenance.py`,
 `execution_ledger.py`, `hcma_services.py`, and `component_selector.py`, now use
 English names. Update external imports and script invocations, and redeploy the

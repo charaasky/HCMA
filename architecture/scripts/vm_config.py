@@ -33,7 +33,7 @@ def _memtotal_mib():
     return 0
 
 
-def _limites():
+def _limits():
     return {
         "vcpu_max": min(32, os.cpu_count() or 1),
         "mem_min": 256,
@@ -43,7 +43,7 @@ def _limites():
 
 def vm_config_actual():
     """Estado actual de la VM + cotas para el dashboard. Nunca lanza."""
-    out = {"disponible": False, "limites": _limites()}
+    out = {"disponible": False, "limites": _limits()}
     if not os.path.exists(CONFIG):
         return out
     try:
@@ -85,7 +85,7 @@ def vm_config_set(vcpu, mem, smt):
         msg = (r.stderr or r.stdout or f"exit {r.returncode}").strip()[:500]
         return {"ok": False, "error": msg}
     try:
-        detalle = json.loads(r.stdout.strip())
-        return {"ok": True, "detalle": detalle}
+        detail = json.loads(r.stdout.strip())
+        return {"ok": True, "detalle": detail}
     except Exception:
         return {"ok": True, "detalle": (r.stdout or "ok").strip()[:200]}

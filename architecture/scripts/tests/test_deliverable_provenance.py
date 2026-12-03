@@ -5,14 +5,14 @@
 
 Cubre los bugs que Fable 5.2 confirmó (fable_bug_procedencia):
 
-  [1] dict crudo (sin SpecSellada) NO se registra.
+  [1] dict crudo (sin SealedSpec) NO se registra.
   [2] canal llm_runtime: techo UNVERIFIED (no promueve a canónica).
   [3] canal humano_simulado: techo UNVERIFIED (nunca ratifica de verdad).
   [4] BUG-A: forjar el carrier no alcanza — la firma humana no re-verificable se rechaza.
   [5] BUG-A/BUG-E: canal humano con firma válida (did, pedido, spec) SÍ registra canónica.
-  [6] BUG-B: spec sin fórmulas => SinCandidata (antes de escribir evento).
+  [6] BUG-B: spec sin fórmulas => NoCandidateError (antes de escribir evento).
   [7] BUG-D: hash estricto rechaza NaN/inf (no stringifica silencioso).
-  [8] entregable: generar_pdf rechaza dict crudo.
+  [8] entregable: generate_pdf rechaza dict crudo.
   [9] entregable: topología AUSENTE => formula_suelta + advertencia.
   [10] entregable: número sin node_id no se imprime.
 """
@@ -25,7 +25,7 @@ SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import provenance as P  # noqa: E402
 import deliverable as E  # noqa: E402
 import topology as T  # noqa: E402
@@ -49,7 +49,7 @@ def check(name, cond, detail=""):
 
 
 def mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
 SPEC = {
@@ -63,104 +63,104 @@ SPEC = {
     "lookup_queries": [],
 }
 
-# spec canónica válida (para skill_lib.registrar_spec): exige tests_dorados + outputs
+# spec canónica válida (para skill_lib.register_spec): exige tests_dorados + outputs
 SPEC_CANONICA = dict(SPEC, tests_dorados=[
     {"id": "t1", "inputs": {"x": 2}, "esperado": {"y": 4}}],
     outputs=[{"nombre": "y", "tolerancia": {"tipo": "abs", "valor": 1e-6}}])
 
 
-def _firma(did, pedido, spec):
-    return P._firmar_humano(did, pedido, spec)
+def _signature(did, request, spec):
+    return P._sign_human(did, request, spec)
 
 
-print("[1] dict crudo (sin SpecSellada) NO se registra")
+print("[1] dict crudo (sin SealedSpec) NO se registra")
 m = mem()
 try:
-    P.registrar_spec_sellada(m, "ejemplo", SPEC)
+    P.register_spec_sellada(m, "ejemplo", SPEC)
     check("1a. rechaza", False, "NO rechazó")
-except P.ProcedenciaInvalida:
+except P.InvalidProvenanceError:
     check("1a. rechaza", True)
 
 print("\n[2] canal llm_runtime: techo UNVERIFIED")
 m2 = mem()
 s_llm = P.sellar_spec_llm(m2, "pedido", SPEC)
-P.registrar_spec_sellada(m2, "dominio_ejemplo", s_llm)
-# el did real lo deriva inscribir_candidata del nombre normalizado: 'dominio_ejemplo'
+P.register_spec_sellada(m2, "dominio_ejemplo", s_llm)
+# el did real lo deriva register_candidate del nombre normalizado: 'dominio_ejemplo'
 check("2a. no hay spec canónica", m2.current("skill:dominio_ejemplo:spec") is None)
 check("2b. candidata unverified", m2.current("dominio:dominio_ejemplo:candidata") is None)
-check("2c. canal = llm_runtime", s_llm.canal == "llm_runtime")
+check("2c. canal = llm_runtime", s_llm.channel == "llm_runtime")
 
 print("\n[3] canal humano_simulado: techo UNVERIFIED")
 m3 = mem()
-s_sim = P.sellar_humano_simulado(m3, "pedido", SPEC)
-P.registrar_spec_sellada(m3, "dominio_ejemplo", s_sim)
+s_sim = P.sellar_human_simulado(m3, "pedido", SPEC)
+P.register_spec_sellada(m3, "dominio_ejemplo", s_sim)
 check("3a. no hay spec canónica", m3.current("skill:dominio_ejemplo:spec") is None)
 
 print("\n[4] BUG-A: firma humana inválida (forjada) NO ratifica")
 m4 = mem()
 try:
-    P.sellar_ratificacion_humana(m4, "pedido", "ejemplo", SPEC_CANONICA, firma="0" * 64)
+    P.seal_human_ratification(m4, "pedido", "ejemplo", SPEC_CANONICA, signature="0" * 64)
     check("4a. firma forjada se rechaza", False, "NO rechazó")
-except P.ProcedenciaInvalida:
+except P.InvalidProvenanceError:
     check("4a. firma forjada se rechaza", True)
 
 print("\n[5] BUG-E: firma humana válida liga (did, pedido, spec) y registra canónica")
 m5 = mem()
-firma_ok = _firma("ejemplo", "pedido", SPEC_CANONICA)
-s_hum = P.sellar_ratificacion_humana(m5, "pedido", "ejemplo", SPEC_CANONICA, firma_ok)
-P.registrar_spec_sellada(m5, "ejemplo", s_hum)
+signature_ok = _signature("ejemplo", "pedido", SPEC_CANONICA)
+s_hum = P.seal_human_ratification(m5, "pedido", "ejemplo", SPEC_CANONICA, signature_ok)
+P.register_spec_sellada(m5, "ejemplo", s_hum)
 check("5a. spec canónica registrada", m5.current("skill:ejemplo:spec") is not None)
 # la misma firma NO sirve para otro did (BUG-E: el did va firmado)
 m5b = mem()
-firma_ok = _firma("ejemplo", "pedido", SPEC_CANONICA)
-s_hum2 = P.sellar_ratificacion_humana(m5b, "pedido", "ejemplo", SPEC_CANONICA, firma_ok)
+signature_ok = _signature("ejemplo", "pedido", SPEC_CANONICA)
+s_hum2 = P.seal_human_ratification(m5b, "pedido", "ejemplo", SPEC_CANONICA, signature_ok)
 try:
-    P.registrar_spec_sellada(m5b, "OTRO_ID", s_hum2)
+    P.register_spec_sellada(m5b, "OTRO_ID", s_hum2)
     check("5b. firma no re-verificable en otro did se rechaza", False, "NO rechazó")
-except P.ProcedenciaInvalida:
+except P.InvalidProvenanceError:
     check("5b. firma no re-verificable en otro did se rechaza", True)
 
-print("\n[6] BUG-B: spec sin fórmulas => SinCandidata (antes de evento)")
+print("\n[6] BUG-B: spec sin fórmulas => NoCandidateError (antes de evento)")
 m6 = mem()
-spec_sin = dict(SPEC, formulas=[])
+spec_without = dict(SPEC, formulas=[])
 try:
-    P.sellar_spec_llm(m6, "pedido", spec_sin)
-    check("6a. SinCandidata", False, "NO lanzó")
-except P.SinCandidata:
-    check("6a. SinCandidata", True)
+    P.sellar_spec_llm(m6, "pedido", spec_without)
+    check("6a. NoCandidateError", False, "NO lanzó")
+except P.NoCandidateError:
+    check("6a. NoCandidateError", True)
 check("6b. no se escribió evento", m6.keys("evento:") == [])
 
 print("\n[7] BUG-D: hash estricto rechaza NaN")
 import math
 try:
-    P.normalizar({"x": float("nan")})
+    P.normalize({"x": float("nan")})
     check("7a. NaN rechazado", False, "NO rechazó")
 except (ValueError, TypeError):
     check("7a. NaN rechazado", True)
 
-print("\n[8] entregable: generar_pdf rechaza dict crudo")
+print("\n[8] entregable: generate_pdf rechaza dict crudo")
 m8 = mem()
 try:
-    E.generar_pdf({"pedido": "crudo"}, "/tmp/x.tex")
+    E.generate_pdf({"pedido": "crudo"}, "/tmp/x.tex")
     check("8a. rechaza", False, "NO rechazó")
-except E.EntregableInvalido:
+except E.InvalidDeliverable:
     check("8a. rechaza", True)
 
 print("\n[9] entregable: topología AUSENTE => formula_suelta + advertencia")
 m9 = mem()
-ent = E.crear_entregable(m9, "memoria usb", topologia_estados=[T.AUSENTE], numeros=[])
-check("9a. grado formula_suelta", ent.grado == "formula_suelta", ent.grado)
-check("9b. advertencia presente", any("topología" in f for f in ent.faltantes))
+ent = E.create_deliverable(m9, "memoria usb", topology_states=[T.AUSENTE], numbers=[])
+check("9a. grado formula_suelta", ent.grade == "formula_suelta", ent.grade)
+check("9b. advertencia presente", any("topología" in f for f in ent.missing))
 
 print("\n[10] entregable: número sin node_id no se imprime")
 m10 = mem()
-numeros = [
+numbers = [
     {"clave": "con_node", "valor": 1.0, "unidad": "u", "node_id": 123},
     {"clave": "sin_node", "valor": 2.0, "unidad": "u", "node_id": None},
 ]
-ent10 = E.crear_entregable(m10, "x", topologia_estados=[T.DECLARADA], numeros=numeros)
-check("10a. solo el número con node_id se conserva", len(ent10.numeros) == 1 and
-      ent10.numeros[0]["clave"] == "con_node", str(ent10.numeros))
+ent10 = E.create_deliverable(m10, "x", topology_states=[T.DECLARADA], numbers=numbers)
+check("10a. solo el número con node_id se conserva", len(ent10.numbers) == 1 and
+      ent10.numbers[0]["clave"] == "con_node", str(ent10.numbers))
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

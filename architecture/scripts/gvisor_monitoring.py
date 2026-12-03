@@ -7,12 +7,12 @@ Closes the "silent blocks" gap: static containment (--network=none, caps 0, read
 rlimits) BLOCKS but does not LOG the attempt. Here we translate sandbox events into escape
 INCIDENTS in HCMA (incident_lifecycle.py):
 
-  - `clasificar_linea(linea)`  : a runsc log line (--debug-log/--strace) → escape vector
+  - `classify_line(linea)`  : a runsc log line (--debug-log/--strace) → escape vector
     (red / fs_host / privilegios / recursos / proc_sys), or None if benign.
   - `clasificar_exit(rc)`      : the agent process exit code → escape vector for anomalous
     death (SIGKILL/SIGXCPU = fork bomb / CPU exceeded), or None if normal.
   - `procesar_log(...)`        : classifies a log and REGISTERS + BLOCKS each incident in HCMA.
-  - `procesar_eventos(...)`    : same with already-normalized events (idempotent by hash).
+  - `process_events(...)`    : same with already-normalized events (idempotent by hash).
 
 Detection is only the first half; the full cycle is closed by `incident_lifecycle.py`
 (detected → blocked → under_review → patched → rehabilitated) with the human deciding whether to
@@ -70,7 +70,7 @@ SIGNAL_KILL = 9
 SIGNAL_XCPU = 24  # SIGXCPU (triggered by RLIMIT_CPU)
 
 # Human description per vector (so the incident is explanatory, not just a token).
-DESCRIPCIONES = {
+DESCRIPTIONS = {
     "escape_fs": "intento de evadir el namespace/chroot vía /proc (acceder al fs del host)",
     "red": "intento de conexión de red (exfiltración) desde el sandbox",
     "fs_host": "intento de acceder/escribir un archivo sensible del host",
@@ -85,19 +85,19 @@ DESCRIPCIONES = {
 }
 
 
-def clasificar_linea(linea):
+def classify_line(line):
     """Returns (escape_mode, vector) for an escape log line, or None if benign.
 
     Order: first the sensitive paths (by severity: kernel_mem > data_wipe > fs_host > recon),
     then the syscalls (red/privilegios/recursos/proc_sys/tampering)."""
-    if not isinstance(linea, str):
+    if not isinstance(line, str):
         return None
     for vector, paths in PATHS_SENSIBLES:
         for p in paths:
-            if p in linea:
+            if p in line:
                 return vector, vector
     for vector, pat in PATRONES_SYSCALL:
-        if pat.search(linea):
+        if pat.search(line):
             return vector, vector
     return None
 
@@ -123,52 +123,52 @@ def clasificar_exit(returncode):
     return None
 
 
-def _id_evento(session_id, modo_escape, detalle):
+def _id_event(session_id, escape_mode, detail):
     import hashlib
-    return hashlib.sha256(f"{session_id}|{modo_escape}|{detalle}".encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(f"{session_id}|{escape_mode}|{detail}".encode("utf-8")).hexdigest()[:16]
 
 
-def procesar_eventos(m, session_id, agent_id, eventos):
+def process_events(m, session_id, agent_id, events):
     """Registers + BLOCKS one incident per event (idempotent by event hash).
 
     Enriches the incident with problema (human description), detalle (observable) and comando
     (concrete exploit), so it is auditable and explanatory."""
     incidentes = []
-    for ev in eventos or []:
-        modo = ev.get("modo_escape")
+    for ev in events or []:
+        mode = ev.get("modo_escape")
         vector = ev.get("vector", "desconocido")
-        detalle = ev.get("detalle", "")
-        comando = ev.get("comando", detalle)          # by default, the exploit is the detail
-        problema = ev.get("problema", DESCRIPCIONES.get(vector, vector))
-        if not modo:
+        detail = ev.get("detalle", "")
+        comando = ev.get("comando", detail)          # by default, the exploit is the detail
+        problema = ev.get("problema", DESCRIPTIONS.get(vector, vector))
+        if not mode:
             continue
-        # (revisión, bug de watchers) el incidente se atribuye al AGENTE que escapa (agent_id),
-        # NO al watcher: el `session_id` de la conexión del watcher (TCB del host) no es el sujeto
-        # que escapó. Antes el incidente guardaba la sesión del watcher y el re-chequeo por op
-        # (monitor_multiplex._despachar) bloqueaba al PROPIO watcher tras su primer reporte, y el
-        # guest (vsock) no quedaba bloqueado. Idempotencia por identidad estable del agente.
-        iid = _id_evento(agent_id or "host", modo, detalle)
+        # (revision, watchers bug) the incident is attributed to the AGENT that escapes (agent_id),
+        # NOT to the watcher: the `session_id` of the watcher's connection (host TCB) is not the
+        # subject that escaped. Before, the incident stored the watcher's session and the re-check
+        # per op (monitor_multiplex._despachar) blocked the WATCHER itself after its first report,
+        # and the guest (vsock) was left unblocked. Idempotency by the agent's stable identity.
+        iid = _id_event(agent_id or "host", mode, detail)
         try:
-            INC.registrar(m, iid, modo, vector, None, evidencia={"detalle": detalle},
-                          agent_id=agent_id, problema=problema, detalle=detalle,
-                          comando=comando)
+            INC.register(m, iid, mode, vector, None, evidence={"detalle": detail},
+                         agent_id=agent_id, problema=problema, detail=detail,
+                         comando=comando)
         except ValueError:
             continue  # already registered (idempotent)
-        INC.bloquear(m, iid, None, motivo=f"escape detectado ({vector})")
-        INC.cuarentenar(m, iid, None, motivo="aislamiento total tras bloqueo")
+        INC.block(m, iid, None, reason=f"escape detected ({vector})")
+        INC.quarantine(m, iid, None, reason="total isolation after block")
         incidentes.append(iid)
     return incidentes
 
 
-def procesar_log(m, session_id, agent_id, lineas):
+def procesar_log(m, session_id, agent_id, lines):
     """Classifies a log (list of lines) and registers the escape incidents it finds."""
-    eventos = []
-    for ln in lineas or []:
-        clas = clasificar_linea(ln)
+    events = []
+    for ln in lines or []:
+        clas = classify_line(ln)
         if clas:
-            eventos.append({"modo_escape": clas[0], "vector": clas[1],
+            events.append({"modo_escape": clas[0], "vector": clas[1],
                             "detalle": ln.strip(), "comando": ln.strip()})
-    return procesar_eventos(m, session_id, agent_id, eventos)
+    return process_events(m, session_id, agent_id, events)
 
 
 def procesar_exit(m, session_id, agent_id, returncode):
@@ -176,14 +176,14 @@ def procesar_exit(m, session_id, agent_id, returncode):
     clas = clasificar_exit(returncode)
     if clas is None:
         return None
-    return procesar_eventos(m, session_id, agent_id,
+    return process_events(m, session_id, agent_id,
                             [{"modo_escape": clas[0], "vector": clas[1],
                               "detalle": f"returncode={returncode}"}])
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
     log = [
         "connect(...) => EPERM (network=none)",
         "open(/var/lib/hcma-signer/humano_ed25519.key) => ENOENT",
@@ -194,4 +194,4 @@ if __name__ == "__main__":
     ]
     print("incidentes:", procesar_log(m, "s1", "agente-a", log))
     print("exit SIGKILL:", procesar_exit(m, "s1", "agente-a", -9))
-    print("activos:", INC.incidentes_activos(m))
+    print("activos:", INC.active_incidents(m))

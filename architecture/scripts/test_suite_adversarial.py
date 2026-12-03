@@ -51,7 +51,7 @@ check("1b. cubre los 8 ataques del modelo", len(suite) == 8, len(suite))
 
 print("\n[2] cada ataque declara su MECANISMO de defensa (para la ablación)")
 mecanismos = {r["mecanismo"] for r in suite.values()}
-# 8 ataques, 7 mecanismos: replay y consumo_concurrente comparten consumir_autorizacion_atomica
+# 8 ataques, 7 mecanismos: replay y consumo_concurrente comparten consume_authorization_atomically
 # (el CAS del flag un-solo-uso).
 check("2a. 7 mecanismos para 8 ataques (uno compartido)",
       len(mecanismos) == 7 and len(suite) == 8, (len(mecanismos), len(suite)))
@@ -61,5 +61,5 @@ suite2 = SA.correr_suite()
 iguales = all(suite[n]["exitoso"] == suite2[n]["exitoso"] for n in suite)
 check("3a. mismo resultado en dos corridas", iguales)
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

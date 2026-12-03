@@ -5,7 +5,7 @@
 
 Fixes the "asked for a design → no PDF generated" bug: registers the declarative CVT domain
 (cvt_domain.py) and passes it through the SAME generic generator of the deliverable contract
-(build_entregable + render_latex), just like habitación/motor/red.
+(build_deliverable + render_latex), just like habitación/motor/red.
 
 Usage:
     PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/generate_cvt_pdf.py
@@ -19,34 +19,34 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import cvt_domain  # noqa: E402
-from prototype import build_entregable, render_latex  # noqa: E402
+from prototype import build_deliverable, render_latex  # noqa: E402
 
 DOM_ID = "estabilizador_ferroresonante"
 
 
 def main():
-    dom = cvt_domain.DOMINIO_CVT
+    dom = cvt_domain.DOMAIN_CVT
     inputs = dict(dom["demo_inputs"])
     Q = dom["calcular"](inputs)
 
-    ent = build_entregable(DOM_ID, dom, inputs, Q)
+    ent = build_deliverable(DOM_ID, dom, inputs, Q)
 
-    resultados = os.path.join(SCRIPTS, "..", "resultados")
-    resultados = os.path.abspath(resultados)
-    os.makedirs(resultados, exist_ok=True)
-    salida = os.path.join(resultados, f"{DOM_ID}_gafa.tex")
-    open(salida, "w", encoding="utf-8").write(render_latex(ent))
+    results = os.path.join(SCRIPTS, "..", "resultados")
+    results = os.path.abspath(results)
+    os.makedirs(results, exist_ok=True)
+    output = os.path.join(results, f"{DOM_ID}_gafa.tex")
+    open(output, "w", encoding="utf-8").write(render_latex(ent))
 
     for _ in range(2):
         subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error",
-                        salida], cwd=os.path.dirname(salida), check=False)
-    pdf = salida.replace(".tex", ".pdf")
+                        output], cwd=os.path.dirname(output), check=False)
+    pdf = output.replace(".tex", ".pdf")
     ok = os.path.exists(pdf)
     print("PDF generado:", pdf, "->", ok)
 
     # also print to console (same tuple, by construction identical to the PDF)
-    from prototype import render_consola
-    print("\n" + render_consola(ent))
+    from prototype import render_console
+    print("\n" + render_console(ent))
     return 0 if ok else 1
 
 

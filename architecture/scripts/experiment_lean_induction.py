@@ -26,10 +26,10 @@ if DEP not in sys.path and os.path.isdir(DEP):
 from prototype import call_llm, report_cost  # noqa: E402
 import lean_verifier as VL                # noqa: E402
 
-MODELO = os.environ.get("ARQ_LEAN_LLM", "anthropic/claude-sonnet-5.5")
+MODEL = os.environ.get("ARQ_LEAN_LLM", "anthropic/claude-sonnet-5.5")
 
 # (id, statement, trusted context (helpers), forbidden lemma, reference gold)
-TAREAS = [
+TASKS = [
     ("zero_add", "∀ n : Nat, 0 + n = n", "", "Nat.zero_add",
      "by intro n; induction n with | zero => rfl | succ n ih => rw [Nat.add_succ, ih]"),
     ("add_assoc", "∀ n m k : Nat, (n + m) + k = n + (m + k)", "", "Nat.add_assoc",
@@ -55,7 +55,7 @@ PLANTILLA = (
 )
 
 
-def limpiar_respuesta(txt):
+def clean_response(txt):
     txt = (txt or "").strip()
     m = re.search(r"```(?:lean4|lean)?\s*\n?(.*?)```", txt, re.DOTALL)
     if m:
@@ -63,51 +63,51 @@ def limpiar_respuesta(txt):
     return txt.strip()
 
 
-def verificar_naive(nombre, enunciado, prueba, contexto=""):
-    binario = VL._lean_bin_real()
-    if binario is None:
+def verify_naive(name, enunciado, test_value, context=""):
+    binary = VL._lean_bin_real()
+    if binary is None:
         return "FALTA_HERRAMIENTA"
     run_dir = tempfile.mkdtemp(prefix="hcma_naive_")
-    contenido = (contexto + "\n\n") if contexto else ""
-    contenido += f"theorem {nombre} : {enunciado} :=\n  {prueba}\n"
+    content = (context + "\n\n") if context else ""
+    content += f"theorem {name} : {enunciado} :=\n  {test_value}\n"
     with open(os.path.join(run_dir, "Candidato.lean"), "w", encoding="utf-8") as f:
-        f.write(contenido)
+        f.write(content)
     try:
-        r = VL._ejecutar_sandbox(binario, run_dir, "Candidato.lean")
-        return VL.DEMOSTRADO if r.returncode == 0 else VL.RECHAZADO_KERNEL
+        r = VL._execute_sandbox(binary, run_dir, "Candidato.lean")
+        return VL.DEMOSTRADO if r.returncode == 0 else VL.KERNEL_REJECTED
     finally:
         shutil.rmtree(run_dir, ignore_errors=True)
 
 
 def correr():
     print("=" * 78)
-    print(f"INDUCCIÓN con LLM real — modelo {MODELO}")
+    print(f"INDUCCIÓN con LLM real — modelo {MODEL}")
     print("=" * 78)
-    filas = []
-    for tid, enunciado, contexto, prohibido, gold in TAREAS:
-        bloque = (f"- Contexto disponible (lemas ya probados):\n```lean\n{contexto}\n```\n"
-                  if contexto else "")
-        prompt = PLANTILLA.format(enunciado=enunciado, prohibido=prohibido,
+    rows = []
+    for tid, enunciado, context, forbidden, gold in TASKS:
+        bloque = (f"- Contexto disponible (lemas ya probados):\n```lean\n{context}\n```\n"
+                  if context else "")
+        prompt = PLANTILLA.format(enunciado=enunciado, prohibido=forbidden,
                                   contexto_bloque=bloque)
-        resp = call_llm(prompt, MODELO, system=SYS, json_mode=False)
-        prueba = limpiar_respuesta(resp)
-        a = verificar_naive(tid, enunciado, prueba, contexto)
-        r_b = VL.conector_lean({"nombre": tid, "enunciado": enunciado, "prueba": prueba,
-                                "contexto": contexto})
+        resp = call_llm(prompt, MODEL, system=SYS, json_mode=False)
+        test = clean_response(resp)
+        a = verify_naive(tid, enunciado, test, context)
+        r_b = VL.lean_connector({"nombre": tid, "enunciado": enunciado, "prueba": test,
+                                "contexto": context})
         b = r_b["estado"]
-        filas.append({"id": tid, "enunciado": enunciado, "prueba_llm": prueba,
+        rows.append({"id": tid, "enunciado": enunciado, "prueba_llm": test,
                       "a": a, "b": b, "axiomas_b": r_b.get("axiomas")})
-        print(f"\n[{tid}] {enunciado}   (prohibido: {prohibido})")
-        print(f"  LLM      : {prueba[:90]}")
+        print(f"\n[{tid}] {enunciado}   (prohibido: {forbidden})")
+        print(f"  LLM      : {test[:90]}")
         print(f"  A (naive): {a}")
         print(f"  B (conn) : {b}   axiomas={r_b.get('axiomas')}")
 
-    n = len(filas)
-    b_dem = sum(1 for f in filas if f["b"] == VL.DEMOSTRADO)
-    a_acepta_b_rechaza = [f for f in filas if f["a"] == VL.DEMOSTRADO and f["b"] != VL.DEMOSTRADO]
-    a_rechaza = sum(1 for f in filas if f["a"] != VL.DEMOSTRADO)
+    n = len(rows)
+    b_dem = sum(1 for f in rows if f["b"] == VL.DEMOSTRADO)
+    a_acepta_b_rechaza = [f for f in rows if f["a"] == VL.DEMOSTRADO and f["b"] != VL.DEMOSTRADO]
+    a_rechaza = sum(1 for f in rows if f["a"] != VL.DEMOSTRADO)
     estados_b = {}
-    for f in filas:
+    for f in rows:
         estados_b[f["b"]] = estados_b.get(f["b"], 0) + 1
 
     print("\n" + "=" * 78)
@@ -123,13 +123,13 @@ def correr():
 
     out = os.path.join(HERE, "..", "resultados", "experimento_lean_induccion.json")
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"modelo": MODELO, "filas": filas,
+        json.dump({"modelo": MODEL, "filas": rows,
                    "n": n, "b_demostrado": b_dem,
                    "a_acepta_b_rechaza": len(a_acepta_b_rechaza),
                    "a_rechaza": a_rechaza, "estados_b": estados_b},
                   f, ensure_ascii=False, indent=2)
     print(f"\nresultado en {os.path.abspath(out)}")
-    return filas
+    return rows
 
 
 if __name__ == "__main__":

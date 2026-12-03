@@ -23,7 +23,7 @@ def _sparql(query):
     return json.loads(urllib.request.urlopen(req, timeout=60).read().decode())
 
 
-def _datos_paises():
+def _data_paises():
     q = (
         "SELECT ?countryLabel ?pop ?date ?area WHERE {\n"
         "  VALUES ?country { wd:Q414 wd:Q30 wd:Q145 wd:Q155 wd:Q142 wd:Q183 }.\n"
@@ -50,16 +50,16 @@ def _datos_paises():
     return out
 
 
-def evaluar(backend, paises):
+def evaluate(backend, paises):
     stale = 0
     recomputar = 0
     for p in paises:
-        backend.escribir("poblacion", p["pop_old"])
-        backend.escribir("densidad", p["pop_old"] / p["area"],
-                         depende_de={"poblacion": backend.version("poblacion")})
-        backend.corregir("poblacion", p["pop_new"])
+        backend.write("poblacion", p["pop_old"])
+        backend.write("densidad", p["pop_old"] / p["area"],
+                         depends_on={"poblacion": backend.version("poblacion")})
+        backend.correct("poblacion", p["pop_new"])
         dens_new = p["pop_new"] / p["area"]
-        leido = backend.leer("densidad")
+        leido = backend.read("densidad")
         if leido is None:
             recomputar += 1          # detected invalidity (correct)
         elif abs(leido - dens_new) > 1e-9:
@@ -69,14 +69,14 @@ def evaluar(backend, paises):
 
 
 def main():
-    paises = _datos_paises()
+    paises = _data_paises()
     print(f"Drift derivado REAL: {len(paises)} países, densidad = población / área")
     for p in paises:
         print(f"  · {p['entidad']}: {p['pop_old']:.0f} → {p['pop_new']:.0f} hab "
               f"(área {p['area']:.0f} km²)")
 
-    s_bit, r_bit = evaluar(BackendBitemporal(), paises)
-    s_hcma, r_hcma = evaluar(BackendHCMA(), paises)
+    s_bit, r_bit = evaluate(BackendBitemporal(), paises)
+    s_hcma, r_hcma = evaluate(BackendHCMA(), paises)
     print("\n" + "=" * 66)
     print(f"  Bitemporal (sin linaje): stale-use = {s_bit:.2f} | recomputa = {r_bit:.2f}")
     print(f"  HCMA (con linaje):       stale-use = {s_hcma:.2f} | recomputa = {r_hcma:.2f}")

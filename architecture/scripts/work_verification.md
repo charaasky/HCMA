@@ -34,9 +34,9 @@ For anything consequential, do not trust what the agent *says*:
   - `embeddings_cacheados` - does not recompute embeddings per step.
   - `condicionamiento_evoluciona` - does not freeze text conditioning.
   - `sin_pasos_extra` - does not multiply steps with gradient accumulation against the spec.
-- `registrar_work_product(...)` + `verificar_y_cerrar(m, id, artifact)` - closes only if the
+- `register_work_product(...)` + `verify_and_close(m, id, artifact)` - closes only if the
   **real artifact** passes all checks.
-- `invariante_medir_antes_de_borrar(m, feature_id)` - "measure before drop" predicate: closes only
+- `invariant_measure_before_delete(m, feature_id)` - "measure before drop" predicate: closes only
   if a verified `fuente:medicion:<feature>` exists showing `perjudica=True`.
 
 ## Usage
@@ -45,15 +45,15 @@ For anything consequential, do not trust what the agent *says*:
 import work_verification as VT
 
 # agreed spec + requirement (the spec must exist with authority)
-m.write("cota:trainer:spec", {"formula_hash": "abc123"}, fuente="tabla", verified=True)
-VT.registrar_work_product(m, "trainer_v1", "trainer",
+m.write("cota:trainer:spec", {"formula_hash": "abc123"}, source="tabla", verified=True)
+VT.register_work_product(m, "trainer_v1", "trainer",
                           {"formula_hash": "abc123", "pasos_por_step": 1},
                           ["formula_coincide", "embeddings_cacheados",
                            "condicionamiento_evoluciona", "sin_pasos_extra"],
                           requiere=[("cota:trainer:spec", "conforme")])
 
 # the HARNESS (not the agent) extracts the real artifact from the code/config and verifies:
-estado, detalle = VT.verificar_y_cerrar(m, "trainer_v1", artifact_real)
+estado, detalle = VT.verify_and_close(m, "trainer_v1", artifact_real)
 ```
 
 `artifact_real` is built by the **harness/monitor** reading the real file/config (formula hash,

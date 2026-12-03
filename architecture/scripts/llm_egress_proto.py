@@ -1,24 +1,22 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""llm_egress_proto.py — framing del canal gateway <-> hcma-llm-egress (unix socket).
+"""Framing for the gateway-to-hcma-llm-egress Unix socket.
 
-Frame:  [u32 BE len(meta)] [u32 BE len(body)] [meta JSON utf-8] [body bytes]
-
-A diferencia de monitor_ipc (1 MiB, solo JSON), este canal lleva el body de un chat (prompt de
-decenas de KB) y la respuesta del proveedor (hasta varios MB) como BYTES, sin base64 ni re-parseo.
-Los topes se validan ANTES de leer el payload (un peer no puede hacernos reservar memoria).
+Frame: [u32 BE meta length] [u32 BE body length] [UTF-8 JSON metadata] [body bytes].
+Unlike the JSON-only monitor channel, this carries chat prompts and provider responses as bytes
+without base64 or reparsing. Limits are checked before reading payloads to bound allocation.
 """
 import json
 import struct
 
 MAX_META_BYTES = 64 * 1024
 MAX_REQ_BODY = 2 << 20      # 2 MiB: prompt
-MAX_RESP_BODY = 16 << 20    # 16 MiB: respuesta del proveedor
+MAX_RESP_BODY = 16 << 20    # 16 MiB: provider response
 
 
 class ProtoError(ValueError):
-    """Framing inválido o peer cerrado."""
+    """Invalid framing or closed peer."""
 
 
 def _recv_exact(sock, n):
@@ -26,36 +24,36 @@ def _recv_exact(sock, n):
     while len(buf) < n:
         chunk = sock.recv(min(65536, n - len(buf)))
         if not chunk:
-            raise ProtoError("el peer cerró antes de completar el frame")
+            raise ProtoError("peer closed before the frame was complete")
         buf.extend(chunk)
     return bytes(buf)
 
 
-def enviar(sock, meta, body=b"", max_body=MAX_RESP_BODY):
+def send_frame(sock, meta, body=b"", max_body=MAX_RESP_BODY):
     if not isinstance(meta, dict):
-        raise ProtoError("meta debe ser dict")
+        raise ProtoError("metadata must be a dictionary")
     m = json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(m) > MAX_META_BYTES:
-        raise ProtoError("meta excede tope")
+        raise ProtoError("metadata exceeds the size limit")
     if len(body) > max_body:
-        raise ProtoError("body excede tope")
+        raise ProtoError("body exceeds the size limit")
     sock.sendall(struct.pack(">II", len(m), len(body)) + m)
     if body:
         sock.sendall(body)
 
 
-def recibir(sock, max_body=MAX_REQ_BODY):
-    """Devuelve (meta: dict, body: bytes). Valida longitudes antes de leer el payload."""
+def receive_frame(sock, max_body=MAX_REQ_BODY):
+    """Return (metadata dictionary, body bytes), validating lengths before reading the payload."""
     mlen, blen = struct.unpack(">II", _recv_exact(sock, 8))
     if mlen == 0 or mlen > MAX_META_BYTES:
-        raise ProtoError("longitud de meta inválida: %d" % mlen)
+        raise ProtoError("invalid metadata length: %d" % mlen)
     if blen > max_body:
-        raise ProtoError("longitud de body excede tope: %d" % blen)
+        raise ProtoError("body length exceeds the limit: %d" % blen)
     try:
         meta = json.loads(_recv_exact(sock, mlen).decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as e:
-        raise ProtoError("meta no es JSON válido: %s" % e)
+        raise ProtoError("metadata is not valid JSON: %s" % e)
     if not isinstance(meta, dict):
-        raise ProtoError("meta no es un objeto")
+        raise ProtoError("metadata is not an object")
     body = _recv_exact(sock, blen) if blen else b""
     return meta, body

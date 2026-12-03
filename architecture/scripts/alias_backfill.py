@@ -4,7 +4,7 @@
 """alias_backfill.py — backfill of alias:<surface> -> target edges from the LEGACY format.
 
 Fable ruling 5.2 (fable_olvido_alias_fable.md): the change from "loop by VALUE" to
-"materialized edges" (crear_alias) was deployed WITHOUT backfill. This module DETECTS surfaces in
+"materialized edges" (create_alias) was deployed WITHOUT backfill. This module DETECTS surfaces in
 the old format and emits CANDIDATES (not edges): if the target is unanimous it is auto-created; if
 there is conflict, it goes to a human queue.
 
@@ -17,7 +17,7 @@ Legacy forms detected (inconsistent direction):
 import json
 import re
 
-from sqlite_memory import _norm_slug, _es_centinela  # noqa: E402
+from sqlite_memory import _norm_slug, _is_sentinel  # noqa: E402
 
 # Form 1 (bare S): "apodo de [mi] E" -> E
 _RE_APODO_DE = re.compile(
@@ -30,7 +30,7 @@ _RE_DE = re.compile(
 _RE_ES_ENTIDAD = re.compile(r"^(.+):es_(.+)$")
 
 
-def _valor(raw):
+def _value(raw):
     """Decodes the raw value (JSON) into a Python value (primitive string)."""
     try:
         v = json.loads(raw) if isinstance(raw, str) else raw
@@ -43,12 +43,12 @@ def _valor(raw):
 
 def detectar_aliases_legacy(m):
     """Returns sorted candidates: [{surface, votos, target_mayoritario, conflicto, formas}]."""
-    votos = {}
+    votes = {}
     formas = {}
     for r in m.conn.execute(
             "SELECT key, value FROM facts WHERE authority=1 AND stale=0").fetchall():
         key = r["key"] or ""
-        val = _valor(r["value"]).strip()
+        val = _value(r["value"]).strip()
         v = val.lower()
 
         # form 4: S:es_E = 'sí' (e.g. 'guiya:es_perra' = 'sí')
@@ -56,8 +56,8 @@ def detectar_aliases_legacy(m):
         if m_es and v in ("sí", "si", "yes"):
             s, e = _norm_slug(m_es.group(1)), _norm_slug(m_es.group(2))
             if s and e:
-                votos.setdefault(s, {}).setdefault(e, 0)
-                votos[s][e] += 1
+                votes.setdefault(s, {}).setdefault(e, 0)
+                votes[s][e] += 1
                 formas.setdefault(s, []).append(f"{key} = 'sí'")
                 continue
 
@@ -66,8 +66,8 @@ def detectar_aliases_legacy(m):
             e = _norm_slug(key[:-len(":apodo")])
             s = _norm_slug(val)
             if s and e:
-                votos.setdefault(s, {}).setdefault(e, 0)
-                votos[s][e] += 1
+                votes.setdefault(s, {}).setdefault(e, 0)
+                votes[s][e] += 1
                 formas.setdefault(s, []).append(f"{key} = '{val}' (invertida)")
                 continue
 
@@ -77,8 +77,8 @@ def detectar_aliases_legacy(m):
             if m_ap:
                 s, e = _norm_slug(key), _norm_slug(m_ap.group(1))
                 if s and e:
-                    votos.setdefault(s, {}).setdefault(e, 0)
-                    votos[s][e] += 1
+                    votes.setdefault(s, {}).setdefault(e, 0)
+                    votes[s][e] += 1
                     formas.setdefault(s, []).append(f"{key} = '{val}'")
                     continue
 
@@ -89,12 +89,12 @@ def detectar_aliases_legacy(m):
                 s = _norm_slug(key.split(":")[0])
                 e = _norm_slug(m_de.group(1))
                 if s and e:
-                    votos.setdefault(s, {}).setdefault(e, 0)
-                    votos[s][e] += 1
+                    votes.setdefault(s, {}).setdefault(e, 0)
+                    votes[s][e] += 1
                     formas.setdefault(s, []).append(f"{key} = '{val}'")
 
     out = []
-    for s, vs in sorted(votos.items()):
+    for s, vs in sorted(votes.items()):
         top = max(vs.items(), key=lambda kv: kv[1])
         out.append({"surface": s, "votos": vs, "target_mayoritario": top[0],
                     "conflicto": len(vs) > 1, "formas": formas.get(s, [])})
@@ -105,7 +105,7 @@ def clasificar_alias(key, value):
     """Classifies a (key, value) as one of the 4 legacy alias forms (Fable P0.1).
 
     Returns (surface, target) if alias-shaped, or None. Used in the monitor's WRITE PATH to route
-a write shaped like an alias to `crear_alias` (edge) instead of a legacy fact."""
+a write shaped like an alias to `create_alias` (edge) instead of a legacy fact."""
     key = key or ""
     val = value.strip() if isinstance(value, str) else ""
     v = val.lower()
@@ -140,20 +140,20 @@ a write shaped like an alias to `crear_alias` (edge) instead of a legacy fact.""
     return None
 
 
-def backfill(m, confirmaciones, fuente="usuario", dry_run=False):
-    """Creates the confirmed edges via crear_alias. `confirmaciones` = {surface: target}.
+def backfill(m, confirmaciones, source="usuario", dry_run=False):
+    """Creates the confirmed edges via create_alias. `confirmaciones` = {surface: target}.
 
     `fuente` defaults to 'usuario': the edge is a human CONFIRMATION (not raw SQL), so it
     inherits authority and becomes verified. To audit the migration it can be distinguished by
     meta.tipo='alias'. Returns [{'surface','target','version'}] (version=None in dry_run)."""
-    creadas = []
+    created = []
     for s, t in confirmaciones.items():
         if dry_run:
-            creadas.append({"surface": s, "target": t, "version": None})
+            created.append({"surface": s, "target": t, "version": None})
             continue
-        v = m.crear_alias(s, t, fuente=fuente, verified=True)
-        creadas.append({"surface": s, "target": t, "version": v})
-    return creadas
+        v = m.create_alias(s, t, source=source, verified=True)
+        created.append({"surface": s, "target": t, "version": v})
+    return created
 
 
 def retirar_legacy(m, surfaces, dry_run=False):
@@ -163,19 +163,19 @@ def retirar_legacy(m, surfaces, dry_run=False):
     Returns [{'key','retirados'}] of the affected keys."""
     afectados = []
     for s in surfaces:
-        claves = [r["key"] for r in m.conn.execute(
+        keys = [r["key"] for r in m.conn.execute(
             "SELECT key FROM facts WHERE (key=? OR key LIKE ?) AND authority=1 AND stale=0",
             (s, s + ":%")).fetchall()]
-        for k in claves:
+        for k in keys:
             if dry_run:
                 afectados.append({"key": k, "retirados": 0})
                 continue
-            n = m.retirar(k, motivo=f"superseded por alias:{s}", autor="migracion:alias_v2")
+            n = m.retract(k, reason=f"superseded por alias:{s}", author="migracion:alias_v2")
             afectados.append({"key": k, "retirados": n})
     return afectados
 
 
-def detectar_alias_por_nombre(m):
+def detect_alias_by_name(m):
     """Fable P2: facts `E:nombre = V` (verified, a single word) are alias:<v> -> E candidates.
 
     Returns [{'surface','target','origen'}] for human confirmation (does NOT auto-create)."""
@@ -184,15 +184,15 @@ def detectar_alias_por_nombre(m):
             "SELECT key, value FROM facts WHERE key LIKE '%:nombre' AND authority=1 AND stale=0"
     ).fetchall():
         e = _norm_slug(r["key"].rsplit(":nombre", 1)[0])
-        v = _valor(r["value"]).strip()
+        v = _value(r["value"]).strip()
         s = _norm_slug(v)
         # P1.4: sentinels ('desconocido', 'no sé', ...) are NOT names nor alias surfaces.
-        if e and s and v.isalpha() and not _es_centinela(v):
+        if e and s and v.isalpha() and not _is_sentinel(v):
             out.append({"surface": s, "target": e, "origen": r["key"]})
     return out
 
 
-def validar_invariantes_alias(m):
+def validate_alias_invariants(m):
     """Fable P1.2: returns the list of alias invariant violations.
 
     I1: every detected legacy surface has its alias:<S> edge.
@@ -219,7 +219,7 @@ def validar_invariantes_alias(m):
         if vivos:
             violaciones.append({"invariante": "I2", "surface": s,
                                 "detalle": f"existe alias:{s} y hay {vivos} claves {s}/{s}:* vivas"})
-        t = _valor(r["value"])
+        t = _value(r["value"])
         if not m.conn.execute(
                 "SELECT COUNT(*) FROM facts WHERE key LIKE ? AND authority=1 AND stale=0",
                 (t + ":%",)).fetchone()[0]:

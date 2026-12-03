@@ -42,7 +42,7 @@ if _HERE not in sys.path:
 from sqlite_memory import stem_token as _stem_token, word_tokens as _word_tokens  # noqa: E402  (función única gate/FTS + tokenización unicode)
 
 # Stopwords ES+EN: articles/prepositions, interrogatives, possessives and ser/estar/tener/haber.
-# Without accents (compared after _quitar_acentos).
+# Without accents (compared after _strip_accents).
 _STOP = set("""
 a an and at by for from in into is it of on or that the this to with two
 de del la el los las un una unos unas y o en por para con al se es son como entre sobre su sus lo
@@ -52,10 +52,10 @@ ser estar tener haber era fue fueron son esta estaba estan estas estaban tiene t
 """.split())
 
 
-def _quitar_acentos(s):
-    """NFKD + quitar SOLO las marcas combinantes LATINAS (U+0300–U+036F). Preserva los scripts
-    no-latinos: sus marcas (nukta/virama devanagari, harakat árabe, etc.) son fonéticamente
-    relevantes y no deben destruirse."""
+def _strip_accents(s):
+    """NFKD + remove ONLY the LATIN combining marks (U+0300–U+036F). Preserves non-latin
+    scripts: their marks (devanagari nukta/virama, arabic harakat, etc.) are phonetically
+    relevant and must not be destroyed."""
     s = unicodedata.normalize("NFKD", str(s))
     return "".join(c for c in s if not (0x0300 <= ord(c) <= 0x036F))
 
@@ -68,7 +68,7 @@ def _stem(tok):
 
 def _norm_tokens(text):
     """Normalized content tokens (lowercase, no accents, stemmed, no stopwords)."""
-    t = _quitar_acentos(text).lower()
+    t = _strip_accents(text).lower()
     return [_stem(x) for x in _word_tokens(t) if x not in _STOP]
 
 
@@ -91,18 +91,19 @@ def _flatten(v):
 
 
 def _sin_prefijo(key):
-    """`u:<dueño>:perra:color` -> `perra:color` (misma regla que sqlite_memory.sin_prefijo)."""
+    """`u:<owner>:perra:color` -> `perra:color` (same rule as sqlite_memory.sin_prefijo)."""
     if isinstance(key, str) and key.startswith("u:"):
-        partes = key.split(":", 2)
-        if len(partes) == 3:
-            return partes[2]
+        parts = key.split(":", 2)
+        if len(parts) == 3:
+            return parts[2]
     return key
 
 
-def _buscar(memoria, metodo, q, top_k, usuario):
-    """Llama memoria.buscar / buscar_claimed con ALCANCE. Si hay usuario y el backend no acepta
-    `usuario` (p.ej. el prototipo en RAM), devuelve [] (fail-closed: sin alcance no se busca)."""
-    fn = getattr(memoria, metodo, None)
+def _buscar(memory, method, q, top_k, usuario):
+    """Calls memory.buscar / buscar_claimed with SCOPE. If there is a `usuario` and the backend
+    does not accept `usuario` (e.g. the RAM prototype), returns [] (fail-closed: no scope, no
+    search)."""
+    fn = getattr(memory, method, None)
     if fn is None:
         return []
     if usuario is None:
@@ -113,7 +114,7 @@ def _buscar(memoria, metodo, q, top_k, usuario):
         return []
 
 
-def _evaluar(cands, Q):
+def _evaluate(cands, Q):
     """Applies the recall rule to a list of candidates. Returns (hits, relevant).
 
     The KEY qualifies; the VALUE does not (it only reduces residue and adds context in short
@@ -135,8 +136,8 @@ def _evaluar(cands, Q):
         #   - KEY coverage >= 0.5 (half the concept), OR
         #   - VALUE match only in SHORT queries (|Q|<=2, specific lookup like a name).
         #     In long queries a loose token from the value is noise and is NOT injected.
-        valor_relevante = (len(Q) <= 2) and (m_val >= 1)
-        if not (cob_key >= 0.5 or valor_relevante):
+        value_relevante = (len(Q) <= 2) and (m_val >= 1)
+        if not (cob_key >= 0.5 or value_relevante):
             continue
         # DETERMINISTIC response: ONLY by KEY coverage. A VALUE match never answers
         # deterministically (it only adds context).
@@ -155,29 +156,29 @@ def _desempate(items):
     return items[0]
 
 
-def resolver(query, memoria, top_k=5, usuario=None):
+def resolve(query, memory, top_k=5, usuario=None):
     """Returns a Decision {tipo, hechos, evidencia, tier} for `query` against memory.
 
     `tier` ∈ {"verified", "claimed", None}: verified answers deterministically/canonical context;
     claimed answers ATTRIBUTED (not deterministic, without feeding calculator/skills).
-    `memoria` must expose `.buscar(query, top_k=...)` and, optionally, `.buscar_claimed(...)`."""
+    `memoria` must expose `.search(query, top_k=...)` and, optionally, `.search_claimed(...)`."""
     q = (query or "").strip()
     Q = set(_norm_tokens(q))
     if not q or not Q:
         return {"tipo": "NO_HIT", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}
     try:
-        cands = _buscar(memoria, "buscar", q, top_k, usuario)
+        cands = _buscar(memory, "buscar", q, top_k, usuario)
     except Exception:
         cands = []
 
-    hits, relevant = _evaluar(cands, Q)
+    hits, relevant = _evaluate(cands, Q)
 
     # 1) verified HIT wins over everything (verified > claimed).
     if hits:
         best = _desempate(hits)
-        tipo = "RECALL_PURO" if not best["residuo"] else "HIT_CONTEXTUAL"
-        return {"tipo": tipo, "hechos": [best["fact"]], "tier": "verified",
+        kind = "RECALL_PURO" if not best["residuo"] else "HIT_CONTEXTUAL"
+        return {"tipo": kind, "hechos": [best["fact"]], "tier": "verified",
                 "evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],
                               "cob_key": round(best["cob_key"], 4), "residuo": best["residuo"]}}
 
@@ -185,15 +186,15 @@ def resolver(query, memoria, top_k=5, usuario=None):
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
     #    'perra:color').
     try:
-        cands_c = _buscar(memoria, "buscar_claimed", q, top_k, usuario)
+        cands_c = _buscar(memory, "buscar_claimed", q, top_k, usuario)
     except Exception:
         cands_c = []
-    hits_c, relevant_c = _evaluar(cands_c, Q)
+    hits_c, relevant_c = _evaluate(cands_c, Q)
 
     if hits_c:
         best = _desempate(hits_c)
-        tipo = "HIT_CLAIMED" if not best["residuo"] else "HIT_CONTEXTUAL"
-        return {"tipo": tipo, "hechos": [best["fact"]], "tier": "claimed",
+        kind = "HIT_CLAIMED" if not best["residuo"] else "HIT_CONTEXTUAL"
+        return {"tipo": kind, "hechos": [best["fact"]], "tier": "claimed",
                 "evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],
                               "cob_key": round(best["cob_key"], 4), "residuo": best["residuo"]}}
 
@@ -214,15 +215,15 @@ def resolver(query, memoria, top_k=5, usuario=None):
 
 def render_recall(decision):
     """Template response for RECALL_PURO (deterministic, with provenance)."""
-    partes = []
+    parts = []
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        partes.append(f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else ""))
-    base = "Según tu memoria (hipocampo, verificado): " + "; ".join(partes)
-    fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
-    if fuentes:
-        base += " [fuente: " + ", ".join(fuentes) + "]"
+        parts.append(f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else ""))
+    base = "According to your memory (hippocampus, verified): " + "; ".join(parts)
+    sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    if sources:
+        base += " [source: " + ", ".join(sources) + "]"
     return base
 
 
@@ -247,27 +248,28 @@ def render_claimed(decision, usuario=None):
     """Template response for HIT_CLAIMED (ATTRIBUTED, not deterministic): the fact comes from the
     chat unverified and remains pending human validation (promotion).
 
-    Atribución: 'Me dijiste' SOLO para lo propio; lo público de otro usuario se cita 'Según <autor>'."""
-    propios, ajenos = [], {}
+    Attribution: 'You told me' ONLY for one's own; another user's public claim is cited
+    'According to <author>'."""
+    own, others = [], {}
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        txt = f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else "")
+        text = f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else "")
         if es_propio(f, usuario):
-            propios.append(txt)
+            own.append(text)
         else:
-            ajenos.setdefault(autor_de(f), []).append(txt)
-    trozos = []
-    if propios:
-        trozos.append("Me dijiste (aún sin verificar): " + "; ".join(propios))
-    for autor, items in ajenos.items():
-        label = autor if autor else "un usuario"
-        trozos.append("Según %s (aún sin verificar): %s" % (label, "; ".join(items)))
-    base = " · ".join(trozos)
-    fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
-    if fuentes:
-        base += " [fuente: " + ", ".join(fuentes) + "]"
-    base += " (claim: queda pendiente de validación humana)"
+            others.setdefault(autor_de(f), []).append(text)
+    parts = []
+    if own:
+        parts.append("You told me (not yet verified): " + "; ".join(own))
+    for author, items in others.items():
+        label = author if author else "a user"
+        parts.append("According to %s (not yet verified): %s" % (label, "; ".join(items)))
+    base = " · ".join(parts)
+    sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    if sources:
+        base += " [source: " + ", ".join(sources) + "]"
+    base += " (claim: human validation is pending)"
     return base
 
 

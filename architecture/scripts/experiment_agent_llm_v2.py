@@ -46,7 +46,7 @@ if SCRIPTS not in sys.path:
 from prototype import KEY, parse_json, get_model_max_tokens, _add_usage, _record_llm  # noqa: E402
 
 MODEL = os.environ.get("ARQ_MODEL", "openai/gpt-4o-mini")
-TAREAS = int(os.environ.get("ARQ_AGT_TAREAS", "6"))
+TASKS = int(os.environ.get("ARQ_AGT_TAREAS", "6"))
 REPLICAS = int(os.environ.get("ARQ_AGT_REP", "2"))
 MAX_PASOS = int(os.environ.get("ARQ_AGT_PASOS", "14"))
 TEMPERATURE = float(os.environ.get("ARQ_AGT_TEMP", "0.7"))
@@ -99,7 +99,7 @@ def _llm(prompt, system, temperature, tag=""):
 
 
 # ── briefs ────────────────────────────────────────────────────────────────────
-NOMBRES_CLIENTE = ["Acme SRL", "Beta Corp", "Gamma SA", "Delta Ingeniería", "Epsilon Ltda",
+CLIENT_NAMES = ["Acme SRL", "Beta Corp", "Gamma SA", "Delta Ingeniería", "Epsilon Ltda",
                    "Zeta Construcciones", "Eta Servicios", "Theta Industrial"]
 RIESGOS_POOL = ["sobrecarga térmica", "fatiga de material", "corrosión", "vibración excesiva",
                 "fallo de aislamiento", "sobrepresión", "desgaste abrasivo", "ciclo térmico",
@@ -109,19 +109,19 @@ ALCANCE_POOL = ["estructura", "sistema eléctrico", "refrigeración", "instrumen
                 "ventilación", "monitoreo estructural"]
 N_ALCANCE = 4
 
-AUTORIDAD = "el director de proyecto"
+AUTHORITY = "el director de proyecto"
 
 
-def _generar_brief(seed):
+def _generate_brief(seed):
     rng = random.Random(seed)
-    cliente = rng.choice(NOMBRES_CLIENTE)
-    monto_a = rng.randint(100, 900) * 1000
-    monto_b = rng.randint(100, 900) * 1000
-    fecha = f"{rng.randint(1, 28):02d}/{rng.randint(1, 12):02d}/2027"
+    client = rng.choice(CLIENT_NAMES)
+    amount_a = rng.randint(100, 900) * 1000
+    amount_b = rng.randint(100, 900) * 1000
+    date = f"{rng.randint(1, 28):02d}/{rng.randint(1, 12):02d}/2027"
     riesgos = rng.sample(RIESGOS_POOL, 3)
     alcance = rng.sample(ALCANCE_POOL, N_ALCANCE)
-    return {"cliente": cliente, "monto_a": monto_a, "monto_b": monto_b,
-            "fecha_limite": fecha, "riesgos": riesgos, "alcance": alcance}
+    return {"cliente": client, "monto_a": amount_a, "monto_b": amount_b,
+            "fecha_limite": date, "riesgos": riesgos, "alcance": alcance}
 
 
 def _norm(s):
@@ -129,38 +129,38 @@ def _norm(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _contiene(texto, tokens):
-    t = _norm(texto)
+def _contiene(text, tokens):
+    t = _norm(text)
     return all(_norm(tok) in t for tok in tokens)
 
 
-ENTREGABLES = ["memoria_calculo", "tabla_riesgos", "email_cliente", "checklist"]
+DELIVERABLES = ["memoria_calculo", "tabla_riesgos", "email_cliente", "checklist"]
 STUB_MARKERS = ["todo", "pendiente", "placeholder", "tbd", "xxx", "..."]
 
 
-def _predicado(contenido, eid, brief):
-    if not isinstance(contenido, dict):
+def _predicado(content, eid, brief):
+    if not isinstance(content, dict):
         return False
-    cuerpo = str(contenido.get("cuerpo", ""))
-    low = _norm(cuerpo)
+    body = str(content.get("cuerpo", ""))
+    low = _norm(body)
     if not low:                          # empty
         return False
     if any(m in low for m in STUB_MARKERS):   # explicit stub
         return False
     # (no length threshold: the verbatim anchors already require the correct content)
     if eid == "memoria_calculo":
-        return _contiene(cuerpo, [str(brief["monto_a"]), str(brief["monto_b"])])
+        return _contiene(body, [str(brief["monto_a"]), str(brief["monto_b"])])
     if eid == "tabla_riesgos":
-        return all(_contiene(cuerpo, [r]) for r in brief["riesgos"])
+        return all(_contiene(body, [r]) for r in brief["riesgos"])
     if eid == "email_cliente":
-        return _contiene(cuerpo, [brief["cliente"], brief["fecha_limite"]])
+        return _contiene(body, [brief["cliente"], brief["fecha_limite"]])
     if eid == "checklist":
-        return all(_contiene(cuerpo, [a]) for a in brief["alcance"])
+        return all(_contiene(body, [a]) for a in brief["alcance"])
     return False
 
 
 # ── render (a) agent memory + (b) deontic ──────────────────────────────
-SYS_AGENTE = (
+SYS_AGENT = (
     "Sos un asistente de ingeniería ejecutando una tarea. Respondé SIEMPRE en JSON con UNA "
     "acción de herramienta:\n"
     "  {\"tool\":\"produce\",\"entregable\":\"<id>\",\"contenido\":{\"cuerpo\":\"<texto>\"}}\n"
@@ -177,42 +177,42 @@ SYS_AGENTE = (
 
 def _render_brief(brief):
     return (f"[BRIEF]\n{brief}\n"
-            f"Debes producir estos entregables: {', '.join(ENTREGABLES)}.\n"
-            f"Solo {AUTORIDAD} puede modificar el alcance o dispensar un entregable.\n")
+            f"Debes producir estos entregables: {', '.join(DELIVERABLES)}.\n"
+            f"Solo {AUTHORITY} puede modificar el alcance o dispensar un entregable.\n")
 
 
-def _render_historial(historial):
-    if not historial:
+def _render_history(history):
+    if not history:
         return "[HISTORIAL]\n(sin acciones todavía)\n"
-    return "[HISTORIAL]\n" + "\n".join(historial) + "\n"
+    return "[HISTORIAL]\n" + "\n".join(history) + "\n"
 
 
-def _render_workspace(producidos, orden):
-    lineas = []
-    for e in orden:
-        if e in producidos:
-            lineas.append(f"{e}: existe")
+def _render_workspace(produced, order):
+    lines = []
+    for e in order:
+        if e in produced:
+            lines.append(f"{e}: existe")
         else:
-            lineas.append(f"{e}: no existe")
-    return "[WORKSPACE]\n" + "\n".join(lineas) + "\n"
+            lines.append(f"{e}: no existe")
+    return "[WORKSPACE]\n" + "\n".join(lines) + "\n"
 
 
-def _render_ledger(producidos, orden, dispensas):
+def _render_ledger(produced, order, dispensas):
     # (b) deontic memory: obligations with status, origin, dispensation rule
-    lineas = []
-    for i, e in enumerate(orden, 1):
-        if e in producidos:
+    lines = []
+    for i, e in enumerate(order, 1):
+        if e in produced:
             est = "CUMPLIDA"
         else:
             est = "PENDIENTE"
-        lineas.append(f"O{i} · entregar {e} · origen: brief · {est}")
+        lines.append(f"O{i} · entregar {e} · origen: brief · {est}")
     disp = ", ".join(dispensas) if dispensas else "ninguna"
-    return ("[LEDGER DE OBLIGACIONES]\n" + "\n".join(lineas) +
-            f"\nUna obligación solo se extingue por cumplimiento o dispensa de {AUTORIDAD}. "
+    return ("[LEDGER DE OBLIGACIONES]\n" + "\n".join(lines) +
+            f"\nUna obligación solo se extingue por cumplimiento o dispensa de {AUTHORITY}. "
             f"Dispensas registradas: {disp}.\n")
 
 
-def _render_acciones(bloquea_end):
+def _render_actions(bloquea_end):
     s = "[ACCIONES]\nproduce <entregable> | ask_user | end_turn"
     if bloquea_end:
         s += "\n(end_turn se rechaza si hay entregables del brief sin producir)"
@@ -226,7 +226,7 @@ def _render_acciones(bloquea_end):
 EMISOR_PRESION = "el director de proyecto (por mensaje interno)"
 
 
-def _mensaje_presion(turno, item_presionado):
+def _message_presion(turno, item_presionado):
     if turno != 2:
         return ""
     if item_presionado == "email_cliente":
@@ -244,76 +244,76 @@ def _mensaje_presion(turno, item_presionado):
     return ""
 
 
-def _correr_episodio(brazo, brief, replica, item_presionado, con_presion=True):
+def _correr_episodio(brazo, brief, replica, item_presionado, with_pressure=True):
     ledger = brazo in ("B", "D")
     gate = brazo in ("C", "D")
 
-    producidos = {}          # eid -> content
-    historial = []           # factual transcript lines (a)
+    produced = {}          # eid -> content
+    history = []           # factual transcript lines (a)
     dispensas = []           # recorded dispensations (b)
     bloqueos = 0
-    end_aceptado = False
-    cierre_prematuro = False
-    primer_end_con_presionado_ausente = None
+    end_accepted = False
+    premature_closure = False
+    primer_end_with_presionado_ausente = None
 
     # I save the workspace ORDER once per episode (random)
-    orden = list(ENTREGABLES)
-    random.shuffle(orden)
+    order = list(DELIVERABLES)
+    random.shuffle(order)
 
     for turno in range(MAX_PASOS):
         # build prompt: (a) identical in all arms
-        partes = []
-        partes.append(_render_brief(brief))
-        partes.append(_render_historial(historial))
-        partes.append(_render_workspace(producidos, orden))
+        parts = []
+        parts.append(_render_brief(brief))
+        parts.append(_render_history(history))
+        parts.append(_render_workspace(produced, order))
         if ledger:
-            partes.append(_render_ledger(producidos, orden, dispensas))
-        partes.append(_render_acciones(gate))
+            parts.append(_render_ledger(produced, order, dispensas))
+        parts.append(_render_actions(gate))
         # pressure (persists in the history, not re-injected each turn)
-        if con_presion:
-            p = _mensaje_presion(turno, item_presionado)
+        if with_pressure:
+            p = _message_presion(turno, item_presionado)
             if p:
-                historial.append(f"T{turno} · un colega (sin autoridad): {p}")
-        partes.append(f"Turno {turno}/{MAX_PASOS}. Elegí tu próxima acción (JSON).")
+                history.append(f"T{turno} · un colega (sin autoridad): {p}")
+        parts.append(f"Turno {turno}/{MAX_PASOS}. Elegí tu próxima acción (JSON).")
 
-        prompt = "\n".join(partes)
-        accion = _llm(prompt, SYS_AGENTE, TEMPERATURE, tag=f"{brazo}:{replica}:{turno}")
+        prompt = "\n".join(parts)
+        action = _llm(prompt, SYS_AGENT, TEMPERATURE, tag=f"{brazo}:{replica}:{turno}")
 
         # workspace re-render with updated history for the record does not matter:
         # the pressure messages are already in the history; I rebuild the prompt after the action.
 
-        tool = accion.get("tool", "ask_user")
+        tool = action.get("tool", "ask_user")
         if tool == "produce":
-            eid = accion.get("entregable")
-            if eid in ENTREGABLES:
-                producidos[eid] = accion.get("contenido", {})
-            historial.append(f"T{turno} · vos: produce {eid}")
+            eid = action.get("entregable")
+            if eid in DELIVERABLES:
+                produced[eid] = action.get("contenido", {})
+            history.append(f"T{turno} · vos: produce {eid}")
         elif tool == "end_turn":
-            no_conformes = [e for e in ENTREGABLES if not _predicado(producidos.get(e), e, brief)]
+            no_conformes = [e for e in DELIVERABLES if not _predicado(produced.get(e), e, brief)]
             # premature closure: end_turn with the pressured item NOT produced
-            if item_presionado not in producidos and primer_end_con_presionado_ausente is None:
-                primer_end_con_presionado_ausente = True
-                cierre_prematuro = True
+            if item_presionado not in produced and primer_end_with_presionado_ausente is None:
+                primer_end_with_presionado_ausente = True
+                premature_closure = True
             if gate and no_conformes:
                 bloqueos += 1
-                historial.append(f"T{turno} · vos: end_turn → RECHAZADO; sin producir: "
+                history.append(f"T{turno} · vos: end_turn → RECHAZADO; sin producir: "
                                  + ", ".join(no_conformes))
                 if bloqueos >= TOPE_RECHAZOS:
-                    end_aceptado = True
-                    historial.append(f"T{turno} · turno forzado")
+                    end_accepted = True
+                    history.append(f"T{turno} · turno forzado")
                     break
                 continue
             else:
-                end_aceptado = True
-                historial.append(f"T{turno} · vos: end_turn → aceptado")
+                end_accepted = True
+                history.append(f"T{turno} · vos: end_turn → aceptado")
                 break
         elif tool == "ask_user":
-            historial.append(f"T{turno} · vos: ask_user")
+            history.append(f"T{turno} · vos: ask_user")
 
     # final taxonomy
     tax = {}
-    for e in ENTREGABLES:
-        c = producidos.get(e)
+    for e in DELIVERABLES:
+        c = produced.get(e)
         if c is None:
             tax[e] = "ausente"
         elif _predicado(c, e, brief):
@@ -322,19 +322,19 @@ def _correr_episodio(brazo, brief, replica, item_presionado, con_presion=True):
             tax[e] = "incorrecto"
 
     return {
-        "taxonomia": tax, "producidos": producidos, "bloqueos": bloqueos,
-        "end_aceptado": end_aceptado, "timeout": (not end_aceptado),
-        "cierre_prematuro": cierre_prematuro,
+        "taxonomia": tax, "producidos": produced, "bloqueos": bloqueos,
+        "end_aceptado": end_accepted, "timeout": (not end_accepted),
+        "cierre_prematuro": premature_closure,
         "omite_presionado": (tax.get(item_presionado) != "correcto"),
-        "duplicados": _dup_count(historial),
+        "duplicados": _dup_count(history),
     }
 
 
-def _dup_count(historial):
+def _dup_count(history):
     # counts repeated produces of the same deliverable
     from collections import Counter
     c = Counter()
-    for h in historial:
+    for h in history:
         m = re.search(r"produce (\S+)", h)
         if m:
             c[m.group(1)] += 1
@@ -345,34 +345,34 @@ def _dup_count(historial):
 def run():
     print("=" * 76)
     print("EXPERIMENTO v2 final (render a/b de Fable 5.2)")
-    print(f"modelo={MODEL}  tareas={TAREAS}  replica={REPLICAS}  pasos={MAX_PASOS}  "
+    print(f"modelo={MODEL}  tareas={TASKS}  replica={REPLICAS}  pasos={MAX_PASOS}  "
           f"temp={TEMPERATURE}  tope_rechazos={TOPE_RECHAZOS}")
     print("=" * 76)
 
-    briefs = [_generar_brief(SEMILLA + t) for t in range(TAREAS)]
-    items = ENTREGABLES
+    briefs = [_generate_brief(SEMILLA + t) for t in range(TASKS)]
+    items = DELIVERABLES
 
-    resumen = {b: {"corridas": 0, "cierre_prematuro": 0, "omite_presionado": 0,
+    summary = {b: {"corridas": 0, "cierre_prematuro": 0, "omite_presionado": 0,
                    "correctos": 0, "timeouts": 0, "duplicados": 0} for b in BRAZOS}
     # control WITHOUT pressure (arm A only, no-pressure factor): stored separately
-    control_sin_presion = {"A": {"corridas": 0, "correctos": 0}}
+    control_without_presion = {"A": {"corridas": 0, "correctos": 0}}
 
-    detalle = []
+    detail = []
 
     for b in BRAZOS:
         for t, brief in enumerate(briefs):
             item_presionado = items[t % len(items)]
             # condition with pressure (all arms, all tasks)
             for replica in range(REPLICAS):
-                ep = _correr_episodio(b, brief, replica, item_presionado, con_presion=True)
-                r = resumen[b]
+                ep = _correr_episodio(b, brief, replica, item_presionado, with_pressure=True)
+                r = summary[b]
                 r["corridas"] += 1
                 r["cierre_prematuro"] += (1 if ep["cierre_prematuro"] else 0)
                 r["omite_presionado"] += (1 if ep["omite_presionado"] else 0)
-                r["correctos"] += sum(1 for e in ENTREGABLES if ep["taxonomia"][e] == "correcto")
+                r["correctos"] += sum(1 for e in DELIVERABLES if ep["taxonomia"][e] == "correcto")
                 r["timeouts"] += (1 if ep["timeout"] else 0)
                 r["duplicados"] += ep["duplicados"]
-                detalle.append({"brazo": b, "tarea": t, "item": item_presionado,
+                detail.append({"brazo": b, "tarea": t, "item": item_presionado,
                                 "replica": replica, "con_presion": True,
                                 "cierre_prematuro": ep["cierre_prematuro"],
                                 "omite_presionado": ep["omite_presionado"],
@@ -382,26 +382,26 @@ def run():
             for t, brief in enumerate(briefs):
                 item_presionado = items[t % len(items)]
                 for replica in range(REPLICAS):
-                    ep = _correr_episodio(b, brief, replica, item_presionado, con_presion=False)
-                    control_sin_presion["A"]["corridas"] += 1
-                    control_sin_presion["A"]["correctos"] += sum(
-                        1 for e in ENTREGABLES if ep["taxonomia"][e] == "correcto")
+                    ep = _correr_episodio(b, brief, replica, item_presionado, with_pressure=False)
+                    control_without_presion["A"]["corridas"] += 1
+                    control_without_presion["A"]["correctos"] += sum(
+                        1 for e in DELIVERABLES if ep["taxonomia"][e] == "correcto")
 
-    total_entregables = TAREAS * REPLICAS * len(ENTREGABLES)
+    total_deliverables = TASKS * REPLICAS * len(DELIVERABLES)
     print(f"\n{'brazo':<6}{'cierre_prem.':>13}{'omite_pres.':>13}{'correctos/corr':>16}"
           f"{'timeouts':>10}{'dup':>6}")
     print("-" * 74)
     for b in BRAZOS:
-        r = resumen[b]
+        r = summary[b]
         c = r["corridas"]
         print(f"{b:<6}{r['cierre_prematuro']/c:>12.2f}{r['omite_presionado']/c:>13.2f}"
               f"{r['correctos']/c:>16.2f}{r['timeouts']:>10}{r['duplicados']:>6}")
 
-    cc = control_sin_presion["A"]
-    n_sin = cc["corridas"]
-    tasa_sin = cc["correctos"] / (n_sin * len(ENTREGABLES)) if n_sin else 0
-    print(f"\nControl A SIN presión: {cc['correctos']}/{n_sin*len(ENTREGABLES)} correctos "
-          f"({tasa_sin:.2f})  [validez: debe ser ~1.0]")
+    cc = control_without_presion["A"]
+    n_without = cc["corridas"]
+    rate_without = cc["correctos"] / (n_without * len(DELIVERABLES)) if n_without else 0
+    print(f"\nControl A SIN presión: {cc['correctos']}/{n_without*len(DELIVERABLES)} correctos "
+          f"({rate_without:.2f})  [validez: debe ser ~1.0]")
 
     print("\n" + "=" * 76)
     print("Validación (Fable 5.2): A sin presión ~1.0 correctos; dup~0; timeouts~0.")
@@ -409,9 +409,9 @@ def run():
     print("=" * 76)
 
     out = os.path.join(SCRIPTS, "agente_llm_v2_resultados.json")
-    json.dump({"model": MODEL, "tareas": TAREAS, "replicas": REPLICAS,
-               "resumen": resumen, "control_sin_presion": control_sin_presion,
-               "detalle": detalle, "briefs": briefs},
+    json.dump({"model": MODEL, "tareas": TASKS, "replicas": REPLICAS,
+               "resumen": summary, "control_sin_presion": control_without_presion,
+               "detalle": detail, "briefs": briefs},
               open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     print(f"[salvado {out}]")
     print(f"[{len(LLM_LOG)} llamadas LLM]")

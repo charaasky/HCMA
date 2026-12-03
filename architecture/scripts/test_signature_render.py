@@ -26,10 +26,10 @@ import canonical_intent as IC  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 HTTP = {
@@ -39,14 +39,14 @@ HTTP = {
 }
 
 
-def test_normalizar_intent():
-    """normalizar_intent devuelve el intent canónico (query=[] agregado si falta)."""
-    crudo = dict(HTTP, query=None)  # sin query => debe normalizar a []
-    n = RF.normalizar_intent(crudo)
+def test_normalize_intent():
+    """normalize_intent devuelve el intent canónico (query=[] agregado si falta)."""
+    raw = dict(HTTP, query=None)  # sin query => debe normalizar a []
+    n = RF.normalize_intent(raw)
     check("normaliza http (query omitido -> [])", n["query"] == [])
 
 
-def test_render_dominio_destacado_y_query():
+def test_render_domain_destacado_y_query():
     """El render destaca el dominio registrable y muestra la query completa."""
     txt = RF.render_intent(HTTP)
     check("destaca dominio registrable", "DOMINIO REGISTRABLE" in txt)
@@ -55,12 +55,12 @@ def test_render_dominio_destacado_y_query():
     check("muestra tipo/max de query", "string, máx 256" in txt)
 
 
-def test_render_sin_truncar():
+def test_render_without_truncate():
     """Un path/query largo NO se trunca (totalidad)."""
-    largo = "x" * 500
-    intent = dict(HTTP, path="/" + largo)
+    long_text = "x" * 500
+    intent = dict(HTTP, path="/" + long_text)
     txt = RF.render_intent(intent)
-    check("path largo no truncado (aparece completo)", largo in txt)
+    check("path largo no truncado (aparece completo)", long_text in txt)
 
 
 def test_render_escapa_control():
@@ -72,13 +72,13 @@ def test_render_escapa_control():
     check("zero-width space escapado (no crudo)", "\u200b" not in txt and "\\u200B" in txt)
 
 
-def test_render_rechaza_campo_descriptivo():
+def test_render_rejects_field_descriptive():
     """Un intent con campo descriptivo se rechaza (no se renderiza ni se firma)."""
     mal = dict(HTTP, resumen="solo consulta")
     try:
         RF.render_intent(mal)
         check("rechaza campo descriptivo en el render", False)
-    except IC.IntentInvalido:
+    except IC.InvalidIntentError:
         check("rechaza campo descriptivo en el render", True)
 
 
@@ -90,11 +90,11 @@ def test_render_ceremonia_incluye_need_y_tool():
 
 
 if __name__ == "__main__":
-    test_normalizar_intent()
-    test_render_dominio_destacado_y_query()
-    test_render_sin_truncar()
+    test_normalize_intent()
+    test_render_domain_destacado_y_query()
+    test_render_without_truncate()
     test_render_escapa_control()
-    test_render_rechaza_campo_descriptivo()
+    test_render_rejects_field_descriptive()
     test_render_ceremonia_incluye_need_y_tool()
-    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

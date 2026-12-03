@@ -11,34 +11,34 @@ escrituras aterrizan, (3) los invariantes se mantienen (autoridad única garanti
 import os, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemoriaSQLite
+from sqlite_memory import HCMAMemorySQLite
 
 N_THREADS = 8
-WRITES_POR_HILO = 40
+WRITES_BY_THREAD = 40
 
 
-def _worker(path, tid, resultados):
-    h = HCMAMemoriaSQLite(path, crear_esquema=False)
+def _worker(path, tid, results):
+    h = HCMAMemorySQLite(path, create_schema=False)
     try:
-        for i in range(WRITES_POR_HILO):
+        for i in range(WRITES_BY_THREAD):
             # pares: claves compartidas (contienden); impares: claves propias
             key = f"k_{i % 5}" if i % 2 == 0 else f"t{tid}_{i}"
-            h.write(key, float(tid * 1000 + i), fuente="usuario", verified=True)
-        resultados[tid] = True
+            h.write(key, float(tid * 1000 + i), source="usuario", verified=True)
+        results[tid] = True
     except Exception as e:
-        resultados[tid] = f"error: {e}"
+        results[tid] = f"error: {e}"
     finally:
         h.close()
 
 
 def main():
     path = os.path.join(tempfile.mkdtemp(), "conc.db")
-    base = HCMAMemoriaSQLite(path)  # crea el esquema una sola vez
+    base = HCMAMemorySQLite(path)  # crea el esquema una sola vez
     base.close()
 
     t0 = time.time()
-    resultados = {}
-    hilos = [threading.Thread(target=_worker, args=(path, t, resultados))
+    results = {}
+    hilos = [threading.Thread(target=_worker, args=(path, t, results))
              for t in range(N_THREADS)]
     for h in hilos:
         h.start()
@@ -46,28 +46,28 @@ def main():
         h.join()
     t_total = time.time() - t0
 
-    fallos = [r for r in resultados.values() if r is not True]
-    if fallos:
-        print(f"✗ fallos en hilos: {fallos[:3]}")
+    failures = [r for r in results.values() if r is not True]
+    if failures:
+        print(f"✗ fallos en hilos: {failures[:3]}")
         return 1
 
-    chk = HCMAMemoriaSQLite(path, crear_esquema=False)
+    chk = HCMAMemorySQLite(path, create_schema=False)
     n = chk.conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
-    integridad = chk.conn.execute("PRAGMA integrity_check").fetchone()[0]
+    integrity = chk.conn.execute("PRAGMA integrity_check").fetchone()[0]
     dup = chk.conn.execute(
         "SELECT key FROM facts WHERE authority=1 GROUP BY key HAVING COUNT(*)>1").fetchall()
     n_authority = chk.conn.execute(
         "SELECT COUNT(*) FROM facts WHERE authority=1").fetchone()[0]
     chk.close()
 
-    esperado = N_THREADS * WRITES_POR_HILO
-    print(f"Escritores concurrentes: {N_THREADS} hilos × {WRITES_POR_HILO} escrituras")
-    print(f"  total escrituras en facts: {n} (esperado {esperado})")
+    expected = N_THREADS * WRITES_BY_THREAD
+    print(f"Escritores concurrentes: {N_THREADS} hilos × {WRITES_BY_THREAD} escrituras")
+    print(f"  total escrituras en facts: {n} (esperado {expected})")
     print(f"  hechos vigentes (authority=1): {n_authority}")
-    print(f"  integridad (PRAGMA integrity_check): {integridad}")
+    print(f"  integridad (PRAGMA integrity_check): {integrity}")
     print(f"  claves con >1 authority: {len(dup)}")
     print(f"  tiempo total (serializado por SQLite): {t_total:.2f}s")
-    assert n == esperado and integridad == "ok" and not dup
+    assert n == expected and integrity == "ok" and not dup
     print("\n✅ M4 CONCURRENCIA OK: sin corrupción, todas las escrituras, invariantes intactas.")
 
 

@@ -32,7 +32,7 @@ Grades (highest to lowest): "canonico" > "conforme" > "desconocido".
 # ─────────────────────────────────────────────────────────────────────────────
 # Root classification by namespace
 # ─────────────────────────────────────────────────────────────────────────────
-def _clasificar_raiz(key, fact=None):
+def _classify_root(key, fact=None):
     """Classifies a root. Requires `fact` (the fact, with its `authority` flag) for the
     `fuente:*`/`cota:*` roots: they are ORACLE only if `authority=True`. A `fuente:*` of type
     'evidencia' (authority=False) does NOT raise the grade to canonical — it serves to detect
@@ -46,14 +46,14 @@ def _clasificar_raiz(key, fact=None):
     return "desconocida"
 
 
-def _raices(m, key, version):
+def _roots(m, key, version):
     """Walks derived_from transitively returning [(key, fact|None)] of the roots.
 
     A root is: (a) a fact without `derived_from`, or (b) a NON-current dependency
     (`get_version` -> None, or `stale`). In (b) the root lost support. The `fact` is kept so
     `_clasificar_raiz` can read `authority` (oracle vs evidence)."""
     visitados = set()
-    raices = []
+    roots = []
     pila = [(key, version)]
     while pila:
         k, v = pila.pop()
@@ -62,36 +62,36 @@ def _raices(m, key, version):
         visitados.add((k, v))
         f = m.get_version(k, v)
         if f is None or f.get("stale"):
-            raices.append((k, None))
+            roots.append((k, None))
             continue
         df = f.get("derived_from") or {}
         if not df:
-            raices.append((k, f))
+            roots.append((k, f))
             continue
         for dk, dv in df.items():
             pila.append((dk, dv))
-    return raices
+    return roots
 
 
-def grado_test(m, key, version):
+def grade_test(m, key, version):
     """Grade of a single `test:*`: 'canonico' if its lineage has >=1 current oracle with
     authority=True; 'conforme' if only spec or only evidence; 'desconocido' if nothing useful."""
-    raices = _raices(m, key, version)
-    tipos = {_clasificar_raiz(r[0], r[1]) for r in raices}
-    if "oraculo" in tipos:
+    roots = _roots(m, key, version)
+    types = {_classify_root(r[0], r[1]) for r in roots}
+    if "oraculo" in types:
         return "canonico"
-    if "spec" in tipos or "evidencia" in tipos:
+    if "spec" in types or "evidencia" in types:
         return "conforme"
     return "desconocido"
 
 
-def grado(m, key, version):
+def grade(m, key, version):
     """Grade of an `ok:*` (or composite fact) = the MINIMUM over its direct `test:*` dependencies.
     If it does not derive from tests, it is classified by its own roots."""
-    return grado_razon(m, key, version)[0]
+    return grade_reason(m, key, version)[0]
 
 
-def grado_razon(m, key, version):
+def grade_reason(m, key, version):
     """Returns (grado, {dep_key: grado_dep}) for audit.
 
     For an `ok:<hash>`, its direct dependencies are the `test:*`; the grade is the minimum of the
@@ -103,13 +103,13 @@ def grado_razon(m, key, version):
     deps = {}
     if not df:
         # no deps: it is a leaf; classify by its own root type (with its authority)
-        t = _clasificar_raiz(key, f)
+        t = _classify_root(key, f)
         g = "canonico" if t == "oraculo" else ("conforme" if t in ("spec", "evidencia") else "desconocido")
         return g, {key: g}
     for dk, dv in df.items():
-        deps[dk] = grado_test(m, dk, dv)
+        deps[dk] = grade_test(m, dk, dv)
     if not deps:
         return "desconocido", {}
-    orden = {"canonico": 3, "conforme": 2, "desconocido": 1}
-    g = min(deps.values(), key=lambda x: orden[x])
+    order = {"canonico": 3, "conforme": 2, "desconocido": 1}
+    g = min(deps.values(), key=lambda x: order[x])
     return g, deps

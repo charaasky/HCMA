@@ -8,7 +8,7 @@ Demonstrates the 'ask for anything' flow per Fable (post-authorize, not pre-decl
   - The system DETECTS it (does not lie), looks up the efficacy (lm/W) in a catalog as SOURCE,
     and proposes a domain candidate with the formulas (which do NOT change: P=Φ/η, I=P/V, section).
   - The candidate stays `autor=modelo` / `asumida` (unverified), NEVER canonical, until
-    a human ratifies it (registrar_spec with engineer/user source).
+    a human ratifies it (register_spec with engineer/user source).
 
 Formulas (physics, do not change):
   potencia_W = flujo_lm / eficacia_lm_por_W        (P = Φ/η)
@@ -27,7 +27,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 # catalog source (confidence: web search, no human verification yet)
-FUENTE_LED = {
+SOURCE_LED = {
     "fuente_id": "led_eficacia_lm_w",
     "tipo": "tabla_fabricante",
     "ref": "eficacia luminosa típica de LED ~100 lm/W (catálogo/hoja de datos)",
@@ -38,7 +38,7 @@ FUENTE_LED = {
 }
 
 # CANDIDATE DOMAIN (autor=modelo). It is NOT registered as canonical by itself.
-DOMINIO_LUMINARIA_LED = {
+DOMAIN_LUMINARIA_LED = {
     "nombre": "luminaria LED (dimensionado básico)",
     "autor": "modelo",  # <- candidacy mark, NEVER 'ingeniero'
     "inputs": [
@@ -56,12 +56,12 @@ DOMINIO_LUMINARIA_LED = {
 }
 
 
-def calcular(inputs, eficacia_lm_por_W=100.0):
+def calculate_luminaire(inputs, efficacy_lm_per_W=100.0):
     """Deterministic deduction (the formulas do NOT change)."""
-    flujo = float(inputs["flujo_lm"])
+    flow = float(inputs["flujo_lm"])
     V = float(inputs["tension_V"])
     J = float(inputs["densidad_corriente_A_mm2"])
-    potencia_W = flujo / eficacia_lm_por_W          # P = Φ/η
+    potencia_W = flow / efficacy_lm_per_W          # P = Φ/η
     corriente_A = potencia_W / V                     # I = P/V
     seccion_mm2 = corriente_A / J                    # S = I/J
     return {
@@ -72,7 +72,7 @@ def calcular(inputs, eficacia_lm_por_W=100.0):
 
 
 if __name__ == "__main__":
-    r = calcular(DOMINIO_LUMINARIA_LED["demo_inputs"])
+    r = calculate_luminaire(DOMAIN_LUMINARIA_LED["demo_inputs"])
     print("Luminaria LED 100 lúmenes — candidata (autor=modelo):")
     for k, v in r.items():
         print(f"  {k}: {v}")

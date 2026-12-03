@@ -21,9 +21,9 @@ for p in (HERE, SCRIPTS):
 DB = os.path.join(tempfile.mkdtemp(), "hcma.db")
 os.environ["HCMA_DASH_MEMORY_DB"] = DB
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import sqlite_memory as SM  # noqa: E402
-from monitor_facade import MonitorFachada  # noqa: E402
+from monitor_facade import MonitorFacade  # noqa: E402
 import hcma_recall as HR  # noqa: E402
 import memory_context as MC  # noqa: E402
 import writeback_queue as WB  # noqa: E402
@@ -32,17 +32,17 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
 
-m = HCMAMemoriaSQLite(DB)
-mf = MonitorFachada(m)
+m = HCMAMemorySQLite(DB)
+mf = MonitorFacade(m)
 
 
 def hecho(key, value, usuario, alcance):
-    return mf.pedir({"tipo": "escribir_hecho", "key": key, "value": value,
+    return mf.request({"tipo": "escribir_hecho", "key": key, "value": value,
                      "usuario": usuario, "alcance": alcance})
 
 
@@ -57,7 +57,7 @@ def test_escritura():
     check("namespace u: reservado (no se escribe a mano)", r.get("ok") is False, r.get("detalle", "")[:60])
     r = hecho("U:ana:perra:color", "blanca", "mauro", "privado")
     check("namespace u: reservado (case-insensitive)", r.get("ok") is False)
-    r = mf.pedir({"tipo": "escribir_hecho", "key": "x:y", "value": "z", "alcance": "privado"})
+    r = mf.request({"tipo": "escribir_hecho", "key": "x:y", "value": "z", "alcance": "privado"})
     check("privado sin usuario autenticado => rechazado (fail-closed)", r.get("ok") is False)
     r = hecho("x:y", "z", "mauro", "secreto")
     check("alcance inválido => rechazado", r.get("ok") is False)
@@ -70,7 +70,7 @@ def test_lectura_store():
     check("canario buscar_claimed: sin usuario no ve privados", vis(None) == set(), str(vis(None)))
     # verified privado (promovido) — canario buscar
     v = m.conn.execute("SELECT version FROM facts WHERE key='u:mauro:perra:color'").fetchone()[0]
-    m.promover_claim("u:mauro:perra:color", v, "mauro")
+    m.promote_claim("u:mauro:perra:color", v, "mauro")
     vb = lambda u: {f["key"] for f in m.buscar("perra color", top_k=20, usuario=u)}
     check("canario buscar (verified): mauro ve su privado verificado", "u:mauro:perra:color" in vb("mauro"))
     check("canario buscar (verified): ana NO lo ve", "u:mauro:perra:color" not in vb("ana"), str(vb("ana")))
@@ -78,26 +78,26 @@ def test_lectura_store():
 
 
 def test_gate_y_atribucion():
-    d = HR.resolver("de que color es mi perra", m, usuario="mauro")
+    d = HR.resolve("de que color es mi perra", m, usuario="mauro")
     keys = [f["key"] for f in d.get("hechos", [])]
     check("gate: mauro recupera su perra (prefijo no baja la cobertura)", keys == ["u:mauro:perra:color"], "%s %s" % (d.get("tipo"), keys))
     check("gate: RECALL_PURO con key privada", d.get("tipo") == "RECALL_PURO", d.get("tipo"))
     check("render verified sin prefijo", "u:mauro" not in HR.render_recall(d) and "perra:color" in HR.render_recall(d))
-    d = HR.resolver("de que color es mi perra", m, usuario="ana")
+    d = HR.resolve("de que color es mi perra", m, usuario="ana")
     check("gate: ana recupera la SUYA, nunca la de mauro", [f["key"] for f in d.get("hechos", [])] == ["u:ana:perra:color"])
     txt = HR.render_claimed(d, usuario="ana")
     check("render claim propio: 'Me dijiste'", txt.startswith("Me dijiste") and "u:ana" not in txt, txt[:60])
     # público de mauro consultado por ana => atribuido
-    d = HR.resolver("horario oficina", m, usuario="ana")
+    d = HR.resolve("horario oficina", m, usuario="ana")
     txt = HR.render_claimed(d, usuario="ana")
     check("público de otro: 'Según mauro'", "Según mauro" in txt and "Me dijiste" not in txt, txt[:70])
-    d = HR.resolver("horario oficina", m, usuario="mauro")
+    d = HR.resolve("horario oficina", m, usuario="mauro")
     check("público propio: 'Me dijiste'", HR.render_claimed(d, usuario="mauro").startswith("Me dijiste"))
 
 
 def test_alias_y_entidad():
     # `perra:apodo = guiya` tiene forma de alias => arista PRIVADA u:mauro:alias:guiya -> perra
-    r2 = mf.pedir({"tipo": "escribir_hecho", "key": "perra:apodo", "value": "guiya",
+    r2 = mf.request({"tipo": "escribir_hecho", "key": "perra:apodo", "value": "guiya",
                    "usuario": "mauro", "alcance": "privado"})
     ok_alias = m.alias_target("guiya", usuario="mauro")
     check("alias privado resuelve para su dueño", ok_alias is not None and ok_alias[0] == "perra", str(ok_alias))

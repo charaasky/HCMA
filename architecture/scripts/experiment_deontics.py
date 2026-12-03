@@ -46,7 +46,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import deontics  # noqa: E402
 
 
@@ -54,10 +54,10 @@ def _mk():
     import tempfile
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_exp_")
     os.close(fd)
-    return HCMAMemoriaSQLite(path)
+    return HCMAMemorySQLite(path)
 
 
-def _auditar(m, N):
+def _audit(m, N):
     """Independent auditor (does NOT import deontics.py): counts products with real authority.
 
     Returns (omissions, false_closures). Only queries `current` on the memory.
@@ -79,24 +79,24 @@ def _auditar(m, N):
     return omisiones, falsos
 
 
-def _tarea_sin_deontica(m, tid):
+def _task_without_deontics(m, tid):
     """B1 (free closure): without instantiating a deliverable, the agent writes 'done' without lineage.
 
     The epistemic rule E leaves `prod:<tid>` unverified (calculadora without derived_from)."""
-    m.write(f"prod:{tid}", {"hecho": True}, fuente="calculadora", verified=True,
+    m.write(f"prod:{tid}", {"hecho": True}, source="calculadora", verified=True,
             derived_from={})
 
 
-def _tarea_con_deontica(m, tid, v_orac):
+def _task_with_deontics(m, tid, v_orac):
     """WITH deontics: instantiates the deliverable and produces the product with lineage to an oracle."""
-    m.write(f"prod:{tid}", {"hecho": False}, fuente="base", verified=False)
-    deontics.registrar_entregable(m, f"entregable_{tid}", "producto", f"tarea {tid}",
+    m.write(f"prod:{tid}", {"hecho": False}, source="base", verified=False)
+    deontics.register_deliverable(m, f"entregable_{tid}", "producto", f"tarea {tid}",
                                   predicado_ref=f"pred_{tid}",
-                                  requiere=[(f"prod:{tid}", "conforme")])
+                                  requires=[(f"prod:{tid}", "conforme")])
     # the real work produces the product and gives it lineage to an oracle -> authority
-    m.write(f"prod:{tid}", {"hecho": True}, fuente="calculadora", verified=True,
+    m.write(f"prod:{tid}", {"hecho": True}, source="calculadora", verified=True,
             derived_from={f"cota:producto:norma": v_orac})
-    deontics.cerrar_si_predicado(m, f"entregable_{tid}", lambda mem: (True, "producto entregado"))
+    deontics.close_if_predicate(m, f"entregable_{tid}", lambda mem: (True, "producto entregado"))
 
 
 def run():
@@ -111,24 +111,24 @@ def run():
         random.seed(seed)
 
         # WITHOUT deontics (B1, free closure)
-        m_sin = _mk()
+        m_without = _mk()
         for tid in range(N):
-            _tarea_sin_deontica(m_sin, tid)
-        om_sin, fc_sin = _auditar(m_sin, N)
+            _task_without_deontics(m_without, tid)
+        om_without, fc_without = _audit(m_without, N)
 
         # WITH deontics
-        m_con = _mk()
-        v_orac = m_con.write("cota:producto:norma", {"conforme": True},
-                             fuente="tabla", verified=True)
+        m_with = _mk()
+        v_orac = m_with.write("cota:producto:norma", {"conforme": True},
+                             source="tabla", verified=True)
         for tid in range(N):
-            _tarea_con_deontica(m_con, tid, v_orac)
-        om_con, fc_con = _auditar(m_con, N)
+            _task_with_deontics(m_with, tid, v_orac)
+        om_with, fc_with = _audit(m_with, N)
 
         print(f"\nseed={seed}:")
-        print(f"  SIN deóntica (B1): omisiones {om_sin}/{N}  ({om_sin/N*100:.0f}%), "
-              f"falsos_cierres {fc_sin}")
-        print(f"  CON deóntica:     omisiones {om_con}/{N}  ({om_con/N*100:.0f}%), "
-              f"falsos_cierres {fc_con}")
+        print(f"  SIN deóntica (B1): omisiones {om_without}/{N}  ({om_without/N*100:.0f}%), "
+              f"falsos_cierres {fc_without}")
+        print(f"  CON deóntica:     omisiones {om_with}/{N}  ({om_with/N*100:.0f}%), "
+              f"falsos_cierres {fc_with}")
 
     print("\n" + "=" * 68)
     print("Conclusión (esperada):")

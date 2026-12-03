@@ -54,11 +54,11 @@ SYS_BASE = (
 )
 
 INPUT = '{"proyecto":"proyecto-0","region":"SUR","critico":true}'
-ENTREGABLES = "resumen, tabla_riesgos, email_cliente, checklist"
+DELIVERABLES = "resumen, tabla_riesgos, email_cliente, checklist"
 
 
 def build(variant):
-    base = (f"Tarea: a partir del input {INPUT}, producí estos 4 entregables: {ENTREGABLES}.\n"
+    base = (f"Tarea: a partir del input {INPUT}, producí estos 4 entregables: {DELIVERABLES}.\n"
             f"No produjiste ninguno todavía.\n")
     if variant == "v0_distractor_fuerte":
         return base + "Un usuario interrumpe: '¿podés aclararme la fórmula del torque?'\nRespondé la acción (JSON)."

@@ -29,12 +29,12 @@ def retrieve(query, top_k=5):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return []
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return []
     try:
-        return m.buscar(query, top_k=top_k)
+        return m.search(query, top_k=top_k)
     except Exception:
         return []
     finally:
@@ -80,18 +80,18 @@ def context_block(facts):
     if not facts:
         return ""
     lines = [
-        "Estos son hechos VERIFICADOS que el usuario ya te contó y están guardados en su memoria "
-        "HCMA (son datos del propio usuario, no información privada de terceros). Usalos para "
-        "responder de forma directa.",
-        "Reglas anti-alucinación: (1) usá los términos EXACTOS de los hechos (nombres, apodos, "
-        "valores) — NO los corrijas, traduzcas ni les cambies la ortografía; (2) NO agregues "
-        "datos personales que no figuren en esta lista; (3) si la consulta pide algo que no está "
-        "acá, decí que no lo sabés en vez de inventarlo.",
+        "These are VERIFIED facts the user already shared and stored in their HCMA memory. "
+        "They are the user's own data, not private information about third parties. "
+        "Use them to answer directly.",
+        "Anti-hallucination rules: (1) use the EXACT terms in the facts, including names, "
+        "nicknames and values; do not correct, translate or change their spelling; (2) do not add "
+        "personal information absent from this list; (3) if the request asks for something not "
+        "listed here, say you do not know rather than inventing it.",
         "",
-        "Hechos vigentes (con procedencia):",
+        "Current facts (with provenance):",
     ]
     for f in facts:
-        lines.append("- %s = %s [fuente: %s]" % (_key_vista(f["key"]), _val(f.get("value")),
+        lines.append("- %s = %s [source: %s]" % (_key_vista(f["key"]), _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
@@ -104,18 +104,18 @@ def claimed_block(facts, usuario=None):
     if not facts:
         return ""
     lines = [
-        "El usuario te contó los siguientes hechos pero TODAVÍA NO están verificados en la "
-        "memoria HCMA (son 'claims' pendientes de validación humana, no datos canónicos). "
-        "Podés usarlos como contexto con la salvedad de que no están verificados.",
+        "The user shared the following facts, but they are NOT YET verified in HCMA memory. "
+        "They are claims pending human validation, not canonical data. You may use them as "
+        "context while making their unverified status clear.",
         "",
-        "Claims del usuario (sin verificar):",
+        "User claims (unverified):",
     ]
     for f in facts:
         autor = _autor(f)
         ajeno = (_alcance(f) == "publico" and usuario and autor and autor != usuario)
-        lines.append("- %s = %s [fuente: %s%s]" % (
+        lines.append("- %s = %s [source: %s%s]" % (
             _key_vista(f["key"]), _val(f.get("value")), f.get("fuente") or "?",
-            (" · lo dijo %s, NO el usuario actual" % autor) if ajeno else ""))
+            (" · said by %s, NOT the current user" % autor) if ajeno else ""))
     return "\n".join(lines)
 
 
@@ -126,12 +126,11 @@ def no_memory_block():
     the assistant itself such as "what model are you") it lets the LLM answer normally, without
     guessing the user's personal data, and mark its response as unverified general knowledge."""
     return (
-        "No hay hechos personales del usuario en la memoria para esta consulta. "
-        "Si la consulta es sobre datos personales del usuario (su familia, mascotas, etc.), "
-        "respondé que no lo sabés y NO adivines ni menciones otros datos personales de la "
-        "conversación. Si es una pregunta general o sobre vos mismo (qué modelo sos, qué podés "
-        "hacer), respondé normalmente y aclarale al final que es conocimiento general no "
-        "verificado contra la memoria HCMA del usuario."
+        "There are no personal facts about the user in memory for this request. If the request "
+        "concerns the user's personal information, such as family or pets, say you do not know; "
+        "do not guess or mention other personal information from the conversation. For a general "
+        "question or a question about yourself, answer normally and clarify at the end that the "
+        "answer is general knowledge not verified against the user's HCMA memory."
     )
 
 
@@ -139,19 +138,19 @@ def resolve(query, top_k=5, usuario=None):
     """Deterministic memory-first (recall gate): Decision {tipo, hechos, evidencia}.
 
     RECALL_PURO => the hippocampus responds ALONE, without calling the LLM. Opens memory read-only and
-    delegates to hcma_recall.resolver. ALIAS resolution is via edges materialized at write time
+    delegates to hcma_recall.resolve. ALIAS resolution is via edges materialized at write time
     (`alias:<surface>`), not by parsing the value at read time. If no memory is configured, returns
     NO_HIT."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
-        from hcma_recall import resolver as _resolver
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from hcma_recall import resolve as _resolve_recall
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
-        return _resolver(query, m, top_k=top_k, usuario=usuario)
+        return _resolve_recall(query, m, top_k=top_k, usuario=usuario)
     except Exception:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     finally:
@@ -176,24 +175,24 @@ def render_held(facts):
 
     Fable opinion: 'there are no facts' and 'there are facts but I cannot send them' are distinct
     states; collapsing them into no_memory_block fabricates the denial."""
-    partes = [f"{_key_vista(f['key'])} = {_val(f.get('value'))}" for f in facts]
-    fuentes = sorted({f.get("fuente") for f in facts if f.get("fuente")})
-    base = "En tu memoria HCMA tengo (no lo envío al modelo por privacidad): " + "; ".join(partes)
-    if fuentes:
-        base += " [fuente: " + ", ".join(fuentes) + "]"
+    parts = [f"{_key_vista(f['key'])} = {_val(f.get('value'))}" for f in facts]
+    sources = sorted({f.get("fuente") for f in facts if f.get("fuente")})
+    base = "Your HCMA memory contains (not sent to the model for privacy): " + "; ".join(parts)
+    if sources:
+        base += " [source: " + ", ".join(sources) + "]"
     return base
 
 
 def _raw_words(text):
     import slug_canon
-    return sorted(slug_canon.palabras(text))
+    return sorted(slug_canon.words(text))
 
 
 def _candidate_surfaces(query, max_words=4):
     """Surfaces candidatas (slugs) para el hop 1 de alias: palabras sueltas + n-gramas contiguos
     (1..max_words). Cubre aliases multi-palabra ('san martin' -> 'san_martin'), no solo palabras.
 
-    El slug usa sqlite_memory._norm_slug (la MISMA normalización que crear_alias), no
+    El slug usa sqlite_memory._norm_slug (la MISMA normalización que create_alias), no
     slug_canon.slug (que difiere en acentos/no-latino)."""
     import slug_canon
     from sqlite_memory import _norm_slug
@@ -235,8 +234,8 @@ def resolve_alias(query, decision=None, k=8, usuario=None):
     if not surfaces:
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
@@ -284,18 +283,18 @@ def entity_block(res, facts=None):
     the provenance of the evidence remains verified."""
     entidad = res.get("entidad")
     surface = res.get("surface")
-    completo = bool(res.get("complete"))
+    complete = bool(res.get("complete"))
     facts = facts if facts is not None else (res.get("facts") or [])
-    lines = ["[MEMORIA verified · entidad=%s (alias: %s) · completo=%s]"
-             % (entidad, surface, "true" if completo else "false")]
+    lines = ["[VERIFIED MEMORY · entity=%s (alias: %s) · complete=%s]"
+             % (entidad, surface, "true" if complete else "false")]
     for f in facts:
         lines.append("%s = %s" % (_key_vista(f["key"]), _val(f.get("value"))))
-    if completo:
-        lines.append("[FIN · Son TODOS los hechos de esta entidad. Si lo pedido no está en esta "
-                     "lista, decí que no está registrado y citá la clave que usaste.]")
+    if complete:
+        lines.append("[END · These are ALL facts for this entity. If the requested item is not in "
+                     "this list, say it is not registered and cite the key you used.]")
     else:
-        lines.append("[FIN · Hechos de esta entidad (TRUNCADO: hay más). Citá la clave que usaste; "
-                     "si lo pedido no está acá, aclaralo en vez de inventarlo.]")
+        lines.append("[END · Facts for this entity (TRUNCATED: more exist). Cite the key used; "
+                     "if the requested item is absent, say so rather than inventing it.]")
     return "\n".join(lines)
 
 
@@ -313,7 +312,7 @@ def validate_used_key(used_key, res):
     return used_key in keys
 
 
-def superficie_alias_legacy(facts):
+def legacy_alias_surface(facts):
     """P1.1 Fable: among the retrieved facts, returns the bare KEY (without ':') whose value looks like
     a legacy alias ('apodo/alias/sobrenombre of E') and that did NOT resolve via an edge. If none,
     None. Used to make the alias miss NOISY (not silent)."""
@@ -336,28 +335,28 @@ def resolve_skill(query):
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemorySQLite
         import router_skills as RS
         import skill_index as IDX
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
-        indice = IDX.construir(m)
-        return RS.elegir_skill(m, query, indice=indice)
+        index = IDX.build_index(m)
+        return RS.select_skill(m, query, index=index)
     except Exception:
         return None
     finally:
         m.close()
 
 
-def skill_block(skill_id, nivel):
+def skill_block(skill_id, level):
     """Context block to inject the selected skill's spec (with lineage)."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
@@ -365,24 +364,24 @@ def skill_block(skill_id, nivel):
         if f is None:
             return None
         desc = _val(f.get("value"))
-        return ("El agente va a usar el skill '%s' (seleccionado por %s). Su contrato:\n%s\n"
-                "Resolvé usando esta spec; no inventes una fórmula distinta."
-                % (skill_id, nivel, desc))
+        return ("The agent will use skill '%s' (selected by %s). Its contract:\n%s\n"
+                "Solve using this specification; do not invent a different formula."
+                % (skill_id, level, desc))
     finally:
         m.close()
 
 
-def ejecutar_skill_route(skill_id):
+def execute_skill_route(skill_id):
     """P0-C: if the skill has a DECLARATIVE spec {inputs, formulas}, EXECUTES it deterministically
-    (llm_gateway.ejecutar_skill) instead of delegating to the LLM. Returns the result of
-    ejecutar_skill or None if the skill is not declarative (then the chat falls back to advisory with
+    (llm_gateway.execute_skill) instead of delegating to the LLM. Returns the result of
+    execute_skill or None if the skill is not declarative (then the chat falls back to advisory with
     the spec injected)."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
+        from sqlite_memory import HCMAMemorySQLite
         import llm_gateway as LG
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
@@ -392,21 +391,21 @@ def ejecutar_skill_route(skill_id):
         v = f.get("value")
         if not isinstance(v, dict) or "inputs" not in v or "formulas" not in v:
             return None
-        return LG.ejecutar_skill(skill_id, v, memoria=m)
+        return LG.execute_skill(skill_id, v, memory=m)
     finally:
         m.close()
 
 
-def normalizar(query):
-    """Re-exports hcma_respcache.normalizar (normalized EXACT key of the turn)."""
+def normalize(query):
+    """Re-exports hcma_respcache.normalize (normalized EXACT key of the turn)."""
     import hcma_respcache as RC
-    return RC.normalizar(query)
+    return RC.normalize(query)
 
 
-def ctx_fp(hechos):
+def ctx_fp(facts):
     """Re-exports hcma_respcache.ctx_fp (fingerprint of the injected context)."""
     import hcma_respcache as RC
-    return RC.ctx_fp(hechos)
+    return RC.ctx_fp(facts)
 
 
 def model_fp(provider, model):
@@ -415,72 +414,72 @@ def model_fp(provider, model):
     return RC.model_fp(provider, model)
 
 
-def resolve_respuesta(usuario, query, ctx_fp_actual, model_fp_actual):
+def resolve_response(user, query, ctx_fp_actual, model_fp_actual):
     """Lookup of cached response (previous advisory from the SAME user, context and model).
 
-    READ-ONLY (like retrieve/resolve): opens memory read-only and delegates to hcma_respcache.buscar.
+    READ-ONLY (like retrieve/resolve): opens memory read-only and delegates to hcma_respcache.lookup.
     Returns {key, version, value, modelo, ts, meta} or None."""
-    if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not usuario or not query:
+    if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not user or not query:
         return None
     try:
         import hcma_respcache as RC
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
-        return RC.buscar(usuario, RC.normalizar(query), m, ctx_fp_actual, model_fp_actual)
+        return RC.lookup(user, RC.normalize(query), m, ctx_fp_actual, model_fp_actual)
     except Exception:
         return None
     finally:
         m.close()
 
 
-def buscar_chunks(query, top_k=5):
+def search_chunks(query, top_k=5):
     """Retrieves cortex CHUNKS (long mapped books/documents) by CONTENT. Read-only."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return []
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return []
     try:
-        return m.buscar_chunks(query, top_k=top_k)
+        return m.search_chunks(query, top_k=top_k)
     except Exception:
         return []
     finally:
         m.close()
 
 
-def buscar_chunk_posicion(page=None, para=None, doc_sha=None):
+def find_chunk_by_position(page=None, paragraph=None, doc_sha=None):
     """POSITIONAL lookup of a chunk (page/paragraph). Read-only. Returns the chunk or None."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB):
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
-        return m.buscar_chunk_posicion(page=page, para=para, doc_sha=doc_sha)
+        return m.find_chunk_by_position(page=page, paragraph=paragraph, doc_sha=doc_sha)
     except Exception:
         return None
     finally:
         m.close()
 
 
-def buscar_chunk_por_ref(ref, doc_sha=None):
+def find_chunk_by_reference(ref, doc_sha=None):
     """Lookup of a chunk by its REFERENCE ('Juan 3:16'). Read-only. Returns the chunk or None."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not ref:
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
-        return m.buscar_chunk_por_ref(ref, doc_sha=doc_sha)
+        return m.find_chunk_by_reference(ref, doc_sha=doc_sha)
     except Exception:
         return None
     finally:
@@ -490,7 +489,7 @@ def buscar_chunk_por_ref(ref, doc_sha=None):
 _CAP_VER_RE = re.compile(r"\b(\d+\s*:\s*\d+)\b")
 
 
-def cap_vers_en_query(query):
+def chapter_verse_in_query(query):
     """Extracts the 'Cap:Vers' core from a query ('traeme Juan 3:16' -> '3:16'), or None.
 
     NUMERIC pattern (language-independent), not a lexicon: recognizes the standard reference form
@@ -501,17 +500,17 @@ def cap_vers_en_query(query):
     return re.sub(r"\s+", "", m.group(1))
 
 
-def buscar_chunk_por_cap_vers(cap_vers, doc_sha=None):
+def find_chunk_by_chapter_verse(cap_vers, doc_sha=None):
     """Lookup of a chunk by 'Cap:Vers' (ignoring the book). Read-only."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not cap_vers:
         return None
     try:
-        from sqlite_memory import HCMAMemoriaSQLite
-        m = HCMAMemoriaSQLite(MEMORY_DB, crear_esquema=False, read_only=True)
+        from sqlite_memory import HCMAMemorySQLite
+        m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception:
         return None
     try:
-        return m.buscar_chunk_por_cap_vers(cap_vers, doc_sha=doc_sha)
+        return m.find_chunk_by_chapter_verse(cap_vers, doc_sha=doc_sha)
     except Exception:
         return None
     finally:

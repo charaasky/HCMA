@@ -29,7 +29,7 @@ if SCRIPTS not in sys.path:
 # rutas de los artefactos a congelar
 MONITOR_LIB = "/var/lib/hcma-monitor/lib"
 GVISOR_DIR = os.path.join(SCRIPTS, "..", "gvisor")
-RESULTADOS_DIR = os.path.join(SCRIPTS, "..", "resultados")
+RESULTS_DIR = os.path.join(SCRIPTS, "..", "resultados")
 
 
 def _sha256_file(path):
@@ -46,7 +46,7 @@ def _sha256_file(path):
         return None
 
 
-def _sha256_archivos_de_dir(dirpath, exts=None):
+def _sha256_files_de_dir(dirpath, exts=None):
     """sha256 canónico de TODOS los archivos de un directorio (ordenado por nombre).
 
     Devuelve un solo hash que combina (rel_path + content_hash) de cada archivo, para congelar
@@ -54,17 +54,17 @@ def _sha256_archivos_de_dir(dirpath, exts=None):
     """
     if not os.path.isdir(dirpath):
         return None
-    partes = []
-    for raiz, _, archivos in os.walk(dirpath):
-        for a in sorted(archivos):
-            full = os.path.join(raiz, a)
+    parts = []
+    for root, _, file_paths in os.walk(dirpath):
+        for a in sorted(file_paths):
+            full = os.path.join(root, a)
             rel = os.path.relpath(full, dirpath)
             h = _sha256_file(full)
             if h is not None:
-                partes.append(f"{rel}:{h}")
-    if not partes:
+                parts.append(f"{rel}:{h}")
+    if not parts:
         return None
-    canon = "\n".join(partes).encode("utf-8")
+    canon = "\n".join(parts).encode("utf-8")
     return hashlib.sha256(canon).hexdigest()
 
 
@@ -79,16 +79,16 @@ def _version_runsc():
         return None
 
 
-def construir_manifiesto_sistema():
+def build_system_manifest():
     """Calcula el manifiesto de congelamiento del sistema desplegado. Devuelve dict.
 
     NOTA: NO incluye timestamp en el hash de identidad (Fable: 'congelable'). El campo 'fecha'
     se agrega solo como metadata de auditoría en el archivo guardado, no en `canonical()`.
     """
-    manifiesto = {
+    manifest_value = {
         "tipo": "manifiesto_sistema",
         # 1. código desplegado del monitor
-        "monitor_lib_sha256": _sha256_archivos_de_dir(MONITOR_LIB),
+        "monitor_lib_sha256": _sha256_files_de_dir(MONITOR_LIB),
         # 2. imágenes (rootfs de cada bundle gVisor)
         "imagenes": {},
         # 3. versión runsc
@@ -114,11 +114,11 @@ def construir_manifiesto_sistema():
         if os.path.isdir(rootfs):
             n = 0
             tam = 0
-            for raiz, _, archivos in os.walk(rootfs):
-                n += len(archivos)
-                for a in archivos:
+            for root, _, file_paths in os.walk(rootfs):
+                n += len(file_paths)
+                for a in file_paths:
                     try:
-                        tam += os.path.getsize(os.path.join(raiz, a))
+                        tam += os.path.getsize(os.path.join(root, a))
                     except OSError:
                         pass
             entry["rootfs_n_archivos"] = n
@@ -129,45 +129,45 @@ def construir_manifiesto_sistema():
         if bs_h:
             entry["build_script_sha256"] = bs_h
         if entry:
-            manifiesto["imagenes"][bundle] = entry
+            manifest_value["imagenes"][bundle] = entry
 
     # política: config.json del bundle principal (monta noexec, network=none, etc.)
     cfg_principal = os.path.join(GVISOR_DIR, "bundle", "config.json")
-    manifiesto["politica"]["config_bundle_sha256"] = _sha256_file(cfg_principal)
+    manifest_value["politica"]["config_bundle_sha256"] = _sha256_file(cfg_principal)
 
-    return manifiesto
+    return manifest_value
 
 
-def canonical(manifiesto):
+def canonical(manifest):
     """Serialización canónica estable (para firmar/hashear)."""
-    return json.dumps(manifiesto, sort_keys=True, ensure_ascii=False)
+    return json.dumps(manifest, sort_keys=True, ensure_ascii=False)
 
 
-def hash_manifiesto(manifiesto):
+def manifest_hash(manifest):
     """sha256 canónico del manifiesto (identificador de la configuración congelada)."""
-    return hashlib.sha256(canonical(manifiesto).encode("utf-8")).hexdigest()
+    return hashlib.sha256(canonical(manifest).encode("utf-8")).hexdigest()
 
 
-def guardar_manifiesto(manifiesto, salida=None):
+def save_manifest(manifest, output=None):
     """Guarda el manifiesto (JSON canónico + hash) a un archivo versionable en architecture/.
 
     Devuelve el path guardado. El archivo se versiona (es la descripción del sistema evaluado,
     no un artefacto regenerable). Acompaña a los resultados para que un revisor lo reproduzca.
     """
-    salida = salida or os.path.join(SCRIPTS, "..", "manifiesto_sistema.json")
-    datos = {
-        "manifiesto": manifiesto,
-        "hash_manifiesto": hash_manifiesto(manifiesto),
+    output = output or os.path.join(SCRIPTS, "..", "manifiesto_sistema.json")
+    data = {
+        "manifiesto": manifest,
+        "hash_manifiesto": manifest_hash(manifest),
         "fecha": __import__("time").strftime("%Y-%m-%dT%H:%M:%SZ", __import__("time").gmtime()),
     }
-    with open(salida, "w", encoding="utf-8") as f:
-        json.dump(datos, f, indent=2, ensure_ascii=False, sort_keys=True)
-    return salida
+    with open(output, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False, sort_keys=True)
+    return output
 
 
 if __name__ == "__main__":
-    m = construir_manifiesto_sistema()
+    m = build_system_manifest()
     print(json.dumps(m, indent=2, ensure_ascii=False, default=str))
-    print("\nHASH DEL MANIFIESTO:", hash_manifiesto(m))
-    guardado = guardar_manifiesto(m)
+    print("\nHASH DEL MANIFIESTO:", manifest_hash(m))
+    guardado = save_manifest(m)
     print("MANIFIESTO GUARDADO:", guardado)

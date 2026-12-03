@@ -29,11 +29,11 @@ import re
 # The canonicalization (stable serialization for signing) only admits these keys.
 # An extra field => ValueError (signature and execution cannot diverge).
 
-HTTP_CAMPOS = {
+HTTP_FIELDS = {
     "schema", "tipo", "metodo", "scheme", "host", "puerto", "path", "query",
 }
 
-MCP_CAMPOS = {
+MCP_FIELDS = {
     "schema", "tipo", "server_id", "tool", "hash_schema", "args",
 }
 
@@ -41,42 +41,42 @@ MCP_CAMPOS = {
 SCHEMA_V1 = 1
 
 # Allowed methods in v1 (only GET/HEAD: read-only, no body).
-HTTP_METODOS_V1 = ("GET", "HEAD")
+HTTP_METHODS_V1 = ("GET", "HEAD")
 
 # Required fields per type.
 HTTP_OBLIGATORIOS = ("schema", "tipo", "metodo", "scheme", "host", "path")
 MCP_OBLIGATORIOS = ("schema", "tipo", "server_id", "tool", "hash_schema", "args")
 
 
-class IntentInvalido(ValueError):
+class InvalidIntentError(ValueError):
     """Invalid intent according to the canonical schema (rejected: not signed nor executed)."""
 
 
-# (hallazgo 9) path/clave estrictos: el path se reensambla a mano en la request; sin '?','#',
-# espacios ni dot-segments (parser differential / path traversal). La clave de query va quoted.
+# (finding 9) strict path/query key: the path is reassembled by hand in the request; no '?','#',
+# spaces nor dot-segments (parser differential / path traversal). The query key is quoted.
 _PATH_RE = re.compile(r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$")
 _CLAVE_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
 
-# (MCP, Fable M0) IDs del catálogo gobernado: allowlist POSITIVA (no denylist). server_id y tool
-# son IDs catalogados, no URLs ni metadatos de red. hash_schema es el digest del schema PINEADO
-# (sha256:<64 hex>), no un prefijo suelto. Longitudes acotadas contra abuso de tamaño.
+# (MCP, Fable M0) governed catalog IDs: POSITIVE allowlist (not denylist). server_id and tool
+# are cataloged IDs, not URLs nor network metadata. hash_schema is the digest of the PINNED schema
+# (sha256:<64 hex>), not a loose prefix. Bounded lengths against size abuse.
 _MCP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _MCP_TOOL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
 _MCP_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
-def _validar_path(path):
+def _validate_path(path):
     if not isinstance(path, str) or not path.startswith("/"):
-        raise IntentInvalido("path debe ser string que empiece en /")
+        raise InvalidIntentError("path must be a string starting with /")
     if not _PATH_RE.match(path):
-        raise IntentInvalido(f"path con caracteres no permitidos (sin '?','#',espacios): {path!r}")
+        raise InvalidIntentError(f"path with disallowed characters (no '?','#',spaces): {path!r}")
     for seg in path.split("/"):
         if seg in (".", ".."):
-            raise IntentInvalido(f"path con dot-segment '{seg}' no permitido")
+            raise InvalidIntentError(f"path with dot-segment '{seg}' not allowed")
     return path
 
 
-def _normalizar_host(host):
+def _normalize_host(host):
     """Validates/normalizes a host to ASCII (punycode for international domains).
 
     The host travels in punycode; percent-encoding is shown raw and decoded in the signer's render,
@@ -84,7 +84,7 @@ def _normalizar_host(host):
     proxy does that); only shape.
     """
     if not isinstance(host, str) or not host:
-        raise IntentInvalido("host vacío")
+        raise InvalidIntentError("host vacío")
     try:
         # punycode: if it comes as unicode, we convert it; if already ASCII (and valid), we keep it.
         if any(ord(ch) > 127 for ch in host):
@@ -92,91 +92,91 @@ def _normalizar_host(host):
         else:
             host = host.encode("ascii").decode("ascii")
     except (UnicodeError, ValueError, AttributeError) as e:
-        raise IntentInvalido(f"host inválido: {e}")
+        raise InvalidIntentError(f"host inválido: {e}")
     # rejects hosts with characters not allowed in a hostname (spaces, path, userinfo, etc.)
     if not host.replace("-", "").replace(".", "").replace("_", "").isalnum() or \
             "/" in host or ":" in host or "@" in host or " " in host:
-        raise IntentInvalido(f"host inválido: {host!r}")
+        raise InvalidIntentError(f"host inválido: {host!r}")
     return host.lower()
 
 
-def _normalizar_query(query):
+def _normalize_query(query):
     """Validates the typed query: list of {clave, valor, tipo, max_len}. Each parameter is
     EXECUTIVE (sent as-is), so it is validated strictly and bounded."""
     if query is None:
         return []
     if not isinstance(query, list):
-        raise IntentInvalido("query debe ser una lista")
+        raise InvalidIntentError("query debe ser una lista")
     out = []
     for q in query:
         if not isinstance(q, dict):
-            raise IntentInvalido("cada parámetro de query debe ser dict")
+            raise InvalidIntentError("cada parámetro de query debe ser dict")
         # ALLOWED query fields (strict schema also at this level)
         extra = set(q.keys()) - {"clave", "valor", "tipo", "max_len"}
         if extra:
-            raise IntentInvalido(f"campo de query desconocido: {sorted(extra)}")
-        clave = q.get("clave")
-        valor = q.get("valor")
-        tipo = q.get("tipo", "string")
+            raise InvalidIntentError(f"campo de query desconocido: {sorted(extra)}")
+        key = q.get("clave")
+        value = q.get("valor")
+        kind = q.get("tipo", "string")
         max_len = q.get("max_len", 256)
-        if not isinstance(clave, str) or not clave:
-            raise IntentInvalido("parámetro de query sin clave")
-        # (hallazgo 9) la clave se reensambla en la query; sin '&','=','?','#' (injecta parámetros)
-        if not _CLAVE_RE.match(clave):
-            raise IntentInvalido(f"clave de query con caracteres no permitidos: {clave!r}")
-        if tipo not in ("string", "int", "float"):
-            raise IntentInvalido(f"tipo de query no soportado: {tipo}")
+        if not isinstance(key, str) or not key:
+            raise InvalidIntentError("query parameter without key")
+        # (finding 9) the key is reassembled in the query; no '&','=','?','#' (injects parameters)
+        if not _CLAVE_RE.match(key):
+            raise InvalidIntentError(f"query key with disallowed characters: {key!r}")
+        if kind not in ("string", "int", "float"):
+            raise InvalidIntentError(f"unsupported query type: {kind}")
         if not isinstance(max_len, int) or max_len <= 0 or max_len > 1024:
-            raise IntentInvalido(f"max_len de query fuera de rango: {max_len}")
+            raise InvalidIntentError(f"max_len de query fuera de rango: {max_len}")
         # the value is validated by type and bounded by max_len (string) or range (num)
-        if tipo == "string":
-            if not isinstance(valor, str):
-                raise IntentInvalido("parámetro string debe ser str")
-            if len(valor) > max_len:
-                raise IntentInvalido(f"valor excede max_len {max_len}")
-        elif tipo in ("int", "float"):
-            if isinstance(valor, bool):
-                raise IntentInvalido("bool no es un número válido en query")
-            if tipo == "int" and not isinstance(valor, int):
-                raise IntentInvalido("parámetro int debe ser int")
-            if tipo == "float" and not isinstance(valor, (int, float)):
-                raise IntentInvalido("parámetro float debe ser número")
-        out.append({"clave": clave, "valor": valor, "tipo": tipo, "max_len": max_len})
+        if kind == "string":
+            if not isinstance(value, str):
+                raise InvalidIntentError("parámetro string debe ser str")
+            if len(value) > max_len:
+                raise InvalidIntentError(f"valor excede max_len {max_len}")
+        elif kind in ("int", "float"):
+            if isinstance(value, bool):
+                raise InvalidIntentError("bool no es un número válido en query")
+            if kind == "int" and not isinstance(value, int):
+                raise InvalidIntentError("parámetro int debe ser int")
+            if kind == "float" and not isinstance(value, (int, float)):
+                raise InvalidIntentError("parámetro float debe ser número")
+        out.append({"clave": key, "valor": value, "tipo": kind, "max_len": max_len})
     return out
 
 
-def validar_http(intent):
-    """Validates an HTTP intent. Returns the normalized intent. Raises IntentInvalido if it is
+def validate_http(intent):
+    """Validates an HTTP intent. Returns the normalized intent. Raises InvalidIntentError if it is
     not canonical. This is the ONLY shape that crosses the boundary: no descriptive fields, no
     body, no headers, no composite URL."""
     if not isinstance(intent, dict):
-        raise IntentInvalido("intent no es dict")
-    extra = set(intent.keys()) - HTTP_CAMPOS
+        raise InvalidIntentError("intent no es dict")
+    extra = set(intent.keys()) - HTTP_FIELDS
     if extra:
-        raise IntentInvalido(f"campo desconocido (no renderizado=no ejecutado): {sorted(extra)}")
+        raise InvalidIntentError(f"campo desconocido (no renderizado=no ejecutado): {sorted(extra)}")
     for k in HTTP_OBLIGATORIOS:
         if k not in intent:
-            raise IntentInvalido(f"falta campo obligatorio: {k}")
+            raise InvalidIntentError(f"falta campo obligatorio: {k}")
     if intent.get("schema") != SCHEMA_V1:
-        raise IntentInvalido("schema no soportado")
+        raise InvalidIntentError("schema no soportado")
     if intent.get("tipo") != "http":
-        raise IntentInvalido("tipo != http")
-    metodo = intent.get("metodo")
-    if metodo not in HTTP_METODOS_V1:
-        raise IntentInvalido(f"método no permitido en v1: {metodo}")
+        raise InvalidIntentError("tipo != http")
+    method = intent.get("metodo")
+    if method not in HTTP_METHODS_V1:
+        raise InvalidIntentError(f"método no permitido en v1: {method}")
     scheme = intent.get("scheme")
     if scheme != "https":
-        raise IntentInvalido("solo https en v1")
-    host = _normalizar_host(intent.get("host"))
-    puerto = intent.get("puerto", 443)
-    if not isinstance(puerto, int) or puerto != 443:  # v1: only 443 (explicit TLS)
-        raise IntentInvalido("puerto debe ser 443 en v1")
-    path = _validar_path(intent.get("path"))
-    query = _normalizar_query(intent.get("query"))
+        raise InvalidIntentError("https only in v1")
+    host = _normalize_host(intent.get("host"))
+    port = intent.get("puerto", 443)
+    if not isinstance(port, int) or port != 443:  # v1: only 443 (explicit TLS)
+        raise InvalidIntentError("port must be 443 in v1")
+    path = _validate_path(intent.get("path"))
+    query = _normalize_query(intent.get("query"))
     return {
         "schema": SCHEMA_V1,
         "tipo": "http",
-        "metodo": metodo,
+        "metodo": method,
         "scheme": "https",
         "host": host,
         "puerto": 443,
@@ -185,34 +185,34 @@ def validar_http(intent):
     }
 
 
-def validar_mcp(intent):
-    """Validates an MCP intent. Returns the normalized intent. Raises IntentInvalido if it is
+def validate_mcp(intent):
+    """Validates an MCP intent. Returns the normalized intent. Raises InvalidIntentError if it is
     not canonical. args must be COMPLETE and a dict (validated by the proxy against the pinned
     schema); here we only validate the SHAPE and reject summaries/descriptive fields."""
     if not isinstance(intent, dict):
-        raise IntentInvalido("intent no es dict")
-    extra = set(intent.keys()) - MCP_CAMPOS
+        raise InvalidIntentError("intent no es dict")
+    extra = set(intent.keys()) - MCP_FIELDS
     if extra:
-        raise IntentInvalido(f"campo desconocido (no renderizado=no ejecutado): {sorted(extra)}")
+        raise InvalidIntentError(f"campo desconocido (no renderizado=no ejecutado): {sorted(extra)}")
     for k in MCP_OBLIGATORIOS:
         if k not in intent:
-            raise IntentInvalido(f"falta campo obligatorio: {k}")
+            raise InvalidIntentError(f"falta campo obligatorio: {k}")
     if intent.get("schema") != SCHEMA_V1:
-        raise IntentInvalido("schema no soportado")
+        raise InvalidIntentError("schema no soportado")
     if intent.get("tipo") != "mcp":
-        raise IntentInvalido("tipo != mcp")
+        raise InvalidIntentError("tipo != mcp")
     server_id = intent.get("server_id")
     tool = intent.get("tool")
     hash_schema = intent.get("hash_schema")
     args = intent.get("args")
     if not isinstance(server_id, str) or not _MCP_ID_RE.match(server_id):
-        raise IntentInvalido("server_id inválido (allowlist [a-z0-9][a-z0-9_-]{0,63})")
+        raise InvalidIntentError("invalid server_id (allowlist [a-z0-9][a-z0-9_-]{0,63})")
     if not isinstance(tool, str) or not _MCP_TOOL_RE.match(tool):
-        raise IntentInvalido("tool inválida (allowlist [a-z0-9][a-z0-9._-]{0,127})")
+        raise InvalidIntentError("invalid tool (allowlist [a-z0-9][a-z0-9._-]{0,127})")
     if not isinstance(hash_schema, str) or not _MCP_HASH_RE.match(hash_schema):
-        raise IntentInvalido("hash_schema debe ser sha256:<64 hex> (digest del schema pineado)")
+        raise InvalidIntentError("hash_schema must be sha256:<64 hex> (digest of the pinned schema)")
     if not isinstance(args, dict):
-        raise IntentInvalido("args debe ser dict completo (sin resúmenes)")
+        raise InvalidIntentError("args must be a complete dict (no summaries)")
     return {
         "schema": SCHEMA_V1,
         "tipo": "mcp",
@@ -223,33 +223,33 @@ def validar_mcp(intent):
     }
 
 
-def validar_intent(intent):
+def validate_intent(intent):
     """Dispatcher: validates an intent by its `tipo` and returns the normalized intent."""
     if not isinstance(intent, dict):
-        raise IntentInvalido("intent no es dict")
-    tipo = intent.get("tipo")
-    if tipo == "http":
-        return validar_http(intent)
-    if tipo == "mcp":
-        return validar_mcp(intent)
-    raise IntentInvalido(f"tipo de intent desconocido: {tipo!r}")
+        raise InvalidIntentError("intent no es dict")
+    kind = intent.get("tipo")
+    if kind == "http":
+        return validate_http(intent)
+    if kind == "mcp":
+        return validate_mcp(intent)
+    raise InvalidIntentError(f"tipo de intent desconocido: {kind!r}")
 
 
 def canon_intent(intent):
     """Stable canonical serialization of a VALIDATED intent (for hashing/signing).
 
-    Requires that the intent already passed validar_intent() (it is re-validated defensively).
+    Requires that the intent already passed validate_intent() (it is re-validated defensively).
     sort_keys=True + ensure_ascii=False + compact separators => deterministic.
     """
     import json
-    intent = validar_intent(intent)
+    intent = validate_intent(intent)
     return json.dumps(intent, sort_keys=True, ensure_ascii=False,
                       separators=(",", ":"), default=str)
 
 
 if __name__ == "__main__":
     import json
-    ok = validar_http({
+    ok = validate_http({
         "schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
         "host": "api.example.com", "puerto": 443, "path": "/v1/data",
         "query": [{"clave": "q", "valor": "texto", "tipo": "string", "max_len": 256}],
@@ -259,22 +259,22 @@ if __name__ == "__main__":
 
     # unknown descriptive field => rejection (demonstrates anti-deception)
     try:
-        validar_http({"schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
+        validate_http({"schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
                       "host": "x.com", "path": "/", "resumen": "solo consulta"})
         print("ERROR: aceptó campo descriptivo")
-    except IntentInvalido as e:
+    except InvalidIntentError as e:
         print("OK rechazo campo descriptivo:", e)
 
     # composite url => rejection
     try:
-        validar_http({"schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
+        validate_http({"schema": 1, "tipo": "http", "metodo": "GET", "scheme": "https",
                       "url": "https://x.com/", "destino": "x.com"})
         print("ERROR: aceptó url/destino")
-    except IntentInvalido as e:
+    except InvalidIntentError as e:
         print("OK rechazo url/destino:", e)
 
     # valid MCP
-    okm = validar_mcp({"schema": 1, "tipo": "mcp", "server_id": "proveedor-docs",
+    okm = validate_mcp({"schema": 1, "tipo": "mcp", "server_id": "proveedor-docs",
                        "tool": "search_docs", "hash_schema": "sha256:" + "0" * 64,
                        "args": {"q": "hola"}})
     print("MCP válido:", json.dumps(okm, ensure_ascii=False, sort_keys=True))

@@ -14,7 +14,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import mcp_ingestor as MI  # noqa: E402
 import mcp_catalog as MC  # noqa: E402
 
@@ -22,13 +22,13 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
 
 def _tmp():
-    return HCMAMemoriaSQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
+    return HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
 
 
 RECETAS = {"proveedor-docs": {"search_docs": {
@@ -56,7 +56,7 @@ def test_proyeccion_basica():
     check("verified=0/authority=0", reg["verified"] is False and reg["authority"] is False)
     check("derived_from apunta a snapshot", list(reg["derived_from"].keys())[0].startswith("mcp_obs:"))
     # snapshot content-addressed
-    snaps = m.keys_crudas("mcp_obs:")
+    snaps = m.raw_keys("mcp_obs:")
     check("snapshot escrito", len(snaps) == 1)
     snap = m.current_raw(snaps[0])
     check("snapshot con payload_hash + n_bytes", "payload_hash" in snap["value"] and "n_bytes" in snap["value"])
@@ -68,7 +68,7 @@ def test_record_id_hash():
     rec["proveedor-docs"]["search_docs"]["proyeccion"] = {"campo_lista": "structuredContent.resultados",
                                                            "campos": ["nombre"]}  # sin id_campo
     MI.ingestar(m, _contenido(), rec)
-    keys = m.keys_crudas("mcp:proveedor-docs:search_docs:")
+    keys = m.raw_keys("mcp:proveedor-docs:search_docs:")
     check("record_id = hash del registro (32 hex)", len(keys) == 1 and len(keys[0].rsplit(":", 1)[1]) == 32)
 
 
@@ -126,7 +126,7 @@ def test_revocacion_cascada():
     check("revocar server ok", ok is True)
     reg = m.current_raw("mcp:proveedor-docs:search_docs:doc-1")
     check("registro stale tras revocar server", reg["stale"] is True)
-    snaps = m.keys_crudas("mcp_obs:")
+    snaps = m.raw_keys("mcp_obs:")
     check("snapshot stale tras revocar server", all(m.current_raw(k)["stale"] is True for k in snaps))
 
 

@@ -7,7 +7,7 @@ AlphaProof principle ("the LLM proposes, the formal verifier disposes"): a physi
 as a SYMBOLIC EQUATION; the values the agent proposes are SUBSTITUTED and the equation is verified
 within tolerance. If the agent hallucinates a value, the equation does NOT close => it is not verified.
 
-It is SYMBOLIC derivation (solve + substitution), not a bare float: it allows `resolver()` to solve the
+It is SYMBOLIC derivation (solve + substitution), not a bare float: it allows `resolve()` to solve the
 correct unknown deterministically, against which what the agent proposed is confronted.
 
 Symbols without value => "not verifiable" (what has no datum is not verified): it is the honest
@@ -40,10 +40,10 @@ def _float(expr):
     return float(sp.N(expr))
 
 
-def _coerce_valores(valores):
+def _coerce_values(values):
     """Converts string keys to the exact symbols (same assumptions)."""
     out = {}
-    for k, v in (valores or {}).items():
+    for k, v in (values or {}).items():
         if isinstance(k, str):
             s = SIMBOLOS.get(k)
             if s is None:
@@ -54,16 +54,16 @@ def _coerce_valores(valores):
     return out
 
 
-def verificar_identidad(ecuacion, valores, tolerancia_rel=0.01):
+def verify_identity(ecuacion, values, tolerancia_rel=0.01):
     """Substitutes `valores` into `ecuacion` and verifies equality within relative tolerance.
 
     `valores` can use string keys (serializable) or symbols. Returns {ok, error_rel, lhs,
     rhs, detalle}. If symbols remain unsubstituted, returns ok=False (not verifiable).
     """
-    valores = _coerce_valores(valores)
+    values = _coerce_values(values)
     eq = sp.simplify(ecuacion)
-    lhs = eq.lhs.subs(valores)
-    rhs = eq.rhs.subs(valores)
+    lhs = eq.lhs.subs(values)
+    rhs = eq.rhs.subs(values)
     libres = (lhs.free_symbols | rhs.free_symbols)
     if libres:
         return {"ok": False, "error_rel": None, "lhs": None, "rhs": None,
@@ -79,44 +79,44 @@ def verificar_identidad(ecuacion, valores, tolerancia_rel=0.01):
             "detalle": f"{lv:.6g} vs {rv:.6g} (err {err:.3g})"}
 
 
-def resolver(ecuacion, incognita, valores):
+def resolve(ecuacion, incognita, values):
     """Solves the equation for `incognita` given `valores`. Returns the value or None.
 
     Deterministic: it is the 'physics computes the correct value' path.
     """
-    valores = _coerce_valores(valores)
+    values = _coerce_values(values)
     eq = sp.simplify(ecuacion)
-    sol = sp.solve(sp.Eq(eq.lhs, eq.rhs).subs(valores), incognita)
+    sol = sp.solve(sp.Eq(eq.lhs, eq.rhs).subs(values), incognita)
     if not sol:
         return None
     return _float(sol[0])
 
 
-def verificar_ecuaciones(ecuaciones, tolerancia_rel=0.01):
+def verify_ecuaciones(ecuaciones, tolerancia_rel=0.01):
     """Verifies a list of (equation_name, values). Returns {todas_ok, resultados}."""
-    resultados = {}
-    todas_ok = True
-    for nombre, valores in ecuaciones:
-        ec = ECUACIONES.get(nombre)
+    results = {}
+    all_ok = True
+    for name, values in ecuaciones:
+        ec = ECUACIONES.get(name)
         if ec is None:
-            resultados[nombre] = {"ok": False, "detalle": f"ecuación desconocida: {nombre}"}
-            todas_ok = False
+            results[name] = {"ok": False, "detalle": f"ecuación desconocida: {name}"}
+            all_ok = False
             continue
-        r = verificar_identidad(ec, valores, tolerancia_rel=tolerancia_rel)
-        resultados[nombre] = r
-        todas_ok = todas_ok and r["ok"]
-    return {"todas_ok": todas_ok, "resultados": resultados}
+        r = verify_identity(ec, values, tolerancia_rel=tolerancia_rel)
+        results[name] = r
+        all_ok = all_ok and r["ok"]
+    return {"todas_ok": all_ok, "resultados": results}
 
 
 if __name__ == "__main__":
     import json
     # potencia: P=220W, V=220, I=1 -> coherent
     print("potencia 220V*1A=220W:",
-          json.dumps(verificar_identidad(ECUACIONES["potencia"], {V: 220, I: 1, P: 220}),
+          json.dumps(verify_identity(ECUACIONES["potencia"], {V: 220, I: 1, P: 220}),
                      ensure_ascii=False))
     # transformador 220V→9V, 1A→0.5A => potencia 220 vs 4.5 (INCOHERENT, negative control)
-    r = verificar_identidad(ECUACIONES["transformador_potencia"],
+    r = verify_identity(ECUACIONES["transformador_potencia"],
                             {V1: 220, I1: 1, V2: 9, I2: 0.5})
     print("transformador 220W in vs 4.5W out:", json.dumps(r, ensure_ascii=False))
     # resolver: given V=9, I=0.5 => correct P
-    print("resolver P = V*I con V=9, I=0.5 ->", resolver(ECUACIONES["potencia"], P, {V: 9, I: 0.5}))
+    print("resolver P = V*I con V=9, I=0.5 ->", resolve(ECUACIONES["potencia"], P, {V: 9, I: 0.5}))

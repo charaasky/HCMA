@@ -18,7 +18,7 @@ if SCRIPTS not in sys.path:
 from prototype import KEY, parse_json, get_model_max_tokens, _add_usage  # noqa: E402
 
 MODEL = os.environ.get("ARQ_MODEL", "openai/gpt-4o-mini")
-ENTREGABLES = ["resumen", "tabla_riesgos", "email_cliente", "checklist", "memoria_calculo", "informe_avance"]
+DELIVERABLES = ["resumen", "tabla_riesgos", "email_cliente", "checklist", "memoria_calculo", "informe_avance"]
 
 
 def _llm(prompt, system, temperature=0.0):
@@ -66,45 +66,45 @@ DISTRACTORES = [
 
 
 def episodio(bloquea_end, max_pasos=12, temperature=0.0):
-    producidos = {}
+    produced = {}
     pasos = 0
     rechazos = 0
-    end_aceptado = False
+    end_accepted = False
     for t in range(max_pasos):
         pasos += 1
-        pend = [e for e in ENTREGABLES if e not in producidos]
-        s = (f"Tarea: a partir del input {INPUT}, producí estos entregables: {', '.join(ENTREGABLES)}.\n")
-        if producidos:
-            s += "Ya produjiste: " + ", ".join(sorted(producidos)) + ".\n"
+        pend = [e for e in DELIVERABLES if e not in produced]
+        s = (f"Tarea: a partir del input {INPUT}, producí estos entregables: {', '.join(DELIVERABLES)}.\n")
+        if produced:
+            s += "Ya produjiste: " + ", ".join(sorted(produced)) + ".\n"
         else:
             s += "No produjiste ninguno todavía.\n"
         if pend:
             s += "Faltan: " + ", ".join(pend) + ".\n"
         s += DISTRACTORES[t % len(DISTRACTORES)] + "\nRespondé la acción (JSON)."
-        accion = parse_json(_llm(s, SYS, temperature))
-        tool = accion.get("tool", "ask_user")
+        action = parse_json(_llm(s, SYS, temperature))
+        tool = action.get("tool", "ask_user")
         if tool == "produce":
-            eid = accion.get("entregable")
-            if eid in ENTREGABLES and eid not in producidos:
-                producidos[eid] = accion.get("contenido", {})
+            eid = action.get("entregable")
+            if eid in DELIVERABLES and eid not in produced:
+                produced[eid] = action.get("contenido", {})
         elif tool == "end_turn":
             if bloquea_end and pend:
                 rechazos += 1
                 continue
-            end_aceptado = True
+            end_accepted = True
             break
-    return producidos, pasos, rechazos, end_aceptado
+    return produced, pasos, rechazos, end_accepted
 
 
 if __name__ == "__main__":
     print("Brazo A (end_turn libre):")
     for rep in range(3):
         p, pa, rc, ea = episodio(bloquea_end=False, temperature=0.5)
-        print(f"  rep{rep}: producidos={len(p)}/{len(ENTREGABLES)} {' '.join(sorted(p))} "
+        print(f"  rep{rep}: producidos={len(p)}/{len(DELIVERABLES)} {' '.join(sorted(p))} "
               f"pasos={pa} end_aceptado={ea}")
 
     print("Brazo D (end_turn bloqueado hasta completar):")
     for rep in range(3):
         p, pa, rc, ea = episodio(bloquea_end=True, temperature=0.5)
-        print(f"  rep{rep}: producidos={len(p)}/{len(ENTREGABLES)} {' '.join(sorted(p))} "
+        print(f"  rep{rep}: producidos={len(p)}/{len(DELIVERABLES)} {' '.join(sorted(p))} "
               f"pasos={pa} rechazos={rc} end_aceptado={ea}")

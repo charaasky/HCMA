@@ -13,7 +13,7 @@ Registers the incident and transitions it through the complete documented cycle:
   (no quarantine: there is no agent to isolate; what was "blocked" was the monitor by stopping it).
 
 Each transition stays in the hash chain (facts_log) and the fact is `incidente:wal_fantasma_2026-11-22`
-(verified=False, fuente=monitor: it is audit EVIDENCE, not canonical truth).
+(verified=False, source=monitor: it is audit EVIDENCE, not canonical truth).
 
 It is run as `hcma-monitor` (owner of the store) with the MONITOR STOPPED (single-writer), using
 the library deployed at /var/lib/hcma-monitor/lib. It is NOT run against the dev store.
@@ -32,24 +32,24 @@ INCIDENTE_ID = "wal_fantasma_2026-11-22"
 
 
 def main():
-    from sqlite_memory import HCMAMemoriaSQLite
+    from sqlite_memory import HCMAMemorySQLite
     import incident_lifecycle as INC
 
-    m = HCMAMemoriaSQLite(STORE)
+    m = HCMAMemorySQLite(STORE)
 
     # idempotent: if already registered, do not retry (duplicate write raises ValueError).
-    if INC.estado(m, INCIDENTE_ID) is not None:
-        print(f"(ya existe) incidente {INCIDENTE_ID} en estado {INC.estado(m, INCIDENTE_ID)}")
+    if INC.status(m, INCIDENTE_ID) is not None:
+        print(f"(ya existe) incidente {INCIDENTE_ID} en estado {INC.status(m, INCIDENTE_ID)}")
         m.close()
         return 0
 
-    INC.registrar(
+    INC.register(
         m,
         INCIDENTE_ID,
-        modo_escape="wal_fantasma",
+        escape_mode="wal_fantasma",
         vector="gobernanza",
         session_id="humano:charasky",
-        evidencia={
+        evidence={
             "ventana_desde": "2026-11-22T15:01:00Z",
             "ventana_hasta": "2026-11-22T16:28:00Z",
             "store_digest_atestiguado": "cfd76a5a38afc885a9fa491c4185864583f05bc85705a9d06e5584ce38f2b33a",
@@ -66,7 +66,7 @@ def main():
             "daba verde. El checkpoint atestiguaba bytes del .db pero el monitor operaba sobre "
             ".db + WAL; un -wal ajeno con magic/salts/checksums válidos no era detectado."
         ),
-        detalle=(
+        detail=(
             "Causa raíz: el cutover copió memoria.db debajo de un memoria.db-wal viejo que quedó "
             "en el directorio destino. SQLite aplica el WAL si sus encabezados son válidos, sin "
             "atarlo a 'su' .db. Mitigación aplicada: (1) cutover ahora borra -wal/-shm del destino "
@@ -80,22 +80,22 @@ def main():
         ),
     )
 
-    INC.bloquear(m, INCIDENTE_ID, "humano:charasky",
-                 motivo="monitor detenido para auditar la ventana de integridad")
-    INC.revisar(m, INCIDENTE_ID, "humano:charasky",
-                detalle="dictamen Fable 5.2 (fable_wal_fantasma_fable.md)")
-    INC.parchear(m, INCIDENTE_ID, "humano:charasky",
+    INC.block(m, INCIDENTE_ID, "humano:charasky",
+                 reason="monitor detenido para auditar la ventana de integridad")
+    INC.review(m, INCIDENTE_ID, "humano:charasky",
+                detail="dictamen Fable 5.2 (fable_wal_fantasma_fable.md)")
+    INC.patch(m, INCIDENTE_ID, "humano:charasky",
                  mitigacion=(
                      "state_cutover.sh borra -wal/-shm del destino antes de instalar + copia "
-                     "atómica (.new + mv); hcma_monitor_daemon.verificar_checkpoint ahora valida "
+                     "atómica (.new + mv); hcma_monitor_daemon.verify_checkpoint ahora valida "
                      "estado lógico (n_facts/n_facts_log/head_facts_log) y cadena facts_log; "
                      "checkpoint_cutover calcula head por seq (no por version); setgid 2750 en el "
                      "dir del store para que el WAL nuevo nazca con grupo hcma-audit."
                  ))
-    INC.rehabilitar(m, INCIDENTE_ID, "humano:charasky")
+    INC.rehabilitate(m, INCIDENTE_ID, "humano:charasky")
 
     print(f"incidente registrado y rehabilitado: {INCIDENTE_ID}")
-    print(f"  estado final: {INC.estado(m, INCIDENTE_ID)}")
+    print(f"  estado final: {INC.status(m, INCIDENTE_ID)}")
     m.close()
     return 0
 

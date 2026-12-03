@@ -29,13 +29,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skill_lib  # noqa: E402
 import cvt_sizing  # noqa: E402
 
 
 # Real product data obtained by web search (OpenRouter web plugin), with URLs.
-REFERENCIA_SOLAHD = {
+REFERENCE_SOLAHD = {
     "fuente_id": "solahd_cvs_2000va",
     "tipo": "tabla_fabricante",
     "ref": "SolaHD CVS Hardwired, 2000 VA, 220 V (hoja de datos + catálogo)",
@@ -59,9 +59,9 @@ REFERENCIA_SOLAHD = {
 def run():
     fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_referencia_")
     os.close(fd)
-    m = HCMAMemoriaSQLite(path)
+    m = HCMAMemorySQLite(path)
 
-    ref = REFERENCIA_SOLAHD
+    ref = REFERENCE_SOLAHD
     fid = ref["fuente_id"]
 
     print("=" * 72)
@@ -69,13 +69,13 @@ def run():
     print("=" * 72)
 
     # 1. fuente:<fid> canonical (type tabla_fabricante, with URL as citation)
-    v_fuente = m.write(
+    v_source = m.write(
         f"fuente:{fid}",
         {"tipo": ref["tipo"], "ref": ref["ref"], "datos": ref["datos"],
          "urls": ref["urls"]},
-        unit="", fuente="tabla", verified=True,
+        unit="", source="tabla", verified=True,
     )
-    print(f"[1] fuente:{fid}  -> version {v_fuente} (verified, fuente HCMA='tabla')")
+    print(f"[1] fuente:{fid}  -> version {v_source} (verified, fuente HCMA='tabla')")
     print(f"    (la autoridad la da que es una hoja de datos pública de fabricante)")
     print()
 
@@ -88,17 +88,17 @@ def run():
         ("eficiencia_pct", d["eficiencia_pct"], "eficiencia %",
          ref["datos"]["eficiencia_max_pct"]),
     ]
-    for key, nuestro, nombre, real in comparaciones:
-        print(f"    {nombre:<18} nuestro={nuestro:<8} real~={real}")
+    for key, nuestro, name, real in comparaciones:
+        print(f"    {name:<18} nuestro={nuestro:<8} real~={real}")
     print()
 
     # 3. the box: does our core fit?
     lado = d["seccion_nucleo_cm"]
-    nucleo_ancho = lado * 3.0
-    nucleo_alto = lado * 2.0
+    core_width = lado * 3.0
+    core_high = lado * 2.0
     caja = ref["datos"]["caja_cm"]
-    entra = nucleo_ancho <= caja["ancho"] and nucleo_alto <= caja["profundidad"]
-    print(f"[3] ¿núcleo (E-I ~{nucleo_ancho:.1f}x{nucleo_alto:.1f} cm) entra en")
+    entra = core_width <= caja["ancho"] and core_high <= caja["profundidad"]
+    print(f"[3] ¿núcleo (E-I ~{core_width:.1f}x{core_high:.1f} cm) entra en")
     print(f"    caja {caja['ancho']}x{caja['profundidad']} cm (planta)? → {'SÍ' if entra else 'NO'}")
     print()
 
@@ -113,10 +113,10 @@ def run():
     for k in ("corriente_A", "vueltas_primario", "vueltas_secundario_resonante",
               "vout_saturacion_V", "eficiencia_pct", "C_uF", "L_mH",
               "area_nucleo_cm2", "regulacion_exactitud_pct", "THD_pct"):
-        clase = d.get(k + "_clase", "?")
+        category = d.get(k + "_clase", "?")
         val = d.get(k, "?")
         val_s = "—" if val is None else str(val)
-        print(f"    {k:<28} {val_s:<8} [{clase}]")
+        print(f"    {k:<28} {val_s:<8} [{category}]")
     print("=" * 72)
     return 0
 

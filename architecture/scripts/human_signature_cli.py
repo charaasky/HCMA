@@ -5,16 +5,17 @@
 
 Two commands:
 
-  generar-claves   generates the Ed25519 pair and stores the PRIVATE key in ~/.config/hcma/humano_ed25519.key
+  generate-keys   generates the Ed25519 pair and stores the PRIVATE key in ~/.config/hcma/humano_ed25519.key
                    (600) and the PUBLIC key in ~/.config/hcma/humano_ed25519.pub. The runtime only reads
                    the public one.
 
-  firmar           signs an action (deontic authorization) with the PRIVATE key. It receives by arguments
-                   the need, tool_id, and the artifact (JSON), and emits the hex Ed25519 signature + the
-                   absolute expiration. This is what the human pastes into the system.
+  sign-interactive  validates and displays the action, then signs after the human
+                    confirms on an interactive TTY. It receives the need key,
+                    tool ID, artifact JSON, and optional TTL.
 
-IMPORTANT: this CLI runs in a process/user separate from the agent. The agent/runtime NEVER
-executes `firmar` or `generar-claves` (it does not have the private key in scope). This is the P0-a closure.
+IMPORTANT: this CLI runs in a process/user separate from the agent. The agent
+must never execute the signing or key-generation commands; it has no private key
+in scope. This enforces the human-signing boundary.
 """
 import json
 import os
@@ -39,8 +40,8 @@ DEFAULT_TTL = 3600
 #   2. WHAT IS SHOWN IS WHAT IS SIGNED: we do not sanitize the view and sign the raw bytes;
 #      we REJECT non-conforming content and only sign already-valid content.
 
-def contenido_seguro(s):
-    """Returns (seguro: bool, motivos: list[str]). True if `s` contains ONLY whitelisted
+def is_content_safe(s):
+    """Returns (safe: bool, reasons: list[str]). True if `s` contains ONLY whitelisted
     characters (printables + innocuous Unicode), without control/bidi/zero-width/invisible/tag.
 
     The WHITELIST is by Unicode category: letters (L*), combining marks (Mn/Mc/Me),
@@ -52,10 +53,10 @@ def contenido_seguro(s):
     import unicodedata
     if not isinstance(s, str):
         s = str(s)
-    motivos = []
-    seguro = True
+    reasons = []
+    safe = True
     # confusable spaces outside ASCII space + \t\r\n
-    ESPACIOS_PROHIBIDOS = {'\u00a0', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004',
+    FORBIDDEN_SPACES = {'\u00a0', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004',
                            '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200a',
                            '\u202f', '\u205f', '\u3000'}
     for ch in s:
@@ -64,16 +65,16 @@ def contenido_seguro(s):
         if 0x20 <= o <= 0x7E or ch in "\n\t\r":
             continue
         # confusable spaces
-        if ch in ESPACIOS_PROHIBIDOS:
-            seguro = False
-            motivos.append(f"U+{o:04X} (espacio confusable)")
+        if ch in FORBIDDEN_SPACES:
+            safe = False
+            reasons.append(f"U+{o:04X} (confusable space)")
             continue
         # Default_Ignorable: invisible even with category 'letter/mark/number' (Hangul filler,
         # var selectors, joiners). Checked BEFORE the category whitelist, because
         # these points are 'letter'/'mark' but invisible.
-        if _es_default_ignorable(ch):
-            seguro = False
-            motivos.append(f"U+{o:04X} (Default_Ignorable invisible)")
+        if _is_default_ignorable(ch):
+            safe = False
+            reasons.append(f"U+{o:04X} (Default_Ignorable invisible)")
             continue
         cat = unicodedata.category(ch)
         # Unicode WHITELIST: letters, marks, numbers, separator space
@@ -81,12 +82,12 @@ def contenido_seguro(s):
             continue
         # everything else is REJECTED (Cc/Cf control, bidi, zero-width, invisible, Cs surrogate,
         # Co private-use, etc.)
-        seguro = False
-        motivos.append(f"U+{o:04X} ({cat})")
-    return seguro, sorted(set(motivos))
+        safe = False
+        reasons.append(f"U+{o:04X} ({cat})")
+    return safe, sorted(set(reasons))
 
 
-def _es_default_ignorable(ch):
+def _is_default_ignorable(ch):
     """Is it Default_Ignorable? Covers var selectors (FE00-FE0F, E0100-E01EF), U+034F, Hangul
     filler (115F/1160/3164), joiners, etc. Rejection based on known ranges of Unicode
     Default_Ignorable_Code_Point, not on general category (which classifies them as letter/mark).
@@ -108,33 +109,33 @@ def _es_default_ignorable(ch):
     return False
 
 
-def _sanear_para_mostrar(s):
+def _sanitize_for_display(s):
     """Compatibility: returns (clean, alert).
 
     Now uses WHITELIST: if `s` is NOT safe, we return the readable representation of the
     rejected characters (so the human sees WHY it was rejected), but the real contract is
-    `contenido_seguro()` — the signer REJECTS non-conforming content, does not sign it 'clean'.
+    `is_content_safe()` — the signer REJECTS non-conforming content, does not sign it 'clean'.
     """
-    seguro, motivos = contenido_seguro(s)
-    if seguro:
+    safe, reasons = is_content_safe(s)
+    if safe:
         return s, ""
     # we show the reasons for auditing (nothing is signed with unsafe content)
-    return s, "RECHAZADO: " + "; ".join(motivos)
+    return s, "REJECTED: " + "; ".join(reasons)
 
 
 def _ensure_dir():
     os.makedirs(FA.DIR_CFG, exist_ok=True)
 
 
-def cmd_generar_claves():
+def cmd_generate_keys():
     # UID boundary: keys are generated in the signing user's home, not the agent's ~
     import asymmetric_signature as FA
-    _priv, _pub = FA._rutas_frontera()
+    _priv, _pub = FA._boundary_paths()
     if os.path.exists(_priv):
-        print(f"ERROR: ya existe {_priv}. Para no pisar la clave, no se sobrescribe.",
+        print(f"ERROR: {_priv} already exists. The key will not be overwritten.",
               file=sys.stderr)
         sys.exit(2)
-    priv_pem, pub_hex = FA.generar_par()
+    priv_pem, pub_hex = FA.generate_key_pair()
     os.makedirs(os.path.dirname(_priv), exist_ok=True)
     with open(_priv, "wb") as f:
         f.write(priv_pem)
@@ -143,47 +144,47 @@ def cmd_generar_claves():
     with open(_pub, "w") as f:
         f.write(pub_hex + "\n")
     os.chmod(_pub, 0o644)
-    print(f"par generado:\n  privada -> {_priv} (600)\n  pública -> {_pub} (644)")
-    print("Guardá la privada en un lugar seguro. El runtime SOLO necesita la pública.")
+    print(f"key pair generated:\n  private -> {_priv} (600)\n  public -> {_pub} (644)")
+    print("Store the private key securely. The runtime only needs the public key.")
 
 
-def _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
+def _sign_core(need_key, tool_id, artifacto, ttl_seg, nonce):
     """SINGLE signing CORE (Fable item 6): valida contenido, lee época y firma.
 
     Single source of truth: NO duplica el payload ni la firma — delega en
-    action_governance.firmar_accion (que incluye hash/artifacto/época). La época se lee acá
+    action_governance.sign_action (que incluye hash/artifacto/época). La época se lee acá
     fail-closed: sin época legible NO se firma (nunca firmar sin binding de época).
     """
     import action_governance as GA
     import epoch as EP
     try:
-        epoca = EP.epoca_actual()
-    except EP.EpocaError as e:
+        epoch = EP.current_epoch()
+    except EP.EpochError as e:
         return None, {"error": "epoca_ilegible", "detalle": str(e)}
-    canon_art = GA.canon_accion(tool_id, artifacto)
+    canon_art = GA.canon_action(tool_id, artifacto)
     # WHAT IS SHOWN IS WHAT IS SIGNED: validate content BEFORE signing.
-    seguro, motivos = contenido_seguro(canon_art)
-    if not seguro:
-        return None, {"error": "contenido_no_seguro_rechazado", "motivos": motivos,
-                       "tool_id": tool_id, "necesidad": clave_necesidad}
-    firma, nonce, exp_absoluta = GA.firmar_accion(
-        clave_necesidad, tool_id, artifacto, ttl_seg=ttl_seg, nonce=nonce, epoca=epoca)
-    payload = GA._payload_accion(clave_necesidad, tool_id, artifacto,
-                                 exp_absoluta, nonce, epoca)
-    return ({"firma": firma, "nonce": nonce, "exp_absoluta": exp_absoluta,
-             "epoca": epoca, "payload": payload}, None)
+    safe, reasons = is_content_safe(canon_art)
+    if not safe:
+        return None, {"error": "contenido_no_seguro_rechazado", "motivos": reasons,
+                       "tool_id": tool_id, "necesidad": need_key}
+    signature, nonce, exp_absoluta = GA.sign_action(
+        need_key, tool_id, artifacto, ttl_seg=ttl_seg, nonce=nonce, epoch=epoch)
+    payload = GA._action_payload(need_key, tool_id, artifacto,
+                                 exp_absoluta, nonce, epoch)
+    return ({"firma": signature, "nonce": nonce, "exp_absoluta": exp_absoluta,
+             "epoca": epoch, "payload": payload}, None)
 
 
-def cmd_firmar(clave_necesidad, tool_id, artifacto_json, ttl_seg=DEFAULT_TTL):
+def cmd_sign(need_key, tool_id, artifacto_json, ttl_seg=DEFAULT_TTL):
     """Batch signing (TESTS ONLY). It is not the production path.
 
-    Production uses `cmd_firmar_interactivo` (requires TTY + human confirmation). This function
+    Production uses `cmd_sign_interactive` (requires TTY + human confirmation). This function
     stays for tests and is not exposed as a CLI command (see __main__).
     """
     import uuid
     nonce = uuid.uuid4().hex
     artifacto = json.loads(artifacto_json)
-    out, err = _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce)
+    out, err = _sign_core(need_key, tool_id, artifacto, ttl_seg, nonce)
     if err:
         print(json.dumps(err, sort_keys=True, ensure_ascii=False), file=sys.stderr)
         sys.exit(3)
@@ -194,7 +195,7 @@ def cmd_firmar(clave_necesidad, tool_id, artifacto_json, ttl_seg=DEFAULT_TTL):
 # INTERACTIVE SIGNING (P0 Fable 4th revision): 'human confirmation must happen
 # on the signer's side, in a TTY that the agent does not control'.
 # ─────────────────────────────────────────────────────────────────────────────
-def _es_tty(fd=0):
+def _is_tty(fd=0):
     """Is stdin an interactive TTY? If not, it CANNOT sign (not injectable via pipe)."""
     import os
     try:
@@ -203,7 +204,7 @@ def _es_tty(fd=0):
         return False
 
 
-def cmd_firmar_interactivo(clave_necesidad, tool_id, artifacto_json, ttl_seg=DEFAULT_TTL):
+def cmd_sign_interactive(need_key, tool_id, artifacto_json, ttl_seg=DEFAULT_TTL):
     """Signs an action WITH HUMAN CONFIRMATION in a TTY that the agent does not control.
 
     Fable P0: the runtime/agent must NOT be able to ask the signer to sign via IPC/sudo. Here:
@@ -213,9 +214,9 @@ def cmd_firmar_interactivo(clave_necesidad, tool_id, artifacto_json, ttl_seg=DEF
     It does not sign in batch mode: there is always a human confirmation at the moment.
     """
     import uuid
-    if not _es_tty(0):
+    if not _is_tty(0):
         print(json.dumps({"error": "requiere TTY interactiva (no se puede firmar por pipe)",
-                          "tool_id": tool_id, "necesidad": clave_necesidad},
+                          "tool_id": tool_id, "necesidad": need_key},
                          sort_keys=True, ensure_ascii=False), file=sys.stderr)
         sys.exit(4)
 
@@ -229,30 +230,30 @@ def cmd_firmar_interactivo(clave_necesidad, tool_id, artifacto_json, ttl_seg=DEF
     if es_intent:
         import signature_render
         try:
-            artifacto = signature_render.normalizar_intent(artifacto)
+            artifacto = signature_render.normalize_intent(artifacto)
         except Exception as e:
             print(json.dumps({"error": "intent_invalido", "detalle": str(e),
-                              "tool_id": tool_id, "necesidad": clave_necesidad},
+                              "tool_id": tool_id, "necesidad": need_key},
                              sort_keys=True, ensure_ascii=False), file=sys.stderr)
             sys.exit(3)
-        mostrar = signature_render.render_ceremonia(clave_necesidad, tool_id, artifacto)
+        show = signature_render.render_ceremonia(need_key, tool_id, artifacto)
     else:
         canon_art = json.dumps({"tool_id": tool_id, "params": artifacto},
                                sort_keys=True, ensure_ascii=False, default=str)
-        seguro, motivos = contenido_seguro(canon_art)
-        if not seguro:
-            print(json.dumps({"error": "contenido_no_seguro_rechazado", "motivos": motivos,
-                              "tool_id": tool_id, "necesidad": clave_necesidad},
+        safe, reasons = is_content_safe(canon_art)
+        if not safe:
+            print(json.dumps({"error": "contenido_no_seguro_rechazado", "motivos": reasons,
+                              "tool_id": tool_id, "necesidad": need_key},
                              sort_keys=True, ensure_ascii=False), file=sys.stderr)
             sys.exit(3)
-        mostrar = (f"=== FIRMA HUMANA (confirme lo que firma) ===\n"
-                   f"necesidad : {clave_necesidad}\n"
+        show = (f"=== FIRMA HUMANA (confirme lo que firma) ===\n"
+                   f"necesidad : {need_key}\n"
                    f"tool_id   : {tool_id}\n"
                    f"contenido : {canon_art}\n"
                    "===========================================")
 
     # show the human WHAT it will sign (what is shown = what is signed)
-    print(mostrar, file=sys.stderr)
+    print(show, file=sys.stderr)
     # read confirmation from the controlling TTY (extra defense: not just stdin)
     try:
         with open("/dev/tty", "r") as tty:
@@ -263,13 +264,13 @@ def cmd_firmar_interactivo(clave_necesidad, tool_id, artifacto_json, ttl_seg=DEF
         confirmacion = ""
     if confirmacion not in ("si", "sí", "s", "y", "yes"):
         print(json.dumps({"error": "firma cancelada por el humano", "tool_id": tool_id,
-                          "necesidad": clave_necesidad}, sort_keys=True, ensure_ascii=False),
+                          "necesidad": need_key}, sort_keys=True, ensure_ascii=False),
               file=sys.stderr)
         sys.exit(5)
 
     # SINGLE CORE: sign with the complete context (what was shown is what is signed)
     nonce = uuid.uuid4().hex
-    out, err = _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce)
+    out, err = _sign_core(need_key, tool_id, artifacto, ttl_seg, nonce)
     if err:
         print(json.dumps(err, sort_keys=True, ensure_ascii=False), file=sys.stderr)
         sys.exit(3)
@@ -279,18 +280,18 @@ def cmd_firmar_interactivo(clave_necesidad, tool_id, artifacto_json, ttl_seg=DEF
 if __name__ == "__main__":
     args = sys.argv[1:]
     if not args:
-        print("uso: human_signature_cli.py generar-claves | firmar-interactivo <necesidad> <tool_id> <artifacto_json> [ttl_seg]",
+        print("usage: human_signature_cli.py generate-keys | sign-interactive <need_key> <tool_id> <artifact_json> [ttl_seconds]",
               file=sys.stderr)
         sys.exit(2)
-    if args[0] == "generar-claves":
-        cmd_generar_claves()
-    elif args[0] == "firmar-interactivo":
+    if args[0] == "generate-keys":
+        cmd_generate_keys()
+    elif args[0] == "sign-interactive":
         if len(args) < 4:
-            print("uso: ... firmar-interactivo <necesidad> <tool_id> <artifacto_json> [ttl_seg]", file=sys.stderr)
+            print("usage: ... sign-interactive <need_key> <tool_id> <artifact_json> [ttl_seconds]", file=sys.stderr)
             sys.exit(2)
         ttl = int(args[4]) if len(args) > 4 else DEFAULT_TTL
-        cmd_firmar_interactivo(args[1], args[2], args[3], ttl)
+        cmd_sign_interactive(args[1], args[2], args[3], ttl)
     else:
         # the 'firmar' batch path is NOT exposed as a production command (Fable item 3).
-        print(f"comando desconocido (solo generar-claves y firmar-interactivo): {args[0]}", file=sys.stderr)
+        print(f"unknown command (only generate-keys and sign-interactive are supported): {args[0]}", file=sys.stderr)
         sys.exit(2)

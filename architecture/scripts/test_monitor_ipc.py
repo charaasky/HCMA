@@ -22,17 +22,17 @@ if DEP not in sys.path and os.path.isdir(DEP):
 
 import monitor_ipc as IPC  # noqa: E402
 import monitor_facade as MF  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
+def check(name, cond, detail=""):
     if cond:
-        print(f"  ✅ {nombre}")
+        print(f"  ✅ {name}")
     else:
-        print(f"  ❌ {nombre} {detalle}")
-        FAIL.append(nombre)
+        print(f"  ❌ {name} {detail}")
+        FAIL.append(name)
 
 
 def par_sockets():
@@ -44,28 +44,28 @@ def par_sockets():
 
 print("=== [1] round-trip servidor -> cliente (transporte real, no mock) ===")
 srv_sock, cli_sock = par_sockets()
-resultados = {}
+results = {}
 
 
 def _servir():
     # SQLite no comparte conexión entre threads (pitfall conocido): la memoria se crea
     # DENTRO del thread del servidor, que es el proceso/thread que la usa.
-    m = HCMAMemoriaSQLite(":memory:")
-    fachada = MF.MonitorFachada(m)
-    servidor = IPC.ServidorMonitor(fachada, srv_sock)
-    servidor.atender(max_iter=0)
+    m = HCMAMemorySQLite(":memory:")
+    facade = MF.MonitorFacade(m)
+    server = IPC.MonitorServer(facade, srv_sock)
+    server.atender(max_iter=0)
     srv_sock.close()
 
 
 t = threading.Thread(target=_servir)
 t.start()
-cliente = IPC.ClienteMonitor(sock=cli_sock)
-r = cliente.pedir({"tipo": "estado"})
+client = IPC.MonitorClient(sock=cli_sock)
+r = client.request({"tipo": "estado"})
 check("1a. estado round-trip ok", r.get("ok") is True)
-r = cliente.pedir({"tipo": "propuesta_write", "key": "k", "value": 1,
+r = client.request({"tipo": "propuesta_write", "key": "k", "value": 1,
                    "fuente": "calculadora"})
 check("1b. propuesta_write round-trip ok", r.get("ok") is True)
-r = cliente.pedir({"tipo": "leer_clave", "key": "k"})
+r = client.request({"tipo": "leer_clave", "key": "k"})
 check("1c. leer_clave round-trip ok (None esperado)", r.get("fact") is None)
 # el cliente cierra => el servidor ve EOF y termina
 cli_sock.close()
@@ -75,26 +75,26 @@ cli_sock.close()
 
 print("=== [2] frame con longitud excesiva -> cierre ===")
 # estas secciones corren en el thread principal; la memoria se crea acá (mismo thread).
-fachada2 = MF.MonitorFachada(HCMAMemoriaSQLite(":memory:"))
+facade2 = MF.MonitorFacade(HCMAMemorySQLite(":memory:"))
 srv_sock2, cli_sock2 = par_sockets()
-servidor2 = IPC.ServidorMonitor(fachada2, srv_sock2)
+server2 = IPC.MonitorServer(facade2, srv_sock2)
 # escribir un header que declara longitud > MAX_FRAME_BYTES
 cli_sock2.send(__import__("struct").pack(">I", IPC.MAX_FRAME_BYTES + 1))
-n = servidor2.atender(max_iter=1)
+n = server2.atender(max_iter=1)
 check("2a. servidor cierra ante longitud excesiva (0 ops)", n == 0)
 cli_sock2.close()
 srv_sock2.close()
 
 print("=== [3] payload no JSON -> cierre ===")
-fachada3 = MF.MonitorFachada(HCMAMemoriaSQLite(":memory:"))
+facade3 = MF.MonitorFacade(HCMAMemorySQLite(":memory:"))
 srv_sock3, cli_sock3 = par_sockets()
-servidor3 = IPC.ServidorMonitor(fachada3, srv_sock3)
+server3 = IPC.MonitorServer(facade3, srv_sock3)
 body = b"esto no es json"
 cli_sock3.send(b"\x00\x00\x00\x0e" + body)  # longitud 14
-n = servidor3.atender(max_iter=1)
+n = server3.atender(max_iter=1)
 check("3a. servidor cierra ante JSON inválido (0 ops)", n == 0)
 cli_sock3.close()
 srv_sock3.close()
 
-print("\nRESULTADO:", len(FAIL), "FAIL")
+print("\nRESULT:", len(FAIL), "FAIL")
 sys.exit(1 if FAIL else 0)

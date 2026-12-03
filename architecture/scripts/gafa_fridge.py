@@ -45,7 +45,7 @@ SPECS_HELADERA = {
 #   - average = 370 kWh / 8760 h ≈ 42 W (almost negligible).
 #   - what matters is the START PEAK (~1000 W) + margin.
 #   We choose 1500 VA to cover the peak with headroom and tolerate regulation/transients.
-S_DISENO_VA = 1500.0
+DESIGN_APPARENT_POWER_VA = 1500.0
 
 
 def correr():
@@ -61,13 +61,13 @@ def correr():
     # average power (canonical: definition)
     prom_W = SPECS_HELADERA["consumo_anual_kWh"] * 1000 / 8760
     print(f"    potencia promedio = 370 kWh/año / 8760 h = {prom_W:.1f} W  [canónico]")
-    print(f"    potencia de diseño elegida S = {S_DISENO_VA:.0f} VA  [SELECCIÓN: cubre pico "
+    print(f"    potencia de diseño elegida S = {DESIGN_APPARENT_POWER_VA:.0f} VA  [SELECCIÓN: cubre pico "
           f"de arranque {SPECS_HELADERA['pico_arranque_W']} W con margen]")
 
     # 1. sizing
-    d = dimensionar(Vin=220.0, Vout=220.0, S=S_DISENO_VA, f=50.0)
+    d = dimensionar(Vin=220.0, Vout=220.0, S=DESIGN_APPARENT_POWER_VA, f=50.0)
     print("\n[1] Dimensionamiento (50 Hz, red Argentina):")
-    claves_mostrar = [
+    keys_show = [
         "corriente_A", "area_nucleo_cm2", "seccion_nucleo_cm", "Et_v_vuelta",
         "vueltas_primario", "seccion_alambre_mm2", "resistencia_primario_ohm",
         "perdida_cobre_W", "perdida_hierro_W", "masa_hierro_kg", "eficiencia_pct",
@@ -75,13 +75,13 @@ def correr():
         "vueltas_secundario_resonante", "vout_saturacion_V", "regulacion_exactitud_pct",
         "THD_pct",
     ]
-    for k in claves_mostrar:
+    for k in keys_show:
         v = d.get(k)
-        clase = d.get(k + "_clase", "?")
+        category = d.get(k + "_clase", "?")
         if v is None:
-            print(f"    {k:<30} {'(depende de simulación/secreto)':>28}  [{clase}]")
+            print(f"    {k:<30} {'(depende de simulación/secreto)':>28}  [{category}]")
         else:
-            print(f"    {k:<30} {v!s:>18}  [{clase}]")
+            print(f"    {k:<30} {v!s:>18}  [{category}]")
 
     # 2. component selector (BOM of the resonant capacitor)
     print("\n[2] Selector de componentes (capacitor resonante):")
@@ -108,11 +108,11 @@ def correr():
 
     # 4. confidence summary
     print("\n[4] Resumen de confianza por clase:")
-    clases = {}
-    for k in claves_mostrar:
+    classes = {}
+    for k in keys_show:
         c = d.get(k + "_clase", "?")
-        clases.setdefault(c, []).append(k)
-    for c, ks in sorted(clases.items()):
+        classes.setdefault(c, []).append(k)
+    for c, ks in sorted(classes.items()):
         print(f"    [{c}] -> {', '.join(ks[:6])}{'...' if len(ks)>6 else ''}")
 
     print("\n" + "=" * 74)
@@ -124,9 +124,9 @@ def correr():
     # save result
     out = os.path.join(SCRIPTS, "heladera_gafa_resultado.json")
     json.dump({
-        "specs": SPECS_HELADERA, "S_diseno_VA": S_DISENO_VA,
-        "dimensionamiento": {k: d[k] for k in claves_mostrar},
-        "clases": {k: d[k + "_clase"] for k in claves_mostrar},
+        "specs": SPECS_HELADERA, "S_diseno_VA": DESIGN_APPARENT_POWER_VA,
+        "dimensionamiento": {k: d[k] for k in keys_show},
+        "clases": {k: d[k + "_clase"] for k in keys_show},
         "bom_capacitor": bom,
     }, open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     print(f"\n[salvado {out}]")

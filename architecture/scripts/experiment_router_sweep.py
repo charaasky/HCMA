@@ -33,7 +33,7 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import router_skills as R  # noqa: E402
 import skills as S  # noqa: E402
 from experiment_router import _TFIDFIndex  # noqa: E402
@@ -66,25 +66,25 @@ def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=40):
     Y = "dimensionar_cable_norma_vigente"
     assert set(desc.keys()) == {X, Y}
 
-    m = HCMAMemoriaSQLite(":memory:")
-    vx = S.registro(m, X, desc[X], fuente="ingeniero", verified=True, meta={"costo": 0})
-    vy = S.registro(m, Y, desc[Y], fuente="ingeniero", verified=True, meta={"costo": 0})
+    m = HCMAMemorySQLite(":memory:")
+    vx = S.register_skill(m, X, desc[X], source="ingeniero", verified=True, meta={"costo": 0})
+    vy = S.register_skill(m, Y, desc[Y], source="ingeniero", verified=True, meta={"costo": 0})
 
-    in_v1 = m.write("in_c", 10, unit="A", fuente="usuario", verified=True)
-    res_x = m.write("res", 1, unit="u", fuente="calculadora", verified=True,
+    in_v1 = m.write("in_c", 10, unit="A", source="usuario", verified=True)
+    res_x = m.write("res", 1, unit="u", source="calculadora", verified=True,
                     derived_from={"in_c": in_v1})
     for _ in range(fase1_n):
-        S.registrar_uso(m, X, vx, [("res", res_x)], exito=True)
+        S.record_usage(m, X, vx, [("res", res_x)], success=True)
 
     # DRIFT
-    in_v2 = m.write("in_c", 12, unit="A", fuente="usuario", verified=True)
-    res_x2 = m.write("res", 1, unit="u", fuente="calculadora", verified=True,
+    in_v2 = m.write("in_c", 12, unit="A", source="usuario", verified=True)
+    res_x2 = m.write("res", 1, unit="u", source="calculadora", verified=True,
                      derived_from={"in_c": in_v2})
     for _ in range(post_n):
-        S.registrar_uso(m, Y, vy, [("res", res_x2)], exito=True)
+        S.record_usage(m, Y, vy, [("res", res_x2)], success=True)
 
     # similarity index (TF-IDF over the two descriptions)
-    INDICE = _TFIDFIndex({X: desc[X], Y: desc[Y]})
+    SKILL_INDEX = _TFIDFIndex({X: desc[X], Y: desc[Y]})
 
     # evaluation context: at LOWER ambiguity, the context contains the distinctive
     # term ('vigente'/'actual') that similarity can use to hit; at HIGHER
@@ -96,18 +96,18 @@ def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=40):
         ctx_base = "dimensionar el conductor del cable por caida de tension para la instalacion"
 
     def _simul(idx, c, sid):
-        return R._similitud(c, sid, idx)
+        return R._similarity(c, sid, idx)
 
     # ── cascade policy ──
     def _cascada(c):
-        out = R.elegir_skill(m, c, indice=INDICE)
+        out = R.select_skill(m, c, index=SKILL_INDEX)
         # cost: 0 if resolved by use/cost, 1 if it touched similarity
         cost = 0 if out[0] == "usar" and out[2] in ("uso", "costo") else (1 if out[2] == "similitud" else 0)
         return out, cost
 
     # ── similarity only ──
-    def _solo_sim(c):
-        s = [(sid, _simul(INDICE, c, sid)) for sid in [X, Y]]
+    def _similarity_only(c):
+        s = [(sid, _simul(SKILL_INDEX, c, sid)) for sid in [X, Y]]
         mejor = max(s, key=lambda x: x[1])
         return ("usar", mejor[0], "similitud"), 1
 
@@ -127,17 +127,17 @@ def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=40):
             abst["cascada"] += 1
 
         # similarity only
-        out, ct = _solo_sim(c)
+        out, ct = _similarity_only(c)
         cost["solo_sim"] += ct
         if out[0] == "usar" and out[1] == Y:
             acc["solo_sim"] += 1
 
         # use without retracting: choose by number of POST+STALE uses (total history, without invalidating)
-        usos_totales = _usos_totales(m)
-        mejor_uso = max(usos_totales, key=lambda k: usos_totales.get(k, 0)) \
-            if usos_totales else None
+        usages_totales = _uses_totales(m)
+        best_usage = max(usages_totales, key=lambda k: usages_totales.get(k, 0)) \
+            if usages_totales else None
         cost["uso_sin_retractar"] += 0
-        if mejor_uso == Y:
+        if best_usage == Y:
             acc["uso_sin_retractar"] += 1
 
     res = {}
@@ -150,7 +150,7 @@ def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=40):
     return res
 
 
-def _usos_totales(m):
+def _uses_totales(m):
     """Usage view ALSO counting the stale ones (total history, without retracting)."""
     out = {}
     for r in m.conn.execute("SELECT key, value FROM facts WHERE key LIKE ?",
@@ -168,7 +168,7 @@ def main():
     SEEDS = [0, 1, 2, 3, 4]
     print(f"{'ambig':>6} | {'acc_cascada':>12} {'acc_solo_sim':>12} "
           f"{'acc_sin_retractar':>16} {'cost_cascada':>12} {'abst_cascada':>12}")
-    filas = []
+    rows = []
     for a in AMBIGUEDADES:
         agg = {"acc_cascada": [], "acc_solo_sim": [], "acc_uso_sin_retractar": [],
                "cost_cascada": [], "abst_cascada": []}
@@ -191,7 +191,7 @@ def main():
         m_ret, _ = _mean_sem(agg["acc_uso_sin_retractar"])
         m_cost, _ = _mean_sem(agg["cost_cascada"])
         m_abst, _ = _mean_sem(agg["abst_cascada"])
-        filas.append({
+        rows.append({
             "ambiguity": a,
             "acc_cascada": round(m_cascada, 3), "acc_cascada_sem": round(_mean_sem(agg["acc_cascada"])[1], 3),
             "acc_solo_sim": round(m_sim, 3),
@@ -203,7 +203,7 @@ def main():
               f"{m_cost:>12.3f} {m_abst:>12.3f}")
 
     out = os.path.join(HERE, "router_sweep_resultados.json")
-    json.dump(filas, open(out, "w", encoding="utf-8"), indent=2)
+    json.dump(rows, open(out, "w", encoding="utf-8"), indent=2)
     print(f"\n[salvado {out}]")
 
 

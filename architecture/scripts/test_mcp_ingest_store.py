@@ -19,13 +19,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite, _enc  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite, _enc  # noqa: E402
 
 FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -35,7 +35,7 @@ def _tmp():
 
 
 def test_trigger_mcp_no_verified():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     # INSERT directo con verified=1/authority=1 y fuente mcp:* => el trigger aborta
     v = m.conn.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
     try:
@@ -49,7 +49,7 @@ def test_trigger_mcp_no_verified():
         m.conn.rollback()
         check("trigger bloquea INSERT mcp verified", "mcp fact must stay observed" in str(e))
     # UPDATE a verified=1 sobre un hecho mcp existente (0/0) => el trigger aborta
-    ver = m.write("mcp:p:t:rec", {"x": 1}, fuente="mcp:p:t")
+    ver = m.write("mcp:p:t:rec", {"x": 1}, source="mcp:p:t")
     try:
         m.conn.execute("UPDATE facts SET verified=1, authority=1 WHERE version=?", (ver,))
         m.conn.commit()
@@ -61,9 +61,9 @@ def test_trigger_mcp_no_verified():
 
 
 def test_write_mcp_forces_observed():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     # write con verified=True pero fuente mcp:* => la rama mcp fuerza 0/0 (tier observed)
-    v = m.write("mcp:p:t:rec", {"x": 1}, fuente="mcp:p:t", verified=True)
+    v = m.write("mcp:p:t:rec", {"x": 1}, source="mcp:p:t", verified=True)
     f = m.current_raw("mcp:p:t:rec")
     check("fuente mcp queda verified=0", f["verified"] is False and f["authority"] is False)
     check("fuente mcp queda tier observed", (f.get("meta") or {}).get("tipo") == "observed")
@@ -72,13 +72,13 @@ def test_write_mcp_forces_observed():
 
 
 def test_mcp_idempotente_y_versionado():
-    m = HCMAMemoriaSQLite(_tmp())
-    v1 = m.write("mcp:p:t:rec", {"q": "a"}, fuente="mcp:p:t")
-    v2 = m.write("mcp:p:t:rec", {"q": "a"}, fuente="mcp:p:t")
+    m = HCMAMemorySQLite(_tmp())
+    v1 = m.write("mcp:p:t:rec", {"q": "a"}, source="mcp:p:t")
+    v2 = m.write("mcp:p:t:rec", {"q": "a"}, source="mcp:p:t")
     check("re-ingesta idéntica NO crea fila (misma versión)", v1 == v2)
     n = m.conn.execute("SELECT COUNT(*) c FROM facts WHERE key='mcp:p:t:rec'").fetchone()["c"]
     check("re-ingesta idéntica => 1 sola fila", n == 1)
-    v3 = m.write("mcp:p:t:rec", {"q": "b"}, fuente="mcp:p:t")
+    v3 = m.write("mcp:p:t:rec", {"q": "b"}, source="mcp:p:t")
     check("contenido distinto => versión nueva", v3 > v1)
     check("la versión previa queda stale", m.get_version("mcp:p:t:rec", v1)["stale"] is True)
     n2 = m.conn.execute("SELECT COUNT(*) c FROM facts WHERE key='mcp:p:t:rec' AND stale=0").fetchone()["c"]
@@ -87,11 +87,11 @@ def test_mcp_idempotente_y_versionado():
 
 
 def test_buscar_claimed_excluye_mcp():
-    m = HCMAMemoriaSQLite(_tmp())
+    m = HCMAMemorySQLite(_tmp())
     # un hecho MCP 0/0 con término distintivo
-    m.write("mcp:p:t:rec", "zafiro_mcp_valor", fuente="mcp:p:t")
+    m.write("mcp:p:t:rec", "zafiro_mcp_valor", source="mcp:p:t")
     # un claim del chat con término distintivo
-    m.write("color_gema", "zafiro_chat_valor", fuente="chat:usuario")
+    m.write("color_gema", "zafiro_chat_valor", source="chat:usuario")
     res = m.buscar_claimed("zafiro")
     keys = [r["key"] for r in res]
     check("buscar_claimed devuelve el claim del chat", "color_gema" in keys)
@@ -100,13 +100,13 @@ def test_buscar_claimed_excluye_mcp():
 
 
 def test_promover_claim_rechaza_mcp():
-    m = HCMAMemoriaSQLite(_tmp())
-    v = m.write("mcp:p:t:rec", {"q": "a"}, fuente="mcp:p:t")
+    m = HCMAMemorySQLite(_tmp())
+    v = m.write("mcp:p:t:rec", {"q": "a"}, source="mcp:p:t")
     try:
-        m.promover_claim("mcp:p:t:rec", v, "humano")
-        check("promover_claim rechaza hecho mcp", False)
+        m.promote_claim("mcp:p:t:rec", v, "humano")
+        check("promote_claim rechaza hecho mcp", False)
     except ValueError as e:
-        check("promover_claim rechaza hecho mcp", "fuente chat:*" in str(e))
+        check("promote_claim rechaza hecho mcp", "source chat:*" in str(e))
     m.close()
 
 

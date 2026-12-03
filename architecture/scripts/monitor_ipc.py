@@ -44,65 +44,65 @@ class FrameError(ValueError):
     """Invalid frame (negative/excessive length, non-JSON payload, timeout). => close."""
 
 
-def _leer_exacto(sock, n):
+def _read_exact(sock, n):
     """Reads exactly n bytes from a socket. FrameError on timeout/EOF."""
     chunks = []
-    restante = n
-    while restante > 0:
+    remaining = n
+    while remaining > 0:
         try:
-            data = sock.recv(restante)
+            data = sock.recv(remaining)
         except socket.timeout:
             raise FrameError("timeout")
         except OSError:
-            raise FrameError("el peer cerró")
+            raise FrameError("peer closed")
         if not data:
-            raise FrameError("EOF (el peer cerró)")
+            raise FrameError("EOF (peer closed)")
         chunks.append(data)
-        restante -= len(data)
+        remaining -= len(data)
     return b"".join(chunks)
 
 
-def enviar_frame(sock, obj):
+def send_frame(sock, obj):
     """Serializes and writes a frame (uint32 BE + JSON) over a socket."""
     payload = json.dumps(obj, ensure_ascii=False, allow_nan=False).encode("utf-8")
     if len(payload) > MAX_FRAME_BYTES:
-        raise FrameError("payload excede tope")
+        raise FrameError("payload exceeds the size limit")
     header = struct.pack(">I", len(payload))
     try:
         sock.sendall(header + payload)
     except OSError:
-        raise FrameError("el peer cerró (sendall)")
+        raise FrameError("peer closed (sendall)")
 
 
-def recibir_frame(sock):
+def receive_frame(sock):
     """Reads a frame (uint32 BE + JSON) from a socket. FrameError on any invalidity."""
     try:
-        header = _leer_exacto(sock, 4)
+        header = _read_exact(sock, 4)
     except FrameError:
         raise
     (n,) = struct.unpack(">I", header)
     if n == 0 or n > MAX_FRAME_BYTES:
-        raise FrameError(f"longitud de frame inválida: {n}")
-    body = _leer_exacto(sock, n)
+        raise FrameError(f"invalid frame length: {n}")
+    body = _read_exact(sock, n)
     try:
         return json.loads(body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError) as e:
         # RecursionError: deeply nested JSON (parser DoS). Treated as invalid frame.
-        raise FrameError(f"payload no JSON válido: {e}")
+        raise FrameError(f"invalid JSON payload: {e}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SERVER (monitor UID 103): request/response loop over an inherited socket.
 # ─────────────────────────────────────────────────────────────────────────────
-class ServidorMonitor:
-    """Receives `pedir(op)` frames over a socket and returns results over the same socket.
+class MonitorServer:
+    """Receives `request(op)` frames over a socket and returns results over the same socket.
 
-    Imports the facade (monitor_facade.MonitorFachada) that wraps the real modules (sqlite_memory,
+    Imports the facade (monitor_facade.MonitorFacade) that wraps the real modules (sqlite_memory,
     gobernanza, nonces, objetivo, epoca). ONLY this process imports that.
     """
 
-    def __init__(self, fachada, sock):
-        self.fachada = fachada
+    def __init__(self, facade, sock):
+        self.facade = facade
         self.sock = sock
 
     def atender(self, max_iter=0):
@@ -110,12 +110,12 @@ class ServidorMonitor:
         n = 0
         while True:
             try:
-                op = recibir_frame(self.sock)
+                op = receive_frame(self.sock)
             except FrameError:
                 break  # invalid frame => session close
-            resultado = self.fachada.pedir(op)
+            result = self.facade.request(op)
             try:
-                enviar_frame(self.sock, resultado)
+                send_frame(self.sock, result)
                 n += 1
             except (OSError, FrameError):
                 break
@@ -127,16 +127,16 @@ class ServidorMonitor:
 # ─────────────────────────────────────────────────────────────────────────────
 # CLIENT (agent inside the sandbox): sends an op and receives the result.
 # ─────────────────────────────────────────────────────────────────────────────
-class ClienteMonitor:
-    """Minimal client: does NOT import sqlite_memory/gobernanza/nonces. Only framing + pedir."""
+class MonitorClient:
+    """Minimal client: does NOT import sqlite_memory/gobernanza/nonces. Only framing and request handling."""
 
     def __init__(self, sock):
         self.sock = sock
 
-    def pedir(self, op):
-        enviar_frame(self.sock, op)
-        return recibir_frame(self.sock)
+    def request(self, op):
+        send_frame(self.sock, op)
+        return receive_frame(self.sock)
 
 
 if __name__ == "__main__":
-    print("monitor_ipc.py cargado (framing estricto + servidor/cliente monitor, Fase 2 paso 2)")
+    print("monitor_ipc.py loaded (strict framing and monitor server/client, phase 2 step 2)")

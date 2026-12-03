@@ -1,18 +1,10 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_domainless.py — test de falsación del flujo genérico domainless.
+"""Falsification tests for the generic domainless flow.
 
-Verifica los invariantes que Fable pidió (fable_confirmar_sin_dominio), con LLM y web
-STUBBEADOS (sin red), para no probar solo el camino feliz:
-
-  [1] Regla de oro: tras resolver, NO existe fuente verified sin actor humano.
-  [2] La evidencia web queda como 'fuente:*' UNVERIFIED con autor=modelo (no 'tabla').
-  [3] registrar_fuente exige actor humano: con fuente='tabla'/'modelo' degrada a unverified.
-  [4] Sensibilidad del invariante: fabricar una fuente verified no-humana => devuelve False.
-  [5] Idempotencia del did: el id de la candidata no depende del nombre que invente el LLM.
-  [6] Fallo cerrado: una query que lanza excepción no deja estado parcial ni tumba.
-  [7] Genericidad: un pedido de dominio no electrónico también funciona (sin hardcode).
+LLM and web stubs exercise human authorization, unverified web evidence, idempotent
+candidate IDs, fail-closed search errors, and support for different domains without network access.
 """
 import os
 import sys
@@ -26,7 +18,7 @@ if SCRIPTS not in sys.path:
 
 import domainless as SD  # noqa: E402
 import skill_lib  # noqa: E402
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 
 PASS = 0
@@ -45,11 +37,11 @@ def check(name, cond, detail=""):
 
 
 def mem():
-    return HCMAMemoriaSQLite(":memory:")
+    return HCMAMemorySQLite(":memory:")
 
 
-# ── stub del LLM: devuelve una spec candidata determinista con lookup_queries ──
-def _spec_stub(pedido, usar_llm=True):
+# ── LLM stub: return a deterministic candidate spec with lookup queries ──
+def _spec_stub(request, use_llm=True):
     return {
         "nombre": "dominio de prueba",
         "autor": "modelo",
@@ -62,13 +54,13 @@ def _spec_stub(pedido, usar_llm=True):
     }
 
 
-# ── stub de la web: devuelve hechos falsos/sin URL para probar robustez ──
+# ── Web stubs: return test facts or no URL to exercise robustness ──
 def _web_stub_ok(query):
     return {"hechos": {"valor": "20 V"}, "fuentes": [{"url": "https://ejemplo.org/hoja.pdf"}],
             "via": "web"}
 
 
-def _web_stub_sin_url(query):
+def _web_stub_without_url(query):
     return {"hechos": {"valor": "20 V"}, "fuentes": [], "via": "web"}
 
 
@@ -76,60 +68,60 @@ def _web_stub_explota(query):
     raise RuntimeError("booom")
 
 
-print("[1] regla de oro: tras resolver, no hay fuente verified sin humano")
-# monkeypatch generating + web con stub
-GDC.generar_spec_candidata = _spec_stub
-SD.busqueda_web = _web_stub_ok
+print("[1] golden rule: no verified source without a human after resolution")
+# Replace candidate generation and web search with stubs.
+GDC.generate_candidate_spec = _spec_stub
+SD.web_search = _web_stub_ok
 m = mem()
-r = SD.resolver("diseñame algo", m=m, usar_llm=False, buscar_web=True)
-check("1a. no hay fuente canónica (sin_fuente_humana=True)", r["gate"]["sin_fuente_humana"] is True)
+r = SD.resolve("diseñame algo", m=m, use_llm=False, search_web=True)
+check("1a. no canonical source (sin_fuente_humana=True)", r["gate"]["sin_fuente_humana"] is True)
 check("1b. es_canonico False", r["gate"]["es_canonico"] is False)
 
-print("\n[2] evidencia web queda UNVERIFIED autor=modelo (no 'tabla')")
-# la fuente registrada por la web debe ser unverified
-fuente_key = f"fuente:{r['dominio_id']}:dato_contingente"
-raw = m.get_version(fuente_key, m.conn.execute(
+print("\n[2] web evidence remains UNVERIFIED autor=modelo (no 'tabla')")
+# A source registered from the web must be unverified.
+source_key = f"fuente:{r['dominio_id']}:dato_contingente"
+raw = m.get_version(source_key, m.conn.execute(
     "SELECT version FROM facts WHERE key=? ORDER BY version DESC LIMIT 1",
-    (fuente_key,)).fetchone()[0])
-check("2a. evidencia web es unverified", raw["verified"] is False)
-check("2b. autor/fuente = modelo", raw["fuente"] == "modelo", raw["fuente"])
+    (source_key,)).fetchone()[0])
+check("2a. web evidence is unverified", raw["verified"] is False)
+check("2b. author/source = modelo", raw["fuente"] == "modelo", raw["fuente"])
 
-print("\n[3] registrar_fuente exige actor humano")
+print("\n[3] register_source requires a human actor")
 m3 = mem()
-# 'tabla' ya no acuña canónico
-skill_lib.registrar_fuente(m3, "x", "tabla_fabricante", "ref", fuente="tabla")
+# 'tabla' no longer creates canonical records.
+skill_lib.register_source(m3, "x", "tabla_fabricante", "ref", source="tabla")
 f = m3.current("fuente:x")
-check("3a. fuente='tabla' degrada a unverified", f is None)  # invisible a current (unverified)
-# ingeniero sí acuña
-skill_lib.registrar_fuente(m3, "y", "tabla_fabricante", "ref", fuente="ingeniero")
-check("3b. fuente='ingeniero' es canónico", m3.current("fuente:y") is not None)
+check("3a. source='tabla' degrades to unverified", f is None)  # invisible to current (unverified)
+# An engineer can create a canonical record.
+skill_lib.register_source(m3, "y", "tabla_fabricante", "ref", source="ingeniero")
+check("3b. source='ingeniero' is canonical", m3.current("fuente:y") is not None)
 
-print("\n[4] sensibilidad del invariante: fuente verified no-humana => False")
+print("\n[4] invariant detects a verified non-human source")
 m4 = mem()
-# forzamos una fuente verified con fuente='tabla' directamente (estado malo)
-m4.write("fuente:bad", {"tipo": "x"}, unit="", fuente="tabla", verified=True)
-check("4a. invariante detecta la violación", SD._no_hay_fuente_verified_sin_humano(m4) is False)
+# Directly force a verified source with source='tabla' (invalid state).
+m4.write("fuente:bad", {"tipo": "x"}, unit="", source="tabla", verified=True)
+check("4a. invariant detects the violation", SD._no_verified_source_without_human(m4) is False)
 
-print("\n[5] idempotencia: el id de candidata no depende del nombre del LLM")
-did_a = GDC._normalizar_id("parlante SEALED de 1 vía")
-did_b = GDC._normalizar_id("parlante SEALED de 1 vía")
-check("5a. normalización determinista", did_a == did_b)
+print("\n[5] idempotence: candidate ID does not depend on the LLM name")
+did_a = GDC._normalize_id("parlante SEALED de 1 vía")
+did_b = GDC._normalize_id("parlante SEALED de 1 vía")
+check("5a. deterministic normalization", did_a == did_b)
 
-print("\n[6] fallo cerrado: query que explota no deja estado parcial")
-SD.busqueda_web = _web_stub_explota
+print("\n[6] fail closed: a failing query leaves no partial state")
+SD.web_search = _web_stub_explota
 m6 = mem()
-r6 = SD.resolver("diseñame algo", m=m6, usar_llm=False, buscar_web=True)
-check("6a. no tira, degrada", r6["estado"] == "hueco_detectado" and "error_web" in r6)
-check("6b. sin fuentes parciales", r6["fuentes"] == [])
+r6 = SD.resolve("diseñame algo", m=m6, use_llm=False, search_web=True)
+check("6a. degrades without raising", r6["estado"] == "hueco_detectado" and "error_web" in r6)
+check("6b. no partial sources", r6["fuentes"] == [])
 
-print("\n[7] genericidad: pedido de dominio no electrónico")
+print("\n[7] generality: request for a non-electronic domain")
 m7 = mem()
-r7 = SD.resolver("calcular la dosis de un medicamento", m=m7, usar_llm=False, buscar_web=False)
-check("7a. funciona sin hardcode de dominio", r7["estado"] == "hueco_detectado")
-check("7b. candidata autor=modelo", r7["candidata"]["autor"] == "modelo")
+r7 = SD.resolve("calcular la dosis de un medicamento", m=m7, use_llm=False, search_web=False)
+check("7a. works without hardcoded domains", r7["estado"] == "hueco_detectado")
+check("7b. candidate autor=modelo", r7["candidata"]["autor"] == "modelo")
 
-print("\n[8] generación de PDF genérico (sin hardcode de dominio)")
-# candidata con inputs/fórmulas y fuentes, como las devolvería resolver()
+print("\n[8] generic PDF generation (no hardcoded domain)")
+# Candidate with inputs, formulas and sources, as returned by resolve().
 r_pdf = {
     "pedido": "diseñame un parlante de 20 watts",
     "dominio_id": "parlante_20w",
@@ -144,21 +136,21 @@ r_pdf = {
     "gate": {"es_canonico": False, "invariante_ok": True, "sin_fuente_humana": True},
 }
 import tempfile
-_pdf = SD.generar_pdf(r_pdf, os.path.join(tempfile.gettempdir(), "test_sin_dominio.tex"))
-check("8a. genera PDF válido", _pdf is not None and os.path.exists(_pdf), str(_pdf))
+_pdf = SD.generate_pdf(r_pdf, os.path.join(tempfile.gettempdir(), "test_sin_dominio.tex"))
+check("8a. generates a PDF", _pdf is not None and os.path.exists(_pdf), str(_pdf))
 
-print("\n[9] el PDF declara el estado de topología (no es 'fabricable')")
-# el .tex debe contener el grado real y la conclusión honesta
+print("\n[9] PDF states the topology status (not 'fabricable')")
+# The .tex must contain the actual grade and honest conclusion.
 _tex = _pdf.replace(".pdf", ".tex")
 txt = open(_tex, encoding="utf-8").read() if os.path.exists(_tex) else ""
-check("9a. declara 'formula_suelta'", "formula_suelta" in txt or "formula\\_suelta" in txt)
-check("9b. declara 'NO es listo para fabricar'", "listo para fabricar" in txt)
-check("9c. declara falta de topología", "topología" in txt or "topolog\\'ia" in txt)
+check("9a. states 'formula_suelta'", "formula_suelta" in txt or "formula\\_suelta" in txt)
+check("9b. states it is not ready for manufacture", "ready for manufacture" in txt)
+check("9c. states topology is missing", "topology" in txt)
 
-print("\n[10] el nombre del PDF deriva del dominio (no pisa los anteriores)")
-check("10a. sanear nombre multimetro", SD._sanear_nombre_archivo("multimetro_digital_bateria_9v") == "multimetro_digital_bateria_9v")
-check("10b. sanear quita acentos/espacios", SD._sanear_nombre_archivo("diseño parlante 20W") == "dise_o_parlante_20w")
-check("10c. nombre vacío cae a 'sin_dominio'", SD._sanear_nombre_archivo("!!!") == "sin_dominio")
+print("\n[10] PDF filename derives from the domain (does not overwrite previous files)")
+check("10a. sanitize multimeter name", SD._sanitize_filename("multimetro_digital_bateria_9v") == "multimetro_digital_bateria_9v")
+check("10b. sanitize removes accents and spaces", SD._sanitize_filename("diseño parlante 20W") == "dise_o_parlante_20w")
+check("10c. empty name falls back to 'sin_dominio'", SD._sanitize_filename("!!!") == "sin_dominio")
 
-print(f"\nRESULTADO: {PASS} PASS / {FAIL} FAIL")
+print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

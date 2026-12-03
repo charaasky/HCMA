@@ -1,10 +1,10 @@
-## BUG 1: CONFIRMADO
+## BUG 1: CONFIRMED
 
-`hcma-setup.sh` calcula `sha256(64 chars hex ASCII)` y el runtime calcula `sha256(32 bytes binarios)`. Nunca coinciden, así que se rechaza el 100% de las firmas.
+`hcma-setup.sh` computes `sha256(64 chars hex ASCII)` while the runtime computes `sha256(32 binary bytes)`. They never match, so 100% of signatures are rejected.
 
-**Representación canónica:** `sha256` de los 32 bytes crudos de la pública, en hex minúscula. El pin debe comprometer la clave, no su encoding: el hash del hex depende de mayúsculas, CRLF y espacios. Además `tr -d '\n'` y `.strip()` no normalizan igual.
+**Canonical representation:** lowercase hex `sha256` of the 32 raw public-key bytes. The pin must bind the key, not its encoding: a hash of the hex depends on letter case, CRLF, and spaces. Also, `tr -d '\n'` and `.strip()` do not normalize identically.
 
-**Fix:** en `hcma-setup.sh`. `asymmetric_signature.py` ya hace lo correcto y no se toca.
+**Fix:** update `hcma-setup.sh`. `asymmetric_signature.py` is already correct and does not need changes.
 
 ```bash
 set -euo pipefail
@@ -12,69 +12,70 @@ PUB="${SIGNER_HOME}/humano_ed25519.pub"
 PIN_FILE=/etc/hcma/publica.pin
 
 HEX="$(tr -d '[:space:]' < "$PUB")"
-[[ "$HEX" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "pública inválida" >&2; exit 1; }
+[[ "$HEX" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "invalid public key" >&2; exit 1; }
 
 PIN_RAW="$(python3 -c 'import sys,hashlib; print(hashlib.sha256(bytes.fromhex(sys.argv[1])).hexdigest())' "$HEX")"
-PIN_LEGACY="$(tr -d '\n' < "$PUB" | sha256sum | cut -d' ' -f1)"   # formato viejo (bug)
+PIN_LEGACY="$(tr -d '\n' < "$PUB" | sha256sum | cut -d' ' -f1)"   # old format (bug)
 
 ESCRIBIR=1
 if [[ -f "$PIN_FILE" ]]; then
   ACTUAL="$(tr -d '[:space:]' < "$PIN_FILE")"
-  if   [[ "$ACTUAL" == "$PIN_RAW"    ]]; then ESCRIBIR=0            # ya migrado
-  elif [[ "$ACTUAL" == "$PIN_LEGACY" ]]; then echo "migrando pin legacy -> raw"
-  else echo "ABORT: el pin instalado no corresponde a la pública actual" >&2; exit 1
+  if   [[ "$ACTUAL" == "$PIN_RAW"    ]]; then ESCRIBIR=0            # already migrated
+  elif [[ "$ACTUAL" == "$PIN_LEGACY" ]]; then echo "migrating legacy pin -> raw"
+  else echo "ABORT: installed pin does not match the current public key" >&2; exit 1
   fi
 fi
 if (( ESCRIBIR )); then
   TMP="$(mktemp /etc/hcma/.publica.pin.XXXXXX)"
   printf '%s\n' "$PIN_RAW" > "$TMP"
   chown root:root "$TMP"; chmod 0644 "$TMP"
-  mv -f "$TMP" "$PIN_FILE"                                          # reemplazo atómico
+  mv -f "$TMP" "$PIN_FILE"                                          # atomic replacement
 fi
 ```
 
-Alternativa sin Python: `xxd -r -p`, pero agrega dependencia de `xxd`.
+An alternative without Python is `xxd -r -p`, but it adds an `xxd` dependency.
 
-**Migración:**
-- **No regenerar a ciegas.** Re-pinear desde el `.pub` que esté hoy en disco es un segundo TOFU: si alguien reemplazó la pública, la bendecís.
-- **Usar el pin legacy como prueba de continuidad.** Si el pin instalado coincide con el hash legacy de la pública actual, es la misma clave pineada originalmente y se reescribe en formato canónico. Si no coincide con ninguno de los dos formatos, se aborta y se revisa a mano.
-- **Es idempotente.** Re-ejecutar con el pin ya migrado no hace nada.
-- **No soportar ambos formatos en runtime.** No hay compatibilidad que preservar, porque ninguna firma verificó jamás con el pin viejo. Sería un camino legacy permanente en el ancla de confianza sin beneficio.
+**Migration:**
+- **Do not regenerate blindly.** Pinning again from the `.pub` currently on disk is a second TOFU: a replaced public key would be accepted.
+- **Use the legacy pin as evidence of continuity.** If the installed pin matches the current public key's legacy hash, it is the originally pinned key and can be rewritten in canonical format. If it matches neither format, abort and review manually.
+- **Idempotent:** rerunning after migration does nothing.
+- **Do not support both runtime formats.** There is no compatibility to preserve because no signature ever verified with the old pin. A permanent legacy trust-anchor path would add no benefit.
 
-## BUG 2: CONFIRMADO
+## BUG 2: CONFIRMED
 
-Con `/var/lib/hcma-monitor/epoca = 0`, `epoca_vigente` es `0` (no `None`). El payload del CLI no trae `epoca`, entonces `epoca_auth is None` y cae en `continue`. Supongo que el lector de época no convierte `0` en `None` con algo tipo `or None`; verificalo.
+With `/var/lib/hcma-monitor/epoca = 0`, `epoca_vigente` is `0` (not `None`). The CLI payload omits `epoca`, so `epoca_auth is None` and execution reaches `continue`. I assume the epoch reader does not turn `0` into `None` using something like `or None`; verify that assumption.
 
-**Fix:** sí, single source of truth. Borrar del CLI el payload, `canon_art` y `_hash_accion` locales:
+**Fix:** use a single source of truth. Remove the CLI's local payload, `canon_art`, and `_hash_accion` implementations:
 
 ```python
 import action_governance as GA
+import epoch as EP
 
-def _firmar_nucleo(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
-    epoca = GA.leer_epoca_vigente()   # nombre hipotético: el MISMO lector que usa el monitor
-    firma, nonce, exp_absoluta = GA.firmar_accion(
+def _sign_core(clave_necesidad, tool_id, artifacto, ttl_seg, nonce):
+    epoca = EP.current_epoch()   # the same epoch reader used by the monitor
+    firma, nonce, exp_absoluta = GA.sign_action(
         clave_necesidad, tool_id, artifacto,
         ttl_seg=ttl_seg, nonce=nonce, epoca=epoca)
-    ...  # persistir exactamente lo firmado, incluida epoca
+    ...  # persist exactly what was signed, including epoca
 ```
 
-- **Imports del firmante:** si el CLI no puede importar `action_governance` por aislamiento, mover `_payload_accion`, `canon_accion` y `hash_accion` a un módulo puro que importen ambos.
-- **`epoca` va dentro del payload firmado.** Fuera de la firma, cualquiera con escritura en el store re-etiqueta autorizaciones viejas a la época nueva y anula la revocación. Verificá que `val.get("epoca")` lea del payload ya verificado, no de un sobre sin firmar.
-- **Lectura de época en el CLI:** el usuario firmante necesita permiso de lectura sobre el archivo. Si existe pero es ilegible o no parseable, abortar; nunca firmar sin época.
+- **Signer imports:** if isolation prevents the CLI from importing `action_governance`, move `_payload_accion`, `canon_accion`, and `compute_action_hash` to a pure module shared by both.
+- **`epoca` belongs inside the signed payload.** Outside the signature, anyone with store write access can relabel old authorizations with a new epoch and defeat revocation. Verify that `val.get("epoca")` reads the verified payload, not an unsigned envelope.
+- **CLI epoch reading:** the signer must be able to read the file. If it exists but is unreadable or unparseable, abort; never sign without an epoch.
 
-**Divergencias adicionales:**
-1. **Flag `HASH_ARTEFACTO`:** A incluye `hash_accion` y `artifacto` solo si el flag está activo; B siempre. Si el verificador reconstruye el payload con el flag apagado, la firma de B no verifica. Aun unificando, si el flag se lee del entorno de cada proceso, firmante y monitor pueden discrepar.
-2. **Canonicalización:** el `json.dumps(..., default=str)` de B no está garantizado byte-idéntico a `canon_accion` (separadores, `ensure_ascii`, normalización). Tampoco `_hash_accion` local frente a `GA.hash_accion`. Además `default=str` no es determinista para sets u objetos.
-3. **Orden de claves:** A y B insertan en orden distinto. Es inocuo solo si `FA.firmar` canonicaliza con `sort_keys`; no lo puedo confirmar sin ver ese código.
-4. **Nonce:** en el snippet, `firmar_accion(nonce=None)` no genera nonce. Si no está elidido, firma `nonce: null` y no hay anti-replay. Debe generar `secrets.token_hex(16)` cuando viene `None`.
-5. **Fail-open de época:** si el archivo de época no existe, `epoca_vigente is None` y se salta todo el chequeo. Borrar el archivo revive autorizaciones revocadas. En producción, época ausente debe ser rechazo.
+**Additional discrepancies:**
+1. **`ARTIFACT_HASH` flag:** A includes `hash_accion` and `artifacto` only when the flag is active; B always includes them. If the verifier rebuilds the payload with the flag disabled, B's signature does not verify. Even with unified code, per-process environment flags can make signer and monitor disagree.
+2. **Canonicalization:** B's `json.dumps(..., default=str)` is not guaranteed to match `canon_accion` byte for byte (separators, `ensure_ascii`, normalization). The local `_hash_accion` also differs from `GA.compute_action_hash`; `default=str` is not deterministic for sets or objects.
+3. **Key order:** A and B insert keys in different orders. This is harmless only if `FA.sign` canonicalizes using `sort_keys`; that cannot be confirmed without inspecting that code.
+4. **Nonce:** in the snippet, `sign_action(nonce=None)` does not generate a nonce. If not omitted from the example, it signs `nonce: null` without replay protection. Generate `secrets.token_hex(16)` when it is `None`.
+5. **Fail-open epoch:** if the epoch file is absent, `epoca_vigente is None` skips the entire check. Deleting the file revives revoked authorizations. Production must reject an absent epoch.
 
-## Riesgos de un fix naif
+## Risks of a naive fix
 
-- **Arreglar el runtime en vez de `hcma-setup.sh`** (hashear el hex): el ancla queda dependiente del encoding.
-- **Pin vacío silencioso:** sin `pipefail` ni validación, si falta el `.pub` o falla la decodificación se pinea `sha256("")` = `e3b0c442…b855`. El código actual ya tiene este problema.
-- **`install ... /dev/stdin` no es atómico:** un corte a mitad deja el pin vacío o truncado. Usar tmp + `mv`.
-- **Hardcodear `"epoca": 0` en el CLI:** funciona hasta la primera rotación y perpetúa la doble implementación.
-- **Desplegar un solo fix:** arreglar el Bug 1 solo destapa el Bug 2. Van juntos.
-- **Flag de ablación en producción:** con `HASH_ARTEFACTO` apagado, la firma humana autoriza cualquier artefacto para ese `tool_id`. El monitor debe exigir `hash_accion` por política propia, sin depender del flag del firmante.
-- **Falta de test end-to-end:** el pipeline nunca verificó una firma real. Agregar a CI: firmar con el CLI y que `autorizacion_vigente` acepte; subir la época y que rechace; un vector dorado del payload canónico.
+- **Fixing the runtime instead of `hcma-setup.sh`** (hashing hex): the trust anchor becomes encoding-dependent.
+- **Silent empty pin:** without `pipefail` or validation, a missing `.pub` or decoding failure pins `sha256("")` = `e3b0c442…b855`. The current code already has this issue.
+- **`install ... /dev/stdin` is not atomic:** an interruption can leave an empty or truncated pin. Use a temporary file and `mv`.
+- **Hardcoding `"epoca": 0` in the CLI:** it works only until the first rotation and perpetuates duplicate implementations.
+- **Deploying just one fix:** fixing Bug 1 alone only exposes Bug 2. They must be addressed together.
+- **Production ablation flag:** with `ARTIFACT_HASH` disabled, a human signature authorizes any artifact for that `tool_id`. The monitor must require `hash_accion` by its own policy, independently of the signer's flag.
+- **Missing end-to-end test:** the pipeline has never verified a real signature. Add CI coverage: sign with the CLI and verify that `current_authorization` accepts it; increase the epoch and verify rejection; include a golden vector for the canonical payload.

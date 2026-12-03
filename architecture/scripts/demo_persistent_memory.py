@@ -17,8 +17,8 @@ os.environ["ARQ_DEMO"] = "1"
 os.environ["ARQ_WEB"] = "0"
 os.environ["ARQ_DETERMINISTA"] = "1"
 
-from prototype import orquestar, DOMINIOS
-from sqlite_memory import HCMAMemoriaSQLite
+from prototype import orchestrate, DOMAINS
+from sqlite_memory import HCMAMemorySQLite
 
 db = os.path.join(tempfile.mkdtemp(), "hcma_motor.db")
 os.environ["ARQ_MEMORIA_DB"] = db
@@ -26,23 +26,23 @@ os.environ["ARQ_MEMORIA_DB"] = db
 print("=" * 68)
 print("PASO 1 — orquestar motor eléctrico (memoria → SQLite)")
 print("=" * 68)
-hcma = orquestar(
+hcma = orchestrate(
     "Dimensionar un motor eléctrico: calcular potencia y corriente a partir de par y velocidad.",
-    {"motor_electrico": DOMINIOS["motor_electrico"]})
+    {"motor_electrico": DOMAINS["motor_electrico"]})
 hcma.close()
 
 print("\n" + "=" * 68)
 print("PASO 2 — 'reinicio': reabrir el archivo SQLite")
 print("=" * 68)
-m = HCMAMemoriaSQLite(db)
-estado = m.state()
-print(f"Estado persistido ({len(estado)} hechos vigentes):")
-for k, v in sorted(estado.items()):
+m = HCMAMemorySQLite(db)
+state = m.state()
+print(f"Estado persistido ({len(state)} hechos vigentes):")
+for k, v in sorted(state.items()):
     print(f"   {k}: {v['value']} {v['unit']}  [{v['fuente']}]")
 
 print("\nRecall semántico sobre la memoria persistida (FTS5):")
 for q in ["corriente del motor", "potencia", "par motor"]:
-    r = m.buscar(q)
+    r = m.search(q)
     if r:
         print(f"   '{q}' → {r[0]['key']} = {r[0]['value']} {r[0]['unit']}  (score {r[0]['score']})")
     else:

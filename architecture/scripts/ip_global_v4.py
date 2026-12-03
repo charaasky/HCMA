@@ -4,7 +4,7 @@
 """ip_global_v4.py — FUENTE ÚNICA del criterio "IPv4 unicast global público" para egreso.
 
 Revisión de seguridad (hallazgos 8/16/17): había TRES criterios divergentes —
-`hcma_proxy._ip_permitida` (is_global - exclusiones), el set GLOBAL_V4 hardcodeado de los
+`hcma_proxy._ip_allowed` (is_global - exclusiones), el set GLOBAL_V4 hardcodeado de los
 firewall nft (colapso de /8 con huecos: dejaba pasar 169.254/16 y 172.16/12, y bloqueaba de más
 parte de 100.x/192.x/198.x) y `llm_gateway._is_public_ip` (is_private/loopback/... que dejaba
 pasar 100.64/10 CGNAT). Acá queda UN solo predicado y UN solo generador del set.

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """test_recall_multilingue.py — tokenización y recall UNICODE (scripts no-latinos).
 
-Regresión del fix: antes `_norm_tokens`/`_fts_query` usaban `[a-z0-9]` (solo ASCII) y `_quitar_acentos`
+Regresión del fix: antes `_norm_tokens`/`_fts_query` usaban `[a-z0-9]` (solo ASCII) y `_strip_accents`
 borraba TODA marca combinante (destruía nukta/virama devanagari). Ahora tokeniza corridas de
 letras/dígitos/marcas (L/N/M) y solo quita acentos LATINOS (U+0300–U+036F).
 
@@ -18,14 +18,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from sqlite_memory import HCMAMemoriaSQLite, word_tokens, _quitar_acentos  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite, word_tokens, _strip_accents  # noqa: E402
 import hcma_recall as HR  # noqa: E402
 
 FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -41,17 +41,17 @@ def test_tokenizacion():
 
 
 def test_quitar_acentos():
-    check("acento latino se quita", _quitar_acentos("josé") == "jose", repr(_quitar_acentos("josé")))
-    check("devanagari nukta se preserva", "ड़" in _quitar_acentos("घोड़ा"),
-          repr(_quitar_acentos("घोड़ा")))
-    check("devanagari virama se preserva", _quitar_acentos("क्या") == "क्या",
-          repr(_quitar_acentos("क्या")))
+    check("acento latino se quita", _strip_accents("josé") == "jose", repr(_strip_accents("josé")))
+    check("devanagari nukta se preserva", "ड़" in _strip_accents("घोड़ा"),
+          repr(_strip_accents("घोड़ा")))
+    check("devanagari virama se preserva", _strip_accents("क्या") == "क्या",
+          repr(_strip_accents("क्या")))
 
 
 def _store(entidad, color, surface):
-    m = HCMAMemoriaSQLite(os.path.join(tempfile.mkdtemp(), "h.db"))
-    m.write(f"{entidad}:color", color, fuente="usuario", verified=True)
-    m.crear_alias(surface, entidad, fuente="usuario", verified=True)
+    m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "h.db"))
+    m.write(f"{entidad}:color", color, source="usuario", verified=True)
+    m.create_alias(surface, entidad, source="usuario", verified=True)
     return m
 
 
@@ -63,7 +63,7 @@ def test_gate_multilingue():
     ]
     for idioma, ent, color, surf, q in casos:
         m = _store(ent, color, surf)
-        d = HR.resolver(q, m, top_k=5, usuario=None)
+        d = HR.resolve(q, m, top_k=5, usuario=None)
         keys = [f["key"] for f in d.get("hechos", [])]
         check(f"{idioma}: el gate encuentra el hecho de la entidad",
               f"{ent}:color" in keys, f"tipo={d['tipo']} keys={keys}")
@@ -71,7 +71,7 @@ def test_gate_multilingue():
 
 def test_latin_regresion():
     m = _store("caballo_jose_de_san_martin", "blanco", "jose de san martin")
-    d = HR.resolver("de que color era el caballo de jose de san martin", m, top_k=5, usuario=None)
+    d = HR.resolve("de que color era el caballo de jose de san martin", m, top_k=5, usuario=None)
     check("latin (regresión) sigue RECALL_PURO", d["tipo"] == "RECALL_PURO", d["tipo"])
 
 

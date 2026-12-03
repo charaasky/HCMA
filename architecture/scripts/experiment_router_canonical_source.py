@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exploration #5 — closing the 'golden tests' gap: the source must be CANONICAL.
 
-Before, `verificar_skill` promoted to `verified` if the test passed + any `fuente_test`
+Before, `verify_skill` promoted to `verified` if the test passed + any `fuente_test`
 string (not connected to an HCMA fact). That allowed 'a golden test validates something that is not'.
 Now the source must be a CANONICAL `(key, version)` fact: trust is inherited by lineage.
 
@@ -21,7 +21,7 @@ DASH = os.path.join(HERE, "..", "dashboard")
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 
 
@@ -30,11 +30,11 @@ def calc_area(inputs):
 
 
 def main():
-    m = HCMAMemoriaSQLite(":memory:")
+    m = HCMAMemorySQLite(":memory:")
 
     # CANONICAL source: a verified fact that backs the formula
-    fuente_ver = m.write("formula_area", "area = largo * ancho", unit="",
-                         fuente="usuario", verified=True)
+    source_ver = m.write("formula_area", "area = largo * ancho", unit="",
+                         source="usuario", verified=True)
 
     # NON-canonical source: a loose string (nothing in HCMA backs it)
     # (simulates an LLM that 'says' the source without HCMA having verified it)
@@ -42,33 +42,33 @@ def main():
     print("=== Cierre del hueco: la fuente del test debe ser CANÓNICA ===\n")
 
     # Case 1: canonical source + test OK → promotes
-    ok1, v1 = S.verificar_skill(m, "area_ok", calc_area,
+    ok1, v1 = S.verify_skill(m, "area_ok", calc_area,
                                 ({"largo": 4, "ancho": 3}, {"area": 12}),
-                                fuente_test=("formula_area", fuente_ver))
+                                test_source=("formula_area", source_ver))
     f1 = m.current("skill:area_ok")
     print(f"1) fuente canónica + test OK    → verified={f1['verified'] if f1 else None}  (esperado True)")
 
     # Case 2: canonical source + test BAD (incorrect gold) → does not promote
-    ok2, v2 = S.verificar_skill(m, "area_mal", calc_area,
+    ok2, v2 = S.verify_skill(m, "area_mal", calc_area,
                                 ({"largo": 4, "ancho": 3}, {"area": 99}),
-                                fuente_test=("formula_area", fuente_ver))
+                                test_source=("formula_area", source_ver))
     f2 = m.current("skill:area_mal")
     print(f"2) fuente canónica + test MAL  → verified={f2['verified'] if f2 else None}  (esperado None/False)")
 
     # Case 3: NON-canonical source (loose string) + test OK → does NOT promote
-    ok3, v3 = S.verificar_skill(m, "area_nofuente", calc_area,
+    ok3, v3 = S.verify_skill(m, "area_nofuente", calc_area,
                                 ({"largo": 4, "ancho": 3}, {"area": 12}),
-                                fuente_test="libro_geo")  # string: NOT (key, version)
+                                test_source="libro_geo")  # string: NOT (key, version)
     f3 = m.current("skill:area_nofuente")
     print(f"3) fuente no-canónica + test OK → verified={f3['verified'] if f3 else None}  (esperado None/False)")
 
     # Case 4: source points to a stale/non-current fact → does not promote
     # (we corrupt the source: we rewrite it, leaving the old version non-current)
     m.write("formula_area", "area = largo * ancho (revisada)", unit="",
-            fuente="usuario", verified=True)
-    ok4, v4 = S.verificar_skill(m, "area_stale", calc_area,
+            source="usuario", verified=True)
+    ok4, v4 = S.verify_skill(m, "area_stale", calc_area,
                                 ({"largo": 4, "ancho": 3}, {"area": 12}),
-                                fuente_test=("formula_area", fuente_ver))  # OLD version
+                                test_source=("formula_area", source_ver))  # OLD version
     f4 = m.current("skill:area_stale")
     print(f"4) fuente version vieja (no current) + test OK → verified={f4['verified'] if f4 else None}  (esperado None/False)")
 

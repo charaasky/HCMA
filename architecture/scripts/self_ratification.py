@@ -26,9 +26,9 @@ STATES (machine):
     CANDIDATA          -> there is a candidate (autor=modelo), no frozen oracle.
     ORACULO_CONGELADO  -> the oracle (source) is hashed and frozen for the cycle.
     EN_VERIFICACION    -> the verifier is running (separate runner).
-    VERIFICADA_MEC     -> passed the non-LLM verifier + deontic gate without self-approval.
+    MECHANICALLY_VERIFIED     -> passed the non-LLM verifier + deontic gate without self-approval.
     PROVISIONAL        -> delivered with 'provisional' label (missing contingent datum).
-    BLOQUEADA_SIN_ORACULO -> there is no registered source for a contingent datum: STOP.
+    BLOCKED_WITHOUT_ORACLE -> there is no registered source for a contingent datum: STOP.
     AGOTADA            -> the retries were exhausted without verifying.
     RATIFICADA_HUMANA  -> a higher and distinct state (not automatic): human signature of the global domain.
 
@@ -40,7 +40,7 @@ INVARIANTS:
   I2 separation of functions: forbidden to ratify if any evidence has as its root author
      the author of the candidate, except proof from the non-LLM verifier.
   I3 epistemic label: every delivery carries a label (verified/provisional/assumed).
-  I4 trusted source: 'modelo' NEVER enters FUENTE_CONFIABLE; what enters is the artifact.
+  I4 trusted source: 'modelo' NEVER enters TRUSTED_SOURCES; what enters is the artifact.
 
 It does not touch the core (sqlite_memory.py) or paper6_osf/. It is an external module over the
 deontic layer (deontics.py) and the TMS memory.
@@ -65,28 +65,28 @@ import topology as T  # noqa: E402
 DESCONOCIDO = "desconocido"
 CANDIDATA = "candidata"
 ORACULO_CONGELADO = "oraculo_congelado"
-EN_VERIFICACION = "en_verificacion"
-VERIFICADA_MEC = "verificada_mec"
+UNDER_VERIFICATION = "en_verificacion"
+MECHANICALLY_VERIFIED = "verificada_mec"
 PROVISIONAL = "provisional"
-BLOQUEADA_SIN_ORACULO = "bloqueada_sin_oraculo"
+BLOCKED_WITHOUT_ORACLE = "bloqueada_sin_oraculo"
 AGOTADA = "agotada"
-RATIFICADA_HUMANA = "ratificada_humana"
+HUMAN_RATIFIED = "ratificada_humana"
 
-ESTADOS = (DESCONOCIDO, CANDIDATA, ORACULO_CONGELADO, EN_VERIFICACION,
-           VERIFICADA_MEC, PROVISIONAL, BLOQUEADA_SIN_ORACULO, AGOTADA,
-           RATIFICADA_HUMANA)
+ESTADOS = (DESCONOCIDO, CANDIDATA, ORACULO_CONGELADO, UNDER_VERIFICATION,
+           MECHANICALLY_VERIFIED, PROVISIONAL, BLOCKED_WITHOUT_ORACLE, AGOTADA,
+           HUMAN_RATIFIED)
 
 # Assertion classes (deducible vs contingent boundary), default = contingent.
-CLASE_DEFINICIONAL = "definicional"      # P = Φ/η, conversions: self-ratifies
-CLASE_MODELO_EMPIRICO = "empirico"       # thermal derating: only with source or declared validity
-CLASE_DATO_CONTINGENTE = "contingente"   # η (lm/W): only with registered source; otherwise, STOP
-CLASE_NORMATIVO = "normativo"            # lux per standard: never automatic (source+version+jurisdiction)
+DEFINITIONAL_CLASS = "definicional"      # P = Φ/η, conversions: self-ratifies
+EMPIRICAL_MODEL_CLASS = "empirico"       # thermal derating: only with source or declared validity
+CONTINGENT_FACT_CLASS = "contingente"   # η (lm/W): only with registered source; otherwise, STOP
+NORMATIVE_CLASS = "normativo"            # lux per standard: never automatic (source+version+jurisdiction)
 
-CLASES = (CLASE_DEFINICIONAL, CLASE_MODELO_EMPIRICO, CLASE_DATO_CONTINGENTE, CLASE_NORMATIVO)
+CLASSES = (DEFINITIONAL_CLASS, EMPIRICAL_MODEL_CLASS, CONTINGENT_FACT_CLASS, NORMATIVE_CLASS)
 
-FUENTE_CONFIABLE = {"calculadora", "usuario", "ingeniero", "tabla"}
+TRUSTED_SOURCES = {"calculadora", "usuario", "ingeniero", "tabla"}
 ORACULO_PREFIX = "fuente:"
-REGISTRO_PREFIX = "registro_fuentes:"
+REGISTRATION_PREFIX = "registro_fuentes:"
 
 
 def _hash(obj):
@@ -95,9 +95,9 @@ def _hash(obj):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 1. clasificar_afirmaciones  (default = contingent)
+# 1. classify_assertions  (default = contingent)
 # ─────────────────────────────────────────────────────────────────────────────
-def clasificar_afirmaciones(candidata, m=None):
+def classify_assertions(candidate, m=None):
     """Returns {afirmacion_id: clase}, with CONTINGENT default.
 
     `candidata` carries its own assertions already annotated with a class when possible;
@@ -109,34 +109,34 @@ def clasificar_afirmaciones(candidata, m=None):
     Also `de` must be NON-empty: a law without a premise is not derivable from anything.
     """
     out = {}
-    afirmaciones = candidata.get("afirmaciones", {})
-    if not afirmaciones:
+    assertions = candidate.get("afirmaciones", {})
+    if not assertions:
         return out
 
     # ratified premises = those that are verified+authority+¬stale in the governed memory
-    premisas_ratificadas = _premisas_ratificadas(m)
-    for aid, a in afirmaciones.items():
+    ratified_premises = _ratified_premises(m)
+    for aid, a in assertions.items():
         if isinstance(a, dict):
-            clase = a.get("clase")
-            derivable_por = a.get("derivable_por")
+            category = a.get("clase")
+            derivable_by = a.get("derivable_por")
             de = a.get("de") or []
             # legitimate definitional: derivable_por IS a non-LLM verifier + non-empty premises
             # and all ratified in the HCMA
-            if (clase == CLASE_DEFINICIONAL and derivable_por is not None and len(de) > 0
-                    and set(de).issubset(premisas_ratificadas)):
-                out[aid] = CLASE_DEFINICIONAL
+            if (category == DEFINITIONAL_CLASS and derivable_by is not None and len(de) > 0
+                    and set(de).issubset(ratified_premises)):
+                out[aid] = DEFINITIONAL_CLASS
                 continue
-            if clase in (CLASE_MODELO_EMPIRICO, CLASE_NORMATIVO) and a.get("fuente_requerida"):
-                out[aid] = clase
+            if category in (EMPIRICAL_MODEL_CLASS, NORMATIVE_CLASS) and a.get("fuente_requerida"):
+                out[aid] = category
                 continue
-            if clase == CLASE_DATO_CONTINGENTE:
-                out[aid] = CLASE_DATO_CONTINGENTE
+            if category == CONTINGENT_FACT_CLASS:
+                out[aid] = CONTINGENT_FACT_CLASS
                 continue
-        out[aid] = CLASE_DATO_CONTINGENTE  # default
+        out[aid] = CONTINGENT_FACT_CLASS  # default
     return out
 
 
-def _premisas_ratificadas(m):
+def _ratified_premises(m):
     """Keys that are current verified+authority+¬stale in memory, or set() if there is no memory."""
     if m is None:
         return set()
@@ -154,62 +154,62 @@ def _premisas_ratificadas(m):
 # ─────────────────────────────────────────────────────────────────────────────
 # 2. resolver_oraculo  (only REGISTRO_FUENTES, neither model nor free-web)
 # ─────────────────────────────────────────────────────────────────────────────
-def resolver_oraculo(m, afirmacion):
+def resolve_oracle(m, afirmacion):
     """Looks up the source artifact ONLY in the pre-registered sources register.
 
     Returns the artifact (already with `fuente_id` and hash) or None. NEVER the value of the LLM's
     memory nor a transcript: an artifact retrieved by a non-LLM tool is required.
     """
-    clave = afirmacion.get("fuente_id") or afirmacion.get("name")
-    if not clave:
+    key = afirmacion.get("fuente_id") or afirmacion.get("name")
+    if not key:
         return None
     # The sources register lives as `fuente:<id>` facts (canonical iff authority=True) or
     # as `registro_fuentes:<id>`. We look for the canonical source first.
     f = None
-    for prefijo in (ORACULO_PREFIX, REGISTRO_PREFIX):
-        cand = m.current(prefijo + clave)
+    for prefijo in (ORACULO_PREFIX, REGISTRATION_PREFIX):
+        cand = m.current(prefijo + key)
         if cand is not None:
             f = cand
             break
     if f is None or not f["verified"]:
         return None
-    valor = f["value"]
-    if isinstance(valor, dict) and "valor" in valor:
+    value = f["value"]
+    if isinstance(value, dict) and "valor" in value:
         # artifact already hashed; we return it as-is
-        return valor
-    return {"fuente_id": clave, "valor": valor, "hash": _hash(valor),
+        return value
+    return {"fuente_id": key, "valor": value, "hash": _hash(value),
             "ref": f.get("meta", {}).get("ref", "")}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 3. congelar_oraculo  (hash before attempt 1)
+# 3. freeze_oracle  (hash before attempt 1)
 # ─────────────────────────────────────────────────────────────────────────────
-def congelar_oraculo(dominio, artefactos, casos=None):
+def freeze_oracle(domain, artifacts, cases=None):
     """Hashes the set of source artifacts + cases and returns a frozen oracle.
 
     The id is deterministic over the content: ALWAYS the same hash for the same oracle.
     Mutating within the cycle is forbidden (I0). `casos` are the TRUTH cases (inputs+expected)
     that live in the oracle (governed memory, not in the candidate).
     """
-    canonicos = {k: v for k, v in (artefactos or {}).items() if v is not None}
-    casos = casos or []
-    oracle = {"dominio": dominio.get("nombre"), "artefactos": canonicos, "casos": casos,
-              "oraculo_id": _hash({"dominio": dominio.get("nombre"),
-                                   "artefactos": canonicos, "casos": casos})}
+    canonicos = {k: v for k, v in (artifacts or {}).items() if v is not None}
+    cases = cases or []
+    oracle = {"dominio": domain.get("nombre"), "artefactos": canonicos, "casos": cases,
+              "oraculo_id": _hash({"dominio": domain.get("nombre"),
+                                   "artefactos": canonicos, "casos": cases})}
     return oracle
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 4. generar_candidata  (autor=modelo, without touching the oracle)
 # ─────────────────────────────────────────────────────────────────────────────
-def generar_candidata(dominio, feedback_limitado=None):
+def generate_candidate(domain, feedback_limitado=None):
     """Produces/updates the candidate with autor=modelo.
 
     In the deterministic test flow, the candidate is already generated by the domain; here we
     mark it with autor=modelo and absorb the limited feedback (pass/fail, without expected
     values) for the next iteration. The oracle is NOT touched (I0).
     """
-    cand = dict(dominio)
+    cand = dict(domain)
     cand["autor"] = cand.get("autor", "modelo")
     cand["feedback"] = feedback_limitado or {}
     # the draft is NOT shown: what travels is the epistemic state (I3)
@@ -220,10 +220,10 @@ def generar_candidata(dominio, feedback_limitado=None):
 # ─────────────────────────────────────────────────────────────────────────────
 # 5. verificar  (runner separate from the generator)
 # ─────────────────────────────────────────────────────────────────────────────
-def verificar(candidata, oraculo, runner=None):
+def verify(candidate, oracle, runner=None):
     """Runs the verifier in a runner SEPARATE from the generator.
 
-    `runner(candidata, oraculo)` must be a NON-LLM (deterministic/property) function that
+    `runner(candidate, oracle)` must be a NON-LLM (deterministic/property) function that
     returns `(ok, evidencia)`. Here it validates:
       - the oracle did not change (I0): same oraculo_id.
       - the evidence does not have the candidate's author as its root author (I2). This separation
@@ -233,56 +233,56 @@ def verificar(candidata, oraculo, runner=None):
         IDENTITY of the runner (the default deterministic verifier), not an output field.
     Returns a Veredicto dict.
     """
-    runner = runner or _verificador_default
+    runner = runner or _verifier_default
     # I0: the frozen oracle cannot have mutated
-    if runner_oraculo_id(candidata) is not None:
-        if runner_oraculo_id(candidata) != oraculo["oraculo_id"]:
+    if runner_oracle_id(candidate) is not None:
+        if runner_oracle_id(candidate) != oracle["oraculo_id"]:
             return {"veredicto": "bloqueado_sin_oraculo",
-                    "motivo": "oráculo mutado dentro del ciclo (I0)", "evidencia": None}
+                    "motivo": "oracle mutated during the cycle (I0)", "evidencia": None}
 
-    ok, evidencia = runner(candidata, oraculo)
-    evidencia = evidencia or {}
+    ok, evidence = runner(candidate, oracle)
+    evidence = evidence or {}
 
     # I2: separation of functions — the evidence CANNOT have root author = candidate.
     # Armored falsification point (there was a bypass before): the `prueba_verificador_no_llm` flag
     # was self-declared by the same evidence and saved the escalation. Now the evidence
     # with autor_raíz == autor_candidata is ALWAYS blocked, with no flag exception.
-    autor_candidata = candidata.get("autor")
-    if autor_candidata is not None and _evidencia_autorraiz_eq(evidencia, autor_candidata):
+    author_candidate = candidate.get("autor")
+    if author_candidate is not None and _evidence_root_author_matches(evidence, author_candidate):
         return {"veredicto": "bloqueado_sin_oraculo",
-                "motivo": ("prohibido ratificar: evidencia con autor raíz = autor de la "
-                           "candidata (I2, sin bypass)"), "evidencia": evidencia}
+                "motivo": ("ratification denied: evidence root author equals the "
+                           "candidate author (I2, no bypass)"), "evidencia": evidence}
 
     if ok:
-        return {"veredicto": "verificada_mec", "motivo": "", "evidencia": evidencia}
-    return {"veredicto": "fallo", "motivo": evidencia.get("motivo", "verificación no pasó"),
-            "evidencia": evidencia}
+        return {"veredicto": "verificada_mec", "motivo": "", "evidencia": evidence}
+    return {"veredicto": "fallo", "motivo": evidence.get("motivo", "verification failed"),
+            "evidencia": evidence}
 
 
-def runner_oraculo_id(candidata):
+def runner_oracle_id(candidate):
     """Returns the frozen oraculo_id registered in the candidate, or None."""
-    return candidata.get("_oraculo_id")
+    return candidate.get("_oraculo_id")
 
 
-def _evidencia_autorraiz_eq(evidencia, autor):
+def _evidence_root_author_matches(evidence, author):
     """True if some evidence declares root author == author (unless it is non-LLM).
 
     Checks both the top-level evidence dict (where `autor_raiz` may come
     directly) and its nested values."""
-    if isinstance(evidencia, dict):
-        if evidencia.get("autor_raiz") == autor:
+    if isinstance(evidence, dict):
+        if evidence.get("autor_raiz") == author:
             return True
-        for v in evidencia.values():
-            if isinstance(v, dict) and v.get("autor_raiz") == autor:
+        for v in evidence.values():
+            if isinstance(v, dict) and v.get("autor_raiz") == author:
                 return True
             if isinstance(v, (list, tuple)):
                 for item in v:
-                    if isinstance(item, dict) and item.get("autor_raiz") == autor:
+                    if isinstance(item, dict) and item.get("autor_raiz") == author:
                         return True
     return False
 
 
-def _verificador_default(candidata, oraculo):
+def _verifier_default(candidate, oracle):
     """NON-LLM verifier that EXECUTES the candidate against the oracle's cases.
 
     Contract fixed after Fable review (anti-tautology, P0-2):
@@ -295,59 +295,59 @@ def _verificador_default(candidata, oraculo):
     tautological P0. Nor does it believe in an `esperado_de` string: the provenance of the
     expected values is the fact of being in the oracle.
     """
-    fn = candidata.get("fn")
+    fn = candidate.get("fn")
     if not callable(fn):
-        return False, {"motivo": "candidata sin 'fn' callable: no hay nada que ejecutar",
+        return False, {"motivo": "candidate has no callable 'fn': nothing to execute",
                        "prueba_verificador_no_llm": True}
-    casos = oraculo.get("casos") or []
-    if not casos:
-        return False, {"motivo": "oráculo sin casos: no hay verdad con qué comparar",
+    cases = oracle.get("casos") or []
+    if not cases:
+        return False, {"motivo": "oracle has no cases: no reference truth to compare",
                        "prueba_verificador_no_llm": True}
 
     import math as _math
-    detalle = []
-    for c in casos:
+    detail = []
+    for c in cases:
         cid = c.get("id", "?")
         inputs = c.get("inputs", {})
-        esperado = c.get("esperado")
+        expected = c.get("esperado")
         tol = c.get("tolerancia", 1e-9)
         # close degenerate values (Fable P1)
         try:
             tval = float(tol)
         except (TypeError, ValueError):
-            return False, {"motivo": f"caso '{cid}': tolerancia no numérica",
+            return False, {"motivo": f"case '{cid}': tolerance is not numeric",
                            "prueba_verificador_no_llm": True}
         if not _math.isfinite(tval) or tval < 0:
-            return False, {"motivo": f"caso '{cid}': tolerancia no finita/negativa",
+            return False, {"motivo": f"case '{cid}': tolerance is non-finite or negative",
                            "prueba_verificador_no_llm": True}
-        if esperado is None:
-            return False, {"motivo": f"caso '{cid}': sin esperado en el oráculo",
+        if expected is None:
+            return False, {"motivo": f"case '{cid}': oracle has no expected value",
                            "prueba_verificador_no_llm": True}
         try:
-            obtenido = fn(inputs)
+            obtained = fn(inputs)
         except Exception as e:
-            detalle.append(f"{cid}: excepción {e!r}")
-            return False, {"motivo": "casos fallan: " + "; ".join(detalle),
+            detail.append(f"{cid}: exception {e!r}")
+            return False, {"motivo": "cases failed: " + "; ".join(detail),
                            "prueba_verificador_no_llm": True}
         # compare by output (dict) or scalar
-        if isinstance(esperado, dict):
-            for ok_name, want in esperado.items():
-                got = obtenido.get(ok_name) if isinstance(obtenido, dict) else None
-                if not _comparar_valor(got, want, tval, _math):
-                    detalle.append(f"{cid}.{ok_name}: {got} vs {want}")
-                    return False, {"motivo": "casos fallan: " + "; ".join(detalle),
+        if isinstance(expected, dict):
+            for ok_name, want in expected.items():
+                got = obtained.get(ok_name) if isinstance(obtained, dict) else None
+                if not _compare_value(got, want, tval, _math):
+                    detail.append(f"{cid}.{ok_name}: {got} vs {want}")
+                    return False, {"motivo": "cases failed: " + "; ".join(detail),
                                    "prueba_verificador_no_llm": True}
         else:
-            if not _comparar_valor(obtenido, esperado, tval, _math):
-                detalle.append(f"{cid}: {obtenido} vs {esperado}")
-                return False, {"motivo": "casos fallan: " + "; ".join(detalle),
+            if not _compare_value(obtained, expected, tval, _math):
+                detail.append(f"{cid}: {obtained} vs {expected}")
+                return False, {"motivo": "cases failed: " + "; ".join(detail),
                                "prueba_verificador_no_llm": True}
 
     return True, {"motivo": "ok", "prueba_verificador_no_llm": True,
-                  "n_casos": len(casos)}
+                  "n_casos": len(cases)}
 
 
-def _comparar_valor(got, want, tol, math):
+def _compare_value(got, want, tol, math):
     """Compares got vs want with absolute tolerance, rejecting non-finite values."""
     try:
         g = float(got)
@@ -360,185 +360,185 @@ def _comparar_valor(got, want, tol, math):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 6. ratificar_mecanicamente  (writes verification record, does not touch author)
+# 6. ratify_mechanically  (writes verification record, does not touch author)
 # ─────────────────────────────────────────────────────────────────────────────
-def ratificar_mecanicamente(m, candidata, veredicto, oraculo_id, fuente_refs=None):
+def ratify_mechanically(m, candidate, verdict, oracle_id, source_refs=None):
     """Writes the `verificacion:<did>:<hash_candidata>` record ONLY if the verdict was
     'verificada_mec'. Anti-P0 gate (Fable: 'ratification without a verdict must reject').
 
     The fact ALWAYS stays unverified: a MECHANICAL ratification is not canonicity.
-    Canonicity is given only by the human (registrar_spec). If there are governed sources that
+    Canonicity is given only by the human (register_spec). If there are governed sources that
     back the oracle, they are linked via `derived_from` (real key->version, never None).
 
     Returns (clave, version) or None if it rejects.
     """
-    if not isinstance(veredicto, dict) or veredicto.get("veredicto") != VERIFICADA_MEC:
+    if not isinstance(verdict, dict) or verdict.get("veredicto") != MECHANICALLY_VERIFIED:
         return None  # rejects: it is not ratified without a real verification verdict
-    nombre = candidata.get("nombre", "dominio")
-    from generate_domain_candidate import _normalizar_id as _nid
-    did = _nid(nombre)
-    hash_cand = _hash(candidata)
+    name = candidate.get("nombre", "dominio")
+    from generate_domain_candidate import _normalize_id as _nid
+    did = _nid(name)
+    hash_cand = _hash(candidate)
     # link ONLY real governed sources (key->version); never invent versions
     derived_from = {}
-    for ref_key, ref_ver in (fuente_refs or {}).items():
+    for ref_key, ref_ver in (source_refs or {}).items():
         if ref_ver is not None:
             derived_from[ref_key] = ref_ver
-    clave = "verificacion:" + did + ":" + hash_cand
-    v = m.write(clave, {
+    key = "verificacion:" + did + ":" + hash_cand
+    v = m.write(key, {
         "veredicto": "verificada_mec",
-        "evidencia": veredicto.get("evidencia"),
-        "oraculo_id": oraculo_id,
-        "autor_candidata": candidata.get("autor"),
-    }, unit="", fuente="calculadora", verified=False, derived_from=derived_from)
-    return clave, v
+        "evidencia": verdict.get("evidencia"),
+        "oraculo_id": oracle_id,
+        "autor_candidata": candidate.get("autor"),
+    }, unit="", source="calculadora", verified=False, derived_from=derived_from)
+    return key, v
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 7. ciclo_reintentos  (orchestrates attempts and cutoffs)
+# 7. retry_cycle  (orchestrates attempts and cutoffs)
 # ─────────────────────────────────────────────────────────────────────────────
-def ciclo_reintentos(m, dominio, artefactos, n_max,
-                     consentimiento=None, runner=None, progreso=None, casos=None):
+def retry_cycle(m, domain, artifacts, n_max,
+                     consent=None, runner=None, progress=None, cases=None):
     """Orchestrates the ratification cycle with retries and cutoffs.
 
     Returns a dict with the final state, the candidate, the epistemic label, and the cutoff
     reason. Stops and asks in the 4 Fable cases: contingent/normative datum without source,
     cycle needs to touch the oracle, N exhausted, or deducible cannot be proven.
 
-    `consentimiento` (callable)(motivo, pregunta) -> bool: authorizes retrying; if None,
-    the cycle does not retry (safe stop). `progreso` is a list of attempts.
-    `casos` are the oracle's TRUTH cases (inputs+expected), which live outside the
+    `consent` (callable)(reason) -> bool: authorizes retrying; if None,
+    the cycle does not retry (safe stop). `progress` is a list of attempts.
+    `cases` are the oracle's truth cases (inputs+expected), which live outside the
     candidate; if there are none, the verifier fails with 'oracle without cases' (no tautology).
     """
-    progreso = progreso if progreso is not None else []
+    progress = progress if progress is not None else []
     # 1. classify (reading the HCMA's ratified premises, not the candidate's)
-    candidata = generar_candidata(dominio)
-    clases = clasificar_afirmaciones(candidata, m=m)
+    candidate = generate_candidate(domain)
+    classes = classify_assertions(candidate, m=m)
 
     # 2. resolve the oracle for the classes that require it
-    artefactos_resueltos = dict(artefactos or {})
+    resolved_artifacts = dict(artifacts or {})
     # aid -> declared fuente_id map (to look up the correct artifact)
-    afirmaciones = candidata.get("afirmaciones", {})
-    faltan_fuente = []
-    for aid, clase in clases.items():
-        if clase in (CLASE_DATO_CONTINGENTE, CLASE_NORMATIVO, CLASE_MODELO_EMPIRICO):
-            fuente_id = _fuente_id_de(afirmaciones, aid)
-            art = resolver_oraculo(m, {"name": aid, "fuente_id": fuente_id})
+    assertions = candidate.get("afirmaciones", {})
+    missing_source = []
+    for aid, category in classes.items():
+        if category in (CONTINGENT_FACT_CLASS, NORMATIVE_CLASS, EMPIRICAL_MODEL_CLASS):
+            source_id = _source_id_for(assertions, aid)
+            art = resolve_oracle(m, {"name": aid, "fuente_id": source_id})
             if art is None:
-                faltan_fuente.append(fuente_id or aid)
+                missing_source.append(source_id or aid)
             else:
-                artefactos_resueltos[fuente_id or aid] = art
+                resolved_artifacts[source_id or aid] = art
 
     # 3. if the oracle is missing for something non-deducible => BLOCKED (stop and ask)
-    if faltan_fuente:
-        return _final(BLOQUEADA_SIN_ORACULO, candidata,
+    if missing_source:
+        return _final(BLOCKED_WITHOUT_ORACLE, candidate,
                       "provisional",
-                      f"falta fuente pre-registrada para: {', '.join(faltan_fuente)}",
-                      faltan_fuente, progreso)
+                      f"missing preregistered source for: {', '.join(missing_source)}",
+                      missing_source, progress)
 
     # 4. freeze the oracle (hash before attempt 1)
-    oraculo = congelar_oraculo(dominio, artefactos_resueltos, casos=casos)
-    candidata["_oraculo_id"] = oraculo["oraculo_id"]
+    oracle = freeze_oracle(domain, resolved_artifacts, cases=cases)
+    candidate["_oraculo_id"] = oracle["oraculo_id"]
 
     # 5. retry loop (only mutates the candidate)
     n = 0
     while n < (n_max or 1):
         n += 1
-        progreso.append({"intento": n,
-                         "oraculo_id": oraculo["oraculo_id"]})
-        veredicto = verificar(candidata, oraculo, runner=runner)
-        progreso[-1]["veredicto"] = veredicto["veredicto"]
-        if veredicto["veredicto"] == "verificada_mec":
-            ratificar_mecanicamente(m, candidata, veredicto,
-                                    oraculo["oraculo_id"])
-            return _final(VERIFICADA_MEC, candidata, "verificado",
-                          "verificado contra oráculo congelado", [], progreso,
-                          veredicto["evidencia"])
+        progress.append({"intento": n,
+                         "oraculo_id": oracle["oraculo_id"]})
+        verdict = verify(candidate, oracle, runner=runner)
+        progress[-1]["veredicto"] = verdict["veredicto"]
+        if verdict["veredicto"] == "verificada_mec":
+            ratify_mechanically(m, candidate, verdict,
+                                    oracle["oraculo_id"])
+            return _final(MECHANICALLY_VERIFIED, candidate, "verificado",
+                          "verified against frozen oracle", [], progress,
+                          verdict["evidencia"])
         # failure/self-approval: early cutoff if the same failure repeats
-        motivo = veredicto.get("motivo")
-        if len(progreso) >= 2 and progreso[-2].get("motivo") == motivo and n > 1:
+        reason = verdict.get("motivo")
+        if len(progress) >= 2 and progress[-2].get("motivo") == reason and n > 1:
             break
-        progreso[-1]["motivo"] = motivo
+        progress[-1]["motivo"] = reason
         # do we retry? requires consent (safe stop if none)
-        if not _pide_reintento(consentimiento, motivo):
+        if not _pide_reintento(consent, reason):
             break
 
     # determine cutoff
-    ultimo = progreso[-1] if progreso else {}
-    if ultimo.get("veredicto") in ("fallo", "bloqueado_sin_oraculo") and n >= (n_max or 1):
-        return _final(AGOTADA, candidata, "provisional",
-                      "agotados los reintentos sin verificar", [], progreso)
-    if faltan_fuente:
-        return _final(BLOQUEADA_SIN_ORACULO, candidata, "provisional",
-                      "falta fuente pre-registrada (parar y preguntar)", faltan_fuente, progreso)
-    return _final(AGOTADA, candidata, "provisional",
-                  f"corte anticipado en intento {n}", [], progreso)
+    last = progress[-1] if progress else {}
+    if last.get("veredicto") in ("fallo", "bloqueado_sin_oraculo") and n >= (n_max or 1):
+        return _final(AGOTADA, candidate, "provisional",
+                      "retries exhausted without verification", [], progress)
+    if missing_source:
+        return _final(BLOCKED_WITHOUT_ORACLE, candidate, "provisional",
+                      "missing preregistered source (stop and ask)", missing_source, progress)
+    return _final(AGOTADA, candidate, "provisional",
+                  f"early cutoff on attempt {n}", [], progress)
 
 
-def _pide_reintento(consentimiento, motivo):
-    if consentimiento is None:
+def _pide_reintento(consent, reason):
+    if consent is None:
         return False
     try:
-        return bool(consentimiento(motivo))
+        return bool(consent(reason))
     except Exception:
         return False
 
 
-def _fuente_id_de(afirmaciones, aid):
+def _source_id_for(assertions, aid):
     """Returns the declared fuente_id of an assertion, or the aid itself."""
-    a = (afirmaciones or {}).get(aid)
+    a = (assertions or {}).get(aid)
     if isinstance(a, dict) and a.get("fuente_id"):
         return a["fuente_id"]
     return aid
 
 
-def _final(estado, candidata, etiqueta, motivo, faltan, progreso, evidencia=None):
-    return {"estado": estado, "candidata": candidata, "etiqueta_epistemica": etiqueta,
-            "motivo": motivo, "faltan_fuente": faltan, "progreso": progreso,
-            "evidencia": evidencia}
+def _final(current_state, candidate, label, reason, missing, progress, evidence=None):
+    return {"estado": current_state, "candidata": candidate, "etiqueta_epistemica": label,
+            "motivo": reason, "faltan_fuente": missing, "progreso": progress,
+            "evidencia": evidence}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 8. entregar  (with mandatory epistemic label)
+# 8. deliver  (with mandatory epistemic label)
 # ─────────────────────────────────────────────────────────────────────────────
-def entregar(resultado_ratificacion):
+def deliver(ratification_result):
     """Returns the deliverable to the user, ALWAYS with an epistemic label (I3)."""
-    cand = resultado_ratificacion.get("candidata", {})
-    estado = resultado_ratificacion["estado"]
+    cand = ratification_result.get("candidata", {})
+    state = ratification_result["estado"]
     # the draft is NOT shown, but the epistemic state travels
-    entregable = {k: v for k, v in cand.items() if not k.startswith("_")}
-    label = resultado_ratificacion.get("etiqueta_epistemica", "provisional")
-    etiquetas = {
-        VERIFICADA_MEC: "verificado contra oráculo congelado (mecánico)",
-        PROVISIONAL: "provisional (pendiente de fuente/dato)",
-        BLOQUEADA_SIN_ORACULO: "bloqueado: falta fuente pre-registrada",
-        AGOTADA: "agotado: reintentos sin verificar",
-        RATIFICADA_HUMANA: "verificado por humano",
+    deliverable = {k: v for k, v in cand.items() if not k.startswith("_")}
+    label = ratification_result.get("etiqueta_epistemica", "provisional")
+    label_values = {
+        MECHANICALLY_VERIFIED: "verified against frozen oracle (mechanical)",
+        PROVISIONAL: "provisional (source or data pending)",
+        BLOCKED_WITHOUT_ORACLE: "blocked: missing preregistered source",
+        AGOTADA: "exhausted: retries without verification",
+        HUMAN_RATIFIED: "verified by a human",
     }
-    texto = etiquetas.get(estado, label)
-    topo = entregable.pop("topologia", None)
-    if resultado_ratificacion.get("faltan_fuente"):
-        entregable["falta_fuente"] = resultado_ratificacion["faltan_fuente"]
+    text = label_values.get(state, label)
+    topo = deliverable.pop("topologia", None)
+    if ratification_result.get("faltan_fuente"):
+        deliverable["falta_fuente"] = ratification_result["faltan_fuente"]
     return {
-        "entregable": entregable,
-        "etiqueta_epistemica": texto,
-        "estado": estado,
+        "entregable": deliverable,
+        "etiqueta_epistemica": text,
+        "estado": state,
         "grado_topologico": topo or T.ASUMIDA,
     }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 9. escalar  (takes the question to the human)
+# 9. escalate  (takes the question to the human)
 # ─────────────────────────────────────────────────────────────────────────────
-def escalar(motivo, pregunta_concreta):
+def escalate(reason, specific_question):
     """Registers an escalation to the human. Never self-resolves."""
-    return {"tipo": "escalacion", "motivo": motivo, "pregunta": pregunta_concreta,
+    return {"tipo": "escalacion", "motivo": reason, "pregunta": specific_question,
             "resuelta_por": None}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 10. invalidar_por_oraculo  (retracts everything that depended on the fallen oracle)
+# 10. invalidate_by_oracle  (retracts everything that depended on the fallen oracle)
 # ─────────────────────────────────────────────────────────────────────────────
-def invalidar_por_oraculo(m, oraculo_id):
+def invalidate_by_oracle(m, oracle_id):
     """If the source falls, the TMS retracts everything that depended on it.
 
     Iterates the `verificacion:*` facts and those deriving from the fallen `fuente:*`; the TMS already
@@ -553,21 +553,21 @@ def invalidar_por_oraculo(m, oraculo_id):
         df = f.get("derived_from") or {}
         # if it depends on an artifact of the fallen oracle, we mark it
         for dk in df:
-            if dk.startswith((ORACULO_PREFIX, REGISTRO_PREFIX)):
+            if dk.startswith((ORACULO_PREFIX, REGISTRATION_PREFIX)):
                 # invalidate the source if it is the oracle's
                 src = m.current(dk)
-                if src is not None and _hash(src["value"]) == oraculo_id:
+                if src is not None and _hash(src["value"]) == oracle_id:
                     caidos.append(k)
     return caidos
 
 
 __all__ = [
-    "DESCONOCIDO", "CANDIDATA", "ORACULO_CONGELADO", "EN_VERIFICACION",
-    "VERIFICADA_MEC", "PROVISIONAL", "BLOQUEADA_SIN_ORACULO", "AGOTADA",
-    "RATIFICADA_HUMANA", "ESTADOS", "CLASES",
-    "CLASE_DEFINICIONAL", "CLASE_MODELO_EMPIRICO", "CLASE_DATO_CONTINGENTE", "CLASE_NORMATIVO",
-    "clasificar_afirmaciones", "resolver_oraculo", "congelar_oraculo",
-    "generar_candidata", "verificar", "ratificar_mecanicamente",
-    "ciclo_reintentos", "entregar", "escalar", "invalidar_por_oraculo",
-    "FUENTE_CONFIABLE",
+    "DESCONOCIDO", "CANDIDATA", "ORACULO_CONGELADO", 'UNDER_VERIFICATION',
+    'MECHANICALLY_VERIFIED', "PROVISIONAL", 'BLOCKED_WITHOUT_ORACLE', "AGOTADA",
+    'HUMAN_RATIFIED', "ESTADOS", 'CLASSES',
+    'DEFINITIONAL_CLASS', 'EMPIRICAL_MODEL_CLASS', 'CONTINGENT_FACT_CLASS', 'NORMATIVE_CLASS',
+    "classify_assertions", "resolve_oracle", "freeze_oracle",
+    "generate_candidate", "verify", "ratify_mechanically",
+    "retry_cycle", "deliver", "escalate", "invalidate_by_oracle",
+    "TRUSTED_SOURCES",
 ]

@@ -8,7 +8,7 @@ devuelve un hash; hcma-llm-egress es del gateway LLM. MCP necesita POST + body (
 el contenido, con otro allowlist (herramientas PINEADAS por hash_schema, no paths de proveedores).
 Extender el proxy endurecido rompería sus invariantes. Acá: otro UID, otro socket, otra regla nft,
 otro archivo root-owned (/etc/hcma/mcp.json), y se COMPARTE solo la validación de IP pública
-(hcma_proxy._validar_ip_no_bloqueada).
+(hcma_proxy._validate_unblocked_ip).
 
 Qué garantiza:
   1. tools/call SOLO para un server_id/tool PINEADO cuyo hash_schema coincide EXACTAMENTE con el
@@ -41,7 +41,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import mcp_egress_proto as P  # noqa: E402
-import hcma_proxy as PX       # noqa: E402  (solo _validar_ip_no_bloqueada / ProxyError)
+import hcma_proxy as PX       # noqa: E402  (solo _validate_unblocked_ip / ProxyError)
 import canonical_intent as IC  # noqa: E402
 
 VERSION = "1.0"
@@ -196,7 +196,7 @@ def resolver_publico(host, port):
         ip = info[4][0]
         if ip not in ips:
             try:
-                PX._validar_ip_no_bloqueada(ip)
+                PX._validate_unblocked_ip(ip)
             except PX.ProxyError as e:
                 raise Bloqueado("destino no público: %s" % e)
             ips.append(ip)
@@ -429,7 +429,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
             intent = meta.get("intent")
             if not isinstance(intent, dict):
                 raise Bloqueado("tools/call requiere intent dict")
-            intent = IC.validar_mcp(intent)
+            intent = IC.validate_mcp(intent)
             sid, tool, hs, args = intent["server_id"], intent["tool"], intent["hash_schema"], intent["args"]
             rec.update(server_id=sid, tool=tool, hash_schema=hs,
                        arg_keys=_arg_keys(args), n_args=len(_arg_keys(args)))

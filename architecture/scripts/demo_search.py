@@ -10,11 +10,11 @@ what HCMA needs to decide whether the datum is reliable or requires confirmation
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from prototype import busqueda, Estado
+from prototype import search_memory, HCMAState
 
-estado = Estado()  # web_enabled = True by default
+state = HCMAState()  # web_enabled = True by default
 
-CONSULTAS = [
+QUERIES = [
     ("material", "propiedades mecánicas del acero S235JR: límite elástico (MPa) y densidad (kg/m³)"),
     ("precio", "precio aproximado del cobre electrolítico por kg en Argentina (USD/kg)"),
     ("normativa", "normativa argentina vigente para el cálculo de estructuras de acero (CIRSOC)"),
@@ -22,9 +22,9 @@ CONSULTAS = [
 ]
 
 print("=== Módulo de búsqueda híbrido (modelo → web) ===\n")
-for tipo, q in CONSULTAS:
-    r = busqueda(q, estado)
-    print(f"── [{tipo}] {q}")
+for kind, q in QUERIES:
+    r = search_memory(q, state)
+    print(f"── [{kind}] {q}")
     print(f"    vigencia : {r.get('vigencia')}")
     print(f"    vía      : {r.get('via')}")
     print(f"    hechos   : {json.dumps(r.get('hechos', {}), ensure_ascii=False)}")

@@ -33,49 +33,49 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 import skill_lib  # noqa: E402
 import topology as T  # noqa: E402
 
 try:
-    from prototype import busqueda_web  # noqa: E402
-    _HAY_BUSQUEDA = True
+    from prototype import web_search  # noqa: E402
+    _SEARCH_AVAILABLE = True
 except Exception:
-    _HAY_BUSQUEDA = False
+    _SEARCH_AVAILABLE = False
 
 
-def dominio_canonico_registrado(m, pedido):
+def registered_canonical_domain(m, request):
     """Does a canonical domain already exist that covers this request? (gap detection)."""
     # iterates canonical specs (human source) and checks whether their name appears in the request
-    norm = pedido.lower()
+    norm = request.lower()
     for k in m.keys("skill:"):
         if k.endswith(":spec"):
             f = m.current(k)
             if f is not None and f["verified"] and f["fuente"] in ("ingeniero", "usuario"):
-                nombre = f["value"].get("nombre", "") if isinstance(f["value"], dict) else ""
-                if nombre and nombre.lower() in norm:
+                name = f["value"].get("nombre", "") if isinstance(f["value"], dict) else ""
+                if name and name.lower() in norm:
                     return k
     return None
 
 
-def resolver(pedido, m=None, usar_llm=True, buscar_web=True, max_queries=8):
+def resolve(request, m=None, use_llm=True, search_web=True, max_queries=8):
     """Complete generic flow. Returns a dict with the system's honest decision."""
     if m is None:
-        m = HCMAMemoriaSQLite(":memory:")
-    out = {"pedido": pedido, "via": "sin_dominio"}
+        m = HCMAMemorySQLite(":memory:")
+    out = {"pedido": request, "via": "sin_dominio"}
 
     # 1. gap detection
-    existente = dominio_canonico_registrado(m, pedido)
-    if existente is not None:
+    existing = registered_canonical_domain(m, request)
+    if existing is not None:
         out["estado"] = "dominio_existente"
-        out["dominio"] = existente
+        out["dominio"] = existing
         return out
     out["estado"] = "hueco_detectado"
 
     # 2. the LLM drafts the candidate and decides what to search
-    spec = GDC.generar_spec_candidata(pedido, usar_llm=usar_llm)
-    did, v = GDC.inscribir_candidata(m, spec)
+    spec = GDC.generate_candidate_spec(request, use_llm=use_llm)
+    did, v = GDC.register_candidate(m, spec)
     out["dominio_id"] = did
     out["candidata"] = {"autor": spec["autor"], "version": v, "nombre": spec["nombre"],
                         "inputs": spec.get("inputs", []),
@@ -87,9 +87,9 @@ def resolver(pedido, m=None, usar_llm=True, buscar_web=True, max_queries=8):
                         "bom": spec.get("bom", {})}
 
     # 3. search ONLY the contingent data the LLM asked to search, as unverified EVIDENCE
-    fuentes = []
+    sources = []
     lookup_queries = spec.get("lookup_queries", []) if isinstance(spec, dict) else []
-    if isinstance(lookup_queries, list) and buscar_web and _HAY_BUSQUEDA:
+    if isinstance(lookup_queries, list) and search_web and _SEARCH_AVAILABLE:
         for lq in lookup_queries[:max_queries]:
             if not isinstance(lq, dict):
                 continue
@@ -98,76 +98,76 @@ def resolver(pedido, m=None, usar_llm=True, buscar_web=True, max_queries=8):
             if not query:
                 continue
             try:
-                res = busqueda_web(query)
+                res = web_search(query)
             except Exception as e:
                 out["error_web"] = repr(e)
                 continue
-            hechos = res.get("hechos", {}) if isinstance(res, dict) else {}
+            facts = res.get("hechos", {}) if isinstance(res, dict) else {}
             urls = [u.get("url", "") for u in res.get("fuentes", []) if isinstance(u, dict)]
-            if not hechos:
+            if not facts:
                 continue  # no data recovered, register nothing
-            fuente_id = f"{did}:{input_name}"
+            source_id = f"{did}:{input_name}"
             try:
                 # unverified EVIDENCE (autor=modelo): the web is NOT a canonical oracle
-                skill_lib.registrar_evidencia_web(m, fuente_id, query, urls, hechos)
+                skill_lib.register_web_evidence(m, source_id, query, urls, facts)
             except Exception:
                 pass
-            fuentes.append({"input": input_name, "hechos": hechos,
-                            "fuente_id": fuente_id, "urls": urls})
-    out["fuentes"] = fuentes
+            sources.append({"input": input_name, "hechos": facts,
+                            "fuente_id": source_id, "urls": urls})
+    out["fuentes"] = sources
 
     # 4. gate: the candidate stays unverified; it is not canonical
     # Block topology: if the LLM proposed a graph, we validate it DETERMINISTICALLY. If it passes,
     # the state is ASUMIDA (grade derivado_bajo_supuesto); if there is no graph or it fails, it stays
     # AUSENTE (formula_suelta). The LLM NEVER self-declares: to reach 'conectado' the
     # human signature on the graph is required.
-    grado_topo, faltantes_topo = _grado_topologia(spec)
+    grade_topo, missing_topology = _topology_grade(spec)
 
     # 4b. complete REAL grade via grado_general (closes the sub-report gap).
     #     Without a human signature the graph stays ASUMIDA -> grade 1 (derivado_bajo_supuesto);
     #     if the spec also brings mechanisms and puntos_operacion/bom, grado_general
     #     weighs them (but WITHOUT a signature it never passes 1). 'fabricable' stays out (physical).
-    grado_gg = _grado_general_spec(spec)
+    grade_gg = _grade_general_spec(spec)
 
     # 4c. PHYSICAL VERIFICATION (deterministic cross-check, I-SIM): connects the physics when
     #     the domain declares a topology with verifiable typed blocks (tanque_lc,
     #     oscilador_cristal). It is DERIVATION (not an oracle): confronts simulated observable vs
     #     target physical law. Detects a parameter hallucination (e.g. wrong crystal) that
     #     the deontic layer alone does not see.
-    verificacion = _verificacion_fisica(spec, m)
+    verification = _verification_physical(spec, m)
 
     out["gate"] = {
-        "es_canonico": GDC.es_canonico(m, did),
-        "invariante_ok": GDC.invariante_sin_camino_modelo_a_autoritativo(m, did)[0],
-        "sin_fuente_humana": _no_hay_fuente_verified_sin_humano(m),
-        "grado_topologico": grado_topo,
-        "faltantes_topologia": faltantes_topo,
-        "grado_real": grado_gg["grado"],
-        "escalon_real": grado_gg["escalon"],
-        "falta_para_subir": grado_gg["falta_para_subir"],
-        "verificacion_fisica": verificacion,
+        "es_canonico": GDC.is_canonical(m, did),
+        "invariante_ok": GDC.invariant_without_model_to_authority_path(m, did)[0],
+        "sin_fuente_humana": _no_verified_source_without_human(m),
+        "grado_topologico": grade_topo,
+        "faltantes_topologia": missing_topology,
+        "grado_real": grade_gg["grado"],
+        "escalon_real": grade_gg["escalon"],
+        "falta_para_subir": grade_gg["falta_para_subir"],
+        "verificacion_fisica": verification,
     }
     return out
 
 
-def _grado_topologia(spec):
+def _topology_grade(spec):
     """Topological grade of a candidate spec, depending on whether it brings a valid block graph.
 
-    - with a valid (unsigned) graph -> topologia_bloques.grado_desde_bloques(grafo, firmada=False)
+    - with a valid (unsigned) graph -> topologia_bloques.grade_from_blocks(grafo, firmada=False)
     - with no graph or an invalid graph -> AUSENTE (formula_suelta).
     """
-    grafo = spec.get("topologia_bloques") if isinstance(spec, dict) else None
-    if isinstance(grafo, dict) and grafo.get("bloques"):
+    graph = spec.get("topologia_bloques") if isinstance(spec, dict) else None
+    if isinstance(graph, dict) and graph.get("bloques"):
         import block_topology as TB
-        return TB.grado_desde_bloques(grafo, firmada=False)
-    return T.grado_entregable([T.AUSENTE])
+        return TB.grade_from_blocks(graph, signed=False)
+    return T.deliverable_grade([T.AUSENTE])
 
 
-def _grado_general_spec(spec):
+def _grade_general_spec(spec):
     """Complete REAL grade of a candidate spec via grado_general (without human signature).
 
     Closes the sub-report: before, the PDF only looked at `_grado_topologia` (which stays at
-    grade 1 by design, since there is no signature). Here we delegate to `grado_general.grado_general`
+    grade 1 by design, since there is no signature). Here we delegate to `general_grade.general_grade`
     to report the honest rung and EXACTLY what is missing to move up (signature -> conectado,
     mechanisms -> funcional, BOM+points -> realizable). WITHOUT a human signature the ceiling is 1
     (derivado_bajo_supuesto); this does NOT raise the grade, only makes it visible and honest.
@@ -175,23 +175,23 @@ def _grado_general_spec(spec):
     if not isinstance(spec, dict):
         return {"grado": "formula_suelta", "escalon": 0,
                 "falta_para_subir": ["spec no es dict"]}
-    grafo = spec.get("topologia_bloques")
+    graph = spec.get("topologia_bloques")
     mecanismos = spec.get("mecanismos")
-    puntos_operacion = spec.get("puntos_operacion")
+    operating_points = spec.get("puntos_operacion")
     bom = spec.get("bom")
     import general_grade as GG
     # without a signature: the graph stays ASUMIDA -> grade 1 (maximum without a human).
     # The extra data (mechanisms/bom) is passed anyway, but grado_general does NOT use it
     # to move above 1 without a signature; it stays documented and 'falta_para_subir' clarifies it.
-    return GG.grado_general(grafo, firma=None, modelos=mecanismos,
-                           puntos_operacion=puntos_operacion, bom=bom)
+    return GG.general_grade(graph, signature=None, models=mecanismos,
+                           operating_points=operating_points, bom=bom)
 
 
-def _verificacion_fisica(spec, m):
+def _verification_physical(spec, m):
     """Deterministic cross-check of the domain's physics, if the topology allows it.
 
     From the typed block graph, it discovers verification templates (tanque_lc,
-    oscilador_cristal, …) via `physical_verifier.plantillas_para_grafo` and runs the
+    oscilador_cristal, …) via `physical_verifier.templates_for_graph` and runs the
     simulated-vs-physical-law check. It is NOT an oracle nor a source: it is DERIVATION (calculator, never a root).
 
     Returns {nombre: {coherente, simulada, analitica, error_rel}} or {} if there is no closed
@@ -201,15 +201,15 @@ def _verificacion_fisica(spec, m):
         import physical_verifier as VF
     except Exception:
         return {}
-    grafo = spec.get("topologia_bloques") if isinstance(spec, dict) else None
-    if not isinstance(grafo, dict) or not grafo.get("bloques"):
+    graph = spec.get("topologia_bloques") if isinstance(spec, dict) else None
+    if not isinstance(graph, dict) or not graph.get("bloques"):
         return {}
-    plantillas = VF.plantillas_para_grafo(grafo)
+    plantillas = VF.templates_for_graph(graph)
     if not plantillas:
         return {}
     out = {}
     for p in plantillas:
-        v = VF.verificar(p)
+        v = VF.verify(p)
         out[p.get("nombre")] = {
             "coherente": v.get("coherente"),
             "simulada": v.get("simulada"),
@@ -220,12 +220,12 @@ def _verificacion_fisica(spec, m):
     return out
 
 
-def _no_hay_fuente_verified_sin_humano(m):
+def _no_verified_source_without_human(m):
     """Extended invariant (P0 Fable): no verified source without a human actor.
 
     Returns True if the invariant holds (correct), False if there is a verified source
     with a non-human source (violation). The human sources are ingeniero/usuario; 'tabla'
-    no longer mints on its own (registrar_fuente degrades it).
+    no longer mints on its own (register_source degrades it).
     """
     for k in m.keys("fuente:"):
         f = m.current(k)
@@ -237,7 +237,7 @@ def _no_hay_fuente_verified_sin_humano(m):
 def _sane_latex(s):
     """Replaces Unicode characters that the UTF-8 inputenc does not map to preamble glyphs.
 
-    The preamble (prototipo.PREAMBULO_TEX) handles accents/±/—/·/° via T1, but NOT the Unicode
+    The preamble (prototype.LATEX_PREAMBLE) handles accents/±/—/·/° via T1, but NOT the Unicode
     math signs (U+2212 −, U+2192 →, U+00D7 ×, U+221A √, etc.). We map them to safe
     ASCII before sending to LaTeX."""
     m = {
@@ -278,7 +278,7 @@ def _sane_latex(s):
     return s
 
 
-def generar_pdf(r, salida):
+def generate_pdf(r, output):
     """Renders a generic PDF of the `resolver` result (candidate + data + gate).
 
     Does NOT hardcode a domain: it shows what the LLM drafted (inputs, formulas), the
@@ -286,7 +286,7 @@ def generar_pdf(r, salida):
     from prototype.py. Returns the PDF path (or None if the render fails).
     """
     try:
-        from prototype import PREAMBULO_TEX, esc_latex
+        from prototype import LATEX_PREAMBLE, escape_latex
     except Exception:
         return None
 
@@ -294,53 +294,53 @@ def generar_pdf(r, salida):
     fs = r.get("fuentes", [])
     gate = r.get("gate", {})
 
-    cuerpo = []
+    body = []
 
     # 1. Specifications (candidate inputs)
-    cuerpo.append("\\section*{1. Especificaciones (candidata)}\n")
+    body.append("\\section*{1. Specifications (candidate)}\n")
     inputs_list = c.get("inputs", [])
     if inputs_list:
-        cuerpo.append("\\begin{itemize}\n")
+        body.append("\\begin{itemize}\n")
         for i in inputs_list:
             if isinstance(i, dict):
-                q = esc_latex(_sane_latex(str(i.get("question", i.get("name", "")))))
-                u = esc_latex(_sane_latex(str(i.get("unit", ""))))
-                cuerpo.append(f"  \\item {q} ({u})\n")
-        cuerpo.append("\\end{itemize}\n\n")
+                q = escape_latex(_sane_latex(str(i.get("question", i.get("name", "")))))
+                u = escape_latex(_sane_latex(str(i.get("unit", ""))))
+                body.append(f"  \\item {q} ({u})\n")
+        body.append("\\end{itemize}\n\n")
     else:
-        cuerpo.append("Sin especificaciones declaradas.\n\n")
+        body.append("No specifications declared.\n\n")
 
     # 2. Formulas (deducible, citations)
-    cuerpo.append("\\section*{2. Fórmulas deducibles}\n")
+    body.append("\\section*{2. Derivable formulas}\n")
     formulas_list = c.get("formulas", [])
     if formulas_list:
-        cuerpo.append("\\begin{itemize}\n")
+        body.append("\\begin{itemize}\n")
         for f in formulas_list:
-            cuerpo.append(f"  \\item {esc_latex(_sane_latex(str(f)))}\n")
-        cuerpo.append("\\end{itemize}\n\n")
+            body.append(f"  \\item {escape_latex(_sane_latex(str(f)))}\n")
+        body.append("\\end{itemize}\n\n")
     else:
-        cuerpo.append("Sin fórmulas deducibles.\n\n")
+        body.append("No derivable formulas.\n\n")
 
     # 2b. Block topology (if the LLM proposed it) + automatic visual SCHEMATIC
-    grafo = c.get("topologia_bloques")
-    esquema_pdf_path = None
-    if isinstance(grafo, dict) and grafo.get("bloques"):
-        cuerpo.append("\\section*{2b. Topología de bloques (propuesta por el modelo)}")
-        cuerpo.append("\\begin{itemize}\n")
-        for b in grafo.get("bloques", []):
+    graph = c.get("topologia_bloques")
+    schema_pdf_path = None
+    if isinstance(graph, dict) and graph.get("bloques"):
+        body.append("\\section*{2b. Block topology (proposed by the model)}")
+        body.append("\\begin{itemize}\n")
+        for b in graph.get("bloques", []):
             if isinstance(b, dict):
-                puertos = ", ".join(f"{p.get('id')}({p.get('dominio')})" for p in b.get("puertos", [])
+                ports = ", ".join(f"{p.get('id')}({p.get('dominio')})" for p in b.get("puertos", [])
                                      if isinstance(p, dict))
-                cuerpo.append(f"  \\item \\textbf{{{esc_latex(str(b.get('id')))}}} "
-                              f"[{esc_latex(_sane_latex(str(b.get('tipo',''))))}]: {esc_latex(_sane_latex(puertos))}\n")
-        cuerpo.append("\\end{itemize}\n")
-        cuerpo.append("Conexiones (nets):\\begin{itemize}\n")
-        for n in grafo.get("nets", []):
+                body.append(f"  \\item \\textbf{{{escape_latex(str(b.get('id')))}}} "
+                              f"[{escape_latex(_sane_latex(str(b.get('tipo',''))))}]: {escape_latex(_sane_latex(ports))}\n")
+        body.append("\\end{itemize}\n")
+        body.append("Connections (nets):\\begin{itemize}\n")
+        for n in graph.get("nets", []):
             if isinstance(n, dict):
                 conns = ", ".join(f"{x.get('bloque')}.{x.get('puerto')}" for x in n.get("conexiones", [])
                                    if isinstance(x, dict))
-                cuerpo.append(f"  \\item {esc_latex(str(n.get('id')))}: {esc_latex(_sane_latex(conns))}\n")
-        cuerpo.append("\\end{itemize}\n\n")
+                body.append(f"  \\item {escape_latex(str(n.get('id')))}: {escape_latex(_sane_latex(conns))}\n")
+        body.append("\\end{itemize}\n\n")
 
         # AUTOMATIC VISUAL SCHEMATIC + SHAPE CONTROL (Fable ruling):
         #   1. converts the graph to a netlist;
@@ -352,195 +352,195 @@ def generar_pdf(r, salida):
             import schematic_svg as ESV
             import topology_to_schematic as T2E
             import shape_verifier as VF
-            netlist = T2E.grafo_a_netlist(grafo)
+            netlist = T2E.graph_to_netlist(graph)
             if netlist and netlist.get("componentes"):
-                veredicto = VF.verificar_forma(netlist)
+                veredicto = VF.verify_form(netlist)
                 if veredicto["aprueba"]:
                     # base path of the tex (without extension) to name the schematic
-                    base = os.path.splitext(salida)[0]
+                    base = os.path.splitext(output)[0]
                     esq_svg = base + "_esquematico.svg"
                     esq_pdf = base + "_esquematico.pdf"
-                    svg = ESV.render_svg(netlist, esq_svg, "Esquemático del diseño")
+                    svg = ESV.render_svg(netlist, esq_svg, "Design schematic")
                     if svg:
-                        esq_pdf_out = ESV.svg_a_pdf(svg, esq_pdf)
+                        esq_pdf_out = ESV.svg_to_pdf(svg, esq_pdf)
                         if esq_pdf_out:
-                            esquema_pdf_path = esq_pdf_out
-                            cuerpo.append("\\section*{2c. Esquemático del circuito}\n")
-                            cuerpo.append("\\begin{center}\n")
-                            cuerpo.append(f"  \\includegraphics[width=0.95\\textwidth]"
+                            schema_pdf_path = esq_pdf_out
+                            body.append("\\section*{2c. Circuit schematic}\n")
+                            body.append("\\begin{center}\n")
+                            body.append(f"  \\includegraphics[width=0.95\\textwidth]"
                                           f"{{{os.path.basename(esq_pdf_out)}}}\n")
-                            cuerpo.append("\\end{center}\n")
-                            cuerpo.append("\\textit{Esquemático derivado de la topología de bloques "
-                                          "propuesta por el modelo. No es netlist SPICE real; es la "
-                                          "conectividad declarada.}\n\n")
+                            body.append("\\end{center}\n")
+                            body.append("\\textit{Schematic derived from the block topology "
+                                          "proposed by the model. This is not a real SPICE netlist; "
+                                          "it represents the declared connections.}\n\n")
                 else:
                     # HONEST DEGRADATION: the schematic did NOT pass shape control.
                     # It is not drawn (so as not to lie with fallback symbols); it is recorded.
-                    cuerpo.append("\\section*{2c. Esquemático del circuito}\n")
-                    cuerpo.append("\\textit{Esquemático OMITIDO: no pasó control de forma.}\n\\begin{itemize}\n")
+                    body.append("\\section*{2c. Circuit schematic}\n")
+                    body.append("\\textit{Schematic omitted: shape verification failed.}\n\\begin{itemize}\n")
                     for d in veredicto.get("defectos", [])[:6]:
-                        cuerpo.append(f"  \\item {esc_latex(_sane_latex(str(d)))}\n")
-                    cuerpo.append("\\end{itemize}\n\n")
+                        body.append(f"  \\item {escape_latex(_sane_latex(str(d)))}\n")
+                    body.append("\\end{itemize}\n\n")
                     # reflect in the gate that the schematic was omitted (it did not lie)
                     gate.setdefault("_esquematico_estado", "omitido_no_paso_forma")
         except Exception as e:
             # if the schematic cannot be drawn, do not break the PDF: it is omitted and continues as text
-            cuerpo.append("\\textit{(esquemático no disponible: " +
-                          esc_latex(_sane_latex(str(e))) + ")}\\n\\n")
+            body.append("\\textit{(schematic unavailable: " +
+                          escape_latex(_sane_latex(str(e))) + ")}\\n\\n")
 
     # 3. Contingent data searched by web (unverified evidence)
-    cuerpo.append("\\section*{3. Datos contingentes (evidencia web, no verificada)}\n")
+    body.append("\\section*{3. Contingent data (unverified web evidence)}\n")
     if fs:
-        cuerpo.append("\\begin{itemize}\n")
+        body.append("\\begin{itemize}\n")
         for f in fs:
-            inp = esc_latex(_sane_latex(str(f.get("input", ""))))
-            hechos = esc_latex(_sane_latex(str(f.get("hechos", {}))))
-            cuerpo.append(f"  \\item \\textbf{{{inp}}}: {hechos}\n")
+            inp = escape_latex(_sane_latex(str(f.get("input", ""))))
+            facts = escape_latex(_sane_latex(str(f.get("hechos", {}))))
+            body.append(f"  \\item \\textbf{{{inp}}}: {facts}\n")
             for u in f.get("urls", [])[:2]:
-                cuerpo.append(f"    \\textit{{{esc_latex(_sane_latex(u))}}}\n")
-        cuerpo.append("\\end{itemize}\n\n")
+                body.append(f"    \\textit{{{escape_latex(_sane_latex(u))}}}\n")
+        body.append("\\end{itemize}\n\n")
     else:
-        cuerpo.append("Sin datos contingentes recuperados.\n\n")
+        body.append("No contingent data retrieved.\n\n")
 
     # 4. Cited sources
-    cuerpo.append("\\section*{4. Fuentes citadas}\n")
-    fuentes_citadas = c.get("fuentes_citadas", [])
-    if fuentes_citadas:
-        cuerpo.append("\\begin{itemize}\n")
-        for s in fuentes_citadas:
-            cuerpo.append(f"  \\item {esc_latex(_sane_latex(str(s)))}\n")
-        cuerpo.append("\\end{itemize}\n\n")
+    body.append("\\section*{4. Cited sources}\n")
+    sources_citadas = c.get("fuentes_citadas", [])
+    if sources_citadas:
+        body.append("\\begin{itemize}\n")
+        for s in sources_citadas:
+            body.append(f"  \\item {escape_latex(_sane_latex(str(s)))}\n")
+        body.append("\\end{itemize}\n\n")
     else:
-        cuerpo.append("Sin fuentes citadas.\n\n")
+        body.append("No cited sources.\n\n")
 
     # 5. Honesty gate
-    cuerpo.append("\\section*{5. Gate de honestidad}\n")
-    cuerpo.append("\\begin{itemize}\n")
-    cuerpo.append(f"  \\item Canónico? {esc_latex(str(gate.get('es_canonico')))}\n")
-    cuerpo.append(f"  \\item Invariante sin camino modelo->autoritativo: "
-                  f"{esc_latex(str(gate.get('invariante_ok')))}\n")
-    cuerpo.append(f"  \\item Ninguna fuente verified sin humano: "
-                  f"{esc_latex(str(gate.get('sin_fuente_humana')))}\n")
-    cuerpo.append("\\end{itemize}\n")
+    body.append("\\section*{5. Honesty gate}\n")
+    body.append("\\begin{itemize}\n")
+    body.append(f"  \\item Canonical? {escape_latex(str(gate.get('es_canonico')))}\n")
+    body.append(f"  \\item Invariant: no model-to-authority path: "
+                  f"{escape_latex(str(gate.get('invariante_ok')))}\n")
+    body.append(f"  \\item No verified source without a human: "
+                  f"{escape_latex(str(gate.get('sin_fuente_humana')))}\n")
+    body.append("\\end{itemize}\n")
 
     # 5b. Topology state: the LLM candidate does NOT have a declared circuit
-    cuerpo.append("\\section*{5b. Estado de topología (¿fabricable?)}\n")
-    cuerpo.append("\\begin{itemize}\n")
+    body.append("\\section*{5b. Topology status (manufacturable?)}\n")
+    body.append("\\begin{itemize}\n")
     # complete REAL grade (closing the sub-report gap): if the gate brings `grado_real`
     # from general_grade we use it; otherwise we fall back to the old topological grade.
-    grado_real = gate.get("grado_real", gate.get("grado_topologico", "formula_suelta"))
-    cuerpo.append(f"  \\item Grado real: {esc_latex(str(grado_real))}\n")
+    grade_real = gate.get("grado_real", gate.get("grado_topologico", "formula_suelta"))
+    body.append(f"  \\item Actual grade: {escape_latex(str(grade_real))}\n")
     fal = gate.get("falta_para_subir") or gate.get("faltantes_topologia") or \
-        ["topología de conexiones no declarada (fórmulas sueltas)"]
+        ["connection topology not declared (standalone formulas)"]
     for f in fal:
-        cuerpo.append(f"  \\item Falta: {esc_latex(_sane_latex(str(f)))}\n")
-    cuerpo.append("  \\item Conclusión: el grado mostrado es el REAL y honesto. NO es "
-                  "'listo para fabricar' salvo que el grado sea 'fabricable' (grado 5, que "
-                  "exige evidencia física y NO lo produce el software). Para subir de grado "
-                  "hace falta lo listado en 'Falta'.\n")
-    cuerpo.append("\\end{itemize}\n")
+        body.append(f"  \\item Missing: {escape_latex(_sane_latex(str(f)))}\n")
+    body.append("  \\item Conclusion: the displayed grade reflects the actual evidence. It is not "
+                  "ready for manufacture unless the grade is 'fabricable' (grade 5), which "
+                  "requires physical evidence that software cannot produce. Advancing requires "
+                  "the items listed under 'Missing'.\n")
+    body.append("\\end{itemize}\n")
 
     # 5c. Physical verification (deterministic cross-check, if the domain triggers it)
-    verificacion = gate.get("verificacion_fisica")
-    if verificacion:
-        cuerpo.append("\\section*{5c. Verificación física (chequeo cruzado determinista)}\n")
-        cuerpo.append("\\begin{itemize}\n")
-        for nombre, v in verificacion.items():
-            coh = "COHERENTE" if v.get("coherente") else "INCOHERENTE (físicamente inviable)"
-            cuerpo.append(f"  \\item \\textbf{{{esc_latex(str(nombre))}}}: {coh} — "
-                          f"simulado {esc_latex(_sane_latex(str(v.get('simulada'))))} vs "
-                          f"analítico {esc_latex(_sane_latex(str(v.get('analitica'))))} "
-                          f"(error {esc_latex(_sane_latex(str(v.get('error_rel'))))}, "
-                          f"fuente {esc_latex(_sane_latex(str(v.get('fuente'))))})\n")
-        cuerpo.append("  \\item Nota: esta verificación es DERIVACIÓN (calculadora), no fuente ni "
-                      "oráculo. Confirma coherencia física de la estructura, no validez de datos "
-                      "contingentes ni 'fabricable'.\n")
-        cuerpo.append("\\end{itemize}\n")
+    verification = gate.get("verificacion_fisica")
+    if verification:
+        body.append("\\section*{5c. Physical verification (deterministic cross-check)}\n")
+        body.append("\\begin{itemize}\n")
+        for name, v in verification.items():
+            coh = "CONSISTENT" if v.get("coherente") else "INCONSISTENT (physically infeasible)"
+            body.append(f"  \\item \\textbf{{{escape_latex(str(name))}}}: {coh} — "
+                          f"simulated {escape_latex(_sane_latex(str(v.get('simulada'))))} vs "
+                          f"analytical {escape_latex(_sane_latex(str(v.get('analitica'))))} "
+                          f"(error {escape_latex(_sane_latex(str(v.get('error_rel'))))}, "
+                          f"source {escape_latex(_sane_latex(str(v.get('fuente'))))})\n")
+        body.append("  \\item Note: this verification is a calculation, not a source or oracle. "
+                      "It confirms physical consistency of the structure, not the validity "
+                      "of contingent data or manufacturability.\n")
+        body.append("\\end{itemize}\n")
 
     # 6. (optional) verified calculations, if the result brings them
     calculos = r.get("calculos")
     if calculos:
-        cuerpo.append("\\section*{6. Cálculos verificados}\n")
-        cuerpo.append("\\begin{itemize}\n")
+        body.append("\\section*{6. Verified calculations}\n")
+        body.append("\\begin{itemize}\n")
         for k, v in calculos.items():
-            cuerpo.append(f"  \\item {esc_latex(str(k))} = {esc_latex(_sane_latex(str(v)))}\n")
-        cuerpo.append("\\end{itemize}\n")
+            body.append(f"  \\item {escape_latex(str(k))} = {escape_latex(_sane_latex(str(v)))}\n")
+        body.append("\\end{itemize}\n")
 
     # 7. (optional) non-derivable boundary, if the result declares it
-    frontera = r.get("frontera_no_derivable")
-    if frontera:
-        cuerpo.append("\\section*{7. Frontera no-derivable (se declara, no se calcula)}\n")
-        cuerpo.append("\\begin{itemize}\n")
-        for f in frontera:
-            cuerpo.append(f"  \\item {esc_latex(_sane_latex(str(f)))}\n")
-        cuerpo.append("\\end{itemize}\n")
+    boundary = r.get("frontera_no_derivable")
+    if boundary:
+        body.append("\\section*{7. Non-derivable boundary (declared, not calculated)}\n")
+        body.append("\\begin{itemize}\n")
+        for f in boundary:
+            body.append(f"  \\item {escape_latex(_sane_latex(str(f)))}\n")
+        body.append("\\end{itemize}\n")
 
-    titulo = esc_latex(_sane_latex(r.get("pedido", "pedido sin dominio")))
-    latex = (PREAMBULO_TEX.replace("<<TITULO>>", titulo)
-             + "".join(cuerpo) + "\\end{document}\n")
+    titulo = escape_latex(_sane_latex(r.get("pedido", "request without a domain")))
+    latex = (LATEX_PREAMBLE.replace("<<TITULO>>", titulo)
+             + "".join(body) + "\\end{document}\n")
 
-    salida = os.path.abspath(salida)
-    os.makedirs(os.path.dirname(salida), exist_ok=True)
-    with open(salida, "w", encoding="utf-8") as f:
+    output = os.path.abspath(output)
+    os.makedirs(os.path.dirname(output), exist_ok=True)
+    with open(output, "w", encoding="utf-8") as f:
         f.write(latex)
 
     import subprocess
     for _ in range(2):
         subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error",
-                        salida], cwd=os.path.dirname(salida), check=False)
-    pdf = salida.replace(".tex", ".pdf")
+                        output], cwd=os.path.dirname(output), check=False)
+    pdf = output.replace(".tex", ".pdf")
     return pdf if os.path.exists(pdf) else None
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("pedido", nargs="+", help="el pedido del usuario")
-    ap.add_argument("--sin-web", action="store_true", help="no buscar en web (solo candidata del LLM)")
+    ap.add_argument("request", nargs="+", help="the user request")
+    ap.add_argument("--sin-web", dest="without_web", action="store_true", help="do not search the web (LLM candidate only)")
     args = ap.parse_args()
-    pedido = " ".join(args.pedido)
+    request = " ".join(args.request)
 
     # The LLM is MANDATORY: without it there are no formulas and no candidate to register.
     # (--sin-llm was removed: it was a dead path that produced empty formulas and crashed.)
-    r = resolver(pedido, usar_llm=True, buscar_web=not args.sin_web)
+    r = resolve(request, use_llm=True, search_web=not args.without_web)
 
     print("=" * 74)
-    print(f"PEDIDO: {pedido}")
+    print(f"REQUEST: {request}")
     print("=" * 74)
     print(f"\n[1] {r['estado']}")
     if r["estado"] == "dominio_existente":
-        print(f"    dominio canónico ya registrado: {r['dominio']}")
+        print(f"    canonical domain already registered: {r['dominio']}")
         return 0
 
-    print(f"\n[2] El LLM redactó la candidata (autor={r['candidata']['autor']}):")
-    print(f"    dominio_id={r['dominio_id']}  nombre='{r['candidata']['nombre']}'")
+    print(f"\n[2] The LLM drafted the candidate (author={r['candidata']['autor']}):")
+    print(f"    domain_id={r['dominio_id']}  name='{r['candidata']['nombre']}'")
 
-    print(f"\n[3] Datos contingentes buscados por web ({len(r['fuentes'])}):")
+    print(f"\n[3] Contingent data retrieved from the web ({len(r['fuentes'])}):")
     for f in r["fuentes"]:
         print(f"    - input '{f['input']}': {f['hechos']}")
         for u in f["urls"][:2]:
             print(f"        {u}")
 
-    print(f"\n[4] Gate: ¿canónico? {r['gate']['es_canonico']}  "
-          f"(invariante OK={r['gate']['invariante_ok']})")
-    print(f"    sin fuente verified sin humano = {r['gate']['sin_fuente_humana']}")
-    print(f"    grado REAL = {r['gate'].get('grado_real', 'n/d')} "
-          f"(escalón {r['gate'].get('escalon_real', 'n/d')})")
+    print(f"\n[4] Gate: canonical? {r['gate']['es_canonico']}  "
+          f"(invariant OK={r['gate']['invariante_ok']})")
+    print(f"    no verified source without a human = {r['gate']['sin_fuente_humana']}")
+    print(f"    actual grade = {r['gate'].get('grado_real', 'n/d')} "
+          f"(level {r['gate'].get('escalon_real', 'n/d')})")
     for f in r['gate'].get('falta_para_subir', []):
-        print(f"      falta para subir: {f}")
+        print(f"      requirements for the next level: {f}")
     print("\n" + "=" * 74)
-    print("El LLM (consumiendo HCMA) redactó el dominio, buscó lo contingente, y lo dejó")
-    print("como candidatura autor=modelo. El HCMA no lo promueve sin humano.")
+    print("The LLM used HCMA to draft the domain, search for contingent data, and leave it")
+    print("as a model-authored candidate. HCMA will not promote it without a human.")
 
     # 5. generate generic PDF with a name derived from the domain (does not overwrite previous ones)
-    nombre_seguro = _sanear_nombre_archivo(r.get("dominio_id") or "sin_dominio")
-    out_tex = os.path.join(SCRIPTS, "..", "resultados", f"{nombre_seguro}.tex")
-    pdf = generar_pdf(r, out_tex)
-    print(f"\n[5] PDF generado: {pdf if pdf else 'FALLO'}")
+    name_safe = _sanitize_filename(r.get("dominio_id") or "sin_dominio")
+    out_tex = os.path.join(SCRIPTS, "..", "resultados", f"{name_safe}.tex")
+    pdf = generate_pdf(r, out_tex)
+    print(f"\n[5] PDF generated: {pdf if pdf else 'FAILED'}")
     print("=" * 74)
     return 0
 
 
-def _sanear_nombre_archivo(s):
+def _sanitize_filename(s):
     """Converts a dominio_id into a safe file name (only [a-z0-9_-])."""
     import re
     s = s.lower().strip()

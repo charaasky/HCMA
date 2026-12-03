@@ -5,15 +5,15 @@
 import json, os, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from extraction import (extraer_ecuaciones_latex, extraer_ejemplo_resuelto,
-                        verificar_ejemplo, extraer_ecuaciones_pdf)
-from prototype import calc_barra_dominadas
+from extraction import (extract_ecuaciones_latex, extract_example_resolved,
+                        verify_example, extract_ecuaciones_pdf)
+from prototype import calc_pullup_bar
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def fn_beam(inputs):
-    qs = calc_barra_dominadas(inputs)
+    qs = calc_pullup_bar(inputs)
     return {q["name"]: q["value"] for q in qs}
 
 
@@ -23,7 +23,7 @@ print("=" * 60)
 
 # a) .tex real generado por mí (motor_diseno.tex, con ecuaciones inline)
 tex_real = os.path.join(HERE, "motor_diseno.tex")
-eqs = extraer_ecuaciones_latex(tex_real)
+eqs = extract_ecuaciones_latex(tex_real)
 print(f"\n[{tex_real}]  → {len(eqs)} ecuaciones extraídas")
 for e in eqs[:6]:
     print(f"   [{e['tipo']}]  ${e['latex']}$")
@@ -42,7 +42,7 @@ snippet = r"""
 with tempfile.NamedTemporaryFile("w", suffix=".tex", delete=False) as f:
     f.write(snippet)
     tmp_tex = f.name
-eqs2 = extraer_ecuaciones_latex(tmp_tex)
+eqs2 = extract_ecuaciones_latex(tmp_tex)
 print(f"\n[snippet display]  → {len(eqs2)} ecuaciones")
 for e in eqs2:
     print(f"   [{e['tipo']}]  ${e['latex']}$")
@@ -51,23 +51,23 @@ print("\n" + "=" * 60)
 print("CAMINO 2 — ejemplo resuelto → test dorado")
 print("=" * 60)
 
-ejemplo_texto = (
+example_text = (
     "Ejemplo resuelto: viga simplemente apoyada con masa_kg=180, luz_m=2, "
     "factor_dinamico=2.0, fy_mpa=235. Resultado: momento_maximo_kNm=1.765, "
     "seccion_requerida_cm3=11.38."
 )
-ej = extraer_ejemplo_resuelto(ejemplo_texto)
+ej = extract_example_resolved(example_text)
 print("\nExtraído del texto:")
 print(json.dumps(ej, ensure_ascii=False, indent=2))
 
-ok, detalle = verificar_ejemplo(fn_beam, ej)
+ok, detail = verify_example(fn_beam, ej)
 print(f"\nVerificación (fórmula determinista reproduce el ejemplo): {ok}")
-print(f"   {detalle}")
+print(f"   {detail}")
 
 # ejemplo con un número MAL a propósito (para ver que detecta el desacuerdo)
 ej_mal = {"inputs": {"masa_kg": 180, "luz_m": 2, "factor_dinamico": 2.0, "fy_mpa": 235},
           "resultado": {"momento_maximo_kNm": 0.88}}
-ok2, det2 = verificar_ejemplo(fn_beam, ej_mal)
+ok2, det2 = verify_example(fn_beam, ej_mal)
 print(f"\nControl negativo (resultado equivocado 0.88): {ok2}  →  {det2}")
 
 print("\n" + "=" * 60)
@@ -75,7 +75,7 @@ print("CAMINO 3 — PDF con OCR matemático (+ fallback)")
 print("=" * 60)
 
 pdf = os.path.join(HERE, "documento_ingenieria.pdf")
-r = extraer_ecuaciones_pdf(pdf, motor="auto")
+r = extract_ecuaciones_pdf(pdf, motor="auto")
 print(f"\nMotor usado: {r.get('motor')} | calidad: {r.get('calidad')}")
 if r.get("ecuaciones_candidatas"):
     print("Ecuaciones candidatas (capa de texto, baja calidad):")

@@ -9,7 +9,7 @@ socket, created by systemd (socket-activation). The monitor:
      match or is missing, it DIES (fail-closed).
   2. Loads the facade with the real modules (sqlite_memory -> monitor store, nonces_monitor ->
      monitor log, epoch -> epoch file).
-  3. Accepts connections from the inherited socket (systemd LISTEN_FDS) and serves `pedir(op)`.
+  3. Accepts connections from the inherited socket (systemd LISTEN_FDS) and serves `request(op)`.
 
 Any monitor exception = denial. If the monitor dies, the agent stops.
 """
@@ -27,7 +27,7 @@ if DEP not in sys.path and os.path.isdir(DEP):
 MONITOR_HOME = "/var/lib/hcma-monitor"
 STORE_PATH = os.path.join(MONITOR_HOME, "store", "memoria.db")
 NONCE_LOG = os.path.join(MONITOR_HOME, "nonces.log")
-EPOCA_FILE = os.path.join(MONITOR_HOME, "epoch")
+EPOCH_FILE = os.path.join(MONITOR_HOME, "epoca")
 
 # Fail-closed checkpoint (anchor signed by the human). At module level so it can be patched in
 # tests without touching /etc/hcma.
@@ -38,13 +38,13 @@ CKP_PUB = "/etc/hcma/checkpoint.pub"
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + ((" " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + ((" " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
-def _estado_logico():
+def _logical_state():
     """Reads the LOGICAL state of the store with mode=ro (the SAME .db + WAL path the monitor will
     use) and returns {n_facts, n_facts_log, head_facts_log, last_log_hash}.
 
@@ -75,13 +75,13 @@ def _estado_logico():
         conn.close()
 
 
-def _verificar_firma_checkpoint(ckp):
-    """Verifica la FIRMA Ed25519 del checkpoint contra la clave pública de confianza.
+def _verify_checkpoint_signature(ckp):
+    """Verifies the Ed25519 SIGNATURE of the checkpoint against the trusted public key.
 
-    `sign_checkpoint.py` firma `{"checkpoint": <dict>}` bajo el dominio 'manifiesto' con la
-    PRIVADA custodiada (fuera del repo/agente). Acá se valida con la PÚBLICA
-    (/etc/hcma/checkpoint.pub). Fail-closed: falta de archivo, hex inválido o falsificación
-    => False (el monitor muere). Antes (hallazgo #1) solo se comprobaba que el .sig EXISTIERA.
+    `sign_checkpoint.py` signs `{"checkpoint": <dict>}` under the 'manifiesto' domain with the
+    PRIVATE key kept by the human (outside the repo/agent). Here we validate with the PUBLIC key
+    (/etc/hcma/checkpoint.pub). Fail-closed: missing file, invalid hex or forgery => False (the
+    monitor dies). Before (hallazgo #1) it only checked that the .sig file EXISTED.
     """
     if not os.path.exists(CKP_PUB):
         return False
@@ -91,14 +91,14 @@ def _verificar_firma_checkpoint(ckp):
         pub_hex = open(CKP_PUB).read().strip()
         sig_hex = open(CKP_SIG).read().strip()
         pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
-        mensaje = FA.mensaje_accion("manifiesto", {"checkpoint": ckp})
-        pub.verify(bytes.fromhex(sig_hex), mensaje)
+        message = FA.action_message("manifiesto", {"checkpoint": ckp})
+        pub.verify(bytes.fromhex(sig_hex), message)
         return True
     except Exception:
         return False
 
 
-def verificar_checkpoint():
+def verify_checkpoint():
     """Verifies that the store is a VALID (append-only) EXTENSION of the signed checkpoint.
 
     Fail-closed against TAMPERING, but tolerates legitimate store GROWTH:
@@ -117,11 +117,11 @@ def verificar_checkpoint():
     if not os.path.exists(CKP_SIG):
         return {"ok": False, "detalle": "checkpoint sin firma (ancla incompleta)"}
     ckp = json.load(open(CKP_JSON))
-    # (hallazgo #1) verificar la FIRMA Ed25519, no solo que el archivo .sig exista.
-    if not _verificar_firma_checkpoint(ckp):
+    # (hallazgo #1) verify the Ed25519 SIGNATURE, not just that the .sig file exists.
+    if not _verify_checkpoint_signature(ckp):
         return {"ok": False, "detalle": "firma del checkpoint inválida (no verifica contra checkpoint.pub)"}
     try:
-        s = _estado_logico()
+        s = _logical_state()
     except Exception as e:
         return {"ok": False, "detalle": f"no se pudo leer el estado lógico del store: {e}"}
 
@@ -155,34 +155,34 @@ def verificar_checkpoint():
                                    f"head={s['head_facts_log'][:12] if s['head_facts_log'] else None}...)"}
 
 
-def construir_fachada():
+def build_facade():
     """Loads the facade with the real modules pointing at the monitor store."""
-    from sqlite_memory import HCMAMemoriaSQLite
-    from nonces_monitor import RegistroNonces
+    from sqlite_memory import HCMAMemorySQLite
+    from nonces_monitor import NonceRegistry
     import monitor_facade as MF
 
-    memoria = HCMAMemoriaSQLite(STORE_PATH)
+    memory = HCMAMemorySQLite(STORE_PATH)
     # nonce log: open fail-closed (if missing/corrupt, the monitor does not accept authorizations)
-    reg = RegistroNonces(path=NONCE_LOG, epoca_actual=_epoca())
-    reg.abrir(fail_closed=True)
-    return MF.MonitorFachada(memoria, registro_nonces=reg, epoca_actual=_epoca())
+    reg = NonceRegistry(path=NONCE_LOG, current_epoch=_epoch())
+    reg.open_registry(fail_closed=True)
+    return MF.MonitorFacade(memory, registration_nonces=reg, current_epoch=_epoch())
 
 
-def _epoca():
+def _epoch():
     import epoch as EP
-    return EP.epoca_actual()
+    return EP.current_epoch()
 
 
 SOCKET_PATH = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/monitor.sock")
 # GOVERNANCE socket (Fable ruling): separate from the agent socket. Only accepts the human
-# incident ops (GOBERNANZA_OPS allowlist in monitor_multiplex). The dashboard connects here.
+# incident ops (GOVERNANCE_OPS allowlist in monitor_multiplex). The dashboard connects here.
 GOVERNANZA_SOCK = os.environ.get("HCMA_GOVERNANZA_SOCK", "/run/hcma/gobernanza.sock")
 # UDS of the Firecracker virtio-vsock (optional): if set, the AGENT socket is this path
 # (Firecracker connects here when the guest uses vsock), instead of the runsc launcher socket.
 VSOCK_UDS = os.environ.get("HCMA_VSOCK_UDS", "")
 
 
-def _crear_socket_propio():
+def _create_socket_own():
     """Creates the monitor's Unix socket at runtime (NOT systemd socket-activation).
 
     Fable ruling (fail-closed): the monitor must create its own socket, so that the listener lives
@@ -213,14 +213,14 @@ def _crear_socket_propio():
     return s
 
 
-def _crear_socket_gobernanza():
+def _create_socket_governance():
     """Creates the GOVERNANCE Unix socket (human actions: review/patch/rehabilitate).
 
     Unlike the agent socket (0600), this one can be accessible by the hcma-audit group (0660) so
     the DASHBOARD can forward human actions. If the group does not exist or the monitor cannot
     chown (no CAP_CHOWN), it degrades to 0600 (fail-closed: only the monitor connects).
 
-    The op allowlist (GOBERNANZA_OPS) is applied by monitor_multiplex: even if a process connects,
+    The op allowlist (GOVERNANCE_OPS) is applied by monitor_multiplex: even if a process connects,
     it can only run human ops, never agent ops."""
     if os.path.exists(GOVERNANZA_SOCK):
         try:
@@ -256,7 +256,7 @@ def _crear_socket_gobernanza():
     return s
 
 
-def _crear_socket_vsock():
+def _create_socket_vsock():
     """Creates the virtio-vsock UDS (Firecracker connects here when the guest uses vsock).
 
     The monitor OWNS the listener (bind + listen). Firecracker runs as a NON-root user
@@ -285,7 +285,7 @@ def _crear_socket_vsock():
     return s
 
 
-def _crear_socket_agente():
+def _create_socket_agent():
     """Creates the AGENT sockets. Returns a LIST of (socket, path).
 
     - ALWAYS creates the regular socket (/run/hcma/monitor.sock): used by the runsc launcher
@@ -293,9 +293,9 @@ def _crear_socket_agente():
       for the out-of-band signal).
     - If HCMA_VSOCK_UDS is set, it ALSO creates the virtio-vsock UDS: Firecracker connects here
       when the guest uses vsock (CID 2). The monitor owns the listener in both (fail-closed)."""
-    sockets = [(_crear_socket_propio(), SOCKET_PATH)]
+    sockets = [(_create_socket_own(), SOCKET_PATH)]
     if VSOCK_UDS:
-        sockets.append((_crear_socket_vsock(), VSOCK_UDS))
+        sockets.append((_create_socket_vsock(), VSOCK_UDS))
     return sockets
 
 
@@ -317,7 +317,7 @@ def main():
         pass
 
     # 1. verify checkpoint
-    ckp = verificar_checkpoint()
+    ckp = verify_checkpoint()
     print("checkpoint:", ckp["detalle"])
     if ckp["ok"] is False and os.path.exists("/etc/hcma/checkpoint.json"):
         # there is a checkpoint but it did not verify => FAIL-CLOSED
@@ -326,7 +326,7 @@ def main():
 
     # 2. load facade
     try:
-        fachada = construir_fachada()
+        facade = build_facade()
     except Exception as e:
         print(f"MONITOR MUERE: no se pudo cargar el estado: {e}", file=sys.stderr)
         sys.exit(1)
@@ -334,13 +334,13 @@ def main():
 
     # 3. create sockets (agent(s) + governance), fail-closed: listeners die with the process
     try:
-        sockets = _crear_socket_agente()   # list of (socket, path)
-        g = _crear_socket_gobernanza()
+        sockets = _create_socket_agent()   # list of (socket, path)
+        g = _create_socket_governance()
     except Exception as e:
         print(f"MONITOR MUERE: no se pudo crear los sockets: {e}", file=sys.stderr)
         sys.exit(1)
-    rutas = ", ".join(p for _, p in sockets)
-    print(f"escuchando en {rutas} (agente) y {GOVERNANZA_SOCK} (gobernanza), fail-closed")
+    paths = ", ".join(p for _, p in sockets)
+    print(f"escuchando en {paths} (agente) y {GOVERNANZA_SOCK} (gobernanza), fail-closed")
     # MULTI-AGENT (Fable ruling fable_multiagente_fable.md): single-writer event loop.
     # Multiplexes N agent connections + the governance socket, executing ONE complete op at a time
     # on the SAME SQLite connection (never a second writer).
@@ -348,7 +348,7 @@ def main():
     # (#21) identificar el socket vsock por su ruta para que el monitor le dé identidad de canal.
     vsock_sock = next((s for s, path in sockets if path == VSOCK_UDS), None)
     try:
-        MP.servir(fachada, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock)
+        MP.servir(facade, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock)
     finally:
         # on exit, close and unlink the sockets (do not leave orphaned listeners)
         for sock, path in sockets + [(g, GOVERNANZA_SOCK)]:

@@ -18,7 +18,7 @@ basis of the auditable retraction of plasticity.
 
 Does NOT redefine the `facts` schema: reuses `meta`, `fuente`, `derived_from` and
 `verified/stale/authority`. A use's confidence is INHERITED from its dependencies (not from a
-`fuente` label): `verified` is decided by `m.write` via `_linaje_ok`.
+`fuente` label): `verified` is decided by `m.write` via `_lineage_ok`.
 
 Key conventions:
   - `skill:<id>`            → skill declaration (meta.tipo = "skill")
@@ -27,7 +27,7 @@ Key conventions:
 import json as _json
 
 _SKILL_PREFIX = "skill:"
-_USO_PREFIX = "skill_uso:"
+_USAGE_PREFIX = "skill_uso:"
 
 
 def _dec(s):
@@ -44,11 +44,11 @@ def _skill_id(key):
     return None
 
 
-def _uso_de(key):
+def _usage_de(key):
     """`skill_uso:area:17` -> 'area'; if it is not a usage key, returns None."""
-    if not key.startswith(_USO_PREFIX):
+    if not key.startswith(_USAGE_PREFIX):
         return None
-    rest = key[len(_USO_PREFIX):]
+    rest = key[len(_USAGE_PREFIX):]
     # split on the last ':' (the id could contain ':' in theory, but our ids don't)
     id_part, _, _seq = rest.rpartition(":")
     return id_part if id_part else None
@@ -102,9 +102,9 @@ def stats(m):
         d["verified"] = d["verified"] or bool(r["verified"])
         d["authority"] = d["authority"] or bool(r["authority"])
         d["stale"] = d["stale"] or bool(r["stale"])
-    usos = int(c.execute(
+    usages = int(c.execute(
         "SELECT COUNT(*) n FROM facts WHERE key LIKE 'uso:%' AND stale=0").fetchone()["n"])
-    usos += int(c.execute(
+    usages += int(c.execute(
         "SELECT COALESCE(SUM(CASE WHEN stale=0 THEN value ELSE 0 END),0) s "
         "FROM facts WHERE key LIKE 'skill_uso:%'").fetchone()["s"] or 0)
     return {"disponibles": True,
@@ -112,10 +112,10 @@ def stats(m):
             "vigentes": sum(1 for d in by_id.values() if d["authority"] and not d["stale"]),
             "stale": sum(1 for d in by_id.values() if d["stale"]),
             "unverified": sum(1 for d in by_id.values() if not d["verified"]),
-            "usos_totales": usos}
+            "usos_totales": usages}
 
 
-def _usos_por_id(m):
+def _uses_by_id(m):
     """View {skill_id: nº non-stale uses}, reading `uso:<id>:*` (canonical, each fact = 1 use)
     and `skill_uso:<id>:<seq>` (legacy, value=1, summed)."""
     c = m.conn
@@ -128,7 +128,7 @@ def _usos_por_id(m):
         out[sid] = out.get(sid, 0) + 1
     for r in c.execute("SELECT key, value FROM facts WHERE key LIKE ? AND stale=0",
                        ("skill_uso:%",)).fetchall():
-        sid = _uso_de(r["key"])
+        sid = _usage_de(r["key"])
         if sid is None:
             continue
         try:
@@ -138,7 +138,7 @@ def _usos_por_id(m):
     return out
 
 
-def costo_skill(m, skill_id):
+def skill_cost(m, skill_id):
     """Declared cost of the skill (meta.costo), 0 by default. O(1) = meta read.
 
     Reads `skill:<id>` (legacy) or `skill:<id>:spec` (canonical). Cost convention (fixed, declared in
@@ -228,18 +228,18 @@ def list_skills(m, limit=500):
         for dk in _dec(r["derived_from"]).keys():
             s["deps_raw"].add(dk)
 
-    usos = _usos_por_id(m)
+    usages = _uses_by_id(m)
     out = []
     for sid in sorted(by_id):
         s = by_id[sid]
-        s["usos"] = usos.get(sid, 0)
+        s["usos"] = usages.get(sid, 0)
         oraculos, skills = _deps_resueltas(m, s["deps_raw"], sid)
         s["dependencias"] = sorted(oraculos | skills)
         s["deps_raw"] = sorted(s["deps_raw"])
         out.append(s)
     # Borrado gobernado: una skill con tombstone vigente (`revocado:skill:<id>`) queda OCULTA del
     # listado, aunque su historial + denylist siguen versionados en la memoria (anti re-aparición).
-    out = [s for s in out if not m.esta_revocada("skill:" + s["id"])]
+    out = [s for s in out if not m.is_revoked("skill:" + s["id"])]
     return out[:limit]
 
 
@@ -264,10 +264,10 @@ def arbol_skills(m, limit=500):
     (without deps), leaves (without dependents), max depth and cycles (0 due to DAG)."""
     skills = list_skills(m, limit=limit)
     ids = {s["id"] for s in skills}
-    nodos = {}
-    aristas = []
+    nodes = {}
+    edges = []
 
-    def _estado(s):
+    def _status(s):
         if s.get("stale"):
             return "stale"
         if s.get("ok") or s.get("authority"):
@@ -277,21 +277,21 @@ def arbol_skills(m, limit=500):
         return "unverified"
 
     for s in skills:
-        nodos[s["id"]] = {"tipo": "skill", "id": s["id"], "estado": _estado(s),
+        nodes[s["id"]] = {"tipo": "skill", "id": s["id"], "estado": _status(s),
                            "usos": s["usos"], "fuente": s["fuente"],
                            "deps": len(s["dependencias"]), "ok": bool(s.get("ok"))}
         for dep in s["dependencias"]:
-            tipo, nid = _norm_dep(dep, ids)
-            nodos.setdefault(nid, {"tipo": tipo, "id": nid, "estado": "", "usos": 0,
+            kind, nid = _norm_dep(dep, ids)
+            nodes.setdefault(nid, {"tipo": kind, "id": nid, "estado": "", "usos": 0,
                                   "fuente": "", "deps": 0, "ok": False})
-            aristas.append({"de": s["id"], "a": nid})
+            edges.append({"de": s["id"], "a": nid})
 
-    dependientes = {}
-    for a in aristas:
-        dependientes.setdefault(a["a"], []).append(a["de"])
+    dependents = {}
+    for a in edges:
+        dependents.setdefault(a["a"], []).append(a["de"])
 
-    raices = sorted(n for n in nodos if not any(a["de"] == n for a in aristas))  # no deps
-    hojas = sorted(n for n in nodos if n not in dependientes)
+    roots = sorted(n for n in nodes if not any(a["de"] == n for a in edges))  # no deps
+    hojas = sorted(n for n in nodes if n not in dependents)
 
     # Longest-path over the DAG (depth = longest path to an oracle/root).
     # Memoize per node (not `visited`→0): in a DAG with shared deps, a node can be reached by
@@ -307,7 +307,7 @@ def arbol_skills(m, limit=500):
             ciclos += 1
             return 0
         visitando.add(n)
-        deps = [a["a"] for a in aristas if a["de"] == n]
+        deps = [a["a"] for a in edges if a["de"] == n]
         d = 0
         for dep in deps:
             d = max(d, 1 + _dfs(dep))
@@ -317,17 +317,17 @@ def arbol_skills(m, limit=500):
 
     prof_max = 0
     ciclos = 0
-    for n in nodos:
+    for n in nodes:
         prof_max = max(prof_max, _dfs(n))
 
     return {
-        "nodos": list(nodos.values()),
-        "aristas": aristas,
+        "nodos": list(nodes.values()),
+        "aristas": edges,
         "analisis": {
             "n_skills": len(skills),
-            "n_nodos": len(nodos),
-            "n_oraculos": sum(1 for n in nodos.values() if n["tipo"] == "oraculo"),
-            "raices": raices,
+            "n_nodos": len(nodes),
+            "n_oraculos": sum(1 for n in nodes.values() if n["tipo"] == "oraculo"),
+            "raices": roots,
             "hojas": hojas,
             "profundidad_maxima": prof_max,
             "ciclos": ciclos,
@@ -335,7 +335,7 @@ def arbol_skills(m, limit=500):
     }
 
 
-def resultados_test(m, skill_id=None, limit=100):
+def results_test(m, skill_id=None, limit=100):
     """Lists skill test results (`skill_test:*`), auditable.
 
     Returns a list with, per test, all the evidence: pass/fail, expected vs obtained values, failures,
@@ -366,7 +366,7 @@ def resultados_test(m, skill_id=None, limit=100):
     return out
 
 
-def registro(m, skill_id, valor, unit="", fuente="ingeniero", verified=False,
+def register_skill(m, skill_id, value, unit="", source="ingeniero", verified=False,
              meta=None, derived_from=None):
     """Declares (or updates) a skill as a fact in HCMA.
 
@@ -379,17 +379,17 @@ def registro(m, skill_id, valor, unit="", fuente="ingeniero", verified=False,
     Returns the written version (from `m.write`)."""
     meta = dict(meta or {})
     meta["tipo"] = "skill"
-    return m.write("skill:" + skill_id, valor, unit=unit, fuente=fuente,
+    return m.write("skill:" + skill_id, value, unit=unit, source=source,
                    verified=verified, meta=meta, derived_from=derived_from or {})
 
 
-def _next_uso_seq(m):
+def _next_usage_seq(m):
     """Monotonic, unique sequence number for a use (above the global MAX(version))."""
     row = m.conn.execute("SELECT COALESCE(MAX(version),0)+1 v FROM facts").fetchone()
     return int(row["v"])
 
 
-def verificar_skill(m, skill_id, calcular, test, fuente_test=None, tolerancia=0.01):
+def verify_skill(m, skill_id, calculate, test, test_source=None, tolerancia=0.01):
     """Verifies a skill by running a DETERMINISTIC TEST and records the result as an AUDITED fact in
     HCMA (to validate it later if the test fails or validates something that is not).
 
@@ -405,9 +405,9 @@ def verificar_skill(m, skill_id, calcular, test, fuente_test=None, tolerancia=0.
     canonical, the skill is NOT promoted, no matter what the test does.
     """
     import time
-    inputs, esperado = test
+    inputs, expected = test
     try:
-        got = calcular(inputs)
+        got = calculate(inputs)
         if isinstance(got, list):
             got = {q["name"]: q["value"] for q in got}
         if not isinstance(got, dict):
@@ -418,64 +418,64 @@ def verificar_skill(m, skill_id, calcular, test, fuente_test=None, tolerancia=0.
     else:
         error = None
 
-    fallos = []
+    failures = []
     ok = error is None
     if error is None:
-        for k, v in esperado.items():
+        for k, v in expected.items():
             if k not in got:
                 ok = False
-                fallos.append({"clave": k, "tipo": "ausente", "esperado": v})
+                failures.append({"clave": k, "tipo": "ausente", "esperado": v})
             elif isinstance(v, (int, float)) and isinstance(got[k], (int, float)):
                 if abs(got[k] - v) > tolerancia:
                     ok = False
-                    fallos.append({"clave": k, "tipo": "difiere", "esperado": v,
+                    failures.append({"clave": k, "tipo": "difiere", "esperado": v,
                                    "obtenido": got[k], "tolerancia": tolerancia})
             elif got[k] != v:
                 ok = False
-                fallos.append({"clave": k, "tipo": "difiere", "esperado": v,
+                failures.append({"clave": k, "tipo": "difiere", "esperado": v,
                                "obtenido": got[k]})
 
     # Validate that the test source is a CANONICAL fact (verified ∧ authority).
     # fuente_test is (key, version) or None. If None or not canonical, no promotion.
-    fuente_key, fuente_ver = (None, None)
-    fuente_canonica = False
-    if isinstance(fuente_test, (tuple, list)) and len(fuente_test) == 2:
-        fuente_key, fuente_ver = fuente_test
-        f = m.current(fuente_key)
-        fuente_canonica = (f is not None and f["verified"] and f["authority"]
-                           and not f["stale"] and f["version"] == fuente_ver)
+    source_key, source_ver = (None, None)
+    source_canonica = False
+    if isinstance(test_source, (tuple, list)) and len(test_source) == 2:
+        source_key, source_ver = test_source
+        f = m.current(source_key)
+        source_canonica = (f is not None and f["verified"] and f["authority"]
+                           and not f["stale"] and f["version"] == source_ver)
 
     key_skill = "skill:" + skill_id
     cur_skill = m.current(key_skill)
     if cur_skill is None:
-        m.write(key_skill, skill_id, fuente="test", verified=False,
+        m.write(key_skill, skill_id, source="test", verified=False,
                 meta={"tipo": "skill"})
 
     # audited record of the test result
-    seq = _next_uso_seq(m)
+    seq = _next_usage_seq(m)
     key_test = f"skill_test:{skill_id}:{seq}"
     meta_test = {
         "tipo": "skill_test",
         "skill_id": skill_id,
         "pass": bool(ok),
-        "esperado": esperado,
+        "esperado": expected,
         "obtenido": got,
-        "fallos": fallos,
+        "fallos": failures,
         "error": error,
         "tolerancia": tolerancia,
-        "fuente_key": fuente_key,
-        "fuente_ver": fuente_ver,
-        "fuente_canonica": fuente_canonica,
+        "fuente_key": source_key,
+        "fuente_ver": source_ver,
+        "fuente_canonica": source_canonica,
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     df = {"skill:" + skill_id: m.current(key_skill)["version"] if m.current(key_skill) else None}
     df = {k: v for k, v in df.items() if v is not None}
-    if fuente_canonica:
-        df[fuente_key] = fuente_ver
-    v_test = m.write(key_test, int(ok), unit="", fuente="test",
+    if source_canonica:
+        df[source_key] = source_ver
+    v_test = m.write(key_test, int(ok), unit="", source="test",
                      verified=False, meta=meta_test, derived_from=df)
 
-    # NO auto-promotion. Previously this wrote `fuente='test', verified=True`, which was the
+    # NO auto-promotion. Previously this wrote `source='test', verified=True`, which was the
     # postmortem bypass: it was born verified by a source label, not by being a canonical fact with
     # lineage. Promotion is done ONLY by `evaluar` (derives `ok` from canonical tests with source
     # `calculadora` + lineage). Therefore here the skill stays unverified until `evaluar`
@@ -484,8 +484,8 @@ def verificar_skill(m, skill_id, calcular, test, fuente_test=None, tolerancia=0.
     return ok, v_test
 
 
-def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
-    """Selective CI: after correcting `clave_padre`, re-runs the calculation of each `stale`
+def reverificar_descendientes(m, parent_key, calculate, tolerancia=0.01):
+    """Selective CI: after correcting `parent_key`, re-runs the calculation of each `stale`
     descendant and only re-certifies the one that STILL gives the correct result (per its implicit
     golden test = the last value it had before going stale, recomputed with the new parent).
 
@@ -494,7 +494,7 @@ def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
     unverified) from 'the change did not affect it' (re-certified with derived_from to the new parent
     version).
 
-    - `clave_padre` : the corrected fact (e.g. 'k_nucleo').
+    - `parent_key` : the corrected fact (e.g. 'k_nucleo').
     - `calcular`    : callable (clave_dominio, valor_padre) -> new descendant value.
 
     Returns {'re_certificados', 'cambiaron', 'no_cambiaron', 'quedan_invalidos'}.
@@ -505,11 +505,11 @@ def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
     the history to be able to invalidate transitively). Compaction of that history belongs to the
     HCMA core (deep_sleep), NOT the skills layer.
     """
-    padre = m.current(clave_padre)
-    if padre is None:
+    parent = m.current(parent_key)
+    if parent is None:
         return {"re_certificados": 0, "cambiaron": 0, "no_cambiaron": 0, "quedan_invalidos": 0}
-    padre_ver = padre["version"]
-    padre_val = padre["value"]
+    parent_ver = parent["version"]
+    parent_val = parent["value"]
 
     c = m.conn
     rows = c.execute(
@@ -523,29 +523,29 @@ def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
     quedan = 0
     for r in rows:
         df = _dec(r["derived_from"])
-        if clave_padre not in df:
+        if parent_key not in df:
             continue
         try:
-            valor_previo = _dec(r["value"])
+            value_previous = _dec(r["value"])
         except Exception:
-            valor_previo = r["value"]
-        nuevo_val = calcular(r["key"], padre_val)
-        if nuevo_val is None:
+            value_previous = r["value"]
+        new_val = calculate(r["key"], parent_val)
+        if new_val is None:
             quedan += 1
             continue
-        if isinstance(valor_previo, (int, float)) and isinstance(nuevo_val, (int, float)):
-            cambio = abs(valor_previo - nuevo_val) > tolerancia
+        if isinstance(value_previous, (int, float)) and isinstance(new_val, (int, float)):
+            change = abs(value_previous - new_val) > tolerancia
         else:
-            cambio = valor_previo != nuevo_val
+            change = value_previous != new_val
         # re-certify with derived_from updated to the parent's new version.
         # (The derived_from changes, so the HCMA no-op does NOT apply: a new version of the
         #  descendant is created and the previous one stays stale. That is the correct cost of
         #  auditability by lineage, not a bug. Compaction of that history is NOT the skills
         #  layer's domain: it is the HCMA core, which is not touched.)
-        m.write(r["key"], nuevo_val, unit=r["unit"], fuente="calculadora",
-                verified=True, derived_from={clave_padre: padre_ver})
+        m.write(r["key"], new_val, unit=r["unit"], source="calculadora",
+                verified=True, derived_from={parent_key: parent_ver})
         re_cert += 1
-        if cambio:
+        if change:
             cambiaron += 1
         else:
             no_cambiaron += 1
@@ -554,26 +554,26 @@ def reverificar_descendientes(m, clave_padre, calcular, tolerancia=0.01):
             "no_cambiaron": no_cambiaron, "quedan_invalidos": quedan}
 
 
-def registrar_uso(m, skill_id, skills_version, resultado_refs, exito=True):
+def record_usage(m, skill_id, skills_version, result_refs, success=True):
     """Records ONE use event (not a counter) with lineage, for real retraction.
 
     - `skill_id`       : id of the used skill.
     - `skills_version` : version of the `skill:<id>` fact that executed (connects use → skill).
-    - `resultado_refs` : iterable of (key, version) of the results that justify the use (all those
+    - `result_refs` : iterable of (key, version) of the results that justify the use (all those
       backing the success). If one is invalidated, this use becomes stale.
     - `exito`          : only recorded if True.
 
-    The use's `verified` is inherited from the dependencies (m.write → _linaje_ok), NOT declared. The
+    The use's `verified` is inherited from the dependencies (m.write → _lineage_ok), NOT declared. The
     key is unique per event (`skill_uso:<id>:<seq>`), so each use is retractable separately without
     overwriting the others. Returns the written version, or None if it is not a success."""
-    if not exito:
+    if not success:
         return None
     derived_from = {}
-    for rk, rv in (resultado_refs or []):
+    for rk, rv in (result_refs or []):
         derived_from[rk] = rv
     if skills_version is not None:
         derived_from["skill:" + skill_id] = skills_version
-    key = f"{_USO_PREFIX}{skill_id}:{_next_uso_seq(m)}"
-    return m.write(key, 1, unit="", fuente="orquestador",
+    key = f"{_USAGE_PREFIX}{skill_id}:{_next_usage_seq(m)}"
+    return m.write(key, 1, unit="", source="orquestador",
                    verified=True, derived_from=derived_from,
                    meta={"tipo": "skill_uso"})

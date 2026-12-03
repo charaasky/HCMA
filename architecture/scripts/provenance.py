@@ -5,7 +5,7 @@
 
 Corrected after Fable 5.2 revision (fable_bug_procedencia). The previous design had a fundamental
 defect: `_SELLO = object()` was "theater" — I (the agent) can import `_SELLO` or forge the
-`sellar_ratificacion_humana` factory with no proof of a human. Fable summarized it:
+`seal_human_ratification` factory with no proof of a human. Fable summarized it:
 
   - The `llm_runtime` channel is NOT closable by software I write: any spec I hardcode counts as
     "agent authorship", UNVERIFIED ceiling, and can only be DETECTED (AST test), not prevented.
@@ -20,7 +20,7 @@ Implemented solution (HMAC, stdlib, no new dependencies):
   - `canal='humano_simulado'` is always UNVERIFIED (a simulation does not truly ratify).
 
 Additionally the concrete bugs Fable confirmed are fixed:
-  BUG-B: `sellar_spec_llm` rejects specs without formulas (SinCandidata) BEFORE writing the event.
+  BUG-B: `sellar_spec_llm` rejects specs without formulas (NoCandidateError) BEFORE writing the event.
   BUG-C: the event is written AFTER validating (no orphan event).
   BUG-D: `hash_canonico` uses strict JSON (allow_nan=False, no silent default=str).
   BUG-E: human ratification signs (did, pedido, spec) — it cannot be re-registered under another id.
@@ -42,45 +42,45 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 
-class ProcedenciaInvalida(ValueError):
+class InvalidProvenanceError(ValueError):
     """A spec did not come through an authorized channel, or its trace/signature does not match."""
 
 
-class SinCandidata(ValueError):
+class NoCandidateError(ValueError):
     """The LLM did not draft formulas: there is no candidate to register."""
 
 
 CANALES = ("llm_runtime", "humano", "humano_simulado")
 
 
-def normalizar(obj):
+def normalize(obj):
     """Strict and stable JSON serialization. Rejects NaN/inf and non-JSON values (no stringify)."""
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, allow_nan=False)
 
 
 def hash_canonico(obj):
     """Stable hash of a normalized spec (strict JSON). Returns sha256 hex."""
-    return hashlib.sha256(normalizar(obj).encode("utf-8")).hexdigest()
+    return hashlib.sha256(normalize(obj).encode("utf-8")).hexdigest()
 
 
-class SpecSellada:
+class SealedSpec:
     """Spec that entered through a channel: carrier without its own authority (the sink re-verifies)."""
 
-    __slots__ = ("spec", "canal", "evento_id", "pedido", "did", "firma")
+    __slots__ = ("spec", "channel", "event_id", "request", "did", "signature")
 
-    def __init__(self, spec, canal, evento_id, pedido="", did="", firma=None):
-        if canal not in CANALES:
-            raise ProcedenciaInvalida(f"canal desconocido: {canal}")
-        self.spec = json.loads(normalizar(spec))  # deep copy + strict JSON validation
-        self.canal = canal
-        self.evento_id = evento_id
-        self.pedido = pedido
+    def __init__(self, spec, channel, event_id, request="", did="", signature=None):
+        if channel not in CANALES:
+            raise InvalidProvenanceError(f"canal desconocido: {channel}")
+        self.spec = json.loads(normalize(spec))  # deep copy + strict JSON validation
+        self.channel = channel
+        self.event_id = event_id
+        self.request = request
         self.did = did
-        self.firma = firma
+        self.signature = signature
 
 
 # ── human signature (HMAC, key outside the repo, not accessible to the agent) ──────────
-def _clave_humana():
+def _human_key():
     """Signing key of the human actor. NEVER in the repo: env or file outside the repo."""
     k = os.environ.get("HCMA_HUMANO_HMAC_KEY", "")
     if k:
@@ -88,40 +88,40 @@ def _clave_humana():
     p = os.path.expanduser("~/.config/hcma/humano.key")
     if os.path.exists(p):
         return open(p, "rb").read().strip()
-    raise ProcedenciaInvalida(
+    raise InvalidProvenanceError(
         "no hay clave humana de ratificación (setear HCMA_HUMANO_HMAC_KEY o ~/.config/hcma/humano.key)")
 
 
-def _mensaje_humano(did, pedido, spec):
-    return normalizar({"did": did, "pedido": pedido, "spec": spec}).encode("utf-8")
+def _message_human(did, request, spec):
+    return normalize({"did": did, "pedido": request, "spec": spec}).encode("utf-8")
 
 
-def _firmar_humano(did, pedido, spec):
+def _sign_human(did, request, spec):
     import hmac as _hmac
-    return _hmac.new(_clave_humana(), _mensaje_humano(did, pedido, spec), hashlib.sha256).hexdigest()
+    return _hmac.new(_human_key(), _message_human(did, request, spec), hashlib.sha256).hexdigest()
 
 
-def _verificar_firma_humana(did, pedido, spec, firma):
+def _verify_signature_human(did, request, spec, signature):
     import hmac as _hmac
-    esperada = _mensaje_humano(did, pedido, spec)
-    dada = bytes.fromhex(firma) if isinstance(firma, str) and len(firma) == 64 else b""
+    expected = _message_human(did, request, spec)
+    dada = bytes.fromhex(signature) if isinstance(signature, str) and len(signature) == 64 else b""
     ok = _hmac.compare_digest(
-        _hmac.new(_clave_humana(), esperada, hashlib.sha256).digest(),
+        _hmac.new(_human_key(), expected, hashlib.sha256).digest(),
         dada,
     )
     return ok
 
 
 # ── events in memory (ledger) ────────────────────────────────────────────
-def _escribir_evento(m, evento_id, canal, spec, fuente="usuario", verified=True):
-    contenido = {"canal": canal, "contenido_hash": hash_canonico(spec)}
-    return m.write(f"evento:{evento_id}", contenido, unit="", fuente=fuente,
+def _write_event(m, event_id, canal, spec, source="usuario", verified=True):
+    content = {"canal": canal, "contenido_hash": hash_canonico(spec)}
+    return m.write(f"evento:{event_id}", content, unit="", source=source,
                    verified=verified, meta={"tipo": "ingreso_espec", "canal": canal})
 
 
-def _evento(m, evento_id):
+def _event(m, event_id):
     """Reads the ledger event. Returns (canal, contenido_hash) or None."""
-    f = m.current(f"evento:{evento_id}")
+    f = m.current(f"evento:{event_id}")
     if f is None or not f["verified"]:
         return None
     v = f.get("value") if isinstance(f.get("value"), dict) else {}
@@ -129,91 +129,91 @@ def _evento(m, evento_id):
 
 
 # ── sealing factories (channel) ───────────────────────────────────────────────
-def sellar_spec_llm(m, pedido, spec):
+def sellar_spec_llm(m, request, spec):
     """Seals the spec produced by the LLM at runtime. UNVERIFIED ceiling.
 
-    BUG-B: rejects specs without formulas BEFORE writing the event (SinCandidata).
-    This channel's event is an AUDIT TRAIL (fuente='modelo', unverified): it grants no authority.
+    BUG-B: rejects specs without formulas BEFORE writing the event (NoCandidateError).
+    This channel's event is an AUDIT TRAIL (source='modelo', unverified): it grants no authority.
     Integrity is checked at the sink by hash.
     """
     formulas = spec.get("formulas", []) if isinstance(spec, dict) else []
     if not formulas:
-        raise SinCandidata("el LLM no redactó fórmulas: no hay candidata que sellar")
-    evento_id = "llm_" + hash_canonico({"pedido": pedido, "spec": spec})[:16]
-    _escribir_evento(m, evento_id, "llm_runtime", spec, fuente="modelo", verified=False)
-    return SpecSellada(spec, "llm_runtime", evento_id, pedido=pedido)
+        raise NoCandidateError("el LLM no redactó fórmulas: no hay candidata que sellar")
+    event_id = "llm_" + hash_canonico({"pedido": request, "spec": spec})[:16]
+    _write_event(m, event_id, "llm_runtime", spec, source="modelo", verified=False)
+    return SealedSpec(spec, "llm_runtime", event_id, request=request)
 
 
-def sellar_ratificacion_humana(m, pedido, did, spec, firma):
+def seal_human_ratification(m, request, did, spec, signature):
     """Seals a real HUMAN ratification. ONLY channel that can reach VERIFIED.
 
     Requires a valid HMAC signature over (did, pedido, spec) with the external key. If the
     signature is not valid, NOTHING is written (no authority is minted). The agent cannot fabricate
     the signature.
     """
-    if not _verificar_firma_humana(did, pedido, spec, firma):
-        raise ProcedenciaInvalida("firma humana inválida (no se puede ratificar sin el actor externo)")
-    evento_id = "humano_" + hash_canonico({"pedido": pedido, "did": did, "spec": spec})[:16]
+    if not _verify_signature_human(did, request, spec, signature):
+        raise InvalidProvenanceError("firma humana inválida (no se puede ratificar sin el actor externo)")
+    event_id = "humano_" + hash_canonico({"pedido": request, "did": did, "spec": spec})[:16]
     # the human ratification event does become verified: the signature backs it
-    _escribir_evento(m, evento_id, "humano", spec, fuente="usuario", verified=True)
-    return SpecSellada(spec, "humano", evento_id, pedido=pedido, did=did, firma=firma)
+    _write_event(m, event_id, "humano", spec, source="usuario", verified=True)
+    return SealedSpec(spec, "humano", event_id, request=request, did=did, signature=signature)
 
 
-def sellar_humano_simulado(m, pedido, spec):
+def sellar_human_simulado(m, request, spec):
     """Human simulation: ALWAYS unverified. Does not truly ratify."""
     formulas = spec.get("formulas", []) if isinstance(spec, dict) else []
     if not formulas:
-        raise SinCandidata("spec de simulación sin fórmulas")
-    evento_id = "sim_" + hash_canonico({"pedido": pedido, "spec": spec})[:16]
-    _escribir_evento(m, evento_id, "humano_simulado", spec, fuente="modelo", verified=False)
-    return SpecSellada(spec, "humano_simulado", evento_id, pedido=pedido)
+        raise NoCandidateError("spec de simulación sin fórmulas")
+    event_id = "sim_" + hash_canonico({"pedido": request, "spec": spec})[:16]
+    _write_event(m, event_id, "humano_simulado", spec, source="modelo", verified=False)
+    return SealedSpec(spec, "humano_simulado", event_id, request=request)
 
 
 # ── registration (sink) ───────────────────────────────────────────────────────────
-def registrar_spec_sellada(m, did, especificacion):
+def register_spec_sellada(m, did, especificacion):
     """Registers a sealed spec. Re-verifies EVERYTHING at the sink (does not trust the seal).
 
-    - channel 'humano'  -> canonical spec (skill_lib.registrar_spec with source ingeniero), after
+    - channel 'humano'  -> canonical spec (skill_lib.register_spec with source ingeniero), after
                            re-verifying the signature.
     - 'llm_runtime' / 'humano_simulado' -> only unverified candidate.
     """
-    if not isinstance(especificacion, SpecSellada):
-        raise ProcedenciaInvalida("la spec debe ser SpecSellada (vino sin canal sellado)")
+    if not isinstance(especificacion, SealedSpec):
+        raise InvalidProvenanceError("la spec debe ser SealedSpec (vino sin canal sellado)")
 
     # integrity by hash (detects accidental content mutation after sealing)
-    if especificacion.canal in ("llm_runtime", "humano_simulado"):
+    if especificacion.channel in ("llm_runtime", "humano_simulado"):
         # these channels are hash-checked against the current spec (do not trust verified ledger)
         pass
-    elif especificacion.canal == "humano":
+    elif especificacion.channel == "humano":
         # re-verify the signature (do not trust the object): covers the carrier forge
-        if not _verificar_firma_humana(did, especificacion.pedido, especificacion.spec,
-                                       especificacion.firma):
-            raise ProcedenciaInvalida("firma humana no re-verificable en el sink")
+        if not _verify_signature_human(did, especificacion.request, especificacion.spec,
+                                       especificacion.signature):
+            raise InvalidProvenanceError("firma humana no re-verificable en el sink")
         import skill_lib
-        return skill_lib.registrar_spec(m, did, especificacion.spec, fuente="ingeniero")
+        return skill_lib.register_spec(m, did, especificacion.spec, source="ingeniero")
 
     # llm_runtime / humano_simulado: NEVER promote to canonical. The real did is derived by
-    # inscribir_candidata from the spec name (the caller does NOT choose the authoritative id).
+    # register_candidate from the spec name (the caller does NOT choose the authoritative id).
     import generate_domain_candidate as GDC
     try:
-        did_real, version = GDC.inscribir_candidata(m, especificacion.spec)
+        did_real, version = GDC.register_candidate(m, especificacion.spec)
     except ValueError as e:
-        raise ProcedenciaInvalida(f"candidata rechazada por validación: {e}")
+        raise InvalidProvenanceError(f"candidata rechazada por validación: {e}")
     return version
 
 
 if __name__ == "__main__":
-    from sqlite_memory import HCMAMemoriaSQLite
-    m = HCMAMemoriaSQLite(":memory:")
+    from sqlite_memory import HCMAMemorySQLite
+    m = HCMAMemorySQLite(":memory:")
     # demo: a raw dict does NOT pass
-    crudo = {"nombre": "memoria usb", "autor": "modelo", "inputs": [], "formulas": []}
+    raw = {"nombre": "memoria usb", "autor": "modelo", "inputs": [], "formulas": []}
     try:
-        registrar_spec_sellada(m, "x", crudo)
+        register_spec_sellada(m, "x", raw)
         print("ERROR: un dict crudo pasó")
-    except ProcedenciaInvalida as e:
+    except InvalidProvenanceError as e:
         print("OK bloqueado dict crudo:", e)
-    # demo: no formulas => SinCandidata (BUG-B)
+    # demo: no formulas => NoCandidateError (BUG-B)
     try:
-        sellar_spec_llm(m, "pedido", crudo)
-    except SinCandidata as e:
+        sellar_spec_llm(m, "pedido", raw)
+    except NoCandidateError as e:
         print("OK sin fórmulas =>", e)

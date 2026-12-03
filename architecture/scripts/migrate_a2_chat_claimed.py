@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A2 migration (one-time): degrades facts that the old chat wrote as verified to claimed.
 
-Candidate: fuente='usuario' AND verified=1 AND authority=1 AND stale=0 AND meta.usuario non-empty.
+Candidate: source='usuario' AND verified=1 AND authority=1 AND stale=0 AND meta.usuario non-empty.
 
 Usage (with the monitor STOPPED, to respect the single-writer invariant):
     sudo systemctl stop hcma-monitor
@@ -20,18 +20,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
 def main():
     db = sys.argv[1] if len(sys.argv) > 1 else "/var/lib/hcma-monitor/store/memoria.db"
     if not os.path.exists(db):
-        print(f"ERROR: no existe {db}")
+        print(f"ERROR: {db} does not exist")
         sys.exit(1)
-    m = HCMAMemoriaSQLite(db, crear_esquema=False, read_only=False)
+    m = HCMAMemorySQLite(db, create_schema=False, read_only=False)
     try:
-        n = m.migrar_chat_verified_a_claimed()
-        print(f"Migración A2: {n} hecho(s) degradado(s) de verified a claimed.")
+        n = m.migrate_chat_verified_to_claimed()
+        print(f"A2 migration: {n} fact(s) downgraded from verified to claimed.")
     finally:
         m.close()
 

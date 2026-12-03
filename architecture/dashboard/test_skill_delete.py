@@ -18,7 +18,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
-from sqlite_memory import HCMAMemoriaSQLite  # noqa: E402
+from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import monitor_facade as MF  # noqa: E402
 import skills  # noqa: E402
 
@@ -31,8 +31,8 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemoriaSQLite(db, crear_esquema=True)
-    fachada = MF.MonitorFachada(m)
+    m = HCMAMemorySQLite(db, crear_esquema=True)
+    fachada = MF.MonitorFacade(m)
 
     ok = True
 
@@ -41,28 +41,28 @@ def main():
         ok &= cond
         print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
-    # skill candidata (autor=modelo, unverified), como la crea _op_crear_skill
+    # skill candidata (autor=modelo, unverified), como la crea _op_create_skill
     m.write("skill:hola_mundo_c", {"descripcion": "hola mundo en C", "inputs": [], "formulas": []},
-            unit="", fuente="modelo", verified=False, meta={"tipo": "skill"})
+            unit="", source="modelo", verified=False, meta={"tipo": "skill"})
 
     # 1) se lista antes del borrado
     ids = [s["id"] for s in skills.list_skills(m)]
     check("skill listada antes del borrado", "hola_mundo_c" in ids, f"ids={ids}")
 
     # 2) eliminar_hecho directo (mono-usuario)
-    r = fachada.pedir({"tipo": "eliminar_hecho", "key": "skill:hola_mundo_c",
+    r = fachada.request({"tipo": "eliminar_hecho", "key": "skill:hola_mundo_c",
                        "autor": "admin", "motivo": "skill trivial", "categoria": "error"})
     check("eliminar_hecho ejecuta directo", r.get("ok") and r.get("ejecutada") is True, f"r={r}")
 
     # 3) denylist vigente + oculta del listado
-    check("tombstone denylist vigente", m.esta_revocada("skill:hola_mundo_c") is True)
+    check("tombstone denylist vigente", m.is_revoked("skill:hola_mundo_c") is True)
     ids2 = [s["id"] for s in skills.list_skills(m)]
     check("skill OCULTA tras el borrado", "hola_mundo_c" not in ids2, f"ids2={ids2}")
 
     # 4) re-escritura se rechaza (anti re-aparición)
     try:
         m.write("skill:hola_mundo_c", {"descripcion": "hola mundo en C", "inputs": [], "formulas": []},
-                unit="", fuente="modelo", verified=False, meta={"tipo": "skill"})
+                unit="", source="modelo", verified=False, meta={"tipo": "skill"})
         check("re-escritura de skill borrada se rechaza", False)
     except ValueError as e:
         check("re-escritura de skill borrada se rechaza", "revocado" in str(e), f"e={e}")
