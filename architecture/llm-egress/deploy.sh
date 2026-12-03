@@ -41,8 +41,13 @@ fi
 
 step "[2/7] Code → $LIB"
 install -d -m 0755 -o root -g root "$LIB"
+<<<<<<< HEAD
 for f in llm_egress_daemon.py llm_egress_proto.py hcma_proxy.py; do
   install -m 0644 -o root -g root "$SCRIPTS/$f" "$LIB/$f"; echo "  copied $f"
+=======
+for f in llm_egress_daemon.py llm_egress_proto.py hcma_proxy.py ip_global_v4.py; do
+  install -m 0644 -o root -g root "$SCRIPTS/$f" "$LIB/$f"; echo "  copiado $f"
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 done
 install -m 0755 -o root -g root "$HERE/firewall_llm_egress.sh" "$LIB/firewall_llm_egress.sh"
 echo "  copied firewall_llm_egress.sh"
@@ -65,7 +70,11 @@ fi
 
 step "[4/7] Key custody (optional)"
 install -d -m 0700 -o hcma-llm-egress /etc/hcma/llm-keys
+<<<<<<< HEAD
 echo "  ok: /etc/hcma/llm-keys (0700, hcma-llm-egress only). To store a key: sh $HERE/hcma-key-custody.sh <host>"
+=======
+echo "  ok: /etc/hcma/llm-keys (0700, solo hcma-llm-egress). Para custodiar una key: sh $HERE/custodia.sh <host>"
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 step "[5/7] systemd unit"
 install -m 0644 "$HERE/hcma-llm-egress.service" /etc/systemd/system/hcma-llm-egress.service

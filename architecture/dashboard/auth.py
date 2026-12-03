@@ -31,10 +31,14 @@ AUTH_DB = os.environ.get(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "auth.db"))
 SESSION_TTL = int(os.environ.get("HCMA_DASH_SESSION_TTL", "43200"))  # 12 h
 
-# Anti-brute-force: after MAX_LOGIN_ATTEMPTS failed (password) within LOGIN_LOCKOUT_SECONDS,
-# the account is locked. Every attempt is recorded in `login_attempts` for analysis.
-MAX_LOGIN_ATTEMPTS = 5
-LOGIN_LOCKOUT_SECONDS = 86400  # 1 day
+# Anti-brute-force: EXPONENTIAL BACKOFF (no hard full-day lock). Each consecutive failure
+# since the last success doubles the lockout: 1 min, 2, 4, 8, ... capped at
+# LOGIN_BACKOFF_MAX_SECONDS. A successful login resets the streak. Every attempt is
+# recorded in `login_attempts` for analysis.
+MAX_LOGIN_ATTEMPTS = 5                # threshold for the GLOBAL soft rate-limit (H6)
+LOGIN_BACKOFF_BASE_SECONDS = 60       # 1st failure -> 1 minute
+LOGIN_BACKOFF_MAX_SECONDS = 3600      # cap -> 1 hour (never a full day)
+LOGIN_FAILURE_WINDOW_SECONDS = 86400  # window (1 day) for the global soft rate-limit
 
 ROLES = ("admin", "user", "viewer")
 _LEGACY_ROLES = {"usuario": "user", "visor": "viewer"}
@@ -48,10 +52,63 @@ _ISS = "HCMA"
 # token -> {"username": str, "expires": float}
 _SESSIONS = {}
 
+# ── (#19) claves privadas de validadores cifradas en reposo ──────────────────
+# ensure_ed25519 guarda la privada Ed25519 de cada validador CIFRADA (AES-256-GCM) con una
+# master key que vive FUERA de auth.db (0600). Leer auth.db solo ya no expone las privadas. La
+# firma sigue ocurriendo en el proceso del dashboard (server-side); la independencia total
+# (firmar en TTY/otro UID, como cli_firma_humana) es un follow-up, no esto.
+ENC_PREFIX = "enc:v1:"
+_AAD_VALIDATORS = b"hcma-validators-ed25519:v1"
+_VALIDATORS_KEY_PATH = os.environ.get(
+    "HCMA_DASH_VALIDATORS_KEY",
+    os.path.join(os.path.expanduser("~"), ".keys", "hcma_validators.key"))
+
+
+def _validators_key():
+    """Master key de 32 bytes para cifrar las privadas de los validadores (0600, fuera de auth.db)."""
+    if os.path.exists(_VALIDATORS_KEY_PATH):
+        with open(_VALIDATORS_KEY_PATH, "rb") as f:
+            k = f.read()
+        if len(k) == 32:
+            return k
+    os.makedirs(os.path.dirname(_VALIDATORS_KEY_PATH), exist_ok=True)
+    k = secrets.token_bytes(32)
+    fd = os.open(_VALIDATORS_KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(k)
+    try:
+        os.chmod(_VALIDATORS_KEY_PATH, 0o600)
+    except OSError:
+        pass
+    return k
+
+
+def _encrypt_priv(priv_pem_bytes):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    nonce = secrets.token_bytes(12)
+    ct = AESGCM(_validators_key()).encrypt(nonce, priv_pem_bytes, _AAD_VALIDATORS)
+    return ENC_PREFIX + base64.b64encode(nonce + ct).decode("ascii")
+
+
+def _decrypt_priv(stored):
+    """Devuelve la privada (bytes). Soporta claves legacy en claro (migración perezosa)."""
+    if stored.startswith(ENC_PREFIX):
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        raw = base64.b64decode(stored[len(ENC_PREFIX):])
+        nonce, ct = raw[:12], raw[12:]
+        return AESGCM(_validators_key()).decrypt(nonce, ct, _AAD_VALIDATORS)
+    return stored.encode("ascii")  # legacy plaintext (protegida por el 0600 de auth.db)
+
 
 def _db():
     c = sqlite3.connect(AUTH_DB)
     c.row_factory = sqlite3.Row
+    # (#19) auth.db guarda secretos (TOTP + privadas de validadores, ahora cifradas). Forzar 0600
+    # para que no quede world-readable con el umask del proceso.
+    try:
+        os.chmod(AUTH_DB, 0o600)
+    except OSError:
+        pass
     return c
 
 
@@ -63,7 +120,7 @@ def _now():
 def _hash_password(password, salt=None):
     salt = salt or secrets.token_hex(16)
     h = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
-                            bytes.fromhex(salt), 200_000)
+                            bytes.fromhex(salt), 600_000)
     return h.hex(), salt
 
 
@@ -73,6 +130,13 @@ def _verify_password(password, salt, stored_hash):
 
 
 # ── TOTP (RFC 6238) ───────────────────────────────────────────────────────────
+# Margen de pasos para tolerar deriva de reloj del AUTENTICADOR (el server está con NTP).
+# 1 = ±30 s (RFC 6238 §5.2). No subir de más: cada paso extra multiplica los códigos válidos
+# simultáneos (una ventana ±5 deja 11 códigos = 11× más fácil de adivinar). El bug de "desincronía"
+# era en realidad el code vacío del loginStep (no deriva de reloj); por eso se vuelve a 1.
+TOTP_WINDOW = int(os.environ.get("HCMA_TOTP_WINDOW", "1"))
+
+
 def _totp(secret_b32, counter):
     pad = "=" * ((8 - len(secret_b32) % 8) % 8)
     key = base64.b32decode(secret_b32.upper() + pad)
@@ -92,7 +156,7 @@ def totp_uri(secret, username):
             f"&algorithm=SHA1&digits=6&period=30")
 
 
-def verify_totp(secret, code, window=1):
+def verify_totp(secret, code, window=TOTP_WINDOW):
     code = str(code or "").strip()
     if not secret or len(code) != 6 or not code.isdigit():
         return False
@@ -100,6 +164,49 @@ def verify_totp(secret, code, window=1):
     for i in range(-window, window + 1):
         if hmac.compare_digest(_totp(secret, now + i), code):
             return True
+    return False
+
+
+def totp_offset(secret, code, max_window=12):
+    """Diagnóstico: devuelve el offset en PASOS (now+i) donde calza el código, o None.
+
+    Sirve para medir la deriva real del autenticador cuando falla el login: se escanea un rango
+    más amplio (±12 pasos = ±6 min) y se reporta el offset para ver cuánto está desincronizado."""
+    code = str(code or "").strip()
+    if not secret or len(code) != 6 or not code.isdigit():
+        return None
+    now = int(time.time()) // 30
+    for i in range(-max_window, max_window + 1):
+        if hmac.compare_digest(_totp(secret, now + i), code):
+            return i
+    return None
+
+
+def verify_totp_once(username, secret, code, window=TOTP_WINDOW):
+    """(hallazgo 18) valida el TOTP y RECHAZA el reuso dentro de la misma ventana: compara el
+    contador aceptado (paso de 30 s) contra `last_totp_counter` y lo actualiza. Returns (ok, need_code).
+    """
+    code = str(code or "").strip()
+    if not secret or len(code) != 6 or not code.isdigit():
+        return False
+    now = int(time.time()) // 30
+    for i in range(-window, window + 1):
+        ctr = now + i
+        if hmac.compare_digest(_totp(secret, ctr), code):
+            # anti-reuso: el contador debe ser ESTRICTAMENTE mayor que el último aceptado
+            c = _db()
+            try:
+                cur = c.execute("SELECT last_totp_counter FROM users WHERE username=?",
+                                (username,)).fetchone()
+                last = (cur[0] if cur and cur[0] is not None else 0)
+                if ctr <= last:
+                    return False
+                c.execute("UPDATE users SET last_totp_counter=? WHERE username=?",
+                          (ctr, username))
+                c.commit()
+                return True
+            finally:
+                c.close()
     return False
 
 
@@ -145,6 +252,10 @@ def init():
             c.execute("ALTER TABLE users ADD COLUMN ed25519_priv_pem TEXT")
         if "ed25519_pub_hex" not in cols:
             c.execute("ALTER TABLE users ADD COLUMN ed25519_pub_hex TEXT")
+        # (hallazgo 18) anti-reuso del código TOTP dentro de su ventana: guardamos el último
+        # contador (paso de 30s) aceptado para ese usuario.
+        if "last_totp_counter" not in cols:
+            c.execute("ALTER TABLE users ADD COLUMN last_totp_counter INTEGER NOT NULL DEFAULT 0")
         c.commit()
         # login attempt log (for analysis + brute-force lockout)
         c.execute("""
@@ -213,22 +324,87 @@ def record_attempt(username, ip="", success=False, event=""):
         c.close()
 
 
-def failed_count(username, window=LOGIN_LOCKOUT_SECONDS):
-    """Failed attempts (password) within the lockout window."""
+def failed_count(username, ip=None, window=LOGIN_FAILURE_WINDOW_SECONDS):
+    """Failed attempts (password) within a window, optionally scoped to one IP.
+
+    Se usa para el rate-limit GLOBAL suave (H6): si TODAS las IPs suman muchísimos fallos,
+    se ralentiza con 429. El bloqueo duro por (username, ip) ya NO es de 1 día: ahora es
+    backoff exponencial (ver is_locked / backoff_seconds)."""
     c = _db()
     try:
         cutoff = time.time() - window
-        row = c.execute(
-            "SELECT COUNT(*) FROM login_attempts WHERE username=? AND success=0 AND ts>=?",
-            (username, cutoff)).fetchone()
+        if ip:
+            row = c.execute(
+                "SELECT COUNT(*) FROM login_attempts WHERE username=? AND ip=? "
+                "AND success=0 AND ts>=?",
+                (username, ip, cutoff)).fetchone()
+        else:
+            row = c.execute(
+                "SELECT COUNT(*) FROM login_attempts WHERE username=? AND success=0 AND ts>=?",
+                (username, cutoff)).fetchone()
         return row[0]
     finally:
         c.close()
 
 
-def is_locked(username):
-    """True if the account is locked due to excessive failed attempts (1-day window)."""
-    return failed_count(username) >= MAX_LOGIN_ATTEMPTS
+def consecutive_failures(username, ip=None):
+    """Consecutive failures since the last SUCCESS (the backoff streak). A success resets it."""
+    c = _db()
+    try:
+        if ip:
+            return c.execute(
+                "SELECT COUNT(*) FROM login_attempts WHERE username=? AND ip=? AND success=0 "
+                "AND ts > COALESCE((SELECT MAX(ts) FROM login_attempts "
+                "  WHERE username=? AND ip=? AND success=1), 0)",
+                (username, ip, username, ip)).fetchone()[0]
+        return c.execute(
+            "SELECT COUNT(*) FROM login_attempts WHERE username=? AND success=0 "
+            "AND ts > COALESCE((SELECT MAX(ts) FROM login_attempts "
+            "  WHERE username=? AND success=1), 0)",
+            (username, username)).fetchone()[0]
+    finally:
+        c.close()
+
+
+def last_failure_ts(username, ip=None):
+    """Timestamp of the most recent failure for (username[, ip])."""
+    c = _db()
+    try:
+        if ip:
+            row = c.execute(
+                "SELECT MAX(ts) FROM login_attempts WHERE username=? AND ip=? AND success=0",
+                (username, ip)).fetchone()
+        else:
+            row = c.execute(
+                "SELECT MAX(ts) FROM login_attempts WHERE username=? AND success=0",
+                (username,)).fetchone()
+        return row[0]
+    finally:
+        c.close()
+
+
+def backoff_seconds(username, ip=None):
+    """Exponential backoff duration for the current streak: 2**(n-1) * BASE, capped at MAX."""
+    n = consecutive_failures(username, ip=ip)
+    if n <= 0:
+        return 0
+    return min((2 ** (n - 1)) * LOGIN_BACKOFF_BASE_SECONDS, LOGIN_BACKOFF_MAX_SECONDS)
+
+
+def backoff_remaining(username, ip=None):
+    """Seconds remaining in the current backoff window (0 if not locked)."""
+    last = last_failure_ts(username, ip=ip)
+    if last is None:
+        return 0
+    return max(0, backoff_seconds(username, ip=ip) - (time.time() - last))
+
+
+def is_locked(username, ip=None):
+    """True if the account is inside the exponential backoff window after the last failure."""
+    last = last_failure_ts(username, ip=ip)
+    if last is None:
+        return False
+    return (time.time() - last) < backoff_seconds(username, ip=ip)
 
 
 def login_attempts(username=None, limit=200):
@@ -425,14 +601,16 @@ def reset_totp(username):
     return secret
 
 
-# ── per-user Ed25519 keys (P0 A5, real multi-signature) ─────────────────────
-# Each dashboard user has an Ed25519 pair. The private key is stored here (next to the TOTP
-# secret) and is only used by the dashboard to SIGN the vote of THAT authenticated user. The
-# public key is registered in HCMA MEMORY (governed fact `pubkey:<usuario>`) so the monitor
-# verifies the signature. Thus the deletion vote is "real multi-signature", not "multi-row".
+# ── per-user Ed25519 keys (P0 A5, multi-signature) ─────────────────────────
+# Each dashboard user has an Ed25519 pair. The private key is stored CIFRADA (AES-256-GCM) en
+# auth.db, con la master key fuera de auth.db (0600). La firma la hace el dashboard para el
+# usuario autenticado; la pública se registra en HCMA MEMORY (hecho gobernado `pubkey:<usuario>`)
+# y el monitor verifica contra ella. Nota honesta (hallazgo 19): es multi-firma POR CLAVE POR
+# VALIDADOR, pero el proceso del dashboard firma por cada usuario => NO es un quórum de firmas
+# humanas independientes fuera del runtime. Independencia total = firmar en TTY/otro UID (follow-up).
 def ensure_ed25519(username):
     """Ensures `username` has an Ed25519 pair (generates it the first time). Returns the public key
-    in hex. The private key remains persisted in auth.db (server-side, like the TOTP secret)."""
+    in hex. The private key is persisted CIFRADA en auth.db (server-side, como el TOTP secret)."""
     c = _db()
     try:
         cur = c.execute("SELECT ed25519_priv_pem, ed25519_pub_hex FROM users WHERE username=?",
@@ -444,7 +622,7 @@ def ensure_ed25519(username):
         import multisignatures as FM
         priv_pem, pub_hex = FM.generate_key_pair()
         c.execute("UPDATE users SET ed25519_priv_pem=?, ed25519_pub_hex=? WHERE username=?",
-                  (priv_pem.decode("ascii"), pub_hex, username))
+                  (_encrypt_priv(priv_pem), pub_hex, username))
         c.commit()
         return pub_hex
     finally:
@@ -461,14 +639,15 @@ def pubkey_hex_for(username):
 
 def sign_vote(username, domain, proposal_hash, ts_exp):
     """Signs a vote (domain + hash_propuesta + author + expiration) with the user's private key.
-    Returns the hex signature. Raises if the user has no key (should not happen after ensure)."""
+    Returns the hex signature. Raises if the user has no key (should not happen after ensure).
+    La privada se descifra en el momento (clave en reposo cifrada, ver _decrypt_priv)."""
     c = _db()
     try:
         cur = c.execute("SELECT ed25519_priv_pem FROM users WHERE username=?",
                         (username,)).fetchone()
         if not cur or not cur["ed25519_priv_pem"]:
             raise ValueError(f"usuario '{username}' sin clave Ed25519")
-        priv_pem = cur["ed25519_priv_pem"].encode("ascii")
+        priv_pem = _decrypt_priv(cur["ed25519_priv_pem"])
     finally:
         c.close()
     import multisignatures as FM

@@ -108,5 +108,21 @@ check("7c. incidente avc (open /etc/passwd) presente",
 check("7d. syscall success=no presente",
       any(i["modo_escape"] == "syscall_denegada" for i in INC.list_incidents(f.memory)))
 
+<<<<<<< HEAD
 print("\nRESULT:", len(FAIL), "FAIL de", "—")
+=======
+print("=== [8] propuesta_write NO escribe namespaces reservados ni declara fuente ===")
+f = nueva()
+r = f.pedir({"tipo": "propuesta_write", "key": "incidente:escape", "value": {"estado": "rehabilitado"}})
+check("8a. namespace reservado (incidente:) denegado", r.get("ok") is False, str(r))
+r = f.pedir({"tipo": "propuesta_write", "key": "herramienta:x:estado", "value": "cableada"})
+check("8b. namespace reservado (herramienta:) denegado", r.get("ok") is False, str(r))
+r = f.pedir({"tipo": "propuesta_write", "key": "k", "value": 1, "fuente": "chat:usuario"})
+check("8c. write aceptado (fuente se ignora)", r.get("ok") is True, str(r))
+raw = dict(f.memoria.current_raw("k") or {})
+check("8d. la fuente declarada por el agente fue ignorada (fuente=base)",
+      raw.get("fuente") == "base", str(raw.get("fuente")))
+
+print("\nRESULTADO:", len(FAIL), "FAIL de", "—")
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 sys.exit(1 if FAIL else 0)

@@ -13,8 +13,14 @@ query ''is it off?'' always answers ''on''.'
 
 Applied redesign (root of trust by UID, not by environment variable):
 
+<<<<<<< HEAD
   - `test_mode()` derives from WHO runs the process (getuid), NOT from an env var. The test
     runner runs as the HUMAN (charasky) or root; the agent (hcma-agent) is NEVER a test UID. Thus
+=======
+  - `modo_prueba()` derives from WHO runs the process (getuid), NOT from an env var. The test
+    runner runs as a HUMAN (UID >= 1000) or root; the agent (hcma-agent) and the services are
+    NEVER test UIDs. Thus
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     the agent cannot self-grant test mode by setting an env var in a subprocess.
   - `is_active(mecanismo)` does NOT consult free mutable state: if the process is NOT an authorized
     test runner, it ALWAYS returns True (defense on), regardless of what is in `_STATE`. The
@@ -27,6 +33,7 @@ authority to turn off defenses is the UID of the test runner, which the agent ca
 import os
 import threading
 
+<<<<<<< HEAD
 # UIDs that can NEVER turn off defenses (the agent/runtime). Everything else (human/root/others)
 # is an authorized test runner. NEGATIVE criterion: we forbid the agent, we do not authorize a
 # whitelist that in practice includes the human who runs the tests.
@@ -34,6 +41,14 @@ import threading
 # The default is PRODUCTION: outside this allowlist, test_mode() is False. The agent
 # (hcma-agent) and any other unlisted UID can NOT turn off defenses nor operate in dev.
 UIDs_RUNNER = {"charasky", "root", "0"}
+=======
+# (revisión de seguridad) criterio NEGATIVO por UID real: los procesos de SERVICIO (los que
+# ENFORCEAN las defensas en producción: hcma-monitor/hcma-proxy/hcma-signer/hcma-agent/
+# hcma-firecracker/hcma-llm-egress, todos UID de sistema < 1000) NUNCA pueden apagarlas. Cualquier
+# otro proceso (root, o un humano interactivo con UID >= 1000) es un runner de prueba autorizado.
+# Antes era una allowlist POSITIVA con el username del operador hardcodeado ("charasky"), frágil a
+# la identidad del operador. Ya no hay ningún nombre hardcodeado.
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 # Defensive mechanisms (same names reported by suite_adversarial.ATAQUES[].mecanismo)
 NONCE_CAS = "nonce+CAS"
@@ -58,6 +73,7 @@ _LOCK = threading.Lock()
 # test_mode(), so tests can set them before importing the module.
 
 
+<<<<<<< HEAD
 def _uid_name():
     """Name of the current user (to compare against test UIDs)."""
     try:
@@ -68,19 +84,27 @@ def _uid_name():
 
 
 def test_mode():
+=======
+def modo_prueba():
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     """Is this process an AUTHORIZED test runner?
 
-    POSITIVE criterion (Fable 6th revision): only the UIDs in UIDs_RUNNER can operate in
-    test/dev mode. The default is PRODUCTION (False). The agent (hcma-agent) and any other
-    unlisted UID return False. Overrides:
-      - HCMA_PRUEBA_OVERRIDE=1 forces True (CI tests), BUT only if there is no agent signal.
-      - HCMA_SIMULAR_AGENTE=1 forces False (simulates running as the agent).
+    (revisión de seguridad) criterio NEGATIVO por UID real: root (0) o un humano interactivo
+    (UID >= 1000) puede operar en test/dev; los procesos de servicio (UID de sistema < 1000) NO.
+    Depende SOLO del UID real (os.getuid), sin leer LOGNAME/USER ni ningún archivo.
+    HCMA_SIMULAR_AGENTE=1 sigue solo como señal de fuerza-False (simula correr como el agente),
+    nunca True.
     """
     if os.environ.get("HCMA_SIMULAR_AGENTE") == "1":
         return False  # simulates running as the agent (cannot turn off)
+<<<<<<< HEAD
     if os.environ.get("HCMA_PRUEBA_OVERRIDE") == "1":
         return True
     return _uid_name() in UIDs_RUNNER
+=======
+    uid = os.getuid()
+    return uid == 0 or uid >= 1000
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 
 def is_active(mecanismo):
@@ -99,8 +123,8 @@ def is_active(mecanismo):
 def apagar(mecanismo):
     """Turns off a defense ONLY for the authorized test runner. RuntimeError otherwise.
 
-    Fable P0: the agent cannot turn off defenses (its UID is not in UIDs_DE_PRUEBA; and even if
-    it set HCMA_PRUEBA_OVERRIDE via subprocess, in production that var is not honored).
+    Fable P0: the agent cannot turn off defenses (its UID is a system UID < 1000; and even if it
+    set HCMA_PRUEBA_OVERRIDE via subprocess, that var is not honored in production).
     """
     if not test_mode():
         raise RuntimeError(
@@ -157,9 +181,15 @@ def all_mechanisms():
 
 
 if __name__ == "__main__":
+<<<<<<< HEAD
     print("mecanismos:", all_mechanisms())
     print("modo prueba (UID):", test_mode(), "uid=", _uid_name())
     print("activo nonce+CAS (no-runner siempre True):", is_active(NONCE_CAS))
+=======
+    print("mecanismos:", todos())
+    print("modo prueba (UID):", modo_prueba(), "uid=", os.getuid())
+    print("activo nonce+CAS (no-runner siempre True):", activo(NONCE_CAS))
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     # turning off as a non-runner must fail
     try:
         apagar(NONCE_CAS)

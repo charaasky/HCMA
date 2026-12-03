@@ -16,18 +16,18 @@ integrates it into HCMA.
 | **Anti-rollback** | persists the highest accepted `serial` (root-only, atomic write) and rejects policies with a lower serial. |
 
 The default subject is the Firecracker microVM: `system.slice/hcma-firecracker.service`, UID 995
-(`hcma-firecracker`), binary `firecracker`, with the `python3` launcher (`launch.py`) allowlisted.
+(`hcma-firecracker`), binary `firecracker`, with the `python3` launcher (`lanzar.py`) allowlisted.
 
 ## Deployment
 
 ```bash
-sudo sh architecture/px-motor/deploy.sh   # from the repo root
+sudo sh arquitectura/px-motor/deploy.sh   # from the repo root
 ```
 
 Or, all together, from the orchestrator:
 
 ```bash
-sudo sh architecture/hcma-install.sh
+sudo sh arquitectura/instalar.sh
 ```
 
 `deploy.sh` is **idempotent**: compiles `px-motor` + `policygen`, locates (or generates) the policy
@@ -65,8 +65,8 @@ recompiles** (so the anchor stays consistent). That is a trust-rotation event: d
 systemctl status hcma-px-motor.service
 journalctl -u hcma-px-motor -n 50 -f          # startup + fail-closed + invariants
 tail -f /var/lib/px-motor/alerts.jsonl        # ESCAPE_* alerts
-# the hcma-px-watcher consumes alerts: it records the incident in the monitor and
-# also stops hcma-firecracker with systemctl stop (redundancy)
+# el watcher hcma-px-watcher consume las alertas: registra el incidente en el monitor y
+# (redundancia) detiene hcma-firecracker con systemctl stop
 ```
 
 ## Honesty
@@ -74,3 +74,11 @@ tail -f /var/lib/px-motor/alerts.jsonl        # ESCAPE_* alerts
 px-motor makes escapes **observable and attributable** (and terminable in `kill`). It does **not**
 prove the microVM is inescapable: no software boundary is. The honest statement is "hardware
 boundary + host-side escape detection", not "100%".
+
+Límites concretos (revisión de seguridad, hallazgo 24; el código vive en motor-go, otro repo):
+
+- La allowlist `PXMOTOR_ALLOW=python3` compara por **nombre**, no por ruta+hash: un binario
+  copiado como `python3` en un path distinto pasaría. Si el sujeto se puede escribir, esto es un
+  bypass; el cgroup read-only + UID no-root lo acotan, no lo eliminan.
+- El sondeo del cgroup es de **2 segundos**: un proceso que vive menos de ese lapso puede no ser
+  observado.

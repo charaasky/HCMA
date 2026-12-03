@@ -8,8 +8,13 @@ socket, created by systemd (socket-activation). The monitor:
   1. On STARTUP verifies the checkpoint (signed head) against the on-disk state. If it does not
      match or is missing, it DIES (fail-closed).
   2. Loads the facade with the real modules (sqlite_memory -> monitor store, nonces_monitor ->
+<<<<<<< HEAD
      monitor log, epoca -> epoch file).
   3. Accepts connections from the inherited socket (systemd LISTEN_FDS) and serves `request(op)`.
+=======
+     monitor log, epoch -> epoch file).
+  3. Accepts connections from the inherited socket (systemd LISTEN_FDS) and serves `pedir(op)`.
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 Any monitor exception = denial. If the monitor dies, the agent stops.
 """
@@ -27,7 +32,11 @@ if DEP not in sys.path and os.path.isdir(DEP):
 MONITOR_HOME = "/var/lib/hcma-monitor"
 STORE_PATH = os.path.join(MONITOR_HOME, "store", "memoria.db")
 NONCE_LOG = os.path.join(MONITOR_HOME, "nonces.log")
+<<<<<<< HEAD
 EPOCH_FILE = os.path.join(MONITOR_HOME, "epoca")
+=======
+EPOCA_FILE = os.path.join(MONITOR_HOME, "epoch")
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 # Fail-closed checkpoint (anchor signed by the human). At module level so it can be patched in
 # tests without touching /etc/hcma.
@@ -303,7 +312,7 @@ def main():
     except Exception as e:
         print(f"MONITOR MUERE: no se pudo cargar el estado: {e}", file=sys.stderr)
         sys.exit(1)
-    print("fachada cargada (store + nonces + epoca)")
+    print("fachada cargada (store + nonces + epoch)")
 
     # 3. create sockets (agent(s) + governance), fail-closed: listeners die with the process
     try:
@@ -318,8 +327,14 @@ def main():
     # Multiplexes N agent connections + the governance socket, executing ONE complete op at a time
     # on the SAME SQLite connection (never a second writer).
     import monitor_multiplex as MP
+    # (#21) identificar el socket vsock por su ruta para que el monitor le dé identidad de canal.
+    vsock_sock = next((s for s, path in sockets if path == VSOCK_UDS), None)
     try:
+<<<<<<< HEAD
         MP.servir(facade, [s for s, _ in sockets], gov_sock=g)
+=======
+        MP.servir(fachada, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     finally:
         # on exit, close and unlink the sockets (do not leave orphaned listeners)
         for sock, path in sockets + [(g, GOVERNANZA_SOCK)]:

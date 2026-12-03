@@ -32,8 +32,14 @@ perro de Juan" stay in the residue and do not cut).
 
 Stdlib only. Does not import prototype.py (so as not to drag in skills/pint).
 """
-import re
+import os
+import sys
 import unicodedata
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from sqlite_memory import stem_token as _stem_token, word_tokens as _word_tokens  # noqa: E402  (función única gate/FTS + tokenización unicode)
 
 # Stopwords ES+EN: articles/prepositions, interrogatives, possessives and ser/estar/tener/haber.
 # Without accents (compared after _strip_accents).
@@ -46,26 +52,33 @@ ser estar tener haber era fue fueron son esta estaba estan estas estaban tiene t
 """.split())
 
 
+<<<<<<< HEAD
 def _strip_accents(s):
+=======
+def _quitar_acentos(s):
+    """NFKD + quitar SOLO las marcas combinantes LATINAS (U+0300–U+036F). Preserva los scripts
+    no-latinos: sus marcas (nukta/virama devanagari, harakat árabe, etc.) son fonéticamente
+    relevantes y no deben destruirse."""
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     s = unicodedata.normalize("NFKD", str(s))
-    return "".join(c for c in s if not unicodedata.combining(c))
+    return "".join(c for c in s if not (0x0300 <= ord(c) <= 0x036F))
 
 
 def _stem(tok):
-    """Light stem (ES/EN gender/plural): 'perras'/'perros'/'perra'/'perro' -> 'perr'.
-
-    It only prunes if a stem of at least 3 characters remains, so as not to destroy short tokens."""
-    if len(tok) > 3 and tok.endswith("s"):
-        tok = tok[:-1]
-    if len(tok) > 3 and tok.endswith(("a", "o")):
-        tok = tok[:-1]
-    return tok
+    """Light stem (ES/EN gender/plural). Delegates to sqlite_memory.stem_token: the gate and the
+    FTS candidate generation MUST share one function (candidates ⊇ gate)."""
+    return _stem_token(tok)
 
 
 def _norm_tokens(text):
     """Normalized content tokens (lowercase, no accents, stemmed, no stopwords)."""
+<<<<<<< HEAD
     t = _strip_accents(text).lower()
     return [_stem(x) for x in re.findall(r"[a-z0-9]+", t) if x not in _STOP]
+=======
+    t = _quitar_acentos(text).lower()
+    return [_stem(x) for x in _word_tokens(t) if x not in _STOP]
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 
 def _plain(v):
@@ -86,7 +99,34 @@ def _flatten(v):
         yield "" if v is None else str(v)
 
 
+<<<<<<< HEAD
 def _evaluate(cands, Q):
+=======
+def _sin_prefijo(key):
+    """`u:<dueño>:perra:color` -> `perra:color` (misma regla que sqlite_memory.sin_prefijo)."""
+    if isinstance(key, str) and key.startswith("u:"):
+        partes = key.split(":", 2)
+        if len(partes) == 3:
+            return partes[2]
+    return key
+
+
+def _buscar(memoria, metodo, q, top_k, usuario):
+    """Llama memoria.buscar / buscar_claimed con ALCANCE. Si hay usuario y el backend no acepta
+    `usuario` (p.ej. el prototipo en RAM), devuelve [] (fail-closed: sin alcance no se busca)."""
+    fn = getattr(memoria, metodo, None)
+    if fn is None:
+        return []
+    if usuario is None:
+        return fn(q, top_k=top_k) or []
+    try:
+        return fn(q, top_k=top_k, usuario=usuario) or []
+    except TypeError:
+        return []
+
+
+def _evaluar(cands, Q):
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     """Applies the recall rule to a list of candidates. Returns (hits, relevant).
 
     The KEY qualifies; the VALUE does not (it only reduces residue and adds context in short
@@ -96,7 +136,8 @@ def _evaluate(cands, Q):
     relevant = []
     for c in cands:
         key = c.get("key") or ""
-        K = set(_norm_tokens(key))
+        # el prefijo de dueño (u:<dueño>:) no es contenido: no debe bajar la cobertura de la key
+        K = set(_norm_tokens(_sin_prefijo(key)))
         V = set(_norm_tokens(_plain(c.get("value"))))
         if not K:
             continue
@@ -127,7 +168,11 @@ def _desempate(items):
     return items[0]
 
 
+<<<<<<< HEAD
 def resolve(query, memory, top_k=5):
+=======
+def resolver(query, memoria, top_k=5, usuario=None):
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     """Returns a Decision {tipo, hechos, evidencia, tier} for `query` against memory.
 
     `tier` ∈ {"verified", "claimed", None}: verified answers deterministically/canonical context;
@@ -139,7 +184,11 @@ def resolve(query, memory, top_k=5):
         return {"tipo": "NO_HIT", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}
     try:
+<<<<<<< HEAD
         cands = memory.search(q, top_k=top_k) or []
+=======
+        cands = _buscar(memoria, "buscar", q, top_k, usuario)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     except Exception:
         cands = []
 
@@ -157,7 +206,11 @@ def resolve(query, memory, top_k=5):
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
     #    'perra:color').
     try:
+<<<<<<< HEAD
         cands_c = memory.search_claimed(q, top_k=top_k) or []
+=======
+        cands_c = _buscar(memoria, "buscar_claimed", q, top_k, usuario)
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     except Exception:
         cands_c = []
     hits_c, relevant_c = _evaluate(cands_c, Q)
@@ -190,16 +243,42 @@ def render_recall(decision):
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
+<<<<<<< HEAD
         parts.append(f"{f['key']} = {val}" + (f" {unit}" if unit else ""))
     base = "According to your memory (hippocampus, verified): " + "; ".join(parts)
     sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
     if sources:
         base += " [source: " + ", ".join(sources) + "]"
+=======
+        partes.append(f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else ""))
+    base = "Según tu memoria (hipocampo, verificado): " + "; ".join(partes)
+    fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    if fuentes:
+        base += " [fuente: " + ", ".join(fuentes) + "]"
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     return base
 
 
-def render_claimed(decision):
+def autor_de(fact):
+    """Autor de un claim: meta.usuario (o None)."""
+    meta = fact.get("meta") or {}
+    return meta.get("usuario") if isinstance(meta, dict) else None
+
+
+def es_propio(fact, usuario):
+    """¿El hecho es del usuario actual? Privado => siempre propio (el alcance ya lo filtró).
+
+    Un claim SIN autor (meta.usuario ausente) NO es propio de nadie: no se rinde "Me dijiste" a
+    cualquiera."""
+    if _sin_prefijo(fact.get("key") or "") != (fact.get("key") or ""):
+        return True
+    a = autor_de(fact)
+    return a is not None and usuario is not None and a == usuario
+
+
+def render_claimed(decision, usuario=None):
     """Template response for HIT_CLAIMED (ATTRIBUTED, not deterministic): the fact comes from the
+<<<<<<< HEAD
     chat unverified and remains pending human validation (promotion)."""
     parts = []
     for f in decision.get("hechos", []):
@@ -211,6 +290,31 @@ def render_claimed(decision):
     if sources:
         base += " [source: " + ", ".join(sources) + "]"
     base += " (claim: human validation is pending)"
+=======
+    chat unverified and remains pending human validation (promotion).
+
+    Atribución: 'Me dijiste' SOLO para lo propio; lo público de otro usuario se cita 'Según <autor>'."""
+    propios, ajenos = [], {}
+    for f in decision.get("hechos", []):
+        val = _plain(f.get("value"))
+        unit = f.get("unit") or ""
+        txt = f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else "")
+        if es_propio(f, usuario):
+            propios.append(txt)
+        else:
+            ajenos.setdefault(autor_de(f), []).append(txt)
+    trozos = []
+    if propios:
+        trozos.append("Me dijiste (aún sin verificar): " + "; ".join(propios))
+    for autor, items in ajenos.items():
+        label = autor if autor else "un usuario"
+        trozos.append("Según %s (aún sin verificar): %s" % (label, "; ".join(items)))
+    base = " · ".join(trozos)
+    fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    if fuentes:
+        base += " [fuente: " + ", ".join(fuentes) + "]"
+    base += " (claim: queda pendiente de validación humana)"
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     return base
 
 

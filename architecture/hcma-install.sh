@@ -155,9 +155,15 @@ if [ -f "${FC_DIR}/vmlinux" ]; then export HCMA_VMLINUX="${FC_DIR}/vmlinux"; fi
 if [ -f "${FC_DIR}/rootfs.ext4" ]; then export HCMA_ROOTFS="${FC_DIR}/rootfs.ext4"; fi
 sh "${REPO}/architecture/firecracker/deploy.sh" || echo "  ⚠️  Firecracker deployment failed (the core can continue)."
 
+<<<<<<< HEAD
 step "[4/6] px-motor (eBPF escape detection, signed policy)"
 sh "${REPO}/architecture/px-motor/deploy.sh" || echo "  ⚠️  px-motor deployment failed (the core can continue)."
 sh "${REPO}/architecture/llm-egress/deploy.sh" || echo "  ⚠️  hcma-llm-egress deployment failed: the LLM gateway will fail closed (503) until it is deployed."
+=======
+paso "[4/6] px-motor (detección eBPF de escape, política firmada)"
+sh "${REPO}/architecture/px-motor/deploy.sh" || { echo "  ❌ px-motor (detector eBPF) no se pudo desplegar: instalación fail-closed." >&2; echo "     Fijá MOTOR_COMMIT a un commit auditado, o HCMA_ALLOW_UNPINNED_MOTOR=1 SOLO en dev." >&2; exit 1; }
+sh "${REPO}/architecture/llm-egress/deploy.sh" || echo "  ⚠️  hcma-llm-egress no se pudo desplegar: el gateway LLM fallará CERRADO (503) hasta desplegarlo."
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
 
 step "[5/6] gVisor → Firecracker cutover and startup"
 # 4a. Monitor in vsock mode. Firecracker forwards guest->host to <uds_path>_<port>; the agent

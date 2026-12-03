@@ -1,60 +1,97 @@
-# hcma-firecracker.service — systemd unit running the agent microVM in Firecracker (KVM).
-# Firecracker replaces hcma-agent-sandbox.service (gVisor/runsc). Its guest runs through KVM;
-# escape requires a VMM/KVM bug rather than a user-space Sentry bug.
-# The VMM runs in the foreground under systemd, without socket activation or automatic restart.
-# BindsTo stops the microVM if the monitor, owner of the per-port vsock UDS, stops.
-# The VMM runs as non-root hcma-firecracker with kvm and hcma-vsock groups; the guest runs as
-# UID 101 (hcma-agent), defined in the rootfs. Native systemd limits mitigate host-side DoS.
-# Guest containment comes from KVM, a read-only rootfs, and disabled networking in config.json.
-# MemoryMax=512M, MemoryHigh=384M, CPUQuota=200%, and TasksMax=64.
+# hcma-firecracker.service — Unidad systemd que lanza la microVM del agente en Firecracker (KVM).
+#
+# Reemplaza a hcma-agent-sandbox.service (gVisor/runsc). Firecracker corre el guest en modo
+# invitado real (ring −1) vía KVM: escapar exige un bug del VMM/KVM, no del Sentry user-space.
+# Es el mayor salto de seguridad disponible sin hardware dedicado.
+#
+# Dictamen Fable (fail-closed): el VMM (firecracker) corre en foreground y es gestionado por
+# systemd. No hay socket-activation ni Restart: si la microVM cae, lo decide el monitor/humano,
+# no systemd.
+#
+# PROPAGACIÓN DE LA MUERTE: si el monitor muere, el agente debe detenerse (BindsTo). El monitor
+# es el dueño del UDS por-puerto /run/hcma/vsock.sock_5000; si el monitor cae, el listener desaparece y firecracker
+# ya no puede forwardear el vsock → el agente queda sin canal. BindsTo fuerza el apagado conjunto.
+#
+# CONTENCIÓN FAIL-CLOSED (hallazgo 20): si el detector eBPF (px-motor) muere o su política firmada
+# vence, la VM debe detenerse (no correr sin detector). BindsTo=hcma-px-motor.service lo propaga.
+#
+# El VMM corre como usuario NO-root hcma-firecracker (grupos kvm + hcma-vsock): /dev/kvm y
+# /dev/vhost-vsock son 660 root:kvm (acceso por grupo, sin capability), y el UDS del vsock es
+# 0660 hcma-vsock (creado por el monitor). El proceso DENTRO de la VM corre como UID 101
+# (hcma-agent), definido en el rootfs, no acá.
+#
+# Límites de recursos nativos (anti-DoS) sobre toda la microVM (matching hcma-agent-sandbox):
+#   MemoryMax  (anti globo de memoria)  = 512M  (coincide con mem_size_mib del config.json)
+#   MemoryHigh = 384M
+#   CPUQuota   (anti quema de CPU)       = 200%
+#   TasksMax   (anti fork bomb)          = 64
+#
+# La contención REAL del guest la da KVM + rootfs read-only + sin red (config.json); los límites
+# de systemd son anti-DoS sobre el proceso VMM del host.
 
 [Unit]
-Description=HCMA agent microVM (Firecracker/KVM, hardware boundary)
+Description=HCMA agent microVM (Firecracker/KVM, boundary de hardware)
 Documentation=file://__HCMA_REPO__/architecture/firecracker/README.md
 Requires=hcma-monitor.service
 After=hcma-monitor.service
 BindsTo=hcma-monitor.service
+# (hallazgo 20) fail-closed de contención: la VM NO corre sin detector. Si px-motor muere (o su
+# política vence y no arranca), systemd detiene la VM. BindsTo (sin After, para no crear ciclo de
+# orden con el After=hcma-firecracker que ya tiene px-motor) propaga el stop en AMBOS sentidos:
+#   - px-motor cae  => firecracker se detiene (este BindsTo).
+#   - firecracker cae => px-motor se detiene (BindsTo ya declarado en hcma-px-motor.service).
+Requires=hcma-px-motor.service
+BindsTo=hcma-px-motor.service
 
 [Service]
 Type=simple
 
-# Entry point: launch.py checks the binary and config and starts Firecracker in the foreground.
-# This is not systemd socket activation: the MONITOR creates the vsock UDS.
-ExecStart=/usr/bin/python3 /var/lib/hcma-firecracker/launch.py
+# Entrypoint: lanzar.py verifica binario+config y arranca firecracker en foreground.
+# (No es systemd socket-activation: el UDS del vsock lo crea el MONITOR, no firecracker.)
+ExecStart=/usr/bin/python3 /var/lib/hcma-firecracker/lanzar.py
 
 Environment=HCMA_FIRECRACKER=/usr/bin/firecracker
 
-# NON-root: Firecracker runs as the dedicated hcma-firecracker user. It needs:
-#   - kvm        -> /dev/kvm and /dev/vhost-vsock (660 root:kvm).
-#   - hcma-vsock -> connect to /run/hcma/vsock.sock_5000 (0660 hcma-vsock, created by the monitor).
-# No capabilities: access to these devices is by GROUP, not capability.
+# NO-root: Firecracker corre como usuario dedicado hcma-firecracker. Necesita:
+#   - kvm        -> /dev/kvm y /dev/vhost-vsock (660 root:kvm).
+#   - hcma-vsock -> conectar al UDS /run/hcma/vsock.sock_5000 (0660 hcma-vsock, creado por el monitor).
+# Sin capabilities: el acceso a esos dispositivos es por GRUPO, no por capability.
 User=hcma-firecracker
 Group=hcma-firecracker
 SupplementaryGroups=kvm hcma-vsock
 CapabilityBoundingSet=
 AmbientCapabilities=
 
-# Writable directory for the Firecracker API socket (ProtectSystem=strict leaves /run
-# read-only; RuntimeDirectory creates writable /run/hcma-firecracker for the API socket).
+# Directorio writable para el socket de API de Firecracker (ProtectSystem=strict deja /run
+# read-only; RuntimeDirectory crea /run/hcma-firecracker writable para el api-sock).
 RuntimeDirectory=hcma-firecracker
 RuntimeDirectoryMode=0750
 
-# Native resource limits (anti-DoS) on the host VMM process.
+# Límites de recursos nativos (anti-DoS) sobre el proceso VMM del host.
 MemoryMax=512M
 MemoryHigh=384M
 CPUQuota=200%
 TasksMax=64
 
-# FAIL-CLOSED: never restart automatically. The monitor or human decides if the microVM fails.
+# FAIL-CLOSED: nunca auto-reiniciar. Si la microVM cae, lo decide el monitor/humano.
 Restart=no
 
-# The human home and signer key must not be visible to the VMM (defense in
-# depth). /var/lib/hcma-firecracker (kernel+rootfs) is READ-ONLY for Firecracker.
+# El home del humano y la clave del firmante no deben ser visibles para el VMM (defensa en
+# profundidad). /var/lib/hcma-firecracker (kernel+rootfs) es de SOLO LECTURA para firecracker.
 PrivateTmp=yes
 ProtectSystem=strict
 ReadWritePaths=/run/hcma
 ProtectHome=yes
 NoNewPrivileges=yes
+
+# (hallazgo 23) defensa en profundidad extra (Firecracker ya trae su propio seccomp):
+# solo AF_UNIX (vsock UDS + api-sock), sin red, sin ver otros procesos, sin namespaces, W^X.
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=multi-user.target

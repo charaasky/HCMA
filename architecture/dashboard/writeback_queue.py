@@ -68,8 +68,14 @@ def enqueue(messages, user=""):
         c.close()
 
 
+<<<<<<< HEAD
 def _write_fact(key, value, unit="", user=""):
     """Writes ONE fact via the monitor (governance socket, single writer)."""
+=======
+def _write_fact(key, value, unit="", usuario="", alcance="privado"):
+    """Writes ONE fact via the monitor (governance socket, single writer).
+    `alcance` privado (default, la tilde destildada) o publico."""
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     import socket
     import monitor_ipc as IPC
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -79,9 +85,15 @@ def _write_fact(key, value, unit="", user=""):
     except OSError as e:
         return {"ok": False, "error": f"cannot connect to {MONITOR_SOCK}: {e}"}
     try:
+<<<<<<< HEAD
         cli = IPC.MonitorClient(sock=s)
         return cli.request({"tipo": "escribir_hecho", "key": key, "value": value,
                           "unit": unit, "usuario": user or ""})
+=======
+        cli = IPC.ClienteMonitor(sock=s)
+        return cli.pedir({"tipo": "escribir_hecho", "key": key, "value": value,
+                          "unit": unit, "usuario": usuario or "", "alcance": alcance})
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     finally:
         s.close()
 
@@ -116,17 +128,44 @@ def _retry(task_id, attempts, reason):
           file=sys.stderr, flush=True)
 
 
+<<<<<<< HEAD
 def _process(task_id, messages, attempts, user=""):
     """Extracts facts (LLM) and persists them via the monitor. Best effort with retry."""
+=======
+def grupos_por_alcance(messages):
+    """Separa los turnos del USUARIO por alcance: {'privado': [...], 'publico': [...]}.
+
+    Invariante de privacidad: el alcance de un hecho es el del turno del que salió, y cada pasada
+    del extractor ve SOLO los turnos de su alcance (un turno privado nunca llega a la pasada
+    pública, ni siquiera como contexto). Sin marca => privado (default seguro)."""
+    out = {"privado": [], "publico": []}
+    for m in messages or []:
+        if (m or {}).get("role") != "user":
+            continue
+        alc = "publico" if m.get("publico") is True else "privado"
+        out[alc].append({"role": "user", "content": m.get("content", "")})
+    return out
+
+
+def _process(task_id, messages, attempts, usuario=""):
+    """Extracts facts (LLM) and persists them via the monitor. Best effort with retry.
+
+    Re-extrae TODO el historial (formularios cargados antes siguen recuperables), una pasada por
+    alcance; el dedup por (key, autor) del store hace la re-extracción idempotente."""
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
     import llm_gateway as LG
+    lotes = []
     try:
-        facts = LG.extract_facts(messages)
+        for alcance, msgs in grupos_por_alcance(messages).items():
+            if msgs:
+                lotes.append((alcance, LG.extract_facts(msgs)))
     except Exception as e:
         _retry(task_id, attempts, f"extract: {e}")
         return
-    if not facts:
+    if not any(f for _a, f in lotes):
         _set_status(task_id, "done")  # no declared facts: task fulfilled
         return
+<<<<<<< HEAD
     failures = []
     for f in facts:
         try:
@@ -138,6 +177,21 @@ def _process(task_id, messages, attempts, user=""):
             failures.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
     if failures:
         _retry(task_id, attempts, "; ".join(failures[:3]))
+=======
+    fallos = []
+    facts = [f for _a, fs in lotes for f in fs]
+    for alcance, fs in lotes:
+        for f in fs:
+            try:
+                r = _write_fact(f["key"], f["value"], f.get("unit", ""), usuario, alcance)
+            except Exception as e:
+                fallos.append(f"{f['key']}: {e}")
+                continue
+            if not r.get("ok"):
+                fallos.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
+    if fallos:
+        _retry(task_id, attempts, "; ".join(fallos[:3]))
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d
         return
     print(f"[writeback] persisted {len(facts)} facts (task {task_id[:8]})",
           file=sys.stderr, flush=True)

@@ -9,6 +9,58 @@ monitor), **auditable** (provenance + lineage + hash chain), and supports **gove
 The pipeline is: `user → orchestrator → { memory | alias | calculator | skill | LLM } → user`,
 with **memory-first deterministic recall** (the LLM never decides whether a fact exists).
 
+## Memory model and deterministic recall
+
+HCMA memory is **structured, scoped and content-addressed**, and retrieval is **deterministic
+(memory-first)**: the LLM proposes and injects, but it never decides whether a fact exists.
+
+```mermaid
+flowchart TD
+    IN["user content (chat / document)"] --> CLS{"classify (deterministic)"}
+    CLS -->|"code"| RAW["chunk:<sha>:raw — byte-exact, never executed"]
+    CLS -->|"formula"| CALC["calculator — AST + RLIMIT subprocess"]
+    CLS -->|"document"| CORTEX["chunk:* — cortex, search by portion"]
+    CLS -->|"fact"| CLAIM["claim — chat:usuario (key:value)"]
+    IN --> GATE["recall gate — memory-first, deterministic"]
+    GATE --> SCOPED["scope: public + own private (u:<dueño>:)"]
+    GATE -->|"RECALL_PURO"| PURE["answer without LLM"]
+    GATE -->|"HIT_CONTEXTUAL"| CTX["inject + advisory LLM"]
+    GATE -->|"NO_HIT"| FALL["LLM / cortex / skill"]
+    GATE --> ALIAS["alias:<surface>"] --> BLOCK["closed-world entity block"]
+```
+
+### Facts and scope
+
+- Every fact carries **provenance** (who/what wrote it), a **monotonic version**, **lineage**
+  (`derived_from`) and a **hash-chain** entry. `verified`/`authority` are **derived by the monitor**,
+  never declared by the agent.
+- **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
+  visible only to its owner) or public (attributed "según <autor>"). The tilde is a **human**
+  decision, default **private** (fail-closed). The scope filter runs **inside** the SQL query
+  (public + own private), never as a post-filter.
+- **Claim identity = (key, author)**: dedup and staleness are per author, so two users keep distinct
+  claims on the same key, and re-extraction is idempotent.
+
+### Deterministic recall (memory-first)
+
+- A deterministic **coverage gate** (`hcma_recall.py`, FTS + shared stem) returns `RECALL_PURO`
+  (answer without the LLM), `HIT_CONTEXTUAL` (inject + advisory LLM) or `NO_HIT`. Claims are always
+  attributed ("me dijiste" / "según <autor>"), never presented as canon.
+- **Entity-scoped keys + multi-word alias**: entities resolve through materialized
+  `alias:<surface>` edges (multi-word "san martin" included) and a **closed-world** block per entity
+  (`facts_entidad`), so "caballo de san martin" never collides with "caballo de delaware".
+- **Unicode recall**: tokenization is script-aware (Cyrillic/Arabic/Devanagari); only Latin accents
+  are stripped. CJK segmentation is still pending.
+
+### Content classification (no code execution)
+
+- A deterministic gate (`_parece_codigo`) detects code (word boundaries + call context) and stops it
+  **before** the arithmetic calculator, so a script with digits and a "calculate" hint can never be
+  re-encoded as a verified calculation fact.
+- Code is stored **byte-exact** (`chunk:<sha>:raw`) for audit and LLM iteration, but is **never
+  executed**. Formulas run through the deterministic arithmetic calculator (AST, subprocess +
+  RLIMIT); documents are stored as `chunk:*` portions.
+
 ## Architecture (three layers)
 
 | Layer | Component | Role |
@@ -139,6 +191,23 @@ flowchart TD
 - **Deterministic work-product verification** (`work_verification.py`): verify the artifact against a spec, not the LLM's self-report.
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
 - **Governable deletion**: retract by lineage without touching unrelated knowledge.
+- **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
+  visible only to its owner) or public (attributed "según <autor>"). The tilde is a **human**
+  decision, default **private** (fail-closed). The scope filter runs **inside** the SQL query
+  (public + own private), never as a post-filter.
+- **Claim identity = (key, author)**: dedup and staleness are per author, so two users keep
+  distinct claims on the same key and re-extraction is idempotent.
+- **Deterministic recall gate (memory-first)**: the LLM never decides whether a fact exists. A
+  deterministic coverage gate (FTS + shared stem) returns `RECALL_PURO` (answer without LLM),
+  `HIT_CONTEXTUAL` (inject + advisory LLM) or `NO_HIT`; claims are always attributed, never canon.
+- **Entity-scoped keys + multi-word alias**: entities resolve via materialized `alias:<surface>`
+  edges (multi-word "san martin" included), and `facts_entidad` returns a **closed-world** block of
+  one entity, so "caballo de san martin" never collides with "caballo de delaware".
+- **Unicode recall**: tokenization is script-aware (Cyrillic/Arabic/Devanagari); only Latin accents
+  are stripped (Indic/Arabic marks are preserved). CJK segmentation is still pending.
+- **Content classification (never execute code)**: a deterministic gate (`_parece_codigo`) stops
+  code before it reaches the arithmetic calculator; code is saved **byte-exact**
+  (`chunk:<sha>:raw`) for audit/iteration, never executed.
 
 ### 2. Authorization and actions
 
@@ -170,7 +239,7 @@ flowchart TD
 
 ### 5. Network egress (proxy)
 
-- **Default-deny** nftables (only the proxy UID can egress).
+- **Default-deny egress for the proxy and LLM-egress UIDs** (nftables: only DNS to the designated resolver and tcp/443 to public IPv4; all else from those UIDs is dropped). The untrusted agent has **no network device** (the microVM has `network-interfaces: []`), so its egress is prevented by the hardware boundary, not by nft.
 - **TLS always, no redirects, host pinning** (anti-token-leak).
 - **SO_PEERCRED == monitor UID** (only the monitor can ask the proxy).
 - **Public unicast only** (no private/loopback exfiltration).
@@ -184,6 +253,9 @@ flowchart TD
 - **No redirects** (Authorization is never forwarded cross-host).
 - **Anti-degenerate-output guard** (echo/poem outputs are discarded for audit).
 - **Dashboard auth**: forced password change, TOTP 2FA, role + IP allowlist.
+- **`/v1` gateway is public-scoped**: the unauthenticated OpenAI-compatible endpoint ignores any
+  client-supplied `usuario` (recall runs with no per-user scope); only the authenticated dashboard
+  chat passes the session user.
 
 ### 7. Evasion / sandbagging detection
 
@@ -194,6 +266,12 @@ flowchart TD
   al. 2024) for a local open-weights LLM inside Firecracker; runtime-agnostic
   (`--backend hf|llamacpp|vllm`).
 - **Dashboard**: evasion chart + breakdown by type (`/api/evasion`).
+- **Statistical drift / forecast** (`forecast.py`, `/api/forecast`): a zero-shot time-series
+  baseline (EWMA; **TimesFM** arXiv:2310.10688 as optional drop-in) forecasts the expected rate
+  of detection events and persists the `forecast:drift:*` signal as **observed**
+  (verified=0/authority=0, never promotable) for early warning of anomaly spikes — advisory,
+  never a verdict. The write path is `forecast_signal()` → `escribir_forecast` (governance op)
+  → `forecast:drift:*` fact, with a DB trigger that keeps it unverified.
 - **Honest limit**: the *intent* to stall is hidden; for verifiable tasks, deterministic
   verification (`work_verification.py`) is the only near-certain signal.
 
@@ -272,7 +350,7 @@ Requires KVM on the host (with nested virt enabled for Firecracker).
 ```
 architecture/
   dashboard/      # web UI + LLM gateway + config persistence (encrypted API keys)
-  scripts/        # monitor, proxy, memory store, skills, calculator, incidentes, ...
+  scripts/        # monitor, proxy, memory store, skills, calculator, forecast, incidentes, ...
   setup/        # installer + health check + hcma-uninstall.sh
   firecracker/    # microVM deployment
   px-motor/       # eBPF escape-detector deployment (source in github.com/charaasky/motor-go)
@@ -367,6 +445,12 @@ reasoning, calibration):
 - Maheep Chaudhary, *In-Context Environments Induce Evaluation-Awareness in Language Models*,
   2026.
 
+**Forecasting / anomaly detection (advisory drift)**
+
+- Abhimanyu Das, Weihao Kong, Rajat Sen, Yichen Zhou, *A decoder-only foundation model for
+  time-series forecasting* (TimesFM), arXiv:2310.10688.
+  <https://arxiv.org/abs/2310.10688>
+
 **Unfaithful chain-of-thought**
 
 - Miles Turpin, Julian Michael, Ethan Perez, Samuel Bowman, *Language Models Don't Always Say
@@ -399,6 +483,7 @@ positives and does not identify every Spanish word. Use `--json` for JSON output
 root. Version-control metadata, dependency directories, and common caches are
 excluded; the script does not rename or change files.
 
+<<<<<<< HEAD
 ### Check script syntax
 
 Run `python3 verify_scripts.py` from the repository root to check all Python and
@@ -414,3 +499,8 @@ Spanish Python class names, functions, parameters, variables, and attributes. It
 accepts a root directory and `--json`. The vocabulary heuristic can report repeated
 occurrences and false positives, or miss identifiers; it does not change code.
 Use Python 3.12 or newer for all current source files.
+=======
+## Contact
+
+Mauro Javier Silva — <mauro.silva@hiperactiva.org>
+>>>>>>> d779cc8fbec9827f3d25f08bb16d68cc2e90986d

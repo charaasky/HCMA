@@ -1,6 +1,6 @@
 # HCMA: A Governed, Verifiable Memory Runtime for LLM Agents
 
-**Author:** Mauro Javier Silva (2026)
+**Author:** Mauro Javier Silva (2026) — <mauro.silva@hiperactiva.org>
 **Type:** Systems / security workshop paper — OSF preprint
 **Status:** Companion to the HCMA paper series (Papers 1–5)
 
@@ -80,6 +80,24 @@ The core of HCMA is that memory is **write-governed**, not read-governed:
   *contingent* facts require a pre-registered source or a STOP-AND-ASK.
 - **Governable deletion**: facts are retracted *by lineage*, without touching unrelated knowledge.
 
+**Scope and retrieval.** Memory is also *scoped* and *deterministic at read time*:
+
+- **Private/public scope (tilde "información pública")**: a fact is private
+  (`u:<dueño>:<key>`) or public (attributed). The tilde is a human decision, default **private**;
+  the scope filter runs inside the SQL query (public + own private), never post-filtered.
+- **Claim identity = (key, author)**: dedup and staleness are per author, so two users keep
+  distinct claims on the same key.
+- **Deterministic recall gate (memory-first)**: the LLM never decides whether a fact exists. A
+  coverage gate (FTS + shared stem) returns `RECALL_PURO` / `HIT_CONTEXTUAL` / `NO_HIT`; claims are
+  attributed ("me dijiste" / "según <autor>"), never canon.
+- **Entity-scoped keys + multi-word alias**: entities resolve via materialized `alias:<surface>`
+  edges (multi-word included) and `facts_entidad` returns a closed-world block, so distinct entities
+  never collide on a flat key.
+- **Unicode recall**: script-aware tokenization (Cyrillic/Arabic/Devanagari); only Latin accents are
+  stripped. CJK segmentation is pending.
+- **No code execution**: a deterministic gate stops code before the arithmetic calculator; code is
+  saved byte-exact for audit/iteration, never executed.
+
 This is the part whose empirical backing is the HCMA series: a deterministic filter over structured
 write metadata reaches ~0.99 on the version-drift benchmark, while an LLM reading the same metadata
 reaches ~0.50 (Paper 1). The system described here is what makes that write path real and auditable.
@@ -106,6 +124,11 @@ HCMA refuses the self-report:
 
 Each of these is a non-LLM, deterministic predicate. The pattern — *"the LLM proposes, the
 verifier disposes"* — is the AlphaProof principle applied to agent actions.
+
+The calculator is guarded by a **deterministic code detector** (`_parece_codigo`, word boundaries +
+call context): an input that looks like code is refused *before* the decomposition LLM runs, so a
+script with digits and a "calculate" hint can never be re-encoded as an arithmetic fact. Code is
+stored byte-exact (`chunk:<sha>:raw`) for audit and LLM iteration, but is **never executed**.
 
 ## 6. Hardware boundary (Firecracker)
 
@@ -140,7 +163,7 @@ signed, serialized signal into the incident lifecycle (§9).
 
 The proxy is the only egress path and it is **default-deny**:
 
-- `nftables` allows only the proxy UID (`997`) to egress; all else is dropped.
+- `nftables` drops non-allowed egress for the proxy UID (`997`) and the LLM-egress UID (DNS to the designated resolver and tcp/443 to public IPv4 only); the untrusted agent has no network device (the microVM has `network-interfaces: []`), so its egress is prevented by the hardware boundary.
 - **TLS always, no redirects, host pinning** (anti-token-leak).
 - `SO_PEERCRED` must equal the monitor UID — only the monitor may ask the proxy.
 - Public unicast only (no private/loopback exfiltration).

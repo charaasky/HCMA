@@ -17,6 +17,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 # Monitor dependency closure (excluding prototype.py and agent modules).
 MODULOS="
 sqlite_memory.py
+alias_backfill.py
 slug_canon.py
 nonces_monitor.py
 action_governance.py

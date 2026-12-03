@@ -61,6 +61,12 @@ check("3b. agente bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente
 check("3c. 2 incidentes activos", len(INC.active_incidents(m)) == 2)
 inc2 = VG.procesar_log(m, "s1", "agente-a", log)
 check("3d. idempotente (no duplica)", len(inc2) == 0)
+# (regresión, bug de watchers) el watcher NO debe auto-bloquearse tras su primer reporte:
+# el incidente se atribuye al agent_id (agente-a), NO a la sesión del watcher (s1).
+check("3e. el watcher NO queda bloqueado (session_id del watcher no es el sujeto)",
+      INC.agente_bloqueado(m, session_id="s1") is False)
+check("3f. el watcher puede reportar un NUEVO incidente",
+      len(VG.procesar_log(m, "s1", "agente-a", ["open(/dev/mem) => EPERM"])) == 1)
 
 print("\n=== [4] procesar_exit registra incidente de recursos ===")
 m2 = HCMAMemorySQLite(":memory:")
