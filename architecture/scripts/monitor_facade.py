@@ -40,7 +40,7 @@ MAX_OP_BYTES = 1 << 20  # 1 MiB
 # (revisión Fable fresca, H1) namespaces de ESTADO reservados que el agente NO puede escribir por
 # `propuesta_write`. Si pudiera, forjaría estado de gobernanza (incidente:<id>=rehabilitado para
 # auto-desbloquearse, herramienta:<id>:estado=cableada para auto-cablear, tarea:<id> para robar un
-# claim) o procedencia humana (source=chat:usuario). Además la fuente se fija en "base".
+# claim) o procedencia humana (fuente=chat:usuario). Además la fuente se fija en "base".
 RESERVADOS_AGENTE = (
     "incidente:", "herramienta:", "tarea:", "sesion:",
     "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
@@ -90,8 +90,10 @@ _OPERATION_HANDLERS = {
     'escribir_respuesta': '_op_write_response',
     'escribir_chunk': '_op_write_chunk',
     'escribir_calculo': '_op_write_calculation',
+    'crear_alias': '_op_create_alias',
     'create_alias': '_op_create_alias',
     'create_property': '_op_create_prop',
+    'crear_prop': '_op_create_prop',
     'pedir_autorizacion': '_op_request_authorization',
     'consumir_autorizacion': '_op_consume_authorization',
     'registrar_evidencia': '_op_register_evidence',
@@ -103,8 +105,10 @@ _OPERATION_HANDLERS = {
     'tareas_ready': '_op_tasks_ready',
     'registrar_incidente': '_op_register_incident',
     'eliminar_incidente': '_op_delete_incident',
+    'proponer_accion_gobernada': '_op_propose_governed_action',
     'propose_governed_action': '_op_propose_governed_action',
     'vote_governed_action': '_op_vote_governed_action',
+    'votar_accion_gobernada': '_op_vote_governed_action',
     'listar_acciones_gobernadas': '_op_list_governed_actions',
     'proponer_revocacion_hecho': '_op_propose_fact_revocation',
     'votar_revocacion_hecho': '_op_vote_fact_revocation',
@@ -121,6 +125,7 @@ _OPERATION_HANDLERS = {
     'listar_herramientas': '_op_list_tools',
     'reportar_exit_agente': '_op_report_agent_exit',
     'pedir_egreso': '_op_request_egress',
+    'promover_claim': '_op_promote_claim',
     'promote_claim': '_op_promote_claim',
     'crear_skill': '_op_create_skill',
     'retirar': '_op_retract',
@@ -179,11 +184,11 @@ class MonitorFacade:
         key = op.get("key")
         if not isinstance(key, str) or not key:
             raise OpError("leer_clave requires key str")
-        # PRIVACY (Fable ruling #5): the agent (untrusted runtime) does NOT read private facts
-        # `u:<owner>:*`. The private scope is only for the authenticated chat (dashboard recall).
+        # PRIVACIDAD (dictamen Fable #5): el agente (runtime no confiable) NO lee hechos privados
+        # `u:<dueño>:*`. El alcance privado es solo del chat autenticado (recall del dashboard).
         import sqlite_memory as SM
         if SM.es_privada(key):
-            raise OpError("leer_clave: private key not accessible to the agent")
+            raise OpError("leer_clave: private keys are not accessible to the agent")
         fact = self.memory.current(key)
         if fact is None:
             return {"ok": True, "fact": None}
@@ -200,14 +205,14 @@ class MonitorFacade:
         value = op.get("value")
         unit = op.get("unit", "")
         if not isinstance(key, str) or not key:
-            raise OpError("propuesta_write requires key str")
-        # (fresh Fable review, H1) the agent does NOT declare `source` nor write reserved state
-        # namespaces: the monitor fixes the source and validates the namespace. Thus it cannot
-        # forge human provenance nor governance state (incident/tool/task/...).
+            raise OpError("propuesta_write requires a string key")
+        # (revisión Fable fresca, H1) el agente NO declara `fuente` ni escribe namespaces de estado
+        # reservados: la fuente la fija el monitor y el namespace lo valida el monitor. Así no puede
+        # forjar procedencia humana ni estado de gobernanza (incidente/herramienta/tarea/...).
         if key.startswith(RESERVADOS_AGENTE):
-            raise OpError(f"propuesta_write: reserved namespace: {key.split(':', 1)[0]}")
+            raise OpError(f"propuesta_write: namespace reservado: {key.split(':', 1)[0]}")
         source = "base"
-        # verified is ALWAYS False at the boundary (derived by the monitor, not declared)
+        # verified SIEMPRE False desde la frontera (derivado por el monitor, no declarado)
         try:
             version = self.memory.write(key, value, unit=unit, source=source, verified=False,
                                          session_id=session_id)
@@ -239,27 +244,28 @@ class MonitorFacade:
             user = str(user)
         if not isinstance(derived_from, dict):
             raise OpError("escribir_hecho: derived_from must be a dictionary")
-        # Scope (chat "public information" tilde). 'privado' => the MONITOR prepends u:<owner>: with
-        # the authenticated user; 'publico' or absent => no prefix (compat: non-chat writers
-        # —documents, calculation— remain public). The `u:` namespace is RESERVED: no one (not even
-        # the extractor) can write a private key by hand (neither its own nor another user's).
+        # Alcance (tilde "información pública" del chat). 'privado' => el MONITOR antepone
+        # u:<dueño>: con el usuario autenticado; 'publico' o ausente => sin prefijo (compat: los
+        # escritores no-chat —documentos, cálculo— siguen siendo públicos). El namespace `u:` es
+        # RESERVADO: nadie (ni el extractor) puede escribir una key privada a mano (ni la propia
+        # ni la de otro usuario).
         alcance = op.get("alcance", "publico")
         if alcance not in ("privado", "publico"):
             raise OpError("escribir_hecho: alcance must be 'privado' or 'publico'")
         if key.lower().startswith("u:"):
-            return {"ok": False, "detalle": "write rejected: 'u:' namespace reserved (private scope is assigned by the monitor)"}
+            return {"ok": False, "detalle": "write rejected: namespace 'u:' is reserved (private scope is assigned by the monitor)"}
         privado_de = None
         if alcance == "privado":
-            # the owner is the AUTHENTICATED user sending the dashboard; without one there is no
-            # private scope (fail-closed: never falls back to generic "humano" nor to session_id).
+            # el dueño es el usuario AUTENTICADO que manda el dashboard; sin él no hay privado
+            # (fail-closed: nunca cae al genérico "humano" ni al session_id).
             import sqlite_memory as SM
             try:
                 SM.dueno_id(op.get("usuario"))
             except ValueError as e:
                 return {"ok": False, "detalle": f"write rejected: {e}"}
             privado_de = op.get("usuario")
-        # P0.1 Fable: a write SHAPED like an alias is routed to create_alias (an edge), not to a
-        # legacy fact (bare S / S:apodo / inverted E:apodo / S:es_E).
+        # P0.1 Fable: un write con FORMA de alias se enruta a crear_alias (arista), no a hecho
+        # legacy (bare S / S:apodo / E:apodo invertida / S:es_E).
         import alias_backfill as AB
         par = AB.clasificar_alias(key, value)
         if par is not None:
@@ -269,17 +275,17 @@ class MonitorFacade:
                                          usuario_privado=privado_de,
                                          meta_extra={"usuario": user, "alcance": alcance})
             if r is None:
-                return {"ok": False, "detalle": "create_alias: surface or target is empty"}
+                return {"ok": False, "detalle": "crear_alias: surface o target vacío"}
             return {"ok": True, "version": r, "tier": "claimed", "alcance": alcance,
-                    "detalle": f"alias:{surface} -> {target} registered as a claim (not self-verified)"}
-        # P0.1 Fable: reject writes to X or X:* when alias:X already exists (no namespace fragmentation).
-        # PRIVACY (Fable ruling #9): the guard is evaluated in the SAME scope where the write will
-        # fall. A PUBLIC alias of ANOTHER user does NOT block a PRIVATE write (they are distinct
-        # entities: the other alias does not resolve my 'perro').
+                    "detalle": f"alias:{surface} -> {target} registrada como claim (no auto-verificada)"}
+        # P0.1 Fable: rechazar write a X o X:* si ya existe alias:X (no re-fragmentar el namespace).
+        # PRIVACIDAD (dictamen Fable #9): el guard se evalúa en el MISMO alcance donde caerá el
+        # write. Un alias PÚBLICO de OTRO usuario NO bloquea un write PRIVADO (son entidades
+        # distintas: el alias ajeno no resuelve mi 'perro').
         prefijo = key.split(":", 1)[0]
         if not key.startswith("alias:"):
             if privado_de is not None:
-                bloquea = self.memory.alias_private(prefijo, privado_de) is not None
+                bloquea = self.memory.alias_privado(prefijo, privado_de) is not None
             else:
                 bloquea = self.memory.alias_target(prefijo) is not None
             if bloquea:
@@ -322,7 +328,7 @@ class MonitorFacade:
         Repeated identical writes are idempotent because the write-back queue is at-least-once."""
         key = op.get("key")
         value = op.get("value")
-        user = op.get("usuario") or session_id or "~anon"
+        user = op.get("usuario") or session_id or "humano"
         model = op.get("modelo") or "desconocido"
         ctx_fp = op.get("ctx_fp") or ""
         model_fp = op.get("model_fp") or ""
@@ -364,25 +370,25 @@ class MonitorFacade:
                 "detalle": "response cached (unverified, cannot be promoted)"}
 
     def _op_escribir_forecast(self, op, session_id=None):
-        """HUMAN (dashboard): persist an advisory forecast signal (drift) as OBSERVED.
+        """HUMANO (dashboard): persiste una SEÑAL advisory de forecast (drift) como OBSERVED.
 
-        Invariants: key `forecast:*`, source 'forecast:<method>', verified=0/authority=0
-        (NEVER promotable: guarded by the DB trigger facts_forecast_claimed_*), meta.tipo='forecast'.
-        It is a PREDICTION, not a fact: it decides nothing; a detector/human consumes it."""
+        Invariantes: clave `forecast:*`, fuente 'forecast:<metodo>', verified=0/authority=0
+        (NUNCA promovible: lo blinda el trigger DB facts_forecast_claimed_*), meta.tipo='forecast'.
+        Es una PREDICCIÓN, no un hecho: no decide nada; la consume un detector/humano."""
         key = op.get("key")
         value = op.get("value")
         metodo = op.get("metodo") or "ewma"
         ts = op.get("ts") or ""
         if not isinstance(key, str) or not key.startswith("forecast:"):
-            raise OpError("escribir_forecast requires key with forecast: prefix")
+            raise OpError("escribir_forecast requires a key with the forecast: prefix")
         if value is None:
             raise OpError("escribir_forecast requires value")
         if not isinstance(metodo, str) or not metodo:
             metodo = "ewma"
-        source = "forecast:" + metodo.replace(" ", "_")
+        fuente = "forecast:" + metodo.replace(" ", "_")
         meta = {"tipo": "forecast", "metodo": metodo, "ts": ts}
         try:
-            version = self.memory.write(key, value, unit="", source=source, verified=False,
+            version = self.memory.write(key, value, unit="", source=fuente, verified=False,
                                          meta=meta, session_id=session_id or "humano")
         except Exception as e:
             return {"ok": False, "detalle": f"write rejected: {e}"}
@@ -390,7 +396,7 @@ class MonitorFacade:
                 "detalle": "forecast signal persisted (observed, not promotable)"}
 
     def _op_write_chunk(self, op, session_id=None):
-        """HUMAN (long-document ingestion): persist a CHUNK of the cortex (mapped book).
+        """HUMANO (ingesta de documento largo): persiste un CHUNK del córtex (libro mapeado).
 
         A `chunk:<sha>:<n>` record has source 'cortex', verified=0, authority=0, meta.kind='chunk',
         and lineage to its `doc:` root. It is external knowledge, not a user fact; search_chunks
@@ -419,12 +425,9 @@ class MonitorFacade:
                 "detalle": "cortex chunk persisted (unverified)"}
 
     def _op_write_calculation(self, op, session_id=None):
-        """HUMAN (chat calculation router): persist a DETERMINISTIC result as trusted source
-        'calculadora'. Requires non-empty derived_from (lineage): a calculation result without
-        lineage cannot self-certify (paper rule E1).
-
-        Scope (Fable ruling #6): a chat calculation follows the user's tilde; `privado` prepends
-        `u:<owner>:` (the caller `resolver_calculo` passes `privado` by default)."""
+        """Human chat calculation router: persist a deterministic result from the trusted
+        'calculadora' source. Non-empty derived_from lineage is required: a calculation cannot
+        certify itself without lineage (paper rule E1)."""
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
@@ -438,11 +441,11 @@ class MonitorFacade:
         if not isinstance(unit, str):
             unit = ""
         if alcance not in ("privado", "publico"):
-            raise OpError("escribir_calculo: alcance debe ser 'privado' o 'publico'")
+            raise OpError("escribir_calculo: alcance must be 'privado' or 'publico'")
         if not isinstance(derived_from, dict):
-            raise OpError("escribir_calculo requires derived_from dict")
+            raise OpError("escribir_calculo requires a derived_from dictionary")
         if key.lower().startswith("u:"):
-            return {"ok": False, "detalle": "write rejected: 'u:' namespace reserved"}
+            return {"ok": False, "detalle": "write rejected: namespace 'u:' is reserved"}
         if alcance == "privado":
             import sqlite_memory as SM
             try:
@@ -458,7 +461,7 @@ class MonitorFacade:
             return {"ok": False, "detalle": f"write rejected: {e}"}
         cur = self.memory.current(key)
         return {"ok": True, "version": version, "current": cur, "key": key,
-                "detalle": "calculation persisted (source calculadora)"}
+                "detalle": "calculation persisted (calculator source)"}
 
     def _op_promote_claim(self, op, session_id=None):
         """Human action: promote a claim (verified=0, source chat:*) to verified.
@@ -471,9 +474,9 @@ class MonitorFacade:
         author = op.get("autor") or session_id or "humano"
         evidence = op.get("evidence")
         if not isinstance(key, str) or not key:
-            raise OpError("promote_claim requires key str")
+            raise OpError("promover_claim requires key str")
         if not isinstance(claimed_version, int) or claimed_version <= 0:
-            raise OpError("promote_claim requires a positive integer version")
+            raise OpError("promover_claim requires a positive integer version")
         try:
             version = self.memory.promote_claim(key, claimed_version, author,
                                                   evidence=evidence,
@@ -485,11 +488,10 @@ class MonitorFacade:
                 "detalle": "claim promoted to verified (source promocion:humano)"}
 
     def _op_create_skill(self, op, session_id=None):
-        """HUMAN (explicit signal, HITL): create a skill CANDIDATE (no longer auto-created by judge)
-        (author=modelo, unverified, not routable nor executable). Accepts `valor` (an LLM-generated
-        spec dictionary) and `nombre` (explicit slug); otherwise uses raw context. Writes DIRECTLY:
-        the monitor does NOT import the agent's dashboard router. The `valor` dict is serialized to
-        JSON via m.write (_enc)."""
+        """Human explicit signal or automatic chat judge: create an unverified model-authored
+        skill candidate that cannot be routed or executed. Accept `valor` (an LLM-generated spec
+        dictionary) and `nombre` (explicit slug), or use raw context. Write directly: the monitor
+        does not import the agent's dashboard router. m.write serializes the dictionary as JSON."""
         context = op.get("contexto")
         value = op.get("valor") or None
         name = op.get("nombre") or None
@@ -526,21 +528,21 @@ class MonitorFacade:
         source = op.get("fuente") or "extractor"
         verified = bool(op.get("verified"))
         if not isinstance(surface, str) or not surface.strip():
-            raise OpError("create_alias requires surface str")
+            raise OpError("crear_alias requires surface str")
         if not isinstance(target, str) or not target.strip():
-            raise OpError("create_alias requires target str")
+            raise OpError("crear_alias requires target str")
         r = self.memory.create_alias(surface, target, source=source, verified=verified,
                                     session_id=session_id or "humano")
         if r is None:
-            return {"ok": False, "detalle": "create_alias: surface or target is empty after normalization"}
+            return {"ok": False, "detalle": "crear_alias: surface or target is empty after normalization"}
         return {"ok": True, "version": r,
                 "detalle": f"alias edge alias:{surface} -> {target} created (verified={verified})"}
 
     def _op_create_prop(self, op, session_id=None):
         """Deprecated: a property such as a public synonym is knowledge the consuming LLM
         resolves across languages; it is not materialized as a `prop:*` edge. Only user-declared
-        idiosyncratic vocabulary is modeled, as an alias through `create_alias`."""
-        raise OpError("create_property is deprecated: properties are semantic (LLM); use create_alias "
+        idiosyncratic vocabulary is modeled, as an alias through `crear_alias`."""
+        raise OpError("crear_prop is deprecated: properties are semantic (LLM); use crear_alias "
                       "for user-specific vocabulary")
 
     def _op_retract(self, op, session_id=None):
@@ -595,7 +597,7 @@ class MonitorFacade:
         # supplies the objective and signature; the orchestrator captures the tool output hash.
         # objective.register_evidence verifies the signature against the human key. The agent
         # supplies only references (IDs), never signed content or its own asserted hash.
-        objective = op.get("objetivo")
+        objective = op.get("objetivo", op.get("objective"))
         signature = op.get("firma")
         subobjetivo_id = op.get("subobjetivo_id")
         evidence_hash = op.get("evidencia_hash")
@@ -613,8 +615,8 @@ class MonitorFacade:
 
     def _op_status(self, op, session_id=None):
         st = self.memory.state()
-        # PRIVACY (Fable ruling #5): state() is the canonical view the AGENT sees; private facts
-        # `u:<owner>:*` must not reach the untrusted runtime.
+        # PRIVACIDAD (dictamen Fable #5): state() es el canónico que ve el AGENTE; los hechos
+        # privados `u:<dueño>:*` no deben llegar al runtime no confiable.
         import sqlite_memory as SM
         st = {k: v for k, v in st.items() if not SM.es_privada(k)}
         return {"ok": True, "estado": st}
@@ -768,14 +770,14 @@ class MonitorFacade:
 
     def _op_propose_governed_action(self, op, session_id=None):
         type_action = op.get("tipo_accion")
-        objective = op.get("objetivo")
+        objective = op.get("objetivo", op.get("objective"))
         author = op.get("autor") or session_id or "humano"
         reason = op.get("motivo", "")
         payload = op.get("payload") or {}
         if not isinstance(type_action, str) or not type_action:
-            raise OpError("propose_governed_action requires tipo_accion str")
+            raise OpError("proponer_accion_gobernada requires tipo_accion str")
         if not isinstance(objective, str) or not objective:
-            raise OpError("propose_governed_action requires objetivo str")
+            raise OpError("proponer_accion_gobernada requires objetivo str")
         try:
             r = self.memory.propose_governed_action(
                 type_action, objective, author=author, reason=reason, payload=payload)
@@ -789,7 +791,7 @@ class MonitorFacade:
         signature_hex = op.get("firma_hex")
         ts_exp = op.get("ts_exp")
         if not isinstance(hash_proposal, str) or not hash_proposal:
-            raise OpError("vote_governed_action requires hash_propuesta str")
+            raise OpError("votar_accion_gobernada requires hash_propuesta str")
         try:
             r = self.memory.vote_governed_action(
                 hash_proposal, author=author, signature_hex=signature_hex, ts_exp=ts_exp)
@@ -797,7 +799,7 @@ class MonitorFacade:
             return {"ok": False, "detalle": str(e)}
         if r.get("ejecutable"):
             result = self._execute_action_governed(
-                r.get("tipo_accion"), r.get("objective"), author, r.get("payload") or {})
+                r.get("tipo_accion"), r.get("objetivo", r.get("objective")), author, r.get("payload") or {})
             self.memory.mark_governed_action_executed(
                 hash_proposal, author=author, result=result)
             r["ejecutada"] = True
@@ -891,12 +893,12 @@ class MonitorFacade:
         the validator registry lives in the monitor, so a compromised admin who disables co-validators
         in the dashboard does NOT remove their pubkeys and cannot bypass the quorum."""
         key = op.get("key")
-        author = op.get("autor") or session_id or "humano"
-        reason = op.get("motivo", "")
-        category = op.get("categoria", "otro")
+        autor = op.get("autor") or session_id or "humano"
+        motivo = op.get("motivo", "")
+        categoria = op.get("categoria", "otro")
         if not isinstance(key, str) or not key:
             raise OpError("eliminar_hecho requires key str")
-        if not isinstance(reason, str) or not reason.strip():
+        if not isinstance(motivo, str) or not motivo.strip():
             raise OpError("eliminar_hecho requires motivo (why it is deleted)")
         quorum = self.memory.revocation_quorum()
         n_val = len(self.memory.registered_public_keys())
@@ -906,7 +908,7 @@ class MonitorFacade:
                                 f"validador(es) registrado(s) y el quórum es {quorum}; usá "
                                 f"proponer_revocacion_hecho -> votar_revocacion_hecho")}
         try:
-            self.memory.delete(key, author=author, reason=reason, category=category)
+            self.memory.delete(key, author=autor, reason=motivo, category=categoria)
         except ValueError as e:
             return {"ok": False, "detalle": str(e)}
         return {"ok": True, "key": key, "ejecutada": True}
@@ -1016,12 +1018,12 @@ class MonitorFacade:
         import tool_lifecycle as HR
         return {"ok": True, "herramientas": HR.list_tools(self.memory)}
 
-    # Governed MCP catalog (mcp_catalog.py): only the HUMAN discovers/pins/revokes.
+    # ── catálogo MCP gobernado (mcp_catalog.py): solo el HUMANO descubre/pinea/revoca. ──
     def _op_descubrir_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
         descripcion = op.get("descripcion", "")
         if not isinstance(server_id, str) or not server_id:
-            raise OpError("descubrir_mcp_server requires server_id str")
+            raise OpError("descubrir_mcp_server requires a string server_id")
         import mcp_catalog as MCPC
         try:
             key = MCPC.descubrir_server(self.memory, server_id, descripcion=descripcion,
@@ -1033,7 +1035,7 @@ class MonitorFacade:
     def _op_pinear_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
         if not isinstance(server_id, str) or not server_id:
-            raise OpError("pinear_mcp_server requires server_id str")
+            raise OpError("pinear_mcp_server requires a string server_id")
         import mcp_catalog as MCPC
         return {"ok": MCPC.pinear_server(self.memory, server_id, session_id or "humano")}
 
@@ -1041,7 +1043,7 @@ class MonitorFacade:
         server_id = op.get("server_id")
         motivo = op.get("motivo", "")
         if not isinstance(server_id, str) or not server_id:
-            raise OpError("revocar_mcp_server requires server_id str")
+            raise OpError("revocar_mcp_server requires a string server_id")
         import mcp_catalog as MCPC
         return {"ok": MCPC.revocar_server(self.memory, server_id, session_id or "humano", motivo)}
 
@@ -1052,9 +1054,9 @@ class MonitorFacade:
         descripcion = op.get("descripcion", "")
         riesgo = op.get("riesgo", 1)
         if not isinstance(server_id, str) or not isinstance(tool, str):
-            raise OpError("registrar_mcp_tool requires server_id/tool str")
+            raise OpError("registrar_mcp_tool requires string server_id/tool")
         if not isinstance(input_schema, dict):
-            raise OpError("registrar_mcp_tool requires input_schema dict")
+            raise OpError("registrar_mcp_tool requires an input_schema dictionary")
         import mcp_catalog as MCPC
         try:
             key = MCPC.registrar_tool(self.memory, server_id, tool, input_schema,
@@ -1071,9 +1073,9 @@ class MonitorFacade:
         descripcion = op.get("descripcion", "")
         riesgo = op.get("riesgo", 1)
         if not isinstance(server_id, str) or not isinstance(tool, str):
-            raise OpError("pinear_mcp_tool requires server_id/tool str")
+            raise OpError("pinear_mcp_tool requires string server_id/tool")
         if not isinstance(input_schema, dict):
-            raise OpError("pinear_mcp_tool requires input_schema dict")
+            raise OpError("pinear_mcp_tool requires an input_schema dictionary")
         import mcp_catalog as MCPC
         try:
             ok = MCPC.pinear_tool(self.memory, server_id, tool, input_schema,
@@ -1088,7 +1090,7 @@ class MonitorFacade:
         tool = op.get("tool")
         motivo = op.get("motivo", "")
         if not isinstance(server_id, str) or not isinstance(tool, str):
-            raise OpError("revocar_mcp_tool requires server_id/tool str")
+            raise OpError("revocar_mcp_tool requires string server_id/tool")
         import mcp_catalog as MCPC
         return {"ok": MCPC.revocar_tool(self.memory, server_id, tool, session_id or "humano", motivo)}
 
@@ -1097,7 +1099,7 @@ class MonitorFacade:
         tool = op.get("tool")
         motivo = op.get("motivo", "")
         if not isinstance(server_id, str) or not isinstance(tool, str):
-            raise OpError("marcar_deriva_mcp_tool requires server_id/tool str")
+            raise OpError("marcar_deriva_mcp_tool requires string server_id/tool")
         import mcp_catalog as MCPC
         return {"ok": MCPC.marcar_deriva(self.memory, server_id, tool,
                                          autor=session_id or "detector", motivo=motivo)}
@@ -1107,34 +1109,34 @@ class MonitorFacade:
         return {"ok": True, "mcp": MCPC.listar(self.memory)}
 
     def _op_ingestar_mcp(self, op, session_id=None):
-        """HUMAN (governance, M2): MCP ingestion with SIGNED MANIFEST.
+        """HUMANO (gobernanza, M2): ingesta MCP con MANIFIESTO FIRMADO.
 
-        The manifest is the list of pinned recipes + cap. ONE human authorization (Ed25519) binds
-        the complete manifest (rendered losslessly); there are no N signatures per recipe nor
-        LLM-chosen args. The monitor validates recipes against the catalog, consumes the
-        authorization atomically and forwards to the daemon `ingest` (batch). Returns
-        content-addressed snapshots; it does NOT write to the store (that is M3)."""
+        El manifiesto es la lista de recetas pineadas + tope. UNA autorización humana (Ed25519) ata
+        el manifiesto completo (renderizado sin pérdida); no hay N firmas por receta ni args elegidas
+        por el LLM. El monitor valida recetas contra el catálogo, consume la autorización
+        atómicamente y reenvía al daemon `ingest` (batch). Devuelve snapshots content-addressed;
+        NO escribe al store (eso es M3)."""
         manifesto = op.get("manifesto")
         if not isinstance(manifesto, dict):
-            raise OpError("ingestar_mcp requires 'manifesto' dict")
+            raise OpError("ingestar_mcp requires a 'manifesto' dictionary")
         recetas = manifesto.get("recetas")
         tope = manifesto.get("tope") or {}
         if not isinstance(recetas, list) or not recetas:
-            raise OpError("manifesto.recetas must be a non-empty list")
+            raise OpError("manifesto.recetas must be a nonempty list")
         if not isinstance(tope, dict):
-            raise OpError("manifesto.tope must be dict")
+            raise OpError("manifesto.tope must be a dictionary")
         llamadas = tope.get("llamadas", 5)
         max_bytes = tope.get("max_bytes_total", 1 << 20)
         if not isinstance(llamadas, int) or isinstance(llamadas, bool) or llamadas <= 0:
-            raise OpError("tope.llamadas invalid")
+            raise OpError("invalid tope.llamadas")
         if not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0:
-            raise OpError("tope.max_bytes_total invalid")
+            raise OpError("invalid tope.max_bytes_total")
         if len(recetas) > llamadas:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"manifest exceeds tope.llamadas ({llamadas})"}
         if self.memory is None:
-            return {"ok": False, "bloqueado": True, "detalle": "monitor without governed memory"}
-        # validate each recipe against the catalog (pinned + hash + EXACT args)
+            return {"ok": False, "bloqueado": True, "detalle": "monitor has no governed memory"}
+        # validar cada receta contra el catálogo (pineada + hash + args EXACTAS)
         import mcp_catalog as MCPC
         pineadas = MCPC.snapshot_recetas(self.memory)
         for r in recetas:
@@ -1148,41 +1150,41 @@ class MonitorFacade:
                         "detalle": f"recipe not pinned: {sid}/{tool}"}
             if hs != pr["hash_schema"] or args != pr["args"]:
                 return {"ok": False, "bloqueado": True,
-                        "detalle": f"recipe drifted (hash or args): {sid}/{tool}"}
-        # current human authorization bound to the canonical manifest
+                        "detalle": f"recipe drift (hash or args): {sid}/{tool}"}
+        # autorización humana vigente atada al manifiesto canónico
         import action_governance as GA
         try:
             import epoch as EP
-            epoch_current = EP.current_epoch()
+            epoca_vigente = EP.current_epoch()
         except EP.EpochError:
-            epoch_current = None
-        authorized = GA.current_authorization(self.memory, "mcp_ingesta", manifesto,
-                                              current_epoch=epoch_current,
+            epoca_vigente = None
+        autorizada = GA.current_authorization(self.memory, "mcp_ingesta", manifesto,
+                                              current_epoch=epoca_vigente,
                                               session_id=session_id)
-        if authorized is None:
+        if autorizada is None:
             return {"ok": False, "bloqueado": True,
-                    "detalle": "BLOCKED: mcp ingestion requires a current human authorization "
-                               "bound to the manifest"}
-        consumida = GA.marcar_usada(self.memory, authorized, session_id=session_id)
+                    "detalle": "BLOCKED: MCP ingestion requires current human authorization "
+                               "atada al manifiesto"}
+        consumida = GA.marcar_usada(self.memory, autorizada, session_id=session_id)
         if not consumida:
             return {"ok": False, "bloqueado": True,
-                    "detalle": "the authorization was already consumed (replay rejected)"}
-        _auth = self.memory.current(authorized)
+                    "detalle": "authorization already consumed (replay rejected)"}
+        _auth = self.memory.current(autorizada)
         _val = (_auth.get("value") or {}) if _auth else {}
         import mcp_egress_client as MEC
         try:
             meta, body = MEC.ingestar_mcp(recetas, nonce=_val.get("nonce"),
-                                          epoca=_val.get("epoch"),
+                                          epoca=_val.get("epoca", _val.get("epoch")),
                                           hash_accion=_val.get("hash_accion"))
         except MEC.McpEgressError as e:
             return {"ok": False, "bloqueado": True,
-                    "detalle": f"mcp ingestion blocked ({e.stage}): {e}"}
+                    "detalle": f"MCP ingestion blocked ({e.stage}): {e}"}
         resultados = meta.get("resultados") or []
         total_bytes = sum(x.get("n_bytes") or 0 for x in resultados)
         if total_bytes > max_bytes:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"ingestion exceeds tope.max_bytes_total ({max_bytes}): {total_bytes}"}
-        # M3: projection + write (two layers). The projectable content travels in `body`.
+        # M3: proyección + escritura (dos capas). El contenido proyectable viaja en `body`.
         import json as _json
         import mcp_ingestor as MI
         try:
@@ -1218,20 +1220,20 @@ class MonitorFacade:
         import connectors as C
         import action_governance as GA
 
-        tipo = intent.get("tipo")
-        if tipo not in ("http", "mcp"):
+        kind = intent.get("tipo")
+        if kind not in ("http", "mcp"):
             return {"ok": False, "bloqueado": True, "detalle": "unsupported intent type"}
 
         # Validate the canonical intent, rejecting descriptive fields and url/destino. Validation,
         # risk scoring and signing all operate on this same dictionary.
         try:
-            intent = IC.validate_http(intent) if tipo == "http" else IC.validate_mcp(intent)
+            intent = IC.validate_http(intent) if kind == "http" else IC.validate_mcp(intent)
         except IC.InvalidIntentError as e:
             return {"ok": False, "bloqueado": True, "detalle": f"invalid intent: {e}"}
 
-        risk = C.effective_risk(tipo, intent)
+        risk = C.effective_risk(kind, intent)
         if risk <= 0:
-            # v1: no risk-zero templates; defense in depth: still require the gate.
+            # v1: no hay plantillas a riesgo 0; defensa en profundidad: igual exigir gate.
             risk = 1
 
         # Inline gate: risk >= 1 requires current human authorization bound to the intent hash.
@@ -1246,40 +1248,40 @@ class MonitorFacade:
         except EP.EpochError:
             epoch_current = None
             # An unreadable current epoch rejects epoch-bound authorization (default deny).
-        authorized = GA.current_authorization(self.memory, tipo, intent,
+        authorized = GA.current_authorization(self.memory, kind, intent,
                                               current_epoch=epoch_current,
                                               session_id=session_id)
         if authorized is None:
             return {"ok": False, "bloqueado": True, "riesgo": risk,
-                    "detalle": (f"BLOCKED: {tipo} egress requires current human authorization "
+                    "detalle": (f"BLOCKED: {kind.upper()} egress requires current human authorization "
                                 f"(risk {risk}). No permission is bound to the intent.")}
-        # consume BEFORE forwarding (atomic CAS; single use, no double-spend window).
-        # The session enters as a PREDICATE of the same CAS (Fable: an attempt from another session consumes nothing).
+        # Consume before forwarding using atomic CAS to enforce single use. Session identity is
+        # a predicate of that same CAS, so another session cannot consume the authorization.
         consumida = GA.marcar_usada(self.memory, authorized, session_id=session_id)
         if not consumida:
             return {"ok": False, "bloqueado": True,
                     "detalle": "authorization was already consumed (replay rejected)"}
 
-        # forward to the executor (the monitor's client, not the agent's). It is passed the
-        # nonce/epoch/hash of the consumed authorization (fields SEPARATE from the intent) so the
-        # executor records the REAL egress in its external ledger (P0 observability).
+        # reenviar al ejecutor (cliente del monitor, no del agente). Se le pasan nonce/época/hash de
+        # la autorización consumida (campos SEPARADOS del intent) para que el ejecutor registre el
+        # egreso REAL en su ledger externo (P0 observabilidad).
         _auth = self.memory.current(authorized)
         _val = (_auth.get("value") or {}) if _auth else {}
         nonce = _val.get("nonce")
-        epoch = _val.get("epoch")
+        epoca = _val.get("epoca", _val.get("epoch"))
         hash_accion = _val.get("hash_accion")
-        if tipo == "http":
+        if kind == "http":
             import proxy_client as PC
-            return PC.request_egress(intent, nonce=nonce, epoch=epoch, action_hash=hash_accion)
-        # mcp: separate daemon (hcma-mcp-egress), NOT the http proxy (POST+body, returns content).
+            return PC.request_egress(intent, nonce=nonce, epoch=epoca, action_hash=hash_accion)
+        # mcp: daemon aparte (hcma-mcp-egress), NO el proxy http (POST+body, devuelve contenido).
         import mcp_egress_client as MEC
         try:
-            meta, body = MEC.pedir_mcp(intent, nonce=nonce, epoca=epoch, hash_accion=hash_accion)
+            meta, body = MEC.pedir_mcp(intent, nonce=nonce, epoca=epoca, hash_accion=hash_accion)
         except MEC.McpEgressError as e:
             return {"ok": False, "bloqueado": True,
-                    "detalle": f"mcp egress blocked ({e.stage}): {e}"}
+                    "detalle": f"MCP egress blocked ({e.stage}): {e}"}
         return {"ok": True, "snapshot": meta,
-                "detalle": "mcp completed (content sha256=%s)" % meta.get("sha256_in")}
+                "detalle": "mcp completado (contenido sha256=%s)" % meta.get("sha256_in")}
 
 
 def request(memory, op, registration_nonces=None, current_epoch=0):

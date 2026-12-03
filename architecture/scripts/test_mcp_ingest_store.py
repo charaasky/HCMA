@@ -25,7 +25,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -92,7 +92,7 @@ def test_buscar_claimed_excluye_mcp():
     m.write("mcp:p:t:rec", "zafiro_mcp_valor", source="mcp:p:t")
     # un claim del chat con término distintivo
     m.write("color_gema", "zafiro_chat_valor", source="chat:usuario")
-    res = m.buscar_claimed("zafiro")
+    res = m.search_claimed("zafiro")
     keys = [r["key"] for r in res]
     check("buscar_claimed devuelve el claim del chat", "color_gema" in keys)
     check("buscar_claimed NO devuelve el hecho MCP", "mcp:p:t:rec" not in keys, str(keys))
@@ -104,9 +104,9 @@ def test_promover_claim_rechaza_mcp():
     v = m.write("mcp:p:t:rec", {"q": "a"}, source="mcp:p:t")
     try:
         m.promote_claim("mcp:p:t:rec", v, "humano")
-        check("promote_claim rechaza hecho mcp", False)
+        check("promover_claim rechaza hecho mcp", False)
     except ValueError as e:
-        check("promote_claim rechaza hecho mcp", "source chat:*" in str(e))
+        check("promover_claim rechaza hecho mcp", "source chat:*" in str(e))
     m.close()
 
 

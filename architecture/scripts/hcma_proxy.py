@@ -43,9 +43,9 @@ SCRIPTS = None  # set en _import_intent() para no acoplar rutas en import
 # v1: IPv4-only (declarable simplification; a hostile AAAA is not resolved/used).
 _IPV6_ALLOWED = False
 
-# Fuente única del criterio (hallazgo 8/16/17): ip_global_v4.ip_permitida. Antes esta lógica
+# Fuente única del criterio (hallazgo 8/16/17): ip_global_v4.is_ip_allowed. Antes esta lógica
 # estaba duplicada acá y divergía del set nft GLOBAL_V4 de los firewall (huecos/sobrebloqueo).
-_EXCLUIDOS_V4 = None  # retrocompat: la lista real vive en ip_global_v4.EXCLUIDOS_V4
+_EXCLUDED_IPV4 = None  # retrocompat: la lista real vive en ip_global_v4.EXCLUDED_IPV4
 
 
 def _import_ip_global():
@@ -60,7 +60,7 @@ def _import_ip_global():
 
 def _ip_allowed(ip):
     """Returns True only if `ip` is allowed public global unicast IPv4. Default-deny."""
-    return _import_ip_global().ip_permitida(ip)
+    return _import_ip_global().is_ip_allowed(ip)
 
 
 class ProxyError(ValueError):
@@ -149,8 +149,6 @@ def ensamblar_request(intent):
     parts = []
     for q in query:
         from urllib.parse import quote
-        # (finding 9) the key is also quoted (in addition to the strict validation in
-        # canonical_intent): a key 'a=1&b' no longer injects extra parameters into the query.
         key = quote(_without_bytes_control(q["clave"], "query.clave"), safe="")
         if q["tipo"] == "string":
             # quote() already escapes spaces/control from the value; we validate raw that it does not inject

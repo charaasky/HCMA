@@ -29,7 +29,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -63,15 +63,15 @@ def test_continuidad_end_to_end():
                                           "formulas": [{"name": "suma", "expr": "20 + 7", "unit": ""}]}
     LG._write_monitor = lambda op: {"ok": True, "version": 1}
     try:
-        r1 = LG.resolver_calculo("cuanto es 20 mas siete", "test-model", usuario="mauro", alcance="privado")
+        r1 = LG.resolve_calculation("cuanto es 20 mas siete", "test-model", usuario="mauro", alcance="privado")
         check("turno 1: suma = 27", r1.get("ok") and "suma = 27" in r1["texto"], r1.get("texto"))
 
         LG._decompose_calculation = lambda q, m: (llamado.append(q), {"es_calculo": False})[1]
-        r2 = LG.resolver_calculo("menos 25?", "test-model", usuario="mauro", alcance="privado")
+        r2 = LG.resolve_calculation("menos 25?", "test-model", usuario="mauro", alcance="privado")
         check("turno 2: resultado = 2 (27 - 25)", r2.get("ok") and "resultado = 2" in r2["texto"], r2.get("texto"))
         check("turno 2 NO llamó al descomponedor", len(llamado) == 0, str(llamado))
 
-        r3 = LG.resolver_calculo("sumale cinco", "test-model", usuario="mauro", alcance="privado")
+        r3 = LG.resolve_calculation("sumale cinco", "test-model", usuario="mauro", alcance="privado")
         check("turno 3: resultado = 7 (2 + 5, verbo clítico 'sumale')",
               r3.get("ok") and "resultado = 7" in r3["texto"], r3.get("texto"))
         check("turno 3 NO llamó al descomponedor", len(llamado) == 0, str(llamado))
@@ -87,7 +87,7 @@ def test_continuidad_sin_contexto():
     original_write = LG._write_monitor
     LG._write_monitor = lambda op: {"ok": True, "version": 1}
     try:
-        r = LG.resolver_calculo("menos 25?", "test-model", usuario="nadie", alcance="privado")
+        r = LG.resolve_calculation("menos 25?", "test-model", usuario="nadie", alcance="privado")
         check("'menos 25?' sin resultado previo => no_es_calculo",
               r.get("ok") is False and r.get("razon") == "no_es_calculo", str(r))
     finally:
@@ -100,10 +100,10 @@ def test_buscar_filtra_internos():
     m.write("skill:demo:spec", {"nombre": "demo"}, source="ingeniero", verified=True)
     m.write("test:demo:h:caso", {"pass": True}, source="ingeniero", verified=True)
     m.write("perra:color", "negra", source="ingeniero", verified=True)
-    claves_skill = {f["key"] for f in m.buscar("demo", top_k=20)}
+    claves_skill = {f["key"] for f in m.search("demo", top_k=20)}
     check("buscar NO trae skill:/test: internos",
           not any(k.startswith(("skill:", "test:")) for k in claves_skill), str(claves_skill))
-    claves_color = {f["key"] for f in m.buscar("color", top_k=20)}
+    claves_color = {f["key"] for f in m.search("color", top_k=20)}
     check("buscar SÍ trae hechos de usuario", "perra:color" in claves_color, str(claves_color))
     m.close()
 
@@ -126,7 +126,7 @@ def test_anafora():
     LG._decompose_calculation = fake_decomp
     LG._write_monitor = lambda op: {"ok": True, "version": 1}
     try:
-        r = LG.resolver_calculo("y eso sumado a veintiuno menos dos?", "test-model",
+        r = LG.resolve_calculation("y eso sumado a veintiuno menos dos?", "test-model",
                                 usuario="mauro", alcance="privado")
         check("anáfora end-to-end: resultado = 17",
               r.get("ok") and "resultado = 17" in r["texto"], r.get("texto"))

@@ -25,7 +25,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 # Aislar el binding de ÉPOCA (se testea en test_epoch_binding.py): este test es del GATE de
-# autorización. Apuntar a un archivo de época INEXISTENTE => EP.current_epoch() lanza EpochError
+# autorización. Apuntar a un archivo de época INEXISTENTE => EP.epoca_actual() lanza EpocaError
 # => epoca_vigente=None => sin binding (dev mode). Si no, el archivo de producción
 # /var/lib/hcma-monitor/epoca (época=0) rechazaría las autorizaciones firmadas SIN epoch.
 os.environ["HCMA_EPOCA_FILE"] = "/tmp/hcma-epoca-inexistente-test"
@@ -46,7 +46,7 @@ FAIL = []
 
 
 def check(name, cond, detail=""):
-    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
         FAIL.append(name)
 
@@ -127,7 +127,7 @@ def test_intent_cambiado_no_reusa_authorization():
           r.get("detalle", "")[:60])
 
 
-def test_mcp_without_authorization_blocked():
+def test_mcp_sin_autorizacion_bloqueado():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
@@ -135,16 +135,16 @@ def test_mcp_without_authorization_blocked():
           r.get("detalle", "")[:60])
 
 
-def test_mcp_with_authorization_passes_gate():
+def test_mcp_con_autorizacion_pasa_gate():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     k, _ = GA.declare_need(m, "obj", "mcp", "consulta MCP", GA.RISK_REVERSIBLE)
-    signature, exp, nonce = _sign_como_human(k, "mcp", INTENT_MCP_CANON)
-    GA.autorizar(m, k, "mcp", INTENT_MCP_CANON, signature, nonce=nonce)
+    firma, exp, nonce = _sign_como_human(k, "mcp", INTENT_MCP_CANON)
+    GA.autorizar(m, k, "mcp", INTENT_MCP_CANON, firma, nonce=nonce)
     # pasa el gate y reenvía al daemon MCP (que NO corre => proxy_down). Que llegue a proxy_down
     # prueba que PASÓ el gate (no quedó bloqueado por falta de autorización).
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
-    paso_gate = "requiere autorización" not in r.get("detalle", "")
+    paso_gate = "proxy_down" in r.get("detalle", "")
     check("mcp con autorización SÍ pasa el gate (llega a proxy_down)", paso_gate,
           r.get("detalle", "")[:60])
 
@@ -154,7 +154,7 @@ if __name__ == "__main__":
     test_authorization_passes_gate()
     test_authorization_consumida_no_reusable()
     test_intent_cambiado_no_reusa_authorization()
-    test_mcp_without_authorization_blocked()
-    test_mcp_with_authorization_passes_gate()
-    print("\nRESULT: %d FAIL" % len(FAIL))
+    test_mcp_sin_autorizacion_bloqueado()
+    test_mcp_con_autorizacion_pasa_gate()
+    print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

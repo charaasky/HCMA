@@ -29,7 +29,7 @@ def check(name, cond, detail=""):
 
 
 def _unit(spec):
-    out = C.computar(spec)
+    out = C.compute(spec)
     return out[0]["unit"], out[0]["value"]
 
 

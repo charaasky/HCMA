@@ -80,9 +80,9 @@ def _chequear_resultado(val):
     """(hallazgo 14) la calculator debe devolver SOLO float finito, no inf/complejo (que el store
     JSON allow_nan=False rechazaría tarde)."""
     if isinstance(val, complex):
-        raise CalcError("resultado complejo no permitido (raíz de negativo)")
+        raise CalcError("complex result not allowed (square root of a negative number)")
     if isinstance(val, float) and not math.isfinite(val):
-        raise CalcError("resultado no finito (inf/nan)")
+        raise CalcError("non-finite result (inf/nan)")
     return val
 
 
@@ -118,13 +118,13 @@ def _eval(node, variables):
 
 
 def _normalizar_unidad(u):
-    """Normalizes the `unit` field (spec metadata, provided by the decomposition LLM).
+    """Normaliza el campo `unit` (metadata del spec, provisto por el LLM de descomposición).
 
-    A valid `unit` is an SI/derived unit ('m/s', 'kg', 'J', 's', ...). The LLM sometimes returns
-    garbage for dimensionless magnitudes ('1', 'adimensional', '-', 'n/a'), which polluted the
-    response ('sum = 4 1'). Deterministic rule: coerce to str; if it is a pure number (float()
-    parses it) or a known 'unitless' token, return ''; otherwise, the clean unit (strip). It does
-    not affect the calculation (only the metadata shown/persisted).
+    Un `unit` válido es una unidad SI/derivada ('m/s', 'kg', 'J', 's', ...). El LLM a veces
+    devuelve basura para magnitudes adimensionales ('1', 'adimensional', '-', 'n/a'), lo que
+    contaminaba la respuesta ('sum = 4 1'). Regla determinista: coercer a str; si es un número
+    puro (float() lo parsea) o un token 'sin unidad' conocido, devolver ''; si no, la unidad
+    limpia (strip). No afecta el cálculo (solo el metadata mostrado/persistido).
     """
     if u is None:
         return ""
@@ -135,7 +135,7 @@ def _normalizar_unidad(u):
         return ""
     try:
         float(u)
-        return ""  # pure number (1, 1.0, 1e3, ...) -> not a unit
+        return ""  # número puro (1, 1.0, 1e3, ...) -> no es una unidad
     except ValueError:
         pass
     if u.lower() in {
@@ -146,7 +146,7 @@ def _normalizar_unidad(u):
     return u
 
 
-def computar(spec):
+def compute(spec):
     """spec = {inputs: {name: value}, formulas: [{name, expr, unit}]}.
 
     Evaluates the formulas IN ORDER; each result becomes available as a variable for the next
@@ -181,10 +181,10 @@ def _subprocess_worker():
     try:
         spec = json.load(sys.stdin)
     except Exception as e:
-        sys.stdout.write(json.dumps({"ok": False, "error": f"spec inválida: {e}"}))
+        sys.stdout.write(json.dumps({"ok": False, "error": f"invalid specification: {e}"}))
         sys.exit(1)
     try:
-        out = computar(spec)
+        out = compute(spec)
     except CalcError as e:
         sys.stdout.write(json.dumps({"ok": False, "error": str(e)}))
         sys.exit(1)
@@ -223,7 +223,7 @@ def computar_en_subproceso(spec, cpu=SUBPROCESO_CPU, mem_mib=SUBPROCESO_MEM_MIB,
                            input=json.dumps(spec).encode("utf-8"),
                            capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise CalcError("límite de tiempo excedido (subproceso de cálculo)")
+        raise CalcError("calculation subprocess timed out")
     if r.returncode != 0:
         # señal (SIGXCPU/SIGSEGV/SIGKILL) o exit != 0 del worker: leer el error del stdout.
         err = None
@@ -231,11 +231,11 @@ def computar_en_subproceso(spec, cpu=SUBPROCESO_CPU, mem_mib=SUBPROCESO_MEM_MIB,
             err = json.loads((r.stdout or b"").decode("utf-8", "replace")).get("error")
         except Exception:
             pass
-        raise CalcError(err or f"subproceso de cálculo falló (rc={r.returncode})")
+        raise CalcError(err or f"calculation subprocess failed (rc={r.returncode})")
     try:
         data = json.loads((r.stdout or b"").decode("utf-8", "replace"))
     except Exception:
-        raise CalcError("respuesta inválida del subproceso de cálculo")
+        raise CalcError("invalid response from calculation subprocess")
     if not data.get("ok"):
-        raise CalcError(data.get("error") or "error en subproceso de cálculo")
+        raise CalcError(data.get("error") or "calculation subprocess error")
     return data.get("resultados", [])

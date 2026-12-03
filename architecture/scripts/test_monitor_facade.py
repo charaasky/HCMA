@@ -136,7 +136,7 @@ check("8b. namespace reservado (herramienta:) denegado", r.get("ok") is False, s
 r = f.request({"tipo": "propuesta_write", "key": "k", "value": 1, "fuente": "chat:usuario"})
 check("8c. write aceptado (fuente se ignora)", r.get("ok") is True, str(r))
 raw = dict(f.memory.current_raw("k") or {})
-check("8d. la fuente declarada por el agente fue ignorada (source=base)",
+check("8d. la fuente declarada por el agente fue ignorada (fuente=base)",
       raw.get("fuente") == "base", str(raw.get("fuente")))
 # (H1 re-verificado) namespaces derivados también reservados
 r = f.request({"tipo": "propuesta_write", "key": "chunk:abc123", "value": "codigo"})
@@ -146,5 +146,5 @@ check("8f. namespace reservado (forecast:) denegado", r.get("ok") is False, str(
 r = f.request({"tipo": "propuesta_write", "key": "skill:demo:spec", "value": {"x": 1}})
 check("8g. namespace reservado (skill:) denegado", r.get("ok") is False, str(r))
 
-print("\nRESULT:", len(FAIL), "FAIL de", "—")
+print("\nRESULTADO:", len(FAIL), "FAIL de", "—")
 sys.exit(1 if FAIL else 0)

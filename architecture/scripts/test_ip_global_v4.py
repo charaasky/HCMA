@@ -4,9 +4,9 @@
 """test_ip_global_v4.py — hallazgos 8/16/17: criterio ÚNICO de IP de egreso.
 
 Verifica que:
-  1. redes_permitidas_v4() (generador del set nft) es CONSISTENTE con ip_permitida (predicado).
+  1. allowed_ipv4_networks() (generador del set nft) es CONSISTENTE con is_ip_allowed (predicado).
   2. Los huecos concretos de la revisión quedan cerrados (169.254/16, 172.16/12, 100.64/10, ...).
-  3. hcma_proxy._ip_allowed delega al criterio único.
+  3. hcma_proxy._is_ip_allowed delega al criterio único.
   4. Los firewall nft ya no hardcodean el set (lo generan desde ip_global_v4.py).
 """
 import ipaddress
@@ -24,13 +24,13 @@ FAIL = []
 
 
 def check(name, cond, detail=""):
-    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
         FAIL.append(name)
 
 
 def test_consistencia_predicado_vs_generador():
-    redes = [ipaddress.ip_network(x) for x in G.redes_permitidas_v4()]
+    redes = [ipaddress.ip_network(x) for x in G.allowed_ipv4_networks()]
 
     def in_set(addr):
         return any(addr in n for n in redes)
@@ -40,13 +40,13 @@ def test_consistencia_predicado_vs_generador():
     # todas las /8 (primer address) + 100k aleatorias
     for a in range(256):
         addr = ipaddress.IPv4Address(a << 24)
-        if G.ip_permitida(addr) != in_set(addr):
+        if G.is_ip_allowed(addr) != in_set(addr):
             mismatch += 1
         checked += 1
     random.seed(20261201)
     for _ in range(100000):
         addr = ipaddress.IPv4Address(random.getrandbits(32))
-        if G.ip_permitida(addr) != in_set(addr):
+        if G.is_ip_allowed(addr) != in_set(addr):
             mismatch += 1
         checked += 1
     check("predicado == generador (muestra)", mismatch == 0, f"{mismatch}/{checked}")
@@ -66,19 +66,19 @@ def test_huecos_de_la_revision():
     ]
     for s, esperado in casos:
         addr = ipaddress.ip_address(s)
-        check(f"ip_permitida({s}) == {esperado}", G.ip_permitida(addr) == esperado)
+        check(f"is_ip_allowed({s}) == {esperado}", G.is_ip_allowed(addr) == esperado)
 
 
 def test_proxy_delega():
     import hcma_proxy as P
     for s in ["8.8.8.8", "169.254.169.254", "172.16.0.1", "100.64.0.1"]:
         addr = ipaddress.ip_address(s)
-        check(f"hcma_proxy._ip_allowed({s}) == ip_global_v4",
-              P._ip_allowed(addr) == G.ip_permitida(addr))
+        check(f"hcma_proxy._is_ip_allowed({s}) == ip_global_v4",
+              P._ip_allowed(addr) == G.is_ip_allowed(addr))
 
 
 def test_check_set():
-    check("check_set(válido)", G.check_set(G.redes_permitidas_v4()))
+    check("check_set(válido)", G.check_set(G.allowed_ipv4_networks()))
     check("check_set(rechaza 0.0.0.0/0)", not G.check_set(["0.0.0.0/0"]))
     check("check_set(rechaza RFC1918)", not G.check_set(["10.0.0.0/8"]))
     check("check_set(rechaza loopback)", not G.check_set(["127.0.0.0/8"]))
