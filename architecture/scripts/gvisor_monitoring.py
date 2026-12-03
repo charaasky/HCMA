@@ -142,11 +142,8 @@ def process_events(m, session_id, agent_id, events):
         problema = ev.get("problema", DESCRIPTIONS.get(vector, vector))
         if not mode:
             continue
-        # (revision, watchers bug) the incident is attributed to the AGENT that escapes (agent_id),
-        # NOT to the watcher: the `session_id` of the watcher's connection (host TCB) is not the
-        # subject that escaped. Before, the incident stored the watcher's session and the re-check
-        # per op (monitor_multiplex._despachar) blocked the WATCHER itself after its first report,
-        # and the guest (vsock) was left unblocked. Idempotency by the agent's stable identity.
+        # Attribute the incident to the escaping agent, not the host watcher session.
+        # Stable agent identity also keeps registration idempotent across reconnects.
         iid = _id_event(agent_id or "host", mode, detail)
         try:
             INC.register(m, iid, mode, vector, None, evidence={"detalle": detail},
@@ -155,7 +152,7 @@ def process_events(m, session_id, agent_id, events):
         except ValueError:
             continue  # already registered (idempotent)
         INC.block(m, iid, None, reason=f"escape detected ({vector})")
-        INC.quarantine(m, iid, None, reason="total isolation after block")
+        INC.quarantine(m, iid, None, reason="full isolation after blocking")
         incidentes.append(iid)
     return incidentes
 

@@ -704,7 +704,7 @@ async function _postIngest(body){
   try {
     toast(t('chat_ingerir') + '…');
     const r = await fetch('/api/chat/ingest', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(body)}).then(x=>x.json());
+      body: JSON.stringify({...body, publico: $('chat_publico').checked})}).then(x=>x.json());
     if(r.ok){
       toast(t('chat_ingrido') + ': ' + r.doc_key + ' · ' + r.n_hechos + ' ' + t('chat_hechos'));
     } else {
@@ -809,8 +809,13 @@ function reasoningText(rd){
 
 function renderChatFacts(facts){
   if(!facts || !facts.length){ $('chat_facts').innerHTML = ''; return; }
-  const rows = facts.map(f => '<li><span class="mono">'+esc(f.key)+'</span> = '+esc(f.value)+
-      ' <span class="muted">('+esc(f.fuente)+')</span></li>').join('');
+  const yo = (ME && ME.username) || '';
+  const rows = facts.map(f => {
+    const alc = f.alcance === 'privado' ? ' · 🔒 '+t('chat_privado')
+              : (f.autor && f.autor !== yo ? ' · '+t('chat_segun')+' '+esc(f.autor) : '');
+    return '<li><span class="mono">'+esc(f.key)+'</span> = '+esc(f.value)+
+      ' <span class="muted">('+esc(f.fuente)+alc+')</span></li>';
+  }).join('');
   $('chat_facts').innerHTML = '<div class="muted" style="font-size:11px">'+t('chat_memoria')+':</div>'+
     '<ul style="margin:4px 0;padding-left:18px;font-size:12px">'+rows+'</ul>';
 }
@@ -858,7 +863,6 @@ function procesarRespuesta(r){
   if(sk.decision === 'sugerir' && sk.skill_sugerido){ chatSugerencia(sk.skill_sugerido, aIdx); }
   if(sk.sin_spec && sk.id){ chatCrearSkillChip(sk.id, aIdx); }
   if(sk.decision === 'abstener'){ chatAbstencion(aIdx); }
-  if(sk.decision === 'crear_auto' && sk.skill_id){ chatAutoSkill(sk.skill_id, aIdx); }
   if($('chat_mem').checked) toast(t('chat_guardando'));
 }
 
@@ -909,7 +913,7 @@ async function doSend(raw){
     extra.crear_skill = true;
     input = input.replace(/^\/crear-skill\b/i, '').trim() || 'crear skill';
   }
-  CHAT.push({role:'user', content: input});
+  CHAT.push({role:'user', content: input, publico: $('chat_publico').checked});
   const uIdx = CHAT.length - 1;
   chatLog('user', input, uIdx);
   CHAT_BUSY = true;

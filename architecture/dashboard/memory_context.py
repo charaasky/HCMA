@@ -214,7 +214,7 @@ def _candidate_surfaces(query, max_words=4):
     """Surfaces candidatas (slugs) para el hop 1 de alias: palabras sueltas + n-gramas contiguos
     (1..max_words). Cubre aliases multi-palabra ('san martin' -> 'san_martin'), no solo palabras.
 
-    El slug usa sqlite_memory._norm_slug (la MISMA normalización que create_alias), no
+    El slug usa sqlite_memory._norm_slug (la MISMA normalización que crear_alias), no
     slug_canon.slug (que difiere en acentos/no-latino)."""
     import slug_canon
     from sqlite_memory import _norm_slug
@@ -277,7 +277,7 @@ def resolve_alias(query, decision=None, k=8, usuario=None):
         if len(targets) > 1:
             return None
         surface, target, _tier = found[0]
-        facts = m.facts_entidad(target, usuario=usuario)
+        facts = m.entity_facts(target, usuario=usuario)
         # The literal ORDERS, it does not decide: literal hit first, then the rest by key.
         q_set = set(q_words)
         hits = [f for f in facts if f.get("prop") in q_set]
@@ -313,8 +313,8 @@ def entity_block(res, facts=None):
     for f in facts:
         lines.append("%s = %s" % (_key_vista(f["key"]), _val(f.get("value"))))
     if complete:
-        lines.append("[END · These are ALL facts for this entity. If the requested item is not in "
-                     "this list, say it is not registered and cite the key you used.]")
+        lines.append("[END · These are ALL facts for this entity. If the requested item is absent, "
+                     "say it is not registered and cite the key used.]")
     else:
         lines.append("[END · Facts for this entity (TRUNCATED: more exist). Cite the key used; "
                      "if the requested item is absent, say so rather than inventing it.]")

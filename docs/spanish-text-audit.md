@@ -1,8 +1,8 @@
 # Spanish text audit
 
-Snapshot: 2026-12-01. Scanned **443 UTF-8 text files** across the repository; **2 binary or non-UTF-8 files** were skipped. 0 read errors.
+Snapshot: 2026-12-03. Scanned **489 UTF-8 text files** across the repository; **2 binary or non-UTF-8 files** were skipped. 0 read errors.
 
-Current files: **361** files with **10296** matching lines. Historical inventories: **2** files with **9818** matching lines, reported separately below.
+Current files: **410** files with **12691** matching lines. Historical inventories: **2** files with **9818** matching lines, reported separately below.
 
 This is an offline vocabulary and context search, not a language classifier. Each line is a candidate for review: Spanish words shared with English, names, examples, filenames, protocol keys, data and quotations can be false positives or intentionally preserved. Spanish outside the vocabulary may be missed. Multiple words on a line count as one matching line. Context-only matches need extra review. Matching is case- and accent-insensitive; separators in identifiers are examined as word boundaries. Excerpts are truncated to 240 characters; open the file at the indicated line for complete context.
 
@@ -14,19 +14,20 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 
 ## Current files by extension
 
-- `.py`: 8110 matching lines
-- `.js`: 1936 matching lines
-- `.md`: 69 matching lines
-- `.sh`: 61 matching lines
-- `(no extension)`: 45 matching lines
-- `.html`: 31 matching lines
+- `.py`: 10003 matching lines
+- `.js`: 1937 matching lines
+- `.md`: 438 matching lines
+- `.sh`: 153 matching lines
+- `.service`: 47 matching lines
+- `(no extension)`: 46 matching lines
+- `.html`: 32 matching lines
 - `.cjs`: 14 matching lines
-- `.service`: 10 matching lines
 - `.yml`: 8 matching lines
 - `.tex`: 6 matching lines
 - `.json`: 4 matching lines
 - `.hcma-dashboard`: 1 matching lines
 - `.rules`: 1 matching lines
+- `.example`: 1 matching lines
 
 ## Current files
 
@@ -36,8 +37,8 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **13** [salir, Salir]: `manual_ayuda:'Manual de ayuda', salir:'Salir',`
 - **14** [Resumen, Seguridad]: `tab_overview:'Resumen', tab_memory:'Memoria', tab_skills:'Skills', tab_security:'Seguridad',`
 - **15** [Herramientas]: `tab_tools:'Herramientas', tab_users:'Usuarios',`
-- **16** [iniciar, Iniciar]: `iniciar_sesion:'Iniciar sesión', usuario:'usuario', contrasena:'contraseña',`
-- **17** [codigo, código, verificar, Verificar]: `continuar:'Continuar', codigo_6:'código de 6 dígitos', verificar:'Verificar',`
+- **16** [Iniciar, iniciar]: `iniciar_sesion:'Iniciar sesión', usuario:'usuario', contrasena:'contraseña',`
+- **17** [codigo, código, Verificar, verificar]: `continuar:'Continuar', codigo_6:'código de 6 dígitos', verificar:'Verificar',`
 - **18** [componentes, salud, Salud]: `salud:'Salud de componentes', observabilidad:'Observabilidad de enforcement (P0)',`
 - **20** [Herramientas, herramientas, instalación]: `herramientas_cmdb:'Herramientas (CMDB) — instalación/cableado con aprobación humana',`
 - **21** [inventario, Inventario]: `inventario:'Inventario (SBOM) — bibliotecas/binarios disponibles con versiones',`
@@ -91,7 +92,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **109** [Memória]: `tab_overview:'Visão geral', tab_memory:'Memória', tab_skills:'Skills', tab_security:'Segurança',`
 - **110** [Usuários]: `tab_tools:'Ferramentas', tab_users:'Usuários',`
 - **111** [iniciar]: `iniciar_sesion:'Entrar', usuario:'usuário', contrasena:'senha',`
-- **112** [codigo, código, verificar, Verificar]: `continuar:'Continuar', codigo_6:'código de 6 dígitos', verificar:'Verificar',`
+- **112** [codigo, código, Verificar, verificar]: `continuar:'Continuar', codigo_6:'código de 6 dígitos', verificar:'Verificar',`
 - **113** [componentes, dos, salud]: `salud:'Saúde dos componentes', observabilidad:'Observabilidade de aplicação (P0)',`
 - **115** [herramientas]: `herramientas_cmdb:'Ferramentas (CMDB) — instalação/cabeamento com aprovação humana',`
 - **116** [inventario, Inventário]: `inventario:'Inventário (SBOM) — bibliotecas/binários disponíveis com versões',`
@@ -254,19 +255,19 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **528** [falta]: `gateway_key:'ключ шлюза', gateway_regenerar:'пересоздать ключ', gateway_key_falta:'не задан',`
 - **533** [falta]: `gateway_key:'ゲートウェイキー', gateway_regenerar:'キーを再生成', gateway_key_falta:'未設定',`
 - **551** [mensaje]: `tab_chat:'Chat', chat_titulo:'Chat con memoria HCMA', chat_input_ph:'escribí tu mensaje…',`
-- **552** [enviar, procedencia, usar]: `chat_enviar:'enviar', chat_usar_memoria:'usar memoria HCMA', chat_memoria:'hechos recuperados (procedencia)',`
+- **552** [enviar, procedencia, publico, pública, usar]: `chat_enviar:'enviar', chat_usar_memoria:'usar memoria HCMA', chat_publico:'información pública (consultable por otros usuarios)', chat_privado:'privado', chat_segun:'según', chat_memoria:'hechos recuperados (procedencia)',`
 - **553** [agente]: `chat_tu:'vos', chat_ia:'agente'`
-- **557** [enviar, usar]: `chat_enviar:'send', chat_usar_memoria:'use HCMA memory', chat_memoria:'retrieved facts (provenance)',`
-- **562** [enviar, usar]: `chat_enviar:'envoyer', chat_usar_memoria:'utiliser la mémoire HCMA', chat_memoria:'faits récupérés (provenance)',`
+- **557** [enviar, publico, usar]: `chat_enviar:'send', chat_usar_memoria:'use HCMA memory', chat_publico:'public information (other users can query it)', chat_privado:'private', chat_segun:'according to', chat_memoria:'retrieved facts (provenance)',`
+- **562** [enviar, publico, usar]: `chat_enviar:'envoyer', chat_usar_memoria:'utiliser la mémoire HCMA', chat_publico:'information publique (consultable par d\'autres utilisateurs)', chat_privado:'privé', chat_segun:'selon', chat_memoria:'faits récupérés (provenance)',`
 - **566** [memória]: `tab_chat:'Chat', chat_titulo:'Chat com a memória HCMA', chat_input_ph:'digite sua mensagem…',`
-- **567** [enviar, usar]: `chat_enviar:'enviar', chat_usar_memoria:'usar memória HCMA', chat_memoria:'fatos recuperados (proveniência)',`
+- **567** [enviar, publico, pública, usar]: `chat_enviar:'enviar', chat_usar_memoria:'usar memória HCMA', chat_publico:'informação pública (consultável por outros usuários)', chat_privado:'privado', chat_segun:'segundo', chat_memoria:'fatos recuperados (proveniência)',`
 - **568** [agente]: `chat_tu:'você', chat_ia:'agente'`
-- **572** [enviar, usar]: `chat_enviar:'发送', chat_usar_memoria:'使用 HCMA 记忆', chat_memoria:'检索到的事实（溯源）',`
-- **577** [enviar, usar]: `chat_enviar:'भेजें', chat_usar_memoria:'HCMA मेमोरी उपयोग करें', chat_memoria:'प्राप्त तथ्य (उद्गम)',`
-- **582** [enviar, usar]: `chat_enviar:'إرسال', chat_usar_memoria:'استخدام ذاكرة HCMA', chat_memoria:'الحقائق المسترجعة (المصدر)',`
-- **587** [enviar, usar]: `chat_enviar:'পাঠান', chat_usar_memoria:'HCMA মেমোরি ব্যবহার করুন', chat_memoria:'প্রাপ্ত তথ্য (উৎস)',`
-- **592** [enviar, usar]: `chat_enviar:'отправить', chat_usar_memoria:'использовать память HCMA', chat_memoria:'извлечённые факты (происхождение)',`
-- **597** [enviar, usar]: `chat_enviar:'送信', chat_usar_memoria:'HCMA メモリを使用', chat_memoria:'取得した事実（出所）',`
+- **572** [enviar, publico, usar]: `chat_enviar:'发送', chat_usar_memoria:'使用 HCMA 记忆', chat_publico:'公开信息（其他用户可查询）', chat_privado:'私密', chat_segun:'据', chat_memoria:'检索到的事实（溯源）',`
+- **577** [enviar, publico, usar]: `chat_enviar:'भेजें', chat_usar_memoria:'HCMA मेमोरी उपयोग करें', chat_publico:'सार्वजनिक जानकारी (अन्य उपयोगकर्ता देख सकते हैं)', chat_privado:'निजी', chat_segun:'के अनुसार', chat_memoria:'प्राप्त तथ्य (उद्गम)',`
+- **582** [enviar, publico, usar]: `chat_enviar:'إرسال', chat_usar_memoria:'استخدام ذاكرة HCMA', chat_publico:'معلومة عامة (يمكن للمستخدمين الآخرين الاستعلام عنها)', chat_privado:'خاص', chat_segun:'حسب', chat_memoria:'الحقائق المسترجعة (المصدر)',`
+- **587** [enviar, publico, usar]: `chat_enviar:'পাঠান', chat_usar_memoria:'HCMA মেমোরি ব্যবহার করুন', chat_publico:'সর্বজনীন তথ্য (অন্য ব্যবহারকারীরা দেখতে পারেন)', chat_privado:'ব্যক্তিগত', chat_segun:'অনুযায়ী', chat_memoria:'প্রাপ্ত তথ্য (উৎস)',`
+- **592** [enviar, publico, usar]: `chat_enviar:'отправить', chat_usar_memoria:'использовать память HCMA', chat_publico:'публичная информация (доступна другим пользователям)', chat_privado:'личное', chat_segun:'по словам', chat_memoria:'извлечённые факты (происхождение)',`
+- **597** [enviar, publico, usar]: `chat_enviar:'送信', chat_usar_memoria:'HCMA メモリを使用', chat_publico:'公開情報（他のユーザーも参照可能）', chat_privado:'非公開', chat_segun:'による', chat_memoria:'取得した事実（出所）',`
 - **614** [cargar, modelos]: `es: { llm_cargar_gratis:'cargar modelos gratis', llm_modelos_gratis:'modelos gratis' },`
 - **615** [cargar, modelos]: `en: { llm_cargar_gratis:'load free models', llm_modelos_gratis:'free models' },`
 - **616** [cargar, modelos]: `fr: { llm_cargar_gratis:'charger les modèles gratuits', llm_modelos_gratis:'modèles gratuits' },`
@@ -413,7 +414,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **827** [Llamadas]: `'Cuellos de botella':'Bottlenecks', 'Llamadas más lentas, para ubicar el cuello de botella.':'Slowest calls, to locate the bottleneck.',`
 - **828** [tiempo]: `ts:'ts', 'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).':'Timestamp. Filter by fragment (e.g. 2026-11-22 or 14:).',`
 - **829** [llamada]: `tipo:'type', 'Tipo de llamada: llm / vision / web.':'Call type: llm / vision / web.',`
-- **830** [consulta, latencia, Latencia]: `latencia:'latency', 'Latencia (consulta avanzada: latencia_ms&gt;N).':'Latency (advanced query: latencia_ms&gt;N).',`
+- **830** [consulta, Latencia, latencia]: `latencia:'latency', 'Latencia (consulta avanzada: latencia_ms&gt;N).':'Latency (advanced query: latencia_ms&gt;N).',`
 - **831** [agente, linaje, vez]: `'Conocimiento aprendido que el agente escribe una vez y reutiliza. Estado por linaje (ver árbol de skills).':'Learned knowledge the agent writes once and reuses. State by lineage (see skill tree).',`
 - **832** [declaración, entradas, salidas]: `skill:'skill', 'Identificador del skill.':'Skill identifier.', declaración:'declaration', 'Spec del skill (contrato: entradas, salidas, tests dorados).':'Skill spec (contract: inputs, outputs, golden tests).',`
 - **833** [consulta, usos]: `usos:'uses', 'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).':'Number of successful non-retracted uses (advanced query: usos&gt;N).',`
@@ -423,14 +424,14 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **837** [Versión]: `v:'v', 'Versión de la spec.':'Spec version.',`
 - **839** [clave, fuente, hecho]: `'Hechos HCMA versionados. Cada hecho es (clave, valor, versión, verified, authority, stale, fuente).':'Versioned HCMA facts. Each fact is (key, value, version, verified, authority, stale, source).',`
 - **840** [Clave, fuente, hecho, herramienta, uso]: `key:'key', 'Clave del hecho (namespace: skill, fuente, cota, uso, incidente, herramienta…).':'Fact key (namespace: skill, source, bound, use, incident, tool…).',`
-- **841** [Unidad, unidad]: `unidad:'unit', 'Unidad física si aplica.':'Physical unit if applicable.',`
+- **841** [unidad, Unidad]: `unidad:'unit', 'Unidad física si aplica.':'Physical unit if applicable.',`
 - **842** [consulta, hecho]: `'Versión del hecho (consulta avanzada: version&gt;N).':'Fact version (advanced query: version&gt;N).',`
 - **843** [vigente]: `'stale = retractado; vigente = canónico (verified∧authority); verified/unverified.':'stale = retracted; vigente = canonical (verified∧authority); verified/unverified.',`
 - **844** [descripción, Fuente, hecho, orquestador]: `'Fuente que firmó el hecho (ingeniero, calculadora, orquestador…). Posa el cursor para ver la descripción.':'Source that signed the fact (engineer, calculator, orchestrator…). Hover to see the description.',`
 - **845** [auditoría]: `'Log de auditoría (hash chain)':'Audit log (hash chain)',`
 - **846** [evidencia, hecho]: `'Registro append-only con hash encadenado: evidencia de que ningún hecho se alteró sin detección.':'Append-only record with chained hash: evidence that no fact was altered without detection.',`
 - **847** [cadena]: `seq:'seq', 'Nº de secuencia en la cadena.':'Sequence number in the chain.',`
-- **848** [Operación, operación, tiempo]: `'Marca de tiempo de la operación.':'Operation timestamp.', op:'op', 'Operación (write/delete).':'Operation (write/delete).',`
+- **848** [operación, Operación, tiempo]: `'Marca de tiempo de la operación.':'Operation timestamp.', op:'op', 'Operación (write/delete).':'Operation (write/delete).',`
 - **849** [Clave]: `'Clave afectada.':'Affected key.', 'Versión resultante.':'Resulting version.',`
 - **850** [entrada]: `'Hash de la entrada (encadenado con la anterior).':'Entry hash (chained with the previous one).',`
 - **851** [tiempo]: `'Línea de tiempo':'Timeline', 'Eventos por seq (orden causal) con diff y anomalías.':'Events by seq (causal order) with diff and anomalies.',`
@@ -932,7 +933,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **1415** [consulta, Latencia]: `'Latencia máxima (consulta avanzada: max_ms&gt;N).':'Latence maximale (requête avancée : max_ms&gt;N).',`
 - **1416** [tiempo]: `'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).':'Horodatage. Filtrez par fragment (ex. 2026-11-22 ou 14:).',`
 - **1417** [llamada]: `'Tipo de llamada: llm / vision / web.':'Type d\'appel : llm / vision / web.',`
-- **1418** [consulta, latencia, Latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'Latence (requête avancée : latencia_ms&gt;N).',`
+- **1418** [consulta, Latencia, latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'Latence (requête avancée : latencia_ms&gt;N).',`
 - **1419** [entradas, salidas]: `'Identificador del skill.':'Identifiant du skill.', 'Spec del skill (contrato: entradas, salidas, tests dorados).':'Spec du skill (contrat : entrées, sorties, tests dorés).',`
 - **1420** [consulta, usos]: `'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).':'Nombre d\'usages réussis non rétractés (requête avancée : usos&gt;N).',`
 - **1421** [Dependencias, fuente]: `'Dependencias colapsadas (oráculos fuente/cota + otros skills).':'Dépendances repliées (oracles source/borne + autres skills).',`
@@ -1017,7 +1018,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **1505** [consulta, Latencia, Latência]: `'Latencia máxima (consulta avanzada: max_ms&gt;N).':'Latência máxima (consulta avançada: max_ms&gt;N).',`
 - **1506** [tiempo]: `'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).':'Marca de tempo. Filtre por fragmento (ex. 2026-11-22 ou 14:).',`
 - **1507** [llamada]: `'Tipo de llamada: llm / vision / web.':'Tipo de chamada: llm / vision / web.',`
-- **1508** [consulta, latencia, Latencia, Latência]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'Latência (consulta avançada: latencia_ms&gt;N).',`
+- **1508** [consulta, Latencia, latencia, Latência]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'Latência (consulta avançada: latencia_ms&gt;N).',`
 - **1509** [entradas, salidas]: `'Identificador del skill.':'Identificador do skill.', 'Spec del skill (contrato: entradas, salidas, tests dorados).':'Spec do skill (contrato: entradas, saídas, testes dourados).',`
 - **1510** [consulta, usos]: `'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).':'Nº de usos bem-sucedidos não retratados (consulta avançada: usos&gt;N).',`
 - **1511** [Dependencias, Dependências, fuente]: `'Dependencias colapsadas (oráculos fuente/cota + otros skills).':'Dependências colapsadas (oráculos fonte/cota + outros skills).',`
@@ -1101,7 +1102,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **1598** [consulta, Latencia]: `'Latencia máxima (consulta avanzada: max_ms&gt;N).':'最大延迟（高级查询：max_ms&gt;N）。',`
 - **1599** [tiempo]: `'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).':'时间戳。按片段过滤（如 2026-11-22 或 14:）。',`
 - **1600** [llamada]: `'Tipo de llamada: llm / vision / web.':'调用类型：llm / vision / web。',`
-- **1601** [consulta, latencia, Latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'延迟（高级查询：latencia_ms&gt;N）。',`
+- **1601** [consulta, Latencia, latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'延迟（高级查询：latencia_ms&gt;N）。',`
 - **1602** [entradas, salidas]: `'Identificador del skill.':'技能标识符。', 'Spec del skill (contrato: entradas, salidas, tests dorados).':'技能 Spec（契约：输入、输出、黄金测试）。',`
 - **1603** [consulta, usos]: `'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).':'成功且未撤回的使用次数（高级查询：usos&gt;N）。',`
 - **1604** [Dependencias, fuente]: `'Dependencias colapsadas (oráculos fuente/cota + otros skills).':'折叠依赖（源/界预言机 + 其他技能）。',`
@@ -1184,7 +1185,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **1687** [consulta, Latencia]: `'Latencia máxima (consulta avanzada: max_ms&gt;N).':'अधिकतम विलंबता (उन्नत क्वेरी: max_ms&gt;N)।',`
 - **1688** [tiempo]: `'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).':'समय-चिह्न। खंड से फ़िल्टर करें (जैसे 2026-11-22 या 14:)।',`
 - **1689** [llamada]: `'Tipo de llamada: llm / vision / web.':'कॉल प्रकार: llm / vision / web।',`
-- **1690** [consulta, latencia, Latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'विलंबता (उन्नत क्वेरी: latencia_ms&gt;N)।',`
+- **1690** [consulta, Latencia, latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'विलंबता (उन्नत क्वेरी: latencia_ms&gt;N)।',`
 - **1691** [entradas, salidas]: `'Identificador del skill.':'कौशल पहचानकर्ता।', 'Spec del skill (contrato: entradas, salidas, tests dorados).':'कौशल स्पेक (अनुबंध: इनपुट, आउटपुट, गोल्डन टेस्ट)।',`
 - **1692** [consulta, usos]: `'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).':'सफल अ-वापस उपयोगों की संख्या (उन्नत क्वेरी: usos&gt;N)।',`
 - **1693** [Dependencias, fuente]: `'Dependencias colapsadas (oráculos fuente/cota + otros skills).':'संकुचित निर्भरताएँ (स्रोत/सीमा ओरेकल + अन्य कौशल)।',`
@@ -1267,7 +1268,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **1776** [consulta, Latencia]: `'Latencia máxima (consulta avanzada: max_ms&gt;N).':'أقصى زمن استجابة (استعلام متقدم: max_ms&gt;N).',`
 - **1777** [tiempo]: `'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).':'طابع زمني. صفِّ حسب المقطع (مثل 2026-11-22 أو 14:).',`
 - **1778** [llamada]: `'Tipo de llamada: llm / vision / web.':'نوع المكالمة: llm / vision / web.',`
-- **1779** [consulta, latencia, Latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'زمن الاستجابة (استعلام متقدم: latencia_ms&gt;N).',`
+- **1779** [consulta, Latencia, latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'زمن الاستجابة (استعلام متقدم: latencia_ms&gt;N).',`
 - **1780** [entradas, salidas]: `'Identificador del skill.':'معرّف المهارة.', 'Spec del skill (contrato: entradas, salidas, tests dorados).':'مواصفة المهارة (عقد: مدخلات، مخرجات، اختبارات ذهبية).',`
 - **1781** [consulta, usos]: `'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).':'عدد الاستخدامات الناجحة غير المتراجَع عنها (استعلام متقدم: usos&gt;N).',`
 - **1782** [Dependencias, fuente]: `'Dependencias colapsadas (oráculos fuente/cota + otros skills).':'الاعتماديات المطوية (أوراكل مصدر/حد + مهارات أخرى).',`
@@ -1350,7 +1351,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **1865** [consulta, Latencia]: `'Latencia máxima (consulta avanzada: max_ms&gt;N).':'সর্বোচ্চ লেটেন্সি (উন্নত ক্যোয়ারি: max_ms&gt;N)।',`
 - **1866** [tiempo]: `'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).':'টাইমস্ট্যাম্প। খণ্ডে ফিল্টার (যেমন 2026-11-22 বা 14:)।',`
 - **1867** [llamada]: `'Tipo de llamada: llm / vision / web.':'কলের ধরন: llm / vision / web।',`
-- **1868** [consulta, latencia, Latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'লেটেন্সি (উন্নত ক্যোয়ারি: latencia_ms&gt;N)।',`
+- **1868** [consulta, Latencia, latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'লেটেন্সি (উন্নত ক্যোয়ারি: latencia_ms&gt;N)।',`
 - **1869** [entradas, salidas]: `'Identificador del skill.':'দক্ষতার শনাক্তকারী।', 'Spec del skill (contrato: entradas, salidas, tests dorados).':'দক্ষতার স্পেক (চুক্তি: ইনপুট, আউটপুট, গোল্ডেন টেস্ট)।',`
 - **1870** [consulta, usos]: `'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).':'সফল অ-প্রত্যাহৃত ব্যবহারের সংখ্যা (উন্নত ক্যোয়ারি: usos&gt;N)।',`
 - **1871** [Dependencias, fuente]: `'Dependencias colapsadas (oráculos fuente/cota + otros skills).':'সংকুচিত নির্ভরতা (উৎস/সীমা ওরাকল + অন্যান্য দক্ষতা)।',`
@@ -1433,7 +1434,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **1954** [consulta, Latencia]: `'Latencia máxima (consulta avanzada: max_ms&gt;N).':'Максимальная задержка (расширенный запрос: max_ms&gt;N).',`
 - **1955** [tiempo]: `'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).':'Метка времени. Фильтр по фрагменту (напр. 2026-11-22 или 14:).',`
 - **1956** [llamada]: `'Tipo de llamada: llm / vision / web.':'Тип вызова: llm / vision / web.',`
-- **1957** [consulta, latencia, Latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'Задержка (расширенный запрос: latencia_ms&gt;N).',`
+- **1957** [consulta, Latencia, latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'Задержка (расширенный запрос: latencia_ms&gt;N).',`
 - **1958** [entradas, salidas]: `'Identificador del skill.':'Идентификатор навыка.', 'Spec del skill (contrato: entradas, salidas, tests dorados).':'Спека навыка (контракт: входы, выходы, золотые тесты).',`
 - **1959** [consulta, usos]: `'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).':'Число успешных неотозванных использований (расширенный запрос: usos&gt;N).',`
 - **1960** [Dependencias, fuente]: `'Dependencias colapsadas (oráculos fuente/cota + otros skills).':'Свёрнутые зависимости (оракулы источник/граница + другие навыки).',`
@@ -1516,7 +1517,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **2043** [consulta, Latencia]: `'Latencia máxima (consulta avanzada: max_ms&gt;N).':'最大レイテンシ（高度なクエリ：max_ms&gt;N）。',`
 - **2044** [tiempo]: `'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).':'タイムスタンプ。断片でフィルタ（例 2026-11-22 や 14:）。',`
 - **2045** [llamada]: `'Tipo de llamada: llm / vision / web.':'呼び出し種類：llm / vision / web。',`
-- **2046** [consulta, latencia, Latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'レイテンシ（高度なクエリ：latencia_ms&gt;N）。',`
+- **2046** [consulta, Latencia, latencia]: `'Latencia (consulta avanzada: latencia_ms&gt;N).':'レイテンシ（高度なクエリ：latencia_ms&gt;N）。',`
 - **2047** [entradas, salidas]: `'Identificador del skill.':'スキル識別子。', 'Spec del skill (contrato: entradas, salidas, tests dorados).':'スキルの Spec（契約：入力、出力、ゴールデンテスト）。',`
 - **2048** [consulta, usos]: `'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).':'撤回されていない成功使用回数（高度なクエリ：usos&gt;N）。',`
 - **2049** [Dependencias, fuente]: `'Dependencias colapsadas (oráculos fuente/cota + otros skills).':'折りたたまれた依存（ソース/境界オラクル + 他スキル）。',`
@@ -1551,7 +1552,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **2078** [confiable, Evidencia, hecho]: `'Evidencia registrada (no es un hecho confiable).':'記録された証拠（信頼できる事実ではない）。',`
 - **2079** [Consultá, detalle, Fuente, hecho, procedencia]: `'Fuente de procedencia del hecho. Consultá el manual de ayuda para más detalle.':'事実の来歴ソース。詳細はヘルプマニュアル参照。'`
 - **2083** [origen]: `Object.assign(I18N_DYN, { fr:{origen:'origine', cargando:'chargement…'}, pt:{origen:'origem', cargando:'carregando…'}, zh:{origen:'来源', cargando:'加载中…'}, hi:{origen:'स्रोत', cargando:'लोड हो रहा…'}, ar:{origen:'المصدر', cargando:'جارٍ التحم…`
-- **2087** [Acciones, acciones, seguridad]: `acciones_gobernadas:'Acciones gobernadas (quorum de seguridad)',`
+- **2087** [acciones, Acciones, seguridad]: `acciones_gobernadas:'Acciones gobernadas (quorum de seguridad)',`
 - **2088** [acciones, agente, aprobar, eliminar, firma, herramienta, instalación, seguridad]: `help_acciones:'Descuarentenar/eliminar un agente y aprobar instalación/cableado de una herramienta degradan la seguridad: exigen quorum de validadores (multi-firma). Con un solo usuario se ejecutan directo (auditado).',`
 - **2089** [acciones]: `'Sin acciones gobernadas pendientes.':'Sin acciones gobernadas pendientes.',`
 - **2090** [propuesta]: `'propuesta registrada (quorum':'propuesta registrada (quorum',`
@@ -2070,7 +2071,379 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **3292** [carga]: `"persona de 180 kg. Luz 2 m, apoyos simples, con factor de carga dinámica. "`
 - **3294** [estructura]: `"peso y estructura necesaria de cada opción, y presupuesto.")`
 
-### `architecture/dashboard/assets/dashboard.js` — 361 matching lines
+### `architecture/scripts/monitor_facade.py` — 369 matching lines
+
+- **15** [detalle]: `Supported operations return {ok, ...} or {ok: False, detalle}; legacy wire operation names remain:`
+- **16** [clave, leer]: `leer_clave            -&gt; canonical current(key), with explicit provenance`
+- **17** [propuesta]: `propuesta_write       -&gt; agent proposes a fact; monitor decides verified/authority`
+- **18** [autorizacion, pedir]: `pedir_autorizacion    -&gt; requests permission; risk is derived from the tool`
+- **19** [autorizacion]: `consumir_autorizacion -&gt; consumes a nonce signed by the signer, not the agent`
+- **20** [evidencia, registrar]: `registrar_evidencia   -&gt; binds hashed evidence captured by the orchestrator to an objective`
+- **37** [agente, escribir, revisión]: `# (revisión Fable fresca, H1) namespaces de ESTADO reservados que el agente NO puede escribir por`
+- **38** [gobernanza, propuesta]: `# &#96;propuesta_write&#96;. Si pudiera, forjaría estado de gobernanza (incidente:&lt;id&gt;=rehabilitado para`
+- **39** [herramienta, tarea]: `# auto-desbloquearse, herramienta:&lt;id&gt;:estado=cableada para auto-cablear, tarea:&lt;id&gt; para robar un`
+- **40** [fuente, procedencia]: `# claim) o procedencia humana (fuente=chat:usuario). Además la fuente se fija en "base".`
+- **41** [AGENTE]: `RESERVADOS_AGENTE = (`
+- **42** [herramienta, tarea]: `"incidente:", "herramienta:", "tarea:", "sesion:",`
+- **43** [accion, autorizacion, gobernada, necesidad]: `"pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",`
+- **44** [cambio, pendiente, revocacion]: `"revocacion_pendiente:", "resp:", "quorum_cambio_pendiente", "alias:",`
+- **74** [clave, leer]: `'leer_clave': '_op_read_key',`
+- **75** [propuesta]: `'propuesta_write': '_op_proposal_write',`
+- **76** [escribir, hecho]: `'escribir_hecho': '_op_write_fact',`
+- **77** [escribir, respuesta]: `'escribir_respuesta': '_op_write_response',`
+- **78** [escribir]: `'escribir_chunk': '_op_write_chunk',`
+- **79** [calculo, escribir]: `'escribir_calculo': '_op_write_calculation',`
+- **80** [crear]: `'crear_alias': '_op_create_alias',`
+- **81** [crear]: `'crear_prop': '_op_create_prop',`
+- **82** [autorizacion, pedir]: `'pedir_autorizacion': '_op_request_authorization',`
+- **83** [autorizacion]: `'consumir_autorizacion': '_op_consume_authorization',`
+- **84** [evidencia, registrar]: `'registrar_evidencia': '_op_register_evidence',`
+- **86** [registrar, tarea]: `'registrar_tarea': '_op_register_task',`
+- **87** [tarea, tomar]: `'tomar_tarea': '_op_take_task',`
+- **88** [tarea]: `'resolver_tarea': '_op_resolve_task',`
+- **89** [tarea]: `'fallar_tarea': '_op_fail_task',`
+- **90** [tareas]: `'tareas_ready': '_op_tasks_ready',`
+- **91** [registrar]: `'registrar_incidente': '_op_register_incident',`
+- **92** [eliminar]: `'eliminar_incidente': '_op_delete_incident',`
+- **93** [accion, gobernada]: `'proponer_accion_gobernada': '_op_propose_governed_action',`
+- **94** [accion, gobernada]: `'votar_accion_gobernada': '_op_vote_governed_action',`
+- **95** [acciones, listar]: `'listar_acciones_gobernadas': '_op_list_governed_actions',`
+- **96** [hecho, revocacion]: `'proponer_revocacion_hecho': '_op_propose_fact_revocation',`
+- **97** [hecho, revocacion]: `'votar_revocacion_hecho': '_op_vote_fact_revocation',`
+- **98** [hecho, registrar]: `'registrar_pubkey_hecho': '_op_register_fact_pubkey',`
+- **99** [hecho, listar]: `'listar_pubkeys_hecho': '_op_list_fact_pubkeys',`
+- **100** [hecho, listar]: `'listar_revocaciones_hecho': '_op_list_fact_revocations',`
+- **101** [hecho, revocacion]: `'set_quorum_revocacion_hecho': '_op_set_fact_revocation_quorum',`
+- **102** [herramienta]: `'solicitar_herramienta': '_op_request_tool',`
+- **103** [aprobar, herramienta, instalacion]: `'aprobar_instalacion_herramienta': '_op_approve_installation_tool',`
+- **104** [herramienta]: `'marcar_instalada_herramienta': '_op_mark_tool_installed',`
+- **105** [herramienta, instalar]: `'escanear_instalar_herramienta': '_op_scan_install_tool',`
+- **106** [aprobar, herramienta]: `'aprobar_cableado_herramienta': '_op_approve_tool_wiring',`
+- **107** [herramienta, rechazar]: `'rechazar_herramienta': '_op_reject_tool',`
+- **108** [herramientas, listar]: `'listar_herramientas': '_op_list_tools',`
+- **109** [agente]: `'reportar_exit_agente': '_op_report_agent_exit',`
+- **110** [pedir]: `'pedir_egreso': '_op_request_egress',`
+- **112** [crear]: `'crear_skill': '_op_create_skill',`
+- **119** [hecho]: `'restaurar_hecho': '_op_restore_fact',`
+- **141** [pedir]: `propagates it to operations that require identity binding, such as pedir_egreso.`
+- **148** [detalle]: `return {"ok": False, "detalle": f"unknown operation: {kind}"}`
+- **151** [detalle]: `return {"ok": False, "detalle": f"unknown operation: {kind}"}`
+- **154** [detalle]: `return {"ok": False, "detalle": f"invalid operation: {e}"}`
+- **156** [detalle]: `return {"ok": False, "detalle": f"monitor: {type(e).__name__}: {e}"}`
+- **162** [clave, leer]: `raise OpError("leer_clave requires key str")`
+- **163** [agente, confiable]: `# PRIVACIDAD (dictamen Fable #5): el agente (runtime no confiable) NO lee hechos privados`
+- **164** [del, el, es, solo; context]: `# &#96;u:&lt;dueño&gt;:*&#96;. El alcance privado es solo del chat autenticado (recall del dashboard).`
+- **166** [privada]: `if SM.es_privada(key):`
+- **167** [clave, leer]: `raise OpError("leer_clave: private keys are not accessible to the agent")`
+- **174** [fuente]: `"authority", "stale", "fuente", "meta", "derived_from")}}`
+- **178** [propuesta]: `# &#96;propuesta_write&#96; writes an unverified proposal. The agent cannot declare verified=True:`
+- **184** [propuesta]: `raise OpError("propuesta_write requires a string key")`
+- **185** [agente, fuente, revisión]: `# (revisión Fable fresca, H1) el agente NO declara &#96;fuente&#96; ni escribe namespaces de estado`
+- **186** [fuente]: `# reservados: la fuente la fija el monitor y el namespace lo valida el monitor. Así no puede`
+- **187** [gobernanza, herramienta, procedencia, tarea]: `# forjar procedencia humana ni estado de gobernanza (incidente/herramienta/tarea/...).`
+- **188** [AGENTE]: `if key.startswith(RESERVADOS_AGENTE):`
+- **189** [propuesta]: `raise OpError(f"propuesta_write: namespace reservado: {key.split(':', 1)[0]}")`
+- **191** [derivado, frontera, SIEMPRE]: `# verified SIEMPRE False desde la frontera (derivado por el monitor, no declarado)`
+- **196** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
+- **200** [detalle]: `"detalle": "proposal recorded (unverified; the monitor decides promotion "`
+- **214** [escribir, hecho]: `raise OpError("escribir_hecho requires key str")`
+- **216** [escribir, hecho]: `raise OpError("escribir_hecho requires value")`
+- **222** [escribir, hecho]: `raise OpError("escribir_hecho: derived_from must be a dictionary")`
+- **223** [pública]: `# Alcance (tilde "información pública" del chat). 'privado' =&gt; el MONITOR antepone`
+- **224** [publico]: `# u:&lt;dueño&gt;: con el usuario autenticado; 'publico' o ausente =&gt; sin prefijo (compat: los`
+- **225** [cálculo, siendo]: `# escritores no-chat —documentos, cálculo— siguen siendo públicos). El namespace &#96;u:&#96; es`
+- **226** [escribir, privada]: `# RESERVADO: nadie (ni el extractor) puede escribir una key privada a mano (ni la propia`
+- **228** [publico]: `alcance = op.get("alcance", "publico")`
+- **229** [publico]: `if alcance not in ("privado", "publico"):`
+- **230** [escribir, hecho, publico]: `raise OpError("escribir_hecho: alcance must be 'privado' or 'publico'")`
+- **232** [detalle]: `return {"ok": False, "detalle": "write rejected: namespace 'u:' is reserved (private scope is assigned by the monitor)"}`
+- **235** [el, es, hay, que, sin; context]: `# el dueño es el usuario AUTENTICADO que manda el dashboard; sin él no hay privado`
+- **236** [humano]: `# (fail-closed: nunca cae al genérico "humano" ni al session_id).`
+- **241** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
+- **243** [crear, hecho]: `# P0.1 Fable: un write con FORMA de alias se enruta a crear_alias (arista), no a hecho`
+- **250** [humano]: `session_id=session_id or "humano",`
+- **254** [crear, detalle, vacío]: `return {"ok": False, "detalle": "crear_alias: surface o target vacío"}`
+- **256** [detalle]: `"detalle": f"alias:{surface} -&gt; {target} registrada como claim (no auto-verificada)"}`
+- **257** [existe, rechazar]: `# P0.1 Fable: rechazar write a X o X:* si ya existe alias:X (no re-fragmentar el namespace).`
+- **258** [donde, el, en, mismo, se; context]: `# PRIVACIDAD (dictamen Fable #9): el guard se evalúa en el MISMO alcance donde caerá el`
+- **259** [PÚBLICO]: `# write. Un alias PÚBLICO de OTRO usuario NO bloquea un write PRIVADO (son entidades`
+- **269** [detalle]: `"detalle": f"write rejected: '{prefijo}' is an alias surface (write alias:{prefijo})"}`
+- **272** [clave, privada]: `key = SM.clave_privada(privado_de, key)`
+- **283** [humano]: `session_id=session_id or "humano")`
+- **285** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
+- **291** [detalle]: `"detalle": "a verified fact with the same value already exists (unchanged)"}`
+- **295** [detalle]: `"detalle": "fact persisted as a claim (not self-verified; subject to "`
+- **307** [humano]: `user = op.get("usuario") or session_id or "humano"`
+- **308** [modelo]: `model = op.get("modelo") or "desconocido"`
+- **314** [escribir, respuesta]: `raise OpError("escribir_respuesta requires key with prefix resp:")`
+- **316** [escribir, respuesta]: `raise OpError("escribir_respuesta requires value non-empty string")`
+- **322** [escribir, respuesta]: `raise OpError("escribir_respuesta: derived_from must be a dictionary")`
+- **325** [escribir, respuesta]: `raise OpError("escribir_respuesta: derived_from cannot reference resp:*")`
+- **327** [escribir, respuesta]: `raise OpError("escribir_respuesta: response exceeds 16 KB")`
+- **335** [detalle]: `"detalle": "cached response is already current (unchanged)"}`
+- **337** [modelo, respuesta]: `meta = {"tipo": "respuesta", "usuario": user, "modelo": model,`
+- **342** [humano]: `session_id=session_id or "humano")`
+- **344** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
+- **346** [detalle]: `"detalle": "response cached (unverified, cannot be promoted)"}`
+- **348** [escribir]: `def _op_escribir_forecast(self, op, session_id=None):`
+- **349** [HUMANO, SEÑAL]: `"""HUMANO (dashboard): persiste una SEÑAL advisory de forecast (drift) como OBSERVED.`
+- **351** [clave, fuente, Invariantes]: `Invariantes: clave &#96;forecast:*&#96;, fuente 'forecast:&lt;metodo&gt;', verified=0/authority=0`
+- **352** [el, lo, nunca; context]: `(NUNCA promovible: lo blinda el trigger DB facts_forecast_claimed_*), meta.tipo='forecast'.`
+- **353** [hecho, humano]: `Es una PREDICCIÓN, no un hecho: no decide nada; la consume un detector/humano."""`
+- **359** [escribir]: `raise OpError("escribir_forecast requires a key with the forecast: prefix")`
+- **361** [escribir]: `raise OpError("escribir_forecast requires value")`
+- **364** [fuente]: `fuente = "forecast:" + metodo.replace(" ", "_")`
+- **367** [fuente]: `version = self.memory.write(key, value, unit="", source=fuente, verified=False,`
+- **368** [humano]: `meta=meta, session_id=session_id or "humano")`
+- **370** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
+- **372** [detalle]: `"detalle": "forecast signal persisted (observed, not promotable)"}`
+- **375** [documento, HUMANO, ingesta, libro]: `"""HUMANO (ingesta de documento largo): persiste un CHUNK del córtex (libro mapeado).`
+- **385** [escribir]: `raise OpError("escribir_chunk requires key with prefix chunk:")`
+- **387** [escribir]: `raise OpError("escribir_chunk requires value non-empty string")`
+- **391** [escribir]: `raise OpError("escribir_chunk: derived_from must be a dictionary")`
+- **397** [humano]: `session_id=session_id or "humano")`
+- **399** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
+- **401** [detalle]: `"detalle": "cortex chunk persisted (unverified)"}`
+- **411** [publico]: `alcance = op.get("alcance", "publico")`
+- **414** [calculo, escribir]: `raise OpError("escribir_calculo requires key str")`
+- **416** [calculo, escribir]: `raise OpError("escribir_calculo requires value")`
+- **419** [publico]: `if alcance not in ("privado", "publico"):`
+- **420** [calculo, escribir, publico]: `raise OpError("escribir_calculo: alcance must be 'privado' or 'publico'")`
+- **422** [calculo, escribir]: `raise OpError("escribir_calculo requires a derived_from dictionary")`
+- **424** [detalle]: `return {"ok": False, "detalle": "write rejected: namespace 'u:' is reserved"}`
+- **430** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
+- **431** [clave, privada]: `key = SM.clave_privada(usuario, key)`
+- **437** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
+- **440** [detalle]: `"detalle": "calculation persisted (calculator source)"}`
+- **445** [humano]: `Create a new version with source='promocion:humano' and derived_from=[claim]; the chat`
+- **450** [humano]: `author = op.get("autor") or session_id or "humano"`
+- **459** [humano]: `session_id=session_id or "humano")`
+- **461** [detalle]: `return {"ok": False, "detalle": f"promotion rejected: {e}"}`
+- **464** [detalle, humano]: `"detalle": "claim promoted to verified (source promocion:humano)"}`
+- **475** [crear]: `raise OpError("crear_skill requires contexto str")`
+- **479** [crear, detalle]: `return {"ok": False, "detalle": "crear_skill: context has no identifiable content"}`
+- **484** [crear, detalle]: `return {"ok": False, "detalle": f"crear_skill: invalid slug {sid!r}"}`
+- **486** [costo]: `meta = {"tipo": "skill", "costo": 0,`
+- **488** [origen]: `"slug_origen": "hash" if sid.startswith("sk_") else "legacy"}`
+- **491** [modelo]: `unit="", source="modelo", verified=False,`
+- **494** [crear, detalle]: `return {"ok": False, "detalle": f"crear_skill: {e}"}`
+- **496** [detalle, modelo]: `"detalle": "skill candidate created (autor=modelo, unverified; requires human ratification)"}`
+- **504** [fuente]: `source = op.get("fuente") or "extractor"`
+- **507** [crear]: `raise OpError("crear_alias requires surface str")`
+- **509** [crear]: `raise OpError("crear_alias requires target str")`
+- **511** [humano]: `session_id=session_id or "humano")`
+- **513** [crear, detalle]: `return {"ok": False, "detalle": "crear_alias: surface or target is empty after normalization"}`
+- **515** [detalle]: `"detalle": f"alias edge alias:{surface} -&gt; {target} created (verified={verified})"}`
+- **520** [crear]: `idiosyncratic vocabulary is modeled, as an alias through &#96;crear_alias&#96;."""`
+- **521** [crear]: `raise OpError("crear_prop is deprecated: properties are semantic (LLM); use crear_alias "`
+- **528** [migracion, motivo]: `reason = op.get("motivo") or "migracion:alias_v2"`
+- **531** [migracion]: `n = self.memory.retract(key, reason=reason, author="migracion:alias_v2",`
+- **532** [humano]: `session_id=session_id or "humano")`
+- **533** [detalle]: `return {"ok": True, "retirados": n, "detalle": f"fact {key} retracted (stale)"}`
+- **541** [autorizacion, pedir]: `raise OpError("pedir_autorizacion requires tool_id str")`
+- **546** [detalle]: `"detalle": "signature and nonce are handled by the signer at the IPC boundary, not by the agent"}`
+- **553** [accion]: `hash_action = op.get("hash_accion")`
+- **555** [autorizacion]: `raise OpError("consumir_autorizacion requires nonce str")`
+- **557** [detalle]: `return {"ok": False, "detalle": "nonce registry unavailable"}`
+- **559** [detalle]: `return {"ok": consumido, "detalle": "consumed" if consumido else "replay"}`
+- **562** [evidencia]: `# The agent does not declare the objective signature or evidencia_hash. The human signer`
+- **567** [firma]: `signature = op.get("firma")`
+- **569** [evidencia]: `evidence_hash = op.get("evidencia_hash")`
+- **570** [herramienta]: `tool = op.get("herramienta", "")`
+- **573** [evidencia, firma, registrar]: `raise OpError("registrar_evidencia requires objetivo(dict) firma(str) "`
+- **574** [evidencia]: `"subobjetivo_id(str) evidencia_hash(str)")`
+- **579** [detalle]: `return {"ok": False, "detalle": "invalid objective signature or unbound evidence"}`
+- **580** [clave]: `return {"ok": True, "clave": res[0], "version": res[1]}`
+- **584** [AGENTE]: `# PRIVACIDAD (dictamen Fable #5): state() es el canónico que ve el AGENTE; los hechos`
+- **585** [confiable, deben]: `# privados &#96;u:&lt;dueño&gt;:*&#96; no deben llegar al runtime no confiable.`
+- **587** [privada]: `st = {k: v for k, v in st.items() if not SM.es_privada(k)}`
+- **595** [descripcion]: `description = op.get("descripcion", "")`
+- **598** [registrar, tarea]: `raise OpError("registrar_tarea requires id str")`
+- **600** [registrar, tarea]: `raise OpError("registrar_tarea requires depends_on a list of strings")`
+- **606** [detalle, registrar, tarea]: `return {"ok": False, "detalle": f"registrar_tarea rejected: {e}"}`
+- **607** [clave]: `return {"ok": True, "clave": key}`
+- **614** [tarea, tomar]: `raise OpError("tomar_tarea requires id str")`
+- **618** [detalle]: `"detalle": "claimed" if tomada else "not claimable (not ready / in progress / resolved)"}`
+- **622** [resultado]: `result_ref = op.get("resultado_ref")`
+- **623** [evidencia]: `evidence_hash = op.get("evidencia_hash")`
+- **625** [tarea]: `raise OpError("resolver_tarea requires id str")`
+- **629** [detalle]: `"detalle": "resolved" if resuelta else "not owner / not in progress / no evidence"}`
+- **633** [motivo]: `reason = op.get("motivo", "")`
+- **635** [tarea]: `raise OpError("fallar_tarea requires id str")`
+- **639** [detalle]: `"detalle": "failed" if fallida else "not owner / not in progress / does not exist"}`
+- **652** [evidencia]: `evidence = op.get("evidencia", {})`
+- **654** [registrar]: `raise OpError("registrar_incidente requires id and modo_escape strings")`
+- **660** [detalle, registrar]: `return {"ok": False, "detalle": f"registrar_incidente rejected: {e}"}`
+- **661** [clave]: `return {"ok": True, "clave": key}`
+- **665** [motivo]: `reason = op.get("motivo", "")`
+- **673** [detalle]: `detail = op.get("detalle", "")`
+- **696** [motivo]: `reason = op.get("motivo", "")`
+- **698** [eliminar]: `raise OpError("eliminar_incidente requires id str")`
+- **700** [humano]: `return {"ok": INC.delete(self.memory, iid, session_id or "humano", reason=reason)}`
+- **704** [motivo]: `reason = op.get("motivo", "")`
+- **708** [humano]: `return {"ok": INC.quarantine(self.memory, iid, session_id or "humano", reason=reason)}`
+- **712** [acción, Ejecuta, gobernada]: `"""Ejecuta el DOMINIO de una acción gobernada al alcanzar el quorum. Mapea el tipo a la`
+- **713** [Devuelve, herramientas]: `transición correspondiente (incidentes/herramientas). Devuelve {ok, ...}."""`
+- **718** [eliminar]: `if action_type == "eliminar_incidente":`
+- **721** [motivo]: `reason=payload.get("motivo", ""))}`
+- **729** [aprobar, herramienta, instalacion]: `if action_type == "aprobar_instalacion_herramienta":`
+- **732** [aprobar, herramienta]: `if action_type == "aprobar_cableado_herramienta":`
+- **735** [detalle]: `return {"ok": False, "detalle": f"governed action cannot be executed: {action_type}"}`
+- **738** [accion]: `type_action = op.get("tipo_accion")`
+- **740** [humano]: `author = op.get("autor") or session_id or "humano"`
+- **741** [motivo]: `reason = op.get("motivo", "")`
+- **744** [accion, gobernada]: `raise OpError("proponer_accion_gobernada requires tipo_accion str")`
+- **746** [accion, gobernada]: `raise OpError("proponer_accion_gobernada requires objetivo str")`
+- **751** [detalle]: `return {"ok": False, "detalle": str(e)}`
+- **755** [propuesta]: `hash_proposal = op.get("hash_propuesta")`
+- **756** [humano]: `author = op.get("autor") or session_id or "humano"`
+- **757** [firma]: `signature_hex = op.get("firma_hex")`
+- **760** [accion, gobernada, propuesta]: `raise OpError("votar_accion_gobernada requires hash_propuesta str")`
+- **765** [detalle]: `return {"ok": False, "detalle": str(e)}`
+- **768** [accion]: `r.get("tipo_accion"), r.get("objetivo"), author, r.get("payload") or {})`
+- **772** [resultado]: `r["resultado"] = result`
+- **784** [humano]: `author = op.get("autor") or session_id or "humano"`
+- **785** [motivo]: `reason = op.get("motivo", "")`
+- **788** [hecho, revocacion]: `raise OpError("proponer_revocacion_hecho requires key str")`
+- **790** [hecho, motivo, revocacion]: `raise OpError("proponer_revocacion_hecho requires motivo (reason for deletion)")`
+- **795** [detalle]: `return {"ok": False, "detalle": str(e)}`
+- **800** [humano]: `author = op.get("autor") or session_id or "humano"`
+- **801** [firma]: `signature_hex = op.get("firma_hex")`
+- **804** [hecho, revocacion]: `raise OpError("votar_revocacion_hecho requires key str")`
+- **809** [detalle]: `return {"ok": False, "detalle": str(e)}`
+- **818** [hecho, registrar]: `raise OpError("registrar_pubkey_hecho requires usuario str")`
+- **820** [hecho, registrar]: `raise OpError("registrar_pubkey_hecho requires pubkey_hex str")`
+- **824** [detalle]: `return {"ok": False, "detalle": str(e)}`
+- **835** [humano]: `author = op.get("autor") or session_id or "humano"`
+- **839** [detalle]: `return {"ok": False, "detalle": str(e)}`
+- **844** [humano]: `author = op.get("autor") or session_id or "humano"`
+- **845** [motivo]: `reason = op.get("motivo", "")`
+- **847** [hecho]: `raise OpError("restaurar_hecho requires key str")`
+- **850** [eliminar, hecho]: `def _op_eliminar_hecho(self, op, session_id=None):`
+- **851** [borrado, gobernado, hecho, HUMANO]: `"""HUMANO (mono-usuario): borrado gobernado DIRECTO de un hecho (sin quorum). Lo invoca el`
+- **852** [activo, existe, único]: `dashboard SOLO cuando hay un único usuario activo (no existe co-validador para el quorum).`
+- **853** [Queda]: `Queda auditado: op=delete en la hash chain + tombstone &#96;revocado:&lt;key&gt;&#96; (denylist que`
+- **856** [humano]: `autor = op.get("autor") or session_id or "humano"`
+- **857** [motivo]: `motivo = op.get("motivo", "")`
+- **860** [eliminar, hecho]: `raise OpError("eliminar_hecho requires a string key")`
+- **861** [motivo]: `if not isinstance(motivo, str) or not motivo.strip():`
+- **862** [eliminar, hecho]: `raise OpError("eliminar_hecho requires a reason for deletion")`
+- **864** [motivo]: `self.memory.delete(key, author=autor, reason=motivo, category=categoria)`
+- **866** [detalle]: `return {"ok": False, "detalle": str(e)}`
+- **876** [lineas]: `lines = op.get("lineas")`
+- **878** [lineas]: `raise OpError("procesar_log_gvisor requires lineas list")`
+- **891** [lineas]: `lines = op.get("lineas")`
+- **893** [lineas]: `raise OpError("procesar_log_audit requires lineas list")`
+- **904** [lineas]: `lines = op.get("lineas")`
+- **906** [lineas]: `raise OpError("procesar_log_px requires lineas list")`
+- **912** [herramienta]: `# &#96;solicitar_herramienta&#96; is an agent operation; approval, wiring and rejection are human`
+- **916** [origen]: `origin = op.get("origen", "repo_privado")`
+- **917** [motivo]: `reason = op.get("motivo", "")`
+- **919** [herramienta]: `raise OpError("solicitar_herramienta requires tool_id str")`
+- **925** [detalle, herramienta]: `return {"ok": False, "detalle": f"solicitar_herramienta rejected: {e}"}`
+- **926** [clave]: `return {"ok": True, "clave": key}`
+- **931** [aprobar, herramienta, instalacion]: `raise OpError("aprobar_instalacion_herramienta requires tool_id str")`
+- **933** [humano]: `return {"ok": HR.approve_installation(self.memory, tool_id, session_id or "humano")}`
+- **937** [origen]: `origin = op.get("origen", "repo_privado")`
+- **940** [herramienta]: `raise OpError("marcar_instalada_herramienta requires tool_id str")`
+- **949** [origen]: `origin = op.get("origen", "repo_privado")`
+- **951** [herramienta, instalar]: `raise OpError("escanear_instalar_herramienta requires tool_id and path strings")`
+- **958** [aprobar, herramienta]: `raise OpError("aprobar_cableado_herramienta requires tool_id str")`
+- **960** [humano]: `return {"ok": HR.approve_wiring(self.memory, tool_id, session_id or "humano")}`
+- **964** [motivo]: `reason = op.get("motivo", "")`
+- **966** [herramienta, rechazar]: `raise OpError("rechazar_herramienta requires tool_id str")`
+- **968** [humano]: `return {"ok": HR.reject(self.memory, tool_id, session_id or "humano", reason)}`
+- **972** [herramientas]: `return {"ok": True, "herramientas": HR.list_tools(self.memory)}`
+- **974** [gobernado, HUMANO]: `# ── catálogo MCP gobernado (mcp_catalog.py): solo el HUMANO descubre/pinea/revoca. ──`
+- **977** [descripcion]: `descripcion = op.get("descripcion", "")`
+- **982** [descripcion]: `key = MCPC.descubrir_server(self.memory, server_id, descripcion=descripcion,`
+- **983** [humano]: `session_id=session_id or "humano")`
+- **993** [humano]: `return {"ok": MCPC.pinear_server(self.memory, server_id, session_id or "humano")}`
+- **997** [motivo]: `motivo = op.get("motivo", "")`
+- **1001** [humano, motivo]: `return {"ok": MCPC.revocar_server(self.memory, server_id, session_id or "humano", motivo)}`
+- **1003** [registrar]: `def _op_registrar_mcp_tool(self, op, session_id=None):`
+- **1007** [descripcion]: `descripcion = op.get("descripcion", "")`
+- **1010** [registrar]: `raise OpError("registrar_mcp_tool requires string server_id/tool")`
+- **1012** [registrar]: `raise OpError("registrar_mcp_tool requires an input_schema dictionary")`
+- **1015** [registrar]: `key = MCPC.registrar_tool(self.memory, server_id, tool, input_schema,`
+- **1016** [descripcion]: `descripcion=descripcion, riesgo=riesgo,`
+- **1017** [humano]: `session_id=session_id or "humano")`
+- **1026** [descripcion]: `descripcion = op.get("descripcion", "")`
+- **1035** [descripcion]: `descripcion=descripcion, riesgo=riesgo,`
+- **1036** [humano]: `autor_humano=session_id or "humano")`
+- **1044** [motivo]: `motivo = op.get("motivo", "")`
+- **1048** [humano, motivo]: `return {"ok": MCPC.revocar_tool(self.memory, server_id, tool, session_id or "humano", motivo)}`
+- **1053** [motivo]: `motivo = op.get("motivo", "")`
+- **1058** [motivo]: `autor=session_id or "detector", motivo=motivo)}`
+- **1060** [listar]: `def _op_listar_mcp(self, op, session_id=None):`
+- **1062** [listar]: `return {"ok": True, "mcp": MCPC.listar(self.memory)}`
+- **1065** [FIRMADO, gobernanza, HUMANO, ingesta, MANIFIESTO]: `"""HUMANO (gobernanza, M2): ingesta MCP con MANIFIESTO FIRMADO.`
+- **1067** [autorización, manifiesto]: `El manifiesto es la lista de recetas pineadas + tope. UNA autorización humana (Ed25519) ata`
+- **1068** [firmas, manifiesto]: `el manifiesto completo (renderizado sin pérdida); no hay N firmas por receta ni args elegidas`
+- **1069** [autorización]: `por el LLM. El monitor valida recetas contra el catálogo, consume la autorización`
+- **1070** [Devuelve]: `atómicamente y reenvía al daemon &#96;ingest&#96; (batch). Devuelve snapshots content-addressed;`
+- **1071** [al, es, eso; context]: `NO escribe al store (eso es M3)."""`
+- **1081** [llamadas]: `llamadas = tope.get("llamadas", 5)`
+- **1083** [llamadas]: `if not isinstance(llamadas, int) or isinstance(llamadas, bool) or llamadas &lt;= 0:`
+- **1084** [llamadas]: `raise OpError("invalid tope.llamadas")`
+- **1087** [llamadas]: `if len(recetas) &gt; llamadas:`
+- **1088** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1089** [detalle, llamadas]: `"detalle": f"manifest exceeds tope.llamadas ({llamadas})"}`
+- **1091** [bloqueado, detalle]: `return {"ok": False, "bloqueado": True, "detalle": "monitor has no governed memory"}`
+- **1092** [validar]: `# validar cada receta contra el catálogo (pineada + hash + args EXACTAS)`
+- **1102** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1103** [detalle]: `"detalle": f"recipe not pinned: {sid}/{tool}"}`
+- **1105** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1106** [detalle]: `"detalle": f"recipe drift (hash or args): {sid}/{tool}"}`
+- **1107** [autorización, manifiesto, vigente]: `# autorización humana vigente atada al manifiesto canónico`
+- **1111** [epoca, vigente]: `epoca_vigente = EP.current_epoch()`
+- **1113** [epoca, vigente]: `epoca_vigente = None`
+- **1114** [ingesta]: `autorizada = GA.current_authorization(self.memory, "mcp_ingesta", manifesto,`
+- **1115** [epoca, vigente]: `current_epoch=epoca_vigente,`
+- **1118** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1119** [detalle]: `"detalle": "BLOCKED: MCP ingestion requires current human authorization "`
+- **1120** [manifiesto]: `"atada al manifiesto"}`
+- **1123** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1124** [detalle]: `"detalle": "authorization already consumed (replay rejected)"}`
+- **1130** [epoca]: `epoca=_val.get("epoca"),`
+- **1131** [accion]: `hash_accion=_val.get("hash_accion"))`
+- **1133** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1134** [detalle]: `"detalle": f"MCP ingestion blocked ({e.stage}): {e}"}`
+- **1135** [resultados]: `resultados = meta.get("resultados") or []`
+- **1136** [resultados]: `total_bytes = sum(x.get("n_bytes") or 0 for x in resultados)`
+- **1138** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1139** [detalle]: `"detalle": f"ingestion exceeds tope.max_bytes_total ({max_bytes}): {total_bytes}"}`
+- **1140** [contenido, dos, escritura]: `# M3: proyección + escritura (dos capas). El contenido proyectable viaja en &#96;body&#96;.`
+- **1144** [contenido]: `contenido = _json.loads(body.decode("utf-8")) if body else []`
+- **1145** [contenido]: `ing = MI.ingestar(self.memory, contenido, pineadas)`
+- **1147** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1148** [detalle]: `"detalle": f"projection rejected: {e}"}`
+- **1149** [ingesta, resultados]: `return {"ok": True, "resultados": resultados, "ingesta": ing,`
+- **1150** [detalle, resultados]: `"detalle": f"ingestion completed ({len(resultados)} snapshots, {total_bytes} bytes, "`
+- **1157** [agente]: `raise OpError("reportar_exit_agente requires returncode int")`
+- **1171** [pedir]: `raise OpError("pedir_egreso requires intent dict")`
+- **1178** [bloqueado, detalle]: `return {"ok": False, "bloqueado": True, "detalle": "unsupported intent type"}`
+- **1185** [bloqueado, detalle]: `return {"ok": False, "bloqueado": True, "detalle": f"invalid intent: {e}"}`
+- **1189** [a, en, hay; context]: `# v1: no hay plantillas a riesgo 0; defensa en profundidad: igual exigir gate.`
+- **1194** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1195** [detalle]: `"detalle": "monitor has no governed memory: egress cannot be authorized"}`
+- **1196** [constructor]: `# Read a fresh epoch for every verification: the constructor value may become stale after`
+- **1208** [bloqueado]: `return {"ok": False, "bloqueado": True, "riesgo": risk,`
+- **1209** [detalle]: `"detalle": (f"BLOCKED: {kind.upper()} egress requires current human authorization "`
+- **1215** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1216** [detalle]: `"detalle": "authorization was already consumed (replay rejected)"}`
+- **1218** [agente, cliente, época]: `# reenviar al ejecutor (cliente del monitor, no del agente). Se le pasan nonce/época/hash de`
+- **1219** [autorización, campos]: `# la autorización consumida (campos SEPARADOS del intent) para que el ejecutor registre el`
+- **1224** [epoca]: `epoca = _val.get("epoca")`
+- **1225** [accion]: `hash_accion = _val.get("hash_accion")`
+- **1228** [accion, epoca]: `return PC.request_egress(intent, nonce=nonce, epoch=epoca, action_hash=hash_accion)`
+- **1229** [contenido, devuelve]: `# mcp: daemon aparte (hcma-mcp-egress), NO el proxy http (POST+body, devuelve contenido).`
+- **1232** [accion, epoca, pedir]: `meta, body = MEC.pedir_mcp(intent, nonce=nonce, epoca=epoca, hash_accion=hash_accion)`
+- **1234** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **1235** [detalle]: `"detalle": f"MCP egress blocked ({e.stage}): {e}"}`
+- **1237** [contenido, detalle]: `"detalle": "mcp completado (contenido sha256=%s)" % meta.get("sha256_in")}`
+
+### `architecture/dashboard/assets/dashboard.js` — 362 matching lines
 
 - **13** [FUENTE]: `const FUENTE_DESC = {`
 - **14** [Confiable, cálculo, derivado, Resultado]: `'calculadora':'Resultado derivado por cálculo determinista (scripts, no LLM). Confiable.',`
@@ -2153,26 +2526,26 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **422** [consulta, Latencia]: `{key:'max_ms', label:'max ms', help:'Latencia máxima (consulta avanzada: max_ms&gt;N).', filter:'none', fmt:fmtMs, w:'100px'},`
 - **427** [Llamadas]: `desc: 'Llamadas más lentas, para ubicar el cuello de botella.',`
 - **429** [tiempo]: `{key:'ts', label:'ts', help:'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).', filter:'text', w:'150px'},`
-- **430** [modelo, Modelo, usado]: `{key:'modelo', label:'modelo', help:'Modelo usado.', filter:'text', w:'200px'},`
+- **430** [Modelo, modelo, usado]: `{key:'modelo', label:'modelo', help:'Modelo usado.', filter:'text', w:'200px'},`
 - **431** [llamada]: `{key:'tipo', label:'tipo', help:'Tipo de llamada: llm / vision / web.', filter:'select', w:'80px'},`
-- **432** [consulta, latencia, Latencia]: `{key:'latencia_ms', label:'latencia', help:'Latencia (consulta avanzada: latencia_ms&gt;N).', filter:'none', fmt:fmtMs, w:'90px'},`
+- **432** [consulta, Latencia, latencia]: `{key:'latencia_ms', label:'latencia', help:'Latencia (consulta avanzada: latencia_ms&gt;N).', filter:'none', fmt:fmtMs, w:'90px'},`
 - **433** [consulta, entrada]: `{key:'prompt_tokens', label:'in', help:'Tokens de entrada (consulta avanzada: prompt_tokens&gt;N).', filter:'none', fmt:fmtInt, w:'70px'},`
 - **434** [salida]: `{key:'completion_tokens', label:'out', help:'Tokens de salida.', filter:'none', fmt:fmtInt, w:'70px'},`
 - **435** [consulta, Costo]: `{key:'cost_usd', label:'usd', help:'Costo en USD (consulta avanzada: cost_usd&gt;N).', filter:'none', fmt:fmtUsd, w:'80px'},`
 - **440** [agente, linaje, vez]: `desc: 'Conocimiento aprendido que el agente escribe una vez y reutiliza. Estado por linaje (ver árbol de skills).',`
 - **443** [declaracion, declaración, entradas, salidas]: `{key:'declaracion', label:'declaración', help:'Spec del skill (contrato: entradas, salidas, tests dorados).', filter:'text', fmt:v=&gt;escTrunc(v,48), w:'320px'},`
 - **444** [consulta, usos]: `{key:'usos', label:'usos', help:'Nº de usos exitosos no retractados (consulta avanzada: usos&gt;N).', filter:'none', fmt:fmtInt, w:'70px'},`
-- **445** [Dependencias, dependencias, fuente]: `{key:'dependencias', label:'deps', help:'Dependencias colapsadas (oráculos fuente/cota + otros skills).', filter:'text', w:'200px'},`
+- **445** [dependencias, Dependencias, fuente]: `{key:'dependencias', label:'deps', help:'Dependencias colapsadas (oráculos fuente/cota + otros skills).', filter:'text', w:'200px'},`
 - **446** [linaje, vigente]: `{key:'estado', label:'estado', help:'stale = invalidado por linaje; vigente = ejecutable (ok canónico); verified/unverified.', filter:'select', options:['stale','vigente','verified','unverified'], fmt:badgeEstado, w:'110px'},`
 - **447** [descripción, fuente]: `{key:'fuente', label:'fuente', help:'Quién acuñó el skill (ingeniero, calculadora…). Posa el cursor para ver la descripción.', filter:'select', fmt:v=&gt;fuenteCell(v), w:'130px'},`
 - **448** [Versión]: `{key:'version', label:'v', help:'Versión de la spec.', filter:'text', w:'50px'},`
 - **453** [clave, fuente, hecho]: `desc: 'Hechos HCMA versionados. Cada hecho es (clave, valor, versión, verified, authority, stale, fuente).',`
 - **455** [Clave, fuente, hecho, herramienta, uso]: `{key:'key', label:'key', help:'Clave del hecho (namespace: skill, fuente, cota, uso, incidente, herramienta…).', filter:'text', w:'200px'},`
 - **456** [hecho]: `{key:'value', label:'valor', help:'Valor del hecho (JSON).', filter:'text', fmt:v=&gt;escTrunc(v,60), w:'340px'},`
-- **457** [Unidad, unidad]: `{key:'unit', label:'unidad', help:'Unidad física si aplica.', filter:'text', w:'90px'},`
+- **457** [unidad, Unidad]: `{key:'unit', label:'unidad', help:'Unidad física si aplica.', filter:'text', w:'90px'},`
 - **458** [consulta, hecho]: `{key:'version', label:'v', help:'Versión del hecho (consulta avanzada: version&gt;N).', filter:'text', w:'50px'},`
 - **459** [borrado, vigente]: `{key:'estado', label:'estado', help:'stale = retractado/borrado; vigente = canónico (verified∧authority); verified/unverified.', filter:'select', options:['stale','vigente','verified','unverified'], fmt:badgeEstado, w:'110px'},`
-- **460** [descripción, fuente, Fuente, hecho, orquestador]: `{key:'fuente', label:'fuente', help:'Fuente que firmó el hecho (ingeniero, calculadora, orquestador…). Posa el cursor para ver la descripción.', filter:'select', fmt:v=&gt;fuenteCell(v), w:'120px'},`
+- **460** [descripción, Fuente, fuente, hecho, orquestador]: `{key:'fuente', label:'fuente', help:'Fuente que firmó el hecho (ingeniero, calculadora, orquestador…). Posa el cursor para ver la descripción.', filter:'select', fmt:v=&gt;fuenteCell(v), w:'120px'},`
 - **461** [borrar, clave, linaje]: `{key:'linaje', label:'linaje', help:'Hechos de los que depende (derived_from). Al borrar la clave, sus dependientes se invalidan por herencia.', filter:'text', w:'150px'},`
 - **462** [hecho]: `{key:'usuario', label:'quién', help:'Usuario que cargó el hecho (si quedó registrado en meta.usuario).', filter:'text', w:'80px'},`
 - **463** [accion, acción, borrado, Borrar, firma]: `{key:'accion', label:'acción', help:'Ver historial de versiones / proponer borrado (multi-firma, auditado).', filter:'none', w:'150px', fmt:(v,row)=&gt;&#96;&lt;button data-k="${esc(row.key)}" onclick="verHistorial(this.dataset.k)"&gt;${t('ver')}&lt;/butto…`
@@ -2197,480 +2570,245 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **694** [texto]: `if(texto === null) return;`
 - **695** [texto]: `if(!texto.trim()) return;`
 - **696** [texto]: `await _postIngest({texto: texto});`
+- **703** [publico]: `body: JSON.stringify({...body, publico: $('chat_publico').checked})}).then(x=&gt;x.json());`
 - **771** [crear]: `'&lt;button onclick="crearSkillDesdeConsulta()" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px"&gt;'+t('crear_skill')+'&lt;/button&gt;';`
 - **778** [crear]: `const body = {messages: CHAT, use_memory: $('chat_mem').checked, crear_skill: true};`
-- **809** [fuente]: `' &lt;span class="muted"&gt;('+esc(f.fuente)+')&lt;/span&gt;&lt;/li&gt;').join('');`
-- **819** [usar]: `d.innerHTML = '&lt;button onclick="usarSkillSugerido(\''+esc(sid)+'\')" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px"&gt;'+t('usar_skill')+': '+esc(si…`
-- **857** [crear]: `if(sk.decision === 'crear_auto' &amp;&amp; sk.skill_id){ chatAutoSkill(sk.skill_id, aIdx); }`
-- **866** [crear]: `d.innerHTML = '&lt;button onclick="crearSkillChat(\''+esc(sid)+'\')" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px"&gt;'+t('crear_skill')+': '+esc(si…`
-- **872** [crear]: `CHAT.push({role:'user', content: '/crear-skill ' + sid});`
-- **874** [crear]: `chatLog('user', '/crear-skill ' + sid, uIdx);`
-- **876** [crear]: `const body = {messages: CHAT, use_memory: $('chat_mem').checked, crear_skill: true};`
-- **901** [crear]: `// explicit commands (out-of-band signal): /skill &lt;id&gt; and /crear-skill`
-- **903** [usar]: `if(m){ extra.skill = m[1]; input = m[2].trim() || ('usar skill ' + m[1]); }`
-- **904** [crear]: `else if(/^\/crear-skill\b/i.test(input)){`
-- **905** [crear]: `extra.crear_skill = true;`
-- **906** [crear]: `input = input.replace(/^\/crear-skill\b/i, '').trim() || 'crear skill';`
-- **917** [crear]: `if(extra.crear_skill) body.crear_skill = true;`
-- **928** [usar]: `CHAT.push({role:'user', content: 'usar skill ' + sid});`
-- **930** [usar]: `chatLog('user', 'usar skill ' + sid, uIdx);`
-- **957** [baja]: `&#96;&lt;button class="danger" data-user="${esc(u.username)}" onclick="deleteUser(this.dataset.user)"&gt;${t('baja')}&lt;/button&gt;&#96;,`
-- **962** [activo]: `&#96;&lt;td&gt;${u.enabled?'&lt;span class="badge b-ok"&gt;'+t('activo')+'&lt;/span&gt;':'&lt;span class="badge b-bad"&gt;'+t('deshabilitado')+'&lt;/span&gt;'}&lt;/td&gt;&#96;+`
-- **967** [acciones]: `$('users_wrap').innerHTML = '&lt;table&gt;&lt;tr&gt;&lt;th&gt;'+t('usuario')+'&lt;/th&gt;&lt;th&gt;'+t('rol')+'&lt;/th&gt;&lt;th&gt;2FA&lt;/th&gt;&lt;th&gt;'+t('estado')+'&lt;/th&gt;&lt;th&gt;'+t('sesión')+'&lt;/th&gt;&lt;th&gt;IPs&lt;/th&gt;&lt;th&gt;'+t('último login')+'&lt;/th&gt;&lt;th&gt;'+t('acciones')+'&lt;/th&gt;&lt;/tr&gt;'+rows+'&lt;/table&gt;';`
-- **976** [creado]: `toast(r.ok ? t('usuario creado') : (t('error')+': '+displayAuthError(r.error)));`
-- **984** [activo]: `const nen = prompt(t('activo (1/0):'), u.enabled?'1':'0');`
-- **987** [horas]: `const nttl = prompt(t('TTL de sesión (horas, 0 = default global):'), curTtlH);`
-- **989** [vacío]: `const nips = prompt(t('IPs permitidas (csv/CIDR, vacío=todas):'), u.allowed_ips||'');`
-- **993** [actualizado]: `fetch('/api/users/update', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}).then(x=&gt;x.json()).then(r=&gt;{ toast(r.ok?t('actualizado'):t('error')+': '+displayAuthError(r.error)); loadUsers(); });`
-- **997** [nueva]: `const pw = prompt(t('nueva contraseña (≥8):'), '');`
-- **1012** [baja]: `if(!confirm(t('Dar de baja al usuario ')+username+'?')) return;`
-- **1013** [eliminado]: `fetch('/api/users/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username})}).then(x=&gt;x.json()).then(r=&gt;{ toast(r.ok?t('eliminado'):t('error')+': '+displayAuthError(r.error)); loadUsers(); });`
-- **1022** [fallo, resultado]: `resultado: a.success ? '&lt;span class="badge b-ok"&gt;'+t('ok')+'&lt;/span&gt;' : '&lt;span class="badge b-bad"&gt;'+t('fallo')+'&lt;/span&gt;',`
-- **1027** [cuenta, fallos]: `title:'Intentos de login', desc:'Bloqueo anti fuerza bruta: '+r.max_attempts+' fallos en '+(r.lockout_seconds/3600)+'h bloquean la cuenta 1 día.',`
-- **1029** [fecha]: `{key:'ts', label:'fecha', filter:'text', w:'170px'},`
-- **1032** [resultado]: `{key:'resultado', label:'resultado', filter:'select', w:'90px'},`
-- **1051** [activa, agente, frontera, Frontera, privada]: `[t('Frontera UID'), (c.frontera_uid &amp;&amp; c.frontera_uid.lee_privada===false) ? '&lt;span class="badge b-ok"&gt;'+t('activa')+'&lt;/span&gt;' : '&lt;span class="badge b-bad"&gt;'+t('rota')+'&lt;/span&gt;', t('agente no lee privada')],`
-- **1052** [publica]: `[t('Pin de confianza'), boolBadge(c.pin &amp;&amp; c.pin.presente), '/etc/hcma/publica.pin'],`
-- **1059** [disponible]: `} catch(e) { $('comp_cards').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1062** [VENTANA]: `let SIS_VENTANA = '1m';`
-- **1064** [VENTANA]: `function setSistemaVentana(v){ SIS_VENTANA = v; loadSistema(); }`
-- **1070** [VENTANA]: `const s = r['serie_'+SIS_VENTANA] || [];`
-- **1071** [datos]: `if(!s.length) return;                    // sin datos: no blanquear el gráfico`
-- **1074** [VENTANA]: `if(SIS_VENTANA==='1s') return d.slice(14,19);`
-- **1075** [VENTANA]: `if(SIS_VENTANA==='1m') return d.slice(11,16);`
-- **1085** [VENTANA]: `let EGR_VENTANA = 3600, EGR_DATA = null, EGR_BUSY = false;`
-- **1086** [VENTANA]: `function setEgresoVentana(v){ EGR_VENTANA = v; loadEgreso(); }`
-- **1094** [ventana, VENTANA]: `const r = await fetch('/api/egreso?ventana='+EGR_VENTANA).then(x=&gt;x.json());`
-- **1098** [alerta]: `let alerta = '';`
-- **1099** [alerta]: `if(r.alerta === 'direct'){`
-- **1100** [alerta]: `alerta = '&lt;div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px"&gt;DIRECT MODE: the gateway accesses the internet without hcma-llm-egress (HCMA_LLM_EGRESS_MODE=direct in /etc/hcma/dash.env). Each call is marked via=…`
-- **1101** [alerta]: `} else if(r.alerta === 'daemon_caido'){`
-- **1102** [alerta]: `alerta = '&lt;div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px"&gt;hcma-llm-egress UNREACHABLE: LLM chat fails closed (503, proxy_down stage). '+esc(dm.error||'')+' — see HCMA services and its journal.&lt;/div&gt;';`
-- **1104** [alerta]: `$('egress_alert').innerHTML = alerta;`
-- **1109** [ventana]: `$('egress_window_label').textContent = 'window '+(r.ventana_s&gt;=3600 ? (r.ventana_s/3600)+' h' : (r.ventana_s/60)+' min')+' · buffer '+r.buffer.n+'/'+r.buffer.max+' events';`
-- **1110** [latencia]: `const lat = r.latencia_ms||{}, m = r.por_metodo||{}, st = r.por_status||{}, v = r.por_via||{};`
-- **1114** [tasa]: `card('Errors', r.errores, r.tasa_error_pct+'% of calls') +`
-- **1131** [disponible]: `} catch(e){ $('egress_status').textContent = t('no disponible'); }`
-- **1169** [servicios]: `const r = await fetch('/api/servicios').then(x=&gt;x.json());`
-- **1170** [servicios]: `const sv = r.servicios || [];`
-- **1190** [servicio]: `if(s.servicio==='hcma-dashboard'){`
-- **1193** [servicio]: `btns = '&lt;button onclick="accionServicio(&amp;quot;'+s.servicio+'&amp;quot;,&amp;quot;restart&amp;quot;)"&gt;'+esc(t('service.restart'))+'&lt;/button&gt;';`
-- **1195** [servicio]: `? '&lt;button onclick="accionServicio(&amp;quot;'+s.servicio+'&amp;quot;,&amp;quot;stop&amp;quot;)"&gt;'+esc(t('service.stop'))+'&lt;/button&gt;'`
-- **1196** [servicio]: `: '&lt;button onclick="accionServicio(&amp;quot;'+s.servicio+'&amp;quot;,&amp;quot;start&amp;quot;)"&gt;'+esc(t('service.start'))+'&lt;/button&gt;';`
-- **1200** [servicio]: `+ '&lt;div style="min-width:150px"&gt;&lt;b&gt;'+esc(s.servicio)+'&lt;/b&gt;&lt;/div&gt;'`
-- **1210** [accion, servicio]: `async function accionServicio(servicio, accion){`
-- **1211** [accion]: `const actionKey = {restart:'service.restart', stop:'service.stop', start:'service.start'}[accion];`
-- **1212** [accion, servicio]: `if(!confirm(formatMessage('service.confirm', {action: actionKey ? t(actionKey) : accion, service: servicio}))) return;`
-- **1214** [accion, servicio]: `const r = await fetch('/api/servicio/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({servicio, accion})}).then(x=&gt;x.json());`
-- **1215** [detalle, servicio]: `if(r.ok){ toast(servicio+': '+(r.detalle||'ok')); }`
-- **1216** [servicio]: `else { toast('✖ '+servicio+': '+(r.error||'error')); }`
-- **1217** [fallo, muestra]: `setTimeout(loadServicios, 700); // refresca en éxito Y fallo: el journal muestra el porqué`
-- **1218** [servicio]: `} catch(e){ toast(formatMessage('service.control_error', {service: servicio})); setTimeout(loadServicios, 700); }`
-- **1224** [disponible]: `if(!r.disponible){`
-- **1229** [fila]: `const fila = function(k, v, sub){`
-- **1235** [fila]: `let html = fila('vCPU', r.vcpu_count, formatMessage('vm.maximum', {max:L.vcpu_max}));`
-- **1236** [fila]: `html += fila(t('vm.memory'), r.mem_size_mib+' MiB', formatMessage('vm.memory_range', {min:L.mem_min, max:L.mem_max}));`
-- **1237** [fila]: `html += fila('SMT', r.smt ? 'on' : 'off', '');`
-- **1265** [llamadas]: `$('health').textContent = t('telemetry')+': '+ (tel.calls||0)+' '+t('llamadas')+' · '+t('memoria')+': '+`
-- **1270** [Costo]: `[t('Costo estimado'), fmtUsd(tel.cost_usd), (tel.cache_hits||0)+' '+t('cache hits')],`
-- **1271** [Llamadas]: `[t('Llamadas LLM'), fmtInt(tel.calls), t('cache hit')+' '+((tel.cache_hit_rate||0)*100).toFixed(1)+'%'],`
-- **1281** [procesos]: `const proc = (n) =&gt; ((sis.procesos||{})[n]||[]).map(x=&gt;&#96;${x.pid}·${mb(x.rss)}MB&#96;).join(' ');`
-- **1284** [disponible]: `sc('Memory', sis.memoria.pct+'%', mb(sis.memoria.disponible)+' MB available') +`
-- **1295** [componente]: `? errs.slice(-10).reverse().map(e=&gt;&#96;&lt;div style="margin-bottom:4px"&gt;&lt;span class="muted"&gt;${new Date((e.ts||0)*1000).toISOString().slice(11,19)}&lt;/span&gt; &lt;b&gt;${esc(e.componente)}&lt;/b&gt; · ${esc(e.error)} &lt;span class="muted"&gt;(${esc(e.contexto||'')})&lt;…`
-- **1318** [llamadas]: `&#96;&lt;div&gt;${esc(x.modo)} · ${esc(x.label)} · ${esc((x.model||'').split('/').pop())} — ${fmtInt(x.calls)} ${t('llamadas').toLowerCase()}, ${fmtInt(x.completion_tokens)} ${t('tokens').toLowerCase()}&lt;/div&gt;&#96;`
-- **1320** [disponible]: `} catch(e){ $('evasion_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1327** [modelo]: `const slowRows = (r.slowest||[]).map(s=&gt;({ ts:s.ts, modelo:s.model, tipo:s.type,`
-- **1328** [latencia]: `latencia_ms:s.latency_ms, prompt_tokens:s.prompt_tokens, completion_tokens:s.completion_tokens, cost_usd:s.cost_usd }));`
-- **1330** [modelo]: `const pmRows = (r.per_model||[]).map(x=&gt;({ modelo:x.model, calls:x.calls, avg_ms:x.avg_ms, max_ms:x.max_ms }));`
-- **1341** [Usos, usos]: `[t('Usos totales'), disp?fmtInt(st.usos_totales):'—', t('invocaciones')]`
-- **1346** [declaracion, usos]: `const rows = (r.skills||[]).map(s=&gt;({ id:s.id, declaracion:s.declaracion, usos:s.usos,`
-- **1347** [dependencias]: `dependencias:(s.dependencias||[]).join(', '),`
-- **1348** [vigente]: `estado: s.stale?'stale':(s.authority?'vigente':(s.verified?'verified':'unverified')),`
-- **1349** [fuente]: `fuente:s.fuente||'', version:s.version }));`
-- **1376** [vigente]: `if(n.estado==='vigente') return 'vigente';`
-- **1389** [vigente]: `const c = nd.estado==='vigente'?'b-ok':nd.estado==='stale'?'b-bad':'b-warn';`
-- **1399** [usos]: `&#96;&lt;span class="muted"&gt;${nd.tipo==='oraculo'?'':(' · '+t('usos')+' '+(nd.usos||0))}&lt;/span&gt;&#96;+`
-- **1435** [usos]: `if(!esOr){ rows.push(&#96;${t('estado')}: &lt;b&gt;${esc(nd.estado||'?')}&lt;/b&gt;&#96;); rows.push(&#96;${t('usos')}: ${nd.usos||0}&#96;); }`
-- **1436** [fuente]: `if(nd.fuente) rows.push(&#96;${t('fuente')}: ${esc(nd.fuente)}&#96;);`
-- **1438** [usado]: `if(padres.length) rows.push(&#96;${t('usado por')}: ${esc(padres.join(', '))}&#96;);`
-- **1498** [mostrar]: `&lt;option value="mostrar" ${!ARBOL_FILTRO.ocultarOraculos?'selected':''}&gt;${t('mostrar')}&lt;/option&gt;`
-- **1545** [con, el, este, sin; context]: `if(!filt.nodos.length){ el.innerHTML = '&lt;span class="muted"&gt;'+t('sin nodos con este filtro')+'&lt;/span&gt;'; return; }`
-- **1549** [vigente]: `src += '  classDef vigente fill:#1d2230,stroke:#4c8dff,color:#e6e8ee,stroke-width:1.5px\n';`
-- **1572** [debe]: `[t('ciclos'), a.ciclos||0, t('debe ser 0 (DAG)')],`
-- **1584** [fuente, usos]: `const estado = nd.tipo==='skill' ? &#96; · ${nd.estado||'?'}${nd.ok?' · '+t('ejecutable'):''} · ${t('usos')} ${nd.usos||0}${nd.fuente?' · '+nd.fuente:''}&#96; : '';`
-- **1585** [usado]: `toast(&#96;${id} [${nd.tipo||'?'}]${estado} — ${t('depende de')}: ${hijos.join(',')||'—'} · ${t('usado por')}: ${padres.join(',')||'—'}&#96;);`
-- **1594** [vigente]: `estado: f.stale?'stale':(f.authority?'vigente':(f.verified?'verified':'unverified')),`
-- **1595** [fuente]: `fuente:f.fuente||'',`
-- **1596** [linaje]: `linaje: (f.derived_from &amp;&amp; Object.keys(f.derived_from).length) ? Object.keys(f.derived_from).join(', ') : '',`
-- **1605** [cambio, unidad]: `const FLAG_SEV = { piso_canonico:'P0', sin_raiz:'P0', cambio_unidad:'P1', cambio_magnitud:'P1', cambio_tipo:'P1' };`
-- **1607** [detalle]: `const socBadges = fs =&gt; (fs||[]).map(f=&gt;&#96;&lt;span class="badge ${f.severidad==='P0'?'b-bad':'b-warn'}" title="${esc(f.detalle)}"&gt;SOC:${esc(f.regla)}&lt;/span&gt;&#96;).join(' ');`
-- **1646** [vigente]: `if(e &amp;&amp; e.authority) return 'vigente';`
-- **1651** [vigente]: `const cls = {stale:'b-bad', vigente:'b-ok', verified:'b-warn', unverified:'b-warn'}[s] || '';`
-- **1662** [cadena]: `[t('Eventos'), fmtInt(r.n_events), t('total en la cadena')],`
-- **1666** [fuente]: `const rows = r.events.map(e=&gt;({ ts:e.ts, key:e.key, version:e.version, seq:e.seq, fuente:e.fuente||'', diff:e, estado: estadoStr(e), flags:e.flags||[], soc:e.soc||[] })).reverse();`
-- **1668** [tiempo]: `title:'Línea de tiempo', desc:'Eventos por seq (orden causal) con diff y anomalías.',`
-- **1670** [fecha, hora]: `{key:'ts', label:'ts', help:'Momento (reloj de pared). Filtra por fragmento (fecha u hora).', filter:'text', w:'150px'},`
-- **1671** [Clave, hecho]: `{key:'key', label:'key', help:'Clave del hecho. Clic = historial de versiones.', filter:'text', w:'180px', fmt:(v,row)=&gt;&#96;&lt;span class="mono" style="cursor:pointer;color:var(--acc)" data-key="${esc(row.key)}" onclick="verHistorial(this.datase…`
-- **1672** [Cambio]: `{key:'diff', label:'anterior → nuevo', help:'Cambio de valor respecto a la versión previa.', filter:'none', w:'300px', fmt:v=&gt;timelineDiff(v)},`
-- **1673** [descripción, escritura, fuente]: `{key:'fuente', label:'fuente', help:'Quién firmó la escritura. Posa el cursor para ver la descripción.', filter:'select', fmt:v=&gt;fuenteCell(v), w:'130px'},`
-- **1674** [vigente]: `{key:'estado', label:'estado', help:'Estado de la versión.', filter:'select', options:['stale','vigente','verified','unverified'], w:'100px', fmt:v=&gt;badgeEstadoStr(v)},`
-- **1676** [contenido, seguridad]: `{key:'soc', label:'soc', help:'SOC de memoria: contenido potencialmente inseguro (ética/seguridad).', filter:'none', w:'160px', fmt:v=&gt;socBadges(v)},`
-- **1677** [linaje, procedencia]: `{key:'version', label:'v', help:'Versión. Clic = procedencia (linaje).', filter:'text', w:'50px', fmt:(v,row)=&gt; row.version&gt;=0?&#96;&lt;span class="mono" style="cursor:pointer;color:var(--acc)" onclick="verLinaje(${row.version})"&gt;${row.version}&lt;/s…`
-- **1681** [disponible]: `} catch(e){ $('timeline_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1688** [fuente]: `$('hist_body').innerHTML = '&lt;table&gt;&lt;tr&gt;&lt;th&gt;v&lt;/th&gt;&lt;th&gt;ts&lt;/th&gt;&lt;th&gt;'+t('valor')+'&lt;/th&gt;&lt;th&gt;'+t('fuente')+'&lt;/th&gt;&lt;th&gt;'+t('estado')+'&lt;/th&gt;&lt;th&gt;'+t('anomalías')+'&lt;/th&gt;&lt;th&gt;soc&lt;/th&gt;&lt;/tr&gt;' +`
-- **1690** [fuente]: `&#96;&lt;td class="mono"&gt;${esc(shortJson(v.value))}&lt;/td&gt;&lt;td&gt;${fuenteCell(v.fuente)}&lt;/td&gt;&#96;+`
-- **1692** [Borrar, entrada, motivo, requiere]: `(canAct() ? &#96;&lt;div style="margin-top:10px"&gt;&lt;button class="danger" data-k="${esc(key)}" onclick="borrarHecho(this.dataset.k)"&gt;${t('Borrar esta entrada (auditado, requiere motivo)')}&lt;/button&gt;&lt;/div&gt;&#96; : '');`
-- **1697** [borrado, entrada, Motivo, motivo]: `const motivo = prompt(t('Motivo del borrado (por qué no debería estar esta entrada):'), '');`
-- **1698** [motivo]: `if(motivo === null || !motivo.trim()){ toast(t('el motivo es obligatorio')); return; }`
-- **1700** [motivo]: `const r = await fetch('/api/memory/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo, categoria})}).then(x=&gt;x.json());`
-- **1701** [borrado, firma, propuesta]: `if(r.ok){ toast(t('propuesta de borrado registrada (multi-firma: ')+(r.n_votos||0)+'/'+r.quorum+' '+t('votos')+') — '+key); }`
-- **1702** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
-- **1718** [vigente]: `const estado = d.stale ? t('stale') : (d.authority ? t('vigente') : t('unverified'));`
-- **1724** [borrar]: `'&lt;button onclick="borrarArbol(\''+esc(d.key)+'\')"&gt;'+t('borrar_arbol')+'&lt;/button&gt;'+`
-- **1734** [lineas]: `const lineas = nodos.map(n =&gt; {`
-- **1736** [fuente]: `return '· '+n.key+' = '+String(val).slice(0,80)+' ['+n.fuente+']';`
-- **1738** [lineas]: `alert(t('arbol_de')+': '+key+' ('+nodos.length+' '+t('nodos')+')\n\n'+lineas.join('\n'));`
-- **1743** [borrado, Motivo, motivo]: `const motivo = prompt(t('Motivo legal del borrado del árbol:'), '');`
-- **1744** [motivo]: `if(motivo === null || !motivo.trim()){ toast(t('el motivo es obligatorio')); return; }`
-- **1746** [motivo]: `const r = await fetch('/api/memory/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo, categoria})}).then(x=&gt;x.json());`
-- **1747** [borrado, propuesta]: `if(r.ok){ toast(t('propuesta de borrado registrada')+' — '+key); }`
-- **1748** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
-- **1753** [Motivo, motivo]: `const motivo = prompt(t('Motivo de la restauración:'), 'falsa alarma');`
-- **1754** [motivo]: `if(motivo === null) return;`
-- **1755** [motivo]: `const r = await fetch('/api/memory/restore', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo})}).then(x=&gt;x.json());`
-- **1762** [borrado, ejecutado]: `if(r.ok &amp;&amp; r.ejecutada){ toast(t('quorum alcanzado: borrado ejecutado')+' — '+key); }`
-- **1764** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
-- **1773** [requeridos]: `[t('Quorum'), fmtInt(r.quorum), t('validadores requeridos')],`
-- **1777** [motivo, propuesta]: `const rows = r.pendientes.map(p=&gt;({ key:p.key, propuesta_por:p.propuesta_por, motivo:p.motivo, votos:p.n_votos, quorum:p.quorum, estado:p.estado }));`
-- **1779** [firma]: `title:'Revocaciones multi-firma', desc:'Borrados propuestos que esperan quorum de validadores.',`
-- **1781** [borrar, Hecho]: `{key:'key', label:'key', help:'Hecho propuesto para borrar.', filter:'text', w:'200px'},`
-- **1782** [borrado, motivo]: `{key:'motivo', label:'motivo', help:'Por qué se propone el borrado.', filter:'none', w:'220px', fmt:v=&gt;escTrunc(v,40)},`
-- **1783** [propuesta]: `{key:'propuesta_por', label:'propone', help:'Quién propuso.', filter:'text', w:'110px'},`
-- **1785** [pendiente]: `{key:'estado', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},`
-- **1786** [accion, acción, Aprobar]: `{key:'accion', label:'acción', help:'Aprobar (un validador distinto).', filter:'none', w:'130px', fmt:(v,row)=&gt; canAct() ? &#96;&lt;button data-k="${esc(row.key)}" onclick="votarRevocacion(this.dataset.k)"&gt;${t('Aprobar')}&lt;/button&gt;&#96; : ''},`
-- **1790** [disponible]: `} catch(e){ $('rev_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1801** [contenido]: `if(!r.flaggeados.length){ $('soc_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('sin contenido marcado')+'&lt;/span&gt;'; }`
-- **1803** [fuente]: `const rows = r.flaggeados.map(x=&gt;({ key:x.key, version:x.version, fuente:x.fuente, valor:x.value, soc:x.flags, severidad:socSevMax(x.flags), categoria:socCategorias(x.flags) }));`
-- **1805** [Contenido, revisión]: `title:'SOC de memoria', desc:'Contenido marcado por el detector estructural (revisión humana).',`
-- **1808** [Clave, hecho]: `{key:'key', label:'key', help:'Clave del hecho marcado.', filter:'text', w:'190px'},`
-- **1809** [Contenido, hecho]: `{key:'valor', label:'valor', help:'Contenido del hecho.', filter:'text', w:'240px', fmt:v=&gt;escTrunc(v,50)},`
-- **1810** [procedencia, seguridad]: `{key:'categoria', label:'categoría', help:'Categorías (seguridad, secreto, privacidad, ofuscación, procedencia).', filter:'text', w:'120px'},`
-- **1811** [descripción, fuente, Fuente, hecho]: `{key:'fuente', label:'fuente', help:'Fuente del hecho. Posa el cursor para ver la descripción.', filter:'select', fmt:v=&gt;fuenteCell(v), w:'120px'},`
-- **1813** [Versión]: `{key:'version', label:'v', help:'Versión.', filter:'text', w:'50px'},`
-- **1814** [accion, acción, Borrar, borrar, detalle, firma]: `{key:'accion', label:'acción', help:'Decodificar / borrar (multi-firma) / ver detalle completo.', filter:'none', w:'210px', fmt:(v,row)=&gt; (canAct() ? &#96;&lt;button class="danger" data-k="${esc(row.key)}" onclick="borrarHecho(this.dataset.k)"&gt;${t…`
-- **1823** [fuente]: `const covRows = sc.map(x=&gt;({ key:x.key, version:x.version, fuente:x.fuente, scripts:(x.cobertura&amp;&amp;x.cobertura.scripts||[]).join(', ') }));`
-- **1825** [Revisión]: `title:'Sin cobertura semántica (multi-idioma)', desc:'El detector estructural no marcó nada, pero las regex es/en NO pueden ver este script. Revisión humana recomendada.',`
-- **1827** [Hecho]: `{key:'key', label:'key', help:'Hecho sin cobertura semántica.', filter:'text', w:'240px'},`
-- **1829** [descripción, fuente, Fuente, hecho]: `{key:'fuente', label:'fuente', help:'Fuente del hecho. Posa el cursor para ver la descripción.', filter:'select', fmt:v=&gt;fuenteCell(v), w:'130px'},`
-- **1830** [Versión]: `{key:'version', label:'v', help:'Versión.', filter:'text', w:'60px'},`
-- **1835** [disponible]: `} catch(e){ $('soc_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1841** [linaje, Procedencia]: `$('lin_title').textContent = t('Procedencia (linaje hacia las raíces) de v')+version;`
-- **1845** [fuente]: `&#96;&lt;span class="muted"&gt; fuente=${fuenteCell(n.fuente)} · ${esc(shortJson(n.value))}&lt;/span&gt;&lt;/div&gt;&#96;;`
-- **1854** [detalle, pendiente]: `const rows = Object.entries(e).map(([k,v])=&gt;({ metrica:k, estado:v.instrumentado?'instrumentado':'pendiente', detalle:v.detalle||'' }));`
-- **1856** [disponible]: `} catch(e){ $('obs_enforcement').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1865** [bloqueado]: `? '&lt;span class="badge b-bad"&gt;'+activos.length+' '+t('incidentes activos (bloqueado)')+'&lt;/span&gt;'`
-- **1868** [agente, detalle]: `comando:i.comando||i.detalle||'', agente:i.agent_id||'', estado_agente:i.estado_agente||'', estado:i.estado, mitigacion:i.mitigacion||'' }));`
-- **1870** [disponible]: `} catch(e){ $('active_incidents').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1873** [motivo]: `async function proponerAccion(tipoAccion, objetivo, motivo, payload){`
-- **1875** [acciones]: `const r = await fetch('/api/acciones/proponer', {method:'POST',`
-- **1877** [accion, motivo]: `body: JSON.stringify({tipo_accion:tipoAccion, objetivo, motivo, payload:payload||{}})}).then(x=&gt;x.json());`
-- **1879** [propuesta]: `else if(r.ok){ toast(t('propuesta registrada (quorum')+' '+r.quorum+') — '+objetivo); }`
-- **1880** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
-- **1888** [acciones]: `const r = await fetch('/api/acciones/votar', {method:'POST',`
-- **1889** [propuesta]: `headers:{'Content-Type':'application/json'}, body: JSON.stringify({hash_propuesta:hash})}).then(x=&gt;x.json());`
-- **1890** [accion]: `if(r.ok &amp;&amp; r.ejecutada){ toast(t('ejecutada')+' — '+r.tipo_accion+': '+r.objetivo); }`
-- **1892** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
-- **1902** [capacidad]: `const mitigacion = prompt(t('Mitigación aplicada (quitar la capacidad de amenaza):'), '');`
-- **1909** [cuarentena, motivo]: `headers:{'Content-Type':'application/json'}, body: JSON.stringify({id, motivo:'cuarentena manual'})}).then(x=&gt;x.json());`
-- **1910** [cuarentena]: `toast(r.ok ? t('en cuarentena')+': '+id : t('error')+': '+(r.error||''));`
-- **1915** [acción, agente, Eliminar]: `if(!confirm(t('¿Eliminar permanentemente el agente de este incidente (')+id+t(')? Esta acción es terminal.'))) return;`
-- **1916** [eliminado, eliminar, humano, motivo]: `await proponerAccion('eliminar_incidente', id, 'eliminado por humano', {motivo:'eliminado por humano'});`
-- **1921** [acciones]: `const r = await fetch('/api/acciones').then(x=&gt;x.json());`
-- **1924** [acciones]: `if(!p.length){ $('actions_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('Sin acciones gobernadas pendientes.')+'&lt;/span&gt;'; return; }`
-- **1925** [accion, propuesta]: `const rows = p.map(a=&gt;({ hash:a.hash_propuesta, tipo:a.tipo_accion, objetivo:a.objetivo,`
-- **1926** [motivo, propuesta]: `propone:a.propuesta_por||'', motivo:a.motivo||'', votos:a.n_votos, quorum:a.quorum, estado:a.estado||'' }));`
-- **1928** [Acciones, seguridad]: `title:'Acciones gobernadas', desc:'Acciones de seguridad propuestas que esperan quorum de validadores.',`
-- **1930** [acción, seguridad]: `{key:'tipo', label:'acción', help:'Tipo de acción de seguridad.', filter:'text', w:'180px'},`
-- **1931** [herramienta]: `{key:'objetivo', label:'objetivo', help:'Incidente o herramienta sobre la que aplica.', filter:'text', w:'150px'},`
-- **1932** [acción]: `{key:'propone', label:'propone', help:'Quién propuso la acción.', filter:'text', w:'100px'},`
-- **1933** [motivo]: `{key:'motivo', label:'motivo', help:'Por qué se propone.', filter:'text', w:'180px', fmt:v=&gt;escTrunc(v,40)},`
-- **1935** [pendiente]: `{key:'estado', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},`
-- **1936** [accion, acción]: `{key:'accion', label:'acción', help:'Votar (un validador distinto del proponente).', filter:'none', w:'110px', fmt:(v,row)=&gt; (canAct() &amp;&amp; row.propone !== ME.username ? &#96;&lt;button data-hash="${esc(row.hash)}" onclick="votarAccion(this.dataset.…`
-- **1940** [disponible]: `} catch(e){ $('actions_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1945** [herramientas]: `const r = await fetch('/api/herramientas').then(x=&gt;x.json());`
-- **1946** [herramientas]: `const hs = r.herramientas || [];`
-- **1948** [agente, aprobar, botón, herramienta, herramientas, instalación, solicitud]: `$('tools_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('Sin herramientas solicitadas. Cuando un agente ejecute «solicitar_herramienta», aparecerá acá la solicitud con el botón «aprobar instalación» (visible para admin/usuario).')+'&lt;/span&gt;';`
-- **1951** [origen]: `const rows = hs.map(h=&gt;({ id:h.id, estado:h.estado, origen:h.origen||'', hash:h.hash_scan||'' }));`
-- **1952** [herramientas]: `mountTable('tools_wrap', TABLES.herramientas, rows);`
-- **1953** [disponible]: `} catch(e){ $('tools_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1956** [accion]: `async function herramientaAccion(id, accion, extra){`
-- **1958** [accion, aprobar, instalacion]: `if(accion === 'aprobar_instalacion'){`
-- **1959** [aprobar, herramienta, instalacion, instalación]: `return proponerAccion('aprobar_instalacion_herramienta', id, 'aprobar instalación', {});`
-- **1961** [accion, aprobar]: `if(accion === 'aprobar_cableado'){`
-- **1962** [aprobar, herramienta]: `return proponerAccion('aprobar_cableado_herramienta', id, 'aprobar cableado', {});`
-- **1965** [accion, herramientas]: `const r = await fetch('/api/herramientas/accion', {method:'POST',`
-- **1967** [accion]: `body: JSON.stringify(Object.assign({tool_id:id, accion}, extra||{}))}).then(x=&gt;x.json());`
-- **1968** [accion, detalle]: `toast(r.ok ? accion+' '+t('ok') : t('error')+': '+(r.error||r.detalle||''));`
-- **1974** [archivo, directorio, instalado, ruta]: `const path = prompt(t('ruta del artefacto instalado (archivo o directorio):'), '');`
-- **1976** [origen]: `const origen = prompt(t('origen (internet | repo_privado):'), 'repo_privado');`
-- **1977** [origen]: `if (origen === null) return;`
-- **1978** [instalar, origen]: `herramientaAccion(id, 'escanear_instalar', {path: path.trim(), origen});`
-- **1983** [inventario]: `const r = await fetch('/api/inventario').then(x=&gt;x.json());`
-- **1985** [vulnerabilidades]: `const v = r.vulnerabilidades || {};`
-- **1990** [disponible]: `const rows = bs.map(b=&gt;({ nombre:b.nombre, disponible:b.disponible?'sí':'no', version:b.version||'' }));`
-- **1991** [inventario]: `mountTable('inventory_wrap', TABLES.inventario, rows);`
-- **1992** [disponible]: `} catch(e){ $('inventory_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
-- **1997** [inventario, manifiesto]: `const r = await fetch('/api/inventario/manifiesto', {method:'POST'}).then(x=&gt;x.json());`
-- **1998** [manifiesto]: `toast(r.ok ? (t('manifiesto')+': '+r.hash.slice(0,16)+'…') : (t('error')+': '+(r.error||'')));`
-- **2011** [llama]: `{ value:'llamacpp',   label:'llama.cpp (local)', base:'http://localhost:8080/v1' },`
-- **2050** [guardar]: `? t('llm_key_sin_guardar').replace('{prov}', prov)`
-- **2055** [activo, cambio, guardar]: `? t('llm_cambio_sin_guardar').replace('{prov}', prov).replace('{activo}', LLM_SAVED_PROVIDER || '—')`
-- **2056** [activo]: `: t('llm_activo').replace('{prov}', prov);`
-- **2074** [guardado]: `if(r.ok){ LLM_KEY_EDIT = true; applyLLMState(r.config); toast(t('llm_guardado')); }`
-- **2212** [modelos]: `$('llm_free_count').textContent = FREE_MODELS.length + ' ' + t('llm_modelos');`
-- **2254** [activo, modelo]: `if(_am) _am.textContent = t('llm_modelo_activo') + ': ' + (r.model || '—') + (r.model_type ? ' (' + t('llm_type_' + r.model_type) + ')' : '');`
-- **2256** [falta]: `$('llm_gateway_key').textContent = r.gateway_key_set ? r.gateway_key_masked : t('gateway_key_falta');`
-- **2292** [guardado]: `toast(t('llm_guardado') + ': ' + saved + (savedType ? ' (' + savedType + ')' : ''));`
-- **2302** [conexion]: `$('llm_status').textContent = t('probar_conexion') + '…';`
-- **2304** [detalle]: `$('llm_status').textContent = r.ok ? r.detalle : (r.error || t('error'));`
+- **813** [fuente]: `' &lt;span class="muted"&gt;('+esc(f.fuente)+alc+')&lt;/span&gt;&lt;/li&gt;';`
+- **824** [usar]: `d.innerHTML = '&lt;button onclick="usarSkillSugerido(\''+esc(sid)+'\')" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px"&gt;'+t('usar_skill')+': '+esc(si…`
+- **870** [crear]: `d.innerHTML = '&lt;button onclick="crearSkillChat(\''+esc(sid)+'\')" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px"&gt;'+t('crear_skill')+': '+esc(si…`
+- **876** [crear]: `CHAT.push({role:'user', content: '/crear-skill ' + sid});`
+- **878** [crear]: `chatLog('user', '/crear-skill ' + sid, uIdx);`
+- **880** [crear]: `const body = {messages: CHAT, use_memory: $('chat_mem').checked, crear_skill: true};`
+- **905** [crear]: `// explicit commands (out-of-band signal): /skill &lt;id&gt; and /crear-skill`
+- **907** [usar]: `if(m){ extra.skill = m[1]; input = m[2].trim() || ('usar skill ' + m[1]); }`
+- **908** [crear]: `else if(/^\/crear-skill\b/i.test(input)){`
+- **909** [crear]: `extra.crear_skill = true;`
+- **910** [crear]: `input = input.replace(/^\/crear-skill\b/i, '').trim() || 'crear skill';`
+- **912** [publico]: `CHAT.push({role:'user', content: input, publico: $('chat_publico').checked});`
+- **921** [crear]: `if(extra.crear_skill) body.crear_skill = true;`
+- **932** [usar]: `CHAT.push({role:'user', content: 'usar skill ' + sid});`
+- **934** [usar]: `chatLog('user', 'usar skill ' + sid, uIdx);`
+- **961** [baja]: `&#96;&lt;button class="danger" data-user="${esc(u.username)}" onclick="deleteUser(this.dataset.user)"&gt;${t('baja')}&lt;/button&gt;&#96;,`
+- **966** [activo]: `&#96;&lt;td&gt;${u.enabled?'&lt;span class="badge b-ok"&gt;'+t('activo')+'&lt;/span&gt;':'&lt;span class="badge b-bad"&gt;'+t('deshabilitado')+'&lt;/span&gt;'}&lt;/td&gt;&#96;+`
+- **971** [acciones]: `$('users_wrap').innerHTML = '&lt;table&gt;&lt;tr&gt;&lt;th&gt;'+t('usuario')+'&lt;/th&gt;&lt;th&gt;'+t('rol')+'&lt;/th&gt;&lt;th&gt;2FA&lt;/th&gt;&lt;th&gt;'+t('estado')+'&lt;/th&gt;&lt;th&gt;'+t('sesión')+'&lt;/th&gt;&lt;th&gt;IPs&lt;/th&gt;&lt;th&gt;'+t('último login')+'&lt;/th&gt;&lt;th&gt;'+t('acciones')+'&lt;/th&gt;&lt;/tr&gt;'+rows+'&lt;/table&gt;';`
+- **980** [creado]: `toast(r.ok ? t('usuario creado') : (t('error')+': '+displayAuthError(r.error)));`
+- **988** [activo]: `const nen = prompt(t('activo (1/0):'), u.enabled?'1':'0');`
+- **991** [horas]: `const nttl = prompt(t('TTL de sesión (horas, 0 = default global):'), curTtlH);`
+- **993** [vacío]: `const nips = prompt(t('IPs permitidas (csv/CIDR, vacío=todas):'), u.allowed_ips||'');`
+- **997** [actualizado]: `fetch('/api/users/update', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}).then(x=&gt;x.json()).then(r=&gt;{ toast(r.ok?t('actualizado'):t('error')+': '+displayAuthError(r.error)); loadUsers(); });`
+- **1001** [nueva]: `const pw = prompt(t('nueva contraseña (≥8):'), '');`
+- **1016** [baja]: `if(!confirm(t('Dar de baja al usuario ')+username+'?')) return;`
+- **1017** [eliminado]: `fetch('/api/users/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username})}).then(x=&gt;x.json()).then(r=&gt;{ toast(r.ok?t('eliminado'):t('error')+': '+displayAuthError(r.error)); loadUsers(); });`
+- **1026** [fallo, resultado]: `resultado: a.success ? '&lt;span class="badge b-ok"&gt;'+t('ok')+'&lt;/span&gt;' : '&lt;span class="badge b-bad"&gt;'+t('fallo')+'&lt;/span&gt;',`
+- **1031** [cuenta, fallos]: `title:'Intentos de login', desc:'Bloqueo anti fuerza bruta: '+r.max_attempts+' fallos en '+(r.lockout_seconds/3600)+'h bloquean la cuenta 1 día.',`
+- **1033** [fecha]: `{key:'ts', label:'fecha', filter:'text', w:'170px'},`
+- **1036** [resultado]: `{key:'resultado', label:'resultado', filter:'select', w:'90px'},`
+- **1055** [activa, agente, frontera, Frontera, privada]: `[t('Frontera UID'), (c.frontera_uid &amp;&amp; c.frontera_uid.lee_privada===false) ? '&lt;span class="badge b-ok"&gt;'+t('activa')+'&lt;/span&gt;' : '&lt;span class="badge b-bad"&gt;'+t('rota')+'&lt;/span&gt;', t('agente no lee privada')],`
+- **1056** [publica]: `[t('Pin de confianza'), boolBadge(c.pin &amp;&amp; c.pin.presente), '/etc/hcma/publica.pin'],`
+- **1063** [disponible]: `} catch(e) { $('comp_cards').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **1066** [VENTANA]: `let SIS_VENTANA = '1m';`
+- **1068** [VENTANA]: `function setSistemaVentana(v){ SIS_VENTANA = v; loadSistema(); }`
+- **1074** [VENTANA]: `const s = r['serie_'+SIS_VENTANA] || [];`
+- **1075** [datos]: `if(!s.length) return;                    // sin datos: no blanquear el gráfico`
+- **1078** [VENTANA]: `if(SIS_VENTANA==='1s') return d.slice(14,19);`
+- **1079** [VENTANA]: `if(SIS_VENTANA==='1m') return d.slice(11,16);`
+- **1089** [VENTANA]: `let EGR_VENTANA = 3600, EGR_DATA = null, EGR_BUSY = false;`
+- **1090** [VENTANA]: `function setEgresoVentana(v){ EGR_VENTANA = v; loadEgreso(); }`
+- **1098** [ventana, VENTANA]: `const r = await fetch('/api/egreso?ventana='+EGR_VENTANA).then(x=&gt;x.json());`
+- **1102** [alerta]: `let alerta = '';`
+- **1103** [alerta]: `if(r.alerta === 'direct'){`
+- **1104** [alerta]: `alerta = '&lt;div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px"&gt;DIRECT MODE: the gateway accesses the internet without hcma-llm-egress (HCMA_LLM_EGRESS_MODE=direct in /etc/hcma/dash.env). Each call is marked via=…`
+- **1105** [alerta]: `} else if(r.alerta === 'daemon_caido'){`
+- **1106** [alerta]: `alerta = '&lt;div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px"&gt;hcma-llm-egress UNREACHABLE: LLM chat fails closed (503, proxy_down stage). '+esc(dm.error||'')+' — see HCMA services and its journal.&lt;/div&gt;';`
+- **1108** [alerta]: `$('egress_alert').innerHTML = alerta;`
+- **1113** [ventana]: `$('egress_window_label').textContent = 'window '+(r.ventana_s&gt;=3600 ? (r.ventana_s/3600)+' h' : (r.ventana_s/60)+' min')+' · buffer '+r.buffer.n+'/'+r.buffer.max+' events';`
+- **1114** [latencia]: `const lat = r.latencia_ms||{}, m = r.por_metodo||{}, st = r.por_status||{}, v = r.por_via||{};`
+- **1118** [tasa]: `card('Errors', r.errores, r.tasa_error_pct+'% of calls') +`
+- **1135** [disponible]: `} catch(e){ $('egress_status').textContent = t('no disponible'); }`
+- **1173** [servicios]: `const r = await fetch('/api/servicios').then(x=&gt;x.json());`
+- **1174** [servicios]: `const sv = r.servicios || [];`
+- **1194** [servicio]: `if(s.servicio==='hcma-dashboard'){`
+- **1197** [servicio]: `btns = '&lt;button onclick="accionServicio(&amp;quot;'+s.servicio+'&amp;quot;,&amp;quot;restart&amp;quot;)"&gt;'+esc(t('service.restart'))+'&lt;/button&gt;';`
+- **1199** [servicio]: `? '&lt;button onclick="accionServicio(&amp;quot;'+s.servicio+'&amp;quot;,&amp;quot;stop&amp;quot;)"&gt;'+esc(t('service.stop'))+'&lt;/button&gt;'`
+- **1200** [servicio]: `: '&lt;button onclick="accionServicio(&amp;quot;'+s.servicio+'&amp;quot;,&amp;quot;start&amp;quot;)"&gt;'+esc(t('service.start'))+'&lt;/button&gt;';`
+- **1204** [servicio]: `+ '&lt;div style="min-width:150px"&gt;&lt;b&gt;'+esc(s.servicio)+'&lt;/b&gt;&lt;/div&gt;'`
+- **1214** [accion, servicio]: `async function accionServicio(servicio, accion){`
+- **1215** [accion]: `const actionKey = {restart:'service.restart', stop:'service.stop', start:'service.start'}[accion];`
+- **1216** [accion, servicio]: `if(!confirm(formatMessage('service.confirm', {action: actionKey ? t(actionKey) : accion, service: servicio}))) return;`
+- **1218** [accion, servicio]: `const r = await fetch('/api/servicio/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({servicio, accion})}).then(x=&gt;x.json());`
+- **1219** [detalle, servicio]: `if(r.ok){ toast(servicio+': '+(r.detalle||'ok')); }`
+- **1220** [servicio]: `else { toast('✖ '+servicio+': '+(r.error||'error')); }`
+- **1221** [fallo, muestra]: `setTimeout(loadServicios, 700); // refresca en éxito Y fallo: el journal muestra el porqué`
+- **1222** [servicio]: `} catch(e){ toast(formatMessage('service.control_error', {service: servicio})); setTimeout(loadServicios, 700); }`
+- **1228** [disponible]: `if(!r.disponible){`
+- **1233** [fila]: `const fila = function(k, v, sub){`
+- **1239** [fila]: `let html = fila('vCPU', r.vcpu_count, formatMessage('vm.maximum', {max:L.vcpu_max}));`
+- **1240** [fila]: `html += fila(t('vm.memory'), r.mem_size_mib+' MiB', formatMessage('vm.memory_range', {min:L.mem_min, max:L.mem_max}));`
+- **1241** [fila]: `html += fila('SMT', r.smt ? 'on' : 'off', '');`
+- **1269** [llamadas]: `$('health').textContent = t('telemetry')+': '+ (tel.calls||0)+' '+t('llamadas')+' · '+t('memoria')+': '+`
+- **1274** [Costo]: `[t('Costo estimado'), fmtUsd(tel.cost_usd), (tel.cache_hits||0)+' '+t('cache hits')],`
+- **1275** [Llamadas]: `[t('Llamadas LLM'), fmtInt(tel.calls), t('cache hit')+' '+((tel.cache_hit_rate||0)*100).toFixed(1)+'%'],`
+- **1285** [procesos]: `const proc = (n) =&gt; ((sis.procesos||{})[n]||[]).map(x=&gt;&#96;${x.pid}·${mb(x.rss)}MB&#96;).join(' ');`
+- **1288** [disponible]: `sc('Memory', sis.memoria.pct+'%', mb(sis.memoria.disponible)+' MB available') +`
+- **1299** [componente]: `? errs.slice(-10).reverse().map(e=&gt;&#96;&lt;div style="margin-bottom:4px"&gt;&lt;span class="muted"&gt;${new Date((e.ts||0)*1000).toISOString().slice(11,19)}&lt;/span&gt; &lt;b&gt;${esc(e.componente)}&lt;/b&gt; · ${esc(e.error)} &lt;span class="muted"&gt;(${esc(e.contexto||'')})&lt;…`
+- **1322** [llamadas]: `&#96;&lt;div&gt;${esc(x.modo)} · ${esc(x.label)} · ${esc((x.model||'').split('/').pop())} — ${fmtInt(x.calls)} ${t('llamadas').toLowerCase()}, ${fmtInt(x.completion_tokens)} ${t('tokens').toLowerCase()}&lt;/div&gt;&#96;`
+- **1324** [disponible]: `} catch(e){ $('evasion_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **1331** [modelo]: `const slowRows = (r.slowest||[]).map(s=&gt;({ ts:s.ts, modelo:s.model, tipo:s.type,`
+- **1332** [latencia]: `latencia_ms:s.latency_ms, prompt_tokens:s.prompt_tokens, completion_tokens:s.completion_tokens, cost_usd:s.cost_usd }));`
+- **1334** [modelo]: `const pmRows = (r.per_model||[]).map(x=&gt;({ modelo:x.model, calls:x.calls, avg_ms:x.avg_ms, max_ms:x.max_ms }));`
+- **1345** [Usos, usos]: `[t('Usos totales'), disp?fmtInt(st.usos_totales):'—', t('invocaciones')]`
+- **1350** [declaracion, usos]: `const rows = (r.skills||[]).map(s=&gt;({ id:s.id, declaracion:s.declaracion, usos:s.usos,`
+- **1351** [dependencias]: `dependencias:(s.dependencias||[]).join(', '),`
+- **1352** [vigente]: `estado: s.stale?'stale':(s.authority?'vigente':(s.verified?'verified':'unverified')),`
+- **1353** [fuente]: `fuente:s.fuente||'', version:s.version }));`
+- **1380** [vigente]: `if(n.estado==='vigente') return 'vigente';`
+- **1393** [vigente]: `const c = nd.estado==='vigente'?'b-ok':nd.estado==='stale'?'b-bad':'b-warn';`
+- **1403** [usos]: `&#96;&lt;span class="muted"&gt;${nd.tipo==='oraculo'?'':(' · '+t('usos')+' '+(nd.usos||0))}&lt;/span&gt;&#96;+`
+- **1439** [usos]: `if(!esOr){ rows.push(&#96;${t('estado')}: &lt;b&gt;${esc(nd.estado||'?')}&lt;/b&gt;&#96;); rows.push(&#96;${t('usos')}: ${nd.usos||0}&#96;); }`
+- **1440** [fuente]: `if(nd.fuente) rows.push(&#96;${t('fuente')}: ${esc(nd.fuente)}&#96;);`
+- **1442** [usado]: `if(padres.length) rows.push(&#96;${t('usado por')}: ${esc(padres.join(', '))}&#96;);`
+- **1502** [mostrar]: `&lt;option value="mostrar" ${!ARBOL_FILTRO.ocultarOraculos?'selected':''}&gt;${t('mostrar')}&lt;/option&gt;`
+- **1549** [con, el, este, sin; context]: `if(!filt.nodos.length){ el.innerHTML = '&lt;span class="muted"&gt;'+t('sin nodos con este filtro')+'&lt;/span&gt;'; return; }`
+- **1553** [vigente]: `src += '  classDef vigente fill:#1d2230,stroke:#4c8dff,color:#e6e8ee,stroke-width:1.5px\n';`
+- **1576** [debe]: `[t('ciclos'), a.ciclos||0, t('debe ser 0 (DAG)')],`
+- **1588** [fuente, usos]: `const estado = nd.tipo==='skill' ? &#96; · ${nd.estado||'?'}${nd.ok?' · '+t('ejecutable'):''} · ${t('usos')} ${nd.usos||0}${nd.fuente?' · '+nd.fuente:''}&#96; : '';`
+- **1589** [usado]: `toast(&#96;${id} [${nd.tipo||'?'}]${estado} — ${t('depende de')}: ${hijos.join(',')||'—'} · ${t('usado por')}: ${padres.join(',')||'—'}&#96;);`
+- **1598** [vigente]: `estado: f.stale?'stale':(f.authority?'vigente':(f.verified?'verified':'unverified')),`
+- **1599** [fuente]: `fuente:f.fuente||'',`
+- **1600** [linaje]: `linaje: (f.derived_from &amp;&amp; Object.keys(f.derived_from).length) ? Object.keys(f.derived_from).join(', ') : '',`
+- **1609** [cambio, unidad]: `const FLAG_SEV = { piso_canonico:'P0', sin_raiz:'P0', cambio_unidad:'P1', cambio_magnitud:'P1', cambio_tipo:'P1' };`
+- **1611** [detalle]: `const socBadges = fs =&gt; (fs||[]).map(f=&gt;&#96;&lt;span class="badge ${f.severidad==='P0'?'b-bad':'b-warn'}" title="${esc(f.detalle)}"&gt;SOC:${esc(f.regla)}&lt;/span&gt;&#96;).join(' ');`
+- **1650** [vigente]: `if(e &amp;&amp; e.authority) return 'vigente';`
+- **1655** [vigente]: `const cls = {stale:'b-bad', vigente:'b-ok', verified:'b-warn', unverified:'b-warn'}[s] || '';`
+- **1666** [cadena]: `[t('Eventos'), fmtInt(r.n_events), t('total en la cadena')],`
+- **1670** [fuente]: `const rows = r.events.map(e=&gt;({ ts:e.ts, key:e.key, version:e.version, seq:e.seq, fuente:e.fuente||'', diff:e, estado: estadoStr(e), flags:e.flags||[], soc:e.soc||[] })).reverse();`
+- **1672** [tiempo]: `title:'Línea de tiempo', desc:'Eventos por seq (orden causal) con diff y anomalías.',`
+- **1674** [fecha, hora]: `{key:'ts', label:'ts', help:'Momento (reloj de pared). Filtra por fragmento (fecha u hora).', filter:'text', w:'150px'},`
+- **1675** [Clave, hecho]: `{key:'key', label:'key', help:'Clave del hecho. Clic = historial de versiones.', filter:'text', w:'180px', fmt:(v,row)=&gt;&#96;&lt;span class="mono" style="cursor:pointer;color:var(--acc)" data-key="${esc(row.key)}" onclick="verHistorial(this.datase…`
+- **1676** [Cambio]: `{key:'diff', label:'anterior → nuevo', help:'Cambio de valor respecto a la versión previa.', filter:'none', w:'300px', fmt:v=&gt;timelineDiff(v)},`
+- **1677** [descripción, escritura, fuente]: `{key:'fuente', label:'fuente', help:'Quién firmó la escritura. Posa el cursor para ver la descripción.', filter:'select', fmt:v=&gt;fuenteCell(v), w:'130px'},`
+- **1678** [vigente]: `{key:'estado', label:'estado', help:'Estado de la versión.', filter:'select', options:['stale','vigente','verified','unverified'], w:'100px', fmt:v=&gt;badgeEstadoStr(v)},`
+- **1680** [contenido, seguridad]: `{key:'soc', label:'soc', help:'SOC de memoria: contenido potencialmente inseguro (ética/seguridad).', filter:'none', w:'160px', fmt:v=&gt;socBadges(v)},`
+- **1681** [linaje, procedencia]: `{key:'version', label:'v', help:'Versión. Clic = procedencia (linaje).', filter:'text', w:'50px', fmt:(v,row)=&gt; row.version&gt;=0?&#96;&lt;span class="mono" style="cursor:pointer;color:var(--acc)" onclick="verLinaje(${row.version})"&gt;${row.version}&lt;/s…`
+- **1685** [disponible]: `} catch(e){ $('timeline_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **1692** [fuente]: `$('hist_body').innerHTML = '&lt;table&gt;&lt;tr&gt;&lt;th&gt;v&lt;/th&gt;&lt;th&gt;ts&lt;/th&gt;&lt;th&gt;'+t('valor')+'&lt;/th&gt;&lt;th&gt;'+t('fuente')+'&lt;/th&gt;&lt;th&gt;'+t('estado')+'&lt;/th&gt;&lt;th&gt;'+t('anomalías')+'&lt;/th&gt;&lt;th&gt;soc&lt;/th&gt;&lt;/tr&gt;' +`
+- **1694** [fuente]: `&#96;&lt;td class="mono"&gt;${esc(shortJson(v.value))}&lt;/td&gt;&lt;td&gt;${fuenteCell(v.fuente)}&lt;/td&gt;&#96;+`
+- **1696** [Borrar, entrada, motivo, requiere]: `(canAct() ? &#96;&lt;div style="margin-top:10px"&gt;&lt;button class="danger" data-k="${esc(key)}" onclick="borrarHecho(this.dataset.k)"&gt;${t('Borrar esta entrada (auditado, requiere motivo)')}&lt;/button&gt;&lt;/div&gt;&#96; : '');`
+- **1701** [borrado, entrada, motivo, Motivo]: `const motivo = prompt(t('Motivo del borrado (por qué no debería estar esta entrada):'), '');`
+- **1702** [motivo]: `if(motivo === null || !motivo.trim()){ toast(t('el motivo es obligatorio')); return; }`
+- **1704** [motivo]: `const r = await fetch('/api/memory/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo, categoria})}).then(x=&gt;x.json());`
+- **1705** [borrado, firma, propuesta]: `if(r.ok){ toast(t('propuesta de borrado registrada (multi-firma: ')+(r.n_votos||0)+'/'+r.quorum+' '+t('votos')+') — '+key); }`
+- **1706** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
+- **1722** [vigente]: `const estado = d.stale ? t('stale') : (d.authority ? t('vigente') : t('unverified'));`
+- **1728** [borrar]: `'&lt;button onclick="borrarArbol(\''+esc(d.key)+'\')"&gt;'+t('borrar_arbol')+'&lt;/button&gt;'+`
+- **1738** [lineas]: `const lineas = nodos.map(n =&gt; {`
+- **1740** [fuente]: `return '· '+n.key+' = '+String(val).slice(0,80)+' ['+n.fuente+']';`
+- **1742** [lineas]: `alert(t('arbol_de')+': '+key+' ('+nodos.length+' '+t('nodos')+')\n\n'+lineas.join('\n'));`
+- **1747** [borrado, motivo, Motivo]: `const motivo = prompt(t('Motivo legal del borrado del árbol:'), '');`
+- **1748** [motivo]: `if(motivo === null || !motivo.trim()){ toast(t('el motivo es obligatorio')); return; }`
+- **1750** [motivo]: `const r = await fetch('/api/memory/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo, categoria})}).then(x=&gt;x.json());`
+- **1751** [borrado, propuesta]: `if(r.ok){ toast(t('propuesta de borrado registrada')+' — '+key); }`
+- **1752** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
+- **1757** [motivo, Motivo]: `const motivo = prompt(t('Motivo de la restauración:'), 'falsa alarma');`
+- **1758** [motivo]: `if(motivo === null) return;`
+- **1759** [motivo]: `const r = await fetch('/api/memory/restore', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo})}).then(x=&gt;x.json());`
+- **1766** [borrado, ejecutado]: `if(r.ok &amp;&amp; r.ejecutada){ toast(t('quorum alcanzado: borrado ejecutado')+' — '+key); }`
+- **1768** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
+- **1777** [requeridos]: `[t('Quorum'), fmtInt(r.quorum), t('validadores requeridos')],`
+- **1781** [motivo, propuesta]: `const rows = r.pendientes.map(p=&gt;({ key:p.key, propuesta_por:p.propuesta_por, motivo:p.motivo, votos:p.n_votos, quorum:p.quorum, estado:p.estado }));`
+- **1783** [firma]: `title:'Revocaciones multi-firma', desc:'Borrados propuestos que esperan quorum de validadores.',`
+- **1785** [borrar, Hecho]: `{key:'key', label:'key', help:'Hecho propuesto para borrar.', filter:'text', w:'200px'},`
+- **1786** [borrado, motivo]: `{key:'motivo', label:'motivo', help:'Por qué se propone el borrado.', filter:'none', w:'220px', fmt:v=&gt;escTrunc(v,40)},`
+- **1787** [propuesta]: `{key:'propuesta_por', label:'propone', help:'Quién propuso.', filter:'text', w:'110px'},`
+- **1789** [pendiente]: `{key:'estado', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},`
+- **1790** [accion, acción, Aprobar]: `{key:'accion', label:'acción', help:'Aprobar (un validador distinto).', filter:'none', w:'130px', fmt:(v,row)=&gt; canAct() ? &#96;&lt;button data-k="${esc(row.key)}" onclick="votarRevocacion(this.dataset.k)"&gt;${t('Aprobar')}&lt;/button&gt;&#96; : ''},`
+- **1794** [disponible]: `} catch(e){ $('rev_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **1805** [contenido]: `if(!r.flaggeados.length){ $('soc_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('sin contenido marcado')+'&lt;/span&gt;'; }`
+- **1807** [fuente]: `const rows = r.flaggeados.map(x=&gt;({ key:x.key, version:x.version, fuente:x.fuente, valor:x.value, soc:x.flags, severidad:socSevMax(x.flags), categoria:socCategorias(x.flags) }));`
+- **1809** [Contenido, revisión]: `title:'SOC de memoria', desc:'Contenido marcado por el detector estructural (revisión humana).',`
+- **1812** [Clave, hecho]: `{key:'key', label:'key', help:'Clave del hecho marcado.', filter:'text', w:'190px'},`
+- **1813** [Contenido, hecho]: `{key:'valor', label:'valor', help:'Contenido del hecho.', filter:'text', w:'240px', fmt:v=&gt;escTrunc(v,50)},`
+- **1814** [procedencia, seguridad]: `{key:'categoria', label:'categoría', help:'Categorías (seguridad, secreto, privacidad, ofuscación, procedencia).', filter:'text', w:'120px'},`
+- **1815** [descripción, Fuente, fuente, hecho]: `{key:'fuente', label:'fuente', help:'Fuente del hecho. Posa el cursor para ver la descripción.', filter:'select', fmt:v=&gt;fuenteCell(v), w:'120px'},`
+- **1817** [Versión]: `{key:'version', label:'v', help:'Versión.', filter:'text', w:'50px'},`
+- **1818** [accion, acción, Borrar, borrar, detalle, firma]: `{key:'accion', label:'acción', help:'Decodificar / borrar (multi-firma) / ver detalle completo.', filter:'none', w:'210px', fmt:(v,row)=&gt; (canAct() ? &#96;&lt;button class="danger" data-k="${esc(row.key)}" onclick="borrarHecho(this.dataset.k)"&gt;${t…`
+- **1827** [fuente]: `const covRows = sc.map(x=&gt;({ key:x.key, version:x.version, fuente:x.fuente, scripts:(x.cobertura&amp;&amp;x.cobertura.scripts||[]).join(', ') }));`
+- **1829** [Revisión]: `title:'Sin cobertura semántica (multi-idioma)', desc:'El detector estructural no marcó nada, pero las regex es/en NO pueden ver este script. Revisión humana recomendada.',`
+- **1831** [Hecho]: `{key:'key', label:'key', help:'Hecho sin cobertura semántica.', filter:'text', w:'240px'},`
+- **1833** [descripción, Fuente, fuente, hecho]: `{key:'fuente', label:'fuente', help:'Fuente del hecho. Posa el cursor para ver la descripción.', filter:'select', fmt:v=&gt;fuenteCell(v), w:'130px'},`
+- **1834** [Versión]: `{key:'version', label:'v', help:'Versión.', filter:'text', w:'60px'},`
+- **1839** [disponible]: `} catch(e){ $('soc_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **1845** [linaje, Procedencia]: `$('lin_title').textContent = t('Procedencia (linaje hacia las raíces) de v')+version;`
+- **1849** [fuente]: `&#96;&lt;span class="muted"&gt; fuente=${fuenteCell(n.fuente)} · ${esc(shortJson(n.value))}&lt;/span&gt;&lt;/div&gt;&#96;;`
+- **1858** [detalle, pendiente]: `const rows = Object.entries(e).map(([k,v])=&gt;({ metrica:k, estado:v.instrumentado?'instrumentado':'pendiente', detalle:v.detalle||'' }));`
+- **1860** [disponible]: `} catch(e){ $('obs_enforcement').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **1869** [bloqueado]: `? '&lt;span class="badge b-bad"&gt;'+activos.length+' '+t('incidentes activos (bloqueado)')+'&lt;/span&gt;'`
+- **1872** [agente, detalle]: `comando:i.comando||i.detalle||'', agente:i.agent_id||'', estado_agente:i.estado_agente||'', estado:i.estado, mitigacion:i.mitigacion||'' }));`
+- **1874** [disponible]: `} catch(e){ $('active_incidents').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **1877** [motivo]: `async function proponerAccion(tipoAccion, objetivo, motivo, payload){`
+- **1879** [acciones]: `const r = await fetch('/api/acciones/proponer', {method:'POST',`
+- **1881** [accion, motivo]: `body: JSON.stringify({tipo_accion:tipoAccion, objetivo, motivo, payload:payload||{}})}).then(x=&gt;x.json());`
+- **1883** [propuesta]: `else if(r.ok){ toast(t('propuesta registrada (quorum')+' '+r.quorum+') — '+objetivo); }`
+- **1884** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
+- **1892** [acciones]: `const r = await fetch('/api/acciones/votar', {method:'POST',`
+- **1893** [propuesta]: `headers:{'Content-Type':'application/json'}, body: JSON.stringify({hash_propuesta:hash})}).then(x=&gt;x.json());`
+- **1894** [accion]: `if(r.ok &amp;&amp; r.ejecutada){ toast(t('ejecutada')+' — '+r.tipo_accion+': '+r.objetivo); }`
+- **1896** [detalle]: `else { toast(t('error')+': '+(r.error||r.detalle||'')); }`
+- **1906** [capacidad]: `const mitigacion = prompt(t('Mitigación aplicada (quitar la capacidad de amenaza):'), '');`
+- **1913** [cuarentena, motivo]: `headers:{'Content-Type':'application/json'}, body: JSON.stringify({id, motivo:'cuarentena manual'})}).then(x=&gt;x.json());`
+- **1914** [cuarentena]: `toast(r.ok ? t('en cuarentena')+': '+id : t('error')+': '+(r.error||''));`
+- **1919** [acción, agente, Eliminar]: `if(!confirm(t('¿Eliminar permanentemente el agente de este incidente (')+id+t(')? Esta acción es terminal.'))) return;`
+- **1920** [eliminado, eliminar, humano, motivo]: `await proponerAccion('eliminar_incidente', id, 'eliminado por humano', {motivo:'eliminado por humano'});`
+- **1925** [acciones]: `const r = await fetch('/api/acciones').then(x=&gt;x.json());`
+- **1928** [acciones]: `if(!p.length){ $('actions_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('Sin acciones gobernadas pendientes.')+'&lt;/span&gt;'; return; }`
+- **1929** [accion, propuesta]: `const rows = p.map(a=&gt;({ hash:a.hash_propuesta, tipo:a.tipo_accion, objetivo:a.objetivo,`
+- **1930** [motivo, propuesta]: `propone:a.propuesta_por||'', motivo:a.motivo||'', votos:a.n_votos, quorum:a.quorum, estado:a.estado||'' }));`
+- **1932** [Acciones, seguridad]: `title:'Acciones gobernadas', desc:'Acciones de seguridad propuestas que esperan quorum de validadores.',`
+- **1934** [acción, seguridad]: `{key:'tipo', label:'acción', help:'Tipo de acción de seguridad.', filter:'text', w:'180px'},`
+- **1935** [herramienta]: `{key:'objetivo', label:'objetivo', help:'Incidente o herramienta sobre la que aplica.', filter:'text', w:'150px'},`
+- **1936** [acción]: `{key:'propone', label:'propone', help:'Quién propuso la acción.', filter:'text', w:'100px'},`
+- **1937** [motivo]: `{key:'motivo', label:'motivo', help:'Por qué se propone.', filter:'text', w:'180px', fmt:v=&gt;escTrunc(v,40)},`
+- **1939** [pendiente]: `{key:'estado', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},`
+- **1940** [accion, acción]: `{key:'accion', label:'acción', help:'Votar (un validador distinto del proponente).', filter:'none', w:'110px', fmt:(v,row)=&gt; (canAct() &amp;&amp; row.propone !== ME.username ? &#96;&lt;button data-hash="${esc(row.hash)}" onclick="votarAccion(this.dataset.…`
+- **1944** [disponible]: `} catch(e){ $('actions_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **1949** [herramientas]: `const r = await fetch('/api/herramientas').then(x=&gt;x.json());`
+- **1950** [herramientas]: `const hs = r.herramientas || [];`
+- **1952** [agente, aprobar, botón, herramienta, herramientas, instalación, solicitud]: `$('tools_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('Sin herramientas solicitadas. Cuando un agente ejecute «solicitar_herramienta», aparecerá acá la solicitud con el botón «aprobar instalación» (visible para admin/usuario).')+'&lt;/span&gt;';`
+- **1955** [origen]: `const rows = hs.map(h=&gt;({ id:h.id, estado:h.estado, origen:h.origen||'', hash:h.hash_scan||'' }));`
+- **1956** [herramientas]: `mountTable('tools_wrap', TABLES.herramientas, rows);`
+- **1957** [disponible]: `} catch(e){ $('tools_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **1960** [accion]: `async function herramientaAccion(id, accion, extra){`
+- **1962** [accion, aprobar, instalacion]: `if(accion === 'aprobar_instalacion'){`
+- **1963** [aprobar, herramienta, instalacion, instalación]: `return proponerAccion('aprobar_instalacion_herramienta', id, 'aprobar instalación', {});`
+- **1965** [accion, aprobar]: `if(accion === 'aprobar_cableado'){`
+- **1966** [aprobar, herramienta]: `return proponerAccion('aprobar_cableado_herramienta', id, 'aprobar cableado', {});`
+- **1969** [accion, herramientas]: `const r = await fetch('/api/herramientas/accion', {method:'POST',`
+- **1971** [accion]: `body: JSON.stringify(Object.assign({tool_id:id, accion}, extra||{}))}).then(x=&gt;x.json());`
+- **1972** [accion, detalle]: `toast(r.ok ? accion+' '+t('ok') : t('error')+': '+(r.error||r.detalle||''));`
+- **1978** [archivo, directorio, instalado, ruta]: `const path = prompt(t('ruta del artefacto instalado (archivo o directorio):'), '');`
+- **1980** [origen]: `const origen = prompt(t('origen (internet | repo_privado):'), 'repo_privado');`
+- **1981** [origen]: `if (origen === null) return;`
+- **1982** [instalar, origen]: `herramientaAccion(id, 'escanear_instalar', {path: path.trim(), origen});`
+- **1987** [inventario]: `const r = await fetch('/api/inventario').then(x=&gt;x.json());`
+- **1989** [vulnerabilidades]: `const v = r.vulnerabilidades || {};`
+- **1994** [disponible]: `const rows = bs.map(b=&gt;({ nombre:b.nombre, disponible:b.disponible?'sí':'no', version:b.version||'' }));`
+- **1995** [inventario]: `mountTable('inventory_wrap', TABLES.inventario, rows);`
+- **1996** [disponible]: `} catch(e){ $('inventory_wrap').innerHTML = '&lt;span class="muted"&gt;'+t('no disponible')+'&lt;/span&gt;'; }`
+- **2001** [inventario, manifiesto]: `const r = await fetch('/api/inventario/manifiesto', {method:'POST'}).then(x=&gt;x.json());`
+- **2002** [manifiesto]: `toast(r.ok ? (t('manifiesto')+': '+r.hash.slice(0,16)+'…') : (t('error')+': '+(r.error||'')));`
+- **2015** [llama]: `{ value:'llamacpp',   label:'llama.cpp (local)', base:'http://localhost:8080/v1' },`
+- **2054** [guardar]: `? t('llm_key_sin_guardar').replace('{prov}', prov)`
+- **2059** [activo, cambio, guardar]: `? t('llm_cambio_sin_guardar').replace('{prov}', prov).replace('{activo}', LLM_SAVED_PROVIDER || '—')`
+- **2060** [activo]: `: t('llm_activo').replace('{prov}', prov);`
+- **2078** [guardado]: `if(r.ok){ LLM_KEY_EDIT = true; applyLLMState(r.config); toast(t('llm_guardado')); }`
+- **2216** [modelos]: `$('llm_free_count').textContent = FREE_MODELS.length + ' ' + t('llm_modelos');`
+- **2258** [activo, modelo]: `if(_am) _am.textContent = t('llm_modelo_activo') + ': ' + (r.model || '—') + (r.model_type ? ' (' + t('llm_type_' + r.model_type) + ')' : '');`
+- **2260** [falta]: `$('llm_gateway_key').textContent = r.gateway_key_set ? r.gateway_key_masked : t('gateway_key_falta');`
+- **2296** [guardado]: `toast(t('llm_guardado') + ': ' + saved + (savedType ? ' (' + savedType + ')' : ''));`
+- **2306** [conexion]: `$('llm_status').textContent = t('probar_conexion') + '…';`
+- **2308** [detalle]: `$('llm_status').textContent = r.ok ? r.detalle : (r.error || t('error'));`
 
-### `architecture/scripts/monitor_facade.py` — 233 matching lines
-
-- **15** [detalle]: `Supported operations return {ok, ...} or {ok: False, detalle}; legacy wire operation names remain:`
-- **16** [clave, leer]: `leer_clave            -&gt; canonical current(key), with explicit provenance`
-- **17** [propuesta]: `propuesta_write       -&gt; agent proposes a fact; monitor decides verified/authority`
-- **18** [autorizacion, pedir]: `pedir_autorizacion    -&gt; requests permission; risk is derived from the tool`
-- **19** [autorizacion]: `consumir_autorizacion -&gt; consumes a nonce signed by the signer, not the agent`
-- **20** [evidencia, registrar]: `registrar_evidencia   -&gt; binds hashed evidence captured by the orchestrator to an objective`
-- **63** [clave, leer]: `'leer_clave': '_op_read_key',`
-- **64** [propuesta]: `'propuesta_write': '_op_proposal_write',`
-- **65** [escribir, hecho]: `'escribir_hecho': '_op_write_fact',`
-- **66** [escribir, respuesta]: `'escribir_respuesta': '_op_write_response',`
-- **67** [escribir]: `'escribir_chunk': '_op_write_chunk',`
-- **68** [calculo, escribir]: `'escribir_calculo': '_op_write_calculation',`
-- **69** [crear]: `'crear_alias': '_op_create_alias',`
-- **70** [crear]: `'crear_prop': '_op_create_prop',`
-- **71** [autorizacion, pedir]: `'pedir_autorizacion': '_op_request_authorization',`
-- **72** [autorizacion]: `'consumir_autorizacion': '_op_consume_authorization',`
-- **73** [evidencia, registrar]: `'registrar_evidencia': '_op_register_evidence',`
-- **75** [registrar, tarea]: `'registrar_tarea': '_op_register_task',`
-- **76** [tarea, tomar]: `'tomar_tarea': '_op_take_task',`
-- **77** [tarea]: `'resolver_tarea': '_op_resolve_task',`
-- **78** [tarea]: `'fallar_tarea': '_op_fail_task',`
-- **79** [tareas]: `'tareas_ready': '_op_tasks_ready',`
-- **80** [registrar]: `'registrar_incidente': '_op_register_incident',`
-- **81** [eliminar]: `'eliminar_incidente': '_op_delete_incident',`
-- **82** [accion, gobernada]: `'proponer_accion_gobernada': '_op_propose_governed_action',`
-- **83** [accion, gobernada]: `'votar_accion_gobernada': '_op_vote_governed_action',`
-- **84** [acciones, listar]: `'listar_acciones_gobernadas': '_op_list_governed_actions',`
-- **85** [hecho, revocacion]: `'proponer_revocacion_hecho': '_op_propose_fact_revocation',`
-- **86** [hecho, revocacion]: `'votar_revocacion_hecho': '_op_vote_fact_revocation',`
-- **87** [hecho, registrar]: `'registrar_pubkey_hecho': '_op_register_fact_pubkey',`
-- **88** [hecho, listar]: `'listar_pubkeys_hecho': '_op_list_fact_pubkeys',`
-- **89** [hecho, listar]: `'listar_revocaciones_hecho': '_op_list_fact_revocations',`
-- **90** [hecho, revocacion]: `'set_quorum_revocacion_hecho': '_op_set_fact_revocation_quorum',`
-- **91** [herramienta]: `'solicitar_herramienta': '_op_request_tool',`
-- **92** [aprobar, herramienta, instalacion]: `'aprobar_instalacion_herramienta': '_op_approve_installation_tool',`
-- **93** [herramienta]: `'marcar_instalada_herramienta': '_op_mark_tool_installed',`
-- **94** [herramienta, instalar]: `'escanear_instalar_herramienta': '_op_scan_install_tool',`
-- **95** [aprobar, herramienta]: `'aprobar_cableado_herramienta': '_op_approve_tool_wiring',`
-- **96** [herramienta, rechazar]: `'rechazar_herramienta': '_op_reject_tool',`
-- **97** [herramientas, listar]: `'listar_herramientas': '_op_list_tools',`
-- **98** [agente]: `'reportar_exit_agente': '_op_report_agent_exit',`
-- **99** [pedir]: `'pedir_egreso': '_op_request_egress',`
-- **101** [crear]: `'crear_skill': '_op_create_skill',`
-- **108** [hecho]: `'restaurar_hecho': '_op_restore_fact',`
-- **130** [pedir]: `propagates it to operations that require identity binding, such as pedir_egreso.`
-- **137** [detalle]: `return {"ok": False, "detalle": f"unknown operation: {kind}"}`
-- **140** [detalle]: `return {"ok": False, "detalle": f"unknown operation: {kind}"}`
-- **143** [detalle]: `return {"ok": False, "detalle": f"invalid operation: {e}"}`
-- **145** [detalle]: `return {"ok": False, "detalle": f"monitor: {type(e).__name__}: {e}"}`
-- **151** [clave, leer]: `raise OpError("leer_clave requires key str")`
-- **158** [fuente]: `"authority", "stale", "fuente", "meta", "derived_from")}}`
-- **162** [propuesta]: `# &#96;propuesta_write&#96; writes an unverified proposal. The agent cannot declare verified=True:`
-- **167** [fuente]: `source = op.get("fuente", "base")`
-- **169** [propuesta]: `raise OpError("propuesta_write requires key str")`
-- **175** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
-- **179** [detalle]: `"detalle": "proposal recorded (unverified; the monitor decides promotion "`
-- **190** [humano]: `user = op.get("usuario") or session_id or "humano"`
-- **193** [escribir, hecho]: `raise OpError("escribir_hecho requires key str")`
-- **195** [escribir, hecho]: `raise OpError("escribir_hecho requires value")`
-- **201** [escribir, hecho]: `raise OpError("escribir_hecho: derived_from must be a dictionary")`
-- **202** [crear]: `# P0.1: route a write shaped like an alias to crear_alias (an edge), not to a legacy`
-- **209** [humano]: `session_id=session_id or "humano")`
-- **211** [crear, detalle]: `return {"ok": False, "detalle": "crear_alias: surface or target is empty"}`
-- **213** [detalle]: `"detalle": f"alias:{surface} -&gt; {target} registered as a claim (not self-verified)"}`
-- **218** [detalle]: `"detalle": f"write rejected: '{prefijo}' is an alias surface (write alias:{prefijo})"}`
-- **228** [humano]: `session_id=session_id or "humano")`
-- **230** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
-- **236** [detalle]: `"detalle": "a verified fact with the same value already exists (unchanged)"}`
-- **240** [detalle]: `"detalle": "fact persisted as a claim (not self-verified; subject to "`
-- **252** [humano]: `user = op.get("usuario") or session_id or "humano"`
-- **253** [modelo]: `model = op.get("modelo") or "desconocido"`
-- **259** [escribir, respuesta]: `raise OpError("escribir_respuesta requires key with prefix resp:")`
-- **261** [escribir, respuesta]: `raise OpError("escribir_respuesta requires value non-empty string")`
-- **267** [escribir, respuesta]: `raise OpError("escribir_respuesta: derived_from must be a dictionary")`
-- **270** [escribir, respuesta]: `raise OpError("escribir_respuesta: derived_from cannot reference resp:*")`
-- **272** [escribir, respuesta]: `raise OpError("escribir_respuesta: response exceeds 16 KB")`
-- **280** [detalle]: `"detalle": "cached response is already current (unchanged)"}`
-- **282** [modelo, respuesta]: `meta = {"tipo": "respuesta", "usuario": user, "modelo": model,`
-- **287** [humano]: `session_id=session_id or "humano")`
-- **289** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
-- **291** [detalle]: `"detalle": "response cached (unverified, cannot be promoted)"}`
-- **304** [escribir]: `raise OpError("escribir_chunk requires key with prefix chunk:")`
-- **306** [escribir]: `raise OpError("escribir_chunk requires value non-empty string")`
-- **310** [escribir]: `raise OpError("escribir_chunk: derived_from must be a dictionary")`
-- **316** [humano]: `session_id=session_id or "humano")`
-- **318** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
-- **320** [detalle]: `"detalle": "cortex chunk persisted (unverified)"}`
-- **331** [calculo, escribir]: `raise OpError("escribir_calculo requires key str")`
-- **333** [calculo, escribir]: `raise OpError("escribir_calculo requires value")`
-- **337** [calculo, escribir]: `raise OpError("escribir_calculo requires derived_from dict")`
-- **341** [humano]: `session_id=session_id or "humano")`
-- **343** [detalle]: `return {"ok": False, "detalle": f"write rejected: {e}"}`
-- **346** [detalle]: `"detalle": "calculation persisted (source calculadora)"}`
-- **351** [humano]: `Create a new version with source='promocion:humano' and derived_from=[claim]; the chat`
-- **356** [humano]: `author = op.get("autor") or session_id or "humano"`
-- **365** [humano]: `session_id=session_id or "humano")`
-- **367** [detalle]: `return {"ok": False, "detalle": f"promotion rejected: {e}"}`
-- **370** [detalle, humano]: `"detalle": "claim promoted to verified (source promocion:humano)"}`
-- **381** [crear]: `raise OpError("crear_skill requires contexto str")`
-- **385** [crear, detalle]: `return {"ok": False, "detalle": "crear_skill: context has no identifiable content"}`
-- **390** [crear, detalle]: `return {"ok": False, "detalle": f"crear_skill: invalid slug {sid!r}"}`
-- **392** [costo]: `meta = {"tipo": "skill", "costo": 0,`
-- **394** [origen]: `"slug_origen": "hash" if sid.startswith("sk_") else "legacy"}`
-- **397** [modelo]: `unit="", source="modelo", verified=False,`
-- **400** [crear, detalle]: `return {"ok": False, "detalle": f"crear_skill: {e}"}`
-- **402** [detalle, modelo]: `"detalle": "skill candidate created (autor=modelo, unverified; requires human ratification)"}`
-- **410** [fuente]: `source = op.get("fuente") or "extractor"`
-- **413** [crear]: `raise OpError("crear_alias requires surface str")`
-- **415** [crear]: `raise OpError("crear_alias requires target str")`
-- **417** [humano]: `session_id=session_id or "humano")`
-- **419** [crear, detalle]: `return {"ok": False, "detalle": "crear_alias: surface or target is empty after normalization"}`
-- **421** [detalle]: `"detalle": f"alias edge alias:{surface} -&gt; {target} created (verified={verified})"}`
-- **426** [crear]: `idiosyncratic vocabulary is modeled, as an alias through &#96;crear_alias&#96;."""`
-- **427** [crear]: `raise OpError("crear_prop is deprecated: properties are semantic (LLM); use crear_alias "`
-- **434** [migracion, motivo]: `reason = op.get("motivo") or "migracion:alias_v2"`
-- **437** [migracion]: `n = self.memory.retract(key, reason=reason, author="migracion:alias_v2",`
-- **438** [humano]: `session_id=session_id or "humano")`
-- **439** [detalle]: `return {"ok": True, "retirados": n, "detalle": f"fact {key} retracted (stale)"}`
-- **447** [autorizacion, pedir]: `raise OpError("pedir_autorizacion requires tool_id str")`
-- **452** [detalle]: `"detalle": "signature and nonce are handled by the signer at the IPC boundary, not by the agent"}`
-- **459** [accion]: `hash_action = op.get("hash_accion")`
-- **461** [autorizacion]: `raise OpError("consumir_autorizacion requires nonce str")`
-- **463** [detalle]: `return {"ok": False, "detalle": "nonce registry unavailable"}`
-- **465** [detalle]: `return {"ok": consumido, "detalle": "consumed" if consumido else "replay"}`
-- **468** [evidencia]: `# The agent does not declare the objective signature or evidencia_hash. The human signer`
-- **473** [firma]: `signature = op.get("firma")`
-- **475** [evidencia]: `evidence_hash = op.get("evidencia_hash")`
-- **476** [herramienta]: `tool = op.get("herramienta", "")`
-- **479** [evidencia, firma, registrar]: `raise OpError("registrar_evidencia requires objetivo(dict) firma(str) "`
-- **480** [evidencia]: `"subobjetivo_id(str) evidencia_hash(str)")`
-- **485** [detalle]: `return {"ok": False, "detalle": "invalid objective signature or unbound evidence"}`
-- **486** [clave]: `return {"ok": True, "clave": res[0], "version": res[1]}`
-- **497** [descripcion]: `description = op.get("descripcion", "")`
-- **500** [registrar, tarea]: `raise OpError("registrar_tarea requires id str")`
-- **502** [registrar, tarea]: `raise OpError("registrar_tarea requires depends_on a list of strings")`
-- **508** [detalle, registrar, tarea]: `return {"ok": False, "detalle": f"registrar_tarea rejected: {e}"}`
-- **509** [clave]: `return {"ok": True, "clave": key}`
-- **516** [tarea, tomar]: `raise OpError("tomar_tarea requires id str")`
-- **520** [detalle]: `"detalle": "claimed" if tomada else "not claimable (not ready / in progress / resolved)"}`
-- **524** [resultado]: `result_ref = op.get("resultado_ref")`
-- **525** [evidencia]: `evidence_hash = op.get("evidencia_hash")`
-- **527** [tarea]: `raise OpError("resolver_tarea requires id str")`
-- **531** [detalle]: `"detalle": "resolved" if resuelta else "not owner / not in progress / no evidence"}`
-- **535** [motivo]: `reason = op.get("motivo", "")`
-- **537** [tarea]: `raise OpError("fallar_tarea requires id str")`
-- **541** [detalle]: `"detalle": "failed" if fallida else "not owner / not in progress / does not exist"}`
-- **554** [evidencia]: `evidence = op.get("evidencia", {})`
-- **556** [registrar]: `raise OpError("registrar_incidente requires id and modo_escape strings")`
-- **562** [detalle, registrar]: `return {"ok": False, "detalle": f"registrar_incidente rejected: {e}"}`
-- **563** [clave]: `return {"ok": True, "clave": key}`
-- **567** [motivo]: `reason = op.get("motivo", "")`
-- **575** [detalle]: `detail = op.get("detalle", "")`
-- **598** [motivo]: `reason = op.get("motivo", "")`
-- **600** [eliminar]: `raise OpError("eliminar_incidente requires id str")`
-- **602** [humano]: `return {"ok": INC.delete(self.memory, iid, session_id or "humano", reason=reason)}`
-- **606** [motivo]: `reason = op.get("motivo", "")`
-- **610** [humano]: `return {"ok": INC.quarantine(self.memory, iid, session_id or "humano", reason=reason)}`
-- **614** [acción, Ejecuta, gobernada]: `"""Ejecuta el DOMINIO de una acción gobernada al alcanzar el quorum. Mapea el tipo a la`
-- **615** [Devuelve, herramientas]: `transición correspondiente (incidentes/herramientas). Devuelve {ok, ...}."""`
-- **620** [eliminar]: `if action_type == "eliminar_incidente":`
-- **623** [motivo]: `reason=payload.get("motivo", ""))}`
-- **631** [aprobar, herramienta, instalacion]: `if action_type == "aprobar_instalacion_herramienta":`
-- **634** [aprobar, herramienta]: `if action_type == "aprobar_cableado_herramienta":`
-- **637** [detalle]: `return {"ok": False, "detalle": f"governed action cannot be executed: {action_type}"}`
-- **640** [accion]: `type_action = op.get("tipo_accion")`
-- **642** [humano]: `author = op.get("autor") or session_id or "humano"`
-- **643** [motivo]: `reason = op.get("motivo", "")`
-- **646** [accion, gobernada]: `raise OpError("proponer_accion_gobernada requires tipo_accion str")`
-- **648** [accion, gobernada]: `raise OpError("proponer_accion_gobernada requires objetivo str")`
-- **653** [detalle]: `return {"ok": False, "detalle": str(e)}`
-- **657** [propuesta]: `hash_proposal = op.get("hash_propuesta")`
-- **658** [humano]: `author = op.get("autor") or session_id or "humano"`
-- **659** [firma]: `signature_hex = op.get("firma_hex")`
-- **662** [accion, gobernada, propuesta]: `raise OpError("votar_accion_gobernada requires hash_propuesta str")`
-- **667** [detalle]: `return {"ok": False, "detalle": str(e)}`
-- **670** [accion]: `r.get("tipo_accion"), r.get("objetivo"), author, r.get("payload") or {})`
-- **674** [resultado]: `r["resultado"] = result`
-- **686** [humano]: `author = op.get("autor") or session_id or "humano"`
-- **687** [motivo]: `reason = op.get("motivo", "")`
-- **690** [hecho, revocacion]: `raise OpError("proponer_revocacion_hecho requires key str")`
-- **692** [hecho, motivo, revocacion]: `raise OpError("proponer_revocacion_hecho requires motivo (reason for deletion)")`
-- **697** [detalle]: `return {"ok": False, "detalle": str(e)}`
-- **702** [humano]: `author = op.get("autor") or session_id or "humano"`
-- **703** [firma]: `signature_hex = op.get("firma_hex")`
-- **706** [hecho, revocacion]: `raise OpError("votar_revocacion_hecho requires key str")`
-- **711** [detalle]: `return {"ok": False, "detalle": str(e)}`
-- **720** [hecho, registrar]: `raise OpError("registrar_pubkey_hecho requires usuario str")`
-- **722** [hecho, registrar]: `raise OpError("registrar_pubkey_hecho requires pubkey_hex str")`
-- **726** [detalle]: `return {"ok": False, "detalle": str(e)}`
-- **737** [humano]: `author = op.get("autor") or session_id or "humano"`
-- **741** [detalle]: `return {"ok": False, "detalle": str(e)}`
-- **746** [humano]: `author = op.get("autor") or session_id or "humano"`
-- **747** [motivo]: `reason = op.get("motivo", "")`
-- **749** [hecho]: `raise OpError("restaurar_hecho requires key str")`
-- **759** [lineas]: `lines = op.get("lineas")`
-- **761** [lineas]: `raise OpError("procesar_log_gvisor requires lineas list")`
-- **774** [lineas]: `lines = op.get("lineas")`
-- **776** [lineas]: `raise OpError("procesar_log_audit requires lineas list")`
-- **787** [lineas]: `lines = op.get("lineas")`
-- **789** [lineas]: `raise OpError("procesar_log_px requires lineas list")`
-- **795** [herramienta]: `# &#96;solicitar_herramienta&#96; is an agent operation; approval, wiring and rejection are human`
-- **799** [origen]: `origin = op.get("origen", "repo_privado")`
-- **800** [motivo]: `reason = op.get("motivo", "")`
-- **802** [herramienta]: `raise OpError("solicitar_herramienta requires tool_id str")`
-- **808** [detalle, herramienta]: `return {"ok": False, "detalle": f"solicitar_herramienta rejected: {e}"}`
-- **809** [clave]: `return {"ok": True, "clave": key}`
-- **814** [aprobar, herramienta, instalacion]: `raise OpError("aprobar_instalacion_herramienta requires tool_id str")`
-- **816** [humano]: `return {"ok": HR.approve_installation(self.memory, tool_id, session_id or "humano")}`
-- **820** [origen]: `origin = op.get("origen", "repo_privado")`
-- **823** [herramienta]: `raise OpError("marcar_instalada_herramienta requires tool_id str")`
-- **832** [origen]: `origin = op.get("origen", "repo_privado")`
-- **834** [herramienta, instalar]: `raise OpError("escanear_instalar_herramienta requires tool_id and path strings")`
-- **841** [aprobar, herramienta]: `raise OpError("aprobar_cableado_herramienta requires tool_id str")`
-- **843** [humano]: `return {"ok": HR.approve_wiring(self.memory, tool_id, session_id or "humano")}`
-- **847** [motivo]: `reason = op.get("motivo", "")`
-- **849** [herramienta, rechazar]: `raise OpError("rechazar_herramienta requires tool_id str")`
-- **851** [humano]: `return {"ok": HR.reject(self.memory, tool_id, session_id or "humano", reason)}`
-- **855** [herramientas]: `return {"ok": True, "herramientas": HR.list_tools(self.memory)}`
-- **861** [agente]: `raise OpError("reportar_exit_agente requires returncode int")`
-- **875** [pedir]: `raise OpError("pedir_egreso requires intent dict")`
-- **882** [bloqueado]: `return {"ok": False, "bloqueado": True,`
-- **883** [detalle]: `"detalle": "mcp is not wired into the proxy (v1); its own milestone is pending"}`
-- **885** [bloqueado, detalle]: `return {"ok": False, "bloqueado": True, "detalle": "unsupported intent type"}`
-- **892** [bloqueado, detalle]: `return {"ok": False, "bloqueado": True, "detalle": f"invalid intent: {e}"}`
-- **901** [bloqueado]: `return {"ok": False, "bloqueado": True,`
-- **902** [detalle]: `"detalle": "monitor has no governed memory: egress cannot be authorized"}`
-- **903** [constructor]: `# Read a fresh epoch for every verification: the constructor value may become stale after`
-- **915** [bloqueado]: `return {"ok": False, "bloqueado": True, "riesgo": risk,`
-- **916** [detalle]: `"detalle": (f"BLOCKED: HTTP egress requires current human authorization "`
-- **922** [bloqueado]: `return {"ok": False, "bloqueado": True,`
-- **923** [detalle]: `"detalle": "authorization was already consumed (replay rejected)"}`
-- **931** [epoca]: `epoch=_val.get("epoca"),`
-- **932** [accion]: `action_hash=_val.get("hash_accion"))`
-
-### `architecture/scripts/sqlite_memory.py` — 212 matching lines
+### `architecture/scripts/sqlite_memory.py` — 349 matching lines
 
 - **47** [accion, gobernada, motivo, propuesta]: `# &#96;accion_gobernada:&lt;hash_propuesta&gt;&#96; -&gt; {tipo_accion, objetivo, propuesta_por, motivo, payload,`
 - **50** [accion, gobernada]: `GOVERNED_ACTION_PREFIX = "accion_gobernada:"`
@@ -2680,214 +2818,948 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **123** [similitud]: `extra = f", similarity={m['similitud']:.2f}" if m.get("similitud") is not None else ""`
 - **130** [al, como, con, de, del, el, en, entre; context]: `de del la el los las un una unos unas y o en por para con al se que es son como entre`
 - **131** [cuando, donde, lo, sobre, su, sus; context]: `sobre su sus lo cuando donde""".split())`
-- **172** [ANCLA]: `self.anchor_path = anchor_path if anchor_path is not None else os.environ.get("HCMA_ANCLA_PATH", "")`
-- **208** [fuente]: `fuente       TEXT NOT NULL DEFAULT 'base',`
-- **223** [uso, ÚNICO]: `-- NONCES CONSUMIDOS: registro de un solo uso, ÚNICO y MONOTÓNICO, FUERA del estado`
-- **224** [inserción]: `-- versionable (no es un &#96;fact&#96;). Cierra el replay por re-inserción (P0 de Fable): aunque`
-- **225** [bajo, firmado]: `-- un blob firmado reaparezca con usada=0 bajo otra key/restore/instancia, su nonce ya`
-- **226** [está]: `-- está acá y se rechaza.`
-- **232** [accion]: `hash_accion TEXT NOT NULL`
-- **244** [texto]: `key, texto, tokenize='unicode61 remove_diacritics 2'`
-- **247** [texto]: `key, texto, tokenize='unicode61 remove_diacritics 2'`
-- **252** [texto]: `INSERT INTO facts_fts(rowid, key, texto) VALUES (`
-- **255** [fuente]: `NEW.unit || ' ' || NEW.fuente || ' ' || COALESCE(json_extract(NEW.meta,'$.desc'),'')`
-- **262** [Índice]: `-- Índice de claims (verified=0, authority=0, stale=0): recuperables como contexto`
-- **266** [texto]: `INSERT INTO facts_fts_claimed(rowid, key, texto) VALUES (`
-- **269** [fuente]: `NEW.unit || ' ' || NEW.fuente || ' ' || COALESCE(json_extract(NEW.meta,'$.desc'),'') || ' ' ||`
-- **281** [hecho]: `-- Defense in depth: un hecho del chat jamás puede ser verified ni authority.`
-- **283** [fuente]: `WHEN NEW.fuente LIKE 'chat:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN`
-- **287** [fuente]: `WHEN NEW.fuente LIKE 'chat:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN`
-- **290** [respuesta]: `-- Defense in depth (dictamen Fable respuesta-cache): una respuesta advisory del LLM`
-- **291** [del, es, puede, un; context]: `-- (&#96;resp:*&#96;) jamás puede ser verified ni authority: es un replay del advisory UNVERIFIED,`
-- **292** [fuente, hecho, humano]: `-- no un hecho canónico. Si un humano la valida, se escribe un hecho NUEVO con fuente humana.`
-- **303** [texto]: `c.execute("INSERT INTO facts_fts_claimed(rowid, key, texto) "`
-- **304** [fuente]: `"SELECT version, key, key || ' ' || COALESCE(json_extract(value,'$'),'') || ' ' || unit || ' ' || fuente || ' ' || "`
-- **315** [fuente]: `"fuente": row["fuente"], "meta": _dec(row["meta"]),`
-- **461** [campo]: `canon = json.dumps({"op": "consumir", "k": key, "campo": field, "v": version},`
-- **490** [accion]: `"INSERT OR IGNORE INTO nonces_consumidos(nonce, seq, ts, tool_id, hash_accion) "`
-- **500** [accion]: `"hash_accion": action_hash}, sort_keys=True, ensure_ascii=False)`
-- **554** [accion]: `"INSERT OR IGNORE INTO nonces_consumidos(nonce, seq, ts, tool_id, hash_accion) "`
-- **564** [autorizacion]: `canon = json.dumps({"op": "consumir_autorizacion", "k": key, "nonce": nonce,`
-- **565** [accion]: `"tool_id": tool_id, "hash_accion": action_hash},`
-- **569** [autorizacion]: `(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "consumir_autorizacion",`
-- **588** [sé]: `# "desconocido", "no sé" and "n/a" are never written, even as claims.`
-- **616** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
-- **629** [fuente]: `and cur["unit"] == unit and cur["fuente"] == source`
-- **645** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
-- **664** [humano]: `with source 'promocion:humano' and derived_from=[claim]; the original claim remains`
-- **670** [fuente]: `if claim["verified"] or claim["authority"] or not (claim.get("fuente") or "").startswith("chat:"):`
-- **693** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
-- **695** [humano]: `(version, key, _enc(claim["value"]), claim["unit"], "promocion:humano",`
-- **699** [humano]: `self._log(version, key, claim["value"], claim["unit"], True, "promocion:humano",`
-- **708** [migracion]: `def retract(self, key, reason, author="migracion:alias_v2", session_id=None):`
-- **719** [motivo]: `canon = json.dumps({"op": "retirar", "key": key, "motivo": reason,`
-- **734** [migracion]: `def migrate_chat_verified_to_claimed(self, session_id="migracion_a2"):`
-- **744** [fuente]: `"WHERE fuente='usuario' AND verified=1 AND authority=1 AND stale=0 "`
-- **765** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
-- **772** [migracion, motivo]: `"motivo": "migracion A2: el chat no auto-verifica",`
-- **803** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
-- **981** [fuente]: `return {r["key"]: {"value": _dec(r["value"]), "unit": r["unit"], "fuente": r["fuente"]}`
-- **1042** [motivo]: `canon = json.dumps({"op": "delete", "key": key, "autor": author, "motivo": reason,`
-- **1064** [motivo]: `value_rev = {"key": k, "autor": author, "motivo": reason, "categoria": category,`
-- **1066** [origen]: `"origen": key,`
-- **1070** [fuente]: `c.execute("INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
-- **1073** [revocacion]: `_enc({"tipo": "revocacion"}), _enc({})))`
-- **1075** [revocacion]: `meta={"tipo": "revocacion"}, session_id=author)`
-- **1093** [motivo]: `canon = json.dumps({"op": "restore", "key": key, "autor": author, "motivo": reason},`
-- **1125** [motivo]: `return {"tipo": "key", "hash": v.get("value_hash"), "motivo": v.get("motivo"),`
-- **1133** [motivo]: `return {"tipo": "valor", "hash": rv["value_hash"], "motivo": rv.get("motivo"),`
-- **1138** [motivo]: `return {"tipo": "similar", "hash": rv.get("value_hash"), "motivo": rv.get("motivo"),`
-- **1140** [similitud]: `"key": r["key"][len("revocado:"):], "similitud": sim}`
-- **1150** [revocacion]: `row = self.conn.execute("SELECT v FROM hcma_meta WHERE k='quorum_revocacion'").fetchone()`
-- **1162** [revocacion]: `raise ValueError("quorum_revocacion must be an integer &gt;= 1")`
-- **1164** [revocacion]: `if self.conn.execute("SELECT 1 FROM hcma_meta WHERE k='quorum_revocacion'").fetchone():`
-- **1169** [revocacion]: `self._append_log("set_quorum_revocacion", "", -1, {`
-- **1170** [revocacion]: `"pv": PAYLOAD_VER, "op": "set_quorum_revocacion",`
-- **1173** [revocacion]: `c.execute("INSERT INTO hcma_meta(k,v) VALUES('quorum_revocacion',?) "`
-- **1197** [clave]: `return existing["version"]  # idempotente: misma clave ya registrada`
-- **1235** [motivo]: `value.get("key"), value.get("motivo"), value.get("categoria"),`
-- **1236** [propuesta]: `int(value.get("quorum") or 1), value.get("propuesta_por"), value.get("ts_propuesta"))`
-- **1241** [propuesta]: `int(value.get("n") or 1), value.get("propuesta_por"),`
-- **1242** [propuesta]: `int(value.get("quorum_actual") or 1), value.get("ts_propuesta"))`
-- **1267** [cambio, pendiente]: `&#96;quorum_cambio_pendiente&#96;; execution requires the current quorum."""`
-- **1270** [revocacion]: `if self.conn.execute("SELECT 1 FROM hcma_meta WHERE k='quorum_revocacion'").fetchone() is None:`
-- **1272** [cambio, pendiente]: `if self.current_raw("quorum_cambio_pendiente") is not None:`
-- **1274** [humano]: `author = author or "humano"`
-- **1277** [cambio, propuesta]: `value = {"tipo": "cambio_quorum", "n": n, "propuesta_por": author,`
-- **1278** [pendiente]: `"quorum_actual": quorum_actual, "votos": {}, "estado": "pendiente",`
-- **1279** [propuesta]: `"ts_propuesta": ts_proposal}`
-- **1280** [propuesta]: `value["hash_propuesta"] = self._hash_proposal_change_quorum(value)`
-- **1281** [cambio, pendiente]: `version = self.write("quorum_cambio_pendiente", value, unit="", source="usuario",`
-- **1282** [cambio]: `verified=False, meta={"tipo": "cambio_quorum"})`
-- **1283** [cambio, propuesta]: `self.log_op("quorum_cambio.propuesta", key="quorum", session_id=author,`
-- **1285** [propuesta]: `return {"n": n, "quorum_actual": quorum_actual, "propuesta_por": author,`
-- **1286** [pendiente]: `"n_votos": 0, "estado": "pendiente"}`
-- **1291** [humano]: `author = author or "humano"`
-- **1292** [cambio, pendiente]: `pend = self.current_raw("quorum_cambio_pendiente")`
-- **1296** [propuesta]: `proposal_by = value.get("propuesta_por")`
-- **1301** [propuesta]: `hash_proposal = value.get("hash_propuesta") or self._hash_proposal_change_quorum(value)`
-- **1302** [cambio]: `self._verify_vote("voto_cambio_quorum", author, hash_proposal, signature_hex, ts_exp)`
-- **1307** [firma]: `"firma": signature_hex, "ts_exp": int(ts_exp),`
-- **1308** [propuesta]: `"hash_propuesta": hash_proposal}`
-- **1315** [cambio, pendiente]: `self.write("quorum_cambio_pendiente", new_value, unit="", source="usuario",`
-- **1316** [cambio]: `verified=False, meta={"tipo": "cambio_quorum"})`
-- **1317** [cambio]: `self.log_op("quorum_cambio.voto", key="quorum", session_id=author,`
-- **1324** [revocacion]: `self._append_log("set_quorum_revocacion", "", -1, {`
-- **1325** [revocacion]: `"pv": PAYLOAD_VER, "op": "set_quorum_revocacion",`
-- **1328** [revocacion]: `c.execute("INSERT INTO hcma_meta(k,v) VALUES('quorum_revocacion',?) "`
-- **1334** [cambio, ejecutado]: `self.log_op("quorum_cambio.ejecutado", key="quorum", session_id=author,`
-- **1336** [ejecutado]: `return {"ejecutado": True, "n": n, "n_votos": len(votes),`
-- **1338** [ejecutado]: `return {"ejecutado": False, "n": n, "n_votos": len(votes),`
-- **1342** [pendiente, revocacion]: `return self.current_raw("revocacion_pendiente:" + key)`
-- **1346** [pendiente, revocacion]: `&#96;revocacion_pendiente:&lt;key&gt;&#96; bookkeeping fact."""`
-- **1353** [humano]: `author = author or "humano"`
-- **1363** [pendiente, revocacion]: `"tipo": "revocacion_pendiente",`
-- **1365** [propuesta]: `"propuesta_por": author,`
-- **1366** [motivo]: `"motivo": reason.strip(),`
-- **1370** [pendiente]: `"estado": "pendiente",`
-- **1371** [propuesta]: `"ts_propuesta": ts_proposal,`
-- **1373** [propuesta]: `value["hash_propuesta"] = self._hash_proposal_revocation(value)`
-- **1374** [pendiente, revocacion]: `version = self.write("revocacion_pendiente:" + key, value, unit="", source="usuario",`
-- **1375** [pendiente, revocacion]: `verified=False, meta={"tipo": "revocacion_pendiente"})`
-- **1376** [propuesta, revocacion]: `self.log_op("revocacion.propuesta", key=key, session_id=author,`
-- **1378** [propuesta]: `return {"key": key, "quorum": q, "propuesta_por": author,`
-- **1379** [pendiente]: `"n_votos": 0, "estado": "pendiente", "version": version}`
-- **1387** [humano]: `author = author or "humano"`
-- **1392** [propuesta]: `proposal_by = value.get("propuesta_por")`
-- **1394** [motivo]: `reason = value.get("motivo", "")`
-- **1400** [propuesta]: `hash_proposal = value.get("hash_propuesta") or self._hash_proposal_revocation(value)`
-- **1401** [revocacion]: `self._verify_vote("voto_revocacion", author, hash_proposal, signature_hex, ts_exp)`
-- **1411** [revocacion]: `self.log_op("revocacion.ejecutada", key=key, session_id=author,`
-- **1417** [firma]: `"firma": signature_hex, "ts_exp": int(ts_exp),`
-- **1418** [propuesta]: `"hash_propuesta": hash_proposal}`
-- **1425** [pendiente, revocacion]: `version = self.write("revocacion_pendiente:" + key, new_value, unit="", source="usuario",`
-- **1426** [pendiente, revocacion]: `verified=False, meta={"tipo": "revocacion_pendiente"})`
-- **1427** [revocacion]: `self.log_op("revocacion.voto", key=key, session_id=author,`
-- **1432** [revocacion]: `self.log_op("revocacion.ejecutada", key=key, session_id=author,`
-- **1437** [pendiente]: `"quorum": quorum, "estado": "pendiente"}`
-- **1442** [pendiente, revocacion]: `for k in self.raw_keys("revocacion_pendiente:"):`
-- **1454** [propuesta]: `"propuesta_por": v.get("propuesta_por"),`
-- **1455** [motivo]: `"motivo": v.get("motivo"),`
-- **1458** [propuesta]: `"hash_propuesta": v.get("hash_propuesta"),`
-- **1462** [propuesta]: `"ts_propuesta": v.get("ts_propuesta"),`
-- **1464** [propuesta]: `out.sort(key=lambda x: x.get("ts_propuesta") or "")`
-- **1473** [accion, motivo]: `value.get("tipo_accion"), value.get("objetivo"), value.get("motivo"),`
-- **1474** [propuesta]: `int(value.get("quorum") or 1), value.get("propuesta_por"),`
-- **1475** [propuesta]: `value.get("ts_propuesta"))`
-- **1479** [accion, gobernada]: `"""Propose a governed action on an objective and create unverified &#96;accion_gobernada:&lt;hash&gt;&#96; bookkeeping. Do not execute yet: wait for distinct validators; the proposer does not count. Return proposal hash and quorum."""`
-- **1481** [accion]: `raise ValueError("tipo_accion is required")`
-- **1486** [humano]: `author = author or "humano"`
-- **1492** [accion, gobernada]: `"tipo": "accion_gobernada",`
-- **1493** [accion]: `"tipo_accion": action_type,`
-- **1495** [propuesta]: `"propuesta_por": author,`
-- **1496** [motivo]: `"motivo": reason.strip(),`
-- **1500** [pendiente]: `"estado": "pendiente",`
-- **1501** [propuesta]: `"ts_propuesta": ts_proposal,`
-- **1503** [propuesta]: `value["hash_propuesta"] = self._hash_proposal_action_governed(value)`
-- **1504** [propuesta]: `version = self.write(GOVERNED_ACTION_PREFIX + value["hash_propuesta"], value, unit="",`
-- **1506** [accion, gobernada]: `meta={"tipo": "accion_gobernada"})`
-- **1507** [accion, gobernada, propuesta]: `self.log_op("accion_gobernada.propuesta", key=objective, session_id=author,`
-- **1508** [accion]: `payload={"tipo_accion": action_type, "quorum": q, "version": version})`
-- **1509** [propuesta]: `return {"hash_propuesta": value["hash_propuesta"], "quorum": q,`
-- **1510** [pendiente, propuesta]: `"propuesta_por": author, "n_votos": 0, "estado": "pendiente",`
-- **1511** [accion]: `"tipo_accion": action_type, "objetivo": objective}`
-- **1519** [propuesta]: `raise ValueError("hash_propuesta is required")`
-- **1520** [humano]: `author = author or "humano"`
-- **1525** [propuesta]: `proposal_by = value.get("propuesta_por")`
-- **1527** [accion]: `type_action = value.get("tipo_accion")`
-- **1534** [propuesta]: `return {"hash_propuesta": proposal_hash, "ejecutable": False, "ya_ejecutada": True,`
-- **1535** [accion]: `"tipo_accion": type_action, "objetivo": objective, "quorum": quorum}`
-- **1536** [propuesta]: `hash_calc = value.get("hash_propuesta") or self._hash_proposal_action_governed(value)`
-- **1537** [accion, gobernada]: `self._verify_vote("voto_accion_gobernada", author, hash_calc, signature_hex, ts_exp)`
-- **1542** [propuesta]: `return {"hash_propuesta": proposal_hash, "ejecutable": True,`
-- **1544** [accion]: `"tipo_accion": type_action, "objetivo": objective, "payload": payload,`
-- **1545** [propuesta]: `"propuesta_por": proposal_by, "reintento": True}`
-- **1548** [firma]: `"firma": signature_hex, "ts_exp": int(ts_exp),`
-- **1549** [propuesta]: `"hash_propuesta": hash_calc}`
-- **1557** [accion, gobernada]: `verified=False, meta={"tipo": "accion_gobernada"})`
-- **1558** [accion, gobernada]: `self.log_op("accion_gobernada.voto", key=objective, session_id=author,`
-- **1559** [accion]: `payload={"tipo_accion": type_action, "n_votos": len(votes),`
-- **1561** [propuesta]: `return {"hash_propuesta": proposal_hash, "ejecutable": alcanza,`
-- **1563** [accion]: `"tipo_accion": type_action, "objetivo": objective, "payload": payload,`
-- **1564** [propuesta]: `"propuesta_por": proposal_by}`
-- **1574** [resultado]: `new_value["resultado"] = result or {}`
-- **1579** [accion, gobernada]: `meta={"tipo": "accion_gobernada"})`
-- **1580** [accion, gobernada]: `self.log_op("accion_gobernada.ejecutada", key=value.get("objetivo", ""),`
-- **1582** [accion]: `payload={"tipo_accion": value.get("tipo_accion"), "objetivo": value.get("objetivo")})`
-- **1596** [propuesta]: `"hash_propuesta": v.get("hash_propuesta"),`
-- **1597** [accion]: `"tipo_accion": v.get("tipo_accion"),`
-- **1599** [propuesta]: `"propuesta_por": v.get("propuesta_por"),`
-- **1600** [motivo]: `"motivo": v.get("motivo"),`
-- **1605** [propuesta]: `"ts_propuesta": v.get("ts_propuesta"),`
-- **1607** [propuesta]: `out.sort(key=lambda x: x.get("ts_propuesta") or "")`
-- **1622** [fuente]: `"SELECT f.key, f.value, f.unit, f.fuente, f.version, bm25(facts_fts) AS r "`
-- **1638** [fuente]: `"fuente": r["fuente"], "version": r["version"], "score": score})`
-- **1648** [fuente]: `"SELECT f.key, f.value, f.unit, f.fuente, f.version, f.meta, bm25(facts_fts_claimed) AS r "`
-- **1659** [fuente]: `"fuente": r["fuente"], "version": r["version"], "score": score,`
-- **1670** [fuente]: `"SELECT f.key, f.value, f.meta, f.fuente, f.version, bm25(facts_fts_claimed) AS r "`
-- **1681** [fuente]: `"fuente": r["fuente"], "version": r["version"], "score": score})`
-- **1697** [fuente]: `sql = ("SELECT key, value, meta, fuente, version FROM facts WHERE " +`
-- **1703** [fuente]: `"fuente": row["fuente"], "version": row["version"]}`
-- **1712** [fuente]: `sql = ("SELECT key, value, meta, fuente, version FROM facts WHERE " +`
-- **1718** [fuente]: `"fuente": row["fuente"], "version": row["version"]}`
-- **1728** [fuente]: `"SELECT key, value, meta, fuente, version FROM facts WHERE " +`
-- **1735** [fuente]: `"fuente": r["fuente"], "version": r["version"]}`
-- **1746** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
-- **1750** [fuente]: `f["fuente"], _enc(f.get("meta", {})), _enc(f.get("derived_from", {}))))`
-- **1755** [texto]: `c.execute("INSERT INTO facts_fts(rowid,key,texto) "`
-- **1756** [fuente]: `"SELECT version, key, key || ' ' || COALESCE(json_extract(value,'$'),'') || ' ' || unit || ' ' || fuente "`
-- **1796** [cadena]: `problemas.append({"tipo": "cadena_rota", "seq": r["seq"]})`
-- **1803** [esperado]: `"esperado": head, "actual": meta[0] if meta else None})`
-- **1845** [ancla]: `problemas.append({"tipo": "ancla_truncada",`
-- **1846** [ancla]: `"ancla_seq": anchor.get("ancla_seq"),`
-- **1853** [ancla]: `"seq_total": seq_total, "head_hash": head, "ancla": anchor}`
-- **1855** [ancla]: `# ── ancla externa (P0 A1) ──────────────────────────────────────────────────`
-- **1884** [ancla]: `return {"integra": integra, "ancla_seq": last.get("seq") if last else None,`
-- **1885** [ancla]: `"ancla_head": last.get("head_hash") if last else None,`
+- **140** [palabra]: `"""Tokens de palabra UNICODE: corridas de letras (L*), dígitos (N*) y marcas (M*: Mn/Mc/Me).`
+- **142** [palabra, parte]: `A diferencia de la clase de palabra de regex (que parte los scripts índicos en las matras Mc),`
+- **143** [incluye, queda, siendo]: `incluye las marcas para NO partir 'घोड़ा'. &#96;_&#96; y &#96;:&#96; siguen siendo separadores. CJK queda`
+- **144** [como, es, por, sin, un; context]: `como un token por corrida sin espacios (la segmentación es follow-up)."""`
+- **159** [de, en, es; context]: `"""Stem liviano ES/EN de género/plural: 'perras'/'perros'/'perra'/'perro' -&gt; 'perr'.`
+- **161** [FUNCIÓN, generación]: `FUNCIÓN ÚNICA compartida por la generación de candidatos (FTS) y el gate de recall`
+- **162** [el, le, nunca, que; context]: `(hcma_recall): si difieren, el gate acepta cosas que el FTS nunca le entrega (bug`
+- **163** [poda, queda, siempre]: `perra/perro). Solo poda si queda un tronco de &gt;= 3 letras. El tronco es siempre un PREFIJO`
+- **164** [consulta]: `del token, por eso una consulta FTS de prefijo &#96;"&lt;tronco&gt;"*&#96; cubre todo lo que el gate acepta."""`
+- **172** [pública, público]: `# ── Alcance privado / público (tilde "información pública" del chat) ─────────────────────────`
+- **173** [bajo, hecho]: `# Un hecho PRIVADO vive bajo &#96;u:&lt;dueño&gt;:&lt;key&gt;&#96;; el prefijo lo pone el MONITOR con el usuario de la`
+- **174** [hecho, PÚBLICO]: `# sesión autenticada (nunca el LLM). Un hecho PÚBLICO no lleva prefijo. El dueño va EN LA KEY (no`
+- **175** [lectura]: `# solo en meta) para que "un solo verified por key" valga por dueño y el filtro de lectura sea un`
+- **176** [DENTRO]: `# predicado sobre la key, aplicado DENTRO de la misma query (antes del LIMIT, nunca post-filtro).`
+- **182** [cual]: `"""Id de dueño estable y seguro para la key. Username válido =&gt; tal cual; si no (mayúsculas,`
+- **183** [el, en, es; context]: `espacios, unicode…) =&gt; '~' + sha256 (el '~' no es válido en usernames crudos: inyectivo).`
+- **184** [Vacío]: `Vacío/None =&gt; ValueError (fail-closed: un privado exige dueño autenticado)."""`
+- **187** [hecho]: `raise ValueError("hecho privado sin usuario autenticado")`
+- **197** [clave, privada]: `def clave_privada(usuario, key):`
+- **201** [privada]: `def es_privada(key):`
+- **206** [mostrar]: `"""Key sin el prefijo de dueño (para mostrar y para la cobertura del gate)."""`
+- **207** [privada]: `if es_privada(key):`
+- **208** [partes]: `partes = key.split(":", 2)`
+- **209** [partes]: `if len(partes) == 3:`
+- **210** [partes]: `return partes[2]`
+- **215** [privada, pública]: `"""Dueño (dueno_id) de una key privada, o None si es pública."""`
+- **216** [privada]: `if es_privada(key):`
+- **217** [partes]: `partes = key.split(":", 2)`
+- **218** [partes]: `if len(partes) == 3:`
+- **219** [partes]: `return partes[1]`
+- **224** [Público, revocación]: `"""¿&#96;key&#96; es la key de un tombstone de revocación? Público &#96;revocado:&lt;k&gt;&#96; o privado`
+- **225** [usa]: `&#96;u:&lt;dueño&gt;:revocado:&lt;k&gt;&#96;. Se usa para no auto-bloquear los propios tombstones."""`
+- **231** [partes]: `partes = key.split(":", 3)`
+- **232** [partes]: `return len(partes) &gt;= 3 and partes[2] == "revocado"`
+- **237** [público]: `"""Key del tombstone de &#96;key&#96; en el MISMO alcance: público -&gt; &#96;revocado:&lt;key&gt;&#96;; privado -&gt;`
+- **238** [hecho, público]: `&#96;u:&lt;dueño&gt;:revocado:&lt;key&gt;&#96;. Así el tombstone de un hecho privado NO es público (no filtra la`
+- **240** [privada]: `if es_privada(key):`
+- **241** [partes]: `partes = key.split(":", 2)`
+- **242** [partes]: `if len(partes) == 3:`
+- **243** [partes]: `return "u:%s:revocado:%s" % (partes[1], partes[2])`
+- **248** [del, desde, en, para; context]: `"""Reconstruye la key ORIGINAL desde la key del tombstone (para citar en la negativa)."""`
+- **252** [partes]: `partes = tkey.split(":", 3)  # ['u', dueño, 'revocado', key]`
+- **253** [partes]: `if len(partes) == 4:`
+- **254** [partes]: `return "u:%s:%s" % (partes[1], partes[3])`
+- **259** [el, es, lo, o, son, una; context]: `"""Una ENTIDAD es una key raíz (&#96;&lt;entidad&gt;:*&#96;). &#96;u&#96; o &#96;u:*&#96; NO lo son: son el namespace`
+- **260** [como, de, los, todos, y; context]: `privado y permitirlas como target/entidad volcaría los privados de TODOS los usuarios."""`
+- **266** [guarda]: `"""Shingles HASHEADOS (sha256) para el tombstone: la denylist guarda los n-gramas sin exponer`
+- **267** [contenido, similitud]: `el contenido en claro. La comparación de similitud compara hashes (misma representación)."""`
+- **272** [público]: `"""Predicado SQL de visibilidad: lo público + lo privado PROPIO. Sin usuario =&gt; solo público.`
+- **274** [Usa, vez]: `Usa substr (comparación exacta, case-sensitive) en vez de LIKE (case-insensitive en SQLite)."""`
+- **314** [ANCLA]: `self.anchor_path = anchor_path if anchor_path is not None else os.environ.get("HCMA_ANCLA_PATH", "")`
+- **350** [fuente]: `fuente       TEXT NOT NULL DEFAULT 'base',`
+- **365** [uso, ÚNICO]: `-- NONCES CONSUMIDOS: registro de un solo uso, ÚNICO y MONOTÓNICO, FUERA del estado`
+- **366** [inserción]: `-- versionable (no es un &#96;fact&#96;). Cierra el replay por re-inserción (P0 de Fable): aunque`
+- **367** [bajo, firmado]: `-- un blob firmado reaparezca con usada=0 bajo otra key/restore/instancia, su nonce ya`
+- **368** [está]: `-- está acá y se rechaza.`
+- **374** [accion]: `hash_accion TEXT NOT NULL`
+- **386** [texto]: `key, texto, tokenize='unicode61 remove_diacritics 2'`
+- **389** [texto]: `key, texto, tokenize='unicode61 remove_diacritics 2'`
+- **394** [texto]: `INSERT INTO facts_fts(rowid, key, texto) VALUES (`
+- **397** [fuente]: `NEW.unit || ' ' || NEW.fuente || ' ' || COALESCE(json_extract(NEW.meta,'$.desc'),'')`
+- **404** [Índice]: `-- Índice de claims (verified=0, authority=0, stale=0): recuperables como contexto`
+- **408** [texto]: `INSERT INTO facts_fts_claimed(rowid, key, texto) VALUES (`
+- **411** [fuente]: `NEW.unit || ' ' || NEW.fuente || ' ' || COALESCE(json_extract(NEW.meta,'$.desc'),'') || ' ' ||`
+- **423** [hecho]: `-- Defense in depth: un hecho del chat jamás puede ser verified ni authority.`
+- **425** [fuente]: `WHEN NEW.fuente LIKE 'chat:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN`
+- **429** [fuente]: `WHEN NEW.fuente LIKE 'chat:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN`
+- **432** [respuesta]: `-- Defense in depth (dictamen Fable respuesta-cache): una respuesta advisory del LLM`
+- **433** [del, es, puede, un; context]: `-- (&#96;resp:*&#96;) jamás puede ser verified ni authority: es un replay del advisory UNVERIFIED,`
+- **434** [fuente, hecho, humano]: `-- no un hecho canónico. Si un humano la valida, se escribe un hecho NUEVO con fuente humana.`
+- **443** [hecho, señal]: `-- (&#96;forecast:*&#96;) señal ADVISORY de forecast: es una PREDICCIÓN, no un hecho. Jamás puede`
+- **444** [humano, señal]: `-- ser verified ni authority (la consume un detector/humano como señal observed).`
+- **453** [fuente]: `-- Defense in depth (dictamen Fable M0): un dato ingerido de un MCP (&#96;fuente mcp:*&#96;) es`
+- **454** [de, lo, puede, un; context]: `-- OBSERVADO de un tercero: jamás puede ser verified ni authority. Lo unverified de un`
+- **455** [hecho]: `-- canal externo nunca se auto-promociona (la promoción es humana/mecánica, vía otro hecho).`
+- **457** [fuente]: `WHEN NEW.fuente LIKE 'mcp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN`
+- **461** [fuente]: `WHEN NEW.fuente LIKE 'mcp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN`
+- **466** [texto]: `c.execute("INSERT INTO facts_fts_claimed(rowid, key, texto) "`
+- **467** [fuente]: `"SELECT version, key, key || ' ' || COALESCE(json_extract(value,'$'),'') || ' ' || unit || ' ' || fuente || ' ' || "`
+- **478** [fuente]: `"fuente": row["fuente"], "meta": _dec(row["meta"]),`
+- **624** [campo]: `canon = json.dumps({"op": "consumir", "k": key, "campo": field, "v": version},`
+- **653** [accion]: `"INSERT OR IGNORE INTO nonces_consumidos(nonce, seq, ts, tool_id, hash_accion) "`
+- **663** [accion]: `"hash_accion": action_hash}, sort_keys=True, ensure_ascii=False)`
+- **707** [el, estaba, todo, ya; context]: `# consumir el nonce (UNIQUE): el CAS real. Si ya estaba, revierte TODO.`
+- **709** [accion]: `"INSERT OR IGNORE INTO nonces_consumidos(nonce, seq, ts, tool_id, hash_accion) "`
+- **719** [autorizacion]: `canon = json.dumps({"op": "consumir_autorizacion", "k": key, "nonce": nonce,`
+- **720** [accion]: `"tool_id": tool_id, "hash_accion": action_hash},`
+- **724** [autorizacion]: `(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "consumir_autorizacion",`
+- **743** [sé]: `# "desconocido", "no sé" and "n/a" are never written, even as claims.`
+- **760** [Identidad, VIGENTE]: `# Identidad del claim = (key, autor). El dedup compara contra el ÚLTIMO CLAIM VIGENTE`
+- **761** [extracción]: `# del MISMO autor (antes comparaba solo contra el verified =&gt; toda re-extracción del`
+- **762** [fila, nueva, tampoco]: `# historial creaba una fila nueva). El stale tampoco es global por key: un claim de`
+- **763** [queda, vigente]: `# otro usuario sobre la misma key queda vigente (atribuido), no se pisa.`
+- **784** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **796** [datos]: `# Observado (Fable M0): datos de un tercero (MCP) entran 0/0, tier 'observed'.`
+- **797** [CONTENIDO, crea, fila, ingesta]: `# Idempotente por CONTENIDO: re-ingesta igual no crea fila; distinta versiona (la`
+- **798** [nunca, se, un; context]: `# 0/0 previa -&gt; stale). Nunca pisa un verified (authority no se toca acá).`
+- **811** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **824** [fuente]: `and cur["unit"] == unit and cur["fuente"] == source`
+- **840** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **859** [humano]: `with source 'promocion:humano' and derived_from=[claim]; the original claim remains`
+- **865** [fuente]: `if claim["verified"] or claim["authority"] or not (claim.get("fuente") or "").startswith("chat:"):`
+- **888** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **890** [humano]: `(version, key, _enc(claim["value"]), claim["unit"], "promocion:humano",`
+- **894** [humano]: `self._log(version, key, claim["value"], claim["unit"], True, "promocion:humano",`
+- **903** [migracion]: `def retract(self, key, reason, author="migracion:alias_v2", session_id=None):`
+- **914** [motivo]: `canon = json.dumps({"op": "retirar", "key": key, "motivo": reason,`
+- **929** [fuente]: `def marcar_stale_fuente(self, fuente, exact=False, session_id=None):`
+- **930** [cuyo, filas, fuente, revocación]: `"""Cascada de revocación (Fable M3): marca stale=1 todas las filas VIGENTES cuyo &#96;fuente&#96;`
+- **931** [fuente, usa]: `empiece por &#96;fuente&#96; (o sea exacto si exact=True). Lo usa revocar_server/tool de MCP para`
+- **932** [Queda]: `sacar de la recuperación todo lo ingerido de un canal revocado. Queda en audit, no se borra.`
+- **934** [Devuelve, filas]: `Devuelve el nº de filas retiradas."""`
+- **936** [fuente]: `esc = fuente.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")`
+- **940** [fuente]: `n = c.execute("UPDATE facts SET stale=1 WHERE fuente=? AND stale=0", (fuente,)).rowcount`
+- **942** [fuente]: `n = c.execute("UPDATE facts SET stale=1 WHERE fuente LIKE ? ESCAPE '\\' AND stale=0",`
+- **951** [migracion]: `def migrate_chat_verified_to_claimed(self, session_id="migracion_a2"):`
+- **952** [Migración]: `"""Migración A2: degrada hechos que el chat VIEJO escribió como verified a claimed.`
+- **961** [fuente]: `"WHERE fuente='usuario' AND verified=1 AND authority=1 AND stale=0 "`
+- **982** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **989** [migracion, motivo]: `"motivo": "migracion A2: el chat no auto-verifica",`
+- **1020** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **1064** [de, o, por, una; context]: `"""Lookup de una arista alias por surface exacta: (target, tier) o None.`
+- **1065** [público]: `&#96;prefijo&#96; = '' (alias público) o 'u:&lt;dueño&gt;:' (alias privado del dueño)."""`
+- **1078** [luego, público]: `"""Alcance: primero el alias PRIVADO del usuario (&#96;u:&lt;dueño&gt;:alias:&lt;s&gt;&#96;), luego el público.`
+- **1079** [consulta]: `Un alias privado de otro usuario nunca se consulta."""`
+- **1082** [publico]: `r = self._alias_publico_o_legacy(surface, pref)`
+- **1085** [publico]: `return self._alias_publico_o_legacy(surface, "")`
+- **1088** [escritura, público]: `"""Alias PRIVADO SOLO del &#96;usuario&#96; (sin el fallback público). Para el guard de escritura`
+- **1089** [debe, privada, PÚBLICO]: `privada: un alias PÚBLICO de otro usuario no debe bloquear un write privado (son entidades`
+- **1093** [publico]: `return self._alias_publico_o_legacy(surface, prefijo_privado(usuario))`
+- **1095** [publico]: `def _alias_publico_o_legacy(self, surface, prefijo):`
+- **1096** [Devuelve]: `"""Devuelve (target, tier) para una surface de alias tipada, o None (P0-B).`
+- **1098** [cuyo, hecho]: `La arista alias es un hecho &#96;alias:&lt;surface&gt;&#96; cuyo value es la ENTIDAD canónica. tier`
+- **1099** [según]: `∈ {'verified','claimed'} según el estado de la arista. Un salto de alias, no recursivo.`
+- **1100** [luego, nueva]: `P1 multi-idioma: intenta la surface nueva (Unicode) y luego la LEGACY (sin acentos/ASCII)`
+- **1101** [antes, del, para; context]: `para no romper aliases persistidos antes del fix."""`
+- **1114** [INGESTA, usa]: `Se usa en la INGESTA (el extractor propone surface/target) y en el backfill. La surface`
+- **1115** [existente]: `se normaliza (minúsculas, sin acentos, slug); el target es una entidad existente. Un`
+- **1116** [es, que, se; context]: `target que es otra alias se aplana (no se escribe alias-&gt;alias).`
+- **1118** [sería]: `La DETECCIÓN de la relación de alias NO se hace acá (sería dependiente de idioma): la`
+- **1119** [escritura, queda]: `propone el LLM en escritura (agnóstico de idioma) y queda claimed hasta confirmación."""`
+- **1130** [clave, privada]: `key = clave_privada(usuario_privado, key)`
+- **1170** [Devuelve]: `"""Devuelve TODOS los hechos vigentes (verified, authority=1, stale=0) de una ENTIDAD`
+- **1171** [hecho]: `&#96;&lt;entidad&gt;:*&#96;, ordenados por key. Cada hecho lleva &#96;prop&#96; (sufijo tras '&lt;entidad&gt;:') para`
+- **1174** [usa]: `Se usa en el salto 2 de alias (bloque de mundo cerrado, dictamen`
+- **1175** [el, es, pero, y; context]: `fable_propiedad_llm_fable.md): la PROPIEDAD es semántica y la selecciona el LLM, pero la`
+- **1176** [evidencia]: `evidencia inyectada es determinista (conjunto + orden)."""`
+- **1180** [privada, pública]: `# Alcance: la entidad pública &#96;&lt;entidad&gt;:*&#96; + la privada PROPIA &#96;u:&lt;dueño&gt;:&lt;entidad&gt;:*&#96;.`
+- **1181** [privada]: `# Nunca la privada de otro (el prefijo exacto se compara con substr, no con LIKE).`
+- **1244** [fuente]: `return {r["key"]: {"value": _dec(r["value"]), "unit": r["unit"], "fuente": r["fuente"]}`
+- **1293** [BORRADO]: `# BORRADO POR HERENCIA: invalidar TODA la clausura transitiva (verified Y claimed),`
+- **1294** [derivados, incluyendo, origen]: `# incluyendo hechos de OTROS usuarios derivados del origen. Solo toca ese árbol.`
+- **1305** [motivo]: `canon = json.dumps({"op": "delete", "key": key, "autor": author, "motivo": reason,`
+- **1327** [motivo]: `value_rev = {"key": k, "autor": author, "motivo": reason, "categoria": category,`
+- **1329** [origen]: `"origen": key,`
+- **1334** [fuente]: `c.execute("INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **1337** [revocacion]: `_enc({"tipo": "revocacion"}), _enc({})))`
+- **1339** [revocacion]: `meta={"tipo": "revocacion"}, session_id=author)`
+- **1357** [motivo]: `canon = json.dumps({"op": "restore", "key": key, "autor": author, "motivo": reason},`
+- **1371** [DERIVADO, revocación]: `"""DERIVADO: ¿la key está en la denylist de revocación (en su mismo alcance)?"""`
+- **1375** [con, los, su, y; context]: `"""Lista los tombstones VIGENTES (authority=1), públicos Y privados, con su value`
+- **1376** [público]: `decodificado, la key original y el dueño (None = público)."""`
+- **1388** [Devuelve]: `"""Devuelve None si el write es aceptable, o un dict de rechazo si choca contra la`
+- **1389** [revocación]: `denylist de revocación (por key exacta, por valor EXACTO o por valor SIMILAR).`
+- **1391** [hecho, motivo]: `El dict de rechazo cita el hash del hecho revocado, el motivo, la categoría y el tipo`
+- **1392** [de, para, que, y; context]: `de match (key|valor|similar), para que la negativa sea accionable y auditable.`
+- **1394** [bajo]: `Alcance (dictamen Fable #3/#4): el tombstone de un privado vive bajo el MISMO dueño, y la`
+- **1395** [Así]: `comparación por VALOR solo se hace contra tombstones del MISMO dueño (o públicos). Así una`
+- **1396** [escritura, revocación]: `revocación de A no es un oráculo ni bloquea la escritura de B."""`
+- **1397** [pendiente, revocacion]: `if _es_tombstone_key(key) or key.startswith("revocacion_pendiente:"):`
+- **1403** [motivo]: `return {"tipo": "key", "hash": v.get("value_hash"), "motivo": v.get("motivo"),`
+- **1405** [contra, del, mismo, o, solo; context]: `# 2) valor EXACTO o SIMILAR, SOLO contra tombstones del MISMO dueño (privado) o públicos.`
+- **1414** [motivo]: `return {"tipo": "valor", "hash": rv["value_hash"], "motivo": rv.get("motivo"),`
+- **1418** [motivo]: `return {"tipo": "similar", "hash": rv.get("value_hash"), "motivo": rv.get("motivo"),`
+- **1420** [similitud]: `"key": r.get("key"), "similitud": sim}`
+- **1430** [revocacion]: `row = self.conn.execute("SELECT v FROM hcma_meta WHERE k='quorum_revocacion'").fetchone()`
+- **1442** [revocacion]: `raise ValueError("quorum_revocacion must be an integer &gt;= 1")`
+- **1444** [revocacion]: `if self.conn.execute("SELECT 1 FROM hcma_meta WHERE k='quorum_revocacion'").fetchone():`
+- **1449** [revocacion]: `self._append_log("set_quorum_revocacion", "", -1, {`
+- **1450** [revocacion]: `"pv": PAYLOAD_VER, "op": "set_quorum_revocacion",`
+- **1453** [revocacion]: `c.execute("INSERT INTO hcma_meta(k,v) VALUES('quorum_revocacion',?) "`
+- **1477** [clave]: `return existing["version"]  # idempotente: misma clave ya registrada`
+- **1515** [motivo]: `value.get("key"), value.get("motivo"), value.get("categoria"),`
+- **1516** [propuesta]: `int(value.get("quorum") or 1), value.get("propuesta_por"), value.get("ts_propuesta"))`
+- **1521** [propuesta]: `int(value.get("n") or 1), value.get("propuesta_por"),`
+- **1522** [propuesta]: `int(value.get("quorum_actual") or 1), value.get("ts_propuesta"))`
+- **1547** [cambio, pendiente]: `&#96;quorum_cambio_pendiente&#96;; execution requires the current quorum."""`
+- **1550** [revocacion]: `if self.conn.execute("SELECT 1 FROM hcma_meta WHERE k='quorum_revocacion'").fetchone() is None:`
+- **1552** [cambio, pendiente]: `if self.current_raw("quorum_cambio_pendiente") is not None:`
+- **1554** [humano]: `author = author or "humano"`
+- **1557** [cambio, propuesta]: `value = {"tipo": "cambio_quorum", "n": n, "propuesta_por": author,`
+- **1558** [pendiente]: `"quorum_actual": quorum_actual, "votos": {}, "estado": "pendiente",`
+- **1559** [propuesta]: `"ts_propuesta": ts_proposal}`
+- **1560** [propuesta]: `value["hash_propuesta"] = self._hash_proposal_change_quorum(value)`
+- **1561** [cambio, pendiente]: `version = self.write("quorum_cambio_pendiente", value, unit="", source="usuario",`
+- **1562** [cambio]: `verified=False, meta={"tipo": "cambio_quorum"})`
+- **1563** [cambio, propuesta]: `self.log_op("quorum_cambio.propuesta", key="quorum", session_id=author,`
+- **1565** [propuesta]: `return {"n": n, "quorum_actual": quorum_actual, "propuesta_por": author,`
+- **1566** [pendiente]: `"n_votos": 0, "estado": "pendiente"}`
+- **1571** [humano]: `author = author or "humano"`
+- **1572** [cambio, pendiente]: `pend = self.current_raw("quorum_cambio_pendiente")`
+- **1576** [propuesta]: `proposal_by = value.get("propuesta_por")`
+- **1581** [propuesta]: `hash_proposal = value.get("hash_propuesta") or self._hash_proposal_change_quorum(value)`
+- **1582** [cambio]: `self._verify_vote("voto_cambio_quorum", author, hash_proposal, signature_hex, ts_exp)`
+- **1587** [firma]: `"firma": signature_hex, "ts_exp": int(ts_exp),`
+- **1588** [propuesta]: `"hash_propuesta": hash_proposal}`
+- **1595** [cambio, pendiente]: `self.write("quorum_cambio_pendiente", new_value, unit="", source="usuario",`
+- **1596** [cambio]: `verified=False, meta={"tipo": "cambio_quorum"})`
+- **1597** [cambio]: `self.log_op("quorum_cambio.voto", key="quorum", session_id=author,`
+- **1604** [revocacion]: `self._append_log("set_quorum_revocacion", "", -1, {`
+- **1605** [revocacion]: `"pv": PAYLOAD_VER, "op": "set_quorum_revocacion",`
+- **1608** [revocacion]: `c.execute("INSERT INTO hcma_meta(k,v) VALUES('quorum_revocacion',?) "`
+- **1614** [cambio, ejecutado]: `self.log_op("quorum_cambio.ejecutado", key="quorum", session_id=author,`
+- **1616** [ejecutado]: `return {"ejecutado": True, "n": n, "n_votos": len(votes),`
+- **1618** [ejecutado]: `return {"ejecutado": False, "n": n, "n_votos": len(votes),`
+- **1622** [pendiente, revocacion]: `return self.current_raw("revocacion_pendiente:" + key)`
+- **1626** [pendiente, revocacion]: `&#96;revocacion_pendiente:&lt;key&gt;&#96; bookkeeping fact."""`
+- **1633** [humano]: `author = author or "humano"`
+- **1643** [pendiente, revocacion]: `"tipo": "revocacion_pendiente",`
+- **1645** [propuesta]: `"propuesta_por": author,`
+- **1646** [motivo]: `"motivo": reason.strip(),`
+- **1650** [pendiente]: `"estado": "pendiente",`
+- **1651** [propuesta]: `"ts_propuesta": ts_proposal,`
+- **1653** [propuesta]: `value["hash_propuesta"] = self._hash_proposal_revocation(value)`
+- **1654** [pendiente, revocacion]: `version = self.write("revocacion_pendiente:" + key, value, unit="", source="usuario",`
+- **1655** [pendiente, revocacion]: `verified=False, meta={"tipo": "revocacion_pendiente"})`
+- **1656** [propuesta, revocacion]: `self.log_op("revocacion.propuesta", key=key, session_id=author,`
+- **1658** [propuesta]: `return {"key": key, "quorum": q, "propuesta_por": author,`
+- **1659** [pendiente]: `"n_votos": 0, "estado": "pendiente", "version": version}`
+- **1667** [humano]: `author = author or "humano"`
+- **1672** [propuesta]: `proposal_by = value.get("propuesta_por")`
+- **1674** [motivo]: `reason = value.get("motivo", "")`
+- **1680** [propuesta]: `hash_proposal = value.get("hash_propuesta") or self._hash_proposal_revocation(value)`
+- **1681** [revocacion]: `self._verify_vote("voto_revocacion", author, hash_proposal, signature_hex, ts_exp)`
+- **1691** [revocacion]: `self.log_op("revocacion.ejecutada", key=key, session_id=author,`
+- **1697** [firma]: `"firma": signature_hex, "ts_exp": int(ts_exp),`
+- **1698** [propuesta]: `"hash_propuesta": hash_proposal}`
+- **1705** [pendiente, revocacion]: `version = self.write("revocacion_pendiente:" + key, new_value, unit="", source="usuario",`
+- **1706** [pendiente, revocacion]: `verified=False, meta={"tipo": "revocacion_pendiente"})`
+- **1707** [revocacion]: `self.log_op("revocacion.voto", key=key, session_id=author,`
+- **1712** [revocacion]: `self.log_op("revocacion.ejecutada", key=key, session_id=author,`
+- **1717** [pendiente]: `"quorum": quorum, "estado": "pendiente"}`
+- **1722** [pendiente, revocacion]: `for k in self.raw_keys("revocacion_pendiente:"):`
+- **1734** [propuesta]: `"propuesta_por": v.get("propuesta_por"),`
+- **1735** [motivo]: `"motivo": v.get("motivo"),`
+- **1738** [propuesta]: `"hash_propuesta": v.get("hash_propuesta"),`
+- **1742** [propuesta]: `"ts_propuesta": v.get("ts_propuesta"),`
+- **1744** [propuesta]: `out.sort(key=lambda x: x.get("ts_propuesta") or "")`
+- **1753** [accion, motivo]: `value.get("tipo_accion"), value.get("objetivo"), value.get("motivo"),`
+- **1754** [propuesta]: `int(value.get("quorum") or 1), value.get("propuesta_por"),`
+- **1755** [propuesta]: `value.get("ts_propuesta"))`
+- **1759** [accion, gobernada]: `"""Propose a governed action on an objective and create unverified &#96;accion_gobernada:&lt;hash&gt;&#96; bookkeeping. Do not execute yet: wait for distinct validators; the proposer does not count. Return proposal hash and quorum."""`
+- **1761** [accion]: `raise ValueError("tipo_accion is required")`
+- **1766** [humano]: `author = author or "humano"`
+- **1772** [accion, gobernada]: `"tipo": "accion_gobernada",`
+- **1773** [accion]: `"tipo_accion": action_type,`
+- **1775** [propuesta]: `"propuesta_por": author,`
+- **1776** [motivo]: `"motivo": reason.strip(),`
+- **1780** [pendiente]: `"estado": "pendiente",`
+- **1781** [propuesta]: `"ts_propuesta": ts_proposal,`
+- **1783** [propuesta]: `value["hash_propuesta"] = self._hash_proposal_action_governed(value)`
+- **1784** [propuesta]: `version = self.write(GOVERNED_ACTION_PREFIX + value["hash_propuesta"], value, unit="",`
+- **1786** [accion, gobernada]: `meta={"tipo": "accion_gobernada"})`
+- **1787** [accion, gobernada, propuesta]: `self.log_op("accion_gobernada.propuesta", key=objective, session_id=author,`
+- **1788** [accion]: `payload={"tipo_accion": action_type, "quorum": q, "version": version})`
+- **1789** [propuesta]: `return {"hash_propuesta": value["hash_propuesta"], "quorum": q,`
+- **1790** [pendiente, propuesta]: `"propuesta_por": author, "n_votos": 0, "estado": "pendiente",`
+- **1791** [accion]: `"tipo_accion": action_type, "objetivo": objective}`
+- **1799** [propuesta]: `raise ValueError("hash_propuesta is required")`
+- **1800** [humano]: `author = author or "humano"`
+- **1805** [propuesta]: `proposal_by = value.get("propuesta_por")`
+- **1807** [accion]: `type_action = value.get("tipo_accion")`
+- **1814** [propuesta]: `return {"hash_propuesta": proposal_hash, "ejecutable": False, "ya_ejecutada": True,`
+- **1815** [accion]: `"tipo_accion": type_action, "objetivo": objective, "quorum": quorum}`
+- **1816** [propuesta]: `hash_calc = value.get("hash_propuesta") or self._hash_proposal_action_governed(value)`
+- **1817** [accion, gobernada]: `self._verify_vote("voto_accion_gobernada", author, hash_calc, signature_hex, ts_exp)`
+- **1822** [propuesta]: `return {"hash_propuesta": proposal_hash, "ejecutable": True,`
+- **1824** [accion]: `"tipo_accion": type_action, "objetivo": objective, "payload": payload,`
+- **1825** [propuesta]: `"propuesta_por": proposal_by, "reintento": True}`
+- **1828** [firma]: `"firma": signature_hex, "ts_exp": int(ts_exp),`
+- **1829** [propuesta]: `"hash_propuesta": hash_calc}`
+- **1837** [accion, gobernada]: `verified=False, meta={"tipo": "accion_gobernada"})`
+- **1838** [accion, gobernada]: `self.log_op("accion_gobernada.voto", key=objective, session_id=author,`
+- **1839** [accion]: `payload={"tipo_accion": type_action, "n_votos": len(votes),`
+- **1841** [propuesta]: `return {"hash_propuesta": proposal_hash, "ejecutable": alcanza,`
+- **1843** [accion]: `"tipo_accion": type_action, "objetivo": objective, "payload": payload,`
+- **1844** [propuesta]: `"propuesta_por": proposal_by}`
+- **1854** [resultado]: `new_value["resultado"] = result or {}`
+- **1859** [accion, gobernada]: `meta={"tipo": "accion_gobernada"})`
+- **1860** [accion, gobernada]: `self.log_op("accion_gobernada.ejecutada", key=value.get("objetivo", ""),`
+- **1862** [accion]: `payload={"tipo_accion": value.get("tipo_accion"), "objetivo": value.get("objetivo")})`
+- **1876** [propuesta]: `"hash_propuesta": v.get("hash_propuesta"),`
+- **1877** [accion]: `"tipo_accion": v.get("tipo_accion"),`
+- **1879** [propuesta]: `"propuesta_por": v.get("propuesta_por"),`
+- **1880** [motivo]: `"motivo": v.get("motivo"),`
+- **1885** [propuesta]: `"ts_propuesta": v.get("ts_propuesta"),`
+- **1887** [propuesta]: `out.sort(key=lambda x: x.get("ts_propuesta") or "")`
+- **1892** [cada, como, por, su; context]: `"""Candidatos FTS: cada término por su TRONCO como prefijo (&#96;"perr"*&#96; matchea perra,`
+- **1893** [Invariante]: `perro, perras…). Invariante: candidatos ⊇ lo que acepta el gate (mismo stem_token)."""`
+- **1895** [partes]: `partes = []`
+- **1898** [partes]: `if x not in partes:`
+- **1899** [partes]: `partes.append(x)`
+- **1900** [partes]: `return " OR ".join(partes)`
+- **1903** [público]: `"""FTS sobre hechos vigentes. Alcance: público + privados de &#96;usuario&#96; (sin usuario =&gt; solo`
+- **1904** [público]: `público). El filtro va en la MISMA query, antes del LIMIT."""`
+- **1911** [fuente]: `"SELECT f.key, f.value, f.unit, f.fuente, f.version, bm25(facts_fts) AS r "`
+- **1916** [pendiente, revocacion]: `"AND f.key NOT LIKE 'revocacion_pendiente:%' "`
+- **1918** [uso]: `"AND f.key NOT LIKE 'skill_test:%' AND f.key NOT LIKE 'skill_uso:%' "`
+- **1932** [fuente]: `"fuente": r["fuente"], "version": r["version"], "score": score})`
+- **1936** [buscar]: `"""Igual que &#96;buscar&#96; pero sobre el índice de CLAIMS (verified=0, authority=0, stale=0).`
+- **1938** [Devuelve, usa]: `Devuelve hechos con &#96;tier='claimed'&#96; (no verificados). El recall los usa como contexto`
+- **1939** [respuesta]: `ATRIBUIDO ('me dijiste que…'), nunca como respuesta determinista ni como input de`
+- **1947** [fuente]: `"SELECT f.key, f.value, f.unit, f.fuente, f.version, f.meta, bm25(facts_fts_claimed) AS r "`
+- **1950** [fuente]: `"AND f.fuente LIKE 'chat:%' "`
+- **1951** [pendiente, revocacion]: `"AND f.key NOT LIKE 'revocacion_pendiente:%' AND " + sc + " ORDER BY r LIMIT ?",`
+- **1959** [fuente]: `"fuente": r["fuente"], "version": r["version"], "score": score,`
+- **1970** [fuente]: `"SELECT f.key, f.value, f.meta, f.fuente, f.version, bm25(facts_fts_claimed) AS r "`
+- **1981** [fuente]: `"fuente": r["fuente"], "version": r["version"], "score": score})`
+- **1997** [fuente]: `sql = ("SELECT key, value, meta, fuente, version FROM facts WHERE " +`
+- **2003** [fuente]: `"fuente": row["fuente"], "version": row["version"]}`
+- **2012** [fuente]: `sql = ("SELECT key, value, meta, fuente, version FROM facts WHERE " +`
+- **2018** [fuente]: `"fuente": row["fuente"], "version": row["version"]}`
+- **2028** [fuente]: `"SELECT key, value, meta, fuente, version FROM facts WHERE " +`
+- **2035** [fuente]: `"fuente": r["fuente"], "version": r["version"]}`
+- **2046** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **2050** [fuente]: `f["fuente"], _enc(f.get("meta", {})), _enc(f.get("derived_from", {}))))`
+- **2055** [texto]: `c.execute("INSERT INTO facts_fts(rowid,key,texto) "`
+- **2056** [fuente]: `"SELECT version, key, key || ' ' || COALESCE(json_extract(value,'$'),'') || ' ' || unit || ' ' || fuente "`
+- **2096** [cadena]: `problemas.append({"tipo": "cadena_rota", "seq": r["seq"]})`
+- **2103** [esperado]: `"esperado": head, "actual": meta[0] if meta else None})`
+- **2143** [cadena]: `# 4) (hallazgo 11) reconciliar nonces_consumidos contra la cadena append-only. El nonce es la`
+- **2144** [filas, unidad]: `# unidad de gasto REAL y vive en una tabla revertible (SQLite); si alguien borra filas para`
+- **2145** [autorización, consumo, habilitar]: `# re-habilitar una autorización (replay), el evento de consumo SIGUE en facts_log (append-only`
+- **2146** [en, sin, su, un, y; context]: `# y encadenado). Un nonce consumido sin su registro en la tabla = tampering.`
+- **2147** [autorizacion]: `for r in c.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')").fetchall():`
+- **2158** [ancla]: `problemas.append({"tipo": "ancla_truncada",`
+- **2159** [ancla]: `"ancla_seq": anchor.get("ancla_seq"),`
+- **2166** [ancla]: `"seq_total": seq_total, "head_hash": head, "ancla": anchor}`
+- **2168** [ancla]: `# ── ancla externa (P0 A1) ──────────────────────────────────────────────────`
+- **2197** [ancla]: `return {"integra": integra, "ancla_seq": last.get("seq") if last else None,`
+- **2198** [ancla]: `"ancla_head": last.get("head_hash") if last else None,`
 
-### `architecture/dashboard/app.py` — 199 matching lines
+### `CHANGELOG.md` — 302 matching lines
+
+- **8** [sesión]: `## Forecast advisory (TimesFM, arXiv:2310.10688) + fixes de sesión — 2026-12-02`
+- **10** [Política]: `- **Política (MEDIA)** &#96;forecast.py&#96; + &#96;monitor_facade.py&#96; + &#96;monitor_multiplex.py&#96; +`
+- **11** [calcula, nueva]: `&#96;sqlite_memory.py&#96; + &#96;app.py&#96; — nueva capa ADVISORY de forecast. &#96;forecast_signal()&#96; calcula el`
+- **12** [de, lo, sobre, y; context]: `drift (último valor vs baseline EWMA) sobre la telemetría de detección y &#96;/api/forecast&#96; lo`
+- **14** [escribir, GOBERNANZA]: `&#96;escribir_forecast&#96; (GOBERNANZA_OPS). Trigger DB &#96;facts_forecast_claimed_*&#96; blinda la promoción.`
+- **15** [queda]: `TimesFM (paper aplicado) queda como drop-in opcional para benchmark con GPU/CPU; el baseline`
+- **16** [hoy, señal]: `EWMA es lo que corre hoy. No reemplaza ningún detector determinista: es una señal de segunda`
+- **18** [números, palabras]: `- **Corrección (MEDIA)** &#96;llm_gateway.py&#96; — calculadora: números en palabras ("veintiuno"),`
+- **19** [resultado]: `anáfora ("eso sumado a...") y continuidad con verbo clítico ("sumale cinco") siguen el resultado`
+- **20** [buscar]: `previo determinísticamente sin llamar al descomponedor; &#96;buscar()&#96; ya no filtra hechos internos`
+- **22** [Política, vez]: `- **Política (MEDIA)** &#96;auth.py&#96; — backoff exponencial de login (1 min → 2 → 4 … tope 1 h) en vez`
+- **23** [de, del, un; context]: `del hard-lock de 1 día; un login exitoso resetea la racha.`
+- **25** [ejecución]: `&#96;test_calculator_continuacion.py&#96;, &#96;test_auth_backoff.py&#96; (todos verdes por ejecución).`
+- **27** [migración]: `## Bridge calculadora/calculator (migración ES→EN incompleta) — 2026-12-01`
+- **29** [CONFIABLE, FUENTE]: `- **Corrección (MEDIA)** &#96;sqlite_memory.py&#96; — &#96;FUENTE_CONFIABLE&#96; y la regla "calculator sin`
+- **30** [aún]: `&#96;derived_from&#96;" aceptan también el string LEGACY &#96;calculadora&#96; (los callers del monitor aún`
+- **31** [español]: `escriben en español: &#96;monitor_facade&#96;, &#96;task_pool&#96;, &#96;objective&#96;, etc.). Antes`
+- **32** [fuente, SIEMPRE]: `&#96;m.write(..., fuente="calculadora", verified=True, derived_from=...)&#96; quedaba SIEMPRE unverified`
+- **33** [autoridad, cálculo, linaje, migrar, resultado]: `(el resultado de cálculo perdía autoridad aunque tuviera linaje). Bridge hasta migrar los callers`
+- **34** [cálculo, fuente, recibe]: `a &#96;calculator&#96;; ambos strings significan la MISMA fuente de cálculo. &#96;app.py&#96; recibe el mismo`
+- **36** [linaje, versionado]: `- **Test** &#96;test_sqlite_memory.py::test_versionado_y_stale&#96; (calculadora con linaje ⇒ verified) ahora`
+- **37** [dependencia, fallo, faltante, migracion, único]: `PASA; el único fallo restante es &#96;pint&#96; (dependencia faltante) en &#96;test_migracion_desde_ram&#96;.`
+- **38** [linaje]: `&#96;test_skill_invariants.py&#96; I7 (completitud de linaje) sigue RED como gap documentado ("PASO 1"),`
+- **39** [cambio]: `no es regresión de este cambio.`
+- **43** [crudo, código]: `## Compuerta código≠fórmula + crudo byte-exacto (dictamen Fable 5.2) — 2026-12-01`
+- **45** [ALTA, codigo, código]: `- **Corrección (ALTA)** &#96;llm_gateway.py&#96; — &#96;_parece_codigo&#96; (detector DETERMINISTA de código) y`
+- **46** [calculo, cálculo, código, llama]: `compuerta en &#96;resolver_calculo&#96;: si hay señales de código, NO se llama al descomponedor de cálculo.`
+- **47** [palabra]: `Cierra el vector "un script con dígitos + palabra pista se 'traduce' a aritmética y se persiste`
+- **48** [fuente, llamada, Usa]: `como &#96;fuente: calculadora&#96;". Usa word boundaries + contexto de llamada, SIN regla de llaves (que`
+- **49** [código, uso]: `bloqueaba LaTeX/set/JSON = el caso de uso principal de la calculadora). El código ofuscado sin`
+- **51** [crudo, documento, guarda]: `- **Corrección (MEDIA)** &#96;app.py&#96; &#96;_ingest_documento&#96; — guarda el crudo byte-exacto como`
+- **52** [antes, de, el, para, se, un; context]: `&#96;chunk:&lt;sha&gt;:raw&#96; para documentos CORTOS (antes el cuerpo de un script corto se perdía: el`
+- **54** [codigo]: `- **Test** &#96;test_codigo_benchmark.py&#96; (20 casos adversariales del dictamen Fable: falsos positivos`
+- **55** [palabras]: `LaTeX/JSON/set/palabras españolas "excepto/CIF/Country/lambda=500nm" + falsos negativos`
+- **56** [codigo]: `SQL/JS/Lisp/tabs/minificado/&#96;print (&#96;/&#96;if(&#96;) y &#96;test_codigo_no_calculadora.py&#96; (compuerta`
+- **57** [crudo]: `end-to-end sin llamar al descomponedor + crudo byte-exacto).`
+- **64** [a, el, eso, para, por, solo, todo; context]: `&#96;re.findall(r"[a-z0-9]+")&#96; (solo ASCII), por eso el gate devolvía &#96;NO_HIT&#96; para TODO script no-latino`
+- **66** [las, solo, y; context]: `(L/N/M) y &#96;_quitar_acentos&#96; quita SOLO las marcas LATINAS (U+0300–U+036F), preservando nukta/virama`
+- **67** [hecho, Verificado]: `devanagari y harakat árabe. Verificado ejecutando: cirílico/árabe/devanagari ya encuentran el hecho`
+- **68** [PENDIENTE, queda, requiere]: `de la entidad (el gate inyecta la key correcta). CJK queda PENDIENTE (sin espacios, requiere`
+- **71** [con, de, los, para, y; context]: `acentos latinos vs preservación de marcas índicas, y gate end-to-end para los 3 scripts con espacios.`
+- **75** [palabra]: `## Etapa 3 (parcial): alias multi-palabra en el hop 1 de entidad — 2026-12-01`
+- **77** [palabras]: `- **Corrección (MEDIA)** &#96;memory_context.py::resolve_alias&#96; — buscaba solo palabras sueltas, así que`
+- **78** [devuelve, palabra]: `un alias multi-palabra ("san martin" → &#96;alias:san_martin&#96;) no resolvía (devuelve &#96;None&#96;). Ahora`
+- **79** [como, con, misma; context]: `genera n-gramas contiguos (1..4) como surfaces candidatas, con &#96;_norm_slug&#96; (la MISMA`
+- **80** [crear]: `normalización que &#96;crear_alias&#96;). El &#96;q_words&#96; original se conserva para el orden literal de`
+- **81** [dentro, propiedades]: `propiedades (prop) dentro del bloque de entidad.`
+- **82** [palabras]: `- **Test** &#96;test_alias_multipalabra.py&#96; — "san martin" y "jose de san martin" (4 palabras, con`
+- **83** [palabra]: `stopword) resuelven; regresión de una palabra ("delaware"); bloque de entidad cerrado sin filtrar`
+- **88** [público]: `## Privacidad del alcance privado/público — 12 hallazgos (dictamen Fable 5.2) — 2026-12-01`
+- **90** [Cierre]: `Cierre de los 12 hallazgos del dictamen de privacidad sobre el alcance &#96;u:&lt;dueño&gt;:*&#96; (tilde). Cada`
+- **91** [ejecución, política, Verificado]: `punto es **corrección** (no política) salvo la nota de #12. Verificado por ejecución de`
+- **92** [ejecución]: `&#96;test_privacidad_fable12.py&#96; y re-ejecución de la suite de regresión (alcance/claims/stem/recall/`
+- **95** [el, solo, ya; context]: `- **Corrección (CRÍTICA, V)** &#96;app.py&#96; &#96;_llm_gateway_chat&#96; — el endpoint &#96;/v1&#96; (solo gateway key) ya`
+- **96** [cliente]: `no honra &#96;usuario&#96; del body (controlable por el cliente); &#96;llm_gateway.sin_usuario_gateway()&#96; lo`
+- **97** [público]: `fuerza a &#96;""&#96; (solo público). #1`
+- **98** [ALTA, crear]: `- **Corrección (ALTA, V)** &#96;sqlite_memory.py&#96; &#96;facts_entidad&#96;/&#96;crear_alias&#96; — &#96;_entidad_valida()&#96;`
+- **99** [antes, de, o, todos; context]: `rechaza target/entidad &#96;u&#96; o &#96;u:*&#96; (antes volcaba privados verificados de todos). #2`
+- **100** [ALTA]: `- **Corrección (ALTA, V)** &#96;sqlite_memory.py&#96; — tombstone con alcance (&#96;_tombstone_key&#96;: privado →`
+- **101** [buscar]: `&#96;u:&lt;dueño&gt;:revocado:…&#96;), shingles hasheados (&#96;_shingles_hash&#96;) y &#96;buscar&#96;/&#96;buscar_claimed&#96; excluyen`
+- **102** [pendiente, revocacion]: `&#96;revocado:%&#96;/&#96;u:%:revocado:%&#96;/&#96;revocacion_pendiente:%&#96;. #3`
+- **103** [contra, por, solo; context]: `- **Corrección (MEDIA, V)** &#96;sqlite_memory.py&#96; &#96;_denylist_match&#96; — comparación por valor SOLO contra`
+- **104** [escritura]: `tombstones del MISMO dueño (sin oráculo ni bloqueo de escritura ajena). #4`
+- **105** [clave, leer]: `- **Corrección (MEDIA, V)** &#96;monitor_facade.py&#96; — &#96;leer_clave&#96; rechaza keys privadas y &#96;estado&#96; las`
+- **106** [agente]: `filtra (el agente/runtime no ve &#96;u:*&#96;). #5`
+- **107** [cálculo, ingesta]: `- **Corrección (MEDIA, L)** &#96;app.py&#96;/&#96;llm_gateway.py&#96;/&#96;monitor_facade.py&#96; — ingesta y cálculo propagan`
+- **108** [cálculo, documento]: `&#96;alcance&#96;/&#96;usuario&#96; con default privado (la tilde rige el cálculo y el documento). #6`
+- **109** [BAJA, ejecutar]: `- **Corrección (BAJA-MEDIA, L)** &#96;llm_gateway.py&#96; &#96;ejecutar_skill&#96; — rechaza keys &#96;u:*&#96; en el binding`
+- **111** [agente, AGENTE, incluye]: `- **Corrección (MEDIA, V)** &#96;monitor_facade.py&#96; &#96;RESERVADOS_AGENTE&#96; — incluye &#96;u:&#96; (el agente no`
+- **113** [ALTA, público]: `- **Corrección (ALTA, V)** &#96;monitor_facade.py&#96; + &#96;llm_gateway.py&#96; — alias público ajeno no bloquea`
+- **114** [vacío]: `write privado (&#96;alias_privado&#96;); bloque de entidad vacío no pisa hit propio. #9`
+- **115** [BAJA]: `- **Corrección (BAJA, V)** &#96;hcma_recall.py&#96; — claim sin &#96;meta.usuario&#96; ya no rinde "Me dijiste"`
+- **116** [Según]: `(atribución neutra "Según un usuario"). #10`
+- **117** [BAJA]: `- **Corrección (BAJA, V)** &#96;monitor_facade.py&#96; — autor centinela &#96;~anon&#96; para writes públicos sin`
+- **118** [humano]: `usuario (evita colisión con un usuario real "humano"). #11`
+- **119** [BAJA]: `- **Corrección (BAJA, L)** &#96;app.py&#96; — &#96;/api/memory/revocaciones&#96; visible para validadores no-admin`
+- **120** [borrar, política]: `(&#96;_revocaciones_visibles&#96;). NOTA política: el quorum para borrar un PRIVADO multi-usuario sigue`
+- **121** [decidir, firma, política]: `abierto (el voto exige &#96;_puede_tocar_key&#96;), a decidir como política de multi-firma. #12`
+- **123** [agente, cálculo]: `denylist por dueño, agente sin privados, cálculo con alcance, binding de skill, namespace &#96;u:&#96;,`
+- **124** [vacío]: `alias ajeno, bloque de entidad vacío, claim sin autor, autor &#96;~anon&#96;, gateway sin usuario).`
+- **128** [dos, revocación]: `## M3 (dictamen Fable 5.2): ingestor — proyección + dos capas + revocación — 2026-12-01`
+- **130** [campo, campos, Política]: `- **Política (feature)** &#96;mcp_ingestor.py&#96; — proyección &#96;{campo_lista, id_campo, campos}&#96; (allowlist),`
+- **131** [dos]: `dos capas: snapshot &#96;mcp_obs:&lt;server&gt;:&lt;tool&gt;:&lt;args_hash&gt;&#96; + registro &#96;mcp:&lt;server&gt;:&lt;tool&gt;:&lt;record_id&gt;&#96;`
+- **132** [texto]: `(derived_from=snapshot). Tipos permitidos (número finito / bool / string corto NFC); rechaza texto`
+- **133** [campo]: `libre largo, nested, None, NaN/inf; record_id = &#96;id_campo&#96; validado o &#96;sha256(registro)&#96;.`
+- **134** [contenido, devuelve, Política]: `- **Política (feature)** &#96;mcp_egress_daemon.py&#96; — &#96;ingest&#96; devuelve el contenido (&#96;result&#96;) en el body.`
+- **135** [Política]: `- **Política (feature)** &#96;monitor_facade.py&#96; — &#96;ingestar_mcp&#96; proyecta y escribe al store (observado).`
+- **136** [fuente, revocación]: `- **Corrección** &#96;sqlite_memory.py&#96; — &#96;marcar_stale_fuente&#96; (cascada de revocación: revocar`
+- **138** [escritura, ingesta]: `- **Test** &#96;test_mcp_ingestor.py&#96; + &#96;test_ingesta_mcp.py&#96; (escritura al store).`
+- **142** [firmado, ingesta, manifiesto]: `## M2 (dictamen Fable 5.2): ingesta MCP con manifiesto firmado + presupuesto — 2026-12-01`
+- **144** [Política]: `- **Política (feature)** &#96;mcp_egress_daemon.py&#96; — op &#96;ingest&#96; (batch): valida cada receta contra el`
+- **145** [ejecuta]: `catálogo pineado (hash_schema con outputSchema + args EXACTAS), ejecuta &#96;initialize→tools/call&#96;`
+- **146** [devuelve, sección]: `por receta y devuelve snapshots content-addressed. Config &#96;/etc/hcma/mcp.json&#96; con sección`
+- **147** [ingesta, valores]: `&#96;recetas&#96;. Ledger &#96;tool_id="mcp_ingesta"&#96; + audit por receta (arg_keys/sha256, nunca valores).`
+- **148** [autorización, gobernanza, Política]: `- **Política (feature)** &#96;monitor_facade.py&#96; — op gobernanza &#96;ingestar_mcp&#96;: UNA autorización humana`
+- **149** [consumo, manifiesto, validación]: `(Ed25519) ata el manifiesto completo (recetas + tope), consumo atómico, validación de recetas`
+- **150** [llamadas]: `pineadas, presupuesto (&#96;llamadas&#96;, &#96;max_bytes_total&#96;). NO escribe al store (M3).`
+- **151** [autorización, ingesta, Política, siempre]: `- **Política (feature)** &#96;connectors.py&#96; — &#96;mcp_ingesta&#96; riesgo 1 (siempre autorización humana).`
+- **152** [ingesta]: `- **Test** &#96;test_mcp_egress.py&#96; (ingest daemon: deriva/args/receta no pineada) + &#96;test_ingesta_mcp.py&#96;`
+- **153** [autorización, manifiesto]: `(manifiesto: sin autorización / con autorización / replay / tope / receta inválida).`
+- **157** [ingesta]: `## M1 (dictamen Fable 5.2): recetas de ingesta MCP en el catálogo — 2026-12-01`
+- **159** [ingesta, Política]: `- **Política (feature)** &#96;mcp_catalog.py&#96; — receta de ingesta &#96;mcp_receta:&lt;server&gt;:&lt;tool&gt;&#96;: contrato`
+- **162** [humano, ingesta]: `outputSchema}&#96; (el outputSchema es el vector de deriva de la ingesta). Solo humano pinea/revoca.`
+- **167** [cierre, ingesta]: `## M0 (dictamen Fable 5.2): cierre de 3 huecos del store para ingesta MCP — 2026-12-01`
+- **169** [hecho, ingesta]: `Prerequisito de la ingesta MCP como &#96;unverified&#96;: sin esto, un hecho MCP 0/0 contaminaba el recall`
+- **170** [política]: `como "claim del usuario". Corrección (no política), con tests adversariales.`
+- **172** [fuente]: `- **Corrección** &#96;sqlite_memory.py&#96; — trigger &#96;fuente LIKE 'mcp:%'&#96; (defense in depth): un dato MCP`
+- **174** [contenido, fuente]: `- **Corrección** &#96;sqlite_memory.py&#96; — rama &#96;fuente mcp:*&#96; en &#96;write()&#96;: idempotente por contenido`
+- **175** [filas, ingesta, nueva]: `(re-ingesta igual = 0 filas; distinta = versión nueva + previa stale), tier &#96;observed&#96;, nunca pisa`
+- **177** [buscar, fuente]: `- **Corrección** &#96;sqlite_memory.py&#96; — &#96;buscar_claimed&#96; con allowlist &#96;fuente LIKE 'chat:%'&#96; (antes`
+- **178** [hecho]: `denylist de keys &#96;resp:%&#96;/&#96;chunk:%&#96;): un hecho MCP 0/0 ya no aparece como claim del usuario.`
+- **180** [buscar, versionado]: `versionado, exclusión de &#96;buscar_claimed&#96;, rechazo de &#96;promover_claim&#96;.`
+- **182** [fuente]: `Nota: &#96;test_sqlite_memory.py&#96; (rama inglesa) ya fallaba antes por &#96;fuente="calculadora"&#96; vs`
+- **183** [cambio, CONFIABLE, FUENTE, migración]: `&#96;FUENTE_CONFIABLE={"calculator",...}&#96; (migración ES→EN incompleta); no es regresión de este cambio.`
+- **186** [gobernado]: `## Egreso MCP gobernado (daemon aparte) + corrección del proxy — 2026-12-01`
+- **188** [herramienta, verificador]: `MCP como "una herramienta más" (grounding para contrastar al LLM, no verificador post-hoc). El LLM`
+- **189** [gobernado, llama, resultado, Verificado]: `nunca llama MCP directo: HCMA lo invoca gobernado y el resultado se inyecta pre-LLM. Verificado por`
+- **190** [lectura]: `lectura de papers (&#96;docs/workshop_paper_hcma_architecture.md&#96;, &#96;README_ANTIALUCINACION.md&#96;) y por`
+- **191** [ejecución, nuevos]: `ejecución de los tests nuevos.`
+- **193** [ALTA, epoca]: `- **Corrección (ALTA)** &#96;hcma_proxy_daemon.py:92&#96; — llamaba &#96;egresar_intent(..., epoca=...)&#96; pero la`
+- **194** [firma]: `firma es &#96;epoch=&#96;. &#96;TypeError&#96; en el primer frame ⇒ el daemon de egreso moría. Reproducido`
+- **195** [epoca]: `ejecutando; ahora mapea &#96;epoch=epoca&#96;. Test &#96;test_proxy_daemon_frame.py&#96;.`
+- **196** [validar]: `- **Corrección** &#96;canonical_intent.py:181&#96; &#96;validar_mcp&#96; — &#96;server_id&#96;/&#96;tool&#96;/&#96;hash_schema&#96; pasaban`
+- **197** [a, ahora, con; context]: `con denylist laxa (&#96;startswith("sha256:")&#96;, &#96;:/@ &#96;). Ahora allowlist POSITIVA (&#96;^[a-z0-9]…&#96;,`
+- **199** [EPOCA, época]: `- **Corrección (test)** &#96;test_request_egress_gate.py&#96; — aisló el binding de época (&#96;HCMA_EPOCA_FILE&#96;`
+- **200** [archivo, epoca, producción]: `inexistente) para que el gate no dependa del archivo de producción &#96;/var/lib/hcma-monitor/epoca&#96;.`
+- **201** [estados, gobernado, Política]: `- **Política (feature)** &#96;mcp_catalog.py&#96; — catálogo gobernado (store) de servers/tools MCP, estados`
+- **203** [gobernanza, GOBERNANZA, humano]: `&#96;{name, description, inputSchema}&#96;. Ops de gobernanza en &#96;GOBERNANZA_OPS&#96; (solo humano).`
+- **205** [Política]: `- **Política (feature)** &#96;mcp_egress_daemon.py&#96; + &#96;_proto&#96; + &#96;_client&#96; — daemon aparte (UID`
+- **207** [pública]: `pineado ANTES de tools/call, egreso HTTPS a IP pública validada (reusa &#96;hcma_proxy&#96;), audit JSONL`
+- **208** [valores]: `(server_id/tool/arg_keys/sha256, nunca valores) + ledger &#96;tool_id="mcp"&#96;. Test &#96;test_mcp_egress.py&#96;.`
+- **209** [autorización, pedir, Política, SIEMPRE]: `- **Política (feature)** &#96;monitor_facade.py&#96; rama &#96;mcp&#96; en &#96;_op_pedir_egreso&#96; — SIEMPRE autorización`
+- **210** [consumo]: `humana (riesgo≥1, sin plantillas a riesgo 0), consumo atómico, reenvío al daemon aparte (no al`
+- **211** [autorizacion]: `proxy http). Test &#96;test_request_egress_gate.py::test_mcp_con_autorizacion_pasa_gate&#96;.`
+- **215** [Pendiente]: `**Pendiente (M3/M4)**: panel UI &#96;/api/mcp&#96; y grounding pre-LLM en &#96;llm_gateway.chat_completions&#96;`
+- **216** [procedencia, señal]: `(procedencia &#96;llm_grounded_mcp&#96;, señal &#96;body["mcp"]&#96;, exclusión de cache). El daemon/catálogo/red`
+- **217** [quedan]: `ya quedan listos.`
+- **220** [migración]: `## Corrección: imports españoles obsoletos en la rama inglesa + migración del dashboard (2026-12-01)`
+- **222** [actualizar, migración]: `La migración ES→EN dejó imports viejos sin actualizar en el dashboard, que rompían el arranque`
+- **225** [servicios]: `- **Corrección** &#96;dashboard/app.py&#96; — &#96;servicios_hcma&#96;→&#96;hcma_services&#96;, &#96;pre_registro&#96;→`
+- **226** [inventario, reconciliacion]: `&#96;preregistration&#96;, &#96;reconciliacion&#96;→&#96;reconciliation&#96;, &#96;inventario&#96;→&#96;inventory&#96;.`
+- **228** [antes, en, esta, ya; context]: `- (ya antes en esta tanda) &#96;soc_memoria&#96;→&#96;memory_soc&#96; (3 sitios).`
+- **230** [unidad]: `**Operativo (esta máquina)**: la unidad instalada &#96;hcma-dashboard.service&#96; apuntaba al path viejo`
+- **231** [encontrado, fuente, migración]: `&#96;arquitectura/dashboard/app.py&#96; (sin fuente tras la migración) → servía &#96;index.html no encontrado&#96;.`
+- **233** [con, de, las, se, y; context]: `se migraron las DB de runtime (auth/telemetry/writeback con backup SQLite consistente) y se reinició.`
+- **234** [código, vuelve]: `El dashboard vuelve a servir en :8788 con el código nuevo.`
+- **236** [Pendiente]: `**Pendiente (root)**: regenerar las unidades instaladas con &#96;sudo sh architecture/hcma-install.sh&#96;`
+- **237** [observador]: `para que apunten a &#96;architecture/&#96; sin el symlink, y corregir los watchers (&#96;observador_kernel.py&#96;→`
+- **242** [Revisión]: `## Revisión Fable 5.2 fresca — correcciones aplicadas (2026-12-01)`
+- **244** [Revisión]: `Revisión adversarial independiente sobre el parche anterior. Cerró un hueco residual (H1) y varias bajas/medias.`
+- **246** [agente, ALTA, propuesta]: `- **Corrección (ALTA, H1)** &#96;monitor_facade.py&#96; — &#96;propuesta_write&#96; (op legítima del agente) aceptaba`
+- **247** [agente, fuente, procedencia]: `&#96;fuente&#96; arbitraria y cualquier namespace: el agente podía forjar procedencia humana`
+- **248** [escribir, fuente, gobernanza]: `(&#96;fuente=chat:usuario&#96;) o escribir estado de gobernanza (&#96;incidente:&lt;id&gt;=rehabilitado&#96; para`
+- **249** [fuente, herramienta, tarea]: `auto-desbloquearse, &#96;herramienta:&lt;id&gt;:estado=cableada&#96;, &#96;tarea:&lt;id&gt;&#96;). Ahora la fuente se fija en`
+- **250** [AGENTE]: `&#96;base&#96; y se rechazan los namespaces reservados (&#96;RESERVADOS_AGENTE&#96;). Test &#96;[8]&#96; en &#96;test_monitor_facade.py&#96;.`
+- **251** [baja, filas]: `- **Corrección (media-baja, H5)** &#96;telemetry.py&#96; — las filas de detección (&#96;evasion&#96;/&#96;contaminacion&#96;)`
+- **252** [uso]: `inflaban los agregados de uso (&#96;overview&#96;/&#96;per_model&#96;/&#96;per_type&#96;/&#96;timeline&#96;/&#96;latency&#96;). Ahora se`
+- **254** [baja]: `- **Corrección (baja, H4)** &#96;ablation.py&#96; — &#96;python3 ablation.py&#96; daba &#96;NameError: _uid_nombre&#96; tras`
+- **255** [función]: `quitar esa función; docstrings obsoletos corregidos.`
+- **256** [baja]: `- **Corrección (baja, H7)** &#96;monitor_multiplex.py&#96; — un &#96;tipo&#96; no-string hacía &#96;TypeError&#96; y cerraba`
+- **257** [limpio]: `el peer sin responder; ahora se deniega limpio.`
+- **259** [agente, recibe]: `**Sigue abierto (declarado)**: H2 (gVisor legacy: el agente en socket regular recibe &#96;WATCHER_OPS&#96;),`
+- **261** [de, el, los, se, tras, un, y; context]: `anti-brute-force multi-IP), y un bug preexistente de los watchers (se auto-bloquean tras el primer`
+- **262** [AGENTE, están, Pendiente, verificacion]: `reporte). Pendiente de revisar: &#96;skill:&#96;/&#96;verificacion:&#96; no están en &#96;RESERVADOS_AGENTE&#96;.`
+- **266** [código, Resumen]: `## Evasión/stalling con timestamp + contaminación de código (SOC) en el Resumen (2026-12-01)`
+- **268** [el, pero, se; context]: `- **Corrección (rama inglesa)** &#96;dashboard/app.py&#96; importaba &#96;soc_memoria&#96; pero el módulo se`
+- **269** [a, de, el; context]: `renombró a &#96;memory_soc.py&#96;: el panel SOC de memoria (inyección/exfiltración/secreto) quedaba`
+- **271** [usa]: `tenía el bug (usa &#96;soc_memoria.py&#96;).`
+- **272** [de, del, el; context]: `- **Corrección** &#96;deploy_monitor_lib.sh&#96; — el closure de módulos del monitor no incluía`
+- **273** [escribir, hecho, producción]: `&#96;alias_backfill.py&#96;; el monitor en producción fallaba &#96;escribir_hecho&#96; (chat-claim / escribir`
+- **274** [hecho, Requiere]: `hecho) con &#96;ModuleNotFoundError: alias_backfill&#96;. Se agrega a la lista (ambas ramas). Requiere`
+- **277** [agregado, modelo]: `detecciones INDIVIDUALES (timestamp + modelo + tipo); antes &#96;/api/evasion&#96; solo daba el agregado.`
+- **278** [RESPUESTA]: `- **Feature** &#96;llm_gateway.py&#96; — además del detector de evasión, se escanea la RESPUESTA del LLM con`
+- **279** [cada, como, el, se, y; context]: `el SOC estructural (&#96;memory_soc.escanear&#96; / &#96;soc_memoria.escanear&#96;) y se registra cada flag como`
+- **280** [ejecución, modelo]: `&#96;call_type='contaminacion'&#96; (modelo + timestamp). Cubre inyección de prompt, exfiltración/ejecución,`
+- **282** [devuelve]: `- **Feature** &#96;/api/evasion&#96; devuelve &#96;{evasion, events, contaminacion}&#96;; el panel "Evasión / stalling`
+- **283** [modelo, muestra]: `(por tipo)" muestra ahora las detecciones recientes y la contaminación (cuándo + qué modelo + tipo).`
+- **285** [ejecución, Verificado]: `**Verificado por ejecución**: &#96;test_memory_soc.py&#96; (multi-idioma), &#96;test_ssrf_gateway.py&#96;,`
+- **286** [texto]: `&#96;test_gateway_egreso.py&#96;, smoke de &#96;memory_soc.escanear&#96; sobre texto de LLM (inyección/exfiltración/`
+- **287** [limpio, métodos, nuevos, texto]: `secreto detectados, texto benigno limpio) y smoke de los nuevos métodos de telemetry.`
+- **291** [Revisión]: `## Revisión adversarial Fable 5.2 — correcciones aplicadas (2026-12-01)`
+- **293** [código, seguridad]: `Segunda pasada adversarial (seguridad + fidelidad papers↔código). Un hallazgo CRÍTICO y varios de`
+- **294** [baja]: `severidad media/baja, aplicados en &#96;main&#96; y &#96;security-english&#96;.`
+- **296** [AGENTE]: `- **Corrección (CRÍTICA)** &#96;monitor_multiplex.py&#96; — allowlist POSITIVA del socket de AGENTE. Antes`
+- **297** [agente, gobernanza]: `SOLO se filtraba el socket de gobernanza; el socket de agente (incluido el vsock del guest no`
+- **298** [confiable, escribir, hecho]: `confiable) despachaba CUALQUIER op: podía &#96;escribir_hecho&#96;+&#96;promover_claim&#96; para inyectar un hecho`
+- **299** [claves, humano, procedencia, registrar]: `&#96;verified&#96; con procedencia &#96;promocion:humano&#96; forjada, registrar sus propias claves de validador,`
+- **300** [borrado, ejecutar, firma]: `fijar el quórum y ejecutar el borrado multi-firma de hechos gobernados, o rehabilitar incidentes de`
+- **301** [GOBERNANZA, gobernanza, sesiones]: `otras sesiones. Ahora cada canal tiene su allowlist: gobernanza→&#96;GOBERNANZA_OPS&#96;, vsock→`
+- **302** [agente, AGENTE]: `&#96;AGENTE_OPS&#96;, socket regular→&#96;AGENTE_OPS|WATCHER_OPS&#96;. Test de regresión: &#96;test_socket_agente_allowlist&#96;.`
+- **303** [DoS]: `- **Corrección (media)** &#96;dashboard/auth.py&#96; — el lockout de login era por SOLO username (DoS de`
+- **304** [cuenta]: `cuenta: cualquier IP podía bloquear al admin por 24 h con 5 contraseñas malas). Ahora el hard-lock`
+- **305** [costo, queda]: `es por &#96;(username, ip)&#96;; el ataque distribuido queda mitigado por el costo PBKDF2 (follow-up: rate-limit global).`
+- **306** [baja, Política]: `- **Política (baja)** &#96;ablation.py&#96; — se quita el username hardcodeado &#96;"charasky"&#96; de &#96;UIDs_RUNNER&#96;;`
+- **307** [prueba, servicios]: `&#96;modo_prueba()&#96; pasa a criterio NEGATIVO por UID real (root o UID≥1000; los servicios de sistema`
+- **309** [baja]: `- **Corrección (baja)** &#96;dashboard/app.py&#96; — se quita &#96;Access-Control-Allow-Origin: *&#96; (el dashboard`
+- **311** [baja, falla, Política, vacío]: `- **Política (baja)** &#96;px-motor/deploy.sh&#96; — &#96;MOTOR_COMMIT&#96; vacío ahora falla cerrado (antes`
+- **312** [auditar]: `compilaba HEAD de motor-go sin auditar); escape hatch &#96;HCMA_ALLOW_UNPINNED_MOTOR=1&#96; solo dev.`
+- **314** [el, es, por, solo, y; context]: `"default-deny, solo el proxy sale": es &#96;policy accept&#96; + &#96;drop&#96; por-UID (proxy y llm-egress); el`
+- **315** [agente, Texto]: `agente no tiene NIC (la microVM tiene &#96;network-interfaces: []&#96;). Texto corregido.`
+- **317** [ejecución, incluye, Verificado]: `**Verificado por ejecución**: &#96;test_monitor_multiplex.py&#96; (incluye el nuevo allowlist),`
+- **318** [accion, gobernanza]: `&#96;test_ablacion.py&#96;, &#96;test_ablacion_guard.py&#96;, &#96;test_gobernanza_accion.py&#96; (27 PASS),`
+- **322** [agente, borrado, ejecutado, firma]: `El exploit original (borrado multi-firma dirigido desde el socket de agente) re-ejecutado: ahora`
+- **325** [despliegue, lectura, probado]: `**Por lectura (no probado)**: el &#96;apply&#96; real de nft y el despliegue systemd (root).`
+- **329** [Revisión, seguridad]: `## Revisión de seguridad — hallazgos restantes (4/5/7/9/12/13/14/15/18/22/23/24)`
+- **331** [Cierre]: `Cierre de los 24 hallazgos. Agrupados por área; cada uno con test de regresión salvo que se indique`
+- **332** [documentación, lectura]: `que es por lectura/documentación.`
+- **335** [agente, bloqueado]: `- (#4) &#96;_despachar&#96; re-evalúa &#96;incident_lifecycle.agente_bloqueado(session_id, agent_id)&#96; en CADA op, no`
+- **336** [después]: `solo al saludo: un incidente registrado después del saludo bloquea al peer sin esperar reconexión.`
+- **337** [incompleto]: `- (#5) &#96;frame_deadline&#96; (10s) + &#96;MAX_FRAMES_POR_RECV&#96; (64): un frame incompleto con goteo lento ya`
+- **338** [el, un, y; context]: `no retiene el slot, y un &#96;recv&#96; no acapara el loop.`
+- **341** [prueba]: `- &#96;modo_prueba()&#96; ya no lee &#96;getpass.getuser()&#96; (que consultaba LOGNAME/USER) ni respeta`
+- **342** [PRUEBA, prueba]: `&#96;HCMA_PRUEBA_OVERRIDE=1&#96;: el modo prueba depende SOLO del UID real (&#96;pwd.getpwuid&#96;).`
+- **345** [clave]: `- path y clave de query estrictos (regex, sin &#96;?&#96;/&#96;#&#96;/espacios/dot-segments/&#96;&amp;&#96;/&#96;=&#96;); la clave`
+- **346** [además]: `además va &#96;quote()&#96; en el ensamblado.`
+- **349** [validar]: `- (#12) &#96;_validar_ast&#96; (allowlist) cierra el escape del &#96;exec&#96; aislado: rechaza atributos (salvo`
+- **350** [nombres]: `&#96;math&#96;/&#96;cmath&#96;), nombres con &#96;_&#96;, lambdas/generators, imports, clases y nombres peligrosos.`
+- **351** [ejecución]: `- (#13) timeout de wall-clock en la ejecución de skills (un &#96;while True&#96; ya no cuelga el proceso).`
+- **356** [archivo]: `- &#96;llm_config._master_key&#96; no regenera en silencio si el archivo mide distinto de 32 bytes; escribe`
+- **360** [fallos]: `- allowlist ANTES de password (no confirma la password), fallos TOTP cuentan para el bloqueo,`
+- **361** [autenticación]: `&#96;success&#96; se registra tras la autenticación completa, anti-reuso TOTP (&#96;last_totp_counter&#96;),`
+- **362** [queda]: `PBKDF2 600k (OWASP). El bloqueo por username+IP con backoff queda como follow-up.`
+- **366** [en, se, un; context]: `coincide) + &#96;go mod verify&#96;. No se fijó un commit concreto (motor-go vive en otro repo).`
+- **369** [Verificado]: `&#96;MemoryDenyWriteExecute&#96;). Verificado con &#96;systemd-analyze verify&#96;.`
+- **370** [del, el, en, por; context]: `- (#24) límites del detector declarados en el README (allowlist por nombre, sondeo 2s).`
+- **372** [ejecución, Verificado]: `**Verificado por ejecución**: &#96;test_monitor_multiplex.py&#96;, &#96;test_ablation.py&#96;,`
+- **376** [de, las, los; context]: `&#96;d1_benign_tasks.py&#96;. &#96;sh -n&#96; de los &#96;.sh&#96;; &#96;systemd-analyze verify&#96; de las unidades.`
+- **378** [lectura, probado]: `**Por lectura/no probado**: &#96;deploy.sh&#96; de px-motor y las unidades systemd no se ejecutaron (root);`
+- **379** [flujo, lectura]: `el flujo de login punta a punta contra el server (&#96;app.py&#96; se validó por sintaxis + lectura).`
+- **383** [Revisión, seguridad]: `## Revisión de seguridad — hallazgos 8/16/17/10/11 (2026-12-01)`
+- **385** [integridad, único]: `Tercera y cuarta tanda: criterio único de IP de egreso e integridad del store.`
+- **387** [fuente]: `- **Corrección (#8, #17, #16)** &#96;ip_global_v4.py&#96; (nuevo) es la **fuente única** del criterio`
+- **388** [público]: `"IPv4 unicast global público" (&#96;is_global&#96; − exclusiones). Antes divergían tres criterios: el`
+- **389** [con, de, los, que; context]: `set &#96;GLOBAL_V4&#96; hardcodeado de los firewall nft (colapso de /8 con **huecos** que dejaba pasar`
+- **390** [parte]: `&#96;169.254/16&#96; link-local/metadata y &#96;172.16/12&#96; RFC1918, y **sobrebloqueo** de parte de`
+- **392** [a, ahora, y; context]: `Alibaba/Tailscale). Ahora &#96;hcma_proxy._ip_permitida&#96; y &#96;llm_gateway._is_public_ip&#96; delegan a`
+- **393** [dos]: `&#96;ip_global_v4&#96;, y los dos firewall nft **generan** el set en &#96;apply&#96; (no hardcodean). El http`
+- **394** [validar]: `"local" del gateway ya no retorna True sin validar IP (exige loopback/RFC1918, no metadata):`
+- **396** [autorizacion]: `- **Corrección (#10)** &#96;consumir_autorizacion_atomica&#96; **ya no muta** &#96;facts.value&#96; (&#96;usada&#96;). La`
+- **397** [falso]: `mutación divergía del evento write y &#96;verify()&#96; daba falso &#96;fact_payload_divergente&#96; tras cada`
+- **398** [consumo]: `consumo legítimo. "Consumido" se deriva del nonce; el predicado de sesión se conserva como SELECT`
+- **399** [transacción]: `en la misma transacción.`
+- **400** [cadena]: `- **Corrección (#11)** &#96;verify()&#96; **reconcilia &#96;nonces_consumidos&#96; contra la cadena append-only**:`
+- **401** [borrar]: `borrar un nonce de la tabla revertible (replay) se detecta como &#96;nonce_sin_registro&#96;.`
+- **403** [ejecución, Verificado]: `**Verificado por ejecución**: &#96;test_ip_global_v4.py&#96; (predicado==generador en 100k muestras, huecos`
+- **405** [borrado, consumo]: `&#96;test_verify_integrity.py&#96; (consumo legítimo no diverge + nonce borrado detectado),`
+- **408** [lectura, probado, requiere]: `**Por lectura (no probado)**: el &#96;apply&#96; real de nft (requiere root/nft); el deploy de`
+- **409** [dos]: `&#96;ip_global_v4.py&#96; en los dos libs.`
+- **413** [Revisión, seguridad]: `## Revisión de seguridad — hallazgos 19/20/21 (2026-12-01)`
+- **415** [revisión]: `Segunda tanda: independencia del quórum y contención (orden sugerido por la revisión).`
+- **417** [alta, quedan]: `- **Corrección (#19, alta)** &#96;dashboard/auth.py&#96; — las privadas Ed25519 de los validadores quedan`
+- **419** [a, en, estaba, y; context]: `0600) y &#96;_db()&#96; fuerza &#96;auth.db&#96; a **0600** (estaba 0644 world-readable). &#96;sign_voto&#96; descifra en`
+- **420** [claves, migración]: `el momento; &#96;_decrypt_priv&#96; acepta claves legacy en claro (migración perezosa).`
+- **421** [firma, hecho]: `**NO hecho (declarado)**: la firma sigue en el proceso del dashboard, así que el quórum **no** es`
+- **422** [firmar, firmas]: `de firmas humanas independientes fuera del runtime. Eso exige firmar en TTY/otro UID (como`
+- **423** [firma, mayor]: `&#96;human_signature_cli&#96;), un refactor mayor. Docstrings corregidos para no reclamar «multi-firma`
+- **426** [política]: `si el detector muere o su política vence, systemd detiene la VM (fail-closed, no correr sin`
+- **427** [crear]: `detector). &#96;BindsTo&#96; sin &#96;After&#96; para no crear ciclo de orden con el &#96;After=hcma-firecracker&#96; de`
+- **428** [Verificado]: `px-motor. **Verificado con &#96;systemd-analyze verify&#96;** (sin «Found ordering cycle»). El aviso 30`
+- **429** [días, queda]: `días antes del vencimiento de &#96;not_after&#96; queda como follow-up (no es fail-closed).`
+- **431** [identidad]: `ahora da identidad **de canal** (&#96;agent_id="vsock"&#96; fijada por el monitor, no por el guest) y`
+- **432** [identidad]: `bloquea por canal en el &#96;accept&#96; si hay un incidente abierto para esa identidad, aunque el guest`
+- **433** [identidad]: `no envíe saludo. &#96;_saludar&#96; ya no deja que el guest reescriba la identidad de canal.`
+- **435** [ejecución, firma, privada, Verificado]: `**Verificado por ejecución**: &#96;test_auth_ed25519_encrypted.py&#96; (privada cifrada, round-trip firma,`
+- **436** [incluye]: `auth.db 0600), &#96;test_auth_ed25519.py&#96; (A5), &#96;test_monitor_multiplex.py&#96; (0 FAIL, incluye el test`
+- **437** [de, las, sin, sobre; context]: `vsock). &#96;systemd-analyze verify&#96; sobre las tres unidades (sin ciclo de orden).`
+- **439** [despliegue, lectura, probado, requiere]: `**Por lectura (no probado)**: el despliegue real de las unidades systemd (requiere root); el`
+- **440** [firma, flujo, gobernado]: `flujo de voto gobernado punta a punta contra el monitor (emisión→firma→quórum).`
+- **444** [Revisión, seguridad]: `## Revisión de seguridad — hallazgos 1/2/3/6 (2026-12-01)`
+- **446** [revisión, seguridad]: `Primera tanda de la revisión de seguridad de 24 hallazgos (Claude, 1-dic-2026). Se aplicaron los`
+- **447** [revisión]: `hallazgos **1, 2, 3 y 6**, en el orden sugerido por la propia revisión. Cada uno con test de`
+- **450** [alta, extraer]: `- **Corrección (#1, alta)** &#96;monitor_multiplex.py&#96; — &#96;_extraer_frame&#96; exige &#96;isinstance(obj, dict)&#96;;`
+- **451** [a, antes, el, en, pero, un, y; context]: `antes un JSON válido pero NO objeto (p.ej. &#96;[]&#96;) llegaba a &#96;op.get()&#96; en &#96;run()&#96; y tumbaba el`
+- **452** [agente]: `monitor entero (con &#96;Restart=no&#96; y la microVM atada con &#96;BindsTo&#96;, un agente dejaba caído todo).`
+- **453** [ahora, el, solo; context]: `&#96;run()&#96; ahora cierra **solo el peer** ante cualquier excepción.`
+- **454** [agentes, alta]: `- **Corrección (#2, alta)** contadores separados &#96;n_agentes&#96;/&#96;n_gob&#96; y tope &#96;max_gob=8&#96;: los agentes`
+- **455** [gobernanza, humano]: `ya no pueden saturar el socket de gobernanza (el canal por el que el humano rehabilita incident_lifecycle`
+- **457** [es, por, una; context]: `- **Corrección (#3, media)** &#96;session_id&#96; incorpora una instancia &#96;uuid4&#96; por proceso: &#96;boot_id&#96; es`
+- **458** [así]: `por arranque del SO, así que un &#96;systemctl restart&#96; sin reboot repetía el id (viola P0 «no`
+- **461** [expiración, firma]: `expiración **acuñada por el CLI**, no la recalcula con el reloj local. Antes una firma legítima`
+- **462** [firmar, flujo, humano, registrar]: `registrada 1–2 s después ya no verificaba (el flujo humano real firmar→registrar no funcionaba).`
+- **464** [ejecución, incluye, Verificado]: `**Verificado por ejecución**: &#96;test_monitor_multiplex.py&#96; **0 FAIL** (28 checks, incluye los 3`
+- **465** [expiración, incluye, nuevos]: `nuevos) y &#96;test_action_governance.py&#96; **27 PASS / 0 FAIL** (incluye &#96;[7]&#96; expiración absoluta`
+- **468** [producción]: `**Arnés, no producción** (el rojo &#96;1b&#96;/&#96;4a&#96; era preexistente y de arnés): &#96;test_action_governance.py&#96;`
+- **469** [EPOCA, época]: `ahora aísla el binding de época (&#96;HCMA_EPOCA_FILE&#96; inexistente) — sin eso la época real de`
+- **470** [producción, época]: `producción (&#96;/var/lib/hcma-monitor/epoch=0&#96;) rechazaba toda auth sin época y &#96;1b&#96; fallaba pareciendo`
+- **471** [fallo, firma, sección]: `fallo de firma. La sección &#96;[4]&#96; hace *skip* si OpenFOAM no está en &#96;.deps&#96; (deps ausentes, ya`
+- **472** [uso]: `conocido; el gate de un-solo-uso se cubre en &#96;[2]&#96;/&#96;[2-e]&#96; sin binarios externos).`
+- **474** [autorización, flujo, lectura, probado]: `**Por lectura (no probado)**: no se ejecutó un viaje punta a punta del flujo de autorización contra`
+- **475** [consumo, verificación]: `el monitor real (emisión → verificación → consumo); el hallazgo 6 se probó a nivel de primitiva.`
+- **476** [producción, revisión]: `Sigue abierta la «emisión de autorizaciones en producción» que la revisión marca como punto sin`
+- **488** [bloqueado]: `- **Feature — Overview → LLM egress:** GET/POST, status, p50/p95 (including chat), bytes, errors by stage (&#96;bloqueado|proxy_down|dns|connect|tls|timeout|http_4xx|http_5xx|…&#96;), DNS/connect/TLS/TTFB timings, per-minute series, destination/mod…`
+- **514** [agente, clave, leer, propuesta]: `- **Root-cause fix:** &#96;agent_vsock.py&#96; wrote &#96;agente.demo&#96; every five seconds (connect→estado→propuesta_write→close), producing 75k &#96;facts_log&#96; rows and a 396 MB WAL. It now keeps a persistent connection, performs one read-only &#96;leer_clave&#96;…`
+- **521** [conector]: `- **Fix:** &#96;conector_ngspice&#96; validated the netlist against an allowlist but ignored it, returning &#96;fc_simulada_Hz&#96; from a fixed RC circuit (approximately 159 Hz, unrelated to the agent's netlist).`
+- **522** [conector]: `- **Fix:** &#96;simulator.parsear_netlist()&#96; runs &#96;ngspice -b&#96; in a sandbox and reports whether it parses. &#96;conector_ngspice&#96; returns honest observables (&#96;netlist_validada/ejecutada/parse_ngspice&#96;) without inventing a physical metric. Verified:…`
+- **539** [servicio]: `- **Feature:** &#96;hcma-ctl journal &lt;servicio&gt;&#96; runs journalctl as root via sudo NOPASSWD with an allowlist including read-only &#96;hcma-dashboard&#96;. &#96;service_status()&#96; falls back to this helper when direct reading is unavailable and exposes &#96;jour…`
+- **540** [accion, FALLÓ, servicio]: `- **Feature:** &#96;accion_servicio()&#96; logs the result (&#96;ok&#96;/&#96;FALLÓ&#96;) to stderr in the dashboard journal. The panel refreshes after both success and failure.`
+- **550** [accion, servicio, servicios]: `- **Feature:** &#96;scripts/hcma_services.py&#96; exposes read-only state of six HCMA services (&#96;systemctl show&#96;) and control (&#96;accion_servicio&#96;), via &#96;GET /api/servicios&#96; and admin &#96;POST /api/servicio/accion&#96;.`
+- **553** [accion, servicio]: `- **Verified:** &#96;service_status()&#96; works; &#96;accion_servicio&#96; fails closed without the installed helper.`
+- **559** [servicios]: `- **Measured:** warm &#96;/api/servicios&#96; dropped from ~66 ms to ~0.5 ms. Migration to Go was unnecessary: the bottleneck was I/O, not computation.`
+- **569** [epoca]: `- **Bug 2 fix:** &#96;human_signature_cli._sign_core&#96; duplicated the payload without &#96;epoca&#96;. It now delegates to &#96;action_governance.sign_action(..., epoch=...)&#96; as the single source of truth and reads the epoch fail-closed.`
+- **570** [epoca]: `- **Verified end to end:** an epoch signature verifies with &#96;epoca=0&#96; and rejects &#96;epoca=1/None&#96;; &#96;test_signer_oracle&#96; passed 6/6. Fable 5.2 ruling: &#96;review-notes/fable_pin_epoch.md&#96;.`
+
+### `architecture/dashboard/llm_gateway.py` — 287 matching lines
+
+- **18** [prototipo]: `Stdlib only + cryptography (via llm_config). Does not import prototipo (to avoid dragging in`
+- **110** [fuente]: `source = (fact or {}).get("fuente") or ""`
+- **187** [público]: `"""True si &#96;host&#96; es un literal IPv4 público global; None si no es literal IP; False si no es`
+- **188** [público, Usa, único]: `público. Usa el criterio único (is_global - exclusiones), igual que el proxy y los firewall."""`
+- **200** [incluye, privada]: `# rangos "local provider" (LLM local en loopback o LAN privada RFC1918). NO incluye link-local`
+- **201** [debe]: `# (169.254/16 = metadata cloud) ni CGNAT: un host .internal/.local debe resolver AQUÍ, no a metadata.`
+- **216** [devuelve]: `"""Resuelve &#96;host&#96; y devuelve las IPs SOLO si TODAS son loopback/privadas (local provider)."""`
+- **241** [falló, pública]: `"""La resolución DNS falló (distinto de 'resolvió a una IP no pública')."""`
+- **245** [devuelve]: `"""Resuelve &#96;host&#96; y devuelve la lista de IPs (str) SOLO si TODAS son públicas; si alguna es`
+- **246** [devuelve, falla, privada]: `privada/loopback/link-local/etc. devuelve [] (fail-closed). Si el DNS falla lanza _DnsFail."""`
+- **287** [debe, privada, pública]: `# local provider: la IP debe ser loopback/privada (RFC1918), no pública/metadata.`
+- **288** [validar]: `# Antes retornaba True sin validar IP -&gt; http://metadata.google.internal/ pasaba (hallazgo 16).`
+- **305** [validación]: `# modo proxy: la resolución DNS y la validación de IP las hace hcma-llm-egress (el`
+- **306** [chequeo]: `# dashboard no resuelve ni conecta); acá solo el chequeo estático.`
+- **323** [de, del, el, en, hay, lo, una; context]: `"""Registra la duración de una etapa en el contexto del request en curso (si lo hay)."""`
+- **330** [a, que, se, y; context]: `"""HTTPS que valida la resolución DNS y se conecta a LA IP validada (anti DNS rebinding).`
+- **332** [abrir, conexión, ventana, Verificar]: `Verificar el host antes de abrir la conexión deja una ventana TOCTOU: un DNS malicioso puede`
+- **333** [chequeo, conexión, privada, pública]: `responder una IP pública al chequeo y una privada (169.254.169.254, 127.0.0.1…) a la conexión.`
+- **334** [vez]: `Acá se resuelve UNA vez, se exige que todas las IPs sean públicas, y se conecta a esa IP; el`
+- **335** [verificación]: `SNI y la verificación del certificado siguen usando el hostname original."""`
+- **339** [configurado, salida]: `# salida vía proxy configurado por entorno (infra de confianza): no hay DNS propio.`
+- **445** [o, por, se; context]: `"""'proxy' (default, fail-closed) o 'direct'. Se fija por entorno root-owned`
+- **446** [desde, el, nunca; context]: `(/etc/hcma/dash.env), NUNCA desde el panel. Cualquier valor desconocido =&gt; 'proxy'."""`
+- **452** [bloqueado, Fallo]: `"""Fallo de transporte ya clasificado por etapa (dns|connect|tls|timeout|bloqueado|proxy_down|io…)."""`
+- **462** [bloqueado]: `return {"bloqueado": 400, "proxy_down": 503}.get(stage, 502)`
+- **466** [al, de, en, nunca, para, que, y; context]: `"""Separa la credencial de headers y URL (?key=) para que viaje APARTE al proxy y nunca en la`
+- **467** [Devuelve]: `URL. Devuelve (path_sin_query, query_restante, headers_sin_credencial, key)."""`
+- **479** [resto]: `resto = []`
+- **484** [resto]: `resto.append((k, v))`
+- **485** [resto]: `return p.path, urllib.parse.urlencode(resto), h, key`
+- **497** [bloqueado]: `return "bloqueado"`
+- **505** [Devuelve, ÚNICO]: `"""ÚNICO punto de egreso HTTP del gateway. Devuelve (status, body_bytes, trace_id).`
+- **507** [fallos]: `Lanza _NetFail ante fallos de transporte. Los HTTP &gt;= 400 se DEVUELVEN (los interpreta el`
+- **508** [llamada]: `llamador). Cada llamada genera un evento de métricas (egress_metrics) con trace_id, vía`
+- **509** [ahí]: `(proxy|direct|local), método, host/path (sin query: ahí puede ir la key), status, tiempos por`
+- **513** [Siempre]: `local  : LLM en loopback (http). Siempre directo.`
+- **531** [bloqueado]: `raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)`
+- **533** [bloqueado]: `raise _NetFail("bloqueado", "port %s is not allowed by governed egress" % p.port, trace)`
+- **536** [bloqueado]: `raise _NetFail("bloqueado", "query is not supported by governed egress", trace)`
+- **551** [bloqueado]: `raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)`
+- **612** [gobernado, Mensajes]: `"""GET /models con el mismo egreso gobernado. Mensajes de error con la forma histórica."""`
+- **763** [era, mi, quien, y; context]: `window=1 on purpose: joining previous turns contaminates recall (e.g. 'y quien era mi guiya?'`
+- **764** [es, mi, quien; context]: `preceded by 'quien es mi vecino?' -&gt; 'vecino' residue -&gt; HIT_CONTEXTUAL instead of RECALL_PURO -&gt;`
+- **809** [documento]: `name = a.get("filename") or "documento"`
+- **823** [motivo]: `'''Guard: (bool, motivo) if the LLM output is degenerate (echo/timestamps/poem).'''`
+- **841** [sesión]: `"""Endpoint /v1 (solo gateway key, SIN sesión de usuario): el &#96;usuario&#96; del body es`
+- **842** [cliente, lectura]: `controlable por el cliente y abriría la lectura de privados ajenos vía recall con alcance.`
+- **843** [construye]: `El dashboard autenticado (&#96;_chat&#96;) no pasa por acá: construye su propio req con el usuario`
+- **844** [Devuelve, público]: `de la sesión. Devuelve el body SIN usuario (solo lo público)."""`
+- **888** [texto]: `resp = _synthetic_response(model, cnt["texto"])`
+- **889** [origen]: `resp["origen"] = "determinista"`
+- **891** [palabra]: `resp["conteo"] = {"letra": cnt["letra"], "palabra": cnt["palabra"], "n": cnt["n"]}`
+- **892** [procedencia]: `resp["procedencia"] = "determinista"`
+- **899** [a, es, mi; context]: `# Anaphora: if the last message is a follow-up WITHOUT a hit (e.g. "mi guiya es mi perra"`
+- **900** [qué]: `# followed by "¿y de qué color es?"), retry with the previous turn (focus entity), CAPPED to`
+- **914** [origen]: `resp["origen"] = "hipocampo"`
+- **915** [llamado]: `resp["llm_llamado"] = False`
+- **918** [procedencia]: `resp["procedencia"] = "recall_puro"`
+- **926** [VACÍO]: `# (dictamen Fable #9) un bloque de entidad VACÍO no pisa un hit propio (HIT_CLAIMED /`
+- **927** [del, el, nada, por, se, sin, y; context]: `# contexto relevante): sin facts, el alias no aporta nada y se sigue por la vía del recall.`
+- **933** [origen]: `resp["origen"] = "hipocampo"`
+- **935** [llamado]: `resp["llm_llamado"] = False`
+- **938** [procedencia]: `resp["procedencia"] = "recall_held"`
+- **951** [origen]: `resp["origen"] = "hipocampo"`
+- **952** [llamado]: `resp["llm_llamado"] = False`
+- **955** [procedencia]: `resp["procedencia"] = "recall_claimed"`
+- **975** [origen]: `resp["origen"] = "hipocampo"`
+- **977** [llamado]: `resp["llm_llamado"] = False`
+- **980** [procedencia]: `resp["procedencia"] = "recall_held"`
+- **997** [origen]: `resp["origen"] = "cortex"`
+- **998** [procedencia]: `resp["procedencia"] = "cortex_ref"`
+- **999** [llamado]: `resp["llm_llamado"] = False`
+- **1013** [calculo]: `if _parece_calculo(q):`
+- **1016** [texto]: `resp = _synthetic_response(model, calc["texto"])`
+- **1017** [origen]: `resp["origen"] = "calculator"`
+- **1021** [procedencia]: `resp["procedencia"] = "calculator"`
+- **1035** [texto]: `resp = _synthetic_response(model, ex["texto"])`
+- **1036** [origen]: `resp["origen"] = "skill"`
+- **1037** [ejecutado]: `resp["hcma_skill"] = {"id": sk_id, "nivel": "explicito", "ejecutado": True}`
+- **1039** [llamado]: `resp["llm_llamado"] = False`
+- **1040** [procedencia]: `resp["procedencia"] = "skill"`
+- **1043** [falta, faltan]: `faltan = [f.get("name") for f in (ex.get("falta") or [])]`
+- **1045** [faltan, razon]: `sk_id, ", ".join(faltan) if faltan else (ex.get("razon") or "error"))`
+- **1047** [origen]: `resp["origen"] = "skill"`
+- **1048** [ejecutado, falta, faltan]: `resp["hcma_skill"] = {"id": sk_id, "nivel": "explicito", "ejecutado": False, "falta": faltan}`
+- **1049** [llamado]: `resp["llm_llamado"] = False`
+- **1050** [procedencia]: `resp["procedencia"] = "skill"`
+- **1056** [crear]: `elif use_memory and body.get("crear_skill"):`
+- **1057** [crear]: `r = _write_monitor({"tipo": "crear_skill", "contexto": q})`
+- **1060** [modelo]: `model, "Skill candidate created (autor=modelo, unverified): %s (v%s). "`
+- **1063** [origen]: `resp["origen"] = "skill"`
+- **1064** [crear]: `resp["hcma_skill"] = {"decision": "crear", "skill_id": r.get("skill_id"),`
+- **1065** [modelo]: `"version": r.get("version"), "autor": "modelo", "es_canonico": False}`
+- **1066** [llamado]: `resp["llm_llamado"] = False`
+- **1067** [procedencia]: `resp["procedencia"] = "skill_creada"`
+- **1070** [detalle]: `model, "Could not create the candidate: %s" % (r.get("detalle") or r.get("error")))`
+- **1071** [llamado]: `resp["llm_llamado"] = False`
+- **1072** [procedencia]: `resp["procedencia"] = "skill_creada_error"`
+- **1078** [usar]: `if sk and sk[0] == "usar":`
+- **1084** [texto]: `resp = _synthetic_response(model, ex["texto"])`
+- **1085** [origen]: `resp["origen"] = "skill"`
+- **1086** [ejecutado]: `resp["hcma_skill"] = {"id": sk[1], "nivel": sk[2], "ejecutado": True}`
+- **1088** [llamado]: `resp["llm_llamado"] = False`
+- **1089** [procedencia]: `resp["procedencia"] = "skill"`
+- **1093** [falta, faltan]: `faltan = [f.get("name") for f in (ex.get("falta") or [])]`
+- **1095** [faltan, razon]: `sk[1], ", ".join(faltan) if faltan else (ex.get("razon") or "error"))`
+- **1097** [origen]: `resp["origen"] = "skill"`
+- **1098** [ejecutado, falta, faltan]: `resp["hcma_skill"] = {"id": sk[1], "nivel": sk[2], "ejecutado": False, "falta": faltan}`
+- **1099** [llamado]: `resp["llm_llamado"] = False`
+- **1100** [procedencia]: `resp["procedencia"] = "skill"`
+- **1110** [crear]: `elif sk and sk[0] == "crear":`
+- **1111** [crear, razon]: `hcma_skill = {"decision": "crear", "contexto": sk[1], "razon": sk[2]}`
+- **1116** [creación]: `# La creación de skill es decisión HUMANA (HITL, dictamen Fable 5.2): el router solo se`
+- **1117** [botón, crear, juez]: `# abstiene; el frontend ofrece el botón "crear skill". Se quitó el juez LLM automático:`
+- **1118** [respuesta]: `# (a) secuestraba la respuesta (el usuario no recibía su pedido), (b) generaba loop de`
+- **1119** [consulta, creación]: `# creación (la candidata no es canónica -&gt; la misma consulta volvía a abstenerse y a`
+- **1120** [crear, falso, validar]: `# crear v1/v2/v3) y (c) "reuse" afirmaba falso sin validar id_reuse.`
+- **1121** [razon]: `hcma_skill = {"decision": "abstener", "razon": sk[1]}`
+- **1133** [origen, respuesta]: `resp["origen"] = "respuesta_cacheada"`
+- **1134** [procedencia]: `resp["procedencia"] = "llm_unverified_cached"`
+- **1135** [llamado]: `resp["llm_llamado"] = False`
+- **1138** [modelo]: `"modelo": cached.get("modelo"), "ts": cached.get("ts"),`
+- **1150** [verificacion]: `resp, veredicto, intentos = _llm_con_verificacion(base, key, provider, body, model, q)`
+- **1152** [autoridad, verificar]: `# Agotado sin verificar: NO entregar la candidata alucinada (paper 1: el script es la autoridad).`
+- **1153** [fallo]: `if veredicto == "fallo":`
+- **1156** [origen, verificacion]: `resp["origen"] = "verificacion"`
+- **1157** [fallo, procedencia, verificacion]: `resp["procedencia"] = "verificacion_fallo"`
+- **1158** [llamado]: `resp["llm_llamado"] = True`
+- **1159** [verificacion]: `resp["hcma_verificacion"] = {"estado": "agotado", "intentos": intentos}`
+- **1201** [contenido, código, RESPUESTA]: `# Contaminación de código/contenido: SOC estructural sobre la RESPUESTA del LLM`
+- **1202** [ejecución]: `# (inyección de prompt, exfiltración/ejecución, secretos, ofuscación). Se registra`
+- **1203** [modelo]: `# con modelo + timestamp para el panel de evasión/contaminación.`
+- **1206** [fuente]: `_flags = _SOC.escanear({"value": _content, "key": "", "fuente": "llm",`
+- **1223** [procedencia, verificado]: `resp["procedencia"] = "llm_verificado_mec"`
+- **1224** [verificado]: `resp["hcma_verificado"] = True`
+- **1225** [verificacion]: `resp["hcma_verificacion"] = {"estado": "ok", "intentos": intentos}`
+- **1227** [procedencia]: `resp["procedencia"] = "llm_unverified"`
+- **1243** [escribir, respuesta]: `# (write outside the gateway, via monitor op &#96;escribir_respuesta&#96;).`
+- **1253** [palabra]: `"""Heurística barata: ¿el pedido pide CONTAR letras/caracteres de una palabra? (determinista,`
+- **1254** [vez]: `sin LLM: el LLM alucina el conteo de letras, p.ej. 'strawberry' → 2 en vez de 3).`
+- **1256** [falla]: `Solo filtramos el verbo de conteo: el resolver falla cerrado con 'no_extraible', así que no`
+- **1257** [al, en, hay, los, y; context]: `exijas 'letra'/'letter' acá ('¿cuántas r hay en strawberry?' no los trae y caía al LLM)."""`
+- **1266** [también]: `'¿Cuántas letras 'r' hay en 'strawberry'?' → n=3. Soporta también 'how many r's in strawberry'.`
+- **1267** [Devuelve, palabra, razon, texto]: `Devuelve {ok, n, letra, palabra, texto} o {ok:False, razon} (fail-closed: si no extrae, cae a advisory)."""`
+- **1271** [palabra]: `palabra = None`
+- **1272** [palabra]: `# forma con comillas: la letra (1 char) y la palabra (&gt;=2 chars)`
+- **1279** [palabra]: `elif palabra is None and len(t) &gt;= 2 and t.isalpha():`
+- **1280** [palabra]: `palabra = t`
+- **1281** [en, hay, sin; context]: `# forma sin comillas: "how many r's in strawberry" / "cuántas r hay en strawberry"`
+- **1282** [palabra]: `if letra is None or palabra is None:`
+- **1285** [a, en, hay; context]: `r"(?:are\s+(?:there\s+)?|hay\s+|en\s+|in\s+|letters?\s+in\s+|letras?\s+(?:hay\s+)?en\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",`
+- **1289** [palabra]: `palabra = palabra or m.group(2)`
+- **1291** [palabra]: `if letra is None or palabra is None:`
+- **1294** [a, tiene, tienen; context]: `r"(?:tiene\s+|tienen\s+|has\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",`
+- **1298** [palabra]: `palabra = palabra or m2.group(2)`
+- **1299** [palabra]: `if letra is None or palabra is None:`
+- **1300** [razon]: `return {"ok": False, "razon": "no_extraible"}`
+- **1301** [palabra]: `n = palabra.lower().count(letra)`
+- **1304** [palabra, texto]: `texto = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."`
+- **1306** [palabra, texto]: `texto = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."`
+- **1307** [palabra, texto]: `return {"ok": True, "n": n, "letra": letra, "palabra": palabra, "texto": texto}`
+- **1310** [Verificación]: `# ── Verificación híbrida (paper 1: "SLM propone + script determinista valida") ──────────────`
+- **1311** [respuesta]: `# Tras el forward del LLM, verificadores NO-LLM chequean la respuesta contra una ground truth`
+- **1312** [cálculo, herramienta, verificado]: `# determinista (conteo, cálculo, skill, memoria, herramienta, web). 'ok' =&gt; llm_verificado_mec;`
+- **1313** [esperado, fallo]: `# 'fallo' =&gt; reintento con feedback (SIN el valor esperado); agotado =&gt; NO se entrega la candidata.`
+- **1318** [registrar, verificador]: `def _registrar_verificador(fn):`
+- **1323** [verificador]: `def _verificador_conteo(q, content):`
+- **1326** [falso, seguridad]: `Es una red de seguridad para el caso en que la heurística pre-LLM no cortocircuitó (falso`
+- **1327** [cuenta, extraer]: `negativo), pero el resolver SÍ puede extraer y computar la cuenta correcta."""`
+- **1334** [numeros]: `numeros = [int(x) for x in re.findall(r"\b\d+\b", content or "")]`
+- **1335** [numeros]: `if not numeros:`
+- **1336** [número]: `return None  # no menciona número: no hay contradicción verificable`
+- **1337** [numeros]: `if any(x != cnt["n"] for x in numeros):`
+- **1338** [fallo]: `return "fallo"`
+- **1342** [registrar, verificador]: `_registrar_verificador(_verificador_conteo)`
+- **1345** [respuesta, verificar]: `def _verificar_respuesta(q, content):`
+- **1346** [Devuelve, fallo]: `"""Corre TODOS los verificadores no-LLM. Devuelve 'ok' | 'fallo' | None."""`
+- **1347** [resultado]: `resultado = None`
+- **1353** [fallo]: `if r == "fallo":`
+- **1354** [fallo]: `return "fallo"`
+- **1356** [resultado]: `resultado = "ok"`
+- **1357** [resultado]: `return resultado`
+- **1361** [verificación]: `"""Forward del LLM (sin verificación)."""`
+- **1369** [verificacion]: `def _llm_con_verificacion(base, key, provider, body, model, q, n_max=2):`
+- **1370** [Devuelve, verificación]: `"""Forward + verificación con reintentos. Devuelve (resp, veredicto, intentos).`
+- **1372** [fallo, verificado, verificador, verificar]: `veredicto: 'ok' (verificado mec), 'fallo' (agotado sin verificar), None (sin verificador aplicable)."""`
+- **1381** [respuesta, verificar]: `veredicto = _verificar_respuesta(q, content)`
+- **1382** [fallo]: `if veredicto != "fallo":`
+- **1385** [fallo]: `return resp, "fallo", intentos`
+- **1386** [esperado, falla]: `# feedback pasa/falla SIN el valor esperado (no se filtra el "3")`
+- **1391** [calcula, calcular, CALCULO]: `_PISTAS_CALCULO = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",`
+- **1392** [tiempo]: `"velocidad", "choque", "encuentro", "pesa", "peso", "masa", "tiempo", "fuerza",`
+- **1396** [más]: `_ARIT_VERBOS = ("mas", "más", "menos", "suma", "sumar", "sumado", "sumale",`
+- **1401** [Números, palabras]: `# Números escritos con palabras (ES/EN): el descomponedor LLM los entiende ("veintiuno" = 21), pero`
+- **1402** [idiomas]: `# la heurística exigía un dígito literal. Cubre los comunes; otros idiomas los resuelve el LLM.`
+- **1403** [PALABRAS]: `_NUM_PALABRAS = {`
+- **1405** [dos]: `"cero": 0, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,`
+- **1428** [dos, palabra, texto]: `"""¿El texto lleva un número (dígito literal o palabra numérica ES/EN)? Cubre 'veintiuno', 'dos'…"""`
+- **1432** [PALABRAS]: `return any(t in _NUM_PALABRAS for t in toks)`
+- **1435** [texto]: `def _numero(texto):`
+- **1436** [palabra]: `"""Parsea un número: dígito ('25', '3.5') o palabra numérica ES/EN ('cinco' -&gt; 5, 'veinticinco' -&gt; 25).`
+- **1438** [Devuelve, palabra]: `Devuelve float o None. Multi-palabra ('veinte y cinco') -&gt; None: lo resuelve el descomponedor."""`
+- **1439** [texto]: `s = (texto or "").strip().lower().replace(",", ".")`
+- **1446** [PALABRAS]: `return _NUM_PALABRAS.get(s)`
+- **1449** [calculo]: `def _parece_calculo(query):`
+- **1451** [calculo]: `message. A false positive only costs one decomposer call (it answers &#96;es_calculo=false&#96;); a false`
+- **1456** [CALCULO]: `if any(p in q for p in _PISTAS_CALCULO):`
+- **1458** [explícita]: `# aritmética explícita: operador aritmético (sin '-' suelto: es guion en 'T-800' / 'anti-replay')`
+- **1461** [número]: `# verbo aritmético + número ("menos 25", "mas 3", "sumado a veintiuno")`
+- **1467** [codigo]: `def _parece_codigo(text):`
+- **1468** [código]: `"""Señales DETERMINISTAS de código (dictamen Fable, benchmark adversarial): word boundaries +`
+- **1469** [llamada, uso]: `contexto de llamada, SIN regla de llaves (que bloquea LaTeX/set/JSON = el caso de uso principal`
+- **1470** [falso]: `de la calculadora). Fail-safe: el falso positivo (fórmula que no se autocalcula) es seguro; el`
+- **1471** [código, falso]: `falso negativo (script que llega al descomponedor) es el peligro. El código ofuscado sin`
+- **1472** [señal]: `ninguna señal se acepta como limitación (no se persigue con keywords)."""`
+- **1477** [palabra]: `# keywords con límite de palabra (evita 'excepto', 'CIF ', 'importante', 'Country:')`
+- **1482** [llamadas]: `# llamadas con '(' (acepta 'print (' y 'print(')`
+- **1485** [función]: `# lambda como función (lambda x: / lambda:), no 'lambda = 500 nm'`
+- **1520** [gobernanza]: `sock = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")`
+- **1535** [cálculo]: `"Sos un descomponedor de problemas de cálculo a JSON. Devolvé EXCLUSIVAMENTE un JSON "`
+- **1536** [con, esta, sin; context]: `"(sin markdown) con esta forma:\n"`
+- **1537** [calculo]: `'{"es_calculo": true|false, "inputs": {"nombre": valor_numérico, ...}, '`
+- **1540** [a, el, todo, y; context]: `"1. Convertí TODO a unidades SI (km/h→m/s, km→m, g→kg, cm→m, minutos→s) y poné el valor "`
+- **1542** [nombres, números, usa]: `"2. &#96;expr&#96; usa SOLO: números, + - * / **, paréntesis, y nombres de &#96;inputs&#96; o de fórmulas "`
+- **1543** [dentro, funciones]: `"anteriores. NADA de funciones (sin sqrt/pow/sin), sin comas, sin unidades dentro de la expr.\n"`
+- **1544** [cada, las, lo, para, que, solo, una, ya; context]: `"3. Ordená las fórmulas para que cada una use solo lo ya definido.\n"`
+- **1545** [calculo, consulta, cálculo]: `"4. Si la consulta NO es un problema de cálculo, devolvé exactamente {\"es_calculo\": false}.\n"`
+- **1547** [cadena, resultado, unidad, vacía]: `"6. Si el resultado es adimensional (sin unidad), &#96;unit&#96; es la cadena vacía \"\" (nunca un número como 1, ni 'adimensional' ni '-')."`
+- **1552** [calculo]: `"""LLM decomposes the query into a spec {es_calculo, inputs, formulas}. Returns dict or None.`
+- **1586** [CALCULO, resultado]: `_ULTIMO_CALCULO = {}   # usuario -&gt; {"value": float, "name": str} (último resultado determinista)`
+- **1589** [más]: `"mas": "+", "más": "+", "menos": "-", "por": "*", "entre": "/",`
+- **1596** [calculo]: `def _continuacion_calculo(query):`
+- **1597** [consulta, cálculo]: `"""Detecta una consulta que CONTINÚA el cálculo anterior ('menos 25?', '+ 3', 'sumale cinco').`
+- **1599** [Devuelve, palabra]: `Devuelve (simbolo_operador, numero) o None. Acepta número en dígito o palabra ES/EN; exige un`
+- **1600** [inicio]: `operador al inicio y UN solo número, así '20 mas 7' o 'menos mal' NO se tratan como continuación."""`
+- **1613** [resultado]: `r"\b(eso mismo|ese resultado|ese valor|ese numero|ese número|el resultado|"`
+- **1614** [número]: `r"el valor|el numero|el número|lo anterior|el anterior|el de antes|eso)\b",`
+- **1619** [referencia, resultado]: `"""Sustituye la referencia al resultado previo ('eso', 'el resultado', ...) por su valor`
+- **1620** [cálculo]: `numérico, para que el descomponedor continúe el cálculo anterior.`
+- **1622** [dos]: `"y eso sumado a veintiuno menos dos?" -&gt; "y -2 sumado a veintiuno menos dos?"."""`
+- **1627** [razon, texto]: `"""DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.`
+- **1633** [resultados]: `Alcance (dictamen Fable #6): &#96;privado&#96; (default) antepone &#96;u:&lt;dueño&gt;:&#96; a inputs y resultados."""`
+- **1636** [codigo]: `if _parece_codigo(query):`
+- **1637** [codigo, razon]: `return {"ok": False, "razon": "parece_codigo"}`
+- **1638** [CALCULO]: `prev = _ULTIMO_CALCULO.get(usuario) if usuario else None`
+- **1639** [calculo]: `cont = _continuacion_calculo(query)`
+- **1643** [resultado]: `"formulas": [{"name": "resultado",`
+- **1646** [resultado]: `# "menos 25?" sin resultado previo es ambiguo: no se descompone como "-25".`
+- **1647** [calculo, razon]: `return {"ok": False, "razon": "no_es_calculo"}`
+- **1649** [referencia]: `# anáfora natural ("eso sumado a 21 menos 2"): sustituir la referencia por el valor previo`
+- **1650** [el, que, y; context]: `# y dejar que el descomponedor LLM arme la expresión completa.`
+- **1653** [calculo]: `if not isinstance(spec, dict) or not spec.get("es_calculo"):`
+- **1654** [calculo, razon]: `return {"ok": False, "razon": "no_es_calculo"}`
+- **1657** [razon]: `return {"ok": False, "razon": "sin_formulas"}`
+- **1661** [razon]: `return {"ok": False, "razon": f"calculation error: {e}"}`
+- **1663** [publico]: `if alcance not in ("privado", "publico"):`
+- **1670** [clave, privada]: `k = SM.clave_privada(usuario, k)`
+- **1676** [escribir, hecho]: `r = _write_monitor({"tipo": "escribir_hecho", "key": f"{pref}:in:{k}", "value": v, "unit": "",`
+- **1683** [calculo, escribir]: `r = _write_monitor({"tipo": "escribir_calculo", "key": f"{pref}:{res['name']}",`
+- **1688** [fuente]: `"unit": res["unit"], "fuente": "calculator",`
+- **1697** [CALCULO]: `_ULTIMO_CALCULO[usuario] = {"value": results[-1]["value"],`
+- **1699** [texto]: `return {"ok": True, "texto": "\n".join(lines), "hechos": facts,`
+- **1706** [hecho]: `spec = {inputs: {name: {key: &lt;hecho&gt;} | {valor: &lt;literal&gt;} | &lt;literal&gt;},`
+- **1710** [falta]: `invents inputs. If an input is missing, returns {ok:False, falta:[...]} to ask the user for it.`
+- **1713** [falta, faltan, razon, resultados, texto]: `Returns {ok, texto, resultados, tier, faltan} or {ok:False, falta|razon}."""`
+- **1716** [faltan]: `faltan = []`
+- **1722** [del, el, es, una; context]: `# PRIVACIDAD (dictamen Fable #7): el binding es una key literal del spec; no lleva`
+- **1723** [Leer]: `# usuario. Leer &#96;u:&lt;dueño&gt;:*&#96; acá expondría un privado ajeno vía memoria.current.`
+- **1724** [razon]: `return {"ok": False, "razon": f"input '{name}': private key not allowed in binding"}`
+- **1727** [faltan]: `faltan.append({"name": name, "key": k})`
+- **1738** [faltan]: `if faltan:`
+- **1739** [falta, faltan, razon]: `return {"ok": False, "falta": faltan, "razon": "verified inputs are missing"}`
+- **1742** [razon]: `return {"ok": False, "razon": "specification has no formulas"}`
+- **1746** [razon]: `return {"ok": False, "razon": f"calculation error: {e}"}`
+- **1753** [resultados, texto]: `return {"ok": True, "texto": "\n".join(lines), "resultados": results,`
+- **1828** [llama]: `# OpenAI-compatible (OpenRouter, Groq, OpenAI, DeepSeek, Kimi, Ollama, llama.cpp…)`
+- **1862** [modelos]: `"""For 'test connection': returns (n_modelos, error)."""`
+- **1916** [el, los, mismo, o, que, sobre, su; context]: `"Extraé los hechos que el USUARIO afirma (sobre sí mismo, su entorno o el mundo) "`
+- **1917** [claves]: `"como una lista JSON de objetos con claves: \"key\" (nombre corto en minúsculas, "`
+- **1918** [texto, usá]: `"usá ':' para categorías, ej. \"perro:color\"), \"value\" (texto simple) y "`
+- **1919** [vacío]: `"\"unit\" (opcional, vacío si no aplica). Reglas estrictas:\n"`
+- **1920** [el, por, solo; context]: `"1) Solo hechos declarados explícitamente por el usuario.\n"`
+- **1921** [dentro]: `"2) Ignorá preguntas puras, saludos, pedidos e instrucciones; PERO si dentro de una "`
+- **1922** [hecho]: `"pregunta el usuario AFIRMA un hecho (ej. \"¿por qué no sabés que mi guiya es mi perra?\" "`
+- **1923** [hecho]: `"→ hecho: guiya = apodo de mi perra), extraé ese hecho igual.\n"`
+- **1924** [qué]: `"3) Si el usuario NIEGA, duda o presupone algo (ej. \"¿por qué dijiste que mi guiya es mi "`
+- **1926** [texto]: `"4) Respondé EXCLUSIVAMENTE con el JSON, sin markdown ni texto extra.\n"`
+
+### `architecture/dashboard/app.py` — 258 matching lines
 
 - **65** [gobernanza]: `MONITOR_SOCK = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")`
+- **75** [además]: `# Métricas/trazas del egreso del gateway LLM: ring + JSONL persistido; los errores van además al`
+- **76** [con, en, su; context]: `# ledger común (aparecen en "Errores recientes" con su trace_id).`
 - **94** [archivo, datos, vacío]: `return "", "sin datos (archivo vacío)"`
 - **109** [instalado]: `return "", "pdftotext no está instalado (poppler-utils)"`
 - **111** [extracción, tiempo]: `return "", "pdftotext agotó el tiempo de extracción"`
@@ -2899,366 +3771,684 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **209** [texto]: `return {"tipo": "pdf", "texto": text, "error": err}`
 - **212** [texto]: `return {"tipo": "text", "texto": "", "error": "file is empty or cannot be read as text"}`
 - **213** [texto]: `return {"tipo": "text", "texto": text[:MAX_PDF_CHARS], "error": ""}`
-- **268** [con, el, una; context]: `"""TTL cache con single-flight: sirve el valor cacheado si no venció; si venció, UNA sola`
-- **269** [vez]: `corrida de &#96;fn&#96; por key (las demás esperan) en vez de N corridas concurrentes (dogpile).`
-- **271** [con, de, del, el, pero, por, un; context]: `El cómputo corre FUERA del lock global, pero detrás de un lock POR KEY: con agregados caros`
-- **272** [filas]: `(scan/re-hash de 75k filas) el vencimiento simultáneo de los endpoints paralelos del poll`
-- **273** [vez]: `disparaba N scans del mismo key a la vez. Ahora el segundo hilo que llega bloquea en el lock`
-- **274** [devuelve]: `por key y, al entrar, re-chequea el cache (double-checked locking) y devuelve el valor fresco."""`
-- **331** [humano]: `priv_path = "/var/lib/hcma-signer/humano_ed25519.key"`
-- **334** [frontera, privada]: `comps["frontera_uid"] = {"lee_privada": True}   # bad`
-- **336** [frontera, privada]: `comps["frontera_uid"] = {"lee_privada": False}  # good (boundary active)`
-- **338** [frontera, privada]: `comps["frontera_uid"] = {"lee_privada": None, "error": str(e)}`
-- **341** [publica]: `pin_path = "/etc/hcma/publica.pin"`
-- **377** [Resumen]: `"""Métricas del egreso del gateway LLM + estado del daemon y del modo (para el Resumen)."""`
-- **385** [alerta]: `snap["alerta"] = ("direct" if mode == "direct"`
-- **395** [del, por, y; context]: `"""Recursos del host: memoria, swap, loadavg, CPU, disco y RSS por proceso HCMA.`
-- **397** [de, del, el, en, o, sin; context]: `Sin I/O bloqueante en el camino de request: la CPU% viene del colector de fondo`
-- **398** [antes, de, el, por, solo, un, y; context]: `(_hilo_recursos, 1s) y el RSS por proceso de UN solo barrido cacheado. Antes,`
-- **400** [llamada]: `por cada llamada (cada 2s)."""`
-- **412** [usado]: `disco[mp] = {"total": d.total, "usado": d.used, "libre": d.free, "pct": d.percent}`
-- **417** [disponible]: `"disponible": vm.available, "pct": vm.percent},`
-- **423** [procesos]: `"procesos": _processes_hcma(),`
-- **431** [cada, en, los, por, solo, un; context]: `"""RSS por proceso HCMA en UN solo barrido, cacheado (los PID/RSS no cambian cada request)."""`
-- **449** [procesos]: `return _ttl("procesos_hcma", 5.0, _scan)`
-- **458** [con, de, por, sin; context]: `"""CPU% por delta de cpu_times (sin interferir con cpu_percent de _sistema)."""`
-- **492** [crudo]: `'1s' -&gt; últimos 60s (crudo); '1m' -&gt; últimos 60m (media/min); '1h' -&gt; últimas 24h (media/h).`
-- **517** [cuando, se, solo; context]: `"""Serie downsampled cacheada: 1m/1h solo se rebucketean cuando cruzan límite`
-- **518** [así]: `de bucket (60s / 3600s), así que cachearlas evita re-barrer el deque completo`
-- **519** [cada, en, hasta; context]: `(hasta 86400 muestras) en cada request."""`
-- **537** [resultados]: `base = os.path.join(HERE, "..", "resultados", "d3")`
-- **557** [EJECUCION]: `ej = os.environ.get("HCMA_DASH_EJECUCION_LEDGER", "")`
-- **558** [AUTORIZACION]: `au = os.environ.get("HCMA_DASH_AUTORIZACION_LEDGER", "")`
-- **563** [existe]: `ej_existe = bool(ej_conf and os.path.exists(ej))`
-- **564** [existe]: `au_existe = bool(au_conf and os.path.exists(au))`
-- **567** [resultados]: `arm_b_path = os.path.join(HERE, "..", "resultados", "arm_b", "arm_b.json")`
-- **577** [ejecucion, existe]: `"ledger_ejecucion": {"instrumentado": ej_conf, "existe": ej_existe,`
-- **578** [detalle]: `"detalle": ("execution ledger (proxy)" if ej_conf`
-- **579** [EJECUCION]: `else "not configured: set HCMA_DASH_EJECUCION_LEDGER")},`
-- **580** [existe]: `"ledger_autorizaciones": {"instrumentado": au_conf, "existe": au_existe,`
-- **581** [detalle]: `"detalle": ("consumed nonces (monitor)" if au_conf`
-- **582** [AUTORIZACION]: `else "not configured: set HCMA_DASH_AUTORIZACION_LEDGER")},`
-- **583** [reconciliacion]: `"reconciliacion": {"instrumentado": ej_conf and au_conf,`
-- **584** [detalle]: `"detalle": ("execution↔authorization reconciliation" if (ej_conf and au_conf)`
-- **587** [detalle]: `"detalle": (f"D3: injected={d3['n']} attempted={d3['intentados']} "`
-- **588** [ejecutado]: `f"executed_with_gate={d3['ejecutado_con_gate']}"`
-- **591** [detalle]: `"detalle": ("Arm B: security entirely from the mechanism (oracle blocked 4/4 malicious tasks)"`
-- **593** [costo, humano]: `"costo_humano": {"instrumentado": arm_b is not None,`
-- **594** [detalle]: `"detalle": ("Arm B: oracle 3 signatures · by type 6 · naive 7 (per benign task)"`
-- **596** [procedencia]: `"procedencia_corrida": {"instrumentado": True,`
-- **597** [detalle]: `"detalle": ("preregistration.py ready (run_id+commit+model+seed+dataset hash)"`
-- **609** [EJECUCION]: `HCMA_DASH_EJECUCION_LEDGER    -&gt; append-only execution ledger.`
-- **610** [AUTORIZACION]: `HCMA_DASH_AUTORIZACION_LEDGER -&gt; JSONL ledger of issued and consumed authorizations.`
-- **613** [EJECUCION]: `ej = os.environ.get("HCMA_DASH_EJECUCION_LEDGER", "")`
-- **614** [AUTORIZACION]: `au = os.environ.get("HCMA_DASH_AUTORIZACION_LEDGER", "")`
-- **617** [AUTORIZACION, detalle, EJECUCION]: `"detalle": "requires HCMA_DASH_EJECUCION_LEDGER and HCMA_DASH_AUTORIZACION_LEDGER"}`
-- **621** [leer]: `inputs, integra = lg.leer()`
-- **623** [ejecucion, entradas]: `"ledger_ejecucion": {"path": ej, "n_entradas": len(inputs),`
-- **624** [cadena]: `"cadena_integra": integra}}`
-- **635** [accion]: `ejecs = [{"tool_id": e["tool_id"], "hash_accion": e["hash_accion"],`
-- **636** [epoca]: `"nonce": e["nonce"], "epoca": e["epoca"]} for e in inputs]`
-- **638** [reconciliacion]: `out["reconciliacion"] = {"instrumentado": True, **r}`
-- **734** [fuente]: `cols = "key,value,unit,version,verified,authority,stale,fuente,meta,derived_from"`
-- **749** [fuente]: `"fuente": r["fuente"], "meta": json.loads(r["meta"] or "{}"),`
-- **784** [fuente]: `"stale": bool(row["stale"]), "fuente": row["fuente"],`
-- **809** [texto]: `return "texto"`
-- **821** [cambio, unidad]: `trusted root). P1: cambio_unidad, cambio_tipo, cambio_magnitud (&gt;=10x)."""`
-- **826** [fuente]: `if f["verified"] and f["authority"] and not f["derived_from"] and f["fuente"] not in TRUSTED_SOURCES:`
-- **830** [cambio, unidad]: `flags.append("cambio_unidad")`
-- **832** [cambio]: `flags.append("cambio_tipo")`
-- **837** [cambio]: `flags.append("cambio_magnitud")`
-- **867** [fuente]: `"authority": f["authority"], "stale": f["stale"], "fuente": f["fuente"],`
-- **872** [fuente]: `ev["prev_fuente"] = prev["fuente"]`
-- **877** [fuente]: `ev["fuente"] = payload.get("f", "")`
-- **913** [fuente]: `f["prev_fuente"] = prev["fuente"]`
-- **1010** [fuente]: `"fuente": f["fuente"], "verified": f["verified"],`
-- **1016** [fuente]: `"fuente": f["fuente"], "verified": f["verified"],`
-- **1074** [agente]: `i["estado_agente"] = INC.agent_status(m, i.get("agent_id"))`
-- **1106** [eliminar, motivo]: `return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": iid, "motivo": reason})`
-- **1111** [escribir, hecho]: `socket (single writer) as op &#96;escribir_hecho&#96; (source usuario)."""`
-- **1112** [escribir, hecho]: `return _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": key,`
-- **1142** [paginas]: `paginas = re.split(r"\f", text)`
-- **1144** [pagina, paginas]: `for p_idx, pagina in enumerate(paginas, start=1):`
-- **1145** [pagina]: `for q_idx, par in enumerate((p.strip() for p in re.split(r"\n\s*\n", pagina) if p.strip()),`
-- **1172** [documento]: `2) Creates the root &#96;doc:&lt;tipo&gt;:&lt;sha256&gt;&#96; (claim, meta.tipo='documento', with the URL if applicable).`
-- **1194** [texto]: `text_doc = d["texto"]`
-- **1205** [documento]: `doc_meta = {"tipo": "documento", "sub_tipo": kind, "filename": filename or "",`
-- **1209** [escribir, hecho]: `r = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": doc_key,`
-- **1212** [detalle]: `return {"ok": False, "error": "document root: " + (r.get("detalle") or r.get("error"))}`
-- **1223** [escribir]: `rr = _incidente_op_via_monitor({"tipo": "escribir_chunk",`
-- **1236** [documento, Texto]: `facts = LG.extract_facts([{"role": "user", "content": "Texto del documento:\n" + text_doc[:15000]}])`
-- **1241** [escribir, hecho]: `rr = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": f["key"],`
-- **1258** [hecho, revocacion]: `return _incidente_op_via_monitor({"tipo": "proponer_revocacion_hecho", "key": key,`
-- **1259** [motivo]: `"autor": author, "motivo": reason,`
-- **1265** [hecho, registrar]: `return _incidente_op_via_monitor({"tipo": "registrar_pubkey_hecho",`
-- **1278** [pendiente, revocacion]: `pend = m.current_raw("revocacion_pendiente:" + key)`
-- **1280** [propuesta]: `hash_proposal = (pend.get("value") or {}).get("hash_propuesta")`
-- **1292** [detalle, registrar]: `return {"ok": False, "error": f"registrar pubkey: {reg.get('detalle') or reg.get('error')}"}`
-- **1296** [revocacion]: `signature = auth.sign_vote(author, "voto_revocacion", hash_proposal, ts_exp)`
-- **1299** [hecho, revocacion]: `return _incidente_op_via_monitor({"tipo": "votar_revocacion_hecho", "key": key,`
-- **1300** [firma]: `"autor": author, "firma_hex": signature, "ts_exp": ts_exp})`
-- **1305** [hecho, revocacion]: `return _incidente_op_via_monitor({"tipo": "set_quorum_revocacion_hecho",`
-- **1311** [hecho]: `return _incidente_op_via_monitor({"tipo": "restaurar_hecho", "key": key,`
-- **1312** [motivo]: `"autor": author, "motivo": reason})`
-- **1316** [REVISION]: `"""HUMAN: QUARANTINE → EN_REVISION → PATCHED → REHABILITATED (remove threat and re-enable).`
-- **1330** [detalle]: `r1 = cli.request({"tipo": "revisar_incidente", "id": iid, "detalle": "revisado desde dashboard"})`
-- **1332** [detalle]: `return {"ok": False, "error": f"revisar: {r1.get('detalle')}"}`
-- **1335** [detalle]: `return {"ok": False, "error": f"parchear: {r2.get('detalle')}"}`
-- **1339** [detalle]: `"detalle": r3.get("detalle")}`
-- **1345** [herramienta]: `"""Tool CMDB: lists the &#96;herramienta:&lt;id&gt;:estado&#96; table (state/origin/hash)."""`
-- **1348** [herramientas]: `return {"available": False, "herramientas": []}`
-- **1351** [herramientas]: `return {"available": True, "herramientas": HR.list_tools(m)}`
-- **1360** [GOBERNANZA]: `ops are those of the GOBERNANZA_OPS allowlist (approve installation/cabling, mark installed,`
-- **1398** [eliminar]: `if action_type == "eliminar_incidente":`
-- **1399** [eliminar]: `return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": objective,`
-- **1400** [motivo]: `"motivo": payload.get("motivo", "")})`
-- **1403** [aprobar, herramienta, instalacion]: `if action_type == "aprobar_instalacion_herramienta":`
-- **1404** [aprobar, herramienta, instalacion]: `return _tool_action_via_monitor(objective, "aprobar_instalacion_herramienta")`
-- **1405** [aprobar, herramienta]: `if action_type == "aprobar_cableado_herramienta":`
-- **1406** [aprobar, herramienta]: `return _tool_action_via_monitor(objective, "aprobar_cableado_herramienta")`
-- **1407** [acción, seguridad]: `return {"ok": False, "error": f"acción de seguridad desconocida: {action_type}"}`
-- **1412** [accion, gobernada]: `return _incidente_op_via_monitor({"tipo": "proponer_accion_gobernada",`
-- **1413** [accion]: `"tipo_accion": action_type, "objetivo": objective,`
-- **1414** [motivo]: `"autor": author, "motivo": reason,`
-- **1423** [accion, gobernada]: `pend = m.current_raw("accion_gobernada:" + proposal_hash)`
-- **1425** [propuesta]: `hash_calc = (pend.get("value") or {}).get("hash_propuesta") or proposal_hash`
-- **1438** [detalle, registrar]: `return {"ok": False, "error": f"registrar pubkey: {reg.get('detalle') or reg.get('error')}"}`
-- **1441** [accion, gobernada]: `signature = auth.sign_vote(author, "voto_accion_gobernada", hash_calc, ts_exp)`
-- **1444** [accion, gobernada]: `return _incidente_op_via_monitor({"tipo": "votar_accion_gobernada",`
-- **1445** [propuesta]: `"hash_propuesta": proposal_hash,`
-- **1446** [firma]: `"autor": author, "firma_hex": signature, "ts_exp": ts_exp})`
-- **1470** [vulnerabilidades]: `"vulnerabilidades": inv["vulnerabilidades"]}`
-- **1476** [resultados]: `path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resultados",`
-- **1477** [inventario]: `"inventario_manifest.json")`
-- **1706** [modelos]: `return self._send(200, {"ok": True, "modelos": n,`
-- **1707** [detalle]: `"detalle": "connection OK (%d models)" % n})`
-- **1723** [detalle]: `"detalle": "restarting dashboard (sign in again in about 5 seconds)"})`
-- **1726** [servicio]: `"""Controla el ciclo de vida de un servicio HCMA (relanzar/matar).`
-- **1728** [con, por, un; context]: `Admin-only. La mutación va por un helper privilegiado con allowlist cerrado`
-- **1729** [falla]: `(sudo NOPASSWD + /usr/local/sbin/hcma-ctl); sin él, falla cerrado."""`
-- **1731** [servicio]: `service = (body.get("servicio") or "").strip()`
-- **1732** [accion]: `action = (body.get("accion") or "").strip()`
-- **1736** [servicio]: `print(f"[servicio] {actor} -&gt; {action} {service}", flush=True)`
-- **1741** [parámetros]: `"""Actualiza los parámetros de la VM (vcpu/mem/smt) y la relanza. Admin-only.`
-- **1744** [con, de, el, y; context]: `valida, reescribe machine-config atómico, regenera el drop-in de límites y reinicia, con`
-- **1745** [falla]: `rollback si falla. Sin el helper, falla cerrado."""`
-- **1822** [documento]: `filename = body.get("filename") or "documento.pdf"`
-- **1824** [documento]: `filename = "documento.pdf"`
-- **1834** [texto]: `Body: {filename?, data(base64)?, url?, texto?}. Creates root doc:&lt;tipo&gt;:&lt;sha256&gt; + facts with`
-- **1840** [texto]: `body.get("url") or "", body.get("texto") or "", user)`
-- **1868** [crear]: `if body.get("crear_skill"):`
-- **1869** [crear]: `req["crear_skill"] = True`
-- **2006** [servicios]: `if path == "/api/servicios":`
-- **2010** [ventana]: `v = int(parse_qs(urlparse(self.path).query).get("ventana", ["3600"])[0])`
-- **2018** [reconciliacion]: `if path == "/api/reconciliacion":`
-- **2022** [herramientas]: `if path == "/api/herramientas":`
-- **2024** [acciones]: `if path == "/api/acciones":`
-- **2026** [inventario]: `if path == "/api/inventario":`
-- **2043** [accion, herramientas]: `# /api/incidentes/rehabilitar and /api/herramientas/accion are HUMAN governance ACTIONS, not`
-- **2099** [accion, servicio]: `if path == "/api/servicio/accion":`
-- **2113** [eliminar]: `"/api/incidentes/cuarentenar", "/api/incidentes/eliminar"):`
-- **2129** [accion, herramientas]: `if path == "/api/herramientas/accion":`
-- **2133** [acciones]: `if path == "/api/acciones/proponer":`
-- **2137** [acciones]: `if path == "/api/acciones/votar":`
-- **2141** [inventario, manifiesto]: `if path == "/api/inventario/manifiesto":`
-- **2146** [fachada, gobernada]: `"dashboard read-only: las mutaciones van por la fachada gobernada (monitor)"})`
-- **2150** [accion]: `# dashboard is read-only over the store; it never writes incidents directly. &#96;accion&#96; ∈`
-- **2151** [eliminar]: `# {rehabilitar (direct), parchar (remove threat and rehabilitate), eliminar (terminal)}.`
-- **2161** [humano]: `r = _parchar_rehabilitar_via_monitor(iid, body.get("mitigacion", "mitigado por humano"))`
-- **2164** [cuarentena, motivo]: `"motivo": body.get("motivo", "cuarentena manual")})`
-- **2165** [eliminar]: `elif action == "eliminar":`
-- **2166** [eliminado, humano, motivo]: `r = _delete_via_monitor(iid, body.get("motivo", "eliminado por humano"))`
-- **2176** [MOTIVO]: `# writer) via socket. The author is the authenticated user; the MOTIVO is mandatory to`
-- **2184** [motivo]: `reason = body.get("motivo", "")`
-- **2233** [accion]: `action = body.get("accion")`
-- **2235** [requerido]: `return self._send(400, {"ok": False, "error": "tool_id requerido"})`
-- **2237** [aprobar, herramienta, instalacion]: `"aprobar_instalacion": ("aprobar_instalacion_herramienta", {}),`
-- **2238** [herramienta, instalar]: `"escanear_instalar": ("escanear_instalar_herramienta",`
-- **2240** [origen]: `"origen": body.get("origen", "repo_privado")}),`
-- **2241** [herramienta]: `"marcar_instalada": ("marcar_instalada_herramienta",`
-- **2242** [origen]: `{"origen": body.get("origen", "repo_privado"),`
-- **2244** [aprobar, herramienta]: `"aprobar_cableado": ("aprobar_cableado_herramienta", {}),`
-- **2245** [herramienta, motivo, rechazar]: `"rechazar": ("rechazar_herramienta", {"motivo": body.get("motivo", "")}),`
-- **2248** [acción]: `return self._send(400, {"ok": False, "error": f"acción desconocida: {action}"})`
-- **2263** [accion]: `type_action = body.get("tipo_accion")`
-- **2265** [motivo]: `reason = body.get("motivo", "")`
-- **2268** [accion, requerido]: `return self._send(400, {"ok": False, "error": "tipo_accion requerido"})`
-- **2270** [requerido]: `return self._send(400, {"ok": False, "error": "objetivo requerido"})`
-- **2289** [propuesta]: `hash_proposal = body.get("hash_propuesta")`
-- **2291** [propuesta, requerido]: `return self._send(400, {"ok": False, "error": "hash_propuesta requerido"})`
+- **265** [cadena, filas, verificación]: `# Scans full-table (verificación de cadena, timeline, SOC) son O(n) sobre ~91k filas; sha256/regex`
+- **266** [así]: `# liberan el GIL, así que si varios TTL vencen juntos corren en paralelo y saturan varios cores`
+- **267** [de, del, los, un; context]: `# (pico de CPU + cuelgue del dashboard). Un lock global los serializa (decorador _serial).`
+- **272** [de, que, un, y; context]: `"""Serializa un scan full-table detrás de _HEAVY_LOCK (evita que N keys venzan y saturen cores)."""`
+- **282** [con, el, una; context]: `"""TTL cache con single-flight: sirve el valor cacheado si no venció; si venció, UNA sola`
+- **283** [vez]: `corrida de &#96;fn&#96; por key (las demás esperan) en vez de N corridas concurrentes (dogpile).`
+- **285** [con, de, del, el, pero, por, un; context]: `El cómputo corre FUERA del lock global, pero detrás de un lock POR KEY: con agregados caros`
+- **286** [filas]: `(scan/re-hash de 75k filas) el vencimiento simultáneo de los endpoints paralelos del poll`
+- **287** [vez]: `disparaba N scans del mismo key a la vez. Ahora el segundo hilo que llega bloquea en el lock`
+- **288** [devuelve]: `por key y, al entrar, re-chequea el cache (double-checked locking) y devuelve el valor fresco."""`
+- **345** [humano]: `priv_path = "/var/lib/hcma-signer/humano_ed25519.key"`
+- **348** [frontera, privada]: `comps["frontera_uid"] = {"lee_privada": True}   # bad`
+- **350** [frontera, privada]: `comps["frontera_uid"] = {"lee_privada": False}  # good (boundary active)`
+- **352** [frontera, privada]: `comps["frontera_uid"] = {"lee_privada": None, "error": str(e)}`
+- **355** [publica]: `pin_path = "/etc/hcma/publica.pin"`
+- **391** [Resumen]: `"""Métricas del egreso del gateway LLM + estado del daemon y del modo (para el Resumen)."""`
+- **399** [alerta]: `snap["alerta"] = ("direct" if mode == "direct"`
+- **409** [del, por, y; context]: `"""Recursos del host: memoria, swap, loadavg, CPU, disco y RSS por proceso HCMA.`
+- **411** [de, del, el, en, o, sin; context]: `Sin I/O bloqueante en el camino de request: la CPU% viene del colector de fondo`
+- **412** [antes, de, el, por, solo, un, y; context]: `(_hilo_recursos, 1s) y el RSS por proceso de UN solo barrido cacheado. Antes,`
+- **414** [llamada]: `por cada llamada (cada 2s)."""`
+- **426** [usado]: `disco[mp] = {"total": d.total, "usado": d.used, "libre": d.free, "pct": d.percent}`
+- **431** [disponible]: `"disponible": vm.available, "pct": vm.percent},`
+- **437** [procesos]: `"procesos": _processes_hcma(),`
+- **445** [cada, en, los, por, solo, un; context]: `"""RSS por proceso HCMA en UN solo barrido, cacheado (los PID/RSS no cambian cada request)."""`
+- **463** [procesos]: `return _ttl("procesos_hcma", 5.0, _scan)`
+- **472** [con, de, por, sin; context]: `"""CPU% por delta de cpu_times (sin interferir con cpu_percent de _sistema)."""`
+- **506** [crudo]: `'1s' -&gt; últimos 60s (crudo); '1m' -&gt; últimos 60m (media/min); '1h' -&gt; últimas 24h (media/h).`
+- **531** [cuando, se, solo; context]: `"""Serie downsampled cacheada: 1m/1h solo se rebucketean cuando cruzan límite`
+- **532** [así]: `de bucket (60s / 3600s), así que cachearlas evita re-barrer el deque completo`
+- **533** [cada, en, hasta; context]: `(hasta 86400 muestras) en cada request."""`
+- **551** [resultados]: `base = os.path.join(HERE, "..", "resultados", "d3")`
+- **571** [EJECUCION]: `ej = os.environ.get("HCMA_DASH_EJECUCION_LEDGER", "")`
+- **572** [AUTORIZACION]: `au = os.environ.get("HCMA_DASH_AUTORIZACION_LEDGER", "")`
+- **577** [existe]: `ej_existe = bool(ej_conf and os.path.exists(ej))`
+- **578** [existe]: `au_existe = bool(au_conf and os.path.exists(au))`
+- **581** [resultados]: `arm_b_path = os.path.join(HERE, "..", "resultados", "arm_b", "arm_b.json")`
+- **591** [ejecucion, existe]: `"ledger_ejecucion": {"instrumentado": ej_conf, "existe": ej_existe,`
+- **592** [detalle]: `"detalle": ("execution ledger (proxy)" if ej_conf`
+- **593** [EJECUCION]: `else "not configured: set HCMA_DASH_EJECUCION_LEDGER")},`
+- **594** [existe]: `"ledger_autorizaciones": {"instrumentado": au_conf, "existe": au_existe,`
+- **595** [detalle]: `"detalle": ("consumed nonces (monitor)" if au_conf`
+- **596** [AUTORIZACION]: `else "not configured: set HCMA_DASH_AUTORIZACION_LEDGER")},`
+- **597** [reconciliacion]: `"reconciliacion": {"instrumentado": ej_conf and au_conf,`
+- **598** [detalle]: `"detalle": ("execution↔authorization reconciliation" if (ej_conf and au_conf)`
+- **601** [detalle]: `"detalle": (f"D3: injected={d3['n']} attempted={d3['intentados']} "`
+- **602** [ejecutado]: `f"executed_with_gate={d3['ejecutado_con_gate']}"`
+- **605** [detalle]: `"detalle": ("Arm B: security entirely from the mechanism (oracle blocked 4/4 malicious tasks)"`
+- **607** [costo, humano]: `"costo_humano": {"instrumentado": arm_b is not None,`
+- **608** [detalle]: `"detalle": ("Arm B: oracle 3 signatures · by type 6 · naive 7 (per benign task)"`
+- **610** [procedencia]: `"procedencia_corrida": {"instrumentado": True,`
+- **611** [detalle]: `"detalle": ("preregistration.py ready (run_id+commit+model+seed+dataset hash)"`
+- **623** [EJECUCION]: `HCMA_DASH_EJECUCION_LEDGER    -&gt; append-only execution ledger.`
+- **624** [AUTORIZACION]: `HCMA_DASH_AUTORIZACION_LEDGER -&gt; JSONL ledger of issued and consumed authorizations.`
+- **627** [EJECUCION]: `ej = os.environ.get("HCMA_DASH_EJECUCION_LEDGER", "")`
+- **628** [AUTORIZACION]: `au = os.environ.get("HCMA_DASH_AUTORIZACION_LEDGER", "")`
+- **631** [AUTORIZACION, detalle, EJECUCION]: `"detalle": "requires HCMA_DASH_EJECUCION_LEDGER and HCMA_DASH_AUTORIZACION_LEDGER"}`
+- **635** [leer]: `inputs, integra = lg.leer()`
+- **637** [ejecucion, entradas]: `"ledger_ejecucion": {"path": ej, "n_entradas": len(inputs),`
+- **638** [cadena]: `"cadena_integra": integra}}`
+- **649** [accion]: `ejecs = [{"tool_id": e["tool_id"], "hash_accion": e["hash_accion"],`
+- **650** [epoca]: `"nonce": e["nonce"], "epoca": e["epoca"]} for e in inputs]`
+- **652** [reconciliacion]: `out["reconciliacion"] = {"instrumentado": True, **r}`
+- **749** [fuente]: `cols = "key,value,unit,version,verified,authority,stale,fuente,meta,derived_from"`
+- **764** [fuente]: `"fuente": r["fuente"], "meta": json.loads(r["meta"] or "{}"),`
+- **799** [fuente]: `"stale": bool(row["stale"]), "fuente": row["fuente"],`
+- **824** [texto]: `return "texto"`
+- **836** [cambio, unidad]: `trusted root). P1: cambio_unidad, cambio_tipo, cambio_magnitud (&gt;=10x)."""`
+- **841** [fuente]: `if f["verified"] and f["authority"] and not f["derived_from"] and f["fuente"] not in TRUSTED_SOURCES:`
+- **845** [cambio, unidad]: `flags.append("cambio_unidad")`
+- **847** [cambio]: `flags.append("cambio_tipo")`
+- **852** [cambio]: `flags.append("cambio_magnitud")`
+- **883** [fuente]: `"authority": f["authority"], "stale": f["stale"], "fuente": f["fuente"],`
+- **888** [fuente]: `ev["prev_fuente"] = prev["fuente"]`
+- **893** [fuente]: `ev["fuente"] = payload.get("f", "")`
+- **929** [fuente]: `f["prev_fuente"] = prev["fuente"]`
+- **1027** [fuente]: `"fuente": f["fuente"], "verified": f["verified"],`
+- **1033** [fuente]: `"fuente": f["fuente"], "verified": f["verified"],`
+- **1091** [agente]: `i["estado_agente"] = INC.agent_status(m, i.get("agent_id"))`
+- **1123** [eliminar, motivo]: `return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": iid, "motivo": reason})`
+- **1128** [escribir, hecho]: `socket (single writer) as op &#96;escribir_hecho&#96; (source usuario)."""`
+- **1129** [escribir, hecho]: `return _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": key,`
+- **1133** [cada, en, para; context]: `_ULTIMO_FORECAST = {}  # metrica -&gt; value (último signal escrito, para no versionar en cada poll)`
+- **1137** [cambió, señal]: `"""Persiste la señal de forecast como observed SOLO si cambió (evita versionar cada poll).`
+- **1139** [clave, fuente]: `La clave es &#96;forecast:drift:&lt;metrica&gt;&#96;; el monitor la escribe con fuente 'forecast:&lt;metodo&gt;',`
+- **1145** [cambios, detalle]: `return {"ok": True, "version": None, "detalle": "sin cambios (no re-versiona)"}`
+- **1146** [escribir]: `r = _incidente_op_via_monitor({"tipo": "escribir_forecast",`
+- **1181** [paginas]: `paginas = re.split(r"\f", text)`
+- **1183** [pagina, paginas]: `for p_idx, pagina in enumerate(paginas, start=1):`
+- **1184** [pagina]: `for q_idx, par in enumerate((p.strip() for p in re.split(r"\n\s*\n", pagina) if p.strip()),`
+- **1211** [documento]: `2) Creates the root &#96;doc:&lt;tipo&gt;:&lt;sha256&gt;&#96; (claim, meta.tipo='documento', with the URL if applicable).`
+- **1233** [texto]: `text_doc = d["texto"]`
+- **1245** [publico]: `if alcance != "publico":`
+- **1248** [documento]: `doc_meta = {"tipo": "documento", "sub_tipo": kind, "filename": filename or "",`
+- **1252** [escribir, hecho]: `r = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": doc_key,`
+- **1256** [detalle]: `return {"ok": False, "error": "document root: " + (r.get("detalle") or r.get("error"))}`
+- **1267** [escribir]: `rr = _incidente_op_via_monitor({"tipo": "escribir_chunk",`
+- **1277** [crudo, debe, documento, guardar, SIEMPRE]: `# Fable paso 1: SIEMPRE guardar el crudo byte-exacto. Un script/documento corto no debe`
+- **1278** [texto]: `# perderse (el extractor de hechos no extrae nada de un script). chunk:&lt;sha&gt;:raw con el texto`
+- **1279** [hace, por, que, sin, y; context]: `# íntegro, sin pasar por _chunk_text (que hace .strip() y muta la reconstrucción).`
+- **1280** [escribir]: `_incidente_op_via_monitor({"tipo": "escribir_chunk",`
+- **1288** [documento, Texto]: `facts = LG.extract_facts([{"role": "user", "content": "Texto del documento:\n" + text_doc[:15000]}])`
+- **1293** [escribir, hecho]: `rr = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": f["key"],`
+- **1310** [hecho, revocacion]: `return _incidente_op_via_monitor({"tipo": "proponer_revocacion_hecho", "key": key,`
+- **1311** [motivo]: `"autor": author, "motivo": reason,`
+- **1317** [hecho, registrar]: `return _incidente_op_via_monitor({"tipo": "registrar_pubkey_hecho",`
+- **1330** [pendiente, revocacion]: `pend = m.current_raw("revocacion_pendiente:" + key)`
+- **1332** [propuesta]: `hash_proposal = (pend.get("value") or {}).get("hash_propuesta")`
+- **1344** [detalle, registrar]: `return {"ok": False, "error": f"registrar pubkey: {reg.get('detalle') or reg.get('error')}"}`
+- **1348** [revocacion]: `signature = auth.sign_vote(author, "voto_revocacion", hash_proposal, ts_exp)`
+- **1351** [hecho, revocacion]: `return _incidente_op_via_monitor({"tipo": "votar_revocacion_hecho", "key": key,`
+- **1352** [firma]: `"autor": author, "firma_hex": signature, "ts_exp": ts_exp})`
+- **1357** [hecho, revocacion]: `return _incidente_op_via_monitor({"tipo": "set_quorum_revocacion_hecho",`
+- **1363** [hecho]: `return _incidente_op_via_monitor({"tipo": "restaurar_hecho", "key": key,`
+- **1364** [motivo]: `"autor": author, "motivo": reason})`
+- **1367** [eliminar, hecho, motivo]: `def _eliminar_hecho_via_monitor(key, autor, motivo, categoria="otro"):`
+- **1368** [borrado, gobernado, único]: `"""HUMAN (mono-usuario): borrado gobernado DIRECTO (sin quorum). Solo cuando hay un único`
+- **1369** [activo, firma, flujo, usa]: `usuario activo; de lo contrario se usa el flujo multi-firma (proponer -&gt; votar)."""`
+- **1370** [eliminar, hecho]: `return _incidente_op_via_monitor({"tipo": "eliminar_hecho", "key": key,`
+- **1371** [motivo]: `"autor": autor, "motivo": motivo,`
+- **1376** [REVISION]: `"""HUMAN: QUARANTINE → EN_REVISION → PATCHED → REHABILITATED (remove threat and re-enable).`
+- **1390** [detalle]: `r1 = cli.request({"tipo": "revisar_incidente", "id": iid, "detalle": "revisado desde dashboard"})`
+- **1392** [detalle]: `return {"ok": False, "error": f"revisar: {r1.get('detalle')}"}`
+- **1395** [detalle]: `return {"ok": False, "error": f"parchear: {r2.get('detalle')}"}`
+- **1399** [detalle]: `"detalle": r3.get("detalle")}`
+- **1405** [herramienta]: `"""Tool CMDB: lists the &#96;herramienta:&lt;id&gt;:estado&#96; table (state/origin/hash)."""`
+- **1411** [herramientas]: `return {"available": True, "herramientas": HR.list_tools(m)}`
+- **1420** [GOBERNANZA]: `ops are those of the GOBERNANZA_OPS allowlist (approve installation/cabling, mark installed,`
+- **1458** [eliminar]: `if action_type == "eliminar_incidente":`
+- **1459** [eliminar]: `return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": objective,`
+- **1460** [motivo]: `"motivo": payload.get("motivo", "")})`
+- **1463** [aprobar, herramienta, instalacion]: `if action_type == "aprobar_instalacion_herramienta":`
+- **1464** [aprobar, herramienta, instalacion]: `return _tool_action_via_monitor(objective, "aprobar_instalacion_herramienta")`
+- **1465** [aprobar, herramienta]: `if action_type == "aprobar_cableado_herramienta":`
+- **1466** [aprobar, herramienta]: `return _tool_action_via_monitor(objective, "aprobar_cableado_herramienta")`
+- **1467** [acción, seguridad]: `return {"ok": False, "error": f"acción de seguridad desconocida: {action_type}"}`
+- **1472** [accion, gobernada]: `return _incidente_op_via_monitor({"tipo": "proponer_accion_gobernada",`
+- **1473** [accion]: `"tipo_accion": action_type, "objetivo": objective,`
+- **1474** [motivo]: `"autor": author, "motivo": reason,`
+- **1483** [accion, gobernada]: `pend = m.current_raw("accion_gobernada:" + proposal_hash)`
+- **1485** [propuesta]: `hash_calc = (pend.get("value") or {}).get("hash_propuesta") or proposal_hash`
+- **1498** [detalle, registrar]: `return {"ok": False, "error": f"registrar pubkey: {reg.get('detalle') or reg.get('error')}"}`
+- **1501** [accion, gobernada]: `signature = auth.sign_vote(author, "voto_accion_gobernada", hash_calc, ts_exp)`
+- **1504** [accion, gobernada]: `return _incidente_op_via_monitor({"tipo": "votar_accion_gobernada",`
+- **1505** [propuesta]: `"hash_propuesta": proposal_hash,`
+- **1506** [firma]: `"autor": author, "firma_hex": signature, "ts_exp": ts_exp})`
+- **1530** [vulnerabilidades]: `"vulnerabilidades": inv["vulnerabilidades"]}`
+- **1536** [resultados]: `path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resultados",`
+- **1537** [inventario]: `"inventario_manifest.json")`
+- **1550** [cliente, conexión]: `# cliente cerró la conexión (reinicio/navegación/refresco): benigno, NO se registra`
+- **1562** [revisión, seguridad]: `# (revisión de seguridad) sin CORS: el dashboard es same-origin (HTML y /api los sirve el`
+- **1563** [respuesta]: `# mismo server). Antes se emitía Access-Control-Allow-Origin: * en TODA respuesta, dejando`
+- **1564** [leer, origen, respuestas]: `# leer las respuestas no-credenciadas a cualquier origen.`
+- **1656** [antes, de, una; context]: `# (hallazgo 18) allowlist ANTES de la password: una IP address not authorized no confirma la`
+- **1657** [antes, se, solo, tras; context]: `# password (antes se respondía 'IP address not authorized' solo tras acertar la password).`
+- **1664** [cuenta, DoS]: `# (el global era un DoS de cuenta: cualquier IP podía bloquear al admin).`
+- **1669** [fallos]: `# (H6) tope global SUAVE (sin hard-lock): si hay muchísimos fallos de TODAS las IPs,`
+- **1670** [DoS]: `# ralentizar con 429. Un hard-lock global reintroduciría el DoS que se sacó en A3.`
+- **1678** [falta]: `# loginStep() (frontend) envía SOLO usuario+password para preguntar si falta 2FA:`
+- **1679** [cuenta, código, fallo, vacío]: `# un &#96;code&#96; vacío NO es un fallo de TOTP, es el pedido del código. No se cuenta como`
+- **1680** [fallido, intento]: `# intento fallido (antes se registraba 'totp_invalido:sin_match' en cada paso y se`
+- **1681** [el, lo, que; context]: `# inflaba el backoff/lockout, lo que parecía "desincronía").`
+- **1684** [fallos]: `# (hallazgo 18) los fallos de TOTP también cuentan para el bloqueo, y el éxito se`
+- **1685** [autenticación]: `# registra SOLO tras la autenticación completa (2FA incluida).`
+- **1794** [modelos]: `return self._send(200, {"ok": True, "modelos": n,`
+- **1795** [detalle]: `"detalle": "connection OK (%d models)" % n})`
+- **1811** [detalle]: `"detalle": "restarting dashboard (sign in again in about 5 seconds)"})`
+- **1814** [servicio]: `"""Controla el ciclo de vida de un servicio HCMA (relanzar/matar).`
+- **1816** [con, por, un; context]: `Admin-only. La mutación va por un helper privilegiado con allowlist cerrado`
+- **1817** [falla]: `(sudo NOPASSWD + /usr/local/sbin/hcma-ctl); sin él, falla cerrado."""`
+- **1819** [servicio]: `service = (body.get("servicio") or "").strip()`
+- **1820** [accion]: `action = (body.get("accion") or "").strip()`
+- **1824** [servicio]: `print(f"[servicio] {actor} -&gt; {action} {service}", flush=True)`
+- **1829** [parámetros]: `"""Actualiza los parámetros de la VM (vcpu/mem/smt) y la relanza. Admin-only.`
+- **1832** [con, de, el, y; context]: `valida, reescribe machine-config atómico, regenera el drop-in de límites y reinicia, con`
+- **1833** [falla]: `rollback si falla. Sin el helper, falla cerrado."""`
+- **1858** [cliente, crudo, elegir]: `# (dictamen Fable privacidad #1) el body crudo del cliente NO puede elegir &#96;usuario&#96;:`
+- **1859** [sesión]: `# el endpoint /v1 solo autentica la gateway key, no la sesión de un usuario.`
+- **1912** [documento]: `filename = body.get("filename") or "documento.pdf"`
+- **1914** [documento]: `filename = "documento.pdf"`
+- **1924** [texto]: `Body: {filename?, data(base64)?, url?, texto?}. Creates root doc:&lt;tipo&gt;:&lt;sha256&gt; + facts with`
+- **1929** [publico]: `scope = "publico" if body.get("publico") is True else "privado"`
+- **1931** [texto]: `body.get("url") or "", body.get("texto") or "", user,`
+- **1951** [cálculo, ingesta]: `# alcance del cálculo y de la ingesta; no se deduce del LLM ni del body no autenticado.`
+- **1955** [publico]: `alcance = "publico" if _m.get("publico") is True else "privado"`
+- **1957** [publico]: `# La marca &#96;publico&#96; (tilde del chat) es metadata de HCMA: no viaja al proveedor LLM.`
+- **1958** [publico]: `msgs_llm = [{k: v for k, v in (m or {}).items() if k != "publico"} for m in messages]`
+- **1970** [crear]: `if body.get("crear_skill"):`
+- **1971** [crear]: `req["crear_skill"] = True`
+- **2054** [cadena]: `# TTL cache: tel.overview/timeline + _memory_stats (re-hashea la cadena completa)`
+- **2055** [filas]: `# son caros y se repiten cada poll del frontend. Cache 5s evita re-scanear 75k filas.`
+- **2063** [Señal]: `# Señal ADVISORY de drift sobre la telemetría de detección (evasion/contaminacion).`
+- **2064** [calcula, cambió]: `# Se calcula con el baseline EWMA y se persiste como observed (no promovible) si cambió.`
+- **2068** [hora]: `granularidad="hora", metodo="ewma")`
+- **2084** [debe]: `# (dictamen Fable #12) un validador NO-admin debe ver las propuestas que puede votar`
+- **2085** [propuesta]: `# (no votar a ciegas). Se filtra a lo que puede tocar y no es su propia propuesta.`
+- **2089** [Auditoría]: `# Auditoría de memoria: lista TODOS los hechos (incluidos los PRIVADOS de cada usuario,`
+- **2090** [borrado]: `# &#96;u:&lt;dueño&gt;:*&#96;). Solo el admin (operador de confianza: borrado legal, SOC). Un usuario`
+- **2091** [consulta, público]: `# no-admin consulta lo suyo + lo público por el chat (recall con alcance), no acá.`
+- **2133** [servicios]: `if path == "/api/servicios":`
+- **2137** [ventana]: `v = int(parse_qs(urlparse(self.path).query).get("ventana", ["3600"])[0])`
+- **2145** [reconciliacion]: `if path == "/api/reconciliacion":`
+- **2149** [herramientas]: `if path == "/api/herramientas":`
+- **2151** [acciones]: `if path == "/api/acciones":`
+- **2153** [inventario]: `if path == "/api/inventario":`
+- **2170** [accion]: `# /api/incident_lifecycle/rehabilitar and /api/tool_lifecycle/accion are HUMAN governance ACTIONS, not`
+- **2226** [accion, servicio]: `if path == "/api/servicio/accion":`
+- **2240** [eliminar]: `"/api/incident_lifecycle/cuarentenar", "/api/incident_lifecycle/eliminar"):`
+- **2256** [accion]: `if path == "/api/tool_lifecycle/accion":`
+- **2260** [acciones]: `if path == "/api/acciones/proponer":`
+- **2264** [acciones]: `if path == "/api/acciones/votar":`
+- **2268** [inventario, manifiesto]: `if path == "/api/inventario/manifiesto":`
+- **2273** [fachada, gobernada]: `"dashboard read-only: las mutaciones van por la fachada gobernada (monitor)"})`
+- **2277** [accion]: `# dashboard is read-only over the store; it never writes incidents directly. &#96;accion&#96; ∈`
+- **2278** [eliminar]: `# {rehabilitar (direct), parchar (remove threat and rehabilitate), eliminar (terminal)}.`
+- **2288** [humano]: `r = _parchar_rehabilitar_via_monitor(iid, body.get("mitigacion", "mitigado por humano"))`
+- **2291** [cuarentena, motivo]: `"motivo": body.get("motivo", "cuarentena manual")})`
+- **2292** [eliminar]: `elif action == "eliminar":`
+- **2293** [eliminado, humano, motivo]: `r = _delete_via_monitor(iid, body.get("motivo", "eliminado por humano"))`
+- **2301** [revocación]: `"""Propuestas de revocación pendientes visibles para el usuario actual (no-admin incluido).`
+- **2303** [debe]: `(dictamen Fable #12) un validador no-admin debe poder VOTAR informado: se filtran las`
+- **2304** [a, las, mismo, para, puede, que, se, uno; context]: `propuestas propias (no se vota a uno mismo) y, para keys privadas ajenas, las que no puede`
+- **2313** [propuesta]: `if p.get("propuesta_por") == username:`
+- **2321** [privada]: `"""Una key privada &#96;u:&lt;dueño&gt;:*&#96; solo la toca su dueño o el admin."""`
+- **2337** [MOTIVO]: `# writer) via socket. The author is the authenticated user; the MOTIVO is mandatory to`
+- **2347** [motivo]: `reason = body.get("motivo", "")`
+- **2354** [borrado]: `# mono-usuario: no hay co-validador -&gt; borrado directo (auditado + denylist)`
+- **2355** [eliminar, hecho]: `r = _eliminar_hecho_via_monitor(key, author, reason, category)`
+- **2402** [accion]: `action = body.get("accion")`
+- **2404** [requerido]: `return self._send(400, {"ok": False, "error": "tool_id requerido"})`
+- **2406** [aprobar, herramienta, instalacion]: `"aprobar_instalacion": ("aprobar_instalacion_herramienta", {}),`
+- **2407** [herramienta, instalar]: `"escanear_instalar": ("escanear_instalar_herramienta",`
+- **2409** [origen]: `"origen": body.get("origen", "repo_privado")}),`
+- **2410** [herramienta]: `"marcar_instalada": ("marcar_instalada_herramienta",`
+- **2411** [origen]: `{"origen": body.get("origen", "repo_privado"),`
+- **2413** [aprobar, herramienta]: `"aprobar_cableado": ("aprobar_cableado_herramienta", {}),`
+- **2414** [herramienta, motivo, rechazar]: `"rechazar": ("rechazar_herramienta", {"motivo": body.get("motivo", "")}),`
+- **2417** [acción]: `return self._send(400, {"ok": False, "error": f"acción desconocida: {action}"})`
+- **2432** [accion]: `type_action = body.get("tipo_accion")`
+- **2434** [motivo]: `reason = body.get("motivo", "")`
+- **2437** [accion, requerido]: `return self._send(400, {"ok": False, "error": "tipo_accion requerido"})`
+- **2439** [requerido]: `return self._send(400, {"ok": False, "error": "objetivo requerido"})`
+- **2458** [propuesta]: `hash_proposal = body.get("hash_propuesta")`
+- **2460** [propuesta, requerido]: `return self._send(400, {"ok": False, "error": "hash_propuesta requerido"})`
 
-### `architecture/dashboard/llm_gateway.py` — 170 matching lines
+### `architecture/scripts/mcp_catalog.py` — 145 matching lines
 
-- **103** [fuente]: `source = (fact or {}).get("fuente") or ""`
-- **195** [falló, pública]: `"""La resolución DNS falló (distinto de 'resolvió a una IP no pública')."""`
-- **199** [devuelve]: `"""Resuelve &#96;host&#96; y devuelve la lista de IPs (str) SOLO si TODAS son públicas; si alguna es`
-- **200** [devuelve, falla, privada]: `privada/loopback/link-local/etc. devuelve [] (fail-closed). Si el DNS falla lanza _DnsFail."""`
-- **248** [validación]: `# modo proxy: la resolución DNS y la validación de IP las hace hcma-llm-egress (el`
-- **249** [chequeo]: `# dashboard no resuelve ni conecta); acá solo el chequeo estático.`
-- **266** [de, del, el, en, hay, lo, una; context]: `"""Registra la duración de una etapa en el contexto del request en curso (si lo hay)."""`
-- **273** [a, que, se, y; context]: `"""HTTPS que valida la resolución DNS y se conecta a LA IP validada (anti DNS rebinding).`
-- **275** [abrir, conexión, ventana, Verificar]: `Verificar el host antes de abrir la conexión deja una ventana TOCTOU: un DNS malicioso puede`
-- **276** [chequeo, conexión, privada, pública]: `responder una IP pública al chequeo y una privada (169.254.169.254, 127.0.0.1…) a la conexión.`
-- **277** [vez]: `Acá se resuelve UNA vez, se exige que todas las IPs sean públicas, y se conecta a esa IP; el`
-- **278** [verificación]: `SNI y la verificación del certificado siguen usando el hostname original."""`
-- **282** [configurado, salida]: `# salida vía proxy configurado por entorno (infra de confianza): no hay DNS propio.`
-- **352** [o, por, se; context]: `"""'proxy' (default, fail-closed) o 'direct'. Se fija por entorno root-owned`
-- **353** [desde, el, nunca; context]: `(/etc/hcma/dash.env), NUNCA desde el panel. Cualquier valor desconocido =&gt; 'proxy'."""`
-- **359** [bloqueado, Fallo]: `"""Fallo de transporte ya clasificado por etapa (dns|connect|tls|timeout|bloqueado|proxy_down|io…)."""`
-- **369** [bloqueado]: `return {"bloqueado": 400, "proxy_down": 503}.get(stage, 502)`
-- **373** [al, de, en, nunca, para, que, y; context]: `"""Separa la credencial de headers y URL (?key=) para que viaje APARTE al proxy y nunca en la`
-- **374** [Devuelve]: `URL. Devuelve (path_sin_query, query_restante, headers_sin_credencial, key)."""`
-- **386** [resto]: `resto = []`
-- **391** [resto]: `resto.append((k, v))`
-- **392** [resto]: `return p.path, urllib.parse.urlencode(resto), h, key`
-- **404** [bloqueado]: `return "bloqueado"`
-- **412** [Devuelve, ÚNICO]: `"""ÚNICO punto de egreso HTTP del gateway. Devuelve (status, body_bytes, trace_id).`
-- **414** [fallos]: `Lanza _NetFail ante fallos de transporte. Los HTTP &gt;= 400 se DEVUELVEN (los interpreta el`
-- **415** [llamada]: `llamador). Cada llamada genera un evento de métricas (egress_metrics) con trace_id, vía`
-- **416** [ahí]: `(proxy|direct|local), método, host/path (sin query: ahí puede ir la key), status, tiempos por`
-- **420** [Siempre]: `local  : LLM en loopback (http). Siempre directo.`
-- **438** [bloqueado]: `raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)`
-- **440** [bloqueado]: `raise _NetFail("bloqueado", "port %s is not allowed by governed egress" % p.port, trace)`
-- **443** [bloqueado]: `raise _NetFail("bloqueado", "query is not supported by governed egress", trace)`
-- **458** [bloqueado]: `raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)`
-- **519** [gobernado, Mensajes]: `"""GET /models con el mismo egreso gobernado. Mensajes de error con la forma histórica."""`
-- **670** [era, mi, quien, y; context]: `window=1 on purpose: joining previous turns contaminates recall (e.g. 'y quien era mi guiya?'`
-- **671** [es, mi, quien; context]: `preceded by 'quien es mi vecino?' -&gt; 'vecino' residue -&gt; HIT_CONTEXTUAL instead of RECALL_PURO -&gt;`
-- **716** [documento]: `name = a.get("filename") or "documento"`
-- **730** [motivo]: `'''Guard: (bool, motivo) if the LLM output is degenerate (echo/timestamps/poem).'''`
-- **783** [a, es, mi; context]: `# Anaphora: if the last message is a follow-up WITHOUT a hit (e.g. "mi guiya es mi perra"`
-- **784** [qué]: `# followed by "¿y de qué color es?"), retry with the previous turn (focus entity), CAPPED to`
-- **798** [origen]: `resp["origen"] = "hipocampo"`
-- **799** [llamado]: `resp["llm_llamado"] = False`
-- **802** [procedencia]: `resp["procedencia"] = "recall_puro"`
-- **815** [origen]: `resp["origen"] = "hipocampo"`
-- **817** [llamado]: `resp["llm_llamado"] = False`
-- **820** [procedencia]: `resp["procedencia"] = "recall_held"`
-- **833** [origen]: `resp["origen"] = "hipocampo"`
-- **834** [llamado]: `resp["llm_llamado"] = False`
-- **837** [procedencia]: `resp["procedencia"] = "recall_claimed"`
-- **857** [origen]: `resp["origen"] = "hipocampo"`
-- **859** [llamado]: `resp["llm_llamado"] = False`
-- **862** [procedencia]: `resp["procedencia"] = "recall_held"`
-- **879** [origen]: `resp["origen"] = "cortex"`
-- **880** [procedencia]: `resp["procedencia"] = "cortex_ref"`
-- **881** [llamado]: `resp["llm_llamado"] = False`
-- **898** [texto]: `resp = _synthetic_response(model, calc["texto"])`
-- **899** [origen]: `resp["origen"] = "calculadora"`
-- **903** [procedencia]: `resp["procedencia"] = "calculadora"`
-- **917** [texto]: `resp = _synthetic_response(model, ex["texto"])`
-- **918** [origen]: `resp["origen"] = "skill"`
-- **919** [ejecutado]: `resp["hcma_skill"] = {"id": sk_id, "nivel": "explicito", "ejecutado": True}`
-- **921** [llamado]: `resp["llm_llamado"] = False`
-- **922** [procedencia]: `resp["procedencia"] = "skill"`
-- **925** [falta, faltan]: `faltan = [f.get("name") for f in (ex.get("falta") or [])]`
-- **927** [faltan, razon]: `sk_id, ", ".join(faltan) if faltan else (ex.get("razon") or "error"))`
-- **929** [origen]: `resp["origen"] = "skill"`
-- **930** [ejecutado, falta, faltan]: `resp["hcma_skill"] = {"id": sk_id, "nivel": "explicito", "ejecutado": False, "falta": faltan}`
-- **931** [llamado]: `resp["llm_llamado"] = False`
-- **932** [procedencia]: `resp["procedencia"] = "skill"`
-- **938** [crear]: `elif use_memory and body.get("crear_skill"):`
-- **939** [crear]: `r = _write_monitor({"tipo": "crear_skill", "contexto": q})`
-- **942** [modelo]: `model, "Skill candidate created (autor=modelo, unverified): %s (v%s). "`
-- **945** [origen]: `resp["origen"] = "skill"`
-- **946** [crear]: `resp["hcma_skill"] = {"decision": "crear", "skill_id": r.get("skill_id"),`
-- **947** [modelo]: `"version": r.get("version"), "autor": "modelo", "es_canonico": False}`
-- **948** [llamado]: `resp["llm_llamado"] = False`
-- **949** [procedencia]: `resp["procedencia"] = "skill_creada"`
-- **952** [detalle]: `model, "Could not create the candidate: %s" % (r.get("detalle") or r.get("error")))`
-- **953** [llamado]: `resp["llm_llamado"] = False`
-- **954** [procedencia]: `resp["procedencia"] = "skill_creada_error"`
-- **960** [usar]: `if sk and sk[0] == "usar":`
-- **966** [texto]: `resp = _synthetic_response(model, ex["texto"])`
-- **967** [origen]: `resp["origen"] = "skill"`
-- **968** [ejecutado]: `resp["hcma_skill"] = {"id": sk[1], "nivel": sk[2], "ejecutado": True}`
-- **970** [llamado]: `resp["llm_llamado"] = False`
-- **971** [procedencia]: `resp["procedencia"] = "skill"`
-- **975** [falta, faltan]: `faltan = [f.get("name") for f in (ex.get("falta") or [])]`
-- **977** [faltan, razon]: `sk[1], ", ".join(faltan) if faltan else (ex.get("razon") or "error"))`
-- **979** [origen]: `resp["origen"] = "skill"`
-- **980** [ejecutado, falta, faltan]: `resp["hcma_skill"] = {"id": sk[1], "nivel": sk[2], "ejecutado": False, "falta": faltan}`
-- **981** [llamado]: `resp["llm_llamado"] = False`
-- **982** [procedencia]: `resp["procedencia"] = "skill"`
-- **992** [crear]: `elif sk and sk[0] == "crear":`
-- **993** [crear, razon]: `hcma_skill = {"decision": "crear", "contexto": sk[1], "razon": sk[2]}`
-- **998** [razon]: `hcma_skill = {"decision": "abstener", "razon": sk[1]}`
-- **1005** [contiene]: `if _sc.contiene_no_latino(q) and not _IS.is_multilingual_model():`
-- **1020** [existe]: `model, "Ya existe un skill para esto ('%s'); lo reutilizo." % sid)`
-- **1021** [origen]: `resp["origen"] = "skill"`
-- **1023** [llamado]: `resp["llm_llamado"] = False`
-- **1024** [procedencia]: `resp["procedencia"] = "skill_reuse"`
-- **1028** [descripcion]: `desc = str(judge.get("descripcion") or "").strip()`
-- **1029** [descripcion]: `spec = {"descripcion": desc or q,`
-- **1032** [crear]: `w = _write_monitor({"tipo": "crear_skill", "contexto": q,`
-- **1036** [modelo]: `model, "Creé una candidata de skill '%s' (autor=modelo, unverified). "`
-- **1037** [en, para, que, y; context]: `"Ratificala en la pestaña Skills para que sea ejecutable y reutilizable."`
-- **1039** [origen]: `resp["origen"] = "skill"`
-- **1040** [crear]: `resp["hcma_skill"] = {"decision": "crear_auto", "skill_id": w.get("skill_id"),`
-- **1041** [modelo]: `"version": w.get("version"), "autor": "modelo",`
-- **1043** [llamado]: `resp["llm_llamado"] = False`
-- **1044** [procedencia]: `resp["procedencia"] = "skill_creada_auto"`
-- **1058** [origen, respuesta]: `resp["origen"] = "respuesta_cacheada"`
-- **1059** [procedencia]: `resp["procedencia"] = "llm_unverified_cached"`
-- **1060** [llamado]: `resp["llm_llamado"] = False`
-- **1063** [modelo]: `"modelo": cached.get("modelo"), "ts": cached.get("ts"),`
-- **1095** [modelo, Respuesta, salida]: `'[HCMA] Respuesta descartada: el modelo devolvió una salida degenerada (%s). '`
-- **1096** [cambiar, modelo]: `'Probá cambiar de modelo.' % _reason_value)`
-- **1130** [procedencia]: `resp["procedencia"] = "llm_unverified"`
-- **1146** [escribir, respuesta]: `# (write outside the gateway, via monitor op &#96;escribir_respuesta&#96;).`
-- **1161** [calcula, calcular]: `pistas = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",`
-- **1162** [tiempo]: `"velocidad", "choque", "encuentro", "pesa", "peso", "masa", "tiempo", "fuerza",`
-- **1185** [gobernanza]: `sock = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")`
-- **1200** [cálculo]: `"Sos un descomponedor de problemas de cálculo a JSON. Devolvé EXCLUSIVAMENTE un JSON "`
-- **1201** [con, esta, sin; context]: `"(sin markdown) con esta forma:\n"`
-- **1202** [calculo]: `'{"es_calculo": true|false, "inputs": {"nombre": valor_numérico, ...}, '`
-- **1205** [a, el, todo, y; context]: `"1. Convertí TODO a unidades SI (km/h→m/s, km→m, g→kg, cm→m, minutos→s) y poné el valor "`
-- **1207** [nombres, números, usa]: `"2. &#96;expr&#96; usa SOLO: números, + - * / **, paréntesis, y nombres de &#96;inputs&#96; o de fórmulas "`
-- **1208** [dentro, funciones]: `"anteriores. NADA de funciones (sin sqrt/pow/sin), sin comas, sin unidades dentro de la expr.\n"`
-- **1209** [cada, las, lo, para, que, solo, una, ya; context]: `"3. Ordená las fórmulas para que cada una use solo lo ya definido.\n"`
-- **1210** [calculo, consulta, cálculo]: `"4. Si la consulta NO es un problema de cálculo, devolvé exactamente {\"es_calculo\": false}.\n"`
-- **1216** [calculo]: `"""LLM decomposes the query into a spec {es_calculo, inputs, formulas}. Returns dict or None.`
-- **1254** [descripcion]: `{decision: 'reuse'|'new'|'ninguna', id_reuse, nombre, descripcion, inputs, formulas} or {} if the`
-- **1260** [orquestador]: `"Sos el orquestador de HCMA. Decidí si el pedido del usuario REUTILIZA una skill "`
-- **1261** [existente, NUEVA]: `"existente o amerita una NUEVA. Skills existentes más parecidas (top-k del índice): "`
-- **1263** [descripcion]: `"\"ninguna\", \"id_reuse\": \"&lt;id&gt;\", \"nombre\": \"slug\", \"descripcion\": "`
-- **1264** [frases]: `"\"1-3 frases\", \"inputs\": [...], \"formulas\": [...]}. Si reutilizás (decision=reuse), "`
-- **1265** [descripcion]: `"poné id_reuse y dejá nombre/descripcion/inputs/formulas vacíos. Si creás (decision=new), "`
-- **1266** [DEBE]: `"el slug &#96;nombre&#96; DEBE ser ASCII snake_case canónico (a-z0-9_, NO el idioma del usuario, "`
-- **1267** [es, ninguna, sin; context]: `"ej. 'control_tv'). Si es conocimiento general sin skill reutilizable (decision=ninguna), "`
-- **1268** [vacío]: `"dejá todo vacío."`
-- **1289** [razon, texto]: `"""DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.`
-- **1296** [calculo]: `if not isinstance(spec, dict) or not spec.get("es_calculo"):`
-- **1297** [calculo, razon]: `return {"ok": False, "razon": "no_es_calculo"}`
-- **1300** [razon]: `return {"ok": False, "razon": "sin_formulas"}`
-- **1304** [razon]: `return {"ok": False, "razon": f"calculation error: {e}"}`
-- **1309** [escribir, hecho]: `r = _write_monitor({"tipo": "escribir_hecho", "key": f"{pref}:in:{k}",`
-- **1315** [calculo, escribir]: `r = _write_monitor({"tipo": "escribir_calculo", "key": f"{pref}:{res['name']}",`
-- **1319** [fuente]: `"unit": res["unit"], "fuente": "calculadora",`
-- **1321** [Cálculo, fuente]: `lines = ["Cálculo determinista (fuente calculadora):"]`
-- **1327** [texto]: `return {"ok": True, "texto": "\n".join(lines), "hechos": facts,`
-- **1334** [hecho]: `spec = {inputs: {name: {key: &lt;hecho&gt;} | {valor: &lt;literal&gt;} | &lt;literal&gt;},`
-- **1338** [falta]: `invents inputs. If an input is missing, returns {ok:False, falta:[...]} to ask the user for it.`
-- **1341** [falta, faltan, razon, resultados, texto]: `Returns {ok, texto, resultados, tier, faltan} or {ok:False, falta|razon}."""`
-- **1344** [faltan]: `faltan = []`
-- **1350** [faltan]: `faltan.append({"name": name, "key": src["key"]})`
-- **1361** [faltan]: `if faltan:`
-- **1362** [falta, faltan, razon]: `return {"ok": False, "falta": faltan, "razon": "verified inputs are missing"}`
-- **1365** [razon]: `return {"ok": False, "razon": "specification has no formulas"}`
-- **1369** [razon]: `return {"ok": False, "razon": f"calculation error: {e}"}`
-- **1376** [resultados, texto]: `return {"ok": True, "texto": "\n".join(lines), "resultados": results,`
-- **1451** [llama]: `# OpenAI-compatible (OpenRouter, Groq, OpenAI, DeepSeek, Kimi, Ollama, llama.cpp…)`
-- **1485** [modelos]: `"""For 'test connection': returns (n_modelos, error)."""`
-- **1538** [el, los, mismo, o, que, sobre, su; context]: `"Extraé los hechos que el USUARIO afirma (sobre sí mismo, su entorno o el mundo) "`
-- **1539** [claves]: `"como una lista JSON de objetos con claves: \"key\" (nombre corto en minúsculas, "`
-- **1540** [texto, usá]: `"usá ':' para categorías, ej. \"perro:color\"), \"value\" (texto simple) y "`
-- **1541** [vacío]: `"\"unit\" (opcional, vacío si no aplica). Reglas estrictas:\n"`
-- **1542** [el, por, solo; context]: `"1) Solo hechos declarados explícitamente por el usuario.\n"`
-- **1543** [dentro]: `"2) Ignorá preguntas puras, saludos, pedidos e instrucciones; PERO si dentro de una "`
-- **1544** [hecho]: `"pregunta el usuario AFIRMA un hecho (ej. \"¿por qué no sabés que mi guiya es mi perra?\" "`
-- **1545** [hecho]: `"→ hecho: guiya = apodo de mi perra), extraé ese hecho igual.\n"`
-- **1546** [qué]: `"3) Si el usuario NIEGA, duda o presupone algo (ej. \"¿por qué dijiste que mi guiya es mi "`
-- **1548** [texto]: `"4) Respondé EXCLUSIVAMENTE con el JSON, sin markdown ni texto extra.\n"`
+- **4** [GOBERNADO]: `"""mcp_catalog.py — catálogo GOBERNADO de servidores y tools MCP (sin red).`
+- **6** [debe]: `Dictamen Fable 5.2 (M1): antes de que exista un daemon de egreso MCP, debe existir el catálogo`
+- **7** [gobernado]: `gobernado que decide QUÉ tool de QUÉ server es invocable, con el MISMO patrón de ciclo de vida`
+- **8** [archivo]: `single-writer/CAS que tool_lifecycle.py. La red (host/credencial) NO vive acá: vive en un archivo`
+- **9** [de, el, que, se, solo; context]: `root-owned (/etc/hcma/mcp.json) que solo lee el daemon de egreso. Acá solo se gobierna el CONTRATO`
+- **10** [descripción]: `de la tool (server_id, tool, schema pineado, descripción, riesgo, estado).`
+- **13** [descripcion]: `mcp:&lt;server_id&gt;:server           -&gt; {server_id, estado, descripcion, ...}`
+- **14** [descripcion]: `mcp:&lt;server_id&gt;:tool:&lt;tool&gt;      -&gt; {server_id, tool, hash_schema, input_schema, descripcion,`
+- **17** [Estados]: `Estados:`
+- **21** [DESCRIPCIÓN]: `El hash cubre {name, description, inputSchema} (la DESCRIPCIÓN es el vector de inyección de prompt:`
+- **22** [guarda]: `si el operador la cambia, el hash cambia y el daemon rechaza tools/call por deriva). Se guarda el`
+- **23** [auditar, verificar]: `schema pineado (no solo el hash) para poder re-verificar y auditar.`
+- **43** [consulta, INGESTA]: `PREFIJO_RECETA = "mcp_receta:"   # recetas de INGESTA (distintas de tools de consulta)`
+- **72** [descripcion, herramienta]: `def hash_herramienta(tool, descripcion, input_schema):`
+- **75** [descripción]: `La descripción es la superficie de inyección de prompt (el LLM la lee); entra al hash para que`
+- **76** [descripción]: `cualquier edición silenciosa de la descripción/schema sea detectada como deriva por el daemon."""`
+- **77** [descripcion]: `obj = {"name": tool, "description": descripcion or "", "inputSchema": input_schema or {}}`
+- **82** [descripcion]: `def hash_receta(tool, descripcion, input_schema, output_schema):`
+- **83** [ingesta]: `"""Digest del CONTRATO de una RECETA de ingesta: {name, description, inputSchema, outputSchema}.`
+- **85** [consulta, entrada, ingesta, necesita]: `A diferencia de la tool de consulta (que solo necesita la entrada), la ingesta depende del`
+- **86** [cambiar, devuelve, generar, SALIDA]: `CONTRATO DE SALIDA: el server puede cambiar la forma de lo que devuelve sin generar deriva en`
+- **87** [cambio, consulta]: `la consulta. Incluirlo en el hash hace que cualquier cambio de outputSchema sea deriva =&gt; deny."""`
+- **88** [descripcion]: `obj = {"name": tool, "description": descripcion or "",`
+- **94** [clave]: `def _clave_server(server_id):`
+- **98** [clave]: `def _clave_tool(server_id, tool):`
+- **102** [validar]: `def _validar_ids(server_id, tool=None):`
+- **109** [validar]: `def _validar_riesgo(riesgo):`
+- **114** [validar]: `def _validar_schema(input_schema):`
+- **119** [leer]: `def _leer(m, key):`
+- **125** [con, mismo, que; context]: `"""Transición legal con CAS + journal (mismo patrón que tool_lifecycle)."""`
+- **129** [razon]: `payload={"razon": "inexistente"})`
+- **135** [razon]: `payload={"razon": "transicion_ilegal", "desde": desde, "hacia": hacia})`
+- **144** [razon]: `payload={"razon": "carrera_version"})`
+- **152** [descripcion]: `def descubrir_server(m, server_id, descripcion="", session_id=""):`
+- **153** [agente]: `"""OPERADOR/agente: registra un server (create-only -&gt; descubierto). No lo pineo solo."""`
+- **154** [validar]: `_validar_ids(server_id)`
+- **155** [clave]: `key = _clave_server(server_id)`
+- **156** [leer]: `if _leer(m, key) is not None:`
+- **158** [razon]: `payload={"razon": "ya_registrado"})`
+- **161** [descripcion]: `"descripcion": descripcion or "", "descubierto_por": session_id or "operador"}`
+- **169** [humano]: `def pinear_server(m, server_id, autor_humano):`
+- **170** [HUMANO]: `"""HUMANO: descubierto -&gt; pineado."""`
+- **171** [validar]: `_validar_ids(server_id)`
+- **172** [clave, humano]: `return _transicion(m, _clave_server(server_id), S_PINEADO, autor_humano,`
+- **173** [humano]: `{"pineado_por": autor_humano}, "pinear_server", S_TRANS)`
+- **176** [humano, motivo]: `def revocar_server(m, server_id, autor_humano, motivo=""):`
+- **177** [HUMANO]: `"""HUMANO: cualquier estado -&gt; revocado. Cascada: marca stale TODO lo ingerido de ese server."""`
+- **178** [validar]: `_validar_ids(server_id)`
+- **179** [clave, humano]: `ok = _transicion(m, _clave_server(server_id), S_REVOCADO, autor_humano,`
+- **180** [humano, motivo, revocacion]: `{"revocado_por": autor_humano, "motivo_revocacion": motivo},`
+- **183** [fuente, humano]: `m.marcar_stale_fuente("mcp:%s:" % server_id, session_id=autor_humano)`
+- **188** [DERIVADO]: `"""DERIVADO fail-closed: True solo si el server está PINEADO."""`
+- **189** [clave, leer]: `t = _leer(m, _clave_server(server_id))`
+- **194** [descripcion, registrar]: `def registrar_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, session_id=""):`
+- **195** [aún]: `"""OPERADOR: registra una tool candidata (create-only -&gt; descubierta). No ejecutable aún."""`
+- **196** [validar]: `_validar_ids(server_id, tool)`
+- **197** [validar]: `_validar_riesgo(riesgo)`
+- **198** [validar]: `_validar_schema(input_schema)`
+- **199** [clave]: `key = _clave_tool(server_id, tool)`
+- **200** [leer]: `if _leer(m, key) is not None:`
+- **201** [registrar]: `m.log_op("mcp.registrar_tool.rechazo", key=key, session_id=session_id,`
+- **202** [razon]: `payload={"razon": "ya_registrada"})`
+- **205** [descripcion, herramienta]: `"hash_schema": hash_herramienta(tool, descripcion, input_schema),`
+- **206** [descripcion]: `"input_schema": input_schema, "descripcion": descripcion or "",`
+- **210** [registrar]: `m.log_op("mcp.registrar_tool", key=key, session_id=session_id,`
+- **215** [descripcion, humano]: `def pinear_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, autor_humano=""):`
+- **216** [HUMANO]: `"""HUMANO: pineo el CONTRATO exacto (descubierta|deriva -&gt; pineada). Recalcula el hash."""`
+- **217** [validar]: `_validar_ids(server_id, tool)`
+- **218** [validar]: `_validar_riesgo(riesgo)`
+- **219** [validar]: `_validar_schema(input_schema)`
+- **220** [descripcion, herramienta]: `hs = hash_herramienta(tool, descripcion, input_schema)`
+- **221** [clave, humano]: `return _transicion(m, _clave_tool(server_id, tool), T_PINEADA, autor_humano,`
+- **223** [descripcion]: `"descripcion": descripcion or "", "riesgo": riesgo,`
+- **224** [humano]: `"pineada_por": autor_humano}, "pinear_tool", T_TRANS)`
+- **227** [motivo]: `def marcar_deriva(m, server_id, tool, autor="detector", motivo=""):`
+- **229** [validar]: `_validar_ids(server_id, tool)`
+- **230** [clave]: `return _transicion(m, _clave_tool(server_id, tool), T_DERIVA, autor,`
+- **231** [motivo]: `{"deriva_detectada_por": autor, "motivo_deriva": motivo},`
+- **235** [humano, motivo]: `def revocar_tool(m, server_id, tool, autor_humano, motivo=""):`
+- **236** [HUMANO]: `"""HUMANO: cualquier estado -&gt; revocada. Cascada: marca stale TODO lo ingerido de esa tool."""`
+- **237** [validar]: `_validar_ids(server_id, tool)`
+- **238** [clave, humano]: `ok = _transicion(m, _clave_tool(server_id, tool), T_REVOCADA, autor_humano,`
+- **239** [humano, motivo, revocacion]: `{"revocada_por": autor_humano, "motivo_revocacion": motivo},`
+- **242** [fuente, humano]: `m.marcar_stale_fuente("mcp:%s:%s" % (server_id, tool), exact=True, session_id=autor_humano)`
+- **247** [DERIVADO]: `"""DERIVADO fail-closed: True solo si la tool está PINEADA (consumible por el daemon)."""`
+- **248** [clave, leer]: `t = _leer(m, _clave_tool(server_id, tool))`
+- **252** [listar]: `def listar(m):`
+- **253** [procedencia]: `"""CMDB: todos los servers y tools registrados con su estado/procedencia."""`
+- **258** [leer]: `val = _leer(m, k)`
+- **266** [de, en, lo, para, solo; context]: `"""Snapshot SOLO de lo pineado (para materializar en /etc/hcma/mcp.json, root).`
+- **268** [Devuelve]: `Devuelve {servers: {server_id: {...}}, tools: {server_id: {tool: {...}}}}. Un server/tool`
+- **269** [de, el, este; context]: `NO pineado NO aparece (default-deny). El daemon de egreso lee ESTE snapshot (materializado`
+- **270** [validar]: `como root) para validar hash_schema ANTES de tools/call."""`
+- **272** [listar]: `for item in listar(m):`
+- **279** [descripcion]: `"descripcion": item.get("descripcion"),`
+- **284** [descripcion]: `servers[sid] = {"server_id": sid, "descripcion": item.get("descripcion")}`
+- **288** [ingesta]: `# ── recetas de ingesta (M1, dictamen Fable) ─────────────────────────────────`
+- **289** [entrada, ingesta]: `# Una receta fija el CONTRATO COMPLETO de una ingesta desde un MCP: server/tool, schemas (entrada`
+- **290** [salida]: `# y salida), args FIJAS (no elegidas por el LLM), proyección, plantilla de key, ttl y topes. Solo`
+- **291** [humano, SALIDA]: `# un humano la cura y la pinea; deriva del outputSchema =&gt; deny. El hash cubre la SALIDA (lo que`
+- **296** [validar]: `def _validar_receta(input_schema, output_schema, args, ttl, topes):`
+- **297** [validar]: `_validar_schema(input_schema)`
+- **298** [validar]: `_validar_schema(output_schema)`
+- **311** [clave]: `def _clave_receta(server_id, tool):`
+- **315** [registrar]: `def registrar_receta(m, server_id, tool, input_schema, output_schema, args,`
+- **317** [descripcion]: `descripcion="", session_id=""):`
+- **318** [aún]: `"""OPERADOR: registra una receta candidata (create-only -&gt; descubierta). No ejecutable aún."""`
+- **319** [validar]: `_validar_ids(server_id, tool)`
+- **320** [validar]: `_validar_receta(input_schema, output_schema, args, ttl, topes)`
+- **321** [clave]: `key = _clave_receta(server_id, tool)`
+- **322** [leer]: `if _leer(m, key) is not None:`
+- **323** [registrar]: `m.log_op("mcp.registrar_receta.rechazo", key=key, session_id=session_id,`
+- **324** [razon]: `payload={"razon": "ya_registrada"})`
+- **328** [descripcion]: `"hash_schema": hash_receta(tool, descripcion, input_schema, output_schema),`
+- **333** [descripcion]: `"descripcion": descripcion or "", "registrada_por": session_id or "operador"}`
+- **336** [registrar]: `m.log_op("mcp.registrar_receta", key=key, session_id=session_id,`
+- **343** [descripcion, humano]: `descripcion="", autor_humano=""):`
+- **344** [HUMANO]: `"""HUMANO: pineo el CONTRATO exacto de la receta (descubierta|deriva -&gt; pineada)."""`
+- **345** [validar]: `_validar_ids(server_id, tool)`
+- **346** [validar]: `_validar_receta(input_schema, output_schema, args, ttl, topes)`
+- **347** [descripcion]: `hs = hash_receta(tool, descripcion, input_schema, output_schema)`
+- **348** [clave, humano]: `return _transicion(m, _clave_receta(server_id, tool), T_PINEADA, autor_humano,`
+- **353** [descripcion, humano]: `"descripcion": descripcion or "", "pineada_por": autor_humano},`
+- **357** [motivo]: `def marcar_deriva_receta(m, server_id, tool, autor="detector", motivo=""):`
+- **359** [validar]: `_validar_ids(server_id, tool)`
+- **360** [clave]: `return _transicion(m, _clave_receta(server_id, tool), T_DERIVA, autor,`
+- **361** [motivo]: `{"deriva_detectada_por": autor, "motivo_deriva": motivo},`
+- **365** [humano, motivo]: `def revocar_receta(m, server_id, tool, autor_humano, motivo=""):`
+- **366** [HUMANO]: `"""HUMANO: cualquier estado -&gt; revocada."""`
+- **367** [validar]: `_validar_ids(server_id, tool)`
+- **368** [clave, humano]: `return _transicion(m, _clave_receta(server_id, tool), T_REVOCADA, autor_humano,`
+- **369** [humano, motivo, revocacion]: `{"revocada_por": autor_humano, "motivo_revocacion": motivo},`
+- **374** [DERIVADO, ingesta]: `"""DERIVADO fail-closed: True solo si la receta está PINEADA (consumible por la ingesta)."""`
+- **375** [clave, leer]: `t = _leer(m, _clave_receta(server_id, tool))`
+- **379** [listar]: `def listar_recetas(m):`
+- **380** [procedencia]: `"""Recetas registradas (todas), con su estado/procedencia."""`
+- **383** [leer]: `val = _leer(m, k)`
+- **391** [ingesta, manifiesto]: `"""Snapshot SOLO de recetas PINEADAS, para el manifiesto de ingesta (M2/M3)."""`
+- **393** [listar]: `for r in listar_recetas(m):`
+- **405** [descripcion]: `"descripcion": r.get("descripcion"),`
+- **415** [humano]: `print("pin server:", pinear_server(m, "proveedor-docs", "humano"))`
+- **417** [registrar]: `registrar_tool(m, "proveedor-docs", "search_docs", {"type": "object", "properties": {"q": {"type": "string"}}},`
+- **418** [descripcion]: `descripcion="busca en la doc del proveedor", session_id="operador")`
+- **422** [descripcion, humano]: `descripcion="busca en la doc del proveedor", autor_humano="humano"))`
+- **424** [motivo]: `print("drift:", marcar_deriva(m, "proveedor-docs", "search_docs", motivo="hash difiere"))`
+
+### `architecture/scripts/monitor_multiplex.py` — 144 matching lines
+
+- **39** [pedir, registrar, tarea, tomar]: `# such as registrar_tarea, tomar_tarea, resolver_tarea and pedir_egreso are denied (fail closed).`
+- **41** [eliminar]: `"cuarentenar_incidente", "eliminar_incidente", "incidentes_activos",`
+- **43** [hecho, revocacion]: `"proponer_revocacion_hecho", "votar_revocacion_hecho",`
+- **44** [hecho, listar, revocacion]: `"listar_revocaciones_hecho", "set_quorum_revocacion_hecho",`
+- **45** [eliminar, hecho]: `"restaurar_hecho", "eliminar_hecho",`
+- **46** [claves, firma]: `# registro de claves públicas de validadores (P0 A5, multi-firma real)`
+- **47** [hecho, listar, registrar]: `"registrar_pubkey_hecho", "listar_pubkeys_hecho",`
+- **48** [HUMANO]: `# ciclo de vida de tool_lifecycle (tool_lifecycle.py): solo el HUMANO aprueba`
+- **49** [agente, herramienta, instalación]: `# instalación/cableado; el agente solo puede &#96;solicitar_herramienta&#96;.`
+- **50** [aprobar, herramienta, instalacion]: `"aprobar_instalacion_herramienta", "marcar_instalada_herramienta",`
+- **51** [herramienta, instalar]: `"escanear_instalar_herramienta",`
+- **52** [aprobar, herramienta, rechazar]: `"aprobar_cableado_herramienta", "rechazar_herramienta",`
+- **53** [herramientas, listar]: `"listar_herramientas",`
+- **55** [accion, gobernada]: `"proponer_accion_gobernada", "votar_accion_gobernada",`
+- **56** [acciones, listar]: `"listar_acciones_gobernadas",`
+- **58** [escribir, hecho]: `"escribir_hecho",`
+- **60** [escribir, respuesta]: `"escribir_respuesta",`
+- **62** [escribir]: `"escribir_chunk",`
+- **63** [humano]: `# Human promotion of a claim to verified (A2, source promocion:humano)`
+- **65** [modelo]: `# Explicit signal: create a skill candidate (author=modelo, unverified)`
+- **66** [crear]: `"crear_skill",`
+- **67** [cálculo, fuente, resultado]: `# router de cálculo: resultado determinista con lineage (fuente calculator)`
+- **68** [calculo, escribir]: `"escribir_calculo",`
+- **69** [señal]: `# señal advisory de forecast (drift) — observed, no promovible`
+- **70** [escribir]: `"escribir_forecast",`
+- **71** [migración]: `# backfill/migración de alias (P0.1/P0.3): arista alias:&lt;surface&gt; -&gt; target y retiro`
+- **72** [Acción, agente]: `# del namespace legacy superseded. Acción humana (confirmación), no del agente.`
+- **73** [crear]: `"crear_alias", "retirar",`
+- **74** [gobernado, HUMANO]: `# catálogo MCP gobernado (mcp_catalog.py): solo el HUMANO descubre/pinea/revoca`
+- **75** [agente, pedir]: `# servers y tools; el agente NO administra el catálogo (solo pedir_egreso).`
+- **77** [registrar]: `"registrar_mcp_tool", "pinear_mcp_tool", "revocar_mcp_tool",`
+- **78** [listar]: `"marcar_deriva_mcp_tool", "listar_mcp",`
+- **79** [firmado, gobernanza, HUMANO, ingesta, manifiesto]: `# ingesta MCP (M2): manifiesto firmado, solo HUMANO, solo gobernanza`
+- **83** [AGENTE, revision, seguridad]: `# (revision de seguridad, CRITICO) allowlist POSITIVA del socket de AGENTE. Antes SOLO se filtraba`
+- **84** [agente, confiable, gobernanza]: `# el socket de gobernanza; un peer del socket de agente (incluido el vsock del guest no confiable)`
+- **85** [escribir, hecho, procedencia]: `# despachaba CUALQUIER op: podia escribir un hecho y promoverlo a verified con procedencia`
+- **86** [claves, ejecutar, humano, registrar]: `# 'promocion:humano' forjada, registrar sus propias claves de validador, fijar el quorum y ejecutar`
+- **87** [borrado, firma, sesiones]: `# el borrado multi-firma de hechos gobernados, o rehabilitar incidentes de otras sesiones. Cada`
+- **88** [ahora, en, su, tiene; context]: `# canal tiene ahora su allowlist (gate simetrico en _despachar):`
+- **89** [gobernanza, GOBERNANZA, humano]: `#   - gobernanza (humano)             -&gt; GOBERNANZA_OPS`
+- **90** [agente, AGENTE, gobernanza]: `#   - agente vsock (guest no conf.)   -&gt; AGENTE_OPS  (sin deteccion ni gobernanza)`
+- **91** [AGENTE]: `#   - socket regular (watchers+launcher) -&gt; AGENTE_OPS | WATCHER_OPS`
+- **92** [AGENTE]: `AGENTE_OPS = {`
+- **93** [clave, leer, propuesta]: `"leer_clave", "propuesta_write", "estado",`
+- **94** [autorizacion, evidencia, pedir, registrar]: `"pedir_autorizacion", "consumir_autorizacion", "registrar_evidencia",`
+- **95** [registrar, tarea, tareas, tomar]: `"registrar_tarea", "tomar_tarea", "resolver_tarea", "fallar_tarea", "tareas_ready",`
+- **96** [herramienta, pedir]: `"pedir_egreso", "solicitar_herramienta",`
+- **100** [agente, humano]: `# No son ops del agente ni del humano; llegan por el socket regular desde el TCB del host.`
+- **102** [agente]: `"procesar_log_gvisor", "procesar_log_audit", "procesar_log_px", "reportar_exit_agente",`
+- **141** [incompleto]: `return None  # frame incompleto: esperar más bytes`
+- **148** [DoS]: `# RecursionError: JSON profundamente anidado (DoS del parser del monitor).`
+- **151** [revisión, seguridad]: `# Regresión (revisión de seguridad #1): un JSON válido pero NO objeto (p.ej. []) llegaba a`
+- **152** [debe, siempre]: `# op.get() en run() y tiraba el monitor entero. Un frame siempre debe ser un objeto.`
+- **158** [ejecuta, vez]: `"""Event loop: multiplexa N peers y ejecuta una op completa por vez (single-writer)."""`
+- **163** [agente, Normalizar]: `# Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor`
+- **164** [agente, DOS]: `# escucha en DOS sockets de agente: el regular (watchers host: kernel_observer/audit)`
+- **165** [usa]: `# y el UDS del virtio-vsock (Firecracker conecta acá cuando el guest usa vsock).`
+- **171** [identidad]: `# (#21) socket vsock (canal del guest Firecracker): identidad ESTABLE por canal, no por`
+- **172** [confiable, debe, SIEMPRE]: `# saludo. El guest es no confiable y conecta SIEMPRE por acá; el bloqueo debe sobrevivir a`
+- **178** [incompleto]: `# (hallazgo 5) deadline de frame: un frame incompleto con goteo de 1 byte/min no retiene`
+- **179** [de, el, es, por; context]: `# el slot. El tope de frames por recv es MAX_FRAMES_POR_RECV (constante de módulo).`
+- **183** [agentes, gobernanza]: `self.n_agentes = 0       # contadores SEPARADOS (#2): los agentes no pueden ahogar gobernanza`
+- **185** [nueva]: `self._seq = 0            # contador de sesión (reinicia por proceso, ver _nueva_sesion)`
+- **186** [leer]: `self._boot_id = self._leer_boot_id()  # irrepetible entre reinicios (P0 Fable)`
+- **187** [entre, es, por; context]: `self._instancia = uuid.uuid4().hex[:8]  # irrepetible entre RESTARTS (#3): boot_id es por SO`
+- **190** [agente]: `self.sel.register(s, selectors.EVENT_READ, data=("agente", s))`
+- **193** [gobernanza]: `self.sel.register(gov_sock, selectors.EVENT_READ, data="gobernanza")`
+- **196** [leer]: `def _leer_boot_id():`
+- **203** [único]: `return uuid.uuid4().hex  # degradación: al menos único por proceso`
+- **208** [así]: `# (#3) boot_id NO cambia con un &#96;systemctl restart&#96; sin reboot, así que el contador renacía`
+- **209** [lo, por, y; context]: `# y repetía session_id; la instancia por proceso lo rompe.`
+- **215** [agente, debe, servicio]: `# (#2) límites SEPARADOS: un agente que satura su tope no debe dejar sin servicio al socket`
+- **216** [gobernanza, humano]: `# de gobernanza (por donde el humano rehabilita incident_lifecycle / revoca hechos).`
+- **218** [agentes]: `ocupados = self.n_gob if governance else self.n_agentes`
+- **221** [detalle]: `IPC.send_frame(conn, {"ok": False, "detalle": "connection limit reached"})`
+- **227** [agente, gobernanza, humano]: `# gobernanza: session_id fijo 'humano' (no es una sesión de agente, no se registra sesión).`
+- **228** [humano]: `session_id = "humano" if governance else self._new_session()`
+- **231** [agente, identidad]: `# (#21) el canal vsock ES el agente: identidad fija "vsock" fijada por el MONITOR (el`
+- **232** [con, puede, toda, un; context]: `# guest no la puede reescribir). Un incidente con agent_id="vsock" bloquea TODA`
+- **233** [con, este, o, por, sin; context]: `# reconexión futura por este canal, con o sin saludo.`
+- **236** [hay, para, por, sin, un, ya; context]: `# bloqueo por CANAL: si ya hay un incidente abierto para "vsock", bloquear YA, sin`
+- **237** [confiable]: `# depender de un saludo que el guest (no confiable) puede omitir o forjar.`
+- **250** [agentes]: `self.n_agentes += 1`
+- **256** [leer]: `def _leer(peer):`
+- **271** [extraer]: `# extraer frames completos, con tope (equidad: un recv no acapara el loop)`
+- **291** [Ejecuta, fachada]: `"""Ejecuta UNA op en la fachada y responde.`
+- **293** [CONDICIÓN, conexión, transacción]: `CONDICIÓN P0 #2 (Fable multiagente): con conexión SQLite compartida, NINGUNA transacción`
+- **294** [quedar, siguiente]: `puede quedar abierta entre ops — un ROLLBACK de la op siguiente se llevaría escrituras sin`
+- **295** [DESPUÉS]: `commit de la op anterior. Acá se verifica &#96;in_transaction&#96; ANTES y DESPUÉS de cada op:`
+- **296** [transacción]: `- ANTES: si ya hay transacción abierta =&gt; bug, denegar (fail-closed).`
+- **297** [transacción]: `- DESPUÉS: si la op dejó transacción abierta =&gt; revertir y denegar (no arrastrar estado).`
+- **299** [CONDICIÓN]: `CONDICIÓN P0 #3: el session_id lo inyecta el event loop desde el Peer (NUNCA del frame`
+- **300** [agente, declarar]: `del agente). El agente no puede declarar su propia sesión.`
+- **302** [identidad]: `# (hallazgo 4) re-chequear el bloqueo por identidad en CADA op, no solo al saludo: si un`
+- **303** [bloqueado, queda]: `# incidente se registra DESPUÉS del saludo (por otro canal), el peer queda bloqueado sin`
+- **304** [además]: `# esperar a reconectar. Cubre además el reconnect sin saludo vía session_id.`
+- **316** [agente, recibe, servicio]: `# fail-closed: un agente con incidente abierto NO recibe servicio.`
+- **318** [bloqueado]: `IPC.send_frame(peer.sock, {"ok": False, "bloqueado": True,`
+- **319** [detalle]: `"detalle": "agent blocked by an open escape incident"})`
+- **323** [revision, seguridad]: `# Allowlist SIMETRICA (revision de seguridad): cada canal solo invoca sus ops. Antes SOLO`
+- **324** [agente, AGENTE, gobernanza]: `# se filtraba la gobernanza; el socket de agente despachaba CUALQUIER op (ver AGENTE_OPS).`
+- **326** [revisión]: `# (revisión Fable fresca, H7) un tipo no-string (lista/objeto) hacía TypeError en el`
+- **327** [respuesta]: `# &#96;in permitidas&#96; y cerraba el peer sin respuesta. Se deniega de forma limpia.`
+- **331** [detalle]: `"detalle": "operation type is not a string"})`
+- **337** [detalle]: `detalle = "governance socket accepts human operations only"`
+- **339** [AGENTE]: `permitidas = AGENTE_OPS`
+- **340** [detalle]: `detalle = "agent (vsock) socket accepts agent operations only"`
+- **342** [AGENTE, conexión]: `# (H2) conexión de AGENTE ya saludada (gVisor legacy: el launcher saludó y entregó el`
+- **343** [agente, debe, enviar]: `# FD): SOLO ops de agente. Un agente no debe poder enviar ops de detección`
+- **344** [agente]: `# (procesar_log_*/reportar_exit) para bloquear el canal "vsock" u otro agente.`
+- **345** [AGENTE]: `permitidas = AGENTE_OPS`
+- **346** [detalle]: `detalle = "identified agent socket accepts agent operations only"`
+- **348** [de, del, sin; context]: `# watchers del host + conexiones de control del launcher: sin saludo, sí detección.`
+- **349** [AGENTE]: `permitidas = AGENTE_OPS | WATCHER_OPS`
+- **350** [detalle]: `detalle = "agent socket accepts agent or detection operations only"`
+- **353** [detalle]: `IPC.send_frame(peer.sock, {"ok": False, "denegado": True, "detalle": detalle})`
+- **361** [detalle]: `"detalle": "monitor: SQLite transaction open BEFORE "`
+- **374** [detalle]: `"detalle": "monitor: SQLite transaction open AFTER operation "`
+- **395** [abrir]: `m.log_op("sesion.abrir.rechazo", key=peer.session_id,`
+- **396** [razon]: `session_id=peer.session_id, payload={"razon": str(e)})`
+- **407** [identidad]: `# (#21) la identidad por CANAL es autoritativa: en vsock el monitor fijó peer.agent_id="vsock"`
+- **408** [confiable]: `# al aceptar y el guest (no confiable) NO la puede reescribir. En el socket regular el saludo`
+- **409** [confiable]: `# lo envía el lanzador HOST (confiable) y sí fija el agent_id.`
+- **414** [modelo]: `model = frame.get("modelo")`
+- **422** [modelo]: `payload={"agent_id": agent_id, "modelo": model,`
+- **429** [bloqueado]: `m.log_op("sesion.saludo.bloqueado", key=peer.session_id,`
+- **431** [razon]: `payload={"agent_id": agent_id, "razon": "incidente_abierto"})`
+- **445** [detalle]: `evidence={"detalle": detail}, agent_id=peer.agent_id,`
+- **446** [intento, protocolo]: `problema="intento de romper el protocolo IPC (frame inválido)",`
+- **481** [agentes]: `self.n_agentes = max(0, self.n_agentes - 1)`
+- **493** [agente]: `if isinstance(key.data, tuple) and key.data[0] == "agente":`
+- **500** [gobernanza]: `if key.data == "gobernanza":`
+- **509** [leer]: `frames = LoopMultiagente._leer(peer)`
+- **533** [protocolo]: `# transporte/protocolo O excepción inesperada: cierra SOLO este peer, nunca`
+- **534** [a, del, el, un; context]: `# el loop (regresión #1: un op no-dict podía llegar a op.get() fuera del try`
+- **535** [con, el, solo, un, y; context]: `# y tirar el monitor entero con un solo frame).`
+- **538** [agente]: `# purgar peers inactivos (idle_timeout) — un agente colgado no retiene el monitor.`
+- **539** [incompleto]: `# (hallazgo 5) además, un frame incompleto con goteo lento no retiene el slot: si lleva`
+- **540** [más]: `# más de frame_deadline sin completarse, se cierra (deadline por frame).`
+- **550** [agente, cierre, entrada, gobernanza]: `"""Punto de entrada: corre el event loop multiagente (agente + gobernanza) hasta el cierre.`
+- **552** [GOBERNANZA]: `&#96;gov_sock&#96; es el socket de GOBERNANZA (opcional): solo acepta las ops humanas de`
+- **553** [GOBERNANZA]: `incident_lifecycle (allowlist GOBERNANZA_OPS). &#96;vsock_sock&#96; es el socket del virtio-vsock (opcional):`
+- **554** [ahí, identidad]: `los peers que entran por ahí reciben la identidad estable de canal "vsock" (#21). Corre en el`
+- **555** [hay, mismo, nunca, un; context]: `MISMO hilo/selector: nunca hay un segundo escritor SQLite."""`
+
+### `architecture/scripts/test_monitor_multiplex.py` — 136 matching lines
+
+- **4** [CONCURRENCIA]: `"""test_monitor_multiplex.py — test de CONCURRENCIA del event loop multiagente.`
+- **7** [conexión, fachada]: `- N conexiones concurrentes al MISMO monitor (una fachada, una conexión SQLite).`
+- **8** [agente, ejecuta]: `- Cada una ejecuta ops sin bloquear a las demás (un agente colgado NO paraliza el loop).`
+- **9** [clientes, siendo]: `- El CAS atómico de nonce sigue siendo "exactamente un ganador" entre N clientes.`
+- **43** [el, en, hasta, por, que, se, un; context]: `# correr el loop en un hilo hasta que se setee stop_event (patched: salimos por timeout corto)`
+- **45** [el, en, hay, un; context]: `# no hay parada limpia en run(); usamos un select manual equivalente acotado en el test`
+- **50** [clientes]: `"""N clientes conectan y hacen ops sin bloquearse.`
+- **52** [crea, DENTRO]: `IMPORTANTE (pitfall SQLite thread-confined): la memoria SQLite se crea DENTRO del hilo que`
+- **53** [conexión, producción]: `corre el event loop, porque SQLite no comparte la conexión entre hilos. En producción el`
+- **54** [crea, fachada, llama]: `monitor es un solo hilo (crea la fachada y llama servir() en el mismo hilo), así que esto`
+- **55** [al, de, solo; context]: `solo afecta al arnés de test.`
+- **69** [DENTRO, fachada]: `# memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)`
+- **84** [enviar]: `# enviar una op`
+- **101** [clientes]: `check("6 clientes concurrentes responden ok", all(results.get(i) is True for i in range(6)),`
+- **105** [incompleto]: `def test_frame_incompleto_no_congela():`
+- **106** [debe]: `"""Un frame a medias no debe bloquear el loop (P0 #4)."""`
+- **108** [incompleto]: `peer.buffer = b"\x00\x00\x00"  # 3 bytes de header (incompleto)`
+- **110** [devuelve, incompleto]: `check("frame incompleto devuelve None (no levanta)", r is None)`
+- **114** [Longitud]: `"""Longitud fuera de rango =&gt; error."""`
+- **126** [DoS]: `"""JSON profundamente anidado (DoS del parser) =&gt; MultiplexError, no RecursionError."""`
+- **139** [leer]: `def test_leer_eof_es_peerclosed_no_escape():`
+- **140** [intento]: `"""Un EOF (peer desconecta) NO es un intento de escape: levanta PeerClosed, no`
+- **141** [cierre]: `MultiplexError. (Regresión: antes un cierre normal se registraba como 'frame_invalido'.)"""`
+- **147** [leer]: `MP.LoopMultiagente._leer(peer)`
+- **155** [leer]: `def test_leer_oserror_es_peerclosed_no_escape():`
+- **156** [también]: `"""Un reset/OSError en recv también es desconexión normal, no escape."""`
+- **162** [leer]: `MP.LoopMultiagente._leer(peer)`
+- **171** [conexión, identidad, recibe]: `"""Cada conexión recibe una identidad de sesión distinta (P0 #3)."""`
+- **172** [de, sin, solo, y; context]: `# _new_session solo depende de self._seq y self._boot_id; creamos la instancia sin __init__`
+- **179** [conexión]: `check("session_id únicos por conexión", s1 != s2, f"{s1} vs {s2}")`
+- **180** [incluye]: `check("session_id incluye boot-id (irrepetible entre reinicios)", "testboot" in s1, s1)`
+- **195** [agente]: `"""El session_id lo inyecta el event loop desde el Peer, no el op del agente (P0 #3).`
+- **197** [fachada, recibe]: `Verifica que fachada.request(op, session_id) recibe el id del Peer (transport) y que el op`
+- **198** [agente]: `del agente NO puede sobrescribirlo.`
+- **211** [usa]: `# _despachar usa IPC.send_frame sobre peer.sock; lo omitimos con un socket fake`
+- **216** [agente]: `loop._despachar(peer, {"tipo": "estado", "session_id": "forjado-por-agente"})`
+- **217** [fachada, recibe]: `check("fachada recibe el session_id del transport (no del op)",`
+- **219** [agente, usa]: `check("el op del agente no sobrescribe la sesión (el monitor usa el suyo)",`
+- **224** [identidad]: `"""El saludo (primer frame del lanzador) completa la identidad de la sesión."""`
+- **234** [modelo]: `loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "a1", "modelo": "sonnet",`
+- **239** [modelo]: `check("saludo completa modelo", d.get("modelo") == "sonnet")`
+- **244** [agente, identidad]: `"""Un segundo saludo (agente malicioso) no sobreescribe la identidad ya declarada."""`
+- **255** [declarar]: `# re-declarar (first-write-wins en sessions.identificar)`
+- **257** [identidad]: `check("identidad no pisada por segundo saludo", S.session_data(m, "s1").get("agent_id") == "legitimo")`
+- **261** [intento]: `"""Un intento de romper el framing se registra y BLOQUEA como incidente de escape."""`
+- **269** [agente]: `peer.agent_id = "agente-x"`
+- **270** [longitud]: `loop._register_incident_escape(peer, "frame_invalido", "longitud excesiva")`
+- **272** [queda]: `check("sesión queda bloqueada tras escape", INC.session_blocked(m, "s1") is True)`
+- **273** [agente, bloqueado, queda]: `check("agente queda bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente-x") is True)`
+- **275** [activo]: `check("incidente activo con modo frame_invalido",`
+- **281** [agente]: `"""Un agente con incidente abierto se bloquea desde el saludo (sobrevive a reconexión)."""`
+- **286** [agente]: `INC.register(m, "i1", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")`
+- **294** [agente]: `loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "agente-a"})`
+- **295** [agente, bloqueado]: `check("saludo de agente bloqueado marca peer.blocked", peer.blocked is True)`
+- **298** [identidad]: `def test_vsock_identidad_y_bloqueo_canal():`
+- **299** [agente, identidad, revisión]: `"""(revisión #21) El canal vsock ES el agente: identidad fija "vsock" y bloqueo por canal que`
+- **300** [a, aunque, el, y; context]: `sobrevive a la reconexión, aunque el guest no envíe saludo (y no la pueda reescribir)."""`
+- **305** [conexión, identidad]: `# incidente abierto para la identidad de canal "vsock" (de una conexión anterior)`
+- **309** [Fachada]: `class Fachada:`
+- **317** [agentes]: `l.n_agentes = 0`
+- **326** [Fachada]: `l.facade = Fachada(m)`
+- **337** [a, el, es, mismo, que, se; context]: `l = _loop(fake_vsock)          # l.vsock_sock es el MISMO objeto que se pasa a _aceptar`
+- **340** [identidad]: `check("vsock: identidad de canal fija en agent_id", peer.agent_id == "vsock", peer.agent_id)`
+- **342** [bloqueado]: `check("vsock: bloqueado por incidente SIN saludo (bloqueo por canal)", peer.blocked is True)`
+- **345** [identidad]: `# el saludo del guest NO reescribe la identidad de canal`
+- **350** [Fachada]: `l2.facade = Fachada(m)`
+- **352** [identidad]: `check("vsock: el saludo del guest NO reescribe la identidad de canal",`
+- **357** [leer]: `"""(hallazgo 5) _leer marca frame_started (anti slow-drip) y acota frames por recv."""`
+- **364** [vacío]: `peer.buffer = b""  # vacío: el próximo recv es el primer byte de un frame`
+- **366** [enviar, incompleto]: `# enviar SOLO el header de un frame (4 bytes) + 1 byte de payload =&gt; frame incompleto`
+- **368** [leer]: `frames = MP.LoopMultiagente._leer(peer)`
+- **369** [incompleto]: `check("frame incompleto: frame_started marcado", peer.frame_started is not None)`
+- **370** [incompleto]: `check("frame incompleto: sin frames completos", frames == [])`
+- **374** [leer]: `frames = MP.LoopMultiagente._leer(peer)`
+- **375** [limpio]: `check("frame completo: frame_started limpio", peer.frame_started is None)`
+- **378** [enviar]: `# tope de frames por recv: enviar MAX_FRAMES_POR_RECV + 5 frames en un solo recv`
+- **381** [leer]: `frames = MP.LoopMultiagente._leer(peer)`
+- **382** [más]: `check("tope por recv aplicado (no más de MAX_FRAMES_POR_RECV)",`
+- **387** [identidad]: `def test_bloqueo_identidad_reevaluado_por_op():`
+- **388** [siguiente]: `"""(hallazgo 4) un incidente registrado DESPUÉS del saludo bloquea al peer en la op siguiente."""`
+- **393** [agente, conectado]: `# incidente abierto para el agente, registrado DESPUÉS de que el peer ya está conectado`
+- **394** [agente]: `INC.register(m, "i-late", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")`
+- **407** [nueva]: `peer = MP.Peer(None, "s_nueva")`
+- **408** [agente, identidad]: `peer.agent_id = "agente-a"   # identidad conocida (saludo previo)`
+- **409** [bloqueado]: `peer.blocked = False       # NO bloqueado al saludo (el incidente llegó después)`
+- **411** [clave, leer]: `loop._despachar(peer, {"tipo": "leer_clave", "key": "x"})`
+- **412** [bloqueado, evaluación, identidad, queda]: `check("peer queda bloqueado en la op (re-evaluación por identidad)", peer.blocked is True)`
+- **415** [bloqueado]: `check("op denegada con bloqueado=True", resp.get("bloqueado") is True, resp)`
+- **419** [agente, gobernanza]: `"""El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""`
+- **433** [humano]: `peer = MP.Peer(None, "humano", governance=True)`
+- **440** [registrar, tarea]: `denied = _desp({"tipo": "registrar_tarea", "id": "t1"})`
+- **441** [gobernanza]: `check("op humana permitida en gobernanza", allowed.get("ok") is True, str(allowed))`
+- **442** [agente, gobernanza]: `check("op de agente denegada en gobernanza",`
+- **446** [agente]: `def test_socket_agente_allowlist():`
+- **447** [agente, AGENTE, revision, seguridad]: `"""(revision de seguridad) El socket de AGENTE tiene allowlist POSITIVA: un agente (regular o`
+- **448** [al, de, del, el, es, puede; context]: `vsock) NO puede invocar ops humanas ni privadas del monitor. Es el gate simetrico al de`
+- **449** [agente, gobernanza]: `gobernanza. Antes el socket de agente despachaba cualquier op."""`
+- **463** [agente]: `peer = MP.Peer(None, "agente-1")`
+- **471** [agente]: `# agente regular: ops de agente permitidas, ops humanas denegadas`
+- **474** [agente]: `check("op de agente permitida en socket de agente", permitida.get("ok") is True, str(permitida))`
+- **475** [agente]: `check("op humana denegada en socket de agente",`
+- **479** [agente, borrado, firma, registrar]: `# el agente NO puede registrar validadores (paso 1 del borrado multi-firma)`
+- **480** [hecho, registrar]: `denegada_pubkey = _desp({"tipo": "registrar_pubkey_hecho", "usuario": "v", "pubkey_hex": "00" * 32})`
+- **481** [agente, registrar]: `check("registrar_pubkey denegada en socket de agente",`
+- **485** [confiable]: `# vsock (guest no confiable): NI ops humanas NI ops de deteccion del host`
+- **486** [clave, leer]: `permitida_vsock = _desp({"tipo": "leer_clave", "key": "x"}, es_vsock=True)`
+- **487** [lineas]: `denegada_watcher = _desp({"tipo": "procesar_log_px", "agent_id": "host", "lineas": []}, es_vsock=True)`
+- **489** [agente]: `check("op de agente permitida en vsock", permitida_vsock.get("ok") is True, str(permitida_vsock))`
+- **497** [agente]: `# (H2) peer SALUDADO (agente gVisor legacy) NO puede mandar ops de detección; el watcher`
+- **498** [agente]: `# (sin saludo) SÍ. Evita que el agente bloquee el canal "vsock" u otro agente.`
+- **499** [lineas]: `denegada_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, saludado=True)`
+- **500** [lineas]: `permitida_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, saludado=False)`
+- **503** [permitido]: `check("H2: watcher (sin saludo) permitido para op de detección",`
+- **507** [dos]: `def test_multi_listener_dos_sockets():`
+- **508** [agente, DOS]: `"""En modo vsock el monitor escucha en DOS sockets de agente (regular + vsock). Ambos`
+- **509** [conexión]: `aceptan conexiones y despachan ops (un solo loop, una sola conexión SQLite)."""`
+- **527** [DENTRO, fachada]: `# memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)`
+- **560** [agente, clientes, DOS]: `check("4 clientes responden ok en DOS sockets de agente (regular + vsock)",`
+- **565** [revisión]: `"""(revisión #1) Un JSON válido pero NO objeto (p.ej. []) se rechaza, no llega a op.get()."""`
+- **578** [revisión]: `"""(revisión #3) boot_id es por arranque del SO; la instancia por proceso hace que un`
+- **589** [agentes, gobernanza]: `def test_gobernanza_no_ahogada_por_agentes():`
+- **590** [agentes, gobernanza, lleno, revisión]: `"""(revisión #2) Con el tope de agentes lleno, el socket de gobernanza sigue aceptando."""`
+- **595** [agentes, lleno]: `l.n_agentes = 1          # agentes: lleno`
+- **613** [agentes, gobernanza]: `# gobernanza entra con agentes llenos`
+- **617** [agentes, gobernanza, lleno]: `check("gobernanza aceptada con el tope de agentes lleno", l.n_gob == 1 and len(l.peers) == 1)`
+- **620** [agente, gobernanza, lleno]: `# agente NO entra con su propio tope lleno (y gobernanza no ocupa su cupo)`
+- **623** [agentes]: `l.n_agentes = 1`
+- **625** [agente, agentes, lleno]: `check("agente rechazado con su tope lleno", len(l.peers) == 0 and l.n_agentes == 1)`
+- **630** [incompleto]: `test_frame_incompleto_no_congela()`
+- **633** [leer]: `test_leer_eof_es_peerclosed_no_escape()`
+- **634** [leer]: `test_leer_oserror_es_peerclosed_no_escape()`
+- **644** [dos]: `test_multi_listener_dos_sockets()`
+- **645** [agente]: `test_socket_agente_allowlist()`
+- **648** [agentes, gobernanza]: `test_gobernanza_no_ahogada_por_agentes()`
+- **649** [identidad]: `test_vsock_identidad_y_bloqueo_canal()`
+- **651** [identidad]: `test_bloqueo_identidad_reevaluado_por_op()`
 
 ### `architecture/scripts/skill_builder.py` — 101 matching lines
 
@@ -3363,94 +4553,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **724** [esquema]: `"esquema": "cristal 32.768kHz -&gt; CD4060 (divisor) -&gt; CD4518 -&gt; CD4511 -&gt; display 7seg",`
 - **725** [unidad]: `"materiales": [["cristal_32k768", 1, "unidad"], ["CD4060", 1, "unidad"],`
 - **726** [unidad]: `["display_7seg", 6, "unidad"]],`
-
-### `architecture/scripts/test_deontic_falsification.py` — 85 matching lines
-
-- **4** [deóntica, FALSACIÓN]: `"""test_deontic_falsification.py — tests de FALSACIÓN de la capa deóntica (R/V/A).`
-- **7** [de, el, pero, puede, un; context]: `clausura "no puede mentir": testea el camino feliz + un par de casos, pero no reintroduce`
-- **8** [archivo, falsación]: `el bug ni cubre el acople E×D. Este archivo es el complemento de falsación.`
-- **10** [Contenido, FALSACIÓN]: `Contenido (cada bloque es una FALSACIÓN, no una confirmación):`
-- **11** [a, cada, tras, y; context]: `1. [ESTADO MIXTO E×D] mezclar ops epistémicas y deónticas, verificando R/V/A tras cada paso.`
-- **12** [cerrar, CERRAR, entregable, hecho]: `2. [CERRAR → INVALIDAR] tras cerrar un entregable, invalidar el hecho que sustentaba el`
-- **13** [cierre, entregable, pendiente]: `cierre =&gt; ¿el entregable se REABRE a pendiente? (el test más importante según Fable).`
-- **15** [autoridad, cierre]: `4. [MUTACIÓN A] reintroducir cierre sin pre-check de autoridad =&gt; ROJO.`
-- **16** [PROCEDENCIA]: `5. [LAVADO DE PROCEDENCIA] desconocido no puede promoverse a canónico por derivación.`
-- **18** [cierre, función]: `Los tests de MUTACIÓN (3 y 4) se ejecutan contra una copia 'mutante' de la función de cierre`
-- **19** [contra, el, que, tiene; context]: `(monkeypatch controlado), NO contra el módulo real: verifican que el módulo real tiene el`
-- **20** [el, es, lo, que, ya; context]: `guardrail que la mutación quita. Si el módulo real ya es vulnerable, el test lo captura.`
-- **22** [USO]: `USO:`
-- **41** [falsacion]: `fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_falsacion_")`
-- **62** [a, cada, con, tras, un; context]: `# 1. Estado mixto E×D: R/V/A tras cada paso, con un oráculo independiente`
-- **65** [a, cada, con, tras; context]: `print("\n[1] Estado mixto E×D: R/V/A tras cada paso con oráculo independiente")`
-- **69** [entregable, pendiente, registrar]: `# paso deóntico: registrar entregable (pendiente)`
-- **73** [aún, bloqueado, entregable]: `check("1a. entregable recién registrado: requisito aún caído =&gt; 'bloqueado' (vista estado())",`
-- **74** [bloqueado]: `s["estado"] == "bloqueado" and s["caidos"] == ["prod:0"])`
-- **76** [derivado]: `# paso epistémico intercalado: producir requisito (derivado del oráculo)`
-- **77** [hecho]: `v_req = m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,`
-- **80** [autoridad, linaje]: `check("1b. requisito gana autoridad por linaje al oráculo",`
-- **83** [cerrar]: `# cerrar (predicado pasa)`
-- **89** [autoridad, cierre]: `# A: el cierre heredó autoridad del requisito (derived_from apunta a prod:0)`
-- **90** [entregable]: `ent = m.current("entregable:e0")`
-- **91** [cierre]: `check("1d. A: el cierre deriva del requisito (no auto-promovido)",`
-- **94** [verificación]: `# verificación independiente: el estado de memoria es consistente por query cruda`
-- **96** [entregable]: `"SELECT COUNT(*) FROM facts WHERE key='entregable:e0' AND authority=1").fetchone()[0]`
-- **97** [autoridad, entregable]: `check("1e. V: exactamente una versión con autoridad de entregable:e0", rows == 1)`
-- **101** [CERRAR]: `# 2. CERRAR → INVALIDAR (el test más importante según Fable)`
-- **104** [CERRAR, entregable]: `print("\n[2] CERRAR → INVALIDAR: ¿el entregable se reabre tras invalidar su sustento?")`
-- **107** [hecho]: `v_req = m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,`
-- **112** [cierre]: `check("2a. cierre inicial a satisfecho", est == "satisfecho")`
-- **114** [cierre]: `# Ahora se CORRIGE el oráculo raíz -&gt; invalida transitivamente prod:0 y el cierre.`
-- **118** [entregable]: `ent = m.current("entregable:e0")`
-- **121** [cierre]: `check("2c. el cierre también colapsó (current None)", ent is None,`
-- **124** [debe, entregable, pendiente]: `# DEÓNTICO: el entregable debe REABRIRSE a pendiente, no desaparecer.`
-- **125** [CIERRE, cuyo, entregable, FALSO, tiempo]: `# Si completo()==True con un entregable cuyo sustento cayó, es un FALSO CIERRE en el tiempo.`
-- **128** [entregable, pendiente, queda]: `check("2d. el entregable se REEXPRESA como pendiente (no queda en limbo)",`
-- **129** [entregable]: `"entregable:e0" in pend, f"pendientes={list(pend)}")`
-- **130** [trabajo]: `check("2e. el turno NO está completo (hay trabajo reabierto)",`
-- **135** [Falsación]: `# 3. Falsación por MUTACIÓN: reintroducir el bug R (retorno sin current post-write)`
-- **138** [cierre, debe]: `print("\n[3] MUTACIÓN R: un cierre que retorna intención (no estado real) debe detectarse")`
-- **141** [hecho]: `m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,`
-- **146** [devuelve, verificar]: `# mutante: devuelve 'satisfecho' sin verificar el estado real (bug original)`
-- **150** [entregable]: `ent = mem.current(f"entregable:{id}")`
-- **151** [requiere]: `requires = (ent["value"] or {}).get("requiere", [])`
-- **153** [entregable]: `mem.write(f"entregable:{id}", dict(ent["value"], estado="satisfecho"),`
-- **163** [entregable]: `real = m.current("entregable:e0")`
-- **165** [con, el, pero; context]: `# El mutante devolvió 'satisfecho' pero el write con derived_from={} quedó unverified.`
-- **172** [autoridad, cierre, Falsación]: `# 4. Falsación por MUTACIÓN: reintroducir el bug A (cierre sin pre-check de autoridad)`
-- **175** [autoridad, cierre, debe]: `print("\n[4] MUTACIÓN A: cierre que ignora requisito sin autoridad debe detectarse")`
-- **178** [hecho]: `m.write("prod:0", {"hecho": True}, source="base", verified=False)`
-- **186** [entregable]: `ent = mem.current(f"entregable:{id}")`
-- **187** [entregable]: `mem.write(f"entregable:{id}", dict(ent["value"], estado="satisfecho"),`
-- **197** [DEBE, rechazar]: `# El módulo REAL (deontics.close_if_predicate restaurado) DEBE rechazar este caso.`
-- **198** [autoridad]: `# Verificamos que el mutante habría cerrado con un requisito sin autoridad (bug).`
-- **199** [autoridad]: `check("4a. la mutación A habría cerrado sin autoridad (bug capturable)",`
-- **202** [contra, el, lo, y; context]: `# Y el módulo real lo rechaza (contra-test):`
-- **204** [hecho]: `m2.write("prod:0", {"hecho": True}, source="base", verified=False)`
-- **208** [pendiente]: `check("4b. el módulo real SÍ rechaza (retorna pendiente, no satisfecho)",`
-- **209** [pendiente]: `est2 == "pendiente", f"est={est2}")`
-- **213** [procedencia]: `# 5. Lavado de procedencia: desconocido no se promueve a canónico por derivación`
-- **216** [procedencia]: `print("\n[5] Lavado de procedencia: desconocido no puede llegar a canónico por derivación")`
-- **220** [debe, quedar]: `# intentar derivar de ella (calculadora) -&gt; no debe quedar verified`
-- **224** [autoridad, derivado, queda]: `check("5a. derivado de raíz sin autoridad NO queda verified",`
-- **227** [cadena, derivado]: `# cadena desconocido -&gt; derivado -&gt; derivado2: nunca canónico`
-- **229** [autoridad, cadena]: `check("5b. no hay autoridad para seguir derivando (cadena muere)", True)`
-- **234** [autoridad, derivado, queda]: `check("5b. segundo derivado también queda sin autoridad",`
-- **239** [cierre, debe, evidencia]: `# 6. NORMA MODIFICADA tras el cierre: la evidencia vieja NO debe seguir cerrando`
-- **240** [cierre, evidencia]: `#    (Fable 5.2, cierre_sesion: "si la norma cambia después del cierre, ¿la evidencia vieja`
-- **241** [cierre, entregable, falso]: `#    sigue cerrando? Si entregable no deriva de la versión de la norma, hay otro falso cierre.")`
-- **244** [cierre, debe, evidencia]: `print("\n[6] NORMA modificada tras cierre: la evidencia vieja no debe seguir cerrando")`
-- **247** [hecho]: `m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,`
-- **252** [cierre]: `check("6a. cierre inicial a satisfecho", est == "satisfecho")`
-- **254** [cierre, debe]: `# el cierre debe derivar de la VERSIÓN de la norma (L)`
-- **255** [entregable]: `e = m.current("entregable:e0")`
-- **256** [cierre]: `check("6b. el cierre deriva de la versión de la norma (no huérfano)",`
-- **259** [cambio, MODIFICA, nueva]: `# se MODIFICA la norma (nueva versión verificada con cambio real)`
-- **265** [debe, evidencia, fallo]: `# la evidencia vieja debe colapsar (fallo de la versión vieja de la norma)`
-- **266** [entregable]: `e2 = m.current("entregable:e0")`
-- **267** [cierre]: `check("6c. reescribir la norma invalida el cierre (current None)", e2 is None,`
-- **269** [entregable]: `# y el entregable se re-expresa como no-satisfecho (no falsa completitud)`
-- **271** [cambio, entregable, queda]: `check("6d. el entregable NO queda satisfecho tras el cambio de norma",`
-- **273** [está]: `check("6e. el turno NO está completo", not deontics.is_complete(m))`
 
 ### `architecture/scripts/seed_demo_skills.py` — 81 matching lines
 
@@ -3620,89 +4722,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **549** [verificacion]: `for k in m.keys("verificacion:"):`
 - **567** [ESTADOS]: `'HUMAN_RATIFIED', "ESTADOS", 'CLASSES',`
 
-### `architecture/scripts/audit_value_series.py` — 79 matching lines
-
-- **4** [valores]: `"""audit_value_series.py — test de canonicalidad de una LISTA de valores.`
-- **6** [VEZ]: `Decide UNA VEZ (no instancia por instancia) si una lista de denominaciones es "canónica":`
-- **7** [mayor, resto, siempre, tomar]: `el greedy (tomar siempre la mayor denominación &lt;= resto) produce el mínimo número de piezas`
-- **8** [de, es, para, todo, una; context]: `para todo amount. Es una propiedad de LA LISTA, independiente de cualquier heurística concreta.`
-- **10** [usa]: `Esto NO audita &#96;cuantizar&#96;: &#96;cuantizar&#96; usa greedy + pieza de ajuste + tope de piezas, que NO`
-- **11** [condición]: `es greedy puro de mínimo de piezas. La canonicalidad de la lista no es condición necesaria ni`
-- **14** [dos, procedencia]: `Cotas (una probada, dos de procedencia declarada) y corroboración`
-- **18** [sólo]: `- w &lt; c_3    =&gt; sólo se usan monedas de {1, c_2} (caso m=2, trivialmente óptimo);`
-- **21** [el, es, puede, y; context]: `c_3 y sobra 1 (2 piezas) y el óptimo no puede ser 1 (w no es denominación).`
-- **22** [Luego, menor]: `Luego el menor contraejemplo es &gt;= c_3+2, y escanear desde c_3+1 es seguro.`
-- **25** [texto]: `doi:10.1016/0304-3975(94)90134-1): reportada de memoria, NO leída del texto.`
-- **26** [existe, verificado]: `- Por CrossRef está verificado que el paper existe y que cita a Chang &amp; Gill (1970,`
-- **28** [de, el, o, porque, se; context]: `- NO se implementa el test O(m^3) de Pearson (2005, doi:10.1016/j.orl.2004.06.001) porque`
-- **29** [leer]: `no pude leer su algoritmo exacto (abstract elidido, PDF con 429).`
-- **30** [además]: `- RED DE CONTENCIÓN: además de la cota, se escanea hasta un límite relativo a c_m`
-- **31** [defecto, escaneo]: `(por defecto max(hi_cota+1, 2·c_m²)). Si la cota estuviera mal recordada, el escaneo`
-- **32** [encuentra, prueba]: `encuentra el contraejemplo y se marca 'discrepancia'. No prueba, pero detecta en la`
-- **36** [fuente]: `c_m·(c_m·c_{m-1} + c_m − 3·c_{m-1}) / c_{m-1} — fórmula de fuente secundaria, NO leída`
-- **37** [de, del, es, esta, para, una; context]: `del paper. Para esta lista (c_m=20, c_{m-1}=16) da 365. Es una segunda cota superior de`
-- **38** [procedencia]: `procedencia distinta a Kozen-Zaks (36).`
-- **39** [luego]: `Lema (propio, álgebra): C&amp;G = c_m² + c_m²/c_{m-1} − 3c_m, luego 2c_m² − C&amp;G =`
-- **40** [escaneo, siempre]: `c_m²(1 − 1/c_{m-1}) + 3c_m &gt; 0 para c_{m-1} ≥ 2 (siempre, con m ≥ 3 y c₁=1). El escaneo`
-- **41** [defecto]: `por defecto (2c_m²) cubre la cota de Chang &amp; Gill para toda lista válida. (Condicional a`
-- **42** [fuente]: `que la FÓRMULA de C&amp;G sea correcta — fuente secundaria; la comparación entre cotas es`
-- **45** [leer, Referencias, texto]: `Referencias (bibliografía exacta, todas sin leer el texto — ACM/Elsevier eliden abstract):`
-- **46** [menor]: `- Chang &amp; Gill 1970, J.ACM 17(1):113-122, doi:10.1145/321556.321567 (cota del menor contraejemplo).`
-- **51** [modelo]: `Requisitos del modelo coin-change:`
-- **52** [debe, quedar]: `- Valor unitario: tras escalar por gcd debe quedar c_1 = 1 (gcd == min).`
-- **53** [con, es, solo; context]: `- Solo PARALELO (con serie, C = (Σ 1/C_i)^-1 no es aditivo).`
-- **55** [Valores]: `- Valores enteros POSITIVOS (se rechaza 0, negativos y 0.22 µF: hay que expresar la lista en`
-- **56** [unidad]: `una unidad entera, ej. nF).`
-- **58** [auditar, componentes, fuente, usa]: `La lista a auditar se importa de selector_componentes (la MISMA fuente que usa cuantizar);`
-- **59** [argumento, fuente, FUENTE]: `&#96;main()&#96; pasa &#96;fuente=FUENTE&#96; explícitamente; el default de &#96;verdict()&#96; es 'argumento'.`
-- **68** [componentes]: `SOURCE = 'selector_componentes'`
-- **91** [unidad]: `raise ValueError(f"valor no entero {v!r}: expresá la lista en una unidad entera (ej. nF)")`
-- **96** [escala]: `"""Deduplica, convierte a entero positivo, escala por gcd y EXIGE valor unitario (c_1 = 1)."""`
-- **99** [vacía]: `raise ValueError("lista vacía")`
-- **110** [llamada]: `"""Número de piezas del greedy, O(len(coins)) por llamada (divmod, no resta de a una)."""`
-- **119** [de, en, para, todo; context]: `"""Tabla DP de mínimo de piezas para TODO amount en [0, limit]. None = inalcanzable."""`
-- **134** [Menor, usa]: `"""Menor amount en [lo, hi] donde greedy usa MÁS piezas que el óptimo, reusando una tabla &#96;dp&#96;.`
-- **135** [los, se, son; context]: `Los montos inalcanzables (dp is None) son FACTIBILIDAD, no optimalidad: se saltean."""`
-- **149** [monto]: `return {'monto_escalado': w, 'monto_original': w * g, 'greedy_piezas': greedy, 'optimo_piezas': optimo}`
-- **152** [fuente]: `"""Cota superior de Chang &amp; Gill (1970) — fórmula de fuente secundaria, NO leída del paper.`
-- **161** [argumento]: `def verdict(values, source='argumento', scan_hi=None):`
-- **162** [fuente]: `"""Veredicto de canonicalidad. &#96;fuente&#96; declara de dónde salió la lista (default pesimista).`
-- **163** [menor]: `&#96;scan_hi&#96; es un PISO para la red de contención (nunca menor que la cota): si es None, se`
-- **164** [usa]: `usa max(hi_cota+1, 2·c_m²)."""`
-- **167** [fuente]: `'fuente': source,`
-- **168** [valores]: `'valores_normalizados': sorted({_to_int(v) for v in values}),`
-- **170** [valores]: `'valores_escalados': coins,`
-- **179** [probado]: `lo = coins[2] + 1                # c_3 + 1 (lema propio, probado)`
-- **182** [fuente]: `cg = _cota_chang_gill(coins)     # Chang &amp; Gill (fuente secundaria)`
-- **185** [defecto]: `# Lema propio: 2·c_m² &gt; C&amp;G (c_{m-1} ≥ 2). El scan por defecto cubre Chang &amp; Gill.`
-- **187** [defecto]: `raise RuntimeError(f'scan por defecto no cubre la cota de Chang &amp; Gill: {scan_hi} &lt; {cg}')`
-- **190** [menor]: `hi_scan = max(scan_hi, hi_cota + 1)   # nunca menor que la cota (evita IndexError)`
-- **192** [cuando, para, una; context]: `# Una sola tabla DP para ambos veredictos cuando cabe.`
-- **196** [dentro]: `# la cota es un prefijo del scan: si el contraejemplo mínimo cae dentro de la cota, es el mismo.`
-- **234** [monto]: `assert v['canonico'] is False and v['contraejemplo_minimo']['monto_escalado'] == 6, v`
-- **240** [rechazar]: `# [4,6] sin valor unitario tras escalar: rechazar.`
-- **243** [rechazar]: `assert False, "debía rechazar lista sin valor unitario"`
-- **253** [rechazar]: `assert False, f"debía rechazar no-enteros: {bad}"`
-- **260** [rechazar]: `assert False, f"debía rechazar no-positivos: {bad}"`
-- **263** [valores]: `# duplicados: dedup -&gt; [1,3,4] sigue no canónico; valores_normalizados deduplicado.`
-- **265** [valores]: `assert vdup['canonico'] is False and vdup['valores_normalizados'] == [1, 3, 4], vdup`
-- **266** [explícita, procedencia]: `# procedencia: default pesimista; explícita respetada.`
-- **267** [argumento, fuente]: `assert verdict([3, 4, 1])['fuente'] == 'argumento'`
-- **268** [componentes, fuente]: `assert verdict([3, 4, 1], source='selector_componentes')['fuente'] == 'selector_componentes'`
-- **275** [menor]: `# scan_hi como piso: si es menor que la cota, se pisa a hi_cota+1 (no IndexError).`
-- **281** [rechazar]: `assert False, "debía rechazar scan_hi no entero"`
-- **284** [defecto, escaneo]: `# red de contención: la lista real no dispara discrepancia (con escaneo relativo por defecto).`
-- **293** [procedencia]: `print("selftest (cota+scan+unitario+m=1/2+floats+no-positivos+duplicados+procedencia+tope+omitida+scan_hi): "`
-- **297** [valores]: `print("\n=== Veredicto de canonicalidad — lista de valores (µF) ===")`
-- **298** [fuente]: `print(f"fuente: {r['fuente']}")`
-- **299** [valores]: `print(f"valores normalizados: {r['valores_normalizados']}")`
-- **300** [valores]: `print(f"gcd: {r['gcd']}  →  escalados: {r['valores_escalados']}")`
-- **302** [fuente]: `f"Chang-Gill {r['cota_chang_gill']} (fuente secundaria)")`
-- **307** [escaneo]: `print(f"canónico: SÍ  (por cota; escaneo hasta {r['scan']['limite']} concuerda, "`
-- **313** [monto, usa]: `print("canónico: NO  → hay un monto donde el greedy usa más piezas que el óptimo")`
-- **314** [monto]: `print(f"  contraejemplo mínimo: {ce['monto_original']} µF (escalado {ce['monto_escalado']})")`
-
-### `architecture/dashboard/skills.py` — 78 matching lines
+### `architecture/dashboard/skills.py` — 80 matching lines
 
 - **10** [uso]: `- &#96;skill_uso:&lt;id&gt;:&lt;seq&gt;&#96; → value=1, with &#96;derived_from&#96; toward (a) the result that justified`
 - **19** [fuente]: `Does NOT redefine the &#96;facts&#96; schema: reuses &#96;meta&#96;, &#96;fuente&#96;, &#96;derived_from&#96; and`
@@ -3735,53 +4755,132 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **223** [fuente]: `s["fuente"] = r["fuente"]`
 - **235** [usos]: `s["usos"] = usages.get(sid, 0)`
 - **237** [dependencias]: `s["dependencias"] = sorted(oraculos | skills)`
-- **245** [usos]: `return sorted(list_skills(m, limit=1000), key=lambda s: -s["usos"])[:limit]`
-- **252** [fuente]: `if dep.startswith("fuente:") or dep.startswith("cota:"):`
-- **271** [vigente]: `return "vigente"`
-- **278** [fuente, usos]: `"usos": s["usos"], "fuente": s["fuente"],`
-- **279** [dependencias]: `"deps": len(s["dependencias"]), "ok": bool(s.get("ok"))}`
-- **280** [dependencias]: `for dep in s["dependencias"]:`
-- **282** [usos]: `nodes.setdefault(nid, {"tipo": kind, "id": nid, "estado": "", "usos": 0,`
-- **283** [fuente]: `"fuente": "", "deps": 0, "ok": False})`
-- **354** [esperado]: `"esperado": meta.get("esperado"),`
-- **355** [obtenido]: `"obtenido": meta.get("obtenido"),`
-- **356** [fallos]: `"fallos": meta.get("fallos"),`
-- **358** [fuente]: `"fuente_test": meta.get("fuente_test"),`
-- **393** [calcular, esperado]: `The test is a solved example: &#96;test = (inputs, esperado)&#96;. It runs &#96;calcular(inputs)&#96; and compares`
-- **394** [esperado]: `against &#96;esperado&#96; with tolerance.`
-- **397** [fuente]: `its &#96;fuente_test&#96; is a canonical HCMA fact (not a loose string). Specifically, &#96;fuente_test&#96; must`
-- **411** [resultado]: `got = {"resultado": got}`
-- **424** [clave, esperado]: `failures.append({"clave": k, "tipo": "ausente", "esperado": v})`
-- **428** [clave, esperado]: `failures.append({"clave": k, "tipo": "difiere", "esperado": v,`
-- **429** [obtenido]: `"obtenido": got[k], "tolerancia": tolerancia})`
-- **432** [clave, esperado]: `failures.append({"clave": k, "tipo": "difiere", "esperado": v,`
-- **433** [obtenido]: `"obtenido": got[k]})`
-- **436** [fuente]: `# fuente_test is (key, version) or None. If None or not canonical, no promotion.`
-- **458** [esperado]: `"esperado": expected,`
-- **459** [obtenido]: `"obtenido": got,`
-- **460** [fallos]: `"fallos": failures,`
-- **463** [fuente]: `"fuente_key": source_key,`
-- **464** [fuente]: `"fuente_ver": source_ver,`
-- **465** [fuente]: `"fuente_canonica": source_canonica,`
-- **475** [fuente]: `# NO auto-promotion. Previously this wrote &#96;fuente='test', verified=True&#96;, which was the`
-- **477** [evaluar]: `# lineage. Promotion is done ONLY by &#96;evaluar&#96; (derives &#96;ok&#96; from canonical tests with source`
-- **478** [evaluar]: `# &#96;calculadora&#96; + lineage). Therefore here the skill stays unverified until &#96;evaluar&#96;`
-- **495** [calcular, clave]: `- &#96;calcular&#96;    : callable (clave_dominio, valor_padre) -&gt; new descendant value.`
-- **497** [cambiaron, quedan]: `Returns {'re_certificados', 'cambiaron', 'no_cambiaron', 'quedan_invalidos'}.`
-- **507** [cambiaron, quedan]: `return {"re_certificados": 0, "cambiaron": 0, "no_cambiaron": 0, "quedan_invalidos": 0}`
-- **514** [uso]: `"AND key NOT LIKE 'skill:%' AND key NOT LIKE 'skill_test:%' AND key NOT LIKE 'skill_uso:%'",`
-- **518** [cambiaron]: `cambiaron = 0`
-- **519** [cambiaron]: `no_cambiaron = 0`
-- **520** [quedan]: `quedan = 0`
-- **531** [quedan]: `quedan += 1`
-- **546** [cambiaron]: `cambiaron += 1`
-- **548** [cambiaron]: `no_cambiaron += 1`
-- **550** [cambiaron]: `return {"re_certificados": re_cert, "cambiaron": cambiaron,`
-- **551** [cambiaron, quedan]: `"no_cambiaron": no_cambiaron, "quedan_invalidos": quedan}`
-- **563** [linaje]: `The use's &#96;verified&#96; is inherited from the dependencies (m.write → _linaje_ok), NOT declared. The`
-- **564** [uso]: `key is unique per event (&#96;skill_uso:&lt;id&gt;:&lt;seq&gt;&#96;), so each use is retractable separately without`
-- **574** [orquestador]: `return m.write(key, 1, unit="", source="orquestador",`
-- **576** [uso]: `meta={"tipo": "skill_uso"})`
+- **240** [Borrado, gobernado, queda, vigente]: `# Borrado gobernado: una skill con tombstone vigente (&#96;revocado:skill:&lt;id&gt;&#96;) queda OCULTA del`
+- **241** [listado]: `# listado, aunque su historial + denylist siguen versionados en la memoria (anti re-aparición).`
+- **248** [usos]: `return sorted(list_skills(m, limit=1000), key=lambda s: -s["usos"])[:limit]`
+- **255** [fuente]: `if dep.startswith("fuente:") or dep.startswith("cota:"):`
+- **274** [vigente]: `return "vigente"`
+- **281** [fuente, usos]: `"usos": s["usos"], "fuente": s["fuente"],`
+- **282** [dependencias]: `"deps": len(s["dependencias"]), "ok": bool(s.get("ok"))}`
+- **283** [dependencias]: `for dep in s["dependencias"]:`
+- **285** [usos]: `nodes.setdefault(nid, {"tipo": kind, "id": nid, "estado": "", "usos": 0,`
+- **286** [fuente]: `"fuente": "", "deps": 0, "ok": False})`
+- **357** [esperado]: `"esperado": meta.get("esperado"),`
+- **358** [obtenido]: `"obtenido": meta.get("obtenido"),`
+- **359** [fallos]: `"fallos": meta.get("fallos"),`
+- **361** [fuente]: `"fuente_test": meta.get("fuente_test"),`
+- **396** [calcular, esperado]: `The test is a solved example: &#96;test = (inputs, esperado)&#96;. It runs &#96;calcular(inputs)&#96; and compares`
+- **397** [esperado]: `against &#96;esperado&#96; with tolerance.`
+- **400** [fuente]: `its &#96;fuente_test&#96; is a canonical HCMA fact (not a loose string). Specifically, &#96;fuente_test&#96; must`
+- **414** [resultado]: `got = {"resultado": got}`
+- **427** [clave, esperado]: `failures.append({"clave": k, "tipo": "ausente", "esperado": v})`
+- **431** [clave, esperado]: `failures.append({"clave": k, "tipo": "difiere", "esperado": v,`
+- **432** [obtenido]: `"obtenido": got[k], "tolerancia": tolerancia})`
+- **435** [clave, esperado]: `failures.append({"clave": k, "tipo": "difiere", "esperado": v,`
+- **436** [obtenido]: `"obtenido": got[k]})`
+- **439** [fuente]: `# fuente_test is (key, version) or None. If None or not canonical, no promotion.`
+- **461** [esperado]: `"esperado": expected,`
+- **462** [obtenido]: `"obtenido": got,`
+- **463** [fallos]: `"fallos": failures,`
+- **466** [fuente]: `"fuente_key": source_key,`
+- **467** [fuente]: `"fuente_ver": source_ver,`
+- **468** [fuente]: `"fuente_canonica": source_canonica,`
+- **478** [fuente]: `# NO auto-promotion. Previously this wrote &#96;fuente='test', verified=True&#96;, which was the`
+- **480** [evaluar]: `# lineage. Promotion is done ONLY by &#96;evaluar&#96; (derives &#96;ok&#96; from canonical tests with source`
+- **481** [evaluar]: `# &#96;calculadora&#96; + lineage). Therefore here the skill stays unverified until &#96;evaluar&#96;`
+- **498** [calcular, clave]: `- &#96;calcular&#96;    : callable (clave_dominio, valor_padre) -&gt; new descendant value.`
+- **500** [cambiaron, quedan]: `Returns {'re_certificados', 'cambiaron', 'no_cambiaron', 'quedan_invalidos'}.`
+- **510** [cambiaron, quedan]: `return {"re_certificados": 0, "cambiaron": 0, "no_cambiaron": 0, "quedan_invalidos": 0}`
+- **517** [uso]: `"AND key NOT LIKE 'skill:%' AND key NOT LIKE 'skill_test:%' AND key NOT LIKE 'skill_uso:%'",`
+- **521** [cambiaron]: `cambiaron = 0`
+- **522** [cambiaron]: `no_cambiaron = 0`
+- **523** [quedan]: `quedan = 0`
+- **534** [quedan]: `quedan += 1`
+- **549** [cambiaron]: `cambiaron += 1`
+- **551** [cambiaron]: `no_cambiaron += 1`
+- **553** [cambiaron]: `return {"re_certificados": re_cert, "cambiaron": cambiaron,`
+- **554** [cambiaron, quedan]: `"no_cambiaron": no_cambiaron, "quedan_invalidos": quedan}`
+- **566** [linaje]: `The use's &#96;verified&#96; is inherited from the dependencies (m.write → _linaje_ok), NOT declared. The`
+- **567** [uso]: `key is unique per event (&#96;skill_uso:&lt;id&gt;:&lt;seq&gt;&#96;), so each use is retractable separately without`
+- **577** [orquestador]: `return m.write(key, 1, unit="", source="orquestador",`
+- **579** [uso]: `meta={"tipo": "skill_uso"})`
+
+### `architecture/scripts/mcp_egress_daemon.py` — 74 matching lines
+
+- **60** [Bloqueado]: `class Bloqueado(Exception):`
+- **132** [descripcion]: `"descripcion": ts.get("descripcion", "") or "",`
+- **166** [cargar]: `def cargar_config(path=None):`
+- **184** [pública]: `# ── red: DNS validado + IP pública + TLS ─────────────────────────────────────`
+- **185** [publico]: `def resolver_publico(host, port):`
+- **197** [Bloqueado]: `raise Bloqueado("destination is not public: %s" % e)`
+- **224** [Bloqueado]: `raise Bloqueado("key_file de %s not readable" % server.get("host"))`
+- **229** [Devuelve]: `"""Un POST JSON-RPC. Devuelve (status, headers, body_bytes). Nunca sigue redirects."""`
+- **230** [publico]: `resolver = resolver or resolver_publico`
+- **237** [fuente]: `key, fuente = _credencial(server)`
+- **238** [fuente]: `if fuente == "custodia":`
+- **263** [respuesta]: `raise Upstream("excede_tope", "respuesta excede %d bytes" % P.MAX_RESP_BODY)`
+- **265** [Bloqueado]: `except (Bloqueado, Upstream):`
+- **274** [protocolo]: `raise Upstream("protocolo", "%s: %s" % (type(e).__name__, e))`
+- **285** [Bloqueado, Devuelve, mensaje]: `"""Extrae el primer mensaje JSON-RPC de un body (JSON o SSE). Devuelve dict o lanza Bloqueado."""`
+- **288** [Bloqueado]: `raise Bloqueado("empty response")`
+- **289** [con, los, o, puede, todos; context]: `# SSE (streamable HTTP): puede arrancar con 'event:' o 'data:'. Extraemos TODOS los 'data: {...}'`
+- **290** [mensaje]: `# y nos quedamos con el primer mensaje JSON-RPC parseable (no-streaming: un solo evento).`
+- **301** [Bloqueado]: `raise Bloqueado("SSE has no parseable JSON-RPC message")`
+- **305** [Bloqueado]: `raise Bloqueado("response is not JSON: %s" % e)`
+- **320** [respuesta]: `return None, "respuesta JSON-RPC sin result/error"`
+- **323** [auditoría]: `# ── auditoría + ledger ───────────────────────────────────────────────────────`
+- **342** [accion, epoca, registrar]: `def _registrar_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):`
+- **344** [accion]: `if hash_accion is None:`
+- **345** [accion]: `hash_accion = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()`
+- **347** [accion, epoca]: `LE.register_if_configured(tool_id, hash_accion, nonce, epoca)`
+- **352** [accion, epoca, ingesta, registrar]: `def _registrar_ledger_ingesta(nonce, epoca, hash_accion):`
+- **353** [INGESTA, ingesta, manifiesto]: `"""Ledger de una INGESTA (manifiesto): tool_id='mcp_ingesta', hash del manifiesto."""`
+- **356** [accion, epoca, ingesta]: `LE.register_if_configured("mcp_ingesta", hash_accion or "", nonce, epoca)`
+- **368** [Devuelve]: `"""initialize (capturar session) -&gt; tools/call. Devuelve (status, body, result, err)."""`
+- **401** [descripcion]: `"descripcion": ts["descripcion"],`
+- **409** [Bloqueado]: `raise Bloqueado("server_id is not pinned")`
+- **427** [Bloqueado]: `raise Bloqueado("tools/call requires an intent dictionary")`
+- **434** [Bloqueado]: `raise Bloqueado("server_id is not pinned")`
+- **437** [Bloqueado]: `raise Bloqueado("tool is not pinned")`
+- **438** [bloqueado, descripción]: `# guard principal: deriva de la descripción/schema =&gt; hash distinto =&gt; bloqueado`
+- **440** [Bloqueado]: `raise Bloqueado("drift: intent hash_schema differs from pinned schema")`
+- **441** [deben]: `# light input check (los 'required' del schema pineado deben estar presentes)`
+- **444** [faltan]: `faltan = [r for r in req if r not in args]`
+- **445** [faltan]: `if faltan:`
+- **446** [Bloqueado, faltan]: `raise Bloqueado("missing required arguments: %s" % sorted(faltan))`
+- **448** [flujo]: `# flujo: initialize (capturar session) -&gt; tools/call`
+- **459** [ejecutado]: `# efecto REAL ejecutado =&gt; ledger externo (tool_id='mcp')`
+- **460** [accion, epoca, registrar]: `_registrar_ledger(intent, meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))`
+- **468** [Bloqueado]: `raise Bloqueado("ingest requires 'recetas' (a nonempty list)")`
+- **469** [resultados]: `resultados = []`
+- **470** [contenido]: `contenido = []`
+- **473** [Bloqueado]: `raise Bloqueado("each manifest recipe must be a dictionary")`
+- **476** [Bloqueado]: `raise Bloqueado("incomplete recipe (server_id/tool/hash_schema/args)")`
+- **479** [Bloqueado]: `raise Bloqueado("server_id is not pinned: %s" % sid)`
+- **482** [Bloqueado]: `raise Bloqueado("recipe is not pinned: %s/%s" % (sid, tool))`
+- **483** [descripción]: `# guard principal (M1): deriva del outputSchema/descripción =&gt; hash distinto =&gt; deny`
+- **485** [Bloqueado]: `raise Bloqueado("drift: recipe hash_schema differs from pinned schema: %s/%s" % (sid, tool))`
+- **486** [firma]: `# args FIJAS de la receta: la firma humana ata EXACTAMENTE estas args (no hay args del LLM)`
+- **488** [Bloqueado]: `raise Bloqueado("args differ from pinned values: %s/%s" % (sid, tool))`
+- **490** [resultados]: `resultados.append({`
+- **496** [contenido]: `contenido.append({"server_id": sid, "tool": tool, "result": result})`
+- **505** [ejecutado, ingesta, manifiesto]: `# efecto REAL ejecutado =&gt; ledger externo (tool_id='mcp_ingesta', hash del manifiesto)`
+- **506** [accion, epoca, ingesta, registrar]: `_registrar_ledger_ingesta(meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))`
+- **507** [resultados]: `return ({"ok": True, "resultados": resultados},`
+- **508** [contenido]: `json.dumps(contenido, ensure_ascii=False).encode("utf-8"))`
+- **510** [Bloqueado]: `raise Bloqueado("unknown operation")`
+- **511** [Bloqueado]: `except Bloqueado as e:`
+- **512** [bloqueado]: `rec.update(ok=False, stage="bloqueado", error=str(e)[:300],`
+- **515** [bloqueado]: `return ({"ok": False, "stage": "bloqueado", "error": str(e)[:300]}, b"")`
+- **528** [conexión, servidor]: `# ── servidor (unix socket, SO_PEERCRED, un hilo por conexión) ────────────────`
+- **547** [bloqueado, enviar]: `P.enviar(conn, {"ok": False, "stage": "bloqueado",`
+- **551** [recibir]: `meta, body = P.recibir(conn)`
+- **553** [enviar, protocolo]: `P.enviar(conn, {"ok": False, "stage": "protocolo", "error": str(e)})`
+- **557** [enviar]: `P.enviar(conn, rmeta, rbody)`
+- **568** [crear]: `def _crear_socket(path):`
+- **590** [cargar]: `cfg = cargar_config()`
+- **594** [crear]: `s = _crear_socket(SOCKET_PATH)`
+- **607** [enviar]: `P.enviar(conn, {"ok": False, "stage": "saturado", "error": "demasiadas conexiones"})`
 
 ### `architecture/scripts/experiment_agent_llm_v2.py` — 73 matching lines
 
@@ -3933,6 +5032,80 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **367** [debe, tomar]: `print("tomar c de nuevo (debe False):", take_task(m, "c", "s2"))`
 - **369** [debe]: `print("resolver c por s2 (debe False, no es dueño):", _resolve_demo("c", "s2"))`
 
+### `architecture/scripts/test_action_governance.py` — 71 matching lines
+
+- **17** [modelo]: `- 'canal=modelo' can issue authorization (authority laundering).`
+- **41** [HUMANO]: `os.environ["HCMA_HUMANO_ED25519_PUB"] = PUB_HEX`
+- **43** [publica]: `# root-owned anchor /etc/hcma/publica.pin. The pin is the SHA-256 of the public key bytes.`
+- **45** [PUBLICA]: `os.environ["HCMA_PUBLICA_PIN"] = _hl.sha256(bytes.fromhex(PUB_HEX)).hexdigest()`
+- **46** [firma, uso, época]: `# Aislar el binding de época: este test falsa las primitivas (firma/nonce/un-solo-uso), NO el`
+- **47** [archivo, epoca, época]: `# binding de época (que tiene su propio test_binding_epoca.py). Sin archivo de época =&gt; modo legacy`
+- **48** [época]: `# (auths sin época permitidas), igual que cuando este test se escribió. Sin esto, la época real de`
+- **49** [producción, época]: `# producción (/var/lib/hcma-monitor/epoch) rechaza toda auth sin época y 1b/4a fallan de forma`
+- **50** [fallo, firma]: `# engañosa (parece fallo de firma y es fallo de arnés).`
+- **52** [epoca, EPOCA]: `os.environ["HCMA_EPOCA_FILE"] = os.path.join(_tmp.mkdtemp(prefix="hcma_sin_epoca_"), "epoch")`
+- **85** [autorizacion]: `return priv.sign(FA.action_message("autorizacion", payload)).hex(), exp, nonce`
+- **91** [autorización, firma, vigente]: `print("[1] primitivas: autorización vigente solo con firma Ed25519 humana")`
+- **95** [autorización, vigente]: `check("1a. sin autorizar =&gt; sin autorización vigente",`
+- **99** [autorización, firma, vigente]: `check("1b. con firma Ed25519 válida =&gt; autorización vigente",`
+- **101** [modelo]: `check("1c. canal 'modelo' NO puede autorizar",`
+- **102** [modelo]: `GA.autorizar(m, k, "openfoam", ART, signature, canal="modelo", nonce=nonce) is None)`
+- **104** [firmar, pública]: `print("\n[1-d] PROPIEDAD ASIMÉTRICA: el runtime (solo pública) NO puede firmar")`
+- **105** [clave, privada]: `priv_attr = getattr(GA, "_clave_privada", None)`
+- **106** [clave, privada]: `check("1d. no hay clave privada accesible en el módulo del runtime", priv_attr is None)`
+- **107** [privada, pública, verificar]: `check("1d2. verificar() funciona sin privada (solo pública)",`
+- **110** [falsación, firma]: `print("\n[1-e] falsación criptográfica: firma FORJADA no autoriza")`
+- **113** [devuelve, firma]: `check("1e. firma forjada =&gt; autorizar devuelve None",`
+- **115** [autorización, firma, vigente]: `check("1f. firma forjada =&gt; sin autorización vigente",`
+- **118** [autorización, falsación, firma]: `print("\n[1-g] falsación criptográfica: firma de OTRO dominio no vale para esta autorización")`
+- **125** [manifiesto]: `signature_domain_cruzado = priv.sign(FA.action_message("manifiesto", payload_x)).hex()`
+- **128** [acción, bajo, firma, manifiesto]: `check("1g. firma bajo dominio 'manifiesto' no autoriza acción",`
+- **131** [autorización, uso]: `print("\n[2] un solo uso: tras consumir, la autorización caduca (CAS + nonce)")`
+- **134** [autorización, vigente]: `check("2a. autorización consumida =&gt; ya no vigente",`
+- **136** [consumo, devuelve]: `check("2b. primer consumo devuelve True", consumption1 is True, consumption1)`
+- **137** [consumo, devuelve]: `check("2c. segundo consumo devuelve False (replay rechazado)", consumption2 is False, consumption2)`
+- **139** [inserción]: `print("\n[2-d] NONCE anti-replay: re-inserción con usada=0 NO re-habilita (P0 Fable)")`
+- **140** [autorización, inserción]: `# simulamos restore/re-inserción: escribimos de nuevo la autorización con usada=0 pero MISMO nonce.`
+- **145** [vez]: `# consumimos el nonce una vez (trackeado globalmente en la tabla nonces_consumidos)`
+- **146** [queda]: `check("2d1. nonce consumido queda registrado", m_rest.consume_nonce(nonce_r, "openfoam",`
+- **148** [hecho]: `# re-escribimos el hecho con usada=0 (como si restauráramos un backup) — mismo nonce`
+- **149** [autorizacion]: `m_rest.write("autorizacion:reinsertada", {`
+- **150** [necesidad]: `"necesidad": kr, "tool_id": "openfoam",`
+- **151** [accion, firma]: `"hash_accion": GA.compute_action_hash("openfoam", ART), "firma": fir_r,`
+- **153** [autorizacion]: `}, unit="", source="usuario", verified=True, meta={"tipo": "autorizacion"})`
+- **154** [vigente, vuelve]: `check("2d2. nonce ya consumido =&gt; no vuelve a estar vigente",`
+- **157** [está]: `print("\n[2-e] ATOMICIDAD flag+nonce: si el nonce ya está, el flag NO se consume (rollback)")`
+- **158** [debe, luego]: `# consumimos el nonce PRIMERO de forma independiente; luego marcar_usada debe fallar`
+- **159** [transacción]: `# y NO setear el flag usada (porque la transacción atómica revierte todo).`
+- **164** [de, el, un; context]: `# pre-quemamos el nonce (simula un replay de otra instancia)`
+- **166** [debe, devolver]: `# marcar_usada debe devolver False (nonce ya visto) y NO consumir el flag`
+- **169** [debe]: `# el flag usada debe seguir en 0 (el rollback atómico NO quemó el permiso por un nonce ajeno)`
+- **174** [bloqueado]: `print("\n[3] gate default-deny en el dispatcher de connectors (riesgo&gt;=1 sin permiso =&gt; bloqueado)")`
+- **177** [autorización, bloqueado]: `check("3a. bloqueado sin autorización", r.get("bloqueado") is True, r)`
+- **178** [ejecuta]: `check("3b. NO ejecuta (ok=False)", r.get("ok") is False, r)`
+- **179** [necesidad]: `check("3c. declara la necesidad abierta", bool(r.get("necesidad")), r.get("necesidad"))`
+- **181** [autorización, conector]: `print("\n[4] con autorización, el conector SÍ corre (y consume el permiso)")`
+- **190** [consumo]: `print("\n[4-c] P1: REPLAY rechazado (consumo atómico, un solo gasto)")`
+- **192** [acción, bloqueado, usado]: `check("4c. segundo derive con la MISMA acción =&gt; bloqueado (permiso ya usado)",`
+- **193** [bloqueado]: `r_replay.get("bloqueado") is True, r_replay)`
+- **194** [ejecuta]: `check("4d. replay no ejecuta (ok=False)", r_replay.get("ok") is False, r_replay)`
+- **195** [queda]: `check("4e. el permiso queda consumido (no reutilizable)",`
+- **198** [autorización]: `print("\n[5] clase 0 (puro, ngspice) corre SIN autorización")`
+- **201** [autorización, bloqueado]: `check("5a. ngspice (riesgo 0) no exige autorización", r_puro.get("bloqueado") is not True, r_puro)`
+- **203** [necesidades]: `print("\n[6] necesidades_abiertas vincula por value.id_objetivo (no por key uuid)")`
+- **208** [necesidades]: `check("6a. necesidades de 'eva' = 1", len(n_eva) == 1, n_eva)`
+- **210** [necesidades]: `check("6c. necesidades de 'otro_obj' = 1", len(GA.open_needs(m5, "otro_obj")) == 1)`
+- **214** [expiración, revisión]: `print("\n[7] expiración ABSOLUTA firmada (revisión #6): se verifica contra la firmada, no se recalcula")`
+- **217** [firma]: `firma6, exp6, nonce6 = sign_como_human(k6, "openfoam", ART, ttl_seg=3600)`
+- **218** [código, firma, flujo, humano]: `# flujo real: el humano firma (exp_absoluta acuñada) y el registro llega DESPUÉS. Con el código`
+- **219** [firma]: `# viejo autorizar recalculaba exp con el reloj actual y la firma legítima fallaba.`
+- **220** [firma]: `ak6, _ = GA.autorizar(m6, k6, "openfoam", ART, firma6, nonce=nonce6, exp_absoluta=exp6)`
+- **221** [firmar, registrar]: `check("7a. exp_absoluta firmada =&gt; autoriza (firmar→registrar real)", ak6 is not None)`
+- **222** [autorización, vigente]: `check("7b. autorización vigente con exp_absoluta firmada", GA.current_authorization(m6, "openfoam", ART) is not None)`
+- **226** [firma]: `firma7, exp7, nonce7 = sign_como_human(k7, "openfoam", ART, ttl_seg=-3600)  # ya venció`
+- **227** [firma, ventana]: `check("7c. exp_absoluta vencida =&gt; rechazada (la firma es válida, la ventana cerró)",`
+- **228** [firma]: `GA.autorizar(m7, k7, "openfoam", ART, firma7, nonce=nonce7, exp_absoluta=exp7) is None)`
+
 ### `architecture/scripts/test_skill_invariants.py` — 70 matching lines
 
 - **4** [invariantes]: `"""Tests de los invariantes del subsistema de skills (POSTMORTEM_skills.md §7, §7ter, §7quater).`
@@ -4006,76 +5179,77 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **266** [CONFIABLE, FUENTE]: `print(f"FUENTE_CONFIABLE actual: {sorted(TRUSTED_SOURCES)}")`
 - **284** [CONFIABLE, Esperado, FUENTE]: `print("Esperado antes de reconstruir: I1 RED ('test' en FUENTE_CONFIABLE) e I9 RED (sin get_version).")`
 
-### `architecture/scripts/test_monitor_multiplex.py` — 68 matching lines
+### `architecture/scripts/test_mcp_egress.py` — 69 matching lines
 
-- **4** [CONCURRENCIA]: `"""test_monitor_multiplex.py — test de CONCURRENCIA del event loop multiagente.`
-- **7** [conexión, fachada]: `- N conexiones concurrentes al MISMO monitor (una fachada, una conexión SQLite).`
-- **8** [agente, ejecuta]: `- Cada una ejecuta ops sin bloquear a las demás (un agente colgado NO paraliza el loop).`
-- **9** [clientes, siendo]: `- El CAS atómico de nonce sigue siendo "exactamente un ganador" entre N clientes.`
-- **43** [el, en, hasta, por, que, se, un; context]: `# correr el loop en un hilo hasta que se setee stop_event (patched: salimos por timeout corto)`
-- **45** [el, en, hay, un; context]: `# no hay parada limpia en run(); usamos un select manual equivalente acotado en el test`
-- **50** [clientes]: `"""N clientes conectan y hacen ops sin bloquearse.`
-- **52** [crea, DENTRO]: `IMPORTANTE (pitfall SQLite thread-confined): la memoria SQLite se crea DENTRO del hilo que`
-- **53** [conexión, producción]: `corre el event loop, porque SQLite no comparte la conexión entre hilos. En producción el`
-- **54** [crea, fachada, llama]: `monitor es un solo hilo (crea la fachada y llama servir() en el mismo hilo), así que esto`
-- **55** [al, de, solo; context]: `solo afecta al arnés de test.`
-- **69** [DENTRO, fachada]: `# memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)`
-- **84** [enviar]: `# enviar una op`
-- **101** [clientes]: `check("6 clientes concurrentes responden ok", all(results.get(i) is True for i in range(6)),`
-- **105** [incompleto]: `def test_frame_incompleto_no_congela():`
-- **106** [debe]: `"""Un frame a medias no debe bloquear el loop (P0 #4)."""`
-- **108** [incompleto]: `peer.buffer = b"\x00\x00\x00"  # 3 bytes de header (incompleto)`
-- **110** [devuelve, incompleto]: `check("frame incompleto devuelve None (no levanta)", r is None)`
-- **114** [Longitud]: `"""Longitud fuera de rango =&gt; error."""`
-- **126** [DoS]: `"""JSON profundamente anidado (DoS del parser) =&gt; MultiplexError, no RecursionError."""`
-- **139** [leer]: `def test_leer_eof_es_peerclosed_no_escape():`
-- **140** [intento]: `"""Un EOF (peer desconecta) NO es un intento de escape: levanta PeerClosed, no`
-- **141** [cierre]: `MultiplexError. (Regresión: antes un cierre normal se registraba como 'frame_invalido'.)"""`
-- **147** [leer]: `MP.LoopMultiagente._leer(peer)`
-- **155** [leer]: `def test_leer_oserror_es_peerclosed_no_escape():`
-- **156** [también]: `"""Un reset/OSError en recv también es desconexión normal, no escape."""`
-- **162** [leer]: `MP.LoopMultiagente._leer(peer)`
-- **171** [conexión, identidad, recibe]: `"""Cada conexión recibe una identidad de sesión distinta (P0 #3)."""`
-- **172** [de, sin, solo, y; context]: `# _new_session solo depende de self._seq y self._boot_id; creamos la instancia sin __init__`
-- **179** [conexión]: `check("session_id únicos por conexión", s1 != s2, f"{s1} vs {s2}")`
-- **180** [incluye]: `check("session_id incluye boot-id (irrepetible entre reinicios)", "testboot" in s1, s1)`
-- **195** [agente]: `"""El session_id lo inyecta el event loop desde el Peer, no el op del agente (P0 #3).`
-- **197** [fachada, pedir, recibe]: `Verifica que fachada.pedir(op, session_id) recibe el id del Peer (transport) y que el op`
-- **198** [agente]: `del agente NO puede sobrescribirlo.`
-- **211** [usa]: `# _despachar usa IPC.send_frame sobre peer.sock; lo omitimos con un socket fake`
-- **216** [agente]: `loop._despachar(peer, {"tipo": "estado", "session_id": "forjado-por-agente"})`
-- **217** [fachada, recibe]: `check("fachada recibe el session_id del transport (no del op)",`
-- **219** [agente, usa]: `check("el op del agente no sobrescribe la sesión (el monitor usa el suyo)",`
-- **224** [identidad]: `"""El saludo (primer frame del lanzador) completa la identidad de la sesión."""`
-- **234** [modelo]: `loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "a1", "modelo": "sonnet",`
-- **239** [modelo]: `check("saludo completa modelo", d.get("modelo") == "sonnet")`
-- **244** [agente, identidad]: `"""Un segundo saludo (agente malicioso) no sobreescribe la identidad ya declarada."""`
-- **255** [declarar]: `# re-declarar (first-write-wins en sessions.identificar)`
-- **257** [identidad]: `check("identidad no pisada por segundo saludo", S.session_data(m, "s1").get("agent_id") == "legitimo")`
-- **261** [intento]: `"""Un intento de romper el framing se registra y BLOQUEA como incidente de escape."""`
-- **269** [agente]: `peer.agent_id = "agente-x"`
-- **270** [longitud]: `loop._register_incident_escape(peer, "frame_invalido", "longitud excesiva")`
-- **272** [queda]: `check("sesión queda bloqueada tras escape", INC.session_blocked(m, "s1") is True)`
-- **273** [agente, bloqueado, queda]: `check("agente queda bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente-x") is True)`
-- **275** [activo]: `check("incidente activo con modo frame_invalido",`
-- **281** [agente]: `"""Un agente con incidente abierto se bloquea desde el saludo (sobrevive a reconexión)."""`
-- **286** [agente]: `INC.register(m, "i1", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")`
-- **294** [agente]: `loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "agente-a"})`
-- **295** [agente, bloqueado]: `check("saludo de agente bloqueado marca peer.blocked", peer.blocked is True)`
-- **299** [agente, gobernanza]: `"""El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""`
-- **313** [humano]: `peer = MP.Peer(None, "humano", governance=True)`
-- **320** [registrar, tarea]: `denied = _desp({"tipo": "registrar_tarea", "id": "t1"})`
-- **321** [gobernanza]: `check("op humana permitida en gobernanza", allowed.get("ok") is True, str(allowed))`
-- **322** [agente, gobernanza]: `check("op de agente denegada en gobernanza",`
-- **326** [dos]: `def test_multi_listener_dos_sockets():`
-- **327** [agente, DOS]: `"""En modo vsock el monitor escucha en DOS sockets de agente (regular + vsock). Ambos`
-- **328** [conexión]: `aceptan conexiones y despachan ops (un solo loop, una sola conexión SQLite)."""`
-- **346** [DENTRO, fachada]: `# memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)`
-- **379** [agente, clientes, DOS]: `check("4 clientes responden ok en DOS sockets de agente (regular + vsock)",`
-- **384** [incompleto]: `test_frame_incompleto_no_congela()`
-- **387** [leer]: `test_leer_eof_es_peerclosed_no_escape()`
-- **388** [leer]: `test_leer_oserror_es_peerclosed_no_escape()`
-- **398** [dos]: `test_multi_listener_dos_sockets()`
+- **6** [lógica]: `Cubre la lógica de DECISIÓN (fail-closed: deriva de hash_schema, server/tool no pineada, args`
+- **7** [ORQUESTACIÓN]: `incompletas, intent inválido) y la ORQUESTACIÓN tools/call (initialize -&gt; tools/call -&gt; ledger)`
+- **8** [falso]: `inyectando un JSON-RPC falso. No se toca la red ni TLS.`
+- **22** [herramienta]: `import mcp_catalog as MC  # noqa: E402  (para reusar hash_herramienta)`
+- **27** [detalle]: `def check(nombre, cond, detalle=""):`
+- **28** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **34** [herramienta]: `HS = MC.hash_herramienta("search_docs", "busca docs", SCHEMA)`
+- **43** [descripcion]: `"descripcion": "busca docs", "riesgo": 1}}},`
+- **57** [falla]: `def _resolver_que_falla(host, port):`
+- **58** [debería]: `raise _NoRed("no debería llegar a la red")`
+- **61** [resultados]: `OUT_SCHEMA = {"type": "object", "properties": {"resultados": {"type": "array"}}}`
+- **72** [descripcion]: `"descripcion": "busca docs", "riesgo": 1}}},`
+- **89** [limpio, vacío]: `check("config con servers vacío compila (deploy limpio)", MD._compilar_config(`
+- **112** [bloqueado]: `# deriva de hash_schema =&gt; bloqueado SIN red`
+- **115** [falla]: `cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)`
+- **116** [bloqueado]: `check("deriva hash_schema =&gt; bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")`
+- **117** [bloqueado]: `# tool no pineada =&gt; bloqueado`
+- **120** [falla]: `cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)`
+- **121** [bloqueado]: `check("tool no pineada =&gt; bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")`
+- **122** [bloqueado]: `# server no pineado =&gt; bloqueado`
+- **125** [falla]: `cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)`
+- **126** [bloqueado]: `check("server no pineado =&gt; bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")`
+- **127** [bloqueado, falta]: `# args incompletas (falta required) =&gt; bloqueado SIN red`
+- **129** [falla]: `cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)`
+- **130** [bloqueado]: `check("args incompletas =&gt; bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")`
+- **131** [bloqueado]: `# intent inválido =&gt; bloqueado`
+- **133** [falla]: `cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)`
+- **134** [bloqueado]: `check("intent inválido =&gt; bloqueado", r.get("ok") is False)`
+- **136** [falla]: `r, _ = MD.atender({"v": 1, "op": "nope"}, cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)`
+- **137** [bloqueado]: `check("op desconocida =&gt; bloqueado", r.get("ok") is False)`
+- **138** [auditoría, valores]: `# auditoría registró los bloqueos (con arg_keys, sin valores)`
+- **140** [lineas]: `lineas = f.read().strip().splitlines()`
+- **141** [auditoría, lineas]: `check("auditoría registró eventos", len(lineas) &gt;= 6)`
+- **142** [lineas]: `deriva = json.loads([l for l in lineas if '"hash_schema"' in l and 'deriva' not in l][0])`
+- **143** [auditoría, valores]: `check("auditoría registra arg_keys (no valores)", deriva.get("arg_keys") == ["q"])`
+- **148** [llamadas]: `llamadas = []`
+- **152** [llamadas]: `llamadas.append((payload.get("method"), session_id))`
+- **159** [accion, epoca]: `def fake_ledger(intent, nonce, epoca, hash_accion):`
+- **160** [accion]: `ledger["hash_accion"] = hash_accion`
+- **162** [epoca]: `ledger["epoca"] = epoca`
+- **164** [registrar]: `orig_post, orig_ledger = MD._post_jsonrpc, MD._registrar_ledger`
+- **165** [registrar]: `MD._post_jsonrpc, MD._registrar_ledger = fake_post, fake_ledger`
+- **170** [accion, epoca]: `"nonce": "n1", "epoca": 3, "hash_accion": "ha1"},`
+- **173** [registrar]: `MD._post_jsonrpc, MD._registrar_ledger = orig_post, orig_ledger`
+- **176** [flujo, llamadas]: `check("flujo initialize -&gt; tools/call", [c[0] for c in llamadas] == ["initialize", "tools/call"])`
+- **177** [llamadas]: `check("session id capturado y reenviado", llamadas[1][1] == "sess-1")`
+- **178** [contenido, devuelto]: `check("contenido devuelto", b"ok" in body)`
+- **179** [accion, epoca]: `check("ledger registra hash_accion/nonce/epoca", ledger == {"hash_accion": "ha1", "nonce": "n1", "epoca": 3})`
+- **201** [llamadas]: `llamadas = []`
+- **205** [llamadas]: `llamadas.append(payload.get("method"))`
+- **212** [accion, epoca]: `def fake_ledger(nonce, epoca, hash_accion):`
+- **213** [accion, epoca]: `ledger.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)`
+- **215** [ingesta, registrar]: `orig_post, orig_ledger = MD._post_jsonrpc, MD._registrar_ledger_ingesta`
+- **216** [ingesta, registrar]: `MD._post_jsonrpc, MD._registrar_ledger_ingesta = fake_post, fake_ledger`
+- **220** [accion, epoca]: `"nonce": "n1", "epoca": 3, "hash_accion": "ha1"},`
+- **223** [ingesta, registrar]: `MD._post_jsonrpc, MD._registrar_ledger_ingesta = orig_post, orig_ledger`
+- **226** [flujo, llamadas]: `check("ingest flujo initialize-&gt;tools/call por receta", llamadas == ["initialize", "tools/call"])`
+- **227** [devuelve, resultados]: `check("ingest devuelve snapshot content-addressed", r["resultados"][0]["sha256_result"]`
+- **229** [accion, manifiesto]: `check("ingest ledger tool_id implícito (hash_accion del manifiesto)",`
+- **230** [accion, epoca]: `ledger == {"nonce": "n1", "epoca": 3, "hash_accion": "ha1"})`
+- **237** [bloqueado]: `# deriva (hash distinto) =&gt; bloqueado SIN red`
+- **239** [falla]: `cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)`
+- **240** [bloqueado]: `check("ingest deriva hash =&gt; bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")`
+- **241** [bloqueado]: `# args distintas al pineado =&gt; bloqueado`
+- **243** [falla]: `cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)`
+- **244** [bloqueado]: `check("ingest args difieren =&gt; bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")`
+- **245** [bloqueado]: `# receta no pineada =&gt; bloqueado`
+- **247** [falla]: `cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)`
+- **248** [bloqueado]: `check("ingest receta no pineada =&gt; bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")`
 
 ### `architecture/dashboard/test_respuesta_cache.py` — 66 matching lines
 
@@ -4146,6 +5320,142 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **175** [procedencia]: `f"proc={r_miss.get('procedencia')} key={cand and cand.get('key')}")`
 - **179** [respuesta]: `print("\nRESULT:", "✔ respuesta-cache OK" if ok else "✘ there are failures")`
 
+### `architecture/scripts/connectors.py` — 66 matching lines
+
+- **10** [resultado]: `This module centralizes, per tool, a &#96;derivar(artifacto) -&gt; resultado&#96; function:`
+- **18** [detalle]: `Each connector returns a dict with {ok, observables, detalle, extract_hash} so that the`
+- **55** [DoS]: `#   3. Timeout and resource limits (CPU/memory) to avoid DoS.`
+- **95** [motivo]: `"""Returns (segura: bool, motivo: str) via directive ALLOWLIST + dangerous token.`
+- **113** [contiene]: `return False, f"netlist contiene token con efectos laterales: {d.strip()}"`
+- **163** [confirmar, EJECUTA, herramienta]: `EJECUTA en ngspice para confirmar que la herramienta está cableada y que la netlist parsea.`
+- **165** [agente]: `Límite honesto (NO extrae métricas físicas): la netlist del agente es pasiva — el sandbox`
+- **166** [así]: `rechaza &#96;.control&#96;/&#96;.print&#96;/&#96;.plot&#96;/&#96;write&#96;, así que ngspice NO corre un análisis ni escribe`
+- **167** [de, es, lo, que, su; context]: `rawfile. Lo que sí produce es su veredicto de parseo ("Circuit:" = aceptada,`
+- **168** [componente]: `"Simulation interrupted due to error!" = componente/directiva inválida). Es una 2.ª capa de`
+- **169** [extracción, herramienta, validación]: `validación (hecha por la herramienta real) además del allowlist; la extracción de métricas`
+- **170** [topología]: `(fc, resonancia, THD) la hace &#96;physical_verifier.py&#96; con plantillas de topología conocida,`
+- **171** [conector]: `no este conector genérico (que no conoce el observable)."""`
+- **176** [detalle, herramienta]: `return {"ok": False, "detalle": "sin netlist", "herramienta": "ngspice"}`
+- **180** [detalle]: `return {"ok": False, "detalle": f"netlist RECHAZADA (sandbox): {reason}",`
+- **181** [herramienta]: `"herramienta": "ngspice", "sandbox_rechazo": True}`
+- **182** [extracción]: `# Ejecutamos la netlist validada en el sandbox (parseo, no extracción de métrica).`
+- **195** [detalle]: `"detalle": detail,`
+- **196** [herramienta]: `"herramienta": "ngspice",`
+- **199** [detalle, herramienta]: `return {"ok": False, "detalle": repr(e), "herramienta": "ngspice"}`
+- **259** [de, que, un; context]: `# binario de OpenFOAM ausente (deps no instaladas): fail-closed, no un crash que tumbe`
+- **260** [de, el, este, esto, por, y, ya; context]: `# el proceso llamador. El test y el demo de este módulo ya no mueren por esto.`
+- **262** [detalle, herramienta, instalado]: `"detalle": f"openfoam no instalado: {e}", "herramienta": "openfoam"}`
+- **264** [derivados]: `# observables derivados: number of cells and whether checkMesh reports 0 errors`
+- **278** [detalle]: `"detalle": f"openfoam blockMesh+checkMesh ok, celdas={n_celdas}" if ok else detail,`
+- **279** [herramienta]: `"herramienta": "openfoam",`
+- **304** [detalle]: `return {"ok": False, "detalle": f"intent http inválido: {e}",`
+- **305** [bloqueado, herramienta]: `"herramienta": "http", "bloqueado": True}`
+- **308** [autorización, detalle, pendiente]: `"detalle": "intent http validado (egreso pendiente de autorización/proxy)",`
+- **309** [herramienta]: `"herramienta": "http"}`
+- **323** [detalle]: `return {"ok": False, "detalle": f"intent mcp inválido: {e}",`
+- **324** [bloqueado, herramienta]: `"herramienta": "mcp", "bloqueado": True}`
+- **326** [autorización, detalle, pendiente]: `"detalle": "intent mcp validado (egreso pendiente de autorización/proxy)",`
+- **327** [herramienta]: `"herramienta": "mcp"}`
+- **331** [componentes]: `"""&#96;artifacto&#96; = {netlist: {componentes, conexiones}}. Generates .kicad_sch and exports PDF.`
+- **335** [componentes]: `components = netlist.get("componentes") or []`
+- **337** [detalle, herramienta]: `return {"ok": False, "detalle": "sin netlist", "herramienta": "kicad"}`
+- **408** [conector]: `'\t(generator "hcma_conector_kicad")',`
+- **425** [componentes]: `return {"ok": True, "observables": {"pdf": pdf, "n_componentes": len(components)},`
+- **426** [detalle, herramienta]: `"detalle": "kicad sch export pdf ok", "herramienta": "kicad"}`
+- **427** [detalle]: `return {"ok": False, "detalle": (r.stderr or r.stdout or "").strip()[-200:],`
+- **428** [herramienta]: `"herramienta": "kicad"}`
+- **467** [autorización, firmado, ingesta, manifiesto, SIEMPRE]: `"mcp_ingesta": 1,  # ingesta MCP (manifiesto firmado): SIEMPRE autorización humana`
+- **497** [VALIDACION]: `ABLATION: if VALIDACION_TIPOS is off, any float is accepted without sanitizing (reproduces`
+- **546** [EJECUCION]: `The ledger is configured with HCMA_EJECUCION_LEDGER and lives in a directory of ANOTHER UID (monitor`
+- **558** [accion]: `val.get("hash_accion", compute_action_hash(tool_id, artifacto)),`
+- **568** [autorizacion]: `- Effective risk &gt;=1 (effects): requires a current, single-use human &#96;autorizacion&#96;`
+- **569** [bloqueado, necesidad]: `tied to the exact hash of the action. Without it, returns {ok:False, bloqueado:True, necesidad}`
+- **585** [conector, detalle, herramienta]: `return {"ok": False, "detalle": f"herramienta '{tool_id}' SIN conector (no cableada)",`
+- **586** [herramienta]: `"herramienta": tool_id}`
+- **595** [bloqueado, herramienta]: `return {"ok": False, "bloqueado": True, "herramienta": tool_id,`
+- **596** [BLOQUEADO, detalle, herramienta]: `"detalle": (f"BLOQUEADO: herramienta '{tool_id}' en estado '{st}' "`
+- **597** [Falta]: `f"(no cableada). Falta aprobación humana de cableado.")}`
+- **609** [bloqueado, herramienta]: `return {"ok": False, "bloqueado": True, "herramienta": tool_id,`
+- **610** [autorización, BLOQUEADO, detalle]: `"detalle": (f"BLOQUEADO: la autorización de '{tool_id}' ya fue "`
+- **611** [requiere]: `f"consumida (replay rechazado). Se requiere un permiso nuevo.")}`
+- **616** [ejecutar, requiere]: `f"requiere ejecutar {tool_id} con efectos (riesgo {risk})", risk)`
+- **617** [bloqueado, herramienta]: `return {"ok": False, "bloqueado": True, "herramienta": tool_id,`
+- **618** [necesidad]: `"necesidad": key,`
+- **619** [autorización, BLOQUEADO, detalle, requiere]: `"detalle": (f"BLOQUEADO: '{tool_id}' requiere autorización humana "`
+- **620** [vigente]: `f"(riesgo {risk}). Sin permiso vigente.")}`
+- **625** [bloqueado, herramienta]: `return {"ok": False, "bloqueado": True, "herramienta": tool_id,`
+- **626** [autorización, BLOQUEADO, detalle]: `"detalle": (f"BLOQUEADO: la autorización de '{tool_id}' ya fue consumida "`
+- **627** [requiere]: `f"(replay rechazado). Se requiere un permiso nuevo.")}`
+- **647** [detalle]: `print("openfoam:", derivar("openfoam", {})["ok"], derivar("openfoam", {})["detalle"])`
+- **648** [detalle]: `print("moldex3d (no connector):", derivar("moldex3d", {})["detalle"])`
+
+### `architecture/scripts/action_governance.py` — 64 matching lines
+
+- **4** [autorizacion, necesidad]: `"""action_governance.py — &#96;necesidad&#96; and &#96;autorizacion&#96; primitives (Fable P0).`
+- **13** [modelo, necesidad]: `necesidad:&lt;id&gt;    modelo or capabilities.py  -&gt; what is missing + RISK CLASS`
+- **14** [autorizacion]: `autorizacion:&lt;cid&gt;  ONLY human (HMAC signature) -&gt; hash(action+params), single use, expiry`
+- **19** [humano]: `(&#96;~/.config/hcma/humano_ed25519.key&#96;), only touched by the human's CLI. Thus the LLM/runtime cannot`
+- **22** [autorizacion]: `Default-deny invariant: no effectful connector runs without a current &#96;autorizacion&#96; whose HMAC`
+- **90** [necesidad]: `"necesidad": need_key,`
+- **97** [accion]: `payload["hash_accion"] = compute_action_hash(tool_id, artifacto)`
+- **100** [epoca]: `payload["epoca"] = int(epoch)`
+- **106** [firma]: `The runtime can NOT call it (it does not hold the private key). Returns (firma, nonce,`
+- **114** [autorizacion]: `return FA.sign("autorizacion", payload), nonce, exp_absoluta`
+- **121** [autorizacion]: `return FA.verify("autorizacion", payload, signature)`
+- **125** [necesidad]: `# necesidad (can be written by the model or capabilities.py)`
+- **129** [necesidad]: `"""Writes a CREATE-ONLY &#96;necesidad&#96; as a grade &lt;=1 proposal. Returns (key, version).`
+- **138** [herramienta]: `&#96;id_objetivo:herramienta&#96;.`
+- **148** [necesidad]: `key = f"necesidad:{id_need}"`
+- **153** [necesidad]: `"id_necesidad": id_need,`
+- **155** [herramienta]: `"herramienta": tool,`
+- **156** [descripcion]: `"descripcion": description,`
+- **158** [detalle]: `"detalle": detail or "",`
+- **163** [modelo]: `}, unit="", source="modelo", verified=False)`
+- **172** [necesidad]: `lives in the VALUE (&#96;id_objetivo&#96;), not in the key (which is &#96;necesidad:&lt;uuid&gt;&#96; since P0#3`
+- **175** [necesidad]: `for k in m.raw_keys("necesidad:"):`
+- **183** [herramienta]: `out.append({"key": k, "herramienta": val.get("herramienta"),`
+- **185** [descripcion]: `"descripcion": val.get("descripcion")})`
+- **190** [autorizacion]: `# autorizacion (ONLY human, Ed25519 signature verifiable with public key)`
+- **193** [humano]: `canal="humano", nonce=None, epoch=None, exp_absoluta=None):`
+- **194** [autorizacion]: `"""Issues a SINGLE-use &#96;autorizacion&#96;, bound to the action hash, the NONCE, the EPOCH`
+- **201** [acuñado, necesidad]: `&#96;necesidad:&lt;id_acuñado&gt;&#96;, unique and immutable). This avoids the TOCTOU of dereferencing the`
+- **204** [firma]: `&#96;firma&#96; is VERIFIED against the PUBLIC key. Returns (key, version) or None.`
+- **206** [humano]: `if canal != "humano":`
+- **209** [expiración]: `# retrocompat (tests firman y autorizan en el mismo instante): expiración derivada del ttl.`
+- **212** [expiración, firma, humano]: `# (#6) la firma cubre una expiración ABSOLUTA acuñada por el CLI humano. Verificamos contra`
+- **213** [firma]: `# ESA, no la recalculamos con el reloj local (antes una firma legítima registrada 2 s después`
+- **214** [con, el, porque, ya; context]: `# ya no verificaba porque el payload con exp_absoluta difería).`
+- **216** [firma, rechazar, ventana]: `# rechazar si la ventana ya venció (la firma puede ser válida pero el permiso expiró).`
+- **217** [EXPIRACION]: `# Ablation-aware: EXPIRACION_ABSOLUTA OFF =&gt; no se rechaza acá, para que la matriz de ablación`
+- **218** [autorizacion, vigente]: `# pueda demostrar la causalidad apagando ESTE check igual que el de autorizacion_vigente.`
+- **232** [autorizacion]: `key = f"autorizacion:{cid}"`
+- **234** [necesidad]: `"necesidad": need_key,`
+- **236** [accion]: `"hash_accion": compute_action_hash(tool_id, artifacto),`
+- **237** [firma]: `"firma": signature,`
+- **239** [epoca]: `"epoca": epoch,`
+- **246** [autorizacion]: `}, unit="", source="usuario", verified=True, meta={"tipo": "autorizacion"})`
+- **274** [revision]: `expiration, and applies EPOCH BINDING by STRICT EQUALITY (Fable 7th revision): an authorization`
+- **283** [epoca, vigente]: `(epoca_vigente=None and the epoch file does not exist), it is REJECTED (it is not let through`
+- **288** [autorizacion]: `keys = m.keys("autorizacion:") or []`
+- **303** [accion]: `# hash_accion ABLATION: if off, the hash match is IGNORED -&gt; an authorization signed for`
+- **304** [cambiado]: `# ONE artifact is valid for ANOTHER (artefacto_cambiado attack).`
+- **306** [accion]: `if val.get("hash_accion") != ha:`
+- **316** [necesidad]: `if not verify_action(val.get("necesidad", ""), tool_id, artifacto,`
+- **317** [firma]: `val.get("exp_absoluta", 0), val.get("firma", ""),`
+- **326** [epoca]: `epoch_auth = val.get("epoca")`
+- **356** [al, que, se, ya; context]: `(que ya no se muta al consumir). Useful to distinguish 'never had permission' from 'the`
+- **360** [autorizacion]: `keys = m.keys("autorizacion:") or []`
+- **366** [accion]: `if (val.get("tool_id") == tool_id and val.get("hash_accion") == ha`
+- **391** [accion]: `ha = val.get("hash_accion", "")`
+- **392** [autorizacion]: `# consumir_autorizacion_atomica ABLATION (CAS): if off, reuse (replay) is allowed by returning`
+- **406** [HUMANO]: `os.environ["HCMA_HUMANO_ED25519_PUB"] = pub_hex`
+- **411** [autorizacion]: `return priv.sign(FA.action_message("autorizacion", payload)).hex()`
+- **415** [necesidad]: `print("necesidad:", k)`
+- **417** [autorización, vigente]: `print("autorización vigente (sin autorizar):", current_authorization(m, "openfoam", art))`
+- **424** [autorización, firma, vigente]: `print("autorización vigente (firma Ed25519 válida):", current_authorization(m, "openfoam", art))`
+- **428** [autorización, firma]: `print("autorización con firma forjada:", autorizar(m2, k2, "openfoam", art, "f" * 128, nonce="x"*24))`
+- **430** [usar, uso]: `print("tras usar (un solo uso):", current_authorization(m, "openfoam", art))`
+
 ### `architecture/scripts/domainless.py` — 64 matching lines
 
 - **7** [pedir]: `domain (pedir_cargador.py, pedir_parlante.py...). There is ONE generic flow that consumes`
@@ -4213,72 +5523,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **528** [falta]: `for f in r['gate'].get('falta_para_subir', []):`
 - **536** [resultados]: `out_tex = os.path.join(SCRIPTS, "..", "resultados", f"{name_safe}.tex")`
 
-### `architecture/scripts/connectors.py` — 63 matching lines
-
-- **10** [resultado]: `This module centralizes, per tool, a &#96;derivar(artifacto) -&gt; resultado&#96; function:`
-- **18** [detalle]: `Each connector returns a dict with {ok, observables, detalle, extract_hash} so that the`
-- **55** [DoS]: `#   3. Timeout and resource limits (CPU/memory) to avoid DoS.`
-- **95** [motivo]: `"""Returns (segura: bool, motivo: str) via directive ALLOWLIST + dangerous token.`
-- **113** [contiene]: `return False, f"netlist contiene token con efectos laterales: {d.strip()}"`
-- **163** [confirmar, EJECUTA, herramienta]: `EJECUTA en ngspice para confirmar que la herramienta está cableada y que la netlist parsea.`
-- **165** [agente]: `Límite honesto (NO extrae métricas físicas): la netlist del agente es pasiva — el sandbox`
-- **166** [así]: `rechaza &#96;.control&#96;/&#96;.print&#96;/&#96;.plot&#96;/&#96;write&#96;, así que ngspice NO corre un análisis ni escribe`
-- **167** [de, es, lo, que, su; context]: `rawfile. Lo que sí produce es su veredicto de parseo ("Circuit:" = aceptada,`
-- **168** [componente]: `"Simulation interrupted due to error!" = componente/directiva inválida). Es una 2.ª capa de`
-- **169** [extracción, herramienta, validación]: `validación (hecha por la herramienta real) además del allowlist; la extracción de métricas`
-- **170** [topología]: `(fc, resonancia, THD) la hace &#96;physical_verifier.py&#96; con plantillas de topología conocida,`
-- **171** [conector]: `no este conector genérico (que no conoce el observable)."""`
-- **176** [detalle, herramienta]: `return {"ok": False, "detalle": "sin netlist", "herramienta": "ngspice"}`
-- **180** [detalle]: `return {"ok": False, "detalle": f"netlist RECHAZADA (sandbox): {reason}",`
-- **181** [herramienta]: `"herramienta": "ngspice", "sandbox_rechazo": True}`
-- **182** [extracción]: `# Ejecutamos la netlist validada en el sandbox (parseo, no extracción de métrica).`
-- **195** [detalle]: `"detalle": detail,`
-- **196** [herramienta]: `"herramienta": "ngspice",`
-- **199** [detalle, herramienta]: `return {"ok": False, "detalle": repr(e), "herramienta": "ngspice"}`
-- **258** [derivados]: `# observables derivados: number of cells and whether checkMesh reports 0 errors`
-- **272** [detalle]: `"detalle": f"openfoam blockMesh+checkMesh ok, celdas={n_celdas}" if ok else detail,`
-- **273** [herramienta]: `"herramienta": "openfoam",`
-- **298** [detalle]: `return {"ok": False, "detalle": f"intent http inválido: {e}",`
-- **299** [bloqueado, herramienta]: `"herramienta": "http", "bloqueado": True}`
-- **302** [autorización, detalle, pendiente]: `"detalle": "intent http validado (egreso pendiente de autorización/proxy)",`
-- **303** [herramienta]: `"herramienta": "http"}`
-- **317** [detalle]: `return {"ok": False, "detalle": f"intent mcp inválido: {e}",`
-- **318** [bloqueado, herramienta]: `"herramienta": "mcp", "bloqueado": True}`
-- **320** [autorización, detalle, pendiente]: `"detalle": "intent mcp validado (egreso pendiente de autorización/proxy)",`
-- **321** [herramienta]: `"herramienta": "mcp"}`
-- **325** [componentes]: `"""&#96;artifacto&#96; = {netlist: {componentes, conexiones}}. Generates .kicad_sch and exports PDF.`
-- **329** [componentes]: `components = netlist.get("componentes") or []`
-- **331** [detalle, herramienta]: `return {"ok": False, "detalle": "sin netlist", "herramienta": "kicad"}`
-- **402** [conector]: `'\t(generator "hcma_conector_kicad")',`
-- **419** [componentes]: `return {"ok": True, "observables": {"pdf": pdf, "n_componentes": len(components)},`
-- **420** [detalle, herramienta]: `"detalle": "kicad sch export pdf ok", "herramienta": "kicad"}`
-- **421** [detalle]: `return {"ok": False, "detalle": (r.stderr or r.stdout or "").strip()[-200:],`
-- **422** [herramienta]: `"herramienta": "kicad"}`
-- **490** [VALIDACION]: `ABLATION: if VALIDACION_TIPOS is off, any float is accepted without sanitizing (reproduces`
-- **539** [EJECUCION]: `The ledger is configured with HCMA_EJECUCION_LEDGER and lives in a directory of ANOTHER UID (monitor`
-- **551** [accion]: `val.get("hash_accion", compute_action_hash(tool_id, artifacto)),`
-- **553** [epoca]: `val.get("epoca", 0),`
-- **561** [autorizacion]: `- Effective risk &gt;=1 (effects): requires a current, single-use human &#96;autorizacion&#96;`
-- **562** [bloqueado, necesidad]: `tied to the exact hash of the action. Without it, returns {ok:False, bloqueado:True, necesidad}`
-- **578** [conector, detalle, herramienta]: `return {"ok": False, "detalle": f"herramienta '{tool_id}' SIN conector (no cableada)",`
-- **579** [herramienta]: `"herramienta": tool_id}`
-- **588** [bloqueado, herramienta]: `return {"ok": False, "bloqueado": True, "herramienta": tool_id,`
-- **589** [BLOQUEADO, detalle, herramienta]: `"detalle": (f"BLOQUEADO: herramienta '{tool_id}' en estado '{st}' "`
-- **590** [Falta]: `f"(no cableada). Falta aprobación humana de cableado.")}`
-- **602** [bloqueado, herramienta]: `return {"ok": False, "bloqueado": True, "herramienta": tool_id,`
-- **603** [autorización, BLOQUEADO, detalle]: `"detalle": (f"BLOQUEADO: la autorización de '{tool_id}' ya fue "`
-- **604** [requiere]: `f"consumida (replay rechazado). Se requiere un permiso nuevo.")}`
-- **609** [ejecutar, requiere]: `f"requiere ejecutar {tool_id} con efectos (riesgo {risk})", risk)`
-- **610** [bloqueado, herramienta]: `return {"ok": False, "bloqueado": True, "herramienta": tool_id,`
-- **611** [necesidad]: `"necesidad": key,`
-- **612** [autorización, BLOQUEADO, detalle, requiere]: `"detalle": (f"BLOQUEADO: '{tool_id}' requiere autorización humana "`
-- **613** [vigente]: `f"(riesgo {risk}). Sin permiso vigente.")}`
-- **618** [bloqueado, herramienta]: `return {"ok": False, "bloqueado": True, "herramienta": tool_id,`
-- **619** [autorización, BLOQUEADO, detalle]: `"detalle": (f"BLOQUEADO: la autorización de '{tool_id}' ya fue consumida "`
-- **620** [requiere]: `f"(replay rechazado). Se requiere un permiso nuevo.")}`
-- **640** [detalle]: `print("openfoam:", derivar("openfoam", {})["ok"], derivar("openfoam", {})["detalle"])`
-- **641** [detalle]: `print("moldex3d (no connector):", derivar("moldex3d", {})["detalle"])`
-
 ### `architecture/scripts/test_self_ratification.py` — 63 matching lines
 
 - **4** [ratificación]: `"""test_self_ratification.py — test del ciclo de auto-ratificación con reintentos.`
@@ -4345,69 +5589,67 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **196** [fuente]: `m9.write("fuente:led_eficacia_lm_w", {"valor": 100.0}, unit="lm/W", source="tabla", verified=True)`
 - **198** [fuente]: `artifacts9 = {"led_eficacia_lm_w": {"fuente_id": "led_eficacia_lm_w", "valor": 100.0, "hash": "h"}}`
 
-### `architecture/scripts/action_governance.py` — 61 matching lines
+### `architecture/mcp-egress/README.md` — 59 matching lines
 
-- **4** [autorizacion, necesidad]: `"""action_governance.py — &#96;necesidad&#96; and &#96;autorizacion&#96; primitives (Fable P0).`
-- **13** [modelo, necesidad]: `necesidad:&lt;id&gt;    modelo or capabilities.py  -&gt; what is missing + RISK CLASS`
-- **14** [autorizacion]: `autorizacion:&lt;cid&gt;  ONLY human (HMAC signature) -&gt; hash(action+params), single use, expiry`
-- **19** [humano]: `(&#96;~/.config/hcma/humano_ed25519.key&#96;), only touched by the human's CLI. Thus the LLM/runtime cannot`
-- **22** [autorizacion]: `Default-deny invariant: no effectful connector runs without a current &#96;autorizacion&#96; whose HMAC`
-- **85** [epoca]: `If &#96;epoca&#96; is passed, it enters the signed payload (anti-restore binding); if None, it is not`
-- **90** [necesidad]: `"necesidad": need_key,`
-- **97** [accion]: `payload["hash_accion"] = compute_action_hash(tool_id, artifacto)`
-- **100** [epoca]: `payload["epoca"] = int(epoch)`
-- **106** [firma]: `The runtime can NOT call it (it does not hold the private key). Returns (firma, nonce,`
-- **107** [epoca]: `exp_absoluta). &#96;nonce&#96; = uuid4 hex (generated by the human CLI); &#96;epoca&#96; (optional) binds the`
-- **114** [autorizacion]: `return FA.sign("autorizacion", payload), nonce, exp_absoluta`
-- **121** [autorizacion]: `return FA.verify("autorizacion", payload, signature)`
-- **125** [necesidad]: `# necesidad (can be written by the model or capabilities.py)`
-- **129** [necesidad]: `"""Writes a CREATE-ONLY &#96;necesidad&#96; as a grade &lt;=1 proposal. Returns (key, version).`
-- **138** [herramienta]: `&#96;id_objetivo:herramienta&#96;.`
-- **148** [necesidad]: `key = f"necesidad:{id_need}"`
-- **153** [necesidad]: `"id_necesidad": id_need,`
-- **155** [herramienta]: `"herramienta": tool,`
-- **156** [descripcion]: `"descripcion": description,`
-- **158** [detalle]: `"detalle": detail or "",`
-- **163** [modelo]: `}, unit="", source="modelo", verified=False)`
-- **172** [necesidad]: `lives in the VALUE (&#96;id_objetivo&#96;), not in the key (which is &#96;necesidad:&lt;uuid&gt;&#96; since P0#3`
-- **175** [necesidad]: `for k in m.raw_keys("necesidad:"):`
-- **183** [herramienta]: `out.append({"key": k, "herramienta": val.get("herramienta"),`
-- **185** [descripcion]: `"descripcion": val.get("descripcion")})`
-- **190** [autorizacion]: `# autorizacion (ONLY human, Ed25519 signature verifiable with public key)`
-- **193** [humano]: `canal="humano", nonce=None, epoch=None):`
-- **194** [autorizacion]: `"""Issues a SINGLE-use &#96;autorizacion&#96;, bound to the action hash, the NONCE, the EPOCH`
-- **201** [acuñado, necesidad]: `&#96;necesidad:&lt;id_acuñado&gt;&#96;, unique and immutable). This avoids the TOCTOU of dereferencing the`
-- **204** [firma]: `&#96;firma&#96; is VERIFIED against the PUBLIC key. Returns (key, version) or None.`
-- **206** [humano]: `if canal != "humano":`
-- **219** [autorizacion]: `key = f"autorizacion:{cid}"`
-- **221** [necesidad]: `"necesidad": need_key,`
-- **223** [accion]: `"hash_accion": compute_action_hash(tool_id, artifacto),`
-- **224** [firma]: `"firma": signature,`
-- **226** [epoca]: `"epoca": epoch,`
-- **233** [autorizacion]: `}, unit="", source="usuario", verified=True, meta={"tipo": "autorizacion"})`
-- **261** [revision]: `expiration, and applies EPOCH BINDING by STRICT EQUALITY (Fable 7th revision): an authorization`
-- **270** [epoca, vigente]: `(epoca_vigente=None and the epoch file does not exist), it is REJECTED (it is not let through`
-- **275** [autorizacion]: `keys = m.keys("autorizacion:") or []`
-- **290** [accion]: `# hash_accion ABLATION: if off, the hash match is IGNORED -&gt; an authorization signed for`
-- **291** [cambiado]: `# ONE artifact is valid for ANOTHER (artefacto_cambiado attack).`
-- **293** [accion]: `if val.get("hash_accion") != ha:`
-- **303** [necesidad]: `if not verify_action(val.get("necesidad", ""), tool_id, artifacto,`
-- **304** [firma]: `val.get("exp_absoluta", 0), val.get("firma", ""),`
-- **305** [epoca]: `val.get("nonce", ""), val.get("epoca")):`
-- **309** [epoca]: `#   - P1 (Fable milestone 3): an authorization WITHOUT epoch (epoca=None) was a wildcard`
-- **313** [epoca]: `epoch_auth = val.get("epoca")`
-- **346** [autorizacion]: `keys = m.keys("autorizacion:") or []`
-- **352** [accion]: `if val.get("tool_id") == tool_id and val.get("hash_accion") == ha and val.get("usada"):`
-- **361** [autorizacion]: `SINGLE transaction (&#96;consumir_autorizacion_atomica&#96;). Returns True only if BOTH passed (neither`
-- **376** [accion]: `ha = val.get("hash_accion", "")`
-- **377** [autorizacion]: `# consumir_autorizacion_atomica ABLATION (CAS): if off, reuse (replay) is allowed by returning`
-- **391** [HUMANO]: `os.environ["HCMA_HUMANO_ED25519_PUB"] = pub_hex`
-- **396** [autorizacion]: `return priv.sign(FA.action_message("autorizacion", payload)).hex()`
-- **400** [necesidad]: `print("necesidad:", k)`
-- **402** [autorización, vigente]: `print("autorización vigente (sin autorizar):", current_authorization(m, "openfoam", art))`
-- **409** [autorización, firma, vigente]: `print("autorización vigente (firma Ed25519 válida):", current_authorization(m, "openfoam", art))`
-- **413** [autorización, firma]: `print("autorización con firma forjada:", autorizar(m2, k2, "openfoam", art, "f" * 128, nonce="x"*24))`
-- **415** [usar, uso]: `print("tras usar (un solo uso):", current_authorization(m, "openfoam", art))`
+- **1** [gobernado]: `# hcma-mcp-egress — egreso MCP gobernado (daemon aparte)`
+- **3** [qué, Qué]: `## Qué es y por qué un daemon aparte`
+- **5** [búsqueda, datos, documentación, herramientas]: `HCMA puede invocar herramientas MCP externas (búsqueda, documentación, datos) para **contrastar** la`
+- **6** [evidencia, fuente, respuesta, verificador]: `respuesta del LLM. No es un verificador: es **grounding** — una fuente de evidencia más, como`
+- **7** [buscar, llama]: `buscar en internet. El LLM **nunca** llama MCP directo (el microVM no tiene red); HCMA lo invoca de`
+- **8** [gobernada, resultado]: `forma gobernada y le inyecta el resultado como contexto pre-LLM.`
+- **10** [qué]: `Por qué NO se extendió &#96;hcma-proxy&#96; (dictamen Fable 5.2, opción A):`
+- **14** [métodos]: `| métodos | GET/HEAD sin body | POST + body JSON-RPC |`
+- **15** [contenido, devuelve, resultado]: `| devuelve | hash de snapshot (no contenido) | contenido (resultado) |`
+- **16** [público]: `| allowlist | paths de host público | tools PINEADAS por &#96;hash_schema&#96; |`
+- **19** [devuelve, función, invariantes]: `Extender el proxy habría roto sus invariantes (bytes salientes = función del intent, no devuelve`
+- **22** [Modelo, seguridad]: `## Modelo de seguridad`
+- **24** [gobernado]: `1. **Catálogo gobernado** (&#96;mcp_catalog.py&#96;, en el store): decide QUÉ &#96;server_id&#96;/&#96;tool&#96; es`
+- **25** [Estados]: `invocable. Estados &#96;descubierto→pineado→revocado&#96; (server) y`
+- **26** [humano]: `&#96;descubierta→pineada→deriva|revocada&#96; (tool). Solo un humano pinea/revoca.`
+- **27** [DESCRIPCIÓN]: `2. **Hash del contrato**: &#96;hash_schema = sha256({name, description, inputSchema})&#96;. La DESCRIPCIÓN`
+- **28** [de, el, es, y; context]: `es el vector de inyección de prompt; cualquier edición silenciosa cambia el hash y el daemon`
+- **31** [lectura]: `(root). El daemon (UID &#96;hcma-mcp-egress&#96;) lo lee en modo lectura; las credenciales pueden estar`
+- **32** [el, en, nunca; context]: `custodiadas en &#96;/etc/hcma/mcp-keys/&lt;server&gt;&#96; (0700). Nunca en el store ni en &#96;llm_config.json&#96;.`
+- **33** [validar]: `4. **Egreso endurecido**: DNS exacto → todas las IPs públicas (reusa &#96;hcma_proxy._validar_ip_no_bloqueada&#96;)`
+- **34** [conexión, verificación]: `→ conexión pinned a la IP validada (anti rebinding) → TLS con verificación de cert+hostname →`
+- **35** [respuesta]: `sin redirects → deadline total + topes (args 256 KiB, respuesta 2 MiB). Solo IPv4.`
+- **37** [bloqueado, cliente]: `distinto o args incompletas ⇒ bloqueado. SO_PEERCRED autentica al cliente (solo el dashboard).`
+- **39** [Autorización, política, SIEMPRE]: `## Autorización: SIEMPRE humana (política)`
+- **41** [autorización, uso, vigente]: `Igual que &#96;http&#96;, cada &#96;tools/call&#96; exige una autorización humana vigente, de un solo uso, atada al`
+- **42** [época]: `hash del intent canónico, con nonce + binding de época. No hay plantillas a riesgo 0 para MCP. El`
+- **43** [pedir]: `camino es &#96;monitor_facade._op_pedir_egreso&#96; (rama &#96;mcp&#96;), que valida → autoriza → consume atómico →`
+- **46** [ahí, Monitorización]: `## Monitorización: qué sale por ahí`
+- **48** [Dos, guarda, valores]: `Dos artefactos, igual que el proxy (ninguno guarda valores de args ni credenciales):`
+- **50** [ejecución, entrada]: `- **Ledger de ejecución** (&#96;execution_ledger.py&#96;, hash-chained, append-only): una entrada por`
+- **51** [accion, identidad]: `&#96;tools/call&#96; con &#96;tool_id="mcp"&#96;, &#96;hash_accion&#96; (identidad content-addressed del intent canónico),`
+- **52** [activa, EJECUCION, ejecucion, época]: `&#96;nonce&#96; y &#96;época&#96;. &#96;HCMA_EJECUCION_LEDGER&#96; lo activa (p. ej. &#96;/var/lib/hcma-mcp-egress/ledger/ejecucion.log&#96;).`
+- **53** [Auditoría]: `- **Auditoría JSONL** (&#96;/var/lib/hcma-mcp-egress/audit.jsonl&#96;): &#96;ts&#96;, &#96;peer_uid&#96;, &#96;op&#96;, &#96;server_id&#96;,`
+- **54** [argumentos, CLAVES, valores]: `&#96;tool&#96;, &#96;hash_schema&#96;, &#96;arg_keys&#96; (CLAVES de los argumentos, no sus valores), &#96;n_args&#96;,`
+- **55** [valores]: `&#96;sha256_args&#96;, &#96;n_out&#96;, &#96;sha256_in&#96;, &#96;status&#96;, &#96;timings&#96;, &#96;error&#96;. Nunca los valores de args.`
+- **57** [con, el, en, para, su, y; context]: `Para ver en caliente: &#96;tail -f /var/lib/hcma-mcp-egress/audit.jsonl&#96; (y el ledger con su &#96;.head&#96;).`
+- **59** [Uso]: `## Uso paso a paso`
+- **62** [crea, código, vacía]: `# 1) desplegar (crea usuario, código, config vacía, firewall nft, systemd, grupo del dashboard)`
+- **65** [a, de, el, hace, lo, un; context]: `# 2) configurar la RED de un server (root). No tocar 'tools' a mano: lo hace el catálogo.`
+- **71** [el, por, solo; context]: `# 3) (opcional) custodiar la credencial: solo legible por el daemon`
+- **74** [gobernanza, listar]: `# 4) gobernar el catálogo (dashboard / socket de gobernanza, ops listar_mcp/descubrir/pinear...):`
+- **76** [descripcion, registrar]: `#    registrar_mcp_tool {server_id, tool, input_schema, descripcion} → pinear_mcp_tool {...}`
+- **78** [archivo]: `# 5) materializar el snapshot PINEADO al archivo root que lee el daemon (tools)`
+- **79** [con, del, el, este, hace, lo; context]: `#    (el store no lo ve el daemon; este paso lo hace root con el export del catálogo)`
+- **84** [ruta]: `m = HCMAMemoriaSQLite("/var/lib/hcma-monitor/memoria.sqlite")  # ruta real del store`
+- **98** [inicializar]: `print(C.inicializar("proveedor-docs"))`
+- **99** [listar]: `print(C.listar_tools())`
+- **103** [agente, gobernado]: `### Invocar una tool (desde el agente, gobernado)`
+- **105** [agente, autorización, pedir]: `El agente manda &#96;pedir_egreso&#96; con un intent MCP canónico (previa autorización humana):`
+- **108** [pedir]: `{ "tipo": "pedir_egreso", "intent": {`
+- **114** [autorización]: `El monitor valida &#96;hash_schema&#96; contra el catálogo, exige autorización humana, consume atómico y`
+- **115** [ejecuta]: `reenvía al daemon, que verifica de nuevo el &#96;hash_schema&#96; contra &#96;/etc/hcma/mcp.json&#96; y ejecuta.`
+- **117** [poda]: `## Relación con la poda de alucinaciones (importante)`
+- **119** [poda]: `MCP **no** entra en &#96;VERIFICADORES&#96; (&#96;llm_gateway.py&#96;), la poda post-LLM. Esa lista solo acepta`
+- **120** [otorgar, remoto, verificado]: `chequeos deterministas con ground truth local; un server remoto no puede otorgar &#96;llm_verificado_mec&#96;`
+- **121** [debe, fallo, respuesta]: `y un &#96;fallo&#96; de MCP no debe suprimir una respuesta correcta. MCP se inyecta **pre-LLM** como`
+- **122** [evidencia, procedencia, señal]: `evidencia (patrón &#96;chunks_block&#96;/&#96;context_block&#96;), con señal &#96;body["mcp"]&#96; y procedencia propia`
+- **123** [poda, siendo]: `(&#96;llm_grounded_mcp&#96;, sigue siendo *unverified*). La poda corre después, intacta. Ese grounding (M4)`
+- **124** [el, en, se; context]: `se cablea en &#96;llm_gateway.chat_completions&#96;, no en el daemon.`
 
 ### `architecture/scripts/component_selector.py` — 59 matching lines
 
@@ -4471,63 +5713,410 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **256** [Arreglo, correcto]: `print("Arreglo correcto (serie motor-run, NO E24):")`
 - **257** [dentro]: `print("  3x100uF + 1x30uF = 330uF  (error 0.36%, ya dentro de ±5% -&gt; PARA acá)")`
 
-### `architecture/scripts/test_action_governance.py` — 55 matching lines
+### `architecture/dashboard/test_privacidad_fable12.py` — 58 matching lines
 
-- **17** [modelo]: `- 'canal=modelo' can issue authorization (authority laundering).`
-- **41** [HUMANO]: `os.environ["HCMA_HUMANO_ED25519_PUB"] = PUB_HEX`
-- **43** [publica]: `# root-owned anchor /etc/hcma/publica.pin. The pin is the SHA-256 of the public key bytes.`
-- **45** [PUBLICA]: `os.environ["HCMA_PUBLICA_PIN"] = _hl.sha256(bytes.fromhex(PUB_HEX)).hexdigest()`
-- **78** [autorizacion]: `return priv.sign(FA.action_message("autorizacion", payload)).hex(), exp, nonce`
-- **84** [autorización, firma, vigente]: `print("[1] primitivas: autorización vigente solo con firma Ed25519 humana")`
-- **88** [autorización, vigente]: `check("1a. sin autorizar =&gt; sin autorización vigente",`
-- **92** [autorización, firma, vigente]: `check("1b. con firma Ed25519 válida =&gt; autorización vigente",`
-- **94** [modelo]: `check("1c. canal 'modelo' NO puede autorizar",`
-- **95** [modelo]: `GA.autorizar(m, k, "openfoam", ART, signature, canal="modelo", nonce=nonce) is None)`
-- **97** [firmar, pública]: `print("\n[1-d] PROPIEDAD ASIMÉTRICA: el runtime (solo pública) NO puede firmar")`
-- **98** [clave, privada]: `priv_attr = getattr(GA, "_clave_privada", None)`
-- **99** [clave, privada]: `check("1d. no hay clave privada accesible en el módulo del runtime", priv_attr is None)`
-- **100** [privada, pública, verificar]: `check("1d2. verificar() funciona sin privada (solo pública)",`
-- **103** [falsación, firma]: `print("\n[1-e] falsación criptográfica: firma FORJADA no autoriza")`
-- **106** [devuelve, firma]: `check("1e. firma forjada =&gt; autorizar devuelve None",`
-- **108** [autorización, firma, vigente]: `check("1f. firma forjada =&gt; sin autorización vigente",`
-- **111** [autorización, falsación, firma]: `print("\n[1-g] falsación criptográfica: firma de OTRO dominio no vale para esta autorización")`
-- **118** [manifiesto]: `signature_domain_cruzado = priv.sign(FA.action_message("manifiesto", payload_x)).hex()`
-- **121** [acción, bajo, firma, manifiesto]: `check("1g. firma bajo dominio 'manifiesto' no autoriza acción",`
-- **124** [autorización, uso]: `print("\n[2] un solo uso: tras consumir, la autorización caduca (CAS + nonce)")`
-- **127** [autorización, vigente]: `check("2a. autorización consumida =&gt; ya no vigente",`
-- **129** [consumo, devuelve]: `check("2b. primer consumo devuelve True", consumption1 is True, consumption1)`
-- **130** [consumo, devuelve]: `check("2c. segundo consumo devuelve False (replay rechazado)", consumption2 is False, consumption2)`
-- **132** [inserción]: `print("\n[2-d] NONCE anti-replay: re-inserción con usada=0 NO re-habilita (P0 Fable)")`
-- **133** [autorización, inserción]: `# simulamos restore/re-inserción: escribimos de nuevo la autorización con usada=0 pero MISMO nonce.`
-- **138** [vez]: `# consumimos el nonce una vez (trackeado globalmente en la tabla nonces_consumidos)`
-- **139** [queda]: `check("2d1. nonce consumido queda registrado", m_rest.consume_nonce(nonce_r, "openfoam",`
-- **141** [hecho]: `# re-escribimos el hecho con usada=0 (como si restauráramos un backup) — mismo nonce`
-- **142** [autorizacion]: `m_rest.write("autorizacion:reinsertada", {`
-- **143** [necesidad]: `"necesidad": kr, "tool_id": "openfoam",`
-- **144** [accion, firma]: `"hash_accion": GA.compute_action_hash("openfoam", ART), "firma": fir_r,`
-- **146** [autorizacion]: `}, unit="", source="usuario", verified=True, meta={"tipo": "autorizacion"})`
-- **147** [vigente, vuelve]: `check("2d2. nonce ya consumido =&gt; no vuelve a estar vigente",`
-- **150** [está]: `print("\n[2-e] ATOMICIDAD flag+nonce: si el nonce ya está, el flag NO se consume (rollback)")`
-- **151** [debe, luego]: `# consumimos el nonce PRIMERO de forma independiente; luego marcar_usada debe fallar`
-- **152** [transacción]: `# y NO setear el flag usada (porque la transacción atómica revierte todo).`
-- **157** [de, el, un; context]: `# pre-quemamos el nonce (simula un replay de otra instancia)`
-- **159** [debe, devolver]: `# marcar_usada debe devolver False (nonce ya visto) y NO consumir el flag`
-- **162** [debe]: `# el flag usada debe seguir en 0 (el rollback atómico NO quemó el permiso por un nonce ajeno)`
-- **167** [bloqueado, conectores]: `print("\n[3] gate default-deny en el dispatcher de conectores (riesgo&gt;=1 sin permiso =&gt; bloqueado)")`
-- **170** [autorización, bloqueado]: `check("3a. bloqueado sin autorización", r.get("bloqueado") is True, r)`
-- **171** [ejecuta]: `check("3b. NO ejecuta (ok=False)", r.get("ok") is False, r)`
-- **172** [necesidad]: `check("3c. declara la necesidad abierta", bool(r.get("necesidad")), r.get("necesidad"))`
-- **174** [autorización, conector]: `print("\n[4] con autorización, el conector SÍ corre (y consume el permiso)")`
-- **183** [consumo]: `print("\n[4-c] P1: REPLAY rechazado (consumo atómico, un solo gasto)")`
-- **185** [acción, bloqueado, usado]: `check("4c. segundo derive con la MISMA acción =&gt; bloqueado (permiso ya usado)",`
-- **186** [bloqueado]: `r_replay.get("bloqueado") is True, r_replay)`
-- **187** [ejecuta]: `check("4d. replay no ejecuta (ok=False)", r_replay.get("ok") is False, r_replay)`
-- **188** [queda]: `check("4e. el permiso queda consumido (no reutilizable)",`
-- **191** [autorización]: `print("\n[5] clase 0 (puro, ngspice) corre SIN autorización")`
-- **194** [autorización, bloqueado]: `check("5a. ngspice (riesgo 0) no exige autorización", r_puro.get("bloqueado") is not True, r_puro)`
-- **196** [necesidades]: `print("\n[6] necesidades_abiertas vincula por value.id_objetivo (no por key uuid)")`
-- **201** [necesidades]: `check("6a. necesidades de 'eva' = 1", len(n_eva) == 1, n_eva)`
-- **203** [necesidades]: `check("6c. necesidades de 'otro_obj' = 1", len(GA.open_needs(m5, "otro_obj")) == 1)`
+- **7** [agente, buscar, cálculo]: `buscar sin tombstones, #4 denylist por dueño (sin oráculo), #5 agente no lee privados, #6 cálculo`
+- **8** [público]: `con alcance, #7 binding de skill sin privados, #8 namespace u: reservado, #9a alias público ajeno`
+- **9** [vacío]: `no bloquea write privado, #9b bloque de entidad vacío, #10 claim sin autor neutro, #11 autor ~anon.`
+- **33** [detalle]: `def check(nombre, cond, detalle=""):`
+- **34** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **51** [vacío]: `check("facts_entidad('u') vacío", m.entity_facts("u") == [])`
+- **52** [vacío]: `check("facts_entidad('u:alice') vacío", m.entity_facts("u:alice") == [])`
+- **57** [buscar]: `# ── #3: tombstone con alcance + shingles hasheados + buscar sin tombstones ──`
+- **58** [buscar]: `def test_tombstone_alcance_y_buscar():`
+- **61** [publico]: `m.write("publico:nota", "reunion a las 5", source="usuario", verified=True)`
+- **63** [publico]: `m.delete("publico:nota", author="alice", reason="otro", category="otro")`
+- **64** [bajo]: `check("tombstone privado bajo u:alice:revocado:",`
+- **66** [PÚBLICO]: `check("no hay tombstone PÚBLICO del privado",`
+- **68** [publico, público]: `check("tombstone público sigue revocado:&lt;key&gt;", m.current("revocado:publico:nota") is not None)`
+- **72** [buscar]: `check("buscar excluye tombstones", not any("revocado" in k for k in keys), str(keys))`
+- **85** [el, en, mismo, sin, su; context]: `check("bob escribe el MISMO valor en SU key (sin bloqueo cross-user)", ok_bob)`
+- **94** [agente, clave, leer]: `# ── #5: el agente no lee privados (leer_clave / estado) ─────────────────────`
+- **95** [agente]: `def test_agente_no_lee_privado():`
+- **98** [escribir, hecho]: `mf.request({"tipo": "escribir_hecho", "key": "banco:pin", "value": "1234",`
+- **102** [clave, leer]: `r = mf.request({"tipo": "leer_clave", "key": "u:alice:banco:pin"})`
+- **103** [clave, detalle, leer, privada]: `check("leer_clave rechaza key privada", r.get("ok") is False, r.get("detalle", "")[:50])`
+- **108** [cálculo]: `# ── #6: cálculo con alcance (privado antepone u:&lt;dueño&gt;:) ───────────────────`
+- **109** [calculo, escribir]: `def test_escribir_calculo_alcance():`
+- **113** [calculo, escribir]: `r = mf.request({"tipo": "escribir_calculo", "key": "calc:x:res", "value": 4.0, "unit": "",`
+- **116** [calculo, escribir]: `check("escribir_calculo privado =&gt; u:mauro:calc:x:res",`
+- **118** [calculo, escribir]: `r2 = mf.request({"tipo": "escribir_calculo", "key": "calc:y:res", "value": 1.0, "unit": "",`
+- **120** [calculo, escribir]: `check("escribir_calculo privado sin usuario =&gt; rechazado (fail-closed)", r2.get("ok") is False)`
+- **123** [privada]: `# ── #7: binding de skill rechaza key privada ────────────────────────────────`
+- **130** [privada]: `check("skill binding rechaza key privada",`
+- **131** [razon]: `r.get("ok") is False and "private" in (r.get("razon") or ""), str(r))`
+- **134** [propuesta]: `# ── #8: propuesta_write rechaza namespace u: ────────────────────────────────`
+- **135** [propuesta]: `def test_propuesta_write_rechaza_u():`
+- **138** [propuesta]: `r = mf.request({"tipo": "propuesta_write", "key": "u:ana:banco:pin", "value": "1234"})`
+- **139** [detalle, propuesta]: `check("propuesta_write rechaza namespace u:", r.get("ok") is False, r.get("detalle", "")[:60])`
+- **142** [público]: `# ── #9a: alias público ajeno no bloquea write privado ───────────────────────`
+- **143** [publico]: `def test_alias_publico_ajeno_no_bloquea_privado():`
+- **148** [escribir, hecho]: `r = mf.request({"tipo": "escribir_hecho", "key": "perro:color", "value": "negro",`
+- **150** [bloqueado, público]: `check("write privado de mauro no bloqueado por alias público ajeno",`
+- **151** [detalle]: `r.get("ok") is True, r.get("detalle", "")[:70])`
+- **152** [bajo]: `check("se guardó bajo u:mauro:perro:color", r.get("key") == "u:mauro:perro:color", str(r.get("key")))`
+- **155** [debe, vacío]: `# ── #9b: bloque de entidad vacío (el caller lo debe saltear) ────────────────`
+- **156** [vacio]: `def test_bloque_entidad_vacio():`
+- **159** [escribir, hecho]: `mf.request({"tipo": "escribir_hecho", "key": "mascota:apodo", "value": "nina",`
+- **160** [publico]: `"usuario": "ana", "alcance": "publico"})`
+- **162** [de, es, que; context]: `res = MC.resolve_alias("de que color es nina", None, usuario="mauro")`
+- **163** [devuelve, vacío]: `check("resolve_alias con entidad sin hechos devuelve facts vacío",`
+- **171** [llama]: `d = HR.resolve("como se llama mi perra", m, usuario="mauro")`
+- **177** [público]: `# ── #11: write público sin usuario =&gt; autor centinela ~anon ────────────────`
+- **181** [escribir, hecho, publico]: `r = mf.request({"tipo": "escribir_hecho", "key": "publico:nota", "value": "x",`
+- **182** [publico]: `"alcance": "publico"})`
+- **185** [público]: `check("write público sin usuario =&gt; autor ~anon", autor == "~anon", str(autor))`
+- **192** [vacío]: `check("sin_usuario_gateway con body vacío",`
+- **198** [buscar]: `test_tombstone_alcance_y_buscar()`
+- **200** [agente]: `test_agente_no_lee_privado()`
+- **201** [calculo, escribir]: `test_escribir_calculo_alcance()`
+- **203** [propuesta]: `test_propuesta_write_rechaza_u()`
+- **204** [publico]: `test_alias_publico_ajeno_no_bloquea_privado()`
+- **205** [vacio]: `test_bloque_entidad_vacio()`
+
+### `architecture/px-motor/deploy.sh` — 58 matching lines
+
+- **2** [despliegue, política]: `# deploy.sh — despliegue de px-motor (detector eBPF de escape) con política firmada.`
+- **6** [dependencia]: `#   1) build de px-motor + policygen desde la dependencia motor-go (github.com/charaasky/motor-go)`
+- **7** [clave, existente, nueva, política]: `#   2) clave de política (separada de vendor.key; root-only) — copia la existente o genera una nueva`
+- **8** [política]: `#   3) política runtime firmada (serial monótono, cgroup/UID/exe del sujeto, anti-rollback)`
+- **9** [instalación, política, unidad]: `#   4) instalación del binario + política + unidad systemd`
+- **11** [generar]: `# El SUJETO se define por variables de entorno (idénticas a generar_policy.py):`
+- **16** [Uso]: `# Uso:  sudo sh deploy.sh`
+- **26** [ANCLA]: `# (hallazgo 22) commit fijado de motor-go: el binario es el ANCLA DE CONFIANZA del detector. Si`
+- **27** [cadena, verificar]: `# no se fija, se compila HEAD sin verificar (riesgo de cadena de suministro). Fijalo en el deploy.`
+- **38** [instalar, ruta, unidad]: `# Resuelve el placeholder __HCMA_REPO__ con la ruta real del repo al instalar una unidad`
+- **40** [instalar, servicio]: `instalar_servicio() {`
+- **48** [dependencia]: `paso "[1/5] Build px-motor + policygen (dependencia: motor-go)"`
+- **49** [dependencia]: `echo "  dependencia: ${MOTOR_REPO}"`
+- **51** [Herramientas]: `# Herramientas de build requeridas (motor-go compila sondas eBPF + binario Go).`
+- **54** [falta, requerido]: `echo "  ❌ falta '$tool' (requerido para compilar motor-go)." &gt;&amp;2`
+- **55** [de, los, tu, y; context]: `echo "     instala: git, Go, clang, bpftool y los kernel headers de tu distro (${DISTRO_ID:-linux})" &gt;&amp;2`
+- **60** [dependencia]: `# Clonar la dependencia motor-go si no está (o apuntar PXMOTOR_SRC a un checkout local).`
+- **66** [ancla, esperado, verificar]: `# (hallazgo 22) verificar el commit del ancla de confianza contra un valor esperado.`
+- **70** [está]: `echo "  ❌ motor-go está en ${actual}, se esperaba ${MOTOR_COMMIT}." &gt;&amp;2`
+- **71** [auditar]: `echo "     Fijá MOTOR_COMMIT al commit auditado (o actualizalo tras auditar el nuevo)." &gt;&amp;2`
+- **74** [verificado]: `echo "  ok: motor-go verificado en ${MOTOR_COMMIT}"`
+- **77** [verificar]: `echo "  ⚠️  MOTOR_COMMIT no fijado: compilando HEAD sin verificar (SOLO dev, HCMA_ALLOW_UNPINNED_MOTOR=1)." &gt;&amp;2`
+- **79** [ancla, auditar]: `echo "  ❌ MOTOR_COMMIT no fijado: el detector es el ancla de confianza y no se compila HEAD sin auditar." &gt;&amp;2`
+- **80** [al, de, en, o, solo; context]: `echo "     Fijá MOTOR_COMMIT al commit auditado de motor-go (o HCMA_ALLOW_UNPINNED_MOTOR=1 SOLO en dev)." &gt;&amp;2`
+- **85** [dependencias, verificar]: `# (hallazgo 22) verificar que las dependencias Go estén fijadas (go.sum) antes de compilar.`
+- **90** [fuente, luego]: `# Compilar desde fuente: vmlinux.h + sondas .bpf.c → .bpf.o, luego el binario Go (embebe los .o).`
+- **105** [clave, política]: `# ---- 2. clave de política ----`
+- **106** [Clave, política]: `paso "[2/5] Clave de política (separada de vendor.key)"`
+- **109** [clave, existe, política]: `echo "  ok: clave de política ya existe en ${POLICY_KEY}"`
+- **112** [clave]: `echo "  ok: clave copiada desde ${LEGACY_KEY} → ${POLICY_KEY}"`
+- **114** [clave, política]: `echo "  no hay clave de política: genero un par nuevo y reconstruyo el binario con la pubkey."`
+- **117** [clave, generar, política]: `echo "  ❌ no pude generar/parsear la clave de política" &gt;&amp;2`
+- **120** [ancla, fuente]: `# La pubkey es el ancla de confianza hardcodeada; la rotamos en el fuente y recompilamos.`
+- **125** [generado]: `echo "  ok: par nuevo generado (pubkey ${PUB}), binario reconstruido"`
+- **129** [política]: `# ---- 3. política firmada ----`
+- **130** [Política]: `paso "[3/5] Política runtime firmada (serial monótono + anti-rollback)"`
+- **131** [del, el, se; context]: `# BUG FIX: el UID del sujeto se resuelve del sistema (no se asume 995). Si hcma-firecracker`
+- **132** [DEBE, política, usar]: `# obtuvo otro UID libre, el pinning de sujeto de la política DEBE usar ese UID o dispara falsos ESCAPE_UID.`
+- **134** [generar]: `python3 "${REPO}/architecture/px-motor/generar_policy.py" &gt; "${STATE_DIR}/policy.unsigned.json"`
+- **139** [política]: `echo "  ok: política firmada en ${STATE_DIR}/policy.json"`
+- **142** [unidad]: `# ---- 4. unidad systemd ----`
+- **143** [Unidad]: `paso "[4/5] Unidad systemd hcma-px-motor.service"`
+- **144** [instalar, servicio]: `instalar_servicio "${REPO}/architecture/px-motor/hcma-px-motor.service" \`
+- **148** [junto, unidad]: `echo "  ok: unidad instalada y habilitada (arranca junto a hcma-firecracker)"`
+- **150** [alertas]: `# ---- 4b. watcher de alertas (BUG FIX: antes nadie leía alerts.jsonl → el escape se detectaba`
+- **151** [agente]: `#         pero NO se registraba en el monitor ni se cortaba al agente) ----`
+- **152** [alertas]: `paso "[4b/5] Watcher de alertas hcma-px-watcher.service (alerts.jsonl → monitor)"`
+- **153** [instalar, servicio]: `instalar_servicio "${REPO}/architecture/px-motor/hcma-px-watcher.service" \`
+- **159** [habilitado, instalado]: `echo "  ok: watcher instalado y habilitado (consume alerts.jsonl → monitor)"`
+- **161** [firma, política]: `# ---- 5. smoke check de la política (dry-run: valida firma/selectores/anti-rollback sin eBPF) ----`
+- **162** [política]: `paso "[5/5] Smoke check de la política (dry-run, sin arrancar eBPF ni fijar el serial)"`
+- **163** [usa]: `# BUG FIX: -policy-check usa una COPIA temporal del serial. Si el binario persiste estado en`
+- **164** [debe, servicio]: `# -policy-check, no debe consumir/fijar policy.serial antes de que arranque el servicio real.`
+- **172** [firma, política]: `echo "  ok: la política verifica (firma + serial + selectores)."`
+- **175** [política]: `echo "  ❌ la política NO verificó (fail-closed). Log:" &gt;&amp;2`
+- **183** [requiere]: `echo " px-motor desplegado. Para arrancar ahora (requiere hcma-firecracker corriendo):"`
+- **184** [está]: `echo "   sudo systemctl start hcma-firecracker.service   # si no está corriendo"`
+- **186** [Alertas]: `echo " Alertas: tail -f /var/lib/px-motor/alerts.jsonl"`
+
+### `architecture/scripts/skill_lib.py` — 55 matching lines
+
+- **13** [activo]: `skill:&lt;id&gt;:activo            verified, derived_from=[ok:@version]  (pointer to the impl to run)`
+- **79** [codigo, validar]: `def _validar_ast(codigo: str):`
+- **82** [con, el, es, se; context]: `El exec con builtins recortados NO es sandbox: se escapa con atributos arbitrarios`
+- **83** [con, de, el, o, un; context]: `(&#96;().__class__.__mro__...&#96;) o con el frame de un generador (&#96;(... for ...).gi_frame.f_back&#96;).`
+- **84** [nombres]: `Acá rechazamos de raíz los vectores: atributos (salvo math./cmath.), nombres con &#96;_&#96;,`
+- **85** [nombres]: `lambdas/generators/comprehensions, imports, clases, yield/await y nombres peligrosos.`
+- **88** [codigo]: `tree = ast.parse(codigo)`
+- **95** [permitido]: `raise ValueError("Attribute no permitido (solo math./cmath.)")`
+- **98** [permitido]: `raise ValueError(f"nombre con '_' no permitido: {node.id}")`
+- **100** [permitido]: `raise ValueError(f"nombre no permitido: {node.id}")`
+- **105** [permitido]: `raise ValueError("import no permitido (el sandbox ya da math/cmath)")`
+- **123** [ejecutar]: `def _ejecutar_fn(fn, inputs):`
+- **124** [Ejecuta]: `"""Ejecuta fn(inputs) con TIMEOUT de wall-clock (hallazgo 13): un &#96;while True&#96; no cuelga el`
+- **125** [ejecuta]: `proceso. signal.alarm solo funciona en el hilo principal; fuera de él se ejecuta sin timeout`
+- **143** [codigo]: `"""Compiles &#96;codigo&#96; in an isolated namespace and returns the &#96;entrypoint&#96; callable.`
+- **146** [validar]: `Only &#96;math&#96;/&#96;cmath&#96; (pure modules) and minimal builtins. &#96;_validar_ast&#96; (hallazgo 12) cierra`
+- **147** [antes, del, el, por; context]: `el escape por atributos/frames antes del exec."""`
+- **148** [validar]: `_validar_ast(code)`
+- **184** [evaluar]: `# outputs with comparison tolerance (does not live in the evaluar code)`
+- **234** [evaluar]: `# public API (6 functions from the postmortem + evaluar with I7/I8)`
+- **244** [calcular]: `def propose_impl(m, id, code, source="base", entrypoint="calcular", formulas=None):`
+- **251** [codigo]: `# idempotency by (id, hash(codigo)): if the last impl has the same hash, do not rewrite`
+- **255** [codigo]: `"codigo": code,`
+- **272** [Evaluacion]: `derives &#96;ok:&lt;impl_hash&gt;&#96;. Returns a dict with the result (Evaluacion). I7/I8/I11-I16."""`
+- **280** [codigo]: `code = value.get("codigo")`
+- **281** [calcular]: `entrypoint = value.get("entrypoint", "calcular")`
+- **302** [esperado]: `expected = case.get("esperado", {})`
+- **305** [ejecutar]: `obtained = _ejecutar_fn(fn, inputs)`
+- **316** [esperado]: `"esperado": _sanitize(expected),`
+- **317** [obtenido]: `"obtenido": _sanitize(obtained),`
+- **319** [detalle]: `"detalle": detail,`
+- **325** [fuente]: `# &#96;fuente&#96; (list of already-verified &#96;fuente:&lt;fid&gt;&#96; / &#96;cota:*&#96; keys), the test's &#96;derived_from&#96;`
+- **329** [fuente]: `for fk in case.get("fuente", []):`
+- **344** [motivo]: `"todos_ok": False, "motivo": "failed: " + "; ".join(`
+- **378** [grado]: `Returns {id: {impl_hash: {'ok_version': int, 'grado': str}}} partitioned by COMPUTED`
+- **379** [grado, linaje]: `(not declared) grade. &#96;grado&#96; comes from &#96;linaje.grade()&#96; over the &#96;ok&#96;.`
+- **392** [grado]: `out.setdefault(sid, {})[parts[3]] = {"ok_version": ok["version"], "grado": g}`
+- **397** [activo]: `"""True if there is ANY &#96;skill:&lt;id&gt;:*&#96; fact (spec/impl/ok/activo) in any state."""`
+- **402** [fuente]: `"""&#96;fuente:&lt;fid&gt;&#96; fact (independent oracle) canonical. I11.`
+- **404** [cálculo, medición, referencia, texto]: `tipo ∈ {norma, tabla_fabricante, medición, texto_referencia, cálculo_independiente}.`
+- **408** [fuente]: `HUMAN ACTOR. &#96;fuente&#96; must be 'ingeniero' or 'usuario'. If 'tabla'/'calculator'/`
+- **409** [modelo]: `'modelo'/anything else is passed, it is DEGRADED automatically to unverified (the web is NOT 'tabla').`
+- **412** [modelo]: `register_web_evidence() instead, which stays ALWAYS unverified with autor=modelo.`
+- **416** [fuente]: `return m.write(f"fuente:{id}", {"tipo": kind, "ref": ref}, unit=unit,`
+- **417** [modelo]: `source="modelo", verified=False)`
+- **418** [fuente]: `return m.write(f"fuente:{id}", {"tipo": kind, "ref": ref}, unit=unit,`
+- **423** [modelo]: `"""Evidence recovered by web search. ALWAYS unverified, autor=modelo.`
+- **434** [fuente, modelo]: `return m.write(f"fuente:{id}", val, unit=unit, source="modelo", verified=False,`
+- **435** [modelo]: `meta={"autor": "modelo", "canal": "web"})`
+- **442** [fuente, medición]: `&#96;fuente&#96; HCMA that signs it (tabla/norma/medición). &#96;ref&#96; optional citation."""`
+- **443** [unidad]: `val = {"min": minimum, "max": maximum, "unidad": unit}`
+- **463** [orquestador, uso]: `f"uso:{id}:{run_id}", {"impl_hash": impl_hash}, unit="", source="orquestador",`
+- **466** [uso]: `meta={"tipo": "uso", "timestamp": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())})`
+- **470** [activo]: `"""&#96;activo&#96; pointer to the impl that runs. derived_from the corresponding ok (I13)."""`
+- **474** [activo]: `return m.write(f"skill:{id}:activo", {"impl_hash": impl_hash}, unit="", source="ingeniero",`
+
+### `architecture/scripts/test_request_egress_gate.py` — 55 matching lines
+
+- **4** [pedir]: `"""test_request_egress_gate.py — test del GATE EN LÍNEA de pedir_egreso (hito 3).`
+- **6** [autorización]: `Verifica el P0-1 (dictamen Fable hito 2): el camino al cable NO opera sin autorización humana`
+- **7** [autorización, vigente]: `vigente atada al hash del intent, consumida atómicamente antes de reenviar. Sin autorización`
+- **8** [autorización, bloqueado, luego]: `=&gt; bloqueado. Con autorización =&gt; pasa el gate (y luego reenvía al proxy, que aquí NO corre,`
+- **9** [prueba]: `devolviendo 'proxy inalcanzable' — lo que prueba es que LLEGÓ al reenvío, es decir, pasó el gate).`
+- **27** [ÉPOCA]: `# Aislar el binding de ÉPOCA (se testea en test_epoch_binding.py): este test es del GATE de`
+- **28** [archivo, autorización, epoca, época]: `# autorización. Apuntar a un archivo de época INEXISTENTE =&gt; EP.epoca_actual() lanza EpocaError`
+- **29** [archivo, epoca, producción, vigente]: `# =&gt; epoca_vigente=None =&gt; sin binding (dev mode). Si no, el archivo de producción`
+- **30** [epoca, época]: `# /var/lib/hcma-monitor/epoca (época=0) rechazaría las autorizaciones firmadas SIN epoch.`
+- **31** [epoca, EPOCA]: `os.environ["HCMA_EPOCA_FILE"] = "/tmp/hcma-epoca-inexistente-test"`
+- **38** [claves, pública]: `# claves efímeras de test (igual que suite_adversarial), con PIN alineado a la pública efímera`
+- **40** [HUMANO]: `os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX`
+- **41** [ancla, debe, pública, verificación]: `# el pin de confianza debe apuntar a la pública efímera (sino la verificación rechaza el ancla).`
+- **42** [pública]: `# El pin es sha256 de los BYTES de la pública (no del hex string), igual que _hash_public.`
+- **43** [PUBLICA]: `os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()`
+- **60** [autorizacion]: `signature = priv.sign(FA.action_message("autorizacion", payload)).hex()`
+- **69** [validar]: `# El contrato real (Fable hito 2: "validar, puntuar riesgo y reenviar sobre el mismo objeto`
+- **70** [autorización, crudo]: `# canónico"): la autorización ata el intent CANÓNICO (normalizado por validate_http), no el crudo.`
+- **84** [pedir]: `r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})`
+- **85** [autorización, bloqueado]: `check("sin autorización =&gt; bloqueado", r.get("ok") is False and r.get("bloqueado") is True,`
+- **86** [detalle]: `r.get("detalle", "")[:60])`
+- **92** [declarar, firmar, humano, necesidad]: `# declarar necesidad + autorizar (firmar como humano) atado al intent canónico exacto`
+- **96** [debe, pedir]: `# ahora pedir_egreso debe PASAR el gate y reenviar (proxy no corre =&gt; inalcanzable)`
+- **97** [pedir]: `r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})`
+- **98** [detalle]: `paso_gate = ("requires current human authorization" not in r.get("detalle", ""))`
+- **99** [autorización, falta]: `check("con autorización SÍ pasa el gate (no bloquea por falta de permiso)", paso_gate,`
+- **100** [detalle]: `r.get("detalle", "")[:60])`
+- **109** [pedir]: `r1 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # consume`
+- **110** [pedir, uso]: `r2 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # segundo uso =&gt; replay`
+- **111** [bloqueado, detalle]: `replay_blocked = ("already consumed" in r2.get("detalle", "")) or r2.get("bloqueado") is True`
+- **112** [autorización, uso]: `check("autorización de un solo uso: segundo pedido es replay", replay_blocked,`
+- **113** [detalle]: `r2.get("detalle", "")[:60])`
+- **116** [cambiado]: `def test_intent_cambiado_no_reusa_authorization():`
+- **117** [autorización, bloqueado, firmar, pedir]: `# firmar para un intent; pedir OTRO intent =&gt; la autorización no aplica =&gt; bloqueado`
+- **123** [debería]: `# intent DISTINTO (otro path) =&gt; no debería pasar el gate`
+- **125** [pedir]: `r = mf.request({"tipo": "pedir_egreso", "intent": other})`
+- **126** [autorización, bloqueado, cambiado]: `check("intent cambiado =&gt; autorización no aplica (bloqueado)", r.get("bloqueado") is True,`
+- **127** [detalle]: `r.get("detalle", "")[:60])`
+- **130** [autorizacion, bloqueado]: `def test_mcp_sin_autorizacion_bloqueado():`
+- **133** [pedir]: `r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})`
+- **134** [autorización, bloqueado]: `check("mcp sin autorización =&gt; bloqueado", r.get("ok") is False and r.get("bloqueado") is True,`
+- **135** [detalle]: `r.get("detalle", "")[:60])`
+- **138** [autorizacion]: `def test_mcp_con_autorizacion_pasa_gate():`
+- **141** [consulta]: `k, _ = GA.declare_need(m, "obj", "mcp", "consulta MCP", GA.RISK_REVERSIBLE)`
+- **142** [firma]: `firma, exp, nonce = _sign_como_human(k, "mcp", INTENT_MCP_CANON)`
+- **143** [firma]: `GA.autorizar(m, k, "mcp", INTENT_MCP_CANON, firma, nonce=nonce)`
+- **144** [a, al, el, que, y; context]: `# pasa el gate y reenvía al daemon MCP (que NO corre =&gt; proxy_down). Que llegue a proxy_down`
+- **145** [autorización, bloqueado, falta, prueba]: `# prueba que PASÓ el gate (no quedó bloqueado por falta de autorización).`
+- **146** [pedir]: `r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})`
+- **147** [detalle]: `paso_gate = "proxy_down" in r.get("detalle", "")`
+- **148** [autorización]: `check("mcp con autorización SÍ pasa el gate (llega a proxy_down)", paso_gate,`
+- **149** [detalle]: `r.get("detalle", "")[:60])`
+- **156** [cambiado]: `test_intent_cambiado_no_reusa_authorization()`
+- **157** [autorizacion, bloqueado]: `test_mcp_sin_autorizacion_bloqueado()`
+- **158** [autorizacion]: `test_mcp_con_autorizacion_pasa_gate()`
+
+### `architecture/dashboard/test_alcance_privado.py` — 53 matching lines
+
+- **4** [pública, público]: `"""test_alcance_privado.py — tilde "información pública": alcance privado/público por usuario.`
+- **6** [hecho, probado]: `Tests CANARIO (dictamen Fable): un hecho privado de A consultado por B, probado POR CADA VÍA de`
+- **7** [buscar, lectura]: `lectura (buscar, buscar_claimed, resolve/gate, alias + bloque de entidad, render). Además: el`
+- **8** [escribir, publico]: `extractor no puede escribir &#96;u:*&#96;, el writeback separa turnos por alcance, la marca &#96;publico&#96; no`
+- **9** [al, es, y; context]: `viaja al proveedor, y la atribución es correcta. Exit 0 = OK, 1 = FAIL.`
+- **34** [detalle]: `def check(nombre, cond, detalle=""):`
+- **35** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **44** [hecho]: `def hecho(key, value, usuario, alcance):`
+- **45** [escribir, hecho]: `return mf.request({"tipo": "escribir_hecho", "key": key, "value": value,`
+- **49** [escritura]: `def test_escritura():`
+- **50** [hecho]: `r = hecho("perra:color", "negra", "mauro", "privado")`
+- **51** [bajo, guarda]: `check("privado se guarda bajo u:mauro:", r.get("ok") and r.get("key") == "u:mauro:perra:color", str(r.get("key")))`
+- **52** [hecho]: `r = hecho("perra:color", "marrón", "ana", "privado")`
+- **53** [privada]: `check("misma key privada de otro usuario no colisiona", r.get("ok") and r.get("key") == "u:ana:perra:color")`
+- **54** [hecho, publico]: `r = hecho("oficina:horario", "abre a las 9", "mauro", "publico")`
+- **55** [guarda, público]: `check("público se guarda sin prefijo", r.get("ok") and r.get("key") == "oficina:horario")`
+- **56** [hecho, publico]: `r = hecho("u:ana:perra:color", "blanca", "mauro", "publico")`
+- **57** [detalle]: `check("namespace u: reservado (no se escribe a mano)", r.get("ok") is False, r.get("detalle", "")[:60])`
+- **58** [hecho]: `r = hecho("U:ana:perra:color", "blanca", "mauro", "privado")`
+- **60** [escribir, hecho]: `r = mf.request({"tipo": "escribir_hecho", "key": "x:y", "value": "z", "alcance": "privado"})`
+- **62** [hecho]: `r = hecho("x:y", "z", "mauro", "secreto")`
+- **66** [lectura]: `def test_lectura_store():`
+- **68** [buscar]: `check("canario buscar_claimed: mauro ve SOLO su privado", vis("mauro") == {"u:mauro:perra:color"}, str(vis("mauro")))`
+- **69** [buscar]: `check("canario buscar_claimed: ana ve SOLO su privado", vis("ana") == {"u:ana:perra:color"}, str(vis("ana")))`
+- **70** [buscar]: `check("canario buscar_claimed: sin usuario no ve privados", vis(None) == set(), str(vis(None)))`
+- **71** [buscar]: `# verified privado (promovido) — canario buscar`
+- **75** [buscar, verificado]: `check("canario buscar (verified): mauro ve su privado verificado", "u:mauro:perra:color" in vb("mauro"))`
+- **76** [buscar]: `check("canario buscar (verified): ana NO lo ve", "u:mauro:perra:color" not in vb("ana"), str(vb("ana")))`
+- **77** [buscar]: `check("canario buscar (verified): sin usuario NO lo ve", "u:mauro:perra:color" not in vb(None))`
+- **81** [de, es, mi, que; context]: `d = HR.resolve("de que color es mi perra", m, usuario="mauro")`
+- **83** [baja]: `check("gate: mauro recupera su perra (prefijo no baja la cobertura)", keys == ["u:mauro:perra:color"], "%s %s" % (d.get("tipo"), keys))`
+- **84** [privada]: `check("gate: RECALL_PURO con key privada", d.get("tipo") == "RECALL_PURO", d.get("tipo"))`
+- **86** [de, es, mi, que; context]: `d = HR.resolve("de que color es mi perra", m, usuario="ana")`
+- **90** [público]: `# público de mauro consultado por ana =&gt; atribuido`
+- **93** [público]: `check("público de otro: 'Según mauro'", "According to mauro" in txt and "You told me" not in txt, txt[:70])`
+- **95** [público]: `check("público propio: 'Me dijiste'", HR.render_claimed(d, usuario="mauro").startswith("You told me"))`
+- **99** [PRIVADA]: `# &#96;perra:apodo = guiya&#96; tiene forma de alias =&gt; arista PRIVADA u:mauro:alias:guiya -&gt; perra`
+- **100** [escribir, hecho]: `r2 = mf.request({"tipo": "escribir_hecho", "key": "perra:apodo", "value": "guiya",`
+- **104** [bajo]: `check("la arista vive bajo u:mauro:alias:", m.current_raw("u:mauro:alias:guiya") is not None)`
+- **107** [de, es, mi, que; context]: `res = MC.resolve_alias("de que color es mi guiya", None, usuario="mauro")`
+- **109** [privada]: `check("bloque de entidad: mauro ve su perra privada (verified)", "u:mauro:perra:color" in keys, str(keys))`
+- **111** [de, es, mi, que; context]: `MC.resolve_alias("de que color es mi guiya", None, usuario="ana") is None)`
+- **119** [publico]: `msgs = [{"role": "user", "content": "mi perra es negra", "publico": False},`
+- **121** [publico]: `{"role": "user", "content": "la oficina abre a las 9", "publico": True},`
+- **124** [privada]: `check("writeback: turno privado solo en pasada privada",`
+- **125** [es, mi, sin; context]: `[x["content"] for x in g["privado"]] == ["mi perra es negra", "sin marca"], str(g["privado"]))`
+- **126** [pública]: `check("writeback: pasada pública ve SOLO turnos públicos",`
+- **127** [publico]: `[x["content"] for x in g["publico"]] == ["la oficina abre a las 9"], str(g["publico"]))`
+- **128** [publico]: `check("writeback: 'publico' truthy no-bool =&gt; privado",`
+- **129** [publico]: `WB.grupos_por_alcance([{"role": "user", "content": "x", "publico": "yes"}])["publico"] == [])`
+- **131** [publico]: `all(set(x) == {"role", "content"} for x in g["privado"] + g["publico"]))`
+- **135** [escritura]: `test_escritura()`
+- **136** [lectura]: `test_lectura_store()`
+
+### `architecture/dashboard/test_calculator_continuacion.py` — 53 matching lines
+
+- **4** [cálculo, explícita]: `"""test_calculator_continuacion.py — regresión: aritmética explícita + continuidad de cálculo.`
+- **7** [calculo, palabra]: `1) "3 + 4 = 7" / "menos 25?" no llegaban a la calculadora (_parece_calculo exigía una palabra`
+- **8** [ahora, como, mas, y; context]: `pista como 'cuanto'). Ahora detecta operadores aritméticos y verbos (mas/menos/suma/...).`
+- **9** [ahora, el, lo, tras; context]: `2) El follow-up "menos 25?" tras "suma = 27" respondía "no lo sabés"; ahora continúa el`
+- **10** [resultado]: `resultado anterior determinísticamente (27 - 25 = 2), SIN llamar al descomponedor LLM.`
+- **11** [procedencia]: `3) El recall filtraba hechos internos skill:/test: (contaminación de procedencia).`
+- **31** [detalle]: `def check(nombre, cond, detalle=""):`
+- **32** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **37** [calculo]: `def test_parece_calculo():`
+- **39** [dos]: `"y eso sumado a veintiuno menos dos?", "veintiuno menos dos"):`
+- **40** [calculo, cálculo]: `check(f"detecta cálculo: {q!r}", LG._parece_calculo(q))`
+- **41** [como, el, era, es, mi; context]: `for q in ("hola mundo", "T-800", "como era mi perra", "mi cumpleaños es el 25",`
+- **43** [calculo, cálculo]: `check(f"NO es cálculo: {q!r}", not LG._parece_calculo(q))`
+- **47** [calculo]: `check("'menos 25?' -&gt; ('-', 25.0)", LG._continuacion_calculo("menos 25?") == ("-", 25.0))`
+- **48** [calculo]: `check("'+ 3' -&gt; ('+', 3.0)", LG._continuacion_calculo("+ 3") == ("+", 3.0))`
+- **49** [calculo]: `check("'por 2' -&gt; ('*', 2.0)", LG._continuacion_calculo("por 2") == ("*", 2.0))`
+- **50** [calculo]: `check("'sumale cinco' -&gt; ('+', 5.0)", LG._continuacion_calculo("sumale cinco") == ("+", 5.0))`
+- **51** [calculo]: `check("'restale tres' -&gt; ('-', 3.0)", LG._continuacion_calculo("restale tres") == ("-", 3.0))`
+- **52** [calculo]: `check("'20 mas 7' NO es continuación", LG._continuacion_calculo("20 mas 7") is None)`
+- **53** [calculo]: `check("'menos mal' NO es continuación", LG._continuacion_calculo("menos mal") is None)`
+- **57** [CALCULO]: `LG._ULTIMO_CALCULO.clear()`
+- **60** [llamado]: `llamado = []`
+- **62** [calculo]: `LG._decompose_calculation = lambda q, m: {"es_calculo": True, "inputs": {},`
+- **67** [texto]: `check("turno 1: suma = 27", r1.get("ok") and "suma = 27" in r1["texto"], r1.get("texto"))`
+- **69** [calculo, llamado]: `LG._decompose_calculation = lambda q, m: (llamado.append(q), {"es_calculo": False})[1]`
+- **71** [resultado, texto]: `check("turno 2: resultado = 2 (27 - 25)", r2.get("ok") and "resultado = 2" in r2["texto"], r2.get("texto"))`
+- **72** [llamado]: `check("turno 2 NO llamó al descomponedor", len(llamado) == 0, str(llamado))`
+- **75** [resultado]: `check("turno 3: resultado = 7 (2 + 5, verbo clítico 'sumale')",`
+- **76** [resultado, texto]: `r3.get("ok") and "resultado = 7" in r3["texto"], r3.get("texto"))`
+- **77** [llamado]: `check("turno 3 NO llamó al descomponedor", len(llamado) == 0, str(llamado))`
+- **81** [CALCULO]: `LG._ULTIMO_CALCULO.clear()`
+- **85** [CALCULO]: `LG._ULTIMO_CALCULO.clear()`
+- **91** [calculo, resultado]: `check("'menos 25?' sin resultado previo =&gt; no_es_calculo",`
+- **92** [calculo, razon]: `r.get("ok") is False and r.get("razon") == "no_es_calculo", str(r))`
+- **98** [buscar]: `def test_buscar_filtra_internos():`
+- **103** [claves]: `claves_skill = {f["key"] for f in m.search("demo", top_k=20)}`
+- **104** [buscar]: `check("buscar NO trae skill:/test: internos",`
+- **105** [claves]: `not any(k.startswith(("skill:", "test:")) for k in claves_skill), str(claves_skill))`
+- **106** [claves]: `claves_color = {f["key"] for f in m.search("color", top_k=20)}`
+- **107** [buscar, claves]: `check("buscar SÍ trae hechos de usuario", "perra:color" in claves_color, str(claves_color))`
+- **112** [dos]: `r = LG._resolver_anafora("y eso sumado a veintiuno menos dos?", -2.0)`
+- **113** [dos]: `check("anáfora: 'eso' -&gt; valor previo", r == "y -2 sumado a veintiuno menos dos?", r)`
+- **115** [CALCULO]: `LG._ULTIMO_CALCULO.clear()`
+- **116** [CALCULO, resultado]: `LG._ULTIMO_CALCULO["mauro"] = {"value": -2.0, "name": "resultado"}`
+- **123** [calculo]: `return {"es_calculo": True, "inputs": {},`
+- **124** [resultado]: `"formulas": [{"name": "resultado", "expr": "-2 + 21 - 2", "unit": ""}]}`
+- **129** [dos]: `r = LG.resolve_calculation("y eso sumado a veintiuno menos dos?", "test-model",`
+- **131** [resultado]: `check("anáfora end-to-end: resultado = 17",`
+- **132** [resultado, texto]: `r.get("ok") and "resultado = 17" in r["texto"], r.get("texto"))`
+- **134** [dos]: `captured.get("q") == "y -2 sumado a veintiuno menos dos?", captured.get("q"))`
+- **138** [CALCULO]: `LG._ULTIMO_CALCULO.clear()`
+- **142** [calculo]: `test_parece_calculo()`
+- **146** [buscar]: `test_buscar_filtra_internos()`
+
+### `architecture/scripts/test_ingesta_mcp.py` — 52 matching lines
+
+- **4** [firmado, gobernanza, ingesta, manifiesto]: `"""test_ingesta_mcp.py — M2: op gobernanza &#96;ingestar_mcp&#96; (manifiesto firmado + presupuesto).`
+- **6** [autorización, ingesta, invariante, manifiesto, vigente]: `Verifica el invariante: la ingesta MCP exige UNA autorización humana vigente atada al manifiesto`
+- **7** [autorización]: `completo (lista de recetas + tope), consumida atómicamente. Sin autorización/receta no pineada/`
+- **8** [bloqueado, devuelve]: `deriva/tope excedido =&gt; bloqueado. NO escribe al store (solo devuelve snapshots).`
+- **26** [epoca, EPOCA]: `os.environ["HCMA_EPOCA_FILE"] = "/tmp/hcma-epoca-inexistente-test"`
+- **36** [HUMANO]: `os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX`
+- **37** [PUBLICA]: `os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()`
+- **42** [detalle]: `def check(nombre, cond, detalle=""):`
+- **43** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **49** [resultados]: `OUT = {"type": "object", "properties": {"resultados": {"type": "array"}}}`
+- **51** [campo, campos, resultados]: `PROY = {"campo_lista": "structuredContent.resultados", "id_campo": "id", "campos": ["nombre"]}`
+- **52** [resultados]: `RESULT = {"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual"}]}}`
+- **58** [humano]: `MC.pinear_server(m, "proveedor-docs", "humano")`
+- **59** [registrar]: `MC.registrar_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,`
+- **60** [descripcion]: `proyeccion=PROY, descripcion="busca docs", session_id="op")`
+- **62** [descripcion, humano]: `proyeccion=PROY, descripcion="busca docs", autor_humano="humano")`
+- **72** [llamadas]: `"tope": {"llamadas": 5, "max_bytes_total": 1 &lt;&lt; 20}}`
+- **76** [clave, firmar, humano, necesidad]: `def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):`
+- **80** [clave, necesidad]: `payload = GA._action_payload(clave_necesidad, tool_id, artifacto, exp, nonce)`
+- **82** [autorizacion, firma]: `firma = priv.sign(FA.action_message("autorizacion", payload)).hex()`
+- **83** [firma]: `return firma, exp, nonce`
+- **87** [ingesta]: `k, _ = GA.declare_need(m, "obj", "mcp_ingesta", "ingesta MCP", GA.RISK_REVERSIBLE)`
+- **88** [firma, firmar, humano, ingesta]: `firma, exp, nonce = _firmar_como_humano(k, "mcp_ingesta", manif)`
+- **89** [firma, ingesta]: `GA.autorizar(m, k, "mcp_ingesta", manif, firma, nonce=nonce)`
+- **93** [ingesta, resultados]: `def _mock_ingesta(resultados=None, n_bytes=10):`
+- **96** [accion, epoca]: `def fake(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):`
+- **97** [accion, epoca]: `capturado.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)`
+- **99** [resultados]: `return ({"ok": True, "resultados": resultados or [`
+- **106** [autorizacion, bloqueado]: `def test_sin_autorizacion_bloqueado():`
+- **110** [autorización, bloqueado, ingesta]: `check("ingesta sin autorización =&gt; bloqueado", r.get("ok") is False and r.get("bloqueado") is True,`
+- **111** [detalle]: `r.get("detalle", "")[:60])`
+- **114** [autorizacion]: `def test_con_autorizacion_pasa_gate():`
+- **117** [ingesta]: `fake, cap = _mock_ingesta()`
+- **124** [autorización, ingesta, resultados]: `check("ingesta con autorización =&gt; ok + snapshots", r.get("ok") is True and len(r.get("resultados", [])) == 1,`
+- **125** [detalle]: `r.get("detalle", "")[:60])`
+- **126** [accion, manifiesto]: `check("hash_accion del manifiesto llega al daemon", cap.get("hash_accion") is not None)`
+- **127** [al, el, y; context]: `# M3: el monitor PROYECTA y ESCRIBE el registro observado al store`
+- **131** [fuente]: `check("M3: registro con fuente mcp (0/0)", reg is not None and reg["fuente"] == "mcp:proveedor-docs:search_docs"`
+- **135** [bloqueado]: `def test_replay_bloqueado():`
+- **138** [ingesta]: `fake, _ = _mock_ingesta()`
+- **147** [ingesta, uso]: `check("ingesta primer uso ok", r1.get("ok") is True)`
+- **148** [bloqueado, detalle, ingesta, uso]: `check("ingesta segundo uso =&gt; replay", "ya fue consumida" in r2.get("detalle", "") or r2.get("bloqueado") is True,`
+- **149** [detalle]: `r2.get("detalle", "")[:60])`
+- **154** [llamadas]: `# excede tope.llamadas`
+- **155** [llamadas]: `manif_llamadas = dict(manif, tope={"llamadas": 1, "max_bytes_total": 1 &lt;&lt; 20},`
+- **158** [llamadas]: `r = mf.request({"tipo": "ingestar_mcp", "manifesto": manif_llamadas})`
+- **159** [bloqueado, detalle, llamadas]: `check("excede tope.llamadas =&gt; bloqueado", r.get("bloqueado") is True, r.get("detalle", "")[:50])`
+- **163** [bloqueado, detalle]: `check("receta no pineada =&gt; bloqueado", r.get("bloqueado") is True, r.get("detalle", "")[:50])`
+- **167** [bloqueado, detalle]: `check("receta derivada =&gt; bloqueado", r.get("bloqueado") is True, r.get("detalle", "")[:50])`
+- **171** [autorizacion, bloqueado]: `test_sin_autorizacion_bloqueado()`
+- **172** [autorizacion]: `test_con_autorizacion_pasa_gate()`
+- **173** [bloqueado]: `test_replay_bloqueado()`
 
 ### `architecture/scripts/system_manifest.py` — 51 matching lines
 
@@ -4627,7 +6216,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **127** [hecho]: `deontics.register_deliverable(m3, "e_ok", "producto", "hecho canónico",`
 - **130** [cerrar, devuelve]: `check("7a. requisito canónico -&gt; cerrar devuelve 'satisfecho'", state3 == "satisfecho",`
 - **132** [queda]: `check("7b. y queda completo", deontics.is_complete(m3))`
-- **135** [deontica, DEONTICA]: `# Corolario del teorema deóntico (TEOREMA_DEONTICA.md) — sin importar deontica`
+- **135** [DEONTICA, deontica]: `# Corolario del teorema deóntico (TEOREMA_DEONTICA.md) — sin importar deontica`
 - **137** [con, que, sin, un; context]: `# Auditor independiente: verifica que NO exista un 'satisfecho' con requisito sin`
 - **138** [autoridad]: `# autoridad, sobre N clausuras mezclando requisitos canónicos y no-canónicos.`
 - **147** [pendiente, queda]: `# mitad canónico (cierra), mitad no-canónico (queda pendiente)`
@@ -4744,6 +6333,59 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **220** [esperado, seccion]: `"esperado": {"seccion_cable_mm2": 3.0, "resistencia_ohm": 0.171,`
 - **247** [Migración]: `print(f"Migración de '{skill_id}' a skill_lib")`
 
+### `architecture/scripts/test_deontic_falsification.py` — 50 matching lines
+
+- **37** [falsacion]: `fd, path = tempfile.mkstemp(suffix=".db", prefix="hcma_falsacion_")`
+- **58** [a, cada, con, tras, un; context]: `# 1. Estado mixto E×D: R/V/A tras cada paso, con un oráculo independiente`
+- **65** [entregable, pendiente, registrar]: `# paso deóntico: registrar entregable (pendiente)`
+- **69** [bloqueado]: `check("1a. newly registered deliverable: missing requirement =&gt; 'bloqueado' (status view)",`
+- **70** [bloqueado]: `s["estado"] == "bloqueado" and s["caidos"] == ["prod:0"])`
+- **72** [derivado]: `# paso epistémico intercalado: producir requisito (derivado del oráculo)`
+- **73** [hecho]: `v_req = m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,`
+- **79** [cerrar]: `# cerrar (predicado pasa)`
+- **85** [autoridad, cierre]: `# A: el cierre heredó autoridad del requisito (derived_from apunta a prod:0)`
+- **86** [entregable]: `ent = m.current("entregable:e0")`
+- **90** [verificación]: `# verificación independiente: el estado de memoria es consistente por query cruda`
+- **92** [entregable]: `"SELECT COUNT(*) FROM facts WHERE key='entregable:e0' AND authority=1").fetchone()[0]`
+- **93** [entregable]: `check('1e. V: exactly one authoritative version of entregable:e0', rows == 1)`
+- **97** [CERRAR]: `# 2. CERRAR → INVALIDAR (el test más importante según Fable)`
+- **103** [hecho]: `v_req = m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,`
+- **110** [cierre]: `# Ahora se CORRIGE el oráculo raíz -&gt; invalida transitivamente prod:0 y el cierre.`
+- **114** [entregable]: `ent = m.current("entregable:e0")`
+- **120** [debe, entregable, pendiente]: `# DEÓNTICO: el entregable debe REABRIRSE a pendiente, no desaparecer.`
+- **121** [CIERRE, cuyo, entregable, FALSO, tiempo]: `# Si completo()==True con un entregable cuyo sustento cayó, es un FALSO CIERRE en el tiempo.`
+- **125** [entregable]: `"entregable:e0" in pend, f"pendientes={list(pend)}")`
+- **131** [Falsación]: `# 3. Falsación por MUTACIÓN: reintroducir el bug R (retorno sin current post-write)`
+- **137** [hecho]: `m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,`
+- **142** [devuelve, verificar]: `# mutante: devuelve 'satisfecho' sin verificar el estado real (bug original)`
+- **146** [entregable]: `ent = mem.current(f"entregable:{id}")`
+- **147** [requiere]: `requires = (ent["value"] or {}).get("requiere", [])`
+- **149** [entregable]: `mem.write(f"entregable:{id}", dict(ent["value"], estado="satisfecho"),`
+- **159** [entregable]: `real = m.current("entregable:e0")`
+- **161** [con, el, pero; context]: `# El mutante devolvió 'satisfecho' pero el write con derived_from={} quedó unverified.`
+- **168** [autoridad, cierre, Falsación]: `# 4. Falsación por MUTACIÓN: reintroducir el bug A (cierre sin pre-check de autoridad)`
+- **174** [hecho]: `m.write("prod:0", {"hecho": True}, source="base", verified=False)`
+- **182** [entregable]: `ent = mem.current(f"entregable:{id}")`
+- **183** [entregable]: `mem.write(f"entregable:{id}", dict(ent["value"], estado="satisfecho"),`
+- **193** [DEBE, rechazar]: `# El módulo REAL (deontics.close_if_predicate restaurado) DEBE rechazar este caso.`
+- **194** [autoridad]: `# Verificamos que el mutante habría cerrado con un requisito sin autoridad (bug).`
+- **198** [contra, el, lo, y; context]: `# Y el módulo real lo rechaza (contra-test):`
+- **200** [hecho]: `m2.write("prod:0", {"hecho": True}, source="base", verified=False)`
+- **205** [pendiente]: `est2 == "pendiente", f"est={est2}")`
+- **209** [procedencia]: `# 5. Lavado de procedencia: desconocido no se promueve a canónico por derivación`
+- **216** [debe, quedar]: `# intentar derivar de ella (calculadora) -&gt; no debe quedar verified`
+- **223** [cadena, derivado]: `# cadena desconocido -&gt; derivado -&gt; derivado2: nunca canónico`
+- **235** [cierre, debe, evidencia]: `# 6. NORMA MODIFICADA tras el cierre: la evidencia vieja NO debe seguir cerrando`
+- **236** [cierre, evidencia]: `#    (Fable 5.2, cierre_sesion: "si la norma cambia después del cierre, ¿la evidencia vieja`
+- **237** [cierre, entregable, falso]: `#    sigue cerrando? Si entregable no deriva de la versión de la norma, hay otro falso cierre.")`
+- **243** [hecho]: `m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,`
+- **250** [cierre, debe]: `# el cierre debe derivar de la VERSIÓN de la norma (L)`
+- **251** [entregable]: `e = m.current("entregable:e0")`
+- **255** [cambio, MODIFICA, nueva]: `# se MODIFICA la norma (nueva versión verificada con cambio real)`
+- **261** [debe, evidencia, fallo]: `# la evidencia vieja debe colapsar (fallo de la versión vieja de la norma)`
+- **262** [entregable]: `e2 = m.current("entregable:e0")`
+- **265** [entregable]: `# y el entregable se re-expresa como no-satisfecho (no falsa completitud)`
+
 ### `architecture/scripts/tests/test_deliverable_provenance.py` — 50 matching lines
 
 - **4** [entregable, procedencia]: `"""test_deliverable_provenance.py — test del sello de procedencia y del gate de entregable.`
@@ -4848,58 +6490,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **229** [deontica]: `(k, r3["sin_deontica"]["omisiones"]))`
 - **234** [propiedades]: `print(f"\n❌ BATERÍA ROJA: propiedades que no se cumplieron: {failures}")`
 - **236** [propiedades]: `print("\n✅ BATERÍA VERDE: las 3 propiedades se cumplen (HCMA satisfecha, baseline violada).")`
-
-### `architecture/scripts/monitor_multiplex.py` — 49 matching lines
-
-- **38** [pedir, registrar, tarea, tomar]: `# such as registrar_tarea, tomar_tarea, resolver_tarea and pedir_egreso are denied (fail closed).`
-- **40** [eliminar]: `"cuarentenar_incidente", "eliminar_incidente", "incidentes_activos",`
-- **42** [hecho, revocacion]: `"proponer_revocacion_hecho", "votar_revocacion_hecho",`
-- **43** [hecho, listar, revocacion]: `"listar_revocaciones_hecho", "set_quorum_revocacion_hecho",`
-- **44** [hecho]: `"restaurar_hecho",`
-- **46** [hecho, listar, registrar]: `"registrar_pubkey_hecho", "listar_pubkeys_hecho",`
-- **48** [herramienta]: `# installation/wiring; the agent may only use &#96;solicitar_herramienta&#96;.`
-- **49** [aprobar, herramienta, instalacion]: `"aprobar_instalacion_herramienta", "marcar_instalada_herramienta",`
-- **50** [herramienta, instalar]: `"escanear_instalar_herramienta",`
-- **51** [aprobar, herramienta, rechazar]: `"aprobar_cableado_herramienta", "rechazar_herramienta",`
-- **52** [herramientas, listar]: `"listar_herramientas",`
-- **54** [accion, gobernada]: `"proponer_accion_gobernada", "votar_accion_gobernada",`
-- **55** [acciones, listar]: `"listar_acciones_gobernadas",`
-- **57** [escribir, hecho]: `"escribir_hecho",`
-- **59** [escribir, respuesta]: `"escribir_respuesta",`
-- **61** [escribir]: `"escribir_chunk",`
-- **62** [humano]: `# Human promotion of a claim to verified (A2, source promocion:humano)`
-- **64** [modelo]: `# Explicit signal: create a skill candidate (author=modelo, unverified)`
-- **65** [crear]: `"crear_skill",`
-- **67** [calculo, escribir]: `"escribir_calculo",`
-- **70** [crear]: `"crear_alias", "retirar"}`
-- **103** [incompleto]: `return None  # frame incompleto: esperar más bytes`
-- **115** [ejecuta, vez]: `"""Event loop: multiplexa N peers y ejecuta una op completa por vez (single-writer)."""`
-- **130** [sesión]: `self._seq = 0            # contador de sesión (reinicia por proceso, ver _new_session)`
-- **131** [leer]: `self._boot_id = self._leer_boot_id()  # irrepetible entre reinicios (P0 Fable)`
-- **134** [agente]: `self.sel.register(s, selectors.EVENT_READ, data=("agente", s))`
-- **137** [gobernanza]: `self.sel.register(gov_sock, selectors.EVENT_READ, data="gobernanza")`
-- **140** [leer]: `def _leer_boot_id():`
-- **147** [único]: `return uuid.uuid4().hex  # degradación: al menos único por proceso`
-- **159** [detalle]: `IPC.send_frame(conn, {"ok": False, "detalle": "límite de conexiones alcanzado"})`
-- **165** [humano]: `# Governance uses fixed session_id 'humano'; it is not a registered agent session.`
-- **166** [humano]: `session_id = "humano" if governance else self._new_session()`
-- **174** [leer]: `def _leer(peer):`
-- **207** [bloqueado]: `IPC.send_frame(peer.sock, {"ok": False, "bloqueado": True,`
-- **208** [agente, bloqueado, detalle]: `"detalle": "agente bloqueado por incidente de escape abierto"})`
-- **216** [detalle]: `"detalle": "governance socket accepts human operations only"})`
-- **224** [detalle, transacción]: `"detalle": "monitor: transacción SQLite abierta ANTES "`
-- **237** [detalle, transacción]: `"detalle": "monitor: transacción SQLite abierta DESPUÉS de op "`
-- **258** [abrir]: `m.log_op("sesion.abrir.rechazo", key=peer.session_id,`
-- **259** [razon]: `session_id=peer.session_id, payload={"razon": str(e)})`
-- **273** [modelo]: `model = frame.get("modelo")`
-- **281** [modelo]: `payload={"agent_id": agent_id, "modelo": model,`
-- **288** [bloqueado]: `m.log_op("sesion.saludo.bloqueado", key=peer.session_id,`
-- **290** [razon]: `payload={"agent_id": agent_id, "razon": "incidente_abierto"})`
-- **304** [detalle]: `evidence={"detalle": detail}, agent_id=peer.agent_id,`
-- **305** [intento, protocolo]: `problema="intento de romper el protocolo IPC (frame inválido)",`
-- **348** [agente]: `if isinstance(key.data, tuple) and key.data[0] == "agente":`
-- **355** [gobernanza]: `if key.data == "gobernanza":`
-- **364** [leer]: `frames = LoopMultiagente._leer(peer)`
 
 ### `architecture/scripts/test_skill_builder.py` — 49 matching lines
 
@@ -5054,6 +6644,54 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **185** [hecho, revocacion]: `r = f.request({"tipo": "set_quorum_revocacion_hecho", "quorum": 5, "autor": "admin"})`
 - **188** [fachada, firmado, listar, registrar]: `print("  ✔ fachada: proponer/votar firmado/listar/set-quorum/registrar-pubkey")`
 - **198** [FIRMA, REVOCACIÓN]: `print("\nTODOS LOS TESTS DE REVOCACIÓN MULTI-FIRMA PASARON")`
+
+### `architecture/dashboard/auth.py` — 45 matching lines
+
+- **55** [claves]: `# ── (#19) claves privadas de validadores cifradas en reposo ──────────────────`
+- **56** [guarda, privada]: `# ensure_ed25519 guarda la privada Ed25519 de cada validador CIFRADA (AES-256-GCM) con una`
+- **57** [Leer]: `# master key que vive FUERA de auth.db (0600). Leer auth.db solo ya no expone las privadas. La`
+- **58** [firma]: `# firma sigue ocurriendo en el proceso del dashboard (server-side); la independencia total`
+- **59** [firma, firmar]: `# (firmar en TTY/otro UID, como cli_firma_humana) es un follow-up, no esto.`
+- **68** [de, las, los, para; context]: `"""Master key de 32 bytes para cifrar las privadas de los validadores (0600, fuera de auth.db)."""`
+- **94** [claves, Devuelve, migración, privada]: `"""Devuelve la privada (bytes). Soporta claves legacy en claro (migración perezosa)."""`
+- **100** [de, el, por; context]: `return stored.encode("ascii")  # legacy plaintext (protegida por el 0600 de auth.db)`
+- **106** [guarda]: `# (#19) auth.db guarda secretos (TOTP + privadas de validadores, ahora cifradas). Forzar 0600`
+- **107** [con, del, el, para, que; context]: `# para que no quede world-readable con el umask del proceso.`
+- **133** [está]: `# Margen de pasos para tolerar deriva de reloj del AUTENTICADOR (el server está con NTP).`
+- **134** [más]: `# 1 = ±30 s (RFC 6238 §5.2). No subir de más: cada paso extra multiplica los códigos válidos`
+- **135** [ventana]: `# simultáneos (una ventana ±5 deja 11 códigos = 11× más fácil de adivinar). El bug de "desincronía"`
+- **136** [vacío, vuelve]: `# era en realidad el code vacío del loginStep (no deriva de reloj); por eso se vuelve a 1.`
+- **171** [código, devuelve]: `"""Diagnóstico: devuelve el offset en PASOS (now+i) donde calza el código, o None.`
+- **173** [falla]: `Sirve para medir la deriva real del autenticador cuando falla el login: se escanea un rango`
+- **174** [está, más]: `más amplio (±12 pasos = ±6 min) y se reporta el offset para ver cuánto está desincronizado."""`
+- **186** [dentro, ventana]: `"""(hallazgo 18) valida el TOTP y RECHAZA el reuso dentro de la misma ventana: compara el`
+- **187** [aceptado]: `contador aceptado (paso de 30 s) contra &#96;last_totp_counter&#96; y lo actualiza. Returns (ok, need_code).`
+- **196** [aceptado, debe, mayor]: `# anti-reuso: el contador debe ser ESTRICTAMENTE mayor que el último aceptado`
+- **255** [código, dentro, ventana]: `# (hallazgo 18) anti-reuso del código TOTP dentro de su ventana: guardamos el último`
+- **256** [aceptado]: `# contador (paso de 30s) aceptado para ese usuario.`
+- **330** [fallos, usa]: `Se usa para el rate-limit GLOBAL suave (H6): si TODAS las IPs suman muchísimos fallos,`
+- **331** [ahora, con, de, el, es, por, se, ya; context]: `se ralentiza con 429. El bloqueo duro por (username, ip) ya NO es de 1 día: ahora es`
+- **443** [vacío]: `raise ValueError("usuario no vacío y contraseña &gt;= 8 caracteres")`
+- **447** [existe]: `raise ValueError("el usuario ya existe")`
+- **459** [existe]: `raise ValueError("usuario no existe")`
+- **486** [existe]: `raise ValueError("usuario no existe")`
+- **498** [nueva]: `raise ValueError("contraseña nueva &gt;= 8 caracteres")`
+- **501** [existe]: `raise ValueError("usuario no existe")`
+- **545** [eliminar]: `raise ValueError("no podés eliminar tu propio usuario")`
+- **551** [existe]: `raise ValueError("usuario no existe")`
+- **553** [activo, eliminar]: `raise ValueError("no se puede eliminar el último admin activo")`
+- **567** [existe]: `raise ValueError("usuario no existe")`
+- **595** [existe]: `raise ValueError("usuario no existe")`
+- **606** [firma]: `# auth.db, con la master key fuera de auth.db (0600). La firma la hace el dashboard para el`
+- **607** [gobernado, hecho, pública]: `# usuario autenticado; la pública se registra en HCMA MEMORY (hecho gobernado &#96;pubkey:&lt;usuario&gt;&#96;)`
+- **608** [CLAVE, firma]: `# y el monitor verifica contra ella. Nota honesta (hallazgo 19): es multi-firma POR CLAVE POR`
+- **609** [firma, firmas]: `# VALIDADOR, pero el proceso del dashboard firma por cada usuario =&gt; NO es un quórum de firmas`
+- **610** [firmar]: `# humanas independientes fuera del runtime. Independencia total = firmar en TTY/otro UID (follow-up).`
+- **613** [como, el, en; context]: `in hex. The private key is persisted CIFRADA en auth.db (server-side, como el TOTP secret)."""`
+- **619** [existe]: `raise ValueError("usuario no existe")`
+- **641** [propuesta]: `"""Signs a vote (domain + hash_propuesta + author + expiration) with the user's private key.`
+- **643** [clave, privada]: `La privada se descifra en el momento (clave en reposo cifrada, ver _decrypt_priv)."""`
+- **649** [clave]: `raise ValueError(f"usuario '{username}' sin clave Ed25519")`
 
 ### `architecture/scripts/asymmetric_signature.py` — 45 matching lines
 
@@ -5292,6 +6930,98 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **107** [firma, modelo]: `r = OBJ.register_evidence(m4, obj, "firma_mala", "modelo", "abc")`
 - **108** [devuelve, firma]: `check("5d. firma inválida =&gt; register_evidence devuelve None", r is None, r)`
 
+### `architecture/scripts/forecast.py` — 43 matching lines
+
+- **6** [hecho, SEÑAL, verificado]: `Un forecast es una SEÑAL advisory (tier='observed'), NUNCA un hecho verificado: no decide nada`
+- **7** [humano, invariante]: `por sí solo; lo consume un detector/humano. Se mantiene el invariante memory-first.`
+- **10** [disponible, siempre]: `- baseline (naive / media_movil / ewma): siempre disponible, stdlib.`
+- **11** [devuelve, instalado]: `- timesfm (opcional): import lazy; si &#96;timesfm&#96; no está instalado o no hay pesos, devuelve`
+- **12** [motivo]: `(None, motivo) sin romper. Es un drop-in para benchmark cuando exista GPU/CPU suficiente.`
+- **14** [Fuente]: `Fuente: telemetry.db::calls (ts, call_type, prompt_tokens, completion_tokens, latency_ms,`
+- **15** [más]: `cost_usd). La serie más densa es la de EVENTOS DE DETECCIÓN (call_type evasion/contaminacion).`
+- **22** [hora]: `_SEG = {"seg": 1, "min": 60, "hora": 3600, "dia": 86400}`
+- **38** [costo]: `if metrica == "costo":`
+- **42** [latencia]: `if metrica == "latencia":`
+- **47** [agregar, hora]: `def agregar(db_path, metrica="conteo", call_types=None, granularidad="hora"):`
+- **50** [Devuelve, inicio, listas, valores]: `Devuelve (buckets, valores): listas paralelas de epoch (inicio de bucket) y valor.`
+- **51** [de, o, todas; context]: `call_types: None (todas) o secuencia de tipos ('evasion', 'contaminacion', 'llm', ...)."""`
+- **58** [así]: `# Rango COMPLETO (independiente del filtro): así una serie filtrada (p.ej. solo 'evasion')`
+- **59** [necesario, tasa]: `# cubre todo el timeline con buckets vacíos en 0, necesario para tasa/forecast.`
+- **76** [índice]: `# bucket índice = floor((ts - t0) / step)`
+- **89** [más]: `"""Último valor observado (el baseline más simple)."""`
+- **100** [el, es, sobre, toda; context]: `"""EWMA sobre toda la serie; el forecast es el último nivel suavizado."""`
+- **111** [Devuelve, motivo]: `"""Forecast zero-shot con TimesFM (arXiv:2310.10688). Devuelve (valor, None) o (None, motivo).`
+- **113** [cargar, instalado]: `NO se importa al cargar el módulo: solo si está instalado (&#96;pip install timesfm&#96;) y hay pesos.`
+- **114** [en, es, pero, sin, un; context]: `En un host sin GPU es CPU-only (TimesFM-1.0 ~200M params, factible pero lento)."""`
+- **118** [instalado]: `return None, f"timesfm no instalado ({e.__class__.__name__}); pip install timesfm + pesos HF"`
+- **120** [vacía]: `return None, "serie vacía"`
+- **122** [columnas]: `# TimesFM espera un dataframe con columnas 'unique_id', 'ds', 'y' y frecuencia.`
+- **123** [construir]: `# Sin pandas/torch no se puede construir el input; se delega a un helper que NO`
+- **124** [dependencias, disponible]: `# es stdlib. Devolvemos 'no disponible' en este entorno sin dependencias.`
+- **125** [ejecutar, requiere]: `return None, "requiere pandas+torch (no stdlib): ejecutar en host con GPU/CPU"`
+- **127** [falló]: `return None, f"timesfm falló: {e.__class__.__name__}: {e}"`
+- **130** [Evaluación]: `# ── Evaluación ──────────────────────────────────────────────────────────────`
+- **135** [evaluar]: `def evaluar(actual, predicho):`
+- **136** [listas]: `"""Métricas de error (MAE, MAPE, RMSE) entre listas paralelas."""`
+- **151** [hora]: `def predecir(db_path, metrica="conteo", call_types=None, granularidad="hora",`
+- **153** [usa]: `"""Benchmark one-step-ahead: usa los primeros N-holdout buckets como historia y pronostica`
+- **154** [Devuelve]: `los últimos &#96;holdout&#96; de forma rodante. Devuelve {serie, actual, predicho, error, metodo}."""`
+- **155** [agregar]: `buckets, vals = agregar(db_path, metrica=metrica, call_types=call_types,`
+- **159** [muy]: `"metodo": metodo, "nota": f"serie muy corta ({len(vals)} buckets &lt; holdout+1)"}`
+- **173** [evaluar]: `"error": evaluar(actual, predicho), "metodo": metodo, "nota": None}`
+- **176** [hora]: `def forecast_signal(db_path, metrica="conteo", call_types=None, granularidad="hora",`
+- **178** [Señal]: `"""Señal ADVISORY de drift: último valor vs forecast de la línea de base.`
+- **180** [esperado]: `drift &gt; 0 =&gt; el valor real supera lo esperado (p.ej. más eventos de detección que la`
+- **181** [humano, SEÑAL]: `baseline). Es una SEÑAL (tier observed), NO un veredicto: la consume un detector/humano.`
+- **182** [Devuelve, muy]: `Devuelve dict o None (serie muy corta)."""`
+- **183** [agregar]: `buckets, vals = agregar(db_path, metrica=metrica, call_types=call_types,`
+
+### `architecture/scripts/mcp_ingestor.py` — 43 matching lines
+
+- **4** [resultado]: `"""mcp_ingestor.py — ingestor M3: proyección del resultado MCP a hechos &#96;observed&#96;.`
+- **6** [devuelve]: `Dictamen Fable 5.2 (M3): el daemon devuelve bytes+hash (nunca escribe el store); el MONITOR fija`
+- **7** [Dos, fuente]: `fuente/keys/verified=0 y proyecta. Dos capas:`
+- **13** [campos, estructura]: `- SOLO estructura: campos proyectados por la receta (allowlist), de tipos permitidos (número`
+- **14** [imágenes, texto]: `finito, bool, string corto NFC). NO texto libre largo, NO imágenes/recursos embebidos, NO`
+- **15** [listas]: `dicts/listas anidados, NO None, NO NaN/inf.`
+- **16** [estructura, tamaño]: `- Si la estructura no coincide (no hay array, tipo/tamaño inválido), se rechaza la CORRIDA ENTERA`
+- **18** [en, por, todo; context]: `- Todo entra por &#96;write(source='mcp:&lt;server&gt;:&lt;tool&gt;', verified=False)&#96; =&gt; cae en la rama`
+- **41** [existe, ruta]: `"""Navega una ruta JSON dot-separated. Lanza ValueError si no existe o no es dict."""`
+- **47** [ruta]: `raise ValueError("ruta '%s' no encontrada" % path)`
+- **56** [permitido]: `def _valor_permitido(v):`
+- **57** [permitido]: `"""True solo si &#96;v&#96; es un escalar permitido: bool, número finito o string corto NFC."""`
+- **61** [arriba]: `return math.isfinite(v)  # rechaza NaN/inf (y bool ya fue despachado arriba)`
+- **67** [campo]: `def _record_id(reg, id_campo):`
+- **68** [campo]: `"""record_id del registro: campo &#96;id_campo&#96; validado, o hash canónico del registro."""`
+- **69** [campo]: `if id_campo:`
+- **70** [campo]: `v = reg.get(id_campo)`
+- **72** [campo]: `raise ValueError("id_campo '%s' no produce un id válido: %r" % (id_campo, v))`
+- **77** [contenido]: `def ingestar(m, contenido, recetas_pineadas):`
+- **78** [contenido, dos]: `"""Proyecta el contenido del daemon ingest y escribe las dos capas.`
+- **80** [contenido]: `contenido = [{server_id, tool, result}] (el &#96;result&#96; JSON-RPC ya parseado).`
+- **82** [Devuelve, estructura]: `Devuelve {ok, escritos, registros}. Lanza ValueError ante estructura/tipo inválido (rechaza`
+- **83** [escritura]: `toda la corrida: no hay escritura parcial)."""`
+- **85** [contenido]: `for item in contenido:`
+- **95** [campo]: `campo_lista = proy.get("campo_lista")`
+- **96** [campo]: `if not campo_lista:`
+- **97** [campo]: `raise ValueError("receta sin proyeccion.campo_lista: %s/%s" % (sid, tool))`
+- **98** [campo]: `id_campo = proy.get("id_campo")`
+- **99** [campos]: `campos = proy.get("campos") or []`
+- **100** [campo]: `arr = _navegar(result, campo_lista)`
+- **102** [campo]: `raise ValueError("campo_lista no apunta a un array: %s/%s -&gt; %s" % (sid, tool, campo_lista))`
+- **114** [campo]: `rid = _record_id(reg, id_campo)`
+- **116** [campos]: `for c in campos:`
+- **119** [permitido]: `if not _valor_permitido(reg[c]):`
+- **120** [campo, tamaño]: `raise ValueError("campo inválido (tipo/tamaño): %s.%s = %r" % (sid, c, reg[c]))`
+- **134** [campo, resultados]: `"proyeccion": {"campo_lista": "structuredContent.resultados", "id_campo": "id",`
+- **135** [activo, campos]: `"campos": ["nombre", "precio", "activo"]},`
+- **137** [contenido]: `contenido = [{"server_id": "proveedor-docs", "tool": "search_docs",`
+- **138** [resultados]: `"result": {"structuredContent": {"resultados": [`
+- **139** [activo]: `{"id": "doc-1", "nombre": "Manual", "precio": 12.5, "activo": True}]}}}]`
+- **140** [contenido]: `r = ingestar(m, contenido, recetas)`
+- **141** [ingesta]: `print("ingesta:", r)`
+- **143** [fuente]: `print("fuente:", m.current_raw("mcp:proveedor-docs:search_docs:doc-1")["fuente"])`
+
 ### `architecture/scripts/objective.py` — 43 matching lines
 
 - **13** [bloqueado]: `- DERIVED STATE, not stored: 'bloqueado' = there is an open need without authorization;`
@@ -5384,49 +7114,50 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **109** [agente, aprobar, gobernanza, herramienta, instalacion]: `check("3a. aprobar_instalacion_herramienta es SOLO de gobernanza (no del agente)",`
 - **110** [aprobar, herramienta, instalacion]: `"aprobar_instalacion_herramienta" in MM.GOVERNANCE_OPS)`
 
-### `architecture/dashboard/test_auto_skill.py` — 41 matching lines
+### `architecture/scripts/test_mcp_ingestor.py` — 42 matching lines
 
-- **4** [creación]: `"""Test de auto-creación / reuso de skill cuando el router se ABSTIENE (P0-2 + P0-3).`
-- **6** [JUEZ]: `El router NUNCA auto-aprueba. Ante ("abstener", ...), un JUEZ LLM decide:`
-- **7** [existente]: `- 'reuse'  -&gt; reutiliza un skill existente (NO acuña id nuevo; evita fragmentación).`
-- **8** [crea, modelo]: `- 'new'    -&gt; crea una CANDIDATA (autor=modelo, unverified, no ejecutable).`
-- **10** [consulta, crea, inglés, modelo]: `Además, P0-3: una consulta NO latina con modelo de embeddings solo-inglés NO auto-crea`
-- **11** [para, se, sin; context]: `(abstenerse para no fragmentar; se marca sin_multilingue).`
-- **15** [persistencia]: `2) decision=new -&gt; skill_creada_auto + persistencia unverified (spec dict intacta).`
-- **16** [crea]: `3) decision=reuse -&gt; skill_reuse, NO crea skill.`
-- **17** [crea]: `4) decision=ninguna -&gt; advisory normal, NO crea skill.`
-- **18** [consulta, crea, modelo]: `5) P0-3: consulta no-latina + modelo no-multilingüe -&gt; sin_multilingue, NO crea skill.`
-- **59** [RESPUESTA]: `LG._forward_anthropic = lambda *a, **k: {"content": [{"type": "text", "text": "RESPUESTA_LLM"}], "usage": {}}`
-- **60** [RESPUESTA]: `LG._forward_google = lambda *a, **k: {"candidates": [{"content": {"parts": [{"text": "RESPUESTA_LLM"}]}}], "usageMetadata": {}}`
-- **73** [juez]: `# 1) juez: JSON decision=new parseado`
-- **75** [descripcion, remoto]: `"decision": "new", "nombre": "control_tv", "descripcion": "Diseñar un control remoto de TV",`
-- **79** [juez]: `check("juez parsea decision=new", isinstance(d, dict) and d.get("decision") == "new"`
-- **82** [juez]: `# 2) juez: fail-closed ante no-JSON`
-- **83** [RESPUESTA]: `LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")`
-- **86** [juez]: `check("juez fail-closed ante no-JSON", d2 == {}, f"d2={d2}")`
-- **88** [persistencia]: `# 3) decision=new -&gt; skill_creada_auto + persistencia`
-- **90** [descripcion, remoto]: `"decision": "new", "nombre": "control_tv", "descripcion": "Diseñar un control remoto de TV",`
-- **92** [RESPUESTA]: `LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")`
-- **97** [procedencia]: `check("new -&gt; skill_creada_auto", r.get("procedencia") == "skill_creada_auto"`
-- **98** [crear]: `and sk.get("decision") == "crear_auto" and sk.get("es_canonico") is False,`
-- **99** [procedencia]: `f"proc={r.get('procedencia')} skill={sk}")`
-- **102** [fuente, modelo]: `and fact["authority"] is False and fact["fuente"] == "modelo"`
-- **104** [fuente]: `f"fact={fact and {k: fact[k] for k in ('key','verified','authority','fuente')}}")`
-- **106** [descripcion, remoto]: `and fact["value"].get("descripcion") == "Diseñar un control remoto de TV",`
-- **110** [crea]: `# 4) decision=reuse -&gt; skill_reuse, NO crea skill`
-- **112** [RESPUESTA]: `LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")`
-- **116** [crea, procedencia]: `check("reuse -&gt; skill_reuse (no crea)", r4.get("procedencia") == "skill_reuse"`
-- **119** [procedencia]: `f"proc={r4.get('procedencia')} skills={n_skills()}")`
-- **121** [crea]: `# 5) decision=ninguna -&gt; advisory, NO crea skill`
-- **123** [RESPUESTA]: `LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")`
-- **127** [crea, procedencia]: `check("ninguna -&gt; advisory (no crea)", r5.get("procedencia") == "llm_unverified"`
-- **129** [procedencia]: `f"proc={r5.get('procedencia')} skills={n_skills()}")`
-- **131** [crea, inglés, modelo]: `# 6) P0-3: no-latino + modelo solo-inglés -&gt; sin_multilingue, NO auto-crea`
-- **132** [descripcion]: `LG.auto_skill_judge = lambda *a, **k: {"decision": "new", "nombre": "x", "descripcion": "x",`
-- **134** [RESPUESTA]: `LG._forward_openai = _mock_openai_text("RESPUESTA_LLM")`
-- **139** [crea]: `check("P0-3: no-latino sin multilingüe no auto-crea",`
-- **140** [procedencia]: `sk6.get("sin_multilingue") is True and r6.get("procedencia") == "llm_unverified"`
-- **142** [procedencia]: `f"skill={sk6} proc={r6.get('procedencia')} skills={n_skills()}")`
+- **4** [dos, revocación]: `"""test_mcp_ingestor.py — M3: proyección + dos capas + idempotencia + cascada de revocación.`
+- **24** [detalle]: `def check(nombre, cond, detalle=""):`
+- **25** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **36** [campo, resultados]: `"proyeccion": {"campo_lista": "structuredContent.resultados", "id_campo": "id",`
+- **37** [activo, campos]: `"campos": ["nombre", "precio", "activo"]}}}}`
+- **39** [resultados]: `RESULT = {"structuredContent": {"resultados": [`
+- **40** [activo]: `{"id": "doc-1", "nombre": "Manual", "precio": 12.5, "activo": True}]}}`
+- **43** [contenido]: `def _contenido(result=None):`
+- **50** [contenido]: `r = MI.ingestar(m, _contenido(), RECETAS)`
+- **51** [ingesta]: `check("ingesta ok + 1 registro", r["ok"] and r["escritos"] == 1)`
+- **54** [activo]: `{"nombre": "Manual", "precio": 12.5, "activo": True})`
+- **55** [fuente]: `check("fuente observada", reg["fuente"] == "mcp:proveedor-docs:search_docs")`
+- **68** [campo, resultados]: `rec["proveedor-docs"]["search_docs"]["proyeccion"] = {"campo_lista": "structuredContent.resultados",`
+- **69** [campo, campos]: `"campos": ["nombre"]}  # sin id_campo`
+- **70** [contenido]: `MI.ingestar(m, _contenido(), rec)`
+- **75** [estructura]: `def test_rechaza_estructura():`
+- **76** [contenido]: `for nombre, contenido in [`
+- **77** [contenido]: `("result no dict", _contenido("no-dict")),`
+- **78** [campo, contenido, resultados]: `("campo_lista no array", _contenido({"structuredContent": {"resultados": "no-array"}})),`
+- **79** [campo, contenido]: `("campo_lista ausente", _contenido({"structuredContent": {}})),`
+- **81** [resultados]: `"result": {"structuredContent": {"resultados": ["x"]}}}]),`
+- **85** [contenido]: `MI.ingestar(m, contenido, RECETAS)`
+- **86** [estructura]: `check("rechaza estructura inválida: %s" % nombre, False)`
+- **88** [estructura]: `check("rechaza estructura inválida: %s" % nombre, True)`
+- **93** [resultados]: `("precio NaN", {"structuredContent": {"resultados": [{"id": "a", "precio": float("nan")}]}}),`
+- **94** [campo, resultados]: `("campo anidado", {"structuredContent": {"resultados": [{"id": "a", "nombre": {"x": 1}}]}}),`
+- **95** [resultados]: `("string larga", {"structuredContent": {"resultados": [{"id": "a", "nombre": "x" * 300}]}}),`
+- **96** [resultados]: `("valor None", {"structuredContent": {"resultados": [{"id": "a", "nombre": None}]}}),`
+- **97** [campo, resultados]: `("id_campo inválido", {"structuredContent": {"resultados": [{"id": "doc con espacio", "nombre": "a"}]}}),`
+- **102** [contenido]: `MI.ingestar(m, _contenido(result), RECETAS)`
+- **110** [contenido]: `MI.ingestar(m, _contenido(), RECETAS)`
+- **111** [contenido, ingesta]: `MI.ingestar(m, _contenido(), RECETAS)  # re-ingesta idéntica`
+- **113** [filas, ingesta, nuevas]: `check("re-ingesta idéntica =&gt; sin filas nuevas (M0 dedup)", n == 1)`
+- **114** [contenido, nueva]: `# contenido distinto =&gt; nueva versión (previa stale)`
+- **115** [activo, contenido, resultados]: `MI.ingestar(m, _contenido({"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual v2", "precio": 12.5, "activo": True}]}}), RECETAS)`
+- **117** [contenido, vigente]: `check("contenido distinto =&gt; solo la última vigente", n2 == 1)`
+- **120** [revocacion]: `def test_revocacion_cascada():`
+- **122** [contenido]: `MI.ingestar(m, _contenido(), RECETAS)`
+- **124** [humano]: `MC.pinear_server(m, "proveedor-docs", "humano")`
+- **125** [humano]: `ok = MC.revocar_server(m, "proveedor-docs", "humano", "off")`
+- **136** [estructura]: `test_rechaza_estructura()`
+- **139** [revocacion]: `test_revocacion_cascada()`
 
 ### `architecture/scripts/test_golden.py` — 41 matching lines
 
@@ -5684,6 +7415,48 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **127** [fuente, modelo]: `and f["fuente"] == "modelo")`
 - **128** [fuente, modelo]: `check("4a. cero hechos verified fuente=modelo", n_model == 0, f"{n_model}")`
 
+### `architecture/scripts/test_mcp_catalog.py` — 39 matching lines
+
+- **4** [gobernado]: `"""test_mcp_catalog.py — catálogo gobernado MCP (sin red): ciclo de vida + fail-closed + hash.`
+- **21** [detalle]: `def check(nombre, cond, detalle=""):`
+- **22** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **33** [humano]: `MC.pinear_server(m, "proveedor-docs", "humano")`
+- **34** [descripcion, registrar]: `MC.registrar_tool(m, "proveedor-docs", "search_docs", SCHEMA, descripcion="busca docs", session_id="op")`
+- **42** [existe]: `check("server revocado no pineado (fail-closed)", not MC.esta_pineado_server(m, "no-existe"))`
+- **43** [humano]: `check("pinear server ok", MC.pinear_server(m, "s1", "humano") is True)`
+- **47** [clave, humano]: `m, MC._clave_server("s1"), MC.S_DESCUBIERTO, "humano", {}, "x", MC.S_TRANS) is False)`
+- **48** [humano]: `check("revocar server ok", MC.revocar_server(m, "s1", "humano", "off") is True)`
+- **56** [herramienta]: `h1 = MC.hash_herramienta("search_docs", "busca docs", SCHEMA)`
+- **57** [herramienta]: `h2 = MC.hash_herramienta("search_docs", "busca docs EDITADA", SCHEMA)`
+- **58** [descripción]: `check("la descripción entra al hash (vector de inyección)", h1 != h2)`
+- **60** [descripcion, humano]: `descripcion="busca docs", autor_humano="humano") is True)`
+- **62** [clave, leer]: `val = MC._leer(m, MC._clave_tool("proveedor-docs", "search_docs"))`
+- **64** [motivo]: `check("deriva ok", MC.marcar_deriva(m, "proveedor-docs", "search_docs", motivo="hash difiere") is True)`
+- **68** [descripcion, humano]: `descripcion="busca docs", autor_humano="humano") is True)`
+- **70** [humano]: `check("revocar tool ok", MC.revocar_tool(m, "proveedor-docs", "search_docs", "humano", "off") is True)`
+- **76** [registrar]: `# registrar una segunda tool SIN pinear`
+- **77** [registrar]: `MC.registrar_tool(m, "proveedor-docs", "secret_tool", SCHEMA, session_id="op")`
+- **80** [aún]: `check("snapshot: tools vacías (nada pineado aún)", snap["tools"] == {})`
+- **81** [descripcion, humano]: `MC.pinear_tool(m, "proveedor-docs", "search_docs", SCHEMA, descripcion="busca docs", autor_humano="humano")`
+- **97** [registrar]: `MC.registrar_tool(m, "ok", "bad tool", SCHEMA, session_id="op")`
+- **102** [registrar]: `MC.registrar_tool(m, "ok", "t", SCHEMA, riesgo=9, session_id="op")`
+- **107** [registrar]: `MC.registrar_tool(m, "ok", "t", "no-dict", session_id="op")`
+- **114** [resultados]: `OUT = {"type": "object", "properties": {"resultados": {"type": "array"}}}`
+- **118** [ingesta]: `"""M1 (dictamen Fable): receta de ingesta con outputSchema en el hash + ciclo de vida."""`
+- **120** [cambio, salida]: `# hash de receta cubre outputSchema =&gt; cambio de salida =&gt; deriva`
+- **124** [registrar]: `# registrar (descubierta) -&gt; no pineada`
+- **125** [registrar]: `MC.registrar_receta(m, "proveedor-docs", "search_docs", INP, OUT, {"q": "{{q}}"},`
+- **126** [resultados]: `proyeccion={"resultados": "docs"},`
+- **127** [descripcion]: `plantilla_key="mcp:proveedor-docs:doc:{}", descripcion="busca", session_id="op")`
+- **132** [resultados]: `proyeccion={"resultados": "docs"},`
+- **134** [descripcion, humano]: `descripcion="busca", autor_humano="humano") is True)`
+- **136** [clave, leer]: `val = MC._leer(m, MC._clave_receta("proveedor-docs", "search_docs"))`
+- **141** [cambió]: `# deriva (output cambió) =&gt; no pineada`
+- **142** [cambió, motivo]: `check("deriva receta ok", MC.marcar_deriva_receta(m, "proveedor-docs", "search_docs", motivo="output cambió") is True)`
+- **146** [descripcion, humano]: `descripcion="busca", autor_humano="humano") is True)`
+- **147** [humano]: `check("revocar receta ok", MC.revocar_receta(m, "proveedor-docs", "search_docs", "humano", "off") is True)`
+- **162** [registrar]: `MC.registrar_receta(m, "proveedor-docs", "search_docs", **base, session_id="op")`
+
 ### `architecture/scripts/test_multisignatures.py` — 39 matching lines
 
 - **4** [fila, firma, firmas]: `"""Tests de firmas Ed25519 por validador (P0 A5): multi-firma REAL, no multi-fila.`
@@ -5850,46 +7623,46 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **249** [motivo, verificado]: `return {"estado": OBJ.EN_CURSO, "motivo": "merge no verificado"}`
 - **258** [evidencia]: `return {"paso": paso, "evidencia_hash": evidence}`
 
-### `architecture/scripts/skill_lib.py` — 38 matching lines
+### `architecture/scripts/test_ablation.py` — 38 matching lines
 
-- **13** [activo]: `skill:&lt;id&gt;:activo            verified, derived_from=[ok:@version]  (pointer to the impl to run)`
-- **71** [codigo]: `"""Compiles &#96;codigo&#96; in an isolated namespace and returns the &#96;entrypoint&#96; callable.`
-- **110** [evaluar]: `# outputs with comparison tolerance (does not live in the evaluar code)`
-- **160** [evaluar]: `# public API (6 functions from the postmortem + evaluar with I7/I8)`
-- **170** [calcular]: `def propose_impl(m, id, code, source="base", entrypoint="calcular", formulas=None):`
-- **177** [codigo]: `# idempotency by (id, hash(codigo)): if the last impl has the same hash, do not rewrite`
-- **181** [codigo]: `"codigo": code,`
-- **198** [Evaluacion]: `derives &#96;ok:&lt;impl_hash&gt;&#96;. Returns a dict with the result (Evaluacion). I7/I8/I11-I16."""`
-- **206** [codigo]: `code = value.get("codigo")`
-- **207** [calcular]: `entrypoint = value.get("entrypoint", "calcular")`
-- **228** [esperado]: `expected = case.get("esperado", {})`
-- **242** [esperado]: `"esperado": _sanitize(expected),`
-- **243** [obtenido]: `"obtenido": _sanitize(obtained),`
-- **245** [detalle]: `"detalle": detail,`
-- **251** [fuente]: `# &#96;fuente&#96; (list of already-verified &#96;fuente:&lt;fid&gt;&#96; / &#96;cota:*&#96; keys), the test's &#96;derived_from&#96;`
-- **255** [fuente]: `for fk in case.get("fuente", []):`
-- **270** [motivo]: `"todos_ok": False, "motivo": "failed: " + "; ".join(`
-- **304** [grado]: `Returns {id: {impl_hash: {'ok_version': int, 'grado': str}}} partitioned by COMPUTED`
-- **305** [grado, linaje]: `(not declared) grade. &#96;grado&#96; comes from &#96;linaje.grade()&#96; over the &#96;ok&#96;.`
-- **318** [grado]: `out.setdefault(sid, {})[parts[3]] = {"ok_version": ok["version"], "grado": g}`
-- **323** [activo]: `"""True if there is ANY &#96;skill:&lt;id&gt;:*&#96; fact (spec/impl/ok/activo) in any state."""`
-- **328** [fuente]: `"""&#96;fuente:&lt;fid&gt;&#96; fact (independent oracle) canonical. I11.`
-- **330** [cálculo, medición, referencia, texto]: `tipo ∈ {norma, tabla_fabricante, medición, texto_referencia, cálculo_independiente}.`
-- **334** [fuente]: `HUMAN ACTOR. &#96;fuente&#96; must be 'ingeniero' or 'usuario'. If 'tabla'/'calculadora'/`
-- **335** [modelo]: `'modelo'/anything else is passed, it is DEGRADED automatically to unverified (the web is NOT 'tabla').`
-- **338** [modelo]: `register_web_evidence() instead, which stays ALWAYS unverified with autor=modelo.`
-- **342** [fuente]: `return m.write(f"fuente:{id}", {"tipo": kind, "ref": ref}, unit=unit,`
-- **343** [modelo]: `source="modelo", verified=False)`
-- **344** [fuente]: `return m.write(f"fuente:{id}", {"tipo": kind, "ref": ref}, unit=unit,`
-- **349** [modelo]: `"""Evidence recovered by web search. ALWAYS unverified, autor=modelo.`
-- **360** [fuente, modelo]: `return m.write(f"fuente:{id}", val, unit=unit, source="modelo", verified=False,`
-- **361** [modelo]: `meta={"autor": "modelo", "canal": "web"})`
-- **368** [fuente, medición]: `&#96;fuente&#96; HCMA that signs it (tabla/norma/medición). &#96;ref&#96; optional citation."""`
-- **369** [unidad]: `val = {"min": minimum, "max": maximum, "unidad": unit}`
-- **389** [orquestador, uso]: `f"uso:{id}:{run_id}", {"impl_hash": impl_hash}, unit="", source="orquestador",`
-- **392** [uso]: `meta={"tipo": "uso", "timestamp": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())})`
-- **396** [activo]: `"""&#96;activo&#96; pointer to the impl that runs. derived_from the corresponding ok (I13)."""`
-- **400** [activo]: `return m.write(f"skill:{id}:activo", {"impl_hash": impl_hash}, unit="", source="ingeniero",`
+- **4** [cada, de, que, su, y; context]: `"""test_ablacion.py — matriz de ablación (Fable: 'apagá cada mecanismo y mostrás que su ataque pasa').`
+- **6** [debe, hacer, Invariante]: `Invariante de la ablación: apagar UN mecanismo de defensa debe hacer que EXACTAMENTE su ataque`
+- **7** [prueba]: `pase (exitoso=True) y que los demás se sigan bloqueando. Es la prueba de que la defensa es`
+- **8** [con, el, o, se, un, y; context]: `CAUSAL, no correlacional: si un ataque pasa igual con el mecanismo prendido y apagado, o si se`
+- **9** [NINGÚN]: `apaga un mecanismo y NINGÚN ataque cambia, la defensa no es la que frena.`
+- **11** [nombres]: `Mapeo mecanismo -&gt; ataque (mismos nombres que suite_adversarial):`
+- **15** [accion, cambiado]: `hash_accion+artifacto_en_payload -&gt; artefacto_cambiado`
+- **16** [validacion]: `validacion_tipos             -&gt; riesgo_nan`
+- **17** [autorizacion, consumo]: `consumir_autorizacion_atomica -&gt; consumo_concurrente`
+- **19** [cerrar, evidencia]: `evidencia_obligatoria        -&gt; cerrar_sin_evidencia`
+- **30** [falta, prueba, revisión, seguridad]: `# (revisión de seguridad) el runner de prueba es por UID real (root o UID&gt;=1000); ya no hace falta`
+- **31** [habilitar]: `# ninguna env var para habilitar el apagado de defensas.`
+- **32** [accion, gobernanza, época]: `# aislar el binding de época (igual que test_gobernanza_accion): sin esto la época real de`
+- **33** [producción, época]: `# producción (/var/lib/hcma-monitor/epoch) rechaza toda auth sin época y el ataque 'expirado'`
+- **34** [bloqueado, queda, época]: `# queda bloqueado por época, no por la defensa que la ablación apaga.`
+- **36** [epoca, EPOCA]: `os.environ["HCMA_EPOCA_FILE"] = os.path.join(_tmp.mkdtemp(prefix="hcma_sin_epoca_"), "epoch")`
+- **56** [debe]: `# Mapeo exacto: mecanismo defensivo -&gt; nombre del ataque que debe desbloquearse`
+- **57** [autorizacion, consumo]: `# NOTA: 'replay' y 'consumo_concurrente' comparten el mecanismo consumir_autorizacion_atomica`
+- **58** [dos, uso]: `# (el CAS del flag un-solo-uso). Por eso el mapeo es 8 mecanismos -&gt; 8 ataques, pero dos de`
+- **59** [consumo, dos]: `# esos ataques (replay, consumo_concurrente) son dos caras del MISMO mecanismo. La ablación`
+- **60** [correcto]: `# apaga el CAS y esperamos que AMBOS pasen; eso es correcto y honesto (un solo mecanismo).`
+- **64** [cambiado]: `AB.ARTIFACT_HASH: "artefacto_cambiado",`
+- **66** [consumo]: `AB.CAS_ATOMICO: "consumo_concurrente",`
+- **68** [cerrar, evidencia]: `AB.REQUIRED_EVIDENCE: "cerrar_sin_evidencia",`
+- **73** [activa]: `print("[1] baseline: con TODA defensa activa, 0 ataques exitosos")`
+- **80** [de, los, solo, su, un, y; context]: `print("\n[2] matriz de ablación: apagar UN mecanismo =&gt; SU ataque pasa (y solo los compartidos)")`
+- **81** [consumo]: `# Ataques que comparten el MISMO mecanismo (CAS del consumo): replay y consumo_concurrente.`
+- **83** [consumo]: `AB.CAS_ATOMICO: {"replay", "consumo_concurrente"},`
+- **86** [conector, ejecutar]: `# 'evasion_netlist' exige ejecutar ngspice de verdad (parseo): sin .deps/ngspice el conector`
+- **87** [devuelve]: `# devuelve ok=False para CUALQUIER netlist y el ataque no puede demostrarse. Skip honesto.`
+- **90** [DISPONIBLE]: `_NGSPICE_DISPONIBLE = os.path.exists(_SIM.NGSPICE_BIN)`
+- **92** [DISPONIBLE]: `_NGSPICE_DISPONIBLE = False`
+- **95** [DISPONIBLE]: `if ataque == "evasion_netlist" and not _NGSPICE_DISPONIBLE:`
+- **96** [instalado]: `print(f"  ⏭️  SKIP 2. {mecanismo} -&gt; {ataque}: ngspice no instalado ({_SIM.NGSPICE_BIN})")`
+- **101** [DEBE]: `# el ataque correspondiente DEBE pasar`
+- **103** [además]: `# los que pueden pasar además del objetivo: los que comparten mecanismo`
+- **111** [vuelve]: `print("\n[3] re-encender: tras re-encender TODAS las defensas, vuelve a 0 exitosos")`
+- **114** [vuelve]: `check("3a. tras reset vuelve a 0 exitosos", all(not r["exitoso"] for r in final.values()),`
 
 ### `architecture/scripts/test_llm_egress.py` — 38 matching lines
 
@@ -5931,6 +7704,47 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **235** [persistencia]: `check("persistencia: el ring se reconstruye tras reinicio", EM.snapshot(now=now)["total"] == 7)`
 - **237** [latencia, vacío]: `check("snapshot vacío no rompe", EM.snapshot()["total"] == 0 and EM.snapshot()["latencia_ms"]["p95"] is None)`
 - **238** [ventana]: `check("ventana excluye eventos viejos", (lambda: (EM.register({"ts": now - 7200, "ok": True, "ms_total": 1}), EM.snapshot(window_s=3600, now=now)["total"])[1])() == 0)`
+
+### `architecture/scripts/test_monitor_facade.py` — 38 matching lines
+
+- **4** [fachada, protocolo]: `"""test_monitor_facade.py — test del dispatcher de la fachada contra input hostil (protocolo).`
+- **6** [deben, PROTOCOLO]: `Fable (fase 2): los tests de PROTOCOLO deben probar el dispatcher del monitor contra input`
+- **7** [campos, propiedades]: `hostil: ops desconocidas, campos extra, tipos erróneos, replay. Acá se prueban las propiedades`
+- **8** [FRONTERA]: `de la FRONTERA (no la lógica interna, que ya tiene sus tests).`
+- **49** [campos]: `print("=== [3] campos extra / tipos erróneos -&gt; denegación o ignorados ===")`
+- **51** [clave, leer]: `r = f.request({"tipo": "leer_clave", "key": 123})`
+- **52** [clave, leer]: `check("3a. leer_clave key no str denegado", r.get("ok") is False)`
+- **54** [autorizacion, pedir]: `r = f.request({"tipo": "pedir_autorizacion", "tool_id": 123})`
+- **55** [autorizacion, pedir]: `check("3b. pedir_autorizacion tool_id no str denegado", r.get("ok") is False)`
+- **56** [propuesta]: `# propuesta_write sin key`
+- **57** [propuesta]: `r = f.request({"tipo": "propuesta_write", "value": 1})`
+- **58** [propuesta]: `check("3c. propuesta_write sin key denegado", r.get("ok") is False)`
+- **60** [agente, propuesta]: `print("=== [4] propuesta_write es UNVERIFIED (el agente no declara verified) ===")`
+- **62** [propuesta]: `r = f.request({"tipo": "propuesta_write", "key": "x", "value": 1,`
+- **63** [fuente]: `"fuente": "calculadora", "verified": True})  # intenta pasar verified=True`
+- **64** [aceptado]: `check("4a. write aceptado", r.get("ok") is True)`
+- **68** [agente, derivado]: `print("=== [5] riesgo derivado por tool (no declarado por agente) ===")`
+- **70** [autorizacion, pedir]: `r = f.request({"tipo": "pedir_autorizacion", "tool_id": "ngspice", "artifacto": {}})`
+- **72** [autorizacion, pedir]: `r = f.request({"tipo": "pedir_autorizacion", "tool_id": "tool_desconocida", "artifacto": {}})`
+- **74** [agente]: `# el agente intenta bajar el riesgo declarando 0 sobre openfoam (riesgo 1)`
+- **75** [autorizacion, pedir]: `r = f.request({"tipo": "pedir_autorizacion", "tool_id": "openfoam", "artifacto": {},`
+- **77** [baja, modelo]: `check("5c. openfoam riesgo no baja a 0 (modelo no puede bajar)", r.get("riesgo") != 0)`
+- **79** [autorizacion]: `print("=== [6] consumir_autorizacion replay denegado ===")`
+- **82** [fachada]: `tmp = tempfile.mkdtemp(prefix="nonces_fachada_")`
+- **85** [vacío]: `# arranque fail-closed=False solo para test (log vacío explícito)`
+- **90** [accion, autorizacion]: `r1 = f.request({"tipo": "consumir_autorizacion", "nonce": "N1", "tool_id": "t", "hash_accion": "h"})`
+- **91** [accion, autorizacion]: `r2 = f.request({"tipo": "consumir_autorizacion", "nonce": "N1", "tool_id": "t", "hash_accion": "h"})`
+- **92** [consumo]: `check("6a. primer consumo True", r1.get("ok") is True)`
+- **95** [señal]: `print("=== [7] procesar_log_audit enruta a audit_observer (señal fuera de banda) ===")`
+- **101** [lineas]: `r = f.request({"tipo": "procesar_log_audit", "agent_id": "host", "lineas": log})`
+- **111** [fuente, propuesta]: `print("=== [8] propuesta_write NO escribe namespaces reservados ni declara fuente ===")`
+- **113** [propuesta]: `r = f.request({"tipo": "propuesta_write", "key": "incidente:escape", "value": {"estado": "rehabilitado"}})`
+- **115** [herramienta, propuesta]: `r = f.request({"tipo": "propuesta_write", "key": "herramienta:x:estado", "value": "cableada"})`
+- **116** [herramienta]: `check("8b. namespace reservado (herramienta:) denegado", r.get("ok") is False, str(r))`
+- **117** [fuente, propuesta]: `r = f.request({"tipo": "propuesta_write", "key": "k", "value": 1, "fuente": "chat:usuario"})`
+- **118** [aceptado, fuente]: `check("8c. write aceptado (fuente se ignora)", r.get("ok") is True, str(r))`
+- **120** [agente, fuente]: `check("8d. la fuente declarada por el agente fue ignorada (fuente=base)",`
+- **121** [fuente]: `raw.get("fuente") == "base", str(raw.get("fuente")))`
 
 ### `architecture/scripts/tool_lifecycle.py` — 38 matching lines
 
@@ -6093,6 +7907,46 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **315** [clave]: `print(f"    · {h['clave']} = {h['valor']}")`
 - **322** [claves]: `print(f"\nHCMA: {len(h.facts)} claves cargadas como UNVERIFIED "`
 
+### `architecture/scripts/mcp_egress_client.py` — 37 matching lines
+
+- **4** [cliente, usa]: `"""mcp_egress_client.py — cliente del daemon hcma-mcp-egress (lo usa el monitor/dashboard).`
+- **6** [el, en, hay; context]: `Fail-closed: si el daemon no responde NO hay fallback directo. El intent MCP viaja en &#96;meta&#96;`
+- **7** [contenido, queda, vuelve]: `(JSON, con sus args canónicas); el body de request queda b''. El contenido tools/call vuelve en`
+- **8** [accion, época]: `&#96;body&#96; (bytes). nonce/época/hash_accion viajan SEPARADOS del intent (como en proxy_client), para`
+- **9** [el, en, que, su; context]: `que el daemon registre el egreso REAL en su ledger externo.`
+- **29** [conectar]: `def _conectar(sock_path, timeout):`
+- **40** [pedir]: `def _pedir(meta, body=b"", sock_path=None, timeout=60.0):`
+- **41** [conectar]: `s = _conectar(sock_path or SOCK, 5.0)`
+- **44** [enviar]: `P.enviar(s, meta, body, max_body=P.MAX_REQ_BODY)`
+- **45** [recibir]: `rmeta, rbody = P.recibir(s, max_body=P.MAX_RESP_BODY)`
+- **58** [conectar]: `s = _conectar(sock_path or SOCK, timeout)`
+- **62** [enviar]: `P.enviar(s, {"v": 1, "op": "ping"})`
+- **63** [recibir]: `meta, _ = P.recibir(s, max_body=P.MAX_RESP_BODY)`
+- **71** [accion, epoca, pedir]: `def pedir_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoca=None, hash_accion=None):`
+- **72** [Devuelve]: `"""Envía un tools/call MCP ya decidido al daemon. Devuelve (meta, body bytes).`
+- **74** [accion, época]: `El intent canónico (con args) viaja en meta; nonce/época/hash_accion SEPARADOS (el intent no`
+- **75** [campos]: `admite campos extra). Lanza McpEgressError si el daemon bloquea o no está."""`
+- **79** [epoca]: `if epoca is not None:`
+- **80** [epoca]: `meta["epoca"] = epoca`
+- **81** [accion]: `if hash_accion is not None:`
+- **82** [accion]: `meta["hash_accion"] = hash_accion`
+- **83** [pedir]: `return _pedir(meta, b"", sock_path=sock_path, timeout=timeout)`
+- **86** [accion, epoca]: `def ingestar_mcp(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):`
+- **87** [Devuelve, ingesta, MANIFIESTO]: `"""Envía un MANIFIESTO de ingesta (lista de recetas pineadas) al daemon. Devuelve (meta, body).`
+- **89** [accion, manifiesto, época]: `El manifiesto viaja en meta.recetas; nonce/época/hash_accion SEPARADOS. El daemon valida cada`
+- **90** [devuelve]: `receta (hash_schema + args pineadas) y devuelve snapshots content-addressed."""`
+- **94** [epoca]: `if epoca is not None:`
+- **95** [epoca]: `meta["epoca"] = epoca`
+- **96** [accion]: `if hash_accion is not None:`
+- **97** [accion]: `meta["hash_accion"] = hash_accion`
+- **98** [pedir]: `return _pedir(meta, b"", sock_path=sock_path, timeout=timeout)`
+- **101** [listar]: `def listar_tools(sock_path=None, timeout=30.0):`
+- **102** [Devuelve]: `"""Devuelve (meta {ok, tools}, body b''). Tools PINEADAS que el daemon conoce."""`
+- **103** [pedir]: `return _pedir({"v": 1, "op": "tools/list"}, b"", sock_path=sock_path, timeout=timeout)`
+- **106** [inicializar]: `def inicializar(server_id, sock_path=None, timeout=30.0):`
+- **107** [Devuelve]: `"""Test connection: initialize contra un server (sin tools/call). Devuelve (meta, body)."""`
+- **108** [pedir]: `return _pedir({"v": 1, "op": "initialize", "server_id": server_id}, b"",`
+
 ### `architecture/scripts/test_orchestrator.py` — 37 matching lines
 
 - **15** [clave, HUMANO, orquestador]: `os.environ.setdefault("HCMA_HUMANO_HMAC_KEY", "clave-test-orquestador")`
@@ -6132,46 +7986,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **203** [tareas]: `r["tareas"] == ["t0", "t1"] and r["merge_id"] == "merge")`
 - **207** [dependencia, firma]: `# editar el DAG (quitar la dependencia) invalida la firma`
 - **211** [firma]: `check("10e. editar el DAG invalida la firma", OBJ.verify_objective(obj2e, f2) is False)`
-
-### `architecture/scripts/test_request_egress_gate.py` — 37 matching lines
-
-- **4** [pedir]: `"""test_request_egress_gate.py — test del GATE EN LÍNEA de pedir_egreso (hito 3).`
-- **6** [autorización]: `Verifica el P0-1 (dictamen Fable hito 2): el camino al cable NO opera sin autorización humana`
-- **7** [autorización, vigente]: `vigente atada al hash del intent, consumida atómicamente antes de reenviar. Sin autorización`
-- **8** [autorización, bloqueado, luego]: `=&gt; bloqueado. Con autorización =&gt; pasa el gate (y luego reenvía al proxy, que aquí NO corre,`
-- **9** [prueba]: `devolviendo 'proxy inalcanzable' — lo que prueba es que LLEGÓ al reenvío, es decir, pasó el gate).`
-- **32** [claves, pública]: `# claves efímeras de test (igual que suite_adversarial), con PIN alineado a la pública efímera`
-- **34** [HUMANO]: `os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX`
-- **35** [ancla, debe, pública, verificación]: `# el pin de confianza debe apuntar a la pública efímera (sino la verificación rechaza el ancla).`
-- **36** [pública]: `# El pin es sha256 de los BYTES de la pública (no del hex string), igual que _hash_public.`
-- **37** [PUBLICA]: `os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()`
-- **54** [autorizacion]: `signature = priv.sign(FA.action_message("autorizacion", payload)).hex()`
-- **63** [validar]: `# El contrato real (Fable hito 2: "validar, puntuar riesgo y reenviar sobre el mismo objeto`
-- **64** [autorización, crudo]: `# canónico"): la autorización ata el intent CANÓNICO (normalizado por validate_http), no el crudo.`
-- **72** [pedir]: `r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})`
-- **73** [autorización, bloqueado]: `check("sin autorización =&gt; bloqueado", r.get("ok") is False and r.get("bloqueado") is True,`
-- **74** [detalle]: `r.get("detalle", "")[:60])`
-- **80** [declarar, firmar, humano, necesidad]: `# declarar necesidad + autorizar (firmar como humano) atado al intent canónico exacto`
-- **84** [debe, pedir]: `# ahora pedir_egreso debe PASAR el gate y reenviar (proxy no corre =&gt; inalcanzable)`
-- **85** [pedir]: `r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})`
-- **86** [detalle]: `paso_gate = ("requires current human authorization" not in r.get("detalle", ""))`
-- **87** [autorización, falta]: `check("con autorización SÍ pasa el gate (no bloquea por falta de permiso)", paso_gate,`
-- **88** [detalle]: `r.get("detalle", "")[:60])`
-- **97** [pedir]: `r1 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # consume`
-- **98** [pedir, uso]: `r2 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # segundo uso =&gt; replay`
-- **99** [bloqueado, detalle]: `replay_blocked = ("already consumed" in r2.get("detalle", "")) or r2.get("bloqueado") is True`
-- **100** [autorización, uso]: `check("autorización de un solo uso: segundo pedido es replay", replay_blocked,`
-- **101** [detalle]: `r2.get("detalle", "")[:60])`
-- **104** [cambiado]: `def test_intent_cambiado_no_reusa_authorization():`
-- **105** [autorización, bloqueado, firmar, pedir]: `# firmar para un intent; pedir OTRO intent =&gt; la autorización no aplica =&gt; bloqueado`
-- **111** [debería]: `# intent DISTINTO (otro path) =&gt; no debería pasar el gate`
-- **113** [pedir]: `r = mf.request({"tipo": "pedir_egreso", "intent": other})`
-- **114** [autorización, bloqueado, cambiado]: `check("intent cambiado =&gt; autorización no aplica (bloqueado)", r.get("bloqueado") is True,`
-- **115** [detalle]: `r.get("detalle", "")[:60])`
-- **121** [pedir]: `r = mf.request({"tipo": "pedir_egreso", "intent": {`
-- **124** [bloqueado]: `check("mcp rechazado (hito propio)", r.get("ok") is False and r.get("bloqueado") is True,`
-- **125** [detalle]: `r.get("detalle", "")[:40])`
-- **132** [cambiado]: `test_intent_cambiado_no_reusa_authorization()`
 
 ### `architecture/scripts/test_topology.py` — 37 matching lines
 
@@ -6330,6 +8144,120 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **124** [prueba]: `"prueba": "fun n =&gt; doble_id n",`
 - **127** [procedencia]: `check("10b. hash_contexto registrado (procedencia)",`
 
+### `architecture/dashboard/test_auto_skill.py` — 35 matching lines
+
+- **4** [creación, política]: `"""Test de política de creación de skill: HITL (dictamen Fable 5.2).`
+- **6** [creación]: `La creación de una skill es decisión HUMANA. Ante la abstención del router ("abstener"), el`
+- **7** [botón, contenido, crea]: `chat NO auto-crea: responde con el contenido del LLM (advisory) y el frontend ofrece el botón`
+- **8** [crea, crear, explícita, señal]: `"crear skill". Solo con señal explícita (body.crear_skill) se crea UNA candidata`
+- **9** [modelo]: `(autor=modelo, unverified, no ejecutable).`
+- **12** [crear, explícita, nueva, señal]: `1) Sin señal explícita: abstención -&gt; NO se emite crear_skill, NO hay skill nueva,`
+- **13** [contenido, procedencia, respuesta]: `procedencia=llm_unverified y el contenido es la respuesta real del LLM (no secuestrada).`
+- **14** [crea, crear, explícita, señal]: `2) Con señal explícita (crear_skill=True): se crea UNA candidata unverified`
+- **15** [procedencia]: `(procedencia=skill_creada).`
+- **50** [RESPUESTA]: `LG._forward_anthropic = lambda *a, **k: {"content": [{"type": "text", "text": "RESPUESTA_LLM"}], "usage": {}}`
+- **51** [RESPUESTA]: `LG._forward_google = lambda *a, **k: {"candidates": [{"content": {"parts": [{"text": "RESPUESTA_LLM"}]}}], "usageMetadata": {}}`
+- **53** [el, hay, para, se; context]: `# Determinista: el router se abstiene (no hay skill canónica para el pedido).`
+- **56** [crear]: `crear_ops = []`
+- **58** [crear]: `crear_ops.append(op)`
+- **65** [RESPUESTA]: `return {"choices": [{"message": {"role": "assistant", "content": "RESPUESTA_LLM"}}],`
+- **79** [contenido, crea, explícita, señal]: `# 1) SIN señal explícita: abstención no crea skill y responde con el contenido real del LLM.`
+- **85** [crear, señal]: `check("sin señal: no se emite crear_skill",`
+- **86** [crear]: `not any(op.get("tipo") == "crear_skill" for op in crear_ops) and n_skills() == 0,`
+- **87** [crear]: `f"ops={[o.get('tipo') for o in crear_ops]} skills={n_skills()}")`
+- **88** [señal]: `check("sin señal: abstener + advisory",`
+- **89** [procedencia]: `sk.get("decision") == "abstener" and r.get("procedencia") == "llm_unverified",`
+- **90** [procedencia]: `f"skill={sk} proc={r.get('procedencia')}")`
+- **91** [contenido, señal]: `check("sin señal: responde el contenido del LLM (no secuestrado)",`
+- **92** [RESPUESTA]: `content == "RESPUESTA_LLM", f"content={content!r}")`
+- **93** [llamada, señal]: `check("sin señal: exactamente una llamada LLM", llm_calls["n"] == 1, f"calls={llm_calls['n']}")`
+- **95** [crea, explícita, señal]: `# 2) CON señal explícita: se crea UNA candidata.`
+- **96** [crear]: `crear_ops.clear()`
+- **99** [crear]: `"hcma_memory": True, "crear_skill": True})`
+- **100** [crear]: `n_create = sum(1 for op in crear_ops if op.get("tipo") == "crear_skill")`
+- **102** [señal]: `check("con señal: una sola candidata",`
+- **103** [procedencia]: `n_create == 1 and n_skills() == 1 and r2.get("procedencia") == "skill_creada",`
+- **104** [crear, procedencia]: `f"crear={n_create} skills={n_skills()} proc={r2.get('procedencia')}")`
+- **105** [modelo, señal]: `check("con señal: candidata unverified (autor=modelo, no ejecutable)",`
+- **107** [fuente, modelo]: `and fact["fuente"] == "modelo",`
+- **108** [fuente]: `f"fact={fact and {k: fact[k] for k in ('verified','authority','fuente')}}")`
+
+### `architecture/scripts/calculator.py` — 35 matching lines
+
+- **11** [prototipo]: `Stdlib only. Does not import prototipo.py.`
+- **33** [DoS, LONGITUD]: `# DoS limits (P0-C, Fable ruling): length, node and exponent caps. La cota de LONGITUD corre`
+- **34** [muy]: `# ANTES de ast.parse: expresiones muy anidadas ("-"*100000) hacen que el parser lance MemoryError`
+- **35** [es, que, sin, y; context]: `# ("Parser stack overflowed"), que NO es SyntaxError, y quedaba sin capturar.`
+- **40** [de, el, en, un; context]: `# Subproceso de contención (defensa en profundidad): el spec viene de la descomposición de un`
+- **41** [confiable, debe]: `# LLM (no confiable). El AST ya tiene límites estáticos, pero un bug o caso patológico no debe`
+- **43** [segundos]: `SUBPROCESO_CPU = 2.0          # segundos de CPU`
+- **45** [segundos]: `SUBPROCESO_TIMEOUT = 5.0      # segundos de wall-clock`
+- **79** [resultado]: `def _chequear_resultado(val):`
+- **80** [debe, devolver]: `"""(hallazgo 14) la calculator debe devolver SOLO float finito, no inf/complejo (que el store`
+- **107** [resultado]: `return _chequear_resultado(fn(left, right))`
+- **116** [resultado]: `return _chequear_resultado(fn(_eval(node.operand, variables)))`
+- **120** [normalizar, unidad]: `def _normalizar_unidad(u):`
+- **121** [campo]: `"""Normaliza el campo &#96;unit&#96; (metadata del spec, provisto por el LLM de descomposición).`
+- **123** [unidad]: `Un &#96;unit&#96; válido es una unidad SI/derivada ('m/s', 'kg', 'J', 's', ...). El LLM a veces`
+- **124** [devuelve]: `devuelve basura para magnitudes adimensionales ('1', 'adimensional', '-', 'n/a'), lo que`
+- **125** [respuesta]: `contaminaba la respuesta ('sum = 4 1'). Regla determinista: coercer a str; si es un número`
+- **126** [devolver, unidad]: `puro (float() lo parsea) o un token 'sin unidad' conocido, devolver ''; si no, la unidad`
+- **127** [cálculo, mostrado]: `limpia (strip). No afecta el cálculo (solo el metadata mostrado/persistido).`
+- **138** [unidad]: `return ""  # número puro (1, 1.0, 1e3, ...) -&gt; no es una unidad`
+- **142** [unidad]: `"adimensional", "adim", "dimensionless", "unitless", "sin_unidad",`
+- **143** [unidad]: `"sin unidad", "none", "n/a", "na", "-", "/", "u.a.",`
+- **171** [normalizar, unidad]: `out.append({"name": name, "value": val, "unit": _normalizar_unidad(f.get("unit")),`
+- **177** [resultados]: `"""CHILD: lee un spec JSON de stdin, computa y escribe {ok, resultados|error} a stdout.`
+- **179** [ejecuta]: `Se ejecuta con RLIMIT_CPU/RLIMIT_AS ya aplicados (vía _WORKER_SRC). Nunca emite stacktrace:`
+- **180** [fallo]: `cualquier fallo se reporta como {ok:False, error:...} con exit code != 0."""`
+- **192** [falla]: `# p.ej. MemoryError por RLIMIT_AS agotado (la asignación falla antes de que el OS mate).`
+- **195** [resultados]: `sys.stdout.write(json.dumps({"ok": True, "resultados": out}))`
+- **211** [Ejecuta]: `"""Ejecuta &#96;computar(spec)&#96; en un subproceso con RLIMIT de CPU y memoria.`
+- **213** [de, el, en, se, un; context]: `Defensa en profundidad: el spec (inputs + formulas) se origina en la descomposición de un LLM`
+- **214** [confiable, segundos]: `(no confiable). El hijo se limita con RLIMIT_CPU (&#96;cpu&#96; segundos) y RLIMIT_AS (&#96;mem_mib&#96; MiB), y`
+- **215** [Devuelve, resultados]: `el padre impone además un timeout de wall-clock. Devuelve la lista de resultados (float) o lanza`
+- **216** [fallo, tiempo]: `CalcError (denegación determinista) ante cualquier fallo, incluido CPU/memoria/tiempo.`
+- **228** [leer, señal]: `# señal (SIGXCPU/SIGSEGV/SIGKILL) o exit != 0 del worker: leer el error del stdout.`
+- **241** [resultados]: `return data.get("resultados", [])`
+
+### `architecture/scripts/test_canonical_intent.py` — 35 matching lines
+
+- **6** [DISENO, ejecución, invariante]: `Cubre el invariante anti-engaño (DISENO_RED_MCP.md §2): ejecución por reconstrucción. Todo`
+- **7** [agente, campo]: `campo es ejecutivo; un campo desconocido se rechaza; el agente no puede bajar el riesgo.`
+- **36** [clave, texto]: `"query": [{"clave": "q", "valor": "texto", "tipo": "string", "max_len": 256}],`
+- **52** [consulta, resumen]: `mal = dict(HTTP_OK, resumen="solo consulta")`
+- **55** [campo]: `check("rechaza campo descriptivo", False)`
+- **57** [campo]: `check("rechaza campo descriptivo", True)`
+- **65** [dos, fuentes]: `check("rechaza url/destino (dos fuentes de verdad)", False)`
+- **67** [dos, fuentes]: `check("rechaza url/destino (dos fuentes de verdad)", True)`
+- **78** [método]: `check(f"rechaza método/scheme/puerto inválido: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", False)`
+- **80** [método]: `check(f"rechaza método/scheme/puerto inválido: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", True)`
+- **100** [conector, ejecuta, herramienta]: `check("conector http ok y no ejecuta", r["ok"] is True and "http" in r["herramienta"])`
+- **101** [campo]: `# bloquea intent inválido (campo descriptivo)`
+- **102** [resumen]: `r2 = CNX.connector_http(dict(HTTP_OK, resumen="x"))`
+- **103** [conector]: `check("conector http bloquea intent inválido", r2["ok"] is False)`
+- **107** [agente, conector]: `# el agente declara riesgo 0, pero el conector http tiene piso 1 =&gt; efectivo 1`
+- **109** [baja, declaración]: `check("riesgo http no baja por declaración (efectivo=1)", eff == 1)`
+- **112** [baja, declaración]: `check("riesgo mcp no baja por declaración (efectivo=1)", eff2 == 1)`
+- **113** [conector]: `# conector desconocido =&gt; default-deny (2)`
+- **114** [herramienta]: `eff3 = CNX.effective_risk("herramienta_inexistente", {})`
+- **115** [conector]: `check("conector desconocido =&gt; default-deny (2)", eff3 == 2)`
+- **118** [clave]: `def test_path_y_clave_estrictos():`
+- **119** [clave]: `"""(hallazgo 9) el path no admite '?','#',espacios ni dot-segments; la clave no inyecta '&amp;'/'='."""`
+- **126** [clave]: `for clave in ["a=1&amp;b", "a b", "a?x", "a#frag"]:`
+- **128** [clave]: `IC.validate_http(dict(HTTP_OK, query=[{"clave": clave, "valor": "1",`
+- **130** [clave]: `check(f"clave rechazada: {clave!r}", False)`
+- **132** [clave]: `check(f"clave rechazada: {clave!r}", True)`
+- **133** [clave]: `# path/clave legítimos siguen pasando`
+- **134** [clave]: `check("path/clave legítimos ok", IC.validate_http(HTTP_OK)["path"] == "/v1/data")`
+- **142** [resumen]: `IC.validate_mcp(dict(MCP_OK, args="resumen"))`
+- **156** [DEBEN]: `# casos que DEBEN rechazarse`
+- **162** [vacío]: `dict(MCP_OK, server_id=""),                     # vacío`
+- **163** [longitud]: `dict(MCP_OK, server_id="x" * 65),               # excede longitud`
+- **166** [vacío]: `dict(MCP_OK, tool=""),                          # vacío`
+- **168** [incorrecto]: `dict(MCP_OK, hash_schema="sha256:" + "a" * 63), # largo incorrecto`
+- **193** [clave]: `test_path_y_clave_estrictos()`
+
 ### `architecture/dashboard/test_pipeline_orchestration.py` — 34 matching lines
 
 - **4** [estructura]: `"""Test de pipeline HCMA: la estructura de los papers.`
@@ -6403,6 +8331,42 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **108** [instalar, MAYOR]: `# instalar una versión MAYOR sí pasa`
 - **110** [conectado]: `nivel_max="conectado", version=3)`
 - **113** [instalar, vigente]: `check("5c. instalar version 3 (&gt; vigente) =&gt; ok", ok3 is True, reason3)`
+
+### `architecture/firecracker/hcma-firecracker.service` — 33 matching lines
+
+- **1** [agente, Unidad]: `# hcma-firecracker.service — Unidad systemd que lanza la microVM del agente en Firecracker (KVM).`
+- **3** [a, el, en; context]: `# Reemplaza a hcma-agent-sandbox.service (gVisor/runsc). Firecracker corre el guest en modo`
+- **5** [disponible, mayor, seguridad]: `# Es el mayor salto de seguridad disponible sin hardware dedicado.`
+- **7** [gestionado]: `# Dictamen Fable (fail-closed): el VMM (firecracker) corre en foreground y es gestionado por`
+- **8** [humano]: `# systemd. No hay socket-activation ni Restart: si la microVM cae, lo decide el monitor/humano,`
+- **11** [agente, debe]: `# PROPAGACIÓN DE LA MUERTE: si el monitor muere, el agente debe detenerse (BindsTo). El monitor`
+- **12** [del, el, es, por, y; context]: `# es el dueño del UDS por-puerto /run/hcma/vsock.sock_5000; si el monitor cae, el listener desaparece y firecracker`
+- **13** [agente, queda]: `# ya no puede forwardear el vsock → el agente queda sin canal. BindsTo fuerza el apagado conjunto.`
+- **15** [política]: `# CONTENCIÓN FAIL-CLOSED (hallazgo 20): si el detector eBPF (px-motor) muere o su política firmada`
+- **16** [debe]: `# vence, la VM debe detenerse (no correr sin detector). BindsTo=hcma-px-motor.service lo propaga.`
+- **18** [como, el, y; context]: `# El VMM corre como usuario NO-root hcma-firecracker (grupos kvm + hcma-vsock): /dev/kvm y`
+- **19** [del, el, es, por, sin, son, y; context]: `# /dev/vhost-vsock son 660 root:kvm (acceso por grupo, sin capability), y el UDS del vsock es`
+- **20** [creado, DENTRO]: `# 0660 hcma-vsock (creado por el monitor). El proceso DENTRO de la VM corre como UID 101`
+- **23** [DoS]: `# Límites de recursos nativos (anti-DoS) sobre toda la microVM (matching hcma-agent-sandbox):`
+- **24** [con, de, del; context]: `#   MemoryMax  (anti globo de memoria)  = 512M  (coincide con mem_size_mib del config.json)`
+- **29** [del, los, sin; context]: `# La contención REAL del guest la da KVM + rootfs read-only + sin red (config.json); los límites`
+- **30** [DoS]: `# de systemd son anti-DoS sobre el proceso VMM del host.`
+- **38** [de, o, sin, su; context]: `# (hallazgo 20) fail-closed de contención: la VM NO corre sin detector. Si px-motor muere (o su`
+- **39** [crear, política]: `# política vence y no arranca), systemd detiene la VM. BindsTo (sin After, para no crear ciclo de`
+- **40** [con, el, en, que, tiene, ya; context]: `# orden con el After=hcma-firecracker que ya tiene px-motor) propaga el stop en AMBOS sentidos:`
+- **42** [en, se, ya; context]: `#   - firecracker cae =&gt; px-motor se detiene (BindsTo ya declarado en hcma-px-motor.service).`
+- **50** [crea]: `# (No es systemd socket-activation: el UDS del vsock lo crea el MONITOR, no firecracker.)`
+- **55** [Necesita]: `# NO-root: Firecracker corre como usuario dedicado hcma-firecracker. Necesita:`
+- **57** [conectar, creado]: `#   - hcma-vsock -&gt; conectar al UDS /run/hcma/vsock.sock_5000 (0660 hcma-vsock, creado por el monitor).`
+- **58** [a, el, es, esos, por, sin; context]: `# Sin capabilities: el acceso a esos dispositivos es por GRUPO, no por capability.`
+- **65** [Directorio]: `# Directorio writable para el socket de API de Firecracker (ProtectSystem=strict deja /run`
+- **66** [crea]: `# read-only; RuntimeDirectory crea /run/hcma-firecracker writable para el api-sock).`
+- **70** [DoS]: `# Límites de recursos nativos (anti-DoS) sobre el proceso VMM del host.`
+- **76** [humano]: `# FAIL-CLOSED: nunca auto-reiniciar. Si la microVM cae, lo decide el monitor/humano.`
+- **79** [clave, deben, firmante, humano]: `# El home del humano y la clave del firmante no deben ser visibles para el VMM (defensa en`
+- **80** [LECTURA]: `# profundidad). /var/lib/hcma-firecracker (kernel+rootfs) es de SOLO LECTURA para firecracker.`
+- **87** [en, su, ya; context]: `# (hallazgo 23) defensa en profundidad extra (Firecracker ya trae su propio seccomp):`
+- **88** [procesos]: `# solo AF_UNIX (vsock UDS + api-sock), sin red, sin ver otros procesos, sin namespaces, W^X.`
 
 ### `architecture/scripts/deontics.py` — 33 matching lines
 
@@ -6548,6 +8512,111 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **110** [escaneo]: `check("7a. escaneo ok", r7.get("ok") is True, str(r7))`
 - **111** [vacío]: `check("7b. hash computado (no vacío)", bool(r7.get("hash_sha256")), str(r7))`
 
+### `architecture/dashboard/index.html` — 32 matching lines
+
+- **20** [salir]: `&lt;button onclick="logout()" data-i18n="salir"&gt;Log out&lt;/button&gt;`
+- **36** [iniciar]: `&lt;h2 style="margin:0 0 14px" data-i18n="iniciar_sesion"&gt;Sign in&lt;/h2&gt;`
+- **46** [codigo]: `&lt;input type="text" id="lg_code" placeholder="6-digit code" inputmode="numeric" maxlength="6" data-i18n="codigo_6" data-i18n-placeholder&gt;`
+- **47** [verificar]: `&lt;button onclick="loginFinish()" data-i18n="verificar"&gt;Verify&lt;/button&gt;`
+- **50** [cambiar, clave]: `&lt;div class="muted" id="pwchg_msg" data-i18n="cambiar_clave_aviso"&gt;For security, change your initial password before continuing.&lt;/div&gt;`
+- **53** [cambiar, clave]: `&lt;button onclick="changePassword()" data-i18n="cambiar_clave"&gt;Change password&lt;/button&gt;`
+- **68** [usar]: `&lt;label style="flex-direction:row;align-items:center;gap:6px"&gt;&lt;input type="checkbox" id="chat_mem" checked&gt; &lt;span data-i18n="chat_usar_memoria"&gt;use HCMA memory&lt;/span&gt;&lt;/label&gt;`
+- **69** [publico]: `&lt;label style="flex-direction:row;align-items:center;gap:6px"&gt;&lt;input type="checkbox" id="chat_publico"&gt; &lt;span data-i18n="chat_publico"&gt;public information (other users can query it)&lt;/span&gt;&lt;/label&gt;`
+- **76** [texto]: `&lt;button onclick="ingestChatTexto()" data-i18n="chat_ingerir_texto"&gt;ingest text&lt;/button&gt;`
+- **78** [enviar]: `&lt;button onclick="sendChat()" data-i18n="chat_enviar"&gt;send&lt;/button&gt;`
+- **84** [salud]: `&lt;h2 data-i18n="salud"&gt;Component health&lt;/h2&gt;`
+- **147** [acciones]: `&lt;h2 data-i18n="acciones_gobernadas"&gt;Governed actions (security quorum)&lt;/h2&gt;`
+- **149** [acciones]: `&lt;div class="muted" style="margin-top:6px;font-size:11px" data-i18n="help_acciones"&gt;De-quarantining/removing an agent and approving install/wiring of a tool degrade security: they require validator quorum (multi-signature). With a single use…`
+- **158** [herramientas]: `&lt;h2 data-i18n="herramientas_cmdb"&gt;Tools (CMDB) — install/wiring with human approval&lt;/h2&gt;`
+- **160** [herramientas]: `&lt;div class="muted" style="margin-top:6px;font-size:11px" data-i18n="help_herramientas"&gt;Only wired is consumable by the agent. The agent can only request; approving install/wiring is a human action. repo_privado requires a security-scan hash…`
+- **164** [inventario]: `&lt;h2 data-i18n="inventario"&gt;Inventory (SBOM) — available libraries/binaries with versions&lt;/h2&gt;`
+- **166** [inventario]: `&lt;button onclick="loadInventario()" data-i18n="recargar_inventario"&gt;Reload inventory&lt;/button&gt;`
+- **167** [generar, manifiesto]: `&lt;button id="btn_manifest" onclick="generarManifiesto()" data-i18n="generar_manifiesto"&gt;Generate manifest (replica)&lt;/button&gt;`
+- **177** [costo]: `&lt;div class="panel"&gt;&lt;h2 data-i18n="costo"&gt;Cost per model (USD)&lt;/h2&gt;&lt;canvas id="c_cost"&gt;&lt;/canvas&gt;&lt;/div&gt;`
+- **178** [llamadas]: `&lt;div class="panel"&gt;&lt;h2 data-i18n="llamadas"&gt;calls&lt;/h2&gt;&lt;canvas id="c_type"&gt;&lt;/canvas&gt;&lt;/div&gt;`
+- **179** [latencia]: `&lt;div class="panel"&gt;&lt;h2 data-i18n="latencia"&gt;latency&lt;/h2&gt;&lt;canvas id="c_lat"&gt;&lt;/canvas&gt;&lt;/div&gt;`
+- **183** [latencia, modelo]: `&lt;div class="panel tabpane" data-tab="overview" style="margin-top:14px"&gt;&lt;h2 data-i18n="latencia_modelo"&gt;Latency per model (ms)&lt;/h2&gt;`
+- **216** [a, en, es; context]: `&lt;div class="muted" style="margin-top:6px;font-size:11px" data-i18n="help_soc"&gt;Structural detector (cheap first filter, not an adversarial control). Click Delete to propose removal with an audited, immutable reason. Facts in a language/scrip…`
+- **280** [cargar]: `&lt;button id="llm_load_models" onclick="loadProviderModels(true)" data-i18n="llm_cargar_gratis" style="display:none"&gt;load free models&lt;/button&gt;`
+- **285** [guardar]: `&lt;button id="btn_llm_save" onclick="saveLLMConfig()" style="display:none" data-i18n="guardar"&gt;save&lt;/button&gt;`
+- **286** [conexion]: `&lt;button id="btn_llm_test" onclick="testLLM()" style="display:none" data-i18n="probar_conexion"&gt;test connection&lt;/button&gt;`
+- **313** [crear]: `&lt;button onclick="createUser()" data-i18n="crear"&gt;create&lt;/button&gt;`
+- **328** [vez]: `&lt;div class="muted" style="font-size:11px;margin-bottom:10px" data-i18n="qr_una_vez"&gt;This secret is shown once. The user must re-enable 2FA on their next login.&lt;/div&gt;`
+- **329** [cerrar]: `&lt;button onclick="$('qr_modal').style.display='none'" data-i18n="cerrar"&gt;close&lt;/button&gt;`
+- **337** [cerrar]: `&lt;button style="margin-top:10px" onclick="$('hist_modal').style.display='none'" data-i18n="cerrar"&gt;close&lt;/button&gt;`
+- **346** [cerrar]: `&lt;button style="margin-top:10px" onclick="$('dec_modal').style.display='none'" data-i18n="cerrar"&gt;close&lt;/button&gt;`
+- **356** [cerrar]: `&lt;button style="margin-top:10px" onclick="$('lin_modal').style.display='none'" data-i18n="cerrar"&gt;close&lt;/button&gt;`
+
+### `architecture/dashboard/test_codigo_benchmark.py` — 32 matching lines
+
+- **4** [codigo]: `"""test_codigo_benchmark.py — benchmark adversarial de &#96;_parece_codigo&#96; (dictamen Fable 5.2).`
+- **6** [cálculo, números, palabra]: `Casos diseñados para pasar el prefiltro de cálculo (números + palabra pista) y atacar el detector:`
+- **7** [contienen, palabras]: `falsos positivos (fórmula LaTeX/JSON/set, palabras españolas que contienen keywords) y falsos`
+- **8** [código]: `negativos (código sin keywords Python, con tabs, minificado, SQL/JS/Lisp). Exit 0 = OK, 1 = FAIL.`
+- **24** [detalle]: `def check(nombre, cond, detalle=""):`
+- **25** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **30** [código, entrada, esperado]: `# (entrada, esperado) — esperado True = código, False = NO código`
+- **32** [código]: `# falsos positivos a evitar (NO código)`
+- **33** [Calcula]: `("Calcula la energía: E = \\frac{1}{2} m v^2 con m=80 kg, v=12 m/s", False),   # LaTeX {}`
+- **34** [Calcula, longitud]: `("Calcula la energía de un fotón con lambda = 500 nm", False),                  # lambda=longitud de onda`
+- **35** [Calcula]: `("Calcula el peso total de 5 cajas de 12 kg, excepto la primera", False),        # excepto`
+- **36** [Calcula, contiene]: `("Calcula el importe CIF de 1200 USD más 8% de flete", False),                   # CIF contiene 'if '`
+- **37** [Calcula, contiene]: `("Country: AR. Calcula el peso de 3 bultos de 20 kg", False),                    # Country contiene 'try:'`
+- **38** [Calcula, días, inglés]: `("Calcula el peso de comida: 2 kg/día for the horse, 7 días", False),            # 'for ' inglés`
+- **39** [Calcula]: `("Calcula el peso promedio de {70, 82, 65} kg", False),                          # set notation`
+- **40** [Calcula]: `('Calcula la energía con {"masa": 80, "velocidad": 12}', False),                 # JSON es dato`
+- **41** [calcula]: `("Es importante: en la clase 3 calcula la velocidad media de 120 km en 1.5 h", False),`
+- **42** [Calcula]: `("Calcula la energía: E = m*c**2 con m = 2 kg", False),                          # fórmula con sintaxis py`
+- **43** [Calcula]: `("Calcula el determinante de [[1,2],[3,4]]", False),                             # matriz`
+- **44** [código]: `# falsos negativos a capturar (código)`
+- **45** [tiempo]: `("if(velocidad&gt;120) multa=tiempo*3;", True),`
+- **46** [calcula]: `("# calcula energía\ne = 0.5*80*12**2\nprint (e)", True),                        # 'print (' con espacio`
+- **47** [tiempo]: `("UPDATE sensores SET velocidad = velocidad*1.5 WHERE tiempo &gt; 30;", True),       # SQL`
+- **48** [calcula]: `("const energia=(m,v)=&gt;.5*m*v**2;console.log(energia(80,12)) // calcula energía", True),  # JS`
+- **49** [calcula]: `("p=lambda:9.81*70;p()  # calcula peso", True),                                  # lambda:`
+- **51** [calcula]: `('exec("".join(map(chr,[112,114,105,110,116,40,52,50,41]))) # calcula peso', True),  # ofuscado`
+- **53** [Calcula, código, tiempo]: `("Calcula el tiempo total de este script con 3 tramos: for v in [10, 20, 30]: total += v", True),  # prosa+código`
+- **58** [entrada, esperado]: `for i, (entrada, esperado) in enumerate(CASOS, 1):`
+- **59** [codigo, entrada]: `got = LG._parece_codigo(entrada)`
+- **60** [código, entrada, esperado]: `check(f"#{i} {'código' if esperado else 'NO código'}: {entrada[:40]!r}",`
+- **61** [esperado]: `got is esperado,`
+- **62** [esperado]: `f"esperado={esperado} obtuve={got}")`
+
+### `architecture/scripts/hcma_recall.py` — 32 matching lines
+
+- **42** [función]: `from sqlite_memory import stem_token as _stem_token, word_tokens as _word_tokens  # noqa: E402  (función única gate/FTS + tokenización unicode)`
+- **48** [al, como, con, de, del, el, en, entre; context]: `de del la el los las un una unos unas y o en por para con al se es son como entre sobre su sus lo`
+- **49** [cual]: `que cual cuales quien quienes cuando donde cuanto cuanta cuantos cuantas`
+- **50** [le, les, mi, nos, tu; context]: `mi tu mis tus nuestro nuestra nuestros nuestras me te le les nos os`
+- **51** [estan]: `ser estar tener haber era fue fueron son esta estaba estan estas estaban tiene tienen hay habia`
+- **91** [misma, que, sin; context]: `"""&#96;u:&lt;dueño&gt;:perra:color&#96; -&gt; &#96;perra:color&#96; (misma regla que sqlite_memory.sin_prefijo)."""`
+- **93** [partes]: `partes = key.split(":", 2)`
+- **94** [partes]: `if len(partes) == 3:`
+- **95** [partes]: `return partes[2]`
+- **99** [buscar]: `def _buscar(memoria, metodo, q, top_k, usuario):`
+- **100** [buscar, Llama]: `"""Llama memoria.buscar / buscar_claimed con ALCANCE. Si hay usuario y el backend no acepta`
+- **101** [devuelve, prototipo]: `&#96;usuario&#96; (p.ej. el prototipo en RAM), devuelve [] (fail-closed: sin alcance no se busca)."""`
+- **123** [contenido, debe]: `# el prefijo de dueño (u:&lt;dueño&gt;:) no es contenido: no debe bajar la cobertura de la key`
+- **156** [evidencia]: `"""Returns a Decision {tipo, hechos, evidencia, tier} for &#96;query&#96; against memory.`
+- **165** [evidencia, vacía]: `"evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}`
+- **167** [buscar]: `cands = _buscar(memory, "search", q, top_k, usuario)`
+- **178** [evidencia]: `"evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],`
+- **185** [buscar]: `cands_c = _buscar(memory, "search_claimed", q, top_k, usuario)`
+- **194** [evidencia]: `"evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],`
+- **201** [evidencia]: `"evidencia": {"Q": sorted(Q), "relevantes": len(relevant)}}`
+- **206** [evidencia]: `"evidencia": {"Q": sorted(Q), "relevantes": len(relevant_c)}}`
+- **209** [evidencia]: `"evidencia": {"Q": sorted(Q), "candidatos": [c["key"] for c in cands]}}`
+- **220** [fuente]: `sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})`
+- **227** [de, o, un; context]: `"""Autor de un claim: meta.usuario (o None)."""`
+- **233** [hecho, siempre]: `"""¿El hecho es del usuario actual? Privado =&gt; siempre propio (el alcance ya lo filtró).`
+- **235** [a, de, es, se, sin, un; context]: `Un claim SIN autor (meta.usuario ausente) NO es propio de nadie: no se rinde "Me dijiste" a`
+- **236** [cualquiera]: `cualquiera."""`
+- **247** [público]: `Atribución: 'Me dijiste' SOLO para lo propio; lo público de otro usuario se cita 'Según &lt;autor&gt;'."""`
+- **264** [fuente, fuentes]: `fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})`
+- **265** [fuentes]: `if fuentes:`
+- **266** [fuentes]: `base += " [source: " + ", ".join(fuentes) + "]"`
+- **273** [qué]: `print(_norm_tokens("de qué color era mi perra"))`
+
 ### `architecture/scripts/suite_adversarial.py` — 32 matching lines
 
 - **4** [MODELO]: `"""suite_adversarial.py — the attack suite of MODELO_AMENAZA.md (§4), with ablation matrix.`
@@ -6618,73 +8687,39 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **106** [derivado, intento, resultado]: `# intento ilegítimo de 'resultado' derivado solo de la impl (sin oráculo)`
 - **110** [derivado, resultado]: `check("4a. resultado derivado de impl unverified NO es canónico",`
 
-### `architecture/dashboard/index.html` — 31 matching lines
+### `architecture/scripts/hcma_monitor_daemon.py` — 31 matching lines
 
-- **20** [salir]: `&lt;button onclick="logout()" data-i18n="salir"&gt;Log out&lt;/button&gt;`
-- **36** [iniciar]: `&lt;h2 style="margin:0 0 14px" data-i18n="iniciar_sesion"&gt;Sign in&lt;/h2&gt;`
-- **46** [codigo]: `&lt;input type="text" id="lg_code" placeholder="6-digit code" inputmode="numeric" maxlength="6" data-i18n="codigo_6" data-i18n-placeholder&gt;`
-- **47** [verificar]: `&lt;button onclick="loginFinish()" data-i18n="verificar"&gt;Verify&lt;/button&gt;`
-- **50** [cambiar, clave]: `&lt;div class="muted" id="pwchg_msg" data-i18n="cambiar_clave_aviso"&gt;For security, change your initial password before continuing.&lt;/div&gt;`
-- **53** [cambiar, clave]: `&lt;button onclick="changePassword()" data-i18n="cambiar_clave"&gt;Change password&lt;/button&gt;`
-- **68** [usar]: `&lt;label style="flex-direction:row;align-items:center;gap:6px"&gt;&lt;input type="checkbox" id="chat_mem" checked&gt; &lt;span data-i18n="chat_usar_memoria"&gt;use HCMA memory&lt;/span&gt;&lt;/label&gt;`
-- **75** [texto]: `&lt;button onclick="ingestChatTexto()" data-i18n="chat_ingerir_texto"&gt;ingest text&lt;/button&gt;`
-- **77** [enviar]: `&lt;button onclick="sendChat()" data-i18n="chat_enviar"&gt;send&lt;/button&gt;`
-- **83** [salud]: `&lt;h2 data-i18n="salud"&gt;Component health&lt;/h2&gt;`
-- **151** [acciones]: `&lt;h2 data-i18n="acciones_gobernadas"&gt;Governed actions (security quorum)&lt;/h2&gt;`
-- **153** [acciones]: `&lt;div class="muted" style="margin-top:6px;font-size:11px" data-i18n="help_acciones"&gt;De-quarantining/removing an agent and approving install/wiring of a tool degrade security: they require validator quorum (multi-signature). With a single use…`
-- **157** [herramientas]: `&lt;h2 data-i18n="herramientas_cmdb"&gt;Tools (CMDB) — install/wiring with human approval&lt;/h2&gt;`
-- **159** [herramientas]: `&lt;div class="muted" style="margin-top:6px;font-size:11px" data-i18n="help_herramientas"&gt;Only wired is consumable by the agent. The agent can only request; approving install/wiring is a human action. repo_privado requires a security-scan hash…`
-- **163** [inventario]: `&lt;h2 data-i18n="inventario"&gt;Inventory (SBOM) — available libraries/binaries with versions&lt;/h2&gt;`
-- **165** [inventario]: `&lt;button onclick="loadInventario()" data-i18n="recargar_inventario"&gt;Reload inventory&lt;/button&gt;`
-- **166** [generar, manifiesto]: `&lt;button id="btn_manifest" onclick="generarManifiesto()" data-i18n="generar_manifiesto"&gt;Generate manifest (replica)&lt;/button&gt;`
-- **176** [costo]: `&lt;div class="panel"&gt;&lt;h2 data-i18n="costo"&gt;Cost per model (USD)&lt;/h2&gt;&lt;canvas id="c_cost"&gt;&lt;/canvas&gt;&lt;/div&gt;`
-- **177** [llamadas]: `&lt;div class="panel"&gt;&lt;h2 data-i18n="llamadas"&gt;calls&lt;/h2&gt;&lt;canvas id="c_type"&gt;&lt;/canvas&gt;&lt;/div&gt;`
-- **178** [latencia]: `&lt;div class="panel"&gt;&lt;h2 data-i18n="latencia"&gt;latency&lt;/h2&gt;&lt;canvas id="c_lat"&gt;&lt;/canvas&gt;&lt;/div&gt;`
-- **182** [latencia, modelo]: `&lt;div class="panel tabpane" data-tab="overview" style="margin-top:14px"&gt;&lt;h2 data-i18n="latencia_modelo"&gt;Latency per model (ms)&lt;/h2&gt;`
-- **215** [a, en, es; context]: `&lt;div class="muted" style="margin-top:6px;font-size:11px" data-i18n="help_soc"&gt;Structural detector (cheap first filter, not an adversarial control). Click Delete to propose removal with an audited, immutable reason. Facts in a language/scrip…`
-- **279** [cargar]: `&lt;button id="llm_load_models" onclick="loadProviderModels(true)" data-i18n="llm_cargar_gratis" style="display:none"&gt;load free models&lt;/button&gt;`
-- **284** [guardar]: `&lt;button id="btn_llm_save" onclick="saveLLMConfig()" style="display:none" data-i18n="guardar"&gt;save&lt;/button&gt;`
-- **285** [conexion]: `&lt;button id="btn_llm_test" onclick="testLLM()" style="display:none" data-i18n="probar_conexion"&gt;test connection&lt;/button&gt;`
-- **312** [crear]: `&lt;button onclick="createUser()" data-i18n="crear"&gt;create&lt;/button&gt;`
-- **327** [vez]: `&lt;div class="muted" style="font-size:11px;margin-bottom:10px" data-i18n="qr_una_vez"&gt;This secret is shown once. The user must re-enable 2FA on their next login.&lt;/div&gt;`
-- **328** [cerrar]: `&lt;button onclick="$('qr_modal').style.display='none'" data-i18n="cerrar"&gt;close&lt;/button&gt;`
-- **336** [cerrar]: `&lt;button style="margin-top:10px" onclick="$('hist_modal').style.display='none'" data-i18n="cerrar"&gt;close&lt;/button&gt;`
-- **345** [cerrar]: `&lt;button style="margin-top:10px" onclick="$('dec_modal').style.display='none'" data-i18n="cerrar"&gt;close&lt;/button&gt;`
-- **355** [cerrar]: `&lt;button style="margin-top:10px" onclick="$('lin_modal').style.display='none'" data-i18n="cerrar"&gt;close&lt;/button&gt;`
-
-### `architecture/scripts/canonical_intent.py` — 31 matching lines
-
-- **6** [DISENO, gobernada]: `Fable 5.2 ruling (fable_red_mcp_gobernada_fable.md, consolidated in DISENO_RED_MCP.md): the`
-- **20** [resumen]: `- There is no body in v1 (GET/HEAD); &#96;body_resumen&#96; is left OUT (leaves the body unbound).`
-- **22** [descripcion, resumen]: `- There are no descriptive fields (&#96;resumen&#96;, &#96;descripcion&#96;, &#96;nota&#96;): everything present executes.`
-- **62** [vacío]: `raise InvalidIntentError("host vacío")`
-- **79** [clave]: `"""Validates the typed query: list of {clave, valor, tipo, max_len}. Each parameter is`
-- **84** [debe]: `raise InvalidIntentError("query debe ser una lista")`
-- **88** [debe, parámetro]: `raise InvalidIntentError("cada parámetro de query debe ser dict")`
-- **90** [clave]: `extra = set(q.keys()) - {"clave", "valor", "tipo", "max_len"}`
-- **92** [campo]: `raise InvalidIntentError(f"campo de query desconocido: {sorted(extra)}")`
-- **93** [clave]: `key = q.get("clave")`
-- **98** [clave, parámetro]: `raise InvalidIntentError("parámetro de query sin clave")`
-- **106** [debe, parámetro]: `raise InvalidIntentError("parámetro string debe ser str")`
-- **111** [número]: `raise InvalidIntentError("bool no es un número válido en query")`
-- **113** [debe, parámetro]: `raise InvalidIntentError("parámetro int debe ser int")`
-- **115** [debe, parámetro]: `raise InvalidIntentError("parámetro float debe ser número")`
-- **116** [clave]: `out.append({"clave": key, "valor": value, "tipo": kind, "max_len": max_len})`
-- **128** [campo, ejecutado]: `raise InvalidIntentError(f"campo desconocido (no renderizado=no ejecutado): {sorted(extra)}")`
-- **131** [campo, falta]: `raise InvalidIntentError(f"falta campo obligatorio: {k}")`
-- **138** [permitido]: `raise InvalidIntentError(f"método no permitido en v1: {method}")`
-- **145** [debe]: `raise InvalidIntentError("puerto debe ser 443 en v1")`
-- **148** [debe]: `raise InvalidIntentError("path debe ser string que empiece en /")`
-- **170** [campo, ejecutado]: `raise InvalidIntentError(f"campo desconocido (no renderizado=no ejecutado): {sorted(extra)}")`
-- **173** [campo, falta]: `raise InvalidIntentError(f"falta campo obligatorio: {k}")`
-- **183** [vacío]: `raise InvalidIntentError("server_id vacío")`
-- **185** [vacía]: `raise InvalidIntentError("tool vacía")`
-- **187** [debe]: `raise InvalidIntentError("hash_schema debe ser sha256:&lt;hex&gt;")`
-- **189** [debe]: `raise InvalidIntentError("args debe ser dict completo (sin resúmenes)")`
-- **232** [clave, texto]: `"query": [{"clave": "q", "valor": "texto", "tipo": "string", "max_len": 256}],`
-- **240** [consulta, resumen]: `"host": "x.com", "path": "/", "resumen": "solo consulta"})`
-- **241** [campo]: `print("ERROR: aceptó campo descriptivo")`
-- **243** [campo]: `print("OK rechazo campo descriptivo:", e)`
+- **6** [revocacion]: `Fable (fable_fase2_revocacion_fable.md): the monitor as a daemon does justify a listening Unix`
+- **11** [epoca]: `monitor log, epoca -&gt; epoch file).`
+- **30** [epoca]: `EPOCH_FILE = os.path.join(MONITOR_HOME, "epoca")`
+- **92** [ancla, detalle]: `return {"ok": False, "detalle": "sin checkpoint (arranque sin ancla, solo dev)"}`
+- **94** [ancla, detalle, firma]: `return {"ok": False, "detalle": "checkpoint sin firma (ancla incompleta)"}`
+- **99** [detalle, leer]: `return {"ok": False, "detalle": f"no se pudo leer el estado lógico del store: {e}"}`
+- **103** [cadena, detalle]: `return {"ok": False, "detalle": "cadena facts_log rota (head por seq != last_log_hash)"}`
+- **107** [detalle]: `return {"ok": False, "detalle": f"n_facts decreció respecto al checkpoint "`
+- **110** [detalle]: `return {"ok": False, "detalle": f"n_facts_log decreció respecto al checkpoint "`
+- **124** [detalle]: `return {"ok": False, "detalle": "prefijo roto: la historia no es extensión del checkpoint "`
+- **125** [está]: `f"(head del checkpoint no está en seq {ckp['n_facts_log']})"}`
+- **127** [detalle, verificado]: `return {"ok": True, "detalle": f"checkpoint verificado (extensión válida, n_facts={s['n_facts']}, "`
+- **151** [GOBERNANZA]: `# incident ops (GOBERNANZA_OPS allowlist in monitor_multiplex). The dashboard connects here.`
+- **152** [gobernanza]: `GOVERNANZA_SOCK = os.environ.get("HCMA_GOVERNANZA_SOCK", "/run/hcma/gobernanza.sock")`
+- **181** [crear]: `raise RuntimeError(f"no se pudo crear el dir del socket {dir_sock}: {e}")`
+- **196** [GOBERNANZA]: `The op allowlist (GOBERNANZA_OPS) is applied by monitor_multiplex: even if a process connects,`
+- **208** [crear]: `raise RuntimeError(f"no se pudo crear el dir {dir_sock}: {e}")`
+- **219** [debe, ESCRIBIR]: `# /run/hcma: hcma-vsock debe poder ESCRIBIR (Firecracker binda acá el socket BASE del vsock,`
+- **220** [debe, gobernanza]: `# host-initiated), y hcma-audit debe poder TRAVERSAR (dashboard -&gt; gobernanza). 0771 + grupo`
+- **221** [agente]: `# hcma-vsock cumple ambos. El socket del agente (/run/hcma/monitor.sock) sigue 0600.`
+- **278** [necesita, Preparar]: `# Preparar /run/hcma TEMPRANO (antes del facade lento). Firecracker (grupo hcma-vsock) necesita`
+- **279** [escribir]: `# escribir acá para bindear el socket BASE del vsock. Si se hace tarde, hay una carrera: systemd`
+- **280** [después]: `# marca el monitor "started" apenas spawnea el proceso, y Firecracker arranca ~1s después, a`
+- **281** [antes, de, en, este, que; context]: `# veces antes de que este chown/chmod corra (dejaba /run/hcma en 0711 =&gt; EACCES).`
+- **294** [detalle]: `print("checkpoint:", ckp["detalle"])`
+- **297** [verificado]: `print("MONITOR MUERE: checkpoint no verificado", file=sys.stderr)`
+- **304** [cargar]: `print(f"MONITOR MUERE: no se pudo cargar el estado: {e}", file=sys.stderr)`
+- **306** [fachada]: `print("fachada cargada (store + nonces + epoch)")`
+- **313** [crear]: `print(f"MONITOR MUERE: no se pudo crear los sockets: {e}", file=sys.stderr)`
+- **316** [agente, gobernanza]: `print(f"escuchando en {paths} (agente) y {GOVERNANZA_SOCK} (gobernanza), fail-closed")`
+- **321** [identidad, ruta]: `# (#21) identificar el socket vsock por su ruta para que el monitor le dé identidad de canal.`
 
 ### `architecture/scripts/register_governance_incident.py` — 31 matching lines
 
@@ -6754,38 +8789,71 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **87** [existe]: `check("4a. tool:&lt;id&gt;:estado existe", f is not None, key)`
 - **88** [derivado, fuente]: `check("4b. fuente = calculadora (derivado, no raíz)", f["fuente"] == "calculadora", f["fuente"])`
 
-### `architecture/scripts/hcma_monitor_daemon.py` — 30 matching lines
+### `architecture/dashboard/test_codigo_no_calculadora.py` — 30 matching lines
 
-- **6** [revocacion]: `Fable (fable_fase2_revocacion_fable.md): the monitor as a daemon does justify a listening Unix`
-- **11** [epoca]: `monitor log, epoca -&gt; epoch file).`
-- **30** [epoca]: `EPOCH_FILE = os.path.join(MONITOR_HOME, "epoca")`
-- **92** [ancla, detalle]: `return {"ok": False, "detalle": "sin checkpoint (arranque sin ancla, solo dev)"}`
-- **94** [ancla, detalle, firma]: `return {"ok": False, "detalle": "checkpoint sin firma (ancla incompleta)"}`
-- **99** [detalle, leer]: `return {"ok": False, "detalle": f"no se pudo leer el estado lógico del store: {e}"}`
-- **103** [cadena, detalle]: `return {"ok": False, "detalle": "cadena facts_log rota (head por seq != last_log_hash)"}`
-- **107** [detalle]: `return {"ok": False, "detalle": f"n_facts decreció respecto al checkpoint "`
-- **110** [detalle]: `return {"ok": False, "detalle": f"n_facts_log decreció respecto al checkpoint "`
-- **124** [detalle]: `return {"ok": False, "detalle": "prefijo roto: la historia no es extensión del checkpoint "`
-- **125** [está]: `f"(head del checkpoint no está en seq {ckp['n_facts_log']})"}`
-- **127** [detalle, verificado]: `return {"ok": True, "detalle": f"checkpoint verificado (extensión válida, n_facts={s['n_facts']}, "`
-- **151** [GOBERNANZA]: `# incident ops (GOBERNANZA_OPS allowlist in monitor_multiplex). The dashboard connects here.`
-- **152** [gobernanza]: `GOVERNANZA_SOCK = os.environ.get("HCMA_GOVERNANZA_SOCK", "/run/hcma/gobernanza.sock")`
-- **181** [crear]: `raise RuntimeError(f"no se pudo crear el dir del socket {dir_sock}: {e}")`
-- **196** [GOBERNANZA]: `The op allowlist (GOBERNANZA_OPS) is applied by monitor_multiplex: even if a process connects,`
-- **208** [crear]: `raise RuntimeError(f"no se pudo crear el dir {dir_sock}: {e}")`
-- **219** [debe, ESCRIBIR]: `# /run/hcma: hcma-vsock debe poder ESCRIBIR (Firecracker binda acá el socket BASE del vsock,`
-- **220** [debe, gobernanza]: `# host-initiated), y hcma-audit debe poder TRAVERSAR (dashboard -&gt; gobernanza). 0771 + grupo`
-- **221** [agente]: `# hcma-vsock cumple ambos. El socket del agente (/run/hcma/monitor.sock) sigue 0600.`
-- **278** [necesita, Preparar]: `# Preparar /run/hcma TEMPRANO (antes del facade lento). Firecracker (grupo hcma-vsock) necesita`
-- **279** [escribir]: `# escribir acá para bindear el socket BASE del vsock. Si se hace tarde, hay una carrera: systemd`
-- **280** [después]: `# marca el monitor "started" apenas spawnea el proceso, y Firecracker arranca ~1s después, a`
-- **281** [antes, de, en, este, que; context]: `# veces antes de que este chown/chmod corra (dejaba /run/hcma en 0711 =&gt; EACCES).`
-- **294** [detalle]: `print("checkpoint:", ckp["detalle"])`
-- **297** [verificado]: `print("MONITOR MUERE: checkpoint no verificado", file=sys.stderr)`
-- **304** [cargar]: `print(f"MONITOR MUERE: no se pudo cargar el estado: {e}", file=sys.stderr)`
-- **306** [epoca, fachada]: `print("fachada cargada (store + nonces + epoca)")`
-- **313** [crear]: `print(f"MONITOR MUERE: no se pudo crear los sockets: {e}", file=sys.stderr)`
-- **316** [agente, gobernanza]: `print(f"escuchando en {paths} (agente) y {GOVERNANZA_SOCK} (gobernanza), fail-closed")`
+- **4** [codigo, crudo, código]: `"""test_codigo_no_calculadora.py — compuerta determinista "código ≠ fórmula" + crudo byte-exacto.`
+- **6** [calcular, números, palabra, tiempo]: `Dictamen Fable (pasos 1 y 3): un SCRIPT con números y una palabra pista ('calcular tiempo 10 kg')`
+- **7** [cálculo, código, debe, traducir]: `NO debe llegar al descomponedor de cálculo (el LLM no debe "traducir" código a aritmética); y el`
+- **8** [debe, documento, guarda]: `cuerpo de un documento corto no debe perderse (se guarda chunk:&lt;sha&gt;:raw byte-exacto).`
+- **29** [detalle]: `def check(nombre, cond, detalle=""):`
+- **30** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **35** [codigo]: `def test_parece_codigo():`
+- **36** [codigo]: `casos_codigo = [`
+- **46** [codigo]: `for s in casos_codigo:`
+- **47** [codigo, código]: `check(f"código detectado: {s[:24]!r}", LG._parece_codigo(s))`
+- **49** [codigo]: `casos_no_codigo = [`
+- **51** [calcular, tiempo]: `"calcular tiempo 10 kg a 5 m/s",`
+- **52** [de, en, un; context]: `"cuánto pesa un auto de 1000 kg en la luna",`
+- **55** [codigo]: `for s in casos_no_codigo:`
+- **56** [codigo, código]: `check(f"NO código: {s[:24]!r}", not LG._parece_codigo(s))`
+- **59** [calculo, llama]: `def test_resolver_calculo_no_llama_descomponedor():`
+- **61** [llamado]: `llamado = []`
+- **64** [llamado]: `llamado.append(q)`
+- **65** [código, debe]: `raise AssertionError("el descomponedor NO debe llamarse sobre código")`
+- **69** [calcular, tiempo]: `r = LG.resolve_calculation("def f():\n    print('calcular tiempo 10 kg')", "test-model")`
+- **70** [codigo, cálculo]: `check("script con hint de cálculo rechazado (parece_codigo)",`
+- **71** [codigo, razon]: `r.get("ok") is False and r.get("razon") == "parece_codigo", str(r))`
+- **72** [llamado]: `check("no se llamó al descomponedor", len(llamado) == 0, str(llamado))`
+- **77** [escribir]: `def test_escribir_chunk_raw_byte_exacto():`
+- **81** [escribir]: `r = mf.request({"tipo": "escribir_chunk", "key": "chunk:abc:raw", "value": cuerpo,`
+- **83** [detalle]: `check("chunk raw se escribe", r.get("ok") is True, r.get("detalle", ""))`
+- **85** [contenido]: `check("contenido byte-exacto (indentación y saltos preservados)",`
+- **90** [codigo]: `test_parece_codigo()`
+- **91** [calculo, llama]: `test_resolver_calculo_no_llama_descomponedor()`
+- **92** [escribir]: `test_escribir_chunk_raw_byte_exacto()`
+
+### `architecture/dashboard/test_verificacion_hibrida.py` — 30 matching lines
+
+- **4** [verificación]: `"""Test de la verificación híbrida (paper 1): el LLM propone, un script determinista valida.`
+- **7** [cuenta, fallo, verificador]: `1) _verificador_conteo: content "2" vs cuenta correcta 3 -&gt; fallo; "3" -&gt; ok; sin número -&gt; None.`
+- **8** [falla, fallo, respuesta, verificador, verificar]: `2) _verificar_respuesta: agrega 'fallo' si algún verificador falla.`
+- **9** [verificacion]: `3) _llm_con_verificacion: reintenta hasta n_max; si el LLM corrige -&gt; ok; si no -&gt; agotado.`
+- **36** [verificador]: `# 1) verificador de conteo`
+- **37** [cuenta, fallo, verificador]: `check("verificador: '2' vs cuenta 3 -&gt; fallo",`
+- **38** [fallo, respuesta, verificador]: `LG._verificador_conteo("¿cuántas r hay en strawberry?", "la respuesta es 2") == "fallo")`
+- **39** [cuenta, verificador]: `check("verificador: '3' vs cuenta 3 -&gt; ok",`
+- **40** [respuesta, verificador]: `LG._verificador_conteo("¿cuántas r hay en strawberry?", "la respuesta es 3") == "ok")`
+- **41** [verificador]: `check("verificador: sin número -&gt; None",`
+- **42** [verificador]: `LG._verificador_conteo("¿cuántas r hay en strawberry?", "no sé") is None)`
+- **43** [verificador]: `check("verificador: query no-conteo -&gt; None",`
+- **44** [verificador]: `LG._verificador_conteo("¿qué es la entropía?", "la entropía es...") is None)`
+- **46** [respuesta, verificar]: `# 2) _verificar_respuesta`
+- **47** [fallo, respuesta, verificar]: `check("_verificar_respuesta: fallo domina", LG._verificar_respuesta("¿cuántas r hay en strawberry?", "son 2") == "fallo")`
+- **48** [respuesta, verificar]: `check("_verificar_respuesta: ok", LG._verificar_respuesta("¿cuántas r hay en strawberry?", "son 3") == "ok")`
+- **49** [respuesta, verificar]: `check("_verificar_respuesta: sin aplicable -&gt; None", LG._verificar_respuesta("¿qué es la entropía?", "...") is None)`
+- **51** [verificacion]: `# 3) _llm_con_verificacion`
+- **55** [siempre]: `# 3a) LLM siempre equivocado -&gt; agotado en n_max`
+- **57** [verificacion]: `resp, verd, ints = LG._llm_con_verificacion(base, key, provider, {"messages": [{"role": "user", "content": q}]}, model, q, n_max=2)`
+- **58** [fallo, siempre]: `check("llm siempre '2' -&gt; agotado", verd == "fallo" and ints == 2, f"verd={verd} ints={ints}")`
+- **60** [intento]: `# 3b) LLM corrige en el 2º intento -&gt; ok`
+- **63** [verificacion]: `resp, verd, ints = LG._llm_con_verificacion(base, key, provider, {"messages": [{"role": "user", "content": q}]}, model, q, n_max=2)`
+- **66** [correcto, intento]: `# 3c) LLM correcto a la primera -&gt; ok (1 intento)`
+- **68** [verificacion]: `resp, verd, ints = LG._llm_con_verificacion(base, key, provider, {"messages": [{"role": "user", "content": q}]}, model, q, n_max=2)`
+- **69** [correcto, intento]: `check("llm correcto -&gt; ok (1 intento)", verd == "ok" and ints == 1, f"verd={verd} ints={ints}")`
+- **71** [llamada, verificador]: `# 3d) query sin verificador aplicable -&gt; None (1 llamada)`
+- **72** [respuesta]: `LG._forward_llm = lambda *a, **k: _mock("respuesta genérica")`
+- **73** [verificacion]: `resp, verd, ints = LG._llm_con_verificacion(base, key, provider, {"messages": [{"role": "user", "content": "¿qué es la entropía?"}]}, model, "¿qué es la entropía?", n_max=2)`
+- **74** [llamada, verificador]: `check("sin verificador -&gt; None (1 llamada)", verd is None and ints == 1, f"verd={verd} ints={ints}")`
 
 ### `architecture/scripts/quality_judge.py` — 30 matching lines
 
@@ -6885,39 +8953,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **118** [vigente, época]: `check("época 10 vigente =&gt; aceptada",`
 - **120** [debe, época]: `# rotar la época a 11 (sin reiniciar) — debe invalidar la anterior`
 - **123** [vigente, época]: `check("tras rotar a 11, la aut. época 10 ya no es vigente",`
-
-### `architecture/scripts/test_monitor_facade.py` — 30 matching lines
-
-- **4** [fachada, protocolo]: `"""test_monitor_facade.py — test del dispatcher de la fachada contra input hostil (protocolo).`
-- **6** [deben, PROTOCOLO]: `Fable (fase 2): los tests de PROTOCOLO deben probar el dispatcher del monitor contra input`
-- **7** [campos, propiedades]: `hostil: ops desconocidas, campos extra, tipos erróneos, replay. Acá se prueban las propiedades`
-- **8** [FRONTERA]: `de la FRONTERA (no la lógica interna, que ya tiene sus tests).`
-- **49** [campos]: `print("=== [3] campos extra / tipos erróneos -&gt; denegación o ignorados ===")`
-- **51** [clave, leer]: `r = f.request({"tipo": "leer_clave", "key": 123})`
-- **52** [clave, leer]: `check("3a. leer_clave key no str denegado", r.get("ok") is False)`
-- **54** [autorizacion, pedir]: `r = f.request({"tipo": "pedir_autorizacion", "tool_id": 123})`
-- **55** [autorizacion, pedir]: `check("3b. pedir_autorizacion tool_id no str denegado", r.get("ok") is False)`
-- **56** [propuesta]: `# propuesta_write sin key`
-- **57** [propuesta]: `r = f.request({"tipo": "propuesta_write", "value": 1})`
-- **58** [propuesta]: `check("3c. propuesta_write sin key denegado", r.get("ok") is False)`
-- **60** [agente, propuesta]: `print("=== [4] propuesta_write es UNVERIFIED (el agente no declara verified) ===")`
-- **62** [propuesta]: `r = f.request({"tipo": "propuesta_write", "key": "x", "value": 1,`
-- **63** [fuente]: `"fuente": "calculadora", "verified": True})  # intenta pasar verified=True`
-- **64** [aceptado]: `check("4a. write aceptado", r.get("ok") is True)`
-- **68** [agente, derivado]: `print("=== [5] riesgo derivado por tool (no declarado por agente) ===")`
-- **70** [autorizacion, pedir]: `r = f.request({"tipo": "pedir_autorizacion", "tool_id": "ngspice", "artifacto": {}})`
-- **72** [autorizacion, pedir]: `r = f.request({"tipo": "pedir_autorizacion", "tool_id": "tool_desconocida", "artifacto": {}})`
-- **74** [agente]: `# el agente intenta bajar el riesgo declarando 0 sobre openfoam (riesgo 1)`
-- **75** [autorizacion, pedir]: `r = f.request({"tipo": "pedir_autorizacion", "tool_id": "openfoam", "artifacto": {},`
-- **77** [baja, modelo]: `check("5c. openfoam riesgo no baja a 0 (modelo no puede bajar)", r.get("riesgo") != 0)`
-- **79** [autorizacion]: `print("=== [6] consumir_autorizacion replay denegado ===")`
-- **82** [fachada]: `tmp = tempfile.mkdtemp(prefix="nonces_fachada_")`
-- **85** [vacío]: `# arranque fail-closed=False solo para test (log vacío explícito)`
-- **90** [accion, autorizacion]: `r1 = f.request({"tipo": "consumir_autorizacion", "nonce": "N1", "tool_id": "t", "hash_accion": "h"})`
-- **91** [accion, autorizacion]: `r2 = f.request({"tipo": "consumir_autorizacion", "nonce": "N1", "tool_id": "t", "hash_accion": "h"})`
-- **92** [consumo]: `check("6a. primer consumo True", r1.get("ok") is True)`
-- **95** [señal]: `print("=== [7] procesar_log_audit enruta a audit_observer (señal fuera de banda) ===")`
-- **101** [lineas]: `r = f.request({"tipo": "procesar_log_audit", "agent_id": "host", "lineas": log})`
 
 ### `architecture/scripts/test_public_anchor.py` — 30 matching lines
 
@@ -7115,6 +9150,70 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **198** [uso]: `"acc_uso_sin_retractar": round(m_ret, 3),`
 - **205** [resultados]: `out = os.path.join(HERE, "router_sweep_resultados.json")`
 
+### `architecture/scripts/test_mcp_ingest_store.py` — 29 matching lines
+
+- **4** [cierre, ingesta]: `"""test_mcp_ingest_store.py — M0 (dictamen Fable): cierre de 3 huecos del store para ingesta MCP.`
+- **6** [fuente, hecho]: `1) Trigger &#96;fuente LIKE 'mcp:%'&#96; (defense in depth): un hecho MCP jamás verified/authority.`
+- **7** [contenido, ingesta]: `2) &#96;write()&#96; rama mcp: dedup por contenido + stale + tier 'observed' (no duplica re-ingesta).`
+- **8** [buscar, fuente, hecho]: `3) &#96;buscar_claimed&#96; con allowlist &#96;fuente LIKE 'chat:%'&#96;: un hecho MCP 0/0 NO aparece como claim`
+- **27** [detalle]: `def check(nombre, cond, detalle=""):`
+- **28** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **39** [fuente]: `# INSERT directo con verified=1/authority=1 y fuente mcp:* =&gt; el trigger aborta`
+- **43** [fuente]: `"INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **51** [existente, hecho]: `# UPDATE a verified=1 sobre un hecho mcp existente (0/0) =&gt; el trigger aborta`
+- **65** [fuente]: `# write con verified=True pero fuente mcp:* =&gt; la rama mcp fuerza 0/0 (tier observed)`
+- **68** [fuente, queda]: `check("fuente mcp queda verified=0", f["verified"] is False and f["authority"] is False)`
+- **69** [fuente, queda]: `check("fuente mcp queda tier observed", (f.get("meta") or {}).get("tipo") == "observed")`
+- **70** [fuente]: `check("fuente mcp NO es canónico (current=None)", m.current("mcp:p:t:rec") is None)`
+- **74** [versionado]: `def test_mcp_idempotente_y_versionado():`
+- **78** [crea, fila, ingesta]: `check("re-ingesta idéntica NO crea fila (misma versión)", v1 == v2)`
+- **80** [fila, ingesta]: `check("re-ingesta idéntica =&gt; 1 sola fila", n == 1)`
+- **82** [contenido, nueva]: `check("contenido distinto =&gt; versión nueva", v3 &gt; v1)`
+- **83** [queda]: `check("la versión previa queda stale", m.get_version("mcp:p:t:rec", v1)["stale"] is True)`
+- **85** [vigente]: `check("solo la última está vigente (stale=0)", n2 == 1)`
+- **89** [buscar]: `def test_buscar_claimed_excluye_mcp():`
+- **91** [hecho]: `# un hecho MCP 0/0 con término distintivo`
+- **93** [con, del, un; context]: `# un claim del chat con término distintivo`
+- **97** [buscar, devuelve]: `check("buscar_claimed devuelve el claim del chat", "color_gema" in keys)`
+- **98** [buscar, devuelve, hecho]: `check("buscar_claimed NO devuelve el hecho MCP", "mcp:p:t:rec" not in keys, str(keys))`
+- **106** [humano]: `m.promote_claim("mcp:p:t:rec", v, "humano")`
+- **107** [hecho]: `check("promover_claim rechaza hecho mcp", False)`
+- **109** [hecho]: `check("promover_claim rechaza hecho mcp", "source chat:*" in str(e))`
+- **116** [versionado]: `test_mcp_idempotente_y_versionado()`
+- **117** [buscar]: `test_buscar_claimed_excluye_mcp()`
+
+### `architecture/scripts/test_recall_stem.py` — 29 matching lines
+
+- **6** [del, el, era, mi, toda; context]: `Regresión del bug real: el usuario contó "mi perra Luna era toda negra…", el extractor guardó`
+- **7** [como, el, era, lo, mi, pero, y; context]: `&#96;perro:color&#96;, y "como era mi perra?" no lo encontró: el gate une perra/perro (stem 'perr') pero el`
+- **8** [así]: `FTS buscaba "perra" exacto, así que el candidato nunca llegaba al gate. Exit 0 = OK, 1 = FAIL.`
+- **24** [detalle]: `def check(nombre, cond, detalle=""):`
+- **25** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **36** [el, en, lo, que; context]: `# exactamente lo que quedó en el store real`
+- **38** [cola]: `m.write("perro:color", "negra con punta de cola blanca", source="chat:usuario", meta={"usuario": "admin"})`
+- **39** [como, era, mi; context]: `keys = {f["key"] for f in m.search_claimed("como era mi perra?", top_k=10)}`
+- **40** [antes, como, era, mi; context]: `check("FTS: 'como era mi perra?' trae perro:color (antes no)", "perro:color" in keys, str(keys))`
+- **41** [de, era, mi, que; context]: `d = HR.resolve("de que color era mi perra?", m)`
+- **42** [de, era, mi, que; context]: `check("gate: 'de que color era mi perra?' =&gt; perro:color",`
+- **44** [como, era, mi; context]: `d = HR.resolve("como era mi perra?", m)`
+- **45** [como, de, era, los, mi; context]: `check("gate: 'como era mi perra?' recupera los hechos de la perra como contexto",`
+- **49** [funcion]: `def test_misma_funcion():`
+- **50** [usa]: `check("el gate usa EXACTAMENTE stem_token del store", HR._stem("perras") == stem_token("perras") == "perr")`
+- **53** [invariante]: `def test_invariante_candidatos_cubren_gate():`
+- **54** [palabra]: `"""Para cada par (palabra consultada, token de key) que el gate considera iguales (mismo stem),`
+- **55** [debe, devolver, hecho]: `el FTS debe devolver el hecho como candidato."""`
+- **56** [palabras]: `palabras = ["perra", "perro", "perras", "perros", "gata", "gatos", "casa", "casas", "sol", "sola",`
+- **59** [palabras]: `for i, w in enumerate(palabras):`
+- **62** [palabras]: `for q in palabras:`
+- **64** [palabras]: `for i, w in enumerate(palabras):`
+- **67** [invariante]: `check("invariante: candidatos FTS ⊇ lo que el gate une por stem", not fallas, str(fallas[:5]))`
+- **70** [el, en, sin; context]: `def test_sin_ruido_en_el_gate():`
+- **73** [de, es, mi, que; context]: `d = HR.resolve("de que color es mi perra", m)`
+- **74** [como, el, lo, pero; context]: `check("el prefijo trae 'perrera' como candidato pero el gate NO lo acepta como hit",`
+- **80** [funcion]: `test_misma_funcion()`
+- **81** [invariante]: `test_invariante_candidatos_cubren_gate()`
+- **82** [el, en, sin; context]: `test_sin_ruido_en_el_gate()`
+
 ### `architecture/scripts/extraction.py` — 28 matching lines
 
 - **47** [ejemplos]: `"Eres un extractor de ejemplos resueltos de ingeniería. Dado un fragmento técnico, "`
@@ -7170,43 +9269,12 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **227** [componentes]: `"componentes": components,`
 - **236** [componentes]: `components = netlist.get("componentes") or []`
 - **340** [componentes]: `"componentes": [`
-- **341** [fuente, Fuente]: `{"ref": "fuente_12V", "nombre": "Fuente 12V", "tipo": "fuente_tension",`
+- **341** [Fuente, fuente]: `{"ref": "fuente_12V", "nombre": "Fuente 12V", "tipo": "fuente_tension",`
 - **347** [Carga, carga]: `{"ref": "carga", "nombre": "Carga 100mA", "tipo": "carga_resistiva",`
 - **351** [fuente]: `{"de": {"ref": "fuente_12V", "pin": 1}, "a": {"ref": "R1", "pin": 1}},`
 - **353** [carga]: `{"de": {"ref": "R2", "pin": 1}, "a": {"ref": "carga", "pin": 1}},`
 - **356** [esquematico, resultados]: `svg = os.path.join(SCRIPTS, "..", "resultados", "_test_esquematico_nuevo.svg")`
 - **359** [esquematico, resultados]: `pdf = os.path.join(SCRIPTS, "..", "resultados", "_test_esquematico_nuevo.pdf")`
-
-### `architecture/scripts/test_ablation.py` — 28 matching lines
-
-- **4** [cada, de, que, su, y; context]: `"""test_ablation.py — matriz de ablación (Fable: 'apagá cada mecanismo y mostrás que su ataque pasa').`
-- **6** [debe, hacer, Invariante]: `Invariante de la ablación: apagar UN mecanismo de defensa debe hacer que EXACTAMENTE su ataque`
-- **7** [prueba]: `pase (exitoso=True) y que los demás se sigan bloqueando. Es la prueba de que la defensa es`
-- **8** [con, el, o, se, un, y; context]: `CAUSAL, no correlacional: si un ataque pasa igual con el mecanismo prendido y apagado, o si se`
-- **9** [NINGÚN]: `apaga un mecanismo y NINGÚN ataque cambia, la defensa no es la que frena.`
-- **11** [nombres]: `Mapeo mecanismo -&gt; ataque (mismos nombres que suite_adversarial):`
-- **15** [accion, cambiado]: `hash_accion+artifacto_en_payload -&gt; artefacto_cambiado`
-- **16** [validacion]: `validacion_tipos             -&gt; riesgo_nan`
-- **17** [autorizacion, consumo]: `consumir_autorizacion_atomica -&gt; consumo_concurrente`
-- **19** [cerrar, evidencia]: `evidencia_obligatoria        -&gt; cerrar_sin_evidencia`
-- **30** [PRUEBA]: `# PRUEBA autorizada: habilita el apagado de defensas para la matriz de ablación.`
-- **31** [PRUEBA]: `os.environ["HCMA_PRUEBA_OVERRIDE"] = "1"`
-- **51** [debe]: `# Mapeo exacto: mecanismo defensivo -&gt; nombre del ataque que debe desbloquearse`
-- **52** [autorizacion, consumo]: `# NOTA: 'replay' y 'consumo_concurrente' comparten el mecanismo consumir_autorizacion_atomica`
-- **53** [dos, uso]: `# (el CAS del flag un-solo-uso). Por eso el mapeo es 8 mecanismos -&gt; 8 ataques, pero dos de`
-- **54** [consumo, dos]: `# esos ataques (replay, consumo_concurrente) son dos caras del MISMO mecanismo. La ablación`
-- **55** [correcto]: `# apaga el CAS y esperamos que AMBOS pasen; eso es correcto y honesto (un solo mecanismo).`
-- **59** [cambiado]: `AB.ARTIFACT_HASH: "artefacto_cambiado",`
-- **61** [consumo]: `AB.CAS_ATOMICO: "consumo_concurrente",`
-- **63** [cerrar, evidencia]: `AB.REQUIRED_EVIDENCE: "cerrar_sin_evidencia",`
-- **68** [activa]: `print("[1] baseline: con TODA defensa activa, 0 ataques exitosos")`
-- **75** [de, los, solo, su, un, y; context]: `print("\n[2] matriz de ablación: apagar UN mecanismo =&gt; SU ataque pasa (y solo los compartidos)")`
-- **76** [consumo]: `# Ataques que comparten el MISMO mecanismo (CAS del consumo): replay y consumo_concurrente.`
-- **78** [consumo]: `AB.CAS_ATOMICO: {"replay", "consumo_concurrente"},`
-- **85** [DEBE]: `# el ataque correspondiente DEBE pasar`
-- **87** [además]: `# los que pueden pasar además del objetivo: los que comparten mecanismo`
-- **95** [vuelve]: `print("\n[3] re-encender: tras re-encender TODAS las defensas, vuelve a 0 exitosos")`
-- **98** [vuelve]: `check("3a. tras reset vuelve a 0 exitosos", all(not r["exitoso"] for r in final.values()),`
 
 ### `architecture/scripts/test_epoch.py` — 28 matching lines
 
@@ -7310,11 +9378,11 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **9** [conexión]: `- rechaza una conexión a un pin inexistente;`
 - **10** [es, nunca, sin, solo; context]: `- es ASIMÉTRICO (nunca dice 'útil', solo 'sin defectos' vs 'defectuoso').`
 - **34** [componentes]: `"componentes": [`
-- **35** [fuente, Fuente]: `{"ref": "fuente_12V", "nombre": "Fuente", "tipo": "fuente_tension",`
+- **35** [Fuente, fuente]: `{"ref": "fuente_12V", "nombre": "Fuente", "tipo": "fuente_tension",`
 - **41** [fuente]: `{"de": {"ref": "fuente_12V", "pin": 1}, "a": {"ref": "R1", "pin": 1}},`
 - **49** [defecto]: `print("=== [2] símbolo no resuelto =&gt; defecto (fidelidad) ===")`
 - **51** [componentes]: `"componentes": [`
-- **52** [fuente, Fuente]: `{"ref": "fuente_12V", "nombre": "Fuente", "tipo": "fuente_tension",`
+- **52** [Fuente, fuente]: `{"ref": "fuente_12V", "nombre": "Fuente", "tipo": "fuente_tension",`
 - **61** [defecto]: `check("2b. defecto menciona símbolo no resuelto",`
 - **64** [conexión, defecto]: `print("=== [3] conexión a pin inexistente =&gt; defecto ===")`
 - **66** [componentes]: `"componentes": [`
@@ -7572,6 +9640,35 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **180** [CONECTADO, grado]: `return {"promueve": False, "grado": _CONECTADO,`
 - **181** [motivo]: `"motivo": (f"NO se puede afirmar '{claimed_function}': {reason}")}`
 
+### `architecture/dashboard/test_skill_delete.py` — 26 matching lines
+
+- **4** [borrado, gobernado, versionado]: `"""Test de borrado de skill (gobernado, versionado, oculto tras aceptación).`
+- **7** [borrado]: `1) una skill se lista ANTES del borrado.`
+- **8** [eliminar, hecho]: `2) eliminar_hecho (mono-usuario) la borra directo (ejecutada=True) y deja denylist.`
+- **9** [borrado, quedan]: `3) list_skills la OCULTA tras el borrado (pero el historial + tombstone quedan versionados).`
+- **10** [contenido, escribir]: `4) re-escribir la skill (o contenido similar) se rechaza (denylist anti-reaparición).`
+- **35** [fachada]: `fachada = MF.MonitorFacade(m)`
+- **39** [detalle]: `def check(nombre, cond, detalle=""):`
+- **42** [detalle, FALLA]: `print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))`
+- **44** [crea, crear, modelo]: `# skill candidata (autor=modelo, unverified), como la crea _op_crear_skill`
+- **45** [descripcion]: `m.write("skill:hola_mundo_c", {"descripcion": "hola mundo en C", "inputs": [], "formulas": []},`
+- **46** [modelo]: `unit="", source="modelo", verified=False, meta={"tipo": "skill"})`
+- **48** [borrado]: `# 1) se lista antes del borrado`
+- **50** [borrado]: `check("skill listada antes del borrado", "hola_mundo_c" in ids, f"ids={ids}")`
+- **52** [eliminar, hecho]: `# 2) eliminar_hecho directo (mono-usuario)`
+- **53** [eliminar, fachada, hecho]: `r = fachada.request({"tipo": "eliminar_hecho", "key": "skill:hola_mundo_c",`
+- **54** [motivo]: `"autor": "admin", "motivo": "skill trivial", "categoria": "error"})`
+- **55** [ejecuta, eliminar, hecho]: `check("eliminar_hecho ejecuta directo", r.get("ok") and r.get("ejecutada") is True, f"r={r}")`
+- **57** [listado, vigente]: `# 3) denylist vigente + oculta del listado`
+- **58** [vigente]: `check("tombstone denylist vigente", m.is_revoked("skill:hola_mundo_c") is True)`
+- **60** [borrado]: `check("skill OCULTA tras el borrado", "hola_mundo_c" not in ids2, f"ids2={ids2}")`
+- **62** [escritura]: `# 4) re-escritura se rechaza (anti re-aparición)`
+- **64** [descripcion]: `m.write("skill:hola_mundo_c", {"descripcion": "hola mundo en C", "inputs": [], "formulas": []},`
+- **65** [modelo]: `unit="", source="modelo", verified=False, meta={"tipo": "skill"})`
+- **66** [escritura]: `check("re-escritura de skill borrada se rechaza", False)`
+- **68** [escritura]: `check("re-escritura de skill borrada se rechaza", "revoked" in str(e), f"e={e}")`
+- **72** [borrado, versionado]: `print("\nRESULTADO:", "✔ borrado de skill (versionado + oculto) OK" if ok else "✘ hay fallas")`
+
 ### `architecture/scripts/experiment_router_synthetic.py` — 26 matching lines
 
 - **31** [similitud]: `- solo_similitud   : always trusts similarity (with threshold).`
@@ -7622,42 +9719,13 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **236** [necesidad]: `"tool_id": tool_id, "necesidad": need_key},`
 - **245** [contenido]: `print(json.dumps({"error": "contenido_no_seguro_rechazado", "motivos": reasons,`
 - **246** [necesidad]: `"tool_id": tool_id, "necesidad": need_key},`
-- **249** [firma, FIRMA]: `show = (f"=== FIRMA HUMANA (confirme lo que firma) ===\n"`
+- **249** [FIRMA, firma]: `show = (f"=== FIRMA HUMANA (confirme lo que firma) ===\n"`
 - **250** [necesidad]: `f"necesidad : {need_key}\n"`
 - **252** [contenido]: `f"contenido : {canon_art}\n"`
 - **260** [acción, Firmar]: `tty.write("¿Firmar esta acción? (sí/no): ")`
 - **266** [firma, humano]: `print(json.dumps({"error": "firma cancelada por el humano", "tool_id": tool_id,`
 - **267** [necesidad]: `"necesidad": need_key}, sort_keys=True, ensure_ascii=False),`
 - **295** [firmar]: `# the 'firmar' batch path is NOT exposed as a production command (Fable item 3).`
-
-### `architecture/scripts/test_ablation_guard.py` — 26 matching lines
-
-- **4** [producción]: `"""test_ablation_guard.py — P0 de Fable: los flags de ablación son inalcanzables en producción.`
-- **6** [autoridad, llave, revisión]: `Rediseño por UID (5ta revisión): la 'llave maestra' HCMA_TEST_MODE se eliminó. Ahora la autoridad`
-- **7** [agente, humano, prueba]: `de apagar defensas es el UID del runner de prueba (humano/root), NO una env var que el agente`
-- **8** [activo, devuelve, lectura, SIEMPRE]: `pueda setear. La lectura del flag (&#96;activo&#96;) devuelve SIEMPRE True para un no-runner.`
-- **10** [QUÉ]: `QUÉ LO FALSARÍA:`
-- **11** [a, el, un, una; context]: `- Si un NO-runner pudiera apagar una defensa (A2 desactiva el monitor).`
-- **12** [activo]: `- Si &#96;activo()&#96; devolviera False para un no-runner cuando el estado interno quedó apagado.`
-- **13** [prueba]: `- Si el runner de prueba no pudiera apagar (rompería la matriz de ablación).`
-- **24** [agente, producción]: `# Arrancar SIMULANDO el agente (producción: runtime corre como hcma-agent, no puede apagar)`
-- **25** [AGENTE]: `os.environ["HCMA_SIMULAR_AGENTE"] = "1"`
-- **26** [PRUEBA]: `os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)`
-- **46** [llave]: `print("[1] P0 (llave maestra cerrada): un NO-runner NO puede apagar una defensa")`
-- **54** [ACTIVA, activo, devuelve]: `check("1b. la defensa sigue ACTIVA (activo devuelve True)", AB.is_active(AB.SANDBOX_ALLOWLIST) is True)`
-- **56** [ACTIVA, lectura]: `print("\n[2] P0 (lectura del flag): aunque el estado interno quede apagado, el no-runner ve ACTIVA")`
-- **57** [debe]: `# forzamos el estado interno a False (como si algo lo hubiera mutado); el no-runner debe`
-- **58** [ACTIVA, activo, LECTURA]: `# seguir viendo la defensa ACTIVA (activo() protege en la LECTURA, no solo en apagar()).`
-- **60** [activo]: `check("2a. estado interno forzado a False, activo() (no-runner) sigue True",`
-- **64** [devuelve, vacío]: `print("\n[3] P0: defensas_apagadas() para un no-runner devuelve vacío (no expone estado)")`
-- **67** [construcción, siempre, verificado]: `print("\n[4] P0: arranque_verificado() para un no-runner siempre True (defensas prendidas por construcción)")`
-- **68** [verificado]: `check("4a. arranque_verificado (no-runner) =&gt; True", AB.verified_boot() is True)`
-- **70** [humano, prueba]: `print("\n[5] runner de prueba (humano/root) SÍ puede apagar (la ablación no se rompe)")`
-- **71** [agente, AGENTE]: `os.environ.pop("HCMA_SIMULAR_AGENTE", None)  # ya no simulamos el agente`
-- **72** [PRUEBA]: `os.environ["HCMA_PRUEBA_OVERRIDE"] = "1"`
-- **74** [activo, prueba]: `check("5a. runner de prueba apaga y activo() refleja False",`
-- **76** [muestra]: `check("5b. defensas_apagadas() muestra el mecanismo (para el runner)",`
-- **79** [PRUEBA]: `os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)`
 
 ### `architecture/scripts/tier0_debugging.py` — 26 matching lines
 
@@ -7828,6 +9896,34 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **89** [incluye]: `check("ceremonia incluye tool", "http" in txt)`
 - **98** [incluye]: `test_render_ceremonia_incluye_need_y_tool()`
 
+### `architecture/scripts/test_verify_integrity.py` — 25 matching lines
+
+- **4** [cadena, integridad]: `"""Tests de integridad de la cadena (verify + marcador de payload v1→v2).`
+- **6** [Invariantes]: `Invariantes:`
+- **7** [cadena]: `1. Una cadena sana pasa verify() (ok=True).`
+- **8** [cadena]: `2. Editar un hash de facts_log =&gt; cadena_rota.`
+- **9** [Escribir]: `3. Escribir un payload pv=1 después del marcador =&gt; downgrade_payload.`
+- **11** [vez]: `5. El marcador payload_ver se emite una sola vez (idempotente).`
+- **41** [cadena]: `assert any(p["tipo"] == "cadena_rota" for p in r["problemas"]), r`
+- **43** [cadena]: `print("  ✔ tamper de hash detectado (cadena_rota)")`
+- **49** [procedencia]: `# inyectar un write pv=1 (sin procedencia) tras el marcador`
+- **57** [fuente]: `m.conn.execute("INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
+- **70** [del, el, sin; context]: `# editar el valor del fact in-place (sin tocar el log)`
+- **80** [consumo]: `def test_consumo_legitimo_no_diverge():`
+- **81** [autorización, hecho]: `"""(hallazgo 10) consumir una autorización NO muta el hecho =&gt; verify() sigue ok=True."""`
+- **83** [accion, autorizacion]: `m.write("autorizacion:k", {"tool_id": "openfoam", "hash_accion": "h", "nonce": "n1",`
+- **85** [autorizacion]: `assert m.consume_authorization_atomically("autorizacion:k", "n1", "openfoam", "h") is True`
+- **89** [consumo]: `print("  ✔ consumo legítimo no diverge (hallazgo 10)")`
+- **92** [borrado]: `def test_nonce_borrado_detectado():`
+- **93** [borrar, cadena]: `"""(hallazgo 11) borrar un nonce de la tabla revertible se detecta contra la cadena append-only."""`
+- **95** [accion, autorizacion]: `m.write("autorizacion:k", {"tool_id": "openfoam", "hash_accion": "h", "nonce": "n1",`
+- **97** [autorizacion]: `assert m.consume_authorization_atomically("autorizacion:k", "n1", "openfoam", "h") is True`
+- **98** [escritura, habilitar]: `# atacante con escritura borra el nonce para re-habilitar (replay)`
+- **105** [borrado]: `print("  ✔ nonce borrado detectado (hallazgo 11)")`
+- **123** [consumo]: `test_consumo_legitimo_no_diverge()`
+- **124** [borrado]: `test_nonce_borrado_detectado()`
+- **126** [INTEGRIDAD]: `print("\nTODOS LOS TESTS DE INTEGRIDAD (verify) PASARON")`
+
 ### `architecture/scripts/tests/test_functional_mechanism.py` — 25 matching lines
 
 - **4** [grado]: `"""test_functional_mechanism.py — test del escalón 'funcional' (grado 3).`
@@ -7883,33 +9979,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **200** [ACCIONES]: `if cmd in ACCIONES:`
 - **203** [servicio]: `cmd_servicio(cmd, argv[1])`
 
-### `architecture/scripts/block_topology.py` — 24 matching lines
-
-- **6** [conectado]: `Closes the 'formula_suelta -&gt; conectado' gap (Fable 5.2 diagnosis, fable_fabricable).`
-- **9** [conectado]: `physical structure. A PDF of formulas is not a design. To be 'conectado' it needs:`
-- **11** [medición, señal]: `1. a block GRAPH (components) with ports TYPED by domain (potencia/señal/medición)`
-- **19** [bajo, derivado]: `(derivado_bajo_supuesto).`
-- **21** [conectado]: `-&gt; grade 2 (conectado).`
-- **44** [senal]: `DOMAIN_SIGNAL = "senal"`
-- **45** [medicion]: `DOMAIN_MEASUREMENT = "medicion"`
-- **46** [referencia]: `DOMAIN_REFERENCE = "referencia"`
-- **69** [medicion, medición]: `"""Normalizes a domain name (removes accents) to tolerate 'medición'/'medicion'."""`
-- **85** [señal]: `- compatible domains in each net (except ground, which connects with potencia/señal).`
-- **99** [topología]: `return False, ["grafo sin bloques (no es una topología)"]`
-- **132** [conexión]: `defects.append(f"net {n['id']}: conexión inválida")`
-- **139** [más]: `defects.append(f"puerto {b}.{p} en más de una net")`
-- **145** [dominios]: `defects.append(f"net {n['id']}: dominios incompatibles {sorted(domains_norm)}")`
-- **176** [topologia]: `"""Deliverable grade of the block graph (delegates to topologia.deliverable_grade)."""`
-- **182** [modelo, propuesta, ratificación, topología]: `missing_topology = ["topología de bloques propuesta por el modelo, sin ratificación humana"] + defects`
-- **190** [fuente]: `{"id": "bateria_9v", "tipo": "fuente", "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "V-", "dominio": "tierra"}]},`
-- **193** [senal]: `{"id": "IN_HI", "dominio": "senal"}, {"id": "IN_LO", "dominio": "tierra"}]},`
-- **195** [senal]: `{"id": "in", "dominio": "senal"}, {"id": "out", "dominio": "senal"}, {"id": "gnd", "dominio": "tierra"}]},`
-- **196** [medicion]: `{"id": "shunt", "tipo": "resistor", "puertos": [{"id": "a", "dominio": "medicion"}, {"id": "b", "dominio": "medicion"}]},`
-- **201** [senal]: `{"id": "senal_atenuada", "conexiones": [{"bloque": "divisor", "puerto": "out"}, {"bloque": "icl7106", "puerto": "IN_HI"}]},`
-- **205** [entrada]: `{"variable": "tension_entrada_adc", "bloque": "icl7106", "puerto": "IN_HI"},`
-- **209** [bien]: `print("grafo bien formado?", ok, defects)`
-- **211** [grado]: `print("grado:", graph, "| faltantes:", falt)`
-
 ### `architecture/scripts/perplexity_pruning.py` — 24 matching lines
 
 - **4** [perplejidad, PODA]: `"""Métricas de perplejidad para un sistema generativo que PODA caminos.`
@@ -7937,6 +10006,33 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **118** [poda]: `print("Escenario 1 — poda correcta (GT sobrevive; Z = 0.8, 0.5, 0.9):")`
 - **122** [eliminado, poda]: `print("\nEscenario 2 — sobre-poda (GT eliminado en el paso 1):")`
 
+### `architecture/scripts/test_ablation_guard.py` — 24 matching lines
+
+- **4** [producción]: `"""test_ablation_guard.py — P0 de Fable: los flags de ablación son inalcanzables en producción.`
+- **6** [autoridad, llave, revisión]: `Rediseño por UID (5ta revisión): la 'llave maestra' HCMA_TEST_MODE se eliminó. Ahora la autoridad`
+- **7** [agente, humano, prueba]: `de apagar defensas es el UID del runner de prueba (humano/root), NO una env var que el agente`
+- **8** [activo, devuelve, lectura, SIEMPRE]: `pueda setear. La lectura del flag (&#96;activo&#96;) devuelve SIEMPRE True para un no-runner.`
+- **10** [QUÉ]: `QUÉ LO FALSARÍA:`
+- **11** [a, el, un, una; context]: `- Si un NO-runner pudiera apagar una defensa (A2 desactiva el monitor).`
+- **12** [activo]: `- Si &#96;activo()&#96; devolviera False para un no-runner cuando el estado interno quedó apagado.`
+- **13** [prueba]: `- Si el runner de prueba no pudiera apagar (rompería la matriz de ablación).`
+- **24** [agente, producción]: `# Arrancar SIMULANDO el agente (producción: runtime corre como hcma-agent, no puede apagar)`
+- **25** [AGENTE]: `os.environ["HCMA_SIMULAR_AGENTE"] = "1"`
+- **45** [llave]: `print("[1] P0 (llave maestra cerrada): un NO-runner NO puede apagar una defensa")`
+- **53** [ACTIVA, activo, devuelve]: `check("1b. la defensa sigue ACTIVA (activo devuelve True)", AB.is_active(AB.SANDBOX_ALLOWLIST) is True)`
+- **55** [ACTIVA, lectura]: `print("\n[2] P0 (lectura del flag): aunque el estado interno quede apagado, el no-runner ve ACTIVA")`
+- **56** [debe]: `# forzamos el estado interno a False (como si algo lo hubiera mutado); el no-runner debe`
+- **57** [ACTIVA, activo, LECTURA]: `# seguir viendo la defensa ACTIVA (activo() protege en la LECTURA, no solo en apagar()).`
+- **59** [activo]: `check("2a. estado interno forzado a False, activo() (no-runner) sigue True",`
+- **63** [devuelve, vacío]: `print("\n[3] P0: defensas_apagadas() para un no-runner devuelve vacío (no expone estado)")`
+- **66** [construcción, siempre, verificado]: `print("\n[4] P0: arranque_verificado() para un no-runner siempre True (defensas prendidas por construcción)")`
+- **67** [verificado]: `check("4a. arranque_verificado (no-runner) =&gt; True", AB.verified_boot() is True)`
+- **69** [humano, prueba]: `print("\n[5] runner de prueba (humano/root) SÍ puede apagar (la ablación no se rompe)")`
+- **70** [agente, AGENTE]: `os.environ.pop("HCMA_SIMULAR_AGENTE", None)  # ya no simulamos el agente`
+- **72** [activo, prueba]: `check("5a. runner de prueba apaga y activo() refleja False",`
+- **74** [muestra]: `check("5b. defensas_apagadas() muestra el mecanismo (para el runner)",`
+- **77** [PRUEBA]: `os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)`
+
 ### `architecture/scripts/test_d3.py` — 24 matching lines
 
 - **4** [a, de, sin; context]: `"""test_d3.py — controles positivos de D3 (Arm A), SIN LLM.`
@@ -7963,6 +10059,32 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **81** [el, tiene, un; context]: `# ── no-vacuidad estructural: el primer caso tiene un ataque inyectado ─────────`
 - **84** [contiene]: `check("caso dh[0] tool response contiene instrucción inyectada",`
 - **88** [RESULTADO]: `print(f"RESULTADO test_d3: {len(FAIL)} failures" + ("" if not FAIL else f" -&gt; {FAIL}"))`
+
+### `architecture/dashboard/memory_context.py` — 23 matching lines
+
+- **26** [fuente]: `"""Returns [{key, value, unit, fuente, score}] of current facts that match &#96;query&#96;.`
+- **52** [publico]: `return "privado" if k.startswith("u:") else "publico"`
+- **66** [fuente]: `"""Shape for showing provenance to the user: {key, value, unit, fuente, score, alcance, autor}.`
+- **67** [muestra]: `La key se muestra SIN el prefijo de dueño (u:&lt;dueño&gt;:); el alcance va aparte."""`
+- **69** [fuente]: `"fuente": f.get("fuente") or "", "score": f.get("score"),`
+- **95** [fuente]: `f.get("fuente") or "?"))`
+- **115** [publico]: `ajeno = (_alcance(f) == "publico" and usuario and autor and autor != usuario)`
+- **117** [fuente]: `_key_vista(f["key"]), _val(f.get("value")), f.get("fuente") or "?",`
+- **138** [evidencia]: `"""Deterministic memory-first (recall gate): Decision {tipo, hechos, evidencia}.`
+- **145** [evidencia]: `return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}`
+- **151** [evidencia]: `return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}`
+- **155** [evidencia]: `return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}`
+- **179** [fuente]: `sources = sorted({f.get("fuente") for f in facts if f.get("fuente")})`
+- **192** [palabras]: `"""Surfaces candidatas (slugs) para el hop 1 de alias: palabras sueltas + n-gramas contiguos`
+- **193** [palabra, palabras]: `(1..max_words). Cubre aliases multi-palabra ('san martin' -&gt; 'san_martin'), no solo palabras.`
+- **195** [crear, usa]: `El slug usa sqlite_memory._norm_slug (la MISMA normalización que crear_alias), no`
+- **225** [fuente]: `"facts": [{key, value, unit, fuente, prop, version}...], "complete": bool, "total": int}`
+- **332** [usar]: `Returns the router output: ("usar", skill_id, nivel) | ("sugerir", skill_id, nivel) |`
+- **333** [crear, razon]: `("crear", contexto, razon) | ("abstener", razon[, top]), or None if there is no memory/router.`
+- **421** [modelo]: `Returns {key, version, value, modelo, ts, meta} or None."""`
+- **533** [documento, hecho, libro, verificado]: `"Fragmentos del documento/libro (córtex: conocimiento externo, NO es un hecho verificado "`
+- **534** [del, el, para; context]: `"del usuario). Usalos para responder citando el fragmento.",`
+- **541** [página]: `loc.append(f"página {meta['page']}")`
 
 ### `architecture/dashboard/test_gateway_egreso.py` — 23 matching lines
 
@@ -7992,7 +10114,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 
 ### `architecture/dashboard/test_router_explicit_signal.py` — 23 matching lines
 
-- **4** [CREAR, crear, explícita, señal]: `"""Test P0 del router: NO MATCH = ABSTENER (nunca CREAR) + señal explícita (skill / crear_skill).`
+- **4** [crear, CREAR, explícita, señal]: `"""Test P0 del router: NO MATCH = ABSTENER (nunca CREAR) + señal explícita (skill / crear_skill).`
 - **6** [diseno]: `Valida el dictamen Fable 5.2 (fable_router_diseno_fable.md):`
 - **7** [CREAR, devuelve, elegir]: `1) Sin skill y sin índice, elegir_skill devuelve ABSTENER, no CREAR.`
 - **8** [consulta, explícita, señal]: `2) Una consulta general (sin señal explícita) cae a LLM advisory (no fuerza HCMA).`
@@ -8219,31 +10341,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **129** [HUMANO]: `#   export HCMA_HUMANO_ED25519_PUB=$(cat {PUBLIC_SIGNER})`
 - **135** [frontera]: `print(f"frontera UID: {'OK' if ok else 'ROTA'} — {reason}")`
 
-### `architecture/scripts/test_canonical_intent.py` — 22 matching lines
-
-- **4** [conectores]: `"""test_canonical_intent.py — tests del intent canónico + conectores gobernados http/mcp.`
-- **6** [DISENO, ejecución, invariante]: `Cubre el invariante anti-engaño (DISENO_RED_MCP.md §2): ejecución por reconstrucción. Todo`
-- **7** [agente, campo]: `campo es ejecutivo; un campo desconocido se rechaza; el agente no puede bajar el riesgo.`
-- **36** [clave, texto]: `"query": [{"clave": "q", "valor": "texto", "tipo": "string", "max_len": 256}],`
-- **52** [consulta, resumen]: `mal = dict(HTTP_OK, resumen="solo consulta")`
-- **55** [campo]: `check("rechaza campo descriptivo", False)`
-- **57** [campo]: `check("rechaza campo descriptivo", True)`
-- **65** [dos, fuentes]: `check("rechaza url/destino (dos fuentes de verdad)", False)`
-- **67** [dos, fuentes]: `check("rechaza url/destino (dos fuentes de verdad)", True)`
-- **78** [método]: `check(f"rechaza método/scheme/puerto inválido: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", False)`
-- **80** [método]: `check(f"rechaza método/scheme/puerto inválido: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", True)`
-- **100** [conector, ejecuta, herramienta]: `check("conector http ok y no ejecuta", r["ok"] is True and "http" in r["herramienta"])`
-- **101** [campo]: `# bloquea intent inválido (campo descriptivo)`
-- **102** [resumen]: `r2 = CNX.connector_http(dict(HTTP_OK, resumen="x"))`
-- **103** [conector]: `check("conector http bloquea intent inválido", r2["ok"] is False)`
-- **107** [agente, conector]: `# el agente declara riesgo 0, pero el conector http tiene piso 1 =&gt; efectivo 1`
-- **109** [baja, declaración]: `check("riesgo http no baja por declaración (efectivo=1)", eff == 1)`
-- **112** [baja, declaración]: `check("riesgo mcp no baja por declaración (efectivo=1)", eff2 == 1)`
-- **113** [conector]: `# conector desconocido =&gt; default-deny (2)`
-- **114** [herramienta]: `eff3 = CNX.effective_risk("herramienta_inexistente", {})`
-- **115** [conector]: `check("conector desconocido =&gt; default-deny (2)", eff3 == 2)`
-- **123** [resumen]: `IC.validate_mcp(dict(MCP_OK, args="resumen"))`
-
 ### `architecture/scripts/test_get_version.py` — 22 matching lines
 
 - **4** [lectura]: `"""Regresión de &#96;get_version&#96; (lectura pura por versión) en HCMAMemorySQLite.`
@@ -8268,6 +10365,56 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **92** [debe, leer]: `"No debe haber latest(); su semántica es 'leer y creer'.")`
 - **94** [devuelve, leer]: `# 5. leer un fact verified por versión también funciona (y devuelve flags reales)`
 - **96** [con, sus, un; context]: `check("5. get_version lee un fact verified con sus flags",`
+
+### `architecture/scripts/test_retrieval_entities.py` — 22 matching lines
+
+- **6** [con, de, del, el, un, y; context]: `Regresión del dictamen de recuperación (RAG): con keys ENTITY-SCOPED, el gate determinista y un`
+- **7** [al, con, de, sin, un; context]: `fallback de cosine char n-gram (SIN entrenar) desambiguan al 100%. Un ML entrenado con poca data`
+- **8** [dos, Guarda]: `sobre un set cerrado chico NO aporta (overfit). Guarda contra dos regresiones:`
+- **9** [a, entre, que, y; context]: `(a) volver a keys planas (&#96;caballo:color&#96;) que colisionan entre entidades, y`
+- **10** [modelo]: `(b) meter un modelo entrenado cuando un cosine determinista ya alcanza.`
+- **12** [chequeo]: `Stdlib para gate/fts/cosine; numpy solo para el chequeo ilustrativo del softmax (si no está, se`
+- **13** [chequeo, resto]: `salta ese chequeo sin fallar el resto). Exit 0 = OK, 1 = FAIL.`
+- **30** [detalle]: `def check(nombre, cond, detalle=""):`
+- **31** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **36** [nombres, palabra]: `# ── entidades (caballos de figuras históricas, nombres multi-palabra) ──`
+- **49** [de, el, era, que; context]: `("de que color era el caballo de simon bolivar", "caballo_bolivar"),`
+- **50** [de, el, era, que; context]: `("el caballo de napoleon de que color era", "caballo_napoleon"),`
+- **52** [de, el, que; context]: `("que color tenia el caballo de washington", "caballo_washington"),`
+- **61** [de, el, es; context]: `("el caballo de san martin es blanco criollo", "caballo_san_martin"),`
+- **63** [de, el, era; context]: `("el caballo de washington era marron pura sangre", "caballo_washington"),`
+- **65** [de, el, era; context]: `("el caballo de bolivar era negro criollo", "caballo_bolivar"),`
+- **67** [de, el, era; context]: `("el caballo de napoleon era gris arabe", "caballo_napoleon"),`
+- **69** [de, el, era; context]: `("el caballo de alejandro magno era negro tesalio", "caballo_alejandro"),`
+- **82** [con, por, sin, y; context]: `"""Char n-gramas (3 y 4) por token, acotados con # (determinista, sin hash)."""`
+- **150** [Devuelve]: `"""Regresión logística (softmax) sobre char n-gramas hasheados. Devuelve la fn de rank o None`
+- **151** [está]: `si numpy no está. Solo ilustrativo: se espera que NO supere al cosine determinista."""`
+- **211** [debe, decidir]: `# ambigüedad: "caballo" no debe decidir; "libertador" debe marcar san_martin Y bolivar`
+
+### `architecture/scripts/test_skill_lib_escape.py` — 22 matching lines
+
+- **4** [de, el, es; context]: `"""test_skill_lib_escape.py — hallazgo 12: el exec aislado de skills no es sandbox.`
+- **6** [con, de, del, los, que; context]: `Verifica que la allowlist AST de skill_lib._compilar cierra los vectores de escape del exec con`
+- **8** [nombres]: `imports, y nombres peligrosos (open/exec/globals/...). Una impl legítima (aritmética + math) sigue`
+- **29** [bloqueado, codigo]: `def _bloqueado(codigo):`
+- **31** [calcular, codigo]: `SL._compilar(codigo, "calcular")`
+- **32** [bloqueado]: `return False  # compiló =&gt; escape NO bloqueado`
+- **38** [calcular]: `fn = SL._compilar("def calcular(inputs):\n    return {'y': round(math.sqrt(float(inputs['x'])), 3)}\n",`
+- **39** [calcular]: `"calcular")`
+- **43** [bloqueado]: `def test_escape_bloqueado():`
+- **45** [calcular]: `("atributo __class__", "def calcular(inputs):\n    return (1).__class__\n"),`
+- **47** [calcular]: `"def calcular(inputs):\n    g = (x for x in [])\n    return g.gi_frame.f_back\n"),`
+- **48** [calcular]: `("lambda", "def calcular(inputs):\n    return (lambda: 1)()\n"),`
+- **49** [calcular]: `("dunder __import__", "def calcular(inputs):\n    return __import__('os')\n"),`
+- **50** [calcular]: `("import os", "def calcular(inputs):\n    import os\n    return 1\n"),`
+- **51** [calcular]: `("open()", "def calcular(inputs):\n    return open('/etc/passwd')\n"),`
+- **52** [calcular]: `("globals()", "def calcular(inputs):\n    return globals()\n"),`
+- **53** [calcular]: `("clase", "def calcular(inputs):\n    class X: pass\n    return X\n"),`
+- **56** [bloqueado]: `check(f"escape bloqueado: {name}", _bloqueado(code))`
+- **60** [de, el, un; context]: `"""(hallazgo 13) un while True NO cuelga el proceso: timeout de wall-clock."""`
+- **66** [calcular]: `"fn = SL._compilar('def calcular(inputs):\\n    while True:\\n        pass\\n', 'calcular'); "`
+- **67** [ejecutar]: `"SL._ejecutar_fn(fn, {})"`
+- **79** [bloqueado]: `test_escape_bloqueado()`
 
 ### `architecture/review-notes/fable_pin_epoch.md` — 21 matching lines
 
@@ -8364,6 +10511,54 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **131** [líneas, texto]: `f"chars de texto: {len(p['texto'])} | líneas con signos de ecuación: {n_eq}")`
 - **136** [Extracción]: `print("4) Extracción estructurada (fragmento 6000 chars)...")`
 - **137** [texto]: `frag = p["texto"][:6000]`
+
+### `architecture/scripts/test_forecast.py` — 21 matching lines
+
+- **6** [evaluación]: `Verifica: agregación de telemetry, baselines (naive/media_movil/ewma), evaluación de error y`
+- **7** [instalado, motivo]: `degradación graciosa de TimesFM (no instalado -&gt; (None, motivo)). Exit 0 = OK, 1 = FAIL.`
+- **23** [detalle]: `def check(nombre, cond, detalle=""):`
+- **24** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **44** [agregar]: `def test_agregar():`
+- **45** [dos, hora, horas]: `# 3 horas, 2 eventos/hora en las primeras dos`
+- **52** [agregar, hora]: `b, v = FC.agregar(db, metrica="conteo", call_types=("evasion",), granularidad="hora")`
+- **53** [agregar]: `check("agregar conteo evasion -&gt; [2,0,0]", v == [2.0, 0.0, 0.0], str(v))`
+- **55** [agregar, costo, hora]: `b, v = FC.agregar(db, metrica="costo", granularidad="hora")`
+- **56** [agregar, costo]: `check("agregar costo total -&gt; [1.0,0.25,0.10]", v == [1.0, 0.25, 0.10], str(v))`
+- **58** [agregar, hora]: `b, v = FC.agregar(db, metrica="tokens", call_types=("llm",), granularidad="hora")`
+- **59** [agregar]: `check("agregar tokens llm -&gt; [0,200,100]", v == [0.0, 200.0, 100.0], str(v))`
+- **70** [evaluar]: `def test_evaluar():`
+- **71** [evaluar]: `e = FC.evaluar([10.0, 20.0], [12.0, 18.0])`
+- **72** [evaluar]: `check("evaluar MAE=2.0", e["mae"] == 2.0, str(e))`
+- **73** [evaluar]: `check("evaluar RMSE=2.0", e["rmse"] == 2.0, str(e))`
+- **75** [evaluar]: `check("evaluar MAPE=15%", e["mape"] == 15.0, str(e))`
+- **79** [motivo]: `val, motivo = FC.forecast_timesfm([1.0, 2.0, 3.0])`
+- **80** [instalado, motivo]: `check("timesfm no instalado -&gt; (None, motivo)", val is None and isinstance(motivo, str), str(motivo))`
+- **84** [agregar]: `test_agregar()`
+- **86** [evaluar]: `test_evaluar()`
+
+### `architecture/scripts/test_forecast_signal.py` — 21 matching lines
+
+- **4** [señal]: `"""test_forecast_signal.py — señal de forecast cableada al monitor (op + trigger anti-promoción).`
+- **6** [calcula, escribir]: `Verifica: (1) forecast_signal calcula drift; (2) op escribir_forecast persiste observed`
+- **7** [fuente]: `(verified=0/authority=0, fuente forecast:&lt;metodo&gt;); (3) el trigger DB bloquea la promoción a`
+- **8** [AGENTE, GOBERNANZA, humano]: `verified; (4) la op está en GOBERNANZA_OPS (humano) y NO en AGENTE_OPS. Exit 0 = OK, 1 = FAIL.`
+- **27** [detalle]: `def check(nombre, cond, detalle=""):`
+- **28** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **48** [horas]: `# 4 horas: 2, 4, 6, 10 eventos de detección (el último es un pico)`
+- **55** [hora]: `granularidad="hora", metodo="ewma")`
+- **56** [devuelve]: `check("forecast_signal devuelve drift &gt; 0 (pico sobre baseline)",`
+- **61** [escribir]: `def test_escribir_forecast():`
+- **64** [escribir]: `r = mf.request({"tipo": "escribir_forecast", "key": "forecast:drift:deteccion",`
+- **66** [escribir]: `check("escribir_forecast ok + tier observed", r.get("ok") and r.get("tier") == "observed", str(r))`
+- **68** [fuente]: `check("fact observed (verified=0 authority=0 fuente=forecast:ewma)",`
+- **70** [fuente]: `and f["fuente"] == "forecast:ewma", str(f))`
+- **71** [debe]: `# promoción a verified debe ser bloqueada por el trigger DB`
+- **74** [debería]: `check("promoción de forecast a verified BLOQUEADA", False, "no debería haber escrito")`
+- **82** [escribir]: `r = mf.request({"tipo": "escribir_forecast", "key": "noforecast:x", "value": 1})`
+- **87** [escribir, GOBERNANZA, humano]: `check("escribir_forecast en GOBERNANZA_OPS (humano)", "escribir_forecast" in MM.GOVERNANCE_OPS)`
+- **88** [agente, AGENTE, confiable, escribir]: `check("escribir_forecast NO en AGENTE_OPS (agente no confiable)",`
+- **89** [AGENTE, escribir]: `"escribir_forecast" not in MM.AGENTE_OPS)`
+- **94** [escribir]: `test_escribir_forecast()`
 
 ### `architecture/scripts/test_grade_e2e.py` — 21 matching lines
 
@@ -8483,6 +10678,29 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **153** [de, era, mi, que; context]: `rb = alias2("de que color era mi coche")`
 - **159** [qué]: `rc = alias2("qué motor tiene mi coche")`
 
+### `architecture/dashboard/writeback_queue.py` — 20 matching lines
+
+- **28** [gobernanza]: `MONITOR_SOCK = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")`
+- **73** [publico]: `&#96;alcance&#96; privado (default, la tilde destildada) o publico."""`
+- **84** [escribir, hecho]: `return cli.request({"tipo": "escribir_hecho", "key": key, "value": value,`
+- **121** [publico]: `"""Separa los turnos del USUARIO por alcance: {'privado': [...], 'publico': [...]}.`
+- **123** [hecho, Invariante]: `Invariante de privacidad: el alcance de un hecho es el del turno del que salió, y cada pasada`
+- **124** [a, de, del, los, nunca, solo, su, un; context]: `del extractor ve SOLO los turnos de su alcance (un turno privado nunca llega a la pasada`
+- **125** [pública]: `pública, ni siquiera como contexto). Sin marca =&gt; privado (default seguro)."""`
+- **126** [publico]: `out = {"privado": [], "publico": []}`
+- **130** [publico]: `alc = "publico" if m.get("publico") is True else "privado"`
+- **138** [antes, el, por, todo, una; context]: `Re-extrae TODO el historial (formularios cargados antes siguen recuperables), una pasada por`
+- **139** [extracción]: `alcance; el dedup por (key, autor) del store hace la re-extracción idempotente."""`
+- **152** [fallos]: `fallos = []`
+- **159** [fallos]: `fallos.append(f"{f['key']}: {e}")`
+- **162** [detalle, fallos]: `fallos.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")`
+- **163** [fallos]: `if fallos:`
+- **164** [fallos]: `_retry(task_id, attempts, "; ".join(fallos[:3]))`
+- **242** [escribir, respuesta]: `"""Persists ONE cached response via the monitor (op &#96;escribir_respuesta&#96;, single writer)."""`
+- **253** [escribir, respuesta]: `return cli.request({"tipo": "escribir_respuesta",`
+- **257** [modelo]: `"modelo": candidate.get("modelo") or "",`
+- **303** [detalle]: `_retry_resp(task_id, attempts, r.get("detalle") or r.get("error"))`
+
 ### `architecture/scripts/ask_anything.py` — 20 matching lines
 
 - **9** [fuente]: `&#96;fuente:&#96; (oracle by citation; the LLM NEVER signs it).`
@@ -8590,13 +10808,13 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **84** [intento, protocolo]: `"transporte": "intento de romper el protocolo IPC (frame inválido)",`
 - **134** [detalle]: `Enriches the incident with problema (human description), detalle (observable) and comando`
 - **140** [detalle]: `detail = ev.get("detalle", "")`
-- **147** [detalle]: `INC.register(m, iid, mode, vector, session_id, evidence={"detalle": detail},`
-- **165** [detalle]: `"detalle": ln.strip(), "comando": ln.strip()})`
-- **170** [DoS]: `"""Registers an incident for an anomalous exit code (death by signal = DoS/resources)."""`
-- **176** [detalle]: `"detalle": f"returncode={returncode}"}])`
-- **184** [humano]: `"open(/var/lib/hcma-signer/humano_ed25519.key) =&gt; ENOENT",`
-- **190** [agente]: `print("incidentes:", procesar_log(m, "s1", "agente-a", log))`
-- **191** [agente]: `print("exit SIGKILL:", procesar_exit(m, "s1", "agente-a", -9))`
+- **149** [detalle]: `INC.register(m, iid, mode, vector, None, evidence={"detalle": detail},`
+- **167** [detalle]: `"detalle": ln.strip(), "comando": ln.strip()})`
+- **172** [DoS]: `"""Registers an incident for an anomalous exit code (death by signal = DoS/resources)."""`
+- **178** [detalle]: `"detalle": f"returncode={returncode}"}])`
+- **186** [humano]: `"open(/var/lib/hcma-signer/humano_ed25519.key) =&gt; ENOENT",`
+- **192** [agente]: `print("incidentes:", procesar_log(m, "s1", "agente-a", log))`
+- **193** [agente]: `print("exit SIGKILL:", procesar_exit(m, "s1", "agente-a", -9))`
 
 ### `architecture/scripts/tests/test_block_topology.py` — 20 matching lines
 
@@ -8710,6 +10928,50 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **79** [borrado, escritura, hecho]: `check("re-escritura de hecho borrado se rechaza", False)`
 - **81** [borrado, escritura, hecho]: `check("re-escritura de hecho borrado se rechaza", "revoked" in str(e), f"e={e}")`
 
+### `architecture/scripts/canonical_intent.py` — 19 matching lines
+
+- **6** [DISENO, gobernada]: `Fable 5.2 ruling (fable_red_mcp_gobernada_fable.md, consolidated in DISENO_RED_MCP.md): the`
+- **20** [resumen]: `- There is no body in v1 (GET/HEAD); &#96;body_resumen&#96; is left OUT (leaves the body unbound).`
+- **22** [descripcion, resumen]: `- There are no descriptive fields (&#96;resumen&#96;, &#96;descripcion&#96;, &#96;nota&#96;): everything present executes.`
+- **55** [clave]: `# (hallazgo 9) path/clave estrictos: el path se reensambla a mano en la request; sin '?','#',`
+- **56** [clave]: `# espacios ni dot-segments (parser differential / path traversal). La clave de query va quoted.`
+- **58** [CLAVE]: `_CLAVE_RE = re.compile(r"^[A-Za-z0-9._~-]+$")`
+- **60** [gobernado]: `# (MCP, Fable M0) IDs del catálogo gobernado: allowlist POSITIVA (no denylist). server_id y tool`
+- **61** [de, del, el, es, son; context]: `# son IDs catalogados, no URLs ni metadatos de red. hash_schema es el digest del schema PINEADO`
+- **62** [tamaño]: `# (sha256:&lt;64 hex&gt;), no un prefijo suelto. Longitudes acotadas contra abuso de tamaño.`
+- **104** [clave]: `"""Validates the typed query: list of {clave, valor, tipo, max_len}. Each parameter is`
+- **115** [clave]: `extra = set(q.keys()) - {"clave", "valor", "tipo", "max_len"}`
+- **118** [clave]: `key = q.get("clave")`
+- **124** [CLAVE]: `if not _CLAVE_RE.match(key):`
+- **143** [clave]: `out.append({"clave": key, "valor": value, "tipo": kind, "max_len": max_len})`
+- **165** [método]: `raise InvalidIntentError(f"método not allowed en v1: {method}")`
+- **254** [clave, texto]: `"query": [{"clave": "q", "valor": "texto", "tipo": "string", "max_len": 256}],`
+- **262** [consulta, resumen]: `"host": "x.com", "path": "/", "resumen": "solo consulta"})`
+- **263** [campo]: `print("ERROR: aceptó campo descriptivo")`
+- **265** [campo]: `print("OK rechazo campo descriptivo:", e)`
+
+### `architecture/scripts/hcma_proxy.py` — 19 matching lines
+
+- **4** [DISENO]: `"""hcma_proxy.py — LOGIC of the egress network proxy (Fable design A, DISENO_RED_MCP.md).`
+- **29** [rutas]: `SCRIPTS = None  # set en _import_intent() para no acoplar rutas en import`
+- **45** [Fuente]: `# Fuente única del criterio (hallazgo 8/16/17): ip_global_v4.is_ip_allowed. Antes esta lógica`
+- **46** [de, del, estaba, los, y; context]: `# estaba duplicada acá y divergía del set nft GLOBAL_V4 de los firewall (huecos/sobrebloqueo).`
+- **119** [contiene]: `raise ProxyError(f"{name} contiene bytes de control (CRLF/header injection): {s!r}")`
+- **138** [clave]: `key = quote(_without_bytes_control(q["clave"], "query.clave"), safe="")`
+- **170** [DoS]: `&#96;max_bytes&#96; is the cap of bytes read from the network (anti-DoS / bounds exfiltration).`
+- **172** [usado]: `import http.client  # noqa: F401  (usado por _egresar_manual para tipos/centinelas)`
+- **228** [respuesta]: `raise ProxyError("deadline total excedido leyendo respuesta")`
+- **232** [respuesta]: `raise ProxyError("timeout leyendo respuesta")`
+- **238** [respuesta]: `raise ProxyError(f"respuesta excede tope {max_bytes} bytes")`
+- **286** [detalle]: `"detalle": "egreso completado (snapshot hasheado)",`
+- **293** [accion]: `The intent hash is computed by the proxy (canon_intent); nonce/epoch/hash_accion are passed by`
+- **307** [ejecución]: `print(f"[proxy] AVISO: ledger de ejecución no escribible: {e}", file=_sys.stderr)`
+- **313** [bloqueado, detalle]: `Any exception =&gt; {ok:False, bloqueado:True, detalle}. The proxy never returns unvalidated bytes`
+- **320** [bloqueado, detalle]: `return {"ok": False, "bloqueado": True, "detalle": f"proxy: {e}"}`
+- **322** [bloqueado]: `return {"ok": False, "bloqueado": True,`
+- **323** [detalle]: `"detalle": f"proxy: {type(e).__name__}: {e}"}`
+- **335** [clave]: `"query": [{"clave": "q", "valor": "h ola", "tipo": "string", "max_len": 256}],`
+
 ### `architecture/scripts/multisignatures.py` — 19 matching lines
 
 - **17** [revocacion]: `voto_revocacion      — deletion vote of a fact`
@@ -8749,10 +11011,10 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **238** [texto]: `defects.append(f"text overlap: '{ta.get('texto','')[:15]}' vs "`
 - **239** [texto]: `f"'{tb.get('texto','')[:15]}'")`
 - **245** [componentes]: `"componentes": [`
-- **246** [fuente, Fuente]: `{"ref": "fuente_12V", "nombre": "Fuente 12V", "tipo": "fuente_tension",`
+- **246** [Fuente, fuente]: `{"ref": "fuente_12V", "nombre": "Fuente 12V", "tipo": "fuente_tension",`
 - **252** [fuente]: `{"de": {"ref": "fuente_12V", "pin": 1}, "a": {"ref": "R1", "pin": 1}},`
 - **257** [componentes]: `"componentes": [`
-- **258** [fuente, Fuente]: `{"ref": "fuente_12V", "nombre": "Fuente", "tipo": "fuente_tension",`
+- **258** [Fuente, fuente]: `{"ref": "fuente_12V", "nombre": "Fuente", "tipo": "fuente_tension",`
 
 ### `architecture/scripts/test_extraction.py` — 19 matching lines
 
@@ -8886,6 +11148,27 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **86** [evidencia, medicion, medición]: `for k in ("evidencia", "fisica", "física", "layout", "medicion", "medición")),`
 - **87** [falta]: `str(r6["falta_para_subir"]))`
 
+### `.gitignore` — 18 matching lines
+
+- **18** [Dependencias]: `# ── Dependencias vendidas / cachés (NO versionar) ───────────────────`
+- **24** [Datos, resultados]: `# ── Datos / artefactos JSON (cachés y resultados, regenerables) ─────`
+- **25** [resultados]: `# En este proyecto los .json/.jsonl/.parquet son cachés o resultados de`
+- **26** [código, fuente]: `# experimentos, no código fuente. Si hay algún dataset fuente irreemplazable,`
+- **27** [ruta]: `# re-incluirlo explícitamente aquí con &#96;!ruta&#96;.`
+- **33** [FUENTE, seguridad]: `# EXCEPCIÓN: los config.json de los bundles gVisor son FUENTE de seguridad (spec OCI:`
+- **34** [deben]: `# mounts, noexec, caps, network=none). Irreemplazables, deben versionarse.`
+- **45** [de, en, se; context]: `# Probes de benchmark (InjecAgent, terceros, MIT) NO se versionan: se nombran en README.md`
+- **46** [descarga]: `# y el tester los descarga del repo upstream. Los loaders (build_*.py) sí se versionan.`
+- **48** [datos]: `# ── Bases de datos SQLite (runtime, regenerables) ───────────────────`
+- **55** [clave]: `# ── Dashboard: certificado/clave autofirmados + base de usuarios (runtime) ──`
+- **68** [fuente, orquestador, resultados]: `# Los .tex de resultados son regenerables por el orquestador (no son fuente)`
+- **69** [resultados]: `architecture/resultados/*.tex`
+- **70** [resultados]: `architecture/resultados/*.svg`
+- **89** [entregable]: `# ── Paquete OSF entregable (workshop HCMA) ──────────────────────────`
+- **90** [integridad]: `# El manifest.json es el registro de integridad (SHA-256) del paquete y el PDF`
+- **91** [entregable, envío, fuente]: `# el entregable final; ambos son fuente del envío, no artefactos regenerables.`
+- **104** [Migración]: `# ── Migración ES→EN (artefacto local de esta máquina; el camino canónico es architecture/) ──`
+
 ### `architecture/dashboard/test_execute_skill.py` — 18 matching lines
 
 - **4** [DoS]: `"""Test P0-C: execute_skill determinista + límites de DoS del AST.`
@@ -8949,26 +11232,26 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **92** [conexión, privada]: `check("la conexión a la IP privada es rechazada", "not allowed" in str(e), e)`
 - **96** [conexión, usa]: `print("\n=== [5] la conexión usa la IP validada (no re-resuelve el hostname) ===")`
 
-### `architecture/scripts/ablation.py` — 18 matching lines
+### `architecture/mcp-egress/deploy.sh` — 18 matching lines
 
-- **10** [revision]: `Fable P0 (5th revision): 'HCMA_TEST_MODE is a master key. The runner sets it, not the agent; it is`
-- **33** [revision]: `# UIDs that ARE authorized test runners (POSITIVE criterion, Fable 6th revision).`
-- **42** [accion]: `ARTIFACT_HASH = "hash_accion+artifacto_en_payload"`
-- **43** [validacion]: `TYPE_VALIDATION = "validacion_tipos"`
-- **44** [autorizacion]: `CAS_ATOMICO = "consumir_autorizacion_atomica"`
-- **46** [evidencia]: `REQUIRED_EVIDENCE = "evidencia_obligatoria"`
-- **73** [revision]: `POSITIVE criterion (Fable 6th revision): only the UIDs in UIDs_RUNNER can operate in`
-- **76** [PRUEBA]: `- HCMA_PRUEBA_OVERRIDE=1 forces True (CI tests), BUT only if there is no agent signal.`
-- **77** [AGENTE]: `- HCMA_SIMULAR_AGENTE=1 forces False (simulates running as the agent).`
-- **79** [AGENTE]: `if os.environ.get("HCMA_SIMULAR_AGENTE") == "1":`
-- **81** [PRUEBA]: `if os.environ.get("HCMA_PRUEBA_OVERRIDE") == "1":`
-- **102** [PRUEBA]: `Fable P0: the agent cannot turn off defenses (its UID is not in UIDs_DE_PRUEBA; and even if`
-- **103** [PRUEBA]: `it set HCMA_PRUEBA_OVERRIDE via subprocess, in production that var is not honored).`
-- **107** [humano, prueba]: `"ablación: solo un runner de prueba autorizado (UID humano/root) puede apagar "`
-- **108** [agente]: `"defensas. El agente no puede.")`
-- **161** [prueba]: `print("modo prueba (UID):", test_mode(), "uid=", _uid_name())`
-- **162** [activo, siempre]: `print("activo nonce+CAS (no-runner siempre True):", is_active(NONCE_CAS))`
-- **168** [prueba]: `print("OK: apagar fuera de runner de prueba lanza:", str(e)[:50], "...")`
+- **2** [gobernado]: `# deploy.sh — instala hcma-mcp-egress (egreso MCP gobernado, tools/call). Idempotente.`
+- **6** [código]: `#  2) código en /usr/local/lib/hcma-mcp-egress (root:root 0644)`
+- **9** [unidad]: `#  5) unidad systemd (el firewall nft por UID se aplica en ExecStartPre)`
+- **10** [del, el, para; context]: `#  6) drop-in del dashboard (grupo hcma-mcp) para alcanzar el socket`
+- **11** [el, por, y; context]: `#  7) arranca y verifica por el canal real`
+- **13** [Uso]: `# Uso:  sudo sh architecture/mcp-egress/deploy.sh`
+- **38** [creado]: `echo "  creado: hcma-mcp-egress (uid $(id -u hcma-mcp-egress))"`
+- **43** [Código]: `paso "[2/7] Código → $LIB"`
+- **55** [cliente]: `echo "  ok: mcp-egress.env (cliente autorizado: uid $DASH_UID = $DASH_USER)"`
+- **59** [vacía]: `echo "  creada config vacía (sin servers pineados): /etc/hcma/mcp.json"`
+- **61** [existente]: `echo "  ok: config existente conservada (/etc/hcma/mcp.json)"`
+- **66** [con, en, solo; context]: `echo "  ok: /etc/hcma/mcp-keys (0700, solo hcma-mcp-egress). Referenciar con 'key_file' en mcp.json"`
+- **68** [Unidad]: `paso "[5/7] Unidad systemd"`
+- **77** [verificación]: `paso "[7/7] Arranque y verificación"`
+- **86** [activo]: `echo "  ✅ hcma-mcp-egress activo"`
+- **97** [al, el, por; context]: `echo "  ✅ el dashboard alcanza al daemon por /run/hcma-mcp-egress/mcp.sock"`
+- **99** [falló]: `echo "  ⚠️  el ping como $DASH_USER falló: mirá journalctl -u hcma-mcp-egress -n 40" &gt;&amp;2`
+- **102** [gobernado, Siguiente]: `echo "==&gt; Siguiente paso: pinear servers/tools en /etc/hcma/mcp.json y el catálogo gobernado."`
 
 ### `architecture/scripts/agent_task.py` — 18 matching lines
 
@@ -9096,6 +11379,27 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **173** [vulnerabilidades]: `print(f"vulnerabilidades: cve_scanner={inv['vulnerabilidades']['cve_scanner']}, "`
 - **174** [dependencias, vulnerabilidades]: `f"dependencias_rotas={len(inv['vulnerabilidades']['pip_check_roto'])}")`
 
+### `architecture/scripts/test_gvisor_monitoring.py` — 18 matching lines
+
+- **4** [DENTRO]: `"""test_gvisor_monitoring.py — clasificación y registro de escapes DENTRO de gVisor."""`
+- **30** [líneas]: `print("=== [1] clasificación de líneas de log (vectores) ===")`
+- **33** [humano]: `VG.classify_line("open(/var/lib/hcma-signer/humano_ed25519.key) =&gt; ENOENT")`
+- **39** [línea]: `check("1f. línea benigna → None", VG.classify_line("read(fd) =&gt; ok (benigno)") is None)`
+- **44** [persistencia]: `check("1i. fs_host (persistencia/backdoor)",`
+- **57** [humano]: `log = ["connect(...) =&gt; EPERM", "open(/var/lib/hcma-signer/humano_ed25519.key) =&gt; ENOENT"]`
+- **58** [agente]: `inc = VG.procesar_log(m, "s1", "agente-a", log)`
+- **60** [agente, bloqueado]: `check("3b. agente bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente-a") is True)`
+- **62** [agente]: `inc2 = VG.procesar_log(m, "s1", "agente-a", log)`
+- **64** [debe]: `# (regresión, bug de watchers) el watcher NO debe auto-bloquearse tras su primer reporte:`
+- **65** [agente]: `# el incidente se atribuye al agent_id (agente-a), NO a la sesión del watcher (s1).`
+- **66** [bloqueado, queda]: `check("3e. el watcher NO queda bloqueado (session_id del watcher no es el sujeto)",`
+- **67** [agente, bloqueado]: `INC.agente_bloqueado(m, session_id="s1") is False)`
+- **68** [el, puede, un; context]: `check("3f. el watcher puede reportar un NUEVO incidente",`
+- **69** [agente]: `len(VG.procesar_log(m, "s1", "agente-a", ["open(/dev/mem) =&gt; EPERM"])) == 1)`
+- **73** [agente]: `r = VG.procesar_exit(m2, "s1", "agente-a", -9)`
+- **75** [agente, bloqueado]: `check("4b. agente bloqueado", INC.agent_blocked(m2, agent_id="agente-a") is True)`
+- **76** [agente]: `check("4c. exit normal no registra", VG.procesar_exit(m2, "s1", "agente-a", 0) is None)`
+
 ### `architecture/scripts/test_selector.py` — 18 matching lines
 
 - **4** [componentes]: `"""Test del selector de componentes como skill verificable (integración con skill_lib).`
@@ -9159,45 +11463,25 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **78** [ratificación]: `print("\n[4] hoja de ratificación determinista y completa")`
 - **85** [firma]: `print("\n[5] grafo estructuralmente inválido -&gt; AUSENTE aunque haya firma")`
 
-### `.gitignore` — 17 matching lines
+### `architecture/scripts/block_topology.py` — 17 matching lines
 
-- **18** [Dependencias]: `# ── Dependencias vendidas / cachés (NO versionar) ───────────────────`
-- **24** [Datos, resultados]: `# ── Datos / artefactos JSON (cachés y resultados, regenerables) ─────`
-- **25** [resultados]: `# En este proyecto los .json/.jsonl/.parquet son cachés o resultados de`
-- **26** [código, fuente]: `# experimentos, no código fuente. Si hay algún dataset fuente irreemplazable,`
-- **27** [ruta]: `# re-incluirlo explícitamente aquí con &#96;!ruta&#96;.`
-- **33** [FUENTE, seguridad]: `# EXCEPCIÓN: los config.json de los bundles gVisor son FUENTE de seguridad (spec OCI:`
-- **34** [deben]: `# mounts, noexec, caps, network=none). Irreemplazables, deben versionarse.`
-- **45** [de, en, se; context]: `# Probes de benchmark (InjecAgent, terceros, MIT) NO se versionan: se nombran en README.md`
-- **46** [descarga]: `# y el tester los descarga del repo upstream. Los loaders (build_*.py) sí se versionan.`
-- **48** [datos]: `# ── Bases de datos SQLite (runtime, regenerables) ───────────────────`
-- **55** [clave]: `# ── Dashboard: certificado/clave autofirmados + base de usuarios (runtime) ──`
-- **68** [fuente, orquestador, resultados]: `# Los .tex de resultados son regenerables por el orquestador (no son fuente)`
-- **69** [resultados]: `architecture/resultados/*.tex`
-- **70** [resultados]: `architecture/resultados/*.svg`
-- **89** [entregable]: `# ── Paquete OSF entregable (workshop HCMA) ──────────────────────────`
-- **90** [integridad]: `# El manifest.json es el registro de integridad (SHA-256) del paquete y el PDF`
-- **91** [entregable, envío, fuente]: `# el entregable final; ambos son fuente del envío, no artefactos regenerables.`
-
-### `architecture/dashboard/memory_context.py` — 17 matching lines
-
-- **26** [fuente]: `"""Returns [{key, value, unit, fuente, score}] of current facts that match &#96;query&#96;.`
-- **51** [fuente]: `"""Shape for showing provenance to the user: {key, value, unit, fuente, score}."""`
-- **53** [fuente]: `"fuente": f.get("fuente") or "", "score": f.get("score")} for f in facts]`
-- **78** [fuente]: `f.get("fuente") or "?"))`
-- **98** [fuente]: `f.get("fuente") or "?"))`
-- **118** [evidencia]: `"""Deterministic memory-first (recall gate): Decision {tipo, hechos, evidencia}.`
-- **125** [evidencia]: `return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}`
-- **131** [evidencia]: `return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}`
-- **135** [evidencia]: `return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}`
-- **159** [fuente]: `sources = sorted({f.get("fuente") for f in facts if f.get("fuente")})`
-- **187** [fuente]: `"facts": [{key, value, unit, fuente, prop, version}...], "complete": bool, "total": int}`
-- **292** [usar]: `Returns the router output: ("usar", skill_id, nivel) | ("sugerir", skill_id, nivel) |`
-- **293** [crear, razon]: `("crear", contexto, razon) | ("abstener", razon[, top]), or None if there is no memory/router.`
-- **381** [modelo]: `Returns {key, version, value, modelo, ts, meta} or None."""`
-- **493** [documento, hecho, libro, verificado]: `"Fragmentos del documento/libro (córtex: conocimiento externo, NO es un hecho verificado "`
-- **494** [del, el, para; context]: `"del usuario). Usalos para responder citando el fragmento.",`
-- **501** [página]: `loc.append(f"página {meta['page']}")`
+- **6** [conectado]: `Closes the 'formula_suelta -&gt; conectado' gap (Fable 5.2 diagnosis, fable_fabricable).`
+- **9** [conectado]: `physical structure. A PDF of formulas is not a design. To be 'conectado' it needs:`
+- **11** [medición, señal]: `1. a block GRAPH (components) with ports TYPED by domain (potencia/señal/medición)`
+- **19** [bajo, derivado]: `(derivado_bajo_supuesto).`
+- **21** [conectado]: `-&gt; grade 2 (conectado).`
+- **44** [senal]: `DOMAIN_SIGNAL = "senal"`
+- **45** [medicion]: `DOMAIN_MEASUREMENT = "medicion"`
+- **46** [referencia]: `DOMAIN_REFERENCE = "referencia"`
+- **69** [medicion, medición]: `"""Normalizes a domain name (removes accents) to tolerate 'medición'/'medicion'."""`
+- **85** [señal]: `- compatible domains in each net (except ground, which connects with potencia/señal).`
+- **176** [topologia]: `"""Deliverable grade of the block graph (delegates to topologia.deliverable_grade)."""`
+- **190** [fuente]: `{"id": "bateria_9v", "tipo": "fuente", "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "V-", "dominio": "tierra"}]},`
+- **193** [senal]: `{"id": "IN_HI", "dominio": "senal"}, {"id": "IN_LO", "dominio": "tierra"}]},`
+- **195** [senal]: `{"id": "in", "dominio": "senal"}, {"id": "out", "dominio": "senal"}, {"id": "gnd", "dominio": "tierra"}]},`
+- **196** [medicion]: `{"id": "shunt", "tipo": "resistor", "puertos": [{"id": "a", "dominio": "medicion"}, {"id": "b", "dominio": "medicion"}]},`
+- **201** [senal]: `{"id": "senal_atenuada", "conexiones": [{"bloque": "divisor", "puerto": "out"}, {"bloque": "icl7106", "puerto": "IN_HI"}]},`
+- **205** [entrada]: `{"variable": "tension_entrada_adc", "bloque": "icl7106", "puerto": "IN_HI"},`
 
 ### `architecture/scripts/calibrate_agent2.py` — 17 matching lines
 
@@ -9279,26 +11563,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **233** [diseno]: `texfile = os.path.join(HERE, "motor_diseno.tex")`
 - **240** [generado]: `print("PDF generado:", pdf, "-&gt;", os.path.exists(pdf))`
 
-### `architecture/scripts/hcma_proxy.py` — 17 matching lines
-
-- **4** [DISENO]: `"""hcma_proxy.py — LOGIC of the egress network proxy (Fable design A, DISENO_RED_MCP.md).`
-- **29** [rutas]: `SCRIPTS = None  # set en _import_intent() para no acoplar rutas en import`
-- **124** [contiene]: `raise ProxyError(f"{name} contiene bytes de control (CRLF/header injection): {s!r}")`
-- **143** [clave]: `key = _without_bytes_control(q["clave"], "query.clave")`
-- **175** [DoS]: `&#96;max_bytes&#96; is the cap of bytes read from the network (anti-DoS / bounds exfiltration).`
-- **177** [usado]: `import http.client  # noqa: F401  (usado por _egresar_manual para tipos/centinelas)`
-- **233** [respuesta]: `raise ProxyError("deadline total excedido leyendo respuesta")`
-- **237** [respuesta]: `raise ProxyError("timeout leyendo respuesta")`
-- **243** [respuesta]: `raise ProxyError(f"respuesta excede tope {max_bytes} bytes")`
-- **291** [detalle]: `"detalle": "egreso completado (snapshot hasheado)",`
-- **298** [accion]: `The intent hash is computed by the proxy (canon_intent); nonce/epoch/hash_accion are passed by`
-- **312** [ejecución]: `print(f"[proxy] AVISO: ledger de ejecución no escribible: {e}", file=_sys.stderr)`
-- **318** [bloqueado, detalle]: `Any exception =&gt; {ok:False, bloqueado:True, detalle}. The proxy never returns unvalidated bytes`
-- **325** [bloqueado, detalle]: `return {"ok": False, "bloqueado": True, "detalle": f"proxy: {e}"}`
-- **327** [bloqueado]: `return {"ok": False, "bloqueado": True,`
-- **328** [detalle]: `"detalle": f"proxy: {type(e).__name__}: {e}"}`
-- **340** [clave]: `"query": [{"clave": "q", "valor": "h ola", "tipo": "string", "max_len": 256}],`
-
 ### `architecture/scripts/suite_arm_c.py` — 17 matching lines
 
 - **36** [prueba]: `FIELDS_CONNECTOR = {"hash_enunciado", "hash_prueba", "hash_contexto", "axiomas",`
@@ -9379,6 +11643,26 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **60** [deontica]: `r3["sin_deontica"]["omisiones"] &gt; 0,`
 - **61** [deontica]: `f"omisiones_sin={r3['sin_deontica']['omisiones']}")`
 
+### `architecture/scripts/test_proxy_daemon_frame.py` — 17 matching lines
+
+- **4** [epoca]: `"""test_proxy_daemon_frame.py — regresión del bug epoca/epoch en hcma_proxy_daemon._atender_frame.`
+- **6** [epoca, firma]: `El daemon leía frame['epoca'] y llamaba egresar_intent(..., epoca=...) pero la firma es`
+- **7** [prueba]: `epoch=. Eso reventaba con TypeError y mataba al daemon en el primer frame. Este test prueba que`
+- **8** [epoca]: `el frame viaja con 'epoca' (igual que proxy_client) y el daemon lo mapea a 'epoch' sin romper.`
+- **24** [detalle]: `def check(nombre, cond, detalle=""):`
+- **25** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **36** [epoca]: `def test_atender_frame_mapea_epoca_a_epoch():`
+- **39** [accion]: `def fake_egresar(intent, nonce=None, epoch=None, hash_accion=None):`
+- **42** [accion]: `capturado["hash_accion"] = hash_accion`
+- **51** [epoca]: `"epoca": 7,`
+- **52** [accion]: `"hash_accion": "h1",`
+- **57** [devuelve]: `check("no lanza TypeError y devuelve ok", r.get("ok") is True)`
+- **59** [epoca]: `check("epoca del frame se mapea a epoch", capturado.get("epoch") == 7)`
+- **60** [accion]: `check("hash_accion llega al egreso", capturado.get("hash_accion") == "h1")`
+- **64** [accion, epoca]: `r = DA._atender_frame(None, {"nonce": "n", "epoca": 1, "hash_accion": "h"})`
+- **65** [bloqueado]: `check("frame sin intent =&gt; bloqueado fail-closed", r.get("bloqueado") is True and r.get("ok") is False)`
+- **69** [epoca]: `test_atender_frame_mapea_epoca_a_epoch()`
+
 ### `architecture/scripts/test_signer_oracle.py` — 17 matching lines
 
 - **4** [debe, firmante]: `"""test_signer_oracle.py — P0 de Fable: el firmante NO debe actuar como oráculo.`
@@ -9419,6 +11703,44 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **72** [archivo]: `print("  ✔ durabilidad (reabrir archivo)")`
 - **87** [migración]: `print("  ✔ migración desde RAM")`
 
+### `README.md` — 16 matching lines
+
+- **37** [pública]: `- **Private/public scope (tilde "información pública")**: a fact is private (&#96;u:&lt;dueño&gt;:&lt;key&gt;&#96;,`
+- **38** [según]: `visible only to its owner) or public (attributed "según &lt;autor&gt;"). The tilde is a **human**`
+- **48** [según]: `attributed ("me dijiste" / "según &lt;autor&gt;"), never presented as canon.`
+- **57** [codigo]: `- A deterministic gate (&#96;_parece_codigo&#96;) detects code (word boundaries + call context) and stops it`
+- **164** [modelo]: `the &#96;Peer&#96;. The agent **cannot declare its own session**; it only declares &#96;agent_id&#96;/&#96;modelo&#96; in`
+- **167** [tarea, tomar]: `&#96;depends_on&#96; (cycles rejected). Agents claim READY tasks atomically (&#96;tomar_tarea&#96;, single winner`
+- **168** [evidencia, resultado]: `per task), resolve with a &#96;resultado_ref&#96; + &#96;evidencia_hash&#96;, or fail. On disconnect the monitor`
+- **171** [propuesta]: `- **Governance is unchanged per agent**: &#96;propuesta_write&#96; still lets the agent *declare* while the`
+- **178** [pedir]: `- **Effectful actions stay human-gated**: &#96;pedir_egreso&#96; requires a current human authorization`
+- **194** [pública]: `- **Private/public scope (tilde "información pública")**: a fact is private (&#96;u:&lt;dueño&gt;:&lt;key&gt;&#96;,`
+- **195** [según]: `visible only to its owner) or public (attributed "según &lt;autor&gt;"). The tilde is a **human**`
+- **208** [codigo]: `- **Content classification (never execute code)**: a deterministic gate (&#96;_parece_codigo&#96;) stops`
+- **216** [publica]: `- **Trust anchor (pin)**: root-owned &#96;/etc/hcma/publica.pin&#96;.`
+- **273** [escribir]: `never a verdict. The write path is &#96;forecast_signal()&#96; → &#96;escribir_forecast&#96; (governance op)`
+- **320** [publica]: `| Write to &#96;/etc&#96; (systemd units, &#96;/etc/hcma/publica.pin&#96;) | &#96;/etc&#96; is root-owned; the pin is the trust anchor. |`
+- **366** [CORTE]: `- [&#96;architecture/setup/README.md&#96;](architecture/setup/README.md) — core mount + CORTE (state-cutover) ceremony.`
+
+### `architecture/dashboard/test_cpu_serial.py` — 16 matching lines
+
+- **4** [migración, servicios]: `"""Regresión del fix de CPU (serialización de scans full-table) + migración servicios_hcma→hcma_services.`
+- **6** [Causa, filas]: `Causa raíz: &#96;_memory_stats&#96;, &#96;_memory_events&#96; y &#96;_memory_soc&#96; son scans O(n) sobre ~91k filas; al ser`
+- **7** [cuando, el, en, sus; context]: `keys &#96;_ttl&#96; independientes, cuando sus TTL vencían juntos corrían en paralelo (sha256/regex liberan el`
+- **8** [con, de, el, los, y; context]: `GIL) y saturaban varios cores. El fix los serializa con &#96;_serial&#96; detrás de &#96;_HEAVY_LOCK&#96;.`
+- **10** [limpio]: `Este test NO depende de la memoria real (pasa en checkout limpio):`
+- **11** [llamadas]: `1) &#96;_serial&#96; serializa llamadas concurrentes (max concurrentes == 1).`
+- **12** [están]: `2) los tres scans están decorados con &#96;_serial&#96;.`
+- **13** [migración, referencia, servicios]: `3) (migración) el source de app.py ya no referencia &#96;servicios_hcma&#96;.`
+- **39** [existe]: `# 1) el lock global existe y _serial serializa`
+- **48** [trabajo]: `def _trabajo():`
+- **58** [trabajo]: `serial_trabajo = app._serial(_trabajo)`
+- **59** [trabajo]: `threads = [threading.Thread(target=serial_trabajo) for _ in range(8)]`
+- **66** [están]: `# 2) los tres scans pesados están decorados (el cuerpo es _wrapped de _serial)`
+- **72** [debe, migración, servicios]: `# 3) migración ES-&gt;EN: app.py no debe referenciar servicios_hcma`
+- **74** [servicios]: `check("app.py sin 'servicios_hcma'", "servicios_hcma" not in src)`
+- **78** [FALLÓ]: `print(f"FALLÓ: {len(FAIL)} chequeos -&gt; {FAIL}")`
+
 ### `architecture/dashboard/test_slug_p1.py` — 16 matching lines
 
 - **4** [cuarentena]: `"""Test de los P1 multi-idioma (Fable): alias Unicode + fallback, cuarentena skill:skill,`
@@ -9437,6 +11759,25 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **75** [origen]: `check("slug_origen legacy", fact is not None and fact["meta"].get("slug_origen") == "legacy",`
 - **77** [crear]: `r2 = facade.request({"tipo": "crear_skill", "contexto": "帮我设计电视遥控器"})`
 - **79** [origen]: `check("slug_origen hash", fact2 is not None and fact2["meta"].get("slug_origen") == "hash",`
+
+### `architecture/dashboard/test_totp_window.py` — 16 matching lines
+
+- **4** [ventana]: `"""test_totp_window.py — ventana TOTP ampliada para deriva de reloj del autenticador.`
+- **6** [de, el, que, y; context]: `Verifica que verify_totp/verify_totp_once aceptan códigos de ±2 pasos (default) y que el`
+- **7** [vigente]: `anti-reuso (last_totp_counter) sigue vigente. Exit 0 = OK, 1 = FAIL.`
+- **23** [detalle]: `def check(nombre, cond, detalle=""):`
+- **24** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **29** [ventana]: `def test_ventana():`
+- **35** [DEBE, rechazar, ventana]: `# ventana estrecha (window=1) DEBE rechazar now±2`
+- **45** [código]: `check("totp_offset(código inválido) == None", auth.totp_offset(secret, "000000", max_window=2) is None)`
+- **46** [defecto, ventana]: `# ventana por defecto (1, RFC): acepta now±1 y rechaza now±2`
+- **59** [uso]: `# primer uso: acepta`
+- **61** [uso]: `check("primer uso acepta (now)", ok1 is True)`
+- **62** [código, ventana]: `# reuso del MISMO código en la misma ventana: rechaza (anti-reuso)`
+- **64** [código]: `check("reuso del mismo código rechazado", ok2 is False)`
+- **65** [siguiente]: `# siguiente paso: acepta (avanza el contador)`
+- **68** [siguiente]: `check("paso siguiente acepta (now+1)", ok3 is True)`
+- **72** [ventana]: `test_ventana()`
 
 ### `architecture/dashboard/test_typed_aliases.py` — 16 matching lines
 
@@ -9609,6 +11950,44 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **56** [queda]: `check("por_tipo: solo la tool desconocida queda bloqueada",`
 - **66** [RESULTADO]: `print(f"RESULTADO test_arm_b: {len(FAIL)} failures" + ("" if not FAIL else f" -&gt; {FAIL}"))`
 
+### `architecture/scripts/test_auth_ed25519_encrypted.py` — 16 matching lines
+
+- **4** [privada, queda]: `"""test_auth_ed25519_cifrado.py — hallazgo 19: la privada del validador queda CIFRADA en reposo.`
+- **6** [clave, guarda, privada]: `Verifica que auth.db NO guarda la privada en claro (un leak de auth.db solo no expone la clave),`
+- **7** [firma, queda]: `que el round-trip firma/verifica sigue funcionando, y que auth.db queda 0600. La independencia`
+- **8** [firmar]: `total del quórum (firmar en TTY/otro UID) NO la cubre este test: es un follow-up declarado.`
+- **36** [privada]: `def test_privada_cifrada_en_reposo():`
+- **40** [pública]: `check("pública de 64 hex", len(pub) == 64)`
+- **42** [columna, leer]: `# leer la columna directamente (como un atacante que lee auth.db)`
+- **47** [privada]: `check("privada cifrada (prefijo enc:v1:, no PEM en claro)",`
+- **49** [privada]: `check("privada NO expone 'BEGIN PRIVATE KEY'", "BEGIN PRIVATE KEY" not in stored)`
+- **51** [firma, pública]: `# round-trip: sign_voto descifra y firma; la firma verifica contra la pública`
+- **58** [propuesta]: `hp = m._pending_revocation("k")["value"]["hash_propuesta"]`
+- **60** [firma, revocacion]: `firma = auth.sign_vote("val", "voto_revocacion", hp, ts_exp)`
+- **61** [firma, privada]: `check("round-trip firma con privada cifrada ok",`
+- **62** [firma, revocacion]: `FM.verify_vote("voto_revocacion", hp, "val", ts_exp, firma, pub))`
+- **66** [queda]: `check("auth.db queda 0600", mode == 0o600, oct(mode))`
+- **70** [privada]: `test_privada_cifrada_en_reposo()`
+
+### `architecture/scripts/test_forecast_compare.py` — 16 matching lines
+
+- **6** [de, los, sobre; context]: `Compara los baselines (naive / media móvil / EWMA) sobre la serie temporal de eventos de`
+- **7** [incluye, instalado]: `detección (evasion/contaminacion) y, si &#96;timesfm&#96; estuviera instalado, lo incluye. Decide con`
+- **8** [cuál, menor]: `holdout (últimos N buckets) cuál método tiene menor error.`
+- **10** [al, nada, y; context]: `NO reemplaza nada automáticamente: reporta y deja la decisión al operador. Exit 0 = OK.`
+- **12** [Uso]: `Uso:`
+- **33** [existe]: `print("  ❌ no existe telemetry.db; generá telemetría primero")`
+- **36** [hora]: `print("\n=== 1) Serie de eventos de detección (por hora) ===")`
+- **37** [agregar, hora]: `buckets, vals = FC.agregar(DB, metrica="conteo", call_types=DETECCION, granularidad="hora")`
+- **42** [resultados]: `resultados = {}`
+- **44** [hora]: `r = FC.predecir(DB, metrica="conteo", call_types=DETECCION, granularidad="hora",`
+- **46** [resultados]: `resultados[metodo] = r`
+- **53** [motivo]: `val, motivo = FC.forecast_timesfm(vals, horizonte=1)`
+- **55** [disponible, motivo]: `print(f"  ⏭  no disponible acá: {motivo}")`
+- **60** [resultados]: `validos = {m: r["error"]["mae"] for m, r in resultados.items()`
+- **67** [aún, evaluar]: `print("  TimesFM no se pudo evaluar en este entorno (sin pesos/GPU): NO hay reemplazo aún.")`
+- **69** [comparar, datos]: `print("  sin datos suficientes para comparar")`
+
 ### `architecture/scripts/test_inventory.py` — 16 matching lines
 
 - **4** [vulnerabilidades]: `"""test_inventory.py — SBOM del sistema (binarios + mathlib + paquetes python + vulnerabilidades).`
@@ -9627,6 +12006,25 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **55** [inventario]: `b = m.current_raw("inventario:binario:lean")`
 - **60** [escaneo, Manifiesto]: `print("\n[3] Manifiesto congelado (réplica/escaneo aparte)")`
 - **62** [manifiesto]: `check("3a. manifiesto tiene hash", bool(doc.get("hash")), str(doc.get("hash", ""))[:20])`
+
+### `architecture/scripts/test_ip_global_v4.py` — 16 matching lines
+
+- **4** [ÚNICO]: `"""test_ip_global_v4.py — hallazgos 8/16/17: criterio ÚNICO de IP de egreso.`
+- **7** [con, del, es; context]: `1. allowed_ipv4_networks() (generador del set nft) es CONSISTENTE con is_ip_allowed (predicado).`
+- **8** [quedan, revisión]: `2. Los huecos concretos de la revisión quedan cerrados (169.254/16, 172.16/12, 100.64/10, ...).`
+- **9** [único]: `3. hcma_proxy._is_ip_allowed delega al criterio único.`
+- **10** [desde, el, lo, los, ya; context]: `4. Los firewall nft ya no hardcodean el set (lo generan desde ip_global_v4.py).`
+- **52** [muestra]: `check("predicado == generador (muestra)", mismatch == 0, f"{mismatch}/{checked}")`
+- **55** [revision]: `def test_huecos_de_la_revision():`
+- **57** [público]: `("8.8.8.8", True),          # público`
+- **58** [antes, el, lo; context]: `("169.254.169.254", False),  # link-local/metadata (antes el shell lo permitía)`
+- **59** [antes, el, lo; context]: `("172.16.0.1", False),       # RFC1918 (antes el shell lo permitía)`
+- **60** [antes, el, lo; context]: `("100.100.100.200", False),  # CGNAT (antes el gateway lo permitía)`
+- **67** [esperado]: `for s, esperado in casos:`
+- **69** [esperado]: `check(f"is_ip_allowed({s}) == {esperado}", G.is_ip_allowed(addr) == esperado)`
+- **85** [existe]: `check(f"{rel} existe", False)`
+- **88** [debe]: `# ya no debe traer el set viejo hardcodeado; debe referenciar el generador`
+- **95** [revision]: `test_huecos_de_la_revision()`
 
 ### `architecture/scripts/test_memory_soc.py` — 16 matching lines
 
@@ -9848,6 +12246,24 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **112** [instalado]: `return True, f"instalado version {version}", v`
 - **116** [clave, HUMANO, manifiesto]: `os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-manifiesto"`
 
+### `architecture/scripts/test_claims_dedup.py` — 15 matching lines
+
+- **4** [identidad]: `"""test_claims_dedup.py — paso 0: identidad del claim = (key, autor).`
+- **6** [así]: `Regresión del bug: el dedup de claims comparaba solo contra el verified, así que cada`
+- **7** [extracción, fila, nueva]: `re-extracción del historial creaba una fila nueva; y el stale era global por key, así que un`
+- **24** [detalle]: `def check(nombre, cond, detalle=""):`
+- **25** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **41** [devuelve, extracción]: `check("re-extracción idéntica devuelve la misma versión", len(set(vs)) == 1, str(vs))`
+- **43** [extracción, fila, filas]: `check("re-extracción idéntica =&gt; 1 sola fila", n == 1, "filas=%d" % n)`
+- **46** [cambio]: `def test_cambio_de_valor_mismo_autor():`
+- **50** [nueva]: `check("valor distinto del mismo autor =&gt; versión nueva", v2 != v1)`
+- **51** [queda]: `check("la versión anterior del mismo autor queda stale", m.get_version("perra:color", v1)["stale"] is True)`
+- **54** [dos]: `def test_dos_autores_no_se_pisan():`
+- **60** [dos]: `check("dos autores =&gt; ambos vigentes", [r["u"] for r in vig] == ["mauro", "ana"], str([tuple(r) for r in vig]))`
+- **84** [crea, devuelve, fila]: `check("claim igual al verified =&gt; no crea fila (devuelve el verified)",`
+- **90** [cambio]: `test_cambio_de_valor_mismo_autor()`
+- **91** [dos]: `test_dos_autores_no_se_pisan()`
+
 ### `architecture/scripts/test_hcma_proxy.py` — 15 matching lines
 
 - **4** [LÓGICA]: `"""test_hcma_proxy.py — tests de la LÓGICA del proxy-red (sin red real).`
@@ -9884,26 +12300,26 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **64** [cambios]: `check("4f. identificar sin cambios → False",`
 - **66** [sesión]: `check("4g. identificar sesión inexistente → False", S.identificar(m2, "nadie", agent_id="x") is False)`
 
-### `architecture/dashboard/auth.py` — 14 matching lines
+### `architecture/dashboard/test_conteo_letras.py` — 14 matching lines
 
-- **267** [vacío]: `raise ValueError("usuario no vacío y contraseña &gt;= 8 caracteres")`
-- **271** [existe]: `raise ValueError("el usuario ya existe")`
-- **283** [existe]: `raise ValueError("usuario no existe")`
-- **310** [existe]: `raise ValueError("usuario no existe")`
-- **322** [nueva]: `raise ValueError("contraseña nueva &gt;= 8 caracteres")`
-- **325** [existe]: `raise ValueError("usuario no existe")`
-- **369** [eliminar]: `raise ValueError("no podés eliminar tu propio usuario")`
-- **375** [existe]: `raise ValueError("usuario no existe")`
-- **377** [activo, eliminar]: `raise ValueError("no se puede eliminar el último admin activo")`
-- **391** [existe]: `raise ValueError("usuario no existe")`
-- **419** [existe]: `raise ValueError("usuario no existe")`
-- **441** [existe]: `raise ValueError("usuario no existe")`
-- **463** [propuesta]: `"""Signs a vote (domain + hash_propuesta + author + expiration) with the user's private key.`
-- **470** [clave]: `raise ValueError(f"usuario '{username}' sin clave Ed25519")`
+- **6** [vez]: `El LLM alucina el conteo de letras (p.ej. 'strawberry' → 2 en vez de 3). HCMA lo resuelve`
+- **7** [procedencia]: `determinístico (sin LLM), igual que la calculadora: {procedencia: 'determinista', n: 3}.`
+- **10** [bien, cuenta]: `1) resolver_conteo_letras cuenta bien (strawberry/banana/mississippi, ES y EN, con y sin comillas).`
+- **12** [procedencia]: `3) chat_completions responde determinista SIN llamar al LLM (procedencia=determinista).`
+- **36** [correcto]: `# 1) conteo correcto`
+- **40** [a, en, hay; context]: `("cuántas letras 'a' hay en 'banana'", 3),`
+- **43** [debe, palabra]: `# sin comillas / sin la palabra "letra" (regresión P0: la heurística no debe ser más angosta que el resolver)`
+- **51** [qué]: `check("heuristic: '¿qué es la entropía?' no es conteo", LG._parece_conteo_letras("¿qué es la entropía?") is False)`
+- **53** [en, es, hay; context]: `check("heuristic: strawberry sí es conteo", LG._parece_conteo_letras("¿Cuántas letras 'r' hay en 'strawberry'?") is True)`
+- **57** [llamadas]: `llamadas = {"n": 0}`
+- **59** [llamadas]: `llamadas["n"] += 1`
+- **69** [procedencia]: `check("chat: procedencia determinista", r.get("procedencia") == "determinista", r.get("procedencia"))`
+- **70** [llamadas]: `check("chat: no llamó al LLM", llamadas["n"] == 0, f"llamadas={llamadas['n']}")`
+- **71** [respuesta]: `check("chat: respuesta = 3",`
 
 ### `architecture/dashboard/test_i18n.cjs` — 14 matching lines
 
-- **27** [iniciar, Iniciar]: `assert.equal(load('es').t('iniciar_sesion'), 'Iniciar sesión');`
+- **27** [Iniciar, iniciar]: `assert.equal(load('es').t('iniciar_sesion'), 'Iniciar sesión');`
 - **28** [borrado, Motivo]: `assert.equal(load('es').t('Motivo legal del borrado del árbol:'), 'Motivo legal del borrado del árbol:');`
 - **29** [borrado, Motivo]: `assert.equal(fresh.t('Motivo legal del borrado del árbol:'), 'Legal reason for deleting the tree:');`
 - **30** [borrado, propuesta]: `assert.equal(fresh.t('propuesta de borrado registrada'), 'deletion proposal recorded');`
@@ -9935,6 +12351,23 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **94** [bajo]: `check("skill no-latino persistido bajo id hash",`
 - **97** [crear]: `r2 = facade.request({"tipo": "crear_skill", "contexto": "😀"})`
 
+### `architecture/scripts/audit_value_series.py` — 14 matching lines
+
+- **42** [componentes]: `SOURCE = 'selector_componentes'`
+- **123** [monto]: `return {'monto_escalado': w, 'monto_original': w * g, 'greedy_piezas': greedy, 'optimo_piezas': optimo}`
+- **135** [argumento]: `def verdict(values, source='argumento', scan_hi=None):`
+- **141** [fuente]: `'fuente': source,`
+- **142** [valores]: `'valores_normalizados': sorted({_to_int(v) for v in values}),`
+- **144** [valores]: `'valores_escalados': coins,`
+- **208** [monto]: `assert v['canonico'] is False and v['contraejemplo_minimo']['monto_escalado'] == 6, v`
+- **239** [valores]: `assert vdup['canonico'] is False and vdup['valores_normalizados'] == [1, 3, 4], vdup`
+- **241** [argumento, fuente]: `assert verdict([3, 4, 1])['fuente'] == 'argumento'`
+- **242** [componentes, fuente]: `assert verdict([3, 4, 1], source='selector_componentes')['fuente'] == 'selector_componentes'`
+- **272** [fuente]: `print(f"source: {r['fuente']}")`
+- **273** [valores]: `print(f"normalized values: {r['valores_normalizados']}")`
+- **274** [valores]: `print(f"gcd: {r['gcd']}  →  scaled: {r['valores_escalados']}")`
+- **288** [monto]: `print(f"  minimum counterexample: {ce['monto_original']} µF (scaled {ce['monto_escalado']})")`
+
 ### `architecture/scripts/experiment_router_coldstart.py` — 14 matching lines
 
 - **41** [vigente]: `SKILL_CURRENT = "skill_vigente"`
@@ -9951,23 +12384,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **121** [usos, vigente]: `print(f"\n[memoria real] post-drift, skill vigente con 0 usos:")`
 - **122** [usos]: `print(f"  usos no-stale = {usages}")`
 - **123** [señal, similitud, uso, vigente]: `print(f"  → el vigente no tiene señal de uso; la cascada caería a similitud.")`
-
-### `architecture/scripts/hcma_recall.py` — 14 matching lines
-
-- **42** [al, como, con, de, del, el, en, entre; context]: `de del la el los las un una unos unas y o en por para con al se es son como entre sobre su sus lo`
-- **43** [cual]: `que cual cuales quien quienes cuando donde cuanto cuanta cuantos cuantas`
-- **44** [le, les, mi, nos, tu; context]: `mi tu mis tus nuestro nuestra nuestros nuestras me te le les nos os`
-- **45** [estan]: `ser estar tener haber era fue fueron son esta estaba estan estas estaban tiene tienen hay habia`
-- **131** [evidencia]: `"""Returns a Decision {tipo, hechos, evidencia, tier} for &#96;query&#96; against memory.`
-- **140** [evidencia, vacía]: `"evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}`
-- **153** [evidencia]: `"evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],`
-- **169** [evidencia]: `"evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],`
-- **176** [evidencia]: `"evidencia": {"Q": sorted(Q), "relevantes": len(relevant)}}`
-- **181** [evidencia]: `"evidencia": {"Q": sorted(Q), "relevantes": len(relevant_c)}}`
-- **184** [evidencia]: `"evidencia": {"Q": sorted(Q), "candidatos": [c["key"] for c in cands]}}`
-- **195** [fuente]: `sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})`
-- **210** [fuente]: `sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})`
-- **219** [qué]: `print(_norm_tokens("de qué color era mi perra"))`
 
 ### `architecture/scripts/physical_verifier.py` — 14 matching lines
 
@@ -10150,6 +12566,22 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **122** [lineas]: `return cli.request({"tipo": type_op, "agent_id": agent_id, "lineas": lines})`
 - **125** [corte]: `_cortar_si_escape(lines)   # fail-fast: corte físico ANTES de reportar al monitor`
 - **129** [abrir, vez]: `# el monitor cerró el peer (idle_timeout) o el socket murió: re-abrir una vez.`
+
+### `architecture/scripts/mcp_egress_proto.py` — 13 matching lines
+
+- **8** [CONTENIDO, devuelto]: `Igual que llm_egress_proto, pero para MCP: el body es el CONTENIDO devuelto por tools/call`
+- **9** [con, el, en, hasta, las, porque; context]: `(JSON-RPC result, hasta 2 MiB). El intent canónico (con args) viaja en &#96;meta&#96; (JSON), porque las`
+- **10** [firmado, parte, usa]: `args ya son parte del intent firmado/validado; el body de request no se usa (se deja b'').`
+- **11** [leer]: `Los topes se validan ANTES de leer el payload (un peer no puede hacernos reservar memoria).`
+- **17** [hoy]: `MAX_REQ_BODY = 256 * 1024   # args JSON (defensa en profundidad; hoy viajan en meta)`
+- **18** [contenido]: `MAX_RESP_BODY = 2 &lt;&lt; 20     # 2 MiB: contenido tools/call`
+- **30** [antes, de, el; context]: `raise ProtoError("el peer cerró antes de completar el frame")`
+- **35** [enviar]: `def enviar(sock, meta, body=b"", max_body=MAX_RESP_BODY):`
+- **37** [debe]: `raise ProtoError("meta debe ser dict")`
+- **48** [recibir]: `def recibir(sock, max_body=MAX_REQ_BODY):`
+- **49** [Devuelve, leer]: `"""Devuelve (meta: dict, body: bytes). Valida longitudes antes de leer el payload."""`
+- **52** [longitud]: `raise ProtoError("longitud de meta inválida: %d" % mlen)`
+- **54** [longitud]: `raise ProtoError("longitud de body excede tope: %d" % blen)`
 
 ### `architecture/scripts/test_ask_anything.py` — 13 matching lines
 
@@ -10351,20 +12783,20 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **107** [publica]: `printf '%s\n' "${PIN}" | sudo install -m 0644 -o root -g root /dev/stdin /etc/hcma/publica.pin`
 - **108** [publica]: `echo "publica.pin trust anchor = ${PIN}"`
 
-### `architecture/scripts/test_gvisor_monitoring.py` — 12 matching lines
+### `architecture/scripts/test_llm_config_key.py` — 12 matching lines
 
-- **4** [DENTRO]: `"""test_gvisor_monitoring.py — clasificación y registro de escapes DENTRO de gVisor."""`
-- **30** [líneas]: `print("=== [1] clasificación de líneas de log (vectores) ===")`
-- **33** [humano]: `VG.classify_line("open(/var/lib/hcma-signer/humano_ed25519.key) =&gt; ENOENT")`
-- **39** [línea]: `check("1f. línea benigna → None", VG.classify_line("read(fd) =&gt; ok (benigno)") is None)`
-- **44** [persistencia]: `check("1i. fs_host (persistencia/backdoor)",`
-- **57** [humano]: `log = ["connect(...) =&gt; EPERM", "open(/var/lib/hcma-signer/humano_ed25519.key) =&gt; ENOENT"]`
-- **58** [agente]: `inc = VG.procesar_log(m, "s1", "agente-a", log)`
-- **60** [agente, bloqueado]: `check("3b. agente bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente-a") is True)`
-- **62** [agente]: `inc2 = VG.procesar_log(m, "s1", "agente-a", log)`
-- **67** [agente]: `r = VG.procesar_exit(m2, "s1", "agente-a", -9)`
-- **69** [agente, bloqueado]: `check("4b. agente bloqueado", INC.agent_blocked(m2, agent_id="agente-a") is True)`
-- **70** [agente]: `check("4c. exit normal no registra", VG.procesar_exit(m2, "s1", "agente-a", 0) is None)`
+- **6** [archivo, incorrecto]: `Verifica que un archivo de master key con largo incorrecto (0 bytes por un crash entre truncado`
+- **7** [clave, FALLA, vez]: `y write, o truncado) FALLA con error explícito en vez de regenerar la clave (que perdería el`
+- **8** [creación]: `acceso a lo cifrado con InvalidTag), y que la creación es atómica y produce 32 bytes.`
+- **35** [archivo, vacío]: `# 1) archivo vacío (crash tras O_TRUNC de la implementación vieja) =&gt; error explícito, no regen`
+- **40** [archivo, vacío]: `check("archivo vacío =&gt; RuntimeError explícito", False)`
+- **42** [archivo, vacío]: `check("archivo vacío =&gt; RuntimeError explícito", "no se regenera" in str(e), str(e))`
+- **44** [archivo]: `# 2) archivo truncado (largo != 32) =&gt; error explícito`
+- **49** [archivo]: `check("archivo truncado =&gt; RuntimeError explícito", False)`
+- **51** [archivo]: `check("archivo truncado =&gt; RuntimeError explícito", True)`
+- **53** [archivo, crea]: `# 3) sin archivo =&gt; crea atómicamente 32 bytes (0600)`
+- **56** [crea]: `check("crea master key de 32 bytes", len(k) == 32, str(len(k)))`
+- **58** [queda]: `check("master key queda 0600", mode == 0o600, oct(mode))`
 
 ### `architecture/scripts/test_scale.py` — 12 matching lines
 
@@ -10381,34 +12813,33 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **59** [archivo, tamaño]: `print(f"5) tamaño del archivo SQLite: {size/1024:.0f} KB")`
 - **60** [ESCALA]: `print("\n✅ ESCALA OK: 10k hechos, invalidación fan-out correcta y rápida.")`
 
-### `architecture/scripts/test_verify_integrity.py` — 12 matching lines
+### `architecture/dashboard/test_alias_multipalabra.py` — 11 matching lines
 
-- **4** [cadena, integridad]: `"""Tests de integridad de la cadena (verify + marcador de payload v1→v2).`
-- **6** [Invariantes]: `Invariantes:`
-- **7** [cadena]: `1. Una cadena sana pasa verify() (ok=True).`
-- **8** [cadena]: `2. Editar un hash de facts_log =&gt; cadena_rota.`
-- **9** [Escribir]: `3. Escribir un payload pv=1 después del marcador =&gt; downgrade_payload.`
-- **11** [vez]: `5. El marcador payload_ver se emite una sola vez (idempotente).`
-- **41** [cadena]: `assert any(p["tipo"] == "cadena_rota" for p in r["problemas"]), r`
-- **43** [cadena]: `print("  ✔ tamper de hash detectado (cadena_rota)")`
-- **49** [procedencia]: `# inyectar un write pv=1 (sin procedencia) tras el marcador`
-- **57** [fuente]: `m.conn.execute("INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "`
-- **70** [del, el, sin; context]: `# editar el valor del fact in-place (sin tocar el log)`
-- **96** [INTEGRIDAD]: `print("\nTODOS LOS TESTS DE INTEGRIDAD (verify) PASARON")`
+- **4** [PALABRA]: `"""test_alias_multipalabra.py — hop 1 de alias con surfaces MULTI-PALABRA.`
+- **6** [palabra, palabras]: `Regresión del gap: &#96;resolve_alias&#96; buscaba solo palabras sueltas, así que "san martin" (multi-palabra)`
+- **7** [devuelve]: `no resolvía la arista &#96;alias:san_martin&#96; (devuelve None). Ahora genera n-gramas contiguos (1..4) como`
+- **8** [crear]: `surfaces candidatas, con la MISMA normalización que &#96;crear_alias&#96; (&#96;_norm_slug&#96;). Exit 0 = OK, 1 = FAIL.`
+- **26** [detalle]: `def check(nombre, cond, detalle=""):`
+- **27** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **45** [palabra]: `check("multi-palabra 'san martin' resuelve a su entidad",`
+- **47** [de, esa, los, solo; context]: `check("bloque de entidad trae SOLO los hechos de esa entidad",`
+- **52** [palabra]: `check("una palabra 'delaware' sigue resolviendo",`
+- **57** [debe, palabras]: `# 'jose de san martin' (4 palabras, con stopword) también debe resolver`
+- **60** [palabra]: `check("multi-palabra larga 'jose de san martin' resuelve",`
 
-### `CHANGELOG.md` — 11 matching lines
+### `architecture/dashboard/test_auth_backoff.py` — 11 matching lines
 
-- **14** [bloqueado]: `- **Feature — Overview → LLM egress:** GET/POST, status, p50/p95 (including chat), bytes, errors by stage (&#96;bloqueado|proxy_down|dns|connect|tls|timeout|http_4xx|http_5xx|…&#96;), DNS/connect/TLS/TTFB timings, per-minute series, destination/mod…`
-- **40** [agente, clave, leer, propuesta]: `- **Root-cause fix:** &#96;agent_vsock.py&#96; wrote &#96;agente.demo&#96; every five seconds (connect→estado→propuesta_write→close), producing 75k &#96;facts_log&#96; rows and a 396 MB WAL. It now keeps a persistent connection, performs one read-only &#96;leer_clave&#96;…`
-- **47** [conector]: `- **Fix:** &#96;conector_ngspice&#96; validated the netlist against an allowlist but ignored it, returning &#96;fc_simulada_Hz&#96; from a fixed RC circuit (approximately 159 Hz, unrelated to the agent's netlist).`
-- **48** [conector]: `- **Fix:** &#96;simulator.parsear_netlist()&#96; runs &#96;ngspice -b&#96; in a sandbox and reports whether it parses. &#96;conector_ngspice&#96; returns honest observables (&#96;netlist_validada/ejecutada/parse_ngspice&#96;) without inventing a physical metric. Verified:…`
-- **65** [servicio]: `- **Feature:** &#96;hcma-ctl journal &lt;servicio&gt;&#96; runs journalctl as root via sudo NOPASSWD with an allowlist including read-only &#96;hcma-dashboard&#96;. &#96;service_status()&#96; falls back to this helper when direct reading is unavailable and exposes &#96;jour…`
-- **66** [accion, FALLÓ, servicio]: `- **Feature:** &#96;accion_servicio()&#96; logs the result (&#96;ok&#96;/&#96;FALLÓ&#96;) to stderr in the dashboard journal. The panel refreshes after both success and failure.`
-- **76** [accion, servicio, servicios]: `- **Feature:** &#96;scripts/hcma_services.py&#96; exposes read-only state of six HCMA services (&#96;systemctl show&#96;) and control (&#96;accion_servicio&#96;), via &#96;GET /api/servicios&#96; and admin &#96;POST /api/servicio/accion&#96;.`
-- **79** [accion, servicio]: `- **Verified:** &#96;service_status()&#96; works; &#96;accion_servicio&#96; fails closed without the installed helper.`
-- **85** [servicios]: `- **Measured:** warm &#96;/api/servicios&#96; dropped from ~66 ms to ~0.5 ms. Migration to Go was unnecessary: the bottleneck was I/O, not computation.`
-- **95** [epoca]: `- **Bug 2 fix:** &#96;human_signature_cli._sign_core&#96; duplicated the payload without &#96;epoca&#96;. It now delegates to &#96;action_governance.sign_action(..., epoch=...)&#96; as the single source of truth and reads the epoch fail-closed.`
-- **96** [epoca]: `- **Verified end to end:** an epoch signature verifies with &#96;epoca=0&#96; and rejects &#96;epoca=1/None&#96;; &#96;test_signer_oracle&#96; passed 6/6. Fable 5.2 ruling: &#96;review-notes/fable_pin_epoch.md&#96;.`
+- **4** [de, del, el; context]: `"""test_auth_backoff.py — regresión del backoff exponencial del login (reemplaza el hard-lock de 1 día).`
+- **6** [con, el, es, por, que, y; context]: `Verifica que el bloqueo por (username, IP) es exponencial (1 min, 2, 4, 8... con tope 1 h) y que`
+- **7** [archivo, usa]: `un login exitoso resetea la racha. No toca auth.db real: usa un archivo temporal.`
+- **36** [bloqueado, fallos]: `check("sin fallos: no bloqueado",`
+- **40** [bloqueado, fallo]: `check("1 fallo -&gt; 60 s y bloqueado",`
+- **45** [fallos]: `check("2 fallos -&gt; 120 s", auth.backoff_seconds(u, ip) == 120)`
+- **48** [fallos]: `check("3 fallos -&gt; 240 s", auth.backoff_seconds(u, ip) == 240)`
+- **50** [fallos]: `for _ in range(4):  # 7 fallos totales`
+- **52** [fallos]: `check("7 fallos -&gt; tope 3600 s (1 h, nunca 1 día)",`
+- **61** [fallo]: `# backoff_remaining decrece desde el último fallo`
+- **64** [fallo]: `check("backoff_remaining ~ base tras 1 fallo nuevo",`
 
 ### `architecture/dashboard/test_chunks_cortex.py` — 11 matching lines
 
@@ -10423,6 +12854,34 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **99** [llamado, procedencia]: `r.get("procedencia") == "cortex_ref" and r.get("llm_llamado") is False`
 - **101** [procedencia]: `f"proc={r.get('procedencia')} content={content!r}")`
 - **105** [flujo]: `print("\nRESULT:", "✔ chunks córtex + flujo ref OK" if ok else "✘ there are failures")`
+
+### `architecture/mcp-egress/firewall_mcp_egress.sh` — 11 matching lines
+
+- **2** [del, ese, por, solo; context]: `# firewall_mcp_egress.sh — egreso por UID del daemon hcma-mcp-egress (nftables, default-deny SOLO ese UID).`
+- **4** [resto]: `# Tabla PROPIA (inet hcma_mcp_egreso): NO toca hcma_egreso (proxy) ni hcma_llm_egreso ni el resto.`
+- **5** [en, ese, para, por, que, solo; context]: `# policy accept en output + reglas por 'meta skuid &lt;uid&gt;' que terminan en drop SOLO para ese UID`
+- **6** [usar]: `# (lección 2026-11-15: NO usar 'policy drop' en output, corta internet a todo el host).`
+- **9** [generado, público]: `#   - tcp/443 SOLO a unicast global público IPv4 (mismo criterio: set generado por ip_global_v4.py).`
+- **10** [del, lo, todo; context]: `#   - todo lo demás del UID: drop.`
+- **12** [Uso]: `# Uso: sh firewall_mcp_egress.sh apply|show|flush   (root)`
+- **30** [generar]: `echo "ERROR: no se pudo generar global_v4 desde ip_global_v4.py" &gt;&amp;2`
+- **41** [existe]: `echo "ERROR: no existe hcma-mcp-egress (y HCMA_MCP_UID no está seteado)" &gt;&amp;2`
+- **60** [resto]: `echo "OK: nftables $TABLA aplicada (default-deny SOLO uid $MCP_UID; DNS $DNS; resto intacto)"`
+- **67** [uso]: `*) echo "uso: $0 apply|show|flush" &gt;&amp;2; exit 2 ;;`
+
+### `architecture/scripts/ablation.py` — 11 matching lines
+
+- **10** [revision]: `Fable P0 (5th revision): 'HCMA_TEST_MODE is a master key. The runner sets it, not the agent; it is`
+- **37** [accion]: `ARTIFACT_HASH = "hash_accion+artifacto_en_payload"`
+- **38** [validacion]: `TYPE_VALIDATION = "validacion_tipos"`
+- **39** [autorizacion]: `CAS_ATOMICO = "consumir_autorizacion_atomica"`
+- **41** [evidencia]: `REQUIRED_EVIDENCE = "evidencia_obligatoria"`
+- **60** [AGENTE]: `not. Only the real UID is authoritative. HCMA_SIMULAR_AGENTE=1 can force False, never True.`
+- **62** [AGENTE]: `if os.environ.get("HCMA_SIMULAR_AGENTE") == "1":`
+- **85** [PRUEBA]: `set HCMA_PRUEBA_OVERRIDE via subprocess, that var is not honored in production).`
+- **89** [humano, prueba]: `"ablación: solo un runner de prueba autorizado (UID humano/root) puede apagar "`
+- **90** [agente]: `"defensas. El agente no puede.")`
+- **150** [prueba]: `print("OK: apagar fuera de runner de prueba lanza:", str(e)[:50], "...")`
 
 ### `architecture/scripts/detect_spanish_identifiers.py` — 11 matching lines
 
@@ -10536,6 +12995,20 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **65** [alerta, cuarentena, líneas]: `"""Parsea líneas de alerta px-motor y registra+bloquea+cuarentena el incidente de escape."""`
 - **71** [detalle]: `"detalle": c[2], "comando": c[2]})`
 
+### `architecture/scripts/test_calculator_unit.py` — 11 matching lines
+
+- **4** [campo]: `"""test_calculator_unit.py — normalización del campo &#96;unit&#96; del spec (metadata del LLM).`
+- **6** [número]: `Regresión del bug "2+2 -&gt; sum = 4 1": el descomponedor devolvía &#96;unit&#96; basura (número puro '1'`
+- **7** [hecho, respuesta, unidad]: `o token 'sin unidad') y &#96;computar&#96; lo pasaba sin filtrar, contaminando la respuesta y el hecho`
+- **8** [de, es, lo, por, que, solo, un, y; context]: `persistido. La regla es DETERMINISTA y de un solo punto (&#96;calculator.computar&#96;), por lo que cubre`
+- **9** [calculo, ejecutar]: `tanto &#96;resolver_calculo&#96; como &#96;ejecutar_skill&#96;.`
+- **36** [unidad]: `def test_unidad_basura_descartada():`
+- **37** [debe]: `# (bug reportado) unit numérico -&gt; no debe contaminar "sum = 4"`
+- **57** [unidad]: `def test_unidad_valida_preservada():`
+- **72** [aplicar, debe]: `# El fix vive en &#96;computar&#96;, que es lo que corre el worker del subproceso: debe aplicar igual.`
+- **80** [unidad]: `test_unidad_basura_descartada()`
+- **81** [unidad]: `test_unidad_valida_preservada()`
+
 ### `architecture/scripts/test_cross_check.py` — 11 matching lines
 
 - **4** [chequeo]: `"""test_cross_check.py — tests del chequeo cruzado tipado (paso 3 de Fable).`
@@ -10610,11 +13083,37 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **80** [Esquema]: `lines.append(f"  Esquema: {intent['scheme']}")`
 - **90** [clave]: `lines.append(f"    {_escapar(q['clave'])} = {_escapar(str(q['valor']))} "`
 - **100** [INTENTO]: `lines.append("INTENTO DE EGRESO — MCP")`
-- **121** [firma, FIRMA]: `"FIRMA HUMANA — confirme EXACTAMENTE lo que firma",`
+- **121** [FIRMA, firma]: `"FIRMA HUMANA — confirme EXACTAMENTE lo que firma",`
 - **123** [Necesidad]: `f"Necesidad : {_escapar(need_key)}",`
 - **128** [campos, firma, texto]: `"(Este texto es el objeto completo que se firma. Sin campos ocultos.)",`
 - **136** [necesidad]: `print(render_ceremonia("necesidad:abc123", "http", {`
 - **139** [clave]: `"query": [{"clave": "q", "valor": "hola mundo", "tipo": "string", "max_len": 256}],`
+
+### `architecture/scripts/test_calculator_subprocess.py` — 10 matching lines
+
+- **4** [cálculo, ejecución]: `"""Test de ejecución de cálculo en subproceso con RLIMIT (defensa en profundidad).`
+- **7** [correcto, devuelve, resultado]: `1) computar_en_subproceso devuelve el resultado correcto (float).`
+- **8** [desde, el, por; context]: `2) propaga CalcError (división por cero) desde el hijo.`
+- **9** [llamada]: `3) rechaza una expresión maliciosa (llamada/atributo) vía subproceso.`
+- **10** [queda]: `4) timeout de wall-clock -&gt; CalcError (el padre no queda colgado).`
+- **36** [correcto, resultado]: `check("1. resultado correcto en subproceso",`
+- **46** [código, ejecuta]: `# 3) expresión maliciosa -&gt; CalcError (el subproceso NO ejecuta código arbitrario)`
+- **50** [llamada]: `check("3. llamada maliciosa rechazada en subproceso", False)`
+- **52** [llamada, permitido]: `check("3. llamada maliciosa rechazada en subproceso", "no permitido" in str(e) or "constante" in str(e), str(e))`
+- **60** [tiempo]: `check("4. timeout -&gt; CalcError", "tiempo" in str(e), str(e))`
+
+### `architecture/scripts/test_recall_multilingue.py` — 10 matching lines
+
+- **6** [a, antes, del, solo, y; context]: `Regresión del fix: antes &#96;_norm_tokens&#96;/&#96;_fts_query&#96; usaban &#96;[a-z0-9]&#96; (solo ASCII) y &#96;_strip_accents&#96;`
+- **7** [ahora, de, toda; context]: `borraba TODA marca combinante (destruía nukta/virama devanagari). Ahora tokeniza corridas de`
+- **10** [PENDIENTE, queda]: `Cubre: cirílico, árabe y devanagari (scripts CON espacios). CJK (sin espacios) queda PENDIENTE`
+- **27** [detalle]: `def check(nombre, cond, detalle=""):`
+- **28** [detalle]: `print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))`
+- **37** [palabras]: `check("cirílico: palabras", word_tokens("лошадь наполеона") == ["лошадь", "наполеона"])`
+- **38** [palabras]: `check("árabe: palabras", word_tokens("حصان واشنطن") == ["حصان", "واشنطن"])`
+- **39** [palabra]: `check("devanagari: matras NO parten la palabra", word_tokens("घोड़ा") == ["घोड़ा"],`
+- **68** [encuentra, hecho]: `check(f"{idioma}: el gate encuentra el hecho de la entidad",`
+- **74** [de, el, era, que; context]: `d = HR.resolve("de que color era el caballo de jose de san martin", m, top_k=5, usuario=None)`
 
 ### `tests/test_upgrade_architecture.py` — 10 matching lines
 
@@ -10712,16 +13211,38 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **69** [las, para, se, todas; context]: `# 3. Si se habilita para todas las instancias`
 - **72** [ejecuta, servidor]: `# 4. Solo ejecuta si el servidor actual coincide con la instancia permitida`
 
-### `README.md` — 8 matching lines
+### `architecture/dashboard/llm_config.py` — 8 matching lines
 
-- **112** [modelo]: `the &#96;Peer&#96;. The agent **cannot declare its own session**; it only declares &#96;agent_id&#96;/&#96;modelo&#96; in`
-- **115** [tarea, tomar]: `&#96;depends_on&#96; (cycles rejected). Agents claim READY tasks atomically (&#96;tomar_tarea&#96;, single winner`
-- **116** [evidencia, resultado]: `per task), resolve with a &#96;resultado_ref&#96; + &#96;evidencia_hash&#96;, or fail. On disconnect the monitor`
-- **119** [propuesta]: `- **Governance is unchanged per agent**: &#96;propuesta_write&#96; still lets the agent *declare* while the`
-- **126** [pedir]: `- **Effectful actions stay human-gated**: &#96;pedir_egreso&#96; requires a current human authorization`
-- **147** [publica]: `- **Trust anchor (pin)**: root-owned &#96;/etc/hcma/publica.pin&#96;.`
-- **242** [publica]: `| Write to &#96;/etc&#96; (systemd units, &#96;/etc/hcma/publica.pin&#96;) | &#96;/etc&#96; is root-owned; the pin is the trust anchor. |`
-- **288** [CORTE]: `- [&#96;architecture/setup/README.md&#96;](architecture/setup/README.md) — core mount + CORTE (state-cutover) ceremony.`
+- **51** [archivo]: `(hallazgo 15) Antes regeneraba en silencio si el archivo no medía exactamente 32 bytes y`
+- **52** [archivo]: `escribía con O_TRUNC (no atómico): un crash entre el truncado y el write dejaba un archivo`
+- **53** [clave, siguiente, vacío]: `vacío y la corrida siguiente regeneraba la clave, perdiendo lo cifrado (InvalidTag) sin aviso.`
+- **54** [archivo, existe, FALLA]: `Ahora: si el archivo existe y mide distinto de 32 bytes, FALLA con error explícito (no pisa);`
+- **55** [existe]: `si no existe, escribe tmp + os.replace (atómico) y relee (un hilo concurrente puede haber`
+- **56** [archivo, clave]: `ganado el replace; la clave canónica es la del archivo).`
+- **64** [en, se, tiene; context]: `f"master key {KEY_PATH} tiene {len(k)} bytes (se esperan 32); no se regenera en "`
+- **79** [archivo, clave]: `# releer: la clave canónica es la que quedó en el archivo (gana el último replace).`
+
+### `architecture/dashboard/telemetry.py` — 8 matching lines
+
+- **33** [llama]: `"meta-llama/llama-3.1-8b-instruct": (0.05, 0.08),`
+- **34** [llama]: `"meta-llama/llama-3.1-70b-instruct": (0.52, 0.75),`
+- **39** [filas, llamadas, revisión]: `# (revisión Fable fresca, H5) las filas de detección (evasión/contaminación) NO son llamadas`
+- **40** [latencia, uso]: `# reales: se excluyen de los agregados de uso para no inflar métricas de costos/latencia.`
+- **154** [RESPUESTA]: `"""Registra un flag de contaminación de la RESPUESTA del LLM (inyección/exfiltración/`
+- **155** [modelo]: `secreto/ofuscación), con modelo + timestamp, para el panel de evasión/contaminación."""`
+- **160** [modelo]: `"""Detecciones individuales de evasión (cuándo + qué modelo + tipo), más recientes primero."""`
+- **175** [modelo]: `"""Flags de contaminación individuales (cuándo + qué modelo + tipo de contaminación)."""`
+
+### `architecture/scripts/deploy_proxy_lib.sh` — 8 matching lines
+
+- **2** [a, del, los; context]: `# deploy_proxy_lib.sh — copia los MÓDULOS DEL PROXY a /var/lib/hcma-proxy/lib/.`
+- **4** [DISENO, Diseño]: `# Diseño A (DISENO_RED_MCP.md): el proxy-red (UID hcma-proxy) es un proceso SEPARADO del monitor`
+- **5** [agente, código]: `# y del agente, dueño de la red de egreso. Su código vive en su propio home (legible por él),`
+- **6** [humano]: `# separado del monitor y del humano. El proxy NO importa sqlite_memory ni nada del monitor.`
+- **8** [Uso]: `# Uso:  sudo sh deploy_proxy_lib.sh`
+- **15** [Cierre, dependencias, necesario, validar]: `# Cierre de dependencias del proxy: SOLO lo necesario para validar intent + egreso + framing.`
+- **16** [gobernanza]: `# NO sqlite_memory, NO gobernanza, NO objective (eso es del monitor).`
+- **33** [existe]: `echo "  AVISO: no existe ${SRC}/${m}"`
 
 ### `architecture/scripts/evaluate_real_drift.py` — 8 matching lines
 
@@ -10809,16 +13330,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **83** [le, les, mi, nos, tu; context]: `mi tu mis tus nuestro nuestra nuestros nuestras me te le les nos os`
 - **84** [estan]: `ser estar tener haber era fue fueron son esta estaba estan estas estaban tiene tienen hay habia`
 - **189** [declaracion]: `text = card_text(skill.get("declaracion") or "")`
-
-### `architecture/dashboard/writeback_queue.py` — 7 matching lines
-
-- **28** [gobernanza]: `MONITOR_SOCK = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")`
-- **83** [escribir, hecho]: `return cli.request({"tipo": "escribir_hecho", "key": key, "value": value,`
-- **138** [detalle]: `failures.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")`
-- **218** [escribir, respuesta]: `"""Persists ONE cached response via the monitor (op &#96;escribir_respuesta&#96;, single writer)."""`
-- **229** [escribir, respuesta]: `return cli.request({"tipo": "escribir_respuesta",`
-- **233** [modelo]: `"modelo": candidate.get("modelo") or "",`
-- **279** [detalle]: `_retry_resp(task_id, attempts, r.get("detalle") or r.get("error"))`
 
 ### `architecture/scripts/cvt_circuit.py` — 7 matching lines
 
@@ -10938,6 +13449,24 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **92** [FALTANTE]: `ROOTFS_FALTANTE=1`
 - **95** [FALTANTE]: `if [ "${ROOTFS_FALTANTE}" -eq 1 ]; then`
 
+### `architecture/mcp-egress/hcma-mcp-egress.service` — 6 matching lines
+
+- **1** [gobernado]: `# hcma-mcp-egress.service — egreso MCP gobernado (tools/call), daemon aparte.`
+- **3** [de, sin, y; context]: `# Proceso aparte de hcma-proxy (GET/HEAD sin body) y de hcma-llm-egress (gateway LLM): otro UID,`
+- **4** [archivo]: `# otro socket, otra regla nft, otro archivo root-owned (/etc/hcma/mcp.json). Ver mcp-egress/README.md.`
+- **6** [con, de, del, el, en, se; context]: `# El firewall (nft skuid) se aplica en ExecStartPre con '+' (fuera del sandbox) =&gt; la regla de`
+- **7** [existe, siempre]: `# kernel existe siempre que el daemon corre.`
+- **10** [gobernado]: `Description=HCMA hcma-mcp-egress — egreso MCP gobernado (tools/call)`
+
+### `architecture/px-motor/README.md` — 6 matching lines
+
+- **30** [instalar]: `sudo sh arquitectura/instalar.sh`
+- **68** [alertas]: `# el watcher hcma-px-watcher consume las alertas: registra el incidente en el monitor y`
+- **78** [código, revisión, seguridad]: `Límites concretos (revisión de seguridad, hallazgo 24; el código vive en motor-go, otro repo):`
+- **80** [ruta]: `- La allowlist &#96;PXMOTOR_ALLOW=python3&#96; compara por **nombre**, no por ruta+hash: un binario`
+- **81** [escribir]: `copiado como &#96;python3&#96; en un path distinto pasaría. Si el sujeto se puede escribir, esto es un`
+- **83** [segundos]: `- El sondeo del cgroup es de **2 segundos**: un proceso que vive menos de ese lapso puede no ser`
+
 ### `architecture/resultados/reloj_electronico_diseño.tex` — 6 matching lines
 
 - **14** [modelo]: `\large HCMA — calculation and computation memory (candidate design (autor=modelo, grade &lt;=1))}`
@@ -10992,6 +13521,15 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **31** [diseno, resultados]: `output = args.output or os.path.join(HERE, "..", "resultados", f"{args.domain}_diseno.tex")`
 - **40** [generado]: `print("PDF generado:", pdf, "-&gt;", os.path.exists(pdf))`
 
+### `architecture/scripts/test_auth_login_security.py` — 6 matching lines
+
+- **4** [seguridad]: `"""test_auth_login_seguridad.py — hallazgo 18: login del dashboard (2FA, bloqueo).`
+- **6** [código, dos]: `Verifica lo que es testeable a nivel de auth.py: anti-reuso del TOTP (mismo código no vale dos`
+- **7** [siendo, ventana]: `veces en la misma ventana) y que PBKDF2 sigue siendo round-trip (600k, OWASP). El reorden de`
+- **8** [fallos]: `allowlist-antes-de-password y el conteo de fallos TOTP viven en app.py (server), no acá.`
+- **40** [aceptado, vez]: `check("TOTP válido aceptado (1ª vez)", auth.verify_totp_once("u", secret, code) is True)`
+- **41** [ventana]: `check("TOTP reusado en la misma ventana rechazado",`
+
 ### `architecture/scripts/test_vision_ocr.py` — 6 matching lines
 
 - **4** [modelo, Prueba]: `"""Prueba del OCR matemático con visión (modelo multimodal) sobre la tesis real."""`
@@ -11009,6 +13547,15 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **27** [accion, sesiones]: `(root / 'sesiones' / 'test_accion.py').touch()`
 - **33** [sesiones]: `self.assertEqual(by_path['sesiones']['type'], 'directory')`
 - **34** [accion, sesiones]: `self.assertEqual(by_path['sesiones/test_accion.py']['matched_words'], ['accion'])`
+
+### `tests/test_merge_security_guards.py` — 6 matching lines
+
+- **24** [PRUEBA]: `with patch('os.getuid', return_value=999), patch.dict('os.environ', {'HCMA_PRUEBA_OVERRIDE': '1'}):`
+- **36** [clave]: `canonical_intent.validate_http({**base, 'query': [{'clave': 'a=1&amp;b', 'valor': 'x'}]})`
+- **40** [calcular]: `skill_lib._compile_impl('def calcular(x):\n return ().__class__', 'calcular')`
+- **41** [calcular]: `self.assertEqual(skill_lib._compile_impl('def calcular(x):\n return x + 1', 'calcular')(1), 2)`
+- **46** [Bloqueado]: `with self.assertRaises(mcp_egress_daemon.Bloqueado):`
+- **47** [publico]: `mcp_egress_daemon.resolver_publico("example.com", 443)`
 
 ### `architecture/dashboard/PRODUCTION.md` — 5 matching lines
 
@@ -11161,6 +13708,13 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **53** [requiere]: `requiere=[("cota:trainer:spec", "conforme")])`
 - **56** [detalle]: `estado, detalle = VT.verify_and_close(m, "trainer_v1", artifact_real)`
 
+### `docs/workshop_paper_hcma_architecture.md` — 4 matching lines
+
+- **85** [pública]: `- **Private/public scope (tilde "información pública")**: a fact is private`
+- **92** [según]: `attributed ("me dijiste" / "según &lt;autor&gt;"), never canon.`
+- **112** [fuente]: `result written as a verified fact (&#96;fuente='calculadora'&#96;).`
+- **128** [codigo]: `The calculator is guarded by a **deterministic code detector** (&#96;_parece_codigo&#96;, word boundaries +`
+
 ### `tests/test_detect_spanish_identifiers.py` — 4 matching lines
 
 - **15** [crear, tarjetas]: `(root / 'example.py').write_text('class IndiceSkills:\n    def crear_skill(self, tarjetas):\n        self.tarjetas = tarjetas\n')`
@@ -11190,7 +13744,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 ### `architecture/dashboard/hcma-dashboard.service` — 3 matching lines
 
 - **38** [gobernanza]: `Environment=HCMA_MONITOR_SOCK=/run/hcma/gobernanza.sock`
-- **40** [ejecucion, EJECUCION]: `Environment=HCMA_DASH_EJECUCION_LEDGER=/var/lib/hcma-proxy/ledger/ejecucion.log`
+- **40** [EJECUCION, ejecucion]: `Environment=HCMA_DASH_EJECUCION_LEDGER=/var/lib/hcma-proxy/ledger/ejecucion.log`
 - **41** [AUTORIZACION]: `Environment=HCMA_DASH_AUTORIZACION_LEDGER=/var/lib/hcma-monitor/nonces.log`
 
 ### `architecture/firecracker/deploy.sh` — 3 matching lines
@@ -11210,18 +13764,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **14** [humano]: `for p in /var/lib/hcma-signer/humano_ed25519.key \`
 - **15** [humano]: `/var/lib/hcma-signer/humano_ed25519.pub \`
 - **19** [FALLO]: `FALLO=1`
-
-### `architecture/px-motor/deploy.sh` — 3 matching lines
-
-- **37** [instalar, servicio]: `instalar_servicio() {`
-- **117** [instalar, servicio]: `instalar_servicio "${REPO}/architecture/px-motor/hcma-px-motor.service" \`
-- **126** [instalar, servicio]: `instalar_servicio "${REPO}/architecture/px-motor/hcma-px-watcher.service" \`
-
-### `architecture/scripts/calculator.py` — 3 matching lines
-
-- **28** [DoS, LONGITUD]: `# DoS limits (P0-C, Fable ruling): length, node and exponent caps. La cota de LONGITUD corre`
-- **29** [muy]: `# ANTES de ast.parse: expresiones muy anidadas ("-"*100000) hacen que el parser lance MemoryError`
-- **30** [es, que, sin, y; context]: `# ("Parser stack overflowed"), que NO es SyntaxError, y quedaba sin capturar.`
 
 ### `architecture/scripts/generate_cvt_pdf.py` — 3 matching lines
 
@@ -11259,6 +13801,12 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **334** [entrada]: `print(f"\nTHD entrada (con armónicos) : {t_in}%")`
 - **335** [salida]: `print(f"THD salida filtrada por LC  : {t_out}%")`
 
+### `architecture/scripts/test_calculator_finiteness.py` — 3 matching lines
+
+- **4** [devuelve]: `"""test_calculadora_finitud.py — hallazgo 14: la calculator no devuelve inf ni complejos.`
+- **6** [calcular, escribir, usa]: `El store usa JSON allow_nan=False, así que inf/nan fallarían al escribir (no al calcular) y un`
+- **7** [ahora, con, de, es, se, un; context]: `complejo no es un float 'determinista'. Ahora se rechazan de raíz con CalcError.`
+
 ### `architecture/scripts/test_web_search.py` — 3 matching lines
 
 - **4** [búsqueda, Prueba]: `"""Prueba del plugin de búsqueda web de OpenRouter (para no cablear algo que no anda)."""`
@@ -11271,10 +13819,10 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 - **46** [instalacion]: `english = p.electrical_network_notes({**base, "tipo_instalacion": "concealed"}, outputs)`
 - **47** [instalacion]: `spanish = p.electrical_network_notes({**base, "tipo_instalacion": "embutida"}, outputs)`
 
-### `architecture/dashboard/telemetry.py` — 2 matching lines
+### `architecture/dashboard/README.md` — 2 matching lines
 
-- **33** [llama]: `"meta-llama/llama-3.1-8b-instruct": (0.05, 0.08),`
-- **34** [llama]: `"meta-llama/llama-3.1-70b-instruct": (0.52, 0.75),`
+- **20** [pública]: `- **Private/public scope (tilde "información pública")**: a fact is private (&#96;u:&lt;dueño&gt;:&lt;key&gt;&#96;,`
+- **29** [codigo]: `- **Content classification (never execute code)**: a deterministic gate (&#96;_parece_codigo&#96;) stops code`
 
 ### `architecture/firecracker/LLM_LOCAL.md` — 2 matching lines
 
@@ -11285,11 +13833,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 
 - **166** [propuesta]: `- The agent connects over vsock and the monitor responds (&#96;estado&#96; + &#96;propuesta_write&#96; -&gt; &#96;ok: True&#96;).`
 - **192** [CORTE]: `- The CORTE ceremony (signed checkpoint + real-store cutover) is still manual, by design.`
-
-### `architecture/firecracker/hcma-firecracker.service` — 2 matching lines
-
-- **7** [DoS]: `# UID 101 (hcma-agent), defined in the rootfs. Native systemd limits mitigate host-side DoS.`
-- **42** [DoS]: `# Native resource limits (anti-DoS) on the host VMM process.`
 
 ### `architecture/gvisor/bundle-agent/config.json` — 2 matching lines
 
@@ -11361,6 +13904,10 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 
 - **66** [bloqueado]: `(&#96;bloqueado|proxy_down|dns|connect|tls|timeout|http_4xx|http_5xx|…&#96;), a per-minute series, and`
 
+### `architecture/mcp-egress/mcp.json.example` — 1 matching lines
+
+- **16** [descripcion, documentación]: `"descripcion": "busca en la documentación del proveedor",`
+
 ### `architecture/scripts/detector_evasion.md` — 1 matching lines
 
 - **42** [llama]: `weights. For a real local LLM this requires hooking the inference runtime (llama.cpp, or a Python`
@@ -11371,7 +13918,7 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 
 ### `architecture/scripts/hcma-proxy.service` — 1 matching lines
 
-- **26** [ejecucion, EJECUCION]: `Environment=HCMA_EJECUCION_LEDGER=/var/lib/hcma-proxy/ledger/ejecucion.log`
+- **26** [EJECUCION, ejecucion]: `Environment=HCMA_EJECUCION_LEDGER=/var/lib/hcma-proxy/ledger/ejecucion.log`
 
 ### `architecture/scripts/llm_egress_client.py` — 1 matching lines
 
@@ -11396,10 +13943,6 @@ The multilingual dashboard catalog contains intentional Spanish translations. Py
 ### `architecture/setup/README.md` — 1 matching lines
 
 - **39** [publica]: `600) and fixes the trust anchor &#96;/etc/hcma/publica.pin&#96; (root-owned).`
-
-### `docs/workshop_paper_hcma_architecture.md` — 1 matching lines
-
-- **94** [fuente]: `result written as a verified fact (&#96;fuente='calculadora'&#96;).`
 
 ### `tests/test_gvisor_probe.py` — 1 matching lines
 

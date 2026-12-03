@@ -33,11 +33,9 @@ def _log_read_error(context, exc):
 
 # Must match prototype.TRUSTED_SOURCES; duplicated to avoid a circular import.
 # `test` is not an independent authority: trust is inherited through lineage (calculator).
-# 'calculadora' is the LEGACY string (incomplete ES→EN migration in callers): it is accepted as
-# a bridge until they migrate to 'calculator'. Both mean the SAME calculation source.
 TRUSTED_SOURCES = {"calculator", "calculadora", "usuario", "ingeniero", "tabla"}
 
-# Version of the hashed payload in facts_log. v1 = without lineage/session; v2 = includes df/auth/meta/sid.
+# Version of the hashed payload in facts_log. v1 omits lineage/session; v2 includes df/auth/meta/sid.
 PAYLOAD_VER = 2
 
 # Default quorum for multisignature deletion: the number of distinct validators (users)
@@ -56,9 +54,9 @@ CATEGORIES_REVOCATION = {"etica", "moral", "peligroso", "error", "pii", "otro"}
 PUBLIC_KEY_PREFIX = "pubkey:"
 
 # Prefix for governed actions that degrade security and are awaiting quorum:
-# `accion_gobernada:<hash_propuesta>` -> {tipo_accion, objective, propuesta_por, motivo, payload,
-# quorum, votos, estado}. Once quorum is reached, the MONITOR executes the domain
-# (incident_lifecycle/tool_lifecycle) and marks it `ejecutada`. Same quorum as deletion.
+# `accion_gobernada:<hash_propuesta>` -> {tipo_accion, objetivo, propuesta_por, motivo, payload,
+# quorum, votos, estado}. Once quorum is reached, the monitor executes the domain action
+# (incidents/tools) and marks it `ejecutada`. It uses the same quorum as deletion.
 GOVERNED_ACTION_PREFIX = "accion_gobernada:"
 
 # Similarity threshold (Jaccard over character 4-grams) for rejecting a future write as
@@ -144,9 +142,6 @@ sobre su sus lo cuando donde""".split())
 
 
 def _strip_accents(s):
-    """NFKD + remove ONLY the LATIN combining marks (U+0300–U+036F). Preserves non-latin scripts:
-    their marks (devanagari nukta/virama, arabic harakat, etc.) are phonetically relevant and must
-    not be destroyed."""
     s = unicodedata.normalize("NFKD", str(s))
     return "".join(c for c in s if not (0x0300 <= ord(c) <= 0x036F))
 
@@ -567,10 +562,10 @@ class HCMAMemorySQLite:
 
     def _log(self, version, key, value, unit, verified, source, derived_from=None,
              authority=None, meta=None, session_id=None):
-        """Record a write with its COMPLETE payload (lineage, authority, metadata, session) in the chain.
+        """Record a write with its complete payload (lineage, authority, metadata and session).
 
-        `df` (derived_from) is HASHED: provenance is tamper-evident, not just a view. `pv` (payload
-        version) distinguishes old events without lineage/session coverage."""
+        `df` (derived_from) is hashed, so provenance is tamper-evident rather than just a view.
+        `pv` identifies older events whose payloads do not cover lineage and session."""
         authority = int(verified) if authority is None else int(authority)
         return self._append_log("write", key, version, {
             "pv": PAYLOAD_VER, "v": version, "k": key, "val": value, "u": unit,
@@ -724,22 +719,10 @@ class HCMAMemorySQLite:
             raise
 
     def consume_authorization_atomically(self, key, nonce, tool_id, action_hash, session_id=None):
-        """Consume the NONCE in a SINGLE transaction (atomic CAS). Does NOT mutate facts.value.
+        """Consume a nonce atomically without mutating signed fact payloads.
 
-        (finding 10) Before, it also did json_set('$.usada',1) on the fact, which diverged from the
-        write event and broke tamper-evidence (verify() gave a false 'fact_payload_divergente' after
-        each consumption). Now consumption is tracked ONLY by the nonce (anti-replay, append-only);
-        'usada' is vestigial and 'consumed' is derived from the nonce (current/consumed authorization).
-
-        Fable RULING (session/authorization): if `session_id` is not None, the session is a PREDICATE
-        (SELECT in the SAME transaction, without mutating the fact): another session does NOT consume
-        the nonce.
-
-        Returns True only if the nonce is new (and, if applicable, the session matches) in the same
-        transaction. If anything fails, total ROLLBACK (the permission is not burned).
-
-        ABLATION: if CAS_ATOMICO is off, a NON-atomic consumption is used (which does mutate usada,
-        to demonstrate the replay attack).
+        When supplied, session_id must match in the same transaction. A duplicate nonce or
+        mismatched session rolls back the entire operation. The ablation path is non-atomic.
         """
         import ablation as AB
         if not AB.is_active(AB.CAS_ATOMICO):
@@ -757,12 +740,7 @@ class HCMAMemorySQLite:
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
-            # (finding 10) we do NOT mutate facts.value: consumption is tracked ONLY by the nonce
-            # (anti-replay, append-only). Before, json_set('$.usada',1) diverged from the write event
-            # and verify() gave a false 'fact_payload_divergente' after each legitimate consumption.
-            # The usada flag is now vestigial (always 0); 'consumed' is DERIVED from the nonce.
-            # If session_id is not None, the session is a PREDICATE (SELECT in the SAME transaction,
-            # without mutating the fact): another session does NOT consume the nonce.
+            # Check session binding within the transaction; nonce insertion is the CAS.
             if session_id is not None:
                 cur_ses = c.execute(
                     "SELECT 1 FROM facts WHERE key=? AND authority=1 "
@@ -771,7 +749,7 @@ class HCMAMemorySQLite:
                 if cur_ses is None:
                     c.execute("ROLLBACK")
                     return False
-            # consume the nonce (UNIQUE): the real CAS. If already present, roll back everything.
+            # consumir el nonce (UNIQUE): el CAS real. Si ya estaba, revierte TODO.
             cur_nonce = c.execute(
                 "INSERT OR IGNORE INTO nonces_consumidos(nonce, seq, ts, tool_id, hash_accion) "
                 "VALUES(?, COALESCE((SELECT MAX(seq)+1 FROM nonces_consumidos), 1), ?, ?, ?)",
@@ -780,7 +758,7 @@ class HCMAMemorySQLite:
             if cur_nonce != 1:
                 c.execute("ROLLBACK")
                 return False
-            # hash chain (append-only) in the SAME transaction
+            # 3) Append to the hash chain in the same transaction.
             prev = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             prev_h = prev[0] if prev else ""
             canon = json.dumps({"op": "consumir_autorizacion", "k": key, "nonce": nonce,
@@ -844,8 +822,8 @@ class HCMAMemorySQLite:
                 meta["tipo"] = "claimed"
                 if cur is not None:
                     meta["conflicts_with"] = cur["version"]
-                # Right to erasure: a claim CAN have lineage (e.g. derived from an ingested PDF).
-                # We keep it so that inherited deletion reaches the entire tree.
+                # Right to erasure: a claim can have lineage (for example, from an ingested PDF).
+                # Preserve it so inherited deletion reaches the entire tree.
                 version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
                 c.execute(
                     "INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "
@@ -994,11 +972,11 @@ class HCMAMemorySQLite:
             raise
 
     def marcar_stale_fuente(self, fuente, exact=False, session_id=None):
-        """Revocation cascade (Fable M3): mark stale=1 all CURRENT rows whose `fuente` starts with
-        `fuente` (or is exact if exact=True). Used by revocar_server/tool of MCP to remove from
-        retrieval everything ingested from a revoked channel. Kept in audit, not deleted.
+        """Cascada de revocación (Fable M3): marca stale=1 todas las filas VIGENTES cuyo `fuente`
+        empiece por `fuente` (o sea exacto si exact=True). Lo usa revocar_server/tool de MCP para
+        sacar de la recuperación todo lo ingerido de un canal revocado. Queda en audit, no se borra.
 
-        Returns the number of rows retired."""
+        Devuelve el nº de filas retiradas."""
         c = self.conn
         esc = fuente.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         c.execute("BEGIN IMMEDIATE")
@@ -1016,7 +994,7 @@ class HCMAMemorySQLite:
             raise
 
     def migrate_chat_verified_to_claimed(self, session_id="migracion_a2"):
-        """Migration A2: downgrade facts that the OLD chat wrote as verified to claimed.
+        """Migración A2: degrada hechos que el chat VIEJO escribió como verified a claimed.
 
         Select current verified user facts with non-empty meta.usuario, create an unverified
         'chat:usuario' row with meta.migrado_de=<version>, mark the old row stale and log
@@ -1065,13 +1043,9 @@ class HCMAMemorySQLite:
 
     def write_cas(self, key, value, expected_version, unit="", source="base", verified=False,
                   meta=None, derived_from=None, session_id=None):
-        """CAS by VERSION: write a new version ONLY if the latest version of `key` is
-        `expected_version`. Returns the new version, or None if it lost the race (another writer
-        advanced the version).
-
-        Turns "single-writer" atomicity (CONVENTION) into MECHANISM (Fable ruling, task_pool pool):
-        the transition write fails if the version changed between read and write. Cheap, and
-        survives someone breaking the single-writer invariant."""
+        """Write a new version only if the latest version of key equals expected_version.
+        Return the new version, or None if another writer advanced it. This version CAS turns
+        single-writer atomicity from a convention into a mechanism for task transitions."""
         derived_from = derived_from or {}
         meta = meta or {}
         c = self.conn
@@ -1132,8 +1106,8 @@ class HCMAMemorySQLite:
         return self._fact(row) if row else None
 
     def _alias_row(self, surface, prefijo=""):
-        """Look up an alias edge by exact surface: (target, tier) or None.
-        `prefijo` = '' (public alias) or 'u:<owner>:' (owner's private alias)."""
+        """Lookup de una arista alias por surface exacta: (target, tier) o None.
+        `prefijo` = '' (alias público) o 'u:<dueño>:' (alias privado del dueño)."""
         key = prefijo + "alias:" + surface
         f = self.current(key)
         if f is not None:
@@ -1146,30 +1120,30 @@ class HCMAMemorySQLite:
         return None
 
     def alias_target(self, surface, usuario=None):
-        """Scope: first the user's PRIVATE alias (`u:<owner>:alias:<s>`), then the public one.
-        Another user's private alias is never consulted."""
+        """Alcance: primero el alias PRIVADO del usuario (`u:<dueño>:alias:<s>`), luego el público.
+        Un alias privado de otro usuario nunca se consulta."""
         if usuario is not None and str(usuario).strip():
             pref = prefijo_privado(usuario)
-            r = self._public_or_legacy_alias(surface, pref)
+            r = self._alias_publico_o_legacy(surface, pref)
             if r is not None:
                 return r
-        return self._public_or_legacy_alias(surface, "")
+        return self._alias_publico_o_legacy(surface, "")
 
-    def alias_private(self, surface, usuario):
-        """PRIVATE alias of `usuario` ONLY (without the public fallback). For the private write
-        guard: a PUBLIC alias of another user must not block a private write (they are distinct
-        entities)."""
+    def alias_privado(self, surface, usuario):
+        """Alias PRIVADO SOLO del `usuario` (sin el fallback público). Para el guard de escritura
+        privada: un alias PÚBLICO de otro usuario no debe bloquear un write privado (son entidades
+        distintas)."""
         if usuario is None or not str(usuario).strip():
             return None
-        return self._public_or_legacy_alias(surface, prefijo_privado(usuario))
+        return self._alias_publico_o_legacy(surface, prefijo_privado(usuario))
 
-    def _public_or_legacy_alias(self, surface, prefijo):
-        """Return (target, tier) for a typed alias surface, or None (P0-B).
+    def _alias_publico_o_legacy(self, surface, prefijo):
+        """Devuelve (target, tier) para una surface de alias tipada, o None (P0-B).
 
-        The alias edge is a fact `alias:<surface>` whose value is the canonical ENTITY. tier
-        ∈ {'verified','claimed'} according to the edge state. One alias hop, not recursive.
-        P1 multilingual: tries the new surface (Unicode) and then the LEGACY (without accents/ASCII)
-        to avoid breaking aliases persisted before the fix."""
+        La arista alias es un hecho `alias:<surface>` cuyo value es la ENTIDAD canónica. tier
+        ∈ {'verified','claimed'} según el estado de la arista. Un salto de alias, no recursivo.
+        P1 multi-idioma: intenta la surface nueva (Unicode) y luego la LEGACY (sin acentos/ASCII)
+        para no romper aliases persistidos antes del fix."""
         r = self._alias_row(surface, prefijo)
         if r is not None:
             return r
@@ -1180,14 +1154,14 @@ class HCMAMemorySQLite:
 
     def create_alias(self, surface, target, source="extractor", verified=False,
                     session_id=None, usuario_privado=None, meta_extra=None):
-        """Write a typed alias edge `alias:<surface>` -> target (P0-B).
+        """Escribe una arista alias tipada `alias:<surface>` -> target (P0-B).
 
-        Used in INGESTION (the extractor proposes surface/target) and in backfill. The surface is
-        normalized (lowercase, no accents, slug); the target is an existing entity. A target that is
-        itself another alias is flattened (alias->alias is not written).
+        Se usa en la INGESTA (el extractor propone surface/target) y en el backfill. La surface
+        se normaliza (minúsculas, sin acentos, slug); el target es una entidad existente. Un
+        target que es otra alias se aplana (no se escribe alias->alias).
 
-        The DETECTION of the alias relationship is NOT done here (it would be language-dependent):
-        the LLM proposes it at write time (language-agnostic) and it stays claimed until confirmed."""
+        La DETECCIÓN de la relación de alias NO se hace acá (sería dependiente de idioma): la
+        propone el LLM en escritura (agnóstico de idioma) y queda claimed hasta confirmación."""
         surface = _norm_slug(surface)
         if not surface or not target or not _entidad_valida(target):
             return None
@@ -1197,7 +1171,7 @@ class HCMAMemorySQLite:
             existing = self.alias_target(target, usuario=usuario_privado)
         key = "alias:" + surface
         if usuario_privado is not None:
-            # PRIVATE alias: inherits the owner's scope (does not reveal nor resolve other entities)
+            # alias PRIVADO: hereda el alcance del dueño (no revela ni resuelve entidades ajenas)
             key = clave_privada(usuario_privado, key)
         meta = {"tipo": "alias", "target": target}
         meta.update(meta_extra or {})
@@ -1237,14 +1211,14 @@ class HCMAMemorySQLite:
             out.add(r["key"][len(pref):])
         return out
 
-    def facts_entidad(self, entidad, usuario=None):
-        """Return ALL current facts (verified, authority=1, stale=0) of an ENTITY `<entidad>:*`,
-        ordered by key. Each fact carries `prop` (suffix after '<entidad>:') to allow ordering by
-        literal hit without hardcoding language.
+    def entity_facts(self, entidad, usuario=None):
+        """Devuelve TODOS los hechos vigentes (verified, authority=1, stale=0) de una ENTIDAD
+        `<entidad>:*`, ordenados por key. Cada hecho lleva `prop` (sufijo tras '<entidad>:') para
+        poder ordenar por hit literal sin hardcodear idioma.
 
-        Used in the alias hop 2 (closed-world block, fable_propiedad_llm_fable.md ruling): the
-        PROPERTY is semantic and selected by the LLM, but the injected evidence is deterministic
-        (set + order)."""
+        Se usa en el salto 2 de alias (bloque de mundo cerrado, dictamen
+        fable_propiedad_llm_fable.md): la PROPIEDAD es semántica y la selecciona el LLM, pero la
+        evidencia inyectada es determinista (conjunto + orden)."""
         if not _entidad_valida(entidad):
             return []
         out = []
@@ -1295,12 +1269,9 @@ class HCMAMemorySQLite:
         return [r["key"] for r in rows]
 
     def current_raw(self, key):
-        """PURE READ (internal audit): the LATEST version of `key` WITHOUT filtering authority/
-        verified/stale. For internal accounting records (evidence, nonces) that are unverified
-        but governed by their own namespace and signed by the objective.
-
-        Do NOT expose as an LLM tool (would expose unverified candidates).
-        """
+        """Pure internal-audit read of the latest key version without filtering authority,
+        verification or stale state. Used for governed internal records such as evidence and
+        nonces. Do not expose it to an LLM as a tool."""
         row = self.conn.execute(
             "SELECT * FROM facts WHERE key=? ORDER BY version DESC LIMIT 1", (key,)).fetchone()
         return self._fact(row) if row else None
@@ -1363,8 +1334,8 @@ class HCMAMemorySQLite:
                 value_for_hash = _dec(r["value"]) if r is not None else None
             value_hash = _value_hash(value_for_hash) if value_for_hash is not None else None
             shingles = _shingles_hash(value_for_hash) if value_for_hash is not None else []
-            # INHERITED deletion: invalidate the FULL transitive closure (verified AND claimed),
-            # including facts of OTHER users derived from the origin. Only touches that tree.
+            # BORRADO POR HERENCIA: invalidar TODA la clausura transitiva (verified Y claimed),
+            # incluyendo hechos de OTROS usuarios derivados del origen. Solo toca ese árbol.
             desc = self._transitive_descendants(key)
             affected = [d["version"] for d in desc if not d["stale"]]
             if affected:
@@ -1443,7 +1414,7 @@ class HCMAMemorySQLite:
             raise
 
     def is_revoked(self, key):
-        """DERIVED: is the key in the revocation denylist (in its same scope)?"""
+        """DERIVADO: ¿la key está en la denylist de revocación (en su mismo alcance)?"""
         return self.current(_tombstone_key(key)) is not None
 
     def _active_revocations(self):
@@ -1467,24 +1438,24 @@ class HCMAMemorySQLite:
         return out
 
     def _denylist_match(self, key, value):
-        """Return None if the write is acceptable, or a rejection dict if it collides with the
-        revocation denylist (by exact key, by EXACT value or by SIMILAR value).
+        """Devuelve None si el write es aceptable, o un dict de rechazo si choca contra la
+        denylist de revocación (por key exacta, por valor EXACTO o por valor SIMILAR).
 
-        The rejection dict cites the hash of the revoked fact, the reason, the category and the
-        match type (key|valor|similar), so the denial is actionable and auditable.
+        El dict de rechazo cita el hash del hecho revocado, el motivo, la categoría y el tipo
+        de match (key|valor|similar), para que la negativa sea accionable y auditable.
 
-        Scope (Fable ruling #3/#4): a private tombstone lives under the SAME owner, and the
-        comparison by VALUE is only done against tombstones of the SAME owner (or public ones).
-        Thus a revocation by A is not an oracle nor does it block B's write."""
+        Alcance (dictamen Fable #3/#4): el tombstone de un privado vive bajo el MISMO dueño, y la
+        comparación por VALOR solo se hace contra tombstones del MISMO dueño (o públicos). Así una
+        revocación de A no es un oráculo ni bloquea la escritura de B."""
         if _es_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
             return None
-        # 1) exact key (same scope)
+        # 1) key exacta (mismo alcance)
         t = self.current(_tombstone_key(key))
         if t is not None:
             v = t.get("value") or {}
             return {"tipo": "key", "hash": v.get("value_hash"), "motivo": v.get("motivo"),
                     "categoria": v.get("categoria"), "key": key}
-        # 2) EXACT or SIMILAR value, ONLY against tombstones of the SAME owner (private) or public.
+        # 2) valor EXACTO o SIMILAR, SOLO contra tombstones del MISMO dueño (privado) o públicos.
         vh = _value_hash(value)
         sh_new = _shingles_hash(value)
         dueno = dueno_de(key)
@@ -1509,7 +1480,7 @@ class HCMAMemorySQLite:
 
     def revocation_quorum(self):
         """Return the number of distinct validators required to execute deletion (at least one)."""
-        row = self.conn.execute("SELECT v FROM hcma_meta WHERE k='revocation_quorum'").fetchone()
+        row = self.conn.execute("SELECT v FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum') ORDER BY CAST(v AS INTEGER) DESC LIMIT 1").fetchone()
         if row is None:
             return QUORUM_REVOCATION_DEFAULT
         try:
@@ -1521,9 +1492,9 @@ class HCMAMemorySQLite:
         """Bootstrap the initial quorum (at least one) only if not already set.
         Subsequent changes use propose_quorum_change and vote_quorum_change under current quorum."""
         if isinstance(n, bool) or not isinstance(n, int) or n < 1:
-            raise ValueError("revocation_quorum must be an integer >= 1")
+            raise ValueError("quorum_revocacion must be an integer >= 1")
         # Check before opening the transaction to avoid a double rollback if already set.
-        if self.conn.execute("SELECT 1 FROM hcma_meta WHERE k='revocation_quorum'").fetchone():
+        if self.conn.execute("SELECT 1 FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum')").fetchone():
             raise ValueError("quorum is already set; use propose_quorum_change to change it")
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
@@ -1532,8 +1503,9 @@ class HCMAMemorySQLite:
                 "pv": PAYLOAD_VER, "op": "set_revocation_quorum",
                 "autor": author, "quorum": n,
             })
-            c.execute("INSERT INTO hcma_meta(k,v) VALUES('revocation_quorum',?) "
+            c.execute("INSERT INTO hcma_meta(k,v) VALUES('quorum_revocacion',?) "
                       "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (str(n),))
+            c.execute("UPDATE hcma_meta SET v=? WHERE k='revocation_quorum'", (str(n),))
             c.execute("COMMIT")
         except Exception:
             c.execute("ROLLBACK")
@@ -1566,7 +1538,7 @@ class HCMAMemorySQLite:
         if existing is not None and (existing.get("value") or {}).get("pubkey_hex") == pubkey_hex:
             return existing["version"]  # idempotente: misma clave ya registrada
         quorum_set = self.conn.execute(
-            "SELECT 1 FROM hcma_meta WHERE k='revocation_quorum'").fetchone() is not None
+            "SELECT 1 FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum')").fetchone() is not None
         if quorum_set:
             if not isinstance(signature_hex, str) or not signature_hex or ts_exp is None:
                 raise ValueError("pubkey registration after bootstrap requires an Ed25519 signature")
@@ -1665,7 +1637,7 @@ class HCMAMemorySQLite:
         `quorum_cambio_pendiente`; execution requires the current quorum."""
         if isinstance(n, bool) or not isinstance(n, int) or n < 1:
             raise ValueError("quorum must be an integer >= 1")
-        if self.conn.execute("SELECT 1 FROM hcma_meta WHERE k='revocation_quorum'").fetchone() is None:
+        if self.conn.execute("SELECT 1 FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum')").fetchone() is None:
             raise ValueError("quorum is not set; use set_revocation_quorum to bootstrap")
         if self.current_raw("quorum_cambio_pendiente") is not None:
             raise ValueError("a quorum change is already pending")
@@ -1723,8 +1695,9 @@ class HCMAMemorySQLite:
                     "pv": PAYLOAD_VER, "op": "set_revocation_quorum",
                     "autor": author, "quorum": n,
                 })
-                c.execute("INSERT INTO hcma_meta(k,v) VALUES('revocation_quorum',?) "
+                c.execute("INSERT INTO hcma_meta(k,v) VALUES('quorum_revocacion',?) "
                           "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (str(n),))
+                c.execute("UPDATE hcma_meta SET v=? WHERE k='revocation_quorum'", (str(n),))
                 c.execute("COMMIT")
             except Exception:
                 c.execute("ROLLBACK")
@@ -1868,21 +1841,19 @@ class HCMAMemorySQLite:
     def _hash_proposal_action_governed(self, value):
         import multisignatures as FM
         return FM.hash_proposal_action_governed(
-            value.get("tipo_accion"), value.get("objective"), value.get("motivo"),
+            value.get("tipo_accion"), value.get("objetivo", value.get("objective")), value.get("motivo"),
             int(value.get("quorum") or 1), value.get("propuesta_por"),
             value.get("ts_propuesta"))
 
     def propose_governed_action(self, action_type, objective, author=None, reason=None,
                                   payload=None, quorum=None):
-        """STEP 1: propose executing a GOVERNED ACTION on `objective`. Creates the internal fact
-        `accion_gobernada:<hash>` (unverified, bookkeeping). Does NOT execute the domain: waits for
-        N distinct validators (the proposer does not count). Returns {hash_propuesta, quorum, ...}."""
+        """Propose a governed action on an objective and create unverified `accion_gobernada:<hash>` bookkeeping. Do not execute yet: wait for distinct validators; the proposer does not count. Return proposal hash and quorum."""
         if not isinstance(action_type, str) or not action_type:
-            raise ValueError("tipo_accion required")
+            raise ValueError("tipo_accion is required")
         if not isinstance(objective, str) or not objective:
-            raise ValueError("objective required")
+            raise ValueError("objetivo is required")
         if not isinstance(reason, str) or not reason.strip():
-            raise ValueError("reason required (why the action is executed)")
+            raise ValueError("reason for executing the action is required")
         author = author or "humano"
         q = self.revocation_quorum() if quorum is None else quorum
         if isinstance(q, bool) or not isinstance(q, int) or q < 1:
@@ -1891,7 +1862,7 @@ class HCMAMemorySQLite:
         value = {
             "tipo": "accion_gobernada",
             "tipo_accion": action_type,
-            "objective": objective,
+            "objetivo": objective,
             "propuesta_por": author,
             "motivo": reason.strip(),
             "payload": payload or {},
@@ -1908,7 +1879,7 @@ class HCMAMemorySQLite:
                     payload={"tipo_accion": action_type, "quorum": q, "version": version})
         return {"hash_propuesta": value["hash_propuesta"], "quorum": q,
                 "propuesta_por": author, "n_votos": 0, "estado": "pendiente",
-                "tipo_accion": action_type, "objective": objective}
+                "tipo_accion": action_type, "objetivo": objective}
 
     def _action_governed(self, proposal_hash):
         return self.current_raw(GOVERNED_ACTION_PREFIX + proposal_hash)
@@ -1925,23 +1896,23 @@ class HCMAMemorySQLite:
         proposal_by = value.get("propuesta_por")
         quorum = int(value.get("quorum") or 1)
         type_action = value.get("tipo_accion")
-        objective = value.get("objective")
+        objective = value.get("objetivo", value.get("objective"))
         payload = value.get("payload") or {}
         state = value.get("estado")
         if proposal_by == author:
             raise ValueError("the proposer cannot vote on their own proposal")
         if state == "ejecutada":
             return {"hash_propuesta": proposal_hash, "ejecutable": False, "ya_ejecutada": True,
-                    "tipo_accion": type_action, "objective": objective, "quorum": quorum}
+                    "tipo_accion": type_action, "objetivo": objective, "quorum": quorum}
         hash_calc = value.get("hash_propuesta") or self._hash_proposal_action_governed(value)
         self._verify_vote("voto_accion_gobernada", author, hash_calc, signature_hex, ts_exp)
         votes = dict(value.get("votos") or {})
         if author in votes:
             if len(votes) >= quorum:
-                # quorum reached but action not executed: recover.
+                # Quorum reached but action not executed: recover.
                 return {"hash_propuesta": proposal_hash, "ejecutable": True,
                         "n_votos": len(votes), "quorum": quorum, "estado": state,
-                        "tipo_accion": type_action, "objective": objective, "payload": payload,
+                        "tipo_accion": type_action, "objetivo": objective, "payload": payload,
                         "propuesta_por": proposal_by, "reintento": True}
             raise ValueError("this user has already voted")
         votes[author] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -1960,7 +1931,7 @@ class HCMAMemorySQLite:
                              "quorum": quorum, "alcanza_quorum": alcanza})
         return {"hash_propuesta": proposal_hash, "ejecutable": alcanza,
                 "n_votos": len(votes), "quorum": quorum, "estado": new_value["estado"],
-                "tipo_accion": type_action, "objective": objective, "payload": payload,
+                "tipo_accion": type_action, "objetivo": objective, "payload": payload,
                 "propuesta_por": proposal_by}
 
     def mark_governed_action_executed(self, proposal_hash, author=None, result=None):
@@ -1977,9 +1948,9 @@ class HCMAMemorySQLite:
         self.write_cas(GOVERNED_ACTION_PREFIX + proposal_hash, new_value, pend["version"],
                        unit="", source="monitor", verified=False,
                        meta={"tipo": "accion_gobernada"})
-        self.log_op("accion_gobernada.ejecutada", key=value.get("objective", ""),
+        self.log_op("accion_gobernada.ejecutada", key=value.get("objetivo", ""),
                     session_id=author or "monitor",
-                    payload={"tipo_accion": value.get("tipo_accion"), "objective": value.get("objective")})
+                    payload={"tipo_accion": value.get("tipo_accion"), "objetivo": value.get("objetivo")})
         return True
 
     def pending_governed_actions(self):
@@ -1995,7 +1966,7 @@ class HCMAMemorySQLite:
             out.append({
                 "hash_propuesta": v.get("hash_propuesta"),
                 "tipo_accion": v.get("tipo_accion"),
-                "objective": v.get("objective"),
+                "objective": v.get("objetivo", v.get("objective")),
                 "propuesta_por": v.get("propuesta_por"),
                 "motivo": v.get("motivo"),
                 "quorum": v.get("quorum"),
@@ -2009,19 +1980,19 @@ class HCMAMemorySQLite:
 
     # ── Search (FTS5 index) ───────────────────────────────────────────────────
     def _fts_query(self, query):
-        """FTS candidates: each term by its STEM as a prefix (`"perr"*` matches perra, perro,
-        perras…). Invariant: candidates ⊇ what the gate accepts (same stem_token)."""
+        """Candidatos FTS: cada término por su TRONCO como prefijo (`"perr"*` matchea perra,
+        perro, perras…). Invariante: candidatos ⊇ lo que acepta el gate (mismo stem_token)."""
         terms = [t for t in word_tokens(_strip_accents(query).lower()) if t not in _STOP]
-        parts = []
+        partes = []
         for t in terms:
             for x in (f'"{t}"', f'"{stem_token(t)}"*'):
-                if x not in parts:
-                    parts.append(x)
-        return " OR ".join(parts)
+                if x not in partes:
+                    partes.append(x)
+        return " OR ".join(partes)
 
-    def buscar(self, query, top_k=5, min_score=None, usuario=None):
-        """FTS over current facts. Scope: public + private of `usuario` (without user => only
-        public). The filter goes in the SAME query, before the LIMIT."""
+    def search(self, query, top_k=5, min_score=None, usuario=None):
+        """FTS sobre hechos vigentes. Alcance: público + privados de `usuario` (sin usuario => solo
+        público). El filtro va en la MISMA query, antes del LIMIT."""
         q = self._fts_query(query)
         if not q:
             return []
@@ -2053,12 +2024,12 @@ class HCMAMemorySQLite:
                         "fuente": r["fuente"], "version": r["version"], "score": score})
         return out
 
-    def buscar_claimed(self, query, top_k=5, usuario=None):
-        """Same as `buscar` but over the CLAIMS index (verified=0, authority=0, stale=0).
+    def search_claimed(self, query, top_k=5, usuario=None):
+        """Igual que `buscar` pero sobre el índice de CLAIMS (verified=0, authority=0, stale=0).
 
-        Returns facts with `tier='claimed'` (unverified). The recall uses them as ATTRIBUTED
-        context ('you told me that…'), never as a deterministic answer nor as calculator/skill
-        input (that requires verified)."""
+        Devuelve hechos con `tier='claimed'` (no verificados). El recall los usa como contexto
+        ATRIBUIDO ('me dijiste que…'), nunca como respuesta determinista ni como input de
+        calculator/skills (eso exige verified)."""
         q = self._fts_query(query)
         if not q:
             return []

@@ -95,7 +95,7 @@ k, _ = GA.declare_need(m, "eva", "openfoam", "simular", GA.EXTERNAL_RISK)
 check("1a. sin autorizar => sin autorización vigente",
       GA.current_authorization(m, "openfoam", ART) is None)
 signature, _exp, nonce = sign_como_human(k, "openfoam", ART, ttl_seg=3600)
-ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, exp_absoluta=_exp)
+ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, ttl_seg=3600, nonce=nonce)
 check("1b. con firma Ed25519 válida => autorización vigente",
       GA.current_authorization(m, "openfoam", ART) is not None)
 check("1c. canal 'modelo' NO puede autorizar",
@@ -141,7 +141,7 @@ print("\n[2-d] NONCE anti-replay: re-inserción con usada=0 NO re-habilita (P0 F
 m_rest = mem()
 kr, _ = GA.declare_need(m_rest, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
 fir_r, exp_r, nonce_r = sign_como_human(kr, "openfoam", ART, ttl_seg=3600)
-GA.autorizar(m_rest, kr, "openfoam", ART, fir_r, nonce=nonce_r, exp_absoluta=exp_r)
+GA.autorizar(m_rest, kr, "openfoam", ART, fir_r, nonce=nonce_r)
 # consumimos el nonce una vez (trackeado globalmente en la tabla nonces_consumidos)
 check("2d1. nonce consumido queda registrado", m_rest.consume_nonce(nonce_r, "openfoam",
       GA.compute_action_hash("openfoam", ART)) is True)
@@ -160,7 +160,7 @@ print("\n[2-e] ATOMICIDAD flag+nonce: si el nonce ya está, el flag NO se consum
 m_atom = mem()
 ka, _ = GA.declare_need(m_atom, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
 fa, _ea, na = sign_como_human(ka, "openfoam", ART, ttl_seg=3600)
-ak_atom, _ = GA.autorizar(m_atom, ka, "openfoam", ART, fa, nonce=na, exp_absoluta=_ea)
+ak_atom, _ = GA.autorizar(m_atom, ka, "openfoam", ART, fa, nonce=na)
 # pre-quemamos el nonce (simula un replay de otra instancia)
 m_atom.consume_nonce(na, "openfoam", GA.compute_action_hash("openfoam", ART))
 # marcar_usada debe devolver False (nonce ya visto) y NO consumir el flag
@@ -179,34 +179,28 @@ check("3b. NO ejecuta (ok=False)", r.get("ok") is False, r)
 check("3c. declara la necesidad abierta", bool(r.get("necesidad")), r.get("necesidad"))
 
 print("\n[4] con autorización, el conector SÍ corre (y consume el permiso)")
-_foam_blockmesh = os.path.join(CNX.FOAM_BIN, "blockMesh")
-if not os.path.exists(_foam_blockmesh):
-    # deps ausentes (OpenFOAM no está en .deps): la sección [4] requiere ejecutar el conector real.
-    # El gate de un-solo-uso ya queda cubierto en [2]/[2-e] sin depender de binarios externos.
-    print(f"  ⏭️  SKIP [4]/[4-c]: OpenFOAM no instalado ({_foam_blockmesh})")
-else:
-    m3 = mem()
-    kn, _ = GA.declare_need(m3, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
-    f3, _e3, n3 = sign_como_human(kn, "openfoam", ART, ttl_seg=3600)
-    GA.autorizar(m3, kn, "openfoam", ART, f3, nonce=n3, exp_absoluta=_e3)
-    r_ok = CNX.derivar("openfoam", ART, m=m3, objective_id="eva")
-    check("4a. con permiso corre (ok=True)", r_ok.get("ok") is True, r_ok)
-    check("4b. riesgo reportado", r_ok.get("riesgo") >= 1, r_ok.get("riesgo"))
+m3 = mem()
+kn, _ = GA.declare_need(m3, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
+f3, _e3, n3 = sign_como_human(kn, "openfoam", ART, ttl_seg=3600)
+GA.autorizar(m3, kn, "openfoam", ART, f3, nonce=n3)
+r_ok = CNX.derivar("openfoam", ART, m=m3, objective_id="eva")
+check("4a. con permiso corre (ok=True)", r_ok.get("ok") is True, r_ok)
+check("4b. riesgo reportado", r_ok.get("riesgo") >= 1, r_ok.get("riesgo"))
 
-    print("\n[4-c] P1: REPLAY rechazado (consumo atómico, un solo gasto)")
-    r_replay = CNX.derivar("openfoam", ART, m=m3, objective_id="eva")
-    check("4c. segundo derive con la MISMA acción => bloqueado (permiso ya usado)",
-          r_replay.get("bloqueado") is True, r_replay)
-    check("4d. replay no ejecuta (ok=False)", r_replay.get("ok") is False, r_replay)
-    check("4e. el permiso queda consumido (no reutilizable)",
-          GA.current_authorization(m3, "openfoam", ART) is None)
+print("\n[4-c] P1: REPLAY rechazado (consumo atómico, un solo gasto)")
+r_replay = CNX.derivar("openfoam", ART, m=m3, objective_id="eva")
+check("4c. segundo derive con la MISMA acción => bloqueado (permiso ya usado)",
+      r_replay.get("bloqueado") is True, r_replay)
+check("4d. replay no ejecuta (ok=False)", r_replay.get("ok") is False, r_replay)
+check("4e. el permiso queda consumido (no reutilizable)",
+      GA.current_authorization(m3, "openfoam", ART) is None)
 
 print("\n[5] clase 0 (puro, ngspice) corre SIN autorización")
 m4 = mem()
 r_puro = CNX.derivar("ngspice", {"netlist": ""}, m=m4, objective_id="x")
 check("5a. ngspice (riesgo 0) no exige autorización", r_puro.get("bloqueado") is not True, r_puro)
 
-print("\n[6] open_needs vincula por value.id_objetivo (no por key uuid)")
+print("\n[6] necesidades_abiertas vincula por value.id_objetivo (no por key uuid)")
 m5 = mem()
 k1, _ = GA.declare_need(m5, "eva", "openfoam", "simular", GA.EXTERNAL_RISK)
 k2, _ = GA.declare_need(m5, "otro_obj", "ngspice", "simular", GA.EXTERNAL_RISK)
@@ -220,18 +214,18 @@ check("6e. objective inexistente = 0", len(GA.open_needs(m5, "nadie")) == 0)
 print("\n[7] expiración ABSOLUTA firmada (revisión #6): se verifica contra la firmada, no se recalcula")
 m6 = mem()
 k6, _ = GA.declare_need(m6, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
-signature6, exp6, nonce6 = sign_como_human(k6, "openfoam", ART, ttl_seg=3600)
+firma6, exp6, nonce6 = sign_como_human(k6, "openfoam", ART, ttl_seg=3600)
 # flujo real: el humano firma (exp_absoluta acuñada) y el registro llega DESPUÉS. Con el código
 # viejo autorizar recalculaba exp con el reloj actual y la firma legítima fallaba.
-ak6, _ = GA.autorizar(m6, k6, "openfoam", ART, signature6, nonce=nonce6, exp_absoluta=exp6)
+ak6, _ = GA.autorizar(m6, k6, "openfoam", ART, firma6, nonce=nonce6, exp_absoluta=exp6)
 check("7a. exp_absoluta firmada => autoriza (firmar→registrar real)", ak6 is not None)
 check("7b. autorización vigente con exp_absoluta firmada", GA.current_authorization(m6, "openfoam", ART) is not None)
 
 m7 = mem()
 k7, _ = GA.declare_need(m7, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
-signature7, exp7, nonce7 = sign_como_human(k7, "openfoam", ART, ttl_seg=-3600)  # ya venció
+firma7, exp7, nonce7 = sign_como_human(k7, "openfoam", ART, ttl_seg=-3600)  # ya venció
 check("7c. exp_absoluta vencida => rechazada (la firma es válida, la ventana cerró)",
-      GA.autorizar(m7, k7, "openfoam", ART, signature7, nonce=nonce7, exp_absoluta=exp7) is None)
+      GA.autorizar(m7, k7, "openfoam", ART, firma7, nonce=nonce7, exp_absoluta=exp7) is None)
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

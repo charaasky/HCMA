@@ -43,15 +43,16 @@ GOVERNANCE_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  "proponer_revocacion_hecho", "votar_revocacion_hecho",
                  "listar_revocaciones_hecho", "set_quorum_revocacion_hecho",
                  "restaurar_hecho", "eliminar_hecho",
-                 # Validator public-key registration (P0 A5, real multisignature)
+                 # registro de claves públicas de validadores (P0 A5, multi-firma real)
                  "registrar_pubkey_hecho", "listar_pubkeys_hecho",
-                 # Tool lifecycle (tool_lifecycle.py): only a human approves
-                 # installation/wiring; the agent may only use `solicitar_herramienta`.
+                 # ciclo de vida de tool_lifecycle (tool_lifecycle.py): solo el HUMANO aprueba
+                 # instalación/cableado; el agente solo puede `solicitar_herramienta`.
                  "aprobar_instalacion_herramienta", "marcar_instalada_herramienta",
                  "escanear_instalar_herramienta",
                  "aprobar_cableado_herramienta", "rechazar_herramienta",
                  "listar_herramientas",
                  # Governed action (quorum for actions that degrade security)
+                 "proponer_accion_gobernada", "votar_accion_gobernada",
                  "propose_governed_action", "vote_governed_action",
                  "listar_acciones_gobernadas",
                  # Memory: a human can persist a fact reported in chat (claim)
@@ -61,34 +62,34 @@ GOVERNANCE_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  # Long-document ingestion: cortex chunks (mapped book)
                  "escribir_chunk",
                  # Human promotion of a claim to verified (A2, source promocion:humano)
-                 "promote_claim",
+                 "promover_claim", "promote_claim",
                  # Explicit signal: create a skill candidate (author=modelo, unverified)
                  "crear_skill",
-                 # Calculation router: deterministic result with lineage (source calculator)
+                 # router de cálculo: resultado determinista con lineage (fuente calculator)
                  "escribir_calculo",
-                 # Advisory forecast signal (drift) — observed, not promotable
+                 # señal advisory de forecast (drift) — observed, no promovible
                  "escribir_forecast",
-                 # Alias backfill/migration (P0.1/P0.3): alias:<surface> -> target and withdrawal
-                 # of the superseded legacy namespace. Human action (confirmation), not the agent.
-                 "create_alias", "retirar",
-                 # Governed MCP catalog (mcp_catalog.py): only the HUMAN discovers/pins/revokes
-                 # servers and tools; the agent does NOT administer the catalog (only pedir_egreso).
+                 # backfill/migración de alias (P0.1/P0.3): arista alias:<surface> -> target y retiro
+                 # del namespace legacy superseded. Acción humana (confirmación), no del agente.
+                 "crear_alias", "create_alias", "create_property", "retirar",
+                 # catálogo MCP gobernado (mcp_catalog.py): solo el HUMANO descubre/pinea/revoca
+                 # servers y tools; el agente NO administra el catálogo (solo pedir_egreso).
                  "descubrir_mcp_server", "pinear_mcp_server", "revocar_mcp_server",
                  "registrar_mcp_tool", "pinear_mcp_tool", "revocar_mcp_tool",
                  "marcar_deriva_mcp_tool", "listar_mcp",
-                 # MCP ingestion (M2): signed manifest, only HUMAN, only governance
+                 # ingesta MCP (M2): manifiesto firmado, solo HUMANO, solo gobernanza
                  "ingestar_mcp"}
 
 
-# (security review, CRITICAL) POSITIVE allowlist of the AGENT socket. Before, ONLY the
-# governance socket was filtered; a peer on the agent socket (including the untrusted guest's
-# vsock) dispatched ANY op: it could write a fact and promote it to verified with forged
-# 'promocion:humano' provenance, register its own validator keys, set the quorum and execute
-# the multisig deletion of governed facts, or rehabilitate other sessions' incidents. Each
-# channel now has its own allowlist (symmetric gate in _despachar):
-#   - governance (human)                -> GOVERNANCE_OPS
-#   - agent vsock (untrusted guest)     -> AGENT_OPS  (no detection nor governance)
-#   - regular socket (watchers+launcher) -> AGENT_OPS | WATCHER_OPS
+# (revision de seguridad, CRITICO) allowlist POSITIVA del socket de AGENTE. Antes SOLO se filtraba
+# el socket de gobernanza; un peer del socket de agente (incluido el vsock del guest no confiable)
+# despachaba CUALQUIER op: podia escribir un hecho y promoverlo a verified con procedencia
+# 'promocion:humano' forjada, registrar sus propias claves de validador, fijar el quorum y ejecutar
+# el borrado multi-firma de hechos gobernados, o rehabilitar incidentes de otras sesiones. Cada
+# canal tiene ahora su allowlist (gate simetrico en _despachar):
+#   - gobernanza (humano)             -> GOBERNANZA_OPS
+#   - agente vsock (guest no conf.)   -> AGENT_OPS  (sin deteccion ni gobernanza)
+#   - socket regular (watchers+launcher) -> AGENT_OPS | WATCHER_OPS
 AGENT_OPS = {
     "leer_clave", "propuesta_write", "estado",
     "pedir_autorizacion", "registrar_evidencia",
@@ -99,8 +100,8 @@ AGENT_OPS = {
     # Consumption happens only inside the monitor (current_authorization + marcar_usada).
 }
 
-# Out-of-band DETECTION channel (host watchers: auditd/px/gvisor + launcher exit).
-# These are not agent nor human ops; they arrive via the regular socket from the host TCB.
+# Canal de DETECCION fuera de banda (watchers del host: auditd/px/gvisor + exit del launcher).
+# No son ops del agente ni del humano; llegan por el socket regular desde el TCB del host.
 WATCHER_OPS = {
     "procesar_log_gvisor", "procesar_log_audit", "procesar_log_px", "reportar_exit_agente",
 }
@@ -123,16 +124,14 @@ class Peer:
         self.last_activity = time.monotonic()
         self.ops = 0
         self.saludado = False        # True after processing the identity greeting (first frame)
-        self.agent_id = None         # stable identity declared by the launcher (greeting) or channel
-        self.blocked = False         # True if the agent has an open incident (it is not served)
-        self.governance = governance  # True if it is a GOVERNANCE socket connection (human)
-        self.es_vsock = False        # True if the connection enters via the vsock socket (guest channel)
-        self.frame_started = None    # monotonic() of the FIRST byte of the current frame (anti slow-drip)
+        self.agent_id = None         # stable identity declared by the launcher (greeting)
+        self.blocked = False       # True if the agent has an open incident and cannot be served
+        self.governance = governance  # True for a human governance-socket connection
+        self.es_vsock = False
+        self.frame_started = None
 
 
-# (finding 5) cap on frames dispatched per recv: a recv with many frames does not hog the loop
-# (fairness between peers).
-MAX_FRAMES_PER_RECV = 64
+MAX_FRAMES_POR_RECV = 64
 
 
 def _extract_frame(peer):
@@ -150,12 +149,12 @@ def _extract_frame(peer):
         import json
         obj = json.loads(payload.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError) as e:
-        # RecursionError: deeply nested JSON (DoS of the monitor's parser).
+        # RecursionError: JSON profundamente anidado (DoS del parser del monitor).
         raise MultiplexError(f"invalid JSON payload: {e}")
     if not isinstance(obj, dict):
-        # Regression (security review #1): valid JSON that is NOT an object (e.g. []) reached
-        # op.get() in run() and crashed the whole monitor. A frame must always be an object.
-        raise MultiplexError(f"payload JSON is not an object: {type(obj).__name__}")
+        # Regresión (revisión de seguridad #1): un JSON válido pero NO objeto (p.ej. []) llegaba a
+        # op.get() en run() y tiraba el monitor entero. Un frame siempre debe ser un objeto.
+        raise MultiplexError(f"JSON payload is not an object: {type(obj).__name__}")
     return obj
 
 
@@ -165,9 +164,9 @@ class LoopMultiagente:
     def __init__(self, facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
                  max_gob=8, vsock_sock=None, frame_deadline=10.0):
         self.facade = facade
-        # Normalize: a single socket or a LIST of agent sockets. In vsock mode the monitor
-        # listens on TWO agent sockets: the regular one (host watchers: kernel_observer/audit)
-        # and the virtio-vsock UDS (Firecracker connects here when the guest uses vsock).
+        # Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor
+        # escucha en DOS sockets de agente: el regular (watchers host: kernel_observer/audit)
+        # y el UDS del virtio-vsock (Firecracker conecta acá cuando el guest usa vsock).
         if isinstance(listen_sock, (list, tuple)):
             self.lsocks = list(listen_sock)
         else:
@@ -180,14 +179,14 @@ class LoopMultiagente:
         self.max_conns = max_conns
         self.max_gob = max_gob
         self.idle_timeout = idle_timeout
-        # (finding 5) frame deadline: an incomplete frame with a 1 byte/min drip must not retain
-        # the slot. The cap on frames per recv is MAX_FRAMES_PER_RECV (module constant).
+        # (hallazgo 5) deadline de frame: un frame incompleto con goteo de 1 byte/min no retiene
+        # el slot. El tope de frames por recv es MAX_FRAMES_POR_RECV (constante de módulo).
         self.frame_deadline = frame_deadline
         self.sel = selectors.DefaultSelector()
         self.peers = {}          # sock -> Peer
-        self.n_agentes = 0       # separate counters (#2): agents cannot starve governance
+        self.n_agentes = 0       # contadores SEPARADOS (#2): los agentes no pueden ahogar gobernanza
         self.n_gob = 0
-        self._seq = 0            # session counter (resets per process, see _new_session)
+        self._seq = 0            # contador de sesión (reinicia por proceso, ver _nueva_sesion)
         self._boot_id = self._leer_boot_id()  # irrepetible entre reinicios (P0 Fable)
         self._instancia = uuid.uuid4().hex[:8]  # irrepetible entre RESTARTS (#3): boot_id es por SO
         for s in self.lsocks:
@@ -209,37 +208,37 @@ class LoopMultiagente:
 
     def _new_session(self):
         self._seq += 1
-        # boot-id (per OS boot) + instance (uuid per process) + monotonic counter.
-        # (#3) boot_id does NOT change with a `systemctl restart` without reboot, so the counter
-        # was reborn and repeated session_id; the per-process instance breaks that.
+        # boot-id (por arranque del SO) + instancia (uuid por proceso) + contador monótono.
+        # (#3) boot_id NO cambia con un `systemctl restart` sin reboot, así que el contador renacía
+        # y repetía session_id; la instancia por proceso lo rompe.
         inst = getattr(self, "_instancia", "") or ""
         return f"{self._boot_id[:8]}:{inst}:{self._seq}" if inst else f"{self._boot_id[:8]}:{self._seq}"
 
     def _aceptar(self, listen_sock, governance=False):
         conn, _ = listen_sock.accept()
-        # (#2) SEPARATE limits: an agent saturating its cap must not leave the governance socket
-        # unserved (through which the human rehabilitates incident_lifecycle / revokes facts).
-        limit = self.max_gob if governance else self.max_conns
-        occupied = self.n_gob if governance else self.n_agentes
-        if occupied >= limit:
+        # (#2) límites SEPARADOS: un agente que satura su tope no debe dejar sin servicio al socket
+        # de gobernanza (por donde el humano rehabilita incident_lifecycle / revoca hechos).
+        limite = self.max_gob if governance else self.max_conns
+        ocupados = self.n_gob if governance else self.n_agentes
+        if ocupados >= limite:
             try:
-                IPC.send_frame(conn, {"ok": False, "detalle": "límite de conexiones alcanzado"})
+                IPC.send_frame(conn, {"ok": False, "detalle": "connection limit reached"})
             except Exception:
                 pass
             conn.close()
             return
         conn.setblocking(False)
-        # Governance uses fixed session_id 'humano' (not an agent session, no session is registered).
+        # gobernanza: session_id fijo 'humano' (no es una sesión de agente, no se registra sesión).
         session_id = "humano" if governance else self._new_session()
         peer = Peer(conn, session_id, governance=governance)
         if not governance and self.vsock_sock is not None and listen_sock is self.vsock_sock:
-            # (#21) the vsock channel IS the agent: fixed identity "vsock" set by the MONITOR (the
-            # guest cannot rewrite it). An incident with agent_id="vsock" blocks ALL future
-            # reconnections through this channel, with or without a greeting.
+            # (#21) el canal vsock ES el agente: identidad fija "vsock" fijada por el MONITOR (el
+            # guest no la puede reescribir). Un incidente con agent_id="vsock" bloquea TODA
+            # reconexión futura por este canal, con o sin saludo.
             peer.es_vsock = True
             peer.agent_id = "vsock"
-            # block by CHANNEL: if there is already an open incident for "vsock", block NOW, without
-            # depending on a greeting the guest (untrusted) can omit or forge.
+            # bloqueo por CANAL: si ya hay un incidente abierto para "vsock", bloquear YA, sin
+            # depender de un saludo que el guest (no confiable) puede omitir o forjar.
             m = self._memory()
             if m is not None:
                 try:
@@ -270,12 +269,12 @@ class LoopMultiagente:
         if not fact:
             raise PeerClosed("EOF (peer closed)")
         if not peer.buffer:
-            peer.frame_started = time.monotonic()  # first byte of the current frame
+            peer.frame_started = time.monotonic()  # primer byte del frame en curso
         peer.buffer += fact
         peer.last_activity = time.monotonic()
-        # extract complete frames, capped (fairness: one recv does not hog the loop)
+        # extraer frames completos, con tope (equidad: un recv no acapara el loop)
         n = 0
-        while n < MAX_FRAMES_PER_RECV:
+        while n < MAX_FRAMES_POR_RECV:
             frame = _extract_frame(peer)
             if frame is None:
                 break
@@ -293,43 +292,43 @@ class LoopMultiagente:
         return getattr(mem, "conn", None)
 
     def _despachar(self, peer, op):
-        """Execute ONE facade operation and respond.
+        """Ejecuta UNA op en la fachada y responde.
 
-        P0 CONDITION #2 (multi-agent Fable): with a shared SQLite connection, NO transaction may
-        remain open between ops — a ROLLBACK by the next op would discard uncommitted writes of the
-        previous op. Here we check `in_transaction` BEFORE and AFTER each op:
-          - BEFORE: if a transaction is already open => bug, deny (fail-closed).
-          - AFTER: if the op left a transaction open => roll back and deny (do not carry state).
+        CONDICIÓN P0 #2 (Fable multiagente): con conexión SQLite compartida, NINGUNA transacción
+        puede quedar abierta entre ops — un ROLLBACK de la op siguiente se llevaría escrituras sin
+        commit de la op anterior. Acá se verifica `in_transaction` ANTES y DESPUÉS de cada op:
+          - ANTES: si ya hay transacción abierta => bug, denegar (fail-closed).
+          - DESPUÉS: si la op dejó transacción abierta => revertir y denegar (no arrastrar estado).
 
-        P0 CONDITION #3: the session_id is injected by the event loop from the Peer (NEVER from the
-        agent frame). The agent cannot declare its own session.
+        CONDICIÓN P0 #3: el session_id lo inyecta el event loop desde el Peer (NUNCA del frame
+        del agente). El agente no puede declarar su propia sesión.
         """
-        # (finding 4) re-check the identity block on EVERY op, not only at greeting: if an incident
-        # is registered AFTER the greeting (via another channel), the peer becomes blocked without
-        # waiting to reconnect. Also covers reconnect-without-greeting via session_id.
+        # (hallazgo 4) re-chequear el bloqueo por identidad en CADA op, no solo al saludo: si un
+        # incidente se registra DESPUÉS del saludo (por otro canal), el peer queda bloqueado sin
+        # esperar a reconectar. Cubre además el reconnect sin saludo vía session_id.
         if not getattr(peer, "governance", False):
             m = self._memory()
             if m is not None:
                 try:
                     import incident_lifecycle as INC
                     if INC.agent_blocked(m, session_id=peer.session_id,
-                                        agent_id=getattr(peer, "agent_id", None)):
+                                            agent_id=getattr(peer, "agent_id", None)):
                         peer.blocked = True
                 except Exception:
                     pass
         if getattr(peer, "blocked", False):
-            # fail-closed: an agent with an open incident does NOT receive service.
+            # fail-closed: un agente con incidente abierto NO recibe servicio.
             try:
                 IPC.send_frame(peer.sock, {"ok": False, "bloqueado": True,
-                                             "detalle": "agente bloqueado por incidente de escape abierto"})
+                                             "detalle": "agent blocked by an open escape incident"})
             except (OSError, IPC.FrameError):
                 pass
             return
-        # SYMMETRIC allowlist (security review): each channel only invokes its own ops. Before ONLY
-        # governance was filtered; the agent socket dispatched ANY op (see AGENT_OPS).
+        # Allowlist SIMETRICA (revision de seguridad): cada canal solo invoca sus ops. Antes SOLO
+        # se filtraba la gobernanza; el socket de agente despachaba CUALQUIER op (ver AGENT_OPS).
         tipo = op.get("tipo")
-        # (fresh Fable review, H7) a non-string type (list/object) caused TypeError in the
-        # `in allowed` and closed the peer without a response. Deny cleanly.
+        # (revisión Fable fresca, H7) un tipo no-string (lista/objeto) hacía TypeError en el
+        # `in permitidas` y cerraba el peer sin respuesta. Se deniega de forma limpia.
         if not isinstance(tipo, str):
             try:
                 IPC.send_frame(peer.sock, {"ok": False, "denegado": True,
@@ -369,8 +368,8 @@ class LoopMultiagente:
         # P0 #2 before dispatch: no prior operation may leave a transaction open.
         if conn is not None and conn.in_transaction:
             IPC.send_frame(peer.sock, {"ok": False,
-                                        "detalle": "monitor: transacción SQLite abierta ANTES "
-                                                   "de op (P0 #2, fail-closed)"})
+                                        "detalle": "monitor: SQLite transaction open BEFORE "
+                                                   "operation (P0 #2, fail-closed)"})
             return
 
         result = self.facade.request(op, session_id=peer.session_id, canal=canal)
@@ -382,8 +381,8 @@ class LoopMultiagente:
             except Exception:
                 pass
             result = {"ok": False,
-                         "detalle": "monitor: transacción SQLite abierta DESPUÉS de op "
-                                    "(P0 #2, fail-closed; revertida)"}
+                         "detalle": "monitor: SQLite transaction open AFTER operation "
+                                    "(P0 #2, fail-closed; rolled back)"}
 
         IPC.send_frame(peer.sock, result)
         peer.ops += 1
@@ -415,9 +414,9 @@ class LoopMultiagente:
         agent's request/response pairing on the handed-off socket.
         """
         peer.saludado = True
-        # (#21) the identity by CHANNEL is authoritative: on vsock the monitor set peer.agent_id="vsock"
-        # at accept and the guest (untrusted) CANNOT rewrite it. On the regular socket the greeting
-        # is sent by the HOST launcher (trusted) and does set the agent_id.
+        # (#21) la identidad por CANAL es autoritativa: en vsock el monitor fijó peer.agent_id="vsock"
+        # al aceptar y el guest (no confiable) NO la puede reescribir. En el socket regular el saludo
+        # lo envía el lanzador HOST (confiable) y sí fija el agent_id.
         if not getattr(peer, "es_vsock", False):
             peer.agent_id = frame.get("agent_id")
         agent_id = peer.agent_id
@@ -462,8 +461,7 @@ class LoopMultiagente:
             pass
 
     def _close_session(self, peer):
-        """Close the session and RECLAIM its en_curso tasks on socket death (Fable step 4).
-        GOVERNANCE connections have neither session nor task_pool: there is nothing to reclaim."""
+        """Close a disconnected session and reclaim its en_curso tasks. Governance connections have neither sessions nor tasks to reclaim."""
         if getattr(peer, "governance", False):
             return
         m = self._memory()
@@ -542,14 +540,14 @@ class LoopMultiagente:
                     try:
                         self._despachar(peer, op)
                     except Exception:
-                        # transport/protocol OR unexpected exception: close ONLY this peer, never
-                        # the loop (regression #1: a non-dict op could reach op.get() outside the try
-                        # and crash the whole monitor with a single frame).
+                        # transporte/protocolo O excepción inesperada: cierra SOLO este peer, nunca
+                        # el loop (regresión #1: un op no-dict podía llegar a op.get() fuera del try
+                        # y tirar el monitor entero con un solo frame).
                         self._close(peer)
                         break
-            # purge idle peers (idle_timeout) — a stalled agent does not retain the monitor.
-            # (finding 5) additionally, a slow-drip incomplete frame does not retain the slot: if it
-            # takes longer than frame_deadline without completing, close it (deadline per frame).
+            # purgar peers inactivos (idle_timeout) — un agente colgado no retiene el monitor.
+            # (hallazgo 5) además, un frame incompleto con goteo lento no retiene el slot: si lleva
+            # más de frame_deadline sin completarse, se cierra (deadline por frame).
             for sock, peer in list(self.peers.items()):
                 if ahora - peer.last_activity > self.idle_timeout:
                     self._close(peer)
@@ -559,12 +557,12 @@ class LoopMultiagente:
 
 def servir(facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
            vsock_sock=None):
-    """Entry point: runs the multi-agent event loop (agent + governance) until shutdown.
+    """Punto de entrada: corre el event loop multiagente (agente + gobernanza) hasta el cierre.
 
-    `gov_sock` is the GOVERNANCE socket (optional): it only accepts the human operations of
-    incident_lifecycle (GOVERNANCE_OPS allowlist). `vsock_sock` is the virtio-vsock socket (optional):
-    peers entering through it receive the stable channel identity "vsock" (#21). Runs on the
-    SAME thread/selector: there is never a second SQLite writer."""
+    `gov_sock` es el socket de GOBERNANZA (opcional): solo acepta las ops humanas de
+    incident_lifecycle (allowlist GOBERNANZA_OPS). `vsock_sock` es el socket del virtio-vsock (opcional):
+    los peers que entran por ahí reciben la identidad estable de canal "vsock" (#21). Corre en el
+    MISMO hilo/selector: nunca hay un segundo escritor SQLite."""
     loop = LoopMultiagente(facade, listen_sock, gov_sock=gov_sock,
                            max_conns=max_conns, idle_timeout=idle_timeout,
                            vsock_sock=vsock_sock)

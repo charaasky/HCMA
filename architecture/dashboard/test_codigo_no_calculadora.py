@@ -66,7 +66,7 @@ def test_resolver_calculo_no_llama_descomponedor():
 
     LG._decompose_calculation = _fake
     try:
-        r = LG.resolver_calculo("def f():\n    print('calcular tiempo 10 kg')", "test-model")
+        r = LG.resolve_calculation("def f():\n    print('calcular tiempo 10 kg')", "test-model")
         check("script con hint de cálculo rechazado (parece_codigo)",
               r.get("ok") is False and r.get("razon") == "parece_codigo", str(r))
         check("no se llamó al descomponedor", len(llamado) == 0, str(llamado))

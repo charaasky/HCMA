@@ -25,7 +25,7 @@ FAIL = []
 
 
 def check(name, cond, detail=""):
-    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
         FAIL.append(name)
 
@@ -115,7 +115,7 @@ def test_risk_no_bajable():
     check("conector desconocido => default-deny (2)", eff3 == 2)
 
 
-def test_strict_path_and_key():
+def test_path_y_clave_estrictos():
     """(hallazgo 9) el path no admite '?','#',espacios ni dot-segments; la clave no inyecta '&'/'='."""
     for path in ["/v1/x?injected=1", "/v1/x#frag", "/v1/x y", "/v1/../etc", "/v1/./x"]:
         try:
@@ -189,8 +189,8 @@ if __name__ == "__main__":
     test_canon_determinista()
     test_http_connector_does_not_access_network()
     test_risk_no_bajable()
-    test_strict_path_and_key()
     test_valid_mcp_and_rejection()
+    test_path_y_clave_estrictos()
     test_mcp_endurecido()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

@@ -32,7 +32,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -64,14 +64,14 @@ def test_escritura():
 
 
 def test_lectura_store():
-    vis = lambda u: {f["key"] for f in m.buscar_claimed("perra color", top_k=20, usuario=u)}
+    vis = lambda u: {f["key"] for f in m.search_claimed("perra color", top_k=20, usuario=u)}
     check("canario buscar_claimed: mauro ve SOLO su privado", vis("mauro") == {"u:mauro:perra:color"}, str(vis("mauro")))
     check("canario buscar_claimed: ana ve SOLO su privado", vis("ana") == {"u:ana:perra:color"}, str(vis("ana")))
     check("canario buscar_claimed: sin usuario no ve privados", vis(None) == set(), str(vis(None)))
     # verified privado (promovido) — canario buscar
     v = m.conn.execute("SELECT version FROM facts WHERE key='u:mauro:perra:color'").fetchone()[0]
     m.promote_claim("u:mauro:perra:color", v, "mauro")
-    vb = lambda u: {f["key"] for f in m.buscar("perra color", top_k=20, usuario=u)}
+    vb = lambda u: {f["key"] for f in m.search("perra color", top_k=20, usuario=u)}
     check("canario buscar (verified): mauro ve su privado verificado", "u:mauro:perra:color" in vb("mauro"))
     check("canario buscar (verified): ana NO lo ve", "u:mauro:perra:color" not in vb("ana"), str(vb("ana")))
     check("canario buscar (verified): sin usuario NO lo ve", "u:mauro:perra:color" not in vb(None))
@@ -109,7 +109,7 @@ def test_alias_y_entidad():
     check("bloque de entidad: mauro ve su perra privada (verified)", "u:mauro:perra:color" in keys, str(keys))
     check("canario bloque de entidad: ana no resuelve 'guiya'",
           MC.resolve_alias("de que color es mi guiya", None, usuario="ana") is None)
-    fe = {f["key"] for f in m.facts_entidad("perra", usuario="ana")}
+    fe = {f["key"] for f in m.entity_facts("perra", usuario="ana")}
     check("canario facts_entidad: ana nunca ve u:mauro:*", not any(k.startswith("u:mauro:") for k in fe), str(fe))
     blk = MC.entity_block(res)
     check("bloque inyectado sin prefijo de dueño", "u:mauro" not in blk, blk[:80])
