@@ -33,6 +33,7 @@ EPOCA_FILE = os.path.join(MONITOR_HOME, "epoch")
 # tests without touching /etc/hcma.
 CKP_JSON = "/etc/hcma/checkpoint.json"
 CKP_SIG = "/etc/hcma/checkpoint.sig"
+CKP_PUB = "/etc/hcma/checkpoint.pub"
 
 FAIL = []
 
@@ -74,6 +75,29 @@ def _estado_logico():
         conn.close()
 
 
+def _verificar_firma_checkpoint(ckp):
+    """Verifica la FIRMA Ed25519 del checkpoint contra la clave pública de confianza.
+
+    `sign_checkpoint.py` firma `{"checkpoint": <dict>}` bajo el dominio 'manifiesto' con la
+    PRIVADA custodiada (fuera del repo/agente). Acá se valida con la PÚBLICA
+    (/etc/hcma/checkpoint.pub). Fail-closed: falta de archivo, hex inválido o falsificación
+    => False (el monitor muere). Antes (hallazgo #1) solo se comprobaba que el .sig EXISTIERA.
+    """
+    if not os.path.exists(CKP_PUB):
+        return False
+    try:
+        import asymmetric_signature as FA
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        pub_hex = open(CKP_PUB).read().strip()
+        sig_hex = open(CKP_SIG).read().strip()
+        pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
+        mensaje = FA.mensaje_accion("manifiesto", {"checkpoint": ckp})
+        pub.verify(bytes.fromhex(sig_hex), mensaje)
+        return True
+    except Exception:
+        return False
+
+
 def verificar_checkpoint():
     """Verifies that the store is a VALID (append-only) EXTENSION of the signed checkpoint.
 
@@ -93,6 +117,9 @@ def verificar_checkpoint():
     if not os.path.exists(CKP_SIG):
         return {"ok": False, "detalle": "checkpoint sin firma (ancla incompleta)"}
     ckp = json.load(open(CKP_JSON))
+    # (hallazgo #1) verificar la FIRMA Ed25519, no solo que el archivo .sig exista.
+    if not _verificar_firma_checkpoint(ckp):
+        return {"ok": False, "detalle": "firma del checkpoint inválida (no verifica contra checkpoint.pub)"}
     try:
         s = _estado_logico()
     except Exception as e:
