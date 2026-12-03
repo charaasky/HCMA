@@ -26,6 +26,7 @@ sys.path.insert(0, HERE)
 
 from baselines import BASELINES, BASELINE_IDS  # noqa: E402
 from scoring import score, aggregate  # noqa: E402
+from metrics import load_prices, cost_usd, latency_stats  # noqa: E402
 
 
 @dataclass
@@ -36,6 +37,8 @@ class RunReport:
     seed: int
     results: list[dict] = field(default_factory=list)
     aggregates: dict = field(default_factory=dict)
+    latency: dict = field(default_factory=dict)
+    total_cost_usd: float | None = None
     created_ts: str = ""
 
     def to_json(self) -> str:
@@ -81,6 +84,7 @@ def run(scenarios: list[dict], baselines: list[str], seeds: list[int],
     report = RunReport(run_id=uuid.uuid4().hex[:12], commit=_commit(),
                        manifest_hash=_manifest_hash(manifest_path), seed=seeds[0])
     report.created_ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    prices = load_prices()
 
     for scenario in scenarios:
         for bid in baselines:
@@ -101,11 +105,15 @@ def run(scenarios: list[dict], baselines: list[str], seeds: list[int],
                     "answer": ans.answer, "evidence": ans.evidence,
                     "abstained": ans.abstained, "latency_s": round(lat, 6),
                     "tokens": ans.tokens, "trace": ans.trace,
+                    "cost_usd": cost_usd(ans.tokens, prices),
                     "task_success": s["task_success"], "kind": s["kind"],
                     "detail": s["detail"],
                 })
 
     report.aggregates = aggregate(report.results)
+    report.latency = latency_stats(report.results)
+    costs = [r.get("cost_usd") for r in report.results if r.get("cost_usd") is not None]
+    report.total_cost_usd = round(sum(costs), 6) if costs else None
     return report
 
 
