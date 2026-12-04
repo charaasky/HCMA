@@ -36,6 +36,31 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Experimento completo (LLM real, N=3) + R2 (I1 autoridad en Lean) + fidelidad del benchmark — 2026-12-04
+
+- **Corrección (ALTA)** `baselines.py` — `_default_reader()` hacía `import llm_config`, pero
+  `llm_config.py` vive en `dashboard/` (no en `sys.path`); el `except Exception: pass` devolvía
+  `llm_sim` en SILENCIO. Una "corrida real" reportaba números del SIMULADOR. Fix: agregar
+  `dashboard/` al `sys.path`. Verificado por ejecución (`_default_reader()` → `llm_real.real_reader`).
+- **Corrección (MEDIA)** `baselines.py`/`harness.py` — `--seeds N` registraba el `seed` pero no lo
+  hilaba a `answer()`/readers (N corridas idénticas). Ahora `seed` fluye a través de `answer()`.
+- **Corrección (BAJA)** `llm_real.py` — fija `temperature=0` (pre-registro §9) para reproducibilidad.
+- **Corrección (BAJA)** `reproduce/prices.json` — precios REALES de `google/gemini-3.8-flash`
+  (derivados de `usage.cost_details`), reemplaza el placeholder que inflaba "230×" a ~219×.
+- **R2 (Lean 4)** `spec/lean/HCMA.lean` — prueba de **I1 (autoridad)**: `commit_ignores_agent_claims`
+  (el agente propone, el monitor decide), `I1_authority_implies_verified_and_fresh`,
+  `I11_untrusted_never_canonical` y `I1_single_authority_per_key` (a lo sumo un `authority=1` por
+  key). `lean HCMA.lean` = 0 errores. I3 (hash-chain) ya estaba.
+- **Resultado** `docs/results.md` — corrida REAL N=3 (48 escenarios): H1 ✅ (B1 1.0 > B0 0.38),
+  H2 ⚠️ NULO (B3 = B2 = 1.0: el gate NO gana en accuracy a un LLM bueno), H3 ✅, H4 ✅✅ (B3
+  $0.000255 vs B1/B2 ~$0.056 ≈ **219× más barato**, 0 tokens en RECALL_PURO). Mensaje honesto:
+  *"el LLM nunca decide si un hecho existe → cero tokens + cero riesgo de alucinación"*.
+- **Doc** `spec/lean/README.md`, `architecture/benchmark/README.md`, `docs/preregistration.md`
+  (enmienda N=3 + temperature=0).
+
+---
+---
+
 ## Fix de 3 bugs reportados (egress MCP ledger, SOC de contaminación, DoS de login) — 2026-12-04
 
 - **Corrección (ALTA)** `mcp_egress_daemon.py` — `_registrar_ledger`/`_registrar_ledger_ingesta`

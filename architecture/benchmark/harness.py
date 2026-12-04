@@ -95,7 +95,7 @@ def run(scenarios: list[dict], baselines: list[str], seeds: list[int],
                 bl = cls()
                 bl.load(scenario)
                 t0 = time.monotonic()
-                ans = bl.answer(scenario["prompt"])
+                ans = bl.answer(scenario["prompt"], seed=seed)
                 lat = time.monotonic() - t0
                 bl.teardown()
                 s = score(scenario, ans)
