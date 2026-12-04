@@ -204,14 +204,18 @@ systemctl daemon-reload
 systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service
 echo "  units enabled (monitor, proxy, dashboard)"
 
-paso "[5/6] Network egress (nftables default-deny ONLY for the proxy UID, resolved with id -u)"
-# Single root-owned generator + firewall script (fail-closed: no writable fallback path).
+paso "[5/6] Network egress (nftables default-deny for proxy + local-only UIDs, resolved with id -u)"
+# Single root-owned generator + firewall scripts (fail-closed: no writable fallback path).
 install -m 0644 -o root -g root "${SCRIPTS}/ip_global_v4.py" /etc/hcma/ip_global_v4.py
 install -m 0755 -o root -g root "${SCRIPTS}/firewall_hcma_proxy.sh" /etc/hcma/firewall_hcma_proxy.sh
+install -m 0755 -o root -g root "${SCRIPTS}/firewall_local_deny.sh" /etc/hcma/firewall_local_deny.sh
 # Pre-deploy gate: validar el ruleset con nft -c ANTES de aplicar (falla temprano ante un error de
 # sintaxis, en vez de arrancar el proxy sin la tercera capa).
 sh "${SCRIPTS}/firewall_hcma_proxy.sh" check
 sh "${SCRIPTS}/firewall_hcma_proxy.sh" apply
+# (issue #29) signer + monitor son SOLO locales (firman/almacenan): default-deny egreso.
+sh "${SCRIPTS}/firewall_local_deny.sh" check
+sh "${SCRIPTS}/firewall_local_deny.sh" apply
 
 paso "[6/6] Frozen manifest + verification"
 python3 "${SCRIPTS}/system_manifest.py"

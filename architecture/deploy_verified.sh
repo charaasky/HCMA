@@ -39,6 +39,7 @@ echo "  ok: root + nft/python3/systemctl + usuarios hcma-monitor/hcma-proxy"
 # ── [1] sintaxis de los firewalls (nft -c, sin aplicar) ──────────────────────
 step "[1/5] Validar sintaxis nft (nft -c, sin aplicar)"
 sh "$SCRIPTS/firewall_hcma_proxy.sh" check
+sh "$SCRIPTS/firewall_local_deny.sh" check
 [ -f "$REPO/architecture/llm-egress/firewall_llm_egress.sh" ] && sh "$REPO/architecture/llm-egress/firewall_llm_egress.sh" check
 [ -f "$REPO/architecture/mcp-egress/firewall_mcp_egress.sh" ] && sh "$REPO/architecture/mcp-egress/firewall_mcp_egress.sh" check
 
@@ -47,7 +48,8 @@ step "[2/5] Desplegar generador + firewall a $ETC"
 install -d -m 0755 "$ETC"
 install -m 0644 -o root -g root "$SCRIPTS/ip_global_v4.py" "$ETC/ip_global_v4.py"
 install -m 0755 -o root -g root "$SCRIPTS/firewall_hcma_proxy.sh" "$ETC/firewall_hcma_proxy.sh"
-echo "  ok: $ETC/ip_global_v4.py (0644 root) + $ETC/firewall_hcma_proxy.sh (0755 root)"
+install -m 0755 -o root -g root "$SCRIPTS/firewall_local_deny.sh" "$ETC/firewall_local_deny.sh"
+echo "  ok: $ETC/ip_global_v4.py (0644 root) + $ETC/firewall_hcma_proxy.sh + $ETC/firewall_local_deny.sh (0755 root)"
 
 # ── [3] desplegar libs ───────────────────────────────────────────────────────
 step "[3/5] Desplegar libs (monitor + proxy)"
@@ -63,6 +65,7 @@ systemctl daemon-reload
 # ── [5] aplicar firewall + verificar ─────────────────────────────────────────
 step "[5/5] Aplicar firewall + verificar tabla"
 sh "$ETC/firewall_hcma_proxy.sh" apply
+sh "$ETC/firewall_local_deny.sh" apply
 sh "$ETC/firewall_hcma_proxy.sh" show | head -20
 
 echo ""

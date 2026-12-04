@@ -2,6 +2,33 @@
 
 Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (decision) and states how it was verified (execution versus inspection/provenance). Commits are on `main` (remote `github.com-hmca:charaasky/HMCA`).
 
+## Cierre de issues #29 (egreso de UIDs locales) y #31 (cuotas del gateway) — 2026-12-04
+
+- **Corrección (aislamiento)** `architecture/scripts/firewall_local_deny.sh` (NUEVO) — el firewall
+  nft solo acotaba el egreso de hcma-proxy (997) y de los daemons llm/mcp-egress; los UIDs
+  SOLO-locales signer (102) y monitor (999) tenían salida libre a internet. Nuevo table inet
+  `hcma_local_deny` con `meta skuid <uid> drop` para signer y monitor (policy accept en output,
+  fail-closed: resuelve UIDs con `id -u` y aborta si faltan). Cableado en `hcma-setup.sh` y
+  `deploy_verified.sh`. Verificado: `test_firewall_local_deny.py` 0 FAIL (ruleset generado + fail-
+  closed con `id` fake); `sh -n` OK.
+- **Corrección (bug)** `architecture/dashboard/app.py` — `hmac.compare_digest(token, key)` con un
+  header `Authorization` NO-ASCII lanzaba `TypeError` (compare_digest rechaza str no-ASCII). Ahora
+  se compara sobre BYTES (token.encode('ascii')); un token no-ASCII (que jamás puede igualar a la
+  key ASCII) se rechaza con 401, sin crashear. Verificado ejecutando: `test_gateway_quota.py`.
+- **Política (cuota)** `architecture/dashboard/app.py` — el gateway /v1 no tenía rate-limit: quien
+  tuviera la key compartida podía gastar crédito sin tope. Nuevo rate-limit sliding-window en
+  memoria (por-IP y global, thread-safe), configurable por env (`HCMA_GATEWAY_RATE_PER_IP`=60,
+  `HCMA_GATEWAY_RATE_GLOBAL`=600 por minuto). Devuelve 429 al superar el tope.
+- **Política (cuota)** `architecture/dashboard/llm_gateway.py` — `max_tokens` no se acotaba (un
+  cliente podía pedir salida ilimitada). Nuevo `_cap_max_tokens()` clampa a
+  `HCMA_GATEWAY_MAX_TOKENS` (default 8192) por request.
+- **Corrección (perf)** `architecture/dashboard/llm_config.py` — `gateway_key()` leía y descifraba
+  el JSON de config desde disco en CADA request /v1. Ahora cachea en memoria
+  (`_GATEWAY_KEY_CACHE`) y se invalida solo en `regenerate_gateway_key()`. Verificado:
+  `test_llm_config_atomic.py` 0 FAIL.
+
+---
+
 ## Cierre de issues #53 (auth backend) y #40 (fallos silenciosos de memoria) — 2026-12-04
 
 - **Corrección (auth)** `architecture/dashboard/app.py` — `must_change_password` era solo un

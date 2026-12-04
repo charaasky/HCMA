@@ -351,20 +351,34 @@ def local_llm_endpoint():
     return "http://127.0.0.1:%d/v1" % port, "local"
 
 
+# In-memory cache of the gateway key: gateway_key() was reading+decrypting the config JSON
+# from disk on EVERY /v1 request. The key only changes via regenerate_gateway_key(), which
+# invalidates this cache.
+_GATEWAY_KEY_CACHE = None
+
+
 def gateway_key():
-    """Returns the gateway key (auto-generating it if missing). Authenticates the gateway."""
+    """Returns the gateway key (auto-generating it if missing). Authenticates the gateway.
+    Cached in memory after the first load (see _GATEWAY_KEY_CACHE)."""
+    global _GATEWAY_KEY_CACHE
+    if _GATEWAY_KEY_CACHE:
+        return _GATEWAY_KEY_CACHE
     gk = load().get("gateway_key") or ""
     if gk:
+        _GATEWAY_KEY_CACHE = gk
         return gk
     gk = secrets.token_urlsafe(32)
     save({"gateway_key": gk})
+    _GATEWAY_KEY_CACHE = gk
     return gk
 
 
 def regenerate_gateway_key():
     """Regenerates the gateway key and returns the NEW one in the clear (shown ONCE)."""
+    global _GATEWAY_KEY_CACHE
     gk = secrets.token_urlsafe(32)
     save({"gateway_key": gk})
+    _GATEWAY_KEY_CACHE = gk
     return gk
 
 
