@@ -163,8 +163,12 @@ else
   }
 fi
 
-step "[4/6] px-motor (eBPF escape detection, signed policy)"
-sh "${REPO}/architecture/px-motor/deploy.sh" || { echo "  ❌ px-motor (eBPF detector) failed to deploy: fail-closed install." >&2; echo "     Set MOTOR_COMMIT to an audited commit, or HCMA_ALLOW_UNPINNED_MOTOR=1 ONLY in dev." >&2; exit 1; }
+if [ "${HCMA_SKIP_PX_MOTOR:-0}" = "1" ]; then
+  echo "  ⚠️  px-motor (eBPF detector) OMITIDO (dev mode, HCMA_SKIP_PX_MOTOR=1): no third containment layer."
+else
+  step "[4/6] px-motor (eBPF escape detection, signed policy)"
+  sh "${REPO}/architecture/px-motor/deploy.sh" || { echo "  ❌ px-motor (eBPF detector) failed to deploy: fail-closed install." >&2; echo "     Set MOTOR_COMMIT to an audited commit, or HCMA_ALLOW_UNPINNED_MOTOR=1 ONLY in dev." >&2; exit 1; }
+fi
 sh "${REPO}/architecture/llm-egress/deploy.sh" || echo "  ⚠️  hcma-llm-egress deployment failed: the LLM gateway will fail closed (503) until it is deployed."
 
 step "[5/6] gVisor → Firecracker cutover and startup"
@@ -199,11 +203,13 @@ if [ "${HCMA_SKIP_FIRECRACKER:-0}" != "1" ]; then
   echo "  ok: Firecracker started"
 fi
 
-systemctl start hcma-px-motor.service || {
-  echo "  ❌ px-motor failed to start; inspect: journalctl -u hcma-px-motor -n 40" >&2
-  exit 1
-}
-echo "  ok: px-motor started"
+if [ "${HCMA_SKIP_PX_MOTOR:-0}" != "1" ]; then
+  systemctl start hcma-px-motor.service || {
+    echo "  ❌ px-motor failed to start; inspect: journalctl -u hcma-px-motor -n 40" >&2
+    exit 1
+  }
+  echo "  ok: px-motor started"
+fi
 
 # 4e. Dashboard + proxy (the dashboard serves the link and console). Use `restart` so a
 #     reinstall loads the new code (`start` would be a no-op if they are already running).
@@ -218,6 +224,9 @@ for svc in hcma-monitor hcma-proxy hcma-dashboard hcma-firecracker hcma-px-motor
   printf '    %-22s %s\n' "$svc" "$st"
   if [ "$svc" = "hcma-firecracker" ] && [ "${HCMA_SKIP_FIRECRACKER:-0}" = "1" ]; then
     continue  # dev mode: firecracker omitted on purpose
+  fi
+  if [ "$svc" = "hcma-px-motor" ] && [ "${HCMA_SKIP_PX_MOTOR:-0}" = "1" ]; then
+    continue  # dev mode: eBPF detector omitted on purpose
   fi
   if [ "$st" != "active" ]; then
     FAILED_SVCS="${FAILED_SVCS} ${svc}"
@@ -287,4 +296,16 @@ if [ -n "${FAILED_SVCS}" ]; then
   exit 1
 fi
 echo ""
-sh "${REPO}/architecture/setup/hcma-health-check.sh"
+hc=0
+sh "${REPO}/architecture/setup/hcma-health-check.sh" || hc=$?
+
+echo ""
+echo "================================================================================"
+echo "  ACCESO"
+echo "    Dashboard:  https://${DASH_HOST}:${DASH_PORT}/"
+if [ -n "${DASH_IP}" ]; then
+  echo "                https://${DASH_IP}:${DASH_PORT}/   (local IP)"
+fi
+echo "    Gateway LLM: https://${DASH_HOST}:${DASH_PORT}/v1"
+echo "================================================================================"
+exit "$hc"
