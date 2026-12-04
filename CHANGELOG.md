@@ -8,6 +8,23 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cerrar TLS fail-open del dashboard y timeout DNS ignorado en el proxy de egreso — 2026-12-04
+
+- **Corrección (seguridad, fail-closed)** `architecture/dashboard/app.py` — `_ssl_context()` devolvía
+  `None` (HTTP plano) si fallaba la carga/generación del certificado, aun sin `HCMA_DASH_NO_TLS=1`;
+  el server seguía sirviendo el plano de control en HTTP sin TLS (degradación de confidencialidad).
+  Ahora, cualquier fallo de carga/generación del certificado ABORTA (`RuntimeError`, fail-closed);
+  la ÚNICA vía a HTTP plano es el opt-in explícito `HCMA_DASH_NO_TLS=1` (dev/tests). Verificado:
+  `architecture/dashboard/test_ssl_context.py` (NUEVO) — openssl falla => RuntimeError; NO_TLS=1 => None.
+
+- **Corrección (bug)** `architecture/scripts/hcma_proxy.py` — `resolve_exact_host(host, timeout=5.0)`
+  aceptaba `timeout` pero `socket.getaddrinfo` es bloqueante y NO lo usaba: un DNS lento/malicioso
+  podía colgar el canal de egreso. Ahora `getaddrinfo` corre en un hilo daemon y se une con
+  `timeout`; si no termina, lanza `ProxyError("DNS timeout...")`. Verificado:
+  `test_hcma_proxy.py` — `getaddrinfo` con sleep(1.2) y timeout=0.05 => ProxyError en ~0.05 s.
+
+---
+
 ## Cerrar amplificación de CPU en login y firewall local no-atómico — 2026-12-04
 
 - **Corrección (hardening)** `architecture/dashboard/auth.py` + `architecture/dashboard/app.py` —

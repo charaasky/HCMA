@@ -24,6 +24,7 @@ import ipaddress
 import json
 import socket
 import ssl
+import threading
 import time
 
 SCRIPTS = None  # set en _import_intent() para no acoplar rutas en import
@@ -97,10 +98,23 @@ def resolve_exact_host(host, timeout=5.0):
     is not resolved/used by accident.
     """
     # host was already normalized to punycode by canonical_intent; here we request only AF_INET.
-    try:
-        infos = socket.getaddrinfo(host, 443, family=socket.AF_INET, type=socket.SOCK_STREAM)
-    except socket.gaierror as e:
-        raise ProxyError(f"DNS no resolvió {host!r}: {e}")
+    # getaddrinfo is a blocking C call that ignores socket timeouts, so it runs in a daemon thread
+    # joined with `timeout`: a slow/malicious DNS server cannot hang the egress channel beyond it.
+    result = {}
+    def _resolve():
+        try:
+            result["infos"] = socket.getaddrinfo(host, 443, family=socket.AF_INET,
+                                                 type=socket.SOCK_STREAM)
+        except socket.gaierror as e:
+            result["err"] = e
+    t = threading.Thread(target=_resolve, daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        raise ProxyError(f"DNS timeout resolviendo {host!r} (>{timeout}s)")
+    if "err" in result:
+        raise ProxyError(f"DNS no resolvió {host!r}: {result['err']}")
+    infos = result.get("infos") or []
     ips = []
     for info in infos:
         ip = info[4][0]
