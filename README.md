@@ -74,9 +74,12 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 ### Benchmark, red team & formal spec
 - Reproducible benchmark (B0–B3 baselines), adversarial red team, threat model and formal spec
   (TLA+/Lean) under `docs/` and `architecture/benchmark/`.
-- **Lean proofs (R2)** — the data invariants **I1 (authority)** and **I3 (hash chain)** (plus
-  I2/I4/I11) are proven in Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry`;
-  the only assumption is SHA-256 collision-resistance (`hashFn_injective`).
+- **Lean proofs (R2) + conformance (R3)** — the data invariants **I1 (authority)** and **I3 (hash
+  chain)** (plus I2/I4/I11) are proven in Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no
+  `sorry`. Axiom audit: **I1** and **`verify` soundness/completeness** are axiom-free; only
+  tamper-evidence needs the SHA-256 collision-resistance assumption (`hashFn_injective`).
+  Execution conformance is asserted in `architecture/scripts/test_refinement_lean.py` (each Lean
+  theorem mapped to the real `sqlite_memory.py`).
 
 ## Memory model and deterministic recall
 
