@@ -32,6 +32,8 @@ def _signature_action(proposal_hash, user, priv):
 
 def test_memory_propose_vote_mark():
     m = HCMAMemorySQLite(_tmp())
+    priv1 = _register(m, "usuario1")
+    priv2 = _register(m, "usuario2")
     m.set_revocation_quorum(2, author="admin")
     r = m.propose_governed_action("rehabilitar_incidente", "i1", author="admin",
                                     reason="desc", payload={})
@@ -43,8 +45,6 @@ def test_memory_propose_vote_mark():
         assert False, "auto-voto no debería permitirse"
     except ValueError as e:
         assert "own proposal" in str(e)
-    priv1 = _register(m, "usuario1")
-    priv2 = _register(m, "usuario2")
     f1, t1 = _signature_action(hp, "usuario1", priv1)
     r1 = m.vote_governed_action(hp, author="usuario1", signature_hex=f1, ts_exp=t1)
     assert r1["ejecutable"] is False and r1["n_votos"] == 1, r1
@@ -65,6 +65,8 @@ def test_facade_rehabilitate_incident_quorum():
     import incident_lifecycle as INC
     m = HCMAMemorySQLite(_tmp())
     f = MonitorFacade(m)
+    priv1 = _register(m, "usuario1")
+    priv2 = _register(m, "usuario2")
     f.memory.set_revocation_quorum(2, author="admin")
     INC.register(m, "esc1", "socket", "transporte", "s1", agent_id="ag-1")
     INC.block(m, "esc1", "s1", reason="escape")
@@ -75,8 +77,6 @@ def test_facade_rehabilitate_incident_quorum():
                  "objetivo": "esc1", "autor": "admin", "motivo": "parche aplicado"})
     assert r["ok"] is True and r["estado"] == "pendiente", r
     hp = r["hash_propuesta"]
-    priv1 = _register(m, "usuario1")
-    priv2 = _register(m, "usuario2")
     f1, t1 = _signature_action(hp, "usuario1", priv1)
     r1 = f.request({"tipo": "vote_governed_action", "hash_propuesta": hp,
                   "autor": "usuario1", "firma_hex": f1, "ts_exp": t1})
@@ -97,6 +97,8 @@ def test_facade_approve_wiring_quorum():
     import tool_lifecycle as HR
     m = HCMAMemorySQLite(_tmp())
     f = MonitorFacade(m)
+    priv1 = _register(m, "usuario1")
+    priv2 = _register(m, "usuario2")
     f.memory.set_revocation_quorum(2, author="admin")
     HR.request_tool(m, "kicad", origin="internet", session_id="ag-1")
     HR.approve_installation(m, "kicad", "admin")
@@ -107,8 +109,6 @@ def test_facade_approve_wiring_quorum():
                  "autor": "admin", "motivo": "cablear"})
     assert r["ok"] is True, r
     hp = r["hash_propuesta"]
-    priv1 = _register(m, "usuario1")
-    priv2 = _register(m, "usuario2")
     for u, priv in (("usuario1", priv1), ("usuario2", priv2)):
         fi, ti = _signature_action(hp, u, priv)
         rr = f.request({"tipo": "vote_governed_action", "hash_propuesta": hp,

@@ -846,12 +846,17 @@ class MonitorFacade:
         user = op.get("usuario")
         pubkey_hex = op.get("pubkey_hex")
         author = op.get("autor") or session_id or "admin"
+        signature_hex = op.get("firma_hex")
+        ts_exp = op.get("ts_exp")
+        endorser = op.get("endorser")
         if not isinstance(user, str) or not user:
             raise OpError("registrar_pubkey_hecho requires usuario str")
         if not isinstance(pubkey_hex, str) or not pubkey_hex:
             raise OpError("registrar_pubkey_hecho requires pubkey_hex str")
         try:
-            version = self.memory.register_pubkey(user, pubkey_hex, author=author)
+            version = self.memory.register_pubkey(user, pubkey_hex, author=author,
+                                                  signature_hex=signature_hex, ts_exp=ts_exp,
+                                                  endorser=endorser)
         except ValueError as e:
             return {"ok": False, "detalle": str(e)}
         return {"ok": True, "usuario": user, "version": version}

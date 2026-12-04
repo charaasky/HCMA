@@ -135,11 +135,11 @@ def test_separacion_de_domain():
 
 def test_complete_signed_flow_executes():
     m = HCMAMemorySQLite(_tmp())
+    priv1, _ = _register(m, "usuario1")
+    priv2, _ = _register(m, "usuario2")
     m.set_revocation_quorum(2, author="admin")
     m.write("color", "gris", source="usuario", verified=True)
     m.propose_revocation("color", author="admin", reason="dato malo")
-    priv1, _ = _register(m, "usuario1")
-    priv2, _ = _register(m, "usuario2")
     # voto 1 firmado (no alcanza quorum=2)
     f1, t1 = _signature_revocation(m, "color", "usuario1", priv1)
     r1 = m.vote_revocation("color", author="usuario1", signature_hex=f1, ts_exp=t1)
@@ -156,10 +156,10 @@ def test_complete_signed_flow_executes():
 
 def test_vote_change_quorum_signed():
     m = HCMAMemorySQLite(_tmp())
-    m.set_revocation_quorum(2, author="admin")
-    m.propose_quorum_change(3, author="admin")
     priv1, _ = _register(m, "usuario1")
     priv2, _ = _register(m, "usuario2")
+    m.set_revocation_quorum(2, author="admin")
+    m.propose_quorum_change(3, author="admin")
     pend = m.current_raw("quorum_cambio_pendiente")
     hp = pend["value"]["hash_propuesta"]
     ts_exp = int(time.time()) + 60

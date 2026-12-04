@@ -51,6 +51,8 @@ def test_bootstrap_and_direct_set_rejected():
 
 def test_change_quorum_governed():
     m = HCMAMemorySQLite(_tmp())
+    priv1 = _register(m, "usuario1")
+    priv2 = _register(m, "usuario2")
     m.set_revocation_quorum(2, author="admin")  # bootstrap quorum=2
     # proponer cambiar a 3 (exige quorum vigente=2 validadores)
     r = m.propose_quorum_change(3, author="admin")
@@ -61,8 +63,6 @@ def test_change_quorum_governed():
         assert False, "auto-voto no debería permitirse"
     except ValueError as e:
         assert "own proposal" in str(e)
-    priv1 = _register(m, "usuario1")
-    priv2 = _register(m, "usuario2")
     # voto 1: no alcanza quorum=2
     f1, t1 = _signature_change(m, "usuario1", priv1)
     r1 = m.vote_quorum_change(author="usuario1", signature_hex=f1, ts_exp=t1)

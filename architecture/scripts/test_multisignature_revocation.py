@@ -83,11 +83,11 @@ def test_proposal_and_unique_vote_execute():
 
 def test_quorum_two_requires_two_distinct_validators():
     m = HCMAMemorySQLite(_tmp())
+    priv1 = _register(m, "usuario1")
+    priv2 = _register(m, "usuario2")
     m.set_revocation_quorum(2, author="admin")
     m.write("peso", 5, source="usuario", verified=True)
     m.propose_revocation("peso", author="admin", reason="error")
-    priv1 = _register(m, "usuario1")
-    priv2 = _register(m, "usuario2")
     # voto 1: no alcanza quorum
     f1, t1 = _signature_revocation(m, "peso", "usuario1", priv1)
     r1 = m.vote_revocation("peso", author="usuario1", signature_hex=f1, ts_exp=t1)
