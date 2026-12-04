@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""In-process monitor facade for typed `request(op)` operations.
+"""Monitor facade: typed `request(op)` operations, enforced by the single-writer monitor.
 
-Fable's phase 2 decision calls for the runtime to use a single facade before the IPC cutover.
-This in-process refactor is not a security boundary; it prepares the cutover while retaining
-coverage from existing tests.
+The IPC cutover is DONE. The facade is the monitor's IN-PROCESS logic (it imports the real
+modules: sqlite_memory, gobernanza, nonces, objetivo, epoca), and it runs ONLY inside the monitor
+daemon (`hcma_monitor_daemon.py`, UID hcma-monitor). The untrusted agent never imports it: the
+agent connects over a socket (UDS/vsock, fd inherited via runsc -pass-fd) and sends `request(op)`
+frames through `monitor_ipc.MonitorClient`; the monitor's `MonitorServer` then calls
+`facade.request(op)`.
 
-The facade implements the protocol contract: the agent declares intent and parameters, the
-monitor derives critical fields, operations are typed, and JSON input is size-limited before
-parsing. The facade imports the real modules while it runs in-process; an IPC client communicates
-through its inherited file descriptor instead. The agent sees `request(op)`, not internal classes.
+The security boundary is the IPC transport (socket + UID separation), NOT this class. The agent
+declares intent and parameters; the monitor derives critical fields (verified/authority, session,
+channel). Operations are typed and JSON input is size-limited before parsing. The agent sees
+`request(op)`, never internal classes.
 
 Supported operations return {ok, ...} or {ok: False, detalle}; legacy wire operation names remain:
   leer_clave            -> canonical current(key), with explicit provenance

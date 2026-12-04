@@ -57,6 +57,20 @@ Revisión adversarial (Grok) detectó que I2/I5/I6/I8 eran "casi definicionales"
 
 ---
 
+## Honestidad de doc: el cutover IPC YA está cerrado (docstring stale corregido) — 2026-12-04
+
+- **Corrección (doc)** `monitor_facade.py` — el docstring decía "before the IPC cutover /
+  prepares the cutover", dando a entender que el agente→monitor seguía in-process. FALSO: el
+  agente (`agent_client.py`, UID 101) NO importa sqlite_memory/gobernanza/nonces/objetivo; manda
+  `request(op)` por socket (UDS/vsock, fd heredado con runsc -pass-fd) vía `MonitorClient`. La
+  fachada corre in-process SOLO en el daemon (`hcma_monitor_daemon.py`, UID hcma-monitor), que es
+  el single-writer. Verificado por lectura + suite (107 scripts, 0 fail; skills 18/17/11 GREEN).
+- **Re-verificación de la crítica "I7 skills en rojo"**: FALSA hoy — `test_skill_lib` 18/0,
+  `test_skill_builder` 17/0, `test_skill_invariants` 11 GREEN/0 RED; suite completa 107/0. El
+  "except pass" sin contexto también está saneado (solo quedan `except OSError: pass` de cleanup).
+
+---
+
 ## Formalización R2: I1 e I3 demostrados en Lean 4 (no esqueleto) — 2026-12-04
 
 - **Corrección (formalización)** `spec/lean/HCMA.lean` — reescrito de esqueleto a modelo FIEL de
