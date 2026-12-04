@@ -219,3 +219,79 @@ theorem I1_single_authority_per_key (store : List Fact) (f : Fact) :
   rw [countAuth_append, countAuth_map_setStaleFor f.key store]
   simp [countAuth, derive]
   by_cases h : f.verified = true ∧ trustedSource f.source = true <;> simp [h]
+
+-- ── I5 / I6: anti-replay de nonces (T-Consume) ────────────────────────────────────
+-- El nonce se consume FUERA del estado versionable (tabla nonces_consumidos, PK única), nunca
+-- mutando facts.value (hallazgo 10). `consume` es la transición ATÓMICA (BEGIN IMMEDIATE …
+-- COMMIT/ROLLBACK): o agrega el nonce y devuelve Some(registro'), o rechaza un replay con none.
+
+def containsNonce : String -> List String -> Bool
+  | _, [] => false
+  | n, m :: ms => (n == m) || containsNonce n ms
+
+def consume (registry : List String) (n : String) : Option (List String) :=
+  if containsNonce n registry then none else some (n :: registry)
+
+-- I5 (unicidad, PK): tras consumir n, un segundo consume del MISMO n es rechazado.
+theorem I5_nonce_at_most_once (registry : List String) (n : String) :
+    consume (n :: registry) n = none := by
+  simp [consume, containsNonce]
+
+-- I5 (positivo): un nonce nuevo se consume y queda registrado.
+theorem I5_consume_new (registry : List String) (n : String)
+    (h : containsNonce n registry = false) :
+    consume registry n = some (n :: registry) := by
+  simp [consume, h]
+
+-- ── I6: reconciliación nonce ↔ cadena (evento 'consumir' en el log ↔ fila en el registro) ──
+structure LogEntry where
+  op : String
+  nonce : String
+
+-- reconcileOk: todo evento 'consumir' del log tiene su fila en el registro (nonce_sin_registro).
+def reconcileOk : List LogEntry -> List String -> Bool
+  | [], _ => true
+  | e :: es, reg =>
+      (if e.op = "consumir" then containsNonce e.nonce reg else true) && reconcileOk es reg
+
+-- I6: borrar la fila (tamper) para re-habilitar un replay se detecta.
+theorem I6_detects_missing_row (reg : List String) (n : String) (es : List LogEntry)
+    (h : containsNonce n reg = false) :
+    reconcileOk ({ op := "consumir", nonce := n } :: es) reg = false := by
+  simp [reconcileOk, h]
+
+-- I6: un evento consistente (fila presente) no genera falso positivo.
+theorem I6_consistent_event (reg : List String) (n : String) (es : List LogEntry)
+    (h : containsNonce n reg = true) :
+    reconcileOk ({ op := "consumir", nonce := n } :: es) reg = reconcileOk es reg := by
+  simp [reconcileOk, h]
+
+-- ── I8: binding de época (T-Epoch) ──────────────────────────────────────────────────
+-- Una autorización es válida ⟺ su epoch == Epoch (igualdad estricta). Sin epoch => inválida
+-- (producción). Incrementar la época invalida TODAS las autorizaciones previas.
+
+structure Authorization where
+  epoch : Option Nat
+
+def authValid (epoch : Nat) (auth : Authorization) : Bool :=
+  match auth.epoch with
+  | some e => decide (e = epoch)
+  | none => false
+
+theorem I8_valid_iff_epoch (E : Nat) (e : Nat) :
+    authValid E { epoch := some e } = true ↔ e = E := by
+  simp [authValid]
+
+theorem I8_no_epoch_invalid (E : Nat) :
+    authValid E { epoch := none } = false := by
+  rfl
+
+theorem I8_epoch_binding (E : Nat) (auth : Authorization) :
+    authValid E auth = true -> authValid (E + 1) auth = false := by
+  intro h
+  cases hE : auth.epoch with
+  | none => simp [authValid, hE] at h
+  | some e =>
+      simp [authValid, hE] at h ⊢
+      rw [h]
+      simp

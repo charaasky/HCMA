@@ -93,5 +93,39 @@ dups = m2.conn.execute(
 check("I1_single_authority_per_key", "a lo sumo UN authority=1 por key (tras rewrite)", not dups, dups)
 m2.close()
 
+# ── I5/I6: anti-replay de nonces (T-Consume) ──
+m3 = HCMAMemorySQLite(_tmp())
+# I5_nonce_at_most_once: consumir el MISMO nonce dos veces => segundo rechazado (PK única)
+first = m3.consume_nonce("n1", "t", "h")
+second = m3.consume_nonce("n1", "t", "h")
+check("I5_nonce_at_most_once", "consumir el mismo nonce dos veces => segundo rechazado",
+      first is True and second is False, (first, second))
+
+# I6_detects_missing_row: evento de consumo en la cadena SIN fila en nonces_consumidos => detectado
+m3.conn.execute("DELETE FROM nonces_consumidos WHERE nonce='n1'")
+m3.conn.commit()
+r = m3.verify()
+check("I6_detects_missing_row", "borrar la fila del nonce => nonce_sin_registro detectado",
+      any(p["tipo"] == "nonce_sin_registro" for p in r["problemas"]), r)
+m3.close()
+
+# ── I8: binding de época (T-Epoch) ──
+import epoch as EP
+epdir = tempfile.mkdtemp()
+epfile = os.path.join(epdir, "epoca")
+open(epfile, "w").write("3\n")
+# I8_epoch_binding: incrementar la época es monótona estricta (invalida la anterior)
+old = EP.current_epoch(epfile)
+new = EP.increment_epoch(epfile)
+check("I8_epoch_binding", "increment_epoch es monótona estricta (E -> E+1)", new == old + 1, (old, new))
+# I8_no_epoch_invalid: época ausente => rechazo fail-closed (no se crea por magia)
+missing = os.path.join(tempfile.mkdtemp(), "no_existe")
+raised = False
+try:
+    EP.current_epoch(missing)
+except EP.EpochError:
+    raised = True
+check("I8_no_epoch_invalid", "época ausente => EpochError (fail-closed, no se crea)", raised)
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)
