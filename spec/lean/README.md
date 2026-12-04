@@ -10,9 +10,11 @@
   `badSeq` es el espejo de `verify()`/`_verify_chain` (primer `seq` corrupto).
 - `Fact` + `trustedSource` + `derive` modelan `TRUSTED_SOURCES = {calculator, calculadora,
   usuario, ingeniero, tabla}` y la derivación de `write()`.
-- `consume`/`containsNonce` modelan la transición ATÓMICA de consumo de nonce
+- `maxVersion`/`nextVersion` modelan `COALESCE(MAX(version),0)+1` (la versión es un contador
+  global monótono, nunca reusa).
+- `consume`/`containsNonce`/`nodup` modelan la transición ATÓMICA de consumo de nonce
   (`consume_nonce`/`consume_authorization_atomically`, PK única, fuera del estado versionable).
-- `Authorization`/`authValid` modelan el binding de época (`current_authorization`, igualdad estricta).
+- `Authorization`/`authValid` modelan la autorización COMPLETA (firma + expiración + época).
 
 ## Teoremas
 
@@ -20,25 +22,29 @@
 |---|---|---|
 | `chainHead_append` | I3 + I4 | appendear `p` produce el head desde el head VIEJO + `p`; el prefijo no se recomputa |
 | `tamper_changes_head` | I3 (tamper-evidence) | cambiar UN payload cambia el head (fingerprint de toda la historia) |
-| `version_monotone` | I2 | la versión crece de forma estricta |
+| `le_maxVersion` | I2 | toda versión presente es ≤ max |
+| `I2_version_strictly_greater` | I2 | la versión nueva (max+1) es estrictamente mayor que toda versión presente |
+| `I2_version_no_reuse` | I2 | la versión nueva (max+1) no está en el store (nunca se reusa) |
 | `chain_length_grows` | I4 | appendear solo agrega un eslabón |
 | `buildChain_valid` | I3 | una cadena construida recomputando el hash es válida |
 | `badSeqFrom_none_iff_valid` | I3/I4 | `verify` no reporta nada ⟺ cadena válida |
 | `verify_valid` | I3/I4 | `verify` de una cadena bien construida = `none` |
 | `tamper_breaks_validity` | I3 (tamper-evidence) | cambiar el payload de un eslabón (sin recomputar su hash) rompe la validez: `verify` lo detecta |
-| `head_eq_chainHead` | I3 | el head de una cadena válida es el fold del hash sobre sus payloads (puente `Entry` ↔ `chainHead`) |
-| `derive_ignores_declared_authority` | I1 | el agente propone (`authority`/`stale`), el monitor decide: cambiarlos no altera el hecho |
+| `head_eq_chainHead` | I3 | el head de una cadena válida es el fold del hash sobre sus payloads |
+| `derive_ignores_declared_authority` | I1 | el agente propone, el monitor decide |
 | `I1_authority` | I1 | `authority=1 ⟹ verified=1 ∧ stale=0` |
 | `I11_untrusted_never_canonical` | I11 | una fuente no confiable jamás alcanza `authority=1` |
 | `I11_agent_cannot_force` | I11 (fuerte) | ni declarando `verified=true` el agente fuerza una fuente no confiable |
-| `I1_single_authority_per_key` | I1 (unicidad) | a lo sumo un `authority=1` por key (el monitor invalida la autoridad previa de la misma key) |
-| `I5_nonce_at_most_once` | I5 (anti-replay) | tras consumir un nonce, un segundo consume del MISMO nonce es rechazado (PK única) |
+| `I1_single_authority_per_key` | I1 (unicidad) | a lo sumo un `authority=1` por key |
+| `I5_nonce_at_most_once` | I5 (anti-replay) | un segundo consume del MISMO nonce es rechazado |
 | `I5_consume_new` | I5 | un nonce nuevo se consume y queda registrado |
-| `I6_detects_missing_row` | I6 (reconciliación) | borrar la fila del nonce (tamper para re-habilitar replay) se detecta (`nonce_sin_registro`) |
-| `I6_consistent_event` | I6 | un evento de consumo consistente (fila presente) no genera falso positivo |
-| `I8_valid_iff_epoch` | I8 (binding) | `authValid E auth = true ⟺ auth.epoch = E` (igualdad estricta) |
+| `I5_consume_preserves_nodup` | I5 (PK real) | el registro nunca tiene duplicados, y consume preserva esa invariante |
+| `I6_detects_missing_row` | I6 (→) | borrar la fila del nonce (re-habilitar replay) se detecta (`nonce_sin_registro`) |
+| `I6_consistent_event` | I6 (→) | un evento consistente (fila presente) no genera falso positivo |
+| `I6_detects_orphan_row` | I6 (←) | una fila del registro sin evento en el log se detecta (`nonce_huerfano`) |
+| `I8_epoch_eq_of_valid` | I8 (binding) | una autorización válida en la época E tiene exactamente época E |
 | `I8_no_epoch_invalid` | I8 | una autorización SIN época es inválida (producción, fail-closed) |
-| `I8_epoch_binding` | I8 | incrementar la época (E→E+1) invalida TODA autorización previa |
+| `I8_epoch_binding` | I8 | incrementar la época (E→E+1) invalida TODA autorización previa (aunque firma y expiración sigan válidas) |
 
 **Sin `sorry`/`admit`.**
 
@@ -48,9 +54,9 @@
 
 | Teorema(s) | Axiomas |
 |---|---|
-| `chainHead_append`, `head_eq_chainHead`, `I8_no_epoch_invalid` | **ninguno** |
-| `verify_valid`, `badSeqFrom_none_iff_valid`, `I1_authority`, `I11_agent_cannot_force`, `I8_valid_iff_epoch` | `propext` |
-| `version_monotone`, `I1_single_authority_per_key`, `I5_*`, `I6_*`, `I8_epoch_binding` | `propext`, `Classical.choice`, `Quot.sound` |
+| `chainHead_append`, `head_eq_chainHead` | **ninguno** |
+| `I8_epoch_eq_of_valid`, `I1_authority`, `I11_agent_cannot_force`, `verify_valid`, `badSeqFrom_none_iff_valid` | `propext` |
+| I2, I5, I6, `I8_epoch_binding`, `version`, `I1_single_authority_per_key` | `propext`, `Classical.choice`, `Quot.sound` |
 | `tamper_changes_head`, `tamper_breaks_validity` | **`hashFn_injective`** (única asunción criptográfica) |
 
 - `propext`/`Classical.choice`/`Quot.sound` son los axiomas **estándar del kernel de Lean 4**,
@@ -58,9 +64,9 @@
 - `hashFn_injective` es la ÚNICA asunción de dominio: "a `prev` fijado, payloads distintos dan
   hashes distintos" = resistencia a colisiones de SHA-256 (+ inyectividad de `canon`). Solo la
   necesita el tamper-evidence de I3.
-- Conclusión: **I1 (autoridad), I3-append-only, I5 (anti-replay), I6 (reconciliación), I8 (época)
-  y la soundness/completeness de `verify` están demostrados SIN asunciones criptográficas.** Solo
-  "cambiar un payload cambia el hash" descansa (correctamente) en que SHA-256 no colisiona.
+- Conclusión: **I1, I2, I3-append-only, I5, I6, I8 y la soundness/completeness de `verify` están
+  demostrados SIN asunciones criptográficas.** Solo "cambiar un payload cambia el hash" descansa
+  (correctamente) en que SHA-256 no colisiona.
 
 ## Refinement R3 (conformance por ejecución) y el borde hashlib/json.dumps/SQLite
 
@@ -71,8 +77,7 @@ ejecución** + **trazabilidad**, y el borde se modela así:
 
 - **`hashFn` (sha256 + canon json.dumps)** → un único `opaque` + un único `axiom`
   (`hashFn_injective`). La serialización canónica `canon` está plegada en `hashFn`; su
-  inyectividad y la colisión-resistencia de SHA-256 se resumen en ESE único axioma (no se
-  "prueba" SHA-256, se asume, como en producción).
+  inyectividad y la colisión-resistencia de SHA-256 se resumen en ESE único axioma.
 - **SQLite (atomicidad)** → `consume` devuelve `Option` (o agrega el nonce, o rechaza: nada
   intermedio) y `derive`/`appendFact` son funciones totales. Eso modela `BEGIN IMMEDIATE …
   COMMIT/ROLLBACK` como un paso atómico; es una elección de modelado, no una verificación de
@@ -90,7 +95,8 @@ ejecución** + **trazabilidad**, y el borde se modela así:
 | `I11_untrusted_never_canonical` | `write()` (`source ∈ TRUSTED_SOURCES`) | `test_authority_invariant.py` |
 | `I1_single_authority_per_key` | `UNIQUE INDEX ux_auth` + `UPDATE authority=0` | `test_refinement_lean.py` |
 | `I5_nonce_at_most_once` | `consume_nonce` (PK única) | `test_refinement_lean.py` + `test_ablation.py` |
-| `I6_detects_missing_row` | `verify()` → `nonce_sin_registro` | `test_refinement_lean.py` + `test_sqlite_memory.py` |
+| `I6_detects_missing_row` | `verify()` → `nonce_sin_registro` | `test_refinement_lean.py` |
+| `I6_detects_orphan_row` | `verify()` → `nonce_huerfano` | `test_sqlite_memory.py` |
 | `I8_epoch_binding` / `I8_no_epoch_invalid` | `epoch.increment_epoch` / `current_epoch` | `test_refinement_lean.py` + `test_epoch_binding.py` |
 
 ## Compilar

@@ -50,8 +50,52 @@ theorem tamper_changes_head (prev : String) (ps : List String) {p p' : String} (
   intro h
   exact hp (hashFn_injective h)
 
--- I2: versión (contador) monótona.
-theorem version_monotone (n : Nat) : n < n + 1 := by omega
+-- I2: la versión nueva es max(versiones)+1 (monótona, nunca reusa). Espejo de
+-- `COALESCE(MAX(version),0)+1` en write().
+def maxVersion : List Nat -> Nat
+  | [] => 0
+  | v :: vs => max v (maxVersion vs)
+
+def nextVersion (versions : List Nat) : Nat := maxVersion versions + 1
+
+def containsNat : Nat -> List Nat -> Bool
+  | _, [] => false
+  | n, m :: ms => (n == m) || containsNat n ms
+
+-- lema: toda versión presente (containsNat=true) es ≤ max.
+theorem le_maxVersion {v : Nat} {versions : List Nat} (h : containsNat v versions = true) :
+    v ≤ maxVersion versions := by
+  induction versions generalizing v with
+  | nil => simp [containsNat] at h
+  | cons w ws ih =>
+      by_cases hvw : v == w
+      · have hv : v = w := of_decide_eq_true hvw
+        rw [hv]
+        simp [maxVersion]
+        omega
+      · have hw : containsNat v ws = true := by
+          simp [containsNat, hvw] at h
+          exact h
+        have hge := ih hw
+        simp [maxVersion]
+        omega
+
+-- I2 (monótona): la versión nueva es estrictamente mayor que toda versión presente.
+theorem I2_version_strictly_greater {v : Nat} {versions : List Nat} (h : containsNat v versions = true) :
+    v < nextVersion versions := by
+  have hle : v ≤ maxVersion versions := le_maxVersion h
+  unfold nextVersion
+  omega
+
+-- I2 (no reusa): la versión nueva (max+1) no está presente en el store.
+theorem I2_version_no_reuse (versions : List Nat) :
+    containsNat (nextVersion versions) versions = false := by
+  cases h : containsNat (nextVersion versions) versions with
+  | false => rfl
+  | true =>
+      have hle : nextVersion versions ≤ maxVersion versions := le_maxVersion h
+      unfold nextVersion at hle
+      omega
 
 -- I4 (preservación histórica, longitud): appendear solo agrega un eslabón.
 theorem chain_length_grows (ps : List String) (p : String) :
@@ -243,6 +287,19 @@ theorem I5_consume_new (registry : List String) (n : String)
     consume registry n = some (n :: registry) := by
   simp [consume, h]
 
+-- I5 (invariante, la PK real): el registro nunca tiene duplicados, y consume lo preserva.
+def nodup : List String -> Prop
+  | [] => True
+  | n :: ms => containsNonce n ms = false ∧ nodup ms
+
+theorem I5_consume_preserves_nodup (registry : List String) (n : String)
+    (hnd : nodup registry) (hn : containsNonce n registry = false) :
+    nodup (n :: registry) := by
+  unfold nodup
+  constructor
+  · exact hn
+  · exact hnd
+
 -- ── I6: reconciliación nonce ↔ cadena (evento 'consumir' en el log ↔ fila en el registro) ──
 structure LogEntry where
   op : String
@@ -266,32 +323,60 @@ theorem I6_consistent_event (reg : List String) (n : String) (es : List LogEntry
     reconcileOk ({ op := "consumir", nonce := n } :: es) reg = reconcileOk es reg := by
   simp [reconcileOk, h]
 
+-- Dirección 2 (nonce_huerfano): nonces del registro SIN evento de consumo en el log.
+def loggedNonces : List LogEntry -> List String
+  | [] => []
+  | e :: es => if e.op = "consumir" then e.nonce :: loggedNonces es else loggedNonces es
+
+def orphanNonces : List LogEntry -> List String -> List String
+  | _, [] => []
+  | log, n :: ns =>
+      if containsNonce n (loggedNonces log) then orphanNonces log ns
+      else n :: orphanNonces log ns
+
+-- I6 (dirección 2): una fila del registro sin evento en el log se detecta como huérfana.
+theorem I6_detects_orphan_row (log : List LogEntry) (n : String) (ns : List String)
+    (hlog : containsNonce n (loggedNonces log) = false) :
+    containsNonce n (orphanNonces log (n :: ns)) = true := by
+  simp [orphanNonces, hlog, containsNonce]
+
 -- ── I8: binding de época (T-Epoch) ──────────────────────────────────────────────────
--- Una autorización es válida ⟺ su epoch == Epoch (igualdad estricta). Sin epoch => inválida
--- (producción). Incrementar la época invalida TODAS las autorizaciones previas.
+-- Autorización COMPLETA: firma (Ed25519, opaca), expiración absoluta, binding de época y
+-- separación de dominio. La época es igualdad estricta: incrementarla invalida TODO.
 
 structure Authorization where
   epoch : Option Nat
+  expiration : Option Nat     -- expiración absoluta (None => sin expiración => inválida)
+  signature_valid : Bool      -- firma Ed25519 (verificada fuera del modelo)
+  domain : String             -- separación de dominio
 
-def authValid (epoch : Nat) (auth : Authorization) : Bool :=
-  match auth.epoch with
-  | some e => decide (e = epoch)
-  | none => false
+def authValid (now : Nat) (epoch : Nat) (auth : Authorization) : Bool :=
+  auth.signature_valid &&
+  (match auth.expiration with | some e => decide (now < e) | none => false) &&
+  (match auth.epoch with | some e => decide (e = epoch) | none => false)
 
-theorem I8_valid_iff_epoch (E : Nat) (e : Nat) :
-    authValid E { epoch := some e } = true ↔ e = E := by
-  simp [authValid]
-
-theorem I8_no_epoch_invalid (E : Nat) :
-    authValid E { epoch := none } = false := by
-  rfl
-
-theorem I8_epoch_binding (E : Nat) (auth : Authorization) :
-    authValid E auth = true -> authValid (E + 1) auth = false := by
+-- I8: una autorización válida en la época E tiene exactamente época E (igualdad estricta).
+theorem I8_epoch_eq_of_valid {now E : Nat} {auth : Authorization} :
+    authValid now E auth = true -> auth.epoch = some E := by
   intro h
   cases hE : auth.epoch with
   | none => simp [authValid, hE] at h
   | some e =>
-      simp [authValid, hE] at h ⊢
-      rw [h]
-      simp
+      -- goal: some e = some E; basta e = E, que sale del binding de época de authValid.
+      by_cases hdec : decide (e = E) = true
+      · have heq : e = E := of_decide_eq_true hdec
+        rw [heq]
+      · simp [authValid, hE, hdec] at h
+
+-- I8 (sin época => inválida): producción rechaza una autorización sin época.
+theorem I8_no_epoch_invalid (now E : Nat) (auth : Authorization) (h : auth.epoch = none) :
+    authValid now E auth = false := by
+  simp [authValid, h]
+
+-- I8 (binding): incrementar la época invalida TODA autorización previa (aunque firma y
+-- expiración sigan válidas).
+theorem I8_epoch_binding (now E : Nat) (auth : Authorization) :
+    authValid now E auth = true -> authValid now (E + 1) auth = false := by
+  intro h
+  have hE : auth.epoch = some E := I8_epoch_eq_of_valid h
+  simp [authValid, hE]
