@@ -2,6 +2,33 @@
 
 Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (decision) and states how it was verified (execution versus inspection/provenance). Commits are on `main` (remote `github.com-hmca:charaasky/HMCA`).
 
+**Golden discipline (issue #19):** a golden test is never regenerated in the same commit as the
+policy/behaviour change it encodes. Regenerating a golden together with the fix makes it validate
+what the code *now* does, not whether the change is correct. Golden updates are a SEPARATE,
+reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
+or independent source for the new expected value).
+
+## Cierre de issues #33 (hash reproducible), #18 (deps), #19 (golden) y #20 (layout) — 2026-12-04
+
+- **Corrección (bug)** `architecture/scripts/hcma_proxy.py` — `hash_bytes` era el SHA-256 de la
+  respuesta CRUDA (headers + body): los headers transitorios (Date/Set-Cookie/ETag) hacían que el
+  mismo contenido diera hashes distintos, así que NO era "content-addressed" como decía el
+  docstring. Ahora el hash es sobre el BODY (contenido), reproducible. Verificado:
+  `test_snapshot_content_addressed.py` 0 FAIL (mismo body + headers distintos → mismo hash) y
+  `test_hcma_proxy.py` 0 FAIL.
+- **Corrección (reproducibilidad)** `requirements.txt` (NUEVO) + `README.md` — se declaran las
+  dependencias Python del producto/core (`pint`, `cryptography`, `psutil`, `PyMuPDF`) y se
+  documenta que el árbol `.deps/` (ngspice/OpenFOAM/Mathlib) está gitignored y NO viene en el
+  repo: un checkout limpio salta esos tests de dominio/formal, no es una regresión del core.
+- **Política (proceso)** `CHANGELOG.md` — disciplina de golden documentada en la cabecera (un
+  golden NUNCA se regenera en el mismo commit que el cambio que codifica; commit separado + razón).
+- **Doc (estructura)** `README.md` — «Repository layout» ahora separa explícitamente PRODUCTO
+  (`architecture/`) de PAPERS/SPECS (`docs/` + `spec/`) y marca `arquitectura/` (legacy ES) y
+  `arquitectura.old/` (2.4 GB muerto) como limpieza pendiente. Split papers↔producto = refactor
+  futuro declarado, no hecho.
+
+---
+
 ## Cierre de issue #38 (Lean: memory backstop + /etc restringido) — 2026-12-04
 
 - **Corrección (hardening)** `architecture/scripts/lean_verifier.py` — el verificador Lean (camino

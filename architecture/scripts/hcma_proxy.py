@@ -253,7 +253,10 @@ def _snapshot(intent, req, body_bytes):
     """Builds the hashed snapshot (content-addressed evidence).
 
     Marks 3xx status as 'redirect not followed' (the 3xx is a RESULT; it is never followed).
-    Separates header from body at the first CRLFCRLF so a hostile body cannot forge Content-Type."""
+    Separates header from body at the first CRLFCRLF so a hostile body cannot forge Content-Type.
+    The content hash is over the BODY only (issue #33): the raw response includes transient
+    headers (Date, Set-Cookie, ETag) that change between fetches, so hashing the whole raw
+    response was NOT reproducible (same content -> different hash)."""
     IC = import_intent()
     canon = IC.canon_intent(intent)
     status = None
@@ -261,8 +264,9 @@ def _snapshot(intent, req, body_bytes):
     redirect_no_seguido = False
     # separate header (up to CRLFCRLF) from body
     head_bytes = body_bytes
+    body_content = body_bytes
     if b"\r\n\r\n" in body_bytes:
-        head_bytes = body_bytes.split(b"\r\n\r\n", 1)[0]
+        head_bytes, body_content = body_bytes.split(b"\r\n\r\n", 1)
     lines = head_bytes.split(b"\r\n")
     if lines and lines[0].startswith(b"HTTP/"):
         parts = lines[0].split(b" ", 2)
@@ -277,7 +281,9 @@ def _snapshot(intent, req, body_bytes):
         if line.lower().startswith(b"content-type:"):
             content_type = line.split(b":", 1)[1].strip().decode("ascii", "replace")[:128]
             break
-    dig = hashlib.sha256(body_bytes).hexdigest()
+    # (issue #33) content hash over the BODY only (reproducible); n_bytes keeps the total raw
+    # size for the byte-cap/audit metric.
+    dig = hashlib.sha256(body_content).hexdigest()
     return {
         "ok": True,
         "snapshot": {
