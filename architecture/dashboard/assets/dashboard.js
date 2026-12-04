@@ -399,7 +399,7 @@ const TABLES = {
       {key:'id', label:'id', help:'Identificador de la herramienta.', filter:'text', w:'160px'},
       {key:'estado', label:'estado', help:'Etapa del ciclo de vida. Solo «cableada» es consumible por el agente.', filter:'select', fmt:badgeHerramienta, w:'150px'},
       {key:'origen', label:'origen', help:'De dónde se descargó: internet o repo_privado (escaneado).', filter:'select', w:'120px'},
-      {key:'hash', label:'hash', help:'Hash SHA-256 del escaneo de seguridad (exigido para repo_privado).', filter:'text', w:'220px'},
+      {key:'hash', label:'hash', help:'Hash SHA-256 del escaneo de seguridad (exigido para internet y repo_privado).', filter:'text', w:'220px'},
       {key:'accion', label:'acción', help:'Botones de aprobación/rechazo/cableado (acción humana). Visible solo para admin/usuario.', filter:'none', w:'280px', fmt:(v,row)=>{ if(!canAct()) return ''; const a=[]; if(row.estado==='solicitada'){a.push(`<button data-tool="${esc(row.id)}" onclick="herramientaAccion(this.dataset.tool,'aprobar_instalacion')">${t('aprobar instalación')}</button>`); a.push(`<button class="danger" data-tool="${esc(row.id)}" onclick="herramientaAccion(this.dataset.tool,'rechazar')">${t('rechazar')}</button>`);} if(row.estado==='aprobada_instalacion'){a.push(`<button data-tool="${esc(row.id)}" onclick="marcarInstalada(this.dataset.tool)">${t('marcar instalada')}</button>`);} if(row.estado==='instalada'){a.push(`<button data-tool="${esc(row.id)}" onclick="herramientaAccion(this.dataset.tool,'aprobar_cableado')">${t('cablear')}</button>`);} return a.join(' '); }},
     ]
   },

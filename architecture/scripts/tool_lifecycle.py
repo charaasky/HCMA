@@ -128,14 +128,17 @@ def approve_installation(m, tool_id, author_human):
 def mark_installed(m, tool_id, origin, hash_scan=""):
     """SYSTEM (post-installation): INSTALLATION_APPROVED → INSTALLED.
 
-    The real download `origen` and, if `repo_privado`, the `hash_scan` of the scanned artifact are
-    RECORDED (provenance audit). If `repo_privado` without hash → rejected."""
+    The real download `origen` and the `hash_scan` of the scanned artifact are RECORDED
+    (provenance audit). Integrity is FAIL-CLOSED: BOTH origins (`internet` and
+    `repo_privado`) require a non-empty hash — an artifact whose contents were never
+    verified cannot be marked installed. Use `scan_and_mark_installed` to COMPUTE the hash
+    deterministically; the manual path must still declare the hash of the scanned artifact."""
     if origin not in ORIGINS:
         return False
-    if origin == "repo_privado" and not (isinstance(hash_scan, str) and hash_scan.strip()):
+    if not (isinstance(hash_scan, str) and hash_scan.strip()):
         m.log_op("herramienta.marcar_instalada.rechazo", key=_make_key(tool_id),
                  session_id="sistema",
-                 payload={"razon": "repo_privado_exige_hash_scan"})
+                 payload={"razon": "origen_exige_hash_scan", "origen": origin})
         return False
     return _transition(m, tool_id, INSTALLED, "sistema",
                        {"origen": origin, "hash_scan": hash_scan.strip()}, "marcar_instalada")
@@ -203,7 +206,7 @@ if __name__ == "__main__":
     request_tool(m, "kicad", origin="internet", session_id="agente-1")
     print("initial status:", status(m, "kicad"))
     print("approve installation (human):", approve_installation(m, "kicad", "humano"))
-    print("mark installed:", mark_installed(m, "kicad", "internet"))
+    print("mark installed:", mark_installed(m, "kicad", "internet", "abc123def"))
     print("wired before approval:", is_wired(m, "kicad"))
     print("approve wiring (human):", approve_wiring(m, "kicad", "humano"))
     print("wired afterward:", is_wired(m, "kicad"))

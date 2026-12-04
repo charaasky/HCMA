@@ -1,6 +1,7 @@
 #!/bin/sh
 # guest_init — PID 1 inside the Firecracker microVM.
-# Mount pseudo-filesystems and start the agent over virtio-vsock.
+# Mount pseudo-filesystems as root (the only privileged step), then exec the agent supervisor,
+# which drops to the non-root agent UID (101) and runs agent_vsock.py over virtio-vsock.
 BB=/bin/busybox
 
 $BB mount -t proc proc /proc 2>/dev/null || true
@@ -10,10 +11,7 @@ $BB mkdir -p /dev/pts /tmp 2>/dev/null || true
 $BB mount -t devpts devpts /dev/pts 2>/dev/null || true
 $BB mount -t tmpfs tmpfs /tmp 2>/dev/null || true
 
-echo "[guest] starting vsock agent ..."
-# PID 1 must not exit: if the agent terminates, the guest shuts down and Firecracker stops (Restart=no).
-# Minimal supervision loop: retry the agent and keep the guest alive.
-while true; do
-  /usr/bin/python3 /usr/local/lib/hcma_agente/agent_vsock.py || true
-  sleep 5
-done
+echo "[guest] starting agent supervisor (drops to uid 101) ..."
+# PID 1 must not exit. agent_supervisor.py drops to UID 101, runs the agent, and respawns it
+# so the guest stays alive (Restart=no in the systemd unit).
+exec /usr/bin/python3 /usr/local/lib/hcma_agente/agent_supervisor.py

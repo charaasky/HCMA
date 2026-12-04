@@ -62,15 +62,28 @@ else
   if [ "${FC_OK:-0}" != "1" ]; then
     echo "  firecracker is not in the repositories; downloading the GitHub binary..."
     FC_VERSION="${FIRECRACKER_VERSION:-1.18.0}"
-    # Atomic download: use a dedicated temporary file and directory to avoid conflicts
-    # with another user's existing .tgz and transient write failures; retry network requests.
-    FC_TGZ="$(mktemp /tmp/firecracker-v${FC_VERSION}-XXXXXX.tgz)"
-    FC_EXT="$(mktemp -d /tmp/fc-extract-XXXXXX)"
+    # Atomic download: use a dedicated temporary directory (not just a file) so the .tgz keeps
+    # its release filename and sha256sum -c can match it; retry network requests on failure.
+    FC_DIR="$(mktemp -d /tmp/fc-download-XXXXXX)"
+    FC_TGZ="$FC_DIR/firecracker-v${FC_VERSION}-x86_64.tgz"
+    FC_SUM="$FC_TGZ.sha256.txt"
+    FC_BASE="https://github.com/firecracker-microvm/firecracker/releases/download/v${FC_VERSION}"
     curl -fsSL --retry 3 --retry-delay 2 -o "$FC_TGZ" \
-      "https://github.com/firecracker-microvm/firecracker/releases/download/v${FC_VERSION}/firecracker-v${FC_VERSION}-x86_64.tgz"
+      "${FC_BASE}/firecracker-v${FC_VERSION}-x86_64.tgz"
+    curl -fsSL --retry 3 --retry-delay 2 -o "$FC_SUM" \
+      "${FC_BASE}/firecracker-v${FC_VERSION}-x86_64.tgz.sha256.txt"
+    # FAIL-CLOSED: verify the download against the publisher's SHA-256 before extracting or
+    # installing. An unverified Firecracker binary is part of the trust anchor (hardware boundary).
+    if ! (cd "$FC_DIR" && sha256sum -c "firecracker-v${FC_VERSION}-x86_64.tgz.sha256.txt"); then
+      echo "  ❌ Firecracker checksum mismatch; refusing to install an unverified binary." >&2
+      rm -rf "$FC_DIR"
+      exit 1
+    fi
+    FC_EXT="$FC_DIR/extract"
+    mkdir -p "$FC_EXT"
     tar -xzf "$FC_TGZ" -C "$FC_EXT" --strip-components=1
     install -m 0755 "$FC_EXT/firecracker-v${FC_VERSION}-x86_64" "${FIRECRACKER_BIN}"
-    rm -rf "$FC_TGZ" "$FC_EXT"
+    rm -rf "$FC_DIR"
   fi
   if [ ! -x "${FIRECRACKER_BIN}" ]; then
     echo "  ❌ firecracker was not installed at ${FIRECRACKER_BIN}; check and install it manually." >&2
@@ -111,10 +124,13 @@ HCMA_VM_SMT="${HCMA_VM_SMT:-false}"
 HCMA_VM_VCPU="$HCMA_VM_VCPU" HCMA_VM_MEM="$HCMA_VM_MEM" HCMA_VM_SMT="$HCMA_VM_SMT" \
   python3 "${REPO}/architecture/firecracker/generate_config.py" \
   "${REPO}/architecture/firecracker/config.json" > "${FIRECRACKER_DIR}/config.json"
-# systemd limits drop-in derived from the parameters (so MemoryMax/CPUQuota do NOT diverge)
+# systemd limits drop-in derived from the parameters (so MemoryMax/CPUQuota do NOT diverge).
+# MemoryMax = guest RAM (HCMA_VM_MEM) + Firecracker/KVM/wrapper overhead margin; MemoryHigh is a
+# soft backpressure point BELOW MemoryMax so a runaway VMM throttles before the OOM-killer,
+# without constraining the fixed-size guest (mem_size_mib). See hcma-firecracker.service.
 install -d -m 0755 /etc/systemd/system/hcma-firecracker.service.d
-printf '[Service]\nMemoryMax=%dM\nCPUQuota=%d%%\n' \
-  "$((HCMA_VM_MEM + 64))" "$(((HCMA_VM_VCPU + 1) * 100))" \
+printf '[Service]\nMemoryMax=%dM\nMemoryHigh=%dM\nCPUQuota=%d%%\n' \
+  "$((HCMA_VM_MEM + 256))" "$((HCMA_VM_MEM + 128))" "$(((HCMA_VM_VCPU + 1) * 100))" \
   > /etc/systemd/system/hcma-firecracker.service.d/10-limits.conf
 install -m 0755 "${REPO}/architecture/firecracker/launch.py" "${FIRECRACKER_DIR}/launch.py"
 echo "  ok: config.json (vcpu=${HCMA_VM_VCPU} mem=${HCMA_VM_MEM}M smt=${HCMA_VM_SMT}) + launch.py installed"

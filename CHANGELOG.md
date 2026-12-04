@@ -2,6 +2,40 @@
 
 Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (decision) and states how it was verified (execution versus inspection/provenance). Commits are on `main` (remote `github.com-hmca:charaasky/HMCA`).
 
+## Cierre de issues #50/#51/#55/#57 (compat Python, checksum, OOM, guest non-root) — 2026-12-04
+
+- **Corrección (compatibilidad)** `architecture/dashboard/test_slug_multilingue.py` — el escape
+  `\u0301` estaba DENTRO de un f-string (`f"{SC.canon('cafe\u0301')!r}"`), lo que es
+  SyntaxError en Python ≤ 3.11 (Debian 12 / Ubuntu 22.04). El valor NFD se calcula ahora en una
+  línea propia, FUERA del f-string. Verificado ejecutando en 3.14 (0 FAIL) y por lectura para ≤ 3.11.
+- **Corrección (cadena de suministro)** `architecture/firecracker/deploy.sh` — descargaba el tarball
+  de Firecracker desde GitHub sin verificar su integridad. Ahora baja `…-x86_64.tgz.sha256.txt` y hace
+  `sha256sum -c` ANTES de extraer/instalar (fail-closed: si no coincide, aborta sin instalar).
+  Verificado: URL y formato del checksum de v1.18.0 confirmados; la lógica `sha256sum -c` probada
+  ejecutando (coincidencia OK + manipulación detectada).
+- **Política (integridad, fail-closed)** `architecture/scripts/tool_lifecycle.py` —
+  `mark_installed()` aceptaba `hash_scan=""` para `origen="internet"`. Ahora AMBOS orígenes
+  (`internet` y `repo_privado`) exigen un hash no vacío; un artefacto nunca verificado no puede
+  marcarse instalado. Se actualizaron `monitor_facade.py` (nada), los tests
+  (`test_tool_lifecycle.py`, `test_governed_action.py`) y los tooltips i18n del dashboard
+  (`dashboard.js`, `catalogs.js`). Verificado ejecutando: `test_tool_lifecycle.py` 0 FAIL
+  (nuevos casos 3c/3d) y `test_governed_action.py` OK.
+- **Corrección (OOM prematuro)** `architecture/firecracker/hcma-firecracker.service` + `deploy.sh` —
+  `MemoryMax=512M` igualaba la RAM del guest (`mem_size_mib=512`) sin margen para
+  Firecracker/KVM/wrapper, y `MemoryHigh=384M` quedaba POR DEBAJO de la RAM fija del guest. Ahora
+  `MemoryMax=768M` (guest + 256M de overhead) y `MemoryHigh=640M`; el drop-in de `deploy.sh` usa la
+  misma fórmula dinámica (`HCMA_VM_MEM + 256` / `+ 128`). Verificado con `sh -n`.
+- **Corrección (aislamiento)** `architecture/firecracker/` — el guest corría como root (UID 0).
+  `build_rootfs_firecracker.sh` crea ahora el usuario `hcma-agent` (UID/GID 101) en el rootfs, y un
+  nuevo `agent_supervisor.py` (PID 1) hace `setgroups([])`/`setgid(101)`/`setuid(101)` y se niega a
+  correr el agente si el drop falla (fail-closed). `guest_init` monta los pseudo-FS como root y hace
+  `exec` del supervisor. Verificado por lectura + `sh -n` + `py_compile` (sin KVM en el entorno).
+- **Corrección (regresión ES→EN)** `architecture/firecracker/hcma-firecracker.service` —
+  `ExecStart` apuntaba a `lanzar.py`, que no existe; `deploy.sh` instala `launch.py`. Corregido a
+  `launch.py` (el VMM no arrancaba). Verificado por lectura.
+
+---
+
 ## Formalización R2: I5/I6 (anti-replay) e I8 (época) + borde de refinamiento — 2026-12-04
 
 - **Corrección (formalización)** `spec/lean/HCMA.lean` — suma los teoremas espejo que faltaban:

@@ -35,12 +35,24 @@ mkdir -p "$ROOTFS"
 mmdebstrap --variant=minbase --arch="$(dpkg --print-architecture)" \
   --include="python3,busybox-static" "$SUITE" "$ROOTFS"
 
-echo "==> installing agent (vsock) + init ..."
+echo "==> creating non-root agent user (uid 101) ..."
+# Deterministic /etc/passwd + /etc/group entries (useradd may pull extra deps; these are enough
+# for os.setuid(101)/os.setgid(101) in agent_supervisor.py). The guest agent NEVER runs as root.
+mkdir -p "$ROOTFS/home/hcma-agent"
+grep -q '^hcma-agent:' "$ROOTFS/etc/passwd" 2>/dev/null || \
+  echo "hcma-agent:x:101:101:HCMA agent:/home/hcma-agent:/bin/sh" >> "$ROOTFS/etc/passwd"
+grep -q '^hcma-agent:' "$ROOTFS/etc/group" 2>/dev/null || \
+  echo "hcma-agent:x:101:" >> "$ROOTFS/etc/group"
+chown -R 101:101 "$ROOTFS/home/hcma-agent"
+
+echo "==> installing agent (vsock) + supervisor + init ..."
 mkdir -p "$ROOTFS/usr/local/lib/hcma_agente"
-cp "$SCRIPTS/monitor_ipc.py"   "$ROOTFS/usr/local/lib/hcma_agente/"
-cp "$SCRIPTS/agent_vsock.py"  "$ROOTFS/usr/local/lib/hcma_agente/"
-cp "$HERE/guest_init"          "$ROOTFS/init"
-chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_agente/agent_vsock.py"
+cp "$SCRIPTS/monitor_ipc.py"      "$ROOTFS/usr/local/lib/hcma_agente/"
+cp "$SCRIPTS/agent_vsock.py"     "$ROOTFS/usr/local/lib/hcma_agente/"
+cp "$HERE/agent_supervisor.py"   "$ROOTFS/usr/local/lib/hcma_agente/"
+cp "$HERE/guest_init"             "$ROOTFS/init"
+chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_agente/agent_vsock.py" \
+          "$ROOTFS/usr/local/lib/hcma_agente/agent_supervisor.py"
 
 echo "==> creating rootfs.ext4 (${SIZE_MB}M) ..."
 rm -f "$IMG"

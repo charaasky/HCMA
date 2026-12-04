@@ -65,8 +65,11 @@ def main():
     check("mixto: va a hash", m1.startswith("sk_") and m2.startswith("sk_"), f"m1={m1!r}")
 
     # 4) normalización: canon() hace NFC == NFD (y fullwidth/espacios convergen)
-    check("canon: NFC == NFD", SC.canon("café") == SC.canon("cafe\u0301"),
-          f"{SC.canon('café')!r} vs {SC.canon('cafe\u0301')!r}")
+    # NB: el escape \u0301 va FUERA del f-string: dentro de un f-string es SyntaxError
+    # en Python <= 3.11 (Debian 12 / Ubuntu 22.04), que no admite backslashes en expresiones.
+    cafe_nfd = SC.canon("cafe\u0301")
+    check("canon: NFC == NFD", SC.canon("café") == cafe_nfd,
+          f"{SC.canon('café')!r} vs {cafe_nfd!r}")
     check("canon: fullwidth/espacios convergen",
           SC.canon("ｃｏｎｔｒｏｌ　ｔｖ") == SC.canon("control tv"),
           f"{SC.canon('ｃｏｎｔｒｏｌ　ｔｖ')!r}")

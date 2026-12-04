@@ -100,7 +100,7 @@ def test_facade_approve_wiring_quorum():
     f.memory.set_revocation_quorum(2, author="admin")
     HR.request_tool(m, "kicad", origin="internet", session_id="ag-1")
     HR.approve_installation(m, "kicad", "admin")
-    HR.mark_installed(m, "kicad", "internet")
+    HR.mark_installed(m, "kicad", "internet", "abc123def")
     assert HR.status(m, "kicad") == "instalada"
     r = f.request({"tipo": "propose_governed_action",
                  "tipo_accion": "aprobar_cableado_herramienta", "objetivo": "kicad",
