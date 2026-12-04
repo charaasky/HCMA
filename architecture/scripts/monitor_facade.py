@@ -873,10 +873,11 @@ class MonitorFacade:
         return {"ok": self.memory.restore(key, author=author, reason=reason)}
 
     def _op_eliminar_hecho(self, op, session_id=None):
-        """HUMAN (single-user): DIRECT governed deletion of a fact (without quorum). Invoked by the
-        dashboard ONLY when there is a single active user (no co-validator for the quorum).
-        Audited: op=delete in the hash chain + tombstone `revocado:<key>` (denylist that blocks
-        re-appearance by key/similar value)."""
+        """HUMAN: DIRECT governed deletion of a fact (without quorum). Only allowed when there are
+        FEWER validators registered than the quorum (no co-validator can sign). Otherwise deletion
+        MUST go through propose → vote (quorum). The MONITOR enforces this (not just the dashboard):
+        the validator registry lives in the monitor, so a compromised admin who disables co-validators
+        in the dashboard does NOT remove their pubkeys and cannot bypass the quorum."""
         key = op.get("key")
         author = op.get("autor") or session_id or "humano"
         reason = op.get("motivo", "")
@@ -885,6 +886,13 @@ class MonitorFacade:
             raise OpError("eliminar_hecho requires key str")
         if not isinstance(reason, str) or not reason.strip():
             raise OpError("eliminar_hecho requires motivo (why it is deleted)")
+        quorum = self.memory.revocation_quorum()
+        n_val = len(self.memory.registered_public_keys())
+        if n_val >= quorum:
+            return {"ok": False,
+                    "detalle": (f"eliminar_hecho (borrado directo) requiere quórum: hay {n_val} "
+                                f"validador(es) registrado(s) y el quórum es {quorum}; usá "
+                                f"proponer_revocacion_hecho -> votar_revocacion_hecho")}
         try:
             self.memory.delete(key, author=author, reason=reason, category=category)
         except ValueError as e:
