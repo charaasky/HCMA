@@ -169,18 +169,25 @@ def _process(task_id, messages, attempts, user=""):
 
 
 def _claim_one():
-    """Takes ONE pending and due task, atomically (avoids double processing between workers)."""
+    """Atomically claims ONE pending and due task (BEGIN IMMEDIATE, so WORKERS>1 can't double-claim)."""
     c = _conn()
     try:
-        row = c.execute(
-            "SELECT id, messages, attempts, usuario FROM writeback "
-            "WHERE status='pending' AND next_retry_at <= ? ORDER BY created_at LIMIT 1",
-            (time.time(),)).fetchone()
-        if row is None:
-            return None
-        c.execute("UPDATE writeback SET next_retry_at=? WHERE id=?", (time.time() + 300, row["id"]))
-        c.commit()
-        return row
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            row = c.execute(
+                "SELECT id, messages, attempts, usuario FROM writeback "
+                "WHERE status='pending' AND next_retry_at <= ? ORDER BY created_at LIMIT 1",
+                (time.time(),)).fetchone()
+            if row is None:
+                c.execute("ROLLBACK")
+                return None
+            c.execute("UPDATE writeback SET next_retry_at=? WHERE id=?",
+                      (time.time() + 300, row["id"]))
+            c.execute("COMMIT")
+            return row
+        except Exception:
+            c.execute("ROLLBACK")
+            raise
     finally:
         c.close()
 
@@ -310,16 +317,22 @@ def _process_resp(task_id, candidate, attempts):
 def _claim_resp_one():
     c = _conn_resp()
     try:
-        row = c.execute(
-            "SELECT id, candidate, attempts FROM writeback_resp "
-            "WHERE status='pending' AND next_retry_at <= ? ORDER BY created_at LIMIT 1",
-            (time.time(),)).fetchone()
-        if row is None:
-            return None
-        c.execute("UPDATE writeback_resp SET next_retry_at=? WHERE id=?",
-                  (time.time() + 300, row["id"]))
-        c.commit()
-        return row
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            row = c.execute(
+                "SELECT id, candidate, attempts FROM writeback_resp "
+                "WHERE status='pending' AND next_retry_at <= ? ORDER BY created_at LIMIT 1",
+                (time.time(),)).fetchone()
+            if row is None:
+                c.execute("ROLLBACK")
+                return None
+            c.execute("UPDATE writeback_resp SET next_retry_at=? WHERE id=?",
+                      (time.time() + 300, row["id"]))
+            c.execute("COMMIT")
+            return row
+        except Exception:
+            c.execute("ROLLBACK")
+            raise
     finally:
         c.close()
 

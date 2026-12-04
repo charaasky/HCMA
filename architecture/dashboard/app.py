@@ -57,6 +57,7 @@ import llm_egress_client  # noqa: E402
 import vm_config  # noqa: E402
 
 PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
+MAX_BODY_BYTES = 1 << 20  # 1 MiB: cap on request bodies (DoS: _read_json must not read unbounded bytes)
 TELEMETRY_DB = os.environ.get("HCMA_DASH_TELEMETRY_DB", os.path.join(HERE, "telemetry.db"))
 MEMORY_DB = os.environ.get("HCMA_DASH_MEMORY_DB", "")
 # The monitor's GOVERNANCE socket for HUMAN ACTIONS (review/patch/rehabilitate incidents). In
@@ -1612,6 +1613,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0:
+                return {}
+            if n > MAX_BODY_BYTES:
+                # Reject oversized bodies instead of reading unbounded bytes (DoS).
                 return {}
             return json.loads(self.rfile.read(n).decode("utf-8"))
         except Exception:
