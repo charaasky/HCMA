@@ -108,6 +108,8 @@ def test_firewall_no_hardcodea():
         # B1: aplicar atómico + validar el set generado
         check(f"{rel} aplica atómico (nft -f -)", "-f -" in txt)
         check(f"{rel} valida el set con --check", "--check" in txt)
+        # pre-deploy gate: subcomando `check` (nft -c -f - sin aplicar)
+        check(f"{rel} tiene subcomando check (nft -c)", "check)" in txt and "-c -f -" in txt)
         # B1 (regresión nft): debe usar la secuencia de comandos `add` (no el declarativo
         # `elements = { ... }` que NO parsea como batch único).
         check(f"{rel} usa comandos add table/set/element", "add table" in txt and "add set" in txt)

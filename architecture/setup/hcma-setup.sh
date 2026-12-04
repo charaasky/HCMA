@@ -204,6 +204,9 @@ paso "[5/6] Network egress (nftables default-deny ONLY for the proxy UID, resolv
 # Single root-owned generator + firewall script (fail-closed: no writable fallback path).
 install -m 0644 -o root -g root "${SCRIPTS}/ip_global_v4.py" /etc/hcma/ip_global_v4.py
 install -m 0755 -o root -g root "${SCRIPTS}/firewall_hcma_proxy.sh" /etc/hcma/firewall_hcma_proxy.sh
+# Pre-deploy gate: validar el ruleset con nft -c ANTES de aplicar (falla temprano ante un error de
+# sintaxis, en vez de arrancar el proxy sin la tercera capa).
+sh "${SCRIPTS}/firewall_hcma_proxy.sh" check
 sh "${SCRIPTS}/firewall_hcma_proxy.sh" apply
 
 paso "[6/6] Frozen manifest + verification"

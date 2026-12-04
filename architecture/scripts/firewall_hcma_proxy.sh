@@ -11,13 +11,16 @@
 #   - The DNS resolver is read from /etc/resolv.conf (override HCMA_PROXY_DNS), never hardcoded.
 #   - The public-unicast set comes from a SINGLE root-owned generator (/etc/hcma/ip_global_v4.py);
 #     its output is validated with `--check` (non-empty, all permitted CIDRs, no reserved overlap).
-#   - The whole ruleset is applied atomically with `nft -f -`; a partial application is impossible,
-#     and the final `drop` rule is always in the same transaction as the table.
+#   - The whole ruleset is applied atomically with `nft -f -`; the final `drop` rule is always in
+#     the same transaction as the table.
 #
-# The unit runs this via ExecStartPre=+ BEFORE the proxy starts, so a failed apply prevents the
-# daemon from starting (fail-closed: the proxy never runs without the kernel egress rule).
+# Subcommands:
+#   apply  : apply the table (atomic, nft -f -)
+#   check  : validate the generated ruleset with `nft -c -f -` WITHOUT applying (pre-deploy gate)
+#   show   : list the table
+#   flush  : remove the table
 #
-# Usage: sudo sh firewall_hcma_proxy.sh apply|show|flush
+# Usage: sudo sh firewall_hcma_proxy.sh apply|check|show|flush
 # Test overrides: HCMA_PROXY_UID=<uid> HCMA_PROXY_DNS=<ip> IP_GLOBAL_V4_PY=<path> NFT=<path>
 set -eu
 
@@ -38,7 +41,7 @@ generate_global_v4() {
   python3 "$IP_GLOBAL_V4_PY"
 }
 
-apply() {
+resolve() {
   # Fail closed on missing UID: do NOT fall back to a guessed number.
   PROXY_UID="${HCMA_PROXY_UID:-$(id -u hcma-proxy 2>/dev/null || true)}"
   if [ -z "$PROXY_UID" ]; then
@@ -62,26 +65,36 @@ apply() {
     echo "ERROR: generated global_v4 set failed validation (reserved/denied range present?)" >&2
     exit 1
   fi
+}
 
+emit_ruleset() {
+  echo "add table inet ${TABLE}"
+  echo "add set inet ${TABLE} global_v4 { type ipv4_addr; flags interval; }"
+  for r in ${GLOBAL_V4}; do
+    echo "add element inet ${TABLE} global_v4 { ${r} }"
+  done
+  echo "add chain inet ${TABLE} egreso_proxy { type filter hook output priority 0; policy accept; }"
+  echo "add rule inet ${TABLE} egreso_proxy meta skuid ${PROXY_UID} udp dport 53 ip daddr ${DNS} accept"
+  echo "add rule inet ${TABLE} egreso_proxy meta skuid ${PROXY_UID} tcp dport 53 ip daddr ${DNS} accept"
+  echo "add rule inet ${TABLE} egreso_proxy meta skuid ${PROXY_UID} tcp dport 443 ip daddr @global_v4 accept"
+  echo "add rule inet ${TABLE} egreso_proxy meta skuid ${PROXY_UID} drop"
+}
+
+apply() {
+  resolve
   # Remove the previous table (best-effort), then apply the new one ATOMICALLY. ExecStartPre runs
   # before the proxy starts, so this brief window has no live proxy traffic.
   "$NFT" delete table inet "$TABLE" 2>/dev/null || true
-  # Atomic: all `add` commands go to a SINGLE `nft -f -`, applied as one netlink transaction.
-  # (nft command syntax, not the declarative `table { ... }` form, which is not a single batch.)
-  {
-    echo "add table inet ${TABLE}"
-    echo "add set inet ${TABLE} global_v4 { type ipv4_addr; flags interval; }"
-    for r in ${GLOBAL_V4}; do
-      echo "add element inet ${TABLE} global_v4 { ${r} }"
-    done
-    echo "add chain inet ${TABLE} egreso_proxy { type filter hook output priority 0; policy accept; }"
-    echo "add rule inet ${TABLE} egreso_proxy meta skuid ${PROXY_UID} udp dport 53 ip daddr ${DNS} accept"
-    echo "add rule inet ${TABLE} egreso_proxy meta skuid ${PROXY_UID} tcp dport 53 ip daddr ${DNS} accept"
-    echo "add rule inet ${TABLE} egreso_proxy meta skuid ${PROXY_UID} tcp dport 443 ip daddr @global_v4 accept"
-    echo "add rule inet ${TABLE} egreso_proxy meta skuid ${PROXY_UID} drop"
-  } | "$NFT" -f -
-
+  emit_ruleset | "$NFT" -f -
   echo "OK: nftables ${TABLE} applied atomically (default-deny UID ${PROXY_UID}; DNS ${DNS})"
+}
+
+check() {
+  # Pre-deploy gate: validate the FULL ruleset with `nft -c -f -` (real nftables parser) WITHOUT
+  # applying. A syntax error here fails the deploy BEFORE the proxy starts.
+  resolve
+  emit_ruleset | "$NFT" -c -f -
+  echo "OK: ${TABLE} ruleset válido (nft -c, sin aplicar)"
 }
 
 show() {
@@ -95,7 +108,8 @@ flush_() {
 
 case "${1:-apply}" in
   apply) apply ;;
+  check) check ;;
   show) show ;;
   flush) flush_ ;;
-  *) echo "usage: $0 apply|show|flush" >&2; exit 2 ;;
+  *) echo "usage: $0 apply|check|show|flush" >&2; exit 2 ;;
 esac
