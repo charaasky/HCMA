@@ -153,17 +153,27 @@ def _mathlib_path_str():
     return ":".join(_mathlib_lean_paths())
 
 
+# (issue #38) memory backstop. RLIMIT_AS is a VA reservation cap: without it a hostile .lean can
+# reserve tens of GB and OOM the host (monitor included). Lean reserves a lot of VA under
+# user-ns, so the limit is HIGH and configurable; the REAL RSS limit is the cgroup MemoryMax in
+# the gVisor production path (hcma-lean-sandbox.service), not rlimit.
+# NOTE: we do NOT set RLIMIT_NPROC here: it is per-UID (not per-sandbox), so on a busy desktop
+# (the human user already has many processes) it makes bwrap fail with EAGAIN. The process limit
+# is the cgroup TasksMax in the gVisor path; bwrap relies on --unshare-pid + --die-with-parent.
+_RLIMIT_AS_GB = int(os.environ.get("HCMA_LEAN_RLIMIT_AS_GB", "12"))
+
+
 def _resource_limits():
-    """Resource backstop (defense in depth). NOT the main boundary (the boundary
-    is the bwrap sandbox). Caps CPU and file size; does NOT cap RLIMIT_AS because Lean 4 under
-    user-namespace (bwrap) reserves a lot of virtual address space and 8GiB kills it with 'failed to create
-    thread' (intermittent under memory pressure). The correct MEMORY limit is cgroup
-    (Fable P1), not rlimit; here memory is capped by timeout + LEAN_NUM_THREADS=1."""
+    """Resource backstop (defense in depth). NOT the main boundary (the boundary is the bwrap
+    sandbox). Caps CPU, file size and VA reservation. The correct MEMORY (RSS) and PROCESS
+    limits are cgroup (MemoryMax/TasksMax in the gVisor unit); RLIMIT_AS here only prevents
+    catastrophic VA reservation."""
     def _apply():
         try:
             import resource as _r
             _r.setrlimit(_r.RLIMIT_CPU, (60, 60))
             _r.setrlimit(_r.RLIMIT_FSIZE, (256 << 20, 256 << 20))
+            _r.setrlimit(_r.RLIMIT_AS, (_RLIMIT_AS_GB << 30, _RLIMIT_AS_GB << 30))
         except Exception:
             pass
     return _apply
@@ -185,12 +195,12 @@ def _bwrap(run_dir, troot, cmd_args, env_extra=None, timeout=60, mathlib=False):
         "--new-session",
         "--clearenv",          # do NOT inherit the verifier's environment (avoids API key leaks)
         "--cap-drop", "ALL",   # no capabilities inside the sandbox
-        # read-only rootfs (libc/ld + the toolchain + /etc for ld.so.cache)
+        # read-only rootfs (libc/ld + the toolchain). NOT the whole /etc (it exposed
+        # /etc/hcma/*: firewall scripts, publica.pin trust anchor, dash.env).
         "--ro-bind", "/usr", "/usr",
         "--ro-bind", "/lib", "/lib",
         "--ro-bind", "/lib64", "/lib64",
         "--ro-bind", "/bin", "/bin",
-        "--ro-bind", "/etc", "/etc",
         "--ro-bind", troot, troot,
         # run dir (rw) mounted at /work; private /tmp (does not leak between runs)
         "--bind", run_dir, "/work",
@@ -201,6 +211,11 @@ def _bwrap(run_dir, troot, cmd_args, env_extra=None, timeout=60, mathlib=False):
         "--setenv", "HOME", "/work",
         "--setenv", "TMPDIR", "/work",
     ]
+    # (issue #38) bind ONLY the /etc entries the loader needs, not the whole /etc.
+    for _etc in ("/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
+                 "/etc/alternatives", "/etc/localtime"):
+        if os.path.exists(_etc):
+            cmd += ["--ro-bind", _etc, _etc]
     if mathlib and os.path.isdir(MATHLIB_LAKE):
         cmd += ["--ro-bind", MATHLIB_LAKE, MATHLIB_LAKE]
     for k, v in env.items():

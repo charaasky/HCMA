@@ -2,6 +2,26 @@
 
 Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (decision) and states how it was verified (execution versus inspection/provenance). Commits are on `main` (remote `github.com-hmca:charaasky/HMCA`).
 
+## Cierre de issue #38 (Lean: memory backstop + /etc restringido) — 2026-12-04
+
+- **Corrección (hardening)** `architecture/scripts/lean_verifier.py` — el verificador Lean (camino
+  bwrap, no-root) no tenía límite de memoria: un `.lean` hostil podía reservar decenas de GB y
+  provocar OOM del host (monitor incluido). Nuevo `RLIMIT_AS` configurable
+  (`HCMA_LEAN_RLIMIT_AS_GB`, default 12 GiB) como backstop de VA. El límite REAL de RSS sigue
+  siendo el cgroup `MemoryMax` del camino gVisor (`hcma-lean-sandbox.service`). Verificado
+  ejecutando: `test_lean_connector.py` 20 PASS/0 FAIL (el connector sigue DEMOSTRANDO).
+- **Corrección (hardening)** `lean_verifier.py` — `--ro-bind /etc /etc` exponía todo /etc,
+  incluido `/etc/hcma/*` (firewall, `publica.pin`, `dash.env`). Ahora se bindean SOLO
+  `/etc/ld.so.cache`, `/etc/ld.so.conf`, `/etc/ld.so.conf.d`, `/etc/alternatives` y
+  `/etc/localtime` (condicional a que existan). Verificado: `test -e /etc/hcma` dentro del
+  sandbox → NO expuesto.
+- **No implementado (documentado)**: filtro seccomp (`--seccomp`) — requiere un perfil BPF y
+  validarlo contra el AppArmor de Ubuntu 24.04 (riesgo de `SANDBOX_NO_DISPONIBLE`). Y
+  `RLIMIT_NPROC` NO se usa: es per-UID y rompe bwrap en un desktop ocupado (EAGAIN); el límite de
+  procesos es `TasksMax` en el camino gVisor. Ambos quedan como follow-up.
+
+---
+
 ## Cierre de issue #15 (frontend: CSP + SRI) — 2026-12-04
 
 - **Corrección (hardening)** `architecture/dashboard/index.html` — los 3 scripts de CDN
