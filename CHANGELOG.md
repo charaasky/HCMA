@@ -36,6 +36,18 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Perf: verificación de integridad del dashboard cacheada (TTL 300 s) — 2026-12-04
+
+- **Corrección (perf)** `app.py` — `_memory_stats()` re-hasheaba la cadena completa
+  (`_verify_chain`, O(n) con SHA256 por eslabón) en cada vencimiento del TTL de `/api/overview`
+  (30 s), porque la cadena crece en cada write del monitor. Ahora `integrity` sale de
+  `_integrity_cached()` (caché TTL 300 s, single-flight vía `_ttl`): el re-hash es a lo sumo cada
+  5 min. La verificación AUTORITATIVA sigue en el arranque del monitor y en `/api/integrity`
+  (`_memory_integrity` → `verify()`). No se debilita la tamper-evidence de arranque.
+
+---
+---
+
 ## Anti-enumeración de login + denylist de namespaces — 2026-12-04
 
 - **Corrección (MEDIA)** `auth.py` + `app.py` — enumeración de usuarios: (a) el IP-allowlist se
