@@ -1286,20 +1286,19 @@ class HCMAMemorySQLite:
         return n == len(set(keys))
 
     def pending_unverified(self):
-        rows = self.conn.execute("SELECT * FROM facts").fetchall()
-        by_key = {}
-        for r in rows:
-            by_key.setdefault(r["key"], []).append(self._fact(r))
+        """(perf) set-based: antes era `SELECT * FROM facts` + un `current(k)` por key (N+1).
+        Ahora la versión autoritativa por key sale de UNA query agrupada y los candidatos de UNA
+        query. Misma semántica: hechos unverified/stale más nuevos que la versión autoritativa
+        (o todos si no hay autoritativa)."""
+        cur = {r["key"]: r["v"] for r in self.conn.execute(
+            "SELECT key, MAX(version) AS v FROM facts WHERE authority=1 GROUP BY key").fetchall()}
         out = {}
-        for k, v in by_key.items():
-            cur = self.current(k)
-            if cur is None:
-                pend = [f for f in v if not f["verified"] or f["stale"]]
-            else:
-                pend = [f for f in v if f["version"] > cur["version"]
-                        and (not f["verified"] or f["stale"])]
-            if pend:
-                out[k] = pend
+        for r in self.conn.execute(
+                "SELECT * FROM facts WHERE verified=0 OR stale=1").fetchall():
+            f = self._fact(r)
+            cv = cur.get(f["key"])
+            if cv is None or f["version"] > cv:
+                out.setdefault(f["key"], []).append(f)
         return out
 
     def delete(self, key, author=None, reason=None, category="otro"):

@@ -36,6 +36,15 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Perf: pending_unverified() set-based — 2026-12-04
+
+- **Corrección (perf)** `sqlite_memory.py` `pending_unverified()` — era `SELECT * FROM facts` +
+  un `current(k)` por key (N+1). Ahora la versión autoritativa por key sale de UNA query agrupada
+  y los candidatos de UNA query. Medido: 10k facts / 1000 keys → ~37 ms (antes ~74 ms).
+
+---
+---
+
 ## Perf: reconciliación set-based en verify() — 2026-12-04
 
 - **Corrección (perf)** `sqlite_memory.py` `verify()` — la reconciliación fact↔log y nonce↔cadena
