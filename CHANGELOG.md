@@ -2,6 +2,33 @@
 
 Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (decision) and states how it was verified (execution versus inspection/provenance). Commits are on `main` (remote `github.com-hmca:charaasky/HMCA`).
 
+## Cierre de issues #53 (auth backend) y #40 (fallos silenciosos de memoria) — 2026-12-04
+
+- **Corrección (auth)** `architecture/dashboard/app.py` — `must_change_password` era solo un
+  hint de UI: `_authorized()` no bloqueaba ningún endpoint. Ahora, con el flag en 1, `_authorized()`
+  rechaza 403 TODO `/api/*` EXCEPTO `/api/change_own_password` (la rotación auto-servicio), con la
+  señal `must_change_password: true`. `dashboard.js` (`bootstrap`) aplica el mismo gate al refrescar,
+  para no entrar al app con una sesión pendiente de rotación. Verificado ejecutando:
+  `test_must_change_password_gate.py` 0 FAIL; `node --check` OK.
+- **Corrección (instalador)** `hcma-install.sh`, `setup/hcma-setup.sh`, `firecracker/deploy.sh` —
+  `DASH_USER` caía en SILENCIO a `root` si `SUDO_USER`/`logname` estaban vacíos (cloud-init/
+  contenedores), violando "root never runs the services". Ahora falla cerrado: si `DASH_USER` está
+  vacío o es `root`, aborta con error y pide `HCMA_DASH_USER`. Verificado con `sh -n`.
+  (CORS `Access-Control-Allow-Origin: *`, cota de `Content-Length` en `_read_json` y backoff
+  exponencial por IP ya estaban resueltos en pasadas previas; se re-verificaron por lectura.)
+- **Corrección (observabilidad)** `architecture/dashboard/memory_context.py` — 19 bloques
+  `except Exception` devolvían `[]`/`None`/`NO_HIT` sin loguear: si la base no abría o la búsqueda
+  fallaba, el chat respondía "sin memoria" y era indistinguible de "no hay hechos". Nuevo helper
+  `_mem_error()` loguea a stderr (journal) + ledger. Bonus: `retrieve()` llamaba a `m.search(...)`,
+  que NO existe (bug oculto por el except silencioso) → corregido a `m.buscar(...)`.
+- **Corrección (observabilidad)** `architecture/scripts/sqlite_memory.py` — los métodos de búsqueda
+  (`buscar`, `buscar_claimed`, `buscar_admin`, `search_chunks`) también se tragaban el error de
+  lectura (`except: return []`). Ahora loguean vía `_log_read_error()`. Verificado ejecutando:
+  `test_memory_context_silent.py` 0 FAIL (apertura corrupta y búsqueda corrupta logueadas),
+  `test_hcma_recall.py` OK.
+
+---
+
 ## Cierre de issues #50/#51/#55/#57 (compat Python, checksum, OOM, guest non-root) — 2026-12-04
 
 - **Corrección (compatibilidad)** `architecture/dashboard/test_slug_multilingue.py` — el escape

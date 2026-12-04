@@ -19,7 +19,17 @@ Design (validated by Fable):
 - Durability: WAL, synchronous=FULL, BEGIN IMMEDIATE, busy_timeout, and a hash chain
   in facts_log for tamper evidence.
 """
-import json, os, re, sqlite3, hashlib, time, unicodedata
+import json, os, re, sqlite3, hashlib, time, unicodedata, sys
+
+
+def _log_read_error(context, exc):
+    """Log a READ/search failure so a corrupt or schema-mismatched store is visible in the
+    journal instead of silently returning []/None (memory-first must not degrade silently).
+    Read-only paths only; fail-open (must never raise)."""
+    try:
+        print("[sqlite_memory] ERROR read '%s': %r" % (context, exc), file=sys.stderr)
+    except Exception:
+        pass
 
 # Must match prototype.TRUSTED_SOURCES; duplicated to avoid a circular import.
 # `test` is not an independent authority: trust is inherited through lineage (calculator).
@@ -1992,7 +2002,8 @@ class HCMAMemorySQLite:
                 "AND f.key NOT LIKE 'skill_test:%' AND f.key NOT LIKE 'skill_uso:%' "
                 "AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
-        except Exception:
+        except Exception as e:
+            _log_read_error("buscar", e)
             return []
         # FTS5 bm25() returns negative scores (more negative is better), whose magnitude grows
         # with corpus size. Do not apply an absolute default threshold: it would discard valid
@@ -2024,7 +2035,8 @@ class HCMAMemorySQLite:
                 "AND f.fuente LIKE 'chat:%' "
                 "AND f.key NOT LIKE 'revocacion_pendiente:%' AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
-        except Exception:
+        except Exception as e:
+            _log_read_error("buscar_claimed", e)
             return []
         out = []
         for r in rows:
@@ -2050,7 +2062,8 @@ class HCMAMemorySQLite:
                 "ON f.version = facts_fts_admin.rowid "
                 "WHERE facts_fts_admin MATCH ? ORDER BY f.version DESC LIMIT ?",
                 (q, limit)).fetchall()
-        except Exception:
+        except Exception as e:
+            _log_read_error("buscar_admin", e)
             return []
         return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
                  "version": r["version"], "verified": bool(r["verified"]),
@@ -2070,7 +2083,8 @@ class HCMAMemorySQLite:
                 "WHERE facts_fts_claimed MATCH ? AND f.key LIKE 'chunk:%' AND f.stale=0 "
                 "ORDER BY r LIMIT ?",
                 (q, top_k)).fetchall()
-        except Exception:
+        except Exception as e:
+            _log_read_error("search_chunks", e)
             return []
         out = []
         for r in rows:

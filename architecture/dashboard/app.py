@@ -1646,6 +1646,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, {"ok": False, "error": "IP address not authorized"})
             return False
         self._user = u
+        # (issue #53) must_change_password is a SERVER-side gate, not just a UI hint. Until the
+        # user rotates the password, only the self-service change endpoint stays reachable.
+        if u.get("must_change_password") and urlparse(self.path).path != "/api/change_own_password":
+            self._send(403, {"ok": False, "error": "password change required",
+                             "must_change_password": True})
+            return False
         return True
 
     def _require_admin(self):

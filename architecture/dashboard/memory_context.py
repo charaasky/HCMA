@@ -22,6 +22,24 @@ if SCRIPTS not in sys.path:
 MEMORY_DB = os.environ.get("HCMA_DASH_MEMORY_DB", "")
 
 
+def _mem_error(exc):
+    """Log a memory access failure (open/search) so it is NOT silently confused with
+    "no relevant facts in memory". Always prints to stderr (journal); also registers in the
+    error ledger if configured. Fail-open: observing must never break the observed.
+    """
+    try:
+        import traceback
+        print("[memory_context] ERROR: memory-first DEGRADED (open/search failed): %r\n%s"
+              % (exc, traceback.format_exc()), file=sys.stderr)
+    except Exception:
+        pass
+    try:
+        import observabilidad
+        observabilidad.register_error("memory_context", exc, "memory-first degraded (open/search)")
+    except Exception:
+        pass
+
+
 def retrieve(query, top_k=5):
     """Returns [{key, value, unit, fuente, score}] of current facts that match `query`.
 
@@ -31,11 +49,13 @@ def retrieve(query, top_k=5):
     try:
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return []
     try:
-        return m.search(query, top_k=top_k)
-    except Exception:
+        return m.buscar(query, top_k=top_k)
+    except Exception as e:
+        _mem_error(e)
         return []
     finally:
         m.close()
@@ -147,11 +167,13 @@ def resolve(query, top_k=5, usuario=None):
         from hcma_recall import resolve as _resolve_recall
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
         return _resolve_recall(query, m, top_k=top_k, usuario=usuario)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     finally:
         m.close()
@@ -236,7 +258,8 @@ def resolve_alias(query, decision=None, k=8, usuario=None):
     try:
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     try:
         found = []  # (surface, target, tier)
@@ -339,12 +362,14 @@ def resolve_skill(query):
         import router_skills as RS
         import skill_index as IDX
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     try:
         index = IDX.build_index(m)
         return RS.select_skill(m, query, index=index)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     finally:
         m.close()
@@ -357,7 +382,8 @@ def skill_block(skill_id, level):
     try:
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     try:
         f = m.current("skill:%s:spec" % skill_id) or m.current("skill:" + skill_id)
@@ -382,7 +408,8 @@ def execute_skill_route(skill_id):
         from sqlite_memory import HCMAMemorySQLite
         import llm_gateway as LG
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     try:
         f = m.current("skill:%s:spec" % skill_id) or m.current("skill:" + skill_id)
@@ -425,11 +452,13 @@ def resolve_response(user, query, ctx_fp_actual, model_fp_actual):
         import hcma_respcache as RC
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     try:
         return RC.lookup(user, RC.normalize(query), m, ctx_fp_actual, model_fp_actual)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     finally:
         m.close()
@@ -442,11 +471,13 @@ def search_chunks(query, top_k=5):
     try:
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return []
     try:
         return m.search_chunks(query, top_k=top_k)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return []
     finally:
         m.close()
@@ -459,11 +490,13 @@ def find_chunk_by_position(page=None, paragraph=None, doc_sha=None):
     try:
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     try:
         return m.find_chunk_by_position(page=page, paragraph=paragraph, doc_sha=doc_sha)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     finally:
         m.close()
@@ -476,11 +509,13 @@ def find_chunk_by_reference(ref, doc_sha=None):
     try:
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     try:
         return m.find_chunk_by_reference(ref, doc_sha=doc_sha)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     finally:
         m.close()
@@ -507,11 +542,13 @@ def find_chunk_by_chapter_verse(cap_vers, doc_sha=None):
     try:
         from sqlite_memory import HCMAMemorySQLite
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     try:
         return m.find_chunk_by_chapter_verse(cap_vers, doc_sha=doc_sha)
-    except Exception:
+    except Exception as e:
+        _mem_error(e)
         return None
     finally:
         m.close()
