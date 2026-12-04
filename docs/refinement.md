@@ -1,0 +1,82 @@
+# HCMA — Refinement: de la spec a la implementación (R3)
+
+**Autor:** Mauro Javier Silva + Fable 5.2 (2026)
+**Estado:** R3 — conecta `docs/formal_spec.md` (invariantes I1–I13 + transiciones) y
+`spec/tla/HCMA.tla` / `spec/lean/HCMA.lean` con el código real.
+
+**Qué significa "refine" acá:** cada invariante de la spec tiene **un punto de enforcement** en el
+código (un `CHECK`/trigger/método/guarda) y **un test adversarial** que lo ejercita. La traza es
+invariante → código → test. Donde la spec promete algo que el código no hace cumplir (o viceversa),
+se marca como **gap** (honestidad, no ocultarlo).
+
+---
+
+## 1. Matriz de trazabilidad invariante → código → test
+
+| Invariante | Enforcement en código | Test adversarial |
+|---|---|---|
+| **I1** autoridad (authority=1 ⇒ verified=1 ∧ stale=0; ≤1 por key) | `sqlite_memory.py:358` `CHECK (authority=0 OR (verified=1 AND stale=0))` + `CREATE UNIQUE INDEX ux_auth ON facts(key) WHERE authority=1` | `test_authority_invariant.py` |
+| **I2** versión monótona | `facts.version INTEGER PRIMARY KEY` (=rowid) + `write()` calcula `MAX(version)+1` (`sqlite_memory.py:757`) | `test_claims_dedup.py` |
+| **I3** cadena de hash | `_append_log` (`sqlite_memory.py:509`) + `_log` (`:523`): `hash = sha256(prev|"|"|payload)` | `faults.py` (`chain_break`) |
+| **I4** append-only + `last_log_hash` | `facts_log` solo se inserta; `hcma_meta.last_log_hash` se actualiza en `_append_log` | `verify()` → `last_log_hash_desincronizado` |
+| **I5** nonce único | `nonces_consumidos.nonce TEXT PRIMARY KEY` (`sqlite_memory.py:370` aprox) | `test_ablation.py` |
+| **I6** reconciliación nonce↔cadena | `consume_authorization_atomically` (`:681`) **no muta `facts.value`** (hallazgo 10) + `verify()` → `nonce_sin_registro` | `test_ablation.py`, `faults.py` |
+| **I7** reconciliación fact↔log | `verify()` (`:2110`) → `fact_payload_divergente` / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`) |
+| **I8** binding de época (estricto) | `action_governance.py:270` `current_authorization` (igualdad estricta) + `epoch.py:49` `increment_epoch` | `test_epoch_binding.py`, `test_action_governance.py` |
+| **I9** scope privado | `_scope_sql` (`sqlite_memory.py:276`) en `buscar`/`buscar_claimed` (filtro en SQL, no post-filtrado) | `test_alcance_privado.py`, `test_privacidad_fable12.py` |
+| **I10** identidad del claim = (key, autor) | dedup por (key, meta.usuario) en `write()` (rama `chat:*`) | `test_claims_dedup.py` |
+| **I11** source gating (chat/mcp/forecast/resp nunca canónico) | triggers `facts_{chat,mcp,forecast,resp}_claimed_bi/bu` (`sqlite_memory.py:445–500`) | `test_ingesta_mcp.py`, `test_codigo_no_calculadora.py` |
+| **I12** sentinela | `_is_sentinel` (`:85`) rechaza en `write()` (`:757`) | `test_authority_invariant.py` |
+| **I13** denylist (revocado no se re-aprende) | `_denylist_match` (`:1416`) al inicio de `write()` | `test_similarity_denylist.py` |
+| **gate determinista** (T6) | `hcma_recall.resolve` (`hcma_recall.py:159`) + `_evaluate` (`:117`) | `test_retrieval_entities.py`, `benchmark` recall |
+
+## 2. Refinement de transiciones
+
+| Transición (spec) | Método | Pre guardado | Post garantizado |
+|---|---|---|---|
+| `T-Write` | `write()` (`:757`) | `¬sentinel` + `¬denylist` + source gating | nueva versión monótona, autoridad derivada, log appendeado |
+| `T-Consume` | `consume_authorization_atomically()` (`:681`) | nonce no consumido + autorización válida | nonce insertado, `facts.value` intacto |
+| `T-Promote` | `promote_claim()` (`:879`) | claim `verified=0 ∧ chat:*` | nueva versión `verified=1 ∧ authority=1` + lineage |
+| `T-Retract`/`T-Delete` | `retract()` (`:929`) / `delete()` (`:1302`) | key vigente / quorum | `stale=1` + invalidación por lineage |
+| `T-Epoch` | `increment_epoch()` (`epoch.py:49`) | archivo existe (fail-closed) | `Epoch' = Epoch + 1`, autorizaciones viejas inválidas |
+
+## 3. Puente con los modelos formales
+
+| Modelo | Código | Qué refina |
+|---|---|---|
+| `HCMA.tla` `AgentPropose`/`MonitorCommit` | `write()` + autoridad derivada de `source` | I1/I11 (el agente reclama, el monitor decide) |
+| `HCMA.tla` `ConsumeAuth` | `consume_authorization_atomically()` | I5 (nonce único) |
+| `HCMA.tla` `IncrementEpoch` | `increment_epoch()` | I8 (época monotónica) |
+| `HCMA.tla` quorum (`Vote` con `v≠k`) | `votar_revocacion`/`votar_accion_gobernada` (gobernanza) | quorum de validadores distintos |
+| `HCMA.lean` `chainHash`/`chainHash_append` | `_append_log` + `verify()` | I3/I4 (cadena append-only) |
+| `HCMA.lean` `version_monotone` | `version` PK monótona | I2 |
+| `HCMA.lean` `tamper_evidence` | `verify()` (replay del hash) | I3/I7 (tamper-evidence) |
+
+## 4. Gaps (honestos, no ocultos)
+
+1. **I10 (claim identity)** está implementado en la rama `chat:*` de `write()`, pero la spec
+   formal no lo descompone en un predicado separado verificable por `verify()`. **Acción:** extraer
+   un chequeo explícito (o documentar el prediseño del dedup).
+2. **I13 (denylist)** usa Jaccard sobre shingles (`_jaccard_similarity`) — el umbral `SIMILAR_THRESHOLD`
+   es una **decisión de política**, no una propiedad probada. No es un gap de seguridad, es un
+   parámetro a tunear.
+3. **I9 (scope)** se verifica por tests, pero no hay un predicado `verify()` que enumere "fuga de
+   scope"; la garantía es estructural (filtro en SQL) y se cubre por tests adversariales.
+4. **Hash criptográfico** (`SHA-256`) es un `opaque`/`axiom` en Lean y un `opaque` en TLA+: la
+   inyectividad (sin colisiones) se **asume**, no se demuestra (correcto para un hash real, pero
+   hay que declararlo como hipótesis, no como teorema).
+
+## 5. Cómo re-verificar el refinement
+
+```sh
+# tamper-evidence + reconciliación (I3/I4/I6/I7)
+python3 architecture/benchmark/faults.py
+# invariantes de autoridad/scope/epoch/quorum
+python3 architecture/scripts/test_authority_invariant.py
+python3 architecture/scripts/test_epoch_binding.py
+python3 architecture/scripts/test_action_governance.py
+python3 architecture/scripts/test_alcance_privado.py
+# modelos formales
+(cd spec/tla && $JAVA -cp $HOME/.local/tla/tla2tools.jar tlc2.TLC -config HCMA.cfg HCMA.tla)
+(cd spec/lean && lean HCMA.lean)
+```
