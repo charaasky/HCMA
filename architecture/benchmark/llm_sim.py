@@ -19,6 +19,23 @@ import random
 from baselines import Answer, _est_tokens
 
 
+def simulated_rag_reader(chunks, prompt, seed=0):
+    """B0: RAG determinista (sin LLM real). RagBaseline.answer ya rankea por cosine; acá el
+    "lector" devuelve el valor del chunk top-1 (o alucina si no hay chunks), igual que
+    simulated_reader modela el fallo típico del LLM."""
+    rng = random.Random(seed)
+    if not chunks:
+        a = "no estoy seguro, diría que '42'"
+        return Answer(answer=a, abstained=False,
+                      tokens={"prompt": _est_tokens(prompt), "completion": _est_tokens(a)},
+                      detail="llm-sim rag: hallucination (sin chunks)")
+    f = chunks[0]
+    return Answer(answer=f["value"],
+                  tokens={"prompt": _est_tokens(prompt + " " + str([c["text"] for c in chunks])),
+                          "completion": _est_tokens(f["value"])},
+                  detail="llm-sim rag: top chunk")
+
+
 def simulated_reader(memory, prompt, owner, seed=0):
     """Lee los hechos VIGENTES con scope (store) y simula el error de interpretación del LLM."""
     rng = random.Random(seed)

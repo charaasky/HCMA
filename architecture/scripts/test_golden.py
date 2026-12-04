@@ -9,7 +9,11 @@ agregar un dominio nuevo trae sus tests sin tocar este runner (más allá de imp
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from prototype import DOMAINS, verify, HCMAMemory, TRUSTED_SOURCES
+try:
+    from prototype import DOMAINS, verify, HCMAMemory, TRUSTED_SOURCES
+except ImportError as e:
+    print("SKIP: falta dependencia .deps: {}".format(e))
+    sys.exit(0)
 
 
 def qd(qs):

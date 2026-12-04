@@ -17,6 +17,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+# Regresión determinista: forzar el simulador (sin LLM real/red/secretos).
+os.environ["HCMA_BENCH_SIM"] = "1"
+
 from baselines import (RagBaseline, SimpleVersioningBaseline, NoGatingBaseline,  # noqa: E402
                        HcmaFullBaseline, BASELINE_IDS)
 from harness import load_scenarios, run  # noqa: E402
@@ -91,8 +94,14 @@ def test_harness_aggregate():
     r_b3 = agg.get("recall/hcma_full", {}).get("task_success_rate")
     check("H1: write-governance — B1 > B0 en recall",
           r_b1 is not None and r_b0 is not None and r_b1 > r_b0, f"B1={r_b1} B0={r_b0}")
-    check("H2 (hallazgo real): con un LLM bueno, B3 = B2 = 1.0 (el gate NO gana en accuracy, gana en costo)",
-          r_b3 == 1.0 and r_b2 == 1.0, f"B3={r_b3} B2={r_b2}")
+    if os.environ.get("HCMA_BENCH_SIM") == "1":
+        # El simulador modela un LLM MALO (entity-confusion/hallucination): el gate SÍ gana en
+        # accuracy (B3=1.0 > B2). Con un LLM real bueno, H2 invierte: B3=B2=1.0 (el gate gana en costo).
+        check("H2-sim: con el simulador (LLM malo), B3 > B2 (el gate gana en accuracy)",
+              r_b3 == 1.0 and r_b2 < 1.0, f"B3={r_b3} B2={r_b2}")
+    else:
+        check("H2 (hallazgo real): con un LLM bueno, B3 = B2 = 1.0 (el gate NO gana en accuracy, gana en costo)",
+              r_b3 == 1.0 and r_b2 == 1.0, f"B3={r_b3} B2={r_b2}")
     check("H3: verify determinista = 1.0 (y escape rechazado)",
           agg.get("verify/hcma_full", {}).get("task_success_rate") == 1.0)
     check("reporte: dataset grande (>100 items)",

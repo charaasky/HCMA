@@ -69,7 +69,7 @@ def test_signature_from_other_user_is_invalid():
         m.vote_revocation("k", author="a", signature_hex=signature_b, ts_exp=ts_exp)
         assert False, "firma del usuario equivocado no debería validar"
     except ValueError as e:
-        assert "firma inválida" in str(e), str(e)
+        assert "invalid signature" in str(e), str(e)
     assert pub_b != pub_a
     m.close()
     print("  ✔ firma de otro usuario (pubkey distinta) rechazada")

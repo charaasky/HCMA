@@ -768,7 +768,7 @@ class MonitorFacade:
             return {"ok": False, "detalle": str(e)}
         if r.get("ejecutable"):
             result = self._execute_action_governed(
-                r.get("tipo_accion"), r.get("objetivo"), author, r.get("payload") or {})
+                r.get("tipo_accion"), r.get("objective"), author, r.get("payload") or {})
             self.memory.mark_governed_action_executed(
                 hash_proposal, author=author, result=result)
             r["ejecutada"] = True

@@ -21,6 +21,12 @@ import skill_lib  # noqa: E402
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 
+# El flujo web de domainless depende de prototype.web_search (que importa pint, .deps). Sin pint,
+# _SEARCH_AVAILABLE=False y el camino de evidencia web se deshabilita => salto con gracia.
+if not SD._SEARCH_AVAILABLE:
+    print("SKIP: web_search no disponible (falta prototype/pint en .deps)")
+    sys.exit(0)
+
 PASS = 0
 FAIL = 0
 
