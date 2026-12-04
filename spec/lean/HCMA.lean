@@ -287,7 +287,9 @@ theorem I5_consume_new (registry : List String) (n : String)
     consume registry n = some (n :: registry) := by
   simp [consume, h]
 
--- I5 (invariante, la PK real): el registro nunca tiene duplicados, y consume lo preserva.
+-- I5 (política de un solo uso bajo transición atómica): el registro nunca tiene duplicados, y
+-- consume lo preserva. La exclusión mutua concurrente la da SQLite (UNIQUE + BEGIN IMMEDIATE),
+-- fuera del modelo Lean (ver spec/lean/README.md).
 def nodup : List String -> Prop
   | [] => True
   | n :: ms => containsNonce n ms = false ∧ nodup ms
