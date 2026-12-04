@@ -239,7 +239,7 @@ Orden sugerido, cada fase con entregable y criterio de salida.
 | **R1 — TLA+** | ✅ `spec/tla/HCMA.tla` + `HCMA.cfg` (I1/I11, I5, I8, quorum) | **verificado por TLC** (829k estados, 0 errores) |
 | **R2 — Lean 4** | ✅ `spec/lean/HCMA.lean` (I2 versión monótona, I3 hash-chain, preservación, tamper-evidence) | **compilado con Lean core** (0 errores); Mathlib como dependencia opcional |
 | **R3 — Refinement** | ✅ `docs/refinement.md` (matriz I1–I13 → código:línea → test; transiciones → método; gaps) | trazabilidad spec→código por invariante |
-| **R4 — Experimento pre-registrado** | protocolo + ablations + baselines **pre-registrado** (OSF) | corrida reproducible con `report.json` |
+| **R4 — Experimento pre-registrado** | ✅ `docs/preregistration.md` (H1–H4 direccionales + diseño within-subjects + análisis pareado + hash de pre-registro) | protocolo congelado; corrida completa (LLM real) pendiente |
 | **R5 — Red team independiente** | librería adversarial + informe | FA=0, FR=0, atribución de escape medida |
 | **R6 — Benchmark público** | contenedor + dataset + leaderboard | terceros reproducen `report.json` |
 
