@@ -2,6 +2,28 @@
 
 Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (decision) and states how it was verified (execution versus inspection/provenance). Commits are on `main` (remote `github.com-hmca:charaasky/HMCA`).
 
+## Formalización R2: I5/I6 (anti-replay) e I8 (época) + borde de refinamiento — 2026-12-04
+
+- **Corrección (formalización)** `spec/lean/HCMA.lean` — suma los teoremas espejo que faltaban:
+  - **I5 (nonce único)**: `I5_nonce_at_most_once` (un segundo consume del MISMO nonce es rechazado)
+    y `I5_consume_new`. Modela `consume` como transición ATÓMICA (Option: o agrega, o rechaza).
+  - **I6 (reconciliación nonce↔cadena)**: `I6_detects_missing_row` (borrar la fila del nonce para
+    re-habilitar replay se detecta) y `I6_consistent_event` (fila presente => sin falso positivo).
+  - **I8 (binding de época)**: `I8_valid_iff_epoch` (igualdad estricta), `I8_no_epoch_invalid`
+    (sin época => inválida) e `I8_epoch_binding` (E→E+1 invalida toda autorización previa).
+- **Auditoría de axiomas (`#print axioms`)**: I5/I6/I8 dependen solo de `propext`/`Classical.choice`/
+  `Quot.sound` (kernel estándar); NINGÚN axioma propio ni `hashFn_injective`. Con I1/I3-append-only
+  y verify, **todo el núcleo de seguridad queda confirmado sin asunciones criptográficas**; solo el
+  tamper-evidence usa `hashFn_injective`.
+- **Conformance R3** `test_refinement_lean.py` ampliado a 10/10 (I5 vía `consume_nonce` PK,
+  I6 vía `verify() → nonce_sin_registro`, I8 vía `epoch.increment_epoch` + fail-closed).
+- **Borde honesto (hashlib/json.dumps/SQLite)**: `hashFn` pliega `sha256 + canon(json.dumps)` en un
+  único `opaque` + único `axiom`; la atomicidad de SQLite se modela como transición de un solo paso
+  (Option / función total). Verificar el FFI de OpenSSL y la extensión C de CPython queda fuera de
+  alcance; documentado en `spec/lean/README.md`.
+
+---
+
 ## Formalización R2: I1 e I3 demostrados en Lean 4 (no esqueleto) — 2026-12-04
 
 - **Corrección (formalización)** `spec/lean/HCMA.lean` — reescrito de esqueleto a modelo FIEL de
