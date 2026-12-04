@@ -8,6 +8,24 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Skills: mover compile+exec a subproceso con RLIMIT (cierra el exec en-proceso) — 2026-12-04
+
+- **Corrección (hardening)** `architecture/scripts/skill_lib.py` — la impl de skill (escrita por el
+  LLM, no confiable) se compilaba y ejecutaba con `exec` EN el proceso del monitor/dashboard
+  (bandit B102). Ahora:
+  - `propose_impl` ya NO ejecuta: valida solo el AST (`_validar_ast`), sin `exec`.
+  - `evaluate` compila + ejecuta en un **subproceso** (`ejecutar_en_subproceso`) con
+    `RLIMIT_CPU` + `RLIMIT_AS` (espejo de `calculator.computar_en_subproceso`) y timeout de
+    wall-clock. Un crash/runaway ya no puede matar ni OOMear el proceso principal.
+  - `_compile_impl` (el `exec`) queda solo dentro del worker del subproceso.
+  Verificado ejecutando: `test_skill_lib.py` 18/0, `test_skill_lib_escape.py` 0 FAIL (incluye
+  `while True` => timeout vía subproceso), `test_skill_invariants.py` 11/0,
+  `test_domain_pipeline.py` 11/0, `test_grade_e2e.py` 5/0, `test_selector.py` 12/0,
+  `test_generate_domain_candidate.py` 17/0, `test_authority_invariant.py` 5/0.
+  Además se corrige un bug del test (`sys.path` dependiente del CWD) en `test_skill_lib_escape.py`.
+
+---
+
 ## Cierre de issues #33 (hash reproducible), #18 (deps), #19 (golden) y #20 (layout) — 2026-12-04
 
 - **Corrección (bug)** `architecture/scripts/hcma_proxy.py` — `hash_bytes` era el SHA-256 de la

@@ -26,6 +26,8 @@ import json as _json
 import math
 import os
 import signal
+import subprocess
+import sys
 import threading
 
 
@@ -164,6 +166,86 @@ def _compile_impl(code: str, entrypoint: str):
     return fn
 
 
+# ── subprocess sandbox (hardening) ───────────────────────────────────────────
+# The skill impl is LLM-written (untrusted). compile+exec runs in a SUBPROCESS with
+# RLIMIT_CPU + RLIMIT_AS (mirror of calculator.computar_en_subproceso), so a crash/runaway
+# cannot kill or OOM the monitor/dashboard process. AST allowlist + restricted namespace
+# are the first line; the subprocess rlimits are defense in depth.
+SKILL_SUBPROCESO_CPU = float(os.environ.get("HCMA_SKILL_CPU_SEG", "2.0"))
+SKILL_SUBPROCESO_MEM_MIB = int(os.environ.get("HCMA_SKILL_MEM_MIB", "512"))
+SKILL_SUBPROCESO_TIMEOUT = float(os.environ.get("HCMA_SKILL_TIMEOUT_SEG", "5.0"))
+
+
+def _skill_subprocess_worker():
+    """CHILD: reads {code, entrypoint, cases} from stdin, compiles (AST + exec sandbox) and runs
+    each case. Writes {ok, results:[{ok, obtained|error}]} to stdout. RLIMITs are already applied
+    (via _SKILL_WORKER_SRC). Non-finite floats survive the JSON round-trip (Python lenient json)."""
+    try:
+        payload = _json.load(sys.stdin)
+    except Exception as e:
+        sys.stdout.write(_json.dumps({"ok": False, "error": f"payload inválido: {e}"}))
+        sys.exit(1)
+    code = payload.get("code", "")
+    entrypoint = payload.get("entrypoint", "calcular")
+    cases = payload.get("cases", [])
+    try:
+        fn = _compile_impl(code, entrypoint)
+    except Exception as e:
+        sys.stdout.write(_json.dumps({"ok": False, "error": f"compilación: {e!r}"}))
+        sys.exit(1)
+    results = []
+    for inputs in cases:
+        try:
+            out = fn(inputs)
+            _json.dumps(out)  # reject non-serializable returns (set/custom objects)
+            results.append({"ok": True, "obtained": out})
+        except Exception as e:
+            results.append({"ok": False, "error": repr(e)})
+    sys.stdout.write(_json.dumps({"ok": True, "results": results}))
+
+
+_SKILL_WORKER_SRC = (
+    "import resource, json, sys\n"
+    "cpu, mem, scripts = json.loads(sys.argv[1])\n"
+    "resource.setrlimit(resource.RLIMIT_CPU, (int(cpu), int(cpu)))\n"
+    "resource.setrlimit(resource.RLIMIT_AS, (int(mem), int(mem)))\n"
+    "sys.path.insert(0, scripts)\n"
+    "import skill_lib\n"
+    "skill_lib._skill_subprocess_worker()\n"
+)
+
+
+def ejecutar_en_subproceso(code, entrypoint, cases, cpu=None, mem_mib=None, timeout=None):
+    """Runs the skill impl (compile + all cases) in a subprocess with RLIMIT_CPU + RLIMIT_AS.
+
+    Returns {ok, results|error}. On subprocess failure (timeout/OOM/signal) returns
+    {ok: False, error}. Each result is {ok, obtained} or {ok: False, error}."""
+    cpu = float(cpu if cpu is not None else SKILL_SUBPROCESO_CPU)
+    mem_mib = int(mem_mib if mem_mib is not None else SKILL_SUBPROCESO_MEM_MIB)
+    timeout = float(timeout if timeout is not None else SKILL_SUBPROCESO_TIMEOUT)
+    mem = mem_mib * 1024 * 1024
+    scripts = os.path.dirname(os.path.abspath(__file__))
+    arg = _json.dumps([cpu, mem, scripts])
+    payload = _json.dumps({"code": code, "entrypoint": entrypoint, "cases": cases})
+    try:
+        r = subprocess.run([sys.executable, "-c", _SKILL_WORKER_SRC, arg],
+                           input=payload.encode("utf-8"),
+                           capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "límite de tiempo excedido (subproceso de skill)"}
+    if r.returncode != 0:
+        err = None
+        try:
+            err = _json.loads((r.stdout or b"").decode("utf-8", "replace")).get("error")
+        except Exception:
+            pass
+        return {"ok": False, "error": err or f"subproceso de skill falló (rc={r.returncode})"}
+    try:
+        return _json.loads((r.stdout or b"").decode("utf-8", "replace"))
+    except Exception:
+        return {"ok": False, "error": "respuesta inválida del subproceso de skill"}
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # spec validation (minimum schema, rejects without golden tests — Fable P2)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -257,8 +339,9 @@ def propose_impl(m, id, code, source="base", entrypoint="calcular", formulas=Non
         "impl_hash": h,
         "spec_version_objetivo": spec["version"],
     }
-    # compile to fail early (before persisting)
-    _compile_impl(code, entrypoint)
+    # validate AST early (before persisting) — SAFE, no exec. The real compile+exec happens
+    # in evaluate() inside a subprocess with RLIMIT (untrusted impl must not run in this process).
+    _validar_ast(code)
     # if a current impl with the same value already exists, return its version (no-op)
     existing = _latest_impl(m, id)
     if existing is not None and existing.get("metadata", {}).get("impl_hash") == h:
@@ -291,26 +374,34 @@ def evaluate(m, id, impl_version):
                 "spec_version": spec["version"], "ok_version": prev["version"],
                 "todos_ok": True, "reusado": True}
 
-    fn = _compile_impl(code, entrypoint)  # I15 (purity already validated in _compile_impl)
     tolerances = _tolerance_by_output(spec["value"])
     tests = spec["value"].get("tests_dorados", [])
+    # (hardening) compile + execute the LLM-written impl in a SUBPROCESS with RLIMIT (CPU/memory),
+    # like the calculator. A crash/runaway must not kill or OOM this process.
+    cases = [case.get("inputs", {}) for case in tests]
+    resp = ejecutar_en_subproceso(code, entrypoint, cases)
+    if not resp.get("ok"):
+        results = [{"ok": False, "error": resp.get("error") or "subproceso de skill falló"}
+                   for _ in tests]
+    else:
+        results = resp.get("results") or []
+        if len(results) != len(tests):
+            raise ValueError(f"subproceso devolvió {len(results)} resultados para {len(tests)} tests")
     test_refs = []   # [(caso_id, version, pass)]
     all_pass = True
-    for case in tests:
+    for case, res in zip(tests, results):
         cid = case["id"]
         inputs = case.get("inputs", {})
         expected = case.get("esperado", {})
-        try:
-            # CONTRACT: fn receives the inputs dict as the ONLY positional argument.
-            # (finding 13) wall-clock timeout so a `while True` does not hang the process.
-            obtained = _ejecutar_fn(fn, inputs)
+        if res.get("ok"):
+            obtained = res.get("obtained")
             pass_, detail = _compare(obtained, expected, tolerances)
             err = None
-        except Exception as e:
+        else:
             obtained = None
             pass_ = False
-            detail = f"excepción: {e!r}"
-            err = repr(e)
+            detail = f"excepción: {res.get('error')}"
+            err = res.get("error")
         val = {
             "caso": cid,
             "inputs": _sanitize(inputs),
