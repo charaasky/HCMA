@@ -58,6 +58,35 @@ import vm_config  # noqa: E402
 
 PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
 MAX_BODY_BYTES = 1 << 20  # 1 MiB: cap on request bodies (DoS: _read_json must not read unbounded bytes)
+
+# ── gateway rate limiting (issue #31) ────────────────────────────────────────────
+# The /v1 gateway key is shared by all clients, so without a rate limit anyone with the key
+# can burn the provider credit. Sliding-window limiter (in-memory, thread-safe): per-IP + global.
+_GATEWAY_RATE_WINDOW = 60.0
+_GATEWAY_RATE_PER_IP = max(1, int(os.environ.get("HCMA_GATEWAY_RATE_PER_IP", "60")))
+_GATEWAY_RATE_GLOBAL = max(1, int(os.environ.get("HCMA_GATEWAY_RATE_GLOBAL", "600")))
+_GATEWAY_RATE_LOCK = threading.Lock()
+_GATEWAY_RATE_IP = {}       # ip -> deque[monotonic ts]
+_GATEWAY_RATE_ALL = deque()  # deque[monotonic ts]
+
+
+def _gateway_rate_limited(ip):
+    """True if the gateway request must be rejected (429) under the sliding-window rate limit."""
+    now = time.monotonic()
+    with _GATEWAY_RATE_LOCK:
+        q = _GATEWAY_RATE_IP.get(ip)
+        if q is None:
+            q = deque()
+            _GATEWAY_RATE_IP[ip] = q
+        while q and q[0] < now - _GATEWAY_RATE_WINDOW:
+            q.popleft()
+        while _GATEWAY_RATE_ALL and _GATEWAY_RATE_ALL[0] < now - _GATEWAY_RATE_WINDOW:
+            _GATEWAY_RATE_ALL.popleft()
+        if len(q) >= _GATEWAY_RATE_PER_IP or len(_GATEWAY_RATE_ALL) >= _GATEWAY_RATE_GLOBAL:
+            return True
+        q.append(now)
+        _GATEWAY_RATE_ALL.append(now)
+        return False
 TELEMETRY_DB = os.environ.get("HCMA_DASH_TELEMETRY_DB", os.path.join(HERE, "telemetry.db"))
 MEMORY_DB = os.environ.get("HCMA_DASH_MEMORY_DB", "")
 # The monitor's GOVERNANCE socket for HUMAN ACTIONS (review/patch/rehabilitate incidents). In
@@ -1868,14 +1897,27 @@ class Handler(BaseHTTPRequestHandler):
         """OpenAI-compatible gateway auth: Authorization: Bearer <gateway_key>.
 
         The gateway key is its own (llm_config.gateway_key), distinct from the provider's API key.
-        Constant-time comparison (hmac.compare_digest)."""
+        Constant-time comparison over BYTES: hmac.compare_digest rejects non-ASCII str with
+        TypeError, so a non-ASCII bearer token (which can never match the ASCII key) is rejected
+        as invalid instead of crashing the request."""
         auth = self.headers.get("Authorization", "")
         token = ""
         if auth[:7].lower() == "bearer ":
             token = auth[7:].strip()
-        if not token or not hmac.compare_digest(token, llm_config.gateway_key()):
+        gateway = llm_config.gateway_key()
+        try:
+            token_b = token.encode("ascii")
+        except UnicodeEncodeError:
+            token_b = b""
+        gateway_b = gateway.encode("ascii", "ignore")
+        if not token_b or not hmac.compare_digest(token_b, gateway_b):
             self._send(401, {"error": {"message": "gateway key is invalid or missing",
                                        "type": "invalid_request_error", "code": "invalid_api_key"}})
+            return False
+        # (issue #31) a shared bearer key must not allow unbounded credit burn.
+        if _gateway_rate_limited(self.client_address[0]):
+            self._send(429, {"error": {"message": "rate limit exceeded",
+                                       "type": "rate_limit_error", "code": "rate_limit_exceeded"}})
             return False
         return True
 

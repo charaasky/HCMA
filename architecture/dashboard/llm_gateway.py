@@ -855,6 +855,26 @@ def sin_usuario_gateway(body):
     return body
 
 
+_GATEWAY_MAX_TOKENS = max(1, int(os.environ.get("HCMA_GATEWAY_MAX_TOKENS", "8192")))
+
+
+def _cap_max_tokens(body):
+    """Caps max_tokens (anti credit-burn): a single request cannot ask for unbounded output.
+    An absent/None max_tokens keeps the provider default (4096); an explicit huge value is clamped."""
+    if not isinstance(body, dict):
+        return body
+    mt = body.get("max_tokens")
+    if mt is None:
+        return body
+    try:
+        mt = int(mt)
+    except (TypeError, ValueError):
+        mt = _GATEWAY_MAX_TOKENS
+    body = dict(body)
+    body["max_tokens"] = max(1, min(mt, _GATEWAY_MAX_TOKENS))
+    return body
+
+
 def chat_completions(body):
     """OpenAI-compatible body {model, messages:[{role,content}], ...} -> OpenAI response.
 
@@ -862,6 +882,7 @@ def chat_completions(body):
     recall gate (`hcma_recall`). If there is RECALL_PURO, responds WITHOUT calling the LLM (the model
     does not decide whether memory is used). If HIT_CONTEXTUAL or NO_HIT, injects the current facts as
     context and calls the LLM (advisory)."""
+    body = _cap_max_tokens(body)
     base, key, provider = _conn()
     local_enabled = bool(llm_config.local_llm_endpoint()[0])
     model = body.get("model") or llm_config.load().get("model") or ""
