@@ -356,6 +356,26 @@ service we do not control**: for demonstration purposes HCMA calls an external L
 behavior happens **outside** that boundary. The containment protects against a compromised or
 faulty *agent runtime* — it does **not** contain the external model.
 
+## Design decisions & known limitations (honesty)
+
+Four deliberate trade-offs, documented so the papers don't overclaim:
+
+- **Governed deletion is a tombstone, not physical erasure** — `delete` marks facts `stale` and
+  writes a `revocado:<key>` denylist (content hash + shingles) that blocks re-appearance by key or
+  similar value, but the content stays on disk as **tamper-evident forensic evidence**. The
+  "right to be forgotten" is invalidation + denylist, not byte-level erasure.
+- **The hash chain is unkeyed** — `facts_log` is a SHA-256 chain without a secret, so an attacker
+  with full write access to the store could recompute it. The real trust anchor lives **outside the
+  store**: the signed checkpoint (`checkpoint.json` + Ed25519 `checkpoint.sig` against
+  `/etc/hcma/publica.pin`), which cannot be recomputed without the human's private key.
+- **Tamper-evidence activates only after the first checkpoint (CORTE)** — until the CORTE ceremony
+  signs the first checkpoint, the monitor runs without an anchor (explicit dev mode); it fails
+  closed only once `checkpoint.json` exists and does not verify.
+- **Human signatures run in the dashboard process** — validator private keys are encrypted at rest
+  (AES-256-GCM, key outside `auth.db`, 0600), but signing happens inside the dashboard, so the
+  deletion quorum is **not** an independent multi-signature outside the runtime. Moving signing to
+  a separate TTY/UID is a declared future refactor.
+
 ## Quick start
 
 Existing installations upgrading from `arquitectura/` must follow the
