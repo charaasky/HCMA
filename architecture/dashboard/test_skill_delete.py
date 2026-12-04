@@ -31,7 +31,7 @@ def _tmp():
 
 def main():
     db = _tmp()
-    m = HCMAMemorySQLite(db, crear_esquema=True)
+    m = HCMAMemorySQLite(db, create_schema=True)
     fachada = MF.MonitorFacade(m)
 
     ok = True
@@ -65,7 +65,7 @@ def main():
                 unit="", source="modelo", verified=False, meta={"tipo": "skill"})
         check("re-escritura de skill borrada se rechaza", False)
     except ValueError as e:
-        check("re-escritura de skill borrada se rechaza", "revocado" in str(e), f"e={e}")
+        check("re-escritura de skill borrada se rechaza", "revoked" in str(e), f"e={e}")
 
     m.close()
     os.remove(db)

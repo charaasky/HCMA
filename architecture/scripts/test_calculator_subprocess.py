@@ -41,7 +41,7 @@ try:
     C.computar_en_subproceso({"inputs": {}, "formulas": [{"name": "x", "expr": "1/0"}]})
     check("2. div/0 -> CalcError", False)
 except C.CalcError as e:
-    check("2. div/0 -> CalcError", "división por cero" in str(e), str(e))
+    check("2. div/0 -> CalcError", "division by zero" in str(e), str(e))
 
 # 3) expresión maliciosa -> CalcError (el subproceso NO ejecuta código arbitrario)
 try:
@@ -49,7 +49,7 @@ try:
         {"inputs": {}, "formulas": [{"name": "x", "expr": "__import__('os').system('id')"}]})
     check("3. llamada maliciosa rechazada en subproceso", False)
 except C.CalcError as e:
-    check("3. llamada maliciosa rechazada en subproceso", "no permitido" in str(e) or "constante" in str(e), str(e))
+    check("3. llamada maliciosa rechazada en subproceso", "not allowed" in str(e), str(e))
 
 # 4) timeout -> CalcError (no cuelga al padre)
 try:

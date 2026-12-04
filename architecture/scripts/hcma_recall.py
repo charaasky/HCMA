@@ -161,7 +161,7 @@ def resolve(query, memory, top_k=5, usuario=None):
 
     `tier` ∈ {"verified", "claimed", None}: verified answers deterministically/canonical context;
     claimed answers ATTRIBUTED (not deterministic, without feeding calculator/skills).
-    `memoria` must expose `.search(query, top_k=...)` and, optionally, `.search_claimed(...)`."""
+    `memoria` must expose `.search(query, top_k=...)` and, optionally, `.buscar_claimed(...)`."""
     q = (query or "").strip()
     Q = set(_norm_tokens(q))
     if not q or not Q:

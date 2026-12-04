@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Test provider-agnostic `_decompose_calculo` routing.
+"""Test provider-agnostic `_decompose_calculation` routing.
 
 The LLM only decomposes a calculation into JSON; execution belongs to the
 deterministic AST calculator and does not depend on the provider. Verify routing

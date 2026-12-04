@@ -86,7 +86,7 @@ def main():
     check("find_chunk_by_chapter_verse (23:16) misses", m.find_chunk_by_chapter_verse("23:16") is None)
 
     # 4) chunks NO contaminan el recall del hipocampo
-    claims = m.search_claimed("gravedad", top_k=5)
+    claims = m.buscar_claimed("gravedad", top_k=5)
     check("chunk excluido de buscar_claimed", all(f["key"] != "chunk:abc123:0" for f in claims),
           f"keys={[f['key'] for f in claims]}")
 

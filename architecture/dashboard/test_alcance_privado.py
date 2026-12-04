@@ -86,13 +86,13 @@ def test_gate_y_atribucion():
     d = HR.resolve("de que color es mi perra", m, usuario="ana")
     check("gate: ana recupera la SUYA, nunca la de mauro", [f["key"] for f in d.get("hechos", [])] == ["u:ana:perra:color"])
     txt = HR.render_claimed(d, usuario="ana")
-    check("render claim propio: 'Me dijiste'", txt.startswith("Me dijiste") and "u:ana" not in txt, txt[:60])
+    check("render claim propio: 'Me dijiste'", txt.startswith("You told me") and "u:ana" not in txt, txt[:60])
     # público de mauro consultado por ana => atribuido
     d = HR.resolve("horario oficina", m, usuario="ana")
     txt = HR.render_claimed(d, usuario="ana")
-    check("público de otro: 'Según mauro'", "Según mauro" in txt and "Me dijiste" not in txt, txt[:70])
+    check("público de otro: 'Según mauro'", "According to mauro" in txt and "You told me" not in txt, txt[:70])
     d = HR.resolve("horario oficina", m, usuario="mauro")
-    check("público propio: 'Me dijiste'", HR.render_claimed(d, usuario="mauro").startswith("Me dijiste"))
+    check("público propio: 'Me dijiste'", HR.render_claimed(d, usuario="mauro").startswith("You told me"))
 
 
 def test_alias_y_entidad():

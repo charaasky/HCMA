@@ -57,21 +57,21 @@ def test_parece_codigo():
 
 
 def test_resolver_calculo_no_llama_descomponedor():
-    original = LG._decompose_calculo
+    original = LG._decompose_calculation
     llamado = []
 
     def _fake(q, m):
         llamado.append(q)
         raise AssertionError("el descomponedor NO debe llamarse sobre código")
 
-    LG._decompose_calculo = _fake
+    LG._decompose_calculation = _fake
     try:
         r = LG.resolver_calculo("def f():\n    print('calcular tiempo 10 kg')", "test-model")
         check("script con hint de cálculo rechazado (parece_codigo)",
               r.get("ok") is False and r.get("razon") == "parece_codigo", str(r))
         check("no se llamó al descomponedor", len(llamado) == 0, str(llamado))
     finally:
-        LG._decompose_calculo = original
+        LG._decompose_calculation = original
 
 
 def test_escribir_chunk_raw_byte_exacto():

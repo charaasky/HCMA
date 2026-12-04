@@ -126,9 +126,9 @@ def test_skill_binding_rechaza_privado():
     _priv(m, "banco:pin", "1234", "alice")
     spec = {"inputs": {"pin": {"key": "u:alice:banco:pin"}},
             "formulas": [{"name": "x", "expr": "pin", "unit": ""}]}
-    r = LG.ejecutar_skill("s", spec, memoria=m)
+    r = LG.execute_skill("s", spec, memory=m)
     check("skill binding rechaza key privada",
-          r.get("ok") is False and "privada" in (r.get("razon") or ""), str(r))
+          r.get("ok") is False and "private" in (r.get("razon") or ""), str(r))
 
 
 # ── #8: propuesta_write rechaza namespace u: ────────────────────────────────
@@ -171,7 +171,7 @@ def test_claim_sin_autor_neutro():
     d = HR.resolve("como se llama mi perra", m, usuario="mauro")
     txt = HR.render_claimed(d, usuario="mauro")
     check("claim sin autor no rinde 'Me dijiste'", "Me dijiste" not in txt, txt[:70])
-    check("atribución neutra ('un usuario')", "un usuario" in txt, txt[:70])
+    check("atribución neutra ('un usuario')", "a user" in txt, txt[:70])
 
 
 # ── #11: write público sin usuario => autor centinela ~anon ────────────────

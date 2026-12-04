@@ -26,14 +26,14 @@ def check(name, cond, detail=""):
 
 def _rechazado(expr):
     try:
-        C.evaluar(expr)
+        C.evaluate(expr)
         return False
     except C.CalcError:
         return True
 
 
 def test_finitud():
-    check("aritmética normal ok", C.evaluar("1+1") == 2.0)
+    check("aritmética normal ok", C.evaluate("1+1") == 2.0)
     check("inf rechazado (1e308*10)", _rechazado("1e308*10"))
     check("complejo rechazado ((-8)**0.5)", _rechazado("(-8)**0.5"))
     check("división por cero rechazada", _rechazado("1/0"))
