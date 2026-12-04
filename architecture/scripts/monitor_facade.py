@@ -43,6 +43,12 @@ RESERVADOS_AGENTE = (
     "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
     "revocacion_pendiente:", "resp:", "quorum_cambio_pendiente", "alias:",
     "u:",
+    # (H1 re-verificado) namespaces DERIVADOS/gobernanza que el agente NO debe escribir: chunks
+    # (documentos/código), forecast (señal observada), skills/tests, documentos ingeridos, cotas
+    # físicas y fuentes. Sin esto el agente inyecta chunk:* con fuente='base' o ensucia
+    # forecast:drift:* (el trigger impide promover, pero no ensuciar la señal).
+    "chunk:", "forecast:", "skill:", "test:", "skill_test:", "skill_uso:",
+    "doc:", "cota:", "fuente:",
 )
 
 
@@ -133,13 +139,19 @@ class MonitorFacade:
         self.current_epoch = current_epoch
 
     # ── public dispatcher ────────────────────────────────────────────────────
-    def request(self, op, session_id=None):
+    def request(self, op, session_id=None, canal=None):
         """Single entry point. Every exception results in denial (fail closed).
 
         P0 condition #3: the monitor assigns `session_id` on the event loop's Peer object;
         the agent cannot set its own session in the operation. The transport injects it and
         propagates it to operations that require identity binding, such as pedir_egreso.
+
+        `canal` is the SOURCE channel of the operation (H1 re-verificado, defense in depth):
+        one of "gobernanza" | "vsock" | "agente" | "watcher". The transport (LoopMultiagente)
+        already filters the allowlist per channel; the facade now knows the channel so it can
+        re-enforce channel-specific policy if a future transport forgets to filter.
         """
+        self._canal = canal  # last source channel (defense in depth; not agent-controlled)
         try:
             kind = _validate_op(op)
             # Translated handler names are implementation details, not new
@@ -549,16 +561,26 @@ class MonitorFacade:
                 "detalle": "signature and nonce are handled by the signer at the IPC boundary, not by the agent"}
 
     def _op_consume_authorization(self, op, session_id=None):
-        # The signature must not come from the agent. The in-process facade only checks for a nonce
-        # registry; the IPC cutover moves signature verification here.
+        # (H1 re-verificado, DoS) `consumir_autorizacion` was removed from AGENT_OPS. If ever
+        # re-exposed, it must NOT consume an arbitrary nonce: it verifies the nonce is bound to a
+        # SIGNED authorization and consumes it atomically (signature/expiration/epoch/session via
+        # marcar_usada). A nonce with no matching authorization is rejected WITHOUT consuming.
         nonce = op.get("nonce")
-        tool_id = op.get("tool_id")
-        hash_action = op.get("hash_accion")
         if not isinstance(nonce, str) or not nonce:
             raise OpError("consumir_autorizacion requires nonce str")
-        if self.registration_nonces is None:
-            return {"ok": False, "detalle": "nonce registry unavailable"}
-        consumido = self.registration_nonces.consumir(nonce, tool_id, hash_action)
+        import action_governance as GA
+        auth_key = None
+        for k in self.memory.keys("autorizacion:") or []:
+            f = self.memory.current(k)
+            if f is None:
+                continue
+            val = f.get("value") or {}
+            if val.get("nonce") == nonce:
+                auth_key = k
+                break
+        if auth_key is None:
+            return {"ok": False, "detalle": "nonce not bound to a signed authorization"}
+        consumido = GA.marcar_usada(self.memory, auth_key, session_id=session_id)
         return {"ok": consumido, "detalle": "consumed" if consumido else "replay"}
 
     def _op_register_evidence(self, op, session_id=None):

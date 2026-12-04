@@ -81,7 +81,9 @@ def test_n_concurrent_connections():
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(path)
         s.settimeout(5.0)
-        # enviar una op
+        # (B3) agent ops require the launcher greeting; greet before dispatching.
+        IPC.send_frame(s, {"tipo": "saludo_sesion", "agent_id": "a%d" % n,
+                           "modelo": "test", "lanzamiento": "t"})
         IPC.send_frame(s, {"tipo": "estado"})
         resp = IPC.receive_frame(s)
         with lock:
@@ -199,14 +201,16 @@ def test_session_id_propagated_from_transport():
     """
     capturados = {}
     class SpyFacade:
-        def request(self, op, session_id=None):
+        def request(self, op, session_id=None, canal=None):
             capturados["session_id"] = session_id
+            capturados["canal"] = canal
             capturados["op_tiene_session"] = "session_id" in op
             return {"ok": True}
 
     loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
     loop.facade = SpyFacade()
     peer = MP.Peer(None, "sesion-42")
+    peer.saludado = True  # (B3) agent ops require the launcher greeting
     import monitor_ipc as IPC
     # _despachar usa IPC.send_frame sobre peer.sock; lo omitimos con un socket fake
     class FakeSock:
@@ -459,7 +463,7 @@ def test_socket_agente_allowlist():
         def sendall(self, b):
             self.frames.append(b)
 
-    def _desp(op, es_vsock=False, saludado=False):
+    def _desp(op, es_vsock=False, saludado=True):
         peer = MP.Peer(None, "agente-1")
         peer.es_vsock = es_vsock
         peer.saludado = saludado
@@ -539,6 +543,9 @@ def test_multi_listener_dos_sockets():
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(path)
         s.settimeout(5.0)
+        # (B3) agent ops require the launcher greeting; greet before dispatching.
+        IPC.send_frame(s, {"tipo": "saludo_sesion", "agent_id": "a%d" % n,
+                           "modelo": "test", "lanzamiento": "t"})
         IPC.send_frame(s, {"tipo": "estado"})
         resp = IPC.receive_frame(s)
         with lock:

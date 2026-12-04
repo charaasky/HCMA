@@ -153,7 +153,15 @@ step "[3/6] Firecracker (hardware boundary)"
 # them if they already exist in /var/lib/hcma-firecracker.
 if [ -f "${FC_DIR}/vmlinux" ]; then export HCMA_VMLINUX="${FC_DIR}/vmlinux"; fi
 if [ -f "${FC_DIR}/rootfs.ext4" ]; then export HCMA_ROOTFS="${FC_DIR}/rootfs.ext4"; fi
-sh "${REPO}/architecture/firecracker/deploy.sh" || echo "  ⚠️  Firecracker deployment failed (the core can continue)."
+if [ "${HCMA_SKIP_FIRECRACKER:-0}" = "1" ]; then
+  echo "  ⚠️  Firecracker SKIPPED (HCMA_SKIP_FIRECRACKER=1 — dev mode without the hardware boundary)."
+else
+  sh "${REPO}/architecture/firecracker/deploy.sh" || {
+    echo "  ❌ Firecracker (hardware boundary) failed to deploy: fail-closed install." >&2
+    echo "     Fix the error above, or set HCMA_SKIP_FIRECRACKER=1 ONLY in dev (no KVM)." >&2
+    exit 1
+  }
+fi
 
 step "[4/6] px-motor (eBPF escape detection, signed policy)"
 sh "${REPO}/architecture/px-motor/deploy.sh" || { echo "  ❌ px-motor (eBPF detector) failed to deploy: fail-closed install." >&2; echo "     Set MOTOR_COMMIT to an audited commit, or HCMA_ALLOW_UNPINNED_MOTOR=1 ONLY in dev." >&2; exit 1; }
@@ -180,14 +188,22 @@ fi
 systemctl restart hcma-monitor.service
 echo "  ok: monitor restarted (vsock active)"
 
-# 4d. Start and enable the microVM and the detector.
-systemctl enable hcma-firecracker.service >/dev/null 2>&1 || true
-systemctl start  hcma-firecracker.service 2>/dev/null || echo "  ⚠️  Firecracker failed to start (is the binary installed?)."
-echo "  ok: Firecracker started"
+# 4d. Start and enable the microVM and the detector (FAIL-CLOSED: a missing security boundary
+#     must not leave the install reporting success). HCMA_SKIP_FIRECRACKER=1 is the dev-only opt-out.
+if [ "${HCMA_SKIP_FIRECRACKER:-0}" != "1" ]; then
+  systemctl enable hcma-firecracker.service || { echo "  ❌ failed to enable hcma-firecracker.service" >&2; exit 1; }
+  systemctl start  hcma-firecracker.service || {
+    echo "  ❌ Firecracker failed to start (is the binary installed?). Inspect: journalctl -u hcma-firecracker -n 40" >&2
+    exit 1
+  }
+  echo "  ok: Firecracker started"
+fi
 
-systemctl start hcma-px-motor.service 2>/dev/null || {
-  echo "  ⚠️  px-motor failed to start; inspect: journalctl -u hcma-px-motor -n 40" >&2
+systemctl start hcma-px-motor.service || {
+  echo "  ❌ px-motor failed to start; inspect: journalctl -u hcma-px-motor -n 40" >&2
+  exit 1
 }
+echo "  ok: px-motor started"
 
 # 4e. Dashboard + proxy (the dashboard serves the link and console). Use `restart` so a
 #     reinstall loads the new code (`start` would be a no-op if they are already running).
@@ -196,9 +212,16 @@ echo "  ok: dashboard + proxy started (reloaded)"
 
 step "[6/6] Health verification"
 echo "  services:"
+FAILED_SVCS=""
 for svc in hcma-monitor hcma-proxy hcma-dashboard hcma-firecracker hcma-px-motor; do
   st="$(systemctl is-active "$svc.service" 2>/dev/null || echo inactivo)"
   printf '    %-22s %s\n' "$svc" "$st"
+  if [ "$svc" = "hcma-firecracker" ] && [ "${HCMA_SKIP_FIRECRACKER:-0}" = "1" ]; then
+    continue  # dev mode: firecracker omitted on purpose
+  fi
+  if [ "$st" != "active" ]; then
+    FAILED_SVCS="${FAILED_SVCS} ${svc}"
+  fi
 done
 
 # Dashboard link: self-signed HTTPS, with hostname and IP for local or remote access.
@@ -252,3 +275,16 @@ echo ""
 echo " Requirements and solutions to known issues:"
 echo "   ${REPO}/architecture/TROUBLESHOOTING.md"
 echo "================================================================================"
+
+# ── Fail-closed summary (P1) ─────────────────────────────────────────────────
+# A half-failed install must NOT report success. Critical services: monitor, proxy, dashboard,
+# firecracker (hardware boundary), px-motor (eBPF detector). HCMA_SKIP_FIRECRACKER=1 relaxes the
+# firecracker check (dev mode). The health check itself exits non-zero on any failure.
+if [ -n "${FAILED_SVCS}" ]; then
+  echo "" >&2
+  echo "❌ INSTALL INCOMPLETE — servicios no activos:${FAILED_SVCS}" >&2
+  echo "   Inspeccioná: journalctl -u <servicio> -n 40   ·   sudo sh ${REPO}/architecture/setup/hcma-health-check.sh" >&2
+  exit 1
+fi
+echo ""
+sh "${REPO}/architecture/setup/hcma-health-check.sh"
