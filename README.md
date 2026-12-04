@@ -426,6 +426,17 @@ Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
 
 Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
 
+### Python & external dependencies
+
+Python deps are declared in [`requirements.txt`](requirements.txt):
+`python3 -m pip install -r requirements.txt` (core: `pint`, `cryptography`, `psutil`;
+document ingestion: `PyMuPDF`).
+
+The domain/formal test suites additionally need the **gitignored** `.deps/` tree, which is NOT in
+this repo: `ngspice` (analog simulation), `OpenFOAM` (CFD) and `mathlib4` (Lean formal proofs).
+A clean checkout without `.deps/` will skip (or fail) those specific tests; they are not part of
+the core product. Install them into `.deps/` before running the full benchmark/formal suite.
+
 Troubleshooting: [`architecture/TROUBLESHOOTING.md`](architecture/TROUBLESHOOTING.md) — requirements and solutions to known issues.
 
 The installer auto-detects the Linux distro and uses the right package manager:
@@ -469,15 +480,29 @@ Requires KVM on the host (with nested virt enabled for Firecracker).
 
 ## Repository layout
 
+**Product** (`architecture/`) and **papers/specs** (`docs/` + `spec/`) live in the same repo but
+are logically separated; splitting them into two repositories is a declared future refactor
+(issue #20), not yet done.
+
 ```
-architecture/
-  dashboard/      # web UI + LLM gateway + config persistence (encrypted API keys)
-  scripts/        # monitor, proxy, memory store, skills, calculator, forecast, incidentes, ...
-  setup/        # installer + health check + hcma-uninstall.sh
-  firecracker/    # microVM deployment
-  px-motor/       # eBPF escape-detector deployment (source in github.com/charaasky/motor-go)
-  vm/             # QEMU/cloud-init harness to test the full install in a clean VM
-  gvisor/         # legacy sandbox bundles (pre-cutover)
+architecture/        # ← product (current, English)
+  dashboard/         # web UI + LLM gateway + config persistence (encrypted API keys)
+  scripts/           # monitor, proxy, memory store, skills, calculator, forecast, incidentes, ...
+  setup/             # installer + health check + hcma-uninstall.sh
+  firecracker/       # microVM deployment
+  px-motor/          # eBPF escape-detector deployment (source in github.com/charaasky/motor-go)
+  vm/                # QEMU/cloud-init harness to test the full install in a clean VM
+  gvisor/            # legacy sandbox bundles (pre-cutover)
+
+docs/                # ← papers / research artifacts (NOT product)
+  workshop_paper_hcma_architecture.md, benchmark_public.md, threat_model.md,
+  formal_spec.md, refinement.md, preregistration.md, results.md, ...
+
+spec/                # ← formal specs (Lean + TLA+), mirror of the paper claims
+  lean/   tla/
+
+arquitectura/        # legacy Spanish pre-migration (kept for history, being removed)
+arquitectura.old/    # dead ~2.4 GB tree (old kernel/rootfs artifacts) — safe to delete
 ```
 
 ## Documentation
