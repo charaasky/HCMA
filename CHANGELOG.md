@@ -38,6 +38,25 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 
 ---
 
+## Formalización R2: fortalecer I2/I5/I6/I8 (adiós a los teoremas triviales) — 2026-12-04
+
+Revisión adversarial (Grok) detectó que I2/I5/I6/I8 eran "casi definicionales". Fortalecidos:
+
+- **I2 (versión)**: `n < n+1` trivial → `maxVersion`/`nextVersion` (espejo de
+  `COALESCE(MAX(version),0)+1`), con `le_maxVersion`, `I2_version_strictly_greater` y
+  `I2_version_no_reuse` (la versión nueva nunca reusa). Pruebas con inducción + omega.
+- **I5 (nonce)**: suma `I5_consume_preserves_nodup` — el registro nunca tiene duplicados y
+  consume preserva esa invariante (la PK real, no el chequeo de `containsNonce`).
+- **I6 (reconciliación)**: completa la OTRA dirección con `I6_detects_orphan_row`
+  (`nonce_huerfano`: fila del registro sin evento en el log). Antes solo había `nonce_sin_registro`.
+- **I8 (época)**: de "predicado de época" a autorización COMPLETA (`firma + expiración + época`),
+  con `I8_epoch_eq_of_valid` (válida ⟹ época exacta) y `I8_epoch_binding` sobre el predicado entero.
+- **Auditoría de axiomas**: todo I2/I5/I6/I8 sigue en `propext`/`Classical.choice`/`Quot.sound`
+  (kernel), SIN `hashFn_injective`. `spec/lean/README.md` actualizado.
+- Verificado: `lean HCMA.lean` (v4.36.0) → 0 errores, 0 warnings.
+
+---
+
 ## Formalización R2: I1 e I3 demostrados en Lean 4 (no esqueleto) — 2026-12-04
 
 - **Corrección (formalización)** `spec/lean/HCMA.lean` — reescrito de esqueleto a modelo FIEL de
