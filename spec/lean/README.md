@@ -38,7 +38,7 @@
 | `I1_single_authority_per_key` | I1 (unicidad) | a lo sumo un `authority=1` por key |
 | `I5_nonce_at_most_once` | I5 (anti-replay) | un segundo consume del MISMO nonce es rechazado |
 | `I5_consume_new` | I5 | un nonce nuevo se consume y queda registrado |
-| `I5_consume_preserves_nodup` | I5 (PK real) | el registro nunca tiene duplicados, y consume preserva esa invariante |
+| `I5_consume_preserves_nodup` | I5 (política de un solo uso) | el registro nunca tiene duplicados, y consume preserva esa invariante (bajo transición atómica) |
 | `I6_detects_missing_row` | I6 (→) | borrar la fila del nonce (re-habilitar replay) se detecta (`nonce_sin_registro`) |
 | `I6_consistent_event` | I6 (→) | un evento consistente (fila presente) no genera falso positivo |
 | `I6_detects_orphan_row` | I6 (←) | una fila del registro sin evento en el log se detecta (`nonce_huerfano`) |
@@ -82,6 +82,11 @@ ejecución** + **trazabilidad**, y el borde se modela así:
   intermedio) y `derive`/`appendFact` son funciones totales. Eso modela `BEGIN IMMEDIATE …
   COMMIT/ROLLBACK` como un paso atómico; es una elección de modelado, no una verificación de
   SQLite.
+- **Exclusión mutua CONCURRENTE (I5)** → el teorema Lean establece la **política** de un solo uso
+  bajo una semántica de transición atómica; **NO** demuestra que dos consumos concurrentes no
+  puedan ganar ambos. Eso lo garantiza **SQLite** (`UNIQUE` en el nonce + `BEGIN IMMEDIATE`) y se
+  valida por ejecución (`test_ablation.py`, `test_refinement_lean.py`). El borde concurrente de
+  SQLite queda fuera del alcance formal, igual que hashlib/json/OpenSSL.
 
 `architecture/scripts/test_refinement_lean.py` ejecuta el código REAL (`sqlite_memory.py` +
 `epoch.py`) y aserita, teorema por teorema, la misma propiedad que demuestra Lean (**10/10 PASS**):

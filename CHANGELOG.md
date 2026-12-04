@@ -46,7 +46,9 @@ Revisión adversarial (Grok) detectó que I2/I5/I6/I8 eran "casi definicionales"
   `COALESCE(MAX(version),0)+1`), con `le_maxVersion`, `I2_version_strictly_greater` y
   `I2_version_no_reuse` (la versión nueva nunca reusa). Pruebas con inducción + omega.
 - **I5 (nonce)**: suma `I5_consume_preserves_nodup` — el registro nunca tiene duplicados y
-  consume preserva esa invariante (la PK real, no el chequeo de `containsNonce`).
+  consume preserva esa invariante (política de un solo uso bajo transición atómica). La exclusión
+  mutua CONCURRENTE la aporta SQLite (`UNIQUE` + `BEGIN IMMEDIATE`), validada por `test_ablation.py`;
+  no es un teorema Lean.
 - **I6 (reconciliación)**: completa la OTRA dirección con `I6_detects_orphan_row`
   (`nonce_huerfano`: fila del registro sin evento en el log). Antes solo había `nonce_sin_registro`.
 - **I8 (época)**: de "predicado de época" a autorización COMPLETA (`firma + expiración + época`),
