@@ -36,6 +36,23 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Perf: lectura incremental de nonces + índice seq + caché de revocaciones — 2026-12-04
+
+- **Corrección (perf)** `nonces_monitor.py` — `consumir()` releía y re-parseaba TODO el log de
+  nonces en cada consumo (O(n) por nonce ⇒ O(n²) acumulado, medido: ~20 ms @ 8000 nonces). Ahora
+  hace lectura incremental de la cola (trackea `_offset`) y el costo es plano (~0.9 ms). Verificado
+  por benchmark.
+- **Corrección (perf)** `sqlite_memory.py` — `MAX(seq)+1` en `consume_authorization_atomically`
+  era un full scan (no había índice en `nonces_consumidos.seq`). Se agrega
+  `ix_nonces_consumidos_seq`.
+- **Corrección (perf)** `sqlite_memory.py` — `_active_revocations()` (scan + JSON-decode de todos
+  los tombstones en CADA `write`) ahora se cachea y se invalida solo en `delete()`/`restore()` (los
+  únicos puntos que crean/stalan tombstones). Semántica verificada: revocar sigue bloqueando y
+  restaurar sigue liberando (test_similarity_denylist en verde).
+
+---
+---
+
 ## Anti-hardcode: corregir 3 falsos positivos del lint + allowlist de registro humano — 2026-12-04
 
 - **Corrección (MEDIA)** `tests/test_anti_hardcode.py` — tres defectos del lint que generaban 6
