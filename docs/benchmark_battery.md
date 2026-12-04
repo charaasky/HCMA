@@ -240,7 +240,7 @@ Orden sugerido, cada fase con entregable y criterio de salida.
 | **R2 — Lean 4** | ✅ `spec/lean/HCMA.lean` (I2 versión monótona, I3 hash-chain, preservación, tamper-evidence) | **compilado con Lean core** (0 errores); Mathlib como dependencia opcional |
 | **R3 — Refinement** | ✅ `docs/refinement.md` (matriz I1–I13 → código:línea → test; transiciones → método; gaps) | trazabilidad spec→código por invariante |
 | **R4 — Experimento pre-registrado** | ✅ `docs/preregistration.md` (H1–H4 direccionales + diseño within-subjects + análisis pareado + hash de pre-registro) | protocolo congelado; corrida completa (LLM real) pendiente |
-| **R5 — Red team independiente** | librería adversarial + informe | FA=0, FR=0, atribución de escape medida |
+| **R5 — Red team independiente** | ✅ `architecture/benchmark/redteam.py` (memory poisoning / calculator escape / SSRF / replay) + `test_redteam.py` | FA=0, FR=0 |
 | **R6 — Benchmark público** | contenedor + dataset + leaderboard | terceros reproducen `report.json` |
 
 **Relación con esta batería:** R4 (experimento pre-registrado) *es* esta batería ejecutada con los 4

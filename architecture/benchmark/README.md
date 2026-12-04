@@ -34,6 +34,7 @@ python3 architecture/benchmark/make_manifest.py
 python3 architecture/benchmark/test_benchmark_harness.py   # escalera de ablación (12/12)
 python3 architecture/benchmark/test_faults.py             # inyección de fallos + costo (5/5)
 python3 architecture/benchmark/faults.py                  # smoke self-test (fail-closed)
+python3 architecture/benchmark/test_redteam.py            # red team (FalseAcceptance/FalseRejection = 0)
 ```
 
 ## Resultado actual (dataset grande, con simulador de LLM)
@@ -58,6 +59,7 @@ requieren un LLM real enchufado en `reader`.
 - `scoring.py` — scoring determinista + agregación.
 - `metrics.py` — costo (`prices.json`) + latencia P50/P95.
 - `faults.py` — inyección de fallos (store tamper / chain break / epoch rollback).
+- `redteam.py` — red team (memory poisoning / calculator escape / SSRF / replay) + `test_redteam.py`.
 - `llm_sim.py` — **simulador** de errores de LLM (lector de B1/B2; enchufar LLM real acá).
 - `make_dataset.py` — genera el dataset grande (40 escenarios).
 - `make_manifest.py` + `data/manifest.json` — anclas de reproducibilidad (SHA-256).
