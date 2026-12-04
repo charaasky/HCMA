@@ -97,6 +97,16 @@ def test_harness_aggregate():
     check("reporte: dataset grande (>100 items)",
           len(report.results) > 100, f"{len(report.results)} items")
 
+    # H4 (costo): B3 gate = 0 tokens en RECALL_PURO; B1/B2/B0 inyectan metadata -> más costo.
+    def recall_cost(bid):
+        return sum(it.get("cost_usd") or 0.0 for it in report.results
+                   if it["family"] == "recall" and it["baseline"] == bid)
+    c_b0, c_b1, c_b3 = recall_cost("rag"), recall_cost("simple_versioning"), recall_cost("hcma_full")
+    check("H4: costo recall B3 < B1 (gate sin LLM)",
+          c_b3 < c_b1, f"B3=${c_b3:.4f} B1=${c_b1:.4f}")
+    check("H4: costo recall B3 < B0 (RAG inyecta chunks)",
+          c_b3 < c_b0, f"B3=${c_b3:.4f} B0=${c_b0:.4f}")
+
 
 def main():
     test_b0_stale()

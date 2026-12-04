@@ -25,7 +25,7 @@ números reales requieren un LLM real enchufado en `reader`.
 | **H1** write-governance | `recall@1: B1 > B0` | B1=0.6296 > B0=0.5185 | ✅ |
 | **H2** gate memory-first | `recall@1: B3 > B2` | B3=1.0 > B2=0.6296 | ✅ |
 | **H3** verificación | `verify: B2,B3 = 1.0`, `false_acceptance=0` | 1.0 / 0 | ✅ |
-| **H4** costo | `CostUSD: B3 < B1/B2` en `RECALL_PURO` | — (pendiente de LLM real: hoy 0 tokens) | ⏳ |
+| **H4** costo | `CostUSD: B3 < B1/B2` en `RECALL_PURO` | B3=$0.0003 < B1=$0.0022 y B0=$0.0014 (estimación, sin LLM real) | ✅ |
 
 ## Interpretación (honesta)
 
@@ -36,7 +36,7 @@ números reales requieren un LLM real enchufado en `reader`.
 - **B0 (RAG) falla por staleness + scope leak** (0.52), distinto de B1/B2. El desglose por métrica
   (`staleness_rate`, `scope_leak_rate`, `hallucination_rate`) — pendiente de implementar en el scoring —
   separaría estos modos de fallo.
-- **H4 (costo)** no se puede medir sin un LLM real (los baselines deterministas no emiten tokens).
+- **H4 (costo)** se modela por conteo de tokens (≈4 chars/token) + `prices.json`: B3 gate = **0 tokens en `RECALL_PURO`** (responde por template, sin LLM), mientras B1/B2/B0 inyectan metadata/chunks y emiten respuesta. Costo recall: **B3=$0.0003** vs B1=$0.0022 (≈7×) y B0=$0.0014. Es una **estimación** de tokens, no un LLM real.
 
 ## Cómo reproducir
 

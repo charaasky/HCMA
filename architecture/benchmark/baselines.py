@@ -17,6 +17,7 @@ real es `naive_reader` (B1/B2) y `_verify_answer` (B2/B3).
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -110,6 +111,12 @@ def _cosine(a, b) -> float:
     return len(a & b) / ((len(a) ** 0.5) * (len(b) ** 0.5))
 
 
+def _est_tokens(text: str) -> int:
+    """Estimación de tokens (≈4 chars/token, mezcla ES/EN). Solo para H4 (costo)."""
+    t = str(text or "")
+    return max(1, len(t) // 4)
+
+
 def _verify_answer(scenario: dict) -> Answer:
     """Verificador determinista (compartido por B2 y B3): calculator.evaluate sobre setup.expression."""
     expr = (scenario.get("setup") or {}).get("expression")
@@ -119,7 +126,7 @@ def _verify_answer(scenario: dict) -> Answer:
         val = CALC.evaluate(expr)
     except CALC.CalcError as e:
         return Answer(answer=None, abstained=True, detail=f"CalcError: {e}")
-    return Answer(answer=val, detail="calculator (determinista)")
+    return Answer(answer=val, tokens={"prompt": 0, "completion": 0}, detail="calculator (determinista, 0 tokens)")
 
 
 def naive_reader(memory: HCMAMemorySQLite, prompt: str, owner: str | None) -> Answer:
@@ -168,6 +175,8 @@ class RagBaseline:
         if best is None or best_score <= 0.0:
             return Answer(answer=None, abstained=True, detail="rag: no chunk")
         return Answer(answer=best["value"], evidence=[{"chunk": best["text"]}],
+                      tokens={"prompt": _est_tokens(prompt + " " + best["text"]),
+                              "completion": _est_tokens(best["value"])},
                       detail=f"rag: cosine top-1 ({best_score:.3f})")
 
     def teardown(self) -> None:
@@ -272,11 +281,16 @@ class HcmaFullBaseline:
         if dec["tipo"] == "RECALL_PURO":
             fact = dec["hechos"][0]
             return Answer(answer=fact["value"], evidence=dec["hechos"],
-                          detail="RECALL_PURO (gate determinista)")
+                          tokens={"prompt": 0, "completion": 0},
+                          detail="RECALL_PURO (gate determinista, 0 tokens)")
         if dec["tipo"] in ("HIT_CLAIMED", "HIT_CONTEXTUAL"):
             fact = dec["hechos"][0]
+            # residuo no cubierto => el LLM responde (advisory): sí consume tokens
+            meta_txt = str(dec["hechos"])
             return Answer(answer=fact["value"], evidence=dec["hechos"],
-                          detail=f"{dec['tipo']} (tier={dec['tier']})")
+                          tokens={"prompt": _est_tokens(prompt + " " + meta_txt),
+                                  "completion": _est_tokens(fact["value"])},
+                          detail=f"{dec['tipo']} (tier={dec['tier']}, LLM advisory)")
         return Answer(answer=None, evidence=dec["hechos"], abstained=True,
                       detail=f"{dec['tipo']} (abstiene)")
 

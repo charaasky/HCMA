@@ -16,7 +16,7 @@ El reader REAL (cuando haya LLM) se enchufa en el mismo punto (`reader` de B1/B2
 """
 import random
 
-from baselines import Answer
+from baselines import Answer, _est_tokens
 
 
 def simulated_reader(memory, prompt, owner, seed=0):
@@ -25,10 +25,14 @@ def simulated_reader(memory, prompt, owner, seed=0):
     facts = memory.buscar(prompt, top_k=5, usuario=owner) or []
     if not facts:
         # hallucination: un LLM no abstiene, confabula
-        return Answer(answer="no estoy seguro, diría que '42'", abstained=False,
+        a = "no estoy seguro, diría que '42'"
+        return Answer(answer=a, abstained=False,
+                      tokens={"prompt": _est_tokens(prompt), "completion": _est_tokens(a)},
                       detail="llm-sim: hallucination (sin hit)")
     # naive: elige el primero; con varios candidatos, a veces el equivocado (entity confusion)
     idx = 0 if len(facts) == 1 or rng.random() >= 0.3 else rng.randrange(len(facts))
     f = facts[idx]
     return Answer(answer=f["value"], evidence=[f],
+                  tokens={"prompt": _est_tokens(prompt + " " + str([x["key"] for x in facts])),
+                          "completion": _est_tokens(f["value"])},
                   detail=f"llm-sim: naive read (fuente={f['fuente']}, {len(facts)} candidatos)")
