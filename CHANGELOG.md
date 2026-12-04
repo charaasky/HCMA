@@ -36,6 +36,22 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Seguridad: quórum en el monitor + honestidad del cap global — 2026-12-04
+
+- **Corrección (ALTA)** `monitor_facade.py` `_op_eliminar_hecho` — el borrado DIRECT de un hecho
+  (sin quórum) ahora se impone en el MONITOR, no solo en el dashboard. Rechaza `eliminar_hecho`
+  cuando hay `>= quorum` validadores registrados (`registered_public_keys()`), forzando el flujo
+  `proponer_revocacion_hecho → votar_revocacion_hecho`. Antes la condición `_n_users_active() <= 1`
+  vivía solo en `app.py`; un admin comprometido podía desactivar co-validadores en el dashboard y
+  borrar sin votos (el registro de validadores vive en el monitor, así que desactivar un usuario no
+  quita su pubkey). Verificado por ejecución (0 validadores → ok; 2 validadores → rechazado).
+- **Corrección (doc)** `app.py` — el cap global de login (`failed_count >= 15`) ahora se documenta
+  como SEÑAL, no defensa: solo cambia 401→429 y no frena a un atacante distribuido. Las defensas
+  reales son el backoff exponencial por IP, el hash PBKDF2 y el 2FA.
+
+---
+---
+
 ## Perf: lectura incremental de nonces + índice seq + caché de revocaciones — 2026-12-04
 
 - **Corrección (perf)** `nonces_monitor.py` — `consumir()` releía y re-parseaba TODO el log de

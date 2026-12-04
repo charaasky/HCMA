@@ -1664,10 +1664,11 @@ class Handler(BaseHTTPRequestHandler):
                                    "error": f"too many failed attempts; retry in {wait} s."})
         if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
-            # (H6) SOFT global cap — applied ONLY on the FAILED path. A correct password must
-            # never be blocked by a distributed brute-force against the same account: the pre-auth
-            # global gate re-introduced the account DoS removed in A3 (any IP could fill the 24h
-            # window and lock the real admin out with 429 until it expires).
+            # (H6) global cap — SIGNAL only, NOT a defense. Applied on the FAILED path so a
+            # correct password is never blocked (the pre-auth gate re-introduced an account DoS).
+            # It only changes 401→429 to signal a distributed brute-force; it does NOT throttle the
+            # attacker (same number of attempts). The real defenses are: per-IP exponential backoff
+            # (is_locked above), PBKDF2 password hash, and 2FA.
             if auth.failed_count(username) >= auth.MAX_LOGIN_ATTEMPTS * 3:
                 return self._send(429, {"ok": False, "rate_limited": True,
                                        "error": "too many global attempts; retry in a few minutes"})
