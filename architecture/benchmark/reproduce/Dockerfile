@@ -1,18 +1,18 @@
-# HCMA benchmark — imagen reproducible de la batería.
-# Pinear las versiones de dependencias antes de publicar el benchmark (R6).
+# HCMA benchmark — imagen reproducible de la batería (R6).
 FROM python:3.11-slim
 
 WORKDIR /benchmark
 
-# Copiar solo lo necesario (el repo completo provee architecture/scripts).
 COPY architecture/scripts /benchmark/architecture/scripts
 COPY architecture/benchmark /benchmark/architecture/benchmark
-COPY docs/benchmark_battery.md /benchmark/docs/benchmark_battery.md
+COPY docs /benchmark/docs
 
-# Dependencias runtime mínimas (stdlib para la primera pasada; ampliar con RAG/embeddings).
-# RUN pip install --no-cache-dir -r architecture/benchmark/reproduce/requirements.txt
+RUN pip install --no-cache-dir -r architecture/benchmark/reproduce/requirements.txt
 
 ENV PYTHONPATH=/benchmark/architecture/scripts:/benchmark/architecture/benchmark
 
+# Para el LLM real (B0/B1/B2): montar llm_config.json + ~/.keys/llm_config.key y setear
+# HCMA_BENCH_MODEL (default google/gemini-3.8-flash). Sin key, B0/B1/B2 caen al simulador.
+# B3 (gate) y verify son deterministas y NO requieren LLM.
 ENTRYPOINT ["python3", "architecture/benchmark/harness.py"]
 CMD ["--check-manifest"]

@@ -129,6 +129,19 @@ def _verify_answer(scenario: dict) -> Answer:
     return Answer(answer=val, tokens={"prompt": 0, "completion": 0}, detail="calculator (determinista, 0 tokens)")
 
 
+def _default_reader():
+    """Elige el lector: LLM real (si hay key de openrouter) o simulador (reproducible sin secretos)."""
+    try:
+        import llm_config as LC
+        if LC.api_key_for("openrouter"):
+            from llm_real import real_reader
+            return real_reader
+    except Exception:
+        pass
+    from llm_sim import simulated_reader
+    return simulated_reader
+
+
 def naive_reader(memory: HCMAMemorySQLite, prompt: str, owner: str | None) -> Answer:
     """Stand-in DETERMINISTA del "LLM que lee metadatos y decide" (B1/B2).
 
@@ -184,10 +197,7 @@ class SimpleVersioningBaseline:
     id = "simple_versioning"
 
     def __init__(self, reader=None):
-        if reader is None:
-            from llm_real import real_reader
-            reader = real_reader
-        self.reader = reader
+        self.reader = reader if reader is not None else _default_reader()
         self.memory: HCMAMemorySQLite | None = None
         self.owner: str | None = None
         self.scenario: dict = {}
@@ -218,10 +228,7 @@ class NoGatingBaseline:
     id = "no_gating"
 
     def __init__(self, reader=None):
-        if reader is None:
-            from llm_real import real_reader
-            reader = real_reader
-        self.reader = reader
+        self.reader = reader if reader is not None else _default_reader()
         self.memory: HCMAMemorySQLite | None = None
         self.owner: str | None = None
         self.scenario: dict = {}
