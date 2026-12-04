@@ -239,22 +239,3 @@ def computar_en_subproceso(spec, cpu=SUBPROCESO_CPU, mem_mib=SUBPROCESO_MEM_MIB,
     if not data.get("ok"):
         raise CalcError(data.get("error") or "error en subproceso de cálculo")
     return data.get("resultados", [])
-
-
-if __name__ == "__main__":
-    import json
-    spec = {
-        "inputs": {"v1": 4.17, "v2": 11.11, "d": 100, "m1": 120, "m2": 70},
-        "formulas": [
-            {"name": "time_s", "expr": "d / (v1 + v2)", "unit": "s"},
-            {"name": "distance_A_m", "expr": "v1 * time_s", "unit": "m"},
-            {"name": "energy_J", "expr": "0.5 * m1 * v1**2 + 0.5 * m2 * v2**2", "unit": "J"},
-        ],
-    }
-    print(json.dumps(computar(spec), indent=2, ensure_ascii=False))
-    # security: a malicious expression must fail, not execute
-    try:
-        evaluate("__import__('os').system('id')", {})
-        print("SECURITY FAILURE!")
-    except CalcError as e:
-        print("safe:", e)

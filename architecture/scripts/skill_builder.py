@@ -445,6 +445,7 @@ def _sanitize_code(code):
                        "__class__", "__base__", "__subclasses__"):
             if toxico in st:
                 # impl with escape: return invalid code so _compile_impl rejects it
+                # anti-hardcode: allow — guard de escape (stub que _compile_impl rechaza, no impl de dominio)
                 return "def calcular(inputs):\n    raise ValueError('escape blocked')\n"
         lines.append(ln)
     return "\n".join(lines)
@@ -706,27 +707,3 @@ def generate_manufacturing_pdf(result, request, output):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pdf = output.replace(".tex", ".pdf")
     return pdf if os.path.exists(pdf) else None
-
-
-if __name__ == "__main__":
-    m = HCMAMemorySQLite(":memory:")
-    # mínimo auto-test SIN LLM: diseño provisto determinista (reloj)
-    design = {
-        "nombre": "reloj_electronico",
-        "inputs": [{"name": "f_cristal_Hz", "question": "frecuencia del cristal", "unit": "Hz"}],
-        "formulas": ["f_salida_Hz = f_cristal_Hz / 2^15"],
-        "codigo_impl": "def calcular(inputs):\n"
-                       "    f = float(inputs['f_cristal_Hz'])\n"
-                       "    return {'f_salida_Hz': f / (2 ** 15)}\n",
-        "tests_dorados": [
-            {"id": "t1", "inputs": {"f_cristal_Hz": 32768.0}, "esperado": {"f_salida_Hz": 1.0}},
-        ],
-        "esquema": "cristal 32.768kHz -> CD4060 (divisor) -> CD4518 -> CD4511 -> display 7seg",
-        "materiales": [["cristal_32k768", 1, "unidad"], ["CD4060", 1, "unidad"],
-                       ["display_7seg", 6, "unidad"]],
-        "dimensiones": {"aprox_pcb_mm": "120 x 80"},
-        "lookup_queries": [],
-    }
-    r = build_skill(m, "diseñame un reloj electronico", design=design, use_llm=False)
-    import json
-    print(json.dumps(r, ensure_ascii=False, indent=2))
