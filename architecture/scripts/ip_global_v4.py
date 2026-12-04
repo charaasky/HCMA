@@ -73,5 +73,33 @@ def redes_permitidas_v4():
     return [str(n) for n in sorted(permitidas, key=lambda n: int(n.network_address))]
 
 
+def check_set(tokens):
+    """Validate a candidate egress set (space-separated IPv4 CIDRs).
+
+    Returns True only if the set is non-empty and every element is a valid IPv4 network that is
+    fully inside the permitted public-unicast space (no overlap with any denied/reserved range).
+    Used by the firewall scripts as a second line of defense against a mis-generated set.
+    """
+    if not tokens:
+        return False
+    for tok in tokens:
+        try:
+            net = ipaddress.ip_network(tok, strict=False)
+        except ValueError:
+            return False
+        if net.version != 4:
+            return False
+        if not ip_permitida(net.network_address):
+            return False
+        for denied in DENEGADAS_V4:
+            if net.overlaps(denied):
+                return False
+    return True
+
+
 if __name__ == "__main__":
+    import sys
+    args = sys.argv[1:]
+    if args and args[0] == "--check":
+        sys.exit(0 if check_set(args[1:]) else 1)
     print(" ".join(redes_permitidas_v4()))

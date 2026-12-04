@@ -201,6 +201,9 @@ systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service
 echo "  units enabled (monitor, proxy, dashboard)"
 
 paso "[5/6] Network egress (nftables default-deny ONLY for the proxy UID, resolved with id -u)"
+# Single root-owned generator + firewall script (fail-closed: no writable fallback path).
+install -m 0644 -o root -g root "${SCRIPTS}/ip_global_v4.py" /etc/hcma/ip_global_v4.py
+install -m 0755 -o root -g root "${SCRIPTS}/firewall_hcma_proxy.sh" /etc/hcma/firewall_hcma_proxy.sh
 sh "${SCRIPTS}/firewall_hcma_proxy.sh" apply
 
 paso "[6/6] Frozen manifest + verification"

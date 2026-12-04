@@ -63,9 +63,14 @@ def test_mode():
 
     (revisión de seguridad) criterio NEGATIVO por UID real: root (0) o un humano interactivo
     (UID >= 1000) puede operar en test/dev; los procesos de servicio (UID de sistema < 1000) NO.
-    Depende SOLO del UID real (os.getuid), sin leer LOGNAME/USER ni ningún archivo.
     HCMA_SIMULAR_AGENTE=1 sigue solo como señal de fuerza-False (simula correr como el agente),
     nunca True.
+
+    (A4, honestidad) "UID >= 1000" NO distingue un humano interactivo de un SERVICIO que corre
+    como el humano: hcma-dashboard corre con UID del operador (SUDO_USER). Esto NO es explotable
+    porque (1) el dashboard no importa ablation, y (2) `_STATE` es LOCAL AL PROCESO: aunque el
+    dashboard llamara `apagar()`, solo afectaría su propia copia, no la del monitor. El enforcement
+    real vive en el monitor/signer/proxy (UID < 1000), donde `test_mode()` siempre es False.
     """
     if os.environ.get("HCMA_SIMULAR_AGENTE") == "1":
         return False  # simulates running as the agent (cannot turn off)

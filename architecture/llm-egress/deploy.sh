@@ -49,6 +49,7 @@ echo "  copied firewall_llm_egress.sh"
 
 step "[3/7] Config en /etc/hcma"
 install -d -m 0755 /etc/hcma
+install -m 0644 -o root -g root "$SCRIPTS/ip_global_v4.py" /etc/hcma/ip_global_v4.py
 printf 'HCMA_LLM_CLIENT_UIDS=%s\nHCMA_LLM_KEYS_DIR=/etc/hcma/llm-keys\nHCMA_LLM_EGRESS_CONFIG=/etc/hcma/llm-egress.json\n' "$DASH_UID" > /etc/hcma/llm-egress.env
 chmod 0644 /etc/hcma/llm-egress.env
 echo "  ok: llm-egress.env (authorized client: uid $DASH_UID = $DASH_USER)"

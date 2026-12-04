@@ -50,6 +50,7 @@ echo "  copiado firewall_mcp_egress.sh"
 
 paso "[3/7] Config en /etc/hcma"
 install -d -m 0755 /etc/hcma
+install -m 0644 -o root -g root "$SCRIPTS/ip_global_v4.py" /etc/hcma/ip_global_v4.py
 printf 'HCMA_MCP_CLIENT_UIDS=%s\nHCMA_MCP_KEYS_DIR=/etc/hcma/mcp-keys\nHCMA_MCP_EGRESS_CONFIG=/etc/hcma/mcp.json\n' "$DASH_UID" > /etc/hcma/mcp-egress.env
 chmod 0644 /etc/hcma/mcp-egress.env
 echo "  ok: mcp-egress.env (cliente autorizado: uid $DASH_UID = $DASH_USER)"

@@ -71,12 +71,24 @@ def _master_key():
         f.write(k)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, KEY_PATH)
+    # Atomic FIRST-WINS creation: os.link fails with EEXIST if another thread/process already
+    # created the key. Never os.replace (overwrite): an overwrite between a concurrent _encrypt
+    # (which read keyA) and the config write could leave ciphertext encrypted with a key that no
+    # longer exists, losing the secret. First-wins guarantees a single canonical key.
+    try:
+        os.link(tmp, KEY_PATH)
+    except FileExistsError:
+        pass
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
     try:
         os.chmod(KEY_PATH, 0o600)
     except OSError:
         pass
-    # releer: la clave canónica es la que quedó en el archivo (gana el último replace).
+    # releer: la clave canónica es la que ganó la creación (o la que ya existía).
     with open(KEY_PATH, "rb") as f:
         return f.read()
 
@@ -98,9 +110,16 @@ def _read_raw():
         try:
             with open(CONFIG_PATH, encoding="utf-8") as f:
                 d = json.load(f)
-            return d if isinstance(d, dict) else {}
-        except Exception:
-            return {}
+        except Exception as e:
+            # Fail loud: a corrupt-but-existing config must NOT be silently treated as empty
+            # (the next save() would overwrite it and lose every encrypted key).
+            raise RuntimeError(
+                f"llm_config {CONFIG_PATH} existe pero no parsea (JSON inválido); "
+                f"se niega a continuar con config vacía: {e}") from e
+        if not isinstance(d, dict):
+            raise RuntimeError(
+                f"llm_config {CONFIG_PATH} no es un objeto JSON (dict); se niega a continuar")
+        return d
     return {}
 
 
@@ -208,9 +227,9 @@ def _store_secret(out, data, cur, raw, field, enc_field):
 
 
 def _atomic_write(out):
-    """Writes the config dict atomically (tmp + fsync + os.replace) and 0600."""
-    tmp = CONFIG_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    """Writes the config dict atomically (tmp único + fsync + os.replace) and 0600."""
+    tmp = f"{CONFIG_PATH}.tmp.{os.getpid()}.{secrets.token_hex(4)}"
+    with open(tmp, "x", encoding="utf-8") as f:
         json.dump(out, f, indent=2, ensure_ascii=False)
         f.flush()
         os.fsync(f.fileno())

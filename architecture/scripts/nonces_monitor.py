@@ -157,11 +157,26 @@ class NonceRegistry:
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a+", encoding="utf-8") as f:
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)  # exclusive lock: a single consumer
-            # re-read the tail under lock before deciding (another process may have consumed)
+            # re-read the tail under lock before deciding (another process may have consumed).
             f.seek(0)
             lines = [l for l in f.read().splitlines() if l.strip()]
-            if any(json.loads(l).get("nonce") == nonce for l in lines if l.startswith("{")):
-                return False
+            # Recompute the chain head (and sync the cache) from the re-read lines: another process
+            # may have appended since open_registry(), and chaining to a stale head would FORK the
+            # hash chain (breaking verify on the next open).
+            cabeza = ""
+            for l in lines:
+                if l.startswith("{"):
+                    try:
+                        rec = json.loads(l)
+                        n = rec.get("nonce")
+                        if n:
+                            self._consumidos.add(n)
+                        h = rec.get("hash", "")
+                        if h:
+                            cabeza = h
+                    except (ValueError, TypeError):
+                        pass
+            self._cabeza = cabeza
             if nonce in self._consumidos:
                 return False
             ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())

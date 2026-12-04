@@ -54,14 +54,13 @@ class GatewayError(Exception):
 
 
 def _conn():
-    c = llm_config.load()
-    lbase, lprov = llm_config.local_llm_endpoint()
-    if lbase:
-        return lbase, "", lprov
-    base = (c.get("base_url") or "https://openrouter.ai/api/v1").rstrip("/")
-    key = c.get("api_key") or ""
-    provider = c.get("provider") or "openrouter"
-    return base, key, provider
+    """Resolve the chat-path connection with the SAME anti-leak rule as conn_for.
+
+    (finding) the chat path used to take `api_key`/`base_url` directly from the config, so a
+    `base_url` changed to another host would send the saved key there. Now it delegates to conn_for:
+    the saved key only travels to its own origin.
+    """
+    return conn_for()
 
 
 def _is_anthropic(base, provider):
@@ -245,12 +244,15 @@ def _public_addrs(host, port):
     """Resuelve `host` y devuelve la lista de IPs (str) SOLO si TODAS son públicas; si alguna es
     privada/loopback/link-local/etc. devuelve [] (fail-closed). Si el DNS falla lanza _DnsFail."""
     try:
-        infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+        # B7: request AF_INET only. With AF_UNSPEC a dual-stack host (A + AAAA) returned an IPv6
+        # entry that _is_public_ip rejects (IPv4-only policy), making the whole host fail-closed
+        # even though it has a valid public IPv4. IPv4-only resolution keeps direct mode usable.
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
     except Exception as e:
         raise _DnsFail("DNS did not resolve %s: %s" % (host, e))
     out = []
     for fam, _, _, _, sockaddr in infos:
-        if fam not in (socket.AF_INET, socket.AF_INET6):
+        if fam != socket.AF_INET:
             return []
         try:
             ip = ipaddress.ip_address(sockaddr[0])
@@ -424,11 +426,17 @@ def conn_for(provider=None, base_url=None, api_key=None):
     cfg = llm_config.load()
     prov = provider or cfg.get("provider") or "openrouter"
 
+    explicit_base = bool((base_url or "").strip())
     candidate = (base_url or "").strip().rstrip("/")
     if not candidate:
-        candidate = (cfg.get("base_url") or "https://openrouter.ai/api/v1").rstrip("/")
-    if not _is_allowed_base_for_provider(prov, candidate):
         candidate = (cfg.get("base_url") or _PRESET_ORIGIN.get(prov) or "https://openrouter.ai/api/v1").rstrip("/")
+    if not _is_allowed_base_for_provider(prov, candidate):
+        if explicit_base:
+            # Fail loud: never silently substitute an operator-supplied host, nor send a key to it.
+            raise GatewayError("base_url no permitido para el proveedor '%s'" % prov, status=400)
+        # Chat path with a tampered/misconfigured saved base_url: fall back to the known-good preset
+        # (the saved key only travels to its own origin).
+        candidate = (_PRESET_ORIGIN.get(prov) or cfg.get("base_url") or "https://openrouter.ai/api/v1").rstrip("/")
     base = candidate
 
     key = (api_key or "").strip()

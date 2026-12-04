@@ -93,5 +93,24 @@ try:
 except NM.NonceLogError:
     check("5a. log truncado (cola borrada) => NonceLogError", True)
 
+print("\n[6] A1: consumo desde DOS registros sobre el MISMO log no bifurca la cadena")
+PATH3 = os.path.join(tmp, "nonces3.log")
+ra = NM.NonceRegistry(path=PATH3)
+ra.open_registry(fail_closed=False)
+ra.consumir("a", "openfoam", "h1")          # ra._cabeza = head(a)
+rb = NM.NonceRegistry(path=PATH3)
+rb.open_registry(fail_closed=True)
+rb.consumir("b", "openfoam", "h2")          # el archivo ahora tiene a,b; rb._cabeza = head(b)
+# ra sigue vivo con su cabeza vieja; al consumir 'c' debe refrescar la cabeza desde el archivo.
+check("6a. ra consumir c => True", ra.consumir("c", "openfoam", "h3") is True)
+rc = NM.NonceRegistry(path=PATH3)
+try:
+    rc.open_registry(fail_closed=True)
+    check("6b. cadena íntegra tras consumos intercalados", True)
+    check("6c. a,b,c todos consumidos",
+          rc.consumido("a") and rc.consumido("b") and rc.consumido("c"))
+except NM.NonceLogError as e:
+    check("6b. cadena íntegra tras consumos intercalados", False, str(e))
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)
