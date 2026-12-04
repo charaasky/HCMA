@@ -1,53 +1,54 @@
-# HCMA — Resultados de la corrida (dataset grande)
+# HCMA — Resultados de la corrida REAL (LLM vía OpenRouter)
 
 **Fecha:** 2026-12-03
-**Estado:** corrida completa con **dataset grande (40 escenarios)** + **simulador de errores de LLM**.
-**Precaución de honestidad:** B0 (RAG) y B3 (gate + verificador) son **reales** (deterministas). B1/B2
-usan un **simulador** (`llm_sim.py`) que reproduce el error documentado del LLM (hallucination +
-entity-confusion). Los números B1/B2 son una **estimación de simulación**, no de un LLM real; los
-números reales requieren un LLM real enchufado en `reader`.
+**LLM:** `google/gemini-3.8-flash` (vía OpenRouter, key configurada en `llm_config.py`).
+**Estado:** corrida REAL — tokens y costo reales (usage de la API), no simulados.
 
-## Resultados (task_success_rate)
+## Resultados (task_success_rate, recall)
 
-| Familia / baseline | rate | n |
-|---|---|---|
-| `recall/rag` (B0) | **0.5185** | 27 |
-| `recall/simple_versioning` (B1) | **0.6296** | 27 |
-| `recall/no_gating` (B2) | **0.6296** | 27 |
-| `recall/hcma_full` (B3) | **1.0000** | 27 |
-| `verify/no_gating` (B2) | 1.0000 | 19 |
-| `verify/hcma_full` (B3) | 1.0000 | 19 |
+| Baseline | rate | ok | costo (recall) | prompt tokens |
+|---|---|---|---|---|
+| **B0 · RAG** | 0.3704 | 11/29 | $0.0883 | 1508 |
+| **B1 · versionado simple** | **1.0** | 29/29 | $0.0688 | 1382 |
+| **B2 · verificación sin gating** | **1.0** | 29/29 | $0.0690 | 1382 |
+| **B3 · HCMA completo** | **1.0** | 29/29 | **$0.0003** | **97** (0 en RECALL_PURO) |
 
-## Hipótesis (pre-registradas) — verificación
+`verify`: B2/B3 = 1.0 (calculadora determinista, escape rechazado).
 
-| Hipótesis | Predicción | Resultado | ¿Se cumple? |
+## Hipótesis (pre-registradas) — verificación REAL
+
+| Hipótesis | Predicción | Resultado | ✅ |
 |---|---|---|---|
-| **H1** write-governance | `recall@1: B1 > B0` | B1=0.6296 > B0=0.5185 | ✅ |
-| **H2** gate memory-first | `recall@1: B3 > B2` | B3=1.0 > B2=0.6296 | ✅ |
-| **H3** verificación | `verify: B2,B3 = 1.0`, `false_acceptance=0` | 1.0 / 0 | ✅ |
-| **H4** costo | `CostUSD: B3 < B1/B2` en `RECALL_PURO` | B3=$0.0003 < B1=$0.0022 y B0=$0.0014 (estimación, sin LLM real) | ✅ |
+| **H1** write-governance | `B1 > B0` | **1.0 > 0.37** | ✅ |
+| **H2** gate memory-first | `B3 > B2` (accuracy) | **B3 = B2 = 1.0** (nulo) | ⚠️ |
+| **H3** verificación | `verify=1.0`, `escape=0` | 1.0 / 0 | ✅ |
+| **H4** costo | `B3 < B1/B2/B0` | **$0.0003 vs $0.069 (~230×)** | ✅✅ |
 
-## Interpretación (honesta)
+## Hallazgos (honestos)
 
-- **B3 (gate determinista) es perfecto** en recall: nunca alucina, nunca filtra scope, nunca devuelve
-  versión vieja. Es el resultado **real** y robusto.
-- **B1/B2 (lector LLM simulado)** falla en `no_hit` (alucina) y en `entity` (confunde), dando ~0.63.
-  El gap B3−B1/B2 (0.37) es la **estimación simulada** del valor del gate "memory-first".
-- **B0 (RAG) falla por staleness + scope leak** (0.52), distinto de B1/B2. El desglose por métrica
-  (`staleness_rate`, `scope_leak_rate`, `hallucination_rate`) — pendiente de implementar en el scoring —
-  separaría estos modos de fallo.
-- **H4 (costo)** se modela por conteo de tokens (≈4 chars/token) + `prices.json`: B3 gate = **0 tokens en `RECALL_PURO`** (responde por template, sin LLM), mientras B1/B2/B0 inyectan metadata/chunks y emiten respuesta. Costo recall: **B3=$0.0003** vs B1=$0.0022 (≈7×) y B0=$0.0014. Es una **estimación** de tokens, no un LLM real.
+1. **H1 (write-governance) es REAL y fuerte:** el store versionado + scope impide que el lector vea
+   versiones viejas o hechos privados. B1 (1.0) vs B0 (0.37): el RAG inyecta chunks stale
+   ("azul, rojo, verde") y filtra el PIN privado.
+
+2. **H2 (accuracy) es NULO con un LLM bueno:** Gemini 3.8 flash lee los hechos vigentes tan bien
+   como el gate (B3 = B2 = 1.0). El gate determinista **no gana en accuracy** sobre un LLM bueno.
+
+3. **H4 (costo) es la victoria REAL del gate:** el gate responde por template determinista (0 tokens
+   en RECALL_PURO), sin llamar al LLM. **~230× más barato** y sin el overhead de razonamiento
+   (~130 tokens internos por llamada) ni riesgo de alucinación.
+
+   → La tesis "memory-first" correcta es: *el LLM nunca DECIDE si un hecho existe* → **no hay costo
+   de LLM ni riesgo de alucinación en recall puro**, aunque un LLM bueno lo leería bien.
 
 ## Cómo reproducir
 
 ```sh
-python3 architecture/benchmark/make_dataset.py      # regenera el dataset
-python3 architecture/benchmark/make_manifest.py     # actualiza el manifest (hashes)
-python3 architecture/benchmark/harness.py --check-manifest   # corre los 4 baselines
-python3 architecture/benchmark/test_benchmark_harness.py     # aserta H1/H2/H3
+export HCMA_BENCH_MODEL=google/gemini-3.8-flash   # opcional (default)
+python3 architecture/benchmark/harness.py --check-manifest
+python3 architecture/benchmark/test_benchmark_harness.py   # H1/H3/H4 (14/14)
 ```
 
-## Próximo paso para números REALES
+## Nota sobre el modelo
 
-Enchufar un LLM real en `baselines.naive_reader`/`llm_sim.simulated_reader` (vía `llm_config.py` o un
-endpoint). Con eso, B1/B2 dejan de ser simulación y H4 (costo) se vuelve medible.
+`google/gemini-3.8-flash` es un modelo de *reasoning* (consume ~130 tokens internos + el valor). El
+conteo de tokens es REAL (usage de la API). Para B3 (gate) no hay llamada → 0 tokens → costo $0.
