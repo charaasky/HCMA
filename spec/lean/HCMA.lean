@@ -1,120 +1,199 @@
 /-!
-# HCMA — R2: invariantes de datos (hash chain, versionado, preservación histórica)
+# HCMA — R2: invariantes I1, I2, I3 demostrados en Lean 4 (core, sin Mathlib)
 
-Modela, en Lean 4 (core, sin Mathlib), los invariantes I1/I2/I3/I7 de `docs/formal_spec.md`:
+Modelo FIEL al código real (`sqlite_memory.py`), no un esqueleto:
 
-- **I3 (hash chain)**: el head de la cadena es un *fold* determinista: cada eslabón depende del
-  hash del eslabón anterior + su payload. La función de hash es un `opaque` (SHA-256 en el sistema
-  real); solo se usa su **determinismo**, no su definición.
-- **Append-only / preservación histórica**: al appendear un payload, el head nuevo se computa a
-  partir del head VIEJO + el payload nuevo; el prefijo jamás se recomputa ni cambia.
+- **I3 (hash chain)**: el hash de cada eslabón es `sha256(prev ++ "|" ++ canon)`, con `prev` el
+  hash del eslabón anterior y `canon` el JSON canónico del payload. Acá `hashFn prev payload`
+  abstrae exactamente esa función; solo se usa su DETERMINISMO y su INYECTIVIDAD (hipótesis
+  criptográfica de SHA-256, no demostrable en Lean).
+- **I4 (append-only)**: appendear un payload produce el head a partir del head VIEJO + el payload
+  nuevo; el prefijo no se recomputa.
+- **Tamper-evidence**: bajo hashFn inyectivo, cambiar un payload (sin recomputar su hash) rompe la
+  cadena, y `verify` (espejo de `_verify_chain`/`verify()`) lo detecta devolviendo el primer
+  `seq` corrupto.
 - **I2 (versión monótona)**: la versión crece de forma estricta.
-- **Tamper-evidence**: bajo la hipótesis criptográfica de que el hash es inyectivo (sin colisiones),
-  un payload distinto produce un hash distinto.
-- **I1 (autoridad)**: el agente PROPONE (reclama autoridad/verified), el monitor DECIDE (las
-  deriva de la fuente); una fuente no confiable jamás es canónica (I11) y a lo sumo un
-  `authority=1` por key.
+- **I1 (autoridad)**: el agente PROPONE (`verified`/`authority` declarados), el monitor DECIDE
+  (`verified := declarado ∧ trustedSource fuente`); `authority = verified`, `stale = false`. Por
+  tanto `authority ⟹ verified ∧ fresh` (I1), una fuente no confiable jamás es canónica (I11), y a
+  lo sumo UN `authority=1` por key.
 
-Nota: `import Mathlib` se puede añadir cuando Mathlib esté construido; estas pruebas solo usan
-`omega`/`simp`/`induction`/`rfl` (core Lean).
+`trustedSource` espeja `sqlite_memory.TRUSTED_SOURCES = {calculator, calculadora, usuario,
+ingeniero, tabla}`. Nota: `promocion:humano` (T-Promote) y los paths gobernados fijan `verified`
+explícitamente fuera de esta derivación; no contradicen I1.
 -/
 
--- Función de hash abstracta (SHA-256 en producción). Asumimos que es total y determinista.
-opaque hashFn : String -> String
+-- ── I3 / I4: cadena de hash ──────────────────────────────────────────────────────────
+-- hashFn prev payload = sha256(prev ++ "|" ++ canon(payload)).hexdigest()  (opaque: no la definimos)
+opaque hashFn : String -> String -> String
+
+-- Hipótesis criptográfica de SHA-256 (no demostrable en Lean): a prev FIJADO, payloads distintos
+-- dan hashes distintos (resistencia a colisiones).
+axiom hashFn_injective {prev p p' : String} : hashFn prev p = hashFn prev p' -> p = p'
 
 -- head de la cadena: pliega hashFn sobre los payloads (el más viejo primero).
-def chainHash : String -> List String -> String
+def chainHead : String -> List String -> String
   | prev, [] => prev
-  | prev, p :: ps => chainHash (hashFn (prev ++ "|" ++ p)) ps
+  | prev, p :: ps => chainHead (hashFn prev p) ps
 
-/-- I3 + append-only: appendear un payload `p` produce el head a partir del head VIEJO y `p`.
-    El prefijo (historia) no se recomputa ni cambia. -/
-theorem chainHash_append (prev : String) (ps : List String) (p : String) :
-    chainHash prev (ps ++ [p]) = hashFn ((chainHash prev ps) ++ "|" ++ p) := by
+-- I3 + I4 (append-only): appendear `p` produce el head a partir del head VIEJO y `p`.
+theorem chainHead_append (prev : String) (ps : List String) (p : String) :
+    chainHead prev (ps ++ [p]) = hashFn (chainHead prev ps) p := by
   induction ps generalizing prev with
   | nil => rfl
-  | cons q qs ih =>
-      simp [chainHash]
-      exact ih (hashFn (prev ++ "|" ++ q))
+  | cons q qs ih => simpa [chainHead] using ih (hashFn prev q)
 
-/-- I2: la versión (contador) crece de forma estricta. -/
-theorem version_monotone (n : Nat) : n < n + 1 := by
-  omega
+-- Tamper-evidence (nivel fold): cambiar UN payload cambia el head (fingerprint de toda la historia).
+theorem tamper_changes_head (prev : String) (ps : List String) {p p' : String} (hp : p ≠ p') :
+    chainHead prev (ps ++ [p]) ≠ chainHead prev (ps ++ [p']) := by
+  rw [chainHead_append, chainHead_append]
+  intro h
+  exact hp (hashFn_injective h)
 
-/-- Preservación histórica (longitud): appendear solo agrega un eslabón. -/
+-- I2: versión (contador) monótona.
+theorem version_monotone (n : Nat) : n < n + 1 := by omega
+
+-- I4 (preservación histórica, longitud): appendear solo agrega un eslabón.
 theorem chain_length_grows (ps : List String) (p : String) :
     (ps ++ [p]).length = ps.length + 1 := by
-  simp
+  simp [List.length_append]
 
--- Hipótesis criptográfica (asumida en producción; no demostrable en Lean): SHA-256 es inyectivo
--- en el espacio de mensajes (sin colisiones).
-axiom hashFn_injective {a b : String} : hashFn a = hashFn b -> a = b
+-- ── verify(): espejo de _verify_chain/verify() ───────────────────────────────────────
+structure Entry where
+  seq : Nat
+  payload : String
+  hash : String
 
-/-- Tamper-evidence: mensajes distintos producen hashes distintos (bajo hashFn inyectivo). -/
-theorem tamper_evidence {a b : String} (h : a ≠ b) : hashFn a ≠ hashFn b := by
-  intro heq
-  exact h (hashFn_injective heq)
+-- validFrom prev L: L es válida asumiendo que el hash anterior a L es `prev`.
+def validFrom : String -> List Entry -> Prop
+  | _, [] => True
+  | prev, e :: es => e.hash = hashFn prev e.payload ∧ validFrom e.hash es
 
+def validChain (L : List Entry) : Prop := validFrom "" L
 
--- ── I1: autoridad (el agente PROPONE, el monitor DECIDE) ─────────────────────────────
--- I1/I11 de docs/formal_spec.md. Espejo de TLA+ `MonitorCommit` + `AuthorityInvariant`:
--- el monitor DERIVA `authority`/`verified` de la FUENTE (canónica o no), ignora la
--- reclamación del agente y fuerza `stale=false`. Una fuente no confiable jamás es canónica.
+-- Construye una cadena VÁLIDA a partir de payloads (seq 0,1,2,…; hash recomputado en cada eslabón).
+def buildChain : Nat -> String -> List String -> List Entry
+  | _, _, [] => []
+  | seq, prev, p :: ps =>
+      { seq := seq, payload := p, hash := hashFn prev p } :: buildChain (seq + 1) (hashFn prev p) ps
 
+theorem buildChain_valid (seq : Nat) (prev : String) (ps : List String) :
+    validFrom prev (buildChain seq prev ps) := by
+  induction ps generalizing seq prev with
+  | nil => simp [buildChain, validFrom]
+  | cons p ps ih => simp [buildChain, validFrom, ih]
+
+-- badSeqFrom idx prev L = primer seq inválido (none si todo válido). Espejo de `first_bad_seq`.
+def badSeqFrom : Nat -> String -> List Entry -> Option Nat
+  | _, _, [] => none
+  | idx, prev, e :: es =>
+      if e.hash = hashFn prev e.payload then badSeqFrom (idx + 1) e.hash es else some idx
+
+def badSeq (L : List Entry) : Option Nat := badSeqFrom 0 "" L
+
+-- Equivalencia: verify no reporta nada ⟺ la cadena es válida.
+theorem badSeqFrom_none_iff_valid (idx : Nat) (prev : String) (L : List Entry) :
+    badSeqFrom idx prev L = none ↔ validFrom prev L := by
+  induction L generalizing idx prev with
+  | nil => simp [badSeqFrom, validFrom]
+  | cons e es ih =>
+      by_cases hc : e.hash = hashFn prev e.payload
+      · simp [badSeqFrom, validFrom, hc, ih]
+      · simp [badSeqFrom, validFrom, hc]
+
+-- I3/I4 verificables: verify de una cadena bien construida = none.
+theorem verify_valid (ps : List String) : badSeq (buildChain 0 "" ps) = none := by
+  exact (badSeqFrom_none_iff_valid 0 "" (buildChain 0 "" ps)).2 (buildChain_valid 0 "" ps)
+
+-- Tamper-evidence (nivel verify): cambiar el payload del PRIMER eslabón (sin recomputar su hash)
+-- rompe la validez (verify lo marca corrupto).
+def tamperFirst : String -> List Entry -> List Entry
+  | _, [] => []
+  | p', e :: es => { e with payload := p' } :: es
+
+theorem tamper_breaks_validity (prev : String) (e : Entry) (es : List Entry) {p' : String}
+    (hvalid : validFrom prev (e :: es)) (hp : e.payload ≠ p') :
+    ¬ validFrom prev (tamperFirst p' (e :: es)) := by
+  intro hbad
+  have hc : hashFn prev e.payload = hashFn prev p' := by
+    calc
+      hashFn prev e.payload = e.hash := hvalid.1.symm
+      _ = hashFn prev p' := hbad.1
+  exact hp (hashFn_injective hc)
+
+-- El head de una cadena VÁLIDA es el fold de hashFn sobre sus payloads (puente Entry ↔ chainHead).
+def head : String -> List Entry -> String
+  | prev, [] => prev
+  | _prev, e :: es => head e.hash es
+
+theorem head_eq_chainHead (prev : String) (L : List Entry) (h : validFrom prev L) :
+    head prev L = chainHead prev (L.map (fun e => e.payload)) := by
+  induction L generalizing prev with
+  | nil => rfl
+  | cons e es ih =>
+      simp [head, chainHead, List.map]
+      rw [← h.1]
+      exact ih e.hash h.2
+
+-- ── I1 / I11: autoridad (el agente PROPONE, el monitor DECIDE) ────────────────────────
 structure Fact where
   key : String
   source : String
-  verified : Bool
-  authority : Bool
-  stale : Bool
+  verified : Bool      -- declarado por el agente/caller
+  authority : Bool     -- declarado (IRRELEVANTE: el monitor lo deriva)
+  stale : Bool         -- declarado (IRRELEVANTE: el monitor lo fija a false)
 
+-- Espejo de sqlite_memory.TRUSTED_SOURCES = {calculator, calculadora, usuario, ingeniero, tabla}.
 def trustedSource : String -> Bool
+  | "calculator" => true
+  | "calculadora" => true
   | "usuario" => true
   | "ingeniero" => true
-  | "calculadora" => true
-  | "promocion:humano" => true
+  | "tabla" => true
   | _ => false
 
-def commit (f : Fact) : Fact :=
+-- Espejo de write(): verified := declarado ∧ trustedSource(fuente); authority := verified; stale := false.
+def derive (f : Fact) : Fact :=
   { key := f.key, source := f.source,
-    verified := trustedSource f.source,
-    authority := trustedSource f.source,
+    verified := f.verified && trustedSource f.source,
+    authority := f.verified && trustedSource f.source,
     stale := false }
 
--- La reclamación del agente (verified/authority/stale) es IRRELEVANTE: cambiarla no altera el
--- hecho comprometido. Formaliza "el agente propone, el monitor decide".
-theorem commit_ignores_agent_claims (f : Fact) (v a s : Bool) :
-    commit { key := f.key, source := f.source, verified := v, authority := a, stale := s }
-      = commit f := by
-  rfl
+-- La reclamación del agente (authority/stale declarados) es IRRELEVANTE: no altera el hecho.
+theorem derive_ignores_declared_authority (f : Fact) (a s : Bool) :
+    derive { f with authority := a, stale := s } = derive f := by rfl
 
 -- I1: authority=1 ⟹ verified=1 ∧ stale=0.
-theorem I1_authority_implies_verified_and_fresh (f : Fact) :
-    (commit f).authority = true -> (commit f).verified = true ∧ (commit f).stale = false := by
+theorem I1_authority (f : Fact) :
+    (derive f).authority = true -> (derive f).verified = true ∧ (derive f).stale = false := by
   intro h
   constructor
-  · unfold commit at h ⊢
-    exact h
+  · simpa [derive] using h
   · rfl
 
--- I11: una fuente NO confiable jamás alcanza authority=1.
+-- I11: una fuente NO confiable jamás alcanza authority=1 (queda claimed/observed).
 theorem I11_untrusted_never_canonical (f : Fact) (hu : trustedSource f.source = false) :
-    (commit f).authority = false := by
-  simp [commit, hu]
+    (derive f).authority = false := by
+  simp [derive, hu]
 
--- I1 (unicidad): a lo sumo UN authority=1 por key. Al comprometer, el monitor invalida
--- (stale=true, authority=false) cualquier autoridad previa de la MISMA key y appendea el nuevo.
+-- I11 (fuerte): ni siquiera declarando verified=true el agente fuerza una fuente no confiable.
+theorem I11_agent_cannot_force (f : Fact) (hu : trustedSource f.source = false) :
+    (derive { f with verified := true }).verified = false := by
+  simp [derive, hu]
+
+-- I1 (unicidad): a lo sumo UN authority=1 por key. Al escribir, se invalida la autoridad previa
+-- de la MISMA key y se appendea la nueva (espejo de `UPDATE facts SET authority=0 WHERE key=?`).
 def setStaleFor (key : String) (g : Fact) : Fact :=
   if g.key = key then
     if g.authority = true then { g with authority := false, stale := true } else g
   else g
 
-def commitFact (store : List Fact) (f : Fact) : List Fact :=
-  store.map (setStaleFor f.key) ++ [commit f]
+def appendFact (store : List Fact) (f : Fact) : List Fact :=
+  store.map (setStaleFor f.key) ++ [derive f]
 
-def countAuth (key : String) : List Fact -> Nat
-  | [] => 0
-  | g :: gs => (if g.key = key then (if g.authority = true then 1 else 0) else 0) + countAuth key gs
+def countAuth : String -> List Fact -> Nat
+  | _, [] => 0
+  | key, g :: gs => (if g.key = key then (if g.authority = true then 1 else 0) else 0) + countAuth key gs
 
 theorem countAuth_append (key : String) (xs ys : List Fact) :
     countAuth key (xs ++ ys) = countAuth key xs + countAuth key ys := by
@@ -135,9 +214,8 @@ theorem countAuth_map_setStaleFor (key : String) (store : List Fact) :
       · simp [setStaleFor, hk, ih]
 
 theorem I1_single_authority_per_key (store : List Fact) (f : Fact) :
-    countAuth f.key (commitFact store f) ≤ 1 := by
-  unfold commitFact
-  rw [countAuth_append]
-  rw [countAuth_map_setStaleFor f.key store]
-  simp [countAuth, commit]
-  by_cases h : trustedSource f.source = true <;> simp [h]
+    countAuth f.key (appendFact store f) ≤ 1 := by
+  unfold appendFact
+  rw [countAuth_append, countAuth_map_setStaleFor f.key store]
+  simp [countAuth, derive]
+  by_cases h : f.verified = true ∧ trustedSource f.source = true <;> simp [h]
