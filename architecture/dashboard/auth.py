@@ -9,7 +9,7 @@ Roles:
   - `viewer`  : read-only. Audits; does NOT run actions (unlock/authorization/manifesto).
 
 Security:
-  - Passwords with PBKDF2-HMAC-SHA256 (200k iterations) + per-user salt.
+  - Passwords with PBKDF2-HMAC-SHA256 (600k iterations) + per-user salt.
   - 2FA TOTP (RFC 6238, HMAC-SHA1, base32), forced on first login.
   - In-memory sessions (random HttpOnly token) with expiration.
   - Per-user IP allowlist (specific machines, with CIDR support).
