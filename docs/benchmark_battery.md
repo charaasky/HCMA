@@ -238,7 +238,7 @@ Orden sugerido, cada fase con entregable y criterio de salida.
 | **R0 — Threat model + spec formal** | ✅ `docs/threat_model.md` + `docs/formal_spec.md` (I1–I13 + transiciones T-Write/Consume/Promote/Retract/Epoch) | invariantes enumerados y mapeados a módulo/trigger/test |
 | **R1 — TLA+** | ✅ `spec/tla/HCMA.tla` + `HCMA.cfg` (I1/I11, I5, I8, quorum) | **verificado por TLC** (829k estados, 0 errores) |
 | **R2 — Lean 4** | ✅ `spec/lean/HCMA.lean` (I2 versión monótona, I3 hash-chain, preservación, tamper-evidence) | **compilado con Lean core** (0 errores); Mathlib como dependencia opcional |
-| **R3 — Refinement** | mapeo spec↔implementación (¿la implementación refina la spec?) | trazabilidad spec→código por invariante |
+| **R3 — Refinement** | ✅ `docs/refinement.md` (matriz I1–I13 → código:línea → test; transiciones → método; gaps) | trazabilidad spec→código por invariante |
 | **R4 — Experimento pre-registrado** | protocolo + ablations + baselines **pre-registrado** (OSF) | corrida reproducible con `report.json` |
 | **R5 — Red team independiente** | librería adversarial + informe | FA=0, FR=0, atribución de escape medida |
 | **R6 — Benchmark público** | contenedor + dataset + leaderboard | terceros reproducen `report.json` |
