@@ -129,6 +129,17 @@ def _verify_password(password, salt, stored_hash):
     return hmac.compare_digest(h, stored_hash)
 
 
+# Salt fijo para el hash dummy del camino de usuario inexistente (anti-enumeración por timing).
+_DUMMY_SALT = "00000000000000000000000000000000"  # 16 bytes en hex
+
+
+def _dummy_verify_password(password):
+    """Quema el MISMO PBKDF2 (600k) que una verificación real para un usuario INEXISTENTE, de modo
+    que el tiempo de login no delate si el usuario existe (anti-enumeración por timing)."""
+    _verify_password(password or "", _DUMMY_SALT, "0" * 64)
+    return False
+
+
 # ── TOTP (RFC 6238) ───────────────────────────────────────────────────────────
 # Margen de pasos para tolerar deriva de reloj del AUTENTICADOR (el server está con NTP).
 # 1 = ±30 s (RFC 6238 §5.2). No subir de más: cada paso extra multiplica los códigos válidos

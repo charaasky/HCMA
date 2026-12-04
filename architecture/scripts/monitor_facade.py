@@ -49,6 +49,10 @@ RESERVADOS_AGENTE = (
     # forecast:drift:* (el trigger impide promover, pero no ensuciar la señal).
     "chunk:", "forecast:", "skill:", "test:", "skill_test:", "skill_uso:",
     "doc:", "cota:", "fuente:",
+    # (fidelidad, denylist incompleta por la migración ES→EN) namespaces de infraestructura/
+    # gobernanza que el agente tampoco debe escribir: tool (inglés de "herramienta"),
+    # entregable, verificacion, manifiesto y chat.
+    "tool:", "entregable:", "verificacion:", "manifiesto:", "chat:",
 )
 
 

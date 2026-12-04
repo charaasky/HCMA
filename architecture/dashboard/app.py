@@ -1649,19 +1649,18 @@ class Handler(BaseHTTPRequestHandler):
         password = body.get("password") or ""
         code = (body.get("code") or "").strip()
         ip = self.client_address[0]
-        # (finding 18) allowlist BEFORE the password: an unauthorized IP does not confirm the
-        # password (before, 'IP not authorized' was only answered after a correct password).
-        u = auth.user(username)
-        if u is None or not u["enabled"]:
-            return self._send(401, {"ok": False, "error": "Invalid credentials"})
-        if not auth.check_ip(u, ip):
-            return self._send(403, {"ok": False, "error": "IP address not authorized"})
-        # anti-brute-force: exponential backoff per (username, IP), not per global username
-        # (the global one was an account DoS: any IP could lock the admin out).
+        # anti-brute-force: exponential backoff per (username, IP), checked BEFORE the user
+        # lookup so it is symmetric (does not reveal whether the username exists).
         if auth.is_locked(username, ip):
             wait = int(round(auth.backoff_remaining(username, ip)))
             return self._send(423, {"ok": False, "locked": True, "backoff_seconds": wait,
                                    "error": f"too many failed attempts; retry in {wait} s."})
+        u = auth.user(username)
+        if u is None or not u["enabled"]:
+            # (anti-enumeración) un usuario inexistente quema el MISMO PBKDF2 (timing) y devuelve
+            # la MISMA respuesta (401) que un usuario válido con contraseña incorrecta.
+            auth._dummy_verify_password(password)
+            return self._send(401, {"ok": False, "error": "Invalid credentials"})
         if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
             # (H6) global cap — SIGNAL only, NOT a defense. Applied on the FAILED path so a
@@ -1673,6 +1672,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(429, {"ok": False, "rate_limited": True,
                                        "error": "too many global attempts; retry in a few minutes"})
             return self._send(401, {"ok": False, "error": "Invalid credentials"})
+        # contraseña correcta: recién acá se evalúa el IP. Solo delata la allowlist a quien ya
+        # conoce la contraseña (no hay enumeración por status ni por timing).
+        if not auth.check_ip(u, ip):
+            return self._send(403, {"ok": False, "error": "IP address not authorized"})
         if u.get("totp_enabled"):
             # loginStep() (frontend) sends ONLY username+password to ask whether 2FA is missing:
             # an empty `code` is NOT a TOTP failure, it is the code request. It is not counted as a
