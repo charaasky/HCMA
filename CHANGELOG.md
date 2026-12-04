@@ -19,8 +19,16 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 - **Sin `sorry`/`admit`.** Único `axiom`: `hashFn_injective` (resistencia a colisiones de SHA-256);
   único `opaque`: `hashFn`. Verificado por ejecución: `lean HCMA.lean` (v4.36.0, core, sin Mathlib)
   → 0 errores, 0 warnings. `spec/lean/README.md` actualizado con la tabla de teoremas.
-- **Límite honesto**: R3 (refinement Python→Lean) sigue pendiente; esto demuestra los invariantes
-  sobre el modelo fiel, no que la implementación los refine.
+- **Auditoría de axiomas (`#print axioms`)**: `chainHead_append` y `head_eq_chainHead` no dependen
+  de NINGÚN axioma; I1/I11 y la corrección de `verify` solo de `propext`/`Quot.sound` (axiomas
+  estándar del kernel de Lean). Únicamente el tamper-evidence (`tamper_changes_head`,
+  `tamper_breaks_validity`) usa `hashFn_injective`. Es decir: **I1 y `verify` están confirmados sin
+  asunciones criptográficas**.
+- **R3 por conformance (ejecución)**: nuevo `architecture/scripts/test_refinement_lean.py` ejecuta
+  el código REAL (`sqlite_memory.py`) y aserita, teorema por teorema, la misma propiedad que
+  demuestra Lean (6/6 PASS). La prueba formal de que Python refina la spec (hashlib/json/SQLite)
+  sigue fuera de alcance; el puente honesto es conformancia + trazabilidad (documentado en
+  `spec/lean/README.md`).
 
 ---
 
