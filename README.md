@@ -360,6 +360,15 @@ The installer is **idempotent** and leaves everything running. At the end it pri
 - Initial admin credentials (force-changed on first login).
 - OpenAI-compatible LLM gateway: `https://localhost:8787/v1` (gateway key is copyable from the dashboard → LLM tab).
 
+The installer is **fail-closed**: if the hardware boundary (Firecracker), the eBPF detector
+(`px-motor`), or any `hcma-*` service fails to start, the installer exits non-zero instead of
+reporting a half-installed system as healthy. On a host without KVM you can opt out of the
+microVM **for development only**:
+
+```bash
+sudo HCMA_SKIP_FIRECRACKER=1 sh architecture/hcma-install.sh   # dev only — no microVM
+```
+
 Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
 
 Uninstall: `sudo sh architecture/hcma-uninstall.sh`.

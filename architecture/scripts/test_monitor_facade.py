@@ -76,21 +76,40 @@ r = f.request({"tipo": "pedir_autorizacion", "tool_id": "openfoam", "artifacto":
              "riesgo_declarado": 0})
 check("5c. openfoam riesgo no baja a 0 (modelo no puede bajar)", r.get("riesgo") != 0)
 
-print("=== [6] consumir_autorizacion replay denegado ===")
-from nonces_monitor import NonceRegistry  # noqa: E402
-import tempfile
-tmp = tempfile.mkdtemp(prefix="nonces_fachada_")
-p = os.path.join(tmp, "n.log")
-reg = NonceRegistry(path=p)
-# arranque fail-closed=False solo para test (log vacío explícito)
-reg._open = True  # forzar abierto (test)
-reg._cabeza = ""
+print("=== [6] consumir_autorizacion: el nonce debe estar ligado a una autorización firmada ===")
+import action_governance as GA  # noqa: E402
+import asymmetric_signature as FA  # noqa: E402
+from cryptography.hazmat.primitives import serialization as _ser  # noqa: E402
+
+# Clave efímera de test (el humano firma con la privada; el runtime solo ve la pública).
+PRIV_PEM, PUB_HEX = FA.generate_key_pair()
+os.environ["HCMA_HUMANO_ED25519_PUB"] = PUB_HEX
+import hashlib as _hl
+os.environ["HCMA_PUBLICA_PIN"] = _hl.sha256(bytes.fromhex(PUB_HEX)).hexdigest()
+import tempfile as _tmp2
+os.environ["HCMA_EPOCA_FILE"] = os.path.join(_tmp2.mkdtemp(prefix="hcma_fachada_epoch_"), "epoch")
+
 m = HCMAMemorySQLite(":memory:")
-f = MF.MonitorFacade(m, registration_nonces=reg)
-r1 = f.request({"tipo": "consumir_autorizacion", "nonce": "N1", "tool_id": "t", "hash_accion": "h"})
-r2 = f.request({"tipo": "consumir_autorizacion", "nonce": "N1", "tool_id": "t", "hash_accion": "h"})
-check("6a. primer consumo True", r1.get("ok") is True)
-check("6b. replay False", r2.get("ok") is False)
+f = MF.MonitorFacade(m)
+
+# (6a) nonce NO ligado a ninguna autorización firmada => rechazado SIN consumir.
+r0 = f.request({"tipo": "consumir_autorizacion", "nonce": "N1"})
+check("6a. nonce no ligado a autorización => denegado", r0.get("ok") is False, str(r0))
+
+# (6b/6c) emitir una autorización firmada real y consumirla una sola vez vía el dispatcher.
+import time as _t
+import uuid as _uuid
+need_key, _ = GA.declare_need(m, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
+nonce = _uuid.uuid4().hex
+exp = int(_t.time()) + 3600
+payload = GA._action_payload(need_key, "openfoam", {}, exp, nonce)
+priv = _ser.load_pem_private_key(PRIV_PEM, password=None)
+signature = priv.sign(FA.action_message("autorizacion", payload)).hex()
+GA.autorizar(m, need_key, "openfoam", {}, signature, nonce=nonce, exp_absoluta=exp)
+r1 = f.request({"tipo": "consumir_autorizacion", "nonce": nonce})
+check("6b. primer consumo True", r1.get("ok") is True, str(r1))
+r2 = f.request({"tipo": "consumir_autorizacion", "nonce": nonce})
+check("6c. replay False", r2.get("ok") is False, str(r2))
 
 print("=== [7] procesar_log_audit enruta a audit_observer (señal fuera de banda) ===")
 f = new_facade()
@@ -119,6 +138,13 @@ check("8c. write aceptado (fuente se ignora)", r.get("ok") is True, str(r))
 raw = dict(f.memory.current_raw("k") or {})
 check("8d. la fuente declarada por el agente fue ignorada (source=base)",
       raw.get("fuente") == "base", str(raw.get("fuente")))
+# (H1 re-verificado) namespaces derivados también reservados
+r = f.request({"tipo": "propuesta_write", "key": "chunk:abc123", "value": "codigo"})
+check("8e. namespace reservado (chunk:) denegado", r.get("ok") is False, str(r))
+r = f.request({"tipo": "propuesta_write", "key": "forecast:drift:x", "value": "señal"})
+check("8f. namespace reservado (forecast:) denegado", r.get("ok") is False, str(r))
+r = f.request({"tipo": "propuesta_write", "key": "skill:demo:spec", "value": {"x": 1}})
+check("8g. namespace reservado (skill:) denegado", r.get("ok") is False, str(r))
 
 print("\nRESULT:", len(FAIL), "FAIL de", "—")
 sys.exit(1 if FAIL else 0)

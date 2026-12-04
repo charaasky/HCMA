@@ -63,7 +63,7 @@ class MonitorDispatchTests(unittest.TestCase):
             memory.close()
 
     def test_existing_fallback_operations_keep_handlers(self):
-        for operation in ('promover_claim', 'retirar', 'bloquear_incidente',
+        for operation in ('promote_claim', 'retirar', 'bloquear_incidente',
                           'revisar_incidente', 'parchear_incidente',
                           'rehabilitar_incidente', 'cuarentenar_incidente',
                           'restaurar_hecho', 'incidentes_activos',

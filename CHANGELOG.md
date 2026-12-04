@@ -5,6 +5,37 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Endurecimiento del monitor (4 hallazgos re-verificados) + instalación fail-closed — 2026-12-04
+
+- **Corrección (ALTA)** `monitor_facade.py` — `RESERVADOS_AGENTE` suma los namespaces derivados y de
+  gobernanza `chunk:`, `forecast:`, `skill:`, `test:`, `skill_test:`, `skill_uso:`, `doc:`,
+  `cota:`, `fuente:`. Antes el agente podía inyectar `chunk:*` con `fuente='base'` (contaminación
+  del recall) o ensuciar `forecast:drift:*` (el trigger DB impedía promover, pero no ensuciar la
+  señal observada).
+- **Corrección (ALTA)** `monitor_multiplex.py` — `consumir_autorizacion` fue QUITADO de `AGENT_OPS`:
+  dejaba al agente quemar nonces arbitrarios sin firma (DoS de costo cuadrático en el log de nonces
+  append-only). `monitor_facade._op_consume_authorization` ahora exige que el nonce esté ligado a
+  una autorización FIRMADA y consume vía `marcar_usada` (CAS atómico), rechazando nonces huérfanos
+  sin consumirlos.
+- **Corrección (MEDIA)** `monitor_multiplex.py` — un cliente que NUNCA saludó (`saludo_sesion`) ya
+  no conserva `AGENT_OPS`: solo `WATCHER_OPS` (detección del host TCB). Las ops de agente exigen el
+  saludo del lanzador antes de la entrega del FD. Cierra el "pre-saludo retiene canal de agente".
+- **Corrección (MEDIA)** `monitor_multiplex.py` + `monitor_facade.py` — la fachada recibe el canal de
+  origen (`gobernanza`/`vsock`/`agente`/`watcher`) como defensa en profundidad; el agente no
+  controla ese campo.
+- **Corrección (instalación)** `hcma-install.sh` — el despliegue y arranque de Firecracker (boundary
+  de hardware) y px-motor (detector eBPF) ahora son FAIL-CLOSED (`exit 1`), con opt-out de
+  desarrollo `HCMA_SKIP_FIRECRACKER=1`; step 6 acumula servicios inactivos y el script propaga el
+  exit code de `hcma-health-check.sh` (no reporta éxito a medias). Documentado en `README.md`.
+- **Test** `test_monitor_facade.py` (8e/8f/8g + replay de `consumir_autorizacion` con firma Ed25519
+  real), `test_monitor_multiplex.py` (saludo previo en los casos de concurrencia/2 sockets),
+  `tests/test_monitor_dispatch_names.py` (`promover_claim`→`promote_claim`, migración ES→EN).
+  Verificado por ejecución: suite `architecture/scripts` (106, 0 fail), `dashboard` (35, 0 fail),
+  `benchmark` (3, 0 fail) y `pytest tests/` (38 passed, 4 skipped).
+
+---
+---
+
 ## Forecast advisory (TimesFM, arXiv:2310.10688) + fixes de sesión — 2026-12-02
 
 - **Política (MEDIA)** `forecast.py` + `monitor_facade.py` + `monitor_multiplex.py` +

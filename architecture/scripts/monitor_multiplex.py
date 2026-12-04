@@ -91,9 +91,12 @@ GOVERNANCE_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
 #   - regular socket (watchers+launcher) -> AGENT_OPS | WATCHER_OPS
 AGENT_OPS = {
     "leer_clave", "propuesta_write", "estado",
-    "pedir_autorizacion", "consumir_autorizacion", "registrar_evidencia",
+    "pedir_autorizacion", "registrar_evidencia",
     "registrar_tarea", "tomar_tarea", "resolver_tarea", "fallar_tarea", "tareas_ready",
     "pedir_egreso", "solicitar_herramienta",
+    # (H1 re-verificado) `consumir_autorizacion` was REMOVED: it let the agent burn arbitrary
+    # nonces (DoS, quadratic cost in the append-only nonce log) without a signed authorization.
+    # Consumption happens only inside the monitor (current_authorization + marcar_usada).
 }
 
 # Out-of-band DETECTION channel (host watchers: auditd/px/gvisor + launcher exit).
@@ -336,20 +339,26 @@ class LoopMultiagente:
             return
         if getattr(peer, "governance", False):
             allowed = GOVERNANCE_OPS
+            canal = "gobernanza"
             detail = "governance socket only accepts human ops"
         elif getattr(peer, "es_vsock", False):
             allowed = AGENT_OPS
+            canal = "vsock"
             detail = "agent socket (vsock) only accepts agent ops"
         elif getattr(peer, "saludado", False):
             # (H2) AGENT connection already greeted (legacy gVisor: the launcher greeted and handed
             # over the FD): ONLY agent ops. An agent must not be able to send detection ops
             # (procesar_log_*/reportar_exit) to block the "vsock" channel or another agent.
             allowed = AGENT_OPS
+            canal = "agente"
             detail = "agent socket (greeted) only accepts agent ops"
         else:
-            # host watchers + launcher control connections: without greeting, yes detection.
-            allowed = AGENT_OPS | WATCHER_OPS
-            detail = "agent socket only accepts agent/detection ops"
+            # (H1 re-verificado) host watchers ONLY. A client that never greets must NOT get
+            # AGENT_OPS: agent ops require the saludo_sesion greeting (the launcher greets before
+            # handing the FD). WATCHER_OPS remain here for the trusted host watchers (detection).
+            allowed = WATCHER_OPS
+            canal = "watcher"
+            detail = "agent socket: only detection ops until greeted"
         if tipo not in allowed:
             try:
                 IPC.send_frame(peer.sock, {"ok": False, "denegado": True, "detalle": detail})
@@ -364,7 +373,7 @@ class LoopMultiagente:
                                                    "de op (P0 #2, fail-closed)"})
             return
 
-        result = self.facade.request(op, session_id=peer.session_id)
+        result = self.facade.request(op, session_id=peer.session_id, canal=canal)
 
         # P0 #2 after dispatch: the operation must not leave a transaction open.
         if conn is not None and conn.in_transaction:
