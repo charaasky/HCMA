@@ -36,6 +36,17 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Perf: reconciliación set-based en verify() — 2026-12-04
+
+- **Corrección (perf)** `sqlite_memory.py` `verify()` — la reconciliación fact↔log y nonce↔cadena
+  era N+1 (una `SELECT` por fact, por evento write y por nonce). Ahora carga cada lado en UNA query
+  (`write_events` y `nonces_registrados` en memoria) y reconcilia por set/dict. Medido: 5000 facts +
+  5000 nonces → ~109 ms (antes ~529 ms @ 3000 facts sin nonces). Semántica idéntica (mismos
+  `tipo`/campos de `problemas`).
+
+---
+---
+
 ## Perf: verificación de integridad del dashboard cacheada (TTL 300 s) — 2026-12-04
 
 - **Corrección (perf)** `app.py` — `_memory_stats()` re-hasheaba la cadena completa
