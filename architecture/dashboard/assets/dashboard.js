@@ -531,7 +531,11 @@ function showLogin(msg){
 async function bootstrap(){
   try {
     const me = await fetch('/api/me').then(x=>x.json());
-    if(me.ok){ startApp(me.user); } else { showLogin(); }
+    // (issue #53) same gate as loginStep/loginFinish: a session whose password is still
+    // pending rotation must NOT enter the app (the backend now 403s all /api/* except
+    // /api/change_own_password).
+    if(me.ok){ if(me.user.must_change_password){ showChangePassword(me.user); } else { startApp(me.user); } }
+    else { showLogin(); }
   } catch(e){ showLogin(t('no se pudo contactar al servidor')); }
 }
 

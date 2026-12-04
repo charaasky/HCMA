@@ -25,7 +25,11 @@ fi
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
-[ -n "${DASH_USER}" ] || DASH_USER="root"
+if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
+  echo "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." >&2
+  echo "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." >&2
+  exit 1
+fi
 SCRIPTS="${REPO}/architecture/scripts"
 DEPS="${REPO}/.deps"
 SIGNER_HOME="/var/lib/hcma-signer"
