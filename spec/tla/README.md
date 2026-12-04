@@ -14,11 +14,12 @@
 Requiere Java + TLA+ tools (`tla2tools.jar`):
 
 ```sh
-# desde spec/tla/
-java -cp tla2tools.jar tlc2.TLC -config HCMA.cfg HCMA.tla
+# desde spec/tla/ — con Java + tla2tools.jar (instalados en ~/.local/tla)
+JAVA=$HOME/.local/tla/jdk-17.0.21.1+2-jre/bin/java
+$JAVA -cp $HOME/.local/tla/tla2tools.jar tlc2.TLC -config HCMA.cfg HCMA.tla
 ```
 
-Salida esperada: **0 errores** en los invariantes y la propiedad. `AuthorityInvariant` verifica
+Salida (verificada 2026-12): **829.440 estados distintos, 0 errores** en los 3 invariantes y la propiedad. `AuthorityInvariant` verifica
 que ningún hecho con `authority=1` proviene de `UntrustedSource` ni tiene `verified=0`; `QuorumInvariant`
 verifica que toda acción gobernada ejecutada tuvo `>= Quorum` votos distintos.
 
