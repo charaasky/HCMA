@@ -7,9 +7,12 @@ Visualizes telemetry (tokens, cost, latency, bottlenecks) and allows administrat
 memory (governed deletion, statistics, logs).
 
 Usage:
-    python3 app.py                    # serves on http://localhost:8787
+    python3 app.py                    # serves on http://localhost:8787 (localhost-only)
 
 Configuration (environment variables):
+    HCMA_DASH_HOST           bind address (default 127.0.0.1 = localhost-only). Set it to the
+                             VPN interface IP for VPN-only remote access. Do NOT use 0.0.0.0:
+                             the dashboard is a governance control plane.
     HCMA_DASH_PORT           port (default 8787)
     HCMA_DASH_TELEMETRY_DB   SQLite telemetry (default: ./telemetry.db)
     HCMA_DASH_MEMORY_DB      HCMA SQLite memory (optional; the orchestrator's ARQ_MEMORIA_DB)
@@ -57,6 +60,10 @@ import llm_egress_client  # noqa: E402
 import vm_config  # noqa: E402
 
 PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
+# Localhost-only by default: the dashboard is a governance control plane (signing, quorum,
+# incident handling). Remote access goes through a VPN/SSH tunnel to 127.0.0.1, or by setting
+# HCMA_DASH_HOST to the VPN interface IP. Binding 0.0.0.0 re-exposes the pre-#29 surface.
+HOST = os.environ.get("HCMA_DASH_HOST", "127.0.0.1")
 MAX_BODY_BYTES = 1 << 20  # 1 MiB: cap on request bodies (DoS: _read_json must not read unbounded bytes)
 
 # ── gateway rate limiting (issue #31) ────────────────────────────────────────────
@@ -2543,11 +2550,14 @@ def main():
     ctx = _ssl_context()
     TLS = ctx is not None
     threading.Thread(target=_resources_thread, daemon=True).start()
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    srv = ThreadingHTTPServer((HOST, PORT), Handler)
     if ctx:
         srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
     scheme = "https" if TLS else "http"
-    print(f"📊 Dashboard HCMA → {scheme}://localhost:{PORT}")
+    display = "localhost" if HOST in ("127.0.0.1", "::1", "localhost") else HOST
+    print(f"📊 Dashboard HCMA → {scheme}://{display}:{PORT} (bound to {HOST})")
+    if HOST in ("0.0.0.0", "::"):
+        print("   ⚠️  bound to ALL interfaces: expose only via VPN or a trusted network (see README)")
     print(f"   telemetry: {TELEMETRY_DB}")
     print(f"   memory:    {MEMORY_DB or '(not configured — set HCMA_DASH_MEMORY_DB)'}")
     print(f"   auth db:   {auth.AUTH_DB}")

@@ -2,6 +2,22 @@
 
 Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (decision) and states how it was verified (execution versus inspection/provenance). Commits are on `main` (remote `github.com-hmca:charaasky/HMCA`).
 
+## Dashboard localhost/VPN-only (reduce la superficie del plano de gobierno) — 2026-12-04
+
+- **Política (amenaza)** `architecture/dashboard/app.py` — el dashboard (plano de gobierno:
+  firmas, quórum, incidentes, promoción de claims) ya NO se enlaza a `0.0.0.0`. Por defecto
+  enlaza a `127.0.0.1` (`HCMA_DASH_HOST`, default localhost-only); el acceso remoto es por
+  **VPN** (setear `HCMA_DASH_HOST=<vpn-ip>`) o túnel SSH, nunca por exposición LAN/internet.
+  Enlazar a `0.0.0.0` imprime una advertencia. Verificado ejecutando: `app.HOST == '127.0.0.1'`.
+- **Política (amenaza)** `architecture/hcma-install.sh` — ya no imprime la URL con la IP LAN;
+  muestra `https://localhost:8787/` + nota de VPN (`HCMA_DASH_HOST`). `hcma-dashboard.service`
+  documenta el default localhost. Verificado con `sh -n`.
+- **Doc** `README.md` — diagramas de arquitectura y sección «Security scope (honesty)» actualizados:
+  el dashboard es localhost/VPN-only. Deja explícito lo que NO cambia (el modelo remoto sigue
+  fuera del boundary; la contención sigue siendo detección, no prevención).
+
+---
+
 ## Cierre de issues #29 (egreso de UIDs locales) y #31 (cuotas del gateway) — 2026-12-04
 
 - **Corrección (aislamiento)** `architecture/scripts/firewall_local_deny.sh` (NUEVO) — el firewall

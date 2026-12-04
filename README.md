@@ -151,7 +151,7 @@ flowchart TD
     subgraph Gov["Governance - host (unprivileged UIDs)"]
         M["hcma-monitor (999) - single-writer store"]
         P["hcma-proxy (997) - default-deny egress"]
-        D["hcma-dashboard - HTTPS + /v1 gateway"]
+        D["hcma-dashboard (localhost/VPN only) - HTTPS + /v1 gateway"]
         S["hcma-signer (102) - Ed25519 offline"]
     end
     subgraph HW["Hardware boundary - KVM"]
@@ -204,7 +204,7 @@ rationale is in [`architecture/scripts/design.md`](architecture/scripts/design.m
 ```mermaid
 flowchart TD
     subgraph HUM["Human / governance"]
-        DASH["dashboard / chat"]
+        DASH["dashboard / chat (localhost/VPN only)"]
         GOV["governance socket - allowlist: incidents, quorum, multi-sig, deletion"]
     end
     subgraph MON["Monitor - single writer (1 SQLite, 1 op at a time)"]
@@ -356,6 +356,21 @@ service we do not control**: for demonstration purposes HCMA calls an external L
 behavior happens **outside** that boundary. The containment protects against a compromised or
 faulty *agent runtime* — it does **not** contain the external model.
 
+### Dashboard is localhost/VPN-only (governance plane is not internet-facing)
+
+The dashboard is the **governance control plane** (human signing, quorum votes, incident
+handling, claim promotion). By default it binds to `127.0.0.1` (`HCMA_DASH_HOST`), so it is
+**not reachable from the internet**. Remote access is through a **VPN** (set `HCMA_DASH_HOST`
+to the VPN interface IP) or an SSH tunnel to `127.0.0.1:8787`; `0.0.0.0` is explicitly not the
+default. This shrinks the external attack surface of the governance plane: CSRF/XSS/session
+riding now require a prior VPN/host compromise, and the dashboard sits closer to the trust level
+of the monitor and signer (UID 102).
+
+It does **not** change the two hard problems: the **remote model** remains the main adversarial
+input to the agent (outside the boundary), and escape is still **detected** (eBPF), not
+prevented by the dashboard. The agent's default-deny egress and the side-channels of the LLM are
+unchanged.
+
 ## Design decisions & known limitations (honesty)
 
 Four deliberate trade-offs, documented so the papers don't overclaim:
@@ -389,7 +404,7 @@ sudo sh architecture/hcma-install.sh
 
 The installer is **idempotent** and leaves everything running. At the end it prints:
 
-- Dashboard (self-signed HTTPS): `https://localhost:8787/` (and the LAN IP).
+- Dashboard (self-signed HTTPS, **localhost/VPN only**): `https://localhost:8787/`.
 - Initial admin credentials (force-changed on first login).
 - OpenAI-compatible LLM gateway: `https://localhost:8787/v1` (gateway key is copyable from the dashboard → LLM tab).
 
