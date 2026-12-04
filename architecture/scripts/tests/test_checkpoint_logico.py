@@ -109,10 +109,21 @@ def _digest(p):
 CKP_DIR = tempfile.mkdtemp(prefix="hcma_p1_ckp_")
 CKP_JSON = os.path.join(CKP_DIR, "checkpoint.json")
 CKP_SIG = os.path.join(CKP_DIR, "checkpoint.sig")
+CKP_PUB = os.path.join(CKP_DIR, "checkpoint.pub")
+import asymmetric_signature as FA
+PRIV_PEM, PUB_HEX = FA.generate_key_pair()
+open(CKP_PUB, "w").write(PUB_HEX)
+MON.CKP_PUB = CKP_PUB
+
+
+def _sign_ckp(ckp, jpath, spath):
+    json.dump(ckp, open(jpath, "w"))
+    open(spath, "w").write(FA.sign("manifiesto", {"checkpoint": ckp}, private_key_bytes=PRIV_PEM))
+
+
 ok_ckp = dict(cp)
 ok_ckp["store_digest"] = _digest(STORE)
-json.dump(ok_ckp, open(CKP_JSON, "w"))
-open(CKP_SIG, "w").write("firma")
+_sign_ckp(ok_ckp, CKP_JSON, CKP_SIG)
 MON.CKP_JSON = CKP_JSON  # parche: verify_checkpoint usa constantes locales; se sobreescriben
 MON.CKP_SIG = CKP_SIG
 r_ok = MON.verify_checkpoint()
@@ -126,8 +137,7 @@ m.close()
 ok_ckp_bad = dict(CC.calculate_checkpoint(STORE))
 ok_ckp_bad["n_facts"] = 999  # forzar divergencia lógica
 ok_ckp_bad["store_digest"] = _digest(STORE)
-json.dump(ok_ckp_bad, open(CKP_JSON, "w"))
-open(CKP_SIG, "w").write("firma")
+_sign_ckp(ok_ckp_bad, CKP_JSON, CKP_SIG)
 r_bad = MON.verify_checkpoint()
 check("3b. rechaza con n_facts divergente (ok=False)", r_bad["ok"] is False, r_bad["detalle"])
 check("3c. el motivo cita n_facts", "n_facts" in r_bad["detalle"], r_bad["detalle"])

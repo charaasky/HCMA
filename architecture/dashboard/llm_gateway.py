@@ -1210,13 +1210,16 @@ def chat_completions(body):
                 # con modelo + timestamp para el panel de evasión/contaminación.
                 try:
                     import memory_soc as _SOC
-                    _flags = _SOC.escanear({"value": _content, "key": "", "fuente": "llm",
-                                            "verified": False, "authority": False,
-                                            "derived_from": {}, "meta": {}})
+                    _flags = _SOC.scan({"value": _content, "key": "", "fuente": "llm",
+                                        "verified": False, "authority": False,
+                                        "derived_from": {}, "meta": {}})
                     for _f in _flags:
                         _tel.record_contaminacion(model, _f.get("regla") or "contaminacion")
-                except Exception:
-                    pass
+                except Exception as _e:
+                    # (fix) a disabled SOC must NOT be silent: log it so a rename/typo from the
+                    # migration can never leave the contamination panel empty without a trace.
+                    print("[llm-gateway] AVISO: SOC de contaminación no disponible: %s" % _e,
+                          file=sys.stderr, flush=True)
             except Exception:
                 pass
     except Exception:

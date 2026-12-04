@@ -1662,13 +1662,15 @@ class Handler(BaseHTTPRequestHandler):
             wait = int(round(auth.backoff_remaining(username, ip)))
             return self._send(423, {"ok": False, "locked": True, "backoff_seconds": wait,
                                    "error": f"too many failed attempts; retry in {wait} s."})
-        # (H6) SOFT global cap (no hard-lock): if there are many failures from ALL IPs,
-        # slow down with 429. A global hard-lock would reintroduce the DoS removed in A3.
-        if auth.failed_count(username) >= auth.MAX_LOGIN_ATTEMPTS * 3:
-            return self._send(429, {"ok": False, "rate_limited": True,
-                                   "error": "too many global attempts; retry in a few minutes"})
         if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")
+            # (H6) SOFT global cap — applied ONLY on the FAILED path. A correct password must
+            # never be blocked by a distributed brute-force against the same account: the pre-auth
+            # global gate re-introduced the account DoS removed in A3 (any IP could fill the 24h
+            # window and lock the real admin out with 429 until it expires).
+            if auth.failed_count(username) >= auth.MAX_LOGIN_ATTEMPTS * 3:
+                return self._send(429, {"ok": False, "rate_limited": True,
+                                       "error": "too many global attempts; retry in a few minutes"})
             return self._send(401, {"ok": False, "error": "Invalid credentials"})
         if u.get("totp_enabled"):
             # loginStep() (frontend) sends ONLY username+password to ask whether 2FA is missing:

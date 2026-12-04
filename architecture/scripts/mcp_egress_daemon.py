@@ -348,7 +348,7 @@ def _registrar_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):
     if hash_accion is None:
         hash_accion = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
     try:
-        LE.registrar_si_configurado(tool_id, hash_accion, nonce, epoca)
+        LE.register_if_configured(tool_id, hash_accion, nonce, epoca)
     except OSError as e:
         print("[mcp-egress] AVISO: ledger de ejecución no escribible: %s" % e, file=sys.stderr, flush=True)
 
@@ -357,7 +357,7 @@ def _registrar_ledger_ingesta(nonce, epoca, hash_accion):
     """Ledger de una INGESTA (manifiesto): tool_id='mcp_ingesta', hash del manifiesto."""
     import execution_ledger as LE
     try:
-        LE.registrar_si_configurado("mcp_ingesta", hash_accion or "", nonce, epoca)
+        LE.register_if_configured("mcp_ingesta", hash_accion or "", nonce, epoca)
     except OSError as e:
         print("[mcp-egress] AVISO: ledger de ingesta no escribible: %s" % e, file=sys.stderr, flush=True)
 

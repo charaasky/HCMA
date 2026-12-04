@@ -251,7 +251,7 @@ if __name__ == "__main__":
             {"name": "energy_J", "expr": "0.5 * m1 * v1**2 + 0.5 * m2 * v2**2", "unit": "J"},
         ],
     }
-    print(json.dumps(compute(spec), indent=2, ensure_ascii=False))
+    print(json.dumps(computar(spec), indent=2, ensure_ascii=False))
     # security: a malicious expression must fail, not execute
     try:
         evaluate("__import__('os').system('id')", {})
