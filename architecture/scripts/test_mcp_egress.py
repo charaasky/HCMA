@@ -248,6 +248,34 @@ def test_ingest_deriva_y_args_bloqueados():
         check("ingest receta no pineada => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
 
 
+def test_ledger_real_registra():
+    """(regresión) el daemon escribe en el ledger REAL (register_if_configured), no en un nombre
+    legado de la migración ES→EN. `registrar_si_configurado` no existía y su AttributeError se
+    convertía en {'ok': False, 'stage': 'interno'} DESPUÉS de ejecutar el efecto (nonce ya
+    consumido, sin registro en el ledger)."""
+    import execution_ledger as LE
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "ejecucion.log")
+        prev = os.environ.get("HCMA_EJECUCION_LEDGER")
+        os.environ["HCMA_EJECUCION_LEDGER"] = path
+        try:
+            MD._registrar_ledger(_intent(), "n1", 3, "ha1")
+            MD._registrar_ledger_ingesta("n2", 4, "ha2")
+        finally:
+            if prev is None:
+                os.environ.pop("HCMA_EJECUCION_LEDGER", None)
+            else:
+                os.environ["HCMA_EJECUCION_LEDGER"] = prev
+        entries, integra = LE.ExecutionLedger(path).leer()
+        check("ledger REAL: 2 entradas y cadena íntegra",
+              len(entries) == 2 and integra, (len(entries), integra))
+        check("ledger REAL: tool_id mcp y mcp_ingesta",
+              [e["tool_id"] for e in entries] == ["mcp", "mcp_ingesta"],
+              [e["tool_id"] for e in entries])
+        check("ledger REAL: nonces presentes",
+              [e["nonce"] for e in entries] == ["n1", "n2"], [e["nonce"] for e in entries])
+
+
 def test_parse_jsonrpc():
     ok, err = MD._jsonrpc_result(MD._parse_jsonrpc(b'{"jsonrpc":"2.0","id":1,"result":{"a":1}}'))
     check("parse json result", ok == {"a": 1} and err is None)
@@ -266,6 +294,7 @@ if __name__ == "__main__":
     test_config_recetas()
     test_ingest_ok_y_ledger()
     test_ingest_deriva_y_args_bloqueados()
+    test_ledger_real_registra()
     test_parse_jsonrpc()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

@@ -36,6 +36,34 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Fix de 3 bugs reportados (egress MCP ledger, SOC de contaminación, DoS de login) — 2026-12-04
+
+- **Corrección (ALTA)** `mcp_egress_daemon.py` — `_registrar_ledger`/`_registrar_ledger_ingesta`
+  llamaban a `LE.registrar_si_configurado` (nombre legado ES→EN); la función real es
+  `execution_ledger.register_if_configured`. El `AttributeError` se convertía en
+  `{'ok': False, 'stage': 'interno'}` DESPUÉS de ejecutar el efecto en el server MCP (nonce ya
+  consumido, sin registro en el ledger). Verificado por ejecución (ledger real escribe 2 entradas).
+- **Corrección (ALTA)** `llm_gateway.py` — el SOC de contaminación de respuestas usaba
+  `_SOC.escanear` (nombre legado); la función real es `memory_soc.scan`. El `except Exception: pass`
+  silenciaba el error y dejaba el panel de contaminación vacío. Ahora llama a `scan` y, si falla,
+  lo registra en stderr en vez de ignorarlo. Verificado por ejecución.
+- **Corrección (ALTA)** `app.py` `_login` — el cap global `failed_count(username) >= 15` se evaluaba
+  ANTES de verificar la contraseña; al contar fallos de TODAS las IPs (ventana 24 h) y no resetearse
+  con un éxito, cualquier atacante podía dejar al admin legítimo en 429 permanente. El cap se mueve
+  al camino de FALLO: una contraseña correcta nunca queda bloqueada por el cap global.
+- **Corrección (BAJA)** `calculator.py` — `__main__` llamaba `compute(spec)` (inexistente, NameError).
+  Ahora llama a `computar(spec)`.
+- **Corrección (test)** `tests/test_checkpoint_crecimiento.py` y `test_checkpoint_logico.py`
+  escribían la firma falsa `"firma"`; con la verificación Ed25519 real de `verify_checkpoint` morían
+  en "firma inválida" y perdían la cobertura de borrado/prefijo/cadena. Ahora firman con una clave
+  efímera real (dominio `manifiesto`).
+- **Test (regresión)** `test_mcp_egress.py::test_ledger_real_registra`,
+  `dashboard/test_soc_gateway_wiring.py`, `dashboard/test_login_global_cap.py`. Verificado por
+  ejecución: scripts (106), dashboard (37), benchmark (3) y pytest tests/ (38 passed, 4 skipped).
+
+---
+---
+
 ## Forecast advisory (TimesFM, arXiv:2310.10688) + fixes de sesión — 2026-12-02
 
 - **Política (MEDIA)** `forecast.py` + `monitor_facade.py` + `monitor_multiplex.py` +

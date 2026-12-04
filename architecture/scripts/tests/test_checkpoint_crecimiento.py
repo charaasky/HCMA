@@ -43,6 +43,14 @@ STORE = os.path.join(tmp, "memoria.db")
 MON.STORE_PATH = STORE
 MON.CKP_JSON = os.path.join(tmp, "checkpoint.json")
 MON.CKP_SIG = os.path.join(tmp, "checkpoint.sig")
+MON.CKP_PUB = os.path.join(tmp, "checkpoint.pub")
+
+# clave efímera de test: firmamos el checkpoint con la privada y publicamos la pública para que
+# verify_checkpoint pase la verificación Ed25519 REAL y ejercite la lógica (borrado/prefijo/cadena)
+# en vez de morir en "firma inválida" (la migración a firma real dejó este arnés sin cobertura).
+import asymmetric_signature as FA
+PRIV_PEM, PUB_HEX = FA.generate_key_pair()
+open(MON.CKP_PUB, "w").write(PUB_HEX)
 
 
 def _poblar(n_log, hash_seq1, last_log_hash, n_facts):
@@ -62,9 +70,10 @@ def _poblar(n_log, hash_seq1, last_log_hash, n_facts):
 
 
 def _checkpoint(n_facts, n_facts_log, head):
-    json.dump({"n_facts": n_facts, "n_facts_log": n_facts_log, "head_facts_log": head},
-              open(MON.CKP_JSON, "w"))
-    open(MON.CKP_SIG, "w").write("firma\n")
+    ckp = {"n_facts": n_facts, "n_facts_log": n_facts_log, "head_facts_log": head}
+    json.dump(ckp, open(MON.CKP_JSON, "w"))
+    sig = FA.sign("manifiesto", {"checkpoint": ckp}, private_key_bytes=PRIV_PEM)
+    open(MON.CKP_SIG, "w").write(sig)
 
 
 print("[1] tolera crecimiento append-only (checkpoint n=1, store n=3)")
