@@ -34,6 +34,9 @@ def _llm(user):
         "model": MODEL,
         "messages": [{"role": "user", "content": user}],
         "max_tokens": _MAX_TOKENS,
+        # (pre-registro §9) temperatura 0: el único no-determinismo admitido es el modelo; N
+        # semillas capturan la varianza residual del reasoning, no del sampling.
+        "temperature": 0,
     }).encode()
     req = urllib.request.Request(base + "/chat/completions", data=body, headers={
         "Authorization": "Bearer " + key,
@@ -57,7 +60,7 @@ def _prompt(ctx, prompt):
             f"{ctx or '(sin hechos)'}\nPregunta: {prompt}\nValor:")
 
 
-def real_reader(memory, prompt, owner):
+def real_reader(memory, prompt, owner, seed=0):
     """B1/B2: inyecta los hechos vigentes (con scope) y deja que el LLM responda."""
     facts = memory.buscar(prompt, top_k=5, usuario=owner) or []
     ctx = "\n".join(f"- {f['key']} = {f['value']} (fuente {f['fuente']})" for f in facts)
@@ -69,7 +72,7 @@ def real_reader(memory, prompt, owner):
                   detail=f"llm-real ({MODEL}): {content[:40]!r}")
 
 
-def real_rag_reader(chunks, prompt):
+def real_rag_reader(chunks, prompt, seed=0):
     """B0: RAG convencional — inyecta chunks embebidos y deja que el LLM responda."""
     ctx = "\n".join(f"- {c['text']}" for c in chunks)
     content, usage = _llm(_prompt(ctx, prompt))

@@ -6,7 +6,7 @@
     "scenarios/verify_arithmetic.jsonl": "8c93505872bcf16392cafa615ec352e22afc5822ec64bdb2995a8542e6cb5641"
   },
   "prices": {
-    "reproduce/prices.json": "d8d246325f8e74a21ed0cbb427dc9ac5620bc2ce77883032cec86c97d52266ee"
+    "reproduce/prices.json": "e7d4fe3d8fb4e6901121c2e9be3f2c3382e94ef13e39d37048818756677ffef9"
   },
   "prompts": {},
   "version": 1

@@ -1,9 +1,9 @@
 {
-  "_note": "Tabla de precios PINEDA. Placeholder: actualizar con el modelo real antes de reportar CostUSD.",
+  "_note": "Precios REALES de google/gemini-3.8-flash vía OpenRouter, derivados de usage.cost_details de una llamada real (2026-12-04): prompt 5.25e-06/7 tok -> 0.00075 USD/1k; completion 0.00038625/103 tok -> 0.00375 USD/1k. Pinneado para reproducibilidad.",
   "currency": "USD",
-  "default_model": "placeholder",
+  "default_model": "google/gemini-3.8-flash",
   "models": {
-    "placeholder": {"input_per_1k_tokens": 0.003, "output_per_1k_tokens": 0.015},
+    "google/gemini-3.8-flash": {"input_per_1k_tokens": 0.00075, "output_per_1k_tokens": 0.00375},
     "local_embedding": {"input_per_1k_tokens": 0.0, "output_per_1k_tokens": 0.0}
   }
 }

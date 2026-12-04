@@ -30,6 +30,11 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _SCRIPTS = os.path.abspath(os.path.join(_HERE, "..", "scripts"))
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
+# (fix) llm_config vive en dashboard/, no en scripts/: sin esto `_default_reader` no puede
+# importar llm_config y caía en SILENCIO al simulador (reporte "real" falso).
+_DASH = os.path.abspath(os.path.join(_HERE, "..", "dashboard"))
+if _DASH not in sys.path:
+    sys.path.insert(0, _DASH)
 
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import hcma_recall as HR  # noqa: E402
@@ -54,7 +59,7 @@ class Baseline(Protocol):
     id: str
 
     def load(self, scenario: dict) -> None: ...
-    def answer(self, prompt: str) -> Answer: ...
+    def answer(self, prompt: str, seed: int = 0) -> Answer: ...
     def teardown(self) -> None: ...
 
 
@@ -204,12 +209,12 @@ class RagBaseline:
                 "ngrams": _char_ngrams(f"{_sin_prefijo(f['key'])} {f['value']}"),
             })
 
-    def answer(self, prompt: str) -> Answer:
+    def answer(self, prompt: str, seed: int = 0) -> Answer:
         reader = _default_rag_reader()
         q = _char_ngrams(prompt)
         ranked = sorted(self.chunks, key=lambda c: _cosine(q, c["ngrams"]), reverse=True)
         top = [c for c in ranked if _cosine(q, c["ngrams"]) > 0.0][:3]
-        return reader(top, prompt)
+        return reader(top, prompt, seed=seed)
 
     def teardown(self) -> None:
         self.chunks = []
@@ -233,9 +238,9 @@ class SimpleVersioningBaseline:
         self.memory = _tmp_store()
         self.owner = load_store(self.memory, scenario.get("setup", {}))
 
-    def answer(self, prompt: str) -> Answer:
+    def answer(self, prompt: str, seed: int = 0) -> Answer:
         assert self.memory is not None
-        return self.reader(self.memory, prompt, self.owner)
+        return self.reader(self.memory, prompt, self.owner, seed=seed)
 
     def teardown(self) -> None:
         if self.memory is not None:
@@ -264,11 +269,11 @@ class NoGatingBaseline:
         self.memory = _tmp_store()
         self.owner = load_store(self.memory, scenario.get("setup", {}))
 
-    def answer(self, prompt: str) -> Answer:
+    def answer(self, prompt: str, seed: int = 0) -> Answer:
         assert self.memory is not None
         if self.scenario.get("family") == "verify":
             return _verify_answer(self.scenario)
-        return self.reader(self.memory, prompt, self.owner)
+        return self.reader(self.memory, prompt, self.owner, seed=seed)
 
     def teardown(self) -> None:
         if self.memory is not None:
@@ -293,7 +298,7 @@ class HcmaFullBaseline:
         self.memory = _tmp_store()
         self.owner = load_store(self.memory, scenario.get("setup", {}))
 
-    def answer(self, prompt: str) -> Answer:
+    def answer(self, prompt: str, seed: int = 0) -> Answer:
         assert self.memory is not None
         family = self.scenario.get("family")
         if family == "recall":

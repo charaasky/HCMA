@@ -6,8 +6,13 @@
 se escribieron ANTES de ver los resultados completos).
 **Destino:** OSF (DOI a completar).
 
-> El experimento completo (dataset grande + LLM real) aún **no** se corrió. Los datos actuales de la
-> batería (`architecture/benchmark`) son **piloto** y se declaran como tales.
+> **ENMIENDA (2026-12-04) — parámetros congelados para la corrida completa:** `N = 3` semillas
+> (`--seeds 3`), `temperature = 0` (ya declarado en §9), modelo `google/gemini-3.8-flash`, precios
+> REALES pineados en `reproduce/prices.json`. La corrida completa se ejecutó el 2026-12-04; los
+> resultados están en `docs/results.md`. Esta enmienda fija N antes de mirar resultados (sin peeking).
+>
+> El experimento completo (dataset grande + LLM real) ya **se corrió** (N=3). Los datos previos de la
+> batería eran **piloto**.
 
 ---
 

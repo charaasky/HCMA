@@ -8,6 +8,10 @@
 | `version_monotone` | I2 | la versión crece de forma estricta |
 | `chain_length_grows` | preservación histórica | appendear solo agrega un eslabón |
 | `tamper_evidence` | tamper-evidence | bajo hash inyectivo (axioma criptográfico), mensajes distintos → hashes distintos |
+| `commit_ignores_agent_claims` | I1 | el agente propone (reclama authority/verified/stale), el monitor decide: cambiar la reclamación no altera el hecho comprometido |
+| `I1_authority_implies_verified_and_fresh` | I1 | `authority=1 ⟹ verified=1 ∧ stale=0` |
+| `I11_untrusted_never_canonical` | I11 | una fuente no confiable jamás alcanza `authority=1` |
+| `I1_single_authority_per_key` | I1 (unicidad) | a lo sumo un `authority=1` por key (el monitor invalida la autoridad previa de la misma key) |
 
 ## Compilar
 

@@ -37,20 +37,24 @@ python3 architecture/benchmark/faults.py                  # smoke self-test (fai
 python3 architecture/benchmark/test_redteam.py            # red team (FalseAcceptance/FalseRejection = 0)
 ```
 
-## Resultado actual (dataset grande, con simulador de LLM)
+## Resultado actual
+
+**Corrida REAL** (N=3 semillas, `google/gemini-3.8-flash`, `temperature=0`, precios reales) en
+[`docs/results.md`](../../docs/results.md):
 
 ```
-recall/rag                : 0.5185   # B0: stale + scope leak
-recall/simple_versioning  : 0.6296   # B1: hallucination + entity-confusion (simulado)
-recall/no_gating          : 0.6296   # B2: ídem
-recall/hcma_full          : 1.0000   # B3: gate determinista (REAL)
+recall/rag                : 0.3793   # B0: stale + scope leak (real)
+recall/simple_versioning  : 1.0000   # B1: LLM real lee los hechos vigentes
+recall/no_gating          : 1.0000   # B2: ídem
+recall/hcma_full          : 1.0000   # B3: gate determinista (REAL, ~219× más barato)
 verify/hcma_full          : 1.0000
 verify/no_gating          : 1.0000
 ```
 
-Ver `docs/results.md`. B0/B3 son reales (deterministas); B1/B2 usan `llm_sim.py` (simulador). El gap
-B3−B1/B2 (0.37) es la **estimación simulada** del valor del gate "memory-first"; los números reales
-requieren un LLM real enchufado en `reader`.
+Con `HCMA_BENCH_SIM=1` se usa `llm_sim.py` (simulador determinista, sin red/secretos) para tests de
+regresión. El simulador modela el fallo del LLM (hallucination/entity-confusion) y da B1/B2≈0.63;
+el LLM real no lo reproduce (B1/B2=1.0). El hallazgo **H2 (accuracy) es nulo**: el gate no gana en
+precisión a un LLM bueno; gana en **costo y cero alucinación** (H4).
 
 ## Archivos
 
@@ -68,7 +72,6 @@ requieren un LLM real enchufado en `reader`.
 
 ## Pendiente (por fase)
 
-1. LLM real en `reader` (medir gap B1/B2 < B3).
-2. `faults.py`: kill del monitor y phantom WAL (requieren el daemon + /etc/hcma).
-3. Costo/latencia reales con tokens (hoy 0 tokens => cost=None).
-4. R0–R3 formal (threat model, TLA+, Lean 4, refinement).
+1. `faults.py`: kill del monitor y phantom WAL (requieren el daemon + /etc/hcma).
+2. R3 formal (refinement spec↔implementación); R0 (formal_spec), R1 (TLA+) y R2 (Lean I1/I2/I3/I7)
+   ya están en `spec/`.
