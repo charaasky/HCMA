@@ -6,7 +6,7 @@
 Regresión del bug "2+2 -> sum = 4 1": el descomponedor devolvía `unit` basura (número puro '1'
 o token 'sin unidad') y `computar` lo pasaba sin filtrar, contaminando la respuesta y el hecho
 persistido. La regla es DETERMINISTA y de un solo punto (`calculator.computar`), por lo que cubre
-tanto `resolver_calculo` como `ejecutar_skill`.
+tanto `resolver_calculo` como `execute_skill`.
 
 Exit 0 = OK, 1 = FAIL.
 """

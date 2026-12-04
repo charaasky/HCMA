@@ -55,18 +55,18 @@ def test_continuacion_deteccion():
 
 def test_continuidad_end_to_end():
     LG._ULTIMO_CALCULO.clear()
-    original_decomp = LG._decompose_calculo
+    original_decomp = LG._decompose_calculation
     original_write = LG._write_monitor
     llamado = []
 
-    LG._decompose_calculo = lambda q, m: {"es_calculo": True, "inputs": {},
+    LG._decompose_calculation = lambda q, m: {"es_calculo": True, "inputs": {},
                                           "formulas": [{"name": "suma", "expr": "20 + 7", "unit": ""}]}
     LG._write_monitor = lambda op: {"ok": True, "version": 1}
     try:
         r1 = LG.resolver_calculo("cuanto es 20 mas siete", "test-model", usuario="mauro", alcance="privado")
         check("turno 1: suma = 27", r1.get("ok") and "suma = 27" in r1["texto"], r1.get("texto"))
 
-        LG._decompose_calculo = lambda q, m: (llamado.append(q), {"es_calculo": False})[1]
+        LG._decompose_calculation = lambda q, m: (llamado.append(q), {"es_calculo": False})[1]
         r2 = LG.resolver_calculo("menos 25?", "test-model", usuario="mauro", alcance="privado")
         check("turno 2: resultado = 2 (27 - 25)", r2.get("ok") and "resultado = 2" in r2["texto"], r2.get("texto"))
         check("turno 2 NO llamó al descomponedor", len(llamado) == 0, str(llamado))
@@ -76,14 +76,14 @@ def test_continuidad_end_to_end():
               r3.get("ok") and "resultado = 7" in r3["texto"], r3.get("texto"))
         check("turno 3 NO llamó al descomponedor", len(llamado) == 0, str(llamado))
     finally:
-        LG._decompose_calculo = original_decomp
+        LG._decompose_calculation = original_decomp
         LG._write_monitor = original_write
         LG._ULTIMO_CALCULO.clear()
 
 
 def test_continuidad_sin_contexto():
     LG._ULTIMO_CALCULO.clear()
-    original_decomp = LG._decompose_calculo
+    original_decomp = LG._decompose_calculation
     original_write = LG._write_monitor
     LG._write_monitor = lambda op: {"ok": True, "version": 1}
     try:
@@ -91,7 +91,7 @@ def test_continuidad_sin_contexto():
         check("'menos 25?' sin resultado previo => no_es_calculo",
               r.get("ok") is False and r.get("razon") == "no_es_calculo", str(r))
     finally:
-        LG._decompose_calculo = original_decomp
+        LG._decompose_calculation = original_decomp
         LG._write_monitor = original_write
 
 
@@ -114,7 +114,7 @@ def test_anafora():
 
     LG._ULTIMO_CALCULO.clear()
     LG._ULTIMO_CALCULO["mauro"] = {"value": -2.0, "name": "resultado"}
-    original_decomp = LG._decompose_calculo
+    original_decomp = LG._decompose_calculation
     original_write = LG._write_monitor
     captured = {}
 
@@ -123,7 +123,7 @@ def test_anafora():
         return {"es_calculo": True, "inputs": {},
                 "formulas": [{"name": "resultado", "expr": "-2 + 21 - 2", "unit": ""}]}
 
-    LG._decompose_calculo = fake_decomp
+    LG._decompose_calculation = fake_decomp
     LG._write_monitor = lambda op: {"ok": True, "version": 1}
     try:
         r = LG.resolver_calculo("y eso sumado a veintiuno menos dos?", "test-model",
@@ -133,7 +133,7 @@ def test_anafora():
         check("descomponedor recibió la sustitución",
               captured.get("q") == "y -2 sumado a veintiuno menos dos?", captured.get("q"))
     finally:
-        LG._decompose_calculo = original_decomp
+        LG._decompose_calculation = original_decomp
         LG._write_monitor = original_write
         LG._ULTIMO_CALCULO.clear()
 

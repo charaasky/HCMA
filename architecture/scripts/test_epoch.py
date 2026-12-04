@@ -74,7 +74,7 @@ nonce = "abc" * 8
 exp = 1234567890
 payload_ep0 = GA._action_payload("necesidad:eva:openfoam", "openfoam", art, exp, nonce, epoch=0)
 payload_ep1 = GA._action_payload("necesidad:eva:openfoam", "openfoam", art, exp, nonce, epoch=1)
-check("3a. época entra al payload", payload_ep0.get("epoca") == 0)
+check("3a. época entra al payload", payload_ep0.get("epoch") == 0)
 check("3b. época distinta => payload distinto", payload_ep0 != payload_ep1)
 # firmar para epoca 0 y verificar contra epoca 1 debe fallar
 from cryptography.hazmat.primitives import serialization as _ser

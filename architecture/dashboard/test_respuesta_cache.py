@@ -132,8 +132,8 @@ def main():
     # 6) exclusión de resp:* en recall
     m.write("resp:admin:zzz", "contenido con palabra perra", source="llm:test-model", verified=False,
             meta={"tipo": "respuesta", "ctx_fp": "", "model_fp": ""})
-    claims = m.search_claimed("palabra perra", top_k=10)
-    buscados = m.search("palabra perra", top_k=10)
+    claims = m.buscar_claimed("palabra perra", top_k=10)
+    buscados = m.buscar("palabra perra", top_k=10)
     check("resp:* excluido de buscar_claimed", all(f["key"] != "resp:admin:zzz" for f in claims))
     check("resp:* excluido de buscar", all(f["key"] != "resp:admin:zzz" for f in buscados))
 
