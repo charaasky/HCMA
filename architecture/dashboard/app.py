@@ -717,6 +717,22 @@ def _verify_chain(m):
             "chain_matches_meta": prev == stored_last}
 
 
+def _integrity_cached():
+    """Resultado de _verify_chain con caché TTL (300 s). La cadena crece en cada write del monitor
+    (~1/s por sesiones), así que re-verificar en cada poll era O(n) cada 30 s. Con esto se re-hashea
+    a lo sumo cada 5 min. La verificación AUTORITATIVA (contra el checkpoint firmado) sigue en el
+    arranque del monitor y en /api/integrity (_memory_integrity -> verify())."""
+    def _run():
+        mm = _memory()
+        if mm is None:
+            return {"available": False}
+        try:
+            return _verify_chain(mm)
+        finally:
+            mm.close()
+    return _ttl("integrity_chain", 300.0, _run)
+
+
 @_serial
 def _memory_stats():
     m = _memory()
@@ -735,7 +751,7 @@ def _memory_stats():
                 "stale": n_stale, "verified": n_verified, "log_entries": n_log,
                 "pending_unverified": pending,
                 "last_log_hash": (last[0] if last else ""),
-                "integrity": _verify_chain(m)}
+                "integrity": _integrity_cached()}
     finally:
         m.close()
 
