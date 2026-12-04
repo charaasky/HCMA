@@ -2157,16 +2157,21 @@ class HCMAMemorySQLite:
                 if pl.get("pv") != PAYLOAD_VER:
                     problemas.append({"tipo": "downgrade_payload", "seq": r["seq"],
                                       "pv": pl.get("pv")})
-        # 3) reconciliar facts ↔ eventos write
+        # 3) reconciliar facts ↔ eventos write (set-based: una sola carga de cada lado, no N+1)
+        write_events = {}
+        for r in c.execute("SELECT seq, version, payload FROM facts_log "
+                           "WHERE op='write' AND version>0").fetchall():
+            write_events[r["version"]] = (r["seq"], r["payload"])
+        fact_versions = set()
         for r in c.execute("SELECT version, key, value FROM facts").fetchall():
-            ev = c.execute("SELECT payload FROM facts_log WHERE op='write' AND version=?",
-                           (r["version"],)).fetchone()
+            fact_versions.add(r["version"])
+            ev = write_events.get(r["version"])
             if ev is None:
                 problemas.append({"tipo": "fact_sin_evento", "version": r["version"],
                                   "key": r["key"]})
                 continue
             try:
-                pl = json.loads(ev[0])
+                pl = json.loads(ev[1])
             except Exception:
                 problemas.append({"tipo": "payload_invalido", "version": r["version"]})
                 continue
@@ -2180,9 +2185,9 @@ class HCMAMemorySQLite:
                     json.dumps(val_dec, sort_keys=True, ensure_ascii=False)):
                 problemas.append({"tipo": "fact_payload_divergente",
                                   "version": r["version"], "key": r["key"]})
-        for r in c.execute("SELECT seq, version FROM facts_log WHERE op='write' AND version>0").fetchall():
-            if c.execute("SELECT 1 FROM facts WHERE version=?", (r["version"],)).fetchone() is None:
-                problemas.append({"tipo": "evento_sin_fact", "seq": r["seq"], "version": r["version"]})
+        for version, (seq, _payload) in write_events.items():
+            if version not in fact_versions:
+                problemas.append({"tipo": "evento_sin_fact", "seq": seq, "version": version})
         # 4) (finding 11 + A2) reconcile nonces_consumidos against the append-only chain BOTH WAYS:
         #   - event without row  => someone deleted the row to re-enable a replay (tampering).
         #   - row without event  => someone inserted a spurious nonce (would deny a legit auth).
@@ -2195,11 +2200,12 @@ class HCMAMemorySQLite:
             nonce = pl.get("nonce")
             if nonce:
                 nonces_en_cadena.add(nonce)
-                if c.execute("SELECT 1 FROM nonces_consumidos WHERE nonce=?",
-                             (nonce,)).fetchone() is None:
-                    problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
-        for r in c.execute("SELECT nonce FROM nonces_consumidos").fetchall():
-            nonce = r["nonce"]
+        nonces_registrados = {r["nonce"]
+                              for r in c.execute("SELECT nonce FROM nonces_consumidos").fetchall()}
+        for nonce in nonces_en_cadena:
+            if nonce not in nonces_registrados:
+                problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
+        for nonce in nonces_registrados:
             if nonce not in nonces_en_cadena:
                 problemas.append({"tipo": "nonce_huerfano", "nonce": nonce})
         anchor = self._anchor_status()
