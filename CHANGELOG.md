@@ -88,6 +88,24 @@ Revisión adversarial (Grok) detectó que I2/I5/I6/I8 eran "casi definicionales"
 
 ---
 
+## Doc (honestidad): documentar 4 decisiones de diseño y cerrar los issues — 2026-12-04
+
+Cuatro trade-offs deliberados, ahora explícitos en `README.md` ("Design decisions & known
+limitations") para no sobrevender:
+
+- **#16** borrado gobernado = tombstone, no borrado físico: `delete` marca `stale` + escribe
+  `revocado:<key>` (denylist que bloquea reaparición), pero el contenido queda en disco como
+  evidencia forense tamper-evident.
+- **#17** la cadena SHA-256 es SIN clave: el ancla de confianza real está FUERA del store
+  (`checkpoint.sig` Ed25519 + `publica.pin`), que no se recalcula sin la privada humana.
+- **#43** tamper-evidence activa recién tras el primer checkpoint (CORTE); antes el monitor corre
+  sin ancla (modo dev explícito).
+- **#11** las privadas de validador están cifradas en reposo (AES-256-GCM), pero la firma ocurre en
+  el proceso del dashboard: el quórum NO es multi-firma independiente fuera del runtime (refactor
+  futuro declarado).
+
+---
+
 ## Formalización R2: I1 e I3 demostrados en Lean 4 (no esqueleto) — 2026-12-04
 
 - **Corrección (formalización)** `spec/lean/HCMA.lean` — reescrito de esqueleto a modelo FIEL de
