@@ -9,6 +9,66 @@ monitor), **auditable** (provenance + lineage + hash chain), and supports **gove
 The pipeline is: `user → orchestrator → { memory | alias | calculator | skill | LLM } → user`,
 with **memory-first deterministic recall** (the LLM never decides whether a fact exists).
 
+## Features
+
+A quick index of everything HCMA does, grouped by area. Details live in the sections below.
+
+### Memory & privacy
+- **Versioned, governed memory** — provenance + monotonic version + lineage + hash-chain.
+- **Public/private scope (tilde "información pública")** — facts are **private by default**
+  (`u:<dueño>:<key>`, visible only to their owner). A human can mark a fact **public** with the
+  tilde; only then can other users read it (attributed "según <autor>"). The scope filter runs
+  **inside** the SQL query (public + own private), never as a post-filter.
+- **Multi-word aliases + entity blocks** — "caballo de san martin" never collides with
+  "caballo de delaware".
+
+### Deletion & governance (how things are deleted)
+- **Quorum / multisignature deletion** — a governed fact is deleted only after N distinct human
+  validators (Ed25519 per validator) propose → vote → reach quorum → execute. The tombstone
+  (`revocado:<key>`) is a denylist that blocks re-appearance.
+- **Direct single-user deletion** — with a single active user (no co-validator for quorum), a
+  human deletes directly (`eliminar_hecho`), audited in the hash chain.
+- **Restore** — a human can restore a revoked fact.
+- **Right to erasure / document tree** — ingested documents (PDF/text/web) become `doc:*` roots;
+  deleting a tree removes the whole lineage cascade without touching unrelated knowledge.
+- **Governed actions (quorum)** — security-degrading actions (rehabilitate an incident, approve a
+  tool, …) require a quorum of signed votes.
+
+### Skills & computation
+- **Skills** — learned knowledge written once and reused. A candidate skill is created by the model
+  (`author=modelo, unverified`), ratifiable by a human, then executable. Deletion is governed and
+  versioned (hidden after acceptance, tombstoned).
+- **Deterministic calculator** — arithmetic via a sandboxed AST interpreter in a subprocess with
+  CPU/memory RLIMIT; rejects inf/nan/complex and code escape.
+- **Content classification** — code is stored byte-exact and **never executed**; documents are
+  chunked; formulas go to the calculator.
+
+### Runtime & isolation
+- **VM resize** — the microVM's vCPU/memory can be resized at runtime with
+  `hcma-ctl vm-set <vcpu> <mem> <smt>` (or the dashboard → VM tab). Bounds are enforced (vCPU ≤
+  min(32, host cores); memory a multiple of 64 within host limits) and the systemd limits drop-in
+  is regenerated automatically.
+- **Local LLM inside the VM** — run the model inside the hardware boundary.
+
+### LLM gateway, egress & MCP
+- **OpenAI-compatible gateway** (`/v1`) with a revocable gateway key.
+- **API keys encrypted at rest** (AES-256-GCM), never re-shown; anti-leak (a key only travels to
+  its own origin).
+- **Default-deny egress** — nft per UID, public-unicast only, TLS, no redirects.
+- **Governed MCP** — a catalog of MCP servers/tools (discover/pin/revoke) + a separate MCP egress
+  daemon. MCP ingestion enters as `unverified` and can be promoted to verified.
+
+### Observability & detection
+- **Incident lifecycle** — detect → block → quarantine → review → patch → rehabilitate.
+- **Evasion / sandbagging detection** — black-box surface heuristics + white-box sandbagging probe
+  + a dashboard evasion chart (see [Security features](#7-evasion--sandbagging-detection)).
+- **Forecast (advisory)** — TimesFM (or EWMA baseline) drift forecast, stored as observed
+  (never promotable).
+
+### Benchmark, red team & formal spec
+- Reproducible benchmark (B0–B3 baselines), adversarial red team, threat model and formal spec
+  (TLA+/Lean) under `docs/` and `architecture/benchmark/`.
+
 ## Memory model and deterministic recall
 
 HCMA memory is **structured, scoped and content-addressed**, and retrieval is **deterministic
@@ -190,7 +250,7 @@ flowchart TD
 - **Self-ratification boundary** (`self_ratification.py`): *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a pre-registered source or STOP-AND-ASK.
 - **Deterministic work-product verification** (`work_verification.py`): verify the artifact against a spec, not the LLM's self-report.
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
-- **Governable deletion**: retract by lineage without touching unrelated knowledge.
+- **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (Ed25519 per validator) reach quorum (propose → vote → execute); a tombstone denylist blocks re-appearance. With a single active user there is a direct, audited deletion path (`eliminar_hecho`). See [Features → Deletion](#deletion--governance-how-things-are-deleted).
 - **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
   visible only to its owner) or public (attributed "según <autor>"). The tilde is a **human**
   decision, default **private** (fail-closed). The scope filter runs **inside** the SQL query
@@ -366,6 +426,9 @@ architecture/
 - [`architecture/setup/README.md`](architecture/setup/README.md) — core mount + CORTE (state-cutover) ceremony.
 - [`architecture/px-motor/README.md`](architecture/px-motor/README.md) — eBPF escape detector.
 - [`architecture/dashboard/README.md`](architecture/dashboard/README.md) — dashboard + telemetry.
+- [`architecture/mcp-egress/README.md`](architecture/mcp-egress/README.md) — governed MCP catalog, egress daemon and ingestion.
+- [`architecture/llm-egress/README.md`](architecture/llm-egress/README.md) — governed LLM egress daemon (separate UID/socket/nft rule).
+- [`architecture/benchmark/README.md`](architecture/benchmark/README.md) — reproducible benchmark (B0–B3) + red team.
 - [`architecture/vm/README.md`](architecture/vm/README.md) — QEMU/cloud-init VM test harness.
 - [`architecture/scripts/work_verification.md`](architecture/scripts/work_verification.md) — deterministic work-product verification (don't trust the self-report).
 - [`architecture/scripts/detector_evasion.md`](architecture/scripts/detector_evasion.md) — evasion / stalling / sandbagging detection (black-box + white-box).
