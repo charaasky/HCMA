@@ -1544,10 +1544,18 @@ class HCMAMemorySQLite:
     # A validator's identity is their Ed25519 public key; votes require the corresponding private
     # signature. The governed registry is bootstrapped by an admin and stored in the anchored hash
     # chain. Key rotation creates an audited new version; rotation quorum is a follow-up.
-    def register_pubkey(self, user, pubkey_hex, author="admin"):
+    def register_pubkey(self, user, pubkey_hex, author="admin", signature_hex=None,
+                        ts_exp=None, endorser=None):
         """Register a validator's Ed25519 public key through administrator bootstrap.
         Validate its format and persist `pubkey:<usuario>` as a governed fact. Return its version;
-        registration again rotates the key through a new audited version."""
+        registration again rotates the key through a new audited version.
+
+        Post-bootstrap (once the revocation quorum is set), the validator registry is
+        GOVERNED: rotating an existing key requires a signature from the CURRENT key of
+        that user, and adding a NEW validator requires an endorsement signed by an existing
+        validator. This closes the quorum bypass where a compromised caller rotated (or
+        added) validator keys and then forged quorum votes. During bootstrap (quorum not yet
+        set) registration is free, matching the administrator bootstrap intent."""
         import multisignatures as FM
         if not isinstance(user, str) or not user.strip():
             raise ValueError("usuario is required to register a public key")
@@ -1557,6 +1565,34 @@ class HCMAMemorySQLite:
         existing = self.current(PUBLIC_KEY_PREFIX + user)
         if existing is not None and (existing.get("value") or {}).get("pubkey_hex") == pubkey_hex:
             return existing["version"]  # idempotente: misma clave ya registrada
+        quorum_set = self.conn.execute(
+            "SELECT 1 FROM hcma_meta WHERE k='revocation_quorum'").fetchone() is not None
+        if quorum_set:
+            if not isinstance(signature_hex, str) or not signature_hex or ts_exp is None:
+                raise ValueError("pubkey registration after bootstrap requires an Ed25519 signature")
+            try:
+                ts_exp = int(ts_exp)
+            except (TypeError, ValueError):
+                raise ValueError("invalid ts_exp")
+            if ts_exp <= int(time.time()):
+                raise ValueError("signature has expired")
+            proposal_hash = FM.hash_pubkey_rotation(user, pubkey_hex, ts_exp)
+            if existing is not None:
+                # Rotation: the CURRENT key of this user must sign the new key.
+                current_pub = (existing.get("value") or {}).get("pubkey_hex")
+                if not FM.verify_vote(FM.DOMAIN_ROTATE_PUBKEY, proposal_hash, user, ts_exp,
+                                      signature_hex, current_pub):
+                    raise ValueError("key rotation requires a signature from the current key")
+            else:
+                # Addition: an existing validator must endorse the new key.
+                signer = endorser or author
+                signer_pub = self.public_key_for(signer)
+                if signer_pub is None:
+                    raise ValueError("adding a validator after bootstrap requires endorsement "
+                                     "by an existing validator")
+                if not FM.verify_vote(FM.DOMAIN_ROTATE_PUBKEY, proposal_hash, signer, ts_exp,
+                                      signature_hex, signer_pub):
+                    raise ValueError("invalid endorsement signature for new validator")
         value = {
             "username": user,
             "pubkey_hex": pubkey_hex,

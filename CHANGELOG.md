@@ -8,6 +8,28 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cerrar bypass de quórum: el registro/rotación de claves de validador era libre post-bootstrap — 2026-12-04
+
+- **Corrección (bug de seguridad)** `architecture/scripts/sqlite_memory.py` +
+  `architecture/scripts/monitor_facade.py` + `architecture/scripts/multisignatures.py` —
+  `register_pubkey` permitía rotar la clave de un validador (o agregar un validador nuevo) SIN
+  firma ni quórum, incluso después de fijado el quórum de revocación. Un actor comprometido del
+  canal de gobernanza (dashboard/socket) podía rotar las claves de los validadores legítimos a las
+  suyas (o agregar validadores falsos) y votar "como" ellos para forjar el quórum y borrar un
+  hecho, anulando la garantía de multi-firma. Ahora, post-bootstrap (quórum ya seteado):
+  - Rotación de una clave existente exige firma Ed25519 de la CLAVE ACTUAL de ese usuario
+    (nuevo dominio de separación `rotar_pubkey` en `multisignatures.py`).
+  - Alta de un validador nuevo exige endorsement firmado por un validador existente.
+  Durante el bootstrap (quórum aún no seteado) el registro sigue libre (intención de bootstrap de
+  administrador); el cambio queda auditado en la hash chain (`pubkey.registrada`).
+  Verificado ejecutando: `test_pubkey_registration_governed.py` (NUEVO — reproduce el ataque:
+  rotación sin firma rechazada, alta sin endorsement rechazada, rotación/alta legítimas aceptadas)
+  y suite de gobernanza re-ordenada al bootstrap correcto (registrar validadores → setear quórum):
+  `test_multisignature_revocation.py`, `test_multisignatures.py`, `test_governed_quorum.py`,
+  `test_governed_action.py` — todos PASS. Suite de scripts: 111 test files, 0 fallos.
+
+---
+
 ## Skills: mover compile+exec a subproceso con RLIMIT (cierra el exec en-proceso) — 2026-12-04
 
 - **Corrección (hardening)** `architecture/scripts/skill_lib.py` — la impl de skill (escrita por el

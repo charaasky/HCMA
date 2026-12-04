@@ -16,6 +16,7 @@ anchor + verify()). The pubkey registry is the identity of the validators.
 Signature domains (domain separation, avoids cross-use of signatures):
   voto_revocacion      — deletion vote of a fact
   voto_cambio_quorum   — vote to change the current quorum
+  rotar_pubkey         — validator key rotation (or endorsement of a new validator)
 """
 import hashlib
 import json
@@ -28,7 +29,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 DOMAIN_VOTE_REVOCATION = "voto_revocacion"
 DOMAIN_VOTE_CHANGE_QUORUM = "voto_cambio_quorum"
 DOMAIN_VOTE_ACTION = "voto_accion_gobernada"
-DOMAINS = (DOMAIN_VOTE_REVOCATION, DOMAIN_VOTE_CHANGE_QUORUM, DOMAIN_VOTE_ACTION)
+DOMAIN_ROTATE_PUBKEY = "rotar_pubkey"
+DOMAINS = (DOMAIN_VOTE_REVOCATION, DOMAIN_VOTE_CHANGE_QUORUM, DOMAIN_VOTE_ACTION,
+           DOMAIN_ROTATE_PUBKEY)
 
 # Vote validity window (seconds): once the expiration passes, the vote is rejected.
 EXPIRATION_VOTE_SEG = 300
@@ -100,6 +103,14 @@ def hash_proposal_action_governed(action_type, objective, reason, quorum, propos
     return compute_proposal_hash(DOMAIN_VOTE_ACTION, {
         "tipo_accion": action_type, "objetivo": objective, "motivo": reason,
         "quorum": quorum, "propuesta_por": proposed_by, "ts_propuesta": proposal_timestamp,
+    })
+
+
+def hash_pubkey_rotation(user, new_pubkey_hex, ts_exp):
+    """Binding hash of a validator public-key ROTATION (or endorsement of a new
+    validator). Binds the user, the NEW public key and the signature expiration."""
+    return compute_proposal_hash(DOMAIN_ROTATE_PUBKEY, {
+        "usuario": user, "pubkey_hex": new_pubkey_hex, "ts_exp": int(ts_exp),
     })
 
 
