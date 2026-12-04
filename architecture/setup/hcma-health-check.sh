@@ -87,8 +87,23 @@ for _ in 1 2 3 4 5 6; do
   fi
   sleep 2
 done
-[ "$dash_ok" -eq 1 ] \
-  && ok "dashboard responds on :${DASH_PORT}" || bad "dashboard does not respond on :${DASH_PORT}"
+if [ "$dash_ok" -eq 1 ]; then
+  ok "dashboard responds on :${DASH_PORT}"
+else
+  # Diagnóstico: reportar el puerto REAL del dashboard para no adivinar. Cubre el desfase
+  # /etc/hcma/dash.env vs proceso en ejecución (p.ej. el puerto cambió y el servicio no se
+  # reinició). Pista de remedio incluida.
+  DASH_PID="$(systemctl show -p MainPID --value hcma-dashboard.service 2>/dev/null)"
+  ACTUAL=""
+  if [ -n "$DASH_PID" ] && [ "$DASH_PID" != "0" ]; then
+    ACTUAL="$(ss -ltnp 2>/dev/null | awk -v pid="$DASH_PID" '$0 ~ ("pid=" pid ",") {print $4}' | sed 's/.*://' | sort -u | tr '\n' ' ')"
+  fi
+  if [ -n "$ACTUAL" ]; then
+    bad "dashboard does not respond on :${DASH_PORT} (actually listening on: ${ACTUAL}— run: sudo systemctl restart hcma-dashboard)"
+  else
+    bad "dashboard does not respond on :${DASH_PORT} (no dashboard listener; run: sudo systemctl start hcma-dashboard)"
+  fi
+fi
 
 echo ""
 if [ "$FAIL" -eq 0 ]; then
