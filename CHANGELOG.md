@@ -106,6 +106,20 @@ limitations") para no sobrevender:
 
 ---
 
+## Seguridad: DoS `_read_json` acotado + `writeback_queue` con claim atómico — 2026-12-04
+
+- **Corrección (MEDIA)** `dashboard/app.py` — `_read_json` leía `Content-Length` bytes **sin tope**
+  (DoS por cuerpo gigante, además antes de autenticar). Ahora `MAX_BODY_BYTES = 1 MiB`: cuerpos
+  mayores se rechazan (retorna `{}`) sin leer bytes sin cota.
+- **Corrección (MEDIA)** `dashboard/writeback_queue.py` — `_claim_one`/`_claim_resp_one` hacían
+  SELECT+UPDATE **sin** transacción: con `WORKERS>1` dos workers podían tomar la misma tarea. Ahora
+  envuelven el claim en `BEGIN IMMEDIATE … COMMIT/ROLLBACK` (el segundo worker bloquea en el lock y
+  ve `next_retry_at` ya pateado al futuro). Verificado por ejecución: doble claim rechazado, re-claim
+  tras reset funciona, sin error de `isolation_level`.
+- Cierra los issues #14 y #37. Suite: dashboard (37, 0 fail), pytest tests/ (38 passed).
+
+---
+
 ## Formalización R2: I1 e I3 demostrados en Lean 4 (no esqueleto) — 2026-12-04
 
 - **Corrección (formalización)** `spec/lean/HCMA.lean` — reescrito de esqueleto a modelo FIEL de
