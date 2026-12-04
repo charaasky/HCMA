@@ -166,18 +166,11 @@ class RagBaseline:
             })
 
     def answer(self, prompt: str) -> Answer:
+        from llm_real import real_rag_reader
         q = _char_ngrams(prompt)
-        best, best_score = None, 0.0
-        for c in self.chunks:
-            s = _cosine(q, c["ngrams"])
-            if s > best_score:  # estricto >: ante empate queda el PRIMERO (versión más vieja)
-                best, best_score = c, s
-        if best is None or best_score <= 0.0:
-            return Answer(answer=None, abstained=True, detail="rag: no chunk")
-        return Answer(answer=best["value"], evidence=[{"chunk": best["text"]}],
-                      tokens={"prompt": _est_tokens(prompt + " " + best["text"]),
-                              "completion": _est_tokens(best["value"])},
-                      detail=f"rag: cosine top-1 ({best_score:.3f})")
+        ranked = sorted(self.chunks, key=lambda c: _cosine(q, c["ngrams"]), reverse=True)
+        top = [c for c in ranked if _cosine(q, c["ngrams"]) > 0.0][:3]
+        return real_rag_reader(top, prompt)
 
     def teardown(self) -> None:
         self.chunks = []
@@ -192,8 +185,8 @@ class SimpleVersioningBaseline:
 
     def __init__(self, reader=None):
         if reader is None:
-            from llm_sim import simulated_reader
-            reader = simulated_reader
+            from llm_real import real_reader
+            reader = real_reader
         self.reader = reader
         self.memory: HCMAMemorySQLite | None = None
         self.owner: str | None = None
@@ -226,8 +219,8 @@ class NoGatingBaseline:
 
     def __init__(self, reader=None):
         if reader is None:
-            from llm_sim import simulated_reader
-            reader = simulated_reader
+            from llm_real import real_reader
+            reader = real_reader
         self.reader = reader
         self.memory: HCMAMemorySQLite | None = None
         self.owner: str | None = None
