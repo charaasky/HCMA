@@ -46,7 +46,7 @@ HR.request_tool(m, "kicad", origin="internet", session_id="agente-1")
 check("1a. solicitar → solicitada", HR.status(m, "kicad") == HR.REQUESTED)
 check("1b. aún no cableada", not HR.is_wired(m, "kicad"))
 check("1c. aprobar instalación (humano)", HR.approve_installation(m, "kicad", "humano"))
-check("1d. marcar instalada", HR.mark_installed(m, "kicad", "internet"))
+check("1d. marcar instalada", HR.mark_installed(m, "kicad", "internet", "abc123def"))
 check("1e. aprobar cableado (humano)", HR.approve_wiring(m, "kicad", "humano"))
 check("1f. cableada (consumible)", HR.is_wired(m, "kicad"))
 
@@ -55,11 +55,11 @@ m2 = _mk()
 HR.request_tool(m2, "lean", session_id="a")
 check("2a. cablear antes de instalar → False", not HR.approve_wiring(m2, "lean", "h"))
 check("2b. marcar instalada antes de aprobar → False",
-      not HR.mark_installed(m2, "lean", "internet"))
+      not HR.mark_installed(m2, "lean", "internet", "abc123def"))
 check("2c. aprobar instalación dos veces → False (segunda vez)",
       HR.approve_installation(m2, "lean", "h") and not HR.approve_installation(m2, "lean", "h"))
 
-print("\n[3] repo_privado exige hash del escaneo de seguridad")
+print("\n[3] hash de integridad obligatorio (internet y repo_privado)")
 m3 = _mk()
 HR.request_tool(m3, "openfoam", origin="repo_privado", session_id="a")
 HR.approve_installation(m3, "openfoam", "h")
@@ -67,6 +67,12 @@ check("3a. repo_privado sin hash → rechazado", not HR.mark_installed(m3, "open
                                                                       "repo_privado", ""))
 check("3b. repo_privado con hash → ok",
       HR.mark_installed(m3, "openfoam", "repo_privado", "abc123def"))
+m3b = _mk()
+HR.request_tool(m3b, "kicad", origin="internet", session_id="a")
+HR.approve_installation(m3b, "kicad", "h")
+check("3c. internet sin hash → rechazado", not HR.mark_installed(m3b, "kicad", "internet", ""))
+check("3d. internet con hash → ok",
+      HR.mark_installed(m3b, "kicad", "internet", "abc123def"))
 
 print("\n[4] Rechazo humano (terminal) y origen inválido")
 m4 = _mk()

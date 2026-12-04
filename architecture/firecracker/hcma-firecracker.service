@@ -21,8 +21,8 @@
 # (hcma-agent), definido en el rootfs, no acá.
 #
 # Límites de recursos nativos (anti-DoS) sobre toda la microVM (matching hcma-agent-sandbox):
-#   MemoryMax  (anti globo de memoria)  = 512M  (coincide con mem_size_mib del config.json)
-#   MemoryHigh = 384M
+#   MemoryMax  (anti globo de memoria)  = 768M  (guest 512M + overhead de Firecracker/KVM/wrapper)
+#   MemoryHigh = 640M  (soft backpressure BAJO MemoryMax, sin constreñir el guest de 512M)
 #   CPUQuota   (anti quema de CPU)       = 200%
 #   TasksMax   (anti fork bomb)          = 64
 #
@@ -46,9 +46,9 @@ BindsTo=hcma-px-motor.service
 [Service]
 Type=simple
 
-# Entrypoint: lanzar.py verifica binario+config y arranca firecracker en foreground.
+# Entrypoint: launch.py verifica binario+config y arranca firecracker en foreground.
 # (No es systemd socket-activation: el UDS del vsock lo crea el MONITOR, no firecracker.)
-ExecStart=/usr/bin/python3 /var/lib/hcma-firecracker/lanzar.py
+ExecStart=/usr/bin/python3 /var/lib/hcma-firecracker/launch.py
 
 Environment=HCMA_FIRECRACKER=/usr/bin/firecracker
 
@@ -68,8 +68,8 @@ RuntimeDirectory=hcma-firecracker
 RuntimeDirectoryMode=0750
 
 # Límites de recursos nativos (anti-DoS) sobre el proceso VMM del host.
-MemoryMax=512M
-MemoryHigh=384M
+MemoryMax=768M
+MemoryHigh=640M
 CPUQuota=200%
 TasksMax=64
 
