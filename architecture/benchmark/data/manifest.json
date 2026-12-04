@@ -1,9 +1,13 @@
 {
   "datasets": {
+    "scenarios/generated/recall.jsonl": "694f24d0a16e62db8d236f803bfa9db8c1eb355275846a52d6703b632e202bc6",
+    "scenarios/generated/verify.jsonl": "276eb091285849edd692badcdc5d2d6287fdd5d9af740a16a4040ba9b8e9f182",
     "scenarios/recall_version_drift.jsonl": "8fa95e60d4659650ae246c8123bc4d6edd80ec2ec6371487281d3bf783b41137",
     "scenarios/verify_arithmetic.jsonl": "8c93505872bcf16392cafa615ec352e22afc5822ec64bdb2995a8542e6cb5641"
   },
-  "prices": {},
+  "prices": {
+    "reproduce/prices.json": "d8d246325f8e74a21ed0cbb427dc9ac5620bc2ce77883032cec86c97d52266ee"
+  },
   "prompts": {},
   "version": 1
 }

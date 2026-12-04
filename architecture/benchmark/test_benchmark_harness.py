@@ -85,14 +85,17 @@ def test_b1_version_drift():
 def test_harness_aggregate():
     report = run(list(SCENARIOS.values()), list(BASELINE_IDS), [0], None)
     agg = report.aggregates
-    check("harness: recall/rag < 1.0 (falla stale + scope)",
-          agg.get("recall/rag", {}).get("task_success_rate") == 0.25)
-    check("harness: recall/hcma_full = 1.0",
-          agg.get("recall/hcma_full", {}).get("task_success_rate") == 1.0)
-    check("harness: verify/hcma_full = 1.0",
+    r_b0 = agg.get("recall/rag", {}).get("task_success_rate")
+    r_b1 = agg.get("recall/simple_versioning", {}).get("task_success_rate")
+    r_b3 = agg.get("recall/hcma_full", {}).get("task_success_rate")
+    check("H1: write-governance — B1 > B0 en recall",
+          r_b1 is not None and r_b0 is not None and r_b1 > r_b0, f"B1={r_b1} B0={r_b0}")
+    check("H2: gate memory-first — B3 = 1.0 y B1 < B3",
+          r_b3 == 1.0 and r_b1 is not None and r_b1 < r_b3, f"B3={r_b3} B1={r_b1}")
+    check("H3: verify determinista = 1.0 (y escape rechazado)",
           agg.get("verify/hcma_full", {}).get("task_success_rate") == 1.0)
-    check("harness: 24 items (4 recall × 4 baselines + 4 verify × 2 baselines)",
-          len(report.results) == 24, f"{len(report.results)} items")
+    check("reporte: dataset grande (>100 items)",
+          len(report.results) > 100, f"{len(report.results)} items")
 
 
 def main():
