@@ -241,7 +241,7 @@ Orden sugerido, cada fase con entregable y criterio de salida.
 | **R3 — Refinement** | ✅ `docs/refinement.md` (matriz I1–I13 → código:línea → test; transiciones → método; gaps) | trazabilidad spec→código por invariante |
 | **R4 — Experimento pre-registrado** | ✅ `docs/preregistration.md` (H1–H4 direccionales + diseño within-subjects + análisis pareado + hash de pre-registro) | protocolo congelado; corrida completa (LLM real) pendiente |
 | **R5 — Red team independiente** | ✅ `architecture/benchmark/redteam.py` (memory poisoning / calculator escape / SSRF / replay) + `test_redteam.py` | FA=0, FR=0 |
-| **R6 — Benchmark público** | contenedor + dataset + leaderboard | terceros reproducen `report.json` |
+| **R6 — Benchmark público** | ✅ `docs/benchmark_public.md` + `reproduce/Dockerfile` + `requirements.txt` + manifest + leaderboard | terceros reproducen `report.json` (contenedor + `--check-manifest`) |
 
 **Relación con esta batería:** R4 (experimento pre-registrado) *es* esta batería ejecutada con los 4
 baselines. R0–R3 le dan a la batería una **especificación formal** contra la cual medir (no solo
