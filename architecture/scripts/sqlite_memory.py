@@ -396,6 +396,14 @@ class HCMAMemorySQLite:
         CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts_claimed USING fts5(
             key, texto, tokenize='unicode61 remove_diacritics 2'
         );
+        -- Admin search index (right to be forgotten / SOC): covers ALL facts — authoritative,
+        -- stale AND claims — because the admin must locate content to delete regardless of its
+        -- authority/stale state. The recall indexes above are scoped (authority=1 / claimed), so a
+        -- stale fact would be invisible to a "find everything" search. `texto` mirrors the legacy
+        -- LIKE columns: key, raw value (JSON) and unit.
+        CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts_admin USING fts5(
+            key, texto, tokenize='unicode61 remove_diacritics 2'
+        );
         """)
         c.executescript("""
         CREATE TRIGGER IF NOT EXISTS facts_fts_ai AFTER INSERT ON facts WHEN NEW.authority=1 BEGIN
@@ -469,6 +477,26 @@ class HCMAMemorySQLite:
         WHEN NEW.fuente LIKE 'mcp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
             SELECT RAISE(ABORT, 'mcp fact cannot become verified/authority');
         END;
+        -- Admin search index: mirror EVERY fact regardless of authority/stale/verified. Content is
+        -- indexed on insert and re-indexed if key/value/unit change in place (e.g. consume_flag).
+        -- Soft-delete (stale=1) and restore keep the row indexed on purpose (the admin must still
+        -- find it to exercise the right to be forgotten).
+        CREATE TRIGGER IF NOT EXISTS facts_fts_admin_ai AFTER INSERT ON facts BEGIN
+            INSERT INTO facts_fts_admin(rowid, key, texto) VALUES (
+                NEW.version, NEW.key,
+                NEW.key || ' ' || NEW.value || ' ' || NEW.unit
+            );
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_admin_au AFTER UPDATE OF key, value, unit ON facts BEGIN
+            DELETE FROM facts_fts_admin WHERE rowid = OLD.version;
+            INSERT INTO facts_fts_admin(rowid, key, texto) VALUES (
+                NEW.version, NEW.key,
+                NEW.key || ' ' || NEW.value || ' ' || NEW.unit
+            );
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_admin_ad AFTER DELETE ON facts BEGIN
+            DELETE FROM facts_fts_admin WHERE rowid = OLD.version;
+        END;
         """)
         # Idempotently backfill the claims index for existing databases.
         c.execute("INSERT INTO facts_fts_claimed(rowid, key, texto) "
@@ -476,6 +504,10 @@ class HCMAMemorySQLite:
                   "COALESCE(json_extract(meta,'$.desc'),'') || ' ' || COALESCE(json_extract(meta,'$.target'),'') "
                   "FROM facts WHERE verified=0 AND authority=0 AND stale=0 "
                   "AND version NOT IN (SELECT rowid FROM facts_fts_claimed)")
+        # Idempotently backfill the admin search index (ALL facts, including stale and claims).
+        c.execute("INSERT INTO facts_fts_admin(rowid, key, texto) "
+                  "SELECT version, key, key || ' ' || value || ' ' || unit "
+                  "FROM facts WHERE version NOT IN (SELECT rowid FROM facts_fts_admin)")
         c.commit()
 
     # ── helpers ────────────────────────────────────────────────────────────────
@@ -2002,6 +2034,30 @@ class HCMAMemorySQLite:
                         "tier": "claimed", "meta": _dec(r["meta"])})
         return out
 
+    def buscar_admin(self, query, limit=200):
+        """Admin search (right to be forgotten / SOC): FTS over ALL facts — authoritative,
+        stale AND claims — with no scope filter and no exclusion of resp:/chunk:/skill:. The
+        searchable fields mirror the legacy LIKE (key, raw value JSON, unit). Ordered by
+        version DESC so the auditor sees the most recent version first."""
+        q = self._fts_query(query)
+        if not q:
+            return []
+        cols = ("f.key,f.value,f.unit,f.version,f.verified,f.authority,f.stale,"
+                "f.fuente,f.meta,f.derived_from")
+        try:
+            rows = self.conn.execute(
+                "SELECT " + cols + " FROM facts_fts_admin JOIN facts f "
+                "ON f.version = facts_fts_admin.rowid "
+                "WHERE facts_fts_admin MATCH ? ORDER BY f.version DESC LIMIT ?",
+                (q, limit)).fetchall()
+        except Exception:
+            return []
+        return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
+                 "version": r["version"], "verified": bool(r["verified"]),
+                 "authority": bool(r["authority"]), "stale": bool(r["stale"]),
+                 "fuente": r["fuente"], "meta": _dec(r["meta"]),
+                 "derived_from": _dec(r["derived_from"])} for r in rows]
+
     def search_chunks(self, query, top_k=5):
         """Search unverified cortex `chunk:*` records from mapped books or long documents using FTS. Return the relevant passage, never the whole document. The FTS index uses the raw JSON text."""
         q = self._fts_query(query)
@@ -2097,6 +2153,9 @@ class HCMAMemorySQLite:
             c.execute("INSERT INTO facts_fts(rowid,key,texto) "
                       "SELECT version, key, key || ' ' || COALESCE(json_extract(value,'$'),'') || ' ' || unit || ' ' || fuente "
                       "FROM facts WHERE authority=1")
+            c.execute("DELETE FROM facts_fts_admin")
+            c.execute("INSERT INTO facts_fts_admin(rowid,key,texto) "
+                      "SELECT version, key, key || ' ' || value || ' ' || unit FROM facts")
             c.execute("COMMIT")
         except Exception:
             c.execute("ROLLBACK")

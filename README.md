@@ -31,6 +31,8 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Restore** — a human can restore a revoked fact.
 - **Right to erasure / document tree** — ingested documents (PDF/text/web) become `doc:*` roots;
   deleting a tree removes the whole lineage cascade without touching unrelated knowledge.
+- **Admin search (right to be forgotten)** — full-text search (FTS5) over *all* facts —
+  authoritative, stale and claims — by key/value/unit, to locate content for legal removal.
 - **Governed actions (quorum)** — security-degrading actions (rehabilitate an incident, approve a
   tool, …) require a quorum of signed votes.
 
@@ -60,6 +62,10 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 
 ### Observability & detection
 - **Incident lifecycle** — detect → block → quarantine → review → patch → rehabilitate.
+- **Memory SOC (contamination detector)** — deterministic structural scan of the whole store
+  (prompt-injection directives, exfiltration, secrets/PEM/API keys, invisible Unicode, PII,
+  encoded blobs, and suspicious provenance "untrusted source asking for authority"), surfaced in
+  the dashboard as a ranked review queue.
 - **Evasion / sandbagging detection** — black-box surface heuristics + white-box sandbagging probe
   + a dashboard evasion chart (see [Security features](#7-evasion--sandbagging-detection)).
 - **Forecast (advisory)** — TimesFM (or EWMA baseline) drift forecast, stored as observed
@@ -68,6 +74,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 ### Benchmark, red team & formal spec
 - Reproducible benchmark (B0–B3 baselines), adversarial red team, threat model and formal spec
   (TLA+/Lean) under `docs/` and `architecture/benchmark/`.
+- **Lean proofs (R2)** — the data invariants **I1 (authority)** and **I3 (hash chain)** (plus
+  I2/I4/I11) are proven in Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry`;
+  the only assumption is SHA-256 collision-resistance (`hashFn_injective`).
 
 ## Memory model and deterministic recall
 

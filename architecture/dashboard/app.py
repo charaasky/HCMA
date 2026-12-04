@@ -764,21 +764,18 @@ def _memory_facts(q=None, limit=200):
         c = m.conn
         cols = "key,value,unit,version,verified,authority,stale,fuente,meta,derived_from"
         if q:
-            like = f"%{q}%"
             # searches by key OR by content (value/JSON) OR by unit, to locate a specific text that
-            # must be removed (right to be forgotten / legal request).
-            rows = c.execute(
-                f"SELECT {cols} FROM facts WHERE key LIKE ? OR value LIKE ? OR unit LIKE ? "
-                "ORDER BY version DESC LIMIT ?",
-                (like, like, like, limit)).fetchall()
+            # must be removed (right to be forgotten / legal request). Routed through the
+            # facts_fts_admin FTS5 index (no LIKE '%...%' full scan).
+            facts = m.buscar_admin(q, limit=limit)
         else:
             rows = c.execute(
                 f"SELECT {cols} FROM facts ORDER BY version DESC LIMIT ?", (limit,)).fetchall()
-        facts = [{"key": r["key"], "value": json.loads(r["value"]), "unit": r["unit"],
-                  "version": r["version"], "verified": bool(r["verified"]),
-                  "authority": bool(r["authority"]), "stale": bool(r["stale"]),
-                  "fuente": r["fuente"], "meta": json.loads(r["meta"] or "{}"),
-                  "derived_from": json.loads(r["derived_from"] or "{}")} for r in rows]
+            facts = [{"key": r["key"], "value": json.loads(r["value"]), "unit": r["unit"],
+                      "version": r["version"], "verified": bool(r["verified"]),
+                      "authority": bool(r["authority"]), "stale": bool(r["stale"]),
+                      "fuente": r["fuente"], "meta": json.loads(r["meta"] or "{}"),
+                      "derived_from": json.loads(r["derived_from"] or "{}")} for r in rows]
         return {"available": True, "facts": facts}
     finally:
         m.close()

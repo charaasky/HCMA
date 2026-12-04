@@ -2,7 +2,47 @@
 
 Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (decision) and states how it was verified (execution versus inspection/provenance). Commits are on `main` (remote `github.com-hmca:charaasky/HMCA`).
 
+## Formalización R2: I1 e I3 demostrados en Lean 4 (no esqueleto) — 2026-12-04
+
+- **Corrección (formalización)** `spec/lean/HCMA.lean` — reescrito de esqueleto a modelo FIEL de
+  `sqlite_memory.py`: `hashFn prev payload` abstrae `sha256(prev ++ "|" ++ canon(payload))`;
+  `Entry (seq,payload,hash)` + `validFrom`/`badSeq` espejan `facts_log` y `verify()`; `Fact` +
+  `trustedSource` espejan `TRUSTED_SOURCES = {calculator, calculadora, usuario, ingeniero, tabla}`.
+  Corrige el esqueleto previo que omitía `calculator`/`tabla`.
+- **I3 (hash chain) demostrada**: `chainHead_append` (append-only), `tamper_changes_head`
+  (fingerprint), `buildChain_valid`, `badSeqFrom_none_iff_valid`, `verify_valid`,
+  `tamper_breaks_validity` (cambiar un payload sin recomputar su hash rompe la validez), y
+  `head_eq_chainHead` (head = fold sobre payloads).
+- **I1 (autoridad) demostrada**: `I1_authority` (authority ⟹ verified ∧ fresh),
+  `derive_ignores_declared_authority`, `I11_untrusted_never_canonical`, `I11_agent_cannot_force`,
+  `I1_single_authority_per_key` (≤1 autoridad/key).
+- **Sin `sorry`/`admit`.** Único `axiom`: `hashFn_injective` (resistencia a colisiones de SHA-256);
+  único `opaque`: `hashFn`. Verificado por ejecución: `lean HCMA.lean` (v4.36.0, core, sin Mathlib)
+  → 0 errores, 0 warnings. `spec/lean/README.md` actualizado con la tabla de teoremas.
+- **Límite honesto**: R3 (refinement Python→Lean) sigue pendiente; esto demuestra los invariantes
+  sobre el modelo fiel, no que la implementación los refine.
+
 ---
+
+---
+## Perf: búsqueda admin por FTS5 (cierra full scan `LIKE '%q%'`) — 2026-12-04
+
+- **Corrección (perf)** `sqlite_memory.py` — nueva tabla `facts_fts_admin` (FTS5) que indexa TODOS
+  los hechos (autoritativos, demoted y stale), con triggers de INSERT/UPDATE/DELETE y backfill
+  idempotente, más el método `buscar_admin(q, limit)`. Reemplaza el `LIKE '%q%'` sobre `facts`
+  (full scan O(n), bottleneck #6) por `facts_fts_admin MATCH` con join y `ORDER BY version DESC`.
+- **Corrección (completitud)** los índices de recall previos (`facts_fts` authority=1;
+  `facts_fts_claimed` 0/0/0) dejaban INVISIBLES a los hechos "demoted" (authority=0, stale=0,
+  verified=1) y a los stale (authority=0, stale=1): la búsqueda admin del "derecho al olvido" los
+  perdía. `facts_fts_admin` los indexa a todos (verificado por ejecución: claim, demoted y stale
+  recuperables; `buscar_admin` ⊇ búsqueda `LIKE` legacy, no pierde contenido).
+- **Corrección (app)** `app.py` `_memory_facts()` enruta `q` por `m.buscar_admin(q, limit)`.
+- **Test** verificado por ejecución: fixture claim + demoted + stale; backfill/reopen idempotente
+  (sin duplicados); reindex tras `consume_flag` (UPDATE in-place de `value`). Suite: scripts (106),
+  dashboard (37), benchmark (3), scripts/tests (14) y pytest tests/ (38 passed, 4 skipped) — 0 fail.
+
+---
+
 ---
 
 ## Endurecimiento del monitor (4 hallazgos re-verificados) + instalación fail-closed — 2026-12-04
