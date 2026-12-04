@@ -51,6 +51,35 @@ def _run(env_extra, args=("check",), fake_id=False):
     return p.stdout, p.returncode
 
 
+def _run_apply_atomic():
+    """Ejecuta `apply` con un NFT fake que FALLA en el -f (carga) y registra cada invocación.
+    Devuelve (exit, lista_de_invocaciones, ruleset_stdin)."""
+    tmpdir = tempfile.mkdtemp(prefix="fw_atomic_")
+    log = os.path.join(tmpdir, "nft.log")
+    stdin_file = os.path.join(tmpdir, "nft.stdin")
+    with open(os.path.join(tmpdir, "nft"), "w") as f:
+        f.write('#!/bin/sh\n'
+                'echo "$@" >> "$NFT_LOG"\n'
+                'if [ "$1" = "-f" ]; then\n'
+                '  cat > "$NFT_STDIN"\n'
+                '  exit 1\n'
+                'fi\n'
+                'cat\n')
+    os.chmod(os.path.join(tmpdir, "nft"), 0o755)
+    env = dict(os.environ)
+    env["NFT"] = os.path.join(tmpdir, "nft")
+    env["NFT_LOG"] = log
+    env["NFT_STDIN"] = stdin_file
+    env["HCMA_SIGNER_UID"] = "102"
+    env["HCMA_MONITOR_UID"] = "999"
+    p = subprocess.run(["sh", SCRIPT, "apply"], env=env, capture_output=True, text=True)
+    invocations = open(log).read().strip().split("\n") if os.path.exists(log) else []
+    ruleset = open(stdin_file).read() if os.path.exists(stdin_file) else ""
+    import shutil
+    shutil.rmtree(tmpdir)
+    return p.returncode, invocations, ruleset
+
+
 def main():
     # 1) ruleset correcto: drop para signer(102) y monitor(999), policy accept.
     out, rc = _run({"HCMA_SIGNER_UID": "102", "HCMA_MONITOR_UID": "999"})
@@ -63,6 +92,15 @@ def main():
     # 2) fail-closed: `id` no resuelve al usuario => aborta (no emite ruleset).
     out2, rc2 = _run({"HCMA_SIGNER_UID": "", "HCMA_MONITOR_UID": ""}, fake_id=True)
     check("signer sin UID aborta (fail-closed)", rc2 != 0, rc2)
+
+    # 3) apply atómico: UN ÚNICO `nft -f -` (sin `delete table` separado). Si la carga falla,
+    # la transacción revierte y la tabla vieja queda intacta (fail-closed, no fail-open).
+    rc3, invocs, ruleset = _run_apply_atomic()
+    check("apply con nft roto falla (exit != 0)", rc3 != 0, rc3)
+    check("apply = UNA sola invocación de nft (sin delete separado)", len(invocs) == 1, invocs)
+    check("la única invocación es `-f -`", invocs == ["-f -"], invocs)
+    check("el ruleset usa `flush table` (reemplazo atómico en un archivo)",
+          "flush table" in ruleset, ruleset)
 
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)

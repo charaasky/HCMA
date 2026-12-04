@@ -39,6 +39,7 @@ MAX_LOGIN_ATTEMPTS = 5                # threshold for the GLOBAL soft rate-limit
 LOGIN_BACKOFF_BASE_SECONDS = 60       # 1st failure -> 1 minute
 LOGIN_BACKOFF_MAX_SECONDS = 3600      # cap -> 1 hour (never a full day)
 LOGIN_FAILURE_WINDOW_SECONDS = 86400  # window (1 day) for the global soft rate-limit
+MAX_IP_FAILURES = 30  # failed logins (ANY username) from one IP that lock that IP (CPU amplification guard)
 
 ROLES = ("admin", "user", "viewer")
 _LEGACY_ROLES = {"usuario": "user", "visor": "viewer"}
@@ -416,6 +417,25 @@ def is_locked(username, ip=None):
     if last is None:
         return False
     return (time.time() - last) < backoff_seconds(username, ip=ip)
+
+
+def ip_failed_count(ip, window=LOGIN_FAILURE_WINDOW_SECONDS):
+    """Failed logins (ANY username) from one IP within the window. Used for the per-IP lockout
+    that bounds the CPU an anonymous caller can burn via PBKDF2 on non-existent usernames (which
+    have no per-username backoff streak)."""
+    c = _db()
+    try:
+        row = c.execute(
+            "SELECT COUNT(*) FROM login_attempts WHERE ip=? AND success=0 AND ts>=?",
+            (ip, time.time() - window)).fetchone()
+        return row[0]
+    finally:
+        c.close()
+
+
+def ip_locked(ip):
+    """True if the IP has reached the per-IP failure threshold (any username)."""
+    return ip_failed_count(ip) >= MAX_IP_FAILURES
 
 
 def login_attempts(username=None, limit=200):

@@ -1733,11 +1733,19 @@ class Handler(BaseHTTPRequestHandler):
             wait = int(round(auth.backoff_remaining(username, ip)))
             return self._send(423, {"ok": False, "locked": True, "backoff_seconds": wait,
                                    "error": f"too many failed attempts; retry in {wait} s."})
+        # (hallazgo: amplificación de CPU) tope por IP independiente del usuario, ANTES de quemar
+        # PBKDF2: un atacante que rota usuarios inexistentes no activa el backoff por-usuario y
+        # podía quemar ~145 ms de CPU por petición sin límite. 429 solo tras N fallos de ESA IP.
+        if auth.ip_locked(ip):
+            return self._send(429, {"ok": False, "rate_limited": True,
+                                   "error": "too many failed attempts from this IP"})
         u = auth.user(username)
         if u is None or not u["enabled"]:
             # (anti-enumeración) un usuario inexistente quema el MISMO PBKDF2 (timing) y devuelve
             # la MISMA respuesta (401) que un usuario válido con contraseña incorrecta.
             auth._dummy_verify_password(password)
+            # se registra para que también cuente en el tope por-IP y en el backoff por-usuario.
+            auth.record_attempt(username, ip, success=False, event="usuario_inexistente")
             return self._send(401, {"ok": False, "error": "Invalid credentials"})
         if not auth.authenticate(username, password):
             auth.record_attempt(username, ip, success=False, event="credenciales_invalidas")

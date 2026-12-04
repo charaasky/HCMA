@@ -48,8 +48,23 @@ def test_pbkdf2_roundtrip():
     check("PBKDF2 rechaza password incorrecta", auth._verify_password("otra", salt, h) is False)
 
 
+def test_ip_lockout_after_many_failures():
+    # hallazgo: un atacante que rota usuarios inexistentes desde la MISMA IP no activa el backoff
+    # por-usuario y podía quemar PBKDF2 sin límite. El tope por-IP (independiente del usuario)
+    # debe bloquear esa IP tras N fallos, acotando la amplificación de CPU.
+    auth.init()
+    ip = "203.0.113.9"
+    for i in range(auth.MAX_IP_FAILURES):
+        auth.record_attempt("ghost%d" % i, ip, success=False, event="usuario_inexistente")
+    check("per-IP count alcanza el tope", auth.ip_failed_count(ip) >= auth.MAX_IP_FAILURES,
+          auth.ip_failed_count(ip))
+    check("per-IP lockout tras N fallos de usuarios distintos", auth.ip_locked(ip) is True)
+    check("IP distinta no queda bloqueada", auth.ip_locked("198.51.100.7") is False)
+
+
 if __name__ == "__main__":
     test_totp_anti_reuso()
     test_pbkdf2_roundtrip()
+    test_ip_lockout_after_many_failures()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

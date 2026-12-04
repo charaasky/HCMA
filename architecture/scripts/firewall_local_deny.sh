@@ -31,8 +31,13 @@ resolve() {
   fi
 }
 
+# El reemplazo se hace en UNA SOLA transacción de `nft -f -`: `add table` (idempotente) +
+# `flush table` (limpia lo viejo) + reglas. Si cualquier línea falla, nft revierte TODA la
+# transacción y la tabla vieja queda intacta (fail-closed). Antes se hacía `delete table` en un
+# comando y la carga en otro: si la carga fallaba, la tabla vieja ya estaba borrada (fail-open).
 emit_ruleset() {
   echo "add table inet ${TABLE}"
+  echo "flush table inet ${TABLE}"
   echo "add chain inet ${TABLE} egreso_local { type filter hook output priority 0; policy accept; }"
   echo "add rule inet ${TABLE} egreso_local meta skuid ${SIGNER_UID} drop"
   echo "add rule inet ${TABLE} egreso_local meta skuid ${MONITOR_UID} drop"
@@ -40,7 +45,6 @@ emit_ruleset() {
 
 apply() {
   resolve
-  "$NFT" delete table inet "$TABLE" 2>/dev/null || true
   emit_ruleset | "$NFT" -f -
   echo "OK: nftables ${TABLE} applied atomically (default-deny signer=${SIGNER_UID} monitor=${MONITOR_UID})"
 }

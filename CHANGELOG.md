@@ -8,6 +8,27 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cerrar amplificación de CPU en login y firewall local no-atómico — 2026-12-04
+
+- **Corrección (hardening)** `architecture/dashboard/auth.py` + `architecture/dashboard/app.py` —
+  un usuario INEXISTENTE quemaba un PBKDF2 completo (~145 ms CPU) para igualar el timing
+  (anti-enumeración) pero NO se registraba, así que `is_locked(username, ip)` nunca disparaba y un
+  atacante podía quemar CPU sin límite rotando nombres. Ahora: (1) el intento de usuario inexistente
+  se registra (`event="usuario_inexistente"`); (2) hay un tope por-IP independiente del usuario
+  (`MAX_IP_FAILURES=30`, `ip_failed_count`/`ip_locked`) chequeado ANTES de quemar PBKDF2, que
+  devuelve 429 tras N fallos de ESA IP. Verificado ejecutando: `test_auth_login_security.py` 0 FAIL
+  (per-IP lockout tras N fallos de usuarios distintos; IP distinta no bloqueada).
+
+- **Corrección (bug)** `architecture/scripts/firewall_local_deny.sh` — `apply` hacía
+  `nft delete table` en un comando y cargaba las reglas en OTRO: si la carga fallaba, la tabla vieja
+  ya estaba borrada (fail-open), contradiciendo "applied atomically". Ahora `emit_ruleset` emite
+  `add table` (idempotente) + `flush table` + reglas, y `apply` lo aplica en UN ÚNICO `nft -f -`
+  (transacción atómica: si falla, revierte todo y la tabla vieja queda intacta). Verificado
+  ejecutando: `test_firewall_local_deny.py` 0 FAIL (apply = UNA sola invocación de `nft -f -`,
+  sin `delete` separado; reglas usan `flush table`).
+
+---
+
 ## Cerrar bypass de quórum: el registro/rotación de claves de validador era libre post-bootstrap — 2026-12-04
 
 - **Corrección (bug de seguridad)** `architecture/scripts/sqlite_memory.py` +
