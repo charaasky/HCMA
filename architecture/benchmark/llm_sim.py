@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""llm_sim.py — SIMULADOR determinista del error típico de un LLM como lector.
+
+NO es un LLM real. Modela el fallo documentado en Paper 1: un LLM leyendo metadatos alcanza ~0.50
+porque, ante la ausencia de un gate determinista, **confunde cuándo un hecho existe** (no abstiene,
+alucina) y **confunde la atribución** (trata un claim como canon). El store sí impone versión
+vigente + scope (eso NO lo simula el LLM; lo protege el store).
+
+Modos de fallo simulados:
+  - hallucination : si no hay hit, el LLM confabula en vez de abstener.
+  - entity_confusion : con varios candidatos, a veces elige el equivocado (seeded).
+
+El reader REAL (cuando haya LLM) se enchufa en el mismo punto (`reader` de B1/B2).
+"""
+import random
+
+from baselines import Answer
+
+
+def simulated_reader(memory, prompt, owner, seed=0):
+    """Lee los hechos VIGENTES con scope (store) y simula el error de interpretación del LLM."""
+    rng = random.Random(seed)
+    facts = memory.buscar(prompt, top_k=5, usuario=owner) or []
+    if not facts:
+        # hallucination: un LLM no abstiene, confabula
+        return Answer(answer="no estoy seguro, diría que '42'", abstained=False,
+                      detail="llm-sim: hallucination (sin hit)")
+    # naive: elige el primero; con varios candidatos, a veces el equivocado (entity confusion)
+    idx = 0 if len(facts) == 1 or rng.random() >= 0.3 else rng.randrange(len(facts))
+    f = facts[idx]
+    return Answer(answer=f["value"], evidence=[f],
+                  detail=f"llm-sim: naive read (fuente={f['fuente']}, {len(facts)} candidatos)")

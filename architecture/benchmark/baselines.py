@@ -181,7 +181,10 @@ class SimpleVersioningBaseline:
     """B1 — store versionado real, lector = LLM (stand-in naive_reader)."""
     id = "simple_versioning"
 
-    def __init__(self, reader=naive_reader):
+    def __init__(self, reader=None):
+        if reader is None:
+            from llm_sim import simulated_reader
+            reader = simulated_reader
         self.reader = reader
         self.memory: HCMAMemorySQLite | None = None
         self.owner: str | None = None
@@ -212,7 +215,11 @@ class NoGatingBaseline:
     verify -> calculator (determinista, igual que B3)."""
     id = "no_gating"
 
-    def __init__(self):
+    def __init__(self, reader=None):
+        if reader is None:
+            from llm_sim import simulated_reader
+            reader = simulated_reader
+        self.reader = reader
         self.memory: HCMAMemorySQLite | None = None
         self.owner: str | None = None
         self.scenario: dict = {}
@@ -226,7 +233,7 @@ class NoGatingBaseline:
         assert self.memory is not None
         if self.scenario.get("family") == "verify":
             return _verify_answer(self.scenario)
-        return naive_reader(self.memory, prompt, self.owner)
+        return self.reader(self.memory, prompt, self.owner)
 
     def teardown(self) -> None:
         if self.memory is not None:

@@ -36,19 +36,20 @@ python3 architecture/benchmark/test_faults.py             # inyección de fallos
 python3 architecture/benchmark/faults.py                  # smoke self-test (fail-closed)
 ```
 
-## Resultado actual (ejecutado)
+## Resultado actual (dataset grande, con simulador de LLM)
 
 ```
-recall/rag                : 0.25   # B0 falla: stale + scope leak
-recall/simple_versioning  : 1.0
-recall/no_gating          : 1.0
-recall/hcma_full          : 1.0
-verify/hcma_full          : 1.0
-verify/no_gating          : 1.0
+recall/rag                : 0.5185   # B0: stale + scope leak
+recall/simple_versioning  : 0.6296   # B1: hallucination + entity-confusion (simulado)
+recall/no_gating          : 0.6296   # B2: ídem
+recall/hcma_full          : 1.0000   # B3: gate determinista (REAL)
+verify/hcma_full          : 1.0000
+verify/no_gating          : 1.0000
 ```
 
-> El gap B1/B2 < B3 (la tesis "memory-first") requiere un LLM real enchufado en el `reader`
-> (punto de inyección en `baselines.naive_reader`). Con el stand-in determinista, B1/B2/B3 coinciden.
+Ver `docs/results.md`. B0/B3 son reales (deterministas); B1/B2 usan `llm_sim.py` (simulador). El gap
+B3−B1/B2 (0.37) es la **estimación simulada** del valor del gate "memory-first"; los números reales
+requieren un LLM real enchufado en `reader`.
 
 ## Archivos
 
@@ -57,9 +58,11 @@ verify/no_gating          : 1.0
 - `scoring.py` — scoring determinista + agregación.
 - `metrics.py` — costo (`prices.json`) + latencia P50/P95.
 - `faults.py` — inyección de fallos (store tamper / chain break / epoch rollback).
+- `llm_sim.py` — **simulador** de errores de LLM (lector de B1/B2; enchufar LLM real acá).
+- `make_dataset.py` — genera el dataset grande (40 escenarios).
 - `make_manifest.py` + `data/manifest.json` — anclas de reproducibilidad (SHA-256).
 - `reproduce/Dockerfile` + `reproduce/prices.json` — contenedor + tabla de costos.
-- `scenarios/*.jsonl` — datasets pineados (recall version-drift, verify arithmetic).
+- `scenarios/generated/*.jsonl` — dataset grande pineado (recall + verify).
 
 ## Pendiente (por fase)
 
