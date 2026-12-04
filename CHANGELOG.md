@@ -36,6 +36,21 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Anti-enumeración de login + denylist de namespaces — 2026-12-04
+
+- **Corrección (MEDIA)** `auth.py` + `app.py` — enumeración de usuarios: (a) el IP-allowlist se
+  evalúa AHORA después de la contraseña (un 403 "IP no autorizada" ya no delata existencia, solo se
+  ve con contraseña correcta); (b) el backoff por IP se chequea antes del lookup de usuario (simétrico);
+  (c) un usuario inexistente quema el MISMO PBKDF2 (`_dummy_verify_password`) y devuelve la MISMA
+  respuesta 401, eliminando el timing side-channel.
+- **Corrección (BAJA)** `monitor_facade.py` — `RESERVADOS_AGENTE` suma los namespaces de
+  infraestructura que faltaban por la migración ES→EN: `tool:`, `entregable:`, `verificacion:`,
+  `manifiesto:`, `chat:`. `propuesta_write` ya no puede ensuciarlos (riesgo bajo, defensa en
+  profundidad). Verificado: esos prefijos se rechazan, `auto:color` sigue aceptado.
+
+---
+---
+
 ## Seguridad: quórum en el monitor + honestidad del cap global — 2026-12-04
 
 - **Corrección (ALTA)** `monitor_facade.py` `_op_eliminar_hecho` — el borrado DIRECT de un hecho
