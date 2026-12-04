@@ -64,6 +64,23 @@ PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
 # incident handling). Remote access goes through a VPN/SSH tunnel to 127.0.0.1, or by setting
 # HCMA_DASH_HOST to the VPN interface IP. Binding 0.0.0.0 re-exposes the pre-#29 surface.
 HOST = os.environ.get("HCMA_DASH_HOST", "127.0.0.1")
+
+# Content-Security-Policy (issue #15). The frontend injects inline event handlers via innerHTML
+# (70 uses) and Mermaid may use eval, so script-src carries 'unsafe-inline'/'unsafe-eval'. The
+# meaningful protections here: connect-src 'self' (blocks exfiltration of TOTP secrets / API
+# keys), object-src 'none' (no plugins) and default-src 'self' (no external resources).
+CSP = (
+    "default-src 'self'; "
+    "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline' 'unsafe-eval'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "font-src 'self' data:; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'self'"
+)
 MAX_BODY_BYTES = 1 << 20  # 1 MiB: cap on request bodies (DoS: _read_json must not read unbounded bytes)
 
 # ── gateway rate limiting (issue #31) ────────────────────────────────────────────
@@ -1622,6 +1639,8 @@ class Handler(BaseHTTPRequestHandler):
             body = index.read()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")

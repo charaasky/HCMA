@@ -2,6 +2,23 @@
 
 Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (decision) and states how it was verified (execution versus inspection/provenance). Commits are on `main` (remote `github.com-hmca:charaasky/HMCA`).
 
+## Cierre de issue #15 (frontend: CSP + SRI) — 2026-12-04
+
+- **Corrección (hardening)** `architecture/dashboard/index.html` — los 3 scripts de CDN
+  (chart.js, qrcode-generator, mermaid) ahora llevan `integrity="sha384-…"` (SRI) +
+  `crossorigin="anonymous"`. Hashes verificados contra el byte-stream real de jsDelivr
+  (chart/qrcode/mermaid OK).
+- **Corrección (hardening)** `architecture/dashboard/app.py` — nueva cabecera
+  `Content-Security-Policy` en `_send_html()`: `default-src 'self'`,
+  `connect-src 'self'` (bloquea exfiltración de secretos TOTP/API keys), `object-src 'none'`,
+  `frame-ancestors 'self'`, `base-uri/form-action 'self'`. `script-src` mantiene
+  `'unsafe-inline'`/`'unsafe-eval'` porque el frontend usa innerHTML (70 usos) y Mermaid puede
+  usar eval — documentado como trade-off. Se añade `X-Content-Type-Options: nosniff`.
+- `Access-Control-Allow-Origin: *` ya estaba eliminado en #53 (re-verificado: `_send()` no emite
+  la cabecera). Verificado: `test_frontend_defenses.py` 0 FAIL.
+
+---
+
 ## Dashboard localhost/VPN-only (reduce la superficie del plano de gobierno) — 2026-12-04
 
 - **Política (amenaza)** `architecture/dashboard/app.py` — el dashboard (plano de gobierno:
