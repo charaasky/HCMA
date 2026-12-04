@@ -317,6 +317,7 @@ class HCMAMemorySQLite:
         self.read_only = bool(read_only)
         # External anchor (P0 A1): publish (seq, head_hash) outside the store; use env if not supplied.
         self.anchor_path = anchor_path if anchor_path is not None else os.environ.get("HCMA_ANCLA_PATH", "")
+        self._revocaciones_cache = None  # caché de _active_revocations (invalida en delete/restore)
         if read_only:
             # Read-only dashboard/audit mode opens with mode=ro, without write PRAGMAs or schema
             # creation. Any attempted write raises "readonly database".
@@ -378,6 +379,8 @@ class HCMAMemorySQLite:
             tool_id    TEXT NOT NULL,
             hash_accion TEXT NOT NULL
         );
+        -- (perf) MAX(seq)+1 en consume_authorization_atomically era un full scan O(n) sin índice.
+        CREATE INDEX IF NOT EXISTS ix_nonces_consumidos_seq ON nonces_consumidos(seq);
         CREATE TABLE IF NOT EXISTS facts_log (
             seq     INTEGER PRIMARY KEY AUTOINCREMENT,
             ts      TEXT NOT NULL,
@@ -1367,6 +1370,7 @@ class HCMAMemorySQLite:
                 self._log(version, tk, value_rev, "", True, "usuario",
                           meta={"tipo": "revocacion"}, session_id=author)
             c.execute("COMMIT")
+            self._revocaciones_cache = None  # se crearon tombstones nuevos
             self._anchor()
             return True
         except Exception:
@@ -1391,6 +1395,7 @@ class HCMAMemorySQLite:
             c.execute("INSERT INTO hcma_meta(k,v) VALUES('last_log_hash',?) "
                       "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (h,))
             c.execute("COMMIT")
+            self._revocaciones_cache = None  # se stalo un tombstone
             return True
         except Exception:
             c.execute("ROLLBACK")
@@ -1402,7 +1407,13 @@ class HCMAMemorySQLite:
 
     def _active_revocations(self):
         """List CURRENT tombstones (authority=1), public AND private, with their value decoded,
-        the original key and the owner (None = public)."""
+        the original key and the owner (None = public).
+
+        (perf) cacheado: _denylist_match lo llama en CADA write; el scan + decode de todos los
+        tombstones era O(R) por write. Se invalida solo en delete()/restore() (los únicos puntos
+        que crean o stalan tombstones)."""
+        if self._revocaciones_cache is not None:
+            return self._revocaciones_cache
         rows = self.conn.execute(
             "SELECT key, value FROM facts WHERE "
             "(key LIKE 'revocado:%' OR key LIKE 'u:%:revocado:%') AND authority=1").fetchall()
@@ -1411,6 +1422,7 @@ class HCMAMemorySQLite:
             out.append({"key": _original_key_de_tombstone(r["key"]),
                         "value": _dec(r["value"]),
                         "dueno": dueno_de(r["key"])})
+        self._revocaciones_cache = out
         return out
 
     def _denylist_match(self, key, value):

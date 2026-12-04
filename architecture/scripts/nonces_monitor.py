@@ -60,6 +60,7 @@ class NonceRegistry:
         self._cabeza = ""          # hash of the last record (head of chain)
         self._epoch = current_epoch
         self._open = False
+        self._offset = 0           # byte offset ya sincronizado (lectura incremental de la cola)
 
     def open_registry(self, fail_closed=True):
         """Loads the log and verifies the chain. If corrupt/missing and fail_closed, ABORTS.
@@ -90,6 +91,7 @@ class NonceRegistry:
                 self._consumidos.add(rec.get("nonce", ""))
                 prev = rec.get("hash", "")
             self._cabeza = prev
+            self._offset = os.path.getsize(self.path)
             # TAIL TRUNCATION DETECTION (Fable 7th): the head must match an anchor stored apart.
             # If the log was truncated (the last N lines were deleted), the internal chain remains
             # 'valid' but the head does not match the anchor => fail-closed.
@@ -157,26 +159,32 @@ class NonceRegistry:
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a+", encoding="utf-8") as f:
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)  # exclusive lock: a single consumer
-            # re-read the tail under lock before deciding (another process may have consumed).
-            f.seek(0)
-            lines = [l for l in f.read().splitlines() if l.strip()]
-            # Recompute the chain head (and sync the cache) from the re-read lines: another process
-            # may have appended since open_registry(), and chaining to a stale head would FORK the
-            # hash chain (breaking verify on the next open).
-            cabeza = ""
-            for l in lines:
-                if l.startswith("{"):
-                    try:
-                        rec = json.loads(l)
-                        n = rec.get("nonce")
-                        if n:
-                            self._consumidos.add(n)
-                        h = rec.get("hash", "")
-                        if h:
-                            cabeza = h
-                    except (ValueError, TypeError):
-                        pass
-            self._cabeza = cabeza
+            # Re-sync ONLY the TAIL appended since the last read, not the whole log. The previous
+            # whole-file re-read + re-parse made every consume O(n) (quadratic cumulative) and
+            # serialized all consumers under the lock.
+            cur_size = os.fstat(f.fileno()).st_size
+            if cur_size < self._offset:
+                # log truncado/reemplazado: reconstruir la caché desde cero. La tamper-evidence
+                # (cabeza vs ancla) se impone en open_registry, no acá.
+                f.seek(0)
+                self._consumidos.clear()
+            else:
+                f.seek(self._offset)
+            for l in f.read().splitlines():
+                l = l.strip()
+                if not l.startswith("{"):
+                    continue
+                try:
+                    rec = json.loads(l)
+                    n = rec.get("nonce")
+                    if n:
+                        self._consumidos.add(n)
+                    h = rec.get("hash", "")
+                    if h:
+                        self._cabeza = h
+                except (ValueError, TypeError):
+                    pass
+            self._offset = cur_size
             if nonce in self._consumidos:
                 return False
             ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -189,6 +197,7 @@ class NonceRegistry:
             os.fsync(f.fileno())
             self._consumidos.add(nonce)
             self._cabeza = new_hash
+            self._offset = os.fstat(f.fileno()).st_size  # avanzar tras nuestro append
             # update the head anchor (same dir)
             with open(self.head_path, "w", encoding="utf-8") as hf:
                 hf.write(new_hash + "\n")
