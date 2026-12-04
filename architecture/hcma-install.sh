@@ -237,12 +237,14 @@ for svc in hcma-monitor hcma-proxy hcma-dashboard hcma-firecracker hcma-px-motor
   fi
 done
 
-# Dashboard link: self-signed HTTPS, with hostname and IP for local or remote access.
-DASH_HOST="$(hostname 2>/dev/null || echo localhost)"
-DASH_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+# Dashboard link: self-signed HTTPS, localhost-only by default (governance plane). Remote
+# access goes through a VPN: set HCMA_DASH_HOST=<vpn-ip> in /etc/hcma/dash.env. Do NOT
+# expose it by LAN IP.
+DASH_HOST="localhost"
 if [ -f /etc/hcma/dash.env ]; then
   . /etc/hcma/dash.env
 fi
+[ -n "${HCMA_DASH_HOST:-}" ] && DASH_HOST="${HCMA_DASH_HOST}"
 DASH_PORT="${HCMA_DASH_PORT:-8787}"
 
 # Initial admin credential (shown only once; the first login forces a change).
@@ -258,9 +260,7 @@ echo " Installation complete."
 echo ""
 echo "   Dashboard (self-signed HTTPS — accept the certificate warning):"
 echo "     https://${DASH_HOST}:${DASH_PORT}/"
-if [ -n "${DASH_IP}" ]; then
-  echo "     https://${DASH_IP}:${DASH_PORT}/   (local IP)"
-fi
+echo "     (localhost-only by default; remote access via VPN — set HCMA_DASH_HOST)"
 echo ""
 if [ "${ADMIN_PW}" = "__YA_CONFIGURADA__" ]; then
   echo "   Admin credentials:  ${ADMIN_USER}  (password already configured; not rotated during reinstall)"
@@ -273,10 +273,7 @@ echo ""
 echo "   API (unauthenticated, with -k): curl -sk https://localhost:${DASH_PORT}/api/components"
 echo ""
 echo "   Gateway LLM (OpenAI-compatible — Zed / VSCode / chat):"
-echo "     endpoint:      https://localhost:${DASH_PORT}/v1"
-if [ -n "${DASH_IP}" ]; then
-  echo "     endpoint (IP): https://${DASH_IP}:${DASH_PORT}/v1"
-fi
+echo "     endpoint:      https://${DASH_HOST}:${DASH_PORT}/v1"
 echo "     gateway key:   in the dashboard → LLM tab → copy button"
 echo ""
 echo "   Alerts:    tail -f /var/lib/px-motor/alerts.jsonl"
@@ -306,10 +303,7 @@ sh "${REPO}/architecture/setup/hcma-health-check.sh" || hc=$?
 echo ""
 echo "================================================================================"
 echo "  ACCESO"
-echo "    Dashboard:  https://${DASH_HOST}:${DASH_PORT}/"
-if [ -n "${DASH_IP}" ]; then
-  echo "                https://${DASH_IP}:${DASH_PORT}/   (local IP)"
-fi
+echo "    Dashboard:  https://${DASH_HOST}:${DASH_PORT}/  (localhost/VPN-only)"
 echo "    Gateway LLM: https://${DASH_HOST}:${DASH_PORT}/v1"
 echo "================================================================================"
 exit "$hc"

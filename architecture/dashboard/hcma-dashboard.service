@@ -31,6 +31,9 @@ WorkingDirectory=__HCMA_REPO__/architecture/dashboard
 ExecStart=/usr/bin/python3 __HCMA_REPO__/architecture/dashboard/app.py
 
 EnvironmentFile=/etc/hcma/dash.env
+# Localhost-only by default (app.py HCMA_DASH_HOST=127.0.0.1): the dashboard is the governance
+# control plane. Remote access via VPN only — set HCMA_DASH_HOST=<vpn-ip> in /etc/hcma/dash.env.
+# Do NOT bind 0.0.0.0.
 Environment=HCMA_DASH_TELEMETRY_DB=__HCMA_REPO__/architecture/dashboard/telemetry.db
 # PRODUCTION: actual monitor store (read-only, via hcma-audit group)
 Environment=HCMA_DASH_MEMORY_DB=/var/lib/hcma-monitor/store/memoria.db
