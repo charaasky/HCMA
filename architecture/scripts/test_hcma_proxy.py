@@ -161,6 +161,27 @@ def test_sent_but_failed_records_ledger():
         else:
             os.environ["HCMA_EJECUCION_LEDGER"] = orig_ledger
 
+def test_dns_timeout_enforced():
+    import time as _time
+    real = PX.socket.getaddrinfo
+    def slow(*a, **k):
+        _time.sleep(1.2)
+        return [(PX.socket.AF_INET, PX.socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))]
+    PX.socket.getaddrinfo = slow
+    try:
+        t0 = _time.monotonic()
+        raised = False
+        try:
+            PX.resolve_exact_host("slow.example.com", timeout=0.05)
+        except PX.ProxyError as e:
+            raised = "timeout" in str(e).lower()
+        dt = _time.monotonic() - t0
+        check("DNS lento con timeout=0.05 => ProxyError de timeout", raised)
+        check("el timeout se aplica (rápido, no 1.2s)", dt < 1.0, f"{dt:.2f}s")
+    finally:
+        PX.socket.getaddrinfo = real
+
+
 if __name__ == "__main__":
     test_assembly_only_from_intent()
     test_firewall_default_deny()
@@ -169,5 +190,6 @@ if __name__ == "__main__":
     test_egresar_rechaza_no_canonico()
     test_snapshot_determinista()
     test_sent_but_failed_records_ledger()
+    test_dns_timeout_enforced()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

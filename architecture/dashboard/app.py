@@ -270,27 +270,27 @@ def _extract_document(filename, data_b64):
 def _ssl_context():
     """TLS context with a self-signed certificate (generated once with openssl).
 
-    HCMA_DASH_NO_TLS=1 forces plain HTTP (for local development/tests only)."""
+    HCMA_DASH_NO_TLS=1 forces plain HTTP (for local development/tests only). Otherwise the
+    dashboard FAILS CLOSED: if the certificate cannot be loaded/generated, the server aborts
+    instead of silently degrading to plain HTTP (which would expose the control plane)."""
     if os.environ.get("HCMA_DASH_NO_TLS") == "1":
         return None
     cert = os.path.join(HERE, "hcma-dashboard.crt")
     key = os.path.join(HERE, "hcma-dashboard.key")
-    if os.path.exists(cert) and os.path.exists(key):
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(cert, key)
-        return ctx
     try:
-        subprocess.run(
-            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-keyout", key,
-             "-out", cert, "-days", "365", "-nodes", "-subj", "/CN=hcma-dashboard"],
-            check=True, capture_output=True, timeout=90)
-        os.chmod(key, 0o600)
+        if not (os.path.exists(cert) and os.path.exists(key)):
+            subprocess.run(
+                ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-keyout", key,
+                 "-out", cert, "-days", "365", "-nodes", "-subj", "/CN=hcma-dashboard"],
+                check=True, capture_output=True, timeout=90)
+            os.chmod(key, 0o600)
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(cert, key)
         return ctx
     except Exception as e:
-        print(f"⚠️  could not generate a self-signed certificate ({e}); serving plain HTTP")
-        return None
+        raise RuntimeError(
+            f"could not load/generate the dashboard TLS certificate ({e}); refusing to serve "
+            "plain HTTP (set HCMA_DASH_NO_TLS=1 only for local development)") from e
 
 
 def _public_user(u):
