@@ -2171,19 +2171,25 @@ class HCMAMemorySQLite:
         for r in c.execute("SELECT seq, version FROM facts_log WHERE op='write' AND version>0").fetchall():
             if c.execute("SELECT 1 FROM facts WHERE version=?", (r["version"],)).fetchone() is None:
                 problemas.append({"tipo": "evento_sin_fact", "seq": r["seq"], "version": r["version"]})
-        # 4) (finding 11) reconcile nonces_consumidos against the append-only chain. The nonce is
-        # the REAL spending unit and lives in a revertible table (SQLite); if someone deletes rows
-        # to re-enable an authorization (replay), the consumption event REMAINS in facts_log
-        # (append-only and chained). A consumed nonce without its row in the table = tampering.
+        # 4) (finding 11 + A2) reconcile nonces_consumidos against the append-only chain BOTH WAYS:
+        #   - event without row  => someone deleted the row to re-enable a replay (tampering).
+        #   - row without event  => someone inserted a spurious nonce (would deny a legit auth).
+        nonces_en_cadena = set()
         for r in c.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')").fetchall():
             try:
                 pl = json.loads(r["payload"])
             except Exception:
                 continue
             nonce = pl.get("nonce")
-            if nonce and c.execute("SELECT 1 FROM nonces_consumidos WHERE nonce=?",
-                                   (nonce,)).fetchone() is None:
-                problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
+            if nonce:
+                nonces_en_cadena.add(nonce)
+                if c.execute("SELECT 1 FROM nonces_consumidos WHERE nonce=?",
+                             (nonce,)).fetchone() is None:
+                    problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
+        for r in c.execute("SELECT nonce FROM nonces_consumidos").fetchall():
+            nonce = r["nonce"]
+            if nonce not in nonces_en_cadena:
+                problemas.append({"tipo": "nonce_huerfano", "nonce": nonce})
         anchor = self._anchor_status()
         if anchor and anchor.get("truncada"):
             problemas.append({"tipo": "ancla_truncada",

@@ -109,6 +109,58 @@ def test_snapshot_determinista():
     check("snapshot con hash_intent", isinstance(snap["snapshot"]["hash_intent"], str))
 
 
+
+
+def test_sent_but_failed_records_ledger():
+    """B2: if the request reached the wire but the response failed (too large), the egress must
+    still be recorded in the ledger (estado='enviado'), not reported 'bloqueado' and dropped."""
+    import execution_ledger as LE
+    import tempfile
+
+    captured = {}
+
+    class FakeTLS:
+        def settimeout(self, t): pass
+        def connect(self, addr): pass
+        def sendall(self, data): captured["sent"] = data
+        def recv(self, n): return b"x" * (1 << 21)   # > max_bytes (1 MiB) => ProxyError
+        def close(self): pass
+
+    class FakeCTX:
+        def wrap_socket(self, raw, server_hostname): return FakeTLS()
+
+    class FakeSocket:
+        def settimeout(self, t): pass
+        def close(self): pass
+
+    orig_resolve = PX.resolve_exact_host
+    orig_socket = PX.socket.socket
+    orig_ssl = PX.ssl.create_default_context
+    orig_ledger = os.environ.get("HCMA_EJECUCION_LEDGER")
+
+    PX.resolve_exact_host = lambda host: ["8.8.8.8"]
+    PX.socket.socket = lambda *a, **k: FakeSocket()
+    PX.ssl.create_default_context = lambda: FakeCTX()
+
+    tmp = tempfile.mkdtemp()
+    os.environ["HCMA_EJECUCION_LEDGER"] = os.path.join(tmp, "ejecucion.log")
+    try:
+        r = PX.egresar_intent(HTTP_OK, nonce="n-b2", epoch=1, action_hash="h-b2")
+        check("sent-but-oversized => bloqueado", r["ok"] is False and r.get("bloqueado") is True)
+        lg = LE.ExecutionLedger(os.path.join(tmp, "ejecucion.log"))
+        entries, integra = lg.leer()
+        check("ledger registra la exfiltración", len(entries) == 1 and integra)
+        check("ledger estado=enviado", bool(entries) and entries[0].get("estado") == "enviado")
+        check("el request efectivamente salió (sendall)", "sent" in captured)
+    finally:
+        PX.resolve_exact_host = orig_resolve
+        PX.socket.socket = orig_socket
+        PX.ssl.create_default_context = orig_ssl
+        if orig_ledger is None:
+            os.environ.pop("HCMA_EJECUCION_LEDGER", None)
+        else:
+            os.environ["HCMA_EJECUCION_LEDGER"] = orig_ledger
+
 if __name__ == "__main__":
     test_assembly_only_from_intent()
     test_firewall_default_deny()
@@ -116,5 +168,6 @@ if __name__ == "__main__":
     test_exact_host_without_wildcard()
     test_egresar_rechaza_no_canonico()
     test_snapshot_determinista()
+    test_sent_but_failed_records_ledger()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

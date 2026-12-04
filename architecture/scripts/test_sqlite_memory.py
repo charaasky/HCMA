@@ -87,10 +87,40 @@ def test_migration_from_ram():
     print("  ✔ migración desde RAM")
 
 
+
+
+def test_verify_nonce_huerfano():
+    m = HCMAMemorySQLite(_tmp())
+    m.write("x", 1, source="usuario", verified=True)
+    # A2: fila en nonces_consumidos SIN evento en facts_log = tampering (negaría una autorización legítima)
+    m.conn.execute(
+        "INSERT INTO nonces_consumidos(nonce, seq, ts, tool_id, hash_accion) VALUES(?,?,?,?,?)",
+        ("spurious-nonce", 999, "2026-01-01T00:00:00Z", "x", "h"))
+    m.conn.commit()
+    diag = m.verify()
+    tipos = {p["tipo"] for p in diag["problemas"]}
+    assert "nonce_huerfano" in tipos, diag
+    m.close()
+    print("  ✔ verify detecta nonce huérfano (fila sin evento)")
+
+
+def test_verify_nonce_consistente():
+    m = HCMAMemorySQLite(_tmp())
+    m.write("x", 1, source="usuario", verified=True)
+    m.consume_nonce("n1", "t", "h")
+    diag = m.verify()
+    tipos = {p["tipo"] for p in diag["problemas"]}
+    assert "nonce_sin_registro" not in tipos, diag
+    assert "nonce_huerfano" not in tipos, diag
+    m.close()
+    print("  ✔ verify no marca un nonce consistente (evento + fila)")
+
 if __name__ == "__main__":
     test_basico_y_search()
     test_versioning_and_stale()
     test_noop_and_unique_authority()
     test_durabilidad()
     test_migration_from_ram()
+    test_verify_nonce_huerfano()
+    test_verify_nonce_consistente()
     print("\nTODOS LOS TESTS PASARON")

@@ -162,7 +162,7 @@ def ensamblar_request(intent):
     }
 
 
-def egresar(intent, max_bytes=1 << 20, timeout=15.0):
+def egresar(intent, max_bytes=1 << 20, timeout=15.0, _sent=None):
     """Executes the HTTP/HTTPS egress (v1: https, GET/HEAD) and returns the snapshot.
 
     Uses the stdlib (http.client) WITHOUT following redirects and with TLS verification. The host
@@ -183,10 +183,10 @@ def egresar(intent, max_bytes=1 << 20, timeout=15.0):
     # 2. manual egress: raw socket + TLS (host pinning) + HTTP/1.1 request without redirects.
     #    We use the FIRST allowed IP (validated in resolve_exact_host).
     ip = ips[0]
-    return _egresar_manual(intent, req, ip, ips, max_bytes, timeout)
+    return _egresar_manual(intent, req, ip, ips, max_bytes, timeout, _sent=_sent)
 
 
-def _egresar_manual(intent, req, ip, ips, max_bytes, timeout):
+def _egresar_manual(intent, req, ip, ips, max_bytes, timeout, _sent=None):
     """Manual egress: raw socket + ssl (TLS with server_hostname=req['host']) + HTTP/1.1 request
     without following redirects. Returns snapshot. It is the implementation that guarantees exact
     validated IP and host TLS-pinning. Total wall-clock deadline (Fable milestone 2: a server that
@@ -221,6 +221,10 @@ def _egresar_manual(intent, req, ip, ips, max_bytes, timeout):
         tls.settimeout(timeout)
         tls.connect((ip, req["puerto"]))
         tls.sendall(payload)
+        # The request is now on the wire. Mark it so the caller records the egress in the ledger
+        # even if the response later exceeds the cap or times out (audit truth, not just success).
+        if _sent is not None:
+            _sent["enviado"] = True
 
         # read response until EOF or byte cap (without following redirects); total deadline
         chunks = []
@@ -289,7 +293,7 @@ def _snapshot(intent, req, body_bytes):
     }
 
 
-def _register_egreso_ledger(intent, nonce, epoch, action_hash):
+def _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="completado"):
     """Records the ACTUALLY-executed egress in the external ledger (Fable P0).
 
     The intent hash is computed by the proxy (canon_intent); nonce/epoch/hash_accion are passed by
@@ -304,7 +308,7 @@ def _register_egreso_ledger(intent, nonce, epoch, action_hash):
     if action_hash is None:
         action_hash = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
     try:
-        LE.register_if_configured("http", action_hash, nonce, epoch)
+        LE.register_if_configured("http", action_hash, nonce, epoch, estado=estado)
     except OSError as e:
         print(f"[proxy] AVISO: ledger de ejecución no escribible: {e}", file=_sys.stderr)
 
@@ -316,15 +320,23 @@ def egresar_intent(intent, nonce=None, epoch=None, action_hash=None):
     nor follows redirects. After a successful egress, it records the execution in the external
     ledger (if configured).
     """
+    _sent = {"enviado": False}
     try:
-        result = egresar(intent)
+        result = egresar(intent, _sent=_sent)
     except ProxyError as e:
+        if _sent["enviado"]:
+            # The request already reached the wire; record the egress (audit truth) even though the
+            # response failed (too large / timed out). Without this, a successful exfiltration whose
+            # response is oversized would be reported 'bloqueado' and vanish from the ledger.
+            _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="enviado")
         return {"ok": False, "bloqueado": True, "detalle": f"proxy: {e}"}
     except Exception as e:  # noexcept: any exception => denial
+        if _sent["enviado"]:
+            _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="enviado")
         return {"ok": False, "bloqueado": True,
                 "detalle": f"proxy: {type(e).__name__}: {e}"}
     if result.get("ok"):
-        _register_egreso_ledger(intent, nonce, epoch, action_hash)
+        _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="completado")
     return result
 
 

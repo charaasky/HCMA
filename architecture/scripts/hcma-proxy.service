@@ -3,21 +3,25 @@
 # Design A: the proxy separates the network from the monitor and cannot access the store or key.
 # It receives only monitor-approved intents over a Unix socket with SO_PEERCRED==hcma-monitor.
 #
-# Fail closed: the proxy creates its own socket at runtime, without socket activation. If it dies,
-# the kernel closes the listener without silently reactivating it. Restart=no.
+# FAIL-CLOSED (third layer): ExecStartPre=+ applies the per-UID nftables rule (root, outside the
+# sandbox) BEFORE the proxy starts. If the firewall cannot be applied, ExecStartPre exits non-zero
+# and systemd does NOT start the proxy — so the proxy never runs without the kernel egress rule.
+# Restart=no: if it dies, the kernel closes the listener without silently reactivating it.
 
 [Unit]
 Description=HCMA network egress proxy (separate process owning network access)
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=hcma-proxy
 # The socket uses group hcma-red so the monitor, also in that group, can connect.
-# Peer authorization checks SO_PEERCRED==999 (hcma-proxy daemon), not just group permissions.
+# Peer authorization checks SO_PEERCRED==hcma-monitor, not just group permissions.
 Group=hcma-red
 
-# Proxy entry point: create the Unix socket, verify peer credentials, and perform HTTP/HTTPS
-# egress (global unicast only, TLS required, no redirects).
+# Third layer: per-UID nftables default-deny, applied atomically and fail-closed BEFORE start.
+ExecStartPre=+/bin/sh /etc/hcma/firewall_hcma_proxy.sh apply
 ExecStart=/usr/bin/python3 /var/lib/hcma-proxy/lib/hcma_proxy_daemon.py
 
 Environment=PYTHONPATH=/var/lib/hcma-proxy/lib
@@ -26,17 +30,26 @@ EnvironmentFile=/etc/hcma/uids.env
 Environment=HCMA_EJECUCION_LEDGER=/var/lib/hcma-proxy/ledger/ejecucion.log
 
 # Runtime directory mode 0750 allows the monitor to reach the socket via group hcma-red.
-# Actual peer authorization checks SO_PEERCRED==999.
 RuntimeDirectory=hcma-proxy
 RuntimeDirectoryMode=0750
+
+# Sandbox: the proxy only needs AF_UNIX (monitor) and AF_INET (egress).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+LockPersonality=yes
+ReadOnlyPaths=/etc/hcma
 
 # Resource limits protect the network proxy against denial of service.
 MemoryMax=128M
 TasksMax=16
-NoNewPrivileges=yes
-
-# The proxy requires egress. The code applies the egress filter (global unicast and DNS to
-# the resolver); production also requires a per-UID nftables rule, which remains pending.
 
 # Fail closed: never restart automatically.
 Restart=no

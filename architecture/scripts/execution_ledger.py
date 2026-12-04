@@ -45,8 +45,14 @@ class ExecutionLedger:
         with open(self.head_path, "w", encoding="utf-8") as f:
             f.write(h + "\n")
 
-    def register(self, tool_id, action_hash, nonce, epoch):
-        """Adds an execution to the ledger. Returns the line hash. Serializes with a lock."""
+    def register(self, tool_id, action_hash, nonce, epoch, estado="completado"):
+        """Adds an execution to the ledger. Returns the line hash. Serializes with a lock.
+
+        `estado` records the OUTCOME at the execution point: 'completado' (full success) or
+        'enviado' (the request reached the wire but the response failed, e.g. oversized/timeout).
+        A ledger that only records successes would hide an exfiltration whose response failed, so
+        the egress point must record 'enviado' too.
+        """
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
@@ -57,6 +63,7 @@ class ExecutionLedger:
                 "hash_accion": action_hash,
                 "nonce": nonce,
                 "epoca": epoch,
+                "estado": estado,
             }
             payload = json.dumps(entry, sort_keys=True, ensure_ascii=False)
             h = _hash_line(prev, payload)
@@ -104,7 +111,7 @@ def get_ledger_path():
     return os.environ.get("HCMA_EJECUCION_LEDGER", "")
 
 
-def register_if_configured(tool_id, action_hash, nonce, epoch):
+def register_if_configured(tool_id, action_hash, nonce, epoch, estado="completado"):
     """Records an execution in the external ledger IF configured.
 
     Returns True if recorded, False if no ledger is configured (not an error). Raises OSError if
@@ -115,7 +122,7 @@ def register_if_configured(tool_id, action_hash, nonce, epoch):
     path = get_ledger_path()
     if not path:
         return False
-    ExecutionLedger(path).register(tool_id, action_hash, nonce or "", epoch or 0)
+    ExecutionLedger(path).register(tool_id, action_hash, nonce or "", epoch or 0, estado=estado)
     return True
 
 
