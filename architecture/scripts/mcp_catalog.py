@@ -91,37 +91,37 @@ def hash_receta(tool, descripcion, input_schema, output_schema):
     return "sha256:" + d
 
 
-def _clave_server(server_id):
+def _server_key(server_id):
     return PREFIJO + server_id + SUFIJO_SERVER
 
 
-def _clave_tool(server_id, tool):
+def _tool_key(server_id, tool):
     return PREFIJO + server_id + SUFIJO_TOOL + tool
 
 
-def _validar_ids(server_id, tool=None):
+def _validate_ids(server_id, tool=None):
     if not isinstance(server_id, str) or not _ID_RE.match(server_id):
         raise ValueError("server_id inválido: %r" % (server_id,))
     if tool is not None and (not isinstance(tool, str) or not _TOOL_RE.match(tool)):
         raise ValueError("tool inválida: %r" % (tool,))
 
 
-def _validar_riesgo(riesgo):
+def _validate_risk(riesgo):
     if isinstance(riesgo, bool) or riesgo not in RIESGOS_VALIDOS:
         raise ValueError("riesgo inválido: %r (debe ser 0|1|2)" % (riesgo,))
 
 
-def _validar_schema(input_schema):
+def _validate_schema(input_schema):
     if not isinstance(input_schema, dict):
         raise ValueError("input_schema debe ser dict")
 
 
-def _leer(m, key):
+def _read(m, key):
     f = m.current_raw(key)
     return f.get("value") if f else None
 
 
-def _transicion(m, key, hacia, autor, extra, op, trans):
+def _transition(m, key, hacia, autor, extra, op, trans):
     """Transición legal con CAS + journal (mismo patrón que tool_lifecycle)."""
     f = m.current_raw(key)
     if f is None:
@@ -151,9 +151,9 @@ def _transicion(m, key, hacia, autor, extra, op, trans):
 # ── server ───────────────────────────────────────────────────────────────────
 def descubrir_server(m, server_id, descripcion="", session_id=""):
     """OPERADOR/agente: registra un server (create-only -> descubierto). No lo pineo solo."""
-    _validar_ids(server_id)
-    key = _clave_server(server_id)
-    if _leer(m, key) is not None:
+    _validate_ids(server_id)
+    key = _server_key(server_id)
+    if _read(m, key) is not None:
         m.log_op("mcp.descubrir_server.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrado"})
         raise ValueError("server MCP '%s' ya registrado" % server_id)
@@ -168,15 +168,15 @@ def descubrir_server(m, server_id, descripcion="", session_id=""):
 
 def pinear_server(m, server_id, autor_humano):
     """HUMANO: descubierto -> pineado."""
-    _validar_ids(server_id)
-    return _transicion(m, _clave_server(server_id), S_PINEADO, autor_humano,
+    _validate_ids(server_id)
+    return _transition(m, _server_key(server_id), S_PINEADO, autor_humano,
                        {"pineado_por": autor_humano}, "pinear_server", S_TRANS)
 
 
 def revocar_server(m, server_id, autor_humano, motivo=""):
     """HUMANO: cualquier estado -> revocado. Cascada: marca stale TODO lo ingerido de ese server."""
-    _validar_ids(server_id)
-    ok = _transicion(m, _clave_server(server_id), S_REVOCADO, autor_humano,
+    _validate_ids(server_id)
+    ok = _transition(m, _server_key(server_id), S_REVOCADO, autor_humano,
                      {"revocado_por": autor_humano, "motivo_revocacion": motivo},
                      "revocar_server", S_TRANS)
     if ok:
@@ -186,18 +186,18 @@ def revocar_server(m, server_id, autor_humano, motivo=""):
 
 def esta_pineado_server(m, server_id):
     """DERIVADO fail-closed: True solo si el server está PINEADO."""
-    t = _leer(m, _clave_server(server_id))
+    t = _read(m, _server_key(server_id))
     return bool(t and t.get("estado") == S_PINEADO)
 
 
 # ── tool ─────────────────────────────────────────────────────────────────────
 def registrar_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, session_id=""):
     """OPERADOR: registra una tool candidata (create-only -> descubierta). No ejecutable aún."""
-    _validar_ids(server_id, tool)
-    _validar_riesgo(riesgo)
-    _validar_schema(input_schema)
-    key = _clave_tool(server_id, tool)
-    if _leer(m, key) is not None:
+    _validate_ids(server_id, tool)
+    _validate_risk(riesgo)
+    _validate_schema(input_schema)
+    key = _tool_key(server_id, tool)
+    if _read(m, key) is not None:
         m.log_op("mcp.registrar_tool.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrada"})
         raise ValueError("tool MCP '%s/%s' ya registrada" % (server_id, tool))
@@ -214,11 +214,11 @@ def registrar_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, s
 
 def pinear_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, autor_humano=""):
     """HUMANO: pineo el CONTRATO exacto (descubierta|deriva -> pineada). Recalcula el hash."""
-    _validar_ids(server_id, tool)
-    _validar_riesgo(riesgo)
-    _validar_schema(input_schema)
+    _validate_ids(server_id, tool)
+    _validate_risk(riesgo)
+    _validate_schema(input_schema)
     hs = hash_herramienta(tool, descripcion, input_schema)
-    return _transicion(m, _clave_tool(server_id, tool), T_PINEADA, autor_humano,
+    return _transition(m, _tool_key(server_id, tool), T_PINEADA, autor_humano,
                        {"hash_schema": hs, "input_schema": input_schema,
                         "descripcion": descripcion or "", "riesgo": riesgo,
                         "pineada_por": autor_humano}, "pinear_tool", T_TRANS)
@@ -226,16 +226,16 @@ def pinear_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, auto
 
 def marcar_deriva(m, server_id, tool, autor="detector", motivo=""):
     """DETECTOR/daemon: pineada -> deriva (el schema observado difiere del pineado)."""
-    _validar_ids(server_id, tool)
-    return _transicion(m, _clave_tool(server_id, tool), T_DERIVA, autor,
+    _validate_ids(server_id, tool)
+    return _transition(m, _tool_key(server_id, tool), T_DERIVA, autor,
                        {"deriva_detectada_por": autor, "motivo_deriva": motivo},
                        "marcar_deriva", T_TRANS)
 
 
 def revocar_tool(m, server_id, tool, autor_humano, motivo=""):
     """HUMANO: cualquier estado -> revocada. Cascada: marca stale TODO lo ingerido de esa tool."""
-    _validar_ids(server_id, tool)
-    ok = _transicion(m, _clave_tool(server_id, tool), T_REVOCADA, autor_humano,
+    _validate_ids(server_id, tool)
+    ok = _transition(m, _tool_key(server_id, tool), T_REVOCADA, autor_humano,
                      {"revocada_por": autor_humano, "motivo_revocacion": motivo},
                      "revocar_tool", T_TRANS)
     if ok:
@@ -245,7 +245,7 @@ def revocar_tool(m, server_id, tool, autor_humano, motivo=""):
 
 def esta_pineada(m, server_id, tool):
     """DERIVADO fail-closed: True solo si la tool está PINEADA (consumible por el daemon)."""
-    t = _leer(m, _clave_tool(server_id, tool))
+    t = _read(m, _tool_key(server_id, tool))
     return bool(t and t.get("estado") == T_PINEADA)
 
 
@@ -255,7 +255,7 @@ def listar(m):
     for k in m.raw_keys(PREFIJO):
         if not k.startswith(PREFIJO):
             continue
-        val = _leer(m, k)
+        val = _read(m, k)
         if val:
             out.append(val)
     out.sort(key=lambda x: (x.get("server_id", ""), x.get("tool", "\x00")))
@@ -293,9 +293,9 @@ def snapshot_pineado(m):
 RECETA_TOPE_KEYS = ("max_bytes", "max_registros")
 
 
-def _validar_receta(input_schema, output_schema, args, ttl, topes):
-    _validar_schema(input_schema)
-    _validar_schema(output_schema)
+def _validate_recipe(input_schema, output_schema, args, ttl, topes):
+    _validate_schema(input_schema)
+    _validate_schema(output_schema)
     if not isinstance(args, dict):
         raise ValueError("args debe ser dict completo (sin resúmenes)")
     if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl <= 0:
@@ -308,7 +308,7 @@ def _validar_receta(input_schema, output_schema, args, ttl, topes):
                 raise ValueError("tope inválido: %s" % k)
 
 
-def _clave_receta(server_id, tool):
+def _recipe_key(server_id, tool):
     return PREFIJO_RECETA + server_id + ":" + tool
 
 
@@ -316,10 +316,10 @@ def registrar_receta(m, server_id, tool, input_schema, output_schema, args,
                      proyeccion=None, plantilla_key=None, ttl=3600, topes=None,
                      descripcion="", session_id=""):
     """OPERADOR: registra una receta candidata (create-only -> descubierta). No ejecutable aún."""
-    _validar_ids(server_id, tool)
-    _validar_receta(input_schema, output_schema, args, ttl, topes)
-    key = _clave_receta(server_id, tool)
-    if _leer(m, key) is not None:
+    _validate_ids(server_id, tool)
+    _validate_recipe(input_schema, output_schema, args, ttl, topes)
+    key = _recipe_key(server_id, tool)
+    if _read(m, key) is not None:
         m.log_op("mcp.registrar_receta.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrada"})
         raise ValueError("receta MCP '%s/%s' ya registrada" % (server_id, tool))
@@ -342,10 +342,10 @@ def pinear_receta(m, server_id, tool, input_schema, output_schema, args,
                   proyeccion=None, plantilla_key=None, ttl=3600, topes=None,
                   descripcion="", autor_humano=""):
     """HUMANO: pineo el CONTRATO exacto de la receta (descubierta|deriva -> pineada)."""
-    _validar_ids(server_id, tool)
-    _validar_receta(input_schema, output_schema, args, ttl, topes)
+    _validate_ids(server_id, tool)
+    _validate_recipe(input_schema, output_schema, args, ttl, topes)
     hs = hash_receta(tool, descripcion, input_schema, output_schema)
-    return _transicion(m, _clave_receta(server_id, tool), T_PINEADA, autor_humano,
+    return _transition(m, _recipe_key(server_id, tool), T_PINEADA, autor_humano,
                        {"hash_schema": hs, "input_schema": input_schema,
                         "output_schema": output_schema, "args": args,
                         "proyeccion": proyeccion or {}, "plantilla_key": plantilla_key or "",
@@ -356,23 +356,23 @@ def pinear_receta(m, server_id, tool, input_schema, output_schema, args,
 
 def marcar_deriva_receta(m, server_id, tool, autor="detector", motivo=""):
     """DETECTOR/ingestor: pineada -> deriva (outputSchema observado difiere del pineado)."""
-    _validar_ids(server_id, tool)
-    return _transicion(m, _clave_receta(server_id, tool), T_DERIVA, autor,
+    _validate_ids(server_id, tool)
+    return _transition(m, _recipe_key(server_id, tool), T_DERIVA, autor,
                        {"deriva_detectada_por": autor, "motivo_deriva": motivo},
                        "marcar_deriva_receta", T_TRANS)
 
 
 def revocar_receta(m, server_id, tool, autor_humano, motivo=""):
     """HUMANO: cualquier estado -> revocada."""
-    _validar_ids(server_id, tool)
-    return _transicion(m, _clave_receta(server_id, tool), T_REVOCADA, autor_humano,
+    _validate_ids(server_id, tool)
+    return _transition(m, _recipe_key(server_id, tool), T_REVOCADA, autor_humano,
                        {"revocada_por": autor_humano, "motivo_revocacion": motivo},
                        "revocar_receta", T_TRANS)
 
 
 def esta_pineada_receta(m, server_id, tool):
     """DERIVADO fail-closed: True solo si la receta está PINEADA (consumible por la ingesta)."""
-    t = _leer(m, _clave_receta(server_id, tool))
+    t = _read(m, _recipe_key(server_id, tool))
     return bool(t and t.get("estado") == T_PINEADA)
 
 
@@ -380,7 +380,7 @@ def listar_recetas(m):
     """Recetas registradas (todas), con su estado/procedencia."""
     out = []
     for k in m.raw_keys(PREFIJO_RECETA):
-        val = _leer(m, k)
+        val = _read(m, k)
         if val:
             out.append(val)
     out.sort(key=lambda x: (x.get("server_id", ""), x.get("tool", "")))

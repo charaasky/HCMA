@@ -73,6 +73,21 @@ Revisión adversarial (Grok) detectó que I2/I5/I6/I8 eran "casi definicionales"
 
 ---
 
+## Cierre ES→EN: helpers internos de mcp_catalog.py — 2026-12-04
+
+- **Corrección (deuda de nombres)** `mcp_catalog.py` — renombrados los helpers internos (privados,
+  underscore) de español a inglés: `_clave_server`→`_server_key`, `_clave_tool`→`_tool_key`,
+  `_clave_receta`→`_recipe_key`, `_validar_ids`→`_validate_ids`, `_validar_riesgo`→`_validate_risk`,
+  `_validar_schema`→`_validate_schema`, `_validar_receta`→`_validate_recipe`, `_leer`→`_read`,
+  `_transicion`→`_transition`. `test_mcp_catalog.py` actualizado.
+- **No se tocó** (a propósito, romperían wire/protocolo/datos serializados): API pública
+  (`registrar_tool`, `pinear_server`, `marcar_deriva`, `hash_herramienta`…), claves de datos
+  (`descripcion`, `riesgo`, `estado`, `autor_humano`, `motivo`…), estados (`descubierto`,
+  `pineado`, `deriva`…) y op-names del journal (`mcp.registrar_tool`, …).
+- Verificado: suite scripts (107, 0 fail), dashboard (37, 0 fail), pytest tests/ (38 passed).
+
+---
+
 ## Formalización R2: I1 e I3 demostrados en Lean 4 (no esqueleto) — 2026-12-04
 
 - **Corrección (formalización)** `spec/lean/HCMA.lean` — reescrito de esqueleto a modelo FIEL de

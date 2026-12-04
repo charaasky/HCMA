@@ -43,8 +43,8 @@ def test_server_lifecycle():
     check("pinear server ok", MC.pinear_server(m, "s1", "humano") is True)
     check("server pineado", MC.esta_pineado_server(m, "s1"))
     # transición ilegal: pineado -> descubierto
-    check("transición ilegal server rechazada", MC._transicion(
-        m, MC._clave_server("s1"), MC.S_DESCUBIERTO, "humano", {}, "x", MC.S_TRANS) is False)
+    check("transición ilegal server rechazada", MC._transition(
+        m, MC._server_key("s1"), MC.S_DESCUBIERTO, "humano", {}, "x", MC.S_TRANS) is False)
     check("revocar server ok", MC.revocar_server(m, "s1", "humano", "off") is True)
     check("server revocado no pineado", not MC.esta_pineado_server(m, "s1"))
 
@@ -59,7 +59,7 @@ def test_tool_lifecycle_y_hash():
     check("pinear tool ok", MC.pinear_tool(m, "proveedor-docs", "search_docs", SCHEMA,
                                            descripcion="busca docs", autor_humano="humano") is True)
     check("tool pineada", MC.esta_pineada(m, "proveedor-docs", "search_docs"))
-    val = MC._leer(m, MC._clave_tool("proveedor-docs", "search_docs"))
+    val = MC._read(m, MC._tool_key("proveedor-docs", "search_docs"))
     check("hash_schema pineado = hash determinista", val["hash_schema"] == h1)
     check("deriva ok", MC.marcar_deriva(m, "proveedor-docs", "search_docs", motivo="hash difiere") is True)
     check("tool en deriva no pineada", not MC.esta_pineada(m, "proveedor-docs", "search_docs"))
@@ -133,7 +133,7 @@ def test_recetas():
                                                plantilla_key="mcp:proveedor-docs:doc:{}",
                                                descripcion="busca", autor_humano="humano") is True)
     check("receta pineada", MC.esta_pineada_receta(m, "proveedor-docs", "search_docs"))
-    val = MC._leer(m, MC._clave_receta("proveedor-docs", "search_docs"))
+    val = MC._read(m, MC._recipe_key("proveedor-docs", "search_docs"))
     check("hash pineado = hash_receta", val["hash_schema"] == h1)
     # snapshot solo pineadas
     snap = MC.snapshot_recetas(m)
