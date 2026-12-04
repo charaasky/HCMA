@@ -29,6 +29,10 @@ import topology as T  # noqa: E402
 PASS = 0
 FAIL = 0
 
+if not os.path.isdir(os.path.join(DEP, "ngspice")):
+    print("SKIP: .deps/ngspice ausente (clean checkout)")
+    sys.exit(0)
+
 
 def check(name, cond, detail=""):
     global PASS, FAIL

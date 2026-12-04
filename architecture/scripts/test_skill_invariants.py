@@ -168,26 +168,33 @@ def test_I6_write_version():
 
 # ── I7 (completitud de linaje) ───────────────────────────────────────────────
 def test_I7_completitud_lineage():
-    """ok debe derivar de TODOS los test:<id>:<impl_hash>:* de ese artefacto, no de
-    un subconjunto. Agregar un test NUEVO no dispara collapse (clave nueva), así que
-    la completitud tiene que chequearse explícitamente en evaluar/loader."""
+    """ok debe derivar de TODOS los test:<id>:<impl_hash>:* de ese artefacto, no de un
+    subconjunto. La completitud se garantiza en skill_lib.evaluate (arma derived_from con TODOS
+    los test_refs de la corrida), no en write() (primitiva genérica que no conoce skills)."""
+    import skill_lib as SL
     m = _mk()
-    v_spec = m.write("skill:demo:spec", "spec", source="ingeniero", verified=True)
-    impl_hash = _sha256("f(x)=x*2")
-    for c in ("c1", "c2"):
-        m.write(f"test:demo:{impl_hash}:{c}", "pass", source="calculadora", verified=True,
-                derived_from={"skill:demo:spec": v_spec})
-    test_keys = [f"test:demo:{impl_hash}:c1", f"test:demo:{impl_hash}:c2"]
-    # ok que deriva SOLO de c1 (subconjunto) NO debería ser válido
-    m.write("skill:demo:ok:x", "cert", source="calculadora", verified=True,
-            derived_from={test_keys[0]: m.current(test_keys[0])["version"]})
-    ok = m.current("skill:demo:ok:x")
-    got = set(ok["derived_from"].keys()) if ok else set()
-    expected = {k: m.current(k)["version"] for k in test_keys}
-    if got != set(expected.keys()):
-        raise AssertionError(
-            "INVARIANTE I7 VIOLADO: ok deriva de un subconjunto de tests "
-            f"(got={sorted(got)} expected={sorted(expected)}).")
+    spec = {
+        "nombre": "demo",
+        "inputs": [{"nombre": "x", "unidad": "1"}],
+        "outputs": [{"nombre": "y", "unidad": "1", "tolerancia": {"tipo": "abs", "valor": 1e-6}}],
+        "tests_dorados": [
+            {"id": "c1", "inputs": {"x": 1}, "esperado": {"y": 2}},
+            {"id": "c2", "inputs": {"x": 2}, "esperado": {"y": 4}},
+        ],
+    }
+    code = "def calcular(inputs):\n    return {'y': inputs['x'] * 2}\n"
+    SL.register_spec(m, "demo", spec, source="ingeniero")
+    v_impl, h = SL.propose_impl(m, "demo", code)
+    res = SL.evaluate(m, "demo", v_impl)
+    assert res["todos_ok"] is True, res
+    ok = m.current(f"skill:demo:ok:{h}")
+    assert ok is not None, "evaluate debe derivar el ok"
+    got = set(ok["derived_from"].keys())
+    expected = {f"test:demo:{h}:c1", f"test:demo:{h}:c2"}
+    assert got == expected, (
+        "INVARIANTE I7 VIOLADO: ok deriva de un subconjunto de tests "
+        f"(got={sorted(got)} expected={sorted(expected)}).")
+    print("  ✔ I7: ok deriva de TODOS los test:* (completitud)")
 
 
 # ── I8 (ok recomputable) ─────────────────────────────────────────────────────

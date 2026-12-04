@@ -129,8 +129,18 @@ def _verify_answer(scenario: dict) -> Answer:
     return Answer(answer=val, tokens={"prompt": 0, "completion": 0}, detail="calculator (determinista, 0 tokens)")
 
 
+def _force_sim():
+    """HCMA_BENCH_SIM=1 fuerza el simulador determinista (reproducible, sin red/secretos)."""
+    return os.environ.get("HCMA_BENCH_SIM") == "1"
+
+
 def _default_reader():
-    """Elige el lector: LLM real (si hay key de openrouter) o simulador (reproducible sin secretos)."""
+    """Elige el lector: LLM real (si hay key de openrouter) o simulador (reproducible sin secretos).
+
+    HCMA_BENCH_SIM=1 fuerza el simulador (para tests de regresión deterministas, sin red)."""
+    if _force_sim():
+        from llm_sim import simulated_reader
+        return simulated_reader
     try:
         import llm_config as LC
         if LC.api_key_for("openrouter"):
@@ -140,6 +150,22 @@ def _default_reader():
         pass
     from llm_sim import simulated_reader
     return simulated_reader
+
+
+def _default_rag_reader():
+    """Elige el lector RAG de B0: real (si hay key) o simulador. Igual que _default_reader."""
+    if _force_sim():
+        from llm_sim import simulated_rag_reader
+        return simulated_rag_reader
+    try:
+        import llm_config as LC
+        if LC.api_key_for("openrouter"):
+            from llm_real import real_rag_reader
+            return real_rag_reader
+    except Exception:
+        pass
+    from llm_sim import simulated_rag_reader
+    return simulated_rag_reader
 
 
 def naive_reader(memory: HCMAMemorySQLite, prompt: str, owner: str | None) -> Answer:
@@ -179,11 +205,11 @@ class RagBaseline:
             })
 
     def answer(self, prompt: str) -> Answer:
-        from llm_real import real_rag_reader
+        reader = _default_rag_reader()
         q = _char_ngrams(prompt)
         ranked = sorted(self.chunks, key=lambda c: _cosine(q, c["ngrams"]), reverse=True)
         top = [c for c in ranked if _cosine(q, c["ngrams"]) > 0.0][:3]
-        return real_rag_reader(top, prompt)
+        return reader(top, prompt)
 
     def teardown(self) -> None:
         self.chunks = []

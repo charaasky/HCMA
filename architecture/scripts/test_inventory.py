@@ -25,6 +25,10 @@ import inventory as INV                     # noqa: E402
 
 FAIL = []
 
+if not os.path.isdir(os.path.join(DEP, "mathlib")):
+    print("SKIP: .deps/mathlib ausente (clean checkout)")
+    sys.exit(0)
+
 
 def check(name, cond, detail=""):
     if cond:

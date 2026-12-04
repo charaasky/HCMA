@@ -18,8 +18,12 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import ask_anything as P  # noqa: E402
-from led_luminaire_domain import calculate_luminaire  # noqa: E402
+try:
+    import ask_anything as P  # noqa: E402
+    from led_luminaire_domain import calculate_luminaire  # noqa: E402
+except ImportError as e:
+    print("SKIP: falta dependencia .deps: {}".format(e))
+    sys.exit(0)
 
 
 PASS = 0

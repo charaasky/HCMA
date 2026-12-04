@@ -16,6 +16,7 @@ import hashlib
 import os
 import sys
 import time
+import tempfile
 import uuid
 
 DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
@@ -32,6 +33,9 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 _PRIV_PEM, _PUB_HEX = FA.generate_key_pair()
 os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX
 os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()
+# Este test aísla el binding de SESIÓN: firma/consume sin época. Desactivamos la época
+# (archivo inexistente => EpochError => current_epoch=None) para no acoplar sesión a época.
+os.environ["HCMA_EPOCA_FILE"] = os.path.join(tempfile.mkdtemp(prefix="hcma_epoca_"), "epoca")
 
 FAIL = []
 

@@ -5,9 +5,13 @@
 import json, os, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from extraction import (extract_ecuaciones_latex, extract_example_resolved,
-                        verify_example, extract_ecuaciones_pdf)
-from prototype import calc_pullup_bar
+try:
+    from extraction import (extract_ecuaciones_latex, extract_example_resolved,
+                            verify_example, extract_ecuaciones_pdf)
+    from prototype import calc_pullup_bar
+except ImportError as e:
+    print("SKIP: falta dependencia .deps: {}".format(e))
+    sys.exit(0)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

@@ -26,6 +26,10 @@ import capabilities as CAP  # noqa: E402
 PASS = 0
 FAIL = 0
 
+if not os.path.isdir(os.path.join(DEP, "openfoam")):
+    print("SKIP: .deps/openfoam ausente (clean checkout)")
+    sys.exit(0)
+
 
 def check(name, cond, detail=""):
     global PASS, FAIL

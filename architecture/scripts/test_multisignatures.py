@@ -50,7 +50,7 @@ def test_vote_without_public_key_rejected():
         m.vote_revocation("x", author="fantasma", signature_hex="0" * 128, ts_exp=int(time.time()) + 60)
         assert False, "voto sin pubkey registrada no debería permitirse"
     except ValueError as e:
-        assert "sin clave pública registrada" in str(e), str(e)
+        assert "no registered public key" in str(e), str(e)
     m.close()
     print("  ✔ voto sin pubkey registrada rechazado (fail-closed)")
 
@@ -65,13 +65,13 @@ def test_vote_without_signature_and_forged_signature_rejected():
         m.vote_revocation("x", author="usuario1", signature_hex=None, ts_exp=int(time.time()) + 60)
         assert False, "voto sin firma no debería permitirse"
     except ValueError as e:
-        assert "sin firma" in str(e), str(e)
+        assert "no Ed25519 signature" in str(e), str(e)
     # firma forjada
     try:
         m.vote_revocation("x", author="usuario1", signature_hex="0" * 128, ts_exp=int(time.time()) + 60)
         assert False, "firma forjada no debería permitirse"
     except ValueError as e:
-        assert "firma inválida" in str(e), str(e)
+        assert "invalid signature" in str(e), str(e)
     assert m.current("x") is not None  # nada se ejecutó
     m.close()
     print("  ✔ voto sin firma y firma forjada rechazados")
@@ -90,7 +90,7 @@ def test_expired_vote_rejected():
         m.vote_revocation("x", author="usuario1", signature_hex=signature, ts_exp=ts_exp)
         assert False, "voto expirado no debería permitirse"
     except ValueError as e:
-        assert "expirado" in str(e), str(e)
+        assert "expired" in str(e), str(e)
     m.close()
     print("  ✔ voto expirado rechazado")
 
@@ -110,7 +110,7 @@ def test_signature_for_other_proposal_rejected():
         m.vote_revocation("b", author="usuario1", signature_hex=signature, ts_exp=ts_exp)
         assert False, "firma de otra propuesta no debería validar"
     except ValueError as e:
-        assert "firma inválida" in str(e), str(e)
+        assert "invalid signature" in str(e), str(e)
     m.close()
     print("  ✔ firma sobre otra propuesta (hash distinto) rechazada")
 
@@ -128,7 +128,7 @@ def test_separacion_de_domain():
         m.vote_revocation("x", author="usuario1", signature_hex=signature, ts_exp=ts_exp)
         assert False, "firma de otro dominio no debería validar"
     except ValueError as e:
-        assert "firma inválida" in str(e), str(e)
+        assert "invalid signature" in str(e), str(e)
     m.close()
     print("  ✔ separación de dominio (cambio_quorum ≠ revocación)")
 

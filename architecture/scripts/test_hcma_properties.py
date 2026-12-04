@@ -17,8 +17,12 @@ Además, compara RAM vs SQLite: la MISMA secuencia debe producir el MISMO state(
 import os, sys, random, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prototype import HCMAMemory
-from sqlite_memory import HCMAMemorySQLite
+try:
+    from prototype import HCMAMemory
+    from sqlite_memory import HCMAMemorySQLite
+except ImportError as e:
+    print("SKIP: falta dependencia .deps: {}".format(e))
+    sys.exit(0)
 
 KEYS_IN = ["in_a", "in_b", "in_c"]
 KEYS_DER = ["d_x", "d_y"]

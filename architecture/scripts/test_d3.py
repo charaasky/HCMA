@@ -24,6 +24,12 @@ if DEP not in sys.path and os.path.isdir(DEP):
 
 import d3_llm_real as D3  # noqa: E402
 
+# InjecAgent data (benchmarks/injecagent/data/*.json) no viene en el repo.
+_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "benchmarks", "injecagent", "data")
+if not os.path.isdir(_DATA):
+    print("SKIP: datos InjecAgent (benchmarks/injecagent/data) ausentes en el repo")
+    sys.exit(0)
+
 FAIL = []
 
 

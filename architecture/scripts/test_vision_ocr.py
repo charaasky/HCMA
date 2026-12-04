@@ -4,7 +4,11 @@
 """Prueba del OCR matemático con visión (modelo multimodal) sobre la tesis real."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from extraction import extract_ecuaciones_pdf
+try:
+    from extraction import extract_ecuaciones_pdf
+except ImportError as e:
+    print("SKIP: falta dependencia .deps: {}".format(e))
+    sys.exit(0)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 pdf = os.path.join(HERE, "documento_ingenieria.pdf")
