@@ -375,12 +375,17 @@ The installer is **idempotent** and leaves everything running. At the end it pri
 
 The installer is **fail-closed**: if the hardware boundary (Firecracker), the eBPF detector
 (`px-motor`), or any `hcma-*` service fails to start, the installer exits non-zero instead of
-reporting a half-installed system as healthy. On a host without KVM you can opt out of the
-microVM **for development only**:
+reporting a half-installed system as healthy. For a **dev-only** install you can opt out of the
+boundaries that need root/KVM/eBPF:
 
 ```bash
-sudo HCMA_SKIP_FIRECRACKER=1 sh architecture/hcma-install.sh   # dev only — no microVM
+# dev only — no microVM, no eBPF detector (px-motor requires an audited motor-go commit:
+# production pins MOTOR_COMMIT; dev can HCMA_ALLOW_UNPINNED_MOTOR=1 to build HEAD)
+sudo HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1 sh architecture/hcma-install.sh
 ```
+
+The dashboard URL is printed again as the **last** line of the installer output (so you don't have
+to grep the log for it).
 
 Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
 

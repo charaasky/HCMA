@@ -40,8 +40,16 @@ runsc --version >/dev/null 2>&1 \
 systemctl is-enabled --quiet hcma-monitor.service  && ok "hcma-monitor  enabled" || bad "hcma-monitor  enabled"
 systemctl is-enabled --quiet hcma-proxy.service    && ok "hcma-proxy    enabled" || bad "hcma-proxy    enabled"
 systemctl is-enabled --quiet hcma-dashboard.service && ok "hcma-dashboard enabled" || bad "hcma-dashboard enabled"
-systemctl is-enabled --quiet hcma-firecracker.service && ok "hcma-firecracker enabled" || bad "hcma-firecracker enabled"
-systemctl is-enabled --quiet hcma-px-motor.service && ok "hcma-px-motor enabled" || bad "hcma-px-motor enabled"
+if [ "${HCMA_SKIP_FIRECRACKER:-0}" = "1" ]; then
+  echo "  · hcma-firecracker omitted (dev mode, HCMA_SKIP_FIRECRACKER=1)"
+else
+  systemctl is-enabled --quiet hcma-firecracker.service && ok "hcma-firecracker enabled" || bad "hcma-firecracker enabled"
+fi
+if [ "${HCMA_SKIP_PX_MOTOR:-0}" = "1" ]; then
+  echo "  · hcma-px-motor omitted (dev mode, HCMA_SKIP_PX_MOTOR=1)"
+else
+  systemctl is-enabled --quiet hcma-px-motor.service && ok "hcma-px-motor enabled" || bad "hcma-px-motor enabled"
+fi
 systemctl is-enabled --quiet hcma-audit-watcher.service && ok "hcma-audit-watcher enabled" || bad "hcma-audit-watcher enabled"
 systemctl is-enabled --quiet hcma-llm-egress.service && ok "hcma-llm-egress enabled" || bad "hcma-llm-egress enabled (sudo sh architecture/llm-egress/deploy.sh)"
 

@@ -24,6 +24,20 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 
 ---
 
+## Instalación: opt-out dev de px-motor (H3) + URL del dashboard al final — 2026-12-04
+
+- **Política (dev)** `hcma-install.sh` — nuevo `HCMA_SKIP_PX_MOTOR=1` (paralelo a
+  `HCMA_SKIP_FIRECRACKER=1`) para omitir el detector eBPF en dev. Antes el instalador era
+  fail-closed en px-motor y un MOTOR_COMMIT sin fijar abortaba la instalación antes de imprimir el
+  enlace del dashboard. Producción sigue exigiendo `MOTOR_COMMIT` auditado (H3 sin debilitar).
+- **Corrección (UX)** `hcma-install.sh` — el enlace del dashboard (y del gateway) se imprime de
+  nuevo como ÚLTIMA línea de salida (tras el health check), para no tener que buscarlo en el log.
+- **Corrección (UX)** `hcma-health-check.sh` — `hcma-firecracker`/`hcma-px-motor` omitidos se
+  reportan como informativos en vez de `bad` cuando se usan los opt-outs dev.
+- Verificado: `sh -n` de ambos scripts OK; dashboard responde en `:8787` (HTTP 200).
+
+---
+
 ## Formalización R2: I1 e I3 demostrados en Lean 4 (no esqueleto) — 2026-12-04
 
 - **Corrección (formalización)** `spec/lean/HCMA.lean` — reescrito de esqueleto a modelo FIEL de
