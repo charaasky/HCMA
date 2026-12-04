@@ -36,6 +36,30 @@ Changes by area. Each entry distinguishes a **fix** (bug) from a **policy** (dec
 ---
 ---
 
+## Anti-hardcode: corregir 3 falsos positivos del lint + allowlist de registro humano — 2026-12-04
+
+- **Corrección (MEDIA)** `tests/test_anti_hardcode.py` — tres defectos del lint que generaban 6
+  falsos positivos: (a) la regla de impl usaba `"def calcular" in node.value` (substring) en vez de
+  parsear; ahora `_define_calcular` exige código Python válido con una `FunctionDef` `calcular`
+  (los system prompts y docstrings en prosa ya no se marcan); (b) la regla `tests_dorados` solo
+  miraba la presencia de la clave; ahora `_dict_es_literal_canonica` exige una LISTA literal
+  (la composición `{"tests_dorados": variable}` ya no se marca); (c) el comentario decía "FUERA de
+  docstrings" pero no los excluía — resuelto por el parseo real.
+- **Política (MEDIA)** `tests/test_anti_hardcode.py` — nueva allowlist `REGISTRO_HUMANO` para
+  `register_selector.py` (deploy humano del skill) y `seed_demo_skills.py` (seeder de demos): son el
+  CANAL LEGÍTIMO de ratificación humana (spec+impl+eval), no el anti-patrón del LLM hardcodeando en
+  runtime que el lint blinda.
+- **Corrección (BAJA)** `calculator.py` / `skill_builder.py` — quito los bloques `__main__` de demo
+  (spec hardcodeada redundante): la cobertura ya vive en `test_calculator_*.py`,
+  `test_skill_builder.py` y `test_skill_lib_escape.py`/`test_redteam.py`.
+- **Pragma** `skill_builder.py` — el guard de escape (`return "def calcular(...) raise ValueError"`)
+  lleva `# anti-hardcode: allow — guard de escape`; el lint lo exime de forma puntual y auditable.
+- **Test** lint en verde: 0 violaciones (1 pragma). Suite completa: scripts (106), dashboard (37),
+  benchmark (3), scripts/tests (14) y pytest tests/ (38 passed) — 0 fail.
+
+---
+---
+
 ## Experimento completo (LLM real, N=3) + R2 (I1 autoridad en Lean) + fidelidad del benchmark — 2026-12-04
 
 - **Corrección (ALTA)** `baselines.py` — `_default_reader()` hacía `import llm_config`, pero
