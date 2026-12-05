@@ -176,6 +176,16 @@ check("I9_no_foreign_private", "alice NO ve u:bob:* y SÍ ve u:alice:*",
 keys_anon = [f["key"] for f in (m4.buscar("color") or [])]
 check("I9_public_visible", "sin usuario => solo público (sin u:*)",
       all(not k.startswith("u:") for k in keys_anon) and "publico:color" in keys_anon, keys_anon)
+
+# verify() (nuevo, gap #3): toda key privada debe ser u:<dueño_válido>:<key>.
+check("I9_scope_keys_valid", "keys privadas válidas (u:alice:*, u:bob:*) => verify() ok",
+      m4.verify()["ok"] is True)
+
+# Tamper: un dueño malformado (raw uppercase) rompe el particionado de _scope_sql => fuga de scope.
+m4.write("u:Alice:color", "rojo", source="usuario", verified=True)
+r = m4.verify()
+check("I9_scope_invalid_owner_detected", "dueño privado malformado => scope_clave_invalida",
+      any(p["tipo"] == "scope_clave_invalida" for p in r["problemas"]), r)
 m4.close()
 
 # ── I7: reconciliación fact↔log (tamper-evidence) ──

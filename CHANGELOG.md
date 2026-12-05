@@ -8,6 +8,26 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cerrar gap #3 (I9): verify() detecta fuga de scope (clave privada malformada) — 2026-12-05
+
+- **Corrección (integridad/IFC)** `sqlite_memory.py` — `verify()` suma el predicado
+  `scope_clave_invalida`: toda key privada debe ser `u:<dueño_válido>:<key>`, con el dueño como
+  salida de `dueno_id` (`[a-z0-9][a-z0-9._-]{0,63}` o `~`+24 hex). Un dueño malformado (raw con
+  mayúsculas/espacios/unicode, o vacío) rompe el particionado por prefijo de `_scope_sql` y deja el
+  hecho mal atribuido/invisible => fuga de scope.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 2 aserciones I9 de `verify()`: keys
+  privadas válidas => ok, dueño malformado (`u:Alice:...`) => `scope_clave_invalida` detectado.
+  42 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (gap #3 cerrado + fila I9 con el predicado).
+
+- **Medición (sin degradación)** — conformance 40→42, teoremas 68 (sin cambio), `sorry`=0.
+  `test_verify_integrity.py`, `test_alcance_privado.py` y `test_privacidad_fable12.py` en verde.
+  Gate: mismos 2 fallos preexistentes (fixtures ausentes), 0 regresiones nuevas.
+
+---
+
 ## Cerrar gap #1 (I10): verify() detecta claim duplicado (claim de autor pisado) — 2026-12-05
 
 - **Corrección (integridad/tamper-evidence)** `sqlite_memory.py` — `verify()` suma el predicado
