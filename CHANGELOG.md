@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Teorema Lean de I12 (sentinela) + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I12 (sentinela) ahora con teoremas
+  Lean: `sentinel`/`writeAccepts` + `I12_sentinel_rejected`, `I12_non_sentinel_accepted`,
+  `I12_sentinel_examples`, `I12_normal_value_not_sentinel`. Total 38 teoremas, 0 sorry.
+  Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — aserciones I12 contra `write()`:
+  `"no sé"/"n/a"/"null"/"desconocido"/"sin datos"` => rechazado (ValueError); `"rojo"` => aceptado.
+  18 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (puente I12), `docs/verification_strategy.md` (I12 en Lean)
+  y `README.md` (I12 en el bullet de Lean proofs).
+
+---
+
 ## Teorema Lean de I7 (reconciliación fact↔log) + conformance — 2026-12-05
 
 - **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I7 (reconciliación fact↔log) ahora

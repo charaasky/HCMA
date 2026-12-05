@@ -448,3 +448,32 @@ theorem I7_payload_divergence_detected (a b : FactEntry)
 -- I7 (consistente): un store que coincide consigo mismo se reconcilia.
 theorem I7_self_reconciled (e : FactEntry) : reconciled [e] [e] = true := by
   simp [reconciled, sameEntry]
+
+-- ── I12: sentinela (el conocimiento ausente no es un hecho) ────────────────
+-- Un valor sentinela ('no sé', 'n/a', 'null', 'desconocido'…) es un marcador de
+-- desconocimiento: `write()` lo RECHAZA (nunca se escribe, ni claim ni verificado).
+
+def sentinel (v : String) : Bool :=
+  decide (v = "no sé") || decide (v = "no se") || decide (v = "n/a") || decide (v = "na")
+    || decide (v = "none") || decide (v = "null") || decide (v = "desconocido")
+    || decide (v = "sin datos") || decide (v = "no sabe")
+
+def writeAccepts (v : String) : Bool := ! sentinel v
+
+-- I12 (rechazo): un valor sentinela NO es aceptado por write.
+theorem I12_sentinel_rejected (v : String) (hs : sentinel v) : writeAccepts v = false := by
+  simp [writeAccepts, hs]
+
+-- I12 (positivo): un valor no-sentinela SÍ es aceptado.
+theorem I12_non_sentinel_accepted (v : String) (hn : sentinel v = false) :
+    writeAccepts v = true := by
+  simp [writeAccepts, hn]
+
+-- I12 (ejemplos): los marcadores conocidos son sentinelas.
+theorem I12_sentinel_examples :
+    sentinel "no sé" = true ∧ sentinel "n/a" = true ∧ sentinel "null" = true := by
+  simp [sentinel]
+
+-- I12 (no falso positivo): un valor normal no es sentinela.
+theorem I12_normal_value_not_sentinel : sentinel "rojo" = false := by
+  simp [sentinel]
