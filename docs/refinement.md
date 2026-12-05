@@ -51,6 +51,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | `HCMA.lean` `chainHash`/`chainHash_append` | `_append_log` + `verify()` | I3/I4 (cadena append-only) |
 | `HCMA.lean` `version_monotone` | `version` PK monótona | I2 |
 | `HCMA.lean` `tamper_evidence` | `verify()` (replay del hash) | I3/I7 (tamper-evidence) |
+| `HCMA.lean` `I9_no_foreign_private`/`visibleFor` (`ScopedFact`) | `_scope_sql` (filtro en SQL) | I9 (IFC / scope privado) |
 
 ## 4. Gaps (honestos, no ocultos)
 
@@ -60,8 +61,10 @@ se marca como **gap** (honestidad, no ocultarlo).
 2. **I13 (denylist)** usa Jaccard sobre shingles (`_jaccard_similarity`) — el umbral `SIMILAR_THRESHOLD`
    es una **decisión de política**, no una propiedad probada. No es un gap de seguridad, es un
    parámetro a tunear.
-3. **I9 (scope)** se verifica por tests, pero no hay un predicado `verify()` que enumere "fuga de
-   scope"; la garantía es estructural (filtro en SQL) y se cubre por tests adversariales.
+3. **I9 (scope)** ya tiene teorema Lean (`ScopedFact`/`visibleFor` + `I9_no_foreign_private`/
+   `I9_own_private_visible`/`I9_public_visible`) y aserción de conformance contra `_scope_sql`;
+   lo que sigue pendiente es un predicado `verify()` que enumere "fuga de scope" a nivel store
+   (hoy la garantía es estructural: filtro en SQL, cubierta por tests adversariales).
 4. **Hash criptográfico** (`SHA-256`) es un `opaque`/`axiom` en Lean y un `opaque` en TLA+: la
    inyectividad (sin colisiones) se **asume**, no se demuestra (correcto para un hash real, pero
    hay que declararlo como hipótesis, no como teorema).

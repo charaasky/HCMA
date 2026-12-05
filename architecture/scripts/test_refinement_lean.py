@@ -127,5 +127,23 @@ except EP.EpochError:
     raised = True
 check("I8_no_epoch_invalid", "época ausente => EpochError (fail-closed, no se crea)", raised)
 
+# ── I9: scope/privado (information flow) ──
+import sqlite_memory as SM
+m4 = HCMAMemorySQLite(_tmp())
+m4.write("publico:color", "x", source="usuario", verified=True)
+m4.write(SM.clave_privada("alice", "color"), "rojo", source="usuario", verified=True)
+m4.write(SM.clave_privada("bob", "color"), "azul", source="usuario", verified=True)
+
+# I9_no_foreign_private: alice NO ve el privado de bob; SÍ ve el propio.
+keys_alice = [f["key"] for f in (m4.buscar("color", usuario="alice") or [])]
+check("I9_no_foreign_private", "alice NO ve u:bob:* y SÍ ve u:alice:*",
+      "u:bob:color" not in keys_alice and "u:alice:color" in keys_alice, keys_alice)
+
+# I9_public_visible: sin usuario => solo público (ningún u:*).
+keys_anon = [f["key"] for f in (m4.buscar("color") or [])]
+check("I9_public_visible", "sin usuario => solo público (sin u:*)",
+      all(not k.startswith("u:") for k in keys_anon) and "publico:color" in keys_anon, keys_anon)
+m4.close()
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)

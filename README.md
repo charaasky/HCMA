@@ -24,6 +24,8 @@ transition to its enforcement point in the code and its adversarial test:
   executes" contract and the three containment modes (A/B/C), with the tool-execution topology.
 - [`docs/context_vs_recall.md`](docs/context_vs_recall.md) — HCMA does **not** extend context: it is
   deterministic recall; comparison vs RAG / MemGPT / native long-context.
+- [`docs/verification_strategy.md`](docs/verification_strategy.md) — determinism vs Lean vs ML,
+  I1–I13 coverage, and the Tether-style reinforcement plan.
 - [`docs/formal_spec.md`](docs/formal_spec.md) — the formal invariants (I1–I13) and transitions.
 - [`spec/lean/`](spec/lean/) and [`spec/tla/`](spec/tla/) — Lean 4 + TLA+ models mirroring the spec.
 - [`docs/benchmark_battery.md`](docs/benchmark_battery.md) + [`architecture/benchmark/README.md`](architecture/benchmark/README.md) — reproducible benchmark (B0–B3) and red team.
@@ -97,12 +99,13 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - Reproducible benchmark (B0–B3 baselines), adversarial red team, threat model and formal spec
   (TLA+/Lean) under `docs/` and `architecture/benchmark/`.
 - **Lean proofs (R2) + conformance (R3)** — the data invariants **I1 (authority)**, **I3 (hash
-  chain)**, **I5/I6 (nonce anti-replay)** and **I8 (epoch binding)** (plus I2/I4/I11) are proven in
-  Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry`. Axiom audit: all of them are
-  axiom-free (only the kernel's `propext`/`Quot.sound`); only tamper-evidence needs the SHA-256
-  collision-resistance assumption (`hashFn_injective`). Execution conformance is asserted in
-  `architecture/scripts/test_refinement_lean.py` (each Lean theorem mapped to the real
-  `sqlite_memory.py` + `epoch.py`).
+  chain)**, **I5/I6 (nonce anti-replay)**, **I8 (epoch binding)** and **I9 (scope/IFC)** (plus
+  I2/I4/I11) are proven in Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry`. Axiom
+  audit: all of them are axiom-free (only the kernel's `propext`/`Quot.sound`); only tamper-evidence
+  needs the SHA-256 collision-resistance assumption (`hashFn_injective`). Execution conformance is
+  asserted in `architecture/scripts/test_refinement_lean.py` (each Lean theorem mapped to the real
+  `sqlite_memory.py` + `epoch.py`). See `docs/verification_strategy.md` for the full determinism vs
+  Lean vs ML strategy and the remaining gaps (I7, I10, I12, I13, T6).
 
 ## Memory model and deterministic recall
 

@@ -382,3 +382,33 @@ theorem I8_epoch_binding (now E : Nat) (auth : Authorization) :
   intro h
   have hE : auth.epoch = some E := I8_epoch_eq_of_valid h
   simp [authValid, hE]
+
+-- ── I9: scope/privado (information flow) ────────────────────────────────────
+-- Un hecho privado (`u:<dueño>:<key>`) es visible SOLO para su dueño. El predicado SQL
+-- (_scope_sql) impone: público (sin prefijo 'u:') + privado propio. Modelo abstracto:
+-- `owner = none` (público) o `owner = some o` (privado del dueño o).
+
+structure ScopedFact where
+  key : String
+  owner : Option String
+
+def visibleFor (f : ScopedFact) (user : String) : Bool :=
+  match f.owner with
+  | none => true
+  | some o => decide (o = user)
+
+-- I9 (IFC): para un usuario X, un hecho privado de un dueño Y ≠ X NO es visible.
+theorem I9_no_foreign_private (f : ScopedFact) (X Y : String)
+    (howner : f.owner = some Y) (hneq : Y ≠ X) :
+    visibleFor f X = false := by
+  simp [visibleFor, howner, hneq]
+
+-- I9 (positivo): un hecho privado SÍ es visible para su propio dueño.
+theorem I9_own_private_visible (f : ScopedFact) (X : String) (howner : f.owner = some X) :
+    visibleFor f X = true := by
+  simp [visibleFor, howner]
+
+-- I9 (público): un hecho sin dueño es visible para cualquiera.
+theorem I9_public_visible (f : ScopedFact) (X : String) (hpub : f.owner = none) :
+    visibleFor f X = true := by
+  simp [visibleFor, hpub]
