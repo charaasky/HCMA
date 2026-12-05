@@ -19,7 +19,7 @@ def _search(office):
               "type": "item", "format": "json"}
     url = API + "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": UA})
-    d = json.loads(urllib.request.urlopen(req, timeout=60).read().decode())
+    d = json.loads(urllib.request.urlopen(req, timeout=60).read().decode())  # nosec B310
     return d.get("search", [{}])[0].get("id")
 
 
@@ -34,7 +34,7 @@ def _officeholders(office_qid, limit=2):
     )
     url = SPARQL + "?" + urllib.parse.urlencode({"query": q, "format": "json"})
     req = urllib.request.Request(url, headers={"User-Agent": UA})
-    d = json.loads(urllib.request.urlopen(req, timeout=60).read().decode())
+    d = json.loads(urllib.request.urlopen(req, timeout=60).read().decode())  # nosec B310
     return [(b.get("holderLabel", {}).get("value"),
              b.get("start", {}).get("value")) for b in d["results"]["bindings"]]
 

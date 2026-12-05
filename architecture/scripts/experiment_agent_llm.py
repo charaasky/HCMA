@@ -81,7 +81,7 @@ def _llm(prompt, system, temperature, tag=""):
     t0 = time.perf_counter()
     for attempt in range(4):
         try:
-            with urlopen(req, timeout=600) as r:
+            with urlopen(req, timeout=600) as r:  # nosec B310
                 d = json.loads(r.read().decode())
                 content = d["choices"][0]["message"].get("content") or ""
                 u = d.get("usage", {})

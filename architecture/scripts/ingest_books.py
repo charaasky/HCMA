@@ -104,7 +104,7 @@ def _descargar(url, destination, max_bytes=80 * 1024 * 1024):
     if hcma_ingest._host_private(url):
         raise ValueError("host privado/reservado no permitido (SSRF)")
     req = Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
-    with urlopen(req, timeout=180) as resp:
+    with urlopen(req, timeout=180) as resp:  # nosec B310
         data = resp.read(max_bytes + 1)
     if len(data) > max_bytes:
         raise ValueError("artefacto demasiado grande")

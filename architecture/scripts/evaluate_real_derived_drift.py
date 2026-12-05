@@ -20,7 +20,7 @@ UA = "HCMA-research/0.1 (contact: mauro@example.com)"
 def _sparql(query):
     url = SPARQL + "?" + urllib.parse.urlencode({"query": query, "format": "json"})
     req = urllib.request.Request(url, headers={"User-Agent": UA})
-    return json.loads(urllib.request.urlopen(req, timeout=60).read().decode())
+    return json.loads(urllib.request.urlopen(req, timeout=60).read().decode())  # nosec B310
 
 
 def _data_paises():

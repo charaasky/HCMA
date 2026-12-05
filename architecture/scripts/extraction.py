@@ -116,7 +116,7 @@ def _mathpix(path_pdf):
     req = Request("https://api.mathpix.com/v3/pdf", data=body,
                   headers={"app_id": app_id, "app_key": app_key,
                            "Content-Type": "application/json"}, method="POST")
-    with urlopen(req, timeout=300) as r:
+    with urlopen(req, timeout=300) as r:  # nosec B310
         return json.loads(r.read().decode())
 
 

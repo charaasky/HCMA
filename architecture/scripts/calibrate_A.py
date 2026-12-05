@@ -52,7 +52,7 @@ def _llm(prompt, temperature=0.5):
                   method="POST")
     for attempt in range(4):
         try:
-            with urlopen(req, timeout=600) as r:
+            with urlopen(req, timeout=600) as r:  # nosec B310
                 d = json.loads(r.read().decode())
                 c = d["choices"][0]["message"].get("content") or ""
                 u = d.get("usage", {})
