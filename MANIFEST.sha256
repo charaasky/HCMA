@@ -1,5 +1,5 @@
 {
- "commit": "c2d5ce2b16b087c615e4ea2004f6949b23f75ba6",
+ "commit": "00700c59120699591a0d92437cb3b9af15ff17a3",
  "files": {
   "architecture/benchmark/baselines.py": "ed42c73ea9de404112b6737cba94d9c95a7f0cf6865377e0ae32e8652ed12e66",
   "architecture/benchmark/faults.py": "b6b48f439991ddf2f6f7d3deb98304176d35eefedc01b8a2f40f65d6da99eb03",
@@ -14,7 +14,7 @@
   "architecture/benchmark/test_benchmark_harness.py": "eed5b5a1cd86eaab44286e5bbdff4c17ee9f50f7e6419ca6d52ec257ca522dab",
   "architecture/benchmark/test_faults.py": "d66531804d7a916f55450b110118570214886ebdfb589e104d360f73f74208c6",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "7863cbcf43e747b863f4f34bad66896605a2016e34c595c0ad0f30130e945002",
+  "architecture/dashboard/app.py": "0c02615a580cd93fe154c8c6d9a68f5ffc8731b8b5130fc938b00e5513a71c93",
   "architecture/dashboard/auth.py": "4d35fc26d68b5e92cfc1a5d20b5d46548e24c2c82804abfc757a63b25b0792f2",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "898f9a6b17d2c8363495ab784a0919381d33a80f44e52342ebe13d4a2db18b50",
@@ -64,7 +64,7 @@
   "architecture/dashboard/test_slug_p1.py": "1e1b7a2d159bcd96dd54d4ffd0a007a85c09925831a3df881d7c84ce2cac8332",
   "architecture/dashboard/test_soc_gateway_wiring.py": "103438041e28ea3835340de0071cd93d06d163d180cc8f860e5474cb552b46d7",
   "architecture/dashboard/test_ssl_context.py": "94f0ecc46e3ec1a79a71524d5293e796e7e542a4f27844369152210249f0b123",
-  "architecture/dashboard/test_ssrf_gateway.py": "ae2d1819bf088451d827f6b0ee8d2f85ce3d050db82066796855dbe40afdd06e",
+  "architecture/dashboard/test_ssrf_gateway.py": "3d8c1f561f05d03f2db2c303f70b2c34806af79fb8f059beed203cd8545ed660",
   "architecture/dashboard/test_totp_window.py": "a273a3d20a0970786a66a897063e539500c14d865b667fd08c8aea41fce0d0bb",
   "architecture/dashboard/test_typed_aliases.py": "0d34a0530c3fa1450d2b587bf99c512aff2f680d86fabb69deb228e92381960f",
   "architecture/dashboard/test_verificacion_hibrida.py": "7280a53eb9b53ebe6f7bdcc489aa380a7560c2ba7a46c8fa058b4873ea9894ee",
@@ -358,7 +358,7 @@
   "architecture/scripts/test_mcp_ingestor.py": "a6efedfab9f9244253aeb479f0fecbac92e659f375f1b024c793db3391fb95cb",
   "architecture/scripts/test_memory_soc.py": "36fad9adf83fa44381e6b64fecd0f170ee9032ee81900c85b1b66a9d230ebdf8",
   "architecture/scripts/test_monitor_facade.py": "e79b0c49ce36dffcd4d4e400cd5207e1b0e60cd3c6bbdb3711fdd7fb4d9f2f16",
-  "architecture/scripts/test_monitor_ipc.py": "f550ec8bccb78253c62b8ff711d9d3cb5d81437e0188f6abd1c3544c062dd2d8",
+  "architecture/scripts/test_monitor_ipc.py": "72fa7a92615f9f6dc5e8f05b09b0d07a6c51ce8c2a05de14aeb62d5ddb446adc",
   "architecture/scripts/test_monitor_multiplex.py": "3c47578084e89d4885d23e978ba2b02e7cca31c2ec33e656cb1add7a1bfece4c",
   "architecture/scripts/test_multisignature_revocation.py": "14c1c9e45bc7d8ea7e6708ff58998d188058e9445c1e13ec24d0995d2ea07003",
   "architecture/scripts/test_multisignatures.py": "259a9d0fcd4e29b22eaedd7fd2d58bf6b1a791167305fd2dbde597ceda48e875",
