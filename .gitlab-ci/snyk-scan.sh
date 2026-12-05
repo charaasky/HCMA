@@ -127,6 +127,24 @@ install_python_tools() {
   fi
 }
 
+# Snyk's Python (pip) plugin spawns the bare `python` binary (not `python3`).
+# Most modern distros only ship `python3`, which makes `snyk test` fail with
+# "spawn python ENOENT" -> SNYK-CLI-0000 "Failed to test pip project".
+ensure_python_bare() {
+  if command -v python >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    PY3_BIN="$(command -v python3)"
+    run_with_sudo ln -sf "$PY3_BIN" /usr/bin/python
+    if command -v python >/dev/null 2>&1; then
+      return 0
+    fi
+    run_with_sudo mkdir -p /usr/local/bin
+    run_with_sudo ln -sf "$PY3_BIN" /usr/local/bin/python
+  fi
+}
+
 if [ -f package.json ]; then
   install_node_tools
   run_node_install
@@ -134,11 +152,15 @@ fi
 
 if [ -f requirements.txt ]; then
   install_python_tools
+  ensure_python_bare
 fi
 
 if [ -f requirements.txt ] && command -v python3 >/dev/null 2>&1 && python3 -m pip --version >/dev/null 2>&1; then
   python3 -m pip install --upgrade pip setuptools wheel
-  PIP_ROOT_USER_ACTION=ignore python3 -m pip install -r requirements.txt
+  # PEP 668 (externally-managed env, Debian/Ubuntu >= bookworm) blocks bare
+  # `pip install`; the CI image is disposable, so breaking system packages is safe.
+  PIP_ROOT_USER_ACTION=ignore python3 -m pip install -r requirements.txt \
+    || PIP_ROOT_USER_ACTION=ignore python3 -m pip install --break-system-packages -r requirements.txt
 fi
 
 : "${SNYK_TOKEN:?SNYK_TOKEN is required}"
