@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""safe_mode.py — máquina de estados de degradación controlada (issue #89).
+
+Cuando el monitor detecta tamper, escape o contaminación, NO debe seguir operando normal. Esta
+máquina define el estado de degradación y qué se acepta en cada estado. La transición es monótona
+(nunca se auto-rehabilita): salir de DEGRADED/FROZEN requiere una acción gobernada humana
+(como rehabilitar un incidente en incident_lifecycle).
+
+Estados (severidad creciente):
+  NORMAL    (0) — operación normal: lecturas + escrituras + gobernanza.
+  DEGRADED  (1) — read-only: lecturas OK; escrituras/gobernanza RECHAZADAS.
+  FROZEN    (2) — sellado: NINGUNA operación de estado; solo auditoría offline (hcma_audit.py).
+
+Disparadores (señal -> estado mínimo):
+  tamper          (verify() con problemas de integridad)    -> FROZEN
+  escape          (incidente de escape px-motor)            -> FROZEN
+  ancla_truncada  (rollback del ancla / restore)            -> FROZEN
+  contaminacion   (SOC / contaminación de memoria detectada) -> DEGRADED
+  quorum_roto     (validadores registrados < quorum)        -> DEGRADED
+"""
+NORMAL, DEGRADED, FROZEN = 0, 1, 2
+_STATE_NAMES = {NORMAL: "NORMAL", DEGRADED: "DEGRADED", FROZEN: "FROZEN"}
+
+# señal -> estado mínimo que impone
+_TRIGGERS = {
+    "tamper": FROZEN,
+    "escape": FROZEN,
+    "ancla_truncada": FROZEN,
+    "contaminacion": DEGRADED,
+    "quorum_roto": DEGRADED,
+}
+
+# tipos de problema de verify() que constituyen tamper-evidence de integridad
+_TAMPER_TYPES = frozenset({
+    "cadena_rota", "fact_payload_divergente", "fact_sin_evento", "evento_sin_fact",
+    "canonico_sin_autoridad", "claim_duplicado", "scope_clave_invalida",
+    "nonce_sin_registro", "nonce_huerfano", "last_log_hash_desincronizado",
+    "authority_invalida", "authority_duplicada", "payload_invalido", "downgrade_payload",
+})
+
+
+def evaluate(signals):
+    """signals: dict {señal: bool}. Devuelve {estado, nivel, razones}. El MÁXIMO severo gana."""
+    nivel = NORMAL
+    razones = []
+    for sig, active in (signals or {}).items():
+        if active and sig in _TRIGGERS:
+            nivel = max(nivel, _TRIGGERS[sig])
+            razones.append(sig)
+    return {"estado": _STATE_NAMES[nivel], "nivel": nivel, "razones": sorted(set(razones))}
+
+
+def signals_from_verify(verify_result):
+    """Mapa un resultado de verify() a señales de safe-mode."""
+    problemas = {p.get("tipo") for p in (verify_result or {}).get("problemas", [])}
+    signals = {}
+    if problemas & _TAMPER_TYPES:
+        signals["tamper"] = True
+    if "ancla_truncada" in problemas:
+        signals["ancla_truncada"] = True
+    return signals
+
+
+def accepts_write(nivel):
+    """¿Se aceptan escrituras/gobernanza en este nivel? Solo NORMAL."""
+    return nivel == NORMAL
+
+
+def accepts_read(nivel):
+    """¿Se sirven lecturas en este nivel? NORMAL y DEGRADED (no FROZEN)."""
+    return nivel in (NORMAL, DEGRADED)

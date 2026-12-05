@@ -8,6 +8,27 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Modo de degradación controlada (safe mode) — cierra #89 — 2026-12-05
+
+- **Corrección (política/seguridad)** — `architecture/scripts/safe_mode.py`: máquina de estados
+  NORMAL(0) / DEGRADED(1, read-only) / FROZEN(2, sellado), con disparadores (tamper, escape,
+  ancla_truncada => FROZEN; contaminacion, quorum_roto => DEGRADED). `evaluate()` es monótono
+  (el más severo gana) y `signals_from_verify()` mapea el diagnóstico de verify() a las señales.
+  `accepts_write/read` definen qué se sirve en cada nivel.
+
+- **Documentación** — `docs/safe_mode.md` (tabla de estados + máquina mermaid) y README (índice).
+
+- **Test** — `test_safe_mode.py` (gate-covered): normal/degradado/frozen + severidad monótona +
+  mapeo verify→señales.
+
+- **Honestidad** — es la *política* + referencia implementada; el cableado del write-path del
+  monitor es un paso de integración aparte (documentado). La detección de escape sigue siendo
+  atribución, no prevención.
+
+- **Medición (sin degradación)** — gate: 0 regresiones nuevas; conformance/Lean sin cambios.
+
+---
+
 ## Attestation content-addressed + build pin — cierra #88 — 2026-12-05
 
 - **Corrección (attestation)** — `hcma_attest.py` genera/verifica `MANIFEST.sha256`: SHA-256 de cada

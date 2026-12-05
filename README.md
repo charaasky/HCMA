@@ -20,6 +20,7 @@ transition to its enforcement point in the code and its adversarial test:
   including the honest **gaps** and the exact commands to re-verify. **← start here.**
 - [`docs/threat_model.md`](docs/threat_model.md) — the threat model (untrusted agent in the microVM,
   trusted human operator).
+- [`docs/safe_mode.md`](docs/safe_mode.md) — controlled degradation on detection (NORMAL → DEGRADED/FROZEN).
 - [`docs/containment_modes.md`](docs/containment_modes.md) — the "agent proposes / trusted plane
   executes" contract and the three containment modes (A/B/C), with the tool-execution topology.
 - [`docs/context_vs_recall.md`](docs/context_vs_recall.md) — HCMA does **not** extend context: it is
