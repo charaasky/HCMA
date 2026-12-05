@@ -1,5 +1,5 @@
 {
- "commit": "9ec92c7592585dc846756a7760ae472d5ec09c3b",
+ "commit": "2e24dac22c62decb5157da02c7a1a71fd07aa6df",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -22,7 +22,7 @@
   "architecture/dashboard/llm_gateway.py": "495c9d3b095b8b2f84fb6e1c508f40782f85ed82f6bb2de4db0fa8d093a164c8",
   "architecture/dashboard/memory_context.py": "cc58b893d584e2347134d905f0aaddc2a27d80f4df0a47afb0ad36a704328806",
   "architecture/dashboard/router_skills.py": "2554557481c632884a9ef0875d78e06cf417076aaef7263f29823c92ee549e9a",
-  "architecture/dashboard/setup_admin.py": "93b9265b949a20e6a9063ae8fcb50197fcaf59839a3aa5aaf93bbe831255ddaa",
+  "architecture/dashboard/setup_admin.py": "8bbc75db53aa96e528dafdffe069af03b30b791c96aacb126e36ec9af0d001ea",
   "architecture/dashboard/skill_index.py": "fc3b609ddd58a396c60c44a59dfd2c667e478d35efb836dd279bfeaa92f94581",
   "architecture/dashboard/skills.py": "10764c3567c867dd84d34956a3fe338585eb15d997dc228fa54af31830f14dfa",
   "architecture/dashboard/telemetry.py": "4abe0ba8f1363cb742dde6505b678dfe6fc95dcc82aaab4831940338eac477e3",
@@ -90,7 +90,7 @@
   "architecture/gvisor/hcma-test-memory.sh": "452e0e286c11252adbebcb35b94b9859e18dcb6fe5fcddd57d9c98256943bfa6",
   "architecture/gvisor/hcma-test-noexec.sh": "e947ef47412e45e76b1e08baff50292b81ea07e3da34f19d9dcb0ec019052d1a",
   "architecture/gvisor/hcma-test-python.sh": "a01fb467440a88aeac6ce59f1baa2702edeab592a6ff64757dbd2f796444fe7d",
-  "architecture/hcma-install.sh": "13bcffe616cfce0b52483fb7fb3a4d672cc01f136d001bbfcad92e0b9f6ad78a",
+  "architecture/hcma-install.sh": "fc85d526568b6fad40034a711a4a3c51c82a79b532c529198fbae9a18be0b617",
   "architecture/hcma-uninstall.sh": "b520b29efa42ec93fd3ba094be1e4c6bedd637bec77f4169bdc890c61416c5e4",
   "architecture/llm-egress/deploy.sh": "073e1d7d5d751781812cdf3dc065f1613e55c1f3bc57b5c96740c7da411c445e",
   "architecture/llm-egress/firewall_llm_egress.sh": "2c7a32bbb1040c4de76968fb50ef802d90f2f918ad7ec8cc6c50a6907e09acdc",
