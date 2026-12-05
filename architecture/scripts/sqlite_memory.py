@@ -2271,7 +2271,7 @@ class HCMAMemorySQLite:
                            "WHERE op='write' AND version>0").fetchall():
             write_events[r["version"]] = (r["seq"], r["payload"])
         fact_versions = set()
-        for r in c.execute("SELECT version, key, value FROM facts").fetchall():
+        for r in c.execute("SELECT version, key, value, fuente, verified, meta FROM facts").fetchall():
             fact_versions.add(r["version"])
             ev = write_events.get(r["version"])
             if ev is None:
@@ -2285,12 +2285,24 @@ class HCMAMemorySQLite:
                 continue
             try:
                 val_dec = _dec(r["value"])
+                meta_dec = _dec(r["meta"])
             except Exception:
                 problemas.append({"tipo": "fact_value_invalido", "version": r["version"]})
                 continue
-            if (pl.get("k") != r["key"] or
-                    json.dumps(pl.get("val"), sort_keys=True, ensure_ascii=False) !=
-                    json.dumps(val_dec, sort_keys=True, ensure_ascii=False)):
+            # Reconciliamos los campos INMUTABLES contra el write-event. authority y stale mutan
+            # (supersede/invalidate) sin evento propio => NO se reconcilian (darían falsos positivos).
+            # Los campos nuevos (f/ver/meta) solo existen en payload v2 (pv==PAYLOAD_VER); en eventos
+            # legacy pv<2 no se comparan (no estaban en el payload).
+            divergente = (pl.get("k") != r["key"] or
+                          json.dumps(pl.get("val"), sort_keys=True, ensure_ascii=False) !=
+                          json.dumps(val_dec, sort_keys=True, ensure_ascii=False))
+            if pl.get("pv") == PAYLOAD_VER:
+                divergente = (divergente or
+                              pl.get("f") != r["fuente"] or
+                              bool(pl.get("ver")) != bool(r["verified"]) or
+                              json.dumps(pl.get("meta") or {}, sort_keys=True, ensure_ascii=False) !=
+                              json.dumps(meta_dec, sort_keys=True, ensure_ascii=False))
+            if divergente:
                 problemas.append({"tipo": "fact_payload_divergente",
                                   "version": r["version"], "key": r["key"]})
         for version, (seq, _payload) in write_events.items():

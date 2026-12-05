@@ -8,6 +8,26 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Red-team adversarial: cierra evasión de verify() por relabel de campos inmutables — 2026-12-05
+
+- **Corrección (integridad/tamper-evidence)** `sqlite_memory.py` — `verify()` reconciliaba solo
+  key/value contra el write-event. Red-team confirmó 2 evasiones de `claim_duplicado`: relabel de
+  `meta.usuario` y relabel de `fuente` (campos inmutables que no se reconciliaban). Ahora `verify()`
+  también reconcilia `fuente`, `verified` y `meta` (solo payload v2, `pv==PAYLOAD_VER`). `authority` y
+  `stale` NO se reconcilian: mutan por supersede/invalidate sin evento propio (darían falsos positivos).
+
+- **Corrección (conformance/red-team)** `test_refinement_lean.py` — 2 aserciones de regresión:
+  `I10_meta_relabel_detected` y `I10_fuente_relabel_detected` (relabel => `fact_payload_divergente`).
+  Verificado sin falsos positivos en tienda legítima. 44 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I7 con los campos inmutables).
+
+- **Medición (sin degradación)** — conformance 42→44, teoremas 68 (sin cambio), `sorry`=0. Gate: 2
+  fallos preexistentes (fixtures ausentes) + `test_agent_launcher_bwrap.py` flaky (pasa standalone);
+  0 regresiones nuevas por la reconciliación de campos.
+
+---
+
 ## Cerrar gap #3 (I9): verify() detecta fuga de scope (clave privada malformada) — 2026-12-05
 
 - **Corrección (integridad/IFC)** `sqlite_memory.py` — `verify()` suma el predicado

@@ -288,6 +288,35 @@ check("I10_claim_duplicate_detected", "re-activar claim staleado => claim_duplic
       any(p["tipo"] == "claim_duplicado" for p in r["problemas"]), r)
 m10.close()
 
+# (red-team) evasión de claim_duplicado cerrada: relabel de meta.usuario o fuente ahora diverge del
+# write-event (fact_payload_divergente), porque verify() reconcilia los campos inmutables.
+m10b = HCMAMemorySQLite(_tmp())
+v_r1 = m10b.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+v_r2 = m10b.write("color", "azul", source="chat:usuario", meta={"usuario": "alice"})
+m10b.conn.execute("UPDATE facts SET stale=0 WHERE version=?", (v_r1,))
+m10b.conn.commit()
+# evasión meta: relabel del autor para partir la identidad duplicada.
+m10b.conn.execute("UPDATE facts SET meta=? WHERE version=?",
+                  (json.dumps({"usuario": "bob", "tipo": "claimed"}), v_r1))
+m10b.conn.commit()
+r = m10b.verify()
+check("I10_meta_relabel_detected", "relabel meta.usuario => fact_payload_divergente (evasión cerrada)",
+      any(p["tipo"] == "fact_payload_divergente" for p in r["problemas"]), r)
+m10b.close()
+
+m10c = HCMAMemorySQLite(_tmp())
+w1 = m10c.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+w2 = m10c.write("color", "azul", source="chat:usuario", meta={"usuario": "alice"})
+m10c.conn.execute("UPDATE facts SET stale=0 WHERE version=?", (w1,))
+m10c.conn.commit()
+# evasión fuente: relabel de la procedencia para que el claim ya no sea chat:*.
+m10c.conn.execute("UPDATE facts SET fuente='base' WHERE version=?", (w1,))
+m10c.conn.commit()
+r = m10c.verify()
+check("I10_fuente_relabel_detected", "relabel fuente => fact_payload_divergente (evasión cerrada)",
+      any(p["tipo"] == "fact_payload_divergente" for p in r["problemas"]), r)
+m10c.close()
+
 # ── T6: gate determinista (memory-first) ──
 import hcma_recall as RC
 m11 = HCMAMemorySQLite(_tmp())
