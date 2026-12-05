@@ -100,15 +100,17 @@ if [ -f "${PXMOTOR_SRC}/go.mod" ]; then
   (cd "${PXMOTOR_SRC}" && go mod verify)
 fi
 
-# Compilar desde fuente: vmlinux.h + sondas .bpf.c → .bpf.o, luego el binario Go (embebe los .o).
-if [ ! -f "${PXMOTOR_SRC}/vmlinux.h" ]; then
+# Compilar desde fuente: vmlinux.h + sondas bpf/*.bpf.c → bpf/*.bpf.o, luego el binario Go
+# (embebe los .o vía go:embed). NOTA: desde el commit cccf37a los fuentes BPF viven en bpf/
+# (no en la raíz); mantener esta ruta en sincronía con el Makefile de motor-go.
+if [ ! -f "${PXMOTOR_SRC}/bpf/vmlinux.h" ]; then
   echo "  generando vmlinux.h (bpftool btf dump) ..."
-  bpftool btf dump file /sys/kernel/btf/vmlinux format c > "${PXMOTOR_SRC}/vmlinux.h"
+  bpftool btf dump file /sys/kernel/btf/vmlinux format c > "${PXMOTOR_SRC}/bpf/vmlinux.h"
 fi
 (cd "${PXMOTOR_SRC}" && \
-  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c probe.bpf.c -o probe.bpf.o && \
-  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c net.bpf.c   -o net.bpf.o   && \
-  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c lsm.bpf.c   -o lsm.bpf.o   && \
+  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/probe.bpf.c -o bpf/probe.bpf.o && \
+  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/net.bpf.c   -o bpf/net.bpf.o   && \
+  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/lsm.bpf.c   -o bpf/lsm.bpf.o   && \
   CGO_ENABLED=0 go build -o /tmp/px-motor . && \
   CGO_ENABLED=0 go build -o /tmp/policygen ./policygen)
 install -m 0755 /tmp/px-motor     "${INSTALL_BIN}"
