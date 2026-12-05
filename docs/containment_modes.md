@@ -75,13 +75,31 @@ conserva igual.
 conserva TODA la tesis de memoria gobernada (I1–I13, gate, quorum) porque esa tesis **no** depende
 de KVM.
 
-## Qué falta para ofrecer B (gap de producto, no de seguridad)
+## Modo B ya implementado (launcher bwrap)
 
-- `agent_launcher.py:31` está fijado a `RUNSC=/usr/bin/runsc` (gVisor). Un launcher "Modo B"
-  reutiliza `agent_client.py` y el contrato del fd (`GUEST_FD=3`, `agent_launcher.py:34`),
-  reemplazando `runsc` por `bwrap`/`seccomp`/`landlock` (UID 101, sin red, bind-RO), pasando el
-  mismo socket ya conectado.
-- El contrato del agente (`agent_client.py`) NO cambia: solo necesita un fd heredado.
+`agent_launcher.py` soporta dos backends (selección por `HCMA_AGENT_BACKEND`, default `runsc`):
+
+- `runsc` — gVisor (legacy), sin cambios.
+- `bwrap` — **Modo B**: `lanzar_bwrap()` lanza `agent_client.py` bajo `bwrap --unshare-all`
+  (user+pid+net+ipc+uts+mount) con `--uid 101 --gid 981 --cap-drop ALL`, binds read-only de
+  `/usr /bin /sbin /lib /lib64 /etc`, `/proc` `/dev` `/tmp` (tmpfs), y bindea **solo** el IPC
+  client + el entrypoint del agente (nunca el store ni los módulos del monitor). RLIMITs
+  (CPU/AS/FSIZE/NOFILE/NPROC) espejo del bundle gVisor, vía `preexec_fn`. El socket ya conectado
+  se pasa como fd 3 (mismo contrato que `runsc -pass-fd`).
+
+Uso:
+
+```sh
+HCMA_AGENT_BACKEND=bwrap python3 architecture/scripts/agent_launcher.py
+# opcional: HCMA_AGENT_ENTRYPOINT=agent_task.py  (benign ngspice task)
+```
+
+Verificado end-to-end (`test_agent_launcher_bwrap.py`): el agente corre bajo bwrap (UID 101, sin
+red, sin caps) y sus ops (`estado` + `propuesta_write`) llegan al monitor por fd 3 → `0 FAIL`.
+
+Nota de alcance: bwrap da **namespaces + mounts + cap-drop**; NO da el seccomp syscall-filter ni
+landlock del kernel (capas adicionales que se pueden sumar sobre este launcher). No hereda las
+garantías de hardware de Firecracker.
 
 ## Checklist de lo que ya es cierto
 
@@ -89,4 +107,4 @@ de KVM.
 - [x] Monitor = daemon separado con allowlist por canal (`monitor_multiplex.py:40,92`).
 - [x] Calculator/skills = subprocess + RLIMIT, fuera del agente (`calculator.py:209`, `skill_lib.py:218`).
 - [x] El agente no puede invocar `escribir_calculo` (governance-only, `monitor_multiplex.py:68`).
-- [ ] Launcher "Modo B" (bwrap/seccomp/landlock) — documentado aquí, no implementado.
+- [x] Launcher "Modo B" (bwrap) implementado + testeado end-to-end (`agent_launcher.py`, `test_agent_launcher_bwrap.py`).
