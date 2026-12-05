@@ -37,7 +37,7 @@ HCMA usa **tres** herramientas, cada una en su capa:
 | I4 append-only | ✅ (5) | — | ✅ | `faults.py` |
 | I5 nonce | ✅ (3) | `:386` | ✅ | `test_ablation` |
 | I6 nonce↔cadena | ✅ (3) | `:726` | ⚠️ 1/2 direcciones | `test_ablation`, `faults.py` |
-| I7 fact↔log | ❌ | `verify :2230` | ❌ | `test_verify_integrity`, `faults.py` |
+| I7 fact↔log | ✅ **(4, nuevo)** | `verify :2230` | ✅ **(nuevo)** | `test_verify_integrity`, `faults.py` |
 | I8 época | ✅ (3) | `action_governance:270` | ⚠️ solo `epoch.py` | `test_epoch_binding` |
 | I9 scope/privado | ✅ **(3, nuevo)** | `_scope_sql :286` | ✅ **(nuevo)** | `test_alcance_privado`, `test_privacidad_fable12` |
 | I10 identidad claim | ❌ | `write chat:*` | ❌ | `test_claims_dedup` |

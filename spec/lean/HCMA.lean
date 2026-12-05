@@ -412,3 +412,39 @@ theorem I9_own_private_visible (f : ScopedFact) (X : String) (howner : f.owner =
 theorem I9_public_visible (f : ScopedFact) (X : String) (hpub : f.owner = none) :
     visibleFor f X = true := by
   simp [visibleFor, hpub]
+
+-- ── I7: reconciliación fact↔log (tamper-evidence) ──────────────────────────
+-- El store (facts) y el log append-only (facts_log) deben coincidir versión por versión:
+-- mismo key y mismo value. verify() detecta 3 tamper: fact sin evento, evento sin fact y
+-- payload divergente. Modelo abstracto sobre entradas versionadas.
+
+structure FactEntry where
+  version : Nat
+  key : String
+  value : String
+
+def sameEntry (a b : FactEntry) : Bool :=
+  decide (a.version = b.version) && decide (a.key = b.key) && decide (a.value = b.value)
+
+def reconciled (store log : List FactEntry) : Bool :=
+  store.all (fun e => log.any (sameEntry e)) && log.all (fun e => store.any (sameEntry e))
+
+-- I7 (fact sin evento): un hecho sin su evento en el log rompe la reconciliación.
+theorem I7_fact_without_event_breaks (e : FactEntry) :
+    reconciled [e] [] = false := by
+  simp [reconciled]
+
+-- I7 (evento sin fact): un evento sin su hecho en el store rompe la reconciliación.
+theorem I7_event_without_fact_breaks (e : FactEntry) :
+    reconciled [] [e] = false := by
+  simp [reconciled]
+
+-- I7 (payload divergente): mismo version+key pero value distinto => no coincide.
+theorem I7_payload_divergence_detected (a b : FactEntry)
+    (hsame : a.version = b.version) (hkey : a.key = b.key) (hval : a.value ≠ b.value) :
+    sameEntry a b = false := by
+  simp [sameEntry, hsame, hkey, hval]
+
+-- I7 (consistente): un store que coincide consigo mismo se reconcilia.
+theorem I7_self_reconciled (e : FactEntry) : reconciled [e] [e] = true := by
+  simp [reconciled, sameEntry]

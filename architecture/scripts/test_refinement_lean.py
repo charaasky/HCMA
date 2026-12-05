@@ -145,5 +145,38 @@ check("I9_public_visible", "sin usuario => solo público (sin u:*)",
       all(not k.startswith("u:") for k in keys_anon) and "publico:color" in keys_anon, keys_anon)
 m4.close()
 
+# ── I7: reconciliación fact↔log (tamper-evidence) ──
+m5 = HCMAMemorySQLite(_tmp())
+v5 = m5.write("clave", "valor", source="usuario", verified=True)
+check("I7_self_reconciled", "store sano => verify() ok", m5.verify()["ok"] is True)
+
+# tamper 1: divergencia de payload (value alterado sin evento en el log)
+m5.conn.execute("UPDATE facts SET value=? WHERE version=?", (json.dumps("ALTERADO"), v5))
+m5.conn.commit()
+r = m5.verify()
+check("I7_payload_divergence_detected", "value alterado => fact_payload_divergente",
+      any(p["tipo"] == "fact_payload_divergente" for p in r["problemas"]), r)
+m5.close()
+
+# tamper 2: evento sin fact (borrar la fila de facts)
+m6 = HCMAMemorySQLite(_tmp())
+v6 = m6.write("clave2", "valor2", source="usuario", verified=True)
+m6.conn.execute("DELETE FROM facts WHERE version=?", (v6,))
+m6.conn.commit()
+r = m6.verify()
+check("I7_event_without_fact_breaks", "fact borrado => evento_sin_fact",
+      any(p["tipo"] == "evento_sin_fact" for p in r["problemas"]), r)
+m6.close()
+
+# tamper 3: fact sin evento (borrar el evento del log)
+m7 = HCMAMemorySQLite(_tmp())
+v7 = m7.write("clave3", "valor3", source="usuario", verified=True)
+m7.conn.execute("DELETE FROM facts_log WHERE version=?", (v7,))
+m7.conn.commit()
+r = m7.verify()
+check("I7_fact_without_event_breaks", "evento borrado => fact_sin_evento",
+      any(p["tipo"] == "fact_sin_evento" for p in r["problemas"]), r)
+m7.close()
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)
