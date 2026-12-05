@@ -24,7 +24,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | **I7** reconciliación fact↔log | `verify()` (`:2230`) → `fact_payload_divergente` / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`) |
 | **I8** binding de época (estricto) | `action_governance.py:270` `current_authorization` (igualdad estricta) + `epoch.py:49` `increment_epoch` | `test_epoch_binding.py`, `test_action_governance.py` |
 | **I9** scope privado | `_scope_sql` (`sqlite_memory.py:286`) en `buscar`/`buscar_claimed` (filtro en SQL, no post-filtrado) | `test_alcance_privado.py`, `test_privacidad_fable12.py` |
-| **I10** identidad del claim = (key, autor) | dedup por (key, meta.usuario) en `write()` (rama `chat:*`) | `test_claims_dedup.py` |
+| **I10** identidad del claim = (key, autor) | dedup por (key, meta.usuario) en `write()` (rama `chat:*`) + `verify()` → `claim_duplicado` | `test_claims_dedup.py`, `test_refinement_lean.py` |
 | **I11** source gating (chat/mcp/forecast/resp nunca canónico) | triggers `facts_{chat,mcp,forecast,resp}_claimed_bi/bu` (`sqlite_memory.py:450–486`) | `test_ingesta_mcp.py`, `test_codigo_no_calculadora.py` |
 | **I12** sentinela | `_is_sentinel` (`:95`) rechaza en `write()` (`:802`) | `test_authority_invariant.py` |
 | **I13** denylist (revocado no se re-aprende) | `_denylist_match` (`:1469`) al inicio de `write()` | `test_similarity_denylist.py` |
@@ -63,10 +63,11 @@ se marca como **gap** (honestidad, no ocultarlo).
 
 ## 4. Gaps (honestos, no ocultos)
 
-1. **I10 (claim identity)** ya tiene teorema Lean (`ClaimFact`/`sameIdentity` +
-   `I10_distinct_authors_distinct`); lo que sigue pendiente es un predicado `verify()` que enumere
-   "claim de autor A pisado por autor B" a nivel store (hoy la garantía es estructural: dedup por
-   `(key, meta.usuario)` en `write()`, cubierta por `test_claims_dedup.py`).
+1. **I10 (claim identity)** ✅ cerrado — teorema Lean (`ClaimFact`/`sameIdentity`) + predicado
+   `verify()` `claim_duplicado`: a lo sumo UN claim activo (`stale=0`) por identidad
+   `(key, meta.usuario)` en `chat:*`. Detecta el piso/tamper (re-activar un claim staleado del
+   mismo autor). Cubierto por `test_refinement_lean.py` (`I10_claim_duplicate_detected`) y
+   `test_claims_dedup.py`.
 2. **I13 (denylist)** usa Jaccard sobre shingles (`_jaccard_similarity`) — el umbral `SIMILAR_THRESHOLD`
    es una **decisión de política**, no una propiedad probada. No es un gap de seguridad, es un
    parámetro a tunear.
