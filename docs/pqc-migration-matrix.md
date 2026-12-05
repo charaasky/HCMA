@@ -71,5 +71,5 @@ Reemplazar por **ML-KEM** (disponible en Python `cryptography` **y** en Go `cryp
 ## Estado de implementación
 
 - ✅ **Paso 1 (abstraer la capa de firma)** — DONE. `signature_scheme.py` (registro de esquemas: ed25519 + ML-DSA 44/65/87) + `asymmetric_signature.py` refactorizado para despachar por `HCMA_SIGNATURE_SCHEME` (default `ed25519`), con el chequeo de longitud de firma ahora dependiente del esquema (ya no `len==128` hardcodeado). Test: `test_signature_scheme.py` (round-trip de los 4 esquemas + swap + rechazo de longitud errónea). Backward-compatible (alias `_load_ed25519_private`).
-- ⏳ **Paso 2 (refactorizar callers restantes)** — pendiente: `multisignatures.py` (quórum) y `hcma_monitor_daemon.py`/`auth.py` (auth) todavía importan `ed25519` directo.
-- ⏳ **Paso 3 (migración real + tamaños)** — pendiente: elegir esquema final, migrar claves/firmas persistidas y ajustar el esquema de DB/cadena.
+- ⏳ **Paso 2 (refactorizar callers restantes)** — DONE. `multisignatures.py` (quórum) y `hcma_monitor_daemon.py` (verificación del checkpoint) ahora despachan por `signature_scheme`; `auth.py` ya pasaba por `multisignatures.FM`, así que quedó abstraído indirectamente. Ya no queda ningún `ed25519` importado directo en producción (solo la implementación del esquema en `signature_scheme.py` y el alias backward-compat en `asymmetric_signature.py`).
+- ⏳ **Paso 3 (migración real + tamaños)** — pendiente: elegir esquema final, migrar claves/firmas persistidas (Ed25519 existentes) y ajustar el esquema de DB/cadena.
