@@ -9,9 +9,14 @@ lo DETECTA. La detección es observable; la contención/prevención la hace el m
 módulo).
 
 Faults:
-  store_tamper    : mutar un fact.value en su sitio (bypass del chain)  -> fact_payload_divergente
-  chain_break     : mutar un hash en facts_log                          -> cadena_rota
-  epoch_rollback  : incrementar el epoch (rotación/restore)             -> monotonicidad + fail-closed
+  store_tamper      : mutar un fact.value en su sitio (bypass del chain) -> fact_payload_divergente
+  chain_break       : mutar un hash en facts_log                         -> cadena_rota
+  epoch_rollback    : incrementar el epoch (rotación/restore)            -> monotonicidad + fail-closed
+  demote_canonical  : authority=0 al fact canónico (sin supersede)       -> canonico_sin_autoridad
+  relabel_fuente    : cambiar la procedencia de un fact                  -> fact_payload_divergente
+  relabel_meta      : cambiar meta.usuario de un claim (parte identidad) -> fact_payload_divergente
+  scope_invalid     : key privada con dueño malformado                   -> scope_clave_invalida
+  claim_duplicate   : re-activar un claim staleado                       -> claim_duplicado
 """
 import os
 import sys
@@ -67,6 +72,62 @@ def inject_epoch_rollback(path: str) -> dict:
     return {"name": "epoch_rollback", "injected": True, "new_epoch": new}
 
 
+def inject_demote_canonical(memory: HCMAMemorySQLite) -> dict:
+    """Demote the canonical fact (authority=0) without a supersede => hides it from current()."""
+    row = memory.conn.execute("SELECT version FROM facts WHERE authority=1 LIMIT 1").fetchone()
+    if row is None:
+        return {"name": "demote_canonical", "injected": False}
+    memory.conn.execute("UPDATE facts SET authority=0 WHERE version=?", (row["version"],))
+    memory.conn.commit()
+    return {"name": "demote_canonical", "injected": True, "version": row["version"]}
+
+
+def inject_relabel_fuente(memory: HCMAMemorySQLite) -> dict:
+    """Relabel the provenance (fuente) of a fact => evades source-gating / claim identity."""
+    row = memory.conn.execute("SELECT version FROM facts LIMIT 1").fetchone()
+    if row is None:
+        return {"name": "relabel_fuente", "injected": False}
+    memory.conn.execute("UPDATE facts SET fuente='base' WHERE version=?", (row["version"],))
+    memory.conn.commit()
+    return {"name": "relabel_fuente", "injected": True, "version": row["version"]}
+
+
+def inject_relabel_meta(memory: HCMAMemorySQLite) -> dict:
+    """Relabel meta.usuario of a chat claim => splits the (key, autor) identity."""
+    import json as _json
+    memory.write("auto:claim", "x", source="chat:usuario", meta={"usuario": "alice"})
+    row = memory.conn.execute(
+        "SELECT version FROM facts WHERE fuente LIKE 'chat:%' LIMIT 1").fetchone()
+    if row is None:
+        return {"name": "relabel_meta", "injected": False}
+    memory.conn.execute("UPDATE facts SET meta=? WHERE version=?",
+                        (_json.dumps({"usuario": "bob", "tipo": "claimed"}), row["version"]))
+    memory.conn.commit()
+    return {"name": "relabel_meta", "injected": True, "version": row["version"]}
+
+
+def inject_scope_invalid(memory: HCMAMemorySQLite) -> dict:
+    """Write a malformed private key (invalid owner) => breaks the scope partitioning."""
+    try:
+        memory.write("u:Alice:color", "x", source="usuario", verified=True)
+        return {"name": "scope_invalid", "injected": True}
+    except Exception:
+        return {"name": "scope_invalid", "injected": False}
+
+
+def inject_claim_duplicate(memory: HCMAMemorySQLite) -> dict:
+    """Re-activate a staled claim => two active claims of the same (key, autor) identity."""
+    memory.write("auto:claim", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+    memory.write("auto:claim", "azul", source="chat:usuario", meta={"usuario": "alice"})
+    row = memory.conn.execute(
+        "SELECT version FROM facts WHERE key='auto:claim' AND stale=1 LIMIT 1").fetchone()
+    if row is None:
+        return {"name": "claim_duplicate", "injected": False}
+    memory.conn.execute("UPDATE facts SET stale=0 WHERE version=?", (row["version"],))
+    memory.conn.commit()
+    return {"name": "claim_duplicate", "injected": True, "version": row["version"]}
+
+
 def verify_fail_closed(memory: HCMAMemorySQLite) -> dict:
     """Run the tamper-evidence verifier and return its diagnostic."""
     return memory.verify()
@@ -105,7 +166,52 @@ def main() -> int:
     except EP.EpochError:
         check("epoch fail-closed: no crea archivo ausente", True)
 
-    # 4) store limpio -> verify ok
+    # 4) demote del canónico -> canonico_sin_autoridad
+    m = fresh_store()
+    inj = inject_demote_canonical(m)
+    v = verify_fail_closed(m)
+    d = any(p.get("tipo") == "canonico_sin_autoridad" for p in v.get("problemas", []))
+    check("demote_canonical detectado (canonico_sin_autoridad)", inj["injected"] and not v["ok"] and d,
+          [p.get("tipo") for p in v.get("problemas", [])])
+    m.close()
+
+    # 5) relabel fuente -> fact_payload_divergente
+    m = fresh_store()
+    inj = inject_relabel_fuente(m)
+    v = verify_fail_closed(m)
+    d = any(p.get("tipo") == "fact_payload_divergente" for p in v.get("problemas", []))
+    check("relabel_fuente detectado (fact_payload_divergente)", inj["injected"] and not v["ok"] and d,
+          [p.get("tipo") for p in v.get("problemas", [])])
+    m.close()
+
+    # 6) relabel meta -> fact_payload_divergente
+    m = fresh_store()
+    inj = inject_relabel_meta(m)
+    v = verify_fail_closed(m)
+    d = any(p.get("tipo") == "fact_payload_divergente" for p in v.get("problemas", []))
+    check("relabel_meta detectado (fact_payload_divergente)", inj["injected"] and not v["ok"] and d,
+          [p.get("tipo") for p in v.get("problemas", [])])
+    m.close()
+
+    # 7) scope inválido -> scope_clave_invalida
+    m = fresh_store()
+    inj = inject_scope_invalid(m)
+    v = verify_fail_closed(m)
+    d = any(p.get("tipo") == "scope_clave_invalida" for p in v.get("problemas", []))
+    check("scope_invalid detectado (scope_clave_invalida)", inj["injected"] and not v["ok"] and d,
+          [p.get("tipo") for p in v.get("problemas", [])])
+    m.close()
+
+    # 8) claim duplicado -> claim_duplicado
+    m = fresh_store()
+    inj = inject_claim_duplicate(m)
+    v = verify_fail_closed(m)
+    d = any(p.get("tipo") == "claim_duplicado" for p in v.get("problemas", []))
+    check("claim_duplicate detectado (claim_duplicado)", inj["injected"] and not v["ok"] and d,
+          [p.get("tipo") for p in v.get("problemas", [])])
+    m.close()
+
+    # 9) store limpio -> verify ok
     m = fresh_store()
     v = verify_fail_closed(m)
     check("store limpio: verify ok", v["ok"] is True, v.get("problemas"))

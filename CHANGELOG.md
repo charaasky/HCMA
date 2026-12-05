@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Evaluación adversarial: 5 fallos nuevos de tamper-evidence — cierra #85 — 2026-12-05
+
+- **Corrección (adversarial)** — `architecture/benchmark/faults.py` suma 5 inyecciones de fallo que
+  antes no estaban cubiertas: `demote_canonical` (→ `canonico_sin_autoridad`), `relabel_fuente`
+  (→ `fact_payload_divergente`), `relabel_meta` (→ `fact_payload_divergente`), `scope_invalid`
+  (→ `scope_clave_invalida`) y `claim_duplicate` (→ `claim_duplicado`). Ahora 9 fallos, todos
+  detectados (`FalseAcceptance=0`).
+
+- **Documentación** — `docs/benchmark_public.md` publica la superficie adversarial completa (red
+  team + tabla de fallos → detector) y el criterio FalseAcceptance/FalseRejection.
+
+- **Medición (sin degradación)** — `faults.py` (0 FAIL), `test_faults.py` (0 FAIL),
+  `test_redteam.py` (0 FAIL). Gate: 0 regresiones nuevas.
+
+---
+
 ## Auditor offline independiente (read-only) — cierra #84 — 2026-12-05
 
 - **Corrección (verificabilidad externa)** — nuevo `architecture/scripts/hcma_audit.py`: auditor
