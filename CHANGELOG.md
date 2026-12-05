@@ -8,6 +8,19 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Documentación: modos de contención y contrato "agente propone / plano confiable ejecuta" — 2026-12-05
+
+- **Corrección (documentación de honestidad)** `docs/containment_modes.md` (NUEVO) — fija el
+  contrato real contra un error factual recurrente de reviewers externos ("si sacás la microVM, el
+  agente y las tools comparten proceso/UID", que es **falso**: el agente ya es un cliente fino en
+  proceso separado y las tools corren en el plano confiable con subprocess+RLIMIT). Documenta la
+  topología de ejecución (calculator en gateway, skills en skill_lib, monitor solo persiste
+  `escribir_calculo` con lineage), los tres modos de contención A/B/C y el gap real (launcher
+  "Modo B" bwrap/seccomp/landlock no implementado). `README.md` lo enlaza en la sección de
+  auditoría.
+
+---
+
 ## Documentación + test: frontera RECALL_PURO vs HIT_CONTEXTUAL (gate léxico) — 2026-12-05
 
 - **Corrección (documentación de honestidad)** `README.md` — la sección "Deterministic recall" deja

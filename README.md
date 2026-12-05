@@ -20,6 +20,8 @@ transition to its enforcement point in the code and its adversarial test:
   including the honest **gaps** and the exact commands to re-verify. **← start here.**
 - [`docs/threat_model.md`](docs/threat_model.md) — the threat model (untrusted agent in the microVM,
   trusted human operator).
+- [`docs/containment_modes.md`](docs/containment_modes.md) — the "agent proposes / trusted plane
+  executes" contract and the three containment modes (A/B/C), with the tool-execution topology.
 - [`docs/formal_spec.md`](docs/formal_spec.md) — the formal invariants (I1–I13) and transitions.
 - [`spec/lean/`](spec/lean/) and [`spec/tla/`](spec/tla/) — Lean 4 + TLA+ models mirroring the spec.
 - [`docs/benchmark_battery.md`](docs/benchmark_battery.md) + [`architecture/benchmark/README.md`](architecture/benchmark/README.md) — reproducible benchmark (B0–B3) and red team.
