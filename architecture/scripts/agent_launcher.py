@@ -18,6 +18,7 @@ NOT the monitor (does not touch the store), does NOT execute the tools (that is 
 Only connects + launches runsc with the FD already connected.
 """
 import os
+import resource
 import socket
 import subprocess
 import sys
@@ -35,6 +36,12 @@ GUEST_FD = 3  # fd inside the sandbox where the agent reads/writes the IPC
 # Containment observability (opt-in): if set, runsc writes its debug-log to the host and
 # the launcher reports it to the monitor at the end to classify/record escapes (gvisor_monitoring).
 GVISOR_LOG = os.environ.get("HCMA_GVISOR_LOG", "")
+
+# ── Modo B (process sandbox, sin KVM/gVisor) ─────────────────────────────────────
+BWRAP = "/usr/bin/bwrap"
+AGENT_GUEST_DIR = "/tmp/hcma_agente"  # under the /tmp tmpfs (writable mount point; /usr/local is read-only)
+BACKEND = os.environ.get("HCMA_AGENT_BACKEND", "runsc")  # "runsc" (gVisor) | "bwrap" (Modo B)
+ENTRYPOINT = os.environ.get("HCMA_AGENT_ENTRYPOINT", "agent_client.py")
 
 
 def connect_monitor():
@@ -69,6 +76,72 @@ def lanzar(sock):
     # runsc needs the fd open; we pass it by inheriting it (pass_fds makes close_fds=True
     # by default, which is what we want: only the passed fd is inherited).
     return subprocess.run(cmd, pass_fds=(host_fd,))
+
+
+def _set_rlimits():
+    """RLIMITs mirroring the gVisor bundle config.json (defense in depth over bwrap).
+    Applied in the child (preexec_fn) BEFORE exec bwrap; bwrap and the agent inherit them."""
+    resource.setrlimit(resource.RLIMIT_CPU, (30, 30))
+    resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (256 << 20, 256 << 20))
+    resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
+    resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
+
+
+def _bwrap_cmd():
+    """Builds the bwrap (Modo B) command: process-sandbox equivalent of the gVisor bundle.
+
+    - `--unshare-all` (user+pid+net+ipc+uts+mount) + uid/gid 101/981 + `--cap-drop ALL`
+      (no network, no capabilities).
+    - system dirs read-only (/usr /bin /sbin /lib /lib64 /etc) for python + libs (+ ngspice).
+    - ONLY the IPC client + the agent entrypoint are bind-mounted (never the store nor the
+      monitor modules).
+    - /proc /dev /tmp (tmpfs), chdir /tmp.
+    """
+    return [
+        BWRAP,
+        "--unshare-all",
+        "--uid", "101", "--gid", "981",
+        "--cap-drop", "ALL",
+        "--die-with-parent", "--new-session",
+        "--ro-bind", "/usr", "/usr",
+        "--ro-bind", "/bin", "/bin",
+        "--ro-bind", "/sbin", "/sbin",
+        "--ro-bind", "/lib", "/lib",
+        "--ro-bind", "/lib64", "/lib64",
+        "--ro-bind", "/etc", "/etc",
+        "--proc", "/proc",
+        "--dev", "/dev",
+        "--tmpfs", "/tmp",          # mount /tmp FIRST, then create the guest dirs inside it
+        "--dir", AGENT_GUEST_DIR,
+        "--dir", "/tmp/rc_task",
+        "--ro-bind", os.path.join(SCRIPTS, "monitor_ipc.py"),
+        os.path.join(AGENT_GUEST_DIR, "monitor_ipc.py"),
+        "--ro-bind", os.path.join(SCRIPTS, ENTRYPOINT),
+        os.path.join(AGENT_GUEST_DIR, ENTRYPOINT),
+        "--chdir", "/tmp",
+        "--setenv", "HCMA_AGENT_FD", str(GUEST_FD),
+        "--setenv", "PATH", "/usr/bin:/bin",
+        "--setenv", "HOME", "/tmp",
+        "--setenv", "TMPDIR", "/tmp",
+        "--setenv", "PYTHONPATH", AGENT_GUEST_DIR,
+        "--",
+        "/usr/bin/python3", os.path.join(AGENT_GUEST_DIR, ENTRYPOINT),
+    ]
+
+
+def lanzar_bwrap(sock):
+    """Launches the agent under bwrap (Modo B) with the connected socket as fd GUEST_FD.
+
+    Equivalent to `runsc -pass-fd <host_fd>:3`, but with kernel namespaces (bwrap) instead of
+    gVisor. The agent remains UID 101, no network, no capabilities, with only its entrypoint +
+    IPC client. It does NOT inherit Firecracker's hardware guarantees (see
+    docs/containment_modes.md).
+    """
+    host_fd = sock.fileno()
+    if host_fd != GUEST_FD:
+        os.dup2(host_fd, GUEST_FD)  # map the socket to fd 3 (guest fd)
+    return subprocess.run(_bwrap_cmd(), pass_fds=(GUEST_FD,), preexec_fn=_set_rlimits)
 
 
 def reportar_log_gvisor(agent_id):
@@ -131,8 +204,12 @@ if __name__ == "__main__":
     s = connect_monitor()
     print(f"conectado. fd host={s.fileno()}, pasando al sandbox como fd {GUEST_FD}")
     saludar(s, agent_id=agent_id, model=model, lanzamiento=lanzamiento)
-    r = lanzar(s)
+    if BACKEND == "bwrap":
+        r = lanzar_bwrap(s)
+    else:
+        r = lanzar(s)
     s.close()
-    reportar_log_gvisor(agent_id)
+    if BACKEND == "runsc":
+        reportar_log_gvisor(agent_id)
     reportar_exit_anomalo(agent_id, r.returncode)
     sys.exit(r.returncode)

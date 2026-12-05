@@ -8,6 +8,28 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Modo B (process sandbox): launcher bwrap para el agente — 2026-12-05
+
+- **Corrección (producto; cierra el gap "no ofrecer B")** `architecture/scripts/agent_launcher.py` —
+  nuevo backend `bwrap` (selección por `HCMA_AGENT_BACKEND`, default `runsc` sin cambios).
+  `lanzar_bwrap()` corre `agent_client.py` bajo `bwrap --unshare-all` (user+pid+net+ipc+uts+mount),
+  `--uid 101 --gid 981 --cap-drop ALL`, binds read-only de `/usr /bin /sbin /lib /lib64 /etc`,
+  `/proc /dev /tmp` (tmpfs), y bindea **solo** `monitor_ipc.py` + el entrypoint (nunca el store ni
+  los módulos del monitor). RLIMITs espejo del bundle gVisor vía `preexec_fn`. El socket conectado
+  se pasa como fd 3 (mismo contrato que `runsc -pass-fd`). No hereda las garantías de hardware de
+  Firecracker (documentado en `docs/containment_modes.md`).
+
+- **Corrección (test)** `architecture/scripts/test_agent_launcher_bwrap.py` (NUEVO) — verifica la
+  construcción del comando (namespaces, uid/gid, cap-drop, binds mínimos sin store/módulos del
+  monitor) y, si bwrap + user-namespaces están disponibles, el end-to-end (el agente corre bajo
+  bwrap y sus ops `estado`/`propuesta_write` llegan al monitor por fd 3). Verificado ejecutando:
+  `python3 architecture/scripts/test_agent_launcher_bwrap.py` → 0 FAIL.
+
+- **Documentación** `docs/containment_modes.md` — "Modo B ya implementado" (uso, alcance y la nota
+  de que bwrap da namespaces+mounts+cap-drop, no seccomp/landlock).
+
+---
+
 ## Documentación: modos de contención y contrato "agente propone / plano confiable ejecuta" — 2026-12-05
 
 - **Corrección (documentación de honestidad)** `docs/containment_modes.md` (NUEVO) — fija el
