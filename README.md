@@ -56,6 +56,8 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   **inside** the SQL query (public + own private), never as a post-filter.
 - **Multi-word aliases + entity blocks** — "caballo de san martin" never collides with
   "caballo de delaware".
+- **Bitemporal `state_as_of(seq)`** — reconstruct the canonical state at any transaction point
+  (append-only log replay); tamper-evident (rewriting history breaks the hash chain).
 
 ### Deletion & governance (how things are deleted)
 - **Quorum / multisignature deletion** — a governed fact is deleted only after N distinct human
@@ -86,6 +88,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   min(32, host cores); memory a multiple of 64 within host limits) and the systemd limits drop-in
   is regenerated automatically.
 - **Local LLM inside the VM** — run the model inside the hardware boundary.
+- **Research mode / core library (no hardware)** — `from hcma import GovernedMemory` (pip
+  installable, stdlib-only core) and `hcma-install.sh --research` run the same governed memory +
+  invariants (I1–I13) without Firecracker/eBPF/nft, clearly marked "NO HARDWARE ISOLATION".
 
 ### LLM gateway, egress & MCP
 - **OpenAI-compatible gateway** (`/v1`) with a revocable gateway key.
@@ -105,6 +110,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   + a dashboard evasion chart (see [Security features](#7-evasion--sandbagging-detection)).
 - **Forecast (advisory)** — TimesFM (or EWMA baseline) drift forecast, stored as observed
   (never promotable).
+- **Safe mode (controlled degradation)** — NORMAL → DEGRADED (read-only) → FROZEN (sealed) on
+  detection of tamper / escape / contamination; monotonic, human-governed rehabilitation
+  (`safe_mode.py`, [`docs/safe_mode.md`](docs/safe_mode.md)).
 
 ### Benchmark, red team & formal spec
 - Reproducible benchmark (B0–B3 baselines), adversarial red team, threat model and formal spec
@@ -120,6 +128,11 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   `monitor_facade.RESERVADOS_AGENTE` 1:1 (the agent cannot write reserved state/derived namespaces),
   and quorum requires N distinct validators (`countDistinct`/`quorumSatisfied`, proposer excluded). See `docs/verification_strategy.md` for the full
   determinism vs Lean vs ML strategy.
+- **Tamper-evidence hardening (verify + auditor)** — `verify()` and the independent read-only
+  auditor (`hcma_audit.py`) detect the full surface: hash-chain, fact↔log (including immutable
+  fields `fuente`/`verified`/`meta`), nonces, claims (`claim_duplicado`), scope
+  (`scope_clave_invalida`) and canonical authority (`canonico_sin_autoridad`). The adversarial
+  fault suite (`faults.py`, 9 faults) publishes the attack→detector mapping with `FalseAcceptance=0`.
 
 ## Memory model and deterministic recall
 
