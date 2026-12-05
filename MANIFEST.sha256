@@ -1,5 +1,5 @@
 {
- "commit": "472daf698540e10b0d14b3d872b15fed1d9f576c",
+ "commit": "53956750001cbbfbc50256c803afe23659bc0c45",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -113,7 +113,7 @@
   "architecture/scripts/artifact.py": "c11430a1b7218331e4be4d74b9169b903a93d3183569aa8b84849d54ef6b7e6b",
   "architecture/scripts/ask_anything.py": "4da2043d79e726e6881c301fa272f712961648ab75d3171980594121260bec5c",
   "architecture/scripts/associative_baseline.py": "943aee2ff56948e823273ecf5c7b3ad2a87ff60dbe25800587d8a27eb70aa229",
-  "architecture/scripts/asymmetric_signature.py": "3b423f31d3d358839afcd5b811678f4aeb10030e2b0b8e51a089d6da9c4d0cfa",
+  "architecture/scripts/asymmetric_signature.py": "6de090cff7ca0b4fdb7c0596f66c310c887d7b8e822fb8208e4731fa9e42d7e5",
   "architecture/scripts/atribucion_enunciado.py": "b2d3d0fd97ced2d9da1ad25715f93b2bc761e307cb3bf58431a5d459fcd73823",
   "architecture/scripts/audit_observer.py": "c586de6e35d4afbbce9802b461d6d0f45201a5e57c5d55a0766b43707a864e7f",
   "architecture/scripts/audit_reconciliation.py": "5a674a3eb78e0fa57ac87b2be7a67873ccf3508e37a8796a7fafb6ef947cfeb6",
@@ -273,6 +273,7 @@
   "architecture/scripts/shape_verifier.py": "6937ab6eddfab881dc54a235e65ba60351c4464b634c5a456a5f546e1d46d25c",
   "architecture/scripts/sign_checkpoint.py": "809886e316a07afc4f79d2f32b6c94739099cf3d104b9592babac98f102cb296",
   "architecture/scripts/signature_render.py": "69240b2bef08abc40f887f175d04e891710d449b0c635243ff4d8816311096a8",
+  "architecture/scripts/signature_scheme.py": "3e5ab524fe5b4664cf322b86c176163fb04d8601d37f707ea2ad9e9e8e101172",
   "architecture/scripts/signed_manifest.py": "d8d5898f3fabcc5f23661c29a5596a96b55ec5f2784c5027f378bb7af4bde491",
   "architecture/scripts/signer_uid.py": "1c7f99f7de104fb2e9cc2c5e4373e00c4b73b9ea9b4d34277e6f43fa8e8d36b1",
   "architecture/scripts/simulator.py": "0311480541cd3bc9704d6e004bf5b68776a61362179ef541e1f82c16a8c9ceea",
@@ -387,6 +388,7 @@
   "architecture/scripts/test_sessions.py": "ce856dd7395c0c4144342d90285c48286dc18247db00b06b91eff42a7074de1c",
   "architecture/scripts/test_shape_verifier.py": "bb8d81eb8d7d9f72f384cabe5a2fa0eeef3d16aa7b36508aa6c83b85f1342ffd",
   "architecture/scripts/test_signature_render.py": "c8e45ab822bd9d0728aabb77dc26e2ae83ddd0fee9cbf97130abb20b799d5780",
+  "architecture/scripts/test_signature_scheme.py": "14951170476c07f8ffadc80119b089c2609b675938611c17c017f3a412c4c347",
   "architecture/scripts/test_signer_oracle.py": "d41933a816fb74fe66cd18bd7178b217abdce4b9bb518f34269d0cec688d956a",
   "architecture/scripts/test_signer_uid.py": "7ceffd4abf186359512b58c9b10c3f5da99f007deb0bff31403e16088234956b",
   "architecture/scripts/test_signer_uid_guard.py": "6ca6a9bc08713eeeaba8367b05fe2370d647e3204620773b1af749affb52f7dc",
