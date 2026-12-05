@@ -8,6 +8,27 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Tether (frente 2): teoremas Lean de la política de allowlist por canal — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — arranca el frente Tether-style con
+  la política de allowlist por canal: `Channel`/`governanceOp`/`agentAllows` + 4 teoremas
+  (`policy_agent_cannot_delete`, `policy_agent_cannot_register`, `policy_agent_cannot_promote`,
+  `policy_agent_can_propose`). Total 51 teoremas, 0 sorry. Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 2 aserciones Tether contra el
+  `monitor_multiplex.AGENT_OPS` real: no incluye ops de gobernanza (eliminar_hecho /
+  registrar_pubkey_hecho / promote_claim / …) y sí incluye sus ops propias (propuesta_write / …).
+  29 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (puente Tether), `docs/verification_strategy.md` (frente 2
+  arrancado) y `README.md`.
+
+- **Medición (sin degradación)** — 47→51 teoremas, 27→29 conformance, `sorry`=0.
+  `test_monitor_multiplex.py` (allowlist) en verde. Gate completo: mismos 2 fallos preexistentes
+  (`test_extraction.py` / `test_vision_ocr.py` por fixtures ausentes).
+
+---
+
 ## Teoremas Lean de I10 (claim identity) y T6 (gate) + conformance — 2026-12-05
 
 - **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I10 (identidad del claim = (key,

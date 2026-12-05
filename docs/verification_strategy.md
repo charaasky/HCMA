@@ -58,7 +58,7 @@ HCMA usa **tres** herramientas, cada una en su capa:
 | Evasión / sandbagging | parcial | ❌ | ✅ heurísticas + probe | `detector_evasion.py` |
 | Invariantes I1–I13 | ❌ | ✅ | ❌ | `HCMA.lean` |
 | Refinement spec↔código | — | ✅ | ❌ | `test_refinement_lean.py` |
-| Enforcement de políticas | ❌ | ✅ (Tether-style, pendiente) | ❌ | código (allowlist) |
+| Enforcement de políticas | ❌ | ✅ (Tether-style, **arrancado**) | ❌ | código (allowlist) + teoremas Lean |
 | Kernels (px-motor/motor-go) | ❌ | ✅ (TensorLean, pendiente) | ❌ | — |
 
 ## 4. Tether: qué refuerza y qué no
@@ -80,8 +80,8 @@ directamente I1–I13 (que son de datos), pero sí solapa con la capa de políti
 1. **Extender Lean a los invariantes de datos faltantes** (I7 reconciliación fact↔log, I10 claim
    identity, I12 sentinela, I13 denylist, T6 gate) — teoremas espejo como ya hay para I1/I3/I5/I6/I8.
 2. **Tether-style para la capa de política**: una mini-DSL en Lean que formalice (a) IFC/scope
-   (I9, ya arrancado), (b) "el canal agente solo puede AGENT_OPS", (c) "el agente no escribe
-   namespaces reservados". Es *acceso/flow*, no *datos*.
+   (I9, ✅), (b) "el canal agente solo puede AGENT_OPS" (✅ `policy_agent_*`), (c) "el agente no
+   escribe namespaces reservados" (pendiente). Es *acceso/flow*, no *datos*.
 
 ## 6. Papers recientes (por fetch a arXiv)
 

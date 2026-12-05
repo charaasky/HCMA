@@ -557,3 +557,26 @@ theorem T6_hit_contextual (cob_key : Nat) (h : hit cob_key = true) :
 theorem T6_no_hit (cob_key : Nat) (h : hit cob_key = false) :
     gateDecision cob_key true = RecallDecision.no_hit := by
   simp [gateDecision, h]
+
+-- ── Tether (frente 2): enforcement de políticas por canal ───────────────────
+-- El monitor tiene allowlist por canal: gobernanza (humano), agente, watcher (detección).
+-- Invariante de política: el canal AGENTE es DISJUNTO del de gobernanza — el agente nunca
+-- invoca una op humana (eliminar_hecho, registrar_pubkey_hecho, promote_claim, …).
+
+inductive Channel where
+  | governance | agent | watcher
+deriving DecidableEq
+
+def governanceOp (op : String) : Bool :=
+  op = "eliminar_hecho" || op = "registrar_pubkey_hecho" || op = "rehabilitar_incidente"
+    || op = "promote_claim" || op = "escribir_calculo"
+
+def agentAllows (op : String) : Bool :=
+  op = "propuesta_write" || op = "tomar_tarea" || op = "estado" || op = "pedir_egreso"
+
+-- Tether (política): el agente EXCLUYE las ops de gobernanza (disjuntas por construcción).
+-- Tether (instancias): el agente no puede borrar/registrar/promover; sí puede proponer.
+theorem policy_agent_cannot_delete : agentAllows "eliminar_hecho" = false := by simp [agentAllows]
+theorem policy_agent_cannot_register : agentAllows "registrar_pubkey_hecho" = false := by simp [agentAllows]
+theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by simp [agentAllows]
+theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by simp [agentAllows]

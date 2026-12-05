@@ -57,6 +57,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | `HCMA.lean` `I13_*` (`denied`/`writeAllowed`) | `_denylist_match` al inicio de `write()` | I13 (denylist: revocado no se re-aprende) |
 | `HCMA.lean` `I10_*` (`ClaimFact`/`sameIdentity`) | dedup por (key, autor) en `write()` (rama `chat:*`) | I10 (identidad del claim = (key, autor)) |
 | `HCMA.lean` `T6_*` (`RecallDecision`/`gateDecision`) | `hcma_recall.resolve`/`_evaluate` | T6 (gate determinista, memory-first) |
+| `HCMA.lean` `policy_agent_*` (`agentAllows`/`governanceOp`) | `monitor_multiplex.AGENT_OPS` (allowlist por canal) | Tether (política: el agente no invoca ops de gobernanza) |
 
 ## 4. Gaps (honestos, no ocultos)
 
