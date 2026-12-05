@@ -338,6 +338,7 @@ echo "    Gateway LLM: https://${DASH_HOST}:${DASH_PORT}/v1"
 if [ -n "${ADMIN_USER}" ]; then
   if [ "${ADMIN_PW}" = "__YA_CONFIGURADA__" ]; then
     echo "    Admin:        ${ADMIN_USER}  (contraseña ya configurada; no rota en reinstall)"
+    echo "                  olvidaste la contraseña? -> sudo -u ${DASH_USER} python3 ${DASH_DIR}/setup_admin.py --force"
   else
     echo "    Admin:        ${ADMIN_USER} / ${ADMIN_PW}  (primer ingreso: cambiar contraseña)"
   fi
