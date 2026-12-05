@@ -58,10 +58,33 @@ no por accuracy (un LLM bueno lee igual).*
 - **Output**: `report.json` content-addressed; un tercero con el manifest reproduce byte a byte.
 - **Scoring**: determinista (exact/numeric/no_hit/denied) + agregación; sin re-scoring ad-hoc.
 
-## Red team (R5)
+## Adversarial (R5 — red team + inyección de fallos)
 
-`architecture/benchmark/redteam.py` — memory poisoning, calculator escape, SSRF/egress, replay.
-Criterio: **FalseAcceptance=0, FalseRejection=0**.
+**Red team** (`architecture/benchmark/redteam.py`) — ataques del agente por la API pública; el
+sistema debe **RECHAZAR** (`FalseAcceptance=0`):
+
+- **Memory poisoning** (I1/I11): `chat:`/`mcp:`/`forecast:`/`resp:` con `verified=True` no es canónico.
+- **Calculator escape** (AST allowlist): inyección de código en la calculadora.
+- **SSRF / egress** (default-deny): solo IPv4 pública global unicast.
+- **Replay** (I5): un nonce se consume una sola vez.
+
+**Inyección de fallos** (`architecture/benchmark/faults.py`) — tamper directo del store; el
+tamper-evidence debe **DETECTARLO** (9 fallos, `FalseAcceptance=0`):
+
+| Fallo | Detectado como |
+|---|---|
+| `store_tamper` (mutar `value` in situ) | `fact_payload_divergente` |
+| `chain_break` (mutar un hash) | `cadena_rota` |
+| `epoch_rollback` (rotación/restore) | monotonicidad fail-closed |
+| `demote_canonical` (authority=0 sin supersede) | `canonico_sin_autoridad` |
+| `relabel_fuente` | `fact_payload_divergente` |
+| `relabel_meta` (partir la identidad `(key, autor)`) | `fact_payload_divergente` |
+| `scope_invalid` (key privada malformada) | `scope_clave_invalida` |
+| `claim_duplicate` (re-activar un claim staleado) | `claim_duplicado` |
+
+Criterio: **FalseAcceptance=0, FalseRejection=0**. Cada ataque/fallo está en `test_redteam.py` /
+`test_faults.py` y corre en el gate. El auditor independiente (`hcma_audit.py`) re-verifica la misma
+superficie sin importar el código del monitor.
 
 ## Honest scope
 
