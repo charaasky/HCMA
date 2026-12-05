@@ -62,7 +62,7 @@ def fetch_pdf(url, destination):
     if _host_private(url):
         raise ValueError("host privado/reservado no permitido (SSRF)")
     req = Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
-    with urlopen(req, timeout=120) as resp:
+    with urlopen(req, timeout=120) as resp:  # nosec B310
         cl = resp.headers.get("Content-Length")
         if cl and int(cl) > MAX_PDF_BYTES:
             raise ValueError("PDF demasiado grande (Content-Length)")

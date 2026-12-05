@@ -8,6 +8,18 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Triage B310 (SSRF): los urlopen ya están mitigados — 2026-12-05
+
+- **Corrección (triaje; aclaración de la entrada anterior)** — B310 de bandit NO es "urlopen sin
+  timeout" (todos los `urlopen` ya llevan `timeout=`); es "audit urlopen para esquemas permitidos"
+  (SSRF). Verificado en el código: el SSRF ya está mitigado donde importa —
+  `hcma_ingest.fetch_pdf` e `ingest_books._descargar` validan scheme (http/https) y host no-privado
+  (`_host_private`); `extraction`/`prototype`/`quality_judge` y los scripts de calibración/
+  experimento usan URLs FIJAS de API (no input del atacante). Se anota cada `urlopen` con
+  `# nosec B310` para documentar el triaje: bandit B310 pasó de 18 → 0 (Medium total 70 → 52).
+
+---
+
 ## CI: SAST Python (bandit) gate sobre High + triage — 2026-12-05
 
 - **Política (proceso)** `.gitlab-ci.yml` — nuevo job `bandit_sast` (stage `testing`) que corre
