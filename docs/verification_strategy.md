@@ -20,12 +20,12 @@ HCMA usa **tres** herramientas, cada una en su capa:
 
 | Qué | Valor | Verificado |
 |---|---|---|
-| Teoremas Lean (`spec/lean/HCMA.lean`) | **30** | `grep -c '^theorem '` |
+| Teoremas Lean (`spec/lean/HCMA.lean`) | **68** | `grep -c '^theorem '` |
 | `sorry` | **0** | grep |
 | Axiomas | **1** (`hashFn_injective`, hipótesis criptográfica) | grep |
 | Opaques | **1** (`hashFn`) | grep |
 | Type-check | **OK** | `lean HCMA.lean` (v4.36.0, core puro, sin Mathlib) |
-| Conformance | **12 PASS / 0 FAIL** | `python3 architecture/scripts/test_refinement_lean.py` |
+| Conformance | **36 PASS / 0 FAIL** | `python3 architecture/scripts/test_refinement_lean.py` |
 
 ## 2. Cobertura I1–I13 (Lean / código / conformance / test)
 
@@ -58,7 +58,7 @@ HCMA usa **tres** herramientas, cada una en su capa:
 | Evasión / sandbagging | parcial | ❌ | ✅ heurísticas + probe | `detector_evasion.py` |
 | Invariantes I1–I13 | ❌ | ✅ | ❌ | `HCMA.lean` |
 | Refinement spec↔código | — | ✅ | ❌ | `test_refinement_lean.py` |
-| Enforcement de políticas | ❌ | ✅ (Tether-style, **arrancado**) | ❌ | código (allowlist) + teoremas Lean |
+| Enforcement de políticas | ❌ | ✅ (Tether-style, **completo**) | ❌ | código (allowlist/namespaces/quorum) + teoremas Lean |
 | Kernels (px-motor/motor-go) | ❌ | ✅ (TensorLean, pendiente) | ❌ | — |
 
 ## 4. Tether: qué refuerza y qué no
@@ -74,7 +74,7 @@ directamente I1–I13 (que son de datos), pero sí solapa con la capa de políti
 | namespaces reservados (`RESERVADOS_AGENTE`) | ✅ sí (access control) | ahora con teorema Lean + conformance (mirror 1:1) |
 | quorum (N validadores distintos, v≠k) | ✅ sí (access control) | ahora con teorema Lean + conformance |
 | I11 source gating | ya cubierto | en Lean |
-| I1–I8, I10, I12, I13 (datos) | ❌ no (son datos) | mayormente Lean, faltan 4 |
+| I1–I8, I10, I12, I13 (datos) | ❌ no (son datos) | todos con teorema Lean |
 
 ## 5. Plan de refuerzo (dos frentes)
 

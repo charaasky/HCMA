@@ -109,6 +109,39 @@ check("I6_detects_missing_row", "borrar la fila del nonce => nonce_sin_registro 
       any(p["tipo"] == "nonce_sin_registro" for p in r["problemas"]), r)
 m3.close()
 
+# I5 (edge concurrente): exactly-once bajo concurrencia REAL.
+# El modelo Lean modela T-Consume como transición atómica; la exclusión mutua bajo concurrencia
+# la aporta SQLite (UNIQUE en nonce + BEGIN IMMEDIATE), NO el teorema. Acá se valida empíricamente:
+# N hilos compiten por el MISMO nonce y exactamente uno lo consume (el resto ve el replay).
+import threading
+_db_race = _tmp()
+_race_init = HCMAMemorySQLite(_db_race)   # crea schema + marcador de payload
+_race_init.close()
+_N = 8
+_race_res = []
+_race_lock = threading.Lock()
+_race_start = threading.Event()
+
+def _race(nonce):
+    mm = HCMAMemorySQLite(_db_race, create_schema=False)
+    _race_start.wait()
+    try:
+        ok = mm.consume_nonce(nonce, "tool", "hash")
+    finally:
+        mm.close()
+    with _race_lock:
+        _race_res.append(ok)
+
+_race_threads = [threading.Thread(target=_race, args=("nonce_race",)) for _ in range(_N)]
+for _t in _race_threads:
+    _t.start()
+_race_start.set()
+for _t in _race_threads:
+    _t.join()
+check("I5_nonce_concurrent_at_most_once",
+      f"{_N} hilos compiten por el mismo nonce => exactamente 1 lo consume",
+      sum(1 for x in _race_res if x is True) == 1, _race_res)
+
 # ── I8: binding de época (T-Epoch) ──
 import epoch as EP
 epdir = tempfile.mkdtemp()

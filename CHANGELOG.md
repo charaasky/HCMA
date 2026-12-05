@@ -8,6 +8,26 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## R3: edge concurrente del anti-replay (T-Consume) validado empíricamente — 2026-12-05
+
+- **Corrección (conformance)** `test_refinement_lean.py` — nueva aserción
+  `I5_nonce_concurrent_at_most_once`: 8 hilos con conexiones SQLite separadas compiten por el MISMO
+  nonce y exactamente 1 lo consume (el resto ve el replay). Cierra el gap honesto del edge
+  concurrente: el teorema Lean modela T-Consume como transición atómica, pero la exclusión mutua
+  real la aporta SQLite (`UNIQUE` en `nonce` + `BEGIN IMMEDIATE` + `busy_timeout`), que ahora queda
+  validada por ejecución. 37 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I5 con concurrencia + gap #5 explicitando que el edge
+  SQLite queda fuera del alcance formal, igual que `hashlib`/`json`) y
+  `docs/verification_strategy.md` (medición 30→68 teoremas, 12→36 conformance actualizada;
+  enforcement de políticas marcado "completo").
+
+- **Medición (sin degradación)** — conformance 36→37, teoremas 68 (sin cambio), `sorry`=0. Gate:
+  mismos 2 fallos preexistentes (`test_extraction.py` / `test_vision_ocr.py` por fixtures ausentes
+  `motor_diseno.tex` / `documento_ingenieria.pdf`); 0 regresiones nuevas.
+
+---
+
 ## Tether (frente 2): quorum = N validadores distintos — teoremas Lean + conformance — 2026-12-05
 
 - **Corrección (verificación formal)** `spec/lean/HCMA.lean` — modelo abstracto del quorum:
