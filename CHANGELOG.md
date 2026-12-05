@@ -8,6 +8,19 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## CI: SAST Python (bandit) gate sobre High + triage — 2026-12-05
+
+- **Política (proceso)** `.gitlab-ci.yml` — nuevo job `bandit_sast` (stage `testing`) que corre
+  `bandit -lll` (solo HIGH) sobre `architecture/scripts/` y `architecture/dashboard/`; GATEA el
+  pipeline (sin `allow_failure`). Baseline medido: 0 High, 70 Medium, 456 Low. Un High futuro
+  (eval/exec/secreto hardcodeado/inyección SQL) bloquea el deploy.
+- **Triage (backlog documentado)** — de los 70 Medium: B310 (urlopen sin timeout, 18) es la
+  prioridad real (misma clase que el timeout DNS ya corregido en `hcma_proxy.py`); B102 (exec, 1)
+  ya está mitigado (subproceso con RLIMIT); B608 (SQL f-string, 15), B103 (chmod, 11), B108 (/tmp,
+  17), B104 (bind 0.0.0.0, 5) y B615 (socket sin TLS, 2) son mayormente ruido/documentados.
+
+---
+
 ## CI: correr la suite core de Python (gate) — 2026-12-04
 
 - **Política (proceso)** `.gitlab-ci.yml` + `.gitlab-ci/run_python_tests.sh` (NUEVO) — el CI no
