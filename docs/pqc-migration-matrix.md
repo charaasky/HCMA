@@ -54,6 +54,12 @@ Tamaños: pk = clave pública, sig = firma, ct = ciphertext (KEM). "Seguridad" =
 
 ### 2. Firma en Go (`motor-go`, política firmada del px-motor)
 
+**Revisado (2026-12-05):** motor-go usa **Ed25519 de Go stdlib** en 6 archivos y **cero** dependencias
+cripto de terceros (`go.mod` solo `cilium/ebpf` + `golang.org/x/sys`):
+- **Política firmada** (`policy.go`, `policy/policy.go`, `policygen/main.go`) — la firma del runtime policy.
+- **Licencia** (`license.go`, `licgen/main.go`, `licserver/main.go`) — firma de licencias (`vendor.key`).
+- `netsig.go` usa AES-GCM + HMAC-SHA256 (simétrico, NO implicado).
+
 Go 1.27 **no** trae ML-DSA en stdlib. Dos caminos:
 - **(a) Stopgap pragmático**: **ECDSA P-384** o **RSA-3072** (stdlib, sin dependencias nuevas) — saca del 256-bit ECC ya, pero no es post-quantum.
 - **(b) ML-DSA en Go**: dependencia de terceros (p. ej. implementación auditada de Dilithium). Más trabajo de verificación de supply-chain.
