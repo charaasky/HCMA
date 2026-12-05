@@ -209,6 +209,25 @@ python_tests:
       when: never
     - if: "$CI_COMMIT_BRANCH =~ /.*testing$/"
 
+# Python SAST (bandit) gating on HIGH severity (0 findings at baseline). A future
+# High-severity issue (eval/exec/hardcoded secrets/SQL injection) blocks deploy.
+# Medium/Low are a documented triage backlog (B310 urlopen sin timeout = prioridad).
+bandit_sast:
+  image: python:3.11
+  stage: testing
+  tags:
+    - selfhosted
+  extends: .branches_only
+  before_script:
+    - python3 -m pip install --upgrade pip bandit
+  script:
+    - bandit -r architecture/scripts architecture/dashboard -lll
+  needs: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: "$CI_COMMIT_BRANCH =~ /.*testing$/"
+
 # --- STAGE: build-image ---
 
 docker_build:
