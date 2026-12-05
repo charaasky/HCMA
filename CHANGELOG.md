@@ -8,6 +8,30 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Tether (frente 2): quorum = N validadores distintos — teoremas Lean + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — modelo abstracto del quorum:
+  `countDistinct`/`quorumSatisfied`/`proposerExcluded` + 8 teoremas: `quorum_duplicate_noop`
+  (un voto duplicado no cuenta), `quorum_empty_never` (0 votos no alcanza quorum ≥ 1, fail-closed),
+  `quorum_one_of_one`/`quorum_one_not_two`, `quorum_duplicate_not_two` (2 votos del mismo validador
+  NO alcanzan quorum 2), `quorum_two_distinct` (2 validadores distintos SÍ) y v≠k
+  (`quorum_proposer_excluded`/`quorum_proposer_rejected`). Total 68 teoremas, 0 sorry. Type-check
+  con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 4 aserciones por ejecución contra el
+  flujo real `register_pubkey`/`propose_revocation`/`vote_revocation`: el proponente no vota (v≠k),
+  1 voto de 2 no ejecuta, voto duplicado del mismo autor rechazado ("already voted") y 2 validadores
+  distintos alcanzan quorum 2 y borran el hecho. 36 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila puente `quorum_*`↔`vote_revocation`),
+  `docs/verification_strategy.md` (fila quorum en la tabla Tether + ítem (d) del frente 2 cerrado) y
+  `README.md` (bullet Tether ampliado con quorum).
+
+- **Medición (sin degradación)** — 60→68 teoremas, 32→36 conformance, `sorry`=0.
+  `test_multisignatures.py` (A5) en verde. Gate: mismos fallos preexistentes no relacionados.
+
+---
+
 ## Tether (frente 2): namespaces reservados — teoremas Lean 1:1 + conformance — 2026-12-05
 
 - **Corrección (verificación formal)** `spec/lean/HCMA.lean` — `reservedNamespace`/`agentWriteAllowed`

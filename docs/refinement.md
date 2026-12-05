@@ -59,6 +59,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | `HCMA.lean` `T6_*` (`RecallDecision`/`gateDecision`) | `hcma_recall.resolve`/`_evaluate` | T6 (gate determinista, memory-first) |
 | `HCMA.lean` `policy_agent_*` (`agentAllows`/`governanceOp`) | `monitor_multiplex.AGENT_OPS` (allowlist por canal) | Tether (política: el agente no invoca ops de gobernanza) |
 | `HCMA.lean` `policy_agent_cannot_write_*` (`reservedNamespace`/`agentWriteAllowed`) | `monitor_facade.RESERVADOS_AGENTE` (`propuesta_write` rechaza `key.startswith(...)`) | Tether (política: el agente no escribe namespaces reservados) |
+| `HCMA.lean` `quorum_*` (`countDistinct`/`quorumSatisfied`/`proposerExcluded`) | `sqlite_memory.vote_revocation` (`votes` dict por autor + `proposal_by == author` + `len(votes) >= quorum`) | Tether (política: quorum = N validadores distintos, sin contar al proponente) |
 
 ## 4. Gaps (honestos, no ocultos)
 

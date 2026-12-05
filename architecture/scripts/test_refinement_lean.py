@@ -282,5 +282,51 @@ prop_ok = mf._op_proposal_write({"key": "color_perro", "value": "gris"}, session
 check("policy_agent_can_write_normal_key", "propuesta_write('color_perro') => ok",
       prop_ok.get("ok") is True, prop_ok)
 
+# ── Tether: quorum = N validadores distintos (sin contar al proponente) ──
+import time
+import multisignatures as FM
+
+mq = HCMAMemorySQLite(_tmp())
+_priv1, _pub1 = FM.generate_key_pair()
+_priv2, _pub2 = FM.generate_key_pair()
+mq.register_pubkey("alice", _pub1, author="admin")   # bootstrap: quorum aún no fijado
+mq.register_pubkey("bob", _pub2, author="admin")
+mq.set_revocation_quorum(2, author="admin")
+mq.write("color_q", "gris", source="usuario", verified=True)
+mq.propose_revocation("color_q", author="admin", reason="borrar")
+
+# (1) v≠k: el proponente NO puede votar (rechazado antes de verificar firma).
+proposer_rejected = False
+try:
+    mq.vote_revocation("color_q", author="admin", signature_hex="0" * 128,
+                       ts_exp=int(time.time()) + 60)
+except ValueError as e:
+    proposer_rejected = "proposer" in str(e)
+check("quorum_proposer_excluded", "el proponente no vota (v≠k)", proposer_rejected)
+
+# (2) 1 voto de 2 => no alcanza quorum.
+_hp = mq._pending_revocation("color_q")["value"]["hash_propuesta"]
+_ts1 = int(time.time()) + 60
+_f1 = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, _hp, "alice", _ts1, _priv1)
+_r1 = mq.vote_revocation("color_q", author="alice", signature_hex=_f1, ts_exp=_ts1)
+check("quorum_one_not_two", "1 voto de 2 => no ejecutada", _r1.get("ejecutada") is False, _r1)
+
+# (3) voto duplicado (mismo autor) => rechazado (no cuenta dos veces).
+dup_rejected = False
+try:
+    _f1b = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, _hp, "alice", _ts1, _priv1)
+    mq.vote_revocation("color_q", author="alice", signature_hex=_f1b, ts_exp=_ts1)
+except ValueError as e:
+    dup_rejected = "already voted" in str(e)
+check("quorum_duplicate_noop", "voto duplicado (mismo autor) => rechazado", dup_rejected)
+
+# (4) 2 validadores DISTINTOS => quorum 2 alcanzado y hecho borrado.
+_ts2 = int(time.time()) + 60
+_f2 = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, _hp, "bob", _ts2, _priv2)
+_r2 = mq.vote_revocation("color_q", author="bob", signature_hex=_f2, ts_exp=_ts2)
+check("quorum_two_distinct", "2 validadores distintos => ejecutada y hecho borrado",
+      _r2.get("ejecutada") is True and mq.current("color_q") is None, _r2)
+mq.close()
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)
