@@ -8,6 +8,21 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Documentar el threat model residual (el LLM) — cierra #86 — 2026-12-05
+
+- **Corrección (documentación/honestidad)** — `docs/threat_model.md` suma la §6 "Threat model
+  residual — el modelo (lo que HCMA NO resuelve)": tabla de residuales (ignorar el contexto
+  inyectado, mentir sobre lo "recordado", steganografía, sandbagging/stalling, prompt injection) y
+  la frontera honesta: HCMA garantiza que el LLM **nunca decide SI un hecho existe** (T6), pero NO
+  garantiza que diga la verdad sobre lo inyectado. La validación se renumera a §7.
+
+- **Documentación** — README (Security scope) enlaza a §6 y explicita que no hay sobre-claim de
+  "verificado de punta a punta": las pruebas formales cubren la estructura, no el modelo.
+
+- **Medición (sin degradación)** — sin cambios de código (solo doc); gate/Lean/conformance intactos.
+
+---
+
 ## Research mode: marcador en el dashboard (cierra #83) — 2026-12-05
 
 - **Corrección (research mode)** — `app.py` expone `research_mode` en `/api/overview` (lee
