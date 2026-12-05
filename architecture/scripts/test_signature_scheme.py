@@ -62,6 +62,19 @@ def main():
     except SS.SignatureSchemeError:
         check("esquema desconocido rechazado", True)
 
+    # 5) multisignatures (quórum) también despacha por esquema
+    import multisignatures as FM
+    for name in ("ed25519", "mldsa44", "mldsa87"):
+        os.environ["HCMA_SIGNATURE_SCHEME"] = name
+        priv_pem, pub_hex = FM.generate_key_pair()
+        hp = FM.hash_proposal_revocation("k", "m", "error", 2, "admin", "2026-01-01T00:00:00Z")
+        sig = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, hp, "u1", 9999999999, priv_pem)
+        check(f"FM[{name}]: sign_vote/verify_vote round-trip",
+              FM.verify_vote(FM.DOMAIN_VOTE_REVOCATION, hp, "u1", 9999999999, sig, pub_hex))
+        check(f"FM[{name}]: rechaza voto forjado",
+              not FM.verify_vote(FM.DOMAIN_VOTE_REVOCATION, hp, "u1", 9999999999,
+                                 "0" * (SS.signature_size(name) * 2), pub_hex))
+
     print("\nTEST_SIGNATURE_SCHEME OK")
 
 
