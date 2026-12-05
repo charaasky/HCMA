@@ -59,6 +59,21 @@ def audit(path):
         problemas.append({"tipo": "last_log_hash_desincronizado",
                           "esperado": head, "actual": meta[0] if meta else None})
 
+    # downgrade de payload: tras el marcador payload_ver, todo write debe tener pv=2. Un downgrade
+    # (pv<2) + recomputar la cadena NO rompe el hash pero reintroduce un payload legacy sin
+    # lineage/meta. verify() lo detecta; el auditor debe hacer lo mismo.
+    mark = conn.execute("SELECT MIN(seq) AS s FROM facts_log WHERE op='payload_ver'").fetchone()
+    if mark is not None and mark["s"] is not None:
+        for r in conn.execute("SELECT seq, payload FROM facts_log WHERE op='write' AND seq>?",
+                              (mark["s"],)):
+            try:
+                pl = json.loads(r["payload"])
+            except Exception:
+                continue
+            if pl.get("pv") != 2:
+                problemas.append({"tipo": "downgrade_payload", "seq": r["seq"],
+                                  "pv": pl.get("pv")})
+
     # ── I1: authority ─────────────────────────────────────────────────────
     bad = conn.execute(
         "SELECT COUNT(*) AS n FROM facts WHERE authority=1 AND NOT (verified=1 AND stale=0)"

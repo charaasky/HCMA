@@ -78,6 +78,33 @@ def test_relabel_inmutable():
     print("  ✔ relabel de fuente => fact_payload_divergente")
 
 
+def test_downgrade_payload():
+    """Downgrade de pv + recomputar la cadena (no rompe el hash) => el auditor debe detectarlo."""
+    import hashlib
+    import json
+    import sqlite3
+    m = HCMAMemorySQLite(_tmp())
+    m.write("color", "rojo", source="usuario", verified=True)
+    db = m.path
+    m.close()
+    c = sqlite3.connect(db)
+    c.row_factory = sqlite3.Row
+    row = c.execute("SELECT seq, payload FROM facts_log WHERE op='write' ORDER BY seq").fetchone()
+    pl = json.loads(row["payload"])
+    pl["pv"] = 1  # downgrade
+    new_payload = json.dumps(pl, sort_keys=True, ensure_ascii=False)
+    prev = c.execute("SELECT hash FROM facts_log WHERE seq<? ORDER BY seq DESC LIMIT 1",
+                     (row["seq"],)).fetchone()
+    prev_h = prev["hash"] if prev else ""
+    new_h = hashlib.sha256((prev_h + "|" + new_payload).encode()).hexdigest()
+    c.execute("UPDATE facts_log SET payload=?, hash=? WHERE seq=?", (new_payload, new_h, row["seq"]))
+    c.execute("UPDATE hcma_meta SET v=? WHERE k='last_log_hash'", (new_h,))
+    c.commit(); c.close()
+    r = hcma_audit.audit(db)
+    assert "downgrade_payload" in [p["tipo"] for p in r["problemas"]], r
+    print("  ✔ downgrade_payload detectado (cadena recomputada, sin cadena_rota)")
+
+
 def test_claim_duplicado_y_scope():
     m = HCMAMemorySQLite(_tmp())
     v1 = m.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
@@ -102,4 +129,5 @@ if __name__ == "__main__":
     test_canonico_sin_autoridad()
     test_relabel_inmutable()
     test_claim_duplicado_y_scope()
+    test_downgrade_payload()
     print("\nTEST_HCMA_AUDIT OK")

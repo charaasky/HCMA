@@ -8,6 +8,23 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Red-team final (lo nuevo): cierra paridad del auditor (downgrade_payload) — 2026-12-05
+
+- **Corrección (red-team)** — `hcma_audit.py` ahora detecta `downgrade_payload` (bajar `pv` y
+  recomputar la cadena), igual que `verify()`. Antes el auditor lo perdía (solo veía el hash, que
+  quedaba consistente). `test_hcma_audit.py` suma el caso (cadena recomputada, sin cadena_rota).
+
+- **Hallazgos sin cambio** — `safe_mode.signals_from_verify` mapea los 13 tipos de problema
+  (todos => FROZEN/tamper correcto); el core library (`GovernedMemory`) es un facade sin superficie
+  nueva; `state_as_of` es read-only y monótono.
+
+- **Limitaciones honestas (documentadas)** — el auditor no chequea `ancla_truncada` (ancla externa
+  fuera del store); `state_as_of` no replayea la invalidación por lineage (`op=stale` multi-versión).
+
+- **Medición (sin degradación)** — `test_hcma_audit.py` 6 checks verdes; conformance/Lean sin cambios.
+
+---
+
 ## Bi-temporalidad: `state_as_of(seq)` — cierra #90 — 2026-12-05
 
 - **Corrección (feature de datos)** — `sqlite_memory.state_as_of(seq)`: reconstruye el estado
