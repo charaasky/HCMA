@@ -2158,7 +2158,8 @@ class Handler(BaseHTTPRequestHandler):
                 "memory": _memory_stats(),
                 "timeline": tel.timeline(),
                 "sistema": _system(),
-                "errores": observabilidad.read_errors(ERROR_LEDGER)}))
+                "errores": observabilidad.read_errors(ERROR_LEDGER),
+                "research_mode": os.environ.get("HCMA_MODE") == "research"}))
         if path == "/api/forecast":
             # ADVISORY drift signal over the detection telemetry (evasion/contamination).
             # It is computed with the EWMA baseline and persisted as observed (non-promotable) if changed.

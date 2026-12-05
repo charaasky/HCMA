@@ -8,6 +8,18 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Research mode: marcador en el dashboard (cierra #83) — 2026-12-05
+
+- **Corrección (research mode)** — `app.py` expone `research_mode` en `/api/overview` (lee
+  `HCMA_MODE` del entorno) y el frontend muestra un banner rojo "RUNNING IN RESEARCH MODE — NO
+  HARDWARE ISOLATION" cuando está activo. `hcma-install.sh --research` propaga `HCMA_MODE=research`
+  a `/etc/hcma/dash.env` (EnvironmentFile del servicio), de modo que el dashboard lo detecta.
+
+- **Medición (sin degradación)** — gate 156 archivos: 2 fixtures preexistentes +
+  `test_lean_connector.py` flaky (pasa standalone, 20/0); 0 regresiones nuevas.
+
+---
+
 ## Core library (`hcma`) + research mode — issues #87 y #83 — 2026-12-05
 
 - **Corrección (adopción/packaging)** — nuevo paquete `hcma/` importable (`GovernedMemory`,

@@ -167,6 +167,15 @@ fi
 
 step "[2/6] HCMA core (monitor / proxy / dashboard / signing)"
 sh "${REPO}/architecture/setup/hcma-setup.sh"
+if [ "${HCMA_MODE:-}" = "research" ]; then
+  # Propagar research mode al dashboard (EnvironmentFile=/etc/hcma/dash.env).
+  if grep -q "^HCMA_MODE=" /etc/hcma/dash.env 2>/dev/null; then
+    sed -i "s/^HCMA_MODE=.*/HCMA_MODE=research/" /etc/hcma/dash.env
+  else
+    echo "HCMA_MODE=research" >> /etc/hcma/dash.env
+  fi
+  echo "  ok: HCMA_MODE=research en /etc/hcma/dash.env (el dashboard marcará RESEARCH MODE)"
+fi
 
 step "[3/6] Firecracker (hardware boundary)"
 # If the repository includes prebuilt artifacts, pass them to deploy so that
