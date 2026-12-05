@@ -126,6 +126,13 @@ _OPERATION_HANDLERS = {
     'listar_herramientas': '_op_list_tools',
     'registrar_mcp_tool': '_op_register_mcp_tool',
     'listar_mcp': '_op_list_mcp',
+    'descubrir_mcp_server': '_op_discover_mcp_server',
+    'pinear_mcp_server': '_op_pin_mcp_server',
+    'revocar_mcp_server': '_op_revoke_mcp_server',
+    'pinear_mcp_tool': '_op_pin_mcp_tool',
+    'revocar_mcp_tool': '_op_revoke_mcp_tool',
+    'marcar_deriva_mcp_tool': '_op_mark_mcp_tool_drift',
+    'ingestar_mcp': '_op_ingest_mcp',
     'reportar_exit_agente': '_op_report_agent_exit',
     'pedir_egreso': '_op_request_egress',
     'promote_claim': '_op_promote_claim',
@@ -1024,7 +1031,7 @@ class MonitorFacade:
         return {"ok": True, "herramientas": HR.list_tools(self.memory)}
 
     # Governed MCP catalog (mcp_catalog.py): only the HUMAN discovers/pins/revokes.
-    def _op_descubrir_mcp_server(self, op, session_id=None):
+    def _op_discover_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
         descripcion = op.get("descripcion", "")
         if not isinstance(server_id, str) or not server_id:
@@ -1037,14 +1044,14 @@ class MonitorFacade:
             raise OpError(str(e))
         return {"ok": True, "key": key}
 
-    def _op_pinear_mcp_server(self, op, session_id=None):
+    def _op_pin_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
         if not isinstance(server_id, str) or not server_id:
             raise OpError("pinear_mcp_server requires server_id str")
         import mcp_catalog as MCPC
         return {"ok": MCPC.pinear_server(self.memory, server_id, session_id or "humano")}
 
-    def _op_revocar_mcp_server(self, op, session_id=None):
+    def _op_revoke_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
         motivo = op.get("motivo", "")
         if not isinstance(server_id, str) or not server_id:
@@ -1071,7 +1078,7 @@ class MonitorFacade:
             raise OpError(str(e))
         return {"ok": True, "key": key}
 
-    def _op_pinear_mcp_tool(self, op, session_id=None):
+    def _op_pin_mcp_tool(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
         input_schema = op.get("input_schema")
@@ -1090,7 +1097,7 @@ class MonitorFacade:
             raise OpError(str(e))
         return {"ok": ok}
 
-    def _op_revocar_mcp_tool(self, op, session_id=None):
+    def _op_revoke_mcp_tool(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
         motivo = op.get("motivo", "")
@@ -1099,7 +1106,7 @@ class MonitorFacade:
         import mcp_catalog as MCPC
         return {"ok": MCPC.revocar_tool(self.memory, server_id, tool, session_id or "humano", motivo)}
 
-    def _op_marcar_deriva_mcp_tool(self, op, session_id=None):
+    def _op_mark_mcp_tool_drift(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
         motivo = op.get("motivo", "")
@@ -1113,7 +1120,7 @@ class MonitorFacade:
         import mcp_catalog as MCPC
         return {"ok": True, "mcp": MCPC.list_tools(self.memory)}
 
-    def _op_ingestar_mcp(self, op, session_id=None):
+    def _op_ingest_mcp(self, op, session_id=None):
         """HUMAN (governance, M2): MCP ingestion with SIGNED MANIFEST.
 
         The manifest is the list of pinned recipes + cap. ONE human authorization (Ed25519) binds
@@ -1178,7 +1185,7 @@ class MonitorFacade:
         _val = (_auth.get("value") or {}) if _auth else {}
         import mcp_egress_client as MEC
         try:
-            meta, body = MEC.ingestar_mcp(recetas, nonce=_val.get("nonce"),
+            meta, body = MEC.ingest_mcp(recetas, nonce=_val.get("nonce"),
                                           epoca=_val.get("epoch"),
                                           hash_accion=_val.get("hash_accion"))
         except MEC.McpEgressError as e:
