@@ -1,5 +1,5 @@
 {
- "commit": "67d4d576c48fe91aca5ab12a54115b463019bf6d",
+ "commit": "24368aa5b7e442790a7a693bde33ec3eea429c6f",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -90,7 +90,7 @@
   "architecture/gvisor/hcma-test-memory.sh": "452e0e286c11252adbebcb35b94b9859e18dcb6fe5fcddd57d9c98256943bfa6",
   "architecture/gvisor/hcma-test-noexec.sh": "e947ef47412e45e76b1e08baff50292b81ea07e3da34f19d9dcb0ec019052d1a",
   "architecture/gvisor/hcma-test-python.sh": "a01fb467440a88aeac6ce59f1baa2702edeab592a6ff64757dbd2f796444fe7d",
-  "architecture/hcma-install.sh": "4f15b7f4d7f9b821c52f70e235ae60ccd83269f5f1f0ef59952a7813dc7a6f3f",
+  "architecture/hcma-install.sh": "13bcffe616cfce0b52483fb7fb3a4d672cc01f136d001bbfcad92e0b9f6ad78a",
   "architecture/hcma-uninstall.sh": "b520b29efa42ec93fd3ba094be1e4c6bedd637bec77f4169bdc890c61416c5e4",
   "architecture/llm-egress/deploy.sh": "073e1d7d5d751781812cdf3dc065f1613e55c1f3bc57b5c96740c7da411c445e",
   "architecture/llm-egress/firewall_llm_egress.sh": "2c7a32bbb1040c4de76968fb50ef802d90f2f918ad7ec8cc6c50a6907e09acdc",
@@ -432,7 +432,7 @@
   "architecture/scripts/vm_config.py": "ba05ed021c66f4a0adaef0515889ab5f2c81310e08e7d2b9ceb14a05eaa4ff16",
   "architecture/scripts/work_verification.py": "8978a2eb63a5c9bdca1900018d954e64bab37d2796039e95949efc27517baee8",
   "architecture/setup/hcma-health-check.sh": "52d990e11cc4d88ff5d33c0b37777c0adcff3a73724ad1cba081ffa589694983",
-  "architecture/setup/hcma-setup.sh": "690b2fc3bb245765859815449bdbc88061541412275a9b17425e89b80e9c30b9",
+  "architecture/setup/hcma-setup.sh": "412ba4d0d8e3156135b5867e8ca9cd2290cb67ef658e6dae742ffadadc53a9b3",
   "architecture/vm/hcma-vm-provision.sh": "eb6537703c4bad83df039ce57fb95c26504d7e2a1922f98aba0d44cb78b2dc3b",
   "architecture/vm/hcma-vm-teardown.sh": "6f6b947659288dabb0954693369d8776439ad0d8c8ba5c997ec7f8944103723e",
   "architecture/vm/hcma-vm-test.sh": "dc1044bd6aa93a223f69797d2a79e714226721ac0b3e928f8052bbf79be31b61",
