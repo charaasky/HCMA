@@ -21,7 +21,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | **I4** append-only + `last_log_hash` | `facts_log` solo se inserta; `hcma_meta.last_log_hash` se actualiza en `_append_log` | `verify()` → `last_log_hash_desincronizado` |
 | **I5** nonce único (incl. concurrencia) | `nonces_consumidos.nonce TEXT PRIMARY KEY` + `BEGIN IMMEDIATE` (`sqlite_memory.py:386,700`) | `test_ablation.py`, `test_refinement_lean.py` (carrera 8 hilos) |
 | **I6** reconciliación nonce↔cadena | `consume_authorization_atomically` (`:726`) **no muta `facts.value`** (hallazgo 10) + `verify()` → `nonce_sin_registro` | `test_ablation.py`, `faults.py` |
-| **I7** reconciliación fact↔log | `verify()` (`:2230`) → `fact_payload_divergente` / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`) |
+| **I7** reconciliación fact↔log | `verify()` (`:2230`) → `fact_payload_divergente` (key/value + campos inmutables `fuente`/`verified`/`meta`) / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`), `test_refinement_lean.py` |
 | **I8** binding de época (estricto) | `action_governance.py:270` `current_authorization` (igualdad estricta) + `epoch.py:49` `increment_epoch` | `test_epoch_binding.py`, `test_action_governance.py` |
 | **I9** scope privado | `_scope_sql` (`sqlite_memory.py:286`) en `buscar`/`buscar_claimed` (filtro en SQL) + `verify()` → `scope_clave_invalida` | `test_alcance_privado.py`, `test_privacidad_fable12.py`, `test_refinement_lean.py` |
 | **I10** identidad del claim = (key, autor) | dedup por (key, meta.usuario) en `write()` (rama `chat:*`) + `verify()` → `claim_duplicado` | `test_claims_dedup.py`, `test_refinement_lean.py` |
