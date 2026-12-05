@@ -1,5 +1,5 @@
 {
- "commit": "bbd22a2ca1da4f4bcb98104e466fb33345d02fe2",
+ "commit": "635e3a7d63ebb37e9e7374c53016f0bb6461f9a9",
  "files": {
   "architecture/benchmark/baselines.py": "ed42c73ea9de404112b6737cba94d9c95a7f0cf6865377e0ae32e8652ed12e66",
   "architecture/benchmark/faults.py": "b6b48f439991ddf2f6f7d3deb98304176d35eefedc01b8a2f40f65d6da99eb03",
@@ -377,7 +377,7 @@
   "architecture/scripts/test_reconciliation.py": "6d3aaf6ed51210fed69dee2d0890086e5ff0f309781d8e0988b781d985f090b5",
   "architecture/scripts/test_refinement_lean.py": "6626623f2362984665fa55f5c26cb9050479d5913997bb11bba50f320712df74",
   "architecture/scripts/test_request_egress_gate.py": "5a53a867f17ca7c13d1d391e0372e6ec15043d2f7732a8dce60ab3e1c4179bbf",
-  "architecture/scripts/test_research_full_equivalence.py": "d7364e046c5fe90e9b8d1f9e07ef03a5f2d97033572ac516793883b233c51ef7",
+  "architecture/scripts/test_research_full_equivalence.py": "0c9adfe6f5cba81e4fc6b31e1794719277f20aefecef54baa94f1d64f90fd98b",
   "architecture/scripts/test_retrieval_entities.py": "a9ca23a1ddfe5a70d81879724231087e2655c745a7003bae2e5de651580eb613",
   "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
   "architecture/scripts/test_scale.py": "c2272d1d0495de456e743447ee01f574d8975c36f5c96d58229adc0f91c1147c",
