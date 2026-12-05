@@ -875,6 +875,67 @@ def _cap_max_tokens(body):
     return body
 
 
+def _render_candidate(spec):
+    """Renders a declarative candidate spec to readable text. `formulas` are CITATIONS
+    (descriptive strings, not executable code), per generate_domain_candidate's contract."""
+    nombre = spec.get("nombre") or "Diseño"
+    lines = [f"{nombre} — CANDIDATA (autor=modelo, NO verificada)", ""]
+    ins = spec.get("inputs") or []
+    if ins:
+        lines.append("Entradas:")
+        for i in ins:
+            q = i.get("question") or ""
+            u = i.get("unit") or ""
+            lines.append(f"  - {i.get('name', '?')}: {q} [{u}]".rstrip())
+        lines.append("")
+    formulas = spec.get("formulas") or []
+    if formulas:
+        lines.append("Fórmulas (citadas, no ejecutadas):")
+        for f in formulas:
+            lines.append(f"  - {f}")
+        lines.append("")
+    fuentes = spec.get("fuentes_citadas") or []
+    if fuentes:
+        lines.append("Fuentes citadas (autoridad cero):")
+        for f in fuentes:
+            lines.append(f"  - {f}")
+        lines.append("")
+    lines.append("Borrador del modelo. No está verificado ni ratificado por un humano (autor=modelo).")
+    return "\n".join(lines)
+
+
+def _design_candidate(request, model):
+    """Diseño/fabricación mode: drafts a governed CANDIDATE domain (autor=modelo), never canonical.
+
+    The tilde only says "this is a design", NOT "this design is verified". The result is the
+    LLM's proposal (no provenance, no human ratification); to become canonical it needs
+    `register_spec` with a human source (ingeniero/usuario) — a separate, governed step."""
+    try:
+        import generate_domain_candidate as GDC
+    except Exception as e:
+        resp = _synthetic_response(model, "El módulo de candidatas no está disponible: " + str(e))
+        resp["origen"] = "diseno"
+        resp["tipo"] = "diseno_error"
+        resp["procedencia"] = "diseno_error"
+        return resp
+    try:
+        spec = GDC.generate_candidate_spec(request, use_llm=True)
+    except Exception as e:
+        resp = _synthetic_response(model, "No pude borrar la candidata de diseño: " + str(e))
+        resp["origen"] = "diseno"
+        resp["tipo"] = "diseno_error"
+        resp["procedencia"] = "diseno_error"
+        return resp
+    resp = _synthetic_response(model, _render_candidate(spec))
+    resp["origen"] = "diseno"
+    resp["tipo"] = "diseno_candidata"
+    resp["candidata"] = spec
+    resp["autor"] = "modelo"
+    resp["verificado"] = False
+    resp["procedencia"] = "candidata_modelo"
+    return resp
+
+
 def chat_completions(body):
     """OpenAI-compatible body {model, messages:[{role,content}], ...} -> OpenAI response.
 
@@ -909,6 +970,10 @@ def chat_completions(body):
     alias_legacy_unresolved = None
     alias_entidad = None
     q = _last_user_text(body)
+    # Diseño/fabricación (tilde explícito): el usuario marcó que quiere un diseño, no una respuesta
+    # de chat. Borra una CANDIDATA de dominio (autor=modelo, nunca canónica) — ver _design_candidate.
+    if body.get("diseno"):
+        return _design_candidate(q, model)
     # Deterministic letter/character counter (no LLM, no hallucination): '¿cuántas r hay en strawberry?'.
     if _parece_conteo_letras(q):
         cnt = resolve_letter_count(q)

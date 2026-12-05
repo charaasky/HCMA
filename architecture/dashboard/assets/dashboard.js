@@ -920,6 +920,7 @@ async function doSend(raw){
     if(extra.skill) body.skill = extra.skill;
     if(extra.crear_skill) body.crear_skill = true;
     if($('chat_reason').checked) body.reasoning = {enabled: true};
+    if($('chat_diseno').checked) body.diseno = true;
     const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify(body)}).then(x=>x.json());
     if(r.ok){ procesarRespuesta(r); }
