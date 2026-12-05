@@ -2219,3 +2219,15 @@ Object.assign(I18N.en, {
   'Por qué se propone.': 'Why the action is proposed.',
   'Votar (un validador distinto del proponente).': 'Vote (a validator other than the proposer).'
 });
+(function(b){ Object.keys(b).forEach(function(l){ if(I18N[l]) Object.assign(I18N[l], b[l]); }); })({
+ es: { fabricar_entregable:'Fabricar entregable (PDF)', fabricando:'Fabricando entregable…', entregable_dominio:'Entregable de', grado_real:'Grado real', canonico:'canónico', no_canonico:'no canónico', descargar_pdf:'Descargar PDF', pdf_no_disponible:'PDF no disponible (falta pdflatex)' },
+ en: { fabricar_entregable:'Fabricate deliverable (PDF)', fabricando:'Fabricating deliverable…', entregable_dominio:'Deliverable for', grado_real:'Actual grade', canonico:'canonical', no_canonico:'non-canonical', descargar_pdf:'Download PDF', pdf_no_disponible:'PDF not available (pdflatex missing)' },
+ fr: { fabricar_entregable:'Fabriquer le livrable (PDF)', fabricando:'Fabrication du livrable…', entregable_dominio:'Livrable de', grado_real:'Degré réel', canonico:'canonique', no_canonico:'non canonique', descargar_pdf:'Télécharger le PDF', pdf_no_disponible:'PDF indisponible (pdflatex manquant)' },
+ pt: { fabricar_entregable:'Fabricar entregável (PDF)', fabricando:'Fabricando entregável…', entregable_dominio:'Entregável de', grado_real:'Grau real', canonico:'canônico', no_canonico:'não canônico', descargar_pdf:'Baixar PDF', pdf_no_disponible:'PDF indisponível (pdflatex ausente)' },
+ zh: { fabricar_entregable:'制造交付物 (PDF)', fabricando:'正在制造交付物…', entregable_dominio:'交付物：', grado_real:'实际等级', canonico:'规范', no_canonico:'非规范', descargar_pdf:'下载 PDF', pdf_no_disponible:'PDF 不可用（缺少 pdflatex）' },
+ hi: { fabricar_entregable:'डिलीवरेबल बनाएँ (PDF)', fabricando:'डिलीवरेबल बन रहा है…', entregable_dominio:'डिलीवरेबल:', grado_real:'वास्तविक ग्रेड', canonico:'विहित', no_canonico:'गैर-विहित', descargar_pdf:'PDF डाउनलोड करें', pdf_no_disponible:'PDF उपलब्ध नहीं (pdflatex गायब)' },
+ ar: { fabricar_entregable:'تصنيع الناتج (PDF)', fabricando:'جارٍ تصنيع الناتج…', entregable_dominio:'ناتج:', grado_real:'الدرجة الفعلية', canonico:'قانوني', no_canonico:'غير قانوني', descargar_pdf:'تنزيل PDF', pdf_no_disponible:'PDF غير متاح (pdflatex مفقود)' },
+ bn: { fabricar_entregable:'ডেলিভারেবল তৈরি করুন (PDF)', fabricando:'ডেলিভারেবল তৈরি হচ্ছে…', entregable_dominio:'ডেলিভারেবল:', grado_real:'প্রকৃত গ্রেড', canonico:'আদর্শ', no_canonico:'অ-আদর্শ', descargar_pdf:'PDF ডাউনলোড করুন', pdf_no_disponible:'PDF উপলব্ধ নয় (pdflatex অনুপস্থিত)' },
+ ru: { fabricar_entregable:'Создать результат (PDF)', fabricando:'Создание результата…', entregable_dominio:'Результат:', grado_real:'Фактическая степень', canonico:'канонический', no_canonico:'неканонический', descargar_pdf:'Скачать PDF', pdf_no_disponible:'PDF недоступен (нет pdflatex)' },
+ ja: { fabricar_entregable:'成果物を作成 (PDF)', fabricando:'成果物を作成中…', entregable_dominio:'成果物:', grado_real:'実際の等級', canonico:'正準', no_canonico:'非正準', descargar_pdf:'PDF をダウンロード', pdf_no_disponible:'PDF 利用不可 (pdflatex なし)' }
+});

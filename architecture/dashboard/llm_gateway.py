@@ -933,6 +933,7 @@ def _design_candidate(request, model):
     resp["autor"] = "modelo"
     resp["verificado"] = False
     resp["procedencia"] = "candidata_modelo"
+    resp["request"] = request
     return resp
 
 

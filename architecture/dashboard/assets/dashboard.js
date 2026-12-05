@@ -905,7 +905,56 @@ function procesarRespuesta(r){
   if(sk.sin_spec && sk.id){ chatCrearSkillChip(sk.id, aIdx); }
   if(sk.decision === 'abstener'){ chatAbstencion(aIdx); }
   if(sk.decision === 'crear_auto' && sk.skill_id){ chatAutoSkill(sk.skill_id, aIdx); }
+  if(r.response && r.response.tipo === 'diseno_candidata'){ chatFabricarChip(r.response.request, aIdx); }
   if($('chat_mem').checked) toast(t('chat_guardando'));
+}
+
+function chatFabricarChip(request, idx){
+  if(!request) return;
+  const d = document.createElement('div');
+  d.style.maxWidth = '82%';
+  d.style.alignSelf = 'flex-start';
+  if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
+  const btn = document.createElement('button');
+  btn.textContent = t('fabricar_entregable');
+  btn.setAttribute('data-request', request);
+  btn.style.cssText = 'background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px';
+  btn.addEventListener('click', function(){ fabricarEntregable(this.getAttribute('data-request')); });
+  d.appendChild(btn);
+  $('chat_log').appendChild(d);
+  $('chat_log').scrollTop = $('chat_log').scrollHeight;
+}
+
+async function fabricarEntregable(request){
+  const d = document.createElement('div');
+  d.style.maxWidth = '82%';
+  d.style.alignSelf = 'flex-start';
+  d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t('fabricando'))+'</span>';
+  $('chat_log').appendChild(d);
+  $('chat_log').scrollTop = $('chat_log').scrollHeight;
+  try {
+    const r = await fetch('/api/domain/fabricar', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({request: request})}).then(x=>x.json());
+    if(!r.ok){ d.innerHTML = '<span class="muted">'+esc(t('error')+': '+(r.error||''))+'</span>'; return; }
+    const g = r.gate || {};
+    const grado = g.grado_real || g.grado_topologico || 'n/d';
+    let html = '<div style="font-size:12px;line-height:1.5">';
+    html += '<b>'+esc(t('entregable_dominio')+': '+ (r.dominio_id||''))+'</b><br>';
+    html += esc(t('grado_real')+': '+grado+' · '+(g.es_canonico?t('canonico'):t('no_canonico')))+'<br>';
+    html += '<span class="muted">'+esc(r.honestidad||'')+'</span><br>';
+    if(r.pdf){
+      const raw = atob(r.pdf);
+      const ab = new Uint8Array(raw.length);
+      for(let i=0;i<raw.length;i++) ab[i]=raw.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([ab], {type:'application/pdf'}));
+      html += '<a href="'+url+'" download="'+esc(r.pdf_nombre||'entregable.pdf')+'" style="color:var(--acc)">'+esc(t('descargar_pdf'))+'</a>';
+    } else {
+      html += '<span class="muted">'+esc(t('pdf_no_disponible'))+'</span>';
+    }
+    html += '</div>';
+    d.innerHTML = html;
+  } catch(e){ d.innerHTML = '<span class="muted">'+esc(t('error'))+'</span>'; }
+  $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
 function chatCrearSkillChip(sid, idx){
