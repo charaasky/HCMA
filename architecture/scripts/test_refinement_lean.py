@@ -93,6 +93,20 @@ dups = m2.conn.execute(
 check("I1_single_authority_per_key", "a lo sumo UN authority=1 por key (tras rewrite)", not dups, dups)
 m2.close()
 
+# I1 (campo mutable, red-team): el canónico (authority=1) debe ser el MÁXIMO verified&stale=0 de su
+# key. Un demote (authority=0) del canónico sin supersede lo oculta de current() => tamper.
+m1b = HCMAMemorySQLite(_tmp())
+_v1 = m1b.write("color", "gris", source="usuario", verified=True)
+_v2 = m1b.write("color", "negro", source="usuario", verified=True)  # supersede legítimo
+check("I1_supersede_clean", "supersede legítimo => verify() ok",
+      m1b.verify()["ok"] is True)
+m1b.conn.execute("UPDATE facts SET authority=0 WHERE version=?", (_v2,))
+m1b.conn.commit()
+r = m1b.verify()
+check("I1_canonical_demote_detected", "demote del canónico => canonico_sin_autoridad",
+      any(p["tipo"] == "canonico_sin_autoridad" for p in r["problemas"]), r)
+m1b.close()
+
 # ── I5/I6: anti-replay de nonces (T-Consume) ──
 m3 = HCMAMemorySQLite(_tmp())
 # I5_nonce_at_most_once: consumir el MISMO nonce dos veces => segundo rechazado (PK única)
