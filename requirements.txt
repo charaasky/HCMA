@@ -8,6 +8,7 @@
 pint>=0.20          # physical units — prototype.py (test_memoria_sqlite, test_propiedades_hcma)
 cryptography>=41.0  # Ed25519 signatures — asymmetric_signature.py, auth.py, llm_config.py
 psutil>=5.9         # dashboard system metrics — app.py
+defusedxml>=0.7     # safe XML (rejects DTD/entities) — extract_omml.py (docx OMML)
 
 # Document/PDF ingestion (hcma_ingest.py, extraction.py):
 PyMuPDF>=1.23       # fitz — PDF/docx/OML extraction

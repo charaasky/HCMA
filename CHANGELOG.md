@@ -8,6 +8,28 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cerrar XXE / entity-expansion en extractor OMML (B314) — 2026-12-05
+
+- **Corrección (seguridad)** `architecture/scripts/extract_omml.py` — `xml.etree.ElementTree.fromstring`
+  sobre `word/document.xml` era vulnerable a XXE / entity bombs (B314 de bandit): un `.docx` hostil
+  con `<!DOCTYPE>` / `<!ENTITY>` podía expandir entidades (DoS "billion laughs") o leer archivos
+  locales (entidad externa `file://`). Se reemplaza por `defusedxml.ElementTree`, que RECHAZA
+  DTD/entidades/referencias externas (fail-closed en el parseo). Verificado ejecutando:
+  `bandit -r architecture/scripts architecture/dashboard -t B314` → 0 hallazgos.
+
+- **Corrección (test de regresión)** `architecture/scripts/test_omml.py` — dos casos nuevos
+  deterministas (stdlib `zipfile` + `defusedxml`, sin API ni modelo): `test_xxe_entity_bomb_rejected`
+  ("billion laughs") y `test_xxe_external_entity_rejected` (`file:///etc/passwd`). Ambos afirman que
+  `extract_math_docx` RECHAZA el XML hostil (defusedxml lanza `EntitiesForbidden`, subclase de
+  `ValueError`) en lugar de expandirlo o leerlo. Verificado ejecutando:
+  `python3 architecture/scripts/test_omml.py` → `test_minimal` OK, ambos rechazos OK,
+  `test_pandoc_roundtrip` saltea (sin pandoc), exit 0.
+
+- **Corrección (dependencia)** `requirements.txt` — `defusedxml>=0.7` declarado explícito (ya
+  instalado 0.7.1 como dependencia transitiva) para `extract_omml.py`.
+
+---
+
 ## Triage B310 (SSRF): los urlopen ya están mitigados — 2026-12-05
 
 - **Corrección (triaje; aclaración de la entrada anterior)** — B310 de bandit NO es "urlopen sin
