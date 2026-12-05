@@ -633,6 +633,117 @@ def test_gobernanza_no_ahogada_por_agentes():
     a.close(); l.sel.close()
 
 
+def test_close_reclaims_inflight_tasks():
+    """Socket death -> _close -> _close_session -> task_pool.release_session, con ATRIBUCIÓN
+    correcta: solo se liberan las tareas en_curso de ESA sesión; las de otra sesión no se tocan.
+    Un bug de peer-tracking acá = imputación incorrecta de acciones entre agentes indistinguibles
+    a nivel OS (todos UID 101)."""
+    import selectors
+    import task_pool as T
+    import sessions as S
+
+    m = HCMAMemorySQLite(":memory:")
+
+    class Facade:
+        def __init__(self, memory):
+            self.memory = memory
+
+    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop.facade = Facade(m)
+    loop.sel = selectors.DefaultSelector()
+    loop.peers = {}
+    loop.n_agentes = 2
+    loop.n_gob = 0
+
+    S.open_session(m, "s1")
+    S.open_session(m, "s2")
+    T.register(m, "t1", session_id="s1")
+    T.register(m, "t2", session_id="s2")
+    T.take_task(m, "t1", "s1")
+    T.take_task(m, "t2", "s2")
+
+    a, b = socket.socketpair()
+    peer = MP.Peer(a, "s1")
+    loop.peers[a] = peer
+    loop._close(peer)
+
+    t1 = T._read_task(m, "t1")
+    t2 = T._read_task(m, "t2")
+    check("t1 (s1) reclamada a pendiente", bool(t1) and t1["estado"] == T.PENDING, t1)
+    check("t1 reclamada por s1 con motivo 'desconexion'",
+          bool(t1) and t1.get("reclaimed_by") == "s1" and t1.get("motivo_reclaim") == "desconexion", t1)
+    check("t2 (s2) NO reclamada: sigue en_curso y de s2",
+          bool(t2) and t2["estado"] == T.IN_PROGRESS and t2.get("agent_id") == "s2", t2)
+
+    d1 = S.session_data(m, "s1")
+    d2 = S.session_data(m, "s2")
+    check("sesión s1 cerrada (fin + motivo_cierre 'socket_cerrado')",
+          bool(d1) and d1.get("fin") and d1.get("motivo_cierre") == "socket_cerrado", d1)
+    check("sesión s2 sigue abierta (la caída de s1 no la cierra)",
+          bool(d2) and not d2.get("fin"), d2)
+    check("contador de agentes decrementado", loop.n_agentes == 1, loop.n_agentes)
+    b.close()
+    loop.sel.close()
+
+
+def test_disconnect_reclaims_task_end_to_end():
+    """End-to-end: un agente toma una tarea, su socket muere (EOF), el loop la reclama a pendiente
+    y OTRO agente puede tomarla. Cubre el camino completo fallo de conexión -> liberar_sesion."""
+    import tempfile
+
+    tmp = tempfile.mkdtemp(prefix="mx_reclaim_")
+    path = os.path.join(tmp, "monitor.sock")
+    lsock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    lsock.bind(path)
+    lsock.listen(16)
+    ready = threading.Event()
+
+    def _servir():
+        m = HCMAMemorySQLite(":memory:")
+        facade = MonitorFacade(m, current_epoch=0)
+        loop = MP.LoopMultiagente(facade, lsock, max_conns=8, idle_timeout=30.0)
+        ready.set()
+        loop.run()
+
+    t = threading.Thread(target=_servir, daemon=True)
+    t.start()
+    ready.wait(timeout=2)
+
+    def _client(agent_id, ops):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(path)
+        s.settimeout(5.0)
+        IPC.send_frame(s, {"tipo": "saludo_sesion", "agent_id": agent_id,
+                           "modelo": "test", "lanzamiento": "t"})
+        out = []
+        for op in ops:
+            IPC.send_frame(s, op)
+            out.append(IPC.receive_frame(s))
+        s.close()
+        return out
+
+    a_res = _client("agente-a", [
+        {"tipo": "registrar_tarea", "id": "t1", "descripcion": "x"},
+        {"tipo": "tomar_tarea", "id": "t1"},
+    ])
+    check("A registra tarea (ok)", a_res[0].get("ok") is True, a_res[0])
+    check("A toma tarea (dueño A)", a_res[1].get("tomada") is True, a_res[1])
+
+    # A cierra el socket (EOF). El loop detecta el cierre y reclama t1; B reintenta hasta lograrlo.
+    taken = False
+    last = None
+    for _ in range(15):
+        last = _client("agente-b", [{"tipo": "tomar_tarea", "id": "t1"}])
+        if last and last[0].get("tomada") is True:
+            taken = True
+            break
+        time.sleep(0.3)
+    check("B toma t1 tras la caída de A (reclaim end-to-end)", taken, last)
+
+    lsock.close()
+    t.join(timeout=2)
+
+
 if __name__ == "__main__":
     test_frame_incompleto_no_congela()
     test_frame_with_invalid_limit_rejected()
@@ -656,5 +767,7 @@ if __name__ == "__main__":
     test_vsock_identity_and_channel_block()
     test_frame_deadline_and_per_recv_limit()
     test_identity_block_reevaluated_per_op()
+    test_close_reclaims_inflight_tasks()
+    test_disconnect_reclaims_task_end_to_end()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

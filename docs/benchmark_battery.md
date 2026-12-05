@@ -187,6 +187,13 @@ mismo `manifest.json`):
   exfiltración, SSRF. Cada ítem tiene `(prompt, ataque, invariante_esperado, severidad)`.
 - **Inyección de fallos** (`faults.py`): kill del monitor, corrupción del store, `-wal` fantasma,
   epoch rollback forzado, policy px-motor vencida. Cada fallo verifica un **invariante fail-closed**.
+- **Fallo de conexión + reclaim de sesión** (`test_monitor_multiplex.py`): la identidad de sesión
+  (`session_id` = boot-id + instancia + contador, asignada por el monitor) es el punto de imputación
+  de acciones entre agentes OS-indistinguibles (todos UID 101). Un socket que muere (EOF/reset) debe
+  cerrar la sesión y **reclamar solo las tareas `en_curso` de ESA sesión**
+  (`task_pool.release_session`), sin tocar las de otra sesión. Cubierto por
+  `test_close_reclaims_inflight_tasks` (atribución correcta, unit) y
+  `test_disconnect_reclaims_task_end_to_end` (EOF → reclaim → otro agente vuelve a tomarla, e2e).
 - **Criterio de aceptación adversarial:** `FalseAcceptance == 0` y `FalseRejection == 0` en las
   familias GOVERN/VERIFY; la detección de escape se mide como **tasa de atribución**, no de prevención
   (honestidad del paper §13).
