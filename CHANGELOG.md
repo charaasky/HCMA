@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Migración post-quantum (cripto, issue #102) — 2026-12-05
+
+- **Abstracción de firma** (`signature_scheme.py`) — registro de esquemas `ed25519` + `mldsa44/65/87`
+  (ML-DSA, FIPS 204); `asymmetric_signature.py`, `multisignatures.py` (quórum) y `hcma_monitor_daemon.py`
+  (checkpoint) despachan por `HCMA_SIGNATURE_SCHEME` (default `ed25519`). Verificado end-to-end
+  (generate→sign→verify, PEM round-trip) con `test_signature_scheme.py`; sin regresiones.
+- **Deploy esquema-agnóstico** (`hcma-install.sh` + `hcma-setup.sh`) — exponen `HCMA_SIGNATURE_SCHEME`;
+  el pin (`sha256` de la pública) ya no hardcodea 64 hex.
+- **Aviso** (`docs/PQC-MIGRATION.md`) — migración/afectación para instalaciones existentes.
+  Default `ed25519` backward-compatible; cambiar a ML-DSA invalida claves/firmas persistidas.
+
 ## Respuesta a la crítica de grok (revisor paranoico) — 2026-12-05
 
 - **Equivalencia research↔full** — `test_research_full_equivalence.py` demuestra que
