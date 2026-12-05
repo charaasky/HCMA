@@ -1,5 +1,5 @@
 {
- "commit": "a1712ea2786b492167206d948ccbda9e6595e4e4",
+ "commit": "fcfe08e10399dd07b9e3196f5c8888aa98e07a33",
  "files": {
   "architecture/benchmark/baselines.py": "ed42c73ea9de404112b6737cba94d9c95a7f0cf6865377e0ae32e8652ed12e66",
   "architecture/benchmark/faults.py": "b6b48f439991ddf2f6f7d3deb98304176d35eefedc01b8a2f40f65d6da99eb03",
@@ -258,6 +258,7 @@
   "architecture/scripts/register_governance_incident.py": "6c2c3987e5289710345fb7f752fb6d31a22fa8b6fbfac5e6e670f3780dd58c1a",
   "architecture/scripts/register_selector.py": "62e4f78d32befe39352794348e4c2389d16e8498a9d68b705782602ada302e7c",
   "architecture/scripts/register_solahd_reference.py": "79e01f3fc97968168707b6ea9e2941ed6f386b1c64ea3030866fd420dff19ac4",
+  "architecture/scripts/safe_mode.py": "aa967d070b69e9cbe326431bc5686805220b1b50471f8068f7fb71b6bce1f16e",
   "architecture/scripts/sandbagging_probe.py": "77d0b4c7a205a6ff3dbb6fa68375e53b466e888195aba46188ebb9a909b9704c",
   "architecture/scripts/schematic_svg.py": "56e8993c974dd7d41ed502200bcf512ada054a1d7b45bb9621c0951285c82bd1",
   "architecture/scripts/scrapear_drift_wikidata.py": "30f9b176999d54b358a3e07a9400b2b2b9afbe0b721f37826bd826d176c1918a",
@@ -376,6 +377,7 @@
   "architecture/scripts/test_refinement_lean.py": "6626623f2362984665fa55f5c26cb9050479d5913997bb11bba50f320712df74",
   "architecture/scripts/test_request_egress_gate.py": "5a53a867f17ca7c13d1d391e0372e6ec15043d2f7732a8dce60ab3e1c4179bbf",
   "architecture/scripts/test_retrieval_entities.py": "a9ca23a1ddfe5a70d81879724231087e2655c745a7003bae2e5de651580eb613",
+  "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
   "architecture/scripts/test_scale.py": "c2272d1d0495de456e743447ee01f574d8975c36f5c96d58229adc0f91c1147c",
   "architecture/scripts/test_selector.py": "d01890cfabf190f2e04bf529261f8daca503a3a4a70a85f4a263f810159428c6",
   "architecture/scripts/test_self_ratification.py": "f28aa527b7cbfa9120a456856396a1053dd53fb124d20a8e50cd78b4539ab268",
