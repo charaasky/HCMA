@@ -14,8 +14,12 @@ set -eu
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Re-running with sudo (root access required)..."
-  exec sudo sh "$0" "$@"
+  exec sudo HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}" sh "$0" "$@"
 fi
+
+# Signature scheme (issue #102): Ed25519 (legacy) or ML-DSA (mldsa44/65/87). Default ed25519
+# keeps backward compatibility; a deploy only regenerates keys/pin if the scheme changes.
+export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}"
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
