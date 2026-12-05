@@ -2352,6 +2352,20 @@ class HCMAMemorySQLite:
                       and (bool(_RE_DUENO.match(dueno)) or bool(re.fullmatch(r"~[0-9a-f]{24}", dueno))))
             if not valido:
                 problemas.append({"tipo": "scope_clave_invalida", "key": k, "dueño": dueno})
+        # 7) I1 (authority, mutable): el fact canónico (authority=1) debe ser el MÁXIMO entre
+        # verified=1 y stale=0 de su key. Un demote del canónico (authority=0) SIN supersede lo
+        # oculta de current() y deja el "max verified&stale=0" sin authority=1. El CHECK ya exige
+        # authority=1 => verified=1 ∧ stale=0, y ux_auth exige ≤1 authority por key; esto cubre el
+        # caso restante (el canónico quedó demoted). NO se reconcilia authority contra el write-event
+        # porque el supersede lo demotea legítimamente sin evento propio.
+        for r in c.execute(
+            "SELECT f.key, f.version FROM facts f "
+            "JOIN (SELECT key, MAX(version) AS mv FROM facts "
+            "      WHERE verified=1 AND stale=0 GROUP BY key) m "
+            "  ON f.key=m.key AND f.version=m.mv "
+            "WHERE f.authority != 1").fetchall():
+            problemas.append({"tipo": "canonico_sin_autoridad", "key": r["key"],
+                              "version": r["version"]})
         anchor = self._anchor_status()
         if anchor and anchor.get("truncada"):
             problemas.append({"tipo": "ancla_truncada",

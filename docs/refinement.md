@@ -15,7 +15,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 
 | Invariante | Enforcement en código | Test adversarial |
 |---|---|---|
-| **I1** autoridad (authority=1 ⇒ verified=1 ∧ stale=0; ≤1 por key) | `sqlite_memory.py:369` `CHECK (authority=0 OR (verified=1 AND stale=0))` + `CREATE UNIQUE INDEX ux_auth ON facts(key) WHERE authority=1` | `test_authority_invariant.py` |
+| **I1** autoridad (authority=1 ⇒ verified=1 ∧ stale=0; ≤1 por key; canónico = max verified&stale=0) | `CHECK (authority=0 OR (verified=1 AND stale=0))` + `ux_auth` unique index + `verify()` → `canonico_sin_autoridad` | `test_authority_invariant.py`, `test_refinement_lean.py` |
 | **I2** versión monótona | `facts.version INTEGER PRIMARY KEY` (=rowid) + `write()` calcula `MAX(version)+1` (`sqlite_memory.py:802`) | `test_claims_dedup.py` |
 | **I3** cadena de hash | `_append_log` (`sqlite_memory.py:554`) + `_log` (`:568`): `hash = sha256(prev|"|"|payload)` | `faults.py` (`chain_break`) |
 | **I4** append-only + `last_log_hash` | `facts_log` solo se inserta; `hcma_meta.last_log_hash` se actualiza en `_append_log` | `verify()` → `last_log_hash_desincronizado` |

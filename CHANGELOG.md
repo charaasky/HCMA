@@ -8,6 +8,27 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Red-team adversarial (campos mutables): verify() detecta demote del canónico — 2026-12-05
+
+- **Corrección (integridad/authority)** `sqlite_memory.py` — red-team sobre `authority`/`stale`
+  (campos que mutan sin evento propio). Hallazgos:
+  - "re-activar `authority` viejo tras supersede" ya está BLOQUEADO por `ux_auth` (UNIQUE por key).
+  - "stalear el canónico" ya está BLOQUEADO por el CHECK (`authority=1 => stale=0`).
+  - "demote del canónico" (`authority=0` sin supersede) NO se detectaba => nuevo predicado
+    `canonico_sin_autoridad`: el canónico (`authority=1`) debe ser el MÁXIMO `verified=1 ∧ stale=0`
+    de su key. Sin falsos positivos en supersede/promote/delete legítimos.
+
+- **Corrección (conformance/red-team)** `test_refinement_lean.py` — 2 aserciones I1:
+  `I1_supersede_clean` (supersede => ok) y `I1_canonical_demote_detected` (demote => detectado).
+  46 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I1 con `canonico_sin_autoridad`).
+
+- **Medición (sin degradación)** — conformance 44→46, teoremas 68 (sin cambio), `sorry`=0. Gate: 2
+  fallos preexistentes (fixtures ausentes), 0 regresiones nuevas.
+
+---
+
 ## Red-team adversarial: cierra evasión de verify() por relabel de campos inmutables — 2026-12-05
 
 - **Corrección (integridad/tamper-evidence)** `sqlite_memory.py` — `verify()` reconciliaba solo
