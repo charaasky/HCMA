@@ -61,11 +61,13 @@ def main():
           top and top[0][0] == "luminaria_led" and top[0][1] >= RS.HIGH_THRESHOLD,
           f"top={top}")
 
-    # elegir_skill con índice (embeddings): sinónimos rutean; ruido abstiene
+    # elegir_skill con índice (TF-IDF en checkout limpio; embeddings solo si .deps/ trae
+    # sentence-transformers). El overlap de palabras rutea; el ruido abstiene.
     r_usage = RS.select_skill(m, "dimensionar una luminaria led", index=idx)
     check("fuerte -> usar", r_usage[0] == "usar" and r_usage[1] == "luminaria_led", f"r={r_usage}")
 
-    # con embeddings 'lampara' y 'luminaria' son semánticamente cercanas -> usar (no sugerir)
+    # 'lampara' matchea 'luminaria_led' SOLO por el token compartido 'led' (TF-IDF word-level),
+    # no por sinonimia. Con embeddings reales sí habría cercanía semántica.
     r_lampara = RS.select_skill(m, "diseñame una lampara led", index=idx)
     check("sinónimo lampara -> luminaria_led",
           r_lampara[0] in ("usar", "sugerir") and r_lampara[1] == "luminaria_led",
@@ -76,6 +78,18 @@ def main():
     check("lapicera con led -> luminaria_led",
           r_lapicera[0] in ("usar", "sugerir") and r_lapicera[1] == "luminaria_led",
           f"r={r_lapicera}")
+
+    # límite del TF-IDF (word-level): sin el token compartido ("led") NO resuelve sinónimos.
+    # "lampara" sola no matchea "luminaria"; "iluminar" tampoco. Con embeddings reales sí lo haría.
+    if not idx.uses_embeddings:
+        r_lampara_sola = RS.select_skill(m, "diseñame una lampara", index=idx)
+        check("TF-IDF: 'lampara' sin 'led' NO matchea luminaria (abstener)",
+              r_lampara_sola[0] == "abstener", f"r={r_lampara_sola}")
+        r_iluminar = RS.select_skill(m, "quiero iluminar la habitacion", index=idx)
+        check("TF-IDF: 'iluminar' NO matchea luminaria (abstener)",
+              r_iluminar[0] == "abstener", f"r={r_iluminar}")
+    else:
+        print("  [i] embeddings activos: se saltea el chequeo del límite léxico de TF-IDF")
 
     r_abs = RS.select_skill(m, "actualizá el ledger", index=idx)
     check("sin match -> abstener (ledger no es led)", r_abs[0] == "abstener", f"r={r_abs}")

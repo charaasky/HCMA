@@ -4,7 +4,11 @@
 """skill_index.py — semantic skill index (layer 3 of the router, Fable 5.2 opinion).
 
 Uses REAL EMBEDDINGS (sentence-transformers) when the model is available; otherwise degrades to
-sparse TF-IDF (stdlib). The interface is unified:
+sparse TF-IDF (stdlib). The interface is unified.
+
+Determinism: TF-IDF is deterministic (stdlib, word-level, NO synonym resolution — only shared
+tokens count). Embeddings depend on the pinned model version (true semantic/cross-lingual, but not
+deterministic). In a clean checkout (no `.deps/`) the router runs TF-IDF.
 
   - .encode(texto) -> vector (normalized dense numpy, or normalized sparse dict)
   - .get(skill_id) -> vector or None
