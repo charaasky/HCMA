@@ -1,5 +1,5 @@
 {
- "commit": "85d9cb5f0b88921100046fb0f6f1729e4bc6964f",
+ "commit": "c2d5ce2b16b087c615e4ea2004f6949b23f75ba6",
  "files": {
   "architecture/benchmark/baselines.py": "ed42c73ea9de404112b6737cba94d9c95a7f0cf6865377e0ae32e8652ed12e66",
   "architecture/benchmark/faults.py": "b6b48f439991ddf2f6f7d3deb98304176d35eefedc01b8a2f40f65d6da99eb03",
@@ -206,7 +206,7 @@
   "architecture/scripts/generate_pdf.py": "da06d02cb7120c79d1f2d08a7b0dfa5f9819ff74db956a8b1518aba53e5de8de",
   "architecture/scripts/glyph_atlas.py": "3f56fffb7628632cbfa118e37a223920a77ad90e666da79f168dcb981d79aa80",
   "architecture/scripts/gvisor_monitoring.py": "0d1e02e236de423a83ac109071a7935250303475ad6e65fd2c3281e6c34c9955",
-  "architecture/scripts/hcma_audit.py": "d9d1e39fd7e75835e4528a5dc6b7e45a985124e078de0f896b13a11677a17656",
+  "architecture/scripts/hcma_audit.py": "9c14a8210fe9568c8d323c5447d2e41d8f3beab5b34a2d3844df2fa26e88cfb1",
   "architecture/scripts/hcma_ingest.py": "111ab6352ac70952137eef12f38f1e00413e74a8365936d27b82ac98f7dc004a",
   "architecture/scripts/hcma_monitor_daemon.py": "12e358c277dc6bf750ffd14e8ee77a1ec23f014d4410e5f82c870ca1fa04cafc",
   "architecture/scripts/hcma_proxy.py": "318973a9ce0e8a36c767174828c0387787d1e32e3293bf6f260d522a7ce16a73",
@@ -337,7 +337,7 @@
   "architecture/scripts/test_governed_quorum.py": "37415a59f9308fa91132f820bc594471cca50618ce3bf991e11245573a46b097",
   "architecture/scripts/test_grade_e2e.py": "b78c48b95778c0e9b41a60a393933e7b7319a98ef6452af869609535b98b9156",
   "architecture/scripts/test_gvisor_monitoring.py": "5b69f8743cf43a8164cc48a58841caf5ede6361d7e72f9fb1f09aa2b198472ff",
-  "architecture/scripts/test_hcma_audit.py": "cf211db8720c971dc8757d94c6e5d7f23f4bd141c2b6422664ad1e9ae33ddc0a",
+  "architecture/scripts/test_hcma_audit.py": "c37a993777fd4571c8eb83cb909b1ab3fd5576b677962ad3a2ebc30ed9806809",
   "architecture/scripts/test_hcma_core_library.py": "895055609308292903aa6f30cef4fa2e2e6fce505eb3cf7e4aef2fa5c44d4834",
   "architecture/scripts/test_hcma_properties.py": "471c6f12336aedabb48b3317f347bbb2ae6d8925aa718bbf0fdd9aac637da9a6",
   "architecture/scripts/test_hcma_proxy.py": "00cbb5ea60a7e55c2ac5b0bca3b4583ad02c7eb35ea04c2fa2e485e915b9a0f8",
