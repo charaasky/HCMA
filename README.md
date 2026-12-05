@@ -335,7 +335,8 @@ flowchart TD
 - **Self-ratification boundary** (`self_ratification.py`): *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a pre-registered source or STOP-AND-ASK.
 - **Deterministic work-product verification** (`work_verification.py`): verify the artifact against a spec, not the LLM's self-report.
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
-- **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (Ed25519 per validator) reach quorum (propose → vote → execute); a tombstone denylist blocks re-appearance. With a single active user there is a direct, audited deletion path (`eliminar_hecho`). See [Features → Deletion](#deletion--governance-how-things-are-deleted).
+- **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (a per-validator signature — Ed25519 by default, ML-DSA via
+  `HCMA_SIGNATURE_SCHEME`) reach quorum (propose → vote → execute); a tombstone denylist blocks re-appearance. With a single active user there is a direct, audited deletion path (`eliminar_hecho`). See [Features → Deletion](#deletion--governance-how-things-are-deleted).
 - **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
   visible only to its owner) or public (attributed "según <autor>"). The tilde is a **human**
   decision, default **private** (fail-closed). The scope filter runs **inside** the SQL query
@@ -419,6 +420,22 @@ flowchart TD
   → `forecast:drift:*` fact, with a DB trigger that keeps it unverified.
 - **Honest limit**: the *intent* to stall is hidden; for verifiable tasks, deterministic
   verification (`work_verification.py`) is the only near-certain signal.
+
+### 8. Post-quantum cryptography (signature scheme)
+
+- **Scheme-agnostic signing** (`signature_scheme.py`): the signature layer is no longer hardcoded
+  to Ed25519 — it dispatches through `HCMA_SIGNATURE_SCHEME` (`ed25519` default, or
+  `mldsa44`/`mldsa65`/`mldsa87` for ML-DSA / FIPS 204). `asymmetric_signature.py` (human
+  authorization), `multisignatures.py` (quorum) and checkpoint verification all route through it.
+- **Why**: the NSA's post-quantum advisory (2026) implicates 256-bit elliptic curves, including
+  Ed25519 (a classical, not quantum, attack). See the migration notice for impact.
+- **The SHA-256 hash-chain (tamper-evidence) is unaffected** — the advisory targets asymmetric
+  curves, not hashes.
+
+> ⚠️ **Migration notice for existing installs**: the default is still `ed25519` (backward
+> compatible). Switching `HCMA_SIGNATURE_SCHEME` to ML-DSA invalidates persisted Ed25519
+> keys/signatures. Read [`docs/PQC-MIGRATION.md`](docs/PQC-MIGRATION.md) and
+> [`docs/pqc-migration-matrix.md`](docs/pqc-migration-matrix.md) before changing it.
 
 ## Security scope (honesty)
 
@@ -610,7 +627,8 @@ architecture/        # ← product (current, English)
 
 docs/                # ← papers / research artifacts (NOT product)
   workshop_paper_hcma_architecture.md, benchmark_public.md, threat_model.md,
-  formal_spec.md, refinement.md, preregistration.md, results.md, ...
+  formal_spec.md, refinement.md, preregistration.md, results.md,
+  PQC-MIGRATION.md (aviso de migración post-quantum), pqc-migration-matrix.md, ...
 
 spec/                # ← formal specs (Lean + TLA+), mirror of the paper claims
   lean/   tla/
