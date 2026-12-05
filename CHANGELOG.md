@@ -8,6 +8,37 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cerrar HIGH de Snyk en cryptography (timing attack) — 2026-12-05
+
+- **Corrección (dependencia)** `requirements.txt` — `cryptography>=41.0` → `cryptography>=50.0.0`
+  (Snyk: `SNYK-PYTHON-CRYPTOGRAPHY-18516621`, "Timing Attack" en 49.0.0; remediación >=50.0.0).
+  `cryptography` se usa para Ed25519 (firmas de gobernanza) y AESGCM (cifrado de API keys), APIs
+  estables sin cambios incompatibles entre 41 y 51. Verificado ejecutando:
+  `pip install cryptography>=50.0.0` → 51.0.1 y la suite de firma/cifrado (test_action_governance,
+  test_epoch, test_monitor_facade, test_multisignatures, test_multisignature_revocation,
+  test_signature_render, test_llm_config_atomic) → todo PASS.
+
+---
+
+## CI: arreglar snyk_scan (spawn python ENOENT) + PEP 668 — 2026-12-05
+
+- **Corrección (CI)** `.gitlab-ci/snyk-scan.sh` — `snyk test` sobre el proyecto pip fallaba con
+  `SNYK-CLI-0000` "Failed to test pip project". Causa raíz: el plugin pip de Snyk lanza el binario
+  `python` (sin sufijo), pero el job solo instalaba `python3` (`install_python_tools`), de modo que
+  el spawn daba `ENOENT`. Se agrega `ensure_python_bare()`: crea un symlink `python -> python3`
+  (`/usr/bin` y `/usr/local/bin`) cuando `python` no existe. Además, el `pip install -r
+  requirements.txt` del propio script ahora cae a `--break-system-packages` si falla por PEP 668
+  (entornos Debian/Ubuntu >= bookworm con Python "externally-managed"). Verificado ejecutando:
+  `sh -n` OK, y reproduciendo el fallo localmente (`spawn python ENOENT` → con el symlink `python`
+  el scan corre y reporta findings reales). El job es `allow_failure: true`, así que esto NO gatea
+  el pipeline; restaura la señal del SAST de dependencias.
+
+- **Hallazgo colateral (reportado)** — con el scan funcionando, Snyk reporta 1 HIGH (cryptography,
+  cerrado en la entrada de arriba) y 1 MEDIUM (`pyyaml` transitivo vía `pymupdf`, sin upgrade
+  directo; queda en backlog).
+
+---
+
 ## Cerrar XXE / entity-expansion en extractor OMML (B314) — 2026-12-05
 
 - **Corrección (seguridad)** `architecture/scripts/extract_omml.py` — `xml.etree.ElementTree.fromstring`
