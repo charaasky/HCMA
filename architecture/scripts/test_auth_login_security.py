@@ -48,6 +48,29 @@ def test_pbkdf2_roundtrip():
     check("PBKDF2 rechaza password incorrecta", auth._verify_password("otra", salt, h) is False)
 
 
+def test_sessions_thread_safe():
+    # race: _SESSIONS se usa desde ThreadingHTTPServer sin lock; _gc_sessions() iteraba
+    # dict.items() mientras otros hilos mutaban => RuntimeError "dictionary changed size".
+    import threading
+    auth.init()
+    errors = []
+    def worker():
+        try:
+            for i in range(200):
+                tok = auth.create_session("u%d" % (i % 5))
+                auth.get_session(tok)
+                auth.destroy_session(tok)
+        except Exception as e:  # noqa: BLE001
+            errors.append(e)
+    threads = [threading.Thread(target=worker) for _ in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    check("sin RuntimeError de dict mutado bajo concurrencia (16 hilos)", len(errors) == 0,
+          errors[:3] if errors else "ok")
+
+
 def test_ip_lockout_after_many_failures():
     # hallazgo: un atacante que rota usuarios inexistentes desde la MISMA IP no activa el backoff
     # por-usuario y podía quemar PBKDF2 sin límite. El tope por-IP (independiente del usuario)
@@ -65,6 +88,7 @@ def test_ip_lockout_after_many_failures():
 if __name__ == "__main__":
     test_totp_anti_reuso()
     test_pbkdf2_roundtrip()
+    test_sessions_thread_safe()
     test_ip_lockout_after_many_failures()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

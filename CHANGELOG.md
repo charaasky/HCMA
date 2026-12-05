@@ -8,6 +8,18 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cerrar race condition en sesiones del dashboard — 2026-12-04
+
+- **Corrección (bug de concurrencia)** `architecture/dashboard/auth.py` — `_SESSIONS` se usaba desde
+  `ThreadingHTTPServer` sin lock: `_gc_sessions()` iteraba `dict.items()` mientras otros hilos
+  mutaban el dict (`create_session`/`get_session`/`destroy_session`) → `RuntimeError: dictionary
+  changed size during iteration` bajo carga concurrente (login/sesiones). Ahora todas las
+  operaciones sobre `_SESSIONS` (alta, lectura, borrado y GC) van bajo un `threading.RLock`
+  (`_sessions_lock`). Verificado ejecutando: `test_auth_login_security.py` — 16 hilos × 200 ciclos
+  create/get/destroy → 0 excepciones.
+
+---
+
 ## Cerrar TLS fail-open del dashboard y timeout DNS ignorado en el proxy de egreso — 2026-12-04
 
 - **Corrección (seguridad, fail-closed)** `architecture/dashboard/app.py` — `_ssl_context()` devolvía

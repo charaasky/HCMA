@@ -24,6 +24,7 @@ import os
 import secrets
 import sqlite3
 import struct
+import threading
 import time
 
 AUTH_DB = os.environ.get(
@@ -52,6 +53,7 @@ _ISS = "HCMA"
 
 # token -> {"username": str, "expires": float}
 _SESSIONS = {}
+_sessions_lock = threading.RLock()  # ThreadingHTTPServer: proteger dict de sesiones
 
 # ── (#19) claves privadas de validadores cifradas en reposo ──────────────────
 # ensure_ed25519 guarda la privada Ed25519 de cada validador CIFRADA (AES-256-GCM) con una
@@ -709,29 +711,33 @@ def session_ttl_for(username):
 def create_session(username):
     ttl = session_ttl_for(username)
     token = secrets.token_urlsafe(32)
-    _SESSIONS[token] = {"username": username, "expires": time.time() + ttl, "ttl": ttl}
-    _gc_sessions()
+    with _sessions_lock:
+        _SESSIONS[token] = {"username": username, "expires": time.time() + ttl, "ttl": ttl}
+        _gc_sessions()
     return token
 
 
 def get_session(token):
-    s = _SESSIONS.get(token)
-    if not s:
-        return None
-    if s["expires"] < time.time():
-        _SESSIONS.pop(token, None)
-        return None
-    return s
+    with _sessions_lock:
+        s = _SESSIONS.get(token)
+        if not s:
+            return None
+        if s["expires"] < time.time():
+            _SESSIONS.pop(token, None)
+            return None
+        return s
 
 
 def destroy_session(token):
-    _SESSIONS.pop(token, None)
+    with _sessions_lock:
+        _SESSIONS.pop(token, None)
 
 
 def _gc_sessions():
     now = time.time()
-    for t in [t for t, s in _SESSIONS.items() if s["expires"] < now]:
-        _SESSIONS.pop(t, None)
+    with _sessions_lock:
+        for t in [t for t, s in _SESSIONS.items() if s["expires"] < now]:
+            _SESSIONS.pop(t, None)
 
 
 # ── IP allowlist ──────────────────────────────────────────────────────────
