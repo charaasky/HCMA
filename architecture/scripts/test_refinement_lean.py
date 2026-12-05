@@ -244,5 +244,15 @@ d4 = RC.resolve("cual es la capital de francia", m11, top_k=5)
 check("T6_no_hit", "sin cobertura => NO_HIT", d4["tipo"] == "NO_HIT", d4)
 m11.close()
 
+# ── Tether: allowlist por canal (política) ──
+import monitor_multiplex as MP
+gov_only = {"eliminar_hecho", "registrar_pubkey_hecho", "rehabilitar_incidente",
+            "promote_claim", "escribir_calculo"}
+agent_ok = {"propuesta_write", "tomar_tarea", "estado", "pedir_egreso"}
+check("policy_agent_excludes_governance", "AGENT_OPS no incluye ops de gobernanza",
+      all(op not in MP.AGENT_OPS for op in gov_only), gov_only & MP.AGENT_OPS)
+check("policy_agent_can_propose", "AGENT_OPS incluye sus ops propias",
+      all(op in MP.AGENT_OPS for op in agent_ok), agent_ok - MP.AGENT_OPS)
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)

@@ -104,8 +104,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   audit: all of them are axiom-free (only the kernel's `propext`/`Quot.sound`); only tamper-evidence
   needs the SHA-256 collision-resistance assumption (`hashFn_injective`). Execution conformance is
   asserted in `architecture/scripts/test_refinement_lean.py` (each Lean theorem mapped to the real
-  `sqlite_memory.py` + `epoch.py`). See `docs/verification_strategy.md` for the full determinism vs
-  Lean vs ML strategy and the remaining gaps (I7, I10, I12, I13, T6).
+  `sqlite_memory.py` + `epoch.py`). A Tether-style policy layer is also started in Lean (`policy_agent_*`): the agent channel's
+  allowlist is disjoint from the governance ops. See `docs/verification_strategy.md` for the full
+  determinism vs Lean vs ML strategy.
 
 ## Memory model and deterministic recall
 
