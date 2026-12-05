@@ -1,5 +1,5 @@
 {
- "commit": "c1d5752d641890799e2cf7db3ab8d34f9c80b6c6",
+ "commit": "70ba4cea5c644e02fd1b478077156b8344a2340a",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -97,7 +97,7 @@
   "architecture/llm-egress/hcma-key-custody.sh": "8a9765cf0d99feb789f93dd758acc5bb3742012687d9358b6535e90ce3a9f2ad",
   "architecture/mcp-egress/deploy.sh": "fd2ea49b750747c8bfeea7f13431a165548a4acfc49a7ad9a96ff21356bc11df",
   "architecture/mcp-egress/firewall_mcp_egress.sh": "9779a3ced2688b756b68035728da5bf99b6c3f50cb149203c49759d7f884e667",
-  "architecture/px-motor/deploy.sh": "56d9e459fe3c4bd3212b86444a201cac2b415d13e49c65b314a06bfa30ff225c",
+  "architecture/px-motor/deploy.sh": "d63033f64d83e47efdbfb8d848d617f530637292a43f6bf1564b26cf91472eff",
   "architecture/px-motor/generate_policy.py": "7f6321dc7822783977ec880c1df4eb2a3b6c10dca1d9dd833390e2c5f8211546",
   "architecture/scripts/ablation.py": "5d7e1701554f9e92e555f71aaef06b99437662a5a4d9a8a7d302a3d34343762f",
   "architecture/scripts/ablation_lean_abc.py": "a11e666a8f41b3b6a1be71c8cace92b60426f096151e6f84b74db914b6a04907",
