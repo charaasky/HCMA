@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Documentación: HCMA no extiende contexto (recall determinista vs RAG/MemGPT/long-context) — 2026-12-05
+
+- **Política (documentación de honestidad)** `docs/context_vs_recall.md` (NUEVO) — fija la taxonomía
+  (ventana de atención / working set / memoria externa / compresión), la tensión fundamental
+  determinismo ⟷ anchura de recall, y la matriz comparativa HCMA vs RAG vs MemGPT vs long-context
+  nativo. Deja explícito el claim correcto ("el LLM nunca decide si un hecho existe → cero tokens +
+  cero alucinación en recall puro") y aclara que HCMA **no** amplía la ventana de atención.
+  `README.md` lo enlaza en la sección de auditoría y en "Deterministic recall".
+
+---
+
 ## Modo B (process sandbox): launcher bwrap para el agente — 2026-12-05
 
 - **Corrección (producto; cierra el gap "no ofrecer B")** `architecture/scripts/agent_launcher.py` —

@@ -22,6 +22,8 @@ transition to its enforcement point in the code and its adversarial test:
   trusted human operator).
 - [`docs/containment_modes.md`](docs/containment_modes.md) — the "agent proposes / trusted plane
   executes" contract and the three containment modes (A/B/C), with the tool-execution topology.
+- [`docs/context_vs_recall.md`](docs/context_vs_recall.md) — HCMA does **not** extend context: it is
+  deterministic recall; comparison vs RAG / MemGPT / native long-context.
 - [`docs/formal_spec.md`](docs/formal_spec.md) — the formal invariants (I1–I13) and transitions.
 - [`spec/lean/`](spec/lean/) and [`spec/tla/`](spec/tla/) — Lean 4 + TLA+ models mirroring the spec.
 - [`docs/benchmark_battery.md`](docs/benchmark_battery.md) + [`architecture/benchmark/README.md`](architecture/benchmark/README.md) — reproducible benchmark (B0–B3) and red team.
@@ -155,7 +157,8 @@ The **key** qualifies the answer; the **value** only reduces the residue.
 **No semantic understanding**: the gate has no synonyms, paraphrases, entailment or cross-lingual
 matching ("perro" ≠ "dog"). A query that is not a near-lexical lookup of a stored key falls to
 `HIT_CONTEXTUAL` (fact offered as context) or `NO_HIT` (pipeline continues) — never a false
-`RECALL_PURO`.
+`RECALL_PURO`. For the "does this extend the context window?" question (and HCMA vs RAG / MemGPT /
+long-context), see [`docs/context_vs_recall.md`](docs/context_vs_recall.md).
 - **Entity-scoped keys + multi-word alias**: entities resolve through materialized
   `alias:<surface>` edges (multi-word "san martin" included) and a **closed-world** block per entity
   (`facts_entidad`), so "caballo de san martin" never collides with "caballo de delaware".
