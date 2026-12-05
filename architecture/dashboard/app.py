@@ -2091,6 +2091,56 @@ class Handler(BaseHTTPRequestHandler):
                 observabilidad.register_error("dashboard", e, "writeback_queue", ERROR_LEDGER)
         return self._send(200, {"ok": True, "response": resp})
 
+    def _fabricar_domain(self):
+        """Diseño/fabricación: flujo completo gobernado (candidata → gate honesto → PDF).
+
+        El LLM redacta la candidata y la capa determinista la gradúa con honestidad: SIN una spec
+        ratificada por humano (fuente ingeniero/usuario) el grado queda en
+        'formula_suelta'/'derivado_bajo_supuesto', NUNCA 'fabricable'. El PDF es un entregable
+        CANDIDATO (no fabricable). Devuelve la candidata, el gate y el PDF en base64.
+        """
+        body = self._read_json()
+        request = (body.get("request") or "").strip()
+        if not request:
+            return self._send(400, {"ok": False, "error": "request is required"})
+        search_web = bool(body.get("search_web"))  # default False: determinista, sin red
+        try:
+            import domainless as SD
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": "domainless no disponible: %s" % e})
+        try:
+            r = SD.resolve(request, use_llm=True, search_web=search_web)
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": "resolución de dominio: %s" % e})
+        pdf_b64 = None
+        pdf_nombre = None
+        try:
+            import tempfile
+            name_safe = SD._sanitize_filename(r.get("dominio_id") or "sin_dominio")
+            out_dir = tempfile.mkdtemp(prefix="hcma_fabricar_")
+            out_tex = os.path.join(out_dir, f"{name_safe}.tex")
+            pdf_path = SD.generate_pdf(r, out_tex)
+            if pdf_path and os.path.exists(pdf_path):
+                import base64
+                with open(pdf_path, "rb") as fh:
+                    pdf_b64 = base64.b64encode(fh.read()).decode("ascii")
+                pdf_nombre = os.path.basename(pdf_path)
+        except Exception as e:
+            observabilidad.register_error("dashboard", e, "domain_fabricar_pdf", ERROR_LEDGER)
+        payload = {
+            "ok": True,
+            "estado": r.get("estado"),
+            "dominio_id": r.get("dominio_id"),
+            "candidata": r.get("candidata"),
+            "gate": r.get("gate"),
+            "pdf": pdf_b64,
+            "pdf_nombre": pdf_nombre,
+            "honestidad": ("entregable candidato (autor=modelo, sin ratificación humana): "
+                           "no es fabricable hasta que un humano ratifique la spec y las "
+                           "pruebas doradas pasen de forma determinista."),
+        }
+        return self._send(200, payload)
+
     def _users_op(self, path):
         body = self._read_json()
         try:
@@ -2305,6 +2355,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._can_act():
                 return
             return self._chat_ingest_pdf()
+        if path == "/api/domain/fabricar":
+            if not self._can_act():
+                return
+            return self._fabricar_domain()
         if path == "/api/change_own_password":
             return self._change_own_password()
         if path == "/api/llm/config":
