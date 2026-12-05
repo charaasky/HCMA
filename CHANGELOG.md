@@ -8,6 +8,24 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Contrato de artefactos (content-addressed + gobernado + tamper-evident) — 2026-12-05
+
+- **Corrección (producto; base de la ventana de artefactos)** `architecture/scripts/artifact.py`
+  (NUEVO) — contrato LEAF de artefactos descargables: `register_artifact` escribe el archivo
+  content-addressed (`ARTIFACT_DIR/<sha256>`, escritura atómica) y el registro `artefacto:<sha256>`
+  (unverified, source=monitor); `validate_artifact` re-hashea el archivo (tamper-evidence) y chequea
+  lineage (`node_ids` vigentes); `serve_artifact` devuelve bytes+filename+mime SOLO si valida;
+  `list_artifacts` para la ventana. El agente NUNCA escribe artefactos.
+
+- **Corrección (seguridad)** `monitor_facade.py` — `"artefacto:"` agregado a `RESERVADOS_AGENTE`
+  (el agente no puede inyectar artefactos con `propuesta_write`).
+
+- **Corrección (test)** `architecture/scripts/test_artifact.py` (NUEVO) — registro + serve +
+  tamper-evidence + borrado de registro + lineage stale + kind inválido + list. Verificado
+  ejecutando: `python3 architecture/scripts/test_artifact.py` → 0 FAIL.
+
+---
+
 ## Honestificar el router de skills: TF-IDF (no embeddings) en checkout limpio — 2026-12-05
 
 - **Corrección (documentación de honestidad)** — el índice semántico de skills corre TF-IDF (word-level)

@@ -56,6 +56,9 @@ RESERVADOS_AGENTE = (
     # gobernanza que el agente tampoco debe escribir: tool (inglés de "herramienta"),
     # entregable, verificacion, manifiesto y chat.
     "tool:", "entregable:", "verificacion:", "manifiesto:", "chat:",
+    # (artifacts) el agente no escribe artefactos descargables: solo el plano confiable los
+    # registra (artifact.register_artifact), con content-addressing + lineage.
+    "artefacto:",
 )
 
 
