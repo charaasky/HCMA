@@ -13,8 +13,12 @@ Usage:
   python3 hcma_attest.py --generate   # (re)write MANIFEST.sha256 for the current tree
   python3 hcma_attest.py --check      # verify the tree matches MANIFEST.sha256 (exit 0 = ok)
 
-Note: this attests the *interpreted* product (Python/shell) + specs. The compiled artifacts
-(px-motor eBPF policy) are pinned separately at deploy time via MOTOR_COMMIT + `go mod verify`.
+Honest scope: this is FILE-INTEGRITY attestation (the checked-out code matches the manifest),
+NOT runtime/remote attestation. There is no measured boot / TPM / remote attestation: in a
+compromised host, an attacker can lie about which process is running. A runtime fingerprint (the
+running monitor reporting its own commit + file hash) is only self-reported and does NOT replace
+measured boot. The compiled artifacts (px-motor eBPF policy) are pinned separately at deploy time
+via MOTOR_COMMIT + `go mod verify`.
 """
 import argparse
 import hashlib

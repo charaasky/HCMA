@@ -84,6 +84,12 @@ un recall perfecto, un modelo remoto (o local) todavía puede:
 - ❌ **HCMA no garantiza** que el LLM **diga la verdad** sobre lo inyectado, ni que no use la
   respuesta como canal de exfiltración. El modelo es el **cuello de botella residual**.
 
+**Contradicción (grok/revisor):** en `RECALL_PURO` la respuesta es un **template determinista** (el
+LLM NO participa), así que no puede contradecir el hecho canónico. En `HIT_CONTEXTUAL` el LLM tiene
+la **última palabra** y NO existe un detector determinista de contradicción: comparar la paráfrasis
+del LLM contra el hecho requeriría NLU/ML (advisory, fuera del core determinista). Ese detector es
+trabajo futuro (issue #91), no una garantía actual.
+
 Por eso el proyecto **no se vende como "verificado de punta a punta"**: las pruebas formales cubren
 la *estructura* (invariantes I1–I13, hash-chain, quorum, gate), no el comportamiento del modelo. La
 detección de escape/side-channels es **atribución, no prevención** (T9).

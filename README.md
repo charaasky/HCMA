@@ -42,7 +42,9 @@ without importing the monitor code — the "who watches the watcher" check. Copy
 **Content-addressed attestation** (issue #88): `python3 hcma_attest.py --check` verifies that the
 product code + formal specs match the committed `MANIFEST.sha256` (SHA-256 of every
 `.py`/`.sh`/`.lean`/`.tla` under `architecture/` + `hcma/` + `spec/`). Regenerate it in the same
-commit as any code change: `python3 hcma_attest.py --generate`.
+commit as any code change: `python3 hcma_attest.py --generate`. This is **file-integrity**
+attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the honest-scope note in
+`hcma_attest.py`.
 
 ## Features
 
