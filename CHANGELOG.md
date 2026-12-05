@@ -8,6 +8,25 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Respuesta a la crítica de grok (revisor paranoico) — 2026-12-05
+
+- **Equivalencia research↔full** — `test_research_full_equivalence.py` demuestra que
+  `GovernedMemory(mode="research"|"full")` es el MISMO `HCMAMemorySQLite` y produce resultados
+  IDÉNTICOS (write/authority/recall/verify). `mode` es etiqueta; solo difiere la contención hardware.
+
+- **Alcance honesto del attestation** — `hcma_attest.py` + README ahora declaran que es
+  **integridad de archivos**, NO runtime/measured boot (sin TPM/remote attestation).
+
+- **Contradicción LLM** — `docs/threat_model.md` §6 aclara: `RECALL_PURO` es template (no puede
+  contradecir); `HIT_CONTEXTUAL` no tiene detector determinista de contradicción (requiere NLU/ML).
+
+- **Issues futuras creadas** — #91 (contradicción LLM), #92 (runtime attestation/measured boot),
+  #93 (red-team end-to-end), #94 (revisión externa independiente).
+
+- **Medición (sin degradación)** — equivalence test verde; conformance/Lean sin cambios.
+
+---
+
 ## Cerrar issues runtime/testing (#77–#82) — 2026-12-05
 
 - **Corrección (runtime DoS)** `app.py` — 7 endpoints (incidentes/borrado/votos/quorum/tools/acciones)
