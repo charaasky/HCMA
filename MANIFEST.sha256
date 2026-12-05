@@ -1,5 +1,5 @@
 {
- "commit": "49c004bd0a0a0d3c4e5117edab94bb1fbe14feb6",
+ "commit": "f4f4801c176432f2d2d18d42f94f2b0abe1b9789",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -14,12 +14,12 @@
   "architecture/benchmark/test_benchmark_harness.py": "eed5b5a1cd86eaab44286e5bbdff4c17ee9f50f7e6419ca6d52ec257ca522dab",
   "architecture/benchmark/test_faults.py": "d66531804d7a916f55450b110118570214886ebdfb589e104d360f73f74208c6",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "ca461e1d15a6fb13e69cf4128c17866db68047b21e289f1cd6b43690cb743cc6",
+  "architecture/dashboard/app.py": "d68e19cb0c113d9bd0e19deb6ae541b146ccd9e3290c6a8938e3d2c9436759e5",
   "architecture/dashboard/auth.py": "4d35fc26d68b5e92cfc1a5d20b5d46548e24c2c82804abfc757a63b25b0792f2",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "898f9a6b17d2c8363495ab784a0919381d33a80f44e52342ebe13d4a2db18b50",
   "architecture/dashboard/llm_config.py": "6983f9da70ea49c5ad76c4bc046703dde2fc2bb6e73295e4ba5045859529ea2a",
-  "architecture/dashboard/llm_gateway.py": "2f99d9a751bc4e7c0a13cdaaa9b5af9231edffd81acee2fb2d8f96dcd070add3",
+  "architecture/dashboard/llm_gateway.py": "495c9d3b095b8b2f84fb6e1c508f40782f85ed82f6bb2de4db0fa8d093a164c8",
   "architecture/dashboard/memory_context.py": "cc58b893d584e2347134d905f0aaddc2a27d80f4df0a47afb0ad36a704328806",
   "architecture/dashboard/router_skills.py": "2554557481c632884a9ef0875d78e06cf417076aaef7263f29823c92ee549e9a",
   "architecture/dashboard/setup_admin.py": "93b9265b949a20e6a9063ae8fcb50197fcaf59839a3aa5aaf93bbe831255ddaa",
