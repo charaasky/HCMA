@@ -8,6 +8,32 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Core library (`hcma`) + research mode — issues #87 y #83 — 2026-12-05
+
+- **Corrección (adopción/packaging)** — nuevo paquete `hcma/` importable (`GovernedMemory`,
+  `RecallGate`, `Fact`) que envuelve `sqlite_memory.HCMAMemorySQLite` + `hcma_recall.resolve` con
+  una API estable. `pyproject.toml` (setuptools; core stdlib-only, extras `full` para
+  multisig/PDF). `pip install -e .` + `from hcma import GovernedMemory`.
+
+- **Corrección (research mode)** — `architecture/hcma-install.sh` acepta `--research` (o
+  `HCMA_MODE=research`), fija `HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1` y emite el banner
+  "RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION". Los invariantes de datos (I1–I13),
+  hash-chain, provenance y quorum quedan intactos; solo cae la contención hardware.
+
+- **Demo** — `examples/quickstart.py`: 3 minutos (write / authority / supersede / quorum deletion /
+  denylist / tamper-evidence) sin KVM ni systemd.
+
+- **Test** — `test_hcma_core_library.py` (gate-covered): superficie importable, write/recall/verify,
+  el agente no declara autoridad, RecallGate determinista.
+
+- **Documentación** — README (sección "Research mode / core library" + layout con `hcma/` y
+  `examples/`).
+
+- **Medición (sin degradación)** — gate 156 archivos; mismos fallos preexistentes (fixtures +
+  `test_agent_launcher_bwrap.py` flaky); 0 regresiones nuevas. Conformance/Lean sin cambios.
+
+---
+
 ## Red-team adversarial (campos mutables): verify() detecta demote del canónico — 2026-12-05
 
 - **Corrección (integridad/authority)** `sqlite_memory.py` — red-team sobre `authority`/`stale`
