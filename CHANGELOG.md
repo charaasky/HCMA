@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Honestificar el router de skills: TF-IDF (no embeddings) en checkout limpio — 2026-12-05
+
+- **Corrección (documentación de honestidad)** — el índice semántico de skills corre TF-IDF (word-level)
+  cuando `sentence-transformers` no está en `.deps/` (checkout limpio), NO embeddings. Se corrigieron
+  los comentarios que decían "embeddings" en `test_skill_index.py` (`router_skills.py` umbrales,
+  `skill_index.py` docstring) para dejar explícito que TF-IDF NO resuelve sinónimos: solo cuentan
+  tokens compartidos ("lampara" matchea "luminaria_led" solo por la palabra "led"). Determinismo:
+  TF-IDF es determinista; embeddings dependen del modelo pinneado.
+
+- **Corrección (test adversarial)** `test_skill_index.py` — dos casos nuevos (gateados a
+  `not idx.uses_embeddings`) que prueban el límite léxico: `"diseñame una lampara"` (sin "led") →
+  `abstener` y `"quiero iluminar la habitacion"` → `abstener`. Verificado ejecutando:
+  `python3 architecture/dashboard/test_skill_index.py` → OK (incluye los 2 casos nuevos).
+
+---
+
 ## Documentación: HCMA no extiende contexto (recall determinista vs RAG/MemGPT/long-context) — 2026-12-05
 
 - **Política (documentación de honestidad)** `docs/context_vs_recall.md` (NUEVO) — fija la taxonomía

@@ -33,9 +33,11 @@ except ImportError:
 #   ("abstener", razon[, top])     -> no reliable signal
 
 # Semantic similarity thresholds (τ_alto / τ_bajo). Initial; calibrated with the golden set.
-# With EMBEDDINGS (sentence-transformers) the cosine separates better: a real semantic match
-# (synonyms like 'lampara'->'luminaria') gives ~0.5-0.7; noise/irrelevant gives <0.2. τ_alto marks
-# use; τ_bajo filters the noise (e.g. 'ledger' with an embedding close to 'led').
+# Two modes:
+#   - EMBEDDINGS (sentence-transformers en .deps/): semántica real — sinónimos como
+#     'lampara'->'luminaria' dan ~0.5-0.7; ruido/irrelevante <0.2. τ_alto = usar; τ_bajo filtra ruido.
+#   - TF-IDF (fallback stdlib, word-level): SIN resolución de sinónimos — solo cuentan los tokens
+#     compartidos (p. ej. 'lampara' matchea 'luminaria_led' solo por la palabra 'led'). Determinista.
 SIMILARITY_THRESHOLD = 0.5   # legacy (cold-start by similarity without index)
 HIGH_THRESHOLD = 0.40       # high threshold: use on cold-start
 LOW_THRESHOLD = 0.25       # low threshold: suggest (gray band; in P1 the judge decides)
