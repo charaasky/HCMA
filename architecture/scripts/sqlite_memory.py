@@ -2316,6 +2316,18 @@ class HCMAMemorySQLite:
         for nonce in nonces_registrados:
             if nonce not in nonces_en_cadena:
                 problemas.append({"tipo": "nonce_huerfano", "nonce": nonce})
+        # 5) I10 (claim identity): a lo sumo UN claim activo (stale=0) por identidad (key, autor)
+        # en chat:*. La identidad de un claim es (key, meta.usuario); write() stalea el claim previo
+        # del MISMO autor antes de insertar el nuevo (dedup por identidad), así que dos claims
+        # activos de la misma identidad indican un piso/tamper (alguien re-activó un claim staleado
+        # o esquivó el dedup). Cross-author NO es duplicado: cada autor tiene su identidad y su
+        # propio claim activo sobre la misma key.
+        for r in c.execute(
+            "SELECT key, json_extract(meta,'$.usuario') AS autor, COUNT(*) AS n_activos "
+            "FROM facts WHERE stale=0 AND verified=0 AND authority=0 AND fuente LIKE 'chat:%' "
+            "GROUP BY key, json_extract(meta,'$.usuario') HAVING COUNT(*) > 1").fetchall():
+            problemas.append({"tipo": "claim_duplicado", "key": r["key"],
+                              "autor": r["autor"], "n_activos": r["n_activos"]})
         anchor = self._anchor_status()
         if anchor and anchor.get("truncada"):
             problemas.append({"tipo": "ancla_truncada",

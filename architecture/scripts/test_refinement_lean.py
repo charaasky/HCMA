@@ -259,6 +259,23 @@ alice_row = m10.conn.execute(
     "SELECT stale FROM facts WHERE key='color' AND version=?", (v_a1,)).fetchone()
 check("I10_author_isolation", "el claim de alice NO fue pisado por bob (stale=0)",
       alice_row is not None and alice_row["stale"] == 0, alice_row)
+
+# verify() (nuevo, gap #1): a lo sumo UN claim activo por identidad (key, autor).
+# Dos autores distintos con claims activos sobre la misma key NO es duplicado (identidades distintas).
+check("I10_claim_identity_clean", "claims activos de alice y bob => verify() ok",
+      m10.verify()["ok"] is True)
+
+# El mismo autor re-escribe (nuevo valor): su claim previo queda stale; sigue limpio.
+v_a3 = m10.write("color", "verde", source="chat:usuario", meta={"usuario": "alice"})
+check("I10_same_author_rewrite_clean", "alice re-escribe (nuevo valor) => verify() ok",
+      m10.verify()["ok"] is True)
+
+# Tamper: re-activar el claim staleado de alice => 2 claims activos de la MISMA identidad.
+m10.conn.execute("UPDATE facts SET stale=0 WHERE version=?", (v_a1,))
+m10.conn.commit()
+r = m10.verify()
+check("I10_claim_duplicate_detected", "re-activar claim staleado => claim_duplicado detectado",
+      any(p["tipo"] == "claim_duplicado" for p in r["problemas"]), r)
 m10.close()
 
 # ── T6: gate determinista (memory-first) ──

@@ -8,6 +8,26 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cerrar gap #1 (I10): verify() detecta claim duplicado (claim de autor pisado) — 2026-12-05
+
+- **Corrección (integridad/tamper-evidence)** `sqlite_memory.py` — `verify()` suma el predicado
+  `claim_duplicado`: a lo sumo UN claim activo (`stale=0`) por identidad `(key, meta.usuario)` en
+  `chat:*`. Detecta el piso/tamper que deja dos claims activos de la misma identidad (re-activar un
+  claim staleado o esquivar el dedup de `write()`). Cross-author NO es duplicado: cada autor es una
+  identidad distinta y puede tener su claim activo sobre la misma key.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 3 aserciones I10 de `verify()`: claims de
+  dos autores activos => ok (identidades distintas), re-escritura del mismo autor => ok, re-activar
+  el claim staleado del mismo autor => `claim_duplicado` detectado. 40 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (gap #1 cerrado + fila I10 con el predicado).
+
+- **Medición (sin degradación)** — conformance 37→40, teoremas 68 (sin cambio), `sorry`=0.
+  `test_verify_integrity.py` y `test_claims_dedup.py` en verde. Gate: mismos 2 fallos preexistentes
+  (`test_extraction.py` / `test_vision_ocr.py` por fixtures ausentes), 0 regresiones nuevas.
+
+---
+
 ## R3: edge concurrente del anti-replay (T-Consume) validado empíricamente — 2026-12-05
 
 - **Corrección (conformance)** `test_refinement_lean.py` — nueva aserción
