@@ -8,7 +8,7 @@
 #   3) política runtime firmada (serial monótono, cgroup/UID/exe del sujeto, anti-rollback)
 #   4) instalación del binario + política + unidad systemd
 #
-# El SUJETO se define por variables de entorno (idénticas a generar_policy.py):
+# El SUJETO se define por variables de entorno (idénticas a generate_policy.py):
 #   PXMOTOR_CGROUP (default system.slice/hcma-firecracker.service)
 #   PXMOTOR_UID   (default: UID real de hcma-firecracker, resuelto con id -u)   PXMOTOR_EXE (default firecracker)   PXMOTOR_ALLOW (default python3)
 #   PXMOTOR_MODE  (default kill) PXMOTOR_OUTPUT (default /var/lib/px-motor/alerts.jsonl)
@@ -146,7 +146,7 @@ paso "[3/5] Política runtime firmada (serial monótono + anti-rollback)"
 # BUG FIX: el UID del sujeto se resuelve del sistema (no se asume 995). Si hcma-firecracker
 # obtuvo otro UID libre, el pinning de sujeto de la política DEBE usar ese UID o dispara falsos ESCAPE_UID.
 PXMOTOR_UID="$(id -u hcma-firecracker 2>/dev/null || echo 995)" \
-  python3 "${REPO}/architecture/px-motor/generar_policy.py" > "${STATE_DIR}/policy.unsigned.json"
+  python3 "${REPO}/architecture/px-motor/generate_policy.py" > "${STATE_DIR}/policy.unsigned.json"
 "${POLICYGEN_BIN}" -sign -priv "${POLICY_KEY}" \
   -in  "${STATE_DIR}/policy.unsigned.json" \
   -out "${STATE_DIR}/policy.json"
