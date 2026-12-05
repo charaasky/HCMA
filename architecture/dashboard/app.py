@@ -2379,6 +2379,8 @@ class Handler(BaseHTTPRequestHandler):
         # {rehabilitar (direct), parchar (remove threat and rehabilitate), eliminar (terminal)}.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             iid = body.get("id")
             if not isinstance(iid, str) or not iid:
@@ -2439,6 +2441,8 @@ class Handler(BaseHTTPRequestHandler):
         # propose deletion (it remains immutable in the hash chain).
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             key = body.get("key")
             if not isinstance(key, str) or not key:
@@ -2467,6 +2471,8 @@ class Handler(BaseHTTPRequestHandler):
         # over the MONITOR via socket. The author is the authenticated user (never self-approves).
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             key = body.get("key")
             if not isinstance(key, str) or not key:
@@ -2484,6 +2490,8 @@ class Handler(BaseHTTPRequestHandler):
         # over the MONITOR via socket (single writer). Audited in the hash chain.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             q = body.get("quorum")
             author = getattr(self, "_user", {}).get("username", "desconocido")
@@ -2498,6 +2506,8 @@ class Handler(BaseHTTPRequestHandler):
         # operates the dashboard.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             tool_id = body.get("tool_id")
             action = body.get("accion")
@@ -2529,6 +2539,8 @@ class Handler(BaseHTTPRequestHandler):
         # validators (Ed25519 multi-signature). The dashboard never executes: it goes to the MONITOR.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             type_action = body.get("tipo_accion")
             objective = body.get("objetivo")
@@ -2555,6 +2567,8 @@ class Handler(BaseHTTPRequestHandler):
         # executes the domain (rehabilitate/delete/cable...) and marks it executed.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             hash_proposal = body.get("hash_propuesta")
             if not isinstance(hash_proposal, str) or not hash_proposal:

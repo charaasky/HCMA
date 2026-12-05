@@ -8,6 +8,25 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cerrar issues runtime/testing (#77–#82) — 2026-12-05
+
+- **Corrección (runtime DoS)** `app.py` — 7 endpoints (incidentes/borrado/votos/quorum/tools/acciones)
+  ahora rechazan bodies > `MAX_BODY_BYTES` (413) en vez de leer sin tope (#80).
+
+- **Corrección (testing)** `tests/test_upgrade_architecture.py` — desactiva `commit.gpgsign` + hooks
+  en el repo de test (el entorno exige firma/trailer) (#81). 7 tests pasan.
+
+- **Corrección (testing)** `test_ssrf_gateway.py` y `test_monitor_ipc.py` — `sys.exit` bajo
+  `if __name__ == "__main__"` para que pytest no haga INTERNALERROR al importar (#82).
+
+- **Ya arreglados (verificado, se cierran)** — #77 (race en sesiones: `_sessions_lock` RLock),
+  #78 (TLS fail-closed: `_ssl_context` hace `raise RuntimeError`), #79 (DNS timeout: thread + join +
+  `is_alive`). El código ya tenía el fix; se cierran por verificación, no por cambio nuevo.
+
+- **Medición (sin degradación)** — upgrade 7/7, ssrf/ipc scripts verdes, pytest sin INTERNALERROR.
+
+---
+
 ## Red-team final (lo nuevo): cierra paridad del auditor (downgrade_payload) — 2026-12-05
 
 - **Corrección (red-team)** — `hcma_audit.py` ahora detecta `downgrade_payload` (bajar `pv` y

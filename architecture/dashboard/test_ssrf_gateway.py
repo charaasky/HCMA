@@ -112,4 +112,5 @@ finally:
     socket.getaddrinfo = real
 
 print(f"\nRESULT: {len(FAIL)} FAIL" if FAIL else "\nRESULT: ✔ SSRF gateway OK")
-sys.exit(1 if FAIL else 0)
+if __name__ == "__main__":
+    sys.exit(1 if FAIL else 0)
