@@ -472,6 +472,42 @@ Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
 
 Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
 
+### Research mode / core library (no hardware isolation)
+
+For **safety research and auditing** you can use HCMA's governed memory without the full stack (no
+Firecracker, no eBPF, no nft/UIDs). The **data invariants (I1–I13), hash-chain, provenance and
+quorum are identical**; only the hardware containment is absent.
+
+```bash
+# core library is stdlib-only for the core; 'full' extras add multisig/PDF:
+python3 -m pip install -e .
+```
+
+```python
+from hcma import GovernedMemory, RecallGate, Fact
+
+mem = GovernedMemory("test.db", mode="research")   # mode="full" == behind the monitor
+mem.write("color_perro", "gris", source="usuario", verified=True)
+mem.recall("de qué color es mi perro")             # RECALL_PURO (deterministic, no LLM)
+mem.verify()                                       # hash-chain + invariants
+```
+
+Run the **3-minute demo** (write / authority / supersede / quorum deletion / denylist / tamper):
+
+```bash
+python3 examples/quickstart.py
+```
+
+To run the **full stack** without the hardware boundary, the installer has a first-class research
+mode (equivalent to `HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1`):
+
+```bash
+sudo sh architecture/hcma-install.sh --research   # or: HCMA_MODE=research sudo sh ...
+```
+
+Research mode prints `RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION` and is **not** for
+production / high-risk deployment.
+
 ### Python & external dependencies
 
 Python deps are declared in [`requirements.txt`](requirements.txt):
@@ -549,6 +585,9 @@ spec/                # ← formal specs (Lean + TLA+), mirror of the paper claim
 
 arquitectura/        # legacy Spanish pre-migration (kept for history, being removed)
 arquitectura.old/    # dead ~2.4 GB tree (old kernel/rootfs artifacts) — safe to delete
+
+hcma/                # core library (research mode): GovernedMemory / RecallGate / Fact
+examples/            # quickstart.py — the 3-minute governed-memory demo
 ```
 
 ## Documentation

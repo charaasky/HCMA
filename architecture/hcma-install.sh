@@ -25,6 +25,23 @@ if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
   exit 1
 fi
 
+# ── Research mode (issue #83) ─────────────────────────────────────────────────
+# HCMA_MODE=research (or --research) keeps ALL data invariants (I1–I13, hash-chain, provenance,
+# quorum) but drops the hardware containment (Firecracker + eBPF px-motor + default-deny egress).
+# It is the way to run/audit HCMA on a machine without KVM/nft. NOT for production / high risk.
+if [ "${HCMA_MODE:-}" = "research" ] || [ "${1:-}" = "--research" ]; then
+  HCMA_MODE="research"
+  export HCMA_MODE
+  export HCMA_SKIP_FIRECRACKER=1
+  export HCMA_SKIP_PX_MOTOR=1
+  echo "================================================================================"
+  echo " RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION"
+  echo " Firecracker + px-motor (eBPF) + default-deny egress are SKIPPED."
+  echo " Data invariants (I1-I13), hash-chain, provenance and quorum are intact."
+  echo " Do NOT use research mode for production / high-risk deployment."
+  echo "================================================================================"
+fi
+
 # Detect the distribution (apt/dnf/pacman/zypper/apk) and map its packages.
 . "${REPO}/architecture/scripts/distro.sh"
 MONITOR_DROPIN="/etc/systemd/system/hcma-monitor.service.d/vsock.conf"
