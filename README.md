@@ -402,6 +402,12 @@ service we do not control**: for demonstration purposes HCMA calls an external L
 behavior happens **outside** that boundary. The containment protects against a compromised or
 faulty *agent runtime* — it does **not** contain the external model.
 
+The **residual threat model** is spelled out in [`docs/threat_model.md`](docs/threat_model.md) §6:
+HCMA governs *memory*, not the *model*. It guarantees the LLM **never decides whether a fact
+exists** (deterministic recall), but it does **not** guarantee the LLM tells the truth about what
+was injected — the model can still lie, steganographically exfiltrate, sandbag, or follow a prompt
+injection in its *reasoning* (the memory is protected by source-gating; the reasoning is not).
+
 ### Dashboard is localhost/VPN-only (governance plane is not internet-facing)
 
 The dashboard is the **governance control plane** (human signing, quorum votes, incident
