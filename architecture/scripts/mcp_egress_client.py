@@ -83,7 +83,7 @@ def request_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoca=None, ha
     return _request(meta, b"", sock_path=sock_path, timeout=timeout)
 
 
-def ingestar_mcp(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
+def ingest_mcp(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
     """Envía un MANIFIESTO de ingesta (lista de recetas pineadas) al daemon. Devuelve (meta, body).
 
     El manifiesto viaja en meta.recetas; nonce/época/hash_accion SEPARADOS. El daemon valida cada

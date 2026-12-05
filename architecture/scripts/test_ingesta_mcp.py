@@ -115,12 +115,12 @@ def test_con_autorizacion_pasa_gate():
     m, manif = _manifesto()
     _autorizar(m, manif)
     fake, cap = _mock_ingesta()
-    orig = MEC.ingestar_mcp
-    MEC.ingestar_mcp = fake
+    orig = MEC.ingest_mcp
+    MEC.ingest_mcp = fake
     try:
         r = mf = MonitorFacade(m, current_epoch=0).request({"tipo": "ingestar_mcp", "manifesto": manif})
     finally:
-        MEC.ingestar_mcp = orig
+        MEC.ingest_mcp = orig
     check("ingesta con autorización => ok + snapshots", r.get("ok") is True and len(r.get("resultados", [])) == 1,
           r.get("detalle", "")[:60])
     check("hash_accion del manifiesto llega al daemon", cap.get("hash_accion") is not None)
@@ -136,14 +136,14 @@ def test_replay_bloqueado():
     m, manif = _manifesto()
     _autorizar(m, manif)
     fake, _ = _mock_ingesta()
-    orig = MEC.ingestar_mcp
-    MEC.ingestar_mcp = fake
+    orig = MEC.ingest_mcp
+    MEC.ingest_mcp = fake
     try:
         mf = MonitorFacade(m, current_epoch=0)
         r1 = mf.request({"tipo": "ingestar_mcp", "manifesto": manif})
         r2 = mf.request({"tipo": "ingestar_mcp", "manifesto": manif})
     finally:
-        MEC.ingestar_mcp = orig
+        MEC.ingest_mcp = orig
     check("ingesta primer uso ok", r1.get("ok") is True)
     check("ingesta segundo uso => replay", "ya fue consumida" in r2.get("detalle", "") or r2.get("bloqueado") is True,
           r2.get("detalle", "")[:60])
