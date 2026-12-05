@@ -611,6 +611,18 @@ const I18N = {
  ja: { chat_razonar:'推論', chat_razonamiento:'推論' }
 });
 (function(b){ Object.keys(b).forEach(function(l){ if(I18N[l]) Object.assign(I18N[l], b[l]); }); })({
+ es: { chat_diseno:'diseño / fabricación' },
+ en: { chat_diseno:'design / fabrication' },
+ fr: { chat_diseno:'conception / fabrication' },
+ pt: { chat_diseno:'projeto / fabricação' },
+ zh: { chat_diseno:'设计 / 制造' },
+ hi: { chat_diseno:'डिज़ाइन / निर्माण' },
+ ar: { chat_diseno:'تصميم / تصنيع' },
+ bn: { chat_diseno:'নকশা / নির্মাণ' },
+ ru: { chat_diseno:'проектирование / изготовление' },
+ ja: { chat_diseno:'設計 / 製造' }
+});
+(function(b){ Object.keys(b).forEach(function(l){ if(I18N[l]) Object.assign(I18N[l], b[l]); }); })({
  es: { llm_cargar_gratis:'cargar modelos gratis', llm_modelos_gratis:'modelos gratis' },
  en: { llm_cargar_gratis:'load free models', llm_modelos_gratis:'free models' },
  fr: { llm_cargar_gratis:'charger les modèles gratuits', llm_modelos_gratis:'modèles gratuits' },

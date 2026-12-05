@@ -2071,6 +2071,9 @@ class Handler(BaseHTTPRequestHandler):
             req["crear_skill"] = True
         if body.get("reasoning") is not None:
             req["reasoning"] = body["reasoning"]
+        if body.get("diseno"):
+            # Tilde explícito de diseño/fabricación: no se infiere del texto.
+            req["diseno"] = True
         try:
             resp = llm_gateway.chat_completions(req)
         except llm_gateway.GatewayError as e:
