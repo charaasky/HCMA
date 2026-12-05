@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""test_hcma_audit.py — the INDEPENDENT read-only auditor (issue #84) detects the same tampering
+as the monitor's verify(), using its OWN logic (it imports sqlite3 + stdlib, NOT sqlite_memory).
+
+The store is CREATED via sqlite_memory (setup), but the auditor re-verifies independently.
+"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sqlite_memory import HCMAMemorySQLite, clave_privada  # noqa: E402  (setup only)
+import hcma_audit  # noqa: E402  (the independent auditor under test)
+
+
+def _tmp():
+    return os.path.join(tempfile.mkdtemp(), "mem.db")
+
+
+def _probs(r):
+    return [p["tipo"] for p in r["problemas"]]
+
+
+def test_clean_ok():
+    m = HCMAMemorySQLite(_tmp())
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    m.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+    m.write(clave_privada("alice", "color"), "rojo", source="usuario", verified=True)
+    m.consume_nonce("n1", "t", "h")
+    db = m.path
+    m.close()
+    r = hcma_audit.audit(db)
+    assert r["ok"] is True, _probs(r)
+    print("  ✔ store sano => auditor OK")
+
+
+def test_cadena_rota():
+    m = HCMAMemorySQLite(_tmp())
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    db = m.path
+    m.close()
+    import sqlite3
+    c = sqlite3.connect(db)
+    c.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
+    c.commit(); c.close()
+    r = hcma_audit.audit(db)
+    assert "cadena_rota" in _probs(r), _probs(r)
+    print("  ✔ hash alterado => cadena_rota")
+
+
+def test_canonico_sin_autoridad():
+    m = HCMAMemorySQLite(_tmp())
+    v = m.write("color_perro", "gris", source="usuario", verified=True)
+    db = m.path
+    m.close()
+    import sqlite3
+    c = sqlite3.connect(db)
+    c.execute("UPDATE facts SET authority=0 WHERE version=?", (v,))
+    c.commit(); c.close()
+    r = hcma_audit.audit(db)
+    assert "canonico_sin_autoridad" in _probs(r), _probs(r)
+    print("  ✔ demote del canónico => canonico_sin_autoridad")
+
+
+def test_relabel_inmutable():
+    m = HCMAMemorySQLite(_tmp())
+    v = m.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+    db = m.path
+    m.close()
+    import sqlite3, json
+    c = sqlite3.connect(db)
+    c.execute("UPDATE facts SET fuente='base' WHERE version=?", (v,))
+    c.commit(); c.close()
+    r = hcma_audit.audit(db)
+    assert "fact_payload_divergente" in _probs(r), _probs(r)
+    print("  ✔ relabel de fuente => fact_payload_divergente")
+
+
+def test_claim_duplicado_y_scope():
+    m = HCMAMemorySQLite(_tmp())
+    v1 = m.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+    v2 = m.write("color", "azul", source="chat:usuario", meta={"usuario": "alice"})
+    m.write("u::color", "x", source="usuario", verified=True)  # scope inválido
+    db = m.path
+    m.close()
+    import sqlite3
+    c = sqlite3.connect(db)
+    c.execute("UPDATE facts SET stale=0 WHERE version=?", (v1,))  # re-activar => claim duplicado
+    c.commit(); c.close()
+    r = hcma_audit.audit(db)
+    p = _probs(r)
+    assert "claim_duplicado" in p, p
+    assert "scope_clave_invalida" in p, p
+    print("  ✔ claim duplicado + scope inválido detectados")
+
+
+if __name__ == "__main__":
+    test_clean_ok()
+    test_cadena_rota()
+    test_canonico_sin_autoridad()
+    test_relabel_inmutable()
+    test_claim_duplicado_y_scope()
+    print("\nTEST_HCMA_AUDIT OK")

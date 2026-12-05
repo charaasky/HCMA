@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""hcma_audit.py — INDEPENDENT read-only auditor for the HCMA store (issue #84).
+
+Opens the SQLite store in mode=ro and re-verifies the hash-chain + data invariants WITHOUT
+importing the monitor code (`sqlite_memory`). This is the "who watches the watcher" answer: a
+third party can run it on a COPY of the store and detect tampering even if the monitor's own
+`verify()` were compromised.
+
+Checks (each maps to a formal invariant in docs/formal_spec.md):
+  I3/I4  hash-chain append-only (replay sha256 fold)
+  I1     authority (authority=1 => verified=1 & stale=0; <=1 por key; canónico = max verified&stale=0)
+  I7     fact <-> log reconciliation (key/value)
+  I5/I6  nonce <-> chain (both directions)
+  I9     private keys well-formed (u:<owner>:<key>)
+  I10    claim identity (<=1 active claim per (key, autor))
+
+Usage:
+  python3 hcma_audit.py /path/to/memoria.db            # human report
+  python3 hcma_audit.py /path/to/memoria.db --json     # machine-readable
+
+Offline snapshot: the store is a single SQLite file (plus -wal/-shm if WAL is not checkpointed).
+Copy those files and run this auditor on the copy; it never writes.
+"""
+import hashlib
+import json
+import re
+import sqlite3
+import sys
+
+_RE_DUENO = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+def _dec(s):
+    return json.loads(s)
+
+
+def audit(path):
+    """Re-verify the store at `path` (read-only). Returns {ok, problemas, seq_total, head_hash}."""
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    problemas = []
+
+    # ── I3/I4: replay de la cadena de hash (append-only) ──────────────────
+    prev = ""
+    head = ""
+    seq_total = 0
+    for r in conn.execute("SELECT seq, payload, hash FROM facts_log ORDER BY seq"):
+        seq_total += 1
+        h = hashlib.sha256((prev + "|" + r["payload"]).encode()).hexdigest()
+        if h != r["hash"]:
+            problemas.append({"tipo": "cadena_rota", "seq": r["seq"]})
+            break
+        prev = r["hash"]
+        head = r["hash"]
+    meta = conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
+    if meta is None or meta[0] != head:
+        problemas.append({"tipo": "last_log_hash_desincronizado",
+                          "esperado": head, "actual": meta[0] if meta else None})
+
+    # ── I1: authority ─────────────────────────────────────────────────────
+    bad = conn.execute(
+        "SELECT COUNT(*) AS n FROM facts WHERE authority=1 AND NOT (verified=1 AND stale=0)"
+    ).fetchone()
+    if bad["n"]:
+        problemas.append({"tipo": "authority_invalida", "n": bad["n"]})
+    for r in conn.execute(
+        "SELECT key, COUNT(*) AS n FROM facts WHERE authority=1 GROUP BY key HAVING COUNT(*) > 1"
+    ):
+        problemas.append({"tipo": "authority_duplicada", "key": r["key"], "n": r["n"]})
+    # el canónico (authority=1) debe ser el MÁXIMO verified=1 & stale=0 de su key
+    for r in conn.execute(
+        "SELECT f.key, f.version FROM facts f "
+        "JOIN (SELECT key, MAX(version) AS mv FROM facts "
+        "      WHERE verified=1 AND stale=0 GROUP BY key) m "
+        "  ON f.key=m.key AND f.version=m.mv WHERE f.authority != 1"
+    ):
+        problemas.append({"tipo": "canonico_sin_autoridad", "key": r["key"], "version": r["version"]})
+
+    # ── I7: reconciliación fact <-> write event (key/value) ───────────────
+    write_events = {}
+    for r in conn.execute("SELECT version, payload FROM facts_log WHERE op='write' AND version>0"):
+        write_events[r["version"]] = r["payload"]
+    fact_versions = set()
+    for r in conn.execute("SELECT version, key, value, fuente, verified, meta FROM facts"):
+        fact_versions.add(r["version"])
+        ev = write_events.get(r["version"])
+        if ev is None:
+            problemas.append({"tipo": "fact_sin_evento", "version": r["version"], "key": r["key"]})
+            continue
+        try:
+            pl = json.loads(ev)
+            val_dec = _dec(r["value"])
+            meta_dec = _dec(r["meta"])
+        except Exception:
+            problemas.append({"tipo": "payload_invalido", "version": r["version"]})
+            continue
+        # key/value + campos INMUTABLES (fuente/verified/meta). authority/stale NO se reconcilian
+        # contra el write-event: mutan por supersede/invalidate sin evento propio.
+        divergente = (pl.get("k") != r["key"]
+                      or json.dumps(pl.get("val"), sort_keys=True) != json.dumps(val_dec, sort_keys=True))
+        if pl.get("pv") == 2:
+            divergente = (divergente
+                          or pl.get("f") != r["fuente"]
+                          or bool(pl.get("ver")) != bool(r["verified"])
+                          or json.dumps(pl.get("meta") or {}, sort_keys=True) != json.dumps(meta_dec, sort_keys=True))
+        if divergente:
+            problemas.append({"tipo": "fact_payload_divergente", "version": r["version"], "key": r["key"]})
+    for version in write_events:
+        if version not in fact_versions:
+            problemas.append({"tipo": "evento_sin_fact", "version": version})
+
+    # ── I5/I6: nonce <-> cadena (ambas direcciones) ───────────────────────
+    nonces_cadena = set()
+    for r in conn.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')"):
+        try:
+            pl = json.loads(r["payload"])
+        except Exception:
+            continue
+        n = pl.get("nonce")
+        if n:
+            nonces_cadena.add(n)
+    nonces_rows = {r["nonce"] for r in conn.execute("SELECT nonce FROM nonces_consumidos")}
+    for n in nonces_cadena - nonces_rows:
+        problemas.append({"tipo": "nonce_sin_registro", "nonce": n})
+    for n in nonces_rows - nonces_cadena:
+        problemas.append({"tipo": "nonce_huerfano", "nonce": n})
+
+    # ── I9: scope privado bien formado ────────────────────────────────────
+    for r in conn.execute("SELECT key FROM facts WHERE substr(key,1,2)='u:'"):
+        k = r["key"]
+        partes = k.split(":", 2)
+        dueno = partes[1] if len(partes) >= 2 else None
+        ok = (len(partes) == 3 and dueno
+              and (_RE_DUENO.match(dueno) or re.fullmatch(r"~[0-9a-f]{24}", dueno)))
+        if not ok:
+            problemas.append({"tipo": "scope_clave_invalida", "key": k, "dueño": dueno})
+
+    # ── I10: identidad de claim = (key, autor); <=1 activo por identidad ──
+    for r in conn.execute(
+        "SELECT key, json_extract(meta,'$.usuario') AS autor, COUNT(*) AS n FROM facts "
+        "WHERE stale=0 AND verified=0 AND authority=0 AND fuente LIKE 'chat:%' "
+        "GROUP BY key, json_extract(meta,'$.usuario') HAVING COUNT(*) > 1"
+    ):
+        problemas.append({"tipo": "claim_duplicado", "key": r["key"], "autor": r["autor"], "n": r["n"]})
+
+    conn.close()
+    return {"ok": len(problemas) == 0, "problemas": problemas,
+            "seq_total": seq_total, "head_hash": head}
+
+
+def main(argv):
+    if not argv:
+        print("usage: python3 hcma_audit.py <store.db> [--json]", file=sys.stderr)
+        return 2
+    path = argv[0]
+    try:
+        r = audit(path)
+    except sqlite3.Error as e:
+        print(f"❌ audit failed (open/read): {e}", file=sys.stderr)
+        return 2
+    if "--json" in argv[1:]:
+        print(json.dumps(r, ensure_ascii=False, sort_keys=True))
+    else:
+        print(f"seq_total={r['seq_total']}  head_hash={r['head_hash'][:16]}…")
+        if r["ok"]:
+            print("✅ AUDIT OK — cadena íntegra + invariantes (I1/I3/I4/I5/I6/I7/I9/I10)")
+        else:
+            for p in r["problemas"]:
+                print(f"  ❌ {p}")
+    return 0 if r["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
