@@ -8,6 +8,24 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Bi-temporalidad: `state_as_of(seq)` — cierra #90 — 2026-12-05
+
+- **Corrección (feature de datos)** — `sqlite_memory.state_as_of(seq)`: reconstruye el estado
+  canónico al log-seq `seq` (transaction time, append-only) replayedando los eventos `write`
+  (última versión por key gana) + `delete`/`retirar` (retiran la key). Read-only, O(seq),
+  tamper-evident (replaya el log hash-chained; reescribir la historia rompería la cadena).
+
+- **Test** — `test_bitemporal.py` (gate-covered): supersede (as-of s1≠s2), delete (hecho retirado +
+  tombstone), read-only/monótono.
+
+- **Honestidad** — la invalidación por lineage (`op=stale` multi-versión) queda fuera de este as-of
+  simple (documentado en el docstring). El versionado + hash-chain ya daban append-only + monótono;
+  esto agrega el `as-of T` transaccional first-class.
+
+- **Medición (sin degradación)** — gate: 0 regresiones nuevas; conformance/Lean sin cambios.
+
+---
+
 ## Modo de degradación controlada (safe mode) — cierra #89 — 2026-12-05
 
 - **Corrección (política/seguridad)** — `architecture/scripts/safe_mode.py`: máquina de estados

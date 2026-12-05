@@ -2378,6 +2378,39 @@ class HCMAMemorySQLite:
         return {"ok": len(problemas) == 0, "problemas": problemas,
                 "seq_total": seq_total, "head_hash": head, "ancla": anchor}
 
+    def state_as_of(self, seq):
+        """Reconstruye el estado canónico al log-seq `seq` (transaction time, append-only).
+
+        Replay de los eventos `write` (última versión por key gana), `delete` y `retirar` (retiran la
+        key). Devuelve {key: {key, value, version, ts, verified, authority}} de los hechos vigentes en
+        ese punto. Read-only, O(seq), tamper-evident (replaya el log hash-chained, no el estado
+        actual): reescribir la historia exigiría romper la cadena de hash (detectado por verify()).
+
+        La invalidación por lineage (`op=stale` multi-versión, `_invalidate_descendants`) queda FUERA
+        de este as-of simple: afecta versiones por lineage, no una key única. Para el caso principal
+        (versionado/supersede + delete/retract) el replay es exacto.
+        """
+        state = {}
+        retired = set()
+        for r in self.conn.execute(
+            "SELECT seq, op, key, version, ts, payload FROM facts_log "
+            "WHERE seq<=? ORDER BY seq", (seq,)):
+            op = r["op"]
+            if op == "write" and r["version"] > 0:
+                try:
+                    pl = json.loads(r["payload"])
+                except Exception:
+                    continue
+                state[r["key"]] = {
+                    "key": r["key"], "value": pl.get("val"), "version": r["version"],
+                    "ts": r["ts"], "verified": bool(pl.get("ver")),
+                    "authority": bool(pl.get("auth")),
+                }
+                retired.discard(r["key"])
+            elif op in ("delete", "retirar"):
+                retired.add(r["key"])
+        return {k: v for k, v in state.items() if k not in retired}
+
     # ── ancla externa (P0 A1) ──────────────────────────────────────────────────
     def _anchor(self):
         """Publish (seq, head_hash) to the external anchor if configured. Best effort: report an unwritable anchor to stderr without breaking the main operation."""

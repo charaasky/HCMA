@@ -1,5 +1,5 @@
 {
- "commit": "fcfe08e10399dd07b9e3196f5c8888aa98e07a33",
+ "commit": "85d9cb5f0b88921100046fb0f6f1729e4bc6964f",
  "files": {
   "architecture/benchmark/baselines.py": "ed42c73ea9de404112b6737cba94d9c95a7f0cf6865377e0ae32e8652ed12e66",
   "architecture/benchmark/faults.py": "b6b48f439991ddf2f6f7d3deb98304176d35eefedc01b8a2f40f65d6da99eb03",
@@ -281,7 +281,7 @@
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
-  "architecture/scripts/sqlite_memory.py": "a1ed0052f386f74f2bcf1fed643a9d473873ab7f6e9f68bca944a988a05958d6",
+  "architecture/scripts/sqlite_memory.py": "f12e7e446b8b71f31e9f25a240568ee3310445d9a4d7000cc4d46e9f82bbada9",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
   "architecture/scripts/suite_adversarial.py": "b6bba74f4b467ff5ce9cfc887fc55d916e935e98aa9b6291b1f7e002b56e7b7d",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",
@@ -303,6 +303,7 @@
   "architecture/scripts/test_auth_ed25519_encrypted.py": "4513129494a7a39002d07f4057de58e79b049397fe79c935290de48a5f88fb60",
   "architecture/scripts/test_auth_login_security.py": "ba5ea20715310ede6427d40efaf41d8a8bfc56984121f62703ae56e7b70bf724",
   "architecture/scripts/test_authority_invariant.py": "2d108473bf22934e54a642c49edf3975c850c51a698866e0e3629be2e6c600f7",
+  "architecture/scripts/test_bitemporal.py": "ca378d20742ddd1f32d9afe8e97f263724e797c8a40905222712f368bac68c42",
   "architecture/scripts/test_bound_session.py": "284d3afccaddb5018a9586b8c27b5ca7401f6dd00343b7d8614041b9120461a1",
   "architecture/scripts/test_calculator_finiteness.py": "3f953eb3bcbdb1e3e08de6f40d1890d5b71e5cb88e7ce7adba7bc1e5d85994bd",
   "architecture/scripts/test_calculator_subprocess.py": "aec896325a0f55c0836f4e46cde324b0b75873db5374383a63ee82b8692d3603",
