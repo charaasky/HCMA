@@ -2328,6 +2328,18 @@ class HCMAMemorySQLite:
             "GROUP BY key, json_extract(meta,'$.usuario') HAVING COUNT(*) > 1").fetchall():
             problemas.append({"tipo": "claim_duplicado", "key": r["key"],
                               "autor": r["autor"], "n_activos": r["n_activos"]})
+        # 6) I9 (scope/IFC): toda key privada debe ser `u:<dueño_válido>:<key>`. El dueño va EN la
+        # key y _scope_sql particiona por el prefijo `u:<dueno_id(usuario)>:`; un dueño que no es
+        # salida de dueno_id (raw con mayúsculas/espacios/unicode, o malformado/vacío) nunca matchea
+        # a su usuario => fuga de scope: el hecho queda mal atribuido / invisible al dueño real.
+        for r in c.execute("SELECT key FROM facts WHERE substr(key,1,2)='u:'").fetchall():
+            k = r["key"]
+            partes = k.split(":", 2)
+            dueno = partes[1] if len(partes) >= 2 else None
+            valido = (len(partes) == 3 and dueno
+                      and (bool(_RE_DUENO.match(dueno)) or bool(re.fullmatch(r"~[0-9a-f]{24}", dueno))))
+            if not valido:
+                problemas.append({"tipo": "scope_clave_invalida", "key": k, "dueño": dueno})
         anchor = self._anchor_status()
         if anchor and anchor.get("truncada"):
             problemas.append({"tipo": "ancla_truncada",
