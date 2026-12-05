@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_codigo_benchmark.py — benchmark adversarial de `_parece_codigo` (dictamen Fable 5.2).
+"""test_codigo_benchmark.py — benchmark adversarial de `_looks_like_code` (dictamen Fable 5.2).
 
 Casos diseñados para pasar el prefiltro de cálculo (números + palabra pista) y atacar el detector:
 falsos positivos (fórmula LaTeX/JSON/set, palabras españolas que contienen keywords) y falsos
@@ -56,7 +56,7 @@ CASOS = [
 
 def main():
     for i, (entrada, esperado) in enumerate(CASOS, 1):
-        got = LG._parece_codigo(entrada)
+        got = LG._looks_like_code(entrada)
         check(f"#{i} {'código' if esperado else 'NO código'}: {entrada[:40]!r}",
               got is esperado,
               f"esperado={esperado} obtuve={got}")

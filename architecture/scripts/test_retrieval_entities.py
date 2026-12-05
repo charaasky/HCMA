@@ -132,7 +132,7 @@ def _rank_gate(m, q):
 
 def _rank_fts(m, q):
     ents = []
-    for r in m.buscar(q, top_k=5):
+    for r in m.search(q, top_k=5):
         e = _ent_of(m, r["key"])
         if e != "alias" and e not in ents:
             ents.append(e)

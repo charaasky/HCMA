@@ -31,7 +31,7 @@ def nuevo():
     m = HCMAMemorySQLite(":memory:")
     MC.descubrir_server(m, "proveedor-docs", session_id="op")
     MC.pinear_server(m, "proveedor-docs", "humano")
-    MC.registrar_tool(m, "proveedor-docs", "search_docs", SCHEMA, descripcion="busca docs", session_id="op")
+    MC.register_tool(m, "proveedor-docs", "search_docs", SCHEMA, descripcion="busca docs", session_id="op")
     return m
 
 
@@ -53,8 +53,8 @@ def test_tool_lifecycle_y_hash():
     m = nuevo()
     check("tool descubierta no pineada", not MC.esta_pineada(m, "proveedor-docs", "search_docs"))
     check("tool inexistente no pineada (fail-closed)", not MC.esta_pineada(m, "proveedor-docs", "nope"))
-    h1 = MC.hash_herramienta("search_docs", "busca docs", SCHEMA)
-    h2 = MC.hash_herramienta("search_docs", "busca docs EDITADA", SCHEMA)
+    h1 = MC.hash_tool("search_docs", "busca docs", SCHEMA)
+    h2 = MC.hash_tool("search_docs", "busca docs EDITADA", SCHEMA)
     check("la descripción entra al hash (vector de inyección)", h1 != h2)
     check("pinear tool ok", MC.pinear_tool(m, "proveedor-docs", "search_docs", SCHEMA,
                                            descripcion="busca docs", autor_humano="humano") is True)
@@ -74,7 +74,7 @@ def test_tool_lifecycle_y_hash():
 def test_snapshot_solo_pineado():
     m = nuevo()
     # registrar una segunda tool SIN pinear
-    MC.registrar_tool(m, "proveedor-docs", "secret_tool", SCHEMA, session_id="op")
+    MC.register_tool(m, "proveedor-docs", "secret_tool", SCHEMA, session_id="op")
     snap = MC.snapshot_pineado(m)
     check("snapshot: server pineado presente", "proveedor-docs" in snap["servers"])
     check("snapshot: tools vacías (nada pineado aún)", snap["tools"] == {})
@@ -94,17 +94,17 @@ def test_validaciones():
             check("rechaza server_id inválido %r" % bad_sid, True)
     MC.descubrir_server(m, "ok", session_id="op")
     try:
-        MC.registrar_tool(m, "ok", "bad tool", SCHEMA, session_id="op")
+        MC.register_tool(m, "ok", "bad tool", SCHEMA, session_id="op")
         check("rechaza tool con espacio", False)
     except ValueError:
         check("rechaza tool con espacio", True)
     try:
-        MC.registrar_tool(m, "ok", "t", SCHEMA, riesgo=9, session_id="op")
+        MC.register_tool(m, "ok", "t", SCHEMA, riesgo=9, session_id="op")
         check("rechaza riesgo 9", False)
     except ValueError:
         check("rechaza riesgo 9", True)
     try:
-        MC.registrar_tool(m, "ok", "t", "no-dict", session_id="op")
+        MC.register_tool(m, "ok", "t", "no-dict", session_id="op")
         check("rechaza input_schema no-dict", False)
     except ValueError:
         check("rechaza input_schema no-dict", True)
@@ -122,7 +122,7 @@ def test_recetas():
     h2 = MC.hash_receta("search_docs", "busca", INP, {"type": "object"})
     check("hash_receta cubre outputSchema", h1 != h2)
     # registrar (descubierta) -> no pineada
-    MC.registrar_receta(m, "proveedor-docs", "search_docs", INP, OUT, {"q": "{{q}}"},
+    MC.register_recipe(m, "proveedor-docs", "search_docs", INP, OUT, {"q": "{{q}}"},
                         proyeccion={"resultados": "docs"},
                         plantilla_key="mcp:proveedor-docs:doc:{}", descripcion="busca", session_id="op")
     check("receta descubierta no pineada", not MC.esta_pineada_receta(m, "proveedor-docs", "search_docs"))
@@ -159,7 +159,7 @@ def test_receta_validaciones():
         base = {"input_schema": INP, "output_schema": OUT, "args": {"q": "x"}}
         base.update(kw)
         try:
-            MC.registrar_receta(m, "proveedor-docs", "search_docs", **base, session_id="op")
+            MC.register_recipe(m, "proveedor-docs", "search_docs", **base, session_id="op")
             check("rechaza receta inválida: %s" % nombre, False)
         except ValueError:
             check("rechaza receta inválida: %s" % nombre, True)

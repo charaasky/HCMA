@@ -821,7 +821,7 @@ def _memory_facts(q=None, limit=200):
             # searches by key OR by content (value/JSON) OR by unit, to locate a specific text that
             # must be removed (right to be forgotten / legal request). Routed through the
             # facts_fts_admin FTS5 index (no LIKE '%...%' full scan).
-            facts = m.buscar_admin(q, limit=limit)
+            facts = m.search_admin(q, limit=limit)
         else:
             rows = c.execute(
                 f"SELECT {cols} FROM facts ORDER BY version DESC LIMIT ?", (limit,)).fetchall()
@@ -1427,7 +1427,7 @@ def _restore_fact_via_monitor(key, author, reason):
                                       "autor": author, "motivo": reason})
 
 
-def _eliminar_hecho_via_monitor(key, autor, motivo, categoria="otro"):
+def _delete_fact_via_monitor(key, autor, motivo, categoria="otro"):
     """HUMAN (mono-usuario): borrado gobernado DIRECTO (sin quorum). Solo cuando hay un único
     usuario activo; de lo contrario se usa el flujo multi-firma (proponer -> votar)."""
     return _incidente_op_via_monitor({"tipo": "eliminar_hecho", "key": key,
@@ -1958,7 +1958,7 @@ class Handler(BaseHTTPRequestHandler):
     def _llm_gateway_chat(self):
         # (dictamen Fable privacidad #1) el body crudo del cliente NO puede elegir `usuario`:
         # el endpoint /v1 solo autentica la gateway key, no la sesión de un usuario.
-        body = llm_gateway.sin_usuario_gateway(self._read_json())
+        body = llm_gateway.no_user_gateway(self._read_json())
         try:
             resp = llm_gateway.chat_completions(body)
         except llm_gateway.GatewayError as e:
@@ -2457,7 +2457,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"ok": False, "error": "reason required (why it is deleted)"})
                 if _n_users_active() <= 1:
                     # single-user: there is no co-validator -> direct deletion (audited + denylist)
-                    r = _eliminar_hecho_via_monitor(key, author, reason, category)
+                    r = _delete_fact_via_monitor(key, author, reason, category)
                 else:
                     r = _propose_revocation_via_monitor(key, author, reason, category)
             else:

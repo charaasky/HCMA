@@ -68,11 +68,11 @@ def test_baselines():
 
 
 def test_evaluar():
-    e = FC.evaluar([10.0, 20.0], [12.0, 18.0])
-    check("evaluar MAE=2.0", e["mae"] == 2.0, str(e))
-    check("evaluar RMSE=2.0", e["rmse"] == 2.0, str(e))
+    e = FC.evaluate([10.0, 20.0], [12.0, 18.0])
+    check("evaluate MAE=2.0", e["mae"] == 2.0, str(e))
+    check("evaluate RMSE=2.0", e["rmse"] == 2.0, str(e))
     # MAPE = (|10-12|/10 + |20-18|/20)/2 *100 = (0.2+0.1)/2*100 = 15
-    check("evaluar MAPE=15%", e["mape"] == 15.0, str(e))
+    check("evaluate MAPE=15%", e["mape"] == 15.0, str(e))
 
 
 def test_timesfm_degradacion():

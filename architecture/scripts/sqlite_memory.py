@@ -209,17 +209,17 @@ def prefijo_privado(usuario):
     return PRIV_PREFIX + dueno_id(usuario) + ":"
 
 
-def clave_privada(usuario, key):
+def private_key(usuario, key):
     return prefijo_privado(usuario) + key
 
 
-def es_privada(key):
+def is_private(key):
     return isinstance(key, str) and key.startswith(PRIV_PREFIX)
 
 
 def sin_prefijo(key):
     """Key sin el prefijo de dueño (para mostrar y para la cobertura del gate)."""
-    if es_privada(key):
+    if is_private(key):
         partes = key.split(":", 2)
         if len(partes) == 3:
             return partes[2]
@@ -228,7 +228,7 @@ def sin_prefijo(key):
 
 def dueno_de(key):
     """Dueño (dueno_id) de una key privada, o None si es pública."""
-    if es_privada(key):
+    if is_private(key):
         partes = key.split(":", 2)
         if len(partes) == 3:
             return partes[1]
@@ -252,7 +252,7 @@ def _tombstone_key(key):
     """Key del tombstone de `key` en el MISMO alcance: público -> `revocado:<key>`; privado ->
     `u:<dueño>:revocado:<key>`. Así el tombstone de un hecho privado NO es público (no filtra la
     existencia/valor-hash de un privado ajeno)."""
-    if es_privada(key):
+    if is_private(key):
         partes = key.split(":", 2)
         if len(partes) == 3:
             return "u:%s:revocado:%s" % (partes[1], partes[2])
@@ -993,7 +993,7 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
             raise
 
-    def marcar_stale_fuente(self, fuente, exact=False, session_id=None):
+    def mark_stale_source(self, fuente, exact=False, session_id=None):
         """Revocation cascade (Fable M3): mark stale=1 all CURRENT rows whose `fuente` starts with
         `fuente` (or is exact if exact=True). Used by revocar_server/tool of MCP to remove from
         retrieval everything ingested from a revoked channel. Kept in audit, not deleted.
@@ -1198,7 +1198,7 @@ class HCMAMemorySQLite:
         key = "alias:" + surface
         if usuario_privado is not None:
             # PRIVATE alias: inherits the owner's scope (does not reveal nor resolve other entities)
-            key = clave_privada(usuario_privado, key)
+            key = private_key(usuario_privado, key)
         meta = {"tipo": "alias", "target": target}
         meta.update(meta_extra or {})
         return self.write(key, target, source=source,
@@ -2019,7 +2019,7 @@ class HCMAMemorySQLite:
                     parts.append(x)
         return " OR ".join(parts)
 
-    def buscar(self, query, top_k=5, min_score=None, usuario=None):
+    def search(self, query, top_k=5, min_score=None, usuario=None):
         """FTS over current facts. Scope: public + private of `usuario` (without user => only
         public). The filter goes in the SAME query, before the LIMIT."""
         q = self._fts_query(query)
@@ -2039,7 +2039,7 @@ class HCMAMemorySQLite:
                 "AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
         except Exception as e:
-            _log_read_error("buscar", e)
+            _log_read_error("search", e)
             return []
         # FTS5 bm25() returns negative scores (more negative is better), whose magnitude grows
         # with corpus size. Do not apply an absolute default threshold: it would discard valid
@@ -2053,8 +2053,8 @@ class HCMAMemorySQLite:
                         "fuente": r["fuente"], "version": r["version"], "score": score})
         return out
 
-    def buscar_claimed(self, query, top_k=5, usuario=None):
-        """Same as `buscar` but over the CLAIMS index (verified=0, authority=0, stale=0).
+    def search_claimed(self, query, top_k=5, usuario=None):
+        """Same as `search` but over the CLAIMS index (verified=0, authority=0, stale=0).
 
         Returns facts with `tier='claimed'` (unverified). The recall uses them as ATTRIBUTED
         context ('you told me that…'), never as a deterministic answer nor as calculator/skill
@@ -2072,7 +2072,7 @@ class HCMAMemorySQLite:
                 "AND f.key NOT LIKE 'revocacion_pendiente:%' AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
         except Exception as e:
-            _log_read_error("buscar_claimed", e)
+            _log_read_error("search_claimed", e)
             return []
         out = []
         for r in rows:
@@ -2082,7 +2082,7 @@ class HCMAMemorySQLite:
                         "tier": "claimed", "meta": _dec(r["meta"])})
         return out
 
-    def buscar_admin(self, query, limit=200):
+    def search_admin(self, query, limit=200):
         """Admin search (right to be forgotten / SOC): FTS over ALL facts — authoritative,
         stale AND claims — with no scope filter and no exclusion of resp:/chunk:/skill:. The
         searchable fields mirror the legacy LIKE (key, raw value JSON, unit). Ordered by
@@ -2099,7 +2099,7 @@ class HCMAMemorySQLite:
                 "WHERE facts_fts_admin MATCH ? ORDER BY f.version DESC LIMIT ?",
                 (q, limit)).fetchall()
         except Exception as e:
-            _log_read_error("buscar_admin", e)
+            _log_read_error("search_admin", e)
             return []
         return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
                  "version": r["version"], "verified": bool(r["verified"]),

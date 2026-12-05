@@ -32,7 +32,7 @@ def check(nombre, cond, detalle=""):
         FAIL.append(nombre)
 
 
-def test_parece_codigo():
+def test_looks_like_code():
     casos_codigo = [
         "def foo():\n    return 1",
         "import os\nos.system('ls')",
@@ -44,7 +44,7 @@ def test_parece_codigo():
         "def f(): x = {1, 2, 3}; return x",
     ]
     for s in casos_codigo:
-        check(f"código detectado: {s[:24]!r}", LG._parece_codigo(s))
+        check(f"código detectado: {s[:24]!r}", LG._looks_like_code(s))
 
     casos_no_codigo = [
         "E = m*c**2",
@@ -53,10 +53,10 @@ def test_parece_codigo():
         "energia cinetica de 2 kg a 3 m/s",
     ]
     for s in casos_no_codigo:
-        check(f"NO código: {s[:24]!r}", not LG._parece_codigo(s))
+        check(f"NO código: {s[:24]!r}", not LG._looks_like_code(s))
 
 
-def test_resolver_calculo_no_llama_descomponedor():
+def test_resolve_calculation_no_decomposer():
     original = LG._decompose_calculation
     llamado = []
 
@@ -66,7 +66,7 @@ def test_resolver_calculo_no_llama_descomponedor():
 
     LG._decompose_calculation = _fake
     try:
-        r = LG.resolver_calculo("def f():\n    print('calcular tiempo 10 kg')", "test-model")
+        r = LG.resolve_calculation("def f():\n    print('calcular tiempo 10 kg')", "test-model")
         check("script con hint de cálculo rechazado (parece_codigo)",
               r.get("ok") is False and r.get("razon") == "parece_codigo", str(r))
         check("no se llamó al descomponedor", len(llamado) == 0, str(llamado))
@@ -87,8 +87,8 @@ def test_escribir_chunk_raw_byte_exacto():
 
 
 if __name__ == "__main__":
-    test_parece_codigo()
-    test_resolver_calculo_no_llama_descomponedor()
+    test_looks_like_code()
+    test_resolve_calculation_no_decomposer()
     test_escribir_chunk_raw_byte_exacto()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

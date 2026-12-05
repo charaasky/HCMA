@@ -26,7 +26,7 @@ The dashboard is the read/chat side of HCMA memory; the monitor is the single wr
 - **Entity-scoped keys + multi-word alias**: entities resolve via `alias:<surface>` edges (multi-word
   included) and a closed-world block per entity.
 - **Unicode recall**: Cyrillic/Arabic/Devanagari tokenization; CJK segmentation pending.
-- **Content classification (never execute code)**: a deterministic gate (`_parece_codigo`) stops code
+- **Content classification (never execute code)**: a deterministic gate (`_looks_like_code`) stops code
   before the arithmetic calculator; code is stored byte-exact (`chunk:<sha>:raw`) for audit, never
   executed.
 - **`/v1` gateway is public-scoped**: the OpenAI-compatible endpoint ignores client-supplied

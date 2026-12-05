@@ -57,14 +57,14 @@ def test_escape_bloqueado():
 
 
 def test_timeout_while_true():
-    """(hallazgo 13) un while True NO cuelga el proceso: timeout de wall-clock (camino _ejecutar_fn)."""
+    """(hallazgo 13) un while True NO cuelga el proceso: timeout de wall-clock (camino _execute_fn)."""
     import subprocess
     code = (
         "import sys; "
         f"sys.path.insert(0, {SCRIPTS!r}); "
         "import skill_lib as SL; "
         "fn = SL._compile_impl('def calcular(inputs):\\n    while True:\\n        pass\\n', 'calcular'); "
-        "SL._ejecutar_fn(fn, {})"
+        "SL._execute_fn(fn, {})"
     )
     env = dict(os.environ)
     env["HCMA_SKILL_TIMEOUT_SEG"] = "1"
@@ -76,7 +76,7 @@ def test_timeout_while_true():
 
 def test_subprocess_timeout_while_true():
     """(hardening) el camino nuevo (subproceso con RLIMIT) también corta un while True."""
-    resp = SL.ejecutar_en_subproceso(
+    resp = SL.execute_in_subprocess(
         "def calcular(inputs):\n    while True:\n        pass\n", "calcular", [{}],
         cpu=1, mem_mib=64, timeout=3)
     # La propiedad de seguridad es que NO cuelga: el hijo muere por RLIMIT_CPU (SIGKILL, rc=-9)

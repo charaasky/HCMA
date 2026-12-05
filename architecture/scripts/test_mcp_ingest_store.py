@@ -5,7 +5,7 @@
 
 1) Trigger `fuente LIKE 'mcp:%'` (defense in depth): un hecho MCP jamás verified/authority.
 2) `write()` rama mcp: dedup por contenido + stale + tier 'observed' (no duplica re-ingesta).
-3) `buscar_claimed` con allowlist `fuente LIKE 'chat:%'`: un hecho MCP 0/0 NO aparece como claim
+3) `search_claimed` con allowlist `fuente LIKE 'chat:%'`: un hecho MCP 0/0 NO aparece como claim
    del usuario.
 
 Exit 0 = OK, 1 = FAIL.
@@ -92,10 +92,10 @@ def test_buscar_claimed_excluye_mcp():
     m.write("mcp:p:t:rec", "zafiro_mcp_valor", source="mcp:p:t")
     # un claim del chat con término distintivo
     m.write("color_gema", "zafiro_chat_valor", source="chat:usuario")
-    res = m.buscar_claimed("zafiro")
+    res = m.search_claimed("zafiro")
     keys = [r["key"] for r in res]
-    check("buscar_claimed devuelve el claim del chat", "color_gema" in keys)
-    check("buscar_claimed NO devuelve el hecho MCP", "mcp:p:t:rec" not in keys, str(keys))
+    check("search_claimed devuelve el claim del chat", "color_gema" in keys)
+    check("search_claimed NO devuelve el hecho MCP", "mcp:p:t:rec" not in keys, str(keys))
     m.close()
 
 
