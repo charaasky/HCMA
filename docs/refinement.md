@@ -19,7 +19,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | **I2** versión monótona | `facts.version INTEGER PRIMARY KEY` (=rowid) + `write()` calcula `MAX(version)+1` (`sqlite_memory.py:802`) | `test_claims_dedup.py` |
 | **I3** cadena de hash | `_append_log` (`sqlite_memory.py:554`) + `_log` (`:568`): `hash = sha256(prev|"|"|payload)` | `faults.py` (`chain_break`) |
 | **I4** append-only + `last_log_hash` | `facts_log` solo se inserta; `hcma_meta.last_log_hash` se actualiza en `_append_log` | `verify()` → `last_log_hash_desincronizado` |
-| **I5** nonce único | `nonces_consumidos.nonce TEXT PRIMARY KEY` (`sqlite_memory.py:386` aprox) | `test_ablation.py` |
+| **I5** nonce único (incl. concurrencia) | `nonces_consumidos.nonce TEXT PRIMARY KEY` + `BEGIN IMMEDIATE` (`sqlite_memory.py:386,700`) | `test_ablation.py`, `test_refinement_lean.py` (carrera 8 hilos) |
 | **I6** reconciliación nonce↔cadena | `consume_authorization_atomically` (`:726`) **no muta `facts.value`** (hallazgo 10) + `verify()` → `nonce_sin_registro` | `test_ablation.py`, `faults.py` |
 | **I7** reconciliación fact↔log | `verify()` (`:2230`) → `fact_payload_divergente` / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`) |
 | **I8** binding de época (estricto) | `action_governance.py:270` `current_authorization` (igualdad estricta) + `epoch.py:49` `increment_epoch` | `test_epoch_binding.py`, `test_action_governance.py` |
@@ -77,6 +77,12 @@ se marca como **gap** (honestidad, no ocultarlo).
 4. **Hash criptográfico** (`SHA-256`) es un `opaque`/`axiom` en Lean y un `opaque` en TLA+: la
    inyectividad (sin colisiones) se **asume**, no se demuestra (correcto para un hash real, pero
    hay que declararlo como hipótesis, no como teorema).
+5. **T-Consume bajo concurrencia** — el teorema Lean modela la transición como atómica; la
+   exclusión mutua REAL (dos writers por el mismo nonce) la garantiza SQLite (`UNIQUE` en `nonce`
+   + `BEGIN IMMEDIATE` + `busy_timeout`), no el modelo formal. Se valida empíricamente con la
+   carrera de 8 hilos en `test_refinement_lean.py` (`I5_nonce_concurrent_at_most_once`):
+   exactamente 1 consume. El edge de SQLite queda fuera del alcance formal, igual que
+   `hashlib`/`json` (honestidad: no se sobre-reclama refinamiento concurrente).
 
 ## 5. Cómo re-verificar el refinement
 
