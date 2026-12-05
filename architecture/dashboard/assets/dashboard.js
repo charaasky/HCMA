@@ -1266,6 +1266,10 @@ async function saveVmConfig(){
 async function loadOverview(){
   const r = await fetch('/api/overview').then(x=>x.json());
   const tel = r.telemetry || {}, m = r.memory || {};
+  const rb = $('research_banner');
+  if(rb) rb.innerHTML = r.research_mode
+    ? '<div style="background:#4a1515;color:#ffd7d7;padding:10px 14px;margin:0 0 10px;border:1px solid #b33;border-radius:8px;font-weight:600">⚠️ RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION (Firecracker + eBPF + default-deny SKIPPED)</div>'
+    : '';
   $('health').textContent = t('telemetry')+': '+ (tel.calls||0)+' '+t('llamadas')+' · '+t('memoria')+': '+
     (m.available ? (m.current||0)+' '+t('hechos vigentes')+' · '+t('hash chain')+': '+
       ((m.integrity&&m.integrity.ok)?t('íntegra ✅'):'⚠️ '+t('ROTA')) : t('no configurada'));
