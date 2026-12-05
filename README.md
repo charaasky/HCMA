@@ -105,8 +105,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   needs the SHA-256 collision-resistance assumption (`hashFn_injective`). Execution conformance is
   asserted in `architecture/scripts/test_refinement_lean.py` (each Lean theorem mapped to the real
   `sqlite_memory.py` + `epoch.py`). A Tether-style policy layer is also started in Lean (`policy_agent_*`): the agent channel's
-  allowlist is disjoint from the governance ops, and `reservedNamespace` mirrors
-  `monitor_facade.RESERVADOS_AGENTE` 1:1 (the agent cannot write reserved state/derived namespaces). See `docs/verification_strategy.md` for the full
+  allowlist is disjoint from the governance ops, `reservedNamespace` mirrors
+  `monitor_facade.RESERVADOS_AGENTE` 1:1 (the agent cannot write reserved state/derived namespaces),
+  and quorum requires N distinct validators (`countDistinct`/`quorumSatisfied`, proposer excluded). See `docs/verification_strategy.md` for the full
   determinism vs Lean vs ML strategy.
 
 ## Memory model and deterministic recall

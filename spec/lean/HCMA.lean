@@ -626,3 +626,50 @@ theorem policy_agent_cannot_write_quorum_no_colon : agentWriteAllowed "quorum_ca
   simp [agentWriteAllowed, reservedNamespace]
 theorem policy_agent_can_write_normal_key : agentWriteAllowed "color_perro" = true := by
   simp [agentWriteAllowed, reservedNamespace]
+
+
+
+-- ── Tether (política): quorum = N validadores DISTINTOS ────────────────────
+-- El borrado/gobernanza exige N validadores distintos (sin contar al proponente). En código, los
+-- votos son un dict claveado por autor (`votes[author]`) con guardas `author in votes` (duplicado
+-- rechazado) y `proposal_by == author` (el proponente no vota, v≠k). El quorum es `len(votes) >= N`.
+
+def countDistinct : List String → Nat
+  | [] => 0
+  | x :: xs => if x ∈ xs then countDistinct xs else countDistinct xs + 1
+
+def quorumSatisfied (voters : List String) (n : Nat) : Bool :=
+  n ≤ countDistinct voters
+
+def proposerExcluded (proposer : String) (voters : List String) : Bool :=
+  ! voters.elem proposer
+
+-- Tether/quorum (general): un voto duplicado NO incrementa el conteo de validadores distintos.
+theorem quorum_duplicate_noop (a : String) (l : List String) :
+    countDistinct (a :: a :: l) = countDistinct (a :: l) := by
+  simp [countDistinct]
+
+-- Tether/quorum: sin votantes no se alcanza un quorum ≥ 1 (fail-closed).
+theorem quorum_empty_never (n : Nat) (hn : 1 ≤ n) : quorumSatisfied [] n = false := by
+  simp [quorumSatisfied, countDistinct]
+  omega
+
+-- Tether/quorum (instancias): 1 validador alcanza quorum 1; no alcanza 2.
+theorem quorum_one_of_one : quorumSatisfied ["alice"] 1 = true := by
+  simp [quorumSatisfied, countDistinct]
+theorem quorum_one_not_two : quorumSatisfied ["alice"] 2 = false := by
+  simp [quorumSatisfied, countDistinct]
+
+-- Tether/quorum: 2 votos del MISMO validador NO alcanzan quorum 2 (duplicado no cuenta).
+theorem quorum_duplicate_not_two : quorumSatisfied ["alice", "alice"] 2 = false := by
+  simp [quorumSatisfied, countDistinct]
+
+-- Tether/quorum: 2 validadores DISTINTOS alcanzan quorum 2.
+theorem quorum_two_distinct : quorumSatisfied ["alice", "bob"] 2 = true := by
+  simp [quorumSatisfied, countDistinct]
+
+-- Tether/quorum (v≠k): el proponente no cuenta como validador (rechazado si vota).
+theorem quorum_proposer_excluded : proposerExcluded "admin" ["alice"] = true := by
+  simp [proposerExcluded]
+theorem quorum_proposer_rejected : proposerExcluded "admin" ["admin"] = false := by
+  simp [proposerExcluded]

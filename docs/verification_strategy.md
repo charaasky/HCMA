@@ -72,6 +72,7 @@ directamente I1–I13 (que son de datos), pero sí solapa con la capa de políti
 | I9 scope/privado (fuga `u:dueño:` → otro) | ✅ sí (es IFC) | ahora con teorema Lean + conformance |
 | allowlist por canal (AGENT vs GOVERNANCE) | ✅ sí (access control) | ahora con teorema Lean + conformance |
 | namespaces reservados (`RESERVADOS_AGENTE`) | ✅ sí (access control) | ahora con teorema Lean + conformance (mirror 1:1) |
+| quorum (N validadores distintos, v≠k) | ✅ sí (access control) | ahora con teorema Lean + conformance |
 | I11 source gating | ya cubierto | en Lean |
 | I1–I8, I10, I12, I13 (datos) | ❌ no (son datos) | mayormente Lean, faltan 4 |
 
@@ -82,7 +83,8 @@ directamente I1–I13 (que son de datos), pero sí solapa con la capa de políti
 2. **Tether-style para la capa de política**: una mini-DSL en Lean que formalice (a) IFC/scope
    (I9, ✅), (b) "el canal agente solo puede AGENT_OPS" (✅ `policy_agent_*`), (c) "el agente no
    escribe namespaces reservados" (✅ `policy_agent_cannot_write_*`, mirror 1:1 de
-   `RESERVADOS_AGENTE`). Es *acceso/flow*, no *datos*.
+   `RESERVADOS_AGENTE`), (d) "el quorum exige N validadores distintos y excluye al proponente"
+   (✅ `quorum_*`). Es *acceso/flow*, no *datos*.
 
 ## 6. Papers recientes (por fetch a arXiv)
 
