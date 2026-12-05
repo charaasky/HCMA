@@ -8,6 +8,25 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cobertura: fallo de conexión + reclaim de tareas (session identity) — 2026-12-05
+
+- **Corrección (cobertura; gap real)** — el camino "socket muere → `_close_session` →
+  `task_pool.release_session` (`liberar_sesion`)" no tenía test a nivel del multiplexor: cualquier
+  bug de peer-tracking se convertiría en imputación incorrecta de acciones entre agentes
+  OS-indistinguibles (todos UID 101). Se agregan a `test_monitor_multiplex.py`:
+  - `test_close_reclaims_inflight_tasks` (unit): `_close` reclama SOLO las tareas `en_curso` de esa
+    sesión (`reclaimed_by`/`motivo_reclaim` correctos), cierra su sesión (`fin` + `socket_cerrado`),
+    no toca la tarea de otra sesión y decrementa el contador de agentes.
+  - `test_disconnect_reclaims_task_end_to_end` (e2e): un agente toma una tarea, su socket muere
+    (EOF), el loop la reclama y OTRO agente vuelve a tomarla.
+  Verificado ejecutando: `python3 architecture/scripts/test_monitor_multiplex.py` → 0 FAIL.
+
+- **Política (documentación)** `docs/benchmark_battery.md` — la sección 6 ("escenarios adversariales
+  y recuperación tras fallos") suma el escenario "fallo de conexión + reclaim de sesión", para que
+  el punto delicado de *session identity* quede explícito en la batería (no solo como tests sueltos).
+
+---
+
 ## Documentación: refinement matrix como punto de entrada de auditoría — 2026-12-05
 
 - **Política (documentación)** `README.md` — nueva sección "Auditing this system? Start here"
