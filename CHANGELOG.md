@@ -8,6 +8,28 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Teorema Lean de I13 (denylist) + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I13 (denylist: revocado no se
+  re-aprende) ahora con teoremas Lean: `denied`/`writeAllowed` + `I13_revoked_rejected`,
+  `I13_not_revoked_accepted`, `I13_revoked_example`, `I13_not_revoked_example`. Total 42 teoremas,
+  0 sorry. Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — aserciones I13 contra `delete()`/
+  `_denylist_match`: re-write de key revocada => rechazado (ValueError); valor distinto => permitido.
+  20 PASS / 0 FAIL (ejecutado). `test_similarity_denylist.py` sigue en verde (sin regresión).
+
+- **Documentación** `docs/refinement.md` (puente I13), `docs/verification_strategy.md` (I13 en Lean)
+  y `README.md` (I13 en el bullet de Lean proofs).
+
+- **Medición (sin degradación)** — antes: 38 teoremas / 18 conformance; después: 42 teoremas /
+  20 conformance, `sorry` = 0 en ambos. El gate completo (`run_python_tests.sh`) reporta 3 fallos
+  NO relacionados con este cambio: `test_extraction.py` y `test_vision_ocr.py` (fixtures locales
+  `motor_diseno.tex` / `documento_ingenieria.pdf` ausentes, gitignored) y
+  `test_agent_launcher_bwrap.py` (pasa standalone, flaky en el gate).
+
+---
+
 ## Teorema Lean de I12 (sentinela) + conformance — 2026-12-05
 
 - **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I12 (sentinela) ahora con teoremas
