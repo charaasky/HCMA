@@ -54,6 +54,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | `HCMA.lean` `I9_no_foreign_private`/`visibleFor` (`ScopedFact`) | `_scope_sql` (filtro en SQL) | I9 (IFC / scope privado) |
 | `HCMA.lean` `I7_*` (`FactEntry`/`reconciled`) | `verify()` (reconciliación fact↔log) | I7 (fact_sin_evento / evento_sin_fact / payload_divergente) |
 | `HCMA.lean` `I12_*` (`sentinel`/`writeAccepts`) | `_is_sentinel` rechaza en `write()` | I12 (sentinela: el desconocimiento no es un hecho) |
+| `HCMA.lean` `I13_*` (`denied`/`writeAllowed`) | `_denylist_match` al inicio de `write()` | I13 (denylist: revocado no se re-aprende) |
 
 ## 4. Gaps (honestos, no ocultos)
 

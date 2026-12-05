@@ -43,7 +43,7 @@ HCMA usa **tres** herramientas, cada una en su capa:
 | I10 identidad claim | ❌ | `write chat:*` | ❌ | `test_claims_dedup` |
 | I11 source gating | ✅ (2) | triggers `:450–486` | ✅ | `test_ingesta_mcp`, `test_codigo_no_calculadora` |
 | I12 sentinela | ✅ **(4, nuevo)** | `:95` | ✅ **(nuevo)** | `test_authority_invariant` |
-| I13 denylist | ❌ | `:1469` | ❌ | `test_similarity_denylist` |
+| I13 denylist | ✅ **(4, nuevo)** | `:1469` | ✅ **(nuevo)** | `test_similarity_denylist` |
 | T6 gate | ❌ | `hcma_recall` | ❌ | `test_retrieval_entities` |
 
 **Gap duro:** 5 de 14 (I7, I10, I12, I13, T6) siguen en código + test adversarial, sin teorema Lean.

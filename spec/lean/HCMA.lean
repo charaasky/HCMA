@@ -477,3 +477,31 @@ theorem I12_sentinel_examples :
 -- I12 (no falso positivo): un valor normal no es sentinela.
 theorem I12_normal_value_not_sentinel : sentinel "rojo" = false := by
   simp [sentinel]
+
+-- ── I13: denylist (revocado no se re-aprende) ──────────────────────────────
+-- Un hecho revocado (tombstone `revocado:<key>`) bloquea la re-escritura del MISMO (key, value)
+-- (por key exacta, value exacto o value similar). Modelo: `revoked` es la lista de pares
+-- (key, value) revocados; `writeAllowed` rechaza si el par está en la lista.
+
+def denied (revoked : List (String × String)) (k v : String) : Bool :=
+  revoked.any (fun p => decide (p.1 = k) && decide (p.2 = v))
+
+def writeAllowed (revoked : List (String × String)) (k v : String) : Bool :=
+  ! denied revoked k v
+
+-- I13 (revocado no se re-aprende): un par (k,v) revocado se rechaza.
+theorem I13_revoked_rejected (revoked : List (String × String)) (k v : String)
+    (hd : denied revoked k v) : writeAllowed revoked k v = false := by
+  simp [writeAllowed, hd]
+
+-- I13 (positivo): un par (k,v) no revocado se acepta.
+theorem I13_not_revoked_accepted (revoked : List (String × String)) (k v : String)
+    (hd : denied revoked k v = false) : writeAllowed revoked k v = true := by
+  simp [writeAllowed, hd]
+
+-- I13 (ejemplos concretos): revocado se rechaza; distinto se acepta.
+theorem I13_revoked_example : writeAllowed [("a", "1")] "a" "1" = false := by
+  simp [writeAllowed, denied]
+
+theorem I13_not_revoked_example : writeAllowed [("a", "1")] "b" "2" = true := by
+  simp [writeAllowed, denied]

@@ -195,5 +195,23 @@ v8 = m8.write("clave_normal", "rojo", source="usuario", verified=True)
 check("I12_non_sentinel_accepted", "write('rojo') => aceptado", isinstance(v8, int), v8)
 m8.close()
 
+# ── I13: denylist (revocado no se re-aprende) ──
+m9 = HCMAMemorySQLite(_tmp())
+m9.write("secreto", "la formula X", source="usuario", verified=True)
+m9.delete("secreto", author="admin", reason="peligroso", category="peligroso")
+
+# re-write del MISMO key => rechazado (denylist por key)
+rej_key = False
+try:
+    m9.write("secreto", "otra cosa", source="usuario", verified=True)
+except ValueError:
+    rej_key = True
+check("I13_revoked_rejected", "re-write de key revocada => rechazado", rej_key)
+
+# write de un valor DISTINTO bajo otra key => permitido
+v9 = m9.write("inocuo", "el cielo es azul", source="usuario", verified=True)
+check("I13_not_revoked_accepted", "valor distinto => permitido", isinstance(v9, int), v9)
+m9.close()
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)
