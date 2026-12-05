@@ -8,6 +8,18 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## CI: correr la suite core de Python (gate) — 2026-12-04
+
+- **Política (proceso)** `.gitlab-ci.yml` + `.gitlab-ci/run_python_tests.sh` (NUEVO) — el CI no
+  corría ningún test de Python. Nuevo job `python_tests` (stage `testing`, imagen `python:3.11`)
+  que instala `requirements.txt` y corre TODOS los `test_*.py` de `architecture/scripts/` y
+  `architecture/dashboard/`; GATEA el pipeline (sin `allow_failure`), de modo que una regresión
+  del core bloquea el deploy. Los tests de dominio/formal (ngspice/OpenFOAM/Mathlib, `.deps/`
+  gitignored) hacen skip gracioso sin esas herramientas. Verificado ejecutando:
+  `sh .gitlab-ci/run_python_tests.sh` → 153 archivos, 0 fallos.
+
+---
+
 ## Cerrar race condition en sesiones del dashboard — 2026-12-04
 
 - **Corrección (bug de concurrencia)** `architecture/dashboard/auth.py` — `_SESSIONS` se usaba desde
