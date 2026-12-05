@@ -329,7 +329,14 @@ sh "${REPO}/architecture/setup/hcma-health-check.sh" || hc=$?
 echo ""
 echo "================================================================================"
 echo "  ACCESO"
-echo "    Dashboard:  https://${DASH_HOST}:${DASH_PORT}/  (localhost/VPN-only)"
+echo "    Dashboard:   https://${DASH_HOST}:${DASH_PORT}/  (localhost/VPN-only)"
 echo "    Gateway LLM: https://${DASH_HOST}:${DASH_PORT}/v1"
+if [ -n "${ADMIN_USER}" ]; then
+  if [ "${ADMIN_PW}" = "__YA_CONFIGURADA__" ]; then
+    echo "    Admin:        ${ADMIN_USER}  (contraseña ya configurada; no rota en reinstall)"
+  else
+    echo "    Admin:        ${ADMIN_USER} / ${ADMIN_PW}  (primer ingreso: cambiar contraseña)"
+  fi
+fi
 echo "================================================================================"
 exit "$hc"
