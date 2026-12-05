@@ -33,6 +33,11 @@ transition to its enforcement point in the code and its adversarial test:
 The **Features** section below is the *what*; the refinement matrix is the *where and how* each
 claim is enforced and tested.
 
+**Independent read-only auditor** (issue #84): `python3 architecture/scripts/hcma_audit.py <store.db>`
+re-verifies the hash-chain + data invariants (I1/I3/I4/I5/I6/I7/I9/I10) from a copy of the store,
+without importing the monitor code — the "who watches the watcher" check. Copy the `.db` (plus
+`-wal`/`-shm` if WAL is not checkpointed) and run it offline.
+
 ## Features
 
 A quick index of everything HCMA does, grouped by area. Details live in the sections below.

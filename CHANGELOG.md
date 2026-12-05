@@ -8,6 +8,25 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Auditor offline independiente (read-only) — cierra #84 — 2026-12-05
+
+- **Corrección (verificabilidad externa)** — nuevo `architecture/scripts/hcma_audit.py`: auditor
+  **independiente** que abre el store en `mode=ro` y re-verifica la cadena de hash + invariantes
+  (I1/I3/I4/I5/I6/I7/I9/I10) con su **propia** lógica (`sqlite3` + stdlib, NO importa
+  `sqlite_memory`). Es el "¿quién vigila al vigilante?": un tercero lo corre sobre una copia del
+  store y detecta tampering aunque el `verify()` del monitor estuviera comprometido. Incluye la
+  reconciliación de campos inmutables (`fuente`/`verified`/`meta`) y los predicados mutables
+  (`canonico_sin_autoridad`, `claim_duplicado`, `scope_clave_invalida`).
+
+- **Test** — `test_hcma_audit.py` (gate-covered): store sano => OK; cadena rota, demote del
+  canónico, relabel de fuente, claim duplicado y scope inválido => detectados.
+
+- **Documentación** — README (auditor independiente en "Auditing this system").
+
+- **Medición (sin degradación)** — gate: 0 regresiones nuevas; conformance/Lean sin cambios.
+
+---
+
 ## Documentar el threat model residual (el LLM) — cierra #86 — 2026-12-05
 
 - **Corrección (documentación/honestidad)** — `docs/threat_model.md` suma la §6 "Threat model
