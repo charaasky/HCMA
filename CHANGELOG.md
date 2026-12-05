@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Documentación + test: frontera RECALL_PURO vs HIT_CONTEXTUAL (gate léxico) — 2026-12-05
+
+- **Corrección (documentación de honestidad)** `README.md` — la sección "Deterministic recall" deja
+  explícito que el gate es **léxico, no semántico** (lowercase + sin acentos + stem + sin stopwords;
+  `cob_key` de la key + `residuo`), con una tabla de ejemplos RECALL_PURO / HIT_CONTEXTUAL / NO_HIT
+  y una advertencia: NO hay sinónimos, paráfrasis, entailment ni cruce de idiomas ("perro" ≠ "dog").
+  Así el usuario no espera comprensión semántica del gate.
+
+- **Corrección (test de regresión)** `architecture/dashboard/test_hcma_recall.py` — se añade la
+  frontera explícita RECALL_PURO vs HIT_CONTEXTUAL (antes HIT_CONTEXTUAL quedaba confundido en el
+  "NO_RECALL" del golden set) y un bloque "léxico, no semántico" (paráfrasis / sinónimo / inglés →
+  NO_HIT). Verificado ejecutando: `python3 architecture/dashboard/test_hcma_recall.py` → todos los
+  casos OK.
+
+---
+
 ## Cobertura: fallo de conexión + reclaim de tareas (session identity) — 2026-12-05
 
 - **Corrección (cobertura; gap real)** — el camino "socket muere → `_close_session` →
