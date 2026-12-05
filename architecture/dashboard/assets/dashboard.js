@@ -477,18 +477,64 @@ const TABLES = {
   },
 };
 
+/* ── Help manual: glossary + tab overview (Spanish, matching the table help) ── */
+const GLOSARIO = [
+  { term: 'hecho (fact)', def: 'Unidad mínima de memoria: (clave, valor, versión, verified, authority, stale, fuente).' },
+  { term: 'clave (key)', def: 'Identificador único del hecho, con namespace (skill:, fuente:, cota:, uso:, incidente:, herramienta:). Los privados usan u:<usuario>:.' },
+  { term: 'verified', def: 'Hecho verificado por un verificador determinista (calculadora, verificador físico). El LLM nunca puede declarar verified.' },
+  { term: 'authority', def: 'Si el hecho es canónico (authority=1) o solo una reclamación/claim (authority=0). El source gating impide que una fuente no autorizada pise un hecho canónico.' },
+  { term: 'stale', def: 'Hecho retractado o borrado. El borrado es una lápida (tombstone): invalida, no borra los bytes.' },
+  { term: 'fuente (source)', def: 'Quién firmó el hecho (ingeniero, calculadora, orquestador…). Condiciona si puede ganar autoridad.' },
+  { term: 'linaje (lineage)', def: 'De qué hechos depende (derived_from). Borrar una clave invalida sus dependientes por herencia.' },
+  { term: 'hash chain', def: 'Log de auditoría append-only con hash encadenado: evidencia de que ningún hecho se alteró sin detección.' },
+  { term: 'quórum / multi-firma', def: 'Las acciones que degradan seguridad (borrar, rehabilitar incidente, aprobar instalación/cableado) requieren N validadores distintos; el proponente no vota su propia propuesta.' },
+  { term: 'denylist / lápida', def: 'Al borrar se escribe revocado:<clave> (hash del contenido + shingles) que bloquea la reaparición por clave o valor similar; el contenido queda como evidencia forense.' },
+  { term: 'recall gate', def: 'Puerta memory-first: primero se resuelve por memoria determinista. RECALL_PURO = responde el hipocampo solo (0 tokens, no puede contradecir); HIT_CONTEXTUAL = inyecta hechos y responde el LLM (advisory); NO_HIT = sin memoria, el LLM responde con guardia de privacidad.' },
+  { term: 'SOC', def: 'Detector estructural de contenido potencialmente inseguro (primer filtro barato; no es un control adversarial).' },
+  { term: 'scope', def: 'público (cualquier usuario puede consultarlo) vs privado (u:<usuario>:, solo ese usuario).' },
+  { term: 'skill', def: 'Conocimiento que el agente escribe una vez y reutiliza, con spec (contrato: entradas/salidas/tests dorados) y linaje.' },
+  { term: 'incidente', def: 'Escape detectado: detección → bloqueo → cuarentena → decisión humana (rehabilitar / parchar / eliminar).' },
+  { term: 'CMDB', def: 'Herramientas que el agente puede usar. Ciclo: solicitada → aprobada → instalada → cableada; solo «cableada» es consumible por el agente.' },
+  { term: 'SBOM', def: 'Inventario de binarios/bibliotecas con versiones, para réplica y escaneo de vulnerabilidades.' },
+  { term: '2FA (TOTP)', def: 'Segundo factor (RFC 6238) obligatorio en el primer login.' },
+  { term: 'roles', def: 'admin (gobernanza total), user/usuario (acciones operativas), viewer/visor (solo lectura).' },
+];
+
+const TABS_HELP = [
+  { tab: 'Chat', desc: 'Consultas al agente con memoria HCMA (recall gate). Opciones: usar memoria, información pública (visible para otros), razonar, diseño/fabricación. Permite adjuntar PDF o ingerir documento/link/texto.' },
+  { tab: 'Resumen', desc: 'Salud de componentes, recursos del sistema, errores recientes, egreso LLM, servicios HCMA y gráficas de tokens, costo, llamadas, latencia, evasión y cuellos de botella.' },
+  { tab: 'Memoria', desc: 'Línea de tiempo y anomalías (envenenamiento), SOC de contenido inseguro, revocaciones multi-firma, hechos crudos + log, documentos ingeridos (derecho al olvido) y log de auditoría (hash chain).' },
+  { tab: 'Skills', desc: 'Conocimiento aprendido por el agente: lista de skills y árbol de linaje (navegable y auditable).' },
+  { tab: 'Seguridad', desc: 'Observabilidad de enforcement (P0), incidentes de escape y acciones gobernadas por quórum de seguridad.' },
+  { tab: 'Herramientas', desc: 'VM (Firecracker), herramientas CMDB (aprobación humana) e inventario SBOM.' },
+  { tab: 'LLM', desc: 'Conexión del agente al LLM (provider, base URL, API key cifrada, LLM local) y gateway OpenAI-compatible para Zed/VSCode/chat.' },
+  { tab: 'Usuarios', desc: 'Consola de administración (alta/baja/modificación de usuarios, roles e IPs permitidas) e intentos de login (anti fuerza bruta). Visible solo para admin.' },
+];
+
 function buildHelp(){
   const filtroTipo = c => c.filter==='select'?t('lista desplegable'):c.filter==='text'?t('texto libre'):c.filter==='none'?t('solo consulta avanzada'):'—';
+
+  const glosario = `<details open><summary>${t('Glosario — qué significa cada término')}</summary>`+
+    `<table><tr><th>${t('término')}</th><th>${t('qué es / para qué sirve')}</th></tr>`+
+    GLOSARIO.map(g=>`<tr><td class="mono">${esc(g.term)}</td><td>${esc(g.def)}</td></tr>`).join('')+`</table></details>`;
+
+  const tabsHelp = `<details open><summary>${t('Pestañas — qué se ve en cada una')}</summary>`+
+    `<table><tr><th>${t('pestaña')}</th><th>${t('qué contiene')}</th></tr>`+
+    TABS_HELP.map(x=>`<tr><td class="mono">${esc(x.tab)}</td><td>${esc(x.desc)}</td></tr>`).join('')+`</table></details>`;
+
   const html = Object.entries(TABLES).map(([id, meta])=>{
     const cols = meta.cols.map(c=>`<tr><td class="mono">${esc(t(c.label))}</td><td class="mono">${esc(c.key)}</td><td>${esc(t(c.help))}</td><td class="k">${filtroTipo(c)}</td></tr>`).join('');
     return `<details><summary>${esc(t(meta.title))}</summary><p class="muted">${esc(t(meta.desc))}</p>`+
       `<table><tr><th>${t('columna')}</th><th>${t('campo (consulta)')}</th><th>${t('qué significa / para qué sirve')}</th><th>${t('filtro')}</th></tr>${cols}</table></details>`;
   }).join('');
+
   $('help_panel').innerHTML =
     `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">`+
-      `<h2 style="margin:0">${t('Manual de ayuda — columnas, filtros y consultas')}</h2>`+
+      `<h2 style="margin:0">${t('Manual de ayuda')}</h2>`+
       `<button onclick="toggleHelp()">${t('cerrar')}</button></div>`+
-    `<div class="muted" style="margin:8px 0 4px">${t('Cada tabla tiene una barra de filtros (desplegable para categorías, texto libre para nombres/marcas de tiempo), paginación (20/60/100/custom) y una caja de consulta avanzada con la sintaxis campo op valor unida por AND/OR.')}</div>`+html;
+    `<div class="muted" style="margin:8px 0 4px">${t('Glosario de conceptos, qué se ve en cada pestaña y el detalle de cada tabla (columnas, filtros y consultas).')}</div>`+
+    glosario+tabsHelp+
+    `<div class="muted" style="margin:10px 0 4px">${t('Cada tabla tiene una barra de filtros (desplegable para categorías, texto libre para nombres/marcas de tiempo), paginación (20/60/100/custom) y una caja de consulta avanzada con la sintaxis campo op valor unida por AND/OR.')}</div>`+html;
 }
 
 function toggleHelp(){
