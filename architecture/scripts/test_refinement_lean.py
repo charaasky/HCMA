@@ -178,5 +178,22 @@ check("I7_fact_without_event_breaks", "evento borrado => fact_sin_evento",
       any(p["tipo"] == "fact_sin_evento" for p in r["problemas"]), r)
 m7.close()
 
+# ── I12: sentinela (el conocimiento ausente no es un hecho) ──
+m8 = HCMAMemorySQLite(_tmp())
+sentinel_rejected = True
+for sval in ("no sé", "n/a", "null", "desconocido", "sin datos"):
+    try:
+        m8.write("clave_sent", sval, source="usuario", verified=True)
+        sentinel_rejected = False
+        break
+    except ValueError:
+        pass
+check("I12_sentinel_rejected", "write(sentinela) => rechazado (ValueError)", sentinel_rejected)
+
+# un valor normal sí se escribe
+v8 = m8.write("clave_normal", "rojo", source="usuario", verified=True)
+check("I12_non_sentinel_accepted", "write('rojo') => aceptado", isinstance(v8, int), v8)
+m8.close()
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)

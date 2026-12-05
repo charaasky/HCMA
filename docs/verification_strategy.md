@@ -42,7 +42,7 @@ HCMA usa **tres** herramientas, cada una en su capa:
 | I9 scope/privado | ✅ **(3, nuevo)** | `_scope_sql :286` | ✅ **(nuevo)** | `test_alcance_privado`, `test_privacidad_fable12` |
 | I10 identidad claim | ❌ | `write chat:*` | ❌ | `test_claims_dedup` |
 | I11 source gating | ✅ (2) | triggers `:450–486` | ✅ | `test_ingesta_mcp`, `test_codigo_no_calculadora` |
-| I12 sentinela | ❌ | `:95` | ❌ | `test_authority_invariant` |
+| I12 sentinela | ✅ **(4, nuevo)** | `:95` | ✅ **(nuevo)** | `test_authority_invariant` |
 | I13 denylist | ❌ | `:1469` | ❌ | `test_similarity_denylist` |
 | T6 gate | ❌ | `hcma_recall` | ❌ | `test_retrieval_entities` |
 
