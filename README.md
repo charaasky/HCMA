@@ -640,6 +640,72 @@ hcma/                # core library (research mode): GovernedMemory / RecallGate
 examples/            # quickstart.py — the 3-minute governed-memory demo
 ```
 
+## Integrity, optimization & attribution (module map)
+
+Four subsystems that often get conflated. They share one discipline ("propose, then verify with a
+non-LLM mechanical predicate") but do different jobs.
+
+### 1. Hash chain (tamper evidence, I3/I4)
+
+- `architecture/scripts/sqlite_memory.py::_append_log` — a **linear** SHA-256 chain, not a Merkle
+  tree: `h = sha256(prev_h + "|" + canonical_json)`, appended to `facts_log` with the anchor
+  `last_log_hash` in `hcma_meta`.
+- Formalized in `spec/lean/HCMA.lean` (`hashFn` opaque + `hashFn_injective`).
+- **Unkeyed by design**: an attacker with full write access to the store could recompute it. The
+  real trust anchor lives *outside* the store — the signed checkpoint (`checkpoint.json` +
+  Ed25519 sig against `/etc/hcma/publica.pin`).
+
+### 2. AIMIP (exact discrete optimization + attribution)
+
+- `architecture/scripts/aimip_rp.py` — verified core: exact energy minimization over a **DAG of
+  labeled nodes** (states `k`, unary costs `D`, transition costs `c`, edge weights `w`,
+  admissibility, closure). Dual implementation: `enumerate_exact` (solver) vs
+  `enumerate_exact_reference` (independent verifier, over plain data).
+- `architecture/scripts/aimip_cli.py` — CLI with four commands:
+  - `solve` — verified exact optimum.
+  - `necessity` — classifies *load-bearing* transitions (removing one raises the optimum), with
+    infeasibility certificates.
+  - `mobius` — Möbius/Harsanyi attribution `g(S) = C(∅) − C(S)` over a lattice.
+  - `mincut` — submodular binary energy (graph cut).
+- `architecture/scripts/test_aimip_cli.py` — regression test.
+
+### 3. Lineage (grade computed from the DAG, not declared)
+
+- `architecture/scripts/lineage.py` — the confidence grade of a fact is **computed** from the
+  roots of its `derived_from` DAG: `fuente:*` / `cota:*` = oracle (only if `authority`),
+  `skill:*:spec` = form. Grades: `canonico > conforme > desconocido`.
+- `architecture/scripts/deontics.py` consumes it (`lineage.grade`).
+- `architecture/scripts/topology.py`, `block_topology.py`, `general_grade.py` — block topology and
+  the combined degree (the same DAG, at the *deliverable* level).
+
+### 4. Möbius / Dilworth (attribution & poset structure)
+
+- `architecture/scripts/aimip_rp.py::mobius_decompose` + `verify_mobius` — the Möbius (Harsanyi)
+  transform `Δ_S = Σ_{T⊆S} (−1)^{|S|−|T|} g(T)` and its exact reconstruction `g(S) = Σ_{T⊆S} Δ_T`.
+- `docs/nota_mobius_thread.md` — the mathematical thread: Möbius inversion over three posets
+  (divisibility/​primes, the AIMIP DAG, the exact enumerator). Honest status: **tool demonstrated,
+  discovery open**.
+- `architecture/scripts/experiment_mobius_candidate2.py` — candidate (2) of that note, tested and
+  **negative** (no natural arithmetic cost reproduces `μ(n)`).
+- `resultados/dilworth/` — Dilworth's theorem (chains/antichains) over the same poset structure.
+
+### How AIMIP connects to governed memory (deep dive)
+
+`aimip_rp` solves: given nodes with labeled states and pairwise transition costs, find the
+**minimum-cost assignment** subject to admissibility/closure — and, crucially, prove it *twice*
+(solver + independent reference layer) so the result is a verified computation, not a self-report.
+
+It is the same *object* the memory store already tracks: the `derived_from` DAG (lineage).
+`lineage.py` reads that DAG to grade a fact; AIMIP/Möbius/necessity would optimize and *attribute*
+over it — answering "which node/transition is load-bearing?" and "how much does each feature
+contribute?" with exact rationals.
+
+**Current wiring (honest):** AIMIP is a **standalone verified tool** — `sqlite_memory.py` /
+`monitor_facade.py` do **not** import it, and the write-path does not call it. The connection is
+conceptual (same DAG/poset, same propose→verify discipline), not yet an integrated pipeline. This
+is what makes the "optimization network over related knowledge" a *research result to close*, not a
+shipped integration.
+
 ## Documentation
 
 - [`architecture/TROUBLESHOOTING.md`](architecture/TROUBLESHOOTING.md) — requirements + troubleshooting.
