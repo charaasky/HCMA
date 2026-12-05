@@ -52,6 +52,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | `HCMA.lean` `version_monotone` | `version` PK monótona | I2 |
 | `HCMA.lean` `tamper_evidence` | `verify()` (replay del hash) | I3/I7 (tamper-evidence) |
 | `HCMA.lean` `I9_no_foreign_private`/`visibleFor` (`ScopedFact`) | `_scope_sql` (filtro en SQL) | I9 (IFC / scope privado) |
+| `HCMA.lean` `I7_*` (`FactEntry`/`reconciled`) | `verify()` (reconciliación fact↔log) | I7 (fact_sin_evento / evento_sin_fact / payload_divergente) |
 
 ## 4. Gaps (honestos, no ocultos)
 

@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Teorema Lean de I7 (reconciliación fact↔log) + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I7 (reconciliación fact↔log) ahora
+  con teoremas Lean: `FactEntry`/`sameEntry`/`reconciled` + `I7_fact_without_event_breaks`,
+  `I7_event_without_fact_breaks`, `I7_payload_divergence_detected`, `I7_self_reconciled`.
+  Total 34 teoremas, 0 sorry. Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 4 aserciones I7 contra `verify()`:
+  store sano => ok; value alterado => `fact_payload_divergente`; fact borrado => `evento_sin_fact`;
+  evento borrado => `fact_sin_evento`. 16 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I7 en el puente), `docs/verification_strategy.md`
+  (I7 marcado en Lean) y `README.md` (I7 en el bullet de Lean proofs).
+
+---
+
 ## Estrategia de verificación + teorema Lean de I9 (scope/IFC) — 2026-12-05
 
 - **Política (documentación de estrategia)** `docs/verification_strategy.md` (NUEVO) — matriz
