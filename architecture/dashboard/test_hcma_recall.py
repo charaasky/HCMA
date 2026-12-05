@@ -56,6 +56,40 @@ def main():
         if not pass_:
             print("       evidencia:", d.get("evidencia"))
 
+    # ── RECALL_PURO vs HIT_CONTEXTUAL (frontera explícita, no solo "NO_RECALL") ──
+    # RECALL_PURO = la key cubre la query y NO sobra nada (lookup puro, template sin LLM).
+    # HIT_CONTEXTUAL = la key está cubierta (HIT) pero la pregunta pide ALGO MÁS (residuo ≠ ∅):
+    # opinión, otro atributo, "por qué", etc. El hecho se inyecta como contexto y responde el LLM.
+    frontera = [
+        ("color del perro", "RECALL_PURO"),
+        ("de qué color es mi perro y cuánto pesa", "HIT_CONTEXTUAL"),
+        ("qué opinás del color de mi perro", "HIT_CONTEXTUAL"),
+    ]
+    for q, expected in frontera:
+        d = R.resolve(q, m, top_k=5)
+        pass_ = (d["tipo"] == expected)
+        ok &= pass_
+        print(f"  [{'OK' if pass_ else 'FAIL'}] {q!r} -> {d['tipo']} (esperado {expected})")
+        if not pass_:
+            print("       evidencia:", d.get("evidencia"))
+
+    # ── El gate es LÉXICO, no semántico: sinónimos/paráfrasis NO resuelven determinista ──
+    # Un humano entiende "el animal de mi casa" = "mi perra", pero el gate solo compara tokens
+    # (lowercase + sin acentos + stem + sin stopwords). No hay resolución por comprensión:
+    # estas queries caen a NO_HIT (a lo sumo contexto débil), nunca RECALL_PURO.
+    lexico = [
+        ("el animal de mi casa de qué color es", "NO_HIT"),
+        ("cuál es la tonalidad del can", "NO_HIT"),
+        ("what's the colour of my dog", "NO_HIT"),   # sin traducción perro↔dog
+    ]
+    for q, expected in lexico:
+        d = R.resolve(q, m, top_k=5)
+        pass_ = (d["tipo"] == "NO_HIT")
+        ok &= pass_
+        print(f"  [{'OK' if pass_ else 'FAIL'}] {q!r} -> {d['tipo']} (esperado {expected})")
+        if not pass_:
+            print("       evidencia:", d.get("evidencia"))
+
     # Overlap por VALUE (no por KEY): preguntar por el CONTENIDO de un hecho debe devolverlo como
     # contexto (no RECALL_PURO, pero sí en hechos), para que el LLM pueda responder
     # "guiya era el apodo de tu perra". Antes esto se descartaba (m<1 en la KEY).

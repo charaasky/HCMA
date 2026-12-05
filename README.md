@@ -137,6 +137,23 @@ flowchart TD
 - A deterministic **coverage gate** (`hcma_recall.py`, FTS + shared stem) returns `RECALL_PURO`
   (answer without the LLM), `HIT_CONTEXTUAL` (inject + advisory LLM) or `NO_HIT`. Claims are always
   attributed ("me dijiste" / "según <autor>"), never presented as canon.
+
+The gate is **lexical, not semantic**: it lowercases, strips accents, stems and drops stopwords,
+then measures how much the **key** covers the query (`cob_key`) and what is left over (`residuo`).
+The **key** qualifies the answer; the **value** only reduces the residue.
+
+| Query (with fact `color_perro = gris`) | Gate | Why |
+|---|---|---|
+| "de qué color es mi perro" | `RECALL_PURO` | key covered, nothing left → template answer, no LLM |
+| "de qué color es mi perro y cuánto pesa" | `HIT_CONTEXTUAL` | key covered, "pesa" left over → inject fact + LLM |
+| "qué opinás del color de mi perro" | `HIT_CONTEXTUAL` | "opinas" left over (opinion) → inject fact + LLM |
+| "el animal de mi casa de qué color es" | `NO_HIT` | no token overlap with the key (no synonyms) |
+| "cuál es la tonalidad del can" | `NO_HIT` | synonym ("tonalidad"/"can") not understood |
+
+**No semantic understanding**: the gate has no synonyms, paraphrases, entailment or cross-lingual
+matching ("perro" ≠ "dog"). A query that is not a near-lexical lookup of a stored key falls to
+`HIT_CONTEXTUAL` (fact offered as context) or `NO_HIT` (pipeline continues) — never a false
+`RECALL_PURO`.
 - **Entity-scoped keys + multi-word alias**: entities resolve through materialized
   `alias:<surface>` edges (multi-word "san martin" included) and a **closed-world** block per entity
   (`facts_entidad`), so "caballo de san martin" never collides with "caballo de delaware".
