@@ -36,7 +36,7 @@ def test_caso_real():
     # exactamente lo que quedó en el store real
     m.write("perro:nombre", "luna", source="chat:usuario", meta={"usuario": "admin"})
     m.write("perro:color", "negra con punta de cola blanca", source="chat:usuario", meta={"usuario": "admin"})
-    keys = {f["key"] for f in m.buscar_claimed("como era mi perra?", top_k=10)}
+    keys = {f["key"] for f in m.search_claimed("como era mi perra?", top_k=10)}
     check("FTS: 'como era mi perra?' trae perro:color (antes no)", "perro:color" in keys, str(keys))
     d = HR.resolve("de que color era mi perra?", m)
     check("gate: 'de que color era mi perra?' => perro:color",
@@ -60,7 +60,7 @@ def test_invariante_candidatos_cubren_gate():
         m.write("k%d:%s" % (i, w), "v%d" % i, source="chat:usuario", meta={"usuario": "u"})
     fallas = []
     for q in palabras:
-        keys = {f["key"] for f in m.buscar_claimed(q, top_k=50)}
+        keys = {f["key"] for f in m.search_claimed(q, top_k=50)}
         for i, w in enumerate(palabras):
             if stem_token(w) == stem_token(q) and ("k%d:%s" % (i, w)) not in keys:
                 fallas.append((q, w))

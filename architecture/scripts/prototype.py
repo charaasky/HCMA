@@ -1047,7 +1047,7 @@ class HCMAMemory:
 
     def search(self, query, top_k=5, min_score=0.5):
         """Recupera hechos vigentes (verified) por consulta. Determinista (overlap de tokens
-        sobre state()). Misma interfaz que HCMAMemorySQLite.buscar (que usa FTS5).
+        sobre state()). Misma interfaz que HCMAMemorySQLite.search (que usa FTS5).
         `min_score` evita cortar el pipeline córtex por un match débil de una sola palabra."""
         state = self.state()
         if not state:

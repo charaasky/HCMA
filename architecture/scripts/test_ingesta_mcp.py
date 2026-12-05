@@ -56,7 +56,7 @@ def _memoria_con_receta():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
     MC.descubrir_server(m, "proveedor-docs", session_id="op")
     MC.pinear_server(m, "proveedor-docs", "humano")
-    MC.registrar_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
+    MC.register_recipe(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
                         proyeccion=PROY, descripcion="busca docs", session_id="op")
     MC.pinear_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
                      proyeccion=PROY, descripcion="busca docs", autor_humano="humano")

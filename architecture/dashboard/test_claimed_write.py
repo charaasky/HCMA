@@ -157,7 +157,7 @@ def main():
     n = m.migrate_chat_verified_to_claimed()
     current_child = m.current("hija:nombre")
     cur_fis = m.current("fisica:constante")
-    claims = m.buscar_claimed("nombre de mi hija", top_k=5)
+    claims = m.search_claimed("nombre de mi hija", top_k=5)
     check("migration downgrades chat-verified to claimed",
           n == 1 and current_child is None and cur_fis is not None and cur_fis["verified"]
           and any(f["key"] == "hija:nombre" and f.get("tier") == "claimed" for f in claims),

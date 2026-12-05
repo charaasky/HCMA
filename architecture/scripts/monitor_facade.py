@@ -93,6 +93,7 @@ _OPERATION_HANDLERS = {
     'escribir_respuesta': '_op_write_response',
     'escribir_chunk': '_op_write_chunk',
     'escribir_calculo': '_op_write_calculation',
+    'escribir_forecast': '_op_write_forecast',
     'create_alias': '_op_create_alias',
     'create_property': '_op_create_prop',
     'pedir_autorizacion': '_op_request_authorization',
@@ -106,6 +107,7 @@ _OPERATION_HANDLERS = {
     'tareas_ready': '_op_tasks_ready',
     'registrar_incidente': '_op_register_incident',
     'eliminar_incidente': '_op_delete_incident',
+    'eliminar_hecho': '_op_delete_fact',
     'propose_governed_action': '_op_propose_governed_action',
     'vote_governed_action': '_op_vote_governed_action',
     'listar_acciones_gobernadas': '_op_list_governed_actions',
@@ -122,6 +124,8 @@ _OPERATION_HANDLERS = {
     'aprobar_cableado_herramienta': '_op_approve_tool_wiring',
     'rechazar_herramienta': '_op_reject_tool',
     'listar_herramientas': '_op_list_tools',
+    'registrar_mcp_tool': '_op_register_mcp_tool',
+    'listar_mcp': '_op_list_mcp',
     'reportar_exit_agente': '_op_report_agent_exit',
     'pedir_egreso': '_op_request_egress',
     'promote_claim': '_op_promote_claim',
@@ -185,7 +189,7 @@ class MonitorFacade:
         # PRIVACY (Fable ruling #5): the agent (untrusted runtime) does NOT read private facts
         # `u:<owner>:*`. The private scope is only for the authenticated chat (dashboard recall).
         import sqlite_memory as SM
-        if SM.es_privada(key):
+        if SM.is_private(key):
             raise OpError("leer_clave: private key not accessible to the agent")
         fact = self.memory.current(key)
         if fact is None:
@@ -290,7 +294,7 @@ class MonitorFacade:
                         "detalle": f"write rejected: '{prefijo}' is an alias surface (write alias:{prefijo})"}
         if privado_de is not None:
             import sqlite_memory as SM
-            key = SM.clave_privada(privado_de, key)
+            key = SM.private_key(privado_de, key)
         try:
             # P0-A: chat never self-verifies. Facts enter as claims with source 'chat:usuario',
             # verified=0 and authority=0. They do not overwrite verified facts; conflicting
@@ -366,7 +370,7 @@ class MonitorFacade:
         return {"ok": True, "version": version, "key": key,
                 "detalle": "response cached (unverified, cannot be promoted)"}
 
-    def _op_escribir_forecast(self, op, session_id=None):
+    def _op_write_forecast(self, op, session_id=None):
         """HUMAN (dashboard): persist an advisory forecast signal (drift) as OBSERVED.
 
         Invariants: key `forecast:*`, source 'forecast:<method>', verified=0/authority=0
@@ -427,7 +431,7 @@ class MonitorFacade:
         lineage cannot self-certify (paper rule E1).
 
         Scope (Fable ruling #6): a chat calculation follows the user's tilde; `privado` prepends
-        `u:<owner>:` (the caller `resolver_calculo` passes `privado` by default)."""
+        `u:<owner>:` (the caller `resolve_calculation` passes `privado` by default)."""
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
@@ -452,7 +456,7 @@ class MonitorFacade:
                 SM.dueno_id(usuario)
             except ValueError as e:
                 return {"ok": False, "detalle": f"write rejected: {e}"}
-            key = SM.clave_privada(usuario, key)
+            key = SM.private_key(usuario, key)
         try:
             version = self.memory.write(key, value, unit=unit, source="calculadora",
                                          verified=True, derived_from=derived_from,
@@ -619,7 +623,7 @@ class MonitorFacade:
         # PRIVACY (Fable ruling #5): state() is the canonical view the AGENT sees; private facts
         # `u:<owner>:*` must not reach the untrusted runtime.
         import sqlite_memory as SM
-        st = {k: v for k, v in st.items() if not SM.es_privada(k)}
+        st = {k: v for k, v in st.items() if not SM.is_private(k)}
         return {"ok": True, "estado": st}
 
     # ── task pool (task_pool.py) ─────────────────────────────────────────────
@@ -887,7 +891,7 @@ class MonitorFacade:
             raise OpError("restaurar_hecho requires key str")
         return {"ok": self.memory.restore(key, author=author, reason=reason)}
 
-    def _op_eliminar_hecho(self, op, session_id=None):
+    def _op_delete_fact(self, op, session_id=None):
         """HUMAN: DIRECT governed deletion of a fact (without quorum). Only allowed when there are
         FEWER validators registered than the quorum (no co-validator can sign). Otherwise deletion
         MUST go through propose → vote (quorum). The MONITOR enforces this (not just the dashboard):
@@ -1048,7 +1052,7 @@ class MonitorFacade:
         import mcp_catalog as MCPC
         return {"ok": MCPC.revocar_server(self.memory, server_id, session_id or "humano", motivo)}
 
-    def _op_registrar_mcp_tool(self, op, session_id=None):
+    def _op_register_mcp_tool(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
         input_schema = op.get("input_schema")
@@ -1060,7 +1064,7 @@ class MonitorFacade:
             raise OpError("registrar_mcp_tool requires input_schema dict")
         import mcp_catalog as MCPC
         try:
-            key = MCPC.registrar_tool(self.memory, server_id, tool, input_schema,
+            key = MCPC.register_tool(self.memory, server_id, tool, input_schema,
                                       descripcion=descripcion, riesgo=riesgo,
                                       session_id=session_id or "humano")
         except ValueError as e:
@@ -1105,9 +1109,9 @@ class MonitorFacade:
         return {"ok": MCPC.marcar_deriva(self.memory, server_id, tool,
                                          autor=session_id or "detector", motivo=motivo)}
 
-    def _op_listar_mcp(self, op, session_id=None):
+    def _op_list_mcp(self, op, session_id=None):
         import mcp_catalog as MCPC
-        return {"ok": True, "mcp": MCPC.listar(self.memory)}
+        return {"ok": True, "mcp": MCPC.list_tools(self.memory)}
 
     def _op_ingestar_mcp(self, op, session_id=None):
         """HUMAN (governance, M2): MCP ingestion with SIGNED MANIFEST.
@@ -1277,7 +1281,7 @@ class MonitorFacade:
         # mcp: separate daemon (hcma-mcp-egress), NOT the http proxy (POST+body, returns content).
         import mcp_egress_client as MEC
         try:
-            meta, body = MEC.pedir_mcp(intent, nonce=nonce, epoca=epoch, hash_accion=hash_accion)
+            meta, body = MEC.request_mcp(intent, nonce=nonce, epoca=epoch, hash_accion=hash_accion)
         except MEC.McpEgressError as e:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"mcp egress blocked ({e.stage}): {e}"}

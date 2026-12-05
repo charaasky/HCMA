@@ -845,7 +845,7 @@ def _degenerate_response(query, content):
     return False, ''
 
 
-def sin_usuario_gateway(body):
+def no_user_gateway(body):
     """Endpoint /v1 (solo gateway key, SIN sesión de usuario): el `usuario` del body es
     controlable por el cliente y abriría la lectura de privados ajenos vía recall con alcance.
     El dashboard autenticado (`_chat`) no pasa por acá: construye su propio req con el usuario
@@ -911,7 +911,7 @@ def chat_completions(body):
     q = _last_user_text(body)
     # Deterministic letter/character counter (no LLM, no hallucination): '¿cuántas r hay en strawberry?'.
     if _parece_conteo_letras(q):
-        cnt = resolver_conteo_letras(q)
+        cnt = resolve_letter_count(q)
         if cnt.get("ok"):
             resp = _synthetic_response(model, cnt["texto"])
             resp["origen"] = "determinista"
@@ -1038,8 +1038,8 @@ def chat_completions(body):
     # Calculation router: if the query looks like a calculation and memory did not answer it, try the
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
     # lineage). If it is not a calculation or fails, continue with the generic LLM.
-    if _parece_calculo(q):
-        calc = resolver_calculo(q, model, usuario=user, alcance=scope)
+    if _looks_like_calculation(q):
+        calc = resolve_calculation(q, model, usuario=user, alcance=scope)
         if calc.get("ok"):
             resp = _synthetic_response(model, calc["texto"])
             resp["origen"] = "calculator"
@@ -1175,7 +1175,7 @@ def chat_completions(body):
     if not key and not local_enabled:
         raise GatewayError("LLM is not configured (API key missing from the panel)", status=400)
 
-    resp, veredicto, intentos = _llm_con_verificacion(base, key, provider, body, model, q)
+    resp, veredicto, intentos = _llm_with_verification(base, key, provider, body, model, q)
 
     # Agotado sin verificar: NO entregar la candidata alucinada (paper 1: el script es la autoridad).
     if veredicto == "fallo":
@@ -1292,7 +1292,7 @@ def _parece_conteo_letras(query):
             or "how many" in q or "count" in q or "contar" in q)
 
 
-def resolver_conteo_letras(query):
+def resolve_letter_count(query):
     """Contador DETERMINISTA de letras (sin LLM, sin alucinación).
 
     '¿Cuántas letras 'r' hay en 'strawberry'?' → n=3. Soporta también 'how many r's in strawberry'.
@@ -1347,18 +1347,18 @@ def resolver_conteo_letras(query):
 VERIFICADORES = []
 
 
-def _registrar_verificador(fn):
+def _register_verifier(fn):
     VERIFICADORES.append(fn)
     return fn
 
 
-def _verificador_conteo(q, content):
+def _count_verifier(q, content):
     """Verifica si el content contradice el conteo determinista de letras (si aplica).
 
     Es una red de seguridad para el caso en que la heurística pre-LLM no cortocircuitó (falso
     negativo), pero el resolver SÍ puede extraer y computar la cuenta correcta."""
     try:
-        cnt = resolver_conteo_letras(q)
+        cnt = resolve_letter_count(q)
     except Exception:
         return None
     if not cnt.get("ok"):
@@ -1371,10 +1371,10 @@ def _verificador_conteo(q, content):
     return "ok"
 
 
-_registrar_verificador(_verificador_conteo)
+_register_verifier(_count_verifier)
 
 
-def _verificar_respuesta(q, content):
+def _verify_response(q, content):
     """Corre TODOS los verificadores no-LLM. Devuelve 'ok' | 'fallo' | None."""
     resultado = None
     for fn in VERIFICADORES:
@@ -1398,7 +1398,7 @@ def _forward_llm(base, key, provider, body, model):
     return _from_openai(_forward_openai(base, key, body), model)
 
 
-def _llm_con_verificacion(base, key, provider, body, model, q, n_max=2):
+def _llm_with_verification(base, key, provider, body, model, q, n_max=2):
     """Forward + verificación con reintentos. Devuelve (resp, veredicto, intentos).
 
     veredicto: 'ok' (verificado mec), 'fallo' (agotado sin verificar), None (sin verificador aplicable)."""
@@ -1410,7 +1410,7 @@ def _llm_con_verificacion(base, key, provider, body, model, q, n_max=2):
         resp = _forward_llm(base, key, provider, _body, model)
         intentos += 1
         content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-        veredicto = _verificar_respuesta(q, content)
+        veredicto = _verify_response(q, content)
         if veredicto != "fallo":
             return resp, veredicto, intentos
         if intentos >= n_max:
@@ -1420,7 +1420,7 @@ def _llm_con_verificacion(base, key, provider, body, model, q, n_max=2):
                                 "Tu respuesta anterior no pasó la verificación determinista. Revisá y respondé de nuevo."}]
 
 
-_PISTAS_CALCULO = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",
+_CALCULATION_HINTS = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",
                    "velocidad", "choque", "encuentro", "pesa", "peso", "masa", "tiempo", "fuerza",
                    "km/h", "m/s", "kg", "joule", "watt", "volt", "amper", "potencia", "impacto",
                    "aceleracion", "aceleración", "volumen", "area", "área", "perimetro", "perímetro")
@@ -1456,7 +1456,7 @@ _NUM_PALABRAS = {
 }
 
 
-def _tiene_numero(q):
+def _has_number(q):
     """¿El texto lleva un número (dígito literal o palabra numérica ES/EN)? Cubre 'veintiuno', 'dos'…"""
     if re.search(r"\d", q):
         return True
@@ -1464,7 +1464,7 @@ def _tiene_numero(q):
     return any(t in _NUM_PALABRAS for t in toks)
 
 
-def _numero(texto):
+def _number(texto):
     """Parsea un número: dígito ('25', '3.5') o palabra numérica ES/EN ('cinco' -> 5, 'veinticinco' -> 25).
 
     Devuelve float o None. Multi-palabra ('veinte y cinco') -> None: lo resuelve el descomponedor."""
@@ -1478,14 +1478,14 @@ def _numero(texto):
     return _NUM_PALABRAS.get(s)
 
 
-def _parece_calculo(query):
+def _looks_like_calculation(query):
     """Cheap heuristic: does the query look numeric? Avoids calling the decomposition LLM on every
     message. A false positive only costs one decomposer call (it answers `es_calculo=false`); a false
     negative drops the deterministic calculator, so we bias toward detecting arithmetic."""
     q = (query or "").lower()
-    if not _tiene_numero(q):
+    if not _has_number(q):
         return False
-    if any(p in q for p in _PISTAS_CALCULO):
+    if any(p in q for p in _CALCULATION_HINTS):
         return True
     # aritmética explícita: operador aritmético (sin '-' suelto: es guion en 'T-800' / 'anti-replay')
     if re.search(r"[+*/=×÷^]|\d\s*-\s*\d", q):
@@ -1496,7 +1496,7 @@ def _parece_calculo(query):
     return False
 
 
-def _parece_codigo(text):
+def _looks_like_code(text):
     """Señales DETERMINISTAS de código (dictamen Fable, benchmark adversarial): word boundaries +
     contexto de llamada, SIN regla de llaves (que bloquea LaTeX/set/JSON = el caso de uso principal
     de la calculadora). Fail-safe: el falso positivo (fórmula que no se autocalcula) es seguro; el
@@ -1615,7 +1615,7 @@ def _parse_json_loose(text):
         return None
 
 
-_ULTIMO_CALCULO = {}   # user -> {"value": float, "name": str} (last deterministic result)
+_LAST_CALCULATION = {}   # user -> {"value": float, "name": str} (last deterministic result)
 
 _CONT_OPS = {
     "mas": "+", "más": "+", "menos": "-", "por": "*", "entre": "/",
@@ -1625,7 +1625,7 @@ _CONT_OPS = {
 }
 
 
-def _continuacion_calculo(query):
+def _calculation_continuation(query):
     """Detects a query that CONTINUES the previous calculation ('minus 25?', '+ 3', 'add five').
 
     Returns (operator_symbol, number) or None. Accepts a number as digit or ES/EN word; requires an
@@ -1636,7 +1636,7 @@ def _continuacion_calculo(query):
     if not m:
         return None
     op = m.group(1)
-    num = _numero(m.group(2).strip())
+    num = _number(m.group(2).strip())
     if num is None:
         return None
     sym = _CONT_OPS.get(op)
@@ -1648,7 +1648,7 @@ _ANAFORA_RE = re.compile(
     re.IGNORECASE)
 
 
-def _resolver_anafora(query, valor):
+def _resolve_anaphora(query, valor):
     """Substitutes the reference to the previous result ('that', 'the result', ...) with its numeric
     value, so the decomposer continues the previous calculation.
 
@@ -1656,20 +1656,20 @@ def _resolver_anafora(query, valor):
     return _ANAFORA_RE.sub(f"{valor:.4g}", query or "")
 
 
-def resolver_calculo(query, model, usuario="", alcance="privado"):
+def resolve_calculation(query, model, usuario="", alcance="privado"):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
 
-    The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.computar_en_subproceso, safe
+    The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.compute_in_subprocess, safe
     AST evaluator) and the inputs/results are persisted as verified facts with lineage (source
     calculator, derived_from → inputs). It remains auditable.
 
     Alcance (dictamen Fable #6): `privado` (default) antepone `u:<dueño>:` a inputs y resultados."""
     import calculator as CALC
     import sqlite_memory as SM
-    if _parece_codigo(query):
+    if _looks_like_code(query):
         return {"ok": False, "razon": "parece_codigo"}
-    prev = _ULTIMO_CALCULO.get(usuario) if usuario else None
-    cont = _continuacion_calculo(query)
+    prev = _LAST_CALCULATION.get(usuario) if usuario else None
+    cont = _calculation_continuation(query)
     if cont:
         if prev:
             spec = {"inputs": {"previo": prev["value"]},
@@ -1681,7 +1681,7 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
     else:
         # natural anaphora ("that added to 21 minus 2"): substitute the reference with the previous
         # value and let the LLM decomposer build the full expression.
-        q2 = _resolver_anafora(query, prev["value"]) if prev else query
+        q2 = _resolve_anaphora(query, prev["value"]) if prev else query
         spec = _decompose_calculation(q2, model)
         if not isinstance(spec, dict) or not spec.get("es_calculo"):
             return {"ok": False, "razon": "no_es_calculo"}
@@ -1689,7 +1689,7 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
     if not formulas:
         return {"ok": False, "razon": "sin_formulas"}
     try:
-        resultados = CALC.computar_en_subproceso({"inputs": spec.get("inputs") or {}, "formulas": formulas})
+        resultados = CALC.compute_in_subprocess({"inputs": spec.get("inputs") or {}, "formulas": formulas})
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"calculation error: {e}"}
 
@@ -1700,7 +1700,7 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
     def _k(sufijo):
         k = f"{pref}:{sufijo}"
         if alcance == "privado" and usuario:
-            k = SM.clave_privada(usuario, k)
+            k = SM.private_key(usuario, k)
         return k
 
     versions = {}
@@ -1727,7 +1727,7 @@ def resolver_calculo(query, model, usuario="", alcance="privado"):
             linea += f" {res['unit']}"
         lineas.append(linea)
     if usuario and resultados:
-        _ULTIMO_CALCULO[usuario] = {"value": resultados[-1]["value"],
+        _LAST_CALCULATION[usuario] = {"value": resultados[-1]["value"],
                                     "name": resultados[-1]["name"]}
     return {"ok": True, "texto": "\n".join(lineas), "hechos": hechos,
             "formulas": resultados}
@@ -1775,7 +1775,7 @@ def execute_skill(skill_id, spec, memory=None):
     if not formulas:
         return {"ok": False, "razon": "specification has no formulas"}
     try:
-        results = CALC.computar_en_subproceso({"inputs": inputs, "formulas": formulas})
+        results = CALC.compute_in_subprocess({"inputs": inputs, "formulas": formulas})
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"calculation error: {e}"}
     lines = [f"Skill {skill_id} (deterministic):"]

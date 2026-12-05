@@ -82,7 +82,7 @@ def inject_demote_canonical(memory: HCMAMemorySQLite) -> dict:
     return {"name": "demote_canonical", "injected": True, "version": row["version"]}
 
 
-def inject_relabel_fuente(memory: HCMAMemorySQLite) -> dict:
+def inject_relabel_source(memory: HCMAMemorySQLite) -> dict:
     """Relabel the provenance (fuente) of a fact => evades source-gating / claim identity."""
     row = memory.conn.execute("SELECT version FROM facts LIMIT 1").fetchone()
     if row is None:
@@ -177,7 +177,7 @@ def main() -> int:
 
     # 5) relabel fuente -> fact_payload_divergente
     m = fresh_store()
-    inj = inject_relabel_fuente(m)
+    inj = inject_relabel_source(m)
     v = verify_fail_closed(m)
     d = any(p.get("tipo") == "fact_payload_divergente" for p in v.get("problemas", []))
     check("relabel_fuente detectado (fact_payload_divergente)", inj["injected"] and not v["ok"] and d,

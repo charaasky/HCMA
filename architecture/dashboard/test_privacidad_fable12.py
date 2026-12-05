@@ -68,7 +68,7 @@ def test_tombstone_alcance_y_buscar():
     check("tombstone público sigue revocado:<key>", m.current("revocado:publico:nota") is not None)
     tv = m.current("u:alice:revocado:banco:pin")["value"]
     check("shingles hasheados (sin '1234' en claro)", "1234" not in __import__("json").dumps(tv))
-    keys = {f["key"] for f in m.buscar("banco", top_k=20, usuario="alice")}
+    keys = {f["key"] for f in m.search("banco", top_k=20, usuario="alice")}
     check("buscar excluye tombstones", not any("revocado" in k for k in keys), str(keys))
 
 
@@ -186,11 +186,11 @@ def test_autor_anonimo():
 
 
 # ── #1: gateway sin usuario (helper) ────────────────────────────────────────
-def test_sin_usuario_gateway():
-    check("sin_usuario_gateway fuerza usuario=''",
-          LG.sin_usuario_gateway({"usuario": "mauro", "x": 1}) == {"usuario": "", "x": 1})
-    check("sin_usuario_gateway con body vacío",
-          LG.sin_usuario_gateway(None) == {"usuario": ""})
+def test_no_user_gateway():
+    check("no_user_gateway fuerza usuario=''",
+          LG.no_user_gateway({"usuario": "mauro", "x": 1}) == {"usuario": "", "x": 1})
+    check("no_user_gateway con body vacío",
+          LG.no_user_gateway(None) == {"usuario": ""})
 
 
 if __name__ == "__main__":
@@ -205,6 +205,6 @@ if __name__ == "__main__":
     test_bloque_entidad_vacio()
     test_claim_sin_autor_neutro()
     test_autor_anonimo()
-    test_sin_usuario_gateway()
+    test_no_user_gateway()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

@@ -53,7 +53,7 @@ def retrieve(query, top_k=5):
         _mem_error(e)
         return []
     try:
-        return m.buscar(query, top_k=top_k)
+        return m.search(query, top_k=top_k)
     except Exception as e:
         _mem_error(e)
         return []

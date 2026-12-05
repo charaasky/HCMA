@@ -179,7 +179,7 @@ def naive_reader(memory: HCMAMemorySQLite, prompt: str, owner: str | None) -> An
     NO usa el gate determinista: toma el PRIMER hit del FTS como canon, sin distinguir tier ni
     atribución. Es el baseline "~0.50" del Paper 1; la diferencia real contra B3 emerge con un LLM.
     """
-    facts = memory.buscar(prompt, top_k=1, usuario=owner) or []
+    facts = memory.search(prompt, top_k=1, usuario=owner) or []
     if facts:
         f = facts[0]
         return Answer(answer=f["value"], evidence=[f], detail="naive reader: first FTS hit as canon")

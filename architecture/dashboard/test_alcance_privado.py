@@ -4,7 +4,7 @@
 """test_alcance_privado.py — tilde "información pública": alcance privado/público por usuario.
 
 Tests CANARIO (dictamen Fable): un hecho privado de A consultado por B, probado POR CADA VÍA de
-lectura (buscar, buscar_claimed, resolve/gate, alias + bloque de entidad, render). Además: el
+lectura (buscar, search_claimed, resolve/gate, alias + bloque de entidad, render). Además: el
 extractor no puede escribir `u:*`, el writeback separa turnos por alcance, la marca `publico` no
 viaja al proveedor, y la atribución es correcta. Exit 0 = OK, 1 = FAIL.
 """
@@ -64,14 +64,14 @@ def test_escritura():
 
 
 def test_lectura_store():
-    vis = lambda u: {f["key"] for f in m.buscar_claimed("perra color", top_k=20, usuario=u)}
-    check("canario buscar_claimed: mauro ve SOLO su privado", vis("mauro") == {"u:mauro:perra:color"}, str(vis("mauro")))
-    check("canario buscar_claimed: ana ve SOLO su privado", vis("ana") == {"u:ana:perra:color"}, str(vis("ana")))
-    check("canario buscar_claimed: sin usuario no ve privados", vis(None) == set(), str(vis(None)))
+    vis = lambda u: {f["key"] for f in m.search_claimed("perra color", top_k=20, usuario=u)}
+    check("canario search_claimed: mauro ve SOLO su privado", vis("mauro") == {"u:mauro:perra:color"}, str(vis("mauro")))
+    check("canario search_claimed: ana ve SOLO su privado", vis("ana") == {"u:ana:perra:color"}, str(vis("ana")))
+    check("canario search_claimed: sin usuario no ve privados", vis(None) == set(), str(vis(None)))
     # verified privado (promovido) — canario buscar
     v = m.conn.execute("SELECT version FROM facts WHERE key='u:mauro:perra:color'").fetchone()[0]
     m.promote_claim("u:mauro:perra:color", v, "mauro")
-    vb = lambda u: {f["key"] for f in m.buscar("perra color", top_k=20, usuario=u)}
+    vb = lambda u: {f["key"] for f in m.search("perra color", top_k=20, usuario=u)}
     check("canario buscar (verified): mauro ve su privado verificado", "u:mauro:perra:color" in vb("mauro"))
     check("canario buscar (verified): ana NO lo ve", "u:mauro:perra:color" not in vb("ana"), str(vb("ana")))
     check("canario buscar (verified): sin usuario NO lo ve", "u:mauro:perra:color" not in vb(None))

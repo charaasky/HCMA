@@ -132,7 +132,7 @@ def _error(actual, predicho):
     return [abs(a - p) for a, p in zip(actual, predicho)]
 
 
-def evaluar(actual, predicho):
+def evaluate(actual, predicho):
     """Métricas de error (MAE, MAPE, RMSE) entre listas paralelas."""
     if len(actual) != len(predicho) or not actual:
         return {"mae": None, "mape": None, "rmse": None, "n": 0}
@@ -170,7 +170,7 @@ def predecir(db_path, metrica="conteo", call_types=None, granularidad="hora",
             raise ValueError(f"metodo desconocido: {metodo}")
     actual = vals[len(vals) - holdout:]
     return {"serie": vals, "actual": actual, "predicho": predicho,
-            "error": evaluar(actual, predicho), "metodo": metodo, "nota": None}
+            "error": evaluate(actual, predicho), "metodo": metodo, "nota": None}
 
 
 def forecast_signal(db_path, metrica="conteo", call_types=None, granularidad="hora",

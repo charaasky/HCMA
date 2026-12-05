@@ -363,7 +363,7 @@ def authorization_consumida(m, tool_id, artifacto):
             continue
         val = f.get("value") or {}
         if (val.get("tool_id") == tool_id and val.get("hash_accion") == ha
-                and m.nonce_consumido(val.get("nonce", ""))):
+                and m.nonce_consumed(val.get("nonce", ""))):
             return True
     return False
 

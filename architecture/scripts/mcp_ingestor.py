@@ -53,7 +53,7 @@ def _sin_chars_raros(s):
     return unicodedata.is_normalized("NFC", s) and _RE_CHARS_RAROS.search(s) is None
 
 
-def _valor_permitido(v):
+def _allowed_value(v):
     """True solo si `v` es un escalar permitido: bool, número finito o string corto NFC."""
     if isinstance(v, bool):
         return True
@@ -116,7 +116,7 @@ def ingestar(m, contenido, recetas_pineadas):
             for c in campos:
                 if c not in reg:
                     continue
-                if not _valor_permitido(reg[c]):
+                if not _allowed_value(reg[c]):
                     raise ValueError("campo inválido (tipo/tamaño): %s.%s = %r" % (sid, c, reg[c]))
                 projected[c] = reg[c]
             rec_key = "mcp:%s:%s:%s" % (sid, tool, rid)

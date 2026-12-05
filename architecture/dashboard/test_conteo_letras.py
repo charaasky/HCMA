@@ -7,7 +7,7 @@ El LLM alucina el conteo de letras (p.ej. 'strawberry' → 2 en vez de 3). HCMA 
 determinístico (sin LLM), igual que la calculadora: {procedencia: 'determinista', n: 3}.
 
 Cubre:
-  1) resolver_conteo_letras cuenta bien (strawberry/banana/mississippi, ES y EN, con y sin comillas).
+  1) resolve_letter_count cuenta bien (strawberry/banana/mississippi, ES y EN, con y sin comillas).
   2) _parece_conteo_letras no da falsos positivos en consultas que no piden contar.
   3) chat_completions responde determinista SIN llamar al LLM (procedencia=determinista).
 """
@@ -44,7 +44,7 @@ for q, n in [
     ("cuántas r hay en strawberry", 3),
     ("cuántas r tiene strawberry", 3),
 ]:
-    r = LG.resolver_conteo_letras(q)
+    r = LG.resolve_letter_count(q)
     check(f"conteo {q!r} = {n}", r.get("ok") and r.get("n") == n, r)
 
 # 2) heurística sin falsos positivos

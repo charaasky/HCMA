@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemorySQLite, clave_privada  # noqa: E402  (setup only)
+from sqlite_memory import HCMAMemorySQLite, private_key  # noqa: E402  (setup only)
 import hcma_audit  # noqa: E402  (the independent auditor under test)
 
 
@@ -27,7 +27,7 @@ def test_clean_ok():
     m = HCMAMemorySQLite(_tmp())
     m.write("color_perro", "gris", source="usuario", verified=True)
     m.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
-    m.write(clave_privada("alice", "color"), "rojo", source="usuario", verified=True)
+    m.write(private_key("alice", "color"), "rojo", source="usuario", verified=True)
     m.consume_nonce("n1", "t", "h")
     db = m.path
     m.close()

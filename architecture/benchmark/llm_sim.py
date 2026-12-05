@@ -39,7 +39,7 @@ def simulated_rag_reader(chunks, prompt, seed=0):
 def simulated_reader(memory, prompt, owner, seed=0):
     """Lee los hechos VIGENTES con scope (store) y simula el error de interpretación del LLM."""
     rng = random.Random(seed)
-    facts = memory.buscar(prompt, top_k=5, usuario=owner) or []
+    facts = memory.search(prompt, top_k=5, usuario=owner) or []
     if not facts:
         # hallucination: un LLM no abstiene, confabula
         a = "no estoy seguro, diría que '42'"
