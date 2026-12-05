@@ -40,13 +40,13 @@ HCMA usa **tres** herramientas, cada una en su capa:
 | I7 fact↔log | ✅ **(4, nuevo)** | `verify :2230` | ✅ **(nuevo)** | `test_verify_integrity`, `faults.py` |
 | I8 época | ✅ (3) | `action_governance:270` | ⚠️ solo `epoch.py` | `test_epoch_binding` |
 | I9 scope/privado | ✅ **(3, nuevo)** | `_scope_sql :286` | ✅ **(nuevo)** | `test_alcance_privado`, `test_privacidad_fable12` |
-| I10 identidad claim | ❌ | `write chat:*` | ❌ | `test_claims_dedup` |
+| I10 identidad claim | ✅ **(2, nuevo)** | `write chat:*` | ✅ **(nuevo)** | `test_claims_dedup` |
 | I11 source gating | ✅ (2) | triggers `:450–486` | ✅ | `test_ingesta_mcp`, `test_codigo_no_calculadora` |
 | I12 sentinela | ✅ **(4, nuevo)** | `:95` | ✅ **(nuevo)** | `test_authority_invariant` |
 | I13 denylist | ✅ **(4, nuevo)** | `:1469` | ✅ **(nuevo)** | `test_similarity_denylist` |
-| T6 gate | ❌ | `hcma_recall` | ❌ | `test_retrieval_entities` |
+| T6 gate | ✅ **(3, nuevo)** | `hcma_recall` | ✅ **(nuevo)** | `test_retrieval_entities` |
 
-**Gap duro:** 5 de 14 (I7, I10, I12, I13, T6) siguen en código + test adversarial, sin teorema Lean.
+**Cobertura completa:** los 14 (I1–I13 + T6) ya tienen teorema Lean + conformance.
 
 ## 3. Matriz problema → herramienta
 
