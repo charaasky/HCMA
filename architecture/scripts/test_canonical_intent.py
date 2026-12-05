@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_intent_canonico.py — tests del intent canónico + connectors gobernados http/mcp.
+"""Tests for canonical intents and governed HTTP/MCP connectors.
 
-Cubre el invariante anti-engaño (DISENO_RED_MCP.md §2): ejecución por reconstrucción. Todo
-campo es ejecutivo; un campo desconocido se rechaza; el agente no puede bajar el riesgo.
-Se corre como:  python3 arquitectura/scripts/test_intent_canonico.py
-Exit 0 = todo OK, 1 = FAIL.
+Covers execution by reconstruction: every field is executable, unknown fields are
+rejected, and the agent cannot lower the risk.
+Run with: python3 architecture/scripts/test_canonical_intent.py
+Exit 0 = all checks passed, 1 = failure.
 """
 import os
 import sys
@@ -44,17 +44,17 @@ MCP_OK = {
 
 def test_http_valid():
     r = IC.validate_http(HTTP_OK)
-    check("http válido normaliza host a minúscula", r["host"] == "api.example.com")
-    check("http válido conserva query tipada", len(r["query"]) == 1 and r["query"][0]["tipo"] == "string")
+    check("valid HTTP normalizes host to lowercase", r["host"] == "api.example.com")
+    check("valid HTTP preserves typed query", len(r["query"]) == 1 and r["query"][0]["tipo"] == "string")
 
 
 def test_rejects_field_descriptive():
     mal = dict(HTTP_OK, resumen="solo consulta")
     try:
         IC.validate_http(mal)
-        check("rechaza campo descriptivo", False)
+        check("rejects descriptive field", False)
     except IC.InvalidIntentError:
-        check("rechaza campo descriptivo", True)
+        check("rejects descriptive field", True)
 
 
 def test_rejects_url_destination():
@@ -62,9 +62,9 @@ def test_rejects_url_destination():
            "url": "https://x.com/", "destino": "x.com"}
     try:
         IC.validate_http(mal)
-        check("rechaza url/destino (dos fuentes de verdad)", False)
+        check("rejects url/destino (two sources of truth)", False)
     except IC.InvalidIntentError:
-        check("rechaza url/destino (dos fuentes de verdad)", True)
+        check("rejects url/destino (two sources of truth)", True)
 
 
 def test_rechaza_post_y_http_plano():
@@ -75,44 +75,44 @@ def test_rechaza_post_y_http_plano():
     ]:
         try:
             IC.validate_http(mal)
-            check(f"rechaza método/scheme/puerto inválido: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", False)
+            check(f"rejects invalid method/scheme/port: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", False)
         except IC.InvalidIntentError:
-            check(f"rechaza método/scheme/puerto inválido: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", True)
+            check(f"rejects invalid method/scheme/port: {mal.get('metodo', mal.get('scheme', mal.get('puerto')))}", True)
 
 
 def test_rejects_host_invalid():
     for host in ["x.com/evil", "user:pass@x.com", "x y.com"]:
         try:
             IC.validate_http(dict(HTTP_OK, host=host))
-            check(f"rechaza host inválido {host!r}", False)
+            check(f"rejects invalid host {host!r}", False)
         except IC.InvalidIntentError:
-            check(f"rechaza host inválido {host!r}", True)
+            check(f"rejects invalid host {host!r}", True)
 
 
 def test_canon_determinista():
     c1 = IC.canon_intent(HTTP_OK)
     c2 = IC.canon_intent(HTTP_OK)
-    check("canon_intent determinista", c1 == c2)
+    check("deterministic canon_intent", c1 == c2)
 
 
 def test_http_connector_does_not_access_network():
     r = CNX.connector_http(HTTP_OK)
-    check("conector http ok y no ejecuta", r["ok"] is True and "http" in r["herramienta"])
+    check("HTTP connector succeeds without executing", r["ok"] is True and "http" in r["herramienta"])
     # bloquea intent inválido (campo descriptivo)
     r2 = CNX.connector_http(dict(HTTP_OK, resumen="x"))
-    check("conector http bloquea intent inválido", r2["ok"] is False)
+    check("HTTP connector blocks invalid intent", r2["ok"] is False)
 
 
 def test_risk_no_bajable():
     # el agente declara riesgo 0, pero el conector http tiene piso 1 => efectivo 1
     eff = CNX.effective_risk("http", HTTP_OK, declared_risk=0)
-    check("riesgo http no baja por declaración (efectivo=1)", eff == 1)
+    check("declared risk cannot lower HTTP risk (effective=1)", eff == 1)
     # mcp igual
     eff2 = CNX.effective_risk("mcp", MCP_OK, declared_risk=0)
-    check("riesgo mcp no baja por declaración (efectivo=1)", eff2 == 1)
-    # conector desconocido => default-deny (2)
+    check("declared risk cannot lower MCP risk (effective=1)", eff2 == 1)
+    # unknown connector => default-deny (2)
     eff3 = CNX.effective_risk("herramienta_inexistente", {})
-    check("conector desconocido => default-deny (2)", eff3 == 2)
+    check("unknown connector => default-deny (2)", eff3 == 2)
 
 
 def test_path_y_clave_estrictos():
@@ -120,35 +120,35 @@ def test_path_y_clave_estrictos():
     for path in ["/v1/x?injected=1", "/v1/x#frag", "/v1/x y", "/v1/../etc", "/v1/./x"]:
         try:
             IC.validate_http(dict(HTTP_OK, path=path))
-            check(f"path rechazado: {path!r}", False)
+            check(f"path rejected: {path!r}", False)
         except IC.InvalidIntentError:
-            check(f"path rechazado: {path!r}", True)
+            check(f"path rejected: {path!r}", True)
     for clave in ["a=1&b", "a b", "a?x", "a#frag"]:
         try:
             IC.validate_http(dict(HTTP_OK, query=[{"clave": clave, "valor": "1",
                                                    "tipo": "string", "max_len": 256}]))
-            check(f"clave rechazada: {clave!r}", False)
+            check(f"key rejected: {clave!r}", False)
         except IC.InvalidIntentError:
-            check(f"clave rechazada: {clave!r}", True)
+            check(f"key rejected: {clave!r}", True)
     # path/clave legítimos siguen pasando
-    check("path/clave legítimos ok", IC.validate_http(HTTP_OK)["path"] == "/v1/data")
+    check("valid path and key accepted", IC.validate_http(HTTP_OK)["path"] == "/v1/data")
 
 
 def test_valid_mcp_and_rejection():
     r = IC.validate_mcp(MCP_OK)
-    check("mcp válido normaliza", r["server_id"] == "proveedor-docs")
+    check("valid MCP normalizes", r["server_id"] == "proveedor-docs")
     # args no-dict => rechazo
     try:
         IC.validate_mcp(dict(MCP_OK, args="resumen"))
-        check("mcp rechaza args no-dict", False)
+        check("MCP rejects non-dict args", False)
     except IC.InvalidIntentError:
-        check("mcp rechaza args no-dict", True)
+        check("MCP rejects non-dict args", True)
     # hash_schema sin prefijo => rechazo
     try:
         IC.validate_mcp(dict(MCP_OK, hash_schema="0" * 64))
-        check("mcp rechaza hash_schema sin sha256:", False)
+        check("MCP rejects hash_schema without sha256:", False)
     except IC.InvalidIntentError:
-        check("mcp rechaza hash_schema sin sha256:", True)
+        check("MCP rejects hash_schema without sha256:", True)
 
 
 def test_mcp_endurecido():
@@ -172,12 +172,12 @@ def test_mcp_endurecido():
     for mal in malos:
         try:
             IC.validate_mcp(mal)
-            check(f"mcp endurecido rechaza {mal.get('server_id', mal.get('tool', mal.get('hash_schema')))!r}", False)
+            check(f"hardened MCP rejects {mal.get('server_id', mal.get('tool', mal.get('hash_schema')))!r}", False)
         except IC.InvalidIntentError:
-            check(f"mcp endurecido rechaza {mal.get('server_id', mal.get('tool', mal.get('hash_schema')))!r}", True)
+            check(f"hardened MCP rejects {mal.get('server_id', mal.get('tool', mal.get('hash_schema')))!r}", True)
     # el legítimo sigue pasando
     r = IC.validate_mcp(MCP_OK)
-    check("mcp endurecido: legítimo sigue ok", r["hash_schema"] == MCP_OK["hash_schema"])
+    check("hardened MCP still accepts valid input", r["hash_schema"] == MCP_OK["hash_schema"])
 
 
 if __name__ == "__main__":

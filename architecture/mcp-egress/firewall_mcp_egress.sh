@@ -1,20 +1,21 @@
 #!/bin/sh
-# firewall_mcp_egress.sh — egreso por UID del daemon hcma-mcp-egress (nftables, default-deny SOLO ese UID, FAIL-CLOSED).
+# firewall_mcp_egress.sh — UID-specific default-deny nftables policy for hcma-mcp-egress.
 #
-# Tabla PROPIA (inet hcma_mcp_egreso): NO toca hcma_egreso (proxy) ni hcma_llm_egreso ni el resto.
-# policy accept en output + reglas por 'meta skuid <uid>' que terminan en drop SOLO para ese UID.
+# The dedicated inet hcma_mcp_egreso table does not modify the proxy, LLM-egress,
+# or unrelated rules. The output chain accepts by default and drops remaining traffic
+# only for the selected UID.
 #
-# FAIL-CLOSED: UID resuelto con `id -u` (aborta si falta); resolver desde /etc/resolv.conf
-# (override HCMA_MCP_DNS); set público desde el generador root-owned ÚNICO /etc/hcma/ip_global_v4.py
-# validado con `--check`; ruleset aplicado ATÓMICAMENTE con `nft -f -`. `check` valida con
-# `nft -c -f -` sin aplicar.
+# Resolve the UID with id -u (fail closed if missing), discover DNS via /etc/resolv.conf
+# unless HCMA_MCP_DNS overrides it, and validate the public address set produced by the
+# root-owned /etc/hcma/ip_global_v4.py using --check. The apply command deletes this table
+# and loads a replacement ruleset; check validates with nft -c -f - without applying it.
 #
-# Uso: sh firewall_mcp_egress.sh apply|check|show|flush   (root)
-# Overrides de test: HCMA_MCP_UID=<uid> HCMA_MCP_DNS=<ip> IP_GLOBAL_V4_PY=<path> NFT=<path>
+# Usage: sh firewall_mcp_egress.sh apply|check|show|flush (root)
+# Test overrides: HCMA_MCP_UID=<uid> HCMA_MCP_DNS=<ip> IP_GLOBAL_V4_PY=<path> NFT=<path>
 set -eu
 
 NFT="${NFT:-/usr/sbin/nft}"
-TABLA="hcma_mcp_egreso"
+TABLE="hcma_mcp_egreso"
 IP_GLOBAL_V4_PY="${IP_GLOBAL_V4_PY:-/etc/hcma/ip_global_v4.py}"
 
 dns_resolver() {
@@ -24,7 +25,7 @@ dns_resolver() {
 
 generate_global_v4() {
   if [ ! -f "$IP_GLOBAL_V4_PY" ]; then
-    echo "ERROR: no existe el generador $IP_GLOBAL_V4_PY (desplegalo root-owned primero)" >&2
+    echo "ERROR: generator $IP_GLOBAL_V4_PY does not exist (deploy it as root-owned first)" >&2
     exit 1
   fi
   python3 "$IP_GLOBAL_V4_PY"
@@ -33,55 +34,55 @@ generate_global_v4() {
 resolve() {
   MCP_UID="${HCMA_MCP_UID:-$(id -u hcma-mcp-egress 2>/dev/null || true)}"
   if [ -z "$MCP_UID" ]; then
-    echo "ERROR: no existe hcma-mcp-egress (y HCMA_MCP_UID no está seteado)" >&2
+    echo "ERROR: hcma-mcp-egress does not exist and HCMA_MCP_UID is unset" >&2
     exit 1
   fi
   DNS="$(dns_resolver)"
   if [ -z "$DNS" ]; then
-    echo "ERROR: no hay nameserver IPv4 en /etc/resolv.conf (definí HCMA_MCP_DNS)" >&2
+    echo "ERROR: no IPv4 nameserver in /etc/resolv.conf (set HCMA_MCP_DNS)" >&2
     exit 1
   fi
   GLOBAL_V4="$(generate_global_v4)"
   if [ -z "$GLOBAL_V4" ]; then
-    echo "ERROR: set global_v4 vacío" >&2
+    echo "ERROR: global_v4 set is empty" >&2
     exit 1
   fi
   if ! python3 "$IP_GLOBAL_V4_PY" --check $GLOBAL_V4; then
-    echo "ERROR: el set global_v4 generado no pasó la validación" >&2
+    echo "ERROR: generated global_v4 set failed validation" >&2
     exit 1
   fi
 }
 
 emit_ruleset() {
-  echo "add table inet ${TABLA}"
-  echo "add set inet ${TABLA} global_v4 { type ipv4_addr; flags interval; }"
+  echo "add table inet ${TABLE}"
+  echo "add set inet ${TABLE} global_v4 { type ipv4_addr; flags interval; }"
   for r in ${GLOBAL_V4}; do
-    echo "add element inet ${TABLA} global_v4 { ${r} }"
+    echo "add element inet ${TABLE} global_v4 { ${r} }"
   done
-  echo "add chain inet ${TABLA} egreso_mcp { type filter hook output priority 0; policy accept; }"
-  echo "add rule inet ${TABLA} egreso_mcp meta skuid ${MCP_UID} udp dport 53 ip daddr ${DNS} accept"
-  echo "add rule inet ${TABLA} egreso_mcp meta skuid ${MCP_UID} tcp dport 53 ip daddr ${DNS} accept"
-  echo "add rule inet ${TABLA} egreso_mcp meta skuid ${MCP_UID} tcp dport 443 ip daddr @global_v4 accept"
-  echo "add rule inet ${TABLA} egreso_mcp meta skuid ${MCP_UID} drop"
+  echo "add chain inet ${TABLE} egreso_mcp { type filter hook output priority 0; policy accept; }"
+  echo "add rule inet ${TABLE} egreso_mcp meta skuid ${MCP_UID} udp dport 53 ip daddr ${DNS} accept"
+  echo "add rule inet ${TABLE} egreso_mcp meta skuid ${MCP_UID} tcp dport 53 ip daddr ${DNS} accept"
+  echo "add rule inet ${TABLE} egreso_mcp meta skuid ${MCP_UID} tcp dport 443 ip daddr @global_v4 accept"
+  echo "add rule inet ${TABLE} egreso_mcp meta skuid ${MCP_UID} drop"
 }
 
 apply() {
   resolve
-  "$NFT" delete table inet "$TABLA" 2>/dev/null || true
+  "$NFT" delete table inet "$TABLE" 2>/dev/null || true
   emit_ruleset | "$NFT" -f -
-  echo "OK: nftables ${TABLA} aplicada atómicamente (default-deny SOLO uid ${MCP_UID}; DNS ${DNS})"
+  echo "OK: nftables ${TABLE} applied (default-deny only for UID ${MCP_UID}; DNS ${DNS})"
 }
 
 check() {
   resolve
   emit_ruleset | "$NFT" -c -f -
-  echo "OK: ${TABLA} ruleset válido (nft -c, sin aplicar)"
+  echo "OK: ${TABLE} ruleset valid (nft -c, not applied)"
 }
 
 case "${1:-apply}" in
   apply) apply ;;
   check) check ;;
-  show)  "$NFT" list table inet "$TABLA" ;;
-  flush) "$NFT" delete table inet "$TABLA" 2>/dev/null || true; echo "OK: tabla $TABLA eliminada" ;;
-  *) echo "uso: $0 apply|check|show|flush" >&2; exit 2 ;;
+  show)  "$NFT" list table inet "$TABLE" ;;
+  flush) "$NFT" delete table inet "$TABLE" 2>/dev/null || true; echo "OK: table $TABLE removed" ;;
+  *) echo "usage: $0 apply|check|show|flush" >&2; exit 2 ;;
 esac

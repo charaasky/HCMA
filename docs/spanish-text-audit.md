@@ -1,5 +1,7 @@
 # Spanish text audit
 
+See [the current tracked-file candidate inventory](spanish-text-audit-current.md) for a post-pull scan using the existing identifier vocabulary. Its method differs, so counts are not directly comparable.
+
 Snapshot: 2026-12-03. Scanned **489 UTF-8 text files** across the repository; **2 binary or non-UTF-8 files** were skipped. 0 read errors.
 
 Current files: **410** files with **12691** matching lines. Historical inventories: **2** files with **9818** matching lines, reported separately below.
