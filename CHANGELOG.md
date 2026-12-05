@@ -8,6 +8,28 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Estrategia de verificación + teorema Lean de I9 (scope/IFC) — 2026-12-05
+
+- **Política (documentación de estrategia)** `docs/verification_strategy.md` (NUEVO) — matriz
+  determinismo vs Lean vs ML, cobertura I1–I13 (30 teoremas, 0 sorry, 12 conformance), el análisis
+  de Tether (qué refuerza y qué no) y el plan de refuerzo en dos frentes. Papers recientes de Lean
+  con arXiv IDs (Tether `2611.25599`, TensorLean `2612.05654`, LongTails `2611.13872`,
+  QiMeng-TheoremV `2611.36857`, PAC-OOD `2304.01592`).
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I9 (scope/privado/IFC) ahora con
+  teoremas Lean: `ScopedFact`/`visibleFor` + `I9_no_foreign_private` (un privado de dueño Y≠X no es
+  visible para X), `I9_own_private_visible`, `I9_public_visible`. Total 30 teoremas, 0 sorry.
+  Type-check con `lean` (v4.36.0, core puro): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — aserciones I9 contra el código real:
+  `buscar("color", usuario="alice")` no devuelve `u:bob:color` y sí `u:alice:color`;
+  `buscar("color")` sin usuario solo devuelve público. 12 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I9 en el puente + gap #3 actualizado) y `README.md`
+  (I9 en el bullet de Lean proofs + link a la estrategia).
+
+---
+
 ## Contrato de artefactos (content-addressed + gobernado + tamper-evident) — 2026-12-05
 
 - **Corrección (producto; base de la ventana de artefactos)** `architecture/scripts/artifact.py`
