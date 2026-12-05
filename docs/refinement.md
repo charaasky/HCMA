@@ -58,6 +58,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | `HCMA.lean` `I10_*` (`ClaimFact`/`sameIdentity`) | dedup por (key, autor) en `write()` (rama `chat:*`) | I10 (identidad del claim = (key, autor)) |
 | `HCMA.lean` `T6_*` (`RecallDecision`/`gateDecision`) | `hcma_recall.resolve`/`_evaluate` | T6 (gate determinista, memory-first) |
 | `HCMA.lean` `policy_agent_*` (`agentAllows`/`governanceOp`) | `monitor_multiplex.AGENT_OPS` (allowlist por canal) | Tether (política: el agente no invoca ops de gobernanza) |
+| `HCMA.lean` `policy_agent_cannot_write_*` (`reservedNamespace`/`agentWriteAllowed`) | `monitor_facade.RESERVADOS_AGENTE` (`propuesta_write` rechaza `key.startswith(...)`) | Tether (política: el agente no escribe namespaces reservados) |
 
 ## 4. Gaps (honestos, no ocultos)
 
