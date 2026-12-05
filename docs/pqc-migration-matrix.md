@@ -67,3 +67,9 @@ Reemplazar por **ML-KEM** (disponible en Python `cryptography` **y** en Go `cryp
 1. **Nivel**: ML-DSA-44 (128-bit, ×38) vs ML-DSA-65 (192-bit) vs ML-DSA-87 (256-bit, CNSA, ×72). Depende de si HCMA se posiciona como "research/prototype" o como "high-assurance".
 2. **motor-go**: ¿stopgap ECDSA P-384/RSA-3072 ahora, o ML-DSA vía dependencia Go ya?
 3. **Alcance**: ¿aplica el advisory (NSS) a HCMA? Impacta la urgencia, no la dirección (salir del 256-bit ECC es correcto igual).
+
+## Estado de implementación
+
+- ✅ **Paso 1 (abstraer la capa de firma)** — DONE. `signature_scheme.py` (registro de esquemas: ed25519 + ML-DSA 44/65/87) + `asymmetric_signature.py` refactorizado para despachar por `HCMA_SIGNATURE_SCHEME` (default `ed25519`), con el chequeo de longitud de firma ahora dependiente del esquema (ya no `len==128` hardcodeado). Test: `test_signature_scheme.py` (round-trip de los 4 esquemas + swap + rechazo de longitud errónea). Backward-compatible (alias `_load_ed25519_private`).
+- ⏳ **Paso 2 (refactorizar callers restantes)** — pendiente: `multisignatures.py` (quórum) y `hcma_monitor_daemon.py`/`auth.py` (auth) todavía importan `ed25519` directo.
+- ⏳ **Paso 3 (migración real + tamaños)** — pendiente: elegir esquema final, migrar claves/firmas persistidas y ajustar el esquema de DB/cadena.

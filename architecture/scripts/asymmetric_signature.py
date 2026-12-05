@@ -35,9 +35,7 @@ DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".dep
 if DEP not in sys.path and os.path.isdir(DEP):
     sys.path.insert(0, DEP)
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # noqa: E402
-    Ed25519PrivateKey, Ed25519PublicKey)
-from cryptography.hazmat.primitives import serialization  # noqa: E402
+import signature_scheme as SS  # noqa: E402
 from cryptography.exceptions import InvalidSignature  # noqa: E402
 
 
@@ -47,11 +45,16 @@ class InvalidSignatureError(ValueError):
 
 # The linter does not resolve the type returned by load_pem_private_key (union of all keys).
 # We narrow explicitly to the Ed25519 private key that DOES have .sign().
-def _load_ed25519_private(private_key_bytes: bytes) -> Ed25519PrivateKey:
-    k = serialization.load_pem_private_key(private_key_bytes, password=None)
-    if not isinstance(k, Ed25519PrivateKey):
-        raise InvalidSignatureError("la clave privada no es Ed25519")
-    return k
+def _load_private(private_key_bytes: bytes):
+    """Loads the private key for the ACTIVE scheme (Ed25519 or ML-DSA)."""
+    try:
+        return SS.get()["load_private"](private_key_bytes)
+    except SS.SignatureSchemeError as e:
+        raise InvalidSignatureError(str(e))
+
+
+# Backward-compat alias (tests + any external caller that used the old Ed25519-specific name).
+_load_ed25519_private = _load_private
 
 DIR_CFG = os.path.expanduser("~/.config/hcma")
 PATH_PRIV = os.path.join(DIR_CFG, "humano_ed25519.key")
@@ -222,24 +225,18 @@ def public_key_bytes():
 
 
 def load_public_key():
-    """Returns an Ed25519PublicKey object. Only verifies, does not sign."""
-    return Ed25519PublicKey.from_public_bytes(public_key_bytes())
+    """Returns the public key object for the ACTIVE scheme. Only verifies, does not sign."""
+    return SS.get()["load_public"](public_key_bytes())
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Generation (run by a human, ONCE: generates a pair and saves outside the repo)
 # ─────────────────────────────────────────────────────────────────────────────
 def generate_key_pair(dirmeta=None):
-    """Generates an Ed25519 pair. Returns (private_pem_bytes, public_hex). Does NOT write by
-    itself: to be clear, writing outside the repo is done by the `generar_claves` CLI, not this
-    function (prevents the agent process from creating keys and knowing them)."""
-    priv = Ed25519PrivateKey.generate()
-    pub = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw)
-    priv_pem = priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption())
+    """Generates a key pair for the ACTIVE scheme. Returns (private_pem_bytes, public_hex).
+    Does NOT write by itself: writing outside the repo is done by the `generar_claves` CLI, not
+    this function (prevents the agent process from creating keys and knowing them)."""
+    priv_pem, pub = SS.get()["generate"]()
     return priv_pem, pub.hex()
 
 
@@ -274,7 +271,7 @@ def sign(domain, payload, private_key_bytes=None):
     if private_key_bytes is None:
         priv_path, _pub = _boundary_paths()
         private_key_bytes = _read_key(priv_path)
-    priv = _load_ed25519_private(private_key_bytes)
+    priv = _load_private(private_key_bytes)
     return priv.sign(action_message(domain, payload)).hex()
 
 
@@ -284,7 +281,7 @@ def sign(domain, payload, private_key_bytes=None):
 def verify(domain, payload, signature_hex):
     """Verifies the signature with the public key. False on any domain/payload change, or on a
     forged signature. Does not require the private key."""
-    if not isinstance(signature_hex, str) or len(signature_hex) != 128:
+    if not isinstance(signature_hex, str) or len(signature_hex) != SS.signature_size() * 2:
         return False
     try:
         pub = load_public_key()
@@ -300,7 +297,7 @@ if __name__ == "__main__":
     print("pública (hex):", pub_hex)
 
     def sign_efimero(domain, payload):
-        priv = _load_ed25519_private(priv_pem)
+        priv = _load_private(priv_pem)
         return priv.sign(action_message(domain, payload)).hex()
 
     payload = {"necesidad": "necesidad:eva:openfoam", "hash_accion": "abc123", "ttl_abs": 1234567890}
@@ -308,12 +305,12 @@ if __name__ == "__main__":
     print("firma (hex):", signature[:32], "...")
 
     # verify (with the correct public key)
-    print("verifica payload original:", Ed25519PublicKey.from_public_bytes(
-        bytes.fromhex(pub_hex)).verify(bytes.fromhex(signature), action_message("autorizacion", payload)))
+    pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
+    pub.verify(bytes.fromhex(signature), action_message("autorizacion", payload))
+    print("verifica payload original: True")
     # falsification: changed domain
     try:
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex)).verify(
-            bytes.fromhex(signature), action_message("manifiesto", payload))
+        pub.verify(bytes.fromhex(signature), action_message("manifiesto", payload))
         print("ERROR: dominio cruzado verificó (bug)")
     except InvalidSignature:
         print("falsación OK: dominio cruzado NO verifica")
