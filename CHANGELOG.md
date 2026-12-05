@@ -8,6 +8,29 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Teoremas Lean de I10 (claim identity) y T6 (gate) + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I10 (identidad del claim = (key,
+  autor)) y T6 (gate determinista) ahora con teoremas Lean:
+  - I10: `ClaimFact`/`sameIdentity` + `I10_identity_reflexive`, `I10_distinct_authors_distinct`.
+  - T6: `RecallDecision`/`gateDecision` + `T6_recall_puro`, `T6_hit_contextual`, `T6_no_hit`.
+  Total 47 teoremas, 0 sorry. Type-check con `lean` (v4.36.0): OK. Con esto los 14 invariantes
+  (I1–I13 + T6) tienen teorema Lean + conformance.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — I10 (re-extracción idempotente, claim de
+  otro autor no pisa el propio, aislamiento por autor) y T6 (RECALL_PURO / determinismo /
+  HIT_CONTEXTUAL / NO_HIT contra `hcma_recall`). 27 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (puente I10+T6, gap #1 cerrado),
+  `docs/verification_strategy.md` (cobertura completa) y `README.md` (I10+T6 en el bullet).
+
+- **Medición (sin degradación)** — 42→47 teoremas, 20→27 conformance, `sorry`=0. `test_claims_dedup`,
+  `test_retrieval_entities`, `test_hcma_recall` en verde. Gate completo: 2 fallos preexistentes
+  (`test_extraction.py` y `test_vision_ocr.py` por fixtures ausentes); `test_agent_launcher_bwrap.py`
+  pasó en esta corrida (sigue siendo flaky, no relacionado).
+
+---
+
 ## Teorema Lean de I13 (denylist) + conformance — 2026-12-05
 
 - **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I13 (denylist: revocado no se

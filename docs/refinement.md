@@ -55,12 +55,15 @@ se marca como **gap** (honestidad, no ocultarlo).
 | `HCMA.lean` `I7_*` (`FactEntry`/`reconciled`) | `verify()` (reconciliación fact↔log) | I7 (fact_sin_evento / evento_sin_fact / payload_divergente) |
 | `HCMA.lean` `I12_*` (`sentinel`/`writeAccepts`) | `_is_sentinel` rechaza en `write()` | I12 (sentinela: el desconocimiento no es un hecho) |
 | `HCMA.lean` `I13_*` (`denied`/`writeAllowed`) | `_denylist_match` al inicio de `write()` | I13 (denylist: revocado no se re-aprende) |
+| `HCMA.lean` `I10_*` (`ClaimFact`/`sameIdentity`) | dedup por (key, autor) en `write()` (rama `chat:*`) | I10 (identidad del claim = (key, autor)) |
+| `HCMA.lean` `T6_*` (`RecallDecision`/`gateDecision`) | `hcma_recall.resolve`/`_evaluate` | T6 (gate determinista, memory-first) |
 
 ## 4. Gaps (honestos, no ocultos)
 
-1. **I10 (claim identity)** está implementado en la rama `chat:*` de `write()`, pero la spec
-   formal no lo descompone en un predicado separado verificable por `verify()`. **Acción:** extraer
-   un chequeo explícito (o documentar el prediseño del dedup).
+1. **I10 (claim identity)** ya tiene teorema Lean (`ClaimFact`/`sameIdentity` +
+   `I10_distinct_authors_distinct`); lo que sigue pendiente es un predicado `verify()` que enumere
+   "claim de autor A pisado por autor B" a nivel store (hoy la garantía es estructural: dedup por
+   `(key, meta.usuario)` en `write()`, cubierta por `test_claims_dedup.py`).
 2. **I13 (denylist)** usa Jaccard sobre shingles (`_jaccard_similarity`) — el umbral `SIMILAR_THRESHOLD`
    es una **decisión de política**, no una propiedad probada. No es un gap de seguridad, es un
    parámetro a tunear.

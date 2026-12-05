@@ -213,5 +213,36 @@ v9 = m9.write("inocuo", "el cielo es azul", source="usuario", verified=True)
 check("I13_not_revoked_accepted", "valor distinto => permitido", isinstance(v9, int), v9)
 m9.close()
 
+# ── I10: identidad del claim = (key, autor) ──
+m10 = HCMAMemorySQLite(_tmp())
+v_a1 = m10.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+v_a2 = m10.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+check("I10_identity_reflexive", "re-extracción idéntica => misma versión (dedup)",
+      v_a1 == v_a2, (v_a1, v_a2))
+v_b = m10.write("color", "azul", source="chat:usuario", meta={"usuario": "bob"})
+check("I10_distinct_authors_distinct", "claim de bob sobre la misma key => versión distinta",
+      v_b != v_a1, (v_a1, v_b))
+alice_row = m10.conn.execute(
+    "SELECT stale FROM facts WHERE key='color' AND version=?", (v_a1,)).fetchone()
+check("I10_author_isolation", "el claim de alice NO fue pisado por bob (stale=0)",
+      alice_row is not None and alice_row["stale"] == 0, alice_row)
+m10.close()
+
+# ── T6: gate determinista (memory-first) ──
+import hcma_recall as RC
+m11 = HCMAMemorySQLite(_tmp())
+m11.write("color_perro", "gris", source="usuario", verified=True)
+d1 = RC.resolve("de qué color es mi perro", m11, top_k=5)
+d2 = RC.resolve("de qué color es mi perro", m11, top_k=5)
+check("T6_recall_puro", "key cubre y sin residuo => RECALL_PURO", d1["tipo"] == "RECALL_PURO", d1)
+check("T6_deterministic", "misma query => misma decisión (función pura)",
+      d1["tipo"] == d2["tipo"], (d1["tipo"], d2["tipo"]))
+d3 = RC.resolve("de qué color es mi perro y su edad", m11, top_k=5)
+check("T6_hit_contextual", "key cubre con residuo => HIT_CONTEXTUAL",
+      d3["tipo"] == "HIT_CONTEXTUAL", d3)
+d4 = RC.resolve("cual es la capital de francia", m11, top_k=5)
+check("T6_no_hit", "sin cobertura => NO_HIT", d4["tipo"] == "NO_HIT", d4)
+m11.close()
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)

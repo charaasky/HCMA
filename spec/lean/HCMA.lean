@@ -505,3 +505,55 @@ theorem I13_revoked_example : writeAllowed [("a", "1")] "a" "1" = false := by
 
 theorem I13_not_revoked_example : writeAllowed [("a", "1")] "b" "2" = true := by
   simp [writeAllowed, denied]
+
+-- ── I10: identidad del claim = (key, autor) ────────────────────────────────
+-- Un claim se identifica por (key, autor): el dedup y el stale son por autor, NO globales por
+-- key. Dos usuarios mantienen claims distintos sobre la misma key.
+
+structure ClaimFact where
+  key : String
+  author : String
+
+def sameIdentity (a b : ClaimFact) : Prop :=
+  a.key = b.key ∧ a.author = b.author
+
+-- I10 (idempotente): la identidad es reflexiva (re-extracción no la cambia).
+theorem I10_identity_reflexive (c : ClaimFact) : sameIdentity c c := by
+  simp [sameIdentity]
+
+-- I10 (aislamiento por autor): misma key, distinto autor => identidades distintas.
+theorem I10_distinct_authors_distinct (a b : ClaimFact)
+    (_hkey : a.key = b.key) (haut : a.author ≠ b.author) :
+    ¬ sameIdentity a b := by
+  intro h
+  exact haut h.2
+
+-- ── T6: gate determinista (memory-first) ───────────────────────────────────
+-- El gate de recall es una FUNCIÓN PURA del overlap de la key (cob_key) y el residuo. No hay
+-- entrada del LLM: el LLM nunca decide si un hecho existe.
+
+inductive RecallDecision where
+  | recall_puro | hit_contextual | no_hit
+deriving DecidableEq
+
+def hit (cob_key : Nat) : Bool := cob_key >= 67  -- 2/3 de cobertura (umbral)
+
+def gateDecision (cob_key : Nat) (residuo : Bool) : RecallDecision :=
+  if ! hit cob_key then RecallDecision.no_hit
+  else if residuo then RecallDecision.hit_contextual
+  else RecallDecision.recall_puro
+
+-- T6 (RECALL_PURO): hit y sin residuo => recall_puro (respuesta por template, sin LLM).
+theorem T6_recall_puro (cob_key : Nat) (h : hit cob_key = true) :
+    gateDecision cob_key false = RecallDecision.recall_puro := by
+  simp [gateDecision, h]
+
+-- T6 (HIT_CONTEXTUAL): hit y con residuo => hit_contextual (inyecta el hecho + LLM asesora).
+theorem T6_hit_contextual (cob_key : Nat) (h : hit cob_key = true) :
+    gateDecision cob_key true = RecallDecision.hit_contextual := by
+  simp [gateDecision, h]
+
+-- T6 (NO_HIT): sin cobertura => no_hit (sigue el pipeline; nunca un falso recall_puro).
+theorem T6_no_hit (cob_key : Nat) (h : hit cob_key = false) :
+    gateDecision cob_key true = RecallDecision.no_hit := by
+  simp [gateDecision, h]
