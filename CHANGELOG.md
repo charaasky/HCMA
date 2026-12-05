@@ -8,6 +8,31 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Tether (frente 2): namespaces reservados — teoremas Lean 1:1 + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — `reservedNamespace`/`agentWriteAllowed`
+  ahora son un **mirror 1:1** de `monitor_facade.RESERVADOS_AGENTE` (28 prefijos, no un subconjunto):
+  estado/gobernanza (`incidente:`, `herramienta:`, `tarea:`, `sesion:`, `pubkey:`,
+  `accion_gobernada:`, …), derivados (`chunk:`, `forecast:`, `skill:`, `test:`, …), infraestructura
+  ES→EN (`tool:`, `entregable:`, …) y artifacts. 2 teoremas generales
+  (`policy_agent_cannot_write_reserved`, `policy_agent_can_write_normal`) + 7 instancias (u:, chunk:,
+  forecast:, tool:, herramienta:, `quorum_cambio_pendiente` sin `:`, y un key normal). Total 60
+  teoremas, 0 sorry. Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 3 aserciones contra
+  `monitor_facade.RESERVADOS_AGENTE` real: (1) igualdad de conjunto con los 28 prefijos (detecta
+  drift de la denylist), (2) `propuesta_write('u:...')` rechaza con `OpError` (fail-closed, por
+  ejecución), (3) `propuesta_write('color_perro')` se propone OK. 32 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila puente `reservedNamespace`↔`RESERVADOS_AGENTE`),
+  `docs/verification_strategy.md` (allowlist y namespaces marcados "teorema Lean + conformance"; item
+  (c) del frente 2 cerrado) y `README.md` (bullet Tether ampliado).
+
+- **Medición (sin degradación)** — 51→60 teoremas, 29→32 conformance, `sorry`=0. Gate: mismos fallos
+  preexistentes no relacionados.
+
+---
+
 ## Tether (frente 2): teoremas Lean de la política de allowlist por canal — 2026-12-05
 
 - **Corrección (verificación formal)** `spec/lean/HCMA.lean` — arranca el frente Tether-style con

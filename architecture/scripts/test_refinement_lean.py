@@ -254,5 +254,33 @@ check("policy_agent_excludes_governance", "AGENT_OPS no incluye ops de gobernanz
 check("policy_agent_can_propose", "AGENT_OPS incluye sus ops propias",
       all(op in MP.AGENT_OPS for op in agent_ok), agent_ok - MP.AGENT_OPS)
 
+# ── Tether: namespaces reservados (el agente NO escribe estado/gobernanza/derivados) ──
+import monitor_facade as MF
+expected_reserved = {
+    "incidente:", "herramienta:", "tarea:", "sesion:", "pubkey:", "accion_gobernada:",
+    "autorizacion:", "necesidad:", "revocacion_pendiente:", "resp:", "quorum_cambio_pendiente",
+    "alias:", "u:", "chunk:", "forecast:", "skill:", "test:", "skill_test:", "skill_uso:",
+    "doc:", "cota:", "fuente:", "tool:", "entregable:", "verificacion:", "manifiesto:",
+    "chat:", "artefacto:",
+}
+check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 28 prefijos (mirror 1:1 del Lean)",
+      set(MF.RESERVADOS_AGENTE) == expected_reserved,
+      set(MF.RESERVADOS_AGENTE) ^ expected_reserved)
+
+# Enforcement real (no solo la tupla): propuesta_write rechaza un key reservado fail-closed.
+mf = MF.MonitorFacade(HCMAMemorySQLite(_tmp()))
+rejected_reserved = False
+try:
+    mf._op_proposal_write({"key": "u:alice:color", "value": "rojo"}, session_id="s")
+except MF.OpError:
+    rejected_reserved = True
+check("policy_agent_write_rejects_reserved", "propuesta_write('u:...') => OpError (fail-closed)",
+      rejected_reserved)
+
+# Un key normal SÍ se propone (no es reservado).
+prop_ok = mf._op_proposal_write({"key": "color_perro", "value": "gris"}, session_id="s")
+check("policy_agent_can_write_normal_key", "propuesta_write('color_perro') => ok",
+      prop_ok.get("ok") is True, prop_ok)
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)

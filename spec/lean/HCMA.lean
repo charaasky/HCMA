@@ -580,3 +580,49 @@ theorem policy_agent_cannot_delete : agentAllows "eliminar_hecho" = false := by 
 theorem policy_agent_cannot_register : agentAllows "registrar_pubkey_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by simp [agentAllows]
 theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by simp [agentAllows]
+
+-- ── Tether (política): el agente NO escribe namespaces reservados ───────────
+-- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (28 prefijos): estado/gobernanza
+-- (incidente:, herramienta:, tarea:, sesion:, pubkey:, accion_gobernada:, …), derivados
+-- (chunk:, forecast:, skill:, test:, …), infraestructura ES→EN (tool:, entregable:, …) y artifacts.
+-- No es un subconjunto: replica exactamente la denylist que `propuesta_write` consulta.
+
+def reservedNamespace (key : String) : Bool :=
+  key.startsWith "incidente:" || key.startsWith "herramienta:" || key.startsWith "tarea:"
+    || key.startsWith "sesion:" || key.startsWith "pubkey:" || key.startsWith "accion_gobernada:"
+    || key.startsWith "autorizacion:" || key.startsWith "necesidad:" || key.startsWith "revocacion_pendiente:"
+    || key.startsWith "resp:" || key.startsWith "quorum_cambio_pendiente" || key.startsWith "alias:"
+    || key.startsWith "u:" || key.startsWith "chunk:" || key.startsWith "forecast:"
+    || key.startsWith "skill:" || key.startsWith "test:" || key.startsWith "skill_test:"
+    || key.startsWith "skill_uso:" || key.startsWith "doc:" || key.startsWith "cota:"
+    || key.startsWith "fuente:" || key.startsWith "tool:" || key.startsWith "entregable:"
+    || key.startsWith "verificacion:" || key.startsWith "manifiesto:" || key.startsWith "chat:"
+    || key.startsWith "artefacto:"
+
+def agentWriteAllowed (key : String) : Bool := ! reservedNamespace key
+
+-- Tether (política, general): un key reservado NO es escribible por el agente.
+theorem policy_agent_cannot_write_reserved (key : String) (hr : reservedNamespace key) :
+    agentWriteAllowed key = false := by
+  simp [agentWriteAllowed, hr]
+
+-- Tether (positivo): un key no reservado SÍ es escribible.
+theorem policy_agent_can_write_normal (key : String) (hr : reservedNamespace key = false) :
+    agentWriteAllowed key = true := by
+  simp [agentWriteAllowed, hr]
+
+-- Tether (instancias): prefijos reservados concretos se rechazan; un key normal se acepta.
+theorem policy_agent_cannot_write_private : agentWriteAllowed "u:alice:color" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_chunk : agentWriteAllowed "chunk:abc123" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_forecast : agentWriteAllowed "forecast:drift:x" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_tool_en : agentWriteAllowed "tool:hammer:estado" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_herramienta_es : agentWriteAllowed "herramienta:x:estado" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_quorum_no_colon : agentWriteAllowed "quorum_cambio_pendiente:abc" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_can_write_normal_key : agentWriteAllowed "color_perro" = true := by
+  simp [agentWriteAllowed, reservedNamespace]

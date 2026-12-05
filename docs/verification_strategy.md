@@ -70,8 +70,8 @@ directamente I1–I13 (que son de datos), pero sí solapa con la capa de políti
 | Capa | ¿Tether aplica? | Estado |
 |---|---|---|
 | I9 scope/privado (fuga `u:dueño:` → otro) | ✅ sí (es IFC) | ahora con teorema Lean + conformance |
-| allowlist por canal (AGENT vs GOVERNANCE) | ✅ sí (access control) | solo código |
-| namespaces reservados (`RESERVADOS_AGENTE`) | ✅ sí (access control) | solo código |
+| allowlist por canal (AGENT vs GOVERNANCE) | ✅ sí (access control) | ahora con teorema Lean + conformance |
+| namespaces reservados (`RESERVADOS_AGENTE`) | ✅ sí (access control) | ahora con teorema Lean + conformance (mirror 1:1) |
 | I11 source gating | ya cubierto | en Lean |
 | I1–I8, I10, I12, I13 (datos) | ❌ no (son datos) | mayormente Lean, faltan 4 |
 
@@ -81,7 +81,8 @@ directamente I1–I13 (que son de datos), pero sí solapa con la capa de políti
    identity, I12 sentinela, I13 denylist, T6 gate) — teoremas espejo como ya hay para I1/I3/I5/I6/I8.
 2. **Tether-style para la capa de política**: una mini-DSL en Lean que formalice (a) IFC/scope
    (I9, ✅), (b) "el canal agente solo puede AGENT_OPS" (✅ `policy_agent_*`), (c) "el agente no
-   escribe namespaces reservados" (pendiente). Es *acceso/flow*, no *datos*.
+   escribe namespaces reservados" (✅ `policy_agent_cannot_write_*`, mirror 1:1 de
+   `RESERVADOS_AGENTE`). Es *acceso/flow*, no *datos*.
 
 ## 6. Papers recientes (por fetch a arXiv)
 
