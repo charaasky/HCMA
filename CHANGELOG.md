@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Attestation content-addressed + build pin — cierra #88 — 2026-12-05
+
+- **Corrección (attestation)** — `hcma_attest.py` genera/verifica `MANIFEST.sha256`: SHA-256 de cada
+  `.py`/`.sh`/`.lean`/`.tla` bajo `architecture/` + `hcma/` + `spec/` (435 archivos), keyed por
+  commit. `--check` detecta drift (cualquier cambio al código auditable). El binario compilado
+  (px-motor eBPF) queda pineado aparte por `MOTOR_COMMIT` + `go mod verify` (ya existente).
+
+- **Test** — `test_attest.py` (gate-covered): manifest en sync, `_scan()` determinista, drift
+  detectado (exit 1).
+
+- **Documentación** — README (disciplina de regenerar el manifest con cada cambio de código).
+
+- **Medición (sin degradación)** — gate: 0 regresiones nuevas; conformance/Lean sin cambios.
+
+---
+
 ## Evaluación adversarial: 5 fallos nuevos de tamper-evidence — cierra #85 — 2026-12-05
 
 - **Corrección (adversarial)** — `architecture/benchmark/faults.py` suma 5 inyecciones de fallo que
