@@ -38,6 +38,11 @@ re-verifies the hash-chain + data invariants (I1/I3/I4/I5/I6/I7/I9/I10) from a c
 without importing the monitor code — the "who watches the watcher" check. Copy the `.db` (plus
 `-wal`/`-shm` if WAL is not checkpointed) and run it offline.
 
+**Content-addressed attestation** (issue #88): `python3 hcma_attest.py --check` verifies that the
+product code + formal specs match the committed `MANIFEST.sha256` (SHA-256 of every
+`.py`/`.sh`/`.lean`/`.tla` under `architecture/` + `hcma/` + `spec/`). Regenerate it in the same
+commit as any code change: `python3 hcma_attest.py --generate`.
+
 ## Features
 
 A quick index of everything HCMA does, grouped by area. Details live in the sections below.
