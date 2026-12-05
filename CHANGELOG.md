@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Documentación: refinement matrix como punto de entrada de auditoría — 2026-12-05
+
+- **Política (documentación)** `README.md` — nueva sección "Auditing this system? Start here"
+  justo después de la intro y antes de "Features": posiciona a `docs/refinement.md` (matriz
+  *invariante → código → test*) como el PRIMER documento a leer para auditar. Antes estaba escondido
+  detrás del README de features, citado solo como nombre suelto en el layout del repo.
+
+- **Corrección (fidelidad)** `docs/refinement.md` — los números de línea de la matriz de
+  trazabilidad estaban desactualizados (drift de 10–53 líneas tras los cambios recientes). Se
+  re-verificaron por `grep` y se actualizaron los 15 puntos (I1–I13, T6 y las transiciones
+  T-Write/T-Consume/T-Promote/T-Retract/T-Delete) contra `sqlite_memory.py`/`action_governance.py`/
+  `epoch.py`/`hcma_recall.py`. Verificado ejecutando: grep de cada símbolo + los 12 archivos de
+  test referenciados existen.
+
+---
+
 ## Cerrar HIGH de Snyk en cryptography (timing attack) — 2026-12-05
 
 - **Corrección (dependencia)** `requirements.txt` — `cryptography>=41.0` → `cryptography>=50.0.0`

@@ -9,6 +9,24 @@ monitor), **auditable** (provenance + lineage + hash chain), and supports **gove
 The pipeline is: `user → orchestrator → { memory | alias | calculator | skill | LLM } → user`,
 with **memory-first deterministic recall** (the LLM never decides whether a fact exists).
 
+## Auditing this system? Start here
+
+If you're auditing HCMA (security, integrity, or papers↔code fidelity), the **first** document to
+read is the **refinement matrix** — the traceability table that maps every formal invariant and
+transition to its enforcement point in the code and its adversarial test:
+
+- **[`docs/refinement.md`](docs/refinement.md)** — *invariante → código → test* (I1–I13 + the
+  deterministic gate, and transitions T-Write / T-Consume / T-Promote / T-Delete / T-Epoch),
+  including the honest **gaps** and the exact commands to re-verify. **← start here.**
+- [`docs/threat_model.md`](docs/threat_model.md) — the threat model (untrusted agent in the microVM,
+  trusted human operator).
+- [`docs/formal_spec.md`](docs/formal_spec.md) — the formal invariants (I1–I13) and transitions.
+- [`spec/lean/`](spec/lean/) and [`spec/tla/`](spec/tla/) — Lean 4 + TLA+ models mirroring the spec.
+- [`docs/benchmark_battery.md`](docs/benchmark_battery.md) + [`architecture/benchmark/README.md`](architecture/benchmark/README.md) — reproducible benchmark (B0–B3) and red team.
+
+The **Features** section below is the *what*; the refinement matrix is the *where and how* each
+claim is enforced and tested.
+
 ## Features
 
 A quick index of everything HCMA does, grouped by area. Details live in the sections below.
