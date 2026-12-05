@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_monitor_multiplex.py — test de CONCURRENCIA del event loop multiagente.
+"""Concurrency tests for the multi-agent event loop.
 
-Verifica las condiciones P0 del dictamen Fable (fable_multiagente_fable.md):
-  - N conexiones concurrentes al MISMO monitor (una fachada, una conexión SQLite).
-  - Cada una ejecuta ops sin bloquear a las demás (un agente colgado NO paraliza el loop).
-  - El CAS atómico de nonce sigue siendo "exactamente un ganador" entre N clientes.
+Checks the P0 requirements: concurrent connections to one monitor, operations
+that do not block other agents, and exactly one winner in atomic nonce CAS.
 
-Se corre como:  python3 arquitectura/scripts/test_monitor_multiplex.py
-Exit 0 = OK, 1 = FAIL.
+Run with: python3 architecture/scripts/test_monitor_multiplex.py
+Exit 0 = success, 1 = failure.
 """
 import os
 import socket

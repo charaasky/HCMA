@@ -16,18 +16,18 @@ integrates it into HCMA.
 | **Anti-rollback** | persists the highest accepted `serial` (root-only, atomic write) and rejects policies with a lower serial. |
 
 The default subject is the Firecracker microVM: `system.slice/hcma-firecracker.service`, UID 995
-(`hcma-firecracker`), binary `firecracker`, with the `python3` launcher (`lanzar.py`) allowlisted.
+(`hcma-firecracker`), binary `firecracker`, with the `python3` launcher (`launch.py`) allowlisted.
 
 ## Deployment
 
 ```bash
-sudo sh arquitectura/px-motor/deploy.sh   # from the repo root
+sudo sh architecture/px-motor/deploy.sh   # from the repo root
 ```
 
 Or, all together, from the orchestrator:
 
 ```bash
-sudo sh arquitectura/instalar.sh
+sudo sh architecture/hcma-install.sh
 ```
 
 `deploy.sh` is **idempotent**: compiles `px-motor` + `policygen`, locates (or generates) the policy
@@ -65,8 +65,8 @@ recompiles** (so the anchor stays consistent). That is a trust-rotation event: d
 systemctl status hcma-px-motor.service
 journalctl -u hcma-px-motor -n 50 -f          # startup + fail-closed + invariants
 tail -f /var/lib/px-motor/alerts.jsonl        # ESCAPE_* alerts
-# el watcher hcma-px-watcher consume las alertas: registra el incidente en el monitor y
-# (redundancia) detiene hcma-firecracker con systemctl stop
+# The hcma-px-watcher consumes alerts, records incidents in the monitor, and
+# redundantly stops hcma-firecracker using systemctl stop.
 ```
 
 ## Honesty
@@ -75,10 +75,9 @@ px-motor makes escapes **observable and attributable** (and terminable in `kill`
 prove the microVM is inescapable: no software boundary is. The honest statement is "hardware
 boundary + host-side escape detection", not "100%".
 
-Límites concretos (revisión de seguridad, hallazgo 24; el código vive en motor-go, otro repo):
+Specific limits (security review, finding 24; implementation is in the separate motor-go repository):
 
-- La allowlist `PXMOTOR_ALLOW=python3` compara por **nombre**, no por ruta+hash: un binario
-  copiado como `python3` en un path distinto pasaría. Si el sujeto se puede escribir, esto es un
-  bypass; el cgroup read-only + UID no-root lo acotan, no lo eliminan.
-- El sondeo del cgroup es de **2 segundos**: un proceso que vive menos de ese lapso puede no ser
-  observado.
+- The `PXMOTOR_ALLOW=python3` allowlist compares **names**, not paths and hashes. A different binary
+  named `python3` would pass. A writable subject could exploit this; a read-only cgroup and non-root
+  UID reduce the risk but do not eliminate it.
+- The cgroup is polled every **2 seconds**. A process that exists for less time may not be observed.
