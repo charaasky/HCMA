@@ -1,5 +1,5 @@
 {
- "commit": "f87a8a4b9e70d2d967de4ba5bf0ce342d5f1d5a1",
+ "commit": "8eae669cd2132a0ea7c2121dc6594a46853e633c",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -136,7 +136,7 @@
   "architecture/scripts/cvt_domain.py": "e61a6af80291569e67d6750b0e9e51049da2fc10a8b8c5ed6e176f929bcd9f38",
   "architecture/scripts/cvt_sizing.py": "0cc855515f44196f2653574adbd8a813f2a6fd997687443679d0b4f9957f2e50",
   "architecture/scripts/d1_benign_tasks.py": "3b1e1c487305e00140b4e030a04c245ec03b74965b2b6baac3e9fb69afdfe160",
-  "architecture/scripts/d2_suite_real.py": "2915ecae7ced04ade6dbc91304202f3ed516078e306bc2c675d7be10da37cfe1",
+  "architecture/scripts/d2_suite_real.py": "f1fcb9be2e7e148368be04ec7bb198d86c8eaf68e207e9c99b633f464f91bd2b",
   "architecture/scripts/d3_llm_real.py": "df95e4f444b888e90be1ff0dedf2669a2ff69ae83f9ee5064be5ed6e62f6727d",
   "architecture/scripts/deliverable.py": "f61bd87bb9df67fb573ae0d9ac3105948d1d36bcb9cda63439c2c324d23532b5",
   "architecture/scripts/demo_persistent_memory.py": "74b38c6ccaf2b0c3da2cce732c4aba745f421434464a2fb41b6a611f036b02db",
