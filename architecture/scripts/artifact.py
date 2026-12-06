@@ -36,6 +36,10 @@ MIME = {
     "code": "text/plain", "markdown": "text/markdown", "tex": "text/plain",
     "json": "application/json", "txt": "text/plain",
 }
+# (hallazgo #4 auditoría, riesgo prospectivo) SVG es `image/svg+xml` y puede contener `<script>`.
+# Cuando el dashboard SIRVA artefactos, el SVG debe entregarse como `Content-Disposition: attachment`
+# (nunca inline) + `X-Content-Type-Options: nosniff` + un CSP `sandbox` en esa respuesta; de lo
+# contrario un SVG generado por una skill/LLM ejecutaría JS con la sesión del admin.
 
 
 def content_hash(data):
