@@ -1,5 +1,5 @@
 {
- "commit": "dedcb04ce211170265c202ea66ca207a05523dcd",
+ "commit": "d1cc15596b3643c787e939497e5cc5e901554545",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -107,7 +107,7 @@
   "architecture/scripts/ablation_lean_abc.py": "a11e666a8f41b3b6a1be71c8cace92b60426f096151e6f84b74db914b6a04907",
   "architecture/scripts/action_governance.py": "c9754f9e539797ffd48628b65a77bbf9b46133b747ccb9380602f6af4dabca63",
   "architecture/scripts/agent_client.py": "6f80a4f4ec6dddbbff99a5b902e5fdfaa5db28188d28b4a0045707897957b70c",
-  "architecture/scripts/agent_launcher.py": "e481d4b8b42d58fb8ec9f83a011bb2c3455eed9a43d3cc190cdb9cf53ae7ebc9",
+  "architecture/scripts/agent_launcher.py": "72c9572a60896f6dc30dbbb581cb40d8283472b26ba843c85d991829ba30a9a0",
   "architecture/scripts/agent_task.py": "a7363739adc8c6d1760fe7f46c4b946f6966f044ad1b322509157e1fad99229c",
   "architecture/scripts/agent_vsock.py": "3e54873e7b94deecbbb769f9bd5878be4150df4bd14bdc16b7aae2132c540058",
   "architecture/scripts/aimip_cli.py": "1d7e43ccfc19c00f1be37574618419364114b0462aff80b24c49bd3707ac5684",
@@ -300,6 +300,7 @@
   "architecture/scripts/test_ablation_guard.py": "bdf1834b34288f6d241e98f12197ed6227897a1d594468821dd83db436cbc6c0",
   "architecture/scripts/test_action_governance.py": "d77fa14e06446c56976dbde265a17595a0d8d654841f2d24942e1b05ae3e9e3a",
   "architecture/scripts/test_agent_launcher_bwrap.py": "7abe3fa79bb7e5d1b0026657933ccaa0c5e6ad5108861579547d6e2be7840990",
+  "architecture/scripts/test_agent_launcher_log.py": "a71b0d5a0b6aa2176e10986828332451cd6b3ebe0b92068adebb1364b9061f78",
   "architecture/scripts/test_aimip_cli.py": "86cfe8d7d0b09c7010ab4ddb81250a68fb081da95964782f69e50998f3f56594",
   "architecture/scripts/test_arm_b.py": "4181c971b8af900ffe5ee5725de9b2a9e33edfa59a1a80ed47b5661b8b4209d8",
   "architecture/scripts/test_artifact.py": "d1ec59bfd8a6a338d53822605ad4e7a0ae3bcee66bc89b96c657310dba854827",
