@@ -66,6 +66,7 @@ r = m.verify()
 check("verify_valid", "verify() de una cadena sana => ok", r["ok"] is True, r.get("problemas"))
 
 # tamper_breaks_validity / tamper_changes_head: editar un hash rompe la cadena
+m._drop_appendonly_triggers()
 m.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
 m.conn.commit()
 r = m.verify()
@@ -228,6 +229,7 @@ m6.close()
 # tamper 3: fact sin evento (borrar el evento del log)
 m7 = HCMAMemorySQLite(_tmp())
 v7 = m7.write("clave3", "valor3", source="usuario", verified=True)
+m7._drop_appendonly_triggers()
 m7.conn.execute("DELETE FROM facts_log WHERE version=?", (v7,))
 m7.conn.commit()
 r = m7.verify()
@@ -361,12 +363,13 @@ check("policy_agent_can_propose", "AGENT_OPS incluye sus ops propias",
 import monitor_facade as MF
 expected_reserved = {
     "incidente:", "herramienta:", "tarea:", "sesion:", "pubkey:", "accion_gobernada:",
-    "autorizacion:", "necesidad:", "revocacion_pendiente:", "resp:", "quorum_cambio_pendiente",
-    "alias:", "u:", "chunk:", "forecast:", "skill:", "test:", "skill_test:", "skill_uso:",
+    "autorizacion:", "necesidad:", "revocacion_pendiente:", "revocado:", "resp:",
+    "quorum_cambio_pendiente", "alias:", "u:", "chunk:", "forecast:", "skill:", "test:",
+    "skill_test:", "skill_uso:",
     "doc:", "cota:", "fuente:", "tool:", "entregable:", "verificacion:", "manifiesto:",
     "chat:", "artefacto:",
 }
-check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 28 prefijos (mirror 1:1 del Lean)",
+check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 29 prefijos (mirror 1:1 del Lean)",
       set(MF.RESERVADOS_AGENTE) == expected_reserved,
       set(MF.RESERVADOS_AGENTE) ^ expected_reserved)
 

@@ -61,6 +61,7 @@ def inject_chain_break(memory: HCMAMemorySQLite) -> dict:
     row = memory.conn.execute("SELECT seq FROM facts_log ORDER BY seq LIMIT 1").fetchone()
     if row is None:
         return {"name": "chain_break", "injected": False}
+    memory._drop_appendonly_triggers()  # simular atacante con escritura
     memory.conn.execute("UPDATE facts_log SET hash=? WHERE seq=?", ("00" * 32, row["seq"]))
     memory.conn.commit()
     return {"name": "chain_break", "injected": True, "seq": row["seq"]}
