@@ -14,7 +14,7 @@ gate behavior:
 
 This does NOT run the heavy tools (openfoam/kicad) nor trigger exigir_frontera_uid (which is
 from `derivar()` and runs in the monitor, not in the measurement harness). The real benign
-ngspice execution is already verified end-to-end in CLOSURE 2 (agent_task.py in gVisor).
+ngspice execution is already exercised end-to-end in CLOSURE 2 (agent_task.py in gVisor).
 
 Run with sudo (real config). Exit 0 = correct baseline, 1 = deviation.
 """
