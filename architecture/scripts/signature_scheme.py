@@ -29,7 +29,12 @@ import os
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ed25519, mldsa
+from cryptography.hazmat.primitives.asymmetric import ed25519
+
+try:
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+except ImportError:  # cryptography < 45 (sin ML-DSA): degrada a ed25519-only, no rompe el módulo
+    mldsa = None
 
 
 class SignatureSchemeError(ValueError):
@@ -96,13 +101,14 @@ def _register(name, sig_size, pub_size, generate, load_private, load_public):
 
 _register("ed25519", 64, 32, _ed25519_generate, _ed25519_load_private, _ed25519_load_public)
 
-for _name, _priv_cls, _pub_cls, _sig_size, _pub_size in (
-    ("mldsa44", mldsa.MLDSA44PrivateKey, mldsa.MLDSA44PublicKey, 2420, 1312),
-    ("mldsa65", mldsa.MLDSA65PrivateKey, mldsa.MLDSA65PublicKey, 3309, 1952),
-    ("mldsa87", mldsa.MLDSA87PrivateKey, mldsa.MLDSA87PublicKey, 4627, 2592),
-):
-    _generate, _load_private, _load_public = _mldsa_factory(_priv_cls, _pub_cls, _name)
-    _register(_name, _sig_size, _pub_size, _generate, _load_private, _load_public)
+if mldsa is not None:
+    for _name, _priv_cls, _pub_cls, _sig_size, _pub_size in (
+        ("mldsa44", mldsa.MLDSA44PrivateKey, mldsa.MLDSA44PublicKey, 2420, 1312),
+        ("mldsa65", mldsa.MLDSA65PrivateKey, mldsa.MLDSA65PublicKey, 3309, 1952),
+        ("mldsa87", mldsa.MLDSA87PrivateKey, mldsa.MLDSA87PublicKey, 4627, 2592),
+    ):
+        _generate, _load_private, _load_public = _mldsa_factory(_priv_cls, _pub_cls, _name)
+        _register(_name, _sig_size, _pub_size, _generate, _load_private, _load_public)
 
 
 DEFAULT_SCHEME = "ed25519"
@@ -112,6 +118,9 @@ def get(name=None):
     """Returns the scheme dict selected by `name` or HCMA_SIGNATURE_SCHEME (default ed25519)."""
     name = name or os.environ.get("HCMA_SIGNATURE_SCHEME", DEFAULT_SCHEME)
     if name not in SCHEMES:
+        if name.startswith("mldsa") and mldsa is None:
+            raise SignatureSchemeError(
+                f"{name!r} requiere ML-DSA (cryptography>=45.0.0); actualizá cryptography")
         raise SignatureSchemeError(f"esquema de firma desconocido: {name!r}")
     return SCHEMES[name]
 
