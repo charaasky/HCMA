@@ -35,8 +35,30 @@ done
 
 echo "==> downloading kernel $KVER (first time only) ..."
 if [ ! -d "$SRC" ]; then
-  curl -fsSL -o /tmp/linux-${KVER}.tar.xz "$URL"
-  tar -xJf /tmp/linux-${KVER}.tar.xz -C "$HERE"
+  # (hallazgo #5) no descargar a una ruta fija en /tmp como root: usar un dir temporal propio.
+  TMPDIR_K="$(mktemp -d)"
+  trap 'rm -rf "$TMPDIR_K"' EXIT
+  curl -fsSL -o "$TMPDIR_K/linux-${KVER}.tar.xz" "$URL"
+  # (hallazgo #4) verificar integridad contra un SHA-256 FIJADO (kernel.org lo publica). El kernel
+  # arranca la VM del agente no confiable: sin hash fijado no se compila.
+  EXPECT="${HCMA_KERNEL_SHA256:-}"
+  if [ -z "$EXPECT" ]; then
+    if [ "${HCMA_ALLOW_UNVERIFIED_KERNEL:-0}" = "1" ]; then
+      echo "  AVISO: kernel $KVER descargado SIN verificar (HCMA_ALLOW_UNVERIFIED_KERNEL=1)" >&2
+    else
+      echo "  FATAL: HCMA_KERNEL_SHA256 no fijado. Fijá el SHA-256 auditado de linux-${KVER}.tar.xz" >&2
+      echo "         (kernel.org lo publica) o, SOLO en dev, HCMA_ALLOW_UNVERIFIED_KERNEL=1." >&2
+      exit 1
+    fi
+  else
+    ACTUAL=$(sha256sum "$TMPDIR_K/linux-${KVER}.tar.xz" | awk '{print $1}')
+    if [ "$ACTUAL" != "$EXPECT" ]; then
+      echo "  FATAL: SHA-256 del kernel no coincide (esperado $EXPECT, obtenido $ACTUAL)" >&2
+      exit 1
+    fi
+    echo "  ok: kernel $KVER verificado (sha256=$ACTUAL)"
+  fi
+  tar -xJf "$TMPDIR_K/linux-${KVER}.tar.xz" -C "$HERE"
 fi
 
 cd "$SRC"
