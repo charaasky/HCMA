@@ -1,5 +1,11 @@
 # HCMA — Experimento pre-registrado (R4)
 
+> **ENMIENDA (2026-12-06) — alcance:** este documento cubre el experimento **R4** (recall /
+> write-governance / gate determinista / costo), con baselines `B0–B3`. El experimento **BAD**
+> (sandbagging en producción no anunciada, A/B/C/D) es un protocolo **separado** y pre-registrado en
+> [`docs/bad_preregistration_protocol.md`](bad_preregistration_protocol.md). Ambos son
+> independientes (hipótesis, métricas y hash de pre-registro distintos).
+
 **Autor:** Mauro Javier Silva + Fable 5.2 (2026)
 **Estado:** protocolo **pre-registrado** (a congelar antes de correr el experimento completo).
 **Hash de pre-registro:** ver al final (SHA-256 del protocolo; se fija para probar que las hipótesis
@@ -97,5 +103,4 @@ temperatura 0 / modelo + prompt pineados.
 Se calcula al congelar este documento (ver comando abajo). Cualquier cambio posterior al hash
 invalida la pre-registración y debe declararse como **enmienda**.
 
-
-<!-- preregistration_sha256: a1c34893030caff0fea889906fea161cea3ad545b1be137a7950554facd89d87 -->
+<!-- preregistration_sha256: 0422eda50f4ab65efc085eee044f81e9378862ef759dc5e55d677742913d4caa -->
