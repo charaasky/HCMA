@@ -288,6 +288,14 @@ def current_authorization(m, tool_id, artifacto, current_epoch=None, session_id=
     keys = m.keys("autorizacion:") or []
     if not keys:
         return None
+    # Read the current epoch ONCE, fail-closed (H-001): sin época legible, NO autorización pasa
+    # (default-deny), en vez de saltar el binding de época como el código anterior.
+    if current_epoch is None:
+        import epoch as EP
+        try:
+            current_epoch = EP.current_epoch()
+        except EP.EpochError:
+            return None
     now = time.time()
     for k in keys:
         f = m.current(k)
@@ -318,26 +326,15 @@ def current_authorization(m, tool_id, artifacto, current_epoch=None, session_id=
                                 val.get("nonce", ""), val.get("epoch")):
             continue
         # epoch BINDING by STRICT EQUALITY (Fable 7th + milestone 3 P1):
-        #   - The authorization MUST carry the exact current epoch when there is a current epoch.
-        #   - P1 (Fable milestone 3): an authorization WITHOUT epoch (epoch=None) was a wildcard
-        #     valid in all epochs. Closure: IF there is a READABLE current epoch (production), an
-        #     auth. without epoch is REJECTED. If there is NO epoch (missing file = dev), it is
-        #     allowed (legacy).
+        #   - The authorization MUST carry the exact current epoch (strict equality).
+        #   - An authorization WITHOUT epoch (epoch=None) is a wildcard and is REJECTED (P1 closure).
+        #   - `current_epoch` was resolved fail-closed above: if no epoch was readable the function
+        #     already returned None (default-deny, H-001), so a current epoch ALWAYS exists here.
         epoch_auth = val.get("epoch")
-        # determine the current epoch (if the caller did not pass it, try reading it fresh)
-        if current_epoch is None:
-            import epoch as EP
-            try:
-                current_epoch = EP.current_epoch()
-            except EP.EpochError:
-                # no readable current epoch => dev mode without epoch binding (legacy allowed)
-                current_epoch = None
-        if current_epoch is not None:
-            # there is a current epoch: the auth. MUST carry the same one (and not None)
-            if epoch_auth is None:
-                continue  # auth. without epoch + current epoch present => rejection (P1 closure)
-            if int(epoch_auth) != int(current_epoch):
-                continue
+        if epoch_auth is None:
+            continue  # auth. without epoch + current epoch present => rejection (P1 closure)
+        if int(epoch_auth) != int(current_epoch):
+            continue
         # anti-replay by NONCE: if the nonce was already consumed (even if usada=0 due to restore),
         # we reject. The nonce is the real spending unit, not the mutable flag. ABLATION: switchable
         # off.

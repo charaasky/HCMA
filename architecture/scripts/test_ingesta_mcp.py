@@ -23,7 +23,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-os.environ["HCMA_EPOCA_FILE"] = "/tmp/hcma-epoca-inexistente-test"
+# Época real de test (H-001): firmamos/consumimos CON época=0 para que el binding PASE; el modo
+# legacy 'sin archivo => sin binding' era el hueco H-001.
+_EPOCH = 0
+_EPOCH_PATH = os.path.join(tempfile.mkdtemp(prefix="hcma_epoca_"), "epoch")
+with open(_EPOCH_PATH, "w", encoding="utf-8") as _ef:
+    _ef.write(f"{_EPOCH}\n")
+os.environ["HCMA_EPOCA_FILE"] = _EPOCH_PATH
 
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA  # noqa: E402
@@ -77,7 +83,7 @@ def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
-    payload = GA._action_payload(clave_necesidad, tool_id, artifacto, exp, nonce)
+    payload = GA._action_payload(clave_necesidad, tool_id, artifacto, exp, nonce, epoch=_EPOCH)
     priv = FA._load_ed25519_private(_PRIV_PEM)
     firma = priv.sign(FA.action_message("autorizacion", payload)).hex()
     return firma, exp, nonce
@@ -86,7 +92,7 @@ def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):
 def _autorizar(m, manif):
     k, _ = GA.declare_need(m, "obj", "mcp_ingesta", "ingesta MCP", GA.RISK_REVERSIBLE)
     firma, exp, nonce = _firmar_como_humano(k, "mcp_ingesta", manif)
-    GA.autorizar(m, k, "mcp_ingesta", manif, firma, nonce=nonce)
+    GA.autorizar(m, k, "mcp_ingesta", manif, firma, nonce=nonce, epoch=_EPOCH)
     return k
 
 

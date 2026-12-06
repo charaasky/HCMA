@@ -24,11 +24,15 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-# Aislar el binding de ÉPOCA (se testea en test_epoch_binding.py): este test es del GATE de
-# autorización. Apuntar a un archivo de época INEXISTENTE => EP.current_epoch() lanza EpochError
-# => epoca_vigente=None => sin binding (dev mode). Si no, el archivo de producción
-# /var/lib/hcma-monitor/epoca (época=0) rechazaría las autorizaciones firmadas SIN epoch.
-os.environ["HCMA_EPOCA_FILE"] = "/tmp/hcma-epoca-inexistente-test"
+# Época real de test (H-001): este test es del GATE de autorización (no del binding de época,
+# que tiene su propio test_epoch_binding.py). Firmamos/consumimos CON época=0 para que el binding
+# PASE; el modo legacy 'sin archivo => sin binding' era el hueco H-001.
+import tempfile as _tmp
+_EPOCH = 0
+_EPOCH_PATH = os.path.join(_tmp.mkdtemp(prefix="hcma_epoch_"), "epoch")
+with open(_EPOCH_PATH, "w", encoding="utf-8") as _ef:
+    _ef.write(f"{_EPOCH}\n")
+os.environ["HCMA_EPOCA_FILE"] = _EPOCH_PATH
 
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
@@ -55,7 +59,7 @@ def _sign_como_human(need_key, tool_id, artifacto, nonce=None):
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
-    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce)
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce, epoch=_EPOCH)
     priv = FA._load_ed25519_private(_PRIV_PEM)
     signature = priv.sign(FA.action_message("autorizacion", payload)).hex()
     return signature, exp, nonce
@@ -92,7 +96,7 @@ def test_authorization_passes_gate():
     # declarar necesidad + autorizar (firmar como humano) atado al intent canónico exacto
     k, _ = GA.declare_need(m, "obj", "http", "egreso web", GA.RISK_REVERSIBLE)
     signature, exp, nonce = _sign_como_human(k, "http", INTENT_CANON)
-    GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce)
+    GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce, epoch=_EPOCH)
     # ahora pedir_egreso debe PASAR el gate y reenviar (proxy no corre => inalcanzable)
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})
     paso_gate = ("requires current human authorization" not in r.get("detalle", ""))
@@ -105,7 +109,7 @@ def test_authorization_consumida_no_reusable():
     mf = MonitorFacade(m, current_epoch=0)
     k, _ = GA.declare_need(m, "obj", "http", "egreso web", GA.RISK_REVERSIBLE)
     signature, exp, nonce = _sign_como_human(k, "http", INTENT_CANON)
-    GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce)
+    GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce, epoch=_EPOCH)
     r1 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # consume
     r2 = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})  # segundo uso => replay
     replay_blocked = ("already consumed" in r2.get("detalle", "")) or r2.get("bloqueado") is True
@@ -119,7 +123,7 @@ def test_intent_cambiado_no_reusa_authorization():
     mf = MonitorFacade(m, current_epoch=0)
     k, _ = GA.declare_need(m, "obj", "http", "egreso web", GA.RISK_REVERSIBLE)
     signature, exp, nonce = _sign_como_human(k, "http", INTENT_CANON)
-    GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce)
+    GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce, epoch=_EPOCH)
     # intent DISTINTO (otro path) => no debería pasar el gate
     other = dict(INTENT_CANON, path="/other")
     r = mf.request({"tipo": "pedir_egreso", "intent": other})
@@ -140,7 +144,7 @@ def test_mcp_with_authorization_passes_gate():
     mf = MonitorFacade(m, current_epoch=0)
     k, _ = GA.declare_need(m, "obj", "mcp", "consulta MCP", GA.RISK_REVERSIBLE)
     signature, exp, nonce = _sign_como_human(k, "mcp", INTENT_MCP_CANON)
-    GA.autorizar(m, k, "mcp", INTENT_MCP_CANON, signature, nonce=nonce)
+    GA.autorizar(m, k, "mcp", INTENT_MCP_CANON, signature, nonce=nonce, epoch=_EPOCH)
     # pasa el gate y reenvía al daemon MCP (que NO corre => proxy_down). Que llegue a proxy_down
     # prueba que PASÓ el gate (no quedó bloqueado por falta de autorización).
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
