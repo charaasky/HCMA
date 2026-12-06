@@ -1408,6 +1408,12 @@ class HCMAMemorySQLite:
             c.execute("COMMIT")
             self._revocaciones_cache = None  # se crearon tombstones nuevos
             self._anchor()
+            # (hallazgo auditoría) derecho al olvido: borrar un artefacto retira también sus bytes
+            # en disco (ARTIFACT_DIR/<hash>), no solo el registro/tombstone. Importación perezosa para
+            # no acoplar sqlite_memory al módulo leaf artifact.py.
+            if key.startswith("artefacto:"):
+                import artifact as ART
+                ART.remove_artifact_file(key[len("artefacto:"):])
             return True
         except Exception:
             c.execute("ROLLBACK")

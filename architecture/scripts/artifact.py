@@ -18,6 +18,7 @@ The agent NEVER calls this: registration is the trusted plane's job (monitor/gat
 import datetime
 import hashlib
 import os
+import re
 import tempfile
 
 ARTIFACT_PREFIX = "artefacto:"
@@ -44,6 +45,27 @@ def content_hash(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _sanitize_filename(filename, fallback):
+    """Filename seguro para Content-Disposition: solo [A-Za-z0-9._-], sin separadores, control
+    ni CRLF (evita inyección de cabeceras). Devuelve `fallback` si queda vacío."""
+    s = re.sub(r"[^A-Za-z0-9._-]", "_", (filename or "").strip())
+    s = s.strip("._-")
+    return s or fallback
+
+
+def remove_artifact_file(h):
+    """Borra el archivo en disco de un artefacto (derecho al olvido: el borrado gobernado debe
+    retirar también los bytes servidos, no solo el registro). Mejor esfuerzo: devuelve True/False."""
+    if not isinstance(h, str) or len(h) != 64 \
+            or any(c not in "0123456789abcdef" for c in h):
+        return False
+    try:
+        os.remove(_artifact_path(h))
+        return True
+    except OSError:
+        return False
+
+
 def _ahora():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
@@ -66,6 +88,8 @@ def register_artifact(m, kind, filename, data, *, source="monitor", meta=None,
         return {"ok": False, "detalle": "tipo de artefacto desconocido: %r" % kind}
     if not isinstance(filename, str) or not filename:
         filename = "artefacto." + EXT[kind]
+    # sanitizar el filename (anti inyección de cabeceras en Content-Disposition)
+    filename = _sanitize_filename(filename, "artefacto." + EXT[kind])
     if not isinstance(data, bytes):
         data = str(data).encode("utf-8")
 
@@ -108,16 +132,19 @@ def register_artifact(m, kind, filename, data, *, source="monitor", meta=None,
 def validate_artifact(m, h):
     """Tamper-evidence + record + lineage check. Returns {ok, detalle, fact, data, lineage_stale}.
 
-    - ok=False on: invalid hash, no record, missing file, or content does not re-hash to the hash.
-    - `lineage_stale`: backing `node_ids` whose version is no longer current (advisory, not fatal).
+    - ok=False on: invalid hash, no record, REVOKED record (tombstone), missing file, content that
+      does not re-hash to the hash, or a backing `node_id` that is no longer current (lineage).
+    - `lineage_stale`: backing `node_ids` whose version is no longer current (FATAL: blocks delivery).
     """
     if not isinstance(h, str) or len(h) != 64 \
             or any(c not in "0123456789abcdef" for c in h):
         return {"ok": False, "detalle": "hash de contenido inválido"}
 
     fact = m.current_raw(ARTIFACT_PREFIX + h)
-    if fact is None:
-        return {"ok": False, "detalle": "artefacto no registrado en memoria"}
+    # (hallazgo) respeta el borrado gobernado: un artefacto revocado (stale o con tombstone) no se
+    # sirve. current_raw ignora revocaciones por diseño, así que se chequea explícitamente.
+    if fact is None or fact.get("stale") or m.is_revoked(ARTIFACT_PREFIX + h):
+        return {"ok": False, "detalle": "artefacto revocado o no vigente"}
 
     try:
         with open(_artifact_path(h), "rb") as f:
@@ -128,7 +155,7 @@ def validate_artifact(m, h):
     if content_hash(data) != h:
         return {"ok": False, "detalle": "tamper detectado: el contenido no coincide con el hash"}
 
-    # lineage (best-effort): node_ids still current?
+    # lineage (fatal): si un hecho de respaldo ya no está vigente, el artefacto no se entrega.
     stale = []
     for ref in (fact.get("value") or {}).get("node_ids") or []:
         if not isinstance(ref, dict):
@@ -137,10 +164,12 @@ def validate_artifact(m, h):
         if not clave:
             continue
         cur = m.current_raw(clave)
-        if cur is None or cur.get("version") != ver:
+        if cur is None or cur.get("version") != ver or cur.get("stale"):
             stale.append(clave)
+    if stale:
+        return {"ok": False, "detalle": "linaje obsoleto", "lineage_stale": stale}
 
-    return {"ok": True, "detalle": "ok", "fact": fact, "data": data, "lineage_stale": stale}
+    return {"ok": True, "detalle": "ok", "fact": fact, "data": data, "lineage_stale": []}
 
 
 def serve_artifact(m, h):
