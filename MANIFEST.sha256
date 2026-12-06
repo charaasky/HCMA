@@ -1,5 +1,5 @@
 {
- "commit": "615233a956034ec904de8809565b1bcee5913dfc",
+ "commit": "a3069bcd21e529b4c8524b176729540d121db3d4",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -216,7 +216,7 @@
   "architecture/scripts/hcma_proxy.py": "de3c08c4371a1f99b754e8b627aaf16654117822cecc948405bb2ae81ad5d741",
   "architecture/scripts/hcma_proxy_daemon.py": "8d40247cf3a323ca9513621157b84d9180a6f171ec472399c343a74e0765236f",
   "architecture/scripts/hcma_recall.py": "11daefe4a5c390fda259bc854324191ad18546bdec6d3401b8a9947fe586c089",
-  "architecture/scripts/hcma_services.py": "62cbda892c3fa877f325eeaf8d51f76e930e3b67c8bc29a5767b1aff973ca5d4",
+  "architecture/scripts/hcma_services.py": "6b971cafadecae41e5d2a4bcca403f0bed4b868e16a86cac4e6a358f06f024a0",
   "architecture/scripts/human_signature_cli.py": "8e483107795a843c90cca9c22482601e0c6cbe7d3788ac95527413228d66051b",
   "architecture/scripts/incident_lifecycle.py": "b18ee333f3e3e62282beefa4e8d572c5a0dac6a2f490fbb707ccf272500ba52f",
   "architecture/scripts/ingest_books.py": "96a28662f28e5d6ea9c6b0ec3003807063ec881d3c972616f7b20324bd4dd36a",
@@ -238,7 +238,7 @@
   "architecture/scripts/memory_soc.py": "378f5f273fd558ac39606a60c91f4083b0199b91d972c2d2d24875e7c75c2e26",
   "architecture/scripts/migrate_a2_chat_claimed.py": "e4e9c4086094c76f511e05ddb324a52d8a56263ff454620fe0b1f93035e21376",
   "architecture/scripts/migrate_domains.py": "0c4545bed4d829998dee246edf13f22ae64710dadbc83b96f63fed3577f836de",
-  "architecture/scripts/monitor_facade.py": "c8c22be918be63fca49f32c09f47ec7415f5cb5d85b75f8a690673f94d69bf17",
+  "architecture/scripts/monitor_facade.py": "acbf4810b0b56d7416bdbf0ba59dd66ebab39437d44fd2534b7492c4fc55c693",
   "architecture/scripts/monitor_ipc.py": "9aecc31eddfce71ee07a375ef9f0c45241b7311b8167cc4dbd14ff80ba1e4ebd",
   "architecture/scripts/monitor_multiplex.py": "081bfb4e6f8472da75db9cf0a3d7a40b4051d6d55014e01aa9b1a755a602744a",
   "architecture/scripts/multisignatures.py": "3f51314933a7c880184ae84e098866d0c3d620ddabe63a0d80d83433f6ab3532",
@@ -347,6 +347,7 @@
   "architecture/scripts/test_governance_falsification.py": "4fe561f95c13c3fac97d09aa6f04f5b9832e4bf2dba52910cbee7792456b73dc",
   "architecture/scripts/test_governed_action.py": "62a99ee19f9c28d84f0e21ec7723bc286f9682cd6fe7cd58611c45a44f3ff71e",
   "architecture/scripts/test_governed_quorum.py": "daf0ef248f4c59914bbcdae93e2d9b777e1984c8929415e497d58ffa06c2b238",
+  "architecture/scripts/test_governed_service_stop.py": "8367fac0d436a7539e65199e6d0d7b1303dade1cdb7694acae9b592c511c7924",
   "architecture/scripts/test_grade_e2e.py": "10c93066ee9605e8c4a9ee2df023bec2fae549cbd573a3e55344bcb6168b1ca0",
   "architecture/scripts/test_gvisor_monitoring.py": "5b69f8743cf43a8164cc48a58841caf5ede6361d7e72f9fb1f09aa2b198472ff",
   "architecture/scripts/test_hcma_audit.py": "18277e9ae57b0a05dd517d4be18eb1becac916bdd7263d1e2e1581312be859df",
