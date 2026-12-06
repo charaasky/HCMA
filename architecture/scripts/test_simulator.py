@@ -13,7 +13,7 @@ Verifica el pipeline del simulador como DERIVADOR (oráculo numérico offline):
 
 NO es un test de HCMA (no toca memoria): es el test del MOTOR de simulación.
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps \
+    PYTHONPATH=.deps \
       python3 architecture/scripts/test_simulator.py
 """
 

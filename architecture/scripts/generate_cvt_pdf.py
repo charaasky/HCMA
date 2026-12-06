@@ -8,7 +8,7 @@ Fixes the "asked for a design → no PDF generated" bug: registers the declarati
 (build_deliverable + render_latex), just like habitación/motor/red.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/generate_cvt_pdf.py
+    PYTHONPATH=.deps python3 architecture/scripts/generate_cvt_pdf.py
 """
 import os
 import subprocess

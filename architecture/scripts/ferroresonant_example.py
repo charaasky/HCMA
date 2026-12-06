@@ -18,7 +18,7 @@ With option D implemented (computed lineage degree), the system now:
 This is the honest demonstration of the mechanism, not a CVT design "skill".
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps \
+    PYTHONPATH=.deps \
       python3 architecture/scripts/ferroresonant_example.py
 """
 

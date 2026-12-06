@@ -18,7 +18,7 @@ the degree is COMPUTED from the lineage (lineage.grade), not declared.
 At the end, it reads and shows `current()` of each fact (pure read of the governed memory).
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/gafa_fridge_hcma.py
+    PYTHONPATH=.deps python3 architecture/scripts/gafa_fridge_hcma.py
 """
 import os
 import sys

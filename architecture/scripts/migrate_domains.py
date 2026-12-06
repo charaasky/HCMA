@@ -17,7 +17,7 @@ Output format: skill_lib.evaluate expects `fn(inputs) -> dict {output: value}`. 
 that into a dict to evaluate, and the `tests` dict (tuples) is converted to `tests_dorados`.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps \
+    PYTHONPATH=.deps \
       python3 architecture/scripts/migrate_domains.py
 """
 

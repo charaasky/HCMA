@@ -9,7 +9,7 @@ Verifica las 3 reglas no negociables de Fable (§7duodecies):
   3. '¿está completo?' = query: ∃ entregable pendiente ⇒ el turno NO está saldado.
 
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_deontics.py
+    PYTHONPATH=.deps python3 architecture/scripts/test_deontics.py
 """
 
 import os

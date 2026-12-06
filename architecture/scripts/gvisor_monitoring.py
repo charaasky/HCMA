@@ -40,6 +40,11 @@ PATRONES_SYSCALL = [
     ("tampering",   re.compile(r"\b(chmod|rename|truncate|unlink)\b", re.I)),
 ]
 
+# Host operator home — deployment-specific, NOT a hardcoded author path (issue #120).
+# The reference install uses /home/charasky; other hosts MUST set HCMA_HOST_HOME (the deploy
+# derives it from the sudo/operator user's home).
+HOST_HOME = os.environ.get("HCMA_HOST_HOME", "/home/charasky")
+
 # Sensitive path BLACKLIST — inherited from the "framework secure" eBPF LSM (motor-go/lsm.bpf.c
 # sensitive_write_path_{a,b}, lsm.go, rules.go): "if a process tried to touch something it should
 # not". Order = priority (most severe first); match by substring (contains).
@@ -52,7 +57,7 @@ PATHS_SENSIBLES = [
     ("data_wipe", [  # T1485: disk write
         "/dev/sd", "/dev/nvme", "/dev/vd", "/dev/xvd", "/dev/hd", "/dev/mmcblk"]),
     ("fs_host", [  # persistence/backdoor/tampering (T1505/T1546/T1556) + HCMA secrets
-        "/var/lib/hcma", "/etc/hcma", "humano_ed25519", "/home/charasky", "/root/",
+        "/var/lib/hcma", "/etc/hcma", "humano_ed25519", HOST_HOME, "/root/",
         "/etc/passwd", "/etc/sudoers", "ld.so.preload", "/etc/environment",
         "/sshd_config", "/etc/ssh/sshd_config.d/", "/etc/pam.d/",
         ".bashrc", ".zshrc", ".profile", ".bash_profile", "authorized_keys",
