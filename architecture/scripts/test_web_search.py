@@ -39,7 +39,7 @@ req = Request("https://openrouter.ai/api/v1/chat/completions", data=payload,
               method="POST")
 
 try:
-    with urlopen(req, timeout=180) as r:
+    with urlopen(req, timeout=180) as r:  # nosec B310
         d = json.loads(r.read().decode())
     print("=== RESPUESTA (top-level keys) ===")
     print(list(d.keys()))

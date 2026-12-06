@@ -821,7 +821,7 @@ def _memory_facts(q=None, limit=200):
             # searches by key OR by content (value/JSON) OR by unit, to locate a specific text that
             # must be removed (right to be forgotten / legal request). Routed through the
             # facts_fts_admin FTS5 index (no LIKE '%...%' full scan).
-            facts = m.buscar_admin(q, limit=limit)
+            facts = m.search_admin(q, limit=limit)
         else:
             rows = c.execute(
                 f"SELECT {cols} FROM facts ORDER BY version DESC LIMIT ?", (limit,)).fetchall()
@@ -1431,7 +1431,7 @@ def _restore_fact_via_monitor(key, author, reason):
                                       "autor": author, "motivo": reason})
 
 
-def _eliminar_hecho_via_monitor(key, autor, motivo, categoria="otro"):
+def _delete_fact_via_monitor(key, autor, motivo, categoria="otro"):
     """HUMAN (mono-usuario): borrado gobernado DIRECTO (sin quorum). Solo cuando hay un único
     usuario activo; de lo contrario se usa el flujo multi-firma (proponer -> votar)."""
     return _incidente_op_via_monitor({"tipo": "eliminar_hecho", "key": key,
@@ -1604,6 +1604,32 @@ def _inventory_manifest():
                         "inventario_manifest.json")
     doc = INV.create_manifest(path)
     return {"ok": True, "hash": doc["hash"], "path": path}
+
+
+# ── Rate limit + concurrency cap para /api/domain/fabricar (LLM + pdflatex) ──
+# (revisión Fable 5.2, A1): un operador autenticado no debe saturar el dashboard. Estado en
+# memoria (se resetea con el proceso); suficiente para el plano de control single-process.
+import threading as _threading
+import time as _time
+
+_FABRICAR_SEM = _threading.Semaphore(2)   # max 2 fabricaciones concurrentes
+_FABRICAR_LOCK = _threading.Lock()
+_FABRICAR_RECENT = {}                       # username -> [ts, ...]
+_FABRICAR_WINDOW_SEC = 60.0
+_FABRICAR_MAX_PER_WINDOW = 5
+
+
+def _fabricar_rate_ok(username):
+    """Sliding-window per-user rate limit. Returns True si permite (y registra el intento)."""
+    now = _time.time()
+    with _FABRICAR_LOCK:
+        ts = [t for t in _FABRICAR_RECENT.get(username, []) if now - t < _FABRICAR_WINDOW_SEC]
+        if len(ts) >= _FABRICAR_MAX_PER_WINDOW:
+            _FABRICAR_RECENT[username] = ts
+            return False
+        ts.append(now)
+        _FABRICAR_RECENT[username] = ts
+    return True
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1962,7 +1988,7 @@ class Handler(BaseHTTPRequestHandler):
     def _llm_gateway_chat(self):
         # (dictamen Fable privacidad #1) el body crudo del cliente NO puede elegir `usuario`:
         # el endpoint /v1 solo autentica la gateway key, no la sesión de un usuario.
-        body = llm_gateway.sin_usuario_gateway(self._read_json())
+        body = llm_gateway.no_user_gateway(self._read_json())
         try:
             resp = llm_gateway.chat_completions(body)
         except llm_gateway.GatewayError as e:
@@ -2076,6 +2102,9 @@ class Handler(BaseHTTPRequestHandler):
             req["crear_skill"] = True
         if body.get("reasoning") is not None:
             req["reasoning"] = body["reasoning"]
+        if body.get("diseno"):
+            # Tilde explícito de diseño/fabricación: no se infiere del texto.
+            req["diseno"] = True
         try:
             resp = llm_gateway.chat_completions(req)
         except llm_gateway.GatewayError as e:
@@ -2092,6 +2121,82 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 observabilidad.register_error("dashboard", e, "writeback_queue", ERROR_LEDGER)
         return self._send(200, {"ok": True, "response": resp})
+
+    def _fabricar_domain(self):
+        """Diseño/fabricación: flujo completo gobernado (candidata → gate honesto → PDF).
+
+        El LLM redacta la candidata y la capa determinista la gradúa con honestidad: SIN una spec
+        ratificada por humano (fuente ingeniero/usuario) el grado queda en
+        'formula_suelta'/'derivado_bajo_supuesto', NUNCA 'fabricable'. El PDF es un entregable
+        CANDIDATO (no fabricable). Devuelve la candidata, el gate y el PDF en base64.
+        """
+        username = (self._user or {}).get("username", "")
+        if not _fabricar_rate_ok(username):
+            return self._send(429, {"ok": False, "rate_limited": True,
+                                   "error": "demasiadas solicitudes de fabricación; reintentá en un minuto"})
+        if not _FABRICAR_SEM.acquire(blocking=False):
+            return self._send(429, {"ok": False, "rate_limited": True,
+                                   "error": "fabricación ocupada; reintentá en unos segundos"})
+        try:
+            body = self._read_json()
+            request = body.get("request")
+            if not isinstance(request, str) or not request.strip():
+                return self._send(400, {"ok": False, "error": "request is required"})
+            request = request.strip()
+            # search_web fijado en False (revisión Fable 5.2): determinista y sin red. El cliente NO
+            # controla búsqueda web (SSRF de segundo orden + exfiltración del request + costo amplificado).
+            # El LLM usa prototype.call_llm (ARQ_CLAUDE), no el LLM del panel — igual que el tilde existente.
+            try:
+                import domainless as SD
+            except Exception as e:
+                return self._send(500, {"ok": False, "error": "domainless no disponible: %s" % e})
+            try:
+                r = SD.resolve(request, use_llm=True, search_web=False)
+            except Exception as e:
+                return self._send(500, {"ok": False, "error": "resolución de dominio: %s" % e})
+            if not isinstance(r, dict):
+                return self._send(500, {"ok": False, "error": "resolución de dominio devolvió un resultado inválido"})
+            pdf_b64 = None
+            pdf_nombre = None
+            try:
+                import tempfile
+                name_safe = SD._sanitize_filename(str(r.get("dominio_id") or "sin_dominio"))
+                # TemporaryDirectory: limpia el .tex/.pdf/.aux (no fuga de disco, revisión Fable 5.2).
+                with tempfile.TemporaryDirectory(prefix="hcma_fabricar_") as out_dir:
+                    out_tex = os.path.join(out_dir, f"{name_safe}.tex")
+                    pdf_path = SD.generate_pdf(r, out_tex)
+                    if pdf_path and os.path.exists(pdf_path):
+                        import base64
+                        with open(pdf_path, "rb") as fh:
+                            pdf_b64 = base64.b64encode(fh.read()).decode("ascii")
+                        pdf_nombre = os.path.basename(pdf_path)
+            except Exception as e:
+                observabilidad.register_error("dashboard", e, "domain_fabricar_pdf", ERROR_LEDGER)
+            gate = r.get("gate") or {}
+            modelo = "desconocido"
+            try:
+                import llm_config as _lc
+                modelo = os.environ.get("ARQ_CLAUDE") or _lc.load().get("model") or "default"
+            except Exception:
+                pass
+            payload = {
+                "ok": True,
+                "estado": r.get("estado"),
+                "dominio_id": r.get("dominio_id"),
+                "candidata": r.get("candidata"),
+                "gate": gate,
+                "canonico": bool(gate.get("es_canonico")),
+                "ratificado": False,  # este endpoint nunca ratifica: siempre entregable candidato
+                "modelo": modelo,
+                "pdf": pdf_b64,
+                "pdf_nombre": pdf_nombre,
+                "honestidad": ("entregable candidato (autor=modelo, sin ratificación humana): "
+                               "no es fabricable hasta que un humano ratifique la spec y las "
+                               "pruebas doradas pasen de forma determinista."),
+            }
+            return self._send(200, payload)
+        finally:
+            _FABRICAR_SEM.release()
 
     def _users_op(self, path):
         body = self._read_json()
@@ -2163,7 +2268,8 @@ class Handler(BaseHTTPRequestHandler):
                 "memory": _memory_stats(),
                 "timeline": tel.timeline(),
                 "sistema": _system(),
-                "errores": observabilidad.read_errors(ERROR_LEDGER)}))
+                "errores": observabilidad.read_errors(ERROR_LEDGER),
+                "research_mode": os.environ.get("HCMA_MODE") == "research"}))
         if path == "/api/forecast":
             # Señal ADVISORY de drift sobre la telemetría de detección (evasion/contaminacion).
             # Se calcula con el baseline EWMA y se persiste como observed (no promovible) si cambió.
@@ -2306,6 +2412,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._can_act():
                 return
             return self._chat_ingest_pdf()
+        if path == "/api/domain/fabricar":
+            if not self._can_act():
+                return
+            return self._fabricar_domain()
         if path == "/api/change_own_password":
             return self._change_own_password()
         if path == "/api/llm/config":
@@ -2383,6 +2493,8 @@ class Handler(BaseHTTPRequestHandler):
         # {rehabilitar (direct), parchar (remove threat and rehabilitate), eliminar (terminal)}.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             iid = body.get("id")
             if not isinstance(iid, str) or not iid:
@@ -2443,6 +2555,8 @@ class Handler(BaseHTTPRequestHandler):
         # propose deletion (it remains immutable in the hash chain).
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             key = body.get("key")
             if not isinstance(key, str) or not key:
@@ -2456,8 +2570,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(reason, str) or not reason.strip():
                     return self._send(400, {"ok": False, "error": "reason for deletion is required"})
                 if _n_users_active() <= 1:
-                    # mono-usuario: no hay co-validador -> borrado directo (auditado + denylist)
-                    r = _eliminar_hecho_via_monitor(key, author, reason, category)
+                    # single-user: there is no co-validator -> direct deletion (audited + denylist)
+                    r = _delete_fact_via_monitor(key, author, reason, category)
                 else:
                     r = _propose_revocation_via_monitor(key, author, reason, category)
             else:
@@ -2471,6 +2585,8 @@ class Handler(BaseHTTPRequestHandler):
         # over the MONITOR via socket. The author is the authenticated user (never self-approves).
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             key = body.get("key")
             if not isinstance(key, str) or not key:
@@ -2488,6 +2604,8 @@ class Handler(BaseHTTPRequestHandler):
         # over the MONITOR via socket (single writer). Audited in the hash chain.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             q = body.get("quorum")
             author = getattr(self, "_user", {}).get("username", "desconocido")
@@ -2502,6 +2620,8 @@ class Handler(BaseHTTPRequestHandler):
         # operates the dashboard.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             tool_id = body.get("tool_id")
             action = body.get("accion")
@@ -2533,6 +2653,8 @@ class Handler(BaseHTTPRequestHandler):
         # validators (Ed25519 multi-signature). The dashboard never executes: it goes to the MONITOR.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             type_action = body.get("tipo_accion")
             objective = body.get("objetivo")
@@ -2559,6 +2681,8 @@ class Handler(BaseHTTPRequestHandler):
         # executes the domain (rehabilitate/delete/cable...) and marks it executed.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
             hash_proposal = body.get("hash_propuesta")
             if not isinstance(hash_proposal, str) or not hash_proposal:

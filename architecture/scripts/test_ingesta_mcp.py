@@ -23,7 +23,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-os.environ["HCMA_EPOCA_FILE"] = "/tmp/hcma-epoca-inexistente-test"
+# Época real de test (H-001): firmamos/consumimos CON época=0 para que el binding PASE; el modo
+# legacy 'sin archivo => sin binding' era el hueco H-001.
+_EPOCH = 0
+_EPOCH_PATH = os.path.join(tempfile.mkdtemp(prefix="hcma_epoca_"), "epoch")
+with open(_EPOCH_PATH, "w", encoding="utf-8") as _ef:
+    _ef.write(f"{_EPOCH}\n")
+os.environ["HCMA_EPOCA_FILE"] = _EPOCH_PATH
 
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA  # noqa: E402
@@ -56,7 +62,7 @@ def _memoria_con_receta():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
     MC.descubrir_server(m, "proveedor-docs", session_id="op")
     MC.pinear_server(m, "proveedor-docs", "humano")
-    MC.registrar_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
+    MC.register_recipe(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
                         proyeccion=PROY, descripcion="busca docs", session_id="op")
     MC.pinear_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
                      proyeccion=PROY, descripcion="busca docs", autor_humano="humano")
@@ -77,7 +83,7 @@ def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
-    payload = GA._action_payload(clave_necesidad, tool_id, artifacto, exp, nonce)
+    payload = GA._action_payload(clave_necesidad, tool_id, artifacto, exp, nonce, epoch=_EPOCH)
     priv = FA._load_ed25519_private(_PRIV_PEM)
     firma = priv.sign(FA.action_message("autorizacion", payload)).hex()
     return firma, exp, nonce
@@ -86,7 +92,7 @@ def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):
 def _autorizar(m, manif):
     k, _ = GA.declare_need(m, "obj", "mcp_ingesta", "ingesta MCP", GA.RISK_REVERSIBLE)
     firma, exp, nonce = _firmar_como_humano(k, "mcp_ingesta", manif)
-    GA.autorizar(m, k, "mcp_ingesta", manif, firma, nonce=nonce)
+    GA.autorizar(m, k, "mcp_ingesta", manif, firma, nonce=nonce, epoch=_EPOCH)
     return k
 
 
@@ -115,12 +121,12 @@ def test_con_autorizacion_pasa_gate():
     m, manif = _manifesto()
     _autorizar(m, manif)
     fake, cap = _mock_ingesta()
-    orig = MEC.ingestar_mcp
-    MEC.ingestar_mcp = fake
+    orig = MEC.ingest_mcp
+    MEC.ingest_mcp = fake
     try:
         r = mf = MonitorFacade(m, current_epoch=0).request({"tipo": "ingestar_mcp", "manifesto": manif})
     finally:
-        MEC.ingestar_mcp = orig
+        MEC.ingest_mcp = orig
     check("ingesta con autorización => ok + snapshots", r.get("ok") is True and len(r.get("resultados", [])) == 1,
           r.get("detalle", "")[:60])
     check("hash_accion del manifiesto llega al daemon", cap.get("hash_accion") is not None)
@@ -136,14 +142,14 @@ def test_replay_bloqueado():
     m, manif = _manifesto()
     _autorizar(m, manif)
     fake, _ = _mock_ingesta()
-    orig = MEC.ingestar_mcp
-    MEC.ingestar_mcp = fake
+    orig = MEC.ingest_mcp
+    MEC.ingest_mcp = fake
     try:
         mf = MonitorFacade(m, current_epoch=0)
         r1 = mf.request({"tipo": "ingestar_mcp", "manifesto": manif})
         r2 = mf.request({"tipo": "ingestar_mcp", "manifesto": manif})
     finally:
-        MEC.ingestar_mcp = orig
+        MEC.ingest_mcp = orig
     check("ingesta primer uso ok", r1.get("ok") is True)
     check("ingesta segundo uso => replay", "ya fue consumida" in r2.get("detalle", "") or r2.get("bloqueado") is True,
           r2.get("detalle", "")[:60])

@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""artifact.py — ARTIFACT contract: content-addressed + governed + tamper-evident. LEAF module.
+
+The downloadable outputs of a skill (PDF, schematic SVG, code, markdown, ...) are NOT served from
+the LLM's filesystem. They are:
+
+  1. stored CONTENT-ADDRESSED in a trusted-plane dir (ARTIFACT_DIR/<sha256>),
+  2. recorded in governed memory as `artefacto:<sha256>` (unverified record; the authority comes
+     from the deliverable + lineage, not from the artifact record itself),
+  3. served ONLY after validation: the file bytes re-hash to the recorded hash (tamper-evidence)
+     AND the backing facts (`node_ids`) are still current (lineage intact).
+
+The agent NEVER calls this: registration is the trusted plane's job (monitor/gateway), and
+`artefacto:` is a reserved namespace (monitor_facade.RESERVADOS_AGENTE).
+"""
+import datetime
+import hashlib
+import os
+import tempfile
+
+ARTIFACT_PREFIX = "artefacto:"
+ARTIFACT_DIR = os.environ.get("HCMA_ARTIFACT_DIR", "/var/lib/hcma/artifacts")
+
+ARTIFACT_KINDS = {"pdf", "svg", "png", "code", "markdown", "tex", "json", "txt"}
+
+EXT = {
+    "pdf": "pdf", "svg": "svg", "png": "png", "code": "txt",
+    "markdown": "md", "tex": "tex", "json": "json", "txt": "txt",
+}
+
+MIME = {
+    "pdf": "application/pdf", "svg": "image/svg+xml", "png": "image/png",
+    "code": "text/plain", "markdown": "text/markdown", "tex": "text/plain",
+    "json": "application/json", "txt": "text/plain",
+}
+
+
+def content_hash(data):
+    """SHA-256 hex of the artifact bytes (content address)."""
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
+def _ahora():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _artifact_path(content_hash):
+    return os.path.join(ARTIFACT_DIR, content_hash)
+
+
+def register_artifact(m, kind, filename, data, *, source="monitor", meta=None,
+                      deliverable_ref=None, node_ids=None, session_id=None):
+    """Registers an artifact (write file + governed record). Returns {ok, ...}.
+
+    - `kind` ∈ ARTIFACT_KINDS.
+    - `data`: bytes (or str, encoded utf-8).
+    - `deliverable_ref`: opaque reference to the sealed deliverable that produced it.
+    - `node_ids`: [{clave, version}, ...] — the governed facts backing the artifact's numbers.
+    """
+    kind = (kind or "").lower()
+    if kind not in ARTIFACT_KINDS:
+        return {"ok": False, "detalle": "tipo de artefacto desconocido: %r" % kind}
+    if not isinstance(filename, str) or not filename:
+        filename = "artefacto." + EXT[kind]
+    if not isinstance(data, bytes):
+        data = str(data).encode("utf-8")
+
+    h = content_hash(data)
+    key = ARTIFACT_PREFIX + h
+
+    # atomic write (temp + replace, same filesystem)
+    try:
+        os.makedirs(ARTIFACT_DIR, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=ARTIFACT_DIR, prefix=".art_")
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, _artifact_path(h))
+    except Exception as e:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+        return {"ok": False, "detalle": "no se pudo escribir el artefacto: %s" % e}
+
+    value = {
+        "kind": kind,
+        "filename": filename,
+        "size": len(data),
+        "mime": MIME[kind],
+        "content_hash": h,
+        "deliverable_ref": deliverable_ref,
+        "node_ids": list(node_ids or []),
+        "creado_en": _ahora(),
+    }
+    try:
+        version = m.write(key, value, unit="", source=source, verified=False,
+                          meta={"tipo": "artefacto", **(meta or {})},
+                          session_id=session_id or "~anon")
+    except Exception as e:
+        return {"ok": False, "detalle": "write rejected: %s" % e}
+    return {"ok": True, "content_hash": h, "key": key, "version": version}
+
+
+def validate_artifact(m, h):
+    """Tamper-evidence + record + lineage check. Returns {ok, detalle, fact, data, lineage_stale}.
+
+    - ok=False on: invalid hash, no record, missing file, or content does not re-hash to the hash.
+    - `lineage_stale`: backing `node_ids` whose version is no longer current (advisory, not fatal).
+    """
+    if not isinstance(h, str) or len(h) != 64 \
+            or any(c not in "0123456789abcdef" for c in h):
+        return {"ok": False, "detalle": "hash de contenido inválido"}
+
+    fact = m.current_raw(ARTIFACT_PREFIX + h)
+    if fact is None:
+        return {"ok": False, "detalle": "artefacto no registrado en memoria"}
+
+    try:
+        with open(_artifact_path(h), "rb") as f:
+            data = f.read()
+    except OSError:
+        return {"ok": False, "detalle": "archivo del artefacto no encontrado"}
+
+    if content_hash(data) != h:
+        return {"ok": False, "detalle": "tamper detectado: el contenido no coincide con el hash"}
+
+    # lineage (best-effort): node_ids still current?
+    stale = []
+    for ref in (fact.get("value") or {}).get("node_ids") or []:
+        if not isinstance(ref, dict):
+            continue
+        clave, ver = ref.get("clave"), ref.get("version")
+        if not clave:
+            continue
+        cur = m.current_raw(clave)
+        if cur is None or cur.get("version") != ver:
+            stale.append(clave)
+
+    return {"ok": True, "detalle": "ok", "fact": fact, "data": data, "lineage_stale": stale}
+
+
+def serve_artifact(m, h):
+    """Returns {data, filename, mime, kind, lineage_stale} or None (not valid/tampered)."""
+    r = validate_artifact(m, h)
+    if not r["ok"]:
+        return None
+    value = r["fact"].get("value") or {}
+    return {"data": r["data"], "filename": value.get("filename"), "mime": value.get("mime"),
+            "kind": value.get("kind"), "content_hash": h,
+            "deliverable_ref": value.get("deliverable_ref"),
+            "lineage_stale": r.get("lineage_stale", [])}
+
+
+def list_artifacts(m):
+    """Canonical list of artifacts (for the dashboard artifact window)."""
+    out = []
+    for k in m.raw_keys(ARTIFACT_PREFIX):
+        f = m.current_raw(k)
+        if f is None:
+            continue
+        v = f.get("value") or {}
+        out.append({"content_hash": k[len(ARTIFACT_PREFIX):], "kind": v.get("kind"),
+                    "filename": v.get("filename"), "mime": v.get("mime"),
+                    "size": v.get("size"), "deliverable_ref": v.get("deliverable_ref"),
+                    "creado_en": v.get("creado_en")})
+    return out

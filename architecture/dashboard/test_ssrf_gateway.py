@@ -111,5 +111,42 @@ finally:
     socket.create_connection = orig_cc
     socket.getaddrinfo = real
 
+print("\n=== [6] HTTP local (provider): DNS rebinding y pinning (issue #125) ===")
+n2 = []
+def rebind_http(host, port, *a, **k):
+    n2.append(1)
+    ip = "127.0.0.1" if len(n2) == 1 else "169.254.169.254"
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))]
+socket.getaddrinfo = rebind_http
+try:
+    check("http local: pre-chequeo pasa (127.0.0.1)",
+          G._ssrf_target_allowed("http://llm.local:8080/v1") is True)
+    try:
+        G._PinnedHTTPConnection("llm.local", 8080, timeout=3).connect()
+        check("http local: rebind a metadata es rechazado", False, "conectó")
+    except OSError as e:
+        check("http local: rebind a metadata es rechazado", "not allowed" in str(e), e)
+finally:
+    socket.getaddrinfo = real
+
+visto2 = {}
+orig_cc2 = socket.create_connection
+def espia2(addr, *a, **k):
+    visto2["addr"] = addr
+    raise OSError("espía")
+socket.create_connection = espia2
+socket.getaddrinfo = _resolver({"llm.local": ["127.0.0.1"]})
+try:
+    try:
+        G._PinnedHTTPConnection("llm.local", 8080, timeout=3).connect()
+    except OSError:
+        pass
+    check("http local: conecta a la IP validada 127.0.0.1:8080",
+          visto2.get("addr") == ("127.0.0.1", 8080), visto2)
+finally:
+    socket.create_connection = orig_cc2
+    socket.getaddrinfo = real
+
 print(f"\nRESULT: {len(FAIL)} FAIL" if FAIL else "\nRESULT: ✔ SSRF gateway OK")
-sys.exit(1 if FAIL else 0)
+if __name__ == "__main__":
+    sys.exit(1 if FAIL else 0)

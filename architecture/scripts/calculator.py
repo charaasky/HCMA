@@ -40,9 +40,9 @@ MAX_EXPONENT = 1000
 # Subproceso de contención (defensa en profundidad): el spec viene de la descomposición de un
 # LLM (no confiable). El AST ya tiene límites estáticos, pero un bug o caso patológico no debe
 # poder colgar/OOM el proceso del dashboard/monitor.
-SUBPROCESO_CPU = 2.0          # segundos de CPU
-SUBPROCESO_MEM_MIB = 512      # MiB de address space (RLIMIT_AS)
-SUBPROCESO_TIMEOUT = 5.0      # segundos de wall-clock
+SUBPROCESS_CPU = 2.0          # segundos de CPU
+SUBPROCESS_MEM_MIB = 512      # MiB de address space (RLIMIT_AS)
+SUBPROCESS_TIMEOUT = 5.0      # segundos de wall-clock
 
 
 def _count_nodes(node):
@@ -76,7 +76,7 @@ def evaluate(expr, variables=None):
     return _eval(tree.body, variables or {})
 
 
-def _chequear_resultado(val):
+def _check_result(val):
     """(hallazgo 14) la calculator debe devolver SOLO float finito, no inf/complejo (que el store
     JSON allow_nan=False rechazaría tarde)."""
     if isinstance(val, complex):
@@ -104,7 +104,7 @@ def _eval(node, variables):
         if isinstance(node.op, ast.Pow) and abs(right) > MAX_EXPONENT:
             raise CalcError(f"exponent too large (|exp| > {MAX_EXPONENT})")
         try:
-            return _chequear_resultado(fn(left, right))
+            return _check_result(fn(left, right))
         except ZeroDivisionError:
             raise CalcError("division by zero")
         except OverflowError:
@@ -113,12 +113,12 @@ def _eval(node, variables):
         fn = _OPS.get(type(node.op))
         if fn is None:
             raise CalcError(f"unary operator not allowed: {type(node.op).__name__}")
-        return _chequear_resultado(fn(_eval(node.operand, variables)))
+        return _check_result(fn(_eval(node.operand, variables)))
     raise CalcError(f"node not allowed: {type(node).__name__}")
 
 
-def _normalizar_unidad(u):
-    """Normaliza el campo `unit` (metadata del spec, provisto por el LLM de descomposición).
+def _normalize_unit(u):
+    """Normalizes the `unit` field (spec metadata, provided by the decomposition LLM).
 
     Un `unit` válido es una unidad SI/derivada ('m/s', 'kg', 'J', 's', ...). El LLM a veces
     devuelve basura para magnitudes adimensionales ('1', 'adimensional', '-', 'n/a'), lo que
@@ -168,7 +168,7 @@ def compute(spec):
             raise CalcError(f"formula '{name}' missing 'expr'")
         val = evaluate(expr, variables)
         variables[name] = val
-        out.append({"name": name, "value": val, "unit": _normalizar_unidad(f.get("unit")),
+        out.append({"name": name, "value": val, "unit": _normalize_unit(f.get("unit")),
                     "expr": expr})
     return out
 
@@ -206,9 +206,9 @@ _WORKER_SRC = (
 )
 
 
-def computar_en_subproceso(spec, cpu=SUBPROCESO_CPU, mem_mib=SUBPROCESO_MEM_MIB,
-                           timeout=SUBPROCESO_TIMEOUT):
-    """Ejecuta `computar(spec)` en un subproceso con RLIMIT de CPU y memoria.
+def compute_in_subprocess(spec, cpu=SUBPROCESS_CPU, mem_mib=SUBPROCESS_MEM_MIB,
+                           timeout=SUBPROCESS_TIMEOUT):
+    """Ejecuta `compute(spec)` en un subproceso con RLIMIT de CPU y memoria.
 
     Defensa en profundidad: el spec (inputs + formulas) se origina en la descomposición de un LLM
     (no confiable). El hijo se limita con RLIMIT_CPU (`cpu` segundos) y RLIMIT_AS (`mem_mib` MiB), y

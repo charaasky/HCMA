@@ -121,7 +121,7 @@ def _catalog():
     except Exception:
         req = Request("https://openrouter.ai/api/v1/models",
                       headers={"Authorization": f"Bearer {KEY}"})
-        with urlopen(req, timeout=60) as r:
+        with urlopen(req, timeout=60) as r:  # nosec B310
             data = json.loads(r.read().decode()).get("data", [])
         json.dump(data, open(cp, "w", encoding="utf-8"))
         return data
@@ -246,7 +246,7 @@ def call_llm(prompt, model, system=None, max_tokens=None, json_mode=True):
     t0 = time.perf_counter()
     for attempt in range(4):
         try:
-            with urlopen(req, timeout=600) as r:
+            with urlopen(req, timeout=600) as r:  # nosec B310
                 d = json.loads(r.read().decode())
             if anthropic:
                 content = "".join(b.get("text", "") for b in d.get("content", [])
@@ -327,7 +327,7 @@ def call_vision(prompt, images_b64, model=None, max_tokens=None):
     t0 = time.perf_counter()
     for attempt in range(4):
         try:
-            with urlopen(req, timeout=600) as r:
+            with urlopen(req, timeout=600) as r:  # nosec B310
                 d = json.loads(r.read().decode())
             content_out = d.get("choices", [{}])[0].get("message", {}).get("content") or ""
             u = d.get("usage", {})
@@ -392,7 +392,7 @@ def web_search(query, max_results=3):
     t0 = time.perf_counter()
     for attempt in range(4):
         try:
-            with urlopen(req, timeout=180) as r:
+            with urlopen(req, timeout=180) as r:  # nosec B310
                 d = json.loads(r.read().decode())
             msg = d.get("choices", [{}])[0].get("message", {})
             u = d.get("usage", {})
@@ -1047,7 +1047,7 @@ class HCMAMemory:
 
     def search(self, query, top_k=5, min_score=0.5):
         """Recupera hechos vigentes (verified) por consulta. Determinista (overlap de tokens
-        sobre state()). Misma interfaz que HCMAMemorySQLite.buscar (que usa FTS5).
+        sobre state()). Misma interfaz que HCMAMemorySQLite.search (que usa FTS5).
         `min_score` evita cortar el pipeline córtex por un match débil de una sola palabra."""
         state = self.state()
         if not state:

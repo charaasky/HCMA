@@ -20,6 +20,7 @@
   <button onclick="logout()" data-i18n="salir">Log out</button>
   <button onclick="restartDashboard()" id="btn_restart" style="display:none" data-i18n="reiniciar">Restart</button>
 </header>
+<div id="research_banner" style="display:none"></div>
 <nav class="tabs" id="tabs_nav" style="display:none">
   <button data-tab="chat" onclick="switchTab('chat')" data-i18n="tab_chat">Chat</button>
   <button data-tab="overview" onclick="switchTab('overview')" data-i18n="tab_overview">Overview</button>
@@ -68,6 +69,7 @@
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="chat_mem" checked> <span data-i18n="chat_usar_memoria">use HCMA memory</span></label>
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="chat_publico"> <span data-i18n="chat_publico">public information (other users can query it)</span></label>
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="chat_reason" checked> <span data-i18n="chat_razonar">reason</span></label>
+      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="chat_diseno"> <span data-i18n="chat_diseno">design / fabrication</span></label>
       <input type="file" id="chat_pdf" accept=".pdf,application/pdf" style="display:none" onchange="attachChatPdf(this)">
       <button onclick="document.getElementById('chat_pdf').click()" data-i18n="chat_adjuntar">attach PDF</button>
       <input type="file" id="chat_ingest" accept=".pdf,.txt,.md,.csv,.json,.log,.html,.htm,application/pdf,text/plain" style="display:none" onchange="ingestChatDoc(this)">

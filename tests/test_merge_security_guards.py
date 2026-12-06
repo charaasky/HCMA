@@ -25,9 +25,9 @@ except ModuleNotFoundError as exc:
 
 class MergeSecurityGuardsTest(unittest.TestCase):
     def test_signed_epochs_accept_both_formats_without_weakening_binding(self):
-        legacy = action_governance._action_payload("need", "tool", {}, 100, "nonce", 4)
-        modern = dict(legacy)
-        modern["epoch"] = modern.pop("epoca")
+        modern = action_governance._action_payload("need", "tool", {}, 100, "nonce", 4)
+        legacy = dict(modern)
+        legacy["epoca"] = legacy.pop("epoch")
         for expected in (legacy, modern):
             with self.subTest(format=list(expected)), patch.object(asymmetric_signature, "verify", side_effect=lambda _d, payload, _sig: payload == expected):
                 self.assertTrue(action_governance.verify_action("need", "tool", {}, 100, "signature", "nonce", 4))
@@ -72,8 +72,8 @@ class MergeSecurityGuardsTest(unittest.TestCase):
     def test_mcp_dns_rejects_private_address(self):
         answer = [(2, 1, 6, "", ("127.0.0.1", 443))]
         with patch.object(mcp_egress_daemon.socket, "getaddrinfo", return_value=answer):
-            with self.assertRaises(mcp_egress_daemon.Bloqueado):
-                mcp_egress_daemon.resolver_publico("example.com", 443)
+            with self.assertRaises(mcp_egress_daemon.Blocked):
+                mcp_egress_daemon.resolve_public("example.com", 443)
 
     @unittest.skipIf(app is None, "dashboard dependency psutil is unavailable")
     def test_private_document_never_reaches_shared_chunk_storage(self):

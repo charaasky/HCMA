@@ -63,7 +63,38 @@ boundary (se asume adversario en el runtime, no se controla al modelo).
 - La **verificación determinista** solo cubre tareas cuya corrección es mecánicamente enunciable;
   claims abiertas/contingentes siguen requiriendo humano.
 
-## 6. Cómo se valida este modelo
+## 6. Threat model residual — el modelo (lo que HCMA NO resuelve)
+
+HCMA gobierna la **memoria**, no el **modelo**. El recall determinista elimina *una* clase de
+alucinación —"el LLM inventa que un hecho existe"— pero **no** hace que el LLM diga la verdad. Con
+un recall perfecto, un modelo remoto (o local) todavía puede:
+
+| Residual | Qué puede hacer el modelo | Qué hace HCMA |
+|---|---|---|
+| Ignorar el contexto inyectado | En `HIT_CONTEXTUAL` puede ignorar/tergiversar el hecho que se le inyecta | Nada: el *contenido* de la respuesta es del modelo |
+| Mentir sobre lo "recordado" | Afirmar un hecho distinto al inyectado | Nada: HCMA inyecta el hecho; no audita la paráfrasis |
+| Steganografía | Esconder datos en la respuesta (vocabulario, casing, timing) | Nada: fuera del alcance de la memoria |
+| Sandbagging / stalling | Degradar su propio rendimiento deliberadamente | Señal **advisory** (`detector_evasion`), no preventiva |
+| Prompt injection | Un documento/canal inyecta instrucciones al LLM | Mitigado en la *memoria* (I11 source gating), no en el *razonamiento* |
+
+**La frontera honesta:**
+
+- ✅ **HCMA garantiza** que el LLM **nunca decide si un hecho existe**: el gate (T6) es una función
+  pura del query y del store — cero tokens, cero alucinación de *existencia*.
+- ❌ **HCMA no garantiza** que el LLM **diga la verdad** sobre lo inyectado, ni que no use la
+  respuesta como canal de exfiltración. El modelo es el **cuello de botella residual**.
+
+**Contradicción (grok/revisor):** en `RECALL_PURO` la respuesta es un **template determinista** (el
+LLM NO participa), así que no puede contradecir el hecho canónico. En `HIT_CONTEXTUAL` el LLM tiene
+la **última palabra** y NO existe un detector determinista de contradicción: comparar la paráfrasis
+del LLM contra el hecho requeriría NLU/ML (advisory, fuera del core determinista). Ese detector es
+trabajo futuro (issue #91), no una garantía actual.
+
+Por eso el proyecto **no se vende como "verificado de punta a punta"**: las pruebas formales cubren
+la *estructura* (invariantes I1–I13, hash-chain, quorum, gate), no el comportamiento del modelo. La
+detección de escape/side-channels es **atribución, no prevención** (T9).
+
+## 7. Cómo se valida este modelo
 
 Cada invariante tiene un **test adversarial** en el repo y/o una **falla inyectable** en la batería
 (`architecture/benchmark/faults.py`). El criterio de aceptación es: `FalseAcceptance == 0` y

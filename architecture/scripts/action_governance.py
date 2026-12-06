@@ -97,7 +97,7 @@ def _action_payload(need_key, tool_id, artifacto, exp_absoluta, nonce, epoch=Non
         payload["hash_accion"] = compute_action_hash(tool_id, artifacto)
         payload["artifacto"] = canon_action(tool_id, artifacto)
     if epoch is not None:
-        payload["epoca"] = int(epoch)
+        payload["epoch"] = int(epoch)
     return payload
 
 
@@ -120,10 +120,10 @@ def verify_action(need_key, tool_id, artifacto, exp_absoluta, signature, nonce, 
     payload = _action_payload(need_key, tool_id, artifacto, exp_absoluta, nonce, epoch)
     if FA.verify("autorizacion", payload, signature):
         return True
-    # The newer format signs the same epoch under its English key. Both formats remain
+    # The legacy format signs the same epoch under its Spanish key. Both formats remain
     # cryptographically bound to the identical epoch; never accept an unsigned fallback.
     if epoch is not None:
-        payload["epoch"] = payload.pop("epoca")
+        payload["epoca"] = payload.pop("epoch")
         return FA.verify("autorizacion", payload, signature)
     return False
 
@@ -243,7 +243,7 @@ def autorizar(m, need_key, tool_id, artifacto, signature, ttl_seg=3600,
         "hash_accion": compute_action_hash(tool_id, artifacto),
         "firma": signature,
         "nonce": nonce,
-        "epoca": epoch,
+        "epoch": epoch,
         "exp_absoluta": exp_absoluta,
         "emitida": time.time(),
         "ttl_seg": ttl_seg,
@@ -274,7 +274,13 @@ def _session_de_need(m, need_key):
     return (val or {}).get("session_id")
 
 
-def current_authorization(m, tool_id, artifacto, current_epoch=None, session_id=None):
+# Sentinel para distinguir los dos estados que antes colapsaban en `current_epoch=None` (H-001,
+# item 20): (a) no se proporcionó época => hay que leerla; (b) se intentó leer y falló => hay que
+# RECHAZAR. El fallo de lectura en producción no debe degradar a un modo de compatibilidad.
+_EPOCH_UNSET = object()
+
+
+def current_authorization(m, tool_id, artifacto, current_epoch=_EPOCH_UNSET, session_id=None):
     """Returns the current and unused authorization key for the action, or None.
 
     Re-verifies the Ed25519 signature (does not trust stored data), checks the signed ABSOLUTE
@@ -294,6 +300,16 @@ def current_authorization(m, tool_id, artifacto, current_epoch=None, session_id=
     ha = compute_action_hash(tool_id, artifacto)
     keys = m.keys("autorizacion:") or []
     if not keys:
+        return None
+    # Resolver la época UNA vez, fail-closed (H-001). `_EPOCH_UNSET` (no se pasó) => leerla;
+    # `None` explícito => el llamador ya determinó que no es legible => default-deny sin re-leer.
+    if current_epoch is _EPOCH_UNSET:
+        import epoch as EP
+        try:
+            current_epoch = EP.current_epoch()
+        except EP.EpochError:
+            return None
+    elif current_epoch is None:
         return None
     now = time.time()
     for k in keys:
@@ -325,26 +341,15 @@ def current_authorization(m, tool_id, artifacto, current_epoch=None, session_id=
                                 val.get("nonce", ""), val.get("epoca", val.get("epoch"))):
             continue
         # epoch BINDING by STRICT EQUALITY (Fable 7th + milestone 3 P1):
-        #   - The authorization MUST carry the exact current epoch when there is a current epoch.
-        #   - P1 (Fable milestone 3): an authorization WITHOUT epoch (epoch=None) was a wildcard
-        #     valid in all epochs. Closure: IF there is a READABLE current epoch (production), an
-        #     auth. without epoch is REJECTED. If there is NO epoch (missing file = dev), it is
-        #     allowed (legacy).
+        #   - The authorization MUST carry the exact current epoch (strict equality).
+        #   - An authorization WITHOUT epoch (epoch=None) is a wildcard and is REJECTED (P1 closure).
+        #   - `current_epoch` was resolved fail-closed above: if no epoch was readable the function
+        #     already returned None (default-deny, H-001), so a current epoch ALWAYS exists here.
         epoch_auth = val.get("epoca", val.get("epoch"))
-        # determine the current epoch (if the caller did not pass it, try reading it fresh)
-        if current_epoch is None:
-            import epoch as EP
-            try:
-                current_epoch = EP.current_epoch()
-            except EP.EpochError:
-                # no readable current epoch => dev mode without epoch binding (legacy allowed)
-                current_epoch = None
-        if current_epoch is not None:
-            # there is a current epoch: the auth. MUST carry the same one (and not None)
-            if epoch_auth is None:
-                continue  # auth. without epoch + current epoch present => rejection (P1 closure)
-            if int(epoch_auth) != int(current_epoch):
-                continue
+        if epoch_auth is None:
+            continue  # auth. without epoch + current epoch present => rejection (P1 closure)
+        if int(epoch_auth) != int(current_epoch):
+            continue
         # anti-replay by NONCE: if the nonce was already consumed (even if usada=0 due to restore),
         # we reject. The nonce is the real spending unit, not the mutable flag. ABLATION: switchable
         # off.

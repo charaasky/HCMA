@@ -8,7 +8,7 @@
 #   3) signed runtime policy (monotonic serial, subject cgroup/UID/exe, anti-rollback)
 #   4) install the binary, policy, and systemd unit
 #
-# The SUBJECT is defined by environment variables (shared with generate_policy.py):
+# El SUJETO se define por variables de entorno (idénticas a generate_policy.py):
 #   PXMOTOR_CGROUP (default system.slice/hcma-firecracker.service)
 #   PXMOTOR_UID   (default: actual hcma-firecracker UID, resolved with id -u)   PXMOTOR_EXE (default firecracker)   PXMOTOR_ALLOW (default python3)
 #   PXMOTOR_MODE  (default kill) PXMOTOR_OUTPUT (default /var/lib/px-motor/alerts.jsonl)
@@ -23,9 +23,11 @@ fi
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 MOTOR_REPO="${MOTOR_REPO:-https://github.com/charaasky/motor-go.git}"
-# (finding 22) Pin motor-go to an audited commit: the detector binary is a trust anchor.
-# Building an unverified HEAD would introduce a supply-chain risk.
-MOTOR_COMMIT="${MOTOR_COMMIT:-}"
+# (hallazgo 22) commit fijado de motor-go: el binario es el ANCLA DE CONFIANZA del detector. Si
+# no se fija, se compila HEAD sin verificar (riesgo de cadena de suministro).
+# Default = HEAD auditado de main (verificado con git ls-remote); el instalador no debería
+# exigir un paso manual. Sobrescribible con MOTOR_COMMIT para auditorías puntuales.
+MOTOR_COMMIT="${MOTOR_COMMIT:-cccf37a2ccc4e8e285d11344464cedb326d96ad6}"
 PXMOTOR_SRC="${PXMOTOR_SRC:-/var/lib/px-motor/src}"
 INSTALL_BIN="/usr/local/bin/px-motor"
 POLICYGEN_BIN="/usr/local/bin/policygen"
@@ -66,9 +68,20 @@ fi
 if [ -n "${MOTOR_COMMIT}" ]; then
   actual="$(git -C "${PXMOTOR_SRC}" rev-parse HEAD)"
   if [ "${actual}" != "${MOTOR_COMMIT}" ]; then
-    echo "  ❌ motor-go is at ${actual}; expected ${MOTOR_COMMIT}." >&2
-    echo "     Set MOTOR_COMMIT to the audited commit, or update it after auditing the new commit." >&2
-    exit 1
+    # Un checkout local stale (clonado antes y nunca refrescado) no debe bloquear el deploy:
+    # lo sincronizamos al commit auditado. Si el fetch del SHA puntual falla, reintentamos por main.
+    echo "  checkout local en ${actual}, se espera ${MOTOR_COMMIT}; refrescando (fetch + checkout)..."
+    git -C "${PXMOTOR_SRC}" fetch --depth 1 origin "${MOTOR_COMMIT}" \
+      || git -C "${PXMOTOR_SRC}" fetch --depth 1 origin main
+    git -C "${PXMOTOR_SRC}" checkout --detach "${MOTOR_COMMIT}" \
+      || { echo "  ❌ no se pudo fijar motor-go en ${MOTOR_COMMIT}." >&2; \
+           echo "     Forzá un re-clone: sudo rm -rf ${PXMOTOR_SRC}" >&2; exit 1; }
+    actual="$(git -C "${PXMOTOR_SRC}" rev-parse HEAD)"
+    if [ "${actual}" != "${MOTOR_COMMIT}" ]; then
+      echo "  ❌ motor-go quedó en ${actual}, se esperaba ${MOTOR_COMMIT}." >&2
+      echo "     Forzá un re-clone: sudo rm -rf ${PXMOTOR_SRC}" >&2
+      exit 1
+    fi
   fi
   echo "  ok: motor-go verified at ${MOTOR_COMMIT}"
 else
@@ -86,15 +99,17 @@ if [ -f "${PXMOTOR_SRC}/go.mod" ]; then
   (cd "${PXMOTOR_SRC}" && go mod verify)
 fi
 
-# Build from source: vmlinux.h and .bpf.c probes → .bpf.o, then the Go binary embeds the objects.
-if [ ! -f "${PXMOTOR_SRC}/vmlinux.h" ]; then
-  echo "  generating vmlinux.h (bpftool btf dump) ..."
-  bpftool btf dump file /sys/kernel/btf/vmlinux format c > "${PXMOTOR_SRC}/vmlinux.h"
+# Compilar desde fuente: vmlinux.h + sondas bpf/*.bpf.c → bpf/*.bpf.o, luego el binario Go
+# (embebe los .o vía go:embed). NOTA: desde el commit cccf37a los fuentes BPF viven en bpf/
+# (no en la raíz); mantener esta ruta en sincronía con el Makefile de motor-go.
+if [ ! -f "${PXMOTOR_SRC}/bpf/vmlinux.h" ]; then
+  echo "  generando vmlinux.h (bpftool btf dump) ..."
+  bpftool btf dump file /sys/kernel/btf/vmlinux format c > "${PXMOTOR_SRC}/bpf/vmlinux.h"
 fi
 (cd "${PXMOTOR_SRC}" && \
-  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c probe.bpf.c -o probe.bpf.o && \
-  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c net.bpf.c   -o net.bpf.o   && \
-  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c lsm.bpf.c   -o lsm.bpf.o   && \
+  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/probe.bpf.c -o bpf/probe.bpf.o && \
+  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/net.bpf.c   -o bpf/net.bpf.o   && \
+  clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/lsm.bpf.c   -o bpf/lsm.bpf.o   && \
   CGO_ENABLED=0 go build -o /tmp/px-motor . && \
   CGO_ENABLED=0 go build -o /tmp/policygen ./policygen)
 install -m 0755 /tmp/px-motor     "${INSTALL_BIN}"

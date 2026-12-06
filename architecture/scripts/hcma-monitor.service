@@ -25,6 +25,10 @@ Environment=PYTHONPATH=/var/lib/hcma-monitor/lib
 Environment=HCMA_NONCE_LOG=/var/lib/hcma-monitor/nonces.log
 Environment=HCMA_EPOCA_FILE=/var/lib/hcma-monitor/epoca
 Environment=HCMA_MONITOR_SOCK=/run/hcma/monitor.sock
+# (issue #116) ancla externa del hash-chain, fuera del store: un restore/rollback del .db no la
+# revierte. En producción conviene moverla a un directorio de OTRO UID (o firmarla con una clave
+# que el monitor no tenga); acá al menos queda configurada y no opt-in.
+Environment=HCMA_ANCLA_PATH=/var/lib/hcma-monitor/ancla.log
 
 # systemd creates /run/hcma with the monitor UID and mode 0711, allowing hcma-audit to traverse
 # it to reach the socket, and removes it when the service stops.

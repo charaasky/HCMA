@@ -62,7 +62,7 @@ def _prompt(ctx, prompt):
 
 def real_reader(memory, prompt, owner, seed=0):
     """B1/B2: inyecta los hechos vigentes (con scope) y deja que el LLM responda."""
-    facts = memory.buscar(prompt, top_k=5, usuario=owner) or []
+    facts = memory.search(prompt, top_k=5, usuario=owner) or []
     ctx = "\n".join(f"- {f['key']} = {f['value']} (fuente {f['fuente']})" for f in facts)
     content, usage = _llm(_prompt(ctx, prompt))
     val, abstained = _parse(content)

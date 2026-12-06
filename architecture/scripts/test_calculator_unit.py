@@ -5,8 +5,8 @@
 
 Regresión del bug "2+2 -> sum = 4 1": el descomponedor devolvía `unit` basura (número puro '1'
 o token 'sin unidad') y `computar` lo pasaba sin filtrar, contaminando la respuesta y el hecho
-persistido. La regla es DETERMINISTA y de un solo punto (`calculator.computar`), por lo que cubre
-tanto `resolver_calculo` como `execute_skill`.
+persistido. La regla es DETERMINISTA y de un solo punto (`calculator.compute`), por lo que cubre
+tanto `resolve_calculation` como `execute_skill`.
 
 Exit 0 = OK, 1 = FAIL.
 """
@@ -70,7 +70,7 @@ def test_unidad_valida_preservada():
 
 def test_subproceso_tambien_normaliza():
     # El fix vive en `computar`, que es lo que corre el worker del subproceso: debe aplicar igual.
-    r = C.computar_en_subproceso(
+    r = C.compute_in_subprocess(
         {"inputs": {}, "formulas": [{"name": "sum", "expr": "2+2", "unit": 1}]})
     check("subproceso unit=1 -> ''",
           len(r) == 1 and r[0]["unit"] == "" and r[0]["value"] == 4.0, str(r))

@@ -4,7 +4,7 @@
 """Test de ejecución de cálculo en subproceso con RLIMIT (defensa en profundidad).
 
 Cubre:
-  1) computar_en_subproceso devuelve el resultado correcto (float).
+  1) compute_in_subprocess devuelve el resultado correcto (float).
   2) propaga CalcError (división por cero) desde el hijo.
   3) rechaza una expresión maliciosa (llamada/atributo) vía subproceso.
   4) timeout de wall-clock -> CalcError (el padre no queda colgado).
@@ -30,7 +30,7 @@ def check(name, cond, detail=""):
 
 
 # 1) normal
-r = C.computar_en_subproceso(
+r = C.compute_in_subprocess(
     {"inputs": {"P": 1500, "V": 12},
      "formulas": [{"name": "I", "expr": "P / V", "unit": "A"}]})
 check("1. resultado correcto en subproceso",
@@ -38,14 +38,14 @@ check("1. resultado correcto en subproceso",
 
 # 2) división por cero -> CalcError
 try:
-    C.computar_en_subproceso({"inputs": {}, "formulas": [{"name": "x", "expr": "1/0"}]})
+    C.compute_in_subprocess({"inputs": {}, "formulas": [{"name": "x", "expr": "1/0"}]})
     check("2. div/0 -> CalcError", False)
 except C.CalcError as e:
     check("2. div/0 -> CalcError", "division by zero" in str(e), str(e))
 
 # 3) expresión maliciosa -> CalcError (el subproceso NO ejecuta código arbitrario)
 try:
-    C.computar_en_subproceso(
+    C.compute_in_subprocess(
         {"inputs": {}, "formulas": [{"name": "x", "expr": "__import__('os').system('id')"}]})
     check("3. llamada maliciosa rechazada en subproceso", False)
 except C.CalcError as e:
@@ -53,11 +53,11 @@ except C.CalcError as e:
 
 # 4) timeout -> CalcError (no cuelga al padre)
 try:
-    C.computar_en_subproceso({"inputs": {}, "formulas": [{"name": "x", "expr": "1+1"}]},
+    C.compute_in_subprocess({"inputs": {}, "formulas": [{"name": "x", "expr": "1+1"}]},
                              timeout=0.001)
     check("4. timeout -> CalcError", False)
 except C.CalcError as e:
-    check("4. timeout -> CalcError", "tiempo" in str(e), str(e))
+    check("4. timeout -> CalcError", "timed out" in str(e), str(e))
 
 print(f"\nRESULTADO: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

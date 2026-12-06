@@ -121,7 +121,7 @@ def run_real(key):
             method="POST",
         )
         try:
-            with urlopen(req, timeout=120) as r:
+            with urlopen(req, timeout=120) as r:  # nosec B310
                 d = json.loads(r.read().decode())
         except HTTPError as e:
             try:

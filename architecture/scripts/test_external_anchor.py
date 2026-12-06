@@ -48,6 +48,7 @@ def test_verify_detecta_truncado():
     r = m2.verify()
     assert r["ok"] is True and r["ancla"]["truncada"] is False, r
     # truncar la cola del store (borrar el último evento)
+    m2._drop_appendonly_triggers()  # simular atacante con escritura
     m2.conn.execute("DELETE FROM facts_log WHERE seq=(SELECT MAX(seq) FROM facts_log)")
     m2.conn.commit()
     r2 = m2.verify()
@@ -67,8 +68,57 @@ def test_missing_anchor_does_not_interfere():
     print("  ✔ sin ancla configurada, verify() no interfiere")
 
 
+def test_verify_detecta_ancla_manipulada():
+    """(hallazgo 18) ancla con .head manipulado => verify() NO devuelve ok=True."""
+    d = _tmp()
+    db = os.path.join(d, "hcma.db")
+    anchor = os.path.join(d, "ancla.log")
+    m = HCMAMemorySQLite(db, anchor_path=anchor)
+    m.write("a", 1, source="usuario", verified=True)
+    m.close()
+    # manipular el .head del ancla (igual que el PoC del auditor)
+    with open(anchor + ".head", "w") as f:
+        f.write("deadbeef\n")
+    m2 = HCMAMemorySQLite(db, anchor_path=anchor)
+    r = m2.verify()
+    assert r["ok"] is False, r
+    assert r["ancla"]["integra"] is False, r
+    assert any(p["tipo"] == "ancla_manipulada" for p in r["problemas"]), r
+    m2.close()
+    print("  ✔ verify() detecta ancla manipulada (.head) => ok=False")
+
+
+def test_verify_detecta_ancla_desvinculada():
+    """(H-003) si el hash del store en el seq anclado difiere del ancla => desvinculada.
+
+    La cadena local queda vinculada a la referencia externa: aunque el store se trunque y se
+    re-extienda (recomputando la cola), el hash en el seq anclado deja de coincidir con el ancla.
+    """
+    d = _tmp()
+    db = os.path.join(d, "hcma.db")
+    anchor = os.path.join(d, "ancla.log")
+    m = HCMAMemorySQLite(db, anchor_path=anchor)
+    m.write("a", 1, source="usuario", verified=True)
+    m.write("b", 2, source="usuario", verified=True)
+    m.close()
+    m2 = HCMAMemorySQLite(db, anchor_path=anchor)
+    st = m2._anchor_status()
+    assert st["ancla_seq"] is not None, st
+    # divergir la historia del store en el punto anclado (recompute de la cola)
+    m2._drop_appendonly_triggers()  # simular atacante con escritura
+    m2.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=?", (st["ancla_seq"],))
+    m2.conn.commit()
+    r = m2.verify()
+    assert r["ancla"]["desvinculada"] is True, r
+    assert any(p["tipo"] == "ancla_desvinculada" for p in r["problemas"]), r
+    m2.close()
+    print("  ✔ verify() detecta store desvinculado del ancla (hash en seq anclado diverge)")
+
+
 if __name__ == "__main__":
     test_anchor_append_only_e_integra()
     test_verify_detecta_truncado()
     test_missing_anchor_does_not_interfere()
+    test_verify_detecta_ancla_manipulada()
+    test_verify_detecta_ancla_desvinculada()
     print("\nTODOS LOS TESTS DE ANCLA EXTERNA (A1) PASARON")

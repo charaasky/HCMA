@@ -5,7 +5,7 @@
 
 Word math lives as OMML (Office Math Markup Language) inside
 `word/document.xml`: `m:oMath` elements. This module walks them and converts them
-to LaTeX in a 100% deterministic way (only zipfile + xml.etree, stdlib).
+to LaTeX in a 100% deterministic way (zipfile + defusedxml.ElementTree, XXE/entity-expansion safe).
 
 It requires no source LaTeX, no OCR, no GPU nor local LLM.
 
@@ -13,7 +13,7 @@ Usage:
   python3 extract_omml.py documento.docx [--out formulas.json]
 """
 import argparse, json, os, re, sys, zipfile
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET  # seguro contra XML bombs/XXE (B314)
 
 NS_MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 

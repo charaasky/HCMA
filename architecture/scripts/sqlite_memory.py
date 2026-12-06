@@ -43,6 +43,10 @@ PAYLOAD_VER = 2
 # of their own proposal. Configurable through `set_revocation_quorum`.
 QUORUM_REVOCATION_DEFAULT = 1
 
+# Per-fact size cap (issue #122): un solo hecho no puede exceder esto, sin importar el llamador.
+# MAX_OP_BYTES del despacho tapa el op entero; los writes directos no tenían tope.
+MAX_FACT_BYTES = 1 << 20  # 1 MiB
+
 # Valid categories for justifying deletion by consensus. The reason is free text; the
 # category is the ethical classification cited when rejecting a future write whose content
 # is identical or similar to the revoked content.
@@ -192,9 +196,11 @@ def dueno_id(usuario):
     """Id de dueño estable y seguro para la key. Username válido => tal cual; si no (mayúsculas,
     espacios, unicode…) => '~' + sha256 (el '~' no es válido en usernames crudos: inyectivo).
     Vacío/None => ValueError (fail-closed: un privado exige dueño autenticado)."""
-    u = str(usuario or "").strip()
-    if not u:
+    u = str(usuario or "")
+    if not u.strip():
         raise ValueError("hecho privado sin usuario autenticado")
+    # Valida el username RAW (sin strip): "bob " ≠ "bob" (issue #121). Un username con espacios
+    # va a ~sha256, no colapsa al namespace privado de otro dueño.
     if _RE_DUENO.match(u):
         return u
     return "~" + hashlib.sha256(u.encode("utf-8")).hexdigest()[:24]
@@ -204,17 +210,17 @@ def prefijo_privado(usuario):
     return PRIV_PREFIX + dueno_id(usuario) + ":"
 
 
-def clave_privada(usuario, key):
+def private_key(usuario, key):
     return prefijo_privado(usuario) + key
 
 
-def es_privada(key):
+def is_private(key):
     return isinstance(key, str) and key.startswith(PRIV_PREFIX)
 
 
 def sin_prefijo(key):
     """Key sin el prefijo de dueño (para mostrar y para la cobertura del gate)."""
-    if es_privada(key):
+    if is_private(key):
         partes = key.split(":", 2)
         if len(partes) == 3:
             return partes[2]
@@ -223,7 +229,7 @@ def sin_prefijo(key):
 
 def dueno_de(key):
     """Dueño (dueno_id) de una key privada, o None si es pública."""
-    if es_privada(key):
+    if is_private(key):
         partes = key.split(":", 2)
         if len(partes) == 3:
             return partes[1]
@@ -247,7 +253,7 @@ def _tombstone_key(key):
     """Key del tombstone de `key` en el MISMO alcance: público -> `revocado:<key>`; privado ->
     `u:<dueño>:revocado:<key>`. Así el tombstone de un hecho privado NO es público (no filtra la
     existencia/valor-hash de un privado ajeno)."""
-    if es_privada(key):
+    if is_private(key):
         partes = key.split(":", 2)
         if len(partes) == 3:
             return "u:%s:revocado:%s" % (partes[1], partes[2])
@@ -411,6 +417,16 @@ class HCMAMemorySQLite:
         );
         """)
         c.executescript("""
+        -- I4 (append-only) como invariante de la BASE, no solo del código: facts_log jamás se
+        -- actualiza ni borra. Defensa en profundidad (un atacante con escritura al .db puede DROP
+        -- el trigger; el ancla externa firmada es la frontera real), pero cierra truncados/
+        -- reescrituras accidentales y deja el replay de verify() como única fuente de verdad.
+        CREATE TRIGGER IF NOT EXISTS facts_log_no_update BEFORE UPDATE ON facts_log BEGIN
+            SELECT RAISE(ABORT, 'facts_log is append-only: UPDATE is forbidden');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_log_no_delete BEFORE DELETE ON facts_log BEGIN
+            SELECT RAISE(ABORT, 'facts_log is append-only: DELETE is forbidden');
+        END;
         CREATE TRIGGER IF NOT EXISTS facts_fts_ai AFTER INSERT ON facts WHEN NEW.authority=1 BEGIN
             INSERT INTO facts_fts(rowid, key, texto) VALUES (
                 NEW.version, NEW.key,
@@ -781,6 +797,14 @@ class HCMAMemorySQLite:
               derived_from=None, session_id=None):
         derived_from = derived_from or {}
         meta = meta or {}
+        # Per-fact size cap (issue #122): un solo hecho no puede exceder esto, sin importar el
+        # llamador. MAX_OP_BYTES del despacho tapa el op entero; los writes directos no tenían tope.
+        try:
+            val_size = len(_enc(value))
+        except (TypeError, ValueError, OverflowError):
+            val_size = 0
+        if val_size > MAX_FACT_BYTES:
+            raise ValueError("fact value exceeds %d bytes" % MAX_FACT_BYTES)
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
@@ -971,10 +995,10 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
             raise
 
-    def marcar_stale_fuente(self, fuente, exact=False, session_id=None):
-        """Cascada de revocación (Fable M3): marca stale=1 todas las filas VIGENTES cuyo `fuente`
-        empiece por `fuente` (o sea exacto si exact=True). Lo usa revocar_server/tool de MCP para
-        sacar de la recuperación todo lo ingerido de un canal revocado. Queda en audit, no se borra.
+    def mark_stale_source(self, fuente, exact=False, session_id=None):
+        """Revocation cascade (Fable M3): mark stale=1 all CURRENT rows whose `fuente` starts with
+        `fuente` (or is exact if exact=True). Used by revocar_server/tool of MCP to remove from
+        retrieval everything ingested from a revoked channel. Kept in audit, not deleted.
 
         Devuelve el nº de filas retiradas."""
         c = self.conn
@@ -1171,8 +1195,8 @@ class HCMAMemorySQLite:
             existing = self.alias_target(target, usuario=usuario_privado)
         key = "alias:" + surface
         if usuario_privado is not None:
-            # alias PRIVADO: hereda el alcance del dueño (no revela ni resuelve entidades ajenas)
-            key = clave_privada(usuario_privado, key)
+            # PRIVATE alias: inherits the owner's scope (does not reveal nor resolve other entities)
+            key = private_key(usuario_privado, key)
         meta = {"tipo": "alias", "target": target}
         meta.update(meta_extra or {})
         return self.write(key, target, source=source,
@@ -1712,9 +1736,13 @@ class HCMAMemorySQLite:
     def _pending_revocation(self, key):
         return self.current_raw("revocacion_pendiente:" + key)
 
-    def propose_revocation(self, key, author=None, reason=None, quorum=None, category="otro"):
+    def propose_revocation(self, key, author=None, reason=None, category="otro"):
         """Propose deletion of key with a reason and category, creating an unverified
-        `revocacion_pendiente:<key>` bookkeeping fact."""
+        `revocacion_pendiente:<key>` bookkeeping fact.
+
+        The proposal is ALWAYS bound to the governed `revocation_quorum()`; a caller cannot
+        override it (issue #111): a lower quorum would let a single actor execute deletion
+        with fewer votes than the governed multisig requires."""
         if not isinstance(key, str) or not key:
             raise ValueError("key is required")
         if not isinstance(reason, str) or not reason.strip():
@@ -1722,9 +1750,7 @@ class HCMAMemorySQLite:
         if category not in CATEGORIES_REVOCATION:
             category = "otro"
         author = author or "humano"
-        q = self.revocation_quorum() if quorum is None else quorum
-        if isinstance(q, bool) or not isinstance(q, int) or q < 1:
-            raise ValueError("quorum must be an integer >= 1")
+        q = self.revocation_quorum()
         if self.is_revoked(key):
             raise ValueError("key is already revoked")
         if self._pending_revocation(key) is not None:
@@ -1846,8 +1872,13 @@ class HCMAMemorySQLite:
             value.get("ts_propuesta"))
 
     def propose_governed_action(self, action_type, objective, author=None, reason=None,
-                                  payload=None, quorum=None):
-        """Propose a governed action on an objective and create unverified `accion_gobernada:<hash>` bookkeeping. Do not execute yet: wait for distinct validators; the proposer does not count. Return proposal hash and quorum."""
+                                  payload=None):
+        """STEP 1: propose executing a GOVERNED ACTION on `objective`. Creates the internal fact
+        `accion_gobernada:<hash>` (unverified, bookkeeping). Does NOT execute the domain: waits for
+        N distinct validators (the proposer does not count). Returns {hash_propuesta, quorum, ...}.
+
+        The proposal is ALWAYS bound to the governed `revocation_quorum()`; a caller cannot
+        override it (issue #111)."""
         if not isinstance(action_type, str) or not action_type:
             raise ValueError("tipo_accion is required")
         if not isinstance(objective, str) or not objective:
@@ -1855,9 +1886,7 @@ class HCMAMemorySQLite:
         if not isinstance(reason, str) or not reason.strip():
             raise ValueError("reason for executing the action is required")
         author = author or "humano"
-        q = self.revocation_quorum() if quorum is None else quorum
-        if isinstance(q, bool) or not isinstance(q, int) or q < 1:
-            raise ValueError("quorum must be an integer >= 1")
+        q = self.revocation_quorum()
         ts_proposal = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         value = {
             "tipo": "accion_gobernada",
@@ -1991,8 +2020,8 @@ class HCMAMemorySQLite:
         return " OR ".join(partes)
 
     def search(self, query, top_k=5, min_score=None, usuario=None):
-        """FTS sobre hechos vigentes. Alcance: público + privados de `usuario` (sin usuario => solo
-        público). El filtro va en la MISMA query, antes del LIMIT."""
+        """FTS over current facts. Scope: public + private of `usuario` (without user => only
+        public). The filter goes in the SAME query, before the LIMIT."""
         q = self._fts_query(query)
         if not q:
             return []
@@ -2010,7 +2039,7 @@ class HCMAMemorySQLite:
                 "AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
         except Exception as e:
-            _log_read_error("buscar", e)
+            _log_read_error("search", e)
             return []
         # FTS5 bm25() returns negative scores (more negative is better), whose magnitude grows
         # with corpus size. Do not apply an absolute default threshold: it would discard valid
@@ -2025,7 +2054,7 @@ class HCMAMemorySQLite:
         return out
 
     def search_claimed(self, query, top_k=5, usuario=None):
-        """Igual que `buscar` pero sobre el índice de CLAIMS (verified=0, authority=0, stale=0).
+        """Same as `search` but over the CLAIMS index (verified=0, authority=0, stale=0).
 
         Devuelve hechos con `tier='claimed'` (no verificados). El recall los usa como contexto
         ATRIBUIDO ('me dijiste que…'), nunca como respuesta determinista ni como input de
@@ -2043,7 +2072,7 @@ class HCMAMemorySQLite:
                 "AND f.key NOT LIKE 'revocacion_pendiente:%' AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
         except Exception as e:
-            _log_read_error("buscar_claimed", e)
+            _log_read_error("search_claimed", e)
             return []
         out = []
         for r in rows:
@@ -2053,7 +2082,7 @@ class HCMAMemorySQLite:
                         "tier": "claimed", "meta": _dec(r["meta"])})
         return out
 
-    def buscar_admin(self, query, limit=200):
+    def search_admin(self, query, limit=200):
         """Admin search (right to be forgotten / SOC): FTS over ALL facts — authoritative,
         stale AND claims — with no scope filter and no exclusion of resp:/chunk:/skill:. The
         searchable fields mirror the legacy LIKE (key, raw value JSON, unit). Ordered by
@@ -2070,7 +2099,7 @@ class HCMAMemorySQLite:
                 "WHERE facts_fts_admin MATCH ? ORDER BY f.version DESC LIMIT ?",
                 (q, limit)).fetchall()
         except Exception as e:
-            _log_read_error("buscar_admin", e)
+            _log_read_error("search_admin", e)
             return []
         return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
                  "version": r["version"], "verified": bool(r["verified"]),
@@ -2198,6 +2227,15 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
             raise
 
+    def _drop_appendonly_triggers(self):
+        """Simula un atacante con escritura que elimina la defensa append-only (los triggers de
+        facts_log) para poder reescribir la historia. Solo para tests/auditoría: la frontera real
+        contra la reescritura es el ancla externa firmada, no estos triggers (defensa en profundidad).
+        """
+        self.conn.executescript(
+            "DROP TRIGGER IF EXISTS facts_log_no_update;"
+            "DROP TRIGGER IF EXISTS facts_log_no_delete;")
+
     def verify(self):
         """Pure read: replay the hash chain and reconcile facts_log with facts. Diagnose broken links, an out-of-sync last_log_hash, payload downgrade, missing write events or facts, and divergent payloads. Return a diagnostic dictionary."""
         problemas = []
@@ -2242,7 +2280,7 @@ class HCMAMemorySQLite:
                            "WHERE op='write' AND version>0").fetchall():
             write_events[r["version"]] = (r["seq"], r["payload"])
         fact_versions = set()
-        for r in c.execute("SELECT version, key, value FROM facts").fetchall():
+        for r in c.execute("SELECT version, key, value, fuente, verified, meta FROM facts").fetchall():
             fact_versions.add(r["version"])
             ev = write_events.get(r["version"])
             if ev is None:
@@ -2256,21 +2294,36 @@ class HCMAMemorySQLite:
                 continue
             try:
                 val_dec = _dec(r["value"])
+                meta_dec = _dec(r["meta"])
             except Exception:
                 problemas.append({"tipo": "fact_value_invalido", "version": r["version"]})
                 continue
-            if (pl.get("k") != r["key"] or
-                    json.dumps(pl.get("val"), sort_keys=True, ensure_ascii=False) !=
-                    json.dumps(val_dec, sort_keys=True, ensure_ascii=False)):
+            # Reconciliamos los campos INMUTABLES contra el write-event. authority y stale mutan
+            # (supersede/invalidate) sin evento propio => NO se reconcilian (darían falsos positivos).
+            # Los campos nuevos (f/ver/meta) solo existen en payload v2 (pv==PAYLOAD_VER); en eventos
+            # legacy pv<2 no se comparan (no estaban en el payload).
+            divergente = (pl.get("k") != r["key"] or
+                          json.dumps(pl.get("val"), sort_keys=True, ensure_ascii=False) !=
+                          json.dumps(val_dec, sort_keys=True, ensure_ascii=False))
+            if pl.get("pv") == PAYLOAD_VER:
+                divergente = (divergente or
+                              pl.get("f") != r["fuente"] or
+                              bool(pl.get("ver")) != bool(r["verified"]) or
+                              json.dumps(pl.get("meta") or {}, sort_keys=True, ensure_ascii=False) !=
+                              json.dumps(meta_dec, sort_keys=True, ensure_ascii=False))
+            if divergente:
                 problemas.append({"tipo": "fact_payload_divergente",
                                   "version": r["version"], "key": r["key"]})
         for version, (seq, _payload) in write_events.items():
             if version not in fact_versions:
                 problemas.append({"tipo": "evento_sin_fact", "seq": seq, "version": version})
-        # 4) (finding 11 + A2) reconcile nonces_consumidos against the append-only chain BOTH WAYS:
+        # 4) (finding 11 + A2 + H-002) reconcile nonces_consumidos against the append-only chain
+        # BOTH WAYS and by METADATA:
         #   - event without row  => someone deleted the row to re-enable a replay (tampering).
         #   - row without event  => someone inserted a spurious nonce (would deny a legit auth).
-        nonces_en_cadena = set()
+        #   - tool_id/hash_accion divergen => someone rewrote the nonce metadata in place (H-002):
+        #     pérdida de integridad/trazabilidad del consumo aunque por sí solo no re-abra el gate.
+        nonces_en_cadena = {}
         for r in c.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')").fetchall():
             try:
                 pl = json.loads(r["payload"])
@@ -2278,26 +2331,118 @@ class HCMAMemorySQLite:
                 continue
             nonce = pl.get("nonce")
             if nonce:
-                nonces_en_cadena.add(nonce)
-        nonces_registrados = {r["nonce"]
-                              for r in c.execute("SELECT nonce FROM nonces_consumidos").fetchall()}
+                # última ocurrencia gana (un nonce debería aparecer una sola vez; duplicados ya
+                # se detectan por el otro sentido como huerfano/sin_registro).
+                nonces_en_cadena[nonce] = (pl.get("tool_id"), pl.get("hash_accion"))
+        nonce_rows = {r["nonce"]: (r["tool_id"], r["hash_accion"])
+                      for r in c.execute("SELECT nonce, tool_id, hash_accion FROM nonces_consumidos").fetchall()}
         for nonce in nonces_en_cadena:
-            if nonce not in nonces_registrados:
+            if nonce not in nonce_rows:
                 problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
-        for nonce in nonces_registrados:
+        for nonce, (tool_id, hash_accion) in nonce_rows.items():
             if nonce not in nonces_en_cadena:
                 problemas.append({"tipo": "nonce_huerfano", "nonce": nonce})
+            else:
+                c_tool, c_hash = nonces_en_cadena[nonce]
+                if c_tool != tool_id or c_hash != hash_accion:
+                    problemas.append({"tipo": "nonce_meta_divergente", "nonce": nonce,
+                                      "tool_id_registro": tool_id, "tool_id_cadena": c_tool,
+                                      "hash_accion_registro": hash_accion, "hash_accion_cadena": c_hash})
+        # 5) I10 (claim identity): a lo sumo UN claim activo (stale=0) por identidad (key, autor)
+        # en chat:*. La identidad de un claim es (key, meta.usuario); write() stalea el claim previo
+        # del MISMO autor antes de insertar el nuevo (dedup por identidad), así que dos claims
+        # activos de la misma identidad indican un piso/tamper (alguien re-activó un claim staleado
+        # o esquivó el dedup). Cross-author NO es duplicado: cada autor tiene su identidad y su
+        # propio claim activo sobre la misma key.
+        for r in c.execute(
+            "SELECT key, json_extract(meta,'$.usuario') AS autor, COUNT(*) AS n_activos "
+            "FROM facts WHERE stale=0 AND verified=0 AND authority=0 AND fuente LIKE 'chat:%' "
+            "GROUP BY key, json_extract(meta,'$.usuario') HAVING COUNT(*) > 1").fetchall():
+            problemas.append({"tipo": "claim_duplicado", "key": r["key"],
+                              "autor": r["autor"], "n_activos": r["n_activos"]})
+        # 6) I9 (scope/IFC): toda key privada debe ser `u:<dueño_válido>:<key>`. El dueño va EN la
+        # key y _scope_sql particiona por el prefijo `u:<dueno_id(usuario)>:`; un dueño que no es
+        # salida de dueno_id (raw con mayúsculas/espacios/unicode, o malformado/vacío) nunca matchea
+        # a su usuario => fuga de scope: el hecho queda mal atribuido / invisible al dueño real.
+        for r in c.execute("SELECT key FROM facts WHERE substr(key,1,2)='u:'").fetchall():
+            k = r["key"]
+            partes = k.split(":", 2)
+            dueno = partes[1] if len(partes) >= 2 else None
+            valido = (len(partes) == 3 and dueno
+                      and (bool(_RE_DUENO.match(dueno)) or bool(re.fullmatch(r"~[0-9a-f]{24}", dueno))))
+            if not valido:
+                problemas.append({"tipo": "scope_clave_invalida", "key": k, "dueño": dueno})
+        # 7) I1 (authority, mutable): el fact canónico (authority=1) debe ser el MÁXIMO entre
+        # verified=1 y stale=0 de su key. Un demote del canónico (authority=0) SIN supersede lo
+        # oculta de current() y deja el "max verified&stale=0" sin authority=1. El CHECK ya exige
+        # authority=1 => verified=1 ∧ stale=0, y ux_auth exige ≤1 authority por key; esto cubre el
+        # caso restante (el canónico quedó demoted). NO se reconcilia authority contra el write-event
+        # porque el supersede lo demotea legítimamente sin evento propio.
+        for r in c.execute(
+            "SELECT f.key, f.version FROM facts f "
+            "JOIN (SELECT key, MAX(version) AS mv FROM facts "
+            "      WHERE verified=1 AND stale=0 GROUP BY key) m "
+            "  ON f.key=m.key AND f.version=m.mv "
+            "WHERE f.authority != 1").fetchall():
+            problemas.append({"tipo": "canonico_sin_autoridad", "key": r["key"],
+                              "version": r["version"]})
         anchor = self._anchor_status()
-        if anchor and anchor.get("truncada"):
-            problemas.append({"tipo": "ancla_truncada",
-                              "ancla_seq": anchor.get("ancla_seq"),
-                              "store_seq": anchor.get("store_seq")})
+        if anchor:
+            # (hallazgo 18) cualquier ancla inválida/inaccesible/inconsistente => FAIL. verify() NO
+            # debe devolver ok=True con un ancla corrupta o desvinculada del store.
+            if anchor.get("error"):
+                problemas.append({"tipo": "ancla_inaccesible", "detalle": anchor.get("error")})
+            if anchor.get("integra") is False:
+                problemas.append({"tipo": "ancla_manipulada",
+                                  "detalle": "la cadena del ancla no coincide con su .head"})
+            if anchor.get("truncada"):
+                problemas.append({"tipo": "ancla_truncada",
+                                  "ancla_seq": anchor.get("ancla_seq"),
+                                  "store_seq": anchor.get("store_seq")})
+            if anchor.get("desvinculada"):
+                problemas.append({"tipo": "ancla_desvinculada",
+                                  "ancla_seq": anchor.get("ancla_seq"),
+                                  "ancla_head": anchor.get("ancla_head"),
+                                  "store_head_at_anchor": anchor.get("store_head_at_anchor")})
         try:
             c.execute("ROLLBACK")
         except Exception:
             pass
         return {"ok": len(problemas) == 0, "problemas": problemas,
                 "seq_total": seq_total, "head_hash": head, "ancla": anchor}
+
+    def state_as_of(self, seq):
+        """Reconstruye el estado canónico al log-seq `seq` (transaction time, append-only).
+
+        Replay de los eventos `write` (última versión por key gana), `delete` y `retirar` (retiran la
+        key). Devuelve {key: {key, value, version, ts, verified, authority}} de los hechos vigentes en
+        ese punto. Read-only, O(seq), tamper-evident (replaya el log hash-chained, no el estado
+        actual): reescribir la historia exigiría romper la cadena de hash (detectado por verify()).
+
+        La invalidación por lineage (`op=stale` multi-versión, `_invalidate_descendants`) queda FUERA
+        de este as-of simple: afecta versiones por lineage, no una key única. Para el caso principal
+        (versionado/supersede + delete/retract) el replay es exacto.
+        """
+        state = {}
+        retired = set()
+        for r in self.conn.execute(
+            "SELECT seq, op, key, version, ts, payload FROM facts_log "
+            "WHERE seq<=? ORDER BY seq", (seq,)):
+            op = r["op"]
+            if op == "write" and r["version"] > 0:
+                try:
+                    pl = json.loads(r["payload"])
+                except Exception:
+                    continue
+                state[r["key"]] = {
+                    "key": r["key"], "value": pl.get("val"), "version": r["version"],
+                    "ts": r["ts"], "verified": bool(pl.get("ver")),
+                    "authority": bool(pl.get("auth")),
+                }
+                retired.discard(r["key"])
+            elif op in ("delete", "retirar"):
+                retired.add(r["key"])
+        return {k: v for k, v in state.items() if k not in retired}
 
     # ── ancla externa (P0 A1) ──────────────────────────────────────────────────
     def _anchor(self):
@@ -2328,10 +2473,25 @@ class HCMAMemorySQLite:
             seq_max = self.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
             head = self.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             head = head[0] if head else ""
-            return {"integra": integra, "ancla_seq": last.get("seq") if last else None,
-                    "ancla_head": last.get("head_hash") if last else None,
+            ancla_seq = last.get("seq") if last else None
+            ancla_head = last.get("head_hash") if last else None
+            # H-003: vincular la cadena local a la referencia externa. Si el store alcanza (o
+            # supera) el seq anclado, el hash del store EN ESE seq debe coincidir con el ancla.
+            # Si no coincide, la historia previa fue recomputada/divergida aunque la cola se haya
+            # re-extendido por encima del ancla (una truncación + re-escritura es indetectable por
+            # el solo chequeo `truncada`, que solo mira seq_max < ancla_seq).
+            store_head_at_anchor = None
+            if ancla_seq is not None:
+                row = self.conn.execute(
+                    "SELECT hash FROM facts_log WHERE seq=?", (int(ancla_seq),)).fetchone()
+                store_head_at_anchor = row[0] if row else None
+            desvinculada = bool(ancla_head is not None and store_head_at_anchor is not None
+                                and store_head_at_anchor != ancla_head)
+            return {"integra": integra, "ancla_seq": ancla_seq, "ancla_head": ancla_head,
                     "store_seq": seq_max, "store_head": head,
-                    "truncada": bool(last and seq_max < int(last.get("seq", 0)))}
+                    "store_head_at_anchor": store_head_at_anchor,
+                    "truncada": bool(last and seq_max < int(last.get("seq", 0))),
+                    "desvinculada": desvinculada}
         except Exception as e:
             return {"error": str(e)}
 

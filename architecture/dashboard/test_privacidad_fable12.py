@@ -186,11 +186,11 @@ def test_autor_anonimo():
 
 
 # ── #1: gateway sin usuario (helper) ────────────────────────────────────────
-def test_sin_usuario_gateway():
-    check("sin_usuario_gateway fuerza usuario=''",
-          LG.sin_usuario_gateway({"usuario": "mauro", "x": 1}) == {"usuario": "", "x": 1})
-    check("sin_usuario_gateway con body vacío",
-          LG.sin_usuario_gateway(None) == {"usuario": ""})
+def test_no_user_gateway():
+    check("no_user_gateway fuerza usuario=''",
+          LG.no_user_gateway({"usuario": "mauro", "x": 1}) == {"usuario": "", "x": 1})
+    check("no_user_gateway con body vacío",
+          LG.no_user_gateway(None) == {"usuario": ""})
 
 
 if __name__ == "__main__":
@@ -205,6 +205,6 @@ if __name__ == "__main__":
     test_bloque_entidad_vacio()
     test_claim_sin_autor_neutro()
     test_autor_anonimo()
-    test_sin_usuario_gateway()
+    test_no_user_gateway()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

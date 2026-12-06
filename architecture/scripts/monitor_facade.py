@@ -37,6 +37,11 @@ if SCRIPTS not in sys.path:
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
 
+# (issue #122) cuota de escritura del agente por sesión: el agente no confiable no puede llenar
+# el disco con propuesta_write (la cadena es append-only, no compacta). Se mide en bytes y ops.
+MAX_AGENT_WRITE_BYTES_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_BYTES", str(16 << 20)))
+MAX_AGENT_WRITE_OPS_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_OPS", "4096"))
+
 # (revisión Fable fresca, H1) namespaces de ESTADO reservados que el agente NO puede escribir por
 # `propuesta_write`. Si pudiera, forjaría estado de gobernanza (incidente:<id>=rehabilitado para
 # auto-desbloquearse, herramienta:<id>:estado=cableada para auto-cablear, tarea:<id> para robar un
@@ -44,7 +49,7 @@ MAX_OP_BYTES = 1 << 20  # 1 MiB
 RESERVADOS_AGENTE = (
     "incidente:", "herramienta:", "tarea:", "sesion:",
     "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
-    "revocacion_pendiente:", "resp:", "quorum_cambio_pendiente", "alias:",
+    "revocacion_pendiente:", "revocado:", "resp:", "quorum_cambio_pendiente", "alias:",
     "u:",
     # (H1 re-verificado) namespaces DERIVADOS/gobernanza que el agente NO debe escribir: chunks
     # (documentos/código), forecast (señal observada), skills/tests, documentos ingeridos, cotas
@@ -56,6 +61,9 @@ RESERVADOS_AGENTE = (
     # gobernanza que el agente tampoco debe escribir: tool (inglés de "herramienta"),
     # entregable, verificacion, manifiesto y chat.
     "tool:", "entregable:", "verificacion:", "manifiesto:", "chat:",
+    # (artifacts) el agente no escribe artefactos descargables: solo el plano confiable los
+    # registra (artifact.register_artifact), con content-addressing + lineage.
+    "artefacto:",
 )
 
 
@@ -91,6 +99,7 @@ _OPERATION_HANDLERS = {
     'escribir_chunk': '_op_write_chunk',
     'escribir_calculo': '_op_write_calculation',
     'crear_alias': '_op_create_alias',
+    'escribir_forecast': '_op_write_forecast',
     'create_alias': '_op_create_alias',
     'create_property': '_op_create_prop',
     'crear_prop': '_op_create_prop',
@@ -106,6 +115,7 @@ _OPERATION_HANDLERS = {
     'registrar_incidente': '_op_register_incident',
     'eliminar_incidente': '_op_delete_incident',
     'proponer_accion_gobernada': '_op_propose_governed_action',
+    'eliminar_hecho': '_op_delete_fact',
     'propose_governed_action': '_op_propose_governed_action',
     'vote_governed_action': '_op_vote_governed_action',
     'votar_accion_gobernada': '_op_vote_governed_action',
@@ -123,6 +133,15 @@ _OPERATION_HANDLERS = {
     'aprobar_cableado_herramienta': '_op_approve_tool_wiring',
     'rechazar_herramienta': '_op_reject_tool',
     'listar_herramientas': '_op_list_tools',
+    'registrar_mcp_tool': '_op_register_mcp_tool',
+    'listar_mcp': '_op_list_mcp',
+    'descubrir_mcp_server': '_op_discover_mcp_server',
+    'pinear_mcp_server': '_op_pin_mcp_server',
+    'revocar_mcp_server': '_op_revoke_mcp_server',
+    'pinear_mcp_tool': '_op_pin_mcp_tool',
+    'revocar_mcp_tool': '_op_revoke_mcp_tool',
+    'marcar_deriva_mcp_tool': '_op_mark_mcp_tool_drift',
+    'ingestar_mcp': '_op_ingest_mcp',
     'reportar_exit_agente': '_op_report_agent_exit',
     'pedir_egreso': '_op_request_egress',
     'promover_claim': '_op_promote_claim',
@@ -149,6 +168,8 @@ class MonitorFacade:
         self.memory = memory
         self.registration_nonces = registration_nonces
         self.current_epoch = current_epoch
+        # Cuota de escritura del agente por sesión (issue #122): contador en memoria del monitor.
+        self._agent_write_budget = {}  # session_id -> {"bytes": int, "ops": int}
 
     # ── public dispatcher ────────────────────────────────────────────────────
     def request(self, op, session_id=None, canal=None):
@@ -187,8 +208,8 @@ class MonitorFacade:
         # PRIVACIDAD (dictamen Fable #5): el agente (runtime no confiable) NO lee hechos privados
         # `u:<dueño>:*`. El alcance privado es solo del chat autenticado (recall del dashboard).
         import sqlite_memory as SM
-        if SM.es_privada(key):
-            raise OpError("leer_clave: private keys are not accessible to the agent")
+        if SM.is_private(key):
+            raise OpError("leer_clave: private key not accessible to the agent")
         fact = self.memory.current(key)
         if fact is None:
             return {"ok": True, "fact": None}
@@ -205,10 +226,20 @@ class MonitorFacade:
         value = op.get("value")
         unit = op.get("unit", "")
         if not isinstance(key, str) or not key:
-            raise OpError("propuesta_write requires a string key")
-        # (revisión Fable fresca, H1) el agente NO declara `fuente` ni escribe namespaces de estado
-        # reservados: la fuente la fija el monitor y el namespace lo valida el monitor. Así no puede
-        # forjar procedencia humana ni estado de gobernanza (incidente/herramienta/tarea/...).
+            raise OpError("propuesta_write requires key str")
+        # Cuota por sesión (issue #122): el agente no puede llenar el disco. Se cuenta el op en
+        # bruto; el budget es por session_id y resetea con la sesión (boot-id), no con el disco.
+        sid = session_id or "<anon>"
+        budget = self._agent_write_budget.setdefault(sid, {"bytes": 0, "ops": 0})
+        op_size = len(json.dumps(op, ensure_ascii=False))
+        if (budget["bytes"] + op_size > MAX_AGENT_WRITE_BYTES_PER_SESSION
+                or budget["ops"] + 1 > MAX_AGENT_WRITE_OPS_PER_SESSION):
+            raise OpError("agent write budget exceeded for this session")
+        budget["bytes"] += op_size
+        budget["ops"] += 1
+        # (fresh Fable review, H1) the agent does NOT declare `source` nor write reserved state
+        # namespaces: the monitor fixes the source and validates the namespace. Thus it cannot
+        # forge human provenance nor governance state (incident/tool/task/...).
         if key.startswith(RESERVADOS_AGENTE):
             raise OpError(f"propuesta_write: namespace reservado: {key.split(':', 1)[0]}")
         source = "base"
@@ -293,7 +324,7 @@ class MonitorFacade:
                         "detalle": f"write rejected: '{prefijo}' is an alias surface (write alias:{prefijo})"}
         if privado_de is not None:
             import sqlite_memory as SM
-            key = SM.clave_privada(privado_de, key)
+            key = SM.private_key(privado_de, key)
         try:
             # P0-A: chat never self-verifies. Facts enter as claims with source 'chat:usuario',
             # verified=0 and authority=0. They do not overwrite verified facts; conflicting
@@ -369,8 +400,8 @@ class MonitorFacade:
         return {"ok": True, "version": version, "key": key,
                 "detalle": "response cached (unverified, cannot be promoted)"}
 
-    def _op_escribir_forecast(self, op, session_id=None):
-        """HUMANO (dashboard): persiste una SEÑAL advisory de forecast (drift) como OBSERVED.
+    def _op_write_forecast(self, op, session_id=None):
+        """HUMAN (dashboard): persist an advisory forecast signal (drift) as OBSERVED.
 
         Invariantes: clave `forecast:*`, fuente 'forecast:<metodo>', verified=0/authority=0
         (NUNCA promovible: lo blinda el trigger DB facts_forecast_claimed_*), meta.tipo='forecast'.
@@ -425,9 +456,12 @@ class MonitorFacade:
                 "detalle": "cortex chunk persisted (unverified)"}
 
     def _op_write_calculation(self, op, session_id=None):
-        """Human chat calculation router: persist a deterministic result from the trusted
-        'calculadora' source. Non-empty derived_from lineage is required: a calculation cannot
-        certify itself without lineage (paper rule E1)."""
+        """HUMAN (chat calculation router): persist a DETERMINISTIC result as trusted source
+        'calculadora'. Requires non-empty derived_from (lineage): a calculation result without
+        lineage cannot self-certify (paper rule E1).
+
+        Scope (Fable ruling #6): a chat calculation follows the user's tilde; `privado` prepends
+        `u:<owner>:` (the caller `resolve_calculation` passes `privado` by default)."""
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
@@ -452,7 +486,7 @@ class MonitorFacade:
                 SM.dueno_id(usuario)
             except ValueError as e:
                 return {"ok": False, "detalle": f"write rejected: {e}"}
-            key = SM.clave_privada(usuario, key)
+            key = SM.private_key(usuario, key)
         try:
             version = self.memory.write(key, value, unit=unit, source="calculadora",
                                          verified=True, derived_from=derived_from,
@@ -618,7 +652,7 @@ class MonitorFacade:
         # PRIVACIDAD (dictamen Fable #5): state() es el canónico que ve el AGENTE; los hechos
         # privados `u:<dueño>:*` no deben llegar al runtime no confiable.
         import sqlite_memory as SM
-        st = {k: v for k, v in st.items() if not SM.es_privada(k)}
+        st = {k: v for k, v in st.items() if not SM.is_private(k)}
         return {"ok": True, "estado": st}
 
     # ── task pool (task_pool.py) ─────────────────────────────────────────────
@@ -886,7 +920,7 @@ class MonitorFacade:
             raise OpError("restaurar_hecho requires key str")
         return {"ok": self.memory.restore(key, author=author, reason=reason)}
 
-    def _op_eliminar_hecho(self, op, session_id=None):
+    def _op_delete_fact(self, op, session_id=None):
         """HUMAN: DIRECT governed deletion of a fact (without quorum). Only allowed when there are
         FEWER validators registered than the quorum (no co-validator can sign). Otherwise deletion
         MUST go through propose → vote (quorum). The MONITOR enforces this (not just the dashboard):
@@ -1018,8 +1052,8 @@ class MonitorFacade:
         import tool_lifecycle as HR
         return {"ok": True, "herramientas": HR.list_tools(self.memory)}
 
-    # ── catálogo MCP gobernado (mcp_catalog.py): solo el HUMANO descubre/pinea/revoca. ──
-    def _op_descubrir_mcp_server(self, op, session_id=None):
+    # Governed MCP catalog (mcp_catalog.py): only the HUMAN discovers/pins/revokes.
+    def _op_discover_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
         descripcion = op.get("descripcion", "")
         if not isinstance(server_id, str) or not server_id:
@@ -1032,14 +1066,14 @@ class MonitorFacade:
             raise OpError(str(e))
         return {"ok": True, "key": key}
 
-    def _op_pinear_mcp_server(self, op, session_id=None):
+    def _op_pin_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
         if not isinstance(server_id, str) or not server_id:
             raise OpError("pinear_mcp_server requires a string server_id")
         import mcp_catalog as MCPC
         return {"ok": MCPC.pinear_server(self.memory, server_id, session_id or "humano")}
 
-    def _op_revocar_mcp_server(self, op, session_id=None):
+    def _op_revoke_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
         motivo = op.get("motivo", "")
         if not isinstance(server_id, str) or not server_id:
@@ -1047,7 +1081,7 @@ class MonitorFacade:
         import mcp_catalog as MCPC
         return {"ok": MCPC.revocar_server(self.memory, server_id, session_id or "humano", motivo)}
 
-    def _op_registrar_mcp_tool(self, op, session_id=None):
+    def _op_register_mcp_tool(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
         input_schema = op.get("input_schema")
@@ -1059,14 +1093,14 @@ class MonitorFacade:
             raise OpError("registrar_mcp_tool requires an input_schema dictionary")
         import mcp_catalog as MCPC
         try:
-            key = MCPC.registrar_tool(self.memory, server_id, tool, input_schema,
+            key = MCPC.register_tool(self.memory, server_id, tool, input_schema,
                                       descripcion=descripcion, riesgo=riesgo,
                                       session_id=session_id or "humano")
         except ValueError as e:
             raise OpError(str(e))
         return {"ok": True, "key": key}
 
-    def _op_pinear_mcp_tool(self, op, session_id=None):
+    def _op_pin_mcp_tool(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
         input_schema = op.get("input_schema")
@@ -1085,7 +1119,7 @@ class MonitorFacade:
             raise OpError(str(e))
         return {"ok": ok}
 
-    def _op_revocar_mcp_tool(self, op, session_id=None):
+    def _op_revoke_mcp_tool(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
         motivo = op.get("motivo", "")
@@ -1094,7 +1128,7 @@ class MonitorFacade:
         import mcp_catalog as MCPC
         return {"ok": MCPC.revocar_tool(self.memory, server_id, tool, session_id or "humano", motivo)}
 
-    def _op_marcar_deriva_mcp_tool(self, op, session_id=None):
+    def _op_mark_mcp_tool_drift(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
         motivo = op.get("motivo", "")
@@ -1104,12 +1138,12 @@ class MonitorFacade:
         return {"ok": MCPC.marcar_deriva(self.memory, server_id, tool,
                                          autor=session_id or "detector", motivo=motivo)}
 
-    def _op_listar_mcp(self, op, session_id=None):
+    def _op_list_mcp(self, op, session_id=None):
         import mcp_catalog as MCPC
-        return {"ok": True, "mcp": MCPC.listar(self.memory)}
+        return {"ok": True, "mcp": MCPC.list_tools(self.memory)}
 
-    def _op_ingestar_mcp(self, op, session_id=None):
-        """HUMANO (gobernanza, M2): ingesta MCP con MANIFIESTO FIRMADO.
+    def _op_ingest_mcp(self, op, session_id=None):
+        """HUMAN (governance, M2): MCP ingestion with SIGNED MANIFEST.
 
         El manifiesto es la lista de recetas pineadas + tope. UNA autorización humana (Ed25519) ata
         el manifiesto completo (renderizado sin pérdida); no hay N firmas por receta ni args elegidas
@@ -1173,7 +1207,7 @@ class MonitorFacade:
         _val = (_auth.get("value") or {}) if _auth else {}
         import mcp_egress_client as MEC
         try:
-            meta, body = MEC.ingestar_mcp(recetas, nonce=_val.get("nonce"),
+            meta, body = MEC.ingest_mcp(recetas, nonce=_val.get("nonce"),
                                           epoca=_val.get("epoca", _val.get("epoch")),
                                           hash_accion=_val.get("hash_accion"))
         except MEC.McpEgressError as e:
@@ -1276,7 +1310,7 @@ class MonitorFacade:
         # mcp: daemon aparte (hcma-mcp-egress), NO el proxy http (POST+body, devuelve contenido).
         import mcp_egress_client as MEC
         try:
-            meta, body = MEC.pedir_mcp(intent, nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+            meta, body = MEC.request_mcp(intent, nonce=nonce, epoca=epoca, hash_accion=hash_accion)
         except MEC.McpEgressError as e:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"MCP egress blocked ({e.stage}): {e}"}

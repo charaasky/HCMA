@@ -14,8 +14,12 @@ set -eu
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Re-running with sudo (root access required)..."
-  exec sudo sh "$0" "$@"
+  exec sudo HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}" sh "$0" "$@"
 fi
+
+# Signature scheme (issue #102): Ed25519 (legacy) or ML-DSA (mldsa44/65/87). Default ed25519
+# keeps backward compatibility; a deploy only regenerates keys/pin if the scheme changes.
+export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}"
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
@@ -23,6 +27,23 @@ if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
   echo "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." >&2
   echo "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." >&2
   exit 1
+fi
+
+# ── Research mode (issue #83) ─────────────────────────────────────────────────
+# HCMA_MODE=research (or --research) keeps ALL data invariants (I1–I13, hash-chain, provenance,
+# quorum) but drops the hardware containment (Firecracker + eBPF px-motor + default-deny egress).
+# It is the way to run/audit HCMA on a machine without KVM/nft. NOT for production / high risk.
+if [ "${HCMA_MODE:-}" = "research" ] || [ "${1:-}" = "--research" ]; then
+  HCMA_MODE="research"
+  export HCMA_MODE
+  export HCMA_SKIP_FIRECRACKER=1
+  export HCMA_SKIP_PX_MOTOR=1
+  echo "================================================================================"
+  echo " RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION"
+  echo " Firecracker + px-motor (eBPF) + default-deny egress are SKIPPED."
+  echo " Data invariants (I1-I13), hash-chain, provenance and quorum are intact."
+  echo " Do NOT use research mode for production / high-risk deployment."
+  echo "================================================================================"
 fi
 
 # Detect the distribution (apt/dnf/pacman/zypper/apk) and map its packages.
@@ -150,6 +171,15 @@ fi
 
 step "[2/6] HCMA core (monitor / proxy / dashboard / signing)"
 sh "${REPO}/architecture/setup/hcma-setup.sh"
+if [ "${HCMA_MODE:-}" = "research" ]; then
+  # Propagar research mode al dashboard (EnvironmentFile=/etc/hcma/dash.env).
+  if grep -q "^HCMA_MODE=" /etc/hcma/dash.env 2>/dev/null; then
+    sed -i "s/^HCMA_MODE=.*/HCMA_MODE=research/" /etc/hcma/dash.env
+  else
+    echo "HCMA_MODE=research" >> /etc/hcma/dash.env
+  fi
+  echo "  ok: HCMA_MODE=research en /etc/hcma/dash.env (el dashboard marcará RESEARCH MODE)"
+fi
 
 step "[3/6] Firecracker (hardware boundary)"
 # If the repository includes prebuilt artifacts, pass them to deploy so that
@@ -303,7 +333,15 @@ sh "${REPO}/architecture/setup/hcma-health-check.sh" || hc=$?
 echo ""
 echo "================================================================================"
 echo "  ACCESO"
-echo "    Dashboard:  https://${DASH_HOST}:${DASH_PORT}/  (localhost/VPN-only)"
+echo "    Dashboard:   https://${DASH_HOST}:${DASH_PORT}/  (localhost/VPN-only)"
 echo "    Gateway LLM: https://${DASH_HOST}:${DASH_PORT}/v1"
+if [ -n "${ADMIN_USER}" ]; then
+  if [ "${ADMIN_PW}" = "__YA_CONFIGURADA__" ]; then
+    echo "    Admin:        ${ADMIN_USER}  (contraseña ya configurada; no rota en reinstall)"
+    echo "                  olvidaste la contraseña? -> sudo -u ${DASH_USER} python3 ${DASH_DIR}/setup_admin.py --force"
+  else
+    echo "    Admin:        ${ADMIN_USER} / ${ADMIN_PW}  (primer ingreso: cambiar contraseña)"
+  fi
+fi
 echo "================================================================================"
 exit "$hc"
