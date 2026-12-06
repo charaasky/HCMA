@@ -1,5 +1,5 @@
 {
- "commit": "421644937e45f7db2ba395f88c79c30612274eae",
+ "commit": "f87a8a4b9e70d2d967de4ba5bf0ce342d5f1d5a1",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -286,13 +286,13 @@
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
   "architecture/scripts/sqlite_memory.py": "0f6969444ae66b9b2de8d39e5015a6d2b845c2277d34b1245230a26234b71d7f",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
-  "architecture/scripts/suite_adversarial.py": "be256f591f87db614431fb20f456f3db945514fbcde88e3cddcd243ce09654b0",
+  "architecture/scripts/suite_adversarial.py": "7dd773942b001850a9ff703700dbd5e2db8d8a881ab92e36d02b0506affbaac6",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",
   "architecture/scripts/suite_arm_c.py": "27460a005b897ca6289a021a6bc6dc4b58047ba374dc3c9c847a8442874fd9af",
   "architecture/scripts/symbolic_verification.py": "2d2ea8677141ba939e5689ca00cc83fc28bccb07ee326c310da6678b8ade86aa",
   "architecture/scripts/system_manifest.py": "af6706d4e04ae09025205173dcff29d2fda67b3520919b3103db3ed1201717f5",
   "architecture/scripts/task_pool.py": "561ca21caa56e21397aa245d0f8829a3d08d343fa8d1ff65679717451de51fb7",
-  "architecture/scripts/test_ablation.py": "df0e0dbde49dd6b5e2ee6fddb57e3779b07e6378de00bc458a7f507a813ea598",
+  "architecture/scripts/test_ablation.py": "d44e452961a15dd814404d427647d34a5670587cf264e9ffdc918f6cf5920dc9",
   "architecture/scripts/test_ablation_guard.py": "bdf1834b34288f6d241e98f12197ed6227897a1d594468821dd83db436cbc6c0",
   "architecture/scripts/test_action_governance.py": "fe02ef2e3ef8f9229eaf9d92c26f3c0d30bb4cb6d53d57bcac7df7feff640678",
   "architecture/scripts/test_agent_launcher_bwrap.py": "7abe3fa79bb7e5d1b0026657933ccaa0c5e6ad5108861579547d6e2be7840990",
