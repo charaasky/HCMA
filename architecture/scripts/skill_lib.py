@@ -127,7 +127,10 @@ def _execute_fn(fn, inputs):
     process. signal.alarm only works on the main thread; outside it it runs without timeout
     (the real MEMORY/CPU limit requires a subprocess, follow-up)."""
     if threading.current_thread() is not threading.main_thread():
-        return fn(inputs)
+        # (issue #128) signal.alarm no funciona fuera del hilo principal: NO ejecutar sin timeout.
+        # El camino correcto para skills es execute_in_subprocess (RLIMIT). Fail-closed.
+        raise RuntimeError(
+            "in-process skill execution requires the main thread; use execute_in_subprocess")
 
     def handler(signum, frame):
         raise TimeoutError(f"skill exceeded {_SKILL_TIMEOUT_SEG:g}s")
