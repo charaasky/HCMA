@@ -73,15 +73,18 @@ def test_same_store_class():
 def test_identical_behavior():
     r = _run(os.path.join(tempfile.mkdtemp(), "r.db"), "research")
     f = _run(os.path.join(tempfile.mkdtemp(), "f.db"), "full")
-    assert r == f, (r, f)
+    # (issue #116) full exige ancla externa => verify_ok difiere; el resto de la superficie es idéntico.
+    assert {k: v for k, v in r.items() if k != "verify_ok"} == \
+           {k: v for k, v in f.items() if k != "verify_ok"}, (r, f)
     # sanity: la superficie ejercitada no es trivial
     assert r["version_monotone"] is True
     assert r["current_authority"] is True
     assert r["privado_propio_visible"] is True and r["privado_no_anon"] is True
     assert r["retract_current"] is None
     assert r["denylist_rechazado"] is True
-    assert r["verify_ok"] is True
-    print("  ✔ superficie COMPLETA idéntica: authority/supersede/recall(3)/scope/retract/denylist/verify")
+    assert r["verify_ok"] is True    # research sin ancla => ok
+    assert f["verify_ok"] is False   # full sin ancla => no verificable (issue #116)
+    print("  ✔ superficie de datos idéntica; full exige ancla externa (issue #116)")
 
 
 def test_mode_validation():
@@ -94,8 +97,25 @@ def test_mode_validation():
     print("  ✔ mode inválido => ValueError")
 
 
+def test_full_requires_anchor():
+    """(issue #116) full sin ancla => verify() marca sin_ancla_externa; con ancla => ok."""
+    f_no = GovernedMemory(os.path.join(tempfile.mkdtemp(), "f.db"), mode="full")
+    f_no.write("x", 1, source="usuario", verified=True)
+    r = f_no.verify()
+    assert r["ok"] is False and any(p["tipo"] == "sin_ancla_externa" for p in r["problemas"]), r
+    f_no.close()
+    anchor = os.path.join(tempfile.mkdtemp(), "ancla.log")
+    f_ok = GovernedMemory(os.path.join(tempfile.mkdtemp(), "f2.db"), mode="full", anchor_path=anchor)
+    f_ok.write("x", 1, source="usuario", verified=True)
+    r2 = f_ok.verify()
+    assert r2["ok"] is True, r2
+    f_ok.close()
+    print("  ✔ full mode exige ancla externa (issue #116)")
+
+
 if __name__ == "__main__":
     test_same_store_class()
     test_identical_behavior()
     test_mode_validation()
+    test_full_requires_anchor()
     print("\nTEST_RESEARCH_FULL_EQUIVALENCE OK")

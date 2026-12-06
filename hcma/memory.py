@@ -57,8 +57,17 @@ class GovernedMemory:
         return resolve(query, self._mem, top_k=top_k, usuario=usuario)
 
     def verify(self):
-        """Replay the hash-chain and reconcile facts/nonces/claims/scope/authority -> {ok, problemas}."""
-        return self._mem.verify()
+        """Replay the hash-chain and reconcile facts/nonces/claims/scope/authority -> {ok, problemas}.
+
+        En modo 'full' el ancla externa es OBLIGATORIA (issue #116): sin ella la cadena es solo
+        internamente consistente, no tamper-evident contra una reescritura total."""
+        r = dict(self._mem.verify())
+        if self.mode == "full" and not getattr(self._mem, "anchor_path", ""):
+            r["ok"] = False
+            r.setdefault("problemas", []).append({
+                "tipo": "sin_ancla_externa",
+                "detalle": "full mode requires an external anchor (HCMA_ANCLA_PATH)"})
+        return r
 
     def close(self):
         self._mem.close()
