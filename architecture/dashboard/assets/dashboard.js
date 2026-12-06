@@ -1745,8 +1745,8 @@ function verDecodificar(v){
 
 function timelineDiff(e){
   if(e.op !== 'write') return `<span class="muted">${esc(e.op)}${e.session_id?(' · '+esc(e.session_id)):''}</span>`;
-  if(e.prev_value !== undefined) return `${shortJson(e.prev_value)} → <b>${shortJson(e.value)}</b>`;
-  return `→ <b>${shortJson(e.value)}</b>`;
+  if(e.prev_value !== undefined) return `${esc(shortJson(e.prev_value))} → <b>${esc(shortJson(e.value))}</b>`;
+  return `→ <b>${esc(shortJson(e.value))}</b>`;
 }
 
 function estadoStr(e){
