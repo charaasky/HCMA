@@ -5,7 +5,7 @@
 import os, sys, tempfile, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemorySQLite, dueno_id
+from sqlite_memory import HCMAMemorySQLite, dueno_id, MAX_FACT_BYTES
 
 
 def _tmp():
@@ -110,6 +110,19 @@ def test_dueno_id_sin_colision():
     print("  ✔ dueno_id no colisiona por strip (issue #121)")
 
 
+def test_write_rejects_oversized_value():
+    """(issue #122) write() rechaza un value que excede MAX_FACT_BYTES, sin importar el llamador."""
+    m = HCMAMemorySQLite(_tmp())
+    big = "x" * (MAX_FACT_BYTES + 16)
+    try:
+        m.write("grande", big, source="usuario", verified=True)
+        assert False, "value gigante no debería escribirse"
+    except ValueError as e:
+        assert "exceeds" in str(e), e
+    m.close()
+    print("  ✔ write() rechaza value que excede MAX_FACT_BYTES (issue #122)")
+
+
 def test_verify_nonce_huerfano():
     m = HCMAMemorySQLite(_tmp())
     m.write("x", 1, source="usuario", verified=True)
@@ -145,4 +158,5 @@ if __name__ == "__main__":
     test_verify_nonce_huerfano()
     test_verify_nonce_consistente()
     test_dueno_id_sin_colision()
+    test_write_rejects_oversized_value()
     print("\nTODOS LOS TESTS PASARON")

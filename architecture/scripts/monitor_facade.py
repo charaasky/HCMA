@@ -37,6 +37,11 @@ if SCRIPTS not in sys.path:
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
 
+# (issue #122) cuota de escritura del agente por sesión: el agente no confiable no puede llenar
+# el disco con propuesta_write (la cadena es append-only, no compacta). Se mide en bytes y ops.
+MAX_AGENT_WRITE_BYTES_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_BYTES", str(16 << 20)))
+MAX_AGENT_WRITE_OPS_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_OPS", "4096"))
+
 # (revisión Fable fresca, H1) namespaces de ESTADO reservados que el agente NO puede escribir por
 # `propuesta_write`. Si pudiera, forjaría estado de gobernanza (incidente:<id>=rehabilitado para
 # auto-desbloquearse, herramienta:<id>:estado=cableada para auto-cablear, tarea:<id> para robar un
@@ -158,6 +163,8 @@ class MonitorFacade:
         self.memory = memory
         self.registration_nonces = registration_nonces
         self.current_epoch = current_epoch
+        # Cuota de escritura del agente por sesión (issue #122): contador en memoria del monitor.
+        self._agent_write_budget = {}  # session_id -> {"bytes": int, "ops": int}
 
     # ── public dispatcher ────────────────────────────────────────────────────
     def request(self, op, session_id=None, canal=None):
@@ -215,6 +222,16 @@ class MonitorFacade:
         unit = op.get("unit", "")
         if not isinstance(key, str) or not key:
             raise OpError("propuesta_write requires key str")
+        # Cuota por sesión (issue #122): el agente no puede llenar el disco. Se cuenta el op en
+        # bruto; el budget es por session_id y resetea con la sesión (boot-id), no con el disco.
+        sid = session_id or "<anon>"
+        budget = self._agent_write_budget.setdefault(sid, {"bytes": 0, "ops": 0})
+        op_size = len(json.dumps(op, ensure_ascii=False))
+        if (budget["bytes"] + op_size > MAX_AGENT_WRITE_BYTES_PER_SESSION
+                or budget["ops"] + 1 > MAX_AGENT_WRITE_OPS_PER_SESSION):
+            raise OpError("agent write budget exceeded for this session")
+        budget["bytes"] += op_size
+        budget["ops"] += 1
         # (fresh Fable review, H1) the agent does NOT declare `source` nor write reserved state
         # namespaces: the monitor fixes the source and validates the namespace. Thus it cannot
         # forge human provenance nor governance state (incident/tool/task/...).

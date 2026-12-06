@@ -368,8 +368,41 @@ class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
         return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
 
 
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """HTTP (local provider) que se conecta a LA IP validada (anti DNS rebinding).
+
+    Igual que _PinnedHTTPSConnection pero para el camino http local: se resuelve UNA vez, se exige
+    que TODAS las IPs sean loopback/privadas (local provider), y se conecta a esa IP; el Host
+    header sigue usando el hostname original (issue #125)."""
+
+    def connect(self):
+        if self._tunnel_host:
+            return super().connect()
+        host, port = self.host, self.port or 80
+        addrs = _local_provider_addrs(host, port)
+        if not addrs:
+            raise OSError(
+                "destination not allowed: %s does not resolve exclusively to local IPs" % host)
+        last = None
+        for ip in addrs:
+            try:
+                sock = socket.create_connection((ip, port), self.timeout, self.source_address)
+                break
+            except OSError as e:
+                last = e
+        else:
+            raise last
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock = sock
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PinnedHTTPConnection, req)
+
+
 def _opener():
-    return urllib.request.build_opener(_NoRedirect(), _PinnedHTTPSHandler())
+    return urllib.request.build_opener(_NoRedirect(), _PinnedHTTPSHandler(), _PinnedHTTPHandler())
 
 
 _PRESET_ORIGIN = {

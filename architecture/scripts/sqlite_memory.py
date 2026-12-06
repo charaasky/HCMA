@@ -45,6 +45,10 @@ PAYLOAD_VER = 2
 # of their own proposal. Configurable through `set_revocation_quorum`.
 QUORUM_REVOCATION_DEFAULT = 1
 
+# Per-fact size cap (issue #122): un solo hecho no puede exceder esto, sin importar el llamador.
+# MAX_OP_BYTES del despacho tapa el op entero; los writes directos no tenían tope.
+MAX_FACT_BYTES = 1 << 20  # 1 MiB
+
 # Valid categories for justifying deletion by consensus. The reason is free text; the
 # category is the ethical classification cited when rejecting a future write whose content
 # is identical or similar to the revoked content.
@@ -815,6 +819,14 @@ class HCMAMemorySQLite:
               derived_from=None, session_id=None):
         derived_from = derived_from or {}
         meta = meta or {}
+        # Per-fact size cap (issue #122): un solo hecho no puede exceder esto, sin importar el
+        # llamador. MAX_OP_BYTES del despacho tapa el op entero; los writes directos no tenían tope.
+        try:
+            val_size = len(_enc(value))
+        except (TypeError, ValueError, OverflowError):
+            val_size = 0
+        if val_size > MAX_FACT_BYTES:
+            raise ValueError("fact value exceeds %d bytes" % MAX_FACT_BYTES)
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
