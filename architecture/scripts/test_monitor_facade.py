@@ -148,5 +148,19 @@ check("8g. namespace reservado (skill:) denegado", r.get("ok") is False, str(r))
 r = f.request({"tipo": "propuesta_write", "key": "revocado:algo", "value": 1})
 check("8h. namespace reservado (revocado:) denegado", r.get("ok") is False, str(r))
 
+print("=== [9] cuota de escritura del agente por sesión (issue #122) ===")
+_orig_ops = MF.MAX_AGENT_WRITE_OPS_PER_SESSION
+MF.MAX_AGENT_WRITE_OPS_PER_SESSION = 3
+try:
+    mq = HCMAMemorySQLite(":memory:")
+    fq = MF.MonitorFacade(mq)
+    for i in range(3):
+        rq = fq.request({"tipo": "propuesta_write", "key": f"k{i}", "value": 1}, session_id="s")
+        check(f"9a. write {i} aceptado (dentro del budget)", rq.get("ok") is True, str(rq))
+    rq = fq.request({"tipo": "propuesta_write", "key": "k_extra", "value": 1}, session_id="s")
+    check("9b. write que excede el budget rechazado", rq.get("ok") is False, str(rq))
+finally:
+    MF.MAX_AGENT_WRITE_OPS_PER_SESSION = _orig_ops
+
 print("\nRESULT:", len(FAIL), "FAIL de", "—")
 sys.exit(1 if FAIL else 0)
