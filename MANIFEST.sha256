@@ -1,5 +1,5 @@
 {
- "commit": "bde5ea780a1754b74c2d18109f27a8b73b188cf9",
+ "commit": "78103cd2cffc50472979901b389ab596b0f4c07d",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -55,6 +55,7 @@
   "architecture/dashboard/test_pipeline_orchestration.py": "7e5112b4851bd2b61d36e684d301132ea097d281febbd30b95721ab113cbe142",
   "architecture/dashboard/test_privacidad_fable12.py": "abb1fd434385d3ce3829502b7e371b6b73cd87be71be3a98c26af132577377cf",
   "architecture/dashboard/test_prop_alias.py": "5414b39aaa5ecb2b7e7eb9d47c71cc71f803f0e8d58a0912ca286a5f45acd887",
+  "architecture/dashboard/test_recall_ambiguity.py": "cb0b78ff9790ac4022ece9f30a4cbdc55432d7ced0a78c3a14fae2d9afbb39c7",
   "architecture/dashboard/test_respuesta_cache.py": "dc0dec55c72d3bb41fab510bf5504baf0aad47dcdf72e32775abc14a8db59d1e",
   "architecture/dashboard/test_respuesta_degenerada.py": "41dd34344dfd0d1854103ab6c9994a4075e79ff02398e6a87acd8b36f3194b7c",
   "architecture/dashboard/test_router_explicit_signal.py": "cc2daebadc71f92aea2ea89725ccf6a4acf182b7e58314d5f139f024529a30d1",
@@ -211,7 +212,7 @@
   "architecture/scripts/hcma_monitor_daemon.py": "2e9a97744e7b234f9c7447818b52b27843d76c3dfac4ee19614587a101470415",
   "architecture/scripts/hcma_proxy.py": "318973a9ce0e8a36c767174828c0387787d1e32e3293bf6f260d522a7ce16a73",
   "architecture/scripts/hcma_proxy_daemon.py": "8d40247cf3a323ca9513621157b84d9180a6f171ec472399c343a74e0765236f",
-  "architecture/scripts/hcma_recall.py": "543d501046fa4244aae848cabc5cd709a6ed4513067915a82b632410401349c7",
+  "architecture/scripts/hcma_recall.py": "2733635cb318a618dd4583fe1a00cbaf04fe0fee4352d745cb0c2ea3c8210cea",
   "architecture/scripts/hcma_services.py": "62cbda892c3fa877f325eeaf8d51f76e930e3b67c8bc29a5767b1aff973ca5d4",
   "architecture/scripts/human_signature_cli.py": "8e483107795a843c90cca9c22482601e0c6cbe7d3788ac95527413228d66051b",
   "architecture/scripts/incident_lifecycle.py": "b18ee333f3e3e62282beefa4e8d572c5a0dac6a2f490fbb707ccf272500ba52f",
