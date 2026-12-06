@@ -1520,6 +1520,11 @@ class HCMAMemorySQLite:
         # Check before opening the transaction to avoid a double rollback if already set.
         if self.conn.execute("SELECT 1 FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum')").fetchone():
             raise ValueError("quorum is already set; use propose_quorum_change to change it")
+        # (issue #2 auditoría) un quórum mayor que el número de validadores registrados es
+        # inalcanzable y dejaría hechos imborrables. Fail-closed.
+        n_val = len(self.registered_public_keys())
+        if n_val > 0 and n > n_val:
+            raise ValueError(f"quorum {n} exceeds the {n_val} registered validator(s)")
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
@@ -1556,7 +1561,7 @@ class HCMAMemorySQLite:
         if not isinstance(user, str) or not user.strip():
             raise ValueError("usuario is required to register a public key")
         if not FM.pubkey_valid(pubkey_hex):
-            raise ValueError("invalid pubkey_hex (must be a 64-character hexadecimal Ed25519 public key)")
+            raise ValueError("invalid pubkey_hex for the active signature scheme")
         user = user.strip()
         existing = self.current(PUBLIC_KEY_PREFIX + user)
         if existing is not None and (existing.get("value") or {}).get("pubkey_hex") == pubkey_hex:
@@ -1666,6 +1671,10 @@ class HCMAMemorySQLite:
         if self.current_raw("quorum_cambio_pendiente") is not None:
             raise ValueError("a quorum change is already pending")
         author = author or "humano"
+        # (issue #2 auditoría) el nuevo quórum no puede exceder los validadores registrados.
+        n_val = len(self.registered_public_keys())
+        if n_val > 0 and n > n_val:
+            raise ValueError(f"new quorum {n} exceeds the {n_val} registered validator(s)")
         quorum_actual = self.revocation_quorum()
         ts_proposal = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         value = {"tipo": "cambio_quorum", "n": n, "propuesta_por": author,

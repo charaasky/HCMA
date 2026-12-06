@@ -181,9 +181,9 @@ def test_facade_multisignature_operations():
     # listar pendientes: vacío (ya ejecutado)
     r = f.request({"tipo": "listar_revocaciones_hecho"})
     assert r["ok"] is True and r["pendientes"] == [], r
-    # set quorum
-    r = f.request({"tipo": "set_quorum_revocacion_hecho", "quorum": 5, "autor": "admin"})
-    assert r["ok"] is True and r["quorum"] == 5, r
+    # set quorum (alcanzable: 1 validador registrado, quorum 1)
+    r = f.request({"tipo": "set_quorum_revocacion_hecho", "quorum": 1, "autor": "admin"})
+    assert r["ok"] is True and r["quorum"] == 1, r
     m.close()
     print("  ✔ fachada: proponer/votar firmado/listar/set-quorum/registrar-pubkey")
 

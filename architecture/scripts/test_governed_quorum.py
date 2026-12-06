@@ -53,6 +53,7 @@ def test_change_quorum_governed():
     m = HCMAMemorySQLite(_tmp())
     priv1 = _register(m, "usuario1")
     priv2 = _register(m, "usuario2")
+    _register(m, "usuario3")  # 3 validadores para que el nuevo quorum 3 sea alcanzable
     m.set_revocation_quorum(2, author="admin")  # bootstrap quorum=2
     # proponer cambiar a 3 (exige quorum vigente=2 validadores)
     r = m.propose_quorum_change(3, author="admin")
