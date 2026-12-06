@@ -119,8 +119,31 @@ def test_facade_approve_wiring_quorum():
     print("  ✔ fachada: cablear herramienta exige quorum=2 y ejecuta al alcanzarlo")
 
 
+def test_proposal_bound_to_governed_quorum():
+    """(issue #111) la acción gobernada queda SIEMPRE atada al quorum gobernado."""
+    m = HCMAMemorySQLite(_tmp())
+    priv1 = _register(m, "usuario1")
+    priv2 = _register(m, "usuario2")
+    m.set_revocation_quorum(2, author="admin")
+    r = m.propose_governed_action("rehabilitar_incidente", "i1", author="admin",
+                                    reason="desc", payload={})
+    assert r["quorum"] == 2, r
+    hp = r["hash_propuesta"]
+    # un solo voto NO la hace ejecutable (quorum=2)
+    f1, t1 = _signature_action(hp, "usuario1", priv1)
+    r1 = m.vote_governed_action(hp, author="usuario1", signature_hex=f1, ts_exp=t1)
+    assert r1["ejecutable"] is False and r1["n_votos"] == 1, r1
+    # el segundo voto la hace ejecutable
+    f2, t2 = _signature_action(hp, "usuario2", priv2)
+    r2 = m.vote_governed_action(hp, author="usuario2", signature_hex=f2, ts_exp=t2)
+    assert r2["ejecutable"] is True and r2["n_votos"] == 2, r2
+    m.close()
+    print("  ✔ acción gobernada atada al quorum gobernado (quorum=2 => 2 votos)")
+
+
 if __name__ == "__main__":
     test_memory_propose_vote_mark()
+    test_proposal_bound_to_governed_quorum()
     test_facade_rehabilitate_incident_quorum()
     test_facade_approve_wiring_quorum()
     print("\nTODOS LOS TESTS DE ACCIÓN GOBERNADA PASARON")
