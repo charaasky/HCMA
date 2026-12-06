@@ -188,11 +188,38 @@ def test_facade_multisignature_operations():
     print("  ✔ fachada: proponer/votar firmado/listar/set-quorum/registrar-pubkey")
 
 
+def test_proposal_bound_to_governed_quorum():
+    """(issue #111) la propuesta queda SIEMPRE atada al quorum gobernado; un solo voto NO ejecuta.
+
+    Antes `propose_revocation` aceptaba un parámetro `quorum` que permitía fijar quorum=1 y borrar
+    con un solo voto pese al quorum global=2. El parámetro se eliminó."""
+    m = HCMAMemorySQLite(_tmp())
+    priv1 = _register(m, "usuario1")
+    priv2 = _register(m, "usuario2")
+    m.set_revocation_quorum(2, author="admin")
+    m.write("dato_critico", {"x": 1}, source="usuario", verified=True)
+    r = m.propose_revocation("dato_critico", author="admin", reason="borrar")
+    assert r["quorum"] == 2 and r["n_votos"] == 0, r
+    # un solo voto NO ejecuta (quorum gobernado=2)
+    f1, t1 = _signature_revocation(m, "dato_critico", "usuario1", priv1)
+    r1 = m.vote_revocation("dato_critico", author="usuario1", signature_hex=f1, ts_exp=t1)
+    assert r1["ejecutada"] is False and r1["n_votos"] == 1, r1
+    assert m.is_revoked("dato_critico") is False
+    # el segundo voto ejecuta
+    f2, t2 = _signature_revocation(m, "dato_critico", "usuario2", priv2)
+    r2 = m.vote_revocation("dato_critico", author="usuario2", signature_hex=f2, ts_exp=t2)
+    assert r2["ejecutada"] is True and r2["n_votos"] == 2, r2
+    assert m.is_revoked("dato_critico") is True
+    m.close()
+    print("  ✔ propuesta atada al quorum gobernado (quorum=2 => 2 votos, sin override)")
+
+
 if __name__ == "__main__":
     test_quorum_default_y_configurable()
     test_proposal_and_unique_vote_execute()
     test_quorum_two_requires_two_distinct_validators()
     test_duplicate_proposal_and_missing_proposal()
     test_restore_removes_denylist()
+    test_proposal_bound_to_governed_quorum()
     test_facade_multisignature_operations()
     print("\nTODOS LOS TESTS DE REVOCACIÓN MULTI-FIRMA PASARON")

@@ -97,8 +97,8 @@ python3 - <<'PY'
 import sys; sys.path.insert(0, "architecture/scripts")
 import mcp_egress_client as C
 print(C.ping())
-print(C.inicializar("proveedor-docs"))
-print(C.listar_tools())
+print(C.initialize("proveedor-docs"))
+print(C.list_tools())
 PY
 ```
 

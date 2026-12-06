@@ -57,8 +57,8 @@ _RE_PATH = re.compile(r"^/[A-Za-z0-9._~/:-]{0,200}$")
 _AUTH_STYLES = ("none", "bearer", "x-api-key")
 
 
-class Bloqueado(Exception):
-    """Request rejected by policy before reaching the network."""
+class Blocked(Exception):
+    """Request rechazado por política (nunca llega a la red)."""
 
 
 class Upstream(Exception):
@@ -163,7 +163,7 @@ _CFG_CACHE = {"mtime": None, "cfg": None}
 _CFG_LOCK = threading.Lock()
 
 
-def cargar_config(path=None):
+def load_config(path=None):
     path = path or CONFIG_PATH
     with _CFG_LOCK:
         try:
@@ -182,7 +182,7 @@ def cargar_config(path=None):
 
 
 # ── red: DNS validado + IP pública + TLS ─────────────────────────────────────
-def resolver_publico(host, port):
+def resolve_public(host, port):
     try:
         infos = socket.getaddrinfo(host, port, family=socket.AF_INET, type=socket.SOCK_STREAM)
     except socket.gaierror as e:
@@ -194,7 +194,7 @@ def resolver_publico(host, port):
             try:
                 PX._validate_unblocked_ip(ip)
             except PX.ProxyError as e:
-                raise Bloqueado("destination is not public: %s" % e)
+                raise Blocked("destino no público: %s" % e)
             ips.append(ip)
     if not ips:
         raise Upstream("dns", "sin IPs para %s" % host)
@@ -221,13 +221,13 @@ def _credencial(server, keys_dir=None):
             if k:
                 return k, "custodia"
         except OSError:
-            raise Bloqueado("key_file de %s not readable" % server.get("host"))
+            raise Blocked("key_file de %s no legible" % server.get("host"))
     return None, None
 
 
 def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=None):
     """Un POST JSON-RPC. Devuelve (status, headers, body_bytes). Nunca sigue redirects."""
-    resolver = resolver or resolver_publico
+    resolver = resolver or resolve_public
     ctx = ssl_context or ssl.create_default_context()
     host, port, path = server["host"], server["port"], server["path"]
     ips = resolver(host, port)
@@ -262,7 +262,7 @@ def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=N
             if total > P.MAX_RESP_BODY:
                 raise Upstream("excede_tope", "respuesta excede %d bytes" % P.MAX_RESP_BODY)
         return resp.status, dict(resp.getheaders()), b"".join(chunks)
-    except (Bloqueado, Upstream):
+    except (Blocked, Upstream):
         raise
     except socket.timeout as e:
         raise Upstream("timeout", "timeout: %s" % e)
@@ -282,10 +282,10 @@ def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=N
 
 
 def _parse_jsonrpc(body):
-    """Extrae el primer mensaje JSON-RPC de un body (JSON o SSE). Devuelve dict o lanza Bloqueado."""
+    """Extrae el primer mensaje JSON-RPC de un body (JSON o SSE). Devuelve dict o lanza Blocked."""
     text = body.decode("utf-8", "replace").strip()
     if not text:
-        raise Bloqueado("empty response")
+        raise Blocked("respuesta vacía")
     # SSE (streamable HTTP): puede arrancar con 'event:' o 'data:'. Extraemos TODOS los 'data: {...}'
     # y nos quedamos con el primer mensaje JSON-RPC parseable (no-streaming: un solo evento).
     if "data:" in text.splitlines()[0] or any(l.strip().startswith("data:") for l in text.splitlines()):
@@ -298,11 +298,11 @@ def _parse_jsonrpc(body):
                         return json.loads(data)
                     except ValueError:
                         continue
-        raise Bloqueado("SSE has no parseable JSON-RPC message")
+        raise Blocked("SSE sin mensaje JSON-RPC parseable")
     try:
         return json.loads(text)
     except ValueError as e:
-        raise Bloqueado("response is not JSON: %s" % e)
+        raise Blocked("respuesta no es JSON: %s" % e)
 
 
 def _session_id(headers):
@@ -339,7 +339,7 @@ def _audit(rec, path=None):
         print("[mcp-egress] WARNING: audit log is not writable: %s" % e, file=sys.stderr, flush=True)
 
 
-def _registrar_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):
+def _register_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):
     import execution_ledger as LE
     if hash_accion is None:
         hash_accion = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
@@ -349,7 +349,7 @@ def _registrar_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):
         print("[mcp-egress] WARNING: execution ledger is not writable: %s" % e, file=sys.stderr, flush=True)
 
 
-def _registrar_ledger_ingesta(nonce, epoca, hash_accion):
+def _register_ledger_ingest(nonce, epoca, hash_accion):
     """Ledger de una INGESTA (manifiesto): tool_id='mcp_ingesta', hash del manifiesto."""
     import execution_ledger as LE
     try:
@@ -406,7 +406,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
         if op == "initialize":
             sid = meta.get("server_id")
             if not isinstance(sid, str) or sid not in cfg["servers"]:
-                raise Bloqueado("server_id is not pinned")
+                raise Blocked("server_id no pineado")
             server = cfg["servers"][sid]
             st, hd, body = _post_jsonrpc(server, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
                                                   "params": {"protocolVersion": "2025-03-26",
@@ -424,26 +424,26 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
         if op == "tools/call":
             intent = meta.get("intent")
             if not isinstance(intent, dict):
-                raise Bloqueado("tools/call requires an intent dictionary")
+                raise Blocked("tools/call requiere intent dict")
             intent = IC.validate_mcp(intent)
             sid, tool, hs, args = intent["server_id"], intent["tool"], intent["hash_schema"], intent["args"]
             rec.update(server_id=sid, tool=tool, hash_schema=hs,
                        arg_keys=_arg_keys(args), n_args=len(_arg_keys(args)))
             server = cfg["servers"].get(sid)
             if server is None:
-                raise Bloqueado("server_id is not pinned")
+                raise Blocked("server_id no pineado")
             pinned = cfg["tools"].get(sid, {}).get(tool)
             if pinned is None:
-                raise Bloqueado("tool is not pinned")
+                raise Blocked("tool no pineada")
             # guard principal: deriva de la descripción/schema => hash distinto => bloqueado
             if hs != pinned["hash_schema"]:
-                raise Bloqueado("drift: intent hash_schema differs from pinned schema")
+                raise Blocked("deriva: hash_schema del intent difiere del pineado")
             # light input check (los 'required' del schema pineado deben estar presentes)
             req = (pinned["input_schema"] or {}).get("required")
             if isinstance(req, list):
                 faltan = [r for r in req if r not in args]
                 if faltan:
-                    raise Bloqueado("missing required arguments: %s" % sorted(faltan))
+                    raise Blocked("faltan argumentos requeridos: %s" % sorted(faltan))
 
             # flujo: initialize (capturar session) -> tools/call
             st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
@@ -457,7 +457,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
             if err is not None:
                 return ({"ok": False, "stage": "upstream", "error": str(err)[:300]}, b"")
             # efecto REAL ejecutado => ledger externo (tool_id='mcp')
-            _registrar_ledger(intent, meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
+            _register_ledger(intent, meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
             return ({"ok": True, "status": st, "server_id": sid, "tool": tool,
                      "content_type": "application/json", "bytes_in": len(content),
                      "sha256_in": hashlib.sha256(content).hexdigest()}, content)
@@ -465,27 +465,27 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
         if op == "ingest":
             recetas = meta.get("recetas")
             if not isinstance(recetas, list) or not recetas:
-                raise Bloqueado("ingest requires 'recetas' (a nonempty list)")
+                raise Blocked("ingest requiere 'recetas' (lista no vacía)")
             resultados = []
             contenido = []
             for r in recetas:
                 if not isinstance(r, dict):
-                    raise Bloqueado("each manifest recipe must be a dictionary")
+                    raise Blocked("cada receta del manifiesto debe ser dict")
                 sid, tool, hs, args = r.get("server_id"), r.get("tool"), r.get("hash_schema"), r.get("args")
                 if not isinstance(sid, str) or not isinstance(tool, str) or not isinstance(hs, str) or not isinstance(args, dict):
-                    raise Bloqueado("incomplete recipe (server_id/tool/hash_schema/args)")
+                    raise Blocked("receta incompleta (server_id/tool/hash_schema/args)")
                 server = cfg["servers"].get(sid)
                 if server is None:
-                    raise Bloqueado("server_id is not pinned: %s" % sid)
+                    raise Blocked("server_id no pineado: %s" % sid)
                 pinned = cfg.get("recetas", {}).get(sid, {}).get(tool)
                 if pinned is None:
-                    raise Bloqueado("recipe is not pinned: %s/%s" % (sid, tool))
+                    raise Blocked("receta no pineada: %s/%s" % (sid, tool))
                 # guard principal (M1): deriva del outputSchema/descripción => hash distinto => deny
                 if hs != pinned["hash_schema"]:
-                    raise Bloqueado("drift: recipe hash_schema differs from pinned schema: %s/%s" % (sid, tool))
+                    raise Blocked("deriva: hash_schema de receta difiere del pineado: %s/%s" % (sid, tool))
                 # args FIJAS de la receta: la firma humana ata EXACTAMENTE estas args (no hay args del LLM)
                 if args != pinned.get("args"):
-                    raise Bloqueado("args differ from pinned values: %s/%s" % (sid, tool))
+                    raise Blocked("args difieren del pineado: %s/%s" % (sid, tool))
                 st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
                 resultados.append({
                     "server_id": sid, "tool": tool, "hash_schema": hs,
@@ -503,12 +503,12 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                         "error": str(err)[:300] if err else None,
                         "total_ms": round((time.monotonic() - t0) * 1000, 1)}, audit_path)
             # efecto REAL ejecutado => ledger externo (tool_id='mcp_ingesta', hash del manifiesto)
-            _registrar_ledger_ingesta(meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
+            _register_ledger_ingest(meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
             return ({"ok": True, "resultados": resultados},
                     json.dumps(contenido, ensure_ascii=False).encode("utf-8"))
 
-        raise Bloqueado("unknown operation")
-    except Bloqueado as e:
+        raise Blocked("op desconocida")
+    except Blocked as e:
         rec.update(ok=False, stage="bloqueado", error=str(e)[:300],
                    total_ms=round((time.monotonic() - t0) * 1000, 1))
         _audit(rec, audit_path)
@@ -544,17 +544,17 @@ def _servir_conn(conn, uids, sem, cfg, **kw):
         conn.settimeout(30.0)
         uid = _peer_uid(conn)
         if uid is None or uid not in uids:
-            P.enviar(conn, {"ok": False, "stage": "bloqueado",
+            P.send(conn, {"ok": False, "stage": "bloqueado",
                             "error": "par no autorizado (uid=%s)" % uid})
             return
         try:
-            meta, body = P.recibir(conn)
+            meta, body = P.receive(conn)
         except P.ProtoError as e:
-            P.enviar(conn, {"ok": False, "stage": "protocolo", "error": str(e)})
+            P.send(conn, {"ok": False, "stage": "protocolo", "error": str(e)})
             return
         conn.settimeout(None)
         rmeta, rbody = atender(meta, peer_uid=uid, cfg=cfg, **kw)
-        P.enviar(conn, rmeta, rbody)
+        P.send(conn, rmeta, rbody)
     except (OSError, P.ProtoError):
         pass
     finally:
@@ -565,7 +565,7 @@ def _servir_conn(conn, uids, sem, cfg, **kw):
             pass
 
 
-def _crear_socket(path):
+def _create_socket(path):
     if os.path.exists(path):
         os.unlink(path)
     d = os.path.dirname(path)
@@ -587,11 +587,11 @@ def main():
         print("HCMA-MCP-EGRESS EXITING: HCMA_MCP_CLIENT_UIDS is empty (fail-closed)", file=sys.stderr)
         sys.exit(1)
     try:
-        cfg = cargar_config()
+        cfg = load_config()
     except ValueError as e:
         print("HCMA-MCP-EGRESS EXITING: %s" % e, file=sys.stderr)
         sys.exit(1)
-    s = _crear_socket(SOCKET_PATH)
+    s = _create_socket(SOCKET_PATH)
     sem = threading.BoundedSemaphore(MAX_CONCURRENT)
     print("hcma-mcp-egress %s uid=%d listening on %s (uids=%s, servers=%d, tools=%d)"
           % (VERSION, os.getuid(), SOCKET_PATH, sorted(uids), len(cfg["servers"]),
@@ -604,7 +604,7 @@ def main():
                 continue
             if not sem.acquire(blocking=False):
                 try:
-                    P.enviar(conn, {"ok": False, "stage": "saturado", "error": "demasiadas conexiones"})
+                    P.send(conn, {"ok": False, "stage": "saturado", "error": "demasiadas conexiones"})
                     conn.close()
                 except OSError:
                     pass

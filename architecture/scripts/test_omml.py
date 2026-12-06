@@ -123,7 +123,58 @@ La fórmula es $\frac{a}{b}$ y también $\sqrt{x}$ y $\sum_{i=1}^{n} x_i$.
     print("✅ test_pandoc_roundtrip OK")
 
 
+def _build_docx_from_document(name, document):
+    path = os.path.join(HERE, name)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml", document)
+    return path
+
+
+def _assert_rejects_xml(name, document):
+    """extract_math_docx debe RECHAZAR XML hostil (XXE / entity bomb), sin expandirlo."""
+    path = _build_docx_from_document(name, document)
+    try:
+        extract_math_docx(path)
+    except ValueError as e:
+        # defusedxml lanza EntitiesForbidden / DTDForbidden (subclases de ValueError)
+        print(f"✅ {name} rechazado ({type(e).__name__})")
+        return
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
+    raise AssertionError(f"se esperaba rechazo del DTD/entidad (XXE), pero {name} se parseó")
+
+
+def test_xxe_entity_bomb_rejected():
+    """B314/DoS: una 'billion laughs' entity bomb no debe expandirse."""
+    bomb = f"""<?xml version="1.0"?>
+<!DOCTYPE lolz [
+  <!ENTITY lol "lol">
+  <!ENTITY lol1 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;">
+  <!ENTITY lol2 "&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;">
+  <!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">
+  <!ENTITY lol4 "&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;">
+  <!ENTITY lol5 "&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;">
+  <!ENTITY lol6 "&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;">
+  <!ENTITY lol7 "&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;">
+  <!ENTITY lol8 "&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;">
+  <!ENTITY lol9 "&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;">
+]>
+<w:document xmlns:w="{W}" xmlns:m="{M}"><w:body><w:p>&lol9;</w:p></w:body></w:document>"""
+    _assert_rejects_xml("_test_xxe_bomb.docx", bomb)
+
+
+def test_xxe_external_entity_rejected():
+    """B314/XXE: una entidad externa (file://) no debe leer archivos locales."""
+    ext = f"""<?xml version="1.0"?>
+<!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
+<w:document xmlns:w="{W}" xmlns:m="{M}"><w:body><w:p>&xxe;</w:p></w:body></w:document>"""
+    _assert_rejects_xml("_test_xxe_external.docx", ext)
+
+
 if __name__ == "__main__":
     test_minimal()
+    test_xxe_entity_bomb_rejected()
+    test_xxe_external_entity_rejected()
     test_pandoc_roundtrip()
     print("\nTODOS LOS TESTS OMML PASARON")

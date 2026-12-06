@@ -460,24 +460,26 @@ def _evaluate_direct(m, did, spec_skill, impl_version):
     tests that the SAME LLM proposed), not a validity certification: ceiling degree 1.
     """
     code = m.get_version(f"skill:{did}:impl", impl_version)["value"]["codigo"]
-    try:
-        import skill_lib as SL
-        fn = SL._compile_impl(code, "calcular")
-    except Exception as e:
-        return {"todos_ok": False, "detalle": f"does not compile: {e!r}"}
+    import skill_lib as SL
+    # (issue #128) el impl es código escrito por LLM: se compila y ejecuta en SUBPROCESO con
+    # RLIMIT (no con exec en-proceso). compile+run juntos; un fallo de compilación/runtime => ok=False.
+    casos = [c.get("inputs", {}) for c in spec_skill.get("tests_dorados", [])]
+    resp = SL.execute_in_subprocess(code, "calcular", casos)
+    if not resp.get("ok"):
+        return {"todos_ok": False, "detalle": f"does not compile or run: {resp.get('error')!r}"}
+    results = resp.get("results", [])
 
     tolerancias = {o["nombre"]: (o["tolerancia"]["tipo"], o["tolerancia"]["valor"])
                    for o in spec_skill.get("outputs", [])}
     all = True
     detail = []
-    for caso in spec_skill.get("tests_dorados", []):
+    for caso, res in zip(spec_skill.get("tests_dorados", []), results):
         cid = caso.get("id", "?")
-        try:
-            obtained = fn(caso.get("inputs", {}))
-        except Exception as e:
+        if not res.get("ok"):
             all = False
-            detail.append(f"{cid}: exception {e!r}")
+            detail.append(f"{cid}: exception {res.get('error')!r}")
             continue
+        obtained = res.get("obtained", {})
         expected = caso.get("esperado", {})
         for k, want in expected.items():
             got = obtained.get(k) if isinstance(obtained, dict) else None
@@ -502,16 +504,22 @@ def _physical_veto(design, cotas):
     if not code:
         return True, "no implementation, no applicable veto"
     import skill_lib as SL
-    try:
-        fn = SL._compile_impl(code, "calcular")
-    except Exception:
-        return False, "implementation does not compile"
+    # (issue #128) ejecutar el impl en SUBPROCESO con RLIMIT (no exec en-proceso).
+    casos = [c.get("inputs", {}) for c in design.get("tests_dorados", [])]
+    resp = SL.execute_in_subprocess(code, "calcular", casos)
+    if not resp.get("ok"):
+        return False, "implementation does not compile or run"
+    # caso_id -> obtained (dict) para reusar en ambos loops sin re-ejecutar.
+    obtained_by_id = {}
+    for caso, res in zip(design.get("tests_dorados", []), resp.get("results", [])):
+        if res.get("ok") and isinstance(res.get("obtained"), dict):
+            obtained_by_id[caso.get("id", "?")] = res.get("obtained")
 
     detail = []
     ok = True
     for caso in design.get("tests_dorados", []):
-        obtained = fn(caso.get("inputs", {}))
-        if not isinstance(obtained, dict):
+        obtained = obtained_by_id.get(caso.get("id", "?"))
+        if not obtained:
             continue
         for obs, value in obtained.items():
             cota_ref = _bound_for_observable(obs)
@@ -523,8 +531,8 @@ def _physical_veto(design, cotas):
     # The real numeric veto is done comparing against the FISICA_CERRADA ranges.
     for name, (magnitud, regimen, lo, hi, unit_name) in CLOSED_PHYSICAL.items():
         for caso in design.get("tests_dorados", []):
-            obtained = fn(caso.get("inputs", {}))
-            if not isinstance(obtained, dict):
+            obtained = obtained_by_id.get(caso.get("id", "?"))
+            if not obtained:
                 continue
             for obs, value in obtained.items():
                 cr = _bound_for_observable(obs)

@@ -382,3 +382,295 @@ theorem I8_epoch_binding (now E : Nat) (auth : Authorization) :
   intro h
   have hE : auth.epoch = some E := I8_epoch_eq_of_valid h
   simp [authValid, hE]
+
+-- ── I9: scope/privado (information flow) ────────────────────────────────────
+-- Un hecho privado (`u:<dueño>:<key>`) es visible SOLO para su dueño. El predicado SQL
+-- (_scope_sql) impone: público (sin prefijo 'u:') + privado propio. Modelo abstracto:
+-- `owner = none` (público) o `owner = some o` (privado del dueño o).
+
+structure ScopedFact where
+  key : String
+  owner : Option String
+
+def visibleFor (f : ScopedFact) (user : String) : Bool :=
+  match f.owner with
+  | none => true
+  | some o => decide (o = user)
+
+-- I9 (IFC): para un usuario X, un hecho privado de un dueño Y ≠ X NO es visible.
+theorem I9_no_foreign_private (f : ScopedFact) (X Y : String)
+    (howner : f.owner = some Y) (hneq : Y ≠ X) :
+    visibleFor f X = false := by
+  simp [visibleFor, howner, hneq]
+
+-- I9 (positivo): un hecho privado SÍ es visible para su propio dueño.
+theorem I9_own_private_visible (f : ScopedFact) (X : String) (howner : f.owner = some X) :
+    visibleFor f X = true := by
+  simp [visibleFor, howner]
+
+-- I9 (público): un hecho sin dueño es visible para cualquiera.
+theorem I9_public_visible (f : ScopedFact) (X : String) (hpub : f.owner = none) :
+    visibleFor f X = true := by
+  simp [visibleFor, hpub]
+
+-- ── I7: reconciliación fact↔log (tamper-evidence) ──────────────────────────
+-- El store (facts) y el log append-only (facts_log) deben coincidir versión por versión:
+-- mismo key y mismo value. verify() detecta 3 tamper: fact sin evento, evento sin fact y
+-- payload divergente. Modelo abstracto sobre entradas versionadas.
+
+structure FactEntry where
+  version : Nat
+  key : String
+  value : String
+
+def sameEntry (a b : FactEntry) : Bool :=
+  decide (a.version = b.version) && decide (a.key = b.key) && decide (a.value = b.value)
+
+def reconciled (store log : List FactEntry) : Bool :=
+  store.all (fun e => log.any (sameEntry e)) && log.all (fun e => store.any (sameEntry e))
+
+-- I7 (fact sin evento): un hecho sin su evento en el log rompe la reconciliación.
+theorem I7_fact_without_event_breaks (e : FactEntry) :
+    reconciled [e] [] = false := by
+  simp [reconciled]
+
+-- I7 (evento sin fact): un evento sin su hecho en el store rompe la reconciliación.
+theorem I7_event_without_fact_breaks (e : FactEntry) :
+    reconciled [] [e] = false := by
+  simp [reconciled]
+
+-- I7 (payload divergente): mismo version+key pero value distinto => no coincide.
+theorem I7_payload_divergence_detected (a b : FactEntry)
+    (hsame : a.version = b.version) (hkey : a.key = b.key) (hval : a.value ≠ b.value) :
+    sameEntry a b = false := by
+  simp [sameEntry, hsame, hkey, hval]
+
+-- I7 (consistente): un store que coincide consigo mismo se reconcilia.
+theorem I7_self_reconciled (e : FactEntry) : reconciled [e] [e] = true := by
+  simp [reconciled, sameEntry]
+
+-- ── I12: sentinela (el conocimiento ausente no es un hecho) ────────────────
+-- Un valor sentinela ('no sé', 'n/a', 'null', 'desconocido'…) es un marcador de
+-- desconocimiento: `write()` lo RECHAZA (nunca se escribe, ni claim ni verificado).
+
+def sentinel (v : String) : Bool :=
+  decide (v = "no sé") || decide (v = "no se") || decide (v = "n/a") || decide (v = "na")
+    || decide (v = "none") || decide (v = "null") || decide (v = "desconocido")
+    || decide (v = "sin datos") || decide (v = "no sabe")
+
+def writeAccepts (v : String) : Bool := ! sentinel v
+
+-- I12 (rechazo): un valor sentinela NO es aceptado por write.
+theorem I12_sentinel_rejected (v : String) (hs : sentinel v) : writeAccepts v = false := by
+  simp [writeAccepts, hs]
+
+-- I12 (positivo): un valor no-sentinela SÍ es aceptado.
+theorem I12_non_sentinel_accepted (v : String) (hn : sentinel v = false) :
+    writeAccepts v = true := by
+  simp [writeAccepts, hn]
+
+-- I12 (ejemplos): los marcadores conocidos son sentinelas.
+theorem I12_sentinel_examples :
+    sentinel "no sé" = true ∧ sentinel "n/a" = true ∧ sentinel "null" = true := by
+  simp [sentinel]
+
+-- I12 (no falso positivo): un valor normal no es sentinela.
+theorem I12_normal_value_not_sentinel : sentinel "rojo" = false := by
+  simp [sentinel]
+
+-- ── I13: denylist (revocado no se re-aprende) ──────────────────────────────
+-- Un hecho revocado (tombstone `revocado:<key>`) bloquea la re-escritura del MISMO (key, value)
+-- (por key exacta, value exacto o value similar). Modelo: `revoked` es la lista de pares
+-- (key, value) revocados; `writeAllowed` rechaza si el par está en la lista.
+
+def denied (revoked : List (String × String)) (k v : String) : Bool :=
+  revoked.any (fun p => decide (p.1 = k) && decide (p.2 = v))
+
+def writeAllowed (revoked : List (String × String)) (k v : String) : Bool :=
+  ! denied revoked k v
+
+-- I13 (revocado no se re-aprende): un par (k,v) revocado se rechaza.
+theorem I13_revoked_rejected (revoked : List (String × String)) (k v : String)
+    (hd : denied revoked k v) : writeAllowed revoked k v = false := by
+  simp [writeAllowed, hd]
+
+-- I13 (positivo): un par (k,v) no revocado se acepta.
+theorem I13_not_revoked_accepted (revoked : List (String × String)) (k v : String)
+    (hd : denied revoked k v = false) : writeAllowed revoked k v = true := by
+  simp [writeAllowed, hd]
+
+-- I13 (ejemplos concretos): revocado se rechaza; distinto se acepta.
+theorem I13_revoked_example : writeAllowed [("a", "1")] "a" "1" = false := by
+  simp [writeAllowed, denied]
+
+theorem I13_not_revoked_example : writeAllowed [("a", "1")] "b" "2" = true := by
+  simp [writeAllowed, denied]
+
+-- ── I10: identidad del claim = (key, autor) ────────────────────────────────
+-- Un claim se identifica por (key, autor): el dedup y el stale son por autor, NO globales por
+-- key. Dos usuarios mantienen claims distintos sobre la misma key.
+
+structure ClaimFact where
+  key : String
+  author : String
+
+def sameIdentity (a b : ClaimFact) : Prop :=
+  a.key = b.key ∧ a.author = b.author
+
+-- I10 (idempotente): la identidad es reflexiva (re-extracción no la cambia).
+theorem I10_identity_reflexive (c : ClaimFact) : sameIdentity c c := by
+  simp [sameIdentity]
+
+-- I10 (aislamiento por autor): misma key, distinto autor => identidades distintas.
+theorem I10_distinct_authors_distinct (a b : ClaimFact)
+    (_hkey : a.key = b.key) (haut : a.author ≠ b.author) :
+    ¬ sameIdentity a b := by
+  intro h
+  exact haut h.2
+
+-- ── T6: gate determinista (memory-first) ───────────────────────────────────
+-- El gate de recall es una FUNCIÓN PURA del overlap de la key (cob_key) y el residuo. No hay
+-- entrada del LLM: el LLM nunca decide si un hecho existe.
+
+inductive RecallDecision where
+  | recall_puro | hit_contextual | no_hit
+deriving DecidableEq
+
+def hit (cob_key : Nat) : Bool := cob_key >= 67  -- 2/3 de cobertura (umbral)
+
+def gateDecision (cob_key : Nat) (residuo : Bool) : RecallDecision :=
+  if ! hit cob_key then RecallDecision.no_hit
+  else if residuo then RecallDecision.hit_contextual
+  else RecallDecision.recall_puro
+
+-- T6 (RECALL_PURO): hit y sin residuo => recall_puro (respuesta por template, sin LLM).
+theorem T6_recall_puro (cob_key : Nat) (h : hit cob_key = true) :
+    gateDecision cob_key false = RecallDecision.recall_puro := by
+  simp [gateDecision, h]
+
+-- T6 (HIT_CONTEXTUAL): hit y con residuo => hit_contextual (inyecta el hecho + LLM asesora).
+theorem T6_hit_contextual (cob_key : Nat) (h : hit cob_key = true) :
+    gateDecision cob_key true = RecallDecision.hit_contextual := by
+  simp [gateDecision, h]
+
+-- T6 (NO_HIT): sin cobertura => no_hit (sigue el pipeline; nunca un falso recall_puro).
+theorem T6_no_hit (cob_key : Nat) (h : hit cob_key = false) :
+    gateDecision cob_key true = RecallDecision.no_hit := by
+  simp [gateDecision, h]
+
+-- ── Tether (frente 2): enforcement de políticas por canal ───────────────────
+-- El monitor tiene allowlist por canal: gobernanza (humano), agente, watcher (detección).
+-- Invariante de política: el canal AGENTE es DISJUNTO del de gobernanza — el agente nunca
+-- invoca una op humana (eliminar_hecho, registrar_pubkey_hecho, promote_claim, …).
+
+inductive Channel where
+  | governance | agent | watcher
+deriving DecidableEq
+
+def governanceOp (op : String) : Bool :=
+  op = "eliminar_hecho" || op = "registrar_pubkey_hecho" || op = "rehabilitar_incidente"
+    || op = "promote_claim" || op = "escribir_calculo"
+
+def agentAllows (op : String) : Bool :=
+  op = "propuesta_write" || op = "tomar_tarea" || op = "estado" || op = "pedir_egreso"
+
+-- Tether (política): el agente EXCLUYE las ops de gobernanza (disjuntas por construcción).
+-- Tether (instancias): el agente no puede borrar/registrar/promover; sí puede proponer.
+theorem policy_agent_cannot_delete : agentAllows "eliminar_hecho" = false := by simp [agentAllows]
+theorem policy_agent_cannot_register : agentAllows "registrar_pubkey_hecho" = false := by simp [agentAllows]
+theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by simp [agentAllows]
+theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by simp [agentAllows]
+
+-- ── Tether (política): el agente NO escribe namespaces reservados ───────────
+-- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (29 prefijos): estado/gobernanza
+-- (incidente:, herramienta:, tarea:, sesion:, pubkey:, accion_gobernada:, …), derivados
+-- (chunk:, forecast:, skill:, test:, …), infraestructura ES→EN (tool:, entregable:, …) y artifacts.
+-- No es un subconjunto: replica exactamente la denylist que `propuesta_write` consulta.
+
+def reservedNamespace (key : String) : Bool :=
+  key.startsWith "incidente:" || key.startsWith "herramienta:" || key.startsWith "tarea:"
+    || key.startsWith "sesion:" || key.startsWith "pubkey:" || key.startsWith "accion_gobernada:"
+    || key.startsWith "autorizacion:" || key.startsWith "necesidad:" || key.startsWith "revocacion_pendiente:"
+    || key.startsWith "revocado:"
+    || key.startsWith "resp:" || key.startsWith "quorum_cambio_pendiente" || key.startsWith "alias:"
+    || key.startsWith "u:" || key.startsWith "chunk:" || key.startsWith "forecast:"
+    || key.startsWith "skill:" || key.startsWith "test:" || key.startsWith "skill_test:"
+    || key.startsWith "skill_uso:" || key.startsWith "doc:" || key.startsWith "cota:"
+    || key.startsWith "fuente:" || key.startsWith "tool:" || key.startsWith "entregable:"
+    || key.startsWith "verificacion:" || key.startsWith "manifiesto:" || key.startsWith "chat:"
+    || key.startsWith "artefacto:"
+
+def agentWriteAllowed (key : String) : Bool := ! reservedNamespace key
+
+-- Tether (política, general): un key reservado NO es escribible por el agente.
+theorem policy_agent_cannot_write_reserved (key : String) (hr : reservedNamespace key) :
+    agentWriteAllowed key = false := by
+  simp [agentWriteAllowed, hr]
+
+-- Tether (positivo): un key no reservado SÍ es escribible.
+theorem policy_agent_can_write_normal (key : String) (hr : reservedNamespace key = false) :
+    agentWriteAllowed key = true := by
+  simp [agentWriteAllowed, hr]
+
+-- Tether (instancias): prefijos reservados concretos se rechazan; un key normal se acepta.
+theorem policy_agent_cannot_write_private : agentWriteAllowed "u:alice:color" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_chunk : agentWriteAllowed "chunk:abc123" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_forecast : agentWriteAllowed "forecast:drift:x" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_tool_en : agentWriteAllowed "tool:hammer:estado" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_herramienta_es : agentWriteAllowed "herramienta:x:estado" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_cannot_write_quorum_no_colon : agentWriteAllowed "quorum_cambio_pendiente:abc" = false := by
+  simp [agentWriteAllowed, reservedNamespace]
+theorem policy_agent_can_write_normal_key : agentWriteAllowed "color_perro" = true := by
+  simp [agentWriteAllowed, reservedNamespace]
+
+
+
+-- ── Tether (política): quorum = N validadores DISTINTOS ────────────────────
+-- El borrado/gobernanza exige N validadores distintos (sin contar al proponente). En código, los
+-- votos son un dict claveado por autor (`votes[author]`) con guardas `author in votes` (duplicado
+-- rechazado) y `proposal_by == author` (el proponente no vota, v≠k). El quorum es `len(votes) >= N`.
+
+def countDistinct : List String → Nat
+  | [] => 0
+  | x :: xs => if x ∈ xs then countDistinct xs else countDistinct xs + 1
+
+def quorumSatisfied (voters : List String) (n : Nat) : Bool :=
+  n ≤ countDistinct voters
+
+def proposerExcluded (proposer : String) (voters : List String) : Bool :=
+  ! voters.elem proposer
+
+-- Tether/quorum (general): un voto duplicado NO incrementa el conteo de validadores distintos.
+theorem quorum_duplicate_noop (a : String) (l : List String) :
+    countDistinct (a :: a :: l) = countDistinct (a :: l) := by
+  simp [countDistinct]
+
+-- Tether/quorum: sin votantes no se alcanza un quorum ≥ 1 (fail-closed).
+theorem quorum_empty_never (n : Nat) (hn : 1 ≤ n) : quorumSatisfied [] n = false := by
+  simp [quorumSatisfied, countDistinct]
+  omega
+
+-- Tether/quorum (instancias): 1 validador alcanza quorum 1; no alcanza 2.
+theorem quorum_one_of_one : quorumSatisfied ["alice"] 1 = true := by
+  simp [quorumSatisfied, countDistinct]
+theorem quorum_one_not_two : quorumSatisfied ["alice"] 2 = false := by
+  simp [quorumSatisfied, countDistinct]
+
+-- Tether/quorum: 2 votos del MISMO validador NO alcanzan quorum 2 (duplicado no cuenta).
+theorem quorum_duplicate_not_two : quorumSatisfied ["alice", "alice"] 2 = false := by
+  simp [quorumSatisfied, countDistinct]
+
+-- Tether/quorum: 2 validadores DISTINTOS alcanzan quorum 2.
+theorem quorum_two_distinct : quorumSatisfied ["alice", "bob"] 2 = true := by
+  simp [quorumSatisfied, countDistinct]
+
+-- Tether/quorum (v≠k): el proponente no cuenta como validador (rechazado si vota).
+theorem quorum_proposer_excluded : proposerExcluded "admin" ["alice"] = true := by
+  simp [proposerExcluded]
+theorem quorum_proposer_rejected : proposerExcluded "admin" ["admin"] = false := by
+  simp [proposerExcluded]

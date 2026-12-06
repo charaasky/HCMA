@@ -20,6 +20,9 @@ class ArchitectureUpgradeTest(unittest.TestCase):
         self.git('init', '-q')
         self.git('config', 'user.name', 'Test')
         self.git('config', 'user.email', 'test@example.invalid')
+        # el entorno exige commits firmados/trailer; para el test desactivamos firma y hooks
+        self.git('config', 'commit.gpgsign', 'false')
+        self.git('config', 'core.hooksPath', '/dev/null')
         (self.root / '.gitignore').write_text('*.db\n*.key\nrootfs/\n')
         (self.root / 'arquitectura/dashboard').mkdir(parents=True)
         (self.root / 'arquitectura/dashboard/app.py').write_text('old code')

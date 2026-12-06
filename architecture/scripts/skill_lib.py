@@ -78,8 +78,8 @@ _PELIGROSOS = {"open", "exec", "eval", "compile", "globals", "locals", "vars", "
                "breakpoint", "input", "reload"}
 
 
-def _validar_ast(codigo: str):
-    """Allowlist AST (hallazgo 12): cierra el escape del `exec` aislado.
+def _validate_ast(codigo: str):
+    """AST allowlist (finding 12): closes the escape from the isolated `exec`.
 
     El exec con builtins recortados NO es sandbox: se escapa con atributos arbitrarios
     (`().__class__.__mro__...`) o con el frame de un generador (`(... for ...).gi_frame.f_back`).
@@ -122,12 +122,15 @@ def _skill_timeout_seg():
 _SKILL_TIMEOUT_SEG = _skill_timeout_seg()
 
 
-def _ejecutar_fn(fn, inputs):
-    """Ejecuta fn(inputs) con TIMEOUT de wall-clock (hallazgo 13): un `while True` no cuelga el
-    proceso. signal.alarm solo funciona en el hilo principal; fuera de él se ejecuta sin timeout
-    (el límite de MEMORIA/CPU real exige subproceso, follow-up)."""
+def _execute_fn(fn, inputs):
+    """Runs fn(inputs) with wall-clock TIMEOUT (finding 13): a `while True` does not hang the
+    process. signal.alarm only works on the main thread; outside it it runs without timeout
+    (the real MEMORY/CPU limit requires a subprocess, follow-up)."""
     if threading.current_thread() is not threading.main_thread():
-        return fn(inputs)
+        # (issue #128) signal.alarm no funciona fuera del hilo principal: NO ejecutar sin timeout.
+        # El camino correcto para skills es execute_in_subprocess (RLIMIT). Fail-closed.
+        raise RuntimeError(
+            "in-process skill execution requires the main thread; use execute_in_subprocess")
 
     def handler(signum, frame):
         raise TimeoutError(f"skill excedió {_SKILL_TIMEOUT_SEG:g}s")
@@ -145,9 +148,9 @@ def _compile_impl(code: str, entrypoint: str):
     """Compiles `codigo` in an isolated namespace and returns the `entrypoint` callable.
 
     I15 (purity): the impl does NOT have access to HCMA, fs, network, time, nor free import.
-    Only `math`/`cmath` (pure modules) and minimal builtins. `_validar_ast` (hallazgo 12) cierra
-    el escape por atributos/frames antes del exec."""
-    _validar_ast(code)
+    Only `math`/`cmath` (pure modules) and minimal builtins. `_validate_ast` (finding 12) closes
+    the escape via attributes/frames before the exec."""
+    _validate_ast(code)
     ns = {"__builtins__": dict(_SAFE_BUILTINS), "math": math}
     try:
         import cmath
@@ -168,12 +171,12 @@ def _compile_impl(code: str, entrypoint: str):
 
 # ── subprocess sandbox (hardening) ───────────────────────────────────────────
 # The skill impl is LLM-written (untrusted). compile+exec runs in a SUBPROCESS with
-# RLIMIT_CPU + RLIMIT_AS (mirror of calculator.computar_en_subproceso), so a crash/runaway
+# RLIMIT_CPU + RLIMIT_AS (mirror of calculator.compute_in_subprocess), so a crash/runaway
 # cannot kill or OOM the monitor/dashboard process. AST allowlist + restricted namespace
 # are the first line; the subprocess rlimits are defense in depth.
-SKILL_SUBPROCESO_CPU = float(os.environ.get("HCMA_SKILL_CPU_SEG", "2.0"))
-SKILL_SUBPROCESO_MEM_MIB = int(os.environ.get("HCMA_SKILL_MEM_MIB", "512"))
-SKILL_SUBPROCESO_TIMEOUT = float(os.environ.get("HCMA_SKILL_TIMEOUT_SEG", "5.0"))
+SKILL_SUBPROCESS_CPU = float(os.environ.get("HCMA_SKILL_CPU_SEG", "2.0"))
+SKILL_SUBPROCESS_MEM_MIB = int(os.environ.get("HCMA_SKILL_MEM_MIB", "512"))
+SKILL_SUBPROCESS_TIMEOUT = float(os.environ.get("HCMA_SKILL_TIMEOUT_SEG", "5.0"))
 
 
 def _skill_subprocess_worker():
@@ -215,14 +218,14 @@ _SKILL_WORKER_SRC = (
 )
 
 
-def ejecutar_en_subproceso(code, entrypoint, cases, cpu=None, mem_mib=None, timeout=None):
+def execute_in_subprocess(code, entrypoint, cases, cpu=None, mem_mib=None, timeout=None):
     """Runs the skill impl (compile + all cases) in a subprocess with RLIMIT_CPU + RLIMIT_AS.
 
     Returns {ok, results|error}. On subprocess failure (timeout/OOM/signal) returns
     {ok: False, error}. Each result is {ok, obtained} or {ok: False, error}."""
-    cpu = float(cpu if cpu is not None else SKILL_SUBPROCESO_CPU)
-    mem_mib = int(mem_mib if mem_mib is not None else SKILL_SUBPROCESO_MEM_MIB)
-    timeout = float(timeout if timeout is not None else SKILL_SUBPROCESO_TIMEOUT)
+    cpu = float(cpu if cpu is not None else SKILL_SUBPROCESS_CPU)
+    mem_mib = int(mem_mib if mem_mib is not None else SKILL_SUBPROCESS_MEM_MIB)
+    timeout = float(timeout if timeout is not None else SKILL_SUBPROCESS_TIMEOUT)
     mem = mem_mib * 1024 * 1024
     scripts = os.path.dirname(os.path.abspath(__file__))
     arg = _json.dumps([cpu, mem, scripts])
@@ -341,7 +344,7 @@ def propose_impl(m, id, code, source="base", entrypoint="calcular", formulas=Non
     }
     # validate AST early (before persisting) — SAFE, no exec. The real compile+exec happens
     # in evaluate() inside a subprocess with RLIMIT (untrusted impl must not run in this process).
-    _validar_ast(code)
+    _validate_ast(code)
     # if a current impl with the same value already exists, return its version (no-op)
     existing = _latest_impl(m, id)
     if existing is not None and existing.get("metadata", {}).get("impl_hash") == h:
@@ -379,7 +382,7 @@ def evaluate(m, id, impl_version):
     # (hardening) compile + execute the LLM-written impl in a SUBPROCESS with RLIMIT (CPU/memory),
     # like the calculator. A crash/runaway must not kill or OOM this process.
     cases = [case.get("inputs", {}) for case in tests]
-    resp = ejecutar_en_subproceso(code, entrypoint, cases)
+    resp = execute_in_subprocess(code, entrypoint, cases)
     if not resp.get("ok"):
         results = [{"ok": False, "error": resp.get("error") or "subproceso de skill falló"}
                    for _ in tests]

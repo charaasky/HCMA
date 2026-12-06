@@ -109,6 +109,8 @@ Environment variables:
 Notes:
 
 - An admin can reset a user's 2FA access through a **single-display QR code** in the console.
+- Forgotten admin password: `sudo -u charasky python3 architecture/dashboard/setup_admin.py --force`
+  regenerates a first-login password (leaves the account with `must_change_password=1` and 2FA off).
 - The IP comes from `client_address` without trusting the spoofable `X-Forwarded-For`; behind a
   proxy, the allowlist sees the proxy IP.
 - A self-signed certificate causes an expected browser warning. Replace

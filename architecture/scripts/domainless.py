@@ -486,8 +486,12 @@ def generate_pdf(r, output):
 
     import subprocess
     for _ in range(2):
-        subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error",
-                        output], cwd=os.path.dirname(output), check=False)
+        try:
+            subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error",
+                            output], cwd=os.path.dirname(output), check=False,
+                           timeout=60, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            break  # pdflatex colgado: no bloquear el hilo (revisión Fable 5.2)
     pdf = output.replace(".tex", ".pdf")
     return pdf if os.path.exists(pdf) else None
 

@@ -97,4 +97,5 @@ cli_sock3.close()
 srv_sock3.close()
 
 print("\nRESULT:", len(FAIL), "FAIL")
-sys.exit(1 if FAIL else 0)
+if __name__ == "__main__":
+    sys.exit(1 if FAIL else 0)

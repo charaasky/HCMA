@@ -5,7 +5,7 @@
 import os, sys, tempfile, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemorySQLite
+from sqlite_memory import HCMAMemorySQLite, dueno_id, MAX_FACT_BYTES
 
 
 def _tmp():
@@ -18,9 +18,9 @@ def test_basico_y_search():
     assert v == 1, v
     assert m.current("color_perro")["value"] == "gris"
     # FTS: la memoria recuerda semánticamente
-    res = m.buscar("de qué color es mi can")
+    res = m.search("de qué color es mi can")
     assert res and res[0]["key"] == "color_perro" and res[0]["value"] == "gris", res
-    res2 = m.buscar("what color is my dog")
+    res2 = m.search("what color is my dog")
     assert res2 and res2[0]["value"] == "gris", res2
     m.close()
     print("  ✔ básico + búsqueda FTS")
@@ -67,7 +67,7 @@ def test_durabilidad():
     # reabrir: el hecho debe persistir
     m2 = HCMAMemorySQLite(path)
     assert m2.current("clave_durable")["value"] == "valor"
-    assert m2.buscar("clave durable")[0]["value"] == "valor"
+    assert m2.search("clave durable")[0]["value"] == "valor"
     m2.close()
     print("  ✔ durabilidad (reabrir archivo)")
 
@@ -88,11 +88,39 @@ def test_migration_from_ram():
     sql.migrate_from_ram(ram)
     assert sql.current("color")["value"] == 1
     assert sql.current("peso")["value"] == 2
-    assert sql.buscar("color")[0]["value"] == 1
+    assert sql.search("color")[0]["value"] == 1
     sql.close()
     print("  ✔ migración desde RAM")
 
 
+
+
+def test_dueno_id_sin_colision():
+    """(issue #121) 'bob ' (con espacio) NO debe colapsar al namespace privado de 'bob'."""
+    assert dueno_id("bob") == "bob"
+    assert dueno_id("bob ") != "bob"          # va a ~sha256, no colisiona
+    assert dueno_id("bob ") == dueno_id("bob ")  # determinista
+    assert dueno_id("Bob") != "bob"            # mayúsculas => ~sha256
+    for malo in ("", "   "):
+        try:
+            dueno_id(malo)
+            assert False, "dueño vacío no debería permitirse"
+        except ValueError:
+            pass
+    print("  ✔ dueno_id no colisiona por strip (issue #121)")
+
+
+def test_write_rejects_oversized_value():
+    """(issue #122) write() rechaza un value que excede MAX_FACT_BYTES, sin importar el llamador."""
+    m = HCMAMemorySQLite(_tmp())
+    big = "x" * (MAX_FACT_BYTES + 16)
+    try:
+        m.write("grande", big, source="usuario", verified=True)
+        assert False, "value gigante no debería escribirse"
+    except ValueError as e:
+        assert "exceeds" in str(e), e
+    m.close()
+    print("  ✔ write() rechaza value que excede MAX_FACT_BYTES (issue #122)")
 
 
 def test_verify_nonce_huerfano():
@@ -129,4 +157,6 @@ if __name__ == "__main__":
     test_migration_from_ram()
     test_verify_nonce_huerfano()
     test_verify_nonce_consistente()
+    test_dueno_id_sin_colision()
+    test_write_rejects_oversized_value()
     print("\nTODOS LOS TESTS PASARON")

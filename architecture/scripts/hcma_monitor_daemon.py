@@ -87,10 +87,10 @@ def _verify_checkpoint_signature(ckp):
         return False
     try:
         import asymmetric_signature as FA
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        import signature_scheme as SS
         pub_hex = open(CKP_PUB).read().strip()
         sig_hex = open(CKP_SIG).read().strip()
-        pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
+        pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
         message = FA.action_message("manifiesto", {"checkpoint": ckp})
         pub.verify(bytes.fromhex(sig_hex), message)
         return True

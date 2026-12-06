@@ -69,7 +69,7 @@ T_TRANS = {
 RIESGOS_VALIDOS = (0, 1, 2)
 
 
-def hash_herramienta(tool, descripcion, input_schema):
+def hash_tool(tool, descripcion, input_schema):
     """Digest determinista del CONTRATO de la tool: {name, description, inputSchema}.
 
     La descripción es la superficie de inyección de prompt (el LLM la lee); entra al hash para que
@@ -180,7 +180,7 @@ def revocar_server(m, server_id, autor_humano, motivo=""):
                      {"revocado_por": autor_humano, "motivo_revocacion": motivo},
                      "revocar_server", S_TRANS)
     if ok:
-        m.marcar_stale_fuente("mcp:%s:" % server_id, session_id=autor_humano)
+        m.mark_stale_source("mcp:%s:" % server_id, session_id=autor_humano)
     return ok
 
 
@@ -191,23 +191,23 @@ def esta_pineado_server(m, server_id):
 
 
 # ── tool ─────────────────────────────────────────────────────────────────────
-def registrar_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, session_id=""):
+def register_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, session_id=""):
     """OPERADOR: registra una tool candidata (create-only -> descubierta). No ejecutable aún."""
     _validate_ids(server_id, tool)
     _validate_risk(riesgo)
     _validate_schema(input_schema)
     key = _tool_key(server_id, tool)
     if _read(m, key) is not None:
-        m.log_op("mcp.registrar_tool.rechazo", key=key, session_id=session_id,
+        m.log_op("mcp.register_tool.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrada"})
         raise ValueError("tool MCP '%s/%s' already registered" % (server_id, tool))
     valor = {"server_id": server_id, "tool": tool, "estado": T_DESCUBIERTA,
-             "hash_schema": hash_herramienta(tool, descripcion, input_schema),
+             "hash_schema": hash_tool(tool, descripcion, input_schema),
              "input_schema": input_schema, "descripcion": descripcion or "",
              "riesgo": riesgo, "registrada_por": session_id or "operador"}
     version = m.write(key, valor, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_catalogo"})
-    m.log_op("mcp.registrar_tool", key=key, session_id=session_id,
+    m.log_op("mcp.register_tool", key=key, session_id=session_id,
              payload={"version": version, "hash_schema": valor["hash_schema"]})
     return key
 
@@ -217,7 +217,7 @@ def pinear_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, auto
     _validate_ids(server_id, tool)
     _validate_risk(riesgo)
     _validate_schema(input_schema)
-    hs = hash_herramienta(tool, descripcion, input_schema)
+    hs = hash_tool(tool, descripcion, input_schema)
     return _transition(m, _tool_key(server_id, tool), T_PINEADA, autor_humano,
                        {"hash_schema": hs, "input_schema": input_schema,
                         "descripcion": descripcion or "", "riesgo": riesgo,
@@ -239,7 +239,7 @@ def revocar_tool(m, server_id, tool, autor_humano, motivo=""):
                      {"revocada_por": autor_humano, "motivo_revocacion": motivo},
                      "revocar_tool", T_TRANS)
     if ok:
-        m.marcar_stale_fuente("mcp:%s:%s" % (server_id, tool), exact=True, session_id=autor_humano)
+        m.mark_stale_source("mcp:%s:%s" % (server_id, tool), exact=True, session_id=autor_humano)
     return ok
 
 
@@ -249,7 +249,7 @@ def esta_pineada(m, server_id, tool):
     return bool(t and t.get("estado") == T_PINEADA)
 
 
-def listar(m):
+def list_tools(m):
     """CMDB: todos los servers y tools registrados con su estado/procedencia."""
     out = []
     for k in m.raw_keys(PREFIJO):
@@ -269,7 +269,7 @@ def snapshot_pineado(m):
     NO pineado NO aparece (default-deny). El daemon de egreso lee ESTE snapshot (materializado
     como root) para validar hash_schema ANTES de tools/call."""
     servers, tools = {}, {}
-    for item in listar(m):
+    for item in list_tools(m):
         sid = item.get("server_id")
         if "tool" in item and item.get("tool"):
             if item.get("estado") == T_PINEADA:
@@ -312,7 +312,7 @@ def _recipe_key(server_id, tool):
     return PREFIJO_RECETA + server_id + ":" + tool
 
 
-def registrar_receta(m, server_id, tool, input_schema, output_schema, args,
+def register_recipe(m, server_id, tool, input_schema, output_schema, args,
                      proyeccion=None, plantilla_key=None, ttl=3600, topes=None,
                      descripcion="", session_id=""):
     """OPERADOR: registra una receta candidata (create-only -> descubierta). No ejecutable aún."""
@@ -320,7 +320,7 @@ def registrar_receta(m, server_id, tool, input_schema, output_schema, args,
     _validate_recipe(input_schema, output_schema, args, ttl, topes)
     key = _recipe_key(server_id, tool)
     if _read(m, key) is not None:
-        m.log_op("mcp.registrar_receta.rechazo", key=key, session_id=session_id,
+        m.log_op("mcp.register_recipe.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrada"})
         raise ValueError("MCP recipe '%s/%s' already registered" % (server_id, tool))
     valor = {"kind": "receta", "server_id": server_id, "tool": tool,
@@ -333,7 +333,7 @@ def registrar_receta(m, server_id, tool, input_schema, output_schema, args,
              "descripcion": descripcion or "", "registrada_por": session_id or "operador"}
     version = m.write(key, valor, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_receta"})
-    m.log_op("mcp.registrar_receta", key=key, session_id=session_id,
+    m.log_op("mcp.register_recipe", key=key, session_id=session_id,
              payload={"version": version, "hash_schema": valor["hash_schema"]})
     return key
 
@@ -376,7 +376,7 @@ def esta_pineada_receta(m, server_id, tool):
     return bool(t and t.get("estado") == T_PINEADA)
 
 
-def listar_recetas(m):
+def list_recipes(m):
     """Recetas registradas (todas), con su estado/procedencia."""
     out = []
     for k in m.raw_keys(PREFIJO_RECETA):
@@ -390,7 +390,7 @@ def listar_recetas(m):
 def snapshot_recetas(m):
     """Snapshot SOLO de recetas PINEADAS, para el manifiesto de ingesta (M2/M3)."""
     out = {}
-    for r in listar_recetas(m):
+    for r in list_recipes(m):
         if r.get("estado") == T_PINEADA:
             sid, tool = r["server_id"], r["tool"]
             out.setdefault(sid, {})[tool] = {
@@ -411,10 +411,10 @@ if __name__ == "__main__":
     from sqlite_memory import HCMAMemorySQLite
     m = HCMAMemorySQLite(":memory:")
     descubrir_server(m, "proveedor-docs", session_id="operador")
-    print("discovered server:", esta_pineado_server(m, "proveedor-docs"))
-    print("pin server:", pinear_server(m, "proveedor-docs", "humano"))
-    print("pinned server:", esta_pineado_server(m, "proveedor-docs"))
-    registrar_tool(m, "proveedor-docs", "search_docs", {"type": "object", "properties": {"q": {"type": "string"}}},
+    print("server descubierto:", esta_pineado_server(m, "proveedor-docs"))
+    print("pinear server:", pinear_server(m, "proveedor-docs", "humano"))
+    print("server pineado:", esta_pineado_server(m, "proveedor-docs"))
+    register_tool(m, "proveedor-docs", "search_docs", {"type": "object", "properties": {"q": {"type": "string"}}},
                    descripcion="busca en la doc del proveedor", session_id="operador")
     print("tool pinned before:", esta_pineada(m, "proveedor-docs", "search_docs"))
     print("pin tool:", pinear_tool(m, "proveedor-docs", "search_docs",

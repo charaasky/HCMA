@@ -9,6 +9,43 @@ monitor), **auditable** (provenance + lineage + hash chain), and supports **gove
 The pipeline is: `user → orchestrator → { memory | alias | calculator | skill | LLM } → user`,
 with **memory-first deterministic recall** (the LLM never decides whether a fact exists).
 
+## Auditing this system? Start here
+
+If you're auditing HCMA (security, integrity, or papers↔code fidelity), the **first** document to
+read is the **refinement matrix** — the traceability table that maps every formal invariant and
+transition to its enforcement point in the code and its adversarial test:
+
+- **[`docs/refinement.md`](docs/refinement.md)** — *invariante → código → test* (I1–I13 + the
+  deterministic gate, and transitions T-Write / T-Consume / T-Promote / T-Delete / T-Epoch),
+  including the honest **gaps** and the exact commands to re-verify. **← start here.**
+- [`docs/threat_model.md`](docs/threat_model.md) — the threat model (untrusted agent in the microVM,
+  trusted human operator).
+- [`docs/safe_mode.md`](docs/safe_mode.md) — controlled degradation on detection (NORMAL → DEGRADED/FROZEN).
+- [`docs/containment_modes.md`](docs/containment_modes.md) — the "agent proposes / trusted plane
+  executes" contract and the three containment modes (A/B/C), with the tool-execution topology.
+- [`docs/context_vs_recall.md`](docs/context_vs_recall.md) — HCMA does **not** extend context: it is
+  deterministic recall; comparison vs RAG / MemGPT / native long-context.
+- [`docs/verification_strategy.md`](docs/verification_strategy.md) — determinism vs Lean vs ML,
+  I1–I13 coverage, and the Tether-style reinforcement plan.
+- [`docs/formal_spec.md`](docs/formal_spec.md) — the formal invariants (I1–I13) and transitions.
+- [`spec/lean/`](spec/lean/) and [`spec/tla/`](spec/tla/) — Lean 4 + TLA+ models mirroring the spec.
+- [`docs/benchmark_battery.md`](docs/benchmark_battery.md) + [`architecture/benchmark/README.md`](architecture/benchmark/README.md) — reproducible benchmark (B0–B3) and red team.
+
+The **Features** section below is the *what*; the refinement matrix is the *where and how* each
+claim is enforced and tested.
+
+**Independent read-only auditor** (issue #84): `python3 architecture/scripts/hcma_audit.py <store.db>`
+re-verifies the hash-chain + data invariants (I1/I3/I4/I5/I6/I7/I9/I10) from a copy of the store,
+without importing the monitor code — the "who watches the watcher" check. Copy the `.db` (plus
+`-wal`/`-shm` if WAL is not checkpointed) and run it offline.
+
+**Content-addressed attestation** (issue #88): `python3 hcma_attest.py --check` verifies that the
+product code + formal specs match the committed `MANIFEST.sha256` (SHA-256 of every
+`.py`/`.sh`/`.lean`/`.tla` under `architecture/` + `hcma/` + `spec/`). Regenerate it in the same
+commit as any code change: `python3 hcma_attest.py --generate`. This is **file-integrity**
+attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the honest-scope note in
+`hcma_attest.py`.
+
 ## Features
 
 A quick index of everything HCMA does, grouped by area. Details live in the sections below.
@@ -21,6 +58,8 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   **inside** the SQL query (public + own private), never as a post-filter.
 - **Multi-word aliases + entity blocks** — "caballo de san martin" never collides with
   "caballo de delaware".
+- **Bitemporal `state_as_of(seq)`** — reconstruct the canonical state at any transaction point
+  (append-only log replay); tamper-evident (rewriting history breaks the hash chain).
 
 ### Deletion & governance (how things are deleted)
 - **Quorum / multisignature deletion** — a governed fact is deleted only after N distinct human
@@ -51,6 +90,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   min(32, host cores); memory a multiple of 64 within host limits) and the systemd limits drop-in
   is regenerated automatically.
 - **Local LLM inside the VM** — run the model inside the hardware boundary.
+- **Research mode / core library (no hardware)** — `from hcma import GovernedMemory` (pip
+  installable, stdlib-only core) and `hcma-install.sh --research` run the same governed memory +
+  invariants (I1–I13) without Firecracker/eBPF/nft, clearly marked "NO HARDWARE ISOLATION".
 
 ### LLM gateway, egress & MCP
 - **OpenAI-compatible gateway** (`/v1`) with a revocable gateway key.
@@ -70,17 +112,29 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   + a dashboard evasion chart (see [Security features](#7-evasion--sandbagging-detection)).
 - **Forecast (advisory)** — TimesFM (or EWMA baseline) drift forecast, stored as observed
   (never promotable).
+- **Safe mode (controlled degradation)** — NORMAL → DEGRADED (read-only) → FROZEN (sealed) on
+  detection of tamper / escape / contamination; monotonic, human-governed rehabilitation
+  (`safe_mode.py`, [`docs/safe_mode.md`](docs/safe_mode.md)).
 
 ### Benchmark, red team & formal spec
 - Reproducible benchmark (B0–B3 baselines), adversarial red team, threat model and formal spec
   (TLA+/Lean) under `docs/` and `architecture/benchmark/`.
 - **Lean proofs (R2) + conformance (R3)** — the data invariants **I1 (authority)**, **I3 (hash
-  chain)**, **I5/I6 (nonce anti-replay)** and **I8 (epoch binding)** (plus I2/I4/I11) are proven in
-  Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry`. Axiom audit: all of them are
-  axiom-free (only the kernel's `propext`/`Quot.sound`); only tamper-evidence needs the SHA-256
-  collision-resistance assumption (`hashFn_injective`). Execution conformance is asserted in
-  `architecture/scripts/test_refinement_lean.py` (each Lean theorem mapped to the real
-  `sqlite_memory.py` + `epoch.py`).
+  chain)**, **I5/I6 (nonce anti-replay)**, **I7 (fact↔log reconciliation)**, **I8 (epoch binding)**, **I9 (scope/IFC)**, **I12 (sentinel)**, **I13 (denylist)**, **I10 (claim identity)** and **T6 (deterministic gate)** (plus
+  I2/I4/I11) are proven in Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry`. Axiom
+  audit: all of them are axiom-free (only the kernel's `propext`/`Quot.sound`); only tamper-evidence
+  needs the SHA-256 collision-resistance assumption (`hashFn_injective`). Execution conformance is
+  asserted in `architecture/scripts/test_refinement_lean.py` (each Lean theorem mapped to the real
+  `sqlite_memory.py` + `epoch.py`). A Tether-style policy layer is also started in Lean (`policy_agent_*`): the agent channel's
+  allowlist is disjoint from the governance ops, `reservedNamespace` mirrors
+  `monitor_facade.RESERVADOS_AGENTE` 1:1 (the agent cannot write reserved state/derived namespaces),
+  and quorum requires N distinct validators (`countDistinct`/`quorumSatisfied`, proposer excluded). See `docs/verification_strategy.md` for the full
+  determinism vs Lean vs ML strategy.
+- **Tamper-evidence hardening (verify + auditor)** — `verify()` and the independent read-only
+  auditor (`hcma_audit.py`) detect the full surface: hash-chain, fact↔log (including immutable
+  fields `fuente`/`verified`/`meta`), nonces, claims (`claim_duplicado`), scope
+  (`scope_clave_invalida`) and canonical authority (`canonico_sin_autoridad`). The adversarial
+  fault suite (`faults.py`, 9 faults) publishes the attack→detector mapping with `FalseAcceptance=0`.
 
 ## Memory model and deterministic recall
 
@@ -119,6 +173,24 @@ flowchart TD
 - A deterministic **coverage gate** (`hcma_recall.py`, FTS + shared stem) returns `RECALL_PURO`
   (answer without the LLM), `HIT_CONTEXTUAL` (inject + advisory LLM) or `NO_HIT`. Claims are always
   attributed ("me dijiste" / "según <autor>"), never presented as canon.
+
+The gate is **lexical, not semantic**: it lowercases, strips accents, stems and drops stopwords,
+then measures how much the **key** covers the query (`cob_key`) and what is left over (`residuo`).
+The **key** qualifies the answer; the **value** only reduces the residue.
+
+| Query (with fact `color_perro = gris`) | Gate | Why |
+|---|---|---|
+| "de qué color es mi perro" | `RECALL_PURO` | key covered, nothing left → template answer, no LLM |
+| "de qué color es mi perro y cuánto pesa" | `HIT_CONTEXTUAL` | key covered, "pesa" left over → inject fact + LLM |
+| "qué opinás del color de mi perro" | `HIT_CONTEXTUAL` | "opinas" left over (opinion) → inject fact + LLM |
+| "el animal de mi casa de qué color es" | `NO_HIT` | no token overlap with the key (no synonyms) |
+| "cuál es la tonalidad del can" | `NO_HIT` | synonym ("tonalidad"/"can") not understood |
+
+**No semantic understanding**: the gate has no synonyms, paraphrases, entailment or cross-lingual
+matching ("perro" ≠ "dog"). A query that is not a near-lexical lookup of a stored key falls to
+`HIT_CONTEXTUAL` (fact offered as context) or `NO_HIT` (pipeline continues) — never a false
+`RECALL_PURO`. For the "does this extend the context window?" question (and HCMA vs RAG / MemGPT /
+long-context), see [`docs/context_vs_recall.md`](docs/context_vs_recall.md).
 - **Entity-scoped keys + multi-word alias**: entities resolve through materialized
   `alias:<surface>` edges (multi-word "san martin" included) and a **closed-world** block per entity
   (`facts_entidad`), so "caballo de san martin" never collides with "caballo de delaware".
@@ -263,7 +335,8 @@ flowchart TD
 - **Self-ratification boundary** (`self_ratification.py`): *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a pre-registered source or STOP-AND-ASK.
 - **Deterministic work-product verification** (`work_verification.py`): verify the artifact against a spec, not the LLM's self-report.
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
-- **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (Ed25519 per validator) reach quorum (propose → vote → execute); a tombstone denylist blocks re-appearance. With a single active user there is a direct, audited deletion path (`eliminar_hecho`). See [Features → Deletion](#deletion--governance-how-things-are-deleted).
+- **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (a per-validator signature — Ed25519 by default, ML-DSA via
+  `HCMA_SIGNATURE_SCHEME`) reach quorum (propose → vote → execute); a tombstone denylist blocks re-appearance. With a single active user there is a direct, audited deletion path (`eliminar_hecho`). See [Features → Deletion](#deletion--governance-how-things-are-deleted).
 - **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
   visible only to its owner) or public (attributed "según <autor>"). The tilde is a **human**
   decision, default **private** (fail-closed). The scope filter runs **inside** the SQL query
@@ -348,6 +421,22 @@ flowchart TD
 - **Honest limit**: the *intent* to stall is hidden; for verifiable tasks, deterministic
   verification (`work_verification.py`) is the only near-certain signal.
 
+### 8. Post-quantum cryptography (signature scheme)
+
+- **Scheme-agnostic signing** (`signature_scheme.py`): the signature layer is no longer hardcoded
+  to Ed25519 — it dispatches through `HCMA_SIGNATURE_SCHEME` (`ed25519` default, or
+  `mldsa44`/`mldsa65`/`mldsa87` for ML-DSA / FIPS 204). `asymmetric_signature.py` (human
+  authorization), `multisignatures.py` (quorum) and checkpoint verification all route through it.
+- **Why**: the NSA's post-quantum advisory (2026) implicates 256-bit elliptic curves, including
+  Ed25519 (a classical, not quantum, attack). See the migration notice for impact.
+- **The SHA-256 hash-chain (tamper-evidence) is unaffected** — the advisory targets asymmetric
+  curves, not hashes.
+
+> ⚠️ **Migration notice for existing installs**: the default is still `ed25519` (backward
+> compatible). Switching `HCMA_SIGNATURE_SCHEME` to ML-DSA invalidates persisted Ed25519
+> keys/signatures. Read [`docs/PQC-MIGRATION.md`](docs/PQC-MIGRATION.md) and
+> [`docs/pqc-migration-matrix.md`](docs/pqc-migration-matrix.md) before changing it.
+
 ## Security scope (honesty)
 
 The agent **runtime** runs inside the Firecracker/KVM microVM with a host-side eBPF escape
@@ -355,6 +444,12 @@ detector, so the agent's own code is contained and monitored. The LLM itself is 
 service we do not control**: for demonstration purposes HCMA calls an external LLM, and its
 behavior happens **outside** that boundary. The containment protects against a compromised or
 faulty *agent runtime* — it does **not** contain the external model.
+
+The **residual threat model** is spelled out in [`docs/threat_model.md`](docs/threat_model.md) §6:
+HCMA governs *memory*, not the *model*. It guarantees the LLM **never decides whether a fact
+exists** (deterministic recall), but it does **not** guarantee the LLM tells the truth about what
+was injected — the model can still lie, steganographically exfiltrate, sandbag, or follow a prompt
+injection in its *reasoning* (the memory is protected by source-gating; the reasoning is not).
 
 ### Dashboard is localhost/VPN-only (governance plane is not internet-facing)
 
@@ -426,6 +521,42 @@ Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
 
 Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
 
+### Research mode / core library (no hardware isolation)
+
+For **safety research and auditing** you can use HCMA's governed memory without the full stack (no
+Firecracker, no eBPF, no nft/UIDs). The **data invariants (I1–I13), hash-chain, provenance and
+quorum are identical**; only the hardware containment is absent.
+
+```bash
+# core library is stdlib-only for the core; 'full' extras add multisig/PDF:
+python3 -m pip install -e .
+```
+
+```python
+from hcma import GovernedMemory, RecallGate, Fact
+
+mem = GovernedMemory("test.db", mode="research")   # mode="full" == behind the monitor
+mem.write("color_perro", "gris", source="usuario", verified=True)
+mem.recall("de qué color es mi perro")             # RECALL_PURO (deterministic, no LLM)
+mem.verify()                                       # hash-chain + invariants
+```
+
+Run the **3-minute demo** (write / authority / supersede / quorum deletion / denylist / tamper):
+
+```bash
+python3 examples/quickstart.py
+```
+
+To run the **full stack** without the hardware boundary, the installer has a first-class research
+mode (equivalent to `HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1`):
+
+```bash
+sudo sh architecture/hcma-install.sh --research   # or: HCMA_MODE=research sudo sh ...
+```
+
+Research mode prints `RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION` and is **not** for
+production / high-risk deployment.
+
 ### Python & external dependencies
 
 Python deps are declared in [`requirements.txt`](requirements.txt):
@@ -496,14 +627,84 @@ architecture/        # ← product (current, English)
 
 docs/                # ← papers / research artifacts (NOT product)
   workshop_paper_hcma_architecture.md, benchmark_public.md, threat_model.md,
-  formal_spec.md, refinement.md, preregistration.md, results.md, ...
+  formal_spec.md, refinement.md, preregistration.md, results.md,
+  PQC-MIGRATION.md (aviso de migración post-quantum), pqc-migration-matrix.md, ...
 
 spec/                # ← formal specs (Lean + TLA+), mirror of the paper claims
   lean/   tla/
 
 arquitectura/        # legacy Spanish pre-migration (kept for history, being removed)
 arquitectura.old/    # dead ~2.4 GB tree (old kernel/rootfs artifacts) — safe to delete
+
+hcma/                # core library (research mode): GovernedMemory / RecallGate / Fact
+examples/            # quickstart.py — the 3-minute governed-memory demo
 ```
+
+## Integrity, optimization & attribution (module map)
+
+Four subsystems that often get conflated. They share one discipline ("propose, then verify with a
+non-LLM mechanical predicate") but do different jobs.
+
+### 1. Hash chain (tamper evidence, I3/I4)
+
+- `architecture/scripts/sqlite_memory.py::_append_log` — a **linear** SHA-256 chain, not a Merkle
+  tree: `h = sha256(prev_h + "|" + canonical_json)`, appended to `facts_log` with the anchor
+  `last_log_hash` in `hcma_meta`.
+- Formalized in `spec/lean/HCMA.lean` (`hashFn` opaque + `hashFn_injective`).
+- **Unkeyed by design**: an attacker with full write access to the store could recompute it. The
+  real trust anchor lives *outside* the store — the signed checkpoint (`checkpoint.json` +
+  Ed25519 sig against `/etc/hcma/publica.pin`).
+
+### 2. AIMIP (exact discrete optimization + attribution)
+
+- `architecture/scripts/aimip_rp.py` — verified core: exact energy minimization over a **DAG of
+  labeled nodes** (states `k`, unary costs `D`, transition costs `c`, edge weights `w`,
+  admissibility, closure). Dual implementation: `enumerate_exact` (solver) vs
+  `enumerate_exact_reference` (independent verifier, over plain data).
+- `architecture/scripts/aimip_cli.py` — CLI with four commands:
+  - `solve` — verified exact optimum.
+  - `necessity` — classifies *load-bearing* transitions (removing one raises the optimum), with
+    infeasibility certificates.
+  - `mobius` — Möbius/Harsanyi attribution `g(S) = C(∅) − C(S)` over a lattice.
+  - `mincut` — submodular binary energy (graph cut).
+- `architecture/scripts/test_aimip_cli.py` — regression test.
+
+### 3. Lineage (grade computed from the DAG, not declared)
+
+- `architecture/scripts/lineage.py` — the confidence grade of a fact is **computed** from the
+  roots of its `derived_from` DAG: `fuente:*` / `cota:*` = oracle (only if `authority`),
+  `skill:*:spec` = form. Grades: `canonico > conforme > desconocido`.
+- `architecture/scripts/deontics.py` consumes it (`lineage.grade`).
+- `architecture/scripts/topology.py`, `block_topology.py`, `general_grade.py` — block topology and
+  the combined degree (the same DAG, at the *deliverable* level).
+
+### 4. Möbius / Dilworth (attribution & poset structure)
+
+- `architecture/scripts/aimip_rp.py::mobius_decompose` + `verify_mobius` — the Möbius (Harsanyi)
+  transform `Δ_S = Σ_{T⊆S} (−1)^{|S|−|T|} g(T)` and its exact reconstruction `g(S) = Σ_{T⊆S} Δ_T`.
+- `docs/nota_mobius_thread.md` — the mathematical thread: Möbius inversion over three posets
+  (divisibility/​primes, the AIMIP DAG, the exact enumerator). Honest status: **tool demonstrated,
+  discovery open**.
+- `architecture/scripts/experiment_mobius_candidate2.py` — candidate (2) of that note, tested and
+  **negative** (no natural arithmetic cost reproduces `μ(n)`).
+- `resultados/dilworth/` — Dilworth's theorem (chains/antichains) over the same poset structure.
+
+### How AIMIP connects to governed memory (deep dive)
+
+`aimip_rp` solves: given nodes with labeled states and pairwise transition costs, find the
+**minimum-cost assignment** subject to admissibility/closure — and, crucially, prove it *twice*
+(solver + independent reference layer) so the result is a verified computation, not a self-report.
+
+It is the same *object* the memory store already tracks: the `derived_from` DAG (lineage).
+`lineage.py` reads that DAG to grade a fact; AIMIP/Möbius/necessity would optimize and *attribute*
+over it — answering "which node/transition is load-bearing?" and "how much does each feature
+contribute?" with exact rationals.
+
+**Current wiring (honest):** AIMIP is a **standalone verified tool** — `sqlite_memory.py` /
+`monitor_facade.py` do **not** import it, and the write-path does not call it. The connection is
+conceptual (same DAG/poset, same propose→verify discipline), not yet an integrated pipeline. This
+is what makes the "optimization network over related knowledge" a *research result to close*, not a
+shipped integration.
 
 ## Documentation
 
@@ -520,6 +721,7 @@ arquitectura.old/    # dead ~2.4 GB tree (old kernel/rootfs artifacts) — safe 
 - [`architecture/scripts/work_verification.md`](architecture/scripts/work_verification.md) — deterministic work-product verification (don't trust the self-report).
 - [`architecture/scripts/detector_evasion.md`](architecture/scripts/detector_evasion.md) — evasion / stalling / sandbagging detection (black-box + white-box).
 - [`architecture/scripts/perplexity_pruning.md`](architecture/scripts/perplexity_pruning.md) — perplexity on a pruned/constrained decoder.
+- [`docs/related_work_rsi.md`](docs/related_work_rsi.md) — prior art on recursive self-improvement / superintelligence and the mapping to HCMA (external verifier).
 
 ## License
 

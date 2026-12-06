@@ -26,7 +26,7 @@ class McpEgressError(Exception):
         self.stage = stage
 
 
-def _conectar(sock_path, timeout):
+def _connect(sock_path, timeout):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(timeout)
     try:
@@ -37,12 +37,12 @@ def _conectar(sock_path, timeout):
     return s
 
 
-def _pedir(meta, body=b"", sock_path=None, timeout=60.0):
-    s = _conectar(sock_path or SOCK, 5.0)
+def _request(meta, body=b"", sock_path=None, timeout=60.0):
+    s = _connect(sock_path or SOCK, 5.0)
     try:
         s.settimeout(float(timeout) + 15.0)
-        P.enviar(s, meta, body, max_body=P.MAX_REQ_BODY)
-        rmeta, rbody = P.recibir(s, max_body=P.MAX_RESP_BODY)
+        P.send(s, meta, body, max_body=P.MAX_REQ_BODY)
+        rmeta, rbody = P.receive(s, max_body=P.MAX_RESP_BODY)
     except (OSError, P.ProtoError) as e:
         raise McpEgressError("proxy_down", "canal con hcma-mcp-egress roto: %s: %s" % (type(e).__name__, e))
     finally:
@@ -55,12 +55,12 @@ def _pedir(meta, body=b"", sock_path=None, timeout=60.0):
 def ping(sock_path=None, timeout=3.0):
     """{ok, version, servers, tools} o {ok:False, error}. Nunca lanza."""
     try:
-        s = _conectar(sock_path or SOCK, timeout)
+        s = _connect(sock_path or SOCK, timeout)
     except McpEgressError as e:
         return {"ok": False, "error": str(e)}
     try:
-        P.enviar(s, {"v": 1, "op": "ping"})
-        meta, _ = P.recibir(s, max_body=P.MAX_RESP_BODY)
+        P.send(s, {"v": 1, "op": "ping"})
+        meta, _ = P.receive(s, max_body=P.MAX_RESP_BODY)
         return meta
     except (OSError, P.ProtoError) as e:
         return {"ok": False, "error": "%s: %s" % (type(e).__name__, e)}
@@ -68,7 +68,7 @@ def ping(sock_path=None, timeout=3.0):
         s.close()
 
 
-def pedir_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoca=None, hash_accion=None):
+def request_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoca=None, hash_accion=None):
     """Envía un tools/call MCP ya decidido al daemon. Devuelve (meta, body bytes).
 
     El intent canónico (con args) viaja en meta; nonce/época/hash_accion SEPARADOS (el intent no
@@ -80,10 +80,10 @@ def pedir_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoca=None, hash
         meta["epoca"] = epoca
     if hash_accion is not None:
         meta["hash_accion"] = hash_accion
-    return _pedir(meta, b"", sock_path=sock_path, timeout=timeout)
+    return _request(meta, b"", sock_path=sock_path, timeout=timeout)
 
 
-def ingestar_mcp(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
+def ingest_mcp(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
     """Envía un MANIFIESTO de ingesta (lista de recetas pineadas) al daemon. Devuelve (meta, body).
 
     El manifiesto viaja en meta.recetas; nonce/época/hash_accion SEPARADOS. El daemon valida cada
@@ -95,17 +95,17 @@ def ingestar_mcp(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None,
         meta["epoca"] = epoca
     if hash_accion is not None:
         meta["hash_accion"] = hash_accion
-    return _pedir(meta, b"", sock_path=sock_path, timeout=timeout)
+    return _request(meta, b"", sock_path=sock_path, timeout=timeout)
 
 
-def listar_tools(sock_path=None, timeout=30.0):
+def list_tools(sock_path=None, timeout=30.0):
     """Devuelve (meta {ok, tools}, body b''). Tools PINEADAS que el daemon conoce."""
-    return _pedir({"v": 1, "op": "tools/list"}, b"", sock_path=sock_path, timeout=timeout)
+    return _request({"v": 1, "op": "tools/list"}, b"", sock_path=sock_path, timeout=timeout)
 
 
-def inicializar(server_id, sock_path=None, timeout=30.0):
+def initialize(server_id, sock_path=None, timeout=30.0):
     """Test connection: initialize contra un server (sin tools/call). Devuelve (meta, body)."""
-    return _pedir({"v": 1, "op": "initialize", "server_id": server_id}, b"",
+    return _request({"v": 1, "op": "initialize", "server_id": server_id}, b"",
                   sock_path=sock_path, timeout=timeout)
 
 

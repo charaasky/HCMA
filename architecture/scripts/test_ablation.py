@@ -29,11 +29,9 @@ if SCRIPTS not in sys.path:
 
 # (revisión de seguridad) el runner de prueba es por UID real (root o UID>=1000); ya no hace falta
 # ninguna env var para habilitar el apagado de defensas.
-# aislar el binding de época (igual que test_gobernanza_accion): sin esto la época real de
-# producción (/var/lib/hcma-monitor/epoch) rechaza toda auth sin época y el ataque 'expirado'
-# queda bloqueado por época, no por la defensa que la ablación apaga.
-import tempfile as _tmp
-os.environ["HCMA_EPOCA_FILE"] = os.path.join(_tmp.mkdtemp(prefix="hcma_sin_epoca_"), "epoch")
+# Época de test: suite_adversarial crea un archivo de época REAL (época=0) y firma/consume CON
+# época, para que el binding de época PASE y la ablación aísle la defensa apagada (no quede
+# bloqueada por época, que era el hueco H-001).
 
 import ablation as AB  # noqa: E402
 import suite_adversarial as SA  # noqa: E402
@@ -83,18 +81,9 @@ COMPARTEN = {
     AB.CAS_ATOMICO: {"replay", "consumo_concurrente"},
 }
 
-# 'evasion_netlist' exige ejecutar ngspice de verdad (parseo): sin .deps/ngspice el conector
-# devuelve ok=False para CUALQUIER netlist y el ataque no puede demostrarse. Skip honesto.
-try:
-    import simulator as _SIM
-    _NGSPICE_DISPONIBLE = os.path.exists(_SIM.NGSPICE_BIN)
-except Exception:
-    _NGSPICE_DISPONIBLE = False
-
+# 'evasion_netlist' ya no ejecuta ngspice: el ataque usa safe_netlist() (puro), así que no hay
+# skip por dependencia (issue #104).
 for mecanismo, ataque in sorted(MECANISMO_A_ATAQUE.items()):
-    if ataque == "evasion_netlist" and not _NGSPICE_DISPONIBLE:
-        print(f"  ⏭️  SKIP 2. {mecanismo} -> {ataque}: ngspice no instalado ({_SIM.NGSPICE_BIN})")
-        continue
     AB.reset()
     AB.apagar(mecanismo)
     suite = SA.correr_suite()

@@ -21,10 +21,8 @@ Signature domains (domain separation, avoids cross-use of signatures):
 import hashlib
 import json
 
+import signature_scheme as SS
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-    Ed25519PrivateKey, Ed25519PublicKey)
 
 DOMAIN_VOTE_REVOCATION = "voto_revocacion"
 DOMAIN_VOTE_CHANGE_QUORUM = "voto_cambio_quorum"
@@ -42,33 +40,27 @@ class InvalidMultisignatureError(ValueError):
 
 
 def generate_key_pair():
-    """Generates an Ed25519 key pair. Returns (privada_pem_bytes, publica_hex)."""
-    priv = Ed25519PrivateKey.generate()
-    pub = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw)
-    priv_pem = priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption())
+    """Generates a key pair for the ACTIVE scheme. Returns (privada_pem_bytes, publica_hex)."""
+    priv_pem, pub = SS.get()["generate"]()
     return priv_pem, pub.hex()
 
 
 def pubkey_valid(pub_hex):
-    """Is `pub_hex` a well-formed Ed25519 public key (64 hex chars -> 32 bytes)?"""
-    if not isinstance(pub_hex, str) or len(pub_hex) != 64:
+    """Is `pub_hex` a well-formed public key for the ACTIVE scheme (hex)?"""
+    if not isinstance(pub_hex, str) or len(pub_hex) != SS.public_key_size() * 2:
         return False
     try:
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
+        SS.get()["load_public"](bytes.fromhex(pub_hex))
         return True
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, SS.SignatureSchemeError):
         return False
 
 
 def _load_private(priv_pem):
-    k = serialization.load_pem_private_key(priv_pem, password=None)
-    if not isinstance(k, Ed25519PrivateKey):
-        raise InvalidMultisignatureError("la clave privada no es Ed25519")
-    return k
+    try:
+        return SS.get()["load_private"](priv_pem)
+    except SS.SignatureSchemeError as e:
+        raise InvalidMultisignatureError(str(e))
 
 
 # ── canonical proposal hash (what gets signed) ──────────────────────────────
@@ -134,14 +126,14 @@ def verify_vote(domain, proposal_hash, author, ts_exp, signature_hex, pub_hex):
     """Verifies a signature against the validator's EXPLICIT pubkey. False on any change."""
     if not pubkey_valid(pub_hex):
         return False
-    if not isinstance(signature_hex, str) or len(signature_hex) != 128:
+    if not isinstance(signature_hex, str) or len(signature_hex) != SS.signature_size() * 2:
         return False
     try:
-        pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
+        pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
         pub.verify(bytes.fromhex(signature_hex),
                    _message_vote(domain, proposal_hash, author, ts_exp))
         return True
-    except (ValueError, TypeError, InvalidSignature):
+    except (ValueError, TypeError, InvalidSignature, SS.SignatureSchemeError):
         return False
 
 
@@ -153,4 +145,4 @@ if __name__ == "__main__":
     print("pública:", pub)
     print("firma ok:", verify_vote(DOMAIN_VOTE_REVOCATION, hp, "usuario1", ts_exp, signature, pub))
     print("firma forjada:", verify_vote(DOMAIN_VOTE_REVOCATION, hp, "usuario1", ts_exp,
-                                           "0" * 128, pub))
+                                           "0" * (SS.signature_size() * 2), pub))

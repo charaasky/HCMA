@@ -66,6 +66,7 @@ r = m.verify()
 check("verify_valid", "verify() de una cadena sana => ok", r["ok"] is True, r.get("problemas"))
 
 # tamper_breaks_validity / tamper_changes_head: editar un hash rompe la cadena
+m._drop_appendonly_triggers()
 m.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
 m.conn.commit()
 r = m.verify()
@@ -93,6 +94,20 @@ dups = m2.conn.execute(
 check("I1_single_authority_per_key", "a lo sumo UN authority=1 por key (tras rewrite)", not dups, dups)
 m2.close()
 
+# I1 (campo mutable, red-team): el canónico (authority=1) debe ser el MÁXIMO verified&stale=0 de su
+# key. Un demote (authority=0) del canónico sin supersede lo oculta de current() => tamper.
+m1b = HCMAMemorySQLite(_tmp())
+_v1 = m1b.write("color", "gris", source="usuario", verified=True)
+_v2 = m1b.write("color", "negro", source="usuario", verified=True)  # supersede legítimo
+check("I1_supersede_clean", "supersede legítimo => verify() ok",
+      m1b.verify()["ok"] is True)
+m1b.conn.execute("UPDATE facts SET authority=0 WHERE version=?", (_v2,))
+m1b.conn.commit()
+r = m1b.verify()
+check("I1_canonical_demote_detected", "demote del canónico => canonico_sin_autoridad",
+      any(p["tipo"] == "canonico_sin_autoridad" for p in r["problemas"]), r)
+m1b.close()
+
 # ── I5/I6: anti-replay de nonces (T-Consume) ──
 m3 = HCMAMemorySQLite(_tmp())
 # I5_nonce_at_most_once: consumir el MISMO nonce dos veces => segundo rechazado (PK única)
@@ -108,6 +123,39 @@ r = m3.verify()
 check("I6_detects_missing_row", "borrar la fila del nonce => nonce_sin_registro detectado",
       any(p["tipo"] == "nonce_sin_registro" for p in r["problemas"]), r)
 m3.close()
+
+# I5 (edge concurrente): exactly-once bajo concurrencia REAL.
+# El modelo Lean modela T-Consume como transición atómica; la exclusión mutua bajo concurrencia
+# la aporta SQLite (UNIQUE en nonce + BEGIN IMMEDIATE), NO el teorema. Acá se valida empíricamente:
+# N hilos compiten por el MISMO nonce y exactamente uno lo consume (el resto ve el replay).
+import threading
+_db_race = _tmp()
+_race_init = HCMAMemorySQLite(_db_race)   # crea schema + marcador de payload
+_race_init.close()
+_N = 8
+_race_res = []
+_race_lock = threading.Lock()
+_race_start = threading.Event()
+
+def _race(nonce):
+    mm = HCMAMemorySQLite(_db_race, create_schema=False)
+    _race_start.wait()
+    try:
+        ok = mm.consume_nonce(nonce, "tool", "hash")
+    finally:
+        mm.close()
+    with _race_lock:
+        _race_res.append(ok)
+
+_race_threads = [threading.Thread(target=_race, args=("nonce_race",)) for _ in range(_N)]
+for _t in _race_threads:
+    _t.start()
+_race_start.set()
+for _t in _race_threads:
+    _t.join()
+check("I5_nonce_concurrent_at_most_once",
+      f"{_N} hilos compiten por el mismo nonce => exactamente 1 lo consume",
+      sum(1 for x in _race_res if x is True) == 1, _race_res)
 
 # ── I8: binding de época (T-Epoch) ──
 import epoch as EP
@@ -126,6 +174,265 @@ try:
 except EP.EpochError:
     raised = True
 check("I8_no_epoch_invalid", "época ausente => EpochError (fail-closed, no se crea)", raised)
+
+# ── I9: scope/privado (information flow) ──
+import sqlite_memory as SM
+m4 = HCMAMemorySQLite(_tmp())
+m4.write("publico:color", "x", source="usuario", verified=True)
+m4.write(SM.private_key("alice", "color"), "rojo", source="usuario", verified=True)
+m4.write(SM.private_key("bob", "color"), "azul", source="usuario", verified=True)
+
+# I9_no_foreign_private: alice NO ve el privado de bob; SÍ ve el propio.
+keys_alice = [f["key"] for f in (m4.search("color", usuario="alice") or [])]
+check("I9_no_foreign_private", "alice NO ve u:bob:* y SÍ ve u:alice:*",
+      "u:bob:color" not in keys_alice and "u:alice:color" in keys_alice, keys_alice)
+
+# I9_public_visible: sin usuario => solo público (ningún u:*).
+keys_anon = [f["key"] for f in (m4.search("color") or [])]
+check("I9_public_visible", "sin usuario => solo público (sin u:*)",
+      all(not k.startswith("u:") for k in keys_anon) and "publico:color" in keys_anon, keys_anon)
+
+# verify() (nuevo, gap #3): toda key privada debe ser u:<dueño_válido>:<key>.
+check("I9_scope_keys_valid", "keys privadas válidas (u:alice:*, u:bob:*) => verify() ok",
+      m4.verify()["ok"] is True)
+
+# Tamper: un dueño malformado (raw uppercase) rompe el particionado de _scope_sql => fuga de scope.
+m4.write("u:Alice:color", "rojo", source="usuario", verified=True)
+r = m4.verify()
+check("I9_scope_invalid_owner_detected", "dueño privado malformado => scope_clave_invalida",
+      any(p["tipo"] == "scope_clave_invalida" for p in r["problemas"]), r)
+m4.close()
+
+# ── I7: reconciliación fact↔log (tamper-evidence) ──
+m5 = HCMAMemorySQLite(_tmp())
+v5 = m5.write("clave", "valor", source="usuario", verified=True)
+check("I7_self_reconciled", "store sano => verify() ok", m5.verify()["ok"] is True)
+
+# tamper 1: divergencia de payload (value alterado sin evento en el log)
+m5.conn.execute("UPDATE facts SET value=? WHERE version=?", (json.dumps("ALTERADO"), v5))
+m5.conn.commit()
+r = m5.verify()
+check("I7_payload_divergence_detected", "value alterado => fact_payload_divergente",
+      any(p["tipo"] == "fact_payload_divergente" for p in r["problemas"]), r)
+m5.close()
+
+# tamper 2: evento sin fact (borrar la fila de facts)
+m6 = HCMAMemorySQLite(_tmp())
+v6 = m6.write("clave2", "valor2", source="usuario", verified=True)
+m6.conn.execute("DELETE FROM facts WHERE version=?", (v6,))
+m6.conn.commit()
+r = m6.verify()
+check("I7_event_without_fact_breaks", "fact borrado => evento_sin_fact",
+      any(p["tipo"] == "evento_sin_fact" for p in r["problemas"]), r)
+m6.close()
+
+# tamper 3: fact sin evento (borrar el evento del log)
+m7 = HCMAMemorySQLite(_tmp())
+v7 = m7.write("clave3", "valor3", source="usuario", verified=True)
+m7._drop_appendonly_triggers()
+m7.conn.execute("DELETE FROM facts_log WHERE version=?", (v7,))
+m7.conn.commit()
+r = m7.verify()
+check("I7_fact_without_event_breaks", "evento borrado => fact_sin_evento",
+      any(p["tipo"] == "fact_sin_evento" for p in r["problemas"]), r)
+m7.close()
+
+# ── I12: sentinela (el conocimiento ausente no es un hecho) ──
+m8 = HCMAMemorySQLite(_tmp())
+sentinel_rejected = True
+for sval in ("no sé", "n/a", "null", "desconocido", "sin datos"):
+    try:
+        m8.write("clave_sent", sval, source="usuario", verified=True)
+        sentinel_rejected = False
+        break
+    except ValueError:
+        pass
+check("I12_sentinel_rejected", "write(sentinela) => rechazado (ValueError)", sentinel_rejected)
+
+# un valor normal sí se escribe
+v8 = m8.write("clave_normal", "rojo", source="usuario", verified=True)
+check("I12_non_sentinel_accepted", "write('rojo') => aceptado", isinstance(v8, int), v8)
+m8.close()
+
+# ── I13: denylist (revocado no se re-aprende) ──
+m9 = HCMAMemorySQLite(_tmp())
+m9.write("secreto", "la formula X", source="usuario", verified=True)
+m9.delete("secreto", author="admin", reason="peligroso", category="peligroso")
+
+# re-write del MISMO key => rechazado (denylist por key)
+rej_key = False
+try:
+    m9.write("secreto", "otra cosa", source="usuario", verified=True)
+except ValueError:
+    rej_key = True
+check("I13_revoked_rejected", "re-write de key revocada => rechazado", rej_key)
+
+# write de un valor DISTINTO bajo otra key => permitido
+v9 = m9.write("inocuo", "el cielo es azul", source="usuario", verified=True)
+check("I13_not_revoked_accepted", "valor distinto => permitido", isinstance(v9, int), v9)
+m9.close()
+
+# ── I10: identidad del claim = (key, autor) ──
+m10 = HCMAMemorySQLite(_tmp())
+v_a1 = m10.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+v_a2 = m10.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+check("I10_identity_reflexive", "re-extracción idéntica => misma versión (dedup)",
+      v_a1 == v_a2, (v_a1, v_a2))
+v_b = m10.write("color", "azul", source="chat:usuario", meta={"usuario": "bob"})
+check("I10_distinct_authors_distinct", "claim de bob sobre la misma key => versión distinta",
+      v_b != v_a1, (v_a1, v_b))
+alice_row = m10.conn.execute(
+    "SELECT stale FROM facts WHERE key='color' AND version=?", (v_a1,)).fetchone()
+check("I10_author_isolation", "el claim de alice NO fue pisado por bob (stale=0)",
+      alice_row is not None and alice_row["stale"] == 0, alice_row)
+
+# verify() (nuevo, gap #1): a lo sumo UN claim activo por identidad (key, autor).
+# Dos autores distintos con claims activos sobre la misma key NO es duplicado (identidades distintas).
+check("I10_claim_identity_clean", "claims activos de alice y bob => verify() ok",
+      m10.verify()["ok"] is True)
+
+# El mismo autor re-escribe (nuevo valor): su claim previo queda stale; sigue limpio.
+v_a3 = m10.write("color", "verde", source="chat:usuario", meta={"usuario": "alice"})
+check("I10_same_author_rewrite_clean", "alice re-escribe (nuevo valor) => verify() ok",
+      m10.verify()["ok"] is True)
+
+# Tamper: re-activar el claim staleado de alice => 2 claims activos de la MISMA identidad.
+m10.conn.execute("UPDATE facts SET stale=0 WHERE version=?", (v_a1,))
+m10.conn.commit()
+r = m10.verify()
+check("I10_claim_duplicate_detected", "re-activar claim staleado => claim_duplicado detectado",
+      any(p["tipo"] == "claim_duplicado" for p in r["problemas"]), r)
+m10.close()
+
+# (red-team) evasión de claim_duplicado cerrada: relabel de meta.usuario o fuente ahora diverge del
+# write-event (fact_payload_divergente), porque verify() reconcilia los campos inmutables.
+m10b = HCMAMemorySQLite(_tmp())
+v_r1 = m10b.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+v_r2 = m10b.write("color", "azul", source="chat:usuario", meta={"usuario": "alice"})
+m10b.conn.execute("UPDATE facts SET stale=0 WHERE version=?", (v_r1,))
+m10b.conn.commit()
+# evasión meta: relabel del autor para partir la identidad duplicada.
+m10b.conn.execute("UPDATE facts SET meta=? WHERE version=?",
+                  (json.dumps({"usuario": "bob", "tipo": "claimed"}), v_r1))
+m10b.conn.commit()
+r = m10b.verify()
+check("I10_meta_relabel_detected", "relabel meta.usuario => fact_payload_divergente (evasión cerrada)",
+      any(p["tipo"] == "fact_payload_divergente" for p in r["problemas"]), r)
+m10b.close()
+
+m10c = HCMAMemorySQLite(_tmp())
+w1 = m10c.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+w2 = m10c.write("color", "azul", source="chat:usuario", meta={"usuario": "alice"})
+m10c.conn.execute("UPDATE facts SET stale=0 WHERE version=?", (w1,))
+m10c.conn.commit()
+# evasión fuente: relabel de la procedencia para que el claim ya no sea chat:*.
+m10c.conn.execute("UPDATE facts SET fuente='base' WHERE version=?", (w1,))
+m10c.conn.commit()
+r = m10c.verify()
+check("I10_fuente_relabel_detected", "relabel fuente => fact_payload_divergente (evasión cerrada)",
+      any(p["tipo"] == "fact_payload_divergente" for p in r["problemas"]), r)
+m10c.close()
+
+# ── T6: gate determinista (memory-first) ──
+import hcma_recall as RC
+m11 = HCMAMemorySQLite(_tmp())
+m11.write("color_perro", "gris", source="usuario", verified=True)
+d1 = RC.resolve("de qué color es mi perro", m11, top_k=5)
+d2 = RC.resolve("de qué color es mi perro", m11, top_k=5)
+check("T6_recall_puro", "key cubre y sin residuo => RECALL_PURO", d1["tipo"] == "RECALL_PURO", d1)
+check("T6_deterministic", "misma query => misma decisión (función pura)",
+      d1["tipo"] == d2["tipo"], (d1["tipo"], d2["tipo"]))
+d3 = RC.resolve("de qué color es mi perro y su edad", m11, top_k=5)
+check("T6_hit_contextual", "key cubre con residuo => HIT_CONTEXTUAL",
+      d3["tipo"] == "HIT_CONTEXTUAL", d3)
+d4 = RC.resolve("cual es la capital de francia", m11, top_k=5)
+check("T6_no_hit", "sin cobertura => NO_HIT", d4["tipo"] == "NO_HIT", d4)
+m11.close()
+
+# ── Tether: allowlist por canal (política) ──
+import monitor_multiplex as MP
+gov_only = {"eliminar_hecho", "registrar_pubkey_hecho", "rehabilitar_incidente",
+            "promote_claim", "escribir_calculo"}
+agent_ok = {"propuesta_write", "tomar_tarea", "estado", "pedir_egreso"}
+check("policy_agent_excludes_governance", "AGENT_OPS no incluye ops de gobernanza",
+      all(op not in MP.AGENT_OPS for op in gov_only), gov_only & MP.AGENT_OPS)
+check("policy_agent_can_propose", "AGENT_OPS incluye sus ops propias",
+      all(op in MP.AGENT_OPS for op in agent_ok), agent_ok - MP.AGENT_OPS)
+
+# ── Tether: namespaces reservados (el agente NO escribe estado/gobernanza/derivados) ──
+import monitor_facade as MF
+expected_reserved = {
+    "incidente:", "herramienta:", "tarea:", "sesion:", "pubkey:", "accion_gobernada:",
+    "autorizacion:", "necesidad:", "revocacion_pendiente:", "revocado:", "resp:",
+    "quorum_cambio_pendiente", "alias:", "u:", "chunk:", "forecast:", "skill:", "test:",
+    "skill_test:", "skill_uso:",
+    "doc:", "cota:", "fuente:", "tool:", "entregable:", "verificacion:", "manifiesto:",
+    "chat:", "artefacto:",
+}
+check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 29 prefijos (mirror 1:1 del Lean)",
+      set(MF.RESERVADOS_AGENTE) == expected_reserved,
+      set(MF.RESERVADOS_AGENTE) ^ expected_reserved)
+
+# Enforcement real (no solo la tupla): propuesta_write rechaza un key reservado fail-closed.
+mf = MF.MonitorFacade(HCMAMemorySQLite(_tmp()))
+rejected_reserved = False
+try:
+    mf._op_proposal_write({"key": "u:alice:color", "value": "rojo"}, session_id="s")
+except MF.OpError:
+    rejected_reserved = True
+check("policy_agent_write_rejects_reserved", "propuesta_write('u:...') => OpError (fail-closed)",
+      rejected_reserved)
+
+# Un key normal SÍ se propone (no es reservado).
+prop_ok = mf._op_proposal_write({"key": "color_perro", "value": "gris"}, session_id="s")
+check("policy_agent_can_write_normal_key", "propuesta_write('color_perro') => ok",
+      prop_ok.get("ok") is True, prop_ok)
+
+# ── Tether: quorum = N validadores distintos (sin contar al proponente) ──
+import time
+import multisignatures as FM
+
+mq = HCMAMemorySQLite(_tmp())
+_priv1, _pub1 = FM.generate_key_pair()
+_priv2, _pub2 = FM.generate_key_pair()
+mq.register_pubkey("alice", _pub1, author="admin")   # bootstrap: quorum aún no fijado
+mq.register_pubkey("bob", _pub2, author="admin")
+mq.set_revocation_quorum(2, author="admin")
+mq.write("color_q", "gris", source="usuario", verified=True)
+mq.propose_revocation("color_q", author="admin", reason="borrar")
+
+# (1) v≠k: el proponente NO puede votar (rechazado antes de verificar firma).
+proposer_rejected = False
+try:
+    mq.vote_revocation("color_q", author="admin", signature_hex="0" * 128,
+                       ts_exp=int(time.time()) + 60)
+except ValueError as e:
+    proposer_rejected = "proposer" in str(e)
+check("quorum_proposer_excluded", "el proponente no vota (v≠k)", proposer_rejected)
+
+# (2) 1 voto de 2 => no alcanza quorum.
+_hp = mq._pending_revocation("color_q")["value"]["hash_propuesta"]
+_ts1 = int(time.time()) + 60
+_f1 = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, _hp, "alice", _ts1, _priv1)
+_r1 = mq.vote_revocation("color_q", author="alice", signature_hex=_f1, ts_exp=_ts1)
+check("quorum_one_not_two", "1 voto de 2 => no ejecutada", _r1.get("ejecutada") is False, _r1)
+
+# (3) voto duplicado (mismo autor) => rechazado (no cuenta dos veces).
+dup_rejected = False
+try:
+    _f1b = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, _hp, "alice", _ts1, _priv1)
+    mq.vote_revocation("color_q", author="alice", signature_hex=_f1b, ts_exp=_ts1)
+except ValueError as e:
+    dup_rejected = "already voted" in str(e)
+check("quorum_duplicate_noop", "voto duplicado (mismo autor) => rechazado", dup_rejected)
+
+# (4) 2 validadores DISTINTOS => quorum 2 alcanzado y hecho borrado.
+_ts2 = int(time.time()) + 60
+_f2 = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, _hp, "bob", _ts2, _priv2)
+_r2 = mq.vote_revocation("color_q", author="bob", signature_hex=_f2, ts_exp=_ts2)
+check("quorum_two_distinct", "2 validadores distintos => ejecutada y hecho borrado",
+      _r2.get("ejecutada") is True and mq.current("color_q") is None, _r2)
+mq.close()
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)

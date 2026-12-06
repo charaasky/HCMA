@@ -101,7 +101,17 @@ def verify_feasible(graph, operating_points, bom, margen=None):
         veredictos.append({"bloque": bid, "ok": ok_bloque, "motivo": "; ".join(reasons) or "ok"})
 
     realizable = len(operating_points or {}) > 0 and not defects
-    return {"bloques": veredictos, "realizable": realizable, "defectos": defects}
+    # Boundary certificate (VGPT-RSI, arXiv:2606.15096; Relativity of AGI, arXiv:2601.17335):
+    # the verdict is BOUNDED to the operating points + ratings it actually checked. Outside this
+    # region there is no guarantee — this prevents overclaiming a "realizable" beyond its evidence.
+    validez = {
+        "puntos_operacion": operating_points or {},
+        "margen": margen,
+        "alcance": ("el veredicto 'realizable' vale SOLO para estos puntos de operación y ratings; "
+                    "fuera de esta región no hay garantía"),
+    }
+    return {"bloques": veredictos, "realizable": realizable, "defectos": defects,
+            "validez": validez}
 
 
 if __name__ == "__main__":

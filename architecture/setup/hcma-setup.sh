@@ -105,25 +105,25 @@ HCMA_PROXY_UID=${PROXY_UID}
 EOF
 echo "  uids: agent=${AGENT_UID} signer=${SIGNER_UID} monitor=${MONITOR_UID} proxy=${PROXY_UID}"
 
-paso "[2/6] Ed25519 keys + trust anchor (pin)"
+paso "[2/6] Signing keys + trust anchor (pin) — scheme: ${HCMA_SIGNATURE_SCHEME:-ed25519}"
+export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}"
 if [ -f "${SIGNER_HOME}/humano_ed25519.key" ]; then
-  echo "  ok: keys already exist in ${SIGNER_HOME}"
+  echo "  ok: keys already exist in ${SIGNER_HOME} (scheme ${HCMA_SIGNATURE_SCHEME})"
 else
-  HCMA_SIGNER_USER=hcma-signer PYTHONPATH="${DEPS}" \
+  HCMA_SIGNER_USER=hcma-signer HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME}" PYTHONPATH="${DEPS}" \
     python3 "${SCRIPTS}/human_signature_cli.py" generate-keys
-  echo "  keys generated"
+  echo "  keys generated (scheme ${HCMA_SIGNATURE_SCHEME})"
 fi
 chown -R hcma-signer:hcma-signer "${SIGNER_HOME}"
 chmod 600 "${SIGNER_HOME}/humano_ed25519.key"
 chmod 644 "${SIGNER_HOME}/humano_ed25519.pub"
 PUB="${SIGNER_HOME}/humano_ed25519.pub"
 PIN_FILE="/etc/hcma/publica.pin"
-# Canonical pin: SHA-256 of the 32 binary BYTES of the key (NOT the ASCII hex, which
-# caused all signatures to be rejected). Python validates 64 hex digits and hashes the binary;
-# an invalid public key fails closed. The legacy pin (SHA-256 of hex) is used ONLY to migrate
-# old installs: do NOT regenerate it blindly (that would be a second TOFU on the anchor).
-PIN_RAW="$(python3 -c 'import sys,hashlib; h=sys.stdin.read().strip(); print(hashlib.sha256(bytes.fromhex(h)).hexdigest()) if (len(h)==64 and all(c in "0123456789abcdefABCDEF" for c in h)) else sys.exit(1)' < "${PUB}")" \
-  || { echo "ERROR: invalid public key in ${PUB} (expected 64 hex characters)" >&2; exit 1; }
+# Canonical pin: SHA-256 of the BINARY bytes of the public key (NOT the ASCII hex), for whatever
+# scheme is active (Ed25519 = 32 bytes, ML-DSA = 1.3–2.6 KB). `bytes.fromhex` fails closed on
+# invalid hex. The legacy pin (SHA-256 of hex) is used ONLY to migrate old installs.
+PIN_RAW="$(python3 -c 'import sys,hashlib; print(hashlib.sha256(bytes.fromhex(sys.stdin.read().strip())).hexdigest())' < "${PUB}")" \
+  || { echo "ERROR: invalid public key in ${PUB}" >&2; exit 1; }
 PIN_LEGACY="$(tr -d '\n' < "${PUB}" | sha256sum | cut -d' ' -f1)"
 install -d -m 0755 /etc/hcma
 if [ -f "${PIN_FILE}" ]; then

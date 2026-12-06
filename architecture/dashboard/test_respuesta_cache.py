@@ -11,7 +11,7 @@ Dictamen Fable 5.2 (fable_respuesta_cache_fable.md):
   4) `escribir_respuesta` (op del monitor): resp:* queda CLAIMED 0/0, fuente llm:..., meta
      respuesta, idempotente, rechaza derived_from que cite resp:*.
   5) buscar(): hit solo con ctx_fp y model_fp iguales; stale => miss.
-  6) resp:* NO aparece en buscar/buscar_claimed (exclusión del recall).
+  6) resp:* NO aparece en buscar/search_claimed (exclusión del recall).
   7) trigger DB: resp:* nunca puede ser verified/authority.
   8) gateway: hit reutiliza (llm_llamado=False, procedencia llm_unverified_cached); miss emite
      cache_candidate para encolar.
@@ -132,9 +132,9 @@ def main():
     # 6) exclusión de resp:* en recall
     m.write("resp:admin:zzz", "contenido con palabra perra", source="llm:test-model", verified=False,
             meta={"tipo": "respuesta", "ctx_fp": "", "model_fp": ""})
-    claims = m.buscar_claimed("palabra perra", top_k=10)
-    buscados = m.buscar("palabra perra", top_k=10)
-    check("resp:* excluido de buscar_claimed", all(f["key"] != "resp:admin:zzz" for f in claims))
+    claims = m.search_claimed("palabra perra", top_k=10)
+    buscados = m.search("palabra perra", top_k=10)
+    check("resp:* excluido de search_claimed", all(f["key"] != "resp:admin:zzz" for f in claims))
     check("resp:* excluido de buscar", all(f["key"] != "resp:admin:zzz" for f in buscados))
 
     # 7) trigger: resp:* nunca verified/authority

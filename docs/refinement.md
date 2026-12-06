@@ -15,29 +15,29 @@ se marca como **gap** (honestidad, no ocultarlo).
 
 | Invariante | Enforcement en código | Test adversarial |
 |---|---|---|
-| **I1** autoridad (authority=1 ⇒ verified=1 ∧ stale=0; ≤1 por key) | `sqlite_memory.py:358` `CHECK (authority=0 OR (verified=1 AND stale=0))` + `CREATE UNIQUE INDEX ux_auth ON facts(key) WHERE authority=1` | `test_authority_invariant.py` |
-| **I2** versión monótona | `facts.version INTEGER PRIMARY KEY` (=rowid) + `write()` calcula `MAX(version)+1` (`sqlite_memory.py:757`) | `test_claims_dedup.py` |
-| **I3** cadena de hash | `_append_log` (`sqlite_memory.py:509`) + `_log` (`:523`): `hash = sha256(prev|"|"|payload)` | `faults.py` (`chain_break`) |
+| **I1** autoridad (authority=1 ⇒ verified=1 ∧ stale=0; ≤1 por key; canónico = max verified&stale=0) | `CHECK (authority=0 OR (verified=1 AND stale=0))` + `ux_auth` unique index + `verify()` → `canonico_sin_autoridad` | `test_authority_invariant.py`, `test_refinement_lean.py` |
+| **I2** versión monótona | `facts.version INTEGER PRIMARY KEY` (=rowid) + `write()` calcula `MAX(version)+1` (`sqlite_memory.py:802`) | `test_claims_dedup.py` |
+| **I3** cadena de hash | `_append_log` (`sqlite_memory.py:554`) + `_log` (`:568`): `hash = sha256(prev|"|"|payload)` | `faults.py` (`chain_break`) |
 | **I4** append-only + `last_log_hash` | `facts_log` solo se inserta; `hcma_meta.last_log_hash` se actualiza en `_append_log` | `verify()` → `last_log_hash_desincronizado` |
-| **I5** nonce único | `nonces_consumidos.nonce TEXT PRIMARY KEY` (`sqlite_memory.py:370` aprox) | `test_ablation.py` |
-| **I6** reconciliación nonce↔cadena | `consume_authorization_atomically` (`:681`) **no muta `facts.value`** (hallazgo 10) + `verify()` → `nonce_sin_registro` | `test_ablation.py`, `faults.py` |
-| **I7** reconciliación fact↔log | `verify()` (`:2110`) → `fact_payload_divergente` / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`) |
+| **I5** nonce único (incl. concurrencia) | `nonces_consumidos.nonce TEXT PRIMARY KEY` + `BEGIN IMMEDIATE` (`sqlite_memory.py:386,700`) | `test_ablation.py`, `test_refinement_lean.py` (carrera 8 hilos) |
+| **I6** reconciliación nonce↔cadena | `consume_authorization_atomically` (`:726`) **no muta `facts.value`** (hallazgo 10) + `verify()` → `nonce_sin_registro` | `test_ablation.py`, `faults.py` |
+| **I7** reconciliación fact↔log | `verify()` (`:2230`) → `fact_payload_divergente` (key/value + campos inmutables `fuente`/`verified`/`meta`) / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`), `test_refinement_lean.py` |
 | **I8** binding de época (estricto) | `action_governance.py:270` `current_authorization` (igualdad estricta) + `epoch.py:49` `increment_epoch` | `test_epoch_binding.py`, `test_action_governance.py` |
-| **I9** scope privado | `_scope_sql` (`sqlite_memory.py:276`) en `buscar`/`buscar_claimed` (filtro en SQL, no post-filtrado) | `test_alcance_privado.py`, `test_privacidad_fable12.py` |
-| **I10** identidad del claim = (key, autor) | dedup por (key, meta.usuario) en `write()` (rama `chat:*`) | `test_claims_dedup.py` |
-| **I11** source gating (chat/mcp/forecast/resp nunca canónico) | triggers `facts_{chat,mcp,forecast,resp}_claimed_bi/bu` (`sqlite_memory.py:445–500`) | `test_ingesta_mcp.py`, `test_codigo_no_calculadora.py` |
-| **I12** sentinela | `_is_sentinel` (`:85`) rechaza en `write()` (`:757`) | `test_authority_invariant.py` |
-| **I13** denylist (revocado no se re-aprende) | `_denylist_match` (`:1416`) al inicio de `write()` | `test_similarity_denylist.py` |
+| **I9** scope privado | `_scope_sql` (`sqlite_memory.py:286`) en `buscar`/`buscar_claimed` (filtro en SQL) + `verify()` → `scope_clave_invalida` | `test_alcance_privado.py`, `test_privacidad_fable12.py`, `test_refinement_lean.py` |
+| **I10** identidad del claim = (key, autor) | dedup por (key, meta.usuario) en `write()` (rama `chat:*`) + `verify()` → `claim_duplicado` | `test_claims_dedup.py`, `test_refinement_lean.py` |
+| **I11** source gating (chat/mcp/forecast/resp nunca canónico) | triggers `facts_{chat,mcp,forecast,resp}_claimed_bi/bu` (`sqlite_memory.py:450–486`) | `test_ingesta_mcp.py`, `test_codigo_no_calculadora.py` |
+| **I12** sentinela | `_is_sentinel` (`:95`) rechaza en `write()` (`:802`) | `test_authority_invariant.py` |
+| **I13** denylist (revocado no se re-aprende) | `_denylist_match` (`:1469`) al inicio de `write()` | `test_similarity_denylist.py` |
 | **gate determinista** (T6) | `hcma_recall.resolve` (`hcma_recall.py:159`) + `_evaluate` (`:117`) | `test_retrieval_entities.py`, `benchmark` recall |
 
 ## 2. Refinement de transiciones
 
 | Transición (spec) | Método | Pre guardado | Post garantizado |
 |---|---|---|---|
-| `T-Write` | `write()` (`:757`) | `¬sentinel` + `¬denylist` + source gating | nueva versión monótona, autoridad derivada, log appendeado |
-| `T-Consume` | `consume_authorization_atomically()` (`:681`) | nonce no consumido + autorización válida | nonce insertado, `facts.value` intacto |
-| `T-Promote` | `promote_claim()` (`:879`) | claim `verified=0 ∧ chat:*` | nueva versión `verified=1 ∧ authority=1` + lineage |
-| `T-Retract`/`T-Delete` | `retract()` (`:929`) / `delete()` (`:1302`) | key vigente / quorum | `stale=1` + invalidación por lineage |
+| `T-Write` | `write()` (`:802`) | `¬sentinel` + `¬denylist` + source gating | nueva versión monótona, autoridad derivada, log appendeado |
+| `T-Consume` | `consume_authorization_atomically()` (`:726`) | nonce no consumido + autorización válida | nonce insertado, `facts.value` intacto |
+| `T-Promote` | `promote_claim()` (`:924`) | claim `verified=0 ∧ chat:*` | nueva versión `verified=1 ∧ authority=1` + lineage |
+| `T-Retract`/`T-Delete` | `retract()` (`:970`) / `delete()` (`:1346`) | key vigente / quorum | `stale=1` + invalidación por lineage |
 | `T-Epoch` | `increment_epoch()` (`epoch.py:49`) | archivo existe (fail-closed) | `Epoch' = Epoch + 1`, autorizaciones viejas inválidas |
 
 ## 3. Puente con los modelos formales
@@ -51,20 +51,40 @@ se marca como **gap** (honestidad, no ocultarlo).
 | `HCMA.lean` `chainHash`/`chainHash_append` | `_append_log` + `verify()` | I3/I4 (cadena append-only) |
 | `HCMA.lean` `version_monotone` | `version` PK monótona | I2 |
 | `HCMA.lean` `tamper_evidence` | `verify()` (replay del hash) | I3/I7 (tamper-evidence) |
+| `HCMA.lean` `I9_no_foreign_private`/`visibleFor` (`ScopedFact`) | `_scope_sql` (filtro en SQL) | I9 (IFC / scope privado) |
+| `HCMA.lean` `I7_*` (`FactEntry`/`reconciled`) | `verify()` (reconciliación fact↔log) | I7 (fact_sin_evento / evento_sin_fact / payload_divergente) |
+| `HCMA.lean` `I12_*` (`sentinel`/`writeAccepts`) | `_is_sentinel` rechaza en `write()` | I12 (sentinela: el desconocimiento no es un hecho) |
+| `HCMA.lean` `I13_*` (`denied`/`writeAllowed`) | `_denylist_match` al inicio de `write()` | I13 (denylist: revocado no se re-aprende) |
+| `HCMA.lean` `I10_*` (`ClaimFact`/`sameIdentity`) | dedup por (key, autor) en `write()` (rama `chat:*`) | I10 (identidad del claim = (key, autor)) |
+| `HCMA.lean` `T6_*` (`RecallDecision`/`gateDecision`) | `hcma_recall.resolve`/`_evaluate` | T6 (gate determinista, memory-first) |
+| `HCMA.lean` `policy_agent_*` (`agentAllows`/`governanceOp`) | `monitor_multiplex.AGENT_OPS` (allowlist por canal) | Tether (política: el agente no invoca ops de gobernanza) |
+| `HCMA.lean` `policy_agent_cannot_write_*` (`reservedNamespace`/`agentWriteAllowed`) | `monitor_facade.RESERVADOS_AGENTE` (`propuesta_write` rechaza `key.startswith(...)`) | Tether (política: el agente no escribe namespaces reservados) |
+| `HCMA.lean` `quorum_*` (`countDistinct`/`quorumSatisfied`/`proposerExcluded`) | `sqlite_memory.vote_revocation` (`votes` dict por autor + `proposal_by == author` + `len(votes) >= quorum`) | Tether (política: quorum = N validadores distintos, sin contar al proponente) |
 
 ## 4. Gaps (honestos, no ocultos)
 
-1. **I10 (claim identity)** está implementado en la rama `chat:*` de `write()`, pero la spec
-   formal no lo descompone en un predicado separado verificable por `verify()`. **Acción:** extraer
-   un chequeo explícito (o documentar el prediseño del dedup).
+1. **I10 (claim identity)** ✅ cerrado — teorema Lean (`ClaimFact`/`sameIdentity`) + predicado
+   `verify()` `claim_duplicado`: a lo sumo UN claim activo (`stale=0`) por identidad
+   `(key, meta.usuario)` en `chat:*`. Detecta el piso/tamper (re-activar un claim staleado del
+   mismo autor). Cubierto por `test_refinement_lean.py` (`I10_claim_duplicate_detected`) y
+   `test_claims_dedup.py`.
 2. **I13 (denylist)** usa Jaccard sobre shingles (`_jaccard_similarity`) — el umbral `SIMILAR_THRESHOLD`
    es una **decisión de política**, no una propiedad probada. No es un gap de seguridad, es un
    parámetro a tunear.
-3. **I9 (scope)** se verifica por tests, pero no hay un predicado `verify()` que enumere "fuga de
-   scope"; la garantía es estructural (filtro en SQL) y se cubre por tests adversariales.
+3. **I9 (scope)** ✅ cerrado — teorema Lean (`ScopedFact`/`visibleFor`) + predicado `verify()`
+   `scope_clave_invalida`: toda key privada debe ser `u:<dueño_válido>:<key>` (dueño = salida de
+   `dueno_id`). Detecta el dueño malformado (raw mayúsculas/espacios/unicode) que rompe el
+   particionado de `_scope_sql` => fuga de scope. Cubierto por `test_refinement_lean.py`
+   (`I9_scope_invalid_owner_detected`) y `test_alcance_privado.py`/`test_privacidad_fable12.py`.
 4. **Hash criptográfico** (`SHA-256`) es un `opaque`/`axiom` en Lean y un `opaque` en TLA+: la
    inyectividad (sin colisiones) se **asume**, no se demuestra (correcto para un hash real, pero
    hay que declararlo como hipótesis, no como teorema).
+5. **T-Consume bajo concurrencia** — el teorema Lean modela la transición como atómica; la
+   exclusión mutua REAL (dos writers por el mismo nonce) la garantiza SQLite (`UNIQUE` en `nonce`
+   + `BEGIN IMMEDIATE` + `busy_timeout`), no el modelo formal. Se valida empíricamente con la
+   carrera de 8 hilos en `test_refinement_lean.py` (`I5_nonce_concurrent_at_most_once`):
+   exactamente 1 consume. El edge de SQLite queda fuera del alcance formal, igual que
+   `hashlib`/`json` (honestidad: no se sobre-reclama refinamiento concurrente).
 
 ## 5. Cómo re-verificar el refinement
 

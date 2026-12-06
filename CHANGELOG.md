@@ -8,6 +8,681 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Migración post-quantum (cripto, issue #102) — 2026-12-05
+
+- **Abstracción de firma** (`signature_scheme.py`) — registro de esquemas `ed25519` + `mldsa44/65/87`
+  (ML-DSA, FIPS 204); `asymmetric_signature.py`, `multisignatures.py` (quórum) y `hcma_monitor_daemon.py`
+  (checkpoint) despachan por `HCMA_SIGNATURE_SCHEME` (default `ed25519`). Verificado end-to-end
+  (generate→sign→verify, PEM round-trip) con `test_signature_scheme.py`; sin regresiones.
+- **Deploy esquema-agnóstico** (`hcma-install.sh` + `hcma-setup.sh`) — exponen `HCMA_SIGNATURE_SCHEME`;
+  el pin (`sha256` de la pública) ya no hardcodea 64 hex.
+- **Aviso** (`docs/PQC-MIGRATION.md`) — migración/afectación para instalaciones existentes.
+  Default `ed25519` backward-compatible; cambiar a ML-DSA invalida claves/firmas persistidas.
+
+## Respuesta a la crítica de grok (revisor paranoico) — 2026-12-05
+
+- **Equivalencia research↔full** — `test_research_full_equivalence.py` demuestra que
+  `GovernedMemory(mode="research"|"full")` es el MISMO `HCMAMemorySQLite` y produce resultados
+  IDÉNTICOS (write/authority/recall/verify). `mode` es etiqueta; solo difiere la contención hardware.
+
+- **Alcance honesto del attestation** — `hcma_attest.py` + README ahora declaran que es
+  **integridad de archivos**, NO runtime/measured boot (sin TPM/remote attestation).
+
+- **Contradicción LLM** — `docs/threat_model.md` §6 aclara: `RECALL_PURO` es template (no puede
+  contradecir); `HIT_CONTEXTUAL` no tiene detector determinista de contradicción (requiere NLU/ML).
+
+- **Issues futuras creadas** — #91 (contradicción LLM), #92 (runtime attestation/measured boot),
+  #93 (red-team end-to-end), #94 (revisión externa independiente).
+
+- **Medición (sin degradación)** — equivalence test verde; conformance/Lean sin cambios.
+
+---
+
+## Cerrar issues runtime/testing (#77–#82) — 2026-12-05
+
+- **Corrección (runtime DoS)** `app.py` — 7 endpoints (incidentes/borrado/votos/quorum/tools/acciones)
+  ahora rechazan bodies > `MAX_BODY_BYTES` (413) en vez de leer sin tope (#80).
+
+- **Corrección (testing)** `tests/test_upgrade_architecture.py` — desactiva `commit.gpgsign` + hooks
+  en el repo de test (el entorno exige firma/trailer) (#81). 7 tests pasan.
+
+- **Corrección (testing)** `test_ssrf_gateway.py` y `test_monitor_ipc.py` — `sys.exit` bajo
+  `if __name__ == "__main__"` para que pytest no haga INTERNALERROR al importar (#82).
+
+- **Ya arreglados (verificado, se cierran)** — #77 (race en sesiones: `_sessions_lock` RLock),
+  #78 (TLS fail-closed: `_ssl_context` hace `raise RuntimeError`), #79 (DNS timeout: thread + join +
+  `is_alive`). El código ya tenía el fix; se cierran por verificación, no por cambio nuevo.
+
+- **Medición (sin degradación)** — upgrade 7/7, ssrf/ipc scripts verdes, pytest sin INTERNALERROR.
+
+---
+
+## Red-team final (lo nuevo): cierra paridad del auditor (downgrade_payload) — 2026-12-05
+
+- **Corrección (red-team)** — `hcma_audit.py` ahora detecta `downgrade_payload` (bajar `pv` y
+  recomputar la cadena), igual que `verify()`. Antes el auditor lo perdía (solo veía el hash, que
+  quedaba consistente). `test_hcma_audit.py` suma el caso (cadena recomputada, sin cadena_rota).
+
+- **Hallazgos sin cambio** — `safe_mode.signals_from_verify` mapea los 13 tipos de problema
+  (todos => FROZEN/tamper correcto); el core library (`GovernedMemory`) es un facade sin superficie
+  nueva; `state_as_of` es read-only y monótono.
+
+- **Limitaciones honestas (documentadas)** — el auditor no chequea `ancla_truncada` (ancla externa
+  fuera del store); `state_as_of` no replayea la invalidación por lineage (`op=stale` multi-versión).
+
+- **Medición (sin degradación)** — `test_hcma_audit.py` 6 checks verdes; conformance/Lean sin cambios.
+
+---
+
+## Bi-temporalidad: `state_as_of(seq)` — cierra #90 — 2026-12-05
+
+- **Corrección (feature de datos)** — `sqlite_memory.state_as_of(seq)`: reconstruye el estado
+  canónico al log-seq `seq` (transaction time, append-only) replayedando los eventos `write`
+  (última versión por key gana) + `delete`/`retirar` (retiran la key). Read-only, O(seq),
+  tamper-evident (replaya el log hash-chained; reescribir la historia rompería la cadena).
+
+- **Test** — `test_bitemporal.py` (gate-covered): supersede (as-of s1≠s2), delete (hecho retirado +
+  tombstone), read-only/monótono.
+
+- **Honestidad** — la invalidación por lineage (`op=stale` multi-versión) queda fuera de este as-of
+  simple (documentado en el docstring). El versionado + hash-chain ya daban append-only + monótono;
+  esto agrega el `as-of T` transaccional first-class.
+
+- **Medición (sin degradación)** — gate: 0 regresiones nuevas; conformance/Lean sin cambios.
+
+---
+
+## Modo de degradación controlada (safe mode) — cierra #89 — 2026-12-05
+
+- **Corrección (política/seguridad)** — `architecture/scripts/safe_mode.py`: máquina de estados
+  NORMAL(0) / DEGRADED(1, read-only) / FROZEN(2, sellado), con disparadores (tamper, escape,
+  ancla_truncada => FROZEN; contaminacion, quorum_roto => DEGRADED). `evaluate()` es monótono
+  (el más severo gana) y `signals_from_verify()` mapea el diagnóstico de verify() a las señales.
+  `accepts_write/read` definen qué se sirve en cada nivel.
+
+- **Documentación** — `docs/safe_mode.md` (tabla de estados + máquina mermaid) y README (índice).
+
+- **Test** — `test_safe_mode.py` (gate-covered): normal/degradado/frozen + severidad monótona +
+  mapeo verify→señales.
+
+- **Honestidad** — es la *política* + referencia implementada; el cableado del write-path del
+  monitor es un paso de integración aparte (documentado). La detección de escape sigue siendo
+  atribución, no prevención.
+
+- **Medición (sin degradación)** — gate: 0 regresiones nuevas; conformance/Lean sin cambios.
+
+---
+
+## Attestation content-addressed + build pin — cierra #88 — 2026-12-05
+
+- **Corrección (attestation)** — `hcma_attest.py` genera/verifica `MANIFEST.sha256`: SHA-256 de cada
+  `.py`/`.sh`/`.lean`/`.tla` bajo `architecture/` + `hcma/` + `spec/` (435 archivos), keyed por
+  commit. `--check` detecta drift (cualquier cambio al código auditable). El binario compilado
+  (px-motor eBPF) queda pineado aparte por `MOTOR_COMMIT` + `go mod verify` (ya existente).
+
+- **Test** — `test_attest.py` (gate-covered): manifest en sync, `_scan()` determinista, drift
+  detectado (exit 1).
+
+- **Documentación** — README (disciplina de regenerar el manifest con cada cambio de código).
+
+- **Medición (sin degradación)** — gate: 0 regresiones nuevas; conformance/Lean sin cambios.
+
+---
+
+## Evaluación adversarial: 5 fallos nuevos de tamper-evidence — cierra #85 — 2026-12-05
+
+- **Corrección (adversarial)** — `architecture/benchmark/faults.py` suma 5 inyecciones de fallo que
+  antes no estaban cubiertas: `demote_canonical` (→ `canonico_sin_autoridad`), `relabel_fuente`
+  (→ `fact_payload_divergente`), `relabel_meta` (→ `fact_payload_divergente`), `scope_invalid`
+  (→ `scope_clave_invalida`) y `claim_duplicate` (→ `claim_duplicado`). Ahora 9 fallos, todos
+  detectados (`FalseAcceptance=0`).
+
+- **Documentación** — `docs/benchmark_public.md` publica la superficie adversarial completa (red
+  team + tabla de fallos → detector) y el criterio FalseAcceptance/FalseRejection.
+
+- **Medición (sin degradación)** — `faults.py` (0 FAIL), `test_faults.py` (0 FAIL),
+  `test_redteam.py` (0 FAIL). Gate: 0 regresiones nuevas.
+
+---
+
+## Auditor offline independiente (read-only) — cierra #84 — 2026-12-05
+
+- **Corrección (verificabilidad externa)** — nuevo `architecture/scripts/hcma_audit.py`: auditor
+  **independiente** que abre el store en `mode=ro` y re-verifica la cadena de hash + invariantes
+  (I1/I3/I4/I5/I6/I7/I9/I10) con su **propia** lógica (`sqlite3` + stdlib, NO importa
+  `sqlite_memory`). Es el "¿quién vigila al vigilante?": un tercero lo corre sobre una copia del
+  store y detecta tampering aunque el `verify()` del monitor estuviera comprometido. Incluye la
+  reconciliación de campos inmutables (`fuente`/`verified`/`meta`) y los predicados mutables
+  (`canonico_sin_autoridad`, `claim_duplicado`, `scope_clave_invalida`).
+
+- **Test** — `test_hcma_audit.py` (gate-covered): store sano => OK; cadena rota, demote del
+  canónico, relabel de fuente, claim duplicado y scope inválido => detectados.
+
+- **Documentación** — README (auditor independiente en "Auditing this system").
+
+- **Medición (sin degradación)** — gate: 0 regresiones nuevas; conformance/Lean sin cambios.
+
+---
+
+## Documentar el threat model residual (el LLM) — cierra #86 — 2026-12-05
+
+- **Corrección (documentación/honestidad)** — `docs/threat_model.md` suma la §6 "Threat model
+  residual — el modelo (lo que HCMA NO resuelve)": tabla de residuales (ignorar el contexto
+  inyectado, mentir sobre lo "recordado", steganografía, sandbagging/stalling, prompt injection) y
+  la frontera honesta: HCMA garantiza que el LLM **nunca decide SI un hecho existe** (T6), pero NO
+  garantiza que diga la verdad sobre lo inyectado. La validación se renumera a §7.
+
+- **Documentación** — README (Security scope) enlaza a §6 y explicita que no hay sobre-claim de
+  "verificado de punta a punta": las pruebas formales cubren la estructura, no el modelo.
+
+- **Medición (sin degradación)** — sin cambios de código (solo doc); gate/Lean/conformance intactos.
+
+---
+
+## Research mode: marcador en el dashboard (cierra #83) — 2026-12-05
+
+- **Corrección (research mode)** — `app.py` expone `research_mode` en `/api/overview` (lee
+  `HCMA_MODE` del entorno) y el frontend muestra un banner rojo "RUNNING IN RESEARCH MODE — NO
+  HARDWARE ISOLATION" cuando está activo. `hcma-install.sh --research` propaga `HCMA_MODE=research`
+  a `/etc/hcma/dash.env` (EnvironmentFile del servicio), de modo que el dashboard lo detecta.
+
+- **Medición (sin degradación)** — gate 156 archivos: 2 fixtures preexistentes +
+  `test_lean_connector.py` flaky (pasa standalone, 20/0); 0 regresiones nuevas.
+
+---
+
+## Core library (`hcma`) + research mode — issues #87 y #83 — 2026-12-05
+
+- **Corrección (adopción/packaging)** — nuevo paquete `hcma/` importable (`GovernedMemory`,
+  `RecallGate`, `Fact`) que envuelve `sqlite_memory.HCMAMemorySQLite` + `hcma_recall.resolve` con
+  una API estable. `pyproject.toml` (setuptools; core stdlib-only, extras `full` para
+  multisig/PDF). `pip install -e .` + `from hcma import GovernedMemory`.
+
+- **Corrección (research mode)** — `architecture/hcma-install.sh` acepta `--research` (o
+  `HCMA_MODE=research`), fija `HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1` y emite el banner
+  "RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION". Los invariantes de datos (I1–I13),
+  hash-chain, provenance y quorum quedan intactos; solo cae la contención hardware.
+
+- **Demo** — `examples/quickstart.py`: 3 minutos (write / authority / supersede / quorum deletion /
+  denylist / tamper-evidence) sin KVM ni systemd.
+
+- **Test** — `test_hcma_core_library.py` (gate-covered): superficie importable, write/recall/verify,
+  el agente no declara autoridad, RecallGate determinista.
+
+- **Documentación** — README (sección "Research mode / core library" + layout con `hcma/` y
+  `examples/`).
+
+- **Medición (sin degradación)** — gate 156 archivos; mismos fallos preexistentes (fixtures +
+  `test_agent_launcher_bwrap.py` flaky); 0 regresiones nuevas. Conformance/Lean sin cambios.
+
+---
+
+## Red-team adversarial (campos mutables): verify() detecta demote del canónico — 2026-12-05
+
+- **Corrección (integridad/authority)** `sqlite_memory.py` — red-team sobre `authority`/`stale`
+  (campos que mutan sin evento propio). Hallazgos:
+  - "re-activar `authority` viejo tras supersede" ya está BLOQUEADO por `ux_auth` (UNIQUE por key).
+  - "stalear el canónico" ya está BLOQUEADO por el CHECK (`authority=1 => stale=0`).
+  - "demote del canónico" (`authority=0` sin supersede) NO se detectaba => nuevo predicado
+    `canonico_sin_autoridad`: el canónico (`authority=1`) debe ser el MÁXIMO `verified=1 ∧ stale=0`
+    de su key. Sin falsos positivos en supersede/promote/delete legítimos.
+
+- **Corrección (conformance/red-team)** `test_refinement_lean.py` — 2 aserciones I1:
+  `I1_supersede_clean` (supersede => ok) y `I1_canonical_demote_detected` (demote => detectado).
+  46 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I1 con `canonico_sin_autoridad`).
+
+- **Medición (sin degradación)** — conformance 44→46, teoremas 68 (sin cambio), `sorry`=0. Gate: 2
+  fallos preexistentes (fixtures ausentes), 0 regresiones nuevas.
+
+---
+
+## Red-team adversarial: cierra evasión de verify() por relabel de campos inmutables — 2026-12-05
+
+- **Corrección (integridad/tamper-evidence)** `sqlite_memory.py` — `verify()` reconciliaba solo
+  key/value contra el write-event. Red-team confirmó 2 evasiones de `claim_duplicado`: relabel de
+  `meta.usuario` y relabel de `fuente` (campos inmutables que no se reconciliaban). Ahora `verify()`
+  también reconcilia `fuente`, `verified` y `meta` (solo payload v2, `pv==PAYLOAD_VER`). `authority` y
+  `stale` NO se reconcilian: mutan por supersede/invalidate sin evento propio (darían falsos positivos).
+
+- **Corrección (conformance/red-team)** `test_refinement_lean.py` — 2 aserciones de regresión:
+  `I10_meta_relabel_detected` y `I10_fuente_relabel_detected` (relabel => `fact_payload_divergente`).
+  Verificado sin falsos positivos en tienda legítima. 44 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I7 con los campos inmutables).
+
+- **Medición (sin degradación)** — conformance 42→44, teoremas 68 (sin cambio), `sorry`=0. Gate: 2
+  fallos preexistentes (fixtures ausentes) + `test_agent_launcher_bwrap.py` flaky (pasa standalone);
+  0 regresiones nuevas por la reconciliación de campos.
+
+---
+
+## Cerrar gap #3 (I9): verify() detecta fuga de scope (clave privada malformada) — 2026-12-05
+
+- **Corrección (integridad/IFC)** `sqlite_memory.py` — `verify()` suma el predicado
+  `scope_clave_invalida`: toda key privada debe ser `u:<dueño_válido>:<key>`, con el dueño como
+  salida de `dueno_id` (`[a-z0-9][a-z0-9._-]{0,63}` o `~`+24 hex). Un dueño malformado (raw con
+  mayúsculas/espacios/unicode, o vacío) rompe el particionado por prefijo de `_scope_sql` y deja el
+  hecho mal atribuido/invisible => fuga de scope.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 2 aserciones I9 de `verify()`: keys
+  privadas válidas => ok, dueño malformado (`u:Alice:...`) => `scope_clave_invalida` detectado.
+  42 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (gap #3 cerrado + fila I9 con el predicado).
+
+- **Medición (sin degradación)** — conformance 40→42, teoremas 68 (sin cambio), `sorry`=0.
+  `test_verify_integrity.py`, `test_alcance_privado.py` y `test_privacidad_fable12.py` en verde.
+  Gate: mismos 2 fallos preexistentes (fixtures ausentes), 0 regresiones nuevas.
+
+---
+
+## Cerrar gap #1 (I10): verify() detecta claim duplicado (claim de autor pisado) — 2026-12-05
+
+- **Corrección (integridad/tamper-evidence)** `sqlite_memory.py` — `verify()` suma el predicado
+  `claim_duplicado`: a lo sumo UN claim activo (`stale=0`) por identidad `(key, meta.usuario)` en
+  `chat:*`. Detecta el piso/tamper que deja dos claims activos de la misma identidad (re-activar un
+  claim staleado o esquivar el dedup de `write()`). Cross-author NO es duplicado: cada autor es una
+  identidad distinta y puede tener su claim activo sobre la misma key.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 3 aserciones I10 de `verify()`: claims de
+  dos autores activos => ok (identidades distintas), re-escritura del mismo autor => ok, re-activar
+  el claim staleado del mismo autor => `claim_duplicado` detectado. 40 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (gap #1 cerrado + fila I10 con el predicado).
+
+- **Medición (sin degradación)** — conformance 37→40, teoremas 68 (sin cambio), `sorry`=0.
+  `test_verify_integrity.py` y `test_claims_dedup.py` en verde. Gate: mismos 2 fallos preexistentes
+  (`test_extraction.py` / `test_vision_ocr.py` por fixtures ausentes), 0 regresiones nuevas.
+
+---
+
+## R3: edge concurrente del anti-replay (T-Consume) validado empíricamente — 2026-12-05
+
+- **Corrección (conformance)** `test_refinement_lean.py` — nueva aserción
+  `I5_nonce_concurrent_at_most_once`: 8 hilos con conexiones SQLite separadas compiten por el MISMO
+  nonce y exactamente 1 lo consume (el resto ve el replay). Cierra el gap honesto del edge
+  concurrente: el teorema Lean modela T-Consume como transición atómica, pero la exclusión mutua
+  real la aporta SQLite (`UNIQUE` en `nonce` + `BEGIN IMMEDIATE` + `busy_timeout`), que ahora queda
+  validada por ejecución. 37 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I5 con concurrencia + gap #5 explicitando que el edge
+  SQLite queda fuera del alcance formal, igual que `hashlib`/`json`) y
+  `docs/verification_strategy.md` (medición 30→68 teoremas, 12→36 conformance actualizada;
+  enforcement de políticas marcado "completo").
+
+- **Medición (sin degradación)** — conformance 36→37, teoremas 68 (sin cambio), `sorry`=0. Gate:
+  mismos 2 fallos preexistentes (`test_extraction.py` / `test_vision_ocr.py` por fixtures ausentes
+  `motor_diseno.tex` / `documento_ingenieria.pdf`); 0 regresiones nuevas.
+
+---
+
+## Tether (frente 2): quorum = N validadores distintos — teoremas Lean + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — modelo abstracto del quorum:
+  `countDistinct`/`quorumSatisfied`/`proposerExcluded` + 8 teoremas: `quorum_duplicate_noop`
+  (un voto duplicado no cuenta), `quorum_empty_never` (0 votos no alcanza quorum ≥ 1, fail-closed),
+  `quorum_one_of_one`/`quorum_one_not_two`, `quorum_duplicate_not_two` (2 votos del mismo validador
+  NO alcanzan quorum 2), `quorum_two_distinct` (2 validadores distintos SÍ) y v≠k
+  (`quorum_proposer_excluded`/`quorum_proposer_rejected`). Total 68 teoremas, 0 sorry. Type-check
+  con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 4 aserciones por ejecución contra el
+  flujo real `register_pubkey`/`propose_revocation`/`vote_revocation`: el proponente no vota (v≠k),
+  1 voto de 2 no ejecuta, voto duplicado del mismo autor rechazado ("already voted") y 2 validadores
+  distintos alcanzan quorum 2 y borran el hecho. 36 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila puente `quorum_*`↔`vote_revocation`),
+  `docs/verification_strategy.md` (fila quorum en la tabla Tether + ítem (d) del frente 2 cerrado) y
+  `README.md` (bullet Tether ampliado con quorum).
+
+- **Medición (sin degradación)** — 60→68 teoremas, 32→36 conformance, `sorry`=0.
+  `test_multisignatures.py` (A5) en verde. Gate: mismos fallos preexistentes no relacionados.
+
+---
+
+## Tether (frente 2): namespaces reservados — teoremas Lean 1:1 + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — `reservedNamespace`/`agentWriteAllowed`
+  ahora son un **mirror 1:1** de `monitor_facade.RESERVADOS_AGENTE` (28 prefijos, no un subconjunto):
+  estado/gobernanza (`incidente:`, `herramienta:`, `tarea:`, `sesion:`, `pubkey:`,
+  `accion_gobernada:`, …), derivados (`chunk:`, `forecast:`, `skill:`, `test:`, …), infraestructura
+  ES→EN (`tool:`, `entregable:`, …) y artifacts. 2 teoremas generales
+  (`policy_agent_cannot_write_reserved`, `policy_agent_can_write_normal`) + 7 instancias (u:, chunk:,
+  forecast:, tool:, herramienta:, `quorum_cambio_pendiente` sin `:`, y un key normal). Total 60
+  teoremas, 0 sorry. Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 3 aserciones contra
+  `monitor_facade.RESERVADOS_AGENTE` real: (1) igualdad de conjunto con los 28 prefijos (detecta
+  drift de la denylist), (2) `propuesta_write('u:...')` rechaza con `OpError` (fail-closed, por
+  ejecución), (3) `propuesta_write('color_perro')` se propone OK. 32 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila puente `reservedNamespace`↔`RESERVADOS_AGENTE`),
+  `docs/verification_strategy.md` (allowlist y namespaces marcados "teorema Lean + conformance"; item
+  (c) del frente 2 cerrado) y `README.md` (bullet Tether ampliado).
+
+- **Medición (sin degradación)** — 51→60 teoremas, 29→32 conformance, `sorry`=0. Gate: mismos fallos
+  preexistentes no relacionados.
+
+---
+
+## Tether (frente 2): teoremas Lean de la política de allowlist por canal — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — arranca el frente Tether-style con
+  la política de allowlist por canal: `Channel`/`governanceOp`/`agentAllows` + 4 teoremas
+  (`policy_agent_cannot_delete`, `policy_agent_cannot_register`, `policy_agent_cannot_promote`,
+  `policy_agent_can_propose`). Total 51 teoremas, 0 sorry. Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 2 aserciones Tether contra el
+  `monitor_multiplex.AGENT_OPS` real: no incluye ops de gobernanza (eliminar_hecho /
+  registrar_pubkey_hecho / promote_claim / …) y sí incluye sus ops propias (propuesta_write / …).
+  29 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (puente Tether), `docs/verification_strategy.md` (frente 2
+  arrancado) y `README.md`.
+
+- **Medición (sin degradación)** — 47→51 teoremas, 27→29 conformance, `sorry`=0.
+  `test_monitor_multiplex.py` (allowlist) en verde. Gate completo: mismos 2 fallos preexistentes
+  (`test_extraction.py` / `test_vision_ocr.py` por fixtures ausentes).
+
+---
+
+## Teoremas Lean de I10 (claim identity) y T6 (gate) + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I10 (identidad del claim = (key,
+  autor)) y T6 (gate determinista) ahora con teoremas Lean:
+  - I10: `ClaimFact`/`sameIdentity` + `I10_identity_reflexive`, `I10_distinct_authors_distinct`.
+  - T6: `RecallDecision`/`gateDecision` + `T6_recall_puro`, `T6_hit_contextual`, `T6_no_hit`.
+  Total 47 teoremas, 0 sorry. Type-check con `lean` (v4.36.0): OK. Con esto los 14 invariantes
+  (I1–I13 + T6) tienen teorema Lean + conformance.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — I10 (re-extracción idempotente, claim de
+  otro autor no pisa el propio, aislamiento por autor) y T6 (RECALL_PURO / determinismo /
+  HIT_CONTEXTUAL / NO_HIT contra `hcma_recall`). 27 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (puente I10+T6, gap #1 cerrado),
+  `docs/verification_strategy.md` (cobertura completa) y `README.md` (I10+T6 en el bullet).
+
+- **Medición (sin degradación)** — 42→47 teoremas, 20→27 conformance, `sorry`=0. `test_claims_dedup`,
+  `test_retrieval_entities`, `test_hcma_recall` en verde. Gate completo: 2 fallos preexistentes
+  (`test_extraction.py` y `test_vision_ocr.py` por fixtures ausentes); `test_agent_launcher_bwrap.py`
+  pasó en esta corrida (sigue siendo flaky, no relacionado).
+
+---
+
+## Teorema Lean de I13 (denylist) + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I13 (denylist: revocado no se
+  re-aprende) ahora con teoremas Lean: `denied`/`writeAllowed` + `I13_revoked_rejected`,
+  `I13_not_revoked_accepted`, `I13_revoked_example`, `I13_not_revoked_example`. Total 42 teoremas,
+  0 sorry. Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — aserciones I13 contra `delete()`/
+  `_denylist_match`: re-write de key revocada => rechazado (ValueError); valor distinto => permitido.
+  20 PASS / 0 FAIL (ejecutado). `test_similarity_denylist.py` sigue en verde (sin regresión).
+
+- **Documentación** `docs/refinement.md` (puente I13), `docs/verification_strategy.md` (I13 en Lean)
+  y `README.md` (I13 en el bullet de Lean proofs).
+
+- **Medición (sin degradación)** — antes: 38 teoremas / 18 conformance; después: 42 teoremas /
+  20 conformance, `sorry` = 0 en ambos. El gate completo (`run_python_tests.sh`) reporta 3 fallos
+  NO relacionados con este cambio: `test_extraction.py` y `test_vision_ocr.py` (fixtures locales
+  `motor_diseno.tex` / `documento_ingenieria.pdf` ausentes, gitignored) y
+  `test_agent_launcher_bwrap.py` (pasa standalone, flaky en el gate).
+
+---
+
+## Teorema Lean de I12 (sentinela) + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I12 (sentinela) ahora con teoremas
+  Lean: `sentinel`/`writeAccepts` + `I12_sentinel_rejected`, `I12_non_sentinel_accepted`,
+  `I12_sentinel_examples`, `I12_normal_value_not_sentinel`. Total 38 teoremas, 0 sorry.
+  Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — aserciones I12 contra `write()`:
+  `"no sé"/"n/a"/"null"/"desconocido"/"sin datos"` => rechazado (ValueError); `"rojo"` => aceptado.
+  18 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (puente I12), `docs/verification_strategy.md` (I12 en Lean)
+  y `README.md` (I12 en el bullet de Lean proofs).
+
+---
+
+## Teorema Lean de I7 (reconciliación fact↔log) + conformance — 2026-12-05
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I7 (reconciliación fact↔log) ahora
+  con teoremas Lean: `FactEntry`/`sameEntry`/`reconciled` + `I7_fact_without_event_breaks`,
+  `I7_event_without_fact_breaks`, `I7_payload_divergence_detected`, `I7_self_reconciled`.
+  Total 34 teoremas, 0 sorry. Type-check con `lean` (v4.36.0): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — 4 aserciones I7 contra `verify()`:
+  store sano => ok; value alterado => `fact_payload_divergente`; fact borrado => `evento_sin_fact`;
+  evento borrado => `fact_sin_evento`. 16 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I7 en el puente), `docs/verification_strategy.md`
+  (I7 marcado en Lean) y `README.md` (I7 en el bullet de Lean proofs).
+
+---
+
+## Estrategia de verificación + teorema Lean de I9 (scope/IFC) — 2026-12-05
+
+- **Política (documentación de estrategia)** `docs/verification_strategy.md` (NUEVO) — matriz
+  determinismo vs Lean vs ML, cobertura I1–I13 (30 teoremas, 0 sorry, 12 conformance), el análisis
+  de Tether (qué refuerza y qué no) y el plan de refuerzo en dos frentes. Papers recientes de Lean
+  con arXiv IDs (Tether `2611.25599`, TensorLean `2612.05654`, LongTails `2611.13872`,
+  QiMeng-TheoremV `2611.36857`, PAC-OOD `2304.01592`).
+
+- **Corrección (verificación formal)** `spec/lean/HCMA.lean` — I9 (scope/privado/IFC) ahora con
+  teoremas Lean: `ScopedFact`/`visibleFor` + `I9_no_foreign_private` (un privado de dueño Y≠X no es
+  visible para X), `I9_own_private_visible`, `I9_public_visible`. Total 30 teoremas, 0 sorry.
+  Type-check con `lean` (v4.36.0, core puro): OK.
+
+- **Corrección (conformance)** `test_refinement_lean.py` — aserciones I9 contra el código real:
+  `buscar("color", usuario="alice")` no devuelve `u:bob:color` y sí `u:alice:color`;
+  `buscar("color")` sin usuario solo devuelve público. 12 PASS / 0 FAIL (ejecutado).
+
+- **Documentación** `docs/refinement.md` (fila I9 en el puente + gap #3 actualizado) y `README.md`
+  (I9 en el bullet de Lean proofs + link a la estrategia).
+
+---
+
+## Contrato de artefactos (content-addressed + gobernado + tamper-evident) — 2026-12-05
+
+- **Corrección (producto; base de la ventana de artefactos)** `architecture/scripts/artifact.py`
+  (NUEVO) — contrato LEAF de artefactos descargables: `register_artifact` escribe el archivo
+  content-addressed (`ARTIFACT_DIR/<sha256>`, escritura atómica) y el registro `artefacto:<sha256>`
+  (unverified, source=monitor); `validate_artifact` re-hashea el archivo (tamper-evidence) y chequea
+  lineage (`node_ids` vigentes); `serve_artifact` devuelve bytes+filename+mime SOLO si valida;
+  `list_artifacts` para la ventana. El agente NUNCA escribe artefactos.
+
+- **Corrección (seguridad)** `monitor_facade.py` — `"artefacto:"` agregado a `RESERVADOS_AGENTE`
+  (el agente no puede inyectar artefactos con `propuesta_write`).
+
+- **Corrección (test)** `architecture/scripts/test_artifact.py` (NUEVO) — registro + serve +
+  tamper-evidence + borrado de registro + lineage stale + kind inválido + list. Verificado
+  ejecutando: `python3 architecture/scripts/test_artifact.py` → 0 FAIL.
+
+---
+
+## Honestificar el router de skills: TF-IDF (no embeddings) en checkout limpio — 2026-12-05
+
+- **Corrección (documentación de honestidad)** — el índice semántico de skills corre TF-IDF (word-level)
+  cuando `sentence-transformers` no está en `.deps/` (checkout limpio), NO embeddings. Se corrigieron
+  los comentarios que decían "embeddings" en `test_skill_index.py` (`router_skills.py` umbrales,
+  `skill_index.py` docstring) para dejar explícito que TF-IDF NO resuelve sinónimos: solo cuentan
+  tokens compartidos ("lampara" matchea "luminaria_led" solo por la palabra "led"). Determinismo:
+  TF-IDF es determinista; embeddings dependen del modelo pinneado.
+
+- **Corrección (test adversarial)** `test_skill_index.py` — dos casos nuevos (gateados a
+  `not idx.uses_embeddings`) que prueban el límite léxico: `"diseñame una lampara"` (sin "led") →
+  `abstener` y `"quiero iluminar la habitacion"` → `abstener`. Verificado ejecutando:
+  `python3 architecture/dashboard/test_skill_index.py` → OK (incluye los 2 casos nuevos).
+
+---
+
+## Documentación: HCMA no extiende contexto (recall determinista vs RAG/MemGPT/long-context) — 2026-12-05
+
+- **Política (documentación de honestidad)** `docs/context_vs_recall.md` (NUEVO) — fija la taxonomía
+  (ventana de atención / working set / memoria externa / compresión), la tensión fundamental
+  determinismo ⟷ anchura de recall, y la matriz comparativa HCMA vs RAG vs MemGPT vs long-context
+  nativo. Deja explícito el claim correcto ("el LLM nunca decide si un hecho existe → cero tokens +
+  cero alucinación en recall puro") y aclara que HCMA **no** amplía la ventana de atención.
+  `README.md` lo enlaza en la sección de auditoría y en "Deterministic recall".
+
+---
+
+## Modo B (process sandbox): launcher bwrap para el agente — 2026-12-05
+
+- **Corrección (producto; cierra el gap "no ofrecer B")** `architecture/scripts/agent_launcher.py` —
+  nuevo backend `bwrap` (selección por `HCMA_AGENT_BACKEND`, default `runsc` sin cambios).
+  `lanzar_bwrap()` corre `agent_client.py` bajo `bwrap --unshare-all` (user+pid+net+ipc+uts+mount),
+  `--uid 101 --gid 981 --cap-drop ALL`, binds read-only de `/usr /bin /sbin /lib /lib64 /etc`,
+  `/proc /dev /tmp` (tmpfs), y bindea **solo** `monitor_ipc.py` + el entrypoint (nunca el store ni
+  los módulos del monitor). RLIMITs espejo del bundle gVisor vía `preexec_fn`. El socket conectado
+  se pasa como fd 3 (mismo contrato que `runsc -pass-fd`). No hereda las garantías de hardware de
+  Firecracker (documentado en `docs/containment_modes.md`).
+
+- **Corrección (test)** `architecture/scripts/test_agent_launcher_bwrap.py` (NUEVO) — verifica la
+  construcción del comando (namespaces, uid/gid, cap-drop, binds mínimos sin store/módulos del
+  monitor) y, si bwrap + user-namespaces están disponibles, el end-to-end (el agente corre bajo
+  bwrap y sus ops `estado`/`propuesta_write` llegan al monitor por fd 3). Verificado ejecutando:
+  `python3 architecture/scripts/test_agent_launcher_bwrap.py` → 0 FAIL.
+
+- **Documentación** `docs/containment_modes.md` — "Modo B ya implementado" (uso, alcance y la nota
+  de que bwrap da namespaces+mounts+cap-drop, no seccomp/landlock).
+
+---
+
+## Documentación: modos de contención y contrato "agente propone / plano confiable ejecuta" — 2026-12-05
+
+- **Corrección (documentación de honestidad)** `docs/containment_modes.md` (NUEVO) — fija el
+  contrato real contra un error factual recurrente de reviewers externos ("si sacás la microVM, el
+  agente y las tools comparten proceso/UID", que es **falso**: el agente ya es un cliente fino en
+  proceso separado y las tools corren en el plano confiable con subprocess+RLIMIT). Documenta la
+  topología de ejecución (calculator en gateway, skills en skill_lib, monitor solo persiste
+  `escribir_calculo` con lineage), los tres modos de contención A/B/C y el gap real (launcher
+  "Modo B" bwrap/seccomp/landlock no implementado). `README.md` lo enlaza en la sección de
+  auditoría.
+
+---
+
+## Documentación + test: frontera RECALL_PURO vs HIT_CONTEXTUAL (gate léxico) — 2026-12-05
+
+- **Corrección (documentación de honestidad)** `README.md` — la sección "Deterministic recall" deja
+  explícito que el gate es **léxico, no semántico** (lowercase + sin acentos + stem + sin stopwords;
+  `cob_key` de la key + `residuo`), con una tabla de ejemplos RECALL_PURO / HIT_CONTEXTUAL / NO_HIT
+  y una advertencia: NO hay sinónimos, paráfrasis, entailment ni cruce de idiomas ("perro" ≠ "dog").
+  Así el usuario no espera comprensión semántica del gate.
+
+- **Corrección (test de regresión)** `architecture/dashboard/test_hcma_recall.py` — se añade la
+  frontera explícita RECALL_PURO vs HIT_CONTEXTUAL (antes HIT_CONTEXTUAL quedaba confundido en el
+  "NO_RECALL" del golden set) y un bloque "léxico, no semántico" (paráfrasis / sinónimo / inglés →
+  NO_HIT). Verificado ejecutando: `python3 architecture/dashboard/test_hcma_recall.py` → todos los
+  casos OK.
+
+---
+
+## Cobertura: fallo de conexión + reclaim de tareas (session identity) — 2026-12-05
+
+- **Corrección (cobertura; gap real)** — el camino "socket muere → `_close_session` →
+  `task_pool.release_session` (`liberar_sesion`)" no tenía test a nivel del multiplexor: cualquier
+  bug de peer-tracking se convertiría en imputación incorrecta de acciones entre agentes
+  OS-indistinguibles (todos UID 101). Se agregan a `test_monitor_multiplex.py`:
+  - `test_close_reclaims_inflight_tasks` (unit): `_close` reclama SOLO las tareas `en_curso` de esa
+    sesión (`reclaimed_by`/`motivo_reclaim` correctos), cierra su sesión (`fin` + `socket_cerrado`),
+    no toca la tarea de otra sesión y decrementa el contador de agentes.
+  - `test_disconnect_reclaims_task_end_to_end` (e2e): un agente toma una tarea, su socket muere
+    (EOF), el loop la reclama y OTRO agente vuelve a tomarla.
+  Verificado ejecutando: `python3 architecture/scripts/test_monitor_multiplex.py` → 0 FAIL.
+
+- **Política (documentación)** `docs/benchmark_battery.md` — la sección 6 ("escenarios adversariales
+  y recuperación tras fallos") suma el escenario "fallo de conexión + reclaim de sesión", para que
+  el punto delicado de *session identity* quede explícito en la batería (no solo como tests sueltos).
+
+---
+
+## Documentación: refinement matrix como punto de entrada de auditoría — 2026-12-05
+
+- **Política (documentación)** `README.md` — nueva sección "Auditing this system? Start here"
+  justo después de la intro y antes de "Features": posiciona a `docs/refinement.md` (matriz
+  *invariante → código → test*) como el PRIMER documento a leer para auditar. Antes estaba escondido
+  detrás del README de features, citado solo como nombre suelto en el layout del repo.
+
+- **Corrección (fidelidad)** `docs/refinement.md` — los números de línea de la matriz de
+  trazabilidad estaban desactualizados (drift de 10–53 líneas tras los cambios recientes). Se
+  re-verificaron por `grep` y se actualizaron los 15 puntos (I1–I13, T6 y las transiciones
+  T-Write/T-Consume/T-Promote/T-Retract/T-Delete) contra `sqlite_memory.py`/`action_governance.py`/
+  `epoch.py`/`hcma_recall.py`. Verificado ejecutando: grep de cada símbolo + los 12 archivos de
+  test referenciados existen.
+
+---
+
+## Cerrar HIGH de Snyk en cryptography (timing attack) — 2026-12-05
+
+- **Corrección (dependencia)** `requirements.txt` — `cryptography>=41.0` → `cryptography>=50.0.0`
+  (Snyk: `SNYK-PYTHON-CRYPTOGRAPHY-18516621`, "Timing Attack" en 49.0.0; remediación >=50.0.0).
+  `cryptography` se usa para Ed25519 (firmas de gobernanza) y AESGCM (cifrado de API keys), APIs
+  estables sin cambios incompatibles entre 41 y 51. Verificado ejecutando:
+  `pip install cryptography>=50.0.0` → 51.0.1 y la suite de firma/cifrado (test_action_governance,
+  test_epoch, test_monitor_facade, test_multisignatures, test_multisignature_revocation,
+  test_signature_render, test_llm_config_atomic) → todo PASS.
+
+---
+
+## CI: arreglar snyk_scan (spawn python ENOENT) + PEP 668 — 2026-12-05
+
+- **Corrección (CI)** `.gitlab-ci/snyk-scan.sh` — `snyk test` sobre el proyecto pip fallaba con
+  `SNYK-CLI-0000` "Failed to test pip project". Causa raíz: el plugin pip de Snyk lanza el binario
+  `python` (sin sufijo), pero el job solo instalaba `python3` (`install_python_tools`), de modo que
+  el spawn daba `ENOENT`. Se agrega `ensure_python_bare()`: crea un symlink `python -> python3`
+  (`/usr/bin` y `/usr/local/bin`) cuando `python` no existe. Además, el `pip install -r
+  requirements.txt` del propio script ahora cae a `--break-system-packages` si falla por PEP 668
+  (entornos Debian/Ubuntu >= bookworm con Python "externally-managed"). Verificado ejecutando:
+  `sh -n` OK, y reproduciendo el fallo localmente (`spawn python ENOENT` → con el symlink `python`
+  el scan corre y reporta findings reales). El job es `allow_failure: true`, así que esto NO gatea
+  el pipeline; restaura la señal del SAST de dependencias.
+
+- **Hallazgo colateral (reportado)** — con el scan funcionando, Snyk reporta 1 HIGH (cryptography,
+  cerrado en la entrada de arriba) y 1 MEDIUM (`pyyaml` transitivo vía `pymupdf`, sin upgrade
+  directo; queda en backlog).
+
+---
+
+## Cerrar XXE / entity-expansion en extractor OMML (B314) — 2026-12-05
+
+- **Corrección (seguridad)** `architecture/scripts/extract_omml.py` — `xml.etree.ElementTree.fromstring`
+  sobre `word/document.xml` era vulnerable a XXE / entity bombs (B314 de bandit): un `.docx` hostil
+  con `<!DOCTYPE>` / `<!ENTITY>` podía expandir entidades (DoS "billion laughs") o leer archivos
+  locales (entidad externa `file://`). Se reemplaza por `defusedxml.ElementTree`, que RECHAZA
+  DTD/entidades/referencias externas (fail-closed en el parseo). Verificado ejecutando:
+  `bandit -r architecture/scripts architecture/dashboard -t B314` → 0 hallazgos.
+
+- **Corrección (test de regresión)** `architecture/scripts/test_omml.py` — dos casos nuevos
+  deterministas (stdlib `zipfile` + `defusedxml`, sin API ni modelo): `test_xxe_entity_bomb_rejected`
+  ("billion laughs") y `test_xxe_external_entity_rejected` (`file:///etc/passwd`). Ambos afirman que
+  `extract_math_docx` RECHAZA el XML hostil (defusedxml lanza `EntitiesForbidden`, subclase de
+  `ValueError`) en lugar de expandirlo o leerlo. Verificado ejecutando:
+  `python3 architecture/scripts/test_omml.py` → `test_minimal` OK, ambos rechazos OK,
+  `test_pandoc_roundtrip` saltea (sin pandoc), exit 0.
+
+- **Corrección (dependencia)** `requirements.txt` — `defusedxml>=0.7` declarado explícito (ya
+  instalado 0.7.1 como dependencia transitiva) para `extract_omml.py`.
+
+---
+
+## Triage B310 (SSRF): los urlopen ya están mitigados — 2026-12-05
+
+- **Corrección (triaje; aclaración de la entrada anterior)** — B310 de bandit NO es "urlopen sin
+  timeout" (todos los `urlopen` ya llevan `timeout=`); es "audit urlopen para esquemas permitidos"
+  (SSRF). Verificado en el código: el SSRF ya está mitigado donde importa —
+  `hcma_ingest.fetch_pdf` e `ingest_books._descargar` validan scheme (http/https) y host no-privado
+  (`_host_private`); `extraction`/`prototype`/`quality_judge` y los scripts de calibración/
+  experimento usan URLs FIJAS de API (no input del atacante). Se anota cada `urlopen` con
+  `# nosec B310` para documentar el triaje: bandit B310 pasó de 18 → 0 (Medium total 70 → 52).
+
+---
+
 ## CI: Python SAST (Bandit) high-severity gate and triage — 2026-12-05
 
 - **Policy (process)** `.gitlab-ci.yml` — the `bandit_sast` job in the `testing` stage runs

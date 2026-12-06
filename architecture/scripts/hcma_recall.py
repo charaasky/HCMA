@@ -96,10 +96,11 @@ def _sin_prefijo(key):
     return key
 
 
-def _buscar(memoria, metodo, q, top_k, usuario):
-    """Llama memoria.buscar / buscar_claimed con ALCANCE. Si hay usuario y el backend no acepta
-    `usuario` (p.ej. el prototipo en RAM), devuelve [] (fail-closed: sin alcance no se busca)."""
-    fn = getattr(memoria, metodo, None)
+def _search(memory, method, q, top_k, usuario):
+    """Calls memory.buscar / search_claimed with SCOPE. If there is a `usuario` and the backend
+    does not accept `usuario` (e.g. the RAM prototype), returns [] (fail-closed: no scope, no
+    search)."""
+    fn = getattr(memory, method, None)
     if fn is None:
         return []
     if usuario is None:
@@ -157,14 +158,14 @@ def resolve(query, memory, top_k=5, usuario=None):
 
     `tier` ∈ {"verified", "claimed", None}: verified answers deterministically/canonical context;
     claimed answers ATTRIBUTED (not deterministic, without feeding calculator/skills).
-    `memoria` must expose `.search(query, top_k=...)` and, optionally, `.buscar_claimed(...)`."""
+    `memoria` must expose `.search(query, top_k=...)` and, optionally, `.search_claimed(...)`."""
     q = (query or "").strip()
     Q = set(_norm_tokens(q))
     if not q or not Q:
         return {"tipo": "NO_HIT", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}
     try:
-        cands = _buscar(memory, "search", q, top_k, usuario)
+        cands = _search(memory, "search", q, top_k, usuario)
     except Exception:
         cands = []
 
@@ -182,7 +183,7 @@ def resolve(query, memory, top_k=5, usuario=None):
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
     #    'perra:color').
     try:
-        cands_c = _buscar(memory, "search_claimed", q, top_k, usuario)
+        cands_c = _search(memory, "search_claimed", q, top_k, usuario)
     except Exception:
         cands_c = []
     hits_c, relevant_c = _evaluate(cands_c, Q)
