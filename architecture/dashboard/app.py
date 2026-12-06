@@ -2100,39 +2100,48 @@ class Handler(BaseHTTPRequestHandler):
         CANDIDATO (no fabricable). Devuelve la candidata, el gate y el PDF en base64.
         """
         body = self._read_json()
-        request = (body.get("request") or "").strip()
-        if not request:
+        request = body.get("request")
+        if not isinstance(request, str) or not request.strip():
             return self._send(400, {"ok": False, "error": "request is required"})
-        search_web = bool(body.get("search_web"))  # default False: determinista, sin red
+        request = request.strip()
+        # search_web fijado en False (revisión Fable 5.2): determinista y sin red. El cliente NO
+        # controla búsqueda web (SSRF de segundo orden + exfiltración del request + costo amplificado).
+        # El LLM usa prototype.call_llm (ARQ_CLAUDE), no el LLM del panel — igual que el tilde existente.
         try:
             import domainless as SD
         except Exception as e:
             return self._send(500, {"ok": False, "error": "domainless no disponible: %s" % e})
         try:
-            r = SD.resolve(request, use_llm=True, search_web=search_web)
+            r = SD.resolve(request, use_llm=True, search_web=False)
         except Exception as e:
             return self._send(500, {"ok": False, "error": "resolución de dominio: %s" % e})
+        if not isinstance(r, dict):
+            return self._send(500, {"ok": False, "error": "resolución de dominio devolvió un resultado inválido"})
         pdf_b64 = None
         pdf_nombre = None
         try:
             import tempfile
-            name_safe = SD._sanitize_filename(r.get("dominio_id") or "sin_dominio")
-            out_dir = tempfile.mkdtemp(prefix="hcma_fabricar_")
-            out_tex = os.path.join(out_dir, f"{name_safe}.tex")
-            pdf_path = SD.generate_pdf(r, out_tex)
-            if pdf_path and os.path.exists(pdf_path):
-                import base64
-                with open(pdf_path, "rb") as fh:
-                    pdf_b64 = base64.b64encode(fh.read()).decode("ascii")
-                pdf_nombre = os.path.basename(pdf_path)
+            name_safe = SD._sanitize_filename(str(r.get("dominio_id") or "sin_dominio"))
+            # TemporaryDirectory: limpia el .tex/.pdf/.aux (no fuga de disco, revisión Fable 5.2).
+            with tempfile.TemporaryDirectory(prefix="hcma_fabricar_") as out_dir:
+                out_tex = os.path.join(out_dir, f"{name_safe}.tex")
+                pdf_path = SD.generate_pdf(r, out_tex)
+                if pdf_path and os.path.exists(pdf_path):
+                    import base64
+                    with open(pdf_path, "rb") as fh:
+                        pdf_b64 = base64.b64encode(fh.read()).decode("ascii")
+                    pdf_nombre = os.path.basename(pdf_path)
         except Exception as e:
             observabilidad.register_error("dashboard", e, "domain_fabricar_pdf", ERROR_LEDGER)
+        gate = r.get("gate") or {}
         payload = {
             "ok": True,
             "estado": r.get("estado"),
             "dominio_id": r.get("dominio_id"),
             "candidata": r.get("candidata"),
-            "gate": r.get("gate"),
+            "gate": gate,
+            "canonico": bool(gate.get("es_canonico")),
+            "ratificado": False,  # este endpoint nunca ratifica: siempre entregable candidato
             "pdf": pdf_b64,
             "pdf_nombre": pdf_nombre,
             "honestidad": ("entregable candidato (autor=modelo, sin ratificación humana): "

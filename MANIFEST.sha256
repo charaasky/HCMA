@@ -1,5 +1,5 @@
 {
- "commit": "4b8cdf77f191f8546c6c0dacb733d4309642dec2",
+ "commit": "fac698a5ffb35c43deba5cf14a222a99775a2f08",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -14,7 +14,7 @@
   "architecture/benchmark/test_benchmark_harness.py": "eed5b5a1cd86eaab44286e5bbdff4c17ee9f50f7e6419ca6d52ec257ca522dab",
   "architecture/benchmark/test_faults.py": "d66531804d7a916f55450b110118570214886ebdfb589e104d360f73f74208c6",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "fd56ade0bcec1f6b7d57dfdc24b1a681437f3fb4269171ec391abc057e9c857b",
+  "architecture/dashboard/app.py": "c848a75e59cb74732ad14c261eaf53766cbeb947101b667dd17403a24234125a",
   "architecture/dashboard/auth.py": "4d35fc26d68b5e92cfc1a5d20b5d46548e24c2c82804abfc757a63b25b0792f2",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "898f9a6b17d2c8363495ab784a0919381d33a80f44e52342ebe13d4a2db18b50",
@@ -150,7 +150,7 @@
   "architecture/scripts/diagram.py": "32ca6cf8b1f436ca25dbaeb31f53c1e20f687eea9b6f179576c75b502c267d56",
   "architecture/scripts/distro.sh": "50b1f22b82f84ad5e630bbee185be93a77b12d177ad35de11413fe92c619303d",
   "architecture/scripts/domain_pipeline.py": "5e7d4092ada7272f114bbdca399d5c20b27e9c3fb7dfad560ad7c05e7f30ee0a",
-  "architecture/scripts/domainless.py": "20c8a7d88d8aeb3b7e9fe2ce9803b92404f59caf049b05caa3276a89300126a0",
+  "architecture/scripts/domainless.py": "da3bf2f9d5eabb967158b9266d3b87f38004504c6dc699136d11b525293b9acf",
   "architecture/scripts/egress_metrics.py": "88a316a98b02bc07d9f14d92db1e765d8682b88c76f4391dcc74fca4d1417ba8",
   "architecture/scripts/epoch.py": "cb5f88638651f7f1d7be1aed43278b9aa7c6b0981648024667526c6ac663087c",
   "architecture/scripts/etiquetar_glifos.py": "573b3f34bbaadddf312b84f41489247af8bacf408c3298903c5de6e4dd2c9d22",
