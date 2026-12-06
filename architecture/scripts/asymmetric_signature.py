@@ -37,6 +37,7 @@ if DEP not in sys.path and os.path.isdir(DEP):
 
 import signature_scheme as SS  # noqa: E402
 from cryptography.exceptions import InvalidSignature  # noqa: E402
+from cryptography.hazmat.primitives import serialization  # noqa: E402
 
 
 class InvalidSignatureError(ValueError):
@@ -238,6 +239,18 @@ def generate_key_pair(dirmeta=None):
     this function (prevents the agent process from creating keys and knowing them)."""
     priv_pem, pub = SS.get()["generate"]()
     return priv_pem, pub.hex()
+
+
+def derive_public_hex(private_key_bytes):
+    """Derive the RAW public key (hex) from the private key for the ACTIVE scheme.
+
+    Used by the checkpoint signer (`sign_checkpoint.py`), which loads a KEPT private key and needs
+    the public half to write the anchor. Uniform across Ed25519 and ML-DSA (both expose
+    `private.public_key().public_bytes(Raw, Raw)`)."""
+    priv = _load_private(private_key_bytes)
+    pub = priv.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return pub.hex()
 
 
 # ─────────────────────────────────────────────────────────────────────────────

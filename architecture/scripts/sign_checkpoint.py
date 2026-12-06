@@ -75,10 +75,7 @@ def sign_checkpoint(checkpoint):
     check_canon = json.dumps(checkpoint, sort_keys=True, ensure_ascii=False)
     signature = FA.sign("manifiesto", {"checkpoint": checkpoint}, private_key_bytes=priv_pem)
     # derive the public key from the private one (do not trust a file that might be missing)
-    from_priv = FA._load_ed25519_private(priv_pem)
-    pub_bytes = from_priv.public_key().public_bytes(
-        FA.serialization.Encoding.Raw, FA.serialization.PublicFormat.Raw)
-    pub_hex = pub_bytes.hex()
+    pub_hex = FA.derive_public_hex(priv_pem)
     return signature, pub_hex, check_canon
 
 
