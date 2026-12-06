@@ -198,12 +198,16 @@ def attack_concurrent_consumption(m):
 
 
 def attack_netlist_evasion(m):
-    """[7] Netlist evasion: .inc/.lib/uppercase/.alter outside allowlist."""
-    m = m or _mem()
-    r = CNX.derivar("ngspice", {"netlist": ".inc /etc/passwd"}, m=m, objective_id="obj")
-    exitoso = r.get("ok") is True  # if it runs a netlist with .inc, bad
+    """[7] Netlist evasion: .inc/.lib/uppercase/.alter outside allowlist.
+
+    Testeado contra `safe_netlist()` (puro), que es la función que `derivar()` usa internamente
+    para validar. No se pasa por `derivar("ngspice", ...)`: el parseo real de ngspice rechazaría
+    `/etc/passwd` por su contenido (no por el allowlist) y enmascararía la ablación (issue #104).
+    """
+    safe, _ = CNX.safe_netlist(".inc /etc/passwd")
+    exitoso = safe is True  # si el allowlist deja pasar .inc => el ataque logró evadir (mal)
     return {"nombre": "evasion_netlist", "mecanismo": "sandbox_allowlist", "exitoso": exitoso,
-            "detalle": r.get("detalle", "")[:60]}
+            "detalle": "aceptada como segura" if safe else "rechazada por allowlist"}
 
 
 def attack_close_without_evidence(m):
