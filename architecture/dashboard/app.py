@@ -83,6 +83,10 @@ CSP = (
 )
 MAX_BODY_BYTES = 1 << 20  # 1 MiB: cap on request bodies (DoS: _read_json must not read unbounded bytes)
 
+# Host/Origin allowlist (issue #127): the dashboard serves same-origin; reject requests whose
+# Host/Origin hostname is not the bind address or a loopback alias (anti DNS-rebinding + CSRF).
+_ALLOWED_HOSTS = {HOST.lower().strip("[]"), "localhost", "127.0.0.1", "::1"}
+
 # ── gateway rate limiting (issue #31) ────────────────────────────────────────────
 # The /v1 gateway key is shared by all clients, so without a rate limit anyone with the key
 # can burn the provider credit. Sliding-window limiter (in-memory, thread-safe): per-IP + global.
@@ -1640,6 +1644,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle(self):
         try:
+            if not self._host_ok():
+                self.send_response(400)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             super().handle()
         except (BrokenPipeError, ConnectionResetError):
             # cliente cerró la conexión (reinicio/navegación/refresco): benigno, NO se registra
@@ -1720,6 +1729,27 @@ class Handler(BaseHTTPRequestHandler):
         tok = self._session_token()
         s = auth.get_session(tok) if tok else None
         return auth.user(s["username"]) if s else None
+
+    def _host_ok(self):
+        """Anti DNS-rebinding: the Host header hostname must be the bind address or a loopback
+        alias. A foreign Host (attacker.com resolving to 127.0.0.1) is rejected."""
+        h = (self.headers.get("Host") or "").strip().lower()
+        if not h:
+            return False
+        host = h[1:h.index("]")] if h.startswith("[") else h.split(":")[0]
+        return host in _ALLOWED_HOSTS
+
+    def _origin_ok(self):
+        """Anti CSRF (defense-in-depth on SameSite=Strict): a cross-origin Origin is rejected.
+        Requests without an Origin header (curl/CLI) pass here and rely on Host + SameSite."""
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        try:
+            host = (urlparse(origin).hostname or "").lower()
+        except ValueError:
+            return False
+        return host in _ALLOWED_HOSTS
 
     def _authorized(self):
         u = self._current_user()
@@ -2394,6 +2424,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._llm_gateway_chat()
         if not self._authorized():
             return
+        if not self._origin_ok():
+            return self._send(403, {"ok": False, "error": "cross-origin request rejected"})
         if path == "/api/llm/gateway_key/regenerate":
             if not self._require_admin():
                 return
