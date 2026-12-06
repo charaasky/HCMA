@@ -1,0 +1,9 @@
+# /etc/sudoers.d/hcma-monitor
+# Allows the MONITOR (non-root, single-writer) to STOP detection services ONLY after reaching
+# quorum (governed action `detener_servicio`, H4/#129). The monitor's governed executor calls
+# `sudo -n hcma-ctl stop <svc>`; hcma-ctl re-checks SUDO_UID == monitor UID (defense in depth).
+# NOPASSWD because the monitor runs as a service.
+#
+# This is the ONLY path that can stop a detection service. The dashboard user (charasky) is NOT
+# granted these commands, and hcma-ctl refuses the stop for any other sudo invoker.
+hcma-monitor ALL=(root) NOPASSWD: /usr/local/sbin/hcma-ctl stop hcma-monitor, /usr/local/sbin/hcma-ctl stop hcma-px-motor, /usr/local/sbin/hcma-ctl stop hcma-px-watcher, /usr/local/sbin/hcma-ctl stop hcma-audit-watcher

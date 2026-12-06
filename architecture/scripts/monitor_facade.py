@@ -800,6 +800,16 @@ class MonitorFacade:
         if action_type == "aprobar_cableado_herramienta":
             import tool_lifecycle as HR
             return {"ok": HR.approve_wiring(self.memory, objective, author)}
+        if action_type == "detener_servicio":
+            # H4 (#129): el stop de un servicio de DETECCIÓN exige quórum firmado. Al alcanzarlo,
+            # el monitor dispara el stop vía el helper privilegiado (sudo + hcma-ctl) con la señal
+            # `gobernado=True`; hcma_services rechaza ese mismo stop si viene del dashboard sin
+            # quórum. `objective` es el nombre del servicio (allowlist en hcma_services).
+            import hcma_services as HCS
+            if objective not in HCS.DETECTION_SERVICES:
+                return {"ok": False,
+                        "detalle": f"{objective} no es un servicio de detección gobernable"}
+            return HCS.service_action(objective, "stop", gobernado=True)
         return {"ok": False, "detalle": f"governed action cannot be executed: {action_type}"}
 
     def _op_propose_governed_action(self, op, session_id=None):

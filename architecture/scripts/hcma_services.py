@@ -56,6 +56,17 @@ CONTROLLABLE_SERVICES = [
     "hcma-llm-egress",
     "hcma-audit-watcher",
 ]
+
+# Servicios cuyo STOP degrada la DETECCIÓN (la capa que vigila al agente). Su `stop` NO es una
+# acción de un solo admin: exige quórum firmado (acción gobernada `detener_servicio`). La defensa
+# real está en `hcma-ctl` (root) + sudoers; esta lista es la misma clasificación, en profundidad.
+DETECTION_SERVICES = {
+    "hcma-monitor",
+    "hcma-px-motor",
+    "hcma-px-watcher",
+    "hcma-audit-watcher",
+}
+
 ACTIONS = {"restart", "start", "stop"}
 
 _PROPS = [
@@ -227,16 +238,25 @@ def service_status():
             "journal_helper": os.path.exists("/usr/local/sbin/hcma-ctl")}
 
 
-def service_action(service, action):
+def service_action(service, action, gobernado=False):
     """Relanza/mata un servicio HCMA vía helper privilegiado (allowlist cerrado).
 
-    Devuelve {ok: bool, error|detalle: str}. Nunca lanza. Falla cerrado si el
-    helper o el sudoers no están instalados.
+    `gobernado=True` indica que la llamada proviene del ejecutor de una ACCIÓN GOBERNADA
+    (`detener_servicio`) que ya alcanzó quórum firmado; el dashboard (gobernado=False) NO puede
+    detener servicios de DETECCIÓN directamente (H4: un solo admin/XSS no apaga la detección).
+
+    Devuelve {ok: bool, error|detalle: str}. Nunca lanza. Falla cerrado si el helper o el sudoers
+    no están instalados.
     """
     if action not in ACTIONS:
         return {"ok": False, "error": f"acción inválida: {action}"}
     if service not in CONTROLLABLE_SERVICES:
         return {"ok": False, "error": f"servicio no controlable: {service}"}
+    # H4: el stop de un servicio de DETECCIÓN exige quórum firmado. Sin la señal gobernada, se
+    # rechaza en el dashboard (la frontera real es hcma-ctl + sudoers, defensa en profundidad).
+    if action == "stop" and service in DETECTION_SERVICES and not gobernado:
+        return {"ok": False, "error":
+                f"detener {service} exige quórum firmado (acción gobernada detener_servicio)"}
     helper = "/usr/local/sbin/hcma-ctl"
     if not os.path.exists(helper):
         return {"ok": False, "error":
