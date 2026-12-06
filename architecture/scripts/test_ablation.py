@@ -81,18 +81,9 @@ COMPARTEN = {
     AB.CAS_ATOMICO: {"replay", "consumo_concurrente"},
 }
 
-# 'evasion_netlist' exige ejecutar ngspice de verdad (parseo): sin .deps/ngspice el conector
-# devuelve ok=False para CUALQUIER netlist y el ataque no puede demostrarse. Skip honesto.
-try:
-    import simulator as _SIM
-    _NGSPICE_DISPONIBLE = os.path.exists(_SIM.NGSPICE_BIN)
-except Exception:
-    _NGSPICE_DISPONIBLE = False
-
+# 'evasion_netlist' ya no ejecuta ngspice: el ataque usa safe_netlist() (puro), así que no hay
+# skip por dependencia (issue #104).
 for mecanismo, ataque in sorted(MECANISMO_A_ATAQUE.items()):
-    if ataque == "evasion_netlist" and not _NGSPICE_DISPONIBLE:
-        print(f"  ⏭️  SKIP 2. {mecanismo} -> {ataque}: ngspice no instalado ({_SIM.NGSPICE_BIN})")
-        continue
     AB.reset()
     AB.apagar(mecanismo)
     suite = SA.correr_suite()
