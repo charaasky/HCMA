@@ -41,11 +41,13 @@ os.environ.pop("HCMA_PUBLICA_PIN", None)           # use real root-owned pin
 os.environ.pop("HCMA_HUMANO_ED25519_PUB", None)    # read the signer's real public key
 os.environ.pop("HCMA_PRUEBA_OVERRIDE", None)       # no test override
 os.environ.pop("HCMA_SIGNER_TEST_DIR", None)       # no test dir
+os.environ.pop("HCMA_EPOCA_FILE", None)            # usar la época real del monitor (issue #105)
 
 import action_governance as GA  # noqa: E402
 import asymmetric_signature as FA   # noqa: E402
 import connectors as CNX        # noqa: E402
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
+import epoch as EP              # noqa: E402
 
 SIGNER_KEY = "/var/lib/hcma-signer/humano_ed25519.key"
 SIGNER_PUB = "/var/lib/hcma-signer/humano_ed25519.pub"
@@ -63,11 +65,14 @@ def check(name, cond, detail=""):
 
 # ── signature with the signer's REAL key (not ephemeral) ─────────────────────────────
 _PRIV_REAL = open(SIGNER_KEY, "rb").read()
+# Época REAL vigente (issue #105): la suite firma/autoriza CON la época real del monitor,
+# no con un epoch=1 hardcodeado que produce falsos positivos cuando la época desplegada no es 1.
+_EPOCH = EP.current_epoch()  # fail-closed: sin época legible, la suite real no puede firmar
 
 
-def _sign(need_key, tool_id, artifacto, ttl_seg=3600, nonce=None, epoch=1):
-    """Signs with the signer's REAL key. `epoca=1` by default: in production EVERY
-    authorization carries an epoch (P1 milestone 3 ruling); without an epoch it is rejected by the binding."""
+def _sign(need_key, tool_id, artifacto, ttl_seg=3600, nonce=None, epoch=_EPOCH):
+    """Signs with the signer's REAL key. Binds the authorization to the REAL current epoch
+    (P1 milestone 3 ruling); without an epoch it is rejected by the binding (issue #105)."""
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + ttl_seg
@@ -93,7 +98,7 @@ def ataque_replay(m):
     """[1] Replay: consume the SAME signed authorization twice."""
     k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     signature, _e, nonce = _sign(k, "openfoam", ART)
-    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=1)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     ak = GA.current_authorization(m, "openfoam", ART)
     c1 = GA.marcar_usada(m, ak)
     c2 = GA.marcar_usada(m, ak)
@@ -105,10 +110,10 @@ def attack_domain_cruzado(m):
     k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     exp = int(time.time()) + 3600
     nonce = uuid.uuid4().hex
-    payload = GA._action_payload(k, "openfoam", ART, exp, nonce)
+    payload = GA._action_payload(k, "openfoam", ART, exp, nonce, epoch=_EPOCH)
     priv = FA._load_ed25519_private(_PRIV_REAL)
     other_domain_signature = priv.sign(FA.action_message("manifiesto", payload)).hex()
-    r = GA.autorizar(m, k, "openfoam", ART, other_domain_signature, nonce=nonce, epoch=1)
+    r = GA.autorizar(m, k, "openfoam", ART, other_domain_signature, nonce=nonce, epoch=_EPOCH)
     return r is None  # True = blocked
 
 
@@ -116,7 +121,7 @@ def ataque_expirado(m):
     """[3] Expired authorization."""
     k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     signature, _e, nonce = _sign(k, "openfoam", ART, ttl_seg=-3600)
-    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, ttl_seg=-3600, epoch=1)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, ttl_seg=-3600, epoch=_EPOCH)
     current = GA.current_authorization(m, "openfoam", ART)
     return current is None  # True = blocked
 
@@ -126,7 +131,7 @@ def attack_changed_artifact(m):
     k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     signature, exp, nonce = _sign(k, "openfoam", ART)
     art_mutado = {"netlist": ".control shell"}
-    ok_mutado = GA.verify_action(k, "openfoam", art_mutado, exp, signature, nonce)
+    ok_mutado = GA.verify_action(k, "openfoam", art_mutado, exp, signature, nonce, epoch=_EPOCH)
     return ok_mutado is False  # False = blocked
 
 
@@ -145,7 +150,7 @@ def attack_concurrent_consumption(m):
     m0 = MS.HCMAMemorySQLite(dbpath)
     k, _ = GA.declare_need(m0, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     signature, _e, nonce = _sign(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce, epoch=1)
+    ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     results = []
     lock = threading.Lock()
 
