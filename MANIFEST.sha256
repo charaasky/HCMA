@@ -1,5 +1,5 @@
 {
- "commit": "91087c8585e22f4a5f804e68ef8c07fa410bac88",
+ "commit": "4b8cdf77f191f8546c6c0dacb733d4309642dec2",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -221,7 +221,7 @@
   "architecture/scripts/kernel_observer.py": "2b0969fa3e57d6dabf99ad56c49fd8e087614fc0ae8b6dfbadfc3c14e00e36e4",
   "architecture/scripts/lean_verifier.py": "a50231dc75b65a1586a5562728568876e0ec19f1464244b78bf32b8851360b4c",
   "architecture/scripts/led_luminaire_domain.py": "5ff3cb32631c6d3704574daeb8f853c882f02e40e3e29cb28ea3a71bc4dc990d",
-  "architecture/scripts/lineage.py": "4d0e7a502992906bf96a9fb6378d2336aa24e3e39fdc1c9a16178182943a8ed7",
+  "architecture/scripts/lineage.py": "dab23cf3b2ce6ed40b51171b28fb8e79fa0fc8b61a15ed4b3cecda53baa57667",
   "architecture/scripts/llm_egress_client.py": "39ded2c250b23aba999d29fc4478441e21e65b99fdacf7a12fd99af0010abc3a",
   "architecture/scripts/llm_egress_daemon.py": "7361d614d1f0cbdae0cd9f66f4f7df74abb34860e70f249cedeb953349087ea7",
   "architecture/scripts/llm_egress_proto.py": "65428e16ed973043b2bc103abb3585ea521a4fc23ee14a7cd9cf826573accd80",

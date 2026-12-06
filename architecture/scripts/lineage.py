@@ -160,8 +160,10 @@ def verified_closure(m, key, version):
             for dk, dv in df.items():
                 pila.append((dk, dv))
 
-    soporte = [{"key": k, "version": v, "tipo": _classify_root(k, fact)}
-               for k, v, fact in hojas]
+    nodos.sort(key=lambda n: (n["key"], n.get("version", -1)))
+    soporte = sorted(
+        ({"key": k, "version": v, "tipo": _classify_root(k, fact)} for k, v, fact in hojas),
+        key=lambda s: (s["key"], s["version"]))
     return {"nodos": nodos, "soporte_minimo": soporte, "grado": grade(m, key, version)}
 
 
