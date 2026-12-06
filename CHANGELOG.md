@@ -47,6 +47,26 @@ or independent source for the new expected value).
 
 ---
 
+## Cierre de H4 (quórum para `stop` de watchers de detección) — 2026-12-06
+
+- **Corrección (MEDIA)** `architecture/scripts/hcma_services.py` — nuevo `DETECTION_SERVICES`
+  (`hcma-monitor`, `hcma-px-motor`, `hcma-px-watcher`, `hcma-audit-watcher`); `service_action(…, gobernado=False)`
+  (dashboard) RECHAZA el `stop` de esos servicios: “exige quórum firmado”.
+- **Corrección (MEDIA)** `architecture/scripts/monitor_facade.py` — nuevo tipo de acción gobernada
+  `detener_servicio`: al alcanzar quórum, el monitor dispara el stop vía `service_action(gobernado=True)`.
+- **Corrección (MEDIA)** `architecture/deploy/hcma-ctl` (root) — `_stop_detection_allowed`: el `stop` de
+  un servicio de DETECCIÓN solo lo permite si el sudo-invoker es el MONITOR (`SUDO_UID == HCMA_MONITOR_UID`);
+  fail-closed sin sudo o con otro UID. Defensa en profundidad sobre el sudoers.
+- **Nuevo** `architecture/deploy/sudoers.hcma-monitor` — grant NOPASSWD estrecho para que el monitor
+  (y solo él) pueda `hcma-ctl stop <detección>`; `sudoers.hcma-dashboard` documenta el gate interno.
+- **Pendiente (deploy manual)** — instalar `sudoers.hcma-monitor` en `/etc/sudoers.d/` (paso root,
+  como el dashboard). El resto es código probado.
+- **Verificado por ejecución** — `test_governed_service_stop.py` (nuevo: dashboard rechaza stop de
+  detección, `detener_servicio` ejecuta con `gobernado=True`, gate `SUDO_UID` de `hcma-ctl`),
+  `test_governed_action.py`, `test_governed_quorum.py`, `test_monitor_facade.py`, `test_monitor_multiplex.py`.
+
+---
+
 ## Migración post-quantum (cripto, issue #102) — 2026-12-05
 
 - **Abstracción de firma** (`signature_scheme.py`) — registro de esquemas `ed25519` + `mldsa44/65/87`

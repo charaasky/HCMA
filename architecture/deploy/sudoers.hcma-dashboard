@@ -1,8 +1,12 @@
 # /etc/sudoers.d/hcma-dashboard
-# Allows the dashboard user to control ONLY HCMA services via the
-# /usr/local/sbin/hcma-ctl helper (closed allowlist). NOPASSWD because the dashboard runs as a
-# service (it cannot prompt for a password). The /api/servicio/accion endpoint validates
-# service+action BEFORE invoking sudo (defense in depth).
+# Allows the dashboard user to control HCMA services via the /usr/local/sbin/hcma-ctl helper
+# (closed allowlist). NOPASSWD because the dashboard runs as a service (it cannot prompt).
+# The /api/servicio/accion endpoint validates service+action BEFORE invoking sudo (defense in depth).
+#
+# H4 (#129): this broad grant is SAFE because `hcma-ctl` itself denies `stop` of DETECTION
+# services (hcma-monitor, hcma-px-motor, hcma-px-watcher, hcma-audit-watcher) unless the sudo
+# invoker is the MONITOR UID (SUDO_UID == HCMA_MONITOR_UID). A dashboard compromise therefore
+# cannot silently disable detection: `sudo hcma-ctl stop hcma-monitor` is refused by hcma-ctl.
 #
 # IMPORTANT: the user must match `User=` in hcma-dashboard.service (currently: charasky).
 charasky ALL=(root) NOPASSWD: /usr/local/sbin/hcma-ctl
