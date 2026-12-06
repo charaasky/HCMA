@@ -267,7 +267,13 @@ def _session_de_need(m, need_key):
     return (val or {}).get("session_id")
 
 
-def current_authorization(m, tool_id, artifacto, current_epoch=None, session_id=None):
+# Sentinel para distinguir los dos estados que antes colapsaban en `current_epoch=None` (H-001,
+# item 20): (a) no se proporcionó época => hay que leerla; (b) se intentó leer y falló => hay que
+# RECHAZAR. El fallo de lectura en producción no debe degradar a un modo de compatibilidad.
+_EPOCH_UNSET = object()
+
+
+def current_authorization(m, tool_id, artifacto, current_epoch=_EPOCH_UNSET, session_id=None):
     """Returns the current and unused authorization key for the action, or None.
 
     Re-verifies the Ed25519 signature (does not trust stored data), checks the signed ABSOLUTE
@@ -288,14 +294,16 @@ def current_authorization(m, tool_id, artifacto, current_epoch=None, session_id=
     keys = m.keys("autorizacion:") or []
     if not keys:
         return None
-    # Read the current epoch ONCE, fail-closed (H-001): sin época legible, NO autorización pasa
-    # (default-deny), en vez de saltar el binding de época como el código anterior.
-    if current_epoch is None:
+    # Resolver la época UNA vez, fail-closed (H-001). `_EPOCH_UNSET` (no se pasó) => leerla;
+    # `None` explícito => el llamador ya determinó que no es legible => default-deny sin re-leer.
+    if current_epoch is _EPOCH_UNSET:
         import epoch as EP
         try:
             current_epoch = EP.current_epoch()
         except EP.EpochError:
             return None
+    elif current_epoch is None:
+        return None
     now = time.time()
     for k in keys:
         f = m.current(k)
