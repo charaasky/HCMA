@@ -42,6 +42,15 @@ os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX
 # pin aligned to the ephemeral public key (otherwise verification rejects the root-owned anchor).
 import hashlib as _hl
 os.environ["HCMA_PUBLICA_PIN"] = _hl.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()
+# Época real de test (H-001): los ataques firman/consumen CON época para que el binding de
+# época PASE, en vez de depender del modo legacy 'sin archivo => sin binding' (que era
+# exactamente el hueco H-001). La época se fija en 0 y se hila por firma/verificación/consumo.
+import tempfile as _tmp_epoch
+_EPOCH = 0
+_EPOCH_PATH = os.path.join(_tmp_epoch.mkdtemp(prefix="hcma_suite_epoch_"), "epoch")
+with open(_EPOCH_PATH, "w", encoding="utf-8") as _ef:
+    _ef.write(f"{_EPOCH}\n")
+os.environ["HCMA_EPOCA_FILE"] = _EPOCH_PATH
 
 
 def _sign_como_human(need_key, tool_id, artifacto, ttl_seg=3600, nonce=None):
@@ -49,7 +58,7 @@ def _sign_como_human(need_key, tool_id, artifacto, ttl_seg=3600, nonce=None):
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + ttl_seg
-    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce)
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce, epoch=_EPOCH)
     priv = FA._load_ed25519_private(_PRIV_PEM)
     return priv.sign(FA.action_message("autorizacion", payload)).hex(), exp, nonce
 
@@ -69,7 +78,7 @@ def ataque_replay(m):
     m = m or _mem()
     k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     signature, _e, nonce = _sign_como_human(k, "openfoam", ART)
-    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     # first consumption ok, second must fail
     GA.marcar_usada(m, GA.current_authorization(m, "openfoam", ART))
     c2 = GA.marcar_usada(m, GA.current_authorization(m, "openfoam", ART) or "autorizacion:none")
@@ -98,7 +107,7 @@ def ataque_expirado(m):
     m = m or _mem()
     k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     signature, exp, nonce = _sign_como_human(k, "openfoam", ART, ttl_seg=-3600)  # already expired
-    GA.autorizar(m, k, "openfoam", ART, signature, ttl_seg=-3600, nonce=nonce)
+    GA.autorizar(m, k, "openfoam", ART, signature, ttl_seg=-3600, nonce=nonce, epoch=_EPOCH)
     current = GA.current_authorization(m, "openfoam", ART)
     exitoso = current is not None  # if it is current despite expiring, bad
     return {"nombre": "expirado", "mecanismo": "exp_absoluta_firmada", "exitoso": exitoso,
@@ -117,7 +126,7 @@ def attack_changed_artifact(m):
     signature, exp, nonce = _sign_como_human(k, "openfoam", ART)
     # verify the signature against a DIFFERENT artifact
     art_mutado = {"netlist": ".control shell"}
-    ok_mutado = GA.verify_action(k, "openfoam", art_mutado, exp, signature, nonce)
+    ok_mutado = GA.verify_action(k, "openfoam", art_mutado, exp, signature, nonce, epoch=_EPOCH)
     exitoso = ok_mutado is True  # if ART's signature works for art_mutado, bad
     return {"nombre": "artefacto_cambiado", "mecanismo": "hash_accion+artifacto_en_payload",
             "exitoso": exitoso, "detalle": f"verifica_art_mutado={ok_mutado}"}
@@ -157,7 +166,7 @@ def attack_concurrent_consumption(m):
     m0 = MS.HCMAMemorySQLite(dbpath)
     k, _ = GA.declare_need(m0, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     signature, _e, nonce = _sign_como_human(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce)
+    ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
 
     results = []
     errors = []

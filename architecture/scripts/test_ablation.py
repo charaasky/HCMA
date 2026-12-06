@@ -29,11 +29,9 @@ if SCRIPTS not in sys.path:
 
 # (revisión de seguridad) el runner de prueba es por UID real (root o UID>=1000); ya no hace falta
 # ninguna env var para habilitar el apagado de defensas.
-# aislar el binding de época (igual que test_gobernanza_accion): sin esto la época real de
-# producción (/var/lib/hcma-monitor/epoch) rechaza toda auth sin época y el ataque 'expirado'
-# queda bloqueado por época, no por la defensa que la ablación apaga.
-import tempfile as _tmp
-os.environ["HCMA_EPOCA_FILE"] = os.path.join(_tmp.mkdtemp(prefix="hcma_sin_epoca_"), "epoch")
+# Época de test: suite_adversarial crea un archivo de época REAL (época=0) y firma/consume CON
+# época, para que el binding de época PASE y la ablación aísle la defensa apagada (no quede
+# bloqueada por época, que era el hueco H-001).
 
 import ablation as AB  # noqa: E402
 import suite_adversarial as SA  # noqa: E402

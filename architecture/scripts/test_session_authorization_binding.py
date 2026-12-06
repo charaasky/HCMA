@@ -33,9 +33,14 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 _PRIV_PEM, _PUB_HEX = FA.generate_key_pair()
 os.environ["HCMA_HUMANO_ED25519_PUB"] = _PUB_HEX
 os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdigest()
-# Este test aísla el binding de SESIÓN: firma/consume sin época. Desactivamos la época
-# (archivo inexistente => EpochError => current_epoch=None) para no acoplar sesión a época.
-os.environ["HCMA_EPOCA_FILE"] = os.path.join(tempfile.mkdtemp(prefix="hcma_epoca_"), "epoca")
+# Época real de test (H-001): este test aísla el binding de SESIÓN. Firmamos/consumimos CON
+# época=0 para que el binding de época PASE (no acoplar sesión a época); el modo legacy
+# 'sin archivo => sin binding' era el hueco H-001.
+_EPOCH = 0
+_EPOCH_PATH = os.path.join(tempfile.mkdtemp(prefix="hcma_epoca_"), "epoch")
+with open(_EPOCH_PATH, "w", encoding="utf-8") as _ef:
+    _ef.write(f"{_EPOCH}\n")
+os.environ["HCMA_EPOCA_FILE"] = _EPOCH_PATH
 
 FAIL = []
 
@@ -49,7 +54,7 @@ def check(name, cond, detail=""):
 def _sign(need_key, tool_id, artifacto):
     nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
-    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce)
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce, epoch=_EPOCH)
     priv = FA._load_ed25519_private(_PRIV_PEM)
     signature = priv.sign(FA.action_message("autorizacion", payload)).hex()
     return signature, nonce
@@ -64,7 +69,7 @@ def test_session_copiada_de_need():
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
                                  session_id="boot1:10")
     signature, nonce = _sign(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
+    ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     f = m.current(ak)
     val = f.get("value") or {}
     check("autorización hereda session_id de la necesidad", val.get("session_id") == "boot1:10",
@@ -77,7 +82,7 @@ def test_filter_by_session_current():
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
                                  session_id="boot1:20")
     signature, nonce = _sign(k, "openfoam", ART)
-    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     check("sesión correcta ve la autorización vigente",
           GA.current_authorization(m, "openfoam", ART, session_id="boot1:20") is not None)
     check("sesión ajena NO ve la autorización",
@@ -91,7 +96,7 @@ def test_cas_not_consumed_from_other_session():
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE,
                                  session_id="boot1:30")
     signature, nonce = _sign(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
+    ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     # B (sesión ajena) intenta consumir lo de A
     r_b = GA.marcar_usada(m, ak, session_id="boot1:31")
     check("B (sesión ajena) NO consume la autorización de A", r_b is False, str(r_b))
@@ -111,7 +116,7 @@ def test_fail_closed_without_session():
     m = HCMAMemorySQLite(":memory:")
     k, _ = GA.declare_need(m, "obj", "openfoam", "simular", GA.RISK_REVERSIBLE)  # sin sesión
     signature, nonce = _sign(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce)
+    ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     # con filtro de sesión activo, una autorización sin sesión (None) no coincide con "boot1:40"
     check("autorización sin sesión no se consume desde una sesión concreta",
           GA.current_authorization(m, "openfoam", ART, session_id="boot1:40") is None)
