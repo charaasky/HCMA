@@ -37,6 +37,11 @@ GUEST_FD = 3  # fd inside the sandbox where the agent reads/writes the IPC
 # the launcher reports it to the monitor at the end to classify/record escapes (gvisor_monitoring).
 GVISOR_LOG = os.environ.get("HCMA_GVISOR_LOG", "")
 
+# (hallazgo #5) un log de gVisor inflado por un agente hostil no debe reventar el frame del
+# protocolo (1 MiB) ni consumir memoria sin límite: se lee SOLO la cola y se trocea en frames.
+MAX_LOG_TAIL_BYTES = 1 << 20     # 1 MiB: solo la cola del log (acota la memoria de lectura)
+LOG_CHUNK_BYTES = 256 * 1024     # margen 4x bajo MAX_FRAME_BYTES (1 MiB) por frame
+
 # ── Modo B (process sandbox, sin KVM/gVisor) ─────────────────────────────────────
 BWRAP = "/usr/bin/bwrap"
 AGENT_GUEST_DIR = "/tmp/hcma_agente"  # under the /tmp tmpfs (writable mount point; /usr/local is read-only)
@@ -144,19 +149,38 @@ def lanzar_bwrap(sock):
     return subprocess.run(_bwrap_cmd(), pass_fds=(GUEST_FD,), preexec_fn=_set_rlimits)
 
 
+def _read_log_tail(path):
+    """Lee SOLO la cola del log (últimos ~MAX_LOG_TAIL_BYTES) como lista de líneas, descartando
+    la primera línea parcial (se empieza a mitad de línea al buscar desde el final)."""
+    start = 0
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            start = max(0, size - MAX_LOG_TAIL_BYTES)
+            f.seek(start)
+            data = f.read()
+    except OSError:
+        return []
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    if start > 0 and lines:
+        lines = lines[1:]  # primera línea parcial (empezamos a mitad de línea)
+    return lines
+
+
 def reportar_log_gvisor(agent_id):
     """Reads gVisor's debug-log and reports it to the monitor to classify/record escapes.
 
     It is processed AT THE END (when runsc finishes): immediate protocol blocking is covered by the
     monitor (invalid frame); escapes INSIDE the sandbox (network/fs_host/privileges/resources)
-    are recorded here at close. The classifier (gvisor_monitoring) is conservative."""
+    are recorded here at close. The classifier (gvisor_monitoring) is conservative.
+
+    (hallazgo #5) solo la cola del log se envía, y troceada en frames < 1 MiB: un log inflado no
+    reventaba el frame ni suprimía el reporte de salida anómala. Best-effort: un fallo aquí no se
+    propaga (el reporte de salida va en try/finally en __main__)."""
     if not GVISOR_LOG or not os.path.exists(GVISOR_LOG):
         return None
-    try:
-        with open(GVISOR_LOG, "r", errors="replace") as f:
-            lines = f.read().splitlines()
-    except OSError:
-        return None
+    lines = _read_log_tail(GVISOR_LOG)
     if not lines:
         return None
     try:
@@ -164,8 +188,23 @@ def reportar_log_gvisor(agent_id):
     except OSError:
         return None
     try:
-        return IPC.MonitorClient(sock=s).request(
-            {"tipo": "procesar_log_gvisor", "agent_id": agent_id, "lineas": lines})
+        client = IPC.MonitorClient(sock=s)
+        chunk = []
+        size = 0
+        for ln in lines:
+            chunk.append(ln)
+            size += len(ln) + 4  # estimación conservadora (JSON quote/comma/escape)
+            if size >= LOG_CHUNK_BYTES:
+                client.request({"tipo": "procesar_log_gvisor", "agent_id": agent_id,
+                                "lineas": chunk})
+                chunk = []
+                size = 0
+        if chunk:
+            client.request({"tipo": "procesar_log_gvisor", "agent_id": agent_id,
+                            "lineas": chunk})
+        return True
+    except Exception:
+        return None  # best-effort: no impedir el reporte de salida anómala
     finally:
         try:
             s.close()
@@ -209,7 +248,11 @@ if __name__ == "__main__":
     else:
         r = lanzar(s)
     s.close()
-    if BACKEND == "runsc":
-        reportar_log_gvisor(agent_id)
-    reportar_exit_anomalo(agent_id, r.returncode)
+    # (hallazgo #5) el reporte de salida anómala DEBE correr aunque el reporte del log falle
+    # (p. ej. FrameError por log inflado): try/finally.
+    try:
+        if BACKEND == "runsc":
+            reportar_log_gvisor(agent_id)
+    finally:
+        reportar_exit_anomalo(agent_id, r.returncode)
     sys.exit(r.returncode)
