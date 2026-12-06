@@ -474,6 +474,13 @@ Four deliberate trade-offs, documented so the papers don't overclaim:
   writes a `revocado:<key>` denylist (content hash + shingles) that blocks re-appearance by key or
   similar value, but the content stays on disk as **tamper-evident forensic evidence**. The
   "right to be forgotten" is invalidation + denylist, not byte-level erasure.
+- **The value-match denylist is deliberately coarse for short/common values** — revoking a fact
+  blocks future writes with an **equal or similar value** (Jaccard over character 4-grams ≥ 0.75),
+  not just the same key. For short values (`"sí"`, `"42"`, `"v"`) this means revoking one key also
+  blocks re-writing an *unrelated* key with the same value (in the same scope: public, or the same
+  private owner). This is intentional anti-re-appearance (the revoked knowledge must not be re-learned
+  under another key), but it is coarse: cross-user isolation still holds (a revocation by A never
+  blocks B's writes).
 - **The hash chain is unkeyed** — `facts_log` is a SHA-256 chain without a secret, so an attacker
   with full write access to the store could recompute it. The real trust anchor lives **outside the
   store**: the signed checkpoint (`checkpoint.json` + Ed25519 `checkpoint.sig` against
