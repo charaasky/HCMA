@@ -1,5 +1,7 @@
 # HCMA benchmark — imagen reproducible de la batería (R6).
-FROM python:3.11-slim
+# Base fijada por DIGEST (multi-arch manifest list de python:3.11-slim, 2026-12-06):
+#   docker buildx imagetools inspect python:3.11-slim   # para actualizar el digest
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 WORKDIR /benchmark
 

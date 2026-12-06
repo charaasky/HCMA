@@ -1,0 +1,20 @@
+# HCMA lockfile (reference platform: linux x86_64, cp311-abi3 / py3-none-any).
+# Generated 2026-12-06 from the EXACT wheels tested in this environment.
+#
+# Install with hash verification (paranoid path, closes H6 supply chain):
+#   python3 -m pip install --require-hashes -r requirements.lock
+#
+# These hashes pin the SPECIFIC wheels below. They are platform- and Python-version-specific
+# (the reference host). For a full cross-platform/cross-python hash set, regenerate with:
+#   pip-compile --generate-hashes requirements.txt --output-file requirements.lock
+# (that expands every supported wheel + sdist per pinned version).
+cryptography==51.0.1 \
+    --hash=sha256:17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+defusedxml==0.7.1 \
+    --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
+pint==0.26.2 \
+    --hash=sha256:c94124cdb19baa1a84bb65c8bb9a620a9636b9b9cd80f32f30ad7ff795ea2eb8
+psutil==7.2.2 \
+    --hash=sha256:076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9
+pymupdf==2.2 \
+    --hash=sha256:62f4e616192d86419f94ce59c9de498e5f735c682908488c1305f4acec8b0dc0

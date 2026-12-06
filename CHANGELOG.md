@@ -31,6 +31,22 @@ or independent source for the new expected value).
 
 ---
 
+## Cierre de H6 (supply chain: lockfile + Dockerfile por digest) — 2026-12-06
+
+- **Corrección (BAJA)** `requirements.txt` — `>=` sin lock => PINNED a las versiones probadas
+  (`pint==0.26.2`, `cryptography==51.0.1`, `psutil==7.2.2`, `defusedxml==0.7.1`, `pymupdf==2.2`).
+  `PyMuPDF` (nombre viejo) => `pymupdf` (distribución renombrada).
+- **Nuevo** `requirements.lock` — `==` + `--hash=sha256:...` (plataforma de referencia linux x86_64).
+  Instalar con `pip install --require-hashes -r requirements.lock`. Para el set completo
+  cross-platform: `pip-compile --generate-hashes`.
+- **Corrección (BAJA)** `architecture/benchmark/reproduce/Dockerfile` — base fijada por DIGEST
+  (`python:3.11-slim@sha256:70328419…`); `reproduce/requirements.txt` pineado (`cryptography==51.0.1`).
+- **Pendiente documentado** — imágenes de CI (`python:3.11`, `docker:latest`, `trivy:latest` en
+  `.gitlab-ci.yml`) siguen flotando; `trivy:latest` flota a propósito (escáner más nuevo).
+- **Verificado** — hashes del lock coinciden con los wheels descargados de PyPI (sha256 1:1).
+
+---
+
 ## Migración post-quantum (cripto, issue #102) — 2026-12-05
 
 - **Abstracción de firma** (`signature_scheme.py`) — registro de esquemas `ed25519` + `mldsa44/65/87`
