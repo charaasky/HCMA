@@ -1,5 +1,5 @@
 {
- "commit": "8cc1cd981495123de6f1c0802d04e5808c92a5be",
+ "commit": "2b14377638cfd4de3ceeb4d9194619dd78a16e66",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -381,7 +381,7 @@
   "architecture/scripts/test_reconciliation.py": "6d3aaf6ed51210fed69dee2d0890086e5ff0f309781d8e0988b781d985f090b5",
   "architecture/scripts/test_refinement_lean.py": "1f6a90fb56df9d4c21a9e638c21b9d0d90117a30c37f33fb6b72c4a3fd9cda11",
   "architecture/scripts/test_request_egress_gate.py": "b9592bf00c52e430a5f0adc821c2db612e2389d6e643ad47f6ee781ba423f2af",
-  "architecture/scripts/test_research_full_equivalence.py": "0c9aabbcbb6a948b83e31d6c5c99bf7fb71537482a5cb411e2055ea547256fe1",
+  "architecture/scripts/test_research_full_equivalence.py": "c547bed0e8ebdde8f34cd1444c526c98850b1d5a4daabb7835b649853dbce526",
   "architecture/scripts/test_retrieval_entities.py": "5f66eeedfc2cba393b2fb628c509ab67fce4f69705c20810c7a4c64d336a3181",
   "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
   "architecture/scripts/test_scale.py": "04bdd3a7d67a5b497097c8310dd2ae693623dddcf23122f64517272f8ed0cb57",
@@ -443,7 +443,7 @@
   "architecture/vm/hcma-vm-teardown.sh": "6f6b947659288dabb0954693369d8776439ad0d8c8ba5c997ec7f8944103723e",
   "architecture/vm/hcma-vm-test.sh": "dc1044bd6aa93a223f69797d2a79e714226721ac0b3e928f8052bbf79be31b61",
   "hcma/__init__.py": "2f66c5e04388782ab78f62b67824c63db630059e88d31b56a6576cdc06f1ae46",
-  "hcma/memory.py": "3167ed35d7185820dace2bc451506f28fa0ee504c9258962c20897a1919f9c13",
+  "hcma/memory.py": "6d4b93851536bf392166fbf01c74699e6931f66f6440e0bdff1b0fd686780270",
   "hcma/recall.py": "f703cd073b977595d2e6317a2f99c9d0726f6aaf26d4add32ec0afa765bdb60d",
   "spec/lean/HCMA.lean": "917cc7f59095774b05e46907a488d07546623f29df406f069dab9ff890fe24ac",
   "spec/lean/lakefile.lean": "8a894526f8c70a329abeb82a90486e44b798b2bf5f4306558fda983ec20a97d0",
