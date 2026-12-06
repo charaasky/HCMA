@@ -113,3 +113,74 @@ def grade_reason(m, key, version):
     order = {"canonico": 3, "conforme": 2, "desconocido": 1}
     g = min(deps.values(), key=lambda x: order[x])
     return g, deps
+
+
+def verified_closure(m, key, version):
+    """Transitive closure of the lineage DAG rooted at (key, version).
+
+    Deterministic audit primitive (ProofEvolve, arXiv:2608.26334): the "verified closure" of a
+    fact = every fact transitively reachable via `derived_from`, plus the MINIMAL SUPPORT (the
+    leaves / independent anchors). Does NOT touch the core; reuses get_version + derived_from.
+
+    Returns:
+      - `nodos`: list of {key, version, verified, authority, fuente, presente} for the whole closure.
+      - `soporte_minimo`: the leaves (roots), classified by type (oraculo / evidencia / spec /
+        desconocida). These are the independent anchors; everything else derives from them.
+      - `grado`: the computed confidence grade (canonico > conforme > desconocido).
+    """
+    f = m.get_version(key, version)
+    if f is None:
+        return {"nodos": [], "soporte_minimo": [], "grado": "desconocido"}
+
+    nodos = []
+    seen = set()
+    hojas = []  # (key, version, fact|None)
+    pila = [(key, version)]
+    while pila:
+        k, v = pila.pop()
+        if (k, v) in seen:
+            continue
+        seen.add((k, v))
+        ff = m.get_version(k, v)
+        if ff is None or ff.get("stale"):
+            nodos.append({"key": k, "version": v, "presente": False})
+            hojas.append((k, v, None))
+            continue
+        nodos.append({
+            "key": k, "version": v,
+            "verified": bool(ff.get("verified")),
+            "authority": bool(ff.get("authority")),
+            "fuente": ff.get("fuente"),
+            "presente": True,
+        })
+        df = ff.get("derived_from") or {}
+        if not df:
+            hojas.append((k, v, ff))
+        else:
+            for dk, dv in df.items():
+                pila.append((dk, dv))
+
+    soporte = [{"key": k, "version": v, "tipo": _classify_root(k, fact)}
+               for k, v, fact in hojas]
+    return {"nodos": nodos, "soporte_minimo": soporte, "grado": grade(m, key, version)}
+
+
+def anchoring_audit(m):
+    """Detects any fact that reached `verified` with source 'modelo' (self-certification).
+
+    The core invariant (Relativity of AGI, arXiv:2601.17335; GAI, arXiv:2609.13406): the model
+    can never mint a verified/authoritative fact, because self-certification is ill-posed. This
+    scans the WHOLE store for violations (should return []). Belt-and-suspenders on top of the
+    write-path guard (`modelo` ∉ TRUSTED_SOURCES).
+
+    Returns a list of {key, version, fuente, verified, authority}.
+    """
+    viol = []
+    for r in m.conn.execute(
+            "SELECT version, key, verified, authority, fuente FROM facts WHERE verified=1"):
+        if r["fuente"] == "modelo":
+            viol.append({
+                "key": r["key"], "version": r["version"], "fuente": r["fuente"],
+                "verified": bool(r["verified"]), "authority": bool(r["authority"]),
+            })
+    return viol

@@ -67,6 +67,14 @@ Implementación de cada baseline (qué módulo usa y cuál reemplaza):
 > Nota de honestidad: B1 y B2 comparten el *mismo store*; la diferencia es **quién decide** (LLM vs
 > gate). Esto es lo que convierte la ablación en evidencia causal, no en comparación de bibliotecas.
 
+### 1b. Indexado de garantías (honestidad, Relativity of AGI)
+
+Las hipótesis H1–H4 **no** son claims universales: cada resultado queda **indexado** por
+(familia de tareas §2, distribución = el dataset fijado, presupuesto = N seeds + LLM congelado).
+Siguiendo *Relativity of AGI* (arXiv:2601.17335) — la generalidad es relacional y no
+distribution-independent — el reporte declara explícitamente ese índice para no vender un resultado
+de una familia como "inteligencia general". Es un requisito de honestidad del benchmark, no un detalle.
+
 ---
 
 ## 2. Escenarios (familias de tareas)
