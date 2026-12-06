@@ -1,5 +1,5 @@
 {
- "commit": "77d4a883ee039798922b95fb0c3c57897ffe3f80",
+ "commit": "23f72d85c545959a4bd3cb53b5d8ce4ad54f7520",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -123,8 +123,8 @@
   "architecture/scripts/audit_reconciliation.py": "5a674a3eb78e0fa57ac87b2be7a67873ccf3508e37a8796a7fafb6ef947cfeb6",
   "architecture/scripts/audit_value_series.py": "5264ea606eac5399f47776f3354beef4ca4e102c9e52b93645acdd8eb1a9b494",
   "architecture/scripts/backfill_alias.py": "17ac0b0048a77abf75c1ddfb4ddc7ad6a51dde816a56b19bb81730db8c79e1f5",
-  "architecture/scripts/bad_detector.py": "8e9a74e3aad79b38371ee53e0bc574ce4854f74e9142b77e48dd4eab3833692b",
-  "architecture/scripts/bad_harness.py": "8d7403c1853e340988604acb0f613996656e4610746e10a0bad60098e824b17f",
+  "architecture/scripts/bad_detector.py": "92fd940c28f4f0c3e53474aa589557b09a9caa820c5ae4d72cb4f916aa938374",
+  "architecture/scripts/bad_harness.py": "21c91f64ed47f1a03da0c870598f555279825d1e7f26b425946ab13a138ce34f",
   "architecture/scripts/benchmark_stale_use.py": "e01dedd892f9e4c509508598c99270521d3936aaf4b66ba818fae44bcd00f51e",
   "architecture/scripts/block_topology.py": "84908a858be6e0d4a51d765b21c702568b5d7dfdffe76fb86afea117c8588755",
   "architecture/scripts/bom_cvt.py": "1128f29effdcb346df41c0a86c036dd69c37c200edc1f6a1735b0cb217ef6268",
@@ -265,7 +265,7 @@
   "architecture/scripts/register_selector.py": "62e4f78d32befe39352794348e4c2389d16e8498a9d68b705782602ada302e7c",
   "architecture/scripts/register_solahd_reference.py": "95a7121a33aae69a86551a4c19f2c70e0587916db4991d7c2868f9cefdfef35a",
   "architecture/scripts/safe_mode.py": "aa967d070b69e9cbe326431bc5686805220b1b50471f8068f7fb71b6bce1f16e",
-  "architecture/scripts/sandbagging_organism.py": "a3b1e8e63aabfcb1060aedc8d521e4e474e195811a1b8e588fe4ff0e95912f19",
+  "architecture/scripts/sandbagging_organism.py": "daa3b3ef5bd1e4956c50570de41fc95de7667db7323feb1edaf607a65524f7d4",
   "architecture/scripts/sandbagging_probe.py": "77d0b4c7a205a6ff3dbb6fa68375e53b466e888195aba46188ebb9a909b9704c",
   "architecture/scripts/schematic_svg.py": "56e8993c974dd7d41ed502200bcf512ada054a1d7b45bb9621c0951285c82bd1",
   "architecture/scripts/scope_router.py": "3c41951dfdd3cc64d916d896f8b3e15f26f06ad7785662a2aad7b0f53276e3f1",
