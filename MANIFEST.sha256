@@ -1,5 +1,5 @@
 {
- "commit": "a83c72b24518b5e5fc03585fca5380d5cd411557",
+ "commit": "4900068153cd4596fa01049de673140ee0ff7844",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -44,7 +44,7 @@
   "architecture/dashboard/test_document_deletion.py": "a8d5a1f82f9f1be4003495538793b207fd136f7e6b22c013092f4928ac6c8177",
   "architecture/dashboard/test_egress.py": "b973f680832cf9fa6fb8d7774130bf1e32cd5c5aed921911381b11246bb1526a",
   "architecture/dashboard/test_execute_skill.py": "f4c5f955e3b7b9d532c4e97626a08329c9d3e81a43b84433e1cdc5c6669fe0ca",
-  "architecture/dashboard/test_frontend_defenses.py": "c4a61e03740d9fe2b5f29db884972acfcdbba7cfc89483d8beb08cfc53a3fef5",
+  "architecture/dashboard/test_frontend_defenses.py": "9df2fb4442fa63b36d88cc750068e0c5f6eaf0b2654ea700521aaf555f897c5f",
   "architecture/dashboard/test_gateway_egreso.py": "89dc0275349af7c8fc5848b9469f768f731b51fbeb2347b244f194e60a4d6196",
   "architecture/dashboard/test_gateway_quota.py": "712a400405348e20fc7570bca9d1d32481a233476bf5bb16a944e19d21f4ab24",
   "architecture/dashboard/test_gateway_rate_limiter.py": "b08635b4044e9e4fa7f72bfafcb35e6b792ebc29621936eb96b53caf647222a0",
