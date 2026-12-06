@@ -1,13 +1,14 @@
 #!/bin/sh
-# run_python_tests.sh — corre la suite CORE de tests Python de HCMA y falla si alguno falla.
+# run_python_tests.sh — run the HCMA core Python test suite and fail on errors.
 #
-# Recorre todos los test_*.py de architecture/scripts/ y architecture/dashboard/.
-# Los tests de dominio/formal (ngspice/OpenFOAM/Mathlib, árbol .deps/ gitignored) hacen
-# skip gracioso cuando esas herramientas no están (no ImportError): no son regresión del core.
-# Requiere: python3 + `pip install -r requirements.txt` (pint, cryptography, psutil, PyMuPDF).
+# Runs test_*.py in architecture/scripts/ and architecture/dashboard/.
+# Domain and formal tests skip when optional ngspice/OpenFOAM/Mathlib tools under
+# the ignored .deps/ directory are unavailable.
+# Requires Python 3 and dependencies from requirements.txt (pint, cryptography,
+# psutil, and PyMuPDF).
 #
-# Uso:  sh .gitlab-ci/run_python_tests.sh
-# Exit: 0 = todo OK, 1 = al menos un test falló.
+# Usage: sh .gitlab-ci/run_python_tests.sh
+# Exit: 0 when all tests pass; 1 if any test fails.
 set -u
 
 fail=0
@@ -25,5 +26,5 @@ for d in architecture/scripts architecture/dashboard; do
 done
 
 echo ""
-echo "Python core tests: $count archivos, $([ "$fail" -eq 0 ] && echo '0 fallos' || echo 'CON FALLOS')"
+echo "Python core tests: $count files, $([ "$fail" -eq 0 ] && echo '0 failures' || echo 'FAILURES')"
 exit "$fail"

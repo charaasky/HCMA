@@ -75,7 +75,7 @@ graph_bad["nets"].append(
 ok2, defs2 = TB.validate_graph(graph_bad)
 check("2a. mezcla potencia/señal rechazada", not ok2, str(defs2))
 check("2b. defecto menciona dominios incompatibles",
-      any("incompatibles" in d for d in defs2), str(defs2))
+      any("incompatible domains" in d for d in defs2), str(defs2))
 
 print("\n[3] sin grafo -> AUSENTE -> formula_suelta")
 grade3, _ = TB.grade_from_blocks({}, signed=False)

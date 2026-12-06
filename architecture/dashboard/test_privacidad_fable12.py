@@ -48,10 +48,10 @@ def _priv(m, key, value, usuario):
 def test_entidad_rechaza_namespace_u():
     m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
-    check("facts_entidad('u') vacío", m.facts_entidad("u") == [])
-    check("facts_entidad('u:alice') vacío", m.facts_entidad("u:alice") == [])
+    check("facts_entidad('u') vacío", m.entity_facts("u") == [])
+    check("facts_entidad('u:alice') vacío", m.entity_facts("u:alice") == [])
     check("facts_entidad('banco') ve lo propio", any(f["key"] == "u:alice:banco:pin"
-          for f in m.facts_entidad("banco", usuario="alice")))
+          for f in m.entity_facts("banco", usuario="alice")))
 
 
 # ── #3: tombstone con alcance + shingles hasheados + buscar sin tombstones ──
@@ -164,13 +164,13 @@ def test_bloque_entidad_vacio():
           res is not None and res.get("facts") == [], str((res or {}).get("facts")))
 
 
-# ── #10: claim sin autor no rinde "Me dijiste" ──────────────────────────────
+# ── #10: claim sin autor no rinde "You told me" ──────────────────────────────
 def test_claim_sin_autor_neutro():
     m = HCMAMemorySQLite(_tmp())
     m.write("perra:nombre", "luna", source="chat:usuario", meta={"tipo": "claimed"})
     d = HR.resolve("como se llama mi perra", m, usuario="mauro")
     txt = HR.render_claimed(d, usuario="mauro")
-    check("claim sin autor no rinde 'Me dijiste'", "Me dijiste" not in txt, txt[:70])
+    check("claim sin autor no rinde 'Me dijiste'", "You told me" not in txt, txt[:70])
     check("atribución neutra ('un usuario')", "a user" in txt, txt[:70])
 
 

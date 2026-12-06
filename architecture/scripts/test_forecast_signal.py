@@ -5,7 +5,7 @@
 
 Verifica: (1) forecast_signal calcula drift; (2) op escribir_forecast persiste observed
 (verified=0/authority=0, fuente forecast:<metodo>); (3) el trigger DB bloquea la promoción a
-verified; (4) la op está en GOVERNANCE_OPS (humano) y NO en AGENT_OPS. Exit 0 = OK, 1 = FAIL.
+verified; (4) la op está en GOBERNANZA_OPS (humano) y NO en AGENTE_OPS. Exit 0 = OK, 1 = FAIL.
 """
 import os
 import sys
@@ -25,7 +25,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -65,7 +65,7 @@ def test_escribir_forecast():
                   "value": {"actual": 10.0, "forecast": 6.0, "drift": 4.0}, "metodo": "ewma"})
     check("escribir_forecast ok + tier observed", r.get("ok") and r.get("tier") == "observed", str(r))
     f = m.current_raw("forecast:drift:deteccion")  # observed (authority=0) => current() no lo ve
-    check("fact observed (verified=0 authority=0 source=forecast:ewma)",
+    check("fact observed (verified=0 authority=0 fuente=forecast:ewma)",
           f is not None and not f["verified"] and not f["authority"]
           and f["fuente"] == "forecast:ewma", str(f))
     # promoción a verified debe ser bloqueada por el trigger DB
@@ -84,8 +84,8 @@ def test_key_invalida():
 
 
 def test_allowlist():
-    check("escribir_forecast en GOVERNANCE_OPS (humano)", "escribir_forecast" in MM.GOVERNANCE_OPS)
-    check("escribir_forecast NO en AGENT_OPS (agente no confiable)",
+    check("escribir_forecast en GOBERNANZA_OPS (humano)", "escribir_forecast" in MM.GOVERNANCE_OPS)
+    check("escribir_forecast NO en AGENTE_OPS (agente no confiable)",
           "escribir_forecast" not in MM.AGENT_OPS)
 
 

@@ -32,7 +32,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -109,7 +109,7 @@ def test_alias_y_entidad():
     check("bloque de entidad: mauro ve su perra privada (verified)", "u:mauro:perra:color" in keys, str(keys))
     check("canario bloque de entidad: ana no resuelve 'guiya'",
           MC.resolve_alias("de que color es mi guiya", None, usuario="ana") is None)
-    fe = {f["key"] for f in m.facts_entidad("perra", usuario="ana")}
+    fe = {f["key"] for f in m.entity_facts("perra", usuario="ana")}
     check("canario facts_entidad: ana nunca ve u:mauro:*", not any(k.startswith("u:mauro:") for k in fe), str(fe))
     blk = MC.entity_block(res)
     check("bloque inyectado sin prefijo de dueño", "u:mauro" not in blk, blk[:80])

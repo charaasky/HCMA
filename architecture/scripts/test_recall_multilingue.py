@@ -25,7 +25,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -40,7 +40,7 @@ def test_tokenizacion():
           str(word_tokens("घोड़ा")))
 
 
-def test_quitar_acentos():
+def test_strip_accents():
     check("acento latino se quita", _strip_accents("josé") == "jose", repr(_strip_accents("josé")))
     check("devanagari nukta se preserva", "ड़" in _strip_accents("घोड़ा"),
           repr(_strip_accents("घोड़ा")))
@@ -77,7 +77,7 @@ def test_latin_regresion():
 
 if __name__ == "__main__":
     test_tokenizacion()
-    test_quitar_acentos()
+    test_strip_accents()
     test_gate_multilingue()
     test_latin_regresion()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

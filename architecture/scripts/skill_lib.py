@@ -81,34 +81,34 @@ _PELIGROSOS = {"open", "exec", "eval", "compile", "globals", "locals", "vars", "
 def _validate_ast(codigo: str):
     """AST allowlist (finding 12): closes the escape from the isolated `exec`.
 
-    The exec with trimmed builtins is NOT a sandbox: it escapes via arbitrary attributes
-    (`().__class__.__mro__...`) or via a generator's frame (`(... for ...).gi_frame.f_back`).
-    Here we reject the vectors at the root: attributes (except math./cmath.), names with `_`,
-    lambdas/generators/comprehensions, imports, classes, yield/await and dangerous names.
+    El exec con builtins recortados NO es sandbox: se escapa con atributos arbitrarios
+    (`().__class__.__mro__...`) o con el frame de un generador (`(... for ...).gi_frame.f_back`).
+    Acá rechazamos de raíz los vectores: atributos (salvo math./cmath.), nombres con `_`,
+    lambdas/generators/comprehensions, imports, clases, yield/await y nombres peligrosos.
     """
     try:
         tree = ast.parse(codigo)
     except SyntaxError as e:
-        raise ValueError(f"impl does not parse: {e!r}") from e
+        raise ValueError(f"impl no parsea: {e!r}") from e
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute):
             base = node.value
             if not (isinstance(base, ast.Name) and base.id in ("math", "cmath")):
-                raise ValueError("Attribute not allowed (only math./cmath.)")
+                raise ValueError("Attribute no permitido (solo math./cmath.)")
         elif isinstance(node, ast.Name):
             if node.id.startswith("_"):
-                raise ValueError(f"name with '_' not allowed: {node.id}")
+                raise ValueError(f"nombre con '_' no permitido: {node.id}")
             if node.id in _PELIGROSOS:
-                raise ValueError(f"name not allowed: {node.id}")
+                raise ValueError(f"nombre no permitido: {node.id}")
         elif isinstance(node, (ast.Lambda, ast.GeneratorExp, ast.ListComp, ast.SetComp,
                                ast.DictComp)):
-            raise ValueError("lambda/generator/comprehension not allowed (frame escape)")
+            raise ValueError("lambda/generator/comprehension no permitidos (escape de frame)")
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            raise ValueError("import not allowed (the sandbox already provides math/cmath)")
+            raise ValueError("import no permitido (el sandbox ya da math/cmath)")
         elif isinstance(node, (ast.ClassDef, ast.Global, ast.Nonlocal)):
-            raise ValueError("class/global/nonlocal not allowed")
+            raise ValueError("class/global/nonlocal no permitidos")
         elif isinstance(node, (ast.Yield, ast.YieldFrom, ast.Await, ast.AsyncFunctionDef)):
-            raise ValueError("yield/await not allowed")
+            raise ValueError("yield/await no permitidos")
     return True
 
 
@@ -133,7 +133,7 @@ def _execute_fn(fn, inputs):
             "in-process skill execution requires the main thread; use execute_in_subprocess")
 
     def handler(signum, frame):
-        raise TimeoutError(f"skill exceeded {_SKILL_TIMEOUT_SEG:g}s")
+        raise TimeoutError(f"skill excedió {_SKILL_TIMEOUT_SEG:g}s")
 
     prev = signal.signal(signal.SIGALRM, handler)
     signal.alarm(max(1, int(_SKILL_TIMEOUT_SEG)))
@@ -145,7 +145,7 @@ def _execute_fn(fn, inputs):
 
 
 def _compile_impl(code: str, entrypoint: str):
-    """Compiles `code` in an isolated namespace and returns the `entrypoint` callable.
+    """Compiles `codigo` in an isolated namespace and returns the `entrypoint` callable.
 
     I15 (purity): the impl does NOT have access to HCMA, fs, network, time, nor free import.
     Only `math`/`cmath` (pure modules) and minimal builtins. `_validate_ast` (finding 12) closes
@@ -471,7 +471,7 @@ def executable_skills(m):
     """Ids of skills with a canonical `ok:<impl_hash>`, with their COMPUTED grade (lineage).
 
     Returns {id: {impl_hash: {'ok_version': int, 'grado': str}}} partitioned by COMPUTED
-    (not declared) grade. `grado` comes from `lineage.grade()` over the `ok`.
+    (not declared) grade. `grado` comes from `linaje.grade()` over the `ok`.
     """
     import lineage as _lineage
     out = {}

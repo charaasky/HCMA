@@ -13,9 +13,8 @@ query ''is it off?'' always answers ''on''.'
 
 Applied redesign (root of trust by UID, not by environment variable):
 
-  - `test_mode()` derives from WHO runs the process (getuid), NOT from an env var. The test
-    runner runs as a HUMAN (UID >= 1000) or root; the agent (hcma-agent) and the services are
-    NEVER test UIDs. Thus
+  - `test_mode()` derives from the real process UID, not an environment variable. Root and
+    interactive users (UID >= 1000) are test runners; system services are not. Thus
     the agent cannot self-grant test mode by setting an env var in a subprocess.
   - `is_active(mecanismo)` does NOT consult free mutable state: if the process is NOT an authorized
     test runner, it ALWAYS returns True (defense on), regardless of what is in `_STATE`. The
@@ -28,12 +27,8 @@ authority to turn off defenses is the UID of the test runner, which the agent ca
 import os
 import threading
 
-# (security revision) NEGATIVE criterion by real UID: the SERVICE processes (the ones that
-# ENFORCE the defenses in production: hcma-monitor/hcma-proxy/hcma-signer/hcma-agent/
-# hcma-firecracker/hcma-llm-egress, all system UIDs < 1000) can NEVER turn them off. Any other
-# process (root, or an interactive human with UID >= 1000) is an authorized test runner.
-# Before, it was a POSITIVE allowlist with the operator's hardcoded username ("charasky"), fragile
-# to the operator's identity. There is no hardcoded name anymore.
+# Production service UIDs cannot turn off defenses. The real UID is authoritative;
+# no operator name or environment variable can grant test mode.
 
 # Defensive mechanisms (same names reported by suite_adversarial.ATAQUES[].mecanismo)
 NONCE_CAS = "nonce+CAS"
@@ -41,7 +36,7 @@ DOMAIN_SEPARATION = "separacion_dominio"
 EXPIRATION_ABSOLUTA = "exp_absoluta_firmada"
 ARTIFACT_HASH = "hash_accion+artifacto_en_payload"
 TYPE_VALIDATION = "validacion_tipos"
-CAS_ATOMICO = "consume_authorization_atomically"
+CAS_ATOMICO = "consumir_autorizacion_atomica"
 SANDBOX_ALLOWLIST = "sandbox_allowlist"
 REQUIRED_EVIDENCE = "evidencia_obligatoria"
 
@@ -61,16 +56,8 @@ _LOCK = threading.Lock()
 def test_mode():
     """Is this process an AUTHORIZED test runner?
 
-    (revisión de seguridad) criterio NEGATIVO por UID real: root (0) o un humano interactivo
-    (UID >= 1000) puede operar en test/dev; los procesos de servicio (UID de sistema < 1000) NO.
-    HCMA_SIMULAR_AGENTE=1 sigue solo como señal de fuerza-False (simula correr como el agente),
-    nunca True.
-
-    (A4, honestidad) "UID >= 1000" NO distingue un humano interactivo de un SERVICIO que corre
-    como el humano: hcma-dashboard corre con UID del operador (SUDO_USER). Esto NO es explotable
-    porque (1) el dashboard no importa ablation, y (2) `_STATE` es LOCAL AL PROCESO: aunque el
-    dashboard llamara `apagar()`, solo afectaría su propia copia, no la del monitor. El enforcement
-    real vive en el monitor/signer/proxy (UID < 1000), donde `test_mode()` siempre es False.
+    Root (UID 0) and interactive users (UID >= 1000) may run tests; system service UIDs may
+    not. Only the real UID is authoritative. HCMA_SIMULAR_AGENTE=1 can force False, never True.
     """
     if os.environ.get("HCMA_SIMULAR_AGENTE") == "1":
         return False  # simulates running as the agent (cannot turn off)
@@ -152,9 +139,9 @@ def all_mechanisms():
 
 
 if __name__ == "__main__":
-    print("mecanismos:", all_mechanisms())
-    print("modo prueba (UID):", test_mode(), "uid=", os.getuid())
-    print("activo nonce+CAS (no-runner siempre True):", is_active(NONCE_CAS))
+    print("mechanisms:", all_mechanisms())
+    print("test mode (UID):", test_mode(), "uid=", os.getuid())
+    print("nonce+CAS active:", is_active(NONCE_CAS))
     # turning off as a non-runner must fail
     try:
         apagar(NONCE_CAS)

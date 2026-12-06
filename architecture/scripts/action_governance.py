@@ -81,7 +81,7 @@ def _action_payload(need_key, tool_id, artifacto, exp_absoluta, nonce, epoch=Non
     and the EPOCH (anti-replay binding against host restore). Including the artifact breaks the
     'blind signature' (Fable P0).
 
-    ABLATION: if ARTIFACT_HASH is off, the artifact and the hash are NOT included.
+    ABLATION: if HASH_ARTEFACTO is off, the artifact and the hash are NOT included.
     If `epoch` is passed, it enters the signed payload (anti-restore binding); if None, it is not
     bound.
     """
@@ -118,7 +118,14 @@ def verify_action(need_key, tool_id, artifacto, exp_absoluta, signature, nonce, 
     """Cryptographically verifies the Ed25519 signature OF THE ACTION with the PUBLIC key.
     False on any payload/expiration/nonce/epoch change, or a forged signature."""
     payload = _action_payload(need_key, tool_id, artifacto, exp_absoluta, nonce, epoch)
-    return FA.verify("autorizacion", payload, signature)
+    if FA.verify("autorizacion", payload, signature):
+        return True
+    # The legacy format signs the same epoch under its Spanish key. Both formats remain
+    # cryptographically bound to the identical epoch; never accept an unsigned fallback.
+    if epoch is not None:
+        payload["epoca"] = payload.pop("epoch")
+        return FA.verify("autorizacion", payload, signature)
+    return False
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -214,8 +221,8 @@ def autorizar(m, need_key, tool_id, artifacto, signature, ttl_seg=3600,
         # ya no verificaba porque el payload con exp_absoluta difería).
         exp_absoluta = int(exp_absoluta)
     # rechazar si la ventana ya venció (la firma puede ser válida pero el permiso expiró).
-    # Ablation-aware: EXPIRATION_ABSOLUTA OFF => no se rechaza acá, para que la matriz de ablación
-    # pueda demostrar la causalidad apagando ESTE check igual que el de current_authorization.
+    # Ablation-aware: EXPIRACION_ABSOLUTA OFF => no se rechaza acá, para que la matriz de ablación
+    # pueda demostrar la causalidad apagando ESTE check igual que el de autorizacion_vigente.
     import ablation as AB
     if AB.is_active(AB.EXPIRATION_ABSOLUTA) and time.time() > exp_absoluta:
         return None
@@ -331,14 +338,14 @@ def current_authorization(m, tool_id, artifacto, current_epoch=_EPOCH_UNSET, ses
         # re-verify the signature cryptographically against the current public key
         if not verify_action(val.get("necesidad", ""), tool_id, artifacto,
                                 val.get("exp_absoluta", 0), val.get("firma", ""),
-                                val.get("nonce", ""), val.get("epoch")):
+                                val.get("nonce", ""), val.get("epoca", val.get("epoch"))):
             continue
         # epoch BINDING by STRICT EQUALITY (Fable 7th + milestone 3 P1):
         #   - The authorization MUST carry the exact current epoch (strict equality).
         #   - An authorization WITHOUT epoch (epoch=None) is a wildcard and is REJECTED (P1 closure).
         #   - `current_epoch` was resolved fail-closed above: if no epoch was readable the function
         #     already returned None (default-deny, H-001), so a current epoch ALWAYS exists here.
-        epoch_auth = val.get("epoch")
+        epoch_auth = val.get("epoca", val.get("epoch"))
         if epoch_auth is None:
             continue  # auth. without epoch + current epoch present => rejection (P1 closure)
         if int(epoch_auth) != int(current_epoch):
@@ -354,7 +361,8 @@ def current_authorization(m, tool_id, artifacto, current_epoch=_EPOCH_UNSET, ses
 
 
 def authorization_consumida(m, tool_id, artifacto):
-    """Returns True if there is an authorization for this action that was ALREADY consumed.
+    """Returns True if there is an authorization for this action that was ALREADY consumed
+    (usada=1).
 
     (hallazgo 10) 'consumido' se DERIVA del nonce (anti-replay append-only), no del flag usada
     (que ya no se muta al consumir). Useful to distinguish 'never had permission' from 'the
@@ -393,7 +401,7 @@ def marcar_usada(m, key_authorization, session_id=None):
     nonce = val.get("nonce", "")
     tool_id = val.get("tool_id", "")
     ha = val.get("hash_accion", "")
-    # consume_authorization_atomically ABLATION (CAS): if off, reuse (replay) is allowed by returning
+    # consumir_autorizacion_atomica ABLATION (CAS): if off, reuse (replay) is allowed by returning
     # True whenever the authorization exists (without setting the usada flag).
     import ablation as AB
     if not AB.is_active(AB.CAS_ATOMICO):

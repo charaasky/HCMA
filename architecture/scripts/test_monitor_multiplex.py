@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_monitor_multiplex.py — test de CONCURRENCIA del event loop multiagente.
+"""Concurrency tests for the multi-agent event loop.
 
-Verifica las condiciones P0 del dictamen Fable (fable_multiagente_fable.md):
-  - N conexiones concurrentes al MISMO monitor (una fachada, una conexión SQLite).
-  - Cada una ejecuta ops sin bloquear a las demás (un agente colgado NO paraliza el loop).
-  - El CAS atómico de nonce sigue siendo "exactamente un ganador" entre N clientes.
+Checks the P0 requirements: concurrent connections to one monitor, operations
+that do not block other agents, and exactly one winner in atomic nonce CAS.
 
-Se corre como:  python3 arquitectura/scripts/test_monitor_multiplex.py
-Exit 0 = OK, 1 = FAIL.
+Run with: python3 architecture/scripts/test_monitor_multiplex.py
+Exit 0 = success, 1 = failure.
 """
 import os
 import socket
@@ -299,7 +297,7 @@ def test_saludo_agent_blocked():
     check("saludo de agente bloqueado marca peer.blocked", peer.blocked is True)
 
 
-def test_vsock_identity_and_channel_block():
+def test_vsock_identidad_y_bloqueo_canal():
     """(revisión #21) El canal vsock ES el agente: identidad fija "vsock" y bloqueo por canal que
     sobrevive a la reconexión, aunque el guest no envíe saludo (y no la pueda reescribir)."""
     import incident_lifecycle as INC
@@ -310,9 +308,9 @@ def test_vsock_identity_and_channel_block():
     INC.register(m, "i-vsock", "frame_invalido", "transporte", "s_vieja", agent_id="vsock")
     INC.block(m, "i-vsock", "s_vieja")
 
-    class Facade:
-        def __init__(self, memory):
-            self.memory = memory
+    class Fachada:
+        def __init__(self, memoria):
+            self.memory = memoria
 
     def _loop(vsock):
         l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
@@ -327,7 +325,7 @@ def test_vsock_identity_and_channel_block():
         l.idle_timeout = 30.0
         l.lsocks = []
         l.vsock_sock = vsock
-        l.facade = Facade(m)
+        l.facade = Fachada(m)
         return l
 
     class FakeListen:
@@ -351,13 +349,13 @@ def test_vsock_identity_and_channel_block():
     peer2.es_vsock = True
     peer2.agent_id = "vsock"
     l2 = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    l2.facade = Facade(m)
+    l2.facade = Fachada(m)
     l2._saludar(peer2, {"tipo": "saludo_sesion", "agent_id": "forjado"})
     check("vsock: el saludo del guest NO reescribe la identidad de canal",
           peer2.agent_id == "vsock", peer2.agent_id)
 
 
-def test_frame_deadline_and_per_recv_limit():
+def test_frame_deadline_y_tope_por_recv():
     """(hallazgo 5) _leer marca frame_started (anti slow-drip) y acota frames por recv."""
     import struct
     import socket as _s
@@ -380,15 +378,15 @@ def test_frame_deadline_and_per_recv_limit():
     check("frame completo extraído", len(frames) == 1)
 
     # tope de frames por recv: enviar MAX_FRAMES_POR_RECV + 5 frames en un solo recv
-    payloads = [struct.pack(">I", 2) + b"{}" for _ in range(MP.MAX_FRAMES_PER_RECV + 5)]
+    payloads = [struct.pack(">I", 2) + b"{}" for _ in range(MP.MAX_FRAMES_POR_RECV + 5)]
     b.sendall(b"".join(payloads))
     frames = MP.LoopMultiagente._leer(peer)
     check("tope por recv aplicado (no más de MAX_FRAMES_POR_RECV)",
-          len(frames) == MP.MAX_FRAMES_PER_RECV, str(len(frames)))
+          len(frames) == MP.MAX_FRAMES_POR_RECV, str(len(frames)))
     a.close(); b.close()
 
 
-def test_identity_block_reevaluated_per_op():
+def test_bloqueo_identidad_reevaluado_por_op():
     """(hallazgo 4) un incidente registrado DESPUÉS del saludo bloquea al peer en la op siguiente."""
     import monitor_facade as MF
     import incident_lifecycle as INC
@@ -474,7 +472,7 @@ def test_socket_agente_allowlist():
 
     # agente regular: ops de agente permitidas, ops humanas denegadas
     permitida = _desp({"tipo": "estado"})
-    denegada_humana = _desp({"tipo": "promote_claim", "key": "x", "version": 1})
+    denegada_humana = _desp({"tipo": "promover_claim", "key": "x", "version": 1})
     check("op de agente permitida en socket de agente", permitida.get("ok") is True, str(permitida))
     check("op humana denegada en socket de agente",
           denegada_humana.get("ok") is False and denegada_humana.get("denegado") is True,
@@ -482,7 +480,7 @@ def test_socket_agente_allowlist():
 
     # el agente NO puede registrar validadores (paso 1 del borrado multi-firma)
     denegada_pubkey = _desp({"tipo": "registrar_pubkey_hecho", "usuario": "v", "pubkey_hex": "00" * 32})
-    check("register_pubkey denegada en socket de agente",
+    check("registrar_pubkey denegada en socket de agente",
           denegada_pubkey.get("ok") is False and denegada_pubkey.get("denegado") is True,
           str(denegada_pubkey))
 
@@ -758,15 +756,15 @@ if __name__ == "__main__":
     test_register_incident_escape()
     test_saludo_agent_blocked()
     test_governance_socket_allowlist()
-    test_socket_agente_allowlist()
     test_n_concurrent_connections()
     test_multi_listener_dos_sockets()
+    test_socket_agente_allowlist()
     test_frame_no_dict_rechazado()
     test_session_id_irrepetible_entre_restarts()
     test_gobernanza_no_ahogada_por_agentes()
-    test_vsock_identity_and_channel_block()
-    test_frame_deadline_and_per_recv_limit()
-    test_identity_block_reevaluated_per_op()
+    test_vsock_identidad_y_bloqueo_canal()
+    test_frame_deadline_y_tope_por_recv()
+    test_bloqueo_identidad_reevaluado_por_op()
     test_close_reclaims_inflight_tasks()
     test_disconnect_reclaims_task_end_to_end()
     print("\nRESULT: %d FAIL" % len(FAIL))

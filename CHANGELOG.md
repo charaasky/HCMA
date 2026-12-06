@@ -683,40 +683,40 @@ or independent source for the new expected value).
 
 ---
 
-## CI: SAST Python (bandit) gate sobre High + triage — 2026-12-05
+## CI: Python SAST (Bandit) high-severity gate and triage — 2026-12-05
 
-- **Política (proceso)** `.gitlab-ci.yml` — nuevo job `bandit_sast` (stage `testing`) que corre
-  `bandit -lll` (solo HIGH) sobre `architecture/scripts/` y `architecture/dashboard/`; GATEA el
-  pipeline (sin `allow_failure`). Baseline medido: 0 High, 70 Medium, 456 Low. Un High futuro
-  (eval/exec/secreto hardcodeado/inyección SQL) bloquea el deploy.
-- **Triage (backlog documentado)** — de los 70 Medium: B310 (urlopen sin timeout, 18) es la
-  prioridad real (misma clase que el timeout DNS ya corregido en `hcma_proxy.py`); B102 (exec, 1)
-  ya está mitigado (subproceso con RLIMIT); B608 (SQL f-string, 15), B103 (chmod, 11), B108 (/tmp,
-  17), B104 (bind 0.0.0.0, 5) y B615 (socket sin TLS, 2) son mayormente ruido/documentados.
-
----
-
-## CI: correr la suite core de Python (gate) — 2026-12-04
-
-- **Política (proceso)** `.gitlab-ci.yml` + `.gitlab-ci/run_python_tests.sh` (NUEVO) — el CI no
-  corría ningún test de Python. Nuevo job `python_tests` (stage `testing`, imagen `python:3.11`)
-  que instala `requirements.txt` y corre TODOS los `test_*.py` de `architecture/scripts/` y
-  `architecture/dashboard/`; GATEA el pipeline (sin `allow_failure`), de modo que una regresión
-  del core bloquea el deploy. Los tests de dominio/formal (ngspice/OpenFOAM/Mathlib, `.deps/`
-  gitignored) hacen skip gracioso sin esas herramientas. Verificado ejecutando:
-  `sh .gitlab-ci/run_python_tests.sh` → 153 archivos, 0 fallos.
+- **Policy (process)** `.gitlab-ci.yml` — the `bandit_sast` job in the `testing` stage runs
+  `bandit -lll` (high severity only) on `architecture/scripts/` and `architecture/dashboard/`.
+  It gates the pipeline without `allow_failure`. The measured baseline was 0 high, 70 medium,
+  and 456 low findings. A future high finding blocks deployment.
+- **Triage (documented backlog)** — among the 70 medium findings, B310 (18 URL opens without
+  timeouts) is the main priority, in the same class as the DNS timeout already fixed in
+  `hcma_proxy.py`. B102 (one exec) is mitigated by a resource-limited subprocess. B608 (15 SQL
+  f-strings), B103 (11 chmod), B108 (17 /tmp), B104 (five 0.0.0.0 binds), and B615 (two sockets
+  without TLS) are mostly documented or noise.
 
 ---
 
-## Cerrar race condition en sesiones del dashboard — 2026-12-04
+## CI: gate on the core Python suite — 2026-12-04
 
-- **Corrección (bug de concurrencia)** `architecture/dashboard/auth.py` — `_SESSIONS` se usaba desde
-  `ThreadingHTTPServer` sin lock: `_gc_sessions()` iteraba `dict.items()` mientras otros hilos
-  mutaban el dict (`create_session`/`get_session`/`destroy_session`) → `RuntimeError: dictionary
-  changed size during iteration` bajo carga concurrente (login/sesiones). Ahora todas las
-  operaciones sobre `_SESSIONS` (alta, lectura, borrado y GC) van bajo un `threading.RLock`
-  (`_sessions_lock`). Verificado ejecutando: `test_auth_login_security.py` — 16 hilos × 200 ciclos
-  create/get/destroy → 0 excepciones.
+- **Policy (process)** `.gitlab-ci.yml` and `.gitlab-ci/run_python_tests.sh` — the new
+  `python_tests` job uses `python:3.11`, installs `requirements.txt`, and runs every `test_*.py`
+  in `architecture/scripts/` and `architecture/dashboard/`. It gates the pipeline without
+  `allow_failure`, so a core regression blocks deployment. Domain and formal tests skip when
+  ngspice, OpenFOAM, or Mathlib dependencies under the ignored `.deps/` directory are absent.
+  The recorded run of `sh .gitlab-ci/run_python_tests.sh` covered 153 files with no failures.
+
+---
+
+## Fix dashboard session race condition — 2026-12-04
+
+- **Fix (concurrency)** `architecture/dashboard/auth.py` — `ThreadingHTTPServer` accessed
+  `_SESSIONS` without a lock. `_gc_sessions()` could iterate over `dict.items()` while
+  `create_session`, `get_session`, or `destroy_session` changed the dictionary, causing
+  `RuntimeError: dictionary changed size during iteration` under load. Creation, reads,
+  deletion, and garbage collection now use the `_sessions_lock` `threading.RLock`.
+  The recorded `test_auth_login_security.py` run used 16 threads and 200 create/get/destroy
+  cycles per thread without exceptions.
 
 ---
 
