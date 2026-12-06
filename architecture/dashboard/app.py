@@ -96,6 +96,20 @@ _GATEWAY_RATE_GLOBAL = max(1, int(os.environ.get("HCMA_GATEWAY_RATE_GLOBAL", "60
 _GATEWAY_RATE_LOCK = threading.Lock()
 _GATEWAY_RATE_IP = {}       # ip -> deque[monotonic ts]
 _GATEWAY_RATE_ALL = deque()  # deque[monotonic ts]
+# (hallazgo: fuga de memoria) el dict ip->deque crecía sin límite con IPs distintas: un cliente
+# con la clave compartida podía retener cientos de MB. Tope duro de entradas por IP.
+_GATEWAY_RATE_MAX_IPS = max(1, int(os.environ.get("HCMA_GATEWAY_RATE_MAX_IPS", "20000")))
+
+
+def _gc_gateway_ips():
+    """Borra las entradas con cola vacía y, si sigue por encima del tope, la menos activa.
+    O(n) con n acotado por _GATEWAY_RATE_MAX_IPS; solo se llama al incorporar una IP nueva."""
+    for k in [k for k, v in _GATEWAY_RATE_IP.items() if not v]:
+        del _GATEWAY_RATE_IP[k]
+    if len(_GATEWAY_RATE_IP) >= _GATEWAY_RATE_MAX_IPS:
+        victim = min(_GATEWAY_RATE_IP, key=lambda k: (len(_GATEWAY_RATE_IP[k]),
+                                                      _GATEWAY_RATE_IP[k][0]))
+        del _GATEWAY_RATE_IP[victim]
 
 
 def _gateway_rate_limited(ip):
@@ -104,10 +118,15 @@ def _gateway_rate_limited(ip):
     with _GATEWAY_RATE_LOCK:
         q = _GATEWAY_RATE_IP.get(ip)
         if q is None:
+            if len(_GATEWAY_RATE_IP) >= _GATEWAY_RATE_MAX_IPS:
+                _gc_gateway_ips()
             q = deque()
             _GATEWAY_RATE_IP[ip] = q
-        while q and q[0] < now - _GATEWAY_RATE_WINDOW:
-            q.popleft()
+        else:
+            while q and q[0] < now - _GATEWAY_RATE_WINDOW:
+                q.popleft()
+            if not q:
+                del _GATEWAY_RATE_IP[ip]  # cola vacía: retirar la entrada (anti fuga)
         while _GATEWAY_RATE_ALL and _GATEWAY_RATE_ALL[0] < now - _GATEWAY_RATE_WINDOW:
             _GATEWAY_RATE_ALL.popleft()
         if len(q) >= _GATEWAY_RATE_PER_IP or len(_GATEWAY_RATE_ALL) >= _GATEWAY_RATE_GLOBAL:
@@ -2027,7 +2046,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(e.status, {"error": {"message": e.message,
                                                    "type": "api_error", "code": "gateway_error"}})
         except Exception as e:
-            return self._send(500, {"error": {"message": "gateway: %s" % e,
+            # (hallazgo #6) no filtrar str(e) al cliente (rutas/errores internos del proveedor):
+            # se registra server-side y se devuelve un mensaje genérico.
+            observabilidad.register_error("gateway", e, self.path, ERROR_LEDGER)
+            return self._send(500, {"error": {"message": "internal gateway error",
                                                "type": "api_error", "code": "internal"}})
         return self._send(200, resp)
 
