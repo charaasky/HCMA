@@ -60,6 +60,10 @@ def main():
     check("_send_html() emite nosniff",
           'send_header("X-Content-Type-Options", "nosniff")' in src, "")
 
+    # 4) XSS (hallazgo auditoría): timelineDiff NO debe interpolar shortJson sin esc().
+    js = open(os.path.join(HERE, "assets", "dashboard.js"), encoding="utf-8").read()
+    check("dashboard.js timelineDiff escapa shortJson", "${shortJson(" not in js, "")
+
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
 
