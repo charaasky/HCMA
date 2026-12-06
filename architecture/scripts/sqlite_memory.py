@@ -2308,10 +2308,13 @@ class HCMAMemorySQLite:
         for version, (seq, _payload) in write_events.items():
             if version not in fact_versions:
                 problemas.append({"tipo": "evento_sin_fact", "seq": seq, "version": version})
-        # 4) (finding 11 + A2) reconcile nonces_consumidos against the append-only chain BOTH WAYS:
+        # 4) (finding 11 + A2 + H-002) reconcile nonces_consumidos against the append-only chain
+        # BOTH WAYS and by METADATA:
         #   - event without row  => someone deleted the row to re-enable a replay (tampering).
         #   - row without event  => someone inserted a spurious nonce (would deny a legit auth).
-        nonces_en_cadena = set()
+        #   - tool_id/hash_accion divergen => someone rewrote the nonce metadata in place (H-002):
+        #     pérdida de integridad/trazabilidad del consumo aunque por sí solo no re-abra el gate.
+        nonces_en_cadena = {}
         for r in c.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')").fetchall():
             try:
                 pl = json.loads(r["payload"])
@@ -2319,15 +2322,23 @@ class HCMAMemorySQLite:
                 continue
             nonce = pl.get("nonce")
             if nonce:
-                nonces_en_cadena.add(nonce)
-        nonces_registrados = {r["nonce"]
-                              for r in c.execute("SELECT nonce FROM nonces_consumidos").fetchall()}
+                # última ocurrencia gana (un nonce debería aparecer una sola vez; duplicados ya
+                # se detectan por el otro sentido como huerfano/sin_registro).
+                nonces_en_cadena[nonce] = (pl.get("tool_id"), pl.get("hash_accion"))
+        nonce_rows = {r["nonce"]: (r["tool_id"], r["hash_accion"])
+                      for r in c.execute("SELECT nonce, tool_id, hash_accion FROM nonces_consumidos").fetchall()}
         for nonce in nonces_en_cadena:
-            if nonce not in nonces_registrados:
+            if nonce not in nonce_rows:
                 problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
-        for nonce in nonces_registrados:
+        for nonce, (tool_id, hash_accion) in nonce_rows.items():
             if nonce not in nonces_en_cadena:
                 problemas.append({"tipo": "nonce_huerfano", "nonce": nonce})
+            else:
+                c_tool, c_hash = nonces_en_cadena[nonce]
+                if c_tool != tool_id or c_hash != hash_accion:
+                    problemas.append({"tipo": "nonce_meta_divergente", "nonce": nonce,
+                                      "tool_id_registro": tool_id, "tool_id_cadena": c_tool,
+                                      "hash_accion_registro": hash_accion, "hash_accion_cadena": c_hash})
         # 5) I10 (claim identity): a lo sumo UN claim activo (stale=0) por identidad (key, autor)
         # en chat:*. La identidad de un claim es (key, meta.usuario); write() stalea el claim previo
         # del MISMO autor antes de insertar el nuevo (dedup por identidad), así que dos claims
@@ -2367,10 +2378,23 @@ class HCMAMemorySQLite:
             problemas.append({"tipo": "canonico_sin_autoridad", "key": r["key"],
                               "version": r["version"]})
         anchor = self._anchor_status()
-        if anchor and anchor.get("truncada"):
-            problemas.append({"tipo": "ancla_truncada",
-                              "ancla_seq": anchor.get("ancla_seq"),
-                              "store_seq": anchor.get("store_seq")})
+        if anchor:
+            # (hallazgo 18) cualquier ancla inválida/inaccesible/inconsistente => FAIL. verify() NO
+            # debe devolver ok=True con un ancla corrupta o desvinculada del store.
+            if anchor.get("error"):
+                problemas.append({"tipo": "ancla_inaccesible", "detalle": anchor.get("error")})
+            if anchor.get("integra") is False:
+                problemas.append({"tipo": "ancla_manipulada",
+                                  "detalle": "la cadena del ancla no coincide con su .head"})
+            if anchor.get("truncada"):
+                problemas.append({"tipo": "ancla_truncada",
+                                  "ancla_seq": anchor.get("ancla_seq"),
+                                  "store_seq": anchor.get("store_seq")})
+            if anchor.get("desvinculada"):
+                problemas.append({"tipo": "ancla_desvinculada",
+                                  "ancla_seq": anchor.get("ancla_seq"),
+                                  "ancla_head": anchor.get("ancla_head"),
+                                  "store_head_at_anchor": anchor.get("store_head_at_anchor")})
         try:
             c.execute("ROLLBACK")
         except Exception:
@@ -2440,10 +2464,25 @@ class HCMAMemorySQLite:
             seq_max = self.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
             head = self.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             head = head[0] if head else ""
-            return {"integra": integra, "ancla_seq": last.get("seq") if last else None,
-                    "ancla_head": last.get("head_hash") if last else None,
+            ancla_seq = last.get("seq") if last else None
+            ancla_head = last.get("head_hash") if last else None
+            # H-003: vincular la cadena local a la referencia externa. Si el store alcanza (o
+            # supera) el seq anclado, el hash del store EN ESE seq debe coincidir con el ancla.
+            # Si no coincide, la historia previa fue recomputada/divergida aunque la cola se haya
+            # re-extendido por encima del ancla (una truncación + re-escritura es indetectable por
+            # el solo chequeo `truncada`, que solo mira seq_max < ancla_seq).
+            store_head_at_anchor = None
+            if ancla_seq is not None:
+                row = self.conn.execute(
+                    "SELECT hash FROM facts_log WHERE seq=?", (int(ancla_seq),)).fetchone()
+                store_head_at_anchor = row[0] if row else None
+            desvinculada = bool(ancla_head is not None and store_head_at_anchor is not None
+                                and store_head_at_anchor != ancla_head)
+            return {"integra": integra, "ancla_seq": ancla_seq, "ancla_head": ancla_head,
                     "store_seq": seq_max, "store_head": head,
-                    "truncada": bool(last and seq_max < int(last.get("seq", 0)))}
+                    "store_head_at_anchor": store_head_at_anchor,
+                    "truncada": bool(last and seq_max < int(last.get("seq", 0))),
+                    "desvinculada": desvinculada}
         except Exception as e:
             return {"error": str(e)}
 

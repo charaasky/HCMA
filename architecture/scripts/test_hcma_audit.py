@@ -105,6 +105,21 @@ def test_downgrade_payload():
     print("  ✔ downgrade_payload detectado (cadena recomputada, sin cadena_rota)")
 
 
+def test_nonce_meta_divergente():
+    """(H-002) reescribir tool_id/hash_accion del nonce => el auditor independiente lo detecta."""
+    m = HCMAMemorySQLite(_tmp())
+    m.consume_nonce("n1", "t", "h")
+    db = m.path
+    m.close()
+    import sqlite3
+    c = sqlite3.connect(db)
+    c.execute("UPDATE nonces_consumidos SET tool_id='toolB', hash_accion='hashB' WHERE nonce='n1'")
+    c.commit(); c.close()
+    r = hcma_audit.audit(db)
+    assert "nonce_meta_divergente" in _probs(r), _probs(r)
+    print("  ✔ nonce metadata divergente detectado (H-002)")
+
+
 def test_claim_duplicado_y_scope():
     m = HCMAMemorySQLite(_tmp())
     v1 = m.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
@@ -130,4 +145,5 @@ if __name__ == "__main__":
     test_relabel_inmutable()
     test_claim_duplicado_y_scope()
     test_downgrade_payload()
+    test_nonce_meta_divergente()
     print("\nTEST_HCMA_AUDIT OK")
