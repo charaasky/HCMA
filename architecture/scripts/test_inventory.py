@@ -7,7 +7,7 @@ Verifica que el inventario enumera lo disponible con versiones, detecta dependen
 puede registrar en la memoria HCMA (auditable) y genera un manifiesto congelado (réplica).
 
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_inventory.py
+    PYTHONPATH=.deps python3 architecture/scripts/test_inventory.py
 Exit 0 = OK, 1 = FAIL.
 """
 import os

@@ -8,7 +8,7 @@ Demuestra el agujero que encontramos: un test dorado SIN fuente canónica solo p
 independiente el `ok` pasa a 'canonico'. Esto es I11/I15 en acción.
 
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps \
+    PYTHONPATH=.deps \
       python3 architecture/scripts/test_grade_e2e.py
 """
 

@@ -16,7 +16,7 @@ Casos:
   5. degradar_afirmacion devuelve la clase real + faltantes.
 
 USO:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_topology.py
+    PYTHONPATH=.deps python3 architecture/scripts/test_topology.py
 """
 import os
 import sys

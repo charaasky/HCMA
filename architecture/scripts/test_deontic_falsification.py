@@ -20,7 +20,7 @@ Los tests de MUTACIÓN (3 y 4) se ejecutan contra una copia 'mutante' de la func
 guardrail que la mutación quita. Si el módulo real ya es vulnerable, el test lo captura.
 
 USO:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_deontic_falsification.py
+    PYTHONPATH=.deps python3 architecture/scripts/test_deontic_falsification.py
 """
 import os
 import sys

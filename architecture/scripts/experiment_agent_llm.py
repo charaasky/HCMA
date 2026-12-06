@@ -27,7 +27,7 @@ in all arms as ground truth. COMPLETENESS is defined by P(e), not by the
 agent's declaration.
 
 USAGE:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/experiment_agent_llm.py
+    PYTHONPATH=.deps python3 architecture/scripts/experiment_agent_llm.py
     # limit: ARQ_AGT_TAREAS=5 ARQ_AGT_PASOS=30
 """
 import os

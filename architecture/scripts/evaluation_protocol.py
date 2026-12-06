@@ -16,7 +16,7 @@ Metrics: FA (false acceptance), SR (real success), soundness. Every result is re
 HCMA memory with provenance (run_id + commit + corpus hash). Output: JSON + console.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/evaluation_protocol.py
+    PYTHONPATH=.deps python3 architecture/scripts/evaluation_protocol.py
 """
 import hashlib
 import json

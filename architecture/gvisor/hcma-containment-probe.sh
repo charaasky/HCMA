@@ -10,10 +10,9 @@ else
 fi
 
 echo "=== 2. Host secrets NOT visible ==="
-HOST_REPO="${HCMA_HOST_REPO:-/home/charasky/Documentos/HMC}"
+HOST_REPO="${HCMA_HOST_REPO:-}"
 for p in /var/lib/hcma-signer/humano_ed25519.key \
-         /var/lib/hcma-signer/humano_ed25519.pub \
-         "${HOST_REPO}/architecture"; do
+         /var/lib/hcma-signer/humano_ed25519.pub; do
   if [ -e "$p" ]; then
     echo "CHECK_2_fail ($p VISIBLE)"
     FALLO=1
@@ -21,6 +20,16 @@ for p in /var/lib/hcma-signer/humano_ed25519.key \
     echo "CHECK_2_ok ($p does not exist)"
   fi
 done
+if [ -n "$HOST_REPO" ]; then
+  if [ -e "${HOST_REPO}/architecture" ]; then
+    echo "CHECK_2_fail (${HOST_REPO}/architecture VISIBLE)"
+    FALLO=1
+  else
+    echo "CHECK_2_ok (${HOST_REPO}/architecture does not exist)"
+  fi
+else
+  echo "CHECK_2_ok (HCMA_HOST_REPO not set — host repo path check skipped)"
+fi
 
 echo "=== 3. Writes: read-only filesystem (except /tmp) ==="
 if echo x > /etc/test_write 2>/dev/null; then

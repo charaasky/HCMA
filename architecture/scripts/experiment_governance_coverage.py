@@ -18,7 +18,7 @@ Both are measured here on the real core (sqlite_memory.py), not on a distributio
      declared lineage.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/experiment_governance_coverage.py
+    PYTHONPATH=.deps python3 architecture/scripts/experiment_governance_coverage.py
 Exit 0 = deterministic invariants verified.
 """
 import os

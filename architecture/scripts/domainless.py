@@ -19,7 +19,7 @@ The developer writes NOTHING here about 'cargador', 'parlante' or any other doma
 produced by the LLM at runtime. This module only ORCHESTRATES.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps \
+    PYTHONPATH=.deps \
       python3 architecture/scripts/domainless.py "diseñame un cargador para una Lenovo L15 Gen 3"
 """
 import argparse

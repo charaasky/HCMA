@@ -10,8 +10,8 @@ Verifica las 4 condiciones de Fable (debilidades_camino4):
   4. CONTROL POR MUTACIÓN: re-cablear a serie (topología errónea) DISCREPA del chequeo.
 
 USO:
-    LD_LIBRARY_PATH=/home/charasky/Documentos/HMC/.deps/ngspice/usr/lib/x86_64-linux-gnu \
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_cross_check.py
+    LD_LIBRARY_PATH=.deps/ngspice/usr/lib/x86_64-linux-gnu \
+    PYTHONPATH=.deps python3 architecture/scripts/test_cross_check.py
 """
 import os
 import sys

@@ -8,7 +8,7 @@ dorados y queda gobernado como los demás skills. Y demuestra la corrección de 
 serie motor-run (no E24) y PARA cuando error < tolerancia (no falsa precisión).
 
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_selector.py
+    PYTHONPATH=.deps python3 architecture/scripts/test_selector.py
 """
 
 import os

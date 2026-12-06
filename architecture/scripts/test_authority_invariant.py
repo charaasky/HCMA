@@ -18,7 +18,7 @@ Qué se falsa (cada caso intenta romper el invariante y debe NO poder):
   4. 'modelo' no está en TRUSTED_SOURCES -> write verified=False siempre.
 
 USO:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_authority_invariant.py
+    PYTHONPATH=.deps python3 architecture/scripts/test_authority_invariant.py
 """
 import os
 import sys

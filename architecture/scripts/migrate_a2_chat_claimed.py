@@ -7,7 +7,7 @@ Candidate: source='usuario' AND verified=1 AND authority=1 AND stale=0 AND meta.
 
 Usage (with the monitor STOPPED, to respect the single-writer invariant):
     sudo systemctl stop hcma-monitor
-    sudo -u hcma-monitor python3 /home/charasky/Documentos/HMC/architecture/scripts/migrate_a2_chat_claimed.py \
+    sudo -u hcma-monitor python3 architecture/scripts/migrate_a2_chat_claimed.py \
         /var/lib/hcma-monitor/store/memoria.db
     sudo systemctl start hcma-monitor
 
