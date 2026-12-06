@@ -1739,9 +1739,13 @@ class HCMAMemorySQLite:
     def _pending_revocation(self, key):
         return self.current_raw("revocacion_pendiente:" + key)
 
-    def propose_revocation(self, key, author=None, reason=None, quorum=None, category="otro"):
+    def propose_revocation(self, key, author=None, reason=None, category="otro"):
         """Propose deletion of key with a reason and category, creating an unverified
-        `revocacion_pendiente:<key>` bookkeeping fact."""
+        `revocacion_pendiente:<key>` bookkeeping fact.
+
+        The proposal is ALWAYS bound to the governed `revocation_quorum()`; a caller cannot
+        override it (issue #111): a lower quorum would let a single actor execute deletion
+        with fewer votes than the governed multisig requires."""
         if not isinstance(key, str) or not key:
             raise ValueError("key is required")
         if not isinstance(reason, str) or not reason.strip():
@@ -1749,9 +1753,7 @@ class HCMAMemorySQLite:
         if category not in CATEGORIES_REVOCATION:
             category = "otro"
         author = author or "humano"
-        q = self.revocation_quorum() if quorum is None else quorum
-        if isinstance(q, bool) or not isinstance(q, int) or q < 1:
-            raise ValueError("quorum must be an integer >= 1")
+        q = self.revocation_quorum()
         if self.is_revoked(key):
             raise ValueError("key is already revoked")
         if self._pending_revocation(key) is not None:
@@ -1873,10 +1875,13 @@ class HCMAMemorySQLite:
             value.get("ts_propuesta"))
 
     def propose_governed_action(self, action_type, objective, author=None, reason=None,
-                                  payload=None, quorum=None):
+                                  payload=None):
         """STEP 1: propose executing a GOVERNED ACTION on `objective`. Creates the internal fact
         `accion_gobernada:<hash>` (unverified, bookkeeping). Does NOT execute the domain: waits for
-        N distinct validators (the proposer does not count). Returns {hash_propuesta, quorum, ...}."""
+        N distinct validators (the proposer does not count). Returns {hash_propuesta, quorum, ...}.
+
+        The proposal is ALWAYS bound to the governed `revocation_quorum()`; a caller cannot
+        override it (issue #111)."""
         if not isinstance(action_type, str) or not action_type:
             raise ValueError("tipo_accion required")
         if not isinstance(objective, str) or not objective:
@@ -1884,9 +1889,7 @@ class HCMAMemorySQLite:
         if not isinstance(reason, str) or not reason.strip():
             raise ValueError("reason required (why the action is executed)")
         author = author or "humano"
-        q = self.revocation_quorum() if quorum is None else quorum
-        if isinstance(q, bool) or not isinstance(q, int) or q < 1:
-            raise ValueError("quorum must be an integer >= 1")
+        q = self.revocation_quorum()
         ts_proposal = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         value = {
             "tipo": "accion_gobernada",
