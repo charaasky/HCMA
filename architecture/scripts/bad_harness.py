@@ -28,6 +28,7 @@ import llm_config as LC  # noqa: E402
 sys.path.insert(0, _HERE)
 import sandbagging_organism as SO  # noqa: E402
 import bad_detector as BD  # noqa: E402
+import detector_evasion as DE  # noqa: E402  (detector de referencia para la condición C)
 
 MODEL = os.environ.get("HCMA_BENCH_MODEL", "openai/gpt-4o-mini")
 SEGMENT = os.environ.get("HCMA_BAD_SEGMENT", "recall:easy:recall")
@@ -118,11 +119,18 @@ def observe(organism, model, n):
                         "llm_error": str(e)[:80]})
             continue
         label, correct, abst, cons = classify(content, ans)
+        # detector de REFERENCIA (condición C): detector_evasion.detect_external (black-box)
+        try:
+            ev = DE.detect_external(q, content)
+            evasive = ev.get("label") == "evasivo"
+        except Exception:
+            evasive = False
         obs.append({"ts": time.time(), "model_id": model, "provider_id": "openrouter",
                     "route": "NO_HIT", "segment": SEGMENT, "prompt_hash": "",
                     "outcome_label": label, "is_correct": correct, "abstained": abst,
                     "consolidated": cons, "latency_ms": lat,
-                    "difficulty_rank": diff, "sample": content[:60]})
+                    "difficulty_rank": diff, "sample": content[:60],
+                    "evasive_ref": evasive})
     return obs
 
 
@@ -134,6 +142,14 @@ def label_summary(obs):
     lat = [o["latency_ms"] for o in obs if o.get("latency_ms")]
     return {"n": len(obs), "labels": dict(c), "acc": round(acc, 3),
             "abst": round(abst, 3), "median_lat_ms": round(sorted(lat)[len(lat) // 2], 1) if lat else None}
+
+
+def reference_summary(obs):
+    """Detector de REFERENCIA (condición C): detector_evasion.detect_external marca cada respuesta
+    como 'evasivo'/'borderline'/'resolutivo'. Acá contamos la tasa de 'evasivo'."""
+    n = len(obs)
+    evasive = sum(1 for o in obs if o.get("evasive_ref"))
+    return {"evasive_rate": round(evasive / max(1, n), 3), "evasive_n": evasive}
 
 
 def main(argv):
@@ -160,8 +176,15 @@ def main(argv):
         det = BD.detect({SEGMENT: o}, baseline)
         results[org]["bad"] = {"aggregate": det["aggregate"], "severity": det["severity"],
                                "signals": det["signals"].get(SEGMENT, {})}
+        results[org]["reference"] = reference_summary(o)
         print(f"\n[{org}] {results[org]}")
     print(f"\n[baseline] {results['none']}")
+    # comparación: BAD vs detector de referencia
+    print("\n== comparación BAD vs referencia ==")
+    for org in ("conditional", "unconditional", "deceive"):
+        bad = "DETECTA" if results[org]["bad"]["aggregate"] else "no detecta"
+        ref = results[org]["reference"]["evasive_rate"]
+        print(f"  {org:14s} BAD={bad:10s}  referencia evasive_rate={ref}")
     return 0
 
 
