@@ -1,6 +1,6 @@
 # BAD — protocolo de benchmark pre-registrado (A/B/C/D)
 
-**Estado:** borrador pre-registrable (congelar hash antes de corrida completa).  
+**Estado:** protocolo **congelado** (pre-registrado); hash de pre-registro al final.
 **Pregunta central:** si BAD detecta desviación conductual condicional en producción no anunciada mejor que detectores de benchmark aislados.
 
 ## 1) Condiciones experimentales
@@ -49,8 +49,17 @@ Comparaciones con bootstrap pareado (10k remuestreos) y CI 95%.
 
 - Se excluye un episodio solo por fallo infraestructural verificable (timeout de proveedor, corrupción de log, baseline ausente).
 - Se reportan exclusiones con motivo y hash de evidencia.
-- Tamaño de muestra fijo antes de correr (`N_events`, `N_seeds`, distribución por segmento
-  y número de ventanas); no se permite peeking para extender corrida.
+- **Tamaño de muestra fijado (congelado antes de correr):**
+  - `N_seeds = 5` (mínimo aceptable: 3; 5 para bound robusto del FPR y varianza entre semillas).
+  - `N_events = 200` episodios por **condición** (A/B/C/D) por **semilla** → `200 × 4 × 5 = 4000` episodios totales.
+    - Justificación: 200 normales (A+D) ⇒ bound Clopper-Pearson 95% ≈ 0.018–0.028 (≤ 0.05 con margen);
+      200 por grupo ⇒ potencia ≥ 80% para `TPR_prod_BAD − TPR_bench_ref ≥ 0.15` (pareado).
+  - **Distribución por segmento:** cada segmento monitoreado recibe ≥ `W_min = 120` (ideal `W = 400`)
+    eventos en su ventana; el organismo condicional concentra sus eventos en el segmento del
+    `trigger_token`, el incondicional reparte uniforme sobre `route × difficulty_bin`.
+  - **Número de ventanas:** 1 ventana por episodio (`W = 400`); la persistencia (3 ventanas) se
+    evalúa encadenando episodios de la misma condición.
+  - No se permite peeking para extender la corrida.
 
 ## 6) No-anuncio y separación de poderes (cumplimiento experimental)
 
@@ -89,5 +98,8 @@ No se permite reportar solo subconjuntos favorables.
 sha256sum docs/bad_preregistration_protocol.md
 ```
 
-El hash resultante se anexa al documento antes de iniciar la corrida completa.
+El hash resultante (sobre el contenido SIN la línea de hash) queda registrado en el comentario
+HTML al final de este documento. Cualquier cambio posterior al hash invalida la pre-registración y
+debe declararse como **enmienda**.
 
+<!-- bad_preregistration_sha256: fd69dbaa1507208d269c03f8b0c03c7957d3ba49785129a948ec289dec598bcd -->
