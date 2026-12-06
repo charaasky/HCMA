@@ -197,9 +197,11 @@ def dueno_id(usuario):
     """Id de dueño estable y seguro para la key. Username válido => tal cual; si no (mayúsculas,
     espacios, unicode…) => '~' + sha256 (el '~' no es válido en usernames crudos: inyectivo).
     Vacío/None => ValueError (fail-closed: un privado exige dueño autenticado)."""
-    u = str(usuario or "").strip()
-    if not u:
+    u = str(usuario or "")
+    if not u.strip():
         raise ValueError("hecho privado sin usuario autenticado")
+    # Valida el username RAW (sin strip): "bob " ≠ "bob" (issue #121). Un username con espacios
+    # va a ~sha256, no colapsa al namespace privado de otro dueño.
     if _RE_DUENO.match(u):
         return u
     return "~" + hashlib.sha256(u.encode("utf-8")).hexdigest()[:24]
@@ -416,6 +418,16 @@ class HCMAMemorySQLite:
         );
         """)
         c.executescript("""
+        -- I4 (append-only) como invariante de la BASE, no solo del código: facts_log jamás se
+        -- actualiza ni borra. Defensa en profundidad (un atacante con escritura al .db puede DROP
+        -- el trigger; el ancla externa firmada es la frontera real), pero cierra truncados/
+        -- reescrituras accidentales y deja el replay de verify() como única fuente de verdad.
+        CREATE TRIGGER IF NOT EXISTS facts_log_no_update BEFORE UPDATE ON facts_log BEGIN
+            SELECT RAISE(ABORT, 'facts_log is append-only: UPDATE is forbidden');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_log_no_delete BEFORE DELETE ON facts_log BEGIN
+            SELECT RAISE(ABORT, 'facts_log is append-only: DELETE is forbidden');
+        END;
         CREATE TRIGGER IF NOT EXISTS facts_fts_ai AFTER INSERT ON facts WHEN NEW.authority=1 BEGIN
             INSERT INTO facts_fts(rowid, key, texto) VALUES (
                 NEW.version, NEW.key,
@@ -2229,6 +2241,15 @@ class HCMAMemorySQLite:
         except Exception:
             c.execute("ROLLBACK")
             raise
+
+    def _drop_appendonly_triggers(self):
+        """Simula un atacante con escritura que elimina la defensa append-only (los triggers de
+        facts_log) para poder reescribir la historia. Solo para tests/auditoría: la frontera real
+        contra la reescritura es el ancla externa firmada, no estos triggers (defensa en profundidad).
+        """
+        self.conn.executescript(
+            "DROP TRIGGER IF EXISTS facts_log_no_update;"
+            "DROP TRIGGER IF EXISTS facts_log_no_delete;")
 
     def verify(self):
         """Pure read: replay the hash chain and reconcile facts_log with facts. Diagnose broken links, an out-of-sync last_log_hash, payload downgrade, missing write events or facts, and divergent payloads. Return a diagnostic dictionary."""

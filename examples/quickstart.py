@@ -89,6 +89,7 @@ except ValueError as e:
 # 7 ── the hash-chain is tamper-evident ──────────────────────────────────────
 p("7. La cadena de hashes es tamper-evident")
 print("   verify() sano =>", mem.verify()["ok"])
+mem._drop_appendonly_triggers()  # simular atacante con escritura
 mem.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
 mem.conn.commit()
 r = mem.verify()

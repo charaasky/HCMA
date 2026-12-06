@@ -48,6 +48,7 @@ def test_verify_detecta_truncado():
     r = m2.verify()
     assert r["ok"] is True and r["ancla"]["truncada"] is False, r
     # truncar la cola del store (borrar el último evento)
+    m2._drop_appendonly_triggers()  # simular atacante con escritura
     m2.conn.execute("DELETE FROM facts_log WHERE seq=(SELECT MAX(seq) FROM facts_log)")
     m2.conn.commit()
     r2 = m2.verify()
@@ -104,6 +105,7 @@ def test_verify_detecta_ancla_desvinculada():
     st = m2._anchor_status()
     assert st["ancla_seq"] is not None, st
     # divergir la historia del store en el punto anclado (recompute de la cola)
+    m2._drop_appendonly_triggers()  # simular atacante con escritura
     m2.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=?", (st["ancla_seq"],))
     m2.conn.commit()
     r = m2.verify()

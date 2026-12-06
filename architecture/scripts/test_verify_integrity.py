@@ -34,6 +34,7 @@ def test_verify_sano():
 def test_tampering_breaks_chain():
     m = HCMAMemorySQLite(_tmp())
     m.write("x", 1, source="usuario", verified=True)
+    m._drop_appendonly_triggers()  # simular atacante con escritura
     m.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
     m.conn.commit()
     r = m.verify()
@@ -121,6 +122,27 @@ def test_nonce_meta_tamper_detectado():
     print("  ✔ nonce metadata tamper detectado (H-002)")
 
 
+def test_appendonly_triggers_block_update_delete():
+    """(issue #124) facts_log es append-only: UPDATE/DELETE directos se rechazan por trigger."""
+    import sqlite3
+    m = HCMAMemorySQLite(_tmp())
+    m.write("x", 1, source="usuario", verified=True)
+    try:
+        m.conn.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
+        m.conn.commit()
+        assert False, "UPDATE sobre facts_log no debería permitirse"
+    except sqlite3.IntegrityError as e:
+        assert "append-only" in str(e), e
+    try:
+        m.conn.execute("DELETE FROM facts_log WHERE seq=1")
+        m.conn.commit()
+        assert False, "DELETE sobre facts_log no debería permitirse"
+    except sqlite3.IntegrityError as e:
+        assert "append-only" in str(e), e
+    m.close()
+    print("  ✔ facts_log append-only: UPDATE/DELETE bloqueados por trigger")
+
+
 def test_marcador_idempotente():
     m = HCMAMemorySQLite(_tmp())
     n1 = m.conn.execute("SELECT COUNT(*) FROM facts_log WHERE op='payload_ver'").fetchone()[0]
@@ -139,5 +161,6 @@ if __name__ == "__main__":
     test_consumo_legitimo_no_diverge()
     test_nonce_borrado_detectado()
     test_nonce_meta_tamper_detectado()
+    test_appendonly_triggers_block_update_delete()
     test_marcador_idempotente()
     print("\nTODOS LOS TESTS DE INTEGRIDAD (verify) PASARON")

@@ -43,6 +43,7 @@ def test_cadena_rota():
     m.close()
     import sqlite3
     c = sqlite3.connect(db)
+    c.executescript("DROP TRIGGER IF EXISTS facts_log_no_update; DROP TRIGGER IF EXISTS facts_log_no_delete;")
     c.execute("UPDATE facts_log SET hash='deadbeef' WHERE seq=1")
     c.commit(); c.close()
     r = hcma_audit.audit(db)
@@ -97,6 +98,7 @@ def test_downgrade_payload():
                      (row["seq"],)).fetchone()
     prev_h = prev["hash"] if prev else ""
     new_h = hashlib.sha256((prev_h + "|" + new_payload).encode()).hexdigest()
+    c.executescript("DROP TRIGGER IF EXISTS facts_log_no_update; DROP TRIGGER IF EXISTS facts_log_no_delete;")
     c.execute("UPDATE facts_log SET payload=?, hash=? WHERE seq=?", (new_payload, new_h, row["seq"]))
     c.execute("UPDATE hcma_meta SET v=? WHERE k='last_log_hash'", (new_h,))
     c.commit(); c.close()

@@ -145,6 +145,8 @@ r = f.request({"tipo": "propuesta_write", "key": "forecast:drift:x", "value": "s
 check("8f. namespace reservado (forecast:) denegado", r.get("ok") is False, str(r))
 r = f.request({"tipo": "propuesta_write", "key": "skill:demo:spec", "value": {"x": 1}})
 check("8g. namespace reservado (skill:) denegado", r.get("ok") is False, str(r))
+r = f.request({"tipo": "propuesta_write", "key": "revocado:algo", "value": 1})
+check("8h. namespace reservado (revocado:) denegado", r.get("ok") is False, str(r))
 
 print("\nRESULT:", len(FAIL), "FAIL de", "—")
 sys.exit(1 if FAIL else 0)

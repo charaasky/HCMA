@@ -44,7 +44,7 @@ MAX_OP_BYTES = 1 << 20  # 1 MiB
 RESERVADOS_AGENTE = (
     "incidente:", "herramienta:", "tarea:", "sesion:",
     "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
-    "revocacion_pendiente:", "resp:", "quorum_cambio_pendiente", "alias:",
+    "revocacion_pendiente:", "revocado:", "resp:", "quorum_cambio_pendiente", "alias:",
     "u:",
     # (H1 re-verificado) namespaces DERIVADOS/gobernanza que el agente NO debe escribir: chunks
     # (documentos/código), forecast (señal observada), skills/tests, documentos ingeridos, cotas
