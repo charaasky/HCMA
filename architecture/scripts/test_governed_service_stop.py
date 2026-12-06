@@ -43,10 +43,12 @@ def test_dashboard_cannot_directly_stop_detection():
         stdout = "ok"
         stderr = ""
     _orig_run = _sp.run
+    _orig_exists = os.path.exists
     def _fake_run(cmd, **kw):
         assert cmd[0] == "sudo", cmd  # solo se llega acá tras pasar el chequeo de detección
         return _CP()
     _sp.run = _fake_run
+    os.path.exists = lambda path: True if path == "/usr/local/sbin/hcma-ctl" else _orig_exists(path)
     try:
         # dashboard (gobernado=False): el stop de DETECCIÓN se rechaza
         r = hcma_services.service_action("hcma-monitor", "stop", gobernado=False)
@@ -61,8 +63,12 @@ def test_dashboard_cannot_directly_stop_detection():
         # camino gobernado (gobernado=True) pasa el chequeo de detección
         r5 = hcma_services.service_action("hcma-monitor", "stop", gobernado=True)
         check("camino gobernado no se bloquea", r5.get("ok") is True, str(r5))
+        os.path.exists = lambda path: False if path == "/usr/local/sbin/hcma-ctl" else _orig_exists(path)
+        missing = hcma_services.service_action("hcma-monitor", "stop", gobernado=True)
+        check("sin helper se rechaza incluso el camino gobernado", missing.get("ok") is False and "no instalado" in missing.get("error", ""), str(missing))
     finally:
         _sp.run = _orig_run
+        os.path.exists = _orig_exists
     print("  ✔ dashboard no puede detener servicios de detección sin quórum")
 
 
