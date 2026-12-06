@@ -1,5 +1,5 @@
 {
- "commit": "805d44e4b310363357b5b627b48cd3f045a2ac46",
+ "commit": "32c18ae3e80d3d231c739531506eff8e60f18894",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -461,6 +461,7 @@
   "hcma/recall.py": "f703cd073b977595d2e6317a2f99c9d0726f6aaf26d4add32ec0afa765bdb60d",
   "spec/lean/HCMA.lean": "917cc7f59095774b05e46907a488d07546623f29df406f069dab9ff890fe24ac",
   "spec/lean/lakefile.lean": "8a894526f8c70a329abeb82a90486e44b798b2bf5f4306558fda983ec20a97d0",
+  "spec/tla/BAD.tla": "563206e1b2dd3a904c32559e440b4a2252398f12637e1ca6ce68a8632e5fd887",
   "spec/tla/HCMA.tla": "e4f1bcefa6c9f94f58edd5c5845dbdcc1adaab089724a4a9b3af2221a302b271"
  },
  "schema": 1
