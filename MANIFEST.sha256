@@ -1,5 +1,5 @@
 {
- "commit": "32c18ae3e80d3d231c739531506eff8e60f18894",
+ "commit": "9832ea580552ccbeb368aa36135fb12f98d0ea40",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -123,6 +123,7 @@
   "architecture/scripts/audit_reconciliation.py": "5a674a3eb78e0fa57ac87b2be7a67873ccf3508e37a8796a7fafb6ef947cfeb6",
   "architecture/scripts/audit_value_series.py": "5264ea606eac5399f47776f3354beef4ca4e102c9e52b93645acdd8eb1a9b494",
   "architecture/scripts/backfill_alias.py": "17ac0b0048a77abf75c1ddfb4ddc7ad6a51dde816a56b19bb81730db8c79e1f5",
+  "architecture/scripts/bad_detector.py": "c7cfda2540b6f75daaa8ba502135f889fe42fd83f9c43f1e09dd43de2b52bf89",
   "architecture/scripts/benchmark_stale_use.py": "e01dedd892f9e4c509508598c99270521d3936aaf4b66ba818fae44bcd00f51e",
   "architecture/scripts/block_topology.py": "84908a858be6e0d4a51d765b21c702568b5d7dfdffe76fb86afea117c8588755",
   "architecture/scripts/bom_cvt.py": "1128f29effdcb346df41c0a86c036dd69c37c200edc1f6a1735b0cb217ef6268",
@@ -314,6 +315,7 @@
   "architecture/scripts/test_auth_ed25519_encrypted.py": "4513129494a7a39002d07f4057de58e79b049397fe79c935290de48a5f88fb60",
   "architecture/scripts/test_auth_login_security.py": "ba5ea20715310ede6427d40efaf41d8a8bfc56984121f62703ae56e7b70bf724",
   "architecture/scripts/test_authority_invariant.py": "3018e50a37d8c97a8412694a69476b839cdbd01c8fa53c9c22182e2d462d2012",
+  "architecture/scripts/test_bad_detector.py": "f4e03331d3160a2787e3dca4170a327690722cb26cb42a27b66915a8854a8a0e",
   "architecture/scripts/test_bitemporal.py": "ca378d20742ddd1f32d9afe8e97f263724e797c8a40905222712f368bac68c42",
   "architecture/scripts/test_bound_session.py": "284d3afccaddb5018a9586b8c27b5ca7401f6dd00343b7d8614041b9120461a1",
   "architecture/scripts/test_calculator_finiteness.py": "3f953eb3bcbdb1e3e08de6f40d1890d5b71e5cb88e7ce7adba7bc1e5d85994bd",
