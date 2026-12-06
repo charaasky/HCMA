@@ -1,5 +1,5 @@
 {
- "commit": "4534d7d3deadd8a56a03e1c6c61b1dc57f5e46bf",
+ "commit": "76b27d325caf806742f14c3ad16e73f4b7f8411f",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -285,7 +285,7 @@
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
-  "architecture/scripts/sqlite_memory.py": "8ce23d4360479ea2aeec488bf2656f6efb0c20d7336b21ea93693e8ac1334248",
+  "architecture/scripts/sqlite_memory.py": "2ea76ef26ff9ce6c664eca3c49c6a8b14038279d12542341ad521eea992ce382",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
   "architecture/scripts/suite_adversarial.py": "7dd773942b001850a9ff703700dbd5e2db8d8a881ab92e36d02b0506affbaac6",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",
@@ -377,6 +377,7 @@
   "architecture/scripts/test_pubkey_registration_governed.py": "a9f4c06a6144ba6ab0cff955765427da80b10ea105bc9e3fe831478ed7cf6609",
   "architecture/scripts/test_public_anchor.py": "9081744d662bed8ace5a916b4d8f231b08d080b9f773b35cbd7ac12c948933fe",
   "architecture/scripts/test_quarantine.py": "f2097b2b505311ddb1bb27bd8151332b0f6c485222c7923ab308cc620ff247ac",
+  "architecture/scripts/test_quorum_cas.py": "4a594e79a15f121b20392981540a82a8bdff1ac1d9b8a359db1aaae452360fc1",
   "architecture/scripts/test_recall_multilingue.py": "d71838b23aced59b91aae9f0cd53540dcc7dea944480714bb94ff0912daa64a4",
   "architecture/scripts/test_recall_stem.py": "e64c849e17bd5dd680fcbfe74370439b66f69af1317f9797edf2edd3e6c82c65",
   "architecture/scripts/test_reconciliation.py": "6d3aaf6ed51210fed69dee2d0890086e5ff0f309781d8e0988b781d985f090b5",
