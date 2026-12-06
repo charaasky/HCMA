@@ -53,9 +53,6 @@ ser estar tener haber era fue fueron son esta estaba estan estas estaban tiene t
 
 
 def _strip_accents(s):
-    """NFKD + remove ONLY the LATIN combining marks (U+0300–U+036F). Preserves non-latin
-    scripts: their marks (devanagari nukta/virama, arabic harakat, etc.) are phonetically
-    relevant and must not be destroyed."""
     s = unicodedata.normalize("NFKD", str(s))
     return "".join(c for c in s if not (0x0300 <= ord(c) <= 0x036F))
 
@@ -91,11 +88,11 @@ def _flatten(v):
 
 
 def _sin_prefijo(key):
-    """`u:<owner>:perra:color` -> `perra:color` (same rule as sqlite_memory.sin_prefijo)."""
+    """`u:<dueño>:perra:color` -> `perra:color` (misma regla que sqlite_memory.sin_prefijo)."""
     if isinstance(key, str) and key.startswith("u:"):
-        parts = key.split(":", 2)
-        if len(parts) == 3:
-            return parts[2]
+        partes = key.split(":", 2)
+        if len(partes) == 3:
+            return partes[2]
     return key
 
 
@@ -264,27 +261,26 @@ def render_claimed(decision, usuario=None):
     """Template response for HIT_CLAIMED (ATTRIBUTED, not deterministic): the fact comes from the
     chat unverified and remains pending human validation (promotion).
 
-    Attribution: 'You told me' ONLY for one's own; another user's public claim is cited
-    'According to <author>'."""
-    own, others = [], {}
+    Atribución: 'Me dijiste' SOLO para lo propio; lo público de otro usuario se cita 'Según <autor>'."""
+    propios, ajenos = [], {}
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        text = f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else "")
+        txt = f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else "")
         if es_propio(f, usuario):
-            own.append(text)
+            propios.append(txt)
         else:
-            others.setdefault(autor_de(f), []).append(text)
-    parts = []
-    if own:
-        parts.append("You told me (not yet verified): " + "; ".join(own))
-    for author, items in others.items():
-        label = author if author else "a user"
-        parts.append("According to %s (not yet verified): %s" % (label, "; ".join(items)))
-    base = " · ".join(parts)
-    sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
-    if sources:
-        base += " [source: " + ", ".join(sources) + "]"
+            ajenos.setdefault(autor_de(f), []).append(txt)
+    trozos = []
+    if propios:
+        trozos.append("You told me (not yet verified): " + "; ".join(propios))
+    for autor, items in ajenos.items():
+        label = autor if autor else "a user"
+        trozos.append("According to %s (not yet verified): %s" % (label, "; ".join(items)))
+    base = " · ".join(trozos)
+    fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    if fuentes:
+        base += " [source: " + ", ".join(fuentes) + "]"
     base += " (claim: human validation is pending)"
     return base
 

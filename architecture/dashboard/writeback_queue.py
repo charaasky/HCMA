@@ -68,9 +68,9 @@ def enqueue(messages, user=""):
         c.close()
 
 
-def _write_fact(key, value, unit="", user="", scope="privado"):
+def _write_fact(key, value, unit="", user="", alcance="privado"):
     """Writes ONE fact via the monitor (governance socket, single writer).
-    `scope` is 'privado' (private, default) or 'publico' (public)."""
+    `alcance` privado (default, la tilde destildada) o publico."""
     import socket
     import monitor_ipc as IPC
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -82,7 +82,7 @@ def _write_fact(key, value, unit="", user="", scope="privado"):
     try:
         cli = IPC.MonitorClient(sock=s)
         return cli.request({"tipo": "escribir_hecho", "key": key, "value": value,
-                          "unit": unit, "usuario": user or "", "alcance": scope})
+                          "unit": unit, "usuario": user or "", "alcance": alcance})
     finally:
         s.close()
 
@@ -118,11 +118,11 @@ def _retry(task_id, attempts, reason):
 
 
 def grupos_por_alcance(messages):
-    """Separates the USER turns by scope: {'privado': [...], 'publico': [...]}.
+    """Separa los turnos del USUARIO por alcance: {'privado': [...], 'publico': [...]}.
 
-    Privacy invariant: the scope of a fact is that of the turn it came from, and each extractor pass
-    sees ONLY the turns of its scope (a private turn never reaches the public pass, not even as
-    context). No mark => private (safe default)."""
+    Invariante de privacidad: el alcance de un hecho es el del turno del que salió, y cada pasada
+    del extractor ve SOLO los turnos de su alcance (un turno privado nunca llega a la pasada
+    pública, ni siquiera como contexto). Sin marca => privado (default seguro)."""
     out = {"privado": [], "publico": []}
     for m in messages or []:
         if (m or {}).get("role") != "user":
@@ -135,8 +135,8 @@ def grupos_por_alcance(messages):
 def _process(task_id, messages, attempts, user=""):
     """Extracts facts (LLM) and persists them via the monitor. Best effort with retry.
 
-    Re-extracts the WHOLE history (forms loaded before remain recoverable), one pass per scope; the
-    store's dedup by (key, author) makes re-extraction idempotent."""
+    Re-extrae TODO el historial (formularios cargados antes siguen recuperables), una pasada por
+    alcance; el dedup por (key, autor) del store hace la re-extracción idempotente."""
     import llm_gateway as LG
     lotes = []
     try:
@@ -149,19 +149,19 @@ def _process(task_id, messages, attempts, user=""):
     if not any(f for _a, f in lotes):
         _set_status(task_id, "done")  # no declared facts: task fulfilled
         return
-    failures = []
+    fallos = []
     facts = [f for _a, fs in lotes for f in fs]
     for alcance, fs in lotes:
         for f in fs:
             try:
                 r = _write_fact(f["key"], f["value"], f.get("unit", ""), user, alcance)
             except Exception as e:
-                failures.append(f"{f['key']}: {e}")
+                fallos.append(f"{f['key']}: {e}")
                 continue
             if not r.get("ok"):
-                failures.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
-    if failures:
-        _retry(task_id, attempts, "; ".join(failures[:3]))
+                fallos.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
+    if fallos:
+        _retry(task_id, attempts, "; ".join(fallos[:3]))
         return
     print(f"[writeback] persisted {len(facts)} facts (task {task_id[:8]})",
           file=sys.stderr, flush=True)

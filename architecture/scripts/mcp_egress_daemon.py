@@ -1,28 +1,24 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""mcp_egress_daemon.py — hcma-mcp-egress: egreso MCP gobernado (tools/call), daemon aparte.
+"""Governed MCP egress daemon for tools/call.
 
-POR QUÉ UN DAEMON APARTE (dictamen Fable 5.2, opción A): hcma-proxy solo admite GET/HEAD sin body y
-devuelve un hash; hcma-llm-egress es del gateway LLM. MCP necesita POST + body (JSON-RPC) y devolver
-el contenido, con otro allowlist (herramientas PINEADAS por hash_schema, no paths de proveedores).
-Extender el proxy endurecido rompería sus invariantes. Acá: otro UID, otro socket, otra regla nft,
-otro archivo root-owned (/etc/hcma/mcp.json), y se COMPARTE solo la validación de IP pública
-(hcma_proxy._validate_unblocked_ip).
+A separate daemon is required: hcma-proxy permits only GET/HEAD without bodies and returns hashes,
+whereas MCP uses JSON-RPC POST requests and returns content. Extending the hardened proxy would
+break its invariants. This service uses a separate UID, socket, nftables rule and root-owned
+configuration (/etc/hcma/mcp.json), sharing only public-IP validation with hcma_proxy.
 
-Qué garantiza:
-  1. tools/call SOLO para un server_id/tool PINEADO cuyo hash_schema coincide EXACTAMENTE con el
-     digest del contrato {name, description, inputSchema}. Cualquier deriva de la descripción/schema
-     => BLOQUEADO (la descripción es el vector de inyección de prompt).
-  2. El daemon ARMA el JSON-RPC y los headers; el cliente solo aporta el intent canónico (args
-     completas, sin resúmenes). La credencial se coloca por estilo (bearer/x-api-key/none), nunca en
-     la URL; si hay key_file root-owned, esa gana sobre lo que diga la red.
-  3. DNS exacto + todas las IPs públicas + conexión pinned a la IP validada (anti rebinding), TLS
-     con verificación de cert + hostname. Sin redirects. Topes: args 256 KiB, respuesta 2 MiB,
-     deadline total. Sin streaming (SSE se parsea como JSON-RPC no-streaming).
-  4. Auditoría propia (JSONL) + ledger de ejecución externo (hash-chained): se registra server_id,
-     tool, hash_schema, CLAVES de args (nunca los valores), sha256 de args/respuesta, status y
-     tiempos. El ledger (tool_id='mcp') usa el hash_accion/nonce/época que aporta el monitor.
+Security properties:
+1. tools/call is allowed only for a pinned server/tool whose hash_schema exactly matches the
+   {name, description, inputSchema} contract. Drift blocks the request; descriptions may inject prompts.
+2. The daemon constructs JSON-RPC and headers from the canonical intent's complete arguments.
+   Credentials use bearer/x-api-key/none, never the URL; a root-owned key_file takes precedence.
+3. DNS results must all be public, and the connection pins the validated IP to prevent rebinding.
+   TLS verifies certificate and hostname; redirects are forbidden. Arguments are limited to 256 KiB,
+   responses to 2 MiB, and the overall request has a deadline. SSE is parsed without streaming.
+4. JSONL audit and an external hash-chained execution ledger record server_id, tool, hash_schema,
+   argument keys (never values), argument/response hashes, status and timings. The monitor supplies
+   the action hash, nonce and epoch recorded by the ledger (tool_id='mcp').
 """
 import hashlib
 import http.client
@@ -41,7 +37,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import mcp_egress_proto as P  # noqa: E402
-import hcma_proxy as PX       # noqa: E402  (solo _validate_unblocked_ip / ProxyError)
+import hcma_proxy as PX       # noqa: E402  (only _validate_unblocked_ip / ProxyError)
 import canonical_intent as IC  # noqa: E402
 
 VERSION = "1.0"
@@ -73,63 +69,63 @@ class Upstream(Exception):
 
 # ── config (root-owned) ──────────────────────────────────────────────────────
 def _compilar_config(raw):
-    """Valida /etc/hcma/mcp.json. Lanza ValueError si es inválida (fail-closed)."""
+    """Validate /etc/hcma/mcp.json; raise ValueError when invalid (fail-closed)."""
     if not isinstance(raw, dict):
-        raise ValueError("config: debe ser objeto")
+        raise ValueError("config: must be an object")
     servers, tools = raw.get("servers"), raw.get("tools")
     recetas = raw.get("recetas", {})
     if not isinstance(servers, dict):
-        raise ValueError("config: 'servers' requerido (mapa server_id -> red; puede ser {} = sin servers aún)")
+        raise ValueError("config: 'servers' is required (server_id to network map; {} means no servers yet)")
     if not isinstance(tools, dict):
-        raise ValueError("config: 'tools' requerido (mapa server_id -> tool pineada)")
+        raise ValueError("config: 'tools' is required (server_id to pinned tool map)")
     if not isinstance(recetas, dict):
-        raise ValueError("config: 'recetas' debe ser objeto (mapa server_id -> receta pineada)")
+        raise ValueError("config: 'recetas' must be an object (server_id to pinned recipe map)")
 
     out_servers = {}
     for sid, cfg in servers.items():
         if not isinstance(sid, str) or not _RE_SERVER.match(sid):
-            raise ValueError("config: server_id inválido %r" % sid)
+            raise ValueError("config: invalid server_id %r" % sid)
         if not isinstance(cfg, dict):
-            raise ValueError("config[%s]: debe ser objeto" % sid)
+            raise ValueError("config[%s]: must be an object" % sid)
         extra = set(cfg) - {"host", "port", "path", "auth", "key_file"}
         if extra:
-            raise ValueError("config[%s]: campos desconocidos %s" % (sid, sorted(extra)))
+            raise ValueError("config[%s]: unknown fields %s" % (sid, sorted(extra)))
         host = cfg.get("host")
         if not isinstance(host, str) or not _RE_HOST.match(host):
-            raise ValueError("config[%s]: host inválido" % sid)
+            raise ValueError("config[%s]: invalid host" % sid)
         port = cfg.get("port", 443)
         if not isinstance(port, int) or isinstance(port, bool) or not (1 <= port <= 65535):
-            raise ValueError("config[%s]: port inválido" % sid)
+            raise ValueError("config[%s]: invalid port" % sid)
         path = cfg.get("path", "/")
         if not isinstance(path, str) or not _RE_PATH.match(path):
-            raise ValueError("config[%s]: path inválido" % sid)
+            raise ValueError("config[%s]: invalid path" % sid)
         auth = cfg.get("auth", "none")
         if auth not in _AUTH_STYLES:
-            raise ValueError("config[%s]: auth debe ser %s" % (sid, _AUTH_STYLES))
+            raise ValueError("config[%s]: auth must be %s" % (sid, _AUTH_STYLES))
         key_file = cfg.get("key_file")
         if key_file is not None and (not isinstance(key_file, str) or not key_file):
-            raise ValueError("config[%s]: key_file inválido" % sid)
+            raise ValueError("config[%s]: invalid key_file" % sid)
         out_servers[sid] = {"host": host.lower(), "port": port, "path": path,
                             "auth": auth, "key_file": key_file}
 
     out_tools = {}
     for sid, tmap in tools.items():
         if sid not in out_servers:
-            raise ValueError("config: tools[%s] sin server correspondiente" % sid)
+            raise ValueError("config: tools[%s] has no corresponding server" % sid)
         if not isinstance(tmap, dict):
-            raise ValueError("tools[%s]: debe ser objeto" % sid)
+            raise ValueError("tools[%s]: must be an object" % sid)
         out_tools[sid] = {}
         for tool, ts in tmap.items():
             if not isinstance(tool, str) or not _RE_TOOL.match(tool):
-                raise ValueError("tools[%s]: tool inválida %r" % (sid, tool))
+                raise ValueError("tools[%s]: invalid tool %r" % (sid, tool))
             if not isinstance(ts, dict):
-                raise ValueError("tools[%s][%s]: debe ser objeto" % (sid, tool))
+                raise ValueError("tools[%s][%s]: must be an object" % (sid, tool))
             hs = ts.get("hash_schema")
             if not isinstance(hs, str) or not _RE_HASH.match(hs):
-                raise ValueError("tools[%s][%s]: hash_schema inválido" % (sid, tool))
+                raise ValueError("tools[%s][%s]: invalid hash_schema" % (sid, tool))
             input_schema = ts.get("input_schema")
             if not isinstance(input_schema, dict):
-                raise ValueError("tools[%s][%s]: input_schema debe ser dict" % (sid, tool))
+                raise ValueError("tools[%s][%s]: input_schema must be a dictionary" % (sid, tool))
             out_tools[sid][tool] = {
                 "hash_schema": hs,
                 "input_schema": input_schema,
@@ -139,21 +135,21 @@ def _compilar_config(raw):
     out_recetas = {}
     for sid, rmap in recetas.items():
         if sid not in out_servers:
-            raise ValueError("config: recetas[%s] sin server correspondiente" % sid)
+            raise ValueError("config: recetas[%s] has no corresponding server" % sid)
         if not isinstance(rmap, dict):
-            raise ValueError("recetas[%s]: debe ser objeto" % sid)
+            raise ValueError("recetas[%s]: must be an object" % sid)
         out_recetas[sid] = {}
         for tool, rs in rmap.items():
             if not isinstance(tool, str) or not _RE_TOOL.match(tool):
-                raise ValueError("recetas[%s]: tool inválida %r" % (sid, tool))
+                raise ValueError("recetas[%s]: invalid tool %r" % (sid, tool))
             if not isinstance(rs, dict):
-                raise ValueError("recetas[%s][%s]: debe ser objeto" % (sid, tool))
+                raise ValueError("recetas[%s][%s]: must be an object" % (sid, tool))
             hs = rs.get("hash_schema")
             if not isinstance(hs, str) or not _RE_HASH.match(hs):
-                raise ValueError("recetas[%s][%s]: hash_schema inválido" % (sid, tool))
+                raise ValueError("recetas[%s][%s]: invalid hash_schema" % (sid, tool))
             args = rs.get("args")
             if not isinstance(args, dict):
-                raise ValueError("recetas[%s][%s]: args debe ser dict" % (sid, tool))
+                raise ValueError("recetas[%s][%s]: args must be a dictionary" % (sid, tool))
             out_recetas[sid][tool] = {
                 "hash_schema": hs,
                 "args": args,
@@ -173,14 +169,14 @@ def load_config(path=None):
         try:
             mt = os.stat(path).st_mtime
         except OSError:
-            raise ValueError("config MCP ausente: %s" % path)
+            raise ValueError("MCP configuration missing: %s" % path)
         if _CFG_CACHE["cfg"] is not None and _CFG_CACHE["mtime"] == mt:
             return _CFG_CACHE["cfg"]
         try:
             with open(path, encoding="utf-8") as f:
                 cfg = _compilar_config(json.load(f))
         except (ValueError, OSError) as e:
-            raise ValueError("config MCP inválida (%s): %s" % (path, e))
+            raise ValueError("invalid MCP configuration (%s): %s" % (path, e))
         _CFG_CACHE.update(mtime=mt, cfg=cfg)
         return cfg
 
@@ -340,7 +336,7 @@ def _audit(rec, path=None):
             with open(path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     except Exception as e:
-        print("[mcp-egress] AVISO: auditoría no escribible: %s" % e, file=sys.stderr, flush=True)
+        print("[mcp-egress] WARNING: audit log is not writable: %s" % e, file=sys.stderr, flush=True)
 
 
 def _register_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):
@@ -350,7 +346,7 @@ def _register_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):
     try:
         LE.register_if_configured(tool_id, hash_accion, nonce, epoca)
     except OSError as e:
-        print("[mcp-egress] AVISO: ledger de ejecución no escribible: %s" % e, file=sys.stderr, flush=True)
+        print("[mcp-egress] WARNING: execution ledger is not writable: %s" % e, file=sys.stderr, flush=True)
 
 
 def _register_ledger_ingest(nonce, epoca, hash_accion):
@@ -359,7 +355,7 @@ def _register_ledger_ingest(nonce, epoca, hash_accion):
     try:
         LE.register_if_configured("mcp_ingesta", hash_accion or "", nonce, epoca)
     except OSError as e:
-        print("[mcp-egress] AVISO: ledger de ingesta no escribible: %s" % e, file=sys.stderr, flush=True)
+        print("[mcp-egress] WARNING: ingestion ledger is not writable: %s" % e, file=sys.stderr, flush=True)
 
 
 def _arg_keys(args):
@@ -588,16 +584,16 @@ def _create_socket(path):
 def main():
     uids = _uids_autorizados()
     if not uids:
-        print("HCMA-MCP-EGRESS MUERE: HCMA_MCP_CLIENT_UIDS vacío (fail-closed)", file=sys.stderr)
+        print("HCMA-MCP-EGRESS EXITING: HCMA_MCP_CLIENT_UIDS is empty (fail-closed)", file=sys.stderr)
         sys.exit(1)
     try:
         cfg = load_config()
     except ValueError as e:
-        print("HCMA-MCP-EGRESS MUERE: %s" % e, file=sys.stderr)
+        print("HCMA-MCP-EGRESS EXITING: %s" % e, file=sys.stderr)
         sys.exit(1)
     s = _create_socket(SOCKET_PATH)
     sem = threading.BoundedSemaphore(MAX_CONCURRENT)
-    print("hcma-mcp-egress %s uid=%d escuchando en %s (uids=%s, servers=%d, tools=%d)"
+    print("hcma-mcp-egress %s uid=%d listening on %s (uids=%s, servers=%d, tools=%d)"
           % (VERSION, os.getuid(), SOCKET_PATH, sorted(uids), len(cfg["servers"]),
              sum(len(t) for t in cfg["tools"].values())), flush=True)
     try:

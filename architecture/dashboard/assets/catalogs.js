@@ -549,52 +549,52 @@ const I18N = {
 (function(b){ Object.keys(b).forEach(function(l){ if(I18N[l]) Object.assign(I18N[l], b[l]); }); })({
  es: {
   tab_chat:'Chat', chat_titulo:'Chat con memoria HCMA', chat_input_ph:'escribí tu mensaje…',
-  chat_enviar:'enviar', chat_usar_memoria:'usar memoria HCMA', chat_memoria:'hechos recuperados (procedencia)',
+  chat_enviar:'enviar', chat_usar_memoria:'usar memoria HCMA', chat_publico:'información pública (consultable por otros usuarios)', chat_privado:'privado', chat_segun:'según', chat_memoria:'hechos recuperados (procedencia)',
   chat_tu:'vos', chat_ia:'agente'
  },
  en: {
   tab_chat:'Chat', chat_titulo:'Chat with HCMA memory', chat_input_ph:'type your message…',
-  chat_enviar:'send', chat_usar_memoria:'use HCMA memory', chat_memoria:'retrieved facts (provenance)',
+  chat_enviar:'send', chat_usar_memoria:'use HCMA memory', chat_publico:'public information (other users can query it)', chat_privado:'private', chat_segun:'according to', chat_memoria:'retrieved facts (provenance)',
   chat_tu:'you', chat_ia:'agent'
  },
  fr: {
   tab_chat:'Chat', chat_titulo:'Chat avec la mémoire HCMA', chat_input_ph:'écrivez votre message…',
-  chat_enviar:'envoyer', chat_usar_memoria:'utiliser la mémoire HCMA', chat_memoria:'faits récupérés (provenance)',
+  chat_enviar:'envoyer', chat_usar_memoria:'utiliser la mémoire HCMA', chat_publico:'information publique (consultable par d\'autres utilisateurs)', chat_privado:'privé', chat_segun:'selon', chat_memoria:'faits récupérés (provenance)',
   chat_tu:'vous', chat_ia:'agent'
  },
  pt: {
   tab_chat:'Chat', chat_titulo:'Chat com a memória HCMA', chat_input_ph:'digite sua mensagem…',
-  chat_enviar:'enviar', chat_usar_memoria:'usar memória HCMA', chat_memoria:'fatos recuperados (proveniência)',
+  chat_enviar:'enviar', chat_usar_memoria:'usar memória HCMA', chat_publico:'informação pública (consultável por outros usuários)', chat_privado:'privado', chat_segun:'segundo', chat_memoria:'fatos recuperados (proveniência)',
   chat_tu:'você', chat_ia:'agente'
  },
  zh: {
   tab_chat:'聊天', chat_titulo:'带 HCMA 记忆的聊天', chat_input_ph:'输入你的消息…',
-  chat_enviar:'发送', chat_usar_memoria:'使用 HCMA 记忆', chat_memoria:'检索到的事实（溯源）',
+  chat_enviar:'发送', chat_usar_memoria:'使用 HCMA 记忆', chat_publico:'公开信息（其他用户可查询）', chat_privado:'私密', chat_segun:'据', chat_memoria:'检索到的事实（溯源）',
   chat_tu:'你', chat_ia:'代理'
  },
  hi: {
   tab_chat:'चैट', chat_titulo:'HCMA मेमोरी के साथ चैट', chat_input_ph:'अपना संदेश लिखें…',
-  chat_enviar:'भेजें', chat_usar_memoria:'HCMA मेमोरी उपयोग करें', chat_memoria:'प्राप्त तथ्य (उद्गम)',
+  chat_enviar:'भेजें', chat_usar_memoria:'HCMA मेमोरी उपयोग करें', chat_publico:'सार्वजनिक जानकारी (अन्य उपयोगकर्ता देख सकते हैं)', chat_privado:'निजी', chat_segun:'के अनुसार', chat_memoria:'प्राप्त तथ्य (उद्गम)',
   chat_tu:'आप', chat_ia:'एजेंट'
  },
  ar: {
   tab_chat:'دردشة', chat_titulo:'دردشة مع ذاكرة HCMA', chat_input_ph:'اكتب رسالتك…',
-  chat_enviar:'إرسال', chat_usar_memoria:'استخدام ذاكرة HCMA', chat_memoria:'الحقائق المسترجعة (المصدر)',
+  chat_enviar:'إرسال', chat_usar_memoria:'استخدام ذاكرة HCMA', chat_publico:'معلومة عامة (يمكن للمستخدمين الآخرين الاستعلام عنها)', chat_privado:'خاص', chat_segun:'حسب', chat_memoria:'الحقائق المسترجعة (المصدر)',
   chat_tu:'أنت', chat_ia:'الوكيل'
  },
  bn: {
   tab_chat:'চ্যাট', chat_titulo:'HCMA মেমোরিসহ চ্যাট', chat_input_ph:'আপনার বার্তা লিখুন…',
-  chat_enviar:'পাঠান', chat_usar_memoria:'HCMA মেমোরি ব্যবহার করুন', chat_memoria:'প্রাপ্ত তথ্য (উৎস)',
+  chat_enviar:'পাঠান', chat_usar_memoria:'HCMA মেমোরি ব্যবহার করুন', chat_publico:'সর্বজনীন তথ্য (অন্য ব্যবহারকারীরা দেখতে পারেন)', chat_privado:'ব্যক্তিগত', chat_segun:'অনুযায়ী', chat_memoria:'প্রাপ্ত তথ্য (উৎস)',
   chat_tu:'আপনি', chat_ia:'এজেন্ট'
  },
  ru: {
   tab_chat:'Чат', chat_titulo:'Чат с памятью HCMA', chat_input_ph:'напишите сообщение…',
-  chat_enviar:'отправить', chat_usar_memoria:'использовать память HCMA', chat_memoria:'извлечённые факты (происхождение)',
+  chat_enviar:'отправить', chat_usar_memoria:'использовать память HCMA', chat_publico:'публичная информация (доступна другим пользователям)', chat_privado:'личное', chat_segun:'по словам', chat_memoria:'извлечённые факты (происхождение)',
   chat_tu:'вы', chat_ia:'агент'
  },
  ja: {
   tab_chat:'チャット', chat_titulo:'HCMA メモリ付きチャット', chat_input_ph:'メッセージを入力…',
-  chat_enviar:'送信', chat_usar_memoria:'HCMA メモリを使用', chat_memoria:'取得した事実（出所）',
+  chat_enviar:'送信', chat_usar_memoria:'HCMA メモリを使用', chat_publico:'公開情報（他のユーザーも参照可能）', chat_privado:'非公開', chat_segun:'による', chat_memoria:'取得した事実（出所）',
   chat_tu:'あなた', chat_ia:'エージェント'
  }
 });

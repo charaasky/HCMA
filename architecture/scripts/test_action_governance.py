@@ -209,7 +209,7 @@ m4 = mem()
 r_puro = CNX.derivar("ngspice", {"netlist": ""}, m=m4, objective_id="x")
 check("5a. ngspice (riesgo 0) no exige autorización", r_puro.get("bloqueado") is not True, r_puro)
 
-print("\n[6] open_needs vincula por value.id_objetivo (no por key uuid)")
+print("\n[6] necesidades_abiertas vincula por value.id_objetivo (no por key uuid)")
 m5 = mem()
 k1, _ = GA.declare_need(m5, "eva", "openfoam", "simular", GA.EXTERNAL_RISK)
 k2, _ = GA.declare_need(m5, "otro_obj", "ngspice", "simular", GA.EXTERNAL_RISK)
@@ -223,18 +223,18 @@ check("6e. objective inexistente = 0", len(GA.open_needs(m5, "nadie")) == 0)
 print("\n[7] expiración ABSOLUTA firmada (revisión #6): se verifica contra la firmada, no se recalcula")
 m6 = mem()
 k6, _ = GA.declare_need(m6, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
-signature6, exp6, nonce6 = sign_como_human(k6, "openfoam", ART, ttl_seg=3600)
+firma6, exp6, nonce6 = sign_como_human(k6, "openfoam", ART, ttl_seg=3600)
 # flujo real: el humano firma (exp_absoluta acuñada) y el registro llega DESPUÉS. Con el código
 # viejo autorizar recalculaba exp con el reloj actual y la firma legítima fallaba.
-ak6, _ = GA.autorizar(m6, k6, "openfoam", ART, signature6, nonce=nonce6, exp_absoluta=exp6, epoch=_EPOCH)
+ak6, _ = GA.autorizar(m6, k6, "openfoam", ART, firma6, nonce=nonce6, exp_absoluta=exp6, epoch=_EPOCH)
 check("7a. exp_absoluta firmada => autoriza (firmar→registrar real)", ak6 is not None)
 check("7b. autorización vigente con exp_absoluta firmada", GA.current_authorization(m6, "openfoam", ART) is not None)
 
 m7 = mem()
 k7, _ = GA.declare_need(m7, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
-signature7, exp7, nonce7 = sign_como_human(k7, "openfoam", ART, ttl_seg=-3600)  # ya venció
+firma7, exp7, nonce7 = sign_como_human(k7, "openfoam", ART, ttl_seg=-3600)  # ya venció
 check("7c. exp_absoluta vencida => rechazada (la firma es válida, la ventana cerró)",
-      GA.autorizar(m7, k7, "openfoam", ART, signature7, nonce=nonce7, exp_absoluta=exp7) is None)
+      GA.autorizar(m7, k7, "openfoam", ART, firma7, nonce=nonce7, exp_absoluta=exp7) is None)
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

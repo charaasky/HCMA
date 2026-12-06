@@ -189,11 +189,11 @@ def _is_public_ip_literal(host):
         ip = ipaddress.ip_address(host)
     except ValueError:
         return None
-    return IPG.ip_permitida(ip)
+    return IPG.is_ip_allowed(ip)
 
 
 def _is_public_ip(ip):
-    return IPG.ip_permitida(ip)
+    return IPG.is_ip_allowed(ip)
 
 
 # rangos "local provider" (LLM local en loopback o LAN privada RFC1918). NO incluye link-local
@@ -988,7 +988,8 @@ def chat_completions(body):
     if not model:
         raise GatewayError("'model' is required in the request", status=400)
     user = body.get("usuario") or ""
-    scope = body.get("alcance") or "privado"
+    usuario = user
+    alcance = body.get("alcance") or "privado"
 
     # Attached documents (PDF): text already extracted by the dashboard. Injected as document
     # context (NOT memory) BEFORE recall, so the LLM answers about the attachment.
@@ -1021,7 +1022,7 @@ def chat_completions(body):
 
     if use_memory:
         import memory_context as MC
-        dec = MC.resolve(q, top_k=5, usuario=user or None)
+        dec = MC.resolve(q, top_k=5, usuario=usuario or None)
         tier = dec.get("tier")
         # Anaphora: if the last message is a follow-up WITHOUT a hit (e.g. "mi guiya es mi perra"
         # followed by "¿y de qué color es?"), retry with the previous turn (focus entity), CAPPED to
@@ -1030,7 +1031,7 @@ def chat_completions(body):
         if dec.get("tipo") == "NO_HIT" and not dec.get("hechos"):
             q2 = _last_user_text(body, window=2)
             if q2 and q2 != q:
-                dec2 = MC.resolve(q2, top_k=5, usuario=user or None)
+                dec2 = MC.resolve(q2, top_k=5, usuario=usuario or None)
                 if dec2.get("hechos") or dec2.get("tipo") in ("RECALL_PURO", "HIT_CONTEXTUAL"):
                     dec = dec2
                     dec["tipo"] = "HIT_CONTEXTUAL"
@@ -1049,7 +1050,7 @@ def chat_completions(body):
         # selected by the consuming LLM. If an alias edge resolves, a closed-world BLOCK (verified
         # facts of the entity) is injected and the answer is ADVISORY (not deterministic). A verified
         # edge beats the claim and the weak context.
-        alias_res = MC.resolve_alias(q, dec, usuario=user or None)
+        alias_res = MC.resolve_alias(q, dec, usuario=usuario or None)
         # (dictamen Fable #9) un bloque de entidad VACÍO no pisa un hit propio (HIT_CLAIMED /
         # contexto relevante): sin facts, el alias no aporta nada y se sigue por la vía del recall.
         if alias_res is not None and alias_res.get("facts"):
@@ -1073,7 +1074,7 @@ def chat_completions(body):
         elif dec.get("tipo") == "HIT_CLAIMED":
             # HIT_CLAIMED without a resolved entity: UNVERIFIED chat fact -> deterministic ATTRIBUTED
             # answer (not canon), without LLM.
-            resp = _synthetic_response(model, MC.render_claimed(dec, usuario=user or None))
+            resp = _synthetic_response(model, MC.render_claimed(dec, usuario=usuario or None))
             resp["hcma_facts"] = MC.facts_payload(dec.get("hechos", []))
             resp["origen"] = "hipocampo"
             resp["llm_llamado"] = False
@@ -1108,7 +1109,7 @@ def chat_completions(body):
                     resp["hcma_egress"] = egress_info
                     return resp
                 if tier == "claimed":
-                    body = _inject_memory(body, MC.claimed_block(inject, usuario=user or None))
+                    body = _inject_memory(body, MC.claimed_block(inject, usuario=usuario or None))
                 else:
                     body = _inject_memory(body, MC.context_block(inject))
             else:
@@ -1138,7 +1139,7 @@ def chat_completions(body):
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
     # lineage). If it is not a calculation or fails, continue with the generic LLM.
     if _looks_like_calculation(q):
-        calc = resolve_calculation(q, model, usuario=user, alcance=scope)
+        calc = resolve_calculation(q, model, usuario=user, alcance=alcance)
         if calc.get("ok"):
             resp = _synthetic_response(model, calc["texto"])
             resp["origen"] = "calculator"
@@ -1279,7 +1280,7 @@ def chat_completions(body):
     # Agotado sin verificar: NO entregar la candidata alucinada (paper 1: el script es la autoridad).
     if veredicto == "fallo":
         resp = _synthetic_response(
-            model, "No pude verificar mi respuesta de forma determinista. ¿Me das la fuente o el dato?")
+            model, "I could not verify my response deterministically. Can you provide the source or the data?")
         resp["origen"] = "verificacion"
         resp["procedencia"] = "verificacion_fallo"
         resp["llm_llamado"] = True
@@ -1299,8 +1300,8 @@ def chat_completions(body):
         resp['degenerada'] = _reason_value
         resp['degenerada_original'] = _content
         _msg['content'] = (
-            '[HCMA] Respuesta descartada: el modelo devolvió una salida degenerada (%s). '
-            'Probá cambiar de modelo.' % _reason_value)
+            '[HCMA] Response discarded: the model returned degenerate output (%s). '
+            'Try a different model.' % _reason_value)
 
     # Evasion/stalling detector: black-box for external, white-box for local. See detector_evasion.py.
     try:
@@ -1380,12 +1381,11 @@ def chat_completions(body):
 
 
 def _parece_conteo_letras(query):
-    """Cheap heuristic: does the request ask to COUNT letters/characters of a word? (deterministic,
-    without LLM: the LLM hallucinates letter counts, e.g. 'strawberry' -> 2 instead of 3).
+    """Heurística barata: ¿el pedido pide CONTAR letras/caracteres de una palabra? (determinista,
+    sin LLM: el LLM alucina el conteo de letras, p.ej. 'strawberry' → 2 en vez de 3).
 
-    We only filter the counting verb: the resolver fails closed with 'no_extraible', so do not
-    require 'letra'/'letter' here ('how many r are in strawberry?' does not bring them and fell
-    to the LLM)."""
+    Solo filtramos el verbo de conteo: el resolver falla cerrado con 'no_extraible', así que no
+    exijas 'letra'/'letter' acá ('¿cuántas r hay en strawberry?' no los trae y caía al LLM)."""
     q = (query or "").lower()
     return ("cuántas" in q or "cuantas" in q or "cuántos" in q or "cuantos" in q
             or "how many" in q or "count" in q or "contar" in q)
@@ -1434,7 +1434,7 @@ def resolve_letter_count(query):
     if en:
         texto = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
     else:
-        texto = f"La palabra '{palabra}' tiene {n} letra{'s' if n != 1 else ''} '{letra}'."
+        texto = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
     return {"ok": True, "n": n, "letra": letra, "palabra": palabra, "texto": texto}
 
 
@@ -1516,7 +1516,7 @@ def _llm_with_verification(base, key, provider, body, model, q, n_max=2):
             return resp, "fallo", intentos
         # feedback pasa/falla SIN el valor esperado (no se filtra el "3")
         messages = messages + [{"role": "user", "content":
-                                "Tu respuesta anterior no pasó la verificación determinista. Revisá y respondé de nuevo."}]
+                                "Your previous response did not pass deterministic verification. Review it and respond again."}]
 
 
 _CALCULATION_HINTS = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",
@@ -1727,9 +1727,8 @@ _CONT_OPS = {
 def _calculation_continuation(query):
     """Detects a query that CONTINUES the previous calculation ('minus 25?', '+ 3', 'add five').
 
-    Returns (operator_symbol, number) or None. Accepts a number as digit or ES/EN word; requires an
-    operator at the start and ONE single number, so '20 plus 7' or 'minus bad' are NOT treated as
-    continuations."""
+    Devuelve (simbolo_operador, numero) o None. Acepta número en dígito o palabra ES/EN; exige un
+    operador al inicio y UN solo número, así '20 mas 7' o 'menos mal' NO se tratan como continuación."""
     q = (query or "").strip().rstrip("?").strip().lower()
     m = re.match(r"^([a-záéíóúñ]+|[+\-*/])\s*(.*)$", q)
     if not m:
@@ -1751,7 +1750,7 @@ def _resolve_anaphora(query, valor):
     """Substitutes the reference to the previous result ('that', 'the result', ...) with its numeric
     value, so the decomposer continues the previous calculation.
 
-    "and that added to twenty-one minus two?" -> "and -2 added to twenty-one minus two?"."""
+    "y eso sumado a veintiuno menos dos?" -> "y -2 sumado a veintiuno menos dos?"."""
     return _ANAFORA_RE.sub(f"{valor:.4g}", query or "")
 
 
@@ -1775,7 +1774,7 @@ def resolve_calculation(query, model, usuario="", alcance="privado"):
                     "formulas": [{"name": "resultado",
                                   "expr": f"previo {cont[0]} {cont[1]}", "unit": ""}]}
         else:
-            # "minus 25?" with no previous result is ambiguous: it is not decomposed as "-25".
+            # "menos 25?" sin resultado previo es ambiguo: no se descompone como "-25".
             return {"ok": False, "razon": "no_es_calculo"}
     else:
         # natural anaphora ("that added to 21 minus 2"): substitute the reference with the previous
@@ -1788,7 +1787,7 @@ def resolve_calculation(query, model, usuario="", alcance="privado"):
     if not formulas:
         return {"ok": False, "razon": "sin_formulas"}
     try:
-        resultados = CALC.compute_in_subprocess({"inputs": spec.get("inputs") or {}, "formulas": formulas})
+        results = CALC.compute_in_subprocess({"inputs": spec.get("inputs") or {}, "formulas": formulas})
     except CALC.CalcError as e:
         return {"ok": False, "razon": f"calculation error: {e}"}
 
@@ -1805,31 +1804,31 @@ def resolve_calculation(query, model, usuario="", alcance="privado"):
     versions = {}
     for k, v in (spec.get("inputs") or {}).items():
         kk = _k("in:" + k)
-        r = _write_monitor({"tipo": "escribir_hecho", "key": kk, "value": v, "unit": "",
+        r = _write_monitor({"tipo": "escribir_hecho", "key": f"{pref}:in:{k}", "value": v, "unit": "",
                             "usuario": usuario, "alcance": alcance})
         if r.get("ok"):
             versions[kk] = r.get("version")
-    hechos = []
-    for res in resultados:
+    facts = []
+    for res in results:
         kk = _k(res['name'])
-        r = _write_monitor({"tipo": "escribir_calculo", "key": kk,
+        r = _write_monitor({"tipo": "escribir_calculo", "key": f"{pref}:{res['name']}",
                             "value": res["value"], "unit": res["unit"],
                             "usuario": usuario, "alcance": alcance,
                             "derived_from": dict(versions)})
-        hechos.append({"key": kk, "value": res["value"],
+        facts.append({"key": kk, "value": res["value"],
                        "unit": res["unit"], "fuente": "calculator",
                        "version": r.get("version")})
-    lineas = ["Deterministic calculation (source calculator):"]
-    for res in resultados:
+    lines = ["Deterministic calculation (calculator source):"]
+    for res in results:
         linea = f"- {res['name']} = {res['value']:.4g}"
         if res["unit"]:
             linea += f" {res['unit']}"
-        lineas.append(linea)
-    if usuario and resultados:
-        _LAST_CALCULATION[usuario] = {"value": resultados[-1]["value"],
-                                    "name": resultados[-1]["name"]}
-    return {"ok": True, "texto": "\n".join(lineas), "hechos": hechos,
-            "formulas": resultados}
+        lines.append(linea)
+    if usuario and results:
+        _LAST_CALCULATION[usuario] = {"value": results[-1]["value"],
+                                    "name": results[-1]["name"]}
+    return {"ok": True, "texto": "\n".join(lines), "hechos": facts,
+            "formulas": results}
 
 
 def execute_skill(skill_id, spec, memory=None):
@@ -1851,10 +1850,9 @@ def execute_skill(skill_id, spec, memory=None):
         if isinstance(src, dict) and "key" in src:
             k = src["key"]
             if isinstance(k, str) and k.startswith("u:"):
-                # PRIVACY (Fable opinion #7): the binding is a literal key of the spec; it does not
-                # carry a user. Reading `u:<owner>:*` here would expose someone else's private key
-                # via memory.current.
-                return {"ok": False, "razon": f"input '{name}': private key not allowed in the binding"}
+                # PRIVACIDAD (dictamen Fable #7): el binding es una key literal del spec; no lleva
+                # usuario. Leer `u:<dueño>:*` acá expondría un privado ajeno vía memoria.current.
+                return {"ok": False, "razon": f"input '{name}': private key not allowed in binding"}
             f = memory.current(k) if memory is not None else None
             if f is None:
                 faltan.append({"name": name, "key": k})

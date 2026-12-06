@@ -101,19 +101,19 @@ def _tool_key(server_id, tool):
 
 def _validate_ids(server_id, tool=None):
     if not isinstance(server_id, str) or not _ID_RE.match(server_id):
-        raise ValueError("server_id inválido: %r" % (server_id,))
+        raise ValueError("invalid server_id: %r" % (server_id,))
     if tool is not None and (not isinstance(tool, str) or not _TOOL_RE.match(tool)):
-        raise ValueError("tool inválida: %r" % (tool,))
+        raise ValueError("invalid tool: %r" % (tool,))
 
 
 def _validate_risk(riesgo):
     if isinstance(riesgo, bool) or riesgo not in RIESGOS_VALIDOS:
-        raise ValueError("riesgo inválido: %r (debe ser 0|1|2)" % (riesgo,))
+        raise ValueError("invalid risk: %r (must be 0|1|2)" % (riesgo,))
 
 
 def _validate_schema(input_schema):
     if not isinstance(input_schema, dict):
-        raise ValueError("input_schema debe ser dict")
+        raise ValueError("input_schema must be a dictionary")
 
 
 def _read(m, key):
@@ -156,7 +156,7 @@ def descubrir_server(m, server_id, descripcion="", session_id=""):
     if _read(m, key) is not None:
         m.log_op("mcp.descubrir_server.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrado"})
-        raise ValueError("server MCP '%s' ya registrado" % server_id)
+        raise ValueError("server MCP '%s' already registered" % server_id)
     valor = {"server_id": server_id, "estado": S_DESCUBIERTO,
              "descripcion": descripcion or "", "descubierto_por": session_id or "operador"}
     version = m.write(key, valor, unit="", source="monitor", verified=False,
@@ -200,7 +200,7 @@ def register_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, se
     if _read(m, key) is not None:
         m.log_op("mcp.register_tool.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrada"})
-        raise ValueError("tool MCP '%s/%s' ya registrada" % (server_id, tool))
+        raise ValueError("tool MCP '%s/%s' already registered" % (server_id, tool))
     valor = {"server_id": server_id, "tool": tool, "estado": T_DESCUBIERTA,
              "hash_schema": hash_tool(tool, descripcion, input_schema),
              "input_schema": input_schema, "descripcion": descripcion or "",
@@ -297,15 +297,15 @@ def _validate_recipe(input_schema, output_schema, args, ttl, topes):
     _validate_schema(input_schema)
     _validate_schema(output_schema)
     if not isinstance(args, dict):
-        raise ValueError("args debe ser dict completo (sin resúmenes)")
+        raise ValueError("args must be a complete dictionary (without summaries)")
     if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl <= 0:
-        raise ValueError("ttl inválido (int > 0)")
+        raise ValueError("invalid ttl (integer > 0)")
     if topes is not None:
         if not isinstance(topes, dict):
-            raise ValueError("topes debe ser dict")
+            raise ValueError("limits must be a dictionary")
         for k in RECETA_TOPE_KEYS:
             if k in topes and (not isinstance(topes[k], int) or isinstance(topes[k], bool) or topes[k] <= 0):
-                raise ValueError("tope inválido: %s" % k)
+                raise ValueError("invalid limit: %s" % k)
 
 
 def _recipe_key(server_id, tool):
@@ -322,7 +322,7 @@ def register_recipe(m, server_id, tool, input_schema, output_schema, args,
     if _read(m, key) is not None:
         m.log_op("mcp.register_recipe.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrada"})
-        raise ValueError("receta MCP '%s/%s' ya registrada" % (server_id, tool))
+        raise ValueError("MCP recipe '%s/%s' already registered" % (server_id, tool))
     valor = {"kind": "receta", "server_id": server_id, "tool": tool,
              "estado": T_DESCUBIERTA,
              "hash_schema": hash_receta(tool, descripcion, input_schema, output_schema),
@@ -416,10 +416,10 @@ if __name__ == "__main__":
     print("server pineado:", esta_pineado_server(m, "proveedor-docs"))
     register_tool(m, "proveedor-docs", "search_docs", {"type": "object", "properties": {"q": {"type": "string"}}},
                    descripcion="busca en la doc del proveedor", session_id="operador")
-    print("tool pineada antes:", esta_pineada(m, "proveedor-docs", "search_docs"))
-    print("pinear tool:", pinear_tool(m, "proveedor-docs", "search_docs",
+    print("tool pinned before:", esta_pineada(m, "proveedor-docs", "search_docs"))
+    print("pin tool:", pinear_tool(m, "proveedor-docs", "search_docs",
                                       {"type": "object", "properties": {"q": {"type": "string"}}},
                                       descripcion="busca en la doc del proveedor", autor_humano="humano"))
-    print("tool pineada después:", esta_pineada(m, "proveedor-docs", "search_docs"))
-    print("deriva:", marcar_deriva(m, "proveedor-docs", "search_docs", motivo="hash difiere"))
-    print("snapshot pineado:", json.dumps(snapshot_pineado(m), ensure_ascii=False, sort_keys=True))
+    print("tool pinned after:", esta_pineada(m, "proveedor-docs", "search_docs"))
+    print("drift:", marcar_deriva(m, "proveedor-docs", "search_docs", motivo="hash difiere"))
+    print("pinned snapshot:", json.dumps(snapshot_pineado(m), ensure_ascii=False, sort_keys=True))

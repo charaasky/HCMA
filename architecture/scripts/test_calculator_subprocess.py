@@ -57,7 +57,7 @@ try:
                              timeout=0.001)
     check("4. timeout -> CalcError", False)
 except C.CalcError as e:
-    check("4. timeout -> CalcError", "tiempo" in str(e), str(e))
+    check("4. timeout -> CalcError", "timed out" in str(e), str(e))
 
 print(f"\nRESULTADO: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

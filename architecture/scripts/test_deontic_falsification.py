@@ -1,26 +1,22 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_deontic_falsification.py — tests de FALSACIÓN de la capa deóntica (R/V/A).
+"""Falsification tests for the deontic layer (R/V/A).
 
-Fable 5.2 (repaso integral) señaló que `test_deontics.py` (14 PASS) NO demuestra que la
-clausura "no puede mentir": testea el camino feliz + un par de casos, pero no reintroduce
-el bug ni cubre el acople E×D. Este archivo es el complemento de falsación.
+The happy-path tests do not establish that closure cannot misreport state or cover the coupling
+between epistemic and deontic state. This file tests those failure modes:
 
-Contenido (cada bloque es una FALSACIÓN, no una confirmación):
-  1. [ESTADO MIXTO E×D] mezclar ops epistémicas y deónticas, verificando R/V/A tras cada paso.
-  2. [CERRAR → INVALIDAR] tras cerrar un entregable, invalidar el hecho que sustentaba el
-     cierre => ¿el entregable se REABRE a pendiente? (el test más importante según Fable).
-  3. [MUTACIÓN R] reintroducir un retorno que NO lee current() post-write => ROJO.
-  4. [MUTACIÓN A] reintroducir cierre sin pre-check de autoridad => ROJO.
-  5. [LAVADO DE PROCEDENCIA] desconocido no puede promoverse a canónico por derivación.
+1. Mix epistemic and deontic operations and check R/V/A after each step.
+2. Invalidate the evidence supporting a closed deliverable and verify that it reopens.
+3. Reintroduce a return value that does not read current state after writing.
+4. Reintroduce closure without an authority pre-check.
+5. Verify that derivation cannot launder an unknown source into canonical authority.
+6. Change a rule after closure and verify that old evidence no longer closes the deliverable.
 
-Los tests de MUTACIÓN (3 y 4) se ejecutan contra una copia 'mutante' de la función de cierre
-(monkeypatch controlado), NO contra el módulo real: verifican que el módulo real tiene el
-guardrail que la mutación quita. Si el módulo real ya es vulnerable, el test lo captura.
+Mutation tests run against controlled copies of the closure function. They verify that the real
+module includes the guardrails removed by each mutation and catch an already-vulnerable module.
 
-USO:
-    PYTHONPATH=.deps python3 architecture/scripts/test_deontic_falsification.py
+Run: PYTHONPATH=.deps python3 architecture/scripts/test_deontic_falsification.py
 """
 import os
 import sys
@@ -62,7 +58,7 @@ def check(name, cond, detail=""):
 # 1. Estado mixto E×D: R/V/A tras cada paso, con un oráculo independiente
 # ─────────────────────────────────────────────────────────────────────────────
 def test_status_mixto():
-    print("\n[1] Estado mixto E×D: R/V/A tras cada paso con oráculo independiente")
+    print('\n[1] Mixed E×D state: R/V/A after each step with independent oracle')
     m = _mk()
     v_orac = m.write("cota:cvt", {"v": 1.0}, source="tabla", verified=True)
 
@@ -70,38 +66,38 @@ def test_status_mixto():
     deontics.register_deliverable(m, "e0", "producto", "t0", predicado_ref="p",
                                   requires=[("prod:0", "conforme")])
     s = deontics.status(m, "e0")
-    check("1a. entregable recién registrado: requisito aún caído => 'bloqueado' (vista estado())",
+    check("1a. newly registered deliverable: missing requirement => 'bloqueado' (status view)",
           s["estado"] == "bloqueado" and s["caidos"] == ["prod:0"])
 
     # paso epistémico intercalado: producir requisito (derivado del oráculo)
     v_req = m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,
                     derived_from={"cota:cvt": v_orac})
     req = m.current("prod:0")
-    check("1b. requisito gana autoridad por linaje al oráculo",
+    check('1b. requirement gains authority through oracle lineage',
           req is not None and req["verified"])
 
     # cerrar (predicado pasa)
     est, _ = deontics.close_if_predicate(m, "e0", lambda mem: (True, "ok"))
     s = deontics.status(m, "e0")
-    check("1c. R: el retorno refleja el estado REAL post-write",
+    check('1c. R: return reflects actual post-write state',
           est == s["estado"] == "satisfecho")
 
     # A: el cierre heredó autoridad del requisito (derived_from apunta a prod:0)
     ent = m.current("entregable:e0")
-    check("1d. A: el cierre deriva del requisito (no auto-promovido)",
+    check('1d. A: closure derives from the requirement (not self-promoted)',
           ent is not None and ent["derived_from"].get("prod:0") == v_req)
 
     # verificación independiente: el estado de memoria es consistente por query cruda
     rows = m.conn.execute(
         "SELECT COUNT(*) FROM facts WHERE key='entregable:e0' AND authority=1").fetchone()[0]
-    check("1e. V: exactamente una versión con autoridad de entregable:e0", rows == 1)
+    check('1e. V: exactly one authoritative version of entregable:e0', rows == 1)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 2. CERRAR → INVALIDAR (el test más importante según Fable)
 # ─────────────────────────────────────────────────────────────────────────────
 def test_close_then_invalidate():
-    print("\n[2] CERRAR → INVALIDAR: ¿el entregable se reabre tras invalidar su sustento?")
+    print('\n[2] CLOSE → INVALIDATE: does the deliverable reopen when its support is invalidated?')
     m = _mk()
     v_orac = m.write("cota:cvt", {"v": 1.0}, source="tabla", verified=True)
     v_req = m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,
@@ -109,25 +105,25 @@ def test_close_then_invalidate():
     deontics.register_deliverable(m, "e0", "producto", "t0", predicado_ref="p",
                                   requires=[("prod:0", "conforme")])
     est, _ = deontics.close_if_predicate(m, "e0", lambda mem: (True, "ok"))
-    check("2a. cierre inicial a satisfecho", est == "satisfecho")
+    check('2a. initial closure is satisfied', est == "satisfecho")
 
     # Ahora se CORRIGE el oráculo raíz -> invalida transitivamente prod:0 y el cierre.
     m.write("cota:cvt", {"v": 2.0}, source="tabla", verified=True)
 
     req = m.current("prod:0")
     ent = m.current("entregable:e0")
-    check("2b. el requisito se invalidó (current None)", req is None,
+    check('2b. requirement invalidated (current None)', req is None,
           f"req={req is not None}")
-    check("2c. el cierre también colapsó (current None)", ent is None,
+    check('2c. closure also invalidated (current None)', ent is None,
           f"ent={'satisfecho' if ent else None}")
 
     # DEÓNTICO: el entregable debe REABRIRSE a pendiente, no desaparecer.
     # Si completo()==True con un entregable cuyo sustento cayó, es un FALSO CIERRE en el tiempo.
     pend = deontics.pending(m)
     complete = deontics.is_complete(m)
-    check("2d. el entregable se REEXPRESA como pendiente (no queda en limbo)",
+    check('2d. deliverable returns to pending rather than remaining in limbo',
           "entregable:e0" in pend, f"pendientes={list(pend)}")
-    check("2e. el turno NO está completo (hay trabajo reabierto)",
+    check('2e. turn is NOT complete (work has reopened)',
           not complete, f"completo={complete}")
 
 
@@ -135,7 +131,7 @@ def test_close_then_invalidate():
 # 3. Falsación por MUTACIÓN: reintroducir el bug R (retorno sin current post-write)
 # ─────────────────────────────────────────────────────────────────────────────
 def test_mutacion_R():
-    print("\n[3] MUTACIÓN R: un cierre que retorna intención (no estado real) debe detectarse")
+    print('\n[3] MUTATION R: detect closure that returns intent rather than actual state')
     m = _mk()
     v_orac = m.write("cota:cvt", {"v": 1.0}, source="tabla", verified=True)
     m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,
@@ -163,7 +159,7 @@ def test_mutacion_R():
     real = m.current("entregable:e0")
     real_est = real["value"]["estado"] if real else None
     # El mutante devolvió 'satisfecho' pero el write con derived_from={} quedó unverified.
-    check("3a. la mutación R miente (retorno != estado real)",
+    check('3a. R mutation lies (return != actual state)',
           est == "satisfecho" and real_est != "satisfecho",
           f"retorno={est}, real={real_est}")
 
@@ -172,7 +168,7 @@ def test_mutacion_R():
 # 4. Falsación por MUTACIÓN: reintroducir el bug A (cierre sin pre-check de autoridad)
 # ─────────────────────────────────────────────────────────────────────────────
 def test_mutacion_A():
-    print("\n[4] MUTACIÓN A: cierre que ignora requisito sin autoridad debe detectarse")
+    print('\n[4] MUTATION A: detect closure that ignores an unauthorized requirement')
     m = _mk()
     # requisito NO canónico (base unverified), como el bug original
     m.write("prod:0", {"hecho": True}, source="base", verified=False)
@@ -196,7 +192,7 @@ def test_mutacion_A():
 
     # El módulo REAL (deontics.close_if_predicate restaurado) DEBE rechazar este caso.
     # Verificamos que el mutante habría cerrado con un requisito sin autoridad (bug).
-    check("4a. la mutación A habría cerrado sin autoridad (bug capturable)",
+    check('4a. A mutation would close without authority (detectable bug)',
           est == "satisfecho", f"est={est}")
 
     # Y el módulo real lo rechaza (contra-test):
@@ -205,7 +201,7 @@ def test_mutacion_A():
     deontics.register_deliverable(m2, "e0", "producto", "t0", predicado_ref="p",
                                   requires=[("prod:0", "conforme")])
     est2, _ = deontics.close_if_predicate(m2, "e0", lambda mem: (True, "ok"))
-    check("4b. el módulo real SÍ rechaza (retorna pendiente, no satisfecho)",
+    check('4b. actual module rejects it (returns pending, not satisfied)',
           est2 == "pendiente", f"est={est2}")
 
 
@@ -213,7 +209,7 @@ def test_mutacion_A():
 # 5. Lavado de procedencia: desconocido no se promueve a canónico por derivación
 # ─────────────────────────────────────────────────────────────────────────────
 def test_lavado_provenance():
-    print("\n[5] Lavado de procedencia: desconocido no puede llegar a canónico por derivación")
+    print('\n[5] Provenance laundering: an unknown source cannot become canonical by derivation')
     m = _mk()
     # raíz desconocida (sin oráculo)
     v = m.write("dato:0", {"x": 1}, source="base", verified=False)
@@ -221,17 +217,17 @@ def test_lavado_provenance():
     m.write("calc:0", {"r": 2}, source="calculadora", verified=True,
             derived_from={"dato:0": v})
     f = m.current("calc:0")
-    check("5a. derivado de raíz sin autoridad NO queda verified",
+    check('5a. derivative of an unauthorized root is NOT verified',
           f is None or not f["verified"], f"verified={(f or {}).get('verified')}")
 
     # cadena desconocido -> derivado -> derivado2: nunca canónico
     if f is None:
-        check("5b. no hay autoridad para seguir derivando (cadena muere)", True)
+        check('5b. no authority remains for further derivation (chain ends)', True)
     else:
         v2 = m.write("calc:1", {"r": 3}, source="calculadora", verified=True,
                      derived_from={"calc:0": f["version"]})
         f2 = m.current("calc:1")
-        check("5b. segundo derivado también queda sin autoridad",
+        check('5b. second derivative also lacks authority',
               f2 is None or not f2["verified"])
 
 
@@ -241,7 +237,7 @@ def test_lavado_provenance():
 #    sigue cerrando? Si entregable no deriva de la versión de la norma, hay otro falso cierre.")
 # ─────────────────────────────────────────────────────────────────────────────
 def test_norma_modificada():
-    print("\n[6] NORMA modificada tras cierre: la evidencia vieja no debe seguir cerrando")
+    print('\n[6] RULE changed after closure: old evidence must not keep it closed')
     m = _mk()
     v_orac = m.write("cota:cvt", {"v": 1.0}, source="tabla", verified=True)
     m.write("prod:0", {"hecho": True}, source="calculadora", verified=True,
@@ -249,11 +245,11 @@ def test_norma_modificada():
     deontics.register_deliverable(m, "e0", "producto", "t0", predicado_ref="p",
                                   requires=[("prod:0", "conforme")])
     est, _ = deontics.close_if_predicate(m, "e0", lambda mem: (True, "ok"))
-    check("6a. cierre inicial a satisfecho", est == "satisfecho")
+    check('6a. initial closure is satisfied', est == "satisfecho")
 
     # el cierre debe derivar de la VERSIÓN de la norma (L)
     e = m.current("entregable:e0")
-    check("6b. el cierre deriva de la versión de la norma (no huérfano)",
+    check('6b. closure derives from the rule version (not orphaned)',
           e is not None and "obligacion:e0" in e["derived_from"])
 
     # se MODIFICA la norma (nueva versión verificada con cambio real)
@@ -264,13 +260,13 @@ def test_norma_modificada():
 
     # la evidencia vieja debe colapsar (fallo de la versión vieja de la norma)
     e2 = m.current("entregable:e0")
-    check("6c. reescribir la norma invalida el cierre (current None)", e2 is None,
+    check('6c. rewriting the rule invalidates closure (current None)', e2 is None,
           f"e2={e2 is not None}")
     # y el entregable se re-expresa como no-satisfecho (no falsa completitud)
     s = deontics.status(m, "e0")
-    check("6d. el entregable NO queda satisfecho tras el cambio de norma",
+    check('6d. deliverable is NOT satisfied after the rule changes',
           s["estado"] != "satisfecho", f"estado={s['estado']}")
-    check("6e. el turno NO está completo", not deontics.is_complete(m))
+    check('6e. turn is NOT complete', not deontics.is_complete(m))
 
 
 if __name__ == "__main__":

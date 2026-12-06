@@ -89,73 +89,73 @@ def validate_graph(graph):
     """
     defects = []
     if not isinstance(graph, dict):
-        return False, ["grafo no es dict"]
+        return False, ["graph is not a dictionary"]
 
     bloques = graph.get("bloques", [])
     nets = graph.get("nets", [])
     bindings = graph.get("bindings", [])
 
     if not bloques:
-        return False, ["grafo sin bloques (no es una topología)"]
+        return False, ["graph has no blocks (not a topology)"]
 
     # blocks
     ids_bloque = set()
     ports = {}   # (bloque, puerto) -> dominio
     for b in bloques:
         if not isinstance(b, dict) or not isinstance(b.get("id"), str) or not b["id"]:
-            defects.append("bloque sin id")
+            defects.append("block has no id")
             continue
         if b["id"] in ids_bloque:
-            defects.append(f"bloque duplicado: {b['id']}")
+            defects.append(f"duplicate block: {b['id']}")
         ids_bloque.add(b["id"])
         for p in b.get("puertos", []):
             if not isinstance(p, dict) or not isinstance(p.get("id"), str):
-                defects.append(f"bloque {b['id']}: puerto sin id")
+                defects.append(f"block {b['id']}: port has no id")
                 continue
             dom = _normalize_domain(p.get("dominio"))
             if dom not in DOMAINS:
-                defects.append(f"bloque {b['id']}.{p.get('id')}: dominio inválido {p.get('dominio')!r}")
+                defects.append(f"block {b['id']}.{p.get('id')}: invalid domain {p.get('dominio')!r}")
             ports[(b["id"], p.get("id"))] = dom
 
     # nets
     port_en_net = {}
     for n in nets:
         if not isinstance(n, dict) or not isinstance(n.get("id"), str):
-            defects.append("net sin id")
+            defects.append("net has no id")
             continue
         connections = n.get("conexiones", [])
         if len(connections) < 2:
-            defects.append(f"net {n['id']}: menos de 2 conexiones (net suelta)")
+            defects.append(f"net {n['id']}: fewer than 2 connections (loose net)")
         domains_en_net = set()
         for c in connections:
             if not isinstance(c, dict):
-                defects.append(f"net {n['id']}: conexión inválida")
+                defects.append(f"net {n['id']}: invalid connection")
                 continue
             b, p = c.get("bloque"), c.get("puerto")
             if (b, p) not in ports:
-                defects.append(f"net {n['id']}: puerto inexistente {b}.{p}")
+                defects.append(f"net {n['id']}: port does not exist {b}.{p}")
                 continue
             if (b, p) in port_en_net:
-                defects.append(f"puerto {b}.{p} en más de una net")
+                defects.append(f"port {b}.{p} belongs to more than one net")
             port_en_net[(b, p)] = n["id"]
             domains_en_net.add(ports[(b, p)])
         # domain compatibility (ground is return wildcard)
         domains_norm = {d for d in domains_en_net if d != DOMAIN_TIERRA}
         if len(domains_norm) > 1:
-            defects.append(f"net {n['id']}: dominios incompatibles {sorted(domains_norm)}")
+            defects.append(f"net {n['id']}: incompatible domains {sorted(domains_norm)}")
 
     # bindings: each variable -> existing block/port
     for bi in bindings:
         if not isinstance(bi, dict) or not isinstance(bi.get("variable"), str):
-            defects.append("binding sin variable")
+            defects.append("binding has no variable")
             continue
         b = bi.get("bloque")
         if b not in ids_bloque:
-            defects.append(f"binding '{bi.get('variable')}': bloque inexistente {b!r}")
+            defects.append(f"binding '{bi.get('variable')}': block does not exist {b!r}")
         # if it points to a port, it must exist
         p = bi.get("puerto")
         if p is not None and (b, p) not in ports:
-            defects.append(f"binding '{bi.get('variable')}': puerto inexistente {b}.{p}")
+            defects.append(f"binding '{bi.get('variable')}': port does not exist {b}.{p}")
 
     return (not defects, defects)
 
@@ -179,7 +179,7 @@ def grade_from_blocks(graph, signed=False):
     if defects:
         missing_topology = defects + missing_topology
     if state == T.ASUMIDA:
-        missing_topology = ["topología de bloques propuesta por el modelo, sin ratificación humana"] + defects
+        missing_topology = ["block topology proposed by the model without human ratification"] + defects
     return grade, missing_topology
 
 
@@ -206,6 +206,6 @@ if __name__ == "__main__":
         ],
     }
     ok, defects = validate_graph(graph_ok)
-    print("grafo bien formado?", ok, defects)
+    print("graph well formed?", ok, defects)
     graph, falt = grade_from_blocks(graph_ok, signed=False)
-    print("grado:", graph, "| faltantes:", falt)
+    print("grade:", graph, "| missing:", falt)

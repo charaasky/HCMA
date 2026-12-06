@@ -41,7 +41,7 @@ def main():
         ok &= cond
         print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
 
-    # skill candidata (autor=modelo, unverified), como la crea _op_create_skill
+    # skill candidata (autor=modelo, unverified), como la crea _op_crear_skill
     m.write("skill:hola_mundo_c", {"descripcion": "hola mundo en C", "inputs": [], "formulas": []},
             unit="", source="modelo", verified=False, meta={"tipo": "skill"})
 

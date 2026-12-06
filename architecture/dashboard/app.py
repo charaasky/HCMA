@@ -855,7 +855,7 @@ def _memory_logs(limit=100):
 # (3) provenance (lineage). Flags are ANOMALY SIGNALS computed at read time (not persisted):
 # deterministic and without a new table someone could edit.
 
-TRUSTED_SOURCES = {"calculator", "calculadora", "usuario", "ingeniero", "tabla"}  # calculadora = legacy ES->EN
+TRUSTED_SOURCES = {"calculator", "calculadora", "usuario", "ingeniero", "tabla"}
 
 
 def _fjson(row):
@@ -1272,7 +1272,7 @@ def _chunk_text(text):
     return parrafos
 
 
-def _ingest_document(filename, data_b64, url, text, user, scope="privado"):
+def _ingest_document(filename, data_b64, url, text, user, alcance="privado"):
     """Ingests an ORIGIN into governed memory with PROVENANCE (right to be forgotten).
 
     Supported: PDF (file), text/other documents (file or pasted) and WEB LINK (url).
@@ -1309,6 +1309,10 @@ def _ingest_document(filename, data_b64, url, text, user, scope="privado"):
         sha = _hl.sha256(ident).hexdigest()
     if not text_doc.strip():
         return {"ok": False, "error": "content is empty"}
+    # Cortex chunk retrieval is not scoped by user. Do not persist private documents through
+    # the shared chunk namespace until scoped retrieval is available.
+    if alcance != "publico":
+        return {"ok": False, "error": "Private document ingestion is unavailable until document retrieval supports user scope."}
     doc_key = f"doc:{kind}:{sha[:16]}"
     doc_meta = {"tipo": "documento", "sub_tipo": kind, "filename": filename or "",
                 "sha256": sha, "chars": len(text_doc)}
@@ -1316,7 +1320,7 @@ def _ingest_document(filename, data_b64, url, text, user, scope="privado"):
         doc_meta["url"] = url.strip()
     r = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": doc_key,
                                    "value": doc_meta, "unit": "", "usuario": user,
-                                   "alcance": scope})
+                                   "alcance": alcance})
     if not r.get("ok"):
         return {"ok": False, "error": "document root: " + (r.get("detalle") or r.get("error"))}
     doc_version = r.get("version")
@@ -1357,7 +1361,7 @@ def _ingest_document(filename, data_b64, url, text, user, scope="privado"):
     for f in facts[:100]:
         rr = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": f["key"],
                                         "value": f["value"], "unit": f.get("unit", ""),
-                                        "usuario": user, "alcance": scope,
+                                        "usuario": user, "alcance": alcance,
                                         "derived_from": {doc_key: doc_version}})
         if rr.get("ok"):
             n += 1
@@ -1365,9 +1369,9 @@ def _ingest_document(filename, data_b64, url, text, user, scope="privado"):
             "chars": len(text_doc), "n_hechos": n}
 
 
-def _ingest_pdf(filename, data_b64, user, scope="privado"):
+def _ingest_pdf(filename, data_b64, user, alcance="privado"):
     """Compat: PDF ingestion via the unified path (tipo 'pdf')."""
-    return _ingest_document(filename, data_b64, None, None, user, scope=scope)
+    return _ingest_document(filename, data_b64, None, None, user, alcance=alcance)
 
 
 def _propose_revocation_via_monitor(key, author, reason, category="otro"):
@@ -1473,7 +1477,7 @@ def _tools():
         return {"available": False, "tool_lifecycle": []}
     try:
         import tool_lifecycle as HR
-        return {"available": True, "tool_lifecycle": HR.list_tools(m)}
+        return {"available": True, "herramientas": HR.list_tools(m)}
     finally:
         m.close()
 
@@ -1482,7 +1486,7 @@ def _tool_action_via_monitor(tool_id, type_op, extra=None):
     """Sends a HUMAN tool-governance ACTION to the MONITOR over socket.
 
     The dashboard does NOT write the store: forwards the transition to the single writer (monitor). The
-    ops are those of the GOVERNANCE_OPS allowlist (approve installation/cabling, mark installed,
+    ops are those of the GOBERNANZA_OPS allowlist (approve installation/cabling, mark installed,
     reject). The agent never triggers them (only the human operates the dashboard)."""
     import socket
     import monitor_ipc as IPC
@@ -1534,7 +1538,7 @@ def _action_directa_via_monitor(action_type, objective, author, payload=None):
 
 def _propose_action_governed_via_monitor(action_type, objective, author, reason, payload=None):
     """HUMAN: STEP 1 of a governed action (proposes; does NOT execute until quorum)."""
-    return _incidente_op_via_monitor({"tipo": "propose_governed_action",
+    return _incidente_op_via_monitor({"tipo": "proponer_accion_gobernada",
                                       "tipo_accion": action_type, "objetivo": objective,
                                       "autor": author, "motivo": reason,
                                       "payload": payload or {}})
@@ -1566,7 +1570,7 @@ def _vote_action_governed_via_monitor(proposal_hash, author):
         signature = auth.sign_vote(author, "voto_accion_gobernada", hash_calc, ts_exp)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
-    return _incidente_op_via_monitor({"tipo": "vote_governed_action",
+    return _incidente_op_via_monitor({"tipo": "votar_accion_gobernada",
                                       "hash_propuesta": proposal_hash,
                                       "autor": author, "firma_hex": signature, "ts_exp": ts_exp})
 
@@ -1791,14 +1795,14 @@ class Handler(BaseHTTPRequestHandler):
         if not auth.check_ip(u, ip):
             return self._send(403, {"ok": False, "error": "IP address not authorized"})
         if u.get("totp_enabled"):
-            # loginStep() (frontend) sends ONLY username+password to ask whether 2FA is missing:
-            # an empty `code` is NOT a TOTP failure, it is the code request. It is not counted as a
-            # failed attempt (before, 'totp_invalido:sin_match' was recorded on every step and
-            # inflated the backoff/lockout, which looked like "desync").
+            # loginStep() (frontend) envía SOLO usuario+password para preguntar si falta 2FA:
+            # un `code` vacío NO es un fallo de TOTP, es el pedido del código. No se cuenta como
+            # intento fallido (antes se registraba 'totp_invalido:sin_match' en cada paso y se
+            # inflaba el backoff/lockout, lo que parecía "desincronía").
             if not code:
                 return self._send(200, {"ok": False, "need_code": True})
-            # (finding 18) TOTP failures also count toward the lockout, and success is recorded
-            # ONLY after complete authentication (2FA included).
+            # (hallazgo 18) los fallos de TOTP también cuentan para el bloqueo, y el éxito se
+            # registra SOLO tras la autenticación completa (2FA incluida).
             if not auth.verify_totp_once(username, u["totp_secret"], code):
                 off = auth.totp_offset(u["totp_secret"], code)
                 ev = "totp_invalido" + (f":offset={off:+d}" if off is not None else ":sin_match")
@@ -2055,8 +2059,10 @@ class Handler(BaseHTTPRequestHandler):
         body = self._read_json()
         filename = body.get("filename") or ""
         user = (self._user or {}).get("username", "desconocido")
+        scope = "publico" if body.get("publico") is True else "privado"
         r = _ingest_document(filename, body.get("data") or "",
-                              body.get("url") or "", body.get("texto") or "", user)
+                              body.get("url") or "", body.get("texto") or "", user,
+                              alcance=scope)
         return self._send(200 if r.get("ok") else 400, r)
 
     def _chat_ingest_pdf(self):
@@ -2074,22 +2080,21 @@ class Handler(BaseHTTPRequestHandler):
         if not messages:
             return self._send(400, {"ok": False, "error": "messages are required"})
         user = (self._user or {}).get("username", "")
-        # The tilde (un-tilde = private, safe default) of the user's LAST turn governs the scope
-        # of the calculation and ingestion; it is not inferred from the LLM nor from the
-        # unauthenticated body.
-        scope = "privado"
+        # La tilde (destildada=privado, default seguro) del ÚLTIMO turno del usuario rige el
+        # alcance del cálculo y de la ingesta; no se deduce del LLM ni del body no autenticado.
+        alcance = "privado"
         for _m in reversed(messages or []):
             if (_m or {}).get("role") == "user":
-                scope = "publico" if _m.get("publico") is True else "privado"
+                alcance = "publico" if _m.get("publico") is True else "privado"
                 break
-        # The `publico` flag (chat tilde) is HCMA metadata: it does not travel to the LLM provider.
+        # La marca `publico` (tilde del chat) es metadata de HCMA: no viaja al proveedor LLM.
         msgs_llm = [{k: v for k, v in (m or {}).items() if k != "publico"} for m in messages]
         req = {
             "model": body.get("model") or llm_config.load().get("model"),
             "messages": msgs_llm,
             "hcma_memory": bool(body.get("use_memory")),
             "usuario": user,
-            "alcance": scope,
+            "alcance": alcance,
         }
         if body.get("attachments"):
             req["attachments"] = body["attachments"]
@@ -2268,8 +2273,8 @@ class Handler(BaseHTTPRequestHandler):
                 "errores": observabilidad.read_errors(ERROR_LEDGER),
                 "research_mode": os.environ.get("HCMA_MODE") == "research"}))
         if path == "/api/forecast":
-            # ADVISORY drift signal over the detection telemetry (evasion/contamination).
-            # It is computed with the EWMA baseline and persisted as observed (non-promotable) if changed.
+            # Señal ADVISORY de drift sobre la telemetría de detección (evasion/contaminacion).
+            # Se calcula con el baseline EWMA y se persiste como observed (no promovible) si cambió.
             import forecast as FC
             signal = FC.forecast_signal(TELEMETRY_DB, metrica="conteo",
                                         call_types=("evasion", "contaminacion"),
@@ -2352,9 +2357,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _observabilidad())
         if path == "/api/reconciliacion":
             return self._send(200, _reconciliation())
-        if path == "/api/incident_lifecycle":
+        if path in ("/api/incidentes", "/api/incident_lifecycle"):
             return self._send(200, _incidentes())
-        if path == "/api/tool_lifecycle":
+        if path in ("/api/herramientas", "/api/tool_lifecycle"):
             return self._send(200, _tools())
         if path == "/api/acciones":
             return self._send(200, _actions_gobernadas())
@@ -2448,8 +2453,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             return self._users_op(path)
-        if path in ("/api/incident_lifecycle/rehabilitar", "/api/incident_lifecycle/parchar",
-                    "/api/incident_lifecycle/cuarentenar", "/api/incident_lifecycle/eliminar"):
+        if path in tuple(f"/api/{prefix}/{action}" for prefix in ("incidentes", "incident_lifecycle")
+                         for action in ("rehabilitar", "parchar", "cuarentenar", "eliminar")):
             if not self._can_act():
                 return
             return self._incident_action(path.rsplit("/", 1)[1])
@@ -2465,7 +2470,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             return self._memory_quorum()
-        if path == "/api/tool_lifecycle/accion":
+        if path in ("/api/herramientas/accion", "/api/tool_lifecycle/accion"):
             if not self._can_act():
                 return
             return self._tool_action()
@@ -2512,11 +2517,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"ok": False, "error": str(e)})
 
     def _revocaciones_visibles(self):
-        """Pending revocation proposals visible to the current user (including non-admin).
+        """Propuestas de revocación pendientes visibles para el usuario actual (no-admin incluido).
 
-        (Fable opinion #12) a non-admin validator must be able to VOTE informed: their own
-        proposals are filtered out (no self-vote), and, for others' private keys, those they cannot
-        touch. The admin sees everything."""
+        (dictamen Fable #12) un validador no-admin debe poder VOTAR informado: se filtran las
+        propuestas propias (no se vota a uno mismo) y, para keys privadas ajenas, las que no puede
+        tocar. El admin ve todo."""
         u = getattr(self, "_user", None) or {}
         username = u.get("username", "")
         pend = _revocations_pending()
@@ -2532,7 +2537,7 @@ class Handler(BaseHTTPRequestHandler):
                 "pendientes": visibles}
 
     def _puede_tocar_key(self, key):
-        """A private key `u:<owner>:*` can only be touched by its owner or the admin."""
+        """Una key privada `u:<dueño>:*` solo la toca su dueño o el admin."""
         import sqlite_memory as SM
         dueno = SM.dueno_de(key)
         if dueno is None:
@@ -2559,13 +2564,13 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(key, str) or not key:
                 return self._send(400, {"ok": False, "error": "key is required"})
             if not self._puede_tocar_key(key):
-                return self._send(403, {"ok": False, "error": "no access"})
+                return self._send(403, {"ok": False, "error": "access denied"})
             reason = body.get("motivo", "")
             category = body.get("categoria", "otro")
             author = getattr(self, "_user", {}).get("username", "desconocido")
             if action == "delete":
                 if not isinstance(reason, str) or not reason.strip():
-                    return self._send(400, {"ok": False, "error": "reason required (why it is deleted)"})
+                    return self._send(400, {"ok": False, "error": "reason for deletion is required"})
                 if _n_users_active() <= 1:
                     # single-user: there is no co-validator -> direct deletion (audited + denylist)
                     r = _delete_fact_via_monitor(key, author, reason, category)
@@ -2589,7 +2594,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(key, str) or not key:
                 return self._send(400, {"ok": False, "error": "key is required"})
             if not self._puede_tocar_key(key):
-                return self._send(403, {"ok": False, "error": "no access"})
+                return self._send(403, {"ok": False, "error": "access denied"})
             author = getattr(self, "_user", {}).get("username", "desconocido")
             r = _vote_revocation_via_monitor(key, author)
             return self._send(200 if r.get("ok") else 400, r)

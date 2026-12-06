@@ -1,13 +1,11 @@
-# hcma-mcp-egress.service — egreso MCP gobernado (tools/call), daemon aparte.
+# hcma-mcp-egress.service — governed MCP egress (tools/call), separate daemon.
 #
-# Proceso aparte de hcma-proxy (GET/HEAD sin body) y de hcma-llm-egress (gateway LLM): otro UID,
-# otro socket, otra regla nft, otro archivo root-owned (/etc/hcma/mcp.json). Ver mcp-egress/README.md.
-#
-# El firewall (nft skuid) se aplica en ExecStartPre con '+' (fuera del sandbox) => la regla de
-# kernel existe siempre que el daemon corre.
+# Separate UID, socket, nftables rule and root-owned configuration from hcma-proxy
+# and hcma-llm-egress; see mcp-egress/README.md. ExecStartPre runs the UID firewall
+# outside the sandbox so the kernel policy is in place when the daemon starts.
 
 [Unit]
-Description=HCMA hcma-mcp-egress — egreso MCP gobernado (tools/call)
+Description=HCMA hcma-mcp-egress — governed MCP egress (tools/call)
 After=network-online.target
 Wants=network-online.target
 

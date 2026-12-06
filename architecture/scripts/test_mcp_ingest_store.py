@@ -25,7 +25,7 @@ FAIL = []
 
 
 def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
     if not cond:
         FAIL.append(nombre)
 
@@ -104,9 +104,9 @@ def test_promover_claim_rechaza_mcp():
     v = m.write("mcp:p:t:rec", {"q": "a"}, source="mcp:p:t")
     try:
         m.promote_claim("mcp:p:t:rec", v, "humano")
-        check("promote_claim rechaza hecho mcp", False)
+        check("promover_claim rechaza hecho mcp", False)
     except ValueError as e:
-        check("promote_claim rechaza hecho mcp", "source chat:*" in str(e))
+        check("promover_claim rechaza hecho mcp", "source chat:*" in str(e))
     m.close()
 
 
