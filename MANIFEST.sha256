@@ -1,5 +1,5 @@
 {
- "commit": "11b92b9e9b4128574d09caf1449069f30eff8d23",
+ "commit": "e8585bb07f8ff03906dc6015703241edaed65a68",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -275,7 +275,7 @@
   "architecture/scripts/shape_verifier.py": "6937ab6eddfab881dc54a235e65ba60351c4464b634c5a456a5f546e1d46d25c",
   "architecture/scripts/sign_checkpoint.py": "809886e316a07afc4f79d2f32b6c94739099cf3d104b9592babac98f102cb296",
   "architecture/scripts/signature_render.py": "69240b2bef08abc40f887f175d04e891710d449b0c635243ff4d8816311096a8",
-  "architecture/scripts/signature_scheme.py": "3e5ab524fe5b4664cf322b86c176163fb04d8601d37f707ea2ad9e9e8e101172",
+  "architecture/scripts/signature_scheme.py": "59f7c2ba28d3e919c4e7c560306be7bb3c631110bdb44b70a4710d771d19893e",
   "architecture/scripts/signed_manifest.py": "d8d5898f3fabcc5f23661c29a5596a96b55ec5f2784c5027f378bb7af4bde491",
   "architecture/scripts/signer_uid.py": "1c7f99f7de104fb2e9cc2c5e4373e00c4b73b9ea9b4d34277e6f43fa8e8d36b1",
   "architecture/scripts/simulator.py": "0311480541cd3bc9704d6e004bf5b68776a61362179ef541e1f82c16a8c9ceea",
