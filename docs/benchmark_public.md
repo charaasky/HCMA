@@ -8,6 +8,11 @@ pineado, con métricas de accuracy, costo y latencia. **Reproducible** vía cont
 - **Pre-registro**: [`docs/preregistration.md`](preregistration.md) — sha256 `a1c34893…`
 - **Resultados**: [`docs/results.md`](results.md)
 - **Spec formal**: [`docs/formal_spec.md`](formal_spec.md), [`spec/tla/`](../spec/tla), [`spec/lean/`](../spec/lean)
+- **BAD (sandbagging en producción no anunciada)**:
+  [`docs/bad_formal_spec.md`](bad_formal_spec.md),
+  [`docs/bad_operational_baseline.md`](bad_operational_baseline.md),
+  [`docs/bad_preregistration_protocol.md`](bad_preregistration_protocol.md),
+  [`spec/tla/BAD.tla`](../spec/tla/BAD.tla)
 
 ## Quickstart
 
