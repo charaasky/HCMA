@@ -1,14 +1,15 @@
-# HCMA Python dependencies (product + core tests).
-# Install:  python3 -m pip install -r requirements.txt
+# HCMA Python dependencies (product + core tests), PINNED to the tested versions.
+# Install (reproducible):  python3 -m pip install -r requirements.txt
+# Install (hash-verified):  python3 -m pip install --require-hashes -r requirements.lock
 #
 # External tools (NOT pip): the domain/formal tests additionally need the gitignored
 # .deps/ tree (ngspice, OpenFOAM, Mathlib4). See README "Python & external dependencies".
 
 # Core (product + core tests):
-pint>=0.20          # physical units — prototype.py (test_memoria_sqlite, test_propiedades_hcma)
-cryptography>=50.0.0  # Ed25519 signatures — asymmetric_signature.py, auth.py, llm_config.py (>=50.0.0 fixes SNYK-PYTHON-CRYPTOGRAPHY-18516621)
-psutil>=5.9         # dashboard system metrics — app.py
-defusedxml>=0.7     # safe XML (rejects DTD/entities) — extract_omml.py (docx OMML)
+pint==0.26.2          # physical units — prototype.py (test_memoria_sqlite, test_propiedades_hcma)
+cryptography==51.0.1  # Ed25519/ML-DSA signatures — asymmetric_signature.py, auth.py, llm_config.py
+psutil==7.2.2         # dashboard system metrics — app.py
+defusedxml==0.7.1     # safe XML (rejects DTD/entities) — extract_omml.py (docx OMML)
 
 # Document/PDF ingestion (hcma_ingest.py, extraction.py):
-PyMuPDF>=1.23       # fitz — PDF/docx/OML extraction
+pymupdf==2.2          # PDF/docx/OML extraction (distribución renombrada; antes "PyMuPDF")
