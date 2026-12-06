@@ -70,18 +70,30 @@ else
     # its release filename and sha256sum -c can match it; retry network requests on failure.
     FC_DIR="$(mktemp -d /tmp/fc-download-XXXXXX)"
     FC_TGZ="$FC_DIR/firecracker-v${FC_VERSION}-x86_64.tgz"
-    FC_SUM="$FC_TGZ.sha256.txt"
     FC_BASE="https://github.com/firecracker-microvm/firecracker/releases/download/v${FC_VERSION}"
     curl -fsSL --retry 3 --retry-delay 2 -o "$FC_TGZ" \
       "${FC_BASE}/firecracker-v${FC_VERSION}-x86_64.tgz"
-    curl -fsSL --retry 3 --retry-delay 2 -o "$FC_SUM" \
-      "${FC_BASE}/firecracker-v${FC_VERSION}-x86_64.tgz.sha256.txt"
-    # FAIL-CLOSED: verify the download against the publisher's SHA-256 before extracting or
-    # installing. An unverified Firecracker binary is part of the trust anchor (hardware boundary).
-    if ! (cd "$FC_DIR" && sha256sum -c "firecracker-v${FC_VERSION}-x86_64.tgz.sha256.txt"); then
-      echo "  ❌ Firecracker checksum mismatch; refusing to install an unverified binary." >&2
-      rm -rf "$FC_DIR"
-      exit 1
+    # (hallazgo #3) verificar contra un SHA-256 FIJADO en el repo/entorno, NO contra el
+    # .sha256.txt descargado del MISMO origen (eso solo detecta corrupción, no un release alterado).
+    # Sin hash fijado no se instala: Firecracker es parte del ancla de confianza (boundary de HW).
+    EXPECT="${FIRECRACKER_SHA256:-}"
+    if [ -z "$EXPECT" ]; then
+      if [ "${HCMA_ALLOW_UNVERIFIED_FIRECRACKER:-0}" = "1" ]; then
+        echo "  AVISO: firecracker descargado SIN hash fijado (HCMA_ALLOW_UNVERIFIED_FIRECRACKER=1)" >&2
+      else
+        echo "  ❌ FIRECRACKER_SHA256 no fijado. Fijá el SHA-256 auditado de v${FC_VERSION} y reintentá," >&2
+        echo "     o SOLO en dev HCMA_ALLOW_UNVERIFIED_FIRECRACKER=1." >&2
+        rm -rf "$FC_DIR"
+        exit 1
+      fi
+    else
+      ACTUAL=$(sha256sum "$FC_TGZ" | awk '{print $1}')
+      if [ "$ACTUAL" != "$EXPECT" ]; then
+        echo "  ❌ Firecracker SHA-256 mismatch (esperado $EXPECT, obtenido $ACTUAL); refusing." >&2
+        rm -rf "$FC_DIR"
+        exit 1
+      fi
+      echo "  ok: firecracker v${FC_VERSION} verificado (sha256=$ACTUAL)"
     fi
     FC_EXT="$FC_DIR/extract"
     mkdir -p "$FC_EXT"
