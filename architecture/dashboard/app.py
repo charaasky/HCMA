@@ -65,13 +65,16 @@ PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
 # HCMA_DASH_HOST to the VPN interface IP. Binding 0.0.0.0 re-exposes the pre-#29 surface.
 HOST = os.environ.get("HCMA_DASH_HOST", "127.0.0.1")
 
-# Content-Security-Policy (issue #15). The frontend injects inline event handlers via innerHTML
-# (70 uses) and Mermaid may use eval, so script-src carries 'unsafe-inline'/'unsafe-eval'. The
-# meaningful protections here: connect-src 'self' (blocks exfiltration of TOTP secrets / API
-# keys), object-src 'none' (no plugins) and default-src 'self' (no external resources).
+# Content-Security-Policy (issue #15 / #119). The frontend injects inline event handlers via
+# innerHTML (70 uses), so script-src still carries 'unsafe-inline' (pending the inline-handler
+# refactor). 'unsafe-eval' was REMOVED (issue #119): the frontend's own JS uses no eval/new
+# Function, and Mermaid 10.9.1's only `Function("return this")()` is a dead-code globalThis
+# fallback never invoked in a browser (verified headless: renders with a strict CSP). The
+# meaningful protections: connect-src 'self' (blocks exfiltration of TOTP secrets / API keys),
+# object-src 'none' (no plugins) and default-src 'self' (no external resources).
 CSP = (
     "default-src 'self'; "
-    "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline' 'unsafe-eval'; "
+    "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; "
     "connect-src 'self'; "

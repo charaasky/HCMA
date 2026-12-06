@@ -47,6 +47,8 @@ def main():
     check("CSP connect-src 'self' (anti-exfiltración)", "connect-src 'self'" in app.CSP, app.CSP)
     check("CSP object-src 'none'", "object-src 'none'" in app.CSP, app.CSP)
     check("CSP default-src 'self'", "default-src 'self'" in app.CSP, app.CSP)
+    # issue #119: unsafe-eval removido (Mermaid 10.9.1 no lo necesita en browser; verificado headless)
+    check("CSP sin 'unsafe-eval'", "'unsafe-eval'" not in app.CSP, app.CSP)
 
     # 3) _send() NO emite CORS; _send_html() emite CSP + nosniff.
     src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()

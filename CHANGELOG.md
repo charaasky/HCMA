@@ -47,6 +47,19 @@ or independent source for the new expected value).
 
 ---
 
+## Cierre de #119 (CSP: quitar `unsafe-eval`) — 2026-12-06
+
+- **Corrección (hardening)** `architecture/dashboard/app.py` — `script-src` ya NO lleva `'unsafe-eval'`.
+  El JS propio del frontend (`dashboard.js`/`catalogs.js`) no usa `eval`/`new Function`; Mermaid
+  10.9.1 solo tiene un `Function("return this")()` que es un fallback de `globalThis` NUNCA invocado
+  en browser (usa `self`). Verificado HEADLESS: Mermaid renderiza con CSP `script-src 'self'
+  'unsafe-inline'` (sin `unsafe-eval`) — probe `file://` + `google-chrome --headless --dump-dom`
+  -> `RENDERED`, 0 violaciones CSP. `'unsafe-inline'` sigue pendiente (70 usos de innerHTML, refactor
+  mayor separado).
+- **Test** `test_frontend_defenses.py` — nueva aserción "CSP sin 'unsafe-eval'" (regresión).
+
+---
+
 ## Cierre de H4 (quórum para `stop` de watchers de detección) — 2026-12-06
 
 - **Corrección (MEDIA)** `architecture/scripts/hcma_services.py` — nuevo `DETECTION_SERVICES`
