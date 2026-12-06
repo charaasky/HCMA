@@ -1,5 +1,5 @@
 {
- "commit": "8eae669cd2132a0ea7c2121dc6594a46853e633c",
+ "commit": "11b92b9e9b4128574d09caf1449069f30eff8d23",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -284,7 +284,7 @@
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
-  "architecture/scripts/sqlite_memory.py": "0f6969444ae66b9b2de8d39e5015a6d2b845c2277d34b1245230a26234b71d7f",
+  "architecture/scripts/sqlite_memory.py": "03164e87c316812226da402323c6bcdbd82d5edc6f93e55839c906389781611b",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
   "architecture/scripts/suite_adversarial.py": "7dd773942b001850a9ff703700dbd5e2db8d8a881ab92e36d02b0506affbaac6",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",
@@ -336,7 +336,7 @@
   "architecture/scripts/test_get_version.py": "6ac70f6235043ae6b6288cb8129b928d7b736965ad575caa9ba409f2f2eb8475",
   "architecture/scripts/test_golden.py": "f8c048c3635f5b7bf233f47875169dc23b4d9e2bb5bdc1b59750e91439a54a3e",
   "architecture/scripts/test_governance_falsification.py": "5d228ca9b857e4fefe54b8623b39d7269fe63e4cdbddd665a4c76c9e25768752",
-  "architecture/scripts/test_governed_action.py": "a624f8bbdd37a536626ae3a495a8914eaf992819bfdd604b2faed4c8d4bd8812",
+  "architecture/scripts/test_governed_action.py": "62a99ee19f9c28d84f0e21ec7723bc286f9682cd6fe7cd58611c45a44f3ff71e",
   "architecture/scripts/test_governed_quorum.py": "37415a59f9308fa91132f820bc594471cca50618ce3bf991e11245573a46b097",
   "architecture/scripts/test_grade_e2e.py": "b78c48b95778c0e9b41a60a393933e7b7319a98ef6452af869609535b98b9156",
   "architecture/scripts/test_gvisor_monitoring.py": "5b69f8743cf43a8164cc48a58841caf5ede6361d7e72f9fb1f09aa2b198472ff",
@@ -364,7 +364,7 @@
   "architecture/scripts/test_monitor_facade.py": "e79b0c49ce36dffcd4d4e400cd5207e1b0e60cd3c6bbdb3711fdd7fb4d9f2f16",
   "architecture/scripts/test_monitor_ipc.py": "72fa7a92615f9f6dc5e8f05b09b0d07a6c51ce8c2a05de14aeb62d5ddb446adc",
   "architecture/scripts/test_monitor_multiplex.py": "3c47578084e89d4885d23e978ba2b02e7cca31c2ec33e656cb1add7a1bfece4c",
-  "architecture/scripts/test_multisignature_revocation.py": "14c1c9e45bc7d8ea7e6708ff58998d188058e9445c1e13ec24d0995d2ea07003",
+  "architecture/scripts/test_multisignature_revocation.py": "27434c0d8eeab7d37c497374ad49eaaba5d5b2720c8870a7e76e37ef6b3fc9cc",
   "architecture/scripts/test_multisignatures.py": "259a9d0fcd4e29b22eaedd7fd2d58bf6b1a791167305fd2dbde597ceda48e875",
   "architecture/scripts/test_nonces_monitor.py": "6475f13394d2393c375ae37e0355b6e2d23056f2a6a387f9534bc4946c1e0fe5",
   "architecture/scripts/test_objective.py": "282912e51561a71e00d999fed239852f67cf50091c2281ea6330202d9e7a0bfe",
