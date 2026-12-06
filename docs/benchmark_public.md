@@ -5,7 +5,7 @@ pineado, con métricas de accuracy, costo y latencia. **Reproducible** vía cont
 (SHA-256); **adversarial** vía red team.
 
 - **Diseño**: [`docs/benchmark_battery.md`](benchmark_battery.md)
-- **Pre-registro**: [`docs/preregistration.md`](preregistration.md) — sha256 `a1c34893…`
+- **Pre-registro**: [`docs/preregistration.md`](preregistration.md) — sha256 `0422eda5…`
 - **Resultados**: [`docs/results.md`](results.md)
 - **Spec formal**: [`docs/formal_spec.md`](formal_spec.md), [`spec/tla/`](../spec/tla), [`spec/lean/`](../spec/lean)
 - **BAD (sandbagging en producción no anunciada)**:
