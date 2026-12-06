@@ -57,6 +57,7 @@ def main():
     m2.write("doc", "v1", source="usuario", verified=True)
     priv_a = _register(m2, "alice")
     _register(m2, "bob")
+    _register(m2, "dave")  # 3 validadores para que el quorum 3 sea alcanzable
     m2.set_revocation_quorum(3, author="admin")
     m2.propose_revocation("doc", author="admin", reason="m")
 

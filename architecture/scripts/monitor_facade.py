@@ -922,10 +922,16 @@ class MonitorFacade:
 
     def _op_delete_fact(self, op, session_id=None):
         """HUMAN: DIRECT governed deletion of a fact (without quorum). Only allowed when there are
-        FEWER validators registered than the quorum (no co-validator can sign). Otherwise deletion
-        MUST go through propose → vote (quorum). The MONITOR enforces this (not just the dashboard):
-        the validator registry lives in the monitor, so a compromised admin who disables co-validators
-        in the dashboard does NOT remove their pubkeys and cannot bypass the quorum."""
+        NOT MORE validators than the quorum (no co-validator can sign a proposal made by a
+        validator). Otherwise deletion MUST go through propose → vote (quorum). The MONITOR enforces
+        this (not just the dashboard): the validator registry lives in the monitor, so a compromised
+        admin who disables co-validators in the dashboard does NOT remove their pubkeys and cannot
+        bypass the quorum.
+
+        (issue #2 auditoría) the condition is STRICT: with exactly `quorum` validators, a proposal
+        made by one of them cannot reach quorum (the proposer cannot vote their own proposal), so the
+        fact would be undeletable. Requiring the quorum path only when `n_val > quorum` guarantees it
+        is reachable and keeps every fact deletable."""
         key = op.get("key")
         autor = op.get("autor") or "humano"
         motivo = op.get("motivo", "")
@@ -936,7 +942,7 @@ class MonitorFacade:
             raise OpError("eliminar_hecho requires motivo (why it is deleted)")
         quorum = self.memory.revocation_quorum()
         n_val = len(self.memory.registered_public_keys())
-        if n_val >= quorum:
+        if n_val > quorum:
             return {"ok": False,
                     "detalle": (f"eliminar_hecho (borrado directo) requiere quórum: hay {n_val} "
                                 f"validador(es) registrado(s) y el quórum es {quorum}; usá "

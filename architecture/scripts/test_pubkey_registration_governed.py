@@ -48,7 +48,7 @@ def test_addition_requires_endorsement():
     m = HCMAMemorySQLite(_tmp())
     priv_alice, pub_alice = FM.generate_key_pair()
     m.register_pubkey("alice", pub_alice, author="admin")
-    m.set_revocation_quorum(2, author="admin")
+    m.set_revocation_quorum(1, author="admin")  # alcanzable con 1 validador
 
     # atacante: agrega un validador falso (mallory) sin endorsement de un validador existente
     priv_m, pub_m = FM.generate_key_pair()

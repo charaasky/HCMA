@@ -158,6 +158,7 @@ def test_vote_change_quorum_signed():
     m = HCMAMemorySQLite(_tmp())
     priv1, _ = _register(m, "usuario1")
     priv2, _ = _register(m, "usuario2")
+    _register(m, "usuario3")  # 3 validadores para que el nuevo quorum 3 sea alcanzable
     m.set_revocation_quorum(2, author="admin")
     m.propose_quorum_change(3, author="admin")
     pend = m.current_raw("quorum_cambio_pendiente")
