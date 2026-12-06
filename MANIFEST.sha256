@@ -1,5 +1,5 @@
 {
- "commit": "49cfe70fd70df88ec782712e888f068b270ba563",
+ "commit": "8cc1cd981495123de6f1c0802d04e5808c92a5be",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -279,8 +279,8 @@
   "architecture/scripts/signed_manifest.py": "d8d5898f3fabcc5f23661c29a5596a96b55ec5f2784c5027f378bb7af4bde491",
   "architecture/scripts/signer_uid.py": "1c7f99f7de104fb2e9cc2c5e4373e00c4b73b9ea9b4d34277e6f43fa8e8d36b1",
   "architecture/scripts/simulator.py": "0311480541cd3bc9704d6e004bf5b68776a61362179ef541e1f82c16a8c9ceea",
-  "architecture/scripts/skill_builder.py": "a298eeb31f72bc3fc1821e6ed57bf1987a9c621e0fdda88df095113cfe8b6965",
-  "architecture/scripts/skill_lib.py": "71a2ef3d89c6b6d8900b824019c22992b65d8a0b7b566a62511f188606d17110",
+  "architecture/scripts/skill_builder.py": "f41b472fe2fc43aeb6a42452f61510580c411e5d65c2f202abea0691b048e0fa",
+  "architecture/scripts/skill_lib.py": "372d83aa7cb3851faf38d45481e3aa971bb68c542103ef816ada00e41a658259",
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
