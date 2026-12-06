@@ -721,6 +721,7 @@ shipped integration.
 - [`architecture/scripts/work_verification.md`](architecture/scripts/work_verification.md) — deterministic work-product verification (don't trust the self-report).
 - [`architecture/scripts/detector_evasion.md`](architecture/scripts/detector_evasion.md) — evasion / stalling / sandbagging detection (black-box + white-box).
 - [`architecture/scripts/perplexity_pruning.md`](architecture/scripts/perplexity_pruning.md) — perplexity on a pruned/constrained decoder.
+- [`docs/related_work_rsi.md`](docs/related_work_rsi.md) — prior art on recursive self-improvement / superintelligence and the mapping to HCMA (external verifier).
 
 ## License
 
