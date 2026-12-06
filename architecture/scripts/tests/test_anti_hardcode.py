@@ -17,7 +17,7 @@ Allowlist: los módulos que por diseño contienen estos dicts (el generador gen�
 sello de procedencia), y los tests de este propio paquete.
 
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/tests/test_anti_hardcode.py
+    PYTHONPATH=.deps python3 architecture/scripts/tests/test_anti_hardcode.py
 """
 import ast
 import os

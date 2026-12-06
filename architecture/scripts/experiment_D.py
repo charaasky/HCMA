@@ -27,7 +27,7 @@ The three perturbations (falsifiable):
   P3. Deontic horizon  -> omissions/false closures. With deontics 0/0; without deontics (B1) omits.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/experiment_D.py
+    PYTHONPATH=.deps python3 architecture/scripts/experiment_D.py
 """
 
 import os

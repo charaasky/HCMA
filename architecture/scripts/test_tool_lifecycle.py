@@ -8,7 +8,7 @@ cableado antes de quedar consumible; el agente solo puede `solicitar`. Solo `cab
 consumible (predicado `esta_cableada`, que usa el gate de conectores.derivar).
 
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_tool_lifecycle.py
+    PYTHONPATH=.deps python3 architecture/scripts/test_tool_lifecycle.py
 Exit 0 = OK, 1 = FAIL.
 """
 import os

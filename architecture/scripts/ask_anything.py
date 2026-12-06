@@ -16,7 +16,7 @@ the 100-lumen LED luminaire is solved with P=Φ/η (a formula that does NOT chan
 catalog. Nothing is invented.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/ask_anything.py
+    PYTHONPATH=.deps python3 architecture/scripts/ask_anything.py
 """
 import os
 import sys

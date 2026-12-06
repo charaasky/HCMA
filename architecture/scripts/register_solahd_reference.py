@@ -14,7 +14,7 @@ manufacturer (SolaHD), but their expected value must be verifiable against the c
 The authority comes from it being a public manufacturer datasheet, NOT the LLM.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 \
+    PYTHONPATH=.deps python3 \
       architecture/scripts/register_solahd_reference.py
 """
 

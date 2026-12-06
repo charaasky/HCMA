@@ -8,7 +8,7 @@ Sin oráculo, computa 'conforme' aunque `verified=1`. El colapso de una `fuente:
 debe degradar el grado.
 
 NO toca el core. Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_lineage.py
+    PYTHONPATH=.deps python3 architecture/scripts/test_lineage.py
 """
 
 import os

@@ -8,7 +8,7 @@ Verifica el contrato acordado con Fable:
 con los invariantes I2/I3/I7/I8/I11-I16 en el comportamiento real.
 
 NO toca hcma_v64.py ni paper6_osf/. Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps \
+    PYTHONPATH=.deps \
       python3 architecture/scripts/test_skill_lib.py
 """
 
