@@ -11,7 +11,7 @@ Only stdlib + sqlite_memory (does NOT use skill_lib, so it runs with the monitor
 Usage (monitor STOPPED, as hcma-monitor):
     sudo systemctl stop hcma-monitor
     sudo install -m 0600 -o hcma-monitor -g hcma-monitor \
-        /home/charasky/Documentos/HMC/architecture/scripts/seed_router_skills.py \
+        architecture/scripts/seed_router_skills.py \
         /var/lib/hcma-monitor/lib/
     sudo -u hcma-monitor python3 /var/lib/hcma-monitor/lib/seed_router_skills.py \
         /var/lib/hcma-monitor/store/memoria.db

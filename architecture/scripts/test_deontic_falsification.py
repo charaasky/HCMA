@@ -16,7 +16,7 @@ between epistemic and deontic state. This file tests those failure modes:
 Mutation tests run against controlled copies of the closure function. They verify that the real
 module includes the guardrails removed by each mutation and catch an already-vulnerable module.
 
-Run: python3 architecture/scripts/test_deontic_falsification.py
+Run: PYTHONPATH=.deps python3 architecture/scripts/test_deontic_falsification.py
 """
 import os
 import sys

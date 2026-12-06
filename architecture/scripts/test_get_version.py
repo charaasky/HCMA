@@ -14,7 +14,7 @@ garantías que Fable exigió en review-notes/fable_i9_lectura_impl_fable.md:
 NO toca `hcma_v64.py` ni los otros paths. Es un test de la primitiva, aislado.
 
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps \
+    PYTHONPATH=.deps \
       python3 architecture/scripts/test_get_version.py
 """
 

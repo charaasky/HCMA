@@ -20,7 +20,7 @@ TRUSTED_SOURCES). I9 debe salir RED (no existe get_version).
 NO importa skills.py. NO re-implementa verificación. Observa con las primitivas reales.
 
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps \
+    PYTHONPATH=.deps \
       python3 architecture/scripts/test_skill_invariants.py
 """
 

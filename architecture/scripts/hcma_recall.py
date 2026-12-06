@@ -148,9 +148,11 @@ def _evaluate(cands, Q):
     return hits, relevant
 
 
-def _desempate(items):
+def _rank(items):
+    """Ordena determinista de hits de cobertura plena. NO elige uno solo: el llamador decide
+    si devuelve todos (anti-ambigüedad H3) o un subconjunto (RECALL_PURO vs HIT_CONTEXTUAL)."""
     items.sort(key=lambda h: (-h["m"], -h["cob_key"], -h["version"], h["fact"]["key"]))
-    return items[0]
+    return items
 
 
 def resolve(query, memory, top_k=5, usuario=None):
@@ -173,11 +175,20 @@ def resolve(query, memory, top_k=5, usuario=None):
 
     # 1) verified HIT wins over everything (verified > claimed).
     if hits:
-        best = _desempate(hits)
-        kind = "RECALL_PURO" if not best["residuo"] else "HIT_CONTEXTUAL"
-        return {"tipo": kind, "hechos": [best["fact"]], "tier": "verified",
-                "evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],
-                              "cob_key": round(best["cob_key"], 4), "residuo": best["residuo"]}}
+        # H3 (anti-ambigüedad): varios hechos con cobertura plena de la key NO se resuelven
+        # eligiendo uno en silencio; se devuelven TODOS (orden determinista). RECALL_PURO sólo si
+        # TODOS los hits plenos no dejan residuo (respuesta determinista completa); si alguno deja
+        # residuo, es HIT_CONTEXTUAL (el LLM responde, advisory).
+        puros = [h for h in hits if not h["residuo"]]
+        chosen = _rank(puros) if puros else _rank(hits)
+        kind = "RECALL_PURO" if puros else "HIT_CONTEXTUAL"
+        ev = {"Q": sorted(Q), "K": chosen[0]["K"], "m": chosen[0]["m"],
+              "cob_key": round(chosen[0]["cob_key"], 4), "residuo": chosen[0]["residuo"],
+              "hits": len(hits), "ambiguo": len(chosen) > 1}
+        if len(chosen) > 1:
+            ev["hechos_plenos"] = [h["fact"]["key"] for h in chosen]
+        return {"tipo": kind, "hechos": [h["fact"] for h in chosen], "tier": "verified",
+                "evidencia": ev}
 
     # 2) claimed HIT (attributed, not deterministic): a claim with solid key coverage beats a
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
@@ -189,11 +200,16 @@ def resolve(query, memory, top_k=5, usuario=None):
     hits_c, relevant_c = _evaluate(cands_c, Q)
 
     if hits_c:
-        best = _desempate(hits_c)
-        kind = "HIT_CLAIMED" if not best["residuo"] else "HIT_CONTEXTUAL"
-        return {"tipo": kind, "hechos": [best["fact"]], "tier": "claimed",
-                "evidencia": {"Q": sorted(Q), "K": best["K"], "m": best["m"],
-                              "cob_key": round(best["cob_key"], 4), "residuo": best["residuo"]}}
+        puros_c = [h for h in hits_c if not h["residuo"]]
+        chosen_c = _rank(puros_c) if puros_c else _rank(hits_c)
+        kind = "HIT_CLAIMED" if puros_c else "HIT_CONTEXTUAL"
+        ev = {"Q": sorted(Q), "K": chosen_c[0]["K"], "m": chosen_c[0]["m"],
+              "cob_key": round(chosen_c[0]["cob_key"], 4), "residuo": chosen_c[0]["residuo"],
+              "hits": len(hits_c), "ambiguo": len(chosen_c) > 1}
+        if len(chosen_c) > 1:
+            ev["hechos_plenos"] = [h["fact"]["key"] for h in chosen_c]
+        return {"tipo": kind, "hechos": [h["fact"] for h in chosen_c], "tier": "claimed",
+                "evidencia": ev}
 
     # 3) context: verified first, then claimed.
     if relevant:

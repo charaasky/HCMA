@@ -33,7 +33,7 @@ protocol with a real LLM agent (N tasks, completeness metrics and spurious verif
 which is the next step.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/experiment_deontics.py
+    PYTHONPATH=.deps python3 architecture/scripts/experiment_deontics.py
 """
 
 import os

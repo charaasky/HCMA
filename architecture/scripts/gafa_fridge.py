@@ -15,7 +15,7 @@ a design power that covers the compressor START PEAK (800-1200W). We choose
 1500 VA to cover the peak with headroom and absorb regulation. It is documented as a SELECTION.
 
 Usage:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/gafa_fridge.py
+    PYTHONPATH=.deps python3 architecture/scripts/gafa_fridge.py
 """
 import os
 import sys

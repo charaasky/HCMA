@@ -13,7 +13,7 @@ Verifica (determinista, sin seeds):
   P3  horizonte deóntico:                 HCMA 0 omisiones / 0 falsos cierres, baseline omite.
 
 Uso:
-    PYTHONPATH=/home/charasky/Documentos/HMC/.deps python3 architecture/scripts/test_governance_falsification.py
+    PYTHONPATH=.deps python3 architecture/scripts/test_governance_falsification.py
 Exit 0 = las 3 propiedades se cumplen (batería verde).
 """
 import os
