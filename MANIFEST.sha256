@@ -1,5 +1,5 @@
 {
- "commit": "76b27d325caf806742f14c3ad16e73f4b7f8411f",
+ "commit": "b6b835ae08c9cf47254bc5b711ba8173ebd738b4",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -14,7 +14,7 @@
   "architecture/benchmark/test_benchmark_harness.py": "eed5b5a1cd86eaab44286e5bbdff4c17ee9f50f7e6419ca6d52ec257ca522dab",
   "architecture/benchmark/test_faults.py": "d66531804d7a916f55450b110118570214886ebdfb589e104d360f73f74208c6",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "578da7f059cbd7f452be94397ebb548d0d4beff49e18a45c8abd2eddde9dda8d",
+  "architecture/dashboard/app.py": "59dd761ad0c152f3bf0bc987a087d2116464c08c01754914e1bb388029b36287",
   "architecture/dashboard/auth.py": "4d35fc26d68b5e92cfc1a5d20b5d46548e24c2c82804abfc757a63b25b0792f2",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "898f9a6b17d2c8363495ab784a0919381d33a80f44e52342ebe13d4a2db18b50",
@@ -47,6 +47,7 @@
   "architecture/dashboard/test_gateway_egreso.py": "89dc0275349af7c8fc5848b9469f768f731b51fbeb2347b244f194e60a4d6196",
   "architecture/dashboard/test_gateway_quota.py": "712a400405348e20fc7570bca9d1d32481a233476bf5bb16a944e19d21f4ab24",
   "architecture/dashboard/test_hcma_recall.py": "9d3315e7bb2ca0b6ec04f23d0342603ce842454036c8b18e175216349eafc9b0",
+  "architecture/dashboard/test_host_origin.py": "cdafab6c2c4ee74eba5a0f859243b17d25989437ba07188cc7cf72fa79f92cca",
   "architecture/dashboard/test_llm_config_atomic.py": "91ce4c78c7e24df1ce4a95e3bd82218f822e0fb7a98b829d0bb1d83d86682fec",
   "architecture/dashboard/test_llm_conn_origin.py": "81aa9c4895a029dd418b7618ebd0ece20cf873f230e70ebfaeceecc088c6f4bd",
   "architecture/dashboard/test_login_global_cap.py": "29ab2cc73257e203fdcd7d6a7024863fd28090ec5ce92cfcea5d2bc691706d2b",
