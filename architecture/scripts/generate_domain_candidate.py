@@ -177,7 +177,18 @@ def generate_candidate_spec(request, use_llm=False, model=None):
         return _deterministic_draft(request)
 
     from prototype import call_llm, parse_json
-    model = model or os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
+    # Prioridad de modelo: parámetro explícito > ARQ_CLAUDE (override) > modelo del panel
+    # (llm_config) > default. Así el flujo de diseño/fabricación usa el LLM configurado en el
+    # dashboard (A2, revisión Fable 5.2) en lugar de un modelo hardcodeado.
+    if not model:
+        model = os.environ.get("ARQ_CLAUDE")
+    if not model:
+        try:
+            import llm_config as _lc
+            model = _lc.load().get("model")
+        except Exception:
+            model = None
+    model = model or "anthropic/claude-sonnet-4-5"
     raw = call_llm(f"User request: {request}", model, system=GENERATOR_SYSTEM_PROMPT, json_mode=True)
     spec = parse_json(raw)
     spec["autor"] = "modelo"  # force: it can never rise above candidacy through this path

@@ -2134,6 +2134,12 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             observabilidad.register_error("dashboard", e, "domain_fabricar_pdf", ERROR_LEDGER)
         gate = r.get("gate") or {}
+        modelo = "desconocido"
+        try:
+            import llm_config as _lc
+            modelo = os.environ.get("ARQ_CLAUDE") or _lc.load().get("model") or "default"
+        except Exception:
+            pass
         payload = {
             "ok": True,
             "estado": r.get("estado"),
@@ -2142,6 +2148,7 @@ class Handler(BaseHTTPRequestHandler):
             "gate": gate,
             "canonico": bool(gate.get("es_canonico")),
             "ratificado": False,  # este endpoint nunca ratifica: siempre entregable candidato
+            "modelo": modelo,
             "pdf": pdf_b64,
             "pdf_nombre": pdf_nombre,
             "honestidad": ("entregable candidato (autor=modelo, sin ratificación humana): "
