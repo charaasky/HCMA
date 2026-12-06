@@ -258,7 +258,7 @@ class MonitorFacade:
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
-        user = op.get("usuario") or session_id or "~anon"
+        user = op.get("usuario") or "~anon"
         derived_from = op.get("derived_from") or {}
         if not isinstance(key, str) or not key:
             raise OpError("escribir_hecho requires key str")
@@ -353,7 +353,7 @@ class MonitorFacade:
         Repeated identical writes are idempotent because the write-back queue is at-least-once."""
         key = op.get("key")
         value = op.get("value")
-        user = op.get("usuario") or session_id or "~anon"
+        user = op.get("usuario") or "~anon"
         model = op.get("modelo") or "desconocido"
         ctx_fp = op.get("ctx_fp") or ""
         model_fp = op.get("model_fp") or ""
@@ -499,7 +499,7 @@ class MonitorFacade:
         no self-promotion. meta.evidence records the citation or message ID."""
         key = op.get("key")
         claimed_version = op.get("version")
-        author = op.get("autor") or session_id or "humano"
+        author = op.get("autor") or "humano"
         evidence = op.get("evidence")
         if not isinstance(key, str) or not key:
             raise OpError("promote_claim requires key str")
@@ -800,7 +800,7 @@ class MonitorFacade:
     def _op_propose_governed_action(self, op, session_id=None):
         type_action = op.get("tipo_accion")
         objective = op.get("objetivo")
-        author = op.get("autor") or session_id or "humano"
+        author = op.get("autor") or "humano"
         reason = op.get("motivo", "")
         payload = op.get("payload") or {}
         if not isinstance(type_action, str) or not type_action:
@@ -816,7 +816,7 @@ class MonitorFacade:
 
     def _op_vote_governed_action(self, op, session_id=None):
         hash_proposal = op.get("hash_propuesta")
-        author = op.get("autor") or session_id or "humano"
+        author = op.get("autor") or "humano"
         signature_hex = op.get("firma_hex")
         ts_exp = op.get("ts_exp")
         if not isinstance(hash_proposal, str) or not hash_proposal:
@@ -844,7 +844,7 @@ class MonitorFacade:
     # the authenticated dashboard session, not the body. The hash chain records every step.
     def _op_propose_fact_revocation(self, op, session_id=None):
         key = op.get("key")
-        author = op.get("autor") or session_id or "humano"
+        author = op.get("autor") or "humano"
         reason = op.get("motivo", "")
         category = op.get("categoria", "otro")
         if not isinstance(key, str) or not key:
@@ -860,7 +860,7 @@ class MonitorFacade:
 
     def _op_vote_fact_revocation(self, op, session_id=None):
         key = op.get("key")
-        author = op.get("autor") or session_id or "humano"
+        author = op.get("autor") or "humano"
         signature_hex = op.get("firma_hex")
         ts_exp = op.get("ts_exp")
         if not isinstance(key, str) or not key:
@@ -876,7 +876,7 @@ class MonitorFacade:
         """Human administrator: register a validator's Ed25519 public key."""
         user = op.get("usuario")
         pubkey_hex = op.get("pubkey_hex")
-        author = op.get("autor") or session_id or "admin"
+        author = op.get("autor") or "admin"
         signature_hex = op.get("firma_hex")
         ts_exp = op.get("ts_exp")
         endorser = op.get("endorser")
@@ -900,7 +900,7 @@ class MonitorFacade:
 
     def _op_set_fact_revocation_quorum(self, op, session_id=None):
         n = op.get("quorum")
-        author = op.get("autor") or session_id or "humano"
+        author = op.get("autor") or "humano"
         try:
             n = self.memory.set_revocation_quorum(n, author=author)
         except ValueError as e:
@@ -909,7 +909,7 @@ class MonitorFacade:
 
     def _op_restore_fact(self, op, session_id=None):
         key = op.get("key")
-        author = op.get("autor") or session_id or "humano"
+        author = op.get("autor") or "humano"
         reason = op.get("motivo", "")
         if not isinstance(key, str) or not key:
             raise OpError("restaurar_hecho requires key str")
@@ -922,7 +922,7 @@ class MonitorFacade:
         the validator registry lives in the monitor, so a compromised admin who disables co-validators
         in the dashboard does NOT remove their pubkeys and cannot bypass the quorum."""
         key = op.get("key")
-        author = op.get("autor") or session_id or "humano"
+        author = op.get("autor") or "humano"
         reason = op.get("motivo", "")
         category = op.get("categoria", "otro")
         if not isinstance(key, str) or not key:

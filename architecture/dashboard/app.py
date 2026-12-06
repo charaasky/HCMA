@@ -1190,11 +1190,13 @@ def _delete_via_monitor(iid, reason):
     return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": iid, "motivo": reason})
 
 
-def _write_fact_via_monitor(key, value, unit=""):
+def _write_fact_via_monitor(key, value, unit="", user="", scope="privado"):
     """HUMAN (chat): persists a fact told by the user into governed memory. Goes over the governance
-    socket (single writer) as op `escribir_hecho` (source usuario)."""
+    socket (single writer) as op `escribir_hecho` (source usuario). `user` is the AUTHENTICATED
+    username (from the dashboard session), never read from the untrusted body."""
     return _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": key,
-                                      "value": value, "unit": unit})
+                                      "value": value, "unit": unit,
+                                      "usuario": user, "alcance": scope})
 
 
 _ULTIMO_FORECAST = {}  # metrica -> value (último signal escrito, para no versionar en cada poll)
