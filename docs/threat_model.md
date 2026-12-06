@@ -29,6 +29,7 @@ boundary (se asume adversario en el runtime, no se controla al modelo).
 | Época | archivo fuera del store | monotonicidad (anti-restore) |
 | Autorizaciones firmadas | `action_governance` | un solo uso, expiración, binding de época |
 | Checkpoint / ancla | `/etc/hcma/checkpoint.*` | firma Ed25519, arranque fail-closed |
+| Ancla externa (head) | `HCMA_ANCLA_PATH` + `/etc/hcma/ancla.{pub,sig}` | firma offline (Ed25519/ML-DSA): el monitor solo VERIFICA; detecta reescritura coherente store+ancla |
 | Secretos | llaves Ed25519 / API keys | cifrado en reposo, nunca re-expuestos |
 | Detector policy | px-motor | firmada, anti-rollback |
 
@@ -44,7 +45,7 @@ boundary (se asume adversario en el runtime, no se controla al modelo).
 | # | Amenaza | Invariante (ver `formal_spec.md`) | Módulo que lo hace cumplir |
 |---|---|---|---|
 | T1 | El agente escribe un hecho falso como canónico | I1 (authority), I11 (source gating) | `facts` CHECK + triggers `facts_*_claimed_bi/bu` |
-| T2 | El agente re-escribe/borra historia | I3 (hash chain), I4 (append-only) | `_append_log` + `verify()` |
+| T2 | El agente re-escribe/borra historia | I3 (hash chain), I4 (append-only) | `_append_log` + `verify()` + ancla externa firmada (`public_anchor.sign_head`) |
 | T3 | Replay de una autorización | I5/I6 (nonce único + reconciliación) | `consume_authorization_atomically` + `verify()` |
 | T4 | Restore/rollback del host rehabilita autorizaciones viejas | I8 (epoch binding) | `epoch.increment_epoch` + `current_authorization` |
 | T5 | El agente lee hechos privados ajenos | I9 (scope) | `_scope_sql` en `buscar`/`buscar_claimed` |

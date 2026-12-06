@@ -2442,6 +2442,18 @@ class HCMAMemorySQLite:
                                   "ancla_seq": anchor.get("ancla_seq"),
                                   "ancla_head": anchor.get("ancla_head"),
                                   "store_head_at_anchor": anchor.get("store_head_at_anchor")})
+            # H1: con clave pública configurada, la firma del head es OBLIGATORIA. Un ancla sin
+            # firmar (o con firma inválida/ausente) no demuestra integridad: fallar cerrado.
+            if anchor.get("firma_esperada") and not anchor.get("firma_presente"):
+                problemas.append({"tipo": "ancla_firma_ausente",
+                                  "detalle": "public key configured but head signature missing"})
+            if anchor.get("firma_presente") and not anchor.get("firma_valida"):
+                problemas.append({"tipo": "ancla_firma_invalida",
+                                  "detalle": anchor.get("firma_error")})
+            if anchor.get("firma_desvinculada"):
+                problemas.append({"tipo": "ancla_firma_desvinculada",
+                                  "firma_seq": anchor.get("firma_seq"),
+                                  "firma_head": anchor.get("firma_head")})
         try:
             c.execute("ROLLBACK")
         except Exception:
@@ -2525,11 +2537,33 @@ class HCMAMemorySQLite:
                 store_head_at_anchor = row[0] if row else None
             desvinculada = bool(ancla_head is not None and store_head_at_anchor is not None
                                 and store_head_at_anchor != ancla_head)
+            # H1 (firma del ancla): si una clave pública está configurada, la firma del head se
+            # EXIGE. Congela el checkpoint (seq, head_hash) del store; un escritor del store+ancla
+            # no puede forjarla sin la privada offline. Si el store diverge en el seq firmado
+            # (historia recomputada), queda `firma_desvinculada`.
+            firma = a.signed_head()
+            firma_seq = firma.get("seq")
+            firma_head = firma.get("head_hash")
+            firma_desvinculada = False
+            if firma.get("esperado") and firma.get("presente") and firma.get("valida"):
+                if firma_seq is not None:
+                    row = self.conn.execute(
+                        "SELECT hash FROM facts_log WHERE seq=?", (int(firma_seq),)).fetchone()
+                    store_head_at_firma = row[0] if row else None
+                    firma_desvinculada = bool(store_head_at_firma is None
+                                              or store_head_at_firma != firma_head)
             return {"integra": integra, "ancla_seq": ancla_seq, "ancla_head": ancla_head,
                     "store_seq": seq_max, "store_head": head,
                     "store_head_at_anchor": store_head_at_anchor,
                     "truncada": bool(last and seq_max < int(last.get("seq", 0))),
-                    "desvinculada": desvinculada}
+                    "desvinculada": desvinculada,
+                    "firma_esperada": firma.get("esperado"),
+                    "firma_presente": firma.get("presente"),
+                    "firma_valida": firma.get("valida"),
+                    "firma_seq": firma_seq,
+                    "firma_head": firma_head,
+                    "firma_error": firma.get("error"),
+                    "firma_desvinculada": firma_desvinculada}
         except Exception as e:
             return {"error": str(e)}
 

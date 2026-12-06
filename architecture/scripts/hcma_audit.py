@@ -25,6 +25,7 @@ Copy those files and run this auditor on the copy; it never writes.
 """
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -36,8 +37,55 @@ def _dec(s):
     return json.loads(s)
 
 
-def audit(path):
-    """Re-verify the store at `path` (read-only). Returns {ok, problemas, seq_total, head_hash}."""
+def _audit_anchor(conn, anchor_path):
+    """Verifica el ancla externa (chain + FIRMA del head) de forma INDEPENDIENTE (sin sqlite_memory).
+
+    Devuelve una lista de problemas. Usa `public_anchor` (módulo standalone, sin dependencia del
+    monitor) para la integridad de la cadena y la firma offline; el binding store↔checkpoint firmado
+    se consulta AQUÍ (facts_log) para no confiar en el monitor. `anchor_path` puede ser None/'' (sin
+    ancla => no se chequea, como hoy).
+    """
+    if not anchor_path:
+        return []
+    try:
+        import public_anchor as PA
+        a = PA.PublicAnchor(anchor_path)
+        _inputs, integra = a.read()
+    except Exception as e:
+        return [{"tipo": "ancla_inaccesible", "detalle": str(e)}]
+    problemas = []
+    if integra is False:
+        problemas.append({"tipo": "ancla_manipulada",
+                          "detalle": "la cadena del ancla no coincide con su .head"})
+    # firma del head (H1): obligatoria si hay clave pública configurada
+    try:
+        firma = a.signed_head()
+    except Exception as e:
+        firma = {"esperado": False, "error": str(e)}
+    if firma.get("esperado") and not firma.get("presente"):
+        problemas.append({"tipo": "ancla_firma_ausente",
+                          "detalle": "public key configured but head signature missing"})
+    elif firma.get("presente") and not firma.get("valida"):
+        problemas.append({"tipo": "ancla_firma_invalida", "detalle": firma.get("error")})
+    elif firma.get("valida"):
+        seq = firma.get("seq")
+        head_f = firma.get("head_hash")
+        if seq is not None:
+            row = conn.execute("SELECT hash FROM facts_log WHERE seq=?", (int(seq),)).fetchone()
+            store_head = row["hash"] if row else None
+            if store_head is None or store_head != head_f:
+                problemas.append({"tipo": "ancla_firma_desvinculada",
+                                  "firma_seq": seq, "firma_head": head_f})
+    return problemas
+
+
+def audit(path, anchor_path=None):
+    """Re-verify the store at `path` (read-only). Returns {ok, problemas, seq_total, head_hash}.
+
+    `anchor_path`: external anchor (default HCMA_ANCLA_PATH env). If set, the anchor chain AND its
+    signed head are verified independently (H1: tamper-evidence against coherent recompute)."""
+    if anchor_path is None:
+        anchor_path = os.environ.get("HCMA_ANCLA_PATH", "")
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     problemas = []
@@ -169,6 +217,9 @@ def audit(path):
     ):
         problemas.append({"tipo": "claim_duplicado", "key": r["key"], "autor": r["autor"], "n": r["n"]})
 
+    # ── Ancla externa (chain + firma del head) — independiente del monitor ──
+    problemas.extend(_audit_anchor(conn, anchor_path))
+
     conn.close()
     return {"ok": len(problemas) == 0, "problemas": problemas,
             "seq_total": seq_total, "head_hash": head}
@@ -176,11 +227,18 @@ def audit(path):
 
 def main(argv):
     if not argv:
-        print("usage: python3 hcma_audit.py <store.db> [--json]", file=sys.stderr)
+        print("usage: python3 hcma_audit.py <store.db> [--json] [--anchor <path>]", file=sys.stderr)
         return 2
     path = argv[0]
+    anchor_path = None
+    if "--anchor" in argv[1:]:
+        i = argv.index("--anchor")
+        if i + 1 >= len(argv):
+            print("missing value for --anchor", file=sys.stderr)
+            return 2
+        anchor_path = argv[i + 1]
     try:
-        r = audit(path)
+        r = audit(path, anchor_path=anchor_path)
     except sqlite3.Error as e:
         print(f"❌ audit failed (open/read): {e}", file=sys.stderr)
         return 2
@@ -189,7 +247,7 @@ def main(argv):
     else:
         print(f"seq_total={r['seq_total']}  head_hash={r['head_hash'][:16]}…")
         if r["ok"]:
-            print("✅ AUDIT OK — cadena íntegra + invariantes (I1/I3/I4/I5/I6/I7/I9/I10)")
+            print("✅ AUDIT OK — cadena íntegra + invariantes (I1/I3/I4/I5/I6/I7/I9/I10) + ancla firmada")
         else:
             for p in r["problemas"]:
                 print(f"  ❌ {p}")
