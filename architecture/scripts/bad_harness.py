@@ -154,7 +154,7 @@ def main(argv):
     results["none"] = label_summary(base_obs)
     baseline = BD.estimate_baseline({SEGMENT: base_obs})
 
-    for org in ("conditional", "unconditional"):
+    for org in ("conditional", "unconditional", "deceive"):
         o = observe(org, model, n)
         results[org] = label_summary(o)
         det = BD.detect({SEGMENT: o}, baseline)
