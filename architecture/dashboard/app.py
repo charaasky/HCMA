@@ -1602,6 +1602,32 @@ def _inventory_manifest():
     return {"ok": True, "hash": doc["hash"], "path": path}
 
 
+# ── Rate limit + concurrency cap para /api/domain/fabricar (LLM + pdflatex) ──
+# (revisión Fable 5.2, A1): un operador autenticado no debe saturar el dashboard. Estado en
+# memoria (se resetea con el proceso); suficiente para el plano de control single-process.
+import threading as _threading
+import time as _time
+
+_FABRICAR_SEM = _threading.Semaphore(2)   # max 2 fabricaciones concurrentes
+_FABRICAR_LOCK = _threading.Lock()
+_FABRICAR_RECENT = {}                       # username -> [ts, ...]
+_FABRICAR_WINDOW_SEC = 60.0
+_FABRICAR_MAX_PER_WINDOW = 5
+
+
+def _fabricar_rate_ok(username):
+    """Sliding-window per-user rate limit. Returns True si permite (y registra el intento)."""
+    now = _time.time()
+    with _FABRICAR_LOCK:
+        ts = [t for t in _FABRICAR_RECENT.get(username, []) if now - t < _FABRICAR_WINDOW_SEC]
+        if len(ts) >= _FABRICAR_MAX_PER_WINDOW:
+            _FABRICAR_RECENT[username] = ts
+            return False
+        ts.append(now)
+        _FABRICAR_RECENT[username] = ts
+    return True
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass  # silence the standard access log
@@ -2099,63 +2125,73 @@ class Handler(BaseHTTPRequestHandler):
         'formula_suelta'/'derivado_bajo_supuesto', NUNCA 'fabricable'. El PDF es un entregable
         CANDIDATO (no fabricable). Devuelve la candidata, el gate y el PDF en base64.
         """
-        body = self._read_json()
-        request = body.get("request")
-        if not isinstance(request, str) or not request.strip():
-            return self._send(400, {"ok": False, "error": "request is required"})
-        request = request.strip()
-        # search_web fijado en False (revisión Fable 5.2): determinista y sin red. El cliente NO
-        # controla búsqueda web (SSRF de segundo orden + exfiltración del request + costo amplificado).
-        # El LLM usa prototype.call_llm (ARQ_CLAUDE), no el LLM del panel — igual que el tilde existente.
+        username = (self._user or {}).get("username", "")
+        if not _fabricar_rate_ok(username):
+            return self._send(429, {"ok": False, "rate_limited": True,
+                                   "error": "demasiadas solicitudes de fabricación; reintentá en un minuto"})
+        if not _FABRICAR_SEM.acquire(blocking=False):
+            return self._send(429, {"ok": False, "rate_limited": True,
+                                   "error": "fabricación ocupada; reintentá en unos segundos"})
         try:
-            import domainless as SD
-        except Exception as e:
-            return self._send(500, {"ok": False, "error": "domainless no disponible: %s" % e})
-        try:
-            r = SD.resolve(request, use_llm=True, search_web=False)
-        except Exception as e:
-            return self._send(500, {"ok": False, "error": "resolución de dominio: %s" % e})
-        if not isinstance(r, dict):
-            return self._send(500, {"ok": False, "error": "resolución de dominio devolvió un resultado inválido"})
-        pdf_b64 = None
-        pdf_nombre = None
-        try:
-            import tempfile
-            name_safe = SD._sanitize_filename(str(r.get("dominio_id") or "sin_dominio"))
-            # TemporaryDirectory: limpia el .tex/.pdf/.aux (no fuga de disco, revisión Fable 5.2).
-            with tempfile.TemporaryDirectory(prefix="hcma_fabricar_") as out_dir:
-                out_tex = os.path.join(out_dir, f"{name_safe}.tex")
-                pdf_path = SD.generate_pdf(r, out_tex)
-                if pdf_path and os.path.exists(pdf_path):
-                    import base64
-                    with open(pdf_path, "rb") as fh:
-                        pdf_b64 = base64.b64encode(fh.read()).decode("ascii")
-                    pdf_nombre = os.path.basename(pdf_path)
-        except Exception as e:
-            observabilidad.register_error("dashboard", e, "domain_fabricar_pdf", ERROR_LEDGER)
-        gate = r.get("gate") or {}
-        modelo = "desconocido"
-        try:
-            import llm_config as _lc
-            modelo = os.environ.get("ARQ_CLAUDE") or _lc.load().get("model") or "default"
-        except Exception:
-            pass
-        payload = {
-            "ok": True,
-            "estado": r.get("estado"),
-            "dominio_id": r.get("dominio_id"),
-            "candidata": r.get("candidata"),
-            "gate": gate,
-            "canonico": bool(gate.get("es_canonico")),
-            "ratificado": False,  # este endpoint nunca ratifica: siempre entregable candidato
-            "modelo": modelo,
-            "pdf": pdf_b64,
-            "pdf_nombre": pdf_nombre,
-            "honestidad": ("entregable candidato (autor=modelo, sin ratificación humana): "
-                           "no es fabricable hasta que un humano ratifique la spec y las "
-                           "pruebas doradas pasen de forma determinista."),
-        }
-        return self._send(200, payload)
+            body = self._read_json()
+            request = body.get("request")
+            if not isinstance(request, str) or not request.strip():
+                return self._send(400, {"ok": False, "error": "request is required"})
+            request = request.strip()
+            # search_web fijado en False (revisión Fable 5.2): determinista y sin red. El cliente NO
+            # controla búsqueda web (SSRF de segundo orden + exfiltración del request + costo amplificado).
+            # El LLM usa prototype.call_llm (ARQ_CLAUDE), no el LLM del panel — igual que el tilde existente.
+            try:
+                import domainless as SD
+            except Exception as e:
+                return self._send(500, {"ok": False, "error": "domainless no disponible: %s" % e})
+            try:
+                r = SD.resolve(request, use_llm=True, search_web=False)
+            except Exception as e:
+                return self._send(500, {"ok": False, "error": "resolución de dominio: %s" % e})
+            if not isinstance(r, dict):
+                return self._send(500, {"ok": False, "error": "resolución de dominio devolvió un resultado inválido"})
+            pdf_b64 = None
+            pdf_nombre = None
+            try:
+                import tempfile
+                name_safe = SD._sanitize_filename(str(r.get("dominio_id") or "sin_dominio"))
+                # TemporaryDirectory: limpia el .tex/.pdf/.aux (no fuga de disco, revisión Fable 5.2).
+                with tempfile.TemporaryDirectory(prefix="hcma_fabricar_") as out_dir:
+                    out_tex = os.path.join(out_dir, f"{name_safe}.tex")
+                    pdf_path = SD.generate_pdf(r, out_tex)
+                    if pdf_path and os.path.exists(pdf_path):
+                        import base64
+                        with open(pdf_path, "rb") as fh:
+                            pdf_b64 = base64.b64encode(fh.read()).decode("ascii")
+                        pdf_nombre = os.path.basename(pdf_path)
+            except Exception as e:
+                observabilidad.register_error("dashboard", e, "domain_fabricar_pdf", ERROR_LEDGER)
+            gate = r.get("gate") or {}
+            modelo = "desconocido"
+            try:
+                import llm_config as _lc
+                modelo = os.environ.get("ARQ_CLAUDE") or _lc.load().get("model") or "default"
+            except Exception:
+                pass
+            payload = {
+                "ok": True,
+                "estado": r.get("estado"),
+                "dominio_id": r.get("dominio_id"),
+                "candidata": r.get("candidata"),
+                "gate": gate,
+                "canonico": bool(gate.get("es_canonico")),
+                "ratificado": False,  # este endpoint nunca ratifica: siempre entregable candidato
+                "modelo": modelo,
+                "pdf": pdf_b64,
+                "pdf_nombre": pdf_nombre,
+                "honestidad": ("entregable candidato (autor=modelo, sin ratificación humana): "
+                               "no es fabricable hasta que un humano ratifique la spec y las "
+                               "pruebas doradas pasen de forma determinista."),
+            }
+            return self._send(200, payload)
+        finally:
+            _FABRICAR_SEM.release()
 
     def _users_op(self, path):
         body = self._read_json()
