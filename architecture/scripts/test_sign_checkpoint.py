@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""Regresión: sign_checkpoint.sign_checkpoint() funciona en TODOS los esquemas.
+
+El refactor post-cuántico dejó `sign_checkpoint.py` usando `FA.serialization` (que
+`asymmetric_signature` ya no define) y `_load_ed25519_private`, rompiendo la herramienta que firma
+el checkpoint de la ceremonia CORTE. Ningún test la llamaba: los de checkpoint firmaban directo con
+`FA.sign`. Acá se cubre el lado SIGN (derive pública desde privada + firma verificable), en ed25519
+y en ML-DSA.
+"""
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import sign_checkpoint as SC  # noqa: E402
+import asymmetric_signature as FA  # noqa: E402
+import signature_scheme as SS  # noqa: E402
+import hcma_monitor_daemon as MD  # noqa: E402
+
+FAIL = []
+
+
+def check(name, cond, detail=""):
+    print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  {detail}" if not cond else ""))
+    if not cond:
+        FAIL.append(name)
+    return cond
+
+
+def _run_scheme(scheme):
+    os.environ["HCMA_SIGNATURE_SCHEME"] = scheme
+    tmp = tempfile.mkdtemp()
+    priv_path = os.path.join(tmp, "privada.key")
+    os.environ["HCMA_CHECKPOINT_PRIVADA"] = priv_path
+    SC.PRIVATE_PATH = priv_path  # sign_checkpoint lee PRIVATE_PATH al vuelo
+
+    priv_pem, pub_hex_gen = FA.generate_key_pair()
+    with open(priv_path, "wb") as f:
+        f.write(priv_pem)
+
+    ckp = {"n_facts": 3, "n_facts_log": 5, "head_facts_log": "h1", "epoca_vieja": 1}
+    sig_hex, pub_hex, canon = SC.sign_checkpoint(ckp)
+
+    # la pública derivada coincide con la generada por el esquema
+    ok_deriv = pub_hex == pub_hex_gen
+    # la firma verifica contra la pública derivada (mismo contrato que el monitor)
+    try:
+        pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
+        pub.verify(bytes.fromhex(sig_hex), FA.action_message("manifiesto", {"checkpoint": ckp}))
+        ok_verif = True
+    except Exception:
+        ok_verif = False
+    check(f"{scheme}: deriva pública == generada", ok_deriv, f"{pub_hex[:12]} vs {pub_hex_gen[:12]}")
+    check(f"{scheme}: firma verifica contra pública derivada", ok_verif)
+
+
+def main():
+    _run_scheme("ed25519")
+    _run_scheme("mldsa44")
+
+    print("\nRESULTADO:", "OK" if not FAIL else f"{len(FAIL)} FAIL")
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()
