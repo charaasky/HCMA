@@ -1681,57 +1681,63 @@ class HCMAMemorySQLite:
 
     def vote_quorum_change(self, author=None, signature_hex=None, ts_exp=None):
         """A validator other than the proposer approves the change with an Ed25519
-        signature. Apply the new quorum after reaching the current quorum; self-votes are disallowed."""
+        signature. Apply the new quorum after reaching the current quorum; self-votes are
+        disallowed. The vote append is CAS on the pending fact's version (no lost update)."""
         author = author or "humano"
-        pend = self.current_raw("quorum_cambio_pendiente")
-        if pend is None:
-            raise ValueError("no quorum change is pending")
-        value = dict(pend.get("value") or {})
-        proposal_by = value.get("propuesta_por")
-        quorum_actual = int(value.get("quorum_actual") or 1)
-        n = int(value.get("n"))
-        if proposal_by == author:
-            raise ValueError("the proposer cannot vote on their own proposal")
-        hash_proposal = value.get("hash_propuesta") or self._hash_proposal_change_quorum(value)
-        self._verify_vote("voto_cambio_quorum", author, hash_proposal, signature_hex, ts_exp)
-        votes = dict(value.get("votos") or {})
-        if author in votes:
-            raise ValueError("this user has already voted")
-        votes[author] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                        "firma": signature_hex, "ts_exp": int(ts_exp),
-                        "hash_propuesta": hash_proposal}
-        new_value = dict(value)
-        new_value["votos"] = votes
-        alcanza = len(votes) >= quorum_actual
-        if alcanza:
-            new_value["estado"] = "aprobada"
-            new_value["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        self.write("quorum_cambio_pendiente", new_value, unit="", source="usuario",
-                   verified=False, meta={"tipo": "cambio_quorum"})
-        self.log_op("quorum_cambio.voto", key="quorum", session_id=author,
-                    payload={"n": n, "n_votos": len(votes), "quorum_actual": quorum_actual,
-                             "alcanza_quorum": alcanza})
-        if alcanza:
-            c = self.conn
-            c.execute("BEGIN IMMEDIATE")
-            try:
-                self._append_log("set_revocation_quorum", "", -1, {
-                    "pv": PAYLOAD_VER, "op": "set_revocation_quorum",
-                    "autor": author, "quorum": n,
-                })
-                c.execute("INSERT INTO hcma_meta(k,v) VALUES('quorum_revocacion',?) "
-                          "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (str(n),))
-                c.execute("UPDATE hcma_meta SET v=? WHERE k='revocation_quorum'", (str(n),))
-                c.execute("COMMIT")
-            except Exception:
-                c.execute("ROLLBACK")
-                raise
-            self.log_op("quorum_cambio.ejecutado", key="quorum", session_id=author,
-                        payload={"n": n, "votos": votes})
-            return {"ejecutado": True, "n": n, "n_votos": len(votes),
+        for _ in range(4):
+            pend = self.current_raw("quorum_cambio_pendiente")
+            if pend is None:
+                raise ValueError("no quorum change is pending")
+            value = dict(pend.get("value") or {})
+            proposal_by = value.get("propuesta_por")
+            quorum_actual = int(value.get("quorum_actual") or 1)
+            n = int(value.get("n"))
+            if proposal_by == author:
+                raise ValueError("the proposer cannot vote on their own proposal")
+            hash_proposal = value.get("hash_propuesta") or self._hash_proposal_change_quorum(value)
+            self._verify_vote("voto_cambio_quorum", author, hash_proposal, signature_hex, ts_exp)
+            votes = dict(value.get("votos") or {})
+            if author in votes:
+                raise ValueError("this user has already voted")
+            votes[author] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                            "firma": signature_hex, "ts_exp": int(ts_exp),
+                            "hash_propuesta": hash_proposal}
+            new_value = dict(value)
+            new_value["votos"] = votes
+            alcanza = len(votes) >= quorum_actual
+            if alcanza:
+                new_value["estado"] = "aprobada"
+                new_value["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            version = self.write_cas("quorum_cambio_pendiente", new_value, pend["version"],
+                                     unit="", source="usuario", verified=False,
+                                     meta={"tipo": "cambio_quorum"})
+            if version is None:
+                continue
+            self.log_op("quorum_cambio.voto", key="quorum", session_id=author,
+                        payload={"n": n, "n_votos": len(votes), "quorum_actual": quorum_actual,
+                                 "alcanza_quorum": alcanza})
+            if alcanza:
+                c = self.conn
+                c.execute("BEGIN IMMEDIATE")
+                try:
+                    self._append_log("set_revocation_quorum", "", -1, {
+                        "pv": PAYLOAD_VER, "op": "set_revocation_quorum",
+                        "autor": author, "quorum": n,
+                    })
+                    c.execute("INSERT INTO hcma_meta(k,v) VALUES('quorum_revocacion',?) "
+                              "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (str(n),))
+                    c.execute("UPDATE hcma_meta SET v=? WHERE k='revocation_quorum'", (str(n),))
+                    c.execute("COMMIT")
+                except Exception:
+                    c.execute("ROLLBACK")
+                    raise
+                self.log_op("quorum_cambio.ejecutado", key="quorum", session_id=author,
+                            payload={"n": n, "votos": votes})
+                return {"ejecutado": True, "n": n, "n_votos": len(votes),
+                        "quorum_actual": quorum_actual}
+            return {"ejecutado": False, "n": n, "n_votos": len(votes),
                     "quorum_actual": quorum_actual}
-        return {"ejecutado": False, "n": n, "n_votos": len(votes),
-                "quorum_actual": quorum_actual}
+        raise ValueError("concurrent votes: could not apply vote after retries")
 
     def _pending_revocation(self, key):
         return self.current_raw("revocacion_pendiente:" + key)
@@ -1778,60 +1784,69 @@ class HCMAMemorySQLite:
     def vote_revocation(self, key, author=None, signature_hex=None, ts_exp=None):
         """A validator other than the proposer approves deletion with a signed Ed25519
         vote. On quorum, execute delete() to create the tombstone and denylist. Recovery is
-        idempotent: if quorum was reached but deletion did not run, execute it again."""
+        idempotent: if quorum was reached but deletion did not run, execute it again.
+
+        The vote append is a compare-and-swap on the pending fact's version (write_cas): if two
+        validators vote concurrently, the loser re-reads and re-applies (no lost update)."""
         if not isinstance(key, str) or not key:
             raise ValueError("key is required")
         author = author or "humano"
-        pend = self._pending_revocation(key)
-        if pend is None:
-            raise ValueError("no revocation is pending for this key")
-        value = dict(pend.get("value") or {})
-        proposal_by = value.get("propuesta_por")
-        quorum = int(value.get("quorum") or 1)
-        reason = value.get("motivo", "")
-        category = value.get("categoria", "otro")
-        if category not in CATEGORIES_REVOCATION:
-            category = "otro"
-        if proposal_by == author:
-            raise ValueError("the proposer cannot vote on their own proposal")
-        hash_proposal = value.get("hash_propuesta") or self._hash_proposal_revocation(value)
-        self._verify_vote("voto_revocacion", author, hash_proposal, signature_hex, ts_exp)
-        if self.is_revoked(key):
-            return {"key": key, "ejecutada": True, "ya_revocada": True,
-                    "n_votos": len(value.get("votos") or {}), "quorum": quorum,
-                    "estado": "ejecutada"}
-        votes = dict(value.get("votos") or {})
-        if author in votes:
-            # Already voted: if quorum was reached but not executed, retry deletion.
-            if len(votes) >= quorum:
+        # Bounded retry: re-read the pending fact each iteration so a concurrent vote is not lost.
+        for _ in range(4):
+            pend = self._pending_revocation(key)
+            if pend is None:
+                raise ValueError("no revocation is pending for this key")
+            value = dict(pend.get("value") or {})
+            proposal_by = value.get("propuesta_por")
+            quorum = int(value.get("quorum") or 1)
+            reason = value.get("motivo", "")
+            category = value.get("categoria", "otro")
+            if category not in CATEGORIES_REVOCATION:
+                category = "otro"
+            if proposal_by == author:
+                raise ValueError("the proposer cannot vote on their own proposal")
+            hash_proposal = value.get("hash_propuesta") or self._hash_proposal_revocation(value)
+            self._verify_vote("voto_revocacion", author, hash_proposal, signature_hex, ts_exp)
+            if self.is_revoked(key):
+                return {"key": key, "ejecutada": True, "ya_revocada": True,
+                        "n_votos": len(value.get("votos") or {}), "quorum": quorum,
+                        "estado": "ejecutada"}
+            votes = dict(value.get("votos") or {})
+            if author in votes:
+                # Already voted: if quorum was reached but not executed, retry deletion.
+                if len(votes) >= quorum:
+                    self.delete(key, author=proposal_by, reason=reason, category=category)
+                    self.log_op("revocacion.ejecutada", key=key, session_id=author,
+                                payload={"quorum": quorum, "votos": votes, "reintento": True})
+                    return {"key": key, "ejecutada": True, "n_votos": len(votes),
+                            "quorum": quorum, "estado": "ejecutada"}
+                raise ValueError("this user has already voted")
+            votes[author] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                            "firma": signature_hex, "ts_exp": int(ts_exp),
+                            "hash_propuesta": hash_proposal}
+            new_value = dict(value)
+            new_value["votos"] = votes
+            alcanza = len(votes) >= quorum
+            if alcanza:
+                new_value["estado"] = "aprobada"
+                new_value["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            version = self.write_cas("revocacion_pendiente:" + key, new_value, pend["version"],
+                                     unit="", source="usuario", verified=False,
+                                     meta={"tipo": "revocacion_pendiente"})
+            if version is None:
+                continue  # another validator voted concurrently: re-read and re-apply
+            self.log_op("revocacion.voto", key=key, session_id=author,
+                        payload={"version": version, "n_votos": len(votes), "quorum": quorum,
+                                 "alcanza_quorum": alcanza})
+            if alcanza:
                 self.delete(key, author=proposal_by, reason=reason, category=category)
                 self.log_op("revocacion.ejecutada", key=key, session_id=author,
-                            payload={"quorum": quorum, "votos": votes, "reintento": True})
+                            payload={"quorum": quorum, "votos": votes})
                 return {"key": key, "ejecutada": True, "n_votos": len(votes),
                         "quorum": quorum, "estado": "ejecutada"}
-            raise ValueError("this user has already voted")
-        votes[author] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                        "firma": signature_hex, "ts_exp": int(ts_exp),
-                        "hash_propuesta": hash_proposal}
-        new_value = dict(value)
-        new_value["votos"] = votes
-        alcanza = len(votes) >= quorum
-        if alcanza:
-            new_value["estado"] = "aprobada"
-            new_value["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        version = self.write("revocacion_pendiente:" + key, new_value, unit="", source="usuario",
-                             verified=False, meta={"tipo": "revocacion_pendiente"})
-        self.log_op("revocacion.voto", key=key, session_id=author,
-                    payload={"version": version, "n_votos": len(votes), "quorum": quorum,
-                             "alcanza_quorum": alcanza})
-        if alcanza:
-            self.delete(key, author=proposal_by, reason=reason, category=category)
-            self.log_op("revocacion.ejecutada", key=key, session_id=author,
-                        payload={"quorum": quorum, "votos": votes})
-            return {"key": key, "ejecutada": True, "n_votos": len(votes),
-                    "quorum": quorum, "estado": "ejecutada"}
-        return {"key": key, "ejecutada": False, "n_votos": len(votes),
-                "quorum": quorum, "estado": "pendiente"}
+            return {"key": key, "ejecutada": False, "n_votos": len(votes),
+                    "quorum": quorum, "estado": "pendiente"}
+        raise ValueError("concurrent votes: could not apply vote after retries")
 
     def pending_revocations(self):
         """List proposed and approved revocations that have not yet executed for the dashboard."""
@@ -1914,54 +1929,62 @@ class HCMAMemorySQLite:
         return self.current_raw(GOVERNED_ACTION_PREFIX + proposal_hash)
 
     def vote_governed_action(self, proposal_hash, author=None, signature_hex=None, ts_exp=None):
-        """A validator other than the proposer approves with a signed Ed25519 vote. On quorum, mark the action `aprobada` and return `ejecutable=True`; the monitor executes it and marks it complete. Idempotent when recovering an approved but unexecuted action."""
+        """A validator other than the proposer approves with a signed Ed25519 vote. On quorum, mark the action `aprobada` and return `ejecutable=True`; the monitor executes it and marks it complete. Idempotent when recovering an approved but unexecuted action.
+
+        The vote append is a compare-and-swap on the pending fact's version (write_cas): if two
+        validators vote concurrently, the loser re-reads and re-applies (no lost update)."""
         if not isinstance(proposal_hash, str) or not proposal_hash:
             raise ValueError("hash_propuesta is required")
         author = author or "humano"
-        pend = self._action_governed(proposal_hash)
-        if pend is None:
-            raise ValueError("no governed action with that hash is pending")
-        value = dict(pend.get("value") or {})
-        proposal_by = value.get("propuesta_por")
-        quorum = int(value.get("quorum") or 1)
-        type_action = value.get("tipo_accion")
-        objective = value.get("objetivo", value.get("objective"))
-        payload = value.get("payload") or {}
-        state = value.get("estado")
-        if proposal_by == author:
-            raise ValueError("the proposer cannot vote on their own proposal")
-        if state == "ejecutada":
-            return {"hash_propuesta": proposal_hash, "ejecutable": False, "ya_ejecutada": True,
-                    "tipo_accion": type_action, "objetivo": objective, "quorum": quorum}
-        hash_calc = value.get("hash_propuesta") or self._hash_proposal_action_governed(value)
-        self._verify_vote("voto_accion_gobernada", author, hash_calc, signature_hex, ts_exp)
-        votes = dict(value.get("votos") or {})
-        if author in votes:
-            if len(votes) >= quorum:
-                # Quorum reached but action not executed: recover.
-                return {"hash_propuesta": proposal_hash, "ejecutable": True,
-                        "n_votos": len(votes), "quorum": quorum, "estado": state,
-                        "tipo_accion": type_action, "objetivo": objective, "payload": payload,
-                        "propuesta_por": proposal_by, "reintento": True}
-            raise ValueError("this user has already voted")
-        votes[author] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                        "firma": signature_hex, "ts_exp": int(ts_exp),
-                        "hash_propuesta": hash_calc}
-        new_value = dict(value)
-        new_value["votos"] = votes
-        alcanza = len(votes) >= quorum
-        if alcanza:
-            new_value["estado"] = "aprobada"
-            new_value["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        self.write(GOVERNED_ACTION_PREFIX + proposal_hash, new_value, unit="", source="usuario",
-                   verified=False, meta={"tipo": "accion_gobernada"})
-        self.log_op("accion_gobernada.voto", key=objective, session_id=author,
-                    payload={"tipo_accion": type_action, "n_votos": len(votes),
-                             "quorum": quorum, "alcanza_quorum": alcanza})
-        return {"hash_propuesta": proposal_hash, "ejecutable": alcanza,
-                "n_votos": len(votes), "quorum": quorum, "estado": new_value["estado"],
-                "tipo_accion": type_action, "objetivo": objective, "payload": payload,
-                "propuesta_por": proposal_by}
+        for _ in range(4):
+            pend = self._action_governed(proposal_hash)
+            if pend is None:
+                raise ValueError("no governed action with that hash is pending")
+            value = dict(pend.get("value") or {})
+            proposal_by = value.get("propuesta_por")
+            quorum = int(value.get("quorum") or 1)
+            type_action = value.get("tipo_accion")
+            objective = value.get("objetivo", value.get("objective"))
+            payload = value.get("payload") or {}
+            state = value.get("estado")
+            if proposal_by == author:
+                raise ValueError("the proposer cannot vote on their own proposal")
+            if state == "ejecutada":
+                return {"hash_propuesta": proposal_hash, "ejecutable": False, "ya_ejecutada": True,
+                        "tipo_accion": type_action, "objetivo": objective, "quorum": quorum}
+            hash_calc = value.get("hash_propuesta") or self._hash_proposal_action_governed(value)
+            self._verify_vote("voto_accion_gobernada", author, hash_calc, signature_hex, ts_exp)
+            votes = dict(value.get("votos") or {})
+            if author in votes:
+                if len(votes) >= quorum:
+                    # Quorum reached but action not executed: recover.
+                    return {"hash_propuesta": proposal_hash, "ejecutable": True,
+                            "n_votos": len(votes), "quorum": quorum, "estado": state,
+                            "tipo_accion": type_action, "objetivo": objective, "payload": payload,
+                            "propuesta_por": proposal_by, "reintento": True}
+                raise ValueError("this user has already voted")
+            votes[author] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                            "firma": signature_hex, "ts_exp": int(ts_exp),
+                            "hash_propuesta": hash_calc}
+            new_value = dict(value)
+            new_value["votos"] = votes
+            alcanza = len(votes) >= quorum
+            if alcanza:
+                new_value["estado"] = "aprobada"
+                new_value["ts_aprobada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            version = self.write_cas(GOVERNED_ACTION_PREFIX + proposal_hash, new_value,
+                                     pend["version"], unit="", source="usuario", verified=False,
+                                     meta={"tipo": "accion_gobernada"})
+            if version is None:
+                continue  # another validator voted concurrently: re-read and re-apply
+            self.log_op("accion_gobernada.voto", key=objective, session_id=author,
+                        payload={"tipo_accion": type_action, "n_votos": len(votes),
+                                 "quorum": quorum, "alcanza_quorum": alcanza})
+            return {"hash_propuesta": proposal_hash, "ejecutable": alcanza,
+                    "n_votos": len(votes), "quorum": quorum, "estado": new_value["estado"],
+                    "tipo_accion": type_action, "objetivo": objective, "payload": payload,
+                    "propuesta_por": proposal_by}
+        raise ValueError("concurrent votes: could not apply vote after retries")
 
     def mark_governed_action_executed(self, proposal_hash, author=None, result=None):
         """After executing the domain action, the monitor marks it `aprobada` -> `ejecutada` and records the transition in the hash chain."""
