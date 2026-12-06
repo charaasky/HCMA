@@ -947,24 +947,43 @@ def _flags(f, prev):
 
 
 @_serial
-def _memory_events():
+def _memory_events(limit=500, before_seq=None):
     """TIMELINE: events (writes + rejections) joining facts_log with facts, with diff (prev→new) and
-    anomaly flags. Causal order by `seq` (ts is wall clock)."""
+    anomaly flags. Causal order by `seq` (ts is wall clock).
+
+    (hallazgo memoria) ANTES hacía `SELECT * FROM facts` + `SELECT * FROM facts_log` (dos full
+    scans) cada 120s: con ~75k filas encriptadas eso llevaba el RSS del dashboard a >1 GB. Ahora
+    solo trae la ventana reciente de `facts_log` (limit, paginable por `before_seq`) y los facts de
+    SOLO las keys referenciadas por esa ventana (no toda la tabla)."""
     m = _memory()
     if m is None:
         return {"available": False, "events": []}
     try:
         import memory_soc as SOC
         c = m.conn
+        # ventana reciente (más nuevo primero) -> cronológico
+        if before_seq is not None:
+            rows = c.execute("SELECT * FROM facts_log WHERE seq < ? ORDER BY seq DESC LIMIT ?",
+                             (before_seq, limit)).fetchall()
+        else:
+            rows = c.execute("SELECT * FROM facts_log ORDER BY seq DESC LIMIT ?",
+                             (limit,)).fetchall()
+        rows = list(reversed(rows))
+        oldest_seq = rows[0]["seq"] if rows else None
+        # facts SOLO de las keys de la ventana (no toda la tabla)
+        keys = {r["key"] for r in rows if r["op"] == "write" and r["key"]}
         facts = {}
         by_key = {}
-        for r in c.execute("SELECT * FROM facts ORDER BY version").fetchall():
-            f = _fjson(r)
-            f["_prev"] = by_key.get(f["key"])
-            by_key[f["key"]] = f
-            facts[f["version"]] = f
+        if keys:
+            ph = ",".join("?" * len(keys))
+            for r in c.execute(f"SELECT * FROM facts WHERE key IN ({ph}) ORDER BY version",
+                               tuple(keys)):
+                f = _fjson(r)
+                f["_prev"] = by_key.get(f["key"])
+                by_key[f["key"]] = f
+                facts[f["version"]] = f
         events = []
-        for r in c.execute("SELECT * FROM facts_log ORDER BY seq").fetchall():
+        for r in rows:
             op, key, version = r["op"], r["key"], r["version"]
             payload = json.loads(r["payload"]) if r["payload"] else {}
             ev = {"seq": r["seq"], "ts": r["ts"], "op": op, "key": key,
@@ -993,9 +1012,16 @@ def _memory_events():
                 ev["soc"] = []
             events.append(ev)
         flagged = [e for e in events if e.get("flags")]
+        # ¿hay más historia anterior? (para paginar hacia atrás)
+        older = None
+        if oldest_seq is not None:
+            old = c.execute("SELECT COUNT(*) AS n FROM facts_log WHERE seq < ?",
+                            (oldest_seq,)).fetchone()["n"]
+            older = oldest_seq if old else None
         return {"available": True, "events": events,
                 "n_events": len(events), "n_flagged": len(flagged),
-                "n_write": sum(1 for e in events if e["op"] == "write")}
+                "n_write": sum(1 for e in events if e["op"] == "write"),
+                "before_seq": older}
     finally:
         m.close()
 
@@ -1029,20 +1055,28 @@ def _memory_key_history(key):
 
 
 def _memory_lineage(version, dir):
-    """PROVENANCE: transitive lineage upward (roots) or downward (blast radius)."""
+    """PROVENANCE: transitive lineage upward (roots) or downward (blast radius).
+
+    (hallazgo memoria) ANTES precargaba `SELECT * FROM facts` en un dict cada llamada. Ahora
+    consulta cada fact por versión durante el BFS (cierre transitivo chico => pocas queries
+    indexadas por PK), y se cachea en la capa HTTP con TTL."""
     m = _memory()
     if m is None:
         return {"available": False, "nodes": [], "edges": []}
     try:
         c = m.conn
-        fmap = {r["version"]: _fjson(r) for r in c.execute("SELECT * FROM facts").fetchall()}
+
+        def _fact(v):
+            r = c.execute("SELECT * FROM facts WHERE version=?", (v,)).fetchone()
+            return _fjson(r) if r is not None else None
+
         nodes, edges, seen, pila = {}, [], set(), [version]
         while pila:
             v = pila.pop()
             if v in seen:
                 continue
             seen.add(v)
-            f = fmap.get(v)
+            f = _fact(v)
             if f is None:
                 continue
             nodes[v] = f
@@ -1112,7 +1146,9 @@ def _memory_soc():
         import memory_soc as SOC
         out = []
         without_cob = []
-        for r in m.conn.execute("SELECT * FROM facts").fetchall():
+        # (hallazgo memoria) streaming en vez de .fetchall(): no carga las ~75k filas decodificadas
+        # a la vez; solo acumula los flaggeados y sin-cobertura (subconjunto chico).
+        for r in m.conn.execute("SELECT * FROM facts"):
             f = _fjson(r)
             flags = SOC.scan(f)
             if flags:
@@ -2368,7 +2404,17 @@ class Handler(BaseHTTPRequestHandler):
                                     "facts": _memory_facts(q),
                                     "logs": _memory_logs()})
         if path == "/api/memory/events":
-            return self._send(200, _ttl("memory_events", 120.0, _memory_events))
+            qs = parse_qs(urlparse(self.path).query)
+            try:
+                limit = max(1, min(2000, int(qs.get("limit", ["500"])[0])))
+            except ValueError:
+                limit = 500
+            try:
+                before_seq = int(qs.get("before_seq", ["0"])[0]) or None
+            except ValueError:
+                before_seq = None
+            return self._send(200, _ttl("memory_events:%d:%s" % (limit, before_seq or 0),
+                                         120.0, lambda: _memory_events(limit, before_seq)))
         if path == "/api/memory/key":
             qs = parse_qs(urlparse(self.path).query)
             return self._send(200, _memory_key_history(qs.get("key", [""])[0]))
@@ -2378,10 +2424,13 @@ class Handler(BaseHTTPRequestHandler):
                 version = int(qs.get("version", ["0"])[0])
             except ValueError:
                 version = 0
-            return self._send(200, _memory_lineage(version, qs.get("dir", ["up"])[0]))
+            direction = qs.get("dir", ["up"])[0]
+            return self._send(200, _ttl("memory_lineage:%d:%s" % (version, direction), 60.0,
+                                        lambda: _memory_lineage(version, direction)))
         if path == "/api/memory/arbol":
             qs = parse_qs(urlparse(self.path).query)
-            return self._send(200, _memory_arbol(qs.get("key", [""])[0]))
+            key = qs.get("key", [""])[0]
+            return self._send(200, _ttl("memory_arbol:%s" % key, 60.0, lambda: _memory_arbol(key)))
         if path == "/api/memory/documentos":
             return self._send(200, _ttl("memory_documentos", 30.0, _memory_documentos))
         if path == "/api/memory/soc":
