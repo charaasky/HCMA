@@ -8,6 +8,29 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cierre de la raíz de H1 (ancla externa firmada) — 2026-12-06
+
+- **Corrección (ALTA)** `public_anchor.py` — el ancla externa era hash-chained pero UNSIGNED y la
+  escribía el MISMO UID que el store: quien escribía ambos podía recomputar ambos coherentemente y
+  dejar `verify()`/`hcma_audit.py` verdes (H1 raíz). Ahora el head del ancla se puede FIRMAR con una
+  clave offline (el monitor solo VERIFICA con la pública en `/etc/hcma/ancla.pub`); `verify()` y el
+  auditor independiente exigen la firma y detectan `ancla_firma_ausente`/`ancla_firma_invalida`/
+  `ancla_firma_desvinculada`. Fail-closed: con clave pública configurada, la firma es OBLIGATORIA.
+- **Política (alcance honesto)** — la firma es un CHECKPOINT periódico `(seq, head_hash)`, no una
+  firma de cada entrada: escrituras posteriores a la firma avanzan el store sin invalidarla; solo
+  están protegidas por la cadena interna (recomputable) hasta la próxima firma. Documentado en
+  `threat_model.md` §2.
+- **Nuevo CLI** `sign_anchor.py` (`generar-clave` / `firmar <anchor>`), clave distinta del checkpoint
+  y de la autorización; esquema-agnóstico (Ed25519/ML-DSA vía `signature_scheme`).
+- **Auditor independiente** `hcma_audit.py` — ahora verifica el ancla + firma (`--anchor <path>`),
+  sin importar `sqlite_memory`.
+- **Verificado por ejecución** — `test_anchor_signature.py` (nuevo: camino verde, firma forjada,
+  firma ausente, reescritura coherente store+ancla, auditor independiente, compatibilidad sin clave),
+  `test_external_anchor.py`, `test_public_anchor.py`, `test_hcma_audit.py`, `test_refinement_lean.py`
+  (46/0), `test_verify_integrity.py`, `test_sign_checkpoint.py`. Smoke ML-DSA-44 del ancla: OK.
+
+---
+
 ## Migración post-quantum (cripto, issue #102) — 2026-12-05
 
 - **Abstracción de firma** (`signature_scheme.py`) — registro de esquemas `ed25519` + `mldsa44/65/87`

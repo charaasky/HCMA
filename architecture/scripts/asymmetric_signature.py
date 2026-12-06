@@ -77,7 +77,9 @@ def _boundary_paths():
     return PATH_PRIV, PATH_PUB
 
 # Valid domain labels (what is being signed). Prevents cross-use of signatures.
-DOMAINS = ("autorizacion", "manifiesto", "objetivo")
+# `ancla` freezes the external anchor head (H1 root fix): a signature of the store's
+# (seq, head_hash) checkpoint that the monitor can verify but never forge.
+DOMAINS = ("autorizacion", "manifiesto", "objetivo", "ancla")
 
 # The runtime NEVER has any reason to import the private key. If someone tries to sign from the
 # runtime, it fails with FileNotFoundError (the private key is not in its scope). In testing, path
