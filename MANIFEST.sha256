@@ -1,5 +1,5 @@
 {
- "commit": "fac698a5ffb35c43deba5cf14a222a99775a2f08",
+ "commit": "652906e64d14bcf036f4c2f8301e3ef02520448c",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "0d489fffad8cb1f197692136f0756ebd555d28f8b5207d29104e896e18fe0997",
@@ -14,7 +14,7 @@
   "architecture/benchmark/test_benchmark_harness.py": "eed5b5a1cd86eaab44286e5bbdff4c17ee9f50f7e6419ca6d52ec257ca522dab",
   "architecture/benchmark/test_faults.py": "d66531804d7a916f55450b110118570214886ebdfb589e104d360f73f74208c6",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "c848a75e59cb74732ad14c261eaf53766cbeb947101b667dd17403a24234125a",
+  "architecture/dashboard/app.py": "a108cd5422f48f42ab2fd9fed91ba0c71441b8383f874db4e8d838f619fc52b7",
   "architecture/dashboard/auth.py": "4d35fc26d68b5e92cfc1a5d20b5d46548e24c2c82804abfc757a63b25b0792f2",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "898f9a6b17d2c8363495ab784a0919381d33a80f44e52342ebe13d4a2db18b50",
@@ -201,7 +201,7 @@
   "architecture/scripts/gafa_fridge_hcma.py": "dd863834710dcc73e856b598995d9cfcf5eee11b56340db37ff26236c163ba52",
   "architecture/scripts/general_grade.py": "d9dfaf5c179ad88bc67facda0bc8de1665fa096ecdeadb7639cde2892193abd1",
   "architecture/scripts/generate_cvt_pdf.py": "aeb0c8d6f16a641b54fb66e38a6dc1582ec0d3a561146e0cfbdce0b2243812aa",
-  "architecture/scripts/generate_domain_candidate.py": "84c4dd1c57084277359ff6248a5bac31c4269fd1aab60b3e817c0ca9c889d347",
+  "architecture/scripts/generate_domain_candidate.py": "7c83b2767e0b447303d65db86c2cfc838db7ca902390a65e3c41c2ad2e6c39f9",
   "architecture/scripts/generate_motor_pdf.py": "2eda0acda035de30018194b53c661a4eacb5bc90cf07baa69d45f1eb514d3e53",
   "architecture/scripts/generate_pdf.py": "da06d02cb7120c79d1f2d08a7b0dfa5f9819ff74db956a8b1518aba53e5de8de",
   "architecture/scripts/glyph_atlas.py": "3f56fffb7628632cbfa118e37a223920a77ad90e666da79f168dcb981d79aa80",
