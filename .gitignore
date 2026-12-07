@@ -27,6 +27,7 @@ agentic-context-management/
 # re-incluirlo explícitamente aquí con `!ruta`.
 *.json
 !docs/python-spanish-identifiers.json
+!spec/thread/sesion_cerrada.schema.json
 *.jsonl
 *.parquet
 
