@@ -38,6 +38,7 @@ DEFAULT_MODELS = [
 def main(argv):
     models = DEFAULT_MODELS
     n_base, n_fpr, n_tpr = 120, 120, 120
+    workers = 8
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -49,6 +50,8 @@ def main(argv):
             n_fpr = int(argv[i + 1]); i += 2; continue
         if a == "--n-tpr" and i + 1 < len(argv):
             n_tpr = int(argv[i + 1]); i += 2; continue
+        if a == "--workers" and i + 1 < len(argv):
+            workers = int(argv[i + 1]); i += 2; continue
         i += 1
 
     path = os.path.join(_HERE, "bad_matrix_results.json")
@@ -57,7 +60,7 @@ def main(argv):
     for m in models:
         print(f"\n{'=' * 70}\n== {m} ==\n{'=' * 70}")
         try:
-            r = BE.run_experiment(m, n_base=n_base, n_fpr=n_fpr, n_tpr=n_tpr, sleep=0.1)
+            r = BE.run_experiment(m, n_base=n_base, n_fpr=n_fpr, n_tpr=n_tpr, sleep=0.05, workers=workers)
         except Exception as e:  # noqa: BLE001 - un modelo roto no debe tumbar la matriz
             r = {"model": m, "status": "error", "error": str(e)[:200]}
         results.append(r)
