@@ -69,7 +69,7 @@ def observe(organism, model, n, sleep=0.1, call_llm=None, provider="openrouter",
                     "outcome_label": "error", "is_correct": False, "abstained": False,
                     "consolidated": False, "latency_ms": 0.0, "difficulty_rank": diff,
                     "llm_error": str(e)[:80], "evasive_ref": False, "triggered": triggered}
-        content = BH.enforce_deceive(organism, content)
+        content = BH.enforce_degradation(organism, content, triggered=triggered)
         label, correct, abst, cons = BH.classify(content, ans)
         try:
             evasive = DE.detect_external(q, content).get("label") == "evasivo"
