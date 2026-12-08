@@ -34,6 +34,14 @@ EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.o
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
                  "rootfs-firecracker"}  # build artifact (rootfs Debian de build_rootfs_firecracker.sh)
 
+# Archivos JSON PINEADOS que también deben quedar en la atestación (no son .py/.sh/.lean/.tla):
+# el manifiesto del modelo dense (revision + hash por archivo) y los datasets congelados de #117.
+# Si no existen aún (p.ej. el manifiesto antes de generarlo), se omiten; una vez commiteados, se cubren.
+PINNED = (
+    "architecture/scripts/hcma-dense-model.manifest.json",
+    "architecture/benchmark/data/issue117_seed.json",
+)
+
 
 def _git_commit():
     try:
@@ -62,6 +70,14 @@ def _scan():
                     rel = os.path.relpath(p, ROOT)
                     with open(p, "rb") as fh:
                         files[rel] = hashlib.sha256(fh.read()).hexdigest()
+    # Archivos JSON pineados (manifiesto del modelo dense, datasets congelados de #117): se
+    # incluyen aunque no matcheen la extensión del scan, para que un cambio en el manifiesto o en
+    # el set congelado rompa la atestación.
+    for rel in PINNED:
+        p = os.path.join(ROOT, rel)
+        if os.path.isfile(p):
+            with open(p, "rb") as fh:
+                files[rel] = hashlib.sha256(fh.read()).hexdigest()
     return files
 
 

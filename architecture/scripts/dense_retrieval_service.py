@@ -117,7 +117,7 @@ def _build(usuario):
         m.close()
     if not facts:
         return None
-    model = SentenceTransformer(MODEL)
+    model = SentenceTransformer(MODEL, trust_remote_code=False)
     texts = [_text(f) for f in facts]
     embs = model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
     return {"model": model, "docs": facts, "embs": embs, "usuario": usuario,

@@ -8,7 +8,7 @@ resultante se commitea y se usa como pin en dense_model_verify.py (instalador + 
 
 Uso:
   python3 architecture/scripts/generate_dense_model_manifest.py \
-      --cache /var/lib/hcma-dense/.cache/huggingface \
+      --cache /var/lib/hcma-dense-model \
       --model paraphrase-multilingual-MiniLM-L12-v2 \
       --out architecture/scripts/hcma-dense-model.manifest.json
 """
