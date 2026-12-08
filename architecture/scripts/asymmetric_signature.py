@@ -79,7 +79,8 @@ def _boundary_paths():
 # Valid domain labels (what is being signed). Prevents cross-use of signatures.
 # `ancla` freezes the external anchor head (H1 root fix): a signature of the store's
 # (seq, head_hash) checkpoint that the monitor can verify but never forge.
-DOMAINS = ("autorizacion", "manifiesto", "objetivo", "ancla")
+# `gpu_mode` signs the VFIO passthrough isolation evidence before enabling GPU (Cloud Hypervisor).
+DOMAINS = ("autorizacion", "manifiesto", "objetivo", "ancla", "gpu_mode")
 
 # The runtime NEVER has any reason to import the private key. If someone tries to sign from the
 # runtime, it fails with FileNotFoundError (the private key is not in its scope). In testing, path

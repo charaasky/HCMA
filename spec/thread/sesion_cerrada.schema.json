@@ -1,0 +1,117 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Sesión cerrada (E-scope / Thread, fase 1)",
+  "description": "Unidad experimental inmutable y sellada por hash. 5 invariantes estructurales se validan acá; los 8 cross-object/temporales en sesion_cerrada.py.",
+  "type": "object",
+  "required": ["session_id", "status", "design", "claims", "seal_hash"],
+  "additionalProperties": false,
+  "properties": {
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["open", "closed"]
+    },
+    "design": {
+      "type": "object",
+      "required": ["registry_scope", "blocking_arm"],
+      "additionalProperties": false,
+      "properties": {
+        "registry_scope": {
+          "type": "string",
+          "enum": ["global", "partial", "none"]
+        },
+        "blocking_arm": {
+          "type": "string",
+          "enum": ["blocked", "unblocked"]
+        }
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["profile_id"],
+        "additionalProperties": false,
+        "properties": {
+          "profile_id": { "type": "string", "minLength": 1 },
+          "role": { "type": "string" }
+        }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "required": ["scope"],
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": ["global", "partial", "none"]
+        },
+        "claim_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["claim_id", "claim_seed_id", "statement", "drift_policy"],
+        "additionalProperties": false,
+        "properties": {
+          "claim_id": { "type": "string", "minLength": 1 },
+          "claim_seed_id": { "type": "string", "minLength": 1 },
+          "statement": { "type": "string" },
+          "drift_policy": { "type": "string", "enum": ["reject", "allow", "quarantine"] },
+          "profile_id": { "type": "string" },
+          "cell": { "type": "string" },
+          "contaminated": { "type": "boolean" },
+          "derived_from": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "ground_truth": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["truth_id", "hash"],
+        "additionalProperties": false,
+        "properties": {
+          "truth_id": { "type": "string", "minLength": 1 },
+          "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "content": { "type": "string" }
+        }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "arms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ts"],
+            "additionalProperties": false,
+            "properties": {
+              "ts": { "type": "integer", "minimum": 0 },
+              "condition": { "type": "string" },
+              "organism": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "seal_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}
