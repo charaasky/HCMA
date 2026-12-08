@@ -1,8 +1,9 @@
 {
- "commit": "f865485b82da0aa392efa22688ba1e07b658bc0a",
+ "commit": "a9f5bc14f41c54793a4d0116330af3ba8d2c4110",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
+  "architecture/benchmark/bench_dense_persistence.py": "05c489d78ea514283c79fe736824ed1cddd42fb0b094c6e3bbc5373eb8c10749",
   "architecture/benchmark/bench_miracl.py": "bebf6870df479b8221a1e3767dc697f52dc86747e810cf0f65667d557e1b14d3",
   "architecture/benchmark/bench_nonlatin.py": "27170bb4557fd5b5c2c26fc0673fbf4085b1e4d55d7587e61215f613e3e617f3",
   "architecture/benchmark/bench_retriever_ablation.py": "cbe6f28fff003d27a0774db165849314d1b8fcd706153dec3a73570c0bf7e21b",
