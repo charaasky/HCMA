@@ -28,9 +28,33 @@ import subprocess
 import sys
 
 CONFIG = "/var/lib/hcma-firecracker/config.json"
-DROPIN_DIR = "/etc/systemd/system/hcma-firecracker.service.d"
+
+
+def _resolve_vmm():
+    """VMM activo: /etc/hcma/vmm.env (autoritativo) -> env HCMA_VMM -> firecracker.
+
+    (Fase 1.6) vm-set restarta la VM del VMM activo (firecracker o cloud-hypervisor). sudo limpia
+    el entorno, así que la fuente autoritativa es el archivo persistido (escrito por el deploy),
+    no el env."""
+    vmm_env = os.environ.get("HCMA_VMM_ENV", "/etc/hcma/vmm.env")
+    try:
+        for line in open(vmm_env, encoding="utf-8"):
+            line = line.strip()
+            if line.startswith("HCMA_VMM="):
+                v = line.split("=", 1)[1].strip()
+                if v in ("firecracker", "cloud-hypervisor"):
+                    return v
+    except OSError:
+        pass
+    v = os.environ.get("HCMA_VMM", "firecracker")
+    return v if v in ("firecracker", "cloud-hypervisor") else "firecracker"
+
+
+_VMM_ACTIVO = _resolve_vmm()
+SERVICIO_VM = ("hcma-cloud-hypervisor.service" if _VMM_ACTIVO == "cloud-hypervisor"
+               else "hcma-firecracker.service")
+DROPIN_DIR = "/etc/systemd/system/" + SERVICIO_VM + ".d"
 DROPIN = os.path.join(DROPIN_DIR, "10-limits.conf")
-SERVICIO_VM = "hcma-firecracker.service"
 
 SERVICIOS = {
     "hcma-monitor", "hcma-proxy", "hcma-firecracker",
