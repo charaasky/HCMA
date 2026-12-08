@@ -228,7 +228,7 @@ long-context), see [`docs/context_vs_recall.md`](docs/context_vs_recall.md).
 | Layer | Component | Role |
 |---|---|---|
 | **Governance** | `hcma-monitor`, `hcma-proxy`, `hcma-dashboard` | Memory store, write-governance, signed provenance, web UI + OpenAI-compatible LLM gateway |
-| **Hardware boundary** | Firecracker microVM (CPU) · Cloud Hypervisor + VFIO (GPU) | Untrusted workload runs inside a KVM microVM (vsock to the monitor); GPU mode passes the GPU through VFIO |
+| **Hardware boundary** | Firecracker microVM (CPU) · Cloud Hypervisor + VFIO (GPU, *planned*) | Untrusted workload runs inside a KVM microVM (vsock to the monitor); the GPU mode (not yet implemented) would pass the GPU through VFIO |
 | **Containment** | `px-motor` (host-side eBPF) | Detects escape attempts of the microVM subject and raises observable, attributable signals |
 
 ## Deployment modes
@@ -236,15 +236,16 @@ long-context), see [`docs/context_vs_recall.md`](docs/context_vs_recall.md).
 | Mode | VMM | What it guarantees | Added trust |
 |---|---|---|---|
 | **`cpu`** (default) | Firecracker | hypervisor boundary (ring −1) | — |
-| **`gpu`** | Cloud Hypervisor + VFIO | hypervisor + IOMMU boundary | IOMMU, GPU firmware & reset |
+| **`gpu`** *(gate only, not integrated)* | Cloud Hypervisor + VFIO (planned) | hypervisor + IOMMU boundary (planned) | IOMMU, GPU firmware & reset |
 | **`research`** | none | memory governance only | the whole host |
 | **`external`** (pruebas) | none for the model | memory governance only | the LLM provider |
 
-**`gpu` requirements** (verified by `gpu_passthrough_check.py`, signed into the chain by
-`gpu_mode_sign.py`): IOMMU present; the GPU in a **clean IOMMU group** (no bridges/root-ports
-shared with other devices, **no ACS override**); every device in the group bound to `vfio-pci`
-(not a host driver); and **interrupt remapping** enabled. The signed evidence lives at
-`/etc/hcma/gpu_mode.{json,sig,pub}`.
+**`gpu` status (honest):** what exists today is the **evidence gate** — `gpu_passthrough_check.py`
+verifies IOMMU present, a **clean IOMMU group** (no bridges/root-ports shared with other devices),
+every device in the group bound to `vfio-pci`, and **interrupt remapping**; `gpu_mode_sign.py`
+signs that JSON into the chain (`/etc/hcma/gpu_mode.{json,sig,pub}`). The **Cloud Hypervisor VMM,
+the guest GPU stack and the passthrough launch are not implemented yet** — the only VMM in `main`
+is Firecracker (CPU-only). Implementation plan: [`docs/gpu_mode_plan.md`](docs/gpu_mode_plan.md).
 
 ## Architecture diagrams
 
@@ -502,9 +503,10 @@ flowchart TD
 ### 3. Hardware boundary (Firecracker / Cloud Hypervisor)
 
 - **KVM microVM** (ring -1): in CPU (Firecracker) mode, escape requires a **hypervisor bug**, not an
-  application bug. In **GPU mode** (Cloud Hypervisor + VFIO) the guest owns the GPU through the
-  IOMMU, so a VFIO/IOMMU misconfiguration also weakens the boundary — that's why GPU mode is gated
-  on signed isolation evidence (see [Deployment modes](#deployment-modes)).
+  application bug. In the **planned GPU mode** (Cloud Hypervisor + VFIO, not yet implemented) the
+  guest would own the GPU through the IOMMU, so a VFIO/IOMMU misconfiguration also weakens the
+  boundary — that's why GPU mode is gated on signed isolation evidence (see
+  [Deployment modes](#deployment-modes) and [`docs/gpu_mode_plan.md`](docs/gpu_mode_plan.md)).
 - **Read-only rootfs, no network** (`config.json`).
 - **vsock transport** (agent ↔ monitor, no TCP).
 - **Non-root VMM** (`hcma-firecracker`, groups `kvm` + `hcma-vsock`, no capabilities).
