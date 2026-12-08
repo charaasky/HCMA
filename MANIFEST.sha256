@@ -1,7 +1,8 @@
 {
- "commit": "ed9024f690bc808b7200da10612c06a5c6325dfa",
+ "commit": "d9dbadeff8dbf7f3589d712b920d4c995a676499",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
+  "architecture/benchmark/bench_miracl.py": "033fb8f5e0171871ab3987b8694e1fc7169750efbc17da233769c29d0e990722",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
   "architecture/benchmark/harness.py": "c0d1556e71cf2fd0f6268ee119bec8b2e038290421015430c1e34f74fcb66380",
   "architecture/benchmark/llm_real.py": "8aa928dea09221ef29661e8e06afaad64fdd6f81d3cc5010120bdb3eebb78dee",
