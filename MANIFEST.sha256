@@ -1,5 +1,5 @@
 {
- "commit": "40d4d0c79f4dd6d2f69743cb4b785b862858919a",
+ "commit": "b1bda4df6b0a5f1b66513a647ebba6a28627fab5",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_miracl.py": "ee80cae5e1f5fccd51d60b1058cd54a76fbd1605151322dfbbec15675ff27abb",
@@ -63,7 +63,7 @@
   "architecture/dashboard/test_respuesta_cache.py": "dc0dec55c72d3bb41fab510bf5504baf0aad47dcdf72e32775abc14a8db59d1e",
   "architecture/dashboard/test_respuesta_degenerada.py": "41dd34344dfd0d1854103ab6c9994a4075e79ff02398e6a87acd8b36f3194b7c",
   "architecture/dashboard/test_router_explicit_signal.py": "cc2daebadc71f92aea2ea89725ccf6a4acf182b7e58314d5f139f024529a30d1",
-  "architecture/dashboard/test_semantic_nohit.py": "8af9c18473dcb3aa92596cb5fabea489495af237cc21fd56a431257c8e28e32c",
+  "architecture/dashboard/test_semantic_nohit.py": "d0618198d73d25af2cef65beeac6281a125c217d3ca515cc95d45a25fcb3106c",
   "architecture/dashboard/test_skill_delete.py": "6a83ff7a73f7a5661a210ad12e62647d76df9dc75e98ac8398501a0a1cbe2dc7",
   "architecture/dashboard/test_skill_index.py": "8ec1423b86739f2d4005e609592c8eaf34830878fbaf16cc0eeca124231a0656",
   "architecture/dashboard/test_slug_multilingue.py": "d644edf3e80f9c40edf8b487629281e5efb147f39d4273763a15da23dbbd40aa",
@@ -166,7 +166,7 @@
   "architecture/scripts/deliverable.py": "f61bd87bb9df67fb573ae0d9ac3105948d1d36bcb9cda63439c2c324d23532b5",
   "architecture/scripts/demo_persistent_memory.py": "74b38c6ccaf2b0c3da2cce732c4aba745f421434464a2fb41b6a611f036b02db",
   "architecture/scripts/demo_search.py": "bc464368004e3726e8ae90ed56137082999ca37b0606bb47aebbdd83a292ebff",
-  "architecture/scripts/dense_retrieval_service.py": "b02c0edb5c337a2e48fcff6c27899cbdfacd03ff82869186911934cd68b35af4",
+  "architecture/scripts/dense_retrieval_service.py": "414442dd13ed6c1053064f080b35a449aa717699314d5f81edd22047aa483c85",
   "architecture/scripts/deontics.py": "d4b936277e7ebb45144c75a49b84390e183eb1db81d51cb7f204984668d26426",
   "architecture/scripts/deploy_monitor_lib.sh": "cbdd7b152b94895fd63cba1be98c25784b861a7c1f6b4841ef42c78548d07a77",
   "architecture/scripts/deploy_proxy_lib.sh": "cd90a1a810586b6f250beba5954d75dd2759b86e9ff8d918b5fc7bab571b46d3",
