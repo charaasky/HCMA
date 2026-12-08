@@ -42,6 +42,11 @@ MAX_OP_BYTES = 1 << 20  # 1 MiB
 MAX_AGENT_WRITE_BYTES_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_BYTES", str(16 << 20)))
 MAX_AGENT_WRITE_OPS_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_OPS", "4096"))
 
+# (gobernanza del intent) `intent` declara la intención del write sobre una key revocada:
+# 'supersede' (valor nuevo, permitido) o 'relearn' (mismo contenido re-dicho, rechazado).
+# Es un campo EXCLUSIVO del canal de gobernanza (humano); el agente no puede declararlo.
+VALID_INTENT = {"supersede", "relearn"}
+
 # (revisión Fable fresca, H1) namespaces de ESTADO reservados que el agente NO puede escribir por
 # `propuesta_write`. Si pudiera, forjaría estado de gobernanza (incidente:<id>=rehabilitado para
 # auto-desbloquearse, herramienta:<id>:estado=cableada para auto-cablear, tarea:<id> para robar un
@@ -186,6 +191,15 @@ class MonitorFacade:
         """
         self._canal = canal  # last source channel (defense in depth; not agent-controlled)
         try:
+            # `intent` (supersede/relearn) es una declaración HUMANA sobre la re-escritura de una
+            # key revocada. Solo el canal de gobernanza puede declararla; el agente no (defense in
+            # depth: el transporte ya filtra el allowlist, acá se re-enforza por canal).
+            if op.get("intent") is not None:
+                if canal != "gobernanza":
+                    return {"ok": False,
+                            "detalle": "intent (supersede/relearn) es un campo de gobernanza"}
+                if op["intent"] not in VALID_INTENT:
+                    return {"ok": False, "detalle": "intent debe ser 'supersede' o 'relearn'"}
             kind = _validate_op(op)
             # Translated handler names are implementation details, not new
             # protocol operations; accepting them could bypass transport ACLs.
@@ -265,6 +279,7 @@ class MonitorFacade:
         unit = op.get("unit", "")
         user = op.get("usuario") or "~anon"
         derived_from = op.get("derived_from") or {}
+        intent = op.get("intent")  # validado en request(): solo gobernanza, 'supersede'|'relearn'|None
         if not isinstance(key, str) or not key:
             raise OpError("escribir_hecho requires key str")
         if not key.strip():
@@ -339,6 +354,7 @@ class MonitorFacade:
                                          meta={"usuario": user, "tipo": "claimed",
                                                "alcance": alcance},
                                          derived_from=derived_from,
+                                         intent=intent,
                                          session_id=session_id or "humano")
         except Exception as e:
             return {"ok": False, "detalle": f"write rejected: {e}"}
@@ -511,6 +527,7 @@ class MonitorFacade:
         claimed_version = op.get("version")
         author = op.get("autor") or "humano"
         evidence = op.get("evidence")
+        intent = op.get("intent")  # validado en request(): solo gobernanza
         if not isinstance(key, str) or not key:
             raise OpError("promover_claim requires key str")
         if not isinstance(claimed_version, int) or claimed_version <= 0:
@@ -518,6 +535,7 @@ class MonitorFacade:
         try:
             version = self.memory.promote_claim(key, claimed_version, author,
                                                   evidence=evidence,
+                                                  intent=intent,
                                                   session_id=session_id or "humano")
         except Exception as e:
             return {"ok": False, "detalle": f"promotion rejected: {e}"}
