@@ -1465,7 +1465,7 @@ def _count_verifier(q, content):
     numeros = [int(x) for x in re.findall(r"\b\d+\b", content or "")]
     if not numeros:
         return None  # no menciona número: no hay contradicción verificable
-    if any(x != cnt["n"] for x in numeros):
+    if cnt["n"] not in numeros:
         return "fallo"
     return "ok"
 
@@ -1806,8 +1806,9 @@ def resolve_calculation(query, model, usuario="", alcance="privado"):
         kk = _k("in:" + k)
         r = _write_monitor({"tipo": "escribir_hecho", "key": f"{pref}:in:{k}", "value": v, "unit": "",
                             "usuario": usuario, "alcance": alcance})
-        if r.get("ok"):
-            versions[kk] = r.get("version")
+        if not r.get("ok"):
+            return {"ok": False, "razon": r.get("detalle") or r.get("error") or "write failed"}
+        versions[kk] = r.get("version")
     facts = []
     for res in results:
         kk = _k(res['name'])
@@ -1815,6 +1816,8 @@ def resolve_calculation(query, model, usuario="", alcance="privado"):
                             "value": res["value"], "unit": res["unit"],
                             "usuario": usuario, "alcance": alcance,
                             "derived_from": dict(versions)})
+        if not r.get("ok"):
+            return {"ok": False, "razon": r.get("detalle") or r.get("error") or "write failed"}
         facts.append({"key": kk, "value": res["value"],
                        "unit": res["unit"], "fuente": "calculator",
                        "version": r.get("version")})

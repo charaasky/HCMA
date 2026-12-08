@@ -25,6 +25,7 @@ Key conventions:
   - `skill_uso:<id>:<seq>`  → a successful use event (value=1, with lineage)
 """
 import json as _json
+import math
 
 _SKILL_PREFIX = "skill:"
 _USAGE_PREFIX = "skill_uso:"
@@ -435,6 +436,26 @@ def verify_skill(m, skill_id, calculate, test, test_source=None, tolerancia=0.01
                 failures.append({"clave": k, "tipo": "difiere", "esperado": v,
                                "obtenido": got[k]})
 
+    # NaN/inf no son resultados numéricos válidos y además rompen la serialización JSON del
+    # meta auditado. Se falla el test y se registran como repr() para no perder el rastro.
+    def _sanitizar(v):
+        if isinstance(v, float) and not math.isfinite(v):
+            return repr(v)
+        if isinstance(v, dict):
+            return {k: _sanitizar(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            return [_sanitizar(x) for x in v]
+        return v
+
+    for k, v in expected.items():
+        if isinstance(v, float) and not math.isfinite(v):
+            ok = False
+            failures.append({"clave": k, "tipo": "no_finito", "esperado": repr(v)})
+    for k, v in got.items():
+        if isinstance(v, float) and not math.isfinite(v):
+            ok = False
+            failures.append({"clave": k, "tipo": "no_finito", "obtenido": repr(v)})
+
     # Validate that the test source is a CANONICAL fact (verified ∧ authority).
     # fuente_test is (key, version) or None. If None or not canonical, no promotion.
     source_key, source_ver = (None, None)
@@ -458,8 +479,8 @@ def verify_skill(m, skill_id, calculate, test, test_source=None, tolerancia=0.01
         "tipo": "skill_test",
         "skill_id": skill_id,
         "pass": bool(ok),
-        "esperado": expected,
-        "obtenido": got,
+        "esperado": _sanitizar(expected),
+        "obtenido": _sanitizar(got),
         "fallos": failures,
         "error": error,
         "tolerancia": tolerancia,
