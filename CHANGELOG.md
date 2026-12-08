@@ -8,6 +8,40 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Modo GPU — Fase 1: Cloud Hypervisor con paridad Firecracker (sin GPU) — 2026-12-07
+
+- **Nuevo (launcher)** `architecture/firecracker/launch_vmm.py` — launcher unificado de VMM con
+  `HCMA_VMM=firecracker|cloud-hypervisor`. CH re-mapea `config.json` a argv: `--kernel --disk
+  path=…,readonly=on,image_type=raw --cpus boot=N --memory size=M --vsock cid=3,socket=… --serial
+  tty --console off`, **sin `--net`** (la VM del agente sigue sin red). `build_argv()` es puro y
+  testeable; rechaza VMM desconocido.
+- **Nuevo (systemd)** `architecture/firecracker/hcma-cloud-hypervisor.service` — mismo hardening que
+  Firecracker (`PrivateNetwork`, `RestrictAddressFamilies=AF_UNIX`, `CapabilityBoundingSet=` vacío,
+  `ProtectSystem=strict`, `Restart=no`, `BindsTo` monitor + px-motor).
+- **Nuevo (px-motor)** política pineada parametrizada por VMM (`PXMOTOR_EXE=cloud-hypervisor`, cgroup
+  `system.slice/hcma-cloud-hypervisor.service`); `BindsTo` apunta a la unidad activa.
+- **Nuevo (kernel)** perfil `ch` en `build_vmlinux.sh`: `CONFIG_PCI` + `CONFIG_VIRTIO_PCI` (Cloud
+  Hypervisor usa virtio sobre PCI, a diferencia del virtio-MMIO de Firecracker) y `CONFIG_PVH`
+  (entry point obligatorio de CH). Output `vmlinux-ch`; `config.json` sin `pci=off`, con
+  `root=/dev/vda`.
+- **Nuevo (harness)** `architecture/vm/hcma-vm-boot-ch.sh` — smoke test que bootea CH con kernel
+  `ch` + rootfs y verifica por serial que el guest llega a `guest_init` (agente arranca). Exit 0 = OK.
+- **Corrección (ALTA)** `CONFIG_PVH=y` — Cloud Hypervisor exige entry point PVH; faltaba y el guest
+  no arrancaba. Arreglaba también el boot de Firecracker.
+- **Corrección (ALTA)** `image_type=raw` en `--disk` — obligatorio en CH v55 (`Image type required
+  for disk`); sin él, CH rechazaba la config.
+- **Corrección (ALTA)** `root=/dev/vda` en el cmdline — el kernel no montaba el rootfs
+  (`VFS: Unable to mount root fs on unknown-block(0,0)`). Arreglaba también Firecracker.
+- **Corrección (BAJA)** captura de serial del harness — `--serial file=<path>` (no `--serial tty` en
+  background, que bufferiza y no vuelca) + stdout/stderr de CH a archivo.
+- **Política (procedencia)** Cloud Hypervisor v55.0 instalado desde el binario estático de GitHub
+  (SHA-256 verificado contra la API), **no** desde los repos de Debian (forky/sid no lo empaquetan).
+- **Verificado por ejecución** — `sudo sh hcma-vm-boot-ch.sh` = exit 0 (guest_init → agent
+  supervisor) en CH v55.0; `test_launch_vmm.py` arma el argv correcto y rechaza `--net`;
+  `hcma_attest.py --check` ✅.
+
+---
+
 ## Cierre de la raíz de H1 (ancla externa firmada) — 2026-12-06
 
 - **Corrección (ALTA)** `public_anchor.py` — el ancla externa era hash-chained pero UNSIGNED y la

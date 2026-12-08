@@ -73,8 +73,8 @@ host de desarrollo** (no requiere GPU).
 | 1.4 | Unidad systemd `hcma-cloud-hypervisor.service` con el **mismo hardening** que la de Firecracker (`PrivateNetwork`, `RestrictAddressFamilies=AF_UNIX`, `CapabilityBoundingSet=` vacío, `ProtectSystem=strict`, `Restart=no`, `BindsTo` monitor + px-motor). Verificar que `MemoryDenyWriteExecute=yes` no rompe CH. | `hcma-cloud-hypervisor.service`, `deploy.sh` | `systemctl start` OK; health check verde |
 | 1.5 | px-motor parametrizado por VMM: `PXMOTOR_EXE=cloud-hypervisor`, `PXMOTOR_CGROUP=system.slice/hcma-cloud-hypervisor.service`; `BindsTo` de `hcma-px-motor.service` apuntando a la unidad activa (drop-in o template). | `px-motor/deploy.sh`, `generate_policy.py`, `hcma-px-motor.service` | ESCAPE_EXEC sintético en el sujeto CH se detecta y mata |
 | 1.6 | `hcma-ctl vm-set` y health check conscientes de CH (resize por regeneración de config; `ch-remote resize` opcional). | `setup/hcma-health-check.sh`, `hcma-ctl` | `vm-set` no rompe CH |
-| 1.7 🚧 | Harness de boot de CH (`hcma-vm-boot-ch.sh`): bootea CH con kernel 'ch' + rootfs y verifica por serial que el guest llega a guest_init (agente arranca). **Escrito; falta correrlo** tras buildear kernel/rootfs. | `architecture/vm/hcma-vm-boot-ch.sh` | `sudo sh hcma-vm-boot-ch.sh` = exit 0 |
-| 1.8 | Attest + CHANGELOG. | `MANIFEST.sha256` | `hcma_attest.py --check` ✅ |
+| 1.7 ✅ | Harness de boot de CH (`hcma-vm-boot-ch.sh`): bootea CH con kernel 'ch' + rootfs y verifica por serial que el guest llega a guest_init. **Verificado**: boot de CH v55 exitoso (guest_init → agent supervisor). | `architecture/vm/hcma-vm-boot-ch.sh` | `sudo sh hcma-vm-boot-ch.sh` = exit 0 |
+| 1.8 ✅ | Attest + CHANGELOG. | `MANIFEST.sha256`, `CHANGELOG.md` | `hcma_attest.py --check` ✅ |
 
 **Esfuerzo**: 2–4 días. **Riesgo principal**: convención vsock de CH (1.3).
 
