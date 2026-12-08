@@ -57,14 +57,64 @@ def _sanitize_filename(filename, fallback):
     return s or fallback
 
 
-def remove_artifact_file(h):
-    """Borra el archivo en disco de un artefacto (derecho al olvido: el borrado gobernado debe
-    retirar también los bytes servidos, no solo el registro). Mejor esfuerzo: devuelve True/False."""
-    if not isinstance(h, str) or len(h) != 64 \
-            or any(c not in "0123456789abcdef" for c in h):
+SHRED_PASSES = 3  # pasadas: 0x00, 0xff, aleatoria (best-effort, ver _overwrite_file)
+
+
+def _valid_artifact_hash(h):
+    """True si `h` es un SHA-256 hex de 64 caracteres (content address de un artefacto)."""
+    return isinstance(h, str) and len(h) == 64 and all(c in "0123456789abcdef" for c in h)
+
+
+def _overwrite_file(path, passes=SHRED_PASSES, chunk=1024 * 1024):
+    """Sobrescribe los bytes de `path` (pasadas 0x00/0xff/aleatoria) antes de desvincularlo.
+
+    Mejor esfuerzo HONESTO: reduce la recuperación forense trivial (p.ej. leer bloques libres con
+    `debugfs`/`strings`), pero NO garantiza borrado irrecuperable en SSD (wear-leveling/FTL),
+    copy-on-write (btrfs/ZFS), journaling ni snapshots. Devuelve True si sobreescribió o si el
+    archivo no existe (idempotente); False solo si no se pudo abrir para escritura."""
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return False
+    if size <= 0:
+        return True
+    try:
+        fd = os.open(path, os.O_WRONLY)
+    except OSError:
         return False
     try:
-        os.remove(_artifact_path(h))
+        for p in range(passes):
+            os.lseek(fd, 0, os.SEEK_SET)
+            buf = b"\x00" * chunk if p == 0 else (b"\xff" * chunk if p == 1 else None)
+            restante = size
+            while restante > 0:
+                n = chunk if restante >= chunk else restante
+                data = buf[:n] if buf is not None else os.urandom(n)
+                escrito = 0
+                while escrito < n:
+                    escrito += os.write(fd, data[escrito:])
+                restante -= n
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return True
+
+
+def remove_artifact_file(h):
+    """Sobrescribe y borra el archivo en disco de un artefacto (derecho al olvido).
+
+    El borrado gobernado debe retirar también los bytes servidos, no solo el registro/tombstone:
+    se sobreescriben los bloques con pasadas (ver _overwrite_file) y recién entonces se desvincula.
+    Mejor esfuerzo: devuelve True si el archivo fue desvinculado (o ya no existía) y False si el
+    hash era inválido o el desvinculado falló por un OSError distinto de "no existe"."""
+    if not _valid_artifact_hash(h):
+        return False
+    path = _artifact_path(h)
+    _overwrite_file(path)
+    try:
+        os.remove(path)
+        return True
+    except FileNotFoundError:
         return True
     except OSError:
         return False

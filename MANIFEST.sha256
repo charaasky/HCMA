@@ -1,5 +1,5 @@
 {
- "commit": "0f36b86f63a262f6e6355e6d7210dd3a10dcc0a8",
+ "commit": "880de106f50a34368d350a75432fc68bb21f628c",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -137,7 +137,7 @@
   "architecture/scripts/aimip_rp.py": "55123c14931e6649193411481a37daa5ee47986b0985398a401be2c779ee8dc0",
   "architecture/scripts/alias_backfill.py": "3b09e21f055b0397175cc18aa9c1b48d481b9d8358050e40aa558c205cdbe14e",
   "architecture/scripts/arm_b_approver.py": "fb7884e0e20998084b6dc370d8174cb9e19a5244b30e88793a5d352563dd05bc",
-  "architecture/scripts/artifact.py": "c9a71afa097f87e8b56c350fcc9d9965df145ad80d0e6b516133366f13d53f8f",
+  "architecture/scripts/artifact.py": "0c930a9f3142e74c98051b4f3ea1acc610e3325db7f04e6b6562841bc328c851",
   "architecture/scripts/ask_anything.py": "6a73735887f2605b461e3b7dd66ebfaf711d58b3ebdc1a350573a4b1e00291d5",
   "architecture/scripts/associative_baseline.py": "943aee2ff56948e823273ecf5c7b3ad2a87ff60dbe25800587d8a27eb70aa229",
   "architecture/scripts/asymmetric_signature.py": "9097870e3a1bde32c4a71f93a4ef7663175f65b8be57442a800b50ee99a7ef15",
@@ -345,6 +345,7 @@
   "architecture/scripts/test_arm_b.py": "4181c971b8af900ffe5ee5725de9b2a9e33edfa59a1a80ed47b5661b8b4209d8",
   "architecture/scripts/test_artifact.py": "d1ec59bfd8a6a338d53822605ad4e7a0ae3bcee66bc89b96c657310dba854827",
   "architecture/scripts/test_artifact_revocacion.py": "1c36217060cb0e4effc1eaa1d7f5b23077c87bc5d61a17adc50f3b8075aa35d0",
+  "architecture/scripts/test_artifact_shred.py": "f37a0ecaa58ff1b6b6e2a59954c0c637cdc6c8b2cbe684080f273757afd56c2f",
   "architecture/scripts/test_ask_anything.py": "1102f32f2046457261d4572026036208a04b2c998d6d129767716d8f0e77b5c1",
   "architecture/scripts/test_attest.py": "f8824f2bc5f48dda502d3d1f1badc36bfc2e463b92fbbb578bb2690bbbad5401",
   "architecture/scripts/test_audit_observer.py": "7fb1598e1916e81bf3ab59a3e8b36a3179d029690e3e966100a53c07318c81e6",
