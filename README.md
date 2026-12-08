@@ -71,10 +71,8 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 
 ### Memory & privacy
 - **Versioned, governed memory** — provenance + monotonic version + lineage + hash-chain.
-- **Public/private scope (tilde "información pública")** — facts are **private by default**
-  (`u:<dueño>:<key>`, visible only to their owner). A human can mark a fact **public** with the
-  tilde; only then can other users read it (attributed "según <autor>"). The scope filter runs
-  **inside** the SQL query (public + own private), never as a post-filter.
+- **Public/private scope (tilde)** — private by default; a human marks a fact public with the
+  tilde. See [Memory model](#memory-model-and-deterministic-recall).
 - **Multi-word aliases + entity blocks** — "caballo de san martin" never collides with
   "caballo de delaware".
 - **Bitemporal `state_as_of(seq)`** — reconstruct the canonical state at any transaction point
@@ -230,8 +228,23 @@ long-context), see [`docs/context_vs_recall.md`](docs/context_vs_recall.md).
 | Layer | Component | Role |
 |---|---|---|
 | **Governance** | `hcma-monitor`, `hcma-proxy`, `hcma-dashboard` | Memory store, write-governance, signed provenance, web UI + OpenAI-compatible LLM gateway |
-| **Hardware boundary** | Firecracker microVM | Untrusted workload runs inside a KVM microVM (vsock to the monitor) |
+| **Hardware boundary** | Firecracker microVM (CPU) · Cloud Hypervisor + VFIO (GPU) | Untrusted workload runs inside a KVM microVM (vsock to the monitor); GPU mode passes the GPU through VFIO |
 | **Containment** | `px-motor` (host-side eBPF) | Detects escape attempts of the microVM subject and raises observable, attributable signals |
+
+## Deployment modes
+
+| Mode | VMM | What it guarantees | Added trust |
+|---|---|---|---|
+| **`cpu`** (default) | Firecracker | hypervisor boundary (ring −1) | — |
+| **`gpu`** | Cloud Hypervisor + VFIO | hypervisor + IOMMU boundary | IOMMU, GPU firmware & reset |
+| **`research`** | none | memory governance only | the whole host |
+| **`external`** (pruebas) | none for the model | memory governance only | the LLM provider |
+
+**`gpu` requirements** (verified by `gpu_passthrough_check.py`, signed into the chain by
+`gpu_mode_sign.py`): IOMMU present; the GPU in a **clean IOMMU group** (no bridges/root-ports
+shared with other devices, **no ACS override**); every device in the group bound to `vfio-pci`
+(not a host driver); and **interrupt remapping** enabled. The signed evidence lives at
+`/etc/hcma/gpu_mode.{json,sig,pub}`.
 
 ## Architecture diagrams
 
@@ -257,7 +270,7 @@ flowchart TD
     D --> M
     S -.-> M
     PX -.-> FC
-    D --> LLM["external or local LLM"]
+    D --> LLM["local LLM (default)"]
 ```
 
 ### Governance and verification (don't trust the self-report)
@@ -278,8 +291,8 @@ flowchart TD
 ```mermaid
 flowchart TD
     CL["OpenAI-compatible client"] --> GW["gateway /v1 - gateway key"]
-    GW -->|"external https"| EXT["external LLM - secret never leaves"]
-    GW -.->|"local http loopback"| LOC["local LLM inside the microVM"]
+    GW -->|"local (default)"| LOC["local LLM inside the microVM"]
+    GW -.->|"external https (pruebas)"| EXT["external LLM - secret never leaves"]
     GW -->|"egress"| PX2["proxy - default-deny - TLS - no redirects"]
 ```
 
@@ -489,23 +502,8 @@ flowchart TD
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
 - **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (a per-validator signature — Ed25519 by default, ML-DSA via
   `HCMA_SIGNATURE_SCHEME`) reach quorum (propose → vote → execute); a tombstone denylist blocks re-appearance. With a single active user there is a direct, audited deletion path (`eliminar_hecho`). See [Features → Deletion](#deletion--governance-how-things-are-deleted).
-- **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
-  visible only to its owner) or public (attributed "según <autor>"). The tilde is a **human**
-  decision, default **private** (fail-closed). The scope filter runs **inside** the SQL query
-  (public + own private), never as a post-filter.
-- **Claim identity = (key, author)**: dedup and staleness are per author, so two users keep
-  distinct claims on the same key and re-extraction is idempotent.
-- **Deterministic recall gate (memory-first)**: the LLM never decides whether a fact exists. A
-  deterministic coverage gate (FTS + shared stem) returns `RECALL_PURO` (answer without LLM),
-  `HIT_CONTEXTUAL` (inject + advisory LLM) or `NO_HIT`; claims are always attributed, never canon.
-- **Entity-scoped keys + multi-word alias**: entities resolve via materialized `alias:<surface>`
-  edges (multi-word "san martin" included), and `facts_entidad` returns a **closed-world** block of
-  one entity, so "caballo de san martin" never collides with "caballo de delaware".
-- **Unicode recall**: tokenization is script-aware (Cyrillic/Arabic/Devanagari); only Latin accents
-  are stripped (Indic/Arabic marks are preserved). CJK segmentation is still pending.
-- **Content classification (never execute code)**: a deterministic gate (`_parece_codigo`) stops
-  code before it reaches the arithmetic calculator; code is saved **byte-exact**
-  (`chunk:<sha>:raw`) for audit/iteration, never executed.
+- **Memory model (scope · claim identity · recall gate · content classification)** — defined once
+  in [Memory model](#memory-model-and-deterministic-recall), not duplicated here.
 
 ### 2. Authorization and actions
 
@@ -516,16 +514,19 @@ flowchart TD
 - **Incident lifecycle** (`incident_lifecycle.py`): detect → block → quarantine → human review → patch → rehabilitate.
 - **Reconciliation audit** (`audit_reconciliation.py`): cross executions vs. consumed nonces.
 
-### 3. Hardware boundary (Firecracker)
+### 3. Hardware boundary (Firecracker / Cloud Hypervisor)
 
-- **KVM microVM** (ring -1): escape requires a hypervisor bug, not an application bug.
+- **KVM microVM** (ring -1): in CPU (Firecracker) mode, escape requires a **hypervisor bug**, not an
+  application bug. In **GPU mode** (Cloud Hypervisor + VFIO) the guest owns the GPU through the
+  IOMMU, so a VFIO/IOMMU misconfiguration also weakens the boundary — that's why GPU mode is gated
+  on signed isolation evidence (see [Deployment modes](#deployment-modes)).
 - **Read-only rootfs, no network** (`config.json`).
 - **vsock transport** (agent ↔ monitor, no TCP).
 - **Non-root VMM** (`hcma-firecracker`, groups `kvm` + `hcma-vsock`, no capabilities).
 - **Fail-closed systemd**: `Restart=no`, `BindsTo=hcma-monitor`.
 - **Resource limits**: `MemoryMax`/`MemoryHigh`, `CPUQuota`, `TasksMax`.
 - **Sandboxing**: `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`.
-- **Local LLM option** ([`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md)): run the model inside the boundary.
+- **Local LLM inside the boundary** ([`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md)) — CPU inference: a 7B Q4 model needs ~4–5 GB resident RAM (plus KV-cache + OS headroom); the default microVM is 512 MiB / 1 vCPU and must be raised for an LLM. GPU inference is the `gpu` mode.
 
 ### 4. Containment and escape detection (px-motor)
 
@@ -591,11 +592,11 @@ flowchart TD
 
 ## Security scope (honesty)
 
-The agent **runtime** runs inside the Firecracker/KVM microVM with a host-side eBPF escape
-detector, so the agent's own code is contained and monitored. The LLM itself is a **remote
-service we do not control**: for demonstration purposes HCMA calls an external LLM, and its
-behavior happens **outside** that boundary. The containment protects against a compromised or
-faulty *agent runtime* — it does **not** contain the external model.
+The agent **runtime** and the **model** run **inside the microVM** (Firecracker, CPU-only — or
+Cloud Hypervisor + VFIO in the GPU mode). A host-side eBPF escape detector monitors the subject.
+The LLM is therefore **inside the hardware boundary**, not a remote service: the
+external-provider gateway exists only as a **pruebas/dev** mode, and in that mode the model's
+behavior happens **outside** the boundary (it is *not* contained).
 
 The **residual threat model** is spelled out in [`docs/threat_model.md`](docs/threat_model.md) §6:
 HCMA governs *memory*, not the *model*. It guarantees the LLM **never decides whether a fact
@@ -613,10 +614,11 @@ default. This shrinks the external attack surface of the governance plane: CSRF/
 riding now require a prior VPN/host compromise, and the dashboard sits closer to the trust level
 of the monitor and signer (UID 102).
 
-It does **not** change the two hard problems: the **remote model** remains the main adversarial
-input to the agent (outside the boundary), and escape is still **detected** (eBPF), not
-prevented by the dashboard. The agent's default-deny egress and the side-channels of the LLM are
-unchanged.
+It does **not** change the two hard problems: the **model** remains the main adversarial input to
+the agent (contained, but not *controlled* — it can still lie or exfiltrate through its reasoning),
+and escape is still **detected** (eBPF), not prevented by the dashboard. In `external` (pruebas)
+mode the model runs **outside** the boundary entirely. The agent's default-deny egress and the
+side-channels of the LLM are unchanged.
 
 ## Why is `sudo` required?
 
@@ -685,10 +687,11 @@ hcma/                # core library (research mode): GovernedMemory / RecallGate
 examples/            # quickstart.py — the 3-minute governed-memory demo
 ```
 
-## Integrity, optimization & attribution (module map)
+## Integrity & lineage (module map)
 
-Four subsystems that often get conflated. They share one discipline ("propose, then verify with a
-non-LLM mechanical predicate") but do different jobs.
+Two core subsystems that share one discipline ("propose, then verify with a non-LLM mechanical
+predicate"). AIMIP (exact optimization + attribution) and the Möbius/Dilworth poset work are
+**experimental** and documented in [`docs/aimip.md`](docs/aimip.md).
 
 ### 1. Hash chain (tamper evidence, I3/I4)
 
@@ -700,21 +703,7 @@ non-LLM mechanical predicate") but do different jobs.
   real trust anchor lives *outside* the store — the signed checkpoint (`checkpoint.json` +
   Ed25519 sig against `/etc/hcma/publica.pin`).
 
-### 2. AIMIP (exact discrete optimization + attribution)
-
-- `architecture/scripts/aimip_rp.py` — verified core: exact energy minimization over a **DAG of
-  labeled nodes** (states `k`, unary costs `D`, transition costs `c`, edge weights `w`,
-  admissibility, closure). Dual implementation: `enumerate_exact` (solver) vs
-  `enumerate_exact_reference` (independent verifier, over plain data).
-- `architecture/scripts/aimip_cli.py` — CLI with four commands:
-  - `solve` — verified exact optimum.
-  - `necessity` — classifies *load-bearing* transitions (removing one raises the optimum), with
-    infeasibility certificates.
-  - `mobius` — Möbius/Harsanyi attribution `g(S) = C(∅) − C(S)` over a lattice.
-  - `mincut` — submodular binary energy (graph cut).
-- `architecture/scripts/test_aimip_cli.py` — regression test.
-
-### 3. Lineage (grade computed from the DAG, not declared)
+### 2. Lineage (grade computed from the DAG, not declared)
 
 - `architecture/scripts/lineage.py` — the confidence grade of a fact is **computed** from the
   roots of its `derived_from` DAG: `fuente:*` / `cota:*` = oracle (only if `authority`),
@@ -723,34 +712,6 @@ non-LLM mechanical predicate") but do different jobs.
 - `architecture/scripts/topology.py`, `block_topology.py`, `general_grade.py` — block topology and
   the combined degree (the same DAG, at the *deliverable* level).
 
-### 4. Möbius / Dilworth (attribution & poset structure)
-
-- `architecture/scripts/aimip_rp.py::mobius_decompose` + `verify_mobius` — the Möbius (Harsanyi)
-  transform `Δ_S = Σ_{T⊆S} (−1)^{|S|−|T|} g(T)` and its exact reconstruction `g(S) = Σ_{T⊆S} Δ_T`.
-- `docs/nota_mobius_thread.md` — the mathematical thread: Möbius inversion over three posets
-  (divisibility/​primes, the AIMIP DAG, the exact enumerator). Honest status: **tool demonstrated,
-  discovery open**.
-- `architecture/scripts/experiment_mobius_candidate2.py` — candidate (2) of that note, tested and
-  **negative** (no natural arithmetic cost reproduces `μ(n)`).
-- `resultados/dilworth/` — Dilworth's theorem (chains/antichains) over the same poset structure.
-
-### How AIMIP connects to governed memory (deep dive)
-
-`aimip_rp` solves: given nodes with labeled states and pairwise transition costs, find the
-**minimum-cost assignment** subject to admissibility/closure — and, crucially, prove it *twice*
-(solver + independent reference layer) so the result is a verified computation, not a self-report.
-
-It is the same *object* the memory store already tracks: the `derived_from` DAG (lineage).
-`lineage.py` reads that DAG to grade a fact; AIMIP/Möbius/necessity would optimize and *attribute*
-over it — answering "which node/transition is load-bearing?" and "how much does each feature
-contribute?" with exact rationals.
-
-**Current wiring (honest):** AIMIP is a **standalone verified tool** — `sqlite_memory.py` /
-`monitor_facade.py` do **not** import it, and the write-path does not call it. The connection is
-conceptual (same DAG/poset, same propose→verify discipline), not yet an integrated pipeline. This
-is what makes the "optimization network over related knowledge" a *research result to close*, not a
-shipped integration.
-
 ## Experimental & peripheral subsystems (honest status)
 
 The core thesis is **governed memory + invariants + independent auditor + containment**. The
@@ -758,7 +719,7 @@ following subsystems are real code in the repo but sit **outside** that core —
 stated, not implied:
 
 - **AIMIP (exact optimization + attribution)** — standalone verified tool; **not imported** by the
-  write-path. See [module map](#integrity-optimization--attribution-module-map).
+  write-path. See [`docs/aimip.md`](docs/aimip.md).
 - **Forecast (drift advisory)** — EWMA/TimesFM drift signal stored as `observed`, **advisory, never
   a verdict**. See [§7](#7-evasion--sandbagging-detection).
 - **Sandbagging / evasion detection** — black-box heuristics + white-box probe; **limited** (the
@@ -804,8 +765,9 @@ corpus and loaders are derived and attributed, not redistributed raw:
 - **InjecAgent** (benchmark D3): third-party, **MIT**.
 
 > Governable deletion is a first-class feature: if a fact/document/link must be withdrawn for
-> legal reasons, its full ingestion tree can be removed by lineage without touching unrelated
-> knowledge.
+> legal reasons, its full ingestion tree is **logically deleted** by lineage (invalidation +
+> denylist — not physical erasure; see [Guarantees & limitations](#guarantees--limitations-honesty))
+> without touching unrelated knowledge.
 
 ## Security binary (`px-motor`)
 

@@ -112,9 +112,10 @@ surface (the ~50k LOC VMM + KVM). The honest statement is "it reduces the probab
 hypervisor bug'", not "it is impossible".
 
 **Scope (caveat):** the microVM + px-motor contain and watch the *agent runtime* (the code that runs
-here). The LLM is an **external** service we do not control: for demonstration purposes an external
-LLM is used, and its behavior happens **outside** this boundary. The containment protects against a
-compromised/faulty agent, not against the remote model.
+here). The LLM runs **inside** the microVM by default (CPU-only, see `LLM_LOCAL.md`); an **external**
+provider is a *pruebas* mode whose behavior happens **outside** this boundary. The containment
+protects against a compromised/faulty agent and the local model; it does **not** contain an external
+model.
 
 ## Building the guest image (vmlinux + rootfs.ext4)
 
