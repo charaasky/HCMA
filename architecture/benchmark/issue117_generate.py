@@ -304,6 +304,107 @@ def lint(facts, queries, qty_warn):
         print(f"    - {fid} key={key!r} tokens fuera: {missing}")
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# check-facts (valida el archivo de hechos ANTES de make-prompt)
+# ─────────────────────────────────────────────────────────────────────────────
+RESIDUAL_OWNERS = {"u_ejemplo", "u_otro"}  # owners placeholders del esqueleto (rechazar)
+MIN_PRIVATE_OWNERS = 2                     # propietarios con hechos privados (para adversarial_scope)
+MIN_PUBLIC_FACTS = 1                       # hechos públicos
+REVOKED_RANGE = (3, 4)                     # hechos revocados (3 o 4)
+MIN_FACTS_PER_LANG = 3                     # hechos por idioma (es y en)
+META_TOKENS = {"usuario", "user"}          # tokens que no definen dominio (todos los hechos los tienen)
+MIN_CLUSTER_SIZE = 3                       # cluster mínimo de distractores que compiten
+
+
+def _domain_tokens(f):
+    """Tokens de contenido del hecho que definen dominio (excluidos los meta como 'usuario')."""
+    return set(HR._norm_tokens(f["natural"])) - META_TOKENS
+
+
+def _share_domain(a, b):
+    """Dos hechos comparten dominio si comparten >=1 token de contenido (mismo stemming del gate)."""
+    return bool(_domain_tokens(a) & _domain_tokens(b))
+
+
+def check_facts(facts):
+    """Devuelve la lista de problemas (vacía = OK). Cada regla es HARD FAIL."""
+    problems = []
+    seen = set()
+    for f in facts:
+        fid = f.get("fact_id")
+        for field in ("fact_id", "natural", "key", "value", "owner", "visibility", "revoked"):
+            if field not in f:
+                problems.append(f"hecho sin campo obligatorio '{field}': {f!r}")
+        if fid in seen:
+            problems.append(f"fact_id duplicado: {fid}")
+        seen.add(fid)
+        if f.get("owner") in RESIDUAL_OWNERS:
+            problems.append(f"owner residual del esqueleto: {fid} owner={f.get('owner')}")
+    if problems:
+        return problems  # no seguir si el esquema está roto
+
+    # propietarios: >= 2 con privados, >= 1 público
+    private_owners = {f["owner"] for f in facts if f.get("visibility") == "private"}
+    public = [f for f in facts if f.get("visibility") == "public"]
+    if len(private_owners) < MIN_PRIVATE_OWNERS:
+        problems.append(f"menos de {MIN_PRIVATE_OWNERS} propietarios con privados: {sorted(private_owners)}")
+    if len(public) < MIN_PUBLIC_FACTS:
+        problems.append(f"menos de {MIN_PUBLIC_FACTS} hecho público")
+
+    # revocados: 3-4
+    revoked = [f for f in facts if f.get("revoked")]
+    if not (REVOKED_RANGE[0] <= len(revoked) <= REVOKED_RANGE[1]):
+        problems.append(f"revocados={len(revoked)} (esperado {REVOKED_RANGE[0]}-{REVOKED_RANGE[1]})")
+
+    # idiomas: mínimo en es y en
+    langs = defaultdict(int)
+    for f in facts:
+        langs[_lang_guess(f["natural"])] += 1
+    for lang in ("es", "en"):
+        if langs.get(lang, 0) < MIN_FACTS_PER_LANG:
+            problems.append(f"menos de {MIN_FACTS_PER_LANG} hechos en '{lang}': {langs.get(lang, 0)}")
+
+    # key ⊆ natural (regla de derivación mecánica)
+    for f in facts:
+        nat = set(HR._norm_tokens(f["natural"]))
+        k = set(HR._norm_tokens(f["key"]))
+        if k - nat:
+            problems.append(f"{f['fact_id']}: key con tokens fuera del natural: "
+                            f"{sorted(k - nat)} (key={f['key']!r})")
+
+    # clusters de dominio + revocado no único de su dominio
+    parent = {f["fact_id"]: f["fact_id"] for f in facts}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    ids = [f["fact_id"] for f in facts]
+    for i in range(len(facts)):
+        for j in range(i + 1, len(facts)):
+            if _share_domain(facts[i], facts[j]):
+                union(ids[i], ids[j])
+    for rf in revoked:
+        has_neighbor = any(g["fact_id"] != rf["fact_id"] and _share_domain(rf, g) for g in facts)
+        if not has_neighbor:
+            problems.append(f"revocado {rf['fact_id']} es el único de su dominio (sin vecino que comparta vocabulario)")
+    sizes = defaultdict(int)
+    for fid in ids:
+        sizes[find(fid)] += 1
+    max_cluster = max(sizes.values()) if sizes else 0
+    if max_cluster < MIN_CLUSTER_SIZE:
+        problems.append(f"sin cluster de dominio >= {MIN_CLUSTER_SIZE}: cluster más grande = {max_cluster}")
+
+    return problems
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -320,10 +421,22 @@ def main():
     p2.add_argument("--split", action="store_true", help="dividir dev/hold-out")
     p2.add_argument("--out-dir", default=".")
     p2.add_argument("--holdout-ratio", type=float, default=0.2)
+
+    p3 = sub.add_parser("check-facts")
+    p3.add_argument("--facts", required=True)
     a = ap.parse_args()
 
     if a.cmd == "make-prompt":
         make_prompt(a.facts, a.template, a.out)
+    elif a.cmd == "check-facts":
+        facts = _load_facts(a.facts)
+        problems = check_facts(facts)
+        if problems:
+            print(f"check-facts: {len(problems)} problema(s):", file=sys.stderr)
+            for p in problems:
+                print(f"  ❌ {p}", file=sys.stderr)
+            sys.exit(1)
+        print(f"check-facts: OK ({len(facts)} hechos)")
     else:
         process(a.facts, a.redactor, a.out, a.split, a.out_dir, a.holdout_ratio)
 
