@@ -36,6 +36,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import monitor_ipc as IPC  # noqa: E402  (framing estricto + FrameError, mismo que el monitor)
+import dense_model_verify as MV  # noqa: E402  (verifica el modelo contra el manifiesto pineado)
 
 SOCK = os.environ.get("HCMA_DENSE_SOCK", "/run/hcma-dense/dense.sock")
 DB = os.environ.get("HCMA_DENSE_DB", "/var/lib/hcma-monitor/store/memoria.db")
@@ -206,6 +207,17 @@ def main():
     if PEER_UID is None:
         print("DENSE-SERVICE MUERE: HCMA_DENSE_PEER_USER/UID no resuelto (fail-closed, nadie consulta)",
               file=sys.stderr)
+        sys.exit(1)
+    # (revisión #1) verificar el modelo contra el manifiesto pineado en cada arranque (fail-closed).
+    # El cache puede cambiar después de instalar; re-verificar acá protege contra eso.
+    manifest = os.environ.get("HCMA_DENSE_MODEL_MANIFEST", "")
+    if not manifest:
+        print("DENSE-SERVICE MUERE: HCMA_DENSE_MODEL_MANIFEST no definido (fail-closed)", file=sys.stderr)
+        sys.exit(1)
+    try:
+        MV.verify_model(os.environ.get("HF_HOME", ""), manifest, MODEL)
+    except MV.ModelVerifyError as e:
+        print(f"DENSE-SERVICE MUERE: verificación del modelo falló: {e}", file=sys.stderr)
         sys.exit(1)
     try:
         s = _create_socket_own()

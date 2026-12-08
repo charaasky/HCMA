@@ -1,5 +1,5 @@
 {
- "commit": "cba8900da77ddfcb0a71b46459b1645b49b82631",
+ "commit": "52385854da848c6ef96ccdcc90d75e1f71833f9e",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "2719af2052aad72baf127842ff59917810949e631db123bba51aecd71c8c6f90",
@@ -109,7 +109,7 @@
   "architecture/gvisor/hcma-test-memory.sh": "452e0e286c11252adbebcb35b94b9859e18dcb6fe5fcddd57d9c98256943bfa6",
   "architecture/gvisor/hcma-test-noexec.sh": "e947ef47412e45e76b1e08baff50292b81ea07e3da34f19d9dcb0ec019052d1a",
   "architecture/gvisor/hcma-test-python.sh": "a01fb467440a88aeac6ce59f1baa2702edeab592a6ff64757dbd2f796444fe7d",
-  "architecture/hcma-install.sh": "61ea141825e9d979ca3af7c6b38092200abf4aa7ac0f91392b0c769c8ea14ac4",
+  "architecture/hcma-install.sh": "e45ac8717b642828b3f59590604b1da0760aa52741be25beb8106feed706e988",
   "architecture/hcma-uninstall.sh": "0d0c8fd631e16486418df7757aed39f0ca9bf1e956d655d879dc584a6e2a1547",
   "architecture/llm-egress/deploy.sh": "073e1d7d5d751781812cdf3dc065f1613e55c1f3bc57b5c96740c7da411c445e",
   "architecture/llm-egress/firewall_llm_egress.sh": "2c7a32bbb1040c4de76968fb50ef802d90f2f918ad7ec8cc6c50a6907e09acdc",
@@ -167,7 +167,8 @@
   "architecture/scripts/deliverable.py": "f61bd87bb9df67fb573ae0d9ac3105948d1d36bcb9cda63439c2c324d23532b5",
   "architecture/scripts/demo_persistent_memory.py": "74b38c6ccaf2b0c3da2cce732c4aba745f421434464a2fb41b6a611f036b02db",
   "architecture/scripts/demo_search.py": "bc464368004e3726e8ae90ed56137082999ca37b0606bb47aebbdd83a292ebff",
-  "architecture/scripts/dense_retrieval_service.py": "8b52b2b0dcb3809aa99d980d65871a857ad4a4862a5c79ec012f50d9114b7d87",
+  "architecture/scripts/dense_model_verify.py": "2e11fcb5e24cd6e3ce586d6e20cadf890fc943009c6494842422183991c84f57",
+  "architecture/scripts/dense_retrieval_service.py": "66040b159b30c042e43c8c149c9386cc690b649028e051cbfb6273b79ef68d97",
   "architecture/scripts/deontics.py": "d4b936277e7ebb45144c75a49b84390e183eb1db81d51cb7f204984668d26426",
   "architecture/scripts/deploy_monitor_lib.sh": "cbdd7b152b94895fd63cba1be98c25784b861a7c1f6b4841ef42c78548d07a77",
   "architecture/scripts/deploy_proxy_lib.sh": "cd90a1a810586b6f250beba5954d75dd2759b86e9ff8d918b5fc7bab571b46d3",
@@ -228,6 +229,7 @@
   "architecture/scripts/gafa_fridge_hcma.py": "50a3be14979195a4a122d4054ffb3915cd694bf01ef4af9f826edfcdd50ff76f",
   "architecture/scripts/general_grade.py": "d9dfaf5c179ad88bc67facda0bc8de1665fa096ecdeadb7639cde2892193abd1",
   "architecture/scripts/generate_cvt_pdf.py": "87faa067edcb5117fd3ee108b8be3387510962a7e8cb8587cd4bdfd68a21336b",
+  "architecture/scripts/generate_dense_model_manifest.py": "3ac1602aa1fea45cd5567e09f671f2a21c4763c38cd9123ea6c16336226d328d",
   "architecture/scripts/generate_domain_candidate.py": "7c83b2767e0b447303d65db86c2cfc838db7ca902390a65e3c41c2ad2e6c39f9",
   "architecture/scripts/generate_motor_pdf.py": "2eda0acda035de30018194b53c661a4eacb5bc90cf07baa69d45f1eb514d3e53",
   "architecture/scripts/generate_pdf.py": "da06d02cb7120c79d1f2d08a7b0dfa5f9819ff74db956a8b1518aba53e5de8de",
