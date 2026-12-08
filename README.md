@@ -238,7 +238,7 @@ long-context), see [`docs/context_vs_recall.md`](docs/context_vs_recall.md).
 | **`cpu`** (default) | Firecracker | hypervisor boundary (ring −1) | — |
 | **`gpu`** *(gate only, not integrated)* | Cloud Hypervisor + VFIO (planned) | hypervisor + IOMMU boundary (planned) | IOMMU, GPU firmware & reset |
 | **`research`** | none | memory governance only | the whole host |
-| **`external`** (pruebas) | none for the model | memory governance only | the LLM provider |
+| **`external`** (testing) | none for the model | memory governance only | the LLM provider |
 
 **`gpu` status (honest):** what exists today is the **evidence gate** — `gpu_passthrough_check.py`
 verifies IOMMU present, a **clean IOMMU group** (no bridges/root-ports shared with other devices),
