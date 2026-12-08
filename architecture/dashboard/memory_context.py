@@ -157,8 +157,7 @@ def no_memory_block():
 # ── Recuperación semántica OPCIONAL para NO_HIT (módulo B) ───────────────────
 # Off por defecto. Solo se activa cuando el gate léxico no encontró nada (NO_HIT sin hechos);
 # ofrece hechos authority=1 semánticamente cercanos como contexto ADVISORY (nunca RECALL_PURO).
-_DENSE_MODEL = os.environ.get("HCMA_DENSE_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
-_semantic_cache = {"model": None, "docs": None, "embs": None, "usuario": None}
+_DENSE_URL = os.environ.get("HCMA_DENSE_URL", "http://127.0.0.1:8765")
 
 
 def semantic_block(facts):
@@ -180,43 +179,19 @@ def semantic_block(facts):
     return "\n".join(lines)
 
 
-def _dense_available():
+def _dense_remote(query, top_k, usuario):
+    """Llama al servicio dense (proceso aparte, en .venv-semantic). Devuelve hechos o [] si el
+    servicio no responde (el gateway degrada a sparse)."""
     try:
-        import torch  # noqa: F401
-        import sentence_transformers  # noqa: F401
-        return True
+        import urllib.request
+        req = urllib.request.Request(
+            _DENSE_URL + "/retrieve",
+            data=json.dumps({"query": query, "top_k": top_k, "usuario": usuario}).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read()).get("facts", [])
     except Exception:
-        return False
-
-
-def _semantic_text(f):
-    from sqlite_memory import sin_prefijo
-    key = sin_prefijo(f.get("key") or "")
-    val = f.get("value") or ""
-    return (key.replace(":", " ").replace("_", " ") + " " + str(val)).strip()
-
-
-def _dense_retrieve(query, m, top_k, usuario):
-    """Retrieve top_k by cosine similarity over scope-visible authority=1 facts. None si dense no
-    está disponible (torch/sentence_transformers ausentes en este entorno)."""
-    if not _dense_available():
         return []
-    import numpy as np
-    from sentence_transformers import SentenceTransformer
-    cache = _semantic_cache
-    # Cache por usuario (scope). Índice derivado: en producción se invalidaría al cambiar el store.
-    if cache["model"] is None or cache["usuario"] != usuario:
-        facts = m.all_current_scoped(usuario=usuario)
-        if not facts:
-            return []
-        model = SentenceTransformer(_DENSE_MODEL)
-        texts = [_semantic_text(f) for f in facts]
-        embs = model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
-        cache["model"], cache["docs"], cache["embs"], cache["usuario"] = model, facts, embs, usuario
-    q = cache["model"].encode([query], normalize_embeddings=True, convert_to_numpy=True)[0]
-    sims = cache["embs"] @ q
-    order = np.argsort(-sims, kind="stable")[:top_k]
-    return [cache["docs"][i] for i in order]
 
 
 def _rrf_facts(rankings, top_k, k=60):
@@ -236,8 +211,8 @@ def retrieve_semantic(query, top_k=5, usuario=None, modo="off"):
     """Recuperación semántica opcional para NO_HIT. Devuelve hechos vigentes (authority=1).
 
     modo: 'off' (default) -> []; 'sparse' -> FTS5 bm25 (cero deps, scope-aware); 'hybrid' ->
-    sparse + dense (MiniLM multilingüe, RRF). 'hybrid' degrada a 'sparse' si torch/
-    sentence_transformers no están disponibles en este entorno."""
+    sparse (local) + dense (servicio aparte, MiniLM multilingüe, RRF). 'hybrid' degrada a 'sparse'
+    si el servicio dense no está disponible."""
     modo = (modo or "off").lower()
     if modo == "off" or not query:
         return []
@@ -254,7 +229,7 @@ def retrieve_semantic(query, top_k=5, usuario=None, modo="off"):
         if modo == "sparse":
             return sparse
         if modo == "hybrid":
-            dense = _dense_retrieve(query, m, top_k=top_k, usuario=usuario)
+            dense = _dense_remote(query, top_k, usuario)
             if not dense:
                 return sparse
             return _rrf_facts([sparse, dense], top_k)
