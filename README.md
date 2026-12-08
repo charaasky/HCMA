@@ -396,6 +396,13 @@ python3 -m venv .venv-semantic
 sudo -u hcma-dense HF_HOME=/var/lib/hcma-dense/.cache/huggingface \
   .venv-semantic/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
 
+# pinear el modelo: manifiesto con hash de CADA archivo + revision (rechaza pickle/safetensors).
+# El instalador y el servicio verifican contra este manifiesto (fail-closed; sin él, el instalador
+# aborta salvo HCMA_DENSE_SKIP_MODEL_VERIFY=1 en dev).
+python3 architecture/scripts/generate_dense_model_manifest.py \
+  --cache /var/lib/hcma-dense/.cache/huggingface \
+  --out architecture/scripts/hcma-dense-model.manifest.json
+
 # correr el servicio dense (o habilitar la unidad systemd hcma-dense.service)
 .venv-semantic/bin/python architecture/scripts/dense_retrieval_service.py
 ```

@@ -225,6 +225,29 @@ if [ "${SEMANTIC_MODE}" = "sparse" ] || [ "${SEMANTIC_MODE}" = "hybrid" ]; then
     chmod 0644 /etc/systemd/system/hcma-dense.service
     echo "  ok: /etc/systemd/system/hcma-dense.service instalado (arranca en el paso [5/6])"
 
+    # (revisión #1) verificar el modelo contra el manifiesto pineado (fail-closed). El cache puede
+    # cambiar después de instalar; el servicio también re-verifica en cada arranque.
+    if [ "${HCMA_DENSE_SKIP_MODEL_VERIFY:-0}" = "1" ]; then
+      echo "  ⚠️  HCMA_DENSE_SKIP_MODEL_VERIFY=1: NO se verifica el modelo (dev only)."
+    else
+      DENSE_MANIFEST="${HCMA_DENSE_MODEL_MANIFEST:-${REPO}/architecture/scripts/hcma-dense-model.manifest.json}"
+      if [ ! -f "${DENSE_MANIFEST}" ]; then
+        echo "  ❌ manifiesto de modelo no encontrado (${DENSE_MANIFEST}): fail-closed." >&2
+        echo "     Generá con: python3 ${REPO}/architecture/scripts/generate_dense_model_manifest.py \\" >&2
+        echo "       --cache /var/lib/hcma-dense/.cache/huggingface --out ${DENSE_MANIFEST}" >&2
+        echo "     o seteá HCMA_DENSE_SKIP_MODEL_VERIFY=1 SOLO en dev." >&2
+        exit 1
+      fi
+      if ! python3 "${REPO}/architecture/scripts/dense_model_verify.py" \
+            --cache /var/lib/hcma-dense/.cache/huggingface \
+            --manifest "${DENSE_MANIFEST}" \
+            --model paraphrase-multilingual-MiniLM-L12-v2; then
+        echo "  ❌ verificación del modelo falló: fail-closed (no se habilita hybrid)." >&2
+        exit 1
+      fi
+      echo "  ok: modelo verificado contra el manifiesto"
+    fi
+
     if [ ! -x "${REPO}/.venv-semantic/bin/python" ] || [ ! -f "${REPO}/architecture/scripts/dense_retrieval_service.py" ]; then
       echo "  ⚠️  .venv-semantic (torch + sentence-transformers) no encontrado: hybrid degradará a sparse." >&2
       echo "     crear: python3 -m venv .venv-semantic && .venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu && .venv-semantic/bin/pip install sentence-transformers" >&2
