@@ -754,6 +754,18 @@ async function _postIngest(body){
     const r = await fetch('/api/chat/ingest', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({...body, publico: $('chat_publico').checked})}).then(x=>x.json());
     if(r.ok){
+      if(r.clarificaciones && r.clarificaciones.length){
+        for(const c of r.clarificaciones){
+          const supersede = confirm(
+            'Clave revocada: ' + c.key + ' = ' + c.value + '\n\n' +
+            '¿Es un valor NUEVO (supersede) o un RE-APRENDIZAJE (relearn)?\n' +
+            'Aceptar = supersede · Cancelar = relearn'
+          );
+          await fetch('/api/chat/clarify', {method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({key: c.key, value: c.value, publico: $('chat_publico').checked,
+                                  intent: supersede ? 'supersede' : 'relearn'})}).then(x=>x.json());
+        }
+      }
       toast(t('chat_ingrido') + ': ' + r.doc_key + ' · ' + r.n_hechos + ' ' + t('chat_hechos'));
     } else {
       toast(r.error || t('error'));
