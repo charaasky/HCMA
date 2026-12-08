@@ -975,10 +975,18 @@ class HCMAMemorySQLite:
     def retract(self, key, reason, author="migracion:alias_v2", session_id=None):
         """Retract a current fact during migration by marking it stale and non-authoritative,
         and log op=retirar in the hash chain. This is namespace migration to an alias, not legal
-        deletion or a denylist entry. Return the number of rows retracted."""
+        deletion or a denylist entry. Return the number of rows retracted.
+
+        Lineage: retracting a key invalidates its transitive descendants (same as a verified
+        write/promote_claim). Otherwise a derived fact would stay authority=1 with a retracted
+        input, and the recall gate could answer from stale lineage — the exact failure the
+        lineage exists to prevent (H7)."""
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
+            # Invalidar descendientes ANTES de stalear la key: el CTE parte de sus versiones
+            # verified/stale=0; si se stalean primero, no encuentra el origen.
+            self._invalidate_descendants(key, cause_key=key)
             n = c.execute(
                 "UPDATE facts SET stale=1, authority=0 WHERE key=? AND stale=0", (key,)).rowcount
             prev = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()

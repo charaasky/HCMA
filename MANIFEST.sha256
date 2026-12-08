@@ -1,5 +1,5 @@
 {
- "commit": "8781e5f24c535c8911617f806b69b3989a1eac85",
+ "commit": "5191fc00b7cae5efaeb3202b32b6abfeab3c1407",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -327,7 +327,7 @@
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
-  "architecture/scripts/sqlite_memory.py": "604030d5ad99372acaeca526ed036dba6adad0f74094e2d4bf17eaef0e551547",
+  "architecture/scripts/sqlite_memory.py": "bdc016cd529de0352442d29a6d5d6ca10b133049e2da920d90782eef41da5274",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
   "architecture/scripts/suite_adversarial.py": "7dd773942b001850a9ff703700dbd5e2db8d8a881ab92e36d02b0506affbaac6",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",
@@ -435,6 +435,7 @@
   "architecture/scripts/test_refinement_lean.py": "1f6a90fb56df9d4c21a9e638c21b9d0d90117a30c37f33fb6b72c4a3fd9cda11",
   "architecture/scripts/test_request_egress_gate.py": "14aef68628fd9d20d3cd4892242eafc3af083486a8401f0ff80ead41a9ec17d2",
   "architecture/scripts/test_research_full_equivalence.py": "c547bed0e8ebdde8f34cd1444c526c98850b1d5a4daabb7835b649853dbce526",
+  "architecture/scripts/test_retract_lineage.py": "dacc88e7d2293c381e51eda08b07744ab20f7745ee7db478cd05040773909239",
   "architecture/scripts/test_retrieval_entities.py": "5f66eeedfc2cba393b2fb628c509ab67fce4f69705c20810c7a4c64d336a3181",
   "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
   "architecture/scripts/test_scale.py": "04bdd3a7d67a5b497097c8310dd2ae693623dddcf23122f64517272f8ed0cb57",
