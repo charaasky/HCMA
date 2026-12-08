@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_dense_service.py — tests del servicio dense (punto 4 + fixes 1-3).
+"""test_dense_service.py — tests del servicio dense (SO_PEERCRED + invalidación + concurrencia + A/B).
 
-Corre bajo `.venv-semantic` (numpy; no carga el modelo MiniLM real: `_build` se monkeypatchea con
-un modelo determinista). Cubre:
+Corre bajo `.venv-semantic` (numpy; no carga el modelo MiniLM real: se setea `D._model` con un
+modelo determinista). Cubre:
 
   1. SO_PEERCRED (`_peer_uid`): el peer se autentica por UID.
-  2. Cache-invalidation end-to-end: build -> delete() -> query -> el hecho NO aparece (el bug real
-     estaba en el cache, no en `all_current_scoped`). La firma es MAX(seq) de `facts_log`.
+  2. Cache-invalidation end-to-end: build -> delete() -> query -> el hecho NO aparece. La firma es
+     MAX(seq) de `facts_log` (cambia en delete Y en restore, no solo en INSERT).
   3. Concurrencia alice/bob: una request no lee el índice del otro usuario (captura dentro del lock).
+  4. (B) Persistencia: build -> reset memoria -> carga del disco SIN rebuild y responde.
 
 Uso:  .venv-semantic/bin/python architecture/scripts/test_dense_service.py
 """
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -51,24 +53,24 @@ class _FakeModel:
         return (arr / norms).astype(np.float32)
 
 
-def _fake_build(usuario):
-    """Igual que D._build pero con un modelo determinista (sin SentenceTransformer)."""
-    m = HCMAMemorySQLite(D.DB, create_schema=False, read_only=True)
-    try:
-        facts = m.all_current_scoped(usuario=usuario)
-        sv = m.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0] or 0
-    finally:
-        m.close()
-    if not facts:
-        return None
-    model = _FakeModel()
-    embs = model.encode([D._text(f) for f in facts])
-    return {"model": model, "docs": facts, "embs": embs, "usuario": usuario, "store_version": sv}
-
-
 def _reset():
     D._caches.clear()
     D._caches_order.clear()
+
+
+def _setup(db):
+    """Prepara el servicio para un store hermético: DB + CACHE_DIR temp + modelo fake (A)."""
+    D.DB = db
+    D.CACHE_DIR = tempfile.mkdtemp(prefix="dense_cache_")
+    D._model = _FakeModel()
+    _reset()
+
+
+def _teardown(cache_dir):
+    D._model = None
+    _reset()
+    if cache_dir:
+        shutil.rmtree(cache_dir, ignore_errors=True)
 
 
 def test_peer_uid():
@@ -89,10 +91,8 @@ def test_cache_invalidation_end_to_end():
     m.write("color_perro", "gris", source="usuario", verified=True)
     m.close()
 
-    D.DB = db
-    orig_build = D._build
-    D._build = _fake_build
-    _reset()
+    _setup(db)
+    cache_dir = D.CACHE_DIR
     try:
         r0 = D.retrieve("color perro", top_k=3, usuario=None)
         check(any(f["key"] == "color_perro" for f in r0),
@@ -107,8 +107,7 @@ def test_cache_invalidation_end_to_end():
         check(not any(f["key"] == "color_perro" for f in r1),
               "end-to-end: tras delete() el cache se invalida y el hecho NO aparece")
     finally:
-        D._build = orig_build
-        _reset()
+        _teardown(cache_dir)
         os.remove(db)
 
 
@@ -120,10 +119,8 @@ def test_concurrency_alice_bob():
     m.write("u:bob:pin_bob", "2222", source="usuario", verified=True)
     m.close()
 
-    D.DB = db
-    orig_build = D._build
-    D._build = _fake_build
-    _reset()
+    _setup(db)
+    cache_dir = D.CACHE_DIR
     errors = []
     try:
         def worker(u, forbidden):
@@ -142,23 +139,53 @@ def test_concurrency_alice_bob():
         t1.join()
         t2.join()
     finally:
-        D._build = orig_build
-        _reset()
+        _teardown(cache_dir)
         os.remove(db)
     check(not errors, f"concurrencia alice/bob: sin fuga cruzada (errors={errors[:3]})")
 
 
+def test_persistence_rebuild_from_disk():
+    fd, db = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    m = HCMAMemorySQLite(db, create_schema=True)
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    m.close()
+
+    _setup(db)
+    cache_dir = D.CACHE_DIR
+    orig_build = D._build
+    try:
+        r0 = D.retrieve("color perro", top_k=3, usuario=None)
+        check(any(f["key"] == "color_perro" for f in r0), "persistencia: build y retrieve OK")
+        seq = D._store_version()
+        ep, dp = D._cache_files(None, seq)
+        check(os.path.exists(ep) and os.path.exists(dp),
+              "persistencia: índice escrito en disco (.npy + .json)")
+
+        # reset memoria + prohibir rebuild: retrieve debe cargar del disco (B) y responder.
+        _reset()
+        D._build = lambda usuario: (_ for _ in ()).throw(AssertionError("no debe rebuild"))
+        r1 = D.retrieve("color perro", top_k=3, usuario=None)
+        check(any(f["key"] == "color_perro" for f in r1),
+              "persistencia: tras reset, carga del disco SIN rebuild y responde")
+    finally:
+        D._build = orig_build
+        _teardown(cache_dir)
+        os.remove(db)
+
+
 def main():
     try:
-        import numpy  # noqa: F401  (retrieve/_fake_build lo necesitan)
+        import numpy  # noqa: F401  (retrieve lo necesita)
     except ImportError:
         print("SKIP: numpy no disponible (correr con .venv-semantic/bin/python)")
         sys.exit(0)
 
-    print("== test_dense_service (punto 4 + fixes 1-3) ==")
+    print("== test_dense_service (SO_PEERCRED + invalidación + concurrencia + A/B) ==")
     test_peer_uid()
     test_cache_invalidation_end_to_end()
     test_concurrency_alice_bob()
+    test_persistence_rebuild_from_disk()
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
 

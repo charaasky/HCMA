@@ -8,6 +8,20 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Perf (dense): modelo único compartido (A) + índice persistido (B) — 2026-12-08
+
+- **Corrección (perf)** `architecture/scripts/dense_retrieval_service.py` — (A) el modelo
+  SentenceTransformer se carga **una vez** al arrancar y se comparte entre usuarios/rebuilds; antes
+  `_build()` recargaba el modelo en cada rebuild (~1.86 s fijos) y cacheaba hasta 8 instancias en
+  RAM. (B) el índice (embs + docs) se **persiste** por `(usuario, MAX(seq))` en `HCMA_DENSE_CACHE_DIR`
+  (`.npy` + `.json`, sin pickle), y `_get_index` resuelve en orden memoria → disco → encode; un
+  reinicio ya no re-encoda los N hechos. Medido con `bench_dense_persistence.py`: encode domina
+  desde ~1 000 hechos (a 20k, rebuild de ~66 s → ~2 s).
+- **Test** `test_dense_service.py` (nuevo caso de persistencia: reset de memoria + `_build` prohibido
+  → carga del disco y responde) y `test_semantic_nohit.py` (señal `MAX(seq)`).
+- **Verificado por ejecución** — `test_dense_service.py` (0 FAIL), `test_semantic_nohit.py` (0 FAIL),
+  `bench_dense_persistence.py` (carga modelo 1.86 s; encode 0.36/3.27/16.06/64.47 s para 100/1k/5k/20k).
+
 ## Seguridad (privacidad): el tombstone filtraba valores de baja entropía — 2026-12-08
 
 - **Corrección (ALTA, privacidad)** `architecture/scripts/sqlite_memory.py` — `delete()` guardaba en
