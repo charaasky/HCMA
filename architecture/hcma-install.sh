@@ -14,7 +14,9 @@ set -eu
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Re-running with sudo (root access required)..."
-  exec sudo HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}" sh "$0" "$@"
+  exec sudo HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}" \
+       HCMA_SEMANTIC_NOHIT="${HCMA_SEMANTIC_NOHIT:-off}" \
+       sh "$0" "$@"
 fi
 
 # Signature scheme (issue #102): Ed25519 (legacy) or ML-DSA (mldsa44/65/87). Default ed25519
@@ -45,6 +47,21 @@ if [ "${HCMA_MODE:-}" = "research" ] || [ "${1:-}" = "--research" ]; then
   echo " Do NOT use research mode for production / high-risk deployment."
   echo "================================================================================"
 fi
+
+# ── Semantic NO_HIT (optional, issue #179) ─────────────────────────────────────
+# HCMA_SEMANTIC_NOHIT=sparse|hybrid habilita el relleno semántico advisory del hueco
+# NO_HIT del gateway. `sparse` (FTS5 bm25) es in-process, sin dependencias; `hybrid`
+# además arranca el servicio dense (hcma-dense.service, MiniLM en .venv-semantic) y
+# degrada a `sparse` si no está disponible. Apagado por defecto: la configuración
+# base (y los papers) no cambia.
+SEMANTIC_MODE="${HCMA_SEMANTIC_NOHIT:-off}"
+case "${SEMANTIC_MODE}" in
+  sparse|hybrid|off) : ;;
+  *)
+    echo "  warning: HCMA_SEMANTIC_NOHIT='${SEMANTIC_MODE}' no reconocido (sparse|hybrid|off); se deja off" >&2
+    SEMANTIC_MODE="off"
+    ;;
+esac
 
 # Detect the distribution (apt/dnf/pacman/zypper/apk) and map its packages.
 . "${REPO}/architecture/scripts/distro.sh"
@@ -181,6 +198,30 @@ if [ "${HCMA_MODE:-}" = "research" ]; then
   echo "  ok: HCMA_MODE=research en /etc/hcma/dash.env (el dashboard marcará RESEARCH MODE)"
 fi
 
+# ── Semantic NO_HIT (optional): propagate mode + install the dense unit (hybrid only). ──
+if [ "${SEMANTIC_MODE}" = "sparse" ] || [ "${SEMANTIC_MODE}" = "hybrid" ]; then
+  # Mismo patrón que HCMA_MODE: propagar al dashboard (EnvironmentFile=/etc/hcma/dash.env).
+  if grep -q "^HCMA_SEMANTIC_NOHIT=" /etc/hcma/dash.env 2>/dev/null; then
+    sed -i "s/^HCMA_SEMANTIC_NOHIT=.*/HCMA_SEMANTIC_NOHIT=${SEMANTIC_MODE}/" /etc/hcma/dash.env
+  else
+    echo "HCMA_SEMANTIC_NOHIT=${SEMANTIC_MODE}" >> /etc/hcma/dash.env
+  fi
+  echo "  ok: HCMA_SEMANTIC_NOHIT=${SEMANTIC_MODE} en /etc/hcma/dash.env"
+
+  if [ "${SEMANTIC_MODE}" = "hybrid" ]; then
+    sed -e "s|__HCMA_REPO__|${REPO}|g" -e "s|__HCMA_DASH_USER__|${DASH_USER}|g" \
+        "${REPO}/architecture/scripts/hcma-dense.service" \
+        > /etc/systemd/system/hcma-dense.service
+    chmod 0644 /etc/systemd/system/hcma-dense.service
+    echo "  ok: /etc/systemd/system/hcma-dense.service instalado (arranca en el paso [5/6])"
+
+    if [ ! -x "${REPO}/.venv-semantic/bin/python" ] || [ ! -f "${REPO}/architecture/scripts/dense_retrieval_service.py" ]; then
+      echo "  ⚠️  .venv-semantic (torch + sentence-transformers) no encontrado: hybrid degradará a sparse." >&2
+      echo "     crear: python3 -m venv .venv-semantic && .venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu && .venv-semantic/bin/pip install sentence-transformers" >&2
+    fi
+  fi
+fi
+
 step "[3/6] Firecracker (hardware boundary)"
 # If the repository includes prebuilt artifacts, pass them to deploy so that
 # "clone → install → run" does not require a manual build. deploy.sh preserves
@@ -249,6 +290,16 @@ fi
 #     reinstall loads the new code (`start` would be a no-op if they are already running).
 systemctl restart hcma-dashboard.service hcma-proxy.service
 echo "  ok: dashboard + proxy started (reloaded)"
+
+# 4f. Semantic NO_HIT dense service (hybrid only; advisory, fail-graceful → degrada a sparse).
+#     La unidad se instaló en el paso [2/6]; el daemon-reload ya corrió arriba.
+if [ "${SEMANTIC_MODE}" = "hybrid" ] && [ -f /etc/systemd/system/hcma-dense.service ]; then
+  if systemctl enable --now hcma-dense.service 2>/dev/null; then
+    echo "  ok: hcma-dense.service started (hybrid semantic NO_HIT)"
+  else
+    echo "  ⚠️  hcma-dense.service no arrancó — hybrid degradará a sparse. Inspect: journalctl -u hcma-dense -n 40" >&2
+  fi
+fi
 
 step "[6/6] Health verification"
 echo "  services:"
