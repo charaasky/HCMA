@@ -20,6 +20,14 @@ La mecánica la hace `architecture/benchmark/issue117_generate.py` (no llama a n
 divide dev/hold-out por hash del `fact_id`, calcula sha256 y corre el lint (solapamiento léxico,
 duplicados, idioma, revoked/scope). El umbral de solapamiento léxico está commiteado en el script.
 
+**Generación de hechos (dos modelos, ninguno el de HCMA):** un modelo distinto produce los hechos
+como triples `{natural, subject, attribute, value}` con el prompt `data/issue117_facts_prompt.md`;
+luego `assign-facts` arma la `key = subject_attribute` de forma **mecánica** y asigna `owner`/
+`visibility`/`revoked` con semilla fija (nada de eso lo decide un humano). El modelo de hechos y el de
+consultas deben ser **distintos entre sí** (si es el mismo, las consultas heredan el estilo de los
+hechos). `assign-facts` registra `_provenance` (modelo, fecha, sha256 del prompt, sampling) para
+atestiguar la procedencia del set.
+
 ## Formato JSON (`version: 2`)
 
 ```json

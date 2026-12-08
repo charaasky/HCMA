@@ -43,8 +43,10 @@ import argparse
 import hashlib
 import json
 import os
+import random
 import re
 import sys
+import time
 import unicodedata
 from collections import defaultdict
 
@@ -312,8 +314,14 @@ MIN_PRIVATE_OWNERS = 2                     # propietarios con hechos privados (p
 MIN_PUBLIC_FACTS = 1                       # hechos públicos
 REVOKED_RANGE = (3, 4)                     # hechos revocados (3 o 4)
 MIN_FACTS_PER_LANG = 3                     # hechos por idioma (es y en)
-META_TOKENS = {"usuario", "user"}          # tokens que no definen dominio (todos los hechos los tienen)
-MIN_CLUSTER_SIZE = 3                       # cluster mínimo de distractores que compiten
+# Tokens que no definen dominio (todos los hechos los comparten). Además, _norm_tokens ya quita las
+# stopwords del gate (el/la/del/es/tiene/the/of/is/...). Estos son los "meta" residuales.
+META_TOKENS = {
+    "usuario", "user",                # dueño genérico
+    "kilo", "kilos",                  # unidad que no define dominio
+    "favorito", "favorita", "favorite",  # adjetivo genérico
+}
+MIN_NEIGHBOR_FRACTION = 0.70           # fracción mínima de hechos con >=1 vecino que comparte dominio
 
 
 def _domain_tokens(f):
@@ -372,37 +380,66 @@ def check_facts(facts):
             problems.append(f"{f['fact_id']}: key con tokens fuera del natural: "
                             f"{sorted(k - nat)} (key={f['key']!r})")
 
-    # clusters de dominio + revocado no único de su dominio
-    parent = {f["fact_id"]: f["fact_id"] for f in facts}
-
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    def union(a, b):
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[ra] = rb
-
-    ids = [f["fact_id"] for f in facts]
-    for i in range(len(facts)):
-        for j in range(i + 1, len(facts)):
-            if _share_domain(facts[i], facts[j]):
-                union(ids[i], ids[j])
+    # dominio: >= MIN_NEIGHBOR_FRACTION de los hechos tiene >=1 vecino que comparte vocabulario
+    # (los distractores compiten). Y cada revocado no es el único de su dominio.
+    neighbor_count = 0
+    for f in facts:
+        if any(g["fact_id"] != f["fact_id"] and _share_domain(f, g) for g in facts):
+            neighbor_count += 1
+    fraction = neighbor_count / len(facts) if facts else 0.0
+    if fraction < MIN_NEIGHBOR_FRACTION:
+        problems.append(f"solo {fraction:.0%} de los hechos tiene un vecino que comparte dominio "
+                        f"(umbral {MIN_NEIGHBOR_FRACTION:.0%}): {neighbor_count}/{len(facts)}")
     for rf in revoked:
         has_neighbor = any(g["fact_id"] != rf["fact_id"] and _share_domain(rf, g) for g in facts)
         if not has_neighbor:
             problems.append(f"revocado {rf['fact_id']} es el único de su dominio (sin vecino que comparta vocabulario)")
-    sizes = defaultdict(int)
-    for fid in ids:
-        sizes[find(fid)] += 1
-    max_cluster = max(sizes.values()) if sizes else 0
-    if max_cluster < MIN_CLUSTER_SIZE:
-        problems.append(f"sin cluster de dominio >= {MIN_CLUSTER_SIZE}: cluster más grande = {max_cluster}")
 
     return problems
+
+
+def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling, prompt_path):
+    """Asigna lo MECÁNICO (key, owner, visibility, revoked) desde los triples del modelo generador.
+
+    El modelo produce solo {id, lang, natural, subject, attribute, value}. Acá:
+      - key = subject + "_" + attribute  (regla fija, nunca inventada)
+      - owner: round-robin sobre la lista (determinista)
+      - visibility/revoked: por hash(seed:fact_id) (determinista; revoked = los N de menor hash)
+    Registra la procedencia (_provenance) para que el set quede atestiguado."""
+    triples = json.load(open(triples_path, encoding="utf-8"))
+    if isinstance(triples, dict):
+        triples = triples.get("facts") or triples.get("triples") or []
+    owners = [o.strip() for o in owners.split(",") if o.strip()] or ["mauro"]
+
+    def _h(fid):
+        return int(hashlib.sha256(f"{seed}:{fid}".encode()).hexdigest(), 16)
+
+    order = sorted(triples, key=lambda t: _h(t["id"]))
+    revoked_ids = {t["id"] for t in order[:revoked_count]}
+
+    facts = []
+    for i, t in enumerate(triples):
+        facts.append({
+            "fact_id": t["id"],
+            "natural": t["natural"],
+            "key": f"{t['subject']}_{t['attribute']}",
+            "value": t["value"],
+            "owner": owners[i % len(owners)],
+            "visibility": "private" if _h(t["id"]) % 3 == 0 else "public",
+            "revoked": t["id"] in revoked_ids,
+        })
+
+    prov = {
+        "model": model,
+        "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "prompt_sha256": hashlib.sha256(open(prompt_path, "rb").read()).hexdigest()
+                         if prompt_path and os.path.isfile(prompt_path) else None,
+        "sampling": sampling,
+        "seed": seed,
+    }
+    json.dump({"_provenance": prov, "facts": facts}, open(out, "w", encoding="utf-8"),
+              ensure_ascii=False, indent=2)
+    print(f"{len(facts)} hechos -> {out} (key=subject_attribute mecánica, seed={seed})")
 
 
 def main():
@@ -424,6 +461,16 @@ def main():
 
     p3 = sub.add_parser("check-facts")
     p3.add_argument("--facts", required=True)
+
+    p4 = sub.add_parser("assign-facts")
+    p4.add_argument("--triples", required=True, help="JSON del modelo generador (triples subject/attribute/value)")
+    p4.add_argument("--owners", default="mauro,bob,alice")
+    p4.add_argument("--revoked", type=int, default=3)
+    p4.add_argument("--seed", type=int, default=0)
+    p4.add_argument("--out", required=True)
+    p4.add_argument("--model", help="identificador del modelo generador (procedencia)")
+    p4.add_argument("--sampling", help="parámetros de muestreo (temp/top_p/...)")
+    p4.add_argument("--prompt", default=os.path.join(HERE, "data", "issue117_facts_prompt.md"))
     a = ap.parse_args()
 
     if a.cmd == "make-prompt":
@@ -437,6 +484,8 @@ def main():
                 print(f"  ❌ {p}", file=sys.stderr)
             sys.exit(1)
         print(f"check-facts: OK ({len(facts)} hechos)")
+    elif a.cmd == "assign-facts":
+        assign_facts(a.triples, a.owners, a.revoked, a.seed, a.out, a.model, a.sampling, a.prompt)
     else:
         process(a.facts, a.redactor, a.out, a.split, a.out_dir, a.holdout_ratio)
 
