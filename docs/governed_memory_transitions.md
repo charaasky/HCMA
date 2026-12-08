@@ -118,6 +118,8 @@ similitud.
 **eliminó la comparación cross-key por valor** (una revocación de A no bloquea ni mezcla hechos de B).
 H4 queda **refutada** en `transitions_hypotheses.py` (ya no over-block); H5 se cierra declarando
 `intent='relearn'` (no por similitud). Gate de aceptación: `tests/test_denylist_intent.py` (4 criterios).
+`intent` es **gobernanza-only**: `monitor_facade.request()` lo rechaza fuera del canal `gobernanza`
+(el agente no puede declararlo; test `tests/test_intent_governance.py`).
 
 ## Comportamiento a documentar (no bugs)
 
