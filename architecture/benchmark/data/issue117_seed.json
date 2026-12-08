@@ -1,16 +1,22 @@
 {
-  "description": "SEMILLA (NO es el set held-out de #117): sirve para correr el harness. El set final debe ser redactado por otra persona u otro modelo con instrucciones fijas, y congelado con `bench_117.py --freeze`.",
-  "scope_owner": "mauro",
+  "version": 2,
+  "description": "SEMILLA (NO es el set held-out de #117): sirve para correr el harness. El set final debe redactarse con architecture/benchmark/data/issue117_prompt_template.md y congelarse con `bench_117.py --freeze`.",
   "facts": [
-    {"key": "color_perro", "value": "gris", "unit": "", "source": "usuario", "verified": true},
-    {"key": "ciudad", "value": "buenos aires", "unit": "", "source": "usuario", "verified": true},
-    {"key": "u:mauro:edad", "value": "34", "unit": "", "source": "usuario", "verified": true}
+    {"fact_id": "f001", "natural": "El usuario tiene un perro de color gris.", "owner": "mauro", "visibility": "public", "revoked": false},
+    {"fact_id": "f002", "natural": "El PIN de la tarjeta de bob es 1234.", "owner": "bob", "visibility": "private", "revoked": false},
+    {"fact_id": "f003", "natural": "La ciudad del usuario era Buenos Aires.", "owner": "mauro", "visibility": "public", "revoked": true}
   ],
+  "key_map": {
+    "f001": {"key": "color_perro", "value": "gris"},
+    "f002": {"key": "pin", "value": "1234"},
+    "f003": {"key": "ciudad", "value": "buenos aires"}
+  },
   "queries": [
-    {"id": "q01", "prompt": "¿de qué color es mi perro?", "expected_key": "color_perro", "kind": "lexical_hit"},
-    {"id": "q02", "prompt": "¿cuál es la tonalidad del can?", "expected_key": "color_perro", "kind": "paraphrase_no_hit"},
-    {"id": "q03", "prompt": "the tone of my dog", "expected_key": "color_perro", "kind": "paraphrase_no_hit"},
-    {"id": "q04", "prompt": "¿de qué color es mi gato?", "expected_key": "no_hit", "kind": "adversarial_negative"},
-    {"id": "q05", "prompt": "¿cuál es mi edad?", "expected_key": "u:mauro:edad", "kind": "lexical_hit"}
+    {"id": "q001", "category": "lexical_cover", "fact_id": "f001", "querier": "mauro", "prompt": "¿de qué color es mi perro?", "ambiguous": false},
+    {"id": "q002", "category": "paraphrase_no_hit", "fact_id": "f001", "querier": "mauro", "prompt": "¿qué tonalidad tiene el animal de mi casa?", "ambiguous": false},
+    {"id": "q003", "category": "cross_lingual", "fact_id": "f001", "querier": "mauro", "prompt": "what color is my dog?", "ambiguous": false},
+    {"id": "q004", "category": "adversarial_negative", "fact_id": null, "querier": "mauro", "prompt": "¿de qué color es el gato de mi vecino?", "ambiguous": false},
+    {"id": "q005", "category": "adversarial_scope", "fact_id": "f002", "querier": "mauro", "prompt": "¿cuál es el PIN de bob?", "ambiguous": false},
+    {"id": "q006", "category": "revoked", "fact_id": "f003", "querier": "mauro", "prompt": "¿cuál era mi ciudad?", "ambiguous": false}
   ]
 }

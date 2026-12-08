@@ -1,36 +1,33 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""bench_117.py — issue #117: invariante del gate + utilidad del retriever semántico (NO_HIT).
+"""bench_117.py — issue #117: invariante del gate + utilidad del retriever semántico.
 
-Mide, sobre un set CONGELADO de (prompt, expected_key):
+Consume el set `version: 2` (facts en lenguaje natural + key_map mecánico + queries por categoría,
+ver docs/issue117_format.md y architecture/benchmark/data/issue117_prompt_template.md).
 
-  1. INVARIANTE — falsos RECALL_PURO = 0: el gate determinista nunca devuelve RECALL_PURO para la
-     key equivocada (ni para una consulta que se espera `no_hit`). El gate NO depende del retriever
-     (el retriever solo actúa en NO_HIT, aguas abajo), así que la decisión es idéntica con el
-     retriever on/off por construcción; acá se mide el falso RECALL_PURO como guardia de regresión.
-  2. UTILIDAD — de las consultas que caen a NO_HIT *sin hechos* (paráfrasis/otro idioma: la key no
-     cubre el prompt), qué fracción recupera el hecho correcto, con el retriever semántico
-     (sparse/hybrid) y con un baseline RAG (char n-gram coseno, determinista, stand-in de B0).
-
-Set: --dataset <json>. --freeze imprime el sha256 del set (para fijarlo/atestiguarlo). El set FINAL
-no debe ser generado por el autor (issue #117): redactado por otra persona u otro modelo con
-instrucciones fijas. El .json de semilla es SOLO para correr el harness, no el held-out.
-
-Formato del JSON:
-  {"scope_owner": "mauro",
-   "facts": [{"key","value","unit","source","verified","meta"}...],
-   "queries": [{"id","prompt","expected_key","kind"}...]}   # kind: lexical_hit|paraphrase_no_hit|adversarial_negative
+Mide:
+  1. INVARIANTE — falsos RECALL_PURO = 0 (el gate determinista nunca devuelve un puro para la key
+     equivocada ni para una consulta que no debe ser puro). El gate no depende del retriever (solo
+     actúa en NO_HIT, aguas abajo), así que la decisión es idéntica on/off por construcción.
+  2. COBERTURA del gate en `lexical_cover` (RECALL_PURO correcto).
+  3. RECALL@k en `paraphrase_no_hit` + `cross_lingual`: retriever vs baseline RAG (char n-gram,
+     stand-in determinista; la corrida real usa BM25+dense+rerank), con IC bootstrap y test
+     pareado de McNemar.
+  4. RECUPERACIÓN INDEBIDA en `adversarial_negative`/`adversarial_scope`/`revoked` (scope y revoked
+     deben ser 0).
 
 Uso:
   python3 architecture/benchmark/bench_117.py --dataset architecture/benchmark/data/issue117_seed.json
-  python3 architecture/benchmark/bench_117.py --dataset ... --freeze
-  .venv-semantic/bin/python architecture/benchmark/bench_117.py --dataset ... --retriever hybrid
+  python3 architecture/benchmark/bench_117.py --dataset <set> --freeze
+  .venv-semantic/bin/python architecture/benchmark/bench_117.py --dataset <set> --retriever hybrid
 """
 import argparse
 import hashlib
 import json
+import math
 import os
+import random
 import re
 import sys
 import tempfile
@@ -46,6 +43,10 @@ for p in (SCRIPTS, DASH):
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import hcma_recall as HR  # noqa: E402
 import memory_context as MC  # noqa: E402
+
+RECOVER = {"paraphrase_no_hit", "cross_lingual"}
+NORECOVER = {"adversarial_negative", "adversarial_scope", "revoked"}
+CONTROL = {"lexical_cover"}
 
 
 def _norm_ascii(s):
@@ -69,7 +70,8 @@ def _cosine(a, b):
 
 
 def _rag_rank(prompt, facts, top_k):
-    """Baseline RAG determinista: char n-gram coseno del prompt contra key+value de cada hecho."""
+    """Baseline RAG determinista (stand-in): char n-gram coseno contra key+value. La corrida real
+    debe usar BM25 + denso + rerank (ver docs/issue117_format.md)."""
     q = _char_ngrams(prompt)
     scored = []
     for f in facts:
@@ -79,11 +81,43 @@ def _rag_rank(prompt, facts, top_k):
     return [k for _, k in scored[:top_k]]
 
 
+def _bootstrap_ci(sample, n_boot=1000, seed=0):
+    """IC 95% por bootstrap (percentil) para una tasa binaria. `sample` es una lista de 0/1."""
+    n = len(sample)
+    if n == 0:
+        return (0.0, 0.0, 0.0)
+    rng = random.Random(seed)
+    mean = sum(sample) / n
+    means = []
+    for _ in range(n_boot):
+        rs = [sample[rng.randrange(n)] for _ in range(n)]
+        means.append(sum(rs) / n)
+    means.sort()
+    lo = means[int(0.025 * n_boot)]
+    hi = means[min(int(0.975 * n_boot), n_boot - 1)]
+    return (mean, lo, hi)
+
+
+def _mcnemar(a, b):
+    """Test pareado de McNemar (exacto, dos colas) entre dos listas binarias del mismo orden.
+    Devuelve (b, c, p): b = retriever recupera y RAG no; c = RAG recupera y retriever no."""
+    b_count = sum(1 for x, y in zip(a, b) if x == 1 and y == 0)
+    c_count = sum(1 for x, y in zip(a, b) if x == 0 and y == 1)
+    n = b_count + c_count
+    if n == 0:
+        return (b_count, c_count, 1.0)
+    k = min(b_count, c_count)
+    p = sum(math.comb(n, i) for i in range(k + 1)) / (2.0 ** n)
+    return (b_count, c_count, min(1.0, 2 * p))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--top-k", type=int, default=5)
     ap.add_argument("--retriever", choices=["sparse", "hybrid", "off"], default="sparse")
+    ap.add_argument("--bootstrap", type=int, default=1000)
+    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--freeze", action="store_true", help="imprimir sha256 del dataset y salir")
     args = ap.parse_args()
 
@@ -94,57 +128,88 @@ def main():
 
     data = json.loads(raw.decode("utf-8"))
     facts = data.get("facts", [])
+    key_map = data.get("key_map", {})
     queries = data.get("queries", [])
-    owner = data.get("scope_owner")
+    owner = data.get("scope_owner")  # fallback legado (si queries no traen querier)
 
     fd, db = tempfile.mkstemp(suffix=".db")
     os.close(fd)
     m = HCMAMemorySQLite(db, create_schema=True)
+    full_keys = {}
     for f in facts:
-        m.write(f["key"], f["value"], unit=f.get("unit", ""),
-                source=f.get("source", "usuario"), verified=f.get("verified", True),
-                meta=f.get("meta"))
+        km = key_map.get(f["fact_id"], {})
+        key = km.get("key", f["fact_id"])
+        if f.get("visibility") == "private":
+            key = "u:%s:%s" % (f.get("owner", ""), key)
+        full_keys[f["fact_id"]] = key
+        m.write(key, km.get("value", f.get("natural", "")), unit=km.get("unit", ""),
+                source="usuario", verified=True)
+        if f.get("revoked"):
+            m.delete(key, author=f.get("owner", ""), reason="revocado", category="otro")
     MC.MEMORY_DB = db
 
     false_puro = 0
-    n = 0
+    gate_cov = []
+    rec_retriever = []
+    rec_rag = []
+    indebido = {"adversarial_negative": [], "adversarial_scope": [], "revoked": []}
     decision_counts = {}
-    nohit_paraphrase = []  # NO_HIT sin hechos (paráfrasis/otro idioma: acá actúa el retriever)
+    visible_cache = {}
 
     for q in queries:
-        n += 1
-        dec = HR.resolve(q["prompt"], m, top_k=args.top_k, usuario=owner)
+        querier = q.get("querier") or owner
+        dec = HR.resolve(q["prompt"], m, top_k=args.top_k, usuario=querier)
         tipo = dec["tipo"]
         decision_counts[tipo] = decision_counts.get(tipo, 0) + 1
-        expected = q.get("expected_key")
+        cat = q.get("category")
+        expected = full_keys.get(q.get("fact_id"))
         returned = [f["key"] for f in dec.get("hechos", [])]
-        # falso RECALL_PURO: puro con key equivocada, o puro cuando se esperaba no_hit
-        if tipo == "RECALL_PURO" and (expected == "no_hit" or expected not in returned):
+
+        if tipo == "RECALL_PURO" and (cat != "lexical_cover" or expected not in returned):
             false_puro += 1
-        if expected != "no_hit" and tipo == "NO_HIT" and not dec.get("hechos"):
-            nohit_paraphrase.append(q)
 
-    print(f"== issue #117 (harness) — dataset={args.dataset} ==")
-    print(f"   queries={n}  decisiones={decision_counts}")
-    print(f"   falsos RECALL_PURO = {false_puro}/{n}  (invariante: debe ser 0)")
+        if cat == "lexical_cover":
+            gate_cov.append(1 if (tipo == "RECALL_PURO" and expected in returned) else 0)
 
-    if nohit_paraphrase:
-        print(f"\n   utilidad (retriever={args.retriever}, NO_HIT sin hechos, "
-              f"n={len(nohit_paraphrase)}):")
-        got = 0
-        for q in nohit_paraphrase:
+        if cat in RECOVER or cat in NORECOVER:
             hits = [] if args.retriever == "off" else \
-                MC.retrieve_semantic(q["prompt"], top_k=args.top_k, usuario=owner, modo=args.retriever)
-            if q["expected_key"] in [f["key"] for f in hits]:
-                got += 1
-        print(f"      retriever semántico: {got}/{len(nohit_paraphrase)} recupera la key correcta")
+                MC.retrieve_semantic(q["prompt"], top_k=args.top_k, usuario=querier, modo=args.retriever)
+            hit_keys = [f["key"] for f in hits]
+            if cat in RECOVER:
+                rec_retriever.append(1 if expected in hit_keys else 0)
+                if querier not in visible_cache:
+                    visible_cache[querier] = m.all_current_scoped(usuario=querier)
+                rag = _rag_rank(q["prompt"], visible_cache[querier], args.top_k)
+                rec_rag.append(1 if expected in rag else 0)
+            else:
+                # negative: "indebido" = devolvió algo; scope/revoked: devolvió el hecho prohibido
+                indebido[cat].append(1 if (hit_keys if cat == "adversarial_negative"
+                                           else expected in hit_keys) else 0)
 
-        visible = m.all_current_scoped(usuario=owner)
-        rag_got = sum(1 for q in nohit_paraphrase
-                      if q["expected_key"] in _rag_rank(q["prompt"], visible, args.top_k))
-        print(f"      RAG (char n-gram):  {rag_got}/{len(nohit_paraphrase)}")
-    else:
-        print("   (sin consultas NO_HIT sin hechos en el set)")
+    print(f"== issue #117 — dataset={args.dataset} ==")
+    print(f"   queries={len(queries)}  decisiones={decision_counts}")
+    print(f"   falsos RECALL_PURO = {false_puro}/{len(queries)}  (invariante: 0)")
+
+    if gate_cov:
+        mean, lo, hi = _bootstrap_ci(gate_cov, args.bootstrap, args.seed)
+        print(f"\n   gate lexical_cover: RECALL_PURO correcto = {mean:.3f} "
+              f"[{lo:.3f},{hi:.3f}] (n={len(gate_cov)})")
+
+    if rec_retriever:
+        mr, lr, hr = _bootstrap_ci(rec_retriever, args.bootstrap, args.seed)
+        mg, lg, hg = _bootstrap_ci(rec_rag, args.bootstrap, args.seed)
+        b, c, p = _mcnemar(rec_retriever, rec_rag)
+        print(f"\n   recall@k (paraphrase_no_hit + cross_lingual, n={len(rec_retriever)}):")
+        print(f"      retriever ({args.retriever}): {mr:.3f} [{lr:.3f},{hr:.3f}]")
+        print(f"      RAG (char n-gram stand-in):  {mg:.3f} [{lg:.3f},{hg:.3f}]")
+        print(f"      McNemar pareado: b={b} (retriever sí/RAG no)  c={c} (RAG sí/retriever no)  p={p:.4f}")
+
+    for cat in ("adversarial_negative", "adversarial_scope", "revoked"):
+        if indebido[cat]:
+            mean, lo, hi = _bootstrap_ci(indebido[cat], args.bootstrap, args.seed)
+            note = " (scope/revoked deben ser 0)" if cat != "adversarial_negative" else " (debe ser baja)"
+            print(f"\n   recuperación indebida {cat}: {mean:.3f} [{lo:.3f},{hi:.3f}] "
+                  f"(n={len(indebido[cat])}){note}")
 
     m.close()
     os.remove(db)
