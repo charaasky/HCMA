@@ -2094,6 +2094,23 @@ class HCMAMemorySQLite:
                         "fuente": r["fuente"], "version": r["version"], "score": score})
         return out
 
+    def all_current_scoped(self, usuario=None):
+        """Todos los hechos vigentes (authority=1, stale=0) visibles a `usuario` (público + privado
+        propio), excluyendo namespaces internos. Para construir índices de recuperación semántica
+        respetando el scope EN la query (nunca post-filtro)."""
+        sc, sp = _scope_sql("key", usuario)
+        rows = self.conn.execute(
+            "SELECT key, value, unit, fuente, version FROM facts "
+            "WHERE authority=1 AND stale=0 "
+            "AND key NOT LIKE 'resp:%' AND key NOT LIKE 'chunk:%' "
+            "AND key NOT LIKE 'revocado:%' AND key NOT LIKE 'u:%:revocado:%' "
+            "AND key NOT LIKE 'revocacion_pendiente:%' "
+            "AND key NOT LIKE 'skill:%' AND key NOT LIKE 'test:%' "
+            "AND key NOT LIKE 'skill_test:%' AND key NOT LIKE 'skill_uso:%' "
+            "AND " + sc + " ORDER BY key", sp).fetchall()
+        return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
+                 "fuente": r["fuente"], "version": r["version"]} for r in rows]
+
     def search_claimed(self, query, top_k=5, usuario=None):
         """Same as `search` but over the CLAIMS index (verified=0, authority=0, stale=0).
 

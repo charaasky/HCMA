@@ -1113,27 +1113,41 @@ def chat_completions(body):
                 else:
                     body = _inject_memory(body, MC.context_block(inject))
             else:
-                # CORTEX (P0): if the hippocampus has no facts, look up CHUNKS of ingested
-                # documents/books (external knowledge). First a DETERMINISTIC lookup by reference
-                # (Cap:Vers, e.g. 'traeme Juan 3:16'); otherwise it falls back to content search (FTS)
-                # and injects the relevant PORTION, not the whole book.
-                cap_vers = MC.chapter_verse_in_query(q)
-                if cap_vers:
-                    ch = MC.find_chunk_by_chapter_verse(cap_vers)
-                    if ch is not None:
-                        resp = _synthetic_response(model, MC.render_chunk(ch))
-                        resp["origen"] = "cortex"
-                        resp["procedencia"] = "cortex_ref"
-                        resp["llm_llamado"] = False
-                        resp["hcma_chunks"] = [{"key": ch["key"], "meta": ch.get("meta")}]
-                        return resp
-                chunks = MC.search_chunks(q, top_k=5)
-                if chunks:
-                    body = _inject_memory(body, MC.chunks_block(chunks))
-                    egress_info = {"injected": 0, "held": 0, "chunks": len(chunks)}
+                # (B) recuperación semántica OPCIONAL (HCMA_SEMANTIC_NOHIT; off por defecto):
+                # ofrece hechos vigentes (authority=1) semánticamente cercanos como contexto
+                # advisory. No toca el gate (ya decidió NO_HIT); rellena el hueco donde el léxico
+                # no vio nada. Solo facts del propio usuario (scope) vía retrieve_semantic.
+                _sem_mode = os.environ.get("HCMA_SEMANTIC_NOHIT", "off")
+                sem_facts = (MC.retrieve_semantic(q, top_k=5, usuario=usuario or None, modo=_sem_mode)
+                             if _sem_mode != "off" else [])
+                if sem_facts:
+                    inject = _egress_facts(sem_facts, base, provider)
+                    egress_info = {"injected": len(inject), "held": len(sem_facts) - len(inject),
+                                   "semantic": True}
+                    body = _inject_memory(body,
+                                          MC.semantic_block(inject) if inject else MC.no_memory_block())
                 else:
-                    body = _inject_memory(body, MC.no_memory_block())
-                    egress_info = {"injected": 0, "held": 0}
+                    # CORTEX (P0): if the hippocampus has no facts, look up CHUNKS of ingested
+                    # documents/books (external knowledge). First a DETERMINISTIC lookup by reference
+                    # (Cap:Vers, e.g. 'traeme Juan 3:16'); otherwise it falls back to content search (FTS)
+                    # and injects the relevant PORTION, not the whole book.
+                    cap_vers = MC.chapter_verse_in_query(q)
+                    if cap_vers:
+                        ch = MC.find_chunk_by_chapter_verse(cap_vers)
+                        if ch is not None:
+                            resp = _synthetic_response(model, MC.render_chunk(ch))
+                            resp["origen"] = "cortex"
+                            resp["procedencia"] = "cortex_ref"
+                            resp["llm_llamado"] = False
+                            resp["hcma_chunks"] = [{"key": ch["key"], "meta": ch.get("meta")}]
+                            return resp
+                    chunks = MC.search_chunks(q, top_k=5)
+                    if chunks:
+                        body = _inject_memory(body, MC.chunks_block(chunks))
+                        egress_info = {"injected": 0, "held": 0, "chunks": len(chunks)}
+                    else:
+                        body = _inject_memory(body, MC.no_memory_block())
+                        egress_info = {"injected": 0, "held": 0}
 
     # Calculation router: if the query looks like a calculation and memory did not answer it, try the
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
