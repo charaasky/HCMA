@@ -164,8 +164,8 @@ def retirar_legacy(m, surfaces, dry_run=False):
     afectados = []
     for s in surfaces:
         keys = [r["key"] for r in m.conn.execute(
-            "SELECT key FROM facts WHERE (key=? OR key LIKE ?) AND authority=1 AND stale=0",
-            (s, s + ":%")).fetchall()]
+            "SELECT key FROM facts WHERE (key=? OR substr(key,1,?)=?) AND authority=1 AND stale=0",
+            (s, len(s) + 1, s + ":")).fetchall()]
         for k in keys:
             if dry_run:
                 afectados.append({"key": k, "retirados": 0})
@@ -214,15 +214,15 @@ def validate_alias_invariants(m):
     for r in alias_rows:
         s = r["key"][len("alias:"):]
         vivos = m.conn.execute(
-            "SELECT COUNT(*) FROM facts WHERE (key=? OR key LIKE ?) AND authority=1 AND stale=0",
-            (s, s + ":%")).fetchone()[0]
+            "SELECT COUNT(*) FROM facts WHERE (key=? OR substr(key,1,?)=?) AND authority=1 AND stale=0",
+            (s, len(s) + 1, s + ":")).fetchone()[0]
         if vivos:
             violaciones.append({"invariante": "I2", "surface": s,
                                 "detalle": f"existe alias:{s} y hay {vivos} claves {s}/{s}:* vivas"})
         t = _value(r["value"])
         if not m.conn.execute(
-                "SELECT COUNT(*) FROM facts WHERE key LIKE ? AND authority=1 AND stale=0",
-                (t + ":%",)).fetchone()[0]:
+                "SELECT COUNT(*) FROM facts WHERE substr(key,1,?)=? AND authority=1 AND stale=0",
+                (len(t) + 1, t + ":")).fetchone()[0]:
             violaciones.append({"invariante": "I3", "surface": s, "target": t,
                                 "detalle": f"target {t} sin hechos verified"})
     return violaciones

@@ -191,7 +191,7 @@ def stem_token(tok):
 # solo en meta) para que "un solo verified por key" valga por dueño y el filtro de lectura sea un
 # predicado sobre la key, aplicado DENTRO de la misma query (antes del LIMIT, nunca post-filtro).
 PRIV_PREFIX = "u:"
-_RE_DUENO = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_RE_DUENO = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}\Z")
 
 
 def dueno_id(usuario):
@@ -873,7 +873,8 @@ class HCMAMemorySQLite:
                 if row is not None and _dec(row["value"]) == value and row["unit"] == unit:
                     c.execute("ROLLBACK")
                     return row["version"]
-                c.execute("UPDATE facts SET stale=1 WHERE key=? AND verified=0 AND authority=0 AND stale=0",
+                c.execute("UPDATE facts SET stale=1 WHERE key=? AND verified=0 AND authority=0 AND stale=0 "
+                          "AND fuente LIKE 'mcp:%'",
                           (key,))
                 meta = dict(meta or {})
                 meta["tipo"] = "observed"
@@ -1232,8 +1233,8 @@ class HCMAMemorySQLite:
         out = set()
         pref = entidad + ":"
         for r in self.conn.execute(
-                "SELECT key FROM facts WHERE key LIKE ? AND authority=1 AND stale=0",
-                (pref + "%",)).fetchall():
+                "SELECT key FROM facts WHERE substr(key,1,?)=? AND authority=1 AND stale=0",
+                (len(pref), pref)).fetchall():
             out.add(r["key"][len(pref):])
         return out
 
