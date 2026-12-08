@@ -2733,10 +2733,12 @@ class Handler(BaseHTTPRequestHandler):
             if action == "delete":
                 if not isinstance(reason, str) or not reason.strip():
                     return self._send(400, {"ok": False, "error": "reason for deletion is required"})
-                if _n_users_active() <= 1:
-                    # single-user: there is no co-validator -> direct deletion (audited + denylist)
+                import sqlite_memory as SM
+                if SM.deletion_route(key, author, _n_users_active()) == "direct":
+                    # self-deletion del dueño (o mono-usuario sin co-validador) → sin quorum
                     r = _delete_fact_via_monitor(key, author, reason, category)
                 else:
+                    # tercero (ofensivo / orden judicial / otro) → quorum multi-firma
                     r = _propose_revocation_via_monitor(key, author, reason, category)
             else:
                 r = _restore_fact_via_monitor(key, author, reason)

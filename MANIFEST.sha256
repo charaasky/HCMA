@@ -1,5 +1,5 @@
 {
- "commit": "a3831e9d4860ee7110789057818c7396a13b43c1",
+ "commit": "245a65a293c553c0f7a301e0a0173f11c06bfd42",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -24,7 +24,7 @@
   "architecture/benchmark/test_benchmark_harness.py": "eed5b5a1cd86eaab44286e5bbdff4c17ee9f50f7e6419ca6d52ec257ca522dab",
   "architecture/benchmark/test_faults.py": "d66531804d7a916f55450b110118570214886ebdfb589e104d360f73f74208c6",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "97a654996d5eb088fe34c2f745786c793bc491b6efc48ec637afe47b671e21a0",
+  "architecture/dashboard/app.py": "bb4f22ccbb9c455a21863bd92e4e2c13b74e53f8f10ecf758ac270380b642277",
   "architecture/dashboard/auth.py": "1df0eb66b038d602100e3d7cd15d5fb28a42aa9ed4d79f90ba5e565449eb2789",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "7c58f241201e10f7616fd29a413214880d98290c971173ee2ad13f38bb593c20",
@@ -325,7 +325,7 @@
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
-  "architecture/scripts/sqlite_memory.py": "9b59f75494d90bc8eaaf1f41f322c84e06f4ad3ccea24a5cd1854bf1827ea1be",
+  "architecture/scripts/sqlite_memory.py": "5995529a2648ab51d5e54554669c3d54a526c14761469af1437833c080b69d2f",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
   "architecture/scripts/suite_adversarial.py": "7dd773942b001850a9ff703700dbd5e2db8d8a881ab92e36d02b0506affbaac6",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",
@@ -366,6 +366,7 @@
   "architecture/scripts/test_cross_check.py": "2ad4d6110aa2038bb045c01efbbcf8df9ed523a53a5414ee20a754af2e8b0bd9",
   "architecture/scripts/test_cross_module_attrs.py": "da42718006ca4a693f761129696e50605fd2159f4545896b872d03e81ab389e1",
   "architecture/scripts/test_d3.py": "0a683b3e6fdc0798bfa55c1dec3264be3ff5525c1f05df819924e43982a8f4db",
+  "architecture/scripts/test_deletion_route.py": "a1ebe3099a405acc1ec3722b00347e63ca840de8f558ec76f0774f5da0b28d3a",
   "architecture/scripts/test_dense_service.py": "4a3c6a19d8da3b62e291766ea1d7389f4a28bceb871755676d214eb76fc54548",
   "architecture/scripts/test_deontic_falsification.py": "efa5b71fdc636e1b14c224c80f39d0e7a11016c84225e0d125d4555545d42bdc",
   "architecture/scripts/test_deontics.py": "769bc7a3a9a22e97a7849a5eed18b578467b683fbac6c2a54af308f81d2cdacf",
