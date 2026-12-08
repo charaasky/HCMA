@@ -113,7 +113,8 @@ def main():
     v2 = D._store_version()
     check(v2 > v1, "dense _store_version: restore() incrementa MAX(seq) (invalida cache)")
     mw.close()
-    D._cache.update({"model": object(), "docs": [], "embs": [], "usuario": None, "store_version": v2})
+    D._caches = {None: {"model": object(), "docs": [], "embs": [], "usuario": None, "store_version": v2}}
+    D._caches_order = [None]
     check(not D._needs_rebuild(None), "dense _needs_rebuild: false si el store no cambió")
     mw = HCMAMemorySQLite(db, create_schema=False)
     mw.delete("color_perro", author="alice", reason="otro", category="otro")

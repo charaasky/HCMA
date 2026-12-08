@@ -414,6 +414,11 @@ ceiling — the absolute numbers are optimistic. The HCMA-specific invariant (ze
 `RECALL_PURO` with the retriever on/off) is measured on the `#117` fact set, not MIRACL.
 Reproduce: `.venv-semantic/bin/python architecture/benchmark/bench_miracl.py --lang es`.
 
+The `#117` invariant/utility benchmark (false `RECALL_PURO` = 0; NO_HIT recovery vs a RAG baseline):
+`python3 architecture/benchmark/bench_117.py --dataset architecture/benchmark/data/issue117_seed.json`.
+The seed is a **placeholder** — the held-out set must be non-author-generated and frozen with
+`bench_117.py --dataset <set> --freeze` (records the SHA-256).
+
 ### Status
 
 Wired into the gateway (`HCMA_SEMANTIC_NOHIT`, off by default). `sparse` works in-process (zero

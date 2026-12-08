@@ -115,6 +115,7 @@ architecture/firecracker/linux-*/
 # Manifest/precios del benchmark (anclas de reproducibilidad, NO regenerables)
 !architecture/benchmark/data/manifest.json
 !architecture/benchmark/reproduce/prices.json
+!architecture/benchmark/data/issue117_seed.json
 
 # artefactos de TLC (regenerables)
 spec/tla/states/
