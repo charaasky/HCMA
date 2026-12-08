@@ -49,7 +49,7 @@ v = m.write("secreto", "la formula Y", source="usuario", verified=True)
 check("2) memo 'supersede' no bloquea un update distinto", isinstance(v, int))
 m.close()
 
-# 3) key mixta (supersede + relearn) deja de auto-aplicar
+# 3) key mixta (supersede + relearn) deja de auto-aplicar → default deny-by-(key,value)
 m = _revoked()
 m.record_intent("secreto", "supersede", author="humano")
 m.record_intent("secreto", "relearn", author="humano")

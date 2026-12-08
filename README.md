@@ -82,6 +82,11 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Quorum / multisignature deletion** — a governed fact is deleted only after N distinct human
   validators (Ed25519 per validator) propose → vote → reach quorum → execute. The tombstone
   (`revocado:<key>`) is a denylist that blocks re-appearance.
+- **Revocation denylist: deny-by-(key,value) + `intent`** — revoking a fact blocks re-writing the
+  *same (key, value)*, not the whole key. A re-write with a *different* value is ambiguous, so the
+  dashboard **asks**: `supersede` (new value) or `relearn` (same content re-said). The answer is
+  **memoized per key** (`intento:<key>`), so the system learns and stops asking. Only the human
+  (governance channel) can declare `intent`; the agent cannot.
 - **Direct single-user deletion** — with a single active user (no co-validator for quorum), a
   human deletes directly (`eliminar_hecho`), audited in the hash chain.
 - **Restore** — a human can restore a revoked fact.
@@ -335,11 +340,10 @@ Known limitations (deliberate trade-offs, documented so the papers don't overcla
   but the content stays on disk as **tamper-evident forensic evidence**. "Forgetting" is
   invalidation + denylist, not byte-level erasure.
 - **The denylist is deny-by-(key,value), scoped to the same key** — revoking a fact blocks only
-  re-writing the **same value under the same key** (plus an explicit `intent='relearn'`); a different
-  value under the same key is an allowed update, and a revocation by A never blocks B's writes
-  (no cross-key value comparison). This is a deliberate trade-off: a *reformulated* re-learning of
-  the revoked content slips through by default (under-block) and must be closed by declaring
-  `intent='relearn'` at write time — capturing intent instead of inferring it from string similarity.
+  re-writing the **same value under the same key** (plus an explicit `intent='relearn'`), and a
+  revocation by A never blocks B's writes (no cross-key value comparison). A *different* value under
+  a revoked key is ambiguous: the dashboard asks `supersede`/`relearn` and **memoizes** the answer
+  per key, instead of inferring intent from string similarity.
 - **The hash chain is unkeyed** — `facts_log` is a SHA-256 chain without a secret, so an attacker
   with full write access to the store could recompute it. The real trust anchor lives **outside the
   store**: the signed checkpoint (`checkpoint.json` + Ed25519 `checkpoint.sig` against

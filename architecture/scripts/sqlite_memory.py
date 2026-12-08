@@ -1491,15 +1491,15 @@ class HCMAMemorySQLite:
         return out
 
     def memoized_intent(self, key):
-        """Intención memoizada para `key` (solo 'relearn' se auto-aplica, por ser conservadora:
-        bloquea, no permite). None si no hay memo o si la key es 'mixta' (historial contradictorio)."""
+        """Intención memoizada para `key` ('supersede'|'relearn'), o None si no hay memo o si la
+        key es 'mixta' (historial contradictorio → no auto-aplicar, preguntar)."""
         cur = self.current(_intent_key(key))
         if cur is None:
             return None
         val = cur.get("value") or {}
         if val.get("mixto"):
             return None
-        return val.get("intento") if val.get("intento") == "relearn" else None
+        return val.get("intento")
 
     def record_intent(self, key, intent, author=None):
         """Memoiza la intención declarada (`intent`) para `key` como hecho gobernado `intento:<key>`.
@@ -1529,6 +1529,22 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
             raise
 
+    def needs_clarification(self, key, value):
+        """True si el write a una key revocada es ambiguo (value distinto al revocado, sin intent
+        ni memo): el humano debe declarar 'supersede' (valor nuevo) o 'relearn' (mismo contenido).
+        Es la señal que la FACHADA usa para 'repreguntar'; el store sigue deny-by-(key,value)."""
+        if _es_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
+            return False
+        t = self.current(_tombstone_key(key))
+        if t is None:
+            return False
+        v = t.get("value") or {}
+        if self.memoized_intent(key) is not None:
+            return False  # memo auto-aplica
+        if v.get("value_hash") and v["value_hash"] == _value_hash(value):
+            return False  # mismo value: bloqueo determinista, no ambiguo
+        return True
+
     def _denylist_match(self, key, value, intent=None):
         """Devuelve None si el write es aceptable, o un dict de rechazo si re-aprende la MISMA key
         revocada. `intent` declara la intención del write: 'supersede' (valor nuevo, permitido) o
@@ -1549,14 +1565,18 @@ class HCMAMemorySQLite:
         if intent == "relearn":
             return {"tipo": "relearn", "hash": v.get("value_hash"), "motivo": v.get("motivo"),
                     "categoria": v.get("categoria"), "key": key}
-        # sin intent explícito: consultar el memo por key (solo 'relearn' se auto-aplica).
-        if self.memoized_intent(key) == "relearn":
+        # sin intent explícito: consultar el memo por key.
+        memo = self.memoized_intent(key)
+        if memo == "supersede":
+            return None  # memo: esta key se actualiza
+        if memo == "relearn":
             return {"tipo": "relearn", "hash": v.get("value_hash"), "motivo": v.get("motivo"),
                     "categoria": v.get("categoria"), "key": key}
-        # default: deny-by-(key,value) — bloquear solo si el valor coincide exacto
+        # deny-by-(key,value): mismo valor → bloquear.
         if v.get("value_hash") and v["value_hash"] == _value_hash(value):
             return {"tipo": "valor", "hash": v["value_hash"], "motivo": v.get("motivo"),
                     "categoria": v.get("categoria"), "key": key}
+        # value distinto, sin intent ni memo: permitido (deny-by-(key,value), spec Lean `denied`).
         return None
 
     # ── Multisignature deletion (validator quorum) ───────────────────────────
