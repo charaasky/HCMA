@@ -58,8 +58,8 @@ check("--net" not in argv, "firecracker: sin --net (network-interfaces vacío en
 argv = m.build_cloud_hypervisor_argv(config, ch="/usr/bin/cloud-hypervisor")
 check(argv[0] == "/usr/bin/cloud-hypervisor", "cloud-hypervisor: binario")
 check("--kernel" in argv and "/var/lib/hcma-firecracker/vmlinux" in argv, "cloud-hypervisor: kernel")
-check(any(a == "path=/var/lib/hcma-firecracker/rootfs.ext4,readonly=on" for a in argv),
-      "cloud-hypervisor: rootfs read-only")
+check(any(a == "path=/var/lib/hcma-firecracker/rootfs.ext4,readonly=on,image_type=raw" for a in argv),
+      "cloud-hypervisor: rootfs read-only + image_type=raw")
 check("--cpus" in argv and "boot=4" in argv, "cloud-hypervisor: cpus boot=4")
 check("--memory" in argv and "size=8192M" in argv, "cloud-hypervisor: memory size=8192M")
 check("--vsock" in argv and "cid=3,socket=/run/hcma/vsock.sock" in argv,

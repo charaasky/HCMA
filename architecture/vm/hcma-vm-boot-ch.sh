@@ -32,7 +32,7 @@ CMDLINE="console=ttyS0 reboot=k panic=1 init=/init"   # sin 'pci=off' (el perfil
 echo "== booteando Cloud Hypervisor (stdout → $CHOUT, stderr → $CHERR) =="
 "$CH" \
   --kernel "$KERNEL" \
-  --disk "path=$ROOTFS,readonly=on" \
+  --disk "path=$ROOTFS,readonly=on,image_type=raw" \
   --cpus boot=1 \
   --memory size=512M \
   --vsock "cid=3,socket=$VSOCK" \

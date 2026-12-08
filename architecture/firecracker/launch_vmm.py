@@ -59,7 +59,7 @@ def build_cloud_hypervisor_argv(config_path, ch=None):
 
     argv = [ch, "--kernel", kernel]
     if rootfs:
-        argv += ["--disk", f"path={rootfs},readonly=on"]
+        argv += ["--disk", f"path={rootfs},readonly=on,image_type=raw"]
     argv += ["--cpus", f"boot={vcpu}"]
     argv += ["--memory", f"size={mem}M"]
     argv += ["--vsock", f"cid={cid},socket={uds}"]
