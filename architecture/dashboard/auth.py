@@ -197,9 +197,9 @@ def totp_offset(secret, code, max_window=12):
 
 
 def verify_totp_once(username, secret, code, window=TOTP_WINDOW):
-    """(hallazgo 18) valida el TOTP y RECHAZA el reuso dentro de la misma ventana: compara el
-    contador aceptado (paso de 30 s) contra `last_totp_counter` y lo actualiza. Returns (ok, need_code).
-    """
+    """(hallazgo 18) valida el TOTP y RECHAZA el reuso dentro de la misma ventana. El anti-reuso es
+    ATÓMICO: un único UPDATE condicional (contador estrictamente mayor), así UNA sola conexión gana ante
+    logins concurrentes. Returns bool (True = código válido y no reusado)."""
     code = str(code or "").strip()
     if not secret or len(code) != 6 or not code.isdigit():
         return False
@@ -207,18 +207,14 @@ def verify_totp_once(username, secret, code, window=TOTP_WINDOW):
     for i in range(-window, window + 1):
         ctr = now + i
         if hmac.compare_digest(_totp(secret, ctr), code):
-            # anti-reuso: el contador debe ser ESTRICTAMENTE mayor que el último aceptado
             c = _db()
             try:
-                cur = c.execute("SELECT last_totp_counter FROM users WHERE username=?",
-                                (username,)).fetchone()
-                last = (cur[0] if cur and cur[0] is not None else 0)
-                if ctr <= last:
-                    return False
-                c.execute("UPDATE users SET last_totp_counter=? WHERE username=?",
-                          (ctr, username))
+                cur = c.execute(
+                    "UPDATE users SET last_totp_counter=? "
+                    "WHERE username=? AND COALESCE(last_totp_counter,0) < ?",
+                    (ctr, username, ctr))
                 c.commit()
-                return True
+                return cur.rowcount == 1
             finally:
                 c.close()
     return False
@@ -501,6 +497,15 @@ def update_user(username, role=None, enabled=None, allowed_ips=None, session_ttl
             session_ttl = int(session_ttl)
             if session_ttl <= 0:
                 session_ttl = None  # 0/negative => NULL => use global default
+        # (issue #140) no deshabilitar/degradar al último admin activo
+        was_active_admin = (cur["role"] == "admin" and cur["enabled"] == 1)
+        will_disable_or_demote = (enabled == 0) or (role != "admin")
+        if was_active_admin and will_disable_or_demote:
+            others = c.execute(
+                "SELECT COUNT(*) n FROM users WHERE role='admin' AND enabled=1 AND username!=?",
+                (username,)).fetchone()["n"]
+            if others < 1:
+                raise ValueError("no se puede deshabilitar/degradar al último admin activo")
         c.execute("UPDATE users SET role=?, enabled=?, allowed_ips=?, session_ttl=? WHERE username=?",
                   (role, enabled, allowed_ips, session_ttl, username))
         c.commit()
