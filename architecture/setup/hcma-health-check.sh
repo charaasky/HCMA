@@ -20,6 +20,16 @@ if [ -f /etc/hcma/dash.env ]; then
 fi
 DASH_PORT="${HCMA_DASH_PORT:-8787}"
 
+# (Fase 1.6) VMM activo: /etc/hcma/vmm.env (autoritativo) -> env -> firecracker.
+VMM="${HCMA_VMM:-firecracker}"
+if [ -f /etc/hcma/vmm.env ]; then
+  . /etc/hcma/vmm.env
+fi
+case "$VMM" in
+  cloud-hypervisor) VMM_BIN="/usr/bin/cloud-hypervisor"; VMM_UNIT="hcma-cloud-hypervisor.service" ;;
+  *) VMM_BIN="/usr/bin/firecracker"; VMM_UNIT="hcma-firecracker.service" ;;
+esac
+
 id hcma-agent   >/dev/null 2>&1 && ok "hcma-agent   (uid $(id -u hcma-agent))"   || bad "hcma-agent"
 id hcma-signer  >/dev/null 2>&1 && ok "hcma-signer  (uid $(id -u hcma-signer))"  || bad "hcma-signer"
 id hcma-monitor >/dev/null 2>&1 && ok "hcma-monitor (uid $(id -u hcma-monitor))" || bad "hcma-monitor"
@@ -27,8 +37,8 @@ id hcma-proxy   >/dev/null 2>&1 && ok "hcma-proxy   (uid $(id -u hcma-proxy))"  
 getent group hcma-red >/dev/null 2>&1 && ok "hcma-red group present" || bad "hcma-red group present"
 
 # Hardware boundary: Firecracker replaces gVisor. gVisor remains legacy (informational).
-[ -x /usr/bin/firecracker ] \
-  && ok "firecracker installed (/usr/bin/firecracker)" || bad "firecracker installed (/usr/bin/firecracker)"
+[ -x "$VMM_BIN" ] \
+  && ok "${VMM} installed ($VMM_BIN)" || bad "${VMM} installed ($VMM_BIN)"
 [ -f /var/lib/hcma-firecracker/vmlinux ] \
   && ok "guest vmlinux present" || bad "guest vmlinux present (/var/lib/hcma-firecracker/vmlinux)"
 [ -f /var/lib/hcma-firecracker/rootfs.ext4 ] \
@@ -41,9 +51,9 @@ systemctl is-enabled --quiet hcma-monitor.service  && ok "hcma-monitor  enabled"
 systemctl is-enabled --quiet hcma-proxy.service    && ok "hcma-proxy    enabled" || bad "hcma-proxy    enabled"
 systemctl is-enabled --quiet hcma-dashboard.service && ok "hcma-dashboard enabled" || bad "hcma-dashboard enabled"
 if [ "${HCMA_SKIP_FIRECRACKER:-0}" = "1" ]; then
-  echo "  · hcma-firecracker omitted (dev mode, HCMA_SKIP_FIRECRACKER=1)"
+  echo "  · ${VMM_UNIT} omitted (dev mode, HCMA_SKIP_FIRECRACKER=1)"
 else
-  systemctl is-enabled --quiet hcma-firecracker.service && ok "hcma-firecracker enabled" || bad "hcma-firecracker enabled"
+  systemctl is-enabled --quiet "$VMM_UNIT" && ok "${VMM_UNIT} enabled" || bad "${VMM_UNIT} enabled"
 fi
 if [ "${HCMA_SKIP_PX_MOTOR:-0}" = "1" ]; then
   echo "  · hcma-px-motor omitted (dev mode, HCMA_SKIP_PX_MOTOR=1)"
