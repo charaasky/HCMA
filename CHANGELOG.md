@@ -8,6 +8,20 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Feature: purge_user (borrado de cuenta — privados siempre, públicos a elección) — 2026-12-08
+
+- **Nuevo (memoria)** `sqlite_memory.HCMAMemorySQLite.purge_user(owner, delete_public=False)` — al
+  borrar la cuenta: borra SIEMPRE los privados `u:<dueño>:*` (verified Y claimed, no los consulta
+  nadie más); borra los públicos con autoría `meta.usuario == owner` SOLO si `delete_public=True`
+  (elección del usuario: sus públicos pudieron ser reutilizados/derivados). Usa `delete()` por key
+  (borrado por herencia: cascada a derivados). La autoría pública es la del chat (`meta.usuario`);
+  otros públicos (documentos/cálculo) no llevan `meta.usuario` y quedan fuera.
+- **Test** `test_purge_user.py` — privados verified+claimed siempre; públicos/respuestas a elección;
+  otro usuario intacto; cascada a derivado de otro usuario.
+- **Pendiente (wiring)** `auth.delete_user` aún bloquea el auto-borrado (`username == actor`) y no
+  llama a `purge_user`; falta el endpoint del dashboard con el flag `delete_public`.
+- **Verificado por ejecución** — `test_purge_user.py` (0 FAIL).
+
 ## Gobernanza: self-deletion sin quorum; quorum solo para terceros — 2026-12-08
 
 - **Política (decisión)** `sqlite_memory.deletion_route` + `dashboard/app.py` — el borrado deja de
