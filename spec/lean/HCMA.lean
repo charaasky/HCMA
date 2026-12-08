@@ -582,7 +582,7 @@ theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by 
 theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by simp [agentAllows]
 
 -- ── Tether (política): el agente NO escribe namespaces reservados ───────────
--- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (29 prefijos): estado/gobernanza
+-- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (30 prefijos): estado/gobernanza
 -- (incidente:, herramienta:, tarea:, sesion:, pubkey:, accion_gobernada:, …), derivados
 -- (chunk:, forecast:, skill:, test:, …), infraestructura ES→EN (tool:, entregable:, …) y artifacts.
 -- No es un subconjunto: replica exactamente la denylist que `propuesta_write` consulta.
@@ -591,7 +591,7 @@ def reservedNamespace (key : String) : Bool :=
   key.startsWith "incidente:" || key.startsWith "herramienta:" || key.startsWith "tarea:"
     || key.startsWith "sesion:" || key.startsWith "pubkey:" || key.startsWith "accion_gobernada:"
     || key.startsWith "autorizacion:" || key.startsWith "necesidad:" || key.startsWith "revocacion_pendiente:"
-    || key.startsWith "revocado:"
+    || key.startsWith "revocado:" || key.startsWith "intento:"
     || key.startsWith "resp:" || key.startsWith "quorum_cambio_pendiente" || key.startsWith "alias:"
     || key.startsWith "u:" || key.startsWith "chunk:" || key.startsWith "forecast:"
     || key.startsWith "skill:" || key.startsWith "test:" || key.startsWith "skill_test:"

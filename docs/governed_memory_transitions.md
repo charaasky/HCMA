@@ -121,6 +121,12 @@ H4 queda **refutada** en `transitions_hypotheses.py` (ya no over-block); H5 se c
 `intent` es **gobernanza-only**: `monitor_facade.request()` lo rechaza fuera del canal `gobernanza`
 (el agente no puede declararlo; test `tests/test_intent_governance.py`).
 
+**Memoización (aprender a diferenciar por key):** `record_intent`/`memoized_intent` guardan la
+intención declarada en `intento:<key>` (hecho gobernado, mismo alcance). Solo `relearn` se
+auto-aplica (conservador: bloquea, no permite): una key marcada `relearn` bloquea reformulaciones
+futuras sin re-declarar. Una key **mixta** (declarada `supersede` y `relearn`) deja de auto-aplicarse
+(preguntar). Test: `tests/test_intent_memoization.py`. Medición previa: `tests/bench_clarification*.py`.
+
 ## Comportamiento a documentar (no bugs)
 
 - **H2**: dos claims anónimos (`author=None`, sin `meta.usuario`) del mismo key+value colapsan en una
