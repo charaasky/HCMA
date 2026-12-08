@@ -1,5 +1,5 @@
 {
- "commit": "d17d31fa1c6c6d70b0ab080fc8221d19fd219fe6",
+ "commit": "b43c8954efe76f1c8dbeeb5e516ef1baf9559ec0",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -83,10 +83,10 @@
   "architecture/firecracker/gpu_mode_sign.py": "0620d1b7699e78a1f1a9471a51d896d84b51f3983777df5e36a6abcd90e2079d",
   "architecture/firecracker/gpu_passthrough_check.py": "4a11431039e2c56e2cdcf26b4e58b3d753d4075e189d6e9383db1ceab9538a80",
   "architecture/firecracker/launch.py": "b747fccc29d790ddef0d153959f9a37fc49f47c6570e199fff8421725784393e",
-  "architecture/firecracker/launch_vmm.py": "2cafe218985c942d6f12d4bca5296f440ec90d05c22ff979e204b17ab815ce11",
+  "architecture/firecracker/launch_vmm.py": "8b3c4834fbfc48caf48a691672a3b291f8a55fa8be3ed18588560b8d009e8929",
   "architecture/firecracker/test_gpu_mode_sign.py": "ed07d85c4ff7dea37adba0cb4043bd73eb76f77e9cb285d758999c0e4069af5b",
   "architecture/firecracker/test_gpu_passthrough_check.py": "f3b266ca2272bc3d31b746d4f51338932b2d6d96364c842e899a7df547c4b60a",
-  "architecture/firecracker/test_launch_vmm.py": "44b7facdf326a8c342e19db58b03d7f9995f39a007a8951e9e42204a8f4da522",
+  "architecture/firecracker/test_launch_vmm.py": "5b943dd9e68ed26e6f5b2c15a956f071a9171c970dc6e17938a559cee2078889",
   "architecture/gvisor/build_ngspice.sh": "dfd29025fe43423f35b0f8c48c4bce5163fd34bbf3c81a0da3d32b2211a907f8",
   "architecture/gvisor/build_rootfs.sh": "39772f3ed0fd0f0291ee6e6cd33c3f3d5f541280f59cbc0571f79f4a478a51f0",
   "architecture/gvisor/build_rootfs_agent.sh": "f13ed5d76b27fb6794d7faa295b2f1a930dbfd42603137103f016c7f14204f4a",

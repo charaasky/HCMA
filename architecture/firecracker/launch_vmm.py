@@ -15,6 +15,11 @@ Verificado (Fase 1.3): Cloud Hypervisor usa la MISMA convención que Firecracker
 iniciadas por el guest: `<socket>_<port>` (docs/vsock.md de CH). El monitor escucha en STREAM
 (AF_UNIX/SOCK_STREAM, hcma_monitor_daemon.py), que es el default de CH (`socket_type=stream`).
 No hace falta shim ni cambio en el monitor; `--vsock cid=<cid>,socket=<uds>` alcanza.
+
+Modo GPU (Fase 2.2): con `HCMA_GPU_MODE=1`, ANTES de arrancar se re-verifica la evidencia VFIO
+firmada y FRESCA (`gpu_mode_sign.py verificar --fresh`, mismo mecanismo que `hcma-ctl gpu-status`).
+Si la evidencia falta, no verifica, o quedó obsoleta (boot_id/grupo/dispositivos/bindings), NO
+arranca (fail-closed). El passthrough del dispositivo en sí (`--device`) es Fase 3.
 """
 import json
 import os
@@ -25,6 +30,10 @@ FIRECRACKER = os.environ.get("HCMA_FIRECRACKER", "/usr/bin/firecracker")
 CH = os.environ.get("HCMA_CLOUD_HYPERVISOR", "/usr/bin/cloud-hypervisor")
 CONFIG = os.environ.get("HCMA_VMM_CONFIG", "/var/lib/hcma-firecracker/config.json")
 API_SOCK = os.environ.get("HCMA_FIRECRACKER_API_SOCK", "/run/hcma-firecracker/api.sock")
+GPU_MODE = os.environ.get("HCMA_GPU_MODE", "0") == "1"
+GPU_SIGNER = os.environ.get(
+    "HCMA_GPU_MODE_SIGNER",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "gpu_mode_sign.py"))
 
 
 def _load_config(path):
@@ -78,11 +87,42 @@ def build_argv(vmm, config_path, **kw):
     raise ValueError(f"VMM desconocido: {vmm!r}")
 
 
+def verify_gpu_mode(signer=None):
+    """Fail-closed: en modo GPU, la evidencia VFIO firmada debe ser válida Y fresca antes de arrancar.
+
+    Invoca `gpu_mode_sign.py verificar --fresh`. Devuelve `(ok, detail)`; `ok=True` solo si el firmante
+    valida la firma y la frescura (boot_id/grupo/dispositivos/bindings coinciden con lo firmado).
+    `signer` es inyectable para tests."""
+    s = signer or GPU_SIGNER
+    if not os.path.exists(s):
+        return False, f"gpu_mode_sign.py no encontrado en {s} (seteá HCMA_GPU_MODE_SIGNER)"
+    try:
+        r = subprocess.run([sys.executable, s, "verificar", "--fresh"],
+                           capture_output=True, text=True, timeout=60)
+    except Exception as e:  # noqa: BLE001 — fail-closed: cualquier error de ejecución deshabilita GPU
+        return False, f"verificar --fresh no se pudo ejecutar: {e}"
+    if r.returncode == 0:
+        return True, "evidencia GPU válida y fresca"
+    try:
+        reason = json.loads(r.stdout).get("reason", "")
+    except Exception:
+        reason = ""
+    return False, reason or (r.stdout or r.stderr or "").strip() or f"verificar --fresh exit={r.returncode}"
+
+
 def main():
     vmm = os.environ.get("HCMA_VMM", "firecracker")
     if vmm not in ("firecracker", "cloud-hypervisor"):
         print(f"VMM desconocido: {vmm!r}", file=sys.stderr)
         sys.exit(1)
+    if GPU_MODE and vmm != "cloud-hypervisor":
+        print("HCMA_GPU_MODE=1 exige HCMA_VMM=cloud-hypervisor (VFIO passthrough)", file=sys.stderr)
+        sys.exit(1)
+    if GPU_MODE:
+        ok, detail = verify_gpu_mode()
+        if not ok:
+            print(f"modo GPU: evidencia rechazada — {detail}", file=sys.stderr)
+            sys.exit(1)
     if not os.path.exists(CONFIG):
         print(f"config.json not found at {CONFIG}", file=sys.stderr)
         sys.exit(1)
