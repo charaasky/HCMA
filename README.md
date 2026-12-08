@@ -335,10 +335,14 @@ yet formally verified.
 
 Known limitations (deliberate trade-offs, documented so the papers don't overclaim):
 
-- **Deletion is logical, not physical erasure** — `delete` marks facts `stale` and writes a
-  `revocado:<key>` denylist (content hash) that blocks re-appearance of the **same (key, value)**,
-  but the content stays on disk as **tamper-evident forensic evidence**. "Forgetting" is
-  invalidation + denylist, not byte-level erasure.
+- **Deletion is logical in the store; artifact blobs are physically overwritten** — `delete` marks
+  facts `stale` and writes a `revocado:<key>` denylist (content hash) that blocks re-appearance of
+  the **same (key, value)**. The SQLite store keeps the tombstone + hash chain as **tamper-evident
+  forensic evidence**, but a deleted `artefacto:<sha256>` also has its on-disk bytes **overwritten**
+  (multi-pass `0x00`/`0xff`/random + `fsync`) before unlink. That overwrite is **best-effort**: it
+  does not guarantee irretrievable erasure on SSDs (wear-leveling), copy-on-write filesystems
+  (btrfs/ZFS), journaling, or snapshots. "Forgetting" a *fact* is invalidation + denylist;
+  forgetting an *artifact blob* additionally overwrites its bytes.
 - **The denylist is deny-by-(key,value), scoped to the same key** — revoking a fact blocks only
   re-writing the **same value under the same key** (plus an explicit `intent='relearn'`), and a
   revocation by A never blocks B's writes (no cross-key value comparison). A *different* value under
@@ -864,8 +868,9 @@ corpus and loaders are derived and attributed, not redistributed raw:
 
 > Governable deletion is a first-class feature: if a fact/document/link must be withdrawn for
 > legal reasons, its full ingestion tree is **logically deleted** by lineage (invalidation +
-> denylist — not physical erasure; see [Guarantees & limitations](#guarantees--limitations-honesty))
-> without touching unrelated knowledge.
+> denylist), and deleted `artefacto:` blobs have their bytes **overwritten** (best-effort; see
+> [Guarantees & limitations](#guarantees--limitations-honesty)) — without touching unrelated
+> knowledge.
 
 ## Security binary (`px-motor`)
 

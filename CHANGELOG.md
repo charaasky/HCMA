@@ -8,6 +8,25 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Derecho al olvido — sobreescritura de blobs de artefactos — 2026-12-08
+
+- **Corrección (derecho al olvido)** `architecture/scripts/artifact.py` — `remove_artifact_file`
+  ahora **sobreescribe** los bytes del blob (pasadas `0x00`/`0xff`/aleatoria + `fsync`) antes del
+  `unlink`, en vez de solo desvincular. Antes el contenido quedaba recuperable en el filesystem.
+  El store SQLite sigue siendo **lógico/forense** (tombstone + cadena); solo los blobs servidos
+  (`ARTIFACT_DIR/<sha256>`) se sobreescriben.
+- **Límite honesto** la sobreescritura es best-effort: NO garantiza borrado irrecuperable en SSD
+  (wear-leveling), copy-on-write (btrfs/ZFS), journaling ni snapshots. No se afirma "borrado seguro"
+  absoluto.
+- **Nuevo (regresión)** `architecture/scripts/test_artifact_shred.py` — verifica que la
+  sobreescritura corre antes del unlink (el contenido original no queda), idempotencia, rechazo de
+  hashes inválidos y que el `delete` gobernado de `artefacto:*` dispara la sobreescritura end-to-end.
+- **Doc** `README.md` — la limitación "Deletion is logical, not physical erasure" se matiza: el
+  store sigue siendo lógico, pero los blobs de artefactos ahora se sobreescriben (con el caveat de
+  SSD/CoW/journaling/snapshots).
+- **Verificado por ejecución** — `test_artifact_shred.py` (0 FAIL), `test_artifact.py`,
+  `test_artifact_revocacion.py` y `python3 hcma_attest.py --check`.
+
 ## Modo GPU — Fase 1: Cloud Hypervisor con paridad Firecracker (sin GPU) — 2026-12-07
 
 - **Nuevo (launcher)** `architecture/firecracker/launch_vmm.py` — launcher unificado de VMM con
