@@ -11,6 +11,7 @@ __pycache__/
 .venv/
 venv/
 env/
+.venv-semantic/
 
 # ── Repositorios embebidos / no propios ─────────────────────────────
 agentic-context-management/
