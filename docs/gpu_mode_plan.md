@@ -69,7 +69,7 @@ host de desarrollo** (no requiere GPU).
 |---|---|---|---|
 | 1.1 | Perfil de kernel `ch`: `CONFIG_PCI`, `VIRTIO_PCI` (mantener MMIO), quitar `pci=off` del boot arg. Mismo SHA-256 pineado. | `build_vmlinux.sh` (`--profile firecracker\|ch`), `config.json` | vmlinux `ch` bootea en CH con consola serial |
 | 1.2 | Launcher con abstracción de VMM: `HCMA_VMM=firecracker\|cloud-hypervisor`. CH: `--kernel --disk path=…,readonly=on --cpus boot=N --memory size=M --vsock cid=3,socket=/run/hcma/vsock.sock --serial tty --console off`, **sin `--net`**. | `launch.py` → `launch_vmm.py` (o `launch.py` con backend) | `test_launch_vmm.py`: arma argv correcto, rechaza `--net`, no ejecuta |
-| 1.3 | Verificar que el vsock híbrido de CH usa la misma convención `<socket>_<port>` para conexiones iniciadas por el guest (Firecracker la usa; CH la documenta igual — **confirmar con test**). Si difiere, adaptar el monitor o un shim. | `monitor_multiplex.py` (solo si difiere) | el agente saluda al monitor por `/run/hcma/vsock.sock_5000` |
+| 1.3 ✅ | Verificar convención vsock de CH: **confirmado** — usa `<socket>_<port>` + `socket_type=stream` por default, idéntico a Firecracker (docs/vsock.md de CH; el monitor escucha AF_UNIX/SOCK_STREAM). Sin cambio. | — | verificado (sin shim) |
 | 1.4 | Unidad systemd `hcma-cloud-hypervisor.service` con el **mismo hardening** que la de Firecracker (`PrivateNetwork`, `RestrictAddressFamilies=AF_UNIX`, `CapabilityBoundingSet=` vacío, `ProtectSystem=strict`, `Restart=no`, `BindsTo` monitor + px-motor). Verificar que `MemoryDenyWriteExecute=yes` no rompe CH. | `hcma-cloud-hypervisor.service`, `deploy.sh` | `systemctl start` OK; health check verde |
 | 1.5 | px-motor parametrizado por VMM: `PXMOTOR_EXE=cloud-hypervisor`, `PXMOTOR_CGROUP=system.slice/hcma-cloud-hypervisor.service`; `BindsTo` de `hcma-px-motor.service` apuntando a la unidad activa (drop-in o template). | `px-motor/deploy.sh`, `generate_policy.py`, `hcma-px-motor.service` | ESCAPE_EXEC sintético en el sujeto CH se detecta y mata |
 | 1.6 | `hcma-ctl vm-set` y health check conscientes de CH (resize por regeneración de config; `ch-remote resize` opcional). | `setup/hcma-health-check.sh`, `hcma-ctl` | `vm-set` no rompe CH |
@@ -134,7 +134,7 @@ host de desarrollo.
 | Riesgo / decisión | Impacto | Mitigación |
 |---|---|---|
 | Host de desarrollo con iGPU (Barcelo, sin FLR) | Fase 3 no validable localmente | Conseguir dGPU o bare-metal con IOMMU; Fases 1–2 avanzan igual |
-| Convención vsock de Cloud Hypervisor ≠ Firecracker | el agente no llega al monitor | Test 1.3 antes de la unidad systemd; shim si hace falta |
+| ~~Convención vsock de Cloud Hypervisor ≠ Firecracker~~ (descartado: 1.3 verificó que es idéntica) | — | resuelto |
 | VFIO pinea toda la RAM del guest | `MemoryHigh` deja de ser backpressure; `MemoryMax` debe cubrir todo | Drop-in `gpu.conf` con límites recalculados; documentar |
 | Rootfs crece de ~512 MB a varios GB | build lento, disco | pesos en disco aparte (ya previsto); driver mínimo (Vulkan) |
 | Driver de GPU en el guest = superficie nueva dentro de la frontera | un bug del driver no escapa (sigue en ring −1), pero el guest es más complejo | declararlo; el agente sigue como UID 101 |
