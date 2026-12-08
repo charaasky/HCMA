@@ -259,17 +259,17 @@ m9 = HCMAMemorySQLite(_tmp())
 m9.write("secreto", "la formula X", source="usuario", verified=True)
 m9.delete("secreto", author="admin", reason="peligroso", category="peligroso")
 
-# re-write del MISMO key => rechazado (denylist por key)
+# re-write del MISMO (key,value) => rechazado (deny-by-(key,value), spec Lean `denied`)
 rej_key = False
 try:
-    m9.write("secreto", "otra cosa", source="usuario", verified=True)
+    m9.write("secreto", "la formula X", source="usuario", verified=True)
 except ValueError:
     rej_key = True
-check("I13_revoked_rejected", "re-write de key revocada => rechazado", rej_key)
+check("I13_revoked_rejected", "re-write del mismo (key,value) revocado => rechazado", rej_key)
 
-# write de un valor DISTINTO bajo otra key => permitido
-v9 = m9.write("inocuo", "el cielo es azul", source="usuario", verified=True)
-check("I13_not_revoked_accepted", "valor distinto => permitido", isinstance(v9, int), v9)
+# write de un value DISTINTO bajo la MISMA key => permitido (deny-by-(key,value))
+v9 = m9.write("secreto", "la formula Y", source="usuario", verified=True)
+check("I13_not_revoked_accepted", "value distinto => permitido", isinstance(v9, int), v9)
 m9.close()
 
 # ── I10: identidad del claim = (key, autor) ──

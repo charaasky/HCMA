@@ -1,5 +1,5 @@
 {
- "commit": "5191fc00b7cae5efaeb3202b32b6abfeab3c1407",
+ "commit": "bd8796f88b94f1a207adfb904b8d36ff6933522d",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -327,7 +327,7 @@
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
-  "architecture/scripts/sqlite_memory.py": "bdc016cd529de0352442d29a6d5d6ca10b133049e2da920d90782eef41da5274",
+  "architecture/scripts/sqlite_memory.py": "ec206e43128c42f984b66584b788e73e311b94a3a721f20052669591da7bef26",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
   "architecture/scripts/suite_adversarial.py": "7dd773942b001850a9ff703700dbd5e2db8d8a881ab92e36d02b0506affbaac6",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",
@@ -432,7 +432,7 @@
   "architecture/scripts/test_recall_multilingue.py": "d71838b23aced59b91aae9f0cd53540dcc7dea944480714bb94ff0912daa64a4",
   "architecture/scripts/test_recall_stem.py": "e64c849e17bd5dd680fcbfe74370439b66f69af1317f9797edf2edd3e6c82c65",
   "architecture/scripts/test_reconciliation.py": "6d3aaf6ed51210fed69dee2d0890086e5ff0f309781d8e0988b781d985f090b5",
-  "architecture/scripts/test_refinement_lean.py": "1f6a90fb56df9d4c21a9e638c21b9d0d90117a30c37f33fb6b72c4a3fd9cda11",
+  "architecture/scripts/test_refinement_lean.py": "9063377a943b61601d2b6be72ae7617eaa9072e19053ed86173b57e9d9b1f37f",
   "architecture/scripts/test_request_egress_gate.py": "14aef68628fd9d20d3cd4892242eafc3af083486a8401f0ff80ead41a9ec17d2",
   "architecture/scripts/test_research_full_equivalence.py": "c547bed0e8ebdde8f34cd1444c526c98850b1d5a4daabb7835b649853dbce526",
   "architecture/scripts/test_retract_lineage.py": "dacc88e7d2293c381e51eda08b07744ab20f7745ee7db478cd05040773909239",
@@ -453,7 +453,7 @@
   "architecture/scripts/test_signer_oracle.py": "d41933a816fb74fe66cd18bd7178b217abdce4b9bb518f34269d0cec688d956a",
   "architecture/scripts/test_signer_uid.py": "7ceffd4abf186359512b58c9b10c3f5da99f007deb0bff31403e16088234956b",
   "architecture/scripts/test_signer_uid_guard.py": "6ca6a9bc08713eeeaba8367b05fe2370d647e3204620773b1af749affb52f7dc",
-  "architecture/scripts/test_similarity_denylist.py": "07d5a17b3a8c67f698597be41cb67a70c20e62432442a93a92a453b274ff7372",
+  "architecture/scripts/test_similarity_denylist.py": "c3588beac50bf15b8734aff603b6cc417f7cbfd76df3de1dbe1b8d51b5e870ce",
   "architecture/scripts/test_simulator.py": "3343c70073871e5952369d08e33da47dca723f472296c01a75b3a0a647c9a082",
   "architecture/scripts/test_skill_builder.py": "c9bdff547f859a998693273d91db7e03c45eff15c329281a68cdd54f42b23fcf",
   "architecture/scripts/test_skill_invariants.py": "ca93a88c4bb1f0d20a225098b873ce0fa5ecd7c586e8799ce0f042f143da4055",
