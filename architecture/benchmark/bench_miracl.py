@@ -148,10 +148,24 @@ def _score(retrievals, positives, top_k_eval=(10, 20)):
         ndcg.append(dcg / ideal if ideal else 0.0)
     n = len(retrievals)
     out = {f"recall@{k}": sum(v) / n for k, v in recall.items()}
+    for k in ks:
+        lo, hi = _wilson(out[f"recall@{k}"], n)
+        out[f"recall@{k}_ci95"] = (lo, hi)
     out["mrr@10"] = sum(mrr) / n
     out["ndcg@10"] = sum(ndcg) / n
     out["n_queries"] = n
     return out
+
+
+def _wilson(mean, n, z=1.96):
+    """Intervalo de confianza 95% (Wilson) para una proporción binomial (recall@k es hit/no-hit)."""
+    if n == 0:
+        return (0.0, 0.0)
+    p = mean
+    denom = 1 + z * z / n
+    center = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt((p * (1 - p) + z * z / (4 * n)) / n) / denom
+    return (max(0.0, center - half), min(1.0, center + half))
 
 
 def main():
@@ -214,10 +228,19 @@ def main():
     print(f"\n== MIRACL {args.lang} dev — pool subsampleada (distractores={args.distractors}, "
           f"shards={len(shards)}) ==")
     print(f"   positive coverage: {n_covered}/{n_pos} queries con >=1 relevante en la pool")
+    import hashlib
+    topics_hash = hashlib.sha256(open(topics_path, "rb").read()).hexdigest()
+    print(f"   topics sha256 (congelar/atestiguar): {topics_hash}")
+    print("   ALCANCE: MIRACL mide recuperación de PASAJES (BM25/dense/hybrid), NO el gate de HCMA")
+    print("   (lookup de clave de hechos). El recall es sobre pool subsampleada = techo del benchmark,")
+    print("   no mérito del sistema. La métrica HCMA-específica (falsos RECALL_PURO = 0, retriever")
+    print("   on/off) se mide aparte sobre el set #117 de hechos reales, no sobre MIRACL.")
     for name, r in (("sparse (BM25)", sparse_r), ("dense (MiniLM)", dense_r), ("hybrid (RRF)", hybrid_r)):
         m = _score(r, positives)
-        print(f"  {name:16} recall@10={m['recall@10']:.3f}  recall@20={m['recall@20']:.3f}  "
-              f"mrr@10={m['mrr@10']:.3f}  ndcg@10={m['ndcg@10']:.3f}")
+        lo, hi = m["recall@10_ci95"]
+        print(f"  {name:16} recall@10={m['recall@10']:.3f} [{lo:.3f},{hi:.3f}]  "
+              f"recall@20={m['recall@20']:.3f}  mrr@10={m['mrr@10']:.3f}  "
+              f"ndcg@10={m['ndcg@10']:.3f}  (n={m['n_queries']})")
 
 
 if __name__ == "__main__":

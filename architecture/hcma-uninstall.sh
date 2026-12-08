@@ -49,12 +49,12 @@ if command -v nft >/dev/null 2>&1; then
 fi
 
 paso "[4/6] Remove users and groups"
-for u in hcma-firecracker hcma-agent hcma-signer hcma-proxy hcma-monitor; do
+for u in hcma-firecracker hcma-agent hcma-signer hcma-proxy hcma-monitor hcma-dense; do
   if id "$u" >/dev/null 2>&1; then
     userdel "$u" 2>/dev/null && echo "  user removed: $u" || echo "  warning: could not remove $u"
   fi
 done
-for g in hcma-red hcma-audit hcma-vsock; do
+for g in hcma-red hcma-audit hcma-vsock hcma-dense; do
   if getent group "$g" >/dev/null 2>&1; then
     groupdel "$g" 2>/dev/null && echo "  group removed: $g" || echo "  warning: could not remove group $g"
   fi
@@ -63,7 +63,7 @@ done
 paso "[5/6] Remove directories, binaries, and auditd rules"
 rm -rf /var/lib/hcma-agent /var/lib/hcma-signer /var/lib/hcma-monitor \
        /var/lib/hcma-proxy /var/lib/hcma-firecracker /var/lib/px-motor \
-       /var/lib/hcma-lean /etc/hcma
+       /var/lib/hcma-lean /var/lib/hcma-dense /etc/hcma
 # Firecracker: remove the apt package if installed, or delete the GitHub binary.
 if command -v apt-get >/dev/null 2>&1; then
   apt-get remove -y firecracker 2>/dev/null || true

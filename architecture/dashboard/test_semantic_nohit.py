@@ -19,6 +19,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, SCRIPTS)
 
 import memory_context as MC  # noqa: E402
+import dense_retrieval_service as D  # noqa: E402  (no importa torch en load; firma + rebuild)
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 FAIL = []
@@ -79,7 +80,7 @@ def main():
           "retrieve_semantic sparse: bob NO ve el pin privado de alice")
 
     # hybrid con el servicio dense caído => degrada a sparse (fail-graceful)
-    MC._DENSE_URL = "http://127.0.0.1:1"  # puerto cerrado => _dense_remote devuelve []
+    MC._DENSE_SOCK = "/nonexistent.sock"  # socket inexistente => _dense_remote devuelve []
     got_hyb = MC.retrieve_semantic("de qué color es mi perro", top_k=3, usuario="bob", modo="hybrid")
     check(any(f["key"] == "color_perro" for f in got_hyb),
           "retrieve_semantic hybrid (dense caído) => degrada a sparse")
@@ -96,6 +97,28 @@ def main():
     check("temporal" not in despues and "revocado:temporal" not in despues,
           "revocación: hecho retirado + tombstone excluidos del índice dense")
     mw.close()
+
+    # ── Firma del cache dense (facts_log seq) + decisión de rebuild ──
+    # El bug de revocación estaba en el CACHE del servicio dense, no en all_current_scoped. Acá
+    # se prueba la señal que invalida el cache: MAX(seq) de facts_log cambia con delete() y con
+    # restore(), y _needs_rebuild lo detecta (no solo MAX(version) de facts, que NO cambia en restore).
+    D.DB = db
+    v0 = D._store_version()
+    check(v0 >= 1, "dense _store_version: facts_log tiene seq tras escribir")
+    mw = HCMAMemorySQLite(db, create_schema=False)
+    mw.delete("ciudad", author="alice", reason="otro", category="otro")
+    v1 = D._store_version()
+    check(v1 > v0, "dense _store_version: delete() incrementa MAX(seq)")
+    mw.restore("ciudad", author="alice", reason="revertir")
+    v2 = D._store_version()
+    check(v2 > v1, "dense _store_version: restore() incrementa MAX(seq) (invalida cache)")
+    mw.close()
+    D._cache.update({"model": object(), "docs": [], "embs": [], "usuario": None, "store_version": v2})
+    check(not D._needs_rebuild(None), "dense _needs_rebuild: false si el store no cambió")
+    mw = HCMAMemorySQLite(db, create_schema=False)
+    mw.delete("color_perro", author="alice", reason="otro", category="otro")
+    mw.close()
+    check(D._needs_rebuild(None), "dense _needs_rebuild: true tras cambio del store")
 
     os.remove(db)
     print(f"\nRESULT: {len(FAIL)} FAIL")

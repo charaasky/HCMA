@@ -1,28 +1,45 @@
 # hcma-dense.service — proceso aparte de recuperación dense (MiniLM) para el modo `hybrid` de NO_HIT.
 #
-# El gateway (dashboard, sin torch) llama a este servicio por HTTP en localhost para la parte dense
-# del híbrido. Corre con el venv .venv-semantic (torch + sentence_transformers) y lee el store
-# read-only (grupo hcma-audit). Si no está, el gateway degrada a sparse (fail-graceful).
+# Frontera de confianza (revisión #4): UID DEDICADO `hcma-dense` (no el del dashboard), lee el store
+# read-only vía grupo hcma-audit, y expone un UNIX SOCKET con SO_PEERCRED == UID del gateway. Un
+# proceso local arbitrario no puede elegir el `usuario` (el scope se fija en SQL, y el par se
+# autentica por UID). El gateway (dashboard) pasa la identidad del usuario YA autenticada.
 #
-# NO es un componente fail-closed de seguridad: es un retriever advisory. Restart=on-failure.
+# Sin red (RestrictAddressFamilies=AF_UNIX): el modelo es local; el servicio no puede hacer egress.
+# Si no arranca, el gateway degrada a `sparse` (fail-graceful). Restart=on-failure (advisory, no
+# fail-closed de seguridad).
 
 [Unit]
-Description=HCMA dense retrieval service (MiniLM, hybrid NO_HIT)
+Description=HCMA dense retrieval service (MiniLM, hybrid NO_HIT, unix socket + SO_PEERCRED)
 After=hcma-monitor.service
 
 [Service]
 Type=simple
-User=__HCMA_DASH_USER__
-Group=__HCMA_DASH_USER__
-SupplementaryGroups=hcma-audit
+User=hcma-dense
+Group=hcma-audit
+
 WorkingDirectory=__HCMA_REPO__/architecture/scripts
 ExecStart=__HCMA_REPO__/.venv-semantic/bin/python __HCMA_REPO__/architecture/scripts/dense_retrieval_service.py
 
-Environment=HCMA_DENSE_LISTEN=127.0.0.1:8765
+Environment=HCMA_DENSE_SOCK=/run/hcma-dense/dense.sock
 Environment=HCMA_DENSE_DB=/var/lib/hcma-monitor/store/memoria.db
 Environment=HCMA_DENSE_MODEL=paraphrase-multilingual-MiniLM-L12-v2
+Environment=HCMA_DENSE_PEER_USER=__HCMA_DASH_USER__
+Environment=HF_HOME=/var/lib/hcma-dense/.cache/huggingface
+Environment=HOME=/var/lib/hcma-dense
+Environment=HF_HUB_OFFLINE=1
+Environment=TRANSFORMERS_OFFLINE=1
+
+# /run/hcma-dense (owner hcma-dense, group hcma-audit, 0750): el dashboard (en hcma-audit) puede
+# atravesar el dir y conectar al socket 0660. El daemon además verifica SO_PEERCRED en cada conexión.
+RuntimeDirectory=hcma-dense
+RuntimeDirectoryMode=0750
 
 NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
 Restart=on-failure
 RestartSec=3
 

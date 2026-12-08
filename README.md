@@ -382,12 +382,19 @@ still `authority=1`, so version collapse still happens at write time.
 ### Installation (for `hybrid` only)
 
 `sparse` needs nothing. `hybrid` needs an optional extra in a dedicated venv, plus the dense
-service running as a separate process (`hcma-dense.service`):
+service running as a separate process (`hcma-dense.service`) under its **own UID** (`hcma-dense`,
+not the dashboard). It exposes a **Unix socket** (`/run/hcma-dense/dense.sock`) and authenticates
+the caller with **SO_PEERCRED** — only the gateway/dashboard UID can query, so a local process
+cannot pick the `usuario` and bypass scope. The model is **local** (the service has no network).
 
 ```bash
 python3 -m venv .venv-semantic
 .venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv-semantic/bin/pip install sentence-transformers
+
+# precachear el modelo para el UID hcma-dense (el servicio no tiene red)
+sudo -u hcma-dense HF_HOME=/var/lib/hcma-dense/.cache/huggingface \
+  .venv-semantic/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
 
 # correr el servicio dense (o habilitar la unidad systemd hcma-dense.service)
 .venv-semantic/bin/python architecture/scripts/dense_retrieval_service.py
@@ -400,15 +407,18 @@ and tests **ES + EN**; other languages are not validated.
 
 ### Measured
 
-MIRACL `es` dev (648 queries, subsampled pool): sparse BM25 `recall@10 = 0.948`; hybrid
-`recall@10 = 0.983`; dense alone `0.948` (no gain over sparse — the value is in the *fusion*).
+MIRACL `es` dev (648 queries, subsampled pool; the benchmark prints the topics SHA-256 for
+attestation): sparse BM25 `recall@10 = 0.948`, dense `0.948`, **hybrid `0.983` [95% CI 0.970–0.990]**.
+This is **passage retrieval**, not the HCMA gate's fact-lookup task, and the subsampled pool is a
+ceiling — the absolute numbers are optimistic. The HCMA-specific invariant (zero false
+`RECALL_PURO` with the retriever on/off) is measured on the `#117` fact set, not MIRACL.
 Reproduce: `.venv-semantic/bin/python architecture/benchmark/bench_miracl.py --lang es`.
 
 ### Status
 
 Wired into the gateway (`HCMA_SEMANTIC_NOHIT`, off by default). `sparse` works in-process (zero
-deps); `hybrid` calls the dense service (`hcma-dense.service`, en `.venv-semantic`) and degrades to
-`sparse` if it isn't running. The base configuration (and the papers) are unchanged.
+deps); `hybrid` calls the dense service over a Unix socket (SO_PEERCRED == gateway UID) and
+degrades to `sparse` if it isn't running. The base configuration (and the papers) are unchanged.
 
 ## Quick start
 
