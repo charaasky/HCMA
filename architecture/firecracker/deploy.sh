@@ -235,6 +235,25 @@ systemctl start  hcma-audit-watcher.service 2>/dev/null \
   || echo "  ⚠️  audit-watcher did not start; inspect: journalctl -u hcma-audit-watcher -n 40"
 echo "  units installed, daemon reloaded, and audit-watcher enabled"
 
+# ---- 7. GPU mode (optional, opt-in) ----
+if [ "${HCMA_GPU_MODE:-0}" = "1" ]; then
+  paso "[7/7] GPU mode (VFIO passthrough) — evidencia firmada"
+  SIGNER="${REPO}/architecture/firecracker/gpu_mode_sign.py"
+  if [ ! -f "$SIGNER" ]; then
+    echo "  ❌ $SIGNER no encontrado" >&2
+    exit 1
+  fi
+  # firmar corre gpu_passthrough_check.py, firma su JSON y escribe /etc/hcma/gpu_mode.*.
+  # Exit 1 si ok=false o si falta la clave. Fail-closed: sin evidencia ok=true no se habilita.
+  if ! python3 "$SIGNER" firmar; then
+    echo "  ❌ modo GPU NO habilitado: chequeo ok=false o no se pudo firmar." >&2
+    echo "     (si falta la clave: sudo python3 $SIGNER generar-clave, custodiá la privada, y reintentá)" >&2
+    exit 1
+  fi
+  python3 "$SIGNER" verificar >/dev/null || { echo "  ❌ evidencia GPU no verifica" >&2; exit 1; }
+  echo "  ok: evidencia GPU firmada y verificada en /etc/hcma/gpu_mode.{json,sig,pub}"
+fi
+
 echo ""
 echo "================================================================================"
 echo " Firecracker deployment complete."
