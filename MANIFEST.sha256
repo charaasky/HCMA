@@ -1,5 +1,5 @@
 {
- "commit": "07cc3b44aab4f8999edb06428f19f63d3db6dbf0",
+ "commit": "a209aa641bc1bd7c48332927a4867f6c0a6c929d",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -15,7 +15,7 @@
   "architecture/benchmark/test_faults.py": "d66531804d7a916f55450b110118570214886ebdfb589e104d360f73f74208c6",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
   "architecture/dashboard/app.py": "b4ae0445050badf19220984f176d6b099f21354c537ab42554986fce74f6c3e1",
-  "architecture/dashboard/auth.py": "4d35fc26d68b5e92cfc1a5d20b5d46548e24c2c82804abfc757a63b25b0792f2",
+  "architecture/dashboard/auth.py": "1df0eb66b038d602100e3d7cd15d5fb28a42aa9ed4d79f90ba5e565449eb2789",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "898f9a6b17d2c8363495ab784a0919381d33a80f44e52342ebe13d4a2db18b50",
   "architecture/dashboard/llm_config.py": "6983f9da70ea49c5ad76c4bc046703dde2fc2bb6e73295e4ba5045859529ea2a",
@@ -213,7 +213,7 @@
   "architecture/scripts/glyph_atlas.py": "3f56fffb7628632cbfa118e37a223920a77ad90e666da79f168dcb981d79aa80",
   "architecture/scripts/gvisor_monitoring.py": "a8a2204dd6dc483548d70798062cc9a10936ffc685907db9099f1d5ef5bd58c5",
   "architecture/scripts/hcma_audit.py": "ee098231ce2d25efc203a3ee7a818d7563a5a1e6e7100a8593500e53ca9242dd",
-  "architecture/scripts/hcma_ingest.py": "c8ecbc4815e07e95ed66becebb0d8b7d20d81c176e24fc18311b1eacfeb6e345",
+  "architecture/scripts/hcma_ingest.py": "0a956eee88adf7d5ca4cbcd4fa653da1ef20e8c5015b4716801d75ba0b94c5c2",
   "architecture/scripts/hcma_monitor_daemon.py": "2e9a97744e7b234f9c7447818b52b27843d76c3dfac4ee19614587a101470415",
   "architecture/scripts/hcma_proxy.py": "de3c08c4371a1f99b754e8b627aaf16654117822cecc948405bb2ae81ad5d741",
   "architecture/scripts/hcma_proxy_daemon.py": "8d40247cf3a323ca9513621157b84d9180a6f171ec472399c343a74e0765236f",
@@ -244,7 +244,7 @@
   "architecture/scripts/monitor_ipc.py": "9aecc31eddfce71ee07a375ef9f0c45241b7311b8167cc4dbd14ff80ba1e4ebd",
   "architecture/scripts/monitor_multiplex.py": "081bfb4e6f8472da75db9cf0a3d7a40b4051d6d55014e01aa9b1a755a602744a",
   "architecture/scripts/multisignatures.py": "3f51314933a7c880184ae84e098866d0c3d620ddabe63a0d80d83433f6ab3532",
-  "architecture/scripts/nonces_monitor.py": "93e5e1bda167526ac5442a9f05eb6bc320a5d26d01cfe4d64c631528cebcbbe0",
+  "architecture/scripts/nonces_monitor.py": "8de6ad8bd0675b30db3ce0b60a36a27595286900357e9f83daebdb5d6cb75ef2",
   "architecture/scripts/objective.py": "c11e763b8ddfdbcbcaed48a2930eede87bbd5b378f13d9cb6f073b30ad03688c",
   "architecture/scripts/observabilidad.py": "053fe35b407f5d4f197d6477f655efc20dfa1cde4531909834eb98e2d7fbf138",
   "architecture/scripts/orchestrator.py": "4afdb2031a34ce9e977a811c4fe1d0a135125e620bcdebaad32ba48d43e85ff4",
