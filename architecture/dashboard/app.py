@@ -2183,6 +2183,23 @@ class Handler(BaseHTTPRequestHandler):
         """Compat: alias of unified ingestion (PDF only)."""
         return self._chat_ingest()
 
+    def _chat_clarify(self):
+        """Resuelve una clarificación del denylist: re-envía el write con `intent`
+        ('supersede' = valor nuevo / 'relearn' = mismo contenido re-dicho)."""
+        body = self._read_json()
+        key = body.get("key")
+        value = body.get("value")
+        intent = body.get("intent")
+        if not isinstance(key, str) or not key or value is None:
+            return self._send(400, {"ok": False, "error": "key y value son requeridos"})
+        if intent not in ("supersede", "relearn"):
+            return self._send(400, {"ok": False, "error": "intent debe ser 'supersede' o 'relearn'"})
+        user = (self._user or {}).get("username", "")
+        alcance = "publico" if body.get("publico") is True else "privado"
+        r = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": key, "value": value,
+                                       "usuario": user, "alcance": alcance, "intent": intent})
+        return self._send(200 if r.get("ok") else 400, r)
+
     def _chat(self):
         """Dashboard chat (authenticated session): calls the gateway with optional HCMA memory.
 
@@ -2539,6 +2556,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._can_act():
                 return
             return self._chat_ingest()
+        if path == "/api/chat/clarify":
+            if not self._can_act():
+                return
+            return self._chat_clarify()
         if path == "/api/chat/ingest_pdf":
             if not self._can_act():
                 return
