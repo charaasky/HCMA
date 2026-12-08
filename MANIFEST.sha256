@@ -1,5 +1,5 @@
 {
- "commit": "6a09e9118a32022a9a673978730c24b0d6376e10",
+ "commit": "a3831e9d4860ee7110789057818c7396a13b43c1",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -174,7 +174,7 @@
   "architecture/scripts/demo_persistent_memory.py": "74b38c6ccaf2b0c3da2cce732c4aba745f421434464a2fb41b6a611f036b02db",
   "architecture/scripts/demo_search.py": "bc464368004e3726e8ae90ed56137082999ca37b0606bb47aebbdd83a292ebff",
   "architecture/scripts/dense_model_verify.py": "88828902f2d47cdfd9092ebe1d3cf6936cd77b2781c4d7bd923fb4033f2cce81",
-  "architecture/scripts/dense_retrieval_service.py": "7616e8e7bb833779119aaa514b17a5c5febcfcf6482315a2d009b12fef354366",
+  "architecture/scripts/dense_retrieval_service.py": "be2f86080a4836e6fe237ffe66286b5c13fc7ddc5bd68333396e5ec96f26fdb9",
   "architecture/scripts/deontics.py": "d4b936277e7ebb45144c75a49b84390e183eb1db81d51cb7f204984668d26426",
   "architecture/scripts/deploy_monitor_lib.sh": "cbdd7b152b94895fd63cba1be98c25784b861a7c1f6b4841ef42c78548d07a77",
   "architecture/scripts/deploy_proxy_lib.sh": "cd90a1a810586b6f250beba5954d75dd2759b86e9ff8d918b5fc7bab571b46d3",
@@ -366,7 +366,7 @@
   "architecture/scripts/test_cross_check.py": "2ad4d6110aa2038bb045c01efbbcf8df9ed523a53a5414ee20a754af2e8b0bd9",
   "architecture/scripts/test_cross_module_attrs.py": "da42718006ca4a693f761129696e50605fd2159f4545896b872d03e81ab389e1",
   "architecture/scripts/test_d3.py": "0a683b3e6fdc0798bfa55c1dec3264be3ff5525c1f05df819924e43982a8f4db",
-  "architecture/scripts/test_dense_service.py": "afa9aca477aff3c2cea9944c63111066411fefb1bc21d70cf71c29518c71e5d3",
+  "architecture/scripts/test_dense_service.py": "4a3c6a19d8da3b62e291766ea1d7389f4a28bceb871755676d214eb76fc54548",
   "architecture/scripts/test_deontic_falsification.py": "efa5b71fdc636e1b14c224c80f39d0e7a11016c84225e0d125d4555545d42bdc",
   "architecture/scripts/test_deontics.py": "769bc7a3a9a22e97a7849a5eed18b578467b683fbac6c2a54af308f81d2cdacf",
   "architecture/scripts/test_detector_evasion.py": "bff2307fb125a2cab0315bd1990911a25bee7f18a0da6cbd601a018d1deb8ff6",

@@ -138,6 +138,32 @@ def _cache_files(usuario, seq):
     return base + ".embs.npy", base + ".docs.json"
 
 
+def _cleanup_stale(usuario, keep_seq):
+    """Borra los índices persistidos VIEJOS de `usuario` (derecho al olvido).
+
+    Cuando el store cambia (borrado/revocación), el índice del seq anterior quedaba en disco con el
+    valor del hecho borrado EN CLARO (docs.json). Se conserva solo el seq vigente (`keep_seq`); los
+    demás archivos de `usuario` se eliminan. Mejor esfuerzo (si no se puede borrar, el contenido
+    viejo no se sirve — está keyeado por un seq que ya no es vigente —, pero conviene no dejarlo)."""
+    prefix = _safe_user(usuario) + "."
+    try:
+        names = os.listdir(CACHE_DIR)
+    except OSError:
+        return
+    for name in names:
+        if not name.startswith(prefix):
+            continue
+        try:
+            seq = int(name[len(prefix):].split(".", 1)[0])
+        except (ValueError, IndexError):
+            continue
+        if seq != keep_seq:
+            try:
+                os.remove(os.path.join(CACHE_DIR, name))
+            except OSError:
+                pass
+
+
 def _save_index(usuario, seq, embs, docs):
     """(B) persiste el índice (embs float32 → .npy, docs → .json) por (usuario, seq). Escritura
     atómica (temp + replace), sin pickle. Mejor esfuerzo: si falla, solo se pierde el cache (el
@@ -164,6 +190,9 @@ def _save_index(usuario, seq, embs, docs):
         os.replace(tmp, dp)
     except OSError:
         return
+    # derecho al olvido: tras escribir el índice nuevo (seq vigente), quitar los viejos de este
+    # usuario para no dejar en claro el valor de hechos ya borrados/revocados.
+    _cleanup_stale(usuario, seq)
 
 
 def _load_index(usuario, seq):

@@ -433,7 +433,8 @@ The service loads the model **once** at startup and shares it across users/rebui
 the built index per user under `HCMA_DENSE_CACHE_DIR` (default `/var/lib/hcma-dense/cache`, owned by
 `hcma-dense`, mode `0700`) so a restart re-loads the index instead of re-encoding every fact (B). The
 persisted index is `.npy` (float32) + `.json` — **no pickle** — keyed by `MAX(seq)` of `facts_log` and
-discarded on mismatch. Break-even measured in
+discarded on mismatch; stale files from a previous seq are **removed on rebuild**, so a governed delete
+doesn't leave the deleted value in plaintext on disk. Break-even measured in
 [`architecture/benchmark/bench_dense_persistence.py`](architecture/benchmark/bench_dense_persistence.py)
 (~1 000 facts).
 
