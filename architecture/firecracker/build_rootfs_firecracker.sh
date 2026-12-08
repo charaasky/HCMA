@@ -49,9 +49,11 @@ echo "==> installing agent (vsock) + supervisor + init ..."
 mkdir -p "$ROOTFS/usr/local/lib/hcma_agente"
 cp "$SCRIPTS/monitor_ipc.py"      "$ROOTFS/usr/local/lib/hcma_agente/"
 cp "$SCRIPTS/agent_vsock.py"     "$ROOTFS/usr/local/lib/hcma_agente/"
+cp "$SCRIPTS/llm_vsock_shim.py"  "$ROOTFS/usr/local/lib/hcma_agente/"
 cp "$HERE/agent_supervisor.py"   "$ROOTFS/usr/local/lib/hcma_agente/"
 cp "$HERE/guest_init"             "$ROOTFS/init"
 chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_agente/agent_vsock.py" \
+          "$ROOTFS/usr/local/lib/hcma_agente/llm_vsock_shim.py" \
           "$ROOTFS/usr/local/lib/hcma_agente/agent_supervisor.py"
 
 echo "==> creating rootfs.ext4 (${SIZE_MB}M) ..."

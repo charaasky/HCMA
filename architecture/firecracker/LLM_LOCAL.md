@@ -55,11 +55,23 @@ port-forward to loopback).
   `network-interfaces: []`). That surface is **only** the LLM port, still covered by `px-motor` +
   the local gateway. The "no network" claim is relaxed on purpose.
 
-### Option B - vsock (keeps the microVM network-free)
+### Option B - vsock (keeps the microVM network-free) — BUILT (Fase 3.6)
 
-Firecracker already uses vsock for the agent. If the LLM runtime speaks vsock natively (rare), or you
-add a **vsock->TCP shim** in the guest (listens on vsock and forwards to the local TCP server), the
-host reaches it via a vsock->loopback forwarder. More work, but keeps "no network".
+The vsock transport is now implemented and unit-tested:
+
+- **Host** `architecture/scripts/llm_vsock_forward.py` — escucha en `127.0.0.1:<port>` (default
+  8080) y reenvía cada conexión por vsock al shim del guest, vía el UDS `/run/hcma/vsock.sock_5001`.
+  Unidad systemd: `hcma-llm-vsock-forward.service`.
+- **Guest** `architecture/scripts/llm_vsock_shim.py` — escucha en el puerto vsock 5001 y reenvía a
+  `127.0.0.1:<llm_port>` (llama.cpp `server` / ollama). Lo instala `build_rootfs_firecracker.sh` y lo
+  supervisa `agent_supervisor.py` (uid 101, igual que el agente).
+
+Puertos: el LLM TCP (default 8080) es `local_llm.port` en AMBOS lados (host y guest); el puerto
+vsock (5001) es interno y distinto del 5000 del agente. Cadena completa:
+`gateway -> 127.0.0.1:8080 (forwarder) -> vsock:5001 -> shim -> 127.0.0.1:8080 (llama)`.
+
+**Pendiente (requiere VM + modelo):** la verificación end-to-end con el llama-server corriendo en el
+guest; los componentes y sus tests (forwarder + shim) ya están verdes.
 
 ## Configure from the dashboard
 

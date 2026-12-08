@@ -1,0 +1,55 @@
+# hcma-llm-vsock-forward.service — expone el LLM del guest en loopback, SIN red en la VM.
+#
+# El gateway (local_llm.enabled) resuelve a http://127.0.0.1:<port>/v1. Este forwarder escucha en
+# ese loopback y reenvía cada conexión por virtio-vsock al shim dentro del guest (vía el UDS
+# /run/hcma/vsock.sock_<puerto> que expone el VMM). La VM NO tiene interfaz de red: el único
+# camino es vsock, así que "sin red" sigue valiendo para el guest.
+#
+# Es un puente host-side: comparte el loopback del host (para que el dashboard lo alcance) pero
+# NO puede salir a internet (RestrictAddressFamilies=AF_UNIX AF_INET + el código solo acepta en
+# 127.0.0.1 y conecta al UDS). Necesita conectar al UDS del vsock (grupo hcma-vsock).
+#
+# Depende de la microVM (el vsock UDS existe solo mientras el VMM corre): BindsTo la detiene si
+# la VM cae. FAIL-CLOSED: nunca auto-reinicia.
+
+[Unit]
+Description=HCMA LLM vsock forwarder (loopback -> vsock del guest, sin red)
+Documentation=file://__HCMA_REPO__/architecture/firecracker/LLM_LOCAL.md
+Requires=hcma-cloud-hypervisor.service
+After=hcma-cloud-hypervisor.service
+BindsTo=hcma-cloud-hypervisor.service
+
+[Service]
+Type=simple
+
+ExecStart=/usr/bin/python3 /var/lib/hcma-firecracker/llm_vsock_forward.py
+
+Environment=HCMA_LLM_FORWARD_LISTEN=127.0.0.1:8080
+Environment=HCMA_VSOCK_UDS=/run/hcma/vsock.sock
+Environment=HCMA_LLM_VSOCK_PORT=5001
+
+# NO-root, sin capabilities. Conecta al UDS del vsock (hcma-vsock) y escucha en loopback.
+User=hcma-llm
+Group=hcma-llm
+SupplementaryGroups=hcma-vsock
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# FAIL-CLOSED: nunca auto-reiniciar.
+Restart=no
+
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+
+# Defensa en profundidad: AF_UNIX (vsock UDS) + AF_INET (loopback). SIN red externa, sin
+# namespaces, W^X. El loopback del host es compartido (PrivateNetwork=no) a propósito.
+RestrictAddressFamilies=AF_UNIX AF_INET
+ProtectProc=invisible
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target
