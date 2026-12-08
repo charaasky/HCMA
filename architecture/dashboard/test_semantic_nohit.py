@@ -73,6 +73,12 @@ def main():
     check(not any(f["key"].endswith("pin") for f in got_bob),
           "retrieve_semantic sparse: bob NO ve el pin privado de alice")
 
+    # hybrid con el servicio dense caído => degrada a sparse (fail-graceful)
+    MC._DENSE_URL = "http://127.0.0.1:1"  # puerto cerrado => _dense_remote devuelve []
+    got_hyb = MC.retrieve_semantic("de qué color es mi perro", top_k=3, usuario="bob", modo="hybrid")
+    check(any(f["key"] == "color_perro" for f in got_hyb),
+          "retrieve_semantic hybrid (dense caído) => degrada a sparse")
+
     os.remove(db)
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)

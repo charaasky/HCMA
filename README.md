@@ -375,12 +375,16 @@ still `authority=1`, so version collapse still happens at write time.
 
 ### Installation (for `hybrid` only)
 
-`sparse` needs nothing. `hybrid` needs an optional extra in a dedicated venv:
+`sparse` needs nothing. `hybrid` needs an optional extra in a dedicated venv, plus the dense
+service running as a separate process (`hcma-dense.service`):
 
 ```bash
 python3 -m venv .venv-semantic
 .venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv-semantic/bin/pip install sentence-transformers
+
+# correr el servicio dense (o habilitar la unidad systemd hcma-dense.service)
+.venv-semantic/bin/python architecture/scripts/dense_retrieval_service.py
 ```
 
 ### Languages
@@ -396,8 +400,9 @@ Reproduce: `.venv-semantic/bin/python architecture/benchmark/bench_miracl.py --l
 
 ### Status
 
-Benchmarked, **not yet wired into the gateway**. Off by default; the base configuration (and the
-papers) are unchanged.
+Wired into the gateway (`HCMA_SEMANTIC_NOHIT`, off by default). `sparse` works in-process (zero
+deps); `hybrid` calls the dense service (`hcma-dense.service`, en `.venv-semantic`) and degrades to
+`sparse` if it isn't running. The base configuration (and the papers) are unchanged.
 
 ## Quick start
 
