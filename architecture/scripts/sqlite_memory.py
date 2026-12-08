@@ -285,6 +285,29 @@ def dueno_de(key):
     return None
 
 
+def deletion_route(key, author, n_users_active):
+    """Política de borrado gobernado: ¿el borrado de `key` es 'direct' (sin quorum) o 'quorum'?
+
+    - 'direct' si `author` es el DUEÑO de una key privada (self-deletion: el usuario borra SUS
+      datos sin quorum).
+    - 'direct' si hay un único usuario activo (no existe co-validador para alcanzar quorum).
+    - 'quorum' en cualquier otro caso: un TERCERO borra (material ofensivo, orden judicial u otro
+      motivo no contemplado por el productor) → exige multi-firma.
+
+    Público (`dueno_de` = None) cae en 'quorum' (salvo mono-usuario): no hay dueño que pueda
+    reclamar self-deletion."""
+    dueno = dueno_de(key)
+    if dueno is not None:
+        try:
+            if dueno_id(author) == dueno:
+                return "direct"
+        except ValueError:
+            pass
+    if n_users_active <= 1:
+        return "direct"
+    return "quorum"
+
+
 def _es_tombstone_key(key):
     """¿`key` es la key de un tombstone de revocación? Público `revocado:<k>` o privado
     `u:<dueño>:revocado:<k>`. Se usa para no auto-bloquear los propios tombstones."""

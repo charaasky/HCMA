@@ -8,6 +8,18 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Gobernanza: self-deletion sin quorum; quorum solo para terceros — 2026-12-08
+
+- **Política (decisión)** `sqlite_memory.deletion_route` + `dashboard/app.py` — el borrado deja de
+  depender de `_n_users_active() <= 1` como proxy de "hay co-validador". Ahora: (1) el DUEÑO borra
+  su propio dato privado (`u:<dueño>:*`) → **directo, sin quorum**; (2) un TERCERO (admin/moderador)
+  borra — material ofensivo, orden judicial u otro motivo no contemplado por el productor — →
+  **quorum multi-firma**. Público (sin dueño) → quorum. Excepción práctica: mono-usuario (sin
+  co-validador posible) degrada a directo.
+- **Test** `architecture/scripts/test_deletion_route.py` — dueño raw/unicode → direct; admin/otro
+  usuario/público → quorum; mono-usuario → direct; autor vacío → quorum.
+- **Verificado por ejecución** — `test_deletion_route.py` (0 FAIL), `test_privacidad_fable12.py` (0 FAIL).
+
 ## Fix (privacidad): el índice dense persistido dejaba el valor borrado en claro — 2026-12-08
 
 - **Corrección (ALTA, privacidad)** `architecture/scripts/dense_retrieval_service.py` — al persistir
