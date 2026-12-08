@@ -11,7 +11,8 @@
 #   gcc make bc bison flex libelf-dev curl xz-utils
 #
 # Usage:
-#   sudo sh build_vmlinux.sh                 # vmlinux at ./vmlinux
+#   sudo sh build_vmlinux.sh                 # vmlinux at ./vmlinux (perfil firecracker: virtio-MMIO)
+#   HCMA_KERNEL_PROFILE=ch sudo sh build_vmlinux.sh   # vmlinux-ch (PCI + virtio-pci, para Cloud Hypervisor)
 #   HCMA_KERNEL_VERSION=6.6.62 sudo sh build_vmlinux.sh
 #
 # vmlinux is NOT versioned (see .gitignore); this script rebuilds it.
@@ -24,8 +25,13 @@ fi
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 KVER="${HCMA_KERNEL_VERSION:-6.6.62}"
+PROFILE="${HCMA_KERNEL_PROFILE:-firecracker}"
 SRC="$HERE/linux-$KVER"
-OUT="${HCMA_VMLINUX_OUT:-$HERE/vmlinux}"
+if [ "$PROFILE" = "ch" ]; then
+  OUT="${HCMA_VMLINUX_OUT:-$HERE/vmlinux-ch}"
+else
+  OUT="${HCMA_VMLINUX_OUT:-$HERE/vmlinux}"
+fi
 URL="https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-${KVER}.tar.xz"
 
 for t in gcc make bc bison flex curl tar xz; do
@@ -88,6 +94,11 @@ scripts/config \
   --enable SYSFS \
   --enable TTY \
   --enable PRINTK
+
+if [ "$PROFILE" = "ch" ]; then
+  echo "==> profile 'ch': habilitar PCI + virtio-pci (Cloud Hypervisor usa virtio sobre PCI) ..."
+  scripts/config --enable PCI --enable VIRTIO_PCI
+fi
 make olddefconfig
 
 # gcc >= 15 defaults to C23; realmode (16-bit) code overrides KBUILD_CFLAGS

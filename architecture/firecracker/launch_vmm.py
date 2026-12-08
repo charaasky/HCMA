@@ -39,10 +39,13 @@ def build_firecracker_argv(config_path, firecracker=None, api_sock=None):
 
 
 def build_cloud_hypervisor_argv(config_path, ch=None):
-    """Cloud Hypervisor: mismo config.json, re-mapeado a argv. SIN `--net` (VM sin red)."""
+    """Cloud Hypervisor: mismo config.json, re-mapeado a argv. SIN `--net` (VM sin red).
+
+    Pasa `--cmdline` con los boot_args del config MENOS `pci=off` (el perfil `ch` necesita PCI)."""
     ch = ch or CH
     cfg = _load_config(config_path)
-    kernel = (cfg.get("boot-source") or {}).get("kernel_image_path")
+    boot = cfg.get("boot-source") or {}
+    kernel = boot.get("kernel_image_path")
     drives = cfg.get("drives") or []
     rootfs = drives[0].get("path_on_host") if drives else None
     mc = cfg.get("machine-config") or {}
@@ -51,6 +54,7 @@ def build_cloud_hypervisor_argv(config_path, ch=None):
     vsock = cfg.get("vsock") or {}
     cid = vsock.get("guest_cid", 3)
     uds = vsock.get("uds_path", "/run/hcma/vsock.sock")
+    cmdline = " ".join(t for t in boot.get("boot_args", "").split() if t != "pci=off")
 
     argv = [ch, "--kernel", kernel]
     if rootfs:
@@ -58,6 +62,8 @@ def build_cloud_hypervisor_argv(config_path, ch=None):
     argv += ["--cpus", f"boot={vcpu}"]
     argv += ["--memory", f"size={mem}M"]
     argv += ["--vsock", f"cid={cid},socket={uds}"]
+    if cmdline:
+        argv += ["--cmdline", cmdline]
     argv += ["--serial", "tty", "--console", "off"]
     return argv
 
