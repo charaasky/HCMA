@@ -106,7 +106,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   `hcma-ctl vm-set <vcpu> <mem> <smt>` (or the dashboard → VM tab). Bounds are enforced (vCPU ≤
   min(32, host cores); memory a multiple of 64 within host limits) and the systemd limits drop-in
   is regenerated automatically.
-- **Local LLM inside the VM** — run the model inside the hardware boundary.
+- **Local LLM inside the VM** — run the model inside the hardware boundary, reached over **vsock**
+  (the VM has no network): a host forwarder bridges loopback → vsock → a guest shim →
+  `llama-server`. See [`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md).
 - **Research mode / core library (no hardware)** — `from hcma import GovernedMemory` (pip
   installable, stdlib-only core) and `hcma-install.sh --research` run the same governed memory +
   invariants (I1–I13) without Firecracker/eBPF/nft, clearly marked "NO HARDWARE ISOLATION".
@@ -271,7 +273,7 @@ flowchart TD
     D --> M
     S -.-> M
     PX -.-> FC
-    D --> LLM["local LLM (default)"]
+    D -->|"vsock :5001 (no network)"| LLM["local LLM (default, in VM)"]
 ```
 
 ### Governance and verification (don't trust the self-report)
@@ -292,10 +294,17 @@ flowchart TD
 ```mermaid
 flowchart TD
     CL["OpenAI-compatible client"] --> GW["gateway /v1 - gateway key"]
-    GW -->|"local (default)"| LOC["local LLM inside the microVM"]
+    GW -->|"local (default) 127.0.0.1:8080"| FWD["llm_vsock_forward (host)"]
+    FWD -->|"vsock :5001"| SHIM["llm_vsock_shim (guest)"]
+    SHIM -->|"127.0.0.1:8080"| LOC["llama-server in the microVM (no network)"]
     GW -.->|"external https (pruebas)"| EXT["external LLM - secret never leaves"]
     GW -->|"egress"| PX2["proxy - default-deny - TLS - no redirects"]
 ```
+
+The local path crosses the hardware boundary over **vsock** (host forwarder → guest shim), not a
+network interface: the microVM has no `--net`/`network-interfaces`, so the only route into it is
+the virtio-vsock device. The `127.0.0.1:8080` hops are the host loopback (gateway → forwarder) and
+the guest loopback (shim → `llama-server`) — they never leave their side of the boundary.
 
 ## Guarantees & limitations (honesty)
 
