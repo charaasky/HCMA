@@ -342,7 +342,10 @@ Known limitations (deliberate trade-offs, documented so the papers don't overcla
   (multi-pass `0x00`/`0xff`/random + `fsync`) before unlink. That overwrite is **best-effort**: it
   does not guarantee irretrievable erasure on SSDs (wear-leveling), copy-on-write filesystems
   (btrfs/ZFS), journaling, or snapshots. "Forgetting" a *fact* is invalidation + denylist;
-  forgetting an *artifact blob* additionally overwrites its bytes.
+  forgetting an *artifact blob* additionally overwrites its bytes. The artifact's **content
+  address stays in the chain**: the `artefacto:<sha256>` tombstone and its `facts_log` entry remain
+  as an immutable record of *what* was deleted, so the bytes are forgotten but the hash (and the
+  fact of the deletion) is not erased from the audit trail.
 - **The denylist is deny-by-(key,value), scoped to the same key** — revoking a fact blocks only
   re-writing the **same value under the same key** (plus an explicit `intent='relearn'`), and a
   revocation by A never blocks B's writes (no cross-key value comparison). A *different* value under

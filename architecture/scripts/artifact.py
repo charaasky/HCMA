@@ -105,8 +105,11 @@ def remove_artifact_file(h):
 
     El borrado gobernado debe retirar también los bytes servidos, no solo el registro/tombstone:
     se sobreescriben los bloques con pasadas (ver _overwrite_file) y recién entonces se desvincula.
-    Mejor esfuerzo: devuelve True si el archivo fue desvinculado (o ya no existía) y False si el
-    hash era inválido o el desvinculado falló por un OSError distinto de "no existe"."""
+    El tombstone `revocado:<sha256>` y su entrada de `facts_log` permanecen en la cadena: la content
+    address (el hash) queda como registro inmutable de *qué* se borró, y solo se destruyen los bytes
+    servidos (el archivo). Mejor esfuerzo: devuelve True si el archivo fue desvinculado (o ya no
+    existía) y False si el hash era inválido o el desvinculado falló por un OSError distinto de
+    "no existe"."""
     if not _valid_artifact_hash(h):
         return False
     path = _artifact_path(h)
