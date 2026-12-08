@@ -41,15 +41,30 @@ def _text(f):
     return (key.replace(":", " ").replace("_", " ") + " " + str(val)).strip()
 
 
+def _store_version():
+    """Firma barata del store para invalidar el índice dense cacheado: MAX(version) (monótono,
+    cambia en cada INSERT, incluidos los tombstones de revocación). Si difiere del valor cacheado
+    se reconstruye el índice, así un hecho revocado (stale=1, authority=0) desaparece aunque el
+    servicio dense siga vivo."""
+    import sqlite3
+    conn = sqlite3.connect("file:%s?mode=ro" % DB, uri=True)
+    try:
+        return conn.execute("SELECT COALESCE(MAX(version),0) FROM facts").fetchone()[0] or 0
+    finally:
+        conn.close()
+
+
 def _build(usuario):
     """Construye el índice dense sobre los hechos visibles a `usuario` (scope). Devuelve None si no
-    hay hechos. Se re-construye cuando cambia el usuario (índice derivado, no invalidado por versión)."""
+    hay hechos. Incluye `store_version` para invalidar el cache cuando cambia el store (revocación,
+    nuevo hecho, etc.), no solo cuando cambia el usuario."""
     from sqlite_memory import HCMAMemorySQLite
     import numpy as np
     from sentence_transformers import SentenceTransformer
     m = HCMAMemorySQLite(DB, create_schema=False, read_only=True)
     try:
         facts = m.all_current_scoped(usuario=usuario)
+        store_version = m.conn.execute("SELECT COALESCE(MAX(version),0) FROM facts").fetchone()[0] or 0
     finally:
         m.close()
     if not facts:
@@ -57,15 +72,22 @@ def _build(usuario):
     model = SentenceTransformer(MODEL)
     texts = [_text(f) for f in facts]
     embs = model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
-    return {"model": model, "docs": facts, "embs": embs, "usuario": usuario}
+    return {"model": model, "docs": facts, "embs": embs, "usuario": usuario,
+            "store_version": store_version}
 
 
 def retrieve(query, top_k, usuario):
     import numpy as np
     with _lock:
-        if _cache["model"] is None or _cache["usuario"] != usuario:
+        sv = _store_version()
+        if (_cache["model"] is None or _cache["usuario"] != usuario
+                or _cache.get("store_version") != sv):
             built = _build(usuario)
             if built is None:
+                # Store sin hechos vigentes: invalidar el índice cacheado para no servir
+                # contenido retirado (p.ej. todo revocado desde la última build).
+                _cache.update({"model": None, "docs": None, "embs": None,
+                               "usuario": usuario, "store_version": sv})
                 return []
             _cache.update(built)
     q = _cache["model"].encode([query], normalize_embeddings=True, convert_to_numpy=True)[0]

@@ -51,12 +51,17 @@ def main():
     bobs = {f["key"] for f in m.all_current_scoped(usuario="bob")}
     check(bobs == {"color_perro", "ciudad", "u:bob:color_gato"},
           "all_current_scoped: bob => público + privado propio (no el de alice)")
+    alices = {f["key"] for f in m.all_current_scoped(usuario="alice")}
+    check(alices == {"color_perro", "ciudad", "u:alice:pin"},
+          "all_current_scoped: alice => público + privado propio (no el de bob)")
     m.close()
 
     # semantic_block
     b = MC.semantic_block([{"key": "color_perro", "value": "gris", "fuente": "usuario"}])
     check(isinstance(b, str) and "SEMANTICALLY" in b and "color_perro" in b,
           "semantic_block: bloque con hecho + marca semántica")
+    check("advisory" in b and "source:" in b,
+          "semantic_block: advisory + atribuido (source) — nunca hecho canónico")
     check(MC.semantic_block([]) == "", "semantic_block: vacío => ''")
 
     # retrieve_semantic off / desconocido
@@ -78,6 +83,19 @@ def main():
     got_hyb = MC.retrieve_semantic("de qué color es mi perro", top_k=3, usuario="bob", modo="hybrid")
     check(any(f["key"] == "color_perro" for f in got_hyb),
           "retrieve_semantic hybrid (dense caído) => degrada a sparse")
+
+    # Revocación (concern #2): un hecho borrado por gobernanza no debe aparecer en la fuente
+    # del índice dense (`all_current_scoped`), ni el tombstone `revocado:<key>`. Si el retriever
+    # construye desde esta query, el contenido retirado no se recupera.
+    mw = HCMAMemorySQLite(db, create_schema=False)
+    mw.write("temporal", "contenido que será revocado", source="usuario", verified=True)
+    check(any(f["key"] == "temporal" for f in mw.all_current_scoped(usuario=None)),
+          "revocación: hecho presente antes de revocar")
+    mw.delete("temporal", author="alice", reason="otro", category="otro")
+    despues = {f["key"] for f in mw.all_current_scoped(usuario=None)}
+    check("temporal" not in despues and "revocado:temporal" not in despues,
+          "revocación: hecho retirado + tombstone excluidos del índice dense")
+    mw.close()
 
     os.remove(db)
     print(f"\nRESULT: {len(FAIL)} FAIL")
