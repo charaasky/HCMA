@@ -1,5 +1,5 @@
 {
- "commit": "d4b7ef7404dcd7c9e572072c80b01f4bc9dc52a2",
+ "commit": "bbefff8e7cbc79a7de138f459e0512ef7b3e557a",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -133,8 +133,6 @@
   "architecture/scripts/agent_launcher.py": "72c9572a60896f6dc30dbbb581cb40d8283472b26ba843c85d991829ba30a9a0",
   "architecture/scripts/agent_task.py": "a7363739adc8c6d1760fe7f46c4b946f6966f044ad1b322509157e1fad99229c",
   "architecture/scripts/agent_vsock.py": "3e54873e7b94deecbbb769f9bd5878be4150df4bd14bdc16b7aae2132c540058",
-  "architecture/scripts/aimip_cli.py": "1d7e43ccfc19c00f1be37574618419364114b0462aff80b24c49bd3707ac5684",
-  "architecture/scripts/aimip_rp.py": "55123c14931e6649193411481a37daa5ee47986b0985398a401be2c779ee8dc0",
   "architecture/scripts/alias_backfill.py": "3b09e21f055b0397175cc18aa9c1b48d481b9d8358050e40aa558c205cdbe14e",
   "architecture/scripts/arm_b_approver.py": "fb7884e0e20998084b6dc370d8174cb9e19a5244b30e88793a5d352563dd05bc",
   "architecture/scripts/artifact.py": "bfe76f1703661a6fc4a45880824b627a517284d90a6482bd921a27b72e56ca76",
@@ -204,7 +202,6 @@
   "architecture/scripts/experiment_governance_coverage.py": "5014a068602e53bd786d83f8970f8a4bc7991df9a423f480bd797b0ddb23f041",
   "architecture/scripts/experiment_lean_induction.py": "e22a5dca34920d8947ca3322747207932003f6d4f1967a0edb1f954bf143cb0f",
   "architecture/scripts/experiment_lean_llm.py": "48d6ed43e2fb512adbc99a714a01bf7f1007b0d31108f278c380ea09b7c41b91",
-  "architecture/scripts/experiment_mobius_candidate2.py": "f865b8c7b67443d94203ca98952bac3fc52df6d1c8006f25531c7991ab2d3e5f",
   "architecture/scripts/experiment_router.py": "8267525a95313cd716bd609dfa09c1d06e25db9bf0711013bdfc3aa770168920",
   "architecture/scripts/experiment_router_F.py": "c3b1a5fe92d57d5b052e07ce1f9637c27194daa20eac13ee9b8ee390ddf4b3d5",
   "architecture/scripts/experiment_router_abstention.py": "75a1fd1f44c5e5045ca54bb6f5e830543f1cfe332caaa9813bc56ffb06595f0a",
@@ -340,7 +337,6 @@
   "architecture/scripts/test_action_governance.py": "d77fa14e06446c56976dbde265a17595a0d8d654841f2d24942e1b05ae3e9e3a",
   "architecture/scripts/test_agent_launcher_bwrap.py": "7abe3fa79bb7e5d1b0026657933ccaa0c5e6ad5108861579547d6e2be7840990",
   "architecture/scripts/test_agent_launcher_log.py": "a71b0d5a0b6aa2176e10986828332451cd6b3ebe0b92068adebb1364b9061f78",
-  "architecture/scripts/test_aimip_cli.py": "86cfe8d7d0b09c7010ab4ddb81250a68fb081da95964782f69e50998f3f56594",
   "architecture/scripts/test_anchor_signature.py": "374d69f2ad068c3e87fdbfbaa560a99a465e3062de2d7679e958a668696f1d92",
   "architecture/scripts/test_arm_b.py": "4181c971b8af900ffe5ee5725de9b2a9e33edfa59a1a80ed47b5661b8b4209d8",
   "architecture/scripts/test_artifact.py": "d1ec59bfd8a6a338d53822605ad4e7a0ae3bcee66bc89b96c657310dba854827",

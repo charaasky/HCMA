@@ -48,8 +48,8 @@ deterministic implementation** (versioned memory + provenance + deterministic ve
   Certificates, Verified Finite Lagarias Inequalities, and Explicit Failure Localization*.
   arXiv:2606.15096 (2026). Certificate-backed formal results (Rocq/Coq + interval arithmetic) with
   **explicit, honest localization of the remaining obstruction**.
-  → *Maps to: HCMA's honesty discipline and `docs/nota_mobius_thread.md` (state what is verified vs
-  open).*
+  → *Maps to: HCMA's honesty discipline (state what is verified vs open in the formal specs and
+  docs).*
 
 - **W. Ye et al.** — *ProofEvolve: Neuro-Symbolic Evolution for Formal Automated Theorem Proving*.
   arXiv:2608.26334 (2026). The **Lean kernel verifies every proof transition**; *verified closure*

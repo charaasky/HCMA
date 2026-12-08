@@ -8,6 +8,18 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Eliminación: AIMIP (no aporta sobre lineage) — 2026-12-08
+
+- **Política (decisión)** se remueve el subsistema experimental AIMIP (`aimip_rp.py`, `aimip_cli.py`,
+  `test_aimip_cli.py`, `experiment_mobius_candidate2.py`) y sus docs (`docs/aimip.md`,
+  `docs/nota_mobius_thread.md`). La medición de integración `experiment_lineage_aimip.py` (también
+  removida) mostró que el óptimo AIMIP reproduce `lineage.grade` pero de forma redundante — lineage
+  ya lo computa en O(n) determinista; la primitiva nativa `necessity` (por transición) no mapea a
+  "quitar una dependencia"; y la enumeración exacta `3^n` corta en 11 deps (`SEARCH_CAP`). No aporta
+  sobre `lineage.grade_reason`, así que no se integra ni se mantiene.
+- **Verificado por ejecución** — `experiment_lineage_aimip.py`: acuerdo 8/8 (óptimo == grado),
+  ablación por edge == ablación ingenua 8/8, todo `solver==referencia`; límite `3^n` en 11 deps.
+
 ## Derecho al olvido — sobreescritura de blobs de artefactos — 2026-12-08
 
 - **Corrección (derecho al olvido)** `architecture/scripts/artifact.py` — `remove_artifact_file`

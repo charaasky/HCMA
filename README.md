@@ -794,8 +794,7 @@ tests/               # top-level tests
 ## Integrity & lineage (module map)
 
 Two core subsystems that share one discipline ("propose, then verify with a non-LLM mechanical
-predicate"). AIMIP (exact optimization + attribution) and the Möbius/Dilworth poset work are
-**experimental** and documented in [`docs/aimip.md`](docs/aimip.md).
+predicate").
 
 ### 1. Hash chain (tamper evidence, I3/I4)
 
@@ -822,8 +821,6 @@ The core thesis is **governed memory + invariants + independent auditor + contai
 following subsystems are real code in the repo but sit **outside** that core — their status is
 stated, not implied:
 
-- **AIMIP (exact optimization + attribution)** — standalone verified tool; **not imported** by the
-  write-path. See [`docs/aimip.md`](docs/aimip.md).
 - **Forecast (drift advisory)** — EWMA/TimesFM drift signal stored as `observed`, **advisory, never
   a verdict**. See [§7](#7-evasion--sandbagging-detection).
 - **Sandbagging / evasion detection** — black-box heuristics + white-box probe; **limited** (the
