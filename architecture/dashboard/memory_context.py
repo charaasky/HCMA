@@ -157,7 +157,7 @@ def no_memory_block():
 # ── Recuperación semántica OPCIONAL para NO_HIT (módulo B) ───────────────────
 # Off por defecto. Solo se activa cuando el gate léxico no encontró nada (NO_HIT sin hechos);
 # ofrece hechos authority=1 semánticamente cercanos como contexto ADVISORY (nunca RECALL_PURO).
-_DENSE_URL = os.environ.get("HCMA_DENSE_URL", "http://127.0.0.1:8765")
+_DENSE_SOCK = os.environ.get("HCMA_DENSE_SOCK", "/run/hcma-dense/dense.sock")
 
 
 def semantic_block(facts):
@@ -180,18 +180,25 @@ def semantic_block(facts):
 
 
 def _dense_remote(query, top_k, usuario):
-    """Llama al servicio dense (proceso aparte, en .venv-semantic). Devuelve hechos o [] si el
-    servicio no responde (el gateway degrada a sparse)."""
+    """Llama al servicio dense (proceso aparte, en .venv-semantic) por Unix socket + SO_PEERCRED.
+    Devuelve hechos o [] si el servicio no responde (el gateway degrada a sparse). El `usuario` ya
+    viene autenticado por el dashboard; el servicio solo lo acepta del UID del gateway."""
+    import socket
     try:
-        import urllib.request
-        req = urllib.request.Request(
-            _DENSE_URL + "/retrieve",
-            data=json.dumps({"query": query, "top_k": top_k, "usuario": usuario}).encode("utf-8"),
-            headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=5) as r:
-            return json.loads(r.read()).get("facts", [])
+        import monitor_ipc as IPC
     except Exception:
         return []
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(5.0)
+    try:
+        s.connect(_DENSE_SOCK)
+        IPC.send_frame(s, {"query": query, "top_k": top_k, "usuario": usuario})
+        resp = IPC.receive_frame(s)
+        return resp.get("facts", []) if isinstance(resp, dict) else []
+    except Exception:
+        return []
+    finally:
+        s.close()
 
 
 def _rrf_facts(rankings, top_k, k=60):

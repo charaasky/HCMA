@@ -209,6 +209,16 @@ if [ "${SEMANTIC_MODE}" = "sparse" ] || [ "${SEMANTIC_MODE}" = "hybrid" ]; then
   echo "  ok: HCMA_SEMANTIC_NOHIT=${SEMANTIC_MODE} en /etc/hcma/dash.env"
 
   if [ "${SEMANTIC_MODE}" = "hybrid" ]; then
+    # UID dedicado hcma-dense (revisión #4): proceso aparte que lee el store read-only (grupo
+    # hcma-audit) y expone un Unix socket con SO_PEERCRED == UID del dashboard. No corre como el
+    # dashboard: un proceso local arbitrario no puede elegir el `usuario` y saltar el scope SQL.
+    if id hcma-dense >/dev/null 2>&1; then
+      echo "  ok: hcma-dense ya existe (uid $(id -u hcma-dense))"
+    else
+      useradd --system --user-group --create-home --home /var/lib/hcma-dense \
+        --shell /usr/sbin/nologin hcma-dense
+      echo "  ok: hcma-dense creado (uid $(id -u hcma-dense))"
+    fi
     sed -e "s|__HCMA_REPO__|${REPO}|g" -e "s|__HCMA_DASH_USER__|${DASH_USER}|g" \
         "${REPO}/architecture/scripts/hcma-dense.service" \
         > /etc/systemd/system/hcma-dense.service
@@ -218,6 +228,12 @@ if [ "${SEMANTIC_MODE}" = "sparse" ] || [ "${SEMANTIC_MODE}" = "hybrid" ]; then
     if [ ! -x "${REPO}/.venv-semantic/bin/python" ] || [ ! -f "${REPO}/architecture/scripts/dense_retrieval_service.py" ]; then
       echo "  ⚠️  .venv-semantic (torch + sentence-transformers) no encontrado: hybrid degradará a sparse." >&2
       echo "     crear: python3 -m venv .venv-semantic && .venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu && .venv-semantic/bin/pip install sentence-transformers" >&2
+    fi
+    # El modelo MiniLM debe estar precacheado en HF_HOME (el servicio no tiene red). Si no está,
+    # el servicio arranca pero devuelve facts vacíos (el gateway degrada a sparse).
+    if [ ! -d /var/lib/hcma-dense/.cache/huggingface/hub/models--sentence-transformers--paraphrase-multilingual-MiniLM-L12-v2 ]; then
+      echo "  ⚠️  modelo MiniLM no encontrado en /var/lib/hcma-dense/.cache/huggingface (sin red en el servicio):" >&2
+      echo "     sudo -u hcma-dense HF_HOME=/var/lib/hcma-dense/.cache/huggingface ${REPO}/.venv-semantic/bin/python -c \"from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')\"" >&2
     fi
   fi
 fi
