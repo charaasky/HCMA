@@ -273,6 +273,16 @@ def _original_key_de_tombstone(tkey):
     return tkey
 
 
+def _intent_key(key):
+    """Key del memo de intención en el MISMO alcance: público -> `intento:<key>`; privado ->
+    `u:<dueño>:intento:<key>`. Guarda la ÚLTIMA intención declarada para no volver a preguntarla."""
+    if is_private(key):
+        partes = key.split(":", 2)
+        if len(partes) == 3:
+            return "u:%s:intento:%s" % (partes[1], partes[2])
+    return "intento:" + key
+
+
 def _entidad_valida(entidad):
     """Una ENTIDAD es una key raíz (`<entidad>:*`). `u` o `u:*` NO lo son: son el namespace
     privado y permitirlas como target/entidad volcaría los privados de TODOS los usuarios."""
@@ -1480,6 +1490,45 @@ class HCMAMemorySQLite:
         self._revocaciones_cache = out
         return out
 
+    def memoized_intent(self, key):
+        """Intención memoizada para `key` (solo 'relearn' se auto-aplica, por ser conservadora:
+        bloquea, no permite). None si no hay memo o si la key es 'mixta' (historial contradictorio)."""
+        cur = self.current(_intent_key(key))
+        if cur is None:
+            return None
+        val = cur.get("value") or {}
+        if val.get("mixto"):
+            return None
+        return val.get("intento") if val.get("intento") == "relearn" else None
+
+    def record_intent(self, key, intent, author=None):
+        """Memoiza la intención declarada (`intent`) para `key` como hecho gobernado `intento:<key>`.
+        Si contradice una intención previa, marca la key como 'mixta' (deja de auto-aplicarse). Solo
+        'relearn' se auto-aplica en el denylist (conservador). Escritura directa (no vía write, para
+        no reentrar en el denylist ni en este memo)."""
+        if intent not in ("supersede", "relearn"):
+            return
+        ik = _intent_key(key)
+        cur = self.current(ik)
+        prev = (cur.get("value") or {}).get("intento") if cur else None
+        mixto = bool(prev and prev != intent)
+        val = {"intento": intent, "mixto": mixto, "autor": author,
+               "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        c = self.conn
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
+            c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", (ik,))
+            c.execute("INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "
+                      "VALUES(?,?,?,?,1,1,0,'usuario',?,?)",
+                      (version, ik, _enc(val), "", _enc({"tipo": "intento"}), _enc({})))
+            self._log(version, ik, val, "", True, "usuario",
+                      meta={"tipo": "intento"}, session_id=author)
+            c.execute("COMMIT")
+        except Exception:
+            c.execute("ROLLBACK")
+            raise
+
     def _denylist_match(self, key, value, intent=None):
         """Devuelve None si el write es aceptable, o un dict de rechazo si re-aprende la MISMA key
         revocada. `intent` declara la intención del write: 'supersede' (valor nuevo, permitido) o
@@ -1498,6 +1547,10 @@ class HCMAMemorySQLite:
         if intent == "supersede":
             return None  # actualización legítima declarada (nunca se bloquea)
         if intent == "relearn":
+            return {"tipo": "relearn", "hash": v.get("value_hash"), "motivo": v.get("motivo"),
+                    "categoria": v.get("categoria"), "key": key}
+        # sin intent explícito: consultar el memo por key (solo 'relearn' se auto-aplica).
+        if self.memoized_intent(key) == "relearn":
             return {"tipo": "relearn", "hash": v.get("value_hash"), "motivo": v.get("motivo"),
                     "categoria": v.get("categoria"), "key": key}
         # default: deny-by-(key,value) — bloquear solo si el valor coincide exacto

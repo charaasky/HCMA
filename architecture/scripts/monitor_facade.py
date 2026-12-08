@@ -54,7 +54,7 @@ VALID_INTENT = {"supersede", "relearn"}
 RESERVADOS_AGENTE = (
     "incidente:", "herramienta:", "tarea:", "sesion:",
     "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
-    "revocacion_pendiente:", "revocado:", "resp:", "quorum_cambio_pendiente", "alias:",
+    "revocacion_pendiente:", "revocado:", "intento:", "resp:", "quorum_cambio_pendiente", "alias:",
     "u:",
     # (H1 re-verificado) namespaces DERIVADOS/gobernanza que el agente NO debe escribir: chunks
     # (documentos/código), forecast (señal observada), skills/tests, documentos ingeridos, cotas
@@ -358,6 +358,12 @@ class MonitorFacade:
                                          session_id=session_id or "humano")
         except Exception as e:
             return {"ok": False, "detalle": f"write rejected: {e}"}
+        # memoizar la intención declarada (aprender a diferenciar por key): best-effort, no bloquea.
+        if intent is not None:
+            try:
+                self.memory.record_intent(key, intent, author=session_id or "humano")
+            except Exception:
+                pass
         cur = self.memory.current(key)
         # Deduplication: when the claim matches the current verified fact, write() returns the
         # verified version without creating a new row.
@@ -539,6 +545,12 @@ class MonitorFacade:
                                                   session_id=session_id or "humano")
         except Exception as e:
             return {"ok": False, "detalle": f"promotion rejected: {e}"}
+        # memoizar la intención declarada (aprender a diferenciar por key): best-effort, no bloquea.
+        if intent is not None:
+            try:
+                self.memory.record_intent(key, intent, author=session_id or "humano")
+            except Exception:
+                pass
         cur = self.memory.current(key)
         return {"ok": True, "version": version, "current": cur,
                 "detalle": "claim promoted to verified (source promocion:humano)"}

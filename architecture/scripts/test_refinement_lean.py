@@ -363,13 +363,13 @@ check("policy_agent_can_propose", "AGENT_OPS incluye sus ops propias",
 import monitor_facade as MF
 expected_reserved = {
     "incidente:", "herramienta:", "tarea:", "sesion:", "pubkey:", "accion_gobernada:",
-    "autorizacion:", "necesidad:", "revocacion_pendiente:", "revocado:", "resp:",
+    "autorizacion:", "necesidad:", "revocacion_pendiente:", "revocado:", "intento:", "resp:",
     "quorum_cambio_pendiente", "alias:", "u:", "chunk:", "forecast:", "skill:", "test:",
     "skill_test:", "skill_uso:",
     "doc:", "cota:", "fuente:", "tool:", "entregable:", "verificacion:", "manifiesto:",
     "chat:", "artefacto:",
 }
-check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 29 prefijos (mirror 1:1 del Lean)",
+check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 30 prefijos (mirror 1:1 del Lean)",
       set(MF.RESERVADOS_AGENTE) == expected_reserved,
       set(MF.RESERVADOS_AGENTE) ^ expected_reserved)
 
