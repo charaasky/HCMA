@@ -1512,6 +1512,45 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
             raise
 
+    def purge_user(self, owner, delete_public=False, author=None,
+                   reason="cuenta eliminada", category="pii"):
+        """Borra todos los datos de un usuario al eliminar su cuenta (derecho al olvido).
+
+        - PRIVADOS `u:<dueño>:*`: SIEMPRE se borran (no son consultables por otros usuarios).
+        - PÚBLICOS con autoría `meta.usuario == owner`: SOLO si `delete_public=True` (elección del
+          usuario: sus públicos pudieron ser reutilizados/derivados por otros).
+
+        La autoría pública es la que registra el chat (`meta.usuario`, claims y respuestas); otros
+        públicos (documentos/cálculo) no llevan `meta.usuario` y quedan fuera de este purgado. Cada
+        key se borra con `delete()` (borrado por herencia: cascada a descendientes derivados).
+        Devuelve las keys borradas. Best-effort: si una key ya fue invalidada por la cascada de
+        otra, se saltea (no se re-escribe tombstone)."""
+        if not isinstance(owner, str) or not owner.strip():
+            raise ValueError("owner is required")
+        owner_id = dueno_id(owner)
+        c = self.conn
+        # cualquier versión NO-stale (verified O claimed) del dueño: un claim privado también es
+        # dato del usuario y debe irse con la cuenta.
+        priv = [r["key"] for r in c.execute(
+            "SELECT DISTINCT key FROM facts WHERE key LIKE ? AND stale=0",
+            ("u:" + owner_id + ":%",)).fetchall()]
+        pub = []
+        if delete_public:
+            pub = [r["key"] for r in c.execute(
+                "SELECT DISTINCT key FROM facts "
+                "WHERE key NOT LIKE 'u:%' AND stale=0 "
+                "AND json_extract(meta, '$.usuario') = ?", (owner,)).fetchall()]
+        keys = sorted(set(priv) | set(pub))
+        borradas = []
+        for k in keys:
+            vigente = c.execute(
+                "SELECT 1 FROM facts WHERE key=? AND stale=0 LIMIT 1", (k,)).fetchone()
+            if vigente is None:
+                continue  # ya invalidada por la cascada de otra key
+            self.delete(k, author=author or owner, reason=reason, category=category)
+            borradas.append(k)
+        return borradas
+
     def restore(self, key, author=None, reason=None):
         """Human action: mark the `revocado:<key>` denylist entry stale so the key may be
         learned again. The restore operation is immutably audited."""
