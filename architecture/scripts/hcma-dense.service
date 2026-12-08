@@ -26,7 +26,7 @@ Environment=HCMA_DENSE_DB=/var/lib/hcma-monitor/store/memoria.db
 Environment=HCMA_DENSE_MODEL=paraphrase-multilingual-MiniLM-L12-v2
 Environment=HCMA_DENSE_PEER_USER=__HCMA_DASH_USER__
 Environment=HCMA_DENSE_MODEL_MANIFEST=__HCMA_REPO__/architecture/scripts/hcma-dense-model.manifest.json
-Environment=HF_HOME=/var/lib/hcma-dense/.cache/huggingface
+Environment=HF_HOME=/var/lib/hcma-dense-model
 Environment=HOME=/var/lib/hcma-dense
 Environment=HF_HUB_OFFLINE=1
 Environment=TRANSFORMERS_OFFLINE=1

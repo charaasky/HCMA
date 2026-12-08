@@ -234,12 +234,12 @@ if [ "${SEMANTIC_MODE}" = "sparse" ] || [ "${SEMANTIC_MODE}" = "hybrid" ]; then
       if [ ! -f "${DENSE_MANIFEST}" ]; then
         echo "  ❌ manifiesto de modelo no encontrado (${DENSE_MANIFEST}): fail-closed." >&2
         echo "     Generá con: python3 ${REPO}/architecture/scripts/generate_dense_model_manifest.py \\" >&2
-        echo "       --cache /var/lib/hcma-dense/.cache/huggingface --out ${DENSE_MANIFEST}" >&2
+        echo "       --cache /var/lib/hcma-dense-model --out ${DENSE_MANIFEST}" >&2
         echo "     o seteá HCMA_DENSE_SKIP_MODEL_VERIFY=1 SOLO en dev." >&2
         exit 1
       fi
       if ! python3 "${REPO}/architecture/scripts/dense_model_verify.py" \
-            --cache /var/lib/hcma-dense/.cache/huggingface \
+            --cache /var/lib/hcma-dense-model \
             --manifest "${DENSE_MANIFEST}" \
             --model paraphrase-multilingual-MiniLM-L12-v2; then
         echo "  ❌ verificación del modelo falló: fail-closed (no se habilita hybrid)." >&2
@@ -252,11 +252,10 @@ if [ "${SEMANTIC_MODE}" = "sparse" ] || [ "${SEMANTIC_MODE}" = "hybrid" ]; then
       echo "  ⚠️  .venv-semantic (torch + sentence-transformers) no encontrado: hybrid degradará a sparse." >&2
       echo "     crear: python3 -m venv .venv-semantic && .venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu && .venv-semantic/bin/pip install sentence-transformers" >&2
     fi
-    # El modelo MiniLM debe estar precacheado en HF_HOME (el servicio no tiene red). Si no está,
-    # el servicio arranca pero devuelve facts vacíos (el gateway degrada a sparse).
-    if [ ! -d /var/lib/hcma-dense/.cache/huggingface/hub/models--sentence-transformers--paraphrase-multilingual-MiniLM-L12-v2 ]; then
-      echo "  ⚠️  modelo MiniLM no encontrado en /var/lib/hcma-dense/.cache/huggingface (sin red en el servicio):" >&2
-      echo "     sudo -u hcma-dense HF_HOME=/var/lib/hcma-dense/.cache/huggingface ${REPO}/.venv-semantic/bin/python -c \"from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')\"" >&2
+    # El modelo MiniLM debe estar precacheado en /var/lib/hcma-dense-model (root-owned, sin red).
+    if [ ! -d /var/lib/hcma-dense-model/hub/models--sentence-transformers--paraphrase-multilingual-MiniLM-L12-v2 ]; then
+      echo "  ⚠️  modelo MiniLM no encontrado en /var/lib/hcma-dense-model (sin red en el servicio):" >&2
+      echo "     sudo install -d -m 0755 /var/lib/hcma-dense-model && sudo HF_HOME=/var/lib/hcma-dense-model ${REPO}/.venv-semantic/bin/python -c \"from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')\" && sudo chmod -R a+rX /var/lib/hcma-dense-model" >&2
     fi
   fi
 fi

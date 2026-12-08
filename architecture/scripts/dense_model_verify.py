@@ -60,6 +60,16 @@ def _snapshot_dir(cache_dir, model_name):
     raise ModelVerifyError(f"no se encontró snapshot para {model_name} en {cache_dir}")
 
 
+def _resolve_within(path, cache_dir):
+    """Resuelve symlinks (los snapshots de HF son symlinks a blobs) y exige que apunten DENTRO del
+    cache. Devuelve el path real (para hashear el contenido, no el enlace)."""
+    real = os.path.realpath(path)
+    cache_real = os.path.realpath(cache_dir)
+    if real != cache_real and not real.startswith(cache_real + os.sep):
+        raise ModelVerifyError(f"symlink fuera del cache: {path} -> {real}")
+    return real
+
+
 def verify_model(cache_dir, manifest_path, model_name):
     """Verifica `cache_dir` contra `manifest_path`. Lanza ModelVerifyError si algo no cuadra."""
     with open(manifest_path, encoding="utf-8") as f:
@@ -70,20 +80,35 @@ def verify_model(cache_dir, manifest_path, model_name):
     if expected_rev and rev != expected_rev:
         raise ModelVerifyError(f"revision mismatch: cache={rev} manifest={expected_rev}")
 
-    pickle_files = sorted(f for f in os.listdir(snap) if f.endswith(PICKLE_EXTS))
-    if pickle_files:
-        raise ModelVerifyError(f"pickle detectado (prohibido, usá safetensors): {pickle_files}")
-
     files = manifest.get("files") or {}
     if not files:
         raise ModelVerifyError("manifiesto sin 'files'")
+
+    # enumerar el snapshot (recursivo) + detectar pickle (pesos torch) en cualquier nivel
+    snapshot_files = set()
+    pickle_files = []
+    for root, _dirs, names in os.walk(snap):
+        for name in names:
+            rel = os.path.relpath(os.path.join(root, name), snap)
+            snapshot_files.add(rel)
+            if name.endswith(PICKLE_EXTS):
+                pickle_files.append(rel)
+    if pickle_files:
+        raise ModelVerifyError(f"pickle detectado (prohibido, usá safetensors): {sorted(pickle_files)}")
+
     for rel, want in files.items():
         path = os.path.join(snap, rel)
-        if not os.path.isfile(path):
+        if not (os.path.isfile(path) or os.path.islink(path)):
             raise ModelVerifyError(f"falta archivo en el cache: {rel}")
-        got = _sha256(path)
+        real = _resolve_within(path, cache_dir)
+        got = _sha256(real)
         if got != want:
             raise ModelVerifyError(f"hash mismatch en {rel}: {got[:12]} != {want[:12]}")
+
+    # archivos EXTRA en el snapshot (un .py suelto es el vector clásico): fail-closed
+    extra = snapshot_files - set(files)
+    if extra:
+        raise ModelVerifyError(f"archivos extra en el snapshot (no en el manifiesto): {sorted(extra)}")
     return rev
 
 

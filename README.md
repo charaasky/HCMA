@@ -392,15 +392,17 @@ python3 -m venv .venv-semantic
 .venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv-semantic/bin/pip install sentence-transformers
 
-# precachear el modelo para el UID hcma-dense (el servicio no tiene red)
-sudo -u hcma-dense HF_HOME=/var/lib/hcma-dense/.cache/huggingface \
+# precachear el modelo: cache ROOT-OWNED y world-readable (hcma-dense solo lee, no escribe)
+sudo install -d -m 0755 /var/lib/hcma-dense-model
+sudo HF_HOME=/var/lib/hcma-dense-model \
   .venv-semantic/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
+sudo chmod -R a+rX /var/lib/hcma-dense-model
 
 # pinear el modelo: manifiesto con hash de CADA archivo + revision (rechaza pickle/safetensors).
 # El instalador y el servicio verifican contra este manifiesto (fail-closed; sin él, el instalador
 # aborta salvo HCMA_DENSE_SKIP_MODEL_VERIFY=1 en dev).
 python3 architecture/scripts/generate_dense_model_manifest.py \
-  --cache /var/lib/hcma-dense/.cache/huggingface \
+  --cache /var/lib/hcma-dense-model \
   --out architecture/scripts/hcma-dense-model.manifest.json
 
 # correr el servicio dense (o habilitar la unidad systemd hcma-dense.service)

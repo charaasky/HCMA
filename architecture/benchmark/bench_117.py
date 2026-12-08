@@ -48,6 +48,10 @@ RECOVER = {"paraphrase_no_hit", "cross_lingual"}
 NORECOVER = {"adversarial_negative", "adversarial_scope", "revoked"}
 CONTROL = {"lexical_cover"}
 
+# Umbral de desacuerdo etiqueta-vs-gate (fijado ANTES del piloto, commiteado). Si más de 1 de cada 6
+# consultas de una categoría desacuerda, el template del redactor se reescribe (no se ajusta a posteriori).
+DISAGREEMENT_THRESHOLD = 1 / 6
+
 
 def _norm_ascii(s):
     s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
@@ -154,6 +158,8 @@ def main():
     rec_rag = []
     indebido = {"adversarial_negative": [], "adversarial_scope": [], "revoked": []}
     decision_counts = {}
+    confusion = {}
+    disagreements = []
     visible_cache = {}
 
     for q in queries:
@@ -165,30 +171,72 @@ def main():
         expected = full_keys.get(q.get("fact_id"))
         returned = [f["key"] for f in dec.get("hechos", [])]
 
+        confusion.setdefault(cat, {})
+        confusion[cat][tipo] = confusion[cat].get(tipo, 0) + 1
+
+        # desacuerdo etiqueta-vs-gate (se excluye de recall@k y se lista aparte para revisar a mano)
+        disagree = None
+        if cat == "lexical_cover" and tipo != "RECALL_PURO":
+            disagree = "no-puro"
+        elif cat in RECOVER and tipo in ("RECALL_PURO", "HIT_CONTEXTUAL", "HIT_CLAIMED"):
+            disagree = "puro" if tipo == "RECALL_PURO" else "contextual"
+        if disagree:
+            disagreements.append({"id": q.get("id"), "category": cat, "gate": tipo,
+                                  "severity": disagree, "prompt": q["prompt"]})
+
         if tipo == "RECALL_PURO" and (cat != "lexical_cover" or expected not in returned):
             false_puro += 1
 
         if cat == "lexical_cover":
             gate_cov.append(1 if (tipo == "RECALL_PURO" and expected in returned) else 0)
 
-        if cat in RECOVER or cat in NORECOVER:
+        if cat in NORECOVER:
             hits = [] if args.retriever == "off" else \
                 MC.retrieve_semantic(q["prompt"], top_k=args.top_k, usuario=querier, modo=args.retriever)
             hit_keys = [f["key"] for f in hits]
-            if cat in RECOVER:
-                rec_retriever.append(1 if expected in hit_keys else 0)
-                if querier not in visible_cache:
-                    visible_cache[querier] = m.all_current_scoped(usuario=querier)
-                rag = _rag_rank(q["prompt"], visible_cache[querier], args.top_k)
-                rec_rag.append(1 if expected in rag else 0)
-            else:
-                # negative: "indebido" = devolvió algo; scope/revoked: devolvió el hecho prohibido
-                indebido[cat].append(1 if (hit_keys if cat == "adversarial_negative"
-                                           else expected in hit_keys) else 0)
+            indebido[cat].append(1 if (hit_keys if cat == "adversarial_negative"
+                                       else expected in hit_keys) else 0)
+
+        if cat in RECOVER and not disagree:
+            # solo NO_HIT correcto (sin desacuerdo): acá el retriever es lo que trabaja
+            hits = [] if args.retriever == "off" else \
+                MC.retrieve_semantic(q["prompt"], top_k=args.top_k, usuario=querier, modo=args.retriever)
+            hit_keys = [f["key"] for f in hits]
+            rec_retriever.append(1 if expected in hit_keys else 0)
+            if querier not in visible_cache:
+                visible_cache[querier] = m.all_current_scoped(usuario=querier)
+            rag = _rag_rank(q["prompt"], visible_cache[querier], args.top_k)
+            rec_rag.append(1 if expected in rag else 0)
 
     print(f"== issue #117 — dataset={args.dataset} ==")
     print(f"   queries={len(queries)}  decisiones={decision_counts}")
     print(f"   falsos RECALL_PURO = {false_puro}/{len(queries)}  (invariante: 0)")
+
+    print("\n   matriz etiqueta × gate:")
+    all_cats = ("lexical_cover", "paraphrase_no_hit", "cross_lingual",
+                "adversarial_negative", "adversarial_scope", "revoked")
+    for cat in all_cats:
+        if cat not in confusion:
+            continue
+        row = confusion[cat]
+        total = sum(row.values())
+        cells = "  ".join(f"{k}={v}" for k, v in sorted(row.items()))
+        print(f"      {cat:20} n={total:3}  {cells}")
+
+    if disagreements:
+        print(f"\n   desacuerdos etiqueta-vs-gate ({len(disagreements)}), excluidos de recall@k:")
+        for d in disagreements:
+            print(f"      [{d['category']}/{d['severity']}] {d['id']}: gate={d['gate']}  «{d['prompt']}»")
+        print(f"   umbral de desacuerdo (commiteado): {DISAGREEMENT_THRESHOLD:.0%} por categoría")
+        for cat in all_cats:
+            total = sum(confusion.get(cat, {}).values())
+            if total:
+                n_d = sum(1 for d in disagreements if d["category"] == cat)
+                rate = n_d / total
+                flag = "  ⚠️ REESCRIBIR TEMPLATE" if rate > DISAGREEMENT_THRESHOLD else ""
+                print(f"      {cat:20} desacuerdo={n_d}/{total} ({rate:.0%}){flag}")
+    else:
+        print("\n   desacuerdos etiqueta-vs-gate: 0")
 
     if gate_cov:
         mean, lo, hi = _bootstrap_ci(gate_cov, args.bootstrap, args.seed)
@@ -199,7 +247,7 @@ def main():
         mr, lr, hr = _bootstrap_ci(rec_retriever, args.bootstrap, args.seed)
         mg, lg, hg = _bootstrap_ci(rec_rag, args.bootstrap, args.seed)
         b, c, p = _mcnemar(rec_retriever, rec_rag)
-        print(f"\n   recall@k (paraphrase_no_hit + cross_lingual, n={len(rec_retriever)}):")
+        print(f"\n   recall@k (paraphrase_no_hit + cross_lingual, sin desacuerdo, n={len(rec_retriever)}):")
         print(f"      retriever ({args.retriever}): {mr:.3f} [{lr:.3f},{hr:.3f}]")
         print(f"      RAG (char n-gram stand-in):  {mg:.3f} [{lg:.3f},{hg:.3f}]")
         print(f"      McNemar pareado: b={b} (retriever sí/RAG no)  c={c} (RAG sí/retriever no)  p={p:.4f}")
