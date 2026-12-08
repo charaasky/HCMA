@@ -29,6 +29,8 @@ Environment=HF_HOME=/var/lib/hcma-dense/.cache/huggingface
 Environment=HOME=/var/lib/hcma-dense
 Environment=HF_HUB_OFFLINE=1
 Environment=TRANSFORMERS_OFFLINE=1
+# (revisión #1) pin + safetensors: el modelo debe cargarse de un cache verificado, no de pickle.
+# Al precachear, fijá revision (commit de HF) y preferí safetensors (use_safetensors=True).
 
 # /run/hcma-dense (owner hcma-dense, group hcma-audit, 0750): el dashboard (en hcma-audit) puede
 # atravesar el dir y conectar al socket 0660. El daemon además verifica SO_PEERCRED en cada conexión.

@@ -67,8 +67,8 @@ def _fake_build(usuario):
 
 
 def _reset():
-    D._cache.update({"model": None, "docs": None, "embs": None, "usuario": None,
-                     "store_version": None})
+    D._caches.clear()
+    D._caches_order.clear()
 
 
 def test_peer_uid():

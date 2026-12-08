@@ -195,6 +195,13 @@ cambia de versión. Un hecho obsoleto no puede ser candidato porque no está en 
 exactamente lo que el Paper 5 (BM25 + DPR componible con gobierno temporal) ya argumenta: el
 recuperador denso propone, el gobierno de versiones (hecho en escritura) decide qué es candidato.
 
+**Firma de invalidez del índice (implementado).** El índice vectorial cacheado se invalida con
+`MAX(seq)` de `facts_log` (AUTOINCREMENT, monótono), **no** con `MAX(version)` de `facts`: el `seq`
+cambia en cada op (`write`/`delete`/`restore`/`stale`), mientras que `version` solo cambia en INSERT
+(`restore()` es un UPDATE y no movería `MAX(version)`). Así un hecho revocado desaparece del índice
+aunque el servicio siga vivo. El cache es **por usuario** (no un solo slot) y cada request captura
+el índice dentro del lock, para no reconstruir al alternar usuarios ni cruzar el índice de otro.
+
 ### 8b.4 Reglas de seguridad propias de B
 
 - **Solo `authority=1`.** Nunca claims (`verified=0`), nunca stale, nunca `resp:*`/`forecast:*`/
@@ -214,6 +221,13 @@ recuperador denso propone, el gobierno de versiones (hecho en escritura) decide 
   lo de hoy.
 - **Dependencias.** Mismo criterio que A: extra opcional, proceso aparte, núcleo stdlib-only. El
   modelo de embeddings puede correr en el guest (Fase 3.5) o en el host como proceso no-root.
+- **Frontera de confianza (implementado).** El servicio dense corre como **UID dedicado `hcma-dense`**
+  (no el del dashboard), lee el store read-only vía grupo `hcma-audit`, y expone un **Unix socket**
+  con **SO_PEERCRED == UID del gateway** (`/run/hcma-dense/dense.sock`). El gateway pasa el usuario
+  ya autenticado; un proceso local no puede elegir el `usuario` y saltar el scope. Sin red
+  (`RestrictAddressFamilies=AF_UNIX`): el modelo es local. Límite documentado: el socket confía en
+  el UID del gateway, así que cualquier código dentro del proceso del dashboard puede pedir el scope
+  de cualquier usuario.
 
 ### 8b.5 Qué se mide (B tiene su propia métrica de fallo)
 

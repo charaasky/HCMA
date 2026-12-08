@@ -41,7 +41,12 @@ SOCK = os.environ.get("HCMA_DENSE_SOCK", "/run/hcma-dense/dense.sock")
 DB = os.environ.get("HCMA_DENSE_DB", "/var/lib/hcma-monitor/store/memoria.db")
 MODEL = os.environ.get("HCMA_DENSE_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
 
-_cache = {"model": None, "docs": None, "embs": None, "usuario": None, "store_version": None}
+# Cache por usuario (LRU acotado): alternar usuarios no reconstruye el índice (disponibilidad).
+# La firma es GLOBAL (MAX(seq) de facts_log): conservadora — una escritura de cualquier usuario
+# invalida a todos (correcto, solo re-trabajo; ver §8b.3 de docs/alias_proposer.md).
+_caches = {}
+_caches_order = []
+_MAX_CACHES = 8
 _lock = threading.Lock()
 
 
@@ -118,12 +123,23 @@ def _build(usuario):
             "store_version": store_version}
 
 
+def _touch(usuario):
+    """Marca a `usuario` como recién usado (LRU) y evita que el cache crezca sin cota."""
+    if usuario in _caches_order:
+        _caches_order.remove(usuario)
+    _caches_order.append(usuario)
+    while len(_caches_order) > _MAX_CACHES:
+        old = _caches_order.pop(0)
+        _caches.pop(old, None)
+
+
 def _needs_rebuild(usuario):
-    """True si el índice cacheado está ausente, pertenece a otro usuario, o el store cambió."""
-    if _cache["model"] is None or _cache["usuario"] != usuario:
+    """True si no hay índice cacheado para `usuario` o si el store cambió desde que se construyó."""
+    c = _caches.get(usuario)
+    if c is None or c.get("model") is None:
         return True
     try:
-        return _cache.get("store_version") != _store_version()
+        return c.get("store_version") != _store_version()
     except Exception:
         return True  # si no podemos leer la firma, reconstruir (no servir cache stale)
 
@@ -135,17 +151,19 @@ def retrieve(query, top_k, usuario):
         if _needs_rebuild(usuario):
             built = _build(usuario)
             if built is None:
-                # Store sin hechos vigentes: invalidar el índice cacheado para no servir contenido
-                # retirado (p.ej. todo revocado desde la última build).
+                # Store sin hechos vigentes para este usuario: guardar cache vacío para no servir
+                # contenido retirado (p.ej. todo revocado desde la última build).
                 try:
                     sv = _store_version()
                 except Exception:
                     sv = None
-                _cache.update({"model": None, "docs": None, "embs": None,
-                               "usuario": usuario, "store_version": sv})
+                _caches[usuario] = {"model": None, "docs": None, "embs": None,
+                                    "usuario": usuario, "store_version": sv}
+                _touch(usuario)
                 return []
-            _cache.update(built)
-        model, embs, docs = _cache["model"], _cache["embs"], _cache["docs"]
+            _caches[usuario] = built
+            _touch(usuario)
+        model, embs, docs = _caches[usuario]["model"], _caches[usuario]["embs"], _caches[usuario]["docs"]
     # Fuera del lock usamos la captura local (inmune a rebuilds de otros hilos).
     import numpy as np
     q = model.encode([query], normalize_embeddings=True, convert_to_numpy=True)[0]

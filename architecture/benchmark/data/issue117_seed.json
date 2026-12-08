@@ -1,0 +1,16 @@
+{
+  "description": "SEMILLA (NO es el set held-out de #117): sirve para correr el harness. El set final debe ser redactado por otra persona u otro modelo con instrucciones fijas, y congelado con `bench_117.py --freeze`.",
+  "scope_owner": "mauro",
+  "facts": [
+    {"key": "color_perro", "value": "gris", "unit": "", "source": "usuario", "verified": true},
+    {"key": "ciudad", "value": "buenos aires", "unit": "", "source": "usuario", "verified": true},
+    {"key": "u:mauro:edad", "value": "34", "unit": "", "source": "usuario", "verified": true}
+  ],
+  "queries": [
+    {"id": "q01", "prompt": "¿de qué color es mi perro?", "expected_key": "color_perro", "kind": "lexical_hit"},
+    {"id": "q02", "prompt": "¿cuál es la tonalidad del can?", "expected_key": "color_perro", "kind": "paraphrase_no_hit"},
+    {"id": "q03", "prompt": "the tone of my dog", "expected_key": "color_perro", "kind": "paraphrase_no_hit"},
+    {"id": "q04", "prompt": "¿de qué color es mi gato?", "expected_key": "no_hit", "kind": "adversarial_negative"},
+    {"id": "q05", "prompt": "¿cuál es mi edad?", "expected_key": "u:mauro:edad", "kind": "lexical_hit"}
+  ]
+}
