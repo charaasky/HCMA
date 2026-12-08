@@ -42,6 +42,17 @@ duplicados, idioma, revoked/scope). El umbral de solapamiento léxico está comm
 La clave real de un hecho privado es `u:<owner>:<key>` (el harness lo arma); `key_map` guarda solo
 `key` sin prefijo.
 
+## Regla de derivación de `key` (mecánica, no opinión del redactor)
+
+- `key` = los tokens de contenido que identifican el objeto/atributo, **en el mismo idioma y orden**
+  que aparecen en `natural`. Nunca una palabra que no esté en `natural`: si el natural dice
+  "perro gris", la key es `perro_gris` (no `color_perro` con `color` ausente).
+- `value` = el dato que responde la pregunta (lo que no es la key).
+- `check-facts` verifica que los tokens de `key` estén en `natural` (misma regla de stemming que el
+  gate). Esto hace que `lexical_cover` dependa de algo que el redactor sí ve. Nota: `lexical_cover`
+  queda como control casi tautológico (mide si el gate tokeniza como la regla), no como evidencia de
+  utilidad.
+
 ## Categorías y comportamiento esperado
 
 | Categoría | Gate esperado | Retriever esperado |
