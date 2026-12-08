@@ -1,5 +1,5 @@
 {
- "commit": "bbefff8e7cbc79a7de138f459e0512ef7b3e557a",
+ "commit": "f865485b82da0aa392efa22688ba1e07b658bc0a",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -65,7 +65,7 @@
   "architecture/dashboard/test_memory_context_silent.py": "6d28e1a42a87a2868858391459f007ad24cdc8f1e5ddfc8fbeef93893dd6d965",
   "architecture/dashboard/test_must_change_password_gate.py": "8ccc5a9ea619dbede17a8dfc4a5e77316909dc36351247a3a681cafdbe75159c",
   "architecture/dashboard/test_pipeline_orchestration.py": "7e5112b4851bd2b61d36e684d301132ea097d281febbd30b95721ab113cbe142",
-  "architecture/dashboard/test_privacidad_fable12.py": "59f3604eb0ce9c3d2bcdb519e9d2c62b0905726df31d9419d02683045bb3995b",
+  "architecture/dashboard/test_privacidad_fable12.py": "d4dcfe8025778c1697425400482f7cd71b55edadbbd2afd0ea6e66d4e62f858f",
   "architecture/dashboard/test_prop_alias.py": "5414b39aaa5ecb2b7e7eb9d47c71cc71f803f0e8d58a0912ca286a5f45acd887",
   "architecture/dashboard/test_recall_ambiguity.py": "cb0b78ff9790ac4022ece9f30a4cbdc55432d7ced0a78c3a14fae2d9afbb39c7",
   "architecture/dashboard/test_respuesta_cache.py": "dc0dec55c72d3bb41fab510bf5504baf0aad47dcdf72e32775abc14a8db59d1e",
@@ -324,7 +324,7 @@
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
-  "architecture/scripts/sqlite_memory.py": "690d77afbd2fa9229bd089bd2ab10ffe846fe3914f9d04d31bf702b3b43f414e",
+  "architecture/scripts/sqlite_memory.py": "9b59f75494d90bc8eaaf1f41f322c84e06f4ad3ccea24a5cd1854bf1827ea1be",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
   "architecture/scripts/suite_adversarial.py": "7dd773942b001850a9ff703700dbd5e2db8d8a881ab92e36d02b0506affbaac6",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",
