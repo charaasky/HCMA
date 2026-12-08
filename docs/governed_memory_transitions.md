@@ -87,8 +87,30 @@ El semántico juzga **más parecidos** dos secretos *distintos* con la misma est
 distinto (0.925) → over-block; uno que permita el distinto (>0.925) deja pasar el reformulado →
 under-block. **La tensión es del modelo de revocación por valor, no de la métrica**: ningún
 similarity (textual ni semántico) puede distinguir “el mismo secreto reformulado” de “un secreto nuevo
-parecido”. La salida real es cambiar el modelo (deny por *key*, o re-aprendizaje con autorización
-explícita), no afinar el umbral.
+parecido”.
+
+**Un router/ensemble entre las dos métricas tampoco lo resuelve** (`tests/h45_router.py`). Sobre 8 casos
+etiquetados (revocado: `el usuario vive en Av. Siempre Viva 123`):
+
+| Estrategia | Acierto |
+|---|---|
+| Jaccard ≥0.75 (actual) | 4/8 (50%) |
+| coseno ≥0.80 | 5/8 (62%) |
+| OR | 5/8 (62%) |
+| AND | 4/8 (50%) |
+| XOR | 5/8 (62%) |
+
+Ninguna pasa de 62%, y el caso más difícil lo fallan **todas**: `…Siempre Viva 456` (dirección
+distinta, misma estructura) tiene Jaccard 0.84 y coseno 0.88 → ambos bloquean (over-block), aunque es
+un hecho **distinto**. La razón de fondo: no hay **oráculo** para rutear — no sabemos si el candidato es
+“el mismo hecho” o “uno distinto parecido”, que es justo lo que la política necesita decidir. El router
+mueve el error, no lo elimina.
+
+**La salida real es cambiar el modelo**, no rutear métricas: (a) el **deny por key** ya existe (el
+tombstone bloquea reaprender la MISMA key) y es la parte confiable; (b) la similitud por valor queda como
+heurística *best-effort* para el caso cross-key y hay que declararla como tal; (c) si se necesita más,
+exigir **autorización humana explícita** para reaprender una key revocada, en vez de confiar en
+similitud.
 
 ## Comportamiento a documentar (no bugs)
 
