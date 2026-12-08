@@ -14,7 +14,7 @@ reproducir con los scripts al final.
 | T2 | `write` claim (`chat:`) | siempre 0/0 (trigger `facts_chat_claimed_bi`), nunca pisa un verified; dedup por `(key, author)` |
 | T3 | `write` observed (`mcp:`) | 0/0, idempotente por contenido, stalea solo observados mcp previos |
 | T4 | `promote_claim` | solo un claim `chat:*` promovible; `source='promocion:humano'`; sin auto-promoción |
-| T5 | `delete` (revocación) | invalida clausura transitiva; tombstone `revocado:<key>` con `value_hash`+shingles; bloquea rewrite por key y por valor similar (Jaccard ≥ 0.75) |
+| T5 | `delete` (revocación) | invalida clausura transitiva; tombstone `revocado:<key>` con `value_hash`; denylist deny-by-(key,value) + `intent` (supersede/relearn), sin cross-key |
 | T6 | `restore` | marca el tombstone `stale` (reaprendible); **no** revive los hechos borrados |
 | T7 | `retract` (migración) | stalea + `authority=0`; **invalida descendientes** (igual que write/promote); no es denylist |
 | T8 | invalidación por linaje | escribir/promover un verified invalida sus descendientes (`_invalidate_descendants`) |
@@ -27,8 +27,8 @@ reproducir con los scripts al final.
 | H1 | dos writes verified concurrentes → exactamente una `authority=1` (sin split-brain) | ✅ se sostiene | `tests/transitions_hypotheses.py` H1 |
 | H2 | dos claims anónimos (`author=None`) del mismo key+value colapsan en una fila | ⚠️ confirmado (comportamiento) | H2 |
 | H3 | `promote_claim` confiere authority por etiqueta (`promocion:humano`), no por verificar el actor | ⚠️ research mode salta; ✅ full mode enforza | `tests/h3_h45_evidence.py` |
-| H4 | over-block: un valor distinto pero textualmente similar (≥0.75) se bloquea | ⚠️ confirmado | `tests/h3_h45_evidence.py` |
-| H5 | under-block: una paráfrasis del valor revocado se puede re-aprender | ⚠️ confirmado | `tests/h3_h45_evidence.py` |
+| H4 | over-block: un valor distinto pero textualmente similar (≥0.75) se bloquea | 🔴→✅ **arreglado** (deny-by-(key,value)) | `tests/transitions_hypotheses.py` H4 (ahora REFUTADA) |
+| H5 | under-block: una paráfrasis del valor revocado se puede re-aprender | ⚠️ confirmado (cerrado por `intent='relearn'`) | `tests/test_denylist_intent.py` |
 | H6 | `delete(A)` invalida B y C (clausura transitiva) | ✅ se sostiene | `tests/transitions_hypotheses.py` H6 |
 | H7 | `retract(A)` **no** invalidaba el derivado B (linaje stale con B authority=1) | 🔴→✅ **arreglado** | `architecture/scripts/test_retract_lineage.py` |
 | H8 | `restore(A)` deja `current(A)=None` y no revive/re-deriva | ℹ️ comportamiento | H8 |
@@ -111,6 +111,13 @@ tombstone bloquea reaprender la MISMA key) y es la parte confiable; (b) la simil
 heurística *best-effort* para el caso cross-key y hay que declararla como tal; (c) si se necesita más,
 exigir **autorización humana explícita** para reaprender una key revocada, en vez de confiar en
 similitud.
+
+**Implementado (2026-12-08):** la salida (a)-(c) ya está en `sqlite_memory.py`. El denylist pasó a
+`deny-by-(key,value)` + `intent`: `intent='supersede'` permite un update legítimo de una key revocada
+(nunca se bloquea), `intent='relearn'` rechaza una reformulación (mismo contenido, otro string), y se
+**eliminó la comparación cross-key por valor** (una revocación de A no bloquea ni mezcla hechos de B).
+H4 queda **refutada** en `transitions_hypotheses.py` (ya no over-block); H5 se cierra declarando
+`intent='relearn'` (no por similitud). Gate de aceptación: `tests/test_denylist_intent.py` (4 criterios).
 
 ## Comportamiento a documentar (no bugs)
 

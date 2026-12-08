@@ -796,7 +796,7 @@ class HCMAMemorySQLite:
 
     # ── HCMA interface (drop-in for HCMAMemory) ────────────────────────────────
     def write(self, key, value, unit="", source="base", verified=False, meta=None,
-              derived_from=None, session_id=None):
+              derived_from=None, session_id=None, intent=None):
         derived_from = derived_from or {}
         meta = meta or {}
         # Per-fact size cap (issue #122): un solo hecho no puede exceder esto, sin importar el
@@ -814,9 +814,10 @@ class HCMAMemorySQLite:
             # "desconocido", "no sé" and "n/a" are never written, even as claims.
             if _is_sentinel(value):
                 raise ValueError("sentinel value rejected (not a fact): %r" % value)
-            # Consensus denylist: a revoked key or equal/similar value cannot be relearned.
-            # Rejections cite the revoked fact's hash and reason.
-            m = self._denylist_match(key, value)
+            # Denylist por revocación: sin intent es deny-by-(key,value); 'supersede' permite
+            # (valor nuevo), 'relearn' rechaza (mismo contenido re-dicho). La negativa cita hash y
+            # motivo del hecho revocado.
+            m = self._denylist_match(key, value, intent=intent)
             if m is not None:
                 raise ValueError(_message_denylist(m))
             # ── Governed writes: chat facts are claimed (0/0), never verified. ──
@@ -926,7 +927,8 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
             raise
 
-    def promote_claim(self, key, claimed_version, author, evidence=None, session_id=None):
+    def promote_claim(self, key, claimed_version, author, evidence=None, session_id=None,
+                      intent=None):
         """Promote an unverified chat claim through a human action. Create a new version
         with source 'promocion:humano' and derived_from=[claim]; the original claim remains
         unverified as lineage evidence. meta.evidence records what was approved. There is no
@@ -939,7 +941,7 @@ class HCMAMemorySQLite:
         if _is_sentinel(claim["value"]):
             raise ValueError("cannot promote a claim with a sentinel value (not a fact): %r"
                              % claim["value"])
-        m = self._denylist_match(key, claim["value"])
+        m = self._denylist_match(key, claim["value"], intent=intent)
         if m is not None:
             raise ValueError(_message_denylist(m))
         c = self.conn
@@ -1478,40 +1480,30 @@ class HCMAMemorySQLite:
         self._revocaciones_cache = out
         return out
 
-    def _denylist_match(self, key, value):
-        """Devuelve None si el write es aceptable, o un dict de rechazo si choca contra la
-        denylist de revocación (por key exacta, por valor EXACTO o por valor SIMILAR).
+    def _denylist_match(self, key, value, intent=None):
+        """Devuelve None si el write es aceptable, o un dict de rechazo si re-aprende la MISMA key
+        revocada. `intent` declara la intención del write: 'supersede' (valor nuevo, permitido) o
+        'relearn' (mismo contenido re-dicho, rechazado). Sin intent, la regla es deny-by-(key,value):
+        bloquea solo si el valor coincide EXACTO con el revocado (spec Lean `denied`).
 
-        El dict de rechazo cita el hash del hecho revocado, el motivo, la categoría y el tipo
-        de match (key|valor|similar), para que la negativa sea accionable y auditable.
-
-        Alcance (dictamen Fable #3/#4): el tombstone de un privado vive bajo el MISMO dueño, y la
-        comparación por VALOR solo se hace contra tombstones del MISMO dueño (o públicos). Así una
-        revocación de A no es un oráculo ni bloquea la escritura de B."""
+        Alcance (dictamen Fable #3/#4): el tombstone vive bajo el MISMO dueño; NO hay comparación
+        cross-key (una revocación de A no bloquea la escritura de B, ni siquiera con el mismo value)."""
         if _es_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
             return None
-        # 1) key exacta (mismo alcance)
         t = self.current(_tombstone_key(key))
-        if t is not None:
-            v = t.get("value") or {}
-            return {"tipo": "key", "hash": v.get("value_hash"), "motivo": v.get("motivo"),
+        if t is None:
+            # sin tombstone de la MISMA key: no hay denylist (sin comparación cross-key)
+            return None
+        v = t.get("value") or {}
+        if intent == "supersede":
+            return None  # actualización legítima declarada (nunca se bloquea)
+        if intent == "relearn":
+            return {"tipo": "relearn", "hash": v.get("value_hash"), "motivo": v.get("motivo"),
                     "categoria": v.get("categoria"), "key": key}
-        # 2) valor EXACTO o SIMILAR, SOLO contra tombstones del MISMO dueño (privado) o públicos.
-        vh = _value_hash(value)
-        sh_new = _shingles_hash(value)
-        dueno = dueno_de(key)
-        for r in self._active_revocations():
-            if r.get("dueno") != dueno:
-                continue
-            rv = r.get("value") or {}
-            if rv.get("value_hash") and rv["value_hash"] == vh:
-                return {"tipo": "valor", "hash": rv["value_hash"], "motivo": rv.get("motivo"),
-                        "categoria": rv.get("categoria"), "key": r.get("key")}
-            sim = _jaccard_similarity(sh_new, rv.get("shingles") or [])
-            if sim >= SIMILAR_THRESHOLD:
-                return {"tipo": "similar", "hash": rv.get("value_hash"), "motivo": rv.get("motivo"),
-                        "categoria": rv.get("categoria"),
-                        "key": r.get("key"), "similitud": sim}
+        # default: deny-by-(key,value) — bloquear solo si el valor coincide exacto
+        if v.get("value_hash") and v["value_hash"] == _value_hash(value):
+            return {"tipo": "valor", "hash": v["value_hash"], "motivo": v.get("motivo"),
+                    "categoria": v.get("categoria"), "key": key}
         return None
 
     # ── Multisignature deletion (validator quorum) ───────────────────────────

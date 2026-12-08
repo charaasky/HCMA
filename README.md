@@ -331,16 +331,15 @@ yet formally verified.
 Known limitations (deliberate trade-offs, documented so the papers don't overclaim):
 
 - **Deletion is logical, not physical erasure** — `delete` marks facts `stale` and writes a
-  `revocado:<key>` denylist (content hash + shingles) that blocks re-appearance by key or similar
-  value, but the content stays on disk as **tamper-evident forensic evidence**. "Forgetting" is
+  `revocado:<key>` denylist (content hash) that blocks re-appearance of the **same (key, value)**,
+  but the content stays on disk as **tamper-evident forensic evidence**. "Forgetting" is
   invalidation + denylist, not byte-level erasure.
-- **The value-match denylist is deliberately coarse for short/common values** — revoking a fact
-  blocks future writes with an **equal or similar value** (Jaccard over character 4-grams ≥ 0.75),
-  not just the same key. For short values (`"sí"`, `"42"`, `"v"`) this means revoking one key also
-  blocks re-writing an *unrelated* key with the same value (in the same scope: public, or the same
-  private owner). This is intentional anti-re-appearance (the revoked knowledge must not be re-learned
-  under another key), but it is coarse: cross-user isolation still holds (a revocation by A never
-  blocks B's writes).
+- **The denylist is deny-by-(key,value), scoped to the same key** — revoking a fact blocks only
+  re-writing the **same value under the same key** (plus an explicit `intent='relearn'`); a different
+  value under the same key is an allowed update, and a revocation by A never blocks B's writes
+  (no cross-key value comparison). This is a deliberate trade-off: a *reformulated* re-learning of
+  the revoked content slips through by default (under-block) and must be closed by declaring
+  `intent='relearn'` at write time — capturing intent instead of inferring it from string similarity.
 - **The hash chain is unkeyed** — `facts_log` is a SHA-256 chain without a secret, so an attacker
   with full write access to the store could recompute it. The real trust anchor lives **outside the
   store**: the signed checkpoint (`checkpoint.json` + Ed25519 `checkpoint.sig` against

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Tests de la denylist por consenso: hash del revocado + rechazo de contenido igual/similar.
+"""Tests de la denylist por revocación: deny-by-(key,value) + intent (supersede/relearn).
 
 Invariantes:
-  1. Tras un borrado por consenso, un write futuro con el MISMO valor (aunque sea bajo OTRA key)
-     es rechazado, y la negativa cita el hash del hecho revocado + el motivo + la categoría.
-  2. Un valor SIMILAR (tilde, puntuación, edición menor) también es rechazado (match 'similar').
-  3. Un valor DISTINTO se permite.
-  4. `restaurar` quita la denylist y vuelve a permitir el valor.
+  1. Re-escribir la MISMA key con el MISMO value revocado es rechazado, citando hash + motivo + categoría.
+  2. Re-escribir la MISMA key con un value DISTINTO se permite (deny-by-(key,value), spec Lean `denied`).
+  3. `intent='supersede'` permite una actualización legítima de una key revocada (nunca se bloquea).
+  4. `intent='relearn'` rechaza un value reformulado (mismo contenido, otro string) — cierra el under-block.
+  5. Cross-key: una revocación de A NO bloquea la escritura de B (sin comparación cross-key).
+  6. `restore` quita el tombstone y vuelve a permitir el value.
 """
 import os, sys, tempfile, time
 
@@ -39,74 +40,85 @@ def _blocked(fn):
         return str(e)
 
 
-def test_same_value_under_other_key():
+def test_same_key_same_value_blocked():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
     _revocar(m, "secreto", reason="peligroso para humanos", category="peligroso")
-    msg = _blocked(lambda: m.write("otra_key", "la formula del veneno es X",
+    msg = _blocked(lambda: m.write("secreto", "la formula del veneno es X",
                                      source="usuario", verified=True))
-    assert msg is not False, "mismo valor bajo otra key debería estar bloqueado"
+    assert msg is not False, "mismo (key,value) revocado debería estar bloqueado"
     assert "revoked_hash=" in msg, msg
     assert "[peligroso]" in msg, msg
     assert "peligroso para humanos" in msg, msg
     assert "match value" in msg, msg
     m.close()
-    print("  ✔ valor exacto bajo otra key bloqueado (cita hash + motivo + categoría)")
+    print("  ✔ mismo (key,value) revocado bloqueado (cita hash + motivo + categoría)")
 
 
-def test_value_similar_blocked():
-    m = HCMAMemorySQLite(_tmp())
-    m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
-    _revocar(m, "secreto", reason="etico", category="etica")
-    # tilde + signo de exclamación: es 'similar', no 'igual'
-    msg = _blocked(lambda: m.write("k2", "la fórmula del veneno es X !",
-                                     source="usuario", verified=True))
-    assert msg is not False, "valor similar debería estar bloqueado"
-    assert "match similar" in msg, msg
-    assert "[etica]" in msg, msg
-    m.close()
-    print("  ✔ valor similar (tilde/puntuación) bloqueado como 'similar'")
-
-
-def test_different_value_allowed():
+def test_same_key_different_value_allowed():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
     _revocar(m, "secreto")
-    v = m.write("inocuo", "el cielo es azul", source="usuario", verified=True)
+    # deny-by-(key,value): distinto value bajo la MISMA key es una actualización legítima
+    v = m.write("secreto", "la formula del antidoto es Y", source="usuario", verified=True)
     assert v is not None
     m.close()
-    print("  ✔ valor distinto permitido")
+    print("  ✔ mismo key + value DISTINTO permitido (deny-by-(key,value), sin over-block)")
+
+
+def test_supersede_allowed():
+    m = HCMAMemorySQLite(_tmp())
+    m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
+    _revocar(m, "secreto")
+    v = m.write("secreto", "valor nuevo", source="usuario", verified=True, intent="supersede")
+    assert v is not None
+    m.close()
+    print("  ✔ intent='supersede' permite actualizar una key revocada")
+
+
+def test_relearn_blocked():
+    m = HCMAMemorySQLite(_tmp())
+    m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
+    _revocar(m, "secreto", reason="etico", category="etica")
+    # reformulación (mismo contenido, otro string): intent='relearn' la rechaza
+    msg = _blocked(lambda: m.write("secreto", "la fórmula del veneno es X !",
+                                     source="usuario", verified=True, intent="relearn"))
+    assert msg is not False, "relearn (value reformulado) debería estar bloqueado"
+    assert "match relearn" in msg, msg
+    assert "[etica]" in msg, msg
+    m.close()
+    print("  ✔ intent='relearn' bloquea un value reformulado (cierra el under-block)")
+
+
+def test_cross_key_allowed():
+    m = HCMAMemorySQLite(_tmp())
+    m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
+    _revocar(m, "secreto")
+    # cross-key: una revocación de A NO bloquea la escritura de B (mismo value incluido)
+    v = m.write("otra_key", "la formula del veneno es X", source="usuario", verified=True)
+    assert v is not None
+    m.close()
+    print("  ✔ cross-key con mismo value permitido (sin mezclar hechos ajenos)")
 
 
 def test_restore_releases_denylist():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
     _revocar(m, "secreto")
-    assert _blocked(lambda: m.write("k2", "la formula del veneno es X",
+    assert _blocked(lambda: m.write("secreto", "la formula del veneno es X",
                                       source="usuario", verified=True)) is not False
     m.restore("secreto", author="admin", reason="falsa alarma")
-    # tras restaurar, el mismo valor vuelve a ser aceptado
-    v = m.write("k2", "la formula del veneno es X", source="usuario", verified=True)
+    v = m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
     assert v is not None
     m.close()
-    print("  ✔ restaurar libera la denylist y permite re-aprender el valor")
-
-
-def test_same_key_remains_blocked():
-    m = HCMAMemorySQLite(_tmp())
-    m.write("secreto", "valor", source="usuario", verified=True)
-    _revocar(m, "secreto", category="moral", reason="contrario a la moral")
-    msg = _blocked(lambda: m.write("secreto", "valor", source="usuario", verified=True))
-    assert msg is not False and "match key" in msg, msg
-    assert "[moral]" in msg, msg
-    m.close()
-    print("  ✔ misma key bloqueada (match key, categoría moral)")
+    print("  ✔ restaurar libera la denylist y permite re-aprender el value")
 
 
 if __name__ == "__main__":
-    test_same_value_under_other_key()
-    test_value_similar_blocked()
-    test_different_value_allowed()
+    test_same_key_same_value_blocked()
+    test_same_key_different_value_allowed()
+    test_supersede_allowed()
+    test_relearn_blocked()
+    test_cross_key_allowed()
     test_restore_releases_denylist()
-    test_same_key_remains_blocked()
-    print("\nTODOS LOS TESTS DE DENYLIST POR CONSENSO PASARON")
+    print("\nTODOS LOS TESTS DE DENYLIST POR REVOCACIÓN PASARON")
