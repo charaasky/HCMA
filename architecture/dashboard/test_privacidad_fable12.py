@@ -3,13 +3,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """test_privacidad_fable12.py — regresión de los 12 hallazgos de privacidad (dictamen Fable 5.2).
 
-Cubre: #1 gateway sin usuario, #2 entidad u/u:*, #3 tombstone con alcance + shingles hasheados +
+Cubre: #1 gateway sin usuario, #2 entidad u/u:*, #3 tombstone con alcance + HMAC sin shingles +
 buscar sin tombstones, #4 denylist por dueño (sin oráculo), #5 agente no lee privados, #6 cálculo
 con alcance, #7 binding de skill sin privados, #8 namespace u: reservado, #9a alias público ajeno
 no bloquea write privado, #9b bloque de entidad vacío, #10 claim sin autor neutro, #11 autor ~anon.
 
 Exit 0 = OK, 1 = FAIL.
 """
+import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -54,7 +56,7 @@ def test_entidad_rechaza_namespace_u():
           for f in m.entity_facts("banco", usuario="alice")))
 
 
-# ── #3: tombstone con alcance + shingles hasheados + buscar sin tombstones ──
+# ── #3: tombstone con alcance + HMAC sin shingles + buscar sin tombstones ──
 def test_tombstone_alcance_y_buscar():
     m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
@@ -67,7 +69,11 @@ def test_tombstone_alcance_y_buscar():
           m.current("revocado:banco:pin") is None and m.current("revocado:u:alice:banco:pin") is None)
     check("tombstone público sigue revocado:<key>", m.current("revocado:publico:nota") is not None)
     tv = m.current("u:alice:revocado:banco:pin")["value"]
-    check("shingles hasheados (sin '1234' en claro)", "1234" not in __import__("json").dumps(tv))
+    check("tombstone SIN shingles (no filtra 4-gramas)", "shingles" not in tv, str(list(tv.keys())))
+    check("value_hash es HMAC (no SHA-256 plano de '1234')",
+          tv.get("value_hash") and tv["value_hash"] != hashlib.sha256(b"1234").hexdigest(),
+          tv.get("value_hash"))
+    check("sin '1234' en claro", "1234" not in json.dumps(tv))
     keys = {f["key"] for f in m.search("banco", top_k=20, usuario="alice")}
     check("buscar excluye tombstones", not any("revocado" in k for k in keys), str(keys))
 
@@ -85,10 +91,17 @@ def test_denylist_por_dueno():
     check("bob escribe el MISMO valor en SU key (sin bloqueo cross-user)", ok_bob)
     ok_alice = True
     try:
-        _priv(m, "banco:pin", "9999", "alice")
+        _priv(m, "banco:pin", "1234", "alice")  # mismo valor revocado -> bloqueado
     except ValueError:
         ok_alice = False
-    check("alice NO re-escribe su key revocada (key exacta)", not ok_alice)
+    check("alice NO re-escribe el MISMO valor revocado", not ok_alice)
+    # deny-by-(key,value): un valor DISTINTO bajo la key revocada se permite (pide clarificación).
+    ok_nuevo = True
+    try:
+        _priv(m, "banco:pin", "9999", "alice")
+    except ValueError:
+        ok_nuevo = False
+    check("alice SÍ escribe un valor NUEVO (deny-by-(key,value))", ok_nuevo)
 
 
 # ── #5: el agente no lee privados (leer_clave / estado) ─────────────────────

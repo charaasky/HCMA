@@ -19,7 +19,7 @@ Design (validated by Fable):
 - Durability: WAL, synchronous=FULL, BEGIN IMMEDIATE, busy_timeout, and a hash chain
   in facts_log for tamper evidence.
 """
-import json, os, re, sqlite3, hashlib, time, unicodedata, sys
+import json, os, re, sqlite3, hashlib, hmac, time, unicodedata, sys
 
 
 def _log_read_error(context, exc):
@@ -81,9 +81,56 @@ def _normalize_value(value):
     return " ".join(value.split())
 
 
+_DENYLIST_KEY = None  # clave HMAC del tombstone, cacheada por proceso (fuera del store)
+
+
+def _denylist_hmac_key():
+    """Clave HMAC del tombstone, guardada FUERA del store (monitor).
+
+    Precedencia: `HCMA_DENYLIST_KEY` (hex) → `HCMA_DENYLIST_KEY_FILE` (ruta a hex) → efímera por
+    proceso (dev/tests). Se cachea: en producción debe ser la MISMA en todos los procesos que
+    leen/escriben el store, o el bloqueo exacto de la denylist se degrada (un value_hash previo
+    no se puede recomputar con otra clave). Fall-closed si la clave provista es inválida (hex
+    malformado o <16 bytes)."""
+    global _DENYLIST_KEY
+    if _DENYLIST_KEY is not None:
+        return _DENYLIST_KEY
+    raw = None
+    env = os.environ.get("HCMA_DENYLIST_KEY")
+    path = os.environ.get("HCMA_DENYLIST_KEY_FILE")
+    try:
+        if env:
+            raw = env.encode("ascii")
+        elif path:
+            with open(path, "rb") as f:
+                raw = f.read().strip()
+        if raw:
+            key = bytes.fromhex(raw.decode("ascii"))
+            if len(key) < 16:
+                raise ValueError("clave menor a 16 bytes")
+        else:
+            key = os.urandom(32)  # efímera: la denylist no persiste entre procesos
+            try:
+                print("[sqlite_memory] AVISO: HCMA_DENYLIST_KEY no definida; clave HMAC del "
+                      "denylist efímera (por proceso). En producción fijá la clave para que el "
+                      "bloqueo exacto sea estable entre procesos.", file=sys.stderr)
+            except Exception:
+                pass
+    except (ValueError, OSError) as e:
+        raise ValueError("HCMA_DENYLIST_KEY/_FILE inválida: %s" % e)
+    _DENYLIST_KEY = key
+    return key
+
+
 def _value_hash(value):
-    """SHA-256 of the normalized value: equality independent of formatting and compatibility forms."""
-    return hashlib.sha256(_normalize_value(value).encode("utf-8")).hexdigest()
+    """HMAC-SHA256 del valor normalizado, con la clave del monitor (fuera del store).
+
+    Permite el bloqueo exacto por (key, value) sin exponer un hash adivinable: sin la clave, el
+    tombstone no permite enumerar ni confirmar valores de baja entropía (PIN/DNI/teléfono).
+    Antes era SHA-256 sin sal; los shingles (4-gramas hasheados) se guardaban aparte y también
+    filtraban, por eso ya no se almacenan."""
+    key = _denylist_hmac_key()
+    return hmac.new(key, _normalize_value(value).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 # Sentinel values indicate missing knowledge, never a fact (P1 Fable). They are rejected
@@ -1364,15 +1411,16 @@ class HCMAMemorySQLite:
     def delete(self, key, author=None, reason=None, category="otro"):
         """Audited governed deletion: remove key from canonical state and the index, and append
         immutable author and reason to the hash chain. Write a human-sourced `revocado:<key>`
-        tombstone containing the content hash and shingles; reject future equal or similar writes
-        with the hash and reason. History is retained as tamper-evident forensic evidence."""
+        tombstone containing the keyed content hash (HMAC, ver `_value_hash`); reject future
+        equal writes with the hash and reason. History is retained as tamper-evident forensic
+        evidence."""
         if category not in CATEGORIES_REVOCATION:
             category = "otro"
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
-            # Capture the current value before invalidation to store hash and shingles in the
-            # tombstone. For a claimed source such as an ingested PDF, use its latest version.
+            # Capture the current value before invalidation to store its HMAC in the tombstone.
+            # For a claimed source such as an ingested PDF, use its latest version.
             cur = self.current(key)
             value_for_hash = cur["value"] if cur is not None else None
             if value_for_hash is None:
@@ -1380,7 +1428,6 @@ class HCMAMemorySQLite:
                               (key,)).fetchone()
                 value_for_hash = _dec(r["value"]) if r is not None else None
             value_hash = _value_hash(value_for_hash) if value_for_hash is not None else None
-            shingles = _shingles_hash(value_for_hash) if value_for_hash is not None else []
             # BORRADO POR HERENCIA: invalidar TODA la clausura transitiva (verified Y claimed),
             # incluyendo hechos de OTROS usuarios derivados del origen. Solo toca ese árbol.
             desc = self._transitive_descendants(key)
@@ -1411,12 +1458,12 @@ class HCMAMemorySQLite:
                 val = f["value"] if f is not None else None
                 if val is None:
                     continue
-                afectados[d["key"]] = {"value_hash": _value_hash(val), "shingles": _shingles_hash(val)}
+                afectados[d["key"]] = {"value_hash": _value_hash(val)}
             if key not in afectados and value_for_hash is not None:
-                afectados[key] = {"value_hash": value_hash, "shingles": shingles}
+                afectados[key] = {"value_hash": value_hash}
             for k, a in sorted(afectados.items()):
                 value_rev = {"key": k, "autor": author, "motivo": reason, "categoria": category,
-                             "value_hash": a["value_hash"], "shingles": a["shingles"],
+                             "value_hash": a["value_hash"],
                              "origen": key,
                              "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
                 version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]

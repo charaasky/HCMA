@@ -351,6 +351,14 @@ Known limitations (deliberate trade-offs, documented so the papers don't overcla
   revocation by A never blocks B's writes (no cross-key value comparison). A *different* value under
   a revoked key is ambiguous: the dashboard asks `supersede`/`relearn` and **memoizes** the answer
   per key, instead of inferring intent from string similarity.
+- **The denylist tombstone stores a keyed hash (HMAC), not a reversible one** — `revocado:<key>`
+  records `value_hash = HMAC-SHA256(value, monitor_key)`, where the key lives **outside** the
+  store (`HCMA_DENYLIST_KEY` / `HCMA_DENYLIST_KEY_FILE`); without it the hash can't be enumerated
+  or confirmed. Earlier versions also stored unsalted SHA-256 **shingles** (4-gram hashes) that
+  allowed brute-force reassembly of low-entropy values (PIN/DNI/phone); those are **no longer
+  written**. Deployments whose chain already contains shingles keep them in `facts_log` (rewriting
+  would break the hash chain) until a signed checkpoint cut (CORTE) migrates them — so *old* chains
+  can still leak low-entropy values from their historical tombstones.
 - **The hash chain is unkeyed** — `facts_log` is a SHA-256 chain without a secret, so an attacker
   with full write access to the store could recompute it. The real trust anchor lives **outside the
   store**: the signed checkpoint (`checkpoint.json` + Ed25519 `checkpoint.sig` against

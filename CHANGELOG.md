@@ -8,6 +8,23 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Seguridad (privacidad): el tombstone filtraba valores de baja entropía — 2026-12-08
+
+- **Corrección (ALTA, privacidad)** `architecture/scripts/sqlite_memory.py` — `delete()` guardaba en
+  `revocado:<key>` un `value_hash` (SHA-256 sin sal) y hasta 2000 `shingles` (SHA-256 sin sal de cada
+  4-grama), ambos también en `facts_log`. Con solo el tombstone se podía invertir por fuerza bruta un
+  valor de baja entropía (PIN/DNI/teléfono/wifi); en una prueba se reensambló un texto completo en
+  ~1,5 s. Ahora: (1) **ya no se guardan shingles**; (2) `value_hash` pasa a **HMAC-SHA256 con una
+  clave del monitor fuera del store** (`HCMA_DENYLIST_KEY` / `HCMA_DENYLIST_KEY_FILE`; sin clave,
+  efímera por proceso). El bloqueo exacto por (key,value) sigue funcionando.
+- **Migración** las cadenas ya existentes conservan los shingles en `facts_log`; reescribirlas rompe
+  la cadena, así que hace falta un **corte con checkpoint firmado (CORTE)** para migrarlas. Hasta
+  entonces el README declara que las cadenas viejas aún pueden filtrar.
+- **Test** `architecture/dashboard/test_privacidad_fable12.py` — el check #3 ahora exige tombstone
+  SIN shingles y `value_hash` HMAC (≠ SHA-256 plano); el check #4 se alinea a deny-by-(key,value).
+- **Verificado por ejecución** — `test_privacidad_fable12.py` (0 FAIL), `test_artifact.py`,
+  `test_artifact_revocacion.py`, `tests/test_writeback_clarification.py` (0 FAIL).
+
 ## Eliminación: AIMIP (no aporta sobre lineage) — 2026-12-08
 
 - **Política (decisión)** se remueve el subsistema experimental AIMIP (`aimip_rp.py`, `aimip_cli.py`,
