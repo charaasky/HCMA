@@ -1702,19 +1702,27 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle(self):
         try:
-            if not self._host_ok():
-                self.send_response(400)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
             super().handle()
         except (BrokenPipeError, ConnectionResetError):
             # cliente cerró la conexión (reinicio/navegación/refresco): benigno, NO se registra
             raise
         except Exception as e:
             observabilidad.register_error(
-                "dashboard", e, f"{getattr(self, 'command', '?')} {self.path}", ERROR_LEDGER)
+                "dashboard", e,
+                f"{getattr(self, 'command', '?')} {getattr(self, 'path', '?')}", ERROR_LEDGER)
             raise  # no cambia el comportamiento: stderr/journal sigue teniendo el traceback
+
+    def parse_request(self):
+        """Anti DNS-rebinding: valida el Host DESPUÉS de parsear la request (cuando
+        `self.headers`/`self.path` ya existen). Host inválido → 400 y cierre."""
+        if not super().parse_request():
+            return False
+        if not self._host_ok():
+            self.send_response(400)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
+        return True
 
     def _send(self, status, payload, cookie=None):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -1794,7 +1802,13 @@ class Handler(BaseHTTPRequestHandler):
         h = (self.headers.get("Host") or "").strip().lower()
         if not h:
             return False
-        host = h[1:h.index("]")] if h.startswith("[") else h.split(":")[0]
+        if h.startswith("["):
+            end = h.find("]")
+            if end == -1:
+                return False  # Host tipo '[::1' sin ']' → inválido
+            host = h[1:end]
+        else:
+            host = h.split(":")[0]
         return host in _ALLOWED_HOSTS
 
     def _origin_ok(self):
