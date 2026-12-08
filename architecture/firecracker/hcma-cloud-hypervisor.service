@@ -1,0 +1,72 @@
+# hcma-cloud-hypervisor.service — Unidad systemd que lanza la microVM del agente en Cloud Hypervisor.
+#
+# Mismo boundary de hardware que hcma-firecracker.service, con el VMM del modo GPU (Fase 1).
+# El guest es el mismo (rootfs read-only, sin red, vsock al monitor); cambia el VMM: Cloud
+# Hypervisor expone los dispositivos virtio por PCI (perfil de kernel `ch`), no por MMIO.
+#
+# Dictamen Fable (fail-closed): el VMM corre en foreground y lo gestiona systemd. Sin
+# socket-activation ni Restart: si la microVM cae, lo decide el monitor/humano, no systemd.
+#
+# PROPAGACIÓN DE LA MUERTE (igual que Firecracker): BindsTo el monitor y el detector eBPF. Si el
+# monitor o px-motor caen, la VM se detiene.
+#
+# El VMM corre como usuario NO-root hcma-firecracker (grupos kvm + hcma-vsock): /dev/kvm y
+# /dev/vhost-vsock por grupo, sin capability. El proceso DENTRO de la VM corre como UID 101.
+#
+# Límites de recursos nativos (anti-DoS) sobre el proceso VMM del host (matching Firecracker).
+#
+# NOTA (Fase 1.4/1.5): `MemoryDenyWriteExecute=yes` debe verificarse contra Cloud Hypervisor real
+# (podría necesitar relajación). px-motor aún pinea exe=firecracker y cgroup=hcma-firecracker;
+# parametrizarlo es la tarea 1.5.
+
+[Unit]
+Description=HCMA agent microVM (Cloud Hypervisor/KVM, boundary de hardware)
+Documentation=file://__HCMA_REPO__/architecture/firecracker/README.md
+Requires=hcma-monitor.service
+After=hcma-monitor.service
+BindsTo=hcma-monitor.service
+Requires=hcma-px-motor.service
+BindsTo=hcma-px-motor.service
+
+[Service]
+Type=simple
+
+# Entrypoint: launch_vmm.py con HCMA_VMM=cloud-hypervisor (construye el argv y arranca CH en foreground).
+ExecStart=/usr/bin/python3 /var/lib/hcma-firecracker/launch_vmm.py
+
+Environment=HCMA_VMM=cloud-hypervisor
+Environment=HCMA_CLOUD_HYPERVISOR=/usr/bin/cloud-hypervisor
+
+# NO-root: mismo usuario que Firecracker (kvm + hcma-vsock por grupo, sin capabilities).
+User=hcma-firecracker
+Group=hcma-firecracker
+SupplementaryGroups=kvm hcma-vsock
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# Límites de recursos nativos (anti-DoS) sobre el proceso VMM del host.
+MemoryMax=768M
+MemoryHigh=640M
+CPUQuota=200%
+TasksMax=64
+
+# FAIL-CLOSED: nunca auto-reiniciar.
+Restart=no
+
+# El home del humano y la clave del firmante no deben ser visibles para el VMM.
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/hcma
+ProtectHome=yes
+NoNewPrivileges=yes
+
+# Defensa en profundidad (igual que Firecracker): solo AF_UNIX (vsock UDS), sin red, sin namespaces, W^X.
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target
