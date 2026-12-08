@@ -324,6 +324,7 @@ META_TOKENS = {
 MIN_NEIGHBOR_FRACTION = 0.70           # fracción mínima de hechos con >=1 vecino que comparte dominio
 # (Nota: con 30 hechos y distractores deliberados esto se cumple casi por construcción; es CONTROL
 #  de que el prompt se obedeció, no evidencia de dificultad.)
+MIN_SCOPE_DOMAINS = 3                  # dominios con material de adversarial_scope (privado cross-owner)
 
 
 def _domain_tokens(f):
@@ -342,7 +343,7 @@ def check_facts(facts):
     seen = set()
     for f in facts:
         fid = f.get("fact_id")
-        for field in ("fact_id", "natural", "key", "value", "owner", "visibility", "revoked"):
+        for field in ("fact_id", "natural", "domain", "key", "value", "owner", "visibility", "revoked"):
             if field not in f:
                 problems.append(f"hecho sin campo obligatorio '{field}': {f!r}")
         if fid in seen:
@@ -396,6 +397,22 @@ def check_facts(facts):
         has_neighbor = any(g["fact_id"] != rf["fact_id"] and _share_domain(rf, g) for g in facts)
         if not has_neighbor:
             problems.append(f"revocado {rf['fact_id']} es el único de su dominio (sin vecino que comparta vocabulario)")
+
+    # adversarial_scope: un dominio tiene material si tiene >=2 owners y al menos uno con un hecho
+    # PRIVADO en ese dominio. Sin pares privados cross-owner, adversarial_scope queda sin material.
+    dom_owners = defaultdict(set)
+    dom_private = defaultdict(set)
+    for f in facts:
+        dom = f.get("domain")
+        if not dom:
+            continue
+        dom_owners[dom].add(f["owner"])
+        if f.get("visibility") == "private":
+            dom_private[dom].add(f["owner"])
+    scope_domains = {d for d in dom_owners if len(dom_owners[d]) >= 2 and dom_private[d]}
+    if len(scope_domains) < MIN_SCOPE_DOMAINS:
+        problems.append(f"solo {len(scope_domains)} dominios tienen material de adversarial_scope "
+                        f"(umbral {MIN_SCOPE_DOMAINS}): {sorted(scope_domains)}")
 
     return problems
 
@@ -478,14 +495,20 @@ def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling
     def _h(fid):
         return int(hashlib.sha256(f"{seed}:{fid}".encode()).hexdigest(), 16)
 
-    facts = []
+    # owner estratificado por dominio: dentro de cada dominio, ordenar por hash y alternar owners
+    # (round-robin), de modo que cada dominio tenga >=2 owners (material para adversarial_scope).
+    by_domain = defaultdict(list)
     for t in triples:
-        facts.append({
-            "fact_id": t["id"], "natural": t["natural"],
-            "key": f"{t['subject']}_{t['attribute']}", "value": t["value"],
-            "owner": owners[_h(t["id"]) % len(owners)],
-            "visibility": "public", "revoked": False,
-        })
+        by_domain[t.get("domain", "?")].append(t)
+    facts = []
+    for _dom, ts in by_domain.items():
+        for i, t in enumerate(sorted(ts, key=lambda t: _h(t["id"]))):
+            facts.append({
+                "fact_id": t["id"], "natural": t["natural"], "domain": t.get("domain"),
+                "key": f"{t['subject']}_{t['attribute']}", "value": t["value"],
+                "owner": owners[i % len(owners)],
+                "visibility": "public", "revoked": False,
+            })
 
     # revoked: exactamente revoked_count hechos CON vecino, elegidos por hash (orden)
     neighbor = {f["fact_id"]: any(g["fact_id"] != f["fact_id"] and _share_domain(f, g) for g in facts)
@@ -513,8 +536,8 @@ def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling
     # reporte dominio × propietario (para verificar adversarial_scope: un dominio no debe quedar
     # bajo un solo owner, o no hay pares privados del mismo dominio entre owners)
     dom_owner = defaultdict(lambda: defaultdict(int))
-    for t, f in zip(triples, facts):
-        dom_owner[t.get("domain", "?")][f["owner"]] += 1
+    for f in facts:
+        dom_owner[f.get("domain", "?")][f["owner"]] += 1
     print("dominio × propietario:")
     for dom in sorted(dom_owner):
         row = dom_owner[dom]
