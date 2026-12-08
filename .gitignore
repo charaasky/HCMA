@@ -116,6 +116,7 @@ architecture/firecracker/linux-*/
 !architecture/benchmark/data/manifest.json
 !architecture/benchmark/reproduce/prices.json
 !architecture/benchmark/data/issue117_seed.json
+!architecture/benchmark/data/pilot_facts.json
 
 # artefactos de TLC (regenerables)
 spec/tla/states/

@@ -67,6 +67,11 @@ La clave real de un hecho privado es `u:<owner>:<key>` (el harness lo arma); `ke
 3. **Dividir por hecho** (no por consulta) en `dev` y `held-out` **antes** de tocar parámetros.
 4. Fijar el `sha256` de ambos splits y **correr el `held-out` una sola vez**.
 
+El **piloto** (20–30 hechos, `data/pilot_facts.json`, `set=pilot`) queda **quemado**: sus hechos y todo
+lo ajustado con ellos no se reutilizan en `dev`/`holdout`, porque ya influyeron en el wording del
+template. El piloto no mide el retriever (el recall no significa nada con 20–30 hechos): de él solo se
+lee la tasa de desacuerdo, el lint y qué rechaza la revisión a mano.
+
 ## Métricas a reportar
 
 - **Falsos `RECALL_PURO`** (retriever on/off): debe ser **0**.

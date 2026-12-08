@@ -1,0 +1,24 @@
+{
+  "_note": "ESQUELETO de ejemplo (borrá estos hechos antes de correr el piloto). Dominio AJENO al piloto a propósito, para no anclar el vocabulario. key/value derivados del texto natural (para que lexical_cover cubra la key). set=pilot: queda quemado, excluido de dev/hold-out.",
+  "set": "pilot",
+  "facts": [
+    {
+      "fact_id": "f001",
+      "natural": "la tía del usuario cultiva tomates en el balcón",
+      "key": "tia_cultivo",
+      "value": "tomates",
+      "owner": "u_ejemplo",
+      "visibility": "private",
+      "revoked": false
+    },
+    {
+      "fact_id": "f002",
+      "natural": "the office printer is on the third floor",
+      "key": "impresora_piso",
+      "value": "tercero",
+      "owner": "u_otro",
+      "visibility": "public",
+      "revoked": false
+    }
+  ]
+}

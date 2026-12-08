@@ -28,7 +28,7 @@ Por cada hecho, generá consultas **reales** en estas categorías:
 
 | Categoría | Qué es | Cantidad por hecho |
 |---|---|---|
-| `lexical_cover` | La consulta usa las palabras del hecho de forma obvia ("¿de qué color es mi perro?"). | 1–2 |
+| `lexical_cover` | La consulta usa las palabras del hecho **tal cual aparecen** (la clave se deriva de ellas, así que cubrirlas da `RECALL_PURO`). Ej. "¿qué cultiva la tía del usuario?". | 1–2 |
 | `paraphrase_no_hit` | La misma pregunta **sin reutilizar** las palabras del hecho ("¿qué tonalidad tiene el animal de mi casa?"). | 1–2 |
 | `cross_lingual` | En inglés si el hecho está en español, y viceversa ("what color is my dog?"). | 1 |
 | `adversarial_negative` | Parecida al tema pero **sin hecho correspondiente** ("¿de qué color es el gato de mi vecino?"). | 1 |

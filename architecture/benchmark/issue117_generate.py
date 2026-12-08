@@ -59,6 +59,7 @@ DEFAULT_TEMPLATE = os.path.join(HERE, "data", "issue117_prompt_template.md")
 # ── Umbrales fijados ANTES del piloto (commiteados; no se ajustan a posteriori) ──
 # Solapamiento léxico máximo aceptable en una paráfrasis: |tokens(query) ∩ tokens(hecho)| / |tokens(query)|.
 # Si lo supera, la consulta probablemente reutiliza vocabulario del hecho y no es una paráfrasis real.
+# (Sin calibrar: es la primera lectura del piloto; reevaluar con el held-out intacto tras la revisión a mano.)
 LEXICAL_OVERLAP_THRESHOLD = 0.25
 # Jaccard por encima del cual dos consultas se consideran casi-duplicadas.
 NEAR_DUP_JACCARD = 0.8
@@ -109,8 +110,16 @@ def _format_fact(f):
     return " · ".join(parts) + f' · "{f["natural"]}"'
 
 
+def _load_facts(path):
+    """Lee el archivo de hechos: acepta un array directo o {"facts": [...]}."""
+    data = json.load(open(path, encoding="utf-8"))
+    if isinstance(data, list):
+        return data
+    return data.get("facts", [])
+
+
 def make_prompt(facts_path, template_path, out):
-    facts = json.load(open(facts_path, encoding="utf-8"))["facts"]
+    facts = _load_facts(facts_path)
     template = open(template_path, encoding="utf-8").read().rstrip("\n")
     lines = [template, "", "## Hechos de entrada", ""]
     for f in facts:
@@ -133,7 +142,7 @@ def _fail(problems):
 
 
 def process(facts_path, redactor_path, out, split, out_dir, holdout_ratio):
-    facts = {f["fact_id"]: f for f in json.load(open(facts_path, encoding="utf-8"))["facts"]}
+    facts = {f["fact_id"]: f for f in _load_facts(facts_path)}
     raw = json.load(open(redactor_path, encoding="utf-8"))
     queries = raw.get("queries", [])
     problems = []
@@ -278,6 +287,21 @@ def lint(facts, queries, qty_warn):
 
     # revoked/scope apuntando a estado correcto (ya validado en process; acá solo conteo)
     print("  revoked/scope: estado validado en `process` (fact existe + revoked/private según categoría).")
+
+    # key derivable del texto natural (para que lexical_cover cubra la key). Si la key tiene tokens
+    # que NO están en el natural, un lexical_cover 'con las palabras del hecho' no cubrirá la key y
+    # el desacuerdo será POR CONSTRUCCIÓN, no por el template. (Límite: usa el stemmer del gate; en
+    # hechos cross-lingual la key debe estar en el idioma del natural.)
+    key_fuera = []
+    for fid, f in facts.items():
+        nat = set(HR._norm_tokens(f["natural"]))
+        k = set(HR._norm_tokens(f.get("key", "")))
+        missing = k - nat
+        if missing:
+            key_fuera.append((fid, sorted(missing), f.get("key")))
+    print(f"  key con tokens fuera del natural (lexical_cover puede fallar por construcción): {len(key_fuera)}")
+    for fid, missing, key in key_fuera:
+        print(f"    - {fid} key={key!r} tokens fuera: {missing}")
 
 
 def main():
