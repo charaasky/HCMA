@@ -98,10 +98,11 @@ def main():
           "revocación: hecho retirado + tombstone excluidos del índice dense")
     mw.close()
 
-    # ── Firma del cache dense (facts_log seq) + decisión de rebuild ──
+    # ── Firma del cache dense (facts_log seq) ──
     # El bug de revocación estaba en el CACHE del servicio dense, no en all_current_scoped. Acá
-    # se prueba la señal que invalida el cache: MAX(seq) de facts_log cambia con delete() y con
-    # restore(), y _needs_rebuild lo detecta (no solo MAX(version) de facts, que NO cambia en restore).
+    # se prueba la SEÑAL que invalida el cache: MAX(seq) de facts_log cambia con delete() y con
+    # restore() (no solo MAX(version) de facts, que NO cambia en restore). La decisión de rebuild
+    # (memoria → disco → encode) vive en `_get_index` y se testea end-to-end en test_dense_service.
     D.DB = db
     v0 = D._store_version()
     check(v0 >= 1, "dense _store_version: facts_log tiene seq tras escribir")
@@ -113,13 +114,6 @@ def main():
     v2 = D._store_version()
     check(v2 > v1, "dense _store_version: restore() incrementa MAX(seq) (invalida cache)")
     mw.close()
-    D._caches = {None: {"model": object(), "docs": [], "embs": [], "usuario": None, "store_version": v2}}
-    D._caches_order = [None]
-    check(not D._needs_rebuild(None), "dense _needs_rebuild: false si el store no cambió")
-    mw = HCMAMemorySQLite(db, create_schema=False)
-    mw.delete("color_perro", author="alice", reason="otro", category="otro")
-    mw.close()
-    check(D._needs_rebuild(None), "dense _needs_rebuild: true tras cambio del store")
 
     os.remove(db)
     print(f"\nRESULT: {len(FAIL)} FAIL")

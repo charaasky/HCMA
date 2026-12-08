@@ -1,5 +1,5 @@
 {
- "commit": "a9f5bc14f41c54793a4d0116330af3ba8d2c4110",
+ "commit": "6a09e9118a32022a9a673978730c24b0d6376e10",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -72,7 +72,7 @@
   "architecture/dashboard/test_respuesta_cache.py": "dc0dec55c72d3bb41fab510bf5504baf0aad47dcdf72e32775abc14a8db59d1e",
   "architecture/dashboard/test_respuesta_degenerada.py": "41dd34344dfd0d1854103ab6c9994a4075e79ff02398e6a87acd8b36f3194b7c",
   "architecture/dashboard/test_router_explicit_signal.py": "cc2daebadc71f92aea2ea89725ccf6a4acf182b7e58314d5f139f024529a30d1",
-  "architecture/dashboard/test_semantic_nohit.py": "d0038696c3e2801e2c8c45c428edeb0cd20ffd711d075cf943f25d1980948478",
+  "architecture/dashboard/test_semantic_nohit.py": "71c82f5f5ce65ba8d87d21395f572ba342976bde86f9b67516fd2c42cd2cafe0",
   "architecture/dashboard/test_skill_delete.py": "6a83ff7a73f7a5661a210ad12e62647d76df9dc75e98ac8398501a0a1cbe2dc7",
   "architecture/dashboard/test_skill_index.py": "8ec1423b86739f2d4005e609592c8eaf34830878fbaf16cc0eeca124231a0656",
   "architecture/dashboard/test_slug_multilingue.py": "d644edf3e80f9c40edf8b487629281e5efb147f39d4273763a15da23dbbd40aa",
@@ -174,7 +174,7 @@
   "architecture/scripts/demo_persistent_memory.py": "74b38c6ccaf2b0c3da2cce732c4aba745f421434464a2fb41b6a611f036b02db",
   "architecture/scripts/demo_search.py": "bc464368004e3726e8ae90ed56137082999ca37b0606bb47aebbdd83a292ebff",
   "architecture/scripts/dense_model_verify.py": "88828902f2d47cdfd9092ebe1d3cf6936cd77b2781c4d7bd923fb4033f2cce81",
-  "architecture/scripts/dense_retrieval_service.py": "af353842a2af27c211f2b52681a94957932cc01b11b5c4c210bd29253b24b184",
+  "architecture/scripts/dense_retrieval_service.py": "7616e8e7bb833779119aaa514b17a5c5febcfcf6482315a2d009b12fef354366",
   "architecture/scripts/deontics.py": "d4b936277e7ebb45144c75a49b84390e183eb1db81d51cb7f204984668d26426",
   "architecture/scripts/deploy_monitor_lib.sh": "cbdd7b152b94895fd63cba1be98c25784b861a7c1f6b4841ef42c78548d07a77",
   "architecture/scripts/deploy_proxy_lib.sh": "cd90a1a810586b6f250beba5954d75dd2759b86e9ff8d918b5fc7bab571b46d3",
@@ -366,7 +366,7 @@
   "architecture/scripts/test_cross_check.py": "2ad4d6110aa2038bb045c01efbbcf8df9ed523a53a5414ee20a754af2e8b0bd9",
   "architecture/scripts/test_cross_module_attrs.py": "da42718006ca4a693f761129696e50605fd2159f4545896b872d03e81ab389e1",
   "architecture/scripts/test_d3.py": "0a683b3e6fdc0798bfa55c1dec3264be3ff5525c1f05df819924e43982a8f4db",
-  "architecture/scripts/test_dense_service.py": "493a6aa328efbe93de563c98a4bcc9c30a16293bd6c8a43155af5810861a2250",
+  "architecture/scripts/test_dense_service.py": "afa9aca477aff3c2cea9944c63111066411fefb1bc21d70cf71c29518c71e5d3",
   "architecture/scripts/test_deontic_falsification.py": "efa5b71fdc636e1b14c224c80f39d0e7a11016c84225e0d125d4555545d42bdc",
   "architecture/scripts/test_deontics.py": "769bc7a3a9a22e97a7849a5eed18b578467b683fbac6c2a54af308f81d2cdacf",
   "architecture/scripts/test_detector_evasion.py": "bff2307fb125a2cab0315bd1990911a25bee7f18a0da6cbd601a018d1deb8ff6",

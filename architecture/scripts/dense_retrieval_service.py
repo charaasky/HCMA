@@ -18,17 +18,30 @@ Frontera de confianza (dictamen de revisión #4):
     cambia en cada op — escribe, revoca, restaura — no solo en INSERT a `facts`). Un hecho revocado
     (stale=1, authority=0) desaparece del índice aunque el servicio siga vivo.
 
+Optimizaciones (medidas con `architecture/benchmark/bench_dense_persistence.py`):
+  A. El modelo SentenceTransformer se carga UNA vez al arrancar y se comparte entre usuarios y
+     rebuilds (antes se recargaba en cada `_build`, ~1.86 s fijos por rebuild y hasta 8 instancias
+     en RAM).
+  B. El índice (embs + docs) se persiste en disco (`.npy` + `.json`, sin pickle) por (usuario, seq)
+     para que, tras un reinicio, un rebuild sea "cargar índice + recodar el query" y no re-encodar
+     los N hechos (ahorra ~64 s a 20k hechos). El índice es dato derivado: se descarta si el seq
+     no coincide.
+
 Env:
   HCMA_DENSE_SOCK       path del Unix socket (default /run/hcma-dense/dense.sock)
   HCMA_DENSE_DB         ruta del store (default /var/lib/hcma-monitor/store/memoria.db)
   HCMA_DENSE_MODEL      modelo (default paraphrase-multilingual-MiniLM-L12-v2)
+  HCMA_DENSE_CACHE_DIR  dir del índice persistido (default /var/lib/hcma-dense/cache; 0700, hcma-dense)
   HCMA_DENSE_PEER_USER  usuario cuyo UID puede consultar (default: ninguno → fail-closed)
   HCMA_DENSE_PEER_UID   UID numérico permitido (fallback si PEER_USER no resuelve)
 """
+import hashlib
+import json
 import os
 import pwd
 import socket
 import sys
+import tempfile
 import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,10 +54,14 @@ import dense_model_verify as MV  # noqa: E402  (verifica el modelo contra el man
 SOCK = os.environ.get("HCMA_DENSE_SOCK", "/run/hcma-dense/dense.sock")
 DB = os.environ.get("HCMA_DENSE_DB", "/var/lib/hcma-monitor/store/memoria.db")
 MODEL = os.environ.get("HCMA_DENSE_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
+CACHE_DIR = os.environ.get("HCMA_DENSE_CACHE_DIR", "/var/lib/hcma-dense/cache")
 
-# Cache por usuario (LRU acotado): alternar usuarios no reconstruye el índice (disponibilidad).
-# La firma es GLOBAL (MAX(seq) de facts_log): conservadora — una escritura de cualquier usuario
-# invalida a todos (correcto, solo re-trabajo; ver §8b.3 de docs/alias_proposer.md).
+# (A) modelo compartido, cargado UNA vez (al arrancar, ver main()). No se recarga por rebuild.
+_model = None
+
+# Cache por usuario (LRU acotado): docs + embs + firma del store. Alternar usuarios no reconstruye
+# el índice (disponibilidad). La firma es GLOBAL (MAX(seq) de facts_log): conservadora — una
+# escritura de cualquier usuario invalida a todos (correcto, solo re-trabajo; ver §8b.3).
 _caches = {}
 _caches_order = []
 _MAX_CACHES = 8
@@ -81,6 +98,16 @@ def _peer_uid(conn):
         return None
 
 
+def _get_model():
+    """(A) devuelve el modelo compartido; se carga perezosamente si `main()` no lo precargó. El
+    servidor es de un hilo (accept→handle inline), así que no hay carrera real."""
+    global _model
+    if _model is None:
+        from sentence_transformers import SentenceTransformer
+        _model = SentenceTransformer(MODEL, trust_remote_code=False)
+    return _model
+
+
 def _text(f):
     from sqlite_memory import sin_prefijo
     key = sin_prefijo(f.get("key") or "")
@@ -101,27 +128,78 @@ def _store_version():
         conn.close()
 
 
+def _safe_user(usuario):
+    """Nombre de archivo estable y sin caracteres raros para la entrada del índice persistido."""
+    return hashlib.sha256((usuario or "").encode("utf-8")).hexdigest()[:16]
+
+
+def _cache_files(usuario, seq):
+    base = os.path.join(CACHE_DIR, "%s.%d" % (_safe_user(usuario), seq))
+    return base + ".embs.npy", base + ".docs.json"
+
+
+def _save_index(usuario, seq, embs, docs):
+    """(B) persiste el índice (embs float32 → .npy, docs → .json) por (usuario, seq). Escritura
+    atómica (temp + replace), sin pickle. Mejor esfuerzo: si falla, solo se pierde el cache (el
+    próximo request reconstruye)."""
+    import numpy as np
+    try:
+        os.makedirs(CACHE_DIR, mode=0o700, exist_ok=True)
+    except OSError:
+        return
+    ep, dp = _cache_files(usuario, seq)
+    try:
+        fd, tmp = tempfile.mkstemp(dir=CACHE_DIR, prefix=".embs_", suffix=".npy")
+        os.close(fd)
+        np.save(tmp, embs)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, ep)
+    except OSError:
+        return
+    try:
+        fd, tmp = tempfile.mkstemp(dir=CACHE_DIR, prefix=".docs_", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(docs, f, ensure_ascii=False)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, dp)
+    except OSError:
+        return
+
+
+def _load_index(usuario, seq):
+    """(B) carga el índice persistido si existe para (usuario, seq) y es consistente. Devuelve
+    (docs, embs) o None (para reconstruir). Sin pickle (allow_pickle=False)."""
+    import numpy as np
+    ep, dp = _cache_files(usuario, seq)
+    try:
+        embs = np.load(ep, allow_pickle=False)
+    except (OSError, ValueError):
+        return None
+    try:
+        with open(dp, "r", encoding="utf-8") as f:
+            docs = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(embs, np.ndarray) or len(embs) != len(docs):
+        return None
+    return docs, embs
+
+
 def _build(usuario):
     """Construye el índice dense sobre los hechos visibles a `usuario` (scope EN la query SQL,
-    nunca post-filtro). Devuelve None si no hay hechos. Incluye `store_version` para invalidar el
-    cache cuando cambia el store (revocación, nuevo hecho, restauración...)."""
+    nunca post-filtro). Devuelve None si no hay hechos. El modelo es el compartido (A)."""
     from sqlite_memory import HCMAMemorySQLite
-    import numpy as np
-    from sentence_transformers import SentenceTransformer
     m = HCMAMemorySQLite(DB, create_schema=False, read_only=True)
     try:
         facts = m.all_current_scoped(usuario=usuario)
-        store_version = m.conn.execute(
-            "SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0] or 0
     finally:
         m.close()
     if not facts:
         return None
-    model = SentenceTransformer(MODEL, trust_remote_code=False)
+    model = _get_model()
     texts = [_text(f) for f in facts]
     embs = model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
-    return {"model": model, "docs": facts, "embs": embs, "usuario": usuario,
-            "store_version": store_version}
+    return {"docs": facts, "embs": embs}
 
 
 def _touch(usuario):
@@ -134,39 +212,42 @@ def _touch(usuario):
         _caches.pop(old, None)
 
 
-def _needs_rebuild(usuario):
-    """True si no hay índice cacheado para `usuario` o si el store cambió desde que se construyó."""
+def _get_index(usuario):
+    """(docs, embs) vigentes para `usuario`, o (None, None) si no hay hechos visibles. Orden:
+    memoria (mismo seq) → disco (B) → encode (build). Se llama bajo `_lock`."""
+    seq = _store_version()
     c = _caches.get(usuario)
-    if c is None or c.get("model") is None:
-        return True
-    try:
-        return c.get("store_version") != _store_version()
-    except Exception:
-        return True  # si no podemos leer la firma, reconstruir (no servir cache stale)
+    if c is not None and c.get("store_version") == seq:
+        return c["docs"], c["embs"]
+    loaded = _load_index(usuario, seq)
+    if loaded is not None:
+        docs, embs = loaded
+        _caches[usuario] = {"docs": docs, "embs": embs, "usuario": usuario, "store_version": seq}
+        _touch(usuario)
+        return docs, embs
+    built = _build(usuario)
+    if built is None:
+        # Store sin hechos vigentes para este usuario: cachear vacío para no servir contenido
+        # retirado (p.ej. todo revocado desde la última build).
+        _caches[usuario] = {"docs": None, "embs": None, "usuario": usuario, "store_version": seq}
+        _touch(usuario)
+        return None, None
+    _caches[usuario] = {"docs": built["docs"], "embs": built["embs"],
+                        "usuario": usuario, "store_version": seq}
+    _touch(usuario)
+    _save_index(usuario, seq, built["embs"], built["docs"])
+    return built["docs"], built["embs"]
 
 
 def retrieve(query, top_k, usuario):
     """Devuelve top-k hechos por similitud. El índice se captura DENTRO del lock para que una
     request no lea el índice de OTRO usuario que otro hilo acaba de construir (carrera alice/bob)."""
     with _lock:
-        if _needs_rebuild(usuario):
-            built = _build(usuario)
-            if built is None:
-                # Store sin hechos vigentes para este usuario: guardar cache vacío para no servir
-                # contenido retirado (p.ej. todo revocado desde la última build).
-                try:
-                    sv = _store_version()
-                except Exception:
-                    sv = None
-                _caches[usuario] = {"model": None, "docs": None, "embs": None,
-                                    "usuario": usuario, "store_version": sv}
-                _touch(usuario)
-                return []
-            _caches[usuario] = built
-            _touch(usuario)
-        model, embs, docs = _caches[usuario]["model"], _caches[usuario]["embs"], _caches[usuario]["docs"]
-    # Fuera del lock usamos la captura local (inmune a rebuilds de otros hilos).
+        docs, embs = _get_index(usuario)
+    if docs is None:
+        return []
     import numpy as np
+    model = _get_model()
     q = model.encode([query], normalize_embeddings=True, convert_to_numpy=True)[0]
     sims = embs @ q
     order = np.argsort(-sims, kind="stable")[:top_k]
@@ -219,13 +300,20 @@ def main():
     except MV.ModelVerifyError as e:
         print(f"DENSE-SERVICE MUERE: verificación del modelo falló: {e}", file=sys.stderr)
         sys.exit(1)
+    # (A) cargar el modelo UNA vez al arrancar (fail-closed): si no carga, muere acá y no en la
+    # primera consulta.
+    try:
+        _get_model()
+    except Exception as e:
+        print(f"DENSE-SERVICE MUERE: no se pudo cargar el modelo {MODEL}: {e}", file=sys.stderr)
+        sys.exit(1)
     try:
         s = _create_socket_own()
     except Exception as e:
         print(f"DENSE-SERVICE MUERE: no se pudo crear el socket: {e}", file=sys.stderr)
         sys.exit(1)
-    print("dense_retrieval_service: %s (model=%s, peer_uid=%d)" % (SOCK, MODEL, PEER_UID),
-          flush=True)
+    print("dense_retrieval_service: %s (model=%s, peer_uid=%d, cache=%s)" %
+          (SOCK, MODEL, PEER_UID, CACHE_DIR), flush=True)
     try:
         while True:
             try:

@@ -429,6 +429,14 @@ python3 architecture/scripts/generate_dense_model_manifest.py \
 .venv-semantic/bin/python architecture/scripts/dense_retrieval_service.py
 ```
 
+The service loads the model **once** at startup and shares it across users/rebuilds (A), and persists
+the built index per user under `HCMA_DENSE_CACHE_DIR` (default `/var/lib/hcma-dense/cache`, owned by
+`hcma-dense`, mode `0700`) so a restart re-loads the index instead of re-encoding every fact (B). The
+persisted index is `.npy` (float32) + `.json` — **no pickle** — keyed by `MAX(seq)` of `facts_log` and
+discarded on mismatch. Break-even measured in
+[`architecture/benchmark/bench_dense_persistence.py`](architecture/benchmark/bench_dense_persistence.py)
+(~1 000 facts).
+
 ### Languages
 
 **English and Spanish (claimed and tested).** The embedding model (XLM-R based) covers ~100
