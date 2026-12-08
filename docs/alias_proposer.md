@@ -6,15 +6,17 @@ Borrador de diseño · 8 de diciembre de 2026 · **verificado contra el código*
 > **después** (B: ruta `NO_HIT`) de la decisión del gate, nunca dentro de ella. Por eso no reabren
 > los papers. §1–§7 describen A; §8b describe B; §9–§11 cubren ambos.
 
-## 1. Objetivo y no-objetivos
+## 1. Objetivo y no-objetivos (módulo A — alias ratificados)
 
 **Objetivo.** Mejorar la cobertura del recall léxico de HCMA (hoy "can" no encuentra `color_perro`,
 "dog" tampoco) **sin tocar la puerta determinista ni los invariantes**.
 
-**No-objetivos.**
+**No-objetivos de A.**
 - No reemplaza ni complementa en línea la puerta de recall (`hcma_recall.py`).
 - No decide si un hecho existe ni su autoridad.
-- No es un RAG ni busca texto por similitud en tiempo de consulta.
+- A no es un RAG ni busca texto por similitud en tiempo de consulta: A solo **propone alias** que un
+  humano ratifica fuera del camino de consulta. La búsqueda por similitud en tiempo de consulta es
+  la alternativa **B** (§8b).
 - No afirma ninguna mejora sobre los resultados de los papers (ver §8).
 
 ## 2. Principio
