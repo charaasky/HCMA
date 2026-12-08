@@ -242,7 +242,7 @@ def _es_ip_private(host):
         except ValueError:
             continue
         if (a.is_loopback or a.is_private or a.is_link_local or a.is_reserved
-                or a.is_multicast or a.is_unspecified):
+                or a.is_multicast or a.is_unspecified or not a.is_global):
             return True
     return False
 
