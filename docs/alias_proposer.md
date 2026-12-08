@@ -48,15 +48,23 @@ se conserva.
 
 ## 5. Reglas de seguridad
 
+> Nota de consistencia: §3 (paso 3) dice que los candidatos viven **fuera** de lo que indexa el
+> recall, y §5 ("Candidatos fuera del recall") lo exige como **prueba** (M7). Si una cambia, la otra
+> cambia con ella.
+
 - **Alcance.** Un alias privado nunca se propone ni materializa fuera del alcance de su dueño. Un
   alias público solo puede apuntar a una clave pública.
 - **Entidades.** Se rechaza un candidato que mapee un surface a más de una clave canónica o que cruce
   bloques de entidad ("caballo de san martin" vs "caballo de delaware").
 - **Borrado.** No se proponen alias hacia claves revocadas (`revocado:*`). Si se revoca una clave,
-  sus alias se invalidan en cascada por linaje.
+  sus alias se invalidan en cascada por linaje. **Con prueba de regresión**: revocar o reemplazar
+  una clave deja sin efecto sus alias (la consulta ya no resuelve al hecho obsoleto).
 - **Ambigüedad.** Si el margen entre el primer y el segundo candidato es bajo, el sistema se abstiene.
 - **Entrada no confiable.** Los surface strings vienen de contenido de usuarios; antes de mostrarse
   al revisor pasan por el escaneo del Memory SOC (directivas de prompt, Unicode invisible, secretos).
+- **Transparencia de resolución.** Toda respuesta que se resolvió por un alias declara el mapeo
+  (p. ej. «interpreté 'can' como `color_perro`»), tanto en `RECALL_PURO` (template) como en
+  `HIT_CONTEXTUAL` (contexto inyectado). Un mapeo malo queda detectable por el usuario, no silencioso.
 - **Volumen.** Se limita la cantidad de propuestas pendientes para no saturar la cola de revisión.
 - **Reproducibilidad.** Se registran modelo, versión, hash de pesos, semilla y versión del índice en
   los metadatos de cada candidato.
@@ -70,6 +78,17 @@ se conserva.
   (`LIKE 'alias:%'`, `substr(...s+":")`, `RESERVADOS_AGENTE` `"alias:"`). `alias_candidate:` (guion
   bajo) no colisiona con ninguna de esas comprobaciones. El riesgo de fuga no es el prefijo, es el
   índice FTS de claims.
+
+## 5b. Qué puede salir mal al recuperar un dato (riesgos y qué los cubre)
+
+| # | Riesgo | Qué lo cubre | Residual |
+|---|---|---|---|
+| 1 | **Alias equivocado → respuesta falsa y segura.** "gato" mapeado a `color_perro` da `RECALL_PURO`: respuesta por template, sin LLM que la matice. Es el peor caso. | Ratificación humana (§6), abstención por ambigüedad (§5), M2, **transparencia de resolución** (§5) | Un revisor puede aprobar algo malo; por eso M2 y la transparencia, no solo la ratificación |
+| 2 | **Polisemia.** "banco", "gato" (animal/herramienta), "can" (verbo/sustantivo en inglés): mapeo plausible pero incorrecto. | Abstención por margen bajo (§5), negativos adversariales en el conjunto de M2 (§7) | El embedding no desambigua por contexto de uso; la ratificación debe ver ejemplos de uso |
+| 3 | **Alias viejos.** Clave revocada/reemplazada con alias vivo → consulta llega a hecho obsoleto. | Invalidación en cascada por linaje **con prueba de regresión** (§5, Fase 0) | Ninguno si la prueba pasa; sin la prueba es un supuesto |
+| 4 | **Fuga de alcance.** El surface sale del uso de una persona; un alias público podría revelar vocabulario de datos privados. | Regla de alcance (§5): alias privado nunca sale de su dueño; alias público solo apunta a clave pública | El surface en sí (la palabra) de un alias público es visible; no debe derivarse de hechos privados |
+| 5 | **Cansancio del revisor.** Con muchos candidatos, aprobar se vuelve rutina y "ratificado por un humano" se degrada sin que nada falle. | Límite de volumen (§5), **M4 por revisor** (aprobaciones y tiempo) | Es una degradación silenciosa; M4 la hace observable, no la impide |
+| 6 | **Respuestas distintas entre usuarios o en el tiempo.** Con alias privados, dos usuarios obtienen respuestas distintas a la misma consulta. | No es error: M6 (determinismo dado el mismo set de alias ratificados) + transparencia de resolución lo hacen explicable | Hay que poder explicarlo, no evitarlo |
 
 ## 6. Ratificación (verificado)
 
@@ -108,7 +127,9 @@ entidad ("gato" vs "perro"), antónimos e hiperónimos.
   `test_hcma_recall.py` con el bloque "léxico, no semántico") y no una tasa medida, así que la
   medición **se construye antes de activar nada**.
 - **M3, calidad del proponente**: proporción de candidatos aprobados y motivos de rechazo por tipo.
-- **M4, carga humana**: candidatos por cada 100 hechos y tiempo de revisión.
+- **M4, carga humana y aprobación automática**: candidatos por cada 100 hechos, tiempo de revisión,
+  y —por revisor— cuántos candidatos aprobó y en cuánto tiempo, para detectar aprobación
+  rutinaria/automática (cansancio del revisor).
 - **M5, regresión**: la batería B0–B3 y la suite de fallas (`faults.py`, `redteam.py`), que miden
   integridad y no recall, deben dar resultados idénticos con el módulo activo. Los tests de
   conformidad de Lean deben seguir pasando.
@@ -144,7 +165,8 @@ la configuración sin alias generados. Con el módulo apagado, esa configuració
 ## 10. Plan por fases
 
 - **Fase 0.** Construir la medición de `RECALL_PURO` incorrecto sobre un conjunto etiquetado, medir
-  A0 y congelar el conjunto. Agregar el test de aislamiento de candidatos (M7).
+  A0 y congelar el conjunto. Agregar el test de aislamiento de candidatos (M7) y el test de
+  invalidación de alias por revocación/reemplazo de clave.
 - **Fase 1, modo sombra.** El proponente genera candidatos que nadie ratifica. Solo se mide M3.
 - **Fase 2.** Ratificación humana con `create_alias` y medición de A2 contra A0 y A1.
 - **Fase 3.** Decidir si se habilita, con los resultados escritos y las limitaciones declaradas.
