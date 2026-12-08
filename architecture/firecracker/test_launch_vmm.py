@@ -37,7 +37,7 @@ config = os.path.join(tmp, "config.json")
 with open(config, "w") as f:
     json.dump({
         "boot-source": {"kernel_image_path": "/var/lib/hcma-firecracker/vmlinux",
-                        "boot_args": "console=ttyS0 reboot=k panic=1 pci=off init=/init"},
+                        "boot_args": "console=ttyS0 reboot=k panic=1 pci=off init=/init root=/dev/vda"},
         "drives": [{"drive_id": "rootfs", "path_on_host": "/var/lib/hcma-firecracker/rootfs.ext4",
                     "is_root_device": True, "is_read_only": True}],
         "network-interfaces": [],
@@ -69,6 +69,7 @@ check("--serial" in argv and "tty" in argv and "--console" in argv and "off" in 
 check("--cmdline" in argv, "cloud-hypervisor: --cmdline presente")
 _cmdline = argv[argv.index("--cmdline") + 1]
 check("init=/init" in _cmdline, "cloud-hypervisor: cmdline con init=/init")
+check("root=/dev/vda" in _cmdline, "cloud-hypervisor: cmdline con root=/dev/vda")
 check("pci=off" not in _cmdline, "cloud-hypervisor: cmdline SIN pci=off (perfil ch necesita PCI)")
 check(not any(a.startswith("--net") for a in argv), "cloud-hypervisor: SIN --net (VM sin red)")
 

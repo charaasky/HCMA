@@ -18,10 +18,11 @@ ROOTFS="${HCMA_CH_ROOTFS:-$FC/rootfs.ext4}"
 CH="${HCMA_CLOUD_HYPERVISOR:-/usr/bin/cloud-hypervisor}"
 TMPD="$(mktemp -d)"
 VSOCK="$TMPD/ch.vsock"
-CHOUT="$TMPD/ch.stdout.log"    # serial del guest (--serial tty va al stdout de CH)
-CHERR="$TMPD/ch.stderr.log"
+SERIAL="$TMPD/serial.log"    # serial del guest (--serial file=, escritura directa sin buffering)
+CHOUT="$TMPD/ch.stdout.log"  # stdout de CH (banner)
+CHERR="$TMPD/ch.stderr.log"  # stderr de CH (errores de config/arranque)
 TIMEOUT="${HCMA_CH_TIMEOUT:-25}"
-CMDLINE="console=ttyS0 reboot=k panic=1 init=/init"   # sin 'pci=off' (el perfil ch necesita PCI)
+CMDLINE="console=ttyS0 reboot=k panic=1 init=/init root=/dev/vda"   # sin 'pci=off' (el perfil ch necesita PCI)
 
 [ -x "$CH" ] || { echo "❌ cloud-hypervisor no encontrado en $CH" >&2; exit 1; }
 [ -f "$KERNEL" ] || { echo "❌ kernel 'ch' no encontrado: $KERNEL" >&2; \
@@ -37,7 +38,7 @@ echo "== booteando Cloud Hypervisor (stdout → $CHOUT, stderr → $CHERR) =="
   --memory size=512M \
   --vsock "cid=3,socket=$VSOCK" \
   --cmdline "$CMDLINE" \
-  --serial tty \
+  --serial "file=$SERIAL" \
   --console off \
   >"$CHOUT" 2>"$CHERR" &
 PID=$!
@@ -45,7 +46,7 @@ PID=$!
 found=0
 i=0
 while [ "$i" -lt "$TIMEOUT" ]; do
-  if grep -q "starting agent supervisor" "$CHOUT" 2>/dev/null; then
+  if grep -q "starting agent supervisor" "$SERIAL" 2>/dev/null; then
     found=1
     break
   fi
@@ -65,8 +66,10 @@ if [ "$found" -eq 1 ]; then
   exit 0
 else
   echo "❌ guest NO arrancó en ${TIMEOUT}s." >&2
-  echo "  --- serial (stdout de CH) ---" >&2
-  tail -60 "$CHOUT" 2>/dev/null >&2 || true
+  echo "  --- serial del guest ---" >&2
+  tail -60 "$SERIAL" 2>/dev/null >&2 || true
+  echo "  --- stdout de CH ---" >&2
+  tail -20 "$CHOUT" 2>/dev/null >&2 || true
   echo "  --- stderr de cloud-hypervisor ---" >&2
   tail -40 "$CHERR" 2>/dev/null >&2 || true
   rm -rf "$TMPD"
