@@ -160,13 +160,23 @@ def main():
     ap.add_argument("--distractors", type=int, default=30000)
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--max-shards", type=int, default=None,
+                    help="limitar a los primeros N shards del corpus (subset más chico)")
     args = ap.parse_args()
     random.seed(args.seed)
 
     topics_path, qrels_path, shards = _download(args.lang)
+    if args.max_shards:
+        shards = shards[:args.max_shards]
+        _log(f"    subset: {len(shards)} shards (de {args.max_shards} pedidos)")
     topics = _load_topics(topics_path)
     positives = _load_qrels_positives(qrels_path)
     docs = _build_pool(shards, positives, args.distractors, args.seed)
+    pool_docids = {d for d, _ in docs}
+    n_pos = sum(1 for qid in topics if positives.get(qid))
+    n_covered = sum(1 for qid in topics
+                    if positives.get(qid) and (positives[qid] & pool_docids))
+    _log(f"    positive coverage: {n_covered}/{n_pos} queries con >=1 relevante en la pool")
     docids = [d for d, _ in docs]
     texts = [t for _, t in docs]
     _log(f"    pool: {len(docs)} pasajes ({len({d for s in positives.values() for d in s})} positivos + {len(docs)-len({d for s in positives.values() for d in s})} distractores)")
@@ -201,7 +211,9 @@ def main():
         hybrid_r[qid] = _rrf([sparse_r[qid], dense_r[qid]])[:TOP_K]
     _log(f"    {len(topics)} queries en {time.time()-t0:.1f}s")
 
-    print(f"\n== MIRACL {args.lang} dev — pool subsampleada (distractores={args.distractors}) ==")
+    print(f"\n== MIRACL {args.lang} dev — pool subsampleada (distractores={args.distractors}, "
+          f"shards={len(shards)}) ==")
+    print(f"   positive coverage: {n_covered}/{n_pos} queries con >=1 relevante en la pool")
     for name, r in (("sparse (BM25)", sparse_r), ("dense (MiniLM)", dense_r), ("hybrid (RRF)", hybrid_r)):
         m = _score(r, positives)
         print(f"  {name:16} recall@10={m['recall@10']:.3f}  recall@20={m['recall@20']:.3f}  "
