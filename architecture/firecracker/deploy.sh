@@ -137,7 +137,21 @@ paso "[2b/6] config.json (VM parameters) + launch.py → /var/lib/hcma-firecrack
 HCMA_VM_VCPU="${HCMA_VM_VCPU:-1}"
 HCMA_VM_MEM="${HCMA_VM_MEM:-512}"
 HCMA_VM_SMT="${HCMA_VM_SMT:-false}"
+# Pesos del LLM local (segundo disco read-only, Fase 3.5): se instalan y se referencian en
+# config.json como drive 'weights' (el guest los ve como /dev/vdb y los monta en /mnt/weights).
+HCMA_LLM_WEIGHTS_PATH=""
+if [ -n "${HCMA_LLM_WEIGHTS:-}" ] && [ -f "${HCMA_LLM_WEIGHTS}" ]; then
+  install -m 0644 "${HCMA_LLM_WEIGHTS}" "${FIRECRACKER_DIR}/weights.ext4"
+  HCMA_LLM_WEIGHTS_PATH="${FIRECRACKER_DIR}/weights.ext4"
+  echo "  weights: ${HCMA_LLM_WEIGHTS} → ${FIRECRACKER_DIR}/weights.ext4"
+elif [ -f "${FIRECRACKER_DIR}/weights.ext4" ]; then
+  HCMA_LLM_WEIGHTS_PATH="${FIRECRACKER_DIR}/weights.ext4"
+  echo "  ok: weights.ext4 already present at ${FIRECRACKER_DIR}/weights.ext4"
+else
+  echo "  (HCMA_LLM_WEIGHTS no fijado: sin LLM local; forwarder/shim quedan inactivos)"
+fi
 HCMA_VM_VCPU="$HCMA_VM_VCPU" HCMA_VM_MEM="$HCMA_VM_MEM" HCMA_VM_SMT="$HCMA_VM_SMT" \
+  HCMA_LLM_WEIGHTS="$HCMA_LLM_WEIGHTS_PATH" \
   python3 "${REPO}/architecture/firecracker/generate_config.py" \
   "${REPO}/architecture/firecracker/config.json" > "${FIRECRACKER_DIR}/config.json"
 # systemd limits drop-in derived from the parameters (so MemoryMax/CPUQuota do NOT diverge).

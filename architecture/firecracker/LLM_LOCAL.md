@@ -37,11 +37,17 @@ an API key, and forces the local `model`. The gateway **circuit** becomes:
 
 ## How to build it
 
-1. Extend `build_rootfs_firecracker.sh` (or build a separate rootfs) to install an OpenAI-compatible
-   runtime: `llama.cpp` (`server`) or `ollama`.
-2. Weights: add a second `drives` entry in `config.json` (read-only) pointing at an `.ext4` with the
-   model, and mount it in `guest_init`.
-3. `guest_init` starts the server on a TCP port (e.g. `8080` for llama.cpp, `11434` for ollama).
+El runtime CPU está implementado (Fase 3.5, sin driver de GPU):
+
+1. **llama-server**: `HCMA_LLAMA_URL=<url> HCMA_LLAMA_SERVER_SHA256=<sha256> sudo sh
+   build_llama_server.sh` descarga y verifica el binario estático a `./llama-server` (o proveé tu
+   propio binario vía `HCMA_LLAMA_SERVER`). `build_rootfs_firecracker.sh` lo instala en
+   `usr/local/bin/llama-server` del rootfs.
+2. **Pesos**: `HCMA_MODEL_URL=<url> HCMA_MODEL_SHA256=<sha256> sudo sh build_weights_disk.sh` crea
+   `weights.ext4` (segundo disco read-only). `generate_config.py` lo agrega como drive `weights`
+   (env `HCMA_LLM_WEIGHTS`) y `guest_init` lo monta en `/mnt/weights`.
+3. **Arranque**: `agent_supervisor.py` levanta `llama-server --model /mnt/weights/model.gguf
+   --host 127.0.0.1 --port 8080` bajo uid 101 (no-root), junto al agente y al shim.
 
 ## Transport (how to expose the port to the host)
 
