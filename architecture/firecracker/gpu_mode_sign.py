@@ -17,6 +17,8 @@ Uso (como root o con sudo):
   sudo python3 gpu_mode_sign.py verificar
 
 `verificar` es fail-closed: además de validar la firma, exige que el chequeo haya dado `ok == true`.
+Con `verificar --fresh` re-ejecuta el checker y compara boot_id/grupo/dispositivos/bindings contra el
+JSON firmado (rechaza evidencia obsoleta tras un reboot o un cambio de configuración VFIO).
 """
 import json
 import os
@@ -34,7 +36,7 @@ for p in (ARCH, DEP):
 import asymmetric_signature as FA  # noqa: E402
 import signature_scheme as SS  # noqa: E402
 
-ANCHOR_DIR = "/etc/hcma"
+ANCHOR_DIR = os.environ.get("HCMA_GPU_ANCHOR_DIR", "/etc/hcma")
 GPU_PUB = os.path.join(ANCHOR_DIR, "gpu_mode.pub")
 GPU_SIG = os.path.join(ANCHOR_DIR, "gpu_mode.sig")
 GPU_JSON = os.path.join(ANCHOR_DIR, "gpu_mode.json")
@@ -88,8 +90,34 @@ def firmar():
     return check, sig, pub_hex
 
 
-def verificar():
-    """Verifica la firma contra la pública del modo GPU y exige ok==true (fail-closed)."""
+def _stable(js):
+    """Proyección estable de la evidencia para comparar firmado vs fresco.
+
+    Ignora campos volátiles (`desc` de lspci, `status`, listas `problems`). Si cualquiera de estos
+    cambia entre el deploy y el arranque, la evidencia está obsoleta y la VM GPU no debe arrancar."""
+    g = (js.get("checks") or {}).get("group_isolation") or {}
+    v = (js.get("checks") or {}).get("vfio_binding") or {}
+    return {
+        "gpu": js.get("gpu"),
+        "boot_id": js.get("boot_id"),
+        "group": g.get("group"),
+        "devices": sorted(
+            ({"bdf": d.get("bdf"), "vendor": d.get("vendor"), "device": d.get("device")}
+             for d in g.get("devices", [])),
+            key=lambda x: x["bdf"]),
+        "bindings": sorted(
+            ({"bdf": d.get("bdf"), "driver": d.get("driver")}
+             for d in v.get("devices", [])),
+            key=lambda x: x["bdf"]),
+    }
+
+
+def verificar(fresh=False, fresh_check=None):
+    """Verifica la firma contra la pública del modo GPU y exige ok==true (fail-closed).
+
+    Con `fresh=True` además re-ejecuta el checker y compara la proyección estable contra el JSON
+    firmado: si el boot_id, el grupo, los dispositivos (vendor/device) o los bindings difieren, la
+    evidencia está obsoleta y NO habilita GPU."""
     for p in (GPU_PUB, GPU_SIG, GPU_JSON):
         if not os.path.exists(p):
             return {"ok": False, "reason": f"falta {p}"}
@@ -103,13 +131,22 @@ def verificar():
         return {"ok": False, "reason": "firma no verifica (clave/dominio/payload alterados)"}
     if not payload.get("ok"):
         return {"ok": False, "reason": "chequeo ok=false (no habilita GPU)", "check": payload}
+    if fresh:
+        fresh_js = fresh_check if fresh_check is not None else run_checker()
+        if _stable(fresh_js) != _stable(payload):
+            return {"ok": False,
+                    "reason": "evidencia obsoleta (boot_id/grupo/dispositivos/bindings difieren del firmado)",
+                    "signed": _stable(payload), "fresh": _stable(fresh_js)}
+        if not fresh_js.get("ok"):
+            return {"ok": False, "reason": "chequeo fresco ok=false (no habilita GPU)", "check": fresh_js}
+        return {"ok": True, "check": payload, "fresh": fresh_js}
     return {"ok": True, "check": payload}
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     if not args:
-        print("uso: gpu_mode_sign.py generar-clave | firmar | verificar", file=sys.stderr)
+        print("uso: gpu_mode_sign.py generar-clave | firmar | verificar [--fresh]", file=sys.stderr)
         sys.exit(2)
     if args[0] == "generar-clave":
         _priv, pub_hex = generar_clave()
@@ -127,7 +164,7 @@ if __name__ == "__main__":
         print(f"  json    -> {GPU_JSON}")
         sys.exit(0 if check.get("ok") else 1)
     if args[0] == "verificar":
-        r = verificar()
+        r = verificar(fresh="--fresh" in args[1:])
         print(json.dumps(r, ensure_ascii=False, indent=2))
         sys.exit(0 if r["ok"] else 1)
     print(f"comando desconocido: {args[0]}", file=sys.stderr)

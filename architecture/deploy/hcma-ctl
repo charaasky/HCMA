@@ -11,6 +11,8 @@ Commands:
   hcma-ctl vm-get                        -> print the current machine-config.
   hcma-ctl vm-set <vcpu> <mem_mib> <smt> -> validate and atomically rewrite the config,
       regenerate systemd limits, reload and restart the VM; roll back on failure.
+  hcma-ctl gpu-status                    -> verify the signed GPU-mode evidence (fresca: re-chequea
+      boot_id/grupo/bindings vs lo firmado). Exit 0 = habilitado, 1 = no habilitado.
 
 VM bounds (enforced HERE, not in the dashboard):
   - vcpu_count: integer in [1, min(32, host CPUs)]; with smt=true it must be 1 or even.
@@ -143,6 +145,29 @@ def _leer_config():
         return json.load(f)
 
 
+def cmd_gpu_status():
+    """Verifica la evidencia firmada del modo GPU y si sigue fresca (mismo boot_id/grupo/bindings).
+
+    Invoca `gpu_mode_sign.py verificar --fresh`. La ruta del firmante es configurable vía
+    `HCMA_GPU_MODE_SIGNER`; por defecto es relativa a este repo (`../firecracker/gpu_mode_sign.py`).
+    Exit 0 = evidencia válida y fresca (GPU habilitable), 1 = no habilitada."""
+    signer = os.environ.get(
+        "HCMA_GPU_MODE_SIGNER",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firecracker", "gpu_mode_sign.py"))
+    if not os.path.exists(signer):
+        _fail(f"gpu_mode_sign.py no encontrado en {signer} (seteá HCMA_GPU_MODE_SIGNER)")
+    r = subprocess.run([sys.executable, signer, "verificar", "--fresh"],
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode not in (0, 1):
+        _fail(f"gpu-status falló ({r.returncode}): {(r.stderr or '').strip()[:200]}")
+    try:
+        data = json.loads(r.stdout)
+    except ValueError:
+        _fail("gpu-status: el firmante no devolvió JSON")
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    sys.exit(0 if data.get("ok") else 1)
+
+
 def cmd_vm_get():
     cfg = _leer_config()
     mc = cfg.get("machine-config", {})
@@ -259,6 +284,8 @@ def main():
         if len(argv) != 4:
             _fail("usage: hcma-ctl vm-set <vcpu> <mem_mib> <smt>")
         cmd_vm_set(argv[1], argv[2], argv[3])
+    elif cmd == "gpu-status":
+        cmd_gpu_status()
     else:
         _fail(f"unknown command: {cmd}")
 
