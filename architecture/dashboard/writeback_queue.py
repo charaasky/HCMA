@@ -68,9 +68,10 @@ def enqueue(messages, user=""):
         c.close()
 
 
-def _write_fact(key, value, unit="", user="", alcance="privado"):
+def _write_fact(key, value, unit="", user="", alcance="privado", intent=None):
     """Writes ONE fact via the monitor (governance socket, single writer).
-    `alcance` privado (default, la tilde destildada) o publico."""
+    `alcance` privado (default, la tilde destildada) o publico.
+    `intent` ('supersede'|'relearn') resuelve la clarificación de una key revocada."""
     import socket
     import monitor_ipc as IPC
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -79,10 +80,13 @@ def _write_fact(key, value, unit="", user="", alcance="privado"):
         s.connect(MONITOR_SOCK)
     except OSError as e:
         return {"ok": False, "error": f"cannot connect to {MONITOR_SOCK}: {e}"}
+    op = {"tipo": "escribir_hecho", "key": key, "value": value,
+          "unit": unit, "usuario": user or "", "alcance": alcance}
+    if intent is not None:
+        op["intent"] = intent
     try:
         cli = IPC.MonitorClient(sock=s)
-        return cli.request({"tipo": "escribir_hecho", "key": key, "value": value,
-                          "unit": unit, "usuario": user or "", "alcance": alcance})
+        return cli.request(op)
     finally:
         s.close()
 
@@ -150,6 +154,7 @@ def _process(task_id, messages, attempts, user=""):
         _set_status(task_id, "done")  # no declared facts: task fulfilled
         return
     fallos = []
+    clarifs = 0
     facts = [f for _a, fs in lotes for f in fs]
     for alcance, fs in lotes:
         for f in fs:
@@ -158,12 +163,18 @@ def _process(task_id, messages, attempts, user=""):
             except Exception as e:
                 fallos.append(f"{f['key']}: {e}")
                 continue
-            if not r.get("ok"):
+            if r.get("clarification") == "required":
+                # key revocada + value distinto: se registra para resolución HUMANA (supersede/relearn),
+                # NO es un fallo (el humano decide la intención, no se reintenta ciegamente).
+                _record_clarification(f["key"], f["value"], alcance, user, r.get("detalle"))
+                clarifs += 1
+            elif not r.get("ok"):
                 fallos.append(f"{f['key']}: {r.get('detalle') or r.get('error')}")
     if fallos:
         _retry(task_id, attempts, "; ".join(fallos[:3]))
         return
-    print(f"[writeback] persisted {len(facts)} facts (task {task_id[:8]})",
+    print(f"[writeback] persisted {len(facts)} facts (task {task_id[:8]})"
+          + (f", {clarifs} en clarificación" if clarifs else ""),
           file=sys.stderr, flush=True)
     _set_status(task_id, "done")
 
@@ -358,6 +369,73 @@ def stats():
         return {"pending": pend, "failed": failed, "done": done}
     finally:
         c.close()
+
+
+def _conn_clarif():
+    c = sqlite3.connect(DB_PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.execute("""CREATE TABLE IF NOT EXISTS clarificaciones (
+        id         TEXT PRIMARY KEY,
+        key        TEXT NOT NULL,
+        value      TEXT NOT NULL,
+        alcance    TEXT NOT NULL DEFAULT 'privado',
+        usuario    TEXT NOT NULL DEFAULT '',
+        detalle    TEXT NOT NULL DEFAULT '',
+        status     TEXT NOT NULL DEFAULT 'pendiente',  -- pendiente | resuelta
+        created_at REAL NOT NULL
+    )""")
+    c.commit()
+    return c
+
+
+def _record_clarification(key, value, alcance, usuario, detalle):
+    """Registra una clarificación pendiente (key revocada + value distinto) para resolución humana."""
+    c = _conn_clarif()
+    try:
+        c.execute("INSERT OR IGNORE INTO clarificaciones(id, key, value, alcance, usuario, detalle, status, created_at) "
+                  "VALUES(?,?,?,?,?,?,'pendiente',?)",
+                  (uuid.uuid4().hex, key, json.dumps(value, ensure_ascii=False),
+                   alcance, usuario, detalle or "", time.time()))
+        c.commit()
+    finally:
+        c.close()
+
+
+def pending_clarifications():
+    """Lista las clarificaciones pendientes (para el dashboard)."""
+    c = _conn_clarif()
+    try:
+        rows = c.execute("SELECT id, key, value, alcance, usuario, detalle, status, created_at "
+                         "FROM clarificaciones WHERE status='pendiente' ORDER BY created_at").fetchall()
+        return [{"id": r["id"], "key": r["key"], "value": json.loads(r["value"]),
+                 "alcance": r["alcance"], "usuario": r["usuario"], "detalle": r["detalle"],
+                 "created_at": r["created_at"]} for r in rows]
+    finally:
+        c.close()
+
+
+def resolve_clarification(clarif_id, intent):
+    """Resuelve una clarificación: re-envía el write con `intent` y la marca 'resuelta'.
+    supersede => el write se permite; relearn => el write se bloquea (intencional). Ambas resuelven."""
+    if intent not in ("supersede", "relearn"):
+        return {"ok": False, "error": "intent debe ser 'supersede' o 'relearn'"}
+    c = _conn_clarif()
+    row = c.execute("SELECT * FROM clarificaciones WHERE id=? AND status='pendiente'",
+                    (clarif_id,)).fetchone()
+    if row is None:
+        c.close()
+        return {"ok": False, "error": "clarificación no encontrada o ya resuelta"}
+    key = row["key"]
+    value = json.loads(row["value"])
+    alcance = row["alcance"]
+    usuario = row["usuario"]
+    c.close()
+    r = _write_fact(key, value, "", usuario, alcance, intent=intent)
+    c = _conn_clarif()
+    c.execute("UPDATE clarificaciones SET status='resuelta' WHERE id=?", (clarif_id,))
+    c.commit()
+    c.close()
+    return {"ok": True, "key": key, "intent": intent, "resultado": r}
 
 
 if __name__ == "__main__":
