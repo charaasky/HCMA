@@ -36,11 +36,13 @@ No hagas hechos aislados: cada hecho debe tener al menos un "vecino" con vocabul
 ## Regla de la frase
 
 `natural` es una frase natural que contiene **literalmente** las palabras de `subject`, `attribute`
-y `value` (sin sinónimos, en el mismo idioma). Ejemplo:
+y `value` (sin sinónimos, en el mismo idioma). **Cada campo es UNA sola palabra de contenido**
+(sin plurales, contracciones ni frases de varias palabras). Ejemplo de FORMATO (dominio ajeno, no lo
+copies):
 
-- natural "el color del perro del usuario es gris" → subject "perro", attribute "color", value "gris".
+- natural "la tía del usuario cultiva tomates en el balcón" → subject "tía", attribute "cultiva", value "tomates".
 
-`subject` y `attribute` son sustantivos/adjetivos de contenido; `value` es el dato que responde.
+`subject` y `attribute` son UNA palabra de contenido cada uno; `value` es una palabra o un número.
 
 ## Salida
 
@@ -48,10 +50,9 @@ Devolvé **SOLO** un JSON válido (lista), sin texto alrededor:
 
 ```json
 [
-  {"id": "f001", "lang": "es", "natural": "el color del perro del usuario es gris", "subject": "perro", "attribute": "color", "value": "gris"},
-  {"id": "f002", "lang": "en", "natural": "the age of the user's dog is old", "subject": "dog", "attribute": "age", "value": "old"}
+  {"id": "ej1", "lang": "es", "natural": "la tía del usuario cultiva tomates en el balcón", "subject": "tía", "attribute": "cultiva", "value": "tomates"}
 ]
 ```
 
-`id` es un identificador corto y único; `lang` ∈ {"es","en"}; las palabras de `subject`/`attribute`/
-`value` están textualmente en `natural`.
+(`ej1` es SOLO formato en un dominio ajeno; no lo reproduzcas. `id` corto y único; `lang` ∈ {"es","en"};
+las palabras de `subject`/`attribute`/`value` están textualmente en `natural`.)

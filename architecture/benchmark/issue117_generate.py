@@ -322,6 +322,8 @@ META_TOKENS = {
     "favorito", "favorita", "favorite",  # adjetivo genérico
 }
 MIN_NEIGHBOR_FRACTION = 0.70           # fracción mínima de hechos con >=1 vecino que comparte dominio
+# (Nota: con 30 hechos y distractores deliberados esto se cumple casi por construcción; es CONTROL
+#  de que el prompt se obedeció, no evidencia de dificultad.)
 
 
 def _domain_tokens(f):
@@ -398,36 +400,102 @@ def check_facts(facts):
     return problems
 
 
+EXAMPLE_NATURALS = {
+    "la tía del usuario cultiva tomates en el balcón",  # ejemplo del prompt (formato, no contenido)
+}
+
+
+def validate_triples(triples):
+    """Valida el esquema de los triples del modelo. Devuelve lista de problemas (vacía = OK)."""
+    problems = []
+    seen = set()
+    example_norm = {_norm_ascii(e) for e in EXAMPLE_NATURALS}
+    for t in triples:
+        if not isinstance(t, dict):
+            problems.append(f"triple no es dict: {t!r}")
+            continue
+        fid = t.get("id")
+        for field in ("id", "lang", "natural", "subject", "attribute", "value"):
+            if not isinstance(t.get(field), str) or not t.get(field):
+                problems.append(f"triple {fid}: campo '{field}' ausente o no str")
+        if t.get("lang") not in ("es", "en"):
+            problems.append(f"triple {fid}: lang inválido {t.get('lang')!r}")
+        if fid in seen:
+            problems.append(f"triple id duplicado: {fid}")
+        seen.add(fid)
+        nat = set(HR._norm_tokens(t.get("natural", "")))
+        for field in ("subject", "attribute"):
+            tok = set(HR._norm_tokens(t.get(field, "")))
+            if len(tok) != 1:
+                problems.append(f"triple {fid}: {field} debe ser UNA palabra de contenido (got {sorted(tok)})")
+            elif tok - nat:
+                problems.append(f"triple {fid}: {field} no está en natural: {sorted(tok - nat)}")
+        vt = set(HR._norm_tokens(t.get("value", "")))
+        if not vt:
+            problems.append(f"triple {fid}: value vacío")
+        elif vt - nat:
+            problems.append(f"triple {fid}: value no está en natural: {sorted(vt - nat)}")
+        if _norm_ascii(t.get("natural", "")) in example_norm:
+            problems.append(f"triple {fid}: es el ejemplo del prompt (formato, no contenido)")
+    return problems
+
+
 def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling, prompt_path):
     """Asigna lo MECÁNICO (key, owner, visibility, revoked) desde los triples del modelo generador.
 
     El modelo produce solo {id, lang, natural, subject, attribute, value}. Acá:
-      - key = subject + "_" + attribute  (regla fija, nunca inventada)
-      - owner: round-robin sobre la lista (determinista)
-      - visibility/revoked: por hash(seed:fact_id) (determinista; revoked = los N de menor hash)
-    Registra la procedencia (_provenance) para que el set quede atestiguado."""
-    triples = json.load(open(triples_path, encoding="utf-8"))
+      - valida el esquema (validate_triples) y falla con mensaje claro si no cumple o si quedó el ejemplo.
+      - key = subject + "_" + attribute  (regla fija, nunca inventada).
+      - owner por hash (no round-robin): evita correlación dominio-owner.
+      - revoked: exactamente N hechos CON vecino de dominio, elegidos por hash (orden, no pertenencia).
+      - visibility: por hash + garantizar >= MIN_PRIVATE_OWNERS owners con privado.
+    Registra _provenance (modelo/fecha/sha256 del prompt/sampling/raw_triples_sha256)."""
+    raw = open(triples_path, "rb").read()
+    triples = json.loads(raw.decode("utf-8"))
     if isinstance(triples, dict):
         triples = triples.get("facts") or triples.get("triples") or []
+    problems = validate_triples(triples)
+    if problems:
+        print(f"assign-facts: {len(problems)} problema(s) de esquema:", file=sys.stderr)
+        for p in problems:
+            print(f"  ❌ {p}", file=sys.stderr)
+        sys.exit(1)
     owners = [o.strip() for o in owners.split(",") if o.strip()] or ["mauro"]
 
     def _h(fid):
         return int(hashlib.sha256(f"{seed}:{fid}".encode()).hexdigest(), 16)
 
-    order = sorted(triples, key=lambda t: _h(t["id"]))
-    revoked_ids = {t["id"] for t in order[:revoked_count]}
-
     facts = []
-    for i, t in enumerate(triples):
+    for t in triples:
         facts.append({
-            "fact_id": t["id"],
-            "natural": t["natural"],
-            "key": f"{t['subject']}_{t['attribute']}",
-            "value": t["value"],
-            "owner": owners[i % len(owners)],
-            "visibility": "private" if _h(t["id"]) % 3 == 0 else "public",
-            "revoked": t["id"] in revoked_ids,
+            "fact_id": t["id"], "natural": t["natural"],
+            "key": f"{t['subject']}_{t['attribute']}", "value": t["value"],
+            "owner": owners[_h(t["id"]) % len(owners)],
+            "visibility": "public", "revoked": False,
         })
+
+    # revoked: exactamente revoked_count hechos CON vecino, elegidos por hash (orden)
+    neighbor = {f["fact_id"]: any(g["fact_id"] != f["fact_id"] and _share_domain(f, g) for g in facts)
+                for f in facts}
+    order = sorted(facts, key=lambda f: _h(f["fact_id"]))
+    revoked_candidates = [f for f in order if neighbor[f["fact_id"]]] or order
+    for f in revoked_candidates[:revoked_count]:
+        f["revoked"] = True
+
+    # visibility: por hash, luego garantizar >= MIN_PRIVATE_OWNERS owners con privado
+    for f in facts:
+        if _h(f["fact_id"]) % 3 == 0:
+            f["visibility"] = "private"
+    private_owners = {f["owner"] for f in facts if f["visibility"] == "private"}
+    for owner in owners:
+        if len(private_owners) >= MIN_PRIVATE_OWNERS:
+            break
+        if owner in private_owners:
+            continue
+        cand = next((f for f in facts if f["owner"] == owner and f["visibility"] == "public"), None)
+        if cand:
+            cand["visibility"] = "private"
+            private_owners.add(owner)
 
     prov = {
         "model": model,
@@ -436,10 +504,12 @@ def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling
                          if prompt_path and os.path.isfile(prompt_path) else None,
         "sampling": sampling,
         "seed": seed,
+        "raw_triples_sha256": hashlib.sha256(raw).hexdigest(),
+        "_note": "procedencia autodeclarada (modelo/fecha/sampling): límite del piloto.",
     }
     json.dump({"_provenance": prov, "facts": facts}, open(out, "w", encoding="utf-8"),
               ensure_ascii=False, indent=2)
-    print(f"{len(facts)} hechos -> {out} (key=subject_attribute mecánica, seed={seed})")
+    print(f"{len(facts)} hechos -> {out} (key=subject_attribute, revoked={revoked_count}, seed={seed})")
 
 
 def main():
