@@ -59,7 +59,7 @@ def test_same_key_different_value_allowed():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
     _revocar(m, "secreto")
-    # deny-by-(key,value): distinto value bajo la MISMA key es una actualización legítima
+    # deny-by-(key,value): distinto value bajo la MISMA key es permitido (spec Lean `denied`)
     v = m.write("secreto", "la formula del antidoto es Y", source="usuario", verified=True)
     assert v is not None
     m.close()

@@ -344,6 +344,11 @@ class MonitorFacade:
         if privado_de is not None:
             import sqlite_memory as SM
             key = SM.private_key(privado_de, key)
+        # clarificación (repreguntar): key revocada, value distinto, sin intent ni memo → preguntar.
+        if intent is None and self.memory.needs_clarification(key, value):
+            return {"ok": False, "clarification": "required", "key": key,
+                    "detalle": "key revocada: declará 'supersede' (valor nuevo) o "
+                              "'relearn' (mismo contenido re-dicho)"}
         try:
             # P0-A: chat never self-verifies. Facts enter as claims with source 'chat:usuario',
             # verified=0 and authority=0. They do not overwrite verified facts; conflicting
