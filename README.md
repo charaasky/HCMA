@@ -1,6 +1,6 @@
 # HCMA — Governed Memory for LLM Agents
 
-**HCMA** is a **governed, versioned memory** layer for LLM agents. The model *proposes* what to
+**HCMA** (Hippocampal-Cortical Memory Architecture) is a **governed, versioned memory** layer for LLM agents. The model *proposes* what to
 remember; a **single-writer monitor** *decides* what is actually written, recording every fact with
 **provenance**, a **monotonic version** and an **integrity hash-chain** — so the agent can remember
 without inventing.
@@ -344,10 +344,27 @@ Known limitations (deliberate trade-offs, documented so the papers don't overcla
 
 ## Quick start
 
-Existing installations upgrading from `arquitectura/` must follow the
-[upgrade procedure](UPGRADING.md) **before updating the checkout** to preserve
-local databases, credentials, and other ignored files. Update existing service
-units and external configuration to use the new path before restarting.
+**Try it first — research mode (no hardware, no root):**
+
+```bash
+python3 -m pip install -e .        # core is stdlib-only; 'full' extras add multisig/PDF
+python3 examples/quickstart.py     # 3-min demo: write / authority / supersede / quorum deletion / denylist / tamper
+```
+
+```python
+from hcma import GovernedMemory, RecallGate, Fact
+
+mem = GovernedMemory("test.db", mode="research")   # mode="full" == behind the monitor
+mem.write("color_perro", "gris", source="usuario", verified=True)
+mem.recall("de qué color es mi perro")             # RECALL_PURO (deterministic, no LLM)
+mem.verify()                                       # hash-chain + invariants
+```
+
+Research mode runs the **same data invariants (I1–I13), hash-chain, provenance and quorum** as the
+full stack; only the hardware containment is absent. It prints `RUNNING IN RESEARCH MODE — NO
+HARDWARE ISOLATION` and is **not** for production / high-risk deployment.
+
+**Full install (Firecracker microVM + eBPF + default-deny egress):**
 
 ```bash
 sudo sh architecture/hcma-install.sh
@@ -370,6 +387,8 @@ boundaries that need root/KVM/eBPF:
 sudo HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1 sh architecture/hcma-install.sh
 ```
 
+The same opt-out is a first-class flag: `sudo sh architecture/hcma-install.sh --research`.
+
 The dashboard URL is printed again as the **last** line of the installer output (so you don't have
 to grep the log for it).
 
@@ -377,41 +396,7 @@ Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
 
 Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
 
-### Research mode / core library (no hardware isolation)
-
-For **safety research and auditing** you can use HCMA's governed memory without the full stack (no
-Firecracker, no eBPF, no nft/UIDs). The **data invariants (I1–I13), hash-chain, provenance and
-quorum are identical**; only the hardware containment is absent.
-
-```bash
-# core library is stdlib-only for the core; 'full' extras add multisig/PDF:
-python3 -m pip install -e .
-```
-
-```python
-from hcma import GovernedMemory, RecallGate, Fact
-
-mem = GovernedMemory("test.db", mode="research")   # mode="full" == behind the monitor
-mem.write("color_perro", "gris", source="usuario", verified=True)
-mem.recall("de qué color es mi perro")             # RECALL_PURO (deterministic, no LLM)
-mem.verify()                                       # hash-chain + invariants
-```
-
-Run the **3-minute demo** (write / authority / supersede / quorum deletion / denylist / tamper):
-
-```bash
-python3 examples/quickstart.py
-```
-
-To run the **full stack** without the hardware boundary, the installer has a first-class research
-mode (equivalent to `HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1`):
-
-```bash
-sudo sh architecture/hcma-install.sh --research   # or: HCMA_MODE=research sudo sh ...
-```
-
-Research mode prints `RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION` and is **not** for
-production / high-risk deployment.
+Upgrading from `arquitectura/`: see [UPGRADING.md](UPGRADING.md).
 
 ### Python & external dependencies
 
@@ -645,6 +630,11 @@ without root by design.
 
 ## Testing in a clean VM
 
+> ⚠️ **`.deps/` is gitignored.** The core tests run on a clean checkout; the domain/formal suites
+> (`ngspice`, `OpenFOAM`, `mathlib4`) need the `.deps/` tree, which is **not** in this repo, so a
+> clean checkout **skips or fails** those. Install them into `.deps/` first (see
+> [Python & external dependencies](#python--external-dependencies)).
+
 To validate `hcma-install.sh` end-to-end on a virgin machine without touching your host, use the
 QEMU/cloud-init harness in [`architecture/vm/`](architecture/vm/README.md):
 
@@ -670,7 +660,6 @@ architecture/        # ← product (current, English)
   firecracker/       # microVM deployment
   px-motor/          # eBPF escape-detector deployment (source in github.com/charaasky/motor-go)
   vm/                # QEMU/cloud-init harness to test the full install in a clean VM
-  gvisor/            # legacy sandbox bundles (pre-cutover)
 
 docs/                # ← papers / research artifacts (NOT product)
   workshop_paper_hcma_architecture.md, benchmark_public.md, threat_model.md,
@@ -680,11 +669,9 @@ docs/                # ← papers / research artifacts (NOT product)
 spec/                # ← formal specs (Lean + TLA+), mirror of the paper claims
   lean/   tla/
 
-arquitectura/        # legacy Spanish pre-migration (kept for history, being removed)
-arquitectura.old/    # dead ~2.4 GB tree (old kernel/rootfs artifacts) — safe to delete
-
 hcma/                # core library (research mode): GovernedMemory / RecallGate / Fact
 examples/            # quickstart.py — the 3-minute governed-memory demo
+tests/               # top-level tests
 ```
 
 ## Integrity & lineage (module map)
@@ -744,6 +731,7 @@ stated, not implied:
 - [`architecture/scripts/detector_evasion.md`](architecture/scripts/detector_evasion.md) — evasion / stalling / sandbagging detection (black-box + white-box).
 - [`architecture/scripts/perplexity_pruning.md`](architecture/scripts/perplexity_pruning.md) — perplexity on a pruned/constrained decoder.
 - [`docs/related_work_rsi.md`](docs/related_work_rsi.md) — prior art on recursive self-improvement / superintelligence and the mapping to HCMA (external verifier).
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — developer tools (Spanish-filename/identifier review, script-syntax check).
 
 ## License
 
@@ -848,31 +836,6 @@ reasoning, calibration):
   Verbally*, NeurIPS 2025. <https://arxiv.org/abs/2508.18847>
 - L. Nel, *Do Large Language Models Know What They Don't Know? KalshiBench*, 2025.
   <https://arxiv.org/abs/2512.16030>
-
-### Review Spanish filenames
-
-Run `python3 architecture/scripts/detect_spanish_names.py` to list possible Spanish
-file and directory names for manual review. The offline vocabulary can produce false
-positives and does not identify every Spanish word. Use `--json` for JSON output,
-`--wordlist path/to/words.txt` to add words, or pass a directory to scan another
-root. Version-control metadata, dependency directories, and common caches are
-excluded; the script does not rename or change files.
-
-### Check script syntax
-
-Run `python3 verify_scripts.py` from the repository root to check all Python and
-shell scripts without executing them. Pass paths to check selected files or
-directories. Use the Python version targeted by the project (Python 3.12 or newer
-is needed to parse some existing files); the checker uses the interpreter that
-runs it. Shell scripts use their `sh` or `bash` shebang; shell files without a
-shebang are checked as Bash. Version-control metadata, dependencies, and common
-caches are skipped. This checks syntax only, not imports or runtime behavior.
-
-Run `python3 architecture/scripts/detect_spanish_identifiers.py` to report possible
-Spanish Python class names, functions, parameters, variables, and attributes. It
-accepts a root directory and `--json`. The vocabulary heuristic can report repeated
-occurrences and false positives, or miss identifiers; it does not change code.
-Use Python 3.12 or newer for all current source files.
 
 ## Contact
 
