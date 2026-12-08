@@ -20,7 +20,7 @@ paso() { echo ""; echo "=== $1 ==="; }
 
 paso "[1/6] Stop and disable services"
 for s in hcma-firecracker hcma-px-motor hcma-audit-watcher hcma-dashboard \
-         hcma-proxy hcma-monitor hcma-agent-sandbox hcma-lean-sandbox; do
+         hcma-proxy hcma-monitor hcma-agent-sandbox hcma-lean-sandbox hcma-dense; do
   systemctl stop "$s.service" 2>/dev/null || true
   systemctl disable "$s.service" 2>/dev/null || true
   echo "  stopped/disabled: $s"
@@ -37,7 +37,8 @@ rm -f /etc/systemd/system/hcma-monitor.service \
       /etc/systemd/system/hcma-px-motor.service \
       /etc/systemd/system/hcma-audit-watcher.service \
       /etc/systemd/system/hcma-agent-sandbox.service \
-      /etc/systemd/system/hcma-lean-sandbox.service
+      /etc/systemd/system/hcma-lean-sandbox.service \
+      /etc/systemd/system/hcma-dense.service
 systemctl daemon-reload
 echo "  units removed and daemon reloaded"
 

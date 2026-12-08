@@ -1,5 +1,5 @@
 {
- "commit": "cc05f6a57ab10288276b3b1185c7f8cb5ea28fc0",
+ "commit": "40d4d0c79f4dd6d2f69743cb4b785b862858919a",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_miracl.py": "ee80cae5e1f5fccd51d60b1058cd54a76fbd1605151322dfbbec15675ff27abb",
@@ -108,8 +108,8 @@
   "architecture/gvisor/hcma-test-memory.sh": "452e0e286c11252adbebcb35b94b9859e18dcb6fe5fcddd57d9c98256943bfa6",
   "architecture/gvisor/hcma-test-noexec.sh": "e947ef47412e45e76b1e08baff50292b81ea07e3da34f19d9dcb0ec019052d1a",
   "architecture/gvisor/hcma-test-python.sh": "a01fb467440a88aeac6ce59f1baa2702edeab592a6ff64757dbd2f796444fe7d",
-  "architecture/hcma-install.sh": "fc85d526568b6fad40034a711a4a3c51c82a79b532c529198fbae9a18be0b617",
-  "architecture/hcma-uninstall.sh": "b520b29efa42ec93fd3ba094be1e4c6bedd637bec77f4169bdc890c61416c5e4",
+  "architecture/hcma-install.sh": "4cd91e9732e325f8b900c65ed7d47aea74c9392c77d52aff81707b432453fe3e",
+  "architecture/hcma-uninstall.sh": "931d653358f7ad2426d8eaaae79de6efc1e0fc300d7f4481f518b2b2af9df856",
   "architecture/llm-egress/deploy.sh": "073e1d7d5d751781812cdf3dc065f1613e55c1f3bc57b5c96740c7da411c445e",
   "architecture/llm-egress/firewall_llm_egress.sh": "2c7a32bbb1040c4de76968fb50ef802d90f2f918ad7ec8cc6c50a6907e09acdc",
   "architecture/llm-egress/hcma-key-custody.sh": "8a9765cf0d99feb789f93dd758acc5bb3742012687d9358b6535e90ce3a9f2ad",
