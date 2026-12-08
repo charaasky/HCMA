@@ -115,6 +115,10 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 
 ### LLM gateway, egress & MCP
 - **OpenAI-compatible gateway** (`/v1`) with a revocable gateway key.
+- **Optional semantic retrieval for `NO_HIT`** — `sparse` (FTS5 BM25, free) or `hybrid` (BM25 +
+  multilingual MiniLM embeddings via a separate dense service). Closes part of the
+  paraphrase/cross-lingual gap **without touching the deterministic gate**. Off by default (see
+  [Semantic retrieval for NO_HIT](#semantic-retrieval-for-nohit-optional)).
 - **API keys encrypted at rest** (AES-256-GCM), never re-shown; anti-leak (a key only travels to
   its own origin).
 - **Default-deny egress** — nft per UID, public-unicast only, TLS, no redirects.
@@ -209,7 +213,9 @@ The **key** qualifies the answer; the **value** only reduces the residue.
 matching ("perro" ≠ "dog"). A query that is not a near-lexical lookup of a stored key falls to
 `HIT_CONTEXTUAL` (fact offered as context) or `NO_HIT` (pipeline continues) — never a false
 `RECALL_PURO`. For the "does this extend the context window?" question (and HCMA vs RAG / MemGPT /
-long-context), see [`docs/context_vs_recall.md`](docs/context_vs_recall.md).
+long-context), see [`docs/context_vs_recall.md`](docs/context_vs_recall.md). An **optional,
+off-by-default** retriever can close part of the `NO_HIT` gap *after* the gate decides (see
+[Semantic retrieval for NO_HIT](#semantic-retrieval-for-nohit-optional)).
 - **Entity-scoped keys + multi-word alias**: entities resolve through materialized
   `alias:<surface>` edges (multi-word "san martin" included) and a **closed-world** block per entity
   (`facts_entidad`), so "caballo de san martin" never collides with "caballo de delaware".
