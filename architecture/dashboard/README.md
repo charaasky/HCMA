@@ -23,6 +23,10 @@ The dashboard is the read/chat side of HCMA memory; the monitor is the single wr
 - **Deterministic recall gate (memory-first)**: the LLM never decides whether a fact exists. A
   coverage gate (FTS + shared stem) returns `RECALL_PURO` / `HIT_CONTEXTUAL` / `NO_HIT`; claims are
   attributed, never canon.
+- **Revocation denylist + clarification**: re-writing a revoked key with a *different* value is
+  ambiguous. The monitor returns `{"clarification": "required", "key", "detalle"}`; the dashboard
+  surfaces it (e.g. `clarificaciones` in `/api/chat/ingest`) so the frontend can ask `supersede`
+  (new value) / `relearn` (re-learning) and re-submit with `intent`.
 - **Entity-scoped keys + multi-word alias**: entities resolve via `alias:<surface>` edges (multi-word
   included) and a closed-world block per entity.
 - **Unicode recall**: Cyrillic/Arabic/Devanagari tokenization; CJK segmentation pending.
