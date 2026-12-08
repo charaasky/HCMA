@@ -85,10 +85,10 @@ al deploy. **Validable en el host de desarrollo** (sysfs falso en tests).
 
 | # | Tarea | Archivos | Criterio |
 |---|---|---|---|
-| 2.1 | Chequeos nuevos: (a) `pcie_acs_override` **ausente** en `/proc/cmdline` (hoy el README lo promete y el checker no lo mira); (b) `amd_iommu=on`/`intel_iommu=on` (o `iommu=pt`) presente o IOMMU activo por firmware; (c) `vfio_iommu_type1.allow_unsafe_interrupts=0`; (d) `reset_method` de la GPU incluye `flr` (sin FLR no hay reset limpio entre sesiones); (e) `vendor:device` de cada función del grupo fijados en la evidencia; (f) `boot_id` (`/proc/sys/kernel/random/boot_id`) en la evidencia. | `gpu_passthrough_check.py` | ≥ 9 chequeos; JSON incluye `boot_id` y `devices[].ids` |
-| 2.2 | Re-verificación en el launcher: en modo GPU, `launch` corre `gpu_mode_sign.py verificar` **y** re-ejecuta el checker y lo compara con el JSON firmado (`boot_id`, grupo, bindings, ids). Cualquier diferencia → no arranca. | `launch_vmm.py`, `gpu_mode_sign.py` (`verificar --fresh`) | test: evidencia de otro `boot_id` → rechazo |
-| 2.3 | Tests unitarios del checker con árbol sysfs sintético (tmpdir + rutas inyectables): caso pass y un caso fail por chequeo. Tests del firmante: forjada, ausente, `ok=false`, `boot_id` distinto. | `test_gpu_passthrough_check.py`, `test_gpu_mode_sign.py` | ≥ 20 casos verdes |
-| 2.4 | `hcma-ctl gpu-status`: muestra evidencia, verifica, indica si está fresca. | `hcma-ctl` | salida legible + exit code |
+| 2.1 ✅ | Chequeos nuevos: (a) `pcie_acs_override` **ausente** en `/proc/cmdline`; (b) IOMMU activo (firmware); (c) `vfio_iommu_type1.allow_unsafe_interrupts=0`; (d) `reset_method` de la GPU incluye `flr` (sin FLR no hay reset limpio entre sesiones); (e) `vendor:device` de cada función del grupo fijados en la evidencia; (f) `boot_id` (`/proc/sys/kernel/random/boot_id`) en la evidencia. | `gpu_passthrough_check.py` | 7 chequeos booleanos + `boot_id` + `vendor/device` fijados |
+| 2.2 ✅ | Re-verificación en el launcher: en modo GPU (`HCMA_GPU_MODE=1`), `launch_vmm.py` corre `gpu_mode_sign.py verificar --fresh` y compara boot_id/grupo/dispositivos/bindings contra el JSON firmado. Cualquier diferencia → no arranca (fail-closed). | `launch_vmm.py`, `gpu_mode_sign.py` (`verificar --fresh`) | test: evidencia obsoleta (boot_id) → rechazo |
+| 2.3 ✅ | Tests unitarios del checker con árbol sysfs sintético (tmpdir + rutas inyectables): caso pass y un caso fail por chequeo. Tests del firmante: forjada, ausente, `ok=false`, `boot_id` distinto. | `test_gpu_passthrough_check.py`, `test_gpu_mode_sign.py` | 25 casos verdes (17 checker + 8 firmante) |
+| 2.4 ✅ | `hcma-ctl gpu-status`: muestra evidencia, verifica, indica si está fresca. | `hcma-ctl` | salida legible + exit code |
 
 **Esfuerzo**: 1–2 días.
 

@@ -86,5 +86,27 @@ try:
 except ValueError:
     check(True, "build_argv: VMM desconocido rechazado")
 
+print("\n== test_launch_vmm (gate modo GPU: verificar --fresh) ==")
+ok_signer = os.path.join(tmp, "fake_ok_signer.py")
+stale_signer = os.path.join(tmp, "fake_stale_signer.py")
+with open(ok_signer, "w") as f:
+    f.write("import json, sys\nprint(json.dumps({'ok': True}))\nsys.exit(0)\n")
+with open(stale_signer, "w") as f:
+    f.write(
+        "import json, sys\n"
+        "print(json.dumps({'ok': False, 'reason': "
+        "'evidencia obsoleta (boot_id/grupo/dispositivos/bindings difieren del firmado)'}))\n"
+        "sys.exit(1)\n")
+
+_ok, _detail = m.verify_gpu_mode(signer=ok_signer)
+check(_ok is True, "verify_gpu_mode: firmante ok -> True")
+
+_ok, _detail = m.verify_gpu_mode(signer=stale_signer)
+check(_ok is False and "obsoleta" in _detail,
+      "verify_gpu_mode: evidencia obsoleta (boot_id) -> rechazo fail-closed")
+
+_ok, _detail = m.verify_gpu_mode(signer=os.path.join(tmp, "no_existe.py"))
+check(_ok is False and "no encontrado" in _detail, "verify_gpu_mode: firmante ausente -> rechazo")
+
 print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)
