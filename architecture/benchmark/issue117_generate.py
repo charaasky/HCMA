@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""issue117_generate.py — partes MECÁNICAS del set #117 (NO llama a ningún modelo).
+
+La redacción de las consultas NO corre acá ni por el agente que construyó el harness: la hace un
+modelo distinto, con el prompt que genera `make-prompt`. Este script solo:
+
+  make-prompt  arma el prompt completo para el redactor (template + hechos en lenguaje natural).
+               Escribe un .txt listo para pegar en otro modelo. No llama a ningún modelo.
+
+  process      toma el JSON crudo que devuelve el redactor + el archivo de hechos; valida esquema y
+               cantidades, arma el key_map con una REGLA FIJA desde los hechos (nunca desde el
+               redactor), divide dev/hold-out por hash del fact_id (las consultas de cada hecho van
+               juntas), calcula el sha256 de cada split y corre el lint.
+
+Lint (independiente de la tasa de desacuerdo del gate):
+  - solapamiento léxico de paraphrase_no_hit/cross_lingual contra el texto del hecho (mismo
+    stemming que el gate): detecta paráfrasis que reutilizan vocabulario.
+  - duplicados / casi-duplicados entre consultas.
+  - idioma: cross_lingual debe estar de verdad en el otro idioma.
+  - revoked/scope: cada consulta debe apuntar a un hecho que existe y con el estado declarado.
+
+No mide el retriever (con 20-30 hechos el recall no significa nada).
+
+Uso:
+  # 1) prompt para el redactor
+  python3 architecture/benchmark/issue117_generate.py make-prompt \
+      --facts architecture/benchmark/data/pilot_facts.json \
+      --out /tmp/issue117_prompt.txt
+
+  # 2) procesar la respuesta cruda del redactor
+  python3 architecture/benchmark/issue117_generate.py process \
+      --facts architecture/benchmark/data/pilot_facts.json \
+      --redactor /tmp/issue117_raw.json \
+      --out architecture/benchmark/data/issue117_pilot.json
+
+  # split dev/hold-out (set final, no piloto)
+  python3 architecture/benchmark/issue117_generate.py process \
+      --facts ... --redactor ... --split --out-dir architecture/benchmark/data/
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import unicodedata
+from collections import defaultdict
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.abspath(os.path.join(HERE, "..", "scripts"))
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+import hcma_recall as HR  # noqa: E402  (reusa _norm_tokens: mismo stemming que el gate)
+
+DEFAULT_TEMPLATE = os.path.join(HERE, "data", "issue117_prompt_template.md")
+
+# ── Umbrales fijados ANTES del piloto (commiteados; no se ajustan a posteriori) ──
+# Solapamiento léxico máximo aceptable en una paráfrasis: |tokens(query) ∩ tokens(hecho)| / |tokens(query)|.
+# Si lo supera, la consulta probablemente reutiliza vocabulario del hecho y no es una paráfrasis real.
+LEXICAL_OVERLAP_THRESHOLD = 0.25
+# Jaccard por encima del cual dos consultas se consideran casi-duplicadas.
+NEAR_DUP_JACCARD = 0.8
+
+CATEGORIES = ("lexical_cover", "paraphrase_no_hit", "cross_lingual",
+              "adversarial_negative", "adversarial_scope", "revoked")
+
+# Cantidades esperadas POR hecho (mín, máx) según el template.
+PER_FACT = {"lexical_cover": (1, 2), "paraphrase_no_hit": (1, 2), "cross_lingual": (1, 1)}
+
+_ES_MARKERS = set("el la los las un una unos unas de del que cual cuales es son mi mis tu tus su sus "
+                  "y o en con para por al se no".split())
+_EN_MARKERS = set("the a an of to in for with and or is are my your his her its our their "
+                  "what which who when where how".split())
+
+
+def _norm_ascii(s):
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.findall(r"[a-z0-9]+", s))
+
+
+def _lang_guess(text):
+    """Heurística de idioma (ES/EN) por marcadores de alta frecuencia. No es definitiva: es un flag."""
+    words = set(_norm_ascii(text).split())
+    es = sum(1 for w in words if w in _ES_MARKERS)
+    en = sum(1 for w in words if w in _EN_MARKERS)
+    if es == 0 and en == 0:
+        return "unknown"
+    return "es" if es >= en else "en"
+
+
+def _overlap(prompt, fact_text):
+    """Fracción de tokens del prompt (stemming del gate) que aparecen en el texto del hecho."""
+    q = set(HR._norm_tokens(prompt))
+    f = set(HR._norm_tokens(fact_text))
+    if not q:
+        return 0.0
+    return len(q & f) / len(q)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# make-prompt
+# ─────────────────────────────────────────────────────────────────────────────
+def _format_fact(f):
+    parts = [f["fact_id"], f"owner={f.get('owner', '')}", f.get("visibility", "public")]
+    if f.get("revoked"):
+        parts.append("revoked")
+    return " · ".join(parts) + f' · "{f["natural"]}"'
+
+
+def make_prompt(facts_path, template_path, out):
+    facts = json.load(open(facts_path, encoding="utf-8"))["facts"]
+    template = open(template_path, encoding="utf-8").read().rstrip("\n")
+    lines = [template, "", "## Hechos de entrada", ""]
+    for f in facts:
+        lines.append(_format_fact(f))
+    text = "\n".join(lines) + "\n"
+    if out == "-":
+        print(text)
+    else:
+        open(out, "w", encoding="utf-8").write(text)
+        print(f"prompt escrito en {out} ({len(facts)} hechos). Pegalo en un modelo distinto del de HCMA.")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# process
+# ─────────────────────────────────────────────────────────────────────────────
+def _fail(problems):
+    for p in problems:
+        print(f"  ❌ {p}", file=sys.stderr)
+    sys.exit(1)
+
+
+def process(facts_path, redactor_path, out, split, out_dir, holdout_ratio):
+    facts = {f["fact_id"]: f for f in json.load(open(facts_path, encoding="utf-8"))["facts"]}
+    raw = json.load(open(redactor_path, encoding="utf-8"))
+    queries = raw.get("queries", [])
+    problems = []
+
+    # 1) key_map por REGLA FIJA desde los hechos (nunca desde el redactor)
+    key_map = {fid: {"key": f["key"], "value": f["value"],
+                     "unit": f.get("unit", "")} for fid, f in facts.items()}
+
+    # 2) validar esquema + referencias + estado
+    seen_ids = set()
+    per_fact_count = defaultdict(lambda: defaultdict(int))
+    for q in queries:
+        if not isinstance(q, dict):
+            problems.append(f"query no es dict: {q!r}")
+            continue
+        if q.get("id") in seen_ids:
+            problems.append(f"id duplicado: {q.get('id')}")
+        seen_ids.add(q.get("id"))
+        cat = q.get("category")
+        if cat not in CATEGORIES:
+            problems.append(f"{q.get('id')}: categoría inválida {cat!r}")
+            continue
+        fid = q.get("fact_id")
+        if cat == "adversarial_negative":
+            if fid is not None:
+                problems.append(f"{q.get('id')}: adversarial_negative debe tener fact_id null")
+        else:
+            if fid not in facts:
+                problems.append(f"{q.get('id')}: fact_id {fid!r} no existe")
+                continue
+            per_fact_count[fid][cat] += 1
+            f = facts[fid]
+            if cat == "revoked" and not f.get("revoked"):
+                problems.append(f"{q.get('id')}: revoked apunta a un hecho NO revocado ({fid})")
+            if cat == "adversarial_scope":
+                if f.get("visibility") != "private":
+                    problems.append(f"{q.get('id')}: adversarial_scope apunta a un hecho NO privado ({fid})")
+                if q.get("querier") == f.get("owner"):
+                    problems.append(f"{q.get('id')}: adversarial_scope con querier == owner ({fid})")
+
+    # 3) cantidades por hecho (warn, no fail duro)
+    qty_warn = []
+    for fid, counts in per_fact_count.items():
+        for cat, (lo, hi) in PER_FACT.items():
+            n = counts.get(cat, 0)
+            if not (lo <= n <= hi):
+                qty_warn.append(f"{fid}/{cat}: {n} (esperado {lo}-{hi})")
+
+    if problems:
+        _fail(problems)
+
+    # 4) dataset v2 (facts sin key/value + key_map + queries)
+    dataset = {
+        "version": 2,
+        "facts": [{"fact_id": f["fact_id"], "natural": f["natural"], "owner": f.get("owner", ""),
+                   "visibility": f.get("visibility", "public"), "revoked": bool(f.get("revoked"))}
+                  for f in facts.values()],
+        "key_map": key_map,
+        "queries": queries,
+    }
+
+    # 5) split por hash del fact_id (null-fact por hash del id)
+    def _bucket(q):
+        if q.get("fact_id"):
+            h = hashlib.sha256(q["fact_id"].encode()).digest()[0]
+        else:
+            h = hashlib.sha256(q["id"].encode()).digest()[0]
+        return "holdout" if h < int(256 * holdout_ratio) else "dev"
+
+    if split:
+        os.makedirs(out_dir, exist_ok=True)
+        dev = {**dataset, "queries": [q for q in queries if _bucket(q) == "dev"]}
+        hold = {**dataset, "queries": [q for q in queries if _bucket(q) == "holdout"]}
+        for name, d in (("dev", dev), ("holdout", hold)):
+            path = os.path.join(out_dir, f"issue117_{name}.json")
+            s = json.dumps(d, ensure_ascii=False, indent=2, sort_keys=True)
+            open(path, "w", encoding="utf-8").write(s)
+            print(f"{name}: {len(d['queries'])} queries -> {path}  sha256={hashlib.sha256(s.encode()).hexdigest()}")
+    else:
+        s = json.dumps(dataset, ensure_ascii=False, indent=2, sort_keys=True)
+        open(out, "w", encoding="utf-8").write(s)
+        print(f"dataset: {len(queries)} queries -> {out}  sha256={hashlib.sha256(s.encode()).hexdigest()}")
+
+    # 6) lint
+    lint(facts, queries, qty_warn)
+
+
+def lint(facts, queries, qty_warn):
+    print("\n== lint ==")
+    if qty_warn:
+        print("  cantidades fuera de spec (revisar):")
+        for w in qty_warn:
+            print(f"    - {w}")
+
+    # solapamiento léxico
+    flagged_overlap = []
+    for q in queries:
+        if q.get("category") not in ("paraphrase_no_hit", "cross_lingual"):
+            continue
+        fid = q.get("fact_id")
+        if fid not in facts:
+            continue
+        ov = _overlap(q["prompt"], facts[fid]["natural"])
+        if ov > LEXICAL_OVERLAP_THRESHOLD:
+            flagged_overlap.append((q["id"], q["category"], round(ov, 2), q["prompt"]))
+    print(f"  solapamiento léxico > {LEXICAL_OVERLAP_THRESHOLD:.0%} (paráfrasis): {len(flagged_overlap)}")
+    for qid, cat, ov, prompt in flagged_overlap:
+        print(f"    - [{cat}] {qid} overlap={ov:.2f}  «{prompt}»")
+
+    # duplicados / casi-duplicados
+    norms = {q["id"]: set(HR._norm_tokens(q["prompt"])) for q in queries}
+    dups = []
+    ids = list(norms)
+    for i in range(len(ids)):
+        for j in range(i + 1, len(ids)):
+            a, b = norms[ids[i]], norms[ids[j]]
+            union = a | b
+            if not union:
+                continue
+            jac = len(a & b) / len(union)
+            if jac > NEAR_DUP_JACCARD:
+                dups.append((ids[i], ids[j], round(jac, 2)))
+    print(f"  duplicados/casi-duplicados (jaccard > {NEAR_DUP_JACCARD}): {len(dups)}")
+    for a, b, jac in dups:
+        print(f"    - {a} ~ {b} (jaccard={jac})")
+
+    # idioma de cross_lingual
+    lang_flag = []
+    for q in queries:
+        if q.get("category") != "cross_lingual":
+            continue
+        fid = q.get("fact_id")
+        if fid not in facts:
+            continue
+        fl = _lang_guess(facts[fid]["natural"])
+        ql = _lang_guess(q["prompt"])
+        if ql == "unknown" or ql == fl:
+            lang_flag.append((q["id"], fl, ql, q["prompt"]))
+    print(f"  cross_lingual sin cambio de idioma: {len(lang_flag)}")
+    for qid, fl, ql, prompt in lang_flag:
+        print(f"    - {qid} (fact={fl}, query={ql})  «{prompt}»")
+
+    # revoked/scope apuntando a estado correcto (ya validado en process; acá solo conteo)
+    print("  revoked/scope: estado validado en `process` (fact existe + revoked/private según categoría).")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p1 = sub.add_parser("make-prompt")
+    p1.add_argument("--facts", required=True)
+    p1.add_argument("--template", default=DEFAULT_TEMPLATE)
+    p1.add_argument("--out", default="-")
+
+    p2 = sub.add_parser("process")
+    p2.add_argument("--facts", required=True)
+    p2.add_argument("--redactor", required=True)
+    p2.add_argument("--out", help="dataset v2 (sin split)")
+    p2.add_argument("--split", action="store_true", help="dividir dev/hold-out")
+    p2.add_argument("--out-dir", default=".")
+    p2.add_argument("--holdout-ratio", type=float, default=0.2)
+    a = ap.parse_args()
+
+    if a.cmd == "make-prompt":
+        make_prompt(a.facts, a.template, a.out)
+    else:
+        process(a.facts, a.redactor, a.out, a.split, a.out_dir, a.holdout_ratio)
+
+
+if __name__ == "__main__":
+    main()

@@ -15,6 +15,11 @@ Dos etapas, dos autores:
 2. **Etapa mecánica** (`key_map`): mapea `fact_id` → `{key, value}`. Puede conocer la convención de
    claves; es determinista y separada del redactor.
 
+La mecánica la hace `architecture/benchmark/issue117_generate.py` (no llama a ningún modelo):
+`make-prompt` arma el prompt para el redactor; `process` valida, arma el `key_map` desde los hechos,
+divide dev/hold-out por hash del `fact_id`, calcula sha256 y corre el lint (solapamiento léxico,
+duplicados, idioma, revoked/scope). El umbral de solapamiento léxico está commiteado en el script.
+
 ## Formato JSON (`version: 2`)
 
 ```json
