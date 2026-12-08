@@ -9,15 +9,17 @@
 # NO puede salir a internet (RestrictAddressFamilies=AF_UNIX AF_INET + el código solo acepta en
 # 127.0.0.1 y conecta al UDS). Necesita conectar al UDS del vsock (grupo hcma-vsock).
 #
-# Depende de la microVM (el vsock UDS existe solo mientras el VMM corre): BindsTo la detiene si
-# la VM cae. FAIL-CLOSED: nunca auto-reinicia.
+# Es VMM-agnóstico (sirve tanto Firecracker/CPU como Cloud Hypervisor/GPU): depende del MONITOR,
+# que crea /run/hcma con permisos del grupo hcma-vsock. El UDS por-puerto del vsock (<uds>_5001)
+# lo crea el VMM activo; si el VMM no está, el forwarder cierra la conexión (fail-graceful).
+# FAIL-CLOSED: nunca auto-reinicia.
 
 [Unit]
 Description=HCMA LLM vsock forwarder (loopback -> vsock del guest, sin red)
 Documentation=file://__HCMA_REPO__/architecture/firecracker/LLM_LOCAL.md
-Requires=hcma-cloud-hypervisor.service
-After=hcma-cloud-hypervisor.service
-BindsTo=hcma-cloud-hypervisor.service
+Requires=hcma-monitor.service
+After=hcma-monitor.service
+BindsTo=hcma-monitor.service
 
 [Service]
 Type=simple

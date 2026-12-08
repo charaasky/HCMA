@@ -149,7 +149,10 @@ printf '[Service]\nMemoryMax=%dM\nMemoryHigh=%dM\nCPUQuota=%d%%\n' \
   "$((HCMA_VM_MEM + 256))" "$((HCMA_VM_MEM + 128))" "$(((HCMA_VM_VCPU + 1) * 100))" \
   > /etc/systemd/system/hcma-firecracker.service.d/10-limits.conf
 install -m 0755 "${REPO}/architecture/firecracker/launch.py" "${FIRECRACKER_DIR}/launch.py"
-echo "  ok: config.json (vcpu=${HCMA_VM_VCPU} mem=${HCMA_VM_MEM}M smt=${HCMA_VM_SMT}) + launch.py installed"
+# Forwarder del LLM local (loopback -> vsock): se instala siempre (idempotente); se habilita
+# con HCMA_LOCAL_LLM=1 en el paso opcional [8/8].
+install -m 0755 "${REPO}/architecture/scripts/llm_vsock_forward.py" "${FIRECRACKER_DIR}/llm_vsock_forward.py"
+echo "  ok: config.json (vcpu=${HCMA_VM_VCPU} mem=${HCMA_VM_MEM}M smt=${HCMA_VM_SMT}) + launch.py + llm_vsock_forward.py installed"
 
 # ---- 3. audit group ----
 paso "[3/6] hcma-audit audit group"
@@ -196,6 +199,15 @@ else
 fi
 usermod -a -G kvm,hcma-vsock hcma-firecracker
 echo "  hcma-firecracker groups: kvm + hcma-vsock (no capabilities, no home)"
+# Forwarder del LLM local: usuario no-root propio (conecta al UDS del vsock vía hcma-vsock).
+if getent passwd hcma-llm >/dev/null 2>&1; then
+  echo "  ok: hcma-llm user already exists (uid $(id -u hcma-llm))"
+else
+  useradd --system --no-create-home --shell /usr/sbin/nologin hcma-llm
+  echo "  created: hcma-llm user (uid $(id -u hcma-llm))"
+fi
+usermod -a -G hcma-vsock hcma-llm
+echo "  hcma-llm groups: hcma-vsock (conecta al UDS del vsock; no capabilities)"
 
 # ---- 5. auditd rules ----
 paso "[5/6] auditd rules (out-of-band signal)"
@@ -219,6 +231,8 @@ fi
 paso "[6/6] systemd units (firecracker + audit-watcher + updated monitor)"
 instalar_servicio "${REPO}/architecture/firecracker/hcma-firecracker.service" \
   /etc/systemd/system/hcma-firecracker.service
+instalar_servicio "${REPO}/architecture/firecracker/hcma-llm-vsock-forward.service" \
+  /etc/systemd/system/hcma-llm-vsock-forward.service
 instalar_servicio "${REPO}/architecture/scripts/hcma-audit-watcher.service" \
   /etc/systemd/system/hcma-audit-watcher.service
 # Reinstall the monitor to pick up SupplementaryGroups=hcma-vsock (needed for vsock socket
@@ -252,6 +266,21 @@ if [ "${HCMA_GPU_MODE:-0}" = "1" ]; then
   fi
   python3 "$SIGNER" verificar >/dev/null || { echo "  ❌ evidencia GPU no verifica" >&2; exit 1; }
   echo "  ok: evidencia GPU firmada y verificada en /etc/hcma/gpu_mode.{json,sig,pub}"
+fi
+
+# ---- 8. Local LLM forwarder (optional, opt-in) ----
+if [ "${HCMA_LOCAL_LLM:-0}" = "1" ]; then
+  paso "[8/8] Local LLM vsock forwarder (loopback -> guest, sin red)"
+  systemctl enable hcma-llm-vsock-forward.service >/dev/null 2>&1 || true
+  systemctl start hcma-llm-vsock-forward.service 2>/dev/null \
+    || echo "  ⚠️  forwarder did not start; inspect: journalctl -u hcma-llm-vsock-forward -n 40"
+  echo "  ok: forwarder enabled — gateway -> 127.0.0.1:8080 -> vsock:5001 -> shim guest"
+  echo "  NOTA: el llama-server DENTRO del guest es prerrequisito (Fase 3.5, aún no incluido en el rootfs)."
+  echo "        Sin él, el forwarder levanta y cierra conexiones (fail-graceful), no cuelga."
+  echo "  NOTA: el puerto de escucha (default 8080) debe coincidir con local_llm.port del dashboard;"
+  echo "        si lo cambiás, ajustá HCMA_LLM_FORWARD_LISTEN en un drop-in de la unidad."
+else
+  echo "  (HCMA_LOCAL_LLM=1 habilita el forwarder del LLM local; la unidad queda instalada)"
 fi
 
 echo ""
