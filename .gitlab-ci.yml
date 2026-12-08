@@ -193,12 +193,13 @@ semgrep:
 # tests (ngspice/OpenFOAM/Mathlib, gitignored .deps/) skip gracefully when those
 # tools are absent — see .gitlab-ci/run_python_tests.sh.
 python_tests:
-  image: python:3.11
+  image: python:3.12
   stage: testing
   tags:
     - selfhosted
   extends: .branches_only
   before_script:
+    - apt-get update && apt-get install -y --no-install-recommends texlive-latex-recommended
     - python3 -m pip install --upgrade pip
     - python3 -m pip install -r requirements.txt
   script:

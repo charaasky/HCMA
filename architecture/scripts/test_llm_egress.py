@@ -195,8 +195,14 @@ e = lanza(lambda: EC.request_egress("POST", "evil.example", "/v1/chat/completion
 check("host no listado => EgressError(bloqueado)", isinstance(e, EC.EgressError) and e.stage == "bloqueado", repr(e))
 dm.stop()
 dm2 = K.ThreadedDaemon(tempfile.mkdtemp(prefix="llmeg2_"), hosts, ctx, uids={os.getuid() + 12345})
+# The daemon rejects an unauthorized UID before reading the request. Read its denial
+# directly: a concurrent client write may legitimately hit a broken pipe after close.
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as unauthorized:
+    unauthorized.connect(dm2.path)
+    denied, _ = P.receive_frame(unauthorized, max_body=P.MAX_RESP_BODY)
+check("daemon rechaza peer UID no autorizado", denied.get("ok") is False and denied.get("stage") == "bloqueado" and "not authorized" in denied.get("error", ""), denied)
 e = lanza(lambda: EC.request_egress("GET", "llm.test", "/v1/models", sock_path=dm2.path), EC.EgressError)
-check("peer UID no autorizado => bloqueado", isinstance(e, EC.EgressError) and e.stage == "bloqueado" and "not authorized" in str(e), repr(e))
+check("cliente no autorizado falla cerrado", isinstance(e, EC.EgressError) and e.stage in ("bloqueado", "proxy_down"), repr(e))
 dm2.stop()
 e = lanza(lambda: EC.request_egress("GET", "llm.test", "/v1/models", sock_path=os.path.join(tmp, "nada.sock")), EC.EgressError)
 check("daemon caído => EgressError(proxy_down) (fail-closed)", isinstance(e, EC.EgressError) and e.stage == "proxy_down", repr(e))

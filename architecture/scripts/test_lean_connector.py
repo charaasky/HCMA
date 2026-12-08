@@ -46,8 +46,18 @@ check("1a. lean en CONNECTORS", "lean" in CNX.CONNECTORS, list(CNX.CONNECTORS))
 check("1b. riesgo estático = 1 (acotado/sandbox, no 0)",
       CNX.RISK_BY_CONNECTOR.get("lean") == 1, CNX.RISK_BY_CONNECTOR.get("lean"))
 
-print("\n[2] SANDBOX real (bwrap) disponible (fail-closed si no)")
-check("2a. lean_sandbox_disponible()", VL.lean_sandbox_available() is True)
+print("\n[2] SANDBOX real disponible (fail-closed si no)")
+if not VL.lean_sandbox_available() and not VL.lean_runsc_available():
+    result = VL.lean_connector({"enunciado": "(1 + 1 : Nat) = 2", "prueba": "rfl"})
+    check("2a. sin sandbox se rechaza la verificación", result["estado"] == VL.SANDBOX_UNAVAILABLE and not result["ok"], result)
+    print("SKIP: validación integral de Lean requiere sandbox, Lean y leanchecker")
+    sys.exit(1 if FAIL else 0)
+if not VL._lean_bin_real() or not VL._leanchecker_bin_real():
+    result = VL.lean_connector({"enunciado": "(1 + 1 : Nat) = 2", "prueba": "rfl"})
+    check("2a. sin herramientas Lean no se acepta una prueba", not result["ok"], result)
+    print("SKIP: validación integral de Lean requiere Lean y leanchecker")
+    sys.exit(1 if FAIL else 0)
+check("2a. sandbox disponible", True)
 
 print("\n[3] LINT RÁPIDO es UX (rechazo temprano), NO la frontera de seguridad")
 check("3a. prueba pura pasa el lint", VL.lean_lint_rapido("fun p q h => ⟨h.right, h.left⟩")[0] is True)
