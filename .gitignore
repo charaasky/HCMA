@@ -11,6 +11,7 @@ __pycache__/
 .venv/
 venv/
 env/
+.venv-semantic/
 
 # ── Repositorios embebidos / no propios ─────────────────────────────
 agentic-context-management/
@@ -27,6 +28,7 @@ agentic-context-management/
 # re-incluirlo explícitamente aquí con `!ruta`.
 *.json
 !docs/python-spanish-identifiers.json
+!spec/thread/sesion_cerrada.schema.json
 *.jsonl
 *.parquet
 
@@ -97,6 +99,7 @@ architecture/vm/.vm/
 
 # ── Firecracker guest image (kernel + rootfs) — regenerables, nunca commit ──
 architecture/firecracker/vmlinux
+architecture/firecracker/vmlinux-ch
 architecture/firecracker/rootfs.ext4
 architecture/firecracker/rootfs-firecracker/
 architecture/firecracker/linux-*/

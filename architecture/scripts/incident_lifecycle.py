@@ -216,8 +216,8 @@ def agent_deleted(m, agent_id=None, session_id=None):
 def agent_status(m, agent_id):
     """DERIVED: state of the AGENT (not the incident). For showing in a dashboard column.
 
-    Priority (worst state wins): eliminado > cuarentena > bloqueado > detectado > activo.
-    An 'activo' agent has no non-rehabilitated incidents."""
+    Priority (worst state wins): eliminado > cuarentena > bloqueado > detectado > en_revision >
+    parcheado > activo. An 'activo' agent has no non-rehabilitated incidents."""
     if not agent_id:
         return "desconocido"
     ests = []
@@ -233,6 +233,10 @@ def agent_status(m, agent_id):
         return "bloqueado"
     if DETECTED in ests:
         return "detectado"
+    if UNDER_REVIEW in ests:
+        return "en_revision"
+    if PARCHEADO in ests:
+        return "parcheado"
     return "activo"
 
 

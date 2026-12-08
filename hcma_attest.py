@@ -31,7 +31,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
 BASES = ("architecture", "hcma", "spec")
 EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.old",
-                 "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+                 "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+                 "rootfs-firecracker"}  # build artifact (rootfs Debian de build_rootfs_firecracker.sh)
 
 
 def _git_commit():
@@ -51,6 +52,7 @@ def _scan():
         for dirpath, dirnames, filenames in os.walk(base_dir):
             dirnames[:] = sorted(d for d in dirnames
                                  if d not in EXCLUDED_DIRS
+                                 and not d.startswith("linux-")  # kernel source (gitignored build artifact)
                                  and not os.path.islink(os.path.join(dirpath, d)))
             for fn in sorted(filenames):
                 p = os.path.join(dirpath, fn)

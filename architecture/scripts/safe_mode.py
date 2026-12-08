@@ -38,6 +38,11 @@ _TAMPER_TYPES = frozenset({
     "canonico_sin_autoridad", "claim_duplicado", "scope_clave_invalida",
     "nonce_sin_registro", "nonce_huerfano", "last_log_hash_desincronizado",
     "authority_invalida", "authority_duplicada", "payload_invalido", "downgrade_payload",
+    # integridad del ancla + nonce/value emitidos por verify() (ancla_inaccesible queda fuera:
+    # es disponibilidad, no tamper)
+    "ancla_manipulada", "ancla_firma_invalida", "ancla_desvinculada",
+    "ancla_firma_desvinculada", "ancla_firma_ausente", "nonce_meta_divergente",
+    "fact_value_invalido",
 })
 
 

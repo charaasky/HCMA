@@ -104,7 +104,10 @@ def _sign_human(did, request, spec):
 def _verify_signature_human(did, request, spec, signature):
     import hmac as _hmac
     expected = _message_human(did, request, spec)
-    dada = bytes.fromhex(signature) if isinstance(signature, str) and len(signature) == 64 else b""
+    try:
+        dada = bytes.fromhex(signature) if isinstance(signature, str) and len(signature) == 64 else b""
+    except ValueError:
+        dada = b""  # firma no-hex (p.ej. 'z'*64 o 'é'*64): se trata como inválida, no como excepción
     ok = _hmac.compare_digest(
         _hmac.new(_human_key(), expected, hashlib.sha256).digest(),
         dada,

@@ -182,9 +182,18 @@ class Telemetry:
                  "completion_tokens": r["completion_tokens"]} for r in rows]
 
     def timeline(self, bucket="10 minute"):
+        # (issue #143) el parámetro `bucket` se ignoraba y siempre se agrupaba por minuto
+        # (`substr(ts,1,16)`). Agrupamos por el bucket N pedido (default 10 min): se toma la parte
+        # de fecha+hora (`substr(ts,1,14)` = 'YYYY-MM-DDTHH:') y se le concatena el minuto
+        # truncado al múltiplo de N.
+        try:
+            n = max(1, int(str(bucket or "10 minute").split()[0]))
+        except (ValueError, IndexError):
+            n = 10
+        grp = f"substr(ts,1,14) || printf('%02d', (CAST(substr(ts,15,2) AS INTEGER) / {n}) * {n})"
         with self._lock:
             rows = self.conn.execute(
-                "SELECT substr(ts,1,16) AS t, SUM(prompt_tokens+completion_tokens) tok, "
+                "SELECT " + grp + " AS t, SUM(prompt_tokens+completion_tokens) tok, "
                 "SUM(cost_usd) usd, AVG(latency_ms) lat, COUNT(*) n "
                 "FROM calls WHERE " + _NO_DETECCIONES + " GROUP BY t ORDER BY t").fetchall()
         return [{"t": r["t"], "tokens": r["tok"], "usd": round(r["usd"], 4),

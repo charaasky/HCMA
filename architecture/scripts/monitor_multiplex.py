@@ -282,6 +282,13 @@ class LoopMultiagente:
             n += 1
         if not peer.buffer:
             peer.frame_started = None  # frame completo consumido
+        elif frames:
+            # (issue #165) si se extrajeron frames y queda resto en el buffer, ese resto es el
+            # inicio del PRÓXIMO frame (tráfico pipelineado): reiniciar el reloj de frame_started.
+            # Antes solo se reseteaba cuando el buffer quedaba vacío, y un cliente que siempre
+            # dejaba un frame parcial era desconectado por frame_deadline pese a completar cada
+            # frame al instante.
+            peer.frame_started = time.monotonic()
         return frames
 
     def _conn_sqlite(self):

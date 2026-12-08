@@ -42,8 +42,12 @@ class ExecutionLedger:
         return ""
 
     def _write_head(self, h):
-        with open(self.head_path, "w", encoding="utf-8") as f:
+        tmp = self.head_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(h + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.head_path)
 
     def register(self, tool_id, action_hash, nonce, epoch, estado="completado"):
         """Adds an execution to the ledger. Returns the line hash. Serializes with a lock.
@@ -56,22 +60,26 @@ class ExecutionLedger:
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
-            prev = self._last_hash()
-            entry = {
-                "ts": time.time(),
-                "tool_id": tool_id,
-                "hash_accion": action_hash,
-                "nonce": nonce,
-                "epoca": epoch,
-                "estado": estado,
-            }
-            payload = json.dumps(entry, sort_keys=True, ensure_ascii=False)
-            h = _hash_line(prev, payload)
-            entry["prev"] = prev
-            entry["hash"] = h
-            f.write(json.dumps(entry, sort_keys=True, ensure_ascii=False) + "\n")
-            f.flush()
-        self._write_head(h)
+            try:
+                prev = self._last_hash()
+                entry = {
+                    "ts": time.time(),
+                    "tool_id": tool_id,
+                    "hash_accion": action_hash,
+                    "nonce": nonce,
+                    "epoca": epoch,
+                    "estado": estado,
+                }
+                payload = json.dumps(entry, sort_keys=True, ensure_ascii=False)
+                h = _hash_line(prev, payload)
+                entry["prev"] = prev
+                entry["hash"] = h
+                f.write(json.dumps(entry, sort_keys=True, ensure_ascii=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+                self._write_head(h)
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
         return h
 
     def leer(self):

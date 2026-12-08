@@ -35,6 +35,26 @@ STATE_DIR="/var/lib/px-motor"
 POLICY_KEY="${PXMOTOR_POLICY_KEY:-${STATE_DIR}/policy.key}"
 LEGACY_KEY="/home/charasky/.keys/px-motor/policy.key"
 
+# (Fase 1.5) sujeto del detector = el VMM activo (Firecracker por defecto, Cloud Hypervisor en
+# modo GPU). px-motor pinea exe/cgroup/uid del VMM; la unidad se bindea a la unidad del VMM.
+VMM="${HCMA_VMM:-firecracker}"
+case "$VMM" in
+  firecracker)
+    VMM_UNIT="hcma-firecracker.service"
+    PXMOTOR_EXE="${PXMOTOR_EXE:-firecracker}"
+    PXMOTOR_CGROUP="${PXMOTOR_CGROUP:-system.slice/hcma-firecracker.service}"
+    ;;
+  cloud-hypervisor)
+    VMM_UNIT="hcma-cloud-hypervisor.service"
+    PXMOTOR_EXE="${PXMOTOR_EXE:-cloud-hypervisor}"
+    PXMOTOR_CGROUP="${PXMOTOR_CGROUP:-system.slice/hcma-cloud-hypervisor.service}"
+    ;;
+  *)
+    echo "  ❌ HCMA_VMM inválido: ${VMM} (esperado: firecracker | cloud-hypervisor)" >&2
+    exit 1
+    ;;
+esac
+
 step() { echo ""; echo "=== $1 ==="; }
 
 # Resolve __HCMA_REPO__ to the actual repository path when installing a systemd unit.
@@ -145,6 +165,8 @@ step "[3/5] Signed runtime policy (monotonic serial and anti-rollback)"
 # Resolve the subject UID from the system: if hcma-firecracker has another UID, policy pinning
 # must use it to avoid false ESCAPE_UID alerts.
 PXMOTOR_UID="$(id -u hcma-firecracker 2>/dev/null || echo 995)" \
+PXMOTOR_EXE="$PXMOTOR_EXE" \
+PXMOTOR_CGROUP="$PXMOTOR_CGROUP" \
   python3 "${REPO}/architecture/px-motor/generate_policy.py" > "${STATE_DIR}/policy.unsigned.json"
 "${POLICYGEN_BIN}" -sign -priv "${POLICY_KEY}" \
   -in  "${STATE_DIR}/policy.unsigned.json" \
@@ -159,7 +181,25 @@ install_service "${REPO}/architecture/px-motor/hcma-px-motor.service" \
   /etc/systemd/system/hcma-px-motor.service
 systemctl daemon-reload
 systemctl enable hcma-px-motor.service >/dev/null 2>&1 || true
-echo "  ok: unit installed and enabled (starts alongside hcma-firecracker)"
+echo "  ok: unit installed and enabled (starts alongside ${VMM_UNIT})"
+# (Fase 1.5) re-apuntar BindsTo/Requires/After/WantedBy a la unidad del VMM activo. El drop-in
+# resetea la lista de la base (hcma-firecracker) y la reemplaza por la unidad real.
+mkdir -p /etc/systemd/system/hcma-px-motor.service.d
+cat > /etc/systemd/system/hcma-px-motor.service.d/10-vmm.conf <<EOF
+[Unit]
+BindsTo=
+Requires=
+After=
+BindsTo=${VMM_UNIT}
+Requires=${VMM_UNIT}
+After=${VMM_UNIT}
+
+[Install]
+WantedBy=
+WantedBy=multi-user.target ${VMM_UNIT}
+EOF
+systemctl daemon-reload
+echo "  ok: drop-in 10-vmm.conf apunta px-motor a ${VMM_UNIT}"
 
 # ---- 4b. alert watcher (records alerts in the monitor and blocks the agent) ----
 step "[4b/5] Alert watcher hcma-px-watcher.service (alerts.jsonl → monitor)"
@@ -193,8 +233,8 @@ fi
 
 echo ""
 echo "================================================================================"
-echo " px-motor deployed. To start now, hcma-firecracker must be running:"
-echo "   sudo systemctl start hcma-firecracker.service   # if not already running"
+echo " px-motor deployed. To start now, ${VMM_UNIT} must be running:"
+echo "   sudo systemctl start ${VMM_UNIT}   # if not already running"
 echo "   sudo systemctl start hcma-px-motor.service"
 echo " Alerts: tail -f /var/lib/px-motor/alerts.jsonl"
 echo "================================================================================"

@@ -19,6 +19,7 @@ import base64
 import json
 import os
 import secrets
+import threading
 import urllib.parse
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -43,6 +44,11 @@ FIELDS = PLAIN_FIELDS + ("api_key",)
 
 # Fixed AAD: binds the ciphertext to this context (not reusable elsewhere).
 _AAD = b"hcma-llm-config:v1"
+
+# (issue #146) El dashboard es ThreadingHTTPServer: save/delete_api_key/gateway_key hacen
+# read-modify-write del archivo completo y sin lock se pisan entre hilos. RLock protege el ciclo
+# completo (y permite reentrar desde gateway_key -> save).
+_LOCK = threading.RLock()
 
 
 def _master_key():
@@ -178,7 +184,10 @@ def _origin(url):
         return ""
     if not p.hostname:
         return ""
-    port = ":%s" % p.port if p.port else ""
+    try:
+        port = ":%s" % p.port if p.port else ""
+    except ValueError:
+        return ""  # puerto no numérico (p.ej. 'http://h:abc'): origen no determinable
     return "%s://%s%s" % (p.scheme.lower(), p.hostname.lower(), port)
 
 
@@ -246,6 +255,11 @@ def save(data):
     The API key is stored PER PROVIDER (`api_keys_enc` map): saving with a new key associates it
     with the active provider; other providers keep theirs. `api_key: null` DELETES the active
     provider's key (distinct from absent/empty/placeholder, which preserves it)."""
+    with _LOCK:
+        return _save_unlocked(data)
+
+
+def _save_unlocked(data):
     cur = load()
     raw = _read_raw()
     out = {k: (data.get(k) if k in data else cur.get(k, DEFAULTS[k])) for k in PLAIN_FIELDS}
@@ -282,23 +296,24 @@ def delete_api_key(provider):
     provider = str(provider or "")
     if not provider:
         return False
-    raw = _read_raw()
-    keys_enc = _api_keys_enc_map(raw)
-    if provider not in keys_enc:
-        return False
-    keys_enc.pop(provider, None)
-    keys_origin = _api_keys_origin_map(raw)
-    keys_origin.pop(provider, None)
-    out = dict(raw)
-    out["api_keys_enc"] = json.dumps(keys_enc, sort_keys=True)
-    out["api_keys_origin"] = json.dumps(keys_origin, sort_keys=True)
-    active = out.get("provider") or DEFAULTS["provider"]
-    if active == provider:
-        out.pop("api_key_enc", None)
-    elif active in keys_enc:
-        out["api_key_enc"] = keys_enc[active]
-    _atomic_write(out)
-    return True
+    with _LOCK:
+        raw = _read_raw()
+        keys_enc = _api_keys_enc_map(raw)
+        if provider not in keys_enc:
+            return False
+        keys_enc.pop(provider, None)
+        keys_origin = _api_keys_origin_map(raw)
+        keys_origin.pop(provider, None)
+        out = dict(raw)
+        out["api_keys_enc"] = json.dumps(keys_enc, sort_keys=True)
+        out["api_keys_origin"] = json.dumps(keys_origin, sort_keys=True)
+        active = out.get("provider") or DEFAULTS["provider"]
+        if active == provider:
+            out.pop("api_key_enc", None)
+        elif active in keys_enc:
+            out["api_key_enc"] = keys_enc[active]
+        _atomic_write(out)
+        return True
 
 
 def masked():
@@ -361,16 +376,17 @@ def gateway_key():
     """Returns the gateway key (auto-generating it if missing). Authenticates the gateway.
     Cached in memory after the first load (see _GATEWAY_KEY_CACHE)."""
     global _GATEWAY_KEY_CACHE
-    if _GATEWAY_KEY_CACHE:
-        return _GATEWAY_KEY_CACHE
-    gk = load().get("gateway_key") or ""
-    if gk:
+    with _LOCK:
+        if _GATEWAY_KEY_CACHE:
+            return _GATEWAY_KEY_CACHE
+        gk = load().get("gateway_key") or ""
+        if gk:
+            _GATEWAY_KEY_CACHE = gk
+            return gk
+        gk = secrets.token_urlsafe(32)
+        save({"gateway_key": gk})
         _GATEWAY_KEY_CACHE = gk
         return gk
-    gk = secrets.token_urlsafe(32)
-    save({"gateway_key": gk})
-    _GATEWAY_KEY_CACHE = gk
-    return gk
 
 
 def regenerate_gateway_key():
