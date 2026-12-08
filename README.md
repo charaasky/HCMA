@@ -348,9 +348,56 @@ Known limitations (deliberate trade-offs, documented so the papers don't overcla
 - **Recall is lexical, not semantic** — no synonyms, paraphrases or cross-lingual match
   ("perro" ≠ "dog"); a non-literal query falls to `HIT_CONTEXTUAL`/`NO_HIT`, never a false
   `RECALL_PURO`. HCMA does **not** extend context (see [`docs/context_vs_recall.md`](docs/context_vs_recall.md)).
+  An **optional, off-by-default** semantic retriever can close part of the `NO_HIT` gap without
+  touching the gate (see [Semantic retrieval for NO_HIT](#semantic-retrieval-for-nohit-optional)).
 - **HCMA governs memory, not the model** — the model can still lie, steganographically exfiltrate,
   sandbag, or follow a prompt injection in its *reasoning*. See [Security scope](#security-scope-honesty)
   and [`docs/threat_model.md`](docs/threat_model.md) §6.
+
+## Semantic retrieval for NO_HIT (optional)
+
+The deterministic recall gate is **lexical** (see [Deterministic recall](#deterministic-recall-memory-first)):
+a paraphrase or cross-lingual query ("cuál es la tonalidad del can", "what's my dog's color") falls
+to `NO_HIT` and the LLM answers without memory. An **optional, off-by-default** semantic retriever
+can close part of that gap — **without touching the gate**.
+
+How it works (module "B" in [`docs/alias_proposer.md`](docs/alias_proposer.md)): only when the gate
+returns `NO_HIT` with no lexical hits, the retriever offers semantically-close facts to the LLM as
+**attributed advisory context** (never `RECALL_PURO`). The gate decision is unchanged; the facts are
+still `authority=1`, so version collapse still happens at write time.
+
+### Options
+
+| Option | Retriever | Dependencies | Extra disk |
+|---|---|---|---|
+| `sparse` (default) | FTS5 BM25 — already in `sqlite_memory.search` | none | 0 |
+| `hybrid` | BM25 + multilingual MiniLM, fused with reciprocal-rank | torch (CPU) + `sentence-transformers` | ~200 MB + ~470 MB model |
+
+### Installation (for `hybrid` only)
+
+`sparse` needs nothing. `hybrid` needs an optional extra in a dedicated venv:
+
+```bash
+python3 -m venv .venv-semantic
+.venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv-semantic/bin/pip install sentence-transformers
+```
+
+### Languages
+
+**English and Spanish (for now).** The embedding model supports ~50 languages, but HCMA only claims
+and tests **ES + EN**; other languages are not validated.
+
+### Measured
+
+MIRACL `es` dev (648 queries, subsampled pool): sparse BM25 `recall@10 = 0.948`; hybrid
+`recall@10 = 0.983`; dense alone `0.948` (no gain over sparse — the value is in the *fusion*).
+Reproduce: `.venv-semantic/bin/python architecture/benchmark/bench_miracl.py --lang es`.
+
+### Status
+
+Benchmarked, **not yet wired into the gateway**. Off by default; the base configuration (and the
+papers) are unchanged.
 
 ## Quick start
 
