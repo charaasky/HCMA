@@ -1,6 +1,10 @@
-# Diseño: alias_proposer (embeddings offline → alias ratificados)
+# Diseño: cobertura semántica sin tocar el gate — A) alias_proposer, B) `NO_HIT` semántico
 
 Borrador de diseño · 8 de diciembre de 2026 · **verificado contra el código** (grep + lectura) el 2026-12-08.
+
+> Dos módulos **opcionales, apagados por defecto**, que corren **antes** (A: ratificación humana) o
+> **después** (B: ruta `NO_HIT`) de la decisión del gate, nunca dentro de ella. Por eso no reabren
+> los papers. §1–§7 describen A; §8b describe B; §9–§11 cubren ambos.
 
 ## 1. Objetivo y no-objetivos
 
@@ -149,6 +153,114 @@ resultados obtenidos después se rotulan como exploratorios.
 No se afirma que el módulo mejore el TRE ni ninguna cifra de los papers. Esos resultados describen
 la configuración sin alias generados. Con el módulo apagado, esa configuración no cambia.
 
+## 8b. Alternativa B: embeddings solo en la ruta `NO_HIT` (contexto semántico advisory)
+
+> Módulo **distinto** de A (alias). Garantías distintas, métrica de fallo distinta. Se documenta
+> acá porque comparte el criterio de no tocar el gate; si se implementa, probablemente merezca
+> archivo propio.
+
+### 8b.1 Qué resuelve y qué no
+
+- **Resuelve** el caso que A no puede: una consulta genuinamente nueva, que ningún humano ratificó
+  como alias, y que el gate léxico manda a `NO_HIT`. En vez de ir al LLM «a ciegas», se le ofrecen
+  hechos semánticamente cercanos **como contexto atribuido**.
+- **No resuelve** cobertura determinista: el resultado es siempre **advisory** (responde el LLM,
+  atribuido, nunca como canon). Nunca produce `RECALL_PURO`.
+- **No toca el gate.** El embedding corre **después** de que `hcma_recall.resolve` decidió
+  `NO_HIT`. `RECALL_PURO` y `HIT_CONTEXTUAL` siguen exactamente iguales; T6 intacto por construcción.
+
+### 8b.2 Dónde se engancha (verificado en `llm_gateway.chat_completions`)
+
+Hoy `NO_HIT` tiene **tres** sub-casos en el gateway, y B solo toca el último:
+
+| Sub-caso de `NO_HIT` | Qué hace hoy | B |
+|---|---|---|
+| `hechos` no vacío, `tier=verified` (hechos «relevantes» por solapamiento léxico parcial) | inyecta `context_block` | **sin cambio** |
+| `hechos` no vacío, `tier=claimed` | inyecta `claimed_block` | **sin cambio** |
+| `hechos` vacío (ningún solapamiento léxico) | inyecta `no_memory_block` (guardia de privacidad: «no adivines datos personales») | **acá**: buscar por embeddings; si hay candidatos que pasan los filtros, inyectar un bloque nuevo `semantic_block` (atribuido, marcado como *semántico, no léxico*); si no, `no_memory_block` como hoy |
+
+Es decir: B solo actúa cuando el léxico **no encontró nada**. No compite con `context_block` ni
+`claimed_block`; los complementa en el hueco donde hoy el LLM no recibe memoria.
+
+### 8b.3 Colapso de versiones: ya está resuelto en escritura (verificado)
+
+La cautela del Paper 4 (un reranker semántico se desploma a 0,432 con distractores plausibles pero
+desactualizados) **no aplica si B busca solo sobre `authority=1`**. Verificado en `sqlite_memory.py`:
+el índice parcial `ux_auth` garantiza una sola versión `authority=1` por clave, y el trigger
+`facts_fts_ai` solo indexa `authority=1`. El colapso de versiones es **en escritura**, no en lectura.
+
+Consecuencia: B **no** implementa colapso. Indexa en el índice vectorial únicamente hechos
+`authority=1 AND stale=0` (la misma proyección que `facts_fts`), y descarta el índice si el store
+cambia de versión. Un hecho obsoleto no puede ser candidato porque no está en el índice. Esto es
+exactamente lo que el Paper 5 (BM25 + DPR componible con gobierno temporal) ya argumenta: el
+recuperador denso propone, el gobierno de versiones (hecho en escritura) decide qué es candidato.
+
+### 8b.4 Reglas de seguridad propias de B
+
+- **Solo `authority=1`.** Nunca claims (`verified=0`), nunca stale, nunca `resp:*`/`forecast:*`/
+  `chunk:*` sin decisión explícita. La proyección del índice vectorial es idéntica a `facts_fts`.
+- **Alcance.** Misma regla que el recall léxico: público + privado propio (`u:<dueño>:`), aplicada
+  **dentro** de la consulta al índice, nunca como post-filtro.
+- **Umbral y margen.** Solo se inyectan candidatos por encima de un umbral de similitud fijado
+  antes de medir; si el margen entre primero y segundo es bajo, se inyectan ambos marcados como
+  ambiguos, o ninguno (decisión de diseño a pre-registrar).
+- **Egreso.** Los candidatos pasan por la **misma** política de egreso que `context_block`
+  (`secret` nunca sale a proveedor externo; `personal` opt-out). B no abre un camino nuevo de fuga.
+- **Inyección.** El texto inyectado es contenido del store que ya pasó por el Memory SOC al
+  escribirse; B no agrega superficie nueva, pero **tampoco la reduce**: hereda la de `context_block`.
+- **Transparencia.** El bloque dice explícitamente que los hechos se seleccionaron por similitud
+  semántica, no por coincidencia léxica, y el LLM debe tratarlos como *posiblemente no relacionados*.
+- **Apagado por defecto** (`HCMA_SEMANTIC_NOHIT=off`). Con B apagado, el gateway hace exactamente
+  lo de hoy.
+- **Dependencias.** Mismo criterio que A: extra opcional, proceso aparte, núcleo stdlib-only. El
+  modelo de embeddings puede correr en el guest (Fase 3.5) o en el host como proceso no-root.
+
+### 8b.5 Qué se mide (B tiene su propia métrica de fallo)
+
+La métrica central de B **no es M2** (M2 protege `RECALL_PURO`, que B nunca produce). Es el análogo
+advisory, y es justo lo que el Paper 4 midió como el fallo de los rerankers:
+
+- **MB1, contexto erróneo inyectado**: fracción de consultas `NO_HIT` en las que B inyectó al menos
+  un hecho de **otra entidad** o que **no responde** la consulta. Se mide sobre un conjunto etiquetado
+  con negativos adversariales (misma categoría, otra entidad; polisemia).
+- **MB2, contexto obsoleto inyectado**: fracción de consultas en las que B inyectó un hecho stale o
+  superseded. **Esperado 0 por construcción** (8b.3); se mide igual como guardia de regresión, y si
+  no es 0, es un bug del índice, no del diseño.
+- **MB3, utilidad**: fracción de consultas `NO_HIT` con intención válida en las que la respuesta del
+  LLM con `semantic_block` es correcta, vs con `no_memory_block` (A0 de B). Requiere juez o ground
+  truth; es la única métrica de B que necesita evaluar la salida del LLM.
+- **MB4, abstención**: fracción de `NO_HIT` en las que B no inyecta nada (umbral/margen). Alta
+  abstención con MB1 bajo es el perfil deseado; abstención baja con MB1 alto es el fallo.
+- **M5 y M6** (regresión e invarianza del gate): idénticos a A. Además: con B activo, la
+  distribución de decisiones del gate (`RECALL_PURO`/`HIT_CONTEXTUAL`/`NO_HIT`) sobre el conjunto
+  congelado debe ser **idéntica** a la de A0 (prueba de que B no toca el gate).
+
+**Brazos de B**: B0 (`no_memory_block`, hoy) vs B1 (`semantic_block`). Independientes de A0/A1/A2;
+se pueden medir A y B por separado y después combinados.
+
+### 8b.6 A vs B: cuándo cada una
+
+| | A (alias ratificados) | B (`NO_HIT` semántico) |
+|---|---|---|
+| Camino afectado | `RECALL_PURO` / `HIT_CONTEXTUAL` (vía alias) | solo `NO_HIT` sin hechos |
+| Determinista | sí | no (advisory) |
+| Humano en el loop | sí, por alias | no |
+| Peor caso | falso `RECALL_PURO` (respuesta segura y falsa) | respuesta advisory con mal contexto, atribuida |
+| Toca T6 | no | no |
+| Colapso de versiones | heredado (alias apunta a clave; `authority=1` decide la versión) | heredado (índice = `authority=1`) |
+| Métrica de fallo | M2 (`RECALL_PURO` incorrecto) | MB1 (contexto erróneo) + MB2 (obsoleto, esperado 0) |
+| Re-abre papers | no | no |
+
+Son complementarias: **B resuelve lo que A no puede** (consulta nueva sin alias) y **A resuelve lo
+que B no puede** (respuesta determinista sin LLM). Juntas cubren el espacio sin tocar el gate.
+
+### 8b.7 Lo que B no es
+
+- No es un RAG sobre `chunk:*` (documentos). Eso sería otra ruta (el cortex) con otra superficie
+  y otro análisis; queda **fuera** de B.
+- No reemplaza `context_block`/`claimed_block` cuando el léxico sí encontró algo.
+- No produce ninguna decisión determinista ni cambia `hcma_decision`.
+
 ## 9. Impacto en lo formal (verificado)
 
 - **Invariantes I1–I13**: sin cambios, siempre que los candidatos se escriban por la vía normal del
@@ -164,12 +276,27 @@ la configuración sin alias generados. Con el módulo apagado, esa configuració
 
 ## 10. Plan por fases
 
-- **Fase 0.** Construir la medición de `RECALL_PURO` incorrecto sobre un conjunto etiquetado, medir
+**A (alias):**
+- **Fase A0.** Construir la medición de `RECALL_PURO` incorrecto sobre un conjunto etiquetado, medir
   A0 y congelar el conjunto. Agregar el test de aislamiento de candidatos (M7) y el test de
   invalidación de alias por revocación/reemplazo de clave.
-- **Fase 1, modo sombra.** El proponente genera candidatos que nadie ratifica. Solo se mide M3.
-- **Fase 2.** Ratificación humana con `create_alias` y medición de A2 contra A0 y A1.
-- **Fase 3.** Decidir si se habilita, con los resultados escritos y las limitaciones declaradas.
+- **Fase A1, modo sombra.** El proponente genera candidatos que nadie ratifica. Solo se mide M3.
+- **Fase A2.** Ratificación humana con `create_alias` y medición de A2 contra A0 y A1.
+- **Fase A3.** Decidir si se habilita, con los resultados escritos y las limitaciones declaradas.
+
+**B (`NO_HIT` semántico):**
+- **Fase B0.** Congelar el conjunto de consultas `NO_HIT` etiquetado (con negativos adversariales y
+  polisemia). Medir B0 (`no_memory_block`). Test de invarianza del gate (distribución de decisiones
+  idéntica con B on/off).
+- **Fase B1, modo sombra.** B calcula candidatos y los **registra** pero no los inyecta. Se miden
+  MB1, MB2, MB4 sin tocar la respuesta.
+- **Fase B2.** Inyección real (`semantic_block`) y medición de MB3 (B1 vs B0).
+- **Fase B3.** Decidir si se habilita.
+
+**Prerrequisito común (antes de A0/B0):** etiquetar el commit de cada paper (tags). Sin eso, la
+frase «los papers describen la configuración de base» no es verificable por un tercero.
+
+A y B son independientes: pueden avanzar en paralelo y medirse por separado antes de combinarse.
 
 ## 11. Supuestos verificados (contra el código, 2026-12-08)
 
@@ -185,3 +312,13 @@ Lo que antes estaba "sin comprobar" quedó verificado:
 - El agente **no** puede escribir `alias:*` (doble bloqueo: `GOVERNANCE_OPS` + `RESERVADOS_AGENTE`).
 - El hueco real es el **índice FTS de claims** (`facts_fts_claimed`), no el prefijo ni la puerta léxica.
 - T6 en Lean **no** contempla `resolve_alias` como entrada.
+
+Verificado para B (2026-12-08):
+
+- El colapso de versiones es **en escritura**: `ux_auth` (una sola `authority=1` por clave) +
+  trigger `facts_fts_ai` (solo indexa `authority=1`). B hereda el colapso indexando la misma
+  proyección; no lo implementa.
+- `NO_HIT` tiene **tres** sub-casos en `llm_gateway.chat_completions`; solo el de `hechos` vacío
+  (hoy `no_memory_block`) es el punto de enganche de B.
+- Los candidatos de B pasan por la misma política de egreso que `context_block` (P0-D: `secret`
+  nunca sale; `personal` opt-out).
