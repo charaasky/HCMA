@@ -24,6 +24,7 @@ Namespace `herramienta:<id>`:
   herramienta:<id>:estado -> {estado, origen, hash_scan, motivo, autor, ...}
 """
 import os
+import re
 import sys
 
 DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
@@ -98,6 +99,8 @@ def _transition(m, tool_id, target_state, author, extra, op):
 
 def request_tool(m, tool_id, origin="repo_privado", reason="", session_id=""):
     """AGENT: requests a tool (create-only → REQUESTED). It cannot approve itself."""
+    if not isinstance(tool_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:\-]{0,127}", tool_id):
+        raise ValueError(f"invalid tool_id: {tool_id!r}")
     if origin not in ORIGINS:
         raise ValueError(f"invalid origin: {origin} (valid origins: {ORIGINS})")
     if _read_tool(m, tool_id) is not None:

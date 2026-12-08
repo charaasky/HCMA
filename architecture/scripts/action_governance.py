@@ -61,10 +61,33 @@ RISK_VALID = (RISK_PURO, RISK_REVERSIBLE, EXTERNAL_RISK)
 # ─────────────────────────────────────────────────────────────────────────────
 # Canonicalization of an action (for the authorization hash)
 # ─────────────────────────────────────────────────────────────────────────────
+def _strict_json(value, depth=0):
+    """Round-trips `value` to JSON-safe form (str keys, JSON types, depth ≤ 64).
+
+    Rejects int/float keys (which json would silently coerce to str), non-JSON types
+    (sets, bytes, ...) and over-deep nesting so two DISTINCT actions cannot collide in a hash."""
+    if depth > 64:
+        raise ValueError("artifacto demasiado profundo (profundidad > 64)")
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, (list, tuple)):
+        return [_strict_json(v, depth + 1) for v in value]
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if not isinstance(k, str):
+                raise ValueError(f"clave de artifacto debe ser str, no {type(k).__name__}")
+            out[k] = _strict_json(v, depth + 1)
+        return out
+    raise ValueError(f"tipo no JSON en artifacto: {type(value).__name__}")
+
+
 def canon_action(tool_id, artifacto):
     """Stable serialization of the action and its parameters, for hashing."""
-    return json.dumps({"tool_id": tool_id, "params": artifacto},
-                      sort_keys=True, ensure_ascii=False, default=str)
+    if not isinstance(tool_id, str):
+        raise ValueError(f"tool_id debe ser str, no {type(tool_id).__name__}")
+    return json.dumps({"tool_id": tool_id, "params": _strict_json(artifacto)},
+                      sort_keys=True, ensure_ascii=False, allow_nan=False)
 
 
 def compute_action_hash(tool_id, artifacto):
