@@ -1420,6 +1420,7 @@ def _ingest_document(filename, data_b64, url, text, user, alcance="privado"):
     except Exception as e:
         return {"ok": False, "error": "fact extraction: %s" % e}
     n = 0
+    clarificaciones = []
     for f in facts[:100]:
         rr = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": f["key"],
                                         "value": f["value"], "unit": f.get("unit", ""),
@@ -1427,8 +1428,16 @@ def _ingest_document(filename, data_b64, url, text, user, alcance="privado"):
                                         "derived_from": {doc_key: doc_version}})
         if rr.get("ok"):
             n += 1
-    return {"ok": True, "doc_key": doc_key, "tipo": kind, "sha256": sha,
-            "chars": len(text_doc), "n_hechos": n}
+        elif rr.get("clarification") == "required":
+            # (denylist) key revocada + value distinto: el monitor pide supersede/relearn.
+            # Se SURFACE al frontend para que el usuario declare la intención.
+            clarificaciones.append({"key": f["key"], "value": f["value"],
+                                    "detalle": rr.get("detalle")})
+    result = {"ok": True, "doc_key": doc_key, "tipo": kind, "sha256": sha,
+              "chars": len(text_doc), "n_hechos": n}
+    if clarificaciones:
+        result["clarificaciones"] = clarificaciones
+    return result
 
 
 def _ingest_pdf(filename, data_b64, user, alcance="privado"):
