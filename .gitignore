@@ -98,6 +98,7 @@ architecture/vm/.vm/
 
 # ── Firecracker guest image (kernel + rootfs) — regenerables, nunca commit ──
 architecture/firecracker/vmlinux
+architecture/firecracker/vmlinux-ch
 architecture/firecracker/rootfs.ext4
 architecture/firecracker/rootfs-firecracker/
 architecture/firecracker/linux-*/
