@@ -115,9 +115,10 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 
 ### LLM gateway, egress & MCP
 - **OpenAI-compatible gateway** (`/v1`) with a revocable gateway key.
-- **Optional semantic retrieval for `NO_HIT`** — `sparse` (FTS5 BM25, free) or `hybrid` (BM25 +
-  multilingual MiniLM embeddings via a separate dense service). Closes part of the
-  paraphrase/cross-lingual gap **without touching the deterministic gate**. Off by default (see
+- **Optional semantic retrieval for `NO_HIT`** — `sparse` (FTS5 BM25, free), `char` (Unicode
+  character n-grams, free — typo/dyslexia and non-Latin robust) or `hybrid` (BM25 + multilingual
+  MiniLM embeddings via a separate dense service). Closes part of the paraphrase/cross-lingual gap
+  **without touching the deterministic gate**. Off by default (see
   [Semantic retrieval for NO_HIT](#semantic-retrieval-for-nohit-optional)).
 - **API keys encrypted at rest** (AES-256-GCM), never re-shown; anti-leak (a key only travels to
   its own origin).
@@ -377,6 +378,7 @@ still `authority=1`, so version collapse still happens at write time.
 | Option | Retriever | Dependencies | Extra disk |
 |---|---|---|---|
 | `sparse` (default) | FTS5 BM25 — already in `sqlite_memory.search` | none | 0 |
+| `char` | character n-grams (Unicode code points) — robust to typos/dyslexia and non-Latin scripts | none | 0 |
 | `hybrid` | BM25 + multilingual MiniLM, fused with reciprocal-rank | torch (CPU) + `sentence-transformers` | ~200 MB + ~470 MB model |
 
 ### Installation (for `hybrid` only)
@@ -411,8 +413,13 @@ python3 architecture/scripts/generate_dense_model_manifest.py \
 
 ### Languages
 
-**English and Spanish (for now).** The embedding model supports ~50 languages, but HCMA only claims
-and tests **ES + EN**; other languages are not validated.
+**English and Spanish (claimed and tested).** The embedding model (XLM-R based) covers ~100
+languages, and the `char` retriever covers non-Latin scripts (it operates on Unicode code points,
+no word segmentation). But the **deterministic gate is lexical and ES/EN-only**: it has no CJK word
+segmentation (`狗的颜色是灰色` becomes one token) and its stemmer assumes Spanish/English, so
+non-Latin falls to the retriever, never to a deterministic `RECALL_PURO`. HCMA claims **ES + EN**;
+`architecture/benchmark/bench_nonlatin.py` is a smoke (5 scripts: Cyrillic, Arabic, CJK, Devanagari,
+Greek) that confirms the retriever doesn't collapse on non-Latin — not a supported-language claim.
 
 ### Measured
 
@@ -428,10 +435,17 @@ The `#117` invariant/utility benchmark (false `RECALL_PURO` = 0; NO_HIT recovery
 The seed is a **placeholder** — the held-out set must be non-author-generated and frozen with
 `bench_117.py --dataset <set> --freeze` (records the SHA-256).
 
+On 133 `typo` queries of the deterministic `#117` set (one-edit misspellings / dyslexia), measured
+with the real retrievers (`bench_retriever_ablation.py`): `sparse` FTS5 recovers **14%**, `dense`
+MiniLM **53%** (on its real key+value representation), the naive `sparse`+`dense` RRF **44%**
+(fusion with the weak component *dilutes* the dense ranking — RRF is not monotonic), and `char`
+(character n-grams) **92.5%**. See `docs/issue117_format.md` and `docs/issue117_arms.md` for the
+full table and the RRF finding.
+
 ### Status
 
-Wired into the gateway (`HCMA_SEMANTIC_NOHIT`, off by default). `sparse` works in-process (zero
-deps); `hybrid` calls the dense service over a Unix socket (SO_PEERCRED == gateway UID) and
+Wired into the gateway (`HCMA_SEMANTIC_NOHIT`, off by default). `sparse` and `char` work in-process
+(zero deps); `hybrid` calls the dense service over a Unix socket (SO_PEERCRED == gateway UID) and
 degrades to `sparse` if it isn't running. The base configuration (and the papers) are unchanged.
 
 ## Quick start

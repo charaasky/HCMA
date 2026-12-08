@@ -46,14 +46,17 @@ copies):
 
 ## Salida
 
-Devolvé **SOLO** un JSON válido (lista), sin texto alrededor:
+Devolvé **SOLO** un JSON válido, un **objeto claveado por dominio** (claves = los dominios de la
+tabla de arriba, tal cual). Cada hecho **no** lleva campo `domain`: la clave del bloque ya lo da.
 
 ```json
-[
-  {"id": "ej1", "domain": "jardineria", "lang": "es", "natural": "la tía del usuario cultiva tomates en el balcón", "subject": "tía", "attribute": "cultiva", "value": "tomates"}
-]
+{
+  "mascotas": [
+    {"id": "f001", "lang": "es", "natural": "el color del perro del usuario es gris", "subject": "perro", "attribute": "color", "value": "gris"}
+  ]
+}
 ```
 
-(`ej1` es SOLO formato en un dominio ajeno; no lo reproduzcas. `id` corto y único; `domain` es el tema
-de la lista de dominios; `lang` ∈ {"es","en"}; las palabras de `subject`/`attribute`/`value` están
-textualmente en `natural`.)
+`id` corto y único; `lang` ∈ {"es","en"}; las palabras de `subject`/`attribute`/`value` están
+textualmente en `natural`. (Ejemplo de FORMATO en dominio ajeno, no lo reproduzcas:
+`{"jardineria":[{"id":"ej1","lang":"es","natural":"la tía del usuario cultiva tomates en el balcón","subject":"tía","attribute":"cultiva","value":"tomates"}]}`.)

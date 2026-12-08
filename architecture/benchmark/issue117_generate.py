@@ -66,11 +66,12 @@ LEXICAL_OVERLAP_THRESHOLD = 0.25
 # Jaccard por encima del cual dos consultas se consideran casi-duplicadas.
 NEAR_DUP_JACCARD = 0.8
 
-CATEGORIES = ("lexical_cover", "paraphrase_no_hit", "cross_lingual",
+CATEGORIES = ("lexical_cover", "paraphrase_no_hit", "cross_lingual", "typo",
               "adversarial_negative", "adversarial_scope", "revoked")
 
 # Cantidades esperadas POR hecho (mín, máx) según el template.
-PER_FACT = {"lexical_cover": (1, 2), "paraphrase_no_hit": (1, 2), "cross_lingual": (1, 1)}
+PER_FACT = {"lexical_cover": (1, 2), "paraphrase_no_hit": (1, 2), "cross_lingual": (1, 1),
+            "typo": (0, 1)}
 
 _ES_MARKERS = set("el la los las un una unos unas de del que cual cuales es son mi mis tu tus su sus "
                   "y o en con para por al se no".split())
@@ -227,6 +228,13 @@ def process(facts_path, redactor_path, out, split, out_dir, holdout_ratio):
         s = json.dumps(dataset, ensure_ascii=False, indent=2, sort_keys=True)
         open(out, "w", encoding="utf-8").write(s)
         print(f"dataset: {len(queries)} queries -> {out}  sha256={hashlib.sha256(s.encode()).hexdigest()}")
+
+    # adversarial_scope: cuántas consultas usan de verdad un par cross-owner (querier != owner del
+    # hecho objetivo). El MIN_SCOPE_DOMAINS de check-facts valida el SET; esto valida las CONSULTAS.
+    scope_qs = [q for q in queries if q.get("category") == "adversarial_scope"]
+    scope_cross = sum(1 for q in scope_qs
+                      if q.get("fact_id") in facts and q.get("querier") != facts[q["fact_id"]].get("owner"))
+    print(f"adversarial_scope: {scope_cross}/{len(scope_qs)} consultas con querier != owner")
 
     # 6) lint
     lint(facts, queries, qty_warn)
@@ -398,13 +406,14 @@ def check_facts(facts):
         if not has_neighbor:
             problems.append(f"revocado {rf['fact_id']} es el único de su dominio (sin vecino que comparta vocabulario)")
 
-    # adversarial_scope: un dominio tiene material si tiene >=2 owners y al menos uno con un hecho
-    # PRIVADO en ese dominio. Sin pares privados cross-owner, adversarial_scope queda sin material.
+    # adversarial_scope: un dominio tiene material si, entre hechos NO revocados, tiene >=2 owners y
+    # al menos uno con un hecho PRIVADO. Sin pares privados cross-owner vivos, adversarial_scope
+    # queda sin material (un revocado no sirve: el harness lo borra).
     dom_owners = defaultdict(set)
     dom_private = defaultdict(set)
     for f in facts:
         dom = f.get("domain")
-        if not dom:
+        if not dom or f.get("revoked"):
             continue
         dom_owners[dom].add(f["owner"])
         if f.get("visibility") == "private":
@@ -472,9 +481,22 @@ def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling
       - visibility: por hash + garantizar >= MIN_PRIVATE_OWNERS owners con privado.
     Registra _provenance (modelo/fecha/sha256 del prompt/sampling/raw_triples_sha256)."""
     raw = open(triples_path, "rb").read()
-    triples = json.loads(raw.decode("utf-8"))
-    if isinstance(triples, dict):
-        triples = triples.get("facts") or triples.get("triples") or []
+    data = json.loads(raw.decode("utf-8"))
+    triples = []
+    if isinstance(data, dict) and ("facts" in data or "triples" in data):
+        # formato plano (compat): {facts: [...]} o {triples: [...]}
+        triples = data.get("facts") or data.get("triples") or []
+    elif isinstance(data, dict):
+        # bloques por dominio: {domain: [triples]} -> `domain` sale de la CLAVE, no del modelo
+        for dom, ts in data.items():
+            if isinstance(ts, list):
+                for t in ts:
+                    if isinstance(t, dict):
+                        t = dict(t)
+                        t["domain"] = dom
+                        triples.append(t)
+    elif isinstance(data, list):
+        triples = data
     problems = validate_triples(triples)
     if problems:
         from collections import Counter
@@ -510,18 +532,20 @@ def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling
                 "visibility": "public", "revoked": False,
             })
 
-    # revoked: exactamente revoked_count hechos CON vecino, elegidos por hash (orden)
-    neighbor = {f["fact_id"]: any(g["fact_id"] != f["fact_id"] and _share_domain(f, g) for g in facts)
-                for f in facts}
-    order = sorted(facts, key=lambda f: _h(f["fact_id"]))
-    revoked_candidates = [f for f in order if neighbor[f["fact_id"]]] or order
-    for f in revoked_candidates[:revoked_count]:
-        f["revoked"] = True
-
-    # visibility: por hash, luego garantizar >= MIN_PRIVATE_OWNERS owners con privado
+    # revoked: exactamente revoked_count hechos CON vecino, elegidos por hash (orden). Se prefieren
+    # hechos que NO sean el único privado de su dominio (para no dejar un dominio sin material de
+    # adversarial_scope); se asigna DESPUÉS de visibility (ver abajo), así que primero visibility.
+    # visibility estratificada por dominio: dentro de cada dominio, al menos UN privado (el de menor
+    # hash), y el resto por hash % 3. Garantiza material de adversarial_scope en cada dominio.
+    by_dom_facts = defaultdict(list)
     for f in facts:
-        if _h(f["fact_id"]) % 3 == 0:
-            f["visibility"] = "private"
+        by_dom_facts[f["domain"]].append(f)
+    for _dom, fs in by_dom_facts.items():
+        fs_sorted = sorted(fs, key=lambda f: _h(f["fact_id"]))
+        fs_sorted[0]["visibility"] = "private"
+        for f in fs_sorted[1:]:
+            if _h(f["fact_id"]) % 3 == 0:
+                f["visibility"] = "private"
     private_owners = {f["owner"] for f in facts if f["visibility"] == "private"}
     for owner in owners:
         if len(private_owners) >= MIN_PRIVATE_OWNERS:
@@ -532,6 +556,20 @@ def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling
         if cand:
             cand["visibility"] = "private"
             private_owners.add(owner)
+
+    neighbor = {f["fact_id"]: any(g["fact_id"] != f["fact_id"] and _share_domain(f, g) for g in facts)
+                for f in facts}
+
+    def _sole_private(f):
+        """¿Es el único privado de su dominio? Revocarlo dejaría al dominio sin material de scope."""
+        return f["visibility"] == "private" and sum(
+            1 for g in facts if g["domain"] == f["domain"] and g["visibility"] == "private") == 1
+
+    order = sorted(facts, key=lambda f: _h(f["fact_id"]))
+    revoked_candidates = ([f for f in order if neighbor[f["fact_id"]] and not _sole_private(f)]
+                          or [f for f in order if neighbor[f["fact_id"]]] or order)
+    for f in revoked_candidates[:revoked_count]:
+        f["revoked"] = True
 
     # reporte dominio × propietario (para verificar adversarial_scope: un dominio no debe quedar
     # bajo un solo owner, o no hay pares privados del mismo dominio entre owners)
