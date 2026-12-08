@@ -2185,20 +2185,30 @@ class Handler(BaseHTTPRequestHandler):
 
     def _chat_clarify(self):
         """Resuelve una clarificación del denylist: re-envía el write con `intent`
-        ('supersede' = valor nuevo / 'relearn' = mismo contenido re-dicho)."""
+        ('supersede' = valor nuevo / 'relearn' = mismo contenido re-dicho).
+        Acepta {id, intent} (clarificación pendiente del writeback) o {key, value, intent} (directa)."""
         body = self._read_json()
-        key = body.get("key")
-        value = body.get("value")
         intent = body.get("intent")
-        if not isinstance(key, str) or not key or value is None:
-            return self._send(400, {"ok": False, "error": "key y value son requeridos"})
         if intent not in ("supersede", "relearn"):
             return self._send(400, {"ok": False, "error": "intent debe ser 'supersede' o 'relearn'"})
+        if body.get("id"):
+            import writeback_queue as WB
+            r = WB.resolve_clarification(body["id"], intent)
+            return self._send(200 if r.get("ok") else 400, r)
+        key = body.get("key")
+        value = body.get("value")
+        if not isinstance(key, str) or not key or value is None:
+            return self._send(400, {"ok": False, "error": "key y value son requeridos"})
         user = (self._user or {}).get("username", "")
         alcance = "publico" if body.get("publico") is True else "privado"
         r = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": key, "value": value,
                                        "usuario": user, "alcance": alcance, "intent": intent})
         return self._send(200 if r.get("ok") else 400, r)
+
+    def _chat_clarifications(self):
+        """Lista las clarificaciones pendientes del writeback (chat asíncrono)."""
+        import writeback_queue as WB
+        return self._send(200, {"clarifications": WB.pending_clarifications()})
 
     def _chat(self):
         """Dashboard chat (authenticated session): calls the gateway with optional HCMA memory.
@@ -2403,6 +2413,8 @@ class Handler(BaseHTTPRequestHandler):
                 "sistema": _system(),
                 "errores": observabilidad.read_errors(ERROR_LEDGER),
                 "research_mode": os.environ.get("HCMA_MODE") == "research"}))
+        if path == "/api/chat/clarifications":
+            return self._chat_clarifications()
         if path == "/api/forecast":
             # Señal ADVISORY de drift sobre la telemetría de detección (evasion/contaminacion).
             # Se calcula con el baseline EWMA y se persiste como observed (no promovible) si cambió.

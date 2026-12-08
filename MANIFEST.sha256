@@ -1,5 +1,5 @@
 {
- "commit": "78b1545cb9d808bddc19120b969b014b86089a65",
+ "commit": "0f36b86f63a262f6e6355e6d7210dd3a10dcc0a8",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -23,7 +23,7 @@
   "architecture/benchmark/test_benchmark_harness.py": "eed5b5a1cd86eaab44286e5bbdff4c17ee9f50f7e6419ca6d52ec257ca522dab",
   "architecture/benchmark/test_faults.py": "d66531804d7a916f55450b110118570214886ebdfb589e104d360f73f74208c6",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "cb7de17289eaec4071c68754d3f56c30dde07de044b50a2736a42b58a3d5c67d",
+  "architecture/dashboard/app.py": "97a654996d5eb088fe34c2f745786c793bc491b6efc48ec637afe47b671e21a0",
   "architecture/dashboard/auth.py": "1df0eb66b038d602100e3d7cd15d5fb28a42aa9ed4d79f90ba5e565449eb2789",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "7c58f241201e10f7616fd29a413214880d98290c971173ee2ad13f38bb593c20",
@@ -82,7 +82,7 @@
   "architecture/dashboard/test_totp_window.py": "a273a3d20a0970786a66a897063e539500c14d865b667fd08c8aea41fce0d0bb",
   "architecture/dashboard/test_typed_aliases.py": "0d34a0530c3fa1450d2b587bf99c512aff2f680d86fabb69deb228e92381960f",
   "architecture/dashboard/test_verificacion_hibrida.py": "07e7acce3f6a5d8f063825005e72278b0a3216154fd582f8ae14a0d769278e91",
-  "architecture/dashboard/writeback_queue.py": "e9aea982d4f3a6628407aefd3bc46c8b78bfba54768348da1bb0ce2230d0baca",
+  "architecture/dashboard/writeback_queue.py": "9b70a8ff2bc263c4428fe00e6fa228d0bfbbe0e50fb78b5e5e6cd91f781437d8",
   "architecture/deploy/test_hcma_ctl_vmm.py": "0ace19de585bbeaed78dbd65b112d016380927c69bf7397c6272663c9f8006e5",
   "architecture/deploy_verified.sh": "0925a2c75d19cbf45349d5914f1890c2d85172c0c23c864fcce1cf592b20d3b8",
   "architecture/firecracker/agent_supervisor.py": "7799eb5ac94d833c7c00c2510bd4c356bb47aa5046bf3f98cdcda0f4550cf211",

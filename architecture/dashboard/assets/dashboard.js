@@ -2427,13 +2427,42 @@ async function testLLM(){
   $('llm_status').textContent = r.ok ? r.detalle : (r.error || t('error'));
 }
 
+async function loadClarificaciones(){
+  try {
+    const r = await fetch('/api/chat/clarifications').then(x=>x.json());
+    const box = $('clarif_box');
+    if(!box) return;
+    const list = (r && r.clarifications) || [];
+    window._clarif_pending = list;
+    if(!list.length){ box.innerHTML = ''; return; }
+    box.innerHTML = '<div style="background:#4a1515;color:#ffd7d7;padding:8px 10px;border:1px solid #b33;border-radius:6px;font-size:12px">' +
+      '⚠️ ' + list.length + ' clarificación(es) pendiente(s) (key revocada) ' +
+      '<button onclick="resolverClarificaciones()">Resolver</button>' +
+      '</div>';
+  } catch(e){}
+}
+
+async function resolverClarificaciones(){
+  const list = window._clarif_pending || [];
+  for(const c of list){
+    const supersede = confirm(
+      'Clave revocada: ' + c.key + ' = ' + JSON.stringify(c.value) + '\n\n' +
+      '¿Es un valor NUEVO (supersede) o un RE-APRENDIZAJE (relearn)?\n' +
+      'Aceptar = supersede · Cancelar = relearn'
+    );
+    await fetch('/api/chat/clarify', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({id: c.id, intent: supersede ? 'supersede' : 'relearn'})}).then(x=>x.json());
+  }
+  loadClarificaciones();
+}
+
 async function refresh(){
   try {
     const me = await fetch('/api/me').then(x=>x.json());
     if(!me.ok){ showLogin(); return; }
     ME = me.user;
   } catch(e){ return; }
-  await Promise.all([loadComponents(), loadObservabilidad(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidentes(), loadHerramientas(), loadAcciones(), loadMemoriaTimeline(), loadSocMemoria(), cargarRevocaciones(), loadDocumentos(), loadServicios(), loadVmConfig(), loadEgreso()]);
+  await Promise.all([loadComponents(), loadObservabilidad(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidentes(), loadHerramientas(), loadAcciones(), loadMemoriaTimeline(), loadSocMemoria(), cargarRevocaciones(), loadDocumentos(), loadServicios(), loadVmConfig(), loadEgreso(), loadClarificaciones()]);
 }
 
 $('mem_q').addEventListener('input', ()=>loadMemory());
