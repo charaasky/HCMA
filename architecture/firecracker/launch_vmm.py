@@ -11,9 +11,10 @@ Hypervisor es el VMM del modo GPU (Fase 1): mismo guest, misma frontera, **sin r
 `--net` está PROHIBIDO: la VM del agente no tiene red (en Firecracker es `network-interfaces: []`);
 Cloud Hypervisor no recibe `--net` y eso se testea.
 
-Nota (Fase 1.3): la convención de socket por-puerto (`<uds>_<port>`) para conexiones iniciadas por
-el guest hay que verificarla contra Cloud Hypervisor real; acá se asume la misma que Firecracker
-(`--vsock cid=<cid>,socket=<uds>`).
+Verificado (Fase 1.3): Cloud Hypervisor usa la MISMA convención que Firecracker para conexiones
+iniciadas por el guest: `<socket>_<port>` (docs/vsock.md de CH). El monitor escucha en STREAM
+(AF_UNIX/SOCK_STREAM, hcma_monitor_daemon.py), que es el default de CH (`socket_type=stream`).
+No hace falta shim ni cambio en el monitor; `--vsock cid=<cid>,socket=<uds>` alcanza.
 """
 import json
 import os
