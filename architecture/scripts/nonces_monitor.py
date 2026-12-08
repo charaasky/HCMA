@@ -58,6 +58,7 @@ class NonceRegistry:
         self.head_path = self.path + ".head"  # anchored head (detects tail truncation)
         self._consumidos = set()   # in-memory cache
         self._cabeza = ""          # hash of the last record (head of chain)
+        self._cabeza_previa = ""  # hash del registro anterior (para reparar crash append/ancla)
         self._epoch = current_epoch
         self._open = False
         self._offset = 0           # byte offset ya sincronizado (lectura incremental de la cola)
@@ -75,6 +76,7 @@ class NonceRegistry:
             except OSError as e:
                 raise NonceLogError(f"log de nonces inaccesible: {e}")
             prev = ""
+            prev_prev = ""
             for i, line in enumerate(lines):
                 try:
                     rec = json.loads(line)
@@ -89,8 +91,10 @@ class NonceRegistry:
                     if fail_closed:
                         raise NonceLogError(f"cadena rota en linea {i}")
                 self._consumidos.add(rec.get("nonce", ""))
+                prev_prev = prev
                 prev = rec.get("hash", "")
             self._cabeza = prev
+            self._cabeza_previa = prev_prev
             self._offset = os.path.getsize(self.path)
             # TAIL TRUNCATION DETECTION (Fable 7th): the head must match an anchor stored apart.
             # If the log was truncated (the last N lines were deleted), the internal chain remains
@@ -110,12 +114,27 @@ class NonceRegistry:
         if not self._open:
             raise NonceLogError("registro de nonces no abierto")
 
-    def _verify_cabeza_anclada(self, fail_closed=True):
-        """Compares the log head with the anchor stored apart (detects tail truncation).
+    def _escribir_ancla(self, head):
+        """Escribe el ancla de forma ATÓMICA (temp + os.replace): nunca deja un .head vacío/parcial
+        si el proceso muere a mitad de la escritura."""
+        os.makedirs(os.path.dirname(self.head_path), exist_ok=True)
+        tmp = self.head_path + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(head + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.head_path)
+        except OSError as e:
+            raise NonceLogError(f"no se pudo fijar el ancla: {e}")
 
-        If the .head file does not exist (first startup) and the log is not empty, it creates it
-        with the current head. If it exists and does not match the current head, the log was
-        TRUNCATED => fail-closed (even if the internal chain looks intact).
+    def _verify_cabeza_anclada(self, fail_closed=True):
+        """Compara la cabeza del log con el ancla aparte (detecta truncado de cola).
+
+        - Ancla ausente + log no vacío: primera vez, la fija.
+        - Ancla == cabeza_previa (log 1 registro adelante): crash entre append y ancla; se acepta y repara.
+        - Ancla vacía + log no vacío: escritura interrumpida => fail-closed.
+        - Ancla != cabeza (y no cabeza_previa): log truncado => fail-closed.
         """
         if os.path.exists(self.head_path):
             try:
@@ -123,22 +142,20 @@ class NonceRegistry:
                     anchor = f.read().strip()
             except OSError as e:
                 raise NonceLogError(f"ancla de cabeza inaccesible: {e}")
-            if anchor and anchor != self._cabeza:
-                if fail_closed:
+            if not anchor:
+                if self._cabeza and fail_closed:
+                    raise NonceLogError("ancla de cabeza vacía (escritura interrumpida)")
+                return
+            if anchor != self._cabeza:
+                if anchor == self._cabeza_previa:
+                    self._escribir_ancla(self._cabeza)
+                elif fail_closed:
                     raise NonceLogError(
                         f"log truncado: cabeza actual '{self._cabeza[:12]}...' != ancla "
                         f"'{anchor[:12]}...' (borraron la cola)")
         else:
-            # first startup: sets the anchor (only if the log is not empty)
             if self._cabeza:
-                try:
-                    os.makedirs(os.path.dirname(self.head_path), exist_ok=True)
-                    with open(self.head_path, "w", encoding="utf-8") as f:
-                        f.write(self._cabeza + "\n")
-                        f.flush()
-                        os.fsync(f.fileno())
-                except OSError as e:
-                    raise NonceLogError(f"no se pudo fijar el ancla: {e}")
+                self._escribir_ancla(self._cabeza)
 
     def consumido(self, nonce):
         """Was the nonce already consumed? (in-memory cache, synchronized with the log)."""
@@ -198,11 +215,8 @@ class NonceRegistry:
             self._consumidos.add(nonce)
             self._cabeza = new_hash
             self._offset = os.fstat(f.fileno()).st_size  # avanzar tras nuestro append
-            # update the head anchor (same dir)
-            with open(self.head_path, "w", encoding="utf-8") as hf:
-                hf.write(new_hash + "\n")
-                hf.flush()
-                os.fsync(hf.fileno())
+            # update the head anchor (same dir, atómico)
+            self._escribir_ancla(new_hash)
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
         return True
 
