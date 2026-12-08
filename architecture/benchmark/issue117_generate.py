@@ -404,43 +404,47 @@ EXAMPLE_NATURALS = {
     "la tía del usuario cultiva tomates en el balcón",  # ejemplo del prompt (formato, no contenido)
 }
 
+# Umbral de reescritura del prompt (fijado ANTES de ver resultados, commiteado): si más de 1/3 de los
+# triples falla el validador en la primera corrida, se revisa el prompt. No se ajusta a posteriori.
+VALIDATOR_REJECT_THRESHOLD = 1 / 3
+
 
 def validate_triples(triples):
-    """Valida el esquema de los triples del modelo. Devuelve lista de problemas (vacía = OK)."""
+    """Valida el esquema. Devuelve lista de (fid, rule, message); `rule` ∈ categorías para la tasa."""
     problems = []
     seen = set()
     example_norm = {_norm_ascii(e) for e in EXAMPLE_NATURALS}
     for t in triples:
         if not isinstance(t, dict):
-            problems.append(f"triple no es dict: {t!r}")
+            problems.append((None, "no-dict", f"triple no es dict: {t!r}"))
             continue
         fid = t.get("id")
-        for field in ("id", "lang", "natural", "subject", "attribute", "value"):
+        for field in ("id", "lang", "domain", "natural", "subject", "attribute", "value"):
             if not isinstance(t.get(field), str) or not t.get(field):
-                problems.append(f"triple {fid}: campo '{field}' ausente o no str")
+                problems.append((fid, "campo", f"campo '{field}' ausente o no str"))
         if t.get("lang") not in ("es", "en"):
-            problems.append(f"triple {fid}: lang inválido {t.get('lang')!r}")
+            problems.append((fid, "lang", f"lang inválido {t.get('lang')!r}"))
         if fid in seen:
-            problems.append(f"triple id duplicado: {fid}")
+            problems.append((fid, "dup", f"id duplicado {fid}"))
         seen.add(fid)
         nat = set(HR._norm_tokens(t.get("natural", "")))
         for field in ("subject", "attribute"):
             tok = set(HR._norm_tokens(t.get(field, "")))
             if len(tok) != 1:
-                problems.append(f"triple {fid}: {field} debe ser UNA palabra de contenido (got {sorted(tok)})")
+                problems.append((fid, "multiword", f"{field} debe ser UNA palabra (got {sorted(tok)})"))
             elif tok - nat:
-                problems.append(f"triple {fid}: {field} no está en natural: {sorted(tok - nat)}")
+                problems.append((fid, "no-en-natural", f"{field} no está en natural: {sorted(tok - nat)}"))
         vt = set(HR._norm_tokens(t.get("value", "")))
         if not vt:
-            problems.append(f"triple {fid}: value vacío")
+            problems.append((fid, "value", "value vacío"))
         elif vt - nat:
-            problems.append(f"triple {fid}: value no está en natural: {sorted(vt - nat)}")
+            problems.append((fid, "no-en-natural", f"value no está en natural: {sorted(vt - nat)}"))
         if _norm_ascii(t.get("natural", "")) in example_norm:
-            problems.append(f"triple {fid}: es el ejemplo del prompt (formato, no contenido)")
+            problems.append((fid, "ejemplo", "es el ejemplo del prompt (formato, no contenido)"))
     return problems
 
 
-def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling, prompt_path):
+def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling, prompt_path, prompt_version=None):
     """Asigna lo MECÁNICO (key, owner, visibility, revoked) desde los triples del modelo generador.
 
     El modelo produce solo {id, lang, natural, subject, attribute, value}. Acá:
@@ -456,9 +460,18 @@ def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling
         triples = triples.get("facts") or triples.get("triples") or []
     problems = validate_triples(triples)
     if problems:
-        print(f"assign-facts: {len(problems)} problema(s) de esquema:", file=sys.stderr)
-        for p in problems:
-            print(f"  ❌ {p}", file=sys.stderr)
+        from collections import Counter
+        bad_ids = {fid for fid, _r, _m in problems}
+        rule_counts = Counter(r for _f, r, _m in problems)
+        rate = len(bad_ids) / len(triples) if triples else 0.0
+        print(f"assign-facts: {len(problems)} problema(s) en {len(bad_ids)}/{len(triples)} triples "
+              f"({rate:.0%})", file=sys.stderr)
+        print(f"  por regla: {dict(rule_counts)}", file=sys.stderr)
+        for fid, _r, msg in problems:
+            print(f"  ❌ {fid if fid else '?'}: {msg}", file=sys.stderr)
+        if rate > VALIDATOR_REJECT_THRESHOLD:
+            print(f"  ⚠️ rechazo {rate:.0%} > {VALIDATOR_REJECT_THRESHOLD:.0%}: REVISAR el prompt "
+                  f"(umbral commiteado)", file=sys.stderr)
         sys.exit(1)
     owners = [o.strip() for o in owners.split(",") if o.strip()] or ["mauro"]
 
@@ -497,11 +510,22 @@ def assign_facts(triples_path, owners, revoked_count, seed, out, model, sampling
             cand["visibility"] = "private"
             private_owners.add(owner)
 
+    # reporte dominio × propietario (para verificar adversarial_scope: un dominio no debe quedar
+    # bajo un solo owner, o no hay pares privados del mismo dominio entre owners)
+    dom_owner = defaultdict(lambda: defaultdict(int))
+    for t, f in zip(triples, facts):
+        dom_owner[t.get("domain", "?")][f["owner"]] += 1
+    print("dominio × propietario:")
+    for dom in sorted(dom_owner):
+        row = dom_owner[dom]
+        print(f"  {dom:16} " + "  ".join(f"{o}={n}" for o, n in sorted(row.items())))
+
     prov = {
         "model": model,
         "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "prompt_sha256": hashlib.sha256(open(prompt_path, "rb").read()).hexdigest()
                          if prompt_path and os.path.isfile(prompt_path) else None,
+        "prompt_version": prompt_version,
         "sampling": sampling,
         "seed": seed,
         "raw_triples_sha256": hashlib.sha256(raw).hexdigest(),
@@ -541,6 +565,7 @@ def main():
     p4.add_argument("--model", help="identificador del modelo generador (procedencia)")
     p4.add_argument("--sampling", help="parámetros de muestreo (temp/top_p/...)")
     p4.add_argument("--prompt", default=os.path.join(HERE, "data", "issue117_facts_prompt.md"))
+    p4.add_argument("--prompt-version", help="versión del prompt (registro de iteración)")
     a = ap.parse_args()
 
     if a.cmd == "make-prompt":
@@ -555,7 +580,8 @@ def main():
             sys.exit(1)
         print(f"check-facts: OK ({len(facts)} hechos)")
     elif a.cmd == "assign-facts":
-        assign_facts(a.triples, a.owners, a.revoked, a.seed, a.out, a.model, a.sampling, a.prompt)
+        assign_facts(a.triples, a.owners, a.revoked, a.seed, a.out, a.model, a.sampling, a.prompt,
+                     a.prompt_version)
     else:
         process(a.facts, a.redactor, a.out, a.split, a.out_dir, a.holdout_ratio)
 

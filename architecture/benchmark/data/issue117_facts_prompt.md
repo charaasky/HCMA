@@ -50,9 +50,10 @@ Devolvé **SOLO** un JSON válido (lista), sin texto alrededor:
 
 ```json
 [
-  {"id": "ej1", "lang": "es", "natural": "la tía del usuario cultiva tomates en el balcón", "subject": "tía", "attribute": "cultiva", "value": "tomates"}
+  {"id": "ej1", "domain": "jardineria", "lang": "es", "natural": "la tía del usuario cultiva tomates en el balcón", "subject": "tía", "attribute": "cultiva", "value": "tomates"}
 ]
 ```
 
-(`ej1` es SOLO formato en un dominio ajeno; no lo reproduzcas. `id` corto y único; `lang` ∈ {"es","en"};
-las palabras de `subject`/`attribute`/`value` están textualmente en `natural`.)
+(`ej1` es SOLO formato en un dominio ajeno; no lo reproduzcas. `id` corto y único; `domain` es el tema
+de la lista de dominios; `lang` ∈ {"es","en"}; las palabras de `subject`/`attribute`/`value` están
+textualmente en `natural`.)
