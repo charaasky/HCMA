@@ -93,7 +93,8 @@ scripts/config \
   --enable PROC_FS \
   --enable SYSFS \
   --enable TTY \
-  --enable PRINTK
+  --enable PRINTK \
+  --enable PVH
 
 if [ "$PROFILE" = "ch" ]; then
   echo "==> profile 'ch': habilitar PCI + virtio-pci (Cloud Hypervisor usa virtio sobre PCI) ..."

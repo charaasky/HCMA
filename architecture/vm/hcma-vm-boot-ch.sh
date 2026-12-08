@@ -19,6 +19,7 @@ CH="${HCMA_CLOUD_HYPERVISOR:-/usr/bin/cloud-hypervisor}"
 TMPD="$(mktemp -d)"
 VSOCK="$TMPD/ch.vsock"
 SERIAL="$TMPD/serial.log"
+CHLOG="$TMPD/ch.stderr.log"
 TIMEOUT="${HCMA_CH_TIMEOUT:-25}"
 CMDLINE="console=ttyS0 reboot=k panic=1 init=/init"   # sin 'pci=off' (el perfil ch necesita PCI)
 
@@ -38,7 +39,7 @@ echo "== booteando Cloud Hypervisor (serial → $SERIAL) =="
   --cmdline "$CMDLINE" \
   --serial "file=$SERIAL" \
   --console off \
-  >/dev/null 2>&1 &
+  >/dev/null 2>"$CHLOG" &
 PID=$!
 
 found=0
@@ -63,8 +64,11 @@ if [ "$found" -eq 1 ]; then
   rm -rf "$TMPD"
   exit 0
 else
-  echo "❌ guest NO arrancó en ${TIMEOUT}s. Serial:" >&2
+  echo "❌ guest NO arrancó en ${TIMEOUT}s." >&2
+  echo "  serial:" >&2
   tail -40 "$SERIAL" 2>/dev/null >&2 || true
+  echo "  stderr de cloud-hypervisor:" >&2
+  tail -40 "$CHLOG" 2>/dev/null >&2 || true
   rm -rf "$TMPD"
   exit 1
 fi
