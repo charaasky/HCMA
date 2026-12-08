@@ -14,6 +14,7 @@ The epoch lives OUTSIDE the versioned store (the monitor's own file), so a store
 revert it. It is a monotonic counter that only the operator (or the monitor, on an explicit
 restore) increments.
 """
+import fcntl
 import os
 import sys
 
@@ -36,9 +37,12 @@ def _read_epoch(path=None):
     try:
         with open(path, "r", encoding="utf-8") as f:
             v = f.read().strip()
-        return int(v)
-    except (OSError, ValueError) as e:
+    except OSError as e:
         raise EpochError(f"época inválida: {e}")
+    # Solo un contador monótono de dígitos ASCII (rechaza '-5', '1_0', '²', vacío...).
+    if not v or not all("0" <= ch <= "9" for ch in v):
+        raise EpochError(f"época inválida: no es un entero de dígitos ASCII: {v!r}")
+    return int(v)
 
 
 def current_epoch(path=None):
@@ -51,16 +55,27 @@ def increment_epoch(path=None):
 
     Fail-closed: if the file is missing, it does NOT create a new one by magic (that would reset
 the counter and re-enable old authorizations). It requires the epoch to already exist.
-    Returns the new epoch.
+    The read-modify-write is serialized with fcntl.flock on a stable lock file, and the new value
+    is written to a temp file and atomically moved with os.replace (readers never see a truncated
+    file). Returns the new epoch.
     """
     path = path or EPOCH_PATH
-    current = _read_epoch(path)
-    new_value = current + 1
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(str(new_value) + "\n")
-        f.flush()
-        os.fsync(f.fileno())
-    return new_value
+    lock_path = path + ".lock"
+    lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        current = _read_epoch(path)
+        new_value = current + 1
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(str(new_value) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        return new_value
+    finally:
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        os.close(lock_fd)
 
 
 if __name__ == "__main__":

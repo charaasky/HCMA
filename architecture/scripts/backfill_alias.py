@@ -109,8 +109,8 @@ def main(argv):
             keys = []
             for s in confirmaciones:
                 keys += [r["key"] for r in m.conn.execute(
-                    "SELECT key FROM facts WHERE (key=? OR key LIKE ?) AND authority=1 AND stale=0",
-                    (s, s + ":%")).fetchall()]
+                    "SELECT key FROM facts WHERE (key=? OR substr(key,1,?)=?) AND authority=1 AND stale=0",
+                    (s, len(s) + 1, s + ":")).fetchall()]
         finally:
             m.close()
         for k in keys:
