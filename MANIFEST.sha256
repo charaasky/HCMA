@@ -1,5 +1,5 @@
 {
- "commit": "84d7031cd1da75c5b06584d55b9caf11fc9b2050",
+ "commit": "5697b5af887966361a952ecaa42b427963406857",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/faults.py": "a700e1ceaa11f61c979ce99883252715ed2ee038bdfb8b1d603da0ec876f072c",
@@ -107,8 +107,9 @@
   "architecture/llm-egress/hcma-key-custody.sh": "8a9765cf0d99feb789f93dd758acc5bb3742012687d9358b6535e90ce3a9f2ad",
   "architecture/mcp-egress/deploy.sh": "e58102813d934f406cfbeae6f5e43e9cf7847006bc8195da0e659b322d749211",
   "architecture/mcp-egress/firewall_mcp_egress.sh": "fde3772b2669cf669a23ecf6a320e672af8c8df433bfe8b994553e2007ae9d52",
-  "architecture/px-motor/deploy.sh": "b1b901b9e1cb0e4f81b196d8ad0767553a0cc1f7df0d3a91d2187522ac9b0d09",
+  "architecture/px-motor/deploy.sh": "136e5c7450dfb6cf9ce6ea4759a086b66237a92ef706eabaf84d21aa91c2b72b",
   "architecture/px-motor/generate_policy.py": "7f6321dc7822783977ec880c1df4eb2a3b6c10dca1d9dd833390e2c5f8211546",
+  "architecture/px-motor/test_generate_policy.py": "d2a57d8ee62413360135d3b7350774ad1b6d4d22e27278b31b0327e34aced4c9",
   "architecture/scripts/ablation.py": "487cb0f4cef386d15b78229074d3ad0c06d47107106718d2f87e4cb48e0b80dd",
   "architecture/scripts/ablation_lean_abc.py": "a11e666a8f41b3b6a1be71c8cace92b60426f096151e6f84b74db914b6a04907",
   "architecture/scripts/action_governance.py": "a8ad28bd16dae40e3eacedde674d17f11eaf9ef3c8351cd1ee986eeb61e742e4",
