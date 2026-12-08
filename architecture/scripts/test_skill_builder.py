@@ -136,5 +136,36 @@ check("7b. testbench_hash es ESTABLE (no depende de los tests_dorados del diseñ
       r["testbench_hash"] == r2["testbench_hash"] == r5["testbench_hash"],
       f"{r['testbench_hash']} vs {r2['testbench_hash']}")
 
+print("\n[8] REINTENTO GUIADO: el prompt incluye código previo + detalle del fallo")
+p = CS._regen_prompt("diseñame un reloj",
+                     [{"id": "t1", "inputs": {"f_cristal_Hz": 32768.0}, "esperado": {"f_salida_Hz": 2.0}}],
+                     ["f_salida_Hz = f_cristal_Hz / 2^15"], 2,
+                     code_previo="def calcular(inputs):\n    return {'f_salida_Hz': 1.0}",
+                     detalle_fallo=["t1.f_salida_Hz: 1.0 != 2.0"])
+check("8a. prompt incluye el impl previo", "def calcular" in p and "PREVIOUS IMPLEMENTATION" in p, p[:200])
+check("8b. prompt incluye el detalle got!=want", "t1.f_salida_Hz: 1.0 != 2.0" in p, p[:200])
+check("8c. prompt mantiene request y attempt", "diseñame un reloj" in p and "attempt 2" in p, p[:200])
+
+p2 = CS._regen_prompt("r", [], [], 1)
+check("8d. sin feedback no incluye secciones nuevas (backwards compat)",
+      "PREVIOUS IMPLEMENTATION" not in p2 and "WHAT FAILED" not in p2, p2)
+
+print("\n[9] REINTENTO GUIADO: build_skill pasa code + detalle a _regenerate_impl")
+captured = {}
+def _fake_regen(request, tests, formulas, attempt, code_previo=None, detalle_fallo=None):
+    captured["code_previo"] = code_previo
+    captured["detalle_fallo"] = detalle_fallo
+    return None  # no hay impl nuevo; el lazo debe cortar sin colgar
+_orig_regen = CS._regenerate_impl
+CS._regenerate_impl = _fake_regen
+try:
+    m9 = mem()
+    r9 = CS.build_skill(m9, "reloj", design=INCONSISTENT_DESIGN, use_llm=True, search_web=False)
+finally:
+    CS._regenerate_impl = _orig_regen
+check("9a. code_previo no vacío (se pasó el impl que falló)", bool(captured.get("code_previo")), str(captured))
+check("9b. detalle_fallo no vacío (se pasó el fallo)", bool(captured.get("detalle_fallo")), str(captured))
+check("9c. detalle incluye got != want", any("!=" in str(d) for d in captured.get("detalle_fallo", [])), str(captured))
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)
