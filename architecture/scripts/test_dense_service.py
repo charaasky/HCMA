@@ -174,6 +174,45 @@ def test_persistence_rebuild_from_disk():
         os.remove(db)
 
 
+def test_delete_invalidates_persisted_index():
+    """El borrado gobernado debe invalidar el índice persistido Y limpiar los archivos viejos.
+
+    Caso real: hablo de mi perra con sinónimos/apodos, borro todo por árbol, y tras un reinicio
+    el índice denso no debe servir el hecho borrado ni dejar su valor en claro en el cache viejo."""
+    fd, db = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    m = HCMAMemorySQLite(db, create_schema=True)
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    m.write("alias_perra", "luna", source="usuario", verified=True)
+    m.close()
+
+    _setup(db)
+    cache_dir = D.CACHE_DIR
+    try:
+        r0 = D.retrieve("perro", top_k=5, usuario=None)
+        check(any(f["key"] == "color_perro" for f in r0), "delete: hecho presente antes de borrar")
+        seq_before = D._store_version()
+        check(len(os.listdir(cache_dir)) == 2, "delete: índice persistido (2 archivos) antes de borrar")
+
+        m = HCMAMemorySQLite(db, create_schema=False)
+        m.delete("color_perro", author="alice", reason="pii", category="pii")
+        m.close()
+        check(D._store_version() > seq_before, "delete: MAX(seq) cambió tras borrar")
+
+        # restart (reset de memoria): reconstruye/recarga y el hecho borrado no aparece
+        _reset()
+        r1 = D.retrieve("perro", top_k=5, usuario=None)
+        check(not any(f["key"] == "color_perro" for f in r1),
+              "delete: tras restart el hecho borrado NO se sirve")
+
+        # derecho al olvido: los archivos del seq VIEJO se eliminaron (no queda el valor en claro)
+        stale = [f for f in os.listdir(cache_dir) if (".%d." % seq_before) in f]
+        check(not stale, f"delete: archivos del seq viejo limpiados (stale={stale})")
+    finally:
+        _teardown(cache_dir)
+        os.remove(db)
+
+
 def main():
     try:
         import numpy  # noqa: F401  (retrieve lo necesita)
@@ -181,11 +220,12 @@ def main():
         print("SKIP: numpy no disponible (correr con .venv-semantic/bin/python)")
         sys.exit(0)
 
-    print("== test_dense_service (SO_PEERCRED + invalidación + concurrencia + A/B) ==")
+    print("== test_dense_service (SO_PEERCRED + invalidación + concurrencia + A/B + borrado) ==")
     test_peer_uid()
     test_cache_invalidation_end_to_end()
     test_concurrency_alice_bob()
     test_persistence_rebuild_from_disk()
+    test_delete_invalidates_persisted_index()
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
 

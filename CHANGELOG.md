@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (privacidad): el índice dense persistido dejaba el valor borrado en claro — 2026-12-08
+
+- **Corrección (ALTA, privacidad)** `architecture/scripts/dense_retrieval_service.py` — al persistir
+  el índice (B), quedaban en disco los archivos del seq ANTERIOR con el valor del hecho borrado en
+  claro (`docs.json`). Ahora `_save_index` llama `_cleanup_stale`: tras escribir el índice del seq
+  vigente, elimina los archivos viejos de ese usuario. El borrado gobernado ya invalidaba el SERVIDO
+  (el seq cambia → rebuild sin el hecho); faltaba no dejar el contenido viejo en el cache.
+- **Test** `test_dense_service.py::test_delete_invalidates_persisted_index` — build → delete →
+  restart → el hecho no se sirve Y los archivos del seq viejo se limpiaron.
+- **Verificado por ejecución** — `test_dense_service.py` (0 FAIL).
+
 ## Perf (dense): modelo único compartido (A) + índice persistido (B) — 2026-12-08
 
 - **Corrección (perf)** `architecture/scripts/dense_retrieval_service.py` — (A) el modelo
