@@ -261,6 +261,35 @@ def _egresar_manual(intent, req, ip, ips, max_bytes, timeout, _sent=None):
     return _snapshot(intent, req, body)
 
 
+def _dechunk(body):
+    """Decodes an HTTP/1.1 `Transfer-Encoding: chunked` body into its raw content.
+
+    Returns the raw `body` unchanged if the framing is malformed (fail-open for hashing the
+    exact bytes received, but never a crash)."""
+    out = bytearray()
+    data = body
+    try:
+        while True:
+            i = data.find(b"\r\n")
+            if i < 0:
+                return body
+            try:
+                size = int(data[:i].split(b";")[0].strip(), 16)
+            except ValueError:
+                return body
+            rest = data[i + 2:]
+            if size == 0:
+                return bytes(out)
+            if len(rest) < size + 2:
+                return body
+            out += rest[:size]
+            if rest[size:size + 2] != b"\r\n":
+                return body
+            data = rest[size + 2:]
+    except Exception:
+        return body
+
+
 def _snapshot(intent, req, body_bytes):
     """Builds the hashed snapshot (content-addressed evidence).
 
@@ -289,10 +318,15 @@ def _snapshot(intent, req, body_bytes):
                 status = None
     if status is not None and 300 <= status < 400:
         redirect_no_seguido = True
+    chunked = False
     for line in lines[1:]:
-        if line.lower().startswith(b"content-type:"):
+        low = line.lower()
+        if content_type is None and low.startswith(b"content-type:"):
             content_type = line.split(b":", 1)[1].strip().decode("ascii", "replace")[:128]
-            break
+        elif low.startswith(b"transfer-encoding:") and b"chunked" in low:
+            chunked = True
+    if chunked:
+        body_content = _dechunk(body_content)
     # (issue #33) content hash over the BODY only (reproducible); n_bytes keeps the total raw
     # size for the byte-cap/audit metric.
     dig = hashlib.sha256(body_content).hexdigest()

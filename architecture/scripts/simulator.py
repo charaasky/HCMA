@@ -68,16 +68,20 @@ def _correr_raw(netlist, timeout=60):
     """Runs ngspice -b on `netlist` in a temp dir, with SANDBOX (resource limits and
     isolated environment). Returns the temp directory."""
     tmp = tempfile.mkdtemp(prefix="ngspice_")
-    cir = os.path.join(tmp, "net.cir")
-    with open(cir, "w") as f:
-        f.write(netlist)
-    env = _environment()
-    # isolation: HOME to a temp dir (not the real home, where the key is)
-    env["HOME"] = tmp
-    env["TMPDIR"] = tmp
-    subprocess.run([NGSPICE_BIN, "-b", cir], capture_output=True, text=True,
-                   env=env, cwd=tmp, timeout=timeout,
-                   preexec_fn=_resource_limits())
+    try:
+        cir = os.path.join(tmp, "net.cir")
+        with open(cir, "w") as f:
+            f.write(netlist)
+        env = _environment()
+        # isolation: HOME to a temp dir (not the real home, where the key is)
+        env["HOME"] = tmp
+        env["TMPDIR"] = tmp
+        subprocess.run([NGSPICE_BIN, "-b", cir], capture_output=True, text=True,
+                       env=env, cwd=tmp, timeout=timeout,
+                       preexec_fn=_resource_limits())
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
     return tmp
 
 
@@ -211,22 +215,25 @@ def rc_cutoff_frequency(R_ohm, C_uF, start=10.0, stop=1e6, puntos=20000, decimal
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(netlist)
-    raw = _search_raw(tmp)
-    freq, series, names = _parsear_raw(raw)
-    idx = names.index("v(n2)")
-    vmag = _magnitudes(series[idx])
-    target = 0.7071067811865476  # -3dB relative to DC (=1.0, capacitor open)
-    out = None
-    for k in range(len(vmag) - 1):
-        if vmag[k] >= target >= vmag[k + 1]:
-            f0, f1 = freq[k], freq[k + 1]
-            v0, v1 = vmag[k], vmag[k + 1]
-            frac = (target - v0) / (v1 - v0) if v1 != v0 else 0.0
-            out = f0 + (f1 - f0) * frac
-            break
-    if out is None:
-        out = float(freq[0])
-    return round(float(out), decimales)
+    try:
+        raw = _search_raw(tmp)
+        freq, series, names = _parsear_raw(raw)
+        idx = names.index("v(n2)")
+        vmag = _magnitudes(series[idx])
+        target = 0.7071067811865476  # -3dB relative to DC (=1.0, capacitor open)
+        out = None
+        for k in range(len(vmag) - 1):
+            if vmag[k] >= target >= vmag[k + 1]:
+                f0, f1 = freq[k], freq[k + 1]
+                v0, v1 = vmag[k], vmag[k + 1]
+                frac = (target - v0) / (v1 - v0) if v1 != v0 else 0.0
+                out = f0 + (f1 - f0) * frac
+                break
+        if out is None:
+            out = float(freq[0])
+        return round(float(out), decimales)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def resonancia_lc(L_mH, C_uF, start=10.0, stop=1e5, puntos=20000, decimales=2):
@@ -250,19 +257,22 @@ def resonancia_lc(L_mH, C_uF, start=10.0, stop=1e5, puntos=20000, decimales=2):
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(netlist)
-    raw = _search_raw(tmp)
-    freq, series, names = _parsear_raw(raw)
-    idx = names.index("v(n2)")
-    vmag = _magnitudes(series[idx])
-    # frequency where the magnitude is maximum = resonance
-    j = int(__import__("numpy").argmax(vmag))
-    f_res = float(freq[j])
-    f_analitico = 1.0 / (2 * math.pi * math.sqrt(L * C))
-    return {
-        "f_simulada_Hz": round(f_res, decimales),
-        "f_analitica_Hz": round(f_analitico, decimales),
-        "error_relativo": round(abs(f_res - f_analitico) / f_analitico, 4),
-    }
+    try:
+        raw = _search_raw(tmp)
+        freq, series, names = _parsear_raw(raw)
+        idx = names.index("v(n2)")
+        vmag = _magnitudes(series[idx])
+        # frequency where the magnitude is maximum = resonance
+        j = int(__import__("numpy").argmax(vmag))
+        f_res = float(freq[j])
+        f_analitico = 1.0 / (2 * math.pi * math.sqrt(L * C))
+        return {
+            "f_simulada_Hz": round(f_res, decimales),
+            "f_analitica_Hz": round(f_analitico, decimales),
+            "error_relativo": round(abs(f_res - f_analitico) / f_analitico, 4),
+        }
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -295,29 +305,32 @@ def thd_tanque_resonante(L_mH, C_uF, f_fund=50.0, decimales=1):
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
     tmp = _correr_raw(netlist)
-    raw = _search_raw(tmp)
-    freq, series, names = _parsear_raw(raw)
-    dt = float(np.median(np.diff(freq)))
+    try:
+        raw = _search_raw(tmp)
+        freq, series, names = _parsear_raw(raw)
+        dt = float(np.median(np.diff(freq)))
 
-    def _thd(sig):
-        s = np.array(sig) - np.array(sig).mean()
-        X = np.fft.rfft(s * np.hanning(len(s)))
-        freqs = np.fft.rfftfreq(len(s), dt)
-        mag = np.abs(X)
-        b = np.where((freqs >= 40) & (freqs <= 70))[0]
-        fund = b[int(np.argmax(mag[b]))]
-        ff = freqs[fund]
-        harm = 0.0
-        for k in range(2, 16):
-            j = int(np.argmin(np.abs(freqs - k * ff)))
-            harm += mag[j] ** 2
-        return np.sqrt(harm) / mag[fund] * 100
+        def _thd(sig):
+            s = np.array(sig) - np.array(sig).mean()
+            X = np.fft.rfft(s * np.hanning(len(s)))
+            freqs = np.fft.rfftfreq(len(s), dt)
+            mag = np.abs(X)
+            b = np.where((freqs >= 40) & (freqs <= 70))[0]
+            fund = b[int(np.argmax(mag[b]))]
+            ff = freqs[fund]
+            harm = 0.0
+            for k in range(2, 16):
+                j = int(np.argmin(np.abs(freqs - k * ff)))
+                harm += mag[j] ** 2
+            return np.sqrt(harm) / mag[fund] * 100
 
-    idx_in = names.index("v(3)")
-    idx_out = names.index("v(4)")
-    thd_in = _thd([a for a, _ in series[idx_in]])
-    thd_out = _thd([a for a, _ in series[idx_out]])
-    return round(thd_in, decimales), round(thd_out, decimales)
+        idx_in = names.index("v(3)")
+        idx_out = names.index("v(4)")
+        thd_in = _thd([a for a, _ in series[idx_in]])
+        thd_out = _thd([a for a, _ in series[idx_out]])
+        return round(thd_in, decimales), round(thd_out, decimales)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":
