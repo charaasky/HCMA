@@ -49,11 +49,11 @@ AUDIT_MAX_BYTES = 10 << 20
 MAX_CONCURRENT = int(os.environ.get("HCMA_MCP_EGRESS_MAX_CONC", "8"))
 TIMEOUT_S = float(os.environ.get("HCMA_MCP_EGRESS_TIMEOUT", "60"))
 
-_RE_SERVER = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")      # = _MCP_ID_RE
-_RE_TOOL = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")      # = _MCP_TOOL_RE
-_RE_HASH = re.compile(r"^sha256:[0-9a-f]{64}$")             # = _MCP_HASH_RE
-_RE_HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
-_RE_PATH = re.compile(r"^/[A-Za-z0-9._~/:-]{0,200}$")
+_RE_SERVER = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}\Z")      # = _MCP_ID_RE
+_RE_TOOL = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}\Z")      # = _MCP_TOOL_RE
+_RE_HASH = re.compile(r"^sha256:[0-9a-f]{64}\Z")             # = _MCP_HASH_RE
+_RE_HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\Z")
+_RE_PATH = re.compile(r"^/[A-Za-z0-9._~/:-]{0,200}\Z")
 _AUTH_STYLES = ("none", "bearer", "x-api-key")
 
 

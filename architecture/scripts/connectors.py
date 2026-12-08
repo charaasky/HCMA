@@ -19,6 +19,7 @@ Each connector returns a dict with {ok, observables, detalle, extract_hash} so t
 orchestrator registers it as `sim:*` and evaluates coherence (I-SIM).
 """
 import os
+import shutil
 import subprocess
 import tempfile
 import hashlib
@@ -258,8 +259,13 @@ mergePatchPairs ();
     except FileNotFoundError as e:
         # binario de OpenFOAM ausente (deps no instaladas): fail-closed, no un crash que tumbe
         # el proceso llamador. El test y el demo de este módulo ya no mueren por esto.
+        shutil.rmtree(tmp, ignore_errors=True)
         return {"ok": False, "observables": {"n_celdas": None},
                 "detalle": f"openfoam no instalado: {e}", "herramienta": "openfoam"}
+    except subprocess.TimeoutExpired as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return {"ok": False, "observables": {"n_celdas": None},
+                "detalle": f"openfoam timeout: {e}", "herramienta": "openfoam"}
     ok = r1.returncode == 0 and r2.returncode == 0
     # observables derivados: number of cells and whether checkMesh reports 0 errors
     n_celdas = None
@@ -272,6 +278,7 @@ mergePatchPairs ();
     detail = (r1.stderr or r1.stdout or "").strip()[-160:]
     if not ok:
         detail = detail if detail else (r2.stderr or r2.stdout or "").strip()[-160:]
+    shutil.rmtree(tmp, ignore_errors=True)
     return {
         "ok": ok,
         "observables": {"n_celdas": n_celdas},
@@ -332,9 +339,14 @@ def connector_kicad(artifacto):
     Returns a derived result with the PDF path as an observable."""
     import uuid
     netlist = artifacto.get("netlist") or {}
+    if not isinstance(netlist, dict):
+        return {"ok": False, "detalle": "netlist inválida (se espera un dict)", "herramienta": "kicad"}
     components = netlist.get("componentes") or []
     if not components:
         return {"ok": False, "detalle": "sin netlist", "herramienta": "kicad"}
+    for c in components:
+        if not isinstance(c, dict):
+            return {"ok": False, "detalle": "componente inválido (se espera un dict)", "herramienta": "kicad"}
 
     KICAD_CLI = "kicad-cli"
     tmp = tempfile.mkdtemp(prefix="kicad_")
@@ -357,7 +369,7 @@ def connector_kicad(artifacto):
         libs.append('\t\t\t(exclude_from_sim no)')
         libs.append('\t\t\t(in_bom yes)')
         libs.append('\t\t\t(on_board yes)')
-        libs.append(f'\t\t\t(property "Reference" "{ref}" (at 0 -7.62 0)')
+        libs.append(f'\t\t\t(property "Reference" "{esc(ref)}" (at 0 -7.62 0)')
         libs.append('\t\t\t\t(effects (font (size 1.27 1.27))))')
         libs.append(f'\t\t\t(property "Value" "{esc(c.get("nombre", ""))}" (at 0 7.62 0)')
         libs.append('\t\t\t\t(effects (font (size 1.27 1.27))))')
@@ -397,7 +409,7 @@ def connector_kicad(artifacto):
         y = 50 + (i // 4) * 30
         inst.append(f'\t(symbol (lib_id "{esc(ref)}") (at {x:.2f} {y:.2f} 0) (unit 1)')
         inst.append('\t\t(in_bom yes) (on_board yes)')
-        inst.append(f'\t\t(property "Reference" "{ref}" (at {x:.2f} {y-7.62:.2f} 0)')
+        inst.append(f'\t\t(property "Reference" "{esc(ref)}" (at {x:.2f} {y-7.62:.2f} 0)')
         inst.append('\t\t\t(effects (font (size 1.27 1.27))))')
         inst.append(f'\t\t(property "Value" "{esc(c.get("nombre", ""))}" (at {x:.2f} {y+7.62:.2f} 0)')
         inst.append('\t\t\t(effects (font (size 1.27 1.27))))')
@@ -419,11 +431,19 @@ def connector_kicad(artifacto):
         f.write("\n".join(content))
 
     # export to PDF
-    r = subprocess.run([KICAD_CLI, "sch", "export", "pdf", "-o", pdf, sch],
-                       capture_output=True, text=True, timeout=120)
+    try:
+        r = subprocess.run([KICAD_CLI, "sch", "export", "pdf", "-o", pdf, sch],
+                           capture_output=True, text=True, timeout=120)
+    except FileNotFoundError as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return {"ok": False, "detalle": f"kicad-cli no instalado: {e}", "herramienta": "kicad"}
+    except subprocess.TimeoutExpired as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return {"ok": False, "detalle": f"kicad-cli timeout: {e}", "herramienta": "kicad"}
     if os.path.exists(pdf):
         return {"ok": True, "observables": {"pdf": pdf, "n_componentes": len(components)},
                 "detalle": "kicad sch export pdf ok", "herramienta": "kicad"}
+    shutil.rmtree(tmp, ignore_errors=True)
     return {"ok": False, "detalle": (r.stderr or r.stdout or "").strip()[-200:],
             "herramienta": "kicad"}
 
@@ -571,6 +591,10 @@ def derivar(tool_id, artifacto, m=None, objective_id="", declared_risk=None):
 
     P0-c: the effective risk is max(static, arguments, declared). The model CANNOT lower it.
     """
+    if not isinstance(artifacto, dict):
+        return {"ok": False, "bloqueado": True, "herramienta": tool_id,
+                "detalle": (f"BLOQUEADO: artefacto de '{tool_id}' inválido (se espera un dict, "
+                            f"recibido {type(artifacto).__name__})")}
     # Fable P0 (unreachable ablation flags): the gate of EVERY action with effects requires
     # verified startup (fail-closed). If a defense was left off without test mode, ABORT
     # instead of operating with the monitor down.

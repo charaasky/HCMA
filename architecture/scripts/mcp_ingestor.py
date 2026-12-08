@@ -31,7 +31,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 # id de registro: allowlist positiva, acotado. Sin metadatos de red ni espacios.
-_RE_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
+_RE_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}\Z")
 # control / bidi / zero-width (superficie de inyección): rechazadas en strings
 _RE_CHARS_RAROS = re.compile(r"[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 _MAX_STR = 200

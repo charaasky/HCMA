@@ -69,9 +69,9 @@ DEFAULT_HOSTS = {
 AUTH_STYLES = ("bearer", "x-api-key", "x-goog-api-key")
 FIELDS_REQ = {"v", "op", "trace_id", "method", "host", "path", "headers", "key", "timeout_s"}
 HEADERS_OK = {"content-type", "accept", "anthropic-version", "http-referer", "x-title"}
-_RE_TRACE = re.compile(r"^[0-9a-f]{8,32}$")
-_RE_PATH = re.compile(r"^/[A-Za-z0-9._~/:-]{0,200}$")
-_RE_HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
+_RE_TRACE = re.compile(r"^[0-9a-f]{8,32}\Z")
+_RE_PATH = re.compile(r"^/[A-Za-z0-9._~/:-]{0,200}\Z")
+_RE_HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\Z")
 
 
 class BlockedRequest(Exception):
