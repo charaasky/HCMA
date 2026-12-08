@@ -51,7 +51,8 @@ def _host_private(url):
     except Exception:
         return True
     return (ip.is_private or ip.is_loopback or ip.is_link_local
-            or ip.is_reserved or ip.is_multicast or ip.is_unspecified)
+            or ip.is_reserved or ip.is_multicast or ip.is_unspecified
+            or not ip.is_global)
 
 
 def fetch_pdf(url, destination):

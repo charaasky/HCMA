@@ -91,6 +91,8 @@ def _value_hash(value):
 _SENTINEL_VALUES = {
     "desconocido", "desconocida", "no sé", "no se", "no lo sé", "no lo se",
     "n/a", "na", "none", "null", "sin datos", "sin dato", "no sabe",
+    # equivalentes en inglés (el gate no debe depender del idioma)
+    "unknown", "i don't know", "i do not know", "no data", "not available",
 }
 
 
