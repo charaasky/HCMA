@@ -21,6 +21,7 @@ Hard rules (Fable P0):
   - There are no summaries in MCP: complete canonical args.
   - There are no descriptive fields (`resumen`, `descripcion`, `nota`): everything present executes.
 """
+import math
 import re
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -54,15 +55,18 @@ class InvalidIntentError(ValueError):
 
 # (hallazgo 9) path/clave estrictos: el path se reensambla a mano en la request; sin '?','#',
 # espacios ni dot-segments (parser differential / path traversal). La clave de query va quoted.
-_PATH_RE = re.compile(r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$")
-_CLAVE_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
+_PATH_RE = re.compile(r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*\Z")
+_CLAVE_RE = re.compile(r"^[A-Za-z0-9._~-]+\Z")
 
 # (MCP, Fable M0) IDs del catálogo gobernado: allowlist POSITIVA (no denylist). server_id y tool
 # son IDs catalogados, no URLs ni metadatos de red. hash_schema es el digest del schema PINEADO
 # (sha256:<64 hex>), no un prefijo suelto. Longitudes acotadas contra abuso de tamaño.
-_MCP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
-_MCP_TOOL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
-_MCP_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_MCP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}\Z")
+_MCP_TOOL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}\Z")
+_MCP_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}\Z")
+
+# (RFC 1035) host labels: non-empty, <=63 chars, alphanumeric + hyphen, no leading/trailing hyphen.
+_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
 
 def _validate_path(path):
@@ -80,8 +84,9 @@ def _normalize_host(host):
     """Validates/normalizes a host to ASCII (punycode for international domains).
 
     The host travels in punycode; percent-encoding is shown raw and decoded in the signer's render,
-    but here we only require it to be a syntactically valid hostname. We do not resolve DNS (the
-    proxy does that); only shape.
+    but here we only require it to be a syntactically valid hostname (RFC 1035: labels non-empty,
+    <=63 chars, no leading/trailing hyphen; total length <=253). We do not resolve DNS (the proxy
+    does that); only shape.
     """
     if not isinstance(host, str) or not host:
         raise InvalidIntentError("host is empty")
@@ -93,11 +98,15 @@ def _normalize_host(host):
             host = host.encode("ascii").decode("ascii")
     except (UnicodeError, ValueError, AttributeError) as e:
         raise InvalidIntentError(f"invalid host: {e}")
-    # rejects hosts with characters not allowed in a hostname (spaces, path, userinfo, etc.)
-    if not host.replace("-", "").replace(".", "").replace("_", "").isalnum() or \
-            "/" in host or ":" in host or "@" in host or " " in host:
-        raise InvalidIntentError(f"invalid host: {host!r}")
-    return host.lower()
+    host = host.lower()
+    if host.endswith("."):
+        raise InvalidIntentError(f"invalid host (must not end with a dot): {host!r}")
+    if len(host) > 253:
+        raise InvalidIntentError(f"host exceeds 253 chars: {host!r}")
+    for label in host.split("."):
+        if not _LABEL_RE.match(label):
+            raise InvalidIntentError(f"invalid host label: {label!r}")
+    return host
 
 
 def _normalize_query(query):
@@ -125,7 +134,7 @@ def _normalize_query(query):
             raise InvalidIntentError(f"invalid query key: {key!r}")
         if kind not in ("string", "int", "float"):
             raise InvalidIntentError(f"unsupported query type: {kind}")
-        if not isinstance(max_len, int) or max_len <= 0 or max_len > 1024:
+        if isinstance(max_len, bool) or not isinstance(max_len, int) or max_len <= 0 or max_len > 1024:
             raise InvalidIntentError(f"query max_len out of range: {max_len}")
         # the value is validated by type and bounded by max_len (string) or range (num)
         if kind == "string":
@@ -138,10 +147,41 @@ def _normalize_query(query):
                 raise InvalidIntentError("boolean is not a valid query number")
             if kind == "int" and not isinstance(value, int):
                 raise InvalidIntentError("int parameter must be an integer")
-            if kind == "float" and not isinstance(value, (int, float)):
-                raise InvalidIntentError("float parameter must be numeric")
+            if kind == "float":
+                if not isinstance(value, (int, float)):
+                    raise InvalidIntentError("float parameter must be numeric")
+                if not math.isfinite(float(value)):
+                    raise InvalidIntentError("float parameter must be finite")
         out.append({"clave": key, "valor": value, "tipo": kind, "max_len": max_len})
     return out
+
+
+def _validate_json_pure(value, depth=0, where="args"):
+    """Rejects non-JSON values (bytes/set/tuple), non-str dict keys, non-finite floats, and
+    excessive nesting. Used for MCP args so the canonical serialization (what gets signed) is
+    exactly the JSON that gets reconstructed and executed — no `default=str` fallback can diverge.
+    """
+    if depth > 32:
+        raise InvalidIntentError(f"{where}: nesting too deep")
+    if value is None or isinstance(value, (bool, str)):
+        return
+    if isinstance(value, int):
+        return
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise InvalidIntentError(f"{where}: non-finite float")
+        return
+    if isinstance(value, list):
+        for item in value:
+            _validate_json_pure(item, depth + 1, where)
+        return
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if not isinstance(k, str):
+                raise InvalidIntentError(f"{where}: dict keys must be strings")
+            _validate_json_pure(v, depth + 1, where)
+        return
+    raise InvalidIntentError(f"{where}: value of type {type(value).__name__} is not pure JSON")
 
 
 def validate_http(intent):
@@ -212,6 +252,7 @@ def validate_mcp(intent):
         raise InvalidIntentError("hash_schema must be sha256:<64 hex> (pinned schema digest)")
     if not isinstance(args, dict):
         raise InvalidIntentError("args must be a complete dictionary (no summaries)")
+    _validate_json_pure(args, where="args")
     return {
         "schema": SCHEMA_V1,
         "tipo": "mcp",
@@ -243,7 +284,7 @@ def canon_intent(intent):
     import json
     intent = validate_intent(intent)
     return json.dumps(intent, sort_keys=True, ensure_ascii=False,
-                      separators=(",", ":"), default=str)
+                      separators=(",", ":"))
 
 
 if __name__ == "__main__":

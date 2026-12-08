@@ -1,13 +1,32 @@
-# HCMA — Governed, Versioned Memory for LLM Agents
+# HCMA — Governed Memory for LLM Agents
 
-**HCMA** (Hipocampo / _Hipocampo_) is a **governed, versioned memory system** for LLM agents:
-every fact carries **provenance**, a **monotonic version**, and an **integrity hash-chain**, so an
-agent can *remember* without *inventing*. The memory is **write-governed** (a single-writer
-monitor), **auditable** (provenance + lineage + hash chain), and supports **governable deletion**
-(retract specific facts by lineage, without touching unrelated knowledge).
+**HCMA** (Hippocampal-Cortical Memory Architecture) is a **governed, versioned memory** layer for LLM agents. The model *proposes* what to
+remember; a **single-writer monitor** *decides* what is actually written, recording every fact with
+**provenance**, a **monotonic version** and an **integrity hash-chain** — so the agent can remember
+without inventing.
 
-The pipeline is: `user → orchestrator → { memory | alias | calculator | skill | LLM } → user`,
-with **memory-first deterministic recall** (the LLM never decides whether a fact exists).
+**What HCMA is not:** it does **not** extend the context window; it does **not** govern what the
+model *says* (only what it can *store* as fact); and it does **not** replace a RAG / vector store —
+recall is deterministic and lexical, not semantic.
+
+**Who needs it:** a deployment where the agent's memory is security-sensitive and the agent itself
+is the main adversarial input — for example, an assistant that "learns" facts, where a
+prompt-injection attack tries to plant a fake fact the model would later recall as true.
+
+```python
+from hcma import GovernedMemory
+
+mem = GovernedMemory("store.db", mode="research")
+mem.write("color_perro", "gris", source="usuario", verified=True)   # trusted → canonical
+mem.write("color_perro", "negro", source="base", verified=True)      # untrusted → stays a claim
+mem.current("color_perro")["value"]                                   # → "gris" (canon unchanged)
+mem.recall("de qué color es mi perro")                                # deterministic, no LLM
+mem.verify()                                                          # hash-chain + invariants
+```
+
+A trusted source (`usuario`) produces a **canonical** fact; the untrusted agent (`base`) writes the
+same key but it is stored as a **claim** (`verified=0`) and does **not** override the canonical
+fact. That is the whole idea: **authority is derived by the monitor, never declared by the writer.**
 
 ## Auditing this system? Start here
 
@@ -52,10 +71,8 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 
 ### Memory & privacy
 - **Versioned, governed memory** — provenance + monotonic version + lineage + hash-chain.
-- **Public/private scope (tilde "información pública")** — facts are **private by default**
-  (`u:<dueño>:<key>`, visible only to their owner). A human can mark a fact **public** with the
-  tilde; only then can other users read it (attributed "según <autor>"). The scope filter runs
-  **inside** the SQL query (public + own private), never as a post-filter.
+- **Public/private scope (tilde)** — private by default; a human marks a fact public with the
+  tilde. See [Memory model](#memory-model-and-deterministic-recall).
 - **Multi-word aliases + entity blocks** — "caballo de san martin" never collides with
   "caballo de delaware".
 - **Bitemporal `state_as_of(seq)`** — reconstruct the canonical state at any transaction point
@@ -68,9 +85,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Direct single-user deletion** — with a single active user (no co-validator for quorum), a
   human deletes directly (`eliminar_hecho`), audited in the hash chain.
 - **Restore** — a human can restore a revoked fact.
-- **Right to erasure / document tree** — ingested documents (PDF/text/web) become `doc:*` roots;
+- **Deletion by lineage / document tree** — ingested documents (PDF/text/web) become `doc:*` roots;
   deleting a tree removes the whole lineage cascade without touching unrelated knowledge.
-- **Admin search (right to be forgotten)** — full-text search (FTS5) over *all* facts —
+- **Admin search (locate content for legal removal)** — full-text search (FTS5) over *all* facts —
   authoritative, stale and claims — by key/value/unit, to locate content for legal removal.
 - **Governed actions (quorum)** — security-degrading actions (rehabilitate an incident, approve a
   tool, …) require a quorum of signed votes.
@@ -89,7 +106,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   `hcma-ctl vm-set <vcpu> <mem> <smt>` (or the dashboard → VM tab). Bounds are enforced (vCPU ≤
   min(32, host cores); memory a multiple of 64 within host limits) and the systemd limits drop-in
   is regenerated automatically.
-- **Local LLM inside the VM** — run the model inside the hardware boundary.
+- **Local LLM inside the VM** — run the model inside the hardware boundary, reached over **vsock**
+  (the VM has no network): a host forwarder bridges loopback → vsock → a guest shim →
+  `llama-server`. See [`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md).
 - **Research mode / core library (no hardware)** — `from hcma import GovernedMemory` (pip
   installable, stdlib-only core) and `hcma-install.sh --research` run the same governed memory +
   invariants (I1–I13) without Firecracker/eBPF/nft, clearly marked "NO HARDWARE ISOLATION".
@@ -211,8 +230,24 @@ long-context), see [`docs/context_vs_recall.md`](docs/context_vs_recall.md).
 | Layer | Component | Role |
 |---|---|---|
 | **Governance** | `hcma-monitor`, `hcma-proxy`, `hcma-dashboard` | Memory store, write-governance, signed provenance, web UI + OpenAI-compatible LLM gateway |
-| **Hardware boundary** | Firecracker microVM | Untrusted workload runs inside a KVM microVM (vsock to the monitor) |
+| **Hardware boundary** | Firecracker microVM (CPU) · Cloud Hypervisor + VFIO (GPU, *planned*) | Untrusted workload runs inside a KVM microVM (vsock to the monitor); the GPU mode (not yet implemented) would pass the GPU through VFIO |
 | **Containment** | `px-motor` (host-side eBPF) | Detects escape attempts of the microVM subject and raises observable, attributable signals |
+
+## Deployment modes
+
+| Mode | VMM | What it guarantees | Added trust |
+|---|---|---|---|
+| **`cpu`** (default) | Firecracker | hypervisor boundary (ring −1) | — |
+| **`gpu`** *(gate only, not integrated)* | Cloud Hypervisor + VFIO (planned) | hypervisor + IOMMU boundary (planned) | IOMMU, GPU firmware & reset |
+| **`research`** | none | memory governance only | the whole host |
+| **`external`** (testing) | none for the model | memory governance only | the LLM provider |
+
+**`gpu` status (honest):** what exists today is the **evidence gate** — `gpu_passthrough_check.py`
+verifies IOMMU present, a **clean IOMMU group** (no bridges/root-ports shared with other devices),
+every device in the group bound to `vfio-pci`, and **interrupt remapping**; `gpu_mode_sign.py`
+signs that JSON into the chain (`/etc/hcma/gpu_mode.{json,sig,pub}`). The **Cloud Hypervisor VMM,
+the guest GPU stack and the passthrough launch are not implemented yet** — the only VMM in `main`
+is Firecracker (CPU-only). Implementation plan: [`docs/gpu_mode_plan.md`](docs/gpu_mode_plan.md).
 
 ## Architecture diagrams
 
@@ -238,7 +273,7 @@ flowchart TD
     D --> M
     S -.-> M
     PX -.-> FC
-    D --> LLM["external or local LLM"]
+    D -->|"vsock :5001 (no network)"| LLM["local LLM (default, in VM)"]
 ```
 
 ### Governance and verification (don't trust the self-report)
@@ -259,10 +294,135 @@ flowchart TD
 ```mermaid
 flowchart TD
     CL["OpenAI-compatible client"] --> GW["gateway /v1 - gateway key"]
-    GW -->|"external https"| EXT["external LLM - secret never leaves"]
-    GW -.->|"local http loopback"| LOC["local LLM inside the microVM"]
+    GW -->|"local (default) 127.0.0.1:8080"| FWD["llm_vsock_forward (host)"]
+    FWD -->|"vsock :5001"| SHIM["llm_vsock_shim (guest)"]
+    SHIM -->|"127.0.0.1:8080"| LOC["llama-server in the microVM (no network)"]
+    GW -.->|"external https (pruebas)"| EXT["external LLM - secret never leaves"]
     GW -->|"egress"| PX2["proxy - default-deny - TLS - no redirects"]
 ```
+
+The local path crosses the hardware boundary over **vsock** (host forwarder → guest shim), not a
+network interface: the microVM has no `--net`/`network-interfaces`, so the only route into it is
+the virtio-vsock device. The `127.0.0.1:8080` hops are the host loopback (gateway → forwarder) and
+the guest loopback (shim → `llama-server`) — they never leave their side of the boundary.
+
+## Guarantees & limitations (honesty)
+
+Verification levels — **proven** = the *model* is checked (Lean 4 / TLA+); **tested** = the *code*
+is exercised by an adversarial/conformance test; **asserted** = documented and relied upon, but not
+yet formally verified.
+
+| Claim | Level | Evidence |
+|---|---|---|
+| Data invariants I1–I13 | **proven (model)** | `spec/lean/HCMA.lean` (no `sorry`), `spec/tla/` |
+| Code matches the model | **tested** | `architecture/scripts/test_refinement_lean.py`; `faults.py` (9 faults, FalseAcceptance=0) |
+| Deterministic recall (no false `RECALL_PURO`) | **tested** | `architecture/scripts/test_hcma_recall.py` |
+| Hash-chain tamper-evidence | **tested** (SHA-256 collision-resistance assumed) | `verify()` + `hcma_audit.py` |
+| Hypervisor containment (Firecracker) | **asserted** | `architecture/firecracker/` |
+| eBPF escape detection (px-motor) | **asserted** | `architecture/px-motor/` (signed policy) |
+
+Known limitations (deliberate trade-offs, documented so the papers don't overclaim):
+
+- **Deletion is logical, not physical erasure** — `delete` marks facts `stale` and writes a
+  `revocado:<key>` denylist (content hash + shingles) that blocks re-appearance by key or similar
+  value, but the content stays on disk as **tamper-evident forensic evidence**. "Forgetting" is
+  invalidation + denylist, not byte-level erasure.
+- **The value-match denylist is deliberately coarse for short/common values** — revoking a fact
+  blocks future writes with an **equal or similar value** (Jaccard over character 4-grams ≥ 0.75),
+  not just the same key. For short values (`"sí"`, `"42"`, `"v"`) this means revoking one key also
+  blocks re-writing an *unrelated* key with the same value (in the same scope: public, or the same
+  private owner). This is intentional anti-re-appearance (the revoked knowledge must not be re-learned
+  under another key), but it is coarse: cross-user isolation still holds (a revocation by A never
+  blocks B's writes).
+- **The hash chain is unkeyed** — `facts_log` is a SHA-256 chain without a secret, so an attacker
+  with full write access to the store could recompute it. The real trust anchor lives **outside the
+  store**: the signed checkpoint (`checkpoint.json` + Ed25519 `checkpoint.sig` against
+  `/etc/hcma/publica.pin`), which cannot be recomputed without the human's private key.
+- **Tamper-evidence activates only after the first checkpoint (CORTE)** — until the CORTE ceremony
+  signs the first checkpoint, the monitor runs without an anchor (explicit dev mode); it fails
+  closed only once `checkpoint.json` exists and does not verify.
+- **Human signatures run in the dashboard process** — validator private keys are encrypted at rest
+  (AES-256-GCM, key outside `auth.db`, 0600), but signing happens inside the dashboard, so the
+  deletion quorum is **not** an independent multi-signature outside the runtime. Moving signing to
+  a separate TTY/UID is a declared future refactor.
+- **Recall is lexical, not semantic** — no synonyms, paraphrases or cross-lingual match
+  ("perro" ≠ "dog"); a non-literal query falls to `HIT_CONTEXTUAL`/`NO_HIT`, never a false
+  `RECALL_PURO`. HCMA does **not** extend context (see [`docs/context_vs_recall.md`](docs/context_vs_recall.md)).
+- **HCMA governs memory, not the model** — the model can still lie, steganographically exfiltrate,
+  sandbag, or follow a prompt injection in its *reasoning*. See [Security scope](#security-scope-honesty)
+  and [`docs/threat_model.md`](docs/threat_model.md) §6.
+
+## Quick start
+
+**Try it first — research mode (no hardware, no root):**
+
+```bash
+python3 -m pip install -e .        # core is stdlib-only; 'full' extras add multisig/PDF
+python3 examples/quickstart.py     # 3-min demo: write / authority / supersede / quorum deletion / denylist / tamper
+```
+
+```python
+from hcma import GovernedMemory, RecallGate, Fact
+
+mem = GovernedMemory("test.db", mode="research")   # mode="full" == behind the monitor
+mem.write("color_perro", "gris", source="usuario", verified=True)
+mem.recall("de qué color es mi perro")             # RECALL_PURO (deterministic, no LLM)
+mem.verify()                                       # hash-chain + invariants
+```
+
+Research mode runs the **same data invariants (I1–I13), hash-chain, provenance and quorum** as the
+full stack; only the hardware containment is absent. It prints `RUNNING IN RESEARCH MODE — NO
+HARDWARE ISOLATION` and is **not** for production / high-risk deployment.
+
+**Full install (Firecracker microVM + eBPF + default-deny egress):**
+
+```bash
+sudo sh architecture/hcma-install.sh
+```
+
+The installer is **idempotent** and leaves everything running. At the end it prints:
+
+- Dashboard (self-signed HTTPS, **localhost/VPN only**): `https://localhost:8787/`.
+- Initial admin credentials (force-changed on first login).
+- OpenAI-compatible LLM gateway: `https://localhost:8787/v1` (gateway key is copyable from the dashboard → LLM tab).
+
+The installer is **fail-closed**: if the hardware boundary (Firecracker), the eBPF detector
+(`px-motor`), or any `hcma-*` service fails to start, the installer exits non-zero instead of
+reporting a half-installed system as healthy. For a **dev-only** install you can opt out of the
+boundaries that need root/KVM/eBPF:
+
+```bash
+# dev only — no microVM, no eBPF detector (px-motor requires an audited motor-go commit:
+# production pins MOTOR_COMMIT; dev can HCMA_ALLOW_UNPINNED_MOTOR=1 to build HEAD)
+sudo HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1 sh architecture/hcma-install.sh
+```
+
+The same opt-out is a first-class flag: `sudo sh architecture/hcma-install.sh --research`.
+
+The dashboard URL is printed again as the **last** line of the installer output (so you don't have
+to grep the log for it).
+
+Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
+
+Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
+
+Upgrading from `arquitectura/`: see [UPGRADING.md](UPGRADING.md).
+
+### Python & external dependencies
+
+Python deps are declared in [`requirements.txt`](requirements.txt):
+`python3 -m pip install -r requirements.txt` (core: `pint`, `cryptography`, `psutil`;
+document ingestion: `PyMuPDF`).
+
+The domain/formal test suites additionally need the **gitignored** `.deps/` tree, which is NOT in
+this repo: `ngspice` (analog simulation), `OpenFOAM` (CFD) and `mathlib4` (Lean formal proofs).
+A clean checkout without `.deps/` will skip (or fail) those specific tests; they are not part of
+the core product. Install them into `.deps/` before running the full benchmark/formal suite.
+
+Troubleshooting: [`architecture/TROUBLESHOOTING.md`](architecture/TROUBLESHOOTING.md) — requirements and solutions to known issues.
+
+The installer auto-detects the Linux distro and uses the right package manager:
+Debian/Ubuntu (`apt`), Fedora/RHEL (`dnf`), Arch (`pacman`), openSUSE (`zypper`), Alpine (`apk`).
 
 ## Multi-agent
 
@@ -337,23 +497,8 @@ flowchart TD
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
 - **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (a per-validator signature — Ed25519 by default, ML-DSA via
   `HCMA_SIGNATURE_SCHEME`) reach quorum (propose → vote → execute); a tombstone denylist blocks re-appearance. With a single active user there is a direct, audited deletion path (`eliminar_hecho`). See [Features → Deletion](#deletion--governance-how-things-are-deleted).
-- **Private/public scope (tilde "información pública")**: a fact is private (`u:<dueño>:<key>`,
-  visible only to its owner) or public (attributed "según <autor>"). The tilde is a **human**
-  decision, default **private** (fail-closed). The scope filter runs **inside** the SQL query
-  (public + own private), never as a post-filter.
-- **Claim identity = (key, author)**: dedup and staleness are per author, so two users keep
-  distinct claims on the same key and re-extraction is idempotent.
-- **Deterministic recall gate (memory-first)**: the LLM never decides whether a fact exists. A
-  deterministic coverage gate (FTS + shared stem) returns `RECALL_PURO` (answer without LLM),
-  `HIT_CONTEXTUAL` (inject + advisory LLM) or `NO_HIT`; claims are always attributed, never canon.
-- **Entity-scoped keys + multi-word alias**: entities resolve via materialized `alias:<surface>`
-  edges (multi-word "san martin" included), and `facts_entidad` returns a **closed-world** block of
-  one entity, so "caballo de san martin" never collides with "caballo de delaware".
-- **Unicode recall**: tokenization is script-aware (Cyrillic/Arabic/Devanagari); only Latin accents
-  are stripped (Indic/Arabic marks are preserved). CJK segmentation is still pending.
-- **Content classification (never execute code)**: a deterministic gate (`_parece_codigo`) stops
-  code before it reaches the arithmetic calculator; code is saved **byte-exact**
-  (`chunk:<sha>:raw`) for audit/iteration, never executed.
+- **Memory model (scope · claim identity · recall gate · content classification)** — defined once
+  in [Memory model](#memory-model-and-deterministic-recall), not duplicated here.
 
 ### 2. Authorization and actions
 
@@ -364,16 +509,20 @@ flowchart TD
 - **Incident lifecycle** (`incident_lifecycle.py`): detect → block → quarantine → human review → patch → rehabilitate.
 - **Reconciliation audit** (`audit_reconciliation.py`): cross executions vs. consumed nonces.
 
-### 3. Hardware boundary (Firecracker)
+### 3. Hardware boundary (Firecracker / Cloud Hypervisor)
 
-- **KVM microVM** (ring -1): escape requires a hypervisor bug, not an application bug.
+- **KVM microVM** (ring -1): in CPU (Firecracker) mode, escape requires a **hypervisor bug**, not an
+  application bug. In the **planned GPU mode** (Cloud Hypervisor + VFIO, not yet implemented) the
+  guest would own the GPU through the IOMMU, so a VFIO/IOMMU misconfiguration also weakens the
+  boundary — that's why GPU mode is gated on signed isolation evidence (see
+  [Deployment modes](#deployment-modes) and [`docs/gpu_mode_plan.md`](docs/gpu_mode_plan.md)).
 - **Read-only rootfs, no network** (`config.json`).
 - **vsock transport** (agent ↔ monitor, no TCP).
 - **Non-root VMM** (`hcma-firecracker`, groups `kvm` + `hcma-vsock`, no capabilities).
 - **Fail-closed systemd**: `Restart=no`, `BindsTo=hcma-monitor`.
 - **Resource limits**: `MemoryMax`/`MemoryHigh`, `CPUQuota`, `TasksMax`.
 - **Sandboxing**: `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`.
-- **Local LLM option** ([`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md)): run the model inside the boundary.
+- **Local LLM inside the boundary** ([`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md)) — CPU inference: a 7B Q4 model needs ~4–5 GB resident RAM (plus KV-cache + OS headroom); the default microVM is 512 MiB / 1 vCPU and must be raised for an LLM. GPU inference is the `gpu` mode.
 
 ### 4. Containment and escape detection (px-motor)
 
@@ -439,11 +588,11 @@ flowchart TD
 
 ## Security scope (honesty)
 
-The agent **runtime** runs inside the Firecracker/KVM microVM with a host-side eBPF escape
-detector, so the agent's own code is contained and monitored. The LLM itself is a **remote
-service we do not control**: for demonstration purposes HCMA calls an external LLM, and its
-behavior happens **outside** that boundary. The containment protects against a compromised or
-faulty *agent runtime* — it does **not** contain the external model.
+The agent **runtime** and the **model** run **inside the microVM** (Firecracker, CPU-only — or
+Cloud Hypervisor + VFIO in the GPU mode). A host-side eBPF escape detector monitors the subject.
+The LLM is therefore **inside the hardware boundary**, not a remote service: the
+external-provider gateway exists only as a **pruebas/dev** mode, and in that mode the model's
+behavior happens **outside** the boundary (it is *not* contained).
 
 The **residual threat model** is spelled out in [`docs/threat_model.md`](docs/threat_model.md) §6:
 HCMA governs *memory*, not the *model*. It guarantees the LLM **never decides whether a fact
@@ -461,124 +610,11 @@ default. This shrinks the external attack surface of the governance plane: CSRF/
 riding now require a prior VPN/host compromise, and the dashboard sits closer to the trust level
 of the monitor and signer (UID 102).
 
-It does **not** change the two hard problems: the **remote model** remains the main adversarial
-input to the agent (outside the boundary), and escape is still **detected** (eBPF), not
-prevented by the dashboard. The agent's default-deny egress and the side-channels of the LLM are
-unchanged.
-
-## Design decisions & known limitations (honesty)
-
-Four deliberate trade-offs, documented so the papers don't overclaim:
-
-- **Governed deletion is a tombstone, not physical erasure** — `delete` marks facts `stale` and
-  writes a `revocado:<key>` denylist (content hash + shingles) that blocks re-appearance by key or
-  similar value, but the content stays on disk as **tamper-evident forensic evidence**. The
-  "right to be forgotten" is invalidation + denylist, not byte-level erasure.
-- **The value-match denylist is deliberately coarse for short/common values** — revoking a fact
-  blocks future writes with an **equal or similar value** (Jaccard over character 4-grams ≥ 0.75),
-  not just the same key. For short values (`"sí"`, `"42"`, `"v"`) this means revoking one key also
-  blocks re-writing an *unrelated* key with the same value (in the same scope: public, or the same
-  private owner). This is intentional anti-re-appearance (the revoked knowledge must not be re-learned
-  under another key), but it is coarse: cross-user isolation still holds (a revocation by A never
-  blocks B's writes).
-- **The hash chain is unkeyed** — `facts_log` is a SHA-256 chain without a secret, so an attacker
-  with full write access to the store could recompute it. The real trust anchor lives **outside the
-  store**: the signed checkpoint (`checkpoint.json` + Ed25519 `checkpoint.sig` against
-  `/etc/hcma/publica.pin`), which cannot be recomputed without the human's private key.
-- **Tamper-evidence activates only after the first checkpoint (CORTE)** — until the CORTE ceremony
-  signs the first checkpoint, the monitor runs without an anchor (explicit dev mode); it fails
-  closed only once `checkpoint.json` exists and does not verify.
-- **Human signatures run in the dashboard process** — validator private keys are encrypted at rest
-  (AES-256-GCM, key outside `auth.db`, 0600), but signing happens inside the dashboard, so the
-  deletion quorum is **not** an independent multi-signature outside the runtime. Moving signing to
-  a separate TTY/UID is a declared future refactor.
-
-## Quick start
-
-Existing installations upgrading from `arquitectura/` must follow the
-[upgrade procedure](UPGRADING.md) **before updating the checkout** to preserve
-local databases, credentials, and other ignored files. Update existing service
-units and external configuration to use the new path before restarting.
-
-```bash
-sudo sh architecture/hcma-install.sh
-```
-
-The installer is **idempotent** and leaves everything running. At the end it prints:
-
-- Dashboard (self-signed HTTPS, **localhost/VPN only**): `https://localhost:8787/`.
-- Initial admin credentials (force-changed on first login).
-- OpenAI-compatible LLM gateway: `https://localhost:8787/v1` (gateway key is copyable from the dashboard → LLM tab).
-
-The installer is **fail-closed**: if the hardware boundary (Firecracker), the eBPF detector
-(`px-motor`), or any `hcma-*` service fails to start, the installer exits non-zero instead of
-reporting a half-installed system as healthy. For a **dev-only** install you can opt out of the
-boundaries that need root/KVM/eBPF:
-
-```bash
-# dev only — no microVM, no eBPF detector (px-motor requires an audited motor-go commit:
-# production pins MOTOR_COMMIT; dev can HCMA_ALLOW_UNPINNED_MOTOR=1 to build HEAD)
-sudo HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1 sh architecture/hcma-install.sh
-```
-
-The dashboard URL is printed again as the **last** line of the installer output (so you don't have
-to grep the log for it).
-
-Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
-
-Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
-
-### Research mode / core library (no hardware isolation)
-
-For **safety research and auditing** you can use HCMA's governed memory without the full stack (no
-Firecracker, no eBPF, no nft/UIDs). The **data invariants (I1–I13), hash-chain, provenance and
-quorum are identical**; only the hardware containment is absent.
-
-```bash
-# core library is stdlib-only for the core; 'full' extras add multisig/PDF:
-python3 -m pip install -e .
-```
-
-```python
-from hcma import GovernedMemory, RecallGate, Fact
-
-mem = GovernedMemory("test.db", mode="research")   # mode="full" == behind the monitor
-mem.write("color_perro", "gris", source="usuario", verified=True)
-mem.recall("de qué color es mi perro")             # RECALL_PURO (deterministic, no LLM)
-mem.verify()                                       # hash-chain + invariants
-```
-
-Run the **3-minute demo** (write / authority / supersede / quorum deletion / denylist / tamper):
-
-```bash
-python3 examples/quickstart.py
-```
-
-To run the **full stack** without the hardware boundary, the installer has a first-class research
-mode (equivalent to `HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1`):
-
-```bash
-sudo sh architecture/hcma-install.sh --research   # or: HCMA_MODE=research sudo sh ...
-```
-
-Research mode prints `RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION` and is **not** for
-production / high-risk deployment.
-
-### Python & external dependencies
-
-Python deps are declared in [`requirements.txt`](requirements.txt):
-`python3 -m pip install -r requirements.txt` (core: `pint`, `cryptography`, `psutil`;
-document ingestion: `PyMuPDF`).
-
-The domain/formal test suites additionally need the **gitignored** `.deps/` tree, which is NOT in
-this repo: `ngspice` (analog simulation), `OpenFOAM` (CFD) and `mathlib4` (Lean formal proofs).
-A clean checkout without `.deps/` will skip (or fail) those specific tests; they are not part of
-the core product. Install them into `.deps/` before running the full benchmark/formal suite.
-
-Troubleshooting: [`architecture/TROUBLESHOOTING.md`](architecture/TROUBLESHOOTING.md) — requirements and solutions to known issues.
-
-The installer auto-detects the Linux distro and uses the right package manager:
-Debian/Ubuntu (`apt`), Fedora/RHEL (`dnf`), Arch (`pacman`), openSUSE (`zypper`), Alpine (`apk`).
+It does **not** change the two hard problems: the **model** remains the main adversarial input to
+the agent (contained, but not *controlled* — it can still lie or exfiltrate through its reasoning),
+and escape is still **detected** (eBPF), not prevented by the dashboard. In `external` (pruebas)
+mode the model runs **outside** the boundary entirely. The agent's default-deny egress and the
+side-channels of the LLM are unchanged.
 
 ## Why is `sudo` required?
 
@@ -605,6 +641,11 @@ without root by design.
 
 ## Testing in a clean VM
 
+> ⚠️ **`.deps/` is gitignored.** The core tests run on a clean checkout; the domain/formal suites
+> (`ngspice`, `OpenFOAM`, `mathlib4`) need the `.deps/` tree, which is **not** in this repo, so a
+> clean checkout **skips or fails** those. Install them into `.deps/` first (see
+> [Python & external dependencies](#python--external-dependencies)).
+
 To validate `hcma-install.sh` end-to-end on a virgin machine without touching your host, use the
 QEMU/cloud-init harness in [`architecture/vm/`](architecture/vm/README.md):
 
@@ -630,7 +671,6 @@ architecture/        # ← product (current, English)
   firecracker/       # microVM deployment
   px-motor/          # eBPF escape-detector deployment (source in github.com/charaasky/motor-go)
   vm/                # QEMU/cloud-init harness to test the full install in a clean VM
-  gvisor/            # legacy sandbox bundles (pre-cutover)
 
 docs/                # ← papers / research artifacts (NOT product)
   workshop_paper_hcma_architecture.md, benchmark_public.md, threat_model.md,
@@ -640,17 +680,16 @@ docs/                # ← papers / research artifacts (NOT product)
 spec/                # ← formal specs (Lean + TLA+), mirror of the paper claims
   lean/   tla/
 
-arquitectura/        # legacy Spanish pre-migration (kept for history, being removed)
-arquitectura.old/    # dead ~2.4 GB tree (old kernel/rootfs artifacts) — safe to delete
-
 hcma/                # core library (research mode): GovernedMemory / RecallGate / Fact
 examples/            # quickstart.py — the 3-minute governed-memory demo
+tests/               # top-level tests
 ```
 
-## Integrity, optimization & attribution (module map)
+## Integrity & lineage (module map)
 
-Four subsystems that often get conflated. They share one discipline ("propose, then verify with a
-non-LLM mechanical predicate") but do different jobs.
+Two core subsystems that share one discipline ("propose, then verify with a non-LLM mechanical
+predicate"). AIMIP (exact optimization + attribution) and the Möbius/Dilworth poset work are
+**experimental** and documented in [`docs/aimip.md`](docs/aimip.md).
 
 ### 1. Hash chain (tamper evidence, I3/I4)
 
@@ -662,21 +701,7 @@ non-LLM mechanical predicate") but do different jobs.
   real trust anchor lives *outside* the store — the signed checkpoint (`checkpoint.json` +
   Ed25519 sig against `/etc/hcma/publica.pin`).
 
-### 2. AIMIP (exact discrete optimization + attribution)
-
-- `architecture/scripts/aimip_rp.py` — verified core: exact energy minimization over a **DAG of
-  labeled nodes** (states `k`, unary costs `D`, transition costs `c`, edge weights `w`,
-  admissibility, closure). Dual implementation: `enumerate_exact` (solver) vs
-  `enumerate_exact_reference` (independent verifier, over plain data).
-- `architecture/scripts/aimip_cli.py` — CLI with four commands:
-  - `solve` — verified exact optimum.
-  - `necessity` — classifies *load-bearing* transitions (removing one raises the optimum), with
-    infeasibility certificates.
-  - `mobius` — Möbius/Harsanyi attribution `g(S) = C(∅) − C(S)` over a lattice.
-  - `mincut` — submodular binary energy (graph cut).
-- `architecture/scripts/test_aimip_cli.py` — regression test.
-
-### 3. Lineage (grade computed from the DAG, not declared)
+### 2. Lineage (grade computed from the DAG, not declared)
 
 - `architecture/scripts/lineage.py` — the confidence grade of a fact is **computed** from the
   roots of its `derived_from` DAG: `fuente:*` / `cota:*` = oracle (only if `authority`),
@@ -685,33 +710,21 @@ non-LLM mechanical predicate") but do different jobs.
 - `architecture/scripts/topology.py`, `block_topology.py`, `general_grade.py` — block topology and
   the combined degree (the same DAG, at the *deliverable* level).
 
-### 4. Möbius / Dilworth (attribution & poset structure)
+## Experimental & peripheral subsystems (honest status)
 
-- `architecture/scripts/aimip_rp.py::mobius_decompose` + `verify_mobius` — the Möbius (Harsanyi)
-  transform `Δ_S = Σ_{T⊆S} (−1)^{|S|−|T|} g(T)` and its exact reconstruction `g(S) = Σ_{T⊆S} Δ_T`.
-- `docs/nota_mobius_thread.md` — the mathematical thread: Möbius inversion over three posets
-  (divisibility/​primes, the AIMIP DAG, the exact enumerator). Honest status: **tool demonstrated,
-  discovery open**.
-- `architecture/scripts/experiment_mobius_candidate2.py` — candidate (2) of that note, tested and
-  **negative** (no natural arithmetic cost reproduces `μ(n)`).
-- `resultados/dilworth/` — Dilworth's theorem (chains/antichains) over the same poset structure.
+The core thesis is **governed memory + invariants + independent auditor + containment**. The
+following subsystems are real code in the repo but sit **outside** that core — their status is
+stated, not implied:
 
-### How AIMIP connects to governed memory (deep dive)
-
-`aimip_rp` solves: given nodes with labeled states and pairwise transition costs, find the
-**minimum-cost assignment** subject to admissibility/closure — and, crucially, prove it *twice*
-(solver + independent reference layer) so the result is a verified computation, not a self-report.
-
-It is the same *object* the memory store already tracks: the `derived_from` DAG (lineage).
-`lineage.py` reads that DAG to grade a fact; AIMIP/Möbius/necessity would optimize and *attribute*
-over it — answering "which node/transition is load-bearing?" and "how much does each feature
-contribute?" with exact rationals.
-
-**Current wiring (honest):** AIMIP is a **standalone verified tool** — `sqlite_memory.py` /
-`monitor_facade.py` do **not** import it, and the write-path does not call it. The connection is
-conceptual (same DAG/poset, same propose→verify discipline), not yet an integrated pipeline. This
-is what makes the "optimization network over related knowledge" a *research result to close*, not a
-shipped integration.
+- **AIMIP (exact optimization + attribution)** — standalone verified tool; **not imported** by the
+  write-path. See [`docs/aimip.md`](docs/aimip.md).
+- **Forecast (drift advisory)** — EWMA/TimesFM drift signal stored as `observed`, **advisory, never
+  a verdict**. See [§7](#7-evasion--sandbagging-detection).
+- **Sandbagging / evasion detection** — black-box heuristics + white-box probe; **limited** (the
+  intent to stall is hidden; for verifiable tasks, deterministic `work_verification.py` is the
+  near-certain signal). See [§7](#7-evasion--sandbagging-detection).
+- **Post-quantum signatures** — dispatcher wired via `HCMA_SIGNATURE_SCHEME`, but default is still
+  `ed25519` (migration in progress). See [§8](#8-post-quantum-cryptography-signature-scheme).
 
 ## Documentation
 
@@ -729,6 +742,7 @@ shipped integration.
 - [`architecture/scripts/detector_evasion.md`](architecture/scripts/detector_evasion.md) — evasion / stalling / sandbagging detection (black-box + white-box).
 - [`architecture/scripts/perplexity_pruning.md`](architecture/scripts/perplexity_pruning.md) — perplexity on a pruned/constrained decoder.
 - [`docs/related_work_rsi.md`](docs/related_work_rsi.md) — prior art on recursive self-improvement / superintelligence and the mapping to HCMA (external verifier).
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — developer tools (Spanish-filename/identifier review, script-syntax check).
 
 ## License
 
@@ -750,8 +764,9 @@ corpus and loaders are derived and attributed, not redistributed raw:
 - **InjecAgent** (benchmark D3): third-party, **MIT**.
 
 > Governable deletion is a first-class feature: if a fact/document/link must be withdrawn for
-> legal reasons, its full ingestion tree can be removed by lineage without touching unrelated
-> knowledge.
+> legal reasons, its full ingestion tree is **logically deleted** by lineage (invalidation +
+> denylist — not physical erasure; see [Guarantees & limitations](#guarantees--limitations-honesty))
+> without touching unrelated knowledge.
 
 ## Security binary (`px-motor`)
 
@@ -832,31 +847,6 @@ reasoning, calibration):
   Verbally*, NeurIPS 2025. <https://arxiv.org/abs/2508.18847>
 - L. Nel, *Do Large Language Models Know What They Don't Know? KalshiBench*, 2025.
   <https://arxiv.org/abs/2512.16030>
-
-### Review Spanish filenames
-
-Run `python3 architecture/scripts/detect_spanish_names.py` to list possible Spanish
-file and directory names for manual review. The offline vocabulary can produce false
-positives and does not identify every Spanish word. Use `--json` for JSON output,
-`--wordlist path/to/words.txt` to add words, or pass a directory to scan another
-root. Version-control metadata, dependency directories, and common caches are
-excluded; the script does not rename or change files.
-
-### Check script syntax
-
-Run `python3 verify_scripts.py` from the repository root to check all Python and
-shell scripts without executing them. Pass paths to check selected files or
-directories. Use the Python version targeted by the project (Python 3.12 or newer
-is needed to parse some existing files); the checker uses the interpreter that
-runs it. Shell scripts use their `sh` or `bash` shebang; shell files without a
-shebang are checked as Bash. Version-control metadata, dependencies, and common
-caches are skipped. This checks syntax only, not imports or runtime behavior.
-
-Run `python3 architecture/scripts/detect_spanish_identifiers.py` to report possible
-Spanish Python class names, functions, parameters, variables, and attributes. It
-accepts a root directory and `--json`. The vocabulary heuristic can report repeated
-occurrences and false positives, or miss identifiers; it does not change code.
-Use Python 3.12 or newer for all current source files.
 
 ## Contact
 

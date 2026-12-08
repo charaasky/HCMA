@@ -158,19 +158,34 @@ REIMPLEMENTATION_SYSTEM_PROMPT = (
     "4. Use correct arithmetic so every test passes."
 )
 
-def _regenerate_impl(request, tests_dorados, formulas, attempt):
-    """Asks the LLM for a NEW impl (keeping the tests fixed) when the previous one failed.
+def _regen_prompt(request, tests_dorados, formulas, attempt, code_previo=None, detalle_fallo=None):
+    """Construye el prompt del reintento GUIADO: incluye el código previo y el detalle del fallo.
+
+    Antes era un remuestreo ciego (solo request+tests+formulas): el LLM no veía qué falló. Ahora
+    recibe el impl que falló y el `detalle` de _evaluate_direct ("<test>.<clave>: got != want"),
+    de modo que el reintento es una reparación guiada, no un remuestreo independiente.
+    """
+    import json as _json
+    ctx = _json.dumps({"tests_dorados": tests_dorados, "formulas": formulas}, ensure_ascii=False)
+    partes = [f"Original request: {request}", "",
+              f"Your golden tests and formulas (must match exactly):\n{ctx}"]
+    if code_previo:
+        partes += ["", "YOUR PREVIOUS IMPLEMENTATION (it failed):", str(code_previo)]
+    if detalle_fallo:
+        partes += ["", "WHAT FAILED (test id / output key / obtained != expected):",
+                   _json.dumps(detalle_fallo, ensure_ascii=False)]
+    partes += ["", f"Rewrite only the implementation (attempt {attempt})."]
+    return "\n".join(partes)
+
+
+def _regenerate_impl(request, tests_dorados, formulas, attempt, code_previo=None, detalle_fallo=None):
+    """Asks the LLM for a NEW impl, WITH the failed impl and the failure detail (guided retry).
 
     Returns the code (string) or None. autor=modelo. It is the anti-non-determinism retry.
     """
-    import json as _json
     from prototype import call_llm, parse_json
     model = os.environ.get("ARQ_CLAUDE", "anthropic/claude-sonnet-4-5")
-    ctx = _json.dumps({"tests_dorados": tests_dorados, "formulas": formulas},
-                      ensure_ascii=False)
-    user = (f"Original request: {request}\n\n"
-            f"Your golden tests and formulas (must match exactly):\n{ctx}\n\n"
-            f"Rewrite only the implementation (attempt {attempt}).")
+    user = _regen_prompt(request, tests_dorados, formulas, attempt, code_previo, detalle_fallo)
     raw = call_llm(user, model, system=REIMPLEMENTATION_SYSTEM_PROMPT, json_mode=True)
     out = parse_json(raw)
     return out.get("codigo_impl") if isinstance(out, dict) else None
@@ -369,7 +384,9 @@ def build_skill(m, request, design=None, use_llm=True, search_web=True):
         # consistency failed: ask for a new impl (if an LLM is available)
         if use_llm and attempt < n_max:
             new_value = _regenerate_impl(request, tests_candidatos,
-                                    design.get("formulas", []), attempt)
+                                    design.get("formulas", []), attempt,
+                                    code_previo=code,
+                                    detalle_fallo=(eval_res or {}).get("detalle", []))
             if new_value:
                 code = new_value
                 reintentos += 1

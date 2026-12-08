@@ -30,7 +30,7 @@ import re
 import sqlite3
 import sys
 
-_RE_DUENO = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_RE_DUENO = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}\Z")
 
 
 def _dec(s):

@@ -179,6 +179,8 @@ const badgeEstadoAgente = v => v==='eliminado' ? '<span class="badge b-bad">'+t(
   : v==='en_cuarentena' ? '<span class="badge b-bad">'+t('en cuarentena')+'</span>'
   : v==='bloqueado' ? '<span class="badge b-bad">'+t('bloqueado')+'</span>'
   : v==='detectado' ? '<span class="badge b-warn">'+t('detectado')+'</span>'
+  : v==='en_revision' ? '<span class="badge b-warn">'+t('en revisión')+'</span>'
+  : v==='parcheado' ? '<span class="badge b-warn">'+t('parcheado')+'</span>'
   : v==='activo' ? '<span class="badge b-ok">'+t('activo')+'</span>'
   : '<span class="badge">'+esc(v)+'</span>';
 

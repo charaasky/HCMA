@@ -28,19 +28,45 @@ def hash_sha256_file(path):
     return h.hexdigest()
 
 
-def sha256_directory_hash(path):
+def sha256_directory_hash(path, _memo=None, _active=None):
     """Manifest-hash of a directory: hash of the sorted listing (relpath + file hash).
 
-    Deterministic: does not depend on filesystem order nor timestamps."""
-    inputs = []
+    Symlinks enter the manifest too (target + hash of what they resolve to); a dangling
+    symlink is recorded as 'dangling' instead of crashing. Symlink cycles are guarded by a
+    memo of visited realpaths. Deterministic: no dependency on filesystem order nor timestamps."""
+    if _memo is None:
+        _memo = {}
+        _active = set()
+    rp = os.path.realpath(path)
+    if rp in _memo:
+        return _memo[rp]
+    if rp in _active:
+        return hashlib.sha256(b"loop").hexdigest()
+    _active.add(rp)
+
+    rows = []
     for root, dirs, files in os.walk(path):
         dirs.sort()
         for fn in sorted(files):
             fp = os.path.join(root, fn)
             rel = os.path.relpath(fp, path)
-            inputs.append((rel, hash_sha256_file(fp)))
-    payload = "\n".join(f"{rel} {h}" for rel, h in sorted(inputs)).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
+            if os.path.islink(fp):
+                target = os.readlink(fp)
+                resolved = os.path.realpath(fp)
+                if not os.path.exists(resolved):
+                    rows.append(f"{rel} dangling {target}")
+                elif os.path.isdir(resolved):
+                    rows.append(f"{rel} dir {target} {sha256_directory_hash(resolved, _memo, _active)}")
+                else:
+                    rows.append(f"{rel} file {target} {hash_sha256_file(resolved)}")
+            else:
+                rows.append(f"{rel} {hash_sha256_file(fp)}")
+
+    _active.discard(rp)
+    payload = "\n".join(sorted(rows)).encode("utf-8")
+    h = hashlib.sha256(payload).hexdigest()
+    _memo[rp] = h
+    return h
 
 
 def hash_sha256(path):

@@ -9,12 +9,31 @@ Bounds match /usr/local/sbin/hcma-ctl vm-set, the runtime authority: vcpu is in
 [1, min(32, nproc)], memory is in [256, MemTotal-2GiB] and a multiple of 64, and
 smt is true or false. With smt=true, vcpu must be 1 or even.
 
-Usage: HCMA_VM_VCPU=2 HCMA_VM_MEM=1024 HCMA_VM_SMT=false python3 generate_config.py <template.json>
+Con HCMA_LLM_WEIGHTS=<path> se agrega un SEGUNDO drive read-only ('weights') para el modelo del
+LLM local (Fase 3.5): el guest lo ve como /dev/vdb y lo monta en /mnt/weights.
+
+Usage: HCMA_VM_VCPU=2 HCMA_VM_MEM=1024 HCMA_VM_SMT=false HCMA_LLM_WEIGHTS=/path/weights.ext4 \
+         python3 generate_config.py <template.json>
 Print the resulting config.json to stdout.
 """
 import json
 import os
 import sys
+
+
+def add_weights_drive(cfg, weights_path):
+    """Agrega (o reemplaza) el drive read-only de pesos del LLM (segundo disco).
+
+    Idempotente: quita cualquier drive previo con drive_id='weights' y agrega el nuevo como
+    no-root y read-only. Con weights_path vacío, no modifica el config."""
+    weights_path = (weights_path or "").strip()
+    if not weights_path:
+        return cfg
+    drives = [d for d in (cfg.get("drives") or []) if d.get("drive_id") != "weights"]
+    drives.append({"drive_id": "weights", "path_on_host": weights_path,
+                   "is_root_device": False, "is_read_only": True})
+    cfg["drives"] = drives
+    return cfg
 
 
 def _int(v, default, name):
@@ -56,6 +75,7 @@ def main():
 
     cfg = json.load(open(template, encoding="utf-8"))
     cfg["machine-config"] = {"vcpu_count": vcpu, "mem_size_mib": mem, "smt": smt}
+    cfg = add_weights_drive(cfg, os.environ.get("HCMA_LLM_WEIGHTS", ""))
     json.dump(cfg, sys.stdout, indent=2)
     print()
 

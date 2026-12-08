@@ -11,6 +11,14 @@ $BB mkdir -p /dev/pts /tmp 2>/dev/null || true
 $BB mount -t devpts devpts /dev/pts 2>/dev/null || true
 $BB mount -t tmpfs tmpfs /tmp 2>/dev/null || true
 
+# (Fase 3.5) Montar el segundo disco read-only de pesos del LLM, si está presente.
+# El drive 'weights' (config.json) aparece como /dev/vdb. Sin él, no hay LLM local.
+if [ -b /dev/vdb ]; then
+  $BB mkdir -p /mnt/weights 2>/dev/null || true
+  $BB mount -o ro /dev/vdb /mnt/weights 2>/dev/null || true
+  echo "[guest] mounted weights disk (read-only) at /mnt/weights"
+fi
+
 echo "[guest] starting agent supervisor (drops to uid 101) ..."
 # PID 1 must not exit. agent_supervisor.py drops to UID 101, runs the agent, and respawns it
 # so the guest stays alive (Restart=no in the systemd unit).

@@ -38,6 +38,11 @@ _NO_QUESTION = {
 }
 
 
+# Operators preserved so 'C++'/'C#'/'5-3'/'a<b' do not collapse into a different query.
+# '.' and ',' are kept only when INTERNAL (between word chars): '3.14'/'5,3' stay, 'hola.' drops.
+_OPERADORES = set("+-*/=<>#%^&@$|~_\\")
+
+
 def normalize(text):
     """Canonicalizes a query for an EXACT key: NFKC + casefold + collapse non-alphanumerics.
 
@@ -45,8 +50,23 @@ def normalize(text):
     key; a paraphrase does NOT (that is P1, semantic match with guards)."""
     s = unicodedata.normalize("NFKC", str(text or ""))
     s = s.casefold()
-    s = "".join(c if c.isalnum() else " " for c in s)
-    s = re.sub(r"\s+", " ", s)
+    out = []
+    n = len(s)
+    for i, c in enumerate(s):
+        if c.isalnum():
+            out.append(c)
+        elif c in _OPERADORES:
+            out.append(c)
+        elif c in (".", ","):
+            prev = s[i - 1] if i > 0 else ""
+            nxt = s[i + 1] if i + 1 < n else ""
+            if prev.isalnum() and nxt.isalnum():
+                out.append(c)
+            else:
+                out.append(" ")
+        else:
+            out.append(" ")
+    s = re.sub(r"\s+", " ", "".join(out))
     return s.strip()
 
 

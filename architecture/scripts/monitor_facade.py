@@ -267,6 +267,10 @@ class MonitorFacade:
         derived_from = op.get("derived_from") or {}
         if not isinstance(key, str) or not key:
             raise OpError("escribir_hecho requires key str")
+        if not key.strip():
+            raise OpError("escribir_hecho: key must not be blank")
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in key):
+            raise OpError("escribir_hecho: key must not contain control characters")
         if value is None:
             raise OpError("escribir_hecho requires value")
         if not isinstance(unit, str):

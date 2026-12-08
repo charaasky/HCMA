@@ -19,6 +19,7 @@ boundary. The real security is sandbox + binding + axiom audit.
 """
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -378,6 +379,9 @@ def lean_connector(artifacto):
     enunciado = (artifacto.get("enunciado") or "").strip()
     test = (artifacto.get("prueba") or "").strip()
     name = (artifacto.get("nombre") or "teorema").strip()
+
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_'.]{0,127}", name):
+        return _res(KERNEL_REJECTED, f"nombre de teorema inválido: {name!r}")
 
     if not enunciado:
         return _res(STATEMENT_MISMATCH, "enunciado vacío (fuente confiable obligatoria)")

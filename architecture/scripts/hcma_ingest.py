@@ -9,8 +9,8 @@ Demonstrates the mechanism with a real web document:
   3. parse     → extract text + tables (pymupdf) and detect equations (heuristic).
   4. extract   → the LLM converts a fragment into structured facts (formulas/tables/facts).
 """
-import json, os, re, sys, socket, ipaddress
-from urllib.request import Request, urlopen
+import json, os, re, sys, socket, ipaddress, urllib.request
+from urllib.request import Request, urlopen, build_opener
 from urllib.parse import urlparse
 
 import fitz  # pymupdf
@@ -51,7 +51,14 @@ def _host_private(url):
     except Exception:
         return True
     return (ip.is_private or ip.is_loopback or ip.is_link_local
-            or ip.is_reserved or ip.is_multicast or ip.is_unspecified)
+            or ip.is_reserved or ip.is_multicast or ip.is_unspecified
+            or not ip.is_global)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """No sigue redirects HTTP: evita reenviar a un host interno en un 30x (SSRF)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def fetch_pdf(url, destination):
@@ -62,7 +69,7 @@ def fetch_pdf(url, destination):
     if _host_private(url):
         raise ValueError("host privado/reservado no permitido (SSRF)")
     req = Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
-    with urlopen(req, timeout=120) as resp:  # nosec B310
+    with build_opener(_NoRedirect()).open(req, timeout=120) as resp:
         cl = resp.headers.get("Content-Length")
         if cl and int(cl) > MAX_PDF_BYTES:
             raise ValueError("PDF demasiado grande (Content-Length)")
