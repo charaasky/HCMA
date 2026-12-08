@@ -56,6 +56,35 @@ regresión. El simulador modela el fallo del LLM (hallucination/entity-confusion
 el LLM real no lo reproduce (B1/B2=1.0). El hallazgo **H2 (accuracy) es nulo**: el gate no gana en
 precisión a un LLM bueno; gana en **costo y cero alucinación** (H4).
 
+## Set #117 (retriever semántico + no-latino)
+
+Evaluación de la **utilidad del retriever semántico** sobre el hueco `NO_HIT` del gate (diseño en
+[`docs/issue117_format.md`](../../docs/issue117_format.md) y runbook por brazos en
+[`docs/issue117_arms.md`](../../docs/issue117_arms.md)). `bench_117.py` mide: falsos `RECALL_PURO`
+(invariante = 0), recall@k en `paraphrase_no_hit`/`cross_lingual`/`typo`, y recuperación indebida en
+`adversarial_negative`/`scope`/`revoked`.
+
+```sh
+# invariante + recall@k, sin retriever
+python3 architecture/benchmark/bench_117.py --dataset data/issue117_seed.json --retriever off
+
+# con el retriever de n-gramas de caracteres (cero deps, robusto a erratas/no-latino)
+python3 architecture/benchmark/bench_117.py --dataset <set> --retriever char
+```
+
+**Modos de retriever** (`--retriever`): `sparse` (FTS5 BM25), `char` (n-gramas de caracteres
+Unicode, cero deps), `hybrid` (sparse + dense MiniLM multilingüe, RRF), `off`. Sobre 133 typos del
+set determinista, `char` recupera **92.5%** vs `sparse` 14% y `hybrid` (sparse+dense) 60%; el dense
+solo llega a 68%.
+
+**No-latino**: `bench_nonlatin.py` es un smoke de 5 scripts (cirílico, árabe, CJK, devanagari,
+griego). El retriever `char` (por code points) cubre los 5; el gate léxico es **ES/EN-only** (CJK sin
+segmentación colapsa a 1 token, y el stem ES/EN corrompe sufijos no-latinos).
+
+```sh
+python3 architecture/benchmark/bench_nonlatin.py
+```
+
 ## Archivos
 
 - `baselines.py` — los 4 baselines (B0..B3) + `load_store`.
@@ -69,6 +98,13 @@ precisión a un LLM bueno; gana en **costo y cero alucinación** (H4).
 - `make_manifest.py` + `data/manifest.json` — anclas de reproducibilidad (SHA-256).
 - `reproduce/Dockerfile` + `reproduce/prices.json` — contenedor + tabla de costos.
 - `scenarios/generated/*.jsonl` — dataset grande pineado (recall + verify).
+- `bench_117.py` — set #117: invariante del gate + utilidad del retriever (modos sparse/char/hybrid).
+- `bench_retriever_ablation.py` — ablación reproducible de retrievers (sparse/char/dense + RRF); fija el hallazgo char>>sparse y la dilución del RRF.
+- `bench_nonlatin.py` — smoke de cobertura no-latina (5 scripts) del gate y el retriever.
+- `issue117_generate.py` — partes MECÁNICAS del set #117 (`make-prompt`/`process`/`check-facts`/`assign-facts`).
+- `issue117_synth.py` — síntesis DETERMINISTA de consultas (categorías `lexical_cover`/`paraphrase_no_hit`/`cross_lingual`/`typo`/`adversarial_*`/`revoked`).
+- `import_facts.py` — hechos externos congelados (Wikidata vía SPARQL).
+- `build_lex_resource.py` — recurso léxico ES↔EN desde OMW (WordNet + ILI, primer sentido).
 
 ## Pendiente (por fase)
 

@@ -21,6 +21,7 @@ agentic-context-management/
 .pipcache/
 .piptmp/
 .hf_cache/
+.nltk_data/
 
 # ── Datos / artefactos JSON (cachés y resultados, regenerables) ─────
 # En este proyecto los .json/.jsonl/.parquet son cachés o resultados de

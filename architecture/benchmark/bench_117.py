@@ -44,7 +44,7 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import hcma_recall as HR  # noqa: E402
 import memory_context as MC  # noqa: E402
 
-RECOVER = {"paraphrase_no_hit", "cross_lingual"}
+RECOVER = {"paraphrase_no_hit", "cross_lingual", "typo"}
 NORECOVER = {"adversarial_negative", "adversarial_scope", "revoked"}
 CONTROL = {"lexical_cover"}
 
@@ -58,8 +58,10 @@ def _norm_ascii(s):
     return " ".join(re.findall(r"[a-z0-9]+", s))
 
 
-def _char_ngrams(s, n=(3, 4)):
-    s = _norm_ascii(s).replace(" ", "")
+def _char_ngrams(s, n=(2, 3, 4)):
+    """n-gramas de caracteres Unicode (por code points): cubre scripts no-latinos (cirílico,
+    árabe, CJK, devanagari) y no necesita segmentación de palabras."""
+    s = str(s)
     out = set()
     for k in n:
         for i in range(len(s) - k + 1):
@@ -119,7 +121,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--top-k", type=int, default=5)
-    ap.add_argument("--retriever", choices=["sparse", "hybrid", "off"], default="sparse")
+    ap.add_argument("--retriever", choices=["sparse", "hybrid", "char", "off"], default="sparse")
     ap.add_argument("--bootstrap", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--freeze", action="store_true", help="imprimir sha256 del dataset y salir")
@@ -140,6 +142,10 @@ def main():
     os.close(fd)
     m = HCMAMemorySQLite(db, create_schema=True)
     full_keys = {}
+    # Dos pasadas: primero TODAS las escrituras, después TODOS los borrados. Si se intercala
+    # write/delete, el denylist (tombstone por valor) bloquea la escritura de un hecho vivo cuyo
+    # value coincide con el de un hecho revocado ya borrado (p.ej. dos items "rojo"). El benchmark
+    # mide el RECALL, no la vía de escritura gobernada: el store se puebla y recién después se revoca.
     for f in facts:
         km = key_map.get(f["fact_id"], {})
         key = km.get("key", f["fact_id"])
@@ -148,8 +154,10 @@ def main():
         full_keys[f["fact_id"]] = key
         m.write(key, km.get("value", f.get("natural", "")), unit=km.get("unit", ""),
                 source="usuario", verified=True)
+    for f in facts:
         if f.get("revoked"):
-            m.delete(key, author=f.get("owner", ""), reason="revocado", category="otro")
+            m.delete(full_keys[f["fact_id"]], author=f.get("owner", ""),
+                     reason="revocado", category="otro")
     MC.MEMORY_DB = db
 
     false_puro = 0
@@ -213,7 +221,7 @@ def main():
     print(f"   falsos RECALL_PURO = {false_puro}/{len(queries)}  (invariante: 0)")
 
     print("\n   matriz etiqueta × gate:")
-    all_cats = ("lexical_cover", "paraphrase_no_hit", "cross_lingual",
+    all_cats = ("lexical_cover", "paraphrase_no_hit", "cross_lingual", "typo",
                 "adversarial_negative", "adversarial_scope", "revoked")
     for cat in all_cats:
         if cat not in confusion:

@@ -214,12 +214,48 @@ def _rrf_facts(rankings, top_k, k=60):
     return [by_key[kk] for kk in order[:top_k]]
 
 
+def _char_ngrams(s, ns=(2, 3, 4)):
+    """n-gramas de CARACTERES Unicode (por code points).
+
+    A diferencia de un n-grama ASCII (que borra lo no-latino con encode('ascii','ignore')), esto
+    cubre scripts no-latinos (cirílico, árabe, CJK, devanagari, griego) y NO necesita segmentación
+    de palabras: los n-gramas de caracteres funcionan sobre la cadena cruda."""
+    s = str(s or "")
+    out = set()
+    for k in ns:
+        for i in range(len(s) - k + 1):
+            out.add(s[i:i + k])
+    return out
+
+
+def _cosine(a, b):
+    if not a or not b:
+        return 0.0
+    return len(a & b) / ((len(a) ** 0.5) * (len(b) ** 0.5))
+
+
+def _char_rank(m, query, top_k, usuario):
+    """Ranking por n-gramas de caracteres sobre los hechos VIGENTES con scope (cero dependencias)."""
+    visible = m.all_current_scoped(usuario=usuario) or []
+    qg = _char_ngrams(query)
+    scored = []
+    for f in visible:
+        key = f.get("key", "")
+        if isinstance(key, str) and key.startswith("u:"):
+            key = key.split(":", 2)[-1]
+        text = key + " " + str(f.get("value", ""))
+        scored.append((_cosine(qg, _char_ngrams(text)), f))
+    scored.sort(key=lambda x: -x[0])
+    return [f for _, f in scored[:top_k]]
+
+
 def retrieve_semantic(query, top_k=5, usuario=None, modo="off"):
     """Recuperación semántica opcional para NO_HIT. Devuelve hechos vigentes (authority=1).
 
-    modo: 'off' (default) -> []; 'sparse' -> FTS5 bm25 (cero deps, scope-aware); 'hybrid' ->
-    sparse (local) + dense (servicio aparte, MiniLM multilingüe, RRF). 'hybrid' degrada a 'sparse'
-    si el servicio dense no está disponible."""
+    modo: 'off' (default) -> []; 'sparse' -> FTS5 bm25 (cero deps, scope-aware); 'char' ->
+    n-gramas de caracteres Unicode (cero deps, robusto a erratas/dislexia y a scripts no-latinos);
+    'hybrid' -> sparse (local) + dense (servicio aparte, MiniLM multilingüe, RRF). 'hybrid' degrada
+    a 'sparse' si el servicio dense no está disponible."""
     modo = (modo or "off").lower()
     if modo == "off" or not query:
         return []
@@ -232,6 +268,8 @@ def retrieve_semantic(query, top_k=5, usuario=None, modo="off"):
         _mem_error(e)
         return []
     try:
+        if modo == "char":
+            return _char_rank(m, query, top_k, usuario)
         sparse = m.search(query, top_k=top_k, usuario=usuario) or []
         if modo == "sparse":
             return sparse
