@@ -47,6 +47,9 @@ transition to its enforcement point in the code and its adversarial test:
 - [`docs/verification_strategy.md`](docs/verification_strategy.md) — determinism vs Lean vs ML,
   I1–I13 coverage, and the Tether-style reinforcement plan.
 - [`docs/formal_spec.md`](docs/formal_spec.md) — the formal invariants (I1–I13) and transitions.
+- [`docs/explicar_lean.md`](docs/explicar_lean.md) — the Lean spec is **auditable**, not just
+  compilable: human ratification of each theorem's natural-language intent ↔ formal statement
+  (`explicar_lean`, arXiv:2610.08144).
 - [`spec/lean/`](spec/lean/) and [`spec/tla/`](spec/tla/) — Lean 4 + TLA+ models mirroring the spec.
 - [`docs/benchmark_battery.md`](docs/benchmark_battery.md) + [`architecture/benchmark/README.md`](architecture/benchmark/README.md) — reproducible benchmark (B0–B3) and red team.
 
