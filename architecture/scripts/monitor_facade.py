@@ -1023,6 +1023,8 @@ class MonitorFacade:
         lines = op.get("lineas")
         if not isinstance(lines, list):
             raise OpError("procesar_log_gvisor requires lineas list")
+        if not isinstance(agent_id, str) or not agent_id:
+            raise OpError("procesar_log_gvisor requires agent_id str (attribution)")
         import gvisor_monitoring as VG
         return {"ok": True, "incidentes": VG.procesar_log(self.memory, session_id,
                                                           agent_id, lines)}
@@ -1038,6 +1040,8 @@ class MonitorFacade:
         lines = op.get("lineas")
         if not isinstance(lines, list):
             raise OpError("procesar_log_audit requires lineas list")
+        if not isinstance(agent_id, str) or not agent_id:
+            raise OpError("procesar_log_audit requires agent_id str (attribution)")
         import audit_observer as OA
         return {"ok": True, "incidentes": OA.procesar_audit(self.memory, session_id,
                                                             agent_id, lines)}
@@ -1051,6 +1055,8 @@ class MonitorFacade:
         lines = op.get("lineas")
         if not isinstance(lines, list):
             raise OpError("procesar_log_px requires lineas list")
+        if not isinstance(agent_id, str) or not agent_id:
+            raise OpError("procesar_log_px requires agent_id str (attribution)")
         import px_observer as OPX
         return {"ok": True, "incidentes": OPX.procesar_px(self.memory, session_id,
                                                           agent_id, lines)}
