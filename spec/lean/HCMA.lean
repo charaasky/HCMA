@@ -560,34 +560,68 @@ theorem I10_distinct_authors_distinct (a b : ClaimFact)
   exact haut h.2
 
 -- ── T6: gate determinista (memory-first) ───────────────────────────────────
--- El gate de recall es una FUNCIÓN PURA del overlap de la key (cob_key) y el residuo. No hay
--- entrada del LLM: el LLM nunca decide si un hecho existe.
+-- Regla FIEL de hcma_recall._evaluate / resolve:
+--   Q = norm(query), K = norm(key tokens), V = norm(value tokens).
+--   m = |Q∩K|, k = |K|. HIT ⇔ Q ≠ ∅ ∧ (m = k si k ≤ 2 ; 3·m ≥ 2·k si k ≥ 3).
+--   residuo = Q − (K ∪ V). RECALL_PURO ⇔ HIT ∧ residuo = ∅ ; HIT_CONTEXTUAL ⇔ HIT ∧ residuo ≠ ∅.
+--   k = 0 => nunca HIT (una key vacía no califica). NO hay entrada del LLM: función pura.
 
 inductive RecallDecision where
   | recall_puro | hit_contextual | no_hit
 deriving DecidableEq
 
-def hit (cob_key : Nat) : Bool := cob_key >= 67  -- 2/3 de cobertura (umbral)
+-- Cobertura de la key: claves chicas (k ≤ 2) exigen cobertura PLENA (m = k); largas (k ≥ 3)
+-- exigen al menos 2/3 (3·m ≥ 2·k).
+def hitCobertura (m : Nat) (k : Nat) : Bool :=
+  if k = 0 then false
+  else if k <= 2 then m = k
+  else 3 * m >= 2 * k
 
-def gateDecision (cob_key : Nat) (residuo : Bool) : RecallDecision :=
-  if ! hit cob_key then RecallDecision.no_hit
-  else if residuo then RecallDecision.hit_contextual
+def gateDecision (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=
+  if q then RecallDecision.no_hit
+  else if ! hitCobertura m k then RecallDecision.no_hit
+  else if r then RecallDecision.hit_contextual
   else RecallDecision.recall_puro
 
--- T6 (RECALL_PURO): hit y sin residuo => recall_puro (respuesta por template, sin LLM).
-theorem T6_recall_puro (cob_key : Nat) (h : hit cob_key = true) :
-    gateDecision cob_key false = RecallDecision.recall_puro := by
-  simp [gateDecision, h]
+-- T6 (RECALL_PURO): query no vacía, cobertura de key y sin residuo => recall_puro (template, sin LLM).
+theorem T6_recall_puro (m k : Nat) (hq : q = false) (hc : hitCobertura m k = true)
+    (hr : r = false) :
+    gateDecision q m k r = RecallDecision.recall_puro := by
+  simp [gateDecision, hq, hc, hr]
 
--- T6 (HIT_CONTEXTUAL): hit y con residuo => hit_contextual (inyecta el hecho + LLM asesora).
-theorem T6_hit_contextual (cob_key : Nat) (h : hit cob_key = true) :
-    gateDecision cob_key true = RecallDecision.hit_contextual := by
-  simp [gateDecision, h]
+-- T6 (HIT_CONTEXTUAL): cobertura + residuo => hit_contextual (inyecta el hecho + LLM asesora).
+theorem T6_hit_contextual (m k : Nat) (hq : q = false) (hc : hitCobertura m k = true)
+    (hr : r = true) :
+    gateDecision q m k r = RecallDecision.hit_contextual := by
+  simp [gateDecision, hq, hc, hr]
 
--- T6 (NO_HIT): sin cobertura => no_hit (sigue el pipeline; nunca un falso recall_puro).
-theorem T6_no_hit (cob_key : Nat) (h : hit cob_key = false) :
-    gateDecision cob_key true = RecallDecision.no_hit := by
-  simp [gateDecision, h]
+-- T6 (NO_HIT, query vacía): sin tokens => no_hit (nunca un falso recall_puro).
+theorem T6_no_hit_empty (m k : Nat) (r : Bool) :
+    gateDecision true m k r = RecallDecision.no_hit := by
+  simp [gateDecision]
+
+-- T6 (NO_HIT, sin cobertura): query no vacía pero la key no se cubre => no_hit.
+theorem T6_no_hit_no_coverage (m k : Nat) (hq : q = false) (hc : hitCobertura m k = false)
+    (r : Bool) :
+    gateDecision q m k r = RecallDecision.no_hit := by
+  simp [gateDecision, hq, hc]
+
+-- Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos:
+theorem T6_small_key_full : gateDecision false 2 2 false = RecallDecision.recall_puro := by
+  native_decide
+theorem T6_small_key_under : gateDecision false 1 2 false = RecallDecision.no_hit := by
+  native_decide
+theorem T6_large_key_two_thirds : gateDecision false 2 3 false = RecallDecision.recall_puro := by
+  native_decide
+
+-- GARANTÍA CENTRAL: RECALL_PURO ⇔ (query no vacía ∧ cobertura plena ∧ sin residuo). La rama
+-- determinista NUNCA decide el hecho por otra razón: sin cobertura o con residuo, NO hay
+-- recall_puro. Es la defensa contra "el modelo decide que el hecho existe".
+theorem T6_recall_puro_iff (m k : Nat) (q r : Bool) :
+    gateDecision q m k r = RecallDecision.recall_puro ↔
+      (q = false ∧ hitCobertura m k = true ∧ r = false) := by
+  unfold gateDecision
+  by_cases hq : q <;> by_cases hc : hitCobertura m k <;> by_cases hr : r <;> simp [hq, hc, hr]
 
 -- ── Tether (frente 2): enforcement de políticas por canal ───────────────────
 -- El monitor tiene allowlist por canal: gobernanza (humano), agente, watcher (detección).
