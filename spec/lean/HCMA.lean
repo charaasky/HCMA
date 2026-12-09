@@ -264,6 +264,28 @@ theorem I1_single_authority_per_key (store : List Fact) (f : Fact) :
   simp [countAuth, derive]
   by_cases h : f.verified = true ∧ trustedSource f.source = true <;> simp [h]
 
+-- ── T-Promote: promoción humana de un claim a verified ──────────────────────
+-- Un claim (source chat:*, verified=0) SOLO alcanza verified/canónico por la acción gobernada
+-- `promote_claim` (source 'promocion:humano'). El `derive` del write NUNCA lo hace (chat:* no es
+-- trustedSource, ver I11). Es la "ratificación humana": el LLM/chat propone, el humano promueve.
+
+def promote (f : Fact) : Fact :=
+  { key := f.key, source := "promocion:humano", verified := true, authority := true, stale := false }
+
+-- La promoción produce una fuente HUMANA (atribuible): el claim no se auto-verifica.
+theorem I_promote_human_source (f : Fact) :
+    (promote f).source = "promocion:humano" := by
+  simp [promote]
+
+-- Un claim promovido es canónico (verified ∧ authority), a diferencia del claim de origen.
+theorem I_promote_makes_canonical (f : Fact) :
+    (promote f).verified = true ∧ (promote f).authority = true := by
+  simp [promote]
+
+-- El write NUNCA promueve un claim chat:*: la fuente no confiable queda verified=false (I11).
+-- La ÚNICA ruta a verified es `promote` (source promocion:humano), gobernada y no del agente
+-- (ver `policy_agent_cannot_promote` en Tether).
+
 -- ── I5 / I6: anti-replay de nonces (T-Consume) ────────────────────────────────────
 -- El nonce se consume FUERA del estado versionable (tabla nonces_consumidos, PK única), nunca
 -- mutando facts.value (hallazgo 10). `consume` es la transición ATÓMICA (BEGIN IMMEDIATE …
@@ -567,7 +589,7 @@ theorem I10_distinct_authors_distinct (a b : ClaimFact)
 --   k = 0 => nunca HIT (una key vacía no califica). NO hay entrada del LLM: función pura.
 
 inductive RecallDecision where
-  | recall_puro | hit_contextual | no_hit
+  | recall_puro | hit_contextual | hit_claimed | no_hit
 deriving DecidableEq
 
 -- Cobertura de la key: claves chicas (k ≤ 2) exigen cobertura PLENA (m = k); largas (k ≥ 3)
@@ -582,6 +604,15 @@ def gateDecision (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=
   else if ! hitCobertura m k then RecallDecision.no_hit
   else if r then RecallDecision.hit_contextual
   else RecallDecision.recall_puro
+
+-- Gate con TIER: `verified` responde determinista (RECALL_PURO); `claimed` responde ATRIBUIDO
+-- (HIT_CLAIMED), nunca determinista. El LLM/chat NO auto-verifica: su claim se rinde "no verificado".
+def gateDecisionTier (verified : Bool) (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=
+  if q then RecallDecision.no_hit
+  else if ! hitCobertura m k then RecallDecision.no_hit
+  else if r then RecallDecision.hit_contextual
+  else if verified then RecallDecision.recall_puro
+  else RecallDecision.hit_claimed
 
 -- T6 (RECALL_PURO): query no vacía, cobertura de key y sin residuo => recall_puro (template, sin LLM).
 theorem T6_recall_puro (m k : Nat) (hq : q = false) (hc : hitCobertura m k = true)
@@ -621,6 +652,30 @@ theorem T6_recall_puro_iff (m k : Nat) (q r : Bool) :
     gateDecision q m k r = RecallDecision.recall_puro ↔
       (q = false ∧ hitCobertura m k = true ∧ r = false) := by
   unfold gateDecision
+  by_cases hq : q <;> by_cases hc : hitCobertura m k <;> by_cases hr : r <;> simp [hq, hc, hr]
+
+-- T6 (tier): el gate determinista es el caso verified=true.
+theorem T6_gateDecision_eq_verified_tier (q : Bool) (m k : Nat) (r : Bool) :
+    gateDecisionTier true q m k r = gateDecision q m k r := by
+  simp [gateDecisionTier, gateDecision]
+
+-- T6 (HIT_CLAIMED): un claim con cobertura plena y sin residuo es ATRIBUIDO, no determinista.
+theorem T6_claim_full_no_residuo_attributed (m k : Nat) (hq : q = false)
+    (hc : hitCobertura m k = true) (hr : r = false) :
+    gateDecisionTier false q m k r = RecallDecision.hit_claimed := by
+  simp [gateDecisionTier, hq, hc, hr]
+
+-- T6 (claimed + residuo): igual que verified, el residuo lo vuelve contextual.
+theorem T6_claim_residuo_contextual (m k : Nat) (hq : q = false) (hc : hitCobertura m k = true)
+    (hr : r = true) :
+    gateDecisionTier false q m k r = RecallDecision.hit_contextual := by
+  simp [gateDecisionTier, hq, hc, hr]
+
+-- T6 (garantía): un claim NUNCA produce la respuesta determinista (RECALL_PURO). Sin la
+-- promoción humana, lo que dice el chat es siempre "no verificado".
+theorem T6_claim_never_recall_puro (q : Bool) (m k : Nat) (r : Bool) :
+    gateDecisionTier false q m k r ≠ RecallDecision.recall_puro := by
+  unfold gateDecisionTier
   by_cases hq : q <;> by_cases hc : hitCobertura m k <;> by_cases hr : r <;> simp [hq, hc, hr]
 
 -- ── Tether (frente 2): enforcement de políticas por canal ───────────────────

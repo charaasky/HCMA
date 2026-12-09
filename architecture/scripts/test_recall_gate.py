@@ -103,6 +103,17 @@ def main():
                 falsos.append((q, ev["residuo"]))
     check("nunca un falso RECALL_PURO (residuo vacío en todo RECALL_PURO)", not falsos, str(falsos))
 
+    # 10) HIT_CLAIMED: un CLAIM (no verificado) con cobertura plena se rinde ATRIBUIDO, no
+    #     determinista. El LLM/chat NO auto-verifica: su claim es "no verificado" hasta que un
+    #     humano lo promueva (T-Promote). Contraste con el verified de arriba.
+    m2 = _store()
+    m2.write("color_gato", "negro", source="chat:usuario", verified=False)  # claim
+    d = RC.resolve("de que color es mi gato", m2, top_k=5)
+    check("claim => HIT_CLAIMED (atribuido)", d["tipo"] == "HIT_CLAIMED", d["tipo"])
+    check("claim NUNCA produce RECALL_PURO", d["tipo"] != "RECALL_PURO", d["tipo"])
+    check("claim => tier claimed (no verified)", d.get("tier") == "claimed", d.get("tier"))
+    m2.close()
+
     m.close()
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
