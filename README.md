@@ -154,14 +154,20 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Lean proofs (R2) + conformance (R3)** — the data invariants **I1 (authority)**, **I3 (hash
   chain)**, **I5/I6 (nonce anti-replay)**, **I7 (fact↔log reconciliation)**, **I8 (epoch binding)**, **I9 (scope/IFC)**, **I12 (sentinel)**, **I13 (denylist)**, **I10 (claim identity)** and **T6 (deterministic gate)** (plus
   I2/I4/I11) are proven in Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry`. Axiom
-  audit: all of them are axiom-free (only the kernel's `propext`/`Quot.sound`); only tamper-evidence
-  needs the SHA-256 collision-resistance assumption (`hashFn_injective`). Execution conformance is
-  asserted in `architecture/scripts/test_refinement_lean.py` (each Lean theorem mapped to the real
-  `sqlite_memory.py` + `epoch.py`). A Tether-style policy layer is also started in Lean (`policy_agent_*`): the agent channel's
-  allowlist is disjoint from the governance ops, `reservedNamespace` mirrors
-  `monitor_facade.RESERVADOS_AGENTE` 1:1 (the agent cannot write reserved state/derived namespaces),
-  and quorum requires N distinct validators (`countDistinct`/`quorumSatisfied`, proposer excluded). See `docs/verification_strategy.md` for the full
-  determinism vs Lean vs ML strategy.
+  audit (see `spec/lean/README.md`): the data invariants use only the kernel's standard axioms
+  (`propext`/`Classical.choice`/`Quot.sound`); only tamper-evidence assumes SHA-256 collision
+  resistance (`hashFn_injective`). The Tether policy *instance* theorems (`policy_agent_*`) are
+  proven by `native_decide`, which additionally carries its own trust axiom
+  (`*._native.native_decide.ax_1_1`) — trust in the compiled evaluator, not a kernel axiom.
+  Execution conformance is asserted in `architecture/scripts/test_refinement_lean.py` (each Lean
+  theorem mapped to the real `sqlite_memory.py` + `epoch.py`). A Tether-style policy layer is also
+  started in Lean (`policy_agent_*`): the agent's allowlist rejects the sampled governance ops as
+  *concrete instances* (not a general set-disjointness proof — `governanceOp` has no theorem yet),
+  `reservedNamespace` lists the same prefixes as `monitor_facade.RESERVADOS_AGENTE` (a
+  hand-maintained mirror, pinned by `test_refinement_lean.py` against the Python tuple, not
+  mechanically read from the `.lean`), and quorum requires N distinct validators
+  (`countDistinct`/`quorumSatisfied`, proposer excluded). See `docs/verification_strategy.md` for
+  the full determinism vs Lean vs ML strategy.
 - **Tamper-evidence hardening (verify + auditor)** — `verify()` and the independent read-only
   auditor (`hcma_audit.py`) detect the full surface: hash-chain, fact↔log (including immutable
   fields `fuente`/`verified`/`meta`), nonces, claims (`claim_duplicado`), scope

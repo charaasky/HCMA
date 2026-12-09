@@ -360,7 +360,7 @@ m11.close()
 # ── Tether: allowlist por canal (política) ──
 import monitor_multiplex as MP
 gov_only = {"eliminar_hecho", "registrar_pubkey_hecho", "rehabilitar_incidente",
-            "promote_claim", "escribir_calculo"}
+            "promote_claim", "escribir_calculo", "ratificar_teorema"}
 agent_ok = {"propuesta_write", "tomar_tarea", "estado", "pedir_egreso"}
 check("policy_agent_excludes_governance", "AGENT_OPS no incluye ops de gobernanza",
       all(op not in MP.AGENT_OPS for op in gov_only), gov_only & MP.AGENT_OPS)
