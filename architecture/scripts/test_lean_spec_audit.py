@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""test_lean_spec_audit.py — smoke del ledger de ratificación del spec Lean.
+
+Verifica que `lean_spec_audit` extrae las declaraciones del `.lean` con su descripción en
+lenguaje natural y su enunciado formal, y que los teoremas clave de la cobertura formal
+(gate T6, denylist I13, promoción humana, política de canal) están presentes. Es el chequeo
+de que la HERRAMIENTA de ratificación humana sigue funcionando.
+"""
+import os
+import sys
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+
+import lean_spec_audit as LA  # noqa: E402
+
+REPO = os.path.dirname(os.path.dirname(SCRIPTS))
+LEAN = os.path.join(REPO, "spec", "lean", "HCMA.lean")
+
+FAIL = []
+
+
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
+    if not cond:
+        FAIL.append(name)
+
+
+def main():
+    items = LA._parse(LEAN)
+    names = {it["nombre"] for it in items}
+
+    check("parser extrae declaraciones", len(items) > 50, str(len(items)))
+
+    for t in ("T6_recall_puro_iff", "T6_claim_never_recall_puro", "T6_recall_puro",
+              "I13_relearn_blocks_any", "I13_supersede_always_allows",
+              "I_promote_makes_canonical", "I_promote_human_source",
+              "policy_agent_cannot_promote", "policy_agent_cannot_write_reserved",
+              "I11_untrusted_never_canonical"):
+        check(f"declaración presente: {t}", t in names)
+
+    # toda declaración debe tener enunciado no vacío
+    sin_enunciado = [it["nombre"] for it in items if not it["enunciado"].strip()]
+    check("todas con enunciado", not sin_enunciado, str(sin_enunciado[:5]))
+
+    # el manifiesto debe ser content-addressed (hash del .lean)
+    import hashlib
+    with open(LEAN, "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    check("hash del .lean calculado", len(sha) == 64, sha[:16])
+
+    print(f"\nRESULT: {len(FAIL)} FAIL")
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()

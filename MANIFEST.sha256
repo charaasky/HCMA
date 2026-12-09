@@ -1,5 +1,5 @@
 {
- "commit": "2f5a550a3045d362ccf4daf2b76e570fb7c7004f",
+ "commit": "63c4630b77e3603f86bc2d36057fac1494b71470",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -255,6 +255,7 @@
   "architecture/scripts/inventory.py": "75d9ff239772ea81a23741ce8d3d12166b851a4ebf8a93ba8c771b2c94c49bb0",
   "architecture/scripts/ip_global_v4.py": "d4d9465aa5b04ae2fe42eaf5a3e76aa3e4dd81358e569b577daa000db39551ca",
   "architecture/scripts/kernel_observer.py": "2b0969fa3e57d6dabf99ad56c49fd8e087614fc0ae8b6dfbadfc3c14e00e36e4",
+  "architecture/scripts/lean_spec_audit.py": "6a4c02286a646e6ffe3048743fc2e35511010cae1887bd34e083ed39650580c2",
   "architecture/scripts/lean_verifier.py": "decace914419ec4ad9f2fc8695bf7f54ad270373c02a1fc427172182550f573f",
   "architecture/scripts/led_luminaire_domain.py": "5ff3cb32631c6d3704574daeb8f853c882f02e40e3e29cb28ea3a71bc4dc990d",
   "architecture/scripts/lineage.py": "dab23cf3b2ce6ed40b51171b28fb8e79fa0fc8b61a15ed4b3cecda53baa57667",
@@ -403,6 +404,7 @@
   "architecture/scripts/test_kernel_observer.py": "3af6cb7d017dc347b7f455448533c05732fd51eff470f8559fbf366fd32c199e",
   "architecture/scripts/test_lean_connector.py": "74f74d71ca2db094d97eca049c95435d84355648d0b381a163deeeec710f05fc",
   "architecture/scripts/test_lean_hardening.py": "8e1fae30d533375cc773fc62cf5aa682a8f757f81bafd040e77bac1293413dac",
+  "architecture/scripts/test_lean_spec_audit.py": "d8c550d909e4de7704b12af6274cbb804ac3fe4b2bb033a9990832f323c9a29c",
   "architecture/scripts/test_lineage.py": "b69dd9419c72923845e057c336eb17e3eba073af43458339e161b28848b0484e",
   "architecture/scripts/test_lineage_closure.py": "73702fd1e45e06e578a7df2cd5983595777ef4aa7f26e44f7bd995c648f47b42",
   "architecture/scripts/test_llm_config_key.py": "418421ddb6e8526708125c4b81d95af4769f842c56b6a0bcbfbc3f1d4cd0bbf8",
