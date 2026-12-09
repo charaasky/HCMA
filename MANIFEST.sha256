@@ -1,5 +1,5 @@
 {
- "commit": "2797ca72b8de452e2eafd80633bc81ea0082c1aa",
+ "commit": "8b7746c675b9375f93b187804783a2beb298bc12",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -416,7 +416,7 @@
   "architecture/scripts/test_monitor_facade.py": "18282dd52b20c7cbc9ed68bb093f77406d9e5f283cb043fdbbdad5b09b8de1e9",
   "architecture/scripts/test_monitor_ipc.py": "72fa7a92615f9f6dc5e8f05b09b0d07a6c51ce8c2a05de14aeb62d5ddb446adc",
   "architecture/scripts/test_monitor_multiplex.py": "2b1ee96f3d2daa1e8985308a4f25bd1a766e1138fba842bfabfe593f29ca3455",
-  "architecture/scripts/test_monitor_redteam.py": "dca588bda99a46094f37b9b22ad481a6d80bd479f8320e40267562645741d718",
+  "architecture/scripts/test_monitor_redteam.py": "32ac25157f65e08d05cee9138bc8c8e1d6f758ec324f550659f27f40e277c166",
   "architecture/scripts/test_multisignature_revocation.py": "594e4171518965747e7f0e87ecdd77a62fad03eaab53c34ded6da30ddbd6801e",
   "architecture/scripts/test_multisignatures.py": "d16a6c0686bce8e020757fc90a8a8e1070cd9729b782855424e6ab76a10b401a",
   "architecture/scripts/test_nonces_monitor.py": "6475f13394d2393c375ae37e0355b6e2d23056f2a6a387f9534bc4946c1e0fe5",
