@@ -84,6 +84,11 @@ ReadWritePaths=/run/hcma
 ProtectHome=yes
 NoNewPrivileges=yes
 
+# (consola serie) el host NO inyecta en la consola del guest (ttyS0): StandardInput=null evita
+# sysrq/debug-shell por serial. La SALIDA de la consola (guest->journal del host) es un canal
+# DIAGNÓSTICO separado que NO llega al monitor ni al store; ver docs/threat_model.md §6.
+StandardInput=null
+
 # (hallazgo 23) defensa en profundidad extra (Firecracker ya trae su propio seccomp):
 # solo AF_UNIX (vsock UDS + api-sock), sin red, sin ver otros procesos, sin namespaces, W^X.
 RestrictAddressFamilies=AF_UNIX

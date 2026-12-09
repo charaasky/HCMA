@@ -61,6 +61,13 @@ the transport changes (vsock instead of inherited FD). The blacklist (`gvisor_mo
 `drives` with read-only rootfs; `machine-config` with 1 vCPU + 512 MiB (matching the unit's
 `MemoryMax`).
 
+`boot_args` carries `console=ttyS0`: the guest's **serial console** is a *diagnostic* channel
+(guest→host boot/panic logs, captured in the host journal). It is **not** a data channel: it does
+not reach the monitor or the store. Because a compromised model can write arbitrary bytes to it
+(a steganographic exfil / log-injection primitive that bypasses the egress policy), the systemd
+units pin `StandardInput=null` (the host never injects into the guest console). See
+`docs/threat_model.md` §3/§6.
+
 ## Out-of-band signal (auditd)
 
 `auditd.rules` makes the kernel emit events for the sandbox syscalls (`runsc`/gofer or
