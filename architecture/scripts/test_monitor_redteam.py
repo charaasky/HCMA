@@ -79,6 +79,14 @@ def main():
     else:
         check("propuesta_write a namespaces reservados (gobernanza) rechazado", True)
 
+    # 8b) (auditoría externa) el guard NO se evade con mayúsculas ni variantes Unicode: se aplica
+    #     NFKC+casefold antes del startswith, así `Chunk:x` / `U:alice:x` / `Ｃｈｕｎｋ:x` se rechazan.
+    for k in ("Chunk:x", "U:alice:x", "Revocado:x", "Alias:x", "Pubkey:x",
+              "Incidente:x", "Forecast:x", "Ｃｈｕｎｋ:x"):
+        r = mf.request({"tipo": "propuesta_write", "key": k, "value": "v"}, canal="agente")
+        check(f"propuesta_write a reservado (mayúsculas/unicode) {k!r} rechazado",
+              r.get("ok") is False, r)
+
     # 9) allowlist por canal en la FACHADA (defensa en profundidad): ops de GOBERNANZA denegadas
     #    desde canales no-gobernanza aunque un transporte futuro olvide filtrar.
     for gov_op in ("eliminar_hecho", "proponer_revocacion_hecho",

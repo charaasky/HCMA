@@ -26,6 +26,7 @@ Supported operations return {ok, ...} or {ok: False, detalle}; legacy wire opera
 import json
 import os
 import sys
+import unicodedata
 
 DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
 if DEP not in sys.path and os.path.isdir(DEP):
@@ -97,6 +98,17 @@ def _validate_op(op):
     if len(json.dumps(op, ensure_ascii=False)) > MAX_OP_BYTES:
         raise OpError("operation exceeds the size limit")
     return kind
+
+
+def _norm_key_guard(key):
+    """NFKC + casefold del key para el guard de namespaces reservados.
+
+    `key.startswith(RESERVADOS_AGENTE)` distingue mayúsculas y variantes Unicode (full-width/
+    homoglifos): `Chunk:x` o `Ｃｈｕｎｋ:x` evadirían el guard y el agente inyectaría estado
+    reservado (chunks/privados/revocados/...). NFKC+casefold los normaliza antes de comparar. El
+    key almacenado queda como vino; lo que importa es que no empiece por un namespace reservado en
+    su forma canónica."""
+    return unicodedata.normalize("NFKC", key).casefold()
 
 
 # Explicit mapping keeps protocol operation names independent of Python method names.
@@ -265,7 +277,9 @@ class MonitorFacade:
         # (fresh Fable review, H1) the agent does NOT declare `source` nor write reserved state
         # namespaces: the monitor fixes the source and validates the namespace. Thus it cannot
         # forge human provenance nor governance state (incident/tool/task/...).
-        if key.startswith(RESERVADOS_AGENTE):
+        # (auditoría externa) NFKC+casefold: el guard era case-sensitive y se evadía con
+        # mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`), lo que dejaba inyectar estado reservado.
+        if _norm_key_guard(key).startswith(RESERVADOS_AGENTE):
             raise OpError(f"propuesta_write: namespace reservado: {key.split(':', 1)[0]}")
         source = "base"
         # verified SIEMPRE False desde la frontera (derivado por el monitor, no declarado)

@@ -264,7 +264,9 @@ def private_key(usuario, key):
 
 
 def is_private(key):
-    return isinstance(key, str) and key.startswith(PRIV_PREFIX)
+    # (auditoría externa) casefold: `U:alice:*` no debe leerse como público. El guard de escritura
+    # ya rechaza la variante con mayúsculas; acá es defensa en profundidad para lectura/scope.
+    return isinstance(key, str) and key.casefold().startswith(PRIV_PREFIX)
 
 
 def sin_prefijo(key):
@@ -2356,7 +2358,7 @@ class HCMAMemorySQLite:
             rows = self.conn.execute(
                 "SELECT f.key, f.value, f.meta, f.fuente, f.version, bm25(facts_fts_claimed) AS r "
                 "FROM facts_fts_claimed JOIN facts f ON f.version = facts_fts_claimed.rowid "
-                "WHERE facts_fts_claimed MATCH ? AND f.key LIKE 'chunk:%' AND f.stale=0 "
+                "WHERE facts_fts_claimed MATCH ? AND substr(f.key, 1, 6) = 'chunk:' AND f.stale=0 "
                 "ORDER BY r LIMIT ?",
                 (q, top_k)).fetchall()
         except Exception as e:
@@ -2371,7 +2373,7 @@ class HCMAMemorySQLite:
 
     def find_chunk_by_position(self, page=None, paragraph=None, doc_sha=None):
         """Look up an exact passage by page and paragraph, not semantic search. Optional doc_sha restricts the lookup to one document using the first 16 characters of the root hash."""
-        conds = ["key LIKE 'chunk:%'", "stale=0"]
+        conds = ["substr(key, 1, 6) = 'chunk:'", "stale=0"]
         args = []
         if page is not None:
             conds.append("json_extract(meta, '$.page') = ?")
@@ -2392,7 +2394,7 @@ class HCMAMemorySQLite:
 
     def find_chunk_by_reference(self, ref, doc_sha=None):
         """Look up the exact passage for a reference such as 'Juan 3:16', not semantic search. Optional doc_sha restricts the lookup to one document."""
-        conds = ["key LIKE 'chunk:%'", "stale=0", "json_extract(meta, '$.ref') = ?"]
+        conds = ["substr(key, 1, 6) = 'chunk:'", "stale=0", "json_extract(meta, '$.ref') = ?"]
         args = [ref]
         if doc_sha:
             conds.append("key LIKE ?")
@@ -2407,7 +2409,7 @@ class HCMAMemorySQLite:
 
     def find_chunk_by_chapter_verse(self, cap_vers, doc_sha=None):
         """Look up a chunk by chapter:verse while ignoring the book. Match the exact suffix '... 3:16' or '3:16', not a substring, so '23:16' cannot match '3:16'."""
-        conds = ["key LIKE 'chunk:%'", "stale=0", "json_extract(meta, '$.ref') IS NOT NULL"]
+        conds = ["substr(key, 1, 6) = 'chunk:'", "stale=0", "json_extract(meta, '$.ref') IS NOT NULL"]
         args = []
         if doc_sha:
             conds.append("key LIKE ?")
