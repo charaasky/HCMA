@@ -598,14 +598,17 @@ class MonitorFacade:
         """HUMAN (governance, skill explicar_lean): ratify a Lean theorem's NL<->formal intent.
 
         Writes spec_ratificacion:<teorema> = {estado, nota, idioma, hash_lean} as a CANONICAL
-        human attestation (source promocion:humano, verified=1, authority=1) via
-        memory.ratify_spec. Only the human decides intent; the agent cannot invoke this op
-        (GOVERNANCE_OPS) nor write the reserved spec_ratificacion: namespace."""
+        human attestation (source ratificacion:humano, verified=1, authority=1) via
+        memory.ratify_spec. The monitor re-computes the current spec (sha256 + declaration names)
+        and FAILS CLOSED unless the theorem exists and hash_lean matches the vigente spec
+        (dictamen Fable 5.2 E5/E6). Only the human decides intent; the agent cannot invoke this
+        op (GOVERNANCE_OPS) nor write the reserved spec_ratificacion: namespace."""
+        import re
         teorema = op.get("teorema")
         estado = op.get("estado")
         nota = op.get("nota", "")
-        idioma = op.get("idioma", "es")
-        hash_lean = op.get("hash_lean", "")
+        idioma = op.get("idioma")
+        hash_lean = op.get("hash_lean")
         author = op.get("autor") or "humano"
         if not isinstance(teorema, str) or not teorema:
             raise OpError("ratificar_teorema requires teorema str")
@@ -613,10 +616,30 @@ class MonitorFacade:
             raise OpError("ratificar_teorema: estado must be 'ratificado' | 'ambiguo' | 'rechazado'")
         if not isinstance(nota, str):
             nota = str(nota)
-        if not isinstance(idioma, str) or not idioma:
+        if idioma is None:
             idioma = "es"
-        if not isinstance(hash_lean, str):
+        elif not isinstance(idioma, str) or not re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z]{2,8})?", idioma):
+            raise OpError("ratificar_teorema: idioma inválido (código de idioma, ej. 'es'/'en')")
+        if hash_lean is not None and not isinstance(hash_lean, str):
             raise OpError("ratificar_teorema: hash_lean must be a string")
+        # Spec actual (hash + nombres): fuente de verdad para validar la ratificación. Fail-closed
+        # si el spec no está disponible (no se ratifica a ciegas).
+        try:
+            import lean_spec_audit as LSA
+            spec_path = os.environ.get("HCMA_LEAN_SPEC") or LSA.default_lean_path()
+            manifest = LSA.spec_manifest(spec_path)
+        except Exception as e:
+            return {"ok": False, "detalle": f"spec no disponible para ratificar: {e}"}
+        if teorema not in manifest["nombres"]:
+            return {"ok": False,
+                    "detalle": f"ratificar_teorema: teorema inexistente en el spec: {teorema}"}
+        if hash_lean and hash_lean.casefold() != manifest["sha256"].casefold():
+            return {"ok": False,
+                    "detalle": "ratificar_teorema: hash_lean no coincide con el spec actual"}
+        if estado == "ratificado" and not hash_lean:
+            raise OpError("ratificar_teorema: hash_lean es obligatorio para estado 'ratificado'")
+        # canonicalizar: guardar siempre el hash vigente (versiona la decisión)
+        hash_lean = manifest["sha256"]
         try:
             version = self.memory.ratify_spec(teorema, estado, nota=nota, idioma=idioma,
                                               hash_lean=hash_lean, author=author,
@@ -624,7 +647,8 @@ class MonitorFacade:
         except Exception as e:
             return {"ok": False, "detalle": f"ratification rejected: {e}"}
         return {"ok": True, "version": version, "key": "spec_ratificacion:" + teorema,
-                "detalle": f"theorem {teorema} ratified as {estado} (source promocion:humano)"}
+                "detalle": (f"theorem {teorema} ratified as {estado} "
+                            f"(source ratificacion:humano, hash {hash_lean[:12]}...)")}
 
     def _op_create_skill(self, op, session_id=None):
         """Human explicit signal or automatic chat judge: create an unverified model-authored

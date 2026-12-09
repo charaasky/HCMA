@@ -922,6 +922,12 @@ class HCMAMemorySQLite:
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
+            # spec_ratificacion:* es de escritura EXCLUSIVA de ratify_spec (gobernanza de
+            # intencion NL<->formal). Ningun otro path (escribir_hecho, escribir_calculo,
+            # propuesta_write) puede acunar una ratificacion; cierra el bypass claim->promover_claim
+            # (dictamen Fable 5.2 E7).
+            if isinstance(key, str) and key.casefold().startswith("spec_ratificacion:"):
+                raise ValueError("spec_ratificacion:* is reserved (written only via ratify_spec)")
             # Sentinel gate: missing knowledge is an absent row, not a fact. Values such as
             # "desconocido", "no sé" and "n/a" are never written, even as claims.
             if _is_sentinel(value):
@@ -1045,6 +1051,8 @@ class HCMAMemorySQLite:
         with source 'promocion:humano' and derived_from=[claim]; the original claim remains
         unverified as lineage evidence. meta.evidence records what was approved. There is no
         self-promotion or quorum here; quorum belongs to higher-level governance."""
+        if isinstance(key, str) and key.casefold().startswith("spec_ratificacion:"):
+            raise ValueError("spec_ratificacion:* cannot be promoted (reserved for ratify_spec)")
         claim = self.get_version(key, claimed_version)
         if claim is None:
             raise ValueError("claim does not exist")
@@ -1091,10 +1099,11 @@ class HCMAMemorySQLite:
         """Human ratification of a Lean theorem's NL<->formal intent (skill explicar_lean).
 
         Writes a CANONICAL fact `spec_ratificacion:<teorema>` = {estado, nota, idioma, hash_lean}
-        with source 'promocion:humano', verified=1, authority=1. Unlike promote_claim there is NO
+        with source 'ratificacion:humano', verified=1, authority=1. Unlike promote_claim there is NO
         claim prerequisite: the human is the sole authority on INTENT, so the attestation is born
-        canonical. Re-ratifying the same theorem writes a new version (the old loses authority via
-        the partial unique index + the UPDATE below), preserving history in the hash chain.
+        canonical. The dedicated source distinguishes a real ratification from a promoted claim.
+        Re-ratifying the same theorem writes a new version (the old loses authority via the
+        partial unique index + the UPDATE below), preserving history in the hash chain.
 
         `estado` in {'ratificado','ambiguo','rechazado'}. `hash_lean` binds the decision to the
         exact audited spec (sha256 of spec/lean/HCMA.lean). The value is the human-readable
@@ -1124,8 +1133,8 @@ class HCMAMemorySQLite:
             c.execute(
                 "INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "
                 "VALUES(?,?,?,?,1,1,0,?,?,'{}')",
-                (version, key, _enc(value), "", "promocion:humano", _enc(meta)))
-            self._log(version, key, value, "", True, "promocion:humano",
+                (version, key, _enc(value), "", "ratificacion:humano", _enc(meta)))
+            self._log(version, key, value, "", True, "ratificacion:humano",
                       derived_from={}, authority=1, meta=meta, session_id=session_id)
             c.execute("COMMIT")
             self._anchor()
