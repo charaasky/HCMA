@@ -1,5 +1,5 @@
 {
- "commit": "0f0c60482bd304b1ea0ed6d18835427b0ac5e83c",
+ "commit": "033148b5533899f1288f82c887f74c254d28d5ff",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -97,6 +97,7 @@
   "architecture/firecracker/gpu_passthrough_check.py": "4a11431039e2c56e2cdcf26b4e58b3d753d4075e189d6e9383db1ceab9538a80",
   "architecture/firecracker/launch.py": "b747fccc29d790ddef0d153959f9a37fc49f47c6570e199fff8421725784393e",
   "architecture/firecracker/launch_vmm.py": "8b3c4834fbfc48caf48a691672a3b291f8a55fa8be3ed18588560b8d009e8929",
+  "architecture/firecracker/test_firecracker_containment.py": "d92897f9efc3205262984e905572df524b8f198093ace775202a5db4fbd9c9e3",
   "architecture/firecracker/test_generate_config.py": "87986b22e188bd30ce7c314e739f5380fc6bb7b1103442158c859b780ee5abf1",
   "architecture/firecracker/test_gpu_mode_sign.py": "ed07d85c4ff7dea37adba0cb4043bd73eb76f77e9cb285d758999c0e4069af5b",
   "architecture/firecracker/test_gpu_passthrough_check.py": "f3b266ca2272bc3d31b746d4f51338932b2d6d96364c842e899a7df547c4b60a",
@@ -292,7 +293,7 @@
   "architecture/scripts/quality_judge.py": "54b2ccde2e60ffe58b3ea9ee6a7469a52d5c6261b272690f2597302a7e3fc98d",
   "architecture/scripts/realizable.py": "8f45ff90612e7702ecc77404b9521b8b7a983a725b82244da9f4e834035be9e5",
   "architecture/scripts/reconciliation.py": "927c882a9ff7a95c01b435f6ac95f339ebbf76b8eb0b6c3d953135f99f8f2f3e",
-  "architecture/scripts/red_team_escape.py": "a4362260b9c235e43f81b3bf285d491c7cc256ea702983ade7c0272fb61fd526",
+  "architecture/scripts/red_team_escape.py": "8e1f9ebe6101132ddb151bed76fdf80013429f08078cf33f100e9a17ce5c12cf",
   "architecture/scripts/red_team_lean.py": "6cf3a2721a340816b683272b466812cf0d063f28c46b0a71eb7f4cd3428aeec7",
   "architecture/scripts/register_governance_incident.py": "6c2c3987e5289710345fb7f752fb6d31a22fa8b6fbfac5e6e670f3780dd58c1a",
   "architecture/scripts/register_selector.py": "62e4f78d32befe39352794348e4c2389d16e8498a9d68b705782602ada302e7c",
@@ -414,6 +415,7 @@
   "architecture/scripts/test_monitor_facade.py": "18282dd52b20c7cbc9ed68bb093f77406d9e5f283cb043fdbbdad5b09b8de1e9",
   "architecture/scripts/test_monitor_ipc.py": "72fa7a92615f9f6dc5e8f05b09b0d07a6c51ce8c2a05de14aeb62d5ddb446adc",
   "architecture/scripts/test_monitor_multiplex.py": "2b1ee96f3d2daa1e8985308a4f25bd1a766e1138fba842bfabfe593f29ca3455",
+  "architecture/scripts/test_monitor_redteam.py": "81de5e3986f58434a308a6aa33143b0257125336e380ff8816a44ed4305a313c",
   "architecture/scripts/test_multisignature_revocation.py": "594e4171518965747e7f0e87ecdd77a62fad03eaab53c34ded6da30ddbd6801e",
   "architecture/scripts/test_multisignatures.py": "d16a6c0686bce8e020757fc90a8a8e1070cd9729b782855424e6ab76a10b401a",
   "architecture/scripts/test_nonces_monitor.py": "6475f13394d2393c375ae37e0355b6e2d23056f2a6a387f9534bc4946c1e0fe5",

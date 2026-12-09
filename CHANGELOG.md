@@ -8,6 +8,21 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Red-team Firecracker: invariantes del boundary + red-team del monitor (vsock) — 2026-12-08
+
+- **Nuevo (test de contención)** `architecture/firecracker/test_firecracker_containment.py` — fija
+  los invariantes del boundary en `config.json` (sin red, rootfs RO, `pci=off`, vsock único, 1 vCPU
+  + <=512 MiB + `smt=false`). El red-team de "6 ataques" clasificaba logs de runsc (gVisor); con
+  Firecracker esa señal no existe y la defensa pasa a ser "inalcanzable", no "detectado por log".
+- **Nuevo (red-team del monitor)** `architecture/scripts/test_monitor_redteam.py` — ataca la
+  superficie REAL (vsock → monitor): namespace `u:` reservado, lectura de privado, valor centinela,
+  `intent` fuera de gobernanza, op desconocida/sin tipo/gigante, namespaces de gobernanza. Todo
+  fail-closed.
+- **Doc** `red_team_escape.py` — nota de que el demo es gVisor-legacy y remite a los dos tests de
+  Firecracker; `gvisor_monitoring.classify_line` sigue vivo para los watchers del host (auditd/px).
+- **Verificado por ejecución** — `test_firecracker_containment.py` (0 FAIL), `test_monitor_redteam.py`
+  (0 FAIL), `red_team_escape.py` (6 incidentes + rehabilitación).
+
 ## Feature: purge_user (borrado de cuenta — privados siempre, públicos a elección) — 2026-12-08
 
 - **Nuevo (memoria)** `sqlite_memory.HCMAMemorySQLite.purge_user(owner, delete_public=False)` — al
