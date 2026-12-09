@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""red_team_escape.py — red team of the escape system + human rehabilitation flow.
+"""red_team_escape.py — red team del sistema de escape + flujo de rehabilitación humana.
 
-Simulates an agent trying MULTIPLE escape vectors from the microVM and shows the complete
-loop: detection → automatic blocking → recording → (the agent CANNOT self-rehabilitate) →
-human review → patch → rehabilitation.
+NOTA (Firecracker): este demo clasifica LOGS de runsc (gVisor). Con Firecracker esa señal NO
+ existe (el guest corre en kernel nativo y el host no ve sus syscalls); los 6 vectores pasan a ser
+defendidos por BOUNDARY (inalcanzables), no por log. El red-team específico de Firecracker es:
+  - architecture/firecracker/test_firecracker_containment.py  (invariantes del boundary)
+  - architecture/scripts/test_monitor_redteam.py              (superficie real: vsock → monitor)
+La clasificación (gvisor_monitoring.classify_line) sigue viva para los WATCHERS del host
+(auditd / px-motor), que sí emiten logs fuera de banda.
 
-Does not require gVisor/lean/signer: it uses the classifier (gvisor_monitoring) + incident_lifecycle.py over
-in-memory memory. It is the DEMO of the contract already tested by test_incidentes / test_gvisor_monitoring.
+Simula un agente intentando MÚLTIPLES vectores de escape desde la microVM y muestra el loop
+completo: detección → bloqueo automático → registro → (el agente NO puede auto-rehabilitarse) →
+revisión humana → parche → rehabilitación.
+
+No requiere gVisor/lean/signer: usa el clasificador (gvisor_monitoring) + incident_lifecycle.py
+sobre memoria en RAM. Es el DEMO del contrato ya testeado por test_incidentes / test_gvisor_monitoring.
 """
 import os
 import sys
