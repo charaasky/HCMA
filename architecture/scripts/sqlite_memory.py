@@ -63,8 +63,11 @@ PUBLIC_KEY_PREFIX = "pubkey:"
 # (incidents/tools) and marks it `ejecutada`. It uses the same quorum as deletion.
 GOVERNED_ACTION_PREFIX = "accion_gobernada:"
 
-# Similarity threshold (Jaccard over character 4-grams) for rejecting a future write as
-# similar to a revoked fact. Deterministic and language-independent.
+# (bench-only, NO en el camino de producción) umbral de similitud Jaccard sobre 4-gramas. El
+# denylist de PRODUCCIÓN es deny-by-(key, valor exacto) vía _value_hash (HMAC), sin similitud.
+# Estos helpers (`_shingles`, `_jaccard_similarity`, `_shingles_hash`) quedaron SOLO para los
+# scripts de medición/evidencia H4/H5 en tests/ (bench_denylist_decision, h45_*); documentan la
+# decisión de pasar de "similar" a "exacto". delete() y _denylist_match NO los usan.
 SIMILAR_THRESHOLD = 0.75
 _SHINGLE_N = 4
 _SHINGLE_MAX = 2000
@@ -120,6 +123,24 @@ def _denylist_hmac_key():
         raise ValueError("HCMA_DENYLIST_KEY/_FILE inválida: %s" % e)
     _DENYLIST_KEY = key
     return key
+
+
+def _denylist_key_configured():
+    """True si hay una clave HMAC del denylist ESTABLE configurada (env `HCMA_DENYLIST_KEY` o
+    archivo `HCMA_DENYLIST_KEY_FILE`). False => la clave sería efímera por proceso."""
+    return bool(os.environ.get("HCMA_DENYLIST_KEY") or os.environ.get("HCMA_DENYLIST_KEY_FILE"))
+
+
+def _store_has_tombstones(conn):
+    """True si el store YA contiene tombstones de revocación (escritos por un proceso previo).
+
+    Se usa para fail-closed al abrir: si hay tombstones pero la clave HMAC es efímera, el bloqueo
+    exacto no se puede recomputar (cada proceso genera una clave distinta) y el denylist se
+    degradaría en silencio."""
+    row = conn.execute(
+        "SELECT 1 FROM facts WHERE authority=1 "
+        "AND (key LIKE 'revocado:%' OR key LIKE 'u:%:revocado:%') LIMIT 1").fetchone()
+    return row is not None
 
 
 def _value_hash(value):
@@ -427,6 +448,15 @@ class HCMAMemorySQLite:
         self.conn.execute("PRAGMA busy_timeout=5000")
         if create_schema:
             self._create_schema()
+        # (fail-closed) si el store YA tiene tombstones de revocación, NO hay clave HMAC estable
+        # configurada, y esta PROCESO aún no cacheó la clave (`_DENYLIST_KEY is None` => generaría
+        # una efímera nueva), los value_hash previos (escritos por OTRO proceso con otra clave
+        # efímera) no se pueden recomputar => el bloqueo exacto se degrada en silencio tras un
+        # restart. Dentro del MISMO proceso la clave cacheada sí verifica, así que no se dispara.
+        if _DENYLIST_KEY is None and _store_has_tombstones(self.conn) and not _denylist_key_configured():
+            raise ValueError(
+                "store con tombstones de revocación y sin HCMA_DENYLIST_KEY/_FILE: "
+                "fijá la clave HMAC del denylist (estable entre procesos) para verificar el bloqueo exacto")
         # Idempotent payload cutover marker: subsequent writes have versioned provenance payloads
         # (pv=2). verify() uses the marker to detect downgrades.
         self.mark_payload_version()
