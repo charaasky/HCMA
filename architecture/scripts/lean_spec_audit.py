@@ -90,6 +90,25 @@ def explicar_todos(lean_path):
     return _parse(lean_path)
 
 
+def default_lean_path():
+    """Ruta por defecto del spec Lean (repo/spec/lean/HCMA.lean), relativa al módulo."""
+    REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(REPO, "spec", "lean", "HCMA.lean")
+
+
+def spec_manifest(lean_path=None):
+    """Hash + nombres de las declaraciones del spec actual (determinista, sin LLM).
+
+    Devuelve {"sha256": <hex>, "nombres": {set}, "path": <ruta>}. Es la fuente de verdad que usa
+    el monitor para VALIDAR una ratificación: que el teorema exista y que `hash_lean` sea el
+    vigente (dictamen Fable 5.2 E5/E6)."""
+    lean_path = lean_path or default_lean_path()
+    with open(lean_path, "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    nombres = {it["nombre"] for it in _parse(lean_path)}
+    return {"sha256": sha, "nombres": nombres, "path": lean_path}
+
+
 def _report_md(items, lean_sha):
     """Reporte Markdown para ratificación humana."""
     lines = [

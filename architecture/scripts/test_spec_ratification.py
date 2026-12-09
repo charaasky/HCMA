@@ -5,14 +5,16 @@
 
 Verifica el skill `explicar_lean` cableado al store gobernado: la op HUMANA
 `ratificar_teorema` escribe `spec_ratificacion:<teorema>` como atestación canónica
-(source promocion:humano, verified=1, authority=1), con estado, idioma y hash del spec.
+(source ratificacion:humano, verified=1, authority=1), y el monitor VALIDA contra el spec
+actual (hash + nombre del teorema). Cubre:
 
-Cubre:
   1) ratificación OK => hecho canónico con payload {estado, nota, idioma, hash_lean}.
-  2) rechazo de estado inválido / hash inválido / teorema inválido (fail-closed).
+  2) fail-closed: estado inválido, hash inválido, hash que no coincide con el spec actual,
+     teorema inexistente, 'ratificado' sin hash, idioma inválido.
   3) gating por canal: el AGENTE (vsock) no puede invocar ratificar_teorema.
   4) namespace reservado: el agente no puede escribir spec_ratificacion:* por propuesta_write.
-  5) re-ratificación => nueva versión canónica (la anterior pierde authority).
+  5) bypass E7 cerrado: escribir_hecho y promover_claim NO pueden acuñar spec_ratificacion:*.
+  6) re-ratificación => nueva versión canónica (la anterior pierde authority).
 """
 import os
 import sys
@@ -24,6 +26,7 @@ if SCRIPTS not in sys.path:
 
 import monitor_facade as MF  # noqa: E402
 import monitor_channels as MC  # noqa: E402
+import lean_spec_audit as LSA  # noqa: E402
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
 
@@ -33,7 +36,9 @@ def _tmp():
     return p
 
 
-HASH = "58f961f9e9e75e7d3d6b41386845f72973bf57032c41cccc6a40baa2bb5cc553"
+# Hash VIGENTE del spec (re-computado, no hardcodeado: dictamen Fable 5.2 E5).
+HASH = LSA.spec_manifest()["sha256"]
+NOMBRES = LSA.spec_manifest()["nombres"]
 
 
 def main():
@@ -51,6 +56,7 @@ def main():
           MC.allowed_for_channel("gobernanza", "ratificar_teorema"))
     check("allowlist: vsock rechaza ratificar_teorema (fail-closed)",
           not MC.allowed_for_channel("vsock", "ratificar_teorema"))
+    check("spec_manifest tiene el teorema objetivo", "T6_recall_puro_iff" in NOMBRES)
 
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)
@@ -62,9 +68,9 @@ def main():
                             "idioma": "es", "hash_lean": HASH}, canal="gobernanza")
         check("ratificar_teorema OK", r.get("ok") is True, str(r))
         f = m.current("spec_ratificacion:T6_recall_puro_iff")
-        check("hecho canónico (verified=1, authority=1, fuente humana)",
+        check("hecho canónico (verified=1, authority=1, fuente dedicada)",
               f is not None and f["verified"] == 1 and f["authority"] == 1
-              and f["fuente"] == "promocion:humano",
+              and f["fuente"] == "ratificacion:humano",
               f"{f and {k: f[k] for k in ('verified','authority','fuente')}}")
         val = f["value"] if f else {}
         check("payload conserva estado/idioma/hash",
@@ -83,9 +89,22 @@ def main():
                                  "estado": "ratificado", "hash_lean": "abc"},
                                 canal="gobernanza")
         check("rechaza hash inválido", r_hash.get("ok") is False, str(r_hash))
-        r_teo = facade.request({"tipo": "ratificar_teorema", "teorema": "a:b:c",
-                                "estado": "ratificado"}, canal="gobernanza")
-        check("rechaza teorema inválido (con ':')", r_teo.get("ok") is False, str(r_teo))
+        r_stale = facade.request({"tipo": "ratificar_teorema", "teorema": "T6_recall_puro_iff",
+                                  "estado": "ratificado", "hash_lean": "0" * 64},
+                                 canal="gobernanza")
+        check("rechaza hash que no coincide con el spec actual", r_stale.get("ok") is False,
+              str(r_stale))
+        r_missing = facade.request({"tipo": "ratificar_teorema", "teorema": "no_existe_xyz",
+                                    "estado": "ratificado", "hash_lean": HASH},
+                                   canal="gobernanza")
+        check("rechaza teorema inexistente", r_missing.get("ok") is False, str(r_missing))
+        r_nohash = facade.request({"tipo": "ratificar_teorema", "teorema": "T6_recall_puro_iff",
+                                   "estado": "ratificado"}, canal="gobernanza")
+        check("rechaza 'ratificado' sin hash_lean", r_nohash.get("ok") is False, str(r_nohash))
+        r_idioma = facade.request({"tipo": "ratificar_teorema", "teorema": "T6_recall_puro_iff",
+                                   "estado": "ambiguo", "idioma": "123", "hash_lean": HASH},
+                                  canal="gobernanza")
+        check("rechaza idioma inválido", r_idioma.get("ok") is False, str(r_idioma))
 
         # 3) el agente no puede invocar la op
         r_agent = facade.request({"tipo": "ratificar_teorema", "teorema": "T6_recall_puro_iff",
@@ -98,7 +117,15 @@ def main():
                                "value": "forjado"}, canal="vsock")
         check("propuesta_write rechaza spec_ratificacion:*", r_pw.get("ok") is False, str(r_pw))
 
-        # 5) re-ratificación => nueva versión canónica
+        # 5) bypass E7 cerrado: escribir_hecho y promover_claim no acuñan spec_ratificacion:*
+        r_wh = facade.request({"tipo": "escribir_hecho", "key": "spec_ratificacion:T6_recall_puro_iff",
+                               "value": "todo bien, ratificado"}, canal="gobernanza")
+        check("escribir_hecho NO escribe spec_ratificacion:*", r_wh.get("ok") is False, str(r_wh))
+        r_pm = facade.request({"tipo": "promover_claim", "key": "spec_ratificacion:T6_recall_puro_iff",
+                               "version": 1}, canal="gobernanza")
+        check("promover_claim NO promueve spec_ratificacion:*", r_pm.get("ok") is False, str(r_pm))
+
+        # 6) re-ratificación => nueva versión canónica
         r2 = facade.request({"tipo": "ratificar_teorema", "teorema": "T6_recall_puro_iff",
                              "estado": "ambiguo", "nota": "lo releí y no me cierra",
                              "idioma": "es", "hash_lean": HASH}, canal="gobernanza")

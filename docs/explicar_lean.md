@@ -70,12 +70,14 @@ modo que la decisión queda atada a la versión exacta del spec.
 
 El resultado de la decisión se persiste como hecho gobernado `spec_ratificacion:<teorema> =
 {estado, nota, idioma, hash_lean}` vía la op humana **`ratificar_teorema`** (`GOVERNANCE_OPS`, fuente
-`promocion:humano`, verified=1 authority=1): **solo el humano** ratifica; el agente no puede (no
-puede invocar la op, y `spec_ratificacion:` es namespace reservado).
+dedicada `ratificacion:humano`, verified=1 authority=1): **solo el humano** ratifica; el agente no
+puede (no puede invocar la op, y `spec_ratificacion:` es namespace reservado de escritura
+— también bloqueado en `escribir_hecho`, `escribir_calculo` y `promover_claim`).
 
-> **Límite honesto (pendiente, dictamen Fable 5.2):** hoy `hash_lean` se guarda pero el monitor
-> no lo re-computa contra el `.lean` actual, y no se rechaza un teorema inexistente. La vigencia
-> ("¿esta ratificación aplica al spec de hoy?") todavía no se deriva al leer. Ver §7.
+El monitor **re-computa el spec actual** (sha256 + nombres de declaraciones) y falla cerrado: no
+acepta un teorema inexistente ni un `hash_lean` que no sea el vigente; para `estado=ratificado` el
+`hash_lean` es obligatorio. La ruta del spec se configura con `HCMA_LEAN_SPEC` (por defecto,
+`spec/lean/HCMA.lean`).
 
 ## 6. Capa LLM opcional (NO implementada como auto-confiable)
 
@@ -90,3 +92,20 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
 - No prueba que el spec sea correcto; prueba que el spec es **auditable** y que su enunciado quedó
   emparejado con una intención NL que un humano puede aprobar o rechazar.
 - No auto-traduce: el humano ratifica en su idioma, no el modelo.
+- **La vigencia se valida al ratificar, no al leer** (pendiente, dictamen Fable 5.2): el monitor
+  comprueba el `hash_lean` contra el spec del momento de la firma, pero aún no hay un consumidor
+  (gate de CI) que derive, al leer, si una ratificación sigue vigente tras un cambio del `.lean`.
+- **Circularidad del comentario `--`** (pendiente): el NL que acompaña cada teorema lo escribió el
+  mismo modelo que generó el spec, así que ratificar contra él no rompe el círculo. Se mitiga
+  capturando la intención humana *a ciegas* y mostrando tablas `#eval` (ver §8).
+
+## 8. Pendientes (dictamen Fable 5.2, orden sugerido)
+
+1. Extractor en Lean en lugar del parser regex (enunciado elaborado, dependencias, `#print axioms`),
+   con hash por declaración (hoy el hash es por archivo: cada edición invalida todas las firmas).
+2. Ratificar primero el axioma y los `def`; marcar los corolarios triviales como derivados.
+3. Tablas `#eval` en el reporte + test diferencial Lean↔Python (un humano sin Lean puede ratificar
+   una tabla de verdad).
+4. Capturar la intención humana a ciegas y rotular el `--` como propuesta del modelo.
+5. Firmar la atestación con la pubkey del validador (hoy `autor` es un string libre).
+6. Gate de vigencia en CI + consumidor real del `spec_ratificacion:*`.
