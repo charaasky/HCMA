@@ -1086,6 +1086,54 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
             raise
 
+    def ratify_spec(self, teorema, estado, nota="", idioma="es", hash_lean="",
+                    author="humano", session_id=None):
+        """Human ratification of a Lean theorem's NL<->formal intent (skill explicar_lean).
+
+        Writes a CANONICAL fact `spec_ratificacion:<teorema>` = {estado, nota, idioma, hash_lean}
+        with source 'promocion:humano', verified=1, authority=1. Unlike promote_claim there is NO
+        claim prerequisite: the human is the sole authority on INTENT, so the attestation is born
+        canonical. Re-ratifying the same theorem writes a new version (the old loses authority via
+        the partial unique index + the UPDATE below), preserving history in the hash chain.
+
+        `estado` in {'ratificado','ambiguo','rechazado'}. `hash_lean` binds the decision to the
+        exact audited spec (sha256 of spec/lean/HCMA.lean). The value is the human-readable
+        payload; meta carries the typed fields (estado/idioma/hash_lean) for querying.
+        """
+        if not isinstance(teorema, str) or not re.fullmatch(r"[A-Za-z0-9_']+", teorema):
+            raise ValueError("ratify_spec: teorema must match [A-Za-z0-9_']+")
+        if estado not in ("ratificado", "ambiguo", "rechazado"):
+            raise ValueError("ratify_spec: estado must be 'ratificado' | 'ambiguo' | 'rechazado'")
+        if not isinstance(nota, str):
+            nota = str(nota)
+        if not isinstance(idioma, str) or not idioma:
+            idioma = "es"
+        if hash_lean and (not isinstance(hash_lean, str)
+                          or not re.fullmatch(r"[0-9a-fA-F]{64}", hash_lean)):
+            raise ValueError("ratify_spec: hash_lean must be a 64-char hex sha256")
+        value = {"estado": estado, "nota": nota, "idioma": idioma, "hash_lean": hash_lean}
+        key = "spec_ratificacion:" + teorema
+        meta = {"tipo": "spec_ratificacion", "estado": estado, "idioma": idioma,
+                "hash_lean": hash_lean, "ratificado_por": author}
+        c = self.conn
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
+            self._invalidate_descendants(key, cause_key=key, cause_version=version)
+            c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", (key,))
+            c.execute(
+                "INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "
+                "VALUES(?,?,?,?,1,1,0,?,?,'{}')",
+                (version, key, _enc(value), "", "promocion:humano", _enc(meta)))
+            self._log(version, key, value, "", True, "promocion:humano",
+                      derived_from={}, authority=1, meta=meta, session_id=session_id)
+            c.execute("COMMIT")
+            self._anchor()
+            return version
+        except Exception:
+            c.execute("ROLLBACK")
+            raise
+
     def retract(self, key, reason, author="migracion:alias_v2", session_id=None):
         """Retract a current fact during migration by marking it stale and non-authoritative,
         and log op=retirar in the hash chain. This is namespace migration to an alias, not legal

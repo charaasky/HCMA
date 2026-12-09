@@ -79,6 +79,9 @@ RESERVADOS_AGENTE = (
     # (artifacts) el agente no escribe artefactos descargables: solo el plano confiable los
     # registra (artifact.register_artifact), con content-addressing + lineage.
     "artefacto:",
+    # (ratificacion del spec Lean) el humano firma la intencion NL<->formal de cada teorema como
+    # spec_ratificacion:<teorema>. Gobernanza exclusiva: el agente no puede forjar una ratificacion.
+    "spec_ratificacion:",
 )
 
 
@@ -172,6 +175,7 @@ _OPERATION_HANDLERS = {
     'pedir_egreso': '_op_request_egress',
     'promover_claim': '_op_promote_claim',
     'promote_claim': '_op_promote_claim',
+    'ratificar_teorema': '_op_ratify_theorem',
     'crear_skill': '_op_create_skill',
     'retirar': '_op_retract',
     'bloquear_incidente': '_op_block_incident',
@@ -589,6 +593,38 @@ class MonitorFacade:
         cur = self.memory.current(key)
         return {"ok": True, "version": version, "current": cur,
                 "detalle": "claim promoted to verified (source promocion:humano)"}
+
+    def _op_ratify_theorem(self, op, session_id=None):
+        """HUMAN (governance, skill explicar_lean): ratify a Lean theorem's NL<->formal intent.
+
+        Writes spec_ratificacion:<teorema> = {estado, nota, idioma, hash_lean} as a CANONICAL
+        human attestation (source promocion:humano, verified=1, authority=1) via
+        memory.ratify_spec. Only the human decides intent; the agent cannot invoke this op
+        (GOVERNANCE_OPS) nor write the reserved spec_ratificacion: namespace."""
+        teorema = op.get("teorema")
+        estado = op.get("estado")
+        nota = op.get("nota", "")
+        idioma = op.get("idioma", "es")
+        hash_lean = op.get("hash_lean", "")
+        author = op.get("autor") or "humano"
+        if not isinstance(teorema, str) or not teorema:
+            raise OpError("ratificar_teorema requires teorema str")
+        if estado not in ("ratificado", "ambiguo", "rechazado"):
+            raise OpError("ratificar_teorema: estado must be 'ratificado' | 'ambiguo' | 'rechazado'")
+        if not isinstance(nota, str):
+            nota = str(nota)
+        if not isinstance(idioma, str) or not idioma:
+            idioma = "es"
+        if not isinstance(hash_lean, str):
+            raise OpError("ratificar_teorema: hash_lean must be a string")
+        try:
+            version = self.memory.ratify_spec(teorema, estado, nota=nota, idioma=idioma,
+                                              hash_lean=hash_lean, author=author,
+                                              session_id=session_id or "humano")
+        except Exception as e:
+            return {"ok": False, "detalle": f"ratification rejected: {e}"}
+        return {"ok": True, "version": version, "key": "spec_ratificacion:" + teorema,
+                "detalle": f"theorem {teorema} ratified as {estado} (source promocion:humano)"}
 
     def _op_create_skill(self, op, session_id=None):
         """Human explicit signal or automatic chat judge: create an unverified model-authored

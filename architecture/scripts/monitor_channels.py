@@ -50,6 +50,9 @@ GOVERNANCE_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  "promover_claim", "promote_claim",
                  # Explicit signal: create a skill candidate (author=modelo, unverified)
                  "crear_skill",
+                 # ratificacion humana del spec Lean (skill explicar_lean): solo el humano firma
+                 # spec_ratificacion:<teorema> (intencion NL<->formal). Nunca el agente.
+                 "ratificar_teorema",
                  # router de cálculo: resultado determinista con lineage (fuente calculator)
                  "escribir_calculo",
                  # señal advisory de forecast (drift) — observed, no promovible
