@@ -582,23 +582,25 @@ theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by 
 theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by simp [agentAllows]
 
 -- ── Tether (política): el agente NO escribe namespaces reservados ───────────
--- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (30 prefijos): estado/gobernanza
--- (incidente:, herramienta:, tarea:, sesion:, pubkey:, accion_gobernada:, …), derivados
--- (chunk:, forecast:, skill:, test:, …), infraestructura ES→EN (tool:, entregable:, …) y artifacts.
--- No es un subconjunto: replica exactamente la denylist que `propuesta_write` consulta.
+-- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (30 prefijos) + CASE-INSENSITIVO (ASCII vía
+-- `toLower`). La fachada aplica NFKC + casefold antes del `startswith`; Lean modela el casefold
+-- ASCII (toLower) — cubre el bypass por mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`). El NFKC
+-- (full-width/homoglifos, ej. `Ｃｈｕｎｋ:`) es un endurecimiento del CÓDIGO que Lean NO modela
+-- (gap de fidelidad documentado: el código es estrictamente más estricto que el modelo).
 
 def reservedNamespace (key : String) : Bool :=
-  key.startsWith "incidente:" || key.startsWith "herramienta:" || key.startsWith "tarea:"
-    || key.startsWith "sesion:" || key.startsWith "pubkey:" || key.startsWith "accion_gobernada:"
-    || key.startsWith "autorizacion:" || key.startsWith "necesidad:" || key.startsWith "revocacion_pendiente:"
-    || key.startsWith "revocado:" || key.startsWith "intento:"
-    || key.startsWith "resp:" || key.startsWith "quorum_cambio_pendiente" || key.startsWith "alias:"
-    || key.startsWith "u:" || key.startsWith "chunk:" || key.startsWith "forecast:"
-    || key.startsWith "skill:" || key.startsWith "test:" || key.startsWith "skill_test:"
-    || key.startsWith "skill_uso:" || key.startsWith "doc:" || key.startsWith "cota:"
-    || key.startsWith "fuente:" || key.startsWith "tool:" || key.startsWith "entregable:"
-    || key.startsWith "verificacion:" || key.startsWith "manifiesto:" || key.startsWith "chat:"
-    || key.startsWith "artefacto:"
+  let k := key.toLower
+  k.startsWith "incidente:" || k.startsWith "herramienta:" || k.startsWith "tarea:"
+    || k.startsWith "sesion:" || k.startsWith "pubkey:" || k.startsWith "accion_gobernada:"
+    || k.startsWith "autorizacion:" || k.startsWith "necesidad:" || k.startsWith "revocacion_pendiente:"
+    || k.startsWith "revocado:" || k.startsWith "intento:"
+    || k.startsWith "resp:" || k.startsWith "quorum_cambio_pendiente" || k.startsWith "alias:"
+    || k.startsWith "u:" || k.startsWith "chunk:" || k.startsWith "forecast:"
+    || k.startsWith "skill:" || k.startsWith "test:" || k.startsWith "skill_test:"
+    || k.startsWith "skill_uso:" || k.startsWith "doc:" || k.startsWith "cota:"
+    || k.startsWith "fuente:" || k.startsWith "tool:" || k.startsWith "entregable:"
+    || k.startsWith "verificacion:" || k.startsWith "manifiesto:" || k.startsWith "chat:"
+    || k.startsWith "artefacto:"
 
 def agentWriteAllowed (key : String) : Bool := ! reservedNamespace key
 
@@ -613,20 +615,26 @@ theorem policy_agent_can_write_normal (key : String) (hr : reservedNamespace key
   simp [agentWriteAllowed, hr]
 
 -- Tether (instancias): prefijos reservados concretos se rechazan; un key normal se acepta.
+-- (native_decide: evalúa `toLower` sobre literales; `simp` no reduce `String.toLower`.)
 theorem policy_agent_cannot_write_private : agentWriteAllowed "u:alice:color" = false := by
-  simp [agentWriteAllowed, reservedNamespace]
+  native_decide
 theorem policy_agent_cannot_write_chunk : agentWriteAllowed "chunk:abc123" = false := by
-  simp [agentWriteAllowed, reservedNamespace]
+  native_decide
+-- (case-insensitive) el bypass por mayúsculas que cerramos en monitor_facade (NFKC+casefold).
+theorem policy_agent_cannot_write_chunk_uppercase : agentWriteAllowed "Chunk:x" = false := by
+  native_decide
+theorem policy_agent_cannot_write_private_uppercase : agentWriteAllowed "U:alice:x" = false := by
+  native_decide
 theorem policy_agent_cannot_write_forecast : agentWriteAllowed "forecast:drift:x" = false := by
-  simp [agentWriteAllowed, reservedNamespace]
+  native_decide
 theorem policy_agent_cannot_write_tool_en : agentWriteAllowed "tool:hammer:estado" = false := by
-  simp [agentWriteAllowed, reservedNamespace]
+  native_decide
 theorem policy_agent_cannot_write_herramienta_es : agentWriteAllowed "herramienta:x:estado" = false := by
-  simp [agentWriteAllowed, reservedNamespace]
+  native_decide
 theorem policy_agent_cannot_write_quorum_no_colon : agentWriteAllowed "quorum_cambio_pendiente:abc" = false := by
-  simp [agentWriteAllowed, reservedNamespace]
+  native_decide
 theorem policy_agent_can_write_normal_key : agentWriteAllowed "color_perro" = true := by
-  simp [agentWriteAllowed, reservedNamespace]
+  native_decide
 
 
 
