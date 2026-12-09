@@ -104,12 +104,16 @@ def test_quorum_two_requires_two_distinct_validators():
     r2 = m.vote_revocation("peso", author="usuario2", signature_hex=f2, ts_exp=t2)
     assert r2["ejecutada"] is True and r2["n_votos"] == 2, r2
     assert m.is_revoked("peso")
-    # la denylist sigue fail-closed
+    # la denylist sigue fail-closed: re-aprender el MISMO (key, value) revocado => bloqueado;
+    # un valor NUEVO (supersede) => permitido (deny-by-(key,value), derecho al olvido).
     try:
-        m.write("peso", 6, source="usuario", verified=True)
-        assert False, "write sobre key revocada no debería permitirse"
+        m.write("peso", 5, source="usuario", verified=True)
+        assert False, "re-aprender el mismo (key, value) revocado no debería permitirse"
     except ValueError as e:
         assert "blocked" in str(e) and "revoked_hash" in str(e), str(e)
+    # supersede: valor nuevo no re-aprende el conocimiento borrado
+    m.write("peso", 6, source="usuario", verified=True)
+    assert m.current("peso")["value"] == 6
     m.close()
     print("  ✔ quorum=2 exige 2 validadores distintos + denylist fail-closed")
 
