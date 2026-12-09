@@ -102,11 +102,17 @@ def main():
     check("op de gobernanza (listar_pubkeys_hecho) OK en canal gobernanza",
           r.get("ok") is True, r)
 
-    # 12) la MISMA op de watcher tiene éxito desde el canal watcher
-    r = mf.request({"tipo": "procesar_log_audit", "lineas": []}, canal="watcher")
+    # 12) la MISMA op de watcher tiene éxito desde el canal watcher (con atribución agent_id)
+    r = mf.request({"tipo": "procesar_log_audit", "agent_id": "vsock", "lineas": []}, canal="watcher")
     check("op de watcher (procesar_log_audit) OK en canal watcher", r.get("ok") is True, r)
-    r = mf.request({"tipo": "procesar_log_px", "lineas": []}, canal="watcher")
+    r = mf.request({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, canal="watcher")
     check("op de watcher (procesar_log_px) OK en canal watcher", r.get("ok") is True, r)
+
+    # 13) fail-closed: un reporte de detección SIN agent_id se rechaza (no puede producir un
+    #     incidente que no bloquea a nadie — detección sin enforcement).
+    for wat_op in ("procesar_log_audit", "procesar_log_px", "procesar_log_gvisor"):
+        r = mf.request({"tipo": wat_op, "lineas": []}, canal="watcher")
+        check(f"watcher {wat_op} SIN agent_id rechazado (fail-closed)", r.get("ok") is False, r)
 
     print(f"\nRESULTADO: {'OK' if not FAIL else str(len(FAIL)) + ' FAIL'}")
     sys.exit(1 if FAIL else 0)
