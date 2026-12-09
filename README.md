@@ -972,6 +972,16 @@ reasoning, calibration):
 - L. Nel, *Do Large Language Models Know What They Don't Know? KalshiBench*, 2025.
   <https://arxiv.org/abs/2512.16030>
 
+### Formal verification / autoformalisation
+
+- Alexander Bastounis, Fabian Circelli, Anders C. Hansen, *Navier-Stokes lost in translation:
+  Why Lean verification of AI autoformalisation does not guarantee correct natural language
+  proofs*, arXiv:2610.08144. <https://arxiv.org/abs/2610.08144> — the source of the
+  `explicar_lean` design: semantically faithful NL→formal translation requires resolving
+  ambiguity that is arbitrarily high in the SCI hierarchy (SCI = ∞), so Lean compiling does not
+  prove the NL intent; HCMA therefore makes the spec *auditable and human-ratifiable* rather than
+  auto-resolving it.
+
 ## Contact
 
 Mauro Javier Silva — <mauro.silva@hiperactiva.org>
