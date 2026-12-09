@@ -1,5 +1,5 @@
 {
- "commit": "0761c73a879cdac3af667e6a605d0f6a8f38ac94",
+ "commit": "d81085dbd040c5f1f396f15651b1e0e66622a785",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -327,7 +327,7 @@
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
-  "architecture/scripts/sqlite_memory.py": "af1f11497f9149fca8a3fccfd7e006595dd62816de2ff36ea977cbdb18066b6e",
+  "architecture/scripts/sqlite_memory.py": "9fbdab5519849b11e578efc12d97f43d0410e9e5231dc00d7c9c0b3c8f6c53b9",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
   "architecture/scripts/suite_adversarial.py": "7dd773942b001850a9ff703700dbd5e2db8d8a881ab92e36d02b0506affbaac6",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",

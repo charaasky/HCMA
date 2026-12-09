@@ -68,9 +68,11 @@ se marca como **gap** (honestidad, no ocultarlo).
    `(key, meta.usuario)` en `chat:*`. Detecta el piso/tamper (re-activar un claim staleado del
    mismo autor). Cubierto por `test_refinement_lean.py` (`I10_claim_duplicate_detected`) y
    `test_claims_dedup.py`.
-2. **I13 (denylist)** usa Jaccard sobre shingles (`_jaccard_similarity`) — el umbral `SIMILAR_THRESHOLD`
-   es una **decisión de política**, no una propiedad probada. No es un gap de seguridad, es un
-   parámetro a tunear.
+2. **I13 (denylist)** es deny-by-(key, valor exacto) vía `_value_hash` (HMAC con clave del monitor),
+   con `intent='supersede'` (valor nuevo) o `'relearn'` (mismo valor) declarado por el humano.
+   Sin comparación cross-key ni Jaccard en producción: `_jaccard_similarity`/`SIMILAR_THRESHOLD`
+   quedaron SOLO como helpers de los scripts de evidencia H4/H5 en `tests/`. El bloqueo exacto no
+   sobrevive entre procesos si la clave HMAC es efímera (`HCMA_DENYLIST_KEY`/`_FILE` sin definir).
 3. **I9 (scope)** ✅ cerrado — teorema Lean (`ScopedFact`/`visibleFor`) + predicado `verify()`
    `scope_clave_invalida`: toda key privada debe ser `u:<dueño_válido>:<key>` (dueño = salida de
    `dueno_id`). Detecta el dueño malformado (raw mayúsculas/espacios/unicode) que rompe el
