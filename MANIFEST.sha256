@@ -1,5 +1,5 @@
 {
- "commit": "2d22421c6556becd1e9bc644b26b492b29bab370",
+ "commit": "2f5a550a3045d362ccf4daf2b76e570fb7c7004f",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -432,7 +432,7 @@
   "architecture/scripts/test_quarantine.py": "f2097b2b505311ddb1bb27bd8151332b0f6c485222c7923ab308cc620ff247ac",
   "architecture/scripts/test_quorum_cas.py": "cfe1e28ad34c3a346ccf028d4fa431665afc02efdc7d0cfdbabdd265b447e56b",
   "architecture/scripts/test_quorum_reachability.py": "b3d874084df1ef47fe8562fceba82ac23d54ebf4613fab3f3c46677486a216dc",
-  "architecture/scripts/test_recall_gate.py": "acd1c4a4c7c50faf1a5a2f3931dbb8265298a1cd7b9c18f28436f1b11c1aa724",
+  "architecture/scripts/test_recall_gate.py": "504d46b804abdaf5ea5a21ac9bc3e916f4bf02d15f3b35c5ed296b3c49884e20",
   "architecture/scripts/test_recall_multilingue.py": "d71838b23aced59b91aae9f0cd53540dcc7dea944480714bb94ff0912daa64a4",
   "architecture/scripts/test_recall_stem.py": "e64c849e17bd5dd680fcbfe74370439b66f69af1317f9797edf2edd3e6c82c65",
   "architecture/scripts/test_reconciliation.py": "6d3aaf6ed51210fed69dee2d0890086e5ff0f309781d8e0988b781d985f090b5",
@@ -506,7 +506,7 @@
   "hcma/__init__.py": "2f66c5e04388782ab78f62b67824c63db630059e88d31b56a6576cdc06f1ae46",
   "hcma/memory.py": "6d4b93851536bf392166fbf01c74699e6931f66f6440e0bdff1b0fd686780270",
   "hcma/recall.py": "f703cd073b977595d2e6317a2f99c9d0726f6aaf26d4add32ec0afa765bdb60d",
-  "spec/lean/HCMA.lean": "552fd621ab01219853eefb3c66d2ce4523a55bcf70b2fc7e269b18f2032f8aaa",
+  "spec/lean/HCMA.lean": "58f961f9e9e75e7d3d6b41386845f72973bf57032c41cccc6a40baa2bb5cc553",
   "spec/lean/lakefile.lean": "8a894526f8c70a329abeb82a90486e44b798b2bf5f4306558fda983ec20a97d0",
   "spec/thread/filtro.py": "3fac3361b15ae925ead5507d337a26f16f71047f24d0b8ec20a44f9ad64319a5",
   "spec/thread/generador.py": "9b9d1892f51266ff579e8a0b8eeb9ff9ba3c4286b7b7a7b8caafaf6f98e64c79",
