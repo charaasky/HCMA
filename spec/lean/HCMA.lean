@@ -689,16 +689,18 @@ deriving DecidableEq
 
 def governanceOp (op : String) : Bool :=
   op = "eliminar_hecho" || op = "registrar_pubkey_hecho" || op = "rehabilitar_incidente"
-    || op = "promote_claim" || op = "escribir_calculo"
+    || op = "promote_claim" || op = "escribir_calculo" || op = "ratificar_teorema"
 
 def agentAllows (op : String) : Bool :=
   op = "propuesta_write" || op = "tomar_tarea" || op = "estado" || op = "pedir_egreso"
 
--- Tether (política): el agente EXCLUYE las ops de gobernanza (disjuntas por construcción).
--- Tether (instancias): el agente no puede borrar/registrar/promover; sí puede proponer.
+-- Tether (instancias): el agente rechaza las ops de gobernanza CONCRETAS que se listan y acepta
+-- propuesta_write. NO es una prueba general de disjunción agentAllows/governanceOp (governanceOp
+-- queda sin teoremas; solo se enumeran instancias de strings).
 theorem policy_agent_cannot_delete : agentAllows "eliminar_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_register : agentAllows "registrar_pubkey_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by simp [agentAllows]
+theorem policy_agent_cannot_ratify : agentAllows "ratificar_teorema" = false := by simp [agentAllows]
 theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by simp [agentAllows]
 
 -- ── Tether (política): el agente NO escribe namespaces reservados ───────────

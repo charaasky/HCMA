@@ -58,6 +58,17 @@ def main():
     check("explicar_todos devuelve todas las declaraciones",
           len(todos) == len(items) and todos[0]["nombre"] == items[0]["nombre"])
 
+    # golden del parser (dictamen Fable 5.2 E1/E2/E3): pina la atribución NL y el enunciado de un
+    # teorema conocido para detectar drift del parser regex (comentario pegado al def anterior,
+    # enunciado truncado, etc.).
+    g = LA.explicar_teorema(LEAN, "T6_recall_puro_iff")
+    check("golden: T6 kind=theorem", g is not None and g["kind"] == "theorem")
+    check("golden: T6 enunciado referencia gateDecision/RecallDecision",
+          g is not None and "gateDecision" in g["enunciado"] and "RecallDecision" in g["enunciado"],
+          g and g["enunciado"][:80])
+    check("golden: T6 NL menciona RECALL_PURO",
+          g is not None and "RECALL_PURO" in (g["nl"] or "").upper())
+
     # ── CLI (impl surface: --list y --teorema) ──────────────────────────────
     import subprocess
     r_list = subprocess.run([sys.executable, os.path.join(SCRIPTS, "lean_spec_audit.py"),
