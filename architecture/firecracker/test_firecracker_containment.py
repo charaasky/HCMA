@@ -14,7 +14,10 @@ Invariantes:
   - sin network-interfaces (no exfiltración por red).
   - rootfs read-only (el guest no persiste ni ensucia).
   - pci=off en boot_args (sin superficie PCI).
-  - vsock como ÚNICO canal guest<->host.
+  - vsock como ÚNICO canal de DATOS guest<->host (hacia el monitor). La consola serie (ttyS0) es
+    un canal DIAGNÓSTICO adicional (guest->host, logs de arranque/panic al journal del host) que NO
+    llega al monitor ni al store; ver docs/threat_model.md §6 (steganografía residual).
+  - StandardInput=null en las unidades systemd (el host NO inyecta en la consola del guest).
   - 1 vCPU + <=512 MiB + smt=false (recursos acotados).
 
 Uso:  python3 architecture/firecracker/test_firecracker_containment.py
@@ -55,8 +58,17 @@ def main():
     check("pci=off" in boot, "pci=off en boot_args (sin superficie PCI)")
     check("init=/init" in boot and "root=/dev/vda" in boot, "boot: init=/init + root=/dev/vda")
 
-    # 4) vsock como canal único
-    check("vsock" in cfg, "vsock presente (único canal guest<->host)")
+    # 4) vsock como canal de DATOS único (la consola serie es un canal diagnóstico separado)
+    check("vsock" in cfg, "vsock presente (único canal de datos guest<->host al monitor)")
+    check("console=ttyS0" in boot,
+          "consola serie ttyS0 presente (canal diagnóstico guest->host, no llega al monitor)")
+
+    # 4b) hardening: el host NO inyecta en la consola del guest (StandardInput=null en las unidades)
+    for svc in ("hcma-firecracker.service", "hcma-cloud-hypervisor.service"):
+        p = os.path.join(HERE, svc)
+        txt = open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+        check("StandardInput=null" in txt,
+              f"StandardInput=null en {svc} (host no inyecta en la consola del guest)")
 
     # 5) recursos acotados
     mc = cfg.get("machine-config", {})

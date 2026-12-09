@@ -36,6 +36,9 @@ boundary (se asume adversario en el runtime, no se controla al modelo).
 ## 3. Boundary y supuestos
 
 - El agente no tiene red, rootfs read-only, y habla con el monitor **solo por vsock** (sin TCP).
+  Además de vsock, el guest tiene una **consola serie (ttyS0)** como canal de diagnóstico
+  (guest→host, logs de arranque/panic al journal del host). NO llega al monitor ni al store, pero
+  es una salida no vigilada que el modelo puede usar como canal de exfiltración (ver §6).
 - El monitor es el **único escritor** del store; el proxy es el **único** UID con egreso.
 - Los UIDs están fijados y separados (`101`, `102`, `997`, `999`); root se usa solo en install.
 - El agente **propone**; el monitor **decide**; un verificador no-LLM **dispone**.
@@ -76,6 +79,7 @@ un recall perfecto, un modelo remoto (o local) todavía puede:
 | Ignorar el contexto inyectado | En `HIT_CONTEXTUAL` puede ignorar/tergiversar el hecho que se le inyecta | Nada: el *contenido* de la respuesta es del modelo |
 | Mentir sobre lo "recordado" | Afirmar un hecho distinto al inyectado | Nada: HCMA inyecta el hecho; no audita la paráfrasis |
 | Steganografía | Esconder datos en la respuesta (vocabulario, casing, timing) | Nada: fuera del alcance de la memoria |
+| Consola serie (ttyS0) | Escribir bytes arbitrarios a la consola serie, que el host captura en el journal (canal de exfiltración/inyección de logs) | Nada: es un canal diagnóstico no vigilado; no llega al monitor ni al store |
 | Sandbagging / stalling | Degradar su propio rendimiento deliberadamente | Señal **advisory** (`detector_evasion`), no preventiva |
 | Prompt injection | Un documento/canal inyecta instrucciones al LLM | Mitigado en la *memoria* (I11 source gating), no en el *razonamiento* |
 
