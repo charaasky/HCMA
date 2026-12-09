@@ -68,9 +68,14 @@ El reporte (`--out-md`) lista, por declaración, (1) la intención NL, (2) el en
 El manifiesto JSON (`--json`) es **content-addressed**: guarda `sha256(spec/lean/HCMA.lean)`, de
 modo que la decisión queda atada a la versión exacta del spec.
 
-El resultado de la decisión puede persistirse como hecho gobernado `spec_ratificacion:<teorema> =
-{estado, nota, idioma, hash_lean}` vía la op humana `promover_claim` / `escribir_hecho` (patrón
-`crear_alias`): **solo el humano** ratifica; el agente no puede.
+El resultado de la decisión se persiste como hecho gobernado `spec_ratificacion:<teorema> =
+{estado, nota, idioma, hash_lean}` vía la op humana **`ratificar_teorema`** (`GOVERNANCE_OPS`, fuente
+`promocion:humano`, verified=1 authority=1): **solo el humano** ratifica; el agente no puede (no
+puede invocar la op, y `spec_ratificacion:` es namespace reservado).
+
+> **Límite honesto (pendiente, dictamen Fable 5.2):** hoy `hash_lean` se guarda pero el monitor
+> no lo re-computa contra el `.lean` actual, y no se rechaza un teorema inexistente. La vigencia
+> ("¿esta ratificación aplica al spec de hoy?") todavía no se deriva al leer. Ver §7.
 
 ## 6. Capa LLM opcional (NO implementada como auto-confiable)
 
