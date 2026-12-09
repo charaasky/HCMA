@@ -46,6 +46,35 @@ def main():
     sin_enunciado = [it["nombre"] for it in items if not it["enunciado"].strip()]
     check("todas con enunciado", not sin_enunciado, str(sin_enunciado[:5]))
 
+    # ── impl determinista del skill explicar_lean ──────────────────────────
+    uno = LA.explicar_teorema(LEAN, "T6_recall_puro_iff")
+    check("explicar_teorema devuelve NL + enunciado",
+          uno is not None and uno["nombre"] == "T6_recall_puro_iff"
+          and uno["nl"].strip() and uno["enunciado"].strip(),
+          f"{uno and uno['nombre']} nl={bool(uno and uno['nl'])}")
+    check("explicar_teorema(None) para nombre inexistente",
+          LA.explicar_teorema(LEAN, "no_existe_xyz") is None)
+    todos = LA.explicar_todos(LEAN)
+    check("explicar_todos devuelve todas las declaraciones",
+          len(todos) == len(items) and todos[0]["nombre"] == items[0]["nombre"])
+
+    # ── CLI (impl surface: --list y --teorema) ──────────────────────────────
+    import subprocess
+    r_list = subprocess.run([sys.executable, os.path.join(SCRIPTS, "lean_spec_audit.py"),
+                             "--list"], capture_output=True, text=True)
+    check("CLI --list lista T6_recall_puro_iff",
+          r_list.returncode == 0 and "T6_recall_puro_iff" in r_list.stdout,
+          r_list.stdout.strip().splitlines()[0] if r_list.stdout else "")
+    r_one = subprocess.run([sys.executable, os.path.join(SCRIPTS, "lean_spec_audit.py"),
+                            "--teorema", "T6_recall_puro_iff"], capture_output=True, text=True)
+    check("CLI --teorema imprime NL + enunciado",
+          r_one.returncode == 0 and "T6_recall_puro_iff" in r_one.stdout
+          and "Enunciado formal" in r_one.stdout)
+    r_missing = subprocess.run([sys.executable, os.path.join(SCRIPTS, "lean_spec_audit.py"),
+                                "--teorema", "no_existe_xyz"], capture_output=True, text=True)
+    check("CLI --teorema falla (exit 2) para nombre inexistente",
+          r_missing.returncode == 2)
+
     # el manifiesto debe ser content-addressed (hash del .lean)
     import hashlib
     with open(LEAN, "rb") as f:
