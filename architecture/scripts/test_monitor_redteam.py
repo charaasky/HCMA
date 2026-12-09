@@ -19,6 +19,8 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
+import monitor_facade as MF  # noqa: E402  (para _OPERATION_HANDLERS, conformidad)
+import monitor_channels as MC  # noqa: E402  (allowlist por canal)
 from monitor_facade import MonitorFacade  # noqa: E402
 
 FAIL = []
@@ -121,6 +123,26 @@ def main():
     r = mf.request({"tipo": "reportar_exit_agente", "agent_id": "vsock", "returncode": -9},
                    canal="watcher")
     check("watcher reportar_exit_agente CON agent_id OK", r.get("ok") is True, r)
+
+    # 14) conformidad handler <-> allowlist de canal (drift): toda op dispatchable debe estar en
+    #     ALGÚN allowlist, salvo un conjunto documentado de ops muertas/deprecadas (todas
+    #     fail-closed, denegadas por el transporte). Y ningún allowlist debe apuntar a una op sin
+    #     handler (rota).
+    handlers = set(MF._OPERATION_HANDLERS)
+    allowed = MC.GOVERNANCE_OPS | MC.AGENT_OPS | MC.WATCHER_OPS
+    # (conformance) ops con handler pero deliberadamente SIN canal: dead code / legacy que el
+    # monitor ya hace internamente, o deprecadas. No son un hueco: el transporte las deniega.
+    ORFANOS_DOCUMENTADOS = {
+        "consumir_autorizacion",  # quitada de AGENT_OPS (DoS); el monitor consume vía marcar_usada
+        "registrar_incidente",    # legacy; el monitor registra vía incident_lifecycle.register
+        "bloquear_incidente",     # legacy; el monitor bloquea vía incident_lifecycle.block
+        "crear_prop",             # deprecada (alias ES de create_property); el handler siempre falla
+    }
+    check("conformidad: ops huérfanas = exactamente las documentadas",
+          (handlers - allowed) == ORFANOS_DOCUMENTADOS,
+          str(sorted(handlers - allowed)))
+    check("conformidad: ninguna op del allowlist sin handler", (allowed - handlers) == set(),
+          str(sorted(allowed - handlers)))
 
     print(f"\nRESULTADO: {'OK' if not FAIL else str(len(FAIL)) + ' FAIL'}")
     sys.exit(1 if FAIL else 0)
