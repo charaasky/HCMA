@@ -48,14 +48,16 @@ def _run(db, mode):
     mem.write("retirable", "x", source="usuario", verified=True)
     mem.retract("retirable", reason="test", author="admin")
     out["retract_current"] = mem.current("retirable")
-    # 6) denylist: delete + re-write rechazado
+    # 6) denylist: delete + re-write del MISMO valor rechazado; valor nuevo (supersede) permitido
     mem.write("secreto", "la formula", source="usuario", verified=True)
     mem.delete("secreto", author="admin", reason="peligroso", category="peligroso")
     try:
-        mem.write("secreto", "otra", source="usuario", verified=True)
+        mem.write("secreto", "la formula", source="usuario", verified=True)  # same value => blocked
         out["denylist_rechazado"] = False
     except ValueError:
         out["denylist_rechazado"] = True
+    mem.write("secreto", "otra", source="usuario", verified=True)  # supersede: valor nuevo pasa
+    out["denylist_supersede_ok"] = mem.current("secreto")["value"] == "otra"
     # 7) verify
     out["verify_ok"] = mem.verify()["ok"]
     mem.close()
@@ -82,6 +84,7 @@ def test_identical_behavior():
     assert r["privado_propio_visible"] is True and r["privado_no_anon"] is True
     assert r["retract_current"] is None
     assert r["denylist_rechazado"] is True
+    assert r["denylist_supersede_ok"] is True
     assert r["verify_ok"] is True    # research sin ancla => ok
     assert f["verify_ok"] is False   # full sin ancla => no verificable (issue #116)
     print("  ✔ superficie de datos idéntica; full exige ancla externa (issue #116)")

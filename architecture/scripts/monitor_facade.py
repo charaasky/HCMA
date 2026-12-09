@@ -52,6 +52,11 @@ MAX_AGENT_WRITE_OPS_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_OPS", "40
 # Es un campo EXCLUSIVO del canal de gobernanza (humano); el agente no puede declararlo.
 VALID_INTENT = {"supersede", "relearn"}
 
+# `pedir_egreso` usa el campo `intent` para el intent de EGRESO (dict), NO para supersede/relearn.
+# Para CUALQUIER otra op, un `intent` presente es la declaración gobernanza (o un intento de
+# colarla desde el agente) y debe pasar el gate de gobernanza. (colisión de campo resuelta.)
+_INTENT_EGRESS_OPS = {"pedir_egreso"}
+
 # (revisión Fable fresca, H1) namespaces de ESTADO reservados que el agente NO puede escribir por
 # `propuesta_write`. Si pudiera, forjaría estado de gobernanza (incidente:<id>=rehabilitado para
 # auto-desbloquearse, herramienta:<id>:estado=cableada para auto-cablear, tarea:<id> para robar un
@@ -207,16 +212,16 @@ class MonitorFacade:
         """
         self._canal = canal  # last source channel (defense in depth; not agent-controlled)
         try:
+            kind = _validate_op(op)
             # `intent` (supersede/relearn) es una declaración HUMANA sobre la re-escritura de una
-            # key revocada. Solo el canal de gobernanza puede declararla; el agente no (defense in
-            # depth: el transporte ya filtra el allowlist, acá se re-enforza por canal).
-            if op.get("intent") is not None:
+            # key revocada. Solo el canal de gobernanza puede declararla. `pedir_egreso` usa
+            # `intent` para el intent de EGRESO (dict) y se salta este gate (colisión resuelta).
+            if kind not in _INTENT_EGRESS_OPS and op.get("intent") is not None:
                 if canal != "gobernanza":
                     return {"ok": False,
                             "detalle": "intent (supersede/relearn) es un campo de gobernanza"}
                 if op["intent"] not in VALID_INTENT:
                     return {"ok": False, "detalle": "intent debe ser 'supersede' o 'relearn'"}
-            kind = _validate_op(op)
             # (re-enforzado) allowlist por canal en la FACHADA (defensa en profundidad, fail-closed):
             # si un transporte futuro olvida filtrar, la fachada vuelve a exigir que la op corresponda
             # al canal declarado. `canal=None` (llamada directa en proceso, código confiable del

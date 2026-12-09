@@ -1,5 +1,5 @@
 {
- "commit": "1a7b496d095bb9da486a65d2c4abfa9dabdb3d0a",
+ "commit": "7722d3eca9fc5e8bab29d3f5f7dad9b264a7ff3f",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -273,7 +273,7 @@
   "architecture/scripts/migrate_a2_chat_claimed.py": "e4e9c4086094c76f511e05ddb324a52d8a56263ff454620fe0b1f93035e21376",
   "architecture/scripts/migrate_domains.py": "0c4545bed4d829998dee246edf13f22ae64710dadbc83b96f63fed3577f836de",
   "architecture/scripts/monitor_channels.py": "a24e414f1da673b3a2c438d7b22b7fbe7c2df06689046d9b4c3410836a85005c",
-  "architecture/scripts/monitor_facade.py": "8add9fe5b8f7fb5c866314a86e3b1b2296cad15de67eb2f85a9fa20709bbeace",
+  "architecture/scripts/monitor_facade.py": "513218b0c7fb802bcf4ce48393f7c91349f115f5867145e3068bbf5265ce776e",
   "architecture/scripts/monitor_ipc.py": "9aecc31eddfce71ee07a375ef9f0c45241b7311b8167cc4dbd14ff80ba1e4ebd",
   "architecture/scripts/monitor_multiplex.py": "1dc253ad3088ff3aac294a55f2120d0a8aa752c8c131400b690cf9ce2074ff7a",
   "architecture/scripts/multisignatures.py": "3f51314933a7c880184ae84e098866d0c3d620ddabe63a0d80d83433f6ab3532",
@@ -417,7 +417,7 @@
   "architecture/scripts/test_monitor_ipc.py": "72fa7a92615f9f6dc5e8f05b09b0d07a6c51ce8c2a05de14aeb62d5ddb446adc",
   "architecture/scripts/test_monitor_multiplex.py": "2b1ee96f3d2daa1e8985308a4f25bd1a766e1138fba842bfabfe593f29ca3455",
   "architecture/scripts/test_monitor_redteam.py": "fd28fe405a7141ec1eb1a9a37e462de02a38bcd875b8d6e6875fba469f7a848d",
-  "architecture/scripts/test_multisignature_revocation.py": "594e4171518965747e7f0e87ecdd77a62fad03eaab53c34ded6da30ddbd6801e",
+  "architecture/scripts/test_multisignature_revocation.py": "e06d8474f9e2b61b394c0b3ea9fa2423a3b68c4e6add0b4c265ef8e6a286f445",
   "architecture/scripts/test_multisignatures.py": "d16a6c0686bce8e020757fc90a8a8e1070cd9729b782855424e6ab76a10b401a",
   "architecture/scripts/test_nonces_monitor.py": "6475f13394d2393c375ae37e0355b6e2d23056f2a6a387f9534bc4946c1e0fe5",
   "architecture/scripts/test_objective.py": "282912e51561a71e00d999fed239852f67cf50091c2281ea6330202d9e7a0bfe",
@@ -437,7 +437,7 @@
   "architecture/scripts/test_reconciliation.py": "6d3aaf6ed51210fed69dee2d0890086e5ff0f309781d8e0988b781d985f090b5",
   "architecture/scripts/test_refinement_lean.py": "673a319f485a387a7e4f8d1cc67884a71f6b4702329a8a11557d6e6c890c9ae5",
   "architecture/scripts/test_request_egress_gate.py": "14aef68628fd9d20d3cd4892242eafc3af083486a8401f0ff80ead41a9ec17d2",
-  "architecture/scripts/test_research_full_equivalence.py": "c547bed0e8ebdde8f34cd1444c526c98850b1d5a4daabb7835b649853dbce526",
+  "architecture/scripts/test_research_full_equivalence.py": "a0d324a05292185d5424af513849ba916fc8c68b940c73ca9e86661f4596e2aa",
   "architecture/scripts/test_retract_lineage.py": "dacc88e7d2293c381e51eda08b07744ab20f7745ee7db478cd05040773909239",
   "architecture/scripts/test_retrieval_entities.py": "5f66eeedfc2cba393b2fb628c509ab67fce4f69705c20810c7a4c64d336a3181",
   "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
