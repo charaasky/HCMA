@@ -702,7 +702,7 @@ theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by 
 theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by simp [agentAllows]
 
 -- ── Tether (política): el agente NO escribe namespaces reservados ───────────
--- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (30 prefijos) + CASE-INSENSITIVO (ASCII vía
+-- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (31 prefijos) + CASE-INSENSITIVO (ASCII vía
 -- `toLower`). La fachada aplica NFKC + casefold antes del `startswith`; Lean modela el casefold
 -- ASCII (toLower) — cubre el bypass por mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`). El NFKC
 -- (full-width/homoglifos, ej. `Ｃｈｕｎｋ:`) es un endurecimiento del CÓDIGO que Lean NO modela
@@ -720,7 +720,7 @@ def reservedNamespace (key : String) : Bool :=
     || k.startsWith "skill_uso:" || k.startsWith "doc:" || k.startsWith "cota:"
     || k.startsWith "fuente:" || k.startsWith "tool:" || k.startsWith "entregable:"
     || k.startsWith "verificacion:" || k.startsWith "manifiesto:" || k.startsWith "chat:"
-    || k.startsWith "artefacto:"
+    || k.startsWith "artefacto:" || k.startsWith "spec_ratificacion:"
 
 def agentWriteAllowed (key : String) : Bool := ! reservedNamespace key
 
@@ -752,6 +752,8 @@ theorem policy_agent_cannot_write_tool_en : agentWriteAllowed "tool:hammer:estad
 theorem policy_agent_cannot_write_herramienta_es : agentWriteAllowed "herramienta:x:estado" = false := by
   native_decide
 theorem policy_agent_cannot_write_quorum_no_colon : agentWriteAllowed "quorum_cambio_pendiente:abc" = false := by
+  native_decide
+theorem policy_agent_cannot_write_spec_ratificacion : agentWriteAllowed "spec_ratificacion:T6_recall_puro_iff" = false := by
   native_decide
 theorem policy_agent_can_write_normal_key : agentWriteAllowed "color_perro" = true := by
   native_decide
