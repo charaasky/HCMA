@@ -1477,6 +1477,13 @@ class HCMAMemorySQLite:
             # equal/similar value while citing the revoked hash and source.
             afectados = {}
             for d in desc:
+                # (fix) el key ORIGINAL se maneja abajo con su valor canónico ACTUAL (value_for_hash);
+                # el loop solo completa claves DISTINTAS del key. Antes `desc` incluía las versiones
+                # del propio key (supersede/conflict con derived_from) y el PRIMER descendiente pisaba
+                # el hash canónico con el de la versión más vieja => el denylist bloqueaba el valor
+                # equivocado y dejaba pasar el valor realmente borrado.
+                if d["key"] == key:
+                    continue
                 if d["key"] in afectados:
                     continue
                 f = self.get_version(d["key"], d["version"])

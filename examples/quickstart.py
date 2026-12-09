@@ -79,12 +79,15 @@ print(f"   voto de bob -> n_votos={r2['n_votos']}  ejecutada={r2['ejecutada']}  
       f"vigente={mem.current('color_perro') is not None}")
 
 # 6 ── re-inserting the revoked fact is blocked ──────────────────────────────
-p("6. Reinsertar el hecho revocado => bloqueado (denylist)")
+p("6. Reinsertar el MISMO hecho revocado => bloqueado (denylist, deny-by-(key,value))")
 try:
-    mem.write("color_perro", "otro", source="usuario", verified=True)
+    mem.write("color_perro", "marrón", source="usuario", verified=True)
     print("   ⚠️  NO fue bloqueado (BUG)")
 except ValueError as e:
-    print(f"   rechazado: {e}")
+    print(f"   rechazado (mismo valor): {e}")
+# supersede: un valor NUEVO se permite (el derecho al olvido bloquea el conocimiento EXACTO, no la key)
+mem.write("color_perro", "otro", source="usuario", verified=True)
+print(f"   supersede (valor nuevo) permitido => {mem.current('color_perro')['value']!r}")
 
 # 7 ── the hash-chain is tamper-evident ──────────────────────────────────────
 p("7. La cadena de hashes es tamper-evident")
