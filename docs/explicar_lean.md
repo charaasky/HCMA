@@ -99,13 +99,32 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
   mismo modelo que generó el spec, así que ratificar contra él no rompe el círculo. Se mitiga
   capturando la intención humana *a ciegas* y mostrando tablas `#eval` (ver §8).
 
-## 8. Pendientes (dictamen Fable 5.2, orden sugerido)
+## 8. Estado de los hallazgos de Fable 5.2
 
-1. Extractor en Lean en lugar del parser regex (enunciado elaborado, dependencias, `#print axioms`),
-   con hash por declaración (hoy el hash es por archivo: cada edición invalida todas las firmas).
-2. Ratificar primero el axioma y los `def`; marcar los corolarios triviales como derivados.
-3. Tablas `#eval` en el reporte + test diferencial Lean↔Python (un humano sin Lean puede ratificar
-   una tabla de verdad).
-4. Capturar la intención humana a ciegas y rotular el `--` como propuesta del modelo.
-5. Firmar la atestación con la pubkey del validador (hoy `autor` es un string libre).
-6. Gate de vigencia en CI + consumidor real del `spec_ratificacion:*`.
+**Cerrados** (dictamen Fable 5.2):
+- E7 — `spec_ratificacion:*` solo lo escribe `ratify_spec` (guard en `write()` y `promote_claim()`;
+  fuente dedicada `ratificacion:humano`).
+- E6/E5 — el monitor re-computa el spec, rechaza teorema inexistente y `hash_lean` que no sea el
+  vigente (obligatorio si `ratificado`); rechaza `idioma` inválido; el test ya no hardcodea el hash.
+- E4/E9 — audit de axiomas honesto (`native_decide.ax_1_1` declarado) y sobre-afirmaciones Tether
+  corregidas (“instancias concretas”, no “disjuntas por construcción”; espejo mantenido a mano).
+- `ratificar_teorema` modelado como instancia de política (`governanceOp` + `policy_agent_cannot_ratify`).
+
+**Pendientes, en orden** (los dos primeros son foundational; el resto depende de ellos):
+
+1. **Extractor en Lean** en lugar del parser regex: enunciado *elaborado* (no el texto fuente),
+   dependencias, `#print axioms` y hash **por declaración** (hoy el hash es por archivo: cada
+   edición invalida todas las firmas). → habilita 2 y 3.
+2. **Ratificar el axioma y los `def` primero**; marcar los corolarios triviales como derivados.
+3. **Tablas `#eval`** en el reporte + test diferencial Lean↔Python (un humano sin Lean ratifica
+   una tabla de verdad, no un enunciado).
+4. **Capturar la intención humana a ciegas** y rotular el `--` como propuesta del modelo (rompe la
+   circularidad). — decisión de UX/flujo.
+5. **Firmar la atestación** con la pubkey del validador (hoy `autor` es un string libre). — decisión
+   de esquema de firma.
+6. **Gate de vigencia en CI** + consumidor real de `spec_ratificacion:*` (qué declaraciones son
+   obligatorias de ratificar). — decisión de política.
+
+**Nota de alcance (honesta):** `ratificar_teorema` está modelado en Lean solo como *instancia de
+política* (`governanceOp`/`agentAllows`). La **semántica** del hecho (`ratify_spec` escribe un
+canónico `spec_ratificacion:*` con validación de hash) **no** está formalizada en Lean todavía.
