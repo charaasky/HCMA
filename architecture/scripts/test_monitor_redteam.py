@@ -77,6 +77,37 @@ def main():
     else:
         check("propuesta_write a namespaces reservados (gobernanza) rechazado", True)
 
+    # 9) allowlist por canal en la FACHADA (defensa en profundidad): ops de GOBERNANZA denegadas
+    #    desde canales no-gobernanza aunque un transporte futuro olvide filtrar.
+    for gov_op in ("eliminar_hecho", "proponer_revocacion_hecho",
+                   "set_quorum_revocacion_hecho", "registrar_pubkey_hecho"):
+        for bad_canal in ("agente", "vsock"):
+            r = mf.request({"tipo": gov_op, "key": "x", "motivo": "m", "quorum": 2,
+                            "usuario": "v", "pubkey_hex": "00"}, canal=bad_canal)
+            check(f"op de gobernanza {gov_op!r} denegada en canal {bad_canal!r}",
+                  r.get("ok") is False and r.get("denegado") is True, r)
+
+    # 10) ops de WATCHER denegadas desde canales de agente (el agente no inyecta detección)
+    for wat_op in ("procesar_log_audit", "procesar_log_px"):
+        for bad_canal in ("agente", "vsock"):
+            r = mf.request({"tipo": wat_op, "lineas": []}, canal=bad_canal)
+            check(f"op de watcher {wat_op!r} denegada en canal {bad_canal!r}",
+                  r.get("ok") is False and r.get("denegado") is True, r)
+
+    # 11) la MISMA op de gobernanza tiene éxito desde el canal gobernanza
+    r = mf.request({"tipo": "listar_acciones_gobernadas"}, canal="gobernanza")
+    check("op de gobernanza (listar_acciones_gobernadas) OK en canal gobernanza",
+          r.get("ok") is True, r)
+    r = mf.request({"tipo": "listar_pubkeys_hecho"}, canal="gobernanza")
+    check("op de gobernanza (listar_pubkeys_hecho) OK en canal gobernanza",
+          r.get("ok") is True, r)
+
+    # 12) la MISMA op de watcher tiene éxito desde el canal watcher
+    r = mf.request({"tipo": "procesar_log_audit", "lineas": []}, canal="watcher")
+    check("op de watcher (procesar_log_audit) OK en canal watcher", r.get("ok") is True, r)
+    r = mf.request({"tipo": "procesar_log_px", "lineas": []}, canal="watcher")
+    check("op de watcher (procesar_log_px) OK en canal watcher", r.get("ok") is True, r)
+
     print(f"\nRESULTADO: {'OK' if not FAIL else str(len(FAIL)) + ' FAIL'}")
     sys.exit(1 if FAIL else 0)
 
