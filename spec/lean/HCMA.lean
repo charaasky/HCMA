@@ -506,6 +506,37 @@ theorem I13_revoked_example : writeAllowed [("a", "1")] "a" "1" = false := by
 theorem I13_not_revoked_example : writeAllowed [("a", "1")] "b" "2" = true := by
   simp [writeAllowed, denied]
 
+-- I13 con `intent` (supersede/relearn): el humano declara la intención de re-escribir una key
+-- revocada. `some "supersede"` permite (valor nuevo), `some "relearn"` rechaza (mismo contenido
+-- re-dicho), `none` (o un intent desconocido) es deny-by-(key, value exacto). El MEMO por key
+-- (`record_intent`) es una conveniencia de estado del código que NO se modela acá (es ortogonal
+-- al invariante de denylist, igual que el NFKC del guard).
+def writeAllowedIntent (revoked : List (String × String)) (k v : String) (intent : Option String) : Bool :=
+  match intent with
+  | some "supersede" => true
+  | some "relearn" => false
+  | _ => ! denied revoked k v
+
+-- sin intent == deny-by-(key,value): coincide con `writeAllowed`.
+theorem I13_intent_none_eq_writeAllowed (revoked : List (String × String)) (k v : String) :
+    writeAllowedIntent revoked k v none = writeAllowed revoked k v := by
+  simp [writeAllowedIntent, writeAllowed]
+
+-- `supersede` permite SIEMPRE (incluso un par revocado): el humano declara "valor nuevo".
+theorem I13_supersede_always_allows (revoked : List (String × String)) (k v : String) :
+    writeAllowedIntent revoked k v (some "supersede") = true := by
+  simp [writeAllowedIntent]
+
+-- `relearn` bloquea incluso un par NO revocado (el humano declara "es el mismo contenido re-dicho").
+theorem I13_relearn_blocks_any (revoked : List (String × String)) (k v : String) :
+    writeAllowedIntent revoked k v (some "relearn") = false := by
+  simp [writeAllowedIntent]
+
+-- sin intent, un par revocado se rechaza (deny-by-(key,value)).
+theorem I13_no_intent_revoked_rejected (revoked : List (String × String)) (k v : String)
+    (hrev : denied revoked k v) : writeAllowedIntent revoked k v none = false := by
+  simp [writeAllowedIntent, hrev]
+
 -- ── I10: identidad del claim = (key, autor) ────────────────────────────────
 -- Un claim se identifica por (key, autor): el dedup y el stale son por autor, NO globales por
 -- key. Dos usuarios mantienen claims distintos sobre la misma key.

@@ -270,6 +270,14 @@ check("I13_revoked_rejected", "re-write del mismo (key,value) revocado => rechaz
 # write de un value DISTINTO bajo la MISMA key => permitido (deny-by-(key,value))
 v9 = m9.write("secreto", "la formula Y", source="usuario", verified=True)
 check("I13_not_revoked_accepted", "value distinto => permitido", isinstance(v9, int), v9)
+
+# ── I13 con `intent` (spec Lean `writeAllowedIntent`): supersede permite, relearn bloquea ──
+supersede_ok = m9._denylist_match("secreto", "la formula X", intent="supersede") is None
+check("I13_supersede_always_allows", "intent=supersede permite (aun revocado)", supersede_ok)
+relearn_blocked = m9._denylist_match("secreto", "la formula Y", intent="relearn") is not None
+check("I13_relearn_blocks_any", "intent=relearn bloquea (aun value distinto)", relearn_blocked)
+no_intent_reject = m9._denylist_match("secreto", "la formula X") is not None
+check("I13_no_intent_revoked_rejected", "sin intent, mismo value revocado => rechazado", no_intent_reject)
 m9.close()
 
 # ── I10: identidad del claim = (key, autor) ──
