@@ -22,6 +22,8 @@ El humano no necesita hablar Lean: lee la descripción NL, mira el enunciado for
 Uso:
   python3 architecture/scripts/lean_spec_audit.py --lean spec/lean/HCMA.lean
   python3 architecture/scripts/lean_spec_audit.py --lean spec/lean/HCMA.lean --json out.json
+  python3 architecture/scripts/lean_spec_audit.py --teorema T6_recall_puro_iff   # un solo teorema
+  python3 architecture/scripts/lean_spec_audit.py --list                          # nombres
 """
 import argparse
 import hashlib
@@ -68,6 +70,26 @@ def _parse(lean_path):
     return out
 
 
+def explicar_teorema(lean_path, nombre):
+    """Explica UN teorema/def en lenguaje natural + su enunciado formal (determinista, SIN LLM).
+
+    La "intención" es el comentario `--` que acompaña a la declaración en el `.lean`; el enunciado
+    formal es lo que Lean verifica. La RATIFICACIÓN (¿es eso lo que quise decir?) la da el humano
+    en su idioma. Devuelve {kind, nombre, nl, enunciado} o None si no existe.
+
+    Es la capa DETERMINISTA del skill `explicar_lean` (skill impl). La explicación por LLM, si se
+    agrega, es una PROPUESTA no verificada (formal → NL es otra traducción, misma ambigüedad)."""
+    for it in _parse(lean_path):
+        if it["nombre"] == nombre:
+            return it
+    return None
+
+
+def explicar_todos(lean_path):
+    """Todas las declaraciones con su NL + enunciado (determinista)."""
+    return _parse(lean_path)
+
+
 def _report_md(items, lean_sha):
     """Reporte Markdown para ratificación humana."""
     lines = [
@@ -110,12 +132,27 @@ def main(argv):
     ap.add_argument("--lean", default=os.path.join(REPO, "spec", "lean", "HCMA.lean"))
     ap.add_argument("--out-md")
     ap.add_argument("--json")
+    ap.add_argument("--teorema", help="explicar un único teorema/def por nombre (NL + enunciado)")
+    ap.add_argument("--list", action="store_true", help="listar nombres de todas las declaraciones")
     a = ap.parse_args(argv)
 
     lean_path = a.lean
     with open(lean_path, "rb") as f:
         lean_sha = hashlib.sha256(f.read()).hexdigest()
     items = _parse(lean_path)
+
+    if a.list:
+        for it in items:
+            sys.stdout.write(f"{it['kind']:9s} {it['nombre']}\n")
+        return 0
+
+    if a.teorema:
+        it = explicar_teorema(lean_path, a.teorema)
+        if it is None:
+            sys.stderr.write(f"no encontrado: {a.teorema}\n")
+            return 2
+        sys.stdout.write(_report_md([it], lean_sha))
+        return 0
 
     md = _report_md(items, lean_sha)
     if a.out_md:
