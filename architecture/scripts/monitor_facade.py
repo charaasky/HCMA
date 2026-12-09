@@ -1308,6 +1308,8 @@ class MonitorFacade:
         returncode = op.get("returncode")
         if not isinstance(returncode, int):
             raise OpError("reportar_exit_agente requires returncode int")
+        if not isinstance(agent_id, str) or not agent_id:
+            raise OpError("reportar_exit_agente requires agent_id str (attribution)")
         import gvisor_monitoring as VG
         return {"ok": True, "incidentes": VG.procesar_exit(self.memory, session_id,
                                                            agent_id, returncode)}

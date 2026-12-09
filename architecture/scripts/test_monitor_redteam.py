@@ -114,6 +114,14 @@ def main():
         r = mf.request({"tipo": wat_op, "lineas": []}, canal="watcher")
         check(f"watcher {wat_op} SIN agent_id rechazado (fail-closed)", r.get("ok") is False, r)
 
+    # 13b) reportar_exit_agente: misma exigencia de atribución
+    r = mf.request({"tipo": "reportar_exit_agente", "returncode": -9}, canal="watcher")
+    check("watcher reportar_exit_agente SIN agent_id rechazado (fail-closed)",
+          r.get("ok") is False, r)
+    r = mf.request({"tipo": "reportar_exit_agente", "agent_id": "vsock", "returncode": -9},
+                   canal="watcher")
+    check("watcher reportar_exit_agente CON agent_id OK", r.get("ok") is True, r)
+
     print(f"\nRESULTADO: {'OK' if not FAIL else str(len(FAIL)) + ' FAIL'}")
     sys.exit(1 if FAIL else 0)
 
