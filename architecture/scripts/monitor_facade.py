@@ -34,6 +34,10 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
+# Allowlist por canal (fuente única de verdad, sin dependencias). La fachada la re-enforza como
+# defensa en profundidad; el transporte (monitor_multiplex) ya filtra por canal antes de llamar acá.
+from monitor_channels import allowed_for_channel  # noqa: E402
+
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
 
@@ -201,6 +205,13 @@ class MonitorFacade:
                 if op["intent"] not in VALID_INTENT:
                     return {"ok": False, "detalle": "intent debe ser 'supersede' o 'relearn'"}
             kind = _validate_op(op)
+            # (re-enforzado) allowlist por canal en la FACHADA (defensa en profundidad, fail-closed):
+            # si un transporte futuro olvida filtrar, la fachada vuelve a exigir que la op corresponda
+            # al canal declarado. `canal=None` (llamada directa en proceso, código confiable del
+            # monitor o tests) no restringe. El transporte SIEMPRE inyecta un canal real.
+            if not allowed_for_channel(canal, kind):
+                return {"ok": False, "denegado": True,
+                        "detalle": f"operation {kind!r} is not allowed on channel {canal!r}"}
             # Translated handler names are implementation details, not new
             # protocol operations; accepting them could bypass transport ACLs.
             if kind not in _OPERATION_HANDLERS and "_op_" + kind in _OPERATION_HANDLERS.values():
