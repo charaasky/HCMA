@@ -8,6 +8,16 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (deploy): automatizar la clave del denylist — el monitor no arranca con tombstones sin clave — 2026-12-10
+
+- **Fix** `architecture/setup/hcma-setup.sh` — genera idempotentemente `/etc/hcma/denylist.key`
+  (`secrets.token_hex(32)`, 0600 `hcma-monitor`) y escribe el drop-in
+  `hcma-monitor.service.d/denylist.conf` con `HCMA_DENYLIST_KEY_FILE`. Antes ese paso era manual
+  (checklist §4): en un reinstall sobre un store con tombstones, el monitor **fallaba cerrado** al
+  abrir (`HCMAMemorySQLite.__init__` → `ValueError`) porque no había clave estable. Idempotente: no
+  rota la clave de un deploy previo.
+- **Doc** `docs/DEPLOYMENT_CHECKLIST.md` — §4 pasa de "manual" a "automatizado".
+
 ## Fix (security): gobernar con quórum restart/start de detección — cierra #132 — 2026-12-10
 
 - **Fix** `architecture/deploy/hcma-ctl` — `_stop_detection_allowed` → `_detection_action_allowed`:

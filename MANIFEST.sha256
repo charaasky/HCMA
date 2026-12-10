@@ -1,5 +1,5 @@
 {
- "commit": "2dc2b667677daf41ccf8b6a9adb65f92fff0cb13",
+ "commit": "5121fcd6db4700191f76f821cbe7e969670b0be9",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -517,7 +517,7 @@
   "architecture/scripts/vm_config.py": "ba05ed021c66f4a0adaef0515889ab5f2c81310e08e7d2b9ceb14a05eaa4ff16",
   "architecture/scripts/work_verification.py": "8978a2eb63a5c9bdca1900018d954e64bab37d2796039e95949efc27517baee8",
   "architecture/setup/hcma-health-check.sh": "46d70641acf38d99aa9140ee5f32bfd4972ed5fe6fabcefa4137ed504f5850de",
-  "architecture/setup/hcma-setup.sh": "9f926629e6e31a379792dd7544a46c6d8c5fe6430f2490eb48c19dfbd7892f86",
+  "architecture/setup/hcma-setup.sh": "5cfb05dacd595ddd62d7492ceb9a2f4474f5e84938813444f9e33491897aa74d",
   "architecture/vm/hcma-vm-boot-ch.sh": "5164c81c2e268de9b1f25524a1da376847def1981b5cbfb258a835d213ba2a3c",
   "architecture/vm/hcma-vm-provision.sh": "eb6537703c4bad83df039ce57fb95c26504d7e2a1922f98aba0d44cb78b2dc3b",
   "architecture/vm/hcma-vm-teardown.sh": "6f6b947659288dabb0954693369d8776439ad0d8c8ba5c997ec7f8944103723e",

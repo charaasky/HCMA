@@ -180,6 +180,25 @@ if [ -f /var/lib/hcma-monitor/nonces.log ]; then
 fi
 echo "  hcma-audit group configured (ledger read access, restricted writes)"
 
+# (checklist §4) clave HMAC del denylist de re-aprendizaje. Fuera del store (un rollback no la
+# revierte) y ESTABLE entre procesos. Idempotente: solo se genera si falta (no rota la clave de un
+# deploy previo). Sin esta clave y CON tombstones, el monitor falla cerrado al abrir el store.
+install -d -m 0755 -o root -g root /etc/hcma
+if [ ! -f /etc/hcma/denylist.key ]; then
+  python3 -c 'import secrets; print(secrets.token_hex(32))' > /etc/hcma/denylist.key
+  chown hcma-monitor:hcma-monitor /etc/hcma/denylist.key
+  chmod 0600 /etc/hcma/denylist.key
+  echo "  denylist key generada: /etc/hcma/denylist.key (0600 hcma-monitor)"
+else
+  echo "  ok: denylist key ya existe (/etc/hcma/denylist.key)"
+fi
+# Drop-in del monitor: lee la clave vía HCMA_DENYLIST_KEY_FILE. Vive en un drop-in (no en el
+# .service) para sobrevivir a reinstalls que reescriben hcma-monitor.service.
+install -d -m 0755 /etc/systemd/system/hcma-monitor.service.d
+printf '[Service]\nEnvironment=HCMA_DENYLIST_KEY_FILE=/etc/hcma/denylist.key\n' \
+  > /etc/systemd/system/hcma-monitor.service.d/denylist.conf
+echo "  monitor lee denylist.key (drop-in denylist.conf)"
+
 paso "[4/6] systemd units"
 # Choose a free dashboard port (default 8787; use the next port if occupied).
 DASH_PORT="${HCMA_DASH_PORT:-8787}"
