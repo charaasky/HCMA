@@ -61,18 +61,18 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "01fe0aef8339b9d9d8c30214e8cb8f1d45f6525c40c663c35b27e1758e382d3e",
+      "hash": "a65b7a3643859a458989825821f7981092d98063bc202a9ed0b80f936b187f41",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Versión nueva = max + 1 (espejo de `COALESCE(MAX(version),0)+1`; contador global monótono).",
       "nombre": "nextVersion",
       "tipo": "nextVersion (versions : List Nat) : Nat"
     },
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "e88513f014404a682aa4d80c4ada2c510d535e67dd0cc52d552313ee6e3ff5b7",
+      "hash": "151f21bab8b3221b5e8920c0f4c502d613319a0c2897a39f74607ee90ce711c2",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] ¿La lista contiene el natural n? (membresía usada para \"la versión ya está presente\").",
       "nombre": "containsNat",
       "tipo": "containsNat : Nat → List Nat → Bool"
     },
@@ -144,9 +144,9 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "be62b54423c7c4c2f9b195ae1afecebc0aecf24e646b308010d6f070ce9ef481",
+      "hash": "9b61cccbf4f2131f6575f754f153662b5731cd3756bd26cb304563343f2ce769",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Cadena válida = validFrom con hash anterior vacío (la cadena arranca desde el hash inicial \"\").",
       "nombre": "validChain",
       "tipo": "validChain (L : List Entry) : Prop"
     },
@@ -182,9 +182,9 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "89c51e87b0c7c757ffce68da1696839d79b3a73c33329c19627a29f3237c42a5",
+      "hash": "55788b81d435ad73edabf10e039814a890be9d8a4fa227e1a1166079833b4458",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Primer seq inválido desde el hash inicial \"\" (espejo de verify()/first_bad_seq; none = cadena válida).",
       "nombre": "badSeq",
       "tipo": "badSeq (L : List Entry) : Option Nat"
     },
@@ -329,18 +329,18 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "922e7690d2a080e275dea25d7a253dbc89ba30121b683b41d289402c0f2237ea",
+      "hash": "bab46c090abab5a431e9a0a7564888555e955c330275e63367c880bbf1b74d51",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Escribir f: invalida la autoridad previa de la MISMA key y appendea el hecho derivado (espejo de write()).",
       "nombre": "appendFact",
       "tipo": "appendFact (store : List Fact) (f : Fact) : List Fact"
     },
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "76571d2186fbea244906a03a1bc92c94fa0a9287c43bfd1d308846e2ef0496cd",
+      "hash": "a428cb0ccb2bde528fb9c07f4991044f00ae376bd20fddd93a6a2f6d2650d118",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Cuántos hechos tienen authority=true para la key (máximo 1 por I1).",
       "nombre": "countAuth",
       "tipo": "countAuth : String → List Fact → Nat"
     },
@@ -429,9 +429,9 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "f72b43e65e6b5343beec0db94fdf9fb22636c51917e4eb54e05c3c7d30e6b32e",
+      "hash": "8791dc5fcc9b5a6c28f2dfa31168bfd8a867e3f4e88065ecece61f6336239f11",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Consumo atómico de nonce: none si ya está (replay rechazado), some(registro') si es nuevo.",
       "nombre": "consume",
       "tipo": "consume (registry : List String) (n : String) : Option (List String)"
     },
@@ -551,9 +551,9 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "03915a0fa4cff2c963860773064491363f595c5fa52d32d76676f8241b7e89d7",
+      "hash": "01d27a228c90bcd8e0d24757112ab9d4372e3fda44fcb4af7156a8ed117cc620",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Nonces del registro SIN evento \"consumir\" en el log (los nonce_huerfano que detecta verify).",
       "nombre": "orphanNonces",
       "tipo": "orphanNonces : List LogEntry → List String → List String"
     },
@@ -582,9 +582,9 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "76a1bea3222f75ddf3238caf20ae4c01aa28c0bfac67ba38adff64c24f0b2c7f",
+      "hash": "a2fff49d27f9f71c7ae0b4d31a384c82b13a9bfe2ae68c7e7a29808d94ab58aa",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Autorización válida = firma válida ∧ no expirada ∧ época exacta (fail-closed: sin época o sin expiración = inválida).",
       "nombre": "authValid",
       "tipo": "authValid (now epoch : Nat) (auth : Authorization) : Bool"
     },
@@ -635,9 +635,9 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "1d0620053ad71298291bc5f0efa9c2dd56015976b1aa7f6aec2db16fd057bace",
+      "hash": "a46b1b1e8be51870b9dd8f438a0f9678f5f42d5b0ac992bcb5ff81201bbbf5fc",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Visibilidad I9: público (owner=none) visible para cualquiera; privado (owner=some o) solo para el dueño o.",
       "nombre": "visibleFor",
       "tipo": "visibleFor (f : ScopedFact) (user : String) : Bool"
     },
@@ -686,18 +686,18 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "cfbf2687f6fda62642c49619d1aa63d1ef05bbcd8f549e7aec263739ed874791",
+      "hash": "3a197c91348b9ec5f55d1c958e13c876f2838e6102f16f374d0b480aa50ff70c",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Dos entradas versionadas coinciden en (version, key, value) (reconciliación fact↔log).",
       "nombre": "sameEntry",
       "tipo": "sameEntry (a b : FactEntry) : Bool"
     },
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "cac3f9e03948b05a23a485070857b163056317aeb3c316b486fbcbd351659169",
+      "hash": "223fbe8881690127021524f0ace793509773f802ccc23fa499f70d74fdea3317",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Store y log coinciden entrada por entrada en AMBAS direcciones (todo fact tiene evento y todo evento tiene fact).",
       "nombre": "reconciled",
       "tipo": "reconciled (store log : List FactEntry) : Bool"
     },
@@ -760,9 +760,9 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "83b00f8820d47b5b044ec0bda52e157ff615eedac5af59bf679a589a6ba447ea",
+      "hash": "4c4fb76ffa9357faf15f09cc4caa86c05b9d8d990140977ce468571915c908e8",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] ¿write acepta el valor? = no es sentinela (I12: el desconocimiento es una fila ausente, no un hecho).",
       "nombre": "writeAccepts",
       "tipo": "writeAccepts (v : String) : Bool"
     },
@@ -826,9 +826,9 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "0a35dfed7f15bbf24416887fbe64f63d63ab92e347264d8555fe603bbf1d7a25",
+      "hash": "292a0da68fd8d131c22f435cd844ad267e5143af0564703f1354e544261ca3ec",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] ¿Se puede escribir el par (key, value)? = no está en la denylist (I13, deny-by-(key,value) sin intent).",
       "nombre": "writeAllowed",
       "tipo": "writeAllowed (revoked : List (String × String)) (k v : String) : Bool"
     },
@@ -945,9 +945,9 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "d02da212b2a6d35806959c96f8af9a0362643a50c2aeb62a5c25575b45e91ab9",
+      "hash": "e446060f049f5382e69fd69ada951304bd57af5d9b60464b3d7e16b954799c5a",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Identidad de un claim = (key, autor) (I10: dedup y stale son por autor, no globales por key).",
       "nombre": "sameIdentity",
       "tipo": "sameIdentity (a b : ClaimFact) : Prop"
     },
@@ -992,9 +992,9 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "5687706706e9b49df3ec4e48025903155e81f57eab98c05bd5c9e7e0c7754ba5",
+      "hash": "02ac0aaf25da1f18cbb0f49b7e23c446be9db6eff447428a36175e52c4587f48",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Gate T6: q=true (query vacía) → no_hit; sin cobertura → no_hit; residuo → hit_contextual; si no → recall_puro. NOTA: q=false significa query NO vacía (nombre invertido).",
       "nombre": "gateDecision",
       "tipo": "gateDecision (q : Bool) (m k : Nat) (r : Bool) : RecallDecision"
     },
@@ -1151,18 +1151,18 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "144314704472f10f7774d7d1e1bf6848363f53bcdfc48bb5cae7b1dc3e9f8603",
+      "hash": "408105984f978feff8a254dc3f9744965aab51136c1c9bf76449acbf975f4a6c",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (47 ops).",
       "nombre": "governanceOp",
       "tipo": "governanceOp (op : String) : Bool"
     },
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "386d1fc5a88bcdfa58a7cb2cc3e367b55304e904f217751e01801d34a2f210c0",
+      "hash": "daf74bc5df644f048b52d2700e628bca98853552bfd03f500cbffbbe4be73120",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Op que el canal AGENTE puede invocar: mirror COMPLETO de monitor_channels.AGENT_OPS (12 ops).",
       "nombre": "agentAllows",
       "tipo": "agentAllows (op : String) : Bool"
     },
@@ -1251,9 +1251,9 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "4183c5238d57d2e77b715a83f6c435e8cdbd2340c71240625c7e7e62aad3e569",
+      "hash": "76ad166ae936a9730ff2088e473ad2bc8a90cf700870bbcaec3dcb03943c61db",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] ¿El agente puede escribir la key? = NO empieza por un namespace reservado (case-insensitive).",
       "nombre": "agentWriteAllowed",
       "tipo": "agentWriteAllowed (key : String) : Bool"
     },
@@ -1443,9 +1443,9 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "7d7ce87e1b1c4510676d28501b955a6fe4ee2f3e75b8e26b35b7ab30f35a692e",
+      "hash": "a95286d1775702992552d9e6470d4ff9ac30b6ad84fa7508901693926b2b866d",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] Quorum alcanzado = hay al menos n validadores DISTINTOS (n ≤ countDistinct).",
       "nombre": "quorumSatisfied",
       "tipo": "quorumSatisfied (voters : List String) (n : Nat) : Bool"
     },
@@ -1456,9 +1456,9 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "78840d158077779c5d66220d8ca4d17a8ccb4bda5d3b2e162c34d6894b148dc2",
+      "hash": "0aceff6bb0193be6a556ae5391dd4781dd4042ae3e4038a2b7d465dac141c20f",
       "kind": "def",
-      "nl": "",
+      "nl": "[propuesta modelo] El proponente no vota: su id no está entre los votantes (v ≠ k).",
       "nombre": "proposerExcluded",
       "tipo": "proposerExcluded (proposer : String) (voters : List String) : Bool"
     },
@@ -1567,6 +1567,6 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "12a2e79f17cd5e29a8b9ab53b931d199dea5a69434e72a7a2f2c84c7fa70e1af",
+  "lean_sha256": "4ae7716ef99b75f1f13d0b947878176c93eaa6e57f6d530b8c123aee23ec66c3",
   "schema": 2
 }
