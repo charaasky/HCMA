@@ -8,14 +8,16 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
-## Fix (deploy): research mode salta el egress nftables de verdad — 2026-12-10
+## Fix (deploy): research mode salta el egress nftables y las deps de Firecracker/px-motor — 2026-12-10
 
 - **Fix** `architecture/hcma-install.sh` + `architecture/setup/hcma-setup.sh` — el modo research
   (`HCMA_MODE=research`) documentaba saltar el "default-deny egress", pero el paso `[5/6]` de
-  `hcma-setup.sh` corría `nft` igual y el preflight exigía `nft`. Ahora research mode exporta
-  `HCMA_SKIP_EGRESS=1`, `hcma-setup.sh` omite el `check`/`apply` de nftables y el preflight no pide
-  `nft`. Desbloquea el deploy en hosts sin nftables (dev machine), el caso de uso de research mode.
-  Sin cambio en producción: full mode sigue fail-closed con `nft`.
+  `hcma-setup.sh` corría `nft` igual, y el preflight exigía `go`/`clang`/`bpftool`/`nft` + libelf +
+  tools de build del kernel + `mmdebstrap` (todo de Firecracker/px-motor/egress). Ahora research mode
+  exporta `HCMA_SKIP_EGRESS=1`, `hcma-setup.sh` omite el `check`/`apply` de nftables, y el preflight
+  solo exige las deps del core (python3/git/ss/useradd/groupadd/usermod/curl/systemd). Desbloquea un
+  deploy liviano en hosts sin KVM/nft (dev machine). Sin cambio en producción: full mode sigue
+  fail-closed con `nft` y build de kernel/rootfs.
 
 ## Fix (deploy): `sudoers.hcma-monitor` automático — cierra #133 y el deploy de #129 — 2026-12-10
 
