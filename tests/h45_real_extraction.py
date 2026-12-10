@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # Try to BREAK the "third indicator = triple" hypothesis: use a REAL extractor (LLM) instead of
 # hand-assigned triples. If the extractor is inconsistent, the identity router breaks.
+import os
 import sys, json, re, unicodedata, urllib.request
 
-REPO = "/home/charasky/Documentos/HMC"
-sys.path.insert(0, REPO + "/architecture/dashboard")
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "architecture", "dashboard"))
 import llm_config as LC
 
 MODEL = "meta-llama/llama-3.3-70b-instruct"

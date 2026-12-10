@@ -34,8 +34,10 @@ POLICYGEN_BIN="/usr/local/bin/policygen"
 STATE_DIR="/var/lib/px-motor"
 POLICY_KEY="${PXMOTOR_POLICY_KEY:-${STATE_DIR}/policy.key}"
 # (migración, issue #120) ruta LEGACY de la policy key de instalaciones viejas (pre-#120 vivía en
-# el home del operador). Solo se lee si existe; instalaciones nuevas usan STATE_DIR. Sobrescribible.
-LEGACY_KEY="${HCMA_LEGACY_POLICY_KEY:-/home/charasky/.keys/px-motor/policy.key}"
+# el home del OPERADOR). Derivada del operador (SUDO_USER), NO de un home hardcodeado; solo se lee
+# si existe. Instalaciones nuevas usan STATE_DIR. Sobrescribible con HCMA_LEGACY_POLICY_KEY.
+LEGACY_OPERATOR_HOME="$(getent passwd "${SUDO_USER:-root}" 2>/dev/null | cut -d: -f6)"
+LEGACY_KEY="${HCMA_LEGACY_POLICY_KEY:-${LEGACY_OPERATOR_HOME:-/root}/.keys/px-motor/policy.key}"
 
 # (Fase 1.5) sujeto del detector = el VMM activo (Firecracker por defecto, Cloud Hypervisor en
 # modo GPU). px-motor pinea exe/cgroup/uid del VMM; la unidad se bindea a la unidad del VMM.

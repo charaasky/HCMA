@@ -37,7 +37,7 @@ SIGNER_HOME="/var/lib/hcma-signer"
 paso() { echo ""; echo "=== $1 ==="; }
 
 # Resolve the __HCMA_REPO__ placeholder to the actual repository path when installing a
-# systemd unit (portability: .service files do not hard-code /home/charasky).
+# systemd unit (portability: .service files do not hard-code the operator's home).
 instalar_servicio() {
   sed -e "s|__HCMA_REPO__|${REPO}|g" -e "s|__HCMA_DASH_USER__|${DASH_USER:-}|g" "$1" > "$2"
   chmod 0644 "$2"

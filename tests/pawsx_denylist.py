@@ -4,8 +4,9 @@
 # (different fact). Treat s1 as the revoked value and s2 as the candidate write:
 #   gold BLOCK (same fact) = label 1 ; gold ALLOW (different fact) = label 0.
 # Measures accuracy and the over-block (label0 blocked) / under-block (label1 allowed).
-import json, re, sys, urllib.request, unicodedata
-sys.path.insert(0, "/home/charasky/Documentos/HMC/architecture/scripts")
+import json, os, re, sys, urllib.request, unicodedata
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                "architecture", "scripts"))
 import sqlite_memory as SM
 from sentence_transformers import SentenceTransformer
 import numpy as np
