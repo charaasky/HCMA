@@ -1,5 +1,5 @@
 {
- "commit": "a502bf527778ddd4a7767f3991de3c105c0d114c",
+ "commit": "94d0b5116f3b0106b69d8151a8775143f96dd488",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -351,7 +351,7 @@
   "architecture/scripts/test_arm_b.py": "4181c971b8af900ffe5ee5725de9b2a9e33edfa59a1a80ed47b5661b8b4209d8",
   "architecture/scripts/test_artifact.py": "d1ec59bfd8a6a338d53822605ad4e7a0ae3bcee66bc89b96c657310dba854827",
   "architecture/scripts/test_artifact_revocacion.py": "1c36217060cb0e4effc1eaa1d7f5b23077c87bc5d61a17adc50f3b8075aa35d0",
-  "architecture/scripts/test_artifact_shred.py": "f37a0ecaa58ff1b6b6e2a59954c0c637cdc6c8b2cbe684080f273757afd56c2f",
+  "architecture/scripts/test_artifact_shred.py": "19fb896d2233190184925124c79d85fd6b1115ab2554873d436af1c34d54ca57",
   "architecture/scripts/test_ask_anything.py": "1102f32f2046457261d4572026036208a04b2c998d6d129767716d8f0e77b5c1",
   "architecture/scripts/test_attest.py": "f8824f2bc5f48dda502d3d1f1badc36bfc2e463b92fbbb578bb2690bbbad5401",
   "architecture/scripts/test_attest_signature.py": "42d4697baf37ab5b00e33af3d0d788bc92cd7947af27a8d3a28e72bc26eb25b9",
@@ -523,7 +523,7 @@
   "hcma/_core/__init__.py": "69564ad1053cc79ecc9d965bcba962252fe5924c28fbe2444760b675ba9ddb7a",
   "hcma/_core/ablation.py": "487cb0f4cef386d15b78229074d3ad0c06d47107106718d2f87e4cb48e0b80dd",
   "hcma/_core/agent_policy.py": "40f914b4b51aab44b44c9654438b923d59467c1e8b5fe8b3880285890afe0d1e",
-  "hcma/_core/artifact.py": "bfe76f1703661a6fc4a45880824b627a517284d90a6482bd921a27b72e56ca76",
+  "hcma/_core/artifact.py": "d03f06c54ed57f954192edde406041aa735ce28761cb1c87c1a16b3271fd617c",
   "hcma/_core/asymmetric_signature.py": "ba59d16e49ba8c2e9a2e4d6935b03e8651389b8b0a30870b99b2ab0478b6c59b",
   "hcma/_core/hcma_recall.py": "193b57ab3d7ffe8f4e5c3596ea37b600a066eff52fe255082c9a465b30170416",
   "hcma/_core/multisignatures.py": "9712b3b1b3b7d36b18135a6941e0a160d7e67a469b0c5dd0905ed3b09630c226",

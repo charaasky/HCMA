@@ -8,6 +8,18 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (seguridad): `_overwrite_file` no sigue symlinks (triturar un archivo ajeno) — 2026-12-10
+
+- **Fix** `hcma/_core/artifact.py` — `_overwrite_file()` abría `os.open(path, os.O_WRONLY)` SIN
+  `O_NOFOLLOW`: si alguien con escritura en `ARTIFACT_DIR` creaba un symlink `ARTIFACT_DIR/<sha256>`
+  apuntando a un archivo fuera del directorio (p.ej. `/etc/passwd`), un borrado gobernado de
+  `artefacto:<sha256>` sobreescribía el OBJETIVO (no el enlace). Ahora el open usa `O_NOFOLLOW`
+  (si existe): ante un symlink falla (ELOOP) y no se tritura nada; `remove_artifact_file` desvincula
+  el enlace, no el objetivo.
+- **Test** `architecture/scripts/test_artifact_shred.py` (+2 checks): `_overwrite_file` no tritura el
+  objetivo de un symlink y `remove_artifact_file` borra el enlace, no el objetivo.
+- **Verificado por ejecución** — `test_artifact_shred.py` OK.
+
 ## Fix (seguridad): 4 bugs de revisión adversarial — ancla atómica, UID real, stale+authority, purge sin tombstones anidados — 2026-12-10
 
 Revisión externa encontró 4 bugs concretos; verificados contra el código y corregidos (cada test nuevo FALLA contra el código anterior):
