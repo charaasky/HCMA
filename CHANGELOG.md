@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (higiene): connectors.py — elimino sandbox muerto y aíslo/limito openfoam — 2026-12-10
+
+- **Eliminado** `_environment_ngspice_sandbox()` (código muerto): el sandbox real de ngspice vive en
+  `simulator.parsear_netlist()`; esta función quedó huérfana tras el refactor y *parecía* (sin serlo)
+  que el conector aplicaba el sandbox.
+- **Fix** `connector_openfoam()` — ahora aísla `HOME`/`TMPDIR` (no hereda el `HOME` del plano confiable)
+  y corre `blockMesh`/`checkMesh` con `preexec_fn=_resource_limits()` (RLIMIT_CPU/AS/FSIZE), igual que el
+  resto de subprocesos. Antes heredaba `dict(os.environ)` a secas y solo tenía el timeout de 120 s.
+- **Verificado por ejecución** — `test_connectors.py` 30 PASS/0 FAIL; `derivar('openfoam', ...)` corre
+  (blockMesh+checkMesh, celdas=64) con el env aislado y los RLIMITs.
+
 ## Chore (tests): skip guards para deps opcionales (git / fitz / ML-DSA) — 2026-12-10
 
 Para que la suite corra LIMPIA en cualquier contenedor (sin `git`, sin `fitz`, sin `cryptography>=45`),

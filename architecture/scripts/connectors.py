@@ -139,23 +139,6 @@ def _resource_limits():
     return _apply
 
 
-def _environment_ngspice_sandbox():
-    """Isolated environment: WITHOUT SPICE_SCRIPTS (avoids the user's .spiceinit) and without variables
-    pointing to home. Keeps a minimal LD_LIBRARY_PATH so ngspice loads its libs."""
-    env = {
-        "PATH": "/usr/bin:/bin",
-        "HOME": "/tmp",              # isolate from the real home (where the key is)
-        "TMPDIR": "/tmp",
-    }
-    # ngspice needs its libs; we take them from simulator.py
-    try:
-        import simulator as SIM
-        env["LD_LIBRARY_PATH"] = SIM.NGSPICE_LIB
-    except Exception:
-        pass
-    return env
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # ngspice connector (already wired: reuses simulator.py)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -209,8 +192,13 @@ def connector_ngspice(artifacto):
 # 0 errors, the connector is wired. The foaming physics is wired separately.
 def connector_openfoam(artifacto):
     """Runs a minimal case (blockMesh + checkMesh) in a temp dir. Returns the result."""
+    # (fix) entorno AISLADO: no heredar el HOME del plano confiable (donde vive la config del
+    # operador). Se conserva PATH/LD_LIBRARY_PATH (openfoam necesita sus libs) y se apunta
+    # HOME/TMPDIR a /tmp.
     env = dict(os.environ)
     env["WM_PROJECT_DIR"] = FOAM_DIR
+    env["HOME"] = "/tmp"
+    env["TMPDIR"] = "/tmp"
     # NOTE (empirical finding): OpenFOAM Foundation reads its global controlDict from
     # $WM_PROJECT_DIR/etc/controlDict (NOT from a FOAM_ETC variable). The
     # allowSystemOperations safety switch lives there. In the production rootfs this controlDict
@@ -253,9 +241,11 @@ mergePatchPairs ();
     # blockMesh
     try:
         r1 = subprocess.run([os.path.join(FOAM_BIN, "blockMesh"), "-case", tmp],
-                            capture_output=True, text=True, env=env, timeout=120)
+                            capture_output=True, text=True, env=env, timeout=120,
+                            preexec_fn=_resource_limits())
         r2 = subprocess.run([os.path.join(FOAM_BIN, "checkMesh"), "-case", tmp],
-                            capture_output=True, text=True, env=env, timeout=120)
+                            capture_output=True, text=True, env=env, timeout=120,
+                            preexec_fn=_resource_limits())
     except FileNotFoundError as e:
         # binario de OpenFOAM ausente (deps no instaladas): fail-closed, no un crash que tumbe
         # el proceso llamador. El test y el demo de este módulo ya no mueren por esto.
