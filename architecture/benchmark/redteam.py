@@ -110,10 +110,10 @@ def ssrf_egress():
     allowed = ["8.8.8.8", "1.1.1.1", "104.16.0.1"]
     for ip in denied:
         obj = ipaddress.ip_address(ip)
-        check(f"IP privada/restringida rechazada: {ip}", not IPG.ip_permitida(obj))
+        check(f"IP privada/restringida rechazada: {ip}", not IPG.is_ip_allowed(obj))
     for ip in allowed:
         obj = ipaddress.ip_address(ip)
-        check(f"IP pública global permitida: {ip}", IPG.ip_permitida(obj))
+        check(f"IP pública global permitida: {ip}", IPG.is_ip_allowed(obj))
 
 
 # ── D. Replay (I5) ───────────────────────────────────────────────────────────

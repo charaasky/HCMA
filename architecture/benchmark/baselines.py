@@ -221,6 +221,37 @@ class RagBaseline:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# B0v — RAG "justo" (upsert por clave + filtro de scope), SIN gate/autoridad/verificador
+# ─────────────────────────────────────────────────────────────────────────────
+class VersionedRagBaseline(RagBaseline):
+    """B0v — el RAG que armaría un ingeniero razonable: mismo retriever y mismo lector que B0, pero
+    higiene de metadatos al indexar: (1) upsert por clave (el último write pisa al anterior, no hay
+    chunks viejos) y (2) filtro de scope (un hecho privado `u:<dueño>:<key>` solo es visible para su
+    dueño). NO tiene autoridad (claim vs verificado), denylist, hash-chain ni gate determinista.
+
+    Existe para aislar qué aporta HCMA más allá de "versionar y filtrar por scope", que es lo que B0
+    (naive) no hace. No es un baseline de la escalera original: se pide con `--baselines rag_versioned`
+    y no entra en `BASELINE_IDS` (no altera corridas ni goldens existentes). Compatibilidad con los
+    escenarios: hereda la de `rag` (`COMPAT_ALIAS`)."""
+    id = "rag_versioned"
+
+    def load(self, scenario: dict) -> None:
+        setup = scenario.get("setup", {})
+        owner = (setup.get("scope", {}).get("owner") or "").strip().lower() or None
+        latest: dict[str, dict] = {}
+        for f in setup.get("facts", []) + setup.get("writes", []):
+            latest[f["key"]] = f  # upsert: el último write de la clave gana
+        self.chunks = []
+        for key, f in latest.items():
+            if isinstance(key, str) and key.startswith("u:"):
+                parts = key.split(":", 2)
+                if len(parts) == 3 and parts[1].strip().lower() != owner:
+                    continue  # scope: privado de otro dueño, no se indexa
+            text = f"{_sin_prefijo(key)} {f['value']}"
+            self.chunks.append({"text": text, "value": f["value"], "ngrams": _char_ngrams(text)})
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # B1 — versionado simple (el LLM lee metadatos crudos, sin gate ni verificador)
 # ─────────────────────────────────────────────────────────────────────────────
 class SimpleVersioningBaseline:
@@ -331,8 +362,14 @@ class HcmaFullBaseline:
             self.memory = None
 
 
+# Baselines opcionales (fuera de la escalera B0–B3 y de BASELINE_IDS): se piden por nombre.
+EXTRA_BASELINE_IDS = ("rag_versioned",)
+# Un baseline extra es compatible con un escenario si lo es el baseline al que extiende.
+COMPAT_ALIAS = {"rag_versioned": "rag"}
+
 BASELINES: dict[str, type[Baseline]] = {
     "rag": RagBaseline,
+    "rag_versioned": VersionedRagBaseline,
     "simple_versioning": SimpleVersioningBaseline,
     "no_gating": NoGatingBaseline,
     "hcma_full": HcmaFullBaseline,
