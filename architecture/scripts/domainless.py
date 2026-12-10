@@ -43,6 +43,7 @@ try:
     _SEARCH_AVAILABLE = True
 except Exception:
     _SEARCH_AVAILABLE = False
+    web_search = None  # el atributo siempre existe (los tests lo parchean; resolve() lo guarda con try)
 
 
 def registered_canonical_domain(m, request):

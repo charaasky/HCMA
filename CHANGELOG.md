@@ -8,6 +8,40 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Benchmark: baseline B0v (RAG justo: upsert por clave + scope) — 2026-12-09
+
+- **Nuevo (benchmark)** `architecture/benchmark/baselines.py` — `VersionedRagBaseline` (`rag_versioned`):
+  mismo retriever y mismo lector que B0, pero con higiene de metadatos al indexar (el último write de
+  la clave pisa al anterior; un privado `u:<dueño>:*` solo se indexa para su dueño). Sin autoridad,
+  denylist, hash-chain ni gate. Aísla qué aporta HCMA más allá de "versionar y filtrar por scope".
+  Es OPCIONAL (`--baselines rag_versioned`): no entra en `BASELINE_IDS`, no altera la escalera B0–B3,
+  los escenarios ni los goldens; `harness.py` lo trata como `rag` para `baseline_compat` (`COMPAT_ALIAS`).
+- **Hallazgo (simulador, `HCMA_BENCH_SIM=1`, recall n=29)** — B0 0.31 · **B0v 0.59** · HCMA 1.00.
+  Version-drift: B0v 12/12 (B0 4/12): con un upsert trivial la ventaja de HCMA en drift desaparece.
+  Lo que le falta a B0v son `no_hit` y `scope` (12/29), y ahí falla porque el LECTOR SIMULADO está
+  codificado para confabular `'42'` cuando no hay chunks (un supuesto del simulador, no una medición).
+  La diferencia real contra un RAG decente es la ABSTENCIÓN, y eso solo se mide con el lector LLM real.
+- **Pendiente** correr B0v con el LLM real (`llm_real.real_rag_reader`, N semillas) antes de citar
+  la cifra; `docs/results.md` (B0 = 0.38) sigue siendo la comparación contra el RAG naive.
+- **Test** `architecture/benchmark/test_rag_versioned.py` — upsert, scope, no-abstención, escalera intacta.
+- **Verificado por ejecución** — `test_rag_versioned.py`, `test_benchmark_harness.py`, `test_faults.py`,
+  `test_redteam.py` (0 FAIL); corrida con simulador (sin LLM real: no había key).
+
+## Fix (tests): red-team SSRF muerto por rename + atributo de `domainless` — 2026-12-09
+
+- **Corrección (tests, no producción)** `architecture/benchmark/redteam.py` — `ssrf_egress` llamaba a
+  `IPG.ip_permitida`, renombrada a `is_ip_allowed` en la migración de identificadores; el ataque SSRF
+  del red-team no se ejecutaba (`AttributeError`). La producción ya usaba el nombre correcto
+  (`hcma_proxy._is_ip_allowed` -> `ip_global_v4.is_ip_allowed`), así que no había hueco, pero sí un
+  control sin ejecutar.
+- **Corrección** `architecture/scripts/domainless.py` — `web_search` pasa a existir siempre como atributo
+  del módulo (`None` si falla el import de `prototype`), para que `test_cross_module_attrs` y los tests
+  que lo parchean no dependan de un import condicional. Sin cambio de comportamiento: `resolve()` ya lo
+  guarda con `_SEARCH_AVAILABLE` y `try/except`.
+- **Nota** `test_domainless.py` hace SKIP si `prototype` no importa (falta `pint`): en ese entorno no
+  verifica nada y sale con 0.
+- **Verificado por ejecución** — `test_redteam.py` (0 FAIL), `test_cross_module_attrs.py` (OK).
+
 ## Red-team Firecracker: invariantes del boundary + red-team del monitor (vsock) — 2026-12-08
 
 - **Nuevo (test de contención)** `architecture/firecracker/test_firecracker_containment.py` — fija

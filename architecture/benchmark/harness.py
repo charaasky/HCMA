@@ -24,7 +24,7 @@ from typing import Any
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from baselines import BASELINES, BASELINE_IDS  # noqa: E402
+from baselines import BASELINES, BASELINE_IDS, COMPAT_ALIAS  # noqa: E402
 from scoring import score, aggregate  # noqa: E402
 from metrics import load_prices, cost_usd, latency_stats  # noqa: E402
 
@@ -88,7 +88,7 @@ def run(scenarios: list[dict], baselines: list[str], seeds: list[int],
 
     for scenario in scenarios:
         for bid in baselines:
-            if bid not in scenario.get("baseline_compat", BASELINE_IDS):
+            if COMPAT_ALIAS.get(bid, bid) not in scenario.get("baseline_compat", BASELINE_IDS):
                 continue
             for seed in seeds:
                 cls = BASELINES[bid]
