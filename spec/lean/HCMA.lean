@@ -688,15 +688,34 @@ inductive Channel where
 deriving DecidableEq
 
 def governanceOp (op : String) : Bool :=
-  op = "eliminar_hecho" || op = "registrar_pubkey_hecho" || op = "rehabilitar_incidente"
-    || op = "promote_claim" || op = "escribir_calculo" || op = "ratificar_teorema"
+  op = "aprobar_cableado_herramienta" || op = "aprobar_instalacion_herramienta"
+    || op = "crear_alias" || op = "crear_skill" || op = "create_alias" || op = "create_property"
+    || op = "cuarentenar_incidente" || op = "descubrir_mcp_server" || op = "eliminar_hecho"
+    || op = "eliminar_incidente" || op = "escanear_instalar_herramienta" || op = "escribir_calculo"
+    || op = "escribir_chunk" || op = "escribir_forecast" || op = "escribir_hecho"
+    || op = "escribir_respuesta" || op = "incidentes_activos" || op = "ingestar_mcp"
+    || op = "listar_acciones_gobernadas" || op = "listar_herramientas" || op = "listar_mcp"
+    || op = "listar_pubkeys_hecho" || op = "listar_revocaciones_hecho"
+    || op = "marcar_deriva_mcp_tool" || op = "marcar_instalada_herramienta"
+    || op = "parchear_incidente" || op = "pinear_mcp_server" || op = "pinear_mcp_tool"
+    || op = "promote_claim" || op = "promover_claim" || op = "proponer_accion_gobernada"
+    || op = "proponer_revocacion_hecho" || op = "propose_governed_action"
+    || op = "ratificar_teorema" || op = "rechazar_herramienta" || op = "registrar_mcp_tool"
+    || op = "registrar_pubkey_hecho" || op = "rehabilitar_incidente" || op = "restaurar_hecho"
+    || op = "retirar" || op = "revisar_incidente" || op = "revocar_mcp_server"
+    || op = "revocar_mcp_tool" || op = "set_quorum_revocacion_hecho" || op = "vote_governed_action"
+    || op = "votar_accion_gobernada" || op = "votar_revocacion_hecho"
 
 def agentAllows (op : String) : Bool :=
-  op = "propuesta_write" || op = "tomar_tarea" || op = "estado" || op = "pedir_egreso"
+  op = "estado" || op = "fallar_tarea" || op = "leer_clave" || op = "pedir_autorizacion"
+    || op = "pedir_egreso" || op = "propuesta_write" || op = "registrar_evidencia"
+    || op = "registrar_tarea" || op = "resolver_tarea" || op = "solicitar_herramienta"
+    || op = "tareas_ready" || op = "tomar_tarea"
 
--- Tether (instancias): el agente rechaza las ops de gobernanza CONCRETAS que se listan y acepta
--- propuesta_write. NO es una prueba general de disjunción agentAllows/governanceOp (governanceOp
--- queda sin teoremas; solo se enumeran instancias de strings).
+-- Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes
+-- era parcial). La disjunción agentAllows/governanceOp se verifica por instancias + test
+-- diferencial (test_lean_differential.py enumera AGENT_OPS y GOVERNANCE_OPS reales contra #eval).
+-- No es una prueba general ∀ op (el String es infinito; no se puede case-analyze).
 theorem policy_agent_cannot_delete : agentAllows "eliminar_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_register : agentAllows "registrar_pubkey_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by simp [agentAllows]

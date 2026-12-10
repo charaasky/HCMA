@@ -201,18 +201,15 @@ def _extract_lean(lean_path, nombres, lean_bin=None):
         os.unlink(tmp)
 
 
-def eval_probes(lean_path=None, lean_bin=None):
-    """Corre los `#eval` de EVAL_PROBES y devuelve [(label, spec, resultado_str)].
+def eval_exprs(lean_path, exprs, lean_bin=None):
+    """Corre `#eval` sobre `exprs` (una por línea) y devuelve [resultado_str] en orden.
 
-    Cada `#eval` imprime una línea (Bool → true/false; RecallDecision → RecallDecision.x). Se
-    parsea en el MISMO orden de EVAL_PROBES. Es la fuente de las tablas de verdad del reporte y
-    del test diferencial Lean↔Python."""
+    Útil para tablas dinámicas (p. ej. enumerar AGENT_OPS/GOVERNANCE_OPS en el test diferencial).
+    Asume que cada `#eval` imprime UNA línea (Bool/RecallDecision)."""
     lean_path = lean_path or default_lean_path()
     lean_bin = lean_bin or _lean_bin()
     if not lean_bin or not os.path.exists(lean_bin):
-        raise RuntimeError(f"lean no disponible (HCMA_LEAN_BIN={lean_bin!r}); "
-                           "no se pueden evaluar las tablas")
-    exprs = [e for _, e, _ in EVAL_PROBES]
+        raise RuntimeError(f"lean no disponible (HCMA_LEAN_BIN={lean_bin!r})")
     with open(lean_path, "rb") as f:
         base = f.read().decode()
     fd, tmp = tempfile.mkstemp(suffix=".lean", dir=os.path.dirname(os.path.abspath(lean_path)))
@@ -226,11 +223,22 @@ def eval_probes(lean_path=None, lean_bin=None):
         if proc.returncode != 0:
             raise RuntimeError(f"lean falló en #eval:\n{proc.stderr[-2000:]}")
         lines = [l.strip() for l in proc.stdout.splitlines() if l.strip()]
-        if len(lines) != len(EVAL_PROBES):
-            raise RuntimeError(f"#eval devolvió {len(lines)} líneas, esperaba {len(EVAL_PROBES)}")
-        return [(label, spec, result) for (label, _, spec), result in zip(EVAL_PROBES, lines)]
+        if len(lines) != len(exprs):
+            raise RuntimeError(f"#eval devolvió {len(lines)} líneas, esperaba {len(exprs)}")
+        return lines
     finally:
         os.unlink(tmp)
+
+
+def eval_probes(lean_path=None, lean_bin=None):
+    """Corre los `#eval` de EVAL_PROBES y devuelve [(label, spec, resultado_str)].
+
+    Cada `#eval` imprime una línea (Bool → true/false; RecallDecision → RecallDecision.x). Se
+    parsea en el MISMO orden de EVAL_PROBES. Es la fuente de las tablas de verdad del reporte y
+    del test diferencial Lean↔Python."""
+    exprs = [e for _, e, _ in EVAL_PROBES]
+    lines = eval_exprs(lean_path, exprs, lean_bin=lean_bin)
+    return [(label, spec, result) for (label, _, spec), result in zip(EVAL_PROBES, lines)]
 
 
 def _decl_hash(kind, nombre, nl, tipo, axiomas):

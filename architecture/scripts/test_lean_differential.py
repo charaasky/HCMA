@@ -99,6 +99,39 @@ def python_for(spec):
     raise ValueError(f"spec desconocida: {spec!r}")
 
 
+def _complete_mirror():
+    """Chequea el mirror COMPLETO: toda op de AGENT_OPS/GOVERNANCE_OPS (Python) debe matchear
+    agentAllows/governanceOp (Lean), en ambas direcciones, y ser disjunta. Cierra el residual E9
+    (antes agentAllows/governanceOp eran listas parciales)."""
+    ops = sorted(MC.AGENT_OPS | MC.GOVERNANCE_OPS)
+    exprs = []
+    cases = []  # (kind, op)
+    for op in ops:
+        exprs.append(f'agentAllows "{op}"')
+        cases.append(("agent", op))
+        exprs.append(f'governanceOp "{op}"')
+        cases.append(("gov", op))
+    # negativos (ops que no existen en ningún canal): deben ser false en ambos
+    for op in ("definitivamente_no_existe", "watcher_procesar_log"):
+        exprs.append(f'agentAllows "{op}"')
+        cases.append(("agent", op))
+        exprs.append(f'governanceOp "{op}"')
+        cases.append(("gov", op))
+    results = LA.eval_exprs(None, exprs)
+    bad = 0
+    for (kind, op), result in zip(cases, results):
+        got = _norm(result)
+        exp = (op in MC.AGENT_OPS) if kind == "agent" else (op in MC.GOVERNANCE_OPS)
+        if got != exp:
+            bad += 1
+            check(f"mirror {kind}: {op}", False, f"lean={result!r} python={exp!r}")
+    check(f"mirror completo agent/gov ({len(ops)} ops × 2)", bad == 0,
+          f"{bad} desacuerdos de {len(cases)} casos")
+    overlap = MC.AGENT_OPS & MC.GOVERNANCE_OPS
+    check("AGENT_OPS y GOVERNANCE_OPS son disjuntos", not overlap, str(overlap))
+    return bad == 0
+
+
 def main():
     try:
         results = LA.eval_probes()
@@ -120,6 +153,8 @@ def main():
     check("los espejos de política coinciden (reserved/agent/gov/trusted)",
           all(_norm(r) == python_for(s) for _, s, r in results
               if s[0] in ("reserved", "agent", "gov", "trusted")))
+
+    _complete_mirror()
 
     print(f"\nRESULT: {len(FAIL)} FAIL  (diferencial {n_ok}/{len(results)})")
     sys.exit(1 if FAIL else 0)
