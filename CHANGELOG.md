@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (deploy): los deployers limpian módulos obsoletos — 2026-12-10
+
+- **Fix** `architecture/scripts/deploy_monitor_lib.sh` + `architecture/scripts/deploy_proxy_lib.sh` —
+  ahora eliminan los `.py` en `LIB_DIR` que ya NO están en `MODULOS` (migración ES→EN / refactors).
+  Sin esto, un rename dejaba el archivo viejo como dead code (y con permisos viejos: los de nov-30
+  quedaron `0640 hcma-audit` en vez de `0600 hcma-monitor`).
+- **Seguridad** — el `test_deploy_closure.py` (ya existente) impide que la limpieza borre un módulo
+  necesario: si `MODULOS` se desincroniza del cierre de imports, el test falla antes.
+- **Verificado por ejecución** — membresía `grep -qxF` correcta (stale fuera, válidos dentro);
+  `sh -n` en ambos scripts.
+
 ## Perf (verify): replay incremental desde el checkpoint firmado — 2026-12-10
 
 - **Perf** `hcma/_core/sqlite_memory.py` — `verify(full=False)` (default) confía el prefijo de la

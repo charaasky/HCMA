@@ -35,5 +35,15 @@ for m in ${MODULOS}; do
     t "  WARNING: ${SRC}/${m} does not exist" "  AVISO: no existe ${SRC}/${m}"
   fi
 done
+
+# Limpieza de módulos obsoletos: eliminar .py en LIB_DIR que ya NO están en MODULOS.
+for f in "${LIB_DIR}"/*.py; do
+  [ -f "$f" ] || continue
+  base="$(basename "$f")"
+  if ! printf '%s\n' ${MODULOS} | grep -qxF "${base}"; then
+    rm -f "$f"
+    t "  removed stale: ${base}" "  eliminado obsoleto: ${base}"
+  fi
+done
 t "==> proxy modules deployed to ${LIB_DIR}" "==> módulos del proxy desplegados en ${LIB_DIR}"
 ls -la "${LIB_DIR}"

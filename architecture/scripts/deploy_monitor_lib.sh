@@ -68,6 +68,18 @@ for m in ${MODULOS}; do
   fi
 done
 
+# Limpieza de módulos obsoletos (migración ES→EN / refactors): eliminar .py en LIB_DIR que ya NO
+# están en MODULOS. Sin esto, un rename deja el archivo viejo como dead code (y con permisos viejos).
+# El paquete hcma/ (subdirectorio) se reemplaza aparte más abajo.
+for f in "${LIB_DIR}"/*.py; do
+  [ -f "$f" ] || continue
+  base="$(basename "$f")"
+  if ! printf '%s\n' ${MODULOS} | grep -qxF "${base}"; then
+    rm -f "$f"
+    t "  removed stale: ${base}" "  eliminado obsoleto: ${base}"
+  fi
+done
+
 # El paquete hcma (librería core) es la fuente canónica de sqlite_memory/hcma_recall/etc.; los
 # shims de architecture/scripts re-exportan desde hcma._core, así que el monitor necesita el paquete
 # (incluido hcma/_core) junto a los módulos. Sin esto, `import sqlite_memory` no arranca.
