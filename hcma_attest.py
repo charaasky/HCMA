@@ -10,8 +10,26 @@ detection). The manifest is committed and regenerated in the same commit as any 
 (same discipline as a golden file).
 
 Usage:
-  python3 hcma_attest.py --generate   # (re)write MANIFEST.sha256 for the current tree
-  python3 hcma_attest.py --check      # verify the tree matches MANIFEST.sha256 (exit 0 = ok)
+  python3 hcma_attest.py --generate       # (re)write MANIFEST.sha256 for the current tree (unsigned)
+  python3 hcma_attest.py --sign           # (re)generate + SIGN MANIFEST.sha256 -> MANIFEST.sha256.sig
+  python3 hcma_attest.py --check          # verify tree matches MANIFEST.sha256 (+ signature if present)
+
+Signing (the "tamper" half of attestation, vs. drift):
+  The manifest alone only detects DRIFT (accidental change). A coherent attacker with write access
+  to the repo can change code AND regenerate the manifest, so `--check` would still pass. The
+  signature closes that gap: `--sign` signs the manifest {schema, commit, files} with an Ed25519
+  (or ML-DSA, via HCMA_SIGNATURE_SCHEME) key whose PRIVATE half lives OUTSIDE the repo
+  (default ~/.config/hcma/attest_ed25519.key, or HCMA_ATTEST_KEY), under the `attestacion` domain.
+  `--check` then verifies the signature against the public key recorded in MANIFEST.sha256.sig.
+  The TRUST ANCHOR is the sha256 fingerprint of that public key, compared OUT-OF-BAND (not from the
+  repo, which an attacker could rewrite): --check prints it; the auditor confirms it against a
+  fingerprint published elsewhere (signed git tag / release note / keyserver).
+
+  A coherent attacker who does NOT hold the private key cannot produce a valid signature under the
+  author's public key, so a swapped manifest (re-generated + re-signed with a fresh key) is caught
+  when the auditor pins the author's fingerprint.
+
+Exit codes (--check): 0 ok · 1 drift · 2 no manifest · 3 signature present but INVALID.
 
 Honest scope: this is FILE-INTEGRITY attestation (the checked-out code matches the manifest),
 NOT runtime/remote attestation. There is no measured boot / TPM / remote attestation: in a
@@ -29,6 +47,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
+SIG = MANIFEST + ".sig"
+ATTEST_DOMAIN = "attestacion"
+DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_ed25519.key")
 BASES = ("architecture", "hcma", "spec")
 EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.old",
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
@@ -90,6 +111,134 @@ def generate():
     print(f"MANIFEST.sha256 escrito: commit={manifest['commit']} · {len(manifest['files'])} archivos")
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Firma Ed25519 (o ML-DSA) del manifest — la clave privada vive FUERA del repo
+# ─────────────────────────────────────────────────────────────────────────────
+def _import_signing():
+    """Importa la capa de firma (hcma._core.asymmetric_signature + signature_scheme).
+
+    Devuelve (FA, SS) o (None, None) si no está disponible (sin `cryptography` / sin el paquete).
+    La importación es OPCIONAL: la integridad de archivos (--check sin firma) sigue siendo stdlib.
+    """
+    try:
+        if ROOT not in sys.path:
+            sys.path.insert(0, ROOT)
+        from hcma._core import asymmetric_signature as FA
+        from hcma._core import signature_scheme as SS
+        return FA, SS
+    except Exception:
+        return None, None
+
+
+def _attest_key_path():
+    return os.environ.get("HCMA_ATTEST_KEY") or DEFAULT_ATTEST_KEY
+
+
+def _signature_payload(manifest):
+    """Qué entra en la firma: TODO el manifest (schema + commit + files). Un cambio en cualquier
+    archivo, o en el commit registrado, invalida la firma."""
+    return {"schema": manifest.get("schema"), "commit": manifest.get("commit"),
+            "files": manifest.get("files", {})}
+
+
+def _fingerprint(pub_hex):
+    """sha256 de la clave pública (bytes). Es el ancla de confianza OUT-OF-BAND."""
+    return hashlib.sha256(bytes.fromhex(pub_hex)).hexdigest()
+
+
+def sign(manifest_path=MANIFEST, sig_path=SIG, private_key_path=None):
+    """Firma el manifest bajo el dominio `attestacion` y escribe `sig_path` (JSON autodescriptivo).
+
+    Devuelve el dict de la firma {schema, commit, domain, firma, pub}. Levanta si no hay clave o
+    si no está disponible la capa de firma (cryptography / paquete hcma)."""
+    FA, _SS = _import_signing()
+    if FA is None:
+        raise RuntimeError(
+            "firmar requiere el paquete hcma + cryptography (pip install -e .[full])")
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        manifest = json.load(f)
+    payload = _signature_payload(manifest)
+    key_path = private_key_path or _attest_key_path()
+    if not os.path.isfile(key_path):
+        raise FileNotFoundError(
+            f"no existe la privada de atestación en {key_path}. Generala UNA vez (fuera del repo) "
+            f"y fijá su ruta con HCMA_ATTEST_KEY si usás otra ubicación:\n"
+            f"  python3 -c \"from hcma._core import asymmetric_signature as FA; "
+            f"import os; p, u = FA.generate_key_pair(); "
+            f"os.makedirs(os.path.dirname('{key_path}'), exist_ok=True); "
+            f"open('{key_path}','wb').write(p); open('{key_path}.pub','w').write(u+'\\n')\"")
+    with open(key_path, "rb") as f:
+        priv_pem = f.read()
+    firma = FA.sign(ATTEST_DOMAIN, payload, private_key_bytes=priv_pem)
+    pub = FA.derive_public_hex(priv_pem)
+    sig = {"schema": 1, "commit": manifest.get("commit"), "domain": ATTEST_DOMAIN,
+           "firma": firma, "pub": pub}
+    with open(sig_path, "w", encoding="utf-8") as f:
+        json.dump(sig, f, sort_keys=True, indent=1)
+    return sig
+
+
+def verify_signature(manifest, sig_path=SIG):
+    """Verifica la firma sobre `manifest` contra la clave pública del .sig. Nunca lanza.
+
+    Devuelve {firmada, valida, pub, fingerprint, error}. `valida` es True/False/None (None = no se
+    pudo verificar acá, p.ej. sin cryptography; NO es un PASS)."""
+    out = {"firmada": False, "valida": None, "pub": None, "fingerprint": None, "error": None}
+    if not os.path.isfile(sig_path):
+        return out
+    out["firmada"] = True
+    try:
+        with open(sig_path, "r", encoding="utf-8") as f:
+            sig = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        out["valida"] = False
+        out["error"] = f"archivo de firma ilegible: {e}"
+        return out
+    firma = sig.get("firma")
+    pub = sig.get("pub")
+    if not (isinstance(firma, str) and isinstance(pub, str)):
+        out["valida"] = False
+        out["error"] = "archivo de firma malformado (falta firma/pub)"
+        return out
+    out["pub"] = pub
+    try:
+        out["fingerprint"] = _fingerprint(pub)
+    except ValueError:
+        out["valida"] = False
+        out["error"] = "clave pública no es hex válido"
+        return out
+    FA, SS = _import_signing()
+    if FA is None:
+        out["valida"] = None
+        out["error"] = "no verificada acá (falta cryptography: pip install -e .[full])"
+        return out
+    try:
+        msg = FA.action_message(ATTEST_DOMAIN, _signature_payload(manifest))
+        ok = SS.verify(None, bytes.fromhex(pub), msg, bytes.fromhex(firma))
+    except Exception as e:
+        out["valida"] = False
+        out["error"] = str(e)
+        return out
+    out["valida"] = ok
+    if not ok:
+        out["error"] = "la firma no verifica (manifest cambiado o clave ajena)"
+    return out
+
+
+def _print_signature_status(sig):
+    if not sig["firmada"]:
+        print("ℹ️  manifest SIN FIRMA — solo detecta deriva accidental, no un atacante con escritura "
+              "al repo (firmá con --sign)")
+        return
+    if sig["valida"] is True:
+        print(f"✅ FIRMA VÁLIDA — manifest firmado; fingerprint de la clave pública = "
+              f"{sig['fingerprint']}")
+    elif sig["valida"] is False:
+        print(f"❌ FIRMA INVÁLIDA — {sig['error']} (fingerprint = {sig['fingerprint']})")
+    else:
+        print(f"⚠️  FIRMA NO VERIFICADA — {sig['error']} (fingerprint = {sig['fingerprint']})")
+
+
 def check():
     if not os.path.isfile(MANIFEST):
         print("❌ no existe MANIFEST.sha256; corré --generate", file=sys.stderr)
@@ -112,6 +261,11 @@ def check():
             print("  ❌ " + p)
         print(f"DRIFT: {len(problems)} archivos difieren del manifest (commit {manifest.get('commit')})")
         return 1
+    # Integridad de archivos OK. La firma es lo que distingue "deriva" de "atacante".
+    sig = verify_signature(manifest)
+    _print_signature_status(sig)
+    if sig["firmada"] and sig["valida"] is False:
+        return 3
     print(f"✅ ATTEST OK: {len(actual)} archivos coinciden con el manifest (commit {manifest.get('commit')})")
     return 0
 
@@ -120,10 +274,22 @@ def main(argv):
     ap = argparse.ArgumentParser()
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--generate", action="store_true")
+    g.add_argument("--sign", action="store_true")
     g.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
     if a.generate:
         generate()
+        return 0
+    if a.sign:
+        generate()
+        try:
+            sig = sign()
+        except (RuntimeError, FileNotFoundError) as e:
+            print(f"❌ {e}", file=sys.stderr)
+            return 2
+        print(f"firmado: {SIG}")
+        print(f"  clave pública: {sig['pub']}")
+        print(f"  fingerprint (ancla out-of-band): {_fingerprint(sig['pub'])}")
         return 0
     return check()
 

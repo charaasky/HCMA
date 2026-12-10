@@ -8,6 +8,27 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Attestation firmada (Ed25519/ML-DSA): deriva vs. atacante — 2026-12-10
+
+- **Corrección (attestation, issue #88)** `hcma_attest.py` — `--sign` firma `MANIFEST.sha256`
+  (`{schema, commit, files}`) con Ed25519 (o ML-DSA vía `HCMA_SIGNATURE_SCHEME`) bajo un dominio
+  NUEVO `attestacion` (`asymmetric_signature.DOMAINS`), con la clave PRIVADA fuera del repo
+  (`~/.config/hcma/attest_ed25519.key`, 600, o `HCMA_ATTEST_KEY`). `--check` ahora verifica la firma
+  contra la pública registrada en `MANIFEST.sha256.sig` y reporta el estado (`firmada`/`valida`) y el
+  fingerprint de la clave. Exit code nuevo: **3 = firma presente pero INVÁLIDA**. Sin `.sig` sigue
+  siendo solo integridad de archivos (deriva); con firma válida detecta un atacante coherente que
+  reescriba código + manifest (no puede re-firmar sin la privada).
+- **Ancla de confianza honesta** — la verificación criptográfica es correcta (una clave ajena produce
+  una firma válida con SU pública), así que el ancla real es el **fingerprint de la pública del autor,
+  comparado OUT-OF-BAND** (tag firmado/nota de release), NO leído del repo. `--check` lo imprime;
+  el README lo documenta. Fingerprint actual:
+  `4aed812e12cc5d14f23d11c1607a2aa8daf083ed12bed140dd29db3661db9325`.
+- **Test** `architecture/scripts/test_attest_signature.py` — firma autodescriptiva, verificación
+  íntegra, invalidación por cambio en el manifest, sin `.sig` => `firmada=False`, y que una clave
+  ajena verifica con su pública (fingerprint distinto). Se saltea sin `cryptography`/paquete.
+- **Verificado por ejecución** — `test_attest_signature.py` (0 FAIL), `test_attest.py` (0 FAIL),
+  `hcma_attest.py --check` (ATTEST OK + FIRMA VÁLIDA), `hcma_attest.py --generate` + `--sign` + `--check`.
+
 ## Fix (spec/test/packaging): axioma Lean preciso + skip honesto + deps de test en `.[full]` — 2026-12-10
 
 - **Corrección (spec, no código)** `spec/lean/HCMA.lean` — el comentario del axioma `hashFn_injective`

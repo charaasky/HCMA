@@ -69,9 +69,18 @@ without importing the monitor code — the "who watches the watcher" check. Copy
 **Content-addressed attestation** (issue #88): `python3 hcma_attest.py --check` verifies that the
 product code + formal specs match the committed `MANIFEST.sha256` (SHA-256 of every
 `.py`/`.sh`/`.lean`/`.tla` under `architecture/` + `hcma/` + `spec/`). Regenerate it in the same
-commit as any code change: `python3 hcma_attest.py --generate`. This is **file-integrity**
-attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the honest-scope note in
-`hcma_attest.py`.
+commit as any code change: `python3 hcma_attest.py --generate`.
+
+**Signed attestation** (tamper vs. drift): the manifest alone detects only *drift*; a coherent
+attacker with write access can change code AND regenerate the manifest. `python3 hcma_attest.py --sign`
+signs the manifest `{schema, commit, files}` with an Ed25519 (or ML-DSA, via
+`HCMA_SIGNATURE_SCHEME`) key whose **private half lives outside the repo** (`~/.config/hcma/attest_ed25519.key`,
+or `HCMA_ATTEST_KEY`), under the `attestacion` domain. `--check` verifies the signature against the
+public key recorded in `MANIFEST.sha256.sig`, and prints its fingerprint. The **trust anchor is that
+fingerprint, compared out-of-band** (signed tag / release note), not read from the repo. Current
+key fingerprint: `4aed812e12cc5d14f23d11c1607a2aa8daf083ed12bed140dd29db3661db9325`. This is
+**file-integrity** attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the
+honest-scope note in `hcma_attest.py`.
 
 ## Features
 

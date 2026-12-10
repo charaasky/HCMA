@@ -1,5 +1,5 @@
 {
- "commit": "016b8e6e0cbc21d177c79101e4e42e78b3063b09",
+ "commit": "7460d9ad120bf6fcb4607f45baf2d84f80ace416",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -352,6 +352,7 @@
   "architecture/scripts/test_artifact_shred.py": "f37a0ecaa58ff1b6b6e2a59954c0c637cdc6c8b2cbe684080f273757afd56c2f",
   "architecture/scripts/test_ask_anything.py": "1102f32f2046457261d4572026036208a04b2c998d6d129767716d8f0e77b5c1",
   "architecture/scripts/test_attest.py": "f8824f2bc5f48dda502d3d1f1badc36bfc2e463b92fbbb578bb2690bbbad5401",
+  "architecture/scripts/test_attest_signature.py": "d871b8a152af9feb9560929e8992278cd3653f5b0d5d682d41f7a893d8a3acf7",
   "architecture/scripts/test_audit_observer.py": "7fb1598e1916e81bf3ab59a3e8b36a3179d029690e3e966100a53c07318c81e6",
   "architecture/scripts/test_auth_ed25519.py": "ee1db9589ffee2a311ccbe646d5a3d15ac0bcbf01d59b7ab63b2bb0aec6b158e",
   "architecture/scripts/test_auth_ed25519_encrypted.py": "4513129494a7a39002d07f4057de58e79b049397fe79c935290de48a5f88fb60",
@@ -519,7 +520,7 @@
   "hcma/_core/ablation.py": "487cb0f4cef386d15b78229074d3ad0c06d47107106718d2f87e4cb48e0b80dd",
   "hcma/_core/agent_policy.py": "34c476caba6595e8c5314a6f004750d819683f2b68d44e08dc791057f21c94ae",
   "hcma/_core/artifact.py": "bfe76f1703661a6fc4a45880824b627a517284d90a6482bd921a27b72e56ca76",
-  "hcma/_core/asymmetric_signature.py": "bb6aa8efb55c13936c6b26fab3651f7cecb00b2144e1429be3317220a4e28ede",
+  "hcma/_core/asymmetric_signature.py": "ba59d16e49ba8c2e9a2e4d6935b03e8651389b8b0a30870b99b2ab0478b6c59b",
   "hcma/_core/hcma_recall.py": "5399cf4679eca9119e778eda6e6f6477f661c049aac196a3116c993ef30fe7fb",
   "hcma/_core/multisignatures.py": "9712b3b1b3b7d36b18135a6941e0a160d7e67a469b0c5dd0905ed3b09630c226",
   "hcma/_core/public_anchor.py": "90a42b6372877593921b261625e21ade6daedb7f0841c218266a05618d7508b3",
