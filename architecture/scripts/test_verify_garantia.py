@@ -119,6 +119,33 @@ def test_ancla_firmada():
     print("  ✔ ancla firmada: garantia=ancla_firmada, tamper_evident=True")
 
 
+def test_ancla_firmada_con_cola_sin_firmar():
+    """La firma es un checkpoint PERIÓDICO: cubre SOLO hasta firma_seq. Si hay hechos escritos
+    DESPUÉS de firmar (cola sin firmar), 'ancla_firmada' se degrada a 'ancla_sin_firma': la cola
+    NO está protegida por la firma (un escritor store+ancla la puede reescribir y recomputar)."""
+    d = _tmp()
+    db = os.path.join(d, "hcma.db")
+    anchor = os.path.join(d, "ancla.log")
+    pub_path = os.path.join(d, "ancla.pub")
+    sig_path = os.path.join(d, "ancla.sig")
+    os.environ["HCMA_ANCLA_PUB"] = pub_path
+    os.environ["HCMA_ANCLA_SIG"] = sig_path
+    m = HCMAMemorySQLite(db, anchor_path=anchor)
+    m.write("a", 1, source="usuario", verified=True)
+    priv, pub = FA.generate_key_pair()
+    with open(pub_path, "w", encoding="utf-8") as f:
+        f.write(pub + "\n")
+    PA.PublicAnchor(anchor).sign_head(priv)  # firma en el head actual (seq de 'a')
+    m.write("b", 2, source="usuario", verified=True)  # cola SIN firmar
+    r = m.verify()
+    check("cola sin firmar: ok=True (cola legítima, no es tamper)", r["ok"] is True, str(r["problemas"]))
+    check("cola sin firmar: garantia degrada a ancla_sin_firma", r["garantia"] == "ancla_sin_firma", r["garantia"])
+    check("cola sin firmar: firma_seq < seq_total", r["firma_seq"] is not None and r["firma_seq"] < r["seq_total"], (r["firma_seq"], r["seq_total"]))
+    check("cola sin firmar: cola_sin_firmar=True", r["cola_sin_firmar"] is True)
+    m.close()
+    print("  ✔ ancla firmada con cola sin firmar degrada a ancla_sin_firma (cobertura honesta)")
+
+
 def test_reescritura_con_ancla_detectada():
     d = _tmp()
     db = os.path.join(d, "hcma.db")
@@ -172,6 +199,7 @@ if __name__ == "__main__":
     test_sin_ancla()
     test_ancla_sin_firma()
     test_ancla_firmada()
+    test_ancla_firmada_con_cola_sin_firmar()
     test_reescritura_con_ancla_detectada()
     test_auditor_misma_garantia()
     print("\nRESULTADO:", "OK" if not FAIL else f"FALLOS: {FAIL}")

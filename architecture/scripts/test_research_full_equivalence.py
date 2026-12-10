@@ -46,9 +46,9 @@ def _run(db, mode):
     out["recall_puro"] = mem.recall("de qué color es mi perro")["tipo"]
     out["recall_contextual"] = mem.recall("de qué color es mi perro y su edad")["tipo"]
     out["recall_nohit"] = mem.recall("cuál es la capital de francia")["tipo"]
-    # 4) scope privado: público + propio visible; ajeno NO
+    # 4) scope privado: el plano CONFIABLE (Operator) ve el privado por usuario; el agente NO
     op.write(SM.private_key("alice", "color"), "rojo", source="usuario", verified=True)
-    keys_alice = [f["key"] for f in (mem.search("color", usuario="alice") or [])]
+    keys_alice = [f["key"] for f in (op.search("color", usuario="alice") or [])]
     out["privado_propio_visible"] = "u:alice:color" in keys_alice
     keys_anon = [f["key"] for f in (mem.search("color") or [])]
     out["privado_no_anon"] = all(not k.startswith("u:") for k in keys_anon)

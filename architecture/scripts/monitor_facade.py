@@ -244,7 +244,10 @@ class MonitorFacade:
             # global (fail-closed).
             if kind not in _SAFE_MODE_EXEMPT_OPS:
                 import safe_mode as _SM
-                _signals = _SM.signals_from_verify(self.memory.verify())
+                # (perf) verify(full=False) = incremental: NO re-ve el prefijo firmado (solo la
+                # cola). El prefijo lo cubre el full=True del arranque + el barrido periódico; acá
+                # es el chequeo por-op (barato). Un fallo de verify() se deniega (fail-closed).
+                _signals = _SM.signals_from_verify(self.memory.verify(full=False))
                 _signals.update(_SM.quorum_signal(self.memory))
                 _signals.update(_SM.incident_signals(self.memory))
                 _sm = _SM.evaluate(_signals)
@@ -977,7 +980,7 @@ class MonitorFacade:
         # un servicio de detección en el peor momento).
         if action_type not in _INCIDENT_ACTION_TYPES:
             import safe_mode as _SM
-            _signals = _SM.signals_from_verify(self.memory.verify())
+            _signals = _SM.signals_from_verify(self.memory.verify(full=False))
             _signals.update(_SM.quorum_signal(self.memory))
             _signals.update(_SM.incident_signals(self.memory))
             _sm = _SM.evaluate(_signals)
