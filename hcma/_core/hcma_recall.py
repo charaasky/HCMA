@@ -35,6 +35,7 @@ Stdlib only. Does not import prototype.py (so as not to drag in skills/pint).
 import unicodedata
 
 from .sqlite_memory import stem_token as _stem_token, word_tokens as _word_tokens  # noqa: E402  (función única gate/FTS + tokenización unicode)
+from .sqlite_memory import MemoryReadError  # noqa: E402  (fail-closed del gate: store roto != NO_HIT)
 
 # Stopwords ES+EN: articles/prepositions, interrogatives, possessives and ser/estar/tener/haber.
 # Without accents (compared after _strip_accents).
@@ -91,18 +92,37 @@ def _sin_prefijo(key):
     return key
 
 
-def _search(memory, method, q, top_k, usuario):
-    """Calls memory.buscar / search_claimed with SCOPE. If there is a `usuario` and the backend
+def _search(memory, method, q, top_k, usuario, strict=False):
+    """Calls memory.search / search_claimed with SCOPE. If there is a `usuario` and the backend
     does not accept `usuario` (e.g. the RAM prototype), returns [] (fail-closed: no scope, no
-    search)."""
+    search).
+
+    `strict=True` => a store READ failure raises `MemoryReadError` (fail-closed for the gate); a
+    backend that lacks `usuario`/`strict` also raises (no scope => no search). `strict=False` keeps
+    the advisory fail-open behavior."""
     fn = getattr(memory, method, None)
     if fn is None:
+        # `search_claimed` es OPCIONAL (backend RAM no lo implementa): no es corrupción de store,
+        # solo no hay candidatos claimed. `strict` no cambia esto.
         return []
-    if usuario is None:
-        return fn(q, top_k=top_k) or []
+    kwargs = {"top_k": top_k}
+    if usuario is not None:
+        kwargs["usuario"] = usuario
+    if strict:
+        kwargs["strict"] = True
     try:
-        return fn(q, top_k=top_k, usuario=usuario) or []
+        return fn(q, **kwargs) or []
+    except MemoryReadError:
+        raise
     except TypeError:
+        # Backend que no acepta `usuario`/`strict` (RAM prototype): no es un store corrupto, solo
+        # no tiene ese kwarg. Sin `usuario` no hay scope => no search (fail-closed, como antes).
+        # Si solo falta `strict`, reintenta sin él (el backend simple no tiene store persistente).
+        if strict and "usuario" not in kwargs:
+            try:
+                return fn(q, top_k=top_k) or []
+            except MemoryReadError:
+                raise
         return []
 
 
@@ -162,9 +182,10 @@ def resolve(query, memory, top_k=5, usuario=None):
         return {"tipo": "NO_HIT", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}
     try:
-        cands = _search(memory, "search", q, top_k, usuario)
-    except Exception:
-        cands = []
+        cands = _search(memory, "search", q, top_k, usuario, strict=True)
+    except MemoryReadError as e:
+        return {"tipo": "DEGRADED", "hechos": [], "tier": None,
+                "evidencia": {"Q": sorted(Q), "error": str(e)}}
 
     hits, relevant = _evaluate(cands, Q)
 
@@ -189,9 +210,10 @@ def resolve(query, memory, top_k=5, usuario=None):
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
     #    'perra:color').
     try:
-        cands_c = _search(memory, "search_claimed", q, top_k, usuario)
-    except Exception:
-        cands_c = []
+        cands_c = _search(memory, "search_claimed", q, top_k, usuario, strict=True)
+    except MemoryReadError as e:
+        return {"tipo": "DEGRADED", "hechos": [], "tier": None,
+                "evidencia": {"Q": sorted(Q), "error": str(e)}}
     hits_c, relevant_c = _evaluate(cands_c, Q)
 
     if hits_c:

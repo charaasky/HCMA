@@ -31,6 +31,15 @@ def _log_read_error(context, exc):
     except Exception:
         pass
 
+
+class MemoryReadError(Exception):
+    """Store READ failure (corrupt / schema-mismatched / locked).
+
+    Fail-closed signal for the deterministic gate: a caller MUST NOT treat this as an empty result
+    (`[]` / NO_HIT), which would silently confuse a broken store with "nothing relevant in memory".
+    Raised only when `strict=True` is requested on `search`/`search_claimed`; the advisory retrieval
+    paths keep `strict=False` and degrade to `[]` (logged) on purpose."""
+
 # Must match prototype.TRUSTED_SOURCES; duplicated to avoid a circular import.
 # `test` is not an independent authority: trust is inherited through lineage (calculator).
 TRUSTED_SOURCES = {"calculator", "calculadora", "usuario", "ingeniero", "tabla"}
@@ -2338,9 +2347,12 @@ class HCMAMemorySQLite:
                     partes.append(x)
         return " OR ".join(partes)
 
-    def search(self, query, top_k=5, min_score=None, usuario=None):
+    def search(self, query, top_k=5, min_score=None, usuario=None, strict=False):
         """FTS over current facts. Scope: public + private of `usuario` (without user => only
-        public). The filter goes in the SAME query, before the LIMIT."""
+        public). The filter goes in the SAME query, before the LIMIT.
+
+        `strict=True` => a READ failure raises `MemoryReadError` (fail-closed for the gate);
+        `strict=False` (default) => the failure is logged and `[]` is returned (advisory paths)."""
         q = self._fts_query(query)
         if not q:
             return []
@@ -2359,6 +2371,8 @@ class HCMAMemorySQLite:
                 [q] + sp + [top_k]).fetchall()
         except Exception as e:
             _log_read_error("search", e)
+            if strict:
+                raise MemoryReadError("search failed on the store (corrupt/schema/lock)") from e
             return []
         # FTS5 bm25() returns negative scores (more negative is better), whose magnitude grows
         # with corpus size. Do not apply an absolute default threshold: it would discard valid
@@ -2389,12 +2403,13 @@ class HCMAMemorySQLite:
         return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
                  "fuente": r["fuente"], "version": r["version"]} for r in rows]
 
-    def search_claimed(self, query, top_k=5, usuario=None):
+    def search_claimed(self, query, top_k=5, usuario=None, strict=False):
         """Same as `search` but over the CLAIMS index (verified=0, authority=0, stale=0).
 
         Devuelve hechos con `tier='claimed'` (no verificados). El recall los usa como contexto
         ATRIBUIDO ('me dijiste que…'), nunca como respuesta determinista ni como input de
-        calculator/skills (eso exige verified)."""
+        calculator/skills (eso exige verified). `strict=True` => raise MemoryReadError on read
+        failure (fail-closed)."""
         q = self._fts_query(query)
         if not q:
             return []
@@ -2409,6 +2424,8 @@ class HCMAMemorySQLite:
                 [q] + sp + [top_k]).fetchall()
         except Exception as e:
             _log_read_error("search_claimed", e)
+            if strict:
+                raise MemoryReadError("search_claimed failed on the store (corrupt/schema/lock)") from e
             return []
         out = []
         for r in rows:
