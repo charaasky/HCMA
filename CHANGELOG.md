@@ -8,19 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
-## Fix (seguridad): safe_mode `tamper→FROZEN` cableado al write-path del monitor — 2026-12-10
+## Fix (seguridad): safe_mode `tamper→FROZEN` + `quorum_roto→DEGRADED` cableados al write-path — 2026-12-10
 
 - **Corrección (fail-closed)** `architecture/scripts/monitor_facade.py` — `safe_mode.py` era una
   máquina de estados AISLADA (policy + `test_safe_mode.py`), pero el monitor NUNCA la consultaba:
-  un store con la cadena de integridad rota seguía aceptando escrituras (fail-visible). Ahora
-  `MonitorFacade.request()` evalúa `verify()` en las ESCRITURAS (op set `_READ_ONLY_OPS` aparte) y,
-  si `signals_from_verify()` detecta `tamper`/`ancla_truncada` (→ `FROZEN`), rechaza la escritura
-  (`safe_mode FROZEN: escritura rechazada`). Un fallo de `verify()` se deniega por el except global.
+  un store con la cadena de integridad rota (o con menos validadores que el quorum) seguía aceptando
+  escrituras (fail-visible). Ahora `MonitorFacade.request()` evalúa en las ESCRITURAS:
+  `signals_from_verify(verify())` (`tamper`/`ancla_truncada` → `FROZEN`) y `quorum_signal(memory)`
+  (`quorum_roto`: validadores registrados < quorum configurado → `DEGRADED`), y rechaza la escritura.
+- **Corrección** `architecture/scripts/safe_mode.py` — nueva `quorum_signal(memory)`: solo dispara
+  `quorum_roto` si el quorum YA fue fijado (bootstrap); un store sin quorum ni validadores está "sin
+  configurar", no "roto".
 - **Alcance (honesto)** el gate corre `verify()` SOLO en escrituras (O(cadena)); el bloqueo de
-  LECTURA en `FROZEN` y los triggers externos (`escape` px-motor / `contaminacion` SOC /
-  `quorum_roto`) quedan como integración pendiente — ver `docs/safe_mode.md` §4.
-- **Test** `architecture/scripts/test_safe_mode_enforced.py` — store sano ⇒ escritura OK; store con
-  tamper (`fact.value` mutado) ⇒ escritura rechazada con `safe_mode FROZEN`; lectura OK en NORMAL.
+  LECTURA en `FROZEN` y los triggers externos (`escape` px-motor / `contaminacion` SOC) quedan como
+  integración pendiente — ver `docs/safe_mode.md` §4.
+- **Test** `architecture/scripts/test_safe_mode_enforced.py` — store sano ⇒ escritura OK; tamper ⇒
+  `safe_mode FROZEN`; quorum roto (1 validador < 2) ⇒ `safe_mode DEGRADED`; lectura OK en NORMAL.
 - **Verificado por ejecución** — `test_safe_mode_enforced.py` (0 FAIL); suite completa 232, 0 fail.
 
 ## Fix (CI): runner cubre `firecracker`+`px-motor` y CI en GitHub Actions — 2026-12-10
