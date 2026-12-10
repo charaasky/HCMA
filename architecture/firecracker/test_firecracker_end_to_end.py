@@ -59,7 +59,7 @@ def _usable():
 def main():
     ok, why = _usable()
     if not ok:
-        print("⏭  salteo end-to-end Firecracker:", why)
+        print("SKIP: firecracker end-to-end no disponible:", why)
         sys.exit(0)
 
     from sqlite_memory import HCMAMemorySQLite

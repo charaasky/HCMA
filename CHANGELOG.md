@@ -8,6 +8,23 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (CI): runner cubre `firecracker`+`px-motor` y CI en GitHub Actions — 2026-12-10
+
+- **Corrección (cobertura)** `.gitlab-ci/run_python_tests.sh` — el runner seguía dejando FUERA
+  `architecture/firecracker` (8 tests) y `architecture/px-motor` (1 test), que eran la otra mitad del
+  hueco de cobertura (además del red-team SSRF en `benchmark`). 7/8 de firecracker y el de px-motor son
+  UNIT tests (build de argv, config, gpu_mode_sign, passthrough_check, vsock forward/shim, política
+  eBPF parametrizada) que NO requieren KVM/eBPF; el end-to-end de Firecracker SKIPea (ahora con
+  marcador `SKIP:` = advertencia) cuando no hay `/dev/kvm`. Suite pasa de 222 a 231 archivos.
+- **Corrección (SKIP consistente)** `architecture/firecracker/test_firecracker_end_to_end.py` — el
+  skip usaba `⏭  salteo...` (no lo detectaba el runner); ahora imprime `SKIP: ...` para contar como
+  advertencia, no como OK silencioso.
+- **Corrección (CI real en GitHub)** `.github/workflows/ci.yml` (nuevo) — el repo vive en github.com
+  (`github.com-hmca:charaasky/HMCA`) pero el CI solo estaba en `.gitlab-ci.yml`, que GitHub NO ejecuta.
+  Se agrega un workflow que espeja el JOB DE GATE: suite Python completa + atestación firmada con pin
+  (`--check --require-signature --pin`, fail-closed si falta el secret `HCMA_ATTEST_PUB_FP`).
+- **Verificado por ejecución** — suite completa 231 archivos, 0 failures, 0 skipped.
+
 ## Fix (test): estabiliza `test_agent_launcher_bwrap.py` (race de fd) — 2026-12-10
 
 - **Corrección (test, no producto)** `architecture/scripts/test_agent_launcher_bwrap.py` — el
