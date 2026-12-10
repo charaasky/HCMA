@@ -1,5 +1,5 @@
 {
- "commit": "c3abc4f21c64009b3bbdff0ee2cf91c4f9edc932",
+ "commit": "b8be8d45826f45c85876186c4dcedc84bd667443",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -258,7 +258,7 @@
   "architecture/scripts/inventory.py": "75d9ff239772ea81a23741ce8d3d12166b851a4ebf8a93ba8c771b2c94c49bb0",
   "architecture/scripts/ip_global_v4.py": "d4d9465aa5b04ae2fe42eaf5a3e76aa3e4dd81358e569b577daa000db39551ca",
   "architecture/scripts/kernel_observer.py": "2b0969fa3e57d6dabf99ad56c49fd8e087614fc0ae8b6dfbadfc3c14e00e36e4",
-  "architecture/scripts/lean_spec_audit.py": "aae124767e96ac98460ccdc87e857d7f95c56f9e2c245be0a970f4f9bf4645a3",
+  "architecture/scripts/lean_spec_audit.py": "fb4f623b596b97c1649c7f484d90eb474fd5cd926effbebc64701be208e16947",
   "architecture/scripts/lean_verifier.py": "decace914419ec4ad9f2fc8695bf7f54ad270373c02a1fc427172182550f573f",
   "architecture/scripts/led_luminaire_domain.py": "5ff3cb32631c6d3704574daeb8f853c882f02e40e3e29cb28ea3a71bc4dc990d",
   "architecture/scripts/lineage.py": "dab23cf3b2ce6ed40b51171b28fb8e79fa0fc8b61a15ed4b3cecda53baa57667",
@@ -389,7 +389,7 @@
   "architecture/scripts/test_extraction.py": "64b3fdbfcd87d43f0f678ace7be8715480062937c093956eba3a544ee90132f4",
   "architecture/scripts/test_firewall_local_deny.py": "96898364e03b42af62a135f5d37b0b8726aa1365c9914009ee369fa24a203fb5",
   "architecture/scripts/test_forecast.py": "9781767c65d547d31476d26a00103c94e158c7b7d03655991449f8b947dcb27d",
-  "architecture/scripts/test_forecast_compare.py": "feb486e4e1842ac34767a95d5ea13bd2ec83ee59e606b9db26fbfb759e39433d",
+  "architecture/scripts/test_forecast_compare.py": "f47f8a3575333748178482e371e6f2469a539717b7dc4c4fac0ef597fe453407",
   "architecture/scripts/test_forecast_signal.py": "9c6d7589d9eb9d11edc9672962dc85293c79a535da162dc9afd809b22cb52e55",
   "architecture/scripts/test_generate_domain_candidate.py": "4942a9137cec83545790ff4784d5f8e35b8b7bd7894cb6631439620243b5d5b9",
   "architecture/scripts/test_get_version.py": "9bea100e2ab1ccf5dfa950b4c436f110fdeed42a5eeba40d8dc25b050364194b",

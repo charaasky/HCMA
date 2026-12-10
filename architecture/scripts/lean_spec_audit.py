@@ -445,6 +445,25 @@ def main(argv):
                     help="(re)escribir el manifiesto content-addressed por declaración")
     a = ap.parse_args(argv)
 
+    # `--list` y `--teorema` son SOLO lectura del manifiesto commiteado: no requieren el binario
+    # de Lean (el enunciado elaborado ya está en el manifiesto por declaración). Así la CLI de
+    # ratificación humana funciona en un entorno sin Lean (p. ej. CI). `--generate-manifest` y el
+    # reporte completo SÍ corren Lean (build_manifest).
+    if a.list or a.teorema:
+        manifest = load_manifest(a.manifest)
+        declaraciones = manifest["declaraciones"]
+        lean_sha = manifest["lean_sha256"]
+        if a.list:
+            for it in declaraciones:
+                sys.stdout.write(f"{it['kind']:9s} {it['nombre']}\n")
+            return 0
+        it = explicar_teorema(manifest, a.teorema)
+        if it is None:
+            sys.stderr.write(f"no encontrado: {a.teorema}\n")
+            return 2
+        sys.stdout.write(_report_md([it], lean_sha))
+        return 0
+
     manifest = build_manifest(a.lean, lean_bin=a.lean_bin)
     declaraciones = manifest["declaraciones"]
     lean_sha = manifest["lean_sha256"]
@@ -454,19 +473,6 @@ def main(argv):
             json.dump(manifest, f, ensure_ascii=False, indent=2, sort_keys=True)
         print(f"manifiesto escrito: {a.manifest} ({len(declaraciones)} declaraciones, "
               f"lean_sha={lean_sha[:16]}...)", file=sys.stderr)
-        return 0
-
-    if a.list:
-        for it in declaraciones:
-            sys.stdout.write(f"{it['kind']:9s} {it['nombre']}\n")
-        return 0
-
-    if a.teorema:
-        it = explicar_teorema(manifest, a.teorema)
-        if it is None:
-            sys.stderr.write(f"no encontrado: {a.teorema}\n")
-            return 2
-        sys.stdout.write(_report_md([it], lean_sha))
         return 0
 
     tablas = _eval_md(eval_probes(a.lean, lean_bin=a.lean_bin))

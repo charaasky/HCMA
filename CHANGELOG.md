@@ -8,6 +8,26 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (CI): pipeline de GitHub Actions verde — tests dependientes del entorno + dependencia faltante — 2026-12-10
+
+El job `CI` (`.github/workflows/ci.yml`) fallaba siempre por causas independientes, no una sola:
+
+- **Fix** `architecture/scripts/lean_spec_audit.py` — `--list` y `--teorema` ahora leen el manifiesto
+  commiteado (`load_manifest`) en vez de reconstruirlo con `build_manifest` (que corre Lean). La CLI de
+  ratificación humana ya no exige el binario de Lean, así `test_lean_spec_audit.py` deja de fallar en CI
+  (donde `lean` no está). El chequeo `build_manifest() == manifiesto commiteado` sigue corriendo cuando
+  Lean existe (y SKIPea limpio cuando no). `--generate-manifest` y el reporte completo siguen corriendo Lean.
+- **Fix** `architecture/scripts/test_forecast_compare.py` — es un benchmark sobre telemetría REAL, no un
+  gate: ahora hace SKIP limpio (exit 0, `SKIP: ...`) cuando `telemetry.db` no existe o no tiene eventos de
+  detección, en lugar de `sys.exit(1)` o `min()` sobre serie vacía.
+- **Fix (dependencia)** `spec/thread/test_sesion_cerrada.py` — fallaba con `ModuleNotFoundError: jsonschema`.
+  Se agrega `jsonschema==4.25.1` a `requirements.txt` y `pyproject.toml [full]`.
+- **CI** configurado el secret `HCMA_ATTEST_PUB_FP` (fingerprint `4aed812e…`) que el paso de atestación
+  exige para el pin fail-closed; estaba vacío y hacía `exit 1` por diseño.
+- **Verificado por ejecución** — `sh .gitlab-ci/run_python_tests.sh` local: 232 files, 0 failures;
+  `test_lean_spec_audit.py` 0 FAIL tanto con Lean como simulando CI sin Lean (1 SKIP limpio);
+  atestación `--check --require-signature --pin 4aed812e…` exit 0.
+
 ## Fix (seguridad): safe-mode revisado por Claude — fail-closed + exención acotada + sin deadlock — 2026-12-10
 
 Revisión adversarial (Claude Opus) del cableado de safe-mode. Hallazgos y correcciones:
