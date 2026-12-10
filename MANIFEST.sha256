@@ -1,5 +1,5 @@
 {
- "commit": "2d7a52b7caaa9d5e269e430363f716c9a1ada6f1",
+ "commit": "554243842d673d08148667d658112a838523f5f9",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -26,7 +26,7 @@
   "architecture/benchmark/test_rag_versioned.py": "ae717240ff1f7a5b8a99562ae29ef8aeaf35cb4dc9e4f46be561469bfd417f2e",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
   "architecture/dashboard/app.py": "2a13687832c09cc9edda87df3e3f21984f1d0c5a18c61c4c84a2713cedc59a9b",
-  "architecture/dashboard/auth.py": "a37f1e95cfca818de2b937bce09b28a88d8e1a37557006872924fb2c47e0792e",
+  "architecture/dashboard/auth.py": "cde0ec75cb2fc87f096d8c507cdd13b7332ec6aa5e3abc988318d9f4824adf1c",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "7c58f241201e10f7616fd29a413214880d98290c971173ee2ad13f38bb593c20",
   "architecture/dashboard/llm_config.py": "a33fe90dcd76d301950e9d2ce7f04abffa4964f96d3e429e321abdca81172ce4",
@@ -357,7 +357,7 @@
   "architecture/scripts/test_audit_observer.py": "7fb1598e1916e81bf3ab59a3e8b36a3179d029690e3e966100a53c07318c81e6",
   "architecture/scripts/test_auth_ed25519.py": "ee1db9589ffee2a311ccbe646d5a3d15ac0bcbf01d59b7ab63b2bb0aec6b158e",
   "architecture/scripts/test_auth_ed25519_encrypted.py": "4513129494a7a39002d07f4057de58e79b049397fe79c935290de48a5f88fb60",
-  "architecture/scripts/test_auth_login_security.py": "da572298931e02482b3198a35c16e523b663d677550d7cfcd5b0a1c61803ed07",
+  "architecture/scripts/test_auth_login_security.py": "3fce737b6b944f0e461b56562320615bb3e9460b41765143a8e904f8000d66a8",
   "architecture/scripts/test_authority_invariant.py": "3018e50a37d8c97a8412694a69476b839cdbd01c8fa53c9c22182e2d462d2012",
   "architecture/scripts/test_bad_detector.py": "f4e03331d3160a2787e3dca4170a327690722cb26cb42a27b66915a8854a8a0e",
   "architecture/scripts/test_bad_harness.py": "170306c2c0c9be7b21b43752d04a825ad67deeec030794e6228d1929005b9419",

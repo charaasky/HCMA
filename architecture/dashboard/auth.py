@@ -487,6 +487,7 @@ def create_user(username, password, role="viewer", allowed_ips="", session_ttl=N
 
 def update_user(username, role=None, enabled=None, allowed_ips=None, session_ttl=None):
     c = _db()
+    purge = False
     try:
         cur = c.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
         if not cur:
@@ -511,11 +512,16 @@ def update_user(username, role=None, enabled=None, allowed_ips=None, session_ttl
                 (username,)).fetchone()["n"]
             if others < 1:
                 raise ValueError("no se puede deshabilitar/degradar al último admin activo")
+        # (auditoría round 2) deshabilitar o cambiar de rol expulsa las sesiones activas: una
+        # cookie vieja no debe heredar el rol nuevo ni seguir viva tras un disable.
+        purge = (cur["enabled"] == 1 and enabled == 0) or (cur["role"] != role)
         c.execute("UPDATE users SET role=?, enabled=?, allowed_ips=?, session_ttl=? WHERE username=?",
                   (role, enabled, allowed_ips, session_ttl, username))
         c.commit()
     finally:
         c.close()
+    if purge:
+        destroy_sessions_for(username)
 
 
 def set_password(username, password):
@@ -602,6 +608,9 @@ def delete_user(username, actor):
         c.commit()
     finally:
         c.close()
+    # (auditoría round 2) borrar el usuario expulsa sus sesiones: una cookie vieja no autentica al
+    # usuario recreado (mismo username, otro rol).
+    destroy_sessions_for(username)
 
 
 def ensure_totp_secret(username):
