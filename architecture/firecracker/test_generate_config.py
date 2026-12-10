@@ -72,12 +72,16 @@ with open(tmpl, "w") as f:
         "vsock": {"guest_cid": 3},
     }, f)
 
-env = dict(os.environ, HCMA_VM_VCPU="2", HCMA_VM_MEM="1024", HCMA_VM_SMT="false",
+# (host-independent) usa los MÍNIMOS siempre válidos: en una máquina de 1 CPU o poca RAM,
+# vcpu=2/mem=1024 caían fuera del rango [1,nproc] / [256, MemTotal-2GiB] y el test fallaba
+# por el host, no por el producto.
+env = dict(os.environ, HCMA_VM_VCPU="1", HCMA_VM_MEM="256", HCMA_VM_SMT="false",
            HCMA_LLM_WEIGHTS="/var/lib/hcma-firecracker/weights.ext4")
 out = subprocess.run([sys.executable, GEN, tmpl], capture_output=True, text=True, env=env)
 check(out.returncode == 0, "main: exit 0")
 cfg = json.loads(out.stdout)
-check(cfg["machine-config"]["vcpu_count"] == 2, "main: vcpu=2 aplicado")
+check(cfg["machine-config"]["vcpu_count"] == 1, "main: vcpu=1 aplicado")
+check(cfg["machine-config"]["mem_size_mib"] == 256, "main: mem=256 aplicado")
 check(any(d.get("drive_id") == "weights" for d in cfg["drives"]), "main: incluye drive 'weights'")
 
 print(f"\nRESULT: {len(FAIL)} FAIL")

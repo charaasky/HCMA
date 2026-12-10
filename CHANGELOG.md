@@ -8,6 +8,15 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (test): `test_generate_config.py` independiente del host — 2026-12-10
+
+- **Corrección (test, no producto)** `architecture/firecracker/test_generate_config.py` — el camino
+  end-to-end de `main()` hardcodeaba `HCMA_VM_VCPU=2`/`HCMA_VM_MEM=1024`, que caen fuera del rango
+  en una máquina de 1 CPU o poca RAM (`[1, nproc]` / `[256, MemTotal-2GiB]`) y hacía fallar el test
+  por el host. Ahora usa los MÍNIMOS siempre válidos (`vcpu=1`, `mem=256`) y además asevera que el
+  `mem_size_mib` se aplica.
+- **Verificado por ejecución** — `test_generate_config.py` (0 FAIL).
+
 ## Fix (auditoría round 2b): purga de sesiones al borrar/deshabilitar + pin de atestación en CI — 2026-12-10
 
 - **Corrección (sesiones)** `architecture/dashboard/auth.py` — `delete_user` y `update_user` NO
