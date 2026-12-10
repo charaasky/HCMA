@@ -1061,9 +1061,9 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "23c203725d0004d0c5d28a8c92fa9c0c53a7119143d94d38561e57f22a59dad9",
+      "hash": "aa863d6d46636779572a9450fba5a75bf9acb84a210e2289d3d8a1803ac63cd5",
       "kind": "theorem",
-      "nl": "Tether (instancias): el agente rechaza las ops de gobernanza CONCRETAS que se listan y acepta\npropuesta_write. NO es una prueba general de disjunción agentAllows/governanceOp (governanceOp\nqueda sin teoremas; solo se enumeran instancias de strings).",
+      "nl": "Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes\nera parcial). La disjunción agentAllows/governanceOp se verifica por instancias + test\ndiferencial (test_lean_differential.py enumera AGENT_OPS y GOVERNANCE_OPS reales contra #eval).\nNo es una prueba general ∀ op (el String es infinito; no se puede case-analyze).",
       "nombre": "policy_agent_cannot_delete",
       "tipo": "policy_agent_cannot_delete : agentAllows \"eliminar_hecho\" = false"
     },
@@ -1426,6 +1426,6 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "9aacba32661ac0c838a0a4eb708e8fadcc6dd3708d853710bb8d3ea453a0d9aa",
+  "lean_sha256": "12a2e79f17cd5e29a8b9ab53b931d199dea5a69434e72a7a2f2c84c7fa70e1af",
   "schema": 1
 }
