@@ -17,8 +17,7 @@ de seguridad: código arbitrario en el mismo proceso puede abrir el .db directam
 real es el modo `full` (monitor single-writer + Firecracker/vsock).
 """
 from ._core.sqlite_memory import HCMAMemorySQLite as _HCMAMemorySQLite
-from ._core.agent_policy import RESERVADOS_AGENTE as _RESERVADOS
-from ._core.agent_policy import _norm_key_guard as _guard
+from ._core.agent_policy import agent_key_violation
 
 
 class GovernedMemory:
@@ -45,8 +44,9 @@ class GovernedMemory:
                 "el agente no puede declarar source/author/verified/meta/derived_from")
         if not isinstance(key, str) or not key:
             raise ValueError("key must be a non-empty string")
-        if _guard(key).startswith(_RESERVADOS):
-            raise PermissionError(f"namespace reservado: {key.split(':', 1)[0]}")
+        violacion = agent_key_violation(key)
+        if violacion is not None:
+            raise PermissionError(f"{violacion} (key={key!r})")
         return self._mem.write(key, value, unit=unit, source="base", verified=False,
                                session_id=session_id)
 

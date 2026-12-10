@@ -44,7 +44,7 @@ from monitor_channels import allowed_for_channel  # noqa: E402
 _REPO = os.path.dirname(os.path.dirname(SCRIPTS))
 if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
-from hcma._core.agent_policy import RESERVADOS_AGENTE, _norm_key_guard  # noqa: E402
+from hcma._core.agent_policy import RESERVADOS_AGENTE, _norm_key_guard, agent_key_violation  # noqa: E402
 
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
@@ -254,10 +254,12 @@ class MonitorFacade:
         # (fresh Fable review, H1) the agent does NOT declare `source` nor write reserved state
         # namespaces: the monitor fixes the source and validates the namespace. Thus it cannot
         # forge human provenance nor governance state (incident/tool/task/...).
-        # (auditoría externa) NFKC+casefold: el guard era case-sensitive y se evadía con
-        # mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`), lo que dejaba inyectar estado reservado.
-        if _norm_key_guard(key).startswith(RESERVADOS_AGENTE):
-            raise OpError(f"propuesta_write: namespace reservado: {key.split(':', 1)[0]}")
+        # (auditoría externa) política de claves en tres capas: invisible/control, prefijo ASCII y
+        # denylist de namespaces. El guard era case-sensitive y se evadía con mayúsculas, con
+        # caracteres invisibles (ZWSP/guion blando/NBSP/tab/bidi) y con homoglifos cirílicos.
+        violacion = agent_key_violation(key)
+        if violacion is not None:
+            raise OpError(f"propuesta_write: {violacion}")
         source = "base"
         # verified SIEMPRE False desde la frontera (derivado por el monitor, no declarado)
         try:
