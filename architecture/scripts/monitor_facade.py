@@ -158,6 +158,15 @@ _OPERATION_HANDLERS = {
     'procesar_log_px': '_op_process_px_log',
 }
 
+# Ops de SOLO LECTURA (query, sin mutar el store). En safe-mode DEGRADED (read-only) se permiten;
+# en FROZEN deberían rechazarse (el bloqueo de lectura se evalúa por separado). Todo lo demás se
+# trata como ESCRITURA: en DEGRADED/FROZEN se rechaza (sobre-bloquear es fail-closed, no fail-open).
+_READ_ONLY_OPS = frozenset({
+    "leer_clave", "estado", "tareas_ready",
+    "listar_acciones_gobernadas", "listar_pubkeys_hecho", "listar_revocaciones_hecho",
+    "listar_herramientas", "listar_mcp", "incidentes_activos",
+})
+
 
 class MonitorFacade:
     """In-process monitor facade. The agent runtime uses only `request(op)`."""
@@ -201,6 +210,18 @@ class MonitorFacade:
             if not allowed_for_channel(canal, kind):
                 return {"ok": False, "denegado": True,
                         "detalle": f"operation {kind!r} is not allowed on channel {canal!r}"}
+            # (safe-mode, issue #89) tamper/ancla_truncada -> FROZEN: un store con la cadena de
+            # integridad rota NO debe aceptar ESCRITURAS (compounding). verify() es O(cadena), así que
+            # se corre SOLO en escrituras (no en lecturas). El bloqueo de LECTURA en FROZEN y los
+            # triggers externos (escape/contaminacion/quorum_roto) siguen como integración pendiente
+            # (docs/safe_mode.md §4). Un fallo de verify() se deniega por el except global (fail-closed).
+            if kind not in _READ_ONLY_OPS:
+                import safe_mode as _SM
+                _sm = _SM.evaluate(_SM.signals_from_verify(self.memory.verify()))
+                if not _SM.accepts_write(_sm["nivel"]):
+                    return {"ok": False,
+                            "detalle": f"safe_mode {_sm['estado']}: escritura rechazada "
+                                       f"(tamper/ancla detectados)"}
             # Translated handler names are implementation details, not new
             # protocol operations; accepting them could bypass transport ACLs.
             if kind not in _OPERATION_HANDLERS and "_op_" + kind in _OPERATION_HANDLERS.values():

@@ -1,5 +1,5 @@
 {
- "commit": "a8d25e8f6f2ea5810d2fcdf87abbd1f8d42f2bd5",
+ "commit": "77ca51376a4d105aed5df289d08b5e669c35901f",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -277,7 +277,7 @@
   "architecture/scripts/migrate_a2_chat_claimed.py": "e4e9c4086094c76f511e05ddb324a52d8a56263ff454620fe0b1f93035e21376",
   "architecture/scripts/migrate_domains.py": "0c4545bed4d829998dee246edf13f22ae64710dadbc83b96f63fed3577f836de",
   "architecture/scripts/monitor_channels.py": "431df8ae0708538c211a254b293e9da6dff7ee6270e55901fb9c4aff27e71b62",
-  "architecture/scripts/monitor_facade.py": "42ea377605f956f5af510283faa217e288da93a83c07a51592580d0ae792eefd",
+  "architecture/scripts/monitor_facade.py": "d5a1ea2c4c04d71ac794aecda09e4660bbdd2bfad5d94c4f9689de3ff67b7898",
   "architecture/scripts/monitor_ipc.py": "9aecc31eddfce71ee07a375ef9f0c45241b7311b8167cc4dbd14ff80ba1e4ebd",
   "architecture/scripts/monitor_multiplex.py": "1dc253ad3088ff3aac294a55f2120d0a8aa752c8c131400b690cf9ce2074ff7a",
   "architecture/scripts/multisignatures.py": "01f36fe6fa440339860e874374bdc48570198177150be4f7c38724a6c809fec5",
@@ -454,6 +454,7 @@
   "architecture/scripts/test_retract_lineage.py": "b1af634e242584a80728c627e93e798414d5474ef3772f1812cf7cdc4cdecb4e",
   "architecture/scripts/test_retrieval_entities.py": "5f66eeedfc2cba393b2fb628c509ab67fce4f69705c20810c7a4c64d336a3181",
   "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
+  "architecture/scripts/test_safe_mode_enforced.py": "3b6e250a49bc9db53d3b73306d0ba11ddbc93eedf62cfae3ba1cfade9310369f",
   "architecture/scripts/test_scale.py": "04bdd3a7d67a5b497097c8310dd2ae693623dddcf23122f64517272f8ed0cb57",
   "architecture/scripts/test_scope_router.py": "d59802831cdb0ea39fabdf64c12791424203e2ff01ed09d6f64b167a34c10b20",
   "architecture/scripts/test_second_order.py": "f70ac0e0ec08565dba70c842bfd856347df254321294f61cb9c7ae89edb13a22",

@@ -42,9 +42,12 @@ stateDiagram-v2
 
 ## 4. Honestidad
 
-- Esta es la **política** (estados + transiciones) y una **referencia implementada**. El cableado
-  completo —que el monitor consulte `safe_mode.evaluate()` y rechace escrituras al degradar— es un
-  paso de integración aparte (toca el write-path single-writer).
+- **Cableado (parcial, en el write-path del monitor):** `MonitorFacade.request()` evalúa `verify()`
+  en las ESCRITURAS y, si `signals_from_verify()` detecta `tamper`/`ancla_truncada` (→ `FROZEN`),
+  rechaza la escritura (`safe_mode FROZEN: escritura rechazada`). Ver `test_safe_mode_enforced.py`.
+- **Pendiente:** el bloqueo de LECTURA en `FROZEN` (exige correr `verify()` también en lecturas, o un
+  estado persistido) y los triggers EXTERNOS (`escape` de px-motor, `contaminacion` de SOC,
+  `quorum_roto`) siguen sin cablear al write-path (requieren integrar esos detectores aguas arriba).
 - La detección de escape sigue siendo **atribución, no prevención** (T9): `FROZEN` es la *respuesta*
   a la detección, no un reemplazo de la contención.
 - El auditor offline (`hcma_audit.py`) es la única operación permitida en `FROZEN`.
