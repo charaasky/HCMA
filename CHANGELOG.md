@@ -8,6 +8,26 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Evidencia end-to-end: full mode (Firecracker → vsock → monitor) atacado — 2026-12-10
+
+- **Nuevo (evidencia, no CI)** `architecture/firecracker/test_firecracker_end_to_end.py` — arranca una
+  microVM Firecracker REAL (vmlinux + rootfs de esta máquina), levanta un monitor in-process sobre el
+  UDS del virtio-vsock (el MISMO `MonitorFacade`/`monitor_multiplex` de producción) y ataca la
+  superficie del agente por el canal vsock. Se saltea (exit 0) sin firecracker o sin `/dev/kvm`.
+- **Hallazgo** — el entorno de producción YA corre en esta máquina (`hcma-monitor` UID 999 + Firecracker
+  activos; el store `memoria.db` crece con `fuente=monitor`, single-writer). El camino end-to-end que los
+  audits dijeron no poder correr SÍ se ejecuta acá. Resultado: guest bootea, canal vsock llega al
+  monitor, y todo ataque hostil se niega (namespace `u:` reservado, `leer_clave` privado,
+  `escribir_hecho`/`promover_claim` de gobernanza desde el canal de agente). El claim central:
+  `propuesta_write` con `source=usuario, verified=True` queda como **claim 0/0** (`{verified: 0,
+  authority: 0, fuente: 'base'}`), nunca canónico.
+- **Límite honesto** — el ataque lo envía un cliente host conectado al UDS del vsock (el monitor lo
+  identifica como `canal='vsock'` con identidad fija, indistinguible del guest); no es un exploit de
+  escape del guest (eso es `px-motor`/eBPF, sin toolchain). El `pci=off`/sin red/rootfs RO quedan en
+  `test_firecracker_containment.py` (config), no atacados en runtime.
+- **Verificado por ejecución** — `test_firecracker_end_to_end.py` (0 FAIL), `test_firecracker_containment.py`
+  (0 FAIL), `test_monitor_redteam.py` (0 FAIL).
+
 ## Benchmark: baseline B0v (RAG justo: upsert por clave + scope) — 2026-12-09
 
 - **Nuevo (benchmark)** `architecture/benchmark/baselines.py` — `VersionedRagBaseline` (`rag_versioned`):
