@@ -113,12 +113,16 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
   + hash **por declaración** en `spec/lean/HCMA.declaraciones.json` (content-addressed + atestado en
   `MANIFEST.sha256`). El monitor valida contra el hash de la declaración, no del archivo: editar UN
   teorema invalida solo SU ratificación.
+- **Corrección #2** — tablas de verdad `#eval` en el reporte (ratificables sin leer Lean) +
+  `test_lean_differential.py`: diferencial Lean↔Python de `reservedNamespace`/`agentAllows`/
+  `governanceOp`/`trustedSource`/`hitCobertura`/`gateDecision` (33 casos). Cierra mecánicamente el
+  espejo de política (E9), salvo `agentAllows`/`governanceOp` que Lean modela PARCIALMENTE.
 
-**Pendientes, en orden** (los dos primeros son foundational; el resto depende de ellos):
+**Pendientes, en orden**:
 
 1. **Ratificar el axioma y los `def` primero**; marcar los corolarios triviales como derivados.
-2. **Tablas `#eval`** en el reporte + test diferencial Lean↔Python (un humano sin Lean ratifica
-   una tabla de verdad, no un enunciado).
+2. **Completar el mirror `agentAllows`/`governanceOp`** en Lean (hoy son listas parciales; el
+   diferencial solo cubre las ops modeladas). — residual de E9.
 3. **Capturar la intención humana a ciegas** y rotular el `--` como propuesta del modelo (rompe la
    circularidad). — decisión de UX/flujo.
 4. **Firmar la atestación** con la pubkey del validador (hoy `autor` es un string libre). — decisión

@@ -37,6 +37,63 @@ import tempfile
 
 DECL = re.compile(r"^(theorem|def|axiom|example|inductive|structure|opaque)\s+([A-Za-z0-9_']+)")
 
+# Tablas de verdad (#eval) para ratificación humana + test diferencial Lean↔Python.
+# Cada entrada: (label, expresión Lean, spec-declarativa). La spec es un tuple de datos puros que
+# el test resuelve contra el código Python real (reserved/agent/gov/trusted) o contra la regla de
+# la spec (cobertura/gate/gate_tier).
+EVAL_PROBES = [
+    # ── namespaces reservados (↔ monitor_facade.RESERVADOS_AGENTE + _norm_key_guard) ──
+    ("reservedNamespace 'u:alice:color'", 'reservedNamespace "u:alice:color"',
+     ("reserved", "u:alice:color")),
+    ("reservedNamespace 'chunk:abc123'", 'reservedNamespace "chunk:abc123"',
+     ("reserved", "chunk:abc123")),
+    ("reservedNamespace 'forecast:drift:x'", 'reservedNamespace "forecast:drift:x"',
+     ("reserved", "forecast:drift:x")),
+    ("reservedNamespace 'skill:demo:spec'", 'reservedNamespace "skill:demo:spec"',
+     ("reserved", "skill:demo:spec")),
+    ("reservedNamespace 'spec_ratificacion:T6'", 'reservedNamespace "spec_ratificacion:T6"',
+     ("reserved", "spec_ratificacion:T6")),
+    ("reservedNamespace 'color_perro'", 'reservedNamespace "color_perro"',
+     ("reserved", "color_perro")),
+    ("reservedNamespace 'Chunk:x' (mayúscula)", 'reservedNamespace "Chunk:x"',
+     ("reserved", "Chunk:x")),
+    ("reservedNamespace 'U:alice:x' (mayúscula)", 'reservedNamespace "U:alice:x"',
+     ("reserved", "U:alice:x")),
+    # ── allowlist por canal (↔ monitor_channels.AGENT_OPS / GOVERNANCE_OPS) ──
+    ("agentAllows 'propuesta_write'", 'agentAllows "propuesta_write"', ("agent", "propuesta_write")),
+    ("agentAllows 'tomar_tarea'", 'agentAllows "tomar_tarea"', ("agent", "tomar_tarea")),
+    ("agentAllows 'eliminar_hecho'", 'agentAllows "eliminar_hecho"', ("agent", "eliminar_hecho")),
+    ("agentAllows 'ratificar_teorema'", 'agentAllows "ratificar_teorema"', ("agent", "ratificar_teorema")),
+    ("agentAllows 'pedir_egreso'", 'agentAllows "pedir_egreso"', ("agent", "pedir_egreso")),
+    ("governanceOp 'ratificar_teorema'", 'governanceOp "ratificar_teorema"', ("gov", "ratificar_teorema")),
+    ("governanceOp 'eliminar_hecho'", 'governanceOp "eliminar_hecho"', ("gov", "eliminar_hecho")),
+    ("governanceOp 'propuesta_write'", 'governanceOp "propuesta_write"', ("gov", "propuesta_write")),
+    # ── fuentes confiables (↔ sqlite_memory.TRUSTED_SOURCES) ──
+    ("trustedSource 'calculadora'", 'trustedSource "calculadora"', ("trusted", "calculadora")),
+    ("trustedSource 'ingeniero'", 'trustedSource "ingeniero"', ("trusted", "ingeniero")),
+    ("trustedSource 'modelo'", 'trustedSource "modelo"', ("trusted", "modelo")),
+    ("trustedSource 'chat:usuario'", 'trustedSource "chat:usuario"', ("trusted", "chat:usuario")),
+    # ── cobertura de key (regla: k≤2 → m=k ; k≥3 → 3m ≥ 2k) ──
+    ("hitCobertura m=0 k=0", 'hitCobertura 0 0', ("cobertura", 0, 0)),
+    ("hitCobertura m=1 k=1", 'hitCobertura 1 1', ("cobertura", 1, 1)),
+    ("hitCobertura m=1 k=2", 'hitCobertura 1 2', ("cobertura", 1, 2)),
+    ("hitCobertura m=2 k=3", 'hitCobertura 2 3', ("cobertura", 2, 3)),
+    ("hitCobertura m=1 k=3", 'hitCobertura 1 3', ("cobertura", 1, 3)),
+    ("hitCobertura m=3 k=4", 'hitCobertura 3 4', ("cobertura", 3, 4)),
+    # ── gate determinista T6 (q=false = query no vacía; r = residuo) ──
+    ("gateDecision q=F m=1 k=1 r=F", 'gateDecision false 1 1 false', ("gate", False, 1, 1, False)),
+    ("gateDecision q=F m=1 k=1 r=T", 'gateDecision false 1 1 true', ("gate", False, 1, 1, True)),
+    ("gateDecision q=T m=1 k=1 r=F", 'gateDecision true 1 1 false', ("gate", True, 1, 1, False)),
+    ("gateDecision q=F m=1 k=2 r=F", 'gateDecision false 1 2 false', ("gate", False, 1, 2, False)),
+    # ── gate con tier (verified → RECALL_PURO ; claimed → HIT_CLAIMED) ──
+    ("gateDecisionTier v=T q=F m=1 k=1 r=F", 'gateDecisionTier true false 1 1 false',
+     ("gate_tier", True, False, 1, 1, False)),
+    ("gateDecisionTier v=F q=F m=1 k=1 r=F", 'gateDecisionTier false false 1 1 false',
+     ("gate_tier", False, False, 1, 1, False)),
+    ("gateDecisionTier v=F q=F m=1 k=1 r=T", 'gateDecisionTier false false 1 1 true',
+     ("gate_tier", False, False, 1, 1, True)),
+]
+
 
 def _parse(lean_path):
     """Devuelve [{kind, nombre, nl}] para cada declaración con su comentario NL (fuente)."""
@@ -144,6 +201,38 @@ def _extract_lean(lean_path, nombres, lean_bin=None):
         os.unlink(tmp)
 
 
+def eval_probes(lean_path=None, lean_bin=None):
+    """Corre los `#eval` de EVAL_PROBES y devuelve [(label, spec, resultado_str)].
+
+    Cada `#eval` imprime una línea (Bool → true/false; RecallDecision → RecallDecision.x). Se
+    parsea en el MISMO orden de EVAL_PROBES. Es la fuente de las tablas de verdad del reporte y
+    del test diferencial Lean↔Python."""
+    lean_path = lean_path or default_lean_path()
+    lean_bin = lean_bin or _lean_bin()
+    if not lean_bin or not os.path.exists(lean_bin):
+        raise RuntimeError(f"lean no disponible (HCMA_LEAN_BIN={lean_bin!r}); "
+                           "no se pueden evaluar las tablas")
+    exprs = [e for _, e, _ in EVAL_PROBES]
+    with open(lean_path, "rb") as f:
+        base = f.read().decode()
+    fd, tmp = tempfile.mkstemp(suffix=".lean", dir=os.path.dirname(os.path.abspath(lean_path)))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(base)
+            f.write("\n")
+            f.write("\n".join("#eval " + e for e in exprs))
+            f.write("\n")
+        proc = subprocess.run([lean_bin, tmp], capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError(f"lean falló en #eval:\n{proc.stderr[-2000:]}")
+        lines = [l.strip() for l in proc.stdout.splitlines() if l.strip()]
+        if len(lines) != len(EVAL_PROBES):
+            raise RuntimeError(f"#eval devolvió {len(lines)} líneas, esperaba {len(EVAL_PROBES)}")
+        return [(label, spec, result) for (label, _, spec), result in zip(EVAL_PROBES, lines)]
+    finally:
+        os.unlink(tmp)
+
+
 def _decl_hash(kind, nombre, nl, tipo, axiomas):
     """Hash content-addressed de UNA declaración (independiente del resto del archivo)."""
     canon = json.dumps({"kind": kind, "nombre": nombre, "nl": nl, "tipo": tipo,
@@ -201,6 +290,23 @@ def explicar_teorema(manifest, nombre):
 def explicar_todos(manifest):
     """Todas las declaraciones del manifiesto."""
     return manifest["declaraciones"]
+
+
+def _eval_md(results):
+    """Tabla de verdad Markdown (resultados #eval) para ratificación humana."""
+    lines = [
+        "## Tablas de verdad (`#eval`) — ratificables sin leer Lean",
+        "",
+        "Valores concretos evaluados por Lean. Un humano puede ratificar estas filas sin entender",
+        "el enunciado formal: cada fila es un comportamiento observable del gate y de la política.",
+        "",
+        "| Caso | Resultado (Lean) |",
+        "|---|---|",
+    ]
+    for label, _spec, result in results:
+        lines.append(f"| `{label}` | `{result}` |")
+    lines.append("")
+    return "\n".join(lines)
 
 
 def _report_md(declaraciones, lean_sha):
@@ -281,7 +387,8 @@ def main(argv):
         sys.stdout.write(_report_md([it], lean_sha))
         return 0
 
-    md = _report_md(declaraciones, lean_sha)
+    tablas = _eval_md(eval_probes(a.lean, lean_bin=a.lean_bin))
+    md = tablas + "\n" + _report_md(declaraciones, lean_sha)
     if a.out_md:
         with open(a.out_md, "w", encoding="utf-8") as f:
             f.write(md)
