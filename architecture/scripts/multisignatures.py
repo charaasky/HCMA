@@ -28,8 +28,9 @@ DOMAIN_VOTE_REVOCATION = "voto_revocacion"
 DOMAIN_VOTE_CHANGE_QUORUM = "voto_cambio_quorum"
 DOMAIN_VOTE_ACTION = "voto_accion_gobernada"
 DOMAIN_ROTATE_PUBKEY = "rotar_pubkey"
+DOMAIN_SPEC_RATIFICACION = "spec_ratificacion"
 DOMAINS = (DOMAIN_VOTE_REVOCATION, DOMAIN_VOTE_CHANGE_QUORUM, DOMAIN_VOTE_ACTION,
-           DOMAIN_ROTATE_PUBKEY)
+           DOMAIN_ROTATE_PUBKEY, DOMAIN_SPEC_RATIFICACION)
 
 # Vote validity window (seconds): once the expiration passes, the vote is rejected.
 EXPIRATION_VOTE_SEG = 300
@@ -132,6 +133,38 @@ def verify_vote(domain, proposal_hash, author, ts_exp, signature_hex, pub_hex):
         pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
         pub.verify(bytes.fromhex(signature_hex),
                    _message_vote(domain, proposal_hash, author, ts_exp))
+        return True
+    except (ValueError, TypeError, InvalidSignature, SS.SignatureSchemeError):
+        return False
+
+
+# ── ratificación del spec Lean (explicar_lean): firma por validador ────────
+def message_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor):
+    """Canonical message for a spec-ratification signature (domain separation)."""
+    body = json.dumps({"teorema": teorema, "hash_declaracion": hash_declaracion,
+                       "estado": estado, "idioma": idioma, "nota": nota, "autor": autor},
+                      sort_keys=True, ensure_ascii=False, allow_nan=False)
+    return f"{DOMAIN_SPEC_RATIFICACION}::{body}".encode("utf-8")
+
+
+def sign_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor, priv_pem):
+    """Signs a spec-ratification with the validator's private key. Returns hex signature."""
+    priv = _load_private(priv_pem)
+    return priv.sign(
+        message_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor)).hex()
+
+
+def verify_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor,
+                        signature_hex, pub_hex):
+    """Verifies a spec-ratification signature against the validator's EXPLICIT pubkey."""
+    if not pubkey_valid(pub_hex):
+        return False
+    if not isinstance(signature_hex, str) or len(signature_hex) != SS.signature_size() * 2:
+        return False
+    try:
+        pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
+        pub.verify(bytes.fromhex(signature_hex),
+                   message_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor))
         return True
     except (ValueError, TypeError, InvalidSignature, SS.SignatureSchemeError):
         return False
