@@ -88,6 +88,10 @@ if [ -d "${HCMA_PKG}" ]; then
   rm -rf "${LIB_DIR}/hcma"
   cp -r "${HCMA_PKG}" "${LIB_DIR}/hcma"
   find "${LIB_DIR}/hcma" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+  # cp -r as root creates root-owned files; the monitor (UID hcma-monitor) must be able to read
+  # hcma/_core (the shims do `from hcma._core import ...`). chown BEFORE chmod so `u+rX` applies
+  # to hcma-monitor, matching the per-module `install -o hcma-monitor` above.
+  chown -R hcma-monitor:hcma-monitor "${LIB_DIR}/hcma"
   chmod -R u+rX,go-rwx "${LIB_DIR}/hcma"
   t "  copied hcma/ package" "  copiado paquete hcma/"
 else
