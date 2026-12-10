@@ -1,5 +1,5 @@
 {
- "commit": "959e0a5408009170ce77a3a99352223af3b241c4",
+ "commit": "4b2ffeaec3296e0808834c824cb80ab2bf75ed6e",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -473,7 +473,7 @@
   "architecture/scripts/test_signature_render.py": "c8e45ab822bd9d0728aabb77dc26e2ae83ddd0fee9cbf97130abb20b799d5780",
   "architecture/scripts/test_signature_scheme.py": "9c851daac941ea3ffbab9284a8d17e01ef461d2d9ad76e7037cb3226049692ac",
   "architecture/scripts/test_signer_oracle.py": "d41933a816fb74fe66cd18bd7178b217abdce4b9bb518f34269d0cec688d956a",
-  "architecture/scripts/test_signer_uid.py": "7ceffd4abf186359512b58c9b10c3f5da99f007deb0bff31403e16088234956b",
+  "architecture/scripts/test_signer_uid.py": "766e4290cabfb1318857c665244b538c99a278244938bb5957214396c85fcf2e",
   "architecture/scripts/test_signer_uid_guard.py": "6ca6a9bc08713eeeaba8367b05fe2370d647e3204620773b1af749affb52f7dc",
   "architecture/scripts/test_similarity_denylist.py": "6152aa4ba1af2830710bb51547a42ef7bf07e6f75b69fc59e5db777ef42b348c",
   "architecture/scripts/test_simulator.py": "3343c70073871e5952369d08e33da47dca723f472296c01a75b3a0a647c9a082",
@@ -518,7 +518,7 @@
   "architecture/scripts/vm_config.py": "ba05ed021c66f4a0adaef0515889ab5f2c81310e08e7d2b9ceb14a05eaa4ff16",
   "architecture/scripts/work_verification.py": "8978a2eb63a5c9bdca1900018d954e64bab37d2796039e95949efc27517baee8",
   "architecture/setup/hcma-health-check.sh": "46d70641acf38d99aa9140ee5f32bfd4972ed5fe6fabcefa4137ed504f5850de",
-  "architecture/setup/hcma-setup.sh": "5624f95fc4b7ac2499ac759da7f56278192236291baaea1fa8929abbc7f6f552",
+  "architecture/setup/hcma-setup.sh": "a1ca166b961643ee380f710ff50a503d9be380e42d5ffebf2b144d0951aa8e88",
   "architecture/vm/hcma-vm-boot-ch.sh": "5164c81c2e268de9b1f25524a1da376847def1981b5cbfb258a835d213ba2a3c",
   "architecture/vm/hcma-vm-provision.sh": "eb6537703c4bad83df039ce57fb95c26504d7e2a1922f98aba0d44cb78b2dc3b",
   "architecture/vm/hcma-vm-teardown.sh": "6f6b947659288dabb0954693369d8776439ad0d8c8ba5c997ec7f8944103723e",
@@ -533,7 +533,7 @@
   "hcma/_core/multisignatures.py": "9712b3b1b3b7d36b18135a6941e0a160d7e67a469b0c5dd0905ed3b09630c226",
   "hcma/_core/public_anchor.py": "21fb2e7dca6b743cc701c0c3f1ea0a728e42b1f38b5fe1a435b6fc8281256904",
   "hcma/_core/signature_scheme.py": "59f7c2ba28d3e919c4e7c560306be7bb3c631110bdb44b70a4710d771d19893e",
-  "hcma/_core/signer_uid.py": "50257a23d325e26fb1aecd6a665cb32a96905db1502c5e5b0a468520e2b91f4e",
+  "hcma/_core/signer_uid.py": "059c160b336131842449ad65ccc51140dd10bd371f13fec48794473463130b51",
   "hcma/_core/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "hcma/_core/sqlite_memory.py": "ec6ec3dc57b7c914137f4043a33e27fce18ffa3e3e1b6d294fab9b8deece6cdc",
   "hcma/memory.py": "403e951d642911539b7e25d8744eccf6c45b6317d094c1a8771e6c25901bf628",

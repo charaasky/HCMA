@@ -8,6 +8,21 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (security): cerrar overrides de entorno en `signer_uid` + ventana `umask` en `denylist.key` — 2026-12-10
+
+- **Fix** `hcma/_core/signer_uid.py` — el kill-switch por entorno quedó cerrado:
+  - `SIGNER_USER` ahora es **FIJO** (`hcma-signer`), no derivado de `HCMA_SIGNER_USER`. Antes un
+    proceso hijo podía setearlo a su propio usuario y `_es_signer()` lo daba por firmante.
+  - `_DIR_TEST_OVERRIDE` se inicializa VACÍO y `_test_dir_override()` ya NO lee `HCMA_SIGNER_TEST_DIR`
+    (solo monkeypatch del atributo de módulo). Antes `require_uid_boundary()` se saltaba con la env.
+  - El PATH de claves (`_signer_home()`) sí sigue honrando `HCMA_SIGNER_HOME`/`HCMA_SIGNER_USER`
+    (config legítima, no es el chequeo de frontera).
+- **Fix** `architecture/setup/hcma-setup.sh` — `denylist.key` se genera con `umask 077` (nace 0600,
+  sin la ventana 0644 previa al `chmod`).
+- **Test** `architecture/scripts/test_signer_uid.py` — el override de test pasa a monkeypatch.
+- **Verificado por ejecución** — `HCMA_SIGNER_USER=<self>` y `HCMA_SIGNER_TEST_DIR=/tmp` ya NO hacen
+  que `_es_signer()`/`require_uid_boundary()` devuelvan True; tests de signer_uid OK.
+
 ## Feature (i18n): salida del instalador bilingüe — inglés por defecto, español con `--lang=es` — 2026-12-10
 
 - **Nuevo** `architecture/scripts/i18n.sh` — `t "EN" "ES"` / `te "EN" "ES"` + parseo de

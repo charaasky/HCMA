@@ -82,12 +82,17 @@ import asymmetric_signature as FA
 priv, pub = FA._boundary_paths()
 check("3a. devuelve una tupla (priv, pub)", isinstance((priv, pub), tuple) and len((priv, pub)) == 2,
       (priv, pub))
-# en test sin HCMA_SIGNER_USER set, usa los paths locales (compat dev). Con la var setead, delega.
+# override de test vía monkeypatch del atributo de módulo (no env). La env HCMA_SIGNER_TEST_DIR
+# sigue seleccionando FU en _boundary_paths(); el DIR se setea por _DIR_TEST_OVERRIDE (kill-switch
+# env eliminado de signer_uid).
+import signer_uid as FU
+FU._DIR_TEST_OVERRIDE = "/tmp/hcma_signer_test"
 os.environ["HCMA_SIGNER_TEST_DIR"] = "/tmp/hcma_signer_test"
 importlib.reload(FA)
 p2, u2 = FA._boundary_paths()
-check("3b. con HCMA_SIGNER_TEST_DIR usa el dir del firmante separado",
+check("3b. con override de test usa el dir del firmante separado",
       "/tmp/hcma_signer_test" in p2 and p2 != u2, (p2, u2))
+FU._DIR_TEST_OVERRIDE = ""
 del os.environ["HCMA_SIGNER_TEST_DIR"]
 importlib.reload(FA)
 

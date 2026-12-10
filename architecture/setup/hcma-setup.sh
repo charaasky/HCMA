@@ -190,7 +190,8 @@ echo "  hcma-audit group configured (ledger read access, restricted writes)"
 # deploy previo). Sin esta clave y CON tombstones, el monitor falla cerrado al abrir el store.
 install -d -m 0755 -o root -g root /etc/hcma
 if [ ! -f /etc/hcma/denylist.key ]; then
-  python3 -c 'import secrets; print(secrets.token_hex(32))' > /etc/hcma/denylist.key
+  # umask 077: el archivo nace 0600 (sin la ventana 0644 previa al chmod; hallazgo auditoría).
+  (umask 077 && python3 -c 'import secrets; print(secrets.token_hex(32))' > /etc/hcma/denylist.key)
   chown hcma-monitor:hcma-monitor /etc/hcma/denylist.key
   chmod 0600 /etc/hcma/denylist.key
   t "  denylist key generated: /etc/hcma/denylist.key (0600 hcma-monitor)" "  denylist key generada: /etc/hcma/denylist.key (0600 hcma-monitor)"
