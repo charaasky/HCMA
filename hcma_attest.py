@@ -269,8 +269,15 @@ def check(require_signature=False, pin=None):
     # reemplazada por quien regeneró el manifest). Antes era solo comparar 64 hex a ojo.
     if pin:
         pin = pin.strip().lower()
-        if sig.get("fingerprint") and sig["fingerprint"] != pin:
-            print(f"❌ PIN MISMATCH: fingerprint de la clave = {sig['fingerprint']} ≠ pin esperado {pin}")
+        fp = sig.get("fingerprint")
+        # (fix) si se exige un pin pero no hay fingerprint (firma ausente o sin clave pública),
+        # hay que fallar: antes `sig.get("fingerprint") and ...` dejaba pasar un --pin sin firma
+        # (falsa tranquilidad). El pin es una ancla OUT-OF-BAND: sin fingerprint no hay nada que anclar.
+        if not fp:
+            print(f"❌ PIN ESPERADO ({pin}) pero no hay fingerprint: firma ausente o sin clave pública")
+            return 3
+        if fp != pin:
+            print(f"❌ PIN MISMATCH: fingerprint de la clave = {fp} ≠ pin esperado {pin}")
             return 3
     if sig["firmada"] and sig["valida"] is False:
         return 3

@@ -8,6 +8,19 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (seguridad): `--pin` fail-closed sin firma + `HCMA_SIGNER_HOME` dinámico — 2026-12-10
+
+- **Fix** `hcma_attest.py` — `--pin <fingerprint>` ahora FALLA (exit 3) si la firma no trae fingerprint
+  (`.sig` ausente o sin clave pública). Antes `if sig.get("fingerprint") and ...` dejaba pasar un
+  `--pin` sin firma en silencio: el pin es un ancla OUT-OF-BAND, sin fingerprint no hay nada que anclar.
+- **Fix** `hcma/_core/signer_uid.py` — `private_path()`/`public_path()` ahora resuelven
+  `HCMA_SIGNER_HOME` (env) en cada llamada; antes quedaba congelada al import (junto con
+  `PRIVATE_SIGNER`/`PUBLIC_SIGNER`). Sin la env, siguen usando el atributo de módulo (que los tests
+  monkeypatchean), así no se rompe `test_signer_uid_guard`.
+- **Test** `architecture/scripts/test_review_fixes_2026.py` (+2): `HCMA_SIGNER_HOME` dinámico y
+  `--pin` sin fingerprint => exit 3.
+- **Verificado por ejecución** — `test_review_fixes_2026.py` 0 FAIL; `test_signer_uid*` OK.
+
 ## Fix (higiene): connectors.py — elimino sandbox muerto y aíslo/limito openfoam — 2026-12-10
 
 - **Eliminado** `_environment_ngspice_sandbox()` (código muerto): el sandbox real de ngspice vive en

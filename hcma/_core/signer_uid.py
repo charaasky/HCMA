@@ -67,10 +67,16 @@ def _es_signer():
 
 
 def private_path():
-    """Path of the PRIVATE key. ONLY accessible by the signer user (EACCES for others)."""
+    """Path of the PRIVATE key. ONLY accessible by the signer user (EACCES for others).
+
+    `HCMA_SIGNER_HOME` (env) se resuelve en cada llamada (un test/redeploy puede setearla después
+    del import); si no está, se usa el atributo `PRIVATE_SIGNER` (que los tests monkeypatchean)."""
     override = _test_dir_override()
     if override:
         return os.path.join(override, "humano_ed25519.key")
+    home = os.environ.get("HCMA_SIGNER_HOME")
+    if home:
+        return os.path.join(home, "humano_ed25519.key")
     return PRIVATE_SIGNER
 
 
@@ -79,6 +85,9 @@ def public_path():
     override = _test_dir_override()
     if override:
         return os.path.join(override, "humano_ed25519.pub")
+    home = os.environ.get("HCMA_SIGNER_HOME")
+    if home:
+        return os.path.join(home, "humano_ed25519.pub")
     return PUBLIC_SIGNER
 
 
