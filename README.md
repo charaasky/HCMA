@@ -7,7 +7,9 @@ without inventing.
 
 **What HCMA is not:** it does **not** extend the context window; it does **not** govern what the
 model *says* (only what it can *store* as fact); and it does **not** replace a RAG / vector store —
-recall is deterministic and lexical, not semantic.
+the deterministic recall *gate* is lexical, not semantic (an **optional, off-by-default** semantic
+retriever closes part of the `NO_HIT` gap without touching the gate; see
+[Semantic retrieval for NO_HIT](#semantic-retrieval-for-nohit-optional)).
 
 **Who needs it:** a deployment where the agent's memory is security-sensitive and the agent itself
 is the main adversarial input — for example, an assistant that "learns" facts, where a
