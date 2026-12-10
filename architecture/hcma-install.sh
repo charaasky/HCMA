@@ -40,6 +40,7 @@ if [ "${HCMA_MODE:-}" = "research" ] || [ "${1:-}" = "--research" ]; then
   export HCMA_MODE
   export HCMA_SKIP_FIRECRACKER=1
   export HCMA_SKIP_PX_MOTOR=1
+  export HCMA_SKIP_EGRESS=1
   echo "================================================================================"
   echo " RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION"
   echo " Firecracker + px-motor (eBPF) + default-deny egress are SKIPPED."
@@ -90,7 +91,9 @@ check_dep ss        "${SS_PKG}"
 check_dep useradd   "${SHADOW_PKG}"
 check_dep groupadd  "${SHADOW_PKG}"
 check_dep usermod   "${SHADOW_PKG}"
-check_dep nft       "${NFT_PKG}"
+if [ "${HCMA_MODE:-}" != "research" ]; then
+  check_dep nft     "${NFT_PKG}"
+fi
 check_dep curl      curl
 check_dep systemctl systemd
 

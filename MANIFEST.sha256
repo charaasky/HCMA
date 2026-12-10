@@ -1,5 +1,5 @@
 {
- "commit": "c2733326f7c20b6d36318c732387f4abe9da91df",
+ "commit": "dd3754e89567a7167b771a120bf69e0cd8a0a806",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -121,7 +121,7 @@
   "architecture/gvisor/hcma-test-memory.sh": "452e0e286c11252adbebcb35b94b9859e18dcb6fe5fcddd57d9c98256943bfa6",
   "architecture/gvisor/hcma-test-noexec.sh": "e947ef47412e45e76b1e08baff50292b81ea07e3da34f19d9dcb0ec019052d1a",
   "architecture/gvisor/hcma-test-python.sh": "a01fb467440a88aeac6ce59f1baa2702edeab592a6ff64757dbd2f796444fe7d",
-  "architecture/hcma-install.sh": "1a28bef71283e8d49bf8eb4465d429e3a97b14efd825c934af75457c6e912e89",
+  "architecture/hcma-install.sh": "88e83da2f1c01a347db921fd08e4a5f803ddf8d079ce2dacaacbaafd8da2dc7d",
   "architecture/hcma-uninstall.sh": "0d0c8fd631e16486418df7757aed39f0ca9bf1e956d655d879dc584a6e2a1547",
   "architecture/llm-egress/deploy.sh": "073e1d7d5d751781812cdf3dc065f1613e55c1f3bc57b5c96740c7da411c445e",
   "architecture/llm-egress/firewall_llm_egress.sh": "2c7a32bbb1040c4de76968fb50ef802d90f2f918ad7ec8cc6c50a6907e09acdc",
@@ -514,7 +514,7 @@
   "architecture/scripts/vm_config.py": "ba05ed021c66f4a0adaef0515889ab5f2c81310e08e7d2b9ceb14a05eaa4ff16",
   "architecture/scripts/work_verification.py": "8978a2eb63a5c9bdca1900018d954e64bab37d2796039e95949efc27517baee8",
   "architecture/setup/hcma-health-check.sh": "46d70641acf38d99aa9140ee5f32bfd4972ed5fe6fabcefa4137ed504f5850de",
-  "architecture/setup/hcma-setup.sh": "4707ecc18631f930ab2c134795e71fc842db4ea3e49fc2044e62dc661247c522",
+  "architecture/setup/hcma-setup.sh": "9f926629e6e31a379792dd7544a46c6d8c5fe6430f2490eb48c19dfbd7892f86",
   "architecture/vm/hcma-vm-boot-ch.sh": "5164c81c2e268de9b1f25524a1da376847def1981b5cbfb258a835d213ba2a3c",
   "architecture/vm/hcma-vm-provision.sh": "eb6537703c4bad83df039ce57fb95c26504d7e2a1922f98aba0d44cb78b2dc3b",
   "architecture/vm/hcma-vm-teardown.sh": "6f6b947659288dabb0954693369d8776439ad0d8c8ba5c997ec7f8944103723e",
