@@ -61,7 +61,10 @@ def _run_scheme(scheme):
 
 def main():
     _run_scheme("ed25519")
-    _run_scheme("mldsa44")
+    if getattr(SS, "mldsa", None) is not None:
+        _run_scheme("mldsa44")
+    else:
+        print("SKIP: mldsa44 (ML-DSA) no disponible (cryptography<45)")
 
     print("\nRESULTADO:", "OK" if not FAIL else f"{len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)

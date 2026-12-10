@@ -36,6 +36,10 @@ def _roundtrip(name):
 
 
 def main():
+    if getattr(SS, "mldsa", None) is None:
+        print("SKIP: ML-DSA no disponible (cryptography<45); no se puede probar la intercambiabilidad")
+        sys.exit(0)
+
     # 1) round-trip por esquema (generación → firma → verificación)
     for name in ("ed25519", "mldsa44", "mldsa65", "mldsa87"):
         _roundtrip(name)

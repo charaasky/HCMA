@@ -8,7 +8,11 @@ import tempfile
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import fitz
+try:
+    import fitz
+except ImportError as e:
+    print("SKIP: fitz (PyMuPDF) no disponible: {}".format(e))
+    sys.exit(0)
 import extraction
 
 with tempfile.TemporaryDirectory(prefix="hcma_extraction_") as tmp:
