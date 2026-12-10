@@ -211,12 +211,15 @@ install -m 0755 -o root -g root "${REPO}/architecture/deploy/hcma-ctl" /usr/loca
 sed -e "s|__HCMA_DASH_USER__|${DASH_USER}|g" \
   "${REPO}/architecture/deploy/sudoers.hcma-dashboard" > /etc/sudoers.d/hcma-dashboard
 chmod 0440 /etc/sudoers.d/hcma-dashboard
+# H4 (#129): sudoers del MONITOR — el único camino para detener servicios de detección tras quórum.
+# `hcma-monitor` es un usuario de SISTEMA (creado más arriba), no se elige: no lleva placeholder.
+install -m 0440 -o root -g root "${REPO}/architecture/deploy/sudoers.hcma-monitor" /etc/sudoers.d/hcma-monitor
 if ! visudo -c >/dev/null 2>&1; then
-  rm -f /etc/sudoers.d/hcma-dashboard
-  echo "ERROR: sudoers inválido; revisá sudoers.hcma-dashboard (no se instaló)" >&2
+  rm -f /etc/sudoers.d/hcma-dashboard /etc/sudoers.d/hcma-monitor
+  echo "ERROR: sudoers inválido; revisá sudoers.hcma-dashboard / sudoers.hcma-monitor (no se instaló)" >&2
   exit 1
 fi
-echo "  sudoers instalado: /etc/sudoers.d/hcma-dashboard (usuario ${DASH_USER})"
+echo "  sudoers instalado: /etc/sudoers.d/hcma-dashboard (usuario ${DASH_USER}) + /etc/sudoers.d/hcma-monitor"
 
 paso "[5/6] Network egress (nftables default-deny for proxy + local-only UIDs, resolved with id -u)"
 # Single root-owned generator + firewall scripts (fail-closed: no writable fallback path).

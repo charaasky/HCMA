@@ -63,15 +63,17 @@ systemctl status hcma-monitor hcma-dashboard      # activos, sin fallar
 
 ---
 
-## 3. sudoers del MONITOR (quórum para detener detección) — **manual**
+## 3. sudoers del MONITOR (quórum para detener detección) — **automatizado**
 
 El grant que deja al monitor (y solo a él) detener los servicios de detección vía
-`hcma-ctl stop` tras alcanzar quórum. Aún no lo instala el script; hacelo a mano:
+`hcma-ctl stop` tras alcanzar quórum. Ya lo instala `hcma-setup.sh` (validado con `visudo -c`,
+fail-closed: si el config queda inválido, se retira el archivo y el install aborta).
+
+Verificación:
 
 ```sh
-sudo install -m 0440 architecture/deploy/sudoers.hcma-monitor /etc/sudoers.d/hcma-monitor
-sudo visudo -c
-# si visudo -c falla: sudo rm /etc/sudoers.d/hcma-monitor  y no continués
+sudo visudo -c                                   # debe pasar
+sudo cat /etc/sudoers.d/hcma-monitor             # grant solo a hcma-monitor
 ```
 
 ---
