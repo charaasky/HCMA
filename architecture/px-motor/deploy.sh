@@ -22,6 +22,8 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+. "${REPO}/architecture/scripts/i18n.sh"
+hcmai_parse_lang "$@"
 MOTOR_REPO="${MOTOR_REPO:-https://github.com/charaasky/motor-go.git}"
 # (hallazgo 22) commit fijado de motor-go: el binario es el ANCLA DE CONFIANZA del detector. Si
 # no se fija, se compila HEAD sin verificar (riesgo de cadena de suministro).
@@ -54,7 +56,7 @@ case "$VMM" in
     PXMOTOR_CGROUP="${PXMOTOR_CGROUP:-system.slice/hcma-cloud-hypervisor.service}"
     ;;
   *)
-    echo "  ❌ HCMA_VMM inválido: ${VMM} (esperado: firecracker | cloud-hypervisor)" >&2
+    te "  ❌ invalid HCMA_VMM: ${VMM} (expected: firecracker | cloud-hypervisor)" "  ❌ HCMA_VMM inválido: ${VMM} (esperado: firecracker | cloud-hypervisor)"
     exit 1
     ;;
 esac
@@ -98,12 +100,12 @@ if [ -n "${MOTOR_COMMIT}" ]; then
     git -C "${PXMOTOR_SRC}" fetch --depth 1 origin "${MOTOR_COMMIT}" \
       || git -C "${PXMOTOR_SRC}" fetch --depth 1 origin main
     git -C "${PXMOTOR_SRC}" checkout --detach "${MOTOR_COMMIT}" \
-      || { echo "  ❌ no se pudo fijar motor-go en ${MOTOR_COMMIT}." >&2; \
-           echo "     Forzá un re-clone: sudo rm -rf ${PXMOTOR_SRC}" >&2; exit 1; }
+      || { te "  ❌ could not pin motor-go at ${MOTOR_COMMIT}." "  ❌ no se pudo fijar motor-go en ${MOTOR_COMMIT}."; \
+           te "     Force a re-clone: sudo rm -rf ${PXMOTOR_SRC}" "     Forzá un re-clone: sudo rm -rf ${PXMOTOR_SRC}"; exit 1; }
     actual="$(git -C "${PXMOTOR_SRC}" rev-parse HEAD)"
     if [ "${actual}" != "${MOTOR_COMMIT}" ]; then
-      echo "  ❌ motor-go quedó en ${actual}, se esperaba ${MOTOR_COMMIT}." >&2
-      echo "     Forzá un re-clone: sudo rm -rf ${PXMOTOR_SRC}" >&2
+      te "  ❌ motor-go is at ${actual}, expected ${MOTOR_COMMIT}." "  ❌ motor-go quedó en ${actual}, se esperaba ${MOTOR_COMMIT}."
+      te "     Force a re-clone: sudo rm -rf ${PXMOTOR_SRC}" "     Forzá un re-clone: sudo rm -rf ${PXMOTOR_SRC}"
       exit 1
     fi
   fi

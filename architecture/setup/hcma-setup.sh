@@ -18,23 +18,28 @@
 # Usage:  sudo sh hcma-setup.sh
 set -eu
 
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+. "${REPO}/architecture/scripts/i18n.sh"
+hcmai_parse_lang "$@"
+
 if [ "$(id -u)" -ne 0 ]; then
-  echo "Re-running with sudo (root is required)..."
-  exec sudo sh "$0" "$@"
+  t "Re-running with sudo (root is required)..." "Reejecutando con sudo (se requiere root)..."
+  exec sudo HCMA_LANG="${HCMA_LANG}" sh "$0" "$@"
 fi
 
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
 if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
-  echo "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." >&2
-  echo "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." >&2
+  te "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." \
+     "ERROR: DASH_USER no definido o es 'root'; el dashboard/servicios NUNCA deben correr como root."
+  te "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." \
+     "       Seteá HCMA_DASH_USER=<usuario-sin-privilegios> (o corré con sudo para que SUDO_USER quede seteado)."
   exit 1
 fi
 SCRIPTS="${REPO}/architecture/scripts"
 DEPS="${REPO}/.deps"
 SIGNER_HOME="/var/lib/hcma-signer"
 
-paso() { echo ""; echo "=== $1 ==="; }
+paso() { echo ""; t "=== $1 ===" "=== $2 ==="; }
 
 # Resolve the __HCMA_REPO__ placeholder to the actual repository path when installing a
 # systemd unit (portability: .service files do not hard-code the operator's home).
@@ -61,7 +66,7 @@ crear_usuario() {
   fi
 }
 
-paso "[1/6] UID boundary"
+paso "[1/6] UID boundary" "[1/6] Frontera de UID"
 crear_usuario hcma-agent   101 /var/lib/hcma-agent
 crear_usuario hcma-signer  102 /var/lib/hcma-signer
 crear_usuario hcma-monitor 999 /var/lib/hcma-monitor
@@ -105,7 +110,7 @@ HCMA_PROXY_UID=${PROXY_UID}
 EOF
 echo "  uids: agent=${AGENT_UID} signer=${SIGNER_UID} monitor=${MONITOR_UID} proxy=${PROXY_UID}"
 
-paso "[2/6] Signing keys + trust anchor (pin) — scheme: ${HCMA_SIGNATURE_SCHEME:-ed25519}"
+paso "[2/6] Signing keys + trust anchor (pin) — scheme: ${HCMA_SIGNATURE_SCHEME:-ed25519}" "[2/6] Claves de firma + ancla de confianza (pin) — esquema: ${HCMA_SIGNATURE_SCHEME:-ed25519}"
 export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}"
 if [ -f "${SIGNER_HOME}/humano_ed25519.key" ]; then
   echo "  ok: keys already exist in ${SIGNER_HOME} (scheme ${HCMA_SIGNATURE_SCHEME})"
@@ -148,7 +153,7 @@ else
 fi
 echo "  pin set: ${PIN_RAW}"
 
-paso "[3/6] Deployment + execution ledgers + audit group (read-only)"
+paso "[3/6] Deployment + execution ledgers + audit group (read-only)" "[3/6] Despliegue + ledgers de ejecución + grupo de auditoría (solo lectura)"
 sh "${SCRIPTS}/deploy_monitor_lib.sh"
 sh "${SCRIPTS}/deploy_proxy_lib.sh"
 # hcma-audit group (gid 1002): read-only for the dashboard user. The agent (101) is NOT a member.
@@ -188,18 +193,18 @@ if [ ! -f /etc/hcma/denylist.key ]; then
   python3 -c 'import secrets; print(secrets.token_hex(32))' > /etc/hcma/denylist.key
   chown hcma-monitor:hcma-monitor /etc/hcma/denylist.key
   chmod 0600 /etc/hcma/denylist.key
-  echo "  denylist key generada: /etc/hcma/denylist.key (0600 hcma-monitor)"
+  t "  denylist key generated: /etc/hcma/denylist.key (0600 hcma-monitor)" "  denylist key generada: /etc/hcma/denylist.key (0600 hcma-monitor)"
 else
-  echo "  ok: denylist key ya existe (/etc/hcma/denylist.key)"
+  t "  ok: denylist key already exists (/etc/hcma/denylist.key)" "  ok: denylist key ya existe (/etc/hcma/denylist.key)"
 fi
 # Drop-in del monitor: lee la clave vía HCMA_DENYLIST_KEY_FILE. Vive en un drop-in (no en el
 # .service) para sobrevivir a reinstalls que reescriben hcma-monitor.service.
 install -d -m 0755 /etc/systemd/system/hcma-monitor.service.d
 printf '[Service]\nEnvironment=HCMA_DENYLIST_KEY_FILE=/etc/hcma/denylist.key\n' \
   > /etc/systemd/system/hcma-monitor.service.d/denylist.conf
-echo "  monitor lee denylist.key (drop-in denylist.conf)"
+t "  monitor reads denylist.key (drop-in denylist.conf)" "  monitor lee denylist.key (drop-in denylist.conf)"
 
-paso "[4/6] systemd units"
+paso "[4/6] systemd units" "[4/6] Unidades systemd"
 # Choose a free dashboard port (default 8787; use the next port if occupied).
 DASH_PORT="${HCMA_DASH_PORT:-8787}"
 while ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE ":${DASH_PORT}$"; do
@@ -235,18 +240,18 @@ chmod 0440 /etc/sudoers.d/hcma-dashboard
 install -m 0440 -o root -g root "${REPO}/architecture/deploy/sudoers.hcma-monitor" /etc/sudoers.d/hcma-monitor
 if ! visudo -c >/dev/null 2>&1; then
   rm -f /etc/sudoers.d/hcma-dashboard /etc/sudoers.d/hcma-monitor
-  echo "ERROR: sudoers inválido; revisá sudoers.hcma-dashboard / sudoers.hcma-monitor (no se instaló)" >&2
+  te "ERROR: invalid sudoers; review sudoers.hcma-dashboard / sudoers.hcma-monitor (not installed)" "ERROR: sudoers inválido; revisá sudoers.hcma-dashboard / sudoers.hcma-monitor (no se instaló)"
   exit 1
 fi
-echo "  sudoers instalado: /etc/sudoers.d/hcma-dashboard (usuario ${DASH_USER}) + /etc/sudoers.d/hcma-monitor"
+t "  sudoers installed: /etc/sudoers.d/hcma-dashboard (user ${DASH_USER}) + /etc/sudoers.d/hcma-monitor" "  sudoers instalado: /etc/sudoers.d/hcma-dashboard (usuario ${DASH_USER}) + /etc/sudoers.d/hcma-monitor"
 
-paso "[5/6] Network egress (nftables default-deny for proxy + local-only UIDs, resolved with id -u)"
+paso "[5/6] Network egress (nftables default-deny for proxy + local-only UIDs, resolved with id -u)" "[5/6] Egreso de red (nftables default-deny para proxy + UIDs solo-locales, resueltos con id -u)"
 # Single root-owned generator + firewall scripts (fail-closed: no writable fallback path).
 install -m 0644 -o root -g root "${SCRIPTS}/ip_global_v4.py" /etc/hcma/ip_global_v4.py
 install -m 0755 -o root -g root "${SCRIPTS}/firewall_hcma_proxy.sh" /etc/hcma/firewall_hcma_proxy.sh
 install -m 0755 -o root -g root "${SCRIPTS}/firewall_local_deny.sh" /etc/hcma/firewall_local_deny.sh
 if [ "${HCMA_MODE:-}" = "research" ] || [ "${HCMA_SKIP_EGRESS:-0}" = "1" ]; then
-  echo "  ⚠️  egress nftables OMITIDO (HCMA_MODE=research / HCMA_SKIP_EGRESS=1): sin default-deny de egreso."
+  t "  ⚠️  egress nftables SKIPPED (HCMA_MODE=research / HCMA_SKIP_EGRESS=1): no default-deny egress." "  ⚠️  egress nftables OMITIDO (HCMA_MODE=research / HCMA_SKIP_EGRESS=1): sin default-deny de egreso."
 else
   # Pre-deploy gate: validar el ruleset con nft -c ANTES de aplicar (falla temprano ante un error de
   # sintaxis, en vez de arrancar el proxy sin la tercera capa).
@@ -257,16 +262,16 @@ else
   sh "${SCRIPTS}/firewall_local_deny.sh" apply
 fi
 
-paso "[6/6] Frozen manifest + verification"
+paso "[6/6] Frozen manifest + verification" "[6/6] Manifiesto congelado + verificación"
 python3 "${SCRIPTS}/system_manifest.py"
 # The FULL health check (store, "dashboard responds") runs after
 # starting services (hcma-install.sh step 5 / hcma-vm-provision.sh). Here the services have not
 # started yet and Firecracker has replaced runsc/gVisor, so it is normal to see
 # red checks: they must NOT abort setup.
-sh "${REPO}/architecture/setup/hcma-health-check.sh" || echo "  (informational check: failures are expected before services start)"
+sh "${REPO}/architecture/setup/hcma-health-check.sh" || t "  (informational check: failures are expected before services start)" "  (chequeo informativo: se esperan fallos antes de arrancar los servicios)"
 
 echo ""
-echo "================================================================================"
-echo " Setup complete. If verification reported a failure, review the corresponding step."
-echo " The state CUTOVER ceremony (checkpoint + store to monitor) is manual: see README.md."
-echo "================================================================================"
+echo "================================================================"
+t " Setup complete. If verification reported a failure, review the corresponding step." " Setup completo. Si la verificación reportó un fallo, revisá el paso correspondiente."
+t " The state CUTOVER ceremony (checkpoint + store to monitor) is manual: see README.md." " La ceremonia de CUTOVER de estado (checkpoint + store al monitor) es manual: ver README.md."
+echo "================================================================"

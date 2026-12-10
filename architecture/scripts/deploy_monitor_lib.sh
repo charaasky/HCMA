@@ -13,6 +13,8 @@ set -eu
 MONITOR_HOME="/var/lib/hcma-monitor"
 LIB_DIR="${MONITOR_HOME}/lib"
 SRC="$(cd "$(dirname "$0")" && pwd)"
+. "${SRC}/i18n.sh"
+hcmai_parse_lang "$@"
 
 # Monitor dependency closure (excluding prototype.py and agent modules).
 MODULOS="
@@ -55,14 +57,14 @@ sessions.py
 task_pool.py
 "
 
-echo "==> Deploying monitor modules to ${LIB_DIR} ..."
+t "==> Deploying monitor modules to ${LIB_DIR} ..." "==> Desplegando módulos del monitor a ${LIB_DIR} ..."
 install -d -m 0700 -o hcma-monitor -g hcma-monitor "${LIB_DIR}"
 for m in ${MODULOS}; do
   if [ -f "${SRC}/${m}" ]; then
     install -m 0600 -o hcma-monitor -g hcma-monitor "${SRC}/${m}" "${LIB_DIR}/${m}"
-    echo "  copied ${m}"
+    t "  copied ${m}" "  copiado ${m}"
   else
-    echo "  WARNING: ${SRC}/${m} does not exist"
+    t "  WARNING: ${SRC}/${m} does not exist" "  AVISO: no existe ${SRC}/${m}"
   fi
 done
 
@@ -75,9 +77,9 @@ if [ -d "${HCMA_PKG}" ]; then
   cp -r "${HCMA_PKG}" "${LIB_DIR}/hcma"
   find "${LIB_DIR}/hcma" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
   chmod -R u+rX,go-rwx "${LIB_DIR}/hcma"
-  echo "  copied hcma/ package"
+  t "  copied hcma/ package" "  copiado paquete hcma/"
 else
-  echo "  WARNING: ${HCMA_PKG} does not exist"
+  t "  WARNING: ${HCMA_PKG} does not exist" "  AVISO: no existe ${HCMA_PKG}"
 fi
-echo "==> monitor modules deployed to ${LIB_DIR}"
+t "==> monitor modules deployed to ${LIB_DIR}" "==> módulos del monitor desplegados en ${LIB_DIR}"
 ls -la "${LIB_DIR}"
