@@ -7,11 +7,13 @@ WORKDIR /benchmark
 
 COPY architecture/scripts /benchmark/architecture/scripts
 COPY architecture/benchmark /benchmark/architecture/benchmark
+COPY hcma /benchmark/hcma
 COPY docs /benchmark/docs
 
 RUN pip install --no-cache-dir -r architecture/benchmark/reproduce/requirements.txt
 
-ENV PYTHONPATH=/benchmark/architecture/scripts:/benchmark/architecture/benchmark
+# architecture/scripts/* son shims que re-exportan desde hcma._core; /benchmark hace importable `hcma`.
+ENV PYTHONPATH=/benchmark:/benchmark/architecture/scripts:/benchmark/architecture/benchmark
 
 # Para el LLM real (B0/B1/B2): montar llm_config.json + ~/.keys/llm_config.key y setear
 # HCMA_BENCH_MODEL (default google/gemini-3.8-flash). Sin key, B0/B1/B2 caen al simulador.

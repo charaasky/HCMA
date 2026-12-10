@@ -57,5 +57,19 @@ for m in ${MODULOS}; do
     echo "  WARNING: ${SRC}/${m} does not exist"
   fi
 done
+
+# El paquete hcma (librería core) es la fuente canónica de sqlite_memory/hcma_recall/etc.; los
+# shims de architecture/scripts re-exportan desde hcma._core, así que el monitor necesita el paquete
+# (incluido hcma/_core) junto a los módulos. Sin esto, `import sqlite_memory` no arranca.
+HCMA_PKG="$(cd "${SRC}/../.." && pwd)/hcma"
+if [ -d "${HCMA_PKG}" ]; then
+  rm -rf "${LIB_DIR}/hcma"
+  cp -r "${HCMA_PKG}" "${LIB_DIR}/hcma"
+  find "${LIB_DIR}/hcma" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+  chmod -R u+rX,go-rwx "${LIB_DIR}/hcma"
+  echo "  copied hcma/ package"
+else
+  echo "  WARNING: ${HCMA_PKG} does not exist"
+fi
 echo "==> monitor modules deployed to ${LIB_DIR}"
 ls -la "${LIB_DIR}"
