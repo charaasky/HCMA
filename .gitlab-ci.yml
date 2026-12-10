@@ -204,6 +204,15 @@ python_tests:
     - python3 -m pip install -r requirements.txt
   script:
     - sh .gitlab-ci/run_python_tests.sh
+    # Atestación firmada (gating): exige firma + pin. El fingerprint debe venir de una variable CI
+    # (FUERA del repo; el del README es solo referencia, no es autoritativo porque un atacante puede
+    # reescribirlo). Sin la variable el job FALLA (fail-closed).
+    - |
+      if [ -z "$HCMA_ATTEST_PUB_FP" ]; then
+        echo "ERROR: definí HCMA_ATTEST_PUB_FP (fingerprint de la clave de atestación) en CI/CD > Settings > Variables" >&2
+        exit 1
+      fi
+      python3 hcma_attest.py --check --require-signature --pin "$HCMA_ATTEST_PUB_FP"
   needs: []
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'

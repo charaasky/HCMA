@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (auditoría round 2b): purga de sesiones al borrar/deshabilitar + pin de atestación en CI — 2026-12-10
+
+- **Corrección (sesiones)** `architecture/dashboard/auth.py` — `delete_user` y `update_user` NO
+  purgaban sesiones: una cookie de un `bob` borrado seguía autenticando al `bob` recreado (otro rol),
+  y deshabilitar/cambiar rol no expulsaba las sesiones activas. Ahora `delete_user` llama
+  `destroy_sessions_for(username)` tras el commit, y `update_user` lo hace cuando `enabled` pasa a 0
+  o `role` cambia (el fix de rotación de contraseña no cubría estos casos).
+- **Corrección (CI/atestación)** `.gitlab-ci.yml` — el job `python_tests` (gating) ahora exige firma
+  + pin: corre `hcma_attest.py --check --require-signature --pin "$HCMA_ATTEST_PUB_FP"`, y FALLA si
+  `HCMA_ATTEST_PUB_FP` no está definida (fail-closed). El fingerprint debe venir de una variable CI
+  (FUERA del repo; el del README es solo referencia, no autoritativo). Cierra la "falsa tranquilidad"
+  del `--check` por defecto, que aceptaba un manifest re-firmado por un atacante.
+- **Tests** `test_auth_login_security.py` — `test_delete_user_purges_sessions` y
+  `test_disable_user_purges_sessions`.
+- **Verificado por ejecución** — `test_auth_login_security.py` (0 FAIL); suite completa (215, 0 fail).
+
 ## Fix (auditoría round 2): atestación exit-codes + sesiones con tope + higiene de IDs del agente — 2026-12-10
 
 - **Corrección (atestación)** `hcma_attest.py` — antes borrar `MANIFEST.sha256.sig` degradaba el

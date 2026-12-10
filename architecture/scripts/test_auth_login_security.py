@@ -140,6 +140,26 @@ def test_password_reset_purges_sessions():
     check("rotar la contraseña purga la sesión", auth.get_session(tok) is None)
 
 
+def test_delete_user_purges_sessions():
+    # auditoría round 2: borrar y recrear el usuario no debe dejar que la cookie vieja autentique
+    # al nuevo (mismo username, otro rol).
+    auth.init()
+    auth.create_user("bob", "password123", role="user")
+    tok = auth.create_session("bob")
+    check("sesión existe antes de borrar", auth.get_session(tok) is not None)
+    auth.delete_user("bob", actor="admin")
+    check("borrar el usuario purga la sesión", auth.get_session(tok) is None)
+
+
+def test_disable_user_purges_sessions():
+    # auditoría round 2: deshabilitar al usuario expulsa sus sesiones activas.
+    auth.init()
+    auth.create_user("carol", "password123", role="user")
+    tok = auth.create_session("carol")
+    auth.update_user("carol", enabled=False)
+    check("deshabilitar el usuario purga la sesión", auth.get_session(tok) is None)
+
+
 if __name__ == "__main__":
     test_totp_anti_reuso()
     test_pbkdf2_roundtrip()
@@ -149,5 +169,7 @@ if __name__ == "__main__":
     test_session_absolute_cap()
     test_session_ttl_upper_bound()
     test_password_reset_purges_sessions()
+    test_delete_user_purges_sessions()
+    test_disable_user_purges_sessions()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
