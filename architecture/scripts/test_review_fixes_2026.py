@@ -114,6 +114,20 @@ def test_signer_home_dinamico():
     check("sin env vuelve al atributo PRIVATE_SIGNER (monkeypatch de tests)",
           FU.private_path() == FU.PRIVATE_SIGNER)
 
+    # HCMA_SIGNER_USER dinámico: el home default se deriva del usuario actual (sin HCMA_SIGNER_HOME).
+    old_user = os.environ.get("HCMA_SIGNER_USER")
+    try:
+        os.environ["HCMA_SIGNER_USER"] = "operador-nuevo"
+        check("private_path deriva home de HCMA_SIGNER_USER dinámico",
+              FU.private_path() == "/var/lib/operador-nuevo/humano_ed25519.key", FU.private_path())
+        check("public_path deriva home de HCMA_SIGNER_USER dinámico",
+              FU.public_path() == "/var/lib/operador-nuevo/humano_ed25519.pub", FU.public_path())
+    finally:
+        if old_user is None:
+            os.environ.pop("HCMA_SIGNER_USER", None)
+        else:
+            os.environ["HCMA_SIGNER_USER"] = old_user
+
 
 def test_attest_pin_sin_firma():
     # --pin debe FALLAR (exit 3) si no hay fingerprint (firma ausente), no ignorarlo en silencio.

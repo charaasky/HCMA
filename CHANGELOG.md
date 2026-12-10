@@ -8,6 +8,19 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (portabilidad): `HCMA_SIGNER_USER` dinámico + checklist de despliegue — 2026-12-10
+
+- **Fix** `hcma/_core/signer_uid.py` — `private_path()`/`public_path()` ahora derivan el home default
+  de `HCMA_SIGNER_USER` (env) si cambia en runtime (además de `HCMA_SIGNER_HOME`), vía `_signer_home()`.
+  Sin env, siguen usando el atributo de módulo (monkeypatch de tests). Cierra el último borde de las
+  rutas congeladas al import.
+- **Test** `architecture/scripts/test_review_fixes_2026.py` (+2): `private_path`/`public_path` derivan
+  home de `HCMA_SIGNER_USER` dinámico.
+- **Nuevo (doc)** `docs/DEPLOYMENT_CHECKLIST.md` — consolida los pasos de despliegue que siguen siendo
+  MANUALES/out-of-band: sudoers del monitor, clave del denylist (`HCMA_DENYLIST_KEY_FILE`),
+  `HCMA_HOST_HOME` del watcher gVisor, fingerprint de atestación, y verificación e2e.
+- **Verificado por ejecución** — `test_review_fixes_2026.py` 0 FAIL; `test_signer_uid_guard` OK.
+
 ## Fix (portabilidad): elimino el último `charasky` hardcodeado de producto/deploy — 2026-12-10
 
 El instalador principal ya tomaba `DASH_USER` (fail-closed), pero quedaban defaults con
