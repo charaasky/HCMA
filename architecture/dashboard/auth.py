@@ -542,9 +542,12 @@ def set_password(username, password):
     destroy_sessions_for(username)
 
 
-def change_own_password(username, old_password, new_password):
+def change_own_password(username, old_password, new_password, except_token=None):
     """Changes the user's own password (verifies the current one) and clears the
-    must_change_password flag. Returns True or raises ValueError."""
+    must_change_password flag. Returns True or raises ValueError.
+
+    `except_token` (opcional) preserva la sesión ACTUAL (la del dashboard que hace el cambio):
+    rotar la contraseña expulsa las demás sesiones (cookie robado), sin desloguear al legítimo."""
     if len(new_password or "") < 8:
         raise ValueError("contraseña nueva >= 8 caracteres")
     u = user(username)
@@ -560,8 +563,8 @@ def change_own_password(username, old_password, new_password):
         c.commit()
     finally:
         c.close()
-    # (auditoría #6) rotar la contraseña expulsa las sesiones activas del usuario.
-    destroy_sessions_for(username)
+    # (auditoría #6) rotar la contraseña expulsa las sesiones activas del usuario, EXCEPTO la actual.
+    destroy_sessions_for(username, except_token=except_token)
     return True
 
 
@@ -763,11 +766,15 @@ def get_session(token):
         return s
 
 
-def destroy_sessions_for(username):
+def destroy_sessions_for(username, except_token=None):
     """Purga TODAS las sesiones de `username` (p.ej. tras rotar la contraseña: un cookie robado
-    deja de valer de inmediato)."""
+    deja de valer de inmediato).
+
+    `except_token` (opcional) preserva UNA sesión —la actual— para no desloguear a quien rota su
+    PROPIA contraseña desde el dashboard."""
     with _sessions_lock:
-        for t in [t for t, s in _SESSIONS.items() if s.get("username") == username]:
+        for t in [t for t, s in _SESSIONS.items()
+                  if s.get("username") == username and t != except_token]:
             _SESSIONS.pop(t, None)
 
 

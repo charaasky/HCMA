@@ -169,6 +169,8 @@ r = ft.request({"tipo": "registrar_tarea", "id": "depl\u200boy"}, session_id="s"
 check("10a. id con ZWSP rechazado (higiene)", r.get("ok") is False, str(r))
 r = ft.request({"tipo": "registrar_tarea", "id": "deploy", "descripcion": "x"}, session_id="s")
 check("10b. id normal aceptado", r.get("ok") is True, str(r))
+r = ft.request({"tipo": "registrar_tarea", "id": "x" * (MF.MAX_TASK_ID_LEN + 1)}, session_id="s")
+check("10b2. id de longitud excesiva rechazado", r.get("ok") is False, str(r))
 _orig_ops2 = MF.MAX_AGENT_WRITE_OPS_PER_SESSION
 MF.MAX_AGENT_WRITE_OPS_PER_SESSION = 2
 try:

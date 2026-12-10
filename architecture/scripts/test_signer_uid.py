@@ -82,6 +82,8 @@ import asymmetric_signature as FA
 priv, pub = FA._boundary_paths()
 check("3a. devuelve una tupla (priv, pub)", isinstance((priv, pub), tuple) and len((priv, pub)) == 2,
       (priv, pub))
+check("3a2. sin env cae al home del firmante (sin fallback ~/.config/hcma)",
+      priv == "/var/lib/hcma-signer/humano_ed25519.key", priv)
 # override de test vía monkeypatch del atributo de módulo (no env). La env HCMA_SIGNER_TEST_DIR
 # sigue seleccionando FU en _boundary_paths(); el DIR se setea por _DIR_TEST_OVERRIDE (kill-switch
 # env eliminado de signer_uid).
