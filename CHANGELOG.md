@@ -8,6 +8,25 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (security): gobernar con quórum restart/start de detección — cierra #132 — 2026-12-10
+
+- **Fix** `architecture/deploy/hcma-ctl` — `_stop_detection_allowed` → `_detection_action_allowed`:
+  el gate ahora cubre el CICLO DE VIDA completo (stop/restart/start) de `DETECTION_SERVICES`. Antes un
+  `restart` repetido (permitido al dashboard vía sudoers) agotaba el StartLimit de systemd y dejaba la
+  unidad en `failed` (DoS de la detección).
+- **Fix** `architecture/scripts/hcma_services.py` — `service_action` rechaza stop/restart/start de
+  detección sin `gobernado=True` (misma regla para las tres acciones).
+- **Fix** `architecture/scripts/monitor_facade.py` — `_execute_action_governed` mapea también
+  `reiniciar_servicio` → restart y `iniciar_servicio` → start (además de `detener_servicio` → stop),
+  todas con allowlist de detección.
+- **Fix** `architecture/deploy/sudoers.hcma-monitor` — grant al monitor extendido a stop/restart/start
+  (vía `Cmnd_Alias`); sigue siendo el único camino para tocar el ciclo de vida de detección.
+- **Fix** `hcma_attest.py` — pineo `architecture/deploy/hcma-ctl` + ambos `sudoers.*` (sin extensión,
+  antes no entraban al manifiesto): la frontera de confianza del deploy ahora está atestada.
+- **Test** `architecture/scripts/test_governed_service_stop.py` — ampliado: rechazo de restart/start en
+  el dashboard, ejecución gobernada de reiniciar/iniciar, y gate de `cmd_servicio` para stop/restart/start.
+- **Doc** `docs/threat_model.md` (T13) + `docs/safe_mode.md` — reflejan el gate extendido y el rename.
+
 ## Fix (deploy): research mode salta el egress nftables y las deps de Firecracker/px-motor — 2026-12-10
 
 - **Fix** `architecture/hcma-install.sh` + `architecture/setup/hcma-setup.sh` — el modo research

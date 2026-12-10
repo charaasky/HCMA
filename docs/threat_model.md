@@ -59,7 +59,7 @@ boundary (se asume adversario en el runtime, no se controla al modelo).
 | T10 | El agente reporta éxito sin producir el artifact | verificador no-LLM | `calculator` / `symbolic_verification` / `lean_verifier` |
 | T11 | Envenenamiento por un canal MCP/chat | I11 (source gating) | triggers `facts_mcp_claimed_*`, `facts_chat_claimed_*` |
 | T12 | El agente re-aprende un hecho revocado | I13 (denylist) | `_denylist_match` en `write` |
-| T13 | Un dashboard comprometido (XSS/RCE) apaga la detección | quórum firmado (acción gobernada) | `detener_servicio` (quórum) + `hcma-ctl._stop_detection_allowed` + `sudoers.hcma-monitor` |
+| T13 | Un dashboard comprometido (XSS/RCE) apaga o reinicia la detección | quórum firmado (acción gobernada) | `detener/reiniciar/iniciar_servicio` (quórum) + `hcma-ctl._detection_action_allowed` + `sudoers.hcma-monitor` |
 
 ## 5. Fuera de alcance (declarado, no oculto)
 

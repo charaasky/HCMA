@@ -55,14 +55,21 @@ EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.o
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
                  "rootfs-firecracker"}  # build artifact (rootfs Debian de build_rootfs_firecracker.sh)
 
-# Archivos JSON PINEADOS que también deben quedar en la atestación (no son .py/.sh/.lean/.tla):
-# el manifiesto del modelo dense (revision + hash por archivo) y los datasets congelados de #117.
-# Si no existen aún (p.ej. el manifiesto antes de generarlo), se omiten; una vez commiteados, se cubren.
+# Archivos PINEADOS que también deben quedar en la atestación (no matchean .py/.sh/.lean/.tla):
+# el manifiesto del modelo dense (revision + hash por archivo), los datasets congelados de #117 y la
+# FRONTERA DE CONFIANZA del deploy (hcma-ctl + sudoers, sin extensión). Si no existen aún se omiten;
+# una vez commiteados, se cubren.
 PINNED = (
     "architecture/scripts/hcma-dense-model.manifest.json",
     "architecture/benchmark/data/issue117_seed.json",
     # manifiesto por declaración del spec Lean (explicar_lean): el monitor lo consulta al ratificar.
     "spec/lean/HCMA.declaraciones.json",
+    # Frontera de confianza del deploy (helper privilegiado + sudoers): sin extensión .py/.sh,
+    # el scan por extensión no las cubre; pinearlas evita que un cambio en el gate de hcma-ctl
+    # o en los sudoers pase desapercibido para la atestación.
+    "architecture/deploy/hcma-ctl",
+    "architecture/deploy/sudoers.hcma-dashboard",
+    "architecture/deploy/sudoers.hcma-monitor",
 )
 
 
