@@ -226,13 +226,17 @@ paso "[5/6] Network egress (nftables default-deny for proxy + local-only UIDs, r
 install -m 0644 -o root -g root "${SCRIPTS}/ip_global_v4.py" /etc/hcma/ip_global_v4.py
 install -m 0755 -o root -g root "${SCRIPTS}/firewall_hcma_proxy.sh" /etc/hcma/firewall_hcma_proxy.sh
 install -m 0755 -o root -g root "${SCRIPTS}/firewall_local_deny.sh" /etc/hcma/firewall_local_deny.sh
-# Pre-deploy gate: validar el ruleset con nft -c ANTES de aplicar (falla temprano ante un error de
-# sintaxis, en vez de arrancar el proxy sin la tercera capa).
-sh "${SCRIPTS}/firewall_hcma_proxy.sh" check
-sh "${SCRIPTS}/firewall_hcma_proxy.sh" apply
-# (issue #29) signer + monitor son SOLO locales (firman/almacenan): default-deny egreso.
-sh "${SCRIPTS}/firewall_local_deny.sh" check
-sh "${SCRIPTS}/firewall_local_deny.sh" apply
+if [ "${HCMA_MODE:-}" = "research" ] || [ "${HCMA_SKIP_EGRESS:-0}" = "1" ]; then
+  echo "  ⚠️  egress nftables OMITIDO (HCMA_MODE=research / HCMA_SKIP_EGRESS=1): sin default-deny de egreso."
+else
+  # Pre-deploy gate: validar el ruleset con nft -c ANTES de aplicar (falla temprano ante un error de
+  # sintaxis, en vez de arrancar el proxy sin la tercera capa).
+  sh "${SCRIPTS}/firewall_hcma_proxy.sh" check
+  sh "${SCRIPTS}/firewall_hcma_proxy.sh" apply
+  # (issue #29) signer + monitor son SOLO locales (firman/almacenan): default-deny egreso.
+  sh "${SCRIPTS}/firewall_local_deny.sh" check
+  sh "${SCRIPTS}/firewall_local_deny.sh" apply
+fi
 
 paso "[6/6] Frozen manifest + verification"
 python3 "${SCRIPTS}/system_manifest.py"
