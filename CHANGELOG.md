@@ -8,6 +8,21 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Chore (tests): skip guards para deps opcionales (git / fitz / ML-DSA) — 2026-12-10
+
+Para que la suite corra LIMPIA en cualquier contenedor (sin `git`, sin `fitz`, sin `cryptography>=45`),
+los tests que dependen de esas herramientas ahora hacen SKIP (exit 0, `SKIP: ...`) en vez de fallar:
+
+- **`tests/test_upgrade_architecture.py`** — SKIP si `git` no está en PATH (`shutil.which`).
+- **`architecture/scripts/test_extraction.py` / `test_vision_ocr.py`** — SKIP si `import fitz` falla
+  (PyMuPDF no instalado).
+- **`architecture/scripts/test_sign_checkpoint.py`** — corre `ed25519` siempre y SKIPea `mldsa44` si
+  `signature_scheme.mldsa` es `None` (cryptography<45).
+- **`architecture/scripts/test_signature_scheme.py`** — SKIP completo si ML-DSA no está disponible
+  (su propósito es la intercambiabilidad de los 4 esquemas, incluido ML-DSA).
+- **Verificado por ejecución** — los 5 tests pasan con deps presentes; `test_upgrade_architecture.py`
+  SKIPea (exit 0) con `PATH` sin `git`.
+
 ## Fix (seguridad): `_overwrite_file` no sigue symlinks (triturar un archivo ajeno) — 2026-12-10
 
 - **Fix** `hcma/_core/artifact.py` — `_overwrite_file()` abría `os.open(path, os.O_WRONLY)` SIN

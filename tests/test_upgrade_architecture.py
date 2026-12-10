@@ -180,4 +180,8 @@ class ManifestCompatibilityTest(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    import shutil
+    if shutil.which("git") is None:
+        print("SKIP: git no disponible (este test ejercita un checkout Git real)")
+        sys.exit(0)
     unittest.main()
