@@ -12,6 +12,8 @@ __pycache__/
 venv/
 env/
 .venv-semantic/
+build/
+*.egg-info/
 
 # ── Repositorios embebidos / no propios ─────────────────────────────
 agentic-context-management/

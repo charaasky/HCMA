@@ -1,17 +1,10 @@
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
 """RecallGate — deterministic memory-first recall gate + Fact type."""
-import os
-import sys
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_SCRIPTS = os.path.join(_REPO, "architecture", "scripts")
-if _SCRIPTS not in sys.path:
-    sys.path.insert(0, _SCRIPTS)
-
-from hcma_recall import resolve as _resolve  # noqa: E402
+from ._core.hcma_recall import resolve as _resolve
 
 
 @dataclass

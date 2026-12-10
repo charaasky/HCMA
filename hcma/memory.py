@@ -16,17 +16,9 @@ ADVERTENCIA (modo research): todo corre en UN proceso. Esta separación es de AP
 de seguridad: código arbitrario en el mismo proceso puede abrir el .db directamente. La frontera
 real es el modo `full` (monitor single-writer + Firecracker/vsock).
 """
-import os
-import sys
-
-_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_SCRIPTS = os.path.join(_REPO, "architecture", "scripts")
-if _SCRIPTS not in sys.path:
-    sys.path.insert(0, _SCRIPTS)
-
-from sqlite_memory import HCMAMemorySQLite as _HCMAMemorySQLite  # noqa: E402
-from monitor_facade import RESERVADOS_AGENTE as _RESERVADOS  # noqa: E402
-from monitor_facade import _norm_key_guard as _guard  # noqa: E402
+from ._core.sqlite_memory import HCMAMemorySQLite as _HCMAMemorySQLite
+from ._core.agent_policy import RESERVADOS_AGENTE as _RESERVADOS
+from ._core.agent_policy import _norm_key_guard as _guard
 
 
 class GovernedMemory:
@@ -64,7 +56,7 @@ class GovernedMemory:
 
     def recall(self, query, top_k=5, usuario=None):
         """Gate determinista memory-first: RECALL_PURO / HIT_CONTEXTUAL / HIT_CLAIMED / NO_HIT."""
-        from hcma_recall import resolve
+        from ._core.hcma_recall import resolve
         return resolve(query, self._mem, top_k=top_k, usuario=usuario)
 
     def search(self, query, top_k=5, usuario=None):

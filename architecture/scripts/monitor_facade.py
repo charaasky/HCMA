@@ -26,7 +26,6 @@ Supported operations return {ok, ...} or {ok: False, detalle}; legacy wire opera
 import json
 import os
 import sys
-import unicodedata
 
 DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
 if DEP not in sys.path and os.path.isdir(DEP):
@@ -38,6 +37,14 @@ if SCRIPTS not in sys.path:
 # Allowlist por canal (fuente única de verdad, sin dependencias). La fachada la re-enforza como
 # defensa en profundidad; el transporte (monitor_multiplex) ya filtra por canal antes de llamar acá.
 from monitor_channels import allowed_for_channel  # noqa: E402
+
+# Política de namespaces reservados: fuente única compartida con la librería hcma (research y full
+# aplican EXACTAMENTE la misma regla). El monitor importa la lista desde hcma._core en vez de
+# duplicarla (evita la deriva entre la librería y la fachada).
+_REPO = os.path.dirname(os.path.dirname(SCRIPTS))
+if _REPO not in sys.path:
+    sys.path.insert(0, _REPO)
+from hcma._core.agent_policy import RESERVADOS_AGENTE, _norm_key_guard  # noqa: E402
 
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
@@ -56,34 +63,6 @@ VALID_INTENT = {"supersede", "relearn"}
 # Para CUALQUIER otra op, un `intent` presente es la declaración gobernanza (o un intento de
 # colarla desde el agente) y debe pasar el gate de gobernanza. (colisión de campo resuelta.)
 _INTENT_EGRESS_OPS = {"pedir_egreso"}
-
-# (revisión Fable fresca, H1) namespaces de ESTADO reservados que el agente NO puede escribir por
-# `propuesta_write`. Si pudiera, forjaría estado de gobernanza (incidente:<id>=rehabilitado para
-# auto-desbloquearse, herramienta:<id>:estado=cableada para auto-cablear, tarea:<id> para robar un
-# claim) o procedencia humana (fuente=chat:usuario). Además la fuente se fija en "base".
-RESERVADOS_AGENTE = (
-    "incidente:", "herramienta:", "tarea:", "sesion:",
-    "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
-    "revocacion_pendiente:", "revocado:", "intento:", "resp:", "quorum_cambio_pendiente", "alias:",
-    "u:",
-    # (H1 re-verificado) namespaces DERIVADOS/gobernanza que el agente NO debe escribir: chunks
-    # (documentos/código), forecast (señal observada), skills/tests, documentos ingeridos, cotas
-    # físicas y fuentes. Sin esto el agente inyecta chunk:* con fuente='base' o ensucia
-    # forecast:drift:* (el trigger impide promover, pero no ensuciar la señal).
-    "chunk:", "forecast:", "skill:", "test:", "skill_test:", "skill_uso:",
-    "doc:", "cota:", "fuente:",
-    # (fidelidad, denylist incompleta por la migración ES→EN) namespaces de infraestructura/
-    # gobernanza que el agente tampoco debe escribir: tool (inglés de "herramienta"),
-    # entregable, verificacion, manifiesto y chat.
-    "tool:", "entregable:", "verificacion:", "manifiesto:", "chat:",
-    # (artifacts) el agente no escribe artefactos descargables: solo el plano confiable los
-    # registra (artifact.register_artifact), con content-addressing + lineage.
-    "artefacto:",
-    # (ratificacion del spec Lean) el humano firma la intencion NL<->formal de cada teorema como
-    # spec_ratificacion:<teorema>. Gobernanza exclusiva: el agente no puede forjar una ratificacion.
-    "spec_ratificacion:",
-)
-
 
 def _slug_skill(s):
     """Canonical skill ID slug. Must match router_skills._slug: both delegate to the standard-library
@@ -106,17 +85,6 @@ def _validate_op(op):
     if len(json.dumps(op, ensure_ascii=False)) > MAX_OP_BYTES:
         raise OpError("operation exceeds the size limit")
     return kind
-
-
-def _norm_key_guard(key):
-    """NFKC + casefold del key para el guard de namespaces reservados.
-
-    `key.startswith(RESERVADOS_AGENTE)` distingue mayúsculas y variantes Unicode (full-width/
-    homoglifos): `Chunk:x` o `Ｃｈｕｎｋ:x` evadirían el guard y el agente inyectaría estado
-    reservado (chunks/privados/revocados/...). NFKC+casefold los normaliza antes de comparar. El
-    key almacenado queda como vino; lo que importa es que no empiece por un namespace reservado en
-    su forma canónica."""
-    return unicodedata.normalize("NFKC", key).casefold()
 
 
 # Explicit mapping keeps protocol operation names independent of Python method names.
