@@ -31,6 +31,11 @@ AUTH_DB = os.environ.get(
     "HCMA_DASH_AUTH_DB",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "auth.db"))
 SESSION_TTL = int(os.environ.get("HCMA_DASH_SESSION_TTL", "43200"))  # 12 h
+# (auditoría #6) la sesión es DESLIZANTE (renueva en cada acceso), así que sin tope absoluto un
+# cookie usado cada tanto vive indefinidamente. SESSION_MAX_AGE es el techo duro de vida; y
+# MAX_SESSION_TTL acota el TTL por-usuario que el dashboard puede pedir (antes aceptaba 10^9 s).
+SESSION_MAX_AGE = int(os.environ.get("HCMA_DASH_SESSION_MAX_AGE", str(7 * 24 * 3600)))  # 7 días
+MAX_SESSION_TTL = int(os.environ.get("HCMA_DASH_SESSION_TTL_MAX", str(24 * 3600)))      # 24 h
 
 # Anti-brute-force: EXPONENTIAL BACKOFF (no hard full-day lock). Each consecutive failure
 # since the last success doubles the lockout: 1 min, 2, 4, 8, ... capped at
@@ -527,6 +532,8 @@ def set_password(username, password):
         c.commit()
     finally:
         c.close()
+    # (auditoría #6) rotar la contraseña expulsa las sesiones activas: un cookie robado deja de valer.
+    destroy_sessions_for(username)
 
 
 def change_own_password(username, old_password, new_password):
@@ -547,6 +554,8 @@ def change_own_password(username, old_password, new_password):
         c.commit()
     finally:
         c.close()
+    # (auditoría #6) rotar la contraseña expulsa las sesiones activas del usuario.
+    destroy_sessions_for(username)
     return True
 
 
@@ -703,42 +712,54 @@ def touch_login(username):
 
 # ── sessions (in memory) ─────────────────────────────────────────────────────
 def session_ttl_for(username):
-    """Effective session TTL for a user (their `session_ttl` or the global default)."""
+    """Effective session TTL for a user (their `session_ttl` or the global default).
+
+    Acotado por MAX_SESSION_TTL: el dashboard no puede pedir un TTL arbitrariamente grande."""
     u = user(username)
     if u and u.get("session_ttl"):
         try:
-            return max(60, int(u["session_ttl"]))
+            ttl = int(u["session_ttl"])
+            return max(60, min(ttl, MAX_SESSION_TTL))
         except (ValueError, TypeError):
             pass
-    return SESSION_TTL
+    return min(SESSION_TTL, MAX_SESSION_TTL)
 
 
 def create_session(username):
     ttl = session_ttl_for(username)
     token = secrets.token_urlsafe(32)
+    now = time.time()
     with _sessions_lock:
-        _SESSIONS[token] = {"username": username, "expires": time.time() + ttl, "ttl": ttl}
+        _SESSIONS[token] = {"username": username, "expires": now + ttl, "ttl": ttl,
+                            "max_expires": now + SESSION_MAX_AGE}
         _gc_sessions()
     return token
 
 
 def get_session(token):
-    """Devuelve la sesión de `token`, aplicando el timeout POR INACTIVIDAD (deslizante).
+    """Devuelve la sesión de `token`, aplicando timeout por INACTIVIDAD + tope absoluto.
 
-    Auditoría #6: antes `expires` era un vencimiento ABSOLUTO fijado al crear la sesión (12 h fijas,
-    sin timeout por inactividad). Ahora cada acceso autenticado renueva `expires = now + ttl`, de
-    modo que la sesión cae `ttl` segundos después de la ÚLTIMA actividad, no a las `ttl` de haberse
-    creado. `ttl` es el `session_ttl` del usuario (seteable desde el dashboard) o `SESSION_TTL`."""
+    Auditoría #6: `expires` se renueva en cada acceso (deslizante), PERO `max_expires` es un techo
+    ABSOLUTO fijado al crear la sesión: por más actividad que haya, la sesión cae a los
+    SESSION_MAX_AGE segundos. Así un cookie robado usado cada tanto no vive indefinidamente."""
     with _sessions_lock:
         s = _SESSIONS.get(token)
         if not s:
             return None
         now = time.time()
-        if s["expires"] < now:
+        if s["expires"] < now or s.get("max_expires", 0) < now:
             _SESSIONS.pop(token, None)
             return None
         s["expires"] = now + s["ttl"]  # deslizante: renueva la ventana de inactividad
         return s
+
+
+def destroy_sessions_for(username):
+    """Purga TODAS las sesiones de `username` (p.ej. tras rotar la contraseña: un cookie robado
+    deja de valer de inmediato)."""
+    with _sessions_lock:
+        for t in [t for t, s in _SESSIONS.items() if s.get("username") == username]:
+            _SESSIONS.pop(t, None)
 
 
 def destroy_session(token):

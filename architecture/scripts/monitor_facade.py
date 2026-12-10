@@ -44,7 +44,7 @@ from monitor_channels import allowed_for_channel  # noqa: E402
 _REPO = os.path.dirname(os.path.dirname(SCRIPTS))
 if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
-from hcma._core.agent_policy import RESERVADOS_AGENTE, _norm_key_guard, agent_key_violation  # noqa: E402
+from hcma._core.agent_policy import RESERVADOS_AGENTE, _norm_key_guard, agent_key_violation, key_hygiene_violation  # noqa: E402
 
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
@@ -232,6 +232,29 @@ class MonitorFacade:
                                      ("key", "value", "unit", "version", "verified",
                                       "authority", "stale", "fuente", "meta", "derived_from")}}
 
+    def _charge_agent_budget(self, op, session_id):
+        """Cuota de escritura del agente por sesión (issue #122, extendida a TODAS las ops que
+        escriben). Cuenta el op en bruto; el budget es por session_id (resetea con el boot)."""
+        sid = session_id or "<anon>"
+        budget = self._agent_write_budget.setdefault(sid, {"bytes": 0, "ops": 0})
+        op_size = len(json.dumps(op, ensure_ascii=False))
+        if (budget["bytes"] + op_size > MAX_AGENT_WRITE_BYTES_PER_SESSION
+                or budget["ops"] + 1 > MAX_AGENT_WRITE_OPS_PER_SESSION):
+            raise OpError("agent write budget exceeded for this session")
+        budget["bytes"] += op_size
+        budget["ops"] += 1
+
+    def _require_task_id(self, tid):
+        """Valida el id de tarea del agente: str no vacío y sin invisibles/confusables (higiene).
+
+        Auditoría: `registrar_tarea` solo exigía str no vacío, así que aceptaba IDs con ZWSP/NBSP/
+        cirílico/bidi (lookalikes) y de 1 MB."""
+        if not isinstance(tid, str) or not tid:
+            raise OpError("requires id str")
+        motivo = key_hygiene_violation(tid)
+        if motivo:
+            raise OpError(f"id inválido: {motivo}")
+
     def _op_proposal_write(self, op, session_id=None):
         # The agent declares key/value/unit; the monitor derives verified, authority and version.
         # `propuesta_write` writes an unverified proposal. The agent cannot declare verified=True:
@@ -243,14 +266,7 @@ class MonitorFacade:
             raise OpError("propuesta_write requires key str")
         # Cuota por sesión (issue #122): el agente no puede llenar el disco. Se cuenta el op en
         # bruto; el budget es por session_id y resetea con la sesión (boot-id), no con el disco.
-        sid = session_id or "<anon>"
-        budget = self._agent_write_budget.setdefault(sid, {"bytes": 0, "ops": 0})
-        op_size = len(json.dumps(op, ensure_ascii=False))
-        if (budget["bytes"] + op_size > MAX_AGENT_WRITE_BYTES_PER_SESSION
-                or budget["ops"] + 1 > MAX_AGENT_WRITE_OPS_PER_SESSION):
-            raise OpError("agent write budget exceeded for this session")
-        budget["bytes"] += op_size
-        budget["ops"] += 1
+        self._charge_agent_budget(op, session_id)
         # (fresh Fable review, H1) the agent does NOT declare `source` nor write reserved state
         # namespaces: the monitor fixes the source and validates the namespace. Thus it cannot
         # forge human provenance nor governance state (incident/tool/task/...).
@@ -778,10 +794,12 @@ class MonitorFacade:
         tid = op.get("id")
         description = op.get("descripcion", "")
         depends_on = op.get("depends_on", [])
-        if not isinstance(tid, str) or not tid:
-            raise OpError("registrar_tarea requires id str")
+        self._require_task_id(tid)
         if not isinstance(depends_on, list) or not all(isinstance(d, str) for d in depends_on):
             raise OpError("registrar_tarea requires depends_on a list of strings")
+        # (auditoría) presupuesto de escritura: registrar_tarea escribe `tarea:<id>` y antes NO
+        # estaba sujeto a la cuota (permitía 135 MB en 150 tareas).
+        self._charge_agent_budget(op, session_id)
         import task_pool as T
         try:
             key = T.register(self.memory, tid, description=description, depends_on=depends_on,
@@ -794,8 +812,7 @@ class MonitorFacade:
         """Atomically claim a ready task. The monitor transport injects `session_id`; the
         agent does not declare it. The single writer ensures one winner per task."""
         tid = op.get("id")
-        if not isinstance(tid, str) or not tid:
-            raise OpError("tomar_tarea requires id str")
+        self._require_task_id(tid)
         import task_pool as T
         tomada = T.take_task(self.memory, tid, session_id)
         return {"ok": tomada, "tomada": tomada,
@@ -805,8 +822,7 @@ class MonitorFacade:
         tid = op.get("id")
         result_ref = op.get("resultado_ref")
         evidence_hash = op.get("evidencia_hash")
-        if not isinstance(tid, str) or not tid:
-            raise OpError("resolver_tarea requires id str")
+        self._require_task_id(tid)
         import task_pool as T
         resuelta = T.resolve(self.memory, tid, session_id, result_ref, evidence_hash)
         return {"ok": True, "resuelta": resuelta,
@@ -815,8 +831,7 @@ class MonitorFacade:
     def _op_fail_task(self, op, session_id=None):
         tid = op.get("id")
         reason = op.get("motivo", "")
-        if not isinstance(tid, str) or not tid:
-            raise OpError("fallar_tarea requires id str")
+        self._require_task_id(tid)
         import task_pool as T
         fallida = T.fail(self.memory, tid, session_id, reason=reason)
         return {"ok": True, "fallida": fallida,

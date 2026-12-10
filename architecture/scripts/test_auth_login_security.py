@@ -105,11 +105,49 @@ def test_session_inactivity_timeout():
         auth.SESSION_TTL = orig
 
 
+def test_session_absolute_cap():
+    # auditoría round 2: la sesión es deslizante, pero debe tener un TOPE ABSOLUTO (max_expires).
+    auth.init()
+    orig = auth.SESSION_TTL
+    auth.SESSION_TTL = 2
+    try:
+        tok = auth.create_session("u_cap")
+        # simular que el tope absoluto ya venció (pero el deslizante no)
+        with auth._sessions_lock:
+            auth._SESSIONS[tok]["max_expires"] = time.time() - 1
+        check("sesión expira por tope absoluto aunque el deslizante siga vivo",
+              auth.get_session(tok) is None)
+    finally:
+        auth.SESSION_TTL = orig
+
+
+def test_session_ttl_upper_bound():
+    # auditoría round 2: el TTL por-usuario debe estar acotado (antes aceptaba 10^9 s).
+    auth.init()
+    auth.create_user("u_bound", "password123", role="user", session_ttl=10**9)
+    ttl = auth.session_ttl_for("u_bound")
+    check("session_ttl acotado a MAX_SESSION_TTL", ttl <= auth.MAX_SESSION_TTL, ttl)
+    check("session_ttl >= 60 (mínimo)", ttl >= 60, ttl)
+
+
+def test_password_reset_purges_sessions():
+    # auditoría round 2: rotar la contraseña debe expulsar las sesiones activas (cookie robado).
+    auth.init()
+    auth.create_user("u_purge", "password123", role="user")
+    tok = auth.create_session("u_purge")
+    check("sesión existe antes de rotar", auth.get_session(tok) is not None)
+    auth.set_password("u_purge", "nuevapass456")
+    check("rotar la contraseña purga la sesión", auth.get_session(tok) is None)
+
+
 if __name__ == "__main__":
     test_totp_anti_reuso()
     test_pbkdf2_roundtrip()
     test_sessions_thread_safe()
     test_ip_lockout_after_many_failures()
     test_session_inactivity_timeout()
+    test_session_absolute_cap()
+    test_session_ttl_upper_bound()
+    test_password_reset_purges_sessions()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

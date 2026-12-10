@@ -8,6 +8,28 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (auditoría round 2): atestación exit-codes + sesiones con tope + higiene de IDs del agente — 2026-12-10
+
+- **Corrección (atestación)** `hcma_attest.py` — antes borrar `MANIFEST.sha256.sig` degradaba el
+  chequeo a exit 0 y no había forma de fijar el fingerprint esperado (solo comparar 64 hex a ojo).
+  Ahora `--check` acepta `--require-signature` (ausencia de firma => exit 3) y `--pin <fingerprint>`
+  (o env `HCMA_ATTEST_PUB_FP`; desajuste => exit 3). Exit codes: 0 ok · 1 drift · 2 sin manifest ·
+  3 firma inválida/ausente-requerida/pin-mismatch. `check()` pasa `SIG` explícito (no por default)
+  para que los tests puedan monkeypatchear.
+- **Corrección (sesiones)** `architecture/dashboard/auth.py` — tres defensas: (1) `SESSION_MAX_AGE`
+  (tope ABSOLUTO de vida, default 7 días; antes una sesión deslizante usada cada tanto vivía
+  indefinidamente); (2) `MAX_SESSION_TTL` (cota superior del TTL por-usuario, default 24 h; antes
+  aceptaba 10^9 s); (3) `destroy_sessions_for(username)` purga las sesiones al rotar la contraseña
+  (`set_password`/`change_own_password`), así un cookie robado deja de valer de inmediato.
+- **Corrección (IDs del agente)** `architecture/scripts/monitor_facade.py` — `_require_task_id`
+  aplica `key_hygiene_violation` a los ids de `registrar_tarea`/`tomar_tarea`/`resolver_tarea`/
+  `fallar_tarea` (antes solo `str` no vacío: aceptaba ZWSP/NBSP/cirílico/bidi y 1 MB). Y
+  `_charge_agent_budget` extiende la cuota de escritura por sesión (antes solo en `propuesta_write`)
+  a `registrar_tarea` (permitía ~135 MB en 150 tareas sin rechazo).
+- **Tests** `test_attest_signature.py` (`check` con pin/require-signature), `test_auth_login_security.py`
+  (tope absoluto, cota de TTL, purga al rotar), `test_monitor_facade.py` ([10] higiene+presupuesto).
+- **Verificado por ejecución** — los tres tests (0 FAIL); suite completa (215, 0 fail).
+
 ## Fix (higiene): leak de temp dirs ngspice en `cross_check.py` — 2026-12-10
 
 - **Corrección (higiene, no seguridad)** `architecture/scripts/cross_check.py` `mutacion_serie_paralelo` —

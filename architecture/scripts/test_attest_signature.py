@@ -105,8 +105,41 @@ def main():
         check("fingerprint de la clave ajena difiere del autor",
               v4["fingerprint"] != v["fingerprint"])
 
+    # 7. --require-signature / --pin (exit codes; auditoría round 2)
+    test_check_require_signature_and_pin(FA, mod)
+
     print(f"\nRESULT: {FAIL} FAIL")
     sys.exit(1 if FAIL else 0)
+
+
+def test_check_require_signature_and_pin(FA, mod):
+    """--require-signature / --pin: ausencia de firma o desajuste de fingerprint deben dar exit
+    != 0. Auditoría: antes borrar el .sig degradaba el chequeo a exit 0 (no detectable por CI)."""
+    files = mod._scan()
+    with tempfile.TemporaryDirectory() as d:
+        mf = {"schema": 1, "commit": "x", "files": files}
+        mp = os.path.join(d, "MANIFEST.sha256")
+        with open(mp, "w") as f:
+            json.dump(mf, f, sort_keys=True)
+        sp = os.path.join(d, "MANIFEST.sha256.sig")
+        priv_pem, pub_hex = FA.generate_key_pair()
+        kp = os.path.join(d, "k")
+        with open(kp, "wb") as f:
+            f.write(priv_pem)
+        mod.sign(manifest_path=mp, sig_path=sp, private_key_path=kp)
+        fp = mod._fingerprint(pub_hex)
+        orig_M, orig_S = mod.MANIFEST, mod.SIG
+        try:
+            mod.MANIFEST, mod.SIG = mp, sp
+            check("check() sin flags => 0", mod.check() == 0)
+            check("check(pin correcto) => 0", mod.check(pin=fp) == 0)
+            check("check(pin incorrecto) => 3", mod.check(pin="0" * 64) == 3)
+            check("check(require_signature, con sig) => 0", mod.check(require_signature=True) == 0)
+            mod.MANIFEST, mod.SIG = mp, os.path.join(d, "nope.sig")
+            check("check(require_signature, sin sig) => 3", mod.check(require_signature=True) == 3)
+            check("check(sin require, sin sig) => 0", mod.check() == 0)
+        finally:
+            mod.MANIFEST, mod.SIG = orig_M, orig_S
 
 
 if __name__ == "__main__":
