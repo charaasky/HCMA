@@ -154,6 +154,11 @@ fi
 echo "  pin set: ${PIN_RAW}"
 
 paso "[3/6] Deployment + execution ledgers + audit group (read-only)" "[3/6] Despliegue + ledgers de ejecución + grupo de auditoría (solo lectura)"
+# The deployers below print the dashboard access info when run standalone. Here they are nested,
+# so we suppress them and print the access info ONCE at the end. If a parent (hcma-install.sh)
+# already suppressed it, we stay quiet too (it prints its own full ACCESS block).
+_ACCESS_PARENT_SUPPRESSED="${HCMA_ACCESS_SUPPRESS:-}"
+export HCMA_ACCESS_SUPPRESS=1
 sh "${SCRIPTS}/deploy_monitor_lib.sh"
 sh "${SCRIPTS}/deploy_proxy_lib.sh"
 # hcma-audit group (gid 1002): read-only for the dashboard user. The agent (101) is NOT a member.
@@ -276,3 +281,6 @@ echo "================================================================"
 t " Setup complete. If verification reported a failure, review the corresponding step." " Setup completo. Si la verificación reportó un fallo, revisá el paso correspondiente."
 t " The state CUTOVER ceremony (checkpoint + store to monitor) is manual: see README.md." " La ceremonia de CUTOVER de estado (checkpoint + store al monitor) es manual: ver README.md."
 echo "================================================================"
+if [ -z "${_ACCESS_PARENT_SUPPRESSED}" ]; then
+  sh "${SCRIPTS}/dashboard_access.sh"
+fi

@@ -204,6 +204,9 @@ else
 fi
 
 step "[2/6] HCMA core (monitor / proxy / dashboard / signing)" "[2/6] Núcleo HCMA (monitor / proxy / dashboard / firmado)"
+# hcma-setup.sh prints the dashboard access info at its end; as the outer installer we print the
+# full ACCESS block at the very end, so suppress setup's copy to avoid printing the URL twice.
+export HCMA_ACCESS_SUPPRESS=1
 sh "${REPO}/architecture/setup/hcma-setup.sh"
 if [ "${HCMA_MODE:-}" = "research" ]; then
   # Propagar research mode al dashboard (EnvironmentFile=/etc/hcma/dash.env).
