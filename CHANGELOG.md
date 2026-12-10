@@ -8,6 +8,33 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (seguridad): 4 bugs de revisión adversarial — ancla atómica, UID real, stale+authority, purge sin tombstones anidados — 2026-12-10
+
+Revisión externa encontró 4 bugs concretos; verificados contra el código y corregidos (cada test nuevo FALLA contra el código anterior):
+
+- **Fix** `hcma/_core/public_anchor.py` — `anchor()` escribía el `.head` FUERA del `flock` (lock ya
+  liberado) y con `open(...,"w")` (truncado, no atómico): con dos escritores concurrentes un proceso
+  podía leer un `.head` viejo o dejar un `.head` desfasado, rompiendo la cadena. Ahora `_write_head`
+  es atómico (tmp + fsync + `os.replace`) y se ejecuta DENTRO del lock (mismo patrón que
+  `ExecutionLedger`).
+- **Fix** `hcma/_core/signer_uid.py` — `_es_signer()` usaba `getpass.getuser()`, que lee
+  `LOGNAME`/`USER`/`LNAME`/`USERNAME` (spoofeables sin correr con ese UID): cualquier proceso con
+  `USER=hcma-signer` se hacía pasar por firmante. Ahora deriva el nombre del UID REAL
+  (`pwd.getpwuid(os.getuid())`, fail-closed si el UID no está en passwd). Además `private_path()`/
+  `public_path()`/`require_uid_boundary()` resuelven el override de test (`HCMA_SIGNER_TEST_DIR`) en
+  cada llamada (env con fallback al atributo de módulo, para no romper el monkeypatch de los tests).
+- **Fix** `hcma/_core/sqlite_memory.py` `mark_stale_source()` — marcaba `stale=1` SIN `authority=0`:
+  una fila canónica (authority=1) coincidente violaba el `CHECK (authority=0 OR (verified=1 AND
+  stale=0))` → `IntegrityError`. Ahora `stale=1, authority=0` (igual que `retract()`/`delete()`).
+- **Fix** `hcma/_core/sqlite_memory.py` `purge_user()` — listaba las claves privadas del dueño con
+  `LIKE 'u:<dueño>:%'`, lo que incluía los tombstones (`u:<dueño>:revocado:<k>`) y memos de intención
+  (`u:<dueño>:intento:<k>`); `delete()` sobre un tombstone creaba un tombstone anidado
+  (`u:<dueño>:revocado:revocado:<k>`). Ahora `_es_internal_key()` excluye esas claves internas.
+- **Test** `architecture/scripts/test_review_fixes_2026.py` (4 casos): anclado concurrente íntegro,
+  `_es_signer` inmune a USER/LOGNAME forjados, `mark_stale_source` sobre canónico sin IntegrityError,
+  y `purge_user` sin tombstone anidado.
+- **Verificado por ejecución** — `test_review_fixes_2026.py` 0 FAIL; suite completa verde (233 files).
+
 ## Fix (safe-mode): el SOC emite el incidente `vector=contaminacion` (última línea aguas arriba) — 2026-12-10
 
 Cerrada la última integración del detector de contaminación (docs/safe_mode.md §4): la máquina ya leía

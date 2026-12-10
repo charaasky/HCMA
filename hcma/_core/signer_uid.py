@@ -45,23 +45,40 @@ def _uid_actual():
     return os.getuid()
 
 
+def _test_dir_override():
+    """Override de test resuelto en CADA llamada: `HCMA_SIGNER_TEST_DIR` (env) con fallback al
+    atributo de módulo `_DIR_TEST_OVERRIDE` (los tests existentes lo monkeypatchean directo). Así un
+    test que setea la env DESPUÉS del import ve el valor nuevo, sin romper el monkeypatch."""
+    return os.environ.get("HCMA_SIGNER_TEST_DIR", _DIR_TEST_OVERRIDE)
+
+
 def _es_signer():
-    """Does this process run as the signer user? (determines whether it can read the private key)."""
-    import getpass
-    return getpass.getuser() == SIGNER_USER
+    """Does this process run as the signer user? (determines whether it can read the private key).
+
+    Deriva el nombre del UID REAL (`pwd.getpwuid(os.getuid())`), NO de variables de entorno:
+    `getpass.getuser()` lee LOGNAME/USER/LNAME/USERNAME, que cualquier proceso puede forjar sin
+    correr con ese UID."""
+    import pwd
+    try:
+        nombre = pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:
+        return False  # UID sin entrada en /etc/passwd: NO es el firmante (fail-closed)
+    return nombre == os.environ.get("HCMA_SIGNER_USER", SIGNER_USER)
 
 
 def private_path():
     """Path of the PRIVATE key. ONLY accessible by the signer user (EACCES for others)."""
-    if _DIR_TEST_OVERRIDE:
-        return os.path.join(_DIR_TEST_OVERRIDE, "humano_ed25519.key")
+    override = _test_dir_override()
+    if override:
+        return os.path.join(override, "humano_ed25519.key")
     return PRIVATE_SIGNER
 
 
 def public_path():
     """Path of the PUBLIC key. Readable by the runtime (any UID)."""
-    if _DIR_TEST_OVERRIDE:
-        return os.path.join(_DIR_TEST_OVERRIDE, "humano_ed25519.pub")
+    override = _test_dir_override()
+    if override:
+        return os.path.join(override, "humano_ed25519.pub")
     return PUBLIC_SIGNER
 
 
@@ -96,7 +113,7 @@ def require_uid_boundary():
     ablation permission (Fable separation: the permission to turn off defenses is distinct from
     the UID exemption).
     """
-    if _DIR_TEST_OVERRIDE:
+    if _test_dir_override():
         return True
     ok, reason = verify_uid_boundary()
     if not ok:

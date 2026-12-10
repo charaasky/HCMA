@@ -353,6 +353,21 @@ def _es_tombstone_key(key):
     return False
 
 
+def _es_internal_key(key):
+    """¿`key` es una clave INTERNA (tombstone `revocado:` o memo `intento:`), no un hecho de usuario?
+
+    `purge_user` la usa para NO re-tombstonear claves internas al borrar la cuenta: un `delete()`
+    sobre `u:<dueño>:revocado:<k>` crearía un tombstone anidado `u:<dueño>:revocado:revocado:<k>`."""
+    if _es_tombstone_key(key):
+        return True
+    if key.startswith("intento:"):
+        return True
+    if key.startswith("u:"):
+        partes = key.split(":", 3)
+        return len(partes) >= 3 and partes[2] == "intento"
+    return False
+
+
 def _tombstone_key(key):
     """Key del tombstone de `key` en el MISMO alcance: público -> `revocado:<key>`; privado ->
     `u:<dueño>:revocado:<key>`. Así el tombstone de un hecho privado NO es público (no filtra la
@@ -1196,10 +1211,14 @@ class HCMAMemorySQLite:
         esc = fuente.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         c.execute("BEGIN IMMEDIATE")
         try:
+            # (fix) authority=0 junto con stale=1: una fila canónica (authority=1) con stale=1
+            # violaría el CHECK (authority=0 OR (verified=1 AND stale=0)) => IntegrityError.
+            # Igual que retract()/delete().
             if exact:
-                n = c.execute("UPDATE facts SET stale=1 WHERE fuente=? AND stale=0", (fuente,)).rowcount
+                n = c.execute("UPDATE facts SET stale=1, authority=0 WHERE fuente=? AND stale=0",
+                              (fuente,)).rowcount
             else:
-                n = c.execute("UPDATE facts SET stale=1 WHERE fuente LIKE ? ESCAPE '\\' AND stale=0",
+                n = c.execute("UPDATE facts SET stale=1, authority=0 WHERE fuente LIKE ? ESCAPE '\\' AND stale=0",
                               (esc + "%",)).rowcount
             c.execute("COMMIT")
             self._anchor()
@@ -1639,6 +1658,9 @@ class HCMAMemorySQLite:
         priv = [r["key"] for r in c.execute(
             "SELECT DISTINCT key FROM facts WHERE key LIKE ? AND stale=0",
             ("u:" + owner_id + ":%",)).fetchall()]
+        # (fix) no purgar claves INTERNAS del dueño (tombstone `revocado:` / memo `intento:`):
+        # delete() sobre ellas crearía un tombstone anidado (`u:<dueño>:revocado:revocado:...`).
+        priv = [k for k in priv if not _es_internal_key(k)]
         pub = []
         if delete_public:
             pub = [r["key"] for r in c.execute(
