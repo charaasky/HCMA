@@ -125,6 +125,8 @@ architecture/firecracker/linux-*/
 # y está content-addressed en MANIFEST.sha256 (hcma_attest.PINNED). Se regenera con
 # `lean_spec_audit.py --generate-manifest`.
 !spec/lean/HCMA.declaraciones.json
+# Build artifacts de lake (regenerables); lake-manifest.json también es local.
+spec/lean/.lake/
 
 # artefactos de TLC (regenerables)
 spec/tla/states/

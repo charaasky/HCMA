@@ -65,7 +65,7 @@ def main():
     err = _captured_stderr(lambda: out.append(MC.retrieve("luna")))
     check("fallo de apertura devuelve [] (degradación sin crash)", out == [[]], out)
     check("fallo de apertura se LOGUEA en stderr (no silencioso)",
-          "memory-first DEGRADED" in err, err[:200])
+          "memory-first STORE_UNAVAILABLE" in err, err[:200])
     os.rmdir(d)
 
     # 3) un archivo CORRUPTO (falla de búsqueda, no de apertura) también se LOGUEA ahora:

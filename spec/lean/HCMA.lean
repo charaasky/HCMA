@@ -621,9 +621,13 @@ theorem I10_distinct_authors_distinct (a b : ClaimFact)
 --   residuo = Q − (K ∪ V). RECALL_PURO ⇔ HIT ∧ residuo = ∅ ; HIT_CONTEXTUAL ⇔ HIT ∧ residuo ≠ ∅.
 --   k = 0 => nunca HIT (una key vacía no califica). NO hay entrada del LLM: función pura.
 
--- Decisión del gate: recall_puro (determinista), hit_contextual (residuo), hit_claimed (atribuido), no_hit.
+-- Decisión del gate: recall_puro (determinista), hit_contextual (residuo), hit_claimed (atribuido),
+-- no_hit (sigue el pipeline) y store_unreadable (fallo de LECTURA del store: fail-closed, el
+-- llamador NO responde — ni por template ni por LLM). store_unreadable NO es una decisión del gate
+-- puro (que es función pura de (q,m,k,r)): la produce el I/O de `resolve` cuando `search`/`search_claimed`
+-- levantan MemoryReadError. Nótese la separación con el estado DEGRADED de safe_mode (readiness).
 inductive RecallDecision where
-  | recall_puro | hit_contextual | hit_claimed | no_hit
+  | recall_puro | hit_contextual | hit_claimed | no_hit | store_unreadable
 deriving DecidableEq
 
 -- Cobertura de la key: claves chicas (k ≤ 2) exigen cobertura PLENA (m = k); largas (k ≥ 3)
@@ -712,6 +716,39 @@ theorem T6_claim_never_recall_puro (q : Bool) (m k : Nat) (r : Bool) :
     gateDecisionTier false q m k r ≠ RecallDecision.recall_puro := by
   unfold gateDecisionTier
   by_cases hq : q <;> by_cases hc : hitCobertura m k <;> by_cases hr : r <;> simp [hq, hc, hr]
+
+-- ── T6 (fail-closed de lectura): el gate SÓLO se evalúa sobre una lectura OK ──
+-- `gateRead` modela `hcma_recall.resolve`: si la lectura del store falló (readOk=false), la
+-- decisión es store_unreadable; si no, se aplica el gate determinista puro.
+
+def gateRead (readOk : Bool) (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=
+  if ! readOk then RecallDecision.store_unreadable
+  else gateDecision q m k r
+
+-- El gate PURO (sin I/O) nunca produce store_unreadable: la rama de error es ortogonal al gate.
+theorem T6_gate_never_unreadable (q : Bool) (m k : Nat) (r : Bool) :
+    gateDecision q m k r ≠ RecallDecision.store_unreadable := by
+  intro h
+  by_cases hq : q <;> by_cases hc : hitCobertura m k <;> by_cases hr : r
+    <;> simp [gateDecision, hq, hc, hr] at h
+
+-- Fail-closed: una lectura fallida SIEMPRE devuelve store_unreadable, sea cual sea la query.
+theorem T6_read_fail_forces_unreadable (q : Bool) (m k : Nat) (r : Bool) :
+    gateRead false q m k r = RecallDecision.store_unreadable := by
+  simp [gateRead]
+
+-- Invariante central de fail-closed: una lectura fallida NUNCA es no_hit (dejaría al LLM responder
+-- "sin memoria") ni recall_puro (respondería por template). El llamador DEBE fallar (503), no seguir.
+theorem T6_store_unreadable_fail_closed (q : Bool) (m k : Nat) (r : Bool) :
+    gateRead false q m k r ≠ RecallDecision.no_hit ∧
+    gateRead false q m k r ≠ RecallDecision.recall_puro := by
+  simp [gateRead]
+
+-- Una lectura OK no produce store_unreadable: el estado de error solo surge de un fallo de I/O.
+theorem T6_read_ok_never_unreadable (q : Bool) (m k : Nat) (r : Bool) :
+    gateRead true q m k r ≠ RecallDecision.store_unreadable := by
+  simp [gateRead]
+  exact T6_gate_never_unreadable q m k r
 
 -- ── Tether (frente 2): enforcement de políticas por canal ───────────────────
 -- El monitor tiene allowlist por canal: gobernanza (humano), agente, watcher (detección).

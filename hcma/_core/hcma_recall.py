@@ -16,6 +16,10 @@ Decision:
   - HIT_CONTEXTUAL   -> the key matches but the query asks something more: render the fact and the
                         LLM answers below (advisory).
   - NO_HIT           -> continue the pipeline (cortex / LLM).
+  - HIT_CLAIMED      -> a claim with solid key coverage: ATTRIBUTED answer, not deterministic.
+  - STORE_UNAVAILABLE-> the store read failed (MemoryReadError): fail-closed, the caller MUST NOT
+                        answer (neither by template nor by LLM). Named distinctly from safe-mode's
+                        DEGRADED (NORMAL/DEGRADED/FROZEN), which is an unrelated readiness state.
 
 Rule (sets, independent of corpus size):
   Q = norm(query)   K = norm(key tokens)   V = norm(value)
@@ -184,7 +188,7 @@ def resolve(query, memory, top_k=5, usuario=None):
     try:
         cands = _search(memory, "search", q, top_k, usuario, strict=True)
     except MemoryReadError as e:
-        return {"tipo": "DEGRADED", "hechos": [], "tier": None,
+        return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "error": str(e)}}
 
     hits, relevant = _evaluate(cands, Q)
@@ -212,7 +216,7 @@ def resolve(query, memory, top_k=5, usuario=None):
     try:
         cands_c = _search(memory, "search_claimed", q, top_k, usuario, strict=True)
     except MemoryReadError as e:
-        return {"tipo": "DEGRADED", "hechos": [], "tier": None,
+        return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "error": str(e)}}
     hits_c, relevant_c = _evaluate(cands_c, Q)
 

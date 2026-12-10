@@ -357,6 +357,22 @@ d4 = RC.resolve("cual es la capital de francia", m11, top_k=5)
 check("T6_no_hit", "sin cobertura => NO_HIT", d4["tipo"] == "NO_HIT", d4)
 m11.close()
 
+# T6 (fail-closed de lectura): un store corrupto => STORE_UNAVAILABLE (no NO_HIT ni RECALL_PURO).
+db_c = _tmp()
+mc = HCMAMemorySQLite(db_c)
+mc.write("color_perro", "gris", source="usuario", verified=True)
+mc.close()
+with open(db_c, "wb") as f:
+    f.write(b"esto no es una base sqlite" * 64)
+mcorrupt = HCMAMemorySQLite(db_c, create_schema=False, read_only=True)
+try:
+    dcorrupt = RC.resolve("de qué color es mi perro", mcorrupt, top_k=5)
+    check("T6_store_unreadable", "store corrupto => STORE_UNAVAILABLE (fail-closed, no NO_HIT)",
+          dcorrupt["tipo"] == "STORE_UNAVAILABLE", dcorrupt["tipo"])
+finally:
+    mcorrupt.close()
+    os.remove(db_c)
+
 # ── Tether: allowlist por canal (política) ──
 import monitor_multiplex as MP
 gov_only = {"eliminar_hecho", "registrar_pubkey_hecho", "rehabilitar_incidente",

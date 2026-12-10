@@ -79,6 +79,13 @@ def _gate_tier(v, q, m, k, r):
     return "recall_puro" if v else "hit_claimed"
 
 
+def _gate_read(ok, q, m, k, r):
+    # fail-closed: una lectura fallida NUNCA evalúa el gate (store_unreadable).
+    if not ok:
+        return "store_unreadable"
+    return _gate(q, m, k, r)
+
+
 def python_for(spec):
     kind = spec[0]
     if kind == "reserved":
@@ -95,6 +102,8 @@ def python_for(spec):
         return _gate(spec[1], spec[2], spec[3], spec[4])
     if kind == "gate_tier":
         return _gate_tier(spec[1], spec[2], spec[3], spec[4], spec[5])
+    if kind == "gate_read":
+        return _gate_read(spec[1], spec[2], spec[3], spec[4], spec[5])
     raise ValueError(f"spec desconocida: {spec!r}")
 
 

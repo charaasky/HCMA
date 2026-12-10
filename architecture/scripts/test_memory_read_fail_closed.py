@@ -6,7 +6,8 @@
 Auditoría (punto 4): `search()`/`search_claimed()` devolvían `[]` ante un fallo de lectura y
 `resolve()` lo convertía en `NO_HIT` (fail-open: una base corrupta se lee como "no sé"). Ahora el
 gate usa `strict=True`: un fallo de lectura levanta `MemoryReadError` y `resolve()` devuelve
-`DEGRADED`. Los caminos advisory (`strict=False`) siguen degradando a `[]` (logueado) a propósito.
+`STORE_UNAVAILABLE` (fail-closed: NUNCA NO_HIT). Los caminos advisory (`strict=False`) siguen
+degradando a `[]` (logueado) a propósito.
 """
 import os
 import sys
@@ -56,7 +57,7 @@ def main():
     except MemoryReadError:
         check("search strict corrupto levanta MemoryReadError", True)
     dec3 = HR.resolve("de qué color es mi perro", m3)
-    check("resolve corrupto => DEGRADED (no NO_HIT)", dec3["tipo"] == "DEGRADED", dec3["tipo"])
+    check("resolve corrupto => STORE_UNAVAILABLE (no NO_HIT)", dec3["tipo"] == "STORE_UNAVAILABLE", dec3["tipo"])
     check("resolve corrupto lleva error", bool(dec3["evidencia"].get("error")), str(dec3["evidencia"]))
     # advisory (strict=False) sigue fail-open ([] logueado), para no romper la inyección de contexto
     r_adv = m3.search("color", top_k=5, strict=False)

@@ -1013,11 +1013,11 @@
     },
     {
       "axiomas": [],
-      "cuerpo": "inductive RecallDecision where\n  | recall_puro | hit_contextual | hit_claimed | no_hit\nderiving DecidableEq",
+      "cuerpo": "inductive RecallDecision where\n  | recall_puro | hit_contextual | hit_claimed | no_hit | store_unreadable\nderiving DecidableEq",
       "derivado": false,
-      "hash": "c53e347c4baf7aeb11d6ef1c16936194af534af21dbc1e2e648bd766636b7256",
+      "hash": "f3a227bdde19736d54d6dcb9fa7896cc21efb8530193685d23e4dec3d3afd1f3",
       "kind": "inductive",
-      "nl": "Decisión del gate: recall_puro (determinista), hit_contextual (residuo), hit_claimed (atribuido), no_hit.",
+      "nl": "Decisión del gate: recall_puro (determinista), hit_contextual (residuo), hit_claimed (atribuido),\nno_hit (sigue el pipeline) y store_unreadable (fallo de LECTURA del store: fail-closed, el\nllamador NO responde — ni por template ni por LLM). store_unreadable NO es una decisión del gate\npuro (que es función pura de (q,m,k,r)): la produce el I/O de `resolve` cuando `search`/`search_claimed`\nlevantan MemoryReadError. Nótese la separación con el estado DEGRADED de safe_mode (readiness).",
       "nombre": "RecallDecision",
       "tipo": "RecallDecision : Type"
     },
@@ -1182,6 +1182,60 @@
       "nl": "T6 (garantía): un claim NUNCA produce la respuesta determinista (RECALL_PURO). Sin la\npromoción humana, lo que dice el chat es siempre \"no verificado\".",
       "nombre": "T6_claim_never_recall_puro",
       "tipo": "T6_claim_never_recall_puro (q : Bool) (m k : Nat) (r : Bool) :\n  gateDecisionTier false q m k r ≠ RecallDecision.recall_puro"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def gateRead (readOk : Bool) (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=\n  if ! readOk then RecallDecision.store_unreadable\n  else gateDecision q m k r",
+      "derivado": false,
+      "hash": "3507eab494245a952a784ee47c383b1ab2404355435d555ac7d02e146d86a8eb",
+      "kind": "def",
+      "nl": "",
+      "nombre": "gateRead",
+      "tipo": "gateRead (readOk q : Bool) (m k : Nat) (r : Bool) : RecallDecision"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "1978eb23dd84d85efe127c5ce9b3134edb9321ec72e3ca1425271ddf1d89df4f",
+      "kind": "theorem",
+      "nl": "El gate PURO (sin I/O) nunca produce store_unreadable: la rama de error es ortogonal al gate.",
+      "nombre": "T6_gate_never_unreadable",
+      "tipo": "T6_gate_never_unreadable (q : Bool) (m k : Nat) (r : Bool) : gateDecision q m k r ≠ RecallDecision.store_unreadable"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "7153c520711ef4f961a499996abfb1fc5e2f027e1b56a9995f41503a027255e3",
+      "kind": "theorem",
+      "nl": "Fail-closed: una lectura fallida SIEMPRE devuelve store_unreadable, sea cual sea la query.",
+      "nombre": "T6_read_fail_forces_unreadable",
+      "tipo": "T6_read_fail_forces_unreadable (q : Bool) (m k : Nat) (r : Bool) :\n  gateRead false q m k r = RecallDecision.store_unreadable"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "30efb3acdb783cda8d086a05fa9cf86db2eea111221280d038ecf92f26b42cf4",
+      "kind": "theorem",
+      "nl": "Invariante central de fail-closed: una lectura fallida NUNCA es no_hit (dejaría al LLM responder\n\"sin memoria\") ni recall_puro (respondería por template). El llamador DEBE fallar (503), no seguir.",
+      "nombre": "T6_store_unreadable_fail_closed",
+      "tipo": "T6_store_unreadable_fail_closed (q : Bool) (m k : Nat) (r : Bool) :\n  gateRead false q m k r ≠ RecallDecision.no_hit ∧ gateRead false q m k r ≠ RecallDecision.recall_puro"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "982b4dd560276acee049db7188a28b5d1cdd6e90fa1b36e0b51c43f6525687ca",
+      "kind": "theorem",
+      "nl": "Una lectura OK no produce store_unreadable: el estado de error solo surge de un fallo de I/O.",
+      "nombre": "T6_read_ok_never_unreadable",
+      "tipo": "T6_read_ok_never_unreadable (q : Bool) (m k : Nat) (r : Bool) : gateRead true q m k r ≠ RecallDecision.store_unreadable"
     },
     {
       "axiomas": [],
@@ -1619,7 +1673,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "070ff74eb9acab38770a835ca106f43d094a1a3baf379501d864213854bd97be",
+  "lean_sha256": "acf3f32af7ba1e612bf8178f0f02a397b104655526c0a6e8042f888de23cfc5e",
   "nl_origen": "modelo",
   "schema": 3
 }
