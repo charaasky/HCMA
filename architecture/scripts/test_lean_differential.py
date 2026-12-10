@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""test_lean_differential.py — diferencial Lean↔Python de las tablas de verdad.
+
+Corre `lean_spec_audit.eval_probes()` (los `#eval` de Lean) y compara cada resultado contra el
+código Python REAL. Cierra mecánicamente el "mirror mantenido a mano" (dictamen Fable 5.2 E9):
+
+  - reservedNamespace ↔ monitor_facade.RESERVADOS_AGENTE + _norm_key_guard  (mirror 1:1)
+  - agentAllows        ↔ monitor_channels.AGENT_OPS        (PARCIAL: Lean modela 4 ops)
+  - governanceOp       ↔ monitor_channels.GOVERNANCE_OPS   (PARCIAL: Lean modela 6 ops)
+  - trustedSource      ↔ sqlite_memory.TRUSTED_SOURCES     (mirror 1:1)
+  - hitCobertura/gateDecision/gateDecisionTier ↔ la regla de la spec (2/3) — model-vs-spec
+    (el model-vs-hcma_recall lo cubre test_refinement_lean.py, T6 por ejecución).
+
+Limitación honesta: `agentAllows`/`governanceOp` son listas PARCIALES en Lean (no enumeran todo
+AGENT_OPS/GOVERNANCE_OPS); acá se comparan SOLO las ops que Lean modela. Completar el mirror es un
+pendiente (E9 residual).
+"""
+import os
+import sys
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+
+import lean_spec_audit as LA  # noqa: E402
+import monitor_facade as MF  # noqa: E402
+import monitor_channels as MC  # noqa: E402
+import sqlite_memory as SM  # noqa: E402
+
+FAIL = []
+
+
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
+    if not cond:
+        FAIL.append(name)
+
+
+def _norm(result):
+    if result == "true":
+        return True
+    if result == "false":
+        return False
+    if result.startswith("RecallDecision."):
+        return result[len("RecallDecision."):]
+    return result
+
+
+def _reserved(key):
+    return MF._norm_key_guard(key).startswith(MF.RESERVADOS_AGENTE)
+
+
+def _cobertura(m, k):
+    if k == 0:
+        return False
+    if k <= 2:
+        return m == k
+    return 3 * m >= 2 * k
+
+
+def _gate(q, m, k, r):
+    if q:
+        return "no_hit"
+    if not _cobertura(m, k):
+        return "no_hit"
+    if r:
+        return "hit_contextual"
+    return "recall_puro"
+
+
+def _gate_tier(v, q, m, k, r):
+    if q:
+        return "no_hit"
+    if not _cobertura(m, k):
+        return "no_hit"
+    if r:
+        return "hit_contextual"
+    return "recall_puro" if v else "hit_claimed"
+
+
+def python_for(spec):
+    kind = spec[0]
+    if kind == "reserved":
+        return _reserved(spec[1])
+    if kind == "agent":
+        return spec[1] in MC.AGENT_OPS
+    if kind == "gov":
+        return spec[1] in MC.GOVERNANCE_OPS
+    if kind == "trusted":
+        return spec[1] in SM.TRUSTED_SOURCES
+    if kind == "cobertura":
+        return _cobertura(spec[1], spec[2])
+    if kind == "gate":
+        return _gate(spec[1], spec[2], spec[3], spec[4])
+    if kind == "gate_tier":
+        return _gate_tier(spec[1], spec[2], spec[3], spec[4], spec[5])
+    raise ValueError(f"spec desconocida: {spec!r}")
+
+
+def main():
+    try:
+        results = LA.eval_probes()
+    except RuntimeError as e:
+        check("eval_probes corre", False, str(e))
+        return 1
+
+    n_ok = 0
+    for label, spec, result in results:
+        got = _norm(result)
+        exp = python_for(spec)
+        if got == exp:
+            n_ok += 1
+        else:
+            check(f"diferencial: {label}", False, f"lean={result!r} python={exp!r}")
+
+    check(f"diferencial Lean↔Python idéntico", n_ok == len(results),
+          f"{n_ok}/{len(results)} casos")
+    check("los espejos de política coinciden (reserved/agent/gov/trusted)",
+          all(_norm(r) == python_for(s) for _, s, r in results
+              if s[0] in ("reserved", "agent", "gov", "trusted")))
+
+    print(f"\nRESULT: {len(FAIL)} FAIL  (diferencial {n_ok}/{len(results)})")
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()
