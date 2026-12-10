@@ -99,3 +99,8 @@ else
 fi
 t "==> monitor modules deployed to ${LIB_DIR}" "==> módulos del monitor desplegados en ${LIB_DIR}"
 ls -la "${LIB_DIR}"
+
+# Dashboard access info (skip when nested under hcma-setup.sh, which prints it once at the end).
+if [ -z "${HCMA_ACCESS_SUPPRESS:-}" ]; then
+  sh "${SRC}/dashboard_access.sh"
+fi
