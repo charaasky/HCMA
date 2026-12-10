@@ -563,6 +563,14 @@ sudo HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1 sh architecture/hcma-install.s
 
 The same opt-out is a first-class flag: `sudo sh architecture/hcma-install.sh --research`.
 
+Installer output language is **English by default**. For Spanish, pass `--lang=es` (or `--es`, or
+`HCMA_LANG=es`). The flag propagates to every sub-script (`hcma-setup.sh`, the lib deployers,
+Firecracker/px-motor):
+
+```bash
+sudo sh architecture/hcma-install.sh --research --lang=es
+```
+
 The dashboard URL is printed again as the **last** line of the installer output (so you don't have
 to grep the log for it).
 
