@@ -11,6 +11,7 @@ cryptography==51.0.1  # Ed25519/ML-DSA signatures — asymmetric_signature.py, a
 psutil==7.2.2         # dashboard system metrics — app.py
 sympy==1.14.0         # symbolic verification — test_symbolic_verification.py
 defusedxml==0.7.1     # safe XML (rejects DTD/entities) — extract_omml.py (docx OMML)
+jsonschema==4.25.1    # JSON Schema validation — spec/thread/sesion_cerrada.py (E-scope invariants)
 
 # Document/PDF ingestion (hcma_ingest.py, extraction.py):
 pymupdf==2.2          # PDF/docx/OML extraction (distribución renombrada; antes "PyMuPDF")

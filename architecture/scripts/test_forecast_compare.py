@@ -30,11 +30,14 @@ DETECCION = ("evasion", "contaminacion")
 def main():
     print(f"DB: {DB}")
     if not os.path.exists(DB):
-        print("  ❌ no existe telemetry.db; generá telemetría primero")
-        sys.exit(1)
+        print("SKIP: no existe telemetry.db (sin telemetría REAL que comparar; benchmark, no gate)")
+        sys.exit(0)
 
     print("\n=== 1) Serie de eventos de detección (por hora) ===")
     buckets, vals = FC.agregar(DB, metrica="conteo", call_types=DETECCION, granularidad="hora")
+    if not vals:
+        print("SKIP: telemetry.db sin eventos de detección (evasion/contaminacion); no hay serie")
+        sys.exit(0)
     print(f"  buckets: {len(vals)} · total eventos: {sum(vals):.0f} · "
           f"min/max por bucket: {min(vals):.0f}/{max(vals):.0f}")
 
