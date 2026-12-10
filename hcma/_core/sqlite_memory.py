@@ -95,25 +95,31 @@ def _normalize_value(value):
 
 _DENYLIST_KEY = None  # clave HMAC del tombstone, cacheada por proceso (fuera del store)
 
+# (D4) default persistido en research mode: sin HCMA_DENYLIST_KEY/_FILE, la clave se auto-genera y
+# se guarda acá (0600) para que el bloqueo exacto SOBREVIVA entre procesos (antes era efímera por
+# proceso y un revocado se podía re-aprender tras un restart). En full mode el installer provee
+# /etc/hcma/denylist.key vía HCMA_DENYLIST_KEY_FILE.
+_DEFAULT_DENYLIST_KEY_FILE = os.path.expanduser("~/.config/hcma/denylist.key")
+
 
 def _denylist_hmac_key():
     """Clave HMAC del tombstone, guardada FUERA del store (monitor).
 
-    Precedencia: `HCMA_DENYLIST_KEY` (hex) → `HCMA_DENYLIST_KEY_FILE` (ruta a hex) → efímera por
-    proceso (dev/tests). Se cachea: en producción debe ser la MISMA en todos los procesos que
-    leen/escriben el store, o el bloqueo exacto de la denylist se degrada (un value_hash previo
-    no se puede recomputar con otra clave). Fall-closed si la clave provista es inválida (hex
-    malformado o <16 bytes)."""
+    Precedencia: `HCMA_DENYLIST_KEY` (hex) → `HCMA_DENYLIST_KEY_FILE` (ruta a hex) → default
+    persistido `~/.config/hcma/denylist.key` (auto-generado 0600). Se cachea: en producción debe
+    ser la MISMA en todos los procesos que leen/escriben el store, o el bloqueo exacto de la
+    denylist se degrada (un value_hash previo no se puede recomputar con otra clave). Fall-closed
+    si la clave provista es inválida (hex malformado o <16 bytes)."""
     global _DENYLIST_KEY
     if _DENYLIST_KEY is not None:
         return _DENYLIST_KEY
-    raw = None
     env = os.environ.get("HCMA_DENYLIST_KEY")
-    path = os.environ.get("HCMA_DENYLIST_KEY_FILE")
+    path = os.environ.get("HCMA_DENYLIST_KEY_FILE") or _DEFAULT_DENYLIST_KEY_FILE
     try:
+        raw = None
         if env:
             raw = env.encode("ascii")
-        elif path:
+        elif os.path.exists(path):
             with open(path, "rb") as f:
                 raw = f.read().strip()
         if raw:
@@ -121,13 +127,19 @@ def _denylist_hmac_key():
             if len(key) < 16:
                 raise ValueError("clave menor a 16 bytes")
         else:
-            key = os.urandom(32)  # efímera: la denylist no persiste entre procesos
+            key = os.urandom(32)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
             try:
-                print("[sqlite_memory] AVISO: HCMA_DENYLIST_KEY no definida; clave HMAC del "
-                      "denylist efímera (por proceso). En producción fijá la clave para que el "
-                      "bloqueo exacto sea estable entre procesos.", file=sys.stderr)
-            except Exception:
-                pass
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                try:
+                    os.write(fd, key.hex().encode("ascii"))
+                finally:
+                    os.close(fd)
+            except FileExistsError:
+                # otra instancia creó la clave primero: usamos la suya (consistencia entre procesos)
+                with open(path, "rb") as f:
+                    raw = f.read().strip()
+                key = bytes.fromhex(raw.decode("ascii"))
     except (ValueError, OSError) as e:
         raise ValueError("HCMA_DENYLIST_KEY/_FILE inválida: %s" % e)
     _DENYLIST_KEY = key
@@ -135,9 +147,10 @@ def _denylist_hmac_key():
 
 
 def _denylist_key_configured():
-    """True si hay una clave HMAC del denylist ESTABLE configurada (env `HCMA_DENYLIST_KEY` o
-    archivo `HCMA_DENYLIST_KEY_FILE`). False => la clave sería efímera por proceso."""
-    return bool(os.environ.get("HCMA_DENYLIST_KEY") or os.environ.get("HCMA_DENYLIST_KEY_FILE"))
+    """True si hay una clave HMAC del denylist ESTABLE (env `HCMA_DENYLIST_KEY`, archivo
+    `HCMA_DENYLIST_KEY_FILE` o el default persistido `~/.config/hcma/denylist.key`)."""
+    return bool(os.environ.get("HCMA_DENYLIST_KEY") or os.environ.get("HCMA_DENYLIST_KEY_FILE")
+                or os.path.exists(_DEFAULT_DENYLIST_KEY_FILE))
 
 
 def _store_has_tombstones(conn):

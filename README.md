@@ -73,14 +73,15 @@ commit as any code change: `python3 hcma_attest.py --generate`.
 
 **Signed attestation** (tamper vs. drift): the manifest alone detects only *drift*; a coherent
 attacker with write access can change code AND regenerate the manifest. `python3 hcma_attest.py --sign`
-signs the manifest `{schema, commit, files}` with an Ed25519 (or ML-DSA, via
-`HCMA_SIGNATURE_SCHEME`) key whose **private half lives outside the repo** (`~/.config/hcma/attest_ed25519.key`,
-or `HCMA_ATTEST_KEY`), under the `attestacion` domain. `--check` verifies the signature against the
-public key recorded in `MANIFEST.sha256.sig`, and prints its fingerprint. The **trust anchor is that
-fingerprint, compared out-of-band** (signed tag / release note), not read from the repo. Current
-key fingerprint: `4aed812e12cc5d14f23d11c1607a2aa8daf083ed12bed140dd29db3661db9325`. This is
-**file-integrity** attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the
-honest-scope note in `hcma_attest.py`.
+signs the manifest `{schema, commit, files}` with an **ML-DSA** key (`mldsa44`, FIPS 204 — or
+Ed25519 via `HCMA_SIGNATURE_SCHEME=ed25519`) whose **private half lives outside the repo**
+(`~/.config/hcma/attest_mldsa44.key`, or `HCMA_ATTEST_KEY`), under the `attestacion` domain.
+`--check` verifies the signature against the public key recorded in `MANIFEST.sha256.sig`, and
+prints its fingerprint. The **trust anchor is that fingerprint, compared out-of-band** (signed tag /
+release note), not read from the repo. Current key fingerprint:
+`f857722431eb440b449a0d3ceedcc96d27727af51ee05131c3ec36760be9b2d9`. This is **file-integrity**
+attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the honest-scope note in
+`hcma_attest.py`.
 
 ## Features
 
@@ -403,12 +404,13 @@ Known limitations (deliberate trade-offs, documented so the papers don't overcla
   would break the hash chain) until a signed checkpoint cut (CORTE) migrates them — so *old* chains
   can still leak low-entropy values from their historical tombstones.
 - **The hash chain is unkeyed** — `facts_log` is a SHA-256 chain without a secret, so an attacker
-  with full write access to the store could recompute it. The real trust anchor lives **outside the
-  store**: the signed checkpoint (`checkpoint.json` + Ed25519 `checkpoint.sig` against
-  `/etc/hcma/publica.pin`), which cannot be recomputed without the human's private key.
-- **Tamper-evidence activates only after the first checkpoint (CORTE)** — until the CORTE ceremony
-  signs the first checkpoint, the monitor runs without an anchor (explicit dev mode); it fails
-  closed only once `checkpoint.json` exists and does not verify.
+  with full write access to the store could recompute it. The trust anchor lives **outside the
+  store**, in two layers: the **per-write external anchor** (`HCMA_ANCLA_PATH`, written on every
+  write) and the **signed checkpoint** (`checkpoint.json` + `checkpoint.sig` against
+  `/etc/hcma/checkpoint.pub`), which cannot be recomputed without the human's private key.
+- **The per-write anchor is active from the first write** — `verify()` reports `ancla_sin_firma`
+  (detects a store-only writer) from the start, before any CORTE. The stronger `ancla_firmada`
+  (detects a store+anchor writer) requires the signed checkpoint (CORTE), a one-time human step.
 - **Human signatures run in the dashboard process** — validator private keys are encrypted at rest
   (AES-256-GCM, key outside `auth.db`, 0600), but signing happens inside the dashboard, so the
   deletion quorum is **not** an independent multi-signature outside the runtime. Moving signing to
@@ -926,8 +928,8 @@ stated, not implied:
 - **Sandbagging / evasion detection** — black-box heuristics + white-box probe; **limited** (the
   intent to stall is hidden; for verifiable tasks, deterministic `work_verification.py` is the
   near-certain signal). See [§7](#7-evasion--sandbagging-detection).
-- **Post-quantum signatures** — dispatcher wired via `HCMA_SIGNATURE_SCHEME`, but default is still
-  `ed25519` (migration in progress). See [§8](#8-post-quantum-cryptography-signature-scheme).
+- **Post-quantum signatures** — dispatcher wired via `HCMA_SIGNATURE_SCHEME`, default is ML-DSA
+  (`mldsa44`, FIPS 204). Ed25519 remains for backward-compat (`HCMA_SIGNATURE_SCHEME=ed25519`). See [§8](#8-post-quantum-cryptography-signature-scheme).
 
 ## Documentation
 

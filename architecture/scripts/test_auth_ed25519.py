@@ -21,6 +21,9 @@ if DASH not in sys.path:
 
 # auth.py lee HCMA_DASH_AUTH_DB al import: hay que setearlo ANTES de importar.
 os.environ["HCMA_DASH_AUTH_DB"] = os.path.join(tempfile.mkdtemp(prefix="hcma_auth_"), "auth.db")
+# Este test ejercita el camino ED25519 (nombre + tamaño de clave 64 B); el default global es ahora
+# mldsa44, así que lo fijamos explícito para que ensure_ed25519/sign_vote sigan siendo ed25519.
+os.environ["HCMA_SIGNATURE_SCHEME"] = "ed25519"
 
 import auth  # noqa: E402
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
