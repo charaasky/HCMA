@@ -119,23 +119,19 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
 - **Mirror completo** — `agentAllows`/`governanceOp` en Lean ahora enumeran TODAS las ops de
   `monitor_channels.AGENT_OPS`/`GOVERNANCE_OPS` (12 + 47), y el test diferencial las verifica
   bidireccionalmente (59 ops × 2 = 122 casos + negativos). Cierra el residual de E9.
+- **Corrección #5** — el reporte ordena `opaque`/`axiom`/`inductive`/`structure`/`def` PRIMERO
+  (ahí vive el significado) y marca los teoremas triviales como `[derivado]` (67/87). El hash de un
+  `def`/`inductive`/`structure` ahora incluye el CUERPO (no solo el tipo `#check`): editar la lista
+  de ops de `governanceOp` cambia su hash. Cierra el límite cuerpo-vs-tipo.
 
-**Pendientes, en orden**:
+**Pendientes** (todos requieren decisión tuya):
 
-1. **Ratificar el axioma y los `def` primero**; marcar los corolarios triviales como derivados.
-   *(relacionado con el límite abajo: el hash de un `def` captura su TIPO, no su cuerpo)*
-2. **Capturar la intención humana a ciegas** y rotular el `--` como propuesta del modelo (rompe la
+1. **Capturar la intención humana a ciegas** y rotular el `--` como propuesta del modelo (rompe la
    circularidad). — decisión de UX/flujo.
-3. **Firmar la atestación** con la pubkey del validador (hoy `autor` es un string libre). — decisión
+2. **Firmar la atestación** con la pubkey del validador (hoy `autor` es un string libre). — decisión
    de esquema de firma.
-4. **Gate de vigencia en CI** + consumidor real de `spec_ratificacion:*` (qué declaraciones son
+3. **Gate de vigencia en CI** + consumidor real de `spec_ratificacion:*` (qué declaraciones son
    obligatorias de ratificar). — decisión de política.
-
-**Límite honesto (cuerpo vs tipo):** el hash por declaración usa el TIPO elaborado (`#check`), no
-el CUERPO del `def`. Por eso `governanceOp`/`agentAllows` (`String → Bool`) no cambian de hash si
-se edita su lista de ops; el guard real del cuerpo es el **test diferencial** (`#eval` evalúa el
-cuerpo). Si se quiere que ratificar un `def` proteja su cuerpo, hay que sumar el cuerpo al hash
-(`#print` o metaprograma). — pendiente de item 1.
 
 **Nota de alcance (honesta):** `ratificar_teorema` está modelado en Lean solo como *instancia de
 política* (`governanceOp`/`agentAllows`). La **semántica** del hecho (`ratify_spec` escribe un

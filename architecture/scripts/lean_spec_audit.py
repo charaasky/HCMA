@@ -95,24 +95,67 @@ EVAL_PROBES = [
 ]
 
 
+# Orden de ratificación (dictamen Fable 5.2, corrección #5): el significado vive en el axioma y
+# los def (y tipos), no en los teoremas triviales. Se muestran primero los que definen el dominio.
+_ORDEN_KIND = {"axiom": 0, "opaque": 0, "inductive": 1, "structure": 1, "def": 2,
+              "theorem": 3, "example": 4}
+
+# Tácticas que indican RAZONAMIENTO sustantivo (no reducción trivial). Si la prueba no las usa,
+# el teorema es un corolario directo de una definición (heurística, no propiedad formal).
+_TACTICAS_SUSTANTIVAS = (
+    "induction", "intro", "intros", "have", "constructor", "apply", "rw", "omega",
+    "subst", "rcases", "refine", "use", "exfalso", "contrapose", "ring", "linarith",
+    "simp_all", "cases ",
+)
+
+
 def _parse(lean_path):
-    """Devuelve [{kind, nombre, nl}] para cada declaración con su comentario NL (fuente)."""
+    """Devuelve [{kind, nombre, nl, cuerpo}] (cuerpo = texto fuente de la declaración)."""
     with open(lean_path, encoding="utf-8") as f:
         lines = f.read().splitlines()
 
-    out = []
-    comment = []          # líneas '--' acumuladas (descripción NL)
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("--"):
-            comment.append(stripped[2:].strip())
-            continue
-        m = DECL.match(stripped)
+    decls = []  # (índice_de_línea, kind, nombre)
+    for i, line in enumerate(lines):
+        m = DECL.match(line.strip())
         if m:
-            kind, name = m.group(1), m.group(2)
-            out.append({"kind": kind, "nombre": name, "nl": "\n".join(comment).strip()})
-            comment = []
+            decls.append((i, m.group(1), m.group(2)))
+
+    out = []
+    for d, (i, kind, name) in enumerate(decls):
+        end = decls[d + 1][0] if d + 1 < len(decls) else len(lines)
+        body = list(lines[i:end])
+        while body and (not body[-1].strip() or body[-1].strip().startswith("--")):
+            body.pop()
+        cuerpo = "\n".join(body).strip()
+        # comentario NL = bloque '--' inmediatamente anterior (salteando líneas en blanco)
+        j = i - 1
+        cmts = []
+        while j >= 0:
+            l = lines[j].strip()
+            if l.startswith("--"):
+                cmts.append(l[2:].strip())
+            elif l == "":
+                pass
+            else:
+                break
+            j -= 1
+        cmts.reverse()
+        out.append({"kind": kind, "nombre": name, "nl": "\n".join(cmts).strip(),
+                    "cuerpo": cuerpo})
     return out
+
+
+def _es_derivado(kind, cuerpo):
+    """Corolario trivial: un teorema cuya prueba no usa razonamiento sustantivo (heurística)."""
+    if kind == "example":
+        return True
+    if kind != "theorem":
+        return False
+    idx = cuerpo.find(":=")
+    if idx == -1:
+        return False
+    proof = cuerpo[idx + 2:]
+    return not any(t in proof for t in _TACTICAS_SUSTANTIVAS)
 
 
 def _lean_bin():
@@ -241,10 +284,16 @@ def eval_probes(lean_path=None, lean_bin=None):
     return [(label, spec, result) for (label, _, spec), result in zip(EVAL_PROBES, lines)]
 
 
-def _decl_hash(kind, nombre, nl, tipo, axiomas):
-    """Hash content-addressed de UNA declaración (independiente del resto del archivo)."""
-    canon = json.dumps({"kind": kind, "nombre": nombre, "nl": nl, "tipo": tipo,
-                        "axiomas": sorted(axiomas)}, ensure_ascii=False, sort_keys=True)
+def _decl_hash(kind, nombre, nl, tipo, axiomas, cuerpo=""):
+    """Hash content-addressed de UNA declaración (independiente del resto del archivo).
+
+    El CUERPO se incluye solo para def/inductive/structure, donde `#check` da el TIPO (que no
+    captura el cuerpo ni los constructores) y el significado vive en el cuerpo. Para theorem/axiom/
+    opaque el TIPO ES el significado (la prueba es evidencia, no contenido)."""
+    obj = {"kind": kind, "nombre": nombre, "nl": nl, "tipo": tipo, "axiomas": sorted(axiomas)}
+    if kind in ("def", "inductive", "structure"):
+        obj["cuerpo"] = cuerpo
+    canon = json.dumps(obj, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(canon.encode()).hexdigest()
 
 
@@ -276,9 +325,10 @@ def build_manifest(lean_path=None, lean_bin=None):
         declaraciones.append({
             "kind": it["kind"], "nombre": n, "nl": it["nl"],
             "tipo": tipo, "axiomas": ax,
-            "hash": _decl_hash(it["kind"], n, it["nl"], tipo, ax),
+            "derivado": _es_derivado(it["kind"], it["cuerpo"]),
+            "hash": _decl_hash(it["kind"], n, it["nl"], tipo, ax, cuerpo=it["cuerpo"]),
         })
-    return {"schema": 1, "lean_sha256": lean_sha, "declaraciones": declaraciones}
+    return {"schema": 2, "lean_sha256": lean_sha, "declaraciones": declaraciones}
 
 
 def load_manifest(manifest_path=None):
@@ -318,11 +368,21 @@ def _eval_md(results):
 
 
 def _report_md(declaraciones, lean_sha):
-    """Reporte Markdown para ratificación humana."""
+    """Reporte Markdown para ratificación humana, ordenado: axioma/def primero, teoremas después."""
+    ordenadas = sorted(declaraciones, key=lambda it: _ORDEN_KIND.get(it["kind"], 9))
+    n_defs = sum(1 for it in declaraciones if _ORDEN_KIND.get(it["kind"], 9) <= 2)
+    n_teo = sum(1 for it in declaraciones if it["kind"] in ("theorem", "example"))
+    n_der = sum(1 for it in declaraciones if it.get("derivado"))
     lines = [
         "# Ratificación del spec Lean — revisión humana (NL ↔ formal)",
         "",
         f"Hash del spec auditado: `{lean_sha}`",
+        "",
+        f"**{len(declaraciones)} declaraciones** — {n_defs} definiciones/axiomas/tipos + "
+        f"{n_teo} teoremas ({n_der} corolarios triviales).",
+        "",
+        "Ratificá **primero las definiciones y el axioma** (ahí vive el significado); los teoremas",
+        "marcados `[derivado]` son corolarios directos de una definición (heurística, no propiedad formal).",
         "",
         "Cada declaración tiene: (1) la **intención NL** (comentario `--`), (2) el **enunciado",
         "elaborado** (lo que Lean verifica, con los binders implícitos explicitados), (3) los",
@@ -334,8 +394,9 @@ def _report_md(declaraciones, lean_sha):
         "---",
         "",
     ]
-    for it in declaraciones:
-        lines.append(f"## {it['nombre']}  (`{it['kind']}`)")
+    for it in ordenadas:
+        badge = " · `[derivado]`" if it.get("derivado") else ""
+        lines.append(f"## {it['nombre']}  (`{it['kind']}`{badge})")
         lines.append("")
         nl = it["nl"] or "_(sin descripción NL — revisar)_"
         lines.append("**Lenguaje natural (intención):**")
