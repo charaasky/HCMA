@@ -68,6 +68,26 @@ def signals_from_verify(verify_result):
     return signals
 
 
+def quorum_signal(memory):
+    """Señal `quorum_roto`: hay MENOS validadores registrados que el quorum configurado (el
+    borrado/gobernanza multi-firma es inalcanzable). Devuelve {} o {"quorum_roto": True}.
+
+    Solo aplica cuando el quorum YA fue fijado (bootstrap hecho): un store SIN quorum ni
+    validadores está "sin configurar", no "roto". Si no se puede leer (store corrupto), devuelve
+    {} — el tamper ya lo detecta verify()."""
+    try:
+        quorum_set = memory.conn.execute(
+            "SELECT 1 FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum') "
+            "LIMIT 1").fetchone() is not None
+        if not quorum_set:
+            return {}
+        n_val = len(memory.registered_public_keys())
+        quorum = memory.revocation_quorum()
+        return {"quorum_roto": True} if n_val < quorum else {}
+    except Exception:
+        return {}
+
+
 def accepts_write(nivel):
     """¿Se aceptan escrituras/gobernanza en este nivel? Solo NORMAL."""
     return nivel == NORMAL

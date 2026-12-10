@@ -210,18 +210,21 @@ class MonitorFacade:
             if not allowed_for_channel(canal, kind):
                 return {"ok": False, "denegado": True,
                         "detalle": f"operation {kind!r} is not allowed on channel {canal!r}"}
-            # (safe-mode, issue #89) tamper/ancla_truncada -> FROZEN: un store con la cadena de
-            # integridad rota NO debe aceptar ESCRITURAS (compounding). verify() es O(cadena), así que
-            # se corre SOLO en escrituras (no en lecturas). El bloqueo de LECTURA en FROZEN y los
-            # triggers externos (escape/contaminacion/quorum_roto) siguen como integración pendiente
-            # (docs/safe_mode.md §4). Un fallo de verify() se deniega por el except global (fail-closed).
+            # (safe-mode, issue #89) tamper/ancla_truncada -> FROZEN y quorum_roto -> DEGRADED:
+            # un store con la cadena de integridad rota, o con menos validadores que el quorum, NO
+            # debe aceptar ESCRITURAS. verify() es O(cadena), así que se corre SOLO en escrituras
+            # (no en lecturas). El bloqueo de LECTURA en FROZEN y los triggers externos
+            # (escape/contaminacion) siguen como integración pendiente (docs/safe_mode.md §4). Un
+            # fallo de verify() se deniega por el except global (fail-closed).
             if kind not in _READ_ONLY_OPS:
                 import safe_mode as _SM
-                _sm = _SM.evaluate(_SM.signals_from_verify(self.memory.verify()))
+                _signals = _SM.signals_from_verify(self.memory.verify())
+                _signals.update(_SM.quorum_signal(self.memory))
+                _sm = _SM.evaluate(_signals)
                 if not _SM.accepts_write(_sm["nivel"]):
                     return {"ok": False,
                             "detalle": f"safe_mode {_sm['estado']}: escritura rechazada "
-                                       f"(tamper/ancla detectados)"}
+                                       f"({', '.join(_sm['razones']) or 'señal activa'})"}
             # Translated handler names are implementation details, not new
             # protocol operations; accepting them could bypass transport ACLs.
             if kind not in _OPERATION_HANDLERS and "_op_" + kind in _OPERATION_HANDLERS.values():

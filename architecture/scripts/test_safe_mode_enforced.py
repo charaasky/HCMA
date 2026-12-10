@@ -20,6 +20,7 @@ if SCRIPTS not in sys.path:
 
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 from monitor_facade import MonitorFacade  # noqa: E402
+import multisignatures as FM  # noqa: E402
 
 FAIL = []
 
@@ -42,6 +43,13 @@ def _inject_store_tamper(m):
     m.conn.execute("UPDATE facts SET value=? WHERE version=?", ('"HACKEADO"', row["version"]))
     m.conn.commit()
     return True
+
+
+def _register(m, user):
+    """Registra una clave Ed25519 de validador para `user` (bootstrap, sin firma)."""
+    _priv, pub = FM.generate_key_pair()
+    m.register_pubkey(user, pub, author="admin")
+    return pub
 
 
 def main():
@@ -76,6 +84,27 @@ def main():
     mf = MonitorFacade(m, current_epoch=0)
     r = mf.request({"tipo": "leer_clave", "key": "color_perro"}, canal="agente")
     check("store sano => lectura permitida", r.get("ok") is True and r.get("fact") is not None, r)
+    m.close()
+    os.remove(db)
+
+    # 4) quorum_roto: 1 validador < quorum 2 => DEGRADED => escritura rechazada
+    db = _tmp()
+    m = HCMAMemorySQLite(db, create_schema=True)
+    _register(m, "u1")  # un solo validador
+    m.set_revocation_quorum(1, author="admin")  # bootstrap quorum=1 (alcanzable con 1)
+    # quorum "roto": se sube a 2 dejando 1 solo validador (simula un cambio que rompe el invariante;
+    # hcma_meta no es parte del hash chain, así que verify() NO lo marca como tamper).
+    m.conn.execute("UPDATE hcma_meta SET v='2' WHERE k='quorum_revocacion'")
+    m.conn.commit()
+    check("quorum roto: 1 validador vigente < quorum 2",
+          len(m.registered_public_keys()) == 1 and m.revocation_quorum() == 2,
+          f"validadores={len(m.registered_public_keys())} quorum={m.revocation_quorum()}")
+    mf = MonitorFacade(m, current_epoch=0)
+    r = mf.request({"tipo": "propuesta_write", "key": "color_auto", "value": "rojo"},
+                   canal="agente")
+    check("quorum roto => escritura rechazada (safe_mode DEGRADED)",
+          r.get("ok") is False and "safe_mode DEGRADED" in (r.get("detalle") or "")
+          and "quorum_roto" in (r.get("detalle") or ""), r)
     m.close()
     os.remove(db)
 
