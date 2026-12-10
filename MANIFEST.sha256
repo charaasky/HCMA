@@ -1,5 +1,5 @@
 {
- "commit": "8b16e4ce2e70417476232515f0f1a2afc3da9021",
+ "commit": "7d6339aa42b153ce5e6cacd34f65a94632dae0b8",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -375,7 +375,7 @@
   "architecture/scripts/test_connectors.py": "7832a35859be4507be0ed221a9c2469ed1f72da0a90a95cbf89665e56280f89a",
   "architecture/scripts/test_cross_check.py": "2ad4d6110aa2038bb045c01efbbcf8df9ed523a53a5414ee20a754af2e8b0bd9",
   "architecture/scripts/test_cross_module_attrs.py": "da42718006ca4a693f761129696e50605fd2159f4545896b872d03e81ab389e1",
-  "architecture/scripts/test_d3.py": "0a683b3e6fdc0798bfa55c1dec3264be3ff5525c1f05df819924e43982a8f4db",
+  "architecture/scripts/test_d3.py": "0eb5607c05ae786cfa659f4096ffdf9f69ce37657f6b34b823e6dae090eeb1df",
   "architecture/scripts/test_deletion_route.py": "a1ebe3099a405acc1ec3722b00347e63ca840de8f558ec76f0774f5da0b28d3a",
   "architecture/scripts/test_dense_service.py": "4a3c6a19d8da3b62e291766ea1d7389f4a28bceb871755676d214eb76fc54548",
   "architecture/scripts/test_deontic_falsification.py": "efa5b71fdc636e1b14c224c80f39d0e7a11016c84225e0d125d4555545d42bdc",
@@ -406,7 +406,7 @@
   "architecture/scripts/test_hcma_proxy.py": "00cbb5ea60a7e55c2ac5b0bca3b4583ad02c7eb35ea04c2fa2e485e915b9a0f8",
   "architecture/scripts/test_incident_lifecycle.py": "bdf6797713a333314beaa3ff68b4cd1d82cac3b876054fc8499101e50d07abd6",
   "architecture/scripts/test_ingesta_mcp.py": "642a5037141edc3eee9f4a92f680392dbbc0ec91b1418688cfe7bf21129ac2d0",
-  "architecture/scripts/test_inventory.py": "eafa953e9140ee986901979a06611ae6f5d17d4bcb44c3ca10f905295fc1404f",
+  "architecture/scripts/test_inventory.py": "6abf2210ebb2ef8eb516a12feaf077580c424ce3f653a832a7434c6e6946c17f",
   "architecture/scripts/test_ip_global_v4.py": "c4253b243421777bf4f3820d024547c4c82ccee77a40a6f1b4e405c4c8e2e62a",
   "architecture/scripts/test_kernel_observer.py": "3af6cb7d017dc347b7f455448533c05732fd51eff470f8559fbf366fd32c199e",
   "architecture/scripts/test_lean_connector.py": "74f74d71ca2db094d97eca049c95435d84355648d0b381a163deeeec710f05fc",
