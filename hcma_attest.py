@@ -17,9 +17,10 @@ Usage:
 Signing (the "tamper" half of attestation, vs. drift):
   The manifest alone only detects DRIFT (accidental change). A coherent attacker with write access
   to the repo can change code AND regenerate the manifest, so `--check` would still pass. The
-  signature closes that gap: `--sign` signs the manifest {schema, commit, files} with an Ed25519
-  (or ML-DSA, via HCMA_SIGNATURE_SCHEME) key whose PRIVATE half lives OUTSIDE the repo
-  (default ~/.config/hcma/attest_ed25519.key, or HCMA_ATTEST_KEY), under the `attestacion` domain.
+  signature closes that gap: `--sign` signs the manifest {schema, commit, files} with an ML-DSA
+  (mldsa44, FIPS 204; or Ed25519, via HCMA_SIGNATURE_SCHEME=ed25519) key whose PRIVATE half lives
+  OUTSIDE the repo (default ~/.config/hcma/attest_mldsa44.key, or HCMA_ATTEST_KEY), under the
+  `attestacion` domain.
   `--check` then verifies the signature against the public key recorded in MANIFEST.sha256.sig.
   The TRUST ANCHOR is the sha256 fingerprint of that public key, compared OUT-OF-BAND (not from the
   repo, which an attacker could rewrite): --check prints it; the auditor confirms it against a
@@ -49,7 +50,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
 SIG = MANIFEST + ".sig"
 ATTEST_DOMAIN = "attestacion"
-DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_ed25519.key")
+DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_mldsa44.key")
 BASES = ("architecture", "hcma", "spec")
 EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.old",
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",

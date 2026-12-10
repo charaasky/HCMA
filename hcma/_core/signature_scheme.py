@@ -8,12 +8,12 @@ including Ed25519, which HCMA hardcoded everywhere. This module provides a SCHEM
 the algorithm can be swapped (Ed25519 → ML-DSA / P-384 / RSA-3072) WITHOUT touching callers.
 
 Schemes (verified in this environment: cryptography 51.0.1, backend.mldsa_supported()=True):
-  - ed25519   : legacy default (implicated by the advisory).  32 B pk, 64 B sig.
+  - ed25519   : legacy (implicated by the advisory; solo backward-compat).  32 B pk, 64 B sig.
   - mldsa44   : ML-DSA-44 (FIPS 204, NIST L2 ≈ 128-bit).  1,312 B pk, 2,420 B sig.
   - mldsa65   : ML-DSA-65 (FIPS 204, NIST L3 ≈ 192-bit).  1,952 B pk, 3,309 B sig.
   - mldsa87   : ML-DSA-87 (FIPS 204, NIST L5 ≈ 256-bit).  2,592 B pk, 4,627 B sig.
 
-Selection: env var `HCMA_SIGNATURE_SCHEME` (default "ed25519" for backward compatibility).
+Selection: env var `HCMA_SIGNATURE_SCHEME` (default "mldsa44").
 
 Serialization contract (uniform across schemes):
   - private key : PEM (PKCS8, unencrypted)
@@ -111,11 +111,14 @@ if mldsa is not None:
         _register(_name, _sig_size, _pub_size, _generate, _load_private, _load_public)
 
 
-DEFAULT_SCHEME = "ed25519"
+# (E2, issue #102) default post-quantum: ML-DSA-44 (FIPS 204, NIST L2). La migración de ed25519
+# a ML-DSA está COMPLETA: todo lo nuevo firma con ML-DSA por defecto. Un deploy existente con
+# claves/firmas ed25519 debe migrar (docs/PQC-MIGRATION.md) o fijar HCMA_SIGNATURE_SCHEME=ed25519.
+DEFAULT_SCHEME = "mldsa44"
 
 
 def get(name=None):
-    """Returns the scheme dict selected by `name` or HCMA_SIGNATURE_SCHEME (default ed25519)."""
+    """Returns the scheme dict selected by `name` or HCMA_SIGNATURE_SCHEME (default mldsa44)."""
     name = name or os.environ.get("HCMA_SIGNATURE_SCHEME", DEFAULT_SCHEME)
     if name not in SCHEMES:
         if name.startswith("mldsa") and mldsa is None:

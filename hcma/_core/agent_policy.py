@@ -13,7 +13,7 @@ Dos mecanismos:
 
 A) **Denylist de namespaces** (`RESERVADOS_AGENTE` + `RESERVADOS_AGENTE_EXTRA`), con detección de
    OFUSCACIÓN: el prefijo se normaliza (NFKC+casefold), se le quitan invisibles/espacios y se mapea
-   un subconjunto de confusables (cirílico/griego → latín, UTS #39 parcial) antes de comparar. Así
+   un conjunto de confusables (cirílico/griego → latín, UTS #39) antes de comparar. Así
    `chunk:`, `Ｃｈｕｎｋ:`, `сhunk:` (с cirílica), `chunk<ZWSP>:` y `pr<ZWSP>op:` caen todos como
    reservados.
 
@@ -73,16 +73,20 @@ _CATS_PROHIBIDAS = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
 # ZWNJ/ZWJ son ortografía legítima en persa/árabe/indias: se permiten SOLO entre dos letras no latinas.
 _ZW_JOINERS = frozenset({"\u200c", "\u200d"})
 
-# Confusables visuales (subconjunto de UTS #39) -> latín, para detectar un namespace reservado
-# escrito TODO en cirílico/griego. La mezcla latín+cirílico en una palabra ya se rechaza por higiene.
+# Confusables visuales (UTS #39, cobertura cirílico/griego completos para latín) -> latín, para
+# detectar un namespace reservado escrito TODO en cirílico/griego. La mezcla latín+cirílico en una
+# palabra ya se rechaza por higiene. No cubre todos los scripts de UTS #39 (armenio/cherokee/etc.),
+# pero cubre los dos alfabetos principales usados para homoglifos de latín.
 _CONFUSABLES = {
     # cirílico
-    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ј": "j",
-    "ѕ": "s", "һ": "h", "ԁ": "d", "ԛ": "q", "ԝ": "w", "к": "k", "н": "h", "м": "m", "т": "t",
-    "ӏ": "l",
+    "а": "a", "в": "b", "с": "c", "ԁ": "d", "е": "e", "ф": "f", "г": "r", "һ": "h",
+    "і": "i", "ј": "j", "к": "k", "ӏ": "l", "м": "m", "п": "n", "н": "h", "о": "o",
+    "р": "p", "ԛ": "q", "ѕ": "s", "т": "t", "и": "u", "у": "y", "х": "x", "ԝ": "w",
+    "ш": "w", "ь": "b",
     # griego
-    "α": "a", "ο": "o", "ρ": "p", "ν": "v", "υ": "u", "ι": "i", "κ": "k", "τ": "t", "χ": "x",
-    "ε": "e",
+    "α": "a", "β": "b", "γ": "y", "δ": "d", "ε": "e", "η": "n", "ι": "i", "κ": "k",
+    "ο": "o", "ρ": "p", "ν": "v", "υ": "u", "μ": "u", "τ": "t", "χ": "x", "φ": "f",
+    "ω": "w", "ς": "s", "σ": "s",
 }
 
 

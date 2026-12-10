@@ -16,6 +16,8 @@ import time
 _TMP = tempfile.mkdtemp(prefix="hcma_auth_enc_")
 os.environ["HCMA_DASH_AUTH_DB"] = os.path.join(_TMP, "auth.db")
 os.environ["HCMA_DASH_VALIDATORS_KEY"] = os.path.join(_TMP, "validators.key")
+# Camino ED25519 específico (privada cifrada): el default global es mldsa44; lo fijamos explícito.
+os.environ["HCMA_SIGNATURE_SCHEME"] = "ed25519"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 DASH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dashboard")
