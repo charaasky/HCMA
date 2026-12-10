@@ -1,5 +1,29 @@
 # Upgrading the architecture directory
 
+## BREAKING (core library API): authority is derived, not declared — `GovernedMemory`/`Operator` split
+
+The importable `hcma` core no longer lets a single `GovernedMemory` object both write facts and
+self-declare authority. That was the audit finding: `write(source="usuario", verified=True)` and
+`promote_claim(author=...)` let the writer grant itself authority, contradicting the README promise
+"authority is derived by the monitor, never declared by the writer". The facade is now two views of
+the SAME store:
+
+- `GovernedMemory(path, mode=...)` — the AGENT's view. `write()` always lands as a claim
+  (`source='base'`, `verified=0`, `authority=0`). Passing `source`/`author`/`verified`/`meta`/
+  `derived_from` raises `PermissionError`. It cannot write reserved namespaces (`u:`, `revocado:`,
+  `chunk:`, …) and exposes NO governance methods (`promote_claim`/`delete`/`register_pubkey`/…).
+- `Operator(path, name=...)` — the TRUSTED plane (the host/monitor). Writes canonical facts
+  (`source`/`verified`) and promotes claims with its OWN `name` (it does not accept an arbitrary
+  author). It has the governance methods the agent lacks.
+
+Migration: replace `mem.write(k, v, source="usuario", verified=True)` with
+`Operator(db, name="usuario").write(k, v, source="usuario", verified=True)`; replace agent writes
+(`source="base"`) with `GovernedMemory(db).write(k, v)`. This is an API-level separation, NOT a
+process boundary: in research mode everything runs in one process, so the real containment is still
+`mode="full"` (single-writer monitor + Firecracker/vsock).
+
+---
+
 The source directory is now `architecture/`. The old directory name is not
 retained as a link. Existing installations must update service units, local
 configuration, and operational commands before restarting.

@@ -14,19 +14,22 @@ is the main adversarial input — for example, an assistant that "learns" facts,
 prompt-injection attack tries to plant a fake fact the model would later recall as true.
 
 ```python
-from hcma import GovernedMemory
+from hcma import GovernedMemory, Operator
 
-mem = GovernedMemory("store.db", mode="research")
-mem.write("color_perro", "gris", source="usuario", verified=True)   # trusted → canonical
-mem.write("color_perro", "negro", source="base", verified=True)      # untrusted → stays a claim
-mem.current("color_perro")["value"]                                   # → "gris" (canon unchanged)
-mem.recall("de qué color es mi perro")                                # deterministic, no LLM
-mem.verify()                                                          # hash-chain + invariants
+op  = Operator("store.db", name="ingeniero")        # trusted plane (host): canonical + governance
+mem = GovernedMemory("store.db", mode="research")   # agent view: writes claims only (0/0)
+op.write("color_perro", "gris", source="usuario", verified=True)   # trusted → canonical
+mem.write("color_perro", "negro")                  # agent → stays a claim (0/0)
+mem.current("color_perro")["value"]                # → "gris" (canon unchanged)
+mem.recall("de qué color es mi perro")             # deterministic, no LLM
+mem.verify()                                       # hash-chain + invariants
 ```
 
-A trusted source (`usuario`) produces a **canonical** fact; the untrusted agent (`base`) writes the
-same key but it is stored as a **claim** (`verified=0`) and does **not** override the canonical
-fact. That is the whole idea: **authority is derived by the monitor, never declared by the writer.**
+A trusted source (`usuario`) produces a **canonical** fact through the **Operator** (the host's
+trusted plane). The agent's `GovernedMemory` write stores the same key as a **claim** (`verified=0`)
+and does **not** override the canonical fact — and it cannot even *declare* `source`/`verified`
+(that is an escalation and raises `PermissionError`). That is the whole idea: **authority is derived
+by the monitor (the trusted plane), never declared by the writer.**
 
 ## Auditing this system? Start here
 
@@ -117,9 +120,11 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Local LLM inside the VM** — run the model inside the hardware boundary, reached over **vsock**
   (the VM has no network): a host forwarder bridges loopback → vsock → a guest shim →
   `llama-server`. See [`architecture/firecracker/LLM_LOCAL.md`](architecture/firecracker/LLM_LOCAL.md).
-- **Research mode / core library (no hardware)** — `from hcma import GovernedMemory` (pip
-  installable, stdlib-only core) and `hcma-install.sh --research` run the same governed memory +
-  invariants (I1–I13) without Firecracker/eBPF/nft, clearly marked "NO HARDWARE ISOLATION".
+- **Research mode / core library (no hardware)** — `from hcma import GovernedMemory, Operator`
+  (pip installable, stdlib-only core): `GovernedMemory` is the agent's view (writes claims only),
+  `Operator` the trusted plane (canonical + governance). `hcma-install.sh --research` runs the same
+  governed memory + invariants (I1–I13) without Firecracker/eBPF/nft, clearly marked "NO HARDWARE
+  ISOLATION".
 
 ### LLM gateway, egress & MCP
 - **OpenAI-compatible gateway** (`/v1`) with a revocable gateway key.
@@ -494,10 +499,11 @@ python3 examples/quickstart.py     # 3-min demo: write / authority / supersede /
 ```
 
 ```python
-from hcma import GovernedMemory, RecallGate, Fact
+from hcma import GovernedMemory, Operator, RecallGate, Fact
 
-mem = GovernedMemory("test.db", mode="research")   # mode="full" == behind the monitor
-mem.write("color_perro", "gris", source="usuario", verified=True)
+op  = Operator("test.db", name="ingeniero")        # trusted plane: canonical + governance
+mem = GovernedMemory("test.db", mode="research")   # agent view: claims only (0/0)
+op.write("color_perro", "gris", source="usuario", verified=True)
 mem.recall("de qué color es mi perro")             # RECALL_PURO (deterministic, no LLM)
 mem.verify()                                       # hash-chain + invariants
 ```

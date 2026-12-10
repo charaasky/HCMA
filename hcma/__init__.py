@@ -8,13 +8,15 @@ and the append-only hash-chain are identical to the full stack; only the contain
 behind the single-writer monitor (mode="full").
 
 Example:
-    from hcma import GovernedMemory
-    mem = GovernedMemory("test.db")               # mode="research" by default
-    mem.write("color_perro", "gris", author="usuario")
+    from hcma import GovernedMemory, Operator
+    mem = GovernedMemory("test.db")               # vista del agente: escribe claims (0/0)
+    op = Operator("test.db", name="ingeniero")     # plano confiable: autoridad
+    mem.write("color_perro", "gris")               # claim (source='base', sin autoridad)
+    op.write("color_perro", "gris")                # canónico (source='ingeniero', verified)
     mem.recall("de qué color es mi perro")
 """
-from .memory import GovernedMemory
+from .memory import GovernedMemory, Operator
 from .recall import RecallGate, Fact
 
-__all__ = ["GovernedMemory", "RecallGate", "Fact"]
+__all__ = ["GovernedMemory", "Operator", "RecallGate", "Fact"]
 __version__ = "0.1.0"
