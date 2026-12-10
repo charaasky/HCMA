@@ -40,6 +40,8 @@ EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.o
 PINNED = (
     "architecture/scripts/hcma-dense-model.manifest.json",
     "architecture/benchmark/data/issue117_seed.json",
+    # manifiesto por declaración del spec Lean (explicar_lean): el monitor lo consulta al ratificar.
+    "spec/lean/HCMA.declaraciones.json",
 )
 
 

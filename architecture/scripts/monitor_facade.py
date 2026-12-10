@@ -599,10 +599,12 @@ class MonitorFacade:
 
         Writes spec_ratificacion:<teorema> = {estado, nota, idioma, hash_lean} as a CANONICAL
         human attestation (source ratificacion:humano, verified=1, authority=1) via
-        memory.ratify_spec. The monitor re-computes the current spec (sha256 + declaration names)
-        and FAILS CLOSED unless the theorem exists and hash_lean matches the vigente spec
-        (dictamen Fable 5.2 E5/E6). Only the human decides intent; the agent cannot invoke this
-        op (GOVERNANCE_OPS) nor write the reserved spec_ratificacion: namespace."""
+        memory.ratify_spec. The monitor reads the committed PER-DECLARATION manifest
+        (spec/lean/HCMA.declaraciones.json, content-addressed and attested) and FAILS CLOSED
+        unless the theorem exists and hash_lean matches ITS declaration hash (dictamen Fable 5.2
+        E5/E6, corrección #1: hash por declaración, no por archivo). Only the human decides intent;
+        the agent cannot invoke this op (GOVERNANCE_OPS) nor write the reserved
+        spec_ratificacion: namespace."""
         import re
         teorema = op.get("teorema")
         estado = op.get("estado")
@@ -622,24 +624,24 @@ class MonitorFacade:
             raise OpError("ratificar_teorema: idioma inválido (código de idioma, ej. 'es'/'en')")
         if hash_lean is not None and not isinstance(hash_lean, str):
             raise OpError("ratificar_teorema: hash_lean must be a string")
-        # Spec actual (hash + nombres): fuente de verdad para validar la ratificación. Fail-closed
-        # si el spec no está disponible (no se ratifica a ciegas).
+        # Manifiesto por declaración (commiteado + atestado): fuente de verdad, sin correr Lean.
+        # Fail-closed si no está disponible (no se ratifica a ciegas).
         try:
             import lean_spec_audit as LSA
-            spec_path = os.environ.get("HCMA_LEAN_SPEC") or LSA.default_lean_path()
-            manifest = LSA.spec_manifest(spec_path)
+            manifest_path = os.environ.get("HCMA_LEAN_MANIFEST") or LSA.default_manifest_path()
+            decl = LSA.explicar_teorema(LSA.load_manifest(manifest_path), teorema)
         except Exception as e:
-            return {"ok": False, "detalle": f"spec no disponible para ratificar: {e}"}
-        if teorema not in manifest["nombres"]:
+            return {"ok": False, "detalle": f"manifiesto de declaraciones no disponible: {e}"}
+        if decl is None:
             return {"ok": False,
                     "detalle": f"ratificar_teorema: teorema inexistente en el spec: {teorema}"}
-        if hash_lean and hash_lean.casefold() != manifest["sha256"].casefold():
+        if hash_lean and hash_lean.casefold() != decl["hash"].casefold():
             return {"ok": False,
-                    "detalle": "ratificar_teorema: hash_lean no coincide con el spec actual"}
+                    "detalle": "ratificar_teorema: hash_lean no coincide con la declaración"}
         if estado == "ratificado" and not hash_lean:
             raise OpError("ratificar_teorema: hash_lean es obligatorio para estado 'ratificado'")
-        # canonicalizar: guardar siempre el hash vigente (versiona la decisión)
-        hash_lean = manifest["sha256"]
+        # canonicalizar: guardar siempre el hash de la declaración (versiona la decisión)
+        hash_lean = decl["hash"]
         try:
             version = self.memory.ratify_spec(teorema, estado, nota=nota, idioma=idioma,
                                               hash_lean=hash_lean, author=author,
