@@ -12,9 +12,10 @@ Rules (safe for reinstallation):
   - With `--force`: unconditionally regenerates the password and returns it (recovery path for
     a forgotten changed password; leaves the account in first-login state again).
 
-Runs as the dashboard user (charasky) to avoid breaking auth.db ownership.
+Runs as the dashboard user (the `User=` in hcma-dashboard.service) to avoid breaking auth.db
+ownership.
 
-Usage:  sudo -u charasky python3 setup_admin.py [--force]
+Usage:  sudo -u <dashboard-user> python3 setup_admin.py [--force]
 """
 import sys
 

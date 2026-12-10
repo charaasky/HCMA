@@ -41,8 +41,8 @@ PATRONES_SYSCALL = [
 ]
 
 # Host operator home — deployment-specific, NOT a hardcoded author path (issue #120).
-# The reference install uses /home/charasky; other hosts MUST set HCMA_HOST_HOME (the deploy
-# derives it from the sudo/operator user's home).
+# The reference install uses /home/charasky; a non-author host MUST set HCMA_HOST_HOME to the real
+# operator home (the default below only matches the reference install).
 HOST_HOME = os.environ.get("HCMA_HOST_HOME", "/home/charasky")
 
 # Sensitive path BLACKLIST — inherited from the "framework secure" eBPF LSM (motor-go/lsm.bpf.c

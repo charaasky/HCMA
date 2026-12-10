@@ -36,8 +36,8 @@ CHECKPOINT_SIG = os.path.join(ANCHOR_DIR, "checkpoint.sig")
 CHECKPOINT_JSON = os.path.join(ANCHOR_DIR, "checkpoint.json")
 
 # The checkpoint private key lives OUTSIDE the repo and out of the agent's reach. By default in
-# the human's home (charasky), mode 600, NOT versioned. Fable: "private outside the machine"
-# is the ideal; here it is kept locally but separate from the agent and from the signer.
+# the operator's home (~, via HCMA_CHECKPOINT_PRIVADA), mode 600, NOT versioned. Fable: "private
+# outside the machine" is the ideal; here it is kept locally but separate from the agent and signer.
 PRIVATE_PATH = os.environ.get(
     "HCMA_CHECKPOINT_PRIVADA",
     os.path.expanduser("~/.config/hcma/checkpoint_privada.key"))

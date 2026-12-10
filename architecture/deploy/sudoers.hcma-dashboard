@@ -8,5 +8,6 @@
 # invoker is the MONITOR UID (SUDO_UID == HCMA_MONITOR_UID). A dashboard compromise therefore
 # cannot silently disable detection: `sudo hcma-ctl stop hcma-monitor` is refused by hcma-ctl.
 #
-# IMPORTANT: the user must match `User=` in hcma-dashboard.service (currently: charasky).
-charasky ALL=(root) NOPASSWD: /usr/local/sbin/hcma-ctl
+# IMPORTANT: __HCMA_DASH_USER__ is a PLACEHOLDER replaced by hcma-setup.sh with the chosen
+# dashboard user (must match `User=` in hcma-dashboard.service).
+__HCMA_DASH_USER__ ALL=(root) NOPASSWD: /usr/local/sbin/hcma-ctl
