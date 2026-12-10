@@ -8,6 +8,34 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (seguridad): guard de claves del agente en 3 capas (invisibles + homoglifos + denylist) — 2026-12-10
+
+- **Corrección (ALTA, auditoría externa)** `hcma/_core/agent_policy.py` — el guard de namespaces
+  reservados era una `startswith(RESERVADOS_AGENTE)` (denylist case-sensitive) que se evadía con
+  caracteres INVISIBLES (espacio de ancho cero U+200B, guion blando U+00AD, NBSP U+00A0, tab,
+  newline, controles bidi) y con HOMOGLIFOS de script (la `с` cirílica U+0441 en `сhunk:`), porque
+  NFKC unifica ancho/case pero NO cirílico↔latino. Ahora `agent_key_violation(key)` decide en tres
+  capas: (1) rechaza control/formato/espacio por categoría Unicode (Cc/Cf/Zs/Zl/Zp), (2) exige que
+  el PREFIX de namespace (antes del primer `:`) sea ASCII tras NFKC+casefold, y (3) mantiene la
+  denylist `RESERVADOS_AGENTE`. El CUERPO del key (después de `:`) y los keys bare pueden ser
+  cualquier idioma (no se restringen).
+- **Aplicado en** `hcma/memory.py` (`GovernedMemory.write`) y `architecture/scripts/monitor_facade.py`
+  (`_op_proposal_write`): ambas vistas usan `agent_key_violation` (misma regla research/full).
+- **Limitación honesta** — sigue siendo DENYLIST de namespaces, no allowlist: el espacio de dominios
+  de hechos es ABIERTO (`auto:`, `sim:`, `banco:`, keys bare), así que `config:admin`/`permiso:agente`/
+  `policy:egress` siguen siendo ADMISIBLES como claims. Eso NO es una escalada (un claim es
+  source=base, verified=0 y no se promueve solo); el riesgo real es suplantación visual al revisar
+  claims. La disciplina anti-deriva es el mirror Lean (`reservedNamespace`) + `test_refinement_lean.py`.
+  Las capas 1 y 2 (invisibles/prefijo-ASCII) NO están aún en el modelo Lean (core puro no modela
+  categorías Unicode); quedan como endurecimiento Python con test dedicado.
+- **Test** `architecture/scripts/test_agent_key_guard.py` — los 14+ vectores de la crítica:
+  mayúsculas/ancho completo/reservados, invisibles (ZWSP/guion blando/NBSP/tab/newline/bidi),
+  homoglifo cirílico, keys admisibles (incl. cuerpo no-ASCII), limitación conocida de la denylist y
+  end-to-end `GovernedMemory.write`.
+- **Verificado por ejecución** — `test_agent_key_guard.py` (0 FAIL), `test_refinement_lean.py`
+  (49 PASS), `test_lean_differential.py` (33/33), `test_monitor_facade.py` (0 FAIL),
+  `test_privacidad_fable12.py` (0 FAIL).
+
 ## Attestation firmada (Ed25519/ML-DSA): deriva vs. atacante — 2026-12-10
 
 - **Corrección (attestation, issue #88)** `hcma_attest.py` — `--sign` firma `MANIFEST.sha256`
