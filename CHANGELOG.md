@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (higiene): leak de temp dirs ngspice en `cross_check.py` — 2026-12-10
+
+- **Corrección (higiene, no seguridad)** `architecture/scripts/cross_check.py` `mutacion_serie_paralelo` —
+  llamaba a `simulator._correr_raw()` DOS veces (topología paralelo + mutación serie) y NUNCA borraba
+  los temp dirs que `_correr_raw` devuelve (el contrato es que el CALLER los borra). Cada llamada dejaba
+  2× ~22 MB (rawfile ASCII de la barrida AC) en `/tmp/ngspice_*`: tras varias corridas de la suite,
+  `/tmp` quedó al 100 % (2.6 G) y los tests empezaron a fallar con "No space left on device"/flakes.
+  Ahora el cuerpo está en `try/finally` y se hace `shutil.rmtree` de ambos temp dirs.
+- **Verificado por ejecución** — `test_cross_check.py` (6 PASS / 0 FAIL) y 0 dirs `ngspice_*` en `/tmp`
+  después de correrlo (antes: 2 por llamada).
+
 ## Fix (sesiones + honestidad): timeout por inactividad del dashboard + alcance del modelo formal — 2026-12-10
 
 - **Corrección (sesiones, auditoría #6)** `architecture/dashboard/auth.py` + `app.py` — la sesión del

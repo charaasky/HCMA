@@ -62,55 +62,64 @@ def mutacion_serie_paralelo(L_mH, C_uF):
     markedly different |V| responses (a check that does not distinguish them is tautological).
     """
     import numpy as np
+    import shutil
     from simulator import _correr_raw, _search_raw, _parsear_raw, _magnitudes  # noqa: E402
 
     L = L_mH / 1000.0
     C = C_uF / 1e6
 
-    # ── PARALLEL (correct) ──
-    net_par = (
-        "Tanque paralelo (correcto)\n"
-        "V1 n1 0 AC 1\n"
-        f"L1 n1 n2 {L}\n"
-        f"C1 n2 0 {C}\n"
-        f"R1 n2 0 100\n"
-        ".ac dec 20000 10 100000\n"
-        ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
-    )
-    tmp = _correr_raw(net_par)
-    freq, series, names = _parsear_raw(_search_raw(tmp))
-    vmag_par = _magnitudes(series[names.index("v(n2)")])
+    tmp = tmp2 = None
+    try:
+        # ── PARALLEL (correct) ──
+        net_par = (
+            "Tanque paralelo (correcto)\n"
+            "V1 n1 0 AC 1\n"
+            f"L1 n1 n2 {L}\n"
+            f"C1 n2 0 {C}\n"
+            f"R1 n2 0 100\n"
+            ".ac dec 20000 10 100000\n"
+            ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
+        )
+        tmp = _correr_raw(net_par)
+        freq, series, names = _parsear_raw(_search_raw(tmp))
+        vmag_par = _magnitudes(series[names.index("v(n2)")])
 
-    # ── SERIES (mutation) ──
-    net_ser = (
-        "Divisor serie (mutacion, NO tanque paralelo)\n"
-        "V1 n1 0 AC 1\n"
-        f"L1 n1 n2 {L}\n"
-        f"C1 n2 n3 {C}\n"
-        f"R1 n3 0 100\n"
-        ".ac dec 20000 10 100000\n"
-        ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
-    )
-    tmp2 = _correr_raw(net_ser)
-    freq2, series2, names2 = _parsear_raw(_search_raw(tmp2))
-    vmag_ser = _magnitudes(series2[names2.index("v(n2)")])
+        # ── SERIES (mutation) ──
+        net_ser = (
+            "Divisor serie (mutacion, NO tanque paralelo)\n"
+            "V1 n1 0 AC 1\n"
+            f"L1 n1 n2 {L}\n"
+            f"C1 n2 n3 {C}\n"
+            f"R1 n3 0 100\n"
+            ".ac dec 20000 10 100000\n"
+            ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
+        )
+        tmp2 = _correr_raw(net_ser)
+        freq2, series2, names2 = _parsear_raw(_search_raw(tmp2))
+        vmag_ser = _magnitudes(series2[names2.index("v(n2)")])
 
-    # The SHAPE distinguishes: in parallel there is a peak of |V| at resonance; in series, at the node
-    # between L and C the voltage at resonance is a valley (the series divider lets it through). We measure the
-    # minimum/maximum ratio of each; different topologies => different shapes.
-    par_pico = float(np.max(vmag_par))
-    ser_pico = float(np.max(vmag_ser))
-    ser_min = float(np.min(vmag_ser))
+        # The SHAPE distinguishes: in parallel there is a peak of |V| at resonance; in series, at the node
+        # between L and C the voltage at resonance is a valley (the series divider lets it through). We measure the
+        # minimum/maximum ratio of each; different topologies => different shapes.
+        par_pico = float(np.max(vmag_par))
+        ser_pico = float(np.max(vmag_ser))
+        ser_min = float(np.min(vmag_ser))
 
-    # sensitive if the tank node behavior is materially different:
-    # in parallel the voltage rises to a large peak; in series the intermediate node does not have that
-    # peak (attenuated by the chain). We use the normalized peak difference.
-    pico_diff = abs(par_pico - ser_pico) / max(par_pico, 1e-9)
-    sensible = pico_diff > 0.05  # >5% peak difference => we distinguish them
+        # sensitive if the tank node behavior is materially different:
+        # in parallel the voltage rises to a large peak; in series the intermediate node does not have that
+        # peak (attenuated by the chain). We use the normalized peak difference.
+        pico_diff = abs(par_pico - ser_pico) / max(par_pico, 1e-9)
+        sensible = pico_diff > 0.05  # >5% peak difference => we distinguish them
 
-    return sensible, {
-        "pico_paralelo_V": round(par_pico, 3),
-        "pico_serie_V": round(ser_pico, 3),
-        "valle_serie_V": round(ser_min, 3),
-        "diferencia_pico": round(pico_diff, 4),
-    }
+        return sensible, {
+            "pico_paralelo_V": round(par_pico, 3),
+            "pico_serie_V": round(ser_pico, 3),
+            "valle_serie_V": round(ser_min, 3),
+            "diferencia_pico": round(pico_diff, 4),
+        }
+    finally:
+        # (higiene) `_correr_raw` devuelve un temp dir que el CALLER debe borrar; sin esto cada
+        # llamada dejaba 2× ~22 MB (rawfile ASCII) en /tmp.
+        for t in (tmp, tmp2):
+            if t:
+                shutil.rmtree(t, ignore_errors=True)
