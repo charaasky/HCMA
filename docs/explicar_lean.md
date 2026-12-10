@@ -141,3 +141,22 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
 **Nota de alcance (honesta):** `ratificar_teorema` está modelado en Lean solo como *instancia de
 política* (`governanceOp`/`agentAllows`). La **semántica** del hecho (`ratify_spec` escribe un
 canónico `spec_ratificacion:*` con validación de hash) **no** está formalizada en Lean todavía.
+
+## 9. Diseño de los 3 pendientes (1B/2B/3A)
+
+### 1B — `origen` como campo (IMPLEMENTADO)
+- Manifiesto: campo `nl_origen: "modelo"` (todo el `--` es del modelo).
+- Se quitó el prefijo `[propuesta modelo]` del texto (40 comentarios): el NL queda como "la intención".
+- El reporte renderiza `origen: modelo`. **No rompe la circularidad** (solo higiene/auditabilidad).
+
+### 3A — gate de presencia (IMPLEMENTADO)
+- `architecture/scripts/ratification_coverage.py --db <store>`: exige, para las 54 con significado
+  (opaque/axiom/inductive/structure/def), un `spec_ratificacion:<nombre>` con `estado=ratificado` y
+  `hash_lean == hash` actual. Exit 1 si falta o está stale. `--include-sustantivos` suma los 20
+  teoremas sustantivos (→ 74). Es PRESENCIA, no fidelidad. Host-side (lee el store vivo).
+
+### 2B — firma de la atestación (PENDIENTE de decisión de esquema)
+- `autor` = fingerprint de pubkey registrada (no string libre); nuevo campo `firma`.
+- Mensaje canónico: `canon({teorema, hash_declaracion, estado, idioma, nota})` con dominio
+  `spec_ratificacion` (Ed25519 default, vía `signature_scheme`/`asymmetric_signature`).
+- Reusar `sign_anchor.py` → `firmar_ratificacion <teorema> <estado> <hash> [...]`.
