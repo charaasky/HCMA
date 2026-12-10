@@ -601,17 +601,19 @@ class MonitorFacade:
         human attestation (source ratificacion:humano, verified=1, authority=1) via
         memory.ratify_spec. The monitor reads the committed PER-DECLARATION manifest
         (spec/lean/HCMA.declaraciones.json, content-addressed and attested) and FAILS CLOSED
-        unless the theorem exists and hash_lean matches ITS declaration hash (dictamen Fable 5.2
-        E5/E6, corrección #1: hash por declaración, no por archivo). Only the human decides intent;
-        the agent cannot invoke this op (GOVERNANCE_OPS) nor write the reserved
-        spec_ratificacion: namespace."""
+        unless the theorem exists and hash_lean matches ITS declaration hash. The attestation is
+        SIGNED: `autor` must be a registered validator (pubkey:<autor>) and `firma` must be a
+        valid Ed25519 signature over (teorema, hash, estado, idioma, nota, autor) with domain
+        'spec_ratificacion' (dictamen Fable 5.2, 2B). Only the human decides intent; the agent
+        cannot invoke this op (GOVERNANCE_OPS) nor write the reserved spec_ratificacion: namespace."""
         import re
         teorema = op.get("teorema")
         estado = op.get("estado")
         nota = op.get("nota", "")
         idioma = op.get("idioma")
         hash_lean = op.get("hash_lean")
-        author = op.get("autor") or "humano"
+        author = op.get("autor")
+        firma = op.get("firma")
         if not isinstance(teorema, str) or not teorema:
             raise OpError("ratificar_teorema requires teorema str")
         if estado not in ("ratificado", "ambiguo", "rechazado"):
@@ -624,6 +626,10 @@ class MonitorFacade:
             raise OpError("ratificar_teorema: idioma inválido (código de idioma, ej. 'es'/'en')")
         if hash_lean is not None and not isinstance(hash_lean, str):
             raise OpError("ratificar_teorema: hash_lean must be a string")
+        if not isinstance(author, str) or not author.strip():
+            raise OpError("ratificar_teorema: autor (validador) es obligatorio")
+        if not isinstance(firma, str) or not firma.strip():
+            raise OpError("ratificar_teorema: firma es obligatoria")
         # Manifiesto por declaración (commiteado + atestado): fuente de verdad, sin correr Lean.
         # Fail-closed si no está disponible (no se ratifica a ciegas).
         try:
@@ -642,14 +648,23 @@ class MonitorFacade:
             raise OpError("ratificar_teorema: hash_lean es obligatorio para estado 'ratificado'")
         # canonicalizar: guardar siempre el hash de la declaración (versiona la decisión)
         hash_lean = decl["hash"]
+        # Firma: el autor debe ser un validador registrado y firmar el contenido exacto.
+        pub_hex = self.memory.public_key_for(author.strip())
+        if pub_hex is None:
+            return {"ok": False,
+                    "detalle": f"ratificar_teorema: autor no es un validador registrado: {author}"}
+        import multisignatures as FM
+        if not FM.verify_ratificacion(teorema, hash_lean, estado, idioma, nota,
+                                      author.strip(), firma, pub_hex):
+            return {"ok": False, "detalle": "ratificar_teorema: firma inválida"}
         try:
             version = self.memory.ratify_spec(teorema, estado, nota=nota, idioma=idioma,
-                                              hash_lean=hash_lean, author=author,
+                                              hash_lean=hash_lean, author=author.strip(),
                                               session_id=session_id or "humano")
         except Exception as e:
             return {"ok": False, "detalle": f"ratification rejected: {e}"}
         return {"ok": True, "version": version, "key": "spec_ratificacion:" + teorema,
-                "detalle": (f"theorem {teorema} ratified as {estado} "
+                "detalle": (f"theorem {teorema} ratified as {estado} by {author.strip()} "
                             f"(source ratificacion:humano, hash {hash_lean[:12]}...)")}
 
     def _op_create_skill(self, op, session_id=None):

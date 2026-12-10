@@ -155,8 +155,9 @@ canónico `spec_ratificacion:*` con validación de hash) **no** está formalizad
   `hash_lean == hash` actual. Exit 1 si falta o está stale. `--include-sustantivos` suma los 20
   teoremas sustantivos (→ 74). Es PRESENCIA, no fidelidad. Host-side (lee el store vivo).
 
-### 2B — firma de la atestación (PENDIENTE de decisión de esquema)
-- `autor` = fingerprint de pubkey registrada (no string libre); nuevo campo `firma`.
-- Mensaje canónico: `canon({teorema, hash_declaracion, estado, idioma, nota})` con dominio
-  `spec_ratificacion` (Ed25519 default, vía `signature_scheme`/`asymmetric_signature`).
-- Reusar `sign_anchor.py` → `firmar_ratificacion <teorema> <estado> <hash> [...]`.
+### 2B — firma de la atestación (IMPLEMENTADO, Ed25519 default)
+- `autor` = usuario validador registrado (`pubkey:<autor>`); nuevo campo `firma` obligatorio.
+- Mensaje canónico: `canon({teorema, hash_declaracion, estado, idioma, nota, autor})` con dominio
+  `spec_ratificacion` (`multisignatures.message_ratificacion`/`sign_ratificacion`/`verify_ratificacion`).
+- El monitor (`_op_ratify_theorem`) exige pubkey registrada + firma válida (fail-closed).
+- CLI `architecture/scripts/sign_ratificacion.py` (`--generar-clave` + firma). Esquema: `HCMA_SIGNATURE_SCHEME`.
