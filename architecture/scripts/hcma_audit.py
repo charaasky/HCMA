@@ -40,19 +40,23 @@ def _dec(s):
 def _audit_anchor(conn, anchor_path):
     """Verifica el ancla externa (chain + FIRMA del head) de forma INDEPENDIENTE (sin sqlite_memory).
 
-    Devuelve una lista de problemas. Usa `public_anchor` (módulo standalone, sin dependencia del
+    Devuelve `(problemas, garantia)`. Usa `public_anchor` (módulo standalone, sin dependencia del
     monitor) para la integridad de la cadena y la firma offline; el binding store↔checkpoint firmado
     se consulta AQUÍ (facts_log) para no confiar en el monitor. `anchor_path` puede ser None/'' (sin
     ancla => no se chequea, como hoy).
+
+    `garantia` (tamper-evidence) en tres niveles crecientes, igual que `sqlite_memory.verify()`:
+    `consistencia_interna` (sin ancla / ilegible / rota), `ancla_sin_firma` (ancla íntegra sin
+    firma válida) o `ancla_firmada` (head firmado válido y vinculado al store).
     """
     if not anchor_path:
-        return []
+        return [], "consistencia_interna"
     try:
         import public_anchor as PA
         a = PA.PublicAnchor(anchor_path)
         _inputs, integra = a.read()
     except Exception as e:
-        return [{"tipo": "ancla_inaccesible", "detalle": str(e)}]
+        return [{"tipo": "ancla_inaccesible", "detalle": str(e)}], "consistencia_interna"
     problemas = []
     if integra is False:
         problemas.append({"tipo": "ancla_manipulada",
@@ -62,6 +66,7 @@ def _audit_anchor(conn, anchor_path):
         firma = a.signed_head()
     except Exception as e:
         firma = {"esperado": False, "error": str(e)}
+    firma_desvinculada = False
     if firma.get("esperado") and not firma.get("presente"):
         problemas.append({"tipo": "ancla_firma_ausente",
                           "detalle": "public key configured but head signature missing"})
@@ -73,10 +78,17 @@ def _audit_anchor(conn, anchor_path):
         if seq is not None:
             row = conn.execute("SELECT hash FROM facts_log WHERE seq=?", (int(seq),)).fetchone()
             store_head = row["hash"] if row else None
-            if store_head is None or store_head != head_f:
+            firma_desvinculada = store_head is None or store_head != head_f
+            if firma_desvinculada:
                 problemas.append({"tipo": "ancla_firma_desvinculada",
                                   "firma_seq": seq, "firma_head": head_f})
-    return problemas
+    if integra is False:
+        garantia = "consistencia_interna"
+    elif firma.get("presente") and firma.get("valida") and not firma_desvinculada:
+        garantia = "ancla_firmada"
+    else:
+        garantia = "ancla_sin_firma"
+    return problemas, garantia
 
 
 def audit(path, anchor_path=None):
@@ -218,11 +230,13 @@ def audit(path, anchor_path=None):
         problemas.append({"tipo": "claim_duplicado", "key": r["key"], "autor": r["autor"], "n": r["n"]})
 
     # ── Ancla externa (chain + firma del head) — independiente del monitor ──
-    problemas.extend(_audit_anchor(conn, anchor_path))
+    anchor_probs, garantia = _audit_anchor(conn, anchor_path)
+    problemas.extend(anchor_probs)
 
     conn.close()
     return {"ok": len(problemas) == 0, "problemas": problemas,
-            "seq_total": seq_total, "head_hash": head}
+            "seq_total": seq_total, "head_hash": head,
+            "tamper_evident": garantia != "consistencia_interna", "garantia": garantia}
 
 
 def main(argv):
@@ -247,7 +261,10 @@ def main(argv):
     else:
         print(f"seq_total={r['seq_total']}  head_hash={r['head_hash'][:16]}…")
         if r["ok"]:
-            print("✅ AUDIT OK — cadena íntegra + invariantes (I1/I3/I4/I5/I6/I7/I9/I10) + ancla firmada")
+            # La garantía real depende del ancla: sin ancla es SOLO consistencia interna (una
+            # reescritura coherente + recomputo pasaría); no afirmar "ancla firmada" sin ancla.
+            print(f"✅ AUDIT OK — cadena íntegra + invariantes (I1/I3/I4/I5/I6/I7/I9/I10) · "
+                  f"garantía={r['garantia']}")
         else:
             for p in r["problemas"]:
                 print(f"  ❌ {p}")
