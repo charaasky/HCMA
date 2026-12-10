@@ -7,87 +7,148 @@ Problema (arXiv:2610.08144): un formalismo generado por un modelo COMPILA, pero 
 la INTENCIÓN en lenguaje natural. Resolver esa ambigüedad automáticamente es indecidible (SCI=∞).
 Este script NO la resuelve: la hace AUDITABLE, para que un HUMANO decida en su idioma.
 
-Empareja cada teorema/definición del spec (`spec/lean/HCMA.lean`) con su comentario en lenguaje
-natural (el `--` que lo antecede) y emite:
+A diferencia del parser regex anterior, el ENUNCIADO de cada declaración se extrae con **Lean**
+(`#check` = tipo elaborado, con los binders implícitos explicitados) y sus **axiomas** con
+`#print axioms`. El NL sigue viniendo del comentario `--` (Lean no conserva comentarios). Cada
+declaración tiene un **hash propio** (no el del archivo completo), de modo que editar UN teorema
+invalida solo SU ratificación, no las demás (dictamen Fable 5.2, corrección #1).
 
-  1) un reporte Markdown legible por humanos (español, el idioma de los comentarios), con un
-     casillero de decisión por teorema: [ ] ratificado · [ ] ambiguo · [ ] rechazado.
-  2) un manifiesto JSON content-addressed: `{lean_sha256, teoremas: [{nombre, kind, nl, enunciado}]}`
-     + `estado` de ratificación (arranca en "no_ratificado").
-
-El humano no necesita hablar Lean: lee la descripción NL, mira el enunciado formal, y decide si
-"eso es lo que quise decir". La decisión se guarda en el manifiesto (o en un hecho gobernado
-`spec_ratificacion:<teorema>`, el patrón HCMA de ratificación humana).
+Emite:
+  1) un reporte Markdown con la intención NL, el enunciado elaborado, los axiomas y el hash por
+     declaración, más un casillero [ ] ratificado · [ ] ambiguo · [ ] rechazado.
+  2) un manifiesto JSON content-addressed por declaración (spec/lean/HCMA.declaraciones.json),
+     que es lo que el monitor consulta en tiempo de ratificación (sin correr Lean).
 
 Uso:
-  python3 architecture/scripts/lean_spec_audit.py --lean spec/lean/HCMA.lean
-  python3 architecture/scripts/lean_spec_audit.py --lean spec/lean/HCMA.lean --json out.json
-  python3 architecture/scripts/lean_spec_audit.py --teorema T6_recall_puro_iff   # un solo teorema
-  python3 architecture/scripts/lean_spec_audit.py --list                          # nombres
+  python3 architecture/scripts/lean_spec_audit.py --generate-manifest   # (re)escribe el manifiesto
+  python3 architecture/scripts/lean_spec_audit.py --teorema T6_recall_puro_iff
+  python3 architecture/scripts/lean_spec_audit.py --list
+  python3 architecture/scripts/lean_spec_audit.py --json out.json
 """
 import argparse
 import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
-DECL = re.compile(r"^(theorem|def|axiom|example|inductive|structure)\s+([A-Za-z0-9_']+)")
+DECL = re.compile(r"^(theorem|def|axiom|example|inductive|structure|opaque)\s+([A-Za-z0-9_']+)")
 
 
 def _parse(lean_path):
-    """Devuelve [(kind, nombre, nl, enunciado)] para cada declaración con su comentario NL."""
+    """Devuelve [{kind, nombre, nl}] para cada declaración con su comentario NL (fuente)."""
     with open(lean_path, encoding="utf-8") as f:
         lines = f.read().splitlines()
 
     out = []
     comment = []          # líneas '--' acumuladas (descripción NL)
-    for i, line in enumerate(lines):
+    for line in lines:
         stripped = line.strip()
         if stripped.startswith("--"):
-            # quitar el '--' y el espacio; conservar el texto NL
             comment.append(stripped[2:].strip())
             continue
         m = DECL.match(stripped)
         if m:
             kind, name = m.group(1), m.group(2)
-            # enunciado = la proposición formal: desde esta línea hasta ':=' (exclusive)
-            stmt = [stripped]
-            j = i + 1
-            while j < len(lines):
-                nxt = lines[j].strip()
-                if nxt == "" or nxt.startswith(":=") or nxt.startswith("where") or DECL.match(nxt):
-                    break
-                stmt.append(nxt)
-                j += 1
-            nl = "\n".join(comment).strip()
-            out.append({"kind": kind, "nombre": name,
-                        "nl": nl, "enunciado": " ".join(stmt)})
+            out.append({"kind": kind, "nombre": name, "nl": "\n".join(comment).strip()})
             comment = []
-        elif stripped == "":
-            # línea vacía separa bloques de comentario; NO descartar el comentario aún
-            pass
     return out
 
 
-def explicar_teorema(lean_path, nombre):
-    """Explica UN teorema/def en lenguaje natural + su enunciado formal (determinista, SIN LLM).
-
-    La "intención" es el comentario `--` que acompaña a la declaración en el `.lean`; el enunciado
-    formal es lo que Lean verifica. La RATIFICACIÓN (¿es eso lo que quise decir?) la da el humano
-    en su idioma. Devuelve {kind, nombre, nl, enunciado} o None si no existe.
-
-    Es la capa DETERMINISTA del skill `explicar_lean` (skill impl). La explicación por LLM, si se
-    agrega, es una PROPUESTA no verificada (formal → NL es otra traducción, misma ambigüedad)."""
-    for it in _parse(lean_path):
-        if it["nombre"] == nombre:
-            return it
-    return None
+def _lean_bin():
+    """Ruta del binario `lean` (HCMA_LEAN_BIN > PATH > ~/.elan/bin/lean)."""
+    env = os.environ.get("HCMA_LEAN_BIN")
+    if env:
+        return env
+    found = shutil.which("lean")
+    if found:
+        return found
+    return os.path.expanduser("~/.elan/bin/lean")
 
 
-def explicar_todos(lean_path):
-    """Todas las declaraciones con su NL + enunciado (determinista)."""
-    return _parse(lean_path)
+def _parse_lean_output(out, nombres):
+    """Parsea la salida de `lean` sobre el probe (#check + #print axioms intercalados).
+
+    Devuelve (checks, axioms): checks[name] = texto elaborado del #check (con binders explícitos);
+    axioms[name] = lista de axiomas (orden estable)."""
+    names_set = set(nombres)
+    lines = out.splitlines()
+    checks = {}
+    axioms = {}
+    i = 0
+    n = len(lines)
+
+    def is_check_start(line):
+        if not line or line[0].isspace() or line.startswith("'"):
+            return False
+        tok = line.split()[0] if line.split() else ""
+        return tok in names_set
+
+    while i < n:
+        line = lines[i]
+        m0 = re.match(r"^'([^']+)' does not depend on any axioms$", line)
+        if m0:
+            axioms[m0.group(1)] = []
+            i += 1
+            continue
+        m1 = re.match(r"^'([^']+)' depends on axioms: \[(.*)$", line)
+        if m1:
+            name = m1.group(1)
+            rest = m1.group(2)
+            while "]" not in rest:
+                i += 1
+                if i >= n:
+                    break
+                rest += lines[i]
+            rest = rest.split("]", 1)[0]
+            axioms[name] = [a.strip() for a in rest.split(",") if a.strip()]
+            i += 1
+            continue
+        if is_check_start(line):
+            block = [line]
+            i += 1
+            while i < n and (lines[i].startswith(" ") or lines[i].startswith("\t")):
+                block.append(lines[i])
+                i += 1
+            name = line.split()[0]
+            checks[name] = "\n".join(block).strip()
+            continue
+        i += 1
+    return checks, axioms
+
+
+def _extract_lean(lean_path, nombres, lean_bin=None):
+    """Ejecuta Lean sobre un probe (HCMA.lean + #check/#print axioms) y devuelve (checks, axioms)."""
+    lean_bin = lean_bin or _lean_bin()
+    if not lean_bin or not os.path.exists(lean_bin):
+        raise RuntimeError(f"lean no disponible (HCMA_LEAN_BIN={lean_bin!r}); "
+                           "no se puede extraer el enunciado elaborado")
+    probe = ["#check " + n for n in nombres] + ["#print axioms " + n for n in nombres]
+    with open(lean_path, "rb") as f:
+        base = f.read().decode()
+    fd, tmp = tempfile.mkstemp(suffix=".lean", dir=os.path.dirname(os.path.abspath(lean_path)))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(base)
+            f.write("\n")
+            f.write("\n".join(probe))
+            f.write("\n")
+        proc = subprocess.run([lean_bin, tmp], capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError(f"lean falló en la extracción:\n{proc.stderr[-2000:]}")
+        return _parse_lean_output(proc.stdout, set(nombres))
+    finally:
+        os.unlink(tmp)
+
+
+def _decl_hash(kind, nombre, nl, tipo, axiomas):
+    """Hash content-addressed de UNA declaración (independiente del resto del archivo)."""
+    canon = json.dumps({"kind": kind, "nombre": nombre, "nl": nl, "tipo": tipo,
+                        "axiomas": sorted(axiomas)}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(canon.encode()).hexdigest()
 
 
 def default_lean_path():
@@ -96,45 +157,82 @@ def default_lean_path():
     return os.path.join(REPO, "spec", "lean", "HCMA.lean")
 
 
-def spec_manifest(lean_path=None):
-    """Hash + nombres de las declaraciones del spec actual (determinista, sin LLM).
+def default_manifest_path():
+    """Ruta por defecto del manifiesto content-addressed por declaración."""
+    REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(REPO, "spec", "lean", "HCMA.declaraciones.json")
 
-    Devuelve {"sha256": <hex>, "nombres": {set}, "path": <ruta>}. Es la fuente de verdad que usa
-    el monitor para VALIDAR una ratificación: que el teorema exista y que `hash_lean` sea el
-    vigente (dictamen Fable 5.2 E5/E6)."""
+
+def build_manifest(lean_path=None, lean_bin=None):
+    """Construye el manifiesto por declaración (corre Lean). Devuelve el dict."""
     lean_path = lean_path or default_lean_path()
+    src = _parse(lean_path)
+    nombres = [it["nombre"] for it in src]
+    checks, axioms = _extract_lean(lean_path, nombres, lean_bin=lean_bin)
     with open(lean_path, "rb") as f:
-        sha = hashlib.sha256(f.read()).hexdigest()
-    nombres = {it["nombre"] for it in _parse(lean_path)}
-    return {"sha256": sha, "nombres": nombres, "path": lean_path}
+        lean_sha = hashlib.sha256(f.read()).hexdigest()
+    declaraciones = []
+    for it in src:
+        n = it["nombre"]
+        tipo = checks.get(n, "")
+        ax = sorted(axioms.get(n, []))
+        declaraciones.append({
+            "kind": it["kind"], "nombre": n, "nl": it["nl"],
+            "tipo": tipo, "axiomas": ax,
+            "hash": _decl_hash(it["kind"], n, it["nl"], tipo, ax),
+        })
+    return {"schema": 1, "lean_sha256": lean_sha, "declaraciones": declaraciones}
 
 
-def _report_md(items, lean_sha):
+def load_manifest(manifest_path=None):
+    """Lee el manifiesto commiteado (sin correr Lean)."""
+    with open(manifest_path or default_manifest_path(), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def explicar_teorema(manifest, nombre):
+    """Devuelve la declaración `nombre` del manifiesto (nl + enunciado elaborado + axiomas + hash)."""
+    for it in manifest["declaraciones"]:
+        if it["nombre"] == nombre:
+            return it
+    return None
+
+
+def explicar_todos(manifest):
+    """Todas las declaraciones del manifiesto."""
+    return manifest["declaraciones"]
+
+
+def _report_md(declaraciones, lean_sha):
     """Reporte Markdown para ratificación humana."""
     lines = [
         "# Ratificación del spec Lean — revisión humana (NL ↔ formal)",
         "",
         f"Hash del spec auditado: `{lean_sha}`",
         "",
-        "Cada teorema tiene: (1) la descripción en **lenguaje natural** (como está escrita en el",
-        "`.lean`), (2) el **enunciado formal** (lo que Lean verifica), y (3) tu **decisión**:",
-        "¿la formalización dice lo que vos quisiste decir?",
+        "Cada declaración tiene: (1) la **intención NL** (comentario `--`), (2) el **enunciado",
+        "elaborado** (lo que Lean verifica, con los binders implícitos explicitados), (3) los",
+        "**axiomas** de su prueba, (4) su **hash** (por declaración, no por archivo) y (5) tu",
+        "**decisión**. ¿La formalización dice lo que vos quisiste decir?",
         "",
-        "Decisión por teorema: `[x] ratificado` · `[ ] ambiguo` · `[ ] rechazado` (agregá tu",
-        "nota en tu idioma cuando sea ambiguo/rechazado).",
+        "Decisión: `[x] ratificado` · `[ ] ambiguo` · `[ ] rechazado` (nota en tu idioma).",
         "",
         "---",
         "",
     ]
-    for it in items:
+    for it in declaraciones:
         lines.append(f"## {it['nombre']}  (`{it['kind']}`)")
         lines.append("")
         nl = it["nl"] or "_(sin descripción NL — revisar)_"
         lines.append("**Lenguaje natural (intención):**")
         lines.append(f"> {nl}")
         lines.append("")
-        lines.append("**Enunciado formal (Lean):**")
-        lines.append(f"```lean\n{it['enunciado']}\n```")
+        lines.append("**Enunciado elaborado (Lean):**")
+        lines.append(f"```lean\n{it['tipo'] or '_(sin tipo)_'}\n```")
+        lines.append("")
+        ax = ", ".join(it["axiomas"]) if it["axiomas"] else "_(ninguno)_"
+        lines.append(f"**Axiomas:** `{ax}`")
+        lines.append(f"**Hash (declaración):** `{it['hash']}`")
         lines.append("")
         lines.append("- [ ] ratificado")
         lines.append("- [ ] ambiguo — nota (ES/EN/…):")
@@ -146,34 +244,44 @@ def _report_md(items, lean_sha):
 
 
 def main(argv):
-    REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--lean", default=os.path.join(REPO, "spec", "lean", "HCMA.lean"))
+    ap.add_argument("--lean", default=default_lean_path())
+    ap.add_argument("--manifest", default=default_manifest_path(),
+                    help="ruta del manifiesto por declaración")
+    ap.add_argument("--lean-bin", default=None, help="ruta del binario lean (def: HCMA_LEAN_BIN/PATH)")
     ap.add_argument("--out-md")
     ap.add_argument("--json")
-    ap.add_argument("--teorema", help="explicar un único teorema/def por nombre (NL + enunciado)")
+    ap.add_argument("--teorema", help="explicar un único teorema/def por nombre")
     ap.add_argument("--list", action="store_true", help="listar nombres de todas las declaraciones")
+    ap.add_argument("--generate-manifest", action="store_true",
+                    help="(re)escribir el manifiesto content-addressed por declaración")
     a = ap.parse_args(argv)
 
-    lean_path = a.lean
-    with open(lean_path, "rb") as f:
-        lean_sha = hashlib.sha256(f.read()).hexdigest()
-    items = _parse(lean_path)
+    manifest = build_manifest(a.lean, lean_bin=a.lean_bin)
+    declaraciones = manifest["declaraciones"]
+    lean_sha = manifest["lean_sha256"]
+
+    if a.generate_manifest:
+        with open(a.manifest, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=2, sort_keys=True)
+        print(f"manifiesto escrito: {a.manifest} ({len(declaraciones)} declaraciones, "
+              f"lean_sha={lean_sha[:16]}...)", file=sys.stderr)
+        return 0
 
     if a.list:
-        for it in items:
+        for it in declaraciones:
             sys.stdout.write(f"{it['kind']:9s} {it['nombre']}\n")
         return 0
 
     if a.teorema:
-        it = explicar_teorema(lean_path, a.teorema)
+        it = explicar_teorema(manifest, a.teorema)
         if it is None:
             sys.stderr.write(f"no encontrado: {a.teorema}\n")
             return 2
         sys.stdout.write(_report_md([it], lean_sha))
         return 0
 
-    md = _report_md(items, lean_sha)
+    md = _report_md(declaraciones, lean_sha)
     if a.out_md:
         with open(a.out_md, "w", encoding="utf-8") as f:
             f.write(md)
@@ -181,10 +289,9 @@ def main(argv):
         sys.stdout.write(md)
 
     if a.json:
-        manifest = {"lean_sha256": lean_sha, "teoremas": items}
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(manifest, f, ensure_ascii=False, indent=2, sort_keys=True)
-        print(f"\nmanifiesto JSON: {a.json} ({len(items)} declaraciones)", file=sys.stderr)
+        print(f"\nmanifiesto JSON: {a.json} ({len(declaraciones)} declaraciones)", file=sys.stderr)
 
     return 0
 

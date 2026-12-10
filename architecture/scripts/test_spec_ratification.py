@@ -36,9 +36,10 @@ def _tmp():
     return p
 
 
-# Hash VIGENTE del spec (re-computado, no hardcodeado: dictamen Fable 5.2 E5).
-HASH = LSA.spec_manifest()["sha256"]
-NOMBRES = LSA.spec_manifest()["nombres"]
+# Hash POR DECLARACIÓN vigente (del manifiesto commiteado, no hardcodeado: dictamen Fable 5.2 E5).
+_MANIFEST = LSA.load_manifest()
+HASH = LSA.explicar_teorema(_MANIFEST, "T6_recall_puro_iff")["hash"]
+NOMBRES = {it["nombre"] for it in _MANIFEST["declaraciones"]}
 
 
 def main():

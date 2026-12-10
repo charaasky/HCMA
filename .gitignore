@@ -119,5 +119,10 @@ architecture/firecracker/linux-*/
 !architecture/benchmark/data/issue117_seed.json
 !architecture/benchmark/data/pilot_facts.json
 
+# Manifiesto por declaración del spec Lean (explicar_lean): el monitor lo consulta al ratificar
+# y está content-addressed en MANIFEST.sha256 (hcma_attest.PINNED). Se regenera con
+# `lean_spec_audit.py --generate-manifest`.
+!spec/lean/HCMA.declaraciones.json
+
 # artefactos de TLC (regenerables)
 spec/tla/states/

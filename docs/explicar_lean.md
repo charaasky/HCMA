@@ -109,20 +109,21 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
 - E4/E9 — audit de axiomas honesto (`native_decide.ax_1_1` declarado) y sobre-afirmaciones Tether
   corregidas (“instancias concretas”, no “disjuntas por construcción”; espejo mantenido a mano).
 - `ratificar_teorema` modelado como instancia de política (`governanceOp` + `policy_agent_cannot_ratify`).
+- **Corrección #1** — extractor en Lean: enunciado *elaborado* (`#check`) + axiomas (`#print axioms`)
+  + hash **por declaración** en `spec/lean/HCMA.declaraciones.json` (content-addressed + atestado en
+  `MANIFEST.sha256`). El monitor valida contra el hash de la declaración, no del archivo: editar UN
+  teorema invalida solo SU ratificación.
 
 **Pendientes, en orden** (los dos primeros son foundational; el resto depende de ellos):
 
-1. **Extractor en Lean** en lugar del parser regex: enunciado *elaborado* (no el texto fuente),
-   dependencias, `#print axioms` y hash **por declaración** (hoy el hash es por archivo: cada
-   edición invalida todas las firmas). → habilita 2 y 3.
-2. **Ratificar el axioma y los `def` primero**; marcar los corolarios triviales como derivados.
-3. **Tablas `#eval`** en el reporte + test diferencial Lean↔Python (un humano sin Lean ratifica
+1. **Ratificar el axioma y los `def` primero**; marcar los corolarios triviales como derivados.
+2. **Tablas `#eval`** en el reporte + test diferencial Lean↔Python (un humano sin Lean ratifica
    una tabla de verdad, no un enunciado).
-4. **Capturar la intención humana a ciegas** y rotular el `--` como propuesta del modelo (rompe la
+3. **Capturar la intención humana a ciegas** y rotular el `--` como propuesta del modelo (rompe la
    circularidad). — decisión de UX/flujo.
-5. **Firmar la atestación** con la pubkey del validador (hoy `autor` es un string libre). — decisión
+4. **Firmar la atestación** con la pubkey del validador (hoy `autor` es un string libre). — decisión
    de esquema de firma.
-6. **Gate de vigencia en CI** + consumidor real de `spec_ratificacion:*` (qué declaraciones son
+5. **Gate de vigencia en CI** + consumidor real de `spec_ratificacion:*` (qué declaraciones son
    obligatorias de ratificar). — decisión de política.
 
 **Nota de alcance (honesta):** `ratificar_teorema` está modelado en Lean solo como *instancia de
