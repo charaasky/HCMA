@@ -89,6 +89,13 @@ def test_bwrap_agent_end_to_end():
     import tempfile
     tmp = tempfile.mkdtemp(prefix="bwrap_ag_")
     sock_path = os.path.join(tmp, "monitor.sock")
+    # (fix flake) el test reimplementa `lanzar_bwrap`, que hace `dup2(host_fd, GUEST_FD)` con
+    # GUEST_FD=3. Si `lsock` cae en fd 3, ese dup2 lo pisa mientras el monitor hace accept() sobre
+    # el MISMO fd => accept() EINVAL y el agente recibe BrokenPipe (race de handshake). En producción
+    # `connect_monitor()` devuelve fd 3 (host_fd == GUEST_FD) y no hay dup2. Acá reservamos fd 3 con un
+    # placeholder ANTES de crear el socket de escucha, así `lsock` toma fd >= 4 y el dup2 solo
+    # reemplaza el placeholder (no pisa el socket de escucha).
+    os.dup(0)  # placeholder en fd 3 (dup de stdin); el dup2 de abajo lo pisa
     lsock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     lsock.bind(sock_path)
     lsock.listen(4)
@@ -103,7 +110,9 @@ def test_bwrap_agent_end_to_end():
 
     t = threading.Thread(target=_servir, daemon=True)
     t.start()
-    ready.wait(timeout=2)
+    if not ready.wait(timeout=5):
+        check("el loop del monitor arranca", False, "timeout: run() no señaló ready")
+        return
 
     # launcher: conecta + saluda, luego lanza el agente bajo bwrap (fd 3)
     A.MONITOR_SOCK = sock_path

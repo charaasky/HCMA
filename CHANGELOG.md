@@ -8,6 +8,18 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (test): estabiliza `test_agent_launcher_bwrap.py` (race de fd) — 2026-12-10
+
+- **Corrección (test, no producto)** `architecture/scripts/test_agent_launcher_bwrap.py` — el
+  end-to-end era flaky (~25%): el test reimplementa `lanzar_bwrap` y hace `dup2(host_fd, GUEST_FD)`
+  con `GUEST_FD=3`. Si el socket de escucha `lsock` caía en fd 3, ese `dup2` lo pisaba mientras el
+  monitor hacía `accept()` sobre el MISMO fd: `accept()` daba `EINVAL` y el agente recibía
+  `BrokenPipe` (race de handshake). En producción `connect_monitor()` devuelve fd 3
+  (`host_fd == GUEST_FD`) y no hay `dup2`, así que es un bug del test, no del launcher. Fix: se
+  reserva fd 3 con un placeholder (`os.dup(0)`) ANTES de crear el socket de escucha, de modo que
+  `lsock` toma fd ≥ 4 y el `dup2` solo reemplaza el placeholder (no pisa el socket de escucha).
+- **Verificado por ejecución** — 100/100 corridas sin fallo (antes ~25% de fallo); suite completa.
+
 ## Fix (CI): eliminar SKIPs de `test_inventory` y `test_d3` (corren en clean checkout) — 2026-12-10
 
 - **Corrección (test, no producto)** `architecture/scripts/test_inventory.py` — el guard SKIPEaba TODO
