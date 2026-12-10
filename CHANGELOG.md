@@ -8,6 +8,36 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (seguridad): `prop:`/`uso:` reservados + confusables (auditoría externa, round 2) — 2026-12-10
+
+- **Corrección (ALTA)** `hcma/_core/agent_policy.py` — dos namespaces que escribe CÓDIGO DE CONFIANZA
+  no estaban reservados para el agente, y se leen SIN filtrar `verified`:
+  - `prop:` — `create_property` (op de gobernanza) lo escribe; `prop_targets()` lee
+    `WHERE key=? AND stale=0` sin `verified=1`, así que un claim del agente `prop:tono -> edad` se
+    devolvía como alias de propiedad legítimo (hoy `prop_targets` no tiene llamadores en el código
+    distribuido: LATENTE, pero real).
+  - `uso:` — `skill_lib.record_usage` (orquestador, verified=True) lo escribe; `skills.py`
+    (`stats`/`_uses_by_id`) lee `key LIKE 'uso:%' AND stale=0` sin `verified`, así que el agente
+    inflaba las métricas de uso de skills (ACTIVO).
+  - Se agregan como `RESERVADOS_AGENTE_EXTRA` (NO a `RESERVADOS_AGENTE`, que está espejado 1:1 en
+    Lean `reservedNamespace` y pineado por `test_refinement_lean`). Fusión a `RESERVADOS_AGENTE` +
+    actualización de Lean/`expected_reserved` queda como commit aparte (disciplina de goldens).
+- **Corrección (precisión)** se reemplaza la regla "prefijo ASCII" por un MAPEO DE CONFUSABLES
+  (subconjunto UTS #39 cirílico/griego→latín) + detección de ofuscación (quitar invisibles/espacios
+  antes de comparar). Ahora `сhunk:`/`ԁос:` se detectan como reservados, PERO se aceptan claves
+  legítimas no-ASCII (`собака:цвет`, `σκύλος:χρώμα`, persa con ZWNJ, `Δp`/`σ_max`) que la regla
+  ASCII anterior rechazaba por error. `agent_key_violation` devuelve `(tipo, detalle)`:
+  "reserved"→PermissionError, "malformed"→ValueError.
+- **Residual honesto** — el mapa de confusables es un SUBCONJUNTO (un homoglifo no listado sigue
+  siendo riesgo de suplantación VISUAL, sin escalada); y la denylist de namespaces sigue siendo
+  denylist (no allowlist) porque el espacio de dominios de hechos es abierto.
+- **Test** `architecture/scripts/test_agent_key_guard.py` — reescrito: reservados + extra + ofuscados
+  (PermissionError), mal formadas (ValueError), legítimas multilenguaje, `prop:`/`uso:` cerrados,
+  canon intacto, espejo Lean intacto, **deriva** (todo namespace que escribe el núcleo confiable está
+  reservado) y paridad research/full.
+- **Verificado por ejecución** — `test_agent_key_guard.py` (0 FAIL), `test_refinement_lean.py`
+  (49 PASS), `test_lean_differential.py` (33/33), `test_monitor_facade.py` (0 FAIL).
+
 ## Fix (seguridad): guard de claves del agente en 3 capas (invisibles + homoglifos + denylist) — 2026-12-10
 
 - **Corrección (ALTA, auditoría externa)** `hcma/_core/agent_policy.py` — el guard de namespaces

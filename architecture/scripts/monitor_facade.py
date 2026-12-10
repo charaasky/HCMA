@@ -259,7 +259,7 @@ class MonitorFacade:
         # caracteres invisibles (ZWSP/guion blando/NBSP/tab/bidi) y con homoglifos cirílicos.
         violacion = agent_key_violation(key)
         if violacion is not None:
-            raise OpError(f"propuesta_write: {violacion}")
+            raise OpError(f"propuesta_write: {violacion[1]}")
         source = "base"
         # verified SIEMPRE False desde la frontera (derivado por el monitor, no declarado)
         try:
