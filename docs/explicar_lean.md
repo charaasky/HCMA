@@ -123,6 +123,11 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
   (ahí vive el significado) y marca los teoremas triviales como `[derivado]` (67/87). El hash de un
   `def`/`inductive`/`structure` ahora incluye el CUERPO (no solo el tipo `#check`): editar la lista
   de ops de `governanceOp` cambia su hash. Cierra el límite cuerpo-vs-tipo.
+- **Post-Fable (revisión de los 21 NL)** — Fable encontró 8 errores + 4 imprecisiones en los NL que
+  propuse; corregidos. Además: el reporte ahora MUESTRA el cuerpo (`cuerpo`) de def/inductive/structure
+  (el humano ve lo que firma); el parser ya no fusiona comentarios no contiguos (contaminación de
+  encabezados de sección); NL para las 12 defs/tipos que destapó el parser + los 7 teoremas
+  sustantivos. Resultado: 0 def/axioma/tipo sin NL; 17 corolarios sin NL por diseño.
 
 **Pendientes** (todos requieren decisión tuya):
 
