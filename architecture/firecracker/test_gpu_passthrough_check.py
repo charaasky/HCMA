@@ -122,7 +122,7 @@ check(m.check_unsafe_interrupts()["pass"] is True, "unsafe_interrupts: N pasa")
 check(m.check_flr(BDF)["pass"] is True, "flr: reset_method con flr pasa")
 check(m.boot_id() == "test-boot-id-0001", "boot_id: capturado")
 # interrupt_remapping via inyección de _sh (subprocess real no toca /sys)
-m._sh = lambda cmd: "DMAR-IR: Enabled IRQ remapping" if "remapping" in cmd else ""
+m._sh = lambda argv: "DMAR-IR: Enabled IRQ remapping" if argv and argv[0] == "dmesg" else ""
 check(m.check_interrupt_remapping()["pass"] is True, "interrupt_remapping: dmesg con remapping pasa")
 shutil.rmtree(root, ignore_errors=True)
 
@@ -182,7 +182,7 @@ shutil.rmtree(root, ignore_errors=True)
 root = tempfile.mkdtemp(prefix="gpu_chk_")
 sysfs, proc = build_tree(root, driver="vfio-pci")
 m = load(sysfs, proc)
-m._sh = lambda cmd: ""
+m._sh = lambda argv: ""
 check(m.check_interrupt_remapping()["pass"] is False, "interrupt_remapping: sin remapping falla")
 shutil.rmtree(root, ignore_errors=True)
 

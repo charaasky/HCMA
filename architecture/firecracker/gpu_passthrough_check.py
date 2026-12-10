@@ -25,6 +25,7 @@ Las rutas de sysfs/proc son inyectables vía `HCMA_SYSFS`/`HCMA_PROC` para tests
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -43,9 +44,13 @@ def _proc(p):
     return os.path.join(PROC, p)
 
 
-def _sh(cmd):
+def _sh(argv):
+    """Run a command as an ARGUMENT LIST (never `shell=True`). Returns stdout stripped, '' on error.
+
+    This was the only `shell=True` in the repo (audit finding): it interpolated a BDF read from
+    lspci output into a shell string. A list avoids shell parsing/injection entirely."""
     try:
-        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=15).stdout.strip()
+        return subprocess.run(argv, capture_output=True, text=True, timeout=15).stdout.strip()
     except Exception:
         return ""
 
@@ -99,7 +104,7 @@ def detect_gpu():
     """Auto-detecta la GPU (VGA 0x0300 / 3D 0x0302 / Display 0x0380). Devuelve lista de BDF."""
     if GPU_PCI:
         return [GPU_PCI]
-    out = _sh("lspci -D -nn")
+    out = _sh(["lspci", "-D", "-nn"])
     gpus = []
     for line in out.splitlines():
         if "VGA compatible controller" in line or "3D controller" in line or "Display controller" in line:
@@ -126,7 +131,7 @@ def check_group_isolation(bdf):
     details = []
     for d in devs:
         cls = _pci_class(d)
-        desc = _sh(f"lspci -s {d}")
+        desc = _sh(["lspci", "-s", d])
         ids = _device_ids(d)
         details.append({"bdf": d, "class": f"0x{cls:04x}" if cls else None,
                         "vendor": ids["vendor"], "device": ids["device"], "desc": desc})
@@ -152,12 +157,24 @@ def check_vfio_binding(bdf):
     return {"pass": not problems, "devices": details, "problems": problems}
 
 
+_INTERRUPT_RE = re.compile(r"interrupt remapping|irq remapping|remapping enabled", re.IGNORECASE)
+
+
+def _remapping_lines():
+    """Líneas de dmesg (o journalctl como fallback) que evidencian remapeo de interrupciones.
+
+    Antes era `dmesg 2>/dev/null | grep -iE '...'` con shell; ahora el filtro es Python (sin shell)."""
+    for argv in (["dmesg"], ["journalctl", "-k", "-b"]):
+        out = _sh(argv)
+        lines = [ln for ln in out.splitlines() if _INTERRUPT_RE.search(ln)]
+        if lines:
+            return "\n".join(lines)
+    return ""
+
+
 def check_interrupt_remapping():
-    """Remapeo de interrupciones activo (dmesg). Parte de la garantía de aislamiento."""
-    dmesg = _sh("dmesg 2>/dev/null | grep -iE 'interrupt remapping|irq remapping|remapping enabled'")
-    if not dmesg:
-        # dmesg puede requerir root; intentar journalctl como fallback
-        dmesg = _sh("journalctl -k -b 2>/dev/null | grep -iE 'interrupt remapping|irq remapping|remapping enabled'")
+    """Remapeo de interrupciones activo (dmesg, fallback journalctl). Parte de la garantía de aislamiento."""
+    dmesg = _remapping_lines()
     return {"pass": bool(dmesg), "evidence": dmesg[:500]}
 
 

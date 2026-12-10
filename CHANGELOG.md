@@ -8,6 +8,19 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (higiene, auditoría #7): sin `shell=True` en `gpu_passthrough_check.py` — 2026-12-10
+
+- **Corrección (baja)** `architecture/firecracker/gpu_passthrough_check.py` — `_sh` era el ÚNICO
+  `shell=True` del repo: interpolaba un BDF (leído de la salida de `lspci`) dentro de una string de
+  shell. Ahora `_sh(argv)` recibe una LISTA de argumentos (`shell=False`), y el filtro del remapeo
+  de interrupciones (`dmesg | grep -iE ...` / `journalctl | grep -iE ...`) se hace con `re` en
+  Python, no con un pipe de shell. Riesgo real bajo (el BDF es una dirección PCI acotada), pero era
+  el último punto de shell parsing del repo.
+- **Test** `test_gpu_passthrough_check.py` — los lambdas de inyección de `_sh` pasan de string a
+  lista (mismo punto de inyección). 0 FAIL, igual que `test_gpu_mode_sign.py`.
+- **Verificado por ejecución** — `test_gpu_passthrough_check.py` (0 FAIL), `test_gpu_mode_sign.py`
+  (0 FAIL); `grep 'shell=True'` ya no matchea código (solo la docstring que lo nombra).
+
 ## Fix (portabilidad): el usuario del dashboard se toma de la instalación, no está hardcodeado — 2026-12-10
 
 - **Corrección (portabilidad, #4 de la auditoría)** se elimina el usuario `charasky` hardcodeado de
