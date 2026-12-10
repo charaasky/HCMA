@@ -27,6 +27,8 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+. "${REPO}/architecture/scripts/i18n.sh"
+hcmai_parse_lang "$@"
 DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
 if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
   echo "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." >&2
@@ -81,8 +83,8 @@ else
       if [ "${HCMA_ALLOW_UNVERIFIED_FIRECRACKER:-0}" = "1" ]; then
         echo "  AVISO: firecracker descargado SIN hash fijado (HCMA_ALLOW_UNVERIFIED_FIRECRACKER=1)" >&2
       else
-        echo "  ❌ FIRECRACKER_SHA256 no fijado. Fijá el SHA-256 auditado de v${FC_VERSION} y reintentá," >&2
-        echo "     o SOLO en dev HCMA_ALLOW_UNVERIFIED_FIRECRACKER=1." >&2
+        te "  ❌ FIRECRACKER_SHA256 not pinned. Pin the audited SHA-256 of v${FC_VERSION} and retry," "  ❌ FIRECRACKER_SHA256 no fijado. Fijá el SHA-256 auditado de v${FC_VERSION} y reintentá,"
+        te "     or ONLY in dev HCMA_ALLOW_UNVERIFIED_FIRECRACKER=1." "     o SOLO en dev HCMA_ALLOW_UNVERIFIED_FIRECRACKER=1."
         rm -rf "$FC_DIR"
         exit 1
       fi
@@ -275,7 +277,7 @@ if [ "${HCMA_GPU_MODE:-0}" = "1" ]; then
   # Exit 1 si ok=false o si falta la clave. Fail-closed: sin evidencia ok=true no se habilita.
   if ! python3 "$SIGNER" firmar; then
     echo "  ❌ modo GPU NO habilitado: chequeo ok=false o no se pudo firmar." >&2
-    echo "     (si falta la clave: sudo python3 $SIGNER generar-clave, custodiá la privada, y reintentá)" >&2
+    te "     (if the key is missing: sudo python3 $SIGNER generate-key, keep the private key safe, and retry)" "     (si falta la clave: sudo python3 $SIGNER generar-clave, custodiá la privada, y reintentá)"
     exit 1
   fi
   python3 "$SIGNER" verificar >/dev/null || { echo "  ❌ evidencia GPU no verifica" >&2; exit 1; }
@@ -289,10 +291,10 @@ if [ "${HCMA_LOCAL_LLM:-0}" = "1" ]; then
   systemctl start hcma-llm-vsock-forward.service 2>/dev/null \
     || echo "  ⚠️  forwarder did not start; inspect: journalctl -u hcma-llm-vsock-forward -n 40"
   echo "  ok: forwarder enabled — gateway -> 127.0.0.1:8080 -> vsock:5001 -> shim guest"
-  echo "  NOTA: el llama-server DENTRO del guest es prerrequisito (Fase 3.5, aún no incluido en el rootfs)."
-  echo "        Sin él, el forwarder levanta y cierra conexiones (fail-graceful), no cuelga."
-  echo "  NOTA: el puerto de escucha (default 8080) debe coincidir con local_llm.port del dashboard;"
-  echo "        si lo cambiás, ajustá HCMA_LLM_FORWARD_LISTEN en un drop-in de la unidad."
+  t "  NOTE: the llama-server INSIDE the guest is a prerequisite (Phase 3.5, not yet in the rootfs)." "  NOTA: el llama-server DENTRO del guest es prerrequisito (Fase 3.5, aún no incluido en el rootfs)."
+  t "        Without it, the forwarder starts and closes connections (fail-graceful), it does not hang." "        Sin él, el forwarder levanta y cierra conexiones (fail-graceful), no cuelga."
+  t "  NOTE: the listen port (default 8080) must match the dashboard's local_llm.port;" "  NOTA: el puerto de escucha (default 8080) debe coincidir con local_llm.port del dashboard;"
+  t "        if you change it, adjust HCMA_LLM_FORWARD_LISTEN in a unit drop-in." "        si lo cambiás, ajustá HCMA_LLM_FORWARD_LISTEN en un drop-in de la unidad."
 else
   echo "  (HCMA_LOCAL_LLM=1 habilita el forwarder del LLM local; la unidad queda instalada)"
 fi

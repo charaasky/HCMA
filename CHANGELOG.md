@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Feature (i18n): salida del instalador bilingüe — inglés por defecto, español con `--lang=es` — 2026-12-10
+
+- **Nuevo** `architecture/scripts/i18n.sh` — `t "EN" "ES"` / `te "EN" "ES"` + parseo de
+  `--lang=es|en` (y `--es`/`--en`) y env `HCMA_LANG`. Default: **inglés**.
+- **Fix** salida de los scripts de instalación (`hcma-install.sh`, `hcma-setup.sh`,
+  `deploy_monitor_lib.sh`, `deploy_proxy_lib.sh`, `setup_users.sh`, `firecracker/deploy.sh`,
+  `px-motor/deploy.sh`): el texto que estaba en español ahora sale en INGLÉS por defecto y en español
+  con `--lang=es`. Títulos de paso, banners y resúmenes bilingües.
+- **Uso**: `HCMA_LANG=es sh architecture/hcma-install.sh` o `sh architecture/hcma-install.sh --lang=es`.
+- **Verificado por ejecución** — smoke test de `t()` en ambos idiomas; `sh -n` en todos los scripts.
+
 ## Fix (deploy): deploy_monitor_lib.sh no copiaba el cierre de imports del monitor — 2026-12-10
 
 - **Fix** `architecture/scripts/deploy_monitor_lib.sh` — `MODULOS` estaba desincronizado del código.

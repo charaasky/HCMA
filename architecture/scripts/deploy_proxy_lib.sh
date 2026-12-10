@@ -11,6 +11,8 @@ set -eu
 PROXY_HOME="/var/lib/hcma-proxy"
 LIB_DIR="${PROXY_HOME}/lib"
 SRC="$(cd "$(dirname "$0")" && pwd)"
+. "${SRC}/i18n.sh"
+hcmai_parse_lang "$@"
 
 # Cierre de dependencias del proxy: SOLO lo necesario para validar intent + egreso + framing.
 # NO sqlite_memory, NO gobernanza, NO objective (eso es del monitor).
@@ -23,15 +25,15 @@ execution_ledger.py
 ip_global_v4.py
 "
 
-echo "==> Desplegando módulos del proxy a ${LIB_DIR} ..."
+t "==> Deploying proxy modules to ${LIB_DIR} ..." "==> Desplegando módulos del proxy a ${LIB_DIR} ..."
 install -d -m 0700 -o hcma-proxy -g hcma-proxy "${LIB_DIR}"
 for m in ${MODULOS}; do
   if [ -f "${SRC}/${m}" ]; then
     install -m 0600 -o hcma-proxy -g hcma-proxy "${SRC}/${m}" "${LIB_DIR}/${m}"
-    echo "  copiado ${m}"
+    t "  copied ${m}" "  copiado ${m}"
   else
-    echo "  AVISO: no existe ${SRC}/${m}"
+    t "  WARNING: ${SRC}/${m} does not exist" "  AVISO: no existe ${SRC}/${m}"
   fi
 done
-echo "==> módulos del proxy desplegados en ${LIB_DIR}"
+t "==> proxy modules deployed to ${LIB_DIR}" "==> módulos del proxy desplegados en ${LIB_DIR}"
 ls -la "${LIB_DIR}"

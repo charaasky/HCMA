@@ -12,10 +12,16 @@
 # Usage:  sudo sh hcma-install.sh
 set -eu
 
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+. "${REPO}/architecture/scripts/i18n.sh"
+hcmai_parse_lang "$@"
+
 if [ "$(id -u)" -ne 0 ]; then
-  echo "Re-running with sudo (root access required)..."
+  t "Re-running with sudo (root access required)..." \
+    "Reejecutando con sudo (se requiere acceso root)..."
   exec sudo HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}" \
        HCMA_SEMANTIC_NOHIT="${HCMA_SEMANTIC_NOHIT:-off}" \
+       HCMA_LANG="${HCMA_LANG}" \
        sh "$0" "$@"
 fi
 
@@ -23,11 +29,12 @@ fi
 # keeps backward compatibility; a deploy only regenerates keys/pin if the scheme changes.
 export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}"
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
 if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
-  echo "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." >&2
-  echo "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." >&2
+  te "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." \
+     "ERROR: DASH_USER no definido o es 'root'; el dashboard/servicios NUNCA deben correr como root."
+  te "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." \
+     "       Seteá HCMA_DASH_USER=<usuario-sin-privilegios> (o corré con sudo para que SUDO_USER quede seteado)."
   exit 1
 fi
 
@@ -41,12 +48,16 @@ if [ "${HCMA_MODE:-}" = "research" ] || [ "${1:-}" = "--research" ]; then
   export HCMA_SKIP_FIRECRACKER=1
   export HCMA_SKIP_PX_MOTOR=1
   export HCMA_SKIP_EGRESS=1
-  echo "================================================================================"
-  echo " RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION"
-  echo " Firecracker + px-motor (eBPF) + default-deny egress are SKIPPED."
-  echo " Data invariants (I1-I13), hash-chain, provenance and quorum are intact."
-  echo " Do NOT use research mode for production / high-risk deployment."
-  echo "================================================================================"
+  echo "================================================================"
+  t " RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION" \
+    " EJECUTANDO EN MODO RESEARCH — SIN AISLAMIENTO DE HARDWARE"
+  t " Firecracker + px-motor (eBPF) + default-deny egress are SKIPPED." \
+    " Firecracker + px-motor (eBPF) + egreso default-deny se OMITEN."
+  t " Data invariants (I1-I13), hash-chain, provenance and quorum are intact." \
+    " Los invariantes de datos (I1-I13), hash-chain, procedencia y quórum quedan intactos."
+  t " Do NOT use research mode for production / high-risk deployment." \
+    " NO uses research mode para producción / despliegues de alto riesgo."
+  echo "================================================================"
 fi
 
 # ── Semantic NO_HIT (optional, issue #179) ─────────────────────────────────────
@@ -59,7 +70,7 @@ SEMANTIC_MODE="${HCMA_SEMANTIC_NOHIT:-off}"
 case "${SEMANTIC_MODE}" in
   sparse|hybrid|off) : ;;
   *)
-    echo "  warning: HCMA_SEMANTIC_NOHIT='${SEMANTIC_MODE}' no reconocido (sparse|hybrid|off); se deja off" >&2
+    te "  warning: HCMA_SEMANTIC_NOHIT='${SEMANTIC_MODE}' not recognized (sparse|hybrid|off); leaving off" "  aviso: HCMA_SEMANTIC_NOHIT='${SEMANTIC_MODE}' no reconocido (sparse|hybrid|off); se deja off"
     SEMANTIC_MODE="off"
     ;;
 esac
@@ -68,9 +79,9 @@ esac
 . "${REPO}/architecture/scripts/distro.sh"
 MONITOR_DROPIN="/etc/systemd/system/hcma-monitor.service.d/vsock.conf"
 
-step() { echo ""; echo "================================================================"; echo " $1"; echo "================================================================"; }
+step() { echo ""; echo "================================================================"; t " $1" " $2"; echo "================================================================"; }
 
-step "[1/6] Preflight: system dependencies"
+step "[1/6] Preflight: system dependencies" "[1/6] Preflight: dependencias del sistema"
 
 # ── Runtime tools (required by the services) ──
 MISSING_PACKAGES=""
@@ -192,7 +203,7 @@ else
   echo "       sudo HCMA_VMLINUX=/path/to/vmlinux HCMA_ROOTFS=/path/to/rootfs.ext4 sh ${REPO}/architecture/hcma-install.sh"
 fi
 
-step "[2/6] HCMA core (monitor / proxy / dashboard / signing)"
+step "[2/6] HCMA core (monitor / proxy / dashboard / signing)" "[2/6] Núcleo HCMA (monitor / proxy / dashboard / firmado)"
 sh "${REPO}/architecture/setup/hcma-setup.sh"
 if [ "${HCMA_MODE:-}" = "research" ]; then
   # Propagar research mode al dashboard (EnvironmentFile=/etc/hcma/dash.env).
@@ -201,7 +212,7 @@ if [ "${HCMA_MODE:-}" = "research" ]; then
   else
     echo "HCMA_MODE=research" >> /etc/hcma/dash.env
   fi
-  echo "  ok: HCMA_MODE=research en /etc/hcma/dash.env (el dashboard marcará RESEARCH MODE)"
+  t "  ok: HCMA_MODE=research in /etc/hcma/dash.env (dashboard will show RESEARCH MODE)" "  ok: HCMA_MODE=research en /etc/hcma/dash.env (el dashboard marcará RESEARCH MODE)"
 fi
 
 # ── Semantic NO_HIT (optional): propagate mode + install the dense unit (hybrid only). ──
@@ -234,39 +245,39 @@ if [ "${SEMANTIC_MODE}" = "sparse" ] || [ "${SEMANTIC_MODE}" = "hybrid" ]; then
     # (revisión #1) verificar el modelo contra el manifiesto pineado (fail-closed). El cache puede
     # cambiar después de instalar; el servicio también re-verifica en cada arranque.
     if [ "${HCMA_DENSE_SKIP_MODEL_VERIFY:-0}" = "1" ]; then
-      echo "  ⚠️  HCMA_DENSE_SKIP_MODEL_VERIFY=1: NO se verifica el modelo (dev only)."
+      t "  ⚠️  HCMA_DENSE_SKIP_MODEL_VERIFY=1: model NOT verified (dev only)." "  ⚠️  HCMA_DENSE_SKIP_MODEL_VERIFY=1: NO se verifica el modelo (dev only)."
     else
       DENSE_MANIFEST="${HCMA_DENSE_MODEL_MANIFEST:-${REPO}/architecture/scripts/hcma-dense-model.manifest.json}"
       if [ ! -f "${DENSE_MANIFEST}" ]; then
-        echo "  ❌ manifiesto de modelo no encontrado (${DENSE_MANIFEST}): fail-closed." >&2
-        echo "     Generá con: python3 ${REPO}/architecture/scripts/generate_dense_model_manifest.py \\" >&2
+        te "  ❌ model manifest not found (${DENSE_MANIFEST}): fail-closed." "  ❌ manifiesto de modelo no encontrado (${DENSE_MANIFEST}): fail-closed."
+        te "     Generate with: python3 ${REPO}/architecture/scripts/generate_dense_model_manifest.py \\" "     Generá con: python3 ${REPO}/architecture/scripts/generate_dense_model_manifest.py \\"
         echo "       --cache /var/lib/hcma-dense-model --out ${DENSE_MANIFEST}" >&2
-        echo "     o seteá HCMA_DENSE_SKIP_MODEL_VERIFY=1 SOLO en dev." >&2
+        te "     or set HCMA_DENSE_SKIP_MODEL_VERIFY=1 ONLY in dev." "     o seteá HCMA_DENSE_SKIP_MODEL_VERIFY=1 SOLO en dev."
         exit 1
       fi
       if ! python3 "${REPO}/architecture/scripts/dense_model_verify.py" \
             --cache /var/lib/hcma-dense-model \
             --manifest "${DENSE_MANIFEST}" \
             --model paraphrase-multilingual-MiniLM-L12-v2; then
-        echo "  ❌ verificación del modelo falló: fail-closed (no se habilita hybrid)." >&2
+        te "  ❌ model verification failed: fail-closed (hybrid not enabled)." "  ❌ verificación del modelo falló: fail-closed (no se habilita hybrid)."
         exit 1
       fi
       echo "  ok: modelo verificado contra el manifiesto"
     fi
 
     if [ ! -x "${REPO}/.venv-semantic/bin/python" ] || [ ! -f "${REPO}/architecture/scripts/dense_retrieval_service.py" ]; then
-      echo "  ⚠️  .venv-semantic (torch + sentence-transformers) no encontrado: hybrid degradará a sparse." >&2
-      echo "     crear: python3 -m venv .venv-semantic && .venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu && .venv-semantic/bin/pip install sentence-transformers" >&2
+      te "  ⚠️  .venv-semantic (torch + sentence-transformers) not found: hybrid will degrade to sparse." "  ⚠️  .venv-semantic (torch + sentence-transformers) no encontrado: hybrid degradará a sparse."
+      echo "     create: python3 -m venv .venv-semantic && .venv-semantic/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu && .venv-semantic/bin/pip install sentence-transformers" >&2
     fi
     # El modelo MiniLM debe estar precacheado en /var/lib/hcma-dense-model (root-owned, sin red).
     if [ ! -d /var/lib/hcma-dense-model/hub/models--sentence-transformers--paraphrase-multilingual-MiniLM-L12-v2 ]; then
-      echo "  ⚠️  modelo MiniLM no encontrado en /var/lib/hcma-dense-model (sin red en el servicio):" >&2
+      te "  ⚠️  MiniLM model not found in /var/lib/hcma-dense-model (no network in the service):" "  ⚠️  modelo MiniLM no encontrado en /var/lib/hcma-dense-model (sin red en el servicio):"
       echo "     sudo install -d -m 0755 /var/lib/hcma-dense-model && sudo HF_HOME=/var/lib/hcma-dense-model ${REPO}/.venv-semantic/bin/python -c \"from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')\" && sudo chmod -R a+rX /var/lib/hcma-dense-model" >&2
     fi
   fi
 fi
 
-step "[3/6] Firecracker (hardware boundary)"
+step "[3/6] Firecracker (hardware boundary)" "[3/6] Firecracker (frontera de hardware)"
 # If the repository includes prebuilt artifacts, pass them to deploy so that
 # "clone → install → run" does not require a manual build. deploy.sh preserves
 # them if they already exist in /var/lib/hcma-firecracker.
@@ -283,14 +294,14 @@ else
 fi
 
 if [ "${HCMA_SKIP_PX_MOTOR:-0}" = "1" ]; then
-  echo "  ⚠️  px-motor (eBPF detector) OMITIDO (dev mode, HCMA_SKIP_PX_MOTOR=1): no third containment layer."
+  t "  ⚠️  px-motor (eBPF detector) SKIPPED (dev mode, HCMA_SKIP_PX_MOTOR=1): no third containment layer." "  ⚠️  px-motor (eBPF detector) OMITIDO (dev mode, HCMA_SKIP_PX_MOTOR=1): sin tercera capa de contención."
 else
-  step "[4/6] px-motor (eBPF escape detection, signed policy)"
+  step "[4/6] px-motor (eBPF escape detection, signed policy)" "[4/6] px-motor (detección de escape eBPF, política firmada)"
   sh "${REPO}/architecture/px-motor/deploy.sh" || { echo "  ❌ px-motor (eBPF detector) failed to deploy: fail-closed install." >&2; echo "     Set MOTOR_COMMIT to an audited commit, or HCMA_ALLOW_UNPINNED_MOTOR=1 ONLY in dev." >&2; exit 1; }
 fi
 sh "${REPO}/architecture/llm-egress/deploy.sh" || echo "  ⚠️  hcma-llm-egress deployment failed: the LLM gateway will fail closed (503) until it is deployed."
 
-step "[5/6] gVisor → Firecracker cutover and startup"
+step "[5/6] gVisor → Firecracker cutover and startup" "[5/6] Corte gVisor → Firecracker y arranque"
 # 4a. Monitor in vsock mode. Firecracker forwards guest->host to <uds_path>_<port>; the agent
 #     connects to CID=2 port 5000, so the monitor listens on the PER-PORT path (not the base).
 install -d -m 0755 /etc/systemd/system/hcma-monitor.service.d
@@ -341,11 +352,11 @@ if [ "${SEMANTIC_MODE}" = "hybrid" ] && [ -f /etc/systemd/system/hcma-dense.serv
   if systemctl enable --now hcma-dense.service 2>/dev/null; then
     echo "  ok: hcma-dense.service started (hybrid semantic NO_HIT)"
   else
-    echo "  ⚠️  hcma-dense.service no arrancó — hybrid degradará a sparse. Inspect: journalctl -u hcma-dense -n 40" >&2
+    te "  ⚠️  hcma-dense.service failed to start — hybrid will degrade to sparse. Inspect: journalctl -u hcma-dense -n 40" "  ⚠️  hcma-dense.service no arrancó — hybrid degradará a sparse. Inspect: journalctl -u hcma-dense -n 40"
   fi
 fi
 
-step "[6/6] Health verification"
+step "[6/6] Health verification" "[6/6] Verificación de salud"
 echo "  services:"
 FAILED_SVCS=""
 for svc in hcma-monitor hcma-proxy hcma-dashboard hcma-firecracker hcma-px-motor; do
@@ -380,36 +391,36 @@ ADMIN_USER="$(printf '%s' "$ADMIN_LINE" | awk '{print $1}')"
 ADMIN_PW="$(printf '%s' "$ADMIN_LINE" | awk '{print $2}')"
 
 echo ""
-echo "================================================================================"
-echo " Installation complete."
+echo "================================================================"
+t " Installation complete." " Instalación completa."
 echo ""
-echo "   Dashboard (self-signed HTTPS — accept the certificate warning):"
+t "   Dashboard (self-signed HTTPS — accept the certificate warning):" "   Dashboard (HTTPS autofirmado — aceptá el aviso de certificado):"
 echo "     https://${DASH_HOST}:${DASH_PORT}/"
-echo "     (localhost-only by default; remote access via VPN — set HCMA_DASH_HOST)"
+t "     (localhost-only by default; remote access via VPN — set HCMA_DASH_HOST)" "     (solo localhost por defecto; acceso remoto por VPN — seteá HCMA_DASH_HOST)"
 echo ""
 if [ "${ADMIN_PW}" = "__YA_CONFIGURADA__" ]; then
-  echo "   Admin credentials:  ${ADMIN_USER}  (password already configured; not rotated during reinstall)"
+  t "   Admin credentials:  ${ADMIN_USER}  (password already configured; not rotated during reinstall)" "   Credenciales admin:  ${ADMIN_USER}  (contraseña ya configurada; no se rota durante el reinstall)"
 else
-  echo "   Admin credentials (change at first login — shown only once):"
-  echo "     username:     ${ADMIN_USER}"
-  echo "     password:  ${ADMIN_PW}"
+  t "   Admin credentials (change at first login — shown only once):" "   Credenciales admin (cambiá en el primer ingreso — se muestran una sola vez):"
+  t "     username:     ${ADMIN_USER}" "     usuario:      ${ADMIN_USER}"
+  t "     password:  ${ADMIN_PW}" "     contraseña:  ${ADMIN_PW}"
 fi
 echo ""
 echo "   API (unauthenticated, with -k): curl -sk https://localhost:${DASH_PORT}/api/components"
 echo ""
-echo "   Gateway LLM (OpenAI-compatible — Zed / VSCode / chat):"
+t "   Gateway LLM (OpenAI-compatible — Zed / VSCode / chat):" "   Gateway LLM (compatible OpenAI — Zed / VSCode / chat):"
 echo "     endpoint:      https://${DASH_HOST}:${DASH_PORT}/v1"
-echo "     gateway key:   in the dashboard → LLM tab → copy button"
+t "     gateway key:   in the dashboard → LLM tab → copy button" "     gateway key:   en el dashboard → pestaña LLM → botón copiar"
 echo ""
 echo "   Alerts:    tail -f /var/lib/px-motor/alerts.jsonl"
 echo "   Health:      sudo sh ${REPO}/architecture/setup/hcma-health-check.sh"
 echo ""
-echo " The state cutover ceremony (checkpoint + monitor store) remains manual:"
+t " The state cutover ceremony (checkpoint + monitor store) remains manual:" " La ceremonia de corte de estado (checkpoint + store del monitor) sigue siendo manual:"
 echo " see ${REPO}/architecture/setup/README.md"
 echo ""
-echo " Requirements and solutions to known issues:"
+t " Requirements and solutions to known issues:" " Requisitos y soluciones a problemas conocidos:"
 echo "   ${REPO}/architecture/TROUBLESHOOTING.md"
-echo "================================================================================"
+echo "================================================================"
 
 # ── Fail-closed summary (P1) ─────────────────────────────────────────────────
 # A half-failed install must NOT report success. Critical services: monitor, proxy, dashboard,
@@ -417,8 +428,8 @@ echo "==========================================================================
 # firecracker check (dev mode). The health check itself exits non-zero on any failure.
 if [ -n "${FAILED_SVCS}" ]; then
   echo "" >&2
-  echo "❌ INSTALL INCOMPLETE — servicios no activos:${FAILED_SVCS}" >&2
-  echo "   Inspeccioná: journalctl -u <servicio> -n 40   ·   sudo sh ${REPO}/architecture/setup/hcma-health-check.sh" >&2
+  te "❌ INSTALL INCOMPLETE — inactive services:${FAILED_SVCS}" "❌ INSTALACIÓN INCOMPLETA — servicios no activos:${FAILED_SVCS}"
+  te "   Inspect: journalctl -u <service> -n 40   ·   sudo sh ${REPO}/architecture/setup/hcma-health-check.sh" "   Inspeccioná: journalctl -u <servicio> -n 40   ·   sudo sh ${REPO}/architecture/setup/hcma-health-check.sh"
   exit 1
 fi
 echo ""
@@ -427,15 +438,15 @@ sh "${REPO}/architecture/setup/hcma-health-check.sh" || hc=$?
 
 echo ""
 echo "================================================================================"
-echo "  ACCESO"
+t "  ACCESS" "  ACCESO"
 echo "    Dashboard:   https://${DASH_HOST}:${DASH_PORT}/  (localhost/VPN-only)"
 echo "    Gateway LLM: https://${DASH_HOST}:${DASH_PORT}/v1"
 if [ -n "${ADMIN_USER}" ]; then
   if [ "${ADMIN_PW}" = "__YA_CONFIGURADA__" ]; then
-    echo "    Admin:        ${ADMIN_USER}  (contraseña ya configurada; no rota en reinstall)"
-    echo "                  olvidaste la contraseña? -> sudo -u ${DASH_USER} python3 ${DASH_DIR}/setup_admin.py --force"
+    t "    Admin:        ${ADMIN_USER}  (password already configured; not rotated on reinstall)" "    Admin:        ${ADMIN_USER}  (contraseña ya configurada; no rota en reinstall)"
+    t "                  forgot the password? -> sudo -u ${DASH_USER} python3 ${DASH_DIR}/setup_admin.py --force" "                  olvidaste la contraseña? -> sudo -u ${DASH_USER} python3 ${DASH_DIR}/setup_admin.py --force"
   else
-    echo "    Admin:        ${ADMIN_USER} / ${ADMIN_PW}  (primer ingreso: cambiar contraseña)"
+    t "    Admin:        ${ADMIN_USER} / ${ADMIN_PW}  (first login: change the password)" "    Admin:        ${ADMIN_USER} / ${ADMIN_PW}  (primer ingreso: cambiar contraseña)"
   fi
 fi
 echo "================================================================================"
