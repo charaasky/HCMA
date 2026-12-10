@@ -84,67 +84,70 @@ check_dep() {
 }
 check_dep python3   "${PYTHON_PKG}"
 check_dep git       git
-check_dep go        "${GO_PKG}"
-check_dep clang     clang
-check_dep bpftool   "${BPFTOOL_PKG}"
 check_dep ss        "${SS_PKG}"
 check_dep useradd   "${SHADOW_PKG}"
 check_dep groupadd  "${SHADOW_PKG}"
 check_dep usermod   "${SHADOW_PKG}"
-if [ "${HCMA_MODE:-}" != "research" ]; then
-  check_dep nft     "${NFT_PKG}"
-fi
 check_dep curl      curl
 check_dep systemctl systemd
 
-# ── Kernel BTF: px-motor generates vmlinux.h from /sys/kernel/btf/vmlinux ──
-if [ -f /sys/kernel/btf/vmlinux ]; then
-  echo "  ok: kernel BTF (/sys/kernel/btf/vmlinux)"
-else
-  echo "  warning: no BTF (/sys/kernel/btf/vmlinux) — px-motor cannot generate vmlinux.h"
-  echo "         (kernel has CONFIG_DEBUG_INFO_BTF=n; see TROUBLESHOOTING.md)"
-fi
+# ── Firecracker (kernel/rootfs) + px-motor (eBPF) + egress (nftables) ──
+# research mode skips these three layers: sus dependencias NO se exigen ni se instalan.
+if [ "${HCMA_MODE:-}" != "research" ]; then
+  check_dep go        "${GO_PKG}"
+  check_dep clang     clang
+  check_dep bpftool   "${BPFTOOL_PKG}"
+  check_dep nft       "${NFT_PKG}"
 
-# ── Guest kernel build (vmlinux) ──
-if [ -f /usr/include/libelf.h ] || [ -f /usr/include/libelf/libelf.h ]; then
-  echo "  ok: libelf (headers)"
-else
-  echo "  missing: libelf headers (package: ${LIBELF_PKG:-libelf-dev})"
-  MISSING_PACKAGES="${MISSING_PACKAGES} ${LIBELF_PKG:-libelf-dev}"
-fi
-BUILD_FALTANTE=0
-for t in gcc make bc bison flex tar xz; do
-  if command -v "$t" >/dev/null 2>&1; then
-    echo "  ok: $t (build vmlinux)"
+  # Kernel BTF: px-motor generates vmlinux.h from /sys/kernel/btf/vmlinux
+  if [ -f /sys/kernel/btf/vmlinux ]; then
+    echo "  ok: kernel BTF (/sys/kernel/btf/vmlinux)"
   else
-    echo "  missing: $t (build vmlinux; package in: ${BUILD_PKGS:-gcc make bc bison flex libelf-dev xz-utils})"
-    BUILD_FALTANTE=1
+    echo "  warning: no BTF (/sys/kernel/btf/vmlinux) — px-motor cannot generate vmlinux.h"
+    echo "         (kernel has CONFIG_DEBUG_INFO_BTF=n; see TROUBLESHOOTING.md)"
   fi
-done
-if [ "${BUILD_FALTANTE}" -eq 1 ]; then
-  MISSING_PACKAGES="${MISSING_PACKAGES} ${BUILD_PKGS:-gcc make bc bison flex libelf-dev xz-utils}"
-fi
 
-# ── ext4 rootfs build (mmdebstrap: apt-based distributions only) ──
-case "${PKG_INSTALL:-}" in
-  apt-get*)
-    ROOTFS_FALTANTE=0
-    for t in mmdebstrap mkfs.ext4; do
-      if command -v "$t" >/dev/null 2>&1; then
-        echo "  ok: $t (build rootfs)"
-      else
-        echo "  missing: $t (build rootfs; package in: ${ROOTFS_PKGS:-mmdebstrap e2fsprogs})"
-        ROOTFS_FALTANTE=1
-      fi
-    done
-    if [ "${ROOTFS_FALTANTE}" -eq 1 ]; then
-      MISSING_PACKAGES="${MISSING_PACKAGES} ${ROOTFS_PKGS:-mmdebstrap e2fsprogs}"
+  # Guest kernel build (vmlinux)
+  if [ -f /usr/include/libelf.h ] || [ -f /usr/include/libelf/libelf.h ]; then
+    echo "  ok: libelf (headers)"
+  else
+    echo "  missing: libelf headers (package: ${LIBELF_PKG:-libelf-dev})"
+    MISSING_PACKAGES="${MISSING_PACKAGES} ${LIBELF_PKG:-libelf-dev}"
+  fi
+  BUILD_FALTANTE=0
+  for t in gcc make bc bison flex tar xz; do
+    if command -v "$t" >/dev/null 2>&1; then
+      echo "  ok: $t (build vmlinux)"
+    else
+      echo "  missing: $t (build vmlinux; package in: ${BUILD_PKGS:-gcc make bc bison flex libelf-dev xz-utils})"
+      BUILD_FALTANTE=1
     fi
-    ;;
-  *)
-    echo "  warning: rootfs build requires an apt-based distribution (mmdebstrap). Use a prebuilt rootfs on ${DISTRO_ID}."
-    ;;
-esac
+  done
+  if [ "${BUILD_FALTANTE}" -eq 1 ]; then
+    MISSING_PACKAGES="${MISSING_PACKAGES} ${BUILD_PKGS:-gcc make bc bison flex libelf-dev xz-utils}"
+  fi
+
+  # ext4 rootfs build (mmdebstrap: apt-based distributions only)
+  case "${PKG_INSTALL:-}" in
+    apt-get*)
+      ROOTFS_FALTANTE=0
+      for t in mmdebstrap mkfs.ext4; do
+        if command -v "$t" >/dev/null 2>&1; then
+          echo "  ok: $t (build rootfs)"
+        else
+          echo "  missing: $t (build rootfs; package in: ${ROOTFS_PKGS:-mmdebstrap e2fsprogs})"
+          ROOTFS_FALTANTE=1
+        fi
+      done
+      if [ "${ROOTFS_FALTANTE}" -eq 1 ]; then
+        MISSING_PACKAGES="${MISSING_PACKAGES} ${ROOTFS_PKGS:-mmdebstrap e2fsprogs}"
+      fi
+      ;;
+    *)
+      echo "  warning: rootfs build requires an apt-based distribution (mmdebstrap). Use a prebuilt rootfs on ${DISTRO_ID}."
+      ;;
+  esac
+fi
 
 # ── KVM / virtio-vsock (Firecracker) ──
 if [ -e /dev/kvm ]; then
