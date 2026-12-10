@@ -27,6 +27,14 @@ epoch.py
 monitor_facade.py
 monitor_ipc.py
 monitor_multiplex.py
+monitor_channels.py
+safe_mode.py
+hcma_services.py
+lean_spec_audit.py
+mcp_catalog.py
+mcp_egress_client.py
+mcp_egress_proto.py
+mcp_ingestor.py
 hcma_monitor_daemon.py
 signer_uid.py
 ablation.py
