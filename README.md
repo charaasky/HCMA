@@ -169,7 +169,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   (TLA+/Lean) under `docs/` and `architecture/benchmark/`.
 - **Lean proofs (R2) + conformance (R3)** — the data invariants **I1 (authority)**, **I3 (hash
   chain)**, **I5/I6 (nonce anti-replay)**, **I7 (fact↔log reconciliation)**, **I8 (epoch binding)**, **I9 (scope/IFC)**, **I12 (sentinel)**, **I13 (denylist)**, **I10 (claim identity)** and **T6 (deterministic gate)** (plus
-  I2/I4/I11) are proven in Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry`. Axiom
+  I2/I4/I11) are proven in Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry` —
+  **about a small abstract model**, not the deployed Python (conformance to the code is *tested*,
+  not proven; see "Guarantees & limitations" below). Axiom
   audit (see `spec/lean/README.md`): the data invariants use only the kernel's standard axioms
   (`propext`/`Classical.choice`/`Quot.sound`); only tamper-evidence assumes `hashFn_injective` —
   an injectivity idealization over canonical payloads, stronger than SHA-256's real
@@ -351,6 +353,16 @@ the guest loopback (shim → `llama-server`) — they never leave their side of 
 Verification levels — **proven** = the *model* is checked (Lean 4 / TLA+); **tested** = the *code*
 is exercised by an adversarial/conformance test; **asserted** = documented and relied upon, but not
 yet formally verified.
+
+**Scope of the formal models (small, abstract):** the Lean spec (`spec/lean/HCMA.lean`, ~87
+theorems, no `sorry`) and the TLA+ spec model a *small, abstract mirror* of the system — TLA+ runs
+with 3 keys, a single nonce, one trusted + one untrusted source and quorum 2 (a "small scope
+hypothesis"), and several Lean theorems are near-tautologies about the model's own definitions
+(e.g. `derive` assigns exactly the authority its definition says it assigns). They exist to catch
+**design** errors (drift between the policy and the model), not to prove the deployed Python is
+correct; the Python↔model bridge is *conformance by execution* (`test_refinement_lean.py`), which is
+a **test**, not a proof. "I1–I13 proven" below means *proven about that small model*, not "the
+running system is proven correct".
 
 | Claim | Level | Evidence |
 |---|---|---|

@@ -8,6 +8,26 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (sesiones + honestidad): timeout por inactividad del dashboard + alcance del modelo formal — 2026-12-10
+
+- **Corrección (sesiones, auditoría #6)** `architecture/dashboard/auth.py` + `app.py` — la sesión del
+  dashboard pasó de un vencimiento ABSOLUTO de 12 h (fijo al crear la sesión, sin timeout por
+  inactividad) a un timeout POR INACTIVIDAD deslizante: `get_session` renueva `expires = now + ttl` en
+  cada acceso autenticado, y `app._authorized` marca la respuesta para renovar la cookie
+  (`_cookie_header` en `_send`), de modo que el navegador no borra la cookie a las `ttl` del login
+  mientras el server desliza. El TTL sigue siendo `session_ttl` por-usuario (seteable desde el
+  dashboard, `editUser` → `/api/users/update`), con `SESSION_TTL` (env `HCMA_DASH_SESSION_TTL`) como
+  default global. Residual: `_SESSIONS` sigue en memoria (un reinicio desloguea a todos; la
+  persistencia multi-proceso queda pendiente).
+- **Corrección (honestidad, auditoría #5)** `README.md` — la tabla "Guarantees & limitations" y el
+  bullet "Lean proofs" ahora declaran el ALCANCE del modelo formal: Lean/TLA+ modelan un espejo
+  PEQUEÑO y abstracto (TLA+ con 3 claves / 1 nonce / quorum 2; teoremas Lean cerca de tautologías),
+  sirven para cazar errores de DISEÑO, no para probar el Python desplegado; el puente es conformance
+  por ejecución (test, no prueba). "I1–I13 proven" = probado sobre ese modelo, no el sistema real.
+- **Test** `architecture/scripts/test_auth_login_security.py` — `test_session_inactivity_timeout`:
+  sesión válida, renovación deslizante, expiración por inactividad y purga del dict.
+- **Verificado por ejecución** — `test_auth_login_security.py` (0 FAIL); suite completa (215, 0 fail).
+
 ## Fix (higiene, auditoría #7): sin `shell=True` en `gpu_passthrough_check.py` — 2026-12-10
 
 - **Corrección (baja)** `architecture/firecracker/gpu_passthrough_check.py` — `_sh` era el ÚNICO

@@ -1,5 +1,5 @@
 {
- "commit": "0e33bec2a1c5678660258134d909f0e6fa76e9ae",
+ "commit": "0a997c27d867951239cc098a49fc6f110a45cf58",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -25,8 +25,8 @@
   "architecture/benchmark/test_faults.py": "d66531804d7a916f55450b110118570214886ebdfb589e104d360f73f74208c6",
   "architecture/benchmark/test_rag_versioned.py": "ae717240ff1f7a5b8a99562ae29ef8aeaf35cb4dc9e4f46be561469bfd417f2e",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "bb4f22ccbb9c455a21863bd92e4e2c13b74e53f8f10ecf758ac270380b642277",
-  "architecture/dashboard/auth.py": "1df0eb66b038d602100e3d7cd15d5fb28a42aa9ed4d79f90ba5e565449eb2789",
+  "architecture/dashboard/app.py": "2a13687832c09cc9edda87df3e3f21984f1d0c5a18c61c4c84a2713cedc59a9b",
+  "architecture/dashboard/auth.py": "d1bce97d70434a775146830fc9059b015e246c5c280b7e0569b7b1a2608aa566",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "7c58f241201e10f7616fd29a413214880d98290c971173ee2ad13f38bb593c20",
   "architecture/dashboard/llm_config.py": "a33fe90dcd76d301950e9d2ce7f04abffa4964f96d3e429e321abdca81172ce4",
@@ -357,7 +357,7 @@
   "architecture/scripts/test_audit_observer.py": "7fb1598e1916e81bf3ab59a3e8b36a3179d029690e3e966100a53c07318c81e6",
   "architecture/scripts/test_auth_ed25519.py": "ee1db9589ffee2a311ccbe646d5a3d15ac0bcbf01d59b7ab63b2bb0aec6b158e",
   "architecture/scripts/test_auth_ed25519_encrypted.py": "4513129494a7a39002d07f4057de58e79b049397fe79c935290de48a5f88fb60",
-  "architecture/scripts/test_auth_login_security.py": "ba5ea20715310ede6427d40efaf41d8a8bfc56984121f62703ae56e7b70bf724",
+  "architecture/scripts/test_auth_login_security.py": "d3ecfb35e8fd63fa2434827ccf5702f8fc85e1c9ad70f9a477434522b833847a",
   "architecture/scripts/test_authority_invariant.py": "3018e50a37d8c97a8412694a69476b839cdbd01c8fa53c9c22182e2d462d2012",
   "architecture/scripts/test_bad_detector.py": "f4e03331d3160a2787e3dca4170a327690722cb26cb42a27b66915a8854a8a0e",
   "architecture/scripts/test_bad_harness.py": "170306c2c0c9be7b21b43752d04a825ad67deeec030794e6228d1929005b9419",

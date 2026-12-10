@@ -723,13 +723,21 @@ def create_session(username):
 
 
 def get_session(token):
+    """Devuelve la sesión de `token`, aplicando el timeout POR INACTIVIDAD (deslizante).
+
+    Auditoría #6: antes `expires` era un vencimiento ABSOLUTO fijado al crear la sesión (12 h fijas,
+    sin timeout por inactividad). Ahora cada acceso autenticado renueva `expires = now + ttl`, de
+    modo que la sesión cae `ttl` segundos después de la ÚLTIMA actividad, no a las `ttl` de haberse
+    creado. `ttl` es el `session_ttl` del usuario (seteable desde el dashboard) o `SESSION_TTL`."""
     with _sessions_lock:
         s = _SESSIONS.get(token)
         if not s:
             return None
-        if s["expires"] < time.time():
+        now = time.time()
+        if s["expires"] < now:
             _SESSIONS.pop(token, None)
             return None
+        s["expires"] = now + s["ttl"]  # deslizante: renueva la ventana de inactividad
         return s
 
 
