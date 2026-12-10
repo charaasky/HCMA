@@ -176,7 +176,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Tamper-evidence hardening (verify + auditor)** — `verify()` and the independent read-only
   auditor (`hcma_audit.py`) detect the full surface: hash-chain, fact↔log (including immutable
   fields `fuente`/`verified`/`meta`), nonces, claims (`claim_duplicado`), scope
-  (`scope_clave_invalida`) and canonical authority (`canonico_sin_autoridad`). The adversarial
+  (`scope_clave_invalida`) and canonical authority (`canonico_sin_autoridad`). Both now report the
+  guarantee level (`garantia`: `consistencia_interna` / `ancla_sin_firma` / `ancla_firmada`) and
+  `tamper_evident`, so an unanchored store is never presented as tamper-evident. The adversarial
   fault suite (`faults.py`, 9 faults) publishes the attack→detector mapping with `FalseAcceptance=0`.
 
 ## Memory model and deterministic recall
@@ -343,7 +345,7 @@ yet formally verified.
 | Data invariants I1–I13 | **proven (model)** | `spec/lean/HCMA.lean` (no `sorry`), `spec/tla/` |
 | Code matches the model | **tested** | `architecture/scripts/test_refinement_lean.py`; `faults.py` (9 faults, FalseAcceptance=0) |
 | Deterministic recall (no false `RECALL_PURO`) | **tested** | `architecture/scripts/test_hcma_recall.py` |
-| Hash-chain tamper-evidence | **tested** (SHA-256 collision-resistance assumed) | `verify()` + `hcma_audit.py` |
+| Hash-chain tamper-evidence | **tested** (SHA-256 collision-resistance assumed) | `verify()` + `hcma_audit.py` report `garantia` (`consistencia_interna` / `ancla_sin_firma` / `ancla_firmada`) and `tamper_evident`; without a signed external anchor a coherent rewrite+recompute passes |
 | Hypervisor containment (Firecracker) | **asserted** | `architecture/firecracker/` |
 | eBPF escape detection (px-motor) | **asserted** | `architecture/px-motor/` (signed policy) |
 

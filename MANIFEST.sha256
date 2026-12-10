@@ -1,5 +1,5 @@
 {
- "commit": "3c40ca1c22b464d48bcc10a65ebca409bde5a225",
+ "commit": "e92cd5516a10f7df4479715e53d0b2fa8b4fdc93",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -242,7 +242,7 @@
   "architecture/scripts/glyph_atlas.py": "3f56fffb7628632cbfa118e37a223920a77ad90e666da79f168dcb981d79aa80",
   "architecture/scripts/google_gemini.py": "6f6dc066a61b094f07a42f82d343d8a5e71603950789fa89201c02dc79ac8583",
   "architecture/scripts/gvisor_monitoring.py": "a8a2204dd6dc483548d70798062cc9a10936ffc685907db9099f1d5ef5bd58c5",
-  "architecture/scripts/hcma_audit.py": "bd7ce42892017476c5af88f879f674abb9cf84cce8e4487d4c519e315c4970e6",
+  "architecture/scripts/hcma_audit.py": "8b64ca110dc076f44a986f8eabf159c903374c85acab9471024d0185c60c469d",
   "architecture/scripts/hcma_ingest.py": "0a956eee88adf7d5ca4cbcd4fa653da1ef20e8c5015b4716801d75ba0b94c5c2",
   "architecture/scripts/hcma_monitor_daemon.py": "2e9a97744e7b234f9c7447818b52b27843d76c3dfac4ee19614587a101470415",
   "architecture/scripts/hcma_proxy.py": "13c75c8e46eada14b8688fd09ce959ba573ed394760e738fda752c8ce47b8c54",
@@ -330,7 +330,7 @@
   "architecture/scripts/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
-  "architecture/scripts/sqlite_memory.py": "b95390ceec7e70cec8c1cdcaec692fb496250ef060aa524050a9f02b4b4e44fc",
+  "architecture/scripts/sqlite_memory.py": "dedbca84f80fdf4965b7857513c746045fc9df2d99c68cd0e1ba8cfa9ab9bb12",
   "architecture/scripts/state_cutover.sh": "d97f409cf67ac63b5e1867548102bde1db7c3f511f1b76d68c73f94d2156e48b",
   "architecture/scripts/suite_adversarial.py": "7dd773942b001850a9ff703700dbd5e2db8d8a881ab92e36d02b0506affbaac6",
   "architecture/scripts/suite_adversarial_lean.py": "c32c107b71ea9053d8cf7dd4e8df672a8f232dad6db15186d306177b8eda61f8",
@@ -478,6 +478,7 @@
   "architecture/scripts/test_tool_lifecycle.py": "f85d44c5067091d88f671c2d8adee19793999776c6629d9c91482ec63017daef",
   "architecture/scripts/test_tool_lifecycle_e2e.py": "140efe3265b8d7f57a39c270ed344b4685fa6417879665b5a3a707c33140e336",
   "architecture/scripts/test_topology.py": "befed8fe48e6bb0372773c51eb332fffa709628a6dfe6188d78405970e0d9b3e",
+  "architecture/scripts/test_verify_garantia.py": "5f62f3c99f73b10d590b455371d2ebe816cab6c092eed9c787c895d3cca4bcdd",
   "architecture/scripts/test_verify_integrity.py": "4bf0c4cd6c6102bd132a6839dab1cfa73134b9b74c40e39506c7baef5693003b",
   "architecture/scripts/test_vision_ocr.py": "3758870e0d806bf765db87cfd2a2a9101fc2229ed37e57cafa2a548ea87af138",
   "architecture/scripts/test_web_search.py": "13d4581f74eb1b39e51912f4ed3827420b089b4f815ae76ba8226e055aaa073c",

@@ -2756,8 +2756,28 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
         except Exception:
             pass
+        # Garantía de tamper-evidence (auditoría: verify() sin ancla NO debe presentarse como
+        # tamper-evident; una reescritura coherente + recomputo pasa). Tres niveles crecientes:
+        #   consistencia_interna — sin ancla (o ancla ilegible/rota/desvinculada): solo coherencia
+        #       interna; un escritor del store puede recomputar toda la cadena sin ser detectado.
+        #   ancla_sin_firma     — ancla externa presente, íntegra y vinculada, pero sin firmar:
+        #       detecta un escritor del store (truncado/divergencia), NO un escritor store+ancla.
+        #   ancla_firmada       — head firmado (clave offline) presente, válido y vinculado:
+        #       detecta incluso un escritor store+ancla (no puede forjar la firma).
+        garantia = "consistencia_interna"
+        if (anchor is not None and not anchor.get("error")
+                and anchor.get("integra") is not False
+                and not anchor.get("desvinculada")
+                and not anchor.get("truncada")):
+            if (anchor.get("firma_presente") and anchor.get("firma_valida")
+                    and not anchor.get("firma_desvinculada")):
+                garantia = "ancla_firmada"
+            else:
+                garantia = "ancla_sin_firma"
+        tamper_evident = garantia != "consistencia_interna"
         return {"ok": len(problemas) == 0, "problemas": problemas,
-                "seq_total": seq_total, "head_hash": head, "ancla": anchor}
+                "seq_total": seq_total, "head_hash": head, "ancla": anchor,
+                "tamper_evident": tamper_evident, "garantia": garantia}
 
     def state_as_of(self, seq):
         """Reconstruye el estado canónico al log-seq `seq` (transaction time, append-only).
