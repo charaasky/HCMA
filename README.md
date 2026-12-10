@@ -580,6 +580,31 @@ Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
 
 Upgrading from `arquitectura/`: see [UPGRADING.md](UPGRADING.md).
 
+### Updating an existing install (cloned repo)
+
+The installer is **idempotent**: re-running it updates the code, systemd units, sudoers and the
+monitor/proxy libs **without wiping your data** — the store (`memoria.db`), nonces, epoch, denylist
+key and ledgers are all preserved (the installer never runs the state CUTOVER ceremony). To update a
+clone to the latest `main`:
+
+```bash
+cd /path/to/HCMA
+git pull
+sudo sh architecture/hcma-install.sh --research   # omit --research for a full Firecracker+eBPF install
+```
+
+If only the monitor/proxy **Python libs** changed (no systemd/sudoers change), re-deploying just the
+libs is faster:
+
+```bash
+sudo sh architecture/scripts/deploy_monitor_lib.sh
+sudo sh architecture/scripts/deploy_proxy_lib.sh
+sudo systemctl restart hcma-monitor hcma-proxy
+```
+
+Both deployers are **idempotent and self-cleaning**: they copy the current modules and remove stale
+`.py` files left behind by renames/migrations.
+
 ### Python & external dependencies
 
 Python deps are declared in [`requirements.txt`](requirements.txt):
