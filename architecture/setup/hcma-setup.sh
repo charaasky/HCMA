@@ -151,7 +151,7 @@ echo "  pin set: ${PIN_RAW}"
 paso "[3/6] Deployment + execution ledgers + audit group (read-only)"
 sh "${SCRIPTS}/deploy_monitor_lib.sh"
 sh "${SCRIPTS}/deploy_proxy_lib.sh"
-# hcma-audit group (gid 1002): read-only for the dashboard (charasky). The agent (101) is NOT a member.
+# hcma-audit group (gid 1002): read-only for the dashboard user. The agent (101) is NOT a member.
 # It can only READ the ledgers (append-only); writing remains restricted to the owner UID.
 if getent group hcma-audit >/dev/null 2>&1; then
   echo "  ok: hcma-audit group already exists"
@@ -203,6 +203,20 @@ chown -R "$DASH_USER":"$DASH_USER" "${REPO}/architecture/dashboard"
 systemctl daemon-reload
 systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service
 echo "  units enabled (monitor, proxy, dashboard)"
+
+# Root helper (closed allowlist) + dashboard sudoers generated from the chosen DASH_USER
+# (no hardcoded author user). `visudo -c` validates the whole config fail-closed before leaving
+# the file in place.
+install -m 0755 -o root -g root "${REPO}/architecture/deploy/hcma-ctl" /usr/local/sbin/hcma-ctl
+sed -e "s|__HCMA_DASH_USER__|${DASH_USER}|g" \
+  "${REPO}/architecture/deploy/sudoers.hcma-dashboard" > /etc/sudoers.d/hcma-dashboard
+chmod 0440 /etc/sudoers.d/hcma-dashboard
+if ! visudo -c >/dev/null 2>&1; then
+  rm -f /etc/sudoers.d/hcma-dashboard
+  echo "ERROR: sudoers inválido; revisá sudoers.hcma-dashboard (no se instaló)" >&2
+  exit 1
+fi
+echo "  sudoers instalado: /etc/sudoers.d/hcma-dashboard (usuario ${DASH_USER})"
 
 paso "[5/6] Network egress (nftables default-deny for proxy + local-only UIDs, resolved with id -u)"
 # Single root-owned generator + firewall scripts (fail-closed: no writable fallback path).

@@ -8,6 +8,31 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (portabilidad): el usuario del dashboard se toma de la instalación, no está hardcodeado — 2026-12-10
+
+- **Corrección (portabilidad, #4 de la auditoría)** se elimina el usuario `charasky` hardcodeado de
+  los archivos de producto/deploy; el instalador ya computaba `DASH_USER` (fail-closed si es
+  vacío/root) y ahora lo propaga también al sudoers:
+  - `architecture/deploy/sudoers.hcma-dashboard` — el grant pasa de `charasky ALL=...` a un
+    placeholder `__HCMA_DASH_USER__ ALL=...`, generado por `hcma-setup.sh` con el `DASH_USER`
+    elegido y validado con `visudo -c` (fail-closed: si el sudoers es inválido se retira y aborta).
+  - `architecture/setup/hcma-setup.sh` — instala `hcma-ctl` (root helper) y genera
+    `/etc/sudoers.d/hcma-dashboard` con `sed` desde `DASH_USER` (mismo patrón que los `.service`).
+  - Comentarios desactualizados en `sudoers.hcma-monitor`, `hcma-dashboard.service`,
+    `setup_admin.py`, `PRODUCTION.md`, `hcma-install.sh`, `hcma-setup.sh`, `sign_checkpoint.py` y
+    `gvisor_monitoring.py` dejan de nombrar a `charasky` (ahora “the dashboard user” / `~` del
+    operador).
+  - `architecture/px-motor/deploy.sh` — `LEGACY_KEY` (migración issue #120) pasa a ser sobrescribible
+    vía `HCMA_LEGACY_POLICY_KEY` con el path histórico como default documentado (solo se lee si
+    existe; instalaciones nuevas usan `STATE_DIR`).
+- **Residual honesto** — quedan `charasky` en archivos HISTÓRICOS/one-off que no son configuración de
+  producto: `CHANGELOG.md`, `architecture/review-notes/fable_*.md`, `_fix_state.py` (script temporal),
+  `register_governance_incident.py` (`session_id="humano:charasky"`, dato de un incidente puntual) y el
+  default `/home/charasky` de `gvisor_monitoring.py` (`HCMA_HOST_HOME`, sobrescribible; el deploy no lo
+  setea aún).
+- **Verificado** — `sh -n` en `hcma-setup.sh`, `hcma-install.sh`, `px-motor/deploy.sh`,
+  `firecracker/deploy.sh` (0 errores). Suite completa: 215 archivos, 0 failures.
+
 ## Fix (seguridad): `prop:`/`uso:` reservados + confusables (auditoría externa, round 2) — 2026-12-10
 
 - **Corrección (ALTA)** `hcma/_core/agent_policy.py` — dos namespaces que escribe CÓDIGO DE CONFIANZA

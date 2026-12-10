@@ -367,7 +367,7 @@ fi
 DASH_PORT="${HCMA_DASH_PORT:-8787}"
 
 # Initial admin credential (shown only once; the first login forces a change).
-# Runs as charasky (the dashboard user) to preserve ownership of auth.db.
+# Runs as $DASH_USER (the dashboard user chosen at install) to preserve ownership of auth.db.
 DASH_DIR="${REPO}/architecture/dashboard"
 ADMIN_LINE="$(sudo -u "$DASH_USER" python3 "${DASH_DIR}/setup_admin.py" 2>/dev/null || true)"
 ADMIN_USER="$(printf '%s' "$ADMIN_LINE" | awk '{print $1}')"

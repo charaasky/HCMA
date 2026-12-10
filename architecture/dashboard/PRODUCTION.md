@@ -23,7 +23,7 @@ to read the real store and connect to the governance socket.
 sudo groupadd --system hcma-audit
 
 # 2. Add the dashboard user to the group
-sudo usermod -aG hcma-audit charasky
+sudo usermod -aG hcma-audit <DASH_USER>
 
 # 3. READ access to the monitor store (currently mode 0700, owned by UID 999)
 sudo chgrp -R hcma-audit /var/lib/hcma-monitor
@@ -109,7 +109,7 @@ Environment variables:
 Notes:
 
 - An admin can reset a user's 2FA access through a **single-display QR code** in the console.
-- Forgotten admin password: `sudo -u charasky python3 architecture/dashboard/setup_admin.py --force`
+- Forgotten admin password: `sudo -u <DASH_USER> python3 architecture/dashboard/setup_admin.py --force`
   regenerates a first-login password (leaves the account with `must_change_password=1` and 2FA off).
 - The IP comes from `client_address` without trusting the spoofable `X-Forwarded-For`; behind a
   proxy, the allowlist sees the proxy IP.

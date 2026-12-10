@@ -9,7 +9,7 @@
 #
 # ROOT REQUIREMENTS (see PRODUCTION.md):
 #   1. hcma-audit group with READ access to /var/lib/hcma-monitor/store (store mode 0700, owner 999).
-#   2. charasky (or the dashboard user) in hcma-audit (SupplementaryGroups).
+#   2. the dashboard user (User=/Group= below) in hcma-audit (SupplementaryGroups).
 #   3. The monitor socket accessible to hcma-audit (RuntimeDirectoryMode=0750 + socket 0660),
 #      so the dashboard can forward human actions.
 #
