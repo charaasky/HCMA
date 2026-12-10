@@ -7,15 +7,14 @@ Corre `lean_spec_audit.eval_probes()` (los `#eval` de Lean) y compara cada resul
 código Python REAL. Cierra mecánicamente el "mirror mantenido a mano" (dictamen Fable 5.2 E9):
 
   - reservedNamespace ↔ monitor_facade.RESERVADOS_AGENTE + _norm_key_guard  (mirror 1:1)
-  - agentAllows        ↔ monitor_channels.AGENT_OPS        (PARCIAL: Lean modela 4 ops)
-  - governanceOp       ↔ monitor_channels.GOVERNANCE_OPS   (PARCIAL: Lean modela 6 ops)
+  - agentAllows        ↔ monitor_channels.AGENT_OPS        (COMPLETO: 12 ops, verificado 1:1)
+  - governanceOp       ↔ monitor_channels.GOVERNANCE_OPS   (COMPLETO: 47 ops, verificado 1:1)
   - trustedSource      ↔ sqlite_memory.TRUSTED_SOURCES     (mirror 1:1)
   - hitCobertura/gateDecision/gateDecisionTier ↔ la regla de la spec (2/3) — model-vs-spec
     (el model-vs-hcma_recall lo cubre test_refinement_lean.py, T6 por ejecución).
 
-Limitación honesta: `agentAllows`/`governanceOp` son listas PARCIALES en Lean (no enumeran todo
-AGENT_OPS/GOVERNANCE_OPS); acá se comparan SOLO las ops que Lean modela. Completar el mirror es un
-pendiente (E9 residual).
+El mirror agent/gov se verifica BIDIRECCIONALMENTE (_complete_mirror): toda op de
+AGENT_OPS/GOVERNANCE_OPS evalúa igual en Lean y Python, más negativos.
 """
 import os
 import sys

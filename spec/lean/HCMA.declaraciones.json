@@ -22,6 +22,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def chainHead : String -> List String -> String\n  | prev, [] => prev\n  | prev, p :: ps => chainHead (hashFn prev p) ps",
       "derivado": false,
       "hash": "56914bf3f5a7bf1bfc679ff6c543c76d2984e0595a76839fd9b24c67a64fa4f7",
       "kind": "def",
@@ -51,6 +52,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def maxVersion : List Nat -> Nat\n  | [] => 0\n  | v :: vs => max v (maxVersion vs)",
       "derivado": false,
       "hash": "4d6b8eb42e16cc80559d3453b06c2f5f0f8ab4fe9ce69a27edbae2eb6df6629e",
       "kind": "def",
@@ -60,6 +62,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def nextVersion (versions : List Nat) : Nat := maxVersion versions + 1",
       "derivado": false,
       "hash": "a65b7a3643859a458989825821f7981092d98063bc202a9ed0b80f936b187f41",
       "kind": "def",
@@ -69,6 +72,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def containsNat : Nat -> List Nat -> Bool\n  | _, [] => false\n  | n, m :: ms => (n == m) || containsNat n ms",
       "derivado": false,
       "hash": "151f21bab8b3221b5e8920c0f4c502d613319a0c2897a39f74607ee90ce711c2",
       "kind": "def",
@@ -125,6 +129,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "structure Entry where\n  seq : Nat\n  payload : String\n  hash : String",
       "derivado": false,
       "hash": "4a071227f174cd7929521a7c294945721d7ea969a6109896d1b444804493557b",
       "kind": "structure",
@@ -134,6 +139,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def validFrom : String -> List Entry -> Prop\n  | _, [] => True\n  | prev, e :: es => e.hash = hashFn prev e.payload ∧ validFrom e.hash es",
       "derivado": false,
       "hash": "a151d20817e7737825ca7708f5928b9c2eda555e589e13a47ef6be439fd892bb",
       "kind": "def",
@@ -143,6 +149,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def validChain (L : List Entry) : Prop := validFrom \"\" L",
       "derivado": false,
       "hash": "9b61cccbf4f2131f6575f754f153662b5731cd3756bd26cb304563343f2ce769",
       "kind": "def",
@@ -152,6 +159,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def buildChain : Nat -> String -> List String -> List Entry\n  | _, _, [] => []\n  | seq, prev, p :: ps =>\n      { seq := seq, payload := p, hash := hashFn prev p } :: buildChain (seq + 1) (hashFn prev p) ps",
       "derivado": false,
       "hash": "65d611a28955f4262ca2af4b1949c9836914544e98daa02efbc3282a67c3b8ac",
       "kind": "def",
@@ -164,14 +172,15 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "391cbfea871b43eb04c908e5e45fd39957e458aa2e243a7907a3f442faa0b8e9",
+      "hash": "55da87fe82da45509dffb2a54053909b877ab1c9bde750266a048734b222e5fd",
       "kind": "theorem",
-      "nl": "",
+      "nl": "[propuesta modelo] Una cadena construida recomputando el hash es válida (validFrom), para cualquier seq/prev/ps.",
       "nombre": "buildChain_valid",
       "tipo": "buildChain_valid (seq : Nat) (prev : String) (ps : List String) : validFrom prev (buildChain seq prev ps)"
     },
     {
       "axiomas": [],
+      "cuerpo": "def badSeqFrom : Nat -> String -> List Entry -> Option Nat\n  | _, _, [] => none\n  | idx, prev, e :: es =>\n      if e.hash = hashFn prev e.payload then badSeqFrom (idx + 1) e.hash es else some idx",
       "derivado": false,
       "hash": "c61d007d7ecb7d5f64b4c1e582b93e6e9ef494061337101d45b757d3c529f797",
       "kind": "def",
@@ -181,10 +190,11 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def badSeq (L : List Entry) : Option Nat := badSeqFrom 0 \"\" L",
       "derivado": false,
-      "hash": "55788b81d435ad73edabf10e039814a890be9d8a4fa227e1a1166079833b4458",
+      "hash": "142e3e92a42b53f166b8ad9ed3fc922c92903f2033f1cbebaf28377eccd98cb4",
       "kind": "def",
-      "nl": "[propuesta modelo] Primer seq inválido desde el hash inicial \"\" (espejo de verify()/first_bad_seq; none = cadena válida).",
+      "nl": "[propuesta modelo] Posición (desde 0) de la primera entrada cuyo hash no recomputa, partiendo de \"\"; none ⇔ validChain. No usa el campo seq ni detecta truncamiento.",
       "nombre": "badSeq",
       "tipo": "badSeq (L : List Entry) : Option Nat"
     },
@@ -212,6 +222,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def tamperFirst : String -> List Entry -> List Entry\n  | _, [] => []\n  | p', e :: es => { e with payload := p' } :: es",
       "derivado": false,
       "hash": "8505aeceab3752847929d7df8e0cac326d00f93c34c7cfd1051d7e7bde55730f",
       "kind": "def",
@@ -224,14 +235,15 @@
         "hashFn_injective"
       ],
       "derivado": false,
-      "hash": "da2c16ce813f49282811f7296f55a8d079058c16f0ea478c8e0732761a19d5da",
+      "hash": "11615c8043493e6f6eec07fc612761fb613d1c3a17508e2309eb6545d590b052",
       "kind": "theorem",
-      "nl": "",
+      "nl": "[propuesta modelo] Cambiar el payload del primer eslabón (sin recomputar su hash) rompe la validez, asumiendo que el payload cambia.",
       "nombre": "tamper_breaks_validity",
       "tipo": "tamper_breaks_validity (prev : String) (e : Entry) (es : List Entry) {p' : String} (hvalid : validFrom prev (e :: es))\n  (hp : e.payload ≠ p') : ¬validFrom prev (tamperFirst p' (e :: es))"
     },
     {
       "axiomas": [],
+      "cuerpo": "def head : String -> List Entry -> String\n  | prev, [] => prev\n  | _prev, e :: es => head e.hash es",
       "derivado": false,
       "hash": "5a60f07de546760e7f79c483ae1f767d9bc46a4823bd2370167961e077f09bfa",
       "kind": "def",
@@ -242,14 +254,15 @@
     {
       "axiomas": [],
       "derivado": false,
-      "hash": "24b2174989e0bc1657df7c99bd005adfa280e6b7a5dba4cd1fadf406e1999d63",
+      "hash": "9479ac0bd2740bf8682f694ee17e6921eb382b27be52fef470624fb9b9fe9812",
       "kind": "theorem",
-      "nl": "",
+      "nl": "[propuesta modelo] Para una cadena VÁLIDA, el head (fold sobre Entry) coincide con chainHead (fold sobre payloads): hipótesis validFrom.",
       "nombre": "head_eq_chainHead",
       "tipo": "head_eq_chainHead (prev : String) (L : List Entry) (h : validFrom prev L) :\n  head prev L = chainHead prev (List.map (fun e => e.payload) L)"
     },
     {
       "axiomas": [],
+      "cuerpo": "structure Fact where\n  key : String\n  source : String\n  verified : Bool      -- declarado por el agente/caller\n  authority : Bool     -- declarado (IRRELEVANTE: el monitor lo deriva)\n  stale : Bool         -- declarado (IRRELEVANTE: el monitor lo fija a false)",
       "derivado": false,
       "hash": "fde71b3f2b147ddeeafee20f01ece4cca021122776e3c996db76816b0bf33044",
       "kind": "structure",
@@ -259,6 +272,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def trustedSource : String -> Bool\n  | \"calculator\" => true\n  | \"calculadora\" => true\n  | \"usuario\" => true\n  | \"ingeniero\" => true\n  | \"tabla\" => true\n  | _ => false",
       "derivado": false,
       "hash": "1d7faf7930a85f12f2db89b50a9a665433014ea6d628118b4f5ef9fa920ef92a",
       "kind": "def",
@@ -268,6 +282,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def derive (f : Fact) : Fact :=\n  { key := f.key, source := f.source,\n    verified := f.verified && trustedSource f.source,\n    authority := f.verified && trustedSource f.source,\n    stale := false }",
       "derivado": false,
       "hash": "7de81b8dc4622f7f803fe5cabd0b6b88a8e9a8e4df1bf1cce445c7691b6086c9",
       "kind": "def",
@@ -319,6 +334,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def setStaleFor (key : String) (g : Fact) : Fact :=\n  if g.key = key then\n    if g.authority = true then { g with authority := false, stale := true } else g\n  else g",
       "derivado": false,
       "hash": "513376f80c3fe5be77a64891c4576571e0db76b521b803c210b5db47a8fbda9b",
       "kind": "def",
@@ -328,19 +344,21 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def appendFact (store : List Fact) (f : Fact) : List Fact :=\n  store.map (setStaleFor f.key) ++ [derive f]",
       "derivado": false,
-      "hash": "bab46c090abab5a431e9a0a7564888555e955c330275e63367c880bbf1b74d51",
+      "hash": "cac45c1148a919b880d7d1e86c911b8bba5630016f9b23f8fc7beffa66b74f2c",
       "kind": "def",
-      "nl": "[propuesta modelo] Escribir f: invalida la autoridad previa de la MISMA key y appendea el hecho derivado (espejo de write()).",
+      "nl": "[propuesta modelo] Pone authority:=false y stale:=true en todo hecho con authority=true de la MISMA key, siempre, y agrega derive f. Modela solo el paso de autoridad de write(); el código lo hace solo si el nuevo queda verified y no marca stale.",
       "nombre": "appendFact",
       "tipo": "appendFact (store : List Fact) (f : Fact) : List Fact"
     },
     {
       "axiomas": [],
+      "cuerpo": "def countAuth : String -> List Fact -> Nat\n  | _, [] => 0\n  | key, g :: gs => (if g.key = key then (if g.authority = true then 1 else 0) else 0) + countAuth key gs",
       "derivado": false,
-      "hash": "a428cb0ccb2bde528fb9c07f4991044f00ae376bd20fddd93a6a2f6d2650d118",
+      "hash": "16d2b43230e511aec033026e3d90a7f099d9ba44fd704b337e8d21259ff61f44",
       "kind": "def",
-      "nl": "[propuesta modelo] Cuántos hechos tienen authority=true para la key (máximo 1 por I1).",
+      "nl": "[propuesta modelo] Cuántos hechos tienen authority=true para la key (I1_single_authority_per_key prueba ≤ 1 solo para la key recién escrita).",
       "nombre": "countAuth",
       "tipo": "countAuth : String → List Fact → Nat"
     },
@@ -349,9 +367,9 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "469dd765430286daff49d1653e9eb1440bd94c76aa2b055e51bb1e76effb8518",
+      "hash": "2a544132457830a85c1d381522a35d11de6c69f5289cb1d06fa82e8ca27768f3",
       "kind": "theorem",
-      "nl": "",
+      "nl": "[propuesta modelo] Lema auxiliar: countAuth distribuye sobre la concatenación (aditividad del conteo de autoridades).",
       "nombre": "countAuth_append",
       "tipo": "countAuth_append (key : String) (xs ys : List Fact) : countAuth key (xs ++ ys) = countAuth key xs + countAuth key ys"
     },
@@ -360,9 +378,9 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "f3b29c404bd041f1e6c55a30b9d902893c4d94ae5f94da53b43e1e179fc6a844",
+      "hash": "15545805390981d36dc2745548193ac38f4cca3eb1056d4bbe0e7cb36f7b4b15",
       "kind": "theorem",
-      "nl": "",
+      "nl": "[propuesta modelo] Lema auxiliar: aplicar setStaleFor a toda la key deja en 0 su conteo de authority.",
       "nombre": "countAuth_map_setStaleFor",
       "tipo": "countAuth_map_setStaleFor (key : String) (store : List Fact) : countAuth key (List.map (setStaleFor key) store) = 0"
     },
@@ -372,18 +390,19 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "eeeb193e1b77370bef8c7a6ccec7a3d3a80c5883f26261fe00c9e3894c221c2a",
+      "hash": "1dc61cd4ce5485951a8c7e55ee3659ee93d1086e0422d196fcd04c0f3715961c",
       "kind": "theorem",
-      "nl": "",
+      "nl": "[propuesta modelo] Tras appendFact, a lo sumo UNA autoridad por key (I1, unicidad).",
       "nombre": "I1_single_authority_per_key",
       "tipo": "I1_single_authority_per_key (store : List Fact) (f : Fact) : countAuth f.key (appendFact store f) ≤ 1"
     },
     {
       "axiomas": [],
+      "cuerpo": "def promote (f : Fact) : Fact :=\n  { key := f.key, source := \"promocion:humano\", verified := true, authority := true, stale := false }",
       "derivado": false,
-      "hash": "4ee2e461457b247d7481129738f8ac677db37fe674049be0c9e4edeb199fb8c1",
+      "hash": "69d3c60ec3b21942098c1a8cab05363a4b1130e9e5614aebb901ab3b093ae323",
       "kind": "def",
-      "nl": "── T-Promote: promoción humana de un claim a verified ──────────────────────\nUn claim (source chat:*, verified=0) SOLO alcanza verified/canónico por la acción gobernada\n`promote_claim` (source 'promocion:humano'). El `derive` del write NUNCA lo hace (chat:* no es\ntrustedSource, ver I11). Es la \"ratificación humana\": el LLM/chat propone, el humano promueve.",
+      "nl": "[propuesta modelo] Promoción humana de un claim: fija source promocion:humano, verified=authority=true, stale=false (única ruta a canónico).",
       "nombre": "promote",
       "tipo": "promote (f : Fact) : Fact"
     },
@@ -415,10 +434,11 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def containsNonce : String -> List String -> Bool\n  | _, [] => false\n  | n, m :: ms => (n == m) || containsNonce n ms",
       "derivado": false,
-      "hash": "f114ec033692c2d23c61c0043dcdb037e7556b1d35ca53362b32f64b34d2a42b",
+      "hash": "75f9a82acab4047ef256398027961ae97b7b0ff4d399eb0309a0329bb5102349",
       "kind": "def",
-      "nl": "El write NUNCA promueve un claim chat:*: la fuente no confiable queda verified=false (I11).\nLa ÚNICA ruta a verified es `promote` (source promocion:humano), gobernada y no del agente\n(ver `policy_agent_cannot_promote` en Tether).\n── I5 / I6: anti-replay de nonces (T-Consume) ────────────────────────────────────\nEl nonce se consume FUERA del estado versionable (tabla nonces_consumidos, PK única), nunca\nmutando facts.value (hallazgo 10). `consume` es la transición ATÓMICA (BEGIN IMMEDIATE …\nCOMMIT/ROLLBACK): o agrega el nonce y devuelve Some(registro'), o rechaza un replay con none.",
+      "nl": "[propuesta modelo] ¿El registro contiene el nonce n? (membresía, usada para rechazar replay).",
       "nombre": "containsNonce",
       "tipo": "containsNonce : String → List String → Bool"
     },
@@ -428,10 +448,11 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def consume (registry : List String) (n : String) : Option (List String) :=\n  if containsNonce n registry then none else some (n :: registry)",
       "derivado": false,
-      "hash": "8791dc5fcc9b5a6c28f2dfa31168bfd8a867e3f4e88065ecece61f6336239f11",
+      "hash": "a0b84121bb8ec7c9c20a9b22457fd099df67cd10fadc5f7dd9ac1e8659f286a4",
       "kind": "def",
-      "nl": "[propuesta modelo] Consumo atómico de nonce: none si ya está (replay rechazado), some(registro') si es nuevo.",
+      "nl": "[propuesta modelo] Consumo de nonce (función pura): none si ya está (replay rechazado), some(registro') si es nuevo. La atomicidad/concurrencia la da SQLite, fuera del modelo.",
       "nombre": "consume",
       "tipo": "consume (registry : List String) (n : String) : Option (List String)"
     },
@@ -467,6 +488,7 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def nodup : List String -> Prop\n  | [] => True\n  | n :: ms => containsNonce n ms = false ∧ nodup ms",
       "derivado": false,
       "hash": "a7ccae889785e2d81d88a3d6b2c06e1ba0336cc2b9a873fde524dcf2e48bc16e",
       "kind": "def",
@@ -481,14 +503,15 @@
         "propext"
       ],
       "derivado": false,
-      "hash": "7ac080a606b1f569590ab6377177c665afcfe9e45e3a03dc9a1e056e84b49fcf",
+      "hash": "a905a42821eb336a889401504d0259e8feb28736c7501e182725c7eb0f556b92",
       "kind": "theorem",
-      "nl": "",
+      "nl": "[propuesta modelo] Agregar un nonce nuevo (no presente) preserva la ausencia de duplicados del registro. NOTA: habla de n::registry, no de consume directamente.",
       "nombre": "I5_consume_preserves_nodup",
       "tipo": "I5_consume_preserves_nodup (registry : List String) (n : String) (hnd : nodup registry)\n  (hn : containsNonce n registry = false) : nodup (n :: registry)"
     },
     {
       "axiomas": [],
+      "cuerpo": "structure LogEntry where\n  op : String\n  nonce : String",
       "derivado": false,
       "hash": "fdeeed0ce0d8daaf18ddac2277e6af1f8d75f9eca3f611643c6f4b73a75248a1",
       "kind": "structure",
@@ -502,6 +525,7 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def reconcileOk : List LogEntry -> List String -> Bool\n  | [], _ => true\n  | e :: es, reg =>\n      (if e.op = \"consumir\" then containsNonce e.nonce reg else true) && reconcileOk es reg",
       "derivado": false,
       "hash": "2074258b11fcfa20cbf3656f076dd9976342b408b7a3b399ecea8e1bf8539b42",
       "kind": "def",
@@ -537,6 +561,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def loggedNonces : List LogEntry -> List String\n  | [] => []\n  | e :: es => if e.op = \"consumir\" then e.nonce :: loggedNonces es else loggedNonces es",
       "derivado": false,
       "hash": "b26b8e0cd0b0b1bc7caf92a88b8290ae5869406369c5729a571631faae5a9e95",
       "kind": "def",
@@ -550,10 +575,11 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def orphanNonces : List LogEntry -> List String -> List String\n  | _, [] => []\n  | log, n :: ns =>\n      if containsNonce n (loggedNonces log) then orphanNonces log ns\n      else n :: orphanNonces log ns",
       "derivado": false,
-      "hash": "01d27a228c90bcd8e0d24757112ab9d4372e3fda44fcb4af7156a8ed117cc620",
+      "hash": "186f56b48fba127f70c0b8ac9c0775d85e10f74674bc545de9d1c5e378bca1f1",
       "kind": "def",
-      "nl": "[propuesta modelo] Nonces del registro SIN evento \"consumir\" en el log (los nonce_huerfano que detecta verify).",
+      "nl": "[propuesta modelo] Nonces del registro SIN evento de consumo en el log (los nonce_huerfano). El literal \"consumir\" es del modelo; verify() filtra \"consumir_autorizacion\"/\"nonce\".",
       "nombre": "orphanNonces",
       "tipo": "orphanNonces : List LogEntry → List String → List String"
     },
@@ -572,19 +598,21 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "structure Authorization where\n  epoch : Option Nat\n  expiration : Option Nat     -- expiración absoluta (None => sin expiración => inválida)\n  signature_valid : Bool      -- firma Ed25519 (verificada fuera del modelo)\n  domain : String             -- separación de dominio",
       "derivado": false,
-      "hash": "2997e6f222c9267e14cf1d9e5db089c57648a4aaba9c4d413d202fe392a11292",
+      "hash": "dd926bf665a99e05675bc6e888810e41299c5dbabbb10c6f4658962acaa37384",
       "kind": "structure",
-      "nl": "── I8: binding de época (T-Epoch) ──────────────────────────────────────────────────\nAutorización COMPLETA: firma (Ed25519, opaca), expiración absoluta, binding de época y\nseparación de dominio. La época es igualdad estricta: incrementarla invalida TODO.",
+      "nl": "[propuesta modelo] Autorización: época (Option), expiración absoluta (Option), firma válida (Bool) y dominio (String).",
       "nombre": "Authorization",
       "tipo": "Authorization : Type"
     },
     {
       "axiomas": [],
+      "cuerpo": "def authValid (now : Nat) (epoch : Nat) (auth : Authorization) : Bool :=\n  auth.signature_valid &&\n  (match auth.expiration with | some e => decide (now < e) | none => false) &&\n  (match auth.epoch with | some e => decide (e = epoch) | none => false)",
       "derivado": false,
-      "hash": "a2fff49d27f9f71c7ae0b4d31a384c82b13a9bfe2ae68c7e7a29808d94ab58aa",
+      "hash": "8030936d691a4015367ad2ebfe55455da8095656d42c9d2fb4090541d0dc8a7e",
       "kind": "def",
-      "nl": "[propuesta modelo] Autorización válida = firma válida ∧ no expirada ∧ época exacta (fail-closed: sin época o sin expiración = inválida).",
+      "nl": "[propuesta modelo] = signature_valid ∧ now < exp (estricto) ∧ epoch = some E. No chequea domain. Subconjunto de current_authorization.",
       "nombre": "authValid",
       "tipo": "authValid (now epoch : Nat) (auth : Authorization) : Bool"
     },
@@ -625,15 +653,17 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "structure ScopedFact where\n  key : String\n  owner : Option String",
       "derivado": false,
-      "hash": "25a4ab20eecec0d0b4cdaff7cd89e4f919eff3e2777ec1f92eb0b5db2432afd1",
+      "hash": "2897b86b17304b0f555216d8861b3e7af1201c1454fc8b894b96ea8309dfe5c1",
       "kind": "structure",
-      "nl": "── I9: scope/privado (information flow) ────────────────────────────────────\nUn hecho privado (`u:<dueño>:<key>`) es visible SOLO para su dueño. El predicado SQL\n(_scope_sql) impone: público (sin prefijo 'u:') + privado propio. Modelo abstracto:\n`owner = none` (público) o `owner = some o` (privado del dueño o).",
+      "nl": "[propuesta modelo] Hecho con alcance: key + owner (none=público, some o=privado del dueño).",
       "nombre": "ScopedFact",
       "tipo": "ScopedFact : Type"
     },
     {
       "axiomas": [],
+      "cuerpo": "def visibleFor (f : ScopedFact) (user : String) : Bool :=\n  match f.owner with\n  | none => true\n  | some o => decide (o = user)",
       "derivado": false,
       "hash": "a46b1b1e8be51870b9dd8f438a0f9678f5f42d5b0ac992bcb5ff81201bbbf5fc",
       "kind": "def",
@@ -676,15 +706,17 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "structure FactEntry where\n  version : Nat\n  key : String\n  value : String",
       "derivado": false,
-      "hash": "38bbceba4781db8a051660158eb9b7a2e479be076a7871358a19ecc32de20124",
+      "hash": "8a76860c5afa818efeba49656551fdb6200454b9ddc66ddaf7e6c45ec3a01024",
       "kind": "structure",
-      "nl": "── I7: reconciliación fact↔log (tamper-evidence) ──────────────────────────\nEl store (facts) y el log append-only (facts_log) deben coincidir versión por versión:\nmismo key y mismo value. verify() detecta 3 tamper: fact sin evento, evento sin fact y\npayload divergente. Modelo abstracto sobre entradas versionadas.",
+      "nl": "[propuesta modelo] Entrada versionada (version, key, value) para la reconciliación fact↔log (I7).",
       "nombre": "FactEntry",
       "tipo": "FactEntry : Type"
     },
     {
       "axiomas": [],
+      "cuerpo": "def sameEntry (a b : FactEntry) : Bool :=\n  decide (a.version = b.version) && decide (a.key = b.key) && decide (a.value = b.value)",
       "derivado": false,
       "hash": "3a197c91348b9ec5f55d1c958e13c876f2838e6102f16f374d0b480aa50ff70c",
       "kind": "def",
@@ -694,10 +726,11 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def reconciled (store log : List FactEntry) : Bool :=\n  store.all (fun e => log.any (sameEntry e)) && log.all (fun e => store.any (sameEntry e))",
       "derivado": false,
-      "hash": "223fbe8881690127021524f0ace793509773f802ccc23fa499f70d74fdea3317",
+      "hash": "0f6ce8150b8bb9d52a6c06a33fc4593393dfebffc7924b77bfa126582a7558e2",
       "kind": "def",
-      "nl": "[propuesta modelo] Store y log coinciden entrada por entrada en AMBAS direcciones (todo fact tiene evento y todo evento tiene fact).",
+      "nl": "[propuesta modelo] Todo fact tiene algún evento con igual (version, key, value) y viceversa; ignora orden y duplicados.",
       "nombre": "reconciled",
       "tipo": "reconciled (store log : List FactEntry) : Bool"
     },
@@ -750,19 +783,21 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def sentinel (v : String) : Bool :=\n  decide (v = \"no sé\") || decide (v = \"no se\") || decide (v = \"n/a\") || decide (v = \"na\")\n    || decide (v = \"none\") || decide (v = \"null\") || decide (v = \"desconocido\")\n    || decide (v = \"sin datos\") || decide (v = \"no sabe\")",
       "derivado": false,
-      "hash": "6b6e51bd97b6801fa94098e3682d77b66760cf05a40a30aba7912c70f0ea0d68",
+      "hash": "6fed7d2c263fae44825c211a92143affaa139b4913737513ad3b197aa2903bb5",
       "kind": "def",
-      "nl": "── I12: sentinela (el conocimiento ausente no es un hecho) ────────────────\nUn valor sentinela ('no sé', 'n/a', 'null', 'desconocido'…) es un marcador de\ndesconocimiento: `write()` lo RECHAZA (nunca se escribe, ni claim ni verificado).",
+      "nl": "[propuesta modelo] v es uno de los 9 literales exactos de sentinela (sin normalización; el código _is_sentinel normaliza y tiene más valores).",
       "nombre": "sentinel",
       "tipo": "sentinel (v : String) : Bool"
     },
     {
       "axiomas": [],
+      "cuerpo": "def writeAccepts (v : String) : Bool := ! sentinel v",
       "derivado": false,
-      "hash": "4c4fb76ffa9357faf15f09cc4caa86c05b9d8d990140977ce468571915c908e8",
+      "hash": "276a43723ab59e5a415570b8893c20572535f33ba03092b523c5228c9590446b",
       "kind": "def",
-      "nl": "[propuesta modelo] ¿write acepta el valor? = no es sentinela (I12: el desconocimiento es una fila ausente, no un hecho).",
+      "nl": "[propuesta modelo] v no es uno de los 9 literales exactos de sentinel. Condición necesaria, no suficiente, para que write() acepte.",
       "nombre": "writeAccepts",
       "tipo": "writeAccepts (v : String) : Bool"
     },
@@ -816,19 +851,21 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def denied (revoked : List (String × String)) (k v : String) : Bool :=\n  revoked.any (fun p => decide (p.1 = k) && decide (p.2 = v))",
       "derivado": false,
-      "hash": "526d3ec77a5b6263f5cdff7c8064eb8fbf66849a5fc480ba36209de6ae6bc135",
+      "hash": "4feb85ebf48f65245546b050a0b666cc6907fff74c1d3d45aba899ddde5a474d",
       "kind": "def",
-      "nl": "── I13: denylist (revocado no se re-aprende) ──────────────────────────────\nUn hecho revocado (tombstone `revocado:<key>`) bloquea la re-escritura del MISMO (key, value)\n(por key exacta, value exacto o value similar). Modelo: `revoked` es la lista de pares\n(key, value) revocados; `writeAllowed` rechaza si el par está en la lista.",
+      "nl": "[propuesta modelo] El par (k,v) figura literalmente en la lista de revocados (igualdad exacta de ambos strings).",
       "nombre": "denied",
       "tipo": "denied (revoked : List (String × String)) (k v : String) : Bool"
     },
     {
       "axiomas": [],
+      "cuerpo": "def writeAllowed (revoked : List (String × String)) (k v : String) : Bool :=\n  ! denied revoked k v",
       "derivado": false,
-      "hash": "292a0da68fd8d131c22f435cd844ad267e5143af0564703f1354e544261ca3ec",
+      "hash": "26f3ccd892711fa1de3c53998e2135dcb47087f9fc03a19fc7cb7c0080c13ee9",
       "kind": "def",
-      "nl": "[propuesta modelo] ¿Se puede escribir el par (key, value)? = no está en la denylist (I13, deny-by-(key,value) sin intent).",
+      "nl": "[propuesta modelo] El par (k,v) no figura literalmente en revoked. Es la decisión de write solo con intent ausente o desconocido y sin memo; con intent decide writeAllowedIntent.",
       "nombre": "writeAllowed",
       "tipo": "writeAllowed (revoked : List (String × String)) (k v : String) : Bool"
     },
@@ -882,6 +919,7 @@
       "axiomas": [
         "propext"
       ],
+      "cuerpo": "def writeAllowedIntent (revoked : List (String × String)) (k v : String) (intent : Option String) : Bool :=\n  match intent with\n  | some \"supersede\" => true\n  | some \"relearn\" => false\n  | _ => ! denied revoked k v",
       "derivado": false,
       "hash": "ddeb97aaf7d0f647fcfbc76ef190bf75972dd7bfdaa2229fbaeb10a9a4a4ccaa",
       "kind": "def",
@@ -935,19 +973,21 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "structure ClaimFact where\n  key : String\n  author : String",
       "derivado": false,
-      "hash": "ad1f27aa645791996e21e36e04887b884c980fff6708ff375f95f224cbd1c610",
+      "hash": "8298458d76e720171210736f0b7178ec368a26c69ce8e8e5ea8d22f08dd34f04",
       "kind": "structure",
-      "nl": "── I10: identidad del claim = (key, autor) ────────────────────────────────\nUn claim se identifica por (key, autor): el dedup y el stale son por autor, NO globales por\nkey. Dos usuarios mantienen claims distintos sobre la misma key.",
+      "nl": "[propuesta modelo] Claim: key + author (identidad I10).",
       "nombre": "ClaimFact",
       "tipo": "ClaimFact : Type"
     },
     {
       "axiomas": [],
+      "cuerpo": "def sameIdentity (a b : ClaimFact) : Prop :=\n  a.key = b.key ∧ a.author = b.author",
       "derivado": false,
-      "hash": "e446060f049f5382e69fd69ada951304bd57af5d9b60464b3d7e16b954799c5a",
+      "hash": "ec39b6015a2b848f5129a1d92694db0f7cfd905ca8c89ff4f52b7432f2c4888e",
       "kind": "def",
-      "nl": "[propuesta modelo] Identidad de un claim = (key, autor) (I10: dedup y stale son por autor, no globales por key).",
+      "nl": "[propuesta modelo] Igualdad de (key, author). El dedup/stale por autor es del código y no está modelado.",
       "nombre": "sameIdentity",
       "tipo": "sameIdentity (a b : ClaimFact) : Prop"
     },
@@ -973,15 +1013,17 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "inductive RecallDecision where\n  | recall_puro | hit_contextual | hit_claimed | no_hit\nderiving DecidableEq",
       "derivado": false,
-      "hash": "292b617e55fe6fabddd1a82e0aa0559800894391dfd3aac38306484b95abcacd",
+      "hash": "ccf0d77f48c384fa97a194bc6add9ffdbcd6a578f87da7ad7903f3a76dd49617",
       "kind": "inductive",
-      "nl": "── T6: gate determinista (memory-first) ───────────────────────────────────\nRegla FIEL de hcma_recall._evaluate / resolve:\nQ = norm(query), K = norm(key tokens), V = norm(value tokens).\nm = |Q∩K|, k = |K|. HIT ⇔ Q ≠ ∅ ∧ (m = k si k ≤ 2 ; 3·m ≥ 2·k si k ≥ 3).\nresiduo = Q − (K ∪ V). RECALL_PURO ⇔ HIT ∧ residuo = ∅ ; HIT_CONTEXTUAL ⇔ HIT ∧ residuo ≠ ∅.\nk = 0 => nunca HIT (una key vacía no califica). NO hay entrada del LLM: función pura.",
+      "nl": "[propuesta modelo] Decisión del gate: recall_puro (determinista), hit_contextual (residuo), hit_claimed (atribuido), no_hit.",
       "nombre": "RecallDecision",
       "tipo": "RecallDecision : Type"
     },
     {
       "axiomas": [],
+      "cuerpo": "def hitCobertura (m : Nat) (k : Nat) : Bool :=\n  if k = 0 then false\n  else if k <= 2 then m = k\n  else 3 * m >= 2 * k",
       "derivado": false,
       "hash": "26019b1748ba5459c4c96707990144b8310e5d23633f5587d2a793f08006f3cb",
       "kind": "def",
@@ -991,6 +1033,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def gateDecision (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=\n  if q then RecallDecision.no_hit\n  else if ! hitCobertura m k then RecallDecision.no_hit\n  else if r then RecallDecision.hit_contextual\n  else RecallDecision.recall_puro",
       "derivado": false,
       "hash": "02ac0aaf25da1f18cbb0f49b7e23c446be9db6eff447428a36175e52c4587f48",
       "kind": "def",
@@ -1000,6 +1043,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def gateDecisionTier (verified : Bool) (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=\n  if q then RecallDecision.no_hit\n  else if ! hitCobertura m k then RecallDecision.no_hit\n  else if r then RecallDecision.hit_contextual\n  else if verified then RecallDecision.recall_puro\n  else RecallDecision.hit_claimed",
       "derivado": false,
       "hash": "73fe6ad54e572db8d24ab400888d0732bfad52107f25214e8bda386fdab828e1",
       "kind": "def",
@@ -1141,15 +1185,17 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "inductive Channel where\n  | governance | agent | watcher\nderiving DecidableEq",
       "derivado": false,
-      "hash": "a6ed0d87be0488bc8ecd8fd2d706d2f65471514c1f67b02beff029e1b4e8742c",
+      "hash": "d0deedecad5a1433d14ebee13d089782dc13269c20ca1f996344eccf4b729784",
       "kind": "inductive",
-      "nl": "── Tether (frente 2): enforcement de políticas por canal ───────────────────\nEl monitor tiene allowlist por canal: gobernanza (humano), agente, watcher (detección).\nInvariante de política: el canal AGENTE es DISJUNTO del de gobernanza — el agente nunca\ninvoca una op humana (eliminar_hecho, registrar_pubkey_hecho, promote_claim, …).",
+      "nl": "[propuesta modelo] Canal: governance (humano), agent, watcher (detección).",
       "nombre": "Channel",
       "tipo": "Channel : Type"
     },
     {
       "axiomas": [],
+      "cuerpo": "def governanceOp (op : String) : Bool :=\n  op = \"aprobar_cableado_herramienta\" || op = \"aprobar_instalacion_herramienta\"\n    || op = \"crear_alias\" || op = \"crear_skill\" || op = \"create_alias\" || op = \"create_property\"\n    || op = \"cuarentenar_incidente\" || op = \"descubrir_mcp_server\" || op = \"eliminar_hecho\"\n    || op = \"eliminar_incidente\" || op = \"escanear_instalar_herramienta\" || op = \"escribir_calculo\"\n    || op = \"escribir_chunk\" || op = \"escribir_forecast\" || op = \"escribir_hecho\"\n    || op = \"escribir_respuesta\" || op = \"incidentes_activos\" || op = \"ingestar_mcp\"\n    || op = \"listar_acciones_gobernadas\" || op = \"listar_herramientas\" || op = \"listar_mcp\"\n    || op = \"listar_pubkeys_hecho\" || op = \"listar_revocaciones_hecho\"\n    || op = \"marcar_deriva_mcp_tool\" || op = \"marcar_instalada_herramienta\"\n    || op = \"parchear_incidente\" || op = \"pinear_mcp_server\" || op = \"pinear_mcp_tool\"\n    || op = \"promote_claim\" || op = \"promover_claim\" || op = \"proponer_accion_gobernada\"\n    || op = \"proponer_revocacion_hecho\" || op = \"propose_governed_action\"\n    || op = \"ratificar_teorema\" || op = \"rechazar_herramienta\" || op = \"registrar_mcp_tool\"\n    || op = \"registrar_pubkey_hecho\" || op = \"rehabilitar_incidente\" || op = \"restaurar_hecho\"\n    || op = \"retirar\" || op = \"revisar_incidente\" || op = \"revocar_mcp_server\"\n    || op = \"revocar_mcp_tool\" || op = \"set_quorum_revocacion_hecho\" || op = \"vote_governed_action\"\n    || op = \"votar_accion_gobernada\" || op = \"votar_revocacion_hecho\"",
       "derivado": false,
       "hash": "408105984f978feff8a254dc3f9744965aab51136c1c9bf76449acbf975f4a6c",
       "kind": "def",
@@ -1159,6 +1205,7 @@
     },
     {
       "axiomas": [],
+      "cuerpo": "def agentAllows (op : String) : Bool :=\n  op = \"estado\" || op = \"fallar_tarea\" || op = \"leer_clave\" || op = \"pedir_autorizacion\"\n    || op = \"pedir_egreso\" || op = \"propuesta_write\" || op = \"registrar_evidencia\"\n    || op = \"registrar_tarea\" || op = \"resolver_tarea\" || op = \"solicitar_herramienta\"\n    || op = \"tareas_ready\" || op = \"tomar_tarea\"",
       "derivado": false,
       "hash": "daf74bc5df644f048b52d2700e628bca98853552bfd03f500cbffbbe4be73120",
       "kind": "def",
@@ -1237,10 +1284,11 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def reservedNamespace (key : String) : Bool :=\n  let k := key.toLower\n  k.startsWith \"incidente:\" || k.startsWith \"herramienta:\" || k.startsWith \"tarea:\"\n    || k.startsWith \"sesion:\" || k.startsWith \"pubkey:\" || k.startsWith \"accion_gobernada:\"\n    || k.startsWith \"autorizacion:\" || k.startsWith \"necesidad:\" || k.startsWith \"revocacion_pendiente:\"\n    || k.startsWith \"revocado:\" || k.startsWith \"intento:\"\n    || k.startsWith \"resp:\" || k.startsWith \"quorum_cambio_pendiente\" || k.startsWith \"alias:\"\n    || k.startsWith \"u:\" || k.startsWith \"chunk:\" || k.startsWith \"forecast:\"\n    || k.startsWith \"skill:\" || k.startsWith \"test:\" || k.startsWith \"skill_test:\"\n    || k.startsWith \"skill_uso:\" || k.startsWith \"doc:\" || k.startsWith \"cota:\"\n    || k.startsWith \"fuente:\" || k.startsWith \"tool:\" || k.startsWith \"entregable:\"\n    || k.startsWith \"verificacion:\" || k.startsWith \"manifiesto:\" || k.startsWith \"chat:\"\n    || k.startsWith \"artefacto:\" || k.startsWith \"spec_ratificacion:\"",
       "derivado": false,
-      "hash": "17703ee7ab8699833fd0aea9a06e917f31373354e95aece9dc76532964f84a02",
+      "hash": "014b2b60e3a7351c4fc4f2d9f5a91afb357ae7364cdcdcb295767614cc1d9623",
       "kind": "def",
-      "nl": "── Tether (política): el agente NO escribe namespaces reservados ───────────\nMirror 1:1 de monitor_facade.RESERVADOS_AGENTE (31 prefijos) + CASE-INSENSITIVO (ASCII vía\n`toLower`). La fachada aplica NFKC + casefold antes del `startswith`; Lean modela el casefold\nASCII (toLower) — cubre el bypass por mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`). El NFKC\n(full-width/homoglifos, ej. `Ｃｈｕｎｋ:`) es un endurecimiento del CÓDIGO que Lean NO modela\n(gap de fidelidad documentado: el código es estrictamente más estricto que el modelo).",
+      "nl": "[propuesta modelo] ¿La key empieza por un namespace reservado? (solo ASCII toLower, sin NFKC; 31 prefijos, mirror de RESERVADOS_AGENTE).",
       "nombre": "reservedNamespace",
       "tipo": "reservedNamespace (key : String) : Bool"
     },
@@ -1250,10 +1298,11 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def agentWriteAllowed (key : String) : Bool := ! reservedNamespace key",
       "derivado": false,
-      "hash": "76ad166ae936a9730ff2088e473ad2bc8a90cf700870bbcaec3dcb03943c61db",
+      "hash": "2df99275ff775932f369b701970dc0f9bf8c35e064b7dd7cdf42dd2b09fc9b84",
       "kind": "def",
-      "nl": "[propuesta modelo] ¿El agente puede escribir la key? = NO empieza por un namespace reservado (case-insensitive).",
+      "nl": "[propuesta modelo] ¿El agente puede escribir la key? = NO empieza por un namespace reservado (solo ASCII toLower, sin NFKC).",
       "nombre": "agentWriteAllowed",
       "tipo": "agentWriteAllowed (key : String) : Bool"
     },
@@ -1429,10 +1478,11 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def countDistinct : List String → Nat\n  | [] => 0\n  | x :: xs => if x ∈ xs then countDistinct xs else countDistinct xs + 1",
       "derivado": false,
-      "hash": "970dbbb9afade910527c2caab9da6bdda066e4e635ce7b967856f3e1ee7e7016",
+      "hash": "62932e271c864a4586207ec7cfabf04cc8d6131843dfbb421462b8fec98cb72c",
       "kind": "def",
-      "nl": "── Tether (política): quorum = N validadores DISTINTOS ────────────────────\nEl borrado/gobernanza exige N validadores distintos (sin contar al proponente). En código, los\nvotos son un dict claveado por autor (`votes[author]`) con guardas `author in votes` (duplicado\nrechazado) y `proposal_by == author` (el proponente no vota, v≠k). El quorum es `len(votes) >= N`.",
+      "nl": "[propuesta modelo] Cuenta elementos distintos de la lista (para el quorum de validadores).",
       "nombre": "countDistinct",
       "tipo": "countDistinct : List String → Nat"
     },
@@ -1442,10 +1492,11 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def quorumSatisfied (voters : List String) (n : Nat) : Bool :=\n  n ≤ countDistinct voters",
       "derivado": false,
-      "hash": "a95286d1775702992552d9e6470d4ff9ac30b6ad84fa7508901693926b2b866d",
+      "hash": "3255870f846e65dbe59eac4a690f4cb0a4b977a6894b30aaf617fcb0f0315312",
       "kind": "def",
-      "nl": "[propuesta modelo] Quorum alcanzado = hay al menos n validadores DISTINTOS (n ≤ countDistinct).",
+      "nl": "[propuesta modelo] n ≤ countDistinct(voters). No fuerza n ≥ 1, no excluye al proponente y los \"validadores\" son strings cualesquiera.",
       "nombre": "quorumSatisfied",
       "tipo": "quorumSatisfied (voters : List String) (n : Nat) : Bool"
     },
@@ -1455,6 +1506,7 @@
         "Quot.sound",
         "propext"
       ],
+      "cuerpo": "def proposerExcluded (proposer : String) (voters : List String) : Bool :=\n  ! voters.elem proposer",
       "derivado": false,
       "hash": "0aceff6bb0193be6a556ae5391dd4781dd4042ae3e4038a2b7d465dac141c20f",
       "kind": "def",
@@ -1567,6 +1619,6 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "4ae7716ef99b75f1f13d0b947878176c93eaa6e57f6d530b8c123aee23ec66c3",
-  "schema": 2
+  "lean_sha256": "4b7433e289aaa248a4b18d046e18416dfc0fe6446c977a80513a3c848de90921",
+  "schema": 3
 }

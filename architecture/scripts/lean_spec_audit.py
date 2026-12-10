@@ -127,17 +127,12 @@ def _parse(lean_path):
         while body and (not body[-1].strip() or body[-1].strip().startswith("--")):
             body.pop()
         cuerpo = "\n".join(body).strip()
-        # comentario NL = bloque '--' inmediatamente anterior (salteando líneas en blanco)
+        # comentario NL = bloque '--' CONTIGUO inmediatamente anterior (sin saltar líneas en blanco:
+        # evita fusionar un encabezado de sección o un comentario suelto con la declaración).
         j = i - 1
         cmts = []
-        while j >= 0:
-            l = lines[j].strip()
-            if l.startswith("--"):
-                cmts.append(l[2:].strip())
-            elif l == "":
-                pass
-            else:
-                break
+        while j >= 0 and lines[j].strip().startswith("--"):
+            cmts.append(lines[j].strip()[2:].strip())
             j -= 1
         cmts.reverse()
         out.append({"kind": kind, "nombre": name, "nl": "\n".join(cmts).strip(),
@@ -322,13 +317,18 @@ def build_manifest(lean_path=None, lean_bin=None):
         n = it["nombre"]
         tipo = checks.get(n, "")
         ax = sorted(axioms.get(n, []))
-        declaraciones.append({
+        d = {
             "kind": it["kind"], "nombre": n, "nl": it["nl"],
             "tipo": tipo, "axiomas": ax,
             "derivado": _es_derivado(it["kind"], it["cuerpo"]),
             "hash": _decl_hash(it["kind"], n, it["nl"], tipo, ax, cuerpo=it["cuerpo"]),
-        })
-    return {"schema": 2, "lean_sha256": lean_sha, "declaraciones": declaraciones}
+        }
+        # el CUERPO se guarda y se muestra para def/inductive/structure (ahí vive el significado;
+        # el `#check` da solo el tipo). dictamen Fable 5.2: el humano debe VER lo que ratifica.
+        if it["kind"] in ("def", "inductive", "structure"):
+            d["cuerpo"] = it["cuerpo"]
+        declaraciones.append(d)
+    return {"schema": 3, "lean_sha256": lean_sha, "declaraciones": declaraciones}
 
 
 def load_manifest(manifest_path=None):
@@ -398,12 +398,16 @@ def _report_md(declaraciones, lean_sha):
         badge = " · `[derivado]`" if it.get("derivado") else ""
         lines.append(f"## {it['nombre']}  (`{it['kind']}`{badge})")
         lines.append("")
-        nl = it["nl"] or "_(sin descripción NL — revisar)_"
+        nl = it["nl"] or "_(sin NL propio)_"
         lines.append("**Lenguaje natural (intención):**")
         lines.append(f"> {nl}")
         lines.append("")
         lines.append("**Enunciado elaborado (Lean):**")
         lines.append(f"```lean\n{it['tipo'] or '_(sin tipo)_'}\n```")
+        if it["kind"] in ("def", "inductive", "structure") and it.get("cuerpo"):
+            lines.append("")
+            lines.append("**Cuerpo (fuente — define el comportamiento; ratificá ESTO):**")
+            lines.append(f"```lean\n{it['cuerpo']}\n```")
         lines.append("")
         ax = ", ".join(it["axiomas"]) if it["axiomas"] else "_(ninguno)_"
         lines.append(f"**Axiomas:** `{ax}`")
