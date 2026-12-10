@@ -16,7 +16,7 @@ ADVERTENCIA (modo research): todo corre en UN proceso. Esta separación es de AP
 de seguridad: código arbitrario en el mismo proceso puede abrir el .db directamente. La frontera
 real es el modo `full` (monitor single-writer + Firecracker/vsock).
 """
-from ._core.sqlite_memory import HCMAMemorySQLite as _HCMAMemorySQLite
+from ._core.sqlite_memory import HCMAMemorySQLite as _HCMAMemorySQLite, is_private as _is_private
 from ._core.agent_policy import agent_key_violation
 
 
@@ -53,21 +53,30 @@ class GovernedMemory:
                                session_id=session_id)
 
     def current(self, key):
-        """El hecho canónico (authority=1) para `key`, o None."""
+        """El hecho canónico (authority=1) para `key`, o None.
+
+        El agente NO lee claves privadas (`u:<dueño>:<key>`): el scope por usuario es del plano
+        confiable (Operator) o del monitor (full mode), nunca de la vista del agente (I9/IFC).
+        """
+        if _is_private(key):
+            raise PermissionError("el agente no puede leer claves privadas (u:<usuario>:...)")
         return self._mem.current(key)
 
-    def recall(self, query, top_k=5, usuario=None):
-        """Gate determinista memory-first: RECALL_PURO / HIT_CONTEXTUAL / HIT_CLAIMED / NO_HIT."""
+    def recall(self, query, top_k=5):
+        """Gate determinista memory-first: RECALL_PURO / HIT_CONTEXTUAL / HIT_CLAIMED / NO_HIT.
+
+        Scope: SOLO público. El agente no declara `usuario` (el scope por usuario es del Operator
+        o del monitor); así research y full mode aplican la MISMA política I9."""
         from ._core.hcma_recall import resolve
-        return resolve(query, self._mem, top_k=top_k, usuario=usuario)
+        return resolve(query, self._mem, top_k=top_k)
 
-    def search(self, query, top_k=5, usuario=None):
-        """Búsqueda read-only de hechos canónicos (scope público + privado de `usuario`)."""
-        return self._mem.search(query, top_k=top_k, usuario=usuario)
+    def search(self, query, top_k=5):
+        """Búsqueda read-only de hechos canónicos (scope PÚBLICO; sin `usuario`)."""
+        return self._mem.search(query, top_k=top_k)
 
-    def search_claimed(self, query, top_k=5, usuario=None):
-        """Búsqueda read-only de claims (scope público + privado de `usuario`)."""
-        return self._mem.search_claimed(query, top_k=top_k, usuario=usuario)
+    def search_claimed(self, query, top_k=5):
+        """Búsqueda read-only de claims (scope PÚBLICO; sin `usuario`)."""
+        return self._mem.search_claimed(query, top_k=top_k)
 
     def verify(self):
         """Replay de la cadena de hash + reconciliación -> {ok, problemas}."""

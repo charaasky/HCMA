@@ -2611,12 +2611,15 @@ class HCMAMemorySQLite:
             "DROP TRIGGER IF EXISTS facts_log_no_update;"
             "DROP TRIGGER IF EXISTS facts_log_no_delete;")
 
-    def verify(self, full=False):
+    def verify(self, full=True):
         """Pure read: replay the hash chain and reconcile facts_log with facts. Diagnose broken links, an out-of-sync last_log_hash, payload downgrade, missing write events or facts, and divergent payloads. Return a diagnostic dictionary.
 
-        `full=False` (default) usa el checkpoint FIRMADO del ancla para confiar el prefijo de la
-        cadena y re-verificar SOLO la cola (rendimiento: los reads no re-pagan el replay O(n)).
-        `full=True` re-verifica la cadena completa (arranque del monitor + barrido periódico)."""
+        `full=True` (default) re-verifica la cadena COMPLETA: detecta manipulación del PREFIJO (un
+        enlace roto en cualquier punto), no solo de la cola. `full=False` (incremental) confía el
+        prefijo congelado por la FIRMA del ancla y re-verifica SOLO la cola (rendimiento); NO
+        cubre un prefijo adulterado si el atacante rehace hechos+payload de forma coherente. El
+        incremental es SOLO para el chequeo por-operación del monitor; el público y /api/integrity
+        usan el default full=True."""
         problemas = []
         c = self.conn
         # Consistent WAL snapshot: without a transaction, reads across facts_log, hcma_meta
@@ -2835,13 +2838,29 @@ class HCMAMemorySQLite:
                 and not anchor.get("truncada")):
             if (anchor.get("firma_presente") and anchor.get("firma_valida")
                     and not anchor.get("firma_desvinculada")):
-                garantia = "ancla_firmada"
+                # La firma es un checkpoint PERIÓDICO: cubre SOLO hasta firma_seq. Si hay cola sin
+                # firmar (seq_total > firma_seq), 'ancla_firmada' se degrada a 'ancla_sin_firma': la
+                # cola NO está protegida por la firma (un escritor store+ancla puede reescribirla y
+                # recomputar sin ser detectado por la firma, solo por el ancla sin firmar).
+                firma_seq = anchor.get("firma_seq")
+                if firma_seq is not None and seq_total > int(firma_seq):
+                    garantia = "ancla_sin_firma"
+                else:
+                    garantia = "ancla_firmada"
             else:
                 garantia = "ancla_sin_firma"
         tamper_evident = garantia != "consistencia_interna"
+        # `tamper_evident` describe la CAPACIDAD de esta verificación (hay ancla externa, por lo
+        # que una manipulación sería detectada), NO el resultado: puede ser True con ok=False (el
+        # store está roto Y la verificación lo detectó). `ok` es la integridad; `tamper_evident`
+        # es la capacidad de evidencia.
         return {"ok": len(problemas) == 0, "problemas": problemas,
                 "seq_total": seq_total, "head_hash": head, "ancla": anchor,
-                "tamper_evident": tamper_evident, "garantia": garantia}
+                "tamper_evident": tamper_evident, "garantia": garantia,
+                "firma_seq": (anchor or {}).get("firma_seq"),
+                "cola_sin_firmar": bool(
+                    (anchor or {}).get("firma_seq") is not None
+                    and seq_total > int((anchor or {}).get("firma_seq")))}
 
     def state_as_of(self, seq):
         """Reconstruye el estado canónico al log-seq `seq` (transaction time, append-only).

@@ -37,7 +37,7 @@ def _dec(s):
     return json.loads(s)
 
 
-def _audit_anchor(conn, anchor_path):
+def _audit_anchor(conn, anchor_path, seq_total=None):
     """Verifica el ancla externa (chain + FIRMA del head) de forma INDEPENDIENTE (sin sqlite_memory).
 
     Devuelve `(problemas, garantia)`. Usa `public_anchor` (módulo standalone, sin dependencia del
@@ -85,7 +85,13 @@ def _audit_anchor(conn, anchor_path):
     if integra is False:
         garantia = "consistencia_interna"
     elif firma.get("presente") and firma.get("valida") and not firma_desvinculada:
-        garantia = "ancla_firmada"
+        # La firma es un checkpoint PERIÓDICO: cubre SOLO hasta firma_seq. Si hay cola sin firmar,
+        # 'ancla_firmada' se degrada a 'ancla_sin_firma' (la cola no está protegida por la firma).
+        firma_seq = firma.get("seq")
+        if firma_seq is not None and seq_total is not None and seq_total > int(firma_seq):
+            garantia = "ancla_sin_firma"
+        else:
+            garantia = "ancla_firmada"
     else:
         garantia = "ancla_sin_firma"
     return problemas, garantia
@@ -230,7 +236,7 @@ def audit(path, anchor_path=None):
         problemas.append({"tipo": "claim_duplicado", "key": r["key"], "autor": r["autor"], "n": r["n"]})
 
     # ── Ancla externa (chain + firma del head) — independiente del monitor ──
-    anchor_probs, garantia = _audit_anchor(conn, anchor_path)
+    anchor_probs, garantia = _audit_anchor(conn, anchor_path, seq_total=seq_total)
     problemas.extend(anchor_probs)
 
     conn.close()

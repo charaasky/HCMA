@@ -96,8 +96,37 @@ def test_incremental_detects_chain_tamper():
     print("  ✔ tamper del prefijo detectado por ambos (incremental delega en la reconciliación #3)")
 
 
+def test_default_verify_detects_coherent_prefix_tamper():
+    """verify() por defecto debe ser full=True: detecta el tamper COHERENTE del prefijo (payload+
+    fact cambiados a la vez, hash intacto), que el incremental (full=False) NO ve."""
+    d = tempfile.mkdtemp()
+    m, anchor = _setup(d)
+    firma_seq = m.verify(full=True)["ancla"]["firma_seq"]
+    m._drop_appendonly_triggers()
+    row = m.conn.execute(
+        "SELECT seq, version, payload FROM facts_log WHERE op='write' AND version>0 AND seq<? "
+        "ORDER BY seq LIMIT 1", (firma_seq,)).fetchone()
+    p = json.loads(row["payload"])
+    p["val"] = "TAMPERED"
+    m.conn.execute("UPDATE facts_log SET payload=? WHERE seq=?",
+                   (json.dumps(p, sort_keys=True, ensure_ascii=False), row["seq"]))
+    m.conn.execute("UPDATE facts SET value=? WHERE version=?",
+                   (json.dumps("TAMPERED"), row["version"]))
+    m.conn.commit()
+    r_default = m.verify()           # default => full
+    r_inc = m.verify(full=False)     # incremental
+    check("verify() por defecto detecta el tamper coherente del prefijo",
+          r_default["ok"] is False and any(p["tipo"] == "cadena_rota" for p in r_default["problemas"]),
+          str(r_default["problemas"][:2]))
+    check("verify(full=False) NO detecta el tamper coherente del prefijo",
+          r_inc["ok"] is True, str(r_inc["problemas"]))
+    m.close()
+    print("  ✔ verify() por defecto = full=True: detecta el tamper coherente del prefijo")
+
+
 if __name__ == "__main__":
     test_incremental_equals_full()
     test_incremental_detects_chain_tamper()
+    test_default_verify_detects_coherent_prefix_tamper()
     print("\nRESULTADO:", "OK" if not FAIL else f"FALLOS: {FAIL}")
     sys.exit(1 if FAIL else 0)

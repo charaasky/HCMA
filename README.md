@@ -93,7 +93,10 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Multi-word aliases + entity blocks** — "caballo de san martin" never collides with
   "caballo de delaware".
 - **Bitemporal `state_as_of(seq)`** — reconstruct the canonical state at any transaction point
-  (append-only log replay); tamper-evident (rewriting history breaks the hash chain).
+  (append-only log replay). The hash chain catches accidental corruption and non-coherent edits; a
+  deliberate *coherent* rewrite + recompute (attacker with write access to the store) is only
+  detected by the external (signed) anchor — see
+  [Guarantees & limitations](#guarantees--limitations-honesty).
 
 ### Deletion & governance (how things are deleted)
 - **Quorum / multisignature deletion** — a governed fact is deleted only after N distinct human
@@ -535,7 +538,8 @@ mem.verify()                                       # hash-chain + invariants
 ```
 
 Research mode runs the **same data invariants (I1–I13), hash-chain, provenance and quorum** as the
-full stack; only the hardware containment is absent. It prints `RUNNING IN RESEARCH MODE — NO
+full stack; only the hardware containment is absent. (Quorum/multisig and signed-anchor verification
+require the `cryptography` extra: `pip install -e '.[full]'`.) It prints `RUNNING IN RESEARCH MODE — NO
 HARDWARE ISOLATION` and is **not** for production / high-risk deployment.
 
 **Full install (Firecracker microVM + eBPF + default-deny egress):**
@@ -615,6 +619,11 @@ The domain/formal test suites additionally need the **gitignored** `.deps/` tree
 this repo: `ngspice` (analog simulation), `OpenFOAM` (CFD) and `mathlib4` (Lean formal proofs).
 A clean checkout without `.deps/` will skip (or fail) those specific tests; they are not part of
 the core product. Install them into `.deps/` before running the full benchmark/formal suite.
+
+The pip-installable `hcma` core is **stdlib-only** (`dependencies = []` in `pyproject.toml`): the
+data invariants I1–I13, the deterministic recall gate and unanchored `verify()` run with no extra
+deps. **Multisignature quorum, signed votes and signed-anchor verification need `cryptography`**,
+declared as the `[full]` extra: `pip install -e '.[full]'`.
 
 Troubleshooting: [`architecture/TROUBLESHOOTING.md`](architecture/TROUBLESHOOTING.md) — requirements and solutions to known issues.
 

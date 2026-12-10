@@ -123,6 +123,26 @@ def main():
                   "no levantó TypeError")
         except TypeError:
             check("Operator.promote_claim no acepta author arbitrario", True)
+
+        # 8) I9/IFC: el agente NO lee privados de NINGÚN usuario (ni propios ni ajenos).
+        op.write("u:alice:clave_banco", "hunter2", source="usuario", verified=True)
+        try:
+            mem.current("u:alice:clave_banco")
+            check("current(u:*) bloqueado", False, "no levantó PermissionError")
+        except PermissionError:
+            check("current(u:*) bloqueado", True)
+        # la vista del agente ya NO expone `usuario` en search (ni recall/search_claimed)
+        try:
+            mem.search("clave banco", usuario="alice")
+            check("search(usuario=) rechazado (la vista del agente no tiene usuario)", False,
+                  "no levantó TypeError")
+        except TypeError:
+            check("search(usuario=) rechazado (la vista del agente no tiene usuario)", True)
+        hits = [f["key"] for f in (mem.search("clave banco") or [])]
+        check("search sin usuario no ve privados", not any(k.startswith("u:") for k in hits), str(hits))
+        # el Operator (plano confiable) SÍ ve el privado por usuario (el scope vive en Operator).
+        op_hits = [f["key"] for f in (op.search("clave banco", usuario="alice") or [])]
+        check("Operator ve el privado por usuario", "u:alice:clave_banco" in op_hits, str(op_hits))
     finally:
         mem.close()
         op.close()
