@@ -80,7 +80,9 @@ def _boundary_paths():
 # `ancla` freezes the external anchor head (H1 root fix): a signature of the store's
 # (seq, head_hash) checkpoint that the monitor can verify but never forge.
 # `gpu_mode` signs the VFIO passthrough isolation evidence before enabling GPU (Cloud Hypervisor).
-DOMAINS = ("autorizacion", "manifiesto", "objetivo", "ancla", "gpu_mode")
+# `attestacion` signs the committed MANIFEST.sha256 (hcma_attest.py --sign): the file-integrity
+# manifest of the product code, so a third party can tell drift from tamper.
+DOMAINS = ("autorizacion", "manifiesto", "objetivo", "ancla", "gpu_mode", "attestacion")
 
 # The runtime NEVER has any reason to import the private key. If someone tries to sign from the
 # runtime, it fails with FileNotFoundError (the private key is not in its scope). In testing, path
