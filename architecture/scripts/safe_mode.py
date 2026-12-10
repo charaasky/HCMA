@@ -88,6 +88,39 @@ def quorum_signal(memory):
         return {}
 
 
+def incident_signals(memory):
+    """Señales `escape`/`contaminacion` derivadas de los incidentes ABIERTOS (incident_lifecycle).
+
+    - Cualquier incidente NO `rehabilitado` (detectado/bloqueado/cuarentena/en_revision/parcheado)
+      que NO sea de contaminación => `escape` (FROZEN).
+    - Un incidente con `vector == "contaminacion"` (o `modo_escape == "contaminacion"`) =>
+      `contaminacion` (DEGRADED).
+
+    Devuelve {} o un subconjunto de {"escape": True, "contaminacion": True}. Si no se puede leer
+    (store corrupto), devuelve {} — el tamper ya lo detecta verify()."""
+    try:
+        import incident_lifecycle as INC
+        escape = False
+        contaminacion = False
+        for inc in INC.list_incidents(memory):
+            if inc.get("estado") == INC.REHABILITADO:
+                continue
+            vector = inc.get("vector") or ""
+            modo = inc.get("modo_escape") or ""
+            if vector == "contaminacion" or modo == "contaminacion":
+                contaminacion = True
+            else:
+                escape = True
+        out = {}
+        if escape:
+            out["escape"] = True
+        if contaminacion:
+            out["contaminacion"] = True
+        return out
+    except Exception:
+        return {}
+
+
 def accepts_write(nivel):
     """¿Se aceptan escrituras/gobernanza en este nivel? Solo NORMAL."""
     return nivel == NORMAL

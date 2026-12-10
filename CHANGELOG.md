@@ -8,6 +8,26 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (seguridad): safe-mode COMPLETO al write-path (escape/contaminacion/lectura + exención) — 2026-12-10
+
+- **Corrección (fail-closed)** `architecture/scripts/monitor_facade.py` — el gate de safe-mode ahora
+  corre en CADA op (lectura y escritura) y combina: `signals_from_verify(verify())`
+  (`tamper`/`ancla_truncada` → FROZEN), `quorum_signal` (`quorum_roto` → DEGRADED) e
+  `incident_signals` (`escape` → FROZEN, `contaminacion` → DEGRADED). FROZEN rechaza lectura y
+  escritura; DEGRADED solo escritura. Se cierra el bloqueo de LECTURA en FROZEN (antes pendiente).
+- **Corrección (deadlock)** las ops de LIFECYCLE de incidentes (`registrar/bloquear/cuarentenar/
+  revisar/parchear/rehabilitar/eliminar_incidente`) y de acción gobernada (`proponer/votar`) quedan
+  EXENTAS del gate: son el camino del humano para salir de safe-mode (sin esto un escape dejaba el
+  sistema sellado sin rehabilitación).
+- **Corrección** `architecture/scripts/safe_mode.py` — nueva `incident_signals(memory)` (deriva
+  `escape`/`contaminacion` de los incidentes abiertos de `incident_lifecycle`).
+- **Test** `test_safe_mode_enforced.py` — 7 casos: NORMAL ⇒ escritura OK · tamper ⇒ FROZEN (escritura
+  Y lectura) · quorum_roto ⇒ DEGRADED · escape ⇒ FROZEN (escritura Y lectura) · contaminacion ⇒
+  DEGRADED (escritura, lectura OK) · lectura en NORMAL. `test_governed_action.py` sigue verde
+  (rehabilitación exenta).
+- **Verificado por ejecución** — `test_safe_mode_enforced.py` (0 FAIL), `test_governed_action.py`
+  (0 FAIL); suite completa 232, 0 fail.
+
 ## Fix (seguridad): safe_mode `tamper→FROZEN` + `quorum_roto→DEGRADED` cableados al write-path — 2026-12-10
 
 - **Corrección (fail-closed)** `architecture/scripts/monitor_facade.py` — `safe_mode.py` era una

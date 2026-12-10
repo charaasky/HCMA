@@ -21,6 +21,7 @@ if SCRIPTS not in sys.path:
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 from monitor_facade import MonitorFacade  # noqa: E402
 import multisignatures as FM  # noqa: E402
+import incident_lifecycle as INC  # noqa: E402
 
 FAIL = []
 
@@ -105,6 +106,52 @@ def main():
     check("quorum roto => escritura rechazada (safe_mode DEGRADED)",
           r.get("ok") is False and "safe_mode DEGRADED" in (r.get("detalle") or "")
           and "quorum_roto" in (r.get("detalle") or ""), r)
+    m.close()
+    os.remove(db)
+
+    # 5) escape (incidente abierto no rehabilitado) => FROZEN => escritura Y lectura rechazadas
+    db = _tmp()
+    m = HCMAMemorySQLite(db, create_schema=True)
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    INC.register(m, "esc1", "socket", "transporte", "s1", agent_id="ag-1")
+    mf = MonitorFacade(m, current_epoch=0)
+    rw = mf.request({"tipo": "propuesta_write", "key": "color_auto", "value": "rojo"},
+                    canal="agente")
+    check("escape => escritura rechazada (safe_mode FROZEN)",
+          rw.get("ok") is False and "safe_mode FROZEN" in (rw.get("detalle") or "")
+          and "escape" in (rw.get("detalle") or ""), rw)
+    rr = mf.request({"tipo": "leer_clave", "key": "color_perro"}, canal="agente")
+    check("escape => lectura rechazada (safe_mode FROZEN)",
+          rr.get("ok") is False and "safe_mode FROZEN" in (rr.get("detalle") or ""), rr)
+    m.close()
+    os.remove(db)
+
+    # 6) contaminacion (incidente con vector=contaminacion) => DEGRADED => escritura rechazada, lectura OK
+    db = _tmp()
+    m = HCMAMemorySQLite(db, create_schema=True)
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    INC.register(m, "cont1", "contaminacion", "contaminacion", "s1")
+    mf = MonitorFacade(m, current_epoch=0)
+    rw = mf.request({"tipo": "propuesta_write", "key": "color_auto", "value": "rojo"},
+                    canal="agente")
+    check("contaminacion => escritura rechazada (safe_mode DEGRADED)",
+          rw.get("ok") is False and "safe_mode DEGRADED" in (rw.get("detalle") or "")
+          and "contaminacion" in (rw.get("detalle") or ""), rw)
+    rr = mf.request({"tipo": "leer_clave", "key": "color_perro"}, canal="agente")
+    check("contaminacion => lectura OK (DEGRADED es read-only)",
+          rr.get("ok") is True and rr.get("fact") is not None, rr)
+    m.close()
+    os.remove(db)
+
+    # 7) tamper => FROZEN => la LECTURA también se rechaza (bloqueo de lectura cableado)
+    db = _tmp()
+    m = HCMAMemorySQLite(db, create_schema=True)
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    _inject_store_tamper(m)
+    mf = MonitorFacade(m, current_epoch=0)
+    rr = mf.request({"tipo": "leer_clave", "key": "color_perro"}, canal="agente")
+    check("tamper => lectura rechazada (safe_mode FROZEN)",
+          rr.get("ok") is False and "safe_mode FROZEN" in (rr.get("detalle") or ""), rr)
     m.close()
     os.remove(db)
 

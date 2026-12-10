@@ -159,12 +159,24 @@ _OPERATION_HANDLERS = {
 }
 
 # Ops de SOLO LECTURA (query, sin mutar el store). En safe-mode DEGRADED (read-only) se permiten;
-# en FROZEN deberían rechazarse (el bloqueo de lectura se evalúa por separado). Todo lo demás se
-# trata como ESCRITURA: en DEGRADED/FROZEN se rechaza (sobre-bloquear es fail-closed, no fail-open).
+# en FROZEN se rechazan (el bloqueo de lectura se evalúa aparte). Todo lo demás se trata como
+# ESCRITURA: en DEGRADED/FROZEN se rechaza (sobre-bloquear es fail-closed, no fail-open).
 _READ_ONLY_OPS = frozenset({
     "leer_clave", "estado", "tareas_ready",
     "listar_acciones_gobernadas", "listar_pubkeys_hecho", "listar_revocaciones_hecho",
     "listar_herramientas", "listar_mcp", "incidentes_activos",
+})
+
+# Ops EXENTAS del gate de safe-mode: gestionan el LIFECYCLE de incidentes (escape/ataque), no el
+# dato gobernado. Son el camino del HUMANO para RESOLVER el incidente y SALIR de FROZEN/DEGRADED;
+# sin esta exención un escape dejaría el sistema sellado sin forma de rehabilitar (deadlock).
+_SAFE_MODE_EXEMPT_OPS = frozenset({
+    # incident lifecycle: registrar (el monitor sigue registrando nuevos intentos) + transicionar
+    "registrar_incidente", "eliminar_incidente", "bloquear_incidente", "revisar_incidente",
+    "parchear_incidente", "rehabilitar_incidente", "cuarentenar_incidente",
+    # acción gobernada (quorum para rehabilitar/eliminar/aprobar): proponer + votar
+    "proponer_accion_gobernada", "propose_governed_action",
+    "vote_governed_action", "votar_accion_gobernada",
 })
 
 
@@ -210,18 +222,24 @@ class MonitorFacade:
             if not allowed_for_channel(canal, kind):
                 return {"ok": False, "denegado": True,
                         "detalle": f"operation {kind!r} is not allowed on channel {canal!r}"}
-            # (safe-mode, issue #89) tamper/ancla_truncada -> FROZEN y quorum_roto -> DEGRADED:
-            # un store con la cadena de integridad rota, o con menos validadores que el quorum, NO
-            # debe aceptar ESCRITURAS. verify() es O(cadena), así que se corre SOLO en escrituras
-            # (no en lecturas). El bloqueo de LECTURA en FROZEN y los triggers externos
-            # (escape/contaminacion) siguen como integración pendiente (docs/safe_mode.md §4). Un
-            # fallo de verify() se deniega por el except global (fail-closed).
-            if kind not in _READ_ONLY_OPS:
+            # (safe-mode, issue #89) tamper/ancla_truncada/escape -> FROZEN y quorum_roto/
+            # contaminacion -> DEGRADED. El monitor consulta safe_mode en CADA op (verify() es
+            # O(cadena); el store de gobernanza es chico). FROZEN rechaza lecturas Y escrituras;
+            # DEGRADED solo escrituras. Las ops de LIFECYCLE de incidentes quedan EXENTAS (son el
+            # camino humano para salir de safe_mode). Un fallo de verify() se deniega por el except
+            # global (fail-closed).
+            if kind not in _SAFE_MODE_EXEMPT_OPS:
                 import safe_mode as _SM
                 _signals = _SM.signals_from_verify(self.memory.verify())
                 _signals.update(_SM.quorum_signal(self.memory))
+                _signals.update(_SM.incident_signals(self.memory))
                 _sm = _SM.evaluate(_signals)
-                if not _SM.accepts_write(_sm["nivel"]):
+                if kind in _READ_ONLY_OPS:
+                    if not _SM.accepts_read(_sm["nivel"]):
+                        return {"ok": False,
+                                "detalle": f"safe_mode {_sm['estado']}: lectura rechazada "
+                                           f"({', '.join(_sm['razones']) or 'señal activa'})"}
+                elif not _SM.accepts_write(_sm["nivel"]):
                     return {"ok": False,
                             "detalle": f"safe_mode {_sm['estado']}: escritura rechazada "
                                        f"({', '.join(_sm['razones']) or 'señal activa'})"}

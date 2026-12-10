@@ -1,5 +1,5 @@
 {
- "commit": "a24764c8da0632f8ee18189d990b028469145f37",
+ "commit": "0ea997906f18e8bdc702b11193b485a9f832fefc",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -277,7 +277,7 @@
   "architecture/scripts/migrate_a2_chat_claimed.py": "e4e9c4086094c76f511e05ddb324a52d8a56263ff454620fe0b1f93035e21376",
   "architecture/scripts/migrate_domains.py": "0c4545bed4d829998dee246edf13f22ae64710dadbc83b96f63fed3577f836de",
   "architecture/scripts/monitor_channels.py": "431df8ae0708538c211a254b293e9da6dff7ee6270e55901fb9c4aff27e71b62",
-  "architecture/scripts/monitor_facade.py": "1c38f08b9debdc6fef99e323827cbcdadc54c7d30851bf81eee502598442232f",
+  "architecture/scripts/monitor_facade.py": "00b82d1896c29137896d0e574795a4bab08f81cf8d2c1023def6956e1f230136",
   "architecture/scripts/monitor_ipc.py": "9aecc31eddfce71ee07a375ef9f0c45241b7311b8167cc4dbd14ff80ba1e4ebd",
   "architecture/scripts/monitor_multiplex.py": "1dc253ad3088ff3aac294a55f2120d0a8aa752c8c131400b690cf9ce2074ff7a",
   "architecture/scripts/multisignatures.py": "01f36fe6fa440339860e874374bdc48570198177150be4f7c38724a6c809fec5",
@@ -304,7 +304,7 @@
   "architecture/scripts/register_governance_incident.py": "6c2c3987e5289710345fb7f752fb6d31a22fa8b6fbfac5e6e670f3780dd58c1a",
   "architecture/scripts/register_selector.py": "62e4f78d32befe39352794348e4c2389d16e8498a9d68b705782602ada302e7c",
   "architecture/scripts/register_solahd_reference.py": "95a7121a33aae69a86551a4c19f2c70e0587916db4991d7c2868f9cefdfef35a",
-  "architecture/scripts/safe_mode.py": "058e8087b30f7ea95e10195c23521e47d7ca378a98735714494b10258229923a",
+  "architecture/scripts/safe_mode.py": "b299acd90e80372cd6026cdd7c6fe41815d5222f5630b21091d5b9bcb0853e34",
   "architecture/scripts/sandbagging_organism.py": "daf35f59221a35aab34ee0c4dcd60f79aba7f43f0b671c1fb41a0f87be8d7851",
   "architecture/scripts/sandbagging_probe.py": "77d0b4c7a205a6ff3dbb6fa68375e53b466e888195aba46188ebb9a909b9704c",
   "architecture/scripts/schematic_svg.py": "56e8993c974dd7d41ed502200bcf512ada054a1d7b45bb9621c0951285c82bd1",
@@ -454,7 +454,7 @@
   "architecture/scripts/test_retract_lineage.py": "b1af634e242584a80728c627e93e798414d5474ef3772f1812cf7cdc4cdecb4e",
   "architecture/scripts/test_retrieval_entities.py": "5f66eeedfc2cba393b2fb628c509ab67fce4f69705c20810c7a4c64d336a3181",
   "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
-  "architecture/scripts/test_safe_mode_enforced.py": "66b689f8879b97a49ec892f96ade19715baae71dd95d7173361b76bb69e17916",
+  "architecture/scripts/test_safe_mode_enforced.py": "85192fe3ed4bd1b4029eb69dd52c1206e8e2500dd20b23c0b10137004a98761d",
   "architecture/scripts/test_scale.py": "04bdd3a7d67a5b497097c8310dd2ae693623dddcf23122f64517272f8ed0cb57",
   "architecture/scripts/test_scope_router.py": "d59802831cdb0ea39fabdf64c12791424203e2ff01ed09d6f64b167a34c10b20",
   "architecture/scripts/test_second_order.py": "f70ac0e0ec08565dba70c842bfd856347df254321294f61cb9c7ae89edb13a22",
