@@ -57,9 +57,11 @@ CONTROLLABLE_SERVICES = [
     "hcma-audit-watcher",
 ]
 
-# Servicios cuyo STOP degrada la DETECCIÓN (la capa que vigila al agente). Su `stop` NO es una
-# acción de un solo admin: exige quórum firmado (acción gobernada `detener_servicio`). La defensa
-# real está en `hcma-ctl` (root) + sudoers; esta lista es la misma clasificación, en profundidad.
+# Servicios cuyo CICLO DE VIDA (stop/restart/start) degrada la DETECCIÓN (la capa que vigila al
+# agente). No es una acción de un solo admin: exige quórum firmado (acciones gobernadas
+# `detener_servicio`/`reiniciar_servicio`/`iniciar_servicio`). #132: `restart` repetido agota el
+# StartLimit de systemd y deja la unidad en `failed` (DoS). La defensa real está en `hcma-ctl`
+# (root) + sudoers; esta lista es la misma clasificación, en profundidad.
 DETECTION_SERVICES = {
     "hcma-monitor",
     "hcma-px-motor",
@@ -242,8 +244,9 @@ def service_action(service, action, gobernado=False):
     """Relanza/mata un servicio HCMA vía helper privilegiado (allowlist cerrado).
 
     `gobernado=True` indica que la llamada proviene del ejecutor de una ACCIÓN GOBERNADA
-    (`detener_servicio`) que ya alcanzó quórum firmado; el dashboard (gobernado=False) NO puede
-    detener servicios de DETECCIÓN directamente (H4: un solo admin/XSS no apaga la detección).
+    (`detener_servicio`/`reiniciar_servicio`/`iniciar_servicio`) que ya alcanzó quórum firmado; el
+    dashboard (gobernado=False) NO puede tocar el ciclo de vida de servicios de DETECCIÓN
+    directamente (H4/#129 + #132: un solo admin/XSS no apaga ni reinicia la detección).
 
     Devuelve {ok: bool, error|detalle: str}. Nunca lanza. Falla cerrado si el helper o el sudoers
     no están instalados.
@@ -252,11 +255,12 @@ def service_action(service, action, gobernado=False):
         return {"ok": False, "error": f"acción inválida: {action}"}
     if service not in CONTROLLABLE_SERVICES:
         return {"ok": False, "error": f"servicio no controlable: {service}"}
-    # H4: el stop de un servicio de DETECCIÓN exige quórum firmado. Sin la señal gobernada, se
-    # rechaza en el dashboard (la frontera real es hcma-ctl + sudoers, defensa en profundidad).
-    if action == "stop" and service in DETECTION_SERVICES and not gobernado:
+    # H4 (#129) + #132: el ciclo de vida (stop/restart/start) de un servicio de DETECCIÓN exige
+    # quórum firmado. Sin la señal gobernada, se rechaza en el dashboard (la frontera real es
+    # hcma-ctl + sudoers, defensa en profundidad).
+    if service in DETECTION_SERVICES and not gobernado:
         return {"ok": False, "error":
-                f"detener {service} exige quórum firmado (acción gobernada detener_servicio)"}
+                f"{action} {service} (detección) exige quórum firmado (acción gobernada)"}
     helper = "/usr/local/sbin/hcma-ctl"
     if not os.path.exists(helper):
         return {"ok": False, "error":

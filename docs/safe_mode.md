@@ -59,7 +59,8 @@ sellado sin forma de rehabilitar). Ver `test_safe_mode_enforced.py`.
 
 **Exención NO total:** al EJECUTAR una acción gobernada, solo los tipos de INCIDENTE
 (`rehabilitar/eliminar/parchear_rehabilitar_incidente`) corren en FROZEN/DEGRADED. Las acciones NO-
-incidente (`aprobar_instalacion/cableado_herramienta`, `detener_servicio`) se RE-VALIDAN contra
+incidente (`aprobar_instalacion/cableado_herramienta`, `detener/reiniciar/iniciar_servicio`) se
+RE-VALIDAN contra
 safe-mode y se rechazan si el sistema no está NORMAL (parar un servicio de DETECCIÓN con el store
 comprometido es el momento equivocado).
 

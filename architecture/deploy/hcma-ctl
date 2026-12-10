@@ -64,10 +64,12 @@ SERVICIOS = {
 SERVICIOS_JOURNAL = SERVICIOS | {"hcma-dashboard"}
 ACCIONES = {"restart", "start", "stop"}
 
-# H4 (#129): el STOP de un servicio de DETECCIÓN degrada la capa que vigila al agente; NO es una
-# acción de un solo admin. Se exige quórum firmado (acción gobernada `detener_servicio`): el stop
-# solo lo invoca el MONITOR (UID gobernado) vía sudo. La frontera real es el sudoers; este chequeo
-# de SUDO_UID es defensa en profundidad (fail-closed si se invoca sin sudo o por otro UID).
+# H4 (#129) + #132: el CICLO DE VIDA (stop/restart/start) de un servicio de DETECCIÓN degrada la
+# capa que vigila al agente; NO es una acción de un solo admin. Se exige quórum firmado (acciones
+# gobernadas `detener_servicio`/`reiniciar_servicio`/`iniciar_servicio`): solo el MONITOR (UID
+# gobernado) vía sudo. La frontera real es el sudoers; este chequeo de SUDO_UID es defensa en
+# profundidad (fail-closed si se invoca sin sudo o por otro UID). `restart` también se gated porque
+# un restart repetido agota el StartLimit de systemd y deja la unidad en `failed` (DoS de detección).
 DETECTION_SERVICES = {
     "hcma-monitor", "hcma-px-motor", "hcma-px-watcher", "hcma-audit-watcher",
 }
@@ -97,12 +99,13 @@ MONITOR_UID = _monitor_uid()
 MIB = 1024 * 1024
 
 
-def _stop_detection_allowed(servicio):
-    """¿El `stop` de `servicio` está permitido para esta invocación?
+def _detection_action_allowed(servicio):
+    """¿El stop/restart/start de `servicio` está permitido para esta invocación?
 
     - No-detección: sí (el dashboard puede reiniciar/detener su propio stack no-crítico).
     - Detección: solo si la invocación proviene del MONITOR vía sudo (SUDO_UID == MONITOR_UID),
-      que es el ejecutor de la acción gobernada `detener_servicio` tras alcanzar quórum.
+      que es el ejecutor de la acción gobernada (`detener_servicio`/`reiniciar_servicio`/
+      `iniciar_servicio`) tras alcanzar quórum. #132: cubre también restart/start.
     """
     if servicio not in DETECTION_SERVICES:
         return True
@@ -137,8 +140,8 @@ def cmd_servicio(accion, servicio):
         _fail(f"invalid action: {accion}")
     if servicio not in SERVICIOS:
         _fail(f"service not allowed: {servicio}")
-    if accion == "stop" and not _stop_detection_allowed(servicio):
-        _fail(f"stop de {servicio} (detección) exige quórum firmado; denegado para esta invocación")
+    if not _detection_action_allowed(servicio):
+        _fail(f"{accion} de {servicio} (detección) exige quórum firmado; denegado para esta invocación")
     r = subprocess.run(["systemctl", accion, servicio + ".service"],
                        capture_output=True, text=True)
     if r.returncode != 0:
