@@ -95,6 +95,49 @@ def test_mark_stale_source_canonical():
     check("canónico quedó stale", m.current("k1") is None)
 
 
+def test_signer_home_dinamico():
+    # HCMA_SIGNER_HOME seteada en runtime debe reflejarse en private_path()/public_path() sin
+    # reimportar el módulo (antes quedaba congelada al import).
+    d = tempfile.mkdtemp(prefix="signer_home_")
+    old = os.environ.get("HCMA_SIGNER_HOME")
+    try:
+        os.environ["HCMA_SIGNER_HOME"] = d
+        check("private_path refleja HCMA_SIGNER_HOME dinámico",
+              FU.private_path() == os.path.join(d, "humano_ed25519.key"), FU.private_path())
+        check("public_path refleja HCMA_SIGNER_HOME dinámico",
+              FU.public_path() == os.path.join(d, "humano_ed25519.pub"), FU.public_path())
+    finally:
+        if old is None:
+            os.environ.pop("HCMA_SIGNER_HOME", None)
+        else:
+            os.environ["HCMA_SIGNER_HOME"] = old
+    check("sin env vuelve al atributo PRIVATE_SIGNER (monkeypatch de tests)",
+          FU.private_path() == FU.PRIVATE_SIGNER)
+
+
+def test_attest_pin_sin_firma():
+    # --pin debe FALLAR (exit 3) si no hay fingerprint (firma ausente), no ignorarlo en silencio.
+    import importlib.util
+    import json as _json
+    REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    spec = importlib.util.spec_from_file_location("hcma_attest_pin", os.path.join(REPO, "hcma_attest.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    d = tempfile.mkdtemp(prefix="attest_pin_")
+    man = os.path.join(d, "MANIFEST.sha256")
+    with open(man, "w") as f:
+        _json.dump({"schema": 1, "commit": "x", "files": {}}, f)
+    old = (mod.MANIFEST, mod.SIG, mod._scan)
+    try:
+        mod.MANIFEST = man
+        mod.SIG = os.path.join(d, "noexiste.sig")
+        mod._scan = lambda: {}
+        rc = mod.check(require_signature=False, pin="deadbeef")
+        check("--pin sin fingerprint => exit 3 (no se ignora en silencio)", rc == 3, rc)
+    finally:
+        mod.MANIFEST, mod.SIG, mod._scan = old
+
+
 def test_purge_user_no_nested_tombstone():
     m = HCMAMemorySQLite(":memory:")
     m.write("u:carol:privado:pin", "1234", source="usuario", verified=True)
@@ -114,6 +157,8 @@ def test_purge_user_no_nested_tombstone():
 if __name__ == "__main__":
     test_public_anchor_head_atomico()
     test_signer_uid_ignora_env()
+    test_signer_home_dinamico()
+    test_attest_pin_sin_firma()
     test_mark_stale_source_canonical()
     test_purge_user_no_nested_tombstone()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
