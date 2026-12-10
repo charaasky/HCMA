@@ -328,7 +328,8 @@ def build_manifest(lean_path=None, lean_bin=None):
         if it["kind"] in ("def", "inductive", "structure"):
             d["cuerpo"] = it["cuerpo"]
         declaraciones.append(d)
-    return {"schema": 3, "lean_sha256": lean_sha, "declaraciones": declaraciones}
+    return {"schema": 3, "lean_sha256": lean_sha, "nl_origen": "modelo",
+            "declaraciones": declaraciones}
 
 
 def load_manifest(manifest_path=None):
@@ -383,6 +384,9 @@ def _report_md(declaraciones, lean_sha):
         "",
         "Ratificá **primero las definiciones y el axioma** (ahí vive el significado); los teoremas",
         "marcados `[derivado]` son corolarios directos de una definición (heurística, no propiedad formal).",
+        "",
+        "Todo el **lenguaje natural es propuesta del modelo** (`origen: modelo`, campo `nl_origen`);",
+        "la ratificación de cada intención es tuya.",
         "",
         "Cada declaración tiene: (1) la **intención NL** (comentario `--`), (2) el **enunciado",
         "elaborado** (lo que Lean verifica, con los binders implícitos explicitados), (3) los",

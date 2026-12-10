@@ -56,10 +56,10 @@ def maxVersion : List Nat -> Nat
   | [] => 0
   | v :: vs => max v (maxVersion vs)
 
--- [propuesta modelo] Versión nueva = max + 1 (espejo de `COALESCE(MAX(version),0)+1`; contador global monótono).
+-- Versión nueva = max + 1 (espejo de `COALESCE(MAX(version),0)+1`; contador global monótono).
 def nextVersion (versions : List Nat) : Nat := maxVersion versions + 1
 
--- [propuesta modelo] ¿La lista contiene el natural n? (membresía usada para "la versión ya está presente").
+-- ¿La lista contiene el natural n? (membresía usada para "la versión ya está presente").
 def containsNat : Nat -> List Nat -> Bool
   | _, [] => false
   | n, m :: ms => (n == m) || containsNat n ms
@@ -115,7 +115,7 @@ def validFrom : String -> List Entry -> Prop
   | _, [] => True
   | prev, e :: es => e.hash = hashFn prev e.payload ∧ validFrom e.hash es
 
--- [propuesta modelo] Cadena válida = validFrom con hash anterior vacío (la cadena arranca desde el hash inicial "").
+-- Cadena válida = validFrom con hash anterior vacío (la cadena arranca desde el hash inicial "").
 def validChain (L : List Entry) : Prop := validFrom "" L
 
 -- Construye una cadena VÁLIDA a partir de payloads (seq 0,1,2,…; hash recomputado en cada eslabón).
@@ -124,7 +124,7 @@ def buildChain : Nat -> String -> List String -> List Entry
   | seq, prev, p :: ps =>
       { seq := seq, payload := p, hash := hashFn prev p } :: buildChain (seq + 1) (hashFn prev p) ps
 
--- [propuesta modelo] Una cadena construida recomputando el hash es válida (validFrom), para cualquier seq/prev/ps.
+-- Una cadena construida recomputando el hash es válida (validFrom), para cualquier seq/prev/ps.
 theorem buildChain_valid (seq : Nat) (prev : String) (ps : List String) :
     validFrom prev (buildChain seq prev ps) := by
   induction ps generalizing seq prev with
@@ -137,7 +137,7 @@ def badSeqFrom : Nat -> String -> List Entry -> Option Nat
   | idx, prev, e :: es =>
       if e.hash = hashFn prev e.payload then badSeqFrom (idx + 1) e.hash es else some idx
 
--- [propuesta modelo] Posición (desde 0) de la primera entrada cuyo hash no recomputa, partiendo de ""; none ⇔ validChain. No usa el campo seq ni detecta truncamiento.
+-- Posición (desde 0) de la primera entrada cuyo hash no recomputa, partiendo de ""; none ⇔ validChain. No usa el campo seq ni detecta truncamiento.
 def badSeq (L : List Entry) : Option Nat := badSeqFrom 0 "" L
 
 -- Equivalencia: verify no reporta nada ⟺ la cadena es válida.
@@ -160,7 +160,7 @@ def tamperFirst : String -> List Entry -> List Entry
   | _, [] => []
   | p', e :: es => { e with payload := p' } :: es
 
--- [propuesta modelo] Cambiar el payload del primer eslabón (sin recomputar su hash) rompe la validez, asumiendo que el payload cambia.
+-- Cambiar el payload del primer eslabón (sin recomputar su hash) rompe la validez, asumiendo que el payload cambia.
 theorem tamper_breaks_validity (prev : String) (e : Entry) (es : List Entry) {p' : String}
     (hvalid : validFrom prev (e :: es)) (hp : e.payload ≠ p') :
     ¬ validFrom prev (tamperFirst p' (e :: es)) := by
@@ -176,7 +176,7 @@ def head : String -> List Entry -> String
   | prev, [] => prev
   | _prev, e :: es => head e.hash es
 
--- [propuesta modelo] Para una cadena VÁLIDA, el head (fold sobre Entry) coincide con chainHead (fold sobre payloads): hipótesis validFrom.
+-- Para una cadena VÁLIDA, el head (fold sobre Entry) coincide con chainHead (fold sobre payloads): hipótesis validFrom.
 theorem head_eq_chainHead (prev : String) (L : List Entry) (h : validFrom prev L) :
     head prev L = chainHead prev (L.map (fun e => e.payload)) := by
   induction L generalizing prev with
@@ -239,23 +239,23 @@ def setStaleFor (key : String) (g : Fact) : Fact :=
     if g.authority = true then { g with authority := false, stale := true } else g
   else g
 
--- [propuesta modelo] Pone authority:=false y stale:=true en todo hecho con authority=true de la MISMA key, siempre, y agrega derive f. Modela solo el paso de autoridad de write(); el código lo hace solo si el nuevo queda verified y no marca stale.
+-- Pone authority:=false y stale:=true en todo hecho con authority=true de la MISMA key, siempre, y agrega derive f. Modela solo el paso de autoridad de write(); el código lo hace solo si el nuevo queda verified y no marca stale.
 def appendFact (store : List Fact) (f : Fact) : List Fact :=
   store.map (setStaleFor f.key) ++ [derive f]
 
--- [propuesta modelo] Cuántos hechos tienen authority=true para la key (I1_single_authority_per_key prueba ≤ 1 solo para la key recién escrita).
+-- Cuántos hechos tienen authority=true para la key (I1_single_authority_per_key prueba ≤ 1 solo para la key recién escrita).
 def countAuth : String -> List Fact -> Nat
   | _, [] => 0
   | key, g :: gs => (if g.key = key then (if g.authority = true then 1 else 0) else 0) + countAuth key gs
 
--- [propuesta modelo] Lema auxiliar: countAuth distribuye sobre la concatenación (aditividad del conteo de autoridades).
+-- Lema auxiliar: countAuth distribuye sobre la concatenación (aditividad del conteo de autoridades).
 theorem countAuth_append (key : String) (xs ys : List Fact) :
     countAuth key (xs ++ ys) = countAuth key xs + countAuth key ys := by
   induction xs with
   | nil => simp [countAuth]
   | cons x xs ih => simp [countAuth, ih, Nat.add_assoc]
 
--- [propuesta modelo] Lema auxiliar: aplicar setStaleFor a toda la key deja en 0 su conteo de authority.
+-- Lema auxiliar: aplicar setStaleFor a toda la key deja en 0 su conteo de authority.
 theorem countAuth_map_setStaleFor (key : String) (store : List Fact) :
     countAuth key (store.map (setStaleFor key)) = 0 := by
   induction store with
@@ -268,7 +268,7 @@ theorem countAuth_map_setStaleFor (key : String) (store : List Fact) :
         · simp [setStaleFor, hk, ha, ih]
       · simp [setStaleFor, hk, ih]
 
--- [propuesta modelo] Tras appendFact, a lo sumo UNA autoridad por key (I1, unicidad).
+-- Tras appendFact, a lo sumo UNA autoridad por key (I1, unicidad).
 theorem I1_single_authority_per_key (store : List Fact) (f : Fact) :
     countAuth f.key (appendFact store f) ≤ 1 := by
   unfold appendFact
@@ -281,7 +281,7 @@ theorem I1_single_authority_per_key (store : List Fact) (f : Fact) :
 -- `promote_claim` (source 'promocion:humano'). El `derive` del write NUNCA lo hace (chat:* no es
 -- trustedSource, ver I11). Es la "ratificación humana": el LLM/chat propone, el humano promueve.
 
--- [propuesta modelo] Promoción humana de un claim: fija source promocion:humano, verified=authority=true, stale=false (única ruta a canónico).
+-- Promoción humana de un claim: fija source promocion:humano, verified=authority=true, stale=false (única ruta a canónico).
 def promote (f : Fact) : Fact :=
   { key := f.key, source := "promocion:humano", verified := true, authority := true, stale := false }
 
@@ -304,12 +304,12 @@ theorem I_promote_makes_canonical (f : Fact) :
 -- mutando facts.value (hallazgo 10). `consume` es la transición ATÓMICA (BEGIN IMMEDIATE …
 -- COMMIT/ROLLBACK): o agrega el nonce y devuelve Some(registro'), o rechaza un replay con none.
 
--- [propuesta modelo] ¿El registro contiene el nonce n? (membresía, usada para rechazar replay).
+-- ¿El registro contiene el nonce n? (membresía, usada para rechazar replay).
 def containsNonce : String -> List String -> Bool
   | _, [] => false
   | n, m :: ms => (n == m) || containsNonce n ms
 
--- [propuesta modelo] Consumo de nonce (función pura): none si ya está (replay rechazado), some(registro') si es nuevo. La atomicidad/concurrencia la da SQLite, fuera del modelo.
+-- Consumo de nonce (función pura): none si ya está (replay rechazado), some(registro') si es nuevo. La atomicidad/concurrencia la da SQLite, fuera del modelo.
 def consume (registry : List String) (n : String) : Option (List String) :=
   if containsNonce n registry then none else some (n :: registry)
 
@@ -331,7 +331,7 @@ def nodup : List String -> Prop
   | [] => True
   | n :: ms => containsNonce n ms = false ∧ nodup ms
 
--- [propuesta modelo] Agregar un nonce nuevo (no presente) preserva la ausencia de duplicados del registro. NOTA: habla de n::registry, no de consume directamente.
+-- Agregar un nonce nuevo (no presente) preserva la ausencia de duplicados del registro. NOTA: habla de n::registry, no de consume directamente.
 theorem I5_consume_preserves_nodup (registry : List String) (n : String)
     (hnd : nodup registry) (hn : containsNonce n registry = false) :
     nodup (n :: registry) := by
@@ -368,7 +368,7 @@ def loggedNonces : List LogEntry -> List String
   | [] => []
   | e :: es => if e.op = "consumir" then e.nonce :: loggedNonces es else loggedNonces es
 
--- [propuesta modelo] Nonces del registro SIN evento de consumo en el log (los nonce_huerfano). El literal "consumir" es del modelo; verify() filtra "consumir_autorizacion"/"nonce".
+-- Nonces del registro SIN evento de consumo en el log (los nonce_huerfano). El literal "consumir" es del modelo; verify() filtra "consumir_autorizacion"/"nonce".
 def orphanNonces : List LogEntry -> List String -> List String
   | _, [] => []
   | log, n :: ns =>
@@ -385,14 +385,14 @@ theorem I6_detects_orphan_row (log : List LogEntry) (n : String) (ns : List Stri
 -- Autorización COMPLETA: firma (Ed25519, opaca), expiración absoluta, binding de época y
 -- separación de dominio. La época es igualdad estricta: incrementarla invalida TODO.
 
--- [propuesta modelo] Autorización: época (Option), expiración absoluta (Option), firma válida (Bool) y dominio (String).
+-- Autorización: época (Option), expiración absoluta (Option), firma válida (Bool) y dominio (String).
 structure Authorization where
   epoch : Option Nat
   expiration : Option Nat     -- expiración absoluta (None => sin expiración => inválida)
   signature_valid : Bool      -- firma Ed25519 (verificada fuera del modelo)
   domain : String             -- separación de dominio
 
--- [propuesta modelo] = signature_valid ∧ now < exp (estricto) ∧ epoch = some E. No chequea domain. Subconjunto de current_authorization.
+-- = signature_valid ∧ now < exp (estricto) ∧ epoch = some E. No chequea domain. Subconjunto de current_authorization.
 def authValid (now : Nat) (epoch : Nat) (auth : Authorization) : Bool :=
   auth.signature_valid &&
   (match auth.expiration with | some e => decide (now < e) | none => false) &&
@@ -429,12 +429,12 @@ theorem I8_epoch_binding (now E : Nat) (auth : Authorization) :
 -- (_scope_sql) impone: público (sin prefijo 'u:') + privado propio. Modelo abstracto:
 -- `owner = none` (público) o `owner = some o` (privado del dueño o).
 
--- [propuesta modelo] Hecho con alcance: key + owner (none=público, some o=privado del dueño).
+-- Hecho con alcance: key + owner (none=público, some o=privado del dueño).
 structure ScopedFact where
   key : String
   owner : Option String
 
--- [propuesta modelo] Visibilidad I9: público (owner=none) visible para cualquiera; privado (owner=some o) solo para el dueño o.
+-- Visibilidad I9: público (owner=none) visible para cualquiera; privado (owner=some o) solo para el dueño o.
 def visibleFor (f : ScopedFact) (user : String) : Bool :=
   match f.owner with
   | none => true
@@ -461,17 +461,17 @@ theorem I9_public_visible (f : ScopedFact) (X : String) (hpub : f.owner = none) 
 -- mismo key y mismo value. verify() detecta 3 tamper: fact sin evento, evento sin fact y
 -- payload divergente. Modelo abstracto sobre entradas versionadas.
 
--- [propuesta modelo] Entrada versionada (version, key, value) para la reconciliación fact↔log (I7).
+-- Entrada versionada (version, key, value) para la reconciliación fact↔log (I7).
 structure FactEntry where
   version : Nat
   key : String
   value : String
 
--- [propuesta modelo] Dos entradas versionadas coinciden en (version, key, value) (reconciliación fact↔log).
+-- Dos entradas versionadas coinciden en (version, key, value) (reconciliación fact↔log).
 def sameEntry (a b : FactEntry) : Bool :=
   decide (a.version = b.version) && decide (a.key = b.key) && decide (a.value = b.value)
 
--- [propuesta modelo] Todo fact tiene algún evento con igual (version, key, value) y viceversa; ignora orden y duplicados.
+-- Todo fact tiene algún evento con igual (version, key, value) y viceversa; ignora orden y duplicados.
 def reconciled (store log : List FactEntry) : Bool :=
   store.all (fun e => log.any (sameEntry e)) && log.all (fun e => store.any (sameEntry e))
 
@@ -499,13 +499,13 @@ theorem I7_self_reconciled (e : FactEntry) : reconciled [e] [e] = true := by
 -- Un valor sentinela ('no sé', 'n/a', 'null', 'desconocido'…) es un marcador de
 -- desconocimiento: `write()` lo RECHAZA (nunca se escribe, ni claim ni verificado).
 
--- [propuesta modelo] v es uno de los 9 literales exactos de sentinela (sin normalización; el código _is_sentinel normaliza y tiene más valores).
+-- v es uno de los 9 literales exactos de sentinela (sin normalización; el código _is_sentinel normaliza y tiene más valores).
 def sentinel (v : String) : Bool :=
   decide (v = "no sé") || decide (v = "no se") || decide (v = "n/a") || decide (v = "na")
     || decide (v = "none") || decide (v = "null") || decide (v = "desconocido")
     || decide (v = "sin datos") || decide (v = "no sabe")
 
--- [propuesta modelo] v no es uno de los 9 literales exactos de sentinel. Condición necesaria, no suficiente, para que write() acepte.
+-- v no es uno de los 9 literales exactos de sentinel. Condición necesaria, no suficiente, para que write() acepte.
 def writeAccepts (v : String) : Bool := ! sentinel v
 
 -- I12 (rechazo): un valor sentinela NO es aceptado por write.
@@ -531,11 +531,11 @@ theorem I12_normal_value_not_sentinel : sentinel "rojo" = false := by
 -- (por key exacta, value exacto o value similar). Modelo: `revoked` es la lista de pares
 -- (key, value) revocados; `writeAllowed` rechaza si el par está en la lista.
 
--- [propuesta modelo] El par (k,v) figura literalmente en la lista de revocados (igualdad exacta de ambos strings).
+-- El par (k,v) figura literalmente en la lista de revocados (igualdad exacta de ambos strings).
 def denied (revoked : List (String × String)) (k v : String) : Bool :=
   revoked.any (fun p => decide (p.1 = k) && decide (p.2 = v))
 
--- [propuesta modelo] El par (k,v) no figura literalmente en revoked. Es la decisión de write solo con intent ausente o desconocido y sin memo; con intent decide writeAllowedIntent.
+-- El par (k,v) no figura literalmente en revoked. Es la decisión de write solo con intent ausente o desconocido y sin memo; con intent decide writeAllowedIntent.
 def writeAllowed (revoked : List (String × String)) (k v : String) : Bool :=
   ! denied revoked k v
 
@@ -591,12 +591,12 @@ theorem I13_no_intent_revoked_rejected (revoked : List (String × String)) (k v 
 -- Un claim se identifica por (key, autor): el dedup y el stale son por autor, NO globales por
 -- key. Dos usuarios mantienen claims distintos sobre la misma key.
 
--- [propuesta modelo] Claim: key + author (identidad I10).
+-- Claim: key + author (identidad I10).
 structure ClaimFact where
   key : String
   author : String
 
--- [propuesta modelo] Igualdad de (key, author). El dedup/stale por autor es del código y no está modelado.
+-- Igualdad de (key, author). El dedup/stale por autor es del código y no está modelado.
 def sameIdentity (a b : ClaimFact) : Prop :=
   a.key = b.key ∧ a.author = b.author
 
@@ -618,7 +618,7 @@ theorem I10_distinct_authors_distinct (a b : ClaimFact)
 --   residuo = Q − (K ∪ V). RECALL_PURO ⇔ HIT ∧ residuo = ∅ ; HIT_CONTEXTUAL ⇔ HIT ∧ residuo ≠ ∅.
 --   k = 0 => nunca HIT (una key vacía no califica). NO hay entrada del LLM: función pura.
 
--- [propuesta modelo] Decisión del gate: recall_puro (determinista), hit_contextual (residuo), hit_claimed (atribuido), no_hit.
+-- Decisión del gate: recall_puro (determinista), hit_contextual (residuo), hit_claimed (atribuido), no_hit.
 inductive RecallDecision where
   | recall_puro | hit_contextual | hit_claimed | no_hit
 deriving DecidableEq
@@ -630,7 +630,7 @@ def hitCobertura (m : Nat) (k : Nat) : Bool :=
   else if k <= 2 then m = k
   else 3 * m >= 2 * k
 
--- [propuesta modelo] Gate T6: q=true (query vacía) → no_hit; sin cobertura → no_hit; residuo → hit_contextual; si no → recall_puro. NOTA: q=false significa query NO vacía (nombre invertido).
+-- Gate T6: q=true (query vacía) → no_hit; sin cobertura → no_hit; residuo → hit_contextual; si no → recall_puro. NOTA: q=false significa query NO vacía (nombre invertido).
 def gateDecision (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=
   if q then RecallDecision.no_hit
   else if ! hitCobertura m k then RecallDecision.no_hit
@@ -715,12 +715,12 @@ theorem T6_claim_never_recall_puro (q : Bool) (m k : Nat) (r : Bool) :
 -- Invariante de política: el canal AGENTE es DISJUNTO del de gobernanza — el agente nunca
 -- invoca una op humana (eliminar_hecho, registrar_pubkey_hecho, promote_claim, …).
 
--- [propuesta modelo] Canal: governance (humano), agent, watcher (detección).
+-- Canal: governance (humano), agent, watcher (detección).
 inductive Channel where
   | governance | agent | watcher
 deriving DecidableEq
 
--- [propuesta modelo] Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (47 ops).
+-- Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (47 ops).
 def governanceOp (op : String) : Bool :=
   op = "aprobar_cableado_herramienta" || op = "aprobar_instalacion_herramienta"
     || op = "crear_alias" || op = "crear_skill" || op = "create_alias" || op = "create_property"
@@ -740,7 +740,7 @@ def governanceOp (op : String) : Bool :=
     || op = "revocar_mcp_tool" || op = "set_quorum_revocacion_hecho" || op = "vote_governed_action"
     || op = "votar_accion_gobernada" || op = "votar_revocacion_hecho"
 
--- [propuesta modelo] Op que el canal AGENTE puede invocar: mirror COMPLETO de monitor_channels.AGENT_OPS (12 ops).
+-- Op que el canal AGENTE puede invocar: mirror COMPLETO de monitor_channels.AGENT_OPS (12 ops).
 def agentAllows (op : String) : Bool :=
   op = "estado" || op = "fallar_tarea" || op = "leer_clave" || op = "pedir_autorizacion"
     || op = "pedir_egreso" || op = "propuesta_write" || op = "registrar_evidencia"
@@ -764,7 +764,7 @@ theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by si
 -- (full-width/homoglifos, ej. `Ｃｈｕｎｋ:`) es un endurecimiento del CÓDIGO que Lean NO modela
 -- (gap de fidelidad documentado: el código es estrictamente más estricto que el modelo).
 
--- [propuesta modelo] ¿La key empieza por un namespace reservado? (solo ASCII toLower, sin NFKC; 31 prefijos, mirror de RESERVADOS_AGENTE).
+-- ¿La key empieza por un namespace reservado? (solo ASCII toLower, sin NFKC; 31 prefijos, mirror de RESERVADOS_AGENTE).
 def reservedNamespace (key : String) : Bool :=
   let k := key.toLower
   k.startsWith "incidente:" || k.startsWith "herramienta:" || k.startsWith "tarea:"
@@ -779,7 +779,7 @@ def reservedNamespace (key : String) : Bool :=
     || k.startsWith "verificacion:" || k.startsWith "manifiesto:" || k.startsWith "chat:"
     || k.startsWith "artefacto:" || k.startsWith "spec_ratificacion:"
 
--- [propuesta modelo] ¿El agente puede escribir la key? = NO empieza por un namespace reservado (solo ASCII toLower, sin NFKC).
+-- ¿El agente puede escribir la key? = NO empieza por un namespace reservado (solo ASCII toLower, sin NFKC).
 def agentWriteAllowed (key : String) : Bool := ! reservedNamespace key
 
 -- Tether (política, general): un key reservado NO es escribible por el agente.
@@ -823,16 +823,16 @@ theorem policy_agent_can_write_normal_key : agentWriteAllowed "color_perro" = tr
 -- votos son un dict claveado por autor (`votes[author]`) con guardas `author in votes` (duplicado
 -- rechazado) y `proposal_by == author` (el proponente no vota, v≠k). El quorum es `len(votes) >= N`.
 
--- [propuesta modelo] Cuenta elementos distintos de la lista (para el quorum de validadores).
+-- Cuenta elementos distintos de la lista (para el quorum de validadores).
 def countDistinct : List String → Nat
   | [] => 0
   | x :: xs => if x ∈ xs then countDistinct xs else countDistinct xs + 1
 
--- [propuesta modelo] n ≤ countDistinct(voters). No fuerza n ≥ 1, no excluye al proponente y los "validadores" son strings cualesquiera.
+-- n ≤ countDistinct(voters). No fuerza n ≥ 1, no excluye al proponente y los "validadores" son strings cualesquiera.
 def quorumSatisfied (voters : List String) (n : Nat) : Bool :=
   n ≤ countDistinct voters
 
--- [propuesta modelo] El proponente no vota: su id no está entre los votantes (v ≠ k).
+-- El proponente no vota: su id no está entre los votantes (v ≠ k).
 def proposerExcluded (proposer : String) (voters : List String) : Bool :=
   ! voters.elem proposer
 
