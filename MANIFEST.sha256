@@ -1,5 +1,5 @@
 {
- "commit": "b8be8d45826f45c85876186c4dcedc84bd667443",
+ "commit": "53f76c7c250500689659ae37ba92671ed8a05838",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -30,7 +30,7 @@
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma_respcache.py": "7c58f241201e10f7616fd29a413214880d98290c971173ee2ad13f38bb593c20",
   "architecture/dashboard/llm_config.py": "a33fe90dcd76d301950e9d2ce7f04abffa4964f96d3e429e321abdca81172ce4",
-  "architecture/dashboard/llm_gateway.py": "885cf47616ef01e9cfabc70d979b515410e397c97ebf70679ea06dc98325f177",
+  "architecture/dashboard/llm_gateway.py": "9703080dc26a9424cdeca6eea3900d18854f65916daec19785dc49782f72dd11",
   "architecture/dashboard/memory_context.py": "2e8d6d75fd6dc8440139dd157ef6ed4f781b946155a4ed7b7f26cbed9ed90838",
   "architecture/dashboard/router_skills.py": "2554557481c632884a9ef0875d78e06cf417076aaef7263f29823c92ee549e9a",
   "architecture/dashboard/setup_admin.py": "bbd91a9512297addccc70e28fa85c5284a9003447a99c68577a63bba31dcdfb0",
@@ -79,7 +79,7 @@
   "architecture/dashboard/test_skill_index.py": "8ec1423b86739f2d4005e609592c8eaf34830878fbaf16cc0eeca124231a0656",
   "architecture/dashboard/test_slug_multilingue.py": "d644edf3e80f9c40edf8b487629281e5efb147f39d4273763a15da23dbbd40aa",
   "architecture/dashboard/test_slug_p1.py": "1e1b7a2d159bcd96dd54d4ffd0a007a85c09925831a3df881d7c84ce2cac8332",
-  "architecture/dashboard/test_soc_gateway_wiring.py": "103438041e28ea3835340de0071cd93d06d163d180cc8f860e5474cb552b46d7",
+  "architecture/dashboard/test_soc_gateway_wiring.py": "4afc7eac8ba4ed2d602ccfd9155670d2e7570310c32f9fc3caf44a5efd027a40",
   "architecture/dashboard/test_ssl_context.py": "94f0ecc46e3ec1a79a71524d5293e796e7e542a4f27844369152210249f0b123",
   "architecture/dashboard/test_ssrf_gateway.py": "bec827cbc0ed758043a10aa417d0cae47838fa40cdbd3baa298d504979664982",
   "architecture/dashboard/test_totp_window.py": "a273a3d20a0970786a66a897063e539500c14d865b667fd08c8aea41fce0d0bb",

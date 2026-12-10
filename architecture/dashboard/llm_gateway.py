@@ -1360,7 +1360,16 @@ def chat_completions(body):
                                         "verified": False, "authority": False,
                                         "derived_from": {}, "meta": {}})
                     for _f in _flags:
-                        _tel.record_contaminacion(model, _f.get("regla") or "contaminacion")
+                        _regla = _f.get("regla") or "contaminacion"
+                        _tel.record_contaminacion(model, _regla)
+                        # (safe-mode) además de telemetría, EMITE el incidente `vector=contaminacion`
+                        # al monitor (canal watcher) para que `incident_signals` degrade a DEGRADED.
+                        # Best-effort: un fallo de conexión NO interrumpe la respuesta del LLM.
+                        _r = _registrar_incidente_soc(model, _regla,
+                                                      detalle=_f.get("detalle") or "")
+                        if not _r.get("ok"):
+                            print("[llm-gateway] AVISO: SOC no pudo registrar incidente: %s" % _r,
+                                  file=sys.stderr, flush=True)
                 except Exception as _e:
                     # (fix) a disabled SOC must NOT be silent: log it so a rename/typo from the
                     # migration can never leave the contamination panel empty without a trace.
@@ -1685,6 +1694,55 @@ def _write_monitor(op):
         return cli.request(op)
     finally:
         s.close()
+
+
+def _soc_incident_op(model, regla, detalle=""):
+    """Op `registrar_incidente` (vector=contaminacion) que el SOC emite al monitor.
+
+    Puro (sin socket): devuelve el dict del op. `modo_escape` = la regla concreta del detector
+    (`inyeccion_prompt`, `exfiltracion`, `secreto`, ...); `vector` = la superficie = "contaminacion",
+    que es lo que `incident_signals` de safe-mode lee para degradar a DEGRADED. El `id` es único por
+    detección (uuid), porque `incident_lifecycle.register` rechaza duplicados.
+    """
+    return {
+        "tipo": "registrar_incidente",
+        "id": "soc-%s" % uuid.uuid4().hex[:16],
+        "modo_escape": regla or "contaminacion",
+        "vector": "contaminacion",
+        "evidencia": {"model": model, "regla": regla, "detalle": detalle},
+    }
+
+
+def _registrar_incidente_soc(model, regla, detalle=""):
+    """SOC -> MONITOR: emite el incidente `vector=contaminacion` por el canal de DETECCIÓN.
+
+    El SOC es un detector del host (TCB), igual que `kernel_observer`: conecta al socket REGULAR
+    (`/run/hcma/monitor.sock`) SIN saludo, de modo que el monitor lo asigna a `canal="watcher"` y
+    acepta `registrar_incidente` (WATCHER_OPS). NO pasa por el socket de gobernanza: el humano
+    revisa/parchea/rehabilita incidentes, no los crea (eso es de los detectores).
+
+    Best-effort: si el socket no es alcanzable (monitor caído / el proceso no corre como TCB con
+    acceso al socket), devuelve `{ok: False, ...}` y NO interrumpe la respuesta del LLM (la
+    telemetría queda como fallback).
+    """
+    import monitor_ipc as IPC
+    sock_path = os.environ.get("HCMA_SOC_WATCHER_SOCK", "/run/hcma/monitor.sock")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10.0)
+    try:
+        s.connect(sock_path)
+    except OSError as e:
+        return {"ok": False, "error": "cannot connect to %s: %s" % (sock_path, e)}
+    try:
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request(_soc_incident_op(model, regla, detalle=detalle))
+    except Exception as e:  # FrameError/OSError: nunca romper la respuesta del LLM
+        return {"ok": False, "error": str(e)}
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
 
 
 _CALC_SYS = (

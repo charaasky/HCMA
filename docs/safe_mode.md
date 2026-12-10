@@ -68,11 +68,13 @@ puede leer el estado (store corrupto, incidente malformado), la excepción propa
 monitor y la op se DENIEGA. En particular `escape` no lo cubre `verify()`, así que su error no puede
 silenciarse.
 
-**Contrato del detector de contaminación:** la máquina ya LEE incidentes `vector=contaminacion`, y
-`registrar_incidente` está en `WATCHER_OPS` (el TCB del host puede crearlo). El SOC (`memory_soc.scan`,
-en el gateway/dashboard) debe REGISTRAR ese incidente vía `registrar_incidente` cuando detecta
-contaminación de memoria (hoy lo registra como telemetría). Es la última línea de integración aguas
-arriba, no un hueco en safe-mode.
+**Contrato del detector de contaminación (cableado):** la máquina ya LEE incidentes
+`vector=contaminacion`, y `registrar_incidente` está en `WATCHER_OPS` (el TCB del host puede crearlo).
+El SOC (`memory_soc.scan`, en el gateway) REGISTRA ese incidente vía `registrar_incidente` cuando
+detecta contaminación de la respuesta del LLM, además de la telemetría (`llm_gateway._registrar_incidente_soc`,
+canal watcher: socket regular `/run/hcma/monitor.sock` sin saludo). El humano NO crea incidentes
+(`registrar_incidente` NO está en `GOVERNANCE_OPS`): los crean los detectores, y el humano los
+revisa/parchea/rehabilita. Ver `test_soc_gateway_wiring.py`.
 
 La detección de escape sigue siendo **atribución, no prevención** (T9): `FROZEN` es la *respuesta*
 a la detección, no un reemplazo de la contención. El auditor offline (`hcma_audit.py`) es la única
