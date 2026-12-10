@@ -78,32 +78,20 @@ sudo cat /etc/sudoers.d/hcma-monitor             # grant solo a hcma-monitor
 
 ---
 
-## 4. Clave del denylist (HMAC de los tombstones) — **no dejar efímera**
+## 4. Clave del denylist (HMAC de los tombstones) — **automatizado**
 
 Sin clave, el bloqueo de re-aprendizaje usa una HMAC **efímera por proceso** (no sobrevive a un
-reinicio, y distintos procesos no comparten el bloqueo). Fijá una clave estable:
-
-```sh
-sudo install -d -m 0755 -o root -g root /etc/hcma
-sudo sh -c 'openssl rand -hex 32 > /etc/hcma/denylist.key'
-sudo chmod 0600 /etc/hcma/denylist.key
-# owner: el UID del monitor (o root); el store NO debe poder leerla
-```
-
-Y exponela al monitor (en la unidad systemd del monitor, `Environment=`):
-
-```ini
-Environment=HCMA_DENYLIST_KEY_FILE=/etc/hcma/denylist.key
-# alternativa: HCMA_DENYLIST_KEY=<hex de 64 chars>
-```
+reinicio), y si el store ya tiene tombstones el monitor **falla cerrado** al abrir (no arranca).
+`hcma-setup.sh` ya la genera idempotentemente (`/etc/hcma/denylist.key`, 0600 `hcma-monitor`) y la
+expone al monitor vía drop-in `hcma-monitor.service.d/denylist.conf` (`HCMA_DENYLIST_KEY_FILE`).
 
 Verificación:
 
 ```sh
-python3 - <<'PY'
-from hcma._core import sqlite_memory as S
-print("HCMA_DENYLIST_KEY_FILE" if __import__("os").environ.get("HCMA_DENYLIST_KEY_FILE") else "sin clave (efímera)")
-PY
+sudo cat /etc/hcma/denylist.key                  # 64 chars hex
+sudo cat /etc/systemd/system/hcma-monitor.service.d/denylist.conf
+sudo systemctl daemon-reload && sudo systemctl restart hcma-monitor
+systemctl is-active hcma-monitor                 # active
 ```
 
 ---
