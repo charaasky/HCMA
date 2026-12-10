@@ -40,15 +40,27 @@ stateDiagram-v2
 `evaluate(señales)` devuelve `{estado, nivel, razones}` con el disparador más severo ganando.
 `signals_from_verify(verify_result)` mapea el diagnóstico de `verify()` a las señales.
 
-## 4. Honestidad
+## 4. Cableado (write-path del monitor)
 
-- **Cableado (parcial, en el write-path del monitor):** `MonitorFacade.request()` evalúa `verify()`
-  en las ESCRITURAS y combina `signals_from_verify()` (`tamper`/`ancla_truncada` → `FROZEN`) con
-  `quorum_signal()` (`quorum_roto`: validadores < quorum → `DEGRADED`); en ambos casos rechaza la
-  escritura. Ver `test_safe_mode_enforced.py`.
-- **Pendiente:** el bloqueo de LECTURA en `FROZEN` (exige correr `verify()` también en lecturas, o un
-  estado persistido) y los triggers EXTERNOS (`escape` de px-motor, `contaminacion` de SOC) siguen
-  sin cablear al write-path (requieren integrar esos detectores aguas arriba).
-- La detección de escape sigue siendo **atribución, no prevención** (T9): `FROZEN` es la *respuesta*
-  a la detección, no un reemplazo de la contención.
-- El auditor offline (`hcma_audit.py`) es la única operación permitida en `FROZEN`.
+`MonitorFacade.request()` consulta safe-mode en CADA op y combina las señales:
+
+| Señal | Fuente | Estado | Efecto |
+|---|---|---|---|
+| `tamper` / `ancla_truncada` | `signals_from_verify(verify())` | `FROZEN` | rechaza lectura y escritura |
+| `quorum_roto` | `quorum_signal(memory)` (validadores < quorum fijado) | `DEGRADED` | rechaza escritura |
+| `escape` | `incident_signals(memory)` (incidente abierto no rehabilitado) | `FROZEN` | rechaza lectura y escritura |
+| `contaminacion` | `incident_signals(memory)` (incidente `vector=contaminacion`) | `DEGRADED` | rechaza escritura |
+
+**Exención:** las ops de LIFECYCLE de incidentes (`registrar/bloquear/cuarentenar/revisar/parchear/
+rehabilitar/eliminar_incidente`) y de acción gobernada (`proponer/votar`) están EXENTAS: son el camino
+del HUMANO para resolver el incidente y salir de safe-mode (sin esto un escape dejaría el sistema
+sellado sin forma de rehabilitar). Ver `test_safe_mode_enforced.py`.
+
+**Contrato del detector de contaminación:** la máquina ya LEE incidentes `vector=contaminacion`; el
+SOC (`memory_soc.scan`, que corre en el gateway/dashboard) debe REGISTRAR ese incidente vía
+`registrar_incidente` cuando detecta contaminación de memoria (hoy lo registra como telemetría). Es
+una línea de integración aguas arriba, no un hueco en safe-mode.
+
+La detección de escape sigue siendo **atribución, no prevención** (T9): `FROZEN` es la *respuesta*
+a la detección, no un reemplazo de la contención. El auditor offline (`hcma_audit.py`) es la única
+operación permitida en `FROZEN` además del lifecycle de incidentes.
