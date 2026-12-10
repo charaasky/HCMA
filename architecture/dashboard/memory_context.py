@@ -29,7 +29,7 @@ def _mem_error(exc):
     """
     try:
         import traceback
-        print("[memory_context] ERROR: memory-first DEGRADED (open/search failed): %r\n%s"
+        print("[memory_context] ERROR: memory-first STORE_UNAVAILABLE (open/search failed): %r\n%s"
               % (exc, traceback.format_exc()), file=sys.stderr)
     except Exception:
         pass
@@ -292,7 +292,11 @@ def resolve(query, top_k=5, usuario=None):
     RECALL_PURO => the hippocampus responds ALONE, without calling the LLM. Opens memory read-only and
     delegates to hcma_recall.resolve. ALIAS resolution is via edges materialized at write time
     (`alias:<surface>`), not by parsing the value at read time. If no memory is configured, returns
-    NO_HIT."""
+    NO_HIT.
+
+    Fail-closed (audit): an OPEN or read failure returns STORE_UNAVAILABLE (NOT NO_HIT), so the
+    caller can refuse to answer instead of treating a broken store as "no memory". Only the
+    "no memory configured / empty query" case is NO_HIT."""
     if not MEMORY_DB or not os.path.exists(MEMORY_DB) or not query:
         return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
     try:
@@ -301,12 +305,12 @@ def resolve(query, top_k=5, usuario=None):
         m = HCMAMemorySQLite(MEMORY_DB, create_schema=False, read_only=True)
     except Exception as e:
         _mem_error(e)
-        return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
+        return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "evidencia": {"error": str(e)}}
     try:
         return _resolve_recall(query, m, top_k=top_k, usuario=usuario)
     except Exception as e:
         _mem_error(e)
-        return {"tipo": "NO_HIT", "hechos": [], "evidencia": None}
+        return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "evidencia": {"error": str(e)}}
     finally:
         m.close()
 

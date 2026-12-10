@@ -36,7 +36,8 @@ def _tmp():
 def main():
     manifest = LSA.load_manifest()
     mando = RC.mandatory(manifest)
-    check("set mandatorio = 54 con significado", len(mando) == 54, str(len(mando)))
+    # 55 = 54 declaraciones con significado previas + `gateRead` (def del fail-closed de lectura T6).
+    check("set mandatorio = 55 con significado", len(mando) == 55, str(len(mando)))
 
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)

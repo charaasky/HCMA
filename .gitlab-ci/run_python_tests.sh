@@ -1,31 +1,44 @@
 #!/bin/sh
 # run_python_tests.sh — run the HCMA core Python test suite and fail on errors.
 #
-# Runs test_*.py in architecture/scripts/ and architecture/dashboard/.
-# Domain and formal tests skip when optional ngspice/OpenFOAM/Mathlib tools under
-# the ignored .deps/ directory are unavailable.
-# Requires Python 3 and dependencies from requirements.txt (pint, cryptography,
-# psutil, and PyMuPDF).
+# Runs test_*.py in architecture/scripts/, architecture/dashboard/, architecture/benchmark/,
+# spec/thread/ and tests/. Domain and formal tests skip when optional ngspice/OpenFOAM/Mathlib
+# tools under the ignored .deps/ directory are unavailable. firecracker/ and px-motor/ are NOT
+# run here: they need KVM/eBPF hardware and are exercised in their own (non-CI) harness.
+# Requires Python 3 and dependencies from requirements.txt (pint, cryptography, psutil, PyMuPDF).
+#
+# SKIP policy (auditoría): a test that SKIPS on a missing optional tool exits 0 but prints a line
+# starting with `SKIP:`; it is counted as an ADVERTENCIA (visible in the summary) so a "green" suite
+# cannot silently pass while verifying nothing. Only a non-zero exit fails the run.
 #
 # Usage: sh .gitlab-ci/run_python_tests.sh
-# Exit: 0 when all tests pass; 1 if any test fails.
+# Exit: 0 when no test fails; 1 if any test fails.
 set -u
 
 fail=0
+warn=0
 count=0
 # tests/ también se corre (auditoría: el CI solo ejecutaba architecture/scripts y dashboard).
-for d in architecture/scripts architecture/dashboard tests; do
+# benchmark y spec/thread son parte del gate (sin KVM/eBPF ni red): incluyen el red-team SSRF que
+# quedó roto por un rename sin que el runner lo notara.
+for d in architecture/scripts architecture/dashboard architecture/benchmark spec/thread tests; do
   for f in "$d"/test_*.py; do
     [ -f "$f" ] || continue
     count=$((count + 1))
     echo "── $f"
-    if ! python3 "$f"; then
-      echo "❌ FAILED: $f" >&2
+    out=$(python3 "$f" 2>&1)
+    rc=$?
+    printf '%s\n' "$out"
+    if [ "$rc" -ne 0 ]; then
+      echo "❌ FAILED: $f (exit $rc)" >&2
       fail=1
+    elif printf '%s\n' "$out" | grep -q '^SKIP:'; then
+      echo "⚠️  SKIPPED (advertencia): $f" >&2
+      warn=$((warn + 1))
     fi
   done
 done
 
 echo ""
-echo "Python core tests: $count files, $([ "$fail" -eq 0 ] && echo '0 failures' || echo 'FAILURES')"
-exit "$fail"
+echo "Python core tests: $count files, $fail failures, $warn skipped (advertencia)"
+[ "$fail" -eq 0 ]

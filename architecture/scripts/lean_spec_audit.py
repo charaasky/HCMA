@@ -92,6 +92,11 @@ EVAL_PROBES = [
      ("gate_tier", False, False, 1, 1, False)),
     ("gateDecisionTier v=F q=F m=1 k=1 r=T", 'gateDecisionTier false false 1 1 true',
      ("gate_tier", False, False, 1, 1, True)),
+    # ── gateRead (fail-closed de lectura): readOk=false ⇒ store_unreadable ; readOk=true ⇒ gate puro ──
+    ("gateRead readOK=F q=F m=1 k=1 r=F", 'gateRead false false 1 1 false',
+     ("gate_read", False, False, 1, 1, False)),
+    ("gateRead readOK=T q=F m=1 k=1 r=F", 'gateRead true false 1 1 false',
+     ("gate_read", True, False, 1, 1, False)),
 ]
 
 

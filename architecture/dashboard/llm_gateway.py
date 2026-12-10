@@ -1024,11 +1024,13 @@ def chat_completions(body):
         import memory_context as MC
         dec = MC.resolve(q, top_k=5, usuario=usuario or None)
         tier = dec.get("tier")
-        # Fail-closed (audit): a store READ failure must NOT be read as NO_HIT ("no memory").
-        # `resolve` returns tipo='DEGRADED' on MemoryReadError; mark the response so the broken
-        # store is visible instead of silently answering from the LLM with no memory.
-        memory_degraded = dec.get("tipo") == "DEGRADED"
-        memory_error = (dec.get("evidencia") or {}).get("error") if memory_degraded else None
+        # Fail-closed (audit): a store READ failure must NOT be read as NO_HIT ("no memory") and
+        # must NOT let the LLM answer from a broken store. `resolve` returns tipo='STORE_UNAVAILABLE'
+        # on MemoryReadError (or an open failure); the gateway REFUSES with 503 instead of answering.
+        if dec.get("tipo") == "STORE_UNAVAILABLE":
+            raise GatewayError(
+                "HCMA memory store is unavailable (read failed); refusing to answer without memory",
+                status=503)
         # Anaphora: if the last message is a follow-up WITHOUT a hit (e.g. "mi guiya es mi perra"
         # followed by "¿y de qué color es?"), retry with the previous turn (focus entity), CAPPED to
         # HIT_CONTEXTUAL (never RECALL_PURO: a reference to a previous turn does not answer
@@ -1037,6 +1039,10 @@ def chat_completions(body):
             q2 = _last_user_text(body, window=2)
             if q2 and q2 != q:
                 dec2 = MC.resolve(q2, top_k=5, usuario=usuario or None)
+                if dec2.get("tipo") == "STORE_UNAVAILABLE":
+                    raise GatewayError(
+                        "HCMA memory store is unavailable (read failed); refusing to answer without memory",
+                        status=503)
                 if dec2.get("hechos") or dec2.get("tipo") in ("RECALL_PURO", "HIT_CONTEXTUAL"):
                     dec = dec2
                     dec["tipo"] = "HIT_CONTEXTUAL"
@@ -1380,9 +1386,6 @@ def chat_completions(body):
         resp["hcma_facts"] = MC.facts_payload(facts)
         if tier is not None:
             resp["hcma_tier"] = tier
-        if memory_degraded:
-            resp["hcma_decision"] = "DEGRADED"
-            resp["hcma_memory_error"] = memory_error
         if egress_info is not None:
             resp["hcma_egress"] = egress_info
         # P1.1: make the alias miss noisy (legacy surface without edge), for health/telemetry.

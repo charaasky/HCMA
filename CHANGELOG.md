@@ -8,7 +8,49 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
-## Fix (test): `test_generate_config.py` independiente del host — 2026-12-10
+## Fix (seguridad): fail-closed real del recall (`STORE_UNAVAILABLE` + 503) + runner ampliado — 2026-12-10
+
+- **Corrección (fail-closed del gate)** `hcma/_core/hcma_recall.py` — el estado de error de lectura
+  del store se RENOMBRA de `DEGRADED` a `STORE_UNAVAILABLE`, para no colisionar con el estado
+  `DEGRADED` de `safe_mode` (NORMAL/DEGRADED/FROZEN, que es readiness, no un fallo de I/O). La
+  semántica no cambia: `MemoryReadError` ⇒ `STORE_UNAVAILABLE` (nunca `NO_HIT`).
+- **Corrección (gateway)** `architecture/dashboard/llm_gateway.py` — ANTES un store roto solo se
+  etiquetaba (`hcma_decision=DEGRADED` + `hcma_memory_error`) y el LLM respondía igual SIN memoria
+  (fail-visible). AHORA `chat_completions` levanta `GatewayError(503)` ante `STORE_UNAVAILABLE`
+  (tanto en el recall principal como en el reintento anafórico), de modo que el gateway REFUSA
+  responder en vez de alucinar sin memoria. `app.py` ya mapea `GatewayError.status` → HTTP, así que
+  `/v1/chat/completions` y el chat del dashboard devuelven 503.
+- **Corrección (wrapper del dashboard)** `architecture/dashboard/memory_context.py` — `resolve()`
+  devolvía `NO_HIT` ante un fallo de APERTURA o una excepción inesperada (fail-open residual). Ahora
+  devuelve `STORE_UNAVAILABLE` (solo la ausencia de memoria configurada / query vacía es `NO_HIT`).
+- **Modelo Lean** `spec/lean/HCMA.lean` — `RecallDecision` suma el constructor `store_unreadable` y
+  se agrega `gateRead` (readOk ⇒ gate puro; readOk=false ⇒ store_unreadable) con los teoremas
+  `T6_gate_never_unreadable`, `T6_read_fail_forces_unreadable`, `T6_store_unreadable_fail_closed` y
+  `T6_read_ok_never_unreadable` (invariante: una lectura fallida NUNCA es `no_hit` ni `recall_puro`).
+  Espejo `#eval` en `lean_spec_audit.py` (`gateRead`) + `test_lean_differential.py` (`_gate_read`).
+  `spec/lean/HCMA.declaraciones.json` se regenera en este commit por ser content-addressed (el
+  `test_lean_spec_audit` exige `lean_sha256 == sha256(.lean)`).
+- **Tests** `architecture/dashboard/test_gateway_memory_503.py` (nuevo: store sano → recall; store
+  corrupto → `GatewayError(503)`; fallo de apertura → `STORE_UNAVAILABLE`). Actualizados
+  `test_memory_read_fail_closed.py` y `test_memory_context_silent.py` al nuevo nombre. `test_refinement_lean.py`
+  suma `T6_store_unreadable`.
+- **Verificado por ejecución** — `lean spec/lean/HCMA.lean` (0 errores), `test_lean_differential.py`
+  (35/35), `test_refinement_lean.py` (50/50), `test_lean_spec_audit.py` (0 FAIL), `test_gateway_memory_503.py`,
+  `test_memory_read_fail_closed.py`, `test_memory_context_silent.py`, `test_claimed_write.py` (regresión).
+
+## Fix (CI): runner suma `benchmark` + `spec/thread` y hace visible el SKIP — 2026-12-10
+
+- **Corrección (cobertura)** `.gitlab-ci/run_python_tests.sh` — el runner iteraba solo
+  `architecture/scripts`, `architecture/dashboard` y `tests`, dejando FUERA `architecture/benchmark`
+  (donde vivía el red-team SSRF que quedó roto por un rename sin que nadie lo notara) y `spec/thread`.
+  Ahora suma `architecture/benchmark` y `spec/thread` (sin KVM/eBPF/red). `firecracker/` y
+  `px-motor/` siguen fuera (requieren hardware) y se ejercitan en su propio harness.
+- **Corrección (SKIP visible)** el runner detecta tests que hacen SKIP por herramienta faltante
+  (línea `^SKIP:` con exit 0) y los reporta como **advertencia** (`warn`), de modo que una suite
+  "verde" ya no puede pasar en silencio sin haber verificado nada. Solo un exit ≠ 0 falla el run.
+- **Hygiene** `.gitignore` ignora `spec/lean/.lake/` (artefacto de `lake build`, regenerable).
+- **Verificado por ejecución** — los 6 tests nuevos en el runner pasan aislados (0 FAIL);
+  `sh .gitlab-ci/run_python_tests.sh` (suite completa).
 
 - **Corrección (test, no producto)** `architecture/firecracker/test_generate_config.py` — el camino
   end-to-end de `main()` hardcodeaba `HCMA_VM_VCPU=2`/`HCMA_VM_MEM=1024`, que caen fuera del rango
