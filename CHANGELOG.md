@@ -8,6 +8,43 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (safe-mode): el SOC emite el incidente `vector=contaminacion` (última línea aguas arriba) — 2026-12-10
+
+Cerrada la última integración del detector de contaminación (docs/safe_mode.md §4): la máquina ya leía
+incidentes `vector=contaminacion` y `registrar_incidente` ya estaba en `WATCHER_OPS`, pero el SOC solo
+registraba telemetría, no el incidente que dispara DEGRADED.
+
+- **Fix** `architecture/dashboard/llm_gateway.py` — `_registrar_incidente_soc(model, regla, detalle)`
+  conecta al socket REGULAR (`HCMA_SOC_WATCHER_SOCK`, default `/run/hcma/monitor.sock`) SIN saludo
+  (mismo patrón que `kernel_observer`), así el monitor lo asigna a `canal="watcher"` y acepta
+  `registrar_incidente`. Emite `{tipo: registrar_incidente, vector: "contaminacion", modo_escape: regla,
+  evidencia: {model, regla, detalle}}`. Best-effort: un fallo de conexión NO interrumpe la respuesta del
+  LLM (la telemetría queda como fallback).
+- **Wiring** el loop de detección del SOC en `chat_completions` llama a `_registrar_incidente_soc` además
+  de `record_contaminacion` (telemetría), y loguea un AVISO si no puede registrar el incidente.
+- **Contrato** el humano NO crea incidentes (`registrar_incidente` sigue fuera de `GOVERNANCE_OPS`): los
+  crean los DETECTORES; el humano los revisa/parchea/rehabilita.
+- **Docs** `docs/safe_mode.md` §4 — el contrato pasa de "debe REGISTRAR (hoy telemetría)" a "cableado".
+- **Test** `architecture/dashboard/test_soc_gateway_wiring.py` (+10 checks): contrato estático, op puro,
+  canal watcher vs gobernanza, e integración `MonitorFacade(watcher) → registrar_incidente →
+  incident_signals lee contaminacion`.
+- **Verificado por ejecución** — `test_soc_gateway_wiring.py` 0 FAIL.
+
+## Chore (deps): `requirements.lock` completo — pip-compile --generate-hashes — 2026-12-10
+
+El path paranoid (`pip install --require-hashes -r requirements.lock`, cierre H6) estaba INCOMPLETO:
+solo pineaba las dependencias de primer nivel; le faltaban las transitivas (`cffi`/`pycparser` de
+`cryptography`, y todo el árbol de `pymupdf==2.2`: `onnxruntime`, `numpy`, `networkx`, `pyyaml`,
+`protobuf`, `flatbuffers`, `tabulate`, `pymupdf4llm`/`pymupdf-layout`, más el de `jsonschema`: `attrs`,
+`referencing`, `jsonschema-specifications`, `rpds-py`). Con `--require-hashes`, pip exige hash de TODA
+dependencia transitiva, así que ese path fallaba de verdad.
+
+- **Regenerado** `requirements.lock` con `pip-compile --generate-hashes` (pip-tools 7.7.0): 28 paquetes
+  (top-level + transitivas), cada uno con hashes sha256 de TODAS sus ruedas (todas las plataformas /
+  CPython) + sdist — el lock queda portable, no solo para el host de referencia.
+- **Verificado por ejecución** — `pip install --require-hashes --dry-run -r requirements.lock` resuelve
+  los 28 paquetes sin error de hash.
+
 ## Fix (CI): pipeline de GitHub Actions verde — tests dependientes del entorno + dependencia faltante — 2026-12-10
 
 El job `CI` (`.github/workflows/ci.yml`) fallaba siempre por causas independientes, no una sola:
