@@ -23,7 +23,8 @@ SIEMPRE inyecta un canal real, así que esta excepción no es alcanzable desde e
 # Governance socket allowlist: a second socket accepts human actions only. Agent operations
 # such as registrar_tarea, tomar_tarea, resolver_tarea and pedir_egreso are denied (fail closed).
 GOVERNANCE_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incidente",
-                 "cuarentenar_incidente", "eliminar_incidente", "incidentes_activos",
+                 "cuarentenar_incidente", "eliminar_incidente", "bloquear_incidente",
+                 "incidentes_activos",
                  # Multisignature fact deletion: propose → vote (N validators) → execute
                  "proponer_revocacion_hecho", "votar_revocacion_hecho",
                  "listar_revocaciones_hecho", "set_quorum_revocacion_hecho",
@@ -89,6 +90,10 @@ AGENT_OPS = {
 # No son ops del agente ni del humano; llegan por el socket regular desde el TCB del host.
 WATCHER_OPS = {
     "procesar_log_gvisor", "procesar_log_audit", "procesar_log_px", "reportar_exit_agente",
+    # registro explícito de incidentes (p.ej. el SOC de contaminación desde el host): el watcher
+    # (TCB del host) crea el incidente; el agente/gobernanza NO. Es la vía para que
+    # `incident_signals` de safe-mode vea `vector=contaminacion`.
+    "registrar_incidente",
 }
 
 # Mapeo canónico canal -> allowlist. Espeja EXACTAMENTE la resolución de canal del transporte

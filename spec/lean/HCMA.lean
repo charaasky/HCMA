@@ -763,6 +763,7 @@ deriving DecidableEq
 -- Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (47 ops).
 def governanceOp (op : String) : Bool :=
   op = "aprobar_cableado_herramienta" || op = "aprobar_instalacion_herramienta"
+    || op = "bloquear_incidente"
     || op = "crear_alias" || op = "crear_skill" || op = "create_alias" || op = "create_property"
     || op = "cuarentenar_incidente" || op = "descubrir_mcp_server" || op = "eliminar_hecho"
     || op = "eliminar_incidente" || op = "escanear_instalar_herramienta" || op = "escribir_calculo"

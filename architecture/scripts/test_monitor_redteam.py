@@ -142,10 +142,11 @@ def main():
     # monitor ya hace internamente, o deprecadas. No son un hueco: el transporte las deniega.
     ORFANOS_DOCUMENTADOS = {
         "consumir_autorizacion",  # quitada de AGENT_OPS (DoS); el monitor consume vía marcar_usada
-        "registrar_incidente",    # legacy; el monitor registra vía incident_lifecycle.register
-        "bloquear_incidente",     # legacy; el monitor bloquea vía incident_lifecycle.block
         "crear_prop",             # deprecada (alias ES de create_property); el handler siempre falla
     }
+    # (safe-mode) `registrar_incidente` (WATCHER) y `bloquear_incidente` (GOBERNANZA) dejaron de ser
+    # huérfanas: son el camino del humano/detector para registrar/transicionar incidentes y salir de
+    # safe-mode. Ya NO son legacy: ahora tienen canal real y handler.
     check("conformidad: ops huérfanas = exactamente las documentadas",
           (handlers - allowed) == ORFANOS_DOCUMENTADOS,
           str(sorted(handlers - allowed)))

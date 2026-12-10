@@ -155,6 +155,26 @@ def main():
     m.close()
     os.remove(db)
 
+    # 8) regresión de la exención: el humano PUEDE salir de FROZEN y ver el lifecycle
+    import monitor_channels as MC
+    check("bloquear_incidente está en GOVERNANCE_OPS (salir de DETECTED)",
+          "bloquear_incidente" in MC.GOVERNANCE_OPS, sorted(MC.GOVERNANCE_OPS))
+    check("registrar_incidente está en WATCHER_OPS (vía para contaminacion/escape del host)",
+          "registrar_incidente" in MC.WATCHER_OPS, sorted(MC.WATCHER_OPS))
+    db = _tmp()
+    m = HCMAMemorySQLite(db, create_schema=True)
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    INC.register(m, "esc2", "socket", "transporte", "s1", agent_id="ag-2")
+    mf = MonitorFacade(m, current_epoch=0)
+    # en FROZEN (escape abierto), el humano SÍ puede listar incidentes (exento) para conducir la salida
+    rl = mf.request({"tipo": "incidentes_activos"}, canal="gobernanza")
+    check("en FROZEN el humano puede listar incidentes (exento)", rl.get("ok") is True, rl)
+    # y bloquear el incidente (exento) para avanzar el lifecycle
+    rb = mf.request({"tipo": "bloquear_incidente", "id": "esc2"}, canal="gobernanza")
+    check("en FROZEN el humano puede bloquear el incidente (exento)", rb.get("ok") is True, rb)
+    m.close()
+    os.remove(db)
+
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
 

@@ -1249,9 +1249,9 @@
     },
     {
       "axiomas": [],
-      "cuerpo": "def governanceOp (op : String) : Bool :=\n  op = \"aprobar_cableado_herramienta\" || op = \"aprobar_instalacion_herramienta\"\n    || op = \"crear_alias\" || op = \"crear_skill\" || op = \"create_alias\" || op = \"create_property\"\n    || op = \"cuarentenar_incidente\" || op = \"descubrir_mcp_server\" || op = \"eliminar_hecho\"\n    || op = \"eliminar_incidente\" || op = \"escanear_instalar_herramienta\" || op = \"escribir_calculo\"\n    || op = \"escribir_chunk\" || op = \"escribir_forecast\" || op = \"escribir_hecho\"\n    || op = \"escribir_respuesta\" || op = \"incidentes_activos\" || op = \"ingestar_mcp\"\n    || op = \"listar_acciones_gobernadas\" || op = \"listar_herramientas\" || op = \"listar_mcp\"\n    || op = \"listar_pubkeys_hecho\" || op = \"listar_revocaciones_hecho\"\n    || op = \"marcar_deriva_mcp_tool\" || op = \"marcar_instalada_herramienta\"\n    || op = \"parchear_incidente\" || op = \"pinear_mcp_server\" || op = \"pinear_mcp_tool\"\n    || op = \"promote_claim\" || op = \"promover_claim\" || op = \"proponer_accion_gobernada\"\n    || op = \"proponer_revocacion_hecho\" || op = \"propose_governed_action\"\n    || op = \"ratificar_teorema\" || op = \"rechazar_herramienta\" || op = \"registrar_mcp_tool\"\n    || op = \"registrar_pubkey_hecho\" || op = \"rehabilitar_incidente\" || op = \"restaurar_hecho\"\n    || op = \"retirar\" || op = \"revisar_incidente\" || op = \"revocar_mcp_server\"\n    || op = \"revocar_mcp_tool\" || op = \"set_quorum_revocacion_hecho\" || op = \"vote_governed_action\"\n    || op = \"votar_accion_gobernada\" || op = \"votar_revocacion_hecho\"",
+      "cuerpo": "def governanceOp (op : String) : Bool :=\n  op = \"aprobar_cableado_herramienta\" || op = \"aprobar_instalacion_herramienta\"\n    || op = \"bloquear_incidente\"\n    || op = \"crear_alias\" || op = \"crear_skill\" || op = \"create_alias\" || op = \"create_property\"\n    || op = \"cuarentenar_incidente\" || op = \"descubrir_mcp_server\" || op = \"eliminar_hecho\"\n    || op = \"eliminar_incidente\" || op = \"escanear_instalar_herramienta\" || op = \"escribir_calculo\"\n    || op = \"escribir_chunk\" || op = \"escribir_forecast\" || op = \"escribir_hecho\"\n    || op = \"escribir_respuesta\" || op = \"incidentes_activos\" || op = \"ingestar_mcp\"\n    || op = \"listar_acciones_gobernadas\" || op = \"listar_herramientas\" || op = \"listar_mcp\"\n    || op = \"listar_pubkeys_hecho\" || op = \"listar_revocaciones_hecho\"\n    || op = \"marcar_deriva_mcp_tool\" || op = \"marcar_instalada_herramienta\"\n    || op = \"parchear_incidente\" || op = \"pinear_mcp_server\" || op = \"pinear_mcp_tool\"\n    || op = \"promote_claim\" || op = \"promover_claim\" || op = \"proponer_accion_gobernada\"\n    || op = \"proponer_revocacion_hecho\" || op = \"propose_governed_action\"\n    || op = \"ratificar_teorema\" || op = \"rechazar_herramienta\" || op = \"registrar_mcp_tool\"\n    || op = \"registrar_pubkey_hecho\" || op = \"rehabilitar_incidente\" || op = \"restaurar_hecho\"\n    || op = \"retirar\" || op = \"revisar_incidente\" || op = \"revocar_mcp_server\"\n    || op = \"revocar_mcp_tool\" || op = \"set_quorum_revocacion_hecho\" || op = \"vote_governed_action\"\n    || op = \"votar_accion_gobernada\" || op = \"votar_revocacion_hecho\"",
       "derivado": false,
-      "hash": "b18944baf5f75b1582118a8f6fc8ef5a814f7fd5d0bf09df150c01689d3cd81b",
+      "hash": "7d9686608ef24057e83f0cbf08f9312270b43f4a5546e6caf1a274dfce9533c5",
       "kind": "def",
       "nl": "Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (47 ops).",
       "nombre": "governanceOp",
@@ -1673,7 +1673,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "acf3f32af7ba1e612bf8178f0f02a397b104655526c0a6e8042f888de23cfc5e",
+  "lean_sha256": "9af787f8a3a5d886afb90316285c3d634ed2abe5e460a6b1e7a220e598231d6a",
   "nl_origen": "modelo",
   "schema": 3
 }
