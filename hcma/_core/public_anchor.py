@@ -85,23 +85,34 @@ class PublicAnchor:
         return ""
 
     def _write_head(self, h):
-        with open(self.head_path, "w", encoding="utf-8") as f:
+        tmp = self.head_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(h + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.head_path)
 
     def anchor(self, seq, head_hash):
         """Adds an entry `(seq, head_hash)`. Returns the line hash. Serializes with a lock."""
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
-            prev = self._latest_hash()
-            body = {"ts": time.time(), "seq": int(seq), "head_hash": head_hash}
-            payload = json.dumps(body, sort_keys=True, ensure_ascii=False)
-            h = _hash_line(prev, payload)
-            body["prev"] = prev
-            body["hash"] = h
-            f.write(json.dumps(body, sort_keys=True, ensure_ascii=False) + "\n")
-            f.flush()
-        self._write_head(h)
+            try:
+                prev = self._latest_hash()
+                body = {"ts": time.time(), "seq": int(seq), "head_hash": head_hash}
+                payload = json.dumps(body, sort_keys=True, ensure_ascii=False)
+                h = _hash_line(prev, payload)
+                body["prev"] = prev
+                body["hash"] = h
+                f.write(json.dumps(body, sort_keys=True, ensure_ascii=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+                # (fix) el .head se escribe DENTRO del lock y de forma ATÓMICA: antes salía del
+                # `with` (lock liberado) y un segundo escritor podía leer un .head viejo, rompiendo
+                # la cadena. Mismo patrón que ExecutionLedger._write_head.
+                self._write_head(h)
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
         return h
 
     def read(self):
