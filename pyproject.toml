@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
-full = ["pint>=0.20", "cryptography>=50.0.0", "psutil>=5.9", "defusedxml>=0.7", "PyMuPDF>=1.23"]
+full = ["pint>=0.20", "cryptography>=50.0.0", "psutil>=5.9", "defusedxml>=0.7", "sympy>=1.14", "pymupdf>=2.2"]
 
 [tool.setuptools]
 packages = ["hcma", "hcma._core"]

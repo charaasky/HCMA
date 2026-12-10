@@ -5,8 +5,9 @@ Modelo FIEL al código real (`sqlite_memory.py`), no un esqueleto:
 
 - **I3 (hash chain)**: el hash de cada eslabón es `sha256(prev ++ "|" ++ canon)`, con `prev` el
   hash del eslabón anterior y `canon` el JSON canónico del payload. Acá `hashFn prev payload`
-  abstrae exactamente esa función; solo se usa su DETERMINISMO y su INYECTIVIDAD (hipótesis
-  criptográfica de SHA-256, no demostrable en Lean).
+  abstrae exactamente esa función; solo se usa su DETERMINISMO y una IDEALIZACIÓN de inyectividad
+  (`hashFn_injective`, más fuerte que la resistencia a colisiones real de SHA-256, no demostrable
+  en Lean).
 - **I4 (append-only)**: appendear un payload produce el head a partir del head VIEJO + el payload
   nuevo; el prefijo no se recomputa.
 - **Tamper-evidence**: bajo hashFn inyectivo, cambiar un payload (sin recomputar su hash) rompe la
@@ -27,8 +28,10 @@ explícitamente fuera de esta derivación; no contradicen I1.
 -- hashFn prev payload = sha256(prev ++ "|" ++ canon(payload)).hexdigest()  (opaque: no la definimos)
 opaque hashFn : String -> String -> String
 
--- Hipótesis criptográfica de SHA-256 (no demostrable en Lean): a prev FIJADO, payloads distintos
--- dan hashes distintos (resistencia a colisiones).
+-- Idealización del modelo (no demostrable en Lean): a `prev` FIJADO, payloads canónicos distintos
+-- dan hashes distintos. Esto es INYECTIVIDAD de `hashFn` (sha256 ∘ canon), una hipótesis MÁS
+-- fuerte que la resistencia a colisiones que SHA-256 ofrece en la práctica (y aun esa es una
+-- conjetura, no un teorema). Solo la usa el tamper-evidence de I3.
 axiom hashFn_injective {prev p p' : String} : hashFn prev p = hashFn prev p' -> p = p'
 
 -- head de la cadena: pliega hashFn sobre los payloads (el más viejo primero).

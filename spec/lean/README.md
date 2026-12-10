@@ -62,9 +62,10 @@
 
 - `propext`/`Classical.choice`/`Quot.sound` son los axiomas **estándar del kernel de Lean 4**,
   universales y sonidos; NO son asunciones nuestras. Los usa `simp`/`omega`/`decide`.
-- `hashFn_injective` es la ÚNICA asunción de dominio: "a `prev` fijado, payloads distintos dan
-  hashes distintos" = resistencia a colisiones de SHA-256 (+ inyectividad de `canon`). Solo la
-  necesita el tamper-evidence de I3.
+- `hashFn_injective` es la ÚNICA asunción de dominio: "a `prev` fijado, payloads canónicos
+  distintos dan hashes distintos". Es una IDEALIZACIÓN de inyectividad (`sha256 ∘ canon`), MÁS
+  fuerte que la resistencia a colisiones que SHA-256 ofrece en la práctica (que a su vez es una
+  conjetura, no un teorema). Solo la necesita el tamper-evidence de I3.
 - `*._native.native_decide.ax_1_1` aparece SOLO en las instancias Tether (`policy_agent_*`):
   `native_decide` compila la proposición a código nativo, lo evalúa y produce un certificado vía
   ese axioma. Es confianza en el evaluador compilado de Lean, NO un axioma del kernel. Por eso
@@ -83,8 +84,9 @@ alcance: son dependencias C externas, no código Lean. El puente honesto es **co
 ejecución** + **trazabilidad**, y el borde se modela así:
 
 - **`hashFn` (sha256 + canon json.dumps)** → un único `opaque` + un único `axiom`
-  (`hashFn_injective`). La serialización canónica `canon` está plegada en `hashFn`; su
-  inyectividad y la colisión-resistencia de SHA-256 se resumen en ESE único axioma.
+  (`hashFn_injective`). La serialización canónica `canon` está plegada en `hashFn`; el axioma
+  afirma su INYECTIVIDAD conjunta, una idealización MÁS fuerte que la resistencia a colisiones
+  real de SHA-256.
 - **SQLite (atomicidad)** → `consume` devuelve `Option` (o agrega el nonce, o rechaza: nada
   intermedio) y `derive`/`appendFact` son funciones totales. Eso modela `BEGIN IMMEDIATE …
   COMMIT/ROLLBACK` como un paso atómico; es una elección de modelado, no una verificación de
