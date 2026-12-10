@@ -2611,20 +2611,46 @@ class HCMAMemorySQLite:
             "DROP TRIGGER IF EXISTS facts_log_no_update;"
             "DROP TRIGGER IF EXISTS facts_log_no_delete;")
 
-    def verify(self):
-        """Pure read: replay the hash chain and reconcile facts_log with facts. Diagnose broken links, an out-of-sync last_log_hash, payload downgrade, missing write events or facts, and divergent payloads. Return a diagnostic dictionary."""
+    def verify(self, full=False):
+        """Pure read: replay the hash chain and reconcile facts_log with facts. Diagnose broken links, an out-of-sync last_log_hash, payload downgrade, missing write events or facts, and divergent payloads. Return a diagnostic dictionary.
+
+        `full=False` (default) usa el checkpoint FIRMADO del ancla para confiar el prefijo de la
+        cadena y re-verificar SOLO la cola (rendimiento: los reads no re-pagan el replay O(n)).
+        `full=True` re-verifica la cadena completa (arranque del monitor + barrido periódico)."""
         problemas = []
         c = self.conn
         # Consistent WAL snapshot: without a transaction, reads across facts_log, hcma_meta
         # and facts could straddle a concurrent write and falsely report a broken chain or
         # missing facts/events.
         c.execute("BEGIN")
-        # 1) Replay the hash chain.
-        prev_h = ""
-        head = ""
-        seq_total = 0
+        # Ancla externa: se resuelve UNA vez (sirve para el checkpoint firmado del replay incremental
+        # y para el chequeo de integridad/ancla al final).
+        anchor = self._anchor_status()
+        # 1) Replay the hash chain (incremental: desde el checkpoint firmado si es confiable).
+        checkpoint_seq = None
+        checkpoint_head = ""
+        if (not full and anchor and not anchor.get("error")
+                and anchor.get("firma_valida") and not anchor.get("firma_desvinculada")
+                and anchor.get("firma_seq") is not None):
+            checkpoint_seq = int(anchor["firma_seq"])
+            checkpoint_head = anchor["firma_head"]
+        if checkpoint_seq is not None:
+            # Confiar el prefijo SOLO si el head del store en el seq firmado coincide con el ancla.
+            row = c.execute("SELECT hash FROM facts_log WHERE seq=?", (checkpoint_seq,)).fetchone()
+            if row is not None and row["hash"] == checkpoint_head:
+                prev_h = checkpoint_head
+                seq_total = checkpoint_seq
+                rows = c.execute("SELECT seq, payload, hash FROM facts_log WHERE seq > ? ORDER BY seq",
+                                 (checkpoint_seq,)).fetchall()
+            else:
+                checkpoint_seq = None  # prefijo divergido del ancla: replay completo
+        if checkpoint_seq is None:
+            prev_h = ""
+            seq_total = 0
+            rows = c.execute("SELECT seq, payload, hash FROM facts_log ORDER BY seq").fetchall()
+        head = checkpoint_head
         rota = False
-        for r in c.execute("SELECT seq, payload, hash FROM facts_log ORDER BY seq").fetchall():
+        for r in rows:
             seq_total += 1
             h = hashlib.sha256((prev_h + "|" + r["payload"]).encode()).hexdigest()
             if not rota and h != r["hash"]:
@@ -2761,7 +2787,6 @@ class HCMAMemorySQLite:
             "WHERE f.authority != 1").fetchall():
             problemas.append({"tipo": "canonico_sin_autoridad", "key": r["key"],
                               "version": r["version"]})
-        anchor = self._anchor_status()
         if anchor:
             # (hallazgo 18) cualquier ancla inválida/inaccesible/inconsistente => FAIL. verify() NO
             # debe devolver ok=True con un ancla corrupta o desvinculada del store.

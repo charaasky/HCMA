@@ -8,6 +8,21 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Perf (verify): replay incremental desde el checkpoint firmado — 2026-12-10
+
+- **Perf** `hcma/_core/sqlite_memory.py` — `verify(full=False)` (default) confía el prefijo de la
+  cadena congelado por la FIRMA del ancla y re-verifica solo la COLA; `verify(full=True)` hace el
+  replay completo. Los reads por-op ya no re-pagan el replay O(n) de la cadena.
+- **Fix** `architecture/scripts/hcma_monitor_daemon.py` — verificación COMPLETA al arranque
+  (fail-closed: si `signals_from_verify` da tamper, el monitor muere).
+- **Fix** `architecture/scripts/monitor_multiplex.py` — verificación completa PERIÓDICA (backstop,
+  cada `HCMA_FULL_VERIFY_INTERVAL` s, default 300): un prefijo adulterado tras el checkpoint no pasa
+  inadvertido hasta el siguiente barrido.
+- **Test** `architecture/scripts/test_verify_incremental.py` — verify(full=False)==verify(full=True)
+  en store limpio; tamper de prefijo detectado por ambos.
+- **Residual** — el incremental NO re-ve la cadena rota del PREFIJO (solo el head-at-checkpoint); un
+  tamper de un evento no-`write` del prefijo lo detecta el barrido periódico, no el verify() por-op.
+
 ## Fix (security): cerrar overrides de entorno en `signer_uid` + ventana `umask` en `denylist.key` — 2026-12-10
 
 - **Fix** `hcma/_core/signer_uid.py` — el kill-switch por entorno quedó cerrado:

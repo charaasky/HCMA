@@ -332,6 +332,16 @@ def main():
         sys.exit(1)
     print("fachada cargada (store + nonces + epoch)")
 
+    # Verificación COMPLETA al arranque (fail-closed): el verify() por-op es incremental desde el
+    # checkpoint firmado; acá se re-verifica TODO para no servir sobre un prefijo adulterado.
+    import safe_mode as _SM
+    vfull = facade.memory.verify(full=True)
+    if _SM.signals_from_verify(vfull):
+        print(f"MONITOR MUERE: verificación completa detectó tamper: {vfull['problemas'][:3]}",
+              file=sys.stderr)
+        sys.exit(1)
+    print("verificación completa al arranque: OK")
+
     # 3. create sockets (agent(s) + governance), fail-closed: listeners die with the process
     try:
         sockets = _create_socket_agent()   # list of (socket, path)
