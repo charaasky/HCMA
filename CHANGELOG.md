@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (deploy): deploy_monitor_lib.sh no copiaba el cierre de imports del monitor — 2026-12-10
+
+- **Fix** `architecture/scripts/deploy_monitor_lib.sh` — `MODULOS` estaba desincronizado del código.
+  Faltaban `monitor_channels.py` (import **top-level** de `monitor_facade`/`monitor_multiplex`),
+  `safe_mode.py`, `hcma_services.py`, `lean_spec_audit.py` y los MCP (`mcp_catalog`,
+  `mcp_egress_client`, `mcp_egress_proto`, `mcp_ingestor`). Resultado: el monitor moría con
+  `ImportError: No module named 'monitor_channels'` (antes quedaba enmascarado por el fail-closed del
+  denylist, que cortaba antes).
+- **Test** `tests/test_deploy_closure.py` — verifica que `MODULOS` cubre el cierre de imports locales
+  de los módulos raíz del monitor (evita la regresión).
+
 ## Fix (deploy): automatizar la clave del denylist — el monitor no arranca con tombstones sin clave — 2026-12-10
 
 - **Fix** `architecture/setup/hcma-setup.sh` — genera idempotentemente `/etc/hcma/denylist.key`
