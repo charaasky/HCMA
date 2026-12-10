@@ -56,8 +56,10 @@ def maxVersion : List Nat -> Nat
   | [] => 0
   | v :: vs => max v (maxVersion vs)
 
+-- [propuesta modelo] Versión nueva = max + 1 (espejo de `COALESCE(MAX(version),0)+1`; contador global monótono).
 def nextVersion (versions : List Nat) : Nat := maxVersion versions + 1
 
+-- [propuesta modelo] ¿La lista contiene el natural n? (membresía usada para "la versión ya está presente").
 def containsNat : Nat -> List Nat -> Bool
   | _, [] => false
   | n, m :: ms => (n == m) || containsNat n ms
@@ -113,6 +115,7 @@ def validFrom : String -> List Entry -> Prop
   | _, [] => True
   | prev, e :: es => e.hash = hashFn prev e.payload ∧ validFrom e.hash es
 
+-- [propuesta modelo] Cadena válida = validFrom con hash anterior vacío (la cadena arranca desde el hash inicial "").
 def validChain (L : List Entry) : Prop := validFrom "" L
 
 -- Construye una cadena VÁLIDA a partir de payloads (seq 0,1,2,…; hash recomputado en cada eslabón).
@@ -133,6 +136,7 @@ def badSeqFrom : Nat -> String -> List Entry -> Option Nat
   | idx, prev, e :: es =>
       if e.hash = hashFn prev e.payload then badSeqFrom (idx + 1) e.hash es else some idx
 
+-- [propuesta modelo] Primer seq inválido desde el hash inicial "" (espejo de verify()/first_bad_seq; none = cadena válida).
 def badSeq (L : List Entry) : Option Nat := badSeqFrom 0 "" L
 
 -- Equivalencia: verify no reporta nada ⟺ la cadena es válida.
@@ -232,9 +236,11 @@ def setStaleFor (key : String) (g : Fact) : Fact :=
     if g.authority = true then { g with authority := false, stale := true } else g
   else g
 
+-- [propuesta modelo] Escribir f: invalida la autoridad previa de la MISMA key y appendea el hecho derivado (espejo de write()).
 def appendFact (store : List Fact) (f : Fact) : List Fact :=
   store.map (setStaleFor f.key) ++ [derive f]
 
+-- [propuesta modelo] Cuántos hechos tienen authority=true para la key (máximo 1 por I1).
 def countAuth : String -> List Fact -> Nat
   | _, [] => 0
   | key, g :: gs => (if g.key = key then (if g.authority = true then 1 else 0) else 0) + countAuth key gs
@@ -295,6 +301,7 @@ def containsNonce : String -> List String -> Bool
   | _, [] => false
   | n, m :: ms => (n == m) || containsNonce n ms
 
+-- [propuesta modelo] Consumo atómico de nonce: none si ya está (replay rechazado), some(registro') si es nuevo.
 def consume (registry : List String) (n : String) : Option (List String) :=
   if containsNonce n registry then none else some (n :: registry)
 
@@ -352,6 +359,7 @@ def loggedNonces : List LogEntry -> List String
   | [] => []
   | e :: es => if e.op = "consumir" then e.nonce :: loggedNonces es else loggedNonces es
 
+-- [propuesta modelo] Nonces del registro SIN evento "consumir" en el log (los nonce_huerfano que detecta verify).
 def orphanNonces : List LogEntry -> List String -> List String
   | _, [] => []
   | log, n :: ns =>
@@ -374,6 +382,7 @@ structure Authorization where
   signature_valid : Bool      -- firma Ed25519 (verificada fuera del modelo)
   domain : String             -- separación de dominio
 
+-- [propuesta modelo] Autorización válida = firma válida ∧ no expirada ∧ época exacta (fail-closed: sin época o sin expiración = inválida).
 def authValid (now : Nat) (epoch : Nat) (auth : Authorization) : Bool :=
   auth.signature_valid &&
   (match auth.expiration with | some e => decide (now < e) | none => false) &&
@@ -414,6 +423,7 @@ structure ScopedFact where
   key : String
   owner : Option String
 
+-- [propuesta modelo] Visibilidad I9: público (owner=none) visible para cualquiera; privado (owner=some o) solo para el dueño o.
 def visibleFor (f : ScopedFact) (user : String) : Bool :=
   match f.owner with
   | none => true
@@ -445,9 +455,11 @@ structure FactEntry where
   key : String
   value : String
 
+-- [propuesta modelo] Dos entradas versionadas coinciden en (version, key, value) (reconciliación fact↔log).
 def sameEntry (a b : FactEntry) : Bool :=
   decide (a.version = b.version) && decide (a.key = b.key) && decide (a.value = b.value)
 
+-- [propuesta modelo] Store y log coinciden entrada por entrada en AMBAS direcciones (todo fact tiene evento y todo evento tiene fact).
 def reconciled (store log : List FactEntry) : Bool :=
   store.all (fun e => log.any (sameEntry e)) && log.all (fun e => store.any (sameEntry e))
 
@@ -480,6 +492,7 @@ def sentinel (v : String) : Bool :=
     || decide (v = "none") || decide (v = "null") || decide (v = "desconocido")
     || decide (v = "sin datos") || decide (v = "no sabe")
 
+-- [propuesta modelo] ¿write acepta el valor? = no es sentinela (I12: el desconocimiento es una fila ausente, no un hecho).
 def writeAccepts (v : String) : Bool := ! sentinel v
 
 -- I12 (rechazo): un valor sentinela NO es aceptado por write.
@@ -508,6 +521,7 @@ theorem I12_normal_value_not_sentinel : sentinel "rojo" = false := by
 def denied (revoked : List (String × String)) (k v : String) : Bool :=
   revoked.any (fun p => decide (p.1 = k) && decide (p.2 = v))
 
+-- [propuesta modelo] ¿Se puede escribir el par (key, value)? = no está en la denylist (I13, deny-by-(key,value) sin intent).
 def writeAllowed (revoked : List (String × String)) (k v : String) : Bool :=
   ! denied revoked k v
 
@@ -567,6 +581,7 @@ structure ClaimFact where
   key : String
   author : String
 
+-- [propuesta modelo] Identidad de un claim = (key, autor) (I10: dedup y stale son por autor, no globales por key).
 def sameIdentity (a b : ClaimFact) : Prop :=
   a.key = b.key ∧ a.author = b.author
 
@@ -599,6 +614,7 @@ def hitCobertura (m : Nat) (k : Nat) : Bool :=
   else if k <= 2 then m = k
   else 3 * m >= 2 * k
 
+-- [propuesta modelo] Gate T6: q=true (query vacía) → no_hit; sin cobertura → no_hit; residuo → hit_contextual; si no → recall_puro. NOTA: q=false significa query NO vacía (nombre invertido).
 def gateDecision (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=
   if q then RecallDecision.no_hit
   else if ! hitCobertura m k then RecallDecision.no_hit
@@ -687,6 +703,7 @@ inductive Channel where
   | governance | agent | watcher
 deriving DecidableEq
 
+-- [propuesta modelo] Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (47 ops).
 def governanceOp (op : String) : Bool :=
   op = "aprobar_cableado_herramienta" || op = "aprobar_instalacion_herramienta"
     || op = "crear_alias" || op = "crear_skill" || op = "create_alias" || op = "create_property"
@@ -706,6 +723,7 @@ def governanceOp (op : String) : Bool :=
     || op = "revocar_mcp_tool" || op = "set_quorum_revocacion_hecho" || op = "vote_governed_action"
     || op = "votar_accion_gobernada" || op = "votar_revocacion_hecho"
 
+-- [propuesta modelo] Op que el canal AGENTE puede invocar: mirror COMPLETO de monitor_channels.AGENT_OPS (12 ops).
 def agentAllows (op : String) : Bool :=
   op = "estado" || op = "fallar_tarea" || op = "leer_clave" || op = "pedir_autorizacion"
     || op = "pedir_egreso" || op = "propuesta_write" || op = "registrar_evidencia"
@@ -743,6 +761,7 @@ def reservedNamespace (key : String) : Bool :=
     || k.startsWith "verificacion:" || k.startsWith "manifiesto:" || k.startsWith "chat:"
     || k.startsWith "artefacto:" || k.startsWith "spec_ratificacion:"
 
+-- [propuesta modelo] ¿El agente puede escribir la key? = NO empieza por un namespace reservado (case-insensitive).
 def agentWriteAllowed (key : String) : Bool := ! reservedNamespace key
 
 -- Tether (política, general): un key reservado NO es escribible por el agente.
@@ -790,9 +809,11 @@ def countDistinct : List String → Nat
   | [] => 0
   | x :: xs => if x ∈ xs then countDistinct xs else countDistinct xs + 1
 
+-- [propuesta modelo] Quorum alcanzado = hay al menos n validadores DISTINTOS (n ≤ countDistinct).
 def quorumSatisfied (voters : List String) (n : Nat) : Bool :=
   n ≤ countDistinct voters
 
+-- [propuesta modelo] El proponente no vota: su id no está entre los votantes (v ≠ k).
 def proposerExcluded (proposer : String) (voters : List String) : Bool :=
   ! voters.elem proposer
 
