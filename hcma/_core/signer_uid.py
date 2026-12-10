@@ -12,7 +12,7 @@ signer user (`hcma-signer`), with mode 600 and a different owner. The runtime/ag
 can NOT read it due to filesystem permissions (not just by convention).
 
 3-UID model (Fable 5th revision ruling):
-  humano   : the interactive user (charasky) — reviews and confirms on THEIR TTY.
+  humano   : the interactive user (the operator, whoever installs) — reviews on THEIR TTY.
   agente   : hcma-agent  — runs the runtime. WITHOUT access to the private key NOR sudo to the
              signer.
   firmante : hcma-signer — owns the Ed25519 private key. Only signs; no login shell.

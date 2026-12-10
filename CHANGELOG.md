@@ -8,6 +8,26 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (portabilidad): elimino el último `charasky` hardcodeado de producto/deploy — 2026-12-10
+
+El instalador principal ya tomaba `DASH_USER` (fail-closed), pero quedaban defaults con
+`/home/charasky` en producto/deploy:
+
+- **Fix** `architecture/scripts/gvisor_monitoring.py` — `HOST_HOME` (blacklist de paths sensibles del
+  sandbox gVisor) pasaba de default `/home/charasky` a `os.path.expanduser("~")` (genérico). El
+  instalador debe setear `HCMA_HOST_HOME` al home real del operador cuando el watcher corre como root.
+- **Fix** `architecture/px-motor/deploy.sh` — `LEGACY_KEY` (migración #120) se deriva del operador
+  (`SUDO_USER` vía `getent passwd`), ya no de `/home/charasky`.
+- **Docstring/comentarios** `hcma/_core/signer_uid.py`, `architecture/firecracker/deploy.sh`,
+  `architecture/setup/hcma-setup.sh` — dejan de nombrar a `charasky`.
+- **Scripts ad-hoc** `tests/h45_real_extraction.py`, `tests/pawsx_denylist.py` — `REPO`/`sys.path` se
+  derivan de `__file__`, no de `/home/charasky/Documentos/HMC`.
+- **Residual (histórico, no configuración)** `architecture/scripts/register_governance_incident.py`
+  conserva `session_id="humano:charasky"` porque es el registro de un incidente REAL ya ocurrido
+  (cambiarlo falsificaría el dato). Ídem `arquitectura/gvisor/.../rootfs/...` (artefactos legacy) y
+  `docs/*.md`/`CHANGELOG.md`/`review-notes/*.md`.
+- **Verificado por ejecución** — `sh -n` en los 3 `.sh`; `ast.parse` en los `.py`; suite completa verde.
+
 ## Fix (seguridad): `--pin` fail-closed sin firma + `HCMA_SIGNER_HOME` dinámico — 2026-12-10
 
 - **Fix** `hcma_attest.py` — `--pin <fingerprint>` ahora FALLA (exit 3) si la firma no trae fingerprint

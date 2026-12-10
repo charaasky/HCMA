@@ -40,10 +40,10 @@ PATRONES_SYSCALL = [
     ("tampering",   re.compile(r"\b(chmod|rename|truncate|unlink)\b", re.I)),
 ]
 
-# Host operator home — deployment-specific, NOT a hardcoded author path (issue #120).
-# The reference install uses /home/charasky; a non-author host MUST set HCMA_HOST_HOME to the real
-# operator home (the default below only matches the reference install).
-HOST_HOME = os.environ.get("HCMA_HOST_HOME", "/home/charasky")
+# Host operator home — deployment-specific (issue #120). Sin override, se usa el home del proceso
+# actual (genérico, NO un path de autor). El instalador DEBE setear HCMA_HOST_HOME al home real del
+# operador cuando el watcher corre como root (ahí `~` es /root, no el home del operador).
+HOST_HOME = os.environ.get("HCMA_HOST_HOME") or os.path.expanduser("~")
 
 # Sensitive path BLACKLIST — inherited from the "framework secure" eBPF LSM (motor-go/lsm.bpf.c
 # sensitive_write_path_{a,b}, lsm.go, rules.go): "if a process tried to touch something it should
