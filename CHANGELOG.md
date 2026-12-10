@@ -8,6 +8,32 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (seguridad): safe-mode revisado por Claude — fail-closed + exención acotada + sin deadlock — 2026-12-10
+
+Revisión adversarial (Claude Opus) del cableado de safe-mode. Hallazgos y correcciones:
+
+- **Bug fail-open** `architecture/scripts/safe_mode.py` — `quorum_signal`/`incident_signals` tragaban
+  toda excepción y devolvían `{}`; si `list_incidents()` fallaba (incidente malformado), la señal
+  `escape` (que NO cubre `verify()`) se suprimía en silencio y la escritura se aceptaba. Ahora la
+  excepción PROPAGA al except global del monitor (deniega, fail-closed).
+- **Bug deadlock** `architecture/scripts/monitor_channels.py` — `bloquear_incidente` no estaba en
+  `GOVERNANCE_OPS`: un incidente en `DETECTED` no se podía transicionar (sellado permanente). Ahora
+  está en `GOVERNANCE_OPS`; espejo Lean (`governanceOp`) y manifiesto regenerados.
+- **Bug operabilidad** `architecture/scripts/monitor_facade.py` — en FROZEN el humano no podía LISTAR
+  incidentes/acciones para conducir la salida. Ahora `incidentes_activos` y `listar_acciones_gobernadas`
+  quedan exentas (observan, no mutan).
+- **Exención acotada** `_execute_action_governed` re-valida safe-mode para acciones NO-incidente
+  (`aprobar_herramienta`, `detener_servicio`): no corren en FROZEN/DEGRADED (parar detección con el
+  store comprometido es el peor momento). Solo los tipos de INCIDENTE salen de safe-mode.
+- **Contaminación alcanzable** `registrar_incidente` ahora en `WATCHER_OPS`: el TCB del host puede
+  crear el incidente `vector=contaminacion` que `incident_signals` ya lee. Falta que el SOC lo emita.
+- **Tests** `test_safe_mode_enforced.py` (+4 casos: regresión de exención/bloquear/leer lifecycle),
+  `test_monitor_redteam.py` (`ORFANOS_DOCUMENTADOS` actualizado: `registrar/bloquear_incidente` dejaron
+  de ser huérfanas).
+- **Verificado por ejecución** — `test_safe_mode_enforced.py` (0 FAIL), `test_governed_action.py`
+  (0 FAIL), `test_monitor_redteam.py` (OK), `test_lean_differential.py` (35/35, mirror 60 ops),
+  `test_lean_spec_audit.py` (0 FAIL); suite completa 232, 0 fail.
+
 ## Fix (seguridad): safe-mode COMPLETO al write-path (escape/contaminacion/lectura + exención) — 2026-12-10
 
 - **Corrección (fail-closed)** `architecture/scripts/monitor_facade.py` — el gate de safe-mode ahora

@@ -177,6 +177,16 @@ _SAFE_MODE_EXEMPT_OPS = frozenset({
     # acción gobernada (quorum para rehabilitar/eliminar/aprobar): proponer + votar
     "proponer_accion_gobernada", "propose_governed_action",
     "vote_governed_action", "votar_accion_gobernada",
+    # LECTURAS del lifecycle (observar, no mutar): en FROZEN el humano debe poder ver QUÉ incidente
+    # rehabilitar y QUÉ acciones gobernadas están pendientes (si no, no puede conducir la salida).
+    "incidentes_activos", "listar_acciones_gobernadas",
+})
+
+# Tipos de acción gobernada que SÍ son el camino de salida de safe-mode (incidentes). Los demás
+# (aprobar herramienta, detener servicio) mutan estado/detección y se RE-VALIDAN contra safe-mode al
+# ejecutarse (no deben correr en FROZEN/DEGRADED).
+_INCIDENT_ACTION_TYPES = frozenset({
+    "rehabilitar_incidente", "eliminar_incidente", "parchear_rehabilitar_incidente",
 })
 
 
@@ -953,6 +963,20 @@ class MonitorFacade:
         """Ejecuta el DOMINIO de una acción gobernada al alcanzar el quorum. Mapea el tipo a la
         transición correspondiente (incidentes/herramientas). Devuelve {ok, ...}."""
         payload = payload or {}
+        # (safe-mode) solo las acciones de INCIDENTE son el camino de salida de FROZEN/DEGRADED.
+        # Las acciones NO-incidente (aprobar herramienta, detener servicio) mutan estado/detección y
+        # se RE-VALIDAN contra safe-mode: no deben ejecutarse con el store comprometido (p.ej. parar
+        # un servicio de detección en el peor momento).
+        if action_type not in _INCIDENT_ACTION_TYPES:
+            import safe_mode as _SM
+            _signals = _SM.signals_from_verify(self.memory.verify())
+            _signals.update(_SM.quorum_signal(self.memory))
+            _signals.update(_SM.incident_signals(self.memory))
+            _sm = _SM.evaluate(_signals)
+            if not _SM.accepts_write(_sm["nivel"]):
+                return {"ok": False,
+                        "detalle": f"safe_mode {_sm['estado']}: acción gobernada rechazada "
+                                   f"({', '.join(_sm['razones']) or 'señal activa'})"}
         if action_type == "rehabilitar_incidente":
             import incident_lifecycle as INC
             return {"ok": INC.rehabilitate(self.memory, objective, author)}

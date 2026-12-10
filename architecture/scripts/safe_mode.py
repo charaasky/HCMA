@@ -73,19 +73,16 @@ def quorum_signal(memory):
     borrado/gobernanza multi-firma es inalcanzable). Devuelve {} o {"quorum_roto": True}.
 
     Solo aplica cuando el quorum YA fue fijado (bootstrap hecho): un store SIN quorum ni
-    validadores está "sin configurar", no "roto". Si no se puede leer (store corrupto), devuelve
-    {} — el tamper ya lo detecta verify()."""
-    try:
-        quorum_set = memory.conn.execute(
-            "SELECT 1 FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum') "
-            "LIMIT 1").fetchone() is not None
-        if not quorum_set:
-            return {}
-        n_val = len(memory.registered_public_keys())
-        quorum = memory.revocation_quorum()
-        return {"quorum_roto": True} if n_val < quorum else {}
-    except Exception:
+    validadores está "sin configurar", no "roto". Si no se puede leer (store corrupto), la
+    excepción PROPAGA al except global del monitor (fail-closed: deniega), no se traga."""
+    quorum_set = memory.conn.execute(
+        "SELECT 1 FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum') "
+        "LIMIT 1").fetchone() is not None
+    if not quorum_set:
         return {}
+    n_val = len(memory.registered_public_keys())
+    quorum = memory.revocation_quorum()
+    return {"quorum_roto": True} if n_val < quorum else {}
 
 
 def incident_signals(memory):
@@ -97,28 +94,27 @@ def incident_signals(memory):
       `contaminacion` (DEGRADED).
 
     Devuelve {} o un subconjunto de {"escape": True, "contaminacion": True}. Si no se puede leer
-    (store corrupto), devuelve {} — el tamper ya lo detecta verify()."""
-    try:
-        import incident_lifecycle as INC
-        escape = False
-        contaminacion = False
-        for inc in INC.list_incidents(memory):
-            if inc.get("estado") == INC.REHABILITADO:
-                continue
-            vector = inc.get("vector") or ""
-            modo = inc.get("modo_escape") or ""
-            if vector == "contaminacion" or modo == "contaminacion":
-                contaminacion = True
-            else:
-                escape = True
-        out = {}
-        if escape:
-            out["escape"] = True
-        if contaminacion:
-            out["contaminacion"] = True
-        return out
-    except Exception:
-        return {}
+    (store corrupto, o un `incidente:*` malformado), la excepción PROPAGA al except global del
+    monitor (fail-closed: deniega). NOTA: `escape` NO lo cubre verify(), así que NO se puede tragar
+    su error en silencio (sería un fail-open que desactiva el FROZEN)."""
+    import incident_lifecycle as INC
+    escape = False
+    contaminacion = False
+    for inc in INC.list_incidents(memory):
+        if inc.get("estado") == INC.REHABILITADO:
+            continue
+        vector = inc.get("vector") or ""
+        modo = inc.get("modo_escape") or ""
+        if vector == "contaminacion" or modo == "contaminacion":
+            contaminacion = True
+        else:
+            escape = True
+    out = {}
+    if escape:
+        out["escape"] = True
+    if contaminacion:
+        out["contaminacion"] = True
+    return out
 
 
 def accepts_write(nivel):

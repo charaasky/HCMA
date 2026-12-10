@@ -51,15 +51,28 @@ stateDiagram-v2
 | `escape` | `incident_signals(memory)` (incidente abierto no rehabilitado) | `FROZEN` | rechaza lectura y escritura |
 | `contaminacion` | `incident_signals(memory)` (incidente `vector=contaminacion`) | `DEGRADED` | rechaza escritura |
 
-**Exención:** las ops de LIFECYCLE de incidentes (`registrar/bloquear/cuarentenar/revisar/parchear/
-rehabilitar/eliminar_incidente`) y de acción gobernada (`proponer/votar`) están EXENTAS: son el camino
-del HUMANO para resolver el incidente y salir de safe-mode (sin esto un escape dejaría el sistema
+**Exención (camino de salida):** las ops de LIFECYCLE de incidentes (`registrar/bloquear/cuarentenar/
+revisar/parchear/rehabilitar/eliminar_incidente`), las LECTURAS del lifecycle (`incidentes_activos`,
+`listar_acciones_gobernadas`) y las de acción gobernada (`proponer/votar`) están EXENTAS: son el camino
+del HUMANO para ver/resolver el incidente y salir de safe-mode (sin esto un escape dejaría el sistema
 sellado sin forma de rehabilitar). Ver `test_safe_mode_enforced.py`.
 
-**Contrato del detector de contaminación:** la máquina ya LEE incidentes `vector=contaminacion`; el
-SOC (`memory_soc.scan`, que corre en el gateway/dashboard) debe REGISTRAR ese incidente vía
-`registrar_incidente` cuando detecta contaminación de memoria (hoy lo registra como telemetría). Es
-una línea de integración aguas arriba, no un hueco en safe-mode.
+**Exención NO total:** al EJECUTAR una acción gobernada, solo los tipos de INCIDENTE
+(`rehabilitar/eliminar/parchear_rehabilitar_incidente`) corren en FROZEN/DEGRADED. Las acciones NO-
+incidente (`aprobar_instalacion/cableado_herramienta`, `detener_servicio`) se RE-VALIDAN contra
+safe-mode y se rechazan si el sistema no está NORMAL (parar un servicio de DETECCIÓN con el store
+comprometido es el momento equivocado).
+
+**Fail-closed en las señales:** `quorum_signal`/`incident_signals` NO tragan excepciones: si no se
+puede leer el estado (store corrupto, incidente malformado), la excepción propaga al except global del
+monitor y la op se DENIEGA. En particular `escape` no lo cubre `verify()`, así que su error no puede
+silenciarse.
+
+**Contrato del detector de contaminación:** la máquina ya LEE incidentes `vector=contaminacion`, y
+`registrar_incidente` está en `WATCHER_OPS` (el TCB del host puede crearlo). El SOC (`memory_soc.scan`,
+en el gateway/dashboard) debe REGISTRAR ese incidente vía `registrar_incidente` cuando detecta
+contaminación de memoria (hoy lo registra como telemetría). Es la última línea de integración aguas
+arriba, no un hueco en safe-mode.
 
 La detección de escape sigue siendo **atribución, no prevención** (T9): `FROZEN` es la *respuesta*
 a la detección, no un reemplazo de la contención. El auditor offline (`hcma_audit.py`) es la única
