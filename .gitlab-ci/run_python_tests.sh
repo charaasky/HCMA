@@ -13,7 +13,8 @@ set -u
 
 fail=0
 count=0
-for d in architecture/scripts architecture/dashboard; do
+# tests/ también se corre (auditoría: el CI solo ejecutaba architecture/scripts y dashboard).
+for d in architecture/scripts architecture/dashboard tests; do
   for f in "$d"/test_*.py; do
     [ -f "$f" ] || continue
     count=$((count + 1))
