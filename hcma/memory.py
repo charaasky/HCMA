@@ -46,7 +46,9 @@ class GovernedMemory:
             raise ValueError("key must be a non-empty string")
         violacion = agent_key_violation(key)
         if violacion is not None:
-            raise PermissionError(f"{violacion} (key={key!r})")
+            if violacion[0] == "reserved":
+                raise PermissionError(violacion[1])
+            raise ValueError(violacion[1])
         return self._mem.write(key, value, unit=unit, source="base", verified=False,
                                session_id=session_id)
 

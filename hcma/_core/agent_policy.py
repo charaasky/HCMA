@@ -3,31 +3,30 @@
 """agent_policy.py — política de claves del AGENTE (fuente única de verdad, sin dependencias).
 
 La comparten la librería `hcma` (GovernedMemory) y el monitor (MonitorFacade) para que research y
-full apliquen EXACTAMENTE la misma regla. Antes la lista vivía en `monitor_facade.py`; extraerla acá
-cierra la deriva entre las dos vistas.
+full apliquen EXACTAMENTE la misma regla. `agent_key_violation(key)` devuelve None (admisible) o
+`(tipo, detalle)`:
 
-`agent_key_violation(key)` decide si un key que propone el agente es admisible, en TRES capas (en
-orden). Devuelve la razón de rechazo o None:
+  ("reserved", ...)  -> el agente intenta alcanzar un namespace reservado (escalada) -> PermissionError
+  ("malformed", ...) -> clave mal formada (higiene) -> ValueError
 
-1. **Sin caracteres invisibles/de control/formato** — rechaza por CATEGORÍA Unicode (Cc control,
-   Cf formato, Zs espacio, Zl/Zp separadores) los espacios de ancho cero (ZWSP U+200B), guion
-   blando (U+00AD), NBSP (U+00A0), tab/newline/DEL, controles bidi (U+202A–U+202E, U+2066–U+2069),
-   BOM (U+2060/U+FEFF), joiners (U+200C/U+200D) y LRM/RLM. La normalización NFKC NO los elimina, así
-   que sin esta capa son un bypass real (`chu<ZWSP>nk:` no colisiona con `chunk:`).
+Dos mecanismos:
 
-2. **Prefijo de namespace ASCII** — si el key tiene `:` (namespace), el PREFIX (antes del primer
-   `:`) debe ser ASCII tras NFKC+casefold. NFKC unifica ancho (`Ｃ`→`C`) y case (`Chunk`→`chunk`),
-   pero NO homoglifos de script (la `с` cirílica U+0441 no se convierte en `c`). Un prefijo con
-   letras no-ASCII (cirílico, CJK, …) se rechaza por ALLOWLIST de alfabeto. El CUERPO del key
-   (después del `:`) puede ser cualquier idioma; un key SIN `:` (bare) tampoco se restringe, porque
-   la denylist ASCII de la capa 3 no puede colisionar con un prefijo no-ASCII.
+A) **Denylist de namespaces** (`RESERVADOS_AGENTE` + `RESERVADOS_AGENTE_EXTRA`), con detección de
+   OFUSCACIÓN: el prefijo se normaliza (NFKC+casefold), se le quitan invisibles/espacios y se mapea
+   un subconjunto de confusables (cirílico/griego → latín, UTS #39 parcial) antes de comparar. Así
+   `chunk:`, `Ｃｈｕｎｋ:`, `сhunk:` (с cirílica), `chunk<ZWSP>:` y `pr<ZWSP>op:` caen todos como
+   reservados.
 
-3. **Denylist de namespaces reservados** (`RESERVADOS_AGENTE`) — el agente no escribe estado de
-   gobernanza, derivados ni infraestructura. Sigue siendo una DENYLIST (no un allowlist) porque el
-   espacio de dominios de hechos es ABIERTO (`auto:`, `sim:`, `banco:`, keys bare, …): no se puede
-   enumerar lo que el agente SÍ puede escribir. La disciplina que evita que un namespace NUEVO
-   herede permisos es el mirror Lean (`reservedNamespace`) + `test_refinement_lean.py`, que pinean la
-   tupla: agregar un namespace de gobernanza exige agregarlo acá o el test de conformance falla.
+B) **Higiene de claves** (`key_hygiene_violation`): rechaza espacios al inicio/fin, control/formato/
+   sustitutos/privados/sin-asignar (Cc/Cf/Cs/Co/Cn/Zl/Zp), espacios no-ASCII (Zs≠espacio),
+   caracteres de compatibilidad (NFKC≠NFC: full-width/ligaduras) y mezcla latín+cirílico en una
+   palabra. Permite acentos, CJK, árabe/persa (ZWNJ/ZWJ entre letras no latinas), cirílico/griego
+   puros y griego+latín científico (Δp, σ_max).
+
+`RESERVADOS_AGENTE` y `_norm_key_guard` están espejados 1:1 en `spec/lean/HCMA.lean`
+(`reservedNamespace`) y pineados por `test_refinement_lean.py` / `test_lean_differential.py`: NO se
+tocan. `RESERVADOS_AGENTE_EXTRA` (prop:/uso:) vive aparte hasta fundirse en el mirror Lean en un
+commit separado (disciplina de goldens); el modelo Lean aún no modela esta capa ni la higiene.
 """
 import unicodedata
 
@@ -58,10 +57,33 @@ RESERVADOS_AGENTE = (
     "spec_ratificacion:",
 )
 
-# Categorías Unicode rechazadas en un key de agente (capa 1): control, formato/invisible, espacio y
-# separadores de línea/párrafo. Cubre ZWSP, guion blando, NBSP, tab/newline/DEL, bidi, BOM,
-# joiners y LRM/RLM sin listarlos uno por uno.
-_CATEGORIAS_INVISIBLES = frozenset(("Cc", "Cf", "Zs", "Zl", "Zp"))
+# (auditoría externa) namespaces que escribe CÓDIGO DE CONFIANZA y que el agente no debe sembrar,
+# pero que NO están en RESERVADOS_AGENTE (ese tuple está espejado 1:1 en Lean y pineado por el test
+# de conformance). Se mantienen aparte para no romper el espejo; la fusión en RESERVADOS_AGENTE +
+# actualización de `reservedNamespace` (Lean) y `expected_reserved` (test) queda como commit aparte.
+RESERVADOS_AGENTE_EXTRA = (
+    "prop:",  # alias de propiedad (create_property); prop_targets() lee SIN filtrar verified
+    "uso:",   # contador de uso de skills (skill_lib.record_usage); skills.py lee SIN filtrar verified
+)
+RESERVADOS_AGENTE_TODOS = RESERVADOS_AGENTE + RESERVADOS_AGENTE_EXTRA
+
+# Categorías Unicode que no tienen lugar en una clave de agente: control, formato (ancho cero,
+# soft hyphen, bidi), sustitutos, uso privado, sin asignar, separadores de línea/párrafo.
+_CATS_PROHIBIDAS = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
+# ZWNJ/ZWJ son ortografía legítima en persa/árabe/indias: se permiten SOLO entre dos letras no latinas.
+_ZW_JOINERS = frozenset({"\u200c", "\u200d"})
+
+# Confusables visuales (subconjunto de UTS #39) -> latín, para detectar un namespace reservado
+# escrito TODO en cirílico/griego. La mezcla latín+cirílico en una palabra ya se rechaza por higiene.
+_CONFUSABLES = {
+    # cirílico
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ј": "j",
+    "ѕ": "s", "һ": "h", "ԁ": "d", "ԛ": "q", "ԝ": "w", "к": "k", "н": "h", "м": "m", "т": "t",
+    "ӏ": "l",
+    # griego
+    "α": "a", "ο": "o", "ρ": "p", "ν": "v", "υ": "u", "ι": "i", "κ": "k", "τ": "t", "χ": "x",
+    "ε": "e",
+}
 
 
 def _norm_key_guard(key):
@@ -70,40 +92,88 @@ def _norm_key_guard(key):
     `key.startswith(RESERVADOS_AGENTE)` distingue mayúsculas y variantes de ancho Unicode:
     `Chunk:x` o `Ｃｈｕｎｋ:x` evadirían la comparación de prefijo. NFKC+casefold los normaliza
     (ancho y case) antes de comparar. NOTA honesta: NFKC NO unifica homoglifos de script (cirílico↔
-    latino); eso lo cubre la capa 2 (prefijo ASCII). El key almacenado queda como vino; lo que
-    importa es que no empiece por un namespace reservado en su forma canónica."""
+    latino); eso lo cubre el mapeo de confusables en `agent_key_violation`. El key almacenado queda
+    como vino; lo que importa es que no empiece por un namespace reservado en su forma canónica."""
     return unicodedata.normalize("NFKC", key).casefold()
 
 
-def _has_invisible_or_control(key):
-    """True si el key contiene un carácter de control/formato/espacio (capa 1)."""
-    for ch in key:
-        if unicodedata.category(ch) in _CATEGORIAS_INVISIBLES:
-            return True
-    return False
+def _script(ch):
+    try:
+        return unicodedata.name(ch).split(" ", 1)[0]
+    except ValueError:
+        return "UNKNOWN"
 
 
-def _namespace_prefix_ascii(key):
-    """True si el PREFIX (antes del primer ':') es ASCII tras NFKC+casefold (capa 2).
+def _es_letra_o_marca(ch):
+    return unicodedata.category(ch)[0] in ("L", "M")
 
-    Bloquea `сhunk:` (с cirílica) y cualquier prefijo no-ASCII, pero admite ancho completo
-    (`Ｃｈｕｎｋ` → `chunk` por NFKC) para que lo rechace la capa 3 como reservado. Un key SIN ':'
-    (bare) no tiene namespace: su cuerpo puede ser cualquier idioma (la capa 3 no puede colisionar
-    con un prefijo no-ASCII)."""
-    prefix = _norm_key_guard(key.split(":", 1)[0])
-    return all(ch.isascii() for ch in prefix)
+
+def _quitar_invisibles(s):
+    """Quita espacios, control y formato: `chunk<ZWSP> :x` -> `chunk:x` (solo para DETECTAR)."""
+    return "".join(c for c in s
+                   if not (c.isspace() or unicodedata.category(c) in _CATS_PROHIBIDAS))
+
+
+def _esqueleto(s):
+    """Mapea confusables cirílicos/griegos a latín (solo para comparar contra la denylist)."""
+    return "".join(_CONFUSABLES.get(c, c) for c in s)
+
+
+def key_hygiene_violation(key):
+    """Motivo (str) si `key` es una clave mal formada para un escritor NO confiable; None si ok.
+
+    No reescribe la clave: la rechaza. Reglas:
+      - sin espacios al inicio/fin;
+      - sin control/formato/privados/sin asignar ni espacios no-ASCII (ZWNJ/ZWJ solo entre dos
+        letras no latinas);
+      - sin caracteres de compatibilidad (full-width, ligaduras: NFKC != NFC);
+      - sin mezclar latín y cirílico dentro de una misma palabra (homoglifos).
+    Se permiten: acentos, CJK, árabe/persa, cirílico o griego solos, griego+latín (Δp, σ_max).
+    """
+    if key != key.strip():
+        return "espacios al inicio o al final"
+    n = len(key)
+    for i, ch in enumerate(key):
+        cat = unicodedata.category(ch)
+        if ch in _ZW_JOINERS:
+            ok = (0 < i < n - 1 and _es_letra_o_marca(key[i - 1]) and _es_letra_o_marca(key[i + 1])
+                  and _script(key[i - 1]) != "LATIN" and _script(key[i + 1]) != "LATIN")
+            if not ok:
+                return f"carácter de formato no permitido U+{ord(ch):04X}"
+            continue
+        if cat in _CATS_PROHIBIDAS:
+            return f"carácter de control/formato no permitido U+{ord(ch):04X}"
+        if cat == "Zs" and ch != " ":
+            return f"espacio no ASCII no permitido U+{ord(ch):04X}"
+    if unicodedata.normalize("NFKC", key) != unicodedata.normalize("NFC", key):
+        return "caracteres de compatibilidad Unicode (full-width/ligaduras)"
+    palabra = set()
+    for ch in key + " ":
+        if ch.isalnum() or _es_letra_o_marca(ch):
+            if unicodedata.category(ch)[0] == "L":
+                palabra.add(_script(ch))
+        else:
+            if "LATIN" in palabra and "CYRILLIC" in palabra:
+                return "mezcla latín y cirílico en una palabra (homoglifos)"
+            palabra = set()
+    return None
 
 
 def agent_key_violation(key):
-    """Razón por la que el AGENTE NO puede escribir `key`, o None si es admisible.
-
-    Compone las tres capas en orden. Las capas 1 y 2 normalizan/validan el input ANTES de la
-    denylist (capa 3), porque el bypass demostrado era justamente evadir la comparación de prefijo
-    con caracteres invisibles u homoglifos que NFKC no normaliza."""
-    if _has_invisible_or_control(key):
-        return "key contiene caracteres de control/formato/espacio (invisibles)"
-    if ":" in key and not _namespace_prefix_ascii(key):
-        return "namespace (prefijo) no-ASCII: el prefijo debe ser ASCII [a-z0-9_]+"
-    if _norm_key_guard(key).startswith(RESERVADOS_AGENTE):
-        return f"namespace reservado: {key.split(':', 1)[0]}"
+    """Chequeo completo de clave para el AGENTE. None si ok; si no, (tipo, detalle):
+         ("reserved", ...)  -> intento de alcanzar un namespace reservado (PermissionError)
+         ("malformed", ...) -> clave mal formada (ValueError)
+    Va ADEMÁS de `_norm_key_guard(key).startswith(RESERVADOS_AGENTE)`, no en lugar de él.
+    """
+    base = _norm_key_guard(key)
+    if base.startswith(RESERVADOS_AGENTE_TODOS):
+        return ("reserved", f"namespace reservado: {key.split(':', 1)[0]}")
+    # Intento OFUSCADO de alcanzar un reservado (invisibles / confusables): es un intento de
+    # escalada, se clasifica como "reserved" aunque la clave guardada no empezara por el prefijo.
+    sonda = _esqueleto(_quitar_invisibles(base))
+    if sonda.startswith(RESERVADOS_AGENTE_TODOS):
+        return ("reserved", "namespace reservado (ofuscado con caracteres invisibles/confusables)")
+    motivo = key_hygiene_violation(key)
+    if motivo:
+        return ("malformed", f"clave inválida: {motivo}")
     return None
