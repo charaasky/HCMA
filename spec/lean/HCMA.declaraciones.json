@@ -2,6 +2,7 @@
   "declaraciones": [
     {
       "axiomas": [],
+      "derivado": false,
       "hash": "99277587d7589ee7f3c28be773dd61785df182a8d86ca92cb097d1c217488383",
       "kind": "opaque",
       "nl": "── I3 / I4: cadena de hash ──────────────────────────────────────────────────────────\nhashFn prev payload = sha256(prev ++ \"|\" ++ canon(payload)).hexdigest()  (opaque: no la definimos)",
@@ -12,6 +13,7 @@
       "axiomas": [
         "hashFn_injective"
       ],
+      "derivado": false,
       "hash": "f009b7ab370915bdec6db4e043a41cf6e5912bd765ed1088f14b663ca39fac13",
       "kind": "axiom",
       "nl": "Hipótesis criptográfica de SHA-256 (no demostrable en Lean): a prev FIJADO, payloads distintos\ndan hashes distintos (resistencia a colisiones).",
@@ -20,7 +22,8 @@
     },
     {
       "axiomas": [],
-      "hash": "0390b0f745c5a10dcc3f69a305a1c7be32b372943227d1fe749ec51a5421baac",
+      "derivado": false,
+      "hash": "56914bf3f5a7bf1bfc679ff6c543c76d2984e0595a76839fd9b24c67a64fa4f7",
       "kind": "def",
       "nl": "head de la cadena: pliega hashFn sobre los payloads (el más viejo primero).",
       "nombre": "chainHead",
@@ -28,6 +31,7 @@
     },
     {
       "axiomas": [],
+      "derivado": false,
       "hash": "a872f310a9f02d3222f0120150b1129a9ac0088bc2482c2acc6637dba44f7eb1",
       "kind": "theorem",
       "nl": "I3 + I4 (append-only): appendear `p` produce el head a partir del head VIEJO y `p`.",
@@ -38,6 +42,7 @@
       "axiomas": [
         "hashFn_injective"
       ],
+      "derivado": false,
       "hash": "46939c36b80acdd4dd300e3e4c74096446faf68fd6a8612149aede418a3ce462",
       "kind": "theorem",
       "nl": "Tamper-evidence (nivel fold): cambiar UN payload cambia el head (fingerprint de toda la historia).",
@@ -46,7 +51,8 @@
     },
     {
       "axiomas": [],
-      "hash": "46b5996b5ea9b1ec00aec45048db645dbd7e11ea988183e4f2f5c4486b1d073d",
+      "derivado": false,
+      "hash": "4d6b8eb42e16cc80559d3453b06c2f5f0f8ab4fe9ce69a27edbae2eb6df6629e",
       "kind": "def",
       "nl": "I2: la versión nueva es max(versiones)+1 (monótona, nunca reusa). Espejo de\n`COALESCE(MAX(version),0)+1` en write().",
       "nombre": "maxVersion",
@@ -54,7 +60,8 @@
     },
     {
       "axiomas": [],
-      "hash": "9a08f56422420049b4af6733382670bcba00c4a98115516d564c506e5c72bd1c",
+      "derivado": false,
+      "hash": "01fe0aef8339b9d9d8c30214e8cb8f1d45f6525c40c663c35b27e1758e382d3e",
       "kind": "def",
       "nl": "",
       "nombre": "nextVersion",
@@ -62,7 +69,8 @@
     },
     {
       "axiomas": [],
-      "hash": "31403336fe3b6afd539a3bb38a1da3983fe7cc7e9cfd8f6fae6876a9874f4cff",
+      "derivado": false,
+      "hash": "e88513f014404a682aa4d80c4ada2c510d535e67dd0cc52d552313ee6e3ff5b7",
       "kind": "def",
       "nl": "",
       "nombre": "containsNat",
@@ -73,6 +81,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": false,
       "hash": "80935e182a8ccf5b9567e4b6e1cfe425a87617f48b02d27e06627660c5064e3c",
       "kind": "theorem",
       "nl": "lema: toda versión presente (containsNat=true) es ≤ max.",
@@ -84,6 +93,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": false,
       "hash": "91362221b9dcac72421c1ff8dc599ffcc32b37838c92019bbcae72adace97866",
       "kind": "theorem",
       "nl": "I2 (monótona): la versión nueva es estrictamente mayor que toda versión presente.",
@@ -95,6 +105,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": false,
       "hash": "18c6b9edb18e51dfdba898f1d77c1c750444debd94d01ff7e308d44d63f4c263",
       "kind": "theorem",
       "nl": "I2 (no reusa): la versión nueva (max+1) no está presente en el store.",
@@ -105,6 +116,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "792fadba906ab05b8d3524c7c040f199cdbc16461d8c7b39c57724c6affc2c0a",
       "kind": "theorem",
       "nl": "I4 (preservación histórica, longitud): appendear solo agrega un eslabón.",
@@ -113,7 +125,8 @@
     },
     {
       "axiomas": [],
-      "hash": "132714a40ff887c66090f6812956dc31fc0358cdf40fd05225336471a706957d",
+      "derivado": false,
+      "hash": "4a071227f174cd7929521a7c294945721d7ea969a6109896d1b444804493557b",
       "kind": "structure",
       "nl": "── verify(): espejo de _verify_chain/verify() ───────────────────────────────────────",
       "nombre": "Entry",
@@ -121,7 +134,8 @@
     },
     {
       "axiomas": [],
-      "hash": "d52adf0ef1954c8a6bd965dcf523c2a6d3480fdbf460d3a80857589d52923acf",
+      "derivado": false,
+      "hash": "a151d20817e7737825ca7708f5928b9c2eda555e589e13a47ef6be439fd892bb",
       "kind": "def",
       "nl": "validFrom prev L: L es válida asumiendo que el hash anterior a L es `prev`.",
       "nombre": "validFrom",
@@ -129,7 +143,8 @@
     },
     {
       "axiomas": [],
-      "hash": "21ac8f297a060ebd0babfbbb084da3a02f6a9a4f3dbe17b3dad9336914f51fc5",
+      "derivado": false,
+      "hash": "be62b54423c7c4c2f9b195ae1afecebc0aecf24e646b308010d6f070ce9ef481",
       "kind": "def",
       "nl": "",
       "nombre": "validChain",
@@ -137,7 +152,8 @@
     },
     {
       "axiomas": [],
-      "hash": "68ebce79e3b2e76491799e5500d476a4d39a78f4687a2a7479dde062877cb52c",
+      "derivado": false,
+      "hash": "65d611a28955f4262ca2af4b1949c9836914544e98daa02efbc3282a67c3b8ac",
       "kind": "def",
       "nl": "Construye una cadena VÁLIDA a partir de payloads (seq 0,1,2,…; hash recomputado en cada eslabón).",
       "nombre": "buildChain",
@@ -147,6 +163,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": false,
       "hash": "391cbfea871b43eb04c908e5e45fd39957e458aa2e243a7907a3f442faa0b8e9",
       "kind": "theorem",
       "nl": "",
@@ -155,7 +172,8 @@
     },
     {
       "axiomas": [],
-      "hash": "655e30a96d274ae810232e6e6ca064a908e5bced6c43b7e0ed8a63d92e0fa233",
+      "derivado": false,
+      "hash": "c61d007d7ecb7d5f64b4c1e582b93e6e9ef494061337101d45b757d3c529f797",
       "kind": "def",
       "nl": "badSeqFrom idx prev L = primer seq inválido (none si todo válido). Espejo de `first_bad_seq`.",
       "nombre": "badSeqFrom",
@@ -163,7 +181,8 @@
     },
     {
       "axiomas": [],
-      "hash": "e64387b801f2f89c88c12404929fab0a97bef7c0a1b5e0cb7f0c316a09054e89",
+      "derivado": false,
+      "hash": "89c51e87b0c7c757ffce68da1696839d79b3a73c33329c19627a29f3237c42a5",
       "kind": "def",
       "nl": "",
       "nombre": "badSeq",
@@ -173,6 +192,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": false,
       "hash": "2831dfda2c161de9c8a608369ed95e8291885ecb23bfc74dbb0f3f8d5e66559b",
       "kind": "theorem",
       "nl": "Equivalencia: verify no reporta nada ⟺ la cadena es válida.",
@@ -183,6 +203,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "0bcd6ee177f6c98053207d56d529dfc6f35924c442b93107d613bb912186c0dd",
       "kind": "theorem",
       "nl": "I3/I4 verificables: verify de una cadena bien construida = none.",
@@ -191,7 +212,8 @@
     },
     {
       "axiomas": [],
-      "hash": "65b7db2ef0c3f0282b81ce3a565f37b75109dc0a67409f91ba4274ace1179a61",
+      "derivado": false,
+      "hash": "8505aeceab3752847929d7df8e0cac326d00f93c34c7cfd1051d7e7bde55730f",
       "kind": "def",
       "nl": "Tamper-evidence (nivel verify): cambiar el payload del PRIMER eslabón (sin recomputar su hash)\nrompe la validez (verify lo marca corrupto).",
       "nombre": "tamperFirst",
@@ -201,6 +223,7 @@
       "axiomas": [
         "hashFn_injective"
       ],
+      "derivado": false,
       "hash": "da2c16ce813f49282811f7296f55a8d079058c16f0ea478c8e0732761a19d5da",
       "kind": "theorem",
       "nl": "",
@@ -209,7 +232,8 @@
     },
     {
       "axiomas": [],
-      "hash": "ee5df50308a5b6e0da7b15d15898f02210b3be18f7059c07da31d3e3aa0ae742",
+      "derivado": false,
+      "hash": "5a60f07de546760e7f79c483ae1f767d9bc46a4823bd2370167961e077f09bfa",
       "kind": "def",
       "nl": "El head de una cadena VÁLIDA es el fold de hashFn sobre sus payloads (puente Entry ↔ chainHead).",
       "nombre": "head",
@@ -217,6 +241,7 @@
     },
     {
       "axiomas": [],
+      "derivado": false,
       "hash": "24b2174989e0bc1657df7c99bd005adfa280e6b7a5dba4cd1fadf406e1999d63",
       "kind": "theorem",
       "nl": "",
@@ -225,7 +250,8 @@
     },
     {
       "axiomas": [],
-      "hash": "6d763419efeebf82f2e8f8838ac36bf45971efe6cd569fa59508e5c14053c007",
+      "derivado": false,
+      "hash": "fde71b3f2b147ddeeafee20f01ece4cca021122776e3c996db76816b0bf33044",
       "kind": "structure",
       "nl": "── I1 / I11: autoridad (el agente PROPONE, el monitor DECIDE) ────────────────────────",
       "nombre": "Fact",
@@ -233,7 +259,8 @@
     },
     {
       "axiomas": [],
-      "hash": "31c8d21b0b9e1497444c4b456164f288bc7df30a5d75594ceb97e9dbad9a0dcb",
+      "derivado": false,
+      "hash": "1d7faf7930a85f12f2db89b50a9a665433014ea6d628118b4f5ef9fa920ef92a",
       "kind": "def",
       "nl": "Espejo de sqlite_memory.TRUSTED_SOURCES = {calculator, calculadora, usuario, ingeniero, tabla}.",
       "nombre": "trustedSource",
@@ -241,7 +268,8 @@
     },
     {
       "axiomas": [],
-      "hash": "dee7f783702204a869b434debc2af907a53f28f168f60fea3df6ce444cfe95fb",
+      "derivado": false,
+      "hash": "7de81b8dc4622f7f803fe5cabd0b6b88a8e9a8e4df1bf1cce445c7691b6086c9",
       "kind": "def",
       "nl": "Espejo de write(): verified := declarado ∧ trustedSource(fuente); authority := verified; stale := false.",
       "nombre": "derive",
@@ -249,6 +277,7 @@
     },
     {
       "axiomas": [],
+      "derivado": true,
       "hash": "de176ea001418aaa6aeb79712387d3e31728984ef1b23d60c904d13fc6b7de63",
       "kind": "theorem",
       "nl": "La reclamación del agente (authority/stale declarados) es IRRELEVANTE: no altera el hecho.",
@@ -259,6 +288,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": false,
       "hash": "d19a51ee7020a3791713b4736472cf5b2375aa22a566a2053ba11f4ac02db519",
       "kind": "theorem",
       "nl": "I1: authority=1 ⟹ verified=1 ∧ stale=0.",
@@ -269,6 +299,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "2d2d1b230f4aea2e4c218749f58cfbe9730e38827957b98f64f30fdce26e56ef",
       "kind": "theorem",
       "nl": "I11: una fuente NO confiable jamás alcanza authority=1 (queda claimed/observed).",
@@ -279,6 +310,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "6995a20c5ffb6eaf6c10b6b2f3b449c0cea6562790e2befbc46c18246a8376e2",
       "kind": "theorem",
       "nl": "I11 (fuerte): ni siquiera declarando verified=true el agente fuerza una fuente no confiable.",
@@ -287,7 +319,8 @@
     },
     {
       "axiomas": [],
-      "hash": "df1d8818ae156838e659b919919b8a8b7fe116f90b864fc3ad83c8c0820ca6e7",
+      "derivado": false,
+      "hash": "513376f80c3fe5be77a64891c4576571e0db76b521b803c210b5db47a8fbda9b",
       "kind": "def",
       "nl": "I1 (unicidad): a lo sumo UN authority=1 por key. Al escribir, se invalida la autoridad previa\nde la MISMA key y se appendea la nueva (espejo de `UPDATE facts SET authority=0 WHERE key=?`).",
       "nombre": "setStaleFor",
@@ -295,7 +328,8 @@
     },
     {
       "axiomas": [],
-      "hash": "569cb08523f56399f0647ee8cd8586b09a833177f633f6dd0507310477f37ceb",
+      "derivado": false,
+      "hash": "922e7690d2a080e275dea25d7a253dbc89ba30121b683b41d289402c0f2237ea",
       "kind": "def",
       "nl": "",
       "nombre": "appendFact",
@@ -303,7 +337,8 @@
     },
     {
       "axiomas": [],
-      "hash": "344faf2229e39ccadc13056a1ee59aab40b6c7f1f194e563b7050553e921b102",
+      "derivado": false,
+      "hash": "76571d2186fbea244906a03a1bc92c94fa0a9287c43bfd1d308846e2ef0496cd",
       "kind": "def",
       "nl": "",
       "nombre": "countAuth",
@@ -313,6 +348,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": false,
       "hash": "469dd765430286daff49d1653e9eb1440bd94c76aa2b055e51bb1e76effb8518",
       "kind": "theorem",
       "nl": "",
@@ -323,6 +359,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": false,
       "hash": "f3b29c404bd041f1e6c55a30b9d902893c4d94ae5f94da53b43e1e179fc6a844",
       "kind": "theorem",
       "nl": "",
@@ -334,6 +371,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": false,
       "hash": "eeeb193e1b77370bef8c7a6ccec7a3d3a80c5883f26261fe00c9e3894c221c2a",
       "kind": "theorem",
       "nl": "",
@@ -342,7 +380,8 @@
     },
     {
       "axiomas": [],
-      "hash": "9ccd0d9544e168a81e57bcbc880caecd9659eb0e7d27e613afb93b3625a10ba8",
+      "derivado": false,
+      "hash": "4ee2e461457b247d7481129738f8ac677db37fe674049be0c9e4edeb199fb8c1",
       "kind": "def",
       "nl": "── T-Promote: promoción humana de un claim a verified ──────────────────────\nUn claim (source chat:*, verified=0) SOLO alcanza verified/canónico por la acción gobernada\n`promote_claim` (source 'promocion:humano'). El `derive` del write NUNCA lo hace (chat:* no es\ntrustedSource, ver I11). Es la \"ratificación humana\": el LLM/chat propone, el humano promueve.",
       "nombre": "promote",
@@ -352,6 +391,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "85817aaa7906567e2b60d16a65606abcf691599f65172a5114fb1ea9c45557f4",
       "kind": "theorem",
       "nl": "La promoción produce una fuente HUMANA (atribuible): el claim no se auto-verifica.",
@@ -362,6 +402,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "8989c3c144a20190a45f1e944807b075cbf65b410c0e002508e1a527f28d8682",
       "kind": "theorem",
       "nl": "Un claim promovido es canónico (verified ∧ authority), a diferencia del claim de origen.",
@@ -374,7 +415,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "9674d0c2ef2a5fca8b398e5d695aaf4f398af6720bfd3839247b79d0067efc29",
+      "derivado": false,
+      "hash": "f114ec033692c2d23c61c0043dcdb037e7556b1d35ca53362b32f64b34d2a42b",
       "kind": "def",
       "nl": "El write NUNCA promueve un claim chat:*: la fuente no confiable queda verified=false (I11).\nLa ÚNICA ruta a verified es `promote` (source promocion:humano), gobernada y no del agente\n(ver `policy_agent_cannot_promote` en Tether).\n── I5 / I6: anti-replay de nonces (T-Consume) ────────────────────────────────────\nEl nonce se consume FUERA del estado versionable (tabla nonces_consumidos, PK única), nunca\nmutando facts.value (hallazgo 10). `consume` es la transición ATÓMICA (BEGIN IMMEDIATE …\nCOMMIT/ROLLBACK): o agrega el nonce y devuelve Some(registro'), o rechaza un replay con none.",
       "nombre": "containsNonce",
@@ -386,7 +428,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "decf5bd064807c123e15c33e228235bb54692afa42448077d4c50f28bf27a444",
+      "derivado": false,
+      "hash": "f72b43e65e6b5343beec0db94fdf9fb22636c51917e4eb54e05c3c7d30e6b32e",
       "kind": "def",
       "nl": "",
       "nombre": "consume",
@@ -398,6 +441,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "43d9c0fbc2fb59647d552f687e8f30c6b198a7bfc2c6eabc674912ae9f2d57cb",
       "kind": "theorem",
       "nl": "I5 (unicidad, PK): tras consumir n, un segundo consume del MISMO n es rechazado.",
@@ -410,6 +454,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "7db396b145e84eea0f23ad297c72beed2aef9e301711d62bd6a28815742ea1d3",
       "kind": "theorem",
       "nl": "I5 (positivo): un nonce nuevo se consume y queda registrado.",
@@ -422,7 +467,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "c232554009c2bd5ab1b20af49c46fa73921d1ae386666c9e513953d9d590bb21",
+      "derivado": false,
+      "hash": "a7ccae889785e2d81d88a3d6b2c06e1ba0336cc2b9a873fde524dcf2e48bc16e",
       "kind": "def",
       "nl": "I5 (política de un solo uso bajo transición atómica): el registro nunca tiene duplicados, y\nconsume lo preserva. La exclusión mutua concurrente la da SQLite (UNIQUE + BEGIN IMMEDIATE),\nfuera del modelo Lean (ver spec/lean/README.md).",
       "nombre": "nodup",
@@ -434,6 +480,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": false,
       "hash": "7ac080a606b1f569590ab6377177c665afcfe9e45e3a03dc9a1e056e84b49fcf",
       "kind": "theorem",
       "nl": "",
@@ -442,7 +489,8 @@
     },
     {
       "axiomas": [],
-      "hash": "600c945e5ae08aa3517fc08b47ac2111eebb9f49c769b2e9ac306cc6c3385ea0",
+      "derivado": false,
+      "hash": "fdeeed0ce0d8daaf18ddac2277e6af1f8d75f9eca3f611643c6f4b73a75248a1",
       "kind": "structure",
       "nl": "── I6: reconciliación nonce ↔ cadena (evento 'consumir' en el log ↔ fila en el registro) ──",
       "nombre": "LogEntry",
@@ -454,7 +502,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "8c059e897d844f4796210c721f5cb13cb241477775a300597502bcf6361f107e",
+      "derivado": false,
+      "hash": "2074258b11fcfa20cbf3656f076dd9976342b408b7a3b399ecea8e1bf8539b42",
       "kind": "def",
       "nl": "reconcileOk: todo evento 'consumir' del log tiene su fila en el registro (nonce_sin_registro).",
       "nombre": "reconcileOk",
@@ -466,6 +515,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "5a3492172149db86cc8362b9691578c76c3d8d4ee601abf554c5f682b6e4b510",
       "kind": "theorem",
       "nl": "I6: borrar la fila (tamper) para re-habilitar un replay se detecta.",
@@ -478,6 +528,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "08b09d5c244c697e44fd0c6cc5dab1ae5155247340dd2ab15ff79a55df515047",
       "kind": "theorem",
       "nl": "I6: un evento consistente (fila presente) no genera falso positivo.",
@@ -486,7 +537,8 @@
     },
     {
       "axiomas": [],
-      "hash": "1f1ca0245b1e5c7ece09ca1159f5e5f1117f9e02332aa1fef509545db2b6d67e",
+      "derivado": false,
+      "hash": "b26b8e0cd0b0b1bc7caf92a88b8290ae5869406369c5729a571631faae5a9e95",
       "kind": "def",
       "nl": "Dirección 2 (nonce_huerfano): nonces del registro SIN evento de consumo en el log.",
       "nombre": "loggedNonces",
@@ -498,7 +550,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "ff64d9736effff5c31d0af0e8bf0ed4e39a7a8ffb425c89d645d10f189f44b4f",
+      "derivado": false,
+      "hash": "03915a0fa4cff2c963860773064491363f595c5fa52d32d76676f8241b7e89d7",
       "kind": "def",
       "nl": "",
       "nombre": "orphanNonces",
@@ -510,6 +563,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "df058a56b09813284107760e2114eed11bbb20e7fd002823d3b0af05667294a3",
       "kind": "theorem",
       "nl": "I6 (dirección 2): una fila del registro sin evento en el log se detecta como huérfana.",
@@ -518,7 +572,8 @@
     },
     {
       "axiomas": [],
-      "hash": "6b188e0ffb1f44e327825c6910e2aee827629942c136a77a5750bccf0b198533",
+      "derivado": false,
+      "hash": "2997e6f222c9267e14cf1d9e5db089c57648a4aaba9c4d413d202fe392a11292",
       "kind": "structure",
       "nl": "── I8: binding de época (T-Epoch) ──────────────────────────────────────────────────\nAutorización COMPLETA: firma (Ed25519, opaca), expiración absoluta, binding de época y\nseparación de dominio. La época es igualdad estricta: incrementarla invalida TODO.",
       "nombre": "Authorization",
@@ -526,7 +581,8 @@
     },
     {
       "axiomas": [],
-      "hash": "df81b2eafcb15434af05c2ec4bd460cbb5ce08f697dec41d4adcef46735e5da1",
+      "derivado": false,
+      "hash": "76a1bea3222f75ddf3238caf20ae4c01aa28c0bfac67ba38adff64c24f0b2c7f",
       "kind": "def",
       "nl": "",
       "nombre": "authValid",
@@ -536,6 +592,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": false,
       "hash": "a2399db5cc04cf338451ba1bd3a5e04d56a864bf4668b427a77ba54e3ddec483",
       "kind": "theorem",
       "nl": "I8: una autorización válida en la época E tiene exactamente época E (igualdad estricta).",
@@ -546,9 +603,10 @@
       "axiomas": [
         "propext"
       ],
-      "hash": "e827c25f53f711ae3160e515e4705aa59e8af2eff36e563f5bc4cdb358305b8b",
+      "derivado": true,
+      "hash": "9d6a47f0449b88c6306f3379f9e316d944047df4071e2644de0c45d92befeded",
       "kind": "theorem",
-      "nl": "goal: some e = some E; basta e = E, que sale del binding de época de authValid.\nI8 (sin época => inválida): producción rechaza una autorización sin época.",
+      "nl": "I8 (sin época => inválida): producción rechaza una autorización sin época.",
       "nombre": "I8_no_epoch_invalid",
       "tipo": "I8_no_epoch_invalid (now E : Nat) (auth : Authorization) (h : auth.epoch = none) : authValid now E auth = false"
     },
@@ -558,6 +616,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": false,
       "hash": "6e3fabebe79690a673583745b190b9747491f51bfb9a3fb500dd55f533c9aafc",
       "kind": "theorem",
       "nl": "I8 (binding): incrementar la época invalida TODA autorización previa (aunque firma y\nexpiración sigan válidas).",
@@ -566,7 +625,8 @@
     },
     {
       "axiomas": [],
-      "hash": "a34d6e8f1bbe99a338594e5acae4d59310651f321abd528b63025974476aaf08",
+      "derivado": false,
+      "hash": "25a4ab20eecec0d0b4cdaff7cd89e4f919eff3e2777ec1f92eb0b5db2432afd1",
       "kind": "structure",
       "nl": "── I9: scope/privado (information flow) ────────────────────────────────────\nUn hecho privado (`u:<dueño>:<key>`) es visible SOLO para su dueño. El predicado SQL\n(_scope_sql) impone: público (sin prefijo 'u:') + privado propio. Modelo abstracto:\n`owner = none` (público) o `owner = some o` (privado del dueño o).",
       "nombre": "ScopedFact",
@@ -574,7 +634,8 @@
     },
     {
       "axiomas": [],
-      "hash": "1fa92d0c7679a13075178116c3ce9feb8e22f3bec768957835aefe4eabb4eb12",
+      "derivado": false,
+      "hash": "1d0620053ad71298291bc5f0efa9c2dd56015976b1aa7f6aec2db16fd057bace",
       "kind": "def",
       "nl": "",
       "nombre": "visibleFor",
@@ -584,6 +645,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "70e8244b8968ae6574b1c93f7d0c9edda8f4b5aff09610cefb3664d22fba7a6f",
       "kind": "theorem",
       "nl": "I9 (IFC): para un usuario X, un hecho privado de un dueño Y ≠ X NO es visible.",
@@ -594,6 +656,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "c7a3ea0a234212daaef35564dd34dbf4c908d6692ace5fb52317647efd09eda5",
       "kind": "theorem",
       "nl": "I9 (positivo): un hecho privado SÍ es visible para su propio dueño.",
@@ -604,6 +667,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "c4f46eff2703fb555b81277b199398bf1ef7470035a89afdb09da80c0b4899ce",
       "kind": "theorem",
       "nl": "I9 (público): un hecho sin dueño es visible para cualquiera.",
@@ -612,7 +676,8 @@
     },
     {
       "axiomas": [],
-      "hash": "b357e454aa72717947ce11ecda12d5d4c671ee1f682d61e5b1cd5f978e822813",
+      "derivado": false,
+      "hash": "38bbceba4781db8a051660158eb9b7a2e479be076a7871358a19ecc32de20124",
       "kind": "structure",
       "nl": "── I7: reconciliación fact↔log (tamper-evidence) ──────────────────────────\nEl store (facts) y el log append-only (facts_log) deben coincidir versión por versión:\nmismo key y mismo value. verify() detecta 3 tamper: fact sin evento, evento sin fact y\npayload divergente. Modelo abstracto sobre entradas versionadas.",
       "nombre": "FactEntry",
@@ -620,7 +685,8 @@
     },
     {
       "axiomas": [],
-      "hash": "0cda5d833355a94d1e52e42e344995e144993e305549c1b4d52a6eee6d821938",
+      "derivado": false,
+      "hash": "cfbf2687f6fda62642c49619d1aa63d1ef05bbcd8f549e7aec263739ed874791",
       "kind": "def",
       "nl": "",
       "nombre": "sameEntry",
@@ -628,7 +694,8 @@
     },
     {
       "axiomas": [],
-      "hash": "e97dc82ea3d1ab5d0542a2a8766170fce70d97a5e81a0def4b72263bf9fea1d3",
+      "derivado": false,
+      "hash": "cac3f9e03948b05a23a485070857b163056317aeb3c316b486fbcbd351659169",
       "kind": "def",
       "nl": "",
       "nombre": "reconciled",
@@ -639,6 +706,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "a3cd79bfd9faf0b94b71486291709b9881e954d7f5101839d114873fc4cdbe45",
       "kind": "theorem",
       "nl": "I7 (fact sin evento): un hecho sin su evento en el log rompe la reconciliación.",
@@ -650,6 +718,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "3bd6b24befc0a0ac94887f8c2724ed203c83ed2fa60186522c3a8f1872b06d66",
       "kind": "theorem",
       "nl": "I7 (evento sin fact): un evento sin su hecho en el store rompe la reconciliación.",
@@ -660,6 +729,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "2e5176bedf6612df2a6776da6015908dc5752de9dfd9050ef4dd5fb20fc7a00b",
       "kind": "theorem",
       "nl": "I7 (payload divergente): mismo version+key pero value distinto => no coincide.",
@@ -671,6 +741,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "3ce524a4262500bd4afbb790529b1bf87066f5afa2cd6f4715f1513415195b4d",
       "kind": "theorem",
       "nl": "I7 (consistente): un store que coincide consigo mismo se reconcilia.",
@@ -679,7 +750,8 @@
     },
     {
       "axiomas": [],
-      "hash": "7d84bb8efae494e323fa4b0ceff80d0ec0c99163ea5c8a653f04b4eef3dcab1a",
+      "derivado": false,
+      "hash": "6b6e51bd97b6801fa94098e3682d77b66760cf05a40a30aba7912c70f0ea0d68",
       "kind": "def",
       "nl": "── I12: sentinela (el conocimiento ausente no es un hecho) ────────────────\nUn valor sentinela ('no sé', 'n/a', 'null', 'desconocido'…) es un marcador de\ndesconocimiento: `write()` lo RECHAZA (nunca se escribe, ni claim ni verificado).",
       "nombre": "sentinel",
@@ -687,7 +759,8 @@
     },
     {
       "axiomas": [],
-      "hash": "8142bb726eed3b73f5096f2045774d727ba429c9b1895df9ddb75d422a3e10de",
+      "derivado": false,
+      "hash": "83b00f8820d47b5b044ec0bda52e157ff615eedac5af59bf679a589a6ba447ea",
       "kind": "def",
       "nl": "",
       "nombre": "writeAccepts",
@@ -697,6 +770,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "2bc0c4a46c482cad2415278a3472e8b33767f57e16ee1dc1db24f5c79d2e7ff7",
       "kind": "theorem",
       "nl": "I12 (rechazo): un valor sentinela NO es aceptado por write.",
@@ -707,6 +781,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "fc9ec441b782d101f9e97e6b5ef288f7e3301b0e620bdaf0adfa7827c631c969",
       "kind": "theorem",
       "nl": "I12 (positivo): un valor no-sentinela SÍ es aceptado.",
@@ -719,6 +794,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "248d32e3add94acfbdc1a08a878289750208ca71dfb94fc75531c9fa48af8ff5",
       "kind": "theorem",
       "nl": "I12 (ejemplos): los marcadores conocidos son sentinelas.",
@@ -731,6 +807,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "d631654d0ac0bcf1778b9fc7e0461d4e648aba4e5f20ba3e8611f2937b9aa6f4",
       "kind": "theorem",
       "nl": "I12 (no falso positivo): un valor normal no es sentinela.",
@@ -739,7 +816,8 @@
     },
     {
       "axiomas": [],
-      "hash": "baa782da41f3365453ff1b15ac82e5a90f14541b584b16d83a2e8cd2d89ff1e3",
+      "derivado": false,
+      "hash": "526d3ec77a5b6263f5cdff7c8064eb8fbf66849a5fc480ba36209de6ae6bc135",
       "kind": "def",
       "nl": "── I13: denylist (revocado no se re-aprende) ──────────────────────────────\nUn hecho revocado (tombstone `revocado:<key>`) bloquea la re-escritura del MISMO (key, value)\n(por key exacta, value exacto o value similar). Modelo: `revoked` es la lista de pares\n(key, value) revocados; `writeAllowed` rechaza si el par está en la lista.",
       "nombre": "denied",
@@ -747,7 +825,8 @@
     },
     {
       "axiomas": [],
-      "hash": "a86654709457e75a9e533d16f523d1295df2d893f5903ea357c3e8ea5ab1bf2a",
+      "derivado": false,
+      "hash": "0a35dfed7f15bbf24416887fbe64f63d63ab92e347264d8555fe603bbf1d7a25",
       "kind": "def",
       "nl": "",
       "nombre": "writeAllowed",
@@ -757,6 +836,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "60017e34eb2343969f0cf17212f2b1b04299202d36a9393d04b131d4bd0a4f8c",
       "kind": "theorem",
       "nl": "I13 (revocado no se re-aprende): un par (k,v) revocado se rechaza.",
@@ -767,6 +847,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "64a6ec2d1550cfafd6750732d97faad6bac4550088a4910a74cbd46786bcc1a3",
       "kind": "theorem",
       "nl": "I13 (positivo): un par (k,v) no revocado se acepta.",
@@ -777,6 +858,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "028a0fcd7a0b541609d5527aae13063cd9c076b005c0a64688767f23555374a5",
       "kind": "theorem",
       "nl": "I13 (ejemplos concretos): revocado se rechaza; distinto se acepta.",
@@ -789,6 +871,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "13de3e43875096ad0fbb4c212e4eca5ecc8d12f2327f9738ff0c642e90d98e0c",
       "kind": "theorem",
       "nl": "",
@@ -799,7 +882,8 @@
       "axiomas": [
         "propext"
       ],
-      "hash": "b8d708ca388fbd6176dbb7f0796d74740412efdc10e7a5ead2bde8446869bf3e",
+      "derivado": false,
+      "hash": "ddeb97aaf7d0f647fcfbc76ef190bf75972dd7bfdaa2229fbaeb10a9a4a4ccaa",
       "kind": "def",
       "nl": "I13 con `intent` (supersede/relearn): el humano declara la intención de re-escribir una key\nrevocada. `some \"supersede\"` permite (valor nuevo), `some \"relearn\"` rechaza (mismo contenido\nre-dicho), `none` (o un intent desconocido) es deny-by-(key, value exacto). El MEMO por key\n(`record_intent`) es una conveniencia de estado del código que NO se modela acá (es ortogonal\nal invariante de denylist, igual que el NFKC del guard).",
       "nombre": "writeAllowedIntent",
@@ -809,6 +893,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "27f224a8901823a318a1eb849f6a5149edf2afc684047f28f3cc5efe57cc84da",
       "kind": "theorem",
       "nl": "sin intent == deny-by-(key,value): coincide con `writeAllowed`.",
@@ -819,6 +904,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "ddcd5ca771b2d752e315eabf72bcb7f261c370fdebf85440d84be14454a297fe",
       "kind": "theorem",
       "nl": "`supersede` permite SIEMPRE (incluso un par revocado): el humano declara \"valor nuevo\".",
@@ -829,6 +915,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "bbb801786604a91e26845c123bb9c9c668d99b0969a769eef854cf3433b42a22",
       "kind": "theorem",
       "nl": "`relearn` bloquea incluso un par NO revocado (el humano declara \"es el mismo contenido re-dicho\").",
@@ -839,6 +926,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "4dbc9e3f263f28de9e2b008893c3b9bb323e88e923df3e4df29ea77a5e0b3488",
       "kind": "theorem",
       "nl": "sin intent, un par revocado se rechaza (deny-by-(key,value)).",
@@ -847,7 +935,8 @@
     },
     {
       "axiomas": [],
-      "hash": "3380f247267159375c2c587615b29ee2856bd33197cb98a041ecdba3d31d8f4e",
+      "derivado": false,
+      "hash": "ad1f27aa645791996e21e36e04887b884c980fff6708ff375f95f224cbd1c610",
       "kind": "structure",
       "nl": "── I10: identidad del claim = (key, autor) ────────────────────────────────\nUn claim se identifica por (key, autor): el dedup y el stale son por autor, NO globales por\nkey. Dos usuarios mantienen claims distintos sobre la misma key.",
       "nombre": "ClaimFact",
@@ -855,7 +944,8 @@
     },
     {
       "axiomas": [],
-      "hash": "b2a900ccaec2d184a029b522605f974627cbc2e6f6d5c18c0c11b0fda6cdceb3",
+      "derivado": false,
+      "hash": "d02da212b2a6d35806959c96f8af9a0362643a50c2aeb62a5c25575b45e91ab9",
       "kind": "def",
       "nl": "",
       "nombre": "sameIdentity",
@@ -865,6 +955,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "eacc29fd5460c48d212609ceb6d1e4f3850374ffd0ce5861606c48b4027f4043",
       "kind": "theorem",
       "nl": "I10 (idempotente): la identidad es reflexiva (re-extracción no la cambia).",
@@ -873,6 +964,7 @@
     },
     {
       "axiomas": [],
+      "derivado": false,
       "hash": "9e6f7d89c7f7b6d975fc5c3a6d6afadf356db1bacc8c91013b9a539d181f95e7",
       "kind": "theorem",
       "nl": "I10 (aislamiento por autor): misma key, distinto autor => identidades distintas.",
@@ -881,7 +973,8 @@
     },
     {
       "axiomas": [],
-      "hash": "b3a6848df724035dfee226adc4ced94f55e24b1bed787567bfbfd32d8ab5753e",
+      "derivado": false,
+      "hash": "292b617e55fe6fabddd1a82e0aa0559800894391dfd3aac38306484b95abcacd",
       "kind": "inductive",
       "nl": "── T6: gate determinista (memory-first) ───────────────────────────────────\nRegla FIEL de hcma_recall._evaluate / resolve:\nQ = norm(query), K = norm(key tokens), V = norm(value tokens).\nm = |Q∩K|, k = |K|. HIT ⇔ Q ≠ ∅ ∧ (m = k si k ≤ 2 ; 3·m ≥ 2·k si k ≥ 3).\nresiduo = Q − (K ∪ V). RECALL_PURO ⇔ HIT ∧ residuo = ∅ ; HIT_CONTEXTUAL ⇔ HIT ∧ residuo ≠ ∅.\nk = 0 => nunca HIT (una key vacía no califica). NO hay entrada del LLM: función pura.",
       "nombre": "RecallDecision",
@@ -889,7 +982,8 @@
     },
     {
       "axiomas": [],
-      "hash": "4c95051f936d777aadfca0733753273bcab9cddd3e1ee2818ddd75ab6c047c9d",
+      "derivado": false,
+      "hash": "26019b1748ba5459c4c96707990144b8310e5d23633f5587d2a793f08006f3cb",
       "kind": "def",
       "nl": "Cobertura de la key: claves chicas (k ≤ 2) exigen cobertura PLENA (m = k); largas (k ≥ 3)\nexigen al menos 2/3 (3·m ≥ 2·k).",
       "nombre": "hitCobertura",
@@ -897,7 +991,8 @@
     },
     {
       "axiomas": [],
-      "hash": "4751f5e0afada7fed3b9676f2ecfa13b7f865006ff1f56a8331a75b469ede0db",
+      "derivado": false,
+      "hash": "5687706706e9b49df3ec4e48025903155e81f57eab98c05bd5c9e7e0c7754ba5",
       "kind": "def",
       "nl": "",
       "nombre": "gateDecision",
@@ -905,7 +1000,8 @@
     },
     {
       "axiomas": [],
-      "hash": "921c18704357413e2faaba15525a7d2bff65ab30e5ce4f5bc2a11a76cefc9a8c",
+      "derivado": false,
+      "hash": "73fe6ad54e572db8d24ab400888d0732bfad52107f25214e8bda386fdab828e1",
       "kind": "def",
       "nl": "Gate con TIER: `verified` responde determinista (RECALL_PURO); `claimed` responde ATRIBUIDO\n(HIT_CLAIMED), nunca determinista. El LLM/chat NO auto-verifica: su claim se rinde \"no verificado\".",
       "nombre": "gateDecisionTier",
@@ -915,6 +1011,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "e1d2de2d5b0147a438907a0503d465276f6e351a2c803a25ab0d7b905cbbfef8",
       "kind": "theorem",
       "nl": "T6 (RECALL_PURO): query no vacía, cobertura de key y sin residuo => recall_puro (template, sin LLM).",
@@ -925,6 +1022,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "0ff3a2a533384f6cfb66c7d6598bda99a90c3f35be949601334a6ceba1d9a611",
       "kind": "theorem",
       "nl": "T6 (HIT_CONTEXTUAL): cobertura + residuo => hit_contextual (inyecta el hecho + LLM asesora).",
@@ -935,6 +1033,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "27774c562417ec574ad1ce87e9e986601afd5a040b31edcb96f060d55f24dbc6",
       "kind": "theorem",
       "nl": "T6 (NO_HIT, query vacía): sin tokens => no_hit (nunca un falso recall_puro).",
@@ -945,6 +1044,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "394835bad094306fdbe1d6e6ff5bd27b4562a93ba8440dabbe62b0145d95a434",
       "kind": "theorem",
       "nl": "T6 (NO_HIT, sin cobertura): query no vacía pero la key no se cubre => no_hit.",
@@ -955,6 +1055,7 @@
       "axiomas": [
         "T6_small_key_full._native.native_decide.ax_1_1"
       ],
+      "derivado": true,
       "hash": "d16cb1b739865ec57a8b1fa4834aec4f610285c8e462b8d74bf69d32deade651",
       "kind": "theorem",
       "nl": "Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos:",
@@ -965,6 +1066,7 @@
       "axiomas": [
         "T6_small_key_under._native.native_decide.ax_1_1"
       ],
+      "derivado": true,
       "hash": "6f42997c702cfc9d7b4f44f4c4e6e6785cbc5db216c3d1d061f7c8ef2c77b9d2",
       "kind": "theorem",
       "nl": "",
@@ -975,6 +1077,7 @@
       "axiomas": [
         "T6_large_key_two_thirds._native.native_decide.ax_1_1"
       ],
+      "derivado": true,
       "hash": "14f9afe1a8223ede363a60c08f6f4c6771e91f31b76918ecdd3bda98ba632455",
       "kind": "theorem",
       "nl": "",
@@ -985,6 +1088,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": false,
       "hash": "7c72c32b6bfd30200f037f8c943e5a0153735b64740a31c0afc6aee8715c60d5",
       "kind": "theorem",
       "nl": "GARANTÍA CENTRAL: RECALL_PURO ⇔ (query no vacía ∧ cobertura plena ∧ sin residuo). La rama\ndeterminista NUNCA decide el hecho por otra razón: sin cobertura o con residuo, NO hay\nrecall_puro. Es la defensa contra \"el modelo decide que el hecho existe\".",
@@ -995,6 +1099,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "6141dff00511a509cce45463be27c94190c4b0e931b42176574db44c6d318b61",
       "kind": "theorem",
       "nl": "T6 (tier): el gate determinista es el caso verified=true.",
@@ -1005,6 +1110,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "cd8684ccfae93431bf9c9a8b44bb0483837c3c20213866e9cc77de9afed763c4",
       "kind": "theorem",
       "nl": "T6 (HIT_CLAIMED): un claim con cobertura plena y sin residuo es ATRIBUIDO, no determinista.",
@@ -1015,6 +1121,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": true,
       "hash": "8f767753bad2f07c2d71c17daf3d87745cfa351852dbecaf64dbc78d3305f5cb",
       "kind": "theorem",
       "nl": "T6 (claimed + residuo): igual que verified, el residuo lo vuelve contextual.",
@@ -1025,6 +1132,7 @@
       "axiomas": [
         "propext"
       ],
+      "derivado": false,
       "hash": "5d4208c517144699aa53c152e96f1d29d0e2b498c6351778d85806cf5369debc",
       "kind": "theorem",
       "nl": "T6 (garantía): un claim NUNCA produce la respuesta determinista (RECALL_PURO). Sin la\npromoción humana, lo que dice el chat es siempre \"no verificado\".",
@@ -1033,7 +1141,8 @@
     },
     {
       "axiomas": [],
-      "hash": "5ab513534dc175d2a0f2f96b993733a0a371e35cab858bb7083ed439abc9bba0",
+      "derivado": false,
+      "hash": "a6ed0d87be0488bc8ecd8fd2d706d2f65471514c1f67b02beff029e1b4e8742c",
       "kind": "inductive",
       "nl": "── Tether (frente 2): enforcement de políticas por canal ───────────────────\nEl monitor tiene allowlist por canal: gobernanza (humano), agente, watcher (detección).\nInvariante de política: el canal AGENTE es DISJUNTO del de gobernanza — el agente nunca\ninvoca una op humana (eliminar_hecho, registrar_pubkey_hecho, promote_claim, …).",
       "nombre": "Channel",
@@ -1041,7 +1150,8 @@
     },
     {
       "axiomas": [],
-      "hash": "6e222addcbd9c18a31cc06900b566f486d27d8ce0fcd8950e60f00a89608fe76",
+      "derivado": false,
+      "hash": "144314704472f10f7774d7d1e1bf6848363f53bcdfc48bb5cae7b1dc3e9f8603",
       "kind": "def",
       "nl": "",
       "nombre": "governanceOp",
@@ -1049,7 +1159,8 @@
     },
     {
       "axiomas": [],
-      "hash": "a4ed1610661f2d871ca8dc18e070319227fce4d37edc209cbdbd5eb457b6283c",
+      "derivado": false,
+      "hash": "386d1fc5a88bcdfa58a7cb2cc3e367b55304e904f217751e01801d34a2f210c0",
       "kind": "def",
       "nl": "",
       "nombre": "agentAllows",
@@ -1061,6 +1172,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "aa863d6d46636779572a9450fba5a75bf9acb84a210e2289d3d8a1803ac63cd5",
       "kind": "theorem",
       "nl": "Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes\nera parcial). La disjunción agentAllows/governanceOp se verifica por instancias + test\ndiferencial (test_lean_differential.py enumera AGENT_OPS y GOVERNANCE_OPS reales contra #eval).\nNo es una prueba general ∀ op (el String es infinito; no se puede case-analyze).",
@@ -1073,6 +1185,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "7f79b754af49cc2f2d1462f1d533d5f0fdaaea394e762b9625855f09f88b15b2",
       "kind": "theorem",
       "nl": "",
@@ -1085,6 +1198,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "65728efba16b27c3b1b78c4e207f7de1c3a50f2b085e1ab6d190355c1a03af9e",
       "kind": "theorem",
       "nl": "",
@@ -1097,6 +1211,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "bfbd881a08a9295314beae551de4188dcfe2f9814ab8a8021fadc06387973951",
       "kind": "theorem",
       "nl": "",
@@ -1109,6 +1224,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "2e94548a9cc8b049cece51ffe36e2ec36baadc87f6a1839f22347c68e6e536fb",
       "kind": "theorem",
       "nl": "",
@@ -1121,7 +1237,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "b9b74a5f5e0db41c4645d7d376ad49ba5ab23314936f9511127bc74f44d9f1c4",
+      "derivado": false,
+      "hash": "17703ee7ab8699833fd0aea9a06e917f31373354e95aece9dc76532964f84a02",
       "kind": "def",
       "nl": "── Tether (política): el agente NO escribe namespaces reservados ───────────\nMirror 1:1 de monitor_facade.RESERVADOS_AGENTE (31 prefijos) + CASE-INSENSITIVO (ASCII vía\n`toLower`). La fachada aplica NFKC + casefold antes del `startswith`; Lean modela el casefold\nASCII (toLower) — cubre el bypass por mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`). El NFKC\n(full-width/homoglifos, ej. `Ｃｈｕｎｋ:`) es un endurecimiento del CÓDIGO que Lean NO modela\n(gap de fidelidad documentado: el código es estrictamente más estricto que el modelo).",
       "nombre": "reservedNamespace",
@@ -1133,7 +1250,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "bac02604e27018d5ac9cfa005f39e9d146b340fc076e952392f0019827d351c3",
+      "derivado": false,
+      "hash": "4183c5238d57d2e77b715a83f6c435e8cdbd2340c71240625c7e7e62aad3e569",
       "kind": "def",
       "nl": "",
       "nombre": "agentWriteAllowed",
@@ -1145,6 +1263,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "9a205d781c17e9494ffd1c310939ceaeb0c89e7c47c1fa2c91802de1ec50a299",
       "kind": "theorem",
       "nl": "Tether (política, general): un key reservado NO es escribible por el agente.",
@@ -1157,6 +1276,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "3e166a7b7ce522e5f9595b11dd564da7b0de39ba37ce1bed8b37b91bce61752b",
       "kind": "theorem",
       "nl": "Tether (positivo): un key no reservado SÍ es escribible.",
@@ -1170,6 +1290,7 @@
         "policy_agent_cannot_write_private._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "b51f15645ee763990626c4620d3ca3ed7361fd14e1a6b0869030d5d2c5f7fc35",
       "kind": "theorem",
       "nl": "Tether (instancias): prefijos reservados concretos se rechazan; un key normal se acepta.\n(native_decide: evalúa `toLower` sobre literales; `simp` no reduce `String.toLower`.)",
@@ -1183,6 +1304,7 @@
         "policy_agent_cannot_write_chunk._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "8c9baeea205fcce858f6c7bee73a97549c3de5db018dbfe259f3e09c6256d4a8",
       "kind": "theorem",
       "nl": "",
@@ -1196,6 +1318,7 @@
         "policy_agent_cannot_write_chunk_uppercase._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "2a30cf8c5699fef96afe71249e0b1f88a2f66fefebac03ea2878a5d403fa523e",
       "kind": "theorem",
       "nl": "(case-insensitive) el bypass por mayúsculas que cerramos en monitor_facade (NFKC+casefold).",
@@ -1209,6 +1332,7 @@
         "policy_agent_cannot_write_private_uppercase._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "4ad03058eb9cff359478f1bd32c5a1a1509c3230cdc6003c87d48cdb99a36316",
       "kind": "theorem",
       "nl": "",
@@ -1222,6 +1346,7 @@
         "policy_agent_cannot_write_forecast._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "a57505d32a185c0f993e99d0283241379b241620789b931e126b4d231c7a7b06",
       "kind": "theorem",
       "nl": "",
@@ -1235,6 +1360,7 @@
         "policy_agent_cannot_write_tool_en._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "9133610d7a1454d520142f84553e02f677a5eb5aee4ede5133c0d2eb5a628cba",
       "kind": "theorem",
       "nl": "",
@@ -1248,6 +1374,7 @@
         "policy_agent_cannot_write_herramienta_es._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "7470f4e7a36404ca9f9b8b25899c071a160f2a91913c38dc91a7bf6be6beb234",
       "kind": "theorem",
       "nl": "",
@@ -1261,6 +1388,7 @@
         "policy_agent_cannot_write_quorum_no_colon._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "14b056f189f28d06fe9ca01ecd163bcb8df33d8bf1b316d60ddad47ac839db0b",
       "kind": "theorem",
       "nl": "",
@@ -1274,6 +1402,7 @@
         "policy_agent_cannot_write_spec_ratificacion._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "9eb48febfb4a73360ff9135a622258782130da23c10bc7f64971e005adde683e",
       "kind": "theorem",
       "nl": "",
@@ -1287,6 +1416,7 @@
         "policy_agent_can_write_normal_key._native.native_decide.ax_1_1",
         "propext"
       ],
+      "derivado": true,
       "hash": "f7bd1ec24b885a2f929def6c303e9baf398c1a5755a95f4a474a0b20cc89a0f8",
       "kind": "theorem",
       "nl": "",
@@ -1299,7 +1429,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "4b2cf7148049d4da807ec0cf3a4e0c516ac3ab9160837547452397a3ca1610ad",
+      "derivado": false,
+      "hash": "970dbbb9afade910527c2caab9da6bdda066e4e635ce7b967856f3e1ee7e7016",
       "kind": "def",
       "nl": "── Tether (política): quorum = N validadores DISTINTOS ────────────────────\nEl borrado/gobernanza exige N validadores distintos (sin contar al proponente). En código, los\nvotos son un dict claveado por autor (`votes[author]`) con guardas `author in votes` (duplicado\nrechazado) y `proposal_by == author` (el proponente no vota, v≠k). El quorum es `len(votes) >= N`.",
       "nombre": "countDistinct",
@@ -1311,7 +1442,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "e350737a460f2f1a64f8d6ebab2a2a2130b25b0cdebc8f64df32ed074ef4b979",
+      "derivado": false,
+      "hash": "7d7ce87e1b1c4510676d28501b955a6fe4ee2f3e75b8e26b35b7ab30f35a692e",
       "kind": "def",
       "nl": "",
       "nombre": "quorumSatisfied",
@@ -1323,7 +1455,8 @@
         "Quot.sound",
         "propext"
       ],
-      "hash": "29e9dbec9ea6c3113fd4d15db1eea854633753e8c0dab1b973de9c0d0fc56df2",
+      "derivado": false,
+      "hash": "78840d158077779c5d66220d8ca4d17a8ccb4bda5d3b2e162c34d6894b148dc2",
       "kind": "def",
       "nl": "",
       "nombre": "proposerExcluded",
@@ -1335,6 +1468,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "45f8ec3bbc11ebf3e77fe149f13b4862deccefc1420579bd07d7a263c12214fc",
       "kind": "theorem",
       "nl": "Tether/quorum (general): un voto duplicado NO incrementa el conteo de validadores distintos.",
@@ -1347,6 +1481,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": false,
       "hash": "e077dafe2bb708dbcd421fee4120f15fc08140ffb63842223d308c1001c94ce7",
       "kind": "theorem",
       "nl": "Tether/quorum: sin votantes no se alcanza un quorum ≥ 1 (fail-closed).",
@@ -1359,6 +1494,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "c934ee17adf43adb7b4cfeeb89404c575e4b0bc0f497215d01154c61c7618a2e",
       "kind": "theorem",
       "nl": "Tether/quorum (instancias): 1 validador alcanza quorum 1; no alcanza 2.",
@@ -1371,6 +1507,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "cbdf4762e36f9b2f3a0058501c829e1ceabbac0b78c67601d1beda78eb08b95a",
       "kind": "theorem",
       "nl": "",
@@ -1383,6 +1520,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "8a5c833dda73707208e1e207c561ae33729601820b36d2b00d6998a3d3b1ed5c",
       "kind": "theorem",
       "nl": "Tether/quorum: 2 votos del MISMO validador NO alcanzan quorum 2 (duplicado no cuenta).",
@@ -1395,6 +1533,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "830d4694cd74f9e7bb423d9683f84ea689d4952b097038976ebf93adeb1b1a7d",
       "kind": "theorem",
       "nl": "Tether/quorum: 2 validadores DISTINTOS alcanzan quorum 2.",
@@ -1407,6 +1546,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "17897a8d18d297bcaa807e56f048e629a777c0dce65ba6625d096820d5290bbb",
       "kind": "theorem",
       "nl": "Tether/quorum (v≠k): el proponente no cuenta como validador (rechazado si vota).",
@@ -1419,6 +1559,7 @@
         "Quot.sound",
         "propext"
       ],
+      "derivado": true,
       "hash": "7aca0da6dbf44c093f1035e9442929a79d7cca947bb7c6ff18444a26b84d486b",
       "kind": "theorem",
       "nl": "",
@@ -1427,5 +1568,5 @@
     }
   ],
   "lean_sha256": "12a2e79f17cd5e29a8b9ab53b931d199dea5a69434e72a7a2f2c84c7fa70e1af",
-  "schema": 1
+  "schema": 2
 }

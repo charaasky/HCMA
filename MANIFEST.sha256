@@ -1,5 +1,5 @@
 {
- "commit": "07d8adb79937317fb2319454c45faf33a2776d46",
+ "commit": "87d9c570f5c41f64f406e72db69bff1f37132174",
  "files": {
   "architecture/benchmark/baselines.py": "02c2fb32158d45b091d6dddeeea7b1db4cec910473e16a4fdd116299ba15042f",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -255,7 +255,7 @@
   "architecture/scripts/inventory.py": "75d9ff239772ea81a23741ce8d3d12166b851a4ebf8a93ba8c771b2c94c49bb0",
   "architecture/scripts/ip_global_v4.py": "d4d9465aa5b04ae2fe42eaf5a3e76aa3e4dd81358e569b577daa000db39551ca",
   "architecture/scripts/kernel_observer.py": "2b0969fa3e57d6dabf99ad56c49fd8e087614fc0ae8b6dfbadfc3c14e00e36e4",
-  "architecture/scripts/lean_spec_audit.py": "d94fe9ef8c5a0d7f93bbb7368b99b8f2aa470a07c29e31471918ad4ab5f65fe0",
+  "architecture/scripts/lean_spec_audit.py": "2bdf196965526b490ba58c94aad0efefc5ed57a53152c8dab8b18242f1653210",
   "architecture/scripts/lean_verifier.py": "decace914419ec4ad9f2fc8695bf7f54ad270373c02a1fc427172182550f573f",
   "architecture/scripts/led_luminaire_domain.py": "5ff3cb32631c6d3704574daeb8f853c882f02e40e3e29cb28ea3a71bc4dc990d",
   "architecture/scripts/lineage.py": "dab23cf3b2ce6ed40b51171b28fb8e79fa0fc8b61a15ed4b3cecda53baa57667",
@@ -510,7 +510,7 @@
   "hcma/__init__.py": "2f66c5e04388782ab78f62b67824c63db630059e88d31b56a6576cdc06f1ae46",
   "hcma/memory.py": "6d4b93851536bf392166fbf01c74699e6931f66f6440e0bdff1b0fd686780270",
   "hcma/recall.py": "f703cd073b977595d2e6317a2f99c9d0726f6aaf26d4add32ec0afa765bdb60d",
-  "spec/lean/HCMA.declaraciones.json": "8adc792c8b0be2c9c0672f529c2720153b5c5e8a60a7be2ce9e6b1c1509d2902",
+  "spec/lean/HCMA.declaraciones.json": "c32404fbccd5a3798826b3113844177def1f5d48297a6ebf3645477e79272140",
   "spec/lean/HCMA.lean": "12a2e79f17cd5e29a8b9ab53b931d199dea5a69434e72a7a2f2c84c7fa70e1af",
   "spec/lean/lakefile.lean": "8a894526f8c70a329abeb82a90486e44b798b2bf5f4306558fda983ec20a97d0",
   "spec/thread/filtro.py": "3fac3361b15ae925ead5507d337a26f16f71047f24d0b8ec20a44f9ad64319a5",
