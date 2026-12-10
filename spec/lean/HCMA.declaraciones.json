@@ -14,9 +14,9 @@
         "hashFn_injective"
       ],
       "derivado": false,
-      "hash": "f009b7ab370915bdec6db4e043a41cf6e5912bd765ed1088f14b663ca39fac13",
+      "hash": "94d29d64576a3b3ccc037ca909d489959c5841c86751dd86e3850bbef77333ca",
       "kind": "axiom",
-      "nl": "Hipótesis criptográfica de SHA-256 (no demostrable en Lean): a prev FIJADO, payloads distintos\ndan hashes distintos (resistencia a colisiones).",
+      "nl": "Idealización del modelo (no demostrable en Lean): a `prev` FIJADO, payloads canónicos distintos\ndan hashes distintos. Esto es INYECTIVIDAD de `hashFn` (sha256 ∘ canon), una hipótesis MÁS\nfuerte que la resistencia a colisiones que SHA-256 ofrece en la práctica (y aun esa es una\nconjetura, no un teorema). Solo la usa el tamper-evidence de I3.",
       "nombre": "hashFn_injective",
       "tipo": "hashFn_injective {prev p p' : String} : hashFn prev p = hashFn prev p' → p = p'"
     },
@@ -1619,7 +1619,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "788fae2f61490fdc5aba36d669cc924c2ad9a73f8dc6ee0a52ca88a06cfcb35d",
+  "lean_sha256": "070ff74eb9acab38770a835ca106f43d094a1a3baf379501d864213854bd97be",
   "nl_origen": "modelo",
   "schema": 3
 }

@@ -162,8 +162,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   chain)**, **I5/I6 (nonce anti-replay)**, **I7 (fact↔log reconciliation)**, **I8 (epoch binding)**, **I9 (scope/IFC)**, **I12 (sentinel)**, **I13 (denylist)**, **I10 (claim identity)** and **T6 (deterministic gate)** (plus
   I2/I4/I11) are proven in Lean 4 core (`spec/lean/HCMA.lean`), type-checked with no `sorry`. Axiom
   audit (see `spec/lean/README.md`): the data invariants use only the kernel's standard axioms
-  (`propext`/`Classical.choice`/`Quot.sound`); only tamper-evidence assumes SHA-256 collision
-  resistance (`hashFn_injective`). The Tether policy *instance* theorems (`policy_agent_*`) are
+  (`propext`/`Classical.choice`/`Quot.sound`); only tamper-evidence assumes `hashFn_injective` —
+  an injectivity idealization over canonical payloads, stronger than SHA-256's real
+  collision resistance. The Tether policy *instance* theorems (`policy_agent_*`) are
   proven by `native_decide`, which additionally carries its own trust axiom
   (`*._native.native_decide.ax_1_1`) — trust in the compiled evaluator, not a kernel axiom.
   Execution conformance is asserted in `architecture/scripts/test_refinement_lean.py` (each Lean

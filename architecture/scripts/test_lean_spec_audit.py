@@ -23,12 +23,20 @@ REPO = os.path.dirname(os.path.dirname(SCRIPTS))
 LEAN = os.path.join(REPO, "spec", "lean", "HCMA.lean")
 
 FAIL = []
+SKIP = []
 
 
 def check(name, cond, detail=""):
     print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
         FAIL.append(name)
+
+
+def skip(name, detail=""):
+    """Un chequeo que no se pudo verificar acá (p. ej. Lean no disponible). No es un PASS:
+    se reporta aparte y con su propio símbolo, para no confundir 'verificado' con 'omitido'."""
+    print(("  ⏭️  " if True else "") + name + (("  " + detail) if detail else ""))
+    SKIP.append(name)
 
 
 def main():
@@ -67,8 +75,8 @@ def main():
         check("manifiesto commiteado == build_manifest() (sin drift)", built == manifest,
               "regenerá con --generate-manifest")
     else:
-        check("manifiesto commiteado == build_manifest() (SKIP: lean no disponible)", True,
-              f"lean_bin={lean_bin}")
+        skip("manifiesto commiteado == build_manifest() (SKIP: lean no disponible)",
+             f"lean_bin={lean_bin}")
 
     # impl determinista del skill explicar_lean
     uno = LA.explicar_teorema(manifest, "T6_recall_puro_iff")
@@ -106,7 +114,7 @@ def main():
                                 "--teorema", "no_existe_xyz"], capture_output=True, text=True)
     check("CLI --teorema falla (exit 2) para nombre inexistente", r_missing.returncode == 2)
 
-    print(f"\nRESULT: {len(FAIL)} FAIL")
+    print(f"\nRESULT: {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     sys.exit(1 if FAIL else 0)
 
 

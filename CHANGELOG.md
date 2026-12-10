@@ -8,6 +8,27 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (spec/test/packaging): axioma Lean preciso + skip honesto + deps de test en `.[full]` — 2026-12-10
+
+- **Corrección (spec, no código)** `spec/lean/HCMA.lean` — el comentario del axioma `hashFn_injective`
+  decía "resistencia a colisiones", pero el axioma afirma INYECTIVIDAD (`hashFn prev p = hashFn prev p'
+  → p = p'`), que es MÁS fuerte que la resistencia a colisiones real de SHA-256. Ahora el comentario
+  dice explícitamente que es una idealización de inyectividad (`sha256 ∘ canon`), más fuerte que la
+  propiedad que SHA-256 ofrece en la práctica (y aun esa es una conjetura). Mismo ajuste en
+  `spec/lean/README.md` (auditoría de axiomas) y `README.md` (feature list). Regenerado
+  `spec/lean/HCMA.declaraciones.json` con Lean 4.36.0 (141 declaraciones, `nl` del axioma actualizado).
+- **Corrección (test)** `architecture/scripts/test_lean_spec_audit.py` — el chequeo de "manifiesto
+  commiteado == build_manifest()" se reportaba `✅ … (SKIP: lean no disponible)` con `cond=True` cuando
+  no había `lean`: un skip disfrazado de PASS. Ahora hay un contador `SKIP` separado (símbolo `⏭️`),
+  el resultado final dice `N FAIL, M SKIP`, y el exit code sigue siendo 0 si no hay FAIL (skip ≠ fail).
+- **Corrección (packaging)** `pyproject.toml` — el extra `full` no instalaba todo lo que los tests
+  necesitan: faltaba `sympy` (usa `test_symbolic_verification.py`) y usaba `PyMuPDF>=1.23` en vez del
+  nombre actual de la distribución (`pymupdf>=2.2`, el que ya usa `requirements.txt`; el import sigue
+  siendo `fitz`). Ahora `pip install -e .[full]` cubre pint/cryptography/psutil/defusedxml/sympy/pymupdf.
+- **Verificado por ejecución** — `test_lean_spec_audit.py` (0 FAIL, 0 SKIP con Lean 4.36.0 presente),
+  `test_refinement_lean.py` (49 PASS / 0 FAIL), suite completa `run_python_tests.sh` (213 archivos,
+  0 failures), `hcma_attest.py --check` (539 archivos, OK).
+
 ## Evidencia end-to-end: full mode (Firecracker → vsock → monitor) atacado — 2026-12-10
 
 - **Nuevo (evidencia, no CI)** `architecture/firecracker/test_firecracker_end_to_end.py` — arranca una
