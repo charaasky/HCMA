@@ -57,24 +57,19 @@ def _load_private(private_key_bytes: bytes):
 # Backward-compat alias (tests + any external caller that used the old Ed25519-specific name).
 _load_ed25519_private = _load_private
 
-DIR_CFG = os.path.expanduser("~/.config/hcma")
-PATH_PRIV = os.path.join(DIR_CFG, "humano_ed25519.key")
-PATH_PUB = os.path.join(DIR_CFG, "humano_ed25519.pub")
-
 # UID BOUNDARY (Fable P0): the PRIVATE key lives in the home of a SEPARATE signer user
 # (`hcma-signer`), not this user. If the runtime/agent tries to read the private key on its own,
-# the filesystem denies access (EACCES), not the code. `firmante_uid` resolves the paths by role.
-# It is imported lazily to avoid coupling at import.
+# the filesystem denies access (EACCES), not the code. `signer_uid` resolves the paths by role with
+# FIXED defaults (hcma-signer → /var/lib/hcma-signer/). NO `~/.config/hcma/` fallback: a key can
+# never silently land in the runtime's own home when HCMA_SIGNER_USER is unset.
 def _boundary_paths():
-    """Returns (private_path, public_path) according to firma_asimetrica or the UID boundary.
+    """Returns (private_path, public_path) resolved by the UID boundary (`signer_uid`).
 
-    In production it ALWAYS uses `firmante_uid.private_path()`/`public_path()`. Keeps
-    compatibility with the env override (tests)."""
-    if os.environ.get("HCMA_SIGNER_TEST_DIR") or os.environ.get("HCMA_SIGNER_USER"):
-        from . import signer_uid as FU
-        return FU.private_path(), FU.public_path()
-    # no UID boundary configured (dev/historical tests mode): local paths
-    return PATH_PRIV, PATH_PUB
+    The signer user/home are FIXED defaults; `HCMA_SIGNER_HOME`/`HCMA_SIGNER_USER` are honored only
+    for the PATH (never for the UID check), and the test override is a module attribute (monkeypatch,
+    not env). Always delegates to signer_uid — no dev-mode fallback to the runtime's own home."""
+    from . import signer_uid as FU
+    return FU.private_path(), FU.public_path()
 
 # Valid domain labels (what is being signed). Prevents cross-use of signatures.
 # `ancla` freezes the external anchor head (H1 root fix): a signature of the store's
@@ -283,8 +278,9 @@ def action_message(domain, payload):
 def sign(domain, payload, private_key_bytes=None):
     """Signs `payload` under `dominio` with the PRIVATE key. Returns signature hex (128 Ed25519 chars).
 
-    `private_key_bytes`: private pem. If None, it is read from PATH_PRIV (outside the repo). In the
-    agent runtime this function should NEVER be invoked: it does not have the private key.
+    `private_key_bytes`: private pem. If None, it is read from the signer's private path via
+    `_boundary_paths()` (outside the repo). In the agent runtime this function should NEVER be
+    invoked: it does not have the private key.
     """
     if private_key_bytes is None:
         priv_path, _pub = _boundary_paths()

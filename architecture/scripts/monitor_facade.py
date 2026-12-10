@@ -49,6 +49,10 @@ from hcma._core.agent_policy import RESERVADOS_AGENTE, _norm_key_guard, agent_ke
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
 
+# (auditoría) tope de longitud de un ID de tarea: la cuota de escritura limita el VOLUMEN total,
+# pero un ID suelto podía ser de 1 MB (se usa como clave `tarea:<id>` y no tenía tope propio).
+MAX_TASK_ID_LEN = 200
+
 # (issue #122) cuota de escritura del agente por sesión: el agente no confiable no puede llenar
 # el disco con propuesta_write (la cadena es append-only, no compacta). Se mide en bytes y ops.
 MAX_AGENT_WRITE_BYTES_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_BYTES", str(16 << 20)))
@@ -297,12 +301,16 @@ class MonitorFacade:
         budget["ops"] += 1
 
     def _require_task_id(self, tid):
-        """Valida el id de tarea del agente: str no vacío y sin invisibles/confusables (higiene).
+        """Valida el id de tarea del agente: str no vacío, acotado en longitud y sin
+        invisibles/confusables (higiene).
 
         Auditoría: `registrar_tarea` solo exigía str no vacío, así que aceptaba IDs con ZWSP/NBSP/
-        cirílico/bidi (lookalikes) y de 1 MB."""
+        cirílico/bidi (lookalikes) y de 1 MB. La cuota acota el volumen total, pero un ID único podía
+        medir 1 MB: se acota también por longitud."""
         if not isinstance(tid, str) or not tid:
             raise OpError("requires id str")
+        if len(tid) > MAX_TASK_ID_LEN:
+            raise OpError(f"id too long (max {MAX_TASK_ID_LEN} chars)")
         motivo = key_hygiene_violation(tid)
         if motivo:
             raise OpError(f"id inválido: {motivo}")

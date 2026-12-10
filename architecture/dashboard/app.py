@@ -1956,12 +1956,16 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {"ok": True}, cookie=_cookie_header(None))
 
     def _change_own_password(self):
-        """Own password change (self-service). Clears must_change_password."""
+        """Own password change (self-service). Clears must_change_password.
+
+        Preserva la sesión ACTUAL (except_token): rotar la contraseña expulsa las demás sesiones
+        (cookie robado), pero no desloguea a quien la cambia desde el dashboard."""
         body = self._read_json()
         try:
             auth.change_own_password(self._user["username"],
                                      body.get("old_password", ""),
-                                     body.get("new_password", ""))
+                                     body.get("new_password", ""),
+                                     except_token=self._session_token())
         except ValueError as e:
             return self._send(400, {"ok": False, "error": str(e)})
         return self._send(200, {"ok": True})

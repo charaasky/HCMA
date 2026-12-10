@@ -123,10 +123,6 @@ def _sanitize_for_display(s):
     return s, "REJECTED: " + "; ".join(reasons)
 
 
-def _ensure_dir():
-    os.makedirs(FA.DIR_CFG, exist_ok=True)
-
-
 def cmd_generate_keys():
     # UID boundary: keys are generated in the signing user's home, not the agent's ~
     import asymmetric_signature as FA
