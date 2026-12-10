@@ -66,17 +66,28 @@ def _es_signer():
     return nombre == os.environ.get("HCMA_SIGNER_USER", SIGNER_USER)
 
 
+def _signer_home():
+    """HOME del firmante resuelto en cada llamada: `HCMA_SIGNER_HOME` (env) > derivado de
+    `HCMA_SIGNER_USER` (env) > atributo `SIGNER_HOME` (default / monkeypatch de tests)."""
+    home = os.environ.get("HCMA_SIGNER_HOME")
+    if home:
+        return home
+    user = os.environ.get("HCMA_SIGNER_USER")
+    if user:
+        return "/var/lib/" + user
+    return SIGNER_HOME
+
+
 def private_path():
     """Path of the PRIVATE key. ONLY accessible by the signer user (EACCES for others).
 
-    `HCMA_SIGNER_HOME` (env) se resuelve en cada llamada (un test/redeploy puede setearla después
-    del import); si no está, se usa el atributo `PRIVATE_SIGNER` (que los tests monkeypatchean)."""
+    `HCMA_SIGNER_HOME`/`HCMA_SIGNER_USER` (env) se resuelven en cada llamada (runtime dinámico);
+    si no están, se usa el atributo `PRIVATE_SIGNER` (que los tests monkeypatchean)."""
     override = _test_dir_override()
     if override:
         return os.path.join(override, "humano_ed25519.key")
-    home = os.environ.get("HCMA_SIGNER_HOME")
-    if home:
-        return os.path.join(home, "humano_ed25519.key")
+    if os.environ.get("HCMA_SIGNER_HOME") or os.environ.get("HCMA_SIGNER_USER"):
+        return os.path.join(_signer_home(), "humano_ed25519.key")
     return PRIVATE_SIGNER
 
 
@@ -85,9 +96,8 @@ def public_path():
     override = _test_dir_override()
     if override:
         return os.path.join(override, "humano_ed25519.pub")
-    home = os.environ.get("HCMA_SIGNER_HOME")
-    if home:
-        return os.path.join(home, "humano_ed25519.pub")
+    if os.environ.get("HCMA_SIGNER_HOME") or os.environ.get("HCMA_SIGNER_USER"):
+        return os.path.join(_signer_home(), "humano_ed25519.pub")
     return PUBLIC_SIGNER
 
 

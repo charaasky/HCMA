@@ -1,5 +1,5 @@
 {
- "commit": "d8b94d9d729d7381b2e3b8f7180b7a7fa8ae01c2",
+ "commit": "5b02c88e0d18d70fb70b2aac7457f7d57ff08f5f",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -453,7 +453,7 @@
   "architecture/scripts/test_research_full_equivalence.py": "cb06f44f8db8253ac2825c7700ecc34ec7b4eaca1cf9a69fb31c6089f866cfe7",
   "architecture/scripts/test_retract_lineage.py": "b1af634e242584a80728c627e93e798414d5474ef3772f1812cf7cdc4cdecb4e",
   "architecture/scripts/test_retrieval_entities.py": "5f66eeedfc2cba393b2fb628c509ab67fce4f69705c20810c7a4c64d336a3181",
-  "architecture/scripts/test_review_fixes_2026.py": "2a309ba29183e743c86eaab84855d2443764cdebfbe2bbeba95d12d88d81b542",
+  "architecture/scripts/test_review_fixes_2026.py": "ac4bd297d15968646066de0a1e9e4160e34a3aa0937a1eb99da45e8e04879525",
   "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
   "architecture/scripts/test_safe_mode_enforced.py": "8893a6a795674ff1764dd782d1b3137eadea7b113e91c993b08577a7f899a7bd",
   "architecture/scripts/test_scale.py": "04bdd3a7d67a5b497097c8310dd2ae693623dddcf23122f64517272f8ed0cb57",
@@ -529,7 +529,7 @@
   "hcma/_core/multisignatures.py": "9712b3b1b3b7d36b18135a6941e0a160d7e67a469b0c5dd0905ed3b09630c226",
   "hcma/_core/public_anchor.py": "21fb2e7dca6b743cc701c0c3f1ea0a728e42b1f38b5fe1a435b6fc8281256904",
   "hcma/_core/signature_scheme.py": "59f7c2ba28d3e919c4e7c560306be7bb3c631110bdb44b70a4710d771d19893e",
-  "hcma/_core/signer_uid.py": "02b0426eaad7d311e2d33e831a0cf737c320077d66be9d408fcebc60bf8b9ed6",
+  "hcma/_core/signer_uid.py": "50257a23d325e26fb1aecd6a665cb32a96905db1502c5e5b0a468520e2b91f4e",
   "hcma/_core/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
   "hcma/_core/sqlite_memory.py": "ec6ec3dc57b7c914137f4043a33e27fce18ffa3e3e1b6d294fab9b8deece6cdc",
   "hcma/memory.py": "403e951d642911539b7e25d8744eccf6c45b6317d094c1a8771e6c25901bf628",
