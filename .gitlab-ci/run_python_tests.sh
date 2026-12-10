@@ -2,9 +2,10 @@
 # run_python_tests.sh — run the HCMA core Python test suite and fail on errors.
 #
 # Runs test_*.py in architecture/scripts/, architecture/dashboard/, architecture/benchmark/,
-# spec/thread/ and tests/. Domain and formal tests skip when optional ngspice/OpenFOAM/Mathlib
-# tools under the ignored .deps/ directory are unavailable. firecracker/ and px-motor/ are NOT
-# run here: they need KVM/eBPF hardware and are exercised in their own (non-CI) harness.
+# spec/thread/, architecture/firecracker/, architecture/px-motor/ and tests/. Domain and formal
+# tests skip when optional ngspice/OpenFOAM/Mathlib tools under the ignored .deps/ directory are
+# unavailable. firecracker/ and px-motor/ tests are UNIT tests (no KVM/eBPF needed) except the
+# firecracker END-TO-END test, which SKIPS (with an ADVERTENCIA) when Firecracker//dev/kvm is absent.
 # Requires Python 3 and dependencies from requirements.txt (pint, cryptography, psutil, PyMuPDF).
 #
 # SKIP policy (auditoría): a test that SKIPS on a missing optional tool exits 0 but prints a line
@@ -19,9 +20,10 @@ fail=0
 warn=0
 count=0
 # tests/ también se corre (auditoría: el CI solo ejecutaba architecture/scripts y dashboard).
-# benchmark y spec/thread son parte del gate (sin KVM/eBPF ni red): incluyen el red-team SSRF que
-# quedó roto por un rename sin que el runner lo notara.
-for d in architecture/scripts architecture/dashboard architecture/benchmark spec/thread tests; do
+# benchmark, spec/thread, firecracker y px-motor son parte del gate: los tests son UNITARIOS (sin
+# KVM/eBPF/red); el end-to-end de Firecracker SKIPea cuando no hay /dev/kvm. Incluyen el red-team
+# SSRF que quedó roto por un rename sin que el runner lo notara.
+for d in architecture/scripts architecture/dashboard architecture/benchmark spec/thread architecture/firecracker architecture/px-motor tests; do
   for f in "$d"/test_*.py; do
     [ -f "$f" ] || continue
     count=$((count + 1))

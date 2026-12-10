@@ -1,0 +1,42 @@
+# CI — GitHub Actions (espejo del job `python_tests` de .gitlab-ci.yml).
+#
+# El repo vive en github.com (remote `github.com-hmca:charaasky/HMCA`), pero el CI solo estaba
+# definido en .gitlab-ci.yml, que GitHub NO ejecuta. Este workflow reproduce el JOB DE GATE:
+# suite Python completa + atestación firmada con pin. Si también hay un espejo en GitLab, ambos
+# corren lo mismo (sin conflicto).
+#
+# Falla (fail-closed) si el secret HCMA_ATTEST_PUB_FP no está definido: el pin de atestación debe
+# venir de un secret (FUERA del repo; el fingerprint del README es solo referencia).
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  python-tests:
+    name: Core Python suite + attestation (gating)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends texlive-latex-recommended
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt
+      - name: Run core Python test suite
+        run: sh .gitlab-ci/run_python_tests.sh
+      - name: Attestation (signature + pin, fail-closed)
+        env:
+          HCMA_ATTEST_PUB_FP: ${{ secrets.HCMA_ATTEST_PUB_FP }}
+        run: |
+          if [ -z "$HCMA_ATTEST_PUB_FP" ]; then
+            echo "ERROR: definí HCMA_ATTEST_PUB_FP (fingerprint de la clave de atestación) en Secrets" >&2
+            exit 1
+          fi
+          python3 hcma_attest.py --check --require-signature --pin "$HCMA_ATTEST_PUB_FP"
