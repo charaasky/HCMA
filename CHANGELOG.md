@@ -8,6 +8,16 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (deploy): `sudoers.hcma-monitor` automático — cierra #133 y el deploy de #129 — 2026-12-10
+
+- **Fix** `architecture/setup/hcma-setup.sh` — ahora instala `/etc/sudoers.d/hcma-monitor` (grant al
+  monitor de SISTEMA `hcma-monitor` para `hcma-ctl stop` de los watchers de detección, H4/#129) junto
+  con `hcma-ctl` y el sudoers del dashboard. Validado con `visudo -c` fail-closed: si el config queda
+  inválido se retiran AMBOS sudoers y el install aborta. Con esto ningún sudoers queda como paso manual
+  (#133) y el gate de #129 se despliega sin intervención.
+- **Doc** `docs/DEPLOYMENT_CHECKLIST.md` — §3 pasa de "manual" a "automatizado" (verificación con
+  `visudo -c` + `cat /etc/sudoers.d/hcma-monitor`).
+
 ## Fix (portabilidad): `HCMA_SIGNER_USER` dinámico + checklist de despliegue — 2026-12-10
 
 - **Fix** `hcma/_core/signer_uid.py` — `private_path()`/`public_path()` ahora derivan el home default
