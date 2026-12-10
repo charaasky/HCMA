@@ -1741,6 +1741,11 @@ class Handler(BaseHTTPRequestHandler):
         # (revisión de seguridad) sin CORS: el dashboard es same-origin (HTML y /api los sirve el
         # mismo server). Antes se emitía Access-Control-Allow-Origin: * en TODA respuesta, dejando
         # leer las respuestas no-credenciadas a cualquier origen.
+        # (timeout por inactividad, auditoría #6) renovar la cookie (Max-Age) en cada respuesta
+        # autenticada; sin esto el navegador borra la cookie a las `ttl` del login aunque el server
+        # siga deslizando la sesión.
+        if cookie is None and getattr(self, "_session_tok", None):
+            cookie = _cookie_header(self._session_tok)
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Length", str(len(body)))
@@ -1793,7 +1798,8 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def _session_token(self):
-        cookie = self.headers.get("Cookie", "")
+        headers = getattr(self, "headers", None)
+        cookie = headers.get("Cookie", "") if headers is not None else ""
         for part in cookie.split(";"):
             k, _, v = part.strip().partition("=")
             if k == COOKIE_NAME:
@@ -1850,6 +1856,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, {"ok": False, "error": "password change required",
                              "must_change_password": True})
             return False
+        # (timeout por inactividad, auditoría #6) renovar la cookie en la respuesta autenticada
+        self._session_tok = self._session_token()
         return True
 
     def _require_admin(self):

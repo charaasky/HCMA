@@ -85,10 +85,31 @@ def test_ip_lockout_after_many_failures():
     check("IP distinta no queda bloqueada", auth.ip_locked("198.51.100.7") is False)
 
 
+def test_session_inactivity_timeout():
+    # auditoría #6: la sesión debe expirar por INACTIVIDAD (deslizante), no a un vencimiento fijo
+    # de 12 h. Cada acceso autenticado renueva la ventana; sin actividad, cae al TTL.
+    auth.init()
+    orig = auth.SESSION_TTL
+    auth.SESSION_TTL = 2  # 2 s para el test
+    try:
+        tok = auth.create_session("u_timeout")
+        s = auth.get_session(tok)
+        check("sesión válida tras crear", s is not None)
+        check("get_session renueva la ventana (deslizante)", s["expires"] > time.time())
+        # simular inactividad: expirar la sesión manualmente
+        with auth._sessions_lock:
+            auth._SESSIONS[tok]["expires"] = time.time() - 1
+        check("expira por inactividad (get_session -> None)", auth.get_session(tok) is None)
+        check("y se purga del dict", tok not in auth._SESSIONS)
+    finally:
+        auth.SESSION_TTL = orig
+
+
 if __name__ == "__main__":
     test_totp_anti_reuso()
     test_pbkdf2_roundtrip()
     test_sessions_thread_safe()
     test_ip_lockout_after_many_failures()
+    test_session_inactivity_timeout()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
