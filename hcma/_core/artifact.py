@@ -79,7 +79,13 @@ def _overwrite_file(path, passes=SHRED_PASSES, chunk=1024 * 1024):
     if size <= 0:
         return True
     try:
-        fd = os.open(path, os.O_WRONLY)
+        flags = os.O_WRONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            # (fix) NO seguir symlinks: abrir un enlace con O_WRONLY seguiría el objetivo y
+            # trituraría un archivo AJENO al directorio de artefactos (p.ej. ARTIFACT_DIR/<h>
+            # -> /etc/passwd). Con O_NOFOLLOW el open falla (ELOOP) y no se toca el objetivo.
+            flags |= os.O_NOFOLLOW
+        fd = os.open(path, flags)
     except OSError:
         return False
     try:

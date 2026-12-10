@@ -70,6 +70,22 @@ def main():
     check("validate falla tras delete (tombstone)",
           ART.validate_artifact(m, h2)["ok"] is False)
 
+    # 6) _overwrite_file NO sigue symlinks (no tritura un archivo ajeno vía enlace)
+    victim = os.path.join(tmp, "victima.txt")
+    with open(victim, "wb") as f:
+        f.write(b"VICTIMA-NO-TOCAR" * 10)
+    sym = os.path.join(tmp, "a" * 64)
+    os.symlink(victim, sym)
+    ART._overwrite_file(sym)  # debe fallar (O_NOFOLLOW) y NO tocar el objetivo
+    with open(victim, "rb") as f:
+        tras = f.read()
+    check("_overwrite_file NO tritura el objetivo de un symlink",
+          tras.startswith(b"VICTIMA-NO-TOCAR"), tras[:32])
+    # remove_artifact_file sobre un symlink desvincula el ENLACE, no el objetivo
+    check("remove_artifact_file borra el enlace, no el objetivo",
+          ART.remove_artifact_file("a" * 64) is True and os.path.exists(victim))
+    os.remove(victim)
+
     m.close()
     print("\nRESULTADO:", "OK" if not FAIL else f"{len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
