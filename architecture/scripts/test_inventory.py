@@ -25,9 +25,10 @@ import inventory as INV                     # noqa: E402
 
 FAIL = []
 
-if not os.path.isdir(os.path.join(DEP, "mathlib")):
-    print("SKIP: .deps/mathlib ausente (clean checkout)")
-    sys.exit(0)
+# mathlib es OPCIONAL: el SBOM reporta honestamente `mathlib_version=None` cuando `.deps/mathlib4`
+# no existe. El guard anterior SKIPEaba todo el test por eso, dejando sin verificar la enumeración
+# de binarios/paquetes, el registro en HCMA y el manifiesto congelado. Ahora corre siempre.
+_MATHLIB_TC = os.path.join(DEP, "mathlib4", "lean-toolchain")
 
 
 def check(name, cond, detail=""):
@@ -41,7 +42,9 @@ def check(name, cond, detail=""):
 print("[1] Enumerar (SBOM)")
 inv = INV.enumerate_inventory()
 check("1a. hay binarios", len(inv["binarios"]) > 0, str(len(inv["binarios"])))
-check("1b. mathlib version presente", bool(inv["mathlib_version"]), str(inv["mathlib_version"]))
+check("1b. mathlib_version honesto (None si mathlib4 ausente)",
+      (inv["mathlib_version"] is not None) == os.path.exists(_MATHLIB_TC),
+      f"version={inv['mathlib_version']!r} toolchain_present={os.path.exists(_MATHLIB_TC)}")
 check("1c. paquetes python > 0", inv["n_paquetes_python"] > 0, str(inv["n_paquetes_python"]))
 check("1d. vulnerabilidades con pip_check_roto", "pip_check_roto" in inv["vulnerabilidades"])
 names = {b["nombre"] for b in inv["binarios"]}

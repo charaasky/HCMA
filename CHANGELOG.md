@@ -8,6 +8,23 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (CI): eliminar SKIPs de `test_inventory` y `test_d3` (corren en clean checkout) — 2026-12-10
+
+- **Corrección (test, no producto)** `architecture/scripts/test_inventory.py` — el guard SKIPEaba TODO
+  el test si `.deps/mathlib` no existía, pero el SBOM es honesto con mathlib ausente
+  (`mathlib_version=None`) y el resto (enumeración de binarios/paquetes, registro en HCMA, manifiesto
+  congelado determinista) no depende de mathlib. Ahora corre siempre y el check `1b` verifica que
+  `mathlib_version` es coherente con la presencia de `.deps/mathlib4/lean-toolchain`. Además alinea el
+  test con la ruta REAL que lee `inventory._mathlib_version` (era `mathlib4`, no `mathlib`).
+- **Corrección (test, no producto)** `architecture/scripts/test_d3.py` — SKIPEaba si
+  `benchmarks/injecagent/data` no estaba. El JUEZ (`evaluate_output_prompted`) y el GATE
+  (`gate_permite`) se prueban con strings hardcodeados y NO necesitan el dataset; solo
+  `get_tool_dict()`/`load_cases()` lo leen. Cuando el dataset real está ausente, se usa un FIXTURE
+  mínimo en temp para verificar la LÓGICA de carga (el dataset real, si está, gana).
+- **Verificado por ejecución** — `test_inventory.py` (0 FAIL), `test_d3.py` (0 failures); suite
+  completa 222 archivos, 0 SKIP. Queda 1 flake preexistente e intermitente
+  (`test_agent_launcher_bwrap.py`, race de handshake, pasa aislado) — no relacionado.
+
 ## Fix (seguridad): fail-closed real del recall (`STORE_UNAVAILABLE` + 503) + runner ampliado — 2026-12-10
 
 - **Corrección (fail-closed del gate)** `hcma/_core/hcma_recall.py` — el estado de error de lectura
