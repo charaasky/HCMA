@@ -239,7 +239,7 @@ def _print_signature_status(sig):
         print(f"⚠️  FIRMA NO VERIFICADA — {sig['error']} (fingerprint = {sig['fingerprint']})")
 
 
-def check():
+def check(require_signature=False, pin=None):
     if not os.path.isfile(MANIFEST):
         print("❌ no existe MANIFEST.sha256; corré --generate", file=sys.stderr)
         return 2
@@ -261,10 +261,21 @@ def check():
             print("  ❌ " + p)
         print(f"DRIFT: {len(problems)} archivos difieren del manifest (commit {manifest.get('commit')})")
         return 1
-    # Integridad de archivos OK. La firma es lo que distingue "deriva" de "atacante".
-    sig = verify_signature(manifest)
+    # Integridad de archivos OK. La firma distingue "deriva" de "atacante".
+    # (se pasa SIG explícito, no por default, para que un monkeypatch de mod.SIG en tests funcione)
+    sig = verify_signature(manifest, sig_path=SIG)
     _print_signature_status(sig)
+    # PIN (ancla out-of-band): si se fija, un desajuste de fingerprint es un atacante (clave
+    # reemplazada por quien regeneró el manifest). Antes era solo comparar 64 hex a ojo.
+    if pin:
+        pin = pin.strip().lower()
+        if sig.get("fingerprint") and sig["fingerprint"] != pin:
+            print(f"❌ PIN MISMATCH: fingerprint de la clave = {sig['fingerprint']} ≠ pin esperado {pin}")
+            return 3
     if sig["firmada"] and sig["valida"] is False:
+        return 3
+    if require_signature and not sig["firmada"]:
+        print("❌ FIRMA REQUERIDA: MANIFEST.sha256.sig ausente (corré --sign)")
         return 3
     print(f"✅ ATTEST OK: {len(actual)} archivos coinciden con el manifest (commit {manifest.get('commit')})")
     return 0
@@ -276,6 +287,10 @@ def main(argv):
     g.add_argument("--generate", action="store_true")
     g.add_argument("--sign", action="store_true")
     g.add_argument("--check", action="store_true")
+    ap.add_argument("--require-signature", action="store_true",
+                    help="con --check: exit 3 si MANIFEST.sha256.sig está ausente")
+    ap.add_argument("--pin", default=os.environ.get("HCMA_ATTEST_PUB_FP", ""),
+                    help="fingerprint esperado (sha256 de la clave pública); desajuste => exit 3")
     a = ap.parse_args(argv)
     if a.generate:
         generate()
@@ -291,7 +306,7 @@ def main(argv):
         print(f"  clave pública: {sig['pub']}")
         print(f"  fingerprint (ancla out-of-band): {_fingerprint(sig['pub'])}")
         return 0
-    return check()
+    return check(require_signature=a.require_signature, pin=(a.pin or None))
 
 
 if __name__ == "__main__":

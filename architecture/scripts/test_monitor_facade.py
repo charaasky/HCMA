@@ -162,5 +162,25 @@ try:
 finally:
     MF.MAX_AGENT_WRITE_OPS_PER_SESSION = _orig_ops
 
+print("=== [10] higiene y presupuesto de registrar_tarea (auditoría round 2) ===")
+mt = HCMAMemorySQLite(":memory:")
+ft = MF.MonitorFacade(mt)
+r = ft.request({"tipo": "registrar_tarea", "id": "depl\u200boy"}, session_id="s")
+check("10a. id con ZWSP rechazado (higiene)", r.get("ok") is False, str(r))
+r = ft.request({"tipo": "registrar_tarea", "id": "deploy", "descripcion": "x"}, session_id="s")
+check("10b. id normal aceptado", r.get("ok") is True, str(r))
+_orig_ops2 = MF.MAX_AGENT_WRITE_OPS_PER_SESSION
+MF.MAX_AGENT_WRITE_OPS_PER_SESSION = 2
+try:
+    mb = HCMAMemorySQLite(":memory:")
+    fb = MF.MonitorFacade(mb)
+    for i in range(2):
+        rb = fb.request({"tipo": "registrar_tarea", "id": f"t{i}"}, session_id="s")
+        check(f"10c. tarea {i} aceptada (dentro del budget)", rb.get("ok") is True, str(rb))
+    rb = fb.request({"tipo": "registrar_tarea", "id": "t_extra"}, session_id="s")
+    check("10d. tarea que excede el budget rechazada", rb.get("ok") is False, str(rb))
+finally:
+    MF.MAX_AGENT_WRITE_OPS_PER_SESSION = _orig_ops2
+
 print("\nRESULTADO:", len(FAIL), "FAIL de", "—")
 sys.exit(1 if FAIL else 0)
