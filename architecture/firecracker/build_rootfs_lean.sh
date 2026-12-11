@@ -62,13 +62,25 @@ _cleanup_chroot() {
 }
 trap _cleanup_chroot EXIT
 
-chroot "$ROOTFS" /bin/sh -c "
-  set -eu
-  export ELAN_HOME='$ELAN_HOME'
-  curl -sSf '$ELAN_INIT_URL' | sh -s -- -y --no-modify-path --default-toolchain '$TOOLCHAIN'
-  # sanity: the pinned toolchain is present and `lean --version` matches
-  '$ELAN_HOME/bin/lean' --version
-"
+# Caché de build: si el host ya tiene el toolchain pineado en ~/.elan, copiarlo (no re-descargar
+# ~100 MB cada vez). Si no, descargar via elan-init.sh (necesita red).
+HOST_ELAN="$HOME/.elan"
+TOOLCHAIN_DIR="leanprover--lean4---${LEAN_VERSION}"   # leanprover/lean4:v4.36.0 -> dir name
+if [ -d "$HOST_ELAN/toolchains/$TOOLCHAIN_DIR" ] && [ -x "$HOST_ELAN/bin/elan" ]; then
+  echo "  (caché: copiando elan + toolchain $LEAN_VERSION desde $HOST_ELAN — sin re-descarga)"
+  mkdir -p "$ROOTFS$ELAN_HOME/toolchains" "$ROOTFS$ELAN_HOME/bin"
+  cp -a "$HOST_ELAN/toolchains/$TOOLCHAIN_DIR" "$ROOTFS$ELAN_HOME/toolchains/"
+  cp -a "$HOST_ELAN/bin/." "$ROOTFS$ELAN_HOME/bin/"
+  printf 'default_toolchain = "%s"\ntelemetry = false\n' "$TOOLCHAIN" > "$ROOTFS$ELAN_HOME/settings.toml"
+else
+  chroot "$ROOTFS" /bin/sh -c "
+    set -eu
+    export ELAN_HOME='$ELAN_HOME'
+    curl -sSf '$ELAN_INIT_URL' | sh -s -- -y --no-modify-path --default-toolchain '$TOOLCHAIN'
+  "
+fi
+# sanity: the pinned toolchain is present and `lean --version` matches (runs with /proc mounted).
+chroot "$ROOTFS" /bin/sh -c "'$ELAN_HOME/bin/lean' --version"
 # fixed-path shim so tool_guest.py (and the host) can find lean deterministically.
 ln -sf "$ELAN_HOME/bin/lean" "$ROOTFS/usr/local/bin/lean"
 
