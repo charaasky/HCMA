@@ -41,6 +41,15 @@ or independent source for the new expected value).
 - **Verificado por ejecución** — `mandatory()` devuelve 64; los 9 nombres coinciden con las
   declaraciones nuevas del spec (def/inductive), no con un conteo accidental.
 
+## Fix (security): `hcma_proxy_daemon` resuelve el UID del monitor sin adivinar — 2026-12-11
+
+- **Fix** `architecture/scripts/hcma_proxy_daemon.py` — `MONITOR_UID` ya no cae a un default fijo
+  `999`: se resuelve desde `/etc/hcma/uids.env` (vía `EnvironmentFile` del unit) o `HCMA_MONITOR_UID`
+  (tests), y si no resuelve `main()` muere al arrancar (fail-closed). Con `useradd --system` los UIDs
+  son dinámicos; adivinar 999 (aunque el paper lo documente como preferido para el monitor) podía
+  autorizar a un UID ajeno o denegar al monitor real si el SO asignó otro.
+- **Verificado por ejecución** — `py_compile` OK; `test_proxy_daemon_frame.py` sigue 0 FAIL.
+
 ## Fix (security): verify() full en el per-op + `hcma-ctl` fail-closed en el UID del monitor — 2026-12-11
 
 - **Fix** `architecture/scripts/monitor_facade.py` — las DOS llamadas de producción a

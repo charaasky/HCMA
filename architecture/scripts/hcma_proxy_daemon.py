@@ -34,7 +34,17 @@ SOCKET_PATH = os.environ.get("HCMA_PROXY_SOCK", "/run/hcma-proxy/proxy.sock")
 
 # UID that can connect to the proxy (only the monitor). Fable milestone 3 conditional P0: without
 # SO_PEERCRED peer authentication, any local process bypasses the gate.
-MONITOR_UID = int(os.environ.get("HCMA_MONITOR_UID", "999"))
+# Resuelto desde /etc/hcma/uids.env (vía EnvironmentFile del unit systemd) o HCMA_MONITOR_UID
+# (tests); None si no resuelve => fail-closed (main() muere al arrancar). NO se adivina un UID fijo
+# (999): `useradd --system` asigna UIDs no deterministas y el paper solo lo documenta como preferido.
+def _monitor_uid():
+    v = os.environ.get("HCMA_MONITOR_UID")
+    if v and v.isdigit():
+        return int(v)
+    return None
+
+
+MONITOR_UID = _monitor_uid()
 
 
 def _peer_uid(conn):
@@ -106,7 +116,11 @@ def _atender_conn(conn):
 
 
 def main():
-    print("hcma-proxy arrancando (UID %d)..." % os.getuid())
+    if MONITOR_UID is None:
+        print("HCMA-PROXY MUERE: HCMA_MONITOR_UID no resuelto (falta /etc/hcma/uids.env o el env)",
+              file=sys.stderr)
+        sys.exit(1)
+    print("hcma-proxy arrancando (UID %d, monitor UID %d)..." % (os.getuid(), MONITOR_UID))
     try:
         s = _create_socket_own()
     except Exception as e:
