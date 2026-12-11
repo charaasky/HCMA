@@ -130,23 +130,24 @@ def validate_payload(obj, field, limit):
 
 # ── per-tool result schemas ──────────────────────────────────────────────────
 def _validate_lean_resultado(res):
-    """Resultado de la herramienta `lean`: lista de teoremas + presencia de sorry/admit.
+    """Resultado de la herramienta `lean` (guest one-shot, ver tool_guest.py).
 
-    Forma esperada (ver lean_verifier.py):
-      { "teoremas": [{"nombre": str, "estado": "ok"|"sorry"|"error", "mensaje": str}],
-        "sorry_presente": bool, "n_errores": int }
+    Forma real del guest:
+      { "n_errores": int, "exit_code": int, "sorries": bool, "salida": str }
+
+    El guest es minimal y NO enumera teoremas: reporta el exit_code de `lean`, la detección de
+    `sorry`/`admit` y la salida acotada. El análisis fino (lista de teoremas) queda del lado del
+    host si hace falta; el guest solo garantiza que el kernel type-checkeó (o no) la entrada.
     """
     res = _require_dict(res, "resultado")
-    teoremas = res.get("teoremas")
-    if teoremas is None:
-        raise ToolProtocolError("resultado.lean requiere 'teoremas'")
-    if not isinstance(teoremas, list):
-        raise ToolProtocolError("resultado.lean.teoremas debe ser lista")
-    if len(teoremas) > 10000:
-        raise ToolProtocolError("resultado.lean.teoremas: demasiados elementos")
-    for t in teoremas:
-        if not isinstance(t, dict) or not isinstance(t.get("nombre"), str):
-            raise ToolProtocolError("resultado.lean.teoremas[]: cada ítem requiere 'nombre' (str)")
+    for k in ("n_errores", "exit_code"):
+        v = res.get(k)
+        if not isinstance(v, int) or isinstance(v, bool):
+            raise ToolProtocolError(f"resultado.lean requiere {k} entero")
+    if not isinstance(res.get("sorries"), bool):
+        raise ToolProtocolError("resultado.lean requiere 'sorries' booleano")
+    if "salida" in res and not isinstance(res["salida"], str):
+        raise ToolProtocolError("resultado.lean.salida debe ser string")
     return res
 
 

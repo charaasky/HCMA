@@ -56,7 +56,7 @@ ok_res = {
     "tipo": "tool_result",
     "tarea_id": uuid.uuid4().hex,
     "estado": "ok",
-    "resultado": {"teoremas": [{"nombre": "t", "estado": "ok"}]},
+    "resultado": {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": ""},
     "artefacto_hash": "sha256:" + "cd" * 32,
     "log_resumen": "ok",
 }
@@ -72,27 +72,37 @@ for bad, name in [
     except TV.ToolProtocolError:
         check(f"rechaza {name}", True)
 
-print("[3] per-tool result (lean)")
+print("[3] per-tool result (lean: forma real del guest tool_guest.py)")
 try:
-    TV._validate_lean_resultado({"teoremas": []})
-    check("lean sin 'sorry_presente' pasa (teoremas presente)", True)
+    TV._validate_lean_resultado(
+        {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": ""})
+    check("lean resultado del guest pasa", True)
 except TV.ToolProtocolError:
-    check("lean sin 'sorry_presente' pasa (teoremas presente)", False)
+    check("lean resultado del guest pasa", False)
 try:
-    TV._validate_lean_resultado({"teoremas": "no-lista"})
-    check("lean teoremas no-lista rechazado", False)
+    TV._validate_lean_resultado(
+        {"n_errores": 0, "exit_code": 0, "sorries": "si", "salida": ""})
+    check("lean sorries no-bool rechazado", False)
 except TV.ToolProtocolError:
-    check("lean teoremas no-lista rechazado", True)
+    check("lean sorries no-bool rechazado", True)
+try:
+    TV._validate_lean_resultado(
+        {"n_errores": "0", "exit_code": 0, "sorries": False, "salida": ""})
+    check("lean n_errores no-entero rechazado", False)
+except TV.ToolProtocolError:
+    check("lean n_errores no-entero rechazado", True)
 
 print("[4] TaskLedger (una-sola-respuesta)")
 L = TV.TaskLedger()
 tid = uuid.uuid4().hex
 L.open_task(tid, "lean")
 check("tarea abierta queda pendiente", tid in L.pending())
-cierre = L.close_task(tid, "lean", {"teoremas": []}, "ok")
+cierre = L.close_task(tid, "lean", {"n_errores": 0, "exit_code": 0,
+                                    "sorries": False, "salida": ""}, "ok")
 check("cierre ok normalizado", cierre["estado"] == "ok" and L.is_closed(tid))
 try:
-    L.close_task(tid, "lean", {"teoremas": []}, "ok")
+    L.close_task(tid, "lean", {"n_errores": 0, "exit_code": 0,
+                               "sorries": False, "salida": ""}, "ok")
     check("segunda respuesta rechazada", False)
 except TV.ToolProtocolError:
     check("segunda respuesta rechazada", True)
@@ -102,7 +112,8 @@ try:
 except TV.ToolProtocolError:
     check("tarea duplicada rechazada", True)
 try:
-    L.close_task(uuid.uuid4().hex, "lean", {"teoremas": []}, "ok")
+    L.close_task(uuid.uuid4().hex, "lean", {"n_errores": 0, "exit_code": 0,
+                                             "sorries": False, "salida": ""}, "ok")
     check("resultado huérfano rechazado", False)
 except TV.ToolProtocolError:
     check("resultado huérfano rechazado", True)
