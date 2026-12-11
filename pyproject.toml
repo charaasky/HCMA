@@ -28,6 +28,7 @@ testpaths = [
 norecursedirs = [
     "linux-*",
     "rootfs-firecracker",
+    "rootfs-lean",
     ".deps",
     "arquitectura",
     "arquitectura.old",

@@ -54,7 +54,7 @@ DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_mldsa44.key")
 BASES = ("architecture", "hcma", "spec")
 EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.old",
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-                 "rootfs-firecracker"}  # build artifact (rootfs Debian de build_rootfs_firecracker.sh)
+                 "rootfs-firecracker", "rootfs-lean"}  # build artifacts (rootfs Debian de build_*.sh)
 
 # Archivos PINEADOS que también deben quedar en la atestación (no matchean .py/.sh/.lean/.tla):
 # el manifiesto del modelo dense (revision + hash por archivo), los datasets congelados de #117 y la
