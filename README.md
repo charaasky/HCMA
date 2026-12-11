@@ -83,6 +83,17 @@ release note), not read from the repo. Current key fingerprint:
 attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the honest-scope note in
 `hcma_attest.py`.
 
+**Path to runtime attestation** (declared, not yet built): the pieces already in place — the signed
+checkpoint (`checkpoint.sig` against a root-owned `/etc/hcma/checkpoint.pub`), the per-write external
+anchor, and the deploy-time pin of the `px-motor` eBPF policy (`MOTOR_COMMIT` + `go mod verify`) —
+bind **data at rest** to secrets outside the agent's reach. What is missing for *runtime*
+attestation is a verifier that is **not the subject itself**: the monitor can self-report its
+commit + file hash, but a self-report is forgeable on a compromised host. The next step is a
+host-side verifier (outside the microVM's scope) that holds the pinned fingerprint and re-checks the
+running image, then TPM/`ima`/`dm-verity` measured boot so the kernel/loader attests rather than the
+process. Until then, "attestation" means **file-integrity at rest, verified out-of-band**, not a
+proof of what is executing.
+
 ## Features
 
 A quick index of everything HCMA does, grouped by area. Details live in the sections below.
@@ -847,6 +858,25 @@ You can run a partial "dev mode" (dashboard + monitor as your user, without syst
 KVM or eBPF), but you lose the security boundary. The firewall, KVM and eBPF cannot be done
 without root by design.
 
+## Running the test suite
+
+The full suite runs with **pytest**: a single root `conftest.py` collector runs the script-style
+`test_*.py` in `architecture/{scripts,dashboard,benchmark}`, `spec/thread` and
+`architecture/{firecracker,px-motor}` each in an isolated **subprocess** (one item per file), and
+collects the pytest/unittest tests under `tests/` in-process (issue #177):
+
+```bash
+python3 -m pip install -r requirements.txt pytest coverage
+python3 -m pytest -q                      # 286 tests + 242 subtests, 0 failures
+COVERAGE_PROCESS_START=pyproject.toml coverage run --parallel-mode -m pytest -q
+coverage combine && coverage report -m    # combined coverage (~61%)
+```
+
+CI (GitHub Actions + GitLab) runs the same pytest + coverage job on every push, plus `bandit` and
+`semgrep` static analysis, and gates on signed attestation (fail-closed). The domain/formal suites
+that need the gitignored `.deps/` tree (`ngspice`, `OpenFOAM`, `mathlib4`) are skipped or fail on a
+clean checkout — see [Python & external dependencies](#python--external-dependencies).
+
 ## Testing in a clean VM
 
 > ⚠️ **`.deps/` is gitignored.** The core tests run on a clean checkout; the domain/formal suites
@@ -906,7 +936,7 @@ predicate").
 - Formalized in `spec/lean/HCMA.lean` (`hashFn` opaque + `hashFn_injective`).
 - **Unkeyed by design**: an attacker with full write access to the store could recompute it. The
   real trust anchor lives *outside* the store — the signed checkpoint (`checkpoint.json` +
-  Ed25519 sig against `/etc/hcma/publica.pin`).
+  `checkpoint.sig` against `/etc/hcma/checkpoint.pub`, default ML-DSA `mldsa44`, FIPS 204).
 
 ### 2. Lineage (grade computed from the DAG, not declared)
 
