@@ -148,6 +148,13 @@ def _validate_lean_resultado(res):
         raise ToolProtocolError("resultado.lean requiere 'sorries' booleano")
     if "salida" in res and not isinstance(res["salida"], str):
         raise ToolProtocolError("resultado.lean.salida debe ser string")
+    # (verificación formal) axiomas: lista de strings o null (auditoría no corrida => fail-closed).
+    axiomas = res.get("axiomas")
+    if axiomas is not None:
+        if not isinstance(axiomas, list) or not all(isinstance(a, str) for a in axiomas):
+            raise ToolProtocolError("resultado.lean.axiomas debe ser lista de strings o null")
+    if "recheck_ok" in res and not isinstance(res["recheck_ok"], bool):
+        raise ToolProtocolError("resultado.lean.recheck_ok debe ser booleano")
     return res
 
 

@@ -91,6 +91,27 @@ try:
     check("lean n_errores no-entero rechazado", False)
 except TV.ToolProtocolError:
     check("lean n_errores no-entero rechazado", True)
+try:
+    TV._validate_lean_resultado(
+        {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": "",
+         "axiomas": [], "recheck_ok": True})
+    check("lean forma formal (axiomas+recheck) pasa", True)
+except TV.ToolProtocolError:
+    check("lean forma formal (axiomas+recheck) pasa", False)
+try:
+    TV._validate_lean_resultado(
+        {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": "",
+         "axiomas": "no-lista", "recheck_ok": True})
+    check("lean axiomas no-lista rechazado", False)
+except TV.ToolProtocolError:
+    check("lean axiomas no-lista rechazado", True)
+try:
+    TV._validate_lean_resultado(
+        {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": "",
+         "axiomas": None, "recheck_ok": "si"})
+    check("lean recheck_ok no-bool rechazado", False)
+except TV.ToolProtocolError:
+    check("lean recheck_ok no-bool rechazado", True)
 
 print("[4] TaskLedger (una-sola-respuesta)")
 L = TV.TaskLedger()

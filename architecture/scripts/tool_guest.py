@@ -14,6 +14,7 @@ Por qué one-shot (no un loop de servicio como `agent_vsock.py`): una tarea de h
 solo ciclo `task → result`. Mantener la VM viva para otra tarea ampliaría la superficie (estado
 residual entre tareas); el modelo es VM efímera por tarea.
 """
+import glob
 import os
 import socket
 import subprocess
@@ -68,37 +69,127 @@ def _uptime():
 MAX_SALIDA_BYTES = 4096
 
 
+def _find_leanchecker():
+    """Resuelve `leanchecker` (binario hermano del `lean` real, en <toolchain>/bin)."""
+    homes = []
+    if ELAN_HOME:
+        homes.append(ELAN_HOME)
+    homes.append(os.path.expanduser("~/.elan"))
+    for h in homes:
+        for c in glob.glob(os.path.join(h, "toolchains", "*", "bin", "leanchecker")):
+            if os.path.exists(c):
+                return c
+    return None
+
+
+def _parsear_axiomas(output, name):
+    """Extrae la lista de axiomas de `#print axioms {name}`. None si no hay línea (fail-closed).
+
+    Espejo de `lean_verifier._parsear_axiomas`: el guest es autocontenido y no importa el host.
+    El HOST decide si la lista ⊆ permitidos; acá solo se EXTrae mecánicamente."""
+    if not output:
+        return None
+    marcador = f"'{name}'"
+    for line in output.splitlines():
+        line = line.strip()
+        if marcador not in line:
+            continue
+        if "does not depend on any axioms" in line:
+            return []
+        if "depends on axioms:" in line:
+            i = line.find("[")
+            j = line.find("]")
+            if i != -1 and j != -1 and j > i:
+                inner = line[i + 1:j].strip()
+                if not inner:
+                    return []
+                return [a.strip() for a in inner.split(",") if a.strip()]
+            return None
+    return None
+
+
 def _run_lean(entrada):
-    """Ejecuta `lean` sobre el contenido de `entrada`. Devuelve (estado, resultado).
+    """Ejecuta `lean` sobre `entrada`. Devuelve (estado, resultado).
 
-    `entrada` = {"contenido": <fuente .lean>}. La salida se acota a MAX_SALIDA_BYTES: nunca sale el
-    stdout/stderr crudo completo de la VM.
+    - `entrada = {"contenido": <fuente .lean>}` -> chequeo simple (compilar + reportar).
+    - `entrada = {"contenido": <fuente .lean>, "nombre": <teorema>}` -> verificación formal en
+      3 fases: (1) compilar `Proof.lean`, (2) auditar axiomas con `import Proof` + `#print axioms
+      {nombre}`, (3) re-chequear con `leanchecker`. El guest es core-Lean (sin Mathlib): un
+      `import Mathlib` falla fail-closed.
 
-    Nota: `lean` sale 0 aunque la prueba use `sorry` (placeholder válido, solo warning). Por eso
-    `sorries` se reporta como METADATO aparte: es el HOST el que debe rechazar una prueba con
-    `sorries=True` (el guest no decide si una prueba es real).
+    El HOST es quien DECIDE (axiomas ⊆ permitidos, `sorries`) a partir de estos campos; el guest
+    solo reporta. `lean` sale 0 con `sorry` (placeholder válido): `sorries` es metadata aparte.
     """
     src = (entrada or {}).get("contenido")
     if not isinstance(src, str) or not src.strip():
-        return "error", {"n_errores": 1, "salida": "entrada sin contenido", "sorries": False}
+        return "error", {"n_errores": 1, "salida": "entrada sin contenido", "sorries": False,
+                         "axiomas": None, "recheck_ok": False}
+    nombre = (entrada or {}).get("nombre")
+
+    env = dict(os.environ)
+    if ELAN_HOME:
+        env["ELAN_HOME"] = ELAN_HOME
+    env["LEAN_NUM_THREADS"] = "1"
+    env["LEAN_SRC_PATH"] = ""
+
+    if not nombre:
+        # chequeo simple: un solo archivo, sin auditoría de axiomas ni re-chequeo.
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "input.lean")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(src)
+            try:
+                r = subprocess.run([LEAN_BIN, path], capture_output=True, text=True,
+                                   timeout=120, env=env)
+            except (subprocess.TimeoutExpired, OSError) as e:
+                return "error", {"n_errores": 1, "salida": repr(e)[:MAX_SALIDA_BYTES],
+                                 "sorries": False, "axiomas": None, "recheck_ok": False}
+        out = (r.stdout or "") + (r.stderr or "")
+        return ("ok" if r.returncode == 0 else "error"), {
+            "n_errores": 0 if r.returncode == 0 else 1,
+            "exit_code": r.returncode,
+            "sorries": "sorry" in out.lower(),
+            "salida": out[:MAX_SALIDA_BYTES],
+            "axiomas": None, "recheck_ok": False,
+        }
+
+    # verificación formal (3 fases). Sin leanchecker no hay re-chequeo: fail-closed.
+    checker = _find_leanchecker()
+    if checker is None:
+        return "error", {"n_errores": 1, "salida": "leanchecker no disponible", "sorries": False,
+                         "axiomas": None, "recheck_ok": False}
+    troot = os.path.dirname(os.path.dirname(checker))  # <toolchain>/bin/leanchecker -> <toolchain>
+
     with tempfile.TemporaryDirectory() as d:
-        path = os.path.join(d, "input.lean")
-        with open(path, "w", encoding="utf-8") as f:
+        proof = os.path.join(d, "Proof.lean")
+        with open(proof, "w", encoding="utf-8") as f:
             f.write(src)
+        audit = os.path.join(d, "Audit.lean")
+        with open(audit, "w", encoding="utf-8") as f:
+            f.write(f"import Proof\n#print axioms {nombre}\n")
+        env["LEAN_PATH"] = d + ":" + os.path.join(troot, "lib", "lean")
         try:
-            env = dict(os.environ)
-            if ELAN_HOME:
-                env["ELAN_HOME"] = ELAN_HOME
-            r = subprocess.run([LEAN_BIN, path], capture_output=True, text=True, timeout=120, env=env)
+            # `-o Proof.olean` es necesario: `lean` por defecto no escribe el .olean (solo
+            # type-checkea), y el audit (import Proof) + leanchecker lo necesitan.
+            r1 = subprocess.run([LEAN_BIN, "-o", "Proof.olean", "Proof.lean"],
+                                capture_output=True, text=True, timeout=120, env=env, cwd=d)
+            r2 = subprocess.run([LEAN_BIN, "Audit.lean"],
+                                capture_output=True, text=True, timeout=120, env=env, cwd=d)
+            r3 = subprocess.run([checker, "Proof"],
+                                capture_output=True, text=True, timeout=120, env=env, cwd=d)
         except (subprocess.TimeoutExpired, OSError) as e:
-            return "error", {"n_errores": 1, "salida": repr(e)[:MAX_SALIDA_BYTES], "sorries": False}
-    out = (r.stdout or "") + (r.stderr or "")
-    sorries = "sorry" in out.lower()
-    return ("ok" if r.returncode == 0 else "error"), {
-        "n_errores": 0 if r.returncode == 0 else 1,
-        "exit_code": r.returncode,
-        "sorries": sorries,
+            return "error", {"n_errores": 1, "salida": repr(e)[:MAX_SALIDA_BYTES],
+                             "sorries": False, "axiomas": None, "recheck_ok": False}
+
+    out = (r1.stdout or "") + (r1.stderr or "")
+    axiomas = _parsear_axiomas((r2.stdout or "") + "\n" + (r2.stderr or ""), nombre)
+    return ("ok" if r1.returncode == 0 else "error"), {
+        "n_errores": 0 if r1.returncode == 0 else 1,
+        "exit_code": r1.returncode,
+        "sorries": "sorry" in out.lower(),
         "salida": out[:MAX_SALIDA_BYTES],
+        "axiomas": axiomas,
+        "recheck_ok": r3.returncode == 0,
     }
 
 
