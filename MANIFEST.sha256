@@ -1,5 +1,5 @@
 {
- "commit": "7a96c465f14ac21a7bdd134fcfc7b6c69637e895",
+ "commit": "8c21665be7c3727600eaf4d606e10fd6557bc5e6",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   ".gitlab-ci.yml": "5c8b506897e0c8085141a43eb781bebeaf6070e9682e159293551075c9bc3180",
@@ -539,7 +539,7 @@
   "architecture/scripts/tests/test_signed_manifest.py": "2c58969697cb6b70f133790e01b4e2e1c64bae803eae0c5e8843ee70c69e64dd",
   "architecture/scripts/tests/test_topology_ratification.py": "8e453082c222eff1634f6511c6dbb221624271336b495fec8512fbd19f088593",
   "architecture/scripts/tier0_debugging.py": "117fc8b14048af90eb4e1aab2089ccbc6d588bc848371703ae2dafb58e7f325a",
-  "architecture/scripts/tool_guest.py": "1d5fb19daa725970d4ff8caf6e4bf2730940f49a8fa8e36d480bfdab31dfc530",
+  "architecture/scripts/tool_guest.py": "d75a71a24ad48375b5a9447b7de63b52e32f837a60c4d9827daa1e9d34a421d5",
   "architecture/scripts/tool_lifecycle.py": "a7f3cb84320fd4e92207085a2f0076360263da07c68d6348429cd73d5c2da244",
   "architecture/scripts/tool_vsock.py": "7783c858099def43b0256ae4b9e88b4e2b7d199a5b19b9f5205ffe2c592163e8",
   "architecture/scripts/topology.py": "36d5039c8b6b1cff46456faa3c8a6b6d279381e7f325f973f4b2e291df68f1b1",

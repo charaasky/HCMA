@@ -46,10 +46,14 @@ def _resolve_lean_bin():
 
 LEAN_BIN = _resolve_lean_bin()
 
-# elan resuelve su home con ELAN_HOME (o $HOME/.elan). El rootfs de Lean instala el toolchain en
-# /usr/local/elan; sin esta variable, `lean` (corriendo como hcma-tool, no-root) buscaría en
-# /home/hcma-tool/.elan y no encontraría el toolchain pineado.
-ELAN_HOME = os.environ.get("HCMA_ELAN_HOME", "/usr/local/elan")
+# elan resuelve su home con ELAN_HOME (o $HOME/.elan). En el GUEST (VM) el toolchain vive en
+# /usr/local/elan y hay que forzar ELAN_HOME (el tool corre como hcma-tool, cuyo ~/.elan está
+# vacío). En el HOST (test/dev) el toolchain vive en ~/.elan y NO hay que forzarlo: por eso solo
+# se fuerza cuando el directorio del guest existe. Configurable vía HCMA_ELAN_HOME.
+_ELAN_HOME_GUEST = "/usr/local/elan"
+ELAN_HOME = os.environ.get("HCMA_ELAN_HOME")
+if ELAN_HOME is None:
+    ELAN_HOME = _ELAN_HOME_GUEST if os.path.isdir(_ELAN_HOME_GUEST + "/toolchains") else None
 
 
 def _uptime():
@@ -83,7 +87,8 @@ def _run_lean(entrada):
             f.write(src)
         try:
             env = dict(os.environ)
-            env["ELAN_HOME"] = ELAN_HOME
+            if ELAN_HOME:
+                env["ELAN_HOME"] = ELAN_HOME
             r = subprocess.run([LEAN_BIN, path], capture_output=True, text=True, timeout=120, env=env)
         except (subprocess.TimeoutExpired, OSError) as e:
             return "error", {"n_errores": 1, "salida": repr(e)[:MAX_SALIDA_BYTES], "sorries": False}
