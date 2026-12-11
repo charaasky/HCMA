@@ -302,6 +302,62 @@ theorem I_promote_makes_canonical (f : Fact) :
 -- La ÚNICA ruta a verified es `promote` (source promocion:humano), gobernada y no del agente
 -- (ver `policy_agent_cannot_promote` en Tether).
 
+-- ── T-Retract / T-Delete: borrado lógico (stale=1 + authority=0) ─────────────────
+-- retract()/delete() marcan stale=1 y authority=0 (nunca borran filas: el log y el tombstone
+-- quedan como evidencia tamper-evident, I3/I4). `retract` es la versión de UN hecho.
+def retract (f : Fact) : Fact :=
+  { f with authority := false, stale := true }
+
+-- Un hecho retractado deja de ser canónico (authority=0): la autoridad no sobrevive al borrado.
+theorem retract_never_canonical (f : Fact) :
+    (retract f).authority = false ∧ (retract f).stale = true := by
+  simp [retract]
+
+-- I1 se preserva tras retract: authority=false vuelve trivial la implicación
+-- authority=1 ⟹ verified ∧ fresh (no hay "canónico fantasma" tras borrar).
+theorem I1_retract_preserves (f : Fact) :
+    (retract f).authority = true → (retract f).verified = true ∧ (retract f).stale = false := by
+  intro h
+  have hf := retract_never_canonical f
+  rw [hf.1] at h
+  contradiction
+
+-- write/derive SIEMPRE produce stale=false (el monitor controla la "frescura"): un agente no
+-- puede declarar stale=true para esconder un hecho. Solo retract/delete (gobernado) stalea.
+theorem derive_always_fresh (f : Fact) : (derive f).stale = false := by
+  simp [derive]
+
+-- Distinción write vs delete: derive (write) mantiene fresh; retract (delete) stalea.
+theorem derive_fresh_retract_stale (f : Fact) :
+    (derive f).stale = false ∧ (retract f).stale = true := by
+  simp [derive, retract]
+
+-- GAP declarado (T-Delete, sub-parte pendiente): la invalidación POR LINEAGE (clausura
+-- transitiva de `derived_from` — retract/delete stalea todo el árbol que deriva de la key
+-- borrada, solo ese árbol) NO está modelada acá. Modelarla requiere un cierre transitivo
+-- sobre el DAG de `derived_from` (hand-rolled en Lean core, sin `ReflTransGen` de Std). El
+-- borrado de la key raíz sí está cubierto por `retract`/`setStaleFor`; el subárbol derivado
+-- queda como evidencia (I3/I4) pero su autoridad la invalida el código por lineage, no este
+-- modelo. Candidato para cerrar #103.
+
+-- ── T-Promote: la promoción preserva el claim original como evidencia ────────────
+-- promote_claim es APPEND-ONLY: agrega el hecho promovido y NO stallea ni borra el claim
+-- original (queda como evidencia de la propuesta). A diferencia de write (appendFact), que
+-- invalida la autoridad previa de la MISMA key.
+def promoteAppend (store : List Fact) (f : Fact) : List Fact :=
+  store ++ [promote f]
+
+-- La promoción preserva la identidad (misma key): el claim promovido es del MISMO key.
+theorem promote_keeps_key (f : Fact) : (promote f).key = f.key := by
+  simp [promote]
+
+-- La promoción agrega exactamente UN eslabón (append-only): el claim original no se borra ni
+-- se stallea — queda en el store como evidencia de la propuesta.
+theorem promoteAppend_length (store : List Fact) (f : Fact) :
+    (promoteAppend store f).length = store.length + 1 := by
+  rw [promoteAppend, List.length_append]
+  simp
+
 -- ── I5 / I6: anti-replay de nonces (T-Consume) ────────────────────────────────────
 -- El nonce se consume FUERA del estado versionable (tabla nonces_consumidos, PK única), nunca
 -- mutando facts.value (hallazgo 10). `consume` es la transición ATÓMICA (BEGIN IMMEDIATE …
