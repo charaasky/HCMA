@@ -49,6 +49,10 @@ def main():
     check("CSP default-src 'self'", "default-src 'self'" in app.CSP, app.CSP)
     # issue #119: unsafe-eval removido (Mermaid 10.9.1 no lo necesita en browser; verificado headless)
     check("CSP sin 'unsafe-eval'", "'unsafe-eval'" not in app.CSP, app.CSP)
+    # issue #178: script-src sin 'unsafe-inline' (handlers inline reemplazados por delegación en dashboard.js).
+    # style-src SÍ conserva 'unsafe-inline' (estilos inline, riesgo menor), así que se mira solo script-src.
+    script_src = app.CSP.split('script-src', 1)[1].split(';', 1)[0]
+    check("CSP script-src sin 'unsafe-inline'", "'unsafe-inline'" not in script_src, script_src)
 
     # 3) _send() NO emite CORS; _send_html() emite CSP + nosniff.
     src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()

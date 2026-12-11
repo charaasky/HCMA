@@ -8,6 +8,23 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cierre de #178 (CSP: quitar `unsafe-inline` de script-src) — 2026-12-11
+
+- **Corrección (hardening)** `architecture/dashboard/app.py` — `script-src` ya NO lleva
+  `'unsafe-inline'`. Antes el frontend inyectaba 49 handlers inline (`onclick`/`oninput`/`onchange`)
+  vía `innerHTML`, lo que exigía `'unsafe-inline'` (XSS). `style-src` conserva `'unsafe-inline'`
+  (estilos inline, riesgo menor, pendiente de refactor de hojas de estilo).
+- **Refactor** `architecture/dashboard/assets/dashboard.js` — los 49 handlers inline se reemplazan
+  por delegación de eventos: cada control lleva `data-action="fn"` + `data-*` con sus argumentos, y
+  un listener delegado (`_delegate`) resuelve la función global y la llama `fn(el, ev)`. Se adaptan
+  las firmas (leer `el.dataset`/`el.value`) y se separa `herramientaAccion` en wrapper delegado +
+  `_herramientaAccion` (para el caller interno `marcarInstalada`); `skillDetalle` acepta elemento o
+  id string (caller interno del grafo).
+- **Test** `architecture/dashboard/test_frontend_defenses.py` — nueva aserción "CSP script-src sin
+  'unsafe-inline'".
+- **Verificado por ejecución** — `node --check` OK; 0 handlers inline restantes; las 40 acciones
+  `data-action` resuelven a funciones definidas; `test_frontend_defenses.py` 0 FAIL.
+
 ## Feat (attestation): dominio `release` para la declaración de versión — 2026-12-11
 
 - **Feat** `hcma/_core/asymmetric_signature.py` — se suma el dominio `release` a `DOMAINS` para
