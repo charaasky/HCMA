@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (tests): migrar la suite a pytest + cobertura (cierra #177) — 2026-12-10
+
+- **Tests** `conftest.py` (raíz) — collector pytest que corre cada `test_*.py` de
+  `architecture/scripts|dashboard|benchmark`, `spec/thread`, `architecture/firecracker|px-motor`
+  (y los 4 script-style de `tests/`) en SUBPROCESO (un item por archivo), igual que
+  `.gitlab-ci/run_python_tests.sh`. Evita que el import en-proceso de esos scripts dispare su
+  `sys.exit()` sin guard y los aislamientos de estado entre tests. Los `tests/` pytest/unittest
+  siguen coleccionándose en-proceso.
+- **Cobertura** `pyproject.toml` — `[tool.coverage.run]` (source `hcma`+`architecture`, `parallel`)
+  + `[tool.coverage.report]`; `.gitignore` suma `.coverage*` / `.pytest_cache/`.
+- **CI** `.github/workflows/ci.yml` + `.gitlab-ci.yml` — el job `python_tests` corre
+  `coverage run --parallel-mode -m pytest` (cobertura de subprocesos vía `COVERAGE_PROCESS_START`)
+  y publica `coverage report -m`, en vez de `run_python_tests.sh`.
+- **Verificado por ejecución** — `pytest -q`: 286 tests + 242 subtests, 0 fallos; cobertura
+  combinada 61% (25k statements).
+
 ## CI (GitHub Actions): bandit + semgrep en cada push — 2026-12-10
 
 - **CI** `.github/workflows/ci.yml` — se agregan dos jobs de análisis estático además de la suite +
