@@ -1,5 +1,5 @@
 {
- "commit": "ee627d150da07a479eb02f54961e281a9c3552d1",
+ "commit": "3c27a01828b16c3898d95437b577b478fbe470da",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   ".gitlab-ci.yml": "5c8b506897e0c8085141a43eb781bebeaf6070e9682e159293551075c9bc3180",
@@ -552,7 +552,7 @@
   "architecture/vm/hcma-vm-provision.sh": "eb6537703c4bad83df039ce57fb95c26504d7e2a1922f98aba0d44cb78b2dc3b",
   "architecture/vm/hcma-vm-teardown.sh": "6f6b947659288dabb0954693369d8776439ad0d8c8ba5c997ec7f8944103723e",
   "architecture/vm/hcma-vm-test.sh": "dc1044bd6aa93a223f69797d2a79e714226721ac0b3e928f8052bbf79be31b61",
-  "conftest.py": "4f664ef31f2e2e9c96d000ac007c8ab2b71f839802c9e8a58088a45dce178cb9",
+  "conftest.py": "5db8a25746b2ea04ad6bb9edb5ef572363229d93bf8c678115c8f7421959addc",
   "hcma/__init__.py": "30e8cc6d3b0d943db22442f1c1b6b731d123bce663e377f8dc0d26b64295df6a",
   "hcma/_core/__init__.py": "69564ad1053cc79ecc9d965bcba962252fe5924c28fbe2444760b675ba9ddb7a",
   "hcma/_core/ablation.py": "487cb0f4cef386d15b78229074d3ad0c06d47107106718d2f87e4cb48e0b80dd",
