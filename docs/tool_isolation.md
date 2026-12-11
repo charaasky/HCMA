@@ -194,6 +194,12 @@ es real". Ver `tool_guest.py::_run_lean`.
    **pineados** (`HCMA_LEAN_VERSION`, default `v4.36.0` = `spec/lean/lean-toolchain`), `tool_guest.py`
    + `monitor_ipc.py`, e `/init` (`tool_guest_init`) que monta pseudo-fs, corre el guest one-shot y
    apaga. Sin shell interactiva, sin red.
+
+   **Prueba de reproducibilidad (la que más info da, antes de firmar):** construir DOS veces con
+   caché y UNA por red, y comparar el `sha256` de los `.ext4`. Si no coinciden, hay que entender por
+   qué (timestamps, `SOURCE_DATE_EPOCH`, orden de archivos) antes de pinear el hash. El script ya
+   exporta `SOURCE_DATE_EPOCH` (default epoch) y la caché verifica el **árbol completo** del
+   toolchain (`HCMA_LEAN_TOOLCHAIN_SHA256`), no solo el binario `elan`.
 2. Arrancar a mano: copiar `rootfs-lean.ext4` a `/var/lib/hcma-firecracker/`, crear el dir del
    api-sock (`sudo mkdir -p /run/hcma-firecracker`, que en producción lo crea el unit), arrancar
    Firecracker con `config-lean.json` (`guest_cid=4`, **256 MiB**, vsock base

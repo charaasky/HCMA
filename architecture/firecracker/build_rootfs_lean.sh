@@ -34,6 +34,10 @@ TOOLCHAIN="leanprover/lean4:${LEAN_VERSION}"
 ELAN_HOME="/usr/local/elan"
 ELAN_INIT_URL="https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh"
 
+# Reproducibilidad: mtimes deterministas (SOURCE_DATE_EPOCH, default epoch) para mmdebstrap/chroot,
+# así dos builds dan el mismo .ext4 (bit a bit). Fijar explícito para firmar la imagen.
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}"
+
 command -v mmdebstrap >/dev/null 2>&1 || { echo "  missing mmdebstrap" >&2; exit 1; }
 command -v mkfs.ext4 >/dev/null 2>&1 || { echo "  missing mkfs.ext4 (e2fsprogs)" >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || { echo "  missing curl" >&2; exit 1; }
@@ -63,23 +67,30 @@ _cleanup_chroot() {
 trap _cleanup_chroot EXIT
 
 # Caché de build (OPT-IN, dev only): HCMA_BUILD_CACHE=1. El build de release NUNCA la usa
-# (default: red = camino canónico y reproducible). Si se usa, verifica el toolchain del host:
-# version exacta + (opcional) HCMA_LEAN_TOOLCHAIN_SHA256 del binario elan. Sin hash fijado, la
-# caché queda NO verificada (solo para iterar rápido, no para firmar la imagen).
+# (default: red = camino canónico y reproducible). Si se usa, verifica el toolchain del host
+# contra HCMA_LEAN_TOOLCHAIN_SHA256 = hash del ÁRBOL COMPLETO (no solo el binario elan).
+_tree_sha256() {
+  # hash determinista de un árbol: sha256( lista ordenada de "<sha256>  <ruta_relativa>" ).
+  (cd "$1" && find . -type f -print | sort | xargs sha256sum) | sha256sum | cut -d' ' -f1
+}
 HOST_ELAN="$HOME/.elan"
 TOOLCHAIN_DIR="leanprover--lean4---${LEAN_VERSION}"   # leanprover/lean4:v4.36.0 -> dir name
+
+# Guard de release: la caché NO es reproducible, así que no puede usarse en un build de release.
+if [ "${HCMA_BUILD_CACHE:-0}" = "1" ] && [ "${HCMA_RELEASE:-0}" = "1" ]; then
+  echo "  ERROR: HCMA_BUILD_CACHE=1 no está permitido con HCMA_RELEASE=1 (caché no reproducible)" >&2
+  exit 1
+fi
+
 USE_CACHE=0
 if [ "${HCMA_BUILD_CACHE:-0}" = "1" ]; then
   if [ -d "$HOST_ELAN/toolchains/$TOOLCHAIN_DIR" ] && [ -x "$HOST_ELAN/bin/elan" ]; then
-    ver=$("$HOST_ELAN/bin/lean" --version 2>/dev/null | head -1 || true)
-    case "$ver" in
-      *"${LEAN_VERSION#v}"*) USE_CACHE=1 ;;
-      *) echo "  ERROR: ~/.elan/bin/lean no reporta ${LEAN_VERSION} ($ver)" >&2; exit 1 ;;
-    esac
-    if [ "$USE_CACHE" = "1" ] && [ -n "${HCMA_LEAN_TOOLCHAIN_SHA256:-}" ]; then
-      actual=$(sha256sum "$HOST_ELAN/bin/elan" | cut -d' ' -f1)
+    # 1) verificación de INTEGRIDAD primero (hash del árbol). Sin hash fijado, la caché queda
+    #    NO verificada (solo dev); no se firma una imagen así (el guard de release lo impide).
+    if [ -n "${HCMA_LEAN_TOOLCHAIN_SHA256:-}" ]; then
+      actual=$(_tree_sha256 "$HOST_ELAN/toolchains/$TOOLCHAIN_DIR")
       if [ "$actual" != "$HCMA_LEAN_TOOLCHAIN_SHA256" ]; then
-        echo "  ERROR: sha256(elan) no matchea HCMA_LEAN_TOOLCHAIN_SHA256" >&2
+        echo "  ERROR: hash del toolchain no matchea HCMA_LEAN_TOOLCHAIN_SHA256" >&2
         echo "    esperado: $HCMA_LEAN_TOOLCHAIN_SHA256" >&2
         echo "    actual:   $actual" >&2
         exit 1
@@ -87,6 +98,13 @@ if [ "${HCMA_BUILD_CACHE:-0}" = "1" ]; then
     else
       echo "  (aviso: caché SIN HCMA_LEAN_TOOLCHAIN_SHA256 — NO verificada, solo dev)"
     fi
+    USE_CACHE=1
+    # 2) sanity (débil, NO es seguridad: la imprime el propio binario). Va DESPUÉS del hash.
+    ver=$("$HOST_ELAN/bin/lean" --version 2>/dev/null | head -1 || true)
+    case "$ver" in
+      *"${LEAN_VERSION#v}"*) ;;
+      *) echo "  ERROR: ~/.elan/bin/lean no reporta ${LEAN_VERSION} ($ver)" >&2; exit 1 ;;
+    esac
   else
     echo "  (HCMA_BUILD_CACHE=1 pero no hay toolchain en $HOST_ELAN; uso red)"
   fi
