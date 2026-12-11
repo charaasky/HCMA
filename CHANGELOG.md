@@ -8,6 +8,24 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (tests): backstop de skips también para tests in-process — 2026-12-11
+
+- **Fix** `conftest.py` — `pytest_terminal_summary` falla la sesión ante CUALQUIER skip cuya razón
+  no matchee `ALLOWED_SKIP_PATTERNS`, no solo los script-style (que cubre `ScriptTestItem.runtest()`).
+  Cubre `pytest.skip()`, `importorskip()`, `mark.skipif` y `unittest.skipIf`/`skipUnless` de `tests/`.
+  Se suma `psutil` a la allowlist (dependencia del dashboard en `test_merge_security_guards.py`).
+- **Verificado por ejecución** — un `pytest.skip("…inesperado")` y un `unittest.skipIf(…inesperado)`
+  hacen fallar la sesión (exit 1); un skip legítimo (`pint`/`psutil`) sigue como `skipped`.
+
+## Fix (attestation): pinear `hcma_attest.py` (regla de procedimiento) — 2026-12-11
+
+- **Fix** `hcma_attest.py` — la herramienta de atestación se suma a `PINNED`. Un cambio a la
+  herramienta aparece como drift al verificar con una copia INDEPENDIENTE (tag previo / copia
+  vendorizada / auditor), no con la copia bajo verificación (auto-referencial). Documentado en el
+  docstring como regla de procedimiento: la verificación autoritativa ejecuta una copia de
+  `hcma_attest.py` obtenida FUERA del árbol.
+- **Verificado por ejecución** — `--sign` incluye `hcma_attest.py` en el manifest y `--check` lo cubre.
+
 ## Fix (tests): gate de skips — un skip fuera de la allowlist es un fallo — 2026-12-11
 
 - **Fix** `conftest.py` — `runtest()` valida cada `SKIP:` (a inicio de línea) contra

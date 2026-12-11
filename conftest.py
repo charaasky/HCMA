@@ -59,6 +59,7 @@ ALLOWED_SKIP_PATTERNS = (
     "ngspice",
     "openfoam",
     "numpy",
+    "psutil",         # dependencia del dashboard (unittest.skipIf en tests/)
     "cryptography",
     "paquete hcma",
     "telemetry.db",
@@ -148,3 +149,35 @@ def pytest_collect_file(file_path, parent):
     outcome = yield
     if _is_script_style(file_path):
         outcome.force_result([ScriptTestFile.from_parent(parent, path=file_path)])
+
+
+def _report_skip_reason(report):
+    """Extrae la razón de un report skipped (pytest.skip / importorskip / skipif / unittest.skipIf)."""
+    lr = getattr(report, "longrepr", None)
+    if isinstance(lr, tuple) and len(lr) == 3:
+        return str(lr[2])
+    if lr is None:
+        return None
+    return str(lr)
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus):
+    """Backstop fail-closed: cualquier skip (script-style O in-process, p.ej. unittest.skipIf o
+    importorskip) cuya razón no matchee ALLOWED_SKIP_PATTERNS hace fallar la sesión. El gate de
+    ScriptTestItem.runtest() cubre los script-style; acá se cubre el resto (tests/ in-process)."""
+    unexpected = []
+    for report in terminalreporter.stats.get("skipped", []):
+        reason = _report_skip_reason(report)
+        if reason and not _skip_allowed(reason):
+            nodeid = getattr(report, "nodeid", "?")
+            unexpected.append((nodeid, reason))
+    if unexpected:
+        terminalreporter.section(
+            "skips NO permitidos (cobertura perdida sin revisión)", sep="=", red=True
+        )
+        for nodeid, reason in unexpected:
+            terminalreporter.line(f"  {nodeid}: {reason}")
+        terminalreporter.line(
+            f"Revisá ALLOWED_SKIP_PATTERNS en conftest.py ({len(unexpected)} skip(s) inesperado(s))."
+        )
+        pytest.exit(f"{len(unexpected)} skip(s) NO permitido(s)", 1)
