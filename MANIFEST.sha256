@@ -1,5 +1,5 @@
 {
- "commit": "0696c5bf4f9edb1703798a84110b50f439861f30",
+ "commit": "30b9296ccd3d02b23d029b634f3f2b131693ed8b",
  "files": {
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -112,6 +112,7 @@
   "architecture/firecracker/test_launch_vmm.py": "5b943dd9e68ed26e6f5b2c15a956f071a9171c970dc6e17938a559cee2078889",
   "architecture/firecracker/test_llm_vsock_forward.py": "2453160d360739fd611929b36f7370def4f4a921dcf5a6c1d34eaf92302f84dc",
   "architecture/firecracker/test_llm_vsock_shim.py": "c8a6323d9bd4f6a61923c4f38711e5358b2e1b76d326431d0045b719d85f4ac7",
+  "architecture/firecracker/tool_listener.py": "2d11bbe9009c500c3c79aa628507a197c49c76aa1715d6661d36910267cd42fe",
   "architecture/gvisor/build_ngspice.sh": "dfd29025fe43423f35b0f8c48c4bce5163fd34bbf3c81a0da3d32b2211a907f8",
   "architecture/gvisor/build_rootfs.sh": "39772f3ed0fd0f0291ee6e6cd33c3f3d5f541280f59cbc0571f79f4a478a51f0",
   "architecture/gvisor/build_rootfs_agent.sh": "f13ed5d76b27fb6794d7faa295b2f1a930dbfd42603137103f016c7f14204f4a",
