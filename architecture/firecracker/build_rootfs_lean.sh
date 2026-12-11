@@ -1,0 +1,85 @@
+#!/bin/sh
+# build_rootfs_lean.sh — minimal rootfs.ext4 for the LEAN tool microVM.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Build a Debian rootfs (mmdebstrap minbase) with:
+#   python3 + busybox-static   -> one-shot guest runtime + minimal tools
+#   elan + Lean (PINNED)       -> the toolchain at a FIXED version (never 'latest')
+#   monitor_ipc.py + tool_guest.py -> the guest payload (vsock + one task)
+#   /init                      -> PID 1 (mounts pseudo-fs, runs tool_guest.py, powers off)
+#
+# Requirements: mmdebstrap, e2fsprogs (mkfs.ext4), mount (loop), curl, chroot.
+# The Lean version is PINNED (HCMA_LEAN_VERSION, default v4.36.0 = spec/lean/lean-toolchain).
+#
+# Usage:
+#   sudo sh build_rootfs_lean.sh                 # rootfs-lean.ext4 in ./
+#   HCMA_LEAN_VERSION=v4.36.0 HCMA_ROOTFS_SIZE_MB=1024 sudo sh build_rootfs_lean.sh
+set -eu
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "Re-running with sudo (root is required for mmdebstrap + mount + chroot)..."
+  exec sudo sh "$0" "$@"
+fi
+
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOTFS="$HERE/rootfs-lean"
+IMG="$HERE/rootfs-lean.ext4"
+SUITE="${HCMA_DEBIAN_SUITE:-trixie}"
+SIZE_MB="${HCMA_ROOTFS_SIZE_MB:-1024}"
+SCRIPTS="$HERE/../scripts"
+
+# PINNED (no 'latest'): debe coincidir con spec/lean/lean-toolchain.
+LEAN_VERSION="${HCMA_LEAN_VERSION:-v4.36.0}"
+TOOLCHAIN="leanprover/lean4:${LEAN_VERSION}"
+ELAN_HOME="/usr/local/elan"
+ELAN_INIT_URL="https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh"
+
+command -v mmdebstrap >/dev/null 2>&1 || { echo "  missing mmdebstrap" >&2; exit 1; }
+command -v mkfs.ext4 >/dev/null 2>&1 || { echo "  missing mkfs.ext4 (e2fsprogs)" >&2; exit 1; }
+command -v curl >/dev/null 2>&1 || { echo "  missing curl" >&2; exit 1; }
+
+echo "==> building Debian rootfs ($SUITE) with python3 + busybox-static + elan deps ..."
+rm -rf "$ROOTFS"
+mkdir -p "$ROOTFS"
+mmdebstrap --variant=minbase --arch="$(dpkg --print-architecture)" \
+  --include="python3,busybox-static,curl,ca-certificates,git" "$SUITE" "$ROOTFS"
+
+echo "==> installing elan + Lean $LEAN_VERSION (pinned, no 'latest') ..."
+chroot "$ROOTFS" /bin/sh -c "
+  set -eu
+  export ELAN_HOME='$ELAN_HOME'
+  curl -sSf '$ELAN_INIT_URL' | sh -s -- -y --no-modify-path --default-toolchain '$TOOLCHAIN'
+  # sanity: the pinned toolchain is present and `lean --version` matches
+  '$ELAN_HOME/bin/lean' --version
+"
+# fixed-path shim so tool_guest.py (and the host) can find lean deterministically.
+ln -sf "$ELAN_HOME/bin/lean" "$ROOTFS/usr/local/bin/lean"
+
+echo "==> creating non-root tool user (uid/gid 1000) ..."
+mkdir -p "$ROOTFS/home/hcma-tool"
+grep -q '^hcma-tool:' "$ROOTFS/etc/passwd" 2>/dev/null || \
+  echo "hcma-tool:x:1000:1000:HCMA tool:/home/hcma-tool:/bin/sh" >> "$ROOTFS/etc/passwd"
+grep -q '^hcma-tool:' "$ROOTFS/etc/group" 2>/dev/null || \
+  echo "hcma-tool:x:1000:" >> "$ROOTFS/etc/group"
+chown -R 1000:1000 "$ROOTFS/home/hcma-tool"
+
+echo "==> installing tool guest payload + init ..."
+mkdir -p "$ROOTFS/usr/local/lib/hcma_tool"
+cp "$SCRIPTS/monitor_ipc.py"  "$ROOTFS/usr/local/lib/hcma_tool/"
+cp "$SCRIPTS/tool_guest.py"   "$ROOTFS/usr/local/lib/hcma_tool/"
+cp "$HERE/tool_guest_init"     "$ROOTFS/init"
+chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_tool/tool_guest.py"
+
+echo "==> creating $IMG (${SIZE_MB}M) ..."
+rm -f "$IMG"
+truncate -s "${SIZE_MB}M" "$IMG"
+mkfs.ext4 -F "$IMG" >/dev/null 2>&1
+
+TMP_MNT="$(mktemp -d)"
+mount -o loop "$IMG" "$TMP_MNT"
+cp -a "$ROOTFS/." "$TMP_MNT/"
+umount "$TMP_MNT"
+rmdir "$TMP_MNT"
+
+echo "==> rootfs-lean.ext4 ready: $IMG ($(du -sh "$IMG" | cut -f1))"
+echo "    hash: sha256:$(sha256sum "$IMG" | cut -d' ' -f1)"
