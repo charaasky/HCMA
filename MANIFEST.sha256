@@ -1,5 +1,5 @@
 {
- "commit": "8ea4fc5039efbdff1b09709de054f56037d00241",
+ "commit": "a7118250fd2815b139c002d02b3b2877fc1e61ef",
  "files": {
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -87,7 +87,7 @@
   "architecture/dashboard/test_typed_aliases.py": "0d34a0530c3fa1450d2b587bf99c512aff2f680d86fabb69deb228e92381960f",
   "architecture/dashboard/test_verificacion_hibrida.py": "07e7acce3f6a5d8f063825005e72278b0a3216154fd582f8ae14a0d769278e91",
   "architecture/dashboard/writeback_queue.py": "9b70a8ff2bc263c4428fe00e6fa228d0bfbbe0e50fb78b5e5e6cd91f781437d8",
-  "architecture/deploy/hcma-ctl": "e6b99869ffc467f13e031174ce7b7fa00eba3ddedad5da685e59262fa5aafb57",
+  "architecture/deploy/hcma-ctl": "801f491f0ff948608da32256526d7be7c7a71314e03924a33b796faecaf61fc6",
   "architecture/deploy/sudoers.hcma-dashboard": "3e11561163395cca55e4f4ba73d8703d8c0f4eba99005696b6ba06c704f7f1d9",
   "architecture/deploy/sudoers.hcma-monitor": "792fac0f2a15b799f11e6a7fa76a1f969f98ca29bb2eca76aaa7ab1a3d5f85dd",
   "architecture/deploy/test_hcma_ctl_vmm.py": "0ace19de585bbeaed78dbd65b112d016380927c69bf7397c6272663c9f8006e5",
@@ -286,7 +286,7 @@
   "architecture/scripts/migrate_a2_chat_claimed.py": "e4e9c4086094c76f511e05ddb324a52d8a56263ff454620fe0b1f93035e21376",
   "architecture/scripts/migrate_domains.py": "0c4545bed4d829998dee246edf13f22ae64710dadbc83b96f63fed3577f836de",
   "architecture/scripts/monitor_channels.py": "6b470e7de9f0d31cd77fcfcda0135ae1eb124d77e435c15579099578c6556afd",
-  "architecture/scripts/monitor_facade.py": "afde9f05f965882a07a1db9b72b0c9d1238c70c89ba4205b6aad47ea6abd4a12",
+  "architecture/scripts/monitor_facade.py": "2eaa8120a9063b4ec2ea0e5aea3c746b7272ec3ab227029f4743ff2b43e768a7",
   "architecture/scripts/monitor_ipc.py": "9aecc31eddfce71ee07a375ef9f0c45241b7311b8167cc4dbd14ff80ba1e4ebd",
   "architecture/scripts/monitor_multiplex.py": "3a0afaccd8ae80f1f8bcba179d990e7ec3a9afbc5a55360efd56966c3fe16bf9",
   "architecture/scripts/multisignatures.py": "01f36fe6fa440339860e874374bdc48570198177150be4f7c38724a6c809fec5",
@@ -406,7 +406,7 @@
   "architecture/scripts/test_governance_falsification.py": "4fe561f95c13c3fac97d09aa6f04f5b9832e4bf2dba52910cbee7792456b73dc",
   "architecture/scripts/test_governed_action.py": "15094cbae6ab00f1e25921196b1b0fb23f2cbe6bc4ffe48b41b5eef88f11181c",
   "architecture/scripts/test_governed_quorum.py": "c4462c41fb1a845aa13dacf696bbec27074b89183a9806d284a2c16df9febd62",
-  "architecture/scripts/test_governed_service_stop.py": "f4ea8f75d354bc7e62b2db6847a0fb8c3079f240ae768e91ab1ba5e0628b340b",
+  "architecture/scripts/test_governed_service_stop.py": "e625dbafd8d5448c0399fc9c670dce81bbc53e87f21c568814b74ed0c09205a3",
   "architecture/scripts/test_grade_e2e.py": "10c93066ee9605e8c4a9ee2df023bec2fae549cbd573a3e55344bcb6168b1ca0",
   "architecture/scripts/test_gvisor_monitoring.py": "5b69f8743cf43a8164cc48a58841caf5ede6361d7e72f9fb1f09aa2b198472ff",
   "architecture/scripts/test_hcma_audit.py": "18277e9ae57b0a05dd517d4be18eb1becac916bdd7263d1e2e1581312be859df",
