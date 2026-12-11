@@ -57,16 +57,25 @@ Refinement de transiciones (T-Retract / T-Delete / T-Promote):
 | `promote_keeps_key` | T-Promote | la promoción preserva la identidad (misma key) |
 | `promoteAppend_length` | T-Promote | `promote_claim` es append-only: agrega UN eslabón y no borra/stalea el claim original (queda como evidencia) |
 
-Invalidación **por lineage** (T-Delete subárbol) — cerrada (cierre transitivo hand-rolled, sin
-`ReflTransGen`):
+Invalidación **por lineage** (T-Delete subárbol) — cierre transitivo hand-rolled, sin `ReflTransGen`.
+Convención de aristas: `(parent, child)` = ANCESTRO→DESCENDIENTE, espejo de
+`lineage(dep_version → child_version)`; `Reach edges root k` = `k` es DESCENDIENTE de `root`.
 
 | Teorema | Propiedad | Qué demuestra |
 |---|---|---|
-| `edgeMem` / `Reach` | cierre transitivo | `Reach edges a b` = b deriva (transitivamente) de a vía las aristas `derived_from` (child ← parent) |
+| `edgeMem` / `Reach` | cierre transitivo | `Reach edges a b` = b es descendiente (transitivo) de a vía las aristas `derived_from` (parent → child) |
 | `reach_refl` / `reach_step` | reflexividad + arista directa | todo nodo se alcanza; una arista a→b implica alcanzable |
 | `reach_trans` | transitividad | alcanzable es transitivo (preorden de alcance) — **axiom-free** |
-| `retractWhere_allStaled` | operación correcta | `retractWhere` (retracta los hechos con `p key=true`) stalea EXACTAMENTE esos hechos |
-| `retractSubtree_allStaledReach` | T-Delete lineage | tras `retractSubtree` (invalidación por lineage), todo hecho ALCANZABLE desde `root` queda `stale=1 ∧ authority=0` |
+| `retractWhere_allStaled` | **soundness** | `retractWhere` stalea (stale=1, authority=0) todo hecho con `p key=true` |
+| `retractWhere_allUnchanged` | **completeness** | `retractWhere` deja IDÉNTICOS los hechos con `p key=false` (no toca el complemento) |
+| `retractSubtree_allStaledReach` | T-Delete lineage (soundness) | tras `retractSubtree`, todo hecho ALCANZABLE desde `root` queda `stale=1 ∧ authority=0` |
+
+**Alcance honesto:** `retractWhere_allStaled` + `retractWhere_allUnchanged` juntos prueban que la
+operación stalea **exactamente** `{key | p key = true}`. `retractSubtree_allStaledReach` es la
+soundness de seguridad (ningún descendiente queda canónico) sobre un grafo `edges` **dado**; la
+atadura `edges ↔ derived_from` del store se valida por conformance (`test_refinement_lean.py`), no
+por un teorema. La fidelidad total (key↔versión, raíz tratada aparte como tombstone) queda en el
+espejo Python ↔ SQL.
 
 **Sin `sorry`/`admit`.**
 
@@ -78,7 +87,7 @@ Invalidación **por lineage** (T-Delete subárbol) — cerrada (cierre transitiv
 |---|---|
 | `chainHead_append`, `head_eq_chainHead` | **ninguno** |
 | `reach_trans` | **ninguno** (axiom-free) |
-| `I8_epoch_eq_of_valid`, `I1_authority`, `I11_agent_cannot_force`, `verify_valid`, `badSeqFrom_none_iff_valid`, `retractWhere_allStaled` | `propext` |
+| `I8_epoch_eq_of_valid`, `I1_authority`, `I11_agent_cannot_force`, `verify_valid`, `badSeqFrom_none_iff_valid`, `retractWhere_allStaled`, `retractWhere_allUnchanged` | `propext` |
 | I2, I5, I6, `I8_epoch_binding`, `version`, `I1_single_authority_per_key`, `retractSubtree_allStaledReach` | `propext`, `Classical.choice`, `Quot.sound` |
 | `tamper_changes_head`, `tamper_breaks_validity` | **`hashFn_injective`** (única asunción criptográfica) |
 | `policy_agent_*` (instancias `native_decide`) | `propext`, `Classical.choice`, `Quot.sound`, **`*._native.native_decide.ax_1_1`** |

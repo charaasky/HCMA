@@ -88,13 +88,16 @@ se marca como **gap** (honestidad, no ocultarlo).
    carrera de 8 hilos en `test_refinement_lean.py` (`I5_nonce_concurrent_at_most_once`):
    exactamente 1 consume. El edge de SQLite queda fuera del alcance formal, igual que
    `hashlib`/`json` (honestidad: no se sobre-reclama refinamiento concurrente).
-6. **T-Delete — invalidación por lineage (clausura transitiva)** ✅ **cerrada** — el cierre
-   transitivo de `derived_from` está modelado en Lean (`Reach`, hand-rolled en core sin
+6. **T-Delete — invalidación por lineage (clausura transitiva)** — ✅ **soundness cerrada en Lean**;
+   el cierre transitivo de `derived_from` está modelado (`Reach`, hand-rolled en core sin
    `ReflTransGen`) y probado: `reach_refl`/`reach_step`/`reach_trans` (reflexivo, arista directa,
-   transitivo) y `retractSubtree_allStaledReach` (tras la invalidación, todo hecho ALCANZABLE
-   desde `root` queda `stale=1 ∧ authority=0`). La operación `retractWhere` stalea exactamente los
-   hechos con `p key=true` (`retractWhere_allStaled`). Conformance por ejecución cubre el espejo
-   `_transitive_descendants` + `UPDATE ... stale=1, authority=0 WHERE version IN affected`.
+   transitivo) y `retractSubtree_allStaledReach` (tras la invalidación, todo hecho ALCANZABLE desde
+   `root` queda `stale=1 ∧ authority=0`). La operación `retractWhere` stalea **exactamente**
+   `{key | p key = true}`: `retractWhere_allStaled` (soundness) + `retractWhere_allUnchanged`
+   (completeness: no toca el complemento). **Alcance honesto:** `retractSubtree_allStaledReach` es
+   la soundness de seguridad (ningún descendiente canónico) sobre un grafo `edges` DADO; la atadura
+   `edges ↔ derived_from` del store, la granularidad key↔versión y el tratamiento de la raíz como
+   tombstone se validan por conformance (`test_refinement_lean.py`), no por un teorema Lean.
 
 ## 5. Cómo re-verificar el refinement
 

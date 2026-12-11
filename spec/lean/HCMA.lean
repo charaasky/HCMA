@@ -338,12 +338,13 @@ theorem derive_fresh_retract_stale (f : Fact) :
 -- exactamente los hechos alcanzables desde `root` (espejo de `_transitive_descendants` +
 -- `UPDATE facts SET stale=1, authority=0 WHERE version IN affected`).
 
--- edgeMem: (child, parent) ∈ edges (Boolean, core sin `∈`; estilo containsNonce/containsNat).
+-- edgeMem: (parent, child) ∈ edges = arista ANCESTRO→DESCENDIENTE (espejo de
+-- lineage(dep_version → child_version): child_version deriva de dep_version).
 def edgeMem (e : String × String) : List (String × String) → Bool
   | [] => false
   | x :: xs => if x = e then true else edgeMem e xs
 
--- Reach: b deriva (transitivamente) de a vía las aristas lineage (child ← parent).
+-- Reach: b es DESCENDIENTE (transitivo) de a vía las aristas lineage (parent → child).
 inductive Reach (edges : List (String × String)) : String → String → Prop where
   | refl (a : String) : Reach edges a a
   | step {a b c : String} (h : edgeMem (a, b) edges = true) (hr : Reach edges b c) : Reach edges a c
@@ -375,7 +376,7 @@ def allStaled (p : String → Bool) : List Fact → Prop
   | [] => True
   | f :: fs => (p f.key = true → f.stale = true ∧ f.authority = false) ∧ allStaled p fs
 
--- retractWhere stalea EXACTAMENTE los hechos con p key=true (y deja intactos los demás).
+-- Dirección SOUNDNESS: retractWhere stalea (stale=1, authority=0) todo hecho con p key=true.
 theorem retractWhere_allStaled (store : List Fact) (p : String → Bool) :
     allStaled p (retractWhere store p) := by
   induction store with
@@ -389,6 +390,26 @@ theorem retractWhere_allStaled (store : List Fact) (p : String → Bool) :
         · have hkey : (if p f.key = true then retract f else f).key = f.key := by simp [hc]
           rw [hkey] at hp
           exact False.elim (hc hp)
+      · exact ih
+
+-- allUnchanged p store result: todo hecho con p key=false queda IDÉNTICO en `result`
+-- (la invalidación NO toca el complemento de {key | p key = true}).
+def allUnchanged (p : String → Bool) : List Fact → List Fact → Prop
+  | [], [] => True
+  | f :: fs, g :: gs => (p f.key = false → g = f) ∧ allUnchanged p fs gs
+  | _, _ => False
+
+-- Dirección COMPLETENESS: retractWhere deja intactos los hechos con p key=false. Junto con
+-- retractWhere_allStaled, la operación stalea EXACTAMENTE {key | p key = true} y nada más.
+theorem retractWhere_allUnchanged (store : List Fact) (p : String → Bool) :
+    allUnchanged p store (retractWhere store p) := by
+  induction store with
+  | nil => simp [retractWhere, allUnchanged]
+  | cons f fs ih =>
+      simp [retractWhere, allUnchanged]
+      constructor
+      · intro hf
+        simp [hf]
       · exact ih
 
 -- allStaledReach: todo hecho ALCANZABLE desde root quedó staleado (Prop, sin decidibilidad).
