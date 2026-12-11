@@ -88,13 +88,13 @@ se marca como **gap** (honestidad, no ocultarlo).
    carrera de 8 hilos en `test_refinement_lean.py` (`I5_nonce_concurrent_at_most_once`):
    exactamente 1 consume. El edge de SQLite queda fuera del alcance formal, igual que
    `hashlib`/`json` (honestidad: no se sobre-reclama refinamiento concurrente).
-6. **T-Delete — invalidación por lineage (clausura transitiva)** — el borrado/retract de la key
-   raíz (stale=1 + authority=0) está modelado y probado en Lean (`retract_never_canonical`,
-   `I1_retract_preserves`, `derive_fresh_retract_stale`), pero la invalidación del SUBÁRBOL que
-   deriva de esa key vía `derived_from` (clausura transitiva) **no** está modelada: requiere un
-   cierre transitivo sobre el DAG, hand-rolled en Lean core (sin `ReflTransGen`). El código la
-   hace (`retract`/`delete` invalidan por lineage); el modelo Lean solo cubre la key raíz.
-   Candidato para cerrar #103.
+6. **T-Delete — invalidación por lineage (clausura transitiva)** ✅ **cerrada** — el cierre
+   transitivo de `derived_from` está modelado en Lean (`Reach`, hand-rolled en core sin
+   `ReflTransGen`) y probado: `reach_refl`/`reach_step`/`reach_trans` (reflexivo, arista directa,
+   transitivo) y `retractSubtree_allStaledReach` (tras la invalidación, todo hecho ALCANZABLE
+   desde `root` queda `stale=1 ∧ authority=0`). La operación `retractWhere` stalea exactamente los
+   hechos con `p key=true` (`retractWhere_allStaled`). Conformance por ejecución cubre el espejo
+   `_transitive_descendants` + `UPDATE ... stale=1, authority=0 WHERE version IN affected`.
 
 ## 5. Cómo re-verificar el refinement
 

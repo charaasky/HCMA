@@ -57,12 +57,16 @@ Refinement de transiciones (T-Retract / T-Delete / T-Promote):
 | `promote_keeps_key` | T-Promote | la promoción preserva la identidad (misma key) |
 | `promoteAppend_length` | T-Promote | `promote_claim` es append-only: agrega UN eslabón y no borra/stalea el claim original (queda como evidencia) |
 
-**Gap declarado (T-Delete, sub-parte pendiente):** la invalidación **por lineage** (clausura
-transitiva de `derived_from` — `retract`/`delete` stalea todo el árbol que deriva de la key borrada)
-**no está modelada** en `HCMA.lean`. Requiere un cierre transitivo sobre el DAG `derived_from`
-(hand-rolled en Lean core, sin `ReflTransGen`). El borrado de la key raíz sí está cubierto por
-`retract`/`setStaleFor`; el subárbol derivado queda como evidencia (I3/I4) pero su invalidación la
-hace el código por lineage, no este modelo. Candidato para cerrar #103.
+Invalidación **por lineage** (T-Delete subárbol) — cerrada (cierre transitivo hand-rolled, sin
+`ReflTransGen`):
+
+| Teorema | Propiedad | Qué demuestra |
+|---|---|---|
+| `edgeMem` / `Reach` | cierre transitivo | `Reach edges a b` = b deriva (transitivamente) de a vía las aristas `derived_from` (child ← parent) |
+| `reach_refl` / `reach_step` | reflexividad + arista directa | todo nodo se alcanza; una arista a→b implica alcanzable |
+| `reach_trans` | transitividad | alcanzable es transitivo (preorden de alcance) — **axiom-free** |
+| `retractWhere_allStaled` | operación correcta | `retractWhere` (retracta los hechos con `p key=true`) stalea EXACTAMENTE esos hechos |
+| `retractSubtree_allStaledReach` | T-Delete lineage | tras `retractSubtree` (invalidación por lineage), todo hecho ALCANZABLE desde `root` queda `stale=1 ∧ authority=0` |
 
 **Sin `sorry`/`admit`.**
 
@@ -73,8 +77,9 @@ hace el código por lineage, no este modelo. Candidato para cerrar #103.
 | Teorema(s) | Axiomas |
 |---|---|
 | `chainHead_append`, `head_eq_chainHead` | **ninguno** |
-| `I8_epoch_eq_of_valid`, `I1_authority`, `I11_agent_cannot_force`, `verify_valid`, `badSeqFrom_none_iff_valid` | `propext` |
-| I2, I5, I6, `I8_epoch_binding`, `version`, `I1_single_authority_per_key` | `propext`, `Classical.choice`, `Quot.sound` |
+| `reach_trans` | **ninguno** (axiom-free) |
+| `I8_epoch_eq_of_valid`, `I1_authority`, `I11_agent_cannot_force`, `verify_valid`, `badSeqFrom_none_iff_valid`, `retractWhere_allStaled` | `propext` |
+| I2, I5, I6, `I8_epoch_binding`, `version`, `I1_single_authority_per_key`, `retractSubtree_allStaledReach` | `propext`, `Classical.choice`, `Quot.sound` |
 | `tamper_changes_head`, `tamper_breaks_validity` | **`hashFn_injective`** (única asunción criptográfica) |
 | `policy_agent_*` (instancias `native_decide`) | `propext`, `Classical.choice`, `Quot.sound`, **`*._native.native_decide.ax_1_1`** |
 
