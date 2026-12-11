@@ -49,7 +49,9 @@ or independent source for the new expected value).
 - **Perf** `hcma/_core/sqlite_memory.py` — `verify(full=False)` (incremental, opt-in) confía el
   prefijo de la cadena congelado por la FIRMA del ancla y re-verifica solo la COLA; `verify()` y
   `verify(full=True)` (default) hacen el replay completo. El incremental evita re-calcular los
-  SHA-256 del prefijo (el resto —ancla y reconciliación facts↔log— sigue O(n); ahorro acotado).
+  SHA-256 del prefijo, pero el resto (ancla + reconciliación facts↔log) sigue O(n); la ganancia
+  medida fue ~nula (×0.9–×1.0 en auditoría externa), así que el default es `full=True` y el
+  incremental queda opt-in sin ventaja de performance.
 - **Fix** `architecture/scripts/hcma_monitor_daemon.py` — verificación COMPLETA al arranque
   (fail-closed: si `signals_from_verify` da tamper, el monitor muere).
 - **Fix** `architecture/scripts/monitor_multiplex.py` — verificación completa PERIÓDICA (backstop,

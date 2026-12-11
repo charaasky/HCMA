@@ -842,7 +842,7 @@ installed, the services run as unprivileged users (privilege separation):
 
 | Step | Why it needs root |
 |---|---|
-| `useradd`/`groupadd` (fixed UIDs 101, 102, 997, 999; groups 1001, 1002) | System users are the basis of the UID-separation boundary. |
+| `useradd`/`groupadd` (preferred UIDs 101, 102, 997, 999; auto-assigned if occupied, real IDs recorded in `/etc/hcma/uids.env`) | System users are the basis of the UID-separation boundary. |
 | Write to `/etc` (systemd units, `/etc/hcma/publica.pin`) | `/etc` is root-owned; the pin is the trust anchor. |
 | Write to `/var/lib/hcma-*` + `chown`/`chmod` | Service homes with 0600/0700 modes. |
 | `systemctl daemon-reload / enable / start` | Managing system services. |
