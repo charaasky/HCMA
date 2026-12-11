@@ -1,0 +1,170 @@
+# Tool isolation — per-tool microVM (aislar herramientas del host)
+
+**Objetivo:** reducir la superficie de ataque dejando al LLM con lo mínimo. Hoy las herramientas
+(`lean`, `kicad-cli`, `ngspice`, `blockMesh`, `calculator`) se ejecutan como **subprocesos en el
+host** (`connectors.py`, `lean_verifier.py`, `lean_spec_audit.py`, `simulator.py`, `agent_task.py`,
+`calculator.py`). Un bug en KiCad/ngspice/Lean corre con el privilegio del monitor, no confinado.
+
+**Status:** diseño documentado + contrato tipado (`tool_vsock.py`) + test. **Pendiente:** supervisor,
+guest init, imágenes por-tool y re-cableado.
+
+---
+
+## 1. Estado actual y gap
+
+| Pieza | Ya existe | Referencia |
+|---|---|---|
+| microVM Firecracker | ✅ (para el *agente*) | `architecture/firecracker/` (`config.json`, `launch.py`, `guest_init`, `vmlinux`, `rootfs.ext4`) |
+| transporte vsock | ✅ | `agent_vsock.py`, `llm_vsock_forward.py`, `hcma-firecracker` (CID=2:5000 → `/run/hcma/vsock.sock_5000`) |
+| framing estricto | ✅ | `monitor_ipc.py` (uint32 BE + JSON, 1 MiB, close on invalid) |
+| ciclo de vida de tool | ✅ (instalación/cableado) | `tool_lifecycle.py` (solicitada→aprobada→instalada→cableada, aprobación humana) |
+| catálogo de tools | ✅ | `capabilities.py::TOOLS` (lean, kicad, ngspice, graphviz, moldex3d, openfoam) |
+| vigilante de escape | ✅ (para el agente) | `px-motor` (eBPF) + `auditd.rules` + `audit_observer.py` + `kernel_observer.py` |
+
+**Gap:** la microVM actual es **una** VM persistente para el agente (config estática `guest_cid=3`,
+rootfs único, read-only). Las herramientas corren **fuera** de esa VM, en el host. No existe un
+supervisor que arranque una VM **efímera por tarea** con el rootfs de UNA herramienta.
+
+**Lo que ya cubre `tool_vsock.py` (contrato, no transporte):**
+- esquema `tool_task` / `tool_result` con validación fail-closed (tarea_id uuid4 hex, herramienta ∈
+  `capabilities.TOOLS`, imagen `sha256:<64hex>` pineada, timeout acotado, payloads JSON-safe con
+  tope, `log_resumen` acotado).
+- `TaskLedger`: máquina de estados una-sola-respuesta por tarea (segunda respuesta / huérfana =
+  ALERTA, no retry).
+- validador específico por-tool (ej. `lean`: `teoremas` + `sorry`).
+
+**Lo que NO cubre:** arranque de VMs, mapeo guest_cid/rootfs/vsock-port por tarea, rotación de
+imágenes, señales de escape específicas de tool, y el re-cableado de `connectors.py`.
+
+---
+
+## 2. Máquina de estados del ciclo de vida de una VM de herramienta
+
+```
+                ┌────────────────────────────────────────────────────────────────┐
+creada ──► vm_arrancando ──► vm_lista ──► ejecutando ──► resultado_ok ─┐
+   │            │                │            │            │          │
+   │            │                │            │  ┌─ error ─┘          │
+   │            │                │            └──┼─ timeout            │  todo converge en
+   │            │                │               └─ vm_crash          │  vm_destruida ──► registrada
+   │            └─ (boot timeout) ┘                                    │
+   └────────────────────────────────────────────────────────────────────┘
+```
+
+Transiciones (el supervisor es el **único** que muta el estado; el guest solo manda UN
+`tool_result`):
+
+| Estado | Evento | Acción del supervisor | Registro |
+|---|---|---|---|
+| `creada` | se recibió `tool_task` válido | elegir imagen (hash), generar config con `guest_cid` único, arrancar Firecracker | `tarea_id, imagen, guest_cid, ts` |
+| `vm_arrancando` | VM no responde vsock en `boot_timeout` | **matar VM**, cerrar como `vm_crash` | `motivo=arranque_fallido` |
+| `vm_lista` | guest conectó al vsock (prueba de canal) | enviar la entrada; armar timeout de ejecución | — |
+| `ejecutando` | llegó UN `tool_result` válido y matchea `tarea_id` | validar contra el esquema de la tool, cerrar `resultado_ok`/`error`, **matar VM** | `estado, artefacto_hash, ts` |
+| `ejecutando` | expiró `timeout_ms` sin `tool_result` | **matar VM**, cerrar `timeout` | `motivo=timeout` |
+| `ejecutando` | el guest manda un **segundo** mensaje | **matar VM**, cerrar `vm_crash`, **ALERTA** (no retry) | `motivo=segunda_respuesta` |
+| `ejecutando` | el guest manda `tool_result` con `tarea_id` desconocido | rechazar, **matar VM**, **ALERTA** | `motivo=resultado_huerfano` |
+| `cualquiera` | px-motor/auditd detecta escape | **SIGKILL a esa VM específica**, cerrar `vm_crash`, **ALERTA** | `motivo=escape` |
+| `cualquiera` | el supervisor cae / no responde | fail-closed: no arrancar VMs nuevas (ver §4) | — |
+
+Invariante: **la VM se destruye SIEMPRE** (éxito, error, timeout, crash). `TaskLedger` ya modela
+`creada→en_curso→cerrada` y el rechazo de doble respuesta / huérfana; el supervisor agrega los
+estados de arranque (`vm_arrancando`/`vm_lista`) que hoy `TaskLedger` colapsa en `en_curso`.
+
+**Cierre por timeout vs crash:** para el ledger es lo mismo (`cerrada` con `estado=error`); para la
+telemetría se distinguen (`motivo`). El punto que hay que fijar en código: `timeout` es "el guest
+estaba vivo pero no terminó"; `vm_crash` es "la VM murió o el guest se comportó fuera de contrato".
+Ambos terminan en `vm_destruida` + log.
+
+---
+
+## 3. Pinneo y rotación de imágenes por herramienta
+
+- **Dónde vive el hash:** hoy `capabilities.TOOLS` no tiene hash de imagen. Se agrega un manifiesto
+  `tool_images.json` (o una extensión de `capabilities.TOOLS`) que por tool guarda
+  `{imagen: sha256:<64hex>, version, build_script}`. Se firma con el mismo mecanismo de atestación
+  (`hcma_attest.py` o un dominio propio) — **nunca `latest`**.
+- **Quién actualiza:** el humano, reutilizando la máquina de estados de `tool_lifecycle.py` (una
+  rotación de imagen es análoga a `aprobada_instalacion → instalada`, con hash del build registrado).
+  El agente **nunca** elige ni actualiza una imagen.
+- **Tareas en vuelo al rotar:** cada `tool_task` lleva el `imagen` (hash) **en el mensaje**, así la
+  tarea queda **atada a una imagen específica**. Regla: una tarea en vuelo termina con la imagen con
+  la que arrancó; las tareas nuevas usan la nueva. Si la rotación es por **CVE**, el supervisor
+  serializa: se **matan las tareas en vuelo** de esa tool y se bloquean las nuevas hasta que el hash
+  nuevo esté firmado (fail-closed).
+- **Paralelismo:** dos tareas de la **misma** tool con el **mismo** snapshot base pueden correr en
+  paralelo **solo si** el rootfs es read-only (lo es) y la salida va a un disco separado por tarea
+  (§5 de la propuesta de Claude). Si la tool necesita estado mutable compartido (casi ninguna acá),
+  se serializa.
+
+---
+
+## 4. Escape / px-motor durante una tarea de herramienta
+
+La VM de herramienta es **también** una microVM Firecracker **sin red**, así que **el mismo camino
+de señal** que el agente aplica: `auditd` + `px-motor` + `audit_observer.py` → `kernel_observer.py`
+→ `incident_lifecycle.register` + bloqueo. **Pero el perfil de comportamiento es distinto por
+tool**, y eso hay que modelarlo como política, no como hardcode:
+
+| Señal | Agente (hoy) | Lean | KiCad / ngspice / openfoam |
+|---|---|---|---|
+| red (connect/socket/sendto) | escape | **escape (nunca toca red)** | **escape (nunca toca red)** |
+| escritura de archivos grandes | sospechoso | sospechoso (solo `tool_result` chico) | **normal** (Gerber/netlist/resultados) |
+| salida a disco fuera del dir de salida | escape | escape | escape |
+
+Regla: **red siempre es escape para toda tool** (no hay excepción). La escritura de artefactos va
+a un **disco de salida separado** por tarea, y lo que se considere "normal" se acota por el esquema
+de esa tool (ej. KiCad puede escribir `<MAX_ARTEFACTO_BYTES>` en su dir de salida; Lean no escribe
+nada). El vigilante mata la VM específica (SIGKILL al proceso Firecracker de ese `guest_cid`) y
+**no** espera el timeout. Fail-closed: si px-motor/audit-watcher deja de responder, el supervisor
+**no arranca VMs nuevas**.
+
+---
+
+## 5. Re-cableado de `connectors.py` (sin romper lo que usa `subprocess.run` hoy)
+
+`connectors.py` (y `simulator.py`, `lean_verifier.py`) invocan las tools con `subprocess.run`. El
+cambio debe **convivir**, no ser corte limpio, por tres razones:
+
+1. El camino por microVM depende de `/dev/kvm` + Firecracker + rootfs por-tool, que **no existen**
+   en un checkout de desarrollo ni en CI.
+2. Los tests actuales (`test_connectors.py`, `test_simulator.py`, …) ejercitan el camino host; no
+   hay que romperlos.
+3. Permite validar la nueva ruta de a una tool sin congelar el resto.
+
+Forma concreta:
+
+```python
+# connectors.py — derivar(artifacto) elige el transporte por flag/env:
+#   HCMA_TOOL_ISOLATION=vm  -> supervisor (tool_vsock)   [nuevo, opt-in]
+#   (default)               -> subprocess.run            [actual, sin cambios]
+def derivar(artifacto, *, aislado=False):
+    if aislado or os.environ.get("HCMA_TOOL_ISOLATION") == "vm":
+        return _derivar_aislado(artifacto)      # habla tool_vsock con el supervisor
+    return _derivar_subprocess(artifacto)       # camino host actual
+```
+
+El switch es **por herramienta** y **por tarea**, y el resultado es el MISMO dict `{ok, observables,
+detalle, extract_hash}` para que `physical_verifier.register_simulation` / el orchestrator no cambien.
+
+**Orden de corte:** primero Lean (validación de salida más simple: teoremas + `sorry`), de punta a
+punta con el supervisor + guest init; después ngspice (allowlist ya existe), y recién al final KiCad
+(artefactos grandes, la más compleja). Cada tool se migra con su propio commit + su test end-to-end.
+
+---
+
+## Decisión de alcance (primera tool: `lean`)
+
+`lean` es la candidata porque su salida ya está modelada (teoremas + `sorry`/`admit` en
+`lean_verifier.py` / `lean_spec_audit.py`) y no necesita escritura de artefactos grandes. El primer
+hito es: **una tarea de Lean corre dentro de una VM efímera, manda UN `tool_result` por vsock, el
+supervisor valida y destruye la VM**. Eso valida de punta a punta los puntos 2–4 antes de generalizar
+a ngspice/KiCad.
+
+## Residual (honestidad)
+
+- La microVM eleva la barrera a "requiere un bug de KVM/Firecracker", **no** a "imposible" (mismo
+  statement que `firecracker/README.md` §Honesty).
+- `tool_vsock.py` es el **contrato**, no el aislamiento: sin el supervisor que realmente arranca la
+  VM, una tool sigue corriendo en el host.
+- La rotación por CVE y el kill de tareas en vuelo están **diseñados pero no implementados**.
+- El perfil por-tool del vigilante (§4) es diseño; hay que implementarlo como política verificable.
