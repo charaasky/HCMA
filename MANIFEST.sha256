@@ -1,5 +1,5 @@
 {
- "commit": "0fb9848fce923c2fec772fe8a06823ba08fb6358",
+ "commit": "e62de193906e90aa2cc5b9cba21d7ded17d4f72a",
  "files": {
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -490,6 +490,7 @@
   "architecture/scripts/test_suite_adversarial.py": "d4ece75e04733daa63e226acd3f8ba4f818490cd57eb785919f1f42137566e28",
   "architecture/scripts/test_symbolic_verification.py": "a6f56b413f32fbd32185fcc1123878385e662739a62a2850a181a5911f2433c0",
   "architecture/scripts/test_task_pool.py": "c8a798d56fa52686b5f7414e467f6b8c14366088beb963b979c0c72cc39fd7e9",
+  "architecture/scripts/test_tool_guest.py": "13c071df407f97788322555a78881bb9daffb0ead74d1537c8cf2650a44f335a",
   "architecture/scripts/test_tool_lifecycle.py": "f85d44c5067091d88f671c2d8adee19793999776c6629d9c91482ec63017daef",
   "architecture/scripts/test_tool_lifecycle_e2e.py": "140efe3265b8d7f57a39c270ed344b4685fa6417879665b5a3a707c33140e336",
   "architecture/scripts/test_tool_vsock.py": "e8cb0e06c7f5b221bbfd354156713780f94b2d210d15c5eb7074d69df9cde103",
@@ -515,6 +516,7 @@
   "architecture/scripts/tests/test_signed_manifest.py": "2c58969697cb6b70f133790e01b4e2e1c64bae803eae0c5e8843ee70c69e64dd",
   "architecture/scripts/tests/test_topology_ratification.py": "8e453082c222eff1634f6511c6dbb221624271336b495fec8512fbd19f088593",
   "architecture/scripts/tier0_debugging.py": "117fc8b14048af90eb4e1aab2089ccbc6d588bc848371703ae2dafb58e7f325a",
+  "architecture/scripts/tool_guest.py": "fb59cdf09e49786f8a686131b01a687a77e760d80720d7c79300e406ee0b69b6",
   "architecture/scripts/tool_lifecycle.py": "a7f3cb84320fd4e92207085a2f0076360263da07c68d6348429cd73d5c2da244",
   "architecture/scripts/tool_vsock.py": "0bfff616b78184fa718eed2d0ea5cb30d0123be91651e1fec6ae71335e046bd2",
   "architecture/scripts/topology.py": "36d5039c8b6b1cff46456faa3c8a6b6d279381e7f325f973f4b2e291df68f1b1",

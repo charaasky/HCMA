@@ -63,12 +63,26 @@ Transiciones (el supervisor es el **único** que muta el estado; el guest solo m
 | `ejecutando` | expiró `timeout_ms` sin `tool_result` | **matar VM**, cerrar `timeout` | `motivo=timeout` |
 | `ejecutando` | el guest manda un **segundo** mensaje | **matar VM**, cerrar `vm_crash`, **ALERTA** (no retry) | `motivo=segunda_respuesta` |
 | `ejecutando` | el guest manda `tool_result` con `tarea_id` desconocido | rechazar, **matar VM**, **ALERTA** | `motivo=resultado_huerfano` |
+| `ejecutando` | el guest muere a mitad de un `tool_result` (frame incompleto/fragmentado) | `monitor_ipc` levanta `FrameError` (longitud-prefijo, EOF/short-read) → **matar VM**, cerrar `vm_crash`/`timeout` | `motivo=frame_incompleto` |
 | `cualquiera` | px-motor/auditd detecta escape | **SIGKILL a esa VM específica**, cerrar `vm_crash`, **ALERTA** | `motivo=escape` |
 | `cualquiera` | el supervisor cae / no responde | fail-closed: no arrancar VMs nuevas (ver §4) | — |
 
 Invariante: **la VM se destruye SIEMPRE** (éxito, error, timeout, crash). `TaskLedger` ya modela
 `creada→en_curso→cerrada` y el rechazo de doble respuesta / huérfana; el supervisor agrega los
 estados de arranque (`vm_arrancando`/`vm_lista`) que hoy `TaskLedger` colapsa en `en_curso`.
+
+**Frame incompleto vs. resultado huérfano (decisión):** con el framing longitud-prefijo de
+`monitor_ipc`, un `tool_result` que se corta a la mitad **nunca pasa el parseo** (`receive_frame`
+levanta `FrameError` en EOF/short-read). Eso es un **fallo de transporte** → `vm_crash`/`timeout`,
+**no** un "resultado huérfano" (que exige un frame **completo y válido** con `tarea_id` desconocida).
+El fragmento se descarta al cerrar la sesión, sin alerta de doble-mensaje.
+
+**Dueño que sobrevive a la VM (barrido de huérfanos):** el supervisor escribe `tarea_id` + `guest_cid`
+en un **ledger durable** (disco, no solo memoria) ANTES de arrancar la VM, y lo marca `registrada`
+al destruirla. Al arrancar (o al recuperar de un crash/OOM/reinicio del host), lista las VMs
+Firecracker vivas (API socket `/run/hcma-firecracker/api.sock`), las compara contra el ledger y
+**mata toda VM sin tarea `activa` correspondiente**. Así el invariante no depende de que el proceso
+del supervisor sobreviva a la VM — el ledger es el dueño.
 
 **Cierre por timeout vs crash:** para el ledger es lo mismo (`cerrada` con `estado=error`); para la
 telemetría se distinguen (`motivo`). El punto que hay que fijar en código: `timeout` es "el guest
@@ -159,6 +173,11 @@ punta con el supervisor + guest init; después ngspice (allowlist ya existe), y 
 hito es: **una tarea de Lean corre dentro de una VM efímera, manda UN `tool_result` por vsock, el
 supervisor valida y destruye la VM**. Eso valida de punta a punta los puntos 2–4 antes de generalizar
 a ngspice/KiCad.
+
+**Matiz de validación de salida (Lean):** `lean` sale **exit 0** aunque la prueba use `sorry`/`admit`
+(placeholder válido, solo warning). Por eso el guest reporta `sorries` como METADATO aparte; el
+**host** (verificador) es quien rechaza una prueba con `sorries=True`. "Lean compiló" ≠ "la prueba
+es real". Ver `tool_guest.py::_run_lean`.
 
 ## Residual (honestidad)
 
