@@ -184,9 +184,11 @@ es real". Ver `tool_guest.py::_run_lean`.
    **pineados** (`HCMA_LEAN_VERSION`, default `v4.36.0` = `spec/lean/lean-toolchain`), `tool_guest.py`
    + `monitor_ipc.py`, e `/init` (`tool_guest_init`) que monta pseudo-fs, corre el guest one-shot y
    apaga. Sin shell interactiva, sin red.
-2. Arrancar a mano con `launch.py` (config con rootfs de Lean + `guest_cid` + vsock) y verificar que
-   `tool_guest.py` conecta, corre Lean real sobre un archivo con y sin `sorry`, y devuelve el
-   `tool_result` con `sorries` correcto. **Requiere `/dev/kvm`** (host, no CI).
+2. Arrancar a mano: copiar `rootfs-lean.ext4` a `/var/lib/hcma-firecracker/`, arrancar Firecracker
+   con `config-lean.json` (`guest_cid=4`, **256 MiB**, vsock base `/run/hcma/vsock-tool.sock`), y
+   correr `sudo python3 tool_listener.py [archivo.lean]` (one-shot: manda UN `tool_task`, recibe e
+   imprime el `tool_result` crudo). Capturar los 3 tiempos del serial console (`init start` /
+   `connected` / `done`). **Requiere `/dev/kvm`** (host, no CI).
 3. Recién ahí, el supervisor (con los tiempos reales de arranque ya medidos, no estimados).
 
 ## Residual (honestidad)

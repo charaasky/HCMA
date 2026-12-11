@@ -46,6 +46,7 @@ agentic-context-management/
 !architecture/gvisor/bundle-agent/config.json
 !architecture/gvisor/bundle-lean/config.json
 !architecture/firecracker/config.json
+!architecture/firecracker/config-lean.json
 !architecture/scripts/skill_dag_example.json
 !architecture/scripts/lattice_example.json
 !architecture/scripts/mincut_example.json
@@ -107,6 +108,8 @@ architecture/vm/.vm/
 architecture/firecracker/vmlinux
 architecture/firecracker/vmlinux-ch
 architecture/firecracker/rootfs.ext4
+architecture/firecracker/rootfs-lean.ext4
+architecture/firecracker/rootfs-lean/
 architecture/firecracker/rootfs-firecracker/
 architecture/firecracker/linux-*/
 
