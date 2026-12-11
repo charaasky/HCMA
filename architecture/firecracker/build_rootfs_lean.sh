@@ -55,6 +55,24 @@ chroot "$ROOTFS" /bin/sh -c "
 # fixed-path shim so tool_guest.py (and the host) can find lean deterministically.
 ln -sf "$ELAN_HOME/bin/lean" "$ROOTFS/usr/local/bin/lean"
 
+echo "==> offline sanity: lean typechecks offline (no network) + detects 'sorry' ..."
+# The final VM has NO network: the pinned toolchain must be FULLY resolved inside the rootfs.
+# If `elan` needs to touch the network on first use, this step fails and the image must be fixed.
+mkdir -p "$ROOTFS/tmp"
+cat > "$ROOTFS/tmp/_lean_ok.lean" <<'EOF'
+theorem t_ok : True := by trivial
+EOF
+cat > "$ROOTFS/tmp/_lean_sorry.lean" <<'EOF'
+theorem t_sorry : True := by sorry
+EOF
+chroot "$ROOTFS" /bin/sh -c "
+  set -eu
+  /usr/local/bin/lean /tmp/_lean_ok.lean
+  echo '  lean trivial theorem: OK (exit 0)'
+  /usr/local/bin/lean /tmp/_lean_sorry.lean 2>&1 | grep -qi 'sorry' && echo '  sorry detected offline: OK'
+"
+rm -f "$ROOTFS/tmp/_lean_ok.lean" "$ROOTFS/tmp/_lean_sorry.lean"
+
 echo "==> creating non-root tool user (uid/gid 1000) ..."
 mkdir -p "$ROOTFS/home/hcma-tool"
 grep -q '^hcma-tool:' "$ROOTFS/etc/passwd" 2>/dev/null || \

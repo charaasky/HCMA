@@ -46,6 +46,15 @@ def _resolve_lean_bin():
 
 LEAN_BIN = _resolve_lean_bin()
 
+
+def _uptime():
+    """Segundos desde el arranque del guest (para el desglose de tiempos del supervisor)."""
+    try:
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0])
+    except Exception:
+        return -1.0
+
 # tope del fragmento de salida que se manda en el result (el resto no sale de la VM).
 MAX_SALIDA_BYTES = 4096
 
@@ -97,7 +106,10 @@ def handle_one_task(sock, run=run_tool):
     op = IPC.receive_frame(sock)
     tarea_id = op.get("tarea_id")
     herramienta = op.get("herramienta")
+    t0 = time.time()
     estado, resultado = run(herramienta, op.get("entrada", {}))
+    t_run = time.time() - t0
+    print("[tool-guest] tool run %.2fs" % t_run, file=sys.stderr)
     salida = (resultado or {}).get("salida", "") or ""
     IPC.send_frame(sock, {
         "tipo": "tool_result",
@@ -137,7 +149,9 @@ def main():
             sock = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
             sock.settimeout(15.0)
             sock.connect((CID_HOST, VSOCK_PORT))
+            print("[tool-guest] connected uptime=%.2f" % _uptime(), file=sys.stderr)
             handle_one_task(sock)
+            print("[tool-guest] done uptime=%.2f" % _uptime(), file=sys.stderr)
             return
         except Exception as e:
             print("[tool-guest] reconectando (%s)" % e, file=sys.stderr)

@@ -1,5 +1,5 @@
 {
- "commit": "3a1d98ecd5e6149a4755a38556737465beb6a57b",
+ "commit": "0696c5bf4f9edb1703798a84110b50f439861f30",
  "files": {
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -95,7 +95,7 @@
   "architecture/firecracker/agent_supervisor.py": "7799eb5ac94d833c7c00c2510bd4c356bb47aa5046bf3f98cdcda0f4550cf211",
   "architecture/firecracker/build_llama_server.sh": "78fed27d6e1a1e243c48e5e8ea765ed4d77ef573ccad115002646292a9573cf9",
   "architecture/firecracker/build_rootfs_firecracker.sh": "2eb0ed7e04b8fc57afb08c822431f90be7cd9c87f12f1e475f113fada0d0f3d1",
-  "architecture/firecracker/build_rootfs_lean.sh": "5f0e1fc612546f18ce065dd570c0cfb1aeb2ed826b144dbc89475d22cd1e5abc",
+  "architecture/firecracker/build_rootfs_lean.sh": "dee1c64835e746b2196ba368656e63cd8f6fa9d1426abab095d36d161c9d8984",
   "architecture/firecracker/build_vmlinux.sh": "396b6b223a75961c4f121970bb6e0ad429cdc9c0dae59012bd2cc33dac7e283f",
   "architecture/firecracker/build_weights_disk.sh": "4ffd0ea01c3cbfd589acf65ee6c72a99834db325302b6cb0c9454f38ef28d729",
   "architecture/firecracker/deploy.sh": "4a5a1f2a65f0a0f2601cd914f3c088448ae9ae2aa7887ba581357b616441c2f7",
@@ -517,7 +517,7 @@
   "architecture/scripts/tests/test_signed_manifest.py": "2c58969697cb6b70f133790e01b4e2e1c64bae803eae0c5e8843ee70c69e64dd",
   "architecture/scripts/tests/test_topology_ratification.py": "8e453082c222eff1634f6511c6dbb221624271336b495fec8512fbd19f088593",
   "architecture/scripts/tier0_debugging.py": "117fc8b14048af90eb4e1aab2089ccbc6d588bc848371703ae2dafb58e7f325a",
-  "architecture/scripts/tool_guest.py": "62dd5bf36da6d7d93cd76404b6d28ca41f0912487fd483918c06b64626465231",
+  "architecture/scripts/tool_guest.py": "d29783643da9fbe61a3997c97267e236b8a808326759af6bf4b2353419b82540",
   "architecture/scripts/tool_lifecycle.py": "a7f3cb84320fd4e92207085a2f0076360263da07c68d6348429cd73d5c2da244",
   "architecture/scripts/tool_vsock.py": "0bfff616b78184fa718eed2d0ea5cb30d0123be91651e1fec6ae71335e046bd2",
   "architecture/scripts/topology.py": "36d5039c8b6b1cff46456faa3c8a6b6d279381e7f325f973f4b2e291df68f1b1",
