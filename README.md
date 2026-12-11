@@ -403,24 +403,23 @@ running system is proven correct".
 ### Security hardening roadmap (what's left, in order)
 
 v0.1.0 is a research preview: the core (governed memory + invariants + independent auditor) is in
-place, but these hardening steps are **pending**. They're listed here so the release is not read as
-"already secured":
+place. The **next step** is to **isolate the applications (tools) from the LLM in their own
+microVMs**, so they can be consumed on-demand without running on the host. Until then tools run via
+`subprocess` with per-tool sandbox. Remaining hardening, in order:
 
-1. **#178 — dashboard CSP `unsafe-inline`** — the dashboard still uses `innerHTML` and needs
+1. **Isolate the applications (microVM per tool)** — `tool_vsock.py`/`tool_guest.py`/
+   `build_rootfs_lean.sh` are code-complete and unit-tested but **not wired**. Wiring them moves each
+   tool into an isolated per-tool Firecracker VM (no network, no shell, seccomp, single
+   `tool_result`). Its prerequisite is the **KVM run**: measure the 3 boot timings (VM boot,
+   `tool_guest` connect, tool exec) on the host to set the supervisor timeouts with real data.
+2. **#178 — dashboard CSP `unsafe-inline`** — the dashboard still uses `innerHTML` and needs
    `'unsafe-inline'` in its CSP. Removing it (front-end refactor) closes the most exposed surface.
-2. **Gap 1 — `inventario:*` outside the agent's scope** — today the agent can recall
-   `inventario:binario:firecracker` (the VMM version, a recon vector). Redact version-bearing
-   inventory keys from the agent's recall. This is *hiding*, not defense: the inventory's real value
-   is for the operator to cross-reference versions with CVEs and upgrade quickly.
-3. **KVM run (unblocks real isolation)** — measure the 3 boot timings (VM boot, `tool_guest`
-   connect, tool exec) on the host to set the microVM supervisor timeouts with real data.
-4. **Wire the per-tool microVM** — `tool_vsock.py`/`tool_guest.py`/`build_rootfs_lean.sh` are
-   code-complete and unit-tested but **not wired**: tools currently run via `subprocess` with
-   per-tool sandbox (allowlist, no network, resource limits). Wiring them moves each tool into an
-   isolated per-tool Firecracker VM (no network, no shell, seccomp, single `tool_result`).
-5. **px-motor (eBPF) active in full mode** — the escape detector kills on `ESCAPE_UID`/`ESCAPE_EXEC`/
-   `ESCAPE_CGROUP_MIGRATION`, but it detects escapes **after** they occur (it doesn't prevent them),
-   and its active status depends on the deployment mode.
+3. **Gap 1 — `inventario:*` outside the agent's scope** — redact version-bearing inventory keys
+   (e.g. `inventario:binario:firecracker`) from the agent's recall. *Hiding*, not defense: the
+   inventory's real value is for the operator to cross-reference versions with CVEs.
+4. **px-motor (eBPF) active in full mode** — the escape detector kills on `ESCAPE_UID`/`ESCAPE_EXEC`/
+   `ESCAPE_CGROUP_MIGRATION`, but it detects escapes **after** they occur and its active status
+   depends on the deployment mode.
 
 Attestation follow-ups (v0.2.0): a **self-contained** verifier (`hcma_attest.py --verify-release`
 with inline/pinned ML-DSA), a `--root` override so the check can run from an out-of-tree copy, and a
