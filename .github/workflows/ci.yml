@@ -37,8 +37,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends texlive-latex-recommended
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
-      - name: Run core Python test suite
-        run: sh .gitlab-ci/run_python_tests.sh
+          python3 -m pip install pytest coverage
+      - name: Run test suite with coverage
+        run: |
+          COVERAGE_PROCESS_START=pyproject.toml coverage run --parallel-mode -m pytest -q
+          coverage combine
+          coverage report -m
       - name: Attestation (signature + pin, fail-closed)
         env:
           HCMA_ATTEST_PUB_FP: ${{ secrets.HCMA_ATTEST_PUB_FP }}
