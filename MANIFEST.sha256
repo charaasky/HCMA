@@ -1,5 +1,5 @@
 {
- "commit": "bf443a84bb4fb640548e3cceeb8fd8cb651edcce",
+ "commit": "665d77b326eb62241a291fe5935a054cd783686c",
  "files": {
   "architecture/benchmark/baselines.py": "7e4018d6bba0ebb9e31f3677c39abef2cbea2f9bc84ce0a4544be5ad84043a27",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -253,7 +253,7 @@
   "architecture/scripts/gvisor_monitoring.py": "da8ddc60564ac5815d0a5a434c28f63b0a91e0ef56693374c1e9a37384458a65",
   "architecture/scripts/hcma_audit.py": "d471ed26d350864aaf18ea60c2b6a64610fd8901f24e62dd32ed91c6f39444d9",
   "architecture/scripts/hcma_ingest.py": "0a956eee88adf7d5ca4cbcd4fa653da1ef20e8c5015b4716801d75ba0b94c5c2",
-  "architecture/scripts/hcma_monitor_daemon.py": "1b2a73ab422d17aea7b3e073e731eafb0d68ac08d93c2fb1a63445bb44ec8f4b",
+  "architecture/scripts/hcma_monitor_daemon.py": "f6d370d05b84a0e3afa9d0311fe13066e813d35b14956fa8d3297ea029e09eae",
   "architecture/scripts/hcma_proxy.py": "13c75c8e46eada14b8688fd09ce959ba573ed394760e738fda752c8ce47b8c54",
   "architecture/scripts/hcma_proxy_daemon.py": "8d40247cf3a323ca9513621157b84d9180a6f171ec472399c343a74e0765236f",
   "architecture/scripts/hcma_recall.py": "39d2e27842b564ea644b4a4d0b7405db21a049fd86bb46aa982d4f06a85493d2",
@@ -539,7 +539,7 @@
   "hcma/_core/signature_scheme.py": "6fb226f9617690c65a0ed00dd7c9ef1b5aaf5157cdb0e4729d7cbf4522d72344",
   "hcma/_core/signer_uid.py": "059c160b336131842449ad65ccc51140dd10bd371f13fec48794473463130b51",
   "hcma/_core/slug_canon.py": "231be6f2363910f1f37276962dfc654676ca26bce3551df7dfd4722eaae7a250",
-  "hcma/_core/sqlite_memory.py": "635cf3735575c60cd8871912d84034d4a50734ff20eb8febe885c010690ceb3f",
+  "hcma/_core/sqlite_memory.py": "6e4221773849e2d65931ab787515f8ba68b42753b75ac77ca34054df523a75d8",
   "hcma/memory.py": "f5c3b4b95bdd34c79f89632ba8358ff150ea35b33fdeed3f1a36ef4185b8ef87",
   "hcma/recall.py": "282d203b111303c68a8a996fd3702189c30c7541e0efa2f5253c93e2d2d00cd3",
   "spec/lean/HCMA.declaraciones.json": "ebc75cbd716d63fed753ca5b7c61e3ce5684014e7eeb67419ed0f511c286e9d0",

@@ -156,9 +156,9 @@ def _denylist_key_configured():
 def _store_has_tombstones(conn):
     """True si el store YA contiene tombstones de revocación (escritos por un proceso previo).
 
-    Se usa para fail-closed al abrir: si hay tombstones pero la clave HMAC es efímera, el bloqueo
-    exacto no se puede recomputar (cada proceso genera una clave distinta) y el denylist se
-    degradaría en silencio."""
+    Se usa para fail-closed al abrir: si hay tombstones pero NO hay clave HMAC disponible (ni
+    env, ni archivo, ni el default persistido), el bloqueo exacto no se puede recomputar y el
+    denylist se degradaría en silencio."""
     row = conn.execute(
         "SELECT 1 FROM facts WHERE authority=1 "
         "AND (key LIKE 'revocado:%' OR key LIKE 'u:%:revocado:%') LIMIT 1").fetchone()
