@@ -8,6 +8,28 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Gap 1 — `inventario:*` fuera del scope del agente (SBOM/versiones) — 2026-12-11
+
+- **Política (ocultamiento, NO defensa)** — el agente (runtime no confiable) ya no lee las claves
+  de inventario (`inventario:binario:firecracker`, …) que portan versiones de binarios. El valor
+  real del SBOM es para que el OPERADOR cruce versiones contra CVEs y actualice rápido; ocultárselo
+  al agente solo reduce el reconocimiento previo a un escape, no lo previene.
+- **Fix** `hcma/_core/agent_policy.py` — `inventario:` pasa a `RESERVADOS_AGENTE_EXTRA` (no al
+  `RESERVADOS_AGENTE` espejado 1:1 en Lean, para no romper el mirror/`expected_reserved`): el agente
+  no puede sembrar/escribir el namespace vía `propuesta_write`.
+- **Fix** `hcma/_core/sqlite_memory.py` — `search()` y `all_current_scoped()` excluyen
+  `inventario:%` EN la query (scope antes del LIMIT, nunca post-filtro); nuevo helper
+  `is_inventory_key()` (junto a `is_private`) para el guard de lectura.
+- **Fix** `hcma/memory.py` — `GovernedMemory.current()` rechaza `inventario:*` con `PermissionError`
+  (igual que las claves privadas `u:*`).
+- **Fix** `architecture/scripts/monitor_facade.py` — `leer_clave` rechaza `inventario:*` y `estado`
+  lo filtra (el estado canónico que ve el agente en full mode ya no incluye el SBOM).
+- **Tests** — `architecture/scripts/test_inventory.py` ([2.5] `all_current_scoped`/`search`/
+  `current_raw`), `architecture/scripts/test_hcma_core_library.py` (current/search del agente),
+  `architecture/dashboard/test_privacidad_fable12.py` (leer_clave/estado/search del monitor).
+- **Verificado por ejecución** — los tres tests 0 FAIL; suite completa en verde; manifest regenerado
+  y firmado (`--check --require-signature --pin f857…` verde).
+
 ## Cierre de #178 (CSP: quitar `unsafe-inline` de script-src) — 2026-12-11
 
 - **Corrección (hardening)** `architecture/dashboard/app.py` — `script-src` ya NO lleva

@@ -17,6 +17,7 @@ de seguridad: código arbitrario en el mismo proceso puede abrir el .db directam
 real es el modo `full` (monitor single-writer + Firecracker/vsock).
 """
 from ._core.sqlite_memory import HCMAMemorySQLite as _HCMAMemorySQLite, is_private as _is_private
+from ._core.sqlite_memory import is_inventory_key as _is_inventory_key
 from ._core.agent_policy import agent_key_violation
 
 
@@ -60,6 +61,8 @@ class GovernedMemory:
         """
         if _is_private(key):
             raise PermissionError("el agente no puede leer claves privadas (u:<usuario>:...)")
+        if _is_inventory_key(key):
+            raise PermissionError("el agente no puede leer claves de inventario (inventario:...)")
         return self._mem.current(key)
 
     def recall(self, query, top_k=5):

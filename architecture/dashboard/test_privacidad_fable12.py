@@ -118,6 +118,24 @@ def test_agente_no_lee_privado():
     check("estado no expone privados", not any(k.startswith("u:") for k in st), str(list(st)[:5]))
 
 
+# ── gap 1: el agente no lee inventario:* (SBOM/versiones) ────────────────────
+def test_agente_no_lee_inventario():
+    m = HCMAMemorySQLite(_tmp())
+    mf = MonitorFacade(m)
+    # como inventory.register: source=calculadora, verified=True (authority=1)
+    m.write("inventario:binario:firecracker", {"version": "v1.18.0"},
+            source="calculadora", verified=True)
+    r = mf.request({"tipo": "leer_clave", "key": "inventario:binario:firecracker"})
+    check("leer_clave rechaza key de inventario", r.get("ok") is False, r.get("detalle", "")[:60])
+    st = mf.request({"tipo": "estado"})["estado"]
+    check("estado no expone inventario", not any(k.startswith("inventario:") for k in st),
+          str(list(st)[:5]))
+    hits = {f["key"] for f in m.search("firecracker", top_k=10)}
+    check("search excluye inventario", not any(k.startswith("inventario:") for k in hits), str(hits))
+    check("current_raw (auditoría) sigue viendo inventario",
+          m.current_raw("inventario:binario:firecracker") is not None)
+
+
 # ── #6: cálculo con alcance (privado antepone u:<dueño>:) ───────────────────
 def test_escribir_calculo_alcance():
     m = HCMAMemorySQLite(_tmp())
@@ -211,6 +229,7 @@ if __name__ == "__main__":
     test_tombstone_alcance_y_buscar()
     test_denylist_por_dueno()
     test_agente_no_lee_privado()
+    test_agente_no_lee_inventario()
     test_escribir_calculo_alcance()
     test_skill_binding_rechaza_privado()
     test_propuesta_write_rechaza_u()

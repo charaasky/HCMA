@@ -64,6 +64,7 @@ RESERVADOS_AGENTE = (
 RESERVADOS_AGENTE_EXTRA = (
     "prop:",  # alias de propiedad (create_property); prop_targets() lee SIN filtrar verified
     "uso:",   # contador de uso de skills (skill_lib.record_usage); skills.py lee SIN filtrar verified
+    "inventario:",  # SBOM (inventory.register, source=calculadora); el agente no debe sembrar ni leer versiones
 )
 RESERVADOS_AGENTE_TODOS = RESERVADOS_AGENTE + RESERVADOS_AGENTE_EXTRA
 
