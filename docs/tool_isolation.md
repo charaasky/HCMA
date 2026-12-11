@@ -109,6 +109,14 @@ Ambos terminan en `vm_destruida` + log.
   paralelo **solo si** el rootfs es read-only (lo es) y la salida va a un disco separado por tarea
   (§5 de la propuesta de Claude). Si la tool necesita estado mutable compartido (casi ninguna acá),
   se serializa.
+- **Registro de imágenes (futuro, no ahora):** para UNA herramienta no hace falta. Cuando haya una
+  segunda (KiCad/ngspice) y más de una máquina/CI construyendo o consumiendo, aparece la necesidad
+  real: un lugar donde cada `.ext4` pineado se guarda **por hash** (`sha256:...`) y el supervisor lo
+  descarga una vez en vez de rebuildear. Coherente con lo que ya usa el proyecto: un bucket de
+  objetos S3-compatible (o assets de un release de GitHub) direccionado por hash, **sin** registry
+  OCI (no se versionan capas, solo imágenes completas inmutables). El manifiesto firmado (§3) apunta
+  a ese objeto descargable. Caché de build local hoy (`build_rootfs_lean.sh` copia `~/.elan` si
+  coincide la versión) resuelve la iteración rápida sin este registro.
 
 ---
 
@@ -208,6 +216,9 @@ es real". Ver `tool_guest.py::_run_lean`.
   ciegas. Se corrigió agregando `rootfs-lean` a `EXCLUDED_DIRS` (`hcma_attest.py`) + `norecursedirs`
   (`pyproject.toml`), y un **warning no bloqueante** en `generate()` cuando el conteo cambia
   >50 archivos o >10% (alerta temprana ante un árbol colado, no corrección a mano).
+  **Matiz del umbral:** `max(50, prev // 10)` es **relativo**; si el conteo base crece de orden de
+  magnitud (miles de archivos), el 10% crece en absolutos y un build-artifact que cuela cientos de
+  archivos podría no disparar el warning. Revisar el umbral si el repo cambia de escala.
 - **chroot sin `/proc`**: `elan` (Rust) falla `no /proc/self/exe available` sin `/proc` montado. El
   build monta `proc`/`sys`/`dev` + `resolv.conf` con `trap` de limpieza, y `umount -l` (lazy) como
   fallback si queda un proceso colgado con fd abierto (no dejar montajes fantasma).
