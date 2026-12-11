@@ -1,0 +1,24 @@
+#!/bin/sh
+# tool_guest_init — PID 1 inside the per-tool (Lean) microVM.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Mounts pseudo-filesystems (the only root step), then runs the one-shot tool_guest.py (which
+# drops to a non-root UID internally) and powers off when it exits. No interactive shell, no
+# network, no systemd: the guest only runs ONE tool task and shuts down.
+BB=/bin/busybox
+
+$BB mount -t proc proc /proc 2>/dev/null || true
+$BB mount -t sysfs sysfs /sys 2>/dev/null || true
+$BB mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+$BB mkdir -p /dev/pts /tmp 2>/dev/null || true
+$BB mount -t devpts devpts /dev/pts 2>/dev/null || true
+$BB mount -t tmpfs tmpfs /tmp 2>/dev/null || true
+$BB chmod 1777 /tmp 2>/dev/null || true
+
+echo "[tool-guest] running tool_guest.py (one-shot) ..."
+/usr/bin/python3 /usr/local/lib/hcma_tool/tool_guest.py
+rc=$?
+echo "[tool-guest] tool_guest.py exited (rc=$rc); powering off"
+$BB poweroff -f
+# unreachable: PID 1 must not fall through
+exit 0

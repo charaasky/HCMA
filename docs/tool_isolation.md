@@ -179,6 +179,16 @@ a ngspice/KiCad.
 **host** (verificador) es quien rechaza una prueba con `sorries=True`. "Lean compiló" ≠ "la prueba
 es real". Ver `tool_guest.py::_run_lean`.
 
+**Build + prueba manual (orden antes del supervisor):**
+1. `sudo sh architecture/firecracker/build_rootfs_lean.sh` — rootfs mínima con `lean`/`elan`
+   **pineados** (`HCMA_LEAN_VERSION`, default `v4.36.0` = `spec/lean/lean-toolchain`), `tool_guest.py`
+   + `monitor_ipc.py`, e `/init` (`tool_guest_init`) que monta pseudo-fs, corre el guest one-shot y
+   apaga. Sin shell interactiva, sin red.
+2. Arrancar a mano con `launch.py` (config con rootfs de Lean + `guest_cid` + vsock) y verificar que
+   `tool_guest.py` conecta, corre Lean real sobre un archivo con y sin `sorry`, y devuelve el
+   `tool_result` con `sorries` correcto. **Requiere `/dev/kvm`** (host, no CI).
+3. Recién ahí, el supervisor (con los tiempos reales de arranque ya medidos, no estimados).
+
 ## Residual (honestidad)
 
 - La microVM eleva la barrera a "requiere un bug de KVM/Firecracker", **no** a "imposible" (mismo

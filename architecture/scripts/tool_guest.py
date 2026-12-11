@@ -29,7 +29,22 @@ import monitor_ipc as IPC  # noqa: E402
 
 VSOCK_PORT = int(os.environ.get("HCMA_TOOL_VSOCK_PORT", "5001"))
 CID_HOST = getattr(socket, "VMADDR_CID_HOST", 2)
-LEAN_BIN = os.environ.get("HCMA_LEAN_BIN", os.path.expanduser("~/.elan/bin/lean"))
+
+# UID no-root del guest de herramienta (drop-privileges, mismo patrón que agent_supervisor.py).
+TOOL_UID = int(os.environ.get("HCMA_TOOL_UID", "1000"))
+TOOL_GID = int(os.environ.get("HCMA_TOOL_GID", "1000"))
+
+
+def _resolve_lean_bin():
+    # El rootfs de Lean instala el binario en /usr/local/bin/lean; en dev/host está en ~/.elan.
+    for c in (os.environ.get("HCMA_LEAN_BIN"), "/usr/local/bin/lean",
+              os.path.expanduser("~/.elan/bin/lean")):
+        if c and os.path.exists(c):
+            return c
+    return "/usr/local/bin/lean"
+
+
+LEAN_BIN = _resolve_lean_bin()
 
 # tope del fragmento de salida que se manda en el result (el resto no sale de la VM).
 MAX_SALIDA_BYTES = 4096
@@ -95,17 +110,27 @@ def handle_one_task(sock, run=run_tool):
     return tarea_id
 
 
-def _halt():
-    """Apaga la VM. Mejor esfuerzo: si `poweroff` no existe, el supervisor mata la VM igual."""
+def _drop_privileges():
+    # Mismo patrón que agent_supervisor.py: clear groups, setgid, setuid; fail-closed si queda root.
     try:
-        subprocess.run(["poweroff", "-f"], timeout=5)
-    except Exception:
+        os.setgroups([])
+    except (AttributeError, OSError):
         pass
+    try:
+        os.setgid(TOOL_GID)
+        os.setuid(TOOL_UID)
+    except OSError:
+        return False
+    return os.geteuid() != 0 and os.getuid() != 0
 
 
 def main():
-    # one-shot: conecta, resuelve UNA tarea, y apaga. Reintenta solo si el connect falla (el
-    # supervisor puede no estar escuchando todavía en el arranque).
+    # one-shot: conecta, resuelve UNA tarea, y RETORNA (exit). El `poweroff` lo hace /init como
+    # root (este proceso corre sin privilegios). Reintenta solo si el connect falla (el supervisor
+    # puede no estar escuchando todavía en el arranque).
+    if not _drop_privileges():
+        print("[tool-guest] FAILED to drop privileges; refusing to run as root", file=sys.stderr)
+        return
     while True:
         sock = None
         try:
@@ -113,7 +138,6 @@ def main():
             sock.settimeout(15.0)
             sock.connect((CID_HOST, VSOCK_PORT))
             handle_one_task(sock)
-            _halt()
             return
         except Exception as e:
             print("[tool-guest] reconectando (%s)" % e, file=sys.stderr)
