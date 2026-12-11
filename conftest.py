@@ -161,23 +161,35 @@ def _report_skip_reason(report):
     return str(lr)
 
 
-def pytest_terminal_summary(terminalreporter, exitstatus):
-    """Backstop fail-closed: cualquier skip (script-style O in-process, p.ej. unittest.skipIf o
-    importorskip) cuya razón no matchee ALLOWED_SKIP_PATTERNS hace fallar la sesión. El gate de
-    ScriptTestItem.runtest() cubre los script-style; acá se cubre el resto (tests/ in-process)."""
-    unexpected = []
-    for report in terminalreporter.stats.get("skipped", []):
+_UNEXPECTED_SKIPS = []
+
+
+def pytest_runtest_logreport(report):
+    """Acumula (no decide) los skips cuya razón no matchea la allowlist. Hook CORE: corre aunque
+    el plugin de terminal esté deshabilitado (`-p no:terminal`), a diferencia de
+    pytest_terminal_summary. Cubre skips script-style E in-process (pytest.skip / importorskip /
+    skipif / unittest.skipIf)."""
+    if getattr(report, "skipped", False):
         reason = _report_skip_reason(report)
         if reason and not _skip_allowed(reason):
-            nodeid = getattr(report, "nodeid", "?")
-            unexpected.append((nodeid, reason))
-    if unexpected:
+            _UNEXPECTED_SKIPS.append((getattr(report, "nodeid", "?"), reason))
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Decisión fail-closed en un hook CORE (no depende del plugin de terminal): si hubo un skip
+    inesperado, la sesión termina con exit status 1 aunque el resto haya pasado."""
+    if _UNEXPECTED_SKIPS:
+        session.exitstatus = 1
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus):
+    """Solo muestra el mensaje de los skips inesperados (el FAIL real ya lo puso pytest_sessionfinish)."""
+    if _UNEXPECTED_SKIPS:
         terminalreporter.section(
             "skips NO permitidos (cobertura perdida sin revisión)", sep="=", red=True
         )
-        for nodeid, reason in unexpected:
+        for nodeid, reason in _UNEXPECTED_SKIPS:
             terminalreporter.line(f"  {nodeid}: {reason}")
         terminalreporter.line(
-            f"Revisá ALLOWED_SKIP_PATTERNS en conftest.py ({len(unexpected)} skip(s) inesperado(s))."
+            f"Revisá ALLOWED_SKIP_PATTERNS en conftest.py ({len(_UNEXPECTED_SKIPS)} skip(s) inesperado(s))."
         )
-        pytest.exit(f"{len(unexpected)} skip(s) NO permitido(s)", 1)

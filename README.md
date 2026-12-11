@@ -83,6 +83,12 @@ release note), not read from the repo. Current key fingerprint:
 attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the honest-scope note in
 `hcma_attest.py`.
 
+**The verifier must be out-of-tree** (self-attestation rule): `hcma_attest.py` is itself pinned in
+`MANIFEST.sha256`, so a modified copy under verification could skip its own checks. The authoritative
+check must run a copy obtained **outside** the tree being verified — a previous signed tag
+(`git show <tag>:hcma_attest.py > /tmp/attest_trusted.py`), a vendored copy in CI, or the auditor's
+own checkout. For the first release with the tool pinned, that role falls to the external auditor.
+
 **Path to runtime attestation** (declared, not yet built): the pieces already in place — the signed
 checkpoint (`checkpoint.sig` against a root-owned `/etc/hcma/checkpoint.pub`), the per-write external
 anchor, and the deploy-time pin of the `px-motor` eBPF policy (`MOTOR_COMMIT` + `go mod verify`) —

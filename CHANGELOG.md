@@ -8,6 +8,16 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (freeze): gate de skips en hook core + regla de procedimiento en README — 2026-12-11
+
+- **Fix** `conftest.py` — el gate de skips se decide en `pytest_sessionfinish` (hook CORE), no en
+  `pytest_terminal_summary` (que desaparece con `-p no:terminal`). `pytest_runtest_logreport` acumula
+  los skips inesperados y `pytest_sessionfinish` fuerza `exitstatus=1`; el summary solo muestra el
+  mensaje. Verificado con `-p no:terminal`: un skip inesperado sigue dando exit 1.
+- **Docs** `README.md` — la regla "el verificador debe ser out-of-tree" (copiar `hcma_attest.py` de
+  un tag previo / copia vendorizada / checkout del auditor) sale del docstring y queda en la sección
+  de auditoría.
+
 ## Fix (tests): backstop de skips también para tests in-process — 2026-12-11
 
 - **Fix** `conftest.py` — `pytest_terminal_summary` falla la sesión ante CUALQUIER skip cuya razón
