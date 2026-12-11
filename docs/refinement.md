@@ -88,6 +88,13 @@ se marca como **gap** (honestidad, no ocultarlo).
    carrera de 8 hilos en `test_refinement_lean.py` (`I5_nonce_concurrent_at_most_once`):
    exactamente 1 consume. El edge de SQLite queda fuera del alcance formal, igual que
    `hashlib`/`json` (honestidad: no se sobre-reclama refinamiento concurrente).
+6. **T-Delete — invalidación por lineage (clausura transitiva)** — el borrado/retract de la key
+   raíz (stale=1 + authority=0) está modelado y probado en Lean (`retract_never_canonical`,
+   `I1_retract_preserves`, `derive_fresh_retract_stale`), pero la invalidación del SUBÁRBOL que
+   deriva de esa key vía `derived_from` (clausura transitiva) **no** está modelada: requiere un
+   cierre transitivo sobre el DAG, hand-rolled en Lean core (sin `ReflTransGen`). El código la
+   hace (`retract`/`delete` invalidan por lineage); el modelo Lean solo cubre la key raíz.
+   Candidato para cerrar #103.
 
 ## 5. Cómo re-verificar el refinement
 

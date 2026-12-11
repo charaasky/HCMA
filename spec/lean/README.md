@@ -46,6 +46,24 @@
 | `I8_no_epoch_invalid` | I8 | una autorización SIN época es inválida (producción, fail-closed) |
 | `I8_epoch_binding` | I8 | incrementar la época (E→E+1) invalida TODA autorización previa (aunque firma y expiración sigan válidas) |
 
+Refinement de transiciones (T-Retract / T-Delete / T-Promote):
+
+| Teorema | Transición | Qué demuestra |
+|---|---|---|
+| `retract_never_canonical` | T-Delete | `retract` (stale=1, authority=0) quita la autoridad: un hecho borrado deja de ser canónico |
+| `I1_retract_preserves` | I1 / T-Delete | el borrado no viola I1 (authority=0 hace trivial la implicación) |
+| `derive_always_fresh` | T-Write | write/derive SIEMPRE produce `stale=false` (la "frescura" la controla el monitor) |
+| `derive_fresh_retract_stale` | T-Write / T-Delete | separa write (fresh) de delete (stale): solo el borrado gobernado stalea |
+| `promote_keeps_key` | T-Promote | la promoción preserva la identidad (misma key) |
+| `promoteAppend_length` | T-Promote | `promote_claim` es append-only: agrega UN eslabón y no borra/stalea el claim original (queda como evidencia) |
+
+**Gap declarado (T-Delete, sub-parte pendiente):** la invalidación **por lineage** (clausura
+transitiva de `derived_from` — `retract`/`delete` stalea todo el árbol que deriva de la key borrada)
+**no está modelada** en `HCMA.lean`. Requiere un cierre transitivo sobre el DAG `derived_from`
+(hand-rolled en Lean core, sin `ReflTransGen`). El borrado de la key raíz sí está cubierto por
+`retract`/`setStaleFor`; el subárbol derivado queda como evidencia (I3/I4) pero su invalidación la
+hace el código por lineage, no este modelo. Candidato para cerrar #103.
+
 **Sin `sorry`/`admit`.**
 
 ## Auditoría de axiomas (¿qué se "confirma" con Lean de verdad?)
