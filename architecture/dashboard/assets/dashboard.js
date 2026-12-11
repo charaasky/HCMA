@@ -4,6 +4,7 @@ const toast = msg => { const t=$('toast'); t.textContent=msg; t.classList.add('s
 const fmtUsd = x => '$'+Number(x||0).toFixed(4);
 const fmtInt = x => Number(x||0).toLocaleString('en-US');
 const fmtMs = x => Number(x||0).toFixed(1)+'ms';
+const fmtPct = x => (x==null ? '—' : Number(x).toFixed(1)+'%');
 // Escapes HTML from UNTRUSTED strings (memory/skills/incidents from the LLM or the log).
 // Prevents XSS: the dashboard renders values the agent may have written.
 const esc = s => String(s ?? '').replace(/[&<>"']/g,
@@ -1297,7 +1298,7 @@ async function loadServicios(){
         unhealthy ? ('result='+esc(s.result)) : null,
         (s.exit_status!=null && s.exit_status!==0) ? ('exit='+s.exit_status) : null,
         s.restarts>0 ? (esc(t('service.restarts'))+'='+s.restarts) : null,
-        s.cpu_pct!=null ? ('cpu '+s.cpu_pct+'%') : null,
+        s.cpu_pct!=null ? ('cpu '+Number(s.cpu_pct).toFixed(1)+'%') : null,
         'mem '+s.mem_mb+' MB ('+esc(t('service.peak'))+' '+s.mem_peak_mb+' MB)',
         s.uptime_s!=null ? ('up '+fmtUptime(s.uptime_s)) : null
       ].filter(Boolean).join(' · ');
@@ -1404,11 +1405,11 @@ async function loadOverview(){
     const proc = (n) => ((sis.procesos||{})[n]||[]).map(x=>`${x.pid}·${mb(x.rss)}MB`).join(' ');
     $('system_wrap').innerHTML =
       '<div class="grid cards">' +
-      sc('Memory', sis.memoria.pct+'%', mb(sis.memoria.disponible)+' MB available') +
-      sc('Swap', sis.swap.pct+'%', mb(sis.swap.usada)+' MB used') +
+      sc('Memory', fmtPct(sis.memoria.pct), mb(sis.memoria.disponible)+' MB available') +
+      sc('Swap', fmtPct(sis.swap.pct), mb(sis.swap.usada)+' MB used') +
       sc('Load', (sis.load||[]).map(x=>x.toFixed(2)).join(' / '), (sis.cores||'')+' cores') +
-      sc('CPU', sis.cpu_pct+'%', 'instantaneous') +
-      sc('Disk /', (((sis.disco||{})['/']||{}).pct||'—')+'%', '/var/lib '+(((sis.disco||{})['/var/lib']||{}).pct||'—')+'%') +
+      sc('CPU', fmtPct(sis.cpu_pct), 'instantaneous') +
+      sc('Disk /', fmtPct(((sis.disco||{})['/']||{}).pct), '/var/lib '+fmtPct(((sis.disco||{})['/var/lib']||{}).pct)) +
       '</div><div style="margin-top:8px;font-size:12px" class="muted">' +
       'monitor '+ (proc('hcma-monitor')||'—') + ' · proxy '+(proc('hcma-proxy')||'—')+' · dashboard '+(proc('dashboard')||'—') +
       '</div>';
