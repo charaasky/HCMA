@@ -8,6 +8,29 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Tool isolation: pin de imagen fail-closed + verificación formal (3 fases) — 2026-12-11
+
+- **Fix** `architecture/scripts/tool_guest.py` — `leanchecker` invoca `lean` como proceso EXTERNO
+  (no usa `LEAN_BIN`), así que su `<toolchain>/bin` debe estar en `PATH`. Sin esto, la fase 3 de la
+  verificación formal fallaba (`RECHECK_FALLO`) aunque las fases 1-2 (compile + axiom audit)
+  pasaran. Verificado por ejecución: `test_tool_guest.py` sección `[3]` (`recheck_ok` ✓) y corrida
+  KVM `lean_connector(demo_comm)` → `DEMOSTRADO`, `axiomas: []`, `sandbox: firecracker`,
+  `recheck: leanchecker`.
+- **Política (hardening, fail-closed)** `architecture/firecracker/tool_supervisor.py` — el supervisor
+  verifica el `sha256` del `.ext4` físico contra el hash pineado del task (`imagen`) ANTES de
+  arrancar ninguna VM. Si no coincide (p.ej. un re-deploy con la imagen vieja), registra
+  `estado=error` + `motivo` y NO lanza Firecracker. Cache por `(path, mtime_ns, size)` para no
+  re-hashear 4 GB por tarea (re-hashea si el archivo cambia).
+- **Política (pin)** `architecture/scripts/lean_verifier.py` — `LEAN_IMAGE_SHA256` reemplaza el
+  placeholder (`sha256:` + 64 ceros). El hash pineado (`sha256:2b13bcbd1c20…`) queda cubierto por
+  el manifest firmado: editarlo rompe la atestación.
+- **Tests** `architecture/firecracker/test_tool_supervisor.py` — `test_image_mismatch_fail_closed`
+  (hash incorrecto → error, 0 VMs arrancadas) y `test_image_match_proceeds` (hash correcto →
+  procede + always-destroy). El resto de tests de orquestación inyectan `hash_file` (mismo patrón
+  que ya inyectan `spawn`).
+- **Verificado por ejecución** — `test_tool_supervisor.py` 0 FAIL; `--check --require-signature
+  --pin f857…` verde (618 archivos); suite completa en verde.
+
 ## Tool isolation: build de Lean + corrida KVM (3 tiempos) — 2026-12-11
 
 - **Fix** `architecture/firecracker/build_rootfs_lean.sh` — el install de elan fallaba porque

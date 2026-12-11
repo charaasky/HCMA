@@ -47,6 +47,12 @@ RECHECK_FAILED = "RECHECK_FALLO"
 # an `axiom` declared by the LLM, ...) is default-deny.
 AXIOMAS_PERMITIDOS = {"propext", "Classical.choice", "Quot.sound"}
 
+# PIN de la imagen de la microVM Lean: sha256 de /var/lib/hcma-firecracker/rootfs-lean.ext4
+# (build_rootfs_lean.sh, Lean v4.36.0). El supervisor (tool_supervisor.py) verifica fail-closed que
+# el .ext4 físico coincide con este hash ANTES de arrancar la VM. Como este archivo está en el
+# manifest firmado, editar el hash aquí se detecta en atestación.
+LEAN_IMAGE_SHA256 = "sha256:2b13bcbd1c20fc059e67fd4fcb24cd3bffcbbf5c654449a8f6c50051ccf49378"
+
 # Top-level declaration/command keywords that the PROOF cannot inject (defense in
 # depth). The confirmed vector (adversarial suite) is `#print`/`#exit`/`#eval`, which
 # start with `#`; this also blocks loose declarations (`axiom`, `def`, `set_option`, ...).
@@ -366,9 +372,9 @@ def _lean_connector_microvm(name, enunciado, test, context, content):
     """Verificación formal en la microVM: el guest corre las 3 fases (compile + axiom audit +
     leanchecker) dentro de Firecracker; el HOST decide (axiomas ⊆ permitidos, sorries).
 
-    La imagen del toolchain está pineada en el deploy (/var/lib/hcma-firecracker/rootfs-lean.ext4);
-    el `imagen` del task es un placeholder (el supervisor usa la ruta configurada — el pin por hash
-    contra el manifiesto es un follow-up)."""
+    La imagen del toolchain está pineada por hash (`LEAN_IMAGE_SHA256`, sha256 de
+    /var/lib/hcma-firecracker/rootfs-lean.ext4). El supervisor verifica fail-closed que el .ext4
+    físico coincide antes de arrancar la VM."""
     import uuid
     _fc = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firecracker")
     if _fc not in __import__("sys").path:
@@ -380,7 +386,7 @@ def _lean_connector_microvm(name, enunciado, test, context, content):
         tarea_id=uuid.uuid4().hex,
         herramienta="lean",
         entrada={"contenido": content, "nombre": name},
-        imagen="sha256:" + "0" * 64,
+        imagen=LEAN_IMAGE_SHA256,
         timeout_ms=120000,
     )
     if r.get("estado") != "ok":

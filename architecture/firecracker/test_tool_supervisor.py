@@ -9,6 +9,7 @@ inyectando un `spawn` fake que simula al guest por vsock. La ruta KVM real ya es
 
 Exit 0 = OK, 1 = FAIL.
 """
+import hashlib
 import json
 import os
 import socket
@@ -89,21 +90,28 @@ def _guest(uds, respond=True, silent=0.0):
 
 def _make(tmp, respond=True, silent=0.0):
     proc = FakeProc()
+    img = os.path.join(tmp, "img.ext4")
+    with open(img, "wb") as f:
+        f.write(b"x")
 
     def spawn(config_path, api_sock):
         cfg = json.load(open(config_path, encoding="utf-8"))
         _guest(cfg["vsock"]["uds_path"], respond=respond, silent=silent).start()
         return proc
 
+    # hash_file inyectado: los tests de orquestación no usan una imagen real, así que el pin de
+    # imagen se satisface con el mismo hash fijo que `_task()` ("ab"*32). El pin real (fail-closed
+    # con sha256 del archivo) se prueba aparte en test_image_mismatch_fail_closed / ..._proceeds.
     sv = ToolSupervisor(
         firecracker="/nonexistent/firecracker",
         kernel="/nonexistent/vmlinux",
-        image="/nonexistent/rootfs-lean.ext4",
+        image=img,
         vsock_base=os.path.join(tmp, "vsock", "tool"),
         api_base=os.path.join(tmp, "api"),
         log_path=os.path.join(tmp, "ledger.jsonl"),
         boot_timeout=2.0,
         spawn=spawn,
+        hash_file=lambda path: "ab" * 32,
     )
     return sv, proc
 
@@ -144,11 +152,13 @@ def test_boot_timeout():
     def spawn(config_path, api_sock):
         return proc  # nadie conecta: el guest nunca aparece
 
-    sv = ToolSupervisor(firecracker="/x", kernel="/x/vmlinux", image="/x/rootfs.ext4",
+    img = os.path.join(tmp, "img.ext4")
+    open(img, "wb").write(b"x")
+    sv = ToolSupervisor(firecracker="/x", kernel="/x/vmlinux", image=img,
                         vsock_base=os.path.join(tmp, "vsock", "tool"),
                         api_base=os.path.join(tmp, "api"),
                         log_path=os.path.join(tmp, "ledger.jsonl"),
-                        boot_timeout=0.1, spawn=spawn)
+                        boot_timeout=0.1, spawn=spawn, hash_file=lambda path: "ab" * 32)
     herramienta, entrada, imagen, timeout_ms = _task()
     r = sv.run_task("0" * 32, herramienta, entrada, imagen, timeout_ms)
     check("boot-timeout: estado timeout", r["estado"] == "timeout", r)
@@ -162,11 +172,13 @@ def test_crash_always_destroy():
     def spawn(config_path, api_sock):
         raise RuntimeError("boom")
 
-    sv = ToolSupervisor(firecracker="/x", kernel="/x/vmlinux", image="/x/rootfs.ext4",
+    img = os.path.join(tmp, "img.ext4")
+    open(img, "wb").write(b"x")
+    sv = ToolSupervisor(firecracker="/x", kernel="/x/vmlinux", image=img,
                         vsock_base=os.path.join(tmp, "vsock", "tool"),
                         api_base=os.path.join(tmp, "api"),
                         log_path=os.path.join(tmp, "ledger.jsonl"),
-                        boot_timeout=2.0, spawn=spawn)
+                        boot_timeout=2.0, spawn=spawn, hash_file=lambda path: "ab" * 32)
     herramienta, entrada, imagen, timeout_ms = _task()
     r = sv.run_task("0" * 32, herramienta, entrada, imagen, timeout_ms)
     check("crash: estado crash (no excepción hacia arriba)", r["estado"] == "crash", r)
@@ -176,10 +188,70 @@ def test_crash_always_destroy():
           len(lines) == 1 and json.loads(lines[0])["estado"] == "crash")
 
 
+def test_image_mismatch_fail_closed():
+    """Pin de imagen: si el sha256 del .ext4 NO coincide con `imagen`, NO se arranca ninguna VM."""
+    tmp = tempfile.mkdtemp()
+    img = os.path.join(tmp, "img.ext4")
+    with open(img, "wb") as f:
+        f.write(b"contenido-real")
+
+    proc = FakeProc()
+    spawned = []
+
+    def spawn(config_path, api_sock):
+        spawned.append(True)
+        return proc
+
+    # hash_file REAL por defecto (no se inyecta): el archivo no matchea "ab"*32.
+    sv = ToolSupervisor(firecracker="/x", kernel="/x/vmlinux", image=img,
+                        vsock_base=os.path.join(tmp, "vsock", "tool"),
+                        api_base=os.path.join(tmp, "api"),
+                        log_path=os.path.join(tmp, "ledger.jsonl"),
+                        boot_timeout=2.0, spawn=spawn)
+
+    herramienta, entrada, imagen, timeout_ms = _task()  # imagen = "sha256:"+"ab"*32
+    r = sv.run_task("0" * 32, herramienta, entrada, imagen, timeout_ms)
+    check("mismatch: estado error (fail-closed)", r["estado"] == "error", r)
+    check("mismatch: motivo menciona imagen", "imagen" in (r["motivo"] or ""), r["motivo"])
+    check("mismatch: NO se arrancó ninguna VM", len(spawned) == 0, spawned)
+    lines = open(sv.log_path, encoding="utf-8").read().splitlines()
+    check("mismatch: ledger 1 línea estado error",
+          len(lines) == 1 and json.loads(lines[0])["estado"] == "error")
+
+
+def test_image_match_proceeds():
+    """Pin de imagen: si el sha256 coincide, el task procede con normalidad."""
+    tmp = tempfile.mkdtemp()
+    img = os.path.join(tmp, "img.ext4")
+    with open(img, "wb") as f:
+        f.write(b"contenido-real")
+    real = hashlib.sha256(b"contenido-real").hexdigest()
+
+    proc = FakeProc()
+
+    def spawn(config_path, api_sock):
+        cfg = json.load(open(config_path, encoding="utf-8"))
+        _guest(cfg["vsock"]["uds_path"]).start()
+        return proc
+
+    sv = ToolSupervisor(firecracker="/x", kernel="/x/vmlinux", image=img,
+                        vsock_base=os.path.join(tmp, "vsock", "tool"),
+                        api_base=os.path.join(tmp, "api"),
+                        log_path=os.path.join(tmp, "ledger.jsonl"),
+                        boot_timeout=2.0, spawn=spawn)
+
+    r = sv.run_task("0" * 32, "lean", {"contenido": "theorem t : True := by trivial\n"},
+                    "sha256:" + real, 5000)
+    check("match: estado ok (hash correcto procede)", r["estado"] == "ok", r)
+    check("match: VM destruida (always-destroy)", proc.dead is True)
+
+
 if __name__ == "__main__":
     test_happy_path()
     test_exec_timeout()
     test_boot_timeout()
     test_crash_always_destroy()
+    test_image_mismatch_fail_closed()
+    test_image_match_proceeds()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
