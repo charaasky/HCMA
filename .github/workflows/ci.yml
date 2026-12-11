@@ -14,6 +14,9 @@
 # venir de un secret (FUERA del repo; el fingerprint del README es solo referencia).
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, develop]
