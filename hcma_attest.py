@@ -51,7 +51,7 @@ MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
 SIG = MANIFEST + ".sig"
 ATTEST_DOMAIN = "attestacion"
 DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_mldsa44.key")
-BASES = ("architecture", "hcma", "spec")
+BASES = ("architecture", "hcma", "spec", "tests", ".gitlab-ci")
 EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.old",
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
                  "rootfs-firecracker", "rootfs-lean"}  # build artifacts (rootfs Debian de build_*.sh)
@@ -71,6 +71,13 @@ PINNED = (
     "architecture/deploy/hcma-ctl",
     "architecture/deploy/sudoers.hcma-dashboard",
     "architecture/deploy/sudoers.hcma-monitor",
+    # Infraestructura de test/CI (vive en la raíz, fuera de BASES): definir qué significa "verde"
+    # también debe estar atestado. Si alguien cambia el collector pytest, la config de pytest, o los
+    # workflows de CI, cambia qué se ejecuta y qué se da por verificado, sin tocar el código.
+    "conftest.py",
+    "pyproject.toml",
+    ".github/workflows/ci.yml",
+    ".gitlab-ci.yml",
 )
 
 
