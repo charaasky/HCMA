@@ -349,6 +349,75 @@ def _execute_runsc(run_dir, timeout=60):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 
+def _microvm_available():
+    """¿Se puede correr la verificación en la microVM Firecracker?
+
+    Requiere root (firecracker + bind de UDS) + kernel + imagen del toolchain. El guest es
+    core-Lean (sin Mathlib), así que un `import Mathlib` NO usa este camino (fallback a bwrap)."""
+    if os.geteuid() != 0:
+        return False
+    if shutil.which("firecracker") is None:
+        return False
+    return (os.path.exists("/var/lib/hcma-firecracker/vmlinux")
+            and os.path.exists("/var/lib/hcma-firecracker/rootfs-lean.ext4"))
+
+
+def _lean_connector_microvm(name, enunciado, test, context, content):
+    """Verificación formal en la microVM: el guest corre las 3 fases (compile + axiom audit +
+    leanchecker) dentro de Firecracker; el HOST decide (axiomas ⊆ permitidos, sorries).
+
+    La imagen del toolchain está pineada en el deploy (/var/lib/hcma-firecracker/rootfs-lean.ext4);
+    el `imagen` del task es un placeholder (el supervisor usa la ruta configurada — el pin por hash
+    contra el manifiesto es un follow-up)."""
+    import uuid
+    _fc = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firecracker")
+    if _fc not in __import__("sys").path:
+        __import__("sys").path.insert(0, _fc)
+    from tool_supervisor import ToolSupervisor
+
+    sv = ToolSupervisor()
+    r = sv.run_task(
+        tarea_id=uuid.uuid4().hex,
+        herramienta="lean",
+        entrada={"contenido": content, "nombre": name},
+        imagen="sha256:" + "0" * 64,
+        timeout_ms=120000,
+    )
+    if r.get("estado") != "ok":
+        return _res(SANDBOX_UNAVAILABLE,
+                    f"microVM no completó: {r.get('estado')} {r.get('motivo') or ''}".strip())
+
+    resultado = r.get("resultado", {})
+    sorries = resultado.get("sorries", False)
+    axiomas = resultado.get("axiomas")
+    recheck_ok = resultado.get("recheck_ok", False)
+
+    if sorries:
+        return _res(KERNEL_REJECTED, "prueba con 'sorry' (placeholder, no es una demostración)",
+                    axiomas=axiomas)
+    if axiomas is None:
+        return _res(AUDIT_FAILED, "auditoría de axiomas no produjo resultado (fail-closed)")
+    no_permitidos = [a for a in axiomas if a not in AXIOMAS_PERMITIDOS]
+    if no_permitidos:
+        return _res(AXIOMAS_NO_PERMITIDOS, f"axiomas no permitidos: {no_permitidos}",
+                    axiomas=axiomas)
+    if not recheck_ok:
+        return _res(RECHECK_FAILED, "leanchecker no re-verificó el olean (elaborador no confiable)")
+
+    obs = {
+        "nombre": name,
+        "hash_enunciado": _hash(enunciado),
+        "hash_prueba": _hash(test),
+        "hash_contexto": _hash(context) if context else "",
+        "axiomas": axiomas,
+        "toolchain": "microVM (rootfs-lean.ext4)",
+        "sandbox": "firecracker",
+        "recheck": "leanchecker",
+    }
+    return {"ok": True, "estado": DEMOSTRADO, "axiomas": axiomas, "detalle": "demostrado",
+            "herramienta": "lean", "observables": obs}
+
+
 def lean_connector(artifacto):
     """`artifacto` = {enunciado, prueba, nombre, contexto?}.
 
@@ -362,14 +431,6 @@ def lean_connector(artifacto):
     Returns {ok, estado, axiomas, detalle, ...}. Only `DEMOSTRADO` (ok=True) is a proof."""
     if not isinstance(artifacto, dict):
         return _res(SANDBOX_UNAVAILABLE, "artifacto inválido")
-
-    # sandbox: prefer gVisor/runsc (real cgroup) if available; otherwise, bwrap. Without either
-    # of the two, fail-closed.
-    runsc_ok = lean_runsc_available()
-    bwrap_ok = lean_sandbox_available()
-    if not runsc_ok and not bwrap_ok:
-        return _res(SANDBOX_UNAVAILABLE,
-                    "no hay sandbox (ni bwrap ni runsc/gVisor) disponible: verificación formal fail-closed")
 
     context = (artifacto.get("contexto") or "").strip()
 
@@ -397,6 +458,23 @@ def lean_connector(artifacto):
     if "theorem" in enunciado.lower() or ":=" in enunciado or "\n#" in enunciado:
         return _res(STATEMENT_MISMATCH, "enunciado con forma inválida (no es una proposición)")
 
+    # Statement binding: the harness writes `theorem {nombre} : {enunciado} := {prueba}`.
+    content = (context + "\n\n") if context else ""
+    content += f"theorem {name} : {enunciado} :=\n  {test}\n"
+
+    # (microVM) per-tool Firecracker VM for core-Lean (no Mathlib). The guest runs the 3 phases
+    # inside the VM; the HOST decides here. Preferred when available (hardware boundary > bwrap).
+    if not mathlib and _microvm_available():
+        return _lean_connector_microvm(name, enunciado, test, context, content)
+
+    # (fallback) sandbox: prefer gVisor/runsc (real cgroup) if available; otherwise, bwrap.
+    runsc_ok = lean_runsc_available()
+    bwrap_ok = lean_sandbox_available()
+    if not runsc_ok and not bwrap_ok:
+        return _res(SANDBOX_UNAVAILABLE,
+                    "no hay sandbox (ni microVM ni bwrap ni runsc/gVisor) disponible: "
+                    "verificación formal fail-closed")
+
     # only for the bwrap path the host binary is resolved (the gVisor bundle already brings it inside).
     # It is ALWAYS resolved for the audit/re-check (Phases 2-3), which run in bwrap outside the VM.
     binary = _lean_bin_real()
@@ -409,8 +487,6 @@ def lean_connector(artifacto):
     run_dir = tempfile.mkdtemp(prefix="hcma_lean_")
     # Phase 1: Proof.lean (context + theorem + proof), WITHOUT `#print axioms`. The LLM only contributes
     # `prueba`; enunciado/contexto are trusted.
-    content = (context + "\n\n") if context else ""
-    content += f"theorem {name} : {enunciado} :=\n  {test}\n"
     with open(os.path.join(run_dir, "Proof.lean"), "w", encoding="utf-8") as f:
         f.write(content)
 
