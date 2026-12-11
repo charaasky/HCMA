@@ -6,7 +6,7 @@
 #
 # Three-UID model: the interactive human reviews and confirms on their TTY;
 # hcma-agent runs the agent without access to the private key or signer sudo;
-# hcma-signer owns the Ed25519 private key and has no login shell.
+# hcma-signer owns the active-scheme private key and has no login shell.
 # The agent must have no sudo path to the signer. The private key belongs to the
 # signer (mode 600). Only the human can invoke the signer after confirmation.
 #

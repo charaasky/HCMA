@@ -47,7 +47,7 @@ def _inject_store_tamper(m):
 
 
 def _register(m, user):
-    """Registra una clave Ed25519 de validador para `user` (bootstrap, sin firma)."""
+    """Registra una clave (esquema activo) de validador para `user` (bootstrap, sin firma)."""
     _priv, pub = FM.generate_key_pair()
     m.register_pubkey(user, pub, author="admin")
     return pub

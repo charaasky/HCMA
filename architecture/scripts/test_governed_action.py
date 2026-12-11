@@ -4,7 +4,7 @@
 """Tests de la ACCIÓN GOBERNADA (quorum para acciones que degradan la seguridad).
 
 Cubre: rehabilitar/eliminar incidente y aprobar instalación/cableado de herramienta DEBEN exigir
-quorum de validadores (multi-firma Ed25519), reutilizando la maquinaria del borrado multi-firma.
+quorum de validadores (multi-firma del esquema activo), reutilizando la maquinaria del borrado multi-firma.
 El MONITOR ejecuta el dominio al alcanzar el quorum y lo marca `ejecutada`. El proponente nunca
 se auto-aprueba.
 """

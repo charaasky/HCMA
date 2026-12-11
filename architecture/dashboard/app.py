@@ -1453,13 +1453,13 @@ def _propose_revocation_via_monitor(key, author, reason, category="otro"):
 
 
 def _register_pubkey_via_monitor(user, pubkey_hex):
-    """HUMAN: registers the validator's Ed25519 public key in memory (governed fact)."""
+    """HUMAN: registers the validator's active-scheme public key in memory (governed fact)."""
     return _incidente_op_via_monitor({"tipo": "registrar_pubkey_hecho",
                                       "usuario": user, "pubkey_hex": pubkey_hex})
 
 
 def _vote_revocation_via_monitor(key, author):
-    """HUMAN: STEP 2 (Ed25519 SIGNED vote from a different validator; at quorum it executes the
+    """HUMAN: STEP 2 (active-scheme SIGNED vote from a different validator; at quorum it executes the
     tombstone). The dashboard SIGNS the vote with the authenticated user's key and registers their
     public key in memory before voting (P0 A5, real multi-signature)."""
     # 1) hash of the pending proposal (read-only memory read)
@@ -1579,7 +1579,7 @@ def _tool_action_via_monitor(tool_id, type_op, extra=None):
 
 # ── governed action (quorum for security-degrading actions) ────────────────
 # De-quarantine/rehabilitate, delete, patch-and-remove (incidents) and approve installation/cabling
-# (tools) MUST require quorum (Ed25519 multi-signature) unless there is a single user who can act.
+# (tools) MUST require quorum (active-scheme multi-signature) unless there is a single user who can act.
 # With a single user there is no co-validator: it executes directly (audited).
 
 
@@ -1616,7 +1616,7 @@ def _propose_action_governed_via_monitor(action_type, objective, author, reason,
 
 
 def _vote_action_governed_via_monitor(proposal_hash, author):
-    """HUMAN: STEP 2 (Ed25519 SIGNED vote; at quorum the monitor executes the domain)."""
+    """HUMAN: STEP 2 (active-scheme SIGNED vote; at quorum the monitor executes the domain)."""
     m = _memory()
     if m is not None:
         try:
@@ -2828,7 +2828,7 @@ class Handler(BaseHTTPRequestHandler):
         # SECURITY ACTION with quorum (de-quarantine/delete/patch incident, approve tool
         # installation/cabling). If there is ONE single user who can act, it executes DIRECTLY
         # (audited) because there is no co-validator; otherwise it PROPOSES and waits for N distinct
-        # validators (Ed25519 multi-signature). The dashboard never executes: it goes to the MONITOR.
+        # validators (active-scheme multi-signature). The dashboard never executes: it goes to the MONITOR.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
             if n < 0 or n > MAX_BODY_BYTES:

@@ -5,7 +5,7 @@
 
 Two commands:
 
-  generate-keys   generates the Ed25519 pair and stores the PRIVATE key in ~/.config/hcma/humano_ed25519.key
+  generate-keys   generates the active-scheme pair and stores the PRIVATE key in ~/.config/hcma/humano_ed25519.key
                    (600) and the PUBLIC key in ~/.config/hcma/humano_ed25519.pub. The runtime only reads
                    the public one.
 

@@ -6,7 +6,7 @@
 #   1) UID boundary (preferred: hcma-agent 101 / hcma-signer 102 / hcma-monitor 999 /
 #      hcma-proxy 997 + hcma-red group 1001). If a UID is occupied another is AUTO-ASSIGNED and the
 #      actual ID is recorded in /etc/hcma/uids.env; the firewall and proxy resolve it with id -u.
-#   2) Ed25519 keys + trust anchor (root-owned pin)
+#   2) signing keys (active scheme) + trust anchor (root-owned pin)
 #   3) deploy monitor and proxy modules to their home directories
 #   4) systemd units (monitor, proxy, dashboard)
 #   5) network egress (nftables default-deny ONLY for the proxy UID)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Tests del borrado multi-firma (quorum de validadores + firmas Ed25519) de HCMAMemorySQLite.
+"""Tests del borrado multi-firma (quorum de validadores + firmas del esquema activo) de HCMAMemorySQLite.
 
 Invariantes cubiertos:
   1. Un borrado NO se ejecuta con un solo humano: propone -> N validadores distintos -> ejecuta.
@@ -9,7 +9,7 @@ Invariantes cubiertos:
   3. El quorum es configurable y auditado (hash chain).
   4. La denylist resultante sigue siendo fail-closed (write rechazado).
   5. El flujo es recoverable/idempotente (quorum alcanzado sin ejecutar => re-intenta).
-  6. Cada voto va FIRMADO con la clave Ed25519 del validador (P0 A5).
+  6. Cada voto va FIRMADO con la clave del esquema activo del validador (P0 A5).
 """
 import os, sys, tempfile, time
 
@@ -23,7 +23,7 @@ def _tmp():
 
 
 def _register(m, user):
-    """Registra una clave Ed25519 para `usuario` y devuelve la privada (para firmar)."""
+    """Registra una clave del esquema activo para `usuario` y devuelve la privada (para firmar)."""
     priv, pub = FM.generate_key_pair()
     m.register_pubkey(user, pub, author="admin")
     return priv

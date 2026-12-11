@@ -1873,12 +1873,12 @@ class HCMAMemorySQLite:
         return n
 
     # ── Validator public-key registry (P0 A5, real multisignature) ────────────
-    # A validator's identity is their Ed25519 public key; votes require the corresponding private
+    # A validator's identity is their active-scheme public key; votes require the corresponding private
     # signature. The governed registry is bootstrapped by an admin and stored in the anchored hash
     # chain. Key rotation creates an audited new version; rotation quorum is a follow-up.
     def register_pubkey(self, user, pubkey_hex, author="admin", signature_hex=None,
                         ts_exp=None, endorser=None):
-        """Register a validator's Ed25519 public key through administrator bootstrap.
+        """Register a validator's active-scheme public key through administrator bootstrap.
         Validate its format and persist `pubkey:<usuario>` as a governed fact. Return its version;
         registration again rotates the key through a new audited version.
 
@@ -1901,7 +1901,7 @@ class HCMAMemorySQLite:
             "SELECT 1 FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum')").fetchone() is not None
         if quorum_set:
             if not isinstance(signature_hex, str) or not signature_hex or ts_exp is None:
-                raise ValueError("pubkey registration after bootstrap requires an Ed25519 signature")
+                raise ValueError("pubkey registration after bootstrap requires a signature from the active scheme")
             try:
                 ts_exp = int(ts_exp)
             except (TypeError, ValueError):
@@ -1938,7 +1938,7 @@ class HCMAMemorySQLite:
         return version
 
     def public_key_for(self, user):
-        """Return the registered Ed25519 public key for usuario, or None."""
+        """Return the registered active-scheme public key for usuario, or None."""
         f = self.current(PUBLIC_KEY_PREFIX + (user or ""))
         if f is None:
             return None
@@ -1979,9 +1979,9 @@ class HCMAMemorySQLite:
         pub = self.public_key_for(author)
         if pub is None:
             raise ValueError(
-                f"validator '{author}' has no registered public key (multisignature requires Ed25519)")
+                f"validator '{author}' has no registered public key (multisignature requires an active-scheme key)")
         if not isinstance(signature_hex, str) or not signature_hex:
-            raise ValueError("vote has no Ed25519 signature")
+            raise ValueError("vote has no signature")
         try:
             ts_exp = int(ts_exp)
         except (TypeError, ValueError):
@@ -2020,7 +2020,7 @@ class HCMAMemorySQLite:
                 "n_votos": 0, "estado": "pendiente"}
 
     def vote_quorum_change(self, author=None, signature_hex=None, ts_exp=None):
-        """A validator other than the proposer approves the change with an Ed25519
+        """A validator other than the proposer approves the change with an active-scheme
         signature. Apply the new quorum after reaching the current quorum; self-votes are
         disallowed. The vote append is CAS on the pending fact's version (no lost update)."""
         author = author or "humano"
@@ -2122,7 +2122,7 @@ class HCMAMemorySQLite:
                 "n_votos": 0, "estado": "pendiente", "version": version}
 
     def vote_revocation(self, key, author=None, signature_hex=None, ts_exp=None):
-        """A validator other than the proposer approves deletion with a signed Ed25519
+        """A validator other than the proposer approves deletion with a signed active-scheme
         vote. On quorum, execute delete() to create the tombstone and denylist. Recovery is
         idempotent: if quorum was reached but deletion did not run, execute it again.
 
@@ -2269,7 +2269,7 @@ class HCMAMemorySQLite:
         return self.current_raw(GOVERNED_ACTION_PREFIX + proposal_hash)
 
     def vote_governed_action(self, proposal_hash, author=None, signature_hex=None, ts_exp=None):
-        """A validator other than the proposer approves with a signed Ed25519 vote. On quorum, mark the action `aprobada` and return `ejecutable=True`; the monitor executes it and marks it complete. Idempotent when recovering an approved but unexecuted action.
+        """A validator other than the proposer approves with a signed active-scheme vote. On quorum, mark the action `aprobada` and return `ejecutable=True`; the monitor executes it and marks it complete. Idempotent when recovering an approved but unexecuted action.
 
         The vote append is a compare-and-swap on the pending fact's version (write_cas): if two
         validators vote concurrently, the loser re-reads and re-applies (no lost update)."""

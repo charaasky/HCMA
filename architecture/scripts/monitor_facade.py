@@ -652,7 +652,7 @@ class MonitorFacade:
         (spec/lean/HCMA.declaraciones.json, content-addressed and attested) and FAILS CLOSED
         unless the theorem exists and hash_lean matches ITS declaration hash. The attestation is
         SIGNED: `autor` must be a registered validator (pubkey:<autor>) and `firma` must be a
-        valid Ed25519 signature over (teorema, hash, estado, idioma, nota, autor) with domain
+        valid active-scheme signature over (teorema, hash, estado, idioma, nota, autor) with domain
         'spec_ratificacion' (dictamen Fable 5.2, 2B). Only the human decides intent; the agent
         cannot invoke this op (GOVERNANCE_OPS) nor write the reserved spec_ratificacion: namespace."""
         import re
@@ -1100,7 +1100,7 @@ class MonitorFacade:
         return {"ok": True, **r}
 
     def _op_register_fact_pubkey(self, op, session_id=None):
-        """Human administrator: register a validator's Ed25519 public key."""
+        """Human administrator: register a validator's active-scheme public key."""
         user = op.get("usuario")
         pubkey_hex = op.get("pubkey_hex")
         author = op.get("autor") or "admin"
@@ -1379,7 +1379,7 @@ class MonitorFacade:
     def _op_ingest_mcp(self, op, session_id=None):
         """HUMAN (governance, M2): MCP ingestion with SIGNED MANIFEST.
 
-        El manifiesto es la lista de recetas pineadas + tope. UNA autorización humana (Ed25519) ata
+        El manifiesto es la lista de recetas pineadas + tope. UNA autorización humana (esquema activo) ata
         el manifiesto completo (renderizado sin pérdida); no hay N firmas por receta ni args elegidas
         por el LLM. El monitor valida recetas contra el catálogo, consume la autorización
         atómicamente y reenvía al daemon `ingest` (batch). Devuelve snapshots content-addressed;

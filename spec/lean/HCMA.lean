@@ -525,14 +525,14 @@ theorem I6_detects_orphan_row (log : List LogEntry) (n : String) (ns : List Stri
   simp [orphanNonces, hlog, containsNonce]
 
 -- ── I8: binding de época (T-Epoch) ──────────────────────────────────────────────────
--- Autorización COMPLETA: firma (Ed25519, opaca), expiración absoluta, binding de época y
+-- Autorización COMPLETA: firma (esquema activo, opaca), expiración absoluta, binding de época y
 -- separación de dominio. La época es igualdad estricta: incrementarla invalida TODO.
 
 -- Autorización: época (Option), expiración absoluta (Option), firma válida (Bool) y dominio (String).
 structure Authorization where
   epoch : Option Nat
   expiration : Option Nat     -- expiración absoluta (None => sin expiración => inválida)
-  signature_valid : Bool      -- firma Ed25519 (verificada fuera del modelo)
+  signature_valid : Bool      -- firma del esquema activo (verificada fuera del modelo)
   domain : String             -- separación de dominio
 
 -- = signature_valid ∧ now < exp (estricto) ∧ epoch = some E. No chequea domain. Subconjunto de current_authorization.
