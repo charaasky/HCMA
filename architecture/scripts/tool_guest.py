@@ -168,6 +168,9 @@ def _run_lean(entrada):
         with open(audit, "w", encoding="utf-8") as f:
             f.write(f"import Proof\n#print axioms {nombre}\n")
         env["LEAN_PATH"] = d + ":" + os.path.join(troot, "lib", "lean")
+        # leanchecker invoca `lean` como proceso EXTERNO (no usa LEAN_BIN): su bin/ debe estar
+        # en PATH (mismo que lean_verifier._execute_leanchecker).
+        env["PATH"] = os.path.dirname(checker) + ":" + env.get("PATH", "/usr/bin:/bin")
         try:
             # `-o Proof.olean` es necesario: `lean` por defecto no escribe el .olean (solo
             # type-checkea), y el audit (import Proof) + leanchecker lo necesitan.
