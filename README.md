@@ -83,11 +83,17 @@ release note), not read from the repo. Current key fingerprint:
 attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the honest-scope note in
 `hcma_attest.py`.
 
-**The verifier must be out-of-tree** (self-attestation rule): `hcma_attest.py` is itself pinned in
-`MANIFEST.sha256`, so a modified copy under verification could skip its own checks. The authoritative
-check must run a copy obtained **outside** the tree being verified — a previous signed tag
-(`git show <tag>:hcma_attest.py > /tmp/attest_trusted.py`), a vendored copy in CI, or the auditor's
-own checkout. For the first release with the tool pinned, that role falls to the external auditor.
+**The verifier must not trust the tree's own crypto** (self-attestation rule): `hcma_attest.py` and
+`hcma/_core/asymmetric_signature.py` are both pinned in `MANIFEST.sha256`, and `--check
+--require-signature` imports the crypto layer from the tree under verification. A coherent attacker
+with write access could patch `asymmetric_signature.py` so signature verification always passes. For
+v0.1.0 (no previous tag to source a trusted copy from), the authoritative check is: (1) the auditor
+reviews `hcma_attest.py` + `hcma/_core/asymmetric_signature.py` + `signature_scheme.py` to confirm
+they use the real `cryptography` library (not stubs), then (2) runs `python3 hcma_attest.py --check
+--require-signature --pin f857…` in-place, comparing the printed fingerprint to the release note
+(out-of-band). This is weaker than a true out-of-tree verifier; a self-contained check (inline/pinned
+ML-DSA + a `--root` override) is a v0.2.0 follow-up, together with the CI step that verifies with
+`hcma_attest.py` from the previous tag.
 
 **Path to runtime attestation** (declared, not yet built): the pieces already in place — the signed
 checkpoint (`checkpoint.sig` against a root-owned `/etc/hcma/checkpoint.pub`), the per-write external
@@ -393,6 +399,32 @@ running system is proven correct".
 | Hash-chain tamper-evidence | **tested** (SHA-256 collision-resistance assumed) | `verify()` + `hcma_audit.py` report `garantia` (`consistencia_interna` / `ancla_sin_firma` / `ancla_firmada`) and `tamper_evident`; without a signed external anchor a coherent rewrite+recompute passes |
 | Hypervisor containment (Firecracker) | **asserted** | `architecture/firecracker/` |
 | eBPF escape detection (px-motor) | **asserted** | `architecture/px-motor/` (signed policy) |
+
+### Security hardening roadmap (what's left, in order)
+
+v0.1.0 is a research preview: the core (governed memory + invariants + independent auditor) is in
+place, but these hardening steps are **pending**. They're listed here so the release is not read as
+"already secured":
+
+1. **#178 — dashboard CSP `unsafe-inline`** — the dashboard still uses `innerHTML` and needs
+   `'unsafe-inline'` in its CSP. Removing it (front-end refactor) closes the most exposed surface.
+2. **Gap 1 — `inventario:*` outside the agent's scope** — today the agent can recall
+   `inventario:binario:firecracker` (the VMM version, a recon vector). Redact version-bearing
+   inventory keys from the agent's recall. This is *hiding*, not defense: the inventory's real value
+   is for the operator to cross-reference versions with CVEs and upgrade quickly.
+3. **KVM run (unblocks real isolation)** — measure the 3 boot timings (VM boot, `tool_guest`
+   connect, tool exec) on the host to set the microVM supervisor timeouts with real data.
+4. **Wire the per-tool microVM** — `tool_vsock.py`/`tool_guest.py`/`build_rootfs_lean.sh` are
+   code-complete and unit-tested but **not wired**: tools currently run via `subprocess` with
+   per-tool sandbox (allowlist, no network, resource limits). Wiring them moves each tool into an
+   isolated per-tool Firecracker VM (no network, no shell, seccomp, single `tool_result`).
+5. **px-motor (eBPF) active in full mode** — the escape detector kills on `ESCAPE_UID`/`ESCAPE_EXEC`/
+   `ESCAPE_CGROUP_MIGRATION`, but it detects escapes **after** they occur (it doesn't prevent them),
+   and its active status depends on the deployment mode.
+
+Attestation follow-ups (v0.2.0): a **self-contained** verifier (`hcma_attest.py --verify-release`
+with inline/pinned ML-DSA), a `--root` override so the check can run from an out-of-tree copy, and a
+CI step that verifies with `hcma_attest.py` from the previous tag.
 
 Known limitations (deliberate trade-offs, documented so the papers don't overclaim):
 
