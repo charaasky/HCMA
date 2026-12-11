@@ -104,7 +104,7 @@ preserva: I3, I4, I13
 ---
 
 ## T-Delete — `delete(key, author, reason, category)`
-**Enforcement:** `sqlite_memory.py::delete` (línea 1564). Lean: `retract` + gap lineage.
+**Enforcement:** `sqlite_memory.py::delete` (línea 1564). Lean: `retract` + `Reach`/`retractSubtree` (lineage, cerrado).
 
 ```
 value_hash := HMAC-SHA256(valor vigente, monitor_key)      # hash con clave, no reversible

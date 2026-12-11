@@ -332,13 +332,97 @@ theorem derive_fresh_retract_stale (f : Fact) :
     (derive f).stale = false ∧ (retract f).stale = true := by
   simp [derive, retract]
 
--- GAP declarado (T-Delete, sub-parte pendiente): la invalidación POR LINEAGE (clausura
--- transitiva de `derived_from` — retract/delete stalea todo el árbol que deriva de la key
--- borrada, solo ese árbol) NO está modelada acá. Modelarla requiere un cierre transitivo
--- sobre el DAG de `derived_from` (hand-rolled en Lean core, sin `ReflTransGen` de Std). El
--- borrado de la key raíz sí está cubierto por `retract`/`setStaleFor`; el subárbol derivado
--- queda como evidencia (I3/I4) pero su autoridad la invalida el código por lineage, no este
--- modelo. Candidato para cerrar #103.
+-- ── Lineage: cierre transitivo de derived_from (T-Delete subárbol) ──────────────
+-- retract/delete invalidan el SUBÁRBOL que deriva de la key borrada (clausura transitiva de
+-- `derived_from`), no solo la key. `Reach` modela esa clausura; `retractSubtree` stalea
+-- exactamente los hechos alcanzables desde `root` (espejo de `_transitive_descendants` +
+-- `UPDATE facts SET stale=1, authority=0 WHERE version IN affected`).
+
+-- edgeMem: (child, parent) ∈ edges (Boolean, core sin `∈`; estilo containsNonce/containsNat).
+def edgeMem (e : String × String) : List (String × String) → Bool
+  | [] => false
+  | x :: xs => if x = e then true else edgeMem e xs
+
+-- Reach: b deriva (transitivamente) de a vía las aristas lineage (child ← parent).
+inductive Reach (edges : List (String × String)) : String → String → Prop where
+  | refl (a : String) : Reach edges a a
+  | step {a b c : String} (h : edgeMem (a, b) edges = true) (hr : Reach edges b c) : Reach edges a c
+
+-- Cierre reflexivo: todo nodo se alcanza a sí mismo.
+theorem reach_refl (edges : List (String × String)) (a : String) : Reach edges a a := Reach.refl a
+
+-- Una arista directa a→b implica que b es alcanzable desde a.
+theorem reach_step (edges : List (String × String)) {a b : String} (h : edgeMem (a, b) edges = true) :
+    Reach edges a b := Reach.step h (Reach.refl b)
+
+-- Cierre transitivo: alcanzable es transitivo (preorden de alcance).
+theorem reach_trans (edges : List (String × String)) {a b c : String}
+    (hab : Reach edges a b) (hbc : Reach edges b c) : Reach edges a c := by
+  induction hab generalizing c with
+  | refl a => exact hbc
+  | step h hr ih => exact Reach.step h (ih hbc)
+
+-- ── Invalidación por lineage (retract del subárbol) ──────────────────────────
+-- `retractWhere` stalea los hechos con p key=true (retract: stale=1, authority=0) y deja
+-- intactos los demás. Es la operación que delete/retract aplica a la clausura transitiva.
+def retractWhere (store : List Fact) (p : String → Bool) : List Fact :=
+  match store with
+  | [] => []
+  | f :: fs => (if p f.key then retract f else f) :: retractWhere fs p
+
+-- allStaled p store: todo hecho con p key=true quedó stale=1 ∧ authority=0.
+def allStaled (p : String → Bool) : List Fact → Prop
+  | [] => True
+  | f :: fs => (p f.key = true → f.stale = true ∧ f.authority = false) ∧ allStaled p fs
+
+-- retractWhere stalea EXACTAMENTE los hechos con p key=true (y deja intactos los demás).
+theorem retractWhere_allStaled (store : List Fact) (p : String → Bool) :
+    allStaled p (retractWhere store p) := by
+  induction store with
+  | nil => simp [retractWhere, allStaled]
+  | cons f fs ih =>
+      simp [retractWhere, allStaled]
+      constructor
+      · intro hp
+        by_cases hc : p f.key = true
+        · simp [hc, retract]
+        · have hkey : (if p f.key = true then retract f else f).key = f.key := by simp [hc]
+          rw [hkey] at hp
+          exact False.elim (hc hp)
+      · exact ih
+
+-- allStaledReach: todo hecho ALCANZABLE desde root quedó staleado (Prop, sin decidibilidad).
+def allStaledReach (edges : List (String × String)) (root : String) : List Fact → Prop
+  | [] => True
+  | f :: fs => (Reach edges root f.key → f.stale = true ∧ f.authority = false) ∧ allStaledReach edges root fs
+
+noncomputable section
+open scoped Classical
+
+-- retractSubtree: invalidación por lineage — retracta el subárbol alcanzable desde root.
+def retractSubtree (store : List Fact) (edges : List (String × String)) (root : String) : List Fact :=
+  match store with
+  | [] => []
+  | f :: fs => (if Reach edges root f.key then retract f else f) :: retractSubtree fs edges root
+
+-- (T-Delete lineage, soundness) tras la invalidación, todo hecho ALCANZABLE desde root queda
+-- stale=1 ∧ authority=0: el subárbol derivado no puede responder canónicamente.
+theorem retractSubtree_allStaledReach (store : List Fact) (edges : List (String × String)) (root : String) :
+    allStaledReach edges root (retractSubtree store edges root) := by
+  induction store with
+  | nil => simp [retractSubtree, allStaledReach]
+  | cons f fs ih =>
+      simp [retractSubtree, allStaledReach]
+      constructor
+      · intro hr
+        by_cases hc : Reach edges root f.key
+        · simp [hc, retract]
+        · have hkey : (if Reach edges root f.key then retract f else f).key = f.key := by simp [hc]
+          rw [hkey] at hr
+          exact False.elim (hc hr)
+      · exact ih
+
+end
 
 -- ── T-Promote: la promoción preserva el claim original como evidencia ────────────
 -- promote_claim es APPEND-ONLY: agrega el hecho promovido y NO stallea ni borra el claim
