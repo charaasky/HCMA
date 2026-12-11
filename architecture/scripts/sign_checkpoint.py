@@ -7,7 +7,8 @@ checkpoint and signs with it (NOT ephemeral).
 Fable ruling: the checkpoint key must be PERSISTED and kept, not ephemeral per
 run. An ephemeral key makes the signature "prove nothing between runs". This tool:
 
-  - `generar-clave`: generates ONE Ed25519 pair, stores the PRIVATE key in /var/lib/hcma-monitor/humano
+  - `generar-clave`: generates ONE key pair for the ACTIVE scheme (default ML-DSA `mldsa44`, FIPS 204;
+    Ed25519 via `HCMA_SIGNATURE_SCHEME=ed25519`), stores the PRIVATE key in /var/lib/hcma-monitor/humano
     of the machine? NO — Fable: "private outside the machine". Stores the private key in a FILE
     kept outside the repo and out of the agent's reach (by default
     ~/.config/hcma/checkpoint_privada.key, 600, not versioned), and the PUBLIC one in
