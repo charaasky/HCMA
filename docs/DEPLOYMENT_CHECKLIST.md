@@ -80,10 +80,11 @@ sudo cat /etc/sudoers.d/hcma-monitor             # grant solo a hcma-monitor
 
 ## 4. Clave del denylist (HMAC de los tombstones) — **automatizado**
 
-Sin clave, el bloqueo de re-aprendizaje usa una HMAC **efímera por proceso** (no sobrevive a un
-reinicio), y si el store ya tiene tombstones el monitor **falla cerrado** al abrir (no arranca).
-`hcma-setup.sh` ya la genera idempotentemente (`/etc/hcma/denylist.key`, 0600 `hcma-monitor`) y la
-expone al monitor vía drop-in `hcma-monitor.service.d/denylist.conf` (`HCMA_DENYLIST_KEY_FILE`).
+Sin clave, el bloqueo de re-aprendizaje usa una HMAC **auto-persistida** en
+`~/.config/hcma/denylist.key` (0600, research mode); en full mode, `hcma-setup.sh` la genera
+idempotentemente (`/etc/hcma/denylist.key`, 0600 `hcma-monitor`) y la expone al monitor vía drop-in
+`hcma-monitor.service.d/denylist.conf` (`HCMA_DENYLIST_KEY_FILE`). Si el store ya tiene tombstones
+y no hay clave disponible, el monitor **falla cerrado** al abrir (no arranca).
 
 Verificación:
 

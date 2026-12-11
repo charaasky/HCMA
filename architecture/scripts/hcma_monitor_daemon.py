@@ -113,7 +113,7 @@ def verify_checkpoint():
     """
     import json
     if not os.path.exists(CKP_JSON):
-        return {"ok": False, "detalle": "sin checkpoint (arranque sin ancla, solo dev)"}
+        return {"ok": False, "detalle": "sin checkpoint CORTE (el ancla por-write sigue activa)"}
     if not os.path.exists(CKP_SIG):
         return {"ok": False, "detalle": "checkpoint sin firma (ancla incompleta)"}
     ckp = json.load(open(CKP_JSON))

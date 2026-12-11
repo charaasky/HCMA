@@ -71,8 +71,9 @@ se marca como **gap** (honestidad, no ocultarlo).
 2. **I13 (denylist)** es deny-by-(key, valor exacto) vía `_value_hash` (HMAC con clave del monitor),
    con `intent='supersede'` (valor nuevo) o `'relearn'` (mismo valor) declarado por el humano.
    Sin comparación cross-key ni Jaccard en producción: `_jaccard_similarity`/`SIMILAR_THRESHOLD`
-   quedaron SOLO como helpers de los scripts de evidencia H4/H5 en `tests/`. El bloqueo exacto no
-   sobrevive entre procesos si la clave HMAC es efímera (`HCMA_DENYLIST_KEY`/`_FILE` sin definir).
+   quedaron SOLO como helpers de los scripts de evidencia H4/H5 en `tests/`. ✅ **Cerrado (D4):** la
+   clave HMAC se AUTO-PERSISTE en `~/.config/hcma/denylist.key` (0600) cuando no hay
+   `HCMA_DENYLIST_KEY`/`_FILE`, así el bloqueo exacto sobrevive entre procesos.
 3. **I9 (scope)** ✅ cerrado — teorema Lean (`ScopedFact`/`visibleFor`) + predicado `verify()`
    `scope_clave_invalida`: toda key privada debe ser `u:<dueño_válido>:<key>` (dueño = salida de
    `dueno_id`). Detecta el dueño malformado (raw mayúsculas/espacios/unicode) que rompe el
