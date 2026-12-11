@@ -284,6 +284,9 @@ class MonitorFacade:
         import sqlite_memory as SM
         if SM.is_private(key):
             raise OpError("leer_clave: private key not accessible to the agent")
+        # Gap 1: el agente no lee claves de inventario (versiones de binarios, SBOM).
+        if SM.is_inventory_key(key):
+            raise OpError("leer_clave: inventario key not accessible to the agent")
         fact = self.memory.current(key)
         if fact is None:
             return {"ok": True, "fact": None}
@@ -848,7 +851,8 @@ class MonitorFacade:
         # PRIVACIDAD (dictamen Fable #5): state() es el canónico que ve el AGENTE; los hechos
         # privados `u:<dueño>:*` no deben llegar al runtime no confiable.
         import sqlite_memory as SM
-        st = {k: v for k, v in st.items() if not SM.is_private(k)}
+        # Gap 1: además de los privados, el estado canónico que ve el agente no incluye el SBOM.
+        st = {k: v for k, v in st.items() if not SM.is_private(k) and not SM.is_inventory_key(k)}
         return {"ok": True, "estado": st}
 
     # ── task pool (task_pool.py) ─────────────────────────────────────────────

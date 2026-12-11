@@ -64,6 +64,20 @@ check("2c. binario lean registrado (raw)", b is not None)
 check("2d. hechos quedaron en facts_log (hash chain)",
       m.conn.execute("SELECT COUNT(*) FROM facts_log").fetchone()[0] > 0)
 
+print("\n[2.5] El agente NO lee inventario:* (gap 1: versión fuera del scope)")
+scoped = {f["key"] for f in m.all_current_scoped()}
+check("2e. all_current_scoped excluye inventario:*",
+      not any(k.startswith("inventario:") for k in scoped),
+      str(sorted(k for k in scoped if k.startswith("inventario:"))[:3]))
+try:
+    hits = m.search("python", top_k=10)
+    inv_hits = [h["key"] for h in hits if h["key"].startswith("inventario:")]
+    check("2f. search() excluye inventario:*", not inv_hits, str(inv_hits[:3]))
+except Exception as e:  # noqa: BLE001
+    check("2f. search() excluye inventario:*", False, f"search failed: {e!r}")
+b2 = m.current_raw("inventario:binario:lean")
+check("2g. current_raw (auditoría) sigue viendo inventario:*", b2 is not None)
+
 print("\n[3] Manifiesto congelado (réplica/escaneo aparte)")
 doc = INV.create_manifest()
 check("3a. manifiesto tiene hash", bool(doc.get("hash")), str(doc.get("hash", ""))[:20])

@@ -312,6 +312,17 @@ def is_private(key):
     return isinstance(key, str) and key.casefold().startswith(PRIV_PREFIX)
 
 
+def is_inventory_key(key):
+    """True si `key` pertenece al SBOM (`inventario:*`).
+
+    Gap 1: el agente (runtime no confiable) NO lee las claves que portan versiones de binarios
+    (p.ej. `inventario:binario:firecracker`) — es ocultamiento de reconocimiento, no defensa. El
+    valor real del inventario es para que el operador cruce versiones contra CVEs y actualice.
+    El operador/auditoría lo lee con `current_raw` o `/api/inventario`, nunca por el scope del agente.
+    """
+    return isinstance(key, str) and key.casefold().startswith("inventario:")
+
+
 def sin_prefijo(key):
     """Key sin el prefijo de dueño (para mostrar y para la cobertura del gate)."""
     if is_private(key):
@@ -2402,6 +2413,7 @@ class HCMAMemorySQLite:
                 "AND f.key NOT LIKE 'revocacion_pendiente:%' "
                 "AND f.key NOT LIKE 'skill:%' AND f.key NOT LIKE 'test:%' "
                 "AND f.key NOT LIKE 'skill_test:%' AND f.key NOT LIKE 'skill_uso:%' "
+                "AND f.key NOT LIKE 'inventario:%' "
                 "AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
         except Exception as e:
@@ -2434,6 +2446,7 @@ class HCMAMemorySQLite:
             "AND key NOT LIKE 'revocacion_pendiente:%' "
             "AND key NOT LIKE 'skill:%' AND key NOT LIKE 'test:%' "
             "AND key NOT LIKE 'skill_test:%' AND key NOT LIKE 'skill_uso:%' "
+            "AND key NOT LIKE 'inventario:%' "
             "AND " + sc + " ORDER BY key", sp).fetchall()
         return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
                  "fuente": r["fuente"], "version": r["version"]} for r in rows]
