@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (tests): el collector pytest ya no enmascara un fallo como skip — 2026-12-11
+
+- **Fix** `conftest.py` — `ScriptTestItem.runtest()` chequea `returncode` ANTES del marcador de
+  skip, y el marcador solo cuenta como línea que EMPIEZA con `SKIP:` (antes era un substring
+  `"SKIP:" in out`). Un script-style test que FALLA (exit != 0) y además imprime un detalle tipo
+  "(SKIP: …)" se reclasificaba como `skipped` y el fallo quedaba invisible en CI. Ahora un fallo
+  real se reporta siempre; un skip legítimo (`SKIP:` a inicio de línea + exit 0) sigue marcándose
+  skip.
+- **Verificado por ejecución** — `test_lean_spec_audit.py` con `HCMA_LEAN_BIN=/nonexistent` pasa de
+  "skipped" a "failed" (surge el desfase de `HCMA.declaraciones.json`); un skip legítimo sigue OK.
+
 ## Fix (security): verify() full en el per-op + `hcma-ctl` fail-closed en el UID del monitor — 2026-12-11
 
 - **Fix** `architecture/scripts/monitor_facade.py` — las DOS llamadas de producción a

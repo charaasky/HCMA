@@ -62,12 +62,15 @@ class ScriptTestItem(pytest.Item):
         except subprocess.TimeoutExpired:
             pytest.fail("timeout (>600s) ejecutando el script", pytrace=False)
         out = (r.stdout or "") + (r.stderr or "")
-        if "SKIP:" in out:
-            skip_lines = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("SKIP:")]
-            pytest.skip(skip_lines[-1] if skip_lines else "script marcado SKIP")
+        # (fix) returncode ANTES del marcador de skip: un script que FALLA (exit != 0) jamás se
+        # reclasifica como "skipped" por un substring "SKIP:" en su detalle. El marcador de skip
+        # solo cuenta como línea que EMPIEZA con "SKIP:" y únicamente cuando el script salió 0.
         if r.returncode != 0:
             tail = "\n".join(out.strip().splitlines()[-30:])
             pytest.fail(f"exit {r.returncode}:\n{tail}", pytrace=False)
+        skip_lines = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("SKIP:")]
+        if skip_lines:
+            pytest.skip(skip_lines[-1])
 
     def reportinfo(self):
         return self.parent.path, 0, f"script-style test: {self.parent.path}"
