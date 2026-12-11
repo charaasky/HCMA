@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""test_tool_vsock.py — contrato de mensajes de aislamiento de herramientas (tool_vsock.py).
+
+Cubre el esquema `tool_task`/`tool_result`, la validación fail-closed y la máquina de estados
+una-sola-respuesta por tarea. No arranca VMs: es la capa de contrato pura.
+"""
+import sys
+import uuid
+
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tool_vsock as TV  # noqa: E402
+
+FAIL = []
+
+
+def check(name, cond):
+    print(f"  {'✔' if cond else '✘'} {name}")
+    if not cond:
+        FAIL.append(name)
+
+
+def _ok_request():
+    return {
+        "tipo": "tool_task",
+        "tarea_id": uuid.uuid4().hex,
+        "herramienta": "lean",
+        "imagen": "sha256:" + "ab" * 32,
+        "timeout_ms": 60000,
+        "entrada": {"archivo": "prueba.lean", "contenido": "theorem t : True := by trivial"},
+    }
+
+
+print("[1] validate_task_request")
+r = TV.validate_task_request(_ok_request())
+check("request válido normalizado", r["tipo"] == "tool_task")
+for bad, name in [
+    ({**_ok_request(), "tipo": "tool_result"}, "tipo incorrecto"),
+    ({**_ok_request(), "tarea_id": "no-uuid"}, "tarea_id no hex"),
+    ({**_ok_request(), "tarea_id": "A" * 33}, "tarea_id muy largo"),
+    ({**_ok_request(), "herramienta": "herramienta_inexistente_zzz"}, "herramienta no registrada"),
+    ({**_ok_request(), "imagen": "latest"}, "imagen 'latest'"),
+    ({**_ok_request(), "imagen": "sha256:" + "zz" * 32}, "digest no hex"),
+    ({**_ok_request(), "timeout_ms": "60"}, "timeout no entero"),
+    ({**_ok_request(), "timeout_ms": 0}, "timeout fuera de rango"),
+]:
+    try:
+        TV.validate_task_request(bad)
+        check(f"rechaza {name}", False)
+    except TV.ToolProtocolError:
+        check(f"rechaza {name}", True)
+
+print("[2] validate_task_result")
+ok_res = {
+    "tipo": "tool_result",
+    "tarea_id": uuid.uuid4().hex,
+    "estado": "ok",
+    "resultado": {"teoremas": [{"nombre": "t", "estado": "ok"}]},
+    "artefacto_hash": "sha256:" + "cd" * 32,
+    "log_resumen": "ok",
+}
+check("resultado válido normalizado", TV.validate_task_result(ok_res)["estado"] == "ok")
+for bad, name in [
+    ({**ok_res, "estado": "raro"}, "estado inválido"),
+    ({**ok_res, "artefacto_hash": "md5:abc"}, "artefacto_hash no sha256"),
+    ({**ok_res, "log_resumen": "x" * (TV.MAX_LOG_BYTES + 1)}, "log_resumen excede tope"),
+]:
+    try:
+        TV.validate_task_result(bad)
+        check(f"rechaza {name}", False)
+    except TV.ToolProtocolError:
+        check(f"rechaza {name}", True)
+
+print("[3] per-tool result (lean)")
+try:
+    TV._validate_lean_resultado({"teoremas": []})
+    check("lean sin 'sorry_presente' pasa (teoremas presente)", True)
+except TV.ToolProtocolError:
+    check("lean sin 'sorry_presente' pasa (teoremas presente)", False)
+try:
+    TV._validate_lean_resultado({"teoremas": "no-lista"})
+    check("lean teoremas no-lista rechazado", False)
+except TV.ToolProtocolError:
+    check("lean teoremas no-lista rechazado", True)
+
+print("[4] TaskLedger (una-sola-respuesta)")
+L = TV.TaskLedger()
+tid = uuid.uuid4().hex
+L.open_task(tid, "lean")
+check("tarea abierta queda pendiente", tid in L.pending())
+cierre = L.close_task(tid, "lean", {"teoremas": []}, "ok")
+check("cierre ok normalizado", cierre["estado"] == "ok" and L.is_closed(tid))
+try:
+    L.close_task(tid, "lean", {"teoremas": []}, "ok")
+    check("segunda respuesta rechazada", False)
+except TV.ToolProtocolError:
+    check("segunda respuesta rechazada", True)
+try:
+    L.open_task(tid, "lean")
+    check("tarea duplicada rechazada", False)
+except TV.ToolProtocolError:
+    check("tarea duplicada rechazada", True)
+try:
+    L.close_task(uuid.uuid4().hex, "lean", {"teoremas": []}, "ok")
+    check("resultado huérfano rechazado", False)
+except TV.ToolProtocolError:
+    check("resultado huérfano rechazado", True)
+# timeout/crash cierra sin mensaje del guest
+tid2 = uuid.uuid4().hex
+L.open_task(tid2, "kicad")
+L.mark_timeout_or_crash(tid2, "timeout")
+check("timeout cierra la tarea", L.is_closed(tid2))
+
+print()
+if FAIL:
+    print(f"RESULT: {len(FAIL)} FAIL: {FAIL}")
+    sys.exit(1)
+print("RESULT: TODOS LOS TESTS DE tool_vsock PASARON")

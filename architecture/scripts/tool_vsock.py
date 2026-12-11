@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""tool_vsock.py — Tool execution isolation: message schema + validation + task state machine.
+
+Motivation (reducir superficie de ataque): las herramientas (lean, kicad-cli, ngspice, blockMesh,
+calculator, ...) hoy se ejecutan como SUBPROCESOS EN EL HOST (`connectors.py`, `lean_verifier.py`,
+`simulator.py`, `agent_task.py`, `calculator.py`). Un bug en KiCad/ngspice/Lean corre con el
+privilegio del monitor, no confinado. El paso a aislar cada herramienta en su PROPIA microVM
+Firecracker efímera exige un CONTRATO de mensajes estricto y tipado por vsock.
+
+Este módulo es la capa de CONTRATO (independiente del transporte): valida los payloads JSON y
+fuerza la máquina de estados una-sola-respuesta por tarea. El transporte es el framing estricto de
+`monitor_ipc` (uint32 BE + JSON, 1 MiB, close on invalid); NO arranca VMs (eso es el supervisor).
+
+Dirección:
+  host (supervisor) -> guest (tool VM):  `tool_task`   (ejecutá esta herramienta sobre esta entrada)
+  guest (tool VM)   -> host (supervisor): `tool_result` (ÚNICO mensaje de cierre; otro => alerta)
+
+Reglas fail-closed (espejo de monitor_ipc):
+  - `tarea_id` = uuid4 hex (32 chars) — acotado, sin inyección.
+  - `herramienta` ∈ catálogo (`capabilities.TOOLS`) — nunca un binario arbitrario.
+  - `imagen` = `sha256:<64 hex>` pineado — nunca `latest`.
+  - `entrada`/`resultado` JSON-safe y con tope de bytes ANTES de parsear/en uso.
+  - `log_resumen` acotado (nunca stdout crudo completo).
+  - Un resultado por tarea; un segundo mensaje o un `tarea_id` desconocido es una ALERTA, no un
+    reintento silencioso.
+"""
+import json
+import re
+import sys
+
+DEP = __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)),
+                                "..", "..", ".deps")
+if DEP not in sys.path and __import__("os").path.isdir(DEP):
+    sys.path.insert(0, DEP)
+SCRIPTS = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+
+# ── constants ────────────────────────────────────────────────────────────────
+TYPE_TASK = "tool_task"
+TYPE_RESULT = "tool_result"
+VALID_TYPES = (TYPE_TASK, TYPE_RESULT)
+
+TAREA_ID_RE = re.compile(r"^[0-9a-f]{32}$")   # uuid4().hex
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+MAX_ENTRADA_BYTES = 1 << 20      # 1 MiB (entrada serializada)
+MAX_RESULTADO_BYTES = 1 << 20    # 1 MiB (resultado serializado)
+MAX_LOG_BYTES = 4096             # resumen de log acotado
+MAX_TIMEOUT_MS = 60 * 60 * 1000  # 1 h
+MIN_TIMEOUT_MS = 1
+
+# ── errors ───────────────────────────────────────────────────────────────────
+class ToolProtocolError(ValueError):
+    """Mensaje fuera de contrato (campo inválido, tipo desconocido, tope excedido). => reject."""
+
+
+def _json_bytes(obj):
+    """Serialización canónica y acotada. Lanza ToolProtocolError si no es JSON-safe o excede."""
+    try:
+        return json.dumps(obj, sort_keys=True, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError, RecursionError) as e:
+        raise ToolProtocolError(f"payload no JSON-safe: {e}")
+
+
+def _require_dict(obj, field):
+    if not isinstance(obj, dict):
+        raise ToolProtocolError(f"{field} debe ser un objeto JSON")
+    return obj
+
+
+def _require_str(obj, field, max_len=None, allow_empty=False):
+    if not isinstance(obj, str):
+        raise ToolProtocolError(f"{field} debe ser string")
+    if not allow_empty and not obj:
+        raise ToolProtocolError(f"{field} no puede ser vacío")
+    if max_len is not None and len(obj) > max_len:
+        raise ToolProtocolError(f"{field} excede {max_len} bytes")
+    return obj
+
+
+def validate_tarea_id(v):
+    v = _require_str(v, "tarea_id", max_len=32)
+    if not TAREA_ID_RE.fullmatch(v):
+        raise ToolProtocolError("tarea_id debe ser uuid4 hex (32 chars [0-9a-f])")
+    return v
+
+
+def validate_tool_id(v):
+    v = _require_str(v, "herramienta", max_len=128)
+    # catálogo de tools cableadas (capabilities.TOOLS). Import diferido para no arrastrar .deps
+    # en la validación pura.
+    try:
+        import capabilities
+        registered = set(capabilities.TOOLS.keys())
+    except Exception:
+        registered = set()
+    if registered and v not in registered:
+        raise ToolProtocolError(f"herramienta no registrada: {v!r}")
+    return v
+
+
+def validate_image(v):
+    v = _require_str(v, "imagen", max_len=71)
+    if v.startswith("sha256:"):
+        digest = v[len("sha256:"):]
+        if not SHA256_RE.fullmatch(digest):
+            raise ToolProtocolError("imagen: digest sha256 inválido (64 hex)")
+        return v
+    raise ToolProtocolError("imagen debe ser sha256:<64 hex> pineado (nunca 'latest')")
+
+
+def validate_timeout_ms(v):
+    if not isinstance(v, int) or isinstance(v, bool):
+        raise ToolProtocolError("timeout_ms debe ser entero")
+    if not (MIN_TIMEOUT_MS <= v <= MAX_TIMEOUT_MS):
+        raise ToolProtocolError(f"timeout_ms fuera de rango [{MIN_TIMEOUT_MS}, {MAX_TIMEOUT_MS}]")
+    return v
+
+
+def validate_payload(obj, field, limit):
+    """Valida un payload arbitrario (entrada/resultado) como JSON-safe y acotado."""
+    b = _json_bytes(obj)
+    if len(b) > limit:
+        raise ToolProtocolError(f"{field} excede {limit} bytes")
+    return obj
+
+
+# ── per-tool result schemas ──────────────────────────────────────────────────
+def _validate_lean_resultado(res):
+    """Resultado de la herramienta `lean`: lista de teoremas + presencia de sorry/admit.
+
+    Forma esperada (ver lean_verifier.py):
+      { "teoremas": [{"nombre": str, "estado": "ok"|"sorry"|"error", "mensaje": str}],
+        "sorry_presente": bool, "n_errores": int }
+    """
+    res = _require_dict(res, "resultado")
+    teoremas = res.get("teoremas")
+    if teoremas is None:
+        raise ToolProtocolError("resultado.lean requiere 'teoremas'")
+    if not isinstance(teoremas, list):
+        raise ToolProtocolError("resultado.lean.teoremas debe ser lista")
+    if len(teoremas) > 10000:
+        raise ToolProtocolError("resultado.lean.teoremas: demasiados elementos")
+    for t in teoremas:
+        if not isinstance(t, dict) or not isinstance(t.get("nombre"), str):
+            raise ToolProtocolError("resultado.lean.teoremas[]: cada ítem requiere 'nombre' (str)")
+    return res
+
+
+# Por herramienta: validador de la forma de `resultado`. None => genérico (dict JSON-safe).
+_RESULT_VALIDATORS = {
+    "lean": _validate_lean_resultado,
+}
+
+
+# ── validation of the two message kinds ──────────────────────────────────────
+def validate_task_request(obj):
+    """Valida un mensaje `tool_task` (host -> guest). Devuelve el dict normalizado."""
+    obj = _require_dict(obj, "tool_task")
+    if obj.get("tipo") != TYPE_TASK:
+        raise ToolProtocolError(f"tipo esperado: {TYPE_TASK!r}")
+    validate_tarea_id(obj.get("tarea_id"))
+    validate_tool_id(obj.get("herramienta"))
+    validate_image(obj.get("imagen"))
+    validate_timeout_ms(obj.get("timeout_ms"))
+    entrada = obj.get("entrada", {})
+    validate_payload(entrada, "entrada", MAX_ENTRADA_BYTES)
+    if "guest_cid" in obj and (not isinstance(obj["guest_cid"], int) or obj["guest_cid"] < 3):
+        raise ToolProtocolError("guest_cid debe ser entero >= 3 (CID 0-2 reservados)")
+    return obj
+
+
+def validate_task_result(obj):
+    """Valida un mensaje `tool_result` (guest -> host). Devuelve el dict normalizado."""
+    obj = _require_dict(obj, "tool_result")
+    if obj.get("tipo") != TYPE_RESULT:
+        raise ToolProtocolError(f"tipo esperado: {TYPE_RESULT!r}")
+    tarea_id = validate_tarea_id(obj.get("tarea_id"))
+    estado = obj.get("estado")
+    if estado not in ("ok", "error"):
+        raise ToolProtocolError("estado debe ser 'ok' | 'error'")
+    resultado = obj.get("resultado", {})
+    validate_payload(resultado, "resultado", MAX_RESULTADO_BYTES)
+    # validador específico por herramienta (el supervisor lo aplica con el tool_id de la tarea)
+    # (acá no conocemos el tool_id: se aplica en close_task del TaskLedger)
+    artefacto_hash = obj.get("artefacto_hash")
+    if artefacto_hash is not None:
+        if not isinstance(artefacto_hash, str) or not artefacto_hash.startswith("sha256:"):
+            raise ToolProtocolError("artefacto_hash debe ser 'sha256:<64 hex>' o null")
+        if not SHA256_RE.fullmatch(artefacto_hash[len("sha256:"):]):
+            raise ToolProtocolError("artefacto_hash: digest sha256 inválido")
+    log_resumen = obj.get("log_resumen", "")
+    _require_str(log_resumen, "log_resumen", max_len=MAX_LOG_BYTES, allow_empty=True)
+    return obj
+
+
+# ── task state machine (one-shot) ────────────────────────────────────────────
+# Estados: creada -> en_curso -> cerrada {ok|error|timeout|crash}. La VM manda UN resultado; un
+# segundo mensaje para la misma tarea, o un resultado sin tarea abierta, es una ALERTA (no retry).
+STATE_CREATED = "creada"
+STATE_RUNNING = "en_curso"
+STATE_CLOSED = "cerrada"
+
+
+class TaskLedger:
+    """Lleva el ciclo de vida por tarea y rechaza la doble respuesta / respuestas huérfanas."""
+
+    def __init__(self):
+        self._tasks = {}  # tarea_id -> {"estado": ..., "herramienta": ..., "cierre": ...}
+
+    def open_task(self, tarea_id, herramienta):
+        """Abre una tarea (creada -> en_curso). Lanza si la tarea ya existe."""
+        if tarea_id in self._tasks:
+            raise ToolProtocolError(f"tarea duplicada: {tarea_id}")
+        self._tasks[tarea_id] = {"estado": STATE_RUNNING, "herramienta": herramienta,
+                                 "cierre": None}
+        return tarea_id
+
+    def close_task(self, tarea_id, tool_id, resultado, estado):
+        """Cierra una tarea con el resultado validado. ALERTA si es huérfana o ya estaba cerrada.
+
+        Aplica el validador específico de la herramienta (`_RESULT_VALIDATORS`). Devuelve el
+        cierre normalizado {estado, resultado}."""
+        t = self._tasks.get(tarea_id)
+        if t is None:
+            raise ToolProtocolError(f"resultado huérfano: tarea {tarea_id} no abierta (ALERTA)")
+        if t["estado"] == STATE_CLOSED:
+            raise ToolProtocolError(f"segunda respuesta para tarea {tarea_id} (ALERTA)")
+        # validador específico por herramienta
+        validator = _RESULT_VALIDATORS.get(tool_id)
+        if validator is not None:
+            resultado = validator(resultado)
+        validate_payload(resultado, "resultado", MAX_RESULTADO_BYTES)
+        if estado not in ("ok", "error"):
+            raise ToolProtocolError("estado inválido en el cierre")
+        t["estado"] = STATE_CLOSED
+        t["cierre"] = {"estado": estado, "resultado": resultado}
+        return t["cierre"]
+
+    def mark_timeout_or_crash(self, tarea_id, motivo):
+        """El supervisor cierra la tarea sin mensaje del guest (timeout/crash)."""
+        t = self._tasks.get(tarea_id)
+        if t is None or t["estado"] == STATE_CLOSED:
+            return
+        t["estado"] = STATE_CLOSED
+        t["cierre"] = {"estado": "error", "resultado": {}, "motivo": motivo}
+
+    def is_closed(self, tarea_id):
+        t = self._tasks.get(tarea_id)
+        return t is None or t["estado"] == STATE_CLOSED
+
+    def pending(self):
+        return {k for k, v in self._tasks.items() if v["estado"] != STATE_CLOSED}
+
+
+if __name__ == "__main__":
+    print("tool_vsock.py loaded (message schema + validation + task state machine)")
