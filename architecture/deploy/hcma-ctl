@@ -76,12 +76,13 @@ DETECTION_SERVICES = {
 
 
 def _monitor_uid():
-    """Resuelve el UID REAL del monitor.
+    """Resuelve el UID REAL del monitor, o None si no se puede resolver (fail-closed).
 
-    Prioridad: (1) /etc/hcma/uids.env (escrito por el instalador, autoritativo), (2) env
-    HCMA_MONITOR_UID (tests), (3) default 997. No se fía de un número fijo: `useradd --system`
-    asigna UIDs de forma no determinista, y sudo limpia el entorno, así que os.environ NO trae
-    uids.env. (hallazgo auditoría: leer solo env + hardcode era frágil)."""
+    Fuentes, en orden: (1) /etc/hcma/uids.env (escrito por el instalador, autoritativo), (2) env
+    HCMA_MONITOR_UID (solo tests: sudo limpia el entorno, así que en producción no está presente y
+    no se puede forjar por esta vía). Sin fuente válida devuelve None y `_detection_action_allowed`
+    deniega toda acción de detección: NUNCA se adivina un UID fijo (el default 997 previo era el
+    UID del PROXY en el paper, no el del monitor; `useradd --system` asigna UIDs no deterministas)."""
     try:
         for line in open("/etc/hcma/uids.env", encoding="utf-8"):
             line = line.strip()
@@ -91,7 +92,10 @@ def _monitor_uid():
                     return int(v)
     except OSError:
         pass
-    return int(os.environ.get("HCMA_MONITOR_UID", "997"))
+    v = os.environ.get("HCMA_MONITOR_UID")
+    if v and v.isdigit():
+        return int(v)
+    return None
 
 
 MONITOR_UID = _monitor_uid()

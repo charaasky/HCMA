@@ -44,7 +44,17 @@ def _load_hcma_ctl():
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "deploy", "hcma-ctl")).read()
     head = src.split('if __name__ == "__main__":')[0]
     mod = types.ModuleType("hcma_ctl")
-    exec(compile(head, "hcma-ctl", "exec"), mod.__dict__)
+    # Test: sin /etc/hcma/uids.env, inyectar un UID de monitor conocido para que MONITOR_UID
+    # resuelva por el override de env (camino de tests; en producción solo vale uids.env).
+    prev = os.environ.get("HCMA_MONITOR_UID")
+    os.environ["HCMA_MONITOR_UID"] = "999"
+    try:
+        exec(compile(head, "hcma-ctl", "exec"), mod.__dict__)
+    finally:
+        if prev is None:
+            os.environ.pop("HCMA_MONITOR_UID", None)
+        else:
+            os.environ["HCMA_MONITOR_UID"] = prev
     return mod
 
 

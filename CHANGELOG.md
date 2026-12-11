@@ -8,6 +8,23 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (security): verify() full en el per-op + `hcma-ctl` fail-closed en el UID del monitor — 2026-12-11
+
+- **Fix** `architecture/scripts/monitor_facade.py` — las DOS llamadas de producción a
+  `verify(full=False)` (safe-mode per-op en `request` y re-validación en `_execute_action_governed`)
+  pasan a `verify()` (full). El incremental no re-verificaba el prefijo y, con ganancia medida ~nula
+  (×0.9–×1.0), dejaba un tamper COHERENTE del prefijo indetectado hasta el barrido periódico
+  (ventana de hasta 300 s). Ahora el per-op re-verifica TODA la cadena (fail-closed, sin ventana);
+  el incremental queda solo como función interna documentada y testeada.
+- **Fix** `architecture/deploy/hcma-ctl` — `_monitor_uid()` ya no adivina `997` cuando falta
+  `/etc/hcma/uids.env`: ese UID era el del PROXY en el paper, no el del monitor. Ahora devuelve
+  `None` (fail-closed) salvo que `uids.env` o el override de tests `HCMA_MONITOR_UID` resuelvan un
+  UID; `_detection_action_allowed` deniega entonces todo el ciclo de vida de detección.
+- **Test** `architecture/scripts/test_governed_service_stop.py` — `_load_hcma_ctl()` inyecta un UID
+  de monitor de test vía el override de env (el camino de tests; en producción solo vale `uids.env`).
+- **Verificado por ejecución** — `test_governed_service_stop.py`, `test_hcma_ctl_vmm.py` y
+  `test_verify_incremental.py` OK; `py_compile` de los 3 archivos tocados.
+
 ## Fix (tests): migrar la suite a pytest + cobertura (cierra #177) — 2026-12-10
 
 - **Tests** `conftest.py` (raíz) — collector pytest que corre cada `test_*.py` de
@@ -60,8 +77,9 @@ or independent source for the new expected value).
 - **Test** `architecture/scripts/test_verify_incremental.py` — verify(full=False)==verify(full=True)
   en store limpio; tamper de prefijo detectado por ambos.
 - **Residual** — el incremental NO re-verifica el PREFIJO (confía el head-at-checkpoint): un tamper
-  COHERENTE del prefijo (payload + fact cambiados a la vez, hash intacto) escapa a `full=False`. Lo
-  detectan `verify()` por defecto (full=True) y el barrido periódico, no el verify() por-op.
+  COHERENTE del prefijo (payload + fact cambiados a la vez, hash intacto) escapa a `full=False`. Por
+  eso `full=False` dejó de usarse en producción (fix 2026-12-11): queda solo como función interna;
+  el per-op y el arranque usan `full=True`.
 
 ## Fix (security): cerrar overrides de entorno en `signer_uid` + ventana `umask` en `denylist.key` — 2026-12-10
 
