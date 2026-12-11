@@ -82,6 +82,28 @@ if os.path.exists(TG.LEAN_BIN):
 else:
     print("  (lean no disponible; se salta la parte real)")
 
+print("[3] _run_lean verificación formal (3 fases, con nombre)")
+if os.path.exists(TG.LEAN_BIN) and TG._find_leanchecker():
+    estado, out = TG._run_lean({
+        "contenido": ("theorem t_comm : ∀ p q : Prop, p ∧ q → q ∧ p := "
+                       "fun p q h => And.intro h.right h.left\n"),
+        "nombre": "t_comm",
+    })
+    check("formal: estado ok", estado == "ok")
+    check("formal: sin axiomas", out.get("axiomas") == [])
+    check("formal: recheck_ok", out.get("recheck_ok") is True)
+    check("formal: sin sorries", out.get("sorries") is False)
+
+    estado, out = TG._run_lean({
+        "contenido": "theorem t_sorry : True := by sorry\n",
+        "nombre": "t_sorry",
+    })
+    check("formal sorry: sorries True", out.get("sorries") is True)
+    check("formal sorry: axiomas contiene sorryAx",
+          bool(out.get("axiomas")) and "sorryAx" in out.get("axiomas"))
+else:
+    print("  (lean/leanchecker no disponible; se salta la parte formal)")
+
 print()
 if FAIL:
     print(f"RESULT: {len(FAIL)} FAIL: {FAIL}")
