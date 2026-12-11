@@ -15,6 +15,7 @@ $BB mount -t devpts devpts /dev/pts 2>/dev/null || true
 $BB mount -t tmpfs tmpfs /tmp 2>/dev/null || true
 $BB chmod 1777 /tmp 2>/dev/null || true
 
+echo "[tool-guest] init start uptime=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)"
 echo "[tool-guest] running tool_guest.py (one-shot) ..."
 /usr/bin/python3 /usr/local/lib/hcma_tool/tool_guest.py
 rc=$?
