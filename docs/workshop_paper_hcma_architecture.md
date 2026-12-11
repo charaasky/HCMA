@@ -55,15 +55,18 @@ HCMA composes three layers, each with a distinct failure assumption:
 
 | Layer | Component | Role | Trust boundary |
 |---|---|---|---|
-| **Governance** | `hcma-monitor` (UID 999), `hcma-proxy` (UID 997), `hcma-dashboard`, `hcma-signer` (UID 102) | single-writer memory store, default-deny egress, read-only observability + human actions, offline signing | host, unprivileged, mutually separated UIDs |
-| **Hardware boundary** | Firecracker microVM (ring -1), guest agent (UID 101) | the untrusted agent runs inside a KVM microVM | escape requires a hypervisor bug, not an application bug |
+| **Governance** | `hcma-monitor`, `hcma-proxy`, `hcma-dashboard`, `hcma-signer` (separate unprivileged UIDs) | single-writer memory store, default-deny egress, read-only observability + human actions, offline signing | host, unprivileged, mutually separated UIDs |
+| **Hardware boundary** | Firecracker microVM (ring -1), guest agent (unprivileged UID) | the untrusted agent runs inside a KVM microVM | escape requires a hypervisor bug, not an application bug |
 | **Containment / detection** | `px-motor` (host-side eBPF) | detects escape attempts of the microVM subject | signed policy, fail-closed |
 
 The agent has no network, a read-only root filesystem, and communicates with the monitor only over
 `vsock` (`:5000`) — no TCP. The monitor is the **only** writer to memory; the proxy is the **only**
 UID allowed to egress; the signer holds the human private key and is offline from the agent's
-perspective. Privilege separation is by fixed unprivileged UIDs (`101`, `102`, `997`, `999`), and
-root is used only once, at install time, to create the boundary — never by a running service.
+perspective. Privilege separation is by mutually separated unprivileged UIDs: the installer
+*prefers* `101`/`102`/`997`/`999`, auto-assigns another ID if one is occupied, and records the real
+IDs in `/etc/hcma/uids.env` (resolved via `id -u` at runtime, never hardcoded). Root is used at
+install to create the boundary; the running services never run as root, though a narrow
+sudo-NOPASSWD helper (`hcma-ctl`) lets the dashboard restart/resize the microVM at runtime.
 
 ## 4. Governed memory and write-governance
 
@@ -100,7 +103,10 @@ The core of HCMA is that memory is **write-governed**, not read-governed:
 
 This is the part whose empirical backing is the HCMA series: a deterministic filter over structured
 write metadata reaches ~0.99 on the version-drift benchmark, while an LLM reading the same metadata
-reaches ~0.50 (Paper 1). The system described here is what makes that write path real and auditable.
+reaches ~0.50 (Paper 1). Caveat: that comparison is against a metadata-reading LLM baseline; a
+stronger keyed-upsert retriever (`rag_versioned`) narrows the version-drift gap, so the absolute
+advantage is not claimed against a strong RAG baseline. The system described here is what makes that
+write path real and auditable.
 
 ## 5. Deterministic verification (don't trust the self-report)
 
