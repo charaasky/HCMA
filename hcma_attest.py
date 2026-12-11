@@ -113,10 +113,27 @@ def _scan():
 
 
 def generate():
+    # Guard no bloqueante: si el conteo de archivos cambia mucho vs. el manifest existente, avisar.
+    # Evita inflar la atestación por un árbol de build-artifact colado (p.ej. rootfs-lean/ con
+    # cientos de .py/.sh) que `_scan()` no excluya y que `--sign` a ciegas aceptaría.
+    prev = 0
+    if os.path.isfile(MANIFEST):
+        try:
+            with open(MANIFEST, encoding="utf-8") as f:
+                prev = len(json.load(f).get("files", {}))
+        except (OSError, ValueError):
+            prev = 0
     manifest = {"schema": 1, "commit": _git_commit(), "files": _scan()}
+    cur = len(manifest["files"])
+    if prev and cur:
+        delta = abs(cur - prev)
+        if delta > max(50, prev // 10):
+            print(f"WARNING: el conteo de archivos cambió mucho ({prev} → {cur}, Δ {delta}). "
+                  f"Revisá que no se haya incluido un árbol de build-artifact (EXCLUDED_DIRS).",
+                  file=sys.stderr)
     with open(MANIFEST, "w") as f:
         json.dump(manifest, f, sort_keys=True, indent=1)
-    print(f"MANIFEST.sha256 escrito: commit={manifest['commit']} · {len(manifest['files'])} archivos")
+    print(f"MANIFEST.sha256 escrito: commit={manifest['commit']} · {cur} archivos")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
