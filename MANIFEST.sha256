@@ -1,5 +1,5 @@
 {
- "commit": "3c27a01828b16c3898d95437b577b478fbe470da",
+ "commit": "ec271b143db0d2d4139aef8d31453298a245f7b4",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   ".gitlab-ci.yml": "5c8b506897e0c8085141a43eb781bebeaf6070e9682e159293551075c9bc3180",
@@ -558,7 +558,7 @@
   "hcma/_core/ablation.py": "487cb0f4cef386d15b78229074d3ad0c06d47107106718d2f87e4cb48e0b80dd",
   "hcma/_core/agent_policy.py": "bca6f003bf7d6600c20e95c8fdbfda35f53b25b6d65952c2bf5f78a1a4982ac3",
   "hcma/_core/artifact.py": "d03f06c54ed57f954192edde406041aa735ce28761cb1c87c1a16b3271fd617c",
-  "hcma/_core/asymmetric_signature.py": "3c54054d14adcfa3b316d5cfe72995420a8694b90d9c2307e785cb37d6c00bfd",
+  "hcma/_core/asymmetric_signature.py": "c5ad22f5d781864a79212d3644282f752a60765b0b71f7715d11beb72f23fb9b",
   "hcma/_core/hcma_recall.py": "193b57ab3d7ffe8f4e5c3596ea37b600a066eff52fe255082c9a465b30170416",
   "hcma/_core/multisignatures.py": "8ff9039dcdba53823113ad205270b04a90185309cc90ea5283476e907d0ae8ae",
   "hcma/_core/public_anchor.py": "21fb2e7dca6b743cc701c0c3f1ea0a728e42b1f38b5fe1a435b6fc8281256904",
