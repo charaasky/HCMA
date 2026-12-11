@@ -8,6 +8,30 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Tool isolation: build de Lean + corrida KVM (3 tiempos) — 2026-12-11
+
+- **Fix** `architecture/firecracker/build_rootfs_lean.sh` — el install de elan fallaba porque
+  `elan-init.sh --default-toolchain` NO descarga el toolchain (solo escribe settings.toml) y pierde
+  `ELAN_HOME` (caía a `/root/.elan`). Ahora: binario con `--default-toolchain none` + `toolchain
+  install`/`default` explícitos con `ELAN_HOME`, reubicación a `/usr/local/elan` si elan cae al home,
+  y `ELAN_HOME` exportado en los sanity checks (versión y offline `sorry`).
+- **Fix** `architecture/firecracker/build_rootfs_lean.sh` — imagen 1024→4096 MB (el toolchain de Lean
+  4 trae LLVM/Clang embebido, ~1.5-2 GB descomprimidos) y punto de montaje configurable
+  (`HCMA_BUILD_TMPDIR`, default en `$HERE` no en `/tmp`). Limpieza de mounts fantasma (`trap` +
+  `umount -l`) para que una corrida fallida no deje la imagen montada.
+- **Fix** `architecture/firecracker/launch.py` — limpia el API socket fantasma de Firecracker antes
+  de arrancar (fallaba con 'Failed to open the API socket ... already used').
+- **Fix** `architecture/scripts/tool_guest.py` — pasa `ELAN_HOME=/usr/local/elan` al subproceso de
+  `lean` (sin esto, `lean` como `hcma-tool` buscaría en `/home/hcma-tool/.elan` y no encontraría el
+  toolchain pineado).
+- **Fix** `architecture/firecracker/config-lean.json` — `mem_size_mib` 256→2048 (Lean 4 hace `mmap`
+  de todo el prelude Init, ~0.5-1 GB; con 256/512 el kernel denegaba la asignación —
+  `__vm_enough_memory ... not enough memory` — y `lean` no cargaba el prelude).
+- **Verificado por ejecución (KVM real)** — `rootfs-lean.ext4` (3,5 GB) + `vmlinux` arrancan en
+  Firecracker; el guest conecta por vsock y ejecuta `lean`. Tres tiempos medidos: boot→`/init`
+  **0.80s** · `/init`→vsock **0.06s** · `lean` (teorema trivial) **2.45s**. `tool_result`: `estado
+  ok`, `exit_code 0`, `sorries false`, `salida` vacía. El warning de memoria desapareció con 2 GB.
+
 ## Gap 1 — `inventario:*` fuera del scope del agente (SBOM/versiones) — 2026-12-11
 
 - **Política (ocultamiento, NO defensa)** — el agente (runtime no confiable) ya no lee las claves

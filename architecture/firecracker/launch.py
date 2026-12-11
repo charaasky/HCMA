@@ -41,6 +41,20 @@ def _limpiar_uds_stale(config_path):
         pass
 
 
+def _limpiar_api_stale():
+    """Remove a stale Firecracker API socket left by an earlier failed run.
+
+    Firecracker does not always unlink its API socket when it exits on a startup error (e.g.
+    missing rootfs), so a leftover makes the next launch fail with 'Failed to open the API
+    socket ... already used'. Best effort; no other Firecracker is expected during a manual run.
+    """
+    try:
+        if os.path.exists(API_SOCK):
+            os.unlink(API_SOCK)
+    except OSError:
+        pass
+
+
 def main():
     if not os.path.exists(FIRECRACKER):
         print(f"firecracker not found at {FIRECRACKER}", file=sys.stderr)
@@ -49,6 +63,7 @@ def main():
         print(f"config.json not found at {CONFIG}", file=sys.stderr)
         sys.exit(1)
     _limpiar_uds_stale(CONFIG)
+    _limpiar_api_stale()
     print(f"starting firecracker with {CONFIG} (vsock → {VSOCK_UDS}, UDS created by the monitor)")
     # Firecracker stays in the foreground; systemd manages it (Restart=no, fail-closed).
     r = subprocess.run([FIRECRACKER, "--api-sock", API_SOCK, "--config-file", CONFIG])

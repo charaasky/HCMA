@@ -13,7 +13,7 @@
 #
 # Usage:
 #   sudo sh build_rootfs_lean.sh                 # rootfs-lean.ext4 in ./
-#   HCMA_LEAN_VERSION=v4.36.0 HCMA_ROOTFS_SIZE_MB=1024 sudo sh build_rootfs_lean.sh
+#   HCMA_LEAN_VERSION=v4.36.0 HCMA_ROOTFS_SIZE_MB=4096 sudo sh build_rootfs_lean.sh
 set -eu
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -25,7 +25,14 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOTFS="$HERE/rootfs-lean"
 IMG="$HERE/rootfs-lean.ext4"
 SUITE="${HCMA_DEBIAN_SUITE:-trixie}"
-SIZE_MB="${HCMA_ROOTFS_SIZE_MB:-1024}"
+# El toolchain de Lean 4 trae LLVM/Clang embebido (libLLVM.so, lib/clang, libc++): ~1.5-2 GB
+# descomprimidos. 4 GB deja margen sobre el rootfs base (debian minbase + python3 + git) y la
+# reserva de ext4 (~5%).
+SIZE_MB="${HCMA_ROOTFS_SIZE_MB:-4096}"
+# Punto de montaje para volcar el rootfs a la imagen. Por defecto en $HERE (mismo filesystem que
+# la imagen y el rootfs, con espacio en /home), no en /tmp (que en algunos hosts es un tmpfs chico).
+# Configurable: HCMA_BUILD_TMPDIR=/ruta/grande sudo sh build_rootfs_lean.sh
+BUILD_TMP="${HCMA_BUILD_TMPDIR:-$HERE}"
 SCRIPTS="$HERE/../scripts"
 
 # PINNED (no 'latest'): debe coincidir con spec/lean/lean-toolchain.
@@ -117,14 +124,28 @@ if [ "$USE_CACHE" = "1" ]; then
   cp -a "$HOST_ELAN/bin/." "$ROOTFS$ELAN_HOME/bin/"
   printf 'default_toolchain = "%s"\ntelemetry = false\n' "$TOOLCHAIN" > "$ROOTFS$ELAN_HOME/settings.toml"
 else
+  # elan resuelve su home con ELAN_HOME; si no lo honra, cae a $HOME/.elan (/root/.elan).
+  # Instalamos el BINARIO sin --default-toolchain (ese flag solo escribe settings.toml, no
+  # descarga el toolchain, y ademas pierde ELAN_HOME en el paso). Luego instalamos el
+  # toolchain + default EXPLICITAMENTE, reubicando a $ELAN_HOME si elan cayo al home por defecto.
   chroot "$ROOTFS" /bin/sh -c "
     set -eu
     export ELAN_HOME='$ELAN_HOME'
-    curl -sSf '$ELAN_INIT_URL' | sh -s -- -y --no-modify-path --default-toolchain '$TOOLCHAIN'
+    export HOME=/root
+    curl -sSf '$ELAN_INIT_URL' | sh -s -- -y --no-modify-path --default-toolchain none
+    if [ ! -x '$ELAN_HOME/bin/elan' ] && [ -x /root/.elan/bin/elan ]; then
+      mkdir -p '$ELAN_HOME'
+      cp -a /root/.elan/. '$ELAN_HOME/'
+    fi
+    mkdir -p '$ELAN_HOME/toolchains'
+    '$ELAN_HOME/bin/elan' toolchain install '$TOOLCHAIN'
+    '$ELAN_HOME/bin/elan' default '$TOOLCHAIN'
   "
 fi
 # sanity: the pinned toolchain is present and `lean --version` matches (runs with /proc mounted).
-chroot "$ROOTFS" /bin/sh -c "'$ELAN_HOME/bin/lean' --version"
+# elan resuelve su home con ELAN_HOME (o $HOME/.elan): lo exportamos para que `lean` encuentre
+# el toolchain en $ELAN_HOME y no en /root/.elan.
+chroot "$ROOTFS" /bin/sh -c "export ELAN_HOME='$ELAN_HOME'; '$ELAN_HOME/bin/lean' --version"
 # fixed-path shim so tool_guest.py (and the host) can find lean deterministically.
 ln -sf "$ELAN_HOME/bin/lean" "$ROOTFS/usr/local/bin/lean"
 
@@ -140,6 +161,7 @@ theorem t_sorry : True := by sorry
 EOF
 chroot "$ROOTFS" /bin/sh -c "
   set -eu
+  export ELAN_HOME='$ELAN_HOME'
   /usr/local/bin/lean /tmp/_lean_ok.lean
   echo '  lean trivial theorem: OK (exit 0)'
   /usr/local/bin/lean /tmp/_lean_sorry.lean 2>&1 | grep -qi 'sorry' && echo '  sorry detected offline: OK'
@@ -165,15 +187,22 @@ cp "$HERE/tool_guest_init"     "$ROOTFS/init"
 chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_tool/tool_guest.py"
 
 echo "==> creating $IMG (${SIZE_MB}M) ..."
+# limpiar un mount fantasma de una corrida anterior (si `cp` falla, la imagen queda montada)
+umount -l "$IMG" 2>/dev/null || true
 rm -f "$IMG"
 truncate -s "${SIZE_MB}M" "$IMG"
 mkfs.ext4 -F "$IMG" >/dev/null 2>&1
 
-TMP_MNT="$(mktemp -d)"
+TMP_MNT="$(mktemp -d "$BUILD_TMP/.mnt.XXXXXX")"
+_cleanup_img() {
+  umount "$TMP_MNT" 2>/dev/null || umount -l "$TMP_MNT" 2>/dev/null || true
+  rmdir "$TMP_MNT" 2>/dev/null || true
+}
+trap _cleanup_img EXIT
 mount -o loop "$IMG" "$TMP_MNT"
 cp -a "$ROOTFS/." "$TMP_MNT/"
-umount "$TMP_MNT"
-rmdir "$TMP_MNT"
+_cleanup_img
+trap - EXIT
 
 echo "==> rootfs-lean.ext4 ready: $IMG ($(du -sh "$IMG" | cut -f1))"
 echo "    hash: sha256:$(sha256sum "$IMG" | cut -d' ' -f1)"

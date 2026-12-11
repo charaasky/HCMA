@@ -14,7 +14,7 @@
   "network-interfaces": [],
   "machine-config": {
     "vcpu_count": 1,
-    "mem_size_mib": 256,
+    "mem_size_mib": 2048,
     "smt": false
   },
   "vsock": {

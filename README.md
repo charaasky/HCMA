@@ -410,8 +410,10 @@ microVMs**, so they can be consumed on-demand without running on the host. Until
 1. **Isolate the applications (microVM per tool)** — `tool_vsock.py`/`tool_guest.py`/
    `build_rootfs_lean.sh` are code-complete and unit-tested but **not wired**. Wiring them moves each
    tool into an isolated per-tool Firecracker VM (no network, no shell, seccomp, single
-   `tool_result`). Its prerequisite is the **KVM run**: measure the 3 boot timings (VM boot,
-   `tool_guest` connect, tool exec) on the host to set the supervisor timeouts with real data.
+   `tool_result`). The **KVM run is done** (2026-12-11): `rootfs-lean.ext4` boots in Firecracker and
+   the guest typechecks Lean over vsock — boot→`/init` 0.80s · `/init`→vsock 0.06s · `lean` (trivial)
+   2.45s, `tool_result ok`. Next: wire the supervisor (per-tool microVM orchestration) with these
+   real timings.
 2. **px-motor (eBPF) active in full mode** — the escape detector kills on `ESCAPE_UID`/`ESCAPE_EXEC`/
    `ESCAPE_CGROUP_MIGRATION`, but it detects escapes **after** they occur and its active status
    depends on the deployment mode.
