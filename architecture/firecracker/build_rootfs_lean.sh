@@ -62,12 +62,38 @@ _cleanup_chroot() {
 }
 trap _cleanup_chroot EXIT
 
-# Caché de build: si el host ya tiene el toolchain pineado en ~/.elan, copiarlo (no re-descargar
-# ~100 MB cada vez). Si no, descargar via elan-init.sh (necesita red).
+# Caché de build (OPT-IN, dev only): HCMA_BUILD_CACHE=1. El build de release NUNCA la usa
+# (default: red = camino canónico y reproducible). Si se usa, verifica el toolchain del host:
+# version exacta + (opcional) HCMA_LEAN_TOOLCHAIN_SHA256 del binario elan. Sin hash fijado, la
+# caché queda NO verificada (solo para iterar rápido, no para firmar la imagen).
 HOST_ELAN="$HOME/.elan"
 TOOLCHAIN_DIR="leanprover--lean4---${LEAN_VERSION}"   # leanprover/lean4:v4.36.0 -> dir name
-if [ -d "$HOST_ELAN/toolchains/$TOOLCHAIN_DIR" ] && [ -x "$HOST_ELAN/bin/elan" ]; then
-  echo "  (caché: copiando elan + toolchain $LEAN_VERSION desde $HOST_ELAN — sin re-descarga)"
+USE_CACHE=0
+if [ "${HCMA_BUILD_CACHE:-0}" = "1" ]; then
+  if [ -d "$HOST_ELAN/toolchains/$TOOLCHAIN_DIR" ] && [ -x "$HOST_ELAN/bin/elan" ]; then
+    ver=$("$HOST_ELAN/bin/lean" --version 2>/dev/null | head -1 || true)
+    case "$ver" in
+      *"${LEAN_VERSION#v}"*) USE_CACHE=1 ;;
+      *) echo "  ERROR: ~/.elan/bin/lean no reporta ${LEAN_VERSION} ($ver)" >&2; exit 1 ;;
+    esac
+    if [ "$USE_CACHE" = "1" ] && [ -n "${HCMA_LEAN_TOOLCHAIN_SHA256:-}" ]; then
+      actual=$(sha256sum "$HOST_ELAN/bin/elan" | cut -d' ' -f1)
+      if [ "$actual" != "$HCMA_LEAN_TOOLCHAIN_SHA256" ]; then
+        echo "  ERROR: sha256(elan) no matchea HCMA_LEAN_TOOLCHAIN_SHA256" >&2
+        echo "    esperado: $HCMA_LEAN_TOOLCHAIN_SHA256" >&2
+        echo "    actual:   $actual" >&2
+        exit 1
+      fi
+    else
+      echo "  (aviso: caché SIN HCMA_LEAN_TOOLCHAIN_SHA256 — NO verificada, solo dev)"
+    fi
+  else
+    echo "  (HCMA_BUILD_CACHE=1 pero no hay toolchain en $HOST_ELAN; uso red)"
+  fi
+fi
+
+if [ "$USE_CACHE" = "1" ]; then
+  echo "  (caché: copiando elan + toolchain $LEAN_VERSION desde $HOST_ELAN)"
   mkdir -p "$ROOTFS$ELAN_HOME/toolchains" "$ROOTFS$ELAN_HOME/bin"
   cp -a "$HOST_ELAN/toolchains/$TOOLCHAIN_DIR" "$ROOTFS$ELAN_HOME/toolchains/"
   cp -a "$HOST_ELAN/bin/." "$ROOTFS$ELAN_HOME/bin/"

@@ -115,8 +115,10 @@ Ambos terminan en `vm_destruida` + log.
   descarga una vez en vez de rebuildear. Coherente con lo que ya usa el proyecto: un bucket de
   objetos S3-compatible (o assets de un release de GitHub) direccionado por hash, **sin** registry
   OCI (no se versionan capas, solo imágenes completas inmutables). El manifiesto firmado (§3) apunta
-  a ese objeto descargable. Caché de build local hoy (`build_rootfs_lean.sh` copia `~/.elan` si
-  coincide la versión) resuelve la iteración rápida sin este registro.
+  a ese objeto descargable; **el cliente recalcula el `sha256` al bajar y lo compara con el del
+  manifiesto firmado antes de usarlo** (nunca confiar en el nombre/URL, solo en el hash). Caché de
+  build local hoy (`build_rootfs_lean.sh`, **opt-in** `HCMA_BUILD_CACHE=1` y verificada contra
+  `HCMA_LEAN_TOOLCHAIN_SHA256`) resuelve la iteración rápida sin este registro.
 
 ---
 
@@ -218,7 +220,9 @@ es real". Ver `tool_guest.py::_run_lean`.
   >50 archivos o >10% (alerta temprana ante un árbol colado, no corrección a mano).
   **Matiz del umbral:** `max(50, prev // 10)` es **relativo**; si el conteo base crece de orden de
   magnitud (miles de archivos), el 10% crece en absolutos y un build-artifact que cuela cientos de
-  archivos podría no disparar el warning. Revisar el umbral si el repo cambia de escala.
+  archivos podría no disparar el warning. Mejor que solo anotarlo: un **tope absoluto** (ej. Δ > 200
+  archivos, pase lo que pase) o una **lista de rutas permitidas** para `_scan()`. Queda como mejora
+  pendiente.
 - **chroot sin `/proc`**: `elan` (Rust) falla `no /proc/self/exe available` sin `/proc` montado. El
   build monta `proc`/`sys`/`dev` + `resolv.conf` con `trap` de limpieza, y `umount -l` (lazy) como
   fallback si queda un proceso colgado con fd abierto (no dejar montajes fantasma).
