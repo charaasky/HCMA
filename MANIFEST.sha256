@@ -1,5 +1,5 @@
 {
- "commit": "75d0e0a9857105c4027fff80460c33b67c279540",
+ "commit": "e7229a99bff5e09e11cd6badfc33eec38fb63052",
  "files": {
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -328,7 +328,7 @@
   "architecture/scripts/setup_users.sh": "c3d16fc85ceba5d648bb5750fda5ad3e2cb66959e7cbd87cadca281268580ba6",
   "architecture/scripts/shape_verifier.py": "6937ab6eddfab881dc54a235e65ba60351c4464b634c5a456a5f546e1d46d25c",
   "architecture/scripts/sign_anchor.py": "fb346a0e6c1d54859743eeb7db0587600b6ed3475ced127337e202a23df4aec5",
-  "architecture/scripts/sign_checkpoint.py": "61e1b330587297a12afd7ab9663112388edbc6e17638d40375069f292ced8c1f",
+  "architecture/scripts/sign_checkpoint.py": "8560c4a00ec3f4aa1ed61bbe836fe116aa64dda5786dc56ae70df120cead17ec",
   "architecture/scripts/sign_ratificacion.py": "9525aafd457877f6013dbbd4c8f79bf057d17f285b640659833af7f7b005134f",
   "architecture/scripts/signature_render.py": "69240b2bef08abc40f887f175d04e891710d449b0c635243ff4d8816311096a8",
   "architecture/scripts/signature_scheme.py": "1101fbcd8568cb077d0beab9a394a98ed4447cd28020611ab01de07a7b0e58f5",
