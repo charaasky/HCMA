@@ -38,6 +38,13 @@ compromised host, an attacker can lie about which process is running. A runtime 
 running monitor reporting its own commit + file hash) is only self-reported and does NOT replace
 measured boot. The compiled artifacts (px-motor eBPF policy) are pinned separately at deploy time
 via MOTOR_COMMIT + `go mod verify`.
+
+Self-attestation of the tool: `hcma_attest.py` is itself pinned in MANIFEST.sha256. That pin only
+detects tampering when `--check` is run by an INDEPENDENT copy of the tool (a previous signed tag,
+a vendored copy in CI, or the external auditor's checkout) — NOT by the very copy under
+verification, which an attacker could modify to skip its own checks. REGLA DE PROCEDIMIENTO: la
+verificación autoritativa debe ejecutar una copia de `hcma_attest.py` obtenida FUERA del árbol bajo
+verificación.
 """
 import argparse
 import hashlib
@@ -78,6 +85,10 @@ PINNED = (
     "pyproject.toml",
     ".github/workflows/ci.yml",
     ".gitlab-ci.yml",
+    # La HERRAMIENTA de atestación también se pinea: un cambio acá aparece como drift al verificar
+    # con una copia independiente (tag previo / copia vendorizada / auditor). No la puede verificar
+    # la propia copia bajo verificación (auto-referencial); ver docstring "Self-attestation".
+    "hcma_attest.py",
 )
 
 

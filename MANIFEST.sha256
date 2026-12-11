@@ -1,5 +1,5 @@
 {
- "commit": "8e89aa9d828ae4f21563f7f3c4fcfe959cf8f94d",
+ "commit": "ee627d150da07a479eb02f54961e281a9c3552d1",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   ".gitlab-ci.yml": "5c8b506897e0c8085141a43eb781bebeaf6070e9682e159293551075c9bc3180",
@@ -552,7 +552,7 @@
   "architecture/vm/hcma-vm-provision.sh": "eb6537703c4bad83df039ce57fb95c26504d7e2a1922f98aba0d44cb78b2dc3b",
   "architecture/vm/hcma-vm-teardown.sh": "6f6b947659288dabb0954693369d8776439ad0d8c8ba5c997ec7f8944103723e",
   "architecture/vm/hcma-vm-test.sh": "dc1044bd6aa93a223f69797d2a79e714226721ac0b3e928f8052bbf79be31b61",
-  "conftest.py": "cf65f77cc383ae063c1b3b049bfa0caebc75459ec0d7570ec23435a80cad0226",
+  "conftest.py": "4f664ef31f2e2e9c96d000ac007c8ab2b71f839802c9e8a58088a45dce178cb9",
   "hcma/__init__.py": "30e8cc6d3b0d943db22442f1c1b6b731d123bce663e377f8dc0d26b64295df6a",
   "hcma/_core/__init__.py": "69564ad1053cc79ecc9d965bcba962252fe5924c28fbe2444760b675ba9ddb7a",
   "hcma/_core/ablation.py": "487cb0f4cef386d15b78229074d3ad0c06d47107106718d2f87e4cb48e0b80dd",
@@ -568,6 +568,7 @@
   "hcma/_core/sqlite_memory.py": "c3036addf494ca2e4537036058b8ae5929baf51e5b1f4829e710c894af33dbee",
   "hcma/memory.py": "f5c3b4b95bdd34c79f89632ba8358ff150ea35b33fdeed3f1a36ef4185b8ef87",
   "hcma/recall.py": "282d203b111303c68a8a996fd3702189c30c7541e0efa2f5253c93e2d2d00cd3",
+  "hcma_attest.py": "6e05b52df45465985047faafcc58dd048deccbf94780a44b69d306149e05053a",
   "pyproject.toml": "5dc0d20754454ae51a6aec129bbed8c36e1be33059460a1b35228ffd4912a62c",
   "spec/lean/HCMA.declaraciones.json": "abffe978e5d9ebd2ee7570786a77131e59763d9ca7ad857a5eb8ddc7bf257ddc",
   "spec/lean/HCMA.lean": "a01f800612cbd0835ae670b48616161d4fe38877b743c9c83246921855eb0e7c",
