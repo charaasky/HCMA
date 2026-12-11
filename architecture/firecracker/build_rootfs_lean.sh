@@ -45,6 +45,21 @@ mmdebstrap --variant=minbase --arch="$(dpkg --print-architecture)" \
   --include="python3,busybox-static,curl,ca-certificates,git" "$SUITE" "$ROOTFS"
 
 echo "==> installing elan + Lean $LEAN_VERSION (pinned, no 'latest') ..."
+# elan (Rust) needs /proc/self/exe; curl needs DNS (/etc/resolv.conf). Bind-mount the pseudo-fs
+# into the chroot for the install + offline sanity, and ALWAYS clean up (trap) even on failure.
+mkdir -p "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/dev" "$ROOTFS/etc"
+mount -t proc proc "$ROOTFS/proc"
+mount -t sysfs sysfs "$ROOTFS/sys" 2>/dev/null || true
+mount --bind /dev "$ROOTFS/dev" 2>/dev/null || true
+cp -L /etc/resolv.conf "$ROOTFS/etc/resolv.conf" 2>/dev/null || true
+_cleanup_chroot() {
+  umount "$ROOTFS/dev" 2>/dev/null || true
+  umount "$ROOTFS/sys" 2>/dev/null || true
+  umount "$ROOTFS/proc" 2>/dev/null || true
+  rm -f "$ROOTFS/etc/resolv.conf"
+}
+trap _cleanup_chroot EXIT
+
 chroot "$ROOTFS" /bin/sh -c "
   set -eu
   export ELAN_HOME='$ELAN_HOME'
@@ -72,6 +87,9 @@ chroot "$ROOTFS" /bin/sh -c "
   /usr/local/bin/lean /tmp/_lean_sorry.lean 2>&1 | grep -qi 'sorry' && echo '  sorry detected offline: OK'
 "
 rm -f "$ROOTFS/tmp/_lean_ok.lean" "$ROOTFS/tmp/_lean_sorry.lean"
+
+_cleanup_chroot
+trap - EXIT
 
 echo "==> creating non-root tool user (uid/gid 1000) ..."
 mkdir -p "$ROOTFS/home/hcma-tool"
