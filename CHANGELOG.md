@@ -8,6 +8,16 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Feat (attestation): dominio `release` para la declaración de versión — 2026-12-11
+
+- **Feat** `hcma/_core/asymmetric_signature.py` — se suma el dominio `release` a `DOMAINS` para
+  firmar la declaración corta de versión (`release-vX.Y.Z.txt`: version → commit → tree → tar
+  sha256) con la MISMA clave `f857…` del manifest. Así el nombre de versión queda ligado al
+  commit/tree exacto bajo una sola identidad, sin depender de `git tag -s` (que usa GPG/SSH, no
+  ML-DSA).
+- **Verificado por ejecución** — firmar y verificar un payload bajo `release` da True con
+  fingerprint `f857…`.
+
 ## Fix (freeze): gate de skips en hook core + regla de procedimiento en README — 2026-12-11
 
 - **Fix** `conftest.py` — el gate de skips se decide en `pytest_sessionfinish` (hook CORE), no en
