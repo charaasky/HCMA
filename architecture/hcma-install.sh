@@ -19,15 +19,15 @@ hcmai_parse_lang "$@"
 if [ "$(id -u)" -ne 0 ]; then
   t "Re-running with sudo (root access required)..." \
     "Reejecutando con sudo (se requiere acceso root)..."
-  exec sudo HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}" \
+  exec sudo HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-mldsa44}" \
        HCMA_SEMANTIC_NOHIT="${HCMA_SEMANTIC_NOHIT:-off}" \
        HCMA_LANG="${HCMA_LANG}" \
        sh "$0" "$@"
 fi
 
-# Signature scheme (issue #102): Ed25519 (legacy) or ML-DSA (mldsa44/65/87). Default ed25519
-# keeps backward compatibility; a deploy only regenerates keys/pin if the scheme changes.
-export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}"
+# Signature scheme (issue #102): Ed25519 (legacy) or ML-DSA (mldsa44/65/87). Default mldsa44
+# (post-quantum, FIPS 204 / NIST L2); a deploy regenerates keys/pin when the scheme changes.
+export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-mldsa44}"
 
 DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
 if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then

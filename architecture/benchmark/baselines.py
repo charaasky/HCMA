@@ -17,9 +17,11 @@ real es `naive_reader` (B1/B2) y `_verify_answer` (B2/B3).
 """
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unicodedata
@@ -67,7 +69,9 @@ class Baseline(Protocol):
 # helpers compartidos
 # ─────────────────────────────────────────────────────────────────────────────
 def _tmp_store() -> HCMAMemorySQLite:
-    return HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(prefix="hcma_bm_"), "m.db"))
+    d = tempfile.mkdtemp(prefix="hcma_bm_")
+    atexit.register(shutil.rmtree, d, ignore_errors=True)
+    return HCMAMemorySQLite(os.path.join(d, "m.db"))
 
 
 def load_store(memory: HCMAMemorySQLite, setup: dict) -> str | None:

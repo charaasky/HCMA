@@ -5,6 +5,11 @@
 # suite Python completa + atestación firmada con pin. Si también hay un espejo en GitLab, ambos
 # corren lo mismo (sin conflicto).
 #
+# Análisis de código en cada push (además de la suite), para no quedar ciegos a findings estáticos:
+#   - bandit  (SAST Python): gating en severidad HIGH (espejo del job `bandit_sast` de GitLab).
+#   - semgrep (SAST): no bloqueante (visible, no rompe el gate).
+# snyk/trivy requieren token/docker y siguen solo en el espejo GitLab (.gitlab-ci.yml).
+#
 # Falla (fail-closed) si el secret HCMA_ATTEST_PUB_FP no está definido: el pin de atestación debe
 # venir de un secret (FUERA del repo; el fingerprint del README es solo referencia).
 name: CI
@@ -40,3 +45,27 @@ jobs:
             exit 1
           fi
           python3 hcma_attest.py --check --require-signature --pin "$HCMA_ATTEST_PUB_FP"
+
+  bandit:
+    name: Bandit SAST (Python security)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install bandit
+        run: python3 -m pip install --upgrade bandit
+      - name: Run bandit (HIGH severity gates)
+        run: bandit -r architecture/scripts architecture/dashboard hcma/ -lll
+
+  semgrep:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run semgrep (non-blocking)
+        continue-on-error: true
+        run: |
+          python3 -m pip install --upgrade semgrep
+          semgrep scan --config auto .

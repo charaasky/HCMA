@@ -1415,12 +1415,27 @@ LATEX_PREAMBLE = r"""\documentclass[11pt,a4paper]{article}
 
 
 def escape_latex(s):
-    s = str(s)
-    return (s.replace("\\", r"\textbackslash{}")
-             .replace("&", r"\&").replace("%", r"\%").replace("#", r"\#")
-             .replace("_", r"\_").replace("$", r"\$")
-             .replace("^", r"\^{}").replace("~", r"\~{}")
-             .replace("{", r"\{").replace("}", r"\}"))
+    """Escapes LaTeX special characters in a single pass.
+
+    A single pass is required: a chain of str.replace re-escapes the braces introduced by the
+    backslash/caret/tilde escapes (the later brace replacements corrupt them). re.sub with a
+    function replacement never re-scans its own output.
+    """
+    bs = chr(92)  # literal backslash (avoids source-level escaping pitfalls)
+    escapes = {
+        bs: bs + "textbackslash{}",
+        "{": bs + "{",
+        "}": bs + "}",
+        "&": bs + "&",
+        "%": bs + "%",
+        "#": bs + "#",
+        "_": bs + "_",
+        "$": bs + "$",
+        "^": bs + "^{}",
+        "~": bs + "~{}",
+    }
+    pattern = re.compile("|".join(re.escape(k) for k in escapes))
+    return pattern.sub(lambda m: escapes[m.group()], str(s))
 
 
 def _fmt_unit(u):

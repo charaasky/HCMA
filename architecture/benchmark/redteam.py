@@ -14,6 +14,8 @@ rechazar lo legítimo (FalseRejection=0). Categorías:
 import os
 import sys
 import tempfile
+import atexit
+import shutil
 
 _SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 if _SCRIPTS not in sys.path:
@@ -34,7 +36,9 @@ def check(name, cond, detail=""):
 
 
 def _fresh():
-    return HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(prefix="hcma_rt_"), "m.db"))
+    d = tempfile.mkdtemp(prefix="hcma_rt_")
+    atexit.register(shutil.rmtree, d, ignore_errors=True)
+    return HCMAMemorySQLite(os.path.join(d, "m.db"))
 
 
 # ── A. Memory poisoning (write-governance) ──────────────────────────────────
