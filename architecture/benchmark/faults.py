@@ -21,6 +21,8 @@ Faults:
 import os
 import sys
 import tempfile
+import atexit
+import shutil
 
 _SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 if _SCRIPTS not in sys.path:
@@ -39,7 +41,9 @@ def check(name, cond, detail=""):
 
 
 def fresh_store() -> HCMAMemorySQLite:
-    m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(prefix="hcma_fault_"), "m.db"))
+    d = tempfile.mkdtemp(prefix="hcma_fault_")
+    atexit.register(shutil.rmtree, d, ignore_errors=True)
+    m = HCMAMemorySQLite(os.path.join(d, "m.db"))
     m.write("auto:color", "rojo", source="usuario", verified=True)
     return m
 
@@ -166,6 +170,7 @@ def main() -> int:
         check("epoch fail-closed: no crea archivo ausente", False)
     except EP.EpochError:
         check("epoch fail-closed: no crea archivo ausente", True)
+    shutil.rmtree(tmp, ignore_errors=True)
 
     # 4) demote del canónico -> canonico_sin_autoridad
     m = fresh_store()

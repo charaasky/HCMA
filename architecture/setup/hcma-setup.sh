@@ -110,13 +110,23 @@ HCMA_PROXY_UID=${PROXY_UID}
 EOF
 echo "  uids: agent=${AGENT_UID} signer=${SIGNER_UID} monitor=${MONITOR_UID} proxy=${PROXY_UID}"
 
-paso "[2/6] Signing keys + trust anchor (pin) — scheme: ${HCMA_SIGNATURE_SCHEME:-ed25519}" "[2/6] Claves de firma + ancla de confianza (pin) — esquema: ${HCMA_SIGNATURE_SCHEME:-ed25519}"
-export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-ed25519}"
-if [ -f "${SIGNER_HOME}/humano_ed25519.key" ]; then
+paso "[2/6] Signing keys + trust anchor (pin) — scheme: ${HCMA_SIGNATURE_SCHEME:-mldsa44}" "[2/6] Claves de firma + ancla de confianza (pin) — esquema: ${HCMA_SIGNATURE_SCHEME:-mldsa44}"
+export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-mldsa44}"
+KEY="${SIGNER_HOME}/humano_ed25519.key"
+SCHEME_FILE="${SIGNER_HOME}/.signature_scheme"
+KEY_REGENERATED=0
+if [ -f "${KEY}" ] && [ -f "${SCHEME_FILE}" ] \
+   && [ "$(cat "${SCHEME_FILE}")" = "${HCMA_SIGNATURE_SCHEME}" ]; then
   echo "  ok: keys already exist in ${SIGNER_HOME} (scheme ${HCMA_SIGNATURE_SCHEME})"
 else
+  # Nueva instalación o migración de esquema (p.ej. ed25519 -> mldsa44): se regenera el par. Las
+  # firmas bajo el esquema anterior dejan de validar (docs/PQC-MIGRATION.md). El pin se actualiza
+  # más abajo (KEY_REGENERATED=1) en vez de fallar como reemplazo del ancla de confianza.
+  rm -f "${KEY}" "${SIGNER_HOME}/humano_ed25519.pub"
   HCMA_SIGNER_USER=hcma-signer HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME}" PYTHONPATH="${DEPS}" \
     python3 "${SCRIPTS}/human_signature_cli.py" generate-keys
+  printf '%s\n' "${HCMA_SIGNATURE_SCHEME}" > "${SCHEME_FILE}"
+  KEY_REGENERATED=1
   echo "  keys generated (scheme ${HCMA_SIGNATURE_SCHEME})"
 fi
 chown -R hcma-signer:hcma-signer "${SIGNER_HOME}"
@@ -137,6 +147,8 @@ if [ -f "${PIN_FILE}" ]; then
     :
   elif [ "${ACTUAL}" = "${PIN_LEGACY}" ]; then
     echo "  migrating legacy pin (SHA-256 of hex) -> canonical pin (SHA-256 of binary)"
+  elif [ "${KEY_REGENERATED}" = "1" ]; then
+    echo "  updating pin: key regenerated (scheme ${HCMA_SIGNATURE_SCHEME})"
   else
     echo "ERROR: the installed pin does NOT match the current public key (was the trust anchor replaced?). Review manually." >&2
     exit 1

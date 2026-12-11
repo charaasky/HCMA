@@ -8,6 +8,15 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## CI (GitHub Actions): bandit + semgrep en cada push — 2026-12-10
+
+- **CI** `.github/workflows/ci.yml` — se agregan dos jobs de análisis estático además de la suite +
+  atestación: `bandit` (SAST Python, `-lll` = gating en severidad HIGH, espejo del `bandit_sast` de
+  GitLab) y `semgrep` (SAST, no-bloqueante con `continue-on-error`). Antes GitHub solo corría la
+  suite, quedando ciego a findings estáticos entre push y push.
+- **Verificado por ejecución** — `bandit -r architecture/scripts architecture/dashboard hcma/ -lll`
+  → 0 HIGH; `semgrep scan --config auto` corre y reporta findings (dynamic-urllib, `0o700`, etc.).
+
 ## Fix (deploy): los deployers limpian módulos obsoletos — 2026-12-10
 
 - **Fix** `architecture/scripts/deploy_monitor_lib.sh` + `architecture/scripts/deploy_proxy_lib.sh` —
@@ -21,9 +30,10 @@ or independent source for the new expected value).
 
 ## Perf (verify): replay incremental desde el checkpoint firmado — 2026-12-10
 
-- **Perf** `hcma/_core/sqlite_memory.py` — `verify(full=False)` (default) confía el prefijo de la
-  cadena congelado por la FIRMA del ancla y re-verifica solo la COLA; `verify(full=True)` hace el
-  replay completo. Los reads por-op ya no re-pagan el replay O(n) de la cadena.
+- **Perf** `hcma/_core/sqlite_memory.py` — `verify(full=False)` (incremental, opt-in) confía el
+  prefijo de la cadena congelado por la FIRMA del ancla y re-verifica solo la COLA; `verify()` y
+  `verify(full=True)` (default) hacen el replay completo. El incremental evita re-calcular los
+  SHA-256 del prefijo (el resto —ancla y reconciliación facts↔log— sigue O(n); ahorro acotado).
 - **Fix** `architecture/scripts/hcma_monitor_daemon.py` — verificación COMPLETA al arranque
   (fail-closed: si `signals_from_verify` da tamper, el monitor muere).
 - **Fix** `architecture/scripts/monitor_multiplex.py` — verificación completa PERIÓDICA (backstop,
@@ -31,8 +41,9 @@ or independent source for the new expected value).
   inadvertido hasta el siguiente barrido.
 - **Test** `architecture/scripts/test_verify_incremental.py` — verify(full=False)==verify(full=True)
   en store limpio; tamper de prefijo detectado por ambos.
-- **Residual** — el incremental NO re-ve la cadena rota del PREFIJO (solo el head-at-checkpoint); un
-  tamper de un evento no-`write` del prefijo lo detecta el barrido periódico, no el verify() por-op.
+- **Residual** — el incremental NO re-verifica el PREFIJO (confía el head-at-checkpoint): un tamper
+  COHERENTE del prefijo (payload + fact cambiados a la vez, hash intacto) escapa a `full=False`. Lo
+  detectan `verify()` por defecto (full=True) y el barrido periódico, no el verify() por-op.
 
 ## Fix (security): cerrar overrides de entorno en `signer_uid` + ventana `umask` en `denylist.key` — 2026-12-10
 
@@ -628,8 +639,9 @@ Revisión adversarial (Claude Opus) del cableado de safe-mode. Hallazgos y corre
 - **Ancla de confianza honesta** — la verificación criptográfica es correcta (una clave ajena produce
   una firma válida con SU pública), así que el ancla real es el **fingerprint de la pública del autor,
   comparado OUT-OF-BAND** (tag firmado/nota de release), NO leído del repo. `--check` lo imprime;
-  el README lo documenta. Fingerprint actual:
-  `4aed812e12cc5d14f23d11c1607a2aa8daf083ed12bed140dd29db3661db9325`.
+  el README lo documenta. Fingerprint inicial (Ed25519): `4aed812e…`. Migración PQ (#102): el
+  manifest se re-firma con ML-DSA-44 y el fingerprint pasa a
+  `f857722431eb440b449a0d3ceedcc96d27727af51ee05131c3ec36760be9b2d9` (ver README §Auditing).
 - **Test** `architecture/scripts/test_attest_signature.py` — firma autodescriptiva, verificación
   íntegra, invalidación por cambio en el manifest, sin `.sig` => `firmada=False`, y que una clave
   ajena verifica con su pública (fingerprint distinto). Se saltea sin `cryptography`/paquete.
