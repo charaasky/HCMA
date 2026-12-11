@@ -36,8 +36,9 @@ def _tmp():
 def main():
     manifest = LSA.load_manifest()
     mando = RC.mandatory(manifest)
-    # 55 = 54 declaraciones con significado previas + `gateRead` (def del fail-closed de lectura T6).
-    check("set mandatorio = 55 con significado", len(mando) == 55, str(len(mando)))
+    # 64 = 55 previas + 9 def/inductive nuevas de la clausura de lineage (#103): retract, edgeMem,
+    # Reach, retractWhere, allStaled, allUnchanged, allStaledReach, retractSubtree, promoteAppend.
+    check("set mandatorio = 64 con significado", len(mando) == 64, str(len(mando)))
 
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)

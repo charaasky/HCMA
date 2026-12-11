@@ -31,6 +31,16 @@ or independent source for the new expected value).
   suma las 21 declaraciones nuevas de lineage y actualiza `Authorization`/`lean_sha256`, coherente con
   los 3 commits citados (catch-up del spec ya commiteado, no una validación de un cambio accidental).
 
+## Fix (tests): actualizar el conteo del gate de ratificación (55 → 64) — 2026-12-11
+
+- **Golden** `architecture/scripts/test_ratification_coverage.py` — el set mandatorio
+  (`ratification_coverage.mandatory`) pasa de 55 a 64 declaraciones con significado. Las 9 nuevas son
+  los `def`/`inductive` de la clausura de lineage (#103): `retract`, `edgeMem`, `Reach`,
+  `retractWhere`, `allStaled`, `allUnchanged`, `allStaledReach`, `retractSubtree`, `promoteAppend`.
+  Es la contraparte del catch-up del manifiesto `HCMA.declaraciones.json` (commit anterior).
+- **Verificado por ejecución** — `mandatory()` devuelve 64; los 9 nombres coinciden con las
+  declaraciones nuevas del spec (def/inductive), no con un conteo accidental.
+
 ## Fix (security): verify() full en el per-op + `hcma-ctl` fail-closed en el UID del monitor — 2026-12-11
 
 - **Fix** `architecture/scripts/monitor_facade.py` — las DOS llamadas de producción a
