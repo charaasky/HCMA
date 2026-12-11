@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Tests de firmas Ed25519 por validador (P0 A5): multi-firma REAL, no multi-fila.
+"""Tests de firmas del esquema activo por validador (P0 A5): multi-firma REAL, no multi-fila.
 
 Invariantes cubiertos:
   1. Voto sin pubkey registrada => rechazado (fail-closed).
@@ -65,7 +65,7 @@ def test_vote_without_signature_and_forged_signature_rejected():
         m.vote_revocation("x", author="usuario1", signature_hex=None, ts_exp=int(time.time()) + 60)
         assert False, "voto sin firma no debería permitirse"
     except ValueError as e:
-        assert "no Ed25519 signature" in str(e), str(e)
+        assert "no signature" in str(e), str(e)
     # firma forjada
     try:
         m.vote_revocation("x", author="usuario1", signature_hex="0" * 128, ts_exp=int(time.time()) + 60)

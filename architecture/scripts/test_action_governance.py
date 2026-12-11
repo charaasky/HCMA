@@ -4,7 +4,7 @@
 """Falsification tests for the need/authorization primitives (Fable P0).
 
 No effectful connector runs without current, SINGLE-USE human authorization. Authorization is
-signed using Ed25519: the runtime holds only the PUBLIC key and therefore CANNOT sign. Only the
+signed using the active scheme: the runtime holds only the PUBLIC key and therefore CANNOT sign. Only the
 human, through a separate CLI with the private key, can issue permissions.
 
 The anti-replay NONCE is the actual unit of consumption, recorded in a monotonic UNIQUE table
@@ -90,7 +90,7 @@ def sign_como_human(need_key, tool_id, artifacto, ttl_seg=3600, nonce=None):
 ART = {"netlist": {}}
 
 print("=" * 74)
-print("[1] primitivas: autorización vigente solo con firma Ed25519 humana")
+print("[1] primitivas: autorización vigente solo con firma humana (esquema activo)")
 print("=" * 74)
 m = mem()
 k, _ = GA.declare_need(m, "eva", "openfoam", "simular", GA.EXTERNAL_RISK)
@@ -98,7 +98,7 @@ check("1a. sin autorizar => sin autorización vigente",
       GA.current_authorization(m, "openfoam", ART) is None)
 signature, _exp, nonce = sign_como_human(k, "openfoam", ART, ttl_seg=3600)
 ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, exp_absoluta=_exp, epoch=_EPOCH)
-check("1b. con firma Ed25519 válida => autorización vigente",
+check("1b. con firma válida (esquema activo) => autorización vigente",
       GA.current_authorization(m, "openfoam", ART) is not None)
 check("1c. canal 'modelo' NO puede autorizar",
       GA.autorizar(m, k, "openfoam", ART, signature, canal="modelo", nonce=nonce) is None)

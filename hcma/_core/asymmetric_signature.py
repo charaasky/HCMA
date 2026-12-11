@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""asymmetric_signature.py — Ed25519 signature to close the 'ONLY human authorizes' channel (Fable P0-a).
+"""asymmetric_signature.py — active-scheme signature (default ML-DSA) to close the 'ONLY human authorizes' channel (Fable P0-a).
 
 PROBLEM it solves (Fable 5.2 ruling): symmetric HMAC does not guarantee 'human only', because the
 same key that VERIFIES can also SIGN. Any code inside the trust boundary (the dispatcher, the
@@ -45,7 +45,7 @@ class InvalidSignatureError(ValueError):
 
 
 # The linter does not resolve the type returned by load_pem_private_key (union of all keys).
-# We narrow explicitly to the Ed25519 private key that DOES have .sign().
+# We narrow explicitly to the private key that DOES have .sign() (Ed25519 or ML-DSA).
 def _load_private(private_key_bytes: bytes):
     """Loads the private key for the ACTIVE scheme (Ed25519 or ML-DSA)."""
     try:
@@ -276,7 +276,8 @@ def action_message(domain, payload):
 # SIGN: only the human (separate CLI, has the private key)
 # ─────────────────────────────────────────────────────────────────────────────
 def sign(domain, payload, private_key_bytes=None):
-    """Signs `payload` under `dominio` with the PRIVATE key. Returns signature hex (128 Ed25519 chars).
+    """Signs `payload` under `dominio` with the PRIVATE key. Returns the signature hex
+    (size depends on the ACTIVE scheme: 64 B Ed25519 / 2420 B mldsa44).
 
     `private_key_bytes`: private pem. If None, it is read from the signer's private path via
     `_boundary_paths()` (outside the repo). In the agent runtime this function should NEVER be

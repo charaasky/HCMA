@@ -8,7 +8,7 @@ Invariantes:
   2. Un segundo set directo es rechazado ("ya fue seteado").
   3. Cambiar el quorum después exige el quorum VIGENTE (proponer + N votos firmados distintos).
   4. El proponente no se auto-aprueba.
-  5. Los votos van FIRMADOS con la clave Ed25519 del validador (P0 A5).
+  5. Los votos van FIRMADOS con la clave del esquema activo del validador (P0 A5).
 """
 import os, sys, tempfile, time
 

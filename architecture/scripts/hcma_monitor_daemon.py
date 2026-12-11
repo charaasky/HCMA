@@ -76,7 +76,7 @@ def _logical_state():
 
 
 def _verify_checkpoint_signature(ckp):
-    """Verifies the Ed25519 SIGNATURE of the checkpoint against the trusted public key.
+    """Verifies the active-scheme SIGNATURE of the checkpoint against the trusted public key.
 
     `sign_checkpoint.py` signs `{"checkpoint": <dict>}` under the 'manifiesto' domain with the
     PRIVATE key kept by the human (outside the repo/agent). Here we validate with the PUBLIC key
@@ -117,7 +117,7 @@ def verify_checkpoint():
     if not os.path.exists(CKP_SIG):
         return {"ok": False, "detalle": "checkpoint sin firma (ancla incompleta)"}
     ckp = json.load(open(CKP_JSON))
-    # (hallazgo #1) verify the Ed25519 SIGNATURE, not just that the .sig file exists.
+    # (hallazgo #1) verify the active-scheme SIGNATURE, not just that the .sig file exists.
     if not _verify_checkpoint_signature(ckp):
         return {"ok": False, "detalle": "firma del checkpoint inválida (no verifica contra checkpoint.pub)"}
     try:

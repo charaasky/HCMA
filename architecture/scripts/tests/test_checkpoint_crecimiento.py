@@ -46,7 +46,7 @@ MON.CKP_SIG = os.path.join(tmp, "checkpoint.sig")
 MON.CKP_PUB = os.path.join(tmp, "checkpoint.pub")
 
 # clave efímera de test: firmamos el checkpoint con la privada y publicamos la pública para que
-# verify_checkpoint pase la verificación Ed25519 REAL y ejercite la lógica (borrado/prefijo/cadena)
+# verify_checkpoint pase la verificación real del esquema activo y ejercite la lógica (borrado/prefijo/cadena)
 # en vez de morir en "firma inválida" (la migración a firma real dejó este arnés sin cobertura).
 import asymmetric_signature as FA
 PRIV_PEM, PUB_HEX = FA.generate_key_pair()

@@ -4,7 +4,7 @@
 """test_checkpoint_firma.py — regresión del hallazgo #1: la firma del checkpoint se VERIFICA.
 
 Antes `verify_checkpoint()` solo comprobaba que `checkpoint.sig` EXISTIERA (un atacante que
-escribe en /etc/hcma podía forjar checkpoint.json + .sig). Ahora se valida la firma Ed25519 del
+escribe en /etc/hcma podía forjar checkpoint.json + .sig). Ahora se valida la firma del esquema activo del
 payload {"checkpoint": <dict>} bajo el dominio 'manifiesto' contra checkpoint.pub.
 
 Exit 0 = OK, 1 = FAIL.

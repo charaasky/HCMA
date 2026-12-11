@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""multisignatures.py — Ed25519 PER VALIDATOR for real multi-signature (P0 A5).
+"""multisignatures.py — active-scheme (default ML-DSA) PER VALIDATOR for real multi-signature (P0 A5).
 
 Converts the "multi-row" deletion/governance (votes by username, without crypto) into
-real "multi-signature": each validator has their own Ed25519 pair and their vote goes SIGNED and bound to the
+real "multi-signature": each validator has their own key pair (active scheme) and their vote goes SIGNED and bound to the
 hash of the proposal, with EXPIRATION. The monitor verifies the signature against the REGISTERED PUBLIC KEY
 of THAT validator (not against a single human key).
 

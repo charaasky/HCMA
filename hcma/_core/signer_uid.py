@@ -5,7 +5,7 @@
 
 PROBLEM it solves: Fable ruled that asymmetric signature alone is NOT enough, because the private
 key with mode 600 in `~/.config/hcma/` can be read by the AGENT (it runs with the SAME UID as the
-user). "Ed25519 adds nothing against that adversary."
+user). "Asymmetric signature alone adds nothing against that adversary."
 
 SOLUTION: user separation (not file separation). The PRIVATE key lives in the HOME of a SEPARATE
 signer user (`hcma-signer`), with mode 600 and a different owner. The runtime/agent (another UID)
@@ -15,7 +15,7 @@ can NOT read it due to filesystem permissions (not just by convention).
   humano   : the interactive user (the operator, whoever installs) — reviews on THEIR TTY.
   agente   : hcma-agent  — runs the runtime. WITHOUT access to the private key NOR sudo to the
              signer.
-  firmante : hcma-signer — owns the Ed25519 private key. Only signs; no login shell.
+  firmante : hcma-signer — owns the active-scheme private key. Only signs; no login shell.
 
 Invariant: the AGENT has no sudo route to the SIGNER. The private key lives in the signer's home
 (mode 600, owned by hcma-signer). Any attempt by the agent to read it fails with filesystem EACCES.
@@ -24,7 +24,7 @@ This module decides, according to the current UID, which path is used:
   - If running as `hcma-signer`: accesses the PRIVATE key (to sign).
   - If running as another user: ONLY the public key (to verify).
 
-It does NOT replace `asymmetric_signature.py` (which keeps the Ed25519 mechanics): this layer decides
+It does NOT replace `asymmetric_signature.py` (which keeps the signing mechanics): this layer decides
 WHERE keys live by UID and avoids the "the agent reads the same user's private key" vector.
 """
 import os
