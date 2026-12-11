@@ -412,12 +412,10 @@ microVMs**, so they can be consumed on-demand without running on the host. Until
    tool into an isolated per-tool Firecracker VM (no network, no shell, seccomp, single
    `tool_result`). Its prerequisite is the **KVM run**: measure the 3 boot timings (VM boot,
    `tool_guest` connect, tool exec) on the host to set the supervisor timeouts with real data.
-2. **#178 — dashboard CSP `unsafe-inline`** — the dashboard still uses `innerHTML` and needs
-   `'unsafe-inline'` in its CSP. Removing it (front-end refactor) closes the most exposed surface.
-3. **Gap 1 — `inventario:*` outside the agent's scope** — redact version-bearing inventory keys
+2. **Gap 1 — `inventario:*` outside the agent's scope** — redact version-bearing inventory keys
    (e.g. `inventario:binario:firecracker`) from the agent's recall. *Hiding*, not defense: the
    inventory's real value is for the operator to cross-reference versions with CVEs.
-4. **px-motor (eBPF) active in full mode** — the escape detector kills on `ESCAPE_UID`/`ESCAPE_EXEC`/
+3. **px-motor (eBPF) active in full mode** — the escape detector kills on `ESCAPE_UID`/`ESCAPE_EXEC`/
    `ESCAPE_CGROUP_MIGRATION`, but it detects escapes **after** they occur and its active status
    depends on the deployment mode.
 

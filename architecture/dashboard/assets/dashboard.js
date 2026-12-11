@@ -31,6 +31,25 @@ function fuenteCell(f){
 }
 const charts = {};
 
+/* ── Event delegation (CSP script-src sin 'unsafe-inline') ─────────────────
+   Reemplaza los handlers inline onclick/oninput/onchange (que exigen
+   'unsafe-inline'). Cada control lleva data-action="fn" + data-* con sus
+   argumentos; el listener delegado resuelve la fn global y la llama fn(el, ev). */
+function _delegate(ev){
+  const el = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
+  if(!el) return;
+  const fn = window[el.getAttribute('data-action')];
+  if(typeof fn === 'function') fn(el, ev);
+}
+['click','input','change'].forEach(evt => document.addEventListener(evt, _delegate));
+
+/* delegado: filtra el egreso por trace (reemplaza el onclick inline de renderEgresoUltimas) */
+function egressFilterTrace(el){
+  $('egress_query').value = el.dataset.trace || '';
+  renderEgresoUltimas();
+}
+
+
 const savedLang = localStorage.getItem('hcma_lang');
 let LANG = LANGS.some(l => l.code === savedLang) ? savedLang : 'en';
 // Spanish dynamic messages historically use their source text as the key.
@@ -189,9 +208,9 @@ function incidenteAcciones(v, row){
   if(!canAct()) return '';
   const id = esc(row.id);
   if(row.estado === 'cuarentena'){
-    return `<button data-iid="${id}" onclick="rehabilitar(this.dataset.iid)">${t('Descuarentenar')}</button>`+
-      `<button data-iid="${id}" onclick="parchar(this.dataset.iid)">${t('Parchar y quitar')}</button>`+
-      `<button class="danger" data-iid="${id}" onclick="eliminarIncidente(this.dataset.iid)">${t('Eliminar')}</button>`;
+    return `<button data-iid="${id}" data-action="rehabilitar">${t('Descuarentenar')}</button>`+
+      `<button data-iid="${id}" data-action="parchar">${t('Parchar y quitar')}</button>`+
+      `<button class="danger" data-iid="${id}" data-action="eliminarIncidente">${t('Eliminar')}</button>`;
   }
   if(row.estado === 'bloqueado'){
     return `<span class="muted">${t('cuarentena automática…')}</span>`;
@@ -292,10 +311,10 @@ function filterCell(st, c){
   const cur = st.filters[c.key] ?? '';
   if(c.filter === 'select'){
     const vals = c.options || distinctValues(st.rows, c.key);
-    return `<select data-id="${st.id}" data-key="${c.key}" onchange="onFilterSelect(this)">`+
+    return `<select data-id="${st.id}" data-key="${c.key}" data-action="onFilterSelect">`+
       `<option value="">${t('todos')}</option>`+vals.map(v=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t(v))}</option>`).join('')+`</select>`;
   }
-  return `<input type="text" value="${esc(cur)}" placeholder="…" data-id="${st.id}" data-key="${c.key}" oninput="onFilterInput(this)">`;
+  return `<input type="text" value="${esc(cur)}" placeholder="…" data-id="${st.id}" data-key="${c.key}" data-action="onFilterInput">`;
 }
 
 function renderHead(id){
@@ -308,13 +327,13 @@ function renderHead(id){
 
 function renderPagerHtml(id, st, total, start, shown){
   const pages = Math.max(1, Math.ceil(total / st.pageSize));
-  const sizeBtns = PAGE_SIZES.map(n=>`<button class="${st.pageSize===n?'sel':''}" onclick="setPageSize('${id}',${n})">${n}</button>`).join('');
-  return `<button ${st.page===0?'disabled':''} onclick="setPage('${id}',${st.page-1})">‹</button>`+
+  const sizeBtns = PAGE_SIZES.map(n=>`<button class="${st.pageSize===n?'sel':''}" data-action="setPageSize" data-id="${id}" data-n="${n}">${n}</button>`).join('');
+  return `<button ${st.page===0?'disabled':''} data-action="setPage" data-id="${id}" data-page="${st.page-1}">‹</button>`+
     `<span>${total===0?'0':(start+1)}–${start+shown} ${t('de')} ${total}</span>`+
-    `<button ${st.page>=pages-1?'disabled':''} onclick="setPage('${id}',${st.page+1})">›</button>`+
+    `<button ${st.page>=pages-1?'disabled':''} data-action="setPage" data-id="${id}" data-page="${st.page+1}">›</button>`+
     `<span>${t('página')} ${st.page+1}/${pages}</span>`+
     `<span>${t('por página:')}</span>${sizeBtns}`+
-    `<input type="number" min="1" max="1000" value="${st.pageSize}" title="${t('custom')}" onchange="setPageSize('${id}',this.value)">`;
+    `<input type="number" min="1" max="1000" value="${st.pageSize}" title="${t('custom')}" data-action="setPageSize" data-id="${id}">`;
 }
 
 function renderData(id){
@@ -336,8 +355,8 @@ function renderData(id){
 function renderToolbar(id){
   const st = DT[id]; if(!st) return;
   $(id+'_tb').innerHTML =
-    `<label style="flex:1;min-width:260px">${t('consulta avanzada')}<input type="text" value="${esc(st.query)}" placeholder="${esc(t('ej: estado=bloqueado AND vector LIKE socket'))}" data-id="${id}" oninput="onQuery(this)"></label>`+
-    `<button onclick="clearFilters('${id}')" title="${esc(t('limpiar filtros y consulta'))}">${t('limpiar')}</button>`;
+    `<label style="flex:1;min-width:260px">${t('consulta avanzada')}<input type="text" value="${esc(st.query)}" placeholder="${esc(t('ej: estado=bloqueado AND vector LIKE socket'))}" data-id="${id}" data-action="onQuery"></label>`+
+    `<button data-action="clearFilters" data-id="${id}" title="${esc(t('limpiar filtros y consulta'))}">${t('limpiar')}</button>`;
 }
 
 // Mounts a table. On later refreshes it preserves filters/query/pagination
@@ -365,9 +384,12 @@ function mountTable(id, meta, rows){
 function onFilterInput(el){ const id=el.dataset.id; DT[id].filters[el.dataset.key]=el.value; DT[id].page=0; renderData(id); }
 function onFilterSelect(el){ const id=el.dataset.id; DT[id].filters[el.dataset.key]=el.value; DT[id].page=0; renderData(id); }
 function onQuery(el){ const id=el.dataset.id; DT[id].query=el.value; DT[id].page=0; renderData(id); }
-function setPage(id, p){ DT[id].page=p; renderData(id); }
-function setPageSize(id, n){ n=Math.max(1,Math.min(1000,Number(n)||20)); DT[id].pageSize=n; DT[id].page=0; renderData(id); }
-function clearFilters(id){ const st=DT[id]; st.filters={}; st.query=''; st.page=0; renderHead(id); renderData(id); }
+function setPage(el){
+  const id = el.dataset.id; const p = Number(el.dataset.page); DT[id].page=p; renderData(id); }
+function setPageSize(el){
+  const id = el.dataset.id; const n = (el.dataset.n !== undefined) ? Number(el.dataset.n) : el.value; n=Math.max(1,Math.min(1000,Number(n)||20)); DT[id].pageSize=n; DT[id].page=0; renderData(id); }
+function clearFilters(el){
+  const id = el.dataset.id; const st=DT[id]; st.filters={}; st.query=''; st.page=0; renderHead(id); renderData(id); }
 
 /* ── Help manual: definition of each table and its columns ──────────── */
 const TABLES = {
@@ -403,7 +425,7 @@ const TABLES = {
       {key:'estado', label:'estado', help:'Etapa del ciclo de vida. Solo «cableada» es consumible por el agente.', filter:'select', fmt:badgeHerramienta, w:'150px'},
       {key:'origen', label:'origen', help:'De dónde se descargó: internet o repo_privado (escaneado).', filter:'select', w:'120px'},
       {key:'hash', label:'hash', help:'Hash SHA-256 del escaneo de seguridad (exigido para internet y repo_privado).', filter:'text', w:'220px'},
-      {key:'accion', label:'acción', help:'Botones de aprobación/rechazo/cableado (acción humana). Visible solo para admin/usuario.', filter:'none', w:'280px', fmt:(v,row)=>{ if(!canAct()) return ''; const a=[]; if(row.estado==='solicitada'){a.push(`<button data-tool="${esc(row.id)}" onclick="herramientaAccion(this.dataset.tool,'aprobar_instalacion')">${t('aprobar instalación')}</button>`); a.push(`<button class="danger" data-tool="${esc(row.id)}" onclick="herramientaAccion(this.dataset.tool,'rechazar')">${t('rechazar')}</button>`);} if(row.estado==='aprobada_instalacion'){a.push(`<button data-tool="${esc(row.id)}" onclick="marcarInstalada(this.dataset.tool)">${t('marcar instalada')}</button>`);} if(row.estado==='instalada'){a.push(`<button data-tool="${esc(row.id)}" onclick="herramientaAccion(this.dataset.tool,'aprobar_cableado')">${t('cablear')}</button>`);} return a.join(' '); }},
+      {key:'accion', label:'acción', help:'Botones de aprobación/rechazo/cableado (acción humana). Visible solo para admin/usuario.', filter:'none', w:'280px', fmt:(v,row)=>{ if(!canAct()) return ''; const a=[]; if(row.estado==='solicitada'){a.push(`<button data-tool="${esc(row.id)}" data-action="herramientaAccion" data-op="aprobar_instalacion">${t('aprobar instalación')}</button>`); a.push(`<button class="danger" data-tool="${esc(row.id)}" data-action="herramientaAccion" data-op="rechazar">${t('rechazar')}</button>`);} if(row.estado==='aprobada_instalacion'){a.push(`<button data-tool="${esc(row.id)}" data-action="marcarInstalada">${t('marcar instalada')}</button>`);} if(row.estado==='instalada'){a.push(`<button data-tool="${esc(row.id)}" data-action="herramientaAccion" data-op="aprobar_cableado">${t('cablear')}</button>`);} return a.join(' '); }},
     ]
   },
   inventario: {
@@ -463,7 +485,7 @@ const TABLES = {
       {key:'fuente', label:'fuente', help:'Fuente que firmó el hecho (ingeniero, calculadora, orquestador…). Posa el cursor para ver la descripción.', filter:'select', fmt:v=>fuenteCell(v), w:'120px'},
       {key:'linaje', label:'linaje', help:'Hechos de los que depende (derived_from). Al borrar la clave, sus dependientes se invalidan por herencia.', filter:'text', w:'150px'},
       {key:'usuario', label:'quién', help:'Usuario que cargó el hecho (si quedó registrado en meta.usuario).', filter:'text', w:'80px'},
-      {key:'accion', label:'acción', help:'Ver historial de versiones / proponer borrado (multi-firma, auditado).', filter:'none', w:'150px', fmt:(v,row)=>`<button data-k="${esc(row.key)}" onclick="verHistorial(this.dataset.k)">${t('ver')}</button> `+(canAct()?`<button class="danger" data-k="${esc(row.key)}" onclick="borrarHecho(this.dataset.k)">${t('Borrar')}</button>`:'')},
+      {key:'accion', label:'acción', help:'Ver historial de versiones / proponer borrado (multi-firma, auditado).', filter:'none', w:'150px', fmt:(v,row)=>`<button data-k="${esc(row.key)}" data-action="verHistorial">${t('ver')}</button> `+(canAct()?`<button class="danger" data-k="${esc(row.key)}" data-action="borrarHecho">${t('Borrar')}</button>`:'')},
     ]
   },
   log: {
@@ -534,13 +556,14 @@ function buildHelp(){
   $('help_panel').innerHTML =
     `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">`+
       `<h2 style="margin:0">${t('Manual de ayuda')}</h2>`+
-      `<button onclick="toggleHelp()">${t('cerrar')}</button></div>`+
+      `<button data-action="toggleHelp">${t('cerrar')}</button></div>`+
     `<div class="muted" style="margin:8px 0 4px">${t('Glosario de conceptos, qué se ve en cada pestaña y el detalle de cada tabla (columnas, filtros y consultas).')}</div>`+
     glosario+tabsHelp+
     `<div class="muted" style="margin:10px 0 4px">${t('Cada tabla tiene una barra de filtros (desplegable para categorías, texto libre para nombres/marcas de tiempo), paginación (20/60/100/custom) y una caja de consulta avanzada con la sintaxis campo op valor unida por AND/OR.')}</div>`+html;
 }
 
-function toggleHelp(){
+function toggleHelp(el){
+  
   const p = $('help_panel');
   const showing = p.style.display !== 'none';
   if(showing){ p.style.display = 'none'; return; }
@@ -668,7 +691,8 @@ async function logout(){
   showLogin();
 }
 
-async function restartDashboard(){
+async function restartDashboard(el){
+  
   try {
     const r = await fetch('/api/restart', {method:'POST'}).then(x=>x.json());
     if(r.ok){
@@ -714,12 +738,13 @@ function renderChatAttachments(){
   el.innerHTML = CHAT_ATTACHMENTS.map((a,i) =>
     '<span style="display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;font-size:12px">'+
     '<span class="mono">'+esc(a.filename)+'</span>'+
-    '<button onclick="removeChatAttachment('+i+')" style="background:transparent;border:none;color:var(--dim);cursor:pointer;font-size:14px" title="'+esc(t('chat_quitar_adjunto'))+'">×</button>'+
+    '<button data-action="removeChatAttachment" data-i="'+i+'" style="background:transparent;border:none;color:var(--dim);cursor:pointer;font-size:14px" title="'+esc(t('chat_quitar_adjunto'))+'">×</button>'+
     '</span>'
   ).join('');
 }
 
-function removeChatAttachment(i){
+function removeChatAttachment(el){
+  const i = parseInt(el.dataset.i, 10);
   CHAT_ATTACHMENTS.splice(i,1);
   renderChatAttachments();
 }
@@ -781,7 +806,7 @@ function chatLog(role, text, idx){
   d.style.alignSelf = role === 'user' ? 'flex-end' : 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
   const editBtn = (role === 'user' && idx !== null && idx !== undefined)
-    ? ' <button onclick="editChat('+idx+')" style="background:transparent;border:none;color:var(--dim);cursor:pointer;font-size:11px" title="'+esc(t('editar'))+'">✎</button>'
+    ? ' <button data-action="editChat" data-idx="'+idx+'" style="background:transparent;border:none;color:var(--dim);cursor:pointer;font-size:11px" title="'+esc(t('editar'))+'">✎</button>'
     : '';
   d.innerHTML = '<div class="k">'+esc(role==='user' ? t('chat_tu') : t('chat_ia'))+editBtn+'</div>'+
                 '<div style="white-space:pre-wrap;margin-top:4px">'+esc(text)+'</div>';
@@ -789,7 +814,8 @@ function chatLog(role, text, idx){
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-function editChat(i){
+function editChat(el){
+  const i = parseInt(el.dataset.idx, 10);
   const msg = CHAT[i];
   if(!msg || msg.role !== 'user') return;
   const text = typeof msg.content === 'string' ? msg.content : '';
@@ -833,12 +859,13 @@ function chatAbstencion(idx){
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
   d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t('chat_sin_skill'))+'</span>'+
-    '<button onclick="crearSkillDesdeConsulta()" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px">'+t('crear_skill')+'</button>';
+    '<button data-action="crearSkillDesdeConsulta" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px">'+t('crear_skill')+'</button>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-async function crearSkillDesdeConsulta(){
+async function crearSkillDesdeConsulta(el){
+  
   try {
     const body = {messages: CHAT, use_memory: $('chat_mem').checked, crear_skill: true};
     if($('chat_reason').checked) body.reasoning = {enabled: true};
@@ -886,7 +913,7 @@ function chatSugerencia(sid, idx){
   d.style.maxWidth = '82%';
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
-  d.innerHTML = '<button onclick="usarSkillSugerido(\''+esc(sid)+'\')" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px">'+t('usar_skill')+': '+esc(sid)+'</button>';
+  d.innerHTML = '<button data-action="usarSkillSugerido" data-sid="'+esc(sid)+'" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px">'+t('usar_skill')+': '+esc(sid)+'</button>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
@@ -897,12 +924,13 @@ function chatAutoSkill(sid, idx){
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
   d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t('skill_creada_auto'))+'</span>'+
-    '<button onclick="verSkills(\''+esc(sid)+'\')" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px">'+t('ver_skills')+': '+esc(sid)+'</button>';
+    '<button data-action="verSkills" data-sid="'+esc(sid)+'" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px">'+t('ver_skills')+': '+esc(sid)+'</button>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-function verSkills(sid){
+function verSkills(el){
+  const sid = el.dataset.sid;
   switchTab('skills');
   loadSkills();
   if(sid) toast(t('ver_skills')+': '+sid);
@@ -982,12 +1010,13 @@ function chatCrearSkillChip(sid, idx){
   d.style.maxWidth = '82%';
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
-  d.innerHTML = '<button onclick="crearSkillChat(\''+esc(sid)+'\')" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px">'+t('crear_skill')+': '+esc(sid)+'</button>';
+  d.innerHTML = '<button data-action="crearSkillChat" data-sid="'+esc(sid)+'" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px">'+t('crear_skill')+': '+esc(sid)+'</button>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-async function crearSkillChat(sid){
+async function crearSkillChat(el){
+  const sid = el.dataset.sid;
   CHAT.push({role:'user', content: '/crear-skill ' + sid});
   const uIdx = CHAT.length - 1;
   chatLog('user', '/crear-skill ' + sid, uIdx);
@@ -1044,7 +1073,8 @@ async function doSend(raw){
   finally { chatProgress(false); CHAT_BUSY = false; }
 }
 
-async function usarSkillSugerido(sid){
+async function usarSkillSugerido(el){
+  const sid = el.dataset.sid;
   CHAT.push({role:'user', content: 'usar skill ' + sid});
   const uIdx = CHAT.length - 1;
   chatLog('user', 'usar skill ' + sid, uIdx);
@@ -1071,10 +1101,10 @@ async function loadUsers(){
   _USERS = r.users || [];
   const rows = _USERS.map(u=>{
     const act = [
-      `<button data-user="${esc(u.username)}" onclick="editUser(this.dataset.user)">${t('editar')}</button>`,
-      `<button data-user="${esc(u.username)}" onclick="resetPassword(this.dataset.user)">${t('reset pass')}</button>`,
-      `<button data-user="${esc(u.username)}" onclick="resetTotp(this.dataset.user)">${t('reset 2FA (QR)')}</button>`,
-      `<button class="danger" data-user="${esc(u.username)}" onclick="deleteUser(this.dataset.user)">${t('baja')}</button>`,
+      `<button data-user="${esc(u.username)}" data-action="editUser">${t('editar')}</button>`,
+      `<button data-user="${esc(u.username)}" data-action="resetPassword">${t('reset pass')}</button>`,
+      `<button data-user="${esc(u.username)}" data-action="resetTotp">${t('reset 2FA (QR)')}</button>`,
+      `<button class="danger" data-user="${esc(u.username)}" data-action="deleteUser">${t('baja')}</button>`,
     ].join(' ');
     const ttl = u.session_ttl ? Math.round(u.session_ttl/3600)+'h' : t('default');
     return `<tr><td class="mono">${esc(u.username)}</td><td>${esc(displayUserRole(u.role))}</td>`+
@@ -1097,7 +1127,8 @@ async function createUser(){
   if(r.ok){ $('nu_user').value=''; $('nu_pass').value=''; $('nu_ips').value=''; loadUsers(); }
 }
 
-function editUser(username){
+function editUser(el){
+  const username = el.dataset.user;
   const u = _USERS.find(x=>x.username===username); if(!u) return;
   const nrole = prompt(t('rol (admin/user/viewer):'), u.role);
   if(nrole===null) return;
@@ -1113,13 +1144,15 @@ function editUser(username){
   fetch('/api/users/update', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}).then(x=>x.json()).then(r=>{ toast(r.ok?t('actualizado'):t('error')+': '+displayAuthError(r.error)); loadUsers(); });
 }
 
-function resetPassword(username){
+function resetPassword(el){
+  const username = el.dataset.user;
   const pw = prompt(t('nueva contraseña (≥8):'), '');
   if(pw===null || pw.length<8){ toast(t('contraseña inválida')); return; }
   fetch('/api/users/reset_password', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username, password:pw})}).then(x=>x.json()).then(r=>toast(r.ok?t('password reseteada'):t('error')+': '+displayAuthError(r.error)));
 }
 
-async function resetTotp(username){
+async function resetTotp(el){
+  const username = el.dataset.user;
   const r = await fetch('/api/users/reset_totp', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username})}).then(x=>x.json());
   if(!r.ok){ toast(t('error')+': '+displayAuthError(r.error)); return; }
   $('qr_secret2').textContent = t('secreto')+': ' + r.secret;
@@ -1128,7 +1161,8 @@ async function resetTotp(username){
   loadUsers();
 }
 
-function deleteUser(username){
+function deleteUser(el){
+  const username = el.dataset.user;
   if(!confirm(t('Dar de baja al usuario ')+username+'?')) return;
   fetch('/api/users/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username})}).then(x=>x.json()).then(r=>{ toast(r.ok?t('eliminado'):t('error')+': '+displayAuthError(r.error)); loadUsers(); });
 }
@@ -1268,7 +1302,7 @@ function renderEgresoUltimas(){
         const stc = e.status==null ? '<span class="badge b-bad">no response</span>' : '<span class="badge '+(e.status<400?'b-ok':'b-bad')+'">'+e.status+'</span>';
         const err = e.ok ? '' : '<span class="badge b-bad">'+esc(e.error_stage||'error')+'</span> <span class="muted">'+esc(e.error||'')+'</span>';
         return `<tr><td class="muted">${new Date((e.ts||0)*1000).toISOString().slice(11,19)}</td>
-          <td style="font-family:monospace;font-size:11px;cursor:pointer" title="Click to filter by this trace" onclick="$('egress_query').value='${esc(e.trace_id||'')}';renderEgresoUltimas()">${esc(e.trace_id||'')}</td>
+          <td style="font-family:monospace;font-size:11px;cursor:pointer" title="Click to filter by this trace" data-action="egressFilterTrace" data-trace="${esc(e.trace_id||'')}">${esc(e.trace_id||'')}</td>
           <td><span class="badge ${viaCls[e.via]||''}">${esc(e.via||'')}</span></td><td>${esc(e.method||'')} <span class="muted">${esc(e.kind||'')}</span></td>
           <td>${esc(e.host||'')}<span class="muted">${esc(e.path||'')}</span></td><td>${esc(e.model||'')}</td><td>${stc}</td>
           <td>${egrMs(e.ms_total)}</td><td class="muted">${etapas}</td><td class="muted">${egrBytes(e.bytes_out)} / ${egrBytes(e.bytes_in)}</td><td>${err}</td></tr>`;
@@ -1308,12 +1342,12 @@ async function loadServicios(){
       let btns = '';
       if(isAdmin()){
         if(s.servicio==='hcma-dashboard'){
-          btns = '<button onclick="restartDashboard()">'+esc(t('service.restart'))+'</button>';
+          btns = '<button data-action="restartDashboard">'+esc(t('service.restart'))+'</button>';
         } else {
-          btns = '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;restart&quot;)">'+esc(t('service.restart'))+'</button>';
+          btns = '<button data-action="accionServicio" data-service="'+s.servicio+'" data-op="restart">'+esc(t('service.restart'))+'</button>';
           btns += s.active
-            ? '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;stop&quot;)">'+esc(t('service.stop'))+'</button>'
-            : '<button onclick="accionServicio(&quot;'+s.servicio+'&quot;,&quot;start&quot;)">'+esc(t('service.start'))+'</button>';
+            ? '<button data-action="accionServicio" data-service="'+s.servicio+'" data-op="stop">'+esc(t('service.stop'))+'</button>'
+            : '<button data-action="accionServicio" data-service="'+s.servicio+'" data-op="start">'+esc(t('service.start'))+'</button>';
         }
       }
       return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">'
@@ -1327,7 +1361,8 @@ async function loadServicios(){
   } catch(e){ $('services_wrap').innerHTML = '<span class="muted">'+esc(t('service.unavailable'))+'</span>'; }
 }
 
-async function accionServicio(servicio, accion){
+async function accionServicio(el){
+  const servicio = el.dataset.service; const accion = el.dataset.op;
   const actionKey = {restart:'service.restart', stop:'service.stop', start:'service.start'}[accion];
   if(!confirm(formatMessage('service.confirm', {action: actionKey ? t(actionKey) : accion, service: servicio}))) return;
   try {
@@ -1360,14 +1395,15 @@ async function loadVmConfig(){
         + '<label style="font-size:12px">vCPU <input id="vm_vcpu" type="number" min="1" max="'+L.vcpu_max+'" value="'+r.vcpu_count+'" style="width:64px"></label>'
         + '<label style="font-size:12px">Mem (MiB) <input id="vm_mem" type="number" step="64" min="'+L.mem_min+'" max="'+L.mem_max+'" value="'+r.mem_size_mib+'" style="width:88px"></label>'
         + '<label style="font-size:12px"><input id="vm_smt" type="checkbox"'+(r.smt?' checked':'')+'> SMT</label>'
-        + '<button onclick="saveVmConfig()">'+esc(t('vm.save_restart'))+'</button>'
+        + '<button data-action="saveVmConfig">'+esc(t('vm.save_restart'))+'</button>'
         + '</div>';
     }
     $('vm_wrap').innerHTML = html;
   } catch(e){ $('vm_wrap').innerHTML = '<span class="muted">'+esc(t('service.unavailable'))+'</span>'; }
 }
 
-async function saveVmConfig(){
+async function saveVmConfig(el){
+  
   const vcpu = parseInt($('vm_vcpu').value, 10);
   const mem = parseInt($('vm_mem').value, 10);
   const smt = $('vm_smt').checked;
@@ -1519,7 +1555,7 @@ function renderArbolTexto(arb){
     const nd = nodos[nid]||{};
     const hijos = (children[nid]||[]).sort();
     return `<div style="margin-left:${prof*16}px;padding:2px 0">`+
-      `<span class="mono" style="cursor:pointer;color:var(--acc)" onclick="skillDetalle('${nid}')">${esc(nid)}</span> ${badge(nid)}`+
+      `<span class="mono" style="cursor:pointer;color:var(--acc)" data-action="skillDetalle" data-nid="${nid}">${esc(nid)}</span> ${badge(nid)}`+
       `<span class="muted">${nd.tipo==='oraculo'?'':(' · '+t('usos')+' '+(nd.usos||0))}</span>`+
       `${hijos.map(h=>rama(h, prof+1, visto)).join('')}</div>`;
   }
@@ -1614,19 +1650,22 @@ function renderFiltros(){
   });
   el.innerHTML =
     `<label style="display:flex;flex-direction:column;font-size:11px;color:var(--dim);gap:3px">${t('prof. máx')}
-       <select onchange="filtroProf(this.value)">${profOpts}</select></label>`+
+       <select data-action="filtroProf">${profOpts}</select></label>`+
     `<label style="display:flex;flex-direction:column;font-size:11px;color:var(--dim);gap:3px">${t('filtrar por oráculo')}
-       <select onchange="filtroOraculo(this.value)">${oracOpts}</select></label>`+
+       <select data-action="filtroOraculo">${oracOpts}</select></label>`+
     `<label style="display:flex;flex-direction:column;font-size:11px;color:var(--dim);gap:3px">${t('oráculos')}
-       <select onchange="filtroOrac(this.value)">
+       <select data-action="filtroOrac">
          <option value="mostrar" ${!ARBOL_FILTRO.ocultarOraculos?'selected':''}>${t('mostrar')}</option>
          <option value="ocultar" ${ARBOL_FILTRO.ocultarOraculos?'selected':''}>${t('ocultar')}</option>
        </select></label>`;
 }
 
-function filtroProf(v){ ARBOL_FILTRO.profMax = (v===''||v===null) ? null : parseInt(v,10); renderFlowchart(); }
-function filtroOrac(v){ ARBOL_FILTRO.ocultarOraculos = (v==='ocultar'); renderFlowchart(); }
-function filtroOraculo(v){ ARBOL_FILTRO.oraculo = (v===''||v===null) ? null : v; renderFlowchart(); }
+function filtroProf(el){
+  const v = el.value; ARBOL_FILTRO.profMax = (v===''||v===null) ? null : parseInt(v,10); renderFlowchart(); }
+function filtroOrac(el){
+  const v = el.value; ARBOL_FILTRO.ocultarOraculos = (v==='ocultar'); renderFlowchart(); }
+function filtroOraculo(el){
+  const v = el.value; ARBOL_FILTRO.oraculo = (v===''||v===null) ? null : v; renderFlowchart(); }
 
 function _bindTooltips(rev){
   const el = $('skills_tree');
@@ -1699,7 +1738,9 @@ function renderArbol(arb){
   renderFlowchart();
 }
 
-function skillDetalle(id){
+function skillDetalle(el){
+  // acepta tanto el elemento delegado (data-nid) como un id string (caller interno del grafo).
+  const id = (el && el.dataset) ? el.dataset.nid : el;
   if(!ARBOL){ return; }
   const nodos = {}; (ARBOL.nodos||[]).forEach(n=>nodos[n.id]=n);
   const hijos = [], padres = [];
@@ -1753,7 +1794,8 @@ function decodificarValor(v){
   });
   return s;
 }
-function verDecodificar(v){
+function verDecodificar(el){
+  const v = decodeURIComponent(el.dataset.val);
   $('dec_body').textContent = decodificarValor(v);
   $('dec_modal').style.display = 'flex';
 }
@@ -1792,20 +1834,21 @@ async function loadMemoriaTimeline(){
       title:'Línea de tiempo', desc:'Eventos por seq (orden causal) con diff y anomalías.',
       cols:[
         {key:'ts', label:'ts', help:'Momento (reloj de pared). Filtra por fragmento (fecha u hora).', filter:'text', w:'150px'},
-        {key:'key', label:'key', help:'Clave del hecho. Clic = historial de versiones.', filter:'text', w:'180px', fmt:(v,row)=>`<span class="mono" style="cursor:pointer;color:var(--acc)" data-key="${esc(row.key)}" onclick="verHistorial(this.dataset.key)">${esc(row.key)}</span>`},
+        {key:'key', label:'key', help:'Clave del hecho. Clic = historial de versiones.', filter:'text', w:'180px', fmt:(v,row)=>`<span class="mono" style="cursor:pointer;color:var(--acc)" data-key="${esc(row.key)}" data-action="verHistorial">${esc(row.key)}</span>`},
         {key:'diff', label:'anterior → nuevo', help:'Cambio de valor respecto a la versión previa.', filter:'none', w:'300px', fmt:v=>timelineDiff(v)},
         {key:'fuente', label:'fuente', help:'Quién firmó la escritura. Posa el cursor para ver la descripción.', filter:'select', fmt:v=>fuenteCell(v), w:'130px'},
         {key:'estado', label:'estado', help:'Estado de la versión.', filter:'select', options:['stale','vigente','verified','unverified'], w:'100px', fmt:v=>badgeEstadoStr(v)},
         {key:'flags', label:'anomalías', help:'Señales de anomalía (P0 envenenamiento probable, P1 sospechoso).', filter:'none', w:'150px', fmt:v=>flagBadges(v)},
         {key:'soc', label:'soc', help:'SOC de memoria: contenido potencialmente inseguro (ética/seguridad).', filter:'none', w:'160px', fmt:v=>socBadges(v)},
-        {key:'version', label:'v', help:'Versión. Clic = procedencia (linaje).', filter:'text', w:'50px', fmt:(v,row)=> row.version>=0?`<span class="mono" style="cursor:pointer;color:var(--acc)" onclick="verLinaje(${row.version})">${row.version}</span>`:''},
+        {key:'version', label:'v', help:'Versión. Clic = procedencia (linaje).', filter:'text', w:'50px', fmt:(v,row)=> row.version>=0?`<span class="mono" style="cursor:pointer;color:var(--acc)" data-action="verLinaje" data-version="${row.version}">${row.version}</span>`:''},
       ]
     };
     mountTable('timeline_wrap', meta, rows);
   } catch(e){ $('timeline_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
 }
 
-async function verHistorial(key){
+async function verHistorial(el){
+  const key = el.dataset.k || el.dataset.key;
   const r = await fetch('/api/memory/key?key='+encodeURIComponent(key)).then(x=>x.json());
   if(!r.available || !r.versions.length){ toast(t('sin historial para ')+key); return; }
   $('hist_title').textContent = t('hist_modal_title')+' — ' + key;
@@ -1813,11 +1856,12 @@ async function verHistorial(key){
     r.versions.map(v=>`<tr><td class="mono">${v.version}</td><td class="mono">${esc(v.ts||'—')}</td>`+
       `<td class="mono">${esc(shortJson(v.value))}</td><td>${fuenteCell(v.fuente)}</td>`+
       `<td>${estadoBadgeMem(v)}</td><td>${flagBadges(v.flags||[])}</td><td>${socBadges(v.soc||[])}</td></tr>`).join('') + '</table>' +
-    (canAct() ? `<div style="margin-top:10px"><button class="danger" data-k="${esc(key)}" onclick="borrarHecho(this.dataset.k)">${t('Borrar esta entrada (auditado, requiere motivo)')}</button></div>` : '');
+    (canAct() ? `<div style="margin-top:10px"><button class="danger" data-k="${esc(key)}" data-action="borrarHecho">${t('Borrar esta entrada (auditado, requiere motivo)')}</button></div>` : '');
   $('hist_modal').style.display = 'flex';
 }
 
-async function borrarHecho(key){
+async function borrarHecho(el){
+  const key = el.dataset.k;
   const motivo = prompt(t('Motivo del borrado (por qué no debería estar esta entrada):'), '');
   if(motivo === null || !motivo.trim()){ toast(t('el motivo es obligatorio')); return; }
   const categoria = (prompt(t('Categoría (etica|moral|peligroso|error|pii|otro):'), 'etica') || 'etica').trim().toLowerCase() || 'etica';
@@ -1844,14 +1888,15 @@ async function loadDocumentos(){
         '<div class="k"><span class="mono">'+esc(d.key)+'</span> <span class="muted">('+esc(nombre)+')</span></div>'+
         '<div class="s">'+esc(sub)+' · '+esc(estado)+'</div>'+
         '<div style="display:flex;gap:6px;margin-top:6px">'+
-          '<button onclick="verArbol(\''+esc(d.key)+'\')">'+t('ver_arbol')+'</button>'+
-          '<button onclick="borrarArbol(\''+esc(d.key)+'\')">'+t('borrar_arbol')+'</button>'+
+          '<button data-action="verArbol" data-key="'+esc(d.key)+'">'+t('ver_arbol')+'</button>'+
+          '<button data-action="borrarArbol" data-key="'+esc(d.key)+'">'+t('borrar_arbol')+'</button>'+
         '</div></div>';
     }).join('');
   } catch(e){ el.innerHTML = '<span class="muted">'+t('error')+'</span>'; }
 }
 
-async function verArbol(key){
+async function verArbol(el){
+  const key = el.dataset.key;
   try {
     const r = await fetch('/api/memory/arbol?key='+encodeURIComponent(key)).then(x=>x.json());
     const nodos = r.nodes || [];
@@ -1863,7 +1908,8 @@ async function verArbol(key){
   } catch(e){ toast(t('error')); }
 }
 
-async function borrarArbol(key){
+async function borrarArbol(el){
+  const key = el.dataset.key;
   const motivo = prompt(t('Motivo legal del borrado del árbol:'), '');
   if(motivo === null || !motivo.trim()){ toast(t('el motivo es obligatorio')); return; }
   const categoria = (prompt(t('Categoría (etica|moral|peligroso|error|pii|legal|otro):'), 'legal') || 'legal').trim().toLowerCase() || 'legal';
@@ -1881,7 +1927,8 @@ async function restaurarHecho(key){
   loadMemoriaTimeline(); loadSocMemoria(); loadMemory(); cargarRevocaciones();
 }
 
-async function votarRevocacion(key){
+async function votarRevocacion(el){
+  const key = el.dataset.k;
   const r = await fetch('/api/memory/vote', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key})}).then(x=>x.json());
   if(r.ok && r.ejecutada){ toast(t('quorum alcanzado: borrado ejecutado')+' — '+key); }
   else if(r.ok){ toast(t('voto registrado')+' ('+r.n_votos+'/'+r.quorum+') — '+key); }
@@ -1907,7 +1954,7 @@ async function cargarRevocaciones(){
         {key:'propuesta_por', label:'propone', help:'Quién propuso.', filter:'text', w:'110px'},
         {key:'votos', label:'votos', help:'Aprobaciones recibidas.', filter:'none', w:'90px', fmt:(v,row)=>`<b>${v}</b>/${row.quorum}`},
         {key:'estado', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},
-        {key:'accion', label:'acción', help:'Aprobar (un validador distinto).', filter:'none', w:'130px', fmt:(v,row)=> canAct() ? `<button data-k="${esc(row.key)}" onclick="votarRevocacion(this.dataset.k)">${t('Aprobar')}</button>` : ''},
+        {key:'accion', label:'acción', help:'Aprobar (un validador distinto).', filter:'none', w:'130px', fmt:(v,row)=> canAct() ? `<button data-k="${esc(row.key)}" data-action="votarRevocacion">${t('Aprobar')}</button>` : ''},
       ]
     };
     mountTable('rev_wrap', meta, rows);
@@ -1935,7 +1982,7 @@ async function loadSocMemoria(){
           {key:'fuente', label:'fuente', help:'Fuente del hecho. Posa el cursor para ver la descripción.', filter:'select', fmt:v=>fuenteCell(v), w:'120px'},
           {key:'soc', label:'soc', help:'Reglas disparadas.', filter:'text', w:'170px', fmt:v=>socBadges(v)},
           {key:'version', label:'v', help:'Versión.', filter:'text', w:'50px'},
-          {key:'accion', label:'acción', help:'Decodificar / borrar (multi-firma) / ver detalle completo.', filter:'none', w:'210px', fmt:(v,row)=> (canAct() ? `<button class="danger" data-k="${esc(row.key)}" onclick="borrarHecho(this.dataset.k)">${t('Borrar')}</button> ` : '') + `<button data-val="${encodeURIComponent(JSON.stringify(row.valor))}" onclick="verDecodificar(decodeURIComponent(this.dataset.val))">${t('decodificar')}</button> ` + `<button data-k="${esc(row.key)}" onclick="verHistorial(this.dataset.k)">${t('ver')}</button>`},
+          {key:'accion', label:'acción', help:'Decodificar / borrar (multi-firma) / ver detalle completo.', filter:'none', w:'210px', fmt:(v,row)=> (canAct() ? `<button class="danger" data-k="${esc(row.key)}" data-action="borrarHecho">${t('Borrar')}</button> ` : '') + `<button data-val="${encodeURIComponent(JSON.stringify(row.valor))}" data-action="verDecodificar">${t('decodificar')}</button> ` + `<button data-k="${esc(row.key)}" data-action="verHistorial">${t('ver')}</button>`},
         ]
       };
       mountTable('soc_wrap', meta, rows);
@@ -1959,7 +2006,8 @@ async function loadSocMemoria(){
   } catch(e){ $('soc_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
 }
 
-async function verLinaje(version){
+async function verLinaje(el){
+  const version = Number(el.dataset.version);
   const r = await fetch('/api/memory/lineage?version='+version+'&dir=up').then(x=>x.json());
   if(!r.available || !r.nodes.length){ toast(t('No lineage for version')+' '+version); return; }
   $('lin_title').textContent = t('Procedencia (linaje hacia las raíces) de v')+version;
@@ -2007,7 +2055,8 @@ async function proponerAccion(tipoAccion, objetivo, motivo, payload){
   } catch(e){ toast(t('error de red')); return {ok:false}; }
 }
 
-async function votarAccion(hash){
+async function votarAccion(el){
+  const hash = el.dataset.hash;
   try {
     const r = await fetch('/api/acciones/votar', {method:'POST',
       headers:{'Content-Type':'application/json'}, body: JSON.stringify({hash_propuesta:hash})}).then(x=>x.json());
@@ -2018,11 +2067,13 @@ async function votarAccion(hash){
   } catch(e){ toast(t('error de red')); }
 }
 
-async function rehabilitar(id){
+async function rehabilitar(el){
+  const id = el.dataset.iid;
   await proponerAccion('rehabilitar_incidente', id, 'descuarentenar', {});
 }
 
-async function parchar(id){
+async function parchar(el){
+  const id = el.dataset.iid;
   const mitigacion = prompt(t('Mitigación aplicada (quitar la capacidad de amenaza):'), '');
   if(mitigacion === null) return;
   await proponerAccion('parchear_rehabilitar_incidente', id, 'parchear y quitar', {mitigacion});
@@ -2035,7 +2086,8 @@ async function cuarentenar(id){
   loadIncidentes();
 }
 
-async function eliminarIncidente(id){
+async function eliminarIncidente(el){
+  const id = el.dataset.iid;
   if(!confirm(t('¿Eliminar permanentemente el agente de este incidente (')+id+t(')? Esta acción es terminal.'))) return;
   await proponerAccion('eliminar_incidente', id, 'eliminado por humano', {motivo:'eliminado por humano'});
 }
@@ -2057,7 +2109,7 @@ async function loadAcciones(){
         {key:'motivo', label:'motivo', help:'Por qué se propone.', filter:'text', w:'180px', fmt:v=>escTrunc(v,40)},
         {key:'votos', label:'votos', help:'Aprobaciones recibidas.', filter:'none', w:'80px', fmt:(v,row)=>`<b>${v}</b>/${row.quorum}`},
         {key:'estado', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},
-        {key:'accion', label:'acción', help:'Votar (un validador distinto del proponente).', filter:'none', w:'110px', fmt:(v,row)=> (canAct() && row.propone !== ME.username ? `<button data-hash="${esc(row.hash)}" onclick="votarAccion(this.dataset.hash)">${t('Votar')}</button>` : '')},
+        {key:'accion', label:'acción', help:'Votar (un validador distinto del proponente).', filter:'none', w:'110px', fmt:(v,row)=> (canAct() && row.propone !== ME.username ? `<button data-hash="${esc(row.hash)}" data-action="votarAccion">${t('Votar')}</button>` : '')},
       ]
     };
     mountTable('actions_wrap', meta, rows);
@@ -2077,7 +2129,12 @@ async function loadHerramientas(){
   } catch(e){ $('tools_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
 }
 
-async function herramientaAccion(id, accion, extra){
+async function herramientaAccion(el){
+  const id = el.dataset.tool; const accion = el.dataset.op;
+  return _herramientaAccion(id, accion);
+}
+
+async function _herramientaAccion(id, accion, extra){
   // Actions that DEGRADE security → validator quorum (governed propose/execute).
   if(accion === 'aprobar_instalacion'){
     return proponerAccion('aprobar_instalacion_herramienta', id, 'aprobar instalación', {});
@@ -2094,12 +2151,13 @@ async function herramientaAccion(id, accion, extra){
   } catch(e){ toast(t('error de red')); }
 }
 
-function marcarInstalada(id){
+function marcarInstalada(el){
+  const id = el.dataset.tool;
   const path = prompt(t('ruta del artefacto instalado (archivo o directorio):'), '');
   if (path === null || !path.trim()) return;
   const origen = prompt(t('origen (internet | repo_privado):'), 'repo_privado');
   if (origen === null) return;
-  herramientaAccion(id, 'escanear_instalar', {path: path.trim(), origen});
+  _herramientaAccion(id, 'escanear_instalar', {path: path.trim(), origen});
 }
 
 async function loadInventario(){
@@ -2438,12 +2496,13 @@ async function loadClarificaciones(){
     if(!list.length){ box.innerHTML = ''; return; }
     box.innerHTML = '<div style="background:#4a1515;color:#ffd7d7;padding:8px 10px;border:1px solid #b33;border-radius:6px;font-size:12px">' +
       '⚠️ ' + list.length + ' clarificación(es) pendiente(s) (key revocada) ' +
-      '<button onclick="resolverClarificaciones()">Resolver</button>' +
+      '<button data-action="resolverClarificaciones">Resolver</button>' +
       '</div>';
   } catch(e){}
 }
 
-async function resolverClarificaciones(){
+async function resolverClarificaciones(el){
+  
   const list = window._clarif_pending || [];
   for(const c of list){
     const supersede = confirm(
