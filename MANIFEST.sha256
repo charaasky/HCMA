@@ -1,5 +1,5 @@
 {
- "commit": "a7118250fd2815b139c002d02b3b2877fc1e61ef",
+ "commit": "5c61ee2e2270abca744d12f36a7dbecb791c9e84",
  "files": {
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
   "architecture/benchmark/bench_117.py": "a067004b83cd79138af915abe2e54cb3e776a36ae5d08d0f4ce2c5db14644a04",
@@ -548,7 +548,7 @@
   "hcma/_core/sqlite_memory.py": "c3036addf494ca2e4537036058b8ae5929baf51e5b1f4829e710c894af33dbee",
   "hcma/memory.py": "f5c3b4b95bdd34c79f89632ba8358ff150ea35b33fdeed3f1a36ef4185b8ef87",
   "hcma/recall.py": "282d203b111303c68a8a996fd3702189c30c7541e0efa2f5253c93e2d2d00cd3",
-  "spec/lean/HCMA.declaraciones.json": "ebc75cbd716d63fed753ca5b7c61e3ce5684014e7eeb67419ed0f511c286e9d0",
+  "spec/lean/HCMA.declaraciones.json": "abffe978e5d9ebd2ee7570786a77131e59763d9ca7ad857a5eb8ddc7bf257ddc",
   "spec/lean/HCMA.lean": "a01f800612cbd0835ae670b48616161d4fe38877b743c9c83246921855eb0e7c",
   "spec/lean/lakefile.lean": "8a894526f8c70a329abeb82a90486e44b798b2bf5f4306558fda983ec20a97d0",
   "spec/thread/filtro.py": "3fac3361b15ae925ead5507d337a26f16f71047f24d0b8ec20a44f9ad64319a5",

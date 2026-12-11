@@ -19,6 +19,18 @@ or independent source for the new expected value).
 - **Verificado por ejecución** — `test_lean_spec_audit.py` con `HCMA_LEAN_BIN=/nonexistent` pasa de
   "skipped" a "failed" (surge el desfase de `HCMA.declaraciones.json`); un skip legítimo sigue OK.
 
+## Fix (spec): regenerar `HCMA.declaraciones.json` (desfase acumulado) — 2026-12-11
+
+- **Golden** `spec/lean/HCMA.declaraciones.json` — regenerado con `--generate-manifest` para
+  reconciliar el manifiesto por declaración con `HCMA.lean` (146 → 167 declaraciones). El desfase se
+  acumuló en 3 commits que tocaron `.lean` sin regenerar el manifiesto: `be17913` (#103, clausura
+  transitiva de lineage), `8d01c30` (comentario firma Ed25519→esquema activo) y `0fb9848` (dirección
+  de aristas + completitud `retractWhere_allUnchanged`). Con el collector pytest ya honesto, este
+  desfase pasaba el CI en rojo.
+- **Verificado por ejecución** — `lean spec/lean/HCMA.lean` compila limpio (exit 0); el diff del JSON
+  suma las 21 declaraciones nuevas de lineage y actualiza `Authorization`/`lean_sha256`, coherente con
+  los 3 commits citados (catch-up del spec ya commiteado, no una validación de un cambio accidental).
+
 ## Fix (security): verify() full en el per-op + `hcma-ctl` fail-closed en el UID del monitor — 2026-12-11
 
 - **Fix** `architecture/scripts/monitor_facade.py` — las DOS llamadas de producción a
