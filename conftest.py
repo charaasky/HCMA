@@ -42,6 +42,40 @@ _ROOT = pathlib.Path(__file__).resolve().parent
 
 _DEF_TEST_RE = re.compile(r"(?m)^\s*def test_")
 
+# Razones de skip LEGÍTIMAS: dependencias/entorno ausentes en CI o en un checkout limpio
+# (Lean, PyMuPDF, web_search/pint, KVM/Firecracker, ngspice, OpenFOAM, numpy, firma, telemetría
+# real, clave de red). Un skip cuya razón NO matchea esta allowlist es un FALLO: cobertura que
+# desapareció sin revisión (el verde del CI deja de significar lo que dice).
+ALLOWED_SKIP_PATTERNS = (
+    "firecracker",    # VM end-to-end (requiere KVM)
+    "kvm",
+    "leanchecker",    # validación integral de Lean (sandbox/leanchecker); evita matchear "clean"
+    "sandbox, lean",
+    "fitz",           # PyMuPDF (extracción de PDFs)
+    "pymupdf",
+    "pint",           # web_search / prototype (solo en .deps)
+    "prototype",
+    "web_search",
+    "ngspice",
+    "openfoam",
+    "numpy",
+    "cryptography",
+    "paquete hcma",
+    "telemetry.db",
+    "openrouter",
+    "api_key",
+    "mldsa",          # ML-DSA (cryptography<45)
+    "ml-dsa",
+    ".deps",          # dependencia faltante en .deps
+    "dependencia",
+)
+
+
+def _skip_allowed(line: str) -> bool:
+    """Un skip cuenta como permitido solo si su razón matchea la allowlist de dependencias/entorno."""
+    low = line.lower()
+    return any(p in low for p in ALLOWED_SKIP_PATTERNS)
+
 
 class ScriptTestFile(pytest.File):
     def collect(self):
@@ -70,6 +104,14 @@ class ScriptTestItem(pytest.Item):
             pytest.fail(f"exit {r.returncode}:\n{tail}", pytrace=False)
         skip_lines = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("SKIP:")]
         if skip_lines:
+            unexpected = [ln for ln in skip_lines if not _skip_allowed(ln)]
+            if unexpected:
+                tail = "\n".join(out.strip().splitlines()[-30:])
+                pytest.fail(
+                    "skip NO permitido (revisá ALLOWED_SKIP_PATTERNS en conftest.py): "
+                    f"{unexpected[-1]}\n{tail}",
+                    pytrace=False,
+                )
             pytest.skip(skip_lines[-1])
 
     def reportinfo(self):

@@ -8,6 +8,33 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (tests): gate de skips — un skip fuera de la allowlist es un fallo — 2026-12-11
+
+- **Fix** `conftest.py` — `runtest()` valida cada `SKIP:` (a inicio de línea) contra
+  `ALLOWED_SKIP_PATTERNS` (Lean, fitz/PyMuPDF, pint/web_search, KVM/Firecracker, ngspice, OpenFOAM,
+  numpy, firma, telemetría real, clave de red, `.deps`). Un skip con razón NO permitida falla en vez
+  de quedar como `skipped` silencioso: el verde del CI ya no puede perder cobertura sin alertar.
+- **Verificado por ejecución** — las 13 razones legítimas actuales matchean la allowlist; un `SKIP:`
+  desconocido da `failed` y uno legítimo sigue dando `skipped` (probado con un test temporal).
+
+## Fix (attestation): atestar la infraestructura de test/CI — 2026-12-11
+
+- **Fix** `hcma_attest.py` — `BASES` suma `tests` y `.gitlab-ci`, y `PINNED` suma `conftest.py`,
+  `pyproject.toml`, `.github/workflows/ci.yml` y `.gitlab-ci.yml`. Antes, cambiar el collector pytest,
+  la config de pytest, o los workflows de CI (lo que define "verde") no tocaba el manifest: un
+  atacante (o un descuido) podía alterar qué se ejecuta/verifica sin que la atestación lo viera.
+- **Verificado por ejecución** — `--sign` re-genera el manifest con el nuevo alcance y
+  `--check --require-signature --pin f857…` da verde sobre el árbol completo.
+
+## Test: fail-closed del UID del monitor en `hcma_proxy_daemon.main()` — 2026-12-11
+
+- **Test** `architecture/scripts/test_proxy_daemon_uid.py` (nuevo) — cubre `main()` (el test previo
+  solo cubría `_atender_frame`): sin UID resuelto `main()` muere (exit 1) antes de crear el socket;
+  con UID resuelto prosigue al socket. El unit `hcma-proxy.service` ya carga `EnvironmentFile=
+  /etc/hcma/uids.env` (requerido) y `hcma-setup.sh` genera `uids.env` en el paso [1/6] antes de
+  instalar/arrancar las unidades, así que el proxy no queda sin arrancar por este cambio.
+- **Verificado por ejecución** — `test_proxy_daemon_uid.py` 0 FAIL.
+
 ## Fix (tests): el collector pytest ya no enmascara un fallo como skip — 2026-12-11
 
 - **Fix** `conftest.py` — `ScriptTestItem.runtest()` chequea `returncode` ANTES del marcador de
