@@ -53,9 +53,11 @@ mount -t sysfs sysfs "$ROOTFS/sys" 2>/dev/null || true
 mount --bind /dev "$ROOTFS/dev" 2>/dev/null || true
 cp -L /etc/resolv.conf "$ROOTFS/etc/resolv.conf" 2>/dev/null || true
 _cleanup_chroot() {
-  umount "$ROOTFS/dev" 2>/dev/null || true
-  umount "$ROOTFS/sys" 2>/dev/null || true
-  umount "$ROOTFS/proc" 2>/dev/null || true
+  # umount normal; si falla (un elan/curl colgado con fd abierto), umount -l (lazy) como fallback
+  # para no dejar montajes fantasma colgando de una corrida anterior.
+  for m in "$ROOTFS/dev" "$ROOTFS/sys" "$ROOTFS/proc"; do
+    umount "$m" 2>/dev/null || umount -l "$m" 2>/dev/null || true
+  done
   rm -f "$ROOTFS/etc/resolv.conf"
 }
 trap _cleanup_chroot EXIT

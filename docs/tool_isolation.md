@@ -184,11 +184,12 @@ es real". Ver `tool_guest.py::_run_lean`.
    **pineados** (`HCMA_LEAN_VERSION`, default `v4.36.0` = `spec/lean/lean-toolchain`), `tool_guest.py`
    + `monitor_ipc.py`, e `/init` (`tool_guest_init`) que monta pseudo-fs, corre el guest one-shot y
    apaga. Sin shell interactiva, sin red.
-2. Arrancar a mano: copiar `rootfs-lean.ext4` a `/var/lib/hcma-firecracker/`, arrancar Firecracker
-   con `config-lean.json` (`guest_cid=4`, **256 MiB**, vsock base `/run/hcma/vsock-tool.sock`), y
-   correr `sudo python3 tool_listener.py [archivo.lean]` (one-shot: manda UN `tool_task`, recibe e
-   imprime el `tool_result` crudo). Capturar los 3 tiempos del serial console (`init start` /
-   `connected` / `done`). **Requiere `/dev/kvm`** (host, no CI).
+2. Arrancar a mano: copiar `rootfs-lean.ext4` a `/var/lib/hcma-firecracker/`, crear el dir del
+   api-sock (`sudo mkdir -p /run/hcma-firecracker`, que en producción lo crea el unit), arrancar
+   Firecracker con `config-lean.json` (`guest_cid=4`, **256 MiB**, vsock base
+   `/run/hcma/vsock-tool.sock`), y correr `sudo python3 tool_listener.py [archivo.lean]` (one-shot:
+   manda UN `tool_task`, recibe e imprime el `tool_result` crudo). Capturar los 3 tiempos del serial
+   console (`init start` / `connected` / `done`). **Requiere `/dev/kvm`** (host, no CI).
 3. Recién ahí, el supervisor (con los tiempos reales de arranque ya medidos, no estimados).
 
 ## Residual (honestidad)
@@ -199,3 +200,17 @@ es real". Ver `tool_guest.py::_run_lean`.
   VM, una tool sigue corriendo en el host.
 - La rotación por CVE y el kill de tareas en vuelo están **diseñados pero no implementados**.
 - El perfil por-tool del vigilante (§4) es diseño; hay que implementarlo como política verificable.
+
+## Aprendizajes de este ciclo (build + atestación)
+
+- **Inflado del manifest por build-artifact**: un build fallido que deja `rootfs-lean/` (rootfs de
+  Debian con cientos de `.py`/`.sh`) infló la atestación de 558 → 1181 archivos al correr `--sign` a
+  ciegas. Se corrigió agregando `rootfs-lean` a `EXCLUDED_DIRS` (`hcma_attest.py`) + `norecursedirs`
+  (`pyproject.toml`), y un **warning no bloqueante** en `generate()` cuando el conteo cambia
+  >50 archivos o >10% (alerta temprana ante un árbol colado, no corrección a mano).
+- **chroot sin `/proc`**: `elan` (Rust) falla `no /proc/self/exe available` sin `/proc` montado. El
+  build monta `proc`/`sys`/`dev` + `resolv.conf` con `trap` de limpieza, y `umount -l` (lazy) como
+  fallback si queda un proceso colgado con fd abierto (no dejar montajes fantasma).
+- **API socket**: la convención es `/run/hcma-firecracker/` (default de `launch.py`/`launch_vmm.py`,
+  creado por `RuntimeDirectory` del unit). El test manual debe `mkdir -p` ese dir (mismo path,
+  distinto filename `api-lean.sock`); no hay conflicto agent-vs-Lean hardcodeado.
