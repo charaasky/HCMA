@@ -31,32 +31,38 @@ def _bulk_fanout(db, n):
 
 def main():
     n = 10000
-    db = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "escala.db"))
+    # TemporaryDirectory respeta TMPDIR y limpia solo al salir (antes, mkdtemp() sin cleanup
+    # filtraba ~2.8 MB por corrida y llenaba /tmp).
+    with tempfile.TemporaryDirectory() as td:
+        db = HCMAMemorySQLite(os.path.join(td, "escala.db"))
+        # El bulk-load FTS5 usa archivos temporales de SQLite para el merge/sort; en /tmp (a veces
+        # un tmpfs chico en CI) falla con SQLITE_FULL ("database or disk is full"). temp_store=MEMORY
+        # evita el archivo temporal, local a esta conexión (sin tocar el proceso ni TMPDIR global).
+        db.conn.execute("PRAGMA temp_store = MEMORY")
 
-    t0 = time.time()
-    _bulk_fanout(db, n)
-    print(f"1) carga fan-out: {n} derivados + 1 input en {time.time()-t0:.2f}s")
+        t0 = time.time()
+        _bulk_fanout(db, n)
+        print(f"1) carga fan-out: {n} derivados + 1 input en {time.time()-t0:.2f}s")
 
-    t0 = time.time()
-    st = db.state()
-    print(f"2) state(): {len(st)} hechos vigentes en {(time.time()-t0)*1000:.1f}ms")
+        t0 = time.time()
+        st = db.state()
+        print(f"2) state(): {len(st)} hechos vigentes en {(time.time()-t0)*1000:.1f}ms")
 
-    t0 = time.time()
-    r = db.search("d_5000")
-    print(f"3) FTS buscar 'd_5000': {r[0]['key'] if r else 'sin match'} en {(time.time()-t0)*1000:.1f}ms")
+        t0 = time.time()
+        r = db.search("d_5000")
+        print(f"3) FTS buscar 'd_5000': {r[0]['key'] if r else 'sin match'} en {(time.time()-t0)*1000:.1f}ms")
 
-    t0 = time.time()
-    db.write("in_x", 200.0, source="usuario", verified=True)
-    t_inv = time.time() - t0
-    vigentes = len(db.state())
-    stale = db.conn.execute("SELECT COUNT(*) FROM facts WHERE stale=1").fetchone()[0]
-    print(f"4) corrección in_x: {t_inv*1000:.1f}ms → {stale} derivados stale, vigentes={vigentes}")
-    assert vigentes == 1 and stale == n, (vigentes, stale)
+        t0 = time.time()
+        db.write("in_x", 200.0, source="usuario", verified=True)
+        t_inv = time.time() - t0
+        vigentes = len(db.state())
+        stale = db.conn.execute("SELECT COUNT(*) FROM facts WHERE stale=1").fetchone()[0]
+        print(f"4) corrección in_x: {t_inv*1000:.1f}ms → {stale} derivados stale, vigentes={vigentes}")
+        assert vigentes == 1 and stale == n, (vigentes, stale)
 
-    # estado del DB en disco
-    size = os.path.getsize(db.path)
-    db.close()
-    print(f"5) tamaño del archivo SQLite: {size/1024:.0f} KB")
+        size = os.path.getsize(db.path)
+        db.close()
+        print(f"5) tamaño del archivo SQLite: {size/1024:.0f} KB")
     print("\n✅ ESCALA OK: 10k hechos, invalidación fan-out correcta y rápida.")
 
 

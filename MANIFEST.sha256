@@ -1,5 +1,5 @@
 {
- "commit": "c4a740a216c2e76399ac70e069cfecf85fa55577",
+ "commit": "4f1be6c6ed09b26f0067730d2b63de2e8a071b50",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   ".gitlab-ci.yml": "5c8b506897e0c8085141a43eb781bebeaf6070e9682e159293551075c9bc3180",
@@ -488,7 +488,7 @@
   "architecture/scripts/test_review_fixes_2026.py": "ac4bd297d15968646066de0a1e9e4160e34a3aa0937a1eb99da45e8e04879525",
   "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
   "architecture/scripts/test_safe_mode_enforced.py": "e03d4b9549344c5a4b9a083cbd6a28cf8ff26cb9a4a70e064b0a7ef6c059778d",
-  "architecture/scripts/test_scale.py": "04bdd3a7d67a5b497097c8310dd2ae693623dddcf23122f64517272f8ed0cb57",
+  "architecture/scripts/test_scale.py": "dca5709d1e62dfc1de6722e6ec39d11159b76806cdc10dc31484dbdca0472462",
   "architecture/scripts/test_scope_router.py": "d59802831cdb0ea39fabdf64c12791424203e2ff01ed09d6f64b167a34c10b20",
   "architecture/scripts/test_second_order.py": "f70ac0e0ec08565dba70c842bfd856347df254321294f61cb9c7ae89edb13a22",
   "architecture/scripts/test_selector.py": "e6dfcf98653d7b70118a9f822c3f9583069ee15d29bcb9e0494fc958e83462ef",
