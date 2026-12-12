@@ -49,6 +49,18 @@ function egressFilterTrace(el){
   renderEgresoUltimas();
 }
 
+/* ── wrappers para los controles ESTÁTICOS de index.html (CSP sin inline handlers) ──
+   El listener delegado llama fn(el, ev); estas wrappers adaptan los handlers que tomaban
+   argumentos (this.value, constantes, ids) a la firma (el, ev). */
+function langSelect(el){ setLang(el.value); }
+function tabButton(el){ switchTab(el.dataset.tab); }
+function sistemaWindow(el){ setSistemaVentana(el.dataset.w); }
+function egresoWindow(el){ setEgresoVentana(Number(el.dataset.sec)); }
+function llmModelSelectEl(el){ llmModelSelect('llm_model','llm_model_custom'); }
+function loadFreeModels(el){ loadProviderModels(true); }
+function clickTarget(el){ $(el.dataset.target).click(); }
+function closeModal(el){ $(el.dataset.target).style.display = 'none'; }
+
 
 const savedLang = localStorage.getItem('hcma_lang');
 let LANG = LANGS.some(l => l.code === savedLang) ? savedLang : 'en';
