@@ -8,6 +8,23 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Cierre real de #178 — handlers inline ESTÁTICOS de index.html (CSP script-src) — 2026-12-11
+
+- **Fix (completa #178)** — la entrada anterior de #178 solo convirtió los handlers generados por
+  `innerHTML` en `dashboard.js`; los atributos ESTÁTICOS de `index.html` (48 `onclick`/`onchange`/
+  `oninput`) quedaron sin tocar y, con `script-src` sin `'unsafe-inline'`, el navegador los bloquea
+  (login/tabs/chat no funcionaban; no se había probado en browser).
+- **Fix** `architecture/dashboard/index.html` — los 48 handlers inline se reemplazan por
+  `data-action="fn"` (+ `data-*` para los argumentos), consistente con la delegación existente
+  (`dashboard.js` `_delegate`, listener `click`/`input`/`change`).
+- **Fix** `architecture/dashboard/assets/dashboard.js` — 8 wrappers delegados para los handlers que
+  tomaban argumentos (`langSelect`, `tabButton`, `sistemaWindow`, `egresoWindow`, `llmModelSelectEl`,
+  `loadFreeModels`, `clickTarget`, `closeModal`); el resto usa la fn global directa (firma `(el, ev)`).
+- **Test** `architecture/dashboard/test_frontend_defenses.py` — nueva aserción "index.html sin
+  handlers inline" para que una regresión a `onclick=` rompa el test.
+- **Verificado por ejecución** — `test_frontend_defenses.py` 0 FAIL; `node --check dashboard.js` OK;
+  `grep '\son[a-z]+\s*=' index.html` sin matches.
+
 ## Tool isolation: pin de imagen fail-closed + verificación formal (3 fases) — 2026-12-11
 
 - **Fix** `architecture/scripts/tool_guest.py` — `leanchecker` invoca `lean` como proceso EXTERNO

@@ -1,5 +1,5 @@
 {
- "commit": "cd8f4bec0037a88bddd97661f20b9a90bf0c5c7e",
+ "commit": "e651709387fd406552d80b5d9a54ff59c0dd11dc",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   ".gitlab-ci.yml": "5c8b506897e0c8085141a43eb781bebeaf6070e9682e159293551075c9bc3180",
@@ -73,7 +73,7 @@
   "architecture/dashboard/test_document_deletion.py": "a8d5a1f82f9f1be4003495538793b207fd136f7e6b22c013092f4928ac6c8177",
   "architecture/dashboard/test_egress.py": "b973f680832cf9fa6fb8d7774130bf1e32cd5c5aed921911381b11246bb1526a",
   "architecture/dashboard/test_execute_skill.py": "f4c5f955e3b7b9d532c4e97626a08329c9d3e81a43b84433e1cdc5c6669fe0ca",
-  "architecture/dashboard/test_frontend_defenses.py": "a76f19cd8962b3d067dd7afc9f02fab70f4af1ed970ab54b557cf8db539f937a",
+  "architecture/dashboard/test_frontend_defenses.py": "2e84f700fa0ca1f523ce2f8f092fce914003d9d0ab5a87505bde69f8ad129c7a",
   "architecture/dashboard/test_gateway_egreso.py": "89dc0275349af7c8fc5848b9469f768f731b51fbeb2347b244f194e60a4d6196",
   "architecture/dashboard/test_gateway_memory_503.py": "55d250c603b9cbcafb97b8c66a15229b31a08f4ab2503ecd277377c4cf0f7e21",
   "architecture/dashboard/test_gateway_quota.py": "712a400405348e20fc7570bca9d1d32481a233476bf5bb16a944e19d21f4ab24",

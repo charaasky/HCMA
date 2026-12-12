@@ -53,6 +53,12 @@ def main():
     # style-src SÍ conserva 'unsafe-inline' (estilos inline, riesgo menor), así que se mira solo script-src.
     script_src = app.CSP.split('script-src', 1)[1].split(';', 1)[0]
     check("CSP script-src sin 'unsafe-inline'", "'unsafe-inline'" not in script_src, script_src)
+    # issue #178 (handlers estáticos): index.html no debe emitir handlers inline
+    # (onclick/onchange/oninput/...): el CSP script-src sin 'unsafe-inline' los bloquea, así que
+    # romperían login/tabs/chat. Deben ser data-action + delegación (dashboard.js), igual que los
+    # generados por innerHTML.
+    inline_handlers = re.findall(r'\son[a-z]+\s*=', html)
+    check("index.html sin handlers inline (onclick/onchange/...)", not inline_handlers, inline_handlers[:5])
 
     # 3) _send() NO emite CORS; _send_html() emite CSP + nosniff.
     src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
