@@ -8,6 +8,22 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (test): test_scale no filtra temporales ni depende de /tmp — 2026-12-12
+
+- **Fix** `architecture/scripts/test_scale.py` — dos causas de `sqlite3.OperationalError:
+  database or disk is full` en el bulk-load de escala:
+  1. `tempfile.mkdtemp()` sin cleanup filtraba un DB de ~2.8 MB por corrida a /tmp (miles de
+     dirs acumulados llenaron el volumen). Ahora `TemporaryDirectory` (respeta `TMPDIR` + limpia
+     solo al salir).
+  2. El bulk-load FTS5 (10k inserts en una transacción) usa archivos temporales de SQLite para el
+     merge/sort; en `/tmp` falla con `SQLITE_FULL`. `PRAGMA temp_store=MEMORY` evita el archivo
+     temporal, LOCAL a la conexión (no toca `TMPDIR` global ni el store de producción).
+- **Causa raíz (parcial)** — `/tmp` es `ext4` (`luna2--vg-tmp`, no tmpfs) con espacio libre, pero
+  el archivo temporal de SQLite falla ahí y no en `/home`. El fix apunta a la causa (no usar
+  archivo temporal para el merge) en vez de redirigir el directorio.
+- **Verificado por ejecución** — `test_scale.py` 0 FAIL (10k hechos, fan-out en ~0.7s); suite
+  completa verde.
+
 ## Canario de fuga (detección de exfiltración, escalera 0-1) — 2026-12-12
 
 - **Política (detección, no control)** `architecture/scripts/canary.py` — `canary_leak(canary, output)`
