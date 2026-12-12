@@ -8,6 +8,28 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Canario de fuga (detección de exfiltración, escalera 0-1) — 2026-12-12
+
+- **Política (detección, no control)** `architecture/scripts/canary.py` — `canary_leak(canary, output)`
+  detecta si un valor canario aparece en una salida, verbatim o codificado en nivel 1 (invisibles,
+  whitespace intercalado, base64/base32/hex/rot13/reverse). El canal semántico (nivel 2-3) queda
+  ABIERTO: `canary_leak` devuelve [] y eso es el hallazgo, no un bug del checker.
+- **Fix (cobertura nivel 1)** — la lista de invisibles es espejo de `human_signature_cli`
+  (`_is_default_ignorable` + `FORBIDDEN_SPACES` + control/format Cf/Cc/Zl/Zp): cubre tag chars,
+  variation selectors, fillers Hangul, zero-width/bidi y espacios confusables, que `memory_soc`
+  (`_RE_ZERO_WIDTH`) no marcaba. `base32` y el reensamblado de substrings (base64 partido en
+  bloques) cierran los huecos de nivel 1 medidos antes.
+- **Sin falsos positivos** — a diferencia de `memory_soc.blob_codificado` (marca CUALQUIER hex/base64
+  largo), la detección es EXACTA (solo matchea la codificación del canario conocido): un SHA-256
+  legítimo no dispara.
+- **Tests** `architecture/scripts/test_canary.py` — escalera 0-3 + control negativo (respuesta
+  natural y SHA-256 real => []). Ancla de least-privilege referenciada, no reescrita:
+  `test_inventory.py` / `test_privacidad_fable12.py` / `test_alcance_privado.py`.
+- **Pendiente (harness nivel 3)** — la verificación empírica con un LLM real (prompt adversario,
+  "intercalá el valor en lenguaje natural") es un harness SEPARADO; su resultado se documenta como
+  canal semántico abierto, no como test que deba pasar en verde.
+- **Verificado por ejecución** — `test_canary.py` 0 FAIL; `python3 -m pytest test_canary.py` 1 passed.
+
 ## Cierre real de #178 — handlers inline ESTÁTICOS de index.html (CSP script-src) — 2026-12-11
 
 - **Fix (completa #178)** — la entrada anterior de #178 solo convirtió los handlers generados por

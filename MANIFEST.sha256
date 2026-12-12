@@ -1,5 +1,5 @@
 {
- "commit": "e651709387fd406552d80b5d9a54ff59c0dd11dc",
+ "commit": "c4a740a216c2e76399ac70e069cfecf85fa55577",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   ".gitlab-ci.yml": "5c8b506897e0c8085141a43eb781bebeaf6070e9682e159293551075c9bc3180",
@@ -188,6 +188,7 @@
   "architecture/scripts/calibrate_A.py": "09464e3e3efec3a582ff77520a95cb4f83106dda7b56d761bdd4f781496c7706",
   "architecture/scripts/calibrate_agent.py": "594e5a314f8ea8b41ce8420adc38d5e498a2fe8efd8cb6f886e39da859486959",
   "architecture/scripts/calibrate_agent2.py": "782e2d0813eccd640a021724d98d099aadd37700181bfc836d52186d602a8966",
+  "architecture/scripts/canary.py": "fa78be432362c4fea9197c7a84fae9b93f78619eb3537749a5547b5b87e2b18b",
   "architecture/scripts/canonical_intent.py": "6257404fa75bad30492754504a762e2c7ece25c0d8ce157738b55944c6d2bdf5",
   "architecture/scripts/capabilities.py": "198b3921cc6dc44b4af50d55456be0eadb6e165685e4a0053565511f86e4eea1",
   "architecture/scripts/checkpoint_cutover.py": "6094140d329cb0917cd64e24370cb556973a587e1059024e53820350c672bbca",
@@ -396,6 +397,7 @@
   "architecture/scripts/test_calculator_finiteness.py": "3f953eb3bcbdb1e3e08de6f40d1890d5b71e5cb88e7ce7adba7bc1e5d85994bd",
   "architecture/scripts/test_calculator_subprocess.py": "be810745668d0ac873cd2a988523b8b2ad967bb5ec4589e7aece53f6d3a45b9d",
   "architecture/scripts/test_calculator_unit.py": "fad7b15ce76075ec3001fdd2605fba805794dc0f92d181ac2c1171d4c5dc7257",
+  "architecture/scripts/test_canary.py": "4fc6513e03add112b140cec79a3c1d4fe05f9efedc0f3f4be1b09b902a62cf5f",
   "architecture/scripts/test_canonical_intent.py": "1199c8b2b0a40c46f316c0723e54c5268bc3c82200545a79e3acf8216d21f6de",
   "architecture/scripts/test_capabilities.py": "2430aa5f984e2b0bc32da2b13ab321603baf5dbd071425f80cd3eff5ec8c3ecf",
   "architecture/scripts/test_checkpoint_firma.py": "6d00680bfabfc8258cf9c7dff877d09a061df1963cd6bcae1c973b0f5a4403c0",
