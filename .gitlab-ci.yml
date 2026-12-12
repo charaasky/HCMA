@@ -100,7 +100,7 @@ workflow:
 
 # Template for setting up pnpm
 .pnpm_setup_script: &pnpm_setup_script |
-  npm install -g pnpm@11.29.0 --force
+  npm install -g pnpm@11.29.1 --force
 
 # --- STAGE: version-update ---
 
