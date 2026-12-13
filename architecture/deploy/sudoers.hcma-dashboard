@@ -1,7 +1,7 @@
 # /etc/sudoers.d/hcma-dashboard
 # Allows the dashboard user to control HCMA services via the /usr/local/sbin/hcma-ctl helper
 # (closed allowlist). NOPASSWD because the dashboard runs as a service (it cannot prompt).
-# The /api/servicio/accion endpoint validates service+action BEFORE invoking sudo (defense in depth).
+# The /api/service/action endpoint validates service+action BEFORE invoking sudo (defense in depth).
 #
 # H4 (#129) + #132: this broad grant is SAFE because `hcma-ctl` itself denies the LIFECYCLE
 # (stop/restart/start) of DETECTION services (hcma-monitor, hcma-px-motor, hcma-px-watcher,

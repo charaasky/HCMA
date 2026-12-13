@@ -16,11 +16,18 @@ const localization = catalog + '\n' + mainScript.slice(mainScript.indexOf('const
 
 function load(saved) {
   const context = { localStorage: { getItem: () => saved } };
-  vm.runInNewContext(localization + '\nthis.api = { LANGS, I18N, getLang: () => LANG, setLang: l => { LANG = l; }, t, formatMessage, displayUserRole, displayAuthError, AUTH_ERROR_MESSAGES };', context);
+  vm.runInNewContext(localization + '\nthis.api = { LANGS, I18N, getLang: () => LANG, setLang: l => { LANG = l; }, t, messageKey, SOURCE_MESSAGE_KEYS, formatMessage, displayUserRole, displayAuthError, AUTH_ERROR_MESSAGES };', context);
   return context.api;
 }
 
 const fresh = load(null);
+// Catalog keys are canonical even when server values use source-language text.
+for (const [language, messages] of Object.entries(fresh.I18N)) {
+  for (const key of Object.keys(messages)) {
+    assert.ok(!Object.hasOwn(fresh.SOURCE_MESSAGE_KEYS, key), `legacy catalog key in ${language}: ${key}`);
+  }
+}
+
 assert.equal(fresh.getLang(), 'en');
 assert.equal(load('invalid-locale').getLang(), 'en');
 for (const {code} of fresh.LANGS) assert.equal(load(code).getLang(), code);
@@ -51,7 +58,7 @@ assert.equal(fresh.displayUserRole('new-role'), 'new-role');
 assert.equal(fresh.displayAuthError('credenciales inválidas'), 'Invalid credentials');
 assert.equal(fresh.displayAuthError('Invalid credentials'), 'Invalid credentials');
 assert.equal(fresh.displayAuthError('Unknown error detail'), 'Unknown error detail');
-for (const error of fresh.AUTH_ERROR_MESSAGES) assert.ok(Object.hasOwn(fresh.I18N.en, error), `missing English error: ${error}`);
+for (const error of fresh.AUTH_ERROR_MESSAGES) assert.ok(Object.hasOwn(fresh.I18N.en, fresh.messageKey(error)), `missing English error: ${error}`);
 fresh.setLang('es');
 assert.equal(fresh.displayUserRole('usuario'), 'Usuario');
 assert.equal(fresh.displayAuthError('credenciales inválidas'), 'credenciales inválidas');
@@ -70,13 +77,13 @@ fresh.setLang('en');
 const staticKeys = [...html.matchAll(/data-i18n="([^"]+)"/g)].map(m => m[1]);
 const literalKeys = [...mainScript.matchAll(/\bt\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*\)/g)].map(m => m[2]);
 const unchanged = new Set(['hcma-monitor', 'hcma-proxy', 'gVisor (runsc)']);
-const missing = [...new Set([...staticKeys, ...literalKeys].filter(k => !(k in fresh.I18N.en) && !unchanged.has(k)))];
+const missing = [...new Set([...staticKeys, ...literalKeys].filter(k => !(fresh.messageKey(k) in fresh.I18N.en) && !unchanged.has(k)))];
 assert.deepEqual(missing, [], 'missing English message keys');
 
 // Table labels and tooltips use metadata passed to t(), not literal t() calls.
 const spanishWords = /\b(?:de|la|el|por|para|con|los|las|un|una|del|en|sin|que|se|al|más|último|usuario|estado|resultado|evento|origen|modelo|memoria|acción|nombre)\b|[áéíóúñ]/i;
 const missingMetadata = [...mainScript.matchAll(/\b(?:label|help|title|desc):\s*(['"])((?:\\.|(?!\1).)*)\1/g)]
-  .map(m => m[2]).filter(value => spanishWords.test(value) && !(value in fresh.I18N.en));
+  .map(m => m[2]).filter(value => spanishWords.test(value) && !(fresh.messageKey(value) in fresh.I18N.en));
 assert.deepEqual([...new Set(missingMetadata)], [], 'missing English table metadata');
 
 for (const tab of ['overview', 'memory', 'security', 'tools']) {
@@ -98,16 +105,16 @@ assert.match(filterMarkup, /value="bloqueado"\s+selected>blocked<\/option>/i);
 // Exercise the real confirmation and request paths with mocked I/O. No service
 // or VM is touched, and cancel must not send a request.
 async function checkControls() {
-  const controls = mainScript.slice(mainScript.indexOf('async function accionServicio('), mainScript.indexOf('async function loadOverview()'));
+  const controls = mainScript.slice(mainScript.indexOf('async function serviceAction('), mainScript.indexOf('async function loadOverview()'));
   let accepted = false, prompt = '', requests = [];
   const elements = {vm_vcpu:{value:'2'}, vm_mem:{value:'512'}, vm_smt:{checked:true}};
   const context = {
     t:fresh.t, formatMessage:fresh.formatMessage, $:id => elements[id],
     confirm:message => {prompt = message; return accepted;},
     fetch:async (url, opts) => {requests.push({url, body:JSON.parse(opts.body)}); return {json:async () => ({ok:true})};},
-    toast:() => {}, setTimeout:() => {}, loadServicios:() => {},
+    toast:() => {}, setTimeout:() => {}, loadServices:() => {},
   };
-  vm.runInNewContext(controls + '\nthis.controls = {accionServicio, saveVmConfig};', context);
+  vm.runInNewContext(controls + '\nthis.controls = {serviceAction, saveVmConfig};', context);
   await context.controls.saveVmConfig();
   assert.match(prompt, /Running workloads will be terminated/);
   assert.equal(requests.length, 0);
@@ -115,12 +122,12 @@ async function checkControls() {
   await context.controls.saveVmConfig();
   assert.deepEqual(requests.pop(), {url:'/api/vm/config', body:{vcpu_count:2, mem_size_mib:512, smt:true}});
   accepted = false;
-  await context.controls.accionServicio('hcma-monitor', 'restart');
+  await context.controls.serviceAction({dataset:{service:'hcma-monitor', op:'restart'}});
   assert.equal(prompt, 'Restart service hcma-monitor?');
   assert.equal(requests.length, 0);
   accepted = true;
-  await context.controls.accionServicio('hcma-monitor', 'restart');
-  assert.deepEqual(requests.pop(), {url:'/api/servicio/accion', body:{servicio:'hcma-monitor', accion:'restart'}});
+  await context.controls.serviceAction({dataset:{service:'hcma-monitor', op:'restart'}});
+  assert.deepEqual(requests.pop(), {url:'/api/service/action', body:{service:'hcma-monitor', action:'restart'}});
   fresh.setLang('es');
   accepted = false;
   await context.controls.saveVmConfig();

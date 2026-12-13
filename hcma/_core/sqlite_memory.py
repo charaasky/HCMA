@@ -340,7 +340,7 @@ def is_inventory_key(key):
     Gap 1: el agente (runtime no confiable) NO lee las claves que portan versiones de binarios
     (p.ej. `inventario:binario:firecracker`) — es ocultamiento de reconocimiento, no defensa. El
     valor real del inventario es para que el operador cruce versiones contra CVEs y actualice.
-    El operador/auditoría lo lee con `current_raw` o `/api/inventario`, nunca por el scope del agente.
+    El operador/auditoría lo lee con `current_raw` o `/api/inventory`, nunca por el scope del agente.
     """
     return isinstance(key, str) and key.casefold().startswith("inventario:")
 

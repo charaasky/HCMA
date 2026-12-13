@@ -444,6 +444,10 @@ def test_governance_socket_allowlist():
 
     allowed = _desp({"tipo": "incidentes_activos"})
     denied = _desp({"tipo": "registrar_tarea", "id": "t1"})
+    english = _desp({"operation_type": "quarantine_incident", "id": "absent", "reason": "test"})
+    conflicting = _desp({"operation_type": "quarantine_incident", "tipo": "registrar_tarea", "id": "t1"})
+    check("English governance operation reaches facade", not english.get("denegado"), str(english))
+    check("conflicting operation types rejected", conflicting.get("denegado") is True, str(conflicting))
     check("op humana permitida en gobernanza", allowed.get("ok") is True, str(allowed))
     check("op de agente denegada en gobernanza",
           denied.get("ok") is False and denied.get("denegado") is True, str(denied))

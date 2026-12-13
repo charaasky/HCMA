@@ -123,7 +123,7 @@ interrupt the run (ignored silently).
 | `/api/latency` | GET | percentiles + slowest calls |
 | `/api/memory` | GET | facts (`?q=` filter) + stats + logs |
 | `/api/memory/delete` | POST `{"key":"..."}` | governed deletion |
-| `/api/memory/revocaciones` | GET | pending multi-sig deletions (validators) |
+| `/api/memory/revocations` | GET | pending multi-sig deletions (validators) |
 | `/api/memory/vote` | POST | validator vote (multi-sig deletion) |
 | `/api/chat` | POST | authenticated chat (memory-first recall + writeback) |
 | `/v1/chat/completions` | POST | OpenAI-compatible gateway (public-scoped) |

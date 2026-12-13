@@ -68,6 +68,11 @@ GOVERNANCE_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  "marcar_deriva_mcp_tool", "listar_mcp",
                  # ingesta MCP (M2): manifiesto firmado, solo HUMANO, solo gobernanza
                  "ingestar_mcp"}
+GOVERNANCE_OPS.update({
+    "review_incident", "patch_incident", "rehabilitate_incident", "quarantine_incident",
+    "delete_incident", "approve_tool_installation", "mark_tool_installed", "scan_install_tool",
+    "approve_tool_wiring", "reject_tool",
+})
 
 
 # (revision de seguridad, CRITICO) allowlist POSITIVA del socket de AGENTE. Antes SOLO se filtraba
