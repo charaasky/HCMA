@@ -208,7 +208,7 @@ def test_session_id_propagated_from_transport():
     loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = SpyFacade()
     peer = MP.Peer(None, "sesion-42")
-    peer.saludado = True  # (B3) agent ops require the launcher greeting
+    peer.greeted = True  # (B3) agent ops require the launcher greeting
     import monitor_ipc as IPC
     # _despachar usa IPC.send_frame sobre peer.sock; lo omitimos con un socket fake
     class FakeSock:
@@ -236,7 +236,7 @@ def test_saludo_identifica_session():
     loop._greet(peer, {"tipo": "saludo_sesion", "agent_id": "a1", "modelo": "sonnet",
                          "lanzamiento": "run-1"})
     d = S.session_data(m, "s1")
-    check("saludo marca peer.saludado", peer.saludado is True)
+    check("saludo marca peer.saludado", peer.greeted is True)
     check("saludo completa agent_id", d.get("agent_id") == "a1")
     check("saludo completa modelo", d.get("modelo") == "sonnet")
     check("saludo completa lanzamiento", d.get("lanzamiento") == "run-1")
@@ -344,13 +344,13 @@ def test_vsock_identity_and_channel_blocking():
     l._accept(fake_vsock, governance=False)
     peer = list(l.peers.values())[0]
     check("vsock: identidad de canal fija en agent_id", peer.agent_id == "vsock", peer.agent_id)
-    check("vsock: peer marcado es_vsock", peer.es_vsock is True)
+    check("vsock: peer marcado es_vsock", peer.is_vsock is True)
     check("vsock: bloqueado por incidente SIN saludo (bloqueo por canal)", peer.blocked is True)
     a.close(); [p.sock.close() for p in l.peers.values()]; l.sel.close()
 
     # el saludo del guest NO reescribe la identidad de canal
     peer2 = MP.Peer(None, "s2")
-    peer2.es_vsock = True
+    peer2.is_vsock = True
     peer2.agent_id = "vsock"
     l2 = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     l2.facade = Facade(m)
@@ -381,12 +381,12 @@ def test_frame_deadline_y_tope_por_recv():
     check("frame completo: frame_started limpio", peer.frame_started is None)
     check("frame completo extraído", len(frames) == 1)
 
-    # tope de frames por recv: enviar MAX_FRAMES_POR_RECV + 5 frames en un solo recv
-    payloads = [struct.pack(">I", 2) + b"{}" for _ in range(MP.MAX_FRAMES_POR_RECV + 5)]
+    # tope de frames por recv: enviar MAX_FRAMES_PER_RECV + 5 frames en un solo recv
+    payloads = [struct.pack(">I", 2) + b"{}" for _ in range(MP.MAX_FRAMES_PER_RECV + 5)]
     b.sendall(b"".join(payloads))
     frames = MP.MultiAgentLoop._read(peer)
-    check("tope por recv aplicado (no más de MAX_FRAMES_POR_RECV)",
-          len(frames) == MP.MAX_FRAMES_POR_RECV, str(len(frames)))
+    check("tope por recv aplicado (no más de MAX_FRAMES_PER_RECV)",
+          len(frames) == MP.MAX_FRAMES_PER_RECV, str(len(frames)))
     a.close(); b.close()
 
 
@@ -465,10 +465,10 @@ def test_agent_socket_allowlist():
         def sendall(self, b):
             self.frames.append(b)
 
-    def _desp(op, es_vsock=False, saludado=True):
+    def _desp(op, is_vsock=False, greeted=True):
         peer = MP.Peer(None, "agente-1")
-        peer.es_vsock = es_vsock
-        peer.saludado = saludado
+        peer.is_vsock = is_vsock
+        peer.greeted = greeted
         peer.sock = FakeSock()
         loop._dispatch(peer, op)
         import json
@@ -489,9 +489,9 @@ def test_agent_socket_allowlist():
           str(denegada_pubkey))
 
     # vsock (guest no confiable): NI ops humanas NI ops de deteccion del host
-    permitida_vsock = _desp({"tipo": "leer_clave", "key": "x"}, es_vsock=True)
-    denegada_watcher = _desp({"tipo": "procesar_log_px", "agent_id": "host", "lineas": []}, es_vsock=True)
-    denegada_inc = _desp({"tipo": "rehabilitar_incidente", "id": "i"}, es_vsock=True)
+    permitida_vsock = _desp({"tipo": "leer_clave", "key": "x"}, is_vsock=True)
+    denegada_watcher = _desp({"tipo": "procesar_log_px", "agent_id": "host", "lineas": []}, is_vsock=True)
+    denegada_inc = _desp({"tipo": "rehabilitar_incidente", "id": "i"}, is_vsock=True)
     check("op de agente permitida en vsock", permitida_vsock.get("ok") is True, str(permitida_vsock))
     check("op de watcher denegada en vsock",
           denegada_watcher.get("ok") is False and denegada_watcher.get("denegado") is True,
@@ -502,8 +502,8 @@ def test_agent_socket_allowlist():
 
     # (H2) peer SALUDADO (agente gVisor legacy) NO puede mandar ops de detección; el watcher
     # (sin saludo) SÍ. Evita que el agente bloquee el canal "vsock" u otro agente.
-    denegada_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, saludado=True)
-    permitida_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, saludado=False)
+    denegada_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, greeted=True)
+    permitida_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, greeted=False)
     check("H2: peer saludado denegado para op de detección",
           denegada_h2.get("ok") is False and denegada_h2.get("denegado") is True, str(denegada_h2))
     check("H2: watcher (sin saludo) permitido para op de detección",

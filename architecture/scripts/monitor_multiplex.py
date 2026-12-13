@@ -49,8 +49,26 @@ class Peer:
     stateless with respect to sessions; session_id is passed per operation when required.
     """
 
-    __slots__ = ("sock", "buffer", "session_id", "last_activity", "ops", "saludado",
-                 "agent_id", "blocked", "governance", "es_vsock", "frame_started")
+    __slots__ = ("sock", "buffer", "session_id", "last_activity", "ops", "greeted",
+                 "agent_id", "blocked", "governance", "is_vsock", "frame_started")
+
+    @property
+    def saludado(self):
+        """Compatibility alias for the greeting state."""
+        return self.greeted
+
+    @saludado.setter
+    def saludado(self, value):
+        self.greeted = value
+
+    @property
+    def es_vsock(self):
+        """Compatibility alias for the transport state."""
+        return self.is_vsock
+
+    @es_vsock.setter
+    def es_vsock(self, value):
+        self.is_vsock = value
 
     def __init__(self, sock, session_id, governance=False):
         self.sock = sock
@@ -58,15 +76,16 @@ class Peer:
         self.session_id = session_id
         self.last_activity = time.monotonic()
         self.ops = 0
-        self.saludado = False        # True after processing the identity greeting (first frame)
+        self.greeted = False        # True after processing the identity greeting (first frame)
         self.agent_id = None         # stable identity declared by the launcher (greeting)
         self.blocked = False       # True if the agent has an open incident and cannot be served
         self.governance = governance  # True for a human governance-socket connection
-        self.es_vsock = False
+        self.is_vsock = False
         self.frame_started = None
 
 
-MAX_FRAMES_POR_RECV = 64
+MAX_FRAMES_PER_RECV = 64
+MAX_FRAMES_POR_RECV = MAX_FRAMES_PER_RECV  # Legacy public alias.
 
 
 def _extract_frame(peer):
@@ -124,7 +143,7 @@ class MultiAgentLoop:
         self.max_gob = max_gob
         self.idle_timeout = idle_timeout
         # (hallazgo 5) deadline de frame: un frame incompleto con goteo de 1 byte/min no retiene
-        # el slot. El tope de frames por recv es MAX_FRAMES_POR_RECV (constante de módulo).
+        # el slot. El tope de frames por recv es MAX_FRAMES_PER_RECV (constante de módulo).
         self.frame_deadline = frame_deadline
         self.sel = selectors.DefaultSelector()
         self.peers = {}          # sock -> Peer
@@ -179,7 +198,7 @@ class MultiAgentLoop:
             # (#21) el canal vsock ES el agente: identidad fija "vsock" fijada por el MONITOR (el
             # guest no la puede reescribir). Un incidente con agent_id="vsock" bloquea TODA
             # reconexión futura por este canal, con o sin saludo.
-            peer.es_vsock = True
+            peer.is_vsock = True
             peer.agent_id = "vsock"
             # bloqueo por CANAL: si ya hay un incidente abierto para "vsock", bloquear YA, sin
             # depender de un saludo que el guest (no confiable) puede omitir o forjar.
@@ -218,7 +237,7 @@ class MultiAgentLoop:
         peer.last_activity = time.monotonic()
         # extraer frames completos, con tope (equidad: un recv no acapara el loop)
         n = 0
-        while n < MAX_FRAMES_POR_RECV:
+        while n < MAX_FRAMES_PER_RECV:
             frame = _extract_frame(peer)
             if frame is None:
                 break
@@ -291,11 +310,11 @@ class MultiAgentLoop:
             allowed = GOVERNANCE_OPS
             canal = "gobernanza"
             detail = "governance socket only accepts human ops"
-        elif getattr(peer, "es_vsock", False):
+        elif getattr(peer, "is_vsock", getattr(peer, "es_vsock", False)):
             allowed = AGENT_OPS
             canal = "vsock"
             detail = "agent socket (vsock) only accepts agent ops"
-        elif getattr(peer, "saludado", False):
+        elif getattr(peer, "greeted", getattr(peer, "saludado", False)):
             # (H2) AGENT connection already greeted (legacy gVisor: the launcher greeted and handed
             # over the FD): ONLY agent ops. An agent must not be able to send detection ops
             # (procesar_log_*/reportar_exit) to block the "vsock" channel or another agent.
@@ -364,11 +383,11 @@ class MultiAgentLoop:
         The greeting is fire-and-forget. An extra response would disrupt the
         agent's request/response pairing on the handed-off socket.
         """
-        peer.saludado = True
+        peer.greeted = True
         # (#21) la identidad por CANAL es autoritativa: en vsock el monitor fijó peer.agent_id="vsock"
         # al aceptar y el guest (no confiable) NO la puede reescribir. En el socket regular el saludo
         # lo envía el lanzador HOST (confiable) y sí fija el agent_id.
-        if not getattr(peer, "es_vsock", False):
+        if not getattr(peer, "is_vsock", getattr(peer, "es_vsock", False)):
             peer.agent_id = frame.get("agent_id")
         agent_id = peer.agent_id
         m = self._memory()
@@ -497,7 +516,7 @@ class MultiAgentLoop:
                 for op in frames:
                     # Identity greeting is allowed only as the first frame, written by the launcher
                     # before starting the agent. A late greeting is rejected as an unknown op.
-                    if op.get("tipo") == "saludo_sesion" and not peer.saludado and peer.ops == 0:
+                    if op.get("tipo") == "saludo_sesion" and not peer.greeted and peer.ops == 0:
                         try:
                             self._greet(peer, op)
                         except Exception:
