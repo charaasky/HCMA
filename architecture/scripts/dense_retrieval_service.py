@@ -109,8 +109,8 @@ def _get_model():
 
 
 def _text(f):
-    from sqlite_memory import sin_prefijo
-    key = sin_prefijo(f.get("key") or "")
+    from sqlite_memory import strip_private_prefix
+    key = strip_private_prefix(f.get("key") or "")
     val = f.get("value") or ""
     return (key.replace(":", " ").replace("_", " ") + " " + str(val)).strip()
 

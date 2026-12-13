@@ -95,11 +95,11 @@ def test_create_only_rejects_redeclaration_of_same_key():
 def test_session_id_unique_across_boots():
     """El session_id incluye el boot-id (Fable P0: 'sesion-N' no renace tras reinicio)."""
     import monitor_multiplex as MP
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop._seq = 0
     loop._boot_id = "bootA"
     sa = loop._new_session()
-    loop2 = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop2 = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop2._seq = 0
     loop2._boot_id = "bootB"
     sb = loop2._new_session()

@@ -37,7 +37,7 @@ def check(name, cond, detail=""):
 
 
 def _loop_en_hilo(facade, lsock, stop_event):
-    loop = MP.LoopMultiagente(facade, lsock, idle_timeout=5.0)
+    loop = MP.MultiAgentLoop(facade, lsock, idle_timeout=5.0)
     # correr el loop en un hilo hasta que se setee stop_event (patched: salimos por timeout corto)
     import contextlib
     # no hay parada limpia en run(); usamos un select manual equivalente acotado en el test
@@ -67,7 +67,7 @@ def test_n_concurrent_connections():
         # memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)
         m = HCMAMemorySQLite(":memory:")
         facade = MonitorFacade(m, current_epoch=0)
-        loop = MP.LoopMultiagente(facade, lsock, max_conns=8, idle_timeout=30.0)
+        loop = MP.MultiAgentLoop(facade, lsock, max_conns=8, idle_timeout=30.0)
         ready.set()
         loop.run()
 
@@ -144,7 +144,7 @@ def test_read_eof_is_peerclosed_no_escape():
             return b""
     peer = MP.Peer(FakeSock(), "s")
     try:
-        MP.LoopMultiagente._leer(peer)
+        MP.MultiAgentLoop._read(peer)
         check("EOF levanta PeerClosed", False)
     except MP.PeerClosed:
         check("EOF levanta PeerClosed", True)
@@ -159,7 +159,7 @@ def test_read_oserror_is_peerclosed_no_escape():
             raise OSError("reset")
     peer = MP.Peer(FakeSock(), "s")
     try:
-        MP.LoopMultiagente._leer(peer)
+        MP.MultiAgentLoop._read(peer)
         check("OSError levanta PeerClosed", False)
     except MP.PeerClosed:
         check("OSError levanta PeerClosed", True)
@@ -171,7 +171,7 @@ def test_session_id_by_connection():
     """Cada conexión recibe una identidad de sesión distinta (P0 #3)."""
     # _new_session solo depende de self._seq y self._boot_id; creamos la instancia sin __init__
     # para no requerir un socket real.
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop._seq = 0
     loop._boot_id = "testboot"
     s1 = loop._new_session()
@@ -205,7 +205,7 @@ def test_session_id_propagated_from_transport():
             capturados["op_tiene_session"] = "session_id" in op
             return {"ok": True}
 
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = SpyFacade()
     peer = MP.Peer(None, "sesion-42")
     peer.saludado = True  # (B3) agent ops require the launcher greeting
@@ -215,7 +215,7 @@ def test_session_id_propagated_from_transport():
         def sendall(self, b):
             pass
     peer.sock = FakeSock()
-    loop._despachar(peer, {"tipo": "estado", "session_id": "forjado-por-agente"})
+    loop._dispatch(peer, {"tipo": "estado", "session_id": "forjado-por-agente"})
     check("fachada recibe el session_id del transport (no del op)",
           capturados.get("session_id") == "sesion-42")
     check("el op del agente no sobrescribe la sesión (el monitor usa el suyo)",
@@ -230,10 +230,10 @@ def test_saludo_identifica_session():
     class FakeFacade:
         def __init__(self, memory):
             self.memory = memory
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = FakeFacade(m)
     peer = MP.Peer(None, "s1")
-    loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "a1", "modelo": "sonnet",
+    loop._greet(peer, {"tipo": "saludo_sesion", "agent_id": "a1", "modelo": "sonnet",
                          "lanzamiento": "run-1"})
     d = S.session_data(m, "s1")
     check("saludo marca peer.saludado", peer.saludado is True)
@@ -250,12 +250,12 @@ def test_late_greeting_does_not_overwrite_identity():
     class FakeFacade:
         def __init__(self, memory):
             self.memory = memory
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = FakeFacade(m)
     peer = MP.Peer(None, "s1")
-    loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "legitimo"})
+    loop._greet(peer, {"tipo": "saludo_sesion", "agent_id": "legitimo"})
     # re-declarar (first-write-wins en sessions.identificar)
-    loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "falsificado"})
+    loop._greet(peer, {"tipo": "saludo_sesion", "agent_id": "falsificado"})
     check("identidad no pisada por segundo saludo", S.session_data(m, "s1").get("agent_id") == "legitimo")
 
 
@@ -265,7 +265,7 @@ def test_register_incident_escape():
     class FakeFacade:
         def __init__(self, memory):
             self.memory = memory
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = FakeFacade(m)
     peer = MP.Peer(None, "s1")
     peer.agent_id = "agente-x"
@@ -290,10 +290,10 @@ def test_saludo_agent_blocked():
     class FakeFacade:
         def __init__(self, memory):
             self.memory = memory
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = FakeFacade(m)
     peer = MP.Peer(None, "s1")
-    loop._saludar(peer, {"tipo": "saludo_sesion", "agent_id": "agente-a"})
+    loop._greet(peer, {"tipo": "saludo_sesion", "agent_id": "agente-a"})
     check("saludo de agente bloqueado marca peer.blocked", peer.blocked is True)
 
 
@@ -309,11 +309,11 @@ def test_vsock_identity_and_channel_blocking():
     INC.block(m, "i-vsock", "s_vieja")
 
     class Facade:
-        def __init__(self, memoria):
-            self.memory = memoria
+        def __init__(self, memory_obj):
+            self.memory = memory_obj
 
     def _loop(vsock):
-        l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+        l = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
         l.max_conns = 4
         l.max_gob = 2
         l.agent_count = 0
@@ -341,7 +341,7 @@ def test_vsock_identity_and_channel_blocking():
     a, b = _s.socketpair()
     fake_vsock = FakeListen(b)
     l = _loop(fake_vsock)          # l.vsock_sock es el MISMO objeto que se pasa a _aceptar
-    l._aceptar(fake_vsock, governance=False)
+    l._accept(fake_vsock, governance=False)
     peer = list(l.peers.values())[0]
     check("vsock: identidad de canal fija en agent_id", peer.agent_id == "vsock", peer.agent_id)
     check("vsock: peer marcado es_vsock", peer.es_vsock is True)
@@ -352,9 +352,9 @@ def test_vsock_identity_and_channel_blocking():
     peer2 = MP.Peer(None, "s2")
     peer2.es_vsock = True
     peer2.agent_id = "vsock"
-    l2 = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    l2 = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     l2.facade = Facade(m)
-    l2._saludar(peer2, {"tipo": "saludo_sesion", "agent_id": "forjado"})
+    l2._greet(peer2, {"tipo": "saludo_sesion", "agent_id": "forjado"})
     check("vsock: el saludo del guest NO reescribe la identidad de canal",
           peer2.agent_id == "vsock", peer2.agent_id)
 
@@ -371,20 +371,20 @@ def test_frame_deadline_y_tope_por_recv():
 
     # enviar SOLO el header de un frame (4 bytes) + 1 byte de payload => frame incompleto
     b.sendall(struct.pack(">I", 2) + b"{")
-    frames = MP.LoopMultiagente._leer(peer)
+    frames = MP.MultiAgentLoop._read(peer)
     check("frame incompleto: frame_started marcado", peer.frame_started is not None)
     check("frame incompleto: sin frames completos", frames == [])
 
     # completar el frame => frame_started se limpia
     b.sendall(b"}")
-    frames = MP.LoopMultiagente._leer(peer)
+    frames = MP.MultiAgentLoop._read(peer)
     check("frame completo: frame_started limpio", peer.frame_started is None)
     check("frame completo extraído", len(frames) == 1)
 
     # tope de frames por recv: enviar MAX_FRAMES_POR_RECV + 5 frames en un solo recv
     payloads = [struct.pack(">I", 2) + b"{}" for _ in range(MP.MAX_FRAMES_POR_RECV + 5)]
     b.sendall(b"".join(payloads))
-    frames = MP.LoopMultiagente._leer(peer)
+    frames = MP.MultiAgentLoop._read(peer)
     check("tope por recv aplicado (no más de MAX_FRAMES_POR_RECV)",
           len(frames) == MP.MAX_FRAMES_POR_RECV, str(len(frames)))
     a.close(); b.close()
@@ -400,7 +400,7 @@ def test_identity_block_rechecked_per_operation():
     INC.register(m, "i-late", "frame_invalido", "transporte", "s_vieja", agent_id="agente-a")
     INC.block(m, "i-late", "s_vieja")
 
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = MF.MonitorFacade(m)
     loop.gov_sock = None
 
@@ -414,7 +414,7 @@ def test_identity_block_rechecked_per_operation():
     peer.agent_id = "agente-a"   # identidad conocida (saludo previo)
     peer.blocked = False       # NO bloqueado al saludo (el incidente llegó después)
     peer.sock = FakeSock()
-    loop._despachar(peer, {"tipo": "leer_clave", "key": "x"})
+    loop._dispatch(peer, {"tipo": "leer_clave", "key": "x"})
     check("peer queda bloqueado en la op (re-evaluación por identidad)", peer.blocked is True)
     import json
     resp = json.loads(peer.sock.frames[0][4:])
@@ -425,7 +425,7 @@ def test_governance_socket_allowlist():
     """El socket de gobernanza solo acepta ops humanas (allowlist), nunca ops de agente."""
     import monitor_facade as MF
     m = HCMAMemorySQLite(":memory:")
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = MF.MonitorFacade(m)
     loop.gov_sock = None
 
@@ -438,7 +438,7 @@ def test_governance_socket_allowlist():
     def _desp(op):
         peer = MP.Peer(None, "humano", governance=True)
         peer.sock = FakeSock()
-        loop._despachar(peer, op)
+        loop._dispatch(peer, op)
         import json
         return json.loads(peer.sock.frames[0][4:])  # salta el header uint32
 
@@ -455,7 +455,7 @@ def test_agent_socket_allowlist():
     gobernanza. Antes el socket de agente despachaba cualquier op."""
     import monitor_facade as MF
     m = HCMAMemorySQLite(":memory:")
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = MF.MonitorFacade(m)
     loop.gov_sock = None
 
@@ -470,7 +470,7 @@ def test_agent_socket_allowlist():
         peer.es_vsock = es_vsock
         peer.saludado = saludado
         peer.sock = FakeSock()
-        loop._despachar(peer, op)
+        loop._dispatch(peer, op)
         import json
         return json.loads(peer.sock.frames[0][4:])  # salta el header uint32
 
@@ -533,7 +533,7 @@ def test_multi_listener_dos_sockets():
         # memoria + fachada DENTRO del hilo del loop (SQLite thread-confined)
         m = HCMAMemorySQLite(":memory:")
         facade = MonitorFacade(m, current_epoch=0)
-        loop = MP.LoopMultiagente(facade, lsocks, max_conns=8, idle_timeout=30.0)
+        loop = MP.MultiAgentLoop(facade, lsocks, max_conns=8, idle_timeout=30.0)
         ready.set()
         loop.run()
 
@@ -586,9 +586,9 @@ def test_non_dict_frame_rejected():
 def test_session_id_irrepetible_entre_restarts():
     """(revisión #3) boot_id es por arranque del SO; la instancia por proceso hace que un
     systemctl restart sin reboot NO repita session_id."""
-    a = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    a = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     a._seq = 0; a._boot_id = "testboot"; a._instancia = "aaaaaaaa"
-    b = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    b = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     b._seq = 0; b._boot_id = "testboot"; b._instancia = "bbbbbbbb"
     sa = a._new_session(); sb = b._new_session()
     check("session_id irrepetible entre restarts (mismo boot_id, mismo contador)",
@@ -598,7 +598,7 @@ def test_session_id_irrepetible_entre_restarts():
 def test_governance_not_starved_by_agents():
     """(revisión #2) Con el tope de agentes lleno, el socket de gobernanza sigue aceptando."""
     def _loop():
-        l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+        l = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
         l.max_conns = 1
         l.max_gob = 2
         l.agent_count = 1          # agentes: lleno
@@ -622,7 +622,7 @@ def test_governance_not_starved_by_agents():
     # gobernanza entra con agentes llenos
     a, b = _s.socketpair()
     l = _loop()
-    l._aceptar(FakeListen(b), governance=True)
+    l._accept(FakeListen(b), governance=True)
     check("gobernanza aceptada con el tope de agentes lleno", l.n_gob == 1 and len(l.peers) == 1)
     a.close(); [p.sock.close() for p in l.peers.values()]; l.sel.close()
 
@@ -630,7 +630,7 @@ def test_governance_not_starved_by_agents():
     a, b = _s.socketpair()
     l = _loop()
     l.agent_count = 1
-    l._aceptar(FakeListen(b), governance=False)
+    l._accept(FakeListen(b), governance=False)
     check("agente rechazado con su tope lleno", len(l.peers) == 0 and l.agent_count == 1)
     a.close(); l.sel.close()
 
@@ -650,7 +650,7 @@ def test_close_reclaims_inflight_tasks():
         def __init__(self, memory):
             self.memory = memory
 
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = Facade(m)
     loop.sel = selectors.DefaultSelector()
     loop.peers = {}
@@ -703,7 +703,7 @@ def test_disconnect_reclaims_task_end_to_end():
     def _servir():
         m = HCMAMemorySQLite(":memory:")
         facade = MonitorFacade(m, current_epoch=0)
-        loop = MP.LoopMultiagente(facade, lsock, max_conns=8, idle_timeout=30.0)
+        loop = MP.MultiAgentLoop(facade, lsock, max_conns=8, idle_timeout=30.0)
         ready.set()
         loop.run()
 

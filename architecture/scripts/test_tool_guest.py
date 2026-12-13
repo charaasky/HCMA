@@ -28,9 +28,9 @@ def check(name, cond):
 print("[1] flujo one-shot task -> result (socketpair + run inyectable)")
 a, b = socket.socketpair()
 
-def fake_run(herramienta, entrada):
-    assert herramienta == "lean", herramienta
-    assert entrada["contenido"] == "theorem t : True := by trivial", entrada
+def fake_run(tool, input_data):
+    assert tool == "lean", tool
+    assert input_data["contenido"] == "theorem t : True := by trivial", input_data
     return "ok", {"n_errores": 0, "sorries": False, "salida": ""}
 
 tid = uuid.uuid4().hex

@@ -29,9 +29,10 @@ DOMAIN_VOTE_REVOCATION = "voto_revocacion"
 DOMAIN_VOTE_CHANGE_QUORUM = "voto_cambio_quorum"
 DOMAIN_VOTE_ACTION = "voto_accion_gobernada"
 DOMAIN_ROTATE_PUBKEY = "rotar_pubkey"
-DOMAIN_SPEC_RATIFICACION = "spec_ratificacion"
+DOMAIN_SPEC_RATIFICATION = "spec_ratificacion"
+DOMAIN_SPEC_RATIFICACION = DOMAIN_SPEC_RATIFICATION  # Legacy public alias.
 DOMAINS = (DOMAIN_VOTE_REVOCATION, DOMAIN_VOTE_CHANGE_QUORUM, DOMAIN_VOTE_ACTION,
-           DOMAIN_ROTATE_PUBKEY, DOMAIN_SPEC_RATIFICACION)
+           DOMAIN_ROTATE_PUBKEY, DOMAIN_SPEC_RATIFICATION)
 
 # Vote validity window (seconds): once the expiration passes, the vote is rejected.
 EXPIRATION_VOTE_SEG = 300
@@ -165,7 +166,7 @@ def message_ratification(theorem, declaration_hash, state, language, note, autho
     body = json.dumps({"teorema": theorem, "hash_declaracion": declaration_hash,
                        "estado": state, "idioma": language, "nota": note, "autor": author},
                       sort_keys=True, ensure_ascii=False, allow_nan=False)
-    return f"{DOMAIN_SPEC_RATIFICACION}::{body}".encode("utf-8")
+    return f"{DOMAIN_SPEC_RATIFICATION}::{body}".encode("utf-8")
 
 
 @_accept_legacy_ratification_keywords

@@ -41,9 +41,9 @@ m = HCMAMemorySQLite(DB)
 mf = MonitorFacade(m)
 
 
-def hecho(key, value, usuario, alcance):
+def hecho(key, value, user, scope):
     return mf.request({"tipo": "escribir_hecho", "key": key, "value": value,
-                     "usuario": usuario, "alcance": alcance})
+                     "usuario": user, "alcance": scope})
 
 
 def test_write():

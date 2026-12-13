@@ -5,7 +5,7 @@
 import os, sys, tempfile, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemorySQLite, dueno_id, MAX_FACT_BYTES
+from sqlite_memory import HCMAMemorySQLite, canonical_owner_id, MAX_FACT_BYTES
 
 
 def _tmp():
@@ -97,13 +97,13 @@ def test_migration_from_ram():
 
 def test_owner_id_without_collision():
     """(issue #121) 'bob ' (con espacio) NO debe colapsar al namespace privado de 'bob'."""
-    assert dueno_id("bob") == "bob"
-    assert dueno_id("bob ") != "bob"          # va a ~sha256, no colisiona
-    assert dueno_id("bob ") == dueno_id("bob ")  # determinista
-    assert dueno_id("Bob") != "bob"            # mayúsculas => ~sha256
+    assert canonical_owner_id("bob") == "bob"
+    assert canonical_owner_id("bob ") != "bob"          # va a ~sha256, no colisiona
+    assert canonical_owner_id("bob ") == canonical_owner_id("bob ")  # determinista
+    assert canonical_owner_id("Bob") != "bob"            # mayúsculas => ~sha256
     for malo in ("", "   "):
         try:
-            dueno_id(malo)
+            canonical_owner_id(malo)
             assert False, "dueño vacío no debería permitirse"
         except ValueError:
             pass

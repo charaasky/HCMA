@@ -79,11 +79,11 @@ def _manifesto():
     return m, manif
 
 
-def _sign_as_human(clave_necesidad, tool_id, artifacto, nonce=None):
+def _sign_as_human(need_key, tool_id, artifacto, nonce=None):
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
-    payload = GA._action_payload(clave_necesidad, tool_id, artifacto, exp, nonce, epoch=_EPOCH)
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce, epoch=_EPOCH)
     priv = FA._load_ed25519_private(_PRIV_PEM)
     signature = priv.sign(FA.action_message("autorizacion", payload)).hex()
     return signature, exp, nonce

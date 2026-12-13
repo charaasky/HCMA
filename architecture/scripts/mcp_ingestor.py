@@ -157,10 +157,10 @@ if __name__ == "__main__":
         "proyeccion": {"campo_lista": "structuredContent.resultados", "id_campo": "id",
                        "campos": ["nombre", "precio", "activo"]},
     }}}
-    contenido = [{"server_id": "proveedor-docs", "tool": "search_docs",
+    sample_content = [{"server_id": "proveedor-docs", "tool": "search_docs",
                   "result": {"structuredContent": {"resultados": [
                       {"id": "doc-1", "nombre": "Manual", "precio": 12.5, "activo": True}]}}}]
-    r = ingest(m, contenido, recetas)
+    r = ingest(m, sample_content, recetas)
     print("ingesta:", r)
     print("registro:", m.current_raw("mcp:proveedor-docs:search_docs:doc-1")["value"])
     print("fuente:", m.current_raw("mcp:proveedor-docs:search_docs:doc-1")["fuente"])

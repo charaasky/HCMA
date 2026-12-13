@@ -2714,14 +2714,14 @@ class Handler(BaseHTTPRequestHandler):
     def _puede_tocar_key(self, key):
         """Una key privada `u:<dueño>:*` solo la toca su dueño o el admin."""
         import sqlite_memory as SM
-        dueno = SM.dueno_de(key)
+        dueno = SM.owner_from_key(key)
         if dueno is None:
             return True
         u = getattr(self, "_user", None) or {}
         if u.get("role") == "admin":
             return True
         try:
-            return SM.dueno_id(u.get("username")) == dueno
+            return SM.canonical_owner_id(u.get("username")) == dueno
         except ValueError:
             return False
 

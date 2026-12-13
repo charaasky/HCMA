@@ -195,7 +195,7 @@ class ToolSupervisor:
         self._ledger.open_task(task_id, tool)
 
         state = "error"
-        resultado = {}
+        outcome_payload = {}
         motivo = None
         start = time.time()
         try:
@@ -239,7 +239,7 @@ class ToolSupervisor:
                                 task_id, tool,
                                 validated.get("resultado", {}), validated.get("estado"))
                             state = "ok" if closure["estado"] == "ok" else "error"
-                            resultado = closure["resultado"]
+                            outcome_payload = closure["resultado"]
                             motivo = None
                 finally:
                     conn.close()
@@ -251,7 +251,7 @@ class ToolSupervisor:
                 "tarea_id": task_id, "herramienta": tool, "imagen": task.get("imagen"),
                 "guest_cid": cid, "inicio": round(start, 3), "fin": round(fin, 3),
                 "duracion_ms": int((fin - start) * 1000), "estado": state, "motivo": motivo,
-                "resultado": resultado,
+                "resultado": outcome_payload,
             })
             if srv is not None:
                 try:
@@ -265,7 +265,7 @@ class ToolSupervisor:
                     pass
             self._destroy(cid, proc, api, uds)
             self._active.pop(cid, None)
-        return {"estado": state, "resultado": resultado, "motivo": motivo, "guest_cid": cid}
+        return {"estado": state, "resultado": outcome_payload, "motivo": motivo, "guest_cid": cid}
 
     # ── orphan sweep (al arranque) ────────────────────────────────────────
     def sweep_orphans(self):
