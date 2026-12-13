@@ -149,7 +149,7 @@ def _transition(m, key, hacia, autor, extra, op, trans):
 
 
 # ── server ───────────────────────────────────────────────────────────────────
-def descubrir_server(m, server_id, descripcion="", session_id=""):
+def discover_server(m, server_id, descripcion="", session_id=""):
     """OPERADOR/agente: registra un server (create-only -> descubierto). No lo pineo solo."""
     _validate_ids(server_id)
     key = _server_key(server_id)
@@ -166,35 +166,56 @@ def descubrir_server(m, server_id, descripcion="", session_id=""):
     return key
 
 
-def pinear_server(m, server_id, autor_humano):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'autor_humano': 'human_author', 'riesgo': 'risk'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def pin_server(m, server_id, human_author):
     """HUMANO: descubierto -> pineado."""
     _validate_ids(server_id)
-    return _transition(m, _server_key(server_id), S_PINEADO, autor_humano,
-                       {"pineado_por": autor_humano}, "pinear_server", S_TRANS)
+    return _transition(m, _server_key(server_id), S_PINEADO, human_author,
+                       {"pineado_por": human_author}, "pinear_server", S_TRANS)
 
 
-def revocar_server(m, server_id, autor_humano, motivo=""):
+@_accept_legacy_api_keywords
+def revoke_server(m, server_id, human_author, motivo=""):
     """HUMANO: cualquier estado -> revocado. Cascada: marca stale TODO lo ingerido de ese server."""
     _validate_ids(server_id)
-    ok = _transition(m, _server_key(server_id), S_REVOCADO, autor_humano,
-                     {"revocado_por": autor_humano, "motivo_revocacion": motivo},
+    ok = _transition(m, _server_key(server_id), S_REVOCADO, human_author,
+                     {"revocado_por": human_author, "motivo_revocacion": motivo},
                      "revocar_server", S_TRANS)
     if ok:
-        m.mark_stale_source("mcp:%s:" % server_id, session_id=autor_humano)
+        m.mark_stale_source("mcp:%s:" % server_id, session_id=human_author)
     return ok
 
 
-def esta_pineado_server(m, server_id):
+def is_server_pinned(m, server_id):
     """DERIVADO fail-closed: True solo si el server está PINEADO."""
     t = _read(m, _server_key(server_id))
     return bool(t and t.get("estado") == S_PINEADO)
 
 
 # ── tool ─────────────────────────────────────────────────────────────────────
-def register_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, session_id=""):
+@_accept_legacy_api_keywords
+def register_tool(m, server_id, tool, input_schema, descripcion="", risk=1, session_id=""):
     """OPERADOR: registra una tool candidata (create-only -> descubierta). No ejecutable aún."""
     _validate_ids(server_id, tool)
-    _validate_risk(riesgo)
+    _validate_risk(risk)
     _validate_schema(input_schema)
     key = _tool_key(server_id, tool)
     if _read(m, key) is not None:
@@ -204,7 +225,7 @@ def register_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, se
     value = {"server_id": server_id, "tool": tool, "estado": T_DESCUBIERTA,
              "hash_schema": hash_tool(tool, descripcion, input_schema),
              "input_schema": input_schema, "descripcion": descripcion or "",
-             "riesgo": riesgo, "registrada_por": session_id or "operador"}
+             "riesgo": risk, "registrada_por": session_id or "operador"}
     version = m.write(key, value, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_catalogo"})
     m.log_op("mcp.register_tool", key=key, session_id=session_id,
@@ -212,19 +233,20 @@ def register_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, se
     return key
 
 
-def pinear_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, autor_humano=""):
+@_accept_legacy_api_keywords
+def pin_tool(m, server_id, tool, input_schema, descripcion="", risk=1, human_author=""):
     """HUMANO: pineo el CONTRATO exacto (descubierta|deriva -> pineada). Recalcula el hash."""
     _validate_ids(server_id, tool)
-    _validate_risk(riesgo)
+    _validate_risk(risk)
     _validate_schema(input_schema)
     hs = hash_tool(tool, descripcion, input_schema)
-    return _transition(m, _tool_key(server_id, tool), T_PINEADA, autor_humano,
+    return _transition(m, _tool_key(server_id, tool), T_PINEADA, human_author,
                        {"hash_schema": hs, "input_schema": input_schema,
-                        "descripcion": descripcion or "", "riesgo": riesgo,
-                        "pineada_por": autor_humano}, "pinear_tool", T_TRANS)
+                        "descripcion": descripcion or "", "riesgo": risk,
+                        "pineada_por": human_author}, "pinear_tool", T_TRANS)
 
 
-def marcar_deriva(m, server_id, tool, autor="detector", motivo=""):
+def mark_drift(m, server_id, tool, autor="detector", motivo=""):
     """DETECTOR/daemon: pineada -> deriva (el schema observado difiere del pineado)."""
     _validate_ids(server_id, tool)
     return _transition(m, _tool_key(server_id, tool), T_DERIVA, autor,
@@ -232,18 +254,19 @@ def marcar_deriva(m, server_id, tool, autor="detector", motivo=""):
                        "marcar_deriva", T_TRANS)
 
 
-def revocar_tool(m, server_id, tool, autor_humano, motivo=""):
+@_accept_legacy_api_keywords
+def revoke_tool(m, server_id, tool, human_author, motivo=""):
     """HUMANO: cualquier estado -> revocada. Cascada: marca stale TODO lo ingerido de esa tool."""
     _validate_ids(server_id, tool)
-    ok = _transition(m, _tool_key(server_id, tool), T_REVOCADA, autor_humano,
-                     {"revocada_por": autor_humano, "motivo_revocacion": motivo},
+    ok = _transition(m, _tool_key(server_id, tool), T_REVOCADA, human_author,
+                     {"revocada_por": human_author, "motivo_revocacion": motivo},
                      "revocar_tool", T_TRANS)
     if ok:
-        m.mark_stale_source("mcp:%s:%s" % (server_id, tool), exact=True, session_id=autor_humano)
+        m.mark_stale_source("mcp:%s:%s" % (server_id, tool), exact=True, session_id=human_author)
     return ok
 
 
-def esta_pineada(m, server_id, tool):
+def is_tool_pinned(m, server_id, tool):
     """DERIVADO fail-closed: True solo si la tool está PINEADA (consumible por el daemon)."""
     t = _read(m, _tool_key(server_id, tool))
     return bool(t and t.get("estado") == T_PINEADA)
@@ -262,7 +285,7 @@ def list_tools(m):
     return out
 
 
-def snapshot_pineado(m):
+def snapshot_pinned(m):
     """Snapshot SOLO de lo pineado (para materializar en /etc/hcma/mcp.json, root).
 
     Devuelve {servers: {server_id: {...}}, tools: {server_id: {tool: {...}}}}. Un server/tool
@@ -338,23 +361,24 @@ def register_recipe(m, server_id, tool, input_schema, output_schema, args,
     return key
 
 
-def pinear_receta(m, server_id, tool, input_schema, output_schema, args,
+@_accept_legacy_api_keywords
+def pin_recipe(m, server_id, tool, input_schema, output_schema, args,
                   proyeccion=None, plantilla_key=None, ttl=3600, topes=None,
-                  descripcion="", autor_humano=""):
+                  descripcion="", human_author=""):
     """HUMANO: pineo el CONTRATO exacto de la receta (descubierta|deriva -> pineada)."""
     _validate_ids(server_id, tool)
     _validate_recipe(input_schema, output_schema, args, ttl, topes)
     hs = hash_receta(tool, descripcion, input_schema, output_schema)
-    return _transition(m, _recipe_key(server_id, tool), T_PINEADA, autor_humano,
+    return _transition(m, _recipe_key(server_id, tool), T_PINEADA, human_author,
                        {"hash_schema": hs, "input_schema": input_schema,
                         "output_schema": output_schema, "args": args,
                         "proyeccion": proyeccion or {}, "plantilla_key": plantilla_key or "",
                         "ttl": ttl, "topes": topes or {"max_bytes": 1 << 20, "max_registros": 100},
-                        "descripcion": descripcion or "", "pineada_por": autor_humano},
+                        "descripcion": descripcion or "", "pineada_por": human_author},
                        "pinear_receta", T_TRANS)
 
 
-def marcar_deriva_receta(m, server_id, tool, autor="detector", motivo=""):
+def mark_recipe_drift(m, server_id, tool, autor="detector", motivo=""):
     """DETECTOR/ingestor: pineada -> deriva (outputSchema observado difiere del pineado)."""
     _validate_ids(server_id, tool)
     return _transition(m, _recipe_key(server_id, tool), T_DERIVA, autor,
@@ -362,15 +386,16 @@ def marcar_deriva_receta(m, server_id, tool, autor="detector", motivo=""):
                        "marcar_deriva_receta", T_TRANS)
 
 
-def revocar_receta(m, server_id, tool, autor_humano, motivo=""):
+@_accept_legacy_api_keywords
+def revoke_recipe(m, server_id, tool, human_author, motivo=""):
     """HUMANO: cualquier estado -> revocada."""
     _validate_ids(server_id, tool)
-    return _transition(m, _recipe_key(server_id, tool), T_REVOCADA, autor_humano,
-                       {"revocada_por": autor_humano, "motivo_revocacion": motivo},
+    return _transition(m, _recipe_key(server_id, tool), T_REVOCADA, human_author,
+                       {"revocada_por": human_author, "motivo_revocacion": motivo},
                        "revocar_receta", T_TRANS)
 
 
-def esta_pineada_receta(m, server_id, tool):
+def is_recipe_pinned(m, server_id, tool):
     """DERIVADO fail-closed: True solo si la receta está PINEADA (consumible por la ingesta)."""
     t = _read(m, _recipe_key(server_id, tool))
     return bool(t and t.get("estado") == T_PINEADA)
@@ -387,7 +412,7 @@ def list_recipes(m):
     return out
 
 
-def snapshot_recetas(m):
+def snapshot_recipes(m):
     """Snapshot SOLO de recetas PINEADAS, para el manifiesto de ingesta (M2/M3)."""
     out = {}
     for r in list_recipes(m):
@@ -407,19 +432,36 @@ def snapshot_recetas(m):
     return out
 
 
+# Retain historical callable names for existing integrations.
+descubrir_server = discover_server
+pinear_server = pin_server
+revocar_server = revoke_server
+esta_pineado_server = is_server_pinned
+pinear_tool = pin_tool
+marcar_deriva = mark_drift
+revocar_tool = revoke_tool
+esta_pineada = is_tool_pinned
+snapshot_pineado = snapshot_pinned
+pinear_receta = pin_recipe
+marcar_deriva_receta = mark_recipe_drift
+revocar_receta = revoke_recipe
+esta_pineada_receta = is_recipe_pinned
+snapshot_recetas = snapshot_recipes
+
+
 if __name__ == "__main__":
     from sqlite_memory import HCMAMemorySQLite
     m = HCMAMemorySQLite(":memory:")
-    descubrir_server(m, "proveedor-docs", session_id="operador")
-    print("server descubierto:", esta_pineado_server(m, "proveedor-docs"))
-    print("pinear server:", pinear_server(m, "proveedor-docs", "humano"))
-    print("server pineado:", esta_pineado_server(m, "proveedor-docs"))
+    discover_server(m, "proveedor-docs", session_id="operador")
+    print("server descubierto:", is_server_pinned(m, "proveedor-docs"))
+    print("pinear server:", pin_server(m, "proveedor-docs", "humano"))
+    print("server pineado:", is_server_pinned(m, "proveedor-docs"))
     register_tool(m, "proveedor-docs", "search_docs", {"type": "object", "properties": {"q": {"type": "string"}}},
                    descripcion="busca en la doc del proveedor", session_id="operador")
-    print("tool pinned before:", esta_pineada(m, "proveedor-docs", "search_docs"))
-    print("pin tool:", pinear_tool(m, "proveedor-docs", "search_docs",
+    print("tool pinned before:", is_tool_pinned(m, "proveedor-docs", "search_docs"))
+    print("pin tool:", pin_tool(m, "proveedor-docs", "search_docs",
                                       {"type": "object", "properties": {"q": {"type": "string"}}},
                                       descripcion="busca en la doc del proveedor", autor_humano="humano"))
-    print("tool pinned after:", esta_pineada(m, "proveedor-docs", "search_docs"))
-    print("drift:", marcar_deriva(m, "proveedor-docs", "search_docs", motivo="hash difiere"))
-    print("pinned snapshot:", json.dumps(snapshot_pineado(m), ensure_ascii=False, sort_keys=True))
+    print("tool pinned after:", is_tool_pinned(m, "proveedor-docs", "search_docs"))
+    print("drift:", mark_drift(m, "proveedor-docs", "search_docs", motivo="hash difiere"))
+    print("pinned snapshot:", json.dumps(snapshot_pinned(m), ensure_ascii=False, sort_keys=True))

@@ -691,7 +691,7 @@ class MonitorFacade:
         try:
             import lean_spec_audit as LSA
             manifest_path = os.environ.get("HCMA_LEAN_MANIFEST") or LSA.default_manifest_path()
-            decl = LSA.explicar_teorema(LSA.load_manifest(manifest_path), teorema)
+            decl = LSA.explain_theorem(LSA.load_manifest(manifest_path), teorema)
         except Exception as e:
             return {"ok": False, "detalle": f"manifiesto de declaraciones no disponible: {e}"}
         if decl is None:
@@ -1302,7 +1302,7 @@ class MonitorFacade:
             raise OpError("descubrir_mcp_server requires a string server_id")
         import mcp_catalog as MCPC
         try:
-            key = MCPC.descubrir_server(self.memory, server_id, descripcion=descripcion,
+            key = MCPC.discover_server(self.memory, server_id, descripcion=descripcion,
                                         session_id=session_id or "humano")
         except ValueError as e:
             raise OpError(str(e))
@@ -1313,7 +1313,7 @@ class MonitorFacade:
         if not isinstance(server_id, str) or not server_id:
             raise OpError("pinear_mcp_server requires a string server_id")
         import mcp_catalog as MCPC
-        return {"ok": MCPC.pinear_server(self.memory, server_id, session_id or "humano")}
+        return {"ok": MCPC.pin_server(self.memory, server_id, session_id or "humano")}
 
     def _op_revoke_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
@@ -1321,7 +1321,7 @@ class MonitorFacade:
         if not isinstance(server_id, str) or not server_id:
             raise OpError("revocar_mcp_server requires a string server_id")
         import mcp_catalog as MCPC
-        return {"ok": MCPC.revocar_server(self.memory, server_id, session_id or "humano", motivo)}
+        return {"ok": MCPC.revoke_server(self.memory, server_id, session_id or "humano", motivo)}
 
     def _op_register_mcp_tool(self, op, session_id=None):
         server_id = op.get("server_id")
@@ -1354,7 +1354,7 @@ class MonitorFacade:
             raise OpError("pinear_mcp_tool requires an input_schema dictionary")
         import mcp_catalog as MCPC
         try:
-            ok = MCPC.pinear_tool(self.memory, server_id, tool, input_schema,
+            ok = MCPC.pin_tool(self.memory, server_id, tool, input_schema,
                                   descripcion=descripcion, riesgo=risk,
                                   autor_humano=session_id or "humano")
         except ValueError as e:
@@ -1368,7 +1368,7 @@ class MonitorFacade:
         if not isinstance(server_id, str) or not isinstance(tool, str):
             raise OpError("revocar_mcp_tool requires string server_id/tool")
         import mcp_catalog as MCPC
-        return {"ok": MCPC.revocar_tool(self.memory, server_id, tool, session_id or "humano", motivo)}
+        return {"ok": MCPC.revoke_tool(self.memory, server_id, tool, session_id or "humano", motivo)}
 
     def _op_mark_mcp_tool_drift(self, op, session_id=None):
         server_id = op.get("server_id")
@@ -1377,7 +1377,7 @@ class MonitorFacade:
         if not isinstance(server_id, str) or not isinstance(tool, str):
             raise OpError("marcar_deriva_mcp_tool requires string server_id/tool")
         import mcp_catalog as MCPC
-        return {"ok": MCPC.marcar_deriva(self.memory, server_id, tool,
+        return {"ok": MCPC.mark_drift(self.memory, server_id, tool,
                                          autor=session_id or "detector", motivo=motivo)}
 
     def _op_list_mcp(self, op, session_id=None):
@@ -1414,7 +1414,7 @@ class MonitorFacade:
             return {"ok": False, "bloqueado": True, "detalle": "monitor has no governed memory"}
         # validar cada receta contra el catálogo (pineada + hash + args EXACTAS)
         import mcp_catalog as MCPC
-        pineadas = MCPC.snapshot_recetas(self.memory)
+        pineadas = MCPC.snapshot_recipes(self.memory)
         for r in recetas:
             sid = r.get("server_id")
             tool = r.get("tool")
@@ -1465,7 +1465,7 @@ class MonitorFacade:
         import mcp_ingestor as MI
         try:
             content = _json.loads(body.decode("utf-8")) if body else []
-            ing = MI.ingestar(self.memory, content, pineadas)
+            ing = MI.ingest(self.memory, content, pineadas)
         except (ValueError, UnicodeDecodeError, TypeError) as e:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"projection rejected: {e}"}

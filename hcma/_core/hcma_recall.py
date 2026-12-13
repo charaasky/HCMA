@@ -174,7 +174,23 @@ def _rank(items):
     return items
 
 
-def resolve(query, memory, top_k=5, usuario=None):
+import functools as _user_compat_functools
+
+
+def _accept_legacy_user_keyword(function):
+    """Keep accepting the historical usuario keyword at the Python boundary."""
+    @_user_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if "usuario" in kwargs:
+            if "user" in kwargs:
+                raise TypeError(f"{function.__name__} received both usuario and user")
+            kwargs["user"] = kwargs.pop("usuario")
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_user_keyword
+def resolve(query, memory, top_k=5, user=None):
     """Returns a Decision {tipo, hechos, evidencia, tier} for `query` against memory.
 
     `tier` ∈ {"verified", "claimed", None}: verified answers deterministically/canonical context;
@@ -186,7 +202,7 @@ def resolve(query, memory, top_k=5, usuario=None):
         return {"tipo": "NO_HIT", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}
     try:
-        cands = _search(memory, "search", q, top_k, usuario, strict=True)
+        cands = _search(memory, "search", q, top_k, user, strict=True)
     except MemoryReadError as e:
         return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "error": str(e)}}
@@ -214,7 +230,7 @@ def resolve(query, memory, top_k=5, usuario=None):
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
     #    'perra:color').
     try:
-        cands_c = _search(memory, "search_claimed", q, top_k, usuario, strict=True)
+        cands_c = _search(memory, "search_claimed", q, top_k, user, strict=True)
     except MemoryReadError as e:
         return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "error": str(e)}}
@@ -267,7 +283,8 @@ def autor_de(fact):
     return meta.get("usuario") if isinstance(meta, dict) else None
 
 
-def es_propio(fact, usuario):
+@_accept_legacy_user_keyword
+def es_propio(fact, user):
     """¿El hecho es del usuario actual? Privado => siempre propio (el alcance ya lo filtró).
 
     Un claim SIN autor (meta.usuario ausente) NO es propio de nadie: no se rinde "Me dijiste" a
@@ -275,10 +292,11 @@ def es_propio(fact, usuario):
     if _sin_prefijo(fact.get("key") or "") != (fact.get("key") or ""):
         return True
     a = autor_de(fact)
-    return a is not None and usuario is not None and a == usuario
+    return a is not None and user is not None and a == user
 
 
-def render_claimed(decision, usuario=None):
+@_accept_legacy_user_keyword
+def render_claimed(decision, user=None):
     """Template response for HIT_CLAIMED (ATTRIBUTED, not deterministic): the fact comes from the
     chat unverified and remains pending human validation (promotion).
 
@@ -288,7 +306,7 @@ def render_claimed(decision, usuario=None):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
         txt = f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else "")
-        if es_propio(f, usuario):
+        if es_propio(f, user):
             propios.append(txt)
         else:
             ajenos.setdefault(autor_de(f), []).append(txt)

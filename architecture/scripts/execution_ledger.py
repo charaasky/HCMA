@@ -29,6 +29,21 @@ def _hash_line(prev_hash, payload):
     return hashlib.sha256((prev_hash + "|" + payload).encode("utf-8")).hexdigest()
 
 
+import functools as _state_compat_functools
+
+
+def _accept_legacy_state_keyword(function):
+    """Preserve the historical estado keyword."""
+    @_state_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if "estado" in kwargs:
+            if "state" in kwargs:
+                raise TypeError(f"{function.__name__} received both estado and state")
+            kwargs["state"] = kwargs.pop("estado")
+        return function(*args, **kwargs)
+    return wrapper
+
+
 class ExecutionLedger:
     def __init__(self, path):
         self.path = path
@@ -49,7 +64,8 @@ class ExecutionLedger:
             os.fsync(f.fileno())
         os.replace(tmp, self.head_path)
 
-    def register(self, tool_id, action_hash, nonce, epoch, estado="completado"):
+    @_accept_legacy_state_keyword
+    def register(self, tool_id, action_hash, nonce, epoch, state="completado"):
         """Adds an execution to the ledger. Returns the line hash. Serializes with a lock.
 
         `estado` records the OUTCOME at the execution point: 'completado' (full success) or
@@ -68,7 +84,7 @@ class ExecutionLedger:
                     "hash_accion": action_hash,
                     "nonce": nonce,
                     "epoca": epoch,
-                    "estado": estado,
+                    "estado": state,
                 }
                 payload = json.dumps(entry, sort_keys=True, ensure_ascii=False)
                 h = _hash_line(prev, payload)
@@ -119,7 +135,8 @@ def get_ledger_path():
     return os.environ.get("HCMA_EJECUCION_LEDGER", "")
 
 
-def register_if_configured(tool_id, action_hash, nonce, epoch, estado="completado"):
+@_accept_legacy_state_keyword
+def register_if_configured(tool_id, action_hash, nonce, epoch, state="completado"):
     """Records an execution in the external ledger IF configured.
 
     Returns True if recorded, False if no ledger is configured (not an error). Raises OSError if
@@ -130,7 +147,7 @@ def register_if_configured(tool_id, action_hash, nonce, epoch, estado="completad
     path = get_ledger_path()
     if not path:
         return False
-    ExecutionLedger(path).register(tool_id, action_hash, nonce or "", epoch or 0, estado=estado)
+    ExecutionLedger(path).register(tool_id, action_hash, nonce or "", epoch or 0, estado=state)
     return True
 
 

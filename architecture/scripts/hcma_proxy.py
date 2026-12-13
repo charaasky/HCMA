@@ -345,7 +345,23 @@ def _snapshot(intent, req, body_bytes):
     }
 
 
-def _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="completado"):
+import functools as _state_compat_functools
+
+
+def _accept_legacy_state_keyword(function):
+    """Preserve the historical estado keyword."""
+    @_state_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if "estado" in kwargs:
+            if "state" in kwargs:
+                raise TypeError(f"{function.__name__} received both estado and state")
+            kwargs["state"] = kwargs.pop("estado")
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_state_keyword
+def _register_egreso_ledger(intent, nonce, epoch, action_hash, state="completado"):
     """Records the ACTUALLY-executed egress in the external ledger (Fable P0).
 
     The intent hash is computed by the proxy (canon_intent); nonce/epoch/hash_accion are passed by
@@ -360,7 +376,7 @@ def _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="completad
     if action_hash is None:
         action_hash = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
     try:
-        LE.register_if_configured("http", action_hash, nonce, epoch, estado=estado)
+        LE.register_if_configured("http", action_hash, nonce, epoch, estado=state)
     except OSError as e:
         print(f"[proxy] AVISO: ledger de ejecución no escribible: {e}", file=_sys.stderr)
 

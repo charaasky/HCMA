@@ -1837,7 +1837,23 @@ def _resolve_anaphora(query, valor):
     return _ANAFORA_RE.sub(f"{valor:.4g}", query or "")
 
 
-def resolve_calculation(query, model, usuario="", alcance="privado"):
+import functools as _user_compat_functools
+
+
+def _accept_legacy_user_keyword(function):
+    """Keep accepting the historical usuario keyword at the Python boundary."""
+    @_user_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if "usuario" in kwargs:
+            if "user" in kwargs:
+                raise TypeError(f"{function.__name__} received both usuario and user")
+            kwargs["user"] = kwargs.pop("usuario")
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_user_keyword
+def resolve_calculation(query, model, user="", alcance="privado"):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
 
     The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.compute_in_subprocess, safe
@@ -1849,7 +1865,7 @@ def resolve_calculation(query, model, usuario="", alcance="privado"):
     import sqlite_memory as SM
     if _looks_like_code(query):
         return {"ok": False, "razon": "parece_codigo"}
-    prev = _LAST_CALCULATION.get(usuario) if usuario else None
+    prev = _LAST_CALCULATION.get(user) if user else None
     cont = _calculation_continuation(query)
     if cont:
         if prev:
@@ -1880,15 +1896,15 @@ def resolve_calculation(query, model, usuario="", alcance="privado"):
 
     def _k(sufijo):
         k = f"{pref}:{sufijo}"
-        if alcance == "privado" and usuario:
-            k = SM.private_key(usuario, k)
+        if alcance == "privado" and user:
+            k = SM.private_key(user, k)
         return k
 
     versions = {}
     for k, v in (spec.get("inputs") or {}).items():
         kk = _k("in:" + k)
         r = _write_monitor({"tipo": "escribir_hecho", "key": f"{pref}:in:{k}", "value": v, "unit": "",
-                            "usuario": usuario, "alcance": alcance})
+                            "usuario": user, "alcance": alcance})
         if not r.get("ok"):
             return {"ok": False, "razon": r.get("detalle") or r.get("error") or "write failed"}
         versions[kk] = r.get("version")
@@ -1897,7 +1913,7 @@ def resolve_calculation(query, model, usuario="", alcance="privado"):
         kk = _k(res['name'])
         r = _write_monitor({"tipo": "escribir_calculo", "key": f"{pref}:{res['name']}",
                             "value": res["value"], "unit": res["unit"],
-                            "usuario": usuario, "alcance": alcance,
+                            "usuario": user, "alcance": alcance,
                             "derived_from": dict(versions)})
         if not r.get("ok"):
             return {"ok": False, "razon": r.get("detalle") or r.get("error") or "write failed"}
@@ -1910,8 +1926,8 @@ def resolve_calculation(query, model, usuario="", alcance="privado"):
         if res["unit"]:
             linea += f" {res['unit']}"
         lines.append(linea)
-    if usuario and results:
-        _LAST_CALCULATION[usuario] = {"value": results[-1]["value"],
+    if user and results:
+        _LAST_CALCULATION[user] = {"value": results[-1]["value"],
                                     "name": results[-1]["name"]}
     return {"ok": True, "texto": "\n".join(lines), "hechos": facts,
             "formulas": results}
