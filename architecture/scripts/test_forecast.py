@@ -20,10 +20,10 @@ import forecast as FC  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _tmp_db(rows):
@@ -67,7 +67,7 @@ def test_baselines():
     check("ewma(0.5) = 6.25", abs(FC.forecast_ewma(vals, alpha=0.5) - 6.25) < 1e-9)
 
 
-def test_evaluar():
+def test_evaluate():
     e = FC.evaluate([10.0, 20.0], [12.0, 18.0])
     check("evaluate MAE=2.0", e["mae"] == 2.0, str(e))
     check("evaluate RMSE=2.0", e["rmse"] == 2.0, str(e))
@@ -76,14 +76,14 @@ def test_evaluar():
 
 
 def test_timesfm_degradacion():
-    val, motivo = FC.forecast_timesfm([1.0, 2.0, 3.0])
-    check("timesfm no instalado -> (None, motivo)", val is None and isinstance(motivo, str), str(motivo))
+    val, reason = FC.forecast_timesfm([1.0, 2.0, 3.0])
+    check("timesfm no instalado -> (None, motivo)", val is None and isinstance(reason, str), str(reason))
 
 
 if __name__ == "__main__":
     test_agregar()
     test_baselines()
-    test_evaluar()
+    test_evaluate()
     test_timesfm_degradacion()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

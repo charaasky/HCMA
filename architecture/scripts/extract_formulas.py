@@ -22,7 +22,7 @@ SYS_EXTRACTOR = (
 )
 
 
-def es_ecuacion(line):
+def is_equation(line):
     return bool(re.search(r"[=×÷√∑∫±·]|[α-ωΑ-Ω]|/(?![/])|\b(MPa|kN|kN·m|mm|cm|m²|mm²)\b", line))
 
 
@@ -32,7 +32,7 @@ def densidades(text, window=6000, step=2000):
     chunks = []
     for i in range(0, len(text) - window, step):
         frag = text[i:i + window]
-        n = sum(1 for l in frag.splitlines() if es_ecuacion(l))
+        n = sum(1 for l in frag.splitlines() if is_equation(l))
         chunks.append((n, i, frag))
     chunks.sort(reverse=True)
     return chunks
@@ -52,6 +52,11 @@ def main():
     print(f"\n=== Extrayendo de la ventana más densa (offset={i}, {n} líneas con ecuación) ===\n")
     out = parse_json(call_llm(f"Fragmento:\n\n{frag}", MODEL, system=SYS_EXTRACTOR))
     print(json.dumps(out, ensure_ascii=False, indent=2)[:4000])
+
+
+# Historical function names remain available.
+es_ecuacion = is_equation
+legacy_es_ecuacion = es_ecuacion
 
 
 if __name__ == "__main__":

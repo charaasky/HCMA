@@ -68,7 +68,7 @@ def test_missing_anchor_does_not_interfere():
     print("  ✔ sin ancla configurada, verify() no interfiere")
 
 
-def test_verify_detecta_ancla_manipulada():
+def test_verify_detects_tampered_anchor():
     """(hallazgo 18) ancla con .head manipulado => verify() NO devuelve ok=True."""
     d = _tmp()
     db = os.path.join(d, "hcma.db")
@@ -88,7 +88,7 @@ def test_verify_detecta_ancla_manipulada():
     print("  ✔ verify() detecta ancla manipulada (.head) => ok=False")
 
 
-def test_verify_detecta_ancla_desvinculada():
+def test_verify_detects_detached_anchor():
     """(H-003) si el hash del store en el seq anclado difiere del ancla => desvinculada.
 
     La cadena local queda vinculada a la referencia externa: aunque el store se trunque y se
@@ -119,6 +119,6 @@ if __name__ == "__main__":
     test_anchor_append_only_e_integra()
     test_verify_detecta_truncado()
     test_missing_anchor_does_not_interfere()
-    test_verify_detecta_ancla_manipulada()
-    test_verify_detecta_ancla_desvinculada()
+    test_verify_detects_tampered_anchor()
+    test_verify_detects_detached_anchor()
     print("\nTODOS LOS TESTS DE ANCLA EXTERNA (A1) PASARON")

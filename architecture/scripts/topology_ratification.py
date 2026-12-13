@@ -83,7 +83,7 @@ def grade_ratificado(graph, supuestos, signature):
 def ratification_leaf(graph, supuestos):
     """Deterministic text (for the human to read BEFORE signing). Does not change state."""
     lines = ["HOJA DE RATIFICACIÓN DE TOPOLOGÍA", "=" * 40]
-    lines.append(f"Hash del grafo: {TB.hash_canonico(graph)[:16]}…")
+    lines.append(f"Hash del grafo: {TB.canonical_hash(graph)[:16]}…")
     lines.append("")
     lines.append("BLOQUES:")
     for b in graph.get("bloques", []):

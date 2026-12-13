@@ -48,15 +48,15 @@ for q, n in [
     check(f"conteo {q!r} = {n}", r.get("ok") and r.get("n") == n, r)
 
 # 2) heurística sin falsos positivos
-check("heuristic: '¿qué es la entropía?' no es conteo", LG._parece_conteo_letras("¿qué es la entropía?") is False)
-check("heuristic: 'hola mundo' no es conteo", LG._parece_conteo_letras("hola mundo") is False)
-check("heuristic: strawberry sí es conteo", LG._parece_conteo_letras("¿Cuántas letras 'r' hay en 'strawberry'?") is True)
+check("heuristic: '¿qué es la entropía?' no es conteo", LG._looks_like_letter_count("¿qué es la entropía?") is False)
+check("heuristic: 'hola mundo' no es conteo", LG._looks_like_letter_count("hola mundo") is False)
+check("heuristic: strawberry sí es conteo", LG._looks_like_letter_count("¿Cuántas letras 'r' hay en 'strawberry'?") is True)
 
 # 3) integración: chat_completions responde determinista sin LLM
 LG._conn = lambda: ("https://openrouter.ai/api/v1", "test-key", "openrouter")
-llamadas = {"n": 0}
+calls = {"n": 0}
 def _forward_openai(*a, **k):
-    llamadas["n"] += 1
+    calls["n"] += 1
     return {"choices": [{"message": {"role": "assistant", "content": "2 (alucinado)"}}], "usage": {}}
 LG._forward_openai = _forward_openai
 LG._forward_anthropic = lambda *a, **k: {"content": [{"type": "text", "text": "2"}], "usage": {}}
@@ -67,7 +67,7 @@ r = LG.chat_completions({"model": "test-model",
                          "messages": [{"role": "user", "content": "¿Cuántas letras 'r' hay en 'strawberry'?"}],
                          "hcma_memory": False})
 check("chat: procedencia determinista", r.get("procedencia") == "determinista", r.get("procedencia"))
-check("chat: no llamó al LLM", llamadas["n"] == 0, f"llamadas={llamadas['n']}")
+check("chat: no llamó al LLM", calls["n"] == 0, f"llamadas={calls['n']}")
 check("chat: respuesta = 3",
       "3" in ((r.get("choices") or [{}])[0].get("message") or {}).get("content", ""),
       r.get("choices"))

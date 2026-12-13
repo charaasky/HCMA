@@ -104,7 +104,7 @@ def test_bwrap_agent_end_to_end():
     def _servir():
         m = HCMAMemorySQLite(":memory:")
         facade = MonitorFacade(m, current_epoch=0)
-        loop = MP.LoopMultiagente(facade, lsock, max_conns=4, idle_timeout=30.0)
+        loop = MP.MultiAgentLoop(facade, lsock, max_conns=4, idle_timeout=30.0)
         ready.set()
         loop.run()
 

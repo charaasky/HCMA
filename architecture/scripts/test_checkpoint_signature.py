@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_checkpoint_firma.py — regresión del hallazgo #1: la firma del checkpoint se VERIFICA.
+"""test_checkpoint_signature.py — regresión del hallazgo #1: la firma del checkpoint se VERIFICA.
 
 Antes `verify_checkpoint()` solo comprobaba que `checkpoint.sig` EXISTIERA (un atacante que
 escribe en /etc/hcma podía forjar checkpoint.json + .sig). Ahora se valida la firma del esquema activo del
@@ -23,13 +23,13 @@ import asymmetric_signature as FA  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
-def _escribir_ancla(tmp, pub_hex, sig_hex, ckp):
+def _write_anchor(tmp, pub_hex, sig_hex, ckp):
     pub = os.path.join(tmp, "checkpoint.pub")
     sig = os.path.join(tmp, "checkpoint.sig")
     js = os.path.join(tmp, "checkpoint.json")
@@ -51,7 +51,7 @@ def main():
     sig = FA.sign("manifiesto", {"checkpoint": ckp}, private_key_bytes=priv_pem)
 
     # 1) firma válida
-    _escribir_ancla(tmp, pub_hex, sig, ckp)
+    _write_anchor(tmp, pub_hex, sig, ckp)
     check("firma válida verifica", MD._verify_checkpoint_signature(ckp) is True)
 
     # 2) checkpoint alterado (mismo .sig, contenido distinto)
@@ -60,17 +60,17 @@ def main():
 
     # 3) firma forjada (clave pública equivocada)
     _, pub_mala = FA.generate_key_pair()
-    _escribir_ancla(tmp, pub_mala, sig, ckp)
+    _write_anchor(tmp, pub_mala, sig, ckp)
     check("clave pública equivocada NO verifica", MD._verify_checkpoint_signature(ckp) is False)
 
     # 4) firma forjada (firma de otro payload)
-    _escribir_ancla(tmp, pub_hex, sig, ckp)
+    _write_anchor(tmp, pub_hex, sig, ckp)
     sig_mala = FA.sign("manifiesto", {"checkpoint": dict(ckp, n_facts=999)}, private_key_bytes=priv_pem)
-    _escribir_ancla(tmp, pub_hex, sig_mala, ckp)
+    _write_anchor(tmp, pub_hex, sig_mala, ckp)
     check("firma de otro checkpoint NO verifica", MD._verify_checkpoint_signature(ckp) is False)
 
     # 5) falta de checkpoint.pub
-    _escribir_ancla(tmp, pub_hex, sig, ckp)
+    _write_anchor(tmp, pub_hex, sig, ckp)
     os.remove(MD.CKP_PUB)
     check("sin checkpoint.pub NO verifica (fail-closed)", MD._verify_checkpoint_signature(ckp) is False)
 

@@ -41,7 +41,9 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 
 
-SKILL_VIEJO = "skill_viejo"
+OLD_SKILL = "skill_viejo"
+SKILL_VIEJO = OLD_SKILL  # Historical fixture alias.
+LEGACY_SKILL_VIEJO = SKILL_VIEJO
 SKILL_CURRENT = "skill_vigente"
 
 
@@ -97,7 +99,7 @@ def _verify_with_memory_real():
     """Sanity-check: the analytical breakpoint coincides with the real behavior of
     HCMA when we retract ALL (ρ=1) vs NOTHING (ρ=0)."""
     m = HCMAMemorySQLite(":memory:")
-    vv = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero", verified=True,
+    vv = S.register_skill(m, OLD_SKILL, "norma antigua", source="ingeniero", verified=True,
                     meta={"costo": 0})
     vg = S.register_skill(m, SKILL_CURRENT, "norma vigente", source="ingeniero", verified=True,
                     meta={"costo": 0})
@@ -112,9 +114,9 @@ def _verify_with_memory_real():
                     derived_from={"input_C": in_C})
 
     for _ in range(18):
-        S.record_usage(m, SKILL_VIEJO, vv, [("res_A", res_A)], success=True)
+        S.record_usage(m, OLD_SKILL, vv, [("res_A", res_A)], success=True)
     for _ in range(2):
-        S.record_usage(m, SKILL_VIEJO, vv, [("res_B", res_B)], success=True)
+        S.record_usage(m, OLD_SKILL, vv, [("res_B", res_B)], success=True)
     for _ in range(10):
         S.record_usage(m, SKILL_CURRENT, vg, [("res_C", res_C)], success=True)
 

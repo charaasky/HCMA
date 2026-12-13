@@ -32,7 +32,7 @@ SYS_EXTRACTOR = (
 )
 
 
-def descubrir(query):
+def discover(query):
     r = web_search(query)
     urls = [f["url"] for f in r.get("fuentes", [])]
     return urls, r.get("hechos", {})
@@ -108,7 +108,7 @@ def main():
     query = os.environ.get("INGESTA_QUERY",
                            "tesis de ingeniería civil cálculo de vigas de acero filetype:pdf")
     print(f"1) Descubriendo: {query}")
-    urls, facts = descubrir(query)
+    urls, facts = discover(query)
     print(f"   URLs encontradas: {len(urls)}")
     for u in urls[:5]:
         print(f"     - {u}")
@@ -144,6 +144,11 @@ def main():
     frag = p["texto"][:6000]
     out = extract(frag)
     print(json.dumps(out, ensure_ascii=False, indent=2)[:3500])
+
+
+# Historical function names remain available.
+descubrir = discover
+legacy_descubrir = descubrir
 
 
 if __name__ == "__main__":

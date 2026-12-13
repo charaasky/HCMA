@@ -72,22 +72,22 @@ def _alcance(f):
     return "privado" if k.startswith("u:") else "publico"
 
 
-def _autor(f):
+def _fact_author(f):
     meta = f.get("meta") or {}
     return meta.get("usuario") if isinstance(meta, dict) else None
 
 
-def _key_vista(k):
+def _visible_key(k):
     import sqlite_memory as SM
-    return SM.sin_prefijo(k or "")
+    return SM.strip_private_prefix(k or "")
 
 
 def facts_payload(facts):
     """Shape for showing provenance to the user: {key, value, unit, fuente, score, alcance, autor}.
     La key se muestra SIN el prefijo de dueño (u:<dueño>:); el alcance va aparte."""
-    return [{"key": _key_vista(f["key"]), "value": _val(f.get("value")), "unit": f.get("unit") or "",
+    return [{"key": _visible_key(f["key"]), "value": _val(f.get("value")), "unit": f.get("unit") or "",
              "fuente": f.get("fuente") or "", "score": f.get("score"),
-             "alcance": _alcance(f), "autor": _autor(f)} for f in facts]
+             "alcance": _alcance(f), "autor": _fact_author(f)} for f in facts]
 
 
 def context_block(facts):
@@ -111,12 +111,28 @@ def context_block(facts):
         "Current facts (with provenance):",
     ]
     for f in facts:
-        lines.append("- %s = %s [source: %s]" % (_key_vista(f["key"]), _val(f.get("value")),
+        lines.append("- %s = %s [source: %s]" % (_visible_key(f["key"]), _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
 
-def claimed_block(facts, usuario=None):
+import functools as _user_compat_functools
+
+
+def _accept_legacy_user_keyword(function):
+    """Keep accepting the historical usuario keyword at the Python boundary."""
+    @_user_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if "usuario" in kwargs:
+            if "user" in kwargs:
+                raise TypeError(f"{function.__name__} received both usuario and user")
+            kwargs["user"] = kwargs.pop("usuario")
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_user_keyword
+def claimed_block(facts, user=None):
     """Context block to inject CLAIMED (unverified) facts into the advisory LLM.
 
     Unlike `context_block`, it makes clear these are the user's unvalidated CLAIMS (tier=claimed), so
@@ -131,11 +147,11 @@ def claimed_block(facts, usuario=None):
         "User claims (unverified):",
     ]
     for f in facts:
-        autor = _autor(f)
-        ajeno = (_alcance(f) == "publico" and usuario and autor and autor != usuario)
+        author = _fact_author(f)
+        ajeno = (_alcance(f) == "publico" and user and author and author != user)
         lines.append("- %s = %s [source: %s%s]" % (
-            _key_vista(f["key"]), _val(f.get("value")), f.get("fuente") or "?",
-            (" · said by %s, NOT the current user" % autor) if ajeno else ""))
+            _visible_key(f["key"]), _val(f.get("value")), f.get("fuente") or "?",
+            (" · said by %s, NOT the current user" % author) if ajeno else ""))
     return "\n".join(lines)
 
 
@@ -174,12 +190,12 @@ def semantic_block(facts):
         "Semantically-close facts (advisory, not a lexical match):",
     ]
     for f in facts:
-        lines.append("- %s = %s [source: %s]" % (_key_vista(f["key"]), _val(f.get("value")),
+        lines.append("- %s = %s [source: %s]" % (_visible_key(f["key"]), _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
 
-def _dense_remote(query, top_k, usuario):
+def _dense_remote(query, top_k, user):
     """Llama al servicio dense (proceso aparte, en .venv-semantic) por Unix socket + SO_PEERCRED.
     Devuelve hechos o [] si el servicio no responde (el gateway degrada a sparse). El `usuario` ya
     viene autenticado por el dashboard; el servicio solo lo acepta del UID del gateway."""
@@ -192,7 +208,7 @@ def _dense_remote(query, top_k, usuario):
     s.settimeout(5.0)
     try:
         s.connect(_DENSE_SOCK)
-        IPC.send_frame(s, {"query": query, "top_k": top_k, "usuario": usuario})
+        IPC.send_frame(s, {"query": query, "top_k": top_k, "usuario": user})
         resp = IPC.receive_frame(s)
         return resp.get("facts", []) if isinstance(resp, dict) else []
     except Exception:
@@ -234,9 +250,10 @@ def _cosine(a, b):
     return len(a & b) / ((len(a) ** 0.5) * (len(b) ** 0.5))
 
 
-def _char_rank(m, query, top_k, usuario):
+@_accept_legacy_user_keyword
+def _char_rank(m, query, top_k, user):
     """Ranking por n-gramas de caracteres sobre los hechos VIGENTES con scope (cero dependencias)."""
-    visible = m.all_current_scoped(usuario=usuario) or []
+    visible = m.all_current_scoped(usuario=user) or []
     qg = _char_ngrams(query)
     scored = []
     for f in visible:
@@ -249,7 +266,8 @@ def _char_rank(m, query, top_k, usuario):
     return [f for _, f in scored[:top_k]]
 
 
-def retrieve_semantic(query, top_k=5, usuario=None, modo="off"):
+@_accept_legacy_user_keyword
+def retrieve_semantic(query, top_k=5, user=None, modo="off"):
     """Recuperación semántica opcional para NO_HIT. Devuelve hechos vigentes (authority=1).
 
     modo: 'off' (default) -> []; 'sparse' -> FTS5 bm25 (cero deps, scope-aware); 'char' ->
@@ -269,12 +287,12 @@ def retrieve_semantic(query, top_k=5, usuario=None, modo="off"):
         return []
     try:
         if modo == "char":
-            return _char_rank(m, query, top_k, usuario)
-        sparse = m.search(query, top_k=top_k, usuario=usuario) or []
+            return _char_rank(m, query, top_k, user)
+        sparse = m.search(query, top_k=top_k, usuario=user) or []
         if modo == "sparse":
             return sparse
         if modo == "hybrid":
-            dense = _dense_remote(query, top_k, usuario)
+            dense = _dense_remote(query, top_k, user)
             if not dense:
                 return sparse
             return _rrf_facts([sparse, dense], top_k)
@@ -286,7 +304,8 @@ def retrieve_semantic(query, top_k=5, usuario=None, modo="off"):
         m.close()
 
 
-def resolve(query, top_k=5, usuario=None):
+@_accept_legacy_user_keyword
+def resolve(query, top_k=5, user=None):
     """Deterministic memory-first (recall gate): Decision {tipo, hechos, evidencia}.
 
     RECALL_PURO => the hippocampus responds ALONE, without calling the LLM. Opens memory read-only and
@@ -307,7 +326,7 @@ def resolve(query, top_k=5, usuario=None):
         _mem_error(e)
         return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "evidencia": {"error": str(e)}}
     try:
-        return _resolve_recall(query, m, top_k=top_k, usuario=usuario)
+        return _resolve_recall(query, m, top_k=top_k, usuario=user)
     except Exception as e:
         _mem_error(e)
         return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "evidencia": {"error": str(e)}}
@@ -321,10 +340,11 @@ def render_recall(decision):
     return _render(decision)
 
 
-def render_claimed(decision, usuario=None):
+@_accept_legacy_user_keyword
+def render_claimed(decision, user=None):
     """Template response for HIT_CLAIMED (re-exports hcma_recall.render_claimed)."""
     from hcma_recall import render_claimed as _render
-    return _render(decision, usuario=usuario)
+    return _render(decision, usuario=user)
 
 
 def render_held(facts):
@@ -333,7 +353,7 @@ def render_held(facts):
 
     Fable opinion: 'there are no facts' and 'there are facts but I cannot send them' are distinct
     states; collapsing them into no_memory_block fabricates the denial."""
-    parts = [f"{_key_vista(f['key'])} = {_val(f.get('value'))}" for f in facts]
+    parts = [f"{_visible_key(f['key'])} = {_val(f.get('value'))}" for f in facts]
     sources = sorted({f.get("fuente") for f in facts if f.get("fuente")})
     base = "Your HCMA memory contains (not sent to the model for privacy): " + "; ".join(parts)
     if sources:
@@ -364,7 +384,8 @@ def _candidate_surfaces(query, max_words=4):
     return out
 
 
-def resolve_alias(query, decision=None, k=8, usuario=None):
+@_accept_legacy_user_keyword
+def resolve_alias(query, decision=None, k=8, user=None):
     """ENTITY resolution via alias edges (hop 1) + closed-world block (hop 2).
 
     Fable 5.2 opinion (fable_propiedad_llm_fable.md): the ENTITY is PRIVATE knowledge and is resolved
@@ -400,7 +421,7 @@ def resolve_alias(query, decision=None, k=8, usuario=None):
     try:
         found = []  # (surface, target, tier)
         for s in surfaces:
-            t = m.alias_target(s, usuario=usuario)
+            t = m.alias_target(s, usuario=user)
             if t is not None:
                 found.append((s, t[0], t[1]))
         if not found:
@@ -413,7 +434,7 @@ def resolve_alias(query, decision=None, k=8, usuario=None):
         if len(targets) > 1:
             return None
         surface, target, _tier = found[0]
-        facts = m.entity_facts(target, usuario=usuario)
+        facts = m.entity_facts(target, usuario=user)
         # The literal ORDERS, it does not decide: literal hit first, then the rest by key.
         q_set = set(q_words)
         hits = [f for f in facts if f.get("prop") in q_set]
@@ -440,14 +461,14 @@ def entity_block(res, facts=None):
 
     The answer is never labeled verified: the mapping (which fact answers the question) is advisory,
     the provenance of the evidence remains verified."""
-    entidad = res.get("entidad")
+    entity = res.get("entidad")
     surface = res.get("surface")
     complete = bool(res.get("complete"))
     facts = facts if facts is not None else (res.get("facts") or [])
     lines = ["[VERIFIED MEMORY · entity=%s (alias: %s) · complete=%s]"
-             % (entidad, surface, "true" if complete else "false")]
+             % (entity, surface, "true" if complete else "false")]
     for f in facts:
-        lines.append("%s = %s" % (_key_vista(f["key"]), _val(f.get("value"))))
+        lines.append("%s = %s" % (_visible_key(f["key"]), _val(f.get("value"))))
     if complete:
         lines.append("[END · These are ALL facts for this entity. If the requested item is absent, "
                      "say it is not registered and cite the key used.]")
@@ -467,7 +488,7 @@ def validate_used_key(used_key, res):
     if not used_key:
         return False
     keys = {f["key"] for f in (res.get("facts") or [])}
-    keys |= {_key_vista(k) for k in keys}
+    keys |= {_visible_key(k) for k in keys}
     return used_key in keys
 
 
@@ -718,3 +739,10 @@ def chunks_block(chunks):
         lines.append(str(c.get("value") or ""))
         lines.append("")
     return "\n".join(lines)
+
+
+# Historical function names remain available.
+_autor = _fact_author
+_legacy_autor = _autor
+_key_vista = _visible_key
+_legacy_key_vista = _key_vista

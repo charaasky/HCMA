@@ -310,15 +310,15 @@ def main():
     try:
         sys.path.insert(0, os.path.join(SCRIPTS, "..", "dashboard"))
         import skills as DSK
-        arbol = DSK.arbol_skills(m)
-        a = arbol["analisis"]
+        tree = DSK.skills_tree(m)
+        a = tree["analisis"]
         print(f"\n=== Skill tree (lineage) ===")
         print(f"  skills: {a['n_skills']} · nodes: {a['n_nodos']} · oracles: {a['n_oraculos']}")
         print(f"  roots: {a['raices']}")
         print(f"  leaves: {a['hojas']}")
         print(f"  maximum depth: {a['profundidad_maxima']} · cycles: {a['ciclos']}")
         print(f"  edges (skill → dependency):")
-        for e in arbol["aristas"]:
+        for e in tree["aristas"]:
             print(f"    {e['de']}  →  {e['a']}")
     except Exception as e:
         print(f"\n(tree not calculated: {e})")

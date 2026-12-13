@@ -462,7 +462,7 @@ def _norm_key(k):
     return re.sub(r"[^a-z0-9]+", "", _strip_accents(k).lower())
 
 
-def _es_metadata(key):
+def _is_metadata(key):
     # Match exact tokens, not substrings, to prevent false positives such as
     # "medicion"⊂"edicion", "nivelacion"⊂"nivel", "series winding"⊂"series".
     parts = set(re.split(r"[^a-z0-9]+", _strip_accents(key).lower()))
@@ -526,7 +526,7 @@ def _build_index(stores):
         proc = st.get("procedencia", {})
         for kind, items in (("hecho", st.get("hechos", [])), ("formula", st.get("formulas", []))):
             for item in items:
-                if kind == "hecho" and _es_metadata(item.get("clave", "")):
+                if kind == "hecho" and _is_metadata(item.get("clave", "")):
                     continue
                 tf = Counter()
                 for text, peso in _fields(kind, item):
@@ -1134,10 +1134,10 @@ def _normalize_unit(u):
     return u
 
 
-def _convert_to_canonical(val, unit, canonica):
+def _convert_to_canonical(val, unit, canonical_unit):
     """Convert a value to its canonical Pint unit and return (magnitude, error). Error is None when parsing and dimensions match."""
     n_unit = _normalize_unit(unit)
-    n_canon = _normalize_unit(canonica)
+    n_canon = _normalize_unit(canonical_unit)
     if n_unit is None or n_canon is None:
         return val, "moneda/sin dimensión no comparable"
     try:
@@ -1806,10 +1806,10 @@ def _normalize_output(out):
     # A6: formula_id must be a hashable string, otherwise None.
     fid = out["calc_request"].get("formula_id")
     out["calc_request"]["formula_id"] = fid if isinstance(fid, str) else None
-    for lista in ("quantities", "missing_inputs", "assumptions"):
-        if not isinstance(out.get(lista), list):
-            out[lista] = []
-        out[lista] = [x for x in out[lista] if isinstance(x, dict)]
+    for items in ("quantities", "missing_inputs", "assumptions"):
+        if not isinstance(out.get(items), list):
+            out[items] = []
+        out[items] = [x for x in out[items] if isinstance(x, dict)]
     # A6: missing_inputs require a hashable string name.
     out["missing_inputs"] = [x for x in out["missing_inputs"] if isinstance(x.get("name"), str)]
     # B9: each quantity requires a string name and numeric, non-boolean value.
@@ -2022,13 +2022,13 @@ def _normalize_plan(plan, ids, max_pasos=5):
     for p in pasos:
         if not isinstance(p, dict):
             continue
-        dom, paso = p.get("dominio"), p.get("paso")
-        if not isinstance(dom, str) or not isinstance(paso, str):
+        dom, step = p.get("dominio"), p.get("paso")
+        if not isinstance(dom, str) or not isinstance(step, str):
             continue
-        if (dom, paso) in vistos:
+        if (dom, step) in vistos:
             continue
-        vistos.add((dom, paso))
-        out.append({"dominio": dom, "paso": paso})
+        vistos.add((dom, step))
+        out.append({"dominio": dom, "paso": step})
         if len(out) >= max_pasos:
             break
     return out
@@ -2046,12 +2046,12 @@ def _execute_step_with_retry(domain, step, hcma, current_state, max_intentos=3):
         if action != "user":
             _handle_action(action, res, domain, hcma, current_state)
             return
-        faltan = [f for f in (res.get("faltan") or []) if f.get("name") in declarados]
-        if not faltan:
+        missing = [f for f in (res.get("faltan") or []) if f.get("name") in declarados]
+        if not missing:
             print(f"   ⚠️ model requested undeclared/internal inputs → step failed: "
                   f"{[f.get('name') for f in (res.get('faltan') or [])]}")
             return
-        resp = ask_user(faltan, domain["demo_inputs"], domain.get("demo_lookup"))
+        resp = ask_user(missing, domain["demo_inputs"], domain.get("demo_lookup"))
         _write_inputs(hcma, resp, domain)
         print(f"   ↳ retry {attempt + 1} after requesting inputs")
     print(f"   ⚠️ step unresolved after {max_intentos} attempts")
@@ -2100,15 +2100,15 @@ def orchestrate(task, domains=None):
             print(f"⚠️ unrecognized or ambiguous domain '{dom_id}' → skipped\n")
             continue
         dom_key, domain = resuelto
-        paso = p.get("paso") or task
-        print(f"▶ [{domain['nombre']}] {paso}")
+        step = p.get("paso") or task
+        print(f"▶ [{domain['nombre']}] {step}")
         try:
             _preflight_domain(hcma, domain)
         except Exception as e:
             print(f"   ⚠️ preflight failed: {e}")
             continue
         state.frontier_calls = 0  # breaker de frontera por paso (B8)
-        _execute_step_with_retry(domain, paso, hcma, state)
+        _execute_step_with_retry(domain, step, hcma, state)
         order.append(dom_key)
         print()
 
@@ -3308,6 +3308,11 @@ def main():
                  "Entregar: comparativa de viga T vs doble T, material acero vs hormigón armado, "
                  "peso y estructura necesaria de cada opción, y presupuesto.")
     run_task(task, domain)
+
+
+# Historical function names remain available.
+_es_metadata = _is_metadata
+_legacy_es_metadata = _es_metadata
 
 
 if __name__ == "__main__":

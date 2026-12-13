@@ -48,10 +48,10 @@ def _norm(result):
 
 
 def _reserved(key):
-    return MF._norm_key_guard(key).startswith(MF.RESERVADOS_AGENTE)
+    return MF._norm_key_guard(key).startswith(MF.AGENT_RESERVED_NAMESPACES)
 
 
-def _cobertura(m, k):
+def _coverage(m, k):
     if k == 0:
         return False
     if k <= 2:
@@ -62,7 +62,7 @@ def _cobertura(m, k):
 def _gate(q, m, k, r):
     if q:
         return "no_hit"
-    if not _cobertura(m, k):
+    if not _coverage(m, k):
         return "no_hit"
     if r:
         return "hit_contextual"
@@ -72,7 +72,7 @@ def _gate(q, m, k, r):
 def _gate_tier(v, q, m, k, r):
     if q:
         return "no_hit"
-    if not _cobertura(m, k):
+    if not _coverage(m, k):
         return "no_hit"
     if r:
         return "hit_contextual"
@@ -97,7 +97,7 @@ def python_for(spec):
     if kind == "trusted":
         return spec[1] in SM.TRUSTED_SOURCES
     if kind == "cobertura":
-        return _cobertura(spec[1], spec[2])
+        return _coverage(spec[1], spec[2])
     if kind == "gate":
         return _gate(spec[1], spec[2], spec[3], spec[4])
     if kind == "gate_tier":

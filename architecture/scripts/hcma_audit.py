@@ -63,32 +63,32 @@ def _audit_anchor(conn, anchor_path, seq_total=None):
                           "detalle": "la cadena del ancla no coincide con su .head"})
     # firma del head (H1): obligatoria si hay clave pública configurada
     try:
-        firma = a.signed_head()
+        signature = a.signed_head()
     except Exception as e:
-        firma = {"esperado": False, "error": str(e)}
-    firma_desvinculada = False
-    if firma.get("esperado") and not firma.get("presente"):
+        signature = {"esperado": False, "error": str(e)}
+    detached_signature = False
+    if signature.get("esperado") and not signature.get("presente"):
         problemas.append({"tipo": "ancla_firma_ausente",
                           "detalle": "public key configured but head signature missing"})
-    elif firma.get("presente") and not firma.get("valida"):
-        problemas.append({"tipo": "ancla_firma_invalida", "detalle": firma.get("error")})
-    elif firma.get("valida"):
-        seq = firma.get("seq")
-        head_f = firma.get("head_hash")
+    elif signature.get("presente") and not signature.get("valida"):
+        problemas.append({"tipo": "ancla_firma_invalida", "detalle": signature.get("error")})
+    elif signature.get("valida"):
+        seq = signature.get("seq")
+        head_f = signature.get("head_hash")
         if seq is not None:
             row = conn.execute("SELECT hash FROM facts_log WHERE seq=?", (int(seq),)).fetchone()
             store_head = row["hash"] if row else None
-            firma_desvinculada = store_head is None or store_head != head_f
-            if firma_desvinculada:
+            detached_signature = store_head is None or store_head != head_f
+            if detached_signature:
                 problemas.append({"tipo": "ancla_firma_desvinculada",
                                   "firma_seq": seq, "firma_head": head_f})
     if integra is False:
         garantia = "consistencia_interna"
-    elif firma.get("presente") and firma.get("valida") and not firma_desvinculada:
+    elif signature.get("presente") and signature.get("valida") and not detached_signature:
         # La firma es un checkpoint PERIÓDICO: cubre SOLO hasta firma_seq. Si hay cola sin firmar,
         # 'ancla_firmada' se degrada a 'ancla_sin_firma' (la cola no está protegida por la firma).
-        firma_seq = firma.get("seq")
-        if firma_seq is not None and seq_total is not None and seq_total > int(firma_seq):
+        signature_seq = signature.get("seq")
+        if signature_seq is not None and seq_total is not None and seq_total > int(signature_seq):
             garantia = "ancla_sin_firma"
         else:
             garantia = "ancla_firmada"
@@ -195,7 +195,7 @@ def audit(path, anchor_path=None):
     # ── I5/I6: nonce <-> cadena (ambas direcciones + metadata) ────────────
     # H-002: además de la correspondencia de IDs, se reconcilia tool_id/hash_accion: reescribir
     # la metadata del nonce en `nonces_consumidos` rompe la trazabilidad/integridad del consumo.
-    nonces_cadena = {}
+    chain_nonces = {}
     for r in conn.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')"):
         try:
             pl = json.loads(r["payload"])
@@ -203,19 +203,19 @@ def audit(path, anchor_path=None):
             continue
         n = pl.get("nonce")
         if n:
-            nonces_cadena[n] = (pl.get("tool_id"), pl.get("hash_accion"))
+            chain_nonces[n] = (pl.get("tool_id"), pl.get("hash_accion"))
     nonce_rows = {r["nonce"]: (r["tool_id"], r["hash_accion"])
                   for r in conn.execute("SELECT nonce, tool_id, hash_accion FROM nonces_consumidos")}
-    for n in nonces_cadena.keys() - nonce_rows.keys():
+    for n in chain_nonces.keys() - nonce_rows.keys():
         problemas.append({"tipo": "nonce_sin_registro", "nonce": n})
-    for n in nonce_rows.keys() - nonces_cadena.keys():
+    for n in nonce_rows.keys() - chain_nonces.keys():
         problemas.append({"tipo": "nonce_huerfano", "nonce": n})
-    for n, (tool_id, hash_accion) in nonce_rows.items():
-        c_tool, c_hash = nonces_cadena.get(n, (None, None))
-        if n in nonces_cadena and (c_tool != tool_id or c_hash != hash_accion):
+    for n, (tool_id, action_hash) in nonce_rows.items():
+        c_tool, c_hash = chain_nonces.get(n, (None, None))
+        if n in chain_nonces and (c_tool != tool_id or c_hash != action_hash):
             problemas.append({"tipo": "nonce_meta_divergente", "nonce": n,
                               "tool_id_registro": tool_id, "tool_id_cadena": c_tool,
-                              "hash_accion_registro": hash_accion, "hash_accion_cadena": c_hash})
+                              "hash_accion_registro": action_hash, "hash_accion_cadena": c_hash})
 
     # ── I9: scope privado bien formado ────────────────────────────────────
     for r in conn.execute("SELECT key FROM facts WHERE substr(key,1,2)='u:'"):

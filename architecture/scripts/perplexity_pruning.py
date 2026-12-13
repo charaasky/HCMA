@@ -59,7 +59,26 @@ def base_perplexity(logprobs_gt):
     return _exp_neg(_mean_log(logprobs_gt))
 
 
-def pruned_perplexity(logprobs_gt, log_mass_valid, sobrevive=None):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'sobrevive': 'survives'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def pruned_perplexity(logprobs_gt, log_mass_valid, survives=None):
     """PPL post-poda (renormalizada sobre la masa de ramas válidas).
 
     log_podado[i] = logprobs_gt[i] - log_mass_valid[i]   (log de la prob. renormalizada).
@@ -68,11 +87,11 @@ def pruned_perplexity(logprobs_gt, log_mass_valid, sobrevive=None):
     n = len(logprobs_gt)
     if n == 0:
         return math.inf
-    if sobrevive is None:
-        sobrevive = [True] * n
+    if survives is None:
+        survives = [True] * n
     renorm = []
     for i in range(n):
-        if not sobrevive[i]:
+        if not survives[i]:
             renorm.append(-math.inf)
         else:
             # clamp: por ruido de float, el cociente no debe exceder 1 (log ≤ 0)
@@ -80,14 +99,15 @@ def pruned_perplexity(logprobs_gt, log_mass_valid, sobrevive=None):
     return _exp_neg(_mean_log(renorm))
 
 
-def metricas(logprobs_gt, log_mass_valid, sobrevive=None):
+@_accept_legacy_api_keywords
+def metrics(logprobs_gt, log_mass_valid, survives=None):
     """Todas las métricas en una sola pasada. Devuelve dict."""
     n = len(logprobs_gt)
-    if sobrevive is None:
-        sobrevive = [True] * n
+    if survives is None:
+        survives = [True] * n
     ppl_base = base_perplexity(logprobs_gt)
-    ppl_podado = pruned_perplexity(logprobs_gt, log_mass_valid, sobrevive)
-    sobrevivientes = sum(1 for s in sobrevive if s)
+    ppl_podado = pruned_perplexity(logprobs_gt, log_mass_valid, survives)
+    sobrevivientes = sum(1 for s in survives if s)
     return {
         "n_tokens": n,
         "ppl_base": ppl_base,
@@ -99,7 +119,7 @@ def metricas(logprobs_gt, log_mass_valid, sobrevive=None):
     }
 
 
-def extract_secuencia_logprobs(content):
+def extract_sequence_logprobs(content):
     """Convierte la forma de OpenRouter `logprobs.content` en (tokens, logprobs_gt).
 
     Útil para `PPL_base` (sin poda). Para `PPL_podado`, el harness debe aportar
@@ -116,15 +136,15 @@ def demo():
     gt = [-1.0, -2.0, -0.5]
 
     print("Escenario 1 — poda correcta (GT sobrevive; Z = 0.8, 0.5, 0.9):")
-    for k, v in metricas(gt, [-0.2231, -0.6931, -0.1054]).items():
+    for k, v in metrics(gt, [-0.2231, -0.6931, -0.1054]).items():
         print(f"  {k:20s} = {v:.4f}")
 
     print("\nEscenario 2 — sobre-poda (GT eliminado en el paso 1):")
-    for k, v in metricas(gt, [-0.2231, -0.6931, -0.1054], [True, False, True]).items():
+    for k, v in metrics(gt, [-0.2231, -0.6931, -0.1054], [True, False, True]).items():
         print(f"  {k:20s} = {v:.4f}")
 
     print("\nEscenario 3 — una sola rama válida (determinista → PPL_podado = 1):")
-    for k, v in metricas(gt, gt).items():
+    for k, v in metrics(gt, gt).items():
         print(f"  {k:20s} = {v:.4f}")
 
 
@@ -132,6 +152,16 @@ def main(argv):
     demo()
     return 0
 
+
+extract_secuencia_logprobs = extract_sequence_logprobs  # Historical public name.
+legacy_extract_secuencia_logprobs = extract_secuencia_logprobs
+
+
+
+
+# Historical names remain available for existing integrations.
+metricas = metrics
+legacy_metricas = metricas
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

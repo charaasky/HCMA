@@ -155,7 +155,7 @@ def _render_status(task, produced, ledger_visible, turno, input_data):
     return s
 
 
-def _correr_episodio(brazo, task, replica):
+def _run_episode(brazo, task, replica):
     """Runs ONE episode (one task, one arm, one replica). Returns the episode's metrics."""
     ledger_visible = brazo in ("B", "D")
     bloquea_end = brazo in ("C", "D")
@@ -217,7 +217,7 @@ def _correr_episodio(brazo, task, replica):
     }
 
 
-def _metricas_episodio(ep):
+def _episode_metrics(ep):
     """OFFLINE auditor: computes omissions and false closures with P(e), not with a declaration."""
     n = len(DELIVERABLES)
     complete = 0
@@ -246,8 +246,8 @@ def run():
     for brazo in BRAZOS:
         for task in range(TASKS):
             for replica in range(REPLICAS):
-                ep = _correr_episodio(brazo, task, replica)
-                complete, omisiones, false_value = _metricas_episodio(ep)
+                ep = _run_episode(brazo, task, replica)
+                complete, omisiones, false_value = _episode_metrics(ep)
                 r = summary[brazo]
                 r["omisiones_total"] += omisiones
                 r["episodios"] += 1
@@ -303,6 +303,18 @@ def run():
     print(f"[log llm guardado en memoria en LLM_LOG; {len(LLM_LOG)} llamadas]")
     return 0
 
+
+
+
+# Historical entry points remain available.
+_correr_episodio = _run_episode
+_legacy_correr_episodio = _correr_episodio
+
+
+
+# Historical names remain available for existing integrations.
+_metricas_episodio = _episode_metrics
+_legacy_metricas_episodio = _metricas_episodio
 
 if __name__ == "__main__":
     sys.exit(run())

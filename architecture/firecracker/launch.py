@@ -25,7 +25,7 @@ VSOCK_UDS = "/run/hcma/vsock.sock_5000"
 API_SOCK = os.environ.get("HCMA_FIRECRACKER_API_SOCK", "/run/hcma-firecracker/api.sock")
 
 
-def _limpiar_uds_stale(config_path):
+def _cleanup_stale_uds(config_path):
     """Remove a stale Firecracker base vsock UDS left by an earlier run.
 
     A stale socket can cause an address-in-use error. Cleanup is best effort;
@@ -41,7 +41,7 @@ def _limpiar_uds_stale(config_path):
         pass
 
 
-def _limpiar_api_stale():
+def _cleanup_stale_api():
     """Remove a stale Firecracker API socket left by an earlier failed run.
 
     Firecracker does not always unlink its API socket when it exits on a startup error (e.g.
@@ -62,12 +62,19 @@ def main():
     if not os.path.exists(CONFIG):
         print(f"config.json not found at {CONFIG}", file=sys.stderr)
         sys.exit(1)
-    _limpiar_uds_stale(CONFIG)
-    _limpiar_api_stale()
+    _cleanup_stale_uds(CONFIG)
+    _cleanup_stale_api()
     print(f"starting firecracker with {CONFIG} (vsock → {VSOCK_UDS}, UDS created by the monitor)")
     # Firecracker stays in the foreground; systemd manages it (Restart=no, fail-closed).
     r = subprocess.run([FIRECRACKER, "--api-sock", API_SOCK, "--config-file", CONFIG])
     sys.exit(r.returncode)
+
+
+# Historical function names remain available.
+_limpiar_uds_stale = _cleanup_stale_uds
+_legacy_limpiar_uds_stale = _limpiar_uds_stale
+_limpiar_api_stale = _cleanup_stale_api
+_legacy_limpiar_api_stale = _limpiar_api_stale
 
 
 if __name__ == "__main__":

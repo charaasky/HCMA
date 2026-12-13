@@ -58,7 +58,7 @@ def objective_v2_signed():
     return obj, OBJ.sign_objective(obj)
 
 
-def _rechaza(fn):
+def _rejects(fn):
     try:
         fn()
         return False
@@ -87,7 +87,7 @@ def _completar_pool(m):
 print("=== [1] firma inválida -> None + journal ===")
 m = fresh()
 obj, signature = objective_signed()
-r = O.descomponer(m, obj, "0" * 64, plan_basico())  # firma falsa
+r = O.decompose(m, obj, "0" * 64, plan_basico())  # firma falsa
 check("1a. firma inválida devuelve None", r is None)
 ops = [x["op"] for x in m.conn.execute(
     "SELECT op FROM facts_log ORDER BY seq").fetchall()]
@@ -107,7 +107,7 @@ for name_value, plan in [
                                        {"id": "b", "subobjetivo_idx": 1}], "merge_id": "m"}),
 ]:
     try:
-        O.descomponer(m, obj, signature, plan)
+        O.decompose(m, obj, signature, plan)
         check(f"2. {name_value} rechazado", False)
     except ValueError:
         check(f"2. {name_value} rechazado", True)
@@ -115,7 +115,7 @@ for name_value, plan in [
 print("\n=== [3] descomponer registra DAG + merge + marcador ===")
 m = fresh()
 obj, signature = objective_signed()
-r = O.descomponer(m, obj, signature, plan_basico())
+r = O.decompose(m, obj, signature, plan_basico())
 check("3a. tareas registradas", r["tareas"] == ["t0", "t1"])
 check("3b. merge registrado", r["merge_id"] == "merge")
 check("3c. tarea atada a objetivo_hash",
@@ -130,13 +130,13 @@ check("3f. registered_by = fuente (session_id None)",
 print("\n=== [4] idempotente por plan_hash + plan distinto rechazado ===")
 m = fresh()
 obj, signature = objective_signed()
-O.descomponer(m, obj, signature, plan_basico())
-r2 = O.descomponer(m, obj, signature, plan_basico())
+O.decompose(m, obj, signature, plan_basico())
+r2 = O.decompose(m, obj, signature, plan_basico())
 check("4a. segunda descomponer idempotente", r2.get("idempotente") is True)
 other_plan = {"tareas": [{"id": "u", "subobjetivo_idx": 0},
                         {"id": "v", "subobjetivo_idx": 1}], "merge_id": "m2"}
 try:
-    O.descomponer(m, obj, signature, other_plan)
+    O.decompose(m, obj, signature, other_plan)
     check("4b. plan distinto rechazado", False)
 except ValueError:
     check("4b. plan distinto rechazado", True)
@@ -144,31 +144,31 @@ except ValueError:
 print("\n=== [5] estado: sin descomponer -> ABIERTO ===")
 m = fresh()
 obj, signature = objective_signed()
-check("5a. abierto", O.status_objective_orquestado(m, obj, signature)["estado"] == OBJ.OPEN)
+check("5a. abierto", O.orchestrated_objective_status(m, obj, signature)["estado"] == OBJ.OPEN)
 
 print("\n=== [6] pool completo + criterio pasa -> RESUELTO ===")
 m = fresh()
 obj, signature = objective_signed()
-O.descomponer(m, obj, signature, plan_basico())
+O.decompose(m, obj, signature, plan_basico())
 _completar_pool(m)
 ev6 = O.bind_merge_evidence(m, obj, signature, "merge")
 check("6a. atar_evidencia_merge devuelve hash", isinstance(ev6, str) and len(ev6) == 64)
-check("6b. resuelto", O.status_objective_orquestado(
+check("6b. resuelto", O.orchestrated_objective_status(
     m, obj, signature, lambda v: v and v.get("final") == 3)["estado"] == OBJ.RESUELTO)
 
 print("\n=== [7] criterio falla sobre output del merge -> EN_CURSO ===")
 m = fresh()
 obj, signature = objective_signed()
-O.descomponer(m, obj, signature, plan_basico())
+O.decompose(m, obj, signature, plan_basico())
 _completar_pool(m)
 O.bind_merge_evidence(m, obj, signature, "merge")
-check("7a. criterio falla no resuelve", O.status_objective_orquestado(
+check("7a. criterio falla no resuelve", O.orchestrated_objective_status(
     m, obj, signature, lambda v: v and v.get("final") == 999)["estado"] == OBJ.EN_CURSO)
 
 print("\n=== [8] merge con evidencia falsa (output alterado) -> EN_CURSO ===")
 m = fresh()
 obj, signature = objective_signed()
-O.descomponer(m, obj, signature, plan_basico())
+O.decompose(m, obj, signature, plan_basico())
 _resolve_task(m, "t0", "s1", "res:t0", {"x": 1})
 _resolve_task(m, "t1", "s2", "res:t1", {"y": 2})
 # merge se resuelve con hash que NO matchea el output (evidencia falsa)
@@ -176,17 +176,17 @@ T.take_task(m, "merge", "s3")
 ref, _ = _ref(m, "res:merge", {"final": 3})
 T.resolve(m, "merge", "s3", ref, "0" * 64)
 check("8a. merge no verificado", T.resolved_and_verified(m, "merge") is False)
-check("8b. estado EN_CURSO", O.status_objective_orquestado(
+check("8b. estado EN_CURSO", O.orchestrated_objective_status(
     m, obj, signature, lambda v: True)["estado"] == OBJ.EN_CURSO)
 
 print("\n=== [9] estado es SOLO LECTURA ===")
 m = fresh()
 obj, signature = objective_signed()
-O.descomponer(m, obj, signature, plan_basico())
+O.decompose(m, obj, signature, plan_basico())
 _completar_pool(m)
 O.bind_merge_evidence(m, obj, signature, "merge")
 n_antes = m.conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
-O.status_objective_orquestado(m, obj, signature, lambda v: True)
+O.orchestrated_objective_status(m, obj, signature, lambda v: True)
 n_despues = m.conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
 check("9a. ninguna versión nueva en el store", n_antes == n_despues)
 
@@ -198,7 +198,7 @@ obj2, f2 = objective_v2_signed()
 check("10b. firma v2 verifica", OBJ.verify_objective(obj2, f2) is True)
 
 m = fresh()
-r = O.descomponer_v2(m, obj2, f2)
+r = O.decompose_v2(m, obj2, f2)
 check("10c. descomponer_v2 registra el DAG firmado",
       r["tareas"] == ["t0", "t1"] and r["merge_id"] == "merge")
 check("10d. t1 depende de t0 (DAG del objetivo, no del LLM)",
@@ -210,12 +210,12 @@ obj2e = OBJ.build_objective_v2("oid2", "pedido demo", "interp demo", "criterio d
                                   sub_edit, "merge")
 check("10e. editar el DAG invalida la firma", OBJ.verify_objective(obj2e, f2) is False)
 check("10f. descomponer_v2 sobre schema != 2 -> ValueError",
-      _rechaza(lambda: O.descomponer_v2(m, obj1, f1)))
-check("10g. descomponer_v2 idempotente", O.descomponer_v2(m, obj2, f2).get("idempotente") is True)
+      _rejects(lambda: O.decompose_v2(m, obj1, f1)))
+check("10g. descomponer_v2 idempotente", O.decompose_v2(m, obj2, f2).get("idempotente") is True)
 
 _completar_pool(m)
 O.bind_merge_evidence(m, obj2, f2, "merge")
-check("10h. v2 resuelto con criterio", O.status_objective_orquestado(
+check("10h. v2 resuelto con criterio", O.orchestrated_objective_status(
     m, obj2, f2, lambda v: v and v.get("final") == 3)["estado"] == OBJ.RESUELTO)
 
 print(f"\nRESULT: {len(FAIL)} FAIL")

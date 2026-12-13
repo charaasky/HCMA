@@ -35,14 +35,14 @@ def layered_block(key, value, rk, rv, extract_number):
 # ── simulación FIEL de la semántica ACTUAL de _denylist_match (deny-by-key + valor + similar) ──
 def real_denylist(active_revocations, key, value):
     # active_revocations: lista de dicts {key, value, dueno}
-    if SM._es_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
+    if SM._is_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
         return None
     for r in active_revocations:                     # 1) deny-by-key (mismo alcance)
         if r["key"] == key:
             return {"tipo": "key"}
     vh = SM._value_hash(value)
     sh = SM._shingles_hash(value)
-    dueno = SM.dueno_de(key)
+    dueno = SM.owner_from_key(key)
     for r in active_revocations:                     # 2) valor exacto / similar, mismo dueño
         if r["dueno"] != dueno:
             continue
@@ -87,7 +87,7 @@ REVOKED = {
     "usuario:codigo":    "123",
     "color_perro":       "gris",          # público
 }
-ACTIVE = [{"key": k, "value": v, "dueno": SM.dueno_de(k)} for k, v in REVOKED.items()]
+ACTIVE = [{"key": k, "value": v, "dueno": SM.owner_from_key(k)} for k, v in REVOKED.items()]
 
 
 def classify(block, should):

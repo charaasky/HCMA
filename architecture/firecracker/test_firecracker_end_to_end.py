@@ -83,7 +83,7 @@ def main():
         lsock.bind(vsock_sock)
         lsock.listen(16)
         lsock_holder["sock"] = lsock
-        loop = MP.LoopMultiagente(facade, [lsock], vsock_sock=lsock, idle_timeout=120.0)
+        loop = MP.MultiAgentLoop(facade, [lsock], vsock_sock=lsock, idle_timeout=120.0)
         ready.set()
         loop.run()
 

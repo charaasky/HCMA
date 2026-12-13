@@ -66,7 +66,11 @@ def _uptime():
         return -1.0
 
 # tope del fragmento de salida que se manda en el result (el resto no sale de la VM).
-MAX_SALIDA_BYTES = 4096
+MAX_OUTPUT_BYTES = 4096
+
+# Historical public name remains available.
+MAX_SALIDA_BYTES = MAX_OUTPUT_BYTES
+LEGACY_MAX_SALIDA_BYTES = MAX_SALIDA_BYTES
 
 
 def _find_leanchecker():
@@ -108,7 +112,7 @@ def _parsear_axiomas(output, name):
     return None
 
 
-def _run_lean(entrada):
+def _run_lean(input_value):
     """Ejecuta `lean` sobre `entrada`. Devuelve (estado, resultado).
 
     - `entrada = {"contenido": <fuente .lean>}` -> chequeo simple (compilar + reportar).
@@ -120,11 +124,11 @@ def _run_lean(entrada):
     El HOST es quien DECIDE (axiomas ⊆ permitidos, `sorries`) a partir de estos campos; el guest
     solo reporta. `lean` sale 0 con `sorry` (placeholder válido): `sorries` es metadata aparte.
     """
-    src = (entrada or {}).get("contenido")
+    src = (input_value or {}).get("contenido")
     if not isinstance(src, str) or not src.strip():
         return "error", {"n_errores": 1, "salida": "entrada sin contenido", "sorries": False,
                          "axiomas": None, "recheck_ok": False}
-    nombre = (entrada or {}).get("nombre")
+    name = (input_value or {}).get("nombre")
 
     env = dict(os.environ)
     if ELAN_HOME:
@@ -132,7 +136,7 @@ def _run_lean(entrada):
     env["LEAN_NUM_THREADS"] = "1"
     env["LEAN_SRC_PATH"] = ""
 
-    if not nombre:
+    if not name:
         # chequeo simple: un solo archivo, sin auditoría de axiomas ni re-chequeo.
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "input.lean")
@@ -142,14 +146,14 @@ def _run_lean(entrada):
                 r = subprocess.run([LEAN_BIN, path], capture_output=True, text=True,
                                    timeout=120, env=env)
             except (subprocess.TimeoutExpired, OSError) as e:
-                return "error", {"n_errores": 1, "salida": repr(e)[:MAX_SALIDA_BYTES],
+                return "error", {"n_errores": 1, "salida": repr(e)[:MAX_OUTPUT_BYTES],
                                  "sorries": False, "axiomas": None, "recheck_ok": False}
         out = (r.stdout or "") + (r.stderr or "")
         return ("ok" if r.returncode == 0 else "error"), {
             "n_errores": 0 if r.returncode == 0 else 1,
             "exit_code": r.returncode,
             "sorries": "sorry" in out.lower(),
-            "salida": out[:MAX_SALIDA_BYTES],
+            "salida": out[:MAX_OUTPUT_BYTES],
             "axiomas": None, "recheck_ok": False,
         }
 
@@ -166,7 +170,7 @@ def _run_lean(entrada):
             f.write(src)
         audit = os.path.join(d, "Audit.lean")
         with open(audit, "w", encoding="utf-8") as f:
-            f.write(f"import Proof\n#print axioms {nombre}\n")
+            f.write(f"import Proof\n#print axioms {name}\n")
         env["LEAN_PATH"] = d + ":" + os.path.join(troot, "lib", "lean")
         try:
             # `-o Proof.olean` es necesario: `lean` por defecto no escribe el .olean (solo
@@ -178,27 +182,46 @@ def _run_lean(entrada):
             r3 = subprocess.run([checker, "Proof"],
                                 capture_output=True, text=True, timeout=120, env=env, cwd=d)
         except (subprocess.TimeoutExpired, OSError) as e:
-            return "error", {"n_errores": 1, "salida": repr(e)[:MAX_SALIDA_BYTES],
+            return "error", {"n_errores": 1, "salida": repr(e)[:MAX_OUTPUT_BYTES],
                              "sorries": False, "axiomas": None, "recheck_ok": False}
 
     out = (r1.stdout or "") + (r1.stderr or "")
-    axiomas = _parsear_axiomas((r2.stdout or "") + "\n" + (r2.stderr or ""), nombre)
+    axiomas = _parsear_axiomas((r2.stdout or "") + "\n" + (r2.stderr or ""), name)
     return ("ok" if r1.returncode == 0 else "error"), {
         "n_errores": 0 if r1.returncode == 0 else 1,
         "exit_code": r1.returncode,
         "sorries": "sorry" in out.lower(),
-        "salida": out[:MAX_SALIDA_BYTES],
+        "salida": out[:MAX_OUTPUT_BYTES],
         "axiomas": axiomas,
         "recheck_ok": r3.returncode == 0,
     }
 
 
-def run_tool(herramienta, entrada):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'herramienta': 'tool', 'entrada': 'input_data'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def run_tool(tool, input_data):
     """Dispatcher por herramienta. Solo `lean` está soportada en este guest mínimo."""
-    if herramienta == "lean":
-        return _run_lean(entrada)
+    if tool == "lean":
+        return _run_lean(input_data)
     return "error", {"n_errores": 1,
-                     "salida": f"herramienta no soportada en este guest: {herramienta!r}"}
+                     "salida": f"herramienta no soportada en este guest: {tool!r}"}
 
 
 def handle_one_task(sock, run=run_tool):
@@ -207,22 +230,22 @@ def handle_one_task(sock, run=run_tool):
     `run` es inyectable para tests (no exige el binario `lean` en el flujo de mensajes).
     """
     op = IPC.receive_frame(sock)
-    tarea_id = op.get("tarea_id")
-    herramienta = op.get("herramienta")
+    task_id = op.get("tarea_id")
+    tool = op.get("herramienta")
     t0 = time.time()
-    estado, resultado = run(herramienta, op.get("entrada", {}))
+    state, result = run(tool, op.get("entrada", {}))
     t_run = time.time() - t0
     print("[tool-guest] tool run %.2fs" % t_run, file=sys.stderr)
-    salida = (resultado or {}).get("salida", "") or ""
+    output = (result or {}).get("salida", "") or ""
     IPC.send_frame(sock, {
         "tipo": "tool_result",
-        "tarea_id": tarea_id,
-        "estado": estado,                 # "ok" | "error"
-        "resultado": resultado,
+        "tarea_id": task_id,
+        "estado": state,                 # "ok" | "error"
+        "resultado": result,
         "artefacto_hash": None,           # Lean no produce artefacto de salida
-        "log_resumen": salida[:1024],
+        "log_resumen": output[:1024],
     })
-    return tarea_id
+    return task_id
 
 
 def _drop_privileges():

@@ -72,7 +72,7 @@ silenciarse.
 **Contrato del detector de contaminación (cableado):** la máquina ya LEE incidentes
 `vector=contaminacion`, y `registrar_incidente` está en `WATCHER_OPS` (el TCB del host puede crearlo).
 El SOC (`memory_soc.scan`, en el gateway) REGISTRA ese incidente vía `registrar_incidente` cuando
-detecta contaminación de la respuesta del LLM, además de la telemetría (`llm_gateway._registrar_incidente_soc`,
+detecta contaminación de la respuesta del LLM, además de la telemetría (`llm_gateway._register_soc_incident`,
 canal watcher: socket regular `/run/hcma/monitor.sock` sin saludo). El humano NO crea incidentes
 (`registrar_incidente` NO está en `GOVERNANCE_OPS`): los crean los detectores, y el humano los
 revisa/parchea/rehabilita. Ver `test_soc_gateway_wiring.py`.

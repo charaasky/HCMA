@@ -5,7 +5,7 @@
 import os, sys, tempfile, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sqlite_memory import HCMAMemorySQLite, dueno_id, MAX_FACT_BYTES
+from sqlite_memory import HCMAMemorySQLite, canonical_owner_id, MAX_FACT_BYTES
 
 
 def _tmp():
@@ -95,15 +95,15 @@ def test_migration_from_ram():
 
 
 
-def test_dueno_id_sin_colision():
+def test_owner_id_without_collision():
     """(issue #121) 'bob ' (con espacio) NO debe colapsar al namespace privado de 'bob'."""
-    assert dueno_id("bob") == "bob"
-    assert dueno_id("bob ") != "bob"          # va a ~sha256, no colisiona
-    assert dueno_id("bob ") == dueno_id("bob ")  # determinista
-    assert dueno_id("Bob") != "bob"            # mayúsculas => ~sha256
+    assert canonical_owner_id("bob") == "bob"
+    assert canonical_owner_id("bob ") != "bob"          # va a ~sha256, no colisiona
+    assert canonical_owner_id("bob ") == canonical_owner_id("bob ")  # determinista
+    assert canonical_owner_id("Bob") != "bob"            # mayúsculas => ~sha256
     for malo in ("", "   "):
         try:
-            dueno_id(malo)
+            canonical_owner_id(malo)
             assert False, "dueño vacío no debería permitirse"
         except ValueError:
             pass
@@ -157,6 +157,6 @@ if __name__ == "__main__":
     test_migration_from_ram()
     test_verify_nonce_huerfano()
     test_verify_nonce_consistente()
-    test_dueno_id_sin_colision()
+    test_owner_id_without_collision()
     test_write_rejects_oversized_value()
     print("\nTODOS LOS TESTS PASARON")

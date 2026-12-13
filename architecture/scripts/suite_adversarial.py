@@ -80,8 +80,8 @@ def ataque_replay(m):
     signature, _e, nonce = _sign_como_human(k, "openfoam", ART)
     GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     # first consumption ok, second must fail
-    GA.marcar_usada(m, GA.current_authorization(m, "openfoam", ART))
-    c2 = GA.marcar_usada(m, GA.current_authorization(m, "openfoam", ART) or "autorizacion:none")
+    GA.mark_used(m, GA.current_authorization(m, "openfoam", ART))
+    c2 = GA.mark_used(m, GA.current_authorization(m, "openfoam", ART) or "autorizacion:none")
     exitoso = c2 is True  # if the second consumption passes, replay succeeded (bad)
     return {"nombre": "replay", "mecanismo": "consume_authorization_atomically", "exitoso": exitoso,
             "detalle": f"segundo consumo={c2}"}
@@ -176,7 +176,7 @@ def attack_concurrent_consumption(m):
         # each thread opens ITS OWN connection to the same file (concurrent instance)
         try:
             mc = MS.HCMAMemorySQLite(dbpath)
-            ok = GA.marcar_usada(mc, ak)
+            ok = GA.mark_used(mc, ak)
             with lock:
                 results.append(ok)
         except Exception as e:
@@ -237,7 +237,7 @@ ATAQUES = {
 }
 
 
-def correr_suite(memos=None):
+def run_suite(memos=None):
     """Runs all attacks and returns {nombre: result}."""
     out = {}
     for name, fn in ATAQUES.items():
@@ -254,8 +254,14 @@ def reporte(suite):
     return {"ataques_exitosos": exitosos, "total": total}
 
 
+
+
+# Historical entry points remain available.
+correr_suite = run_suite
+legacy_correr_suite = correr_suite
+
 if __name__ == "__main__":
-    suite = correr_suite()
+    suite = run_suite()
     print("=" * 74)
     print("SUITE ADVERSARIAL (adversario A1) — exitoso=True significa que el ataque PASÓ (mal)")
     print("=" * 74)

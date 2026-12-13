@@ -20,6 +20,21 @@ class Fact:
     meta: dict = field(default_factory=dict)
 
 
+import functools as _user_compat_functools
+
+
+def _accept_legacy_user_keyword(function):
+    """Keep accepting the historical usuario keyword at the Python boundary."""
+    @_user_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if "usuario" in kwargs:
+            if "user" in kwargs:
+                raise TypeError(f"{function.__name__} received both usuario and user")
+            kwargs["user"] = kwargs.pop("usuario")
+        return function(*args, **kwargs)
+    return wrapper
+
+
 class RecallGate:
     """Deterministic memory-first recall. The LLM never decides whether a fact exists."""
 
@@ -27,7 +42,8 @@ class RecallGate:
         self.memory = memory
         self.top_k = top_k
 
-    def resolve(self, query, usuario=None):
-        return _resolve(query, self.memory, top_k=self.top_k, usuario=usuario)
+    @_accept_legacy_user_keyword
+    def resolve(self, query, user=None):
+        return _resolve(query, self.memory, top_k=self.top_k, usuario=user)
 
     __call__ = resolve

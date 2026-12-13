@@ -36,7 +36,7 @@ def test_clean_ok():
     print("  ✔ store sano => auditor OK")
 
 
-def test_cadena_rota():
+def test_broken_chain():
     m = HCMAMemorySQLite(_tmp())
     m.write("color_perro", "gris", source="usuario", verified=True)
     db = m.path
@@ -51,7 +51,7 @@ def test_cadena_rota():
     print("  ✔ hash alterado => cadena_rota")
 
 
-def test_canonico_sin_autoridad():
+def test_canonical_without_authority():
     m = HCMAMemorySQLite(_tmp())
     v = m.write("color_perro", "gris", source="usuario", verified=True)
     db = m.path
@@ -122,7 +122,7 @@ def test_nonce_meta_divergente():
     print("  ✔ nonce metadata divergente detectado (H-002)")
 
 
-def test_claim_duplicado_y_scope():
+def test_duplicate_claim_and_scope():
     m = HCMAMemorySQLite(_tmp())
     v1 = m.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
     v2 = m.write("color", "azul", source="chat:usuario", meta={"usuario": "alice"})
@@ -142,10 +142,10 @@ def test_claim_duplicado_y_scope():
 
 if __name__ == "__main__":
     test_clean_ok()
-    test_cadena_rota()
-    test_canonico_sin_autoridad()
+    test_broken_chain()
+    test_canonical_without_authority()
     test_relabel_inmutable()
-    test_claim_duplicado_y_scope()
+    test_duplicate_claim_and_scope()
     test_downgrade_payload()
     test_nonce_meta_divergente()
     print("\nTEST_HCMA_AUDIT OK")

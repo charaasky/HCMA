@@ -63,7 +63,7 @@ def test_render_without_truncate():
     check("path largo no truncado (aparece completo)", long_text in txt)
 
 
-def test_render_escapa_control():
+def test_render_escapes_control_characters():
     """Strings con control/bidi se escapan (no se inyecta crudo)."""
     hostil = {"clave": "q", "valor": "a\u200bb", "tipo": "string", "max_len": 256}
     intent = dict(HTTP, query=[hostil])
@@ -93,7 +93,7 @@ if __name__ == "__main__":
     test_normalize_intent()
     test_render_domain_destacado_y_query()
     test_render_without_truncate()
-    test_render_escapa_control()
+    test_render_escapes_control_characters()
     test_render_rejects_field_descriptive()
     test_render_ceremonia_incluye_need_y_tool()
     print("\nRESULT: %d FAIL" % len(FAIL))

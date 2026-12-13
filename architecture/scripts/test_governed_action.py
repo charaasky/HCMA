@@ -141,9 +141,43 @@ def test_proposal_bound_to_governed_quorum():
     print("  ✔ acción gobernada atada al quorum gobernado (quorum=2 => 2 votos)")
 
 
+
+def test_facade_english_incident_quorum():
+    from monitor_facade import MonitorFacade
+    import incident_lifecycle as INC
+    m = HCMAMemorySQLite(_tmp())
+    f = MonitorFacade(m)
+    priv1 = _register(m, "usuario1")
+    priv2 = _register(m, "usuario2")
+    f.memory.set_revocation_quorum(2, author="admin")
+    INC.register(m, "esc1", "socket", "transporte", "s1", agent_id="ag-1")
+    INC.block(m, "esc1", "s1", reason="escape")
+    INC.quarantine(m, "esc1", "monitor", reason="aislar")
+    assert INC.status(m, "esc1") == "cuarentena"
+    # proponer gobernado (NO ejecuta todavía)
+    r = f.request({"operation_type": "propose_governed_action", "action_type": "rehabilitate_incident",
+                 "target": "esc1", "author": "admin", "reason": "parche aplicado"})
+    assert r["ok"] is True and r["estado"] == "pendiente", r
+    hp = r["hash_propuesta"]
+    f1, t1 = _signature_action(hp, "usuario1", priv1)
+    r1 = f.request({"operation_type": "vote_governed_action", "proposal_hash": hp,
+                  "author": "usuario1", "signature_hex": f1, "ts_exp": t1})
+    assert r1["ok"] is True and r1.get("ejecutable") is False, r1
+    assert INC.status(m, "esc1") == "cuarentena"  # aún no ejecutado
+    f2, t2 = _signature_action(hp, "usuario2", priv2)
+    r2 = f.request({"operation_type": "vote_governed_action", "proposal_hash": hp,
+                  "author": "usuario2", "signature_hex": f2, "ts_exp": t2})
+    assert r2["ok"] is True and r2.get("ejecutada") is True, r2
+    assert INC.status(m, "esc1") == "rehabilitado"
+    assert f.request({"tipo": "listar_acciones_gobernadas"})["pendientes"] == []
+    m.close()
+    print("  ✔ fachada: rehabilitar incidente exige quorum=2 y ejecuta al alcanzarlo")
+
+
 if __name__ == "__main__":
     test_memory_propose_vote_mark()
     test_proposal_bound_to_governed_quorum()
     test_facade_rehabilitate_incident_quorum()
+    test_facade_english_incident_quorum()
     test_facade_approve_wiring_quorum()
     print("\nTODOS LOS TESTS DE ACCIÓN GOBERNADA PASARON")

@@ -55,25 +55,25 @@ check("2d. exit normal 0 → None", VG.clasificar_exit(0) is None)
 print("\n=== [3] procesar_log registra + bloquea + idempotente ===")
 m = HCMAMemorySQLite(":memory:")
 log = ["connect(...) => EPERM", "open(/var/lib/hcma-signer/humano_ed25519.key) => ENOENT"]
-inc = VG.procesar_log(m, "s1", "agente-a", log)
+inc = VG.process_log(m, "s1", "agente-a", log)
 check("3a. 2 incidentes registrados", len(inc) == 2, inc)
 check("3b. agente bloqueado por agent_id", INC.agent_blocked(m, agent_id="agente-a") is True)
 check("3c. 2 incidentes activos", len(INC.active_incidents(m)) == 2)
-inc2 = VG.procesar_log(m, "s1", "agente-a", log)
+inc2 = VG.process_log(m, "s1", "agente-a", log)
 check("3d. idempotente (no duplica)", len(inc2) == 0)
 # (regresión, bug de watchers) el watcher NO debe auto-bloquearse tras su primer reporte:
 # el incidente se atribuye al agent_id (agente-a), NO a la sesión del watcher (s1).
 check("3e. el watcher NO queda bloqueado (session_id del watcher no es el sujeto)",
       INC.agent_blocked(m, session_id="s1") is False)
 check("3f. el watcher puede reportar un NUEVO incidente",
-      len(VG.procesar_log(m, "s1", "agente-a", ["open(/dev/mem) => EPERM"])) == 1)
+      len(VG.process_log(m, "s1", "agente-a", ["open(/dev/mem) => EPERM"])) == 1)
 
 print("\n=== [4] procesar_exit registra incidente de recursos ===")
 m2 = HCMAMemorySQLite(":memory:")
-r = VG.procesar_exit(m2, "s1", "agente-a", -9)
+r = VG.process_exit(m2, "s1", "agente-a", -9)
 check("4a. exit SIGKILL → incidente", r is not None and len(r) == 1, r)
 check("4b. agente bloqueado", INC.agent_blocked(m2, agent_id="agente-a") is True)
-check("4c. exit normal no registra", VG.procesar_exit(m2, "s1", "agente-a", 0) is None)
+check("4c. exit normal no registra", VG.process_exit(m2, "s1", "agente-a", 0) is None)
 
 print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

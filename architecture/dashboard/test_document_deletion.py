@@ -51,12 +51,12 @@ def main():
     m.write("fisica:constante", 9.81, unit="m/s2", source="ingeniero", verified=True)
 
     # 1) árbol completo
-    arbol = m.document_tree("doc:pdf:abc123")
-    keys_arbol = {n["key"] for n in arbol["nodes"]}
+    document_tree = m.document_tree("doc:pdf:abc123")
+    tree_keys = {n["key"] for n in document_tree["nodes"]}
     check("árbol completo (raíz + 2 derivados)",
-          arbol["n_descendientes"] == 3 and "doc:pdf:abc123" in keys_arbol
-          and "color:perro" in keys_arbol and "clave:otra" in keys_arbol,
-          f"n={arbol['n_descendientes']} keys={keys_arbol}")
+          document_tree["n_descendientes"] == 3 and "doc:pdf:abc123" in tree_keys
+          and "color:perro" in tree_keys and "clave:otra" in tree_keys,
+          f"n={document_tree['n_descendientes']} keys={tree_keys}")
 
     # 2) borrado por herencia aislado
     m.delete("doc:pdf:abc123", author="admin", reason="orden judicial", category="legal")

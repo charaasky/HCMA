@@ -121,7 +121,7 @@ def _retry(task_id, attempts, reason):
           file=sys.stderr, flush=True)
 
 
-def grupos_por_alcance(messages):
+def groups_by_scope(messages):
     """Separa los turnos del USUARIO por alcance: {'privado': [...], 'publico': [...]}.
 
     Invariante de privacidad: el alcance de un hecho es el del turno del que salió, y cada pasada
@@ -144,7 +144,7 @@ def _process(task_id, messages, attempts, user=""):
     import llm_gateway as LG
     lotes = []
     try:
-        for alcance, msgs in grupos_por_alcance(messages).items():
+        for alcance, msgs in groups_by_scope(messages).items():
             if msgs:
                 lotes.append((alcance, LG.extract_facts(msgs)))
     except Exception as e:
@@ -388,14 +388,14 @@ def _conn_clarif():
     return c
 
 
-def _record_clarification(key, value, alcance, usuario, detalle):
+def _record_clarification(key, value, alcance, user, detalle):
     """Registra una clarificación pendiente (key revocada + value distinto) para resolución humana."""
     c = _conn_clarif()
     try:
         c.execute("INSERT OR IGNORE INTO clarificaciones(id, key, value, alcance, usuario, detalle, status, created_at) "
                   "VALUES(?,?,?,?,?,?,'pendiente',?)",
                   (uuid.uuid4().hex, key, json.dumps(value, ensure_ascii=False),
-                   alcance, usuario, detalle or "", time.time()))
+                   alcance, user, detalle or "", time.time()))
         c.commit()
     finally:
         c.close()
@@ -428,14 +428,19 @@ def resolve_clarification(clarif_id, intent):
     key = row["key"]
     value = json.loads(row["value"])
     alcance = row["alcance"]
-    usuario = row["usuario"]
+    user = row["usuario"]
     c.close()
-    r = _write_fact(key, value, "", usuario, alcance, intent=intent)
+    r = _write_fact(key, value, "", user, alcance, intent=intent)
     c = _conn_clarif()
     c.execute("UPDATE clarificaciones SET status='resuelta' WHERE id=?", (clarif_id,))
     c.commit()
     c.close()
     return {"ok": True, "key": key, "intent": intent, "resultado": r}
+
+
+# Historical function names remain available.
+grupos_por_alcance = groups_by_scope
+legacy_grupos_por_alcance = grupos_por_alcance
 
 
 if __name__ == "__main__":

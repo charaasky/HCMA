@@ -203,13 +203,13 @@ class PublicAnchor:
             return {"esperado": True, "presente": True, "valida": False, "error": str(e)}
         seq = d.get("seq")
         head_hash = d.get("head_hash")
-        firma = d.get("firma")
+        signature = d.get("firma")
         if not (isinstance(seq, int) and isinstance(head_hash, str)
-                and isinstance(firma, str)):
+                and isinstance(signature, str)):
             return {"esperado": True, "presente": True, "valida": False,
                     "error": "malformed signature file"}
         payload = _signed_payload(seq, head_hash)
-        valida = _verify_anchor_signature(pub_hex, payload, firma)
+        valida = _verify_anchor_signature(pub_hex, payload, signature)
         return {"esperado": True, "presente": True, "valida": valida,
                 "seq": seq, "head_hash": head_hash,
                 "error": None if valida else "signature does not verify"}

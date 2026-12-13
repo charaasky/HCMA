@@ -634,7 +634,7 @@ def derivar(tool_id, artifacto, m=None, objective_id="", declared_risk=None):
                                     f"(riesgo {risk}). Sin permiso vigente.")}
             # P1: CONSUME the authorization BEFORE executing, ATOMICALLY (CAS). If the
             # consumption fails (it was already used -> replay/double spend), we block without executing.
-            consumida = GA.marcar_usada(m, authorized)
+            consumida = GA.mark_used(m, authorized)
             if not consumida:
                 return {"ok": False, "bloqueado": True, "herramienta": tool_id,
                         "detalle": (f"BLOQUEADO: la autorización de '{tool_id}' ya fue consumida "

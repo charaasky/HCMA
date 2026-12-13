@@ -169,5 +169,5 @@ if __name__ == "__main__":
     m = build_system_manifest()
     print(json.dumps(m, indent=2, ensure_ascii=False, default=str))
     print("\nHASH DEL MANIFIESTO:", manifest_hash(m))
-    guardado = save_manifest(m)
-    print("MANIFIESTO GUARDADO:", guardado)
+    saved_path = save_manifest(m)
+    print("MANIFIESTO GUARDADO:", saved_path)

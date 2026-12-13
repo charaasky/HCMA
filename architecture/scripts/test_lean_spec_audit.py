@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """test_lean_spec_audit.py — smoke del extractor en Lean + manifiesto por declaración.
 
-Verifica que el manifiesto commiteado (`spec/lean/HCMA.declaraciones.json`) es consistente con el
+Verifica que el manifiesto commiteado (`spec/lean/HCMA.declarations.json`) es consistente con el
 `.lean` actual: cada declaración tiene su enunciado ELABORADO (no el texto fuente), sus axiomas y
 su hash POR DECLARACIÓN (dictamen Fable 5.2, corrección #1). Es el chequeo de que la herramienta de
 ratificación humana sigue funcionando y de que el manifiesto no está desincronizado.
@@ -54,8 +54,8 @@ def main():
         check(f"declaración presente: {t}", t in names)
 
     # toda declaración debe tener enunciado ELABORADO no vacío (corrección #1: no texto fuente)
-    sin_tipo = [it["nombre"] for it in decls if not (it.get("tipo") or "").strip()]
-    check("todas con enunciado elaborado", not sin_tipo, str(sin_tipo[:5]))
+    without_type = [it["nombre"] for it in decls if not (it.get("tipo") or "").strip()]
+    check("todas con enunciado elaborado", not without_type, str(without_type[:5]))
 
     # hash por declaración (no por archivo): todas tienen hash de 64 hex
     sin_hash = [it["nombre"] for it in decls
@@ -79,19 +79,19 @@ def main():
              f"lean_bin={lean_bin}")
 
     # impl determinista del skill explicar_lean
-    uno = LA.explicar_teorema(manifest, "T6_recall_puro_iff")
+    uno = LA.explain_theorem(manifest, "T6_recall_puro_iff")
     check("explicar_teorema devuelve NL + enunciado elaborado + hash",
           uno is not None and uno["nombre"] == "T6_recall_puro_iff"
           and uno["nl"].strip() and uno["tipo"].strip() and uno["hash"],
           f"{uno and uno['nombre']} nl={bool(uno and uno['nl'])}")
     check("explicar_teorema(None) para nombre inexistente",
-          LA.explicar_teorema(manifest, "no_existe_xyz") is None)
-    todos = LA.explicar_todos(manifest)
+          LA.explain_theorem(manifest, "no_existe_xyz") is None)
+    all_items = LA.explain_all(manifest)
     check("explicar_todos devuelve todas las declaraciones",
-          len(todos) == len(decls) and todos[0]["nombre"] == decls[0]["nombre"])
+          len(all_items) == len(decls) and all_items[0]["nombre"] == decls[0]["nombre"])
 
     # golden del parser/extractor: pina la atribución NL y el enunciado elaborado de un teorema
-    g = LA.explicar_teorema(manifest, "T6_recall_puro_iff")
+    g = LA.explain_theorem(manifest, "T6_recall_puro_iff")
     check("golden: T6 kind=theorem", g is not None and g["kind"] == "theorem")
     check("golden: T6 tipo elaborado referencia gateDecision/RecallDecision",
           g is not None and "gateDecision" in g["tipo"] and "RecallDecision" in g["tipo"],

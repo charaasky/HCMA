@@ -23,7 +23,7 @@ se marca como **gap** (honestidad, no ocultarlo).
 | **I6** reconciliación nonce↔cadena | `consume_authorization_atomically` (`:726`) **no muta `facts.value`** (hallazgo 10) + `verify()` → `nonce_sin_registro` | `test_ablation.py`, `faults.py` |
 | **I7** reconciliación fact↔log | `verify()` (`:2230`) → `fact_payload_divergente` (key/value + campos inmutables `fuente`/`verified`/`meta`) / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`), `test_refinement_lean.py` |
 | **I8** binding de época (estricto) | `action_governance.py:270` `current_authorization` (igualdad estricta) + `epoch.py:49` `increment_epoch` | `test_epoch_binding.py`, `test_action_governance.py` |
-| **I9** scope privado | `_scope_sql` (`sqlite_memory.py:286`) en `buscar`/`buscar_claimed` (filtro en SQL) + `verify()` → `scope_clave_invalida` | `test_alcance_privado.py`, `test_privacidad_fable12.py`, `test_refinement_lean.py` |
+| **I9** scope privado | `_scope_sql` (`sqlite_memory.py:286`) en `buscar`/`buscar_claimed` (filtro en SQL) + `verify()` → `scope_clave_invalida` | `test_alcance_privado.py`, `test_privacy_fable12.py`, `test_refinement_lean.py` |
 | **I10** identidad del claim = (key, autor) | dedup por (key, meta.usuario) en `write()` (rama `chat:*`) + `verify()` → `claim_duplicado` | `test_claims_dedup.py`, `test_refinement_lean.py` |
 | **I11** source gating (chat/mcp/forecast/resp nunca canónico) | triggers `facts_{chat,mcp,forecast,resp}_claimed_bi/bu` (`sqlite_memory.py:450–486`) | `test_ingesta_mcp.py`, `test_codigo_no_calculadora.py` |
 | **I12** sentinela | `_is_sentinel` (`:95`) rechaza en `write()` (`:802`) | `test_authority_invariant.py` |
@@ -78,7 +78,7 @@ se marca como **gap** (honestidad, no ocultarlo).
    `scope_clave_invalida`: toda key privada debe ser `u:<dueño_válido>:<key>` (dueño = salida de
    `dueno_id`). Detecta el dueño malformado (raw mayúsculas/espacios/unicode) que rompe el
    particionado de `_scope_sql` => fuga de scope. Cubierto por `test_refinement_lean.py`
-   (`I9_scope_invalid_owner_detected`) y `test_alcance_privado.py`/`test_privacidad_fable12.py`.
+   (`I9_scope_invalid_owner_detected`) y `test_alcance_privado.py`/`test_privacy_fable12.py`.
 4. **Hash criptográfico** (`SHA-256`) es un `opaque`/`axiom` en Lean y un `opaque` en TLA+: la
    inyectividad (sin colisiones) se **asume**, no se demuestra (correcto para un hash real, pero
    hay que declararlo como hipótesis, no como teorema).

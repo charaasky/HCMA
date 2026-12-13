@@ -56,7 +56,9 @@ class InvalidIntentError(ValueError):
 # (hallazgo 9) path/clave estrictos: el path se reensambla a mano en la request; sin '?','#',
 # espacios ni dot-segments (parser differential / path traversal). La clave de query va quoted.
 _PATH_RE = re.compile(r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*\Z")
-_CLAVE_RE = re.compile(r"^[A-Za-z0-9._~-]+\Z")
+_KEY_RE = re.compile(r"^[A-Za-z0-9._~-]+\Z")
+_CLAVE_RE = _KEY_RE  # Legacy private alias.
+_legacy_CLAVE_RE = _CLAVE_RE
 
 # (MCP, Fable M0) IDs del catálogo gobernado: allowlist POSITIVA (no denylist). server_id y tool
 # son IDs catalogados, no URLs ni metadatos de red. hash_schema es el digest del schema PINEADO
@@ -130,7 +132,7 @@ def _normalize_query(query):
         max_len = q.get("max_len", 256)
         if not isinstance(key, str) or not key:
             raise InvalidIntentError("query parameter is missing a key")
-        if not _CLAVE_RE.match(key):
+        if not _KEY_RE.match(key):
             raise InvalidIntentError(f"invalid query key: {key!r}")
         if kind not in ("string", "int", "float"):
             raise InvalidIntentError(f"unsupported query type: {kind}")

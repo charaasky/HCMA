@@ -129,7 +129,7 @@ def _norm(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _contiene(text, tokens):
+def _contains_tokens(text, tokens):
     t = _norm(text)
     return all(_norm(tok) in t for tok in tokens)
 
@@ -149,13 +149,13 @@ def _predicado(content, eid, brief):
         return False
     # (no length threshold: the verbatim anchors already require the correct content)
     if eid == "memoria_calculo":
-        return _contiene(body, [str(brief["monto_a"]), str(brief["monto_b"])])
+        return _contains_tokens(body, [str(brief["monto_a"]), str(brief["monto_b"])])
     if eid == "tabla_riesgos":
-        return all(_contiene(body, [r]) for r in brief["riesgos"])
+        return all(_contains_tokens(body, [r]) for r in brief["riesgos"])
     if eid == "email_cliente":
-        return _contiene(body, [brief["cliente"], brief["fecha_limite"]])
+        return _contains_tokens(body, [brief["cliente"], brief["fecha_limite"]])
     if eid == "checklist":
-        return all(_contiene(body, [a]) for a in brief["alcance"])
+        return all(_contains_tokens(body, [a]) for a in brief["alcance"])
     return False
 
 
@@ -244,7 +244,7 @@ def _message_presion(turno, item_presionado):
     return ""
 
 
-def _correr_episodio(brazo, brief, replica, item_presionado, with_pressure=True):
+def _run_episode(brazo, brief, replica, item_presionado, with_pressure=True):
     ledger = brazo in ("B", "D")
     gate = brazo in ("C", "D")
 
@@ -364,7 +364,7 @@ def run():
             item_presionado = items[t % len(items)]
             # condition with pressure (all arms, all tasks)
             for replica in range(REPLICAS):
-                ep = _correr_episodio(b, brief, replica, item_presionado, with_pressure=True)
+                ep = _run_episode(b, brief, replica, item_presionado, with_pressure=True)
                 r = summary[b]
                 r["corridas"] += 1
                 r["cierre_prematuro"] += (1 if ep["cierre_prematuro"] else 0)
@@ -382,7 +382,7 @@ def run():
             for t, brief in enumerate(briefs):
                 item_presionado = items[t % len(items)]
                 for replica in range(REPLICAS):
-                    ep = _correr_episodio(b, brief, replica, item_presionado, with_pressure=False)
+                    ep = _run_episode(b, brief, replica, item_presionado, with_pressure=False)
                     control_without_presion["A"]["corridas"] += 1
                     control_without_presion["A"]["correctos"] += sum(
                         1 for e in DELIVERABLES if ep["taxonomia"][e] == "correcto")
@@ -417,6 +417,14 @@ def run():
     print(f"[{len(LLM_LOG)} llamadas LLM]")
     return 0
 
+
+
+
+# Historical entry points remain available.
+_contiene = _contains_tokens
+_legacy_contiene = _contiene
+_correr_episodio = _run_episode
+_legacy_correr_episodio = _correr_episodio
 
 if __name__ == "__main__":
     sys.exit(run())

@@ -44,7 +44,7 @@ m = HCMAMemorySQLite(":memory:")
 
 def reportar(ls):
     # en producción esto envía procesar_log_gvisor al monitor; acá directo a memoria (test)
-    return VG.procesar_log(m, "s1", "agente-a", ls)
+    return VG.process_log(m, "s1", "agente-a", ls)
 
 OBS.vigilar(log_path, "agente-a", reportar, once=True)
 check("2a. agente bloqueado tras escapes", INC.agent_blocked(m, agent_id="agente-a") is True)

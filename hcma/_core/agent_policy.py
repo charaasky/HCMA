@@ -34,7 +34,7 @@ import unicodedata
 # `propuesta_write`. Si pudiera, forjaría estado de gobernanza (incidente:<id>=rehabilitado para
 # auto-desbloquearse, herramienta:<id>:estado=cableada para auto-cablear, tarea:<id> para robar un
 # claim) o procedencia humana (fuente=chat:usuario). Además la fuente se fija en "base".
-RESERVADOS_AGENTE = (
+AGENT_RESERVED_NAMESPACES = (
     "incidente:", "herramienta:", "tarea:", "sesion:",
     "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
     "revocacion_pendiente:", "revocado:", "intento:", "resp:", "quorum_cambio_pendiente", "alias:",
@@ -61,12 +61,20 @@ RESERVADOS_AGENTE = (
 # pero que NO están en RESERVADOS_AGENTE (ese tuple está espejado 1:1 en Lean y pineado por el test
 # de conformance). Se mantienen aparte para no romper el espejo; la fusión en RESERVADOS_AGENTE +
 # actualización de `reservedNamespace` (Lean) y `expected_reserved` (test) queda como commit aparte.
-RESERVADOS_AGENTE_EXTRA = (
+AGENT_RESERVED_NAMESPACES_EXTRA = (
     "prop:",  # alias de propiedad (create_property); prop_targets() lee SIN filtrar verified
     "uso:",   # contador de uso de skills (skill_lib.record_usage); skills.py lee SIN filtrar verified
     "inventario:",  # SBOM (inventory.register, source=calculadora); el agente no debe sembrar ni leer versiones
 )
-RESERVADOS_AGENTE_TODOS = RESERVADOS_AGENTE + RESERVADOS_AGENTE_EXTRA
+ALL_AGENT_RESERVED_NAMESPACES = AGENT_RESERVED_NAMESPACES + AGENT_RESERVED_NAMESPACES_EXTRA
+
+# Previous public names remain available for existing integrations.
+RESERVADOS_AGENTE = AGENT_RESERVED_NAMESPACES
+LEGACY_RESERVADOS_AGENTE = RESERVADOS_AGENTE
+RESERVADOS_AGENTE_EXTRA = AGENT_RESERVED_NAMESPACES_EXTRA
+LEGACY_RESERVADOS_AGENTE_EXTRA = RESERVADOS_AGENTE_EXTRA
+RESERVADOS_AGENTE_TODOS = ALL_AGENT_RESERVED_NAMESPACES
+LEGACY_RESERVADOS_AGENTE_TODOS = RESERVADOS_AGENTE_TODOS
 
 # Categorías Unicode que no tienen lugar en una clave de agente: control, formato (ancho cero,
 # soft hyphen, bidi), sustitutos, uso privado, sin asignar, separadores de línea/párrafo.
@@ -109,11 +117,11 @@ def _script(ch):
         return "UNKNOWN"
 
 
-def _es_letra_o_marca(ch):
+def _is_letter_or_mark(ch):
     return unicodedata.category(ch)[0] in ("L", "M")
 
 
-def _quitar_invisibles(s):
+def _remove_invisibles(s):
     """Quita espacios, control y formato: `chunk<ZWSP> :x` -> `chunk:x` (solo para DETECTAR)."""
     return "".join(c for c in s
                    if not (c.isspace() or unicodedata.category(c) in _CATS_PROHIBIDAS))
@@ -141,7 +149,7 @@ def key_hygiene_violation(key):
     for i, ch in enumerate(key):
         cat = unicodedata.category(ch)
         if ch in _ZW_JOINERS:
-            ok = (0 < i < n - 1 and _es_letra_o_marca(key[i - 1]) and _es_letra_o_marca(key[i + 1])
+            ok = (0 < i < n - 1 and _is_letter_or_mark(key[i - 1]) and _is_letter_or_mark(key[i + 1])
                   and _script(key[i - 1]) != "LATIN" and _script(key[i + 1]) != "LATIN")
             if not ok:
                 return f"carácter de formato no permitido U+{ord(ch):04X}"
@@ -152,15 +160,15 @@ def key_hygiene_violation(key):
             return f"espacio no ASCII no permitido U+{ord(ch):04X}"
     if unicodedata.normalize("NFKC", key) != unicodedata.normalize("NFC", key):
         return "caracteres de compatibilidad Unicode (full-width/ligaduras)"
-    palabra = set()
+    word = set()
     for ch in key + " ":
-        if ch.isalnum() or _es_letra_o_marca(ch):
+        if ch.isalnum() or _is_letter_or_mark(ch):
             if unicodedata.category(ch)[0] == "L":
-                palabra.add(_script(ch))
+                word.add(_script(ch))
         else:
-            if "LATIN" in palabra and "CYRILLIC" in palabra:
+            if "LATIN" in word and "CYRILLIC" in word:
                 return "mezcla latín y cirílico en una palabra (homoglifos)"
-            palabra = set()
+            word = set()
     return None
 
 
@@ -171,14 +179,24 @@ def agent_key_violation(key):
     Va ADEMÁS de `_norm_key_guard(key).startswith(RESERVADOS_AGENTE)`, no en lugar de él.
     """
     base = _norm_key_guard(key)
-    if base.startswith(RESERVADOS_AGENTE_TODOS):
+    if base.startswith(ALL_AGENT_RESERVED_NAMESPACES):
         return ("reserved", f"namespace reservado: {key.split(':', 1)[0]}")
     # Intento OFUSCADO de alcanzar un reservado (invisibles / confusables): es un intento de
     # escalada, se clasifica como "reserved" aunque la clave guardada no empezara por el prefijo.
-    sonda = _esqueleto(_quitar_invisibles(base))
-    if sonda.startswith(RESERVADOS_AGENTE_TODOS):
+    sonda = _esqueleto(_remove_invisibles(base))
+    if sonda.startswith(ALL_AGENT_RESERVED_NAMESPACES):
         return ("reserved", "namespace reservado (ofuscado con caracteres invisibles/confusables)")
-    motivo = key_hygiene_violation(key)
-    if motivo:
-        return ("malformed", f"clave inválida: {motivo}")
+    reason = key_hygiene_violation(key)
+    if reason:
+        return ("malformed", f"clave inválida: {reason}")
     return None
+
+
+# Historical function names remain available.
+_es_letra_o_marca = _is_letter_or_mark
+_legacy_es_letra_o_marca = _es_letra_o_marca
+
+
+# Historical function names remain available.
+_quitar_invisibles = _remove_invisibles
+_legacy_quitar_invisibles = _quitar_invisibles

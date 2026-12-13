@@ -404,7 +404,7 @@ def authorization_consumida(m, tool_id, artifacto):
     return False
 
 
-def marcar_usada(m, key_authorization, session_id=None):
+def mark_used(m, key_authorization, session_id=None):
     """Marks an authorization as consumed (single use) ATOMICALLY (flag + nonce).
 
     Fable P (consume/effect order + atomicity): the `usada` flag and the nonce are consumed in a
@@ -431,6 +431,11 @@ def marcar_usada(m, key_authorization, session_id=None):
         return True  # reuse allowed: enables the replay attack
     return m.consume_authorization_atomically(key_authorization, nonce, tool_id, ha,
                                            session_id=session_id)
+
+
+# Historical function names remain available.
+marcar_usada = mark_used
+legacy_marcar_usada = marcar_usada
 
 
 if __name__ == "__main__":
@@ -461,5 +466,5 @@ if __name__ == "__main__":
     m2 = HCMAMemorySQLite(":memory:")
     k2, _ = declare_need(m2, "eva", "openfoam", "simular espumado", EXTERNAL_RISK)
     print("autorización con firma forjada:", autorizar(m2, k2, "openfoam", art, "f" * 128, nonce="x"*24))
-    marcar_usada(m, ak)
+    mark_used(m, ak)
     print("tras usar (un solo uso):", current_authorization(m, "openfoam", art))

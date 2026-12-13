@@ -11,7 +11,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const escTrunc = (v,n) => { const s = esc(JSON.stringify(v)); return s.length>n ? s.slice(0,n)+'…' : s; };
 const cellText = v => (v === undefined || v === null) ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
-const FUENTE_DESC = {
+const SOURCE_DESCRIPTIONS = {
   'calculadora':'Resultado derivado por cálculo determinista (scripts, no LLM). Confiable.',
   'usuario':'Dato provisto o validado por un humano. Confiable.',
   'ingeniero':'Dato validado por un ingeniero/experto humano. Confiable.',
@@ -25,16 +25,16 @@ const FUENTE_DESC = {
   'orquestador':'Dato del orquestador de tareas.',
   'evidencia':'Evidencia registrada (no es un hecho confiable).'
 };
-function fuenteCell(f){
-  const d = FUENTE_DESC[f] || 'Fuente de procedencia del hecho. Consultá el manual de ayuda para más detalle.';
+function sourceCell(f){
+  const d = SOURCE_DESCRIPTIONS[f] || 'Fuente de procedencia del hecho. Consultá el manual de ayuda para más detalle.';
   return `<span title="${esc(t(d))}" style="cursor:help;border-bottom:1px dotted var(--dim)">${esc(f)}</span>`;
 }
 const charts = {};
 
-/* ── Event delegation (CSP script-src sin 'unsafe-inline') ─────────────────
-   Reemplaza los handlers inline onclick/oninput/onchange (que exigen
-   'unsafe-inline'). Cada control lleva data-action="fn" + data-* con sus
-   argumentos; el listener delegado resuelve la fn global y la llama fn(el, ev). */
+/* ── Event delegation (CSP script-src without 'unsafe-inline') ─────────────
+   Replaces inline onclick/oninput/onchange handlers. Each control specifies
+   data-action="fn" and data-* arguments; the delegated listener resolves
+   the global function and calls it as fn(el, ev). */
 function _delegate(ev){
   const el = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
   if(!el) return;
@@ -43,17 +43,18 @@ function _delegate(ev){
 }
 ['click','input','change'].forEach(evt => document.addEventListener(evt, _delegate));
 
-/* delegado: filtra el egreso por trace (reemplaza el onclick inline de renderEgresoUltimas) */
+/* Delegated handler: filter egress by trace. */
 function egressFilterTrace(el){
   $('egress_query').value = el.dataset.trace || '';
-  renderEgresoUltimas();
+  renderRecentEgress();
 }
 
 
 const savedLang = localStorage.getItem('hcma_lang');
 let LANG = LANGS.some(l => l.code === savedLang) ? savedLang : 'en';
 // Spanish dynamic messages historically use their source text as the key.
-const t = k => (I18N[LANG] && I18N[LANG][k] !== undefined) ? I18N[LANG][k] : (LANG === 'es' ? k : (I18N.en[k] !== undefined ? I18N.en[k] : k));
+const messageKey = k => Object.prototype.hasOwnProperty.call(SOURCE_MESSAGE_KEYS, k) ? SOURCE_MESSAGE_KEYS[k] : k;
+const t = value => { const k = messageKey(value); return (I18N[LANG] && I18N[LANG][k] !== undefined) ? I18N[LANG][k] : (I18N.en[k] !== undefined ? I18N.en[k] : value); };
 // Substitution is single-pass: values cannot introduce additional placeholders.
 const formatMessage = (key, values) => t(key).replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g,
   (match, name) => Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match);
@@ -78,7 +79,7 @@ const AUTH_ERROR_ALIASES = {
   'Viewer role: read-only access':'rol visor: solo lectura', 'Unknown user operation':'op de usuario desconocida'
 };
 const displayAuthError = error => {
-  if (!error) return t('error');
+  if (!error) return t("message.error_ca00fccf");
   const key = AUTH_ERROR_ALIASES[error] || error;
   return AUTH_ERROR_MESSAGES.has(key) ? t(key) : error;
 };
@@ -127,7 +128,7 @@ function switchTab(name){
 /* ── session state / RBAC ──────────────────────────────────────────── */
 let ME = null;
 let TIMER = null;
-let SIS_TIMER = null;
+let SYSTEM_TIMER = null;
 let PENDING_USER = null;
 const canAct = () => !!ME && ['admin', 'user', 'usuario'].includes(ME.role);
 const isAdmin = () => !!ME && ME.role === 'admin';
@@ -180,46 +181,46 @@ function bar(id, labels, data, color){
 }
 
 /* ── Badges (per-column formatters) ────────────────────────────────────── */
-const badgeInst = v => v==='instrumentado' ? '<span class="badge b-ok">'+t('instrumentado')+'</span>'
-  : '<span class="badge b-warn">'+t('pendiente')+'</span>';
-const badgeEstado = v => v==='stale' ? '<span class="badge b-bad">'+t('stale')+'</span>'
-  : v==='vigente' ? '<span class="badge b-ok">'+t('vigente')+'</span>'
-  : v==='verified' ? '<span class="badge b-warn">'+t('verified')+'</span>'
-  : '<span class="badge b-warn">'+t('unverified')+'</span>';
-const badgeIncidente = v => v==='cuarentena' ? '<span class="badge b-bad">'+t('cuarentena')+'</span>'
-  : v==='bloqueado' ? '<span class="badge b-bad">'+t('bloqueado')+'</span>'
-  : v==='detectado' ? '<span class="badge b-warn">'+t('detectado')+'</span>'
-  : v==='en_revision' ? '<span class="badge b-warn">'+t('en revisión')+'</span>'
-  : v==='parcheado' ? '<span class="badge b-warn">'+t('parcheado')+'</span>'
-  : v==='rehabilitado' ? '<span class="badge b-ok">'+t('rehabilitado')+'</span>'
-  : v==='eliminado' ? '<span class="badge b-bad">'+t('eliminado')+'</span>'
+const instrumentationBadge = v => v==='instrumentado' ? '<span class="badge b-ok">'+t("message.instrumented_9d886fd2")+'</span>'
+  : '<span class="badge b-warn">'+t("message.pending_b6629258")+'</span>';
+const statusBadge = v => v==='stale' ? '<span class="badge b-bad">'+t("message.stale_a03f2386")+'</span>'
+  : v==='vigente' ? '<span class="badge b-ok">'+t("message.current_e9eda3cb")+'</span>'
+  : v==='verified' ? '<span class="badge b-warn">'+t("message.verified_1c34f887")+'</span>'
+  : '<span class="badge b-warn">'+t("message.unverified_97b7e2db")+'</span>';
+const incidentBadge = v => v==='cuarentena' ? '<span class="badge b-bad">'+t("message.quarantine_d64e4328")+'</span>'
+  : v==='bloqueado' ? '<span class="badge b-bad">'+t("message.blocked_1cef461b")+'</span>'
+  : v==='detectado' ? '<span class="badge b-warn">'+t("message.detected_c1602e31")+'</span>'
+  : v==='en_revision' ? '<span class="badge b-warn">'+t("message.under_review_7dd8f672")+'</span>'
+  : v==='parcheado' ? '<span class="badge b-warn">'+t("message.patched_a24a8e14")+'</span>'
+  : v==='rehabilitado' ? '<span class="badge b-ok">'+t("message.rehabilitated_0ba10186")+'</span>'
+  : v==='eliminado' ? '<span class="badge b-bad">'+t("message.deleted_8133b28f")+'</span>'
   : '<span class="badge">'+esc(v)+'</span>';
 
-const badgeEstadoAgente = v => v==='eliminado' ? '<span class="badge b-bad">'+t('eliminado')+'</span>'
-  : v==='en_cuarentena' ? '<span class="badge b-bad">'+t('en cuarentena')+'</span>'
-  : v==='bloqueado' ? '<span class="badge b-bad">'+t('bloqueado')+'</span>'
-  : v==='detectado' ? '<span class="badge b-warn">'+t('detectado')+'</span>'
-  : v==='en_revision' ? '<span class="badge b-warn">'+t('en revisión')+'</span>'
-  : v==='parcheado' ? '<span class="badge b-warn">'+t('parcheado')+'</span>'
-  : v==='activo' ? '<span class="badge b-ok">'+t('activo')+'</span>'
+const agentStatusBadge = v => v==='eliminado' ? '<span class="badge b-bad">'+t("message.deleted_8133b28f")+'</span>'
+  : v==='en_cuarentena' ? '<span class="badge b-bad">'+t("message.in_quarantine_e7e9908c")+'</span>'
+  : v==='bloqueado' ? '<span class="badge b-bad">'+t("message.blocked_1cef461b")+'</span>'
+  : v==='detectado' ? '<span class="badge b-warn">'+t("message.detected_c1602e31")+'</span>'
+  : v==='en_revision' ? '<span class="badge b-warn">'+t("message.under_review_7dd8f672")+'</span>'
+  : v==='parcheado' ? '<span class="badge b-warn">'+t("message.patched_a24a8e14")+'</span>'
+  : v==='activo' ? '<span class="badge b-ok">'+t("message.active_d7f7fe8f")+'</span>'
   : '<span class="badge">'+esc(v)+'</span>';
 
-function incidenteAcciones(v, row){
+function incidentActions(v, row){
   if(!canAct()) return '';
   const id = esc(row.id);
   if(row.estado === 'cuarentena'){
-    return `<button data-iid="${id}" data-action="rehabilitar">${t('Descuarentenar')}</button>`+
-      `<button data-iid="${id}" data-action="parchar">${t('Parchar y quitar')}</button>`+
-      `<button class="danger" data-iid="${id}" data-action="eliminarIncidente">${t('Eliminar')}</button>`;
+    return `<button data-iid="${id}" data-action="rehabilitate">${t("message.de_quarantine_db6be6f4")}</button>`+
+      `<button data-iid="${id}" data-action="patchIncident">${t("message.patch_and_remove_56b65785")}</button>`+
+      `<button class="danger" data-iid="${id}" data-action="deleteIncident">${t("message.delete_c9894cf0")}</button>`;
   }
   if(row.estado === 'bloqueado'){
-    return `<span class="muted">${t('cuarentena automática…')}</span>`;
+    return `<span class="muted">${t("message.automatic_quarantine_af6c27c3")}</span>`;
   }
   return '';
 }
-const badgeHerramienta = v => { const c = ({cableada:'b-ok',instalada:'b-warn',aprobada_instalacion:'b-warn',solicitada:'b-warn',rechazada:'b-bad'})[v]||'b-warn';
+const toolBadge = v => { const c = ({cableada:'b-ok',instalada:'b-warn',aprobada_instalacion:'b-warn',solicitada:'b-warn',rechazada:'b-bad'})[v]||'b-warn';
   return '<span class="badge '+c+'">'+esc(t(v))+'</span>'; };
-const badgeBool = v => v==='sí' ? '<span class="badge b-ok">'+t('sí')+'</span>' : '<span class="badge b-bad">'+t('no')+'</span>';
+const badgeBool = v => v==='sí' ? '<span class="badge b-ok">'+t("message.yes_4f87498b")+'</span>' : '<span class="badge b-bad">'+t("message.no_9390298f")+'</span>';
 
 /* ── Generic table system (filters + pagination + advanced query) ───── */
 const DT = {};
@@ -312,7 +313,7 @@ function filterCell(st, c){
   if(c.filter === 'select'){
     const vals = c.options || distinctValues(st.rows, c.key);
     return `<select data-id="${st.id}" data-key="${c.key}" data-action="onFilterSelect">`+
-      `<option value="">${t('todos')}</option>`+vals.map(v=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t(v))}</option>`).join('')+`</select>`;
+      `<option value="">${t("message.all_c8f7ce27")}</option>`+vals.map(v=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t(v))}</option>`).join('')+`</select>`;
   }
   return `<input type="text" value="${esc(cur)}" placeholder="…" data-id="${st.id}" data-key="${c.key}" data-action="onFilterInput">`;
 }
@@ -329,11 +330,11 @@ function renderPagerHtml(id, st, total, start, shown){
   const pages = Math.max(1, Math.ceil(total / st.pageSize));
   const sizeBtns = PAGE_SIZES.map(n=>`<button class="${st.pageSize===n?'sel':''}" data-action="setPageSize" data-id="${id}" data-n="${n}">${n}</button>`).join('');
   return `<button ${st.page===0?'disabled':''} data-action="setPage" data-id="${id}" data-page="${st.page-1}">‹</button>`+
-    `<span>${total===0?'0':(start+1)}–${start+shown} ${t('de')} ${total}</span>`+
+    `<span>${total===0?'0':(start+1)}–${start+shown} ${t("message.of_959a45d4")} ${total}</span>`+
     `<button ${st.page>=pages-1?'disabled':''} data-action="setPage" data-id="${id}" data-page="${st.page+1}">›</button>`+
-    `<span>${t('página')} ${st.page+1}/${pages}</span>`+
-    `<span>${t('por página:')}</span>${sizeBtns}`+
-    `<input type="number" min="1" max="1000" value="${st.pageSize}" title="${t('custom')}" data-action="setPageSize" data-id="${id}">`;
+    `<span>${t("message.page_eeaa7bff")} ${st.page+1}/${pages}</span>`+
+    `<span>${t("message.per_page_7364aabc")}</span>${sizeBtns}`+
+    `<input type="number" min="1" max="1000" value="${st.pageSize}" title="${t("message.custom_6cdfd271")}" data-action="setPageSize" data-id="${id}">`;
 }
 
 function renderData(id){
@@ -347,7 +348,7 @@ function renderData(id){
   const pageRows = filtered.slice(start, start + st.pageSize);
   const body = pageRows.length
     ? pageRows.map(r=>'<tr>'+st.meta.cols.map(c=>`<td>${c.fmt ? c.fmt(r[c.key], r) : esc(cellText(r[c.key]))}</td>`).join('')+'</tr>').join('')
-    : `<tr><td colspan="${st.meta.cols.length}" class="muted">${total===0?t('sin resultados'):t('sin resultados en esta página')}</td></tr>`;
+    : `<tr><td colspan="${st.meta.cols.length}" class="muted">${total===0?t("message.no_results_6eb0447f"):t("message.no_results_on_this_page_7c79f7c7")}</td></tr>`;
   $(id+'_body').innerHTML = colgroupHtml(st.meta) + `<tbody>${body}</tbody>`;
   $(id+'_pg').innerHTML = renderPagerHtml(id, st, total, start, pageRows.length);
 }
@@ -355,13 +356,49 @@ function renderData(id){
 function renderToolbar(id){
   const st = DT[id]; if(!st) return;
   $(id+'_tb').innerHTML =
-    `<label style="flex:1;min-width:260px">${t('consulta avanzada')}<input type="text" value="${esc(st.query)}" placeholder="${esc(t('ej: estado=bloqueado AND vector LIKE socket'))}" data-id="${id}" data-action="onQuery"></label>`+
-    `<button data-action="clearFilters" data-id="${id}" title="${esc(t('limpiar filtros y consulta'))}">${t('limpiar')}</button>`;
+    `<label style="flex:1;min-width:260px">${t("message.advanced_query_3edf64e5")}<input type="text" value="${esc(st.query)}" placeholder="${esc(t("message.e_g_estado_bloqueado_and_vector_like_socke_6a6a6465"))}" data-id="${id}" data-action="onQuery"></label>`+
+    `<button data-action="clearFilters" data-id="${id}" title="${esc(t("message.clear_filters_and_query_c14bac91"))}">${t("message.clear_f223ae0e")}</button>`;
 }
 
 // Mounts a table. On later refreshes it preserves filters/query/pagination
 // and only updates the body (to avoid losing focus while the user types).
+// Expose English column names while retaining server fields and legacy query names.
+const TABLE_FIELD_ALIASES = {
+  "estado": "status",
+  "fuente": "source",
+  "accion": "action",
+  "origen": "origin",
+  "linaje": "lineage",
+  "usuario": "user",
+  "nombre": "name",
+  "disponible": "available",
+  "metrica": "metric",
+  "detalle": "detail",
+  "problema": "problem",
+  "comando": "command",
+  "agente": "agent",
+  "estado_agente": "agent_status",
+  "mitigacion": "mitigation",
+  "modelo": "model",
+  "tipo": "type",
+  "latencia_ms": "latency_ms",
+  "declaracion": "declaration",
+  "usos": "uses",
+  "dependencias": "dependencies",
+  "severidad": "severity",
+  "categoria": "category",
+  "propuesta_por": "proposed_by",
+  "votos": "votes"
+};
+function normalizeTableRow(row){
+  const normalized = {...row};
+  for(const [oldName, newName] of Object.entries(TABLE_FIELD_ALIASES)){
+    if(Object.prototype.hasOwnProperty.call(row, oldName) && !Object.prototype.hasOwnProperty.call(normalized, newName)) normalized[newName] = row[oldName];
+  }
+  return normalized;
+}
 function mountTable(id, meta, rows){
+  rows = (rows || []).map(normalizeTableRow);
   const prev = DT[id];
   if(prev){
     prev.meta = meta; prev.rows = rows || [];
@@ -397,43 +434,43 @@ const TABLES = {
     title: 'Observabilidad de enforcement (P0)',
     desc: 'Métricas de seguridad P0 y si están realmente instrumentadas (con evidencia externa) o pendientes.',
     cols: [
-      {key:'metrica', label:'métrica', help:'Qué métrica de enforcement se audita (ledger de ejecución/autorizaciones, reconciliación, embudo D3, atribución de bloqueo, costo humano, procedencia).', filter:'text', w:'240px'},
-      {key:'estado', label:'estado', help:'instrumentado = hay configuración/evidencia; pendiente = falta cablear la fuente.', filter:'select', fmt:badgeInst, w:'130px'},
-      {key:'detalle', label:'detalle', help:'Qué mide o qué falta para instrumentarla.', filter:'text', w:'380px'},
+      {key:'metric', label:'métrica', help:'Qué métrica de enforcement se audita (ledger de ejecución/autorizaciones, reconciliación, embudo D3, atribución de bloqueo, costo humano, procedencia).', filter:'text', w:'240px'},
+      {key:'status', label:'estado', help:'instrumentado = hay configuración/evidencia; pendiente = falta cablear la fuente.', filter:'select', fmt:instrumentationBadge, w:'130px'},
+      {key:'detail', label:'detalle', help:'Qué mide o qué falta para instrumentarla.', filter:'text', w:'380px'},
     ]
   },
-  incidentes: {
+  incidents: {
     title: 'Incidentes de escape',
     desc: 'Detección → bloqueo → cuarentena (aislamiento total) → decisión humana: rehabilitar, parchar-y-rehabilitar, o eliminar el agente.',
     cols: [
       {key:'id', label:'id', help:'Identificador del incidente.', filter:'text', w:'150px'},
       {key:'vector', label:'vector', help:'Vector de transporte del escape (protocolo, syscall, acceso a ruta protegida…).', filter:'select', w:'150px'},
-      {key:'problema', label:'problema', help:'Descripción del problema o modo de escape detectado.', filter:'text', w:'220px'},
-      {key:'comando', label:'comando/exploit', help:'Comando, exploit o detalle técnico del intento.', filter:'text', w:'240px'},
-      {key:'agente', label:'agente', help:'Identificador del agente que intentó el escape.', filter:'text', w:'100px'},
-      {key:'estado_agente', label:'estado del agente', help:'Estado DERIVADO del agente (peor estado gana): activo → detectado → bloqueado → en cuarentena → eliminado.', filter:'select', fmt:badgeEstadoAgente, w:'130px'},
-      {key:'estado', label:'estado', help:'Ciclo de vida del incidente: detectado → bloqueado → cuarentena (aislado, sin egreso) → rehabilitado / en_revision→parcheado→rehabilitado / eliminado (terminal).', filter:'select', fmt:badgeIncidente, w:'110px'},
-      {key:'mitigacion', label:'mitigación', help:'Medida aplicada para neutralizar el vector.', filter:'text', w:'180px'},
-      {key:'accion', label:'acción', help:'Decisión humana: Rehabilitar (volver a producción), Parchar (quitar la amenaza y rehabilitar) o Eliminar (terminal). Visible solo para admin/usuario.', filter:'none', w:'240px', fmt: incidenteAcciones},
+      {key:'problem', label:'problema', help:'Descripción del problema o modo de escape detectado.', filter:'text', w:'220px'},
+      {key:'command', label:'comando/exploit', help:'Comando, exploit o detalle técnico del intento.', filter:'text', w:'240px'},
+      {key:'agent', label:'agente', help:'Identificador del agente que intentó el escape.', filter:'text', w:'100px'},
+      {key:'agent_status', label:'estado del agente', help:'Estado DERIVADO del agente (peor estado gana): activo → detectado → bloqueado → en cuarentena → eliminado.', filter:'select', fmt:agentStatusBadge, w:'130px'},
+      {key:'status', label:'estado', help:'Ciclo de vida del incidente: detectado → bloqueado → cuarentena (aislado, sin egreso) → rehabilitado / en_revision→parcheado→rehabilitado / eliminado (terminal).', filter:'select', fmt:incidentBadge, w:'110px'},
+      {key:'mitigation', label:'mitigación', help:'Medida aplicada para neutralizar el vector.', filter:'text', w:'180px'},
+      {key:'action', label:'acción', help:'Decisión humana: Rehabilitar (volver a producción), Parchar (quitar la amenaza y rehabilitar) o Eliminar (terminal). Visible solo para admin/usuario.', filter:'none', w:'240px', fmt: incidentActions},
     ]
   },
-  herramientas: {
+  tools: {
     title: 'Herramientas (CMDB)',
     desc: 'Ciclo de vida de las herramientas que el agente puede usar: solicitada → aprobada → instalada → cableada (o rechazada).',
     cols: [
       {key:'id', label:'id', help:'Identificador de la herramienta.', filter:'text', w:'160px'},
-      {key:'estado', label:'estado', help:'Etapa del ciclo de vida. Solo «cableada» es consumible por el agente.', filter:'select', fmt:badgeHerramienta, w:'150px'},
-      {key:'origen', label:'origen', help:'De dónde se descargó: internet o repo_privado (escaneado).', filter:'select', w:'120px'},
+      {key:'status', label:'estado', help:'Etapa del ciclo de vida. Solo «cableada» es consumible por el agente.', filter:'select', fmt:toolBadge, w:'150px'},
+      {key:'origin', label:'origen', help:'De dónde se descargó: internet o repo_privado (escaneado).', filter:'select', w:'120px'},
       {key:'hash', label:'hash', help:'Hash SHA-256 del escaneo de seguridad (exigido para internet y repo_privado).', filter:'text', w:'220px'},
-      {key:'accion', label:'acción', help:'Botones de aprobación/rechazo/cableado (acción humana). Visible solo para admin/usuario.', filter:'none', w:'280px', fmt:(v,row)=>{ if(!canAct()) return ''; const a=[]; if(row.estado==='solicitada'){a.push(`<button data-tool="${esc(row.id)}" data-action="herramientaAccion" data-op="aprobar_instalacion">${t('aprobar instalación')}</button>`); a.push(`<button class="danger" data-tool="${esc(row.id)}" data-action="herramientaAccion" data-op="rechazar">${t('rechazar')}</button>`);} if(row.estado==='aprobada_instalacion'){a.push(`<button data-tool="${esc(row.id)}" data-action="marcarInstalada">${t('marcar instalada')}</button>`);} if(row.estado==='instalada'){a.push(`<button data-tool="${esc(row.id)}" data-action="herramientaAccion" data-op="aprobar_cableado">${t('cablear')}</button>`);} return a.join(' '); }},
+      {key:'action', label:'acción', help:'Botones de aprobación/rechazo/cableado (acción humana). Visible solo para admin/usuario.', filter:'none', w:'280px', fmt:(v,row)=>{ if(!canAct()) return ''; const a=[]; if(row.estado==='solicitada'){a.push(`<button data-tool="${esc(row.id)}" data-action="toolAction" data-op="approve_installation">${t("message.approve_install_8aa7dcba")}</button>`); a.push(`<button class="danger" data-tool="${esc(row.id)}" data-action="toolAction" data-op="reject">${t("message.reject_ec81ee83")}</button>`);} if(row.estado==='aprobada_instalacion'){a.push(`<button data-tool="${esc(row.id)}" data-action="markInstalled">${t("message.mark_installed_39507a1f")}</button>`);} if(row.estado==='instalada'){a.push(`<button data-tool="${esc(row.id)}" data-action="toolAction" data-op="approve_wiring">${t("message.wire_052a2c06")}</button>`);} return a.join(' '); }},
     ]
   },
-  inventario: {
+  inventory: {
     title: 'Inventario (SBOM)',
     desc: 'Binarios/bibliotecas disponibles en la sandbox con sus versiones, para réplica y escaneo de vulnerabilidades.',
     cols: [
-      {key:'nombre', label:'nombre', help:'Nombre del binario o biblioteca.', filter:'text', w:'320px'},
-      {key:'disponible', label:'disponible', help:'Si está presente en el entorno.', filter:'select', fmt:badgeBool, w:'110px'},
+      {key:'name', label:'nombre', help:'Nombre del binario o biblioteca.', filter:'text', w:'320px'},
+      {key:'available', label:'disponible', help:'Si está presente en el entorno.', filter:'select', fmt:badgeBool, w:'110px'},
       {key:'version', label:'versión', help:'Versión instalada.', filter:'text', w:'140px'},
     ]
   },
@@ -441,7 +478,7 @@ const TABLES = {
     title: 'Latencia por modelo',
     desc: 'Latencia promedio y máxima por modelo, para detectar modelos lentos.',
     cols: [
-      {key:'modelo', label:'modelo', help:'Nombre del modelo.', filter:'text', w:'260px'},
+      {key:'model', label:'modelo', help:'Nombre del modelo.', filter:'text', w:'260px'},
       {key:'calls', label:'calls', help:'Número de llamadas (consulta avanzada: calls>N).', filter:'none', fmt:fmtInt, w:'80px'},
       {key:'avg_ms', label:'avg ms', help:'Latencia promedio (consulta avanzada: avg_ms>N).', filter:'none', fmt:fmtMs, w:'100px'},
       {key:'max_ms', label:'max ms', help:'Latencia máxima (consulta avanzada: max_ms>N).', filter:'none', fmt:fmtMs, w:'100px'},
@@ -452,9 +489,9 @@ const TABLES = {
     desc: 'Llamadas más lentas, para ubicar el cuello de botella.',
     cols: [
       {key:'ts', label:'ts', help:'Marca de tiempo. Filtra por fragmento (ej. «2026-11-22» o «14:»).', filter:'text', w:'150px'},
-      {key:'modelo', label:'modelo', help:'Modelo usado.', filter:'text', w:'200px'},
-      {key:'tipo', label:'tipo', help:'Tipo de llamada: llm / vision / web.', filter:'select', w:'80px'},
-      {key:'latencia_ms', label:'latencia', help:'Latencia (consulta avanzada: latencia_ms>N).', filter:'none', fmt:fmtMs, w:'90px'},
+      {key:'model', label:'modelo', help:'Modelo usado.', filter:'text', w:'200px'},
+      {key:'type', label:'tipo', help:'Tipo de llamada: llm / vision / web.', filter:'select', w:'80px'},
+      {key:'latency_ms', label:'latencia', help:'Latencia (consulta avanzada: latencia_ms>N).', filter:'none', fmt:fmtMs, w:'90px'},
       {key:'prompt_tokens', label:'in', help:'Tokens de entrada (consulta avanzada: prompt_tokens>N).', filter:'none', fmt:fmtInt, w:'70px'},
       {key:'completion_tokens', label:'out', help:'Tokens de salida.', filter:'none', fmt:fmtInt, w:'70px'},
       {key:'cost_usd', label:'usd', help:'Costo en USD (consulta avanzada: cost_usd>N).', filter:'none', fmt:fmtUsd, w:'80px'},
@@ -465,15 +502,15 @@ const TABLES = {
     desc: 'Conocimiento aprendido que el agente escribe una vez y reutiliza. Estado por linaje (ver árbol de skills).',
     cols: [
       {key:'id', label:'skill', help:'Identificador del skill.', filter:'text', w:'140px'},
-      {key:'declaracion', label:'declaración', help:'Spec del skill (contrato: entradas, salidas, tests dorados).', filter:'text', fmt:v=>escTrunc(v,48), w:'320px'},
-      {key:'usos', label:'usos', help:'Nº de usos exitosos no retractados (consulta avanzada: usos>N).', filter:'none', fmt:fmtInt, w:'70px'},
-      {key:'dependencias', label:'deps', help:'Dependencias colapsadas (oráculos fuente/cota + otros skills).', filter:'text', w:'200px'},
-      {key:'estado', label:'estado', help:'stale = invalidado por linaje; vigente = ejecutable (ok canónico); verified/unverified.', filter:'select', options:['stale','vigente','verified','unverified'], fmt:badgeEstado, w:'110px'},
-      {key:'fuente', label:'fuente', help:'Quién acuñó el skill (ingeniero, calculadora…). Posa el cursor para ver la descripción.', filter:'select', fmt:v=>fuenteCell(v), w:'130px'},
+      {key:'declaration', label:'declaración', help:'Spec del skill (contrato: entradas, salidas, tests dorados).', filter:'text', fmt:v=>escTrunc(v,48), w:'320px'},
+      {key:'uses', label:'usos', help:'Nº de usos exitosos no retractados (consulta avanzada: usos>N).', filter:'none', fmt:fmtInt, w:'70px'},
+      {key:'dependencies', label:'deps', help:'Dependencias colapsadas (oráculos fuente/cota + otros skills).', filter:'text', w:'200px'},
+      {key:'status', label:'estado', help:'stale = invalidado por linaje; vigente = ejecutable (ok canónico); verified/unverified.', filter:'select', options:['stale','vigente','verified','unverified'], fmt:statusBadge, w:'110px'},
+      {key:'source', label:'fuente', help:'Quién acuñó el skill (ingeniero, calculadora…). Posa el cursor para ver la descripción.', filter:'select', fmt:v=>sourceCell(v), w:'130px'},
       {key:'version', label:'v', help:'Versión de la spec.', filter:'text', w:'50px'},
     ]
   },
-  memoria: {
+  memory: {
     title: 'Memoria (hipocampo)',
     desc: 'Hechos HCMA versionados. Cada hecho es (clave, valor, versión, verified, authority, stale, fuente).',
     cols: [
@@ -481,11 +518,11 @@ const TABLES = {
       {key:'value', label:'valor', help:'Valor del hecho (JSON).', filter:'text', fmt:v=>escTrunc(v,60), w:'340px'},
       {key:'unit', label:'unidad', help:'Unidad física si aplica.', filter:'text', w:'90px'},
       {key:'version', label:'v', help:'Versión del hecho (consulta avanzada: version>N).', filter:'text', w:'50px'},
-      {key:'estado', label:'estado', help:'stale = retractado/borrado; vigente = canónico (verified∧authority); verified/unverified.', filter:'select', options:['stale','vigente','verified','unverified'], fmt:badgeEstado, w:'110px'},
-      {key:'fuente', label:'fuente', help:'Fuente que firmó el hecho (ingeniero, calculadora, orquestador…). Posa el cursor para ver la descripción.', filter:'select', fmt:v=>fuenteCell(v), w:'120px'},
-      {key:'linaje', label:'linaje', help:'Hechos de los que depende (derived_from). Al borrar la clave, sus dependientes se invalidan por herencia.', filter:'text', w:'150px'},
-      {key:'usuario', label:'quién', help:'Usuario que cargó el hecho (si quedó registrado en meta.usuario).', filter:'text', w:'80px'},
-      {key:'accion', label:'acción', help:'Ver historial de versiones / proponer borrado (multi-firma, auditado).', filter:'none', w:'150px', fmt:(v,row)=>`<button data-k="${esc(row.key)}" data-action="verHistorial">${t('ver')}</button> `+(canAct()?`<button class="danger" data-k="${esc(row.key)}" data-action="borrarHecho">${t('Borrar')}</button>`:'')},
+      {key:'status', label:'estado', help:'stale = retractado/borrado; vigente = canónico (verified∧authority); verified/unverified.', filter:'select', options:['stale','vigente','verified','unverified'], fmt:statusBadge, w:'110px'},
+      {key:'source', label:'fuente', help:'Fuente que firmó el hecho (ingeniero, calculadora, orquestador…). Posa el cursor para ver la descripción.', filter:'select', fmt:v=>sourceCell(v), w:'120px'},
+      {key:'lineage', label:'linaje', help:'Hechos de los que depende (derived_from). Al borrar la clave, sus dependientes se invalidan por herencia.', filter:'text', w:'150px'},
+      {key:'user', label:'quién', help:'Usuario que cargó el hecho (si quedó registrado en meta.usuario).', filter:'text', w:'80px'},
+      {key:'action', label:'acción', help:'Ver historial de versiones / proponer borrado (multi-firma, auditado).', filter:'none', w:'150px', fmt:(v,row)=>`<button data-k="${esc(row.key)}" data-action="viewHistory">${t("message.view_cf542ada")}</button> `+(canAct()?`<button class="danger" data-k="${esc(row.key)}" data-action="deleteFact">${t("message.delete_d50a3d44")}</button>`:'')},
     ]
   },
   log: {
@@ -502,27 +539,27 @@ const TABLES = {
   },
 };
 
-/* ── Help manual: glossary + tab overview (Spanish, matching the table help) ── */
-const GLOSARIO = [
-  { term: 'hecho (fact)', def: 'Unidad mínima de memoria: (clave, valor, versión, verified, authority, stale, fuente).' },
-  { term: 'clave (key)', def: 'Identificador único del hecho, con namespace (skill:, fuente:, cota:, uso:, incidente:, herramienta:). Los privados usan u:<usuario>:.' },
-  { term: 'verified', def: 'Hecho verificado por un verificador determinista (calculadora, verificador físico). El LLM nunca puede declarar verified.' },
-  { term: 'authority', def: 'Si el hecho es canónico (authority=1) o solo una reclamación/claim (authority=0). El source gating impide que una fuente no autorizada pise un hecho canónico.' },
-  { term: 'stale', def: 'Hecho retractado o borrado. El borrado es una lápida (tombstone): invalida, no borra los bytes.' },
-  { term: 'fuente (source)', def: 'Quién firmó el hecho (ingeniero, calculadora, orquestador…). Condiciona si puede ganar autoridad.' },
-  { term: 'linaje (lineage)', def: 'De qué hechos depende (derived_from). Borrar una clave invalida sus dependientes por herencia.' },
-  { term: 'hash chain', def: 'Log de auditoría append-only con hash encadenado: evidencia de que ningún hecho se alteró sin detección.' },
-  { term: 'quórum / multi-firma', def: 'Las acciones que degradan seguridad (borrar, rehabilitar incidente, aprobar instalación/cableado) requieren N validadores distintos; el proponente no vota su propia propuesta.' },
-  { term: 'denylist / lápida', def: 'Al borrar se escribe revocado:<clave> (hash del contenido + shingles) que bloquea la reaparición por clave o valor similar; el contenido queda como evidencia forense.' },
-  { term: 'recall gate', def: 'Puerta memory-first: primero se resuelve por memoria determinista. RECALL_PURO = responde el hipocampo solo (0 tokens, no puede contradecir); HIT_CONTEXTUAL = inyecta hechos y responde el LLM (advisory); NO_HIT = sin memoria, el LLM responde con guardia de privacidad.' },
-  { term: 'SOC', def: 'Detector estructural de contenido potencialmente inseguro (primer filtro barato; no es un control adversarial).' },
-  { term: 'scope', def: 'público (cualquier usuario puede consultarlo) vs privado (u:<usuario>:, solo ese usuario).' },
-  { term: 'skill', def: 'Conocimiento que el agente escribe una vez y reutiliza, con spec (contrato: entradas/salidas/tests dorados) y linaje.' },
-  { term: 'incidente', def: 'Escape detectado: detección → bloqueo → cuarentena → decisión humana (rehabilitar / parchar / eliminar).' },
-  { term: 'CMDB', def: 'Herramientas que el agente puede usar. Ciclo: solicitada → aprobada → instalada → cableada; solo «cableada» es consumible por el agente.' },
-  { term: 'SBOM', def: 'Inventario de binarios/bibliotecas con versiones, para réplica y escaneo de vulnerabilidades.' },
-  { term: '2FA (TOTP)', def: 'Segundo factor (RFC 6238) obligatorio en el primer login.' },
-  { term: 'roles', def: 'admin (gobernanza total), user/usuario (acciones operativas), viewer/visor (solo lectura).' },
+/* ── Help manual: localized glossary and tab overview ── */
+const GLOSSARY = [
+  { term: "fact", def: "The smallest unit of memory: key, value, version, verified, authority, stale, and source.", es: { term: "hecho (fact)", def: "Unidad mínima de memoria: (clave, valor, versión, verified, authority, stale, fuente)." } },
+  { term: "key", def: "A unique fact identifier with a namespace. Private facts use u:<user>:.", es: { term: "clave (key)", def: "Identificador único del hecho, con namespace (skill:, fuente:, cota:, uso:, incidente:, herramienta:). Los privados usan u:<usuario>:." } },
+  { term: "verified", def: "A fact checked by a deterministic verifier. The LLM cannot declare facts verified.", es: { term: "verified", def: "Hecho verificado por un verificador determinista (calculadora, verificador físico). El LLM nunca puede declarar verified." } },
+  { term: "authority", def: "Whether a fact is canonical or only a claim. Source gating prevents unauthorized sources from overriding canonical facts.", es: { term: "authority", def: "Si el hecho es canónico (authority=1) o solo una reclamación/claim (authority=0). El source gating impide que una fuente no autorizada pise un hecho canónico." } },
+  { term: "stale", def: "A retracted or deleted fact. A tombstone invalidates it without deleting its bytes.", es: { term: "stale", def: "Hecho retractado o borrado. El borrado es una lápida (tombstone): invalida, no borra los bytes." } },
+  { term: "source", def: "The signer of the fact, such as an engineer, calculator, or orchestrator. This affects whether it can gain authority.", es: { term: "fuente (source)", def: "Quién firmó el hecho (ingeniero, calculadora, orquestador…). Condiciona si puede ganar autoridad." } },
+  { term: "lineage", def: "The facts a fact depends on. Deleting a key invalidates its descendants.", es: { term: "linaje (lineage)", def: "De qué hechos depende (derived_from). Borrar una clave invalida sus dependientes por herencia." } },
+  { term: "hash chain", def: "An append-only audit log with chained hashes, providing evidence that changes can be detected.", es: { term: "hash chain", def: "Log de auditoría append-only con hash encadenado: evidencia de que ningún hecho se alteró sin detección." } },
+  { term: "quorum / multi-signature", def: "Security-reducing actions require distinct validators; the proposer cannot vote on their own proposal.", es: { term: "quórum / multi-firma", def: "Las acciones que degradan seguridad (borrar, rehabilitar incidente, aprobar instalación/cableado) requieren N validadores distintos; el proponente no vota su propia propuesta." } },
+  { term: "denylist / tombstone", def: "Deletion records a revocation that blocks the same key or similar content while preserving forensic evidence.", es: { term: "denylist / lápida", def: "Al borrar se escribe revocado:<clave> (hash del contenido + shingles) que bloquea la reaparición por clave o valor similar; el contenido queda como evidencia forense." } },
+  { term: "recall gate", def: "Memory-first routing: pure recall answers from memory, contextual hits inform an LLM response, and misses use the LLM with privacy safeguards.", es: { term: "recall gate", def: "Puerta memory-first: primero se resuelve por memoria determinista. RECALL_PURO = responde el hipocampo solo (0 tokens, no puede contradecir); HIT_CONTEXTUAL = inyecta hechos y responde el LLM (advisory); NO_HIT = sin memoria, el LLM responde con guardia de privacidad." } },
+  { term: "SOC", def: "A structural detector for potentially unsafe content; it is not an adversarial security control.", es: { term: "SOC", def: "Detector estructural de contenido potencialmente inseguro (primer filtro barato; no es un control adversarial)." } },
+  { term: "scope", def: "Public facts are available to all users; private facts are restricted to their owner.", es: { term: "scope", def: "público (cualquier usuario puede consultarlo) vs privado (u:<usuario>:, solo ese usuario)." } },
+  { term: "skill", def: "Reusable agent knowledge with a specification, tests, and lineage.", es: { term: "skill", def: "Conocimiento que el agente escribe una vez y reutiliza, con spec (contrato: entradas/salidas/tests dorados) y linaje." } },
+  { term: "incident", def: "A detected escape progresses through detection, blocking, quarantine, and a human decision.", es: { term: "incidente", def: "Escape detectado: detección → bloqueo → cuarentena → decisión humana (rehabilitar / parchar / eliminar)." } },
+  { term: "CMDB", def: "Tools available to the agent progress through requested, approved, installed, and wired; only wired tools can be used.", es: { term: "CMDB", def: "Herramientas que el agente puede usar. Ciclo: solicitada → aprobada → instalada → cableada; solo «cableada» es consumible por el agente." } },
+  { term: "SBOM", def: "An inventory of binaries and libraries, with versions, for replication and vulnerability scanning.", es: { term: "SBOM", def: "Inventario de binarios/bibliotecas con versiones, para réplica y escaneo de vulnerabilidades." } },
+  { term: "2FA (TOTP)", def: "A second factor required at the first login (RFC 6238).", es: { term: "2FA (TOTP)", def: "Segundo factor (RFC 6238) obligatorio en el primer login." } },
+  { term: "roles", def: "Administrators govern, users perform operational actions, and viewers have read-only access.", es: { term: "roles", def: "admin (gobernanza total), user/usuario (acciones operativas), viewer/visor (solo lectura)." } },
 ];
 
 const TABS_HELP = [
@@ -537,29 +574,29 @@ const TABS_HELP = [
 ];
 
 function buildHelp(){
-  const filtroTipo = c => c.filter==='select'?t('lista desplegable'):c.filter==='text'?t('texto libre'):c.filter==='none'?t('solo consulta avanzada'):'—';
+  const typeFilter = c => c.filter==='select'?t("message.dropdown_6b621426"):c.filter==='text'?t("message.free_text_72a0398d"):c.filter==='none'?t("message.advanced_query_only_9fc1ac70"):'—';
 
-  const glosario = `<details open><summary>${t('Glosario — qué significa cada término')}</summary>`+
-    `<table><tr><th>${t('término')}</th><th>${t('qué es / para qué sirve')}</th></tr>`+
-    GLOSARIO.map(g=>`<tr><td class="mono">${esc(g.term)}</td><td>${esc(g.def)}</td></tr>`).join('')+`</table></details>`;
+  const glossaryValue = `<details open><summary>${t("message.glossary_what_each_term_means_70539307")}</summary>`+
+    `<table><tr><th>${t("message.term_7f801e04")}</th><th>${t("message.what_it_is_what_it_does_6baadeda")}</th></tr>`+
+    GLOSSARY.map(g=>LANG === 'es' ? g.es : g).map(g=>`<tr><td class="mono">${esc(g.term)}</td><td>${esc(g.def)}</td></tr>`).join('')+`</table></details>`;
 
-  const tabsHelp = `<details open><summary>${t('Pestañas — qué se ve en cada una')}</summary>`+
-    `<table><tr><th>${t('pestaña')}</th><th>${t('qué contiene')}</th></tr>`+
-    TABS_HELP.map(x=>`<tr><td class="mono">${esc(x.tab)}</td><td>${esc(x.desc)}</td></tr>`).join('')+`</table></details>`;
+  const tabsHelp = `<details open><summary>${t("message.tabs_what_each_one_shows_4968d987")}</summary>`+
+    `<table><tr><th>${t("message.tab_5e0e1a0f")}</th><th>${t("message.what_it_contains_5e11449b")}</th></tr>`+
+    TABS_HELP.map(x=>`<tr><td class="mono">${esc(t(x.tab))}</td><td>${esc(t(x.desc))}</td></tr>`).join('')+`</table></details>`;
 
   const html = Object.entries(TABLES).map(([id, meta])=>{
-    const cols = meta.cols.map(c=>`<tr><td class="mono">${esc(t(c.label))}</td><td class="mono">${esc(c.key)}</td><td>${esc(t(c.help))}</td><td class="k">${filtroTipo(c)}</td></tr>`).join('');
+    const cols = meta.cols.map(c=>`<tr><td class="mono">${esc(t(c.label))}</td><td class="mono">${esc(c.key)}</td><td>${esc(t(c.help))}</td><td class="k">${typeFilter(c)}</td></tr>`).join('');
     return `<details><summary>${esc(t(meta.title))}</summary><p class="muted">${esc(t(meta.desc))}</p>`+
-      `<table><tr><th>${t('columna')}</th><th>${t('campo (consulta)')}</th><th>${t('qué significa / para qué sirve')}</th><th>${t('filtro')}</th></tr>${cols}</table></details>`;
+      `<table><tr><th>${t("message.column_7cf3965b")}</th><th>${t("message.field_query_fefbbdb7")}</th><th>${t("message.what_it_means_what_it_is_for_93033835")}</th><th>${t("message.filter_9f4db184")}</th></tr>${cols}</table></details>`;
   }).join('');
 
   $('help_panel').innerHTML =
     `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">`+
-      `<h2 style="margin:0">${t('Manual de ayuda')}</h2>`+
-      `<button data-action="toggleHelp">${t('cerrar')}</button></div>`+
-    `<div class="muted" style="margin:8px 0 4px">${t('Glosario de conceptos, qué se ve en cada pestaña y el detalle de cada tabla (columnas, filtros y consultas).')}</div>`+
-    glosario+tabsHelp+
-    `<div class="muted" style="margin:10px 0 4px">${t('Cada tabla tiene una barra de filtros (desplegable para categorías, texto libre para nombres/marcas de tiempo), paginación (20/60/100/custom) y una caja de consulta avanzada con la sintaxis campo op valor unida por AND/OR.')}</div>`+html;
+      `<h2 style="margin:0">${t("message.help_manual_0f4dc6b6")}</h2>`+
+      `<button data-action="toggleHelp">${t("message.close_65cb34a1")}</button></div>`+
+    `<div class="muted" style="margin:8px 0 4px">${t("message.glossary_of_concepts_tab_contents_and_tabl_babcd976")}</div>`+
+    glossaryValue+tabsHelp+
+    `<div class="muted" style="margin:10px 0 4px">${t("message.each_table_has_a_filter_bar_dropdown_for_c_9b00be01")}</div>`+html;
 }
 
 function toggleHelp(el){
@@ -574,11 +611,11 @@ function toggleHelp(el){
 /* ── Authentication / session / 2FA ───────────────────────────────────── */
 function renderQR(elId, text){
   const el = $(elId); if(!el) return;
-  if(typeof qrcode === 'undefined'){ el.innerHTML = '<span class="muted">'+t('(QR no disponible; usá el secreto)')+'</span>'; return; }
+  if(typeof qrcode === 'undefined'){ el.innerHTML = '<span class="muted">'+t("message.qr_unavailable_use_the_secret_31e68a2b")+'</span>'; return; }
   try {
     const qr = qrcode(8, 'M'); qr.addData(text); qr.make();
     el.innerHTML = qr.createSvgTag({cellSize:4, margin:2});
-  } catch(e){ el.innerHTML = '<span class="muted">'+t('(error al renderizar QR)')+'</span>'; }
+  } catch(e){ el.innerHTML = '<span class="muted">'+t("message.error_rendering_qr_6321652e")+'</span>'; }
 }
 
 function showLogin(msg){
@@ -608,7 +645,7 @@ async function bootstrap(){
     // /api/change_own_password).
     if(me.ok){ if(me.user.must_change_password){ showChangePassword(me.user); } else { startApp(me.user); } }
     else { showLogin(); }
-  } catch(e){ showLogin(t('no se pudo contactar al servidor')); }
+  } catch(e){ showLogin(t("message.could_not_reach_the_server_02b00fda")); }
 }
 
 function startApp(user){
@@ -624,10 +661,10 @@ function startApp(user){
   if(ACTIVE_TAB === 'admin' && !isAdmin()) ACTIVE_TAB = 'overview';
   switchTab(ACTIVE_TAB);
   refresh();
-  loadSistema();
-  loadInventario();
+  loadSystem();
+  loadInventory();
   if(!TIMER){ TIMER = setInterval(refresh, 8000); }
-  if(!SIS_TIMER){ SIS_TIMER = setInterval(loadSistema, 2000); }
+  if(!SYSTEM_TIMER){ SYSTEM_TIMER = setInterval(loadSystem, 2000); }
 }
 
 async function loginStep(){
@@ -641,11 +678,11 @@ async function loginStep(){
     if(r.need_setup){
       $('qr_box').style.display = 'flex';
       $('qr_secret').style.display = 'block';
-      $('qr_secret').textContent = t('secreto')+': ' + r.secret;
+      $('qr_secret').textContent = t("message.secret_df733656")+': ' + r.secret;
       renderQR('qr_box', r.otpauth_url);
-      $('login_err').textContent = t('Activá 2FA escaneando el QR con tu app autenticadora.');
+      $('login_err').textContent = t("message.enable_2fa_by_scanning_the_qr_with_your_au_f17deb2e");
     } else {
-      $('login_err').textContent = t('Ingresá el código 2FA de tu app.');
+      $('login_err').textContent = t("message.enter_the_2fa_code_from_your_app_20b5d72a");
     }
   } else if(r.ok){
     if(r.user.must_change_password){ showChangePassword(r.user); }
@@ -680,7 +717,7 @@ async function changePassword(){
   const oldp = $('lg_pass').value;
   const np = $('pw_new').value;
   const np2 = $('pw_new2').value;
-  if(np !== np2){ $('login_err').textContent = t('pw_no_coincide'); return; }
+  if(np !== np2){ $('login_err').textContent = t("message.passwords_do_not_match_fe0f1f25"); return; }
   const r = await fetch('/api/change_own_password', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({old_password: oldp, new_password: np})}).then(x=>x.json());
   if(r.ok){ startApp(PENDING_USER); }
   else { $('login_err').textContent = displayAuthError(r.error); }
@@ -696,12 +733,12 @@ async function restartDashboard(el){
   try {
     const r = await fetch('/api/restart', {method:'POST'}).then(x=>x.json());
     if(r.ok){
-      toast(t('reiniciando'));
+      toast(t("message.restarting_df1324e3"));
       setTimeout(()=>{ location.reload(); }, 5000);
     } else {
-      toast(r.error || t('error'));
+      toast(r.error || t("message.error_ca00fccf"));
     }
-  } catch(e){ toast(t('reiniciando')); setTimeout(()=>{ location.reload(); }, 5000); }
+  } catch(e){ toast(t("message.restarting_df1324e3")); setTimeout(()=>{ location.reload(); }, 5000); }
 }
 
 let CHAT = [];
@@ -721,11 +758,11 @@ async function attachChatPdf(input){
       if(r.ok){
         CHAT_ATTACHMENTS.push({filename: r.filename, text: r.text});
         renderChatAttachments();
-        toast(r.filename + ' ' + t('chat_adjuntado') + ' (' + r.chars + ' ' + t('chat_chars') + ')');
+        toast(r.filename + ' ' + t("message.attached_eca153e3") + ' (' + r.chars + ' ' + t("message.chars_bda4bf42") + ')');
       } else {
-        toast(r.error || t('error'));
+        toast(r.error || t("message.error_ca00fccf"));
       }
-    } catch(e){ toast(t('error')); }
+    } catch(e){ toast(t("message.error_ca00fccf")); }
   };
   reader.readAsDataURL(file);
   input.value = '';
@@ -738,7 +775,7 @@ function renderChatAttachments(){
   el.innerHTML = CHAT_ATTACHMENTS.map((a,i) =>
     '<span style="display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;font-size:12px">'+
     '<span class="mono">'+esc(a.filename)+'</span>'+
-    '<button data-action="removeChatAttachment" data-i="'+i+'" style="background:transparent;border:none;color:var(--dim);cursor:pointer;font-size:14px" title="'+esc(t('chat_quitar_adjunto'))+'">×</button>'+
+    '<button data-action="removeChatAttachment" data-i="'+i+'" style="background:transparent;border:none;color:var(--dim);cursor:pointer;font-size:14px" title="'+esc(t("message.remove_400006f3"))+'">×</button>'+
     '</span>'
   ).join('');
 }
@@ -762,21 +799,21 @@ async function ingestChatDoc(input){
 }
 
 async function ingestChatUrl(){
-  const url = prompt(t('chat_url_ph'));
+  const url = prompt(t("message.url_to_ingest_http_https_3948054e"));
   if(!url || !url.trim()) return;
   await _postIngest({url: url.trim()});
 }
 
-async function ingestChatTexto(){
-  const texto = prompt(t('chat_texto_ph'));
-  if(texto === null) return;
-  if(!texto.trim()) return;
-  await _postIngest({texto: texto});
+async function ingestChatText(){
+  const textValue = prompt(t("message.text_to_ingest_f42f747a"));
+  if(textValue === null) return;
+  if(!textValue.trim()) return;
+  await _postIngest({texto: textValue});
 }
 
 async function _postIngest(body){
   try {
-    toast(t('chat_ingerir') + '…');
+    toast(t("message.ingest_doc_75e8385f") + '…');
     const r = await fetch('/api/chat/ingest', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({...body, publico: $('chat_publico').checked})}).then(x=>x.json());
     if(r.ok){
@@ -792,11 +829,11 @@ async function _postIngest(body){
                                   intent: supersede ? 'supersede' : 'relearn'})}).then(x=>x.json());
         }
       }
-      toast(t('chat_ingrido') + ': ' + r.doc_key + ' · ' + r.n_hechos + ' ' + t('chat_hechos'));
+      toast(t("message.ingested_81b1a47a") + ': ' + r.doc_key + ' · ' + r.n_hechos + ' ' + t("message.facts_609f3175"));
     } else {
-      toast(r.error || t('error'));
+      toast(r.error || t("message.error_ca00fccf"));
     }
-  } catch(e){ toast(t('error')); }
+  } catch(e){ toast(t("message.error_ca00fccf")); }
 }
 
 function chatLog(role, text, idx){
@@ -806,9 +843,9 @@ function chatLog(role, text, idx){
   d.style.alignSelf = role === 'user' ? 'flex-end' : 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
   const editBtn = (role === 'user' && idx !== null && idx !== undefined)
-    ? ' <button data-action="editChat" data-idx="'+idx+'" style="background:transparent;border:none;color:var(--dim);cursor:pointer;font-size:11px" title="'+esc(t('editar'))+'">✎</button>'
+    ? ' <button data-action="editChat" data-idx="'+idx+'" style="background:transparent;border:none;color:var(--dim);cursor:pointer;font-size:11px" title="'+esc(t("message.edit_d17b5a0f"))+'">✎</button>'
     : '';
-  d.innerHTML = '<div class="k">'+esc(role==='user' ? t('chat_tu') : t('chat_ia'))+editBtn+'</div>'+
+  d.innerHTML = '<div class="k">'+esc(role==='user' ? t("message.you_9e392769") : t("message.agent_5a967ab6"))+editBtn+'</div>'+
                 '<div style="white-space:pre-wrap;margin-top:4px">'+esc(text)+'</div>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
@@ -844,7 +881,7 @@ function chatProgress(show){
       el.className = 'card';
       el.style.maxWidth = '82%';
       el.style.alignSelf = 'flex-start';
-      el.innerHTML = '<div class="muted" style="font-size:12px">⏳ ' + esc(t('chat_generando')) + '</div>';
+      el.innerHTML = '<div class="muted" style="font-size:12px">⏳ ' + esc(t("message.generating_response_c71df1b4")) + '</div>';
       $('chat_log').appendChild(el);
     }
     $('chat_log').scrollTop = $('chat_log').scrollHeight;
@@ -853,27 +890,27 @@ function chatProgress(show){
   }
 }
 
-function chatAbstencion(idx){
+function chatAbstention(idx){
   const d = document.createElement('div');
   d.style.maxWidth = '82%';
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
-  d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t('chat_sin_skill'))+'</span>'+
-    '<button data-action="crearSkillDesdeConsulta" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px">'+t('crear_skill')+'</button>';
+  d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t("message.no_matching_skill_answering_from_general_k_11752ac2"))+'</span>'+
+    '<button data-action="createSkillFromQuery" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px">'+t("message.create_skill_0df9ca1b")+'</button>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-async function crearSkillDesdeConsulta(el){
+async function createSkillFromQuery(el){
   
   try {
     const body = {messages: CHAT, use_memory: $('chat_mem').checked, crear_skill: true};
     if($('chat_reason').checked) body.reasoning = {enabled: true};
     const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify(body)}).then(x=>x.json());
-    if(r.ok){ procesarRespuesta(r); }
-    else { chatLog('assistant', t('error')+': '+(r.error||''), null); }
-  } catch(e){ chatLog('assistant', t('error'), null); }
+    if(r.ok){ processResponse(r); }
+    else { chatLog('assistant', t("message.error_ca00fccf")+': '+(r.error||''), null); }
+  } catch(e){ chatLog('assistant', t("message.error_ca00fccf"), null); }
 }
 
 function chatReasoning(text, idx){
@@ -881,7 +918,7 @@ function chatReasoning(text, idx){
   d.style.maxWidth = '82%';
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
-  d.innerHTML = '<summary class="muted" style="cursor:pointer;font-size:11px">'+esc(t('chat_razonamiento'))+'</summary>'+
+  d.innerHTML = '<summary class="muted" style="cursor:pointer;font-size:11px">'+esc(t("message.reasoning_76a58411"))+'</summary>'+
                 '<div class="muted" style="white-space:pre-wrap;font-size:12px;margin-top:4px">'+esc(text)+'</div>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
@@ -899,21 +936,21 @@ function renderChatFacts(facts){
   if(!facts || !facts.length){ $('chat_facts').innerHTML = ''; return; }
   const yo = (ME && ME.username) || '';
   const rows = facts.map(f => {
-    const alc = f.alcance === 'privado' ? ' · 🔒 '+t('chat_privado')
-              : (f.autor && f.autor !== yo ? ' · '+t('chat_segun')+' '+esc(f.autor) : '');
+    const scopeValue = f.alcance === 'privado' ? ' · 🔒 '+t("message.private_d037cc88")
+              : (f.autor && f.autor !== yo ? ' · '+t("message.according_to_a12a2c38")+' '+esc(f.autor) : '');
     return '<li><span class="mono">'+esc(f.key)+'</span> = '+esc(f.value)+
-      ' <span class="muted">('+esc(f.fuente)+alc+')</span></li>';
+      ' <span class="muted">('+esc(f.fuente)+scopeValue+')</span></li>';
   }).join('');
-  $('chat_facts').innerHTML = '<div class="muted" style="font-size:11px">'+t('chat_memoria')+':</div>'+
+  $('chat_facts').innerHTML = '<div class="muted" style="font-size:11px">'+t("message.retrieved_facts_provenance_d397b58c")+':</div>'+
     '<ul style="margin:4px 0;padding-left:18px;font-size:12px">'+rows+'</ul>';
 }
 
-function chatSugerencia(sid, idx){
+function chatSuggestion(sid, idx){
   const d = document.createElement('div');
   d.style.maxWidth = '82%';
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
-  d.innerHTML = '<button data-action="usarSkillSugerido" data-sid="'+esc(sid)+'" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px">'+t('usar_skill')+': '+esc(sid)+'</button>';
+  d.innerHTML = '<button data-action="useSuggestedSkill" data-sid="'+esc(sid)+'" style="background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px">'+t("message.use_skill_6945c993")+': '+esc(sid)+'</button>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
@@ -923,20 +960,20 @@ function chatAutoSkill(sid, idx){
   d.style.maxWidth = '82%';
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
-  d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t('skill_creada_auto'))+'</span>'+
-    '<button data-action="verSkills" data-sid="'+esc(sid)+'" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px">'+t('ver_skills')+': '+esc(sid)+'</button>';
+  d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t("message.skill_candidate_created_needs_ratification_e81ed9a1"))+'</span>'+
+    '<button data-action="viewSkills" data-sid="'+esc(sid)+'" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px;margin-left:6px">'+t("message.view_in_skills_f76e0093")+': '+esc(sid)+'</button>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-function verSkills(el){
+function viewSkills(el){
   const sid = el.dataset.sid;
   switchTab('skills');
   loadSkills();
-  if(sid) toast(t('ver_skills')+': '+sid);
+  if(sid) toast(t("message.view_in_skills_f76e0093")+': '+sid);
 }
 
-function procesarRespuesta(r){
+function processResponse(r){
   const m = (r.response && r.response.choices && r.response.choices[0] && r.response.choices[0].message) || {};
   const c = m.content || '';
   const rd = m.reasoning_details || m.reasoning || '';
@@ -949,73 +986,73 @@ function procesarRespuesta(r){
   if(rt) chatReasoning(rt, aIdx);
   renderChatFacts(r.response && r.response.hcma_facts);
   const sk = (r.response && r.response.hcma_skill) || {};
-  if(sk.decision === 'sugerir' && sk.skill_sugerido){ chatSugerencia(sk.skill_sugerido, aIdx); }
-  if(sk.sin_spec && sk.id){ chatCrearSkillChip(sk.id, aIdx); }
-  if(sk.decision === 'abstener'){ chatAbstencion(aIdx); }
+  if(sk.decision === 'sugerir' && sk.skill_sugerido){ chatSuggestion(sk.skill_sugerido, aIdx); }
+  if(sk.sin_spec && sk.id){ chatCreateSkillChip(sk.id, aIdx); }
+  if(sk.decision === 'abstener'){ chatAbstention(aIdx); }
   if(sk.decision === 'crear_auto' && sk.skill_id){ chatAutoSkill(sk.skill_id, aIdx); }
-  if(r.response && r.response.tipo === 'diseno_candidata'){ chatFabricarChip(r.response.request, aIdx); }
-  if($('chat_mem').checked) toast(t('chat_guardando'));
+  if(r.response && r.response.tipo === 'diseno_candidata'){ chatBuildChip(r.response.request, aIdx); }
+  if($('chat_mem').checked) toast(t("message.saving_to_hcma_memory_ad6b1713"));
 }
 
-function chatFabricarChip(request, idx){
+function chatBuildChip(request, idx){
   if(!request) return;
   const d = document.createElement('div');
   d.style.maxWidth = '82%';
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
   const btn = document.createElement('button');
-  btn.textContent = t('fabricar_entregable');
+  btn.textContent = t("message.fabricate_deliverable_pdf_da59c0ea");
   btn.setAttribute('data-request', request);
   btn.style.cssText = 'background:transparent;border:1px solid var(--acc);color:var(--acc);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px';
-  btn.addEventListener('click', function(){ fabricarEntregable(this.getAttribute('data-request')); });
+  btn.addEventListener('click', function(){ buildDeliverable(this.getAttribute('data-request')); });
   d.appendChild(btn);
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-async function fabricarEntregable(request){
+async function buildDeliverable(request){
   const d = document.createElement('div');
   d.style.maxWidth = '82%';
   d.style.alignSelf = 'flex-start';
-  d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t('fabricando'))+'</span>';
+  d.innerHTML = '<span class="muted" style="font-size:11px">'+esc(t("message.fabricating_deliverable_37c7e3b3"))+'</span>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
   try {
-    const r = await fetch('/api/domain/fabricar', {method:'POST', headers:{'Content-Type':'application/json'},
+    const r = await fetch('/api/domain/fabricate', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({request: request})}).then(x=>x.json());
-    if(!r.ok){ d.innerHTML = '<span class="muted">'+esc(t('error')+': '+(r.error||''))+'</span>'; return; }
+    if(!r.ok){ d.innerHTML = '<span class="muted">'+esc(t("message.error_ca00fccf")+': '+(r.error||''))+'</span>'; return; }
     const g = r.gate || {};
-    const grado = g.grado_real || g.grado_topologico || 'n/d';
+    const degreeValue = g.grado_real || g.grado_topologico || 'n/d';
     let html = '<div style="font-size:12px;line-height:1.5">';
-    html += '<b>'+esc(t('entregable_dominio')+': '+ (r.dominio_id||''))+'</b><br>';
-    html += esc(t('grado_real')+': '+grado+' · '+(g.es_canonico?t('canonico'):t('no_canonico')))+'<br>';
+    html += '<b>'+esc(t("message.deliverable_for_3d4932a8")+': '+ (r.dominio_id||''))+'</b><br>';
+    html += esc(t("message.actual_grade_8f8e911a")+': '+degreeValue+' · '+(g.es_canonico?t("message.canonical_eba7c9af"):t("message.non_canonical_db7a0bd2")))+'<br>';
     html += '<span class="muted">'+esc(r.honestidad||'')+'</span><br>';
     if(r.pdf){
       const raw = atob(r.pdf);
       const ab = new Uint8Array(raw.length);
       for(let i=0;i<raw.length;i++) ab[i]=raw.charCodeAt(i);
       const url = URL.createObjectURL(new Blob([ab], {type:'application/pdf'}));
-      html += '<a href="'+url+'" download="'+esc(r.pdf_nombre||'entregable.pdf')+'" style="color:var(--acc)">'+esc(t('descargar_pdf'))+'</a>';
+      html += '<a href="'+url+'" download="'+esc(r.pdf_nombre||'entregable.pdf')+'" style="color:var(--acc)">'+esc(t("message.download_pdf_c2fc0806"))+'</a>';
     } else {
-      html += '<span class="muted">'+esc(t('pdf_no_disponible'))+'</span>';
+      html += '<span class="muted">'+esc(t("message.pdf_not_available_pdflatex_missing_da16b8c0"))+'</span>';
     }
     html += '</div>';
     d.innerHTML = html;
-  } catch(e){ d.innerHTML = '<span class="muted">'+esc(t('error'))+'</span>'; }
+  } catch(e){ d.innerHTML = '<span class="muted">'+esc(t("message.error_ca00fccf"))+'</span>'; }
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-function chatCrearSkillChip(sid, idx){
+function chatCreateSkillChip(sid, idx){
   const d = document.createElement('div');
   d.style.maxWidth = '82%';
   d.style.alignSelf = 'flex-start';
   if(idx !== null && idx !== undefined) d.setAttribute('data-chat-idx', idx);
-  d.innerHTML = '<button data-action="crearSkillChat" data-sid="'+esc(sid)+'" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px">'+t('crear_skill')+': '+esc(sid)+'</button>';
+  d.innerHTML = '<button data-action="createChatSkill" data-sid="'+esc(sid)+'" style="background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:3px 10px;cursor:pointer;font-size:12px">'+t("message.create_skill_0df9ca1b")+': '+esc(sid)+'</button>';
   $('chat_log').appendChild(d);
   $('chat_log').scrollTop = $('chat_log').scrollHeight;
 }
 
-async function crearSkillChat(el){
+async function createChatSkill(el){
   const sid = el.dataset.sid;
   CHAT.push({role:'user', content: '/crear-skill ' + sid});
   const uIdx = CHAT.length - 1;
@@ -1025,9 +1062,9 @@ async function crearSkillChat(el){
     if($('chat_reason').checked) body.reasoning = {enabled: true};
     const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify(body)}).then(x=>x.json());
-    if(r.ok){ procesarRespuesta(r); }
-    else { chatLog('assistant', t('error')+': '+(r.error||''), uIdx); }
-  } catch(e){ chatLog('assistant', t('error'), uIdx); }
+    if(r.ok){ processResponse(r); }
+    else { chatLog('assistant', t("message.error_ca00fccf")+': '+(r.error||''), uIdx); }
+  } catch(e){ chatLog('assistant', t("message.error_ca00fccf"), uIdx); }
 }
 
 async function sendChat(){
@@ -1067,13 +1104,13 @@ async function doSend(raw){
     if($('chat_diseno').checked) body.diseno = true;
     const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify(body)}).then(x=>x.json());
-    if(r.ok){ procesarRespuesta(r); }
-    else { chatLog('assistant', t('error')+': '+(r.error||''), uIdx); }
-  } catch(e){ chatLog('assistant', t('error'), uIdx); }
+    if(r.ok){ processResponse(r); }
+    else { chatLog('assistant', t("message.error_ca00fccf")+': '+(r.error||''), uIdx); }
+  } catch(e){ chatLog('assistant', t("message.error_ca00fccf"), uIdx); }
   finally { chatProgress(false); CHAT_BUSY = false; }
 }
 
-async function usarSkillSugerido(el){
+async function useSuggestedSkill(el){
   const sid = el.dataset.sid;
   CHAT.push({role:'user', content: 'usar skill ' + sid});
   const uIdx = CHAT.length - 1;
@@ -1083,9 +1120,9 @@ async function usarSkillSugerido(el){
     if($('chat_reason').checked) body.reasoning = {enabled: true};
     const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify(body)}).then(x=>x.json());
-    if(r.ok){ procesarRespuesta(r); }
-    else { chatLog('assistant', t('error')+': '+(r.error||''), uIdx); }
-  } catch(e){ chatLog('assistant', t('error'), uIdx); }
+    if(r.ok){ processResponse(r); }
+    else { chatLog('assistant', t("message.error_ca00fccf")+': '+(r.error||''), uIdx); }
+  } catch(e){ chatLog('assistant', t("message.error_ca00fccf"), uIdx); }
 }
 
 /* ── Administration console (user ABM) ────────────────────────────────── */
@@ -1101,20 +1138,20 @@ async function loadUsers(){
   _USERS = r.users || [];
   const rows = _USERS.map(u=>{
     const act = [
-      `<button data-user="${esc(u.username)}" data-action="editUser">${t('editar')}</button>`,
-      `<button data-user="${esc(u.username)}" data-action="resetPassword">${t('reset pass')}</button>`,
-      `<button data-user="${esc(u.username)}" data-action="resetTotp">${t('reset 2FA (QR)')}</button>`,
-      `<button class="danger" data-user="${esc(u.username)}" data-action="deleteUser">${t('baja')}</button>`,
+      `<button data-user="${esc(u.username)}" data-action="editUser">${t("message.edit_d17b5a0f")}</button>`,
+      `<button data-user="${esc(u.username)}" data-action="resetPassword">${t("message.reset_pass_0e747b98")}</button>`,
+      `<button data-user="${esc(u.username)}" data-action="resetTotp">${t("message.reset_2fa_qr_e90da845")}</button>`,
+      `<button class="danger" data-user="${esc(u.username)}" data-action="deleteUser">${t("message.remove_4666d539")}</button>`,
     ].join(' ');
-    const ttl = u.session_ttl ? Math.round(u.session_ttl/3600)+'h' : t('default');
+    const ttl = u.session_ttl ? Math.round(u.session_ttl/3600)+'h' : t("message.default_37a8eec1");
     return `<tr><td class="mono">${esc(u.username)}</td><td>${esc(displayUserRole(u.role))}</td>`+
-      `<td>${u.totp_enabled?'<span class="badge b-ok">2FA</span>':'<span class="badge b-warn">'+t('sin 2FA')+'</span>'}</td>`+
-      `<td>${u.enabled?'<span class="badge b-ok">'+t('activo')+'</span>':'<span class="badge b-bad">'+t('deshabilitado')+'</span>'}</td>`+
+      `<td>${u.totp_enabled?'<span class="badge b-ok">2FA</span>':'<span class="badge b-warn">'+t("message.no_2fa_9322cd39")+'</span>'}</td>`+
+      `<td>${u.enabled?'<span class="badge b-ok">'+t("message.active_d7f7fe8f")+'</span>':'<span class="badge b-bad">'+t("message.disabled_68de79aa")+'</span>'}</td>`+
       `<td>${ttl}</td>`+
       `<td class="mono">${esc(u.allowed_ips||'—')}</td><td class="mono">${esc(u.last_login||'—')}</td>`+
       `<td>${act}</td></tr>`;
   }).join('');
-  $('users_wrap').innerHTML = '<table><tr><th>'+t('usuario')+'</th><th>'+t('rol')+'</th><th>2FA</th><th>'+t('estado')+'</th><th>'+t('sesión')+'</th><th>IPs</th><th>'+t('último login')+'</th><th>'+t('acciones')+'</th></tr>'+rows+'</table>';
+  $('users_wrap').innerHTML = '<table><tr><th>'+t("message.username_9250e222")+'</th><th>'+t("message.role_7807c93c")+'</th><th>2FA</th><th>'+t("message.state_2e7f8e8c")+'</th><th>'+t("message.session_3613818c")+'</th><th>IPs</th><th>'+t("message.last_login_34f8312e")+'</th><th>'+t("message.actions_857c5f5a")+'</th></tr>'+rows+'</table>';
 }
 
 async function createUser(){
@@ -1123,39 +1160,39 @@ async function createUser(){
   const role = $('nu_role').value;
   const allowed_ips = $('nu_ips').value.trim();
   const r = await fetch('/api/users', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username, password, role, allowed_ips})}).then(x=>x.json());
-  toast(r.ok ? t('usuario creado') : (t('error')+': '+displayAuthError(r.error)));
+  toast(r.ok ? t("message.user_created_7ee9f487") : (t("message.error_ca00fccf")+': '+displayAuthError(r.error)));
   if(r.ok){ $('nu_user').value=''; $('nu_pass').value=''; $('nu_ips').value=''; loadUsers(); }
 }
 
 function editUser(el){
   const username = el.dataset.user;
   const u = _USERS.find(x=>x.username===username); if(!u) return;
-  const nrole = prompt(t('rol (admin/user/viewer):'), u.role);
+  const nrole = prompt(t("message.role_admin_user_viewer_77efb504"), u.role);
   if(nrole===null) return;
-  const nen = prompt(t('activo (1/0):'), u.enabled?'1':'0');
-  if(nen===null) return;
+  const nodeEntry = prompt(t("message.active_1_0_8a63211f"), u.enabled?'1':'0');
+  if(nodeEntry===null) return;
   const curTtlH = u.session_ttl ? Math.round(u.session_ttl/3600) : 0;
-  const nttl = prompt(t('TTL de sesión (horas, 0 = default global):'), curTtlH);
+  const nttl = prompt(t("message.session_ttl_hours_0_global_default_a528607e"), curTtlH);
   if(nttl===null) return;
-  const nips = prompt(t('IPs permitidas (csv/CIDR, vacío=todas):'), u.allowed_ips||'');
+  const nips = prompt(t("message.allowed_ips_csv_cidr_empty_all_b47ee02a"), u.allowed_ips||'');
   if(nips===null) return;
-  const ttlSeg = (parseInt(nttl,10)||0) > 0 ? (parseInt(nttl,10)*3600) : 0;
-  const body = {username, role:nrole.trim(), enabled:(nen.trim()==='1'||nen.trim()==='true'||nen.trim()==='si'), allowed_ips:nips.trim(), session_ttl: ttlSeg};
-  fetch('/api/users/update', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}).then(x=>x.json()).then(r=>{ toast(r.ok?t('actualizado'):t('error')+': '+displayAuthError(r.error)); loadUsers(); });
+  const ttlSeconds = (parseInt(nttl,10)||0) > 0 ? (parseInt(nttl,10)*3600) : 0;
+  const body = {username, role:nrole.trim(), enabled:(nodeEntry.trim()==='1'||nodeEntry.trim()==='true'||nodeEntry.trim()==='si'), allowed_ips:nips.trim(), session_ttl: ttlSeconds};
+  fetch('/api/users/update', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}).then(x=>x.json()).then(r=>{ toast(r.ok?t("message.updated_5dd3e3bc"):t("message.error_ca00fccf")+': '+displayAuthError(r.error)); loadUsers(); });
 }
 
 function resetPassword(el){
   const username = el.dataset.user;
-  const pw = prompt(t('nueva contraseña (≥8):'), '');
-  if(pw===null || pw.length<8){ toast(t('contraseña inválida')); return; }
-  fetch('/api/users/reset_password', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username, password:pw})}).then(x=>x.json()).then(r=>toast(r.ok?t('password reseteada'):t('error')+': '+displayAuthError(r.error)));
+  const pw = prompt(t("message.new_password_8_09ecca25"), '');
+  if(pw===null || pw.length<8){ toast(t("message.invalid_password_7d8360a6")); return; }
+  fetch('/api/users/reset_password', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username, password:pw})}).then(x=>x.json()).then(r=>toast(r.ok?t("message.password_reset_18507d88"):t("message.error_ca00fccf")+': '+displayAuthError(r.error)));
 }
 
 async function resetTotp(el){
   const username = el.dataset.user;
   const r = await fetch('/api/users/reset_totp', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username})}).then(x=>x.json());
-  if(!r.ok){ toast(t('error')+': '+displayAuthError(r.error)); return; }
-  $('qr_secret2').textContent = t('secreto')+': ' + r.secret;
+  if(!r.ok){ toast(t("message.error_ca00fccf")+': '+displayAuthError(r.error)); return; }
+  $('qr_secret2').textContent = t("message.secret_df733656")+': ' + r.secret;
   renderQR('qr_box2', r.otpauth_url);
   $('qr_modal').style.display = 'flex';
   loadUsers();
@@ -1163,8 +1200,8 @@ async function resetTotp(el){
 
 function deleteUser(el){
   const username = el.dataset.user;
-  if(!confirm(t('Dar de baja al usuario ')+username+'?')) return;
-  fetch('/api/users/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username})}).then(x=>x.json()).then(r=>{ toast(r.ok?t('eliminado'):t('error')+': '+displayAuthError(r.error)); loadUsers(); });
+  if(!confirm(t("message.remove_user_884dd948")+username+'?')) return;
+  fetch('/api/users/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username})}).then(x=>x.json()).then(r=>{ toast(r.ok?t("message.deleted_8133b28f"):t("message.error_ca00fccf")+': '+displayAuthError(r.error)); loadUsers(); });
 }
 
 async function loadLoginAttempts(){
@@ -1173,10 +1210,10 @@ async function loadLoginAttempts(){
   const rows = (r.attempts || []).map(a=>({
     ts: new Date((a.ts||0)*1000).toISOString().slice(0,19).replace('T',' '),
     username: a.username, ip: a.ip,
-    resultado: a.success ? '<span class="badge b-ok">'+t('ok')+'</span>' : '<span class="badge b-bad">'+t('fallo')+'</span>',
+    resultado: a.success ? '<span class="badge b-ok">'+t("message.ok_2689367b")+'</span>' : '<span class="badge b-bad">'+t("message.fail_af03a8c9")+'</span>',
     event: a.event
   }));
-  if(!rows.length){ $('login_attempts_wrap').innerHTML = '<span class="muted">'+t('sin intentos registrados')+'</span>'; return; }
+  if(!rows.length){ $('login_attempts_wrap').innerHTML = '<span class="muted">'+t("message.no_recorded_attempts_5d591003")+'</span>'; return; }
   const meta = {
     title:'Intentos de login', desc:'Bloqueo anti fuerza bruta: '+r.max_attempts+' fallos en '+(r.lockout_seconds/3600)+'h bloquean la cuenta 1 día.',
     cols:[
@@ -1195,119 +1232,119 @@ async function loadComponents(){
   try {
     const r = await fetch('/api/components').then(x=>x.json());
     const c = r.components || {};
-    const svc = n => (c[n] && c[n].active) ? '<span class="badge b-ok">'+t('active')+'</span>' :
-                      '<span class="badge b-bad">'+esc((c[n]&&c[n].state)||t('inactive'))+'</span>';
-    const boolBadge = b => b ? '<span class="badge b-ok">'+t('ok')+'</span>' : '<span class="badge b-bad">'+t('no')+'</span>';
+    const svc = n => (c[n] && c[n].active) ? '<span class="badge b-ok">'+t("message.active_96879611")+'</span>' :
+                      '<span class="badge b-bad">'+esc((c[n]&&c[n].state)||t("message.inactive_d1022618"))+'</span>';
+    const boolBadge = b => b ? '<span class="badge b-ok">'+t("message.ok_2689367b")+'</span>' : '<span class="badge b-bad">'+t("message.no_9390298f")+'</span>';
     const cards = [
-      [t('hcma-monitor'), svc('hcma-monitor'), t('proceso monitor')],
-      [t('hcma-proxy'), svc('hcma-proxy'), t('egreso de red')],
-      [t('gVisor (runsc)'), c.runsc && c.runsc.installed ? '<span class="badge b-ok">'+c.runsc.version+'</span>' : '<span class="badge b-bad">'+t('no')+'</span>', t('sandbox')],
-      [t('Frontera UID'), (c.frontera_uid && c.frontera_uid.lee_privada===false) ? '<span class="badge b-ok">'+t('activa')+'</span>' : '<span class="badge b-bad">'+t('rota')+'</span>', t('agente no lee privada')],
-      [t('Pin de confianza'), boolBadge(c.pin && c.pin.presente), '/etc/hcma/publica.pin'],
-      [t('Checkpoint'), (c.checkpoint && c.checkpoint.presente) ? '<span class="badge b-ok">'+c.checkpoint.store_digest+'</span>' : '<span class="badge b-bad">'+t('no')+'</span>', t('store congelado')],
-      [t('Gate egreso http'), boolBadge(c.gate_egreso && c.gate_egreso.http), t('riesgo')+' '+(c.gate_egreso&&c.gate_egreso.http_riesgo)],
-      [t('Multiagente'), boolBadge(c.multiagente && c.multiagente.event_loop), t('event loop')]
+      [t('hcma-monitor'), svc('hcma-monitor'), t("message.monitor_process_cbdc0d00")],
+      [t('hcma-proxy'), svc('hcma-proxy'), t("message.network_egress_8d2880cc")],
+      [t('gVisor (runsc)'), c.runsc && c.runsc.installed ? '<span class="badge b-ok">'+c.runsc.version+'</span>' : '<span class="badge b-bad">'+t("message.no_9390298f")+'</span>', t("message.sandbox_b7ad5674")],
+      [t("message.uid_boundary_00230ddd"), (c.frontera_uid && c.frontera_uid.lee_privada===false) ? '<span class="badge b-ok">'+t("message.active_913dba3a")+'</span>' : '<span class="badge b-bad">'+t("message.broken_0c436f94")+'</span>', t("message.agent_cannot_read_the_private_key_efc9bdec")],
+      [t("message.trust_pin_c9f0b4ae"), boolBadge(c.pin && c.pin.presente), '/etc/hcma/publica.pin'],
+      [t("message.checkpoint_ee325afd"), (c.checkpoint && c.checkpoint.presente) ? '<span class="badge b-ok">'+c.checkpoint.store_digest+'</span>' : '<span class="badge b-bad">'+t("message.no_9390298f")+'</span>', t("message.frozen_store_8da7793d")],
+      [t("message.http_egress_gate_a2c03749"), boolBadge(c.gate_egreso && c.gate_egreso.http), t("message.risk_ae2308ee")+' '+(c.gate_egreso&&c.gate_egreso.http_riesgo)],
+      [t("message.multi_agent_c8066636"), boolBadge(c.multiagente && c.multiagente.event_loop), t("message.event_loop_4f84e8f4")]
     ];
     $('comp_cards').innerHTML = cards.map(c=>`<div class="card"><div class="k">${c[0]}</div>
       <div class="v" style="font-size:15px">${c[1]}</div><div class="s">${c[2]}</div></div>`).join('');
-  } catch(e) { $('comp_cards').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+  } catch(e) { $('comp_cards').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
-let SIS_VENTANA = '1m';
-let SIS_BUSY = false;
-function setSistemaVentana(v){ SIS_VENTANA = v; loadSistema(); }
-async function loadSistema(){
-  if(SIS_BUSY) return;
-  SIS_BUSY = true;
+let SYSTEM_WINDOW = '1m';
+let SYSTEM_BUSY = false;
+function setSystemWindow(v){ SYSTEM_WINDOW = v; loadSystem(); }
+async function loadSystem(){
+  if(SYSTEM_BUSY) return;
+  SYSTEM_BUSY = true;
   try {
-    const r = await fetch('/api/sistema').then(x=>x.json());
-    const s = r['serie_'+SIS_VENTANA] || [];
-    if(!s.length) return;                    // sin datos: no blanquear el gráfico
+    const r = await fetch('/api/system').then(x=>x.json());
+    const s = r['series_'+SYSTEM_WINDOW] || [];
+    if(!s.length) return;                    // No data: keep the existing chart.
     const labels = s.map(p=>{
       const d = new Date((p.t||0)*1000).toISOString();
-      if(SIS_VENTANA==='1s') return d.slice(14,19);
-      if(SIS_VENTANA==='1m') return d.slice(11,16);
+      if(SYSTEM_WINDOW==='1s') return d.slice(14,19);
+      if(SYSTEM_WINDOW==='1m') return d.slice(11,16);
       return d.slice(11,13)+':00';
     });
     multiLine('c_resources', labels, {
       mem: s.map(p=>p.mem), swap: s.map(p=>p.swap), load: s.map(p=>p.load), cpu: s.map(p=>p.cpu)
     });
   } catch(e){}
-  finally { SIS_BUSY = false; }
+  finally { SYSTEM_BUSY = false; }
 }
 
-let EGR_VENTANA = 3600, EGR_DATA = null, EGR_BUSY = false;
-function setEgresoVentana(v){ EGR_VENTANA = v; loadEgreso(); }
+let EGRESS_WINDOW = 3600, EGRESS_DATA = null, EGRESS_BUSY = false;
+function setEgressWindow(v){ EGRESS_WINDOW = v; loadEgress(); }
 function egrBytes(n){ n = n||0; if(n<1024) return n+' B'; if(n<1048576) return (n/1024).toFixed(1)+' KB'; return (n/1048576).toFixed(1)+' MB'; }
 function egrMs(n){ return n==null ? '—' : (n>=1000 ? (n/1000).toFixed(2)+' s' : Math.round(n)+' ms'); }
 
-async function loadEgreso(){
-  if(EGR_BUSY) return;
-  EGR_BUSY = true;
+async function loadEgress(){
+  if(EGRESS_BUSY) return;
+  EGRESS_BUSY = true;
   try {
-    const r = await fetch('/api/egreso?ventana='+EGR_VENTANA).then(x=>x.json());
-    EGR_DATA = r;
+    const r = await fetch('/api/egress?window='+EGRESS_WINDOW).then(x=>x.json());
+    EGRESS_DATA = r;
     const dm = r.daemon || {};
     // alerts: 'direct' (explicit bypass) or daemon down (chat fails closed)
-    let alerta = '';
-    if(r.alerta === 'direct'){
-      alerta = '<div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px">DIRECT MODE: the gateway accesses the internet without hcma-llm-egress (HCMA_LLM_EGRESS_MODE=direct in /etc/hcma/dash.env). Each call is marked via=direct.</div>';
-    } else if(r.alerta === 'daemon_caido'){
-      alerta = '<div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px">hcma-llm-egress UNREACHABLE: LLM chat fails closed (503, proxy_down stage). '+esc(dm.error||'')+' — see HCMA services and its journal.</div>';
+    let alertValue = '';
+    if(r.alert === 'direct'){
+      alertValue = '<div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px">DIRECT MODE: the gateway accesses the internet without hcma-llm-egress (HCMA_LLM_EGRESS_MODE=direct in /etc/hcma/dash.env). Each call is marked via=direct.</div>';
+    } else if(r.alert === 'daemon_down'){
+      alertValue = '<div class="badge b-bad" style="display:block;padding:8px 10px;margin-bottom:8px">hcma-llm-egress UNREACHABLE: LLM chat fails closed (503, proxy_down stage). '+esc(dm.error||'')+' — see HCMA services and its journal.</div>';
     }
-    $('egress_alert').innerHTML = alerta;
+    $('egress_alert').innerHTML = alertValue;
     $('egress_status').innerHTML =
-      'mode <span class="badge '+(r.modo==='proxy'?'b-ok':'b-bad')+'">'+esc(r.modo)+'</span> · daemon ' +
+      'mode <span class="badge '+(r.mode==='proxy'?'b-ok':'b-bad')+'">'+esc(r.mode)+'</span> · daemon ' +
       (dm.ok ? '<span class="badge b-ok">active v'+esc(dm.version||'?')+'</span> · '+(dm.hosts||[]).length+' allowlisted hosts · managed key: '+((dm.custodia||[]).length ? esc((dm.custodia||[]).join(', ')) : 'none (the key travels with each request)')
              : '<span class="badge b-bad">down</span>');
-    $('egress_window_label').textContent = 'window '+(r.ventana_s>=3600 ? (r.ventana_s/3600)+' h' : (r.ventana_s/60)+' min')+' · buffer '+r.buffer.n+'/'+r.buffer.max+' events';
-    const lat = r.latencia_ms||{}, m = r.por_metodo||{}, st = r.por_status||{}, v = r.por_via||{};
+    $('egress_window_label').textContent = 'window '+(r.window_s>=3600 ? (r.window_s/3600)+' h' : (r.window_s/60)+' min')+' · buffer '+r.buffer.n+'/'+r.buffer.max+' events';
+    const lat = r.latency_ms||{}, m = r.by_method||{}, st = r.by_status||{}, v = r.by_route||{};
     const card = (k,val,sub) => `<div class="card"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${sub}</div></div>`;
     $('egress_cards').innerHTML =
       card('Calls', r.total, 'GET '+(m.GET||0)+' · POST '+(m.POST||0)) +
-      card('Errors', r.errores, r.tasa_error_pct+'% of calls') +
+      card('Errors', r.errors, r.error_rate_pct+'% of calls') +
       card('Latency p50', egrMs(lat.p50), 'p95 '+egrMs(lat.p95)+' · max '+egrMs(lat.max)) +
       card('Chat p50 / p95', egrMs(lat.chat_p50), 'p95 '+egrMs(lat.chat_p95)) +
       card('Traffic', egrBytes((r.bytes||{}).out)+' ↑', egrBytes((r.bytes||{}).in)+' ↓') +
       card('By route', Object.keys(v).map(k=>k+' '+v[k]).join(' · ')||'—', Object.keys(st).map(k=>k+':'+st[k]).join(' · ')||'no calls');
-    const sr = r.serie_1m||[];
+    const sr = r.series_1m||[];
     multiLine('c_egress', sr.map(x=>new Date(x.t*1000).toISOString().slice(11,16)),
               {calls: sr.map(x=>x.n), errors: sr.map(x=>x.err)});
-    const et = r.errores_por_etapa||{};
+    const et = r.errors_by_stage||{};
     $('egress_stages').innerHTML = Object.keys(et).length
       ? '<table>'+Object.keys(et).sort((a,b)=>et[b]-et[a]).map(k=>`<tr><td><span class="badge b-bad">${esc(k)}</span></td><td>${et[k]}</td></tr>`).join('')+'</table>'
       : '<span class="muted">no errors in this time window</span>';
-    const pd = r.por_destino||[];
-    $('egress_destinations').innerHTML = pd.length
-      ? '<table><tr><th>host</th><th>model</th><th>n</th><th>err</th><th>p95</th></tr>'+pd.map(d=>`<tr><td>${esc(d.host)}</td><td>${esc(d.model)}</td><td>${d.n}</td><td>${d.err?'<span class="badge b-bad">'+d.err+'</span>':'0'}</td><td>${egrMs(d.p95_ms)}</td></tr>`).join('')+'</table>'
+    const parentData = r.by_destination||[];
+    $('egress_destinations').innerHTML = parentData.length
+      ? '<table><tr><th>host</th><th>model</th><th>n</th><th>err</th><th>p95</th></tr>'+parentData.map(d=>`<tr><td>${esc(d.host)}</td><td>${esc(d.model)}</td><td>${d.n}</td><td>${d.err?'<span class="badge b-bad">'+d.err+'</span>':'0'}</td><td>${egrMs(d.p95_ms)}</td></tr>`).join('')+'</table>'
       : '<span class="muted">no calls</span>';
-    renderEgresoUltimas();
-  } catch(e){ $('egress_status').textContent = t('no disponible'); }
-  finally { EGR_BUSY = false; }
+    renderRecentEgress();
+  } catch(e){ $('egress_status').textContent = t("message.unavailable_a759af6e"); }
+  finally { EGRESS_BUSY = false; }
 }
 
-function renderEgresoUltimas(){
-  const r = EGR_DATA; if(!r) return;
+function renderRecentEgress(){
+  const r = EGRESS_DATA; if(!r) return;
   const q = ($('egress_query').value||'').toLowerCase().trim();
-  const soloErr = $('egress_errors_only').checked;
-  let ev = (r.ultimas||[]).filter(e => (!soloErr || !e.ok) &&
+  const errorsOnly = $('egress_errors_only').checked;
+  let ev = (r.recent||[]).filter(e => (!errorsOnly || !e.ok) &&
     (!q || [e.trace_id,e.host,e.path,e.model,e.error,e.error_stage,e.via,e.method].join(' ').toLowerCase().includes(q)));
   const n = ev.length;
-  ev = ev.slice(0, q||soloErr ? 60 : 25);
+  ev = ev.slice(0, q||errorsOnly ? 60 : 25);
   const viaCls = {proxy:'b-ok', local:'', direct:'b-bad'};
   $('egress_recent').innerHTML = ev.length
     ? '<table><tr><th>time</th><th>trace</th><th>route</th><th>method</th><th>destination</th><th>model</th><th>status</th><th>total</th><th>stages (dns·conn·tls·ttfb)</th><th>bytes ↑/↓</th><th>error</th></tr>' +
       ev.map(e=>{
-        const etapas = [e.ms_dns,e.ms_connect,e.ms_tls,e.ms_ttfb].map(x=>x==null?'—':Math.round(x)).join(' · ');
+        const stages = [e.ms_dns,e.ms_connect,e.ms_tls,e.ms_ttfb].map(x=>x==null?'—':Math.round(x)).join(' · ');
         const stc = e.status==null ? '<span class="badge b-bad">no response</span>' : '<span class="badge '+(e.status<400?'b-ok':'b-bad')+'">'+e.status+'</span>';
         const err = e.ok ? '' : '<span class="badge b-bad">'+esc(e.error_stage||'error')+'</span> <span class="muted">'+esc(e.error||'')+'</span>';
         return `<tr><td class="muted">${new Date((e.ts||0)*1000).toISOString().slice(11,19)}</td>
           <td style="font-family:monospace;font-size:11px;cursor:pointer" title="Click to filter by this trace" data-action="egressFilterTrace" data-trace="${esc(e.trace_id||'')}">${esc(e.trace_id||'')}</td>
           <td><span class="badge ${viaCls[e.via]||''}">${esc(e.via||'')}</span></td><td>${esc(e.method||'')} <span class="muted">${esc(e.kind||'')}</span></td>
           <td>${esc(e.host||'')}<span class="muted">${esc(e.path||'')}</span></td><td>${esc(e.model||'')}</td><td>${stc}</td>
-          <td>${egrMs(e.ms_total)}</td><td class="muted">${etapas}</td><td class="muted">${egrBytes(e.bytes_out)} / ${egrBytes(e.bytes_in)}</td><td>${err}</td></tr>`;
+          <td>${egrMs(e.ms_total)}</td><td class="muted">${stages}</td><td class="muted">${egrBytes(e.bytes_out)} / ${egrBytes(e.bytes_in)}</td><td>${err}</td></tr>`;
       }).join('') + '</table>' + (n>ev.length ? '<div class="muted" style="font-size:11px;margin-top:4px">showing '+ev.length+' of '+n+' (use the filter)</div>' : '')
-    : '<span class="muted">'+((q||soloErr)?'no matches':'no calls recorded')+'</span>';
+    : '<span class="muted">'+((q||errorsOnly)?'no matches':'no calls recorded')+'</span>';
 }
 
 function fmtUptime(sec){
@@ -1318,10 +1355,10 @@ function fmtUptime(sec){
   return m+'m';
 }
 
-async function loadServicios(){
+async function loadServices(){
   try {
-    const r = await fetch('/api/servicios').then(x=>x.json());
-    const sv = r.servicios || [];
+    const r = await fetch('/api/services').then(x=>x.json());
+    const sv = r.services || [];
     if(!sv.length){ $('services_wrap').innerHTML = '<span class="muted">'+esc(t('service.none'))+'</span>'; return; }
     $('services_wrap').innerHTML = sv.map(s=>{
       const badge = s.active ? '<span class="badge b-ok">'+esc(t('service.active'))+'</span>'
@@ -1341,36 +1378,36 @@ async function loadServicios(){
         : '';
       let btns = '';
       if(isAdmin()){
-        if(s.servicio==='hcma-dashboard'){
+        if(s.service==='hcma-dashboard'){
           btns = '<button data-action="restartDashboard">'+esc(t('service.restart'))+'</button>';
         } else {
-          btns = '<button data-action="accionServicio" data-service="'+s.servicio+'" data-op="restart">'+esc(t('service.restart'))+'</button>';
+          btns = '<button data-action="serviceAction" data-service="'+s.service+'" data-op="restart">'+esc(t('service.restart'))+'</button>';
           btns += s.active
-            ? '<button data-action="accionServicio" data-service="'+s.servicio+'" data-op="stop">'+esc(t('service.stop'))+'</button>'
-            : '<button data-action="accionServicio" data-service="'+s.servicio+'" data-op="start">'+esc(t('service.start'))+'</button>';
+            ? '<button data-action="serviceAction" data-service="'+s.service+'" data-op="stop">'+esc(t('service.stop'))+'</button>'
+            : '<button data-action="serviceAction" data-service="'+s.service+'" data-op="start">'+esc(t('service.start'))+'</button>';
         }
       }
       return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">'
-        + '<div style="min-width:150px"><b>'+esc(s.servicio)+'</b></div>'
+        + '<div style="min-width:150px"><b>'+esc(s.service)+'</b></div>'
         + '<div>'+badge+'</div>'
         + '<div class="muted" style="flex:1;font-size:12px">'+detail+'</div>'
         + '<div style="display:flex;gap:6px">'+btns+'</div>'
         + '</div>' + journal;
     }).join('');
-    $('services_hint').textContent = (r.journal_legible || r.journal_helper) ? '' : t('service.journal_unavailable');
+    $('services_hint').textContent = (r.journal_readable || r.journal_helper) ? '' : t('service.journal_unavailable');
   } catch(e){ $('services_wrap').innerHTML = '<span class="muted">'+esc(t('service.unavailable'))+'</span>'; }
 }
 
-async function accionServicio(el){
-  const servicio = el.dataset.service; const accion = el.dataset.op;
-  const actionKey = {restart:'service.restart', stop:'service.stop', start:'service.start'}[accion];
-  if(!confirm(formatMessage('service.confirm', {action: actionKey ? t(actionKey) : accion, service: servicio}))) return;
+async function serviceAction(el){
+  const serviceValue = el.dataset.service; const actionValue = el.dataset.op;
+  const actionKey = {restart:'service.restart', stop:'service.stop', start:'service.start'}[actionValue];
+  if(!confirm(formatMessage('service.confirm', {action: actionKey ? t(actionKey) : actionValue, service: serviceValue}))) return;
   try {
-    const r = await fetch('/api/servicio/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({servicio, accion})}).then(x=>x.json());
-    if(r.ok){ toast(servicio+': '+(r.detalle||'ok')); }
-    else { toast('✖ '+servicio+': '+(r.error||'error')); }
-    setTimeout(loadServicios, 700); // refresca en éxito Y fallo: el journal muestra el porqué
-  } catch(e){ toast(formatMessage('service.control_error', {service: servicio})); setTimeout(loadServicios, 700); }
+    const r = await fetch('/api/service/action', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({service: serviceValue, action: actionValue})}).then(x=>x.json());
+    if(r.ok){ toast(serviceValue+': '+(r.detail||'ok')); }
+    else { toast('✖ '+serviceValue+': '+(r.error||'error')); }
+    setTimeout(loadServices, 700); // Refresh after success or failure so the journal shows the reason.
+  } catch(e){ toast(formatMessage('service.control_error', {service: serviceValue})); setTimeout(loadServices, 700); }
 }
 
 async function loadVmConfig(){
@@ -1381,15 +1418,15 @@ async function loadVmConfig(){
       return;
     }
     const L = r.limites || {};
-    const fila = function(k, v, sub){
+    const rowValue = function(k, v, sub){
       return '<div style="display:flex;gap:10px;align-items:baseline;padding:4px 0">'
         + '<div style="min-width:110px"><b>'+esc(k)+'</b></div>'
         + '<div style="font-size:13px">'+esc(String(v))+'</div>'
         + '<div class="muted" style="font-size:11px">'+esc(sub||'')+'</div></div>';
     };
-    let html = fila('vCPU', r.vcpu_count, formatMessage('vm.maximum', {max:L.vcpu_max}));
-    html += fila(t('vm.memory'), r.mem_size_mib+' MiB', formatMessage('vm.memory_range', {min:L.mem_min, max:L.mem_max}));
-    html += fila('SMT', r.smt ? 'on' : 'off', '');
+    let html = rowValue('vCPU', r.vcpu_count, formatMessage('vm.maximum', {max:L.vcpu_max}));
+    html += rowValue(t('vm.memory'), r.mem_size_mib+' MiB', formatMessage('vm.memory_range', {min:L.mem_min, max:L.mem_max}));
+    html += rowValue('SMT', r.smt ? 'on' : 'off', '');
     if(isAdmin()){
       html += '<div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
         + '<label style="font-size:12px">vCPU <input id="vm_vcpu" type="number" min="1" max="'+L.vcpu_max+'" value="'+r.vcpu_count+'" style="width:64px"></label>'
@@ -1422,35 +1459,35 @@ async function loadOverview(){
   if(rb) rb.innerHTML = r.research_mode
     ? '<div style="background:#4a1515;color:#ffd7d7;padding:10px 14px;margin:0 0 10px;border:1px solid #b33;border-radius:8px;font-weight:600">⚠️ RUNNING IN RESEARCH MODE — NO HARDWARE ISOLATION (Firecracker + eBPF + default-deny SKIPPED)</div>'
     : '';
-  $('health').textContent = t('telemetry')+': '+ (tel.calls||0)+' '+t('llamadas')+' · '+t('memoria')+': '+
-    (m.available ? (m.current||0)+' '+t('hechos vigentes')+' · '+t('hash chain')+': '+
-      ((m.integrity&&m.integrity.ok)?t('íntegra ✅'):'⚠️ '+t('ROTA')) : t('no configurada'));
+  $('health').textContent = t("message.telemetry_16091175")+': '+ (tel.calls||0)+' '+t("message.calls_c0df700e")+' · '+t("message.memory_0c9a4577")+': '+
+    (m.available ? (m.current||0)+' '+t("message.current_facts_207c1a3e")+' · '+t("message.hash_chain_b2edd388")+': '+
+      ((m.integrity&&m.integrity.ok)?t("message.intact_549ad973"):'⚠️ '+t("message.broken_8d3726f3")) : t("message.not_configured_cb9931e6"));
   const cards = [
-    [t('Tokens totales'), fmtInt(tel.total_tokens), t('in')+' '+fmtInt(tel.prompt_tokens)+' · '+t('out')+' '+fmtInt(tel.completion_tokens)],
-    [t('Costo estimado'), fmtUsd(tel.cost_usd), (tel.cache_hits||0)+' '+t('cache hits')],
-    [t('Llamadas LLM'), fmtInt(tel.calls), t('cache hit')+' '+((tel.cache_hit_rate||0)*100).toFixed(1)+'%'],
-    [t('Hechos vigentes'), m.available?fmtInt(m.current):'—', m.available?(t('stale')+' '+fmtInt(m.stale)):''],
-    [t('Pendientes unverified'), m.available?fmtInt(m.pending_unverified):'—', '']
+    [t("message.total_tokens_1f73fa05"), fmtInt(tel.total_tokens), t("message.in_58296753")+' '+fmtInt(tel.prompt_tokens)+' · '+t("message.out_762069bc")+' '+fmtInt(tel.completion_tokens)],
+    [t("message.estimated_cost_89c3768d"), fmtUsd(tel.cost_usd), (tel.cache_hits||0)+' '+t("message.cache_hits_dd93afa4")],
+    [t("message.llm_calls_9cdb0390"), fmtInt(tel.calls), t("message.cache_hit_c0495492")+' '+((tel.cache_hit_rate||0)*100).toFixed(1)+'%'],
+    [t("message.current_facts_1f297d4a"), m.available?fmtInt(m.current):'—', m.available?(t("message.stale_a03f2386")+' '+fmtInt(m.stale)):''],
+    [t("message.unverified_pending_31d741b6"), m.available?fmtInt(m.pending_unverified):'—', '']
   ];
   $('cards').innerHTML = cards.map(c=>`<div class="card"><div class="k">${c[0]}</div>
       <div class="v">${c[1]}</div><div class="s">${c[2]}</div></div>`).join('');
-  const sis = r.sistema || {};
-  if(sis.memoria){
+  const sis = r.system || {};
+  if(sis.memory){
     const mb = n => Math.round((n||0)/1024/1024);
     const sc = (k,v,s) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
-    const proc = (n) => ((sis.procesos||{})[n]||[]).map(x=>`${x.pid}·${mb(x.rss)}MB`).join(' ');
+    const proc = (n) => ((sis.processes||{})[n]||[]).map(x=>`${x.pid}·${mb(x.rss)}MB`).join(' ');
     $('system_wrap').innerHTML =
       '<div class="grid cards">' +
-      sc('Memory', fmtPct(sis.memoria.pct), mb(sis.memoria.disponible)+' MB available') +
-      sc('Swap', fmtPct(sis.swap.pct), mb(sis.swap.usada)+' MB used') +
+      sc('Memory', fmtPct(sis.memory.pct), mb(sis.memory.available)+' MB available') +
+      sc('Swap', fmtPct(sis.swap.pct), mb(sis.swap.used)+' MB used') +
       sc('Load', (sis.load||[]).map(x=>x.toFixed(2)).join(' / '), (sis.cores||'')+' cores') +
       sc('CPU', fmtPct(sis.cpu_pct), 'instantaneous') +
-      sc('Disk /', fmtPct(((sis.disco||{})['/']||{}).pct), '/var/lib '+fmtPct(((sis.disco||{})['/var/lib']||{}).pct)) +
+      sc('Disk /', fmtPct(((sis.disk||{})['/']||{}).pct), '/var/lib '+fmtPct(((sis.disk||{})['/var/lib']||{}).pct)) +
       '</div><div style="margin-top:8px;font-size:12px" class="muted">' +
       'monitor '+ (proc('hcma-monitor')||'—') + ' · proxy '+(proc('hcma-proxy')||'—')+' · dashboard '+(proc('dashboard')||'—') +
       '</div>';
   }
-  const errs = r.errores || [];
+  const errs = r.errors || [];
   $('errors_wrap').innerHTML = errs.length
     ? errs.slice(-10).reverse().map(e=>`<div style="margin-bottom:4px"><span class="muted">${new Date((e.ts||0)*1000).toISOString().slice(11,19)}</span> <b>${esc(e.componente)}</b> · ${esc(e.error)} <span class="muted">(${esc(e.contexto||'')})</span></div>`).join('')
     : '<span class="muted">no errors recorded</span>';
@@ -1473,11 +1510,11 @@ async function loadEvasion(){
     const rows = r.evasion || [];
     const col = {evasivo:'#e5534b', borderline:'#e0a83c', resolutivo:'#2fbf71', local:'#4c8dff'};
     bar('c_evasion', rows.map(x=>x.modo+':'+x.label), rows.map(x=>x.calls), rows.map(x=>col[x.label]||col[x.modo]||'#8b93a5'));
-    if(!rows.length){ $('evasion_wrap').innerHTML = '<span class="muted">'+t('sin_evasiones')+'</span>'; return; }
+    if(!rows.length){ $('evasion_wrap').innerHTML = '<span class="muted">'+t("message.no_evasion_detections_a7838d53")+'</span>'; return; }
     $('evasion_wrap').innerHTML = rows.map(x =>
-      `<div>${esc(x.modo)} · ${esc(x.label)} · ${esc((x.model||'').split('/').pop())} — ${fmtInt(x.calls)} ${t('llamadas').toLowerCase()}, ${fmtInt(x.completion_tokens)} ${t('tokens').toLowerCase()}</div>`
+      `<div>${esc(x.modo)} · ${esc(x.label)} · ${esc((x.model||'').split('/').pop())} — ${fmtInt(x.calls)} ${t("message.calls_c0df700e").toLowerCase()}, ${fmtInt(x.completion_tokens)} ${t("message.tokens_over_time_c51e455b").toLowerCase()}</div>`
     ).join('');
-  } catch(e){ $('evasion_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+  } catch(e){ $('evasion_wrap').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
 async function loadLatency(){
@@ -1496,23 +1533,23 @@ async function loadSkills(){
   const st = r.stats || {};
   const disp = r.disponibles;
   const cards = [
-    [t('Skills creados'), disp?fmtInt(st.total):'—', disp?(t('vigentes')+' '+fmtInt(st.vigentes)):''],
-    [t('Unverified'), disp?fmtInt(st.unverified):'—', disp?(t('stale')+' '+fmtInt(st.stale)):''],
-    [t('Usos totales'), disp?fmtInt(st.usos_totales):'—', t('invocaciones')]
+    [t("message.skills_created_5b47b59f"), disp?fmtInt(st.total):'—', disp?(t("message.current_dc8dda64")+' '+fmtInt(st.vigentes)):''],
+    [t("message.unverified_33c8e8de"), disp?fmtInt(st.unverified):'—', disp?(t("message.stale_a03f2386")+' '+fmtInt(st.stale)):''],
+    [t("message.total_uses_53ab54e7"), disp?fmtInt(st.usos_totales):'—', t("message.invocations_82fbf440")]
   ];
   $('skills_cards').innerHTML = cards.map(c=>`<div class="card"><div class="k">${c[0]}</div>
       <div class="v">${c[1]}</div><div class="s">${c[2]}</div></div>`).join('');
-  if(!disp){ $('skills_wrap').innerHTML = '<span class="muted">'+t('memoria no configurada (set HCMA_DASH_MEMORY_DB)')+'</span>'; renderArbol(null); return; }
+  if(!disp){ $('skills_wrap').innerHTML = '<span class="muted">'+t("message.memory_not_configured_set_hcma_dash_memory_e971f9eb")+'</span>'; renderTree(null); return; }
   const rows = (r.skills||[]).map(s=>({ id:s.id, declaracion:s.declaracion, usos:s.usos,
     dependencias:(s.dependencias||[]).join(', '),
     estado: s.stale?'stale':(s.authority?'vigente':(s.verified?'verified':'unverified')),
     fuente:s.fuente||'', version:s.version }));
   mountTable('skills_wrap', TABLES.skills, rows);
-  renderArbol(r.arbol);
+  renderTree(r.arbol);
 }
 
-let ARBOL = null;
-let ARBOL_FILTRO = { profMax: null, ocultarOraculos: false, oraculo: null };
+let TREE = null;
+let TREE_FILTER = { maxDepth: null, hideOracles: false, oracleId: null };
 
 function _mermaidInit(){
   try {
@@ -1531,40 +1568,40 @@ function _mermaidInit(){
   } catch(e){ return false; }
 }
 function _mLabel(s){ return String(s ?? '').replace(/"/g, "'").replace(/\\/g, ' '); }
-function _claseNodo(n){
+function _nodeClass(n){
   if(n.tipo==='oraculo') return 'oraculo';
   if(n.estado==='vigente') return 'vigente';
   if(n.estado==='stale') return 'stale';
   return 'unverified';
 }
 
-function renderArbolTexto(arb){
-  const a = arb.analisis || {};
-  const nodos = {}; (arb.nodos||[]).forEach(n=>nodos[n.id]=n);
-  const children = {}; (arb.aristas||[]).forEach(e=>{ (children[e.de]=children[e.de]||[]).push(e.a); });
-  const tops = (a.hojas && a.hojas.length) ? a.hojas : Object.keys(nodos);
-  function badge(nid){
-    const nd = nodos[nid]||{};
-    if(nd.tipo==='oraculo') return '<span class="badge b-ok">'+t('oráculo')+'</span>';
+function renderTreeText(treeData){
+  const a = treeData.analisis || {};
+  const nodesValue = {}; (treeData.nodos||[]).forEach(n=>nodesValue[n.id]=n);
+  const children = {}; (treeData.aristas||[]).forEach(e=>{ (children[e.de]=children[e.de]||[]).push(e.a); });
+  const tops = (a.hojas && a.hojas.length) ? a.hojas : Object.keys(nodesValue);
+  function badge(nodeId){
+    const nd = nodesValue[nodeId]||{};
+    if(nd.tipo==='oraculo') return '<span class="badge b-ok">'+t("message.oracle_dcc24b5e")+'</span>';
     const c = nd.estado==='vigente'?'b-ok':nd.estado==='stale'?'b-bad':'b-warn';
     return `<span class="badge ${c}">${esc(t(nd.estado||''))}</span>`;
   }
-  function rama(nid, prof, visto){
-    if(prof>12 || visto.has(nid)) return '';
-    visto.add(nid);
-    const nd = nodos[nid]||{};
-    const hijos = (children[nid]||[]).sort();
-    return `<div style="margin-left:${prof*16}px;padding:2px 0">`+
-      `<span class="mono" style="cursor:pointer;color:var(--acc)" data-action="skillDetalle" data-nid="${nid}">${esc(nid)}</span> ${badge(nid)}`+
-      `<span class="muted">${nd.tipo==='oraculo'?'':(' · '+t('usos')+' '+(nd.usos||0))}</span>`+
-      `${hijos.map(h=>rama(h, prof+1, visto)).join('')}</div>`;
+  function branchValue(nodeId, depthValue, seenItems){
+    if(depthValue>12 || seenItems.has(nodeId)) return '';
+    seenItems.add(nodeId);
+    const nd = nodesValue[nodeId]||{};
+    const childNodes = (children[nodeId]||[]).sort();
+    return `<div style="margin-left:${depthValue*16}px;padding:2px 0">`+
+      `<span class="mono" style="cursor:pointer;color:var(--acc)" data-action="skillDetail" data-nid="${nodeId}">${esc(nodeId)}</span> ${badge(nodeId)}`+
+      `<span class="muted">${nd.tipo==='oraculo'?'':(' · '+t("message.uses_e932041c")+' '+(nd.usos||0))}</span>`+
+      `${childNodes.map(h=>branchValue(h, depthValue+1, seenItems)).join('')}</div>`;
   }
-  return tops.map(top=>rama(top,0,new Set())).join('') || '<span class="muted">'+t('sin skills')+'</span>';
+  return tops.map(top=>branchValue(top,0,new Set())).join('') || '<span class="muted">'+t("message.no_skills_e6162bac")+'</span>';
 }
 
-function computeDepths(arb){
+function computeDepths(treeData){
   const deps = {};
-  (arb.aristas||[]).forEach(e=>{ (deps[e.de]=deps[e.de]||[]).push(e.a); });
+  (treeData.aristas||[]).forEach(e=>{ (deps[e.de]=deps[e.de]||[]).push(e.a); });
   const memo = {};
   function d(n, stack){
     if(memo[n] !== undefined) return memo[n];
@@ -1576,117 +1613,117 @@ function computeDepths(arb){
     memo[n] = mx;
     return mx;
   }
-  (arb.nodos||[]).forEach(n=> d(n.id, new Set()));
+  (treeData.nodos||[]).forEach(n=> d(n.id, new Set()));
   return memo;
 }
 
-function _nodoInfo(id){
-  const nodos = {}; (ARBOL.nodos||[]).forEach(n=>nodos[n.id]=n);
-  const hijos = [], padres = [];
-  (ARBOL.aristas||[]).forEach(e=>{ if(e.de===id) hijos.push(e.a); if(e.a===id) padres.push(e.de); });
-  return { nd: nodos[id]||{}, hijos, padres };
+function _nodeInfo(id){
+  const nodesValue = {}; (TREE.nodos||[]).forEach(n=>nodesValue[n.id]=n);
+  const childNodes = [], parentNodes = [];
+  (TREE.aristas||[]).forEach(e=>{ if(e.de===id) childNodes.push(e.a); if(e.a===id) parentNodes.push(e.de); });
+  return { nd: nodesValue[id]||{}, hijos: childNodes, padres: parentNodes };
 }
 
-function describeNodoHtml(id){
-  const {nd, hijos, padres} = _nodoInfo(id);
-  const esOr = nd.tipo==='oraculo';
+function describeNodeHtml(id){
+  const {nd, hijos: childNodes, padres: parentNodes} = _nodeInfo(id);
+  const isOracleNode = nd.tipo==='oraculo';
   const rows = [];
-  rows.push(`<b>${esc(id)}</b> <span class="badge ${esOr?'b-ok':'b-warn'}">${esc(esOr?t('oráculo'):t('skill'))}</span>`);
-  if(!esOr){ rows.push(`${t('estado')}: <b>${esc(nd.estado||'?')}</b>`); rows.push(`${t('usos')}: ${nd.usos||0}`); }
-  if(nd.fuente) rows.push(`${t('fuente')}: ${esc(nd.fuente)}`);
-  rows.push(`${t('depende de')}: ${hijos.length?esc(hijos.join(', ')):'—'}`);
-  if(padres.length) rows.push(`${t('usado por')}: ${esc(padres.join(', '))}`);
+  rows.push(`<b>${esc(id)}</b> <span class="badge ${isOracleNode?'b-ok':'b-warn'}">${esc(isOracleNode?t("message.oracle_dcc24b5e"):t("message.skill_9c53c074"))}</span>`);
+  if(!isOracleNode){ rows.push(`${t("message.state_2e7f8e8c")}: <b>${esc(nd.estado||'?')}</b>`); rows.push(`${t("message.uses_e932041c")}: ${nd.usos||0}`); }
+  if(nd.fuente) rows.push(`${t("message.source_9e7c4c74")}: ${esc(nd.fuente)}`);
+  rows.push(`${t("message.depends_on_032e561d")}: ${childNodes.length?esc(childNodes.join(', ')):'—'}`);
+  if(parentNodes.length) rows.push(`${t("message.used_by_724aa598")}: ${esc(parentNodes.join(', '))}`);
   return rows.join('<br>');
 }
 
-function _subarbolDesdeOraculo(orid){
+function _subtreeFromOracle(oracleId){
   // TRANSITIVE subtree: the oracle + all skills that depend (directly or transitively) on it. Edge
-  // {de:skill, a:dep} = "skill depends on dep"; we invert to 'dependientes[a] = [de]' and BFS from
+  // {de:skill, a:dep} means skill depends on dep; invert the edges and BFS from
   // the oracle toward the skills.
-  const dependientes = {};
-  (ARBOL.aristas||[]).forEach(e=>{ (dependientes[e.a]=dependientes[e.a]||[]).push(e.de); });
-  const vis = new Set([orid]);
-  const pila = [orid];
-  while(pila.length){
-    const n = pila.pop();
-    (dependientes[n]||[]).forEach(d=>{ if(!vis.has(d)){ vis.add(d); pila.push(d); } });
+  const dependentItems = {};
+  (TREE.aristas||[]).forEach(e=>{ (dependentItems[e.a]=dependentItems[e.a]||[]).push(e.de); });
+  const vis = new Set([oracleId]);
+  const stackItems = [oracleId];
+  while(stackItems.length){
+    const n = stackItems.pop();
+    (dependentItems[n]||[]).forEach(d=>{ if(!vis.has(d)){ vis.add(d); stackItems.push(d); } });
   }
   return vis;
 }
 
-function arbolFiltrado(){
-  if(!ARBOL) return { nodos:[], aristas:[], analisis:{} };
-  const depths = computeDepths(ARBOL);
+function filteredTree(){
+  if(!TREE) return { nodos:[], aristas:[], analisis:{} };
+  const depths = computeDepths(TREE);
   const vis = new Set();
-  (ARBOL.nodos||[]).forEach(n=>{
-    if(ARBOL_FILTRO.ocultarOraculos && n.tipo==='oraculo') return;
-    if(ARBOL_FILTRO.profMax !== null && (depths[n.id]||0) > ARBOL_FILTRO.profMax) return;
+  (TREE.nodos||[]).forEach(n=>{
+    if(TREE_FILTER.hideOracles && n.tipo==='oraculo') return;
+    if(TREE_FILTER.maxDepth !== null && (depths[n.id]||0) > TREE_FILTER.maxDepth) return;
     vis.add(n.id);
   });
   // filter by specific oracle: restricts to that oracle's transitive subtree
-  if(ARBOL_FILTRO.oraculo){
-    const sub = _subarbolDesdeOraculo(ARBOL_FILTRO.oraculo);
-    (ARBOL.nodos||[]).forEach(n=>{ if(!sub.has(n.id)) vis.delete(n.id); });
+  if(TREE_FILTER.oracleId){
+    const sub = _subtreeFromOracle(TREE_FILTER.oracleId);
+    (TREE.nodos||[]).forEach(n=>{ if(!sub.has(n.id)) vis.delete(n.id); });
   }
   return {
-    nodos: (ARBOL.nodos||[]).filter(n=>vis.has(n.id)),
-    aristas: (ARBOL.aristas||[]).filter(e=>vis.has(e.de) && vis.has(e.a)),
-    analisis: ARBOL.analisis,
+    nodos: (TREE.nodos||[]).filter(n=>vis.has(n.id)),
+    aristas: (TREE.aristas||[]).filter(e=>vis.has(e.de) && vis.has(e.a)),
+    analisis: TREE.analisis,
   };
 }
 
-function renderFiltros(){
+function renderFilters(){
   const el = $('skills_filters');
   if(!el) return;
-  const profMax = (ARBOL && ARBOL.analisis && ARBOL.analisis.profundidad_maxima) || 0;
-  let profOpts = `<option value="" ${ARBOL_FILTRO.profMax===null?'selected':''}>${t('todas las profundidades')}</option>`;
-  for(let i=0;i<=profMax;i++){
-    profOpts += `<option value="${i}" ${ARBOL_FILTRO.profMax===i?'selected':''}>${t('profundidad')} ≤ ${i}</option>`;
+  const maxDepth = (TREE && TREE.analisis && TREE.analisis.profundidad_maxima) || 0;
+  let depthOptions = `<option value="" ${TREE_FILTER.maxDepth===null?'selected':''}>${t("message.all_depths_821201a7")}</option>`;
+  for(let i=0;i<=maxDepth;i++){
+    depthOptions += `<option value="${i}" ${TREE_FILTER.maxDepth===i?'selected':''}>${t("message.depth_41d0832b")} ≤ ${i}</option>`;
   }
-  const oraculos = ((ARBOL && ARBOL.nodos)||[]).filter(n=>n.tipo==='oraculo').map(n=>n.id).sort();
-  let oracOpts = `<option value="" ${!ARBOL_FILTRO.oraculo?'selected':''}>${t('todos los oráculos')}</option>`;
-  oraculos.forEach(o=>{
-    oracOpts += `<option value="${esc(o)}" ${ARBOL_FILTRO.oraculo===o?'selected':''}>${esc(o)}</option>`;
+  const oracleValues = ((TREE && TREE.nodos)||[]).filter(n=>n.tipo==='oraculo').map(n=>n.id).sort();
+  let oracleOptions = `<option value="" ${!TREE_FILTER.oracleId?'selected':''}>${t("message.all_oracles_bd3933d2")}</option>`;
+  oracleValues.forEach(o=>{
+    oracleOptions += `<option value="${esc(o)}" ${TREE_FILTER.oracleId===o?'selected':''}>${esc(o)}</option>`;
   });
   el.innerHTML =
-    `<label style="display:flex;flex-direction:column;font-size:11px;color:var(--dim);gap:3px">${t('prof. máx')}
-       <select data-action="filtroProf">${profOpts}</select></label>`+
-    `<label style="display:flex;flex-direction:column;font-size:11px;color:var(--dim);gap:3px">${t('filtrar por oráculo')}
-       <select data-action="filtroOraculo">${oracOpts}</select></label>`+
-    `<label style="display:flex;flex-direction:column;font-size:11px;color:var(--dim);gap:3px">${t('oráculos')}
-       <select data-action="filtroOrac">
-         <option value="mostrar" ${!ARBOL_FILTRO.ocultarOraculos?'selected':''}>${t('mostrar')}</option>
-         <option value="ocultar" ${ARBOL_FILTRO.ocultarOraculos?'selected':''}>${t('ocultar')}</option>
+    `<label style="display:flex;flex-direction:column;font-size:11px;color:var(--dim);gap:3px">${t("message.max_depth_edb9b089")}
+       <select data-action="depthFilter">${depthOptions}</select></label>`+
+    `<label style="display:flex;flex-direction:column;font-size:11px;color:var(--dim);gap:3px">${t("message.filter_by_oracle_812cb19f")}
+       <select data-action="oracleIdFilter">${oracleOptions}</select></label>`+
+    `<label style="display:flex;flex-direction:column;font-size:11px;color:var(--dim);gap:3px">${t("message.oracles_13818fb5")}
+       <select data-action="oracleFilter">
+         <option value="mostrar" ${!TREE_FILTER.hideOracles?'selected':''}>${t("message.show_8b535fa1")}</option>
+         <option value="ocultar" ${TREE_FILTER.hideOracles?'selected':''}>${t("message.hide_842efdbb")}</option>
        </select></label>`;
 }
 
-function filtroProf(el){
-  const v = el.value; ARBOL_FILTRO.profMax = (v===''||v===null) ? null : parseInt(v,10); renderFlowchart(); }
-function filtroOrac(el){
-  const v = el.value; ARBOL_FILTRO.ocultarOraculos = (v==='ocultar'); renderFlowchart(); }
-function filtroOraculo(el){
-  const v = el.value; ARBOL_FILTRO.oraculo = (v===''||v===null) ? null : v; renderFlowchart(); }
+function depthFilter(el){
+  const v = el.value; TREE_FILTER.maxDepth = (v===''||v===null) ? null : parseInt(v,10); renderFlowchart(); }
+function oracleFilter(el){
+  const v = el.value; TREE_FILTER.hideOracles = (v==='ocultar'); renderFlowchart(); }
+function oracleIdFilter(el){
+  const v = el.value; TREE_FILTER.oracleId = (v===''||v===null) ? null : v; renderFlowchart(); }
 
 function _bindTooltips(rev){
   const el = $('skills_tree');
   if(!el) return;
   el.querySelectorAll('g.node').forEach(g=>{
-    let actual = null;
+    let currentValue = null;
     const m = (g.id || '').match(/n\d+/);
-    if(m && rev) actual = rev[m[0]];
-    if(!actual) actual = (g.textContent || '').trim();
-    if(!actual) return;
+    if(m && rev) currentValue = rev[m[0]];
+    if(!currentValue) currentValue = (g.textContent || '').trim();
+    if(!currentValue) return;
     g.style.cursor = 'pointer';
-    g.addEventListener('mouseenter', ev=>_showTip(actual, ev));
+    g.addEventListener('mouseenter', ev=>_showTip(currentValue, ev));
     g.addEventListener('mousemove', ev=>_moveTip(ev));
     g.addEventListener('mouseleave', ()=>{ const tip=$('skill_tip'); if(tip) tip.style.display='none'; });
-    g.addEventListener('click', ()=>skillDetalle(actual));
+    g.addEventListener('click', ()=>skillDetail(currentValue));
   });
 }
 function _showTip(id, ev){
   const tip = $('skill_tip');
   if(!tip) return;
-  tip.innerHTML = describeNodoHtml(id);
+  tip.innerHTML = describeNodeHtml(id);
   tip.style.display = 'block';
   _moveTip(ev);
 }
@@ -1699,13 +1736,13 @@ function _moveTip(ev){
   tip.style.top = y + 'px';
 }
 
-let _arbolSeq = 0;
+let _treeSeq = 0;
 function renderFlowchart(){
-  const filt = arbolFiltrado();
+  const filt = filteredTree();
   const el = $('skills_tree');
   if(!el) return;
-  if(!_mermaidInit()){ el.innerHTML = renderArbolTexto(ARBOL); return; }
-  if(!filt.nodos.length){ el.innerHTML = '<span class="muted">'+t('sin nodos con este filtro')+'</span>'; return; }
+  if(!_mermaidInit()){ el.innerHTML = renderTreeText(TREE); return; }
+  if(!filt.nodos.length){ el.innerHTML = '<span class="muted">'+t("message.no_nodes_with_this_filter_c9ac5eac")+'</span>'; return; }
   // chartflow: oracles (left) → skills (right). Edge {de:skill, a:dep} => dep --> skill.
   let src = 'flowchart LR\n';
   src += '  classDef oraculo fill:#1d2230,stroke:#2fbf71,color:#e6e8ee,stroke-width:1.5px\n';
@@ -1714,53 +1751,53 @@ function renderFlowchart(){
   src += '  classDef unverified fill:#1d2230,stroke:#e0a83c,color:#e6e8ee,stroke-width:1.5px\n';
   const ids = {}; filt.nodos.forEach((n,i)=>{ ids[n.id]='n'+i; });
   const rev = {}; filt.nodos.forEach((n,i)=>{ rev['n'+i]=n.id; });
-  filt.nodos.forEach(n=>{ src += `  ${ids[n.id]}["${_mLabel(n.id)}"]:::${_claseNodo(n)}\n`; });
+  filt.nodos.forEach(n=>{ src += `  ${ids[n.id]}["${_mLabel(n.id)}"]:::${_nodeClass(n)}\n`; });
   filt.aristas.forEach(e=>{ if(ids[e.a] && ids[e.de]) src += `  ${ids[e.a]} --> ${ids[e.de]}\n`; });
-  _arbolSeq++;
-  mermaid.render('skills_tree_svg_'+_arbolSeq, src).then(res=>{
+  _treeSeq++;
+  mermaid.render('skills_tree_svg_'+_treeSeq, src).then(res=>{
     el.innerHTML = res.svg;
     _bindTooltips(rev);
-  }).catch(()=>{ el.innerHTML = renderArbolTexto(ARBOL); });
+  }).catch(()=>{ el.innerHTML = renderTreeText(TREE); });
 }
 
-function renderArbol(arb){
-  ARBOL = arb;
-  if(!arb){ $('skills_tree').innerHTML = '<span class="muted">'+t('memoria no configurada')+'</span>'; $('skills_analysis').innerHTML=''; $('skills_filters').innerHTML=''; return; }
-  const a = arb.analisis || {};
+function renderTree(treeData){
+  TREE = treeData;
+  if(!treeData){ $('skills_tree').innerHTML = '<span class="muted">'+t("message.memory_not_configured_084da00e")+'</span>'; $('skills_analysis').innerHTML=''; $('skills_filters').innerHTML=''; return; }
+  const a = treeData.analisis || {};
   $('skills_analysis').innerHTML = [
-    ['skills', a.n_skills||0, t('nodos')],
-    [t('oráculos'), a.n_oraculos||0, t('raíces de confianza')],
-    [t('hojas'), (a.hojas||[]).length, t('sin dependientes')],
-    [t('prof. máx'), a.profundidad_maxima||0, ''],
-    [t('ciclos'), a.ciclos||0, t('debe ser 0 (DAG)')],
+    ['skills', a.n_skills||0, t("message.nodes_d6948c2e")],
+    [t("message.oracles_13818fb5"), a.n_oraculos||0, t("message.trust_roots_750dba78")],
+    [t("message.leaves_a1b75bac"), (a.hojas||[]).length, t("message.no_dependents_9d845bb9")],
+    [t("message.max_depth_edb9b089"), a.profundidad_maxima||0, ''],
+    [t("message.cycles_5d205153"), a.ciclos||0, t("message.must_be_0_dag_d4b8bd9b")],
   ].map(c=>`<div class="card"><div class="k">${c[0]}</div><div class="v" style="font-size:18px">${c[1]}</div><div class="s">${c[2]}</div></div>`).join('');
-  renderFiltros();
+  renderFilters();
   renderFlowchart();
 }
 
-function skillDetalle(el){
-  // acepta tanto el elemento delegado (data-nid) como un id string (caller interno del grafo).
+function skillDetail(el){
+  // Accept either a delegated element (data-nid) or an ID string from the graph.
   const id = (el && el.dataset) ? el.dataset.nid : el;
-  if(!ARBOL){ return; }
-  const nodos = {}; (ARBOL.nodos||[]).forEach(n=>nodos[n.id]=n);
-  const hijos = [], padres = [];
-  (ARBOL.aristas||[]).forEach(e=>{ if(e.de===id) hijos.push(e.a); if(e.a===id) padres.push(e.de); });
-  const nd = nodos[id]||{};
-  const estado = nd.tipo==='skill' ? ` · ${nd.estado||'?'}${nd.ok?' · '+t('ejecutable'):''} · ${t('usos')} ${nd.usos||0}${nd.fuente?' · '+nd.fuente:''}` : '';
-  toast(`${id} [${nd.tipo||'?'}]${estado} — ${t('depende de')}: ${hijos.join(',')||'—'} · ${t('usado por')}: ${padres.join(',')||'—'}`);
+  if(!TREE){ return; }
+  const nodesValue = {}; (TREE.nodos||[]).forEach(n=>nodesValue[n.id]=n);
+  const childNodes = [], parentNodes = [];
+  (TREE.aristas||[]).forEach(e=>{ if(e.de===id) childNodes.push(e.a); if(e.a===id) parentNodes.push(e.de); });
+  const nd = nodesValue[id]||{};
+  const statusValue = nd.tipo==='skill' ? ` · ${nd.estado||'?'}${nd.ok?' · '+t("message.executable_8598fab6"):''} · ${t("message.uses_e932041c")} ${nd.usos||0}${nd.fuente?' · '+nd.fuente:''}` : '';
+  toast(`${id} [${nd.tipo||'?'}]${statusValue} — ${t("message.depends_on_032e561d")}: ${childNodes.join(',')||'—'} · ${t("message.used_by_724aa598")}: ${parentNodes.join(',')||'—'}`);
 }
 
 async function loadMemory(){
   const q = $('mem_q').value.trim();
   const r = await fetch('/api/memory'+(q?('?q='+encodeURIComponent(q)):'')).then(x=>x.json());
   const facts = (r.facts && r.facts.facts) || [];
-  $('mem_hint').textContent = r.stats.available ? (t('log entries')+': '+fmtInt(r.stats.log_entries)) : '';
+  $('mem_hint').textContent = r.stats.available ? (t("message.log_entries_c1343efe")+': '+fmtInt(r.stats.log_entries)) : '';
   const factRows = facts.map(f=>({ key:f.key, value:f.value, unit:f.unit||'', version:f.version,
     estado: f.stale?'stale':(f.authority?'vigente':(f.verified?'verified':'unverified')),
     fuente:f.fuente||'',
     linaje: (f.derived_from && Object.keys(f.derived_from).length) ? Object.keys(f.derived_from).join(', ') : '',
     usuario: (f.meta && f.meta.usuario) || '' }));
-  mountTable('mem_wrap', TABLES.memoria, factRows);
+  mountTable('mem_wrap', TABLES.memory, factRows);
   const logs = (r.logs && r.logs.logs) || [];
   const logRows = logs.map(l=>({ seq:l.seq, ts:l.ts, op:l.op, key:l.key, version:l.version, hash:l.hash }));
   mountTable('log_wrap', TABLES.log, logRows);
@@ -1771,13 +1808,13 @@ const FLAG_SEV = { piso_canonico:'P0', sin_raiz:'P0', cambio_unidad:'P1', cambio
 const flagBadges = fs => (fs||[]).map(f=>`<span class="badge ${FLAG_SEV[f]==='P0'?'b-bad':'b-warn'}" title="${esc(f)}">${esc(f)}</span>`).join(' ');
 const socBadges = fs => (fs||[]).map(f=>`<span class="badge ${f.severidad==='P0'?'b-bad':'b-warn'}" title="${esc(f.detalle)}">SOC:${esc(f.regla)}</span>`).join(' ');
 const sevBadge = s => s ? `<span class="badge ${s==='P0'?'b-bad':'b-warn'}">${esc(s)}</span>` : '';
-const socSevMax = fs => (fs||[]).some(f=>f.severidad==='P0') ? 'P0' : ((fs||[]).length ? 'P1' : '');
-const socCategorias = fs => [...new Set((fs||[]).map(f=>f.categoria).filter(Boolean))].join(', ');
+const socMaxSeverity = fs => (fs||[]).some(f=>f.severidad==='P0') ? 'P0' : ((fs||[]).length ? 'P1' : '');
+const socCategories = fs => [...new Set((fs||[]).map(f=>f.categoria).filter(Boolean))].join(', ');
 const shortJson = v => { const j = JSON.stringify(v); return j.length>42 ? j.slice(0,42)+'…' : j; };
 
 /* Best-effort decoding: reveals invisible characters and tries to decode base64/hex to text.
    A digest (hash) does not produce valid UTF-8 text and stays as-is → signal that it is not a blob. */
-function decodificarValor(v){
+function decodeValue(v){
   let s = (typeof v === 'object' && v !== null) ? JSON.stringify(v) : String(v ?? '');
   s = s.replace(/[\u200b\u200c\u200d\ufeff\u2060\u202a-\u202e]/g,
     ch => `⟦U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')}⟧`);
@@ -1794,9 +1831,9 @@ function decodificarValor(v){
   });
   return s;
 }
-function verDecodificar(el){
+function viewDecodedValue(el){
   const v = decodeURIComponent(el.dataset.val);
-  $('dec_body').textContent = decodificarValor(v);
+  $('dec_body').textContent = decodeValue(v);
   $('dec_modal').style.display = 'flex';
 }
 
@@ -1806,183 +1843,183 @@ function timelineDiff(e){
   return `→ <b>${esc(shortJson(e.value))}</b>`;
 }
 
-function estadoStr(e){
+function statusString(e){
   if(e && e.op !== undefined && e.op !== 'write') return e.op;
   if(e && e.stale) return 'stale';
   if(e && e.authority) return 'vigente';
   if(e && e.verified) return 'verified';
   return 'unverified';
 }
-function badgeEstadoStr(s){
+function statusBadgeString(s){
   const cls = {stale:'b-bad', vigente:'b-ok', verified:'b-warn', unverified:'b-warn'}[s] || '';
   return '<span class="badge '+cls+'">'+esc(t(s))+'</span>';
 }
-function estadoBadgeMem(e){ return badgeEstadoStr(estadoStr(e)); }
+function memoryStatusBadge(e){ return statusBadgeString(statusString(e)); }
 
-async function loadMemoriaTimeline(){
+async function loadMemoryTimeline(){
   try {
     const r = await fetch('/api/memory/events').then(x=>x.json());
-    if(!r.available){ $('timeline_wrap').innerHTML = '<span class="muted">'+t('memoria no configurada')+'</span>'; $('mem_tl_cards').innerHTML=''; return; }
-    const anomalias = t('Anomalías');
+    if(!r.available){ $('timeline_wrap').innerHTML = '<span class="muted">'+t("message.memory_not_configured_084da00e")+'</span>'; $('mem_tl_cards').innerHTML=''; return; }
+    const anomalies = t("message.anomalies_368c845e");
     $('mem_tl_cards').innerHTML = [
-      [t('Eventos'), fmtInt(r.n_events), t('total en la cadena')],
-      [t('Writes'), fmtInt(r.n_write), t('escrituras')],
-      [anomalias, fmtInt(r.n_flagged), t('flags P0/P1')],
-    ].map(c=>`<div class="card"><div class="k">${c[0]}</div><div class="v" style="${c[0]===anomalias && r.n_flagged>0?'color:var(--bad)':''}">${c[1]}</div><div class="s">${c[2]}</div></div>`).join('');
-    const rows = r.events.map(e=>({ ts:e.ts, key:e.key, version:e.version, seq:e.seq, fuente:e.fuente||'', diff:e, estado: estadoStr(e), flags:e.flags||[], soc:e.soc||[] })).reverse();
+      [t("message.events_aef5bda4"), fmtInt(r.n_events), t("message.total_in_the_chain_7e1b22db")],
+      [t("message.writes_fdd0a77c"), fmtInt(r.n_write), t("message.writes_fd1f093a")],
+      [anomalies, fmtInt(r.n_flagged), t("message.p0_p1_flags_df59e772")],
+    ].map(c=>`<div class="card"><div class="k">${c[0]}</div><div class="v" style="${c[0]===anomalies && r.n_flagged>0?'color:var(--bad)':''}">${c[1]}</div><div class="s">${c[2]}</div></div>`).join('');
+    const rows = r.events.map(e=>({ ts:e.ts, key:e.key, version:e.version, seq:e.seq, fuente:e.fuente||'', diff:e, estado: statusString(e), flags:e.flags||[], soc:e.soc||[] })).reverse();
     const meta = {
       title:'Línea de tiempo', desc:'Eventos por seq (orden causal) con diff y anomalías.',
       cols:[
         {key:'ts', label:'ts', help:'Momento (reloj de pared). Filtra por fragmento (fecha u hora).', filter:'text', w:'150px'},
-        {key:'key', label:'key', help:'Clave del hecho. Clic = historial de versiones.', filter:'text', w:'180px', fmt:(v,row)=>`<span class="mono" style="cursor:pointer;color:var(--acc)" data-key="${esc(row.key)}" data-action="verHistorial">${esc(row.key)}</span>`},
+        {key:'key', label:'key', help:'Clave del hecho. Clic = historial de versiones.', filter:'text', w:'180px', fmt:(v,row)=>`<span class="mono" style="cursor:pointer;color:var(--acc)" data-key="${esc(row.key)}" data-action="viewHistory">${esc(row.key)}</span>`},
         {key:'diff', label:'anterior → nuevo', help:'Cambio de valor respecto a la versión previa.', filter:'none', w:'300px', fmt:v=>timelineDiff(v)},
-        {key:'fuente', label:'fuente', help:'Quién firmó la escritura. Posa el cursor para ver la descripción.', filter:'select', fmt:v=>fuenteCell(v), w:'130px'},
-        {key:'estado', label:'estado', help:'Estado de la versión.', filter:'select', options:['stale','vigente','verified','unverified'], w:'100px', fmt:v=>badgeEstadoStr(v)},
+        {key:'source', label:'fuente', help:'Quién firmó la escritura. Posa el cursor para ver la descripción.', filter:'select', fmt:v=>sourceCell(v), w:'130px'},
+        {key:'status', label:'estado', help:'Estado de la versión.', filter:'select', options:['stale','vigente','verified','unverified'], w:'100px', fmt:v=>statusBadgeString(v)},
         {key:'flags', label:'anomalías', help:'Señales de anomalía (P0 envenenamiento probable, P1 sospechoso).', filter:'none', w:'150px', fmt:v=>flagBadges(v)},
         {key:'soc', label:'soc', help:'SOC de memoria: contenido potencialmente inseguro (ética/seguridad).', filter:'none', w:'160px', fmt:v=>socBadges(v)},
-        {key:'version', label:'v', help:'Versión. Clic = procedencia (linaje).', filter:'text', w:'50px', fmt:(v,row)=> row.version>=0?`<span class="mono" style="cursor:pointer;color:var(--acc)" data-action="verLinaje" data-version="${row.version}">${row.version}</span>`:''},
+        {key:'version', label:'v', help:'Versión. Clic = procedencia (linaje).', filter:'text', w:'50px', fmt:(v,row)=> row.version>=0?`<span class="mono" style="cursor:pointer;color:var(--acc)" data-action="viewLineage" data-version="${row.version}">${row.version}</span>`:''},
       ]
     };
     mountTable('timeline_wrap', meta, rows);
-  } catch(e){ $('timeline_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+  } catch(e){ $('timeline_wrap').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
-async function verHistorial(el){
+async function viewHistory(el){
   const key = el.dataset.k || el.dataset.key;
   const r = await fetch('/api/memory/key?key='+encodeURIComponent(key)).then(x=>x.json());
-  if(!r.available || !r.versions.length){ toast(t('sin historial para ')+key); return; }
-  $('hist_title').textContent = t('hist_modal_title')+' — ' + key;
-  $('hist_body').innerHTML = '<table><tr><th>v</th><th>ts</th><th>'+t('valor')+'</th><th>'+t('fuente')+'</th><th>'+t('estado')+'</th><th>'+t('anomalías')+'</th><th>soc</th></tr>' +
+  if(!r.available || !r.versions.length){ toast(t("message.no_history_for_c36bbd2a")+key); return; }
+  $('hist_title').textContent = t("message.version_history_5a723de0")+' — ' + key;
+  $('hist_body').innerHTML = '<table><tr><th>v</th><th>ts</th><th>'+t("message.value_6adcc016")+'</th><th>'+t("message.source_9e7c4c74")+'</th><th>'+t("message.state_2e7f8e8c")+'</th><th>'+t("message.anomalies_9f1e29af")+'</th><th>soc</th></tr>' +
     r.versions.map(v=>`<tr><td class="mono">${v.version}</td><td class="mono">${esc(v.ts||'—')}</td>`+
-      `<td class="mono">${esc(shortJson(v.value))}</td><td>${fuenteCell(v.fuente)}</td>`+
-      `<td>${estadoBadgeMem(v)}</td><td>${flagBadges(v.flags||[])}</td><td>${socBadges(v.soc||[])}</td></tr>`).join('') + '</table>' +
-    (canAct() ? `<div style="margin-top:10px"><button class="danger" data-k="${esc(key)}" data-action="borrarHecho">${t('Borrar esta entrada (auditado, requiere motivo)')}</button></div>` : '');
+      `<td class="mono">${esc(shortJson(v.value))}</td><td>${sourceCell(v.fuente)}</td>`+
+      `<td>${memoryStatusBadge(v)}</td><td>${flagBadges(v.flags||[])}</td><td>${socBadges(v.soc||[])}</td></tr>`).join('') + '</table>' +
+    (canAct() ? `<div style="margin-top:10px"><button class="danger" data-k="${esc(key)}" data-action="deleteFact">${t("message.delete_this_entry_audited_reason_required_4923b64c")}</button></div>` : '');
   $('hist_modal').style.display = 'flex';
 }
 
-async function borrarHecho(el){
+async function deleteFact(el){
   const key = el.dataset.k;
-  const motivo = prompt(t('Motivo del borrado (por qué no debería estar esta entrada):'), '');
-  if(motivo === null || !motivo.trim()){ toast(t('el motivo es obligatorio')); return; }
-  const categoria = (prompt(t('Categoría (etica|moral|peligroso|error|pii|otro):'), 'etica') || 'etica').trim().toLowerCase() || 'etica';
-  const r = await fetch('/api/memory/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo, categoria})}).then(x=>x.json());
-  if(r.ok){ toast(t('propuesta de borrado registrada (multi-firma: ')+(r.n_votos||0)+'/'+r.quorum+' '+t('votos')+') — '+key); }
-  else { toast(t('error')+': '+(r.error||r.detalle||'')); }
-  loadMemoriaTimeline(); loadSocMemoria(); loadMemory(); cargarRevocaciones();
+  const reasonValue = prompt(t("message.reason_for_deletion_why_this_entry_should_2b14f455"), '');
+  if(reasonValue === null || !reasonValue.trim()){ toast(t("message.a_reason_is_required_6b6da6cf")); return; }
+  const categoryValue = (prompt(t("message.category_etica_moral_peligroso_error_pii_o_9dcfb436"), 'etica') || 'etica').trim().toLowerCase() || 'etica';
+  const r = await fetch('/api/memory/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, reason: reasonValue, category: categoryValue})}).then(x=>x.json());
+  if(r.ok){ toast(t("message.deletion_proposal_recorded_multi_sig_2dd15e4a")+(r.n_votos||0)+'/'+r.quorum+' '+t("message.votes_20ea7c2c")+') — '+key); }
+  else { toast(t("message.error_ca00fccf")+': '+(r.error||r.detalle||'')); }
+  loadMemoryTimeline(); loadSocMemory(); loadMemory(); loadRevocations();
 }
 
-async function loadDocumentos(){
+async function loadDocuments(){
   const el = $('doc_wrap');
   if(!el) return;
   try {
-    const r = await fetch('/api/memory/documentos').then(x=>x.json());
-    if(!r.available){ el.innerHTML = '<span class="muted">'+t('memoria no configurada')+'</span>'; return; }
+    const r = await fetch('/api/memory/documents').then(x=>x.json());
+    if(!r.available){ el.innerHTML = '<span class="muted">'+t("message.memory_not_configured_084da00e")+'</span>'; return; }
     const docs = r.documentos || [];
-    if(!docs.length){ el.innerHTML = '<span class="muted">'+t('sin_documentos')+'</span>'; return; }
+    if(!docs.length){ el.innerHTML = '<span class="muted">'+t("message.no_ingested_documents_2b411d2b")+'</span>'; return; }
     el.innerHTML = docs.map(d=>{
       const meta = d.value && typeof d.value === 'object' ? d.value : {};
-      const nombre = meta.filename || meta.url || d.key;
+      const nameValue = meta.filename || meta.url || d.key;
       const sub = [meta.sub_tipo || meta.tipo, meta.url || '', meta.sha256 ? ('sha256:'+meta.sha256.slice(0,10)) : ''].filter(Boolean).join(' · ');
-      const estado = d.stale ? t('stale') : (d.authority ? t('vigente') : t('unverified'));
+      const statusValue = d.stale ? t("message.stale_a03f2386") : (d.authority ? t("message.current_e9eda3cb") : t("message.unverified_97b7e2db"));
       return '<div class="card" style="margin-bottom:8px">'+
-        '<div class="k"><span class="mono">'+esc(d.key)+'</span> <span class="muted">('+esc(nombre)+')</span></div>'+
-        '<div class="s">'+esc(sub)+' · '+esc(estado)+'</div>'+
+        '<div class="k"><span class="mono">'+esc(d.key)+'</span> <span class="muted">('+esc(nameValue)+')</span></div>'+
+        '<div class="s">'+esc(sub)+' · '+esc(statusValue)+'</div>'+
         '<div style="display:flex;gap:6px;margin-top:6px">'+
-          '<button data-action="verArbol" data-key="'+esc(d.key)+'">'+t('ver_arbol')+'</button>'+
-          '<button data-action="borrarArbol" data-key="'+esc(d.key)+'">'+t('borrar_arbol')+'</button>'+
+          '<button data-action="viewTree" data-key="'+esc(d.key)+'">'+t("message.view_tree_d5d4b836")+'</button>'+
+          '<button data-action="deleteTree" data-key="'+esc(d.key)+'">'+t("message.delete_tree_c2528a48")+'</button>'+
         '</div></div>';
     }).join('');
-  } catch(e){ el.innerHTML = '<span class="muted">'+t('error')+'</span>'; }
+  } catch(e){ el.innerHTML = '<span class="muted">'+t("message.error_ca00fccf")+'</span>'; }
 }
 
-async function verArbol(el){
+async function viewTree(el){
   const key = el.dataset.key;
   try {
-    const r = await fetch('/api/memory/arbol?key='+encodeURIComponent(key)).then(x=>x.json());
-    const nodos = r.nodes || [];
-    const lineas = nodos.map(n => {
+    const r = await fetch('/api/memory/tree?key='+encodeURIComponent(key)).then(x=>x.json());
+    const nodesValue = r.nodes || [];
+    const linesValue = nodesValue.map(n => {
       const val = typeof n.value === 'object' ? JSON.stringify(n.value) : n.value;
       return '· '+n.key+' = '+String(val).slice(0,80)+' ['+n.fuente+']';
     });
-    alert(t('arbol_de')+': '+key+' ('+nodos.length+' '+t('nodos')+')\n\n'+lineas.join('\n'));
-  } catch(e){ toast(t('error')); }
+    alert(t("message.tree_of_b178dac8")+': '+key+' ('+nodesValue.length+' '+t("message.nodes_d6948c2e")+')\n\n'+linesValue.join('\n'));
+  } catch(e){ toast(t("message.error_ca00fccf")); }
 }
 
-async function borrarArbol(el){
+async function deleteTree(el){
   const key = el.dataset.key;
-  const motivo = prompt(t('Motivo legal del borrado del árbol:'), '');
-  if(motivo === null || !motivo.trim()){ toast(t('el motivo es obligatorio')); return; }
-  const categoria = (prompt(t('Categoría (etica|moral|peligroso|error|pii|legal|otro):'), 'legal') || 'legal').trim().toLowerCase() || 'legal';
-  const r = await fetch('/api/memory/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo, categoria})}).then(x=>x.json());
-  if(r.ok){ toast(t('propuesta de borrado registrada')+' — '+key); }
-  else { toast(t('error')+': '+(r.error||r.detalle||'')); }
-  loadDocumentos(); loadMemoriaTimeline(); loadMemory(); cargarRevocaciones();
+  const reasonValue = prompt(t("message.legal_reason_for_deleting_the_tree_e0634e72"), '');
+  if(reasonValue === null || !reasonValue.trim()){ toast(t("message.a_reason_is_required_6b6da6cf")); return; }
+  const categoryValue = (prompt(t("message.category_etica_moral_peligroso_error_pii_l_1e50dc30"), 'legal') || 'legal').trim().toLowerCase() || 'legal';
+  const r = await fetch('/api/memory/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, reason: reasonValue, category: categoryValue})}).then(x=>x.json());
+  if(r.ok){ toast(t("message.deletion_proposal_recorded_97612793")+' — '+key); }
+  else { toast(t("message.error_ca00fccf")+': '+(r.error||r.detalle||'')); }
+  loadDocuments(); loadMemoryTimeline(); loadMemory(); loadRevocations();
 }
 
-async function restaurarHecho(key){
-  const motivo = prompt(t('Motivo de la restauración:'), 'falsa alarma');
-  if(motivo === null) return;
-  const r = await fetch('/api/memory/restore', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, motivo})}).then(x=>x.json());
-  toast(r.ok ? t('restaurado')+': '+key : t('error')+': '+(r.error||''));
-  loadMemoriaTimeline(); loadSocMemoria(); loadMemory(); cargarRevocaciones();
+async function restoreFact(key){
+  const reasonValue = prompt(t("message.reason_for_restoration_880b0c74"), 'falsa alarma');
+  if(reasonValue === null) return;
+  const r = await fetch('/api/memory/restore', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, reason: reasonValue})}).then(x=>x.json());
+  toast(r.ok ? t("message.restored_826249fd")+': '+key : t("message.error_ca00fccf")+': '+(r.error||''));
+  loadMemoryTimeline(); loadSocMemory(); loadMemory(); loadRevocations();
 }
 
-async function votarRevocacion(el){
+async function voteRevocation(el){
   const key = el.dataset.k;
   const r = await fetch('/api/memory/vote', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key})}).then(x=>x.json());
-  if(r.ok && r.ejecutada){ toast(t('quorum alcanzado: borrado ejecutado')+' — '+key); }
-  else if(r.ok){ toast(t('voto registrado')+' ('+r.n_votos+'/'+r.quorum+') — '+key); }
-  else { toast(t('error')+': '+(r.error||r.detalle||'')); }
-  cargarRevocaciones(); loadMemoriaTimeline(); loadSocMemoria(); loadMemory();
+  if(r.ok && r.ejecutada){ toast(t("message.quorum_reached_deletion_executed_dde57d35")+' — '+key); }
+  else if(r.ok){ toast(t("message.vote_recorded_c81d1bad")+' ('+r.n_votos+'/'+r.quorum+') — '+key); }
+  else { toast(t("message.error_ca00fccf")+': '+(r.error||r.detalle||'')); }
+  loadRevocations(); loadMemoryTimeline(); loadSocMemory(); loadMemory();
 }
 
-async function cargarRevocaciones(){
+async function loadRevocations(){
   try {
-    const r = await fetch('/api/memory/revocaciones').then(x=>x.json());
-    if(!r.available){ $('rev_wrap').innerHTML = '<span class="muted">'+t('memoria no configurada')+'</span>'; $('rev_cards').innerHTML=''; return; }
+    const r = await fetch('/api/memory/revocations').then(x=>x.json());
+    if(!r.available){ $('rev_wrap').innerHTML = '<span class="muted">'+t("message.memory_not_configured_084da00e")+'</span>'; $('rev_cards').innerHTML=''; return; }
     $('rev_cards').innerHTML = [
-      [t('Quorum'), fmtInt(r.quorum), t('validadores requeridos')],
-      [t('Pendientes'), fmtInt(r.pendientes.length), t('esperando aprobación')],
+      [t("message.quorum_18ed8b6c"), fmtInt(r.quorum), t("message.validators_required_8b00f213")],
+      [t("message.pending_bb6e430c"), fmtInt(r.pendientes.length), t("message.awaiting_approval_23e9bc6f")],
     ].map(c=>`<div class="card"><div class="k">${c[0]}</div><div class="v">${c[1]}</div><div class="s">${c[2]}</div></div>`).join('');
-    if(!r.pendientes.length){ $('rev_wrap').innerHTML = '<span class="muted">'+t('sin revocaciones pendientes')+'</span>'; return; }
+    if(!r.pendientes.length){ $('rev_wrap').innerHTML = '<span class="muted">'+t("message.no_pending_revocations_36ec6e70")+'</span>'; return; }
     const rows = r.pendientes.map(p=>({ key:p.key, propuesta_por:p.propuesta_por, motivo:p.motivo, votos:p.n_votos, quorum:p.quorum, estado:p.estado }));
     const meta = {
       title:'Revocaciones multi-firma', desc:'Borrados propuestos que esperan quorum de validadores.',
       cols:[
         {key:'key', label:'key', help:'Hecho propuesto para borrar.', filter:'text', w:'200px'},
         {key:'motivo', label:'motivo', help:'Por qué se propone el borrado.', filter:'none', w:'220px', fmt:v=>escTrunc(v,40)},
-        {key:'propuesta_por', label:'propone', help:'Quién propuso.', filter:'text', w:'110px'},
-        {key:'votos', label:'votos', help:'Aprobaciones recibidas.', filter:'none', w:'90px', fmt:(v,row)=>`<b>${v}</b>/${row.quorum}`},
-        {key:'estado', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},
-        {key:'accion', label:'acción', help:'Aprobar (un validador distinto).', filter:'none', w:'130px', fmt:(v,row)=> canAct() ? `<button data-k="${esc(row.key)}" data-action="votarRevocacion">${t('Aprobar')}</button>` : ''},
+        {key:'proposed_by', label:'propone', help:'Quién propuso.', filter:'text', w:'110px'},
+        {key:'votes', label:'votos', help:'Aprobaciones recibidas.', filter:'none', w:'90px', fmt:(v,row)=>`<b>${v}</b>/${row.quorum}`},
+        {key:'status', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},
+        {key:'action', label:'acción', help:'Aprobar (un validador distinto).', filter:'none', w:'130px', fmt:(v,row)=> canAct() ? `<button data-k="${esc(row.key)}" data-action="voteRevocation">${t("message.approve_10a00fdf")}</button>` : ''},
       ]
     };
     mountTable('rev_wrap', meta, rows);
-  } catch(e){ $('rev_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+  } catch(e){ $('rev_wrap').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
-async function loadSocMemoria(){
+async function loadSocMemory(){
   try {
     const r = await fetch('/api/memory/soc').then(x=>x.json());
-    if(!r.available){ $('soc_wrap').innerHTML = '<span class="muted">'+t('memoria no configurada')+'</span>'; $('soc_cards').innerHTML=''; $('soc_cov_wrap').innerHTML=''; return; }
+    if(!r.available){ $('soc_wrap').innerHTML = '<span class="muted">'+t("message.memory_not_configured_084da00e")+'</span>'; $('soc_cards').innerHTML=''; $('soc_cov_wrap').innerHTML=''; return; }
     $('soc_cards').innerHTML = [
-      `<div class="card"><div class="k">${t('Marcados')}</div><div class="v" style="${r.n>0?'color:var(--bad)':''}">${fmtInt(r.n)}</div><div class="s">${t('potencialmente inseguros')}</div></div>`,
-      `<div class="card"><div class="k">${t('Sin cobertura')}</div><div class="v" style="${(r.n_sin_cobertura||0)>0?'color:var(--warn)':''}">${fmtInt(r.n_sin_cobertura||0)}</div><div class="s">${t('semántica multi-idioma')}</div></div>`,
+      `<div class="card"><div class="k">${t("message.flagged_c8b80cb7")}</div><div class="v" style="${r.n>0?'color:var(--bad)':''}">${fmtInt(r.n)}</div><div class="s">${t("message.potentially_unsafe_75a3f60c")}</div></div>`,
+      `<div class="card"><div class="k">${t("message.uncovered_389dcf64")}</div><div class="v" style="${(r.n_sin_cobertura||0)>0?'color:var(--warn)':''}">${fmtInt(r.n_sin_cobertura||0)}</div><div class="s">${t("message.multilingual_semantics_cf8e1e45")}</div></div>`,
     ].join('');
-    if(!r.flaggeados.length){ $('soc_wrap').innerHTML = '<span class="muted">'+t('sin contenido marcado')+'</span>'; }
+    if(!r.flaggeados.length){ $('soc_wrap').innerHTML = '<span class="muted">'+t("message.no_flagged_content_656aab5e")+'</span>'; }
     else {
-      const rows = r.flaggeados.map(x=>({ key:x.key, version:x.version, fuente:x.fuente, valor:x.value, soc:x.flags, severidad:socSevMax(x.flags), categoria:socCategorias(x.flags) }));
+      const rows = r.flaggeados.map(x=>({ key:x.key, version:x.version, fuente:x.fuente, valor:x.value, soc:x.flags, severidad:socMaxSeverity(x.flags), categoria:socCategories(x.flags) }));
       const meta = {
         title:'SOC de memoria', desc:'Contenido marcado por el detector estructural (revisión humana).',
         cols:[
-          {key:'severidad', label:'sev', help:'Severidad máxima de las reglas disparadas (P0 crítico, P1 sospechoso).', filter:'select', fmt:v=>sevBadge(v), w:'70px'},
+          {key:'severity', label:'sev', help:'Severidad máxima de las reglas disparadas (P0 crítico, P1 sospechoso).', filter:'select', fmt:v=>sevBadge(v), w:'70px'},
           {key:'key', label:'key', help:'Clave del hecho marcado.', filter:'text', w:'190px'},
           {key:'valor', label:'valor', help:'Contenido del hecho.', filter:'text', w:'240px', fmt:v=>escTrunc(v,50)},
-          {key:'categoria', label:'categoría', help:'Categorías (seguridad, secreto, privacidad, ofuscación, procedencia).', filter:'text', w:'120px'},
-          {key:'fuente', label:'fuente', help:'Fuente del hecho. Posa el cursor para ver la descripción.', filter:'select', fmt:v=>fuenteCell(v), w:'120px'},
+          {key:'category', label:'categoría', help:'Categorías (seguridad, secreto, privacidad, ofuscación, procedencia).', filter:'text', w:'120px'},
+          {key:'source', label:'fuente', help:'Fuente del hecho. Posa el cursor para ver la descripción.', filter:'select', fmt:v=>sourceCell(v), w:'120px'},
           {key:'soc', label:'soc', help:'Reglas disparadas.', filter:'text', w:'170px', fmt:v=>socBadges(v)},
           {key:'version', label:'v', help:'Versión.', filter:'text', w:'50px'},
-          {key:'accion', label:'acción', help:'Decodificar / borrar (multi-firma) / ver detalle completo.', filter:'none', w:'210px', fmt:(v,row)=> (canAct() ? `<button class="danger" data-k="${esc(row.key)}" data-action="borrarHecho">${t('Borrar')}</button> ` : '') + `<button data-val="${encodeURIComponent(JSON.stringify(row.valor))}" data-action="verDecodificar">${t('decodificar')}</button> ` + `<button data-k="${esc(row.key)}" data-action="verHistorial">${t('ver')}</button>`},
+          {key:'action', label:'acción', help:'Decodificar / borrar (multi-firma) / ver detalle completo.', filter:'none', w:'210px', fmt:(v,row)=> (canAct() ? `<button class="danger" data-k="${esc(row.key)}" data-action="deleteFact">${t("message.delete_d50a3d44")}</button> ` : '') + `<button data-val="${encodeURIComponent(JSON.stringify(row.valor))}" data-action="viewDecodedValue">${t("message.decode_2ff1a41c")}</button> ` + `<button data-k="${esc(row.key)}" data-action="viewHistory">${t("message.view_cf542ada")}</button>`},
         ]
       };
       mountTable('soc_wrap', meta, rows);
@@ -1997,188 +2034,188 @@ async function loadSocMemoria(){
         cols:[
           {key:'key', label:'key', help:'Hecho sin cobertura semántica.', filter:'text', w:'240px'},
           {key:'scripts', label:'scripts', help:'Script(s) no-latinos detectados.', filter:'text', w:'140px'},
-          {key:'fuente', label:'fuente', help:'Fuente del hecho. Posa el cursor para ver la descripción.', filter:'select', fmt:v=>fuenteCell(v), w:'130px'},
+          {key:'source', label:'fuente', help:'Fuente del hecho. Posa el cursor para ver la descripción.', filter:'select', fmt:v=>sourceCell(v), w:'130px'},
           {key:'version', label:'v', help:'Versión.', filter:'text', w:'60px'},
         ]
       };
       mountTable('soc_cov_wrap', covMeta, covRows);
     }
-  } catch(e){ $('soc_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+  } catch(e){ $('soc_wrap').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
-async function verLinaje(el){
+async function viewLineage(el){
   const version = Number(el.dataset.version);
   const r = await fetch('/api/memory/lineage?version='+version+'&dir=up').then(x=>x.json());
-  if(!r.available || !r.nodes.length){ toast(t('No lineage for version')+' '+version); return; }
-  $('lin_title').textContent = t('Procedencia (linaje hacia las raíces) de v')+version;
+  if(!r.available || !r.nodes.length){ toast(t("message.no_lineage_for_version_15961501")+' '+version); return; }
+  $('lin_title').textContent = t("message.provenance_lineage_toward_roots_of_v_2b101675")+version;
   $('lin_body').innerHTML = r.nodes.map(n=>{
-    const b = n.authority ? '<span class="badge b-ok">'+t('canónico')+'</span>' : (n.verified?'<span class="badge b-warn">'+t('verified')+'</span>':'<span class="badge b-warn">'+t('unverified')+'</span>');
+    const b = n.authority ? '<span class="badge b-ok">'+t("message.canonical_39f8c16b")+'</span>' : (n.verified?'<span class="badge b-warn">'+t("message.verified_1c34f887")+'</span>':'<span class="badge b-warn">'+t("message.unverified_97b7e2db")+'</span>');
     return `<div style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="mono">v${n.version} · ${esc(n.key)}</span> ${b}`+
-      `<span class="muted"> fuente=${fuenteCell(n.fuente)} · ${esc(shortJson(n.value))}</span></div>`;
-  }).join('') || '<span class="muted">'+t('sin nodos')+'</span>';
+      `<span class="muted"> fuente=${sourceCell(n.fuente)} · ${esc(shortJson(n.value))}</span></div>`;
+  }).join('') || '<span class="muted">'+t("message.no_nodes_e59b7163")+'</span>';
   $('lin_modal').style.display = 'flex';
 }
 
-async function loadObservabilidad(){
+async function loadObservability(){
   try {
-    const r = await fetch('/api/observabilidad').then(x=>x.json());
+    const r = await fetch('/api/observability').then(x=>x.json());
     const e = r.enforcement || {};
     const rows = Object.entries(e).map(([k,v])=>({ metrica:k, estado:v.instrumentado?'instrumentado':'pendiente', detalle:v.detalle||'' }));
     mountTable('obs_enforcement', TABLES.obs_enforcement, rows);
-  } catch(e){ $('obs_enforcement').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+  } catch(e){ $('obs_enforcement').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
-async function loadIncidentes(){
+async function loadIncidents(){
   try {
-    const r = await fetch('/api/incidentes').then(x=>x.json());
-    const activos = r.activos || [];
-    const historia = r.historia || [];
-    $('active_incidents').innerHTML = activos.length
-      ? '<span class="badge b-bad">'+activos.length+' '+t('incidentes activos (bloqueado)')+'</span>'
-      : '<span class="badge b-ok">'+t('sin incidentes activos')+'</span>';
-    const rows = historia.map(i=>({ id:i.id, vector:i.vector||'', problema:i.problema||i.modo_escape||'',
-      comando:i.comando||i.detalle||'', agente:i.agent_id||'', estado_agente:i.estado_agente||'', estado:i.estado, mitigacion:i.mitigacion||'' }));
-    mountTable('incidents_wrap', TABLES.incidentes, rows);
-  } catch(e){ $('active_incidents').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+    const r = await fetch('/api/incidents').then(x=>x.json());
+    const activeItems = r.active || [];
+    const historyValue = r.history || [];
+    $('active_incidents').innerHTML = activeItems.length
+      ? '<span class="badge b-bad">'+activeItems.length+' '+t("message.active_incidents_blocked_1665a1e1")+'</span>'
+      : '<span class="badge b-ok">'+t("message.no_active_incidents_498c8bac")+'</span>';
+    const rows = historyValue.map(i=>({ id:i.id, vector:i.vector||'', problema:i.problem||i.escape_mode||'',
+      comando:i.command||i.detail||'', agente:i.agent_id||'', estado_agente:i.agent_status||'', estado:i.status, mitigacion:i.mitigation||'' }));
+    mountTable('incidents_wrap', TABLES.incidents, rows);
+  } catch(e){ $('active_incidents').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
-async function proponerAccion(tipoAccion, objetivo, motivo, payload){
+async function proposeAction(actionType, targetValue, reasonValue, payload){
   try {
-    const r = await fetch('/api/acciones/proponer', {method:'POST',
+    const r = await fetch('/api/actions/propose', {method:'POST',
       headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({tipo_accion:tipoAccion, objetivo, motivo, payload:payload||{}})}).then(x=>x.json());
-    if(r.directa){ toast(t('directo (un solo usuario)')+': '+objetivo); }
-    else if(r.ok){ toast(t('propuesta registrada (quorum')+' '+r.quorum+') — '+objetivo); }
-    else { toast(t('error')+': '+(r.error||r.detalle||'')); }
-    loadIncidentes(); loadHerramientas(); loadAcciones();
+      body: JSON.stringify({action_type:actionType, target: targetValue, reason: reasonValue, payload:payload||{}})}).then(x=>x.json());
+    if(r.direct){ toast(t("message.direct_single_user_5b679129")+': '+targetValue); }
+    else if(r.ok){ toast(t("message.proposal_registered_quorum_706eaae2")+' '+r.quorum+') — '+targetValue); }
+    else { toast(t("message.error_ca00fccf")+': '+(r.error||r.detail||'')); }
+    loadIncidents(); loadTools(); loadActions();
     return r;
-  } catch(e){ toast(t('error de red')); return {ok:false}; }
+  } catch(e){ toast(t("message.network_error_a40fae17")); return {ok:false}; }
 }
 
-async function votarAccion(el){
+async function voteAction(el){
   const hash = el.dataset.hash;
   try {
-    const r = await fetch('/api/acciones/votar', {method:'POST',
-      headers:{'Content-Type':'application/json'}, body: JSON.stringify({hash_propuesta:hash})}).then(x=>x.json());
-    if(r.ok && r.ejecutada){ toast(t('ejecutada')+' — '+r.tipo_accion+': '+r.objetivo); }
-    else if(r.ok){ toast(t('voto registrado')+' ('+r.n_votos+'/'+r.quorum+')'); }
-    else { toast(t('error')+': '+(r.error||r.detalle||'')); }
-    loadIncidentes(); loadHerramientas(); loadAcciones();
-  } catch(e){ toast(t('error de red')); }
+    const r = await fetch('/api/actions/vote', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({proposal_hash:hash})}).then(x=>x.json());
+    if(r.ok && r.executed){ toast(t("message.executed_6f17123e")+' — '+r.action_type+': '+r.target); }
+    else if(r.ok){ toast(t("message.vote_recorded_c81d1bad")+' ('+r.vote_count+'/'+r.quorum+')'); }
+    else { toast(t("message.error_ca00fccf")+': '+(r.error||r.detail||'')); }
+    loadIncidents(); loadTools(); loadActions();
+  } catch(e){ toast(t("message.network_error_a40fae17")); }
 }
 
-async function rehabilitar(el){
+async function rehabilitate(el){
   const id = el.dataset.iid;
-  await proponerAccion('rehabilitar_incidente', id, 'descuarentenar', {});
+  await proposeAction('rehabilitate_incident', id, 'descuarentenar', {});
 }
 
-async function parchar(el){
+async function patchIncident(el){
   const id = el.dataset.iid;
-  const mitigacion = prompt(t('Mitigación aplicada (quitar la capacidad de amenaza):'), '');
-  if(mitigacion === null) return;
-  await proponerAccion('parchear_rehabilitar_incidente', id, 'parchear y quitar', {mitigacion});
+  const mitigationValue = prompt(t("message.applied_mitigation_remove_the_threat_capab_e5791b71"), '');
+  if(mitigationValue === null) return;
+  await proposeAction('patch_rehabilitate_incident', id, 'parchear y quitar', {mitigation: mitigationValue});
 }
 
-async function cuarentenar(id){
-  const r = await fetch('/api/incidentes/cuarentenar', {method:'POST',
-    headers:{'Content-Type':'application/json'}, body: JSON.stringify({id, motivo:'cuarentena manual'})}).then(x=>x.json());
-  toast(r.ok ? t('en cuarentena')+': '+id : t('error')+': '+(r.error||''));
-  loadIncidentes();
+async function quarantineIncident(id){
+  const r = await fetch('/api/incidents/quarantine', {method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({id, reason:'cuarentena manual'})}).then(x=>x.json());
+  toast(r.ok ? t("message.in_quarantine_e7e9908c")+': '+id : t("message.error_ca00fccf")+': '+(r.error||''));
+  loadIncidents();
 }
 
-async function eliminarIncidente(el){
+async function deleteIncident(el){
   const id = el.dataset.iid;
-  if(!confirm(t('¿Eliminar permanentemente el agente de este incidente (')+id+t(')? Esta acción es terminal.'))) return;
-  await proponerAccion('eliminar_incidente', id, 'eliminado por humano', {motivo:'eliminado por humano'});
+  if(!confirm(t("message.permanently_delete_the_agent_of_this_incid_66266409")+id+t("message.this_action_is_terminal_7f9f6a4a"))) return;
+  await proposeAction('delete_incident', id, 'eliminado por humano', {reason:'eliminado por humano'});
 }
 
-async function loadAcciones(){
+async function loadActions(){
   try {
-    const r = await fetch('/api/acciones').then(x=>x.json());
-    const p = (r && r.pendientes) || [];
-    if(!r || !r.available){ $('actions_wrap').innerHTML = '<span class="muted">'+t('memoria no configurada')+'</span>'; return; }
-    if(!p.length){ $('actions_wrap').innerHTML = '<span class="muted">'+t('Sin acciones gobernadas pendientes.')+'</span>'; return; }
-    const rows = p.map(a=>({ hash:a.hash_propuesta, tipo:a.tipo_accion, objetivo:a.objetivo,
-      propone:a.propuesta_por||'', motivo:a.motivo||'', votos:a.n_votos, quorum:a.quorum, estado:a.estado||'' }));
+    const r = await fetch('/api/actions').then(x=>x.json());
+    const p = (r && r.pending) || [];
+    if(!r || !r.available){ $('actions_wrap').innerHTML = '<span class="muted">'+t("message.memory_not_configured_084da00e")+'</span>'; return; }
+    if(!p.length){ $('actions_wrap').innerHTML = '<span class="muted">'+t("message.no_pending_governed_actions_fbc8bc8e")+'</span>'; return; }
+    const rows = p.map(a=>({ hash:a.proposal_hash, tipo:a.action_type, objetivo:a.target,
+      propone:a.proposed_by||'', motivo:a.reason||'', votos:a.vote_count, quorum:a.quorum, estado:a.status||'' }));
     const meta = {
       title:'Acciones gobernadas', desc:'Acciones de seguridad propuestas que esperan quorum de validadores.',
       cols:[
-        {key:'tipo', label:'acción', help:'Tipo de acción de seguridad.', filter:'text', w:'180px'},
+        {key:'type', label:'acción', help:'Tipo de acción de seguridad.', filter:'text', w:'180px'},
         {key:'objetivo', label:'objetivo', help:'Incidente o herramienta sobre la que aplica.', filter:'text', w:'150px'},
         {key:'propone', label:'propone', help:'Quién propuso la acción.', filter:'text', w:'100px'},
         {key:'motivo', label:'motivo', help:'Por qué se propone.', filter:'text', w:'180px', fmt:v=>escTrunc(v,40)},
-        {key:'votos', label:'votos', help:'Aprobaciones recibidas.', filter:'none', w:'80px', fmt:(v,row)=>`<b>${v}</b>/${row.quorum}`},
-        {key:'estado', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},
-        {key:'accion', label:'acción', help:'Votar (un validador distinto del proponente).', filter:'none', w:'110px', fmt:(v,row)=> (canAct() && row.propone !== ME.username ? `<button data-hash="${esc(row.hash)}" data-action="votarAccion">${t('Votar')}</button>` : '')},
+        {key:'votes', label:'votos', help:'Aprobaciones recibidas.', filter:'none', w:'80px', fmt:(v,row)=>`<b>${v}</b>/${row.quorum}`},
+        {key:'status', label:'estado', help:'pendiente/aprobada.', filter:'select', w:'90px'},
+        {key:'action', label:'acción', help:'Votar (un validador distinto del proponente).', filter:'none', w:'110px', fmt:(v,row)=> (canAct() && row.propone !== ME.username ? `<button data-hash="${esc(row.hash)}" data-action="voteAction">${t("message.vote_a032079b")}</button>` : '')},
       ]
     };
     mountTable('actions_wrap', meta, rows);
-  } catch(e){ $('actions_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+  } catch(e){ $('actions_wrap').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
-async function loadHerramientas(){
+async function loadTools(){
   try {
-    const r = await fetch('/api/herramientas').then(x=>x.json());
-    const hs = r.herramientas || [];
+    const r = await fetch('/api/tools').then(x=>x.json());
+    const hs = r.tools || [];
     if(!hs.length){
-      $('tools_wrap').innerHTML = '<span class="muted">'+t('Sin herramientas solicitadas. Cuando un agente ejecute «solicitar_herramienta», aparecerá acá la solicitud con el botón «aprobar instalación» (visible para admin/usuario).')+'</span>';
+      $('tools_wrap').innerHTML = '<span class="muted">'+t("message.no_tools_requested_when_an_agent_runs_soli_8177ff43")+'</span>';
       return;
     }
-    const rows = hs.map(h=>({ id:h.id, estado:h.estado, origen:h.origen||'', hash:h.hash_scan||'' }));
-    mountTable('tools_wrap', TABLES.herramientas, rows);
-  } catch(e){ $('tools_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+    const rows = hs.map(h=>({ id:h.id, estado:h.status, origen:h.origin||'', hash:h.hash_scan||'' }));
+    mountTable('tools_wrap', TABLES.tools, rows);
+  } catch(e){ $('tools_wrap').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
-async function herramientaAccion(el){
-  const id = el.dataset.tool; const accion = el.dataset.op;
-  return _herramientaAccion(id, accion);
+async function toolAction(el){
+  const id = el.dataset.tool; const actionValue = el.dataset.op;
+  return _toolAction(id, actionValue);
 }
 
-async function _herramientaAccion(id, accion, extra){
+async function _toolAction(id, actionValue, extra){
   // Actions that DEGRADE security → validator quorum (governed propose/execute).
-  if(accion === 'aprobar_instalacion'){
-    return proponerAccion('aprobar_instalacion_herramienta', id, 'aprobar instalación', {});
+  if(actionValue === 'approve_installation'){
+    return proposeAction('approve_tool_installation', id, 'aprobar instalación', {});
   }
-  if(accion === 'aprobar_cableado'){
-    return proponerAccion('aprobar_cableado_herramienta', id, 'aprobar cableado', {});
+  if(actionValue === 'approve_wiring'){
+    return proposeAction('approve_tool_wiring', id, 'aprobar cableado', {});
   }
   try {
-    const r = await fetch('/api/herramientas/accion', {method:'POST',
+    const r = await fetch('/api/tools/action', {method:'POST',
       headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(Object.assign({tool_id:id, accion}, extra||{}))}).then(x=>x.json());
-    toast(r.ok ? accion+' '+t('ok') : t('error')+': '+(r.error||r.detalle||''));
-    loadHerramientas();
-  } catch(e){ toast(t('error de red')); }
+      body: JSON.stringify(Object.assign({tool_id:id, action: actionValue}, extra||{}))}).then(x=>x.json());
+    toast(r.ok ? actionValue+' '+t("message.ok_2689367b") : t("message.error_ca00fccf")+': '+(r.error||r.detalle||''));
+    loadTools();
+  } catch(e){ toast(t("message.network_error_a40fae17")); }
 }
 
-function marcarInstalada(el){
+function markInstalled(el){
   const id = el.dataset.tool;
-  const path = prompt(t('ruta del artefacto instalado (archivo o directorio):'), '');
+  const path = prompt(t("message.path_of_the_installed_artifact_file_or_dir_2b40b486"), '');
   if (path === null || !path.trim()) return;
-  const origen = prompt(t('origen (internet | repo_privado):'), 'repo_privado');
-  if (origen === null) return;
-  _herramientaAccion(id, 'escanear_instalar', {path: path.trim(), origen});
+  const originValue = prompt(t("message.origin_internet_repo_privado_46efd9f6"), 'repo_privado');
+  if (originValue === null) return;
+  _toolAction(id, 'scan_install', {path: path.trim(), origin: originValue});
 }
 
-async function loadInventario(){
+async function loadInventory(){
   try {
-    const r = await fetch('/api/inventario').then(x=>x.json());
-    const bs = r.binarios || [];
-    const v = r.vulnerabilidades || {};
+    const r = await fetch('/api/inventory').then(x=>x.json());
+    const bs = r.binaries || [];
+    const v = r.vulnerabilities || {};
     $('inv_hint').textContent = 'mathlib: '+ (r.mathlib_version||'—') +
-      ' · '+t('paquetes python')+': '+ (r.n_paquetes_python||0) +
-      ' · '+t('deps rotas')+': '+ ((v.pip_check_roto||[]).length) +
-      ' · '+t('CVE scanner')+': '+ (v.cve_scanner||t('ninguno'));
-    const rows = bs.map(b=>({ nombre:b.nombre, disponible:b.disponible?'sí':'no', version:b.version||'' }));
-    mountTable('inventory_wrap', TABLES.inventario, rows);
-  } catch(e){ $('inventory_wrap').innerHTML = '<span class="muted">'+t('no disponible')+'</span>'; }
+      ' · '+t("message.python_packages_e4302554")+': '+ (r.python_package_count||0) +
+      ' · '+t("message.broken_deps_92688b36")+': '+ ((v.broken_dependencies||[]).length) +
+      ' · '+t("message.cve_scanner_dff1b4e2")+': '+ (v.cve_scanner||t("message.none_3f695d04"));
+    const rows = bs.map(b=>({ nombre:b.name, disponible:b.available?'sí':'no', version:b.version||'' }));
+    mountTable('inventory_wrap', TABLES.inventory, rows);
+  } catch(e){ $('inventory_wrap').innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>'; }
 }
 
-async function generarManifiesto(){
+async function generateManifest(){
   try {
-    const r = await fetch('/api/inventario/manifiesto', {method:'POST'}).then(x=>x.json());
-    toast(r.ok ? (t('manifiesto')+': '+r.hash.slice(0,16)+'…') : (t('error')+': '+(r.error||'')));
-  } catch(e){ toast(t('error de red')); }
+    const r = await fetch('/api/inventory/manifest', {method:'POST'}).then(x=>x.json());
+    toast(r.ok ? (t("message.manifest_f4a7768c")+': '+r.hash.slice(0,16)+'…') : (t("message.error_ca00fccf")+': '+(r.error||'')));
+  } catch(e){ toast(t("message.network_error_a40fae17")); }
 }
 
 const LLM_PRESETS = [
@@ -2220,22 +2257,22 @@ function applyLLMState(r){
 }
 
 function refreshApiKeyField(){
-  const prov = $('llm_provider').value;
-  const k = LLM_API_KEYS[prov] || null;
+  const provenanceValue = $('llm_provider').value;
+  const k = LLM_API_KEYS[provenanceValue] || null;
   const has = !!(k && k.set);
   const inp = $('llm_api_key');
   inp.value = '';                    // never carry a key between providers
   inp.disabled = has;                // prevents autofill from overwriting the saved key
   LLM_KEY_EDIT = !has;
-  inp.placeholder = has ? '' : t('llm_api_key_ph');
+  inp.placeholder = has ? '' : t("message.paste_api_key_empty_unchanged_829b4297");
   $('llm_key_saved').textContent = !has
-    ? t('llm_key_sin_guardar').replace('{prov}', prov)
-    : t('llm_key_guardada').replace('{prov}', prov).replace('{masked}', k.masked);
+    ? t("message.no_key_saved_for_prov_9de8817a").replace('{prov}', provenanceValue)
+    : t("message.key_saved_for_prov_masked_6bdf61f2").replace('{prov}', provenanceValue).replace('{masked}', k.masked);
   $('llm_key_replace').style.display = has ? '' : 'none';
   $('llm_key_delete').style.display = has ? '' : 'none';
-  $('llm_status').textContent = (prov && prov !== LLM_SAVED_PROVIDER)
-    ? t('llm_cambio_sin_guardar').replace('{prov}', prov).replace('{activo}', LLM_SAVED_PROVIDER || '—')
-    : t('llm_activo').replace('{prov}', prov);
+  $('llm_status').textContent = (provenanceValue && provenanceValue !== LLM_SAVED_PROVIDER)
+    ? t("message.change_to_prov_not_saved_active_activo_3a097a2b").replace('{prov}', provenanceValue).replace('{activo}', LLM_SAVED_PROVIDER || '—')
+    : t("message.active_prov_511f3f23").replace('{prov}', provenanceValue);
   updateModelLoadButton();
 }
 
@@ -2249,36 +2286,36 @@ function llmKeyReplace(){
 }
 
 function llmKeyDelete(){
-  const prov = $('llm_provider').value;
-  if(!prov) return;
+  const provenanceValue = $('llm_provider').value;
+  if(!provenanceValue) return;
   fetch('/api/llm/key/delete', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({provider: prov})}).then(x=>x.json()).then(r=>{
-      if(r.ok){ LLM_KEY_EDIT = true; applyLLMState(r.config); toast(t('llm_guardado')); }
-      else { $('llm_status').textContent = r.error || t('error'); }
+    body: JSON.stringify({provider: provenanceValue})}).then(x=>x.json()).then(r=>{
+      if(r.ok){ LLM_KEY_EDIT = true; applyLLMState(r.config); toast(t("message.configuration_saved_8f3abdc4")); }
+      else { $('llm_status').textContent = r.error || t("message.error_ca00fccf"); }
     });
 }
 
 async function regenerateGatewayKey(){
   try {
     const r = await fetch('/api/llm/gateway_key/regenerate', {method:'POST'}).then(x=>x.json());
-    if(r.ok && r.gateway_key){ toast(t('gateway_key')+': '+r.gateway_key); loadLLMConfig(); }
-    else { toast(r.error || t('error')); }
-  } catch(e){ toast(t('error')); }
+    if(r.ok && r.gateway_key){ toast(t("message.gateway_key_3621d288")+': '+r.gateway_key); loadLLMConfig(); }
+    else { toast(r.error || t("message.error_ca00fccf")); }
+  } catch(e){ toast(t("message.error_ca00fccf")); }
 }
 
 async function copyGatewayKey(){
   try {
     const r = await fetch('/api/llm/gateway_key').then(x=>x.json());
-    if(!r.ok || !r.gateway_key){ toast(r.error || t('error')); return; }
+    if(!r.ok || !r.gateway_key){ toast(r.error || t("message.error_ca00fccf")); return; }
     const key = r.gateway_key;
     $('llm_gateway_key').textContent = key;   // reveal the key (visible/copyable)
     try {
       await navigator.clipboard.writeText(key);
-      toast(t('gateway_copiada'));
+      toast(t("message.key_copied_55a62ba6"));
     } catch(e){
-      toast(t('gateway_copiar_manual'));
+      toast(t("message.copy_the_key_manually_32be71c8"));
     }
-  } catch(e){ toast(t('error')); }
+  } catch(e){ toast(t("message.error_ca00fccf")); }
 }
 
 const MODEL_CUSTOM = '__custom__';
@@ -2391,11 +2428,11 @@ async function loadProviderModels(autoFree){
       // Show ALL (or only free) and let the user filter by type/free afterwards.
       $('llm_model_type').value = 'all';
       applyTypeFilter(false);
-      $('llm_free_count').textContent = FREE_MODELS.length + ' ' + t('llm_modelos');
+      $('llm_free_count').textContent = FREE_MODELS.length + ' ' + t("message.models_4f305a92");
     } else {
-      $('llm_free_count').textContent = r.error || t('error');
+      $('llm_free_count').textContent = r.error || t("message.error_ca00fccf");
     }
-  } catch(e){ if(req === MODELS_REQ) $('llm_free_count').textContent = t('error'); }
+  } catch(e){ if(req === MODELS_REQ) $('llm_free_count').textContent = t("message.error_ca00fccf"); }
 }
 
 function llmLocalToggle(){
@@ -2413,10 +2450,10 @@ async function loadLLMConfig(){
     $('llm_local_model').value = ll.model || 'local';
     llmLocalToggle();
     SAVED_LLM = { provider: r.provider || '', model: r.model || '', model_type: r.model_type || '', base_url: r.base_url || '' };
-    const prov = r.provider || 'openrouter';
-    const known = LLM_PRESETS.some(p => p.value === prov);
+    const provenanceValue = r.provider || 'openrouter';
+    const known = LLM_PRESETS.some(p => p.value === provenanceValue);
     $('llm_provider').innerHTML = LLM_PRESETS.map(p => `<option value="${p.value}">${p.label}</option>`).join('');
-    $('llm_provider').value = known ? prov : 'custom';
+    $('llm_provider').value = known ? provenanceValue : 'custom';
     $('llm_base_url').value = r.base_url || '';
     applyLLMState(r);
     loadProviderModels(false);   // auto-load the catalog on entering the tab
@@ -2433,14 +2470,14 @@ async function loadLLMConfig(){
     const _initial = (_curIds.length && _curVal) ? _curVal : (r.model || '');
     refreshModelSelect('llm_model','llm_model_custom', _curIds, _initial);
     const _am = $('llm_active_model');
-    if(_am) _am.textContent = t('llm_modelo_activo') + ': ' + (r.model || '—') + (r.model_type ? ' (' + t('llm_type_' + r.model_type) + ')' : '');
+    if(_am) _am.textContent = t("message.active_model_6e208e25") + ': ' + (r.model || '—') + (r.model_type ? ' (' + t('llm_type_' + r.model_type) + ')' : '');
     $('llm_gateway_url').textContent = (window.location.origin || 'https://localhost:8787') + '/v1';
-    $('llm_gateway_key').textContent = r.gateway_key_set ? r.gateway_key_masked : t('gateway_key_falta');
+    $('llm_gateway_key').textContent = r.gateway_key_set ? r.gateway_key_masked : t("message.not_set_44a3c190");
     $('btn_gateway_key').style.display = isAdmin() ? '' : 'none';
     $('btn_gateway_copy').style.display = isAdmin() ? '' : 'none';
     $('btn_llm_save').style.display = isAdmin() ? '' : 'none';
     $('btn_llm_test').style.display = canAct() ? '' : 'none';
-  } catch(e){ $('llm_status').textContent = t('error'); }
+  } catch(e){ $('llm_status').textContent = t("message.error_ca00fccf"); }
 }
 
 async function saveLLMConfig(){
@@ -2471,22 +2508,22 @@ async function saveLLMConfig(){
     // Explicit feedback: say WHICH model is now active (not a generic "saved").
     const saved = (r.config && r.config.model) || model;
     const savedType = (r.config && r.config.model_type) || t || '';
-    toast(t('llm_guardado') + ': ' + saved + (savedType ? ' (' + savedType + ')' : ''));
+    toast(t("message.configuration_saved_8f3abdc4") + ': ' + saved + (savedType ? ' (' + savedType + ')' : ''));
     SAVED_LLM = { provider: r.config.provider || '', model: r.config.model || '', model_type: r.config.model_type || '', base_url: r.config.base_url || '' };
     applyLLMState(r.config);   // P0-A fix: update state with the server response (do not reload)
-  } else { $('llm_status').textContent = r.error || t('error'); }
+  } else { $('llm_status').textContent = r.error || t("message.error_ca00fccf"); }
 }
 
 async function testLLM(){
   const body = { base_url: $('llm_base_url').value.trim(), provider: $('llm_provider').value };
   const key = $('llm_api_key').value;
   if(key) body.api_key = key;
-  $('llm_status').textContent = t('probar_conexion') + '…';
+  $('llm_status').textContent = t("message.test_connection_6b676241") + '…';
   const r = await fetch('/api/llm/test', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}).then(x=>x.json());
-  $('llm_status').textContent = r.ok ? r.detalle : (r.error || t('error'));
+  $('llm_status').textContent = r.ok ? r.detalle : (r.error || t("message.error_ca00fccf"));
 }
 
-async function loadClarificaciones(){
+async function loadClarifications(){
   try {
     const r = await fetch('/api/chat/clarifications').then(x=>x.json());
     const box = $('clarif_box');
@@ -2496,12 +2533,12 @@ async function loadClarificaciones(){
     if(!list.length){ box.innerHTML = ''; return; }
     box.innerHTML = '<div style="background:#4a1515;color:#ffd7d7;padding:8px 10px;border:1px solid #b33;border-radius:6px;font-size:12px">' +
       '⚠️ ' + list.length + ' clarificación(es) pendiente(s) (key revocada) ' +
-      '<button data-action="resolverClarificaciones">Resolver</button>' +
+      '<button data-action="resolveClarifications">Resolver</button>' +
       '</div>';
   } catch(e){}
 }
 
-async function resolverClarificaciones(el){
+async function resolveClarifications(el){
   
   const list = window._clarif_pending || [];
   for(const c of list){
@@ -2513,7 +2550,7 @@ async function resolverClarificaciones(el){
     await fetch('/api/chat/clarify', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({id: c.id, intent: supersede ? 'supersede' : 'relearn'})}).then(x=>x.json());
   }
-  loadClarificaciones();
+  loadClarifications();
 }
 
 async function refresh(){
@@ -2522,7 +2559,7 @@ async function refresh(){
     if(!me.ok){ showLogin(); return; }
     ME = me.user;
   } catch(e){ return; }
-  await Promise.all([loadComponents(), loadObservabilidad(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidentes(), loadHerramientas(), loadAcciones(), loadMemoriaTimeline(), loadSocMemoria(), cargarRevocaciones(), loadDocumentos(), loadServicios(), loadVmConfig(), loadEgreso(), loadClarificaciones()]);
+  await Promise.all([loadComponents(), loadObservability(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidents(), loadTools(), loadActions(), loadMemoryTimeline(), loadSocMemory(), loadRevocations(), loadDocuments(), loadServices(), loadVmConfig(), loadEgress(), loadClarifications()]);
 }
 
 $('mem_q').addEventListener('input', ()=>loadMemory());

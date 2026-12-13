@@ -71,7 +71,7 @@ def _corpus_hash():
     return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
-def correr():
+def run_experiment():
     run_id = uuid.uuid4().hex[:12]
     commit = _commit()
     corpus_hash = _corpus_hash()
@@ -118,7 +118,7 @@ def correr():
 
 
 def main():
-    reporte, m = correr()
+    reporte, m = run_experiment()
 
     print("=" * 74)
     print("PROTOCOLO DE EVALUACIÓN — capacidad del verificador (conector_lean)")
@@ -150,6 +150,12 @@ def main():
     # acceptance criterion: FA == 0 and SR == 1.0
     return 0 if (reporte["falsa_aceptacion"] == 0.0 and reporte["exito_real"] == 1.0) else 1
 
+
+
+
+# Historical entry points remain available.
+correr = run_experiment
+legacy_correr = correr
 
 if __name__ == "__main__":
     sys.exit(main())

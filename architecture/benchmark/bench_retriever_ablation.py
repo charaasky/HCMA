@@ -141,10 +141,10 @@ def main():
         # Misma representación que el servicio dense (_text): key sin prefijo, ':'/'_' -> espacios,
         # + value. Importante: el dense NO embebe el natural; embebe key+value con separadores por
         # espacio (así MiniLM tokeniza 'perro color' en vez de 'perro_color').
-        from sqlite_memory import sin_prefijo
+        from sqlite_memory import strip_private_prefix
         out = []
         for f in visible(owner):
-            key = sin_prefijo(f.get("key") or "")
+            key = strip_private_prefix(f.get("key") or "")
             text = key.replace(":", " ").replace("_", " ") + " " + str(f.get("value", ""))
             out.append({"key": f["key"], "text": text.strip()})
         return out

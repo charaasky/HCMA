@@ -90,7 +90,7 @@ def test_exact_host_without_wildcard():
         check("rechaza host con wildcard", True)
 
 
-def test_egresar_rechaza_no_canonico():
+def test_egress_rejects_noncanonical():
     # intent con campo descriptivo => ProxyError/valida falla, nunca egresa
     r = PX.egresar_intent(dict(HTTP_OK, resumen="x"))
     check("egresar_intent rechaza campo descriptivo", r["ok"] is False and r.get("bloqueado") is True)
@@ -148,7 +148,7 @@ def test_sent_but_failed_records_ledger():
         r = PX.egresar_intent(HTTP_OK, nonce="n-b2", epoch=1, action_hash="h-b2")
         check("sent-but-oversized => bloqueado", r["ok"] is False and r.get("bloqueado") is True)
         lg = LE.ExecutionLedger(os.path.join(tmp, "ejecucion.log"))
-        entries, integra = lg.leer()
+        entries, integra = lg.read()
         check("ledger registra la exfiltración", len(entries) == 1 and integra)
         check("ledger estado=enviado", bool(entries) and entries[0].get("estado") == "enviado")
         check("el request efectivamente salió (sendall)", "sent" in captured)
@@ -187,7 +187,7 @@ if __name__ == "__main__":
     test_firewall_default_deny()
     test_firewall_permite_public()
     test_exact_host_without_wildcard()
-    test_egresar_rechaza_no_canonico()
+    test_egress_rejects_noncanonical()
     test_snapshot_determinista()
     test_sent_but_failed_records_ledger()
     test_dns_timeout_enforced()

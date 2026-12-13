@@ -87,7 +87,7 @@ def _flatten(v):
         yield "" if v is None else str(v)
 
 
-def _sin_prefijo(key):
+def _strip_private_prefix(key):
     """`u:<dueño>:perra:color` -> `perra:color` (misma regla que sqlite_memory.sin_prefijo)."""
     if isinstance(key, str) and key.startswith("u:"):
         partes = key.split(":", 2)
@@ -96,7 +96,7 @@ def _sin_prefijo(key):
     return key
 
 
-def _search(memory, method, q, top_k, usuario, strict=False):
+def _search(memory, method, q, top_k, user, strict=False):
     """Calls memory.search / search_claimed with SCOPE. If there is a `usuario` and the backend
     does not accept `usuario` (e.g. the RAM prototype), returns [] (fail-closed: no scope, no
     search).
@@ -110,8 +110,8 @@ def _search(memory, method, q, top_k, usuario, strict=False):
         # solo no hay candidatos claimed. `strict` no cambia esto.
         return []
     kwargs = {"top_k": top_k}
-    if usuario is not None:
-        kwargs["usuario"] = usuario
+    if user is not None:
+        kwargs["usuario"] = user
     if strict:
         kwargs["strict"] = True
     try:
@@ -141,7 +141,7 @@ def _evaluate(cands, Q):
     for c in cands:
         key = c.get("key") or ""
         # el prefijo de dueño (u:<dueño>:) no es contenido: no debe bajar la cobertura de la key
-        K = set(_norm_tokens(_sin_prefijo(key)))
+        K = set(_norm_tokens(_strip_private_prefix(key)))
         V = set(_norm_tokens(_plain(c.get("value"))))
         if not K:
             continue
@@ -174,7 +174,23 @@ def _rank(items):
     return items
 
 
-def resolve(query, memory, top_k=5, usuario=None):
+import functools as _user_compat_functools
+
+
+def _accept_legacy_user_keyword(function):
+    """Keep accepting the historical usuario keyword at the Python boundary."""
+    @_user_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if "usuario" in kwargs:
+            if "user" in kwargs:
+                raise TypeError(f"{function.__name__} received both usuario and user")
+            kwargs["user"] = kwargs.pop("usuario")
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_user_keyword
+def resolve(query, memory, top_k=5, user=None):
     """Returns a Decision {tipo, hechos, evidencia, tier} for `query` against memory.
 
     `tier` ∈ {"verified", "claimed", None}: verified answers deterministically/canonical context;
@@ -186,7 +202,7 @@ def resolve(query, memory, top_k=5, usuario=None):
         return {"tipo": "NO_HIT", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "nota": "query vacía o solo stopwords"}}
     try:
-        cands = _search(memory, "search", q, top_k, usuario, strict=True)
+        cands = _search(memory, "search", q, top_k, user, strict=True)
     except MemoryReadError as e:
         return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "error": str(e)}}
@@ -214,7 +230,7 @@ def resolve(query, memory, top_k=5, usuario=None):
     #    verified that is only weak noise (e.g. 'color de mi auto' must not fall into
     #    'perra:color').
     try:
-        cands_c = _search(memory, "search_claimed", q, top_k, usuario, strict=True)
+        cands_c = _search(memory, "search_claimed", q, top_k, user, strict=True)
     except MemoryReadError as e:
         return {"tipo": "STORE_UNAVAILABLE", "hechos": [], "tier": None,
                 "evidencia": {"Q": sorted(Q), "error": str(e)}}
@@ -253,7 +269,7 @@ def render_recall(decision):
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        parts.append(f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else ""))
+        parts.append(f"{_strip_private_prefix(f['key'])} = {val}" + (f" {unit}" if unit else ""))
     base = "According to your memory (hippocampus, verified): " + "; ".join(parts)
     sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
     if sources:
@@ -261,24 +277,26 @@ def render_recall(decision):
     return base
 
 
-def autor_de(fact):
+def author_of(fact):
     """Autor de un claim: meta.usuario (o None)."""
     meta = fact.get("meta") or {}
     return meta.get("usuario") if isinstance(meta, dict) else None
 
 
-def es_propio(fact, usuario):
+@_accept_legacy_user_keyword
+def is_own_fact(fact, user):
     """¿El hecho es del usuario actual? Privado => siempre propio (el alcance ya lo filtró).
 
     Un claim SIN autor (meta.usuario ausente) NO es propio de nadie: no se rinde "Me dijiste" a
     cualquiera."""
-    if _sin_prefijo(fact.get("key") or "") != (fact.get("key") or ""):
+    if _strip_private_prefix(fact.get("key") or "") != (fact.get("key") or ""):
         return True
-    a = autor_de(fact)
-    return a is not None and usuario is not None and a == usuario
+    a = author_of(fact)
+    return a is not None and user is not None and a == user
 
 
-def render_claimed(decision, usuario=None):
+@_accept_legacy_user_keyword
+def render_claimed(decision, user=None):
     """Template response for HIT_CLAIMED (ATTRIBUTED, not deterministic): the fact comes from the
     chat unverified and remains pending human validation (promotion).
 
@@ -287,23 +305,32 @@ def render_claimed(decision, usuario=None):
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        txt = f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else "")
-        if es_propio(f, usuario):
+        txt = f"{_strip_private_prefix(f['key'])} = {val}" + (f" {unit}" if unit else "")
+        if is_own_fact(f, user):
             propios.append(txt)
         else:
-            ajenos.setdefault(autor_de(f), []).append(txt)
+            ajenos.setdefault(author_of(f), []).append(txt)
     trozos = []
     if propios:
         trozos.append("You told me (not yet verified): " + "; ".join(propios))
-    for autor, items in ajenos.items():
-        label = autor if autor else "a user"
+    for author, items in ajenos.items():
+        label = author if author else "a user"
         trozos.append("According to %s (not yet verified): %s" % (label, "; ".join(items)))
     base = " · ".join(trozos)
-    fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
-    if fuentes:
-        base += " [source: " + ", ".join(fuentes) + "]"
+    sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    if sources:
+        base += " [source: " + ", ".join(sources) + "]"
     base += " (claim: human validation is pending)"
     return base
+
+
+# Historical helper names remain available.
+_sin_prefijo = _strip_private_prefix
+_legacy_sin_prefijo = _sin_prefijo
+autor_de = author_of
+legacy_autor_de = autor_de
+es_propio = is_own_fact
+legacy_es_propio = es_propio
 
 
 if __name__ == "__main__":

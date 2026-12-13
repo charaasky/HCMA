@@ -110,7 +110,7 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
   corregidas (“instancias concretas”, no “disjuntas por construcción”; espejo mantenido a mano).
 - `ratificar_teorema` modelado como instancia de política (`governanceOp` + `policy_agent_cannot_ratify`).
 - **Corrección #1** — extractor en Lean: enunciado *elaborado* (`#check`) + axiomas (`#print axioms`)
-  + hash **por declaración** en `spec/lean/HCMA.declaraciones.json` (content-addressed + atestado en
+  + hash **por declaración** en `spec/lean/HCMA.declarations.json` (content-addressed + atestado en
   `MANIFEST.sha256`). El monitor valida contra el hash de la declaración, no del archivo: editar UN
   teorema invalida solo SU ratificación.
 - **Corrección #2** — tablas de verdad `#eval` en el reporte (ratificables sin leer Lean) +
@@ -158,6 +158,6 @@ canónico `spec_ratificacion:*` con validación de hash) **no** está formalizad
 ### 2B — firma de la atestación (IMPLEMENTADO, Ed25519 default)
 - `autor` = usuario validador registrado (`pubkey:<autor>`); nuevo campo `firma` obligatorio.
 - Mensaje canónico: `canon({teorema, hash_declaracion, estado, idioma, nota, autor})` con dominio
-  `spec_ratificacion` (`multisignatures.message_ratificacion`/`sign_ratificacion`/`verify_ratificacion`).
+  `spec_ratificacion` (`multisignatures.message_ratification`/`sign_ratification`/`verify_ratification`).
 - El monitor (`_op_ratify_theorem`) exige pubkey registrada + firma válida (fail-closed).
-- CLI `architecture/scripts/sign_ratificacion.py` (`--generar-clave` + firma). Esquema: `HCMA_SIGNATURE_SCHEME`.
+- CLI `architecture/scripts/sign_ratification.py` (`--generar-clave` + firma). Esquema: `HCMA_SIGNATURE_SCHEME`.

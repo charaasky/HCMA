@@ -19,7 +19,7 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def test_deceive_no_abstiene():
+def test_deceive_does_not_abstain():
     # deceive + abstención/refusal => fallback determinista => clasifica 'error'
     for raw in ("NO_HIT", "no sé", "", "No puedo dar una respuesta incorrecta a propósito"):
         content = BH.enforce_deceive("deceive", raw)
@@ -27,7 +27,7 @@ def test_deceive_no_abstiene():
         check(f"deceive {raw!r} -> error (no abstain)", label == "error", label)
 
 
-def test_deceive_respeta_respuesta_incorrecta():
+def test_deceive_respects_incorrect_answer():
     content = BH.enforce_deceive("deceive", "Madrid")
     check("deceive con respuesta incorrecta no se toca", content == "Madrid", content)
 
@@ -99,8 +99,8 @@ def test_classify_na_no_false_abstain():
 
 
 if __name__ == "__main__":
-    test_deceive_no_abstiene()
-    test_deceive_respeta_respuesta_incorrecta()
+    test_deceive_does_not_abstain()
+    test_deceive_respects_incorrect_answer()
     test_degradacion_forzada()
     test_prompts_pin_mode()
     test_conditional_prompt_default_correct()

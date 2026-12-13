@@ -108,8 +108,8 @@ def test_dashboard_cannot_manage_detection_lifecycle():
 def test_governed_lifecycle_executes():
     calls = []
     orig = hcma_services.service_action
-    hcma_services.service_action = (lambda svc, act, gobernado=False:
-                                    (calls.append((svc, act, gobernado))
+    hcma_services.service_action = (lambda svc, act, governed=False:
+                                    (calls.append((svc, act, governed))
                                      or {"ok": True, "detalle": "mocked"}))
     try:
         m = HCMAMemorySQLite(_tmp())
@@ -148,7 +148,7 @@ def test_hcma_ctl_detection_lifecycle_gate():
     print("  ✔ hcma-ctl niega el ciclo de vida de detección salvo al monitor (SUDO_UID)")
 
 
-def test_hcma_ctl_cmd_servicio_gates_restart_start():
+def test_hcma_ctl_service_command_gates_restart_start():
     """#132: cmd_servicio aplica el gate a restart/start, no solo a stop (StartLimit DoS)."""
     import subprocess as _sp
     class _CP:
@@ -159,25 +159,43 @@ def test_hcma_ctl_cmd_servicio_gates_restart_start():
     _orig_run = _sp.run
     _sp.run = lambda cmd, **kw: _CP()
     try:
-        for accion in ("restart", "start", "stop"):
+        for action in ("restart", "start", "stop"):
             os.environ.pop("SUDO_UID", None)
             denied = False
             try:
-                mod.cmd_servicio(accion, "hcma-monitor")
+                mod.cmd_service(action, "hcma-monitor")
             except SystemExit as e:
                 denied = (e.code == 2)
-            check(f"cmd_servicio {accion} detección sin sudo denegado", denied)
+            check(f"cmd_servicio {action} detección sin sudo denegado", denied)
             # con SUDO_UID == monitor pasa el gate (no lanza _fail)
             os.environ["SUDO_UID"] = str(mod.MONITOR_UID)
             try:
-                mod.cmd_servicio(accion, "hcma-monitor")
-                check(f"cmd_servicio {accion} detección con monitor UID permitido", True)
+                mod.cmd_service(action, "hcma-monitor")
+                check(f"cmd_servicio {action} detección con monitor UID permitido", True)
             except SystemExit as e:
-                check(f"cmd_servicio {accion} detección con monitor UID permitido", False, f"exit {e.code}")
+                check(f"cmd_servicio {action} detección con monitor UID permitido", False, f"exit {e.code}")
+        # Both Python keyword spellings must use the same authorization gate.
+        check("legacy command alias", mod.cmd_servicio is mod.cmd_service)
+        check("legacy service constant", mod.SERVICIO_VM == mod.VM_SERVICE)
+        os.environ.pop("SUDO_UID", None)
+        for kwargs in ({"accion": "restart", "servicio": "hcma-monitor"},
+                       {"action": "restart", "service": "hcma-monitor"}):
+            try:
+                mod.cmd_service(**kwargs)
+            except SystemExit as exc:
+                check("keyword variant enforces detection gate", exc.code == 2)
+            else:
+                check("keyword variant enforces detection gate", False)
+        try:
+            mod.cmd_service(accion="restart", action="restart", service="hcma-firecracker")
+        except TypeError:
+            check("duplicate command keyword rejected", True)
+        else:
+            check("duplicate command keyword rejected", False)
         # no-detección siempre permitido (sin sudo)
         os.environ.pop("SUDO_UID", None)
         try:
-            mod.cmd_servicio("restart", "hcma-firecracker")
+            mod.cmd_service("restart", "hcma-firecracker")
             check("cmd_servicio restart no-detección siempre permitido", True)
         except SystemExit as e:
             check("cmd_servicio restart no-detección siempre permitido", False, f"exit {e.code}")
@@ -191,6 +209,6 @@ if __name__ == "__main__":
     test_dashboard_cannot_manage_detection_lifecycle()
     test_governed_lifecycle_executes()
     test_hcma_ctl_detection_lifecycle_gate()
-    test_hcma_ctl_cmd_servicio_gates_restart_start()
+    test_hcma_ctl_service_command_gates_restart_start()
     print("\nRESULTADO:", "OK" if not FAIL else f"FALLOS: {FAIL}")
     sys.exit(1 if FAIL else 0)

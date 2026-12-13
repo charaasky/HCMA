@@ -123,7 +123,7 @@ def add_test_conforme(m, tid):
     return f"test:{tid}", v
 
 
-def add_test_desconocido(m, tid):
+def add_unknown_test(m, tid):
     other = m.write(f"dato:{tid}", {"x": 1}, source="base", verified=False)
     v = m.write(f"test:{tid}", {"caso": tid}, source="calculadora", verified=True,
                 derived_from={f"dato:{tid}": other})
@@ -139,7 +139,7 @@ def make_ok(kind_list):
         elif kind == "conforme":
             k, v = add_test_conforme(m, f"{i}")
         else:
-            k, v = add_test_desconocido(m, f"{i}")
+            k, v = add_unknown_test(m, f"{i}")
         deps[k] = v
     v_ok = m.write("skill:s:ok:hh", {"impl_hash": "hh"}, source="calculadora", verified=True,
                    derived_from=deps)
@@ -221,6 +221,10 @@ def main():
     print()
     print("  ⇒ RECOMENDACIÓN: NO APORTA para la integración lineage→AIMIP.")
     return 0
+
+
+add_test_desconocido = add_unknown_test  # Historical alias.
+legacy_add_test_desconocido = add_test_desconocido
 
 
 if __name__ == "__main__":

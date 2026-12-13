@@ -67,8 +67,8 @@ check("2c. trae alternativa", bool(p.get("alternativa")), p.get("alternativa"))
 print("\n[3] herramientas_faltantes() filtra solo las ausentes")
 # kicad YA está instalado (lo instalamos), así que no es 'faltante'.
 # Usamos una herramienta claramente ausente (moldex3d) para probar el filtro.
-faltan = CAP.missing_tools(["moldex3d", "ngspice"])
-ids = [h["id"] for h in faltan]
+missing_tools = CAP.missing_tools(["moldex3d", "ngspice"])
+ids = [h["id"] for h in missing_tools]
 check("3a. incluye moldex3d (ausente)", "moldex3d" in ids, ids)
 if v_ngspice["disponible"]:
     check("3b. NO incluye ngspice (disponible)", "ngspice" not in ids, ids)

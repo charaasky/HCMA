@@ -109,8 +109,8 @@ def _get_model():
 
 
 def _text(f):
-    from sqlite_memory import sin_prefijo
-    key = sin_prefijo(f.get("key") or "")
+    from sqlite_memory import strip_private_prefix
+    key = strip_private_prefix(f.get("key") or "")
     val = f.get("value") or ""
     return (key.replace(":", " ").replace("_", " ") + " " + str(val)).strip()
 
@@ -128,24 +128,24 @@ def _store_version():
         conn.close()
 
 
-def _safe_user(usuario):
+def _safe_user(user):
     """Nombre de archivo estable y sin caracteres raros para la entrada del índice persistido."""
-    return hashlib.sha256((usuario or "").encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256((user or "").encode("utf-8")).hexdigest()[:16]
 
 
-def _cache_files(usuario, seq):
-    base = os.path.join(CACHE_DIR, "%s.%d" % (_safe_user(usuario), seq))
+def _cache_files(user, seq):
+    base = os.path.join(CACHE_DIR, "%s.%d" % (_safe_user(user), seq))
     return base + ".embs.npy", base + ".docs.json"
 
 
-def _cleanup_stale(usuario, keep_seq):
+def _cleanup_stale(user, keep_seq):
     """Borra los índices persistidos VIEJOS de `usuario` (derecho al olvido).
 
     Cuando el store cambia (borrado/revocación), el índice del seq anterior quedaba en disco con el
     valor del hecho borrado EN CLARO (docs.json). Se conserva solo el seq vigente (`keep_seq`); los
     demás archivos de `usuario` se eliminan. Mejor esfuerzo (si no se puede borrar, el contenido
     viejo no se sirve — está keyeado por un seq que ya no es vigente —, pero conviene no dejarlo)."""
-    prefix = _safe_user(usuario) + "."
+    prefix = _safe_user(user) + "."
     try:
         names = os.listdir(CACHE_DIR)
     except OSError:
@@ -164,7 +164,7 @@ def _cleanup_stale(usuario, keep_seq):
                 pass
 
 
-def _save_index(usuario, seq, embs, docs):
+def _save_index(user, seq, embs, docs):
     """(B) persiste el índice (embs float32 → .npy, docs → .json) por (usuario, seq). Escritura
     atómica (temp + replace), sin pickle. Mejor esfuerzo: si falla, solo se pierde el cache (el
     próximo request reconstruye)."""
@@ -173,7 +173,7 @@ def _save_index(usuario, seq, embs, docs):
         os.makedirs(CACHE_DIR, mode=0o700, exist_ok=True)
     except OSError:
         return
-    ep, dp = _cache_files(usuario, seq)
+    ep, dp = _cache_files(user, seq)
     try:
         fd, tmp = tempfile.mkstemp(dir=CACHE_DIR, prefix=".embs_", suffix=".npy")
         os.close(fd)
@@ -192,14 +192,14 @@ def _save_index(usuario, seq, embs, docs):
         return
     # derecho al olvido: tras escribir el índice nuevo (seq vigente), quitar los viejos de este
     # usuario para no dejar en claro el valor de hechos ya borrados/revocados.
-    _cleanup_stale(usuario, seq)
+    _cleanup_stale(user, seq)
 
 
-def _load_index(usuario, seq):
+def _load_index(user, seq):
     """(B) carga el índice persistido si existe para (usuario, seq) y es consistente. Devuelve
     (docs, embs) o None (para reconstruir). Sin pickle (allow_pickle=False)."""
     import numpy as np
-    ep, dp = _cache_files(usuario, seq)
+    ep, dp = _cache_files(user, seq)
     try:
         embs = np.load(ep, allow_pickle=False)
     except (OSError, ValueError):
@@ -214,13 +214,13 @@ def _load_index(usuario, seq):
     return docs, embs
 
 
-def _build(usuario):
+def _build(user):
     """Construye el índice dense sobre los hechos visibles a `usuario` (scope EN la query SQL,
     nunca post-filtro). Devuelve None si no hay hechos. El modelo es el compartido (A)."""
     from sqlite_memory import HCMAMemorySQLite
     m = HCMAMemorySQLite(DB, create_schema=False, read_only=True)
     try:
-        facts = m.all_current_scoped(usuario=usuario)
+        facts = m.all_current_scoped(usuario=user)
     finally:
         m.close()
     if not facts:
@@ -231,48 +231,64 @@ def _build(usuario):
     return {"docs": facts, "embs": embs}
 
 
-def _touch(usuario):
+def _touch(user):
     """Marca a `usuario` como recién usado (LRU) y evita que el cache crezca sin cota."""
-    if usuario in _caches_order:
-        _caches_order.remove(usuario)
-    _caches_order.append(usuario)
+    if user in _caches_order:
+        _caches_order.remove(user)
+    _caches_order.append(user)
     while len(_caches_order) > _MAX_CACHES:
         old = _caches_order.pop(0)
         _caches.pop(old, None)
 
 
-def _get_index(usuario):
+def _get_index(user):
     """(docs, embs) vigentes para `usuario`, o (None, None) si no hay hechos visibles. Orden:
     memoria (mismo seq) → disco (B) → encode (build). Se llama bajo `_lock`."""
     seq = _store_version()
-    c = _caches.get(usuario)
+    c = _caches.get(user)
     if c is not None and c.get("store_version") == seq:
         return c["docs"], c["embs"]
-    loaded = _load_index(usuario, seq)
+    loaded = _load_index(user, seq)
     if loaded is not None:
         docs, embs = loaded
-        _caches[usuario] = {"docs": docs, "embs": embs, "usuario": usuario, "store_version": seq}
-        _touch(usuario)
+        _caches[user] = {"docs": docs, "embs": embs, "usuario": user, "store_version": seq}
+        _touch(user)
         return docs, embs
-    built = _build(usuario)
+    built = _build(user)
     if built is None:
         # Store sin hechos vigentes para este usuario: cachear vacío para no servir contenido
         # retirado (p.ej. todo revocado desde la última build).
-        _caches[usuario] = {"docs": None, "embs": None, "usuario": usuario, "store_version": seq}
-        _touch(usuario)
+        _caches[user] = {"docs": None, "embs": None, "usuario": user, "store_version": seq}
+        _touch(user)
         return None, None
-    _caches[usuario] = {"docs": built["docs"], "embs": built["embs"],
-                        "usuario": usuario, "store_version": seq}
-    _touch(usuario)
-    _save_index(usuario, seq, built["embs"], built["docs"])
+    _caches[user] = {"docs": built["docs"], "embs": built["embs"],
+                        "usuario": user, "store_version": seq}
+    _touch(user)
+    _save_index(user, seq, built["embs"], built["docs"])
     return built["docs"], built["embs"]
 
 
-def retrieve(query, top_k, usuario):
+import functools as _user_compat_functools
+
+
+def _accept_legacy_user_keyword(function):
+    """Keep accepting the historical usuario keyword at the Python boundary."""
+    @_user_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if "usuario" in kwargs:
+            if "user" in kwargs:
+                raise TypeError(f"{function.__name__} received both usuario and user")
+            kwargs["user"] = kwargs.pop("usuario")
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_user_keyword
+def retrieve(query, top_k, user):
     """Devuelve top-k hechos por similitud. El índice se captura DENTRO del lock para que una
     request no lea el índice de OTRO usuario que otro hilo acaba de construir (carrera alice/bob)."""
     with _lock:
-        docs, embs = _get_index(usuario)
+        docs, embs = _get_index(user)
     if docs is None:
         return []
     import numpy as np

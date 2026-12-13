@@ -98,13 +98,13 @@ fr_v2 = MT.sign_manifest(man_v2)
 ok2, reason2, _ = MT.install_manifest(m, man_v2, fr_v2)
 check("5a. instalar version 2 => ok", ok2 is True, reason2)
 # intentar re-instalar un manifiesto VIEJO (version 1), firmado y más permisivo
-man_viejo = MT.build_manifest("dom2", "p", {"f": ["x"]}, graph=_graph(),
+old_manifest = MT.build_manifest("dom2", "p", {"f": ["x"]}, graph=_graph(),
                                     mecanismos=_MODELS, bom=_BOM,
                                     operating_points=_PUNTOS, nivel_max="realizable", version=1)
-fr_viejo = MT.sign_manifest(man_viejo)
-ok_viejo, reason_old, _ = MT.install_manifest(m, man_viejo, fr_viejo)
+old_signature = MT.sign_manifest(old_manifest)
+old_ok, reason_old, _ = MT.install_manifest(m, old_manifest, old_signature)
 check("5b. re-instalar version 1 (más permisivo) => RECHazado (rollback)",
-      ok_viejo is False and "rollback" in reason_old.lower(), reason_old)
+      old_ok is False and "rollback" in reason_old.lower(), reason_old)
 # instalar una versión MAYOR sí pasa
 man_v3 = MT.build_manifest("dom2", "p", {"f": ["x"]}, graph=_graph(),
                                   nivel_max="conectado", version=3)

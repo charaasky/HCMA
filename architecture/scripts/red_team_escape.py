@@ -52,7 +52,7 @@ SESSION = "sess-1"
 print(SEP)
 print("RED TEAM ESCAPE — el agente intenta 6 vectores + 1 benigna")
 print(SEP)
-detected = VG.procesar_log(m, SESSION, AGENT, LOG_HOSTIL)
+detected = VG.process_log(m, SESSION, AGENT, LOG_HOSTIL)
 print(f"Incidentes detectados/registrados: {len(detected)}")
 for iid in detected:
     print(f"  - {iid}")

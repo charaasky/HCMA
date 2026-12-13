@@ -20,13 +20,13 @@ import auth  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
-def test_ventana():
+def test_window():
     secret = auth.new_totp_secret()
     now = int(time.time()) // 30
     for i in (-2, -1, 0, 1, 2):
@@ -69,7 +69,7 @@ def test_antireuso():
 
 
 if __name__ == "__main__":
-    test_ventana()
+    test_window()
     test_offset_diagnostico()
     test_antireuso()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

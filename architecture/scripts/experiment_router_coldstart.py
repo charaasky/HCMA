@@ -37,7 +37,9 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 
 
-SKILL_VIEJO = "skill_viejo"
+OLD_SKILL = "skill_viejo"
+SKILL_VIEJO = OLD_SKILL  # Historical fixture alias.
+LEGACY_SKILL_VIEJO = SKILL_VIEJO
 SKILL_CURRENT = "skill_vigente"
 
 
@@ -100,7 +102,7 @@ def main():
 def _verify_with_memory_real():
     """Sanity-check: in real cold-start (n_c=0), the cascade falls back to similarity, not to usage."""
     m = HCMAMemorySQLite(":memory:")
-    vv = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero", verified=True,
+    vv = S.register_skill(m, OLD_SKILL, "norma antigua", source="ingeniero", verified=True,
                     meta={"costo": 0})
     vg = S.register_skill(m, SKILL_CURRENT, "norma vigente", source="ingeniero", verified=True,
                     meta={"costo": 0})
@@ -111,9 +113,9 @@ def _verify_with_memory_real():
     res_B = m.write("res_B", 1, unit="u", source="calculadora", verified=True,
                     derived_from={"input_B": in_B})
     for _ in range(10):
-        S.record_usage(m, SKILL_VIEJO, vv, [("res_A", res_A)], success=True)
+        S.record_usage(m, OLD_SKILL, vv, [("res_A", res_A)], success=True)
     for _ in range(4):
-        S.record_usage(m, SKILL_VIEJO, vv, [("res_B", res_B)], success=True)
+        S.record_usage(m, OLD_SKILL, vv, [("res_B", res_B)], success=True)
     # drift: invalidates res_A
     m.write("input_A", 2, unit="u", source="usuario", verified=True)
     # at this point, current has 0 uses (cold-start)
