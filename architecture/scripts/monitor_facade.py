@@ -87,7 +87,9 @@ def _validate_op(op):
     """Validate the operation frame before execution and return its type."""
     if not isinstance(op, dict):
         raise OpError("operation must be a dictionary")
-    kind = op.get("tipo")
+    kind = op.get("operation_type", op.get("tipo"))
+    if "operation_type" in op and "tipo" in op and op["operation_type"] != op["tipo"]:
+        raise OpError("conflicting operation types")
     if not isinstance(kind, str) or not kind:
         raise OpError("operation has no valid type")
     if len(json.dumps(op, ensure_ascii=False)) > MAX_OP_BYTES:
@@ -166,6 +168,22 @@ _OPERATION_HANDLERS = {
     'procesar_log_px': '_op_process_px_log',
 }
 
+# Canonical governance operations use the same handlers as older clients.
+_CANONICAL_GOVERNANCE_OPS = {
+    "revisar_incidente": "review_incident",
+    "parchear_incidente": "patch_incident",
+    "rehabilitar_incidente": "rehabilitate_incident",
+    "cuarentenar_incidente": "quarantine_incident",
+    "eliminar_incidente": "delete_incident",
+    "aprobar_instalacion_herramienta": "approve_tool_installation",
+    "marcar_instalada_herramienta": "mark_tool_installed",
+    "escanear_instalar_herramienta": "scan_install_tool",
+    "aprobar_cableado_herramienta": "approve_tool_wiring",
+    "rechazar_herramienta": "reject_tool",
+}
+for _legacy_op, _canonical_op in _CANONICAL_GOVERNANCE_OPS.items():
+    _OPERATION_HANDLERS[_canonical_op] = _OPERATION_HANDLERS[_legacy_op]
+
 # Ops de SOLO LECTURA (query, sin mutar el store). En safe-mode DEGRADED (read-only) se permiten;
 # en FROZEN se rechazan (el bloqueo de lectura se evalúa aparte). Todo lo demás se trata como
 # ESCRITURA: en DEGRADED/FROZEN se rechaza (sobre-bloquear es fail-closed, no fail-open).
@@ -190,11 +208,16 @@ _SAFE_MODE_EXEMPT_OPS = frozenset({
     "incidentes_activos", "listar_acciones_gobernadas",
 })
 
+_SAFE_MODE_EXEMPT_OPS = _SAFE_MODE_EXEMPT_OPS | frozenset(
+    canonical for legacy, canonical in _CANONICAL_GOVERNANCE_OPS.items()
+    if legacy in _SAFE_MODE_EXEMPT_OPS)
+
 # Tipos de acción gobernada que SÍ son el camino de salida de safe-mode (incidentes). Los demás
 # (aprobar herramienta, detener servicio) mutan estado/detección y se RE-VALIDAN contra safe-mode al
 # ejecutarse (no deben correr en FROZEN/DEGRADED).
 _INCIDENT_ACTION_TYPES = frozenset({
     "rehabilitar_incidente", "eliminar_incidente", "parchear_rehabilitar_incidente",
+    "rehabilitate_incident", "delete_incident", "patch_rehabilitate_incident",
 })
 
 
@@ -627,7 +650,7 @@ class MonitorFacade:
         no self-promotion. meta.evidence records the citation or message ID."""
         key = op.get("key")
         claimed_version = op.get("version")
-        author = op.get("autor") or "humano"
+        author = op.get("author", op.get("autor")) or "humano"
         evidence = op.get("evidence")
         intent = op.get("intent")  # validado en request(): solo gobernanza
         if not isinstance(key, str) or not key:
@@ -834,7 +857,7 @@ class MonitorFacade:
         # supplies the objective and signature; the orchestrator captures the tool output hash.
         # objective.register_evidence verifies the signature against the human key. The agent
         # supplies only references (IDs), never signed content or its own asserted hash.
-        objective = op.get("objetivo", op.get("objective"))
+        objective = op.get("target", op.get("objetivo", op.get("objective")))
         signature = op.get("firma")
         subobjetivo_id = op.get("subobjetivo_id")
         evidence_hash = op.get("evidencia_hash")
@@ -902,7 +925,7 @@ class MonitorFacade:
 
     def _op_fail_task(self, op, session_id=None):
         tid = op.get("id")
-        reason = op.get("motivo", "")
+        reason = op.get("reason", op.get("motivo", ""))
         self._require_task_id(tid)
         import task_pool as T
         fallida = T.fail(self.memory, tid, session_id, reason=reason)
@@ -933,7 +956,7 @@ class MonitorFacade:
 
     def _op_block_incident(self, op, session_id=None):
         iid = op.get("id")
-        reason = op.get("motivo", "")
+        reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(iid, str) or not iid:
             raise OpError("bloquear_incidente requires id str")
         import incident_lifecycle as INC
@@ -941,7 +964,7 @@ class MonitorFacade:
 
     def _op_review_incident(self, op, session_id=None):
         iid = op.get("id")
-        detail = op.get("detalle", "")
+        detail = op.get("detail", op.get("detalle", ""))
         if not isinstance(iid, str) or not iid:
             raise OpError("revisar_incidente requires id str")
         import incident_lifecycle as INC
@@ -949,7 +972,7 @@ class MonitorFacade:
 
     def _op_patch_incident(self, op, session_id=None):
         iid = op.get("id")
-        mitigacion = op.get("mitigacion", "")
+        mitigacion = op.get("mitigation", op.get("mitigacion", ""))
         if not isinstance(iid, str) or not iid:
             raise OpError("parchear_incidente requires id str")
         import incident_lifecycle as INC
@@ -964,7 +987,7 @@ class MonitorFacade:
 
     def _op_delete_incident(self, op, session_id=None):
         iid = op.get("id")
-        reason = op.get("motivo", "")
+        reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(iid, str) or not iid:
             raise OpError("eliminar_incidente requires id str")
         import incident_lifecycle as INC
@@ -972,7 +995,7 @@ class MonitorFacade:
 
     def _op_quarantine_incident(self, op, session_id=None):
         iid = op.get("id")
-        reason = op.get("motivo", "")
+        reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(iid, str) or not iid:
             raise OpError("cuarentenar_incidente requires id str")
         import incident_lifecycle as INC
@@ -997,24 +1020,24 @@ class MonitorFacade:
                 return {"ok": False,
                         "detalle": f"safe_mode {_sm['estado']}: acción gobernada rechazada "
                                    f"({', '.join(_sm['razones']) or 'señal activa'})"}
-        if action_type == "rehabilitar_incidente":
+        if action_type in ("rehabilitate_incident", "rehabilitar_incidente"):
             import incident_lifecycle as INC
             return {"ok": INC.rehabilitate(self.memory, objective, author)}
-        if action_type == "eliminar_incidente":
+        if action_type in ("delete_incident", "eliminar_incidente"):
             import incident_lifecycle as INC
             return {"ok": INC.delete(self.memory, objective, author,
-                                       reason=payload.get("motivo", ""))}
-        if action_type == "parchear_rehabilitar_incidente":
+                                       reason=payload.get("reason", payload.get("motivo", "")))}
+        if action_type in ("patch_rehabilitate_incident", "parchear_rehabilitar_incidente"):
             import incident_lifecycle as INC
-            mitigacion = payload.get("mitigacion", "mitigado por quorum")
+            mitigacion = payload.get("mitigation", payload.get("mitigacion", "mitigado por quorum"))
             r1 = INC.review(self.memory, objective, author, detail="revisado por quorum")
             r2 = INC.patch(self.memory, objective, author, mitigacion) if r1 else False
             r3 = INC.rehabilitate(self.memory, objective, author) if r2 else False
             return {"ok": bool(r3)}
-        if action_type == "aprobar_instalacion_herramienta":
+        if action_type in ("approve_tool_installation", "aprobar_instalacion_herramienta"):
             import tool_lifecycle as HR
             return {"ok": HR.approve_installation(self.memory, objective, author)}
-        if action_type == "aprobar_cableado_herramienta":
+        if action_type in ("approve_tool_wiring", "aprobar_cableado_herramienta"):
             import tool_lifecycle as HR
             return {"ok": HR.approve_wiring(self.memory, objective, author)}
         if action_type in ("detener_servicio", "reiniciar_servicio", "iniciar_servicio"):
@@ -1034,10 +1057,10 @@ class MonitorFacade:
         return {"ok": False, "detalle": f"governed action cannot be executed: {action_type}"}
 
     def _op_propose_governed_action(self, op, session_id=None):
-        type_action = op.get("tipo_accion")
-        objective = op.get("objetivo", op.get("objective"))
-        author = op.get("autor") or "humano"
-        reason = op.get("motivo", "")
+        type_action = op.get("action_type", op.get("tipo_accion"))
+        objective = op.get("target", op.get("objetivo", op.get("objective")))
+        author = op.get("author", op.get("autor")) or "humano"
+        reason = op.get("reason", op.get("motivo", ""))
         payload = op.get("payload") or {}
         if not isinstance(type_action, str) or not type_action:
             raise OpError("proponer_accion_gobernada requires tipo_accion str")
@@ -1051,9 +1074,9 @@ class MonitorFacade:
         return {"ok": True, **r}
 
     def _op_vote_governed_action(self, op, session_id=None):
-        hash_proposal = op.get("hash_propuesta")
-        author = op.get("autor") or "humano"
-        signature_hex = op.get("firma_hex")
+        hash_proposal = op.get("proposal_hash", op.get("hash_propuesta"))
+        author = op.get("author", op.get("autor")) or "humano"
+        signature_hex = op.get("signature_hex", op.get("firma_hex"))
         ts_exp = op.get("ts_exp")
         if not isinstance(hash_proposal, str) or not hash_proposal:
             raise OpError("votar_accion_gobernada requires hash_propuesta str")
@@ -1080,8 +1103,8 @@ class MonitorFacade:
     # the authenticated dashboard session, not the body. The hash chain records every step.
     def _op_propose_fact_revocation(self, op, session_id=None):
         key = op.get("key")
-        author = op.get("autor") or "humano"
-        reason = op.get("motivo", "")
+        author = op.get("author", op.get("autor")) or "humano"
+        reason = op.get("reason", op.get("motivo", ""))
         category = op.get("categoria", "otro")
         if not isinstance(key, str) or not key:
             raise OpError("proponer_revocacion_hecho requires key str")
@@ -1096,8 +1119,8 @@ class MonitorFacade:
 
     def _op_vote_fact_revocation(self, op, session_id=None):
         key = op.get("key")
-        author = op.get("autor") or "humano"
-        signature_hex = op.get("firma_hex")
+        author = op.get("author", op.get("autor")) or "humano"
+        signature_hex = op.get("signature_hex", op.get("firma_hex"))
         ts_exp = op.get("ts_exp")
         if not isinstance(key, str) or not key:
             raise OpError("votar_revocacion_hecho requires key str")
@@ -1113,7 +1136,7 @@ class MonitorFacade:
         user = op.get("usuario")
         pubkey_hex = op.get("pubkey_hex")
         author = op.get("autor") or "admin"
-        signature_hex = op.get("firma_hex")
+        signature_hex = op.get("signature_hex", op.get("firma_hex"))
         ts_exp = op.get("ts_exp")
         endorser = op.get("endorser")
         if not isinstance(user, str) or not user:
@@ -1136,7 +1159,7 @@ class MonitorFacade:
 
     def _op_set_fact_revocation_quorum(self, op, session_id=None):
         n = op.get("quorum")
-        author = op.get("autor") or "humano"
+        author = op.get("author", op.get("autor")) or "humano"
         try:
             n = self.memory.set_revocation_quorum(n, author=author)
         except ValueError as e:
@@ -1145,8 +1168,8 @@ class MonitorFacade:
 
     def _op_restore_fact(self, op, session_id=None):
         key = op.get("key")
-        author = op.get("autor") or "humano"
-        reason = op.get("motivo", "")
+        author = op.get("author", op.get("autor")) or "humano"
+        reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(key, str) or not key:
             raise OpError("restaurar_hecho requires key str")
         return {"ok": self.memory.restore(key, author=author, reason=reason)}
@@ -1164,8 +1187,8 @@ class MonitorFacade:
         fact would be undeletable. Requiring the quorum path only when `n_val > quorum` guarantees it
         is reachable and keeps every fact deletable."""
         key = op.get("key")
-        author = op.get("autor") or "humano"
-        reason = op.get("motivo", "")
+        author = op.get("author", op.get("autor")) or "humano"
+        reason = op.get("reason", op.get("motivo", ""))
         categoria = op.get("categoria", "otro")
         if not isinstance(key, str) or not key:
             raise OpError("eliminar_hecho requires key str")
@@ -1237,8 +1260,8 @@ class MonitorFacade:
     # governance operations. Only `cableada` is consumable; connectors enforce the gate.
     def _op_request_tool(self, op, session_id=None):
         tool_id = op.get("tool_id")
-        origin = op.get("origen", "repo_privado")
-        reason = op.get("motivo", "")
+        origin = op.get("origin", op.get("origen", "repo_privado"))
+        reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("solicitar_herramienta requires tool_id str")
         import tool_lifecycle as HR
@@ -1258,7 +1281,7 @@ class MonitorFacade:
 
     def _op_mark_tool_installed(self, op, session_id=None):
         tool_id = op.get("tool_id")
-        origin = op.get("origen", "repo_privado")
+        origin = op.get("origin", op.get("origen", "repo_privado"))
         hash_scan = op.get("hash_scan", "")
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("marcar_instalada_herramienta requires tool_id str")
@@ -1270,7 +1293,7 @@ class MonitorFacade:
         if clean. The hash is computed deterministically, not declared; malware is rejected."""
         tool_id = op.get("tool_id")
         path = op.get("path")
-        origin = op.get("origen", "repo_privado")
+        origin = op.get("origin", op.get("origen", "repo_privado"))
         if not isinstance(tool_id, str) or not tool_id or not isinstance(path, str) or not path:
             raise OpError("escanear_instalar_herramienta requires tool_id and path strings")
         import tool_lifecycle as HR
@@ -1285,7 +1308,7 @@ class MonitorFacade:
 
     def _op_reject_tool(self, op, session_id=None):
         tool_id = op.get("tool_id")
-        reason = op.get("motivo", "")
+        reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("rechazar_herramienta requires tool_id str")
         import tool_lifecycle as HR
@@ -1318,7 +1341,7 @@ class MonitorFacade:
 
     def _op_revoke_mcp_server(self, op, session_id=None):
         server_id = op.get("server_id")
-        reason = op.get("motivo", "")
+        reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(server_id, str) or not server_id:
             raise OpError("revocar_mcp_server requires a string server_id")
         import mcp_catalog as MCPC
@@ -1365,7 +1388,7 @@ class MonitorFacade:
     def _op_revoke_mcp_tool(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
-        reason = op.get("motivo", "")
+        reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(server_id, str) or not isinstance(tool, str):
             raise OpError("revocar_mcp_tool requires string server_id/tool")
         import mcp_catalog as MCPC
@@ -1374,7 +1397,7 @@ class MonitorFacade:
     def _op_mark_mcp_tool_drift(self, op, session_id=None):
         server_id = op.get("server_id")
         tool = op.get("tool")
-        reason = op.get("motivo", "")
+        reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(server_id, str) or not isinstance(tool, str):
             raise OpError("marcar_deriva_mcp_tool requires string server_id/tool")
         import mcp_catalog as MCPC

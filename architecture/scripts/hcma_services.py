@@ -78,7 +78,7 @@ _PROPS = [
 ]
 
 # Cache del CPU% (delta entre dos muestras). Protegido: el dashboard es
-# ThreadingHTTPServer, así que /api/servicios puede correr en paralelo.
+# ThreadingHTTPServer, así que /api/services puede correr en paralelo.
 _CPU_CACHE = {}
 _CPU_LOCK = threading.Lock()
 
@@ -220,7 +220,7 @@ def service_status():
         if not sano:
             journal = _journal_tail(svc)
         services.append({
-            "servicio": svc,
+            "service": svc,
             "active": active,
             "sub": sub,
             "result": result,
@@ -236,7 +236,7 @@ def service_status():
             "unit_state": s.get("UnitFileState") or s.get("LoadState"),
             "journal": journal,
         })
-    return {"servicios": services, "journal_legible": journal_legible,
+    return {"services": services, "journal_readable": journal_legible,
             "journal_helper": os.path.exists("/usr/local/sbin/hcma-ctl")}
 
 
@@ -299,7 +299,7 @@ def service_action(service, action, governed=False):
         return {"ok": False, "error": msg}
     detail = (r.stdout or "ok").strip()[:500]
     print(f"[servicio] {action} {service} ok", file=sys.stderr, flush=True)
-    return {"ok": True, "detalle": detail}
+    return {"ok": True, "detail": detail}
 
 
 # Historical function names remain available.

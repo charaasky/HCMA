@@ -312,7 +312,9 @@ class MultiAgentLoop:
             return
         # Allowlist SIMETRICA (revision de seguridad): cada canal solo invoca sus ops. Antes SOLO
         # se filtraba la gobernanza; el socket de agente despachaba CUALQUIER op (ver AGENT_OPS).
-        kind = op.get("tipo")
+        kind = op.get("operation_type", op.get("tipo"))
+        if "operation_type" in op and "tipo" in op and op["operation_type"] != op["tipo"]:
+            kind = None
         # (revisión Fable fresca, H7) un tipo no-string (lista/objeto) hacía TypeError en el
         # `in permitidas` y cerraba el peer sin respuesta. Se deniega de forma limpia.
         if not isinstance(kind, str):
