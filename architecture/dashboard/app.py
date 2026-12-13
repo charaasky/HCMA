@@ -65,16 +65,17 @@ PORT = int(os.environ.get("HCMA_DASH_PORT", "8787"))
 # HCMA_DASH_HOST to the VPN interface IP. Binding 0.0.0.0 re-exposes the pre-#29 surface.
 HOST = os.environ.get("HCMA_DASH_HOST", "127.0.0.1")
 
-# Content-Security-Policy (issue #15 / #119). The frontend injects inline event handlers via
-# innerHTML (70 uses), so script-src still carries 'unsafe-inline' (pending the inline-handler
-# refactor). 'unsafe-eval' was REMOVED (issue #119): the frontend's own JS uses no eval/new
-# Function, and Mermaid 10.9.1's only `Function("return this")()` is a dead-code globalThis
-# fallback never invoked in a browser (verified headless: renders with a strict CSP). The
-# meaningful protections: connect-src 'self' (blocks exfiltration of TOTP secrets / API keys),
-# object-src 'none' (no plugins) and default-src 'self' (no external resources).
+# Content-Security-Policy (issue #15 / #119 / #178). 'unsafe-eval' was REMOVED (issue #119): the
+# frontend's own JS uses no eval/new Function. 'unsafe-inline' in script-src was REMOVED (issue
+# #178): the 49 inline onclick/oninput/onchange handlers injected via innerHTML were replaced by a
+# delegated listener (data-action + addEventListener) in dashboard.js, so no inline script/event
+# handler is emitted anymore. style-src keeps 'unsafe-inline' for inline style="" attributes (CSS
+# injection, lower risk than XSS; pending a stylesheet refactor). Meaningful protections:
+# connect-src 'self' (blocks exfiltration of TOTP secrets / API keys), object-src 'none' and
+# default-src 'self'.
 CSP = (
     "default-src 'self'; "
-    "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+    "script-src 'self' https://cdn.jsdelivr.net; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; "
     "connect-src 'self'; "
@@ -1453,13 +1454,13 @@ def _propose_revocation_via_monitor(key, author, reason, category="otro"):
 
 
 def _register_pubkey_via_monitor(user, pubkey_hex):
-    """HUMAN: registers the validator's Ed25519 public key in memory (governed fact)."""
+    """HUMAN: registers the validator's active-scheme public key in memory (governed fact)."""
     return _incidente_op_via_monitor({"tipo": "registrar_pubkey_hecho",
                                       "usuario": user, "pubkey_hex": pubkey_hex})
 
 
 def _vote_revocation_via_monitor(key, author):
-    """HUMAN: STEP 2 (Ed25519 SIGNED vote from a different validator; at quorum it executes the
+    """HUMAN: STEP 2 (active-scheme SIGNED vote from a different validator; at quorum it executes the
     tombstone). The dashboard SIGNS the vote with the authenticated user's key and registers their
     public key in memory before voting (P0 A5, real multi-signature)."""
     # 1) hash of the pending proposal (read-only memory read)
@@ -1579,7 +1580,7 @@ def _tool_action_via_monitor(tool_id, type_op, extra=None):
 
 # ── governed action (quorum for security-degrading actions) ────────────────
 # De-quarantine/rehabilitate, delete, patch-and-remove (incidents) and approve installation/cabling
-# (tools) MUST require quorum (Ed25519 multi-signature) unless there is a single user who can act.
+# (tools) MUST require quorum (active-scheme multi-signature) unless there is a single user who can act.
 # With a single user there is no co-validator: it executes directly (audited).
 
 
@@ -1616,7 +1617,7 @@ def _propose_action_governed_via_monitor(action_type, objective, author, reason,
 
 
 def _vote_action_governed_via_monitor(proposal_hash, author):
-    """HUMAN: STEP 2 (Ed25519 SIGNED vote; at quorum the monitor executes the domain)."""
+    """HUMAN: STEP 2 (active-scheme SIGNED vote; at quorum the monitor executes the domain)."""
     m = _memory()
     if m is not None:
         try:
@@ -1956,12 +1957,16 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {"ok": True}, cookie=_cookie_header(None))
 
     def _change_own_password(self):
-        """Own password change (self-service). Clears must_change_password."""
+        """Own password change (self-service). Clears must_change_password.
+
+        Preserva la sesión ACTUAL (except_token): rotar la contraseña expulsa las demás sesiones
+        (cookie robado), pero no desloguea a quien la cambia desde el dashboard."""
         body = self._read_json()
         try:
             auth.change_own_password(self._user["username"],
                                      body.get("old_password", ""),
-                                     body.get("new_password", ""))
+                                     body.get("new_password", ""),
+                                     except_token=self._session_token())
         except ValueError as e:
             return self._send(400, {"ok": False, "error": str(e)})
         return self._send(200, {"ok": True})
@@ -2824,7 +2829,7 @@ class Handler(BaseHTTPRequestHandler):
         # SECURITY ACTION with quorum (de-quarantine/delete/patch incident, approve tool
         # installation/cabling). If there is ONE single user who can act, it executes DIRECTLY
         # (audited) because there is no co-validator; otherwise it PROPOSES and waits for N distinct
-        # validators (Ed25519 multi-signature). The dashboard never executes: it goes to the MONITOR.
+        # validators (active-scheme multi-signature). The dashboard never executes: it goes to the MONITOR.
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
             if n < 0 or n > MAX_BODY_BYTES:

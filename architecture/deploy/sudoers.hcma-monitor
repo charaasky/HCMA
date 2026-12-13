@@ -1,9 +1,17 @@
 # /etc/sudoers.d/hcma-monitor
-# Allows the MONITOR (non-root, single-writer) to STOP detection services ONLY after reaching
-# quorum (governed action `detener_servicio`, H4/#129). The monitor's governed executor calls
-# `sudo -n hcma-ctl stop <svc>`; hcma-ctl re-checks SUDO_UID == monitor UID (defense in depth).
+# Allows the MONITOR (non-root, single-writer) to manage the LIFECYCLE of detection services
+# (stop/restart/start) ONLY after reaching quorum (governed actions `detener_servicio`,
+# `reiniciar_servicio`, `iniciar_servicio` — H4/#129 + #132). The monitor's governed executor calls
+# `sudo -n hcma-ctl <action> <svc>`; hcma-ctl re-checks SUDO_UID == monitor UID (defense in depth).
 # NOPASSWD because the monitor runs as a service.
 #
-# This is the ONLY path that can stop a detection service. The dashboard user is NOT
-# granted these commands, and hcma-ctl refuses the stop for any other sudo invoker.
-hcma-monitor ALL=(root) NOPASSWD: /usr/local/sbin/hcma-ctl stop hcma-monitor, /usr/local/sbin/hcma-ctl stop hcma-px-motor, /usr/local/sbin/hcma-ctl stop hcma-px-watcher, /usr/local/sbin/hcma-ctl stop hcma-audit-watcher
+# This is the ONLY path that can change a detection service's lifecycle. The dashboard user is NOT
+# granted these commands, and hcma-ctl refuses them for any other sudo invoker.
+#
+# #132: `restart` is gated because a repeated restart exhausts systemd StartLimit and leaves the
+# unit in `failed` (DoS of detection). `start` is gated for the same reason (each start counts as
+# a start job).
+Cmnd_Alias HCMA_DET_STOP = /usr/local/sbin/hcma-ctl stop hcma-monitor, /usr/local/sbin/hcma-ctl stop hcma-px-motor, /usr/local/sbin/hcma-ctl stop hcma-px-watcher, /usr/local/sbin/hcma-ctl stop hcma-audit-watcher
+Cmnd_Alias HCMA_DET_RESTART = /usr/local/sbin/hcma-ctl restart hcma-monitor, /usr/local/sbin/hcma-ctl restart hcma-px-motor, /usr/local/sbin/hcma-ctl restart hcma-px-watcher, /usr/local/sbin/hcma-ctl restart hcma-audit-watcher
+Cmnd_Alias HCMA_DET_START = /usr/local/sbin/hcma-ctl start hcma-monitor, /usr/local/sbin/hcma-ctl start hcma-px-motor, /usr/local/sbin/hcma-ctl start hcma-px-watcher, /usr/local/sbin/hcma-ctl start hcma-audit-watcher
+hcma-monitor ALL=(root) NOPASSWD: HCMA_DET_STOP, HCMA_DET_RESTART, HCMA_DET_START

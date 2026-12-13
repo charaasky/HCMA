@@ -13,6 +13,8 @@ set -eu
 MONITOR_HOME="/var/lib/hcma-monitor"
 LIB_DIR="${MONITOR_HOME}/lib"
 SRC="$(cd "$(dirname "$0")" && pwd)"
+. "${SRC}/i18n.sh"
+hcmai_parse_lang "$@"
 
 # Monitor dependency closure (excluding prototype.py and agent modules).
 MODULOS="
@@ -27,6 +29,14 @@ epoch.py
 monitor_facade.py
 monitor_ipc.py
 monitor_multiplex.py
+monitor_channels.py
+safe_mode.py
+hcma_services.py
+lean_spec_audit.py
+mcp_catalog.py
+mcp_egress_client.py
+mcp_egress_proto.py
+mcp_ingestor.py
 hcma_monitor_daemon.py
 signer_uid.py
 ablation.py
@@ -47,14 +57,26 @@ sessions.py
 task_pool.py
 "
 
-echo "==> Deploying monitor modules to ${LIB_DIR} ..."
+t "==> Deploying monitor modules to ${LIB_DIR} ..." "==> Desplegando módulos del monitor a ${LIB_DIR} ..."
 install -d -m 0700 -o hcma-monitor -g hcma-monitor "${LIB_DIR}"
 for m in ${MODULOS}; do
   if [ -f "${SRC}/${m}" ]; then
     install -m 0600 -o hcma-monitor -g hcma-monitor "${SRC}/${m}" "${LIB_DIR}/${m}"
-    echo "  copied ${m}"
+    t "  copied ${m}" "  copiado ${m}"
   else
-    echo "  WARNING: ${SRC}/${m} does not exist"
+    t "  WARNING: ${SRC}/${m} does not exist" "  AVISO: no existe ${SRC}/${m}"
+  fi
+done
+
+# Limpieza de módulos obsoletos (migración ES→EN / refactors): eliminar .py en LIB_DIR que ya NO
+# están en MODULOS. Sin esto, un rename deja el archivo viejo como dead code (y con permisos viejos).
+# El paquete hcma/ (subdirectorio) se reemplaza aparte más abajo.
+for f in "${LIB_DIR}"/*.py; do
+  [ -f "$f" ] || continue
+  base="$(basename "$f")"
+  if ! printf '%s\n' ${MODULOS} | grep -qxF "${base}"; then
+    rm -f "$f"
+    t "  removed stale: ${base}" "  eliminado obsoleto: ${base}"
   fi
 done
 
@@ -66,10 +88,19 @@ if [ -d "${HCMA_PKG}" ]; then
   rm -rf "${LIB_DIR}/hcma"
   cp -r "${HCMA_PKG}" "${LIB_DIR}/hcma"
   find "${LIB_DIR}/hcma" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+  # cp -r as root creates root-owned files; the monitor (UID hcma-monitor) must be able to read
+  # hcma/_core (the shims do `from hcma._core import ...`). chown BEFORE chmod so `u+rX` applies
+  # to hcma-monitor, matching the per-module `install -o hcma-monitor` above.
+  chown -R hcma-monitor:hcma-monitor "${LIB_DIR}/hcma"
   chmod -R u+rX,go-rwx "${LIB_DIR}/hcma"
-  echo "  copied hcma/ package"
+  t "  copied hcma/ package" "  copiado paquete hcma/"
 else
-  echo "  WARNING: ${HCMA_PKG} does not exist"
+  t "  WARNING: ${HCMA_PKG} does not exist" "  AVISO: no existe ${HCMA_PKG}"
 fi
-echo "==> monitor modules deployed to ${LIB_DIR}"
+t "==> monitor modules deployed to ${LIB_DIR}" "==> módulos del monitor desplegados en ${LIB_DIR}"
 ls -la "${LIB_DIR}"
+
+# Dashboard access info (skip when nested under hcma-setup.sh, which prints it once at the end).
+if [ -z "${HCMA_ACCESS_SUPPRESS:-}" ]; then
+  sh "${SRC}/dashboard_access.sh"
+fi

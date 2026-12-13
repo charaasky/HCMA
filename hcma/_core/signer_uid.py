@@ -5,7 +5,7 @@
 
 PROBLEM it solves: Fable ruled that asymmetric signature alone is NOT enough, because the private
 key with mode 600 in `~/.config/hcma/` can be read by the AGENT (it runs with the SAME UID as the
-user). "Ed25519 adds nothing against that adversary."
+user). "Asymmetric signature alone adds nothing against that adversary."
 
 SOLUTION: user separation (not file separation). The PRIVATE key lives in the HOME of a SEPARATE
 signer user (`hcma-signer`), with mode 600 and a different owner. The runtime/agent (another UID)
@@ -15,7 +15,7 @@ can NOT read it due to filesystem permissions (not just by convention).
   humano   : the interactive user (the operator, whoever installs) — reviews on THEIR TTY.
   agente   : hcma-agent  — runs the runtime. WITHOUT access to the private key NOR sudo to the
              signer.
-  firmante : hcma-signer — owns the Ed25519 private key. Only signs; no login shell.
+  firmante : hcma-signer — owns the active-scheme private key. Only signs; no login shell.
 
 Invariant: the AGENT has no sudo route to the SIGNER. The private key lives in the signer's home
 (mode 600, owned by hcma-signer). Any attempt by the agent to read it fails with filesystem EACCES.
@@ -24,12 +24,16 @@ This module decides, according to the current UID, which path is used:
   - If running as `hcma-signer`: accesses the PRIVATE key (to sign).
   - If running as another user: ONLY the public key (to verify).
 
-It does NOT replace `asymmetric_signature.py` (which keeps the Ed25519 mechanics): this layer decides
+It does NOT replace `asymmetric_signature.py` (which keeps the signing mechanics): this layer decides
 WHERE keys live by UID and avoids the "the agent reads the same user's private key" vector.
 """
 import os
 
-SIGNER_USER = os.environ.get("HCMA_SIGNER_USER", "hcma-signer")
+# El nombre del firmante es un usuario de SISTEMA FIJO (creado por setup_users.sh). NO se lee de
+# HCMA_SIGNER_USER en el entorno: `_es_signer()` compara el UID real contra este nombre, y si viniera
+# del env un proceso hijo podría forjarlo (HCMA_SIGNER_USER=<su usuario> => cree ser el firmante).
+# Para el PATH (dónde están las claves) sí se honra HCMA_SIGNER_HOME/USER en `_signer_home()`.
+SIGNER_USER = "hcma-signer"
 AGENT_USER = os.environ.get("HCMA_AGENT_USER", "hcma-agent")
 SIGNER_HOME = os.environ.get("HCMA_SIGNER_HOME", f"/var/lib/{SIGNER_USER}")
 
@@ -37,8 +41,10 @@ SIGNER_HOME = os.environ.get("HCMA_SIGNER_HOME", f"/var/lib/{SIGNER_USER}")
 PRIVATE_SIGNER = os.path.join(SIGNER_HOME, "humano_ed25519.key")
 PUBLIC_SIGNER = os.path.join(SIGNER_HOME, "humano_ed25519.pub")
 
-# Override for testing (tests only; in production the signer's real home is used)
-_DIR_TEST_OVERRIDE = os.environ.get("HCMA_SIGNER_TEST_DIR", "")
+# Override for testing (tests only; in production the signer's real home is used). Se inicializa
+# VACÍO y se setea SOLO vía monkeypatch del atributo de módulo: NO se lee de HCMA_SIGNER_TEST_DIR
+# (cualquier proceso puede forjar el entorno y desactivar la frontera UID — hallazgo auditoría).
+_DIR_TEST_OVERRIDE = ""
 
 
 def _uid_actual():
@@ -46,10 +52,9 @@ def _uid_actual():
 
 
 def _test_dir_override():
-    """Override de test resuelto en CADA llamada: `HCMA_SIGNER_TEST_DIR` (env) con fallback al
-    atributo de módulo `_DIR_TEST_OVERRIDE` (los tests existentes lo monkeypatchean directo). Así un
-    test que setea la env DESPUÉS del import ve el valor nuevo, sin romper el monkeypatch."""
-    return os.environ.get("HCMA_SIGNER_TEST_DIR", _DIR_TEST_OVERRIDE)
+    """Override de test: SOLO el atributo de módulo `_DIR_TEST_OVERRIDE` (monkeypatch de tests).
+    No lee env: `HCMA_SIGNER_TEST_DIR` en el entorno es un kill-switch espoofeable en producción."""
+    return _DIR_TEST_OVERRIDE
 
 
 def _es_signer():
@@ -57,13 +62,14 @@ def _es_signer():
 
     Deriva el nombre del UID REAL (`pwd.getpwuid(os.getuid())`), NO de variables de entorno:
     `getpass.getuser()` lee LOGNAME/USER/LNAME/USERNAME, que cualquier proceso puede forjar sin
-    correr con ese UID."""
+    correr con ese UID. Compara contra `SIGNER_USER` (atributo de módulo, fijado al import por el
+    entorno del servicio), NO contra `HCMA_SIGNER_USER` en runtime (spoofeable por un hijo)."""
     import pwd
     try:
         nombre = pwd.getpwuid(os.getuid()).pw_name
     except KeyError:
         return False  # UID sin entrada en /etc/passwd: NO es el firmante (fail-closed)
-    return nombre == os.environ.get("HCMA_SIGNER_USER", SIGNER_USER)
+    return nombre == SIGNER_USER
 
 
 def _signer_home():

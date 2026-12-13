@@ -95,25 +95,31 @@ def _normalize_value(value):
 
 _DENYLIST_KEY = None  # clave HMAC del tombstone, cacheada por proceso (fuera del store)
 
+# (D4) default persistido en research mode: sin HCMA_DENYLIST_KEY/_FILE, la clave se auto-genera y
+# se guarda acá (0600) para que el bloqueo exacto SOBREVIVA entre procesos (antes era efímera por
+# proceso y un revocado se podía re-aprender tras un restart). En full mode el installer provee
+# /etc/hcma/denylist.key vía HCMA_DENYLIST_KEY_FILE.
+_DEFAULT_DENYLIST_KEY_FILE = os.path.expanduser("~/.config/hcma/denylist.key")
+
 
 def _denylist_hmac_key():
     """Clave HMAC del tombstone, guardada FUERA del store (monitor).
 
-    Precedencia: `HCMA_DENYLIST_KEY` (hex) → `HCMA_DENYLIST_KEY_FILE` (ruta a hex) → efímera por
-    proceso (dev/tests). Se cachea: en producción debe ser la MISMA en todos los procesos que
-    leen/escriben el store, o el bloqueo exacto de la denylist se degrada (un value_hash previo
-    no se puede recomputar con otra clave). Fall-closed si la clave provista es inválida (hex
-    malformado o <16 bytes)."""
+    Precedencia: `HCMA_DENYLIST_KEY` (hex) → `HCMA_DENYLIST_KEY_FILE` (ruta a hex) → default
+    persistido `~/.config/hcma/denylist.key` (auto-generado 0600). Se cachea: en producción debe
+    ser la MISMA en todos los procesos que leen/escriben el store, o el bloqueo exacto de la
+    denylist se degrada (un value_hash previo no se puede recomputar con otra clave). Fall-closed
+    si la clave provista es inválida (hex malformado o <16 bytes)."""
     global _DENYLIST_KEY
     if _DENYLIST_KEY is not None:
         return _DENYLIST_KEY
-    raw = None
     env = os.environ.get("HCMA_DENYLIST_KEY")
-    path = os.environ.get("HCMA_DENYLIST_KEY_FILE")
+    path = os.environ.get("HCMA_DENYLIST_KEY_FILE") or _DEFAULT_DENYLIST_KEY_FILE
     try:
+        raw = None
         if env:
             raw = env.encode("ascii")
-        elif path:
+        elif os.path.exists(path):
             with open(path, "rb") as f:
                 raw = f.read().strip()
         if raw:
@@ -121,13 +127,19 @@ def _denylist_hmac_key():
             if len(key) < 16:
                 raise ValueError("clave menor a 16 bytes")
         else:
-            key = os.urandom(32)  # efímera: la denylist no persiste entre procesos
+            key = os.urandom(32)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
             try:
-                print("[sqlite_memory] AVISO: HCMA_DENYLIST_KEY no definida; clave HMAC del "
-                      "denylist efímera (por proceso). En producción fijá la clave para que el "
-                      "bloqueo exacto sea estable entre procesos.", file=sys.stderr)
-            except Exception:
-                pass
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                try:
+                    os.write(fd, key.hex().encode("ascii"))
+                finally:
+                    os.close(fd)
+            except FileExistsError:
+                # otra instancia creó la clave primero: usamos la suya (consistencia entre procesos)
+                with open(path, "rb") as f:
+                    raw = f.read().strip()
+                key = bytes.fromhex(raw.decode("ascii"))
     except (ValueError, OSError) as e:
         raise ValueError("HCMA_DENYLIST_KEY/_FILE inválida: %s" % e)
     _DENYLIST_KEY = key
@@ -135,17 +147,18 @@ def _denylist_hmac_key():
 
 
 def _denylist_key_configured():
-    """True si hay una clave HMAC del denylist ESTABLE configurada (env `HCMA_DENYLIST_KEY` o
-    archivo `HCMA_DENYLIST_KEY_FILE`). False => la clave sería efímera por proceso."""
-    return bool(os.environ.get("HCMA_DENYLIST_KEY") or os.environ.get("HCMA_DENYLIST_KEY_FILE"))
+    """True si hay una clave HMAC del denylist ESTABLE (env `HCMA_DENYLIST_KEY`, archivo
+    `HCMA_DENYLIST_KEY_FILE` o el default persistido `~/.config/hcma/denylist.key`)."""
+    return bool(os.environ.get("HCMA_DENYLIST_KEY") or os.environ.get("HCMA_DENYLIST_KEY_FILE")
+                or os.path.exists(_DEFAULT_DENYLIST_KEY_FILE))
 
 
 def _store_has_tombstones(conn):
     """True si el store YA contiene tombstones de revocación (escritos por un proceso previo).
 
-    Se usa para fail-closed al abrir: si hay tombstones pero la clave HMAC es efímera, el bloqueo
-    exacto no se puede recomputar (cada proceso genera una clave distinta) y el denylist se
-    degradaría en silencio."""
+    Se usa para fail-closed al abrir: si hay tombstones pero NO hay clave HMAC disponible (ni
+    env, ni archivo, ni el default persistido), el bloqueo exacto no se puede recomputar y el
+    denylist se degradaría en silencio."""
     row = conn.execute(
         "SELECT 1 FROM facts WHERE authority=1 "
         "AND (key LIKE 'revocado:%' OR key LIKE 'u:%:revocado:%') LIMIT 1").fetchone()
@@ -297,6 +310,17 @@ def is_private(key):
     # (auditoría externa) casefold: `U:alice:*` no debe leerse como público. El guard de escritura
     # ya rechaza la variante con mayúsculas; acá es defensa en profundidad para lectura/scope.
     return isinstance(key, str) and key.casefold().startswith(PRIV_PREFIX)
+
+
+def is_inventory_key(key):
+    """True si `key` pertenece al SBOM (`inventario:*`).
+
+    Gap 1: el agente (runtime no confiable) NO lee las claves que portan versiones de binarios
+    (p.ej. `inventario:binario:firecracker`) — es ocultamiento de reconocimiento, no defensa. El
+    valor real del inventario es para que el operador cruce versiones contra CVEs y actualice.
+    El operador/auditoría lo lee con `current_raw` o `/api/inventario`, nunca por el scope del agente.
+    """
+    return isinstance(key, str) and key.casefold().startswith("inventario:")
 
 
 def sin_prefijo(key):
@@ -1860,12 +1884,12 @@ class HCMAMemorySQLite:
         return n
 
     # ── Validator public-key registry (P0 A5, real multisignature) ────────────
-    # A validator's identity is their Ed25519 public key; votes require the corresponding private
+    # A validator's identity is their active-scheme public key; votes require the corresponding private
     # signature. The governed registry is bootstrapped by an admin and stored in the anchored hash
     # chain. Key rotation creates an audited new version; rotation quorum is a follow-up.
     def register_pubkey(self, user, pubkey_hex, author="admin", signature_hex=None,
                         ts_exp=None, endorser=None):
-        """Register a validator's Ed25519 public key through administrator bootstrap.
+        """Register a validator's active-scheme public key through administrator bootstrap.
         Validate its format and persist `pubkey:<usuario>` as a governed fact. Return its version;
         registration again rotates the key through a new audited version.
 
@@ -1888,7 +1912,7 @@ class HCMAMemorySQLite:
             "SELECT 1 FROM hcma_meta WHERE k IN ('quorum_revocacion', 'revocation_quorum')").fetchone() is not None
         if quorum_set:
             if not isinstance(signature_hex, str) or not signature_hex or ts_exp is None:
-                raise ValueError("pubkey registration after bootstrap requires an Ed25519 signature")
+                raise ValueError("pubkey registration after bootstrap requires a signature from the active scheme")
             try:
                 ts_exp = int(ts_exp)
             except (TypeError, ValueError):
@@ -1925,7 +1949,7 @@ class HCMAMemorySQLite:
         return version
 
     def public_key_for(self, user):
-        """Return the registered Ed25519 public key for usuario, or None."""
+        """Return the registered active-scheme public key for usuario, or None."""
         f = self.current(PUBLIC_KEY_PREFIX + (user or ""))
         if f is None:
             return None
@@ -1966,9 +1990,9 @@ class HCMAMemorySQLite:
         pub = self.public_key_for(author)
         if pub is None:
             raise ValueError(
-                f"validator '{author}' has no registered public key (multisignature requires Ed25519)")
+                f"validator '{author}' has no registered public key (multisignature requires an active-scheme key)")
         if not isinstance(signature_hex, str) or not signature_hex:
-            raise ValueError("vote has no Ed25519 signature")
+            raise ValueError("vote has no signature")
         try:
             ts_exp = int(ts_exp)
         except (TypeError, ValueError):
@@ -2007,7 +2031,7 @@ class HCMAMemorySQLite:
                 "n_votos": 0, "estado": "pendiente"}
 
     def vote_quorum_change(self, author=None, signature_hex=None, ts_exp=None):
-        """A validator other than the proposer approves the change with an Ed25519
+        """A validator other than the proposer approves the change with an active-scheme
         signature. Apply the new quorum after reaching the current quorum; self-votes are
         disallowed. The vote append is CAS on the pending fact's version (no lost update)."""
         author = author or "humano"
@@ -2109,7 +2133,7 @@ class HCMAMemorySQLite:
                 "n_votos": 0, "estado": "pendiente", "version": version}
 
     def vote_revocation(self, key, author=None, signature_hex=None, ts_exp=None):
-        """A validator other than the proposer approves deletion with a signed Ed25519
+        """A validator other than the proposer approves deletion with a signed active-scheme
         vote. On quorum, execute delete() to create the tombstone and denylist. Recovery is
         idempotent: if quorum was reached but deletion did not run, execute it again.
 
@@ -2256,7 +2280,7 @@ class HCMAMemorySQLite:
         return self.current_raw(GOVERNED_ACTION_PREFIX + proposal_hash)
 
     def vote_governed_action(self, proposal_hash, author=None, signature_hex=None, ts_exp=None):
-        """A validator other than the proposer approves with a signed Ed25519 vote. On quorum, mark the action `aprobada` and return `ejecutable=True`; the monitor executes it and marks it complete. Idempotent when recovering an approved but unexecuted action.
+        """A validator other than the proposer approves with a signed active-scheme vote. On quorum, mark the action `aprobada` and return `ejecutable=True`; the monitor executes it and marks it complete. Idempotent when recovering an approved but unexecuted action.
 
         The vote append is a compare-and-swap on the pending fact's version (write_cas): if two
         validators vote concurrently, the loser re-reads and re-applies (no lost update)."""
@@ -2389,6 +2413,7 @@ class HCMAMemorySQLite:
                 "AND f.key NOT LIKE 'revocacion_pendiente:%' "
                 "AND f.key NOT LIKE 'skill:%' AND f.key NOT LIKE 'test:%' "
                 "AND f.key NOT LIKE 'skill_test:%' AND f.key NOT LIKE 'skill_uso:%' "
+                "AND f.key NOT LIKE 'inventario:%' "
                 "AND " + sc + " ORDER BY r LIMIT ?",
                 [q] + sp + [top_k]).fetchall()
         except Exception as e:
@@ -2421,6 +2446,7 @@ class HCMAMemorySQLite:
             "AND key NOT LIKE 'revocacion_pendiente:%' "
             "AND key NOT LIKE 'skill:%' AND key NOT LIKE 'test:%' "
             "AND key NOT LIKE 'skill_test:%' AND key NOT LIKE 'skill_uso:%' "
+            "AND key NOT LIKE 'inventario:%' "
             "AND " + sc + " ORDER BY key", sp).fetchall()
         return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
                  "fuente": r["fuente"], "version": r["version"]} for r in rows]
@@ -2611,20 +2637,49 @@ class HCMAMemorySQLite:
             "DROP TRIGGER IF EXISTS facts_log_no_update;"
             "DROP TRIGGER IF EXISTS facts_log_no_delete;")
 
-    def verify(self):
-        """Pure read: replay the hash chain and reconcile facts_log with facts. Diagnose broken links, an out-of-sync last_log_hash, payload downgrade, missing write events or facts, and divergent payloads. Return a diagnostic dictionary."""
+    def verify(self, full=True):
+        """Pure read: replay the hash chain and reconcile facts_log with facts. Diagnose broken links, an out-of-sync last_log_hash, payload downgrade, missing write events or facts, and divergent payloads. Return a diagnostic dictionary.
+
+        `full=True` (default) re-verifica la cadena COMPLETA: detecta manipulación del PREFIJO (un
+        enlace roto en cualquier punto), no solo de la cola. `full=False` (incremental) confía el
+        prefijo congelado por la FIRMA del ancla y re-verifica SOLO la cola (rendimiento); NO
+        cubre un prefijo adulterado si el atacante rehace hechos+payload de forma coherente. El
+        incremental es SOLO para el chequeo por-operación del monitor; el público y /api/integrity
+        usan el default full=True."""
         problemas = []
         c = self.conn
         # Consistent WAL snapshot: without a transaction, reads across facts_log, hcma_meta
         # and facts could straddle a concurrent write and falsely report a broken chain or
         # missing facts/events.
         c.execute("BEGIN")
-        # 1) Replay the hash chain.
-        prev_h = ""
-        head = ""
-        seq_total = 0
+        # Ancla externa: se resuelve UNA vez (sirve para el checkpoint firmado del replay incremental
+        # y para el chequeo de integridad/ancla al final).
+        anchor = self._anchor_status()
+        # 1) Replay the hash chain (incremental: desde el checkpoint firmado si es confiable).
+        checkpoint_seq = None
+        checkpoint_head = ""
+        if (not full and anchor and not anchor.get("error")
+                and anchor.get("firma_valida") and not anchor.get("firma_desvinculada")
+                and anchor.get("firma_seq") is not None):
+            checkpoint_seq = int(anchor["firma_seq"])
+            checkpoint_head = anchor["firma_head"]
+        if checkpoint_seq is not None:
+            # Confiar el prefijo SOLO si el head del store en el seq firmado coincide con el ancla.
+            row = c.execute("SELECT hash FROM facts_log WHERE seq=?", (checkpoint_seq,)).fetchone()
+            if row is not None and row["hash"] == checkpoint_head:
+                prev_h = checkpoint_head
+                seq_total = checkpoint_seq
+                rows = c.execute("SELECT seq, payload, hash FROM facts_log WHERE seq > ? ORDER BY seq",
+                                 (checkpoint_seq,)).fetchall()
+            else:
+                checkpoint_seq = None  # prefijo divergido del ancla: replay completo
+        if checkpoint_seq is None:
+            prev_h = ""
+            seq_total = 0
+            rows = c.execute("SELECT seq, payload, hash FROM facts_log ORDER BY seq").fetchall()
+        head = checkpoint_head
         rota = False
-        for r in c.execute("SELECT seq, payload, hash FROM facts_log ORDER BY seq").fetchall():
+        for r in rows:
             seq_total += 1
             h = hashlib.sha256((prev_h + "|" + r["payload"]).encode()).hexdigest()
             if not rota and h != r["hash"]:
@@ -2761,7 +2816,6 @@ class HCMAMemorySQLite:
             "WHERE f.authority != 1").fetchall():
             problemas.append({"tipo": "canonico_sin_autoridad", "key": r["key"],
                               "version": r["version"]})
-        anchor = self._anchor_status()
         if anchor:
             # (hallazgo 18) cualquier ancla inválida/inaccesible/inconsistente => FAIL. verify() NO
             # debe devolver ok=True con un ancla corrupta o desvinculada del store.
@@ -2810,13 +2864,29 @@ class HCMAMemorySQLite:
                 and not anchor.get("truncada")):
             if (anchor.get("firma_presente") and anchor.get("firma_valida")
                     and not anchor.get("firma_desvinculada")):
-                garantia = "ancla_firmada"
+                # La firma es un checkpoint PERIÓDICO: cubre SOLO hasta firma_seq. Si hay cola sin
+                # firmar (seq_total > firma_seq), 'ancla_firmada' se degrada a 'ancla_sin_firma': la
+                # cola NO está protegida por la firma (un escritor store+ancla puede reescribirla y
+                # recomputar sin ser detectado por la firma, solo por el ancla sin firmar).
+                firma_seq = anchor.get("firma_seq")
+                if firma_seq is not None and seq_total > int(firma_seq):
+                    garantia = "ancla_sin_firma"
+                else:
+                    garantia = "ancla_firmada"
             else:
                 garantia = "ancla_sin_firma"
         tamper_evident = garantia != "consistencia_interna"
+        # `tamper_evident` describe la CAPACIDAD de esta verificación (hay ancla externa, por lo
+        # que una manipulación sería detectada), NO el resultado: puede ser True con ok=False (el
+        # store está roto Y la verificación lo detectó). `ok` es la integridad; `tamper_evident`
+        # es la capacidad de evidencia.
         return {"ok": len(problemas) == 0, "problemas": problemas,
                 "seq_total": seq_total, "head_hash": head, "ancla": anchor,
-                "tamper_evident": tamper_evident, "garantia": garantia}
+                "tamper_evident": tamper_evident, "garantia": garantia,
+                "firma_seq": (anchor or {}).get("firma_seq"),
+                "cola_sin_firmar": bool(
+                    (anchor or {}).get("firma_seq") is not None
+                    and seq_total > int((anchor or {}).get("firma_seq")))}
 
     def state_as_of(self, seq):
         """Reconstruye el estado canónico al log-seq `seq` (transaction time, append-only).

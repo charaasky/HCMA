@@ -4,7 +4,7 @@
 """sign_ratificacion.py — firma (humano) una ratificación del spec Lean.
 
 El humano tiene la clave privada; el monitor SOLO verifica con la pública registrada
-(`pubkey:<autor>`). Genera la firma (Ed25519 default) sobre
+(`pubkey:<autor>`). Genera la firma (esquema activo, default ML-DSA) sobre
 (teorema, hash_declaracion, estado, idioma, nota, autor) con dominio `spec_ratificacion`
 (`multisignatures`), y emite el op JSON listo para el canal de gobernanza.
 

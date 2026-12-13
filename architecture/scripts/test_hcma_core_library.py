@@ -63,6 +63,25 @@ def test_agent_cannot_invent_authority():
     print("  ✔ el agente no declara verified/authority (escalada bloqueada)")
 
 
+def test_agent_cannot_read_inventory():
+    op = Operator(_tmp(), name="ingeniero")
+    mem = GovernedMemory(op.path)
+    # el plano confiable registra el SBOM (como inventory.register: source=calculadora, verified)
+    op.write("inventario:binario:firecracker", {"version": "v1.18.0"},
+             source="calculadora", verified=True)
+    blocked = False
+    try:
+        mem.current("inventario:binario:firecracker")
+    except PermissionError:
+        blocked = True
+    assert blocked is True, "el agente no debe leer inventario:* vía current()"
+    hits = mem.search("firecracker", top_k=10)
+    assert not any(h["key"].startswith("inventario:") for h in hits)
+    mem.close()
+    op.close()
+    print("  ✔ el agente no lee inventario:* (current/search)")
+
+
 def test_recall_gate_deterministic():
     op = Operator(_tmp(), name="usuario")
     mem = GovernedMemory(op.path)
@@ -81,5 +100,6 @@ if __name__ == "__main__":
     test_import_surface()
     test_write_recall_verify()
     test_agent_cannot_invent_authority()
+    test_agent_cannot_read_inventory()
     test_recall_gate_deterministic()
     print("\nTEST_HCma_CORE_LIBRARY OK")

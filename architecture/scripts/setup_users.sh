@@ -6,7 +6,7 @@
 #
 # Three-UID model: the interactive human reviews and confirms on their TTY;
 # hcma-agent runs the agent without access to the private key or signer sudo;
-# hcma-signer owns the Ed25519 private key and has no login shell.
+# hcma-signer owns the active-scheme private key and has no login shell.
 # The agent must have no sudo path to the signer. The private key belongs to the
 # signer (mode 600). Only the human can invoke the signer after confirmation.
 #
@@ -22,6 +22,8 @@ AGENT_HOME="/var/lib/${AGENT_USER}"
 MONITOR_HOME="/var/lib/${MONITOR_USER}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+. "${SCRIPT_DIR}/i18n.sh"
+hcmai_parse_lang "$@"
 
 print_instructions() {
   echo "================================================================================"
@@ -63,7 +65,7 @@ print_instructions() {
 }
 
 apply_changes() {
-  echo "Applying three-UID configuration (requires a sudo password)..."
+  t "Applying three-UID configuration (requires a sudo password)..." "Aplicando configuración de tres UIDs (requiere contraseña de sudo)..."
   set -e
   if ! id "${SIGNER_USER}" >/dev/null 2>&1; then
     sudo /usr/sbin/useradd --system --create-home --home "${SIGNER_HOME}" --shell /usr/sbin/nologin "${SIGNER_USER}"
@@ -106,7 +108,7 @@ apply_changes() {
   sudo install -d -m 0755 -o root -g root /etc/hcma
   printf '%s\n' "${PIN}" | sudo install -m 0644 -o root -g root /dev/stdin /etc/hcma/publica.pin
   echo "publica.pin trust anchor = ${PIN}"
-  echo "done."
+  t "done." "listo."
 }
 
 case "${1:-}" in

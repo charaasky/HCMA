@@ -49,6 +49,10 @@ from hcma._core.agent_policy import RESERVADOS_AGENTE, _norm_key_guard, agent_ke
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
 
+# (auditoría) tope de longitud de un ID de tarea: la cuota de escritura limita el VOLUMEN total,
+# pero un ID suelto podía ser de 1 MB (se usa como clave `tarea:<id>` y no tenía tope propio).
+MAX_TASK_ID_LEN = 200
+
 # (issue #122) cuota de escritura del agente por sesión: el agente no confiable no puede llenar
 # el disco con propuesta_write (la cadena es append-only, no compacta). Se mide en bytes y ops.
 MAX_AGENT_WRITE_BYTES_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_BYTES", str(16 << 20)))
@@ -240,6 +244,10 @@ class MonitorFacade:
             # global (fail-closed).
             if kind not in _SAFE_MODE_EXEMPT_OPS:
                 import safe_mode as _SM
+                # (safe-mode) verify() = full: re-verifica TODA la cadena (prefijo + cola). El
+                # incremental (full=False) no ve un tamper coherente del prefijo hasta el barrido
+                # periódico (ventana de hasta 300 s) y su ganancia medida fue ~nula; acá se usa
+                # full (fail-closed, sin ventana). Un fallo de verify() se deniega (fail-closed).
                 _signals = _SM.signals_from_verify(self.memory.verify())
                 _signals.update(_SM.quorum_signal(self.memory))
                 _signals.update(_SM.incident_signals(self.memory))
@@ -276,6 +284,9 @@ class MonitorFacade:
         import sqlite_memory as SM
         if SM.is_private(key):
             raise OpError("leer_clave: private key not accessible to the agent")
+        # Gap 1: el agente no lee claves de inventario (versiones de binarios, SBOM).
+        if SM.is_inventory_key(key):
+            raise OpError("leer_clave: inventario key not accessible to the agent")
         fact = self.memory.current(key)
         if fact is None:
             return {"ok": True, "fact": None}
@@ -297,12 +308,16 @@ class MonitorFacade:
         budget["ops"] += 1
 
     def _require_task_id(self, tid):
-        """Valida el id de tarea del agente: str no vacío y sin invisibles/confusables (higiene).
+        """Valida el id de tarea del agente: str no vacío, acotado en longitud y sin
+        invisibles/confusables (higiene).
 
         Auditoría: `registrar_tarea` solo exigía str no vacío, así que aceptaba IDs con ZWSP/NBSP/
-        cirílico/bidi (lookalikes) y de 1 MB."""
+        cirílico/bidi (lookalikes) y de 1 MB. La cuota acota el volumen total, pero un ID único podía
+        medir 1 MB: se acota también por longitud."""
         if not isinstance(tid, str) or not tid:
             raise OpError("requires id str")
+        if len(tid) > MAX_TASK_ID_LEN:
+            raise OpError(f"id too long (max {MAX_TASK_ID_LEN} chars)")
         motivo = key_hygiene_violation(tid)
         if motivo:
             raise OpError(f"id inválido: {motivo}")
@@ -641,7 +656,7 @@ class MonitorFacade:
         (spec/lean/HCMA.declaraciones.json, content-addressed and attested) and FAILS CLOSED
         unless the theorem exists and hash_lean matches ITS declaration hash. The attestation is
         SIGNED: `autor` must be a registered validator (pubkey:<autor>) and `firma` must be a
-        valid Ed25519 signature over (teorema, hash, estado, idioma, nota, autor) with domain
+        valid active-scheme signature over (teorema, hash, estado, idioma, nota, autor) with domain
         'spec_ratificacion' (dictamen Fable 5.2, 2B). Only the human decides intent; the agent
         cannot invoke this op (GOVERNANCE_OPS) nor write the reserved spec_ratificacion: namespace."""
         import re
@@ -836,7 +851,8 @@ class MonitorFacade:
         # PRIVACIDAD (dictamen Fable #5): state() es el canónico que ve el AGENTE; los hechos
         # privados `u:<dueño>:*` no deben llegar al runtime no confiable.
         import sqlite_memory as SM
-        st = {k: v for k, v in st.items() if not SM.is_private(k)}
+        # Gap 1: además de los privados, el estado canónico que ve el agente no incluye el SBOM.
+        st = {k: v for k, v in st.items() if not SM.is_private(k) and not SM.is_inventory_key(k)}
         return {"ok": True, "estado": st}
 
     # ── task pool (task_pool.py) ─────────────────────────────────────────────
@@ -997,16 +1013,20 @@ class MonitorFacade:
         if action_type == "aprobar_cableado_herramienta":
             import tool_lifecycle as HR
             return {"ok": HR.approve_wiring(self.memory, objective, author)}
-        if action_type == "detener_servicio":
-            # H4 (#129): el stop de un servicio de DETECCIÓN exige quórum firmado. Al alcanzarlo,
-            # el monitor dispara el stop vía el helper privilegiado (sudo + hcma-ctl) con la señal
-            # `gobernado=True`; hcma_services rechaza ese mismo stop si viene del dashboard sin
-            # quórum. `objective` es el nombre del servicio (allowlist en hcma_services).
+        if action_type in ("detener_servicio", "reiniciar_servicio", "iniciar_servicio"):
+            # H4 (#129) + #132: el ciclo de vida (stop/restart/start) de un servicio de DETECCIÓN
+            # exige quórum firmado. Al alcanzarlo, el monitor dispara la acción vía el helper
+            # privilegiado (sudo + hcma-ctl) con `gobernado=True`; hcma_services rechaza esa misma
+            # acción si viene del dashboard sin quórum. `objective` es el nombre del servicio
+            # (allowlist en hcma_services).
             import hcma_services as HCS
+            accion = {"detener_servicio": "stop",
+                      "reiniciar_servicio": "restart",
+                      "iniciar_servicio": "start"}[action_type]
             if objective not in HCS.DETECTION_SERVICES:
                 return {"ok": False,
                         "detalle": f"{objective} no es un servicio de detección gobernable"}
-            return HCS.service_action(objective, "stop", gobernado=True)
+            return HCS.service_action(objective, accion, gobernado=True)
         return {"ok": False, "detalle": f"governed action cannot be executed: {action_type}"}
 
     def _op_propose_governed_action(self, op, session_id=None):
@@ -1085,7 +1105,7 @@ class MonitorFacade:
         return {"ok": True, **r}
 
     def _op_register_fact_pubkey(self, op, session_id=None):
-        """Human administrator: register a validator's Ed25519 public key."""
+        """Human administrator: register a validator's active-scheme public key."""
         user = op.get("usuario")
         pubkey_hex = op.get("pubkey_hex")
         author = op.get("autor") or "admin"
@@ -1364,7 +1384,7 @@ class MonitorFacade:
     def _op_ingest_mcp(self, op, session_id=None):
         """HUMAN (governance, M2): MCP ingestion with SIGNED MANIFEST.
 
-        El manifiesto es la lista de recetas pineadas + tope. UNA autorización humana (Ed25519) ata
+        El manifiesto es la lista de recetas pineadas + tope. UNA autorización humana (esquema activo) ata
         el manifiesto completo (renderizado sin pérdida); no hay N firmas por receta ni args elegidas
         por el LLM. El monitor valida recetas contra el catálogo, consume la autorización
         atómicamente y reenvía al daemon `ingest` (batch). Devuelve snapshots content-addressed;

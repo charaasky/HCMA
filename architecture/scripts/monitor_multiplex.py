@@ -438,9 +438,25 @@ class LoopMultiagente:
 
     def run(self):
         """Accept connections, read peer frames and dispatch operations until shutdown."""
+        _full_interval = float(os.environ.get("HCMA_FULL_VERIFY_INTERVAL", "300"))
+        _last_full = 0.0
         while True:
             events = self.sel.select(timeout=1.0)
             ahora = time.monotonic()
+            # Verificación completa PERIÓDICA (backstop): el verify() por-op es incremental desde el
+            # checkpoint firmado; acá se re-verifica la cadena completa para no dejar pasar un prefijo
+            # adulterado entre barridos. Un fallo se LOGUEA (la defensa primaria es el verify() por-op
+            # + head-at-checkpoint); no se cierra el loop.
+            if ahora - _last_full >= _full_interval:
+                _last_full = ahora
+                try:
+                    vfull = self.facade.memory.verify(full=True)
+                    if not vfull.get("ok"):
+                        print(f"[monitor] verificación completa periódica: PROBLEMAS "
+                              f"{vfull['problemas'][:3]}", file=sys.stderr, flush=True)
+                except Exception as e:
+                    print(f"[monitor] verificación completa periódica falló: {e}",
+                          file=sys.stderr, flush=True)
             for key, mask in events:
                 if isinstance(key.data, tuple) and key.data[0] == "agente":
                     # Agent listening socket (regular or vsock).

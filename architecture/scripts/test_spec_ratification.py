@@ -6,7 +6,7 @@
 Verifica el skill `explicar_lean` cableado al store gobernado: la op HUMANA
 `ratificar_teorema` escribe `spec_ratificacion:<teorema>` como atestación canónica
 (source ratificacion:humano, verified=1, authority=1) y la valida contra el manifiesto por
-declaración + una FIRMA Ed25519 de un validador registrado. Cubre:
+declaración + una FIRMA del esquema activo de un validador registrado. Cubre:
 
   1) ratificación OK (firmada) => hecho canónico con payload {estado, nota, idioma, hash_lean}.
   2) fail-closed: estado inválido, hash inválido, hash que no coincide, teorema inexistente,

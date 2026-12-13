@@ -16,6 +16,15 @@
 # Exit: 0 when no test fails; 1 if any test fails.
 set -u
 
+# Contain tempfile artifacts (mkdtemp/mkstemp) from the tests in a scratch dir wiped on exit, so
+# repeated runs don't accumulate directories under /tmp (tmpfs). A SIGKILL mid-run can leave a
+# stale hcma_tests_* dir; sweep those older than 24h before creating a fresh one.
+find /tmp -maxdepth 1 -name 'hcma_tests_*' -mtime +0 -exec rm -rf -- {} + 2>/dev/null
+TMPDIR=$(mktemp -d /tmp/hcma_tests_XXXXXX)
+export TMPDIR
+cleanup() { rm -rf -- "$TMPDIR"; }
+trap cleanup EXIT
+
 fail=0
 warn=0
 count=0

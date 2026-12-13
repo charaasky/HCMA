@@ -429,6 +429,230 @@
       "tipo": "I_promote_makes_canonical (f : Fact) : (promote f).verified = true ∧ (promote f).authority = true"
     },
     {
+      "axiomas": [],
+      "cuerpo": "def retract (f : Fact) : Fact :=\n  { f with authority := false, stale := true }",
+      "derivado": false,
+      "hash": "9987fcf3087406e17cb19ddf342fee4498463b6faad2be573e45d489466499ec",
+      "kind": "def",
+      "nl": "── T-Retract / T-Delete: borrado lógico (stale=1 + authority=0) ─────────────────\nretract()/delete() marcan stale=1 y authority=0 (nunca borran filas: el log y el tombstone\nquedan como evidencia tamper-evident, I3/I4). `retract` es la versión de UN hecho.",
+      "nombre": "retract",
+      "tipo": "retract (f : Fact) : Fact"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "247764ddf1ae6a8d9b70cbff03b11c9da965dea3e64662dbb2bbb087461b1ad4",
+      "kind": "theorem",
+      "nl": "Un hecho retractado deja de ser canónico (authority=0): la autoridad no sobrevive al borrado.",
+      "nombre": "retract_never_canonical",
+      "tipo": "retract_never_canonical (f : Fact) : (retract f).authority = false ∧ (retract f).stale = true"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "e396c91f7b1f8c834c1c3d823af3938fa62e378c07dfd3c95b4d7b07b7ce27cc",
+      "kind": "theorem",
+      "nl": "I1 se preserva tras retract: authority=false vuelve trivial la implicación\nauthority=1 ⟹ verified ∧ fresh (no hay \"canónico fantasma\" tras borrar).",
+      "nombre": "I1_retract_preserves",
+      "tipo": "I1_retract_preserves (f : Fact) : (retract f).authority = true → (retract f).verified = true ∧ (retract f).stale = false"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "e0919cfab5bdbbc33837e5ff23df34688b263816a0532a7a805b1056beaf6a0c",
+      "kind": "theorem",
+      "nl": "write/derive SIEMPRE produce stale=false (el monitor controla la \"frescura\"): un agente no\npuede declarar stale=true para esconder un hecho. Solo retract/delete (gobernado) stalea.",
+      "nombre": "derive_always_fresh",
+      "tipo": "derive_always_fresh (f : Fact) : (derive f).stale = false"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "c401b4c7479de4d93f6a9f25de3e7cdd77e6f40ded66cc4064212a20e23cbf7d",
+      "kind": "theorem",
+      "nl": "Distinción write vs delete: derive (write) mantiene fresh; retract (delete) stalea.",
+      "nombre": "derive_fresh_retract_stale",
+      "tipo": "derive_fresh_retract_stale (f : Fact) : (derive f).stale = false ∧ (retract f).stale = true"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def edgeMem (e : String × String) : List (String × String) → Bool\n  | [] => false\n  | x :: xs => if x = e then true else edgeMem e xs",
+      "derivado": false,
+      "hash": "7fa7180de113f5ff7fcecc32ad453229b1de04381ea656e4a86a47fc930de6f7",
+      "kind": "def",
+      "nl": "edgeMem: (parent, child) ∈ edges = arista ANCESTRO→DESCENDIENTE (espejo de\nlineage(dep_version → child_version): child_version deriva de dep_version).",
+      "nombre": "edgeMem",
+      "tipo": "edgeMem (e : String × String) : List (String × String) → Bool"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "inductive Reach (edges : List (String × String)) : String → String → Prop where\n  | refl (a : String) : Reach edges a a\n  | step {a b c : String} (h : edgeMem (a, b) edges = true) (hr : Reach edges b c) : Reach edges a c",
+      "derivado": false,
+      "hash": "b6d269744789163bf77d1b003169027de611c6eaa5e12a68190e72f98937eb7e",
+      "kind": "inductive",
+      "nl": "Reach: b es DESCENDIENTE (transitivo) de a vía las aristas lineage (parent → child).",
+      "nombre": "Reach",
+      "tipo": "Reach (edges : List (String × String)) : String → String → Prop"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "6727fdf0da6bf98e7bedf64e09e829bdb115c2324abf50dfb8d1cfd1d7c38fe8",
+      "kind": "theorem",
+      "nl": "Cierre reflexivo: todo nodo se alcanza a sí mismo.",
+      "nombre": "reach_refl",
+      "tipo": "reach_refl (edges : List (String × String)) (a : String) : Reach edges a a"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "619472c333950dc382a61846566a4d1a16517a5b21eae3d760b920d43f2c98e8",
+      "kind": "theorem",
+      "nl": "Una arista directa a→b implica que b es alcanzable desde a.",
+      "nombre": "reach_step",
+      "tipo": "reach_step (edges : List (String × String)) {a b : String} (h : edgeMem (a, b) edges = true) : Reach edges a b"
+    },
+    {
+      "axiomas": [],
+      "derivado": false,
+      "hash": "1126d84e2a3c24d41184aaca188a40edc4be81cde3caac7b30d36aefb89ad643",
+      "kind": "theorem",
+      "nl": "Cierre transitivo: alcanzable es transitivo (preorden de alcance).",
+      "nombre": "reach_trans",
+      "tipo": "reach_trans (edges : List (String × String)) {a b c : String} (hab : Reach edges a b) (hbc : Reach edges b c) :\n  Reach edges a c"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def retractWhere (store : List Fact) (p : String → Bool) : List Fact :=\n  match store with\n  | [] => []\n  | f :: fs => (if p f.key then retract f else f) :: retractWhere fs p",
+      "derivado": false,
+      "hash": "9f81c07dda30ae63031379ed8697b3067b9f387753ec92487fec86333ab2914e",
+      "kind": "def",
+      "nl": "── Invalidación por lineage (retract del subárbol) ──────────────────────────\n`retractWhere` stalea los hechos con p key=true (retract: stale=1, authority=0) y deja\nintactos los demás. Es la operación que delete/retract aplica a la clausura transitiva.",
+      "nombre": "retractWhere",
+      "tipo": "retractWhere (store : List Fact) (p : String → Bool) : List Fact"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def allStaled (p : String → Bool) : List Fact → Prop\n  | [] => True\n  | f :: fs => (p f.key = true → f.stale = true ∧ f.authority = false) ∧ allStaled p fs",
+      "derivado": false,
+      "hash": "98b1bc262a67ab76558187c673aaa14e03614e50b8d08e928b49a4525a932776",
+      "kind": "def",
+      "nl": "allStaled p store: todo hecho con p key=true quedó stale=1 ∧ authority=0.",
+      "nombre": "allStaled",
+      "tipo": "allStaled (p : String → Bool) : List Fact → Prop"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "f3ef2ccfc21dfb7573a8c7a1f7dd4f1a1ec805cb3e2d8ad10a7bed9315ca4e78",
+      "kind": "theorem",
+      "nl": "Dirección SOUNDNESS: retractWhere stalea (stale=1, authority=0) todo hecho con p key=true.",
+      "nombre": "retractWhere_allStaled",
+      "tipo": "retractWhere_allStaled (store : List Fact) (p : String → Bool) : allStaled p (retractWhere store p)"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "cuerpo": "def allUnchanged (p : String → Bool) : List Fact → List Fact → Prop\n  | [], [] => True\n  | f :: fs, g :: gs => (p f.key = false → g = f) ∧ allUnchanged p fs gs\n  | _, _ => False",
+      "derivado": false,
+      "hash": "c79cff5f1247bb99be724b1911a3608f6f2b30a84dcbb55056548bec5de0696d",
+      "kind": "def",
+      "nl": "allUnchanged p store result: todo hecho con p key=false queda IDÉNTICO en `result`\n(la invalidación NO toca el complemento de {key | p key = true}).",
+      "nombre": "allUnchanged",
+      "tipo": "allUnchanged (p : String → Bool) : List Fact → List Fact → Prop"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "642c914912456e06bcbc52c6d24caafdd8ceaca2192bebf6503c3fdfce462591",
+      "kind": "theorem",
+      "nl": "Dirección COMPLETENESS: retractWhere deja intactos los hechos con p key=false. Junto con\nretractWhere_allStaled, la operación stalea EXACTAMENTE {key | p key = true} y nada más.",
+      "nombre": "retractWhere_allUnchanged",
+      "tipo": "retractWhere_allUnchanged (store : List Fact) (p : String → Bool) : allUnchanged p store (retractWhere store p)"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def allStaledReach (edges : List (String × String)) (root : String) : List Fact → Prop\n  | [] => True\n  | f :: fs => (Reach edges root f.key → f.stale = true ∧ f.authority = false) ∧ allStaledReach edges root fs\n\nnoncomputable section\nopen scoped Classical",
+      "derivado": false,
+      "hash": "b537afdee1c088d325f0dfd24dc37cd10e5fb740b1f6e635b81261f84aaebb1f",
+      "kind": "def",
+      "nl": "allStaledReach: todo hecho ALCANZABLE desde root quedó staleado (Prop, sin decidibilidad).",
+      "nombre": "allStaledReach",
+      "tipo": "allStaledReach (edges : List (String × String)) (root : String) : List Fact → Prop"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "cuerpo": "def retractSubtree (store : List Fact) (edges : List (String × String)) (root : String) : List Fact :=\n  match store with\n  | [] => []\n  | f :: fs => (if Reach edges root f.key then retract f else f) :: retractSubtree fs edges root",
+      "derivado": false,
+      "hash": "484c4a59fed5db1e50f2fec802456c8c42c7992ee32239d27f612006337c28d8",
+      "kind": "def",
+      "nl": "retractSubtree: invalidación por lineage — retracta el subárbol alcanzable desde root.",
+      "nombre": "retractSubtree",
+      "tipo": "retractSubtree (store : List Fact) (edges : List (String × String)) (root : String) : List Fact"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "438016141fb72d7bfc4e3a396f7d30d8215562d3fd856618e060aa643aa810d6",
+      "kind": "theorem",
+      "nl": "(T-Delete lineage, soundness) tras la invalidación, todo hecho ALCANZABLE desde root queda\nstale=1 ∧ authority=0: el subárbol derivado no puede responder canónicamente.",
+      "nombre": "retractSubtree_allStaledReach",
+      "tipo": "retractSubtree_allStaledReach (store : List Fact) (edges : List (String × String)) (root : String) :\n  allStaledReach edges root (retractSubtree store edges root)"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def promoteAppend (store : List Fact) (f : Fact) : List Fact :=\n  store ++ [promote f]",
+      "derivado": false,
+      "hash": "a5eb96e878066f906d27e4976bfdbb6e4248fe01b358a0b2bf11391ffc263aaa",
+      "kind": "def",
+      "nl": "── T-Promote: la promoción preserva el claim original como evidencia ────────────\npromote_claim es APPEND-ONLY: agrega el hecho promovido y NO stallea ni borra el claim\noriginal (queda como evidencia de la propuesta). A diferencia de write (appendFact), que\ninvalida la autoridad previa de la MISMA key.",
+      "nombre": "promoteAppend",
+      "tipo": "promoteAppend (store : List Fact) (f : Fact) : List Fact"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "d615f07520a5e679dd07aeb4d926b9391a6e5280ac7b84f39fa40a0be44b2027",
+      "kind": "theorem",
+      "nl": "La promoción preserva la identidad (misma key): el claim promovido es del MISMO key.",
+      "nombre": "promote_keeps_key",
+      "tipo": "promote_keeps_key (f : Fact) : (promote f).key = f.key"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "61cc52f09766152ce96d50a92d678eca050c313c2e2b683d7e648305099c18b0",
+      "kind": "theorem",
+      "nl": "La promoción agrega exactamente UN eslabón (append-only): el claim original no se borra ni\nse stallea — queda en el store como evidencia de la propuesta.",
+      "nombre": "promoteAppend_length",
+      "tipo": "promoteAppend_length (store : List Fact) (f : Fact) : (promoteAppend store f).length = store.length + 1"
+    },
+    {
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
@@ -598,9 +822,9 @@
     },
     {
       "axiomas": [],
-      "cuerpo": "structure Authorization where\n  epoch : Option Nat\n  expiration : Option Nat     -- expiración absoluta (None => sin expiración => inválida)\n  signature_valid : Bool      -- firma Ed25519 (verificada fuera del modelo)\n  domain : String             -- separación de dominio",
+      "cuerpo": "structure Authorization where\n  epoch : Option Nat\n  expiration : Option Nat     -- expiración absoluta (None => sin expiración => inválida)\n  signature_valid : Bool      -- firma del esquema activo (verificada fuera del modelo)\n  domain : String             -- separación de dominio",
       "derivado": false,
-      "hash": "ffbcf0b055866de08193e200a34571db3368c66ec404ad9e96dd987a887f47fb",
+      "hash": "153a1ad3bc7ffadd47181f3abdaa4b0c806f8255c3e6a585475bd830668aab3c",
       "kind": "structure",
       "nl": "Autorización: época (Option), expiración absoluta (Option), firma válida (Bool) y dominio (String).",
       "nombre": "Authorization",
@@ -1673,7 +1897,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "9af787f8a3a5d886afb90316285c3d634ed2abe5e460a6b1e7a220e598231d6a",
+  "lean_sha256": "a01f800612cbd0835ae670b48616161d4fe38877b743c9c83246921855eb0e7c",
   "nl_origen": "modelo",
   "schema": 3
 }

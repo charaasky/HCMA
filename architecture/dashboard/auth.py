@@ -61,7 +61,7 @@ _SESSIONS = {}
 _sessions_lock = threading.RLock()  # ThreadingHTTPServer: proteger dict de sesiones
 
 # ── (#19) claves privadas de validadores cifradas en reposo ──────────────────
-# ensure_ed25519 guarda la privada Ed25519 de cada validador CIFRADA (AES-256-GCM) con una
+# ensure_ed25519 (nombre legacy) guarda la privada del esquema activo de cada validador CIFRADA (AES-256-GCM) con una
 # master key que vive FUERA de auth.db (0600). Leer auth.db solo ya no expone las privadas. La
 # firma sigue ocurriendo en el proceso del dashboard (server-side); la independencia total
 # (firmar en TTY/otro UID, como cli_firma_humana) es un follow-up, no esto.
@@ -259,7 +259,7 @@ def init():
         if "must_change_password" not in cols:
             c.execute("ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 1")
             c.commit()
-        # migration (P0 A5): PER-USER Ed25519 key for real multi-signature votes.
+        # migration (P0 A5): PER-USER active-scheme key for real multi-signature votes.
         # The private key lives here (server-side, next to the TOTP secret) and is only used by the
         # dashboard to SIGN the vote of THAT authenticated user. The monitor verifies against the
         # public key registered in memory (governed fact).
@@ -542,9 +542,12 @@ def set_password(username, password):
     destroy_sessions_for(username)
 
 
-def change_own_password(username, old_password, new_password):
+def change_own_password(username, old_password, new_password, except_token=None):
     """Changes the user's own password (verifies the current one) and clears the
-    must_change_password flag. Returns True or raises ValueError."""
+    must_change_password flag. Returns True or raises ValueError.
+
+    `except_token` (opcional) preserva la sesión ACTUAL (la del dashboard que hace el cambio):
+    rotar la contraseña expulsa las demás sesiones (cookie robado), sin desloguear al legítimo."""
     if len(new_password or "") < 8:
         raise ValueError("contraseña nueva >= 8 caracteres")
     u = user(username)
@@ -560,8 +563,8 @@ def change_own_password(username, old_password, new_password):
         c.commit()
     finally:
         c.close()
-    # (auditoría #6) rotar la contraseña expulsa las sesiones activas del usuario.
-    destroy_sessions_for(username)
+    # (auditoría #6) rotar la contraseña expulsa las sesiones activas del usuario, EXCEPTO la actual.
+    destroy_sessions_for(username, except_token=except_token)
     return True
 
 
@@ -657,15 +660,15 @@ def reset_totp(username):
     return secret
 
 
-# ── per-user Ed25519 keys (P0 A5, multi-signature) ─────────────────────────
-# Each dashboard user has an Ed25519 pair. The private key is stored CIFRADA (AES-256-GCM) en
+# ── per-user signing keys (P0 A5, multi-signature; nombre legacy Ed25519) ─────
+# Each dashboard user has an active-scheme key pair. The private key is stored CIFRADA (AES-256-GCM) en
 # auth.db, con la master key fuera de auth.db (0600). La firma la hace el dashboard para el
 # usuario autenticado; la pública se registra en HCMA MEMORY (hecho gobernado `pubkey:<usuario>`)
 # y el monitor verifica contra ella. Nota honesta (hallazgo 19): es multi-firma POR CLAVE POR
 # VALIDADOR, pero el proceso del dashboard firma por cada usuario => NO es un quórum de firmas
 # humanas independientes fuera del runtime. Independencia total = firmar en TTY/otro UID (follow-up).
 def ensure_ed25519(username):
-    """Ensures `username` has an Ed25519 pair (generates it the first time). Returns the public key
+    """Ensures `username` has an active-scheme key pair (generates it the first time). Returns the public key
     in hex. The private key is persisted CIFRADA en auth.db (server-side, como el TOTP secret)."""
     c = _db()
     try:
@@ -686,7 +689,7 @@ def ensure_ed25519(username):
 
 
 def pubkey_hex_for(username):
-    """Ed25519 public key of `username` (generating it if missing). None if the user does not exist."""
+    """Active-scheme public key of `username` (generating it if missing). None if the user does not exist."""
     try:
         return ensure_ed25519(username)
     except ValueError:
@@ -702,7 +705,7 @@ def sign_vote(username, domain, proposal_hash, ts_exp):
         cur = c.execute("SELECT ed25519_priv_pem FROM users WHERE username=?",
                         (username,)).fetchone()
         if not cur or not cur["ed25519_priv_pem"]:
-            raise ValueError(f"usuario '{username}' sin clave Ed25519")
+            raise ValueError(f"usuario '{username}' sin clave de firma (esquema activo)")
         priv_pem = _decrypt_priv(cur["ed25519_priv_pem"])
     finally:
         c.close()
@@ -763,11 +766,15 @@ def get_session(token):
         return s
 
 
-def destroy_sessions_for(username):
+def destroy_sessions_for(username, except_token=None):
     """Purga TODAS las sesiones de `username` (p.ej. tras rotar la contraseña: un cookie robado
-    deja de valer de inmediato)."""
+    deja de valer de inmediato).
+
+    `except_token` (opcional) preserva UNA sesión —la actual— para no desloguear a quien rota su
+    PROPIA contraseña desde el dashboard."""
     with _sessions_lock:
-        for t in [t for t, s in _SESSIONS.items() if s.get("username") == username]:
+        for t in [t for t, s in _SESSIONS.items()
+                  if s.get("username") == username and t != except_token]:
             _SESSIONS.pop(t, None)
 
 

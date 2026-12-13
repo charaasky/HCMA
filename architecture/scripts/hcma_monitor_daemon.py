@@ -76,7 +76,7 @@ def _logical_state():
 
 
 def _verify_checkpoint_signature(ckp):
-    """Verifies the Ed25519 SIGNATURE of the checkpoint against the trusted public key.
+    """Verifies the active-scheme SIGNATURE of the checkpoint against the trusted public key.
 
     `sign_checkpoint.py` signs `{"checkpoint": <dict>}` under the 'manifiesto' domain with the
     PRIVATE key kept by the human (outside the repo/agent). Here we validate with the PUBLIC key
@@ -113,11 +113,11 @@ def verify_checkpoint():
     """
     import json
     if not os.path.exists(CKP_JSON):
-        return {"ok": False, "detalle": "sin checkpoint (arranque sin ancla, solo dev)"}
+        return {"ok": False, "detalle": "sin checkpoint CORTE (el ancla por-write sigue activa)"}
     if not os.path.exists(CKP_SIG):
         return {"ok": False, "detalle": "checkpoint sin firma (ancla incompleta)"}
     ckp = json.load(open(CKP_JSON))
-    # (hallazgo #1) verify the Ed25519 SIGNATURE, not just that the .sig file exists.
+    # (hallazgo #1) verify the active-scheme SIGNATURE, not just that the .sig file exists.
     if not _verify_checkpoint_signature(ckp):
         return {"ok": False, "detalle": "firma del checkpoint inválida (no verifica contra checkpoint.pub)"}
     try:
@@ -331,6 +331,16 @@ def main():
         print(f"MONITOR MUERE: no se pudo cargar el estado: {e}", file=sys.stderr)
         sys.exit(1)
     print("fachada cargada (store + nonces + epoch)")
+
+    # Verificación COMPLETA al arranque (fail-closed): el verify() por-op es incremental desde el
+    # checkpoint firmado; acá se re-verifica TODO para no servir sobre un prefijo adulterado.
+    import safe_mode as _SM
+    vfull = facade.memory.verify(full=True)
+    if _SM.signals_from_verify(vfull):
+        print(f"MONITOR MUERE: verificación completa detectó tamper: {vfull['problemas'][:3]}",
+              file=sys.stderr)
+        sys.exit(1)
+    print("verificación completa al arranque: OK")
 
     # 3. create sockets (agent(s) + governance), fail-closed: listeners die with the process
     try:

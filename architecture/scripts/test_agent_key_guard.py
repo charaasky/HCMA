@@ -54,6 +54,10 @@ RESERVED_ATTEMPTS = [
     "\u202echunk:x",          # override bidi
     "\u0501\u043e\u0441:x",   # 'ԁос' TODO cirílico -> skeleton 'doc'
     "pr\u200bop:tono",        # prop: ofuscado con ZWSP
+    "\u0441\u04bb\u0438\u043f\u043a:x",   # 'сһипк' TODO cirílico -> 'chunk'
+    "\u03c5\u03c3\u03bf:x",               # 'υσο' TODO griego -> 'uso'
+    "\u0442\u043e\u043e\u04cf:x",         # 'тооӏ' TODO cirílico -> 'tool'
+    "\u0442\u0430\u0433\u0435\u0430:x",   # 'тагеа' TODO cirílico -> 'tarea'
 ]
 
 # Claves mal formadas (no alcanzan un reservado) -> ValueError.

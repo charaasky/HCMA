@@ -63,45 +63,36 @@ systemctl status hcma-monitor hcma-dashboard      # activos, sin fallar
 
 ---
 
-## 3. sudoers del MONITOR (quórum para detener detección) — **manual**
+## 3. sudoers del MONITOR (quórum para detener detección) — **automatizado**
 
 El grant que deja al monitor (y solo a él) detener los servicios de detección vía
-`hcma-ctl stop` tras alcanzar quórum. Aún no lo instala el script; hacelo a mano:
-
-```sh
-sudo install -m 0440 architecture/deploy/sudoers.hcma-monitor /etc/sudoers.d/hcma-monitor
-sudo visudo -c
-# si visudo -c falla: sudo rm /etc/sudoers.d/hcma-monitor  y no continués
-```
-
----
-
-## 4. Clave del denylist (HMAC de los tombstones) — **no dejar efímera**
-
-Sin clave, el bloqueo de re-aprendizaje usa una HMAC **efímera por proceso** (no sobrevive a un
-reinicio, y distintos procesos no comparten el bloqueo). Fijá una clave estable:
-
-```sh
-sudo install -d -m 0755 -o root -g root /etc/hcma
-sudo sh -c 'openssl rand -hex 32 > /etc/hcma/denylist.key'
-sudo chmod 0600 /etc/hcma/denylist.key
-# owner: el UID del monitor (o root); el store NO debe poder leerla
-```
-
-Y exponela al monitor (en la unidad systemd del monitor, `Environment=`):
-
-```ini
-Environment=HCMA_DENYLIST_KEY_FILE=/etc/hcma/denylist.key
-# alternativa: HCMA_DENYLIST_KEY=<hex de 64 chars>
-```
+`hcma-ctl stop` tras alcanzar quórum. Ya lo instala `hcma-setup.sh` (validado con `visudo -c`,
+fail-closed: si el config queda inválido, se retira el archivo y el install aborta).
 
 Verificación:
 
 ```sh
-python3 - <<'PY'
-from hcma._core import sqlite_memory as S
-print("HCMA_DENYLIST_KEY_FILE" if __import__("os").environ.get("HCMA_DENYLIST_KEY_FILE") else "sin clave (efímera)")
-PY
+sudo visudo -c                                   # debe pasar
+sudo cat /etc/sudoers.d/hcma-monitor             # grant solo a hcma-monitor
+```
+
+---
+
+## 4. Clave del denylist (HMAC de los tombstones) — **automatizado**
+
+Sin clave, el bloqueo de re-aprendizaje usa una HMAC **auto-persistida** en
+`~/.config/hcma/denylist.key` (0600, research mode); en full mode, `hcma-setup.sh` la genera
+idempotentemente (`/etc/hcma/denylist.key`, 0600 `hcma-monitor`) y la expone al monitor vía drop-in
+`hcma-monitor.service.d/denylist.conf` (`HCMA_DENYLIST_KEY_FILE`). Si el store ya tiene tombstones
+y no hay clave disponible, el monitor **falla cerrado** al abrir (no arranca).
+
+Verificación:
+
+```sh
+sudo cat /etc/hcma/denylist.key                  # 64 chars hex
+sudo cat /etc/systemd/system/hcma-monitor.service.d/denylist.conf
+sudo systemctl daemon-reload && sudo systemctl restart hcma-monitor
+systemctl is-active hcma-monitor                 # active
 ```
 
 ---

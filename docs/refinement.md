@@ -71,8 +71,9 @@ se marca como **gap** (honestidad, no ocultarlo).
 2. **I13 (denylist)** es deny-by-(key, valor exacto) vía `_value_hash` (HMAC con clave del monitor),
    con `intent='supersede'` (valor nuevo) o `'relearn'` (mismo valor) declarado por el humano.
    Sin comparación cross-key ni Jaccard en producción: `_jaccard_similarity`/`SIMILAR_THRESHOLD`
-   quedaron SOLO como helpers de los scripts de evidencia H4/H5 en `tests/`. El bloqueo exacto no
-   sobrevive entre procesos si la clave HMAC es efímera (`HCMA_DENYLIST_KEY`/`_FILE` sin definir).
+   quedaron SOLO como helpers de los scripts de evidencia H4/H5 en `tests/`. ✅ **Cerrado (D4):** la
+   clave HMAC se AUTO-PERSISTE en `~/.config/hcma/denylist.key` (0600) cuando no hay
+   `HCMA_DENYLIST_KEY`/`_FILE`, así el bloqueo exacto sobrevive entre procesos.
 3. **I9 (scope)** ✅ cerrado — teorema Lean (`ScopedFact`/`visibleFor`) + predicado `verify()`
    `scope_clave_invalida`: toda key privada debe ser `u:<dueño_válido>:<key>` (dueño = salida de
    `dueno_id`). Detecta el dueño malformado (raw mayúsculas/espacios/unicode) que rompe el
@@ -87,6 +88,16 @@ se marca como **gap** (honestidad, no ocultarlo).
    carrera de 8 hilos en `test_refinement_lean.py` (`I5_nonce_concurrent_at_most_once`):
    exactamente 1 consume. El edge de SQLite queda fuera del alcance formal, igual que
    `hashlib`/`json` (honestidad: no se sobre-reclama refinamiento concurrente).
+6. **T-Delete — invalidación por lineage (clausura transitiva)** — ✅ **soundness cerrada en Lean**;
+   el cierre transitivo de `derived_from` está modelado (`Reach`, hand-rolled en core sin
+   `ReflTransGen`) y probado: `reach_refl`/`reach_step`/`reach_trans` (reflexivo, arista directa,
+   transitivo) y `retractSubtree_allStaledReach` (tras la invalidación, todo hecho ALCANZABLE desde
+   `root` queda `stale=1 ∧ authority=0`). La operación `retractWhere` stalea **exactamente**
+   `{key | p key = true}`: `retractWhere_allStaled` (soundness) + `retractWhere_allUnchanged`
+   (completeness: no toca el complemento). **Alcance honesto:** `retractSubtree_allStaledReach` es
+   la soundness de seguridad (ningún descendiente canónico) sobre un grafo `edges` DADO; la atadura
+   `edges ↔ derived_from` del store, la granularidad key↔versión y el tratamiento de la raíz como
+   tombstone se validan por conformance (`test_refinement_lean.py`), no por un teorema Lean.
 
 ## 5. Cómo re-verificar el refinement
 

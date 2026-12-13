@@ -302,6 +302,167 @@ theorem I_promote_makes_canonical (f : Fact) :
 -- La ÚNICA ruta a verified es `promote` (source promocion:humano), gobernada y no del agente
 -- (ver `policy_agent_cannot_promote` en Tether).
 
+-- ── T-Retract / T-Delete: borrado lógico (stale=1 + authority=0) ─────────────────
+-- retract()/delete() marcan stale=1 y authority=0 (nunca borran filas: el log y el tombstone
+-- quedan como evidencia tamper-evident, I3/I4). `retract` es la versión de UN hecho.
+def retract (f : Fact) : Fact :=
+  { f with authority := false, stale := true }
+
+-- Un hecho retractado deja de ser canónico (authority=0): la autoridad no sobrevive al borrado.
+theorem retract_never_canonical (f : Fact) :
+    (retract f).authority = false ∧ (retract f).stale = true := by
+  simp [retract]
+
+-- I1 se preserva tras retract: authority=false vuelve trivial la implicación
+-- authority=1 ⟹ verified ∧ fresh (no hay "canónico fantasma" tras borrar).
+theorem I1_retract_preserves (f : Fact) :
+    (retract f).authority = true → (retract f).verified = true ∧ (retract f).stale = false := by
+  intro h
+  have hf := retract_never_canonical f
+  rw [hf.1] at h
+  contradiction
+
+-- write/derive SIEMPRE produce stale=false (el monitor controla la "frescura"): un agente no
+-- puede declarar stale=true para esconder un hecho. Solo retract/delete (gobernado) stalea.
+theorem derive_always_fresh (f : Fact) : (derive f).stale = false := by
+  simp [derive]
+
+-- Distinción write vs delete: derive (write) mantiene fresh; retract (delete) stalea.
+theorem derive_fresh_retract_stale (f : Fact) :
+    (derive f).stale = false ∧ (retract f).stale = true := by
+  simp [derive, retract]
+
+-- ── Lineage: cierre transitivo de derived_from (T-Delete subárbol) ──────────────
+-- retract/delete invalidan el SUBÁRBOL que deriva de la key borrada (clausura transitiva de
+-- `derived_from`), no solo la key. `Reach` modela esa clausura; `retractSubtree` stalea
+-- exactamente los hechos alcanzables desde `root` (espejo de `_transitive_descendants` +
+-- `UPDATE facts SET stale=1, authority=0 WHERE version IN affected`).
+
+-- edgeMem: (parent, child) ∈ edges = arista ANCESTRO→DESCENDIENTE (espejo de
+-- lineage(dep_version → child_version): child_version deriva de dep_version).
+def edgeMem (e : String × String) : List (String × String) → Bool
+  | [] => false
+  | x :: xs => if x = e then true else edgeMem e xs
+
+-- Reach: b es DESCENDIENTE (transitivo) de a vía las aristas lineage (parent → child).
+inductive Reach (edges : List (String × String)) : String → String → Prop where
+  | refl (a : String) : Reach edges a a
+  | step {a b c : String} (h : edgeMem (a, b) edges = true) (hr : Reach edges b c) : Reach edges a c
+
+-- Cierre reflexivo: todo nodo se alcanza a sí mismo.
+theorem reach_refl (edges : List (String × String)) (a : String) : Reach edges a a := Reach.refl a
+
+-- Una arista directa a→b implica que b es alcanzable desde a.
+theorem reach_step (edges : List (String × String)) {a b : String} (h : edgeMem (a, b) edges = true) :
+    Reach edges a b := Reach.step h (Reach.refl b)
+
+-- Cierre transitivo: alcanzable es transitivo (preorden de alcance).
+theorem reach_trans (edges : List (String × String)) {a b c : String}
+    (hab : Reach edges a b) (hbc : Reach edges b c) : Reach edges a c := by
+  induction hab generalizing c with
+  | refl a => exact hbc
+  | step h hr ih => exact Reach.step h (ih hbc)
+
+-- ── Invalidación por lineage (retract del subárbol) ──────────────────────────
+-- `retractWhere` stalea los hechos con p key=true (retract: stale=1, authority=0) y deja
+-- intactos los demás. Es la operación que delete/retract aplica a la clausura transitiva.
+def retractWhere (store : List Fact) (p : String → Bool) : List Fact :=
+  match store with
+  | [] => []
+  | f :: fs => (if p f.key then retract f else f) :: retractWhere fs p
+
+-- allStaled p store: todo hecho con p key=true quedó stale=1 ∧ authority=0.
+def allStaled (p : String → Bool) : List Fact → Prop
+  | [] => True
+  | f :: fs => (p f.key = true → f.stale = true ∧ f.authority = false) ∧ allStaled p fs
+
+-- Dirección SOUNDNESS: retractWhere stalea (stale=1, authority=0) todo hecho con p key=true.
+theorem retractWhere_allStaled (store : List Fact) (p : String → Bool) :
+    allStaled p (retractWhere store p) := by
+  induction store with
+  | nil => simp [retractWhere, allStaled]
+  | cons f fs ih =>
+      simp [retractWhere, allStaled]
+      constructor
+      · intro hp
+        by_cases hc : p f.key = true
+        · simp [hc, retract]
+        · have hkey : (if p f.key = true then retract f else f).key = f.key := by simp [hc]
+          rw [hkey] at hp
+          exact False.elim (hc hp)
+      · exact ih
+
+-- allUnchanged p store result: todo hecho con p key=false queda IDÉNTICO en `result`
+-- (la invalidación NO toca el complemento de {key | p key = true}).
+def allUnchanged (p : String → Bool) : List Fact → List Fact → Prop
+  | [], [] => True
+  | f :: fs, g :: gs => (p f.key = false → g = f) ∧ allUnchanged p fs gs
+  | _, _ => False
+
+-- Dirección COMPLETENESS: retractWhere deja intactos los hechos con p key=false. Junto con
+-- retractWhere_allStaled, la operación stalea EXACTAMENTE {key | p key = true} y nada más.
+theorem retractWhere_allUnchanged (store : List Fact) (p : String → Bool) :
+    allUnchanged p store (retractWhere store p) := by
+  induction store with
+  | nil => simp [retractWhere, allUnchanged]
+  | cons f fs ih =>
+      simp [retractWhere, allUnchanged]
+      constructor
+      · intro hf
+        simp [hf]
+      · exact ih
+
+-- allStaledReach: todo hecho ALCANZABLE desde root quedó staleado (Prop, sin decidibilidad).
+def allStaledReach (edges : List (String × String)) (root : String) : List Fact → Prop
+  | [] => True
+  | f :: fs => (Reach edges root f.key → f.stale = true ∧ f.authority = false) ∧ allStaledReach edges root fs
+
+noncomputable section
+open scoped Classical
+
+-- retractSubtree: invalidación por lineage — retracta el subárbol alcanzable desde root.
+def retractSubtree (store : List Fact) (edges : List (String × String)) (root : String) : List Fact :=
+  match store with
+  | [] => []
+  | f :: fs => (if Reach edges root f.key then retract f else f) :: retractSubtree fs edges root
+
+-- (T-Delete lineage, soundness) tras la invalidación, todo hecho ALCANZABLE desde root queda
+-- stale=1 ∧ authority=0: el subárbol derivado no puede responder canónicamente.
+theorem retractSubtree_allStaledReach (store : List Fact) (edges : List (String × String)) (root : String) :
+    allStaledReach edges root (retractSubtree store edges root) := by
+  induction store with
+  | nil => simp [retractSubtree, allStaledReach]
+  | cons f fs ih =>
+      simp [retractSubtree, allStaledReach]
+      constructor
+      · intro hr
+        by_cases hc : Reach edges root f.key
+        · simp [hc, retract]
+        · have hkey : (if Reach edges root f.key then retract f else f).key = f.key := by simp [hc]
+          rw [hkey] at hr
+          exact False.elim (hc hr)
+      · exact ih
+
+end
+
+-- ── T-Promote: la promoción preserva el claim original como evidencia ────────────
+-- promote_claim es APPEND-ONLY: agrega el hecho promovido y NO stallea ni borra el claim
+-- original (queda como evidencia de la propuesta). A diferencia de write (appendFact), que
+-- invalida la autoridad previa de la MISMA key.
+def promoteAppend (store : List Fact) (f : Fact) : List Fact :=
+  store ++ [promote f]
+
+-- La promoción preserva la identidad (misma key): el claim promovido es del MISMO key.
+theorem promote_keeps_key (f : Fact) : (promote f).key = f.key := by
+  simp [promote]
+
+-- La promoción agrega exactamente UN eslabón (append-only): el claim original no se borra ni
+-- se stallea — queda en el store como evidencia de la propuesta.
+theorem promoteAppend_length (store : List Fact) (f : Fact) :
+    (promoteAppend store f).length = store.length + 1 := by
+  rw [promoteAppend, List.length_append]
+  simp
+
 -- ── I5 / I6: anti-replay de nonces (T-Consume) ────────────────────────────────────
 -- El nonce se consume FUERA del estado versionable (tabla nonces_consumidos, PK única), nunca
 -- mutando facts.value (hallazgo 10). `consume` es la transición ATÓMICA (BEGIN IMMEDIATE …
@@ -385,14 +546,14 @@ theorem I6_detects_orphan_row (log : List LogEntry) (n : String) (ns : List Stri
   simp [orphanNonces, hlog, containsNonce]
 
 -- ── I8: binding de época (T-Epoch) ──────────────────────────────────────────────────
--- Autorización COMPLETA: firma (Ed25519, opaca), expiración absoluta, binding de época y
+-- Autorización COMPLETA: firma (esquema activo, opaca), expiración absoluta, binding de época y
 -- separación de dominio. La época es igualdad estricta: incrementarla invalida TODO.
 
 -- Autorización: época (Option), expiración absoluta (Option), firma válida (Bool) y dominio (String).
 structure Authorization where
   epoch : Option Nat
   expiration : Option Nat     -- expiración absoluta (None => sin expiración => inválida)
-  signature_valid : Bool      -- firma Ed25519 (verificada fuera del modelo)
+  signature_valid : Bool      -- firma del esquema activo (verificada fuera del modelo)
   domain : String             -- separación de dominio
 
 -- = signature_valid ∧ now < exp (estricto) ∧ epoch = some E. No chequea domain. Subconjunto de current_authorization.

@@ -5,7 +5,7 @@
 
 Two commands:
 
-  generate-keys   generates the Ed25519 pair and stores the PRIVATE key in ~/.config/hcma/humano_ed25519.key
+  generate-keys   generates the active-scheme pair and stores the PRIVATE key in ~/.config/hcma/humano_ed25519.key
                    (600) and the PUBLIC key in ~/.config/hcma/humano_ed25519.pub. The runtime only reads
                    the public one.
 
@@ -121,10 +121,6 @@ def _sanitize_for_display(s):
         return s, ""
     # we show the reasons for auditing (nothing is signed with unsafe content)
     return s, "REJECTED: " + "; ".join(reasons)
-
-
-def _ensure_dir():
-    os.makedirs(FA.DIR_CFG, exist_ok=True)
 
 
 def cmd_generate_keys():

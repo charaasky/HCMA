@@ -17,9 +17,10 @@ Usage:
 Signing (the "tamper" half of attestation, vs. drift):
   The manifest alone only detects DRIFT (accidental change). A coherent attacker with write access
   to the repo can change code AND regenerate the manifest, so `--check` would still pass. The
-  signature closes that gap: `--sign` signs the manifest {schema, commit, files} with an Ed25519
-  (or ML-DSA, via HCMA_SIGNATURE_SCHEME) key whose PRIVATE half lives OUTSIDE the repo
-  (default ~/.config/hcma/attest_ed25519.key, or HCMA_ATTEST_KEY), under the `attestacion` domain.
+  signature closes that gap: `--sign` signs the manifest {schema, commit, files} with an ML-DSA
+  (mldsa44, FIPS 204; or Ed25519, via HCMA_SIGNATURE_SCHEME=ed25519) key whose PRIVATE half lives
+  OUTSIDE the repo (default ~/.config/hcma/attest_mldsa44.key, or HCMA_ATTEST_KEY), under the
+  `attestacion` domain.
   `--check` then verifies the signature against the public key recorded in MANIFEST.sha256.sig.
   The TRUST ANCHOR is the sha256 fingerprint of that public key, compared OUT-OF-BAND (not from the
   repo, which an attacker could rewrite): --check prints it; the auditor confirms it against a
@@ -37,6 +38,13 @@ compromised host, an attacker can lie about which process is running. A runtime 
 running monitor reporting its own commit + file hash) is only self-reported and does NOT replace
 measured boot. The compiled artifacts (px-motor eBPF policy) are pinned separately at deploy time
 via MOTOR_COMMIT + `go mod verify`.
+
+Self-attestation of the tool: `hcma_attest.py` is itself pinned in MANIFEST.sha256. That pin only
+detects tampering when `--check` is run by an INDEPENDENT copy of the tool (a previous signed tag,
+a vendored copy in CI, or the external auditor's checkout) — NOT by the very copy under
+verification, which an attacker could modify to skip its own checks. REGLA DE PROCEDIMIENTO: la
+verificación autoritativa debe ejecutar una copia de `hcma_attest.py` obtenida FUERA del árbol bajo
+verificación.
 """
 import argparse
 import hashlib
@@ -49,20 +57,38 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
 SIG = MANIFEST + ".sig"
 ATTEST_DOMAIN = "attestacion"
-DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_ed25519.key")
-BASES = ("architecture", "hcma", "spec")
+DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_mldsa44.key")
+BASES = ("architecture", "hcma", "spec", "tests", ".gitlab-ci")
 EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.old",
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-                 "rootfs-firecracker"}  # build artifact (rootfs Debian de build_rootfs_firecracker.sh)
+                 "rootfs-firecracker", "rootfs-lean"}  # build artifacts (rootfs Debian de build_*.sh)
 
-# Archivos JSON PINEADOS que también deben quedar en la atestación (no son .py/.sh/.lean/.tla):
-# el manifiesto del modelo dense (revision + hash por archivo) y los datasets congelados de #117.
-# Si no existen aún (p.ej. el manifiesto antes de generarlo), se omiten; una vez commiteados, se cubren.
+# Archivos PINEADOS que también deben quedar en la atestación (no matchean .py/.sh/.lean/.tla):
+# el manifiesto del modelo dense (revision + hash por archivo), los datasets congelados de #117 y la
+# FRONTERA DE CONFIANZA del deploy (hcma-ctl + sudoers, sin extensión). Si no existen aún se omiten;
+# una vez commiteados, se cubren.
 PINNED = (
     "architecture/scripts/hcma-dense-model.manifest.json",
     "architecture/benchmark/data/issue117_seed.json",
     # manifiesto por declaración del spec Lean (explicar_lean): el monitor lo consulta al ratificar.
     "spec/lean/HCMA.declaraciones.json",
+    # Frontera de confianza del deploy (helper privilegiado + sudoers): sin extensión .py/.sh,
+    # el scan por extensión no las cubre; pinearlas evita que un cambio en el gate de hcma-ctl
+    # o en los sudoers pase desapercibido para la atestación.
+    "architecture/deploy/hcma-ctl",
+    "architecture/deploy/sudoers.hcma-dashboard",
+    "architecture/deploy/sudoers.hcma-monitor",
+    # Infraestructura de test/CI (vive en la raíz, fuera de BASES): definir qué significa "verde"
+    # también debe estar atestado. Si alguien cambia el collector pytest, la config de pytest, o los
+    # workflows de CI, cambia qué se ejecuta y qué se da por verificado, sin tocar el código.
+    "conftest.py",
+    "pyproject.toml",
+    ".github/workflows/ci.yml",
+    ".gitlab-ci.yml",
+    # La HERRAMIENTA de atestación también se pinea: un cambio acá aparece como drift al verificar
+    # con una copia independiente (tag previo / copia vendorizada / auditor). No la puede verificar
+    # la propia copia bajo verificación (auto-referencial); ver docstring "Self-attestation".
+    "hcma_attest.py",
 )
 
 
@@ -105,10 +131,27 @@ def _scan():
 
 
 def generate():
+    # Guard no bloqueante: si el conteo de archivos cambia mucho vs. el manifest existente, avisar.
+    # Evita inflar la atestación por un árbol de build-artifact colado (p.ej. rootfs-lean/ con
+    # cientos de .py/.sh) que `_scan()` no excluya y que `--sign` a ciegas aceptaría.
+    prev = 0
+    if os.path.isfile(MANIFEST):
+        try:
+            with open(MANIFEST, encoding="utf-8") as f:
+                prev = len(json.load(f).get("files", {}))
+        except (OSError, ValueError):
+            prev = 0
     manifest = {"schema": 1, "commit": _git_commit(), "files": _scan()}
+    cur = len(manifest["files"])
+    if prev and cur:
+        delta = abs(cur - prev)
+        if delta > max(50, prev // 10):
+            print(f"WARNING: el conteo de archivos cambió mucho ({prev} → {cur}, Δ {delta}). "
+                  f"Revisá que no se haya incluido un árbol de build-artifact (EXCLUDED_DIRS).",
+                  file=sys.stderr)
     with open(MANIFEST, "w") as f:
         json.dump(manifest, f, sort_keys=True, indent=1)
-    print(f"MANIFEST.sha256 escrito: commit={manifest['commit']} · {len(manifest['files'])} archivos")
+    print(f"MANIFEST.sha256 escrito: commit={manifest['commit']} · {cur} archivos")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

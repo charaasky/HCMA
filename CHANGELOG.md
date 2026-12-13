@@ -8,6 +8,336 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Tool isolation: build de Lean + corrida KVM (3 tiempos) — 2026-12-11
+
+- **Fix** `architecture/firecracker/build_rootfs_lean.sh` — el install de elan fallaba porque
+  `elan-init.sh --default-toolchain` NO descarga el toolchain (solo escribe settings.toml) y pierde
+  `ELAN_HOME` (caía a `/root/.elan`). Ahora: binario con `--default-toolchain none` + `toolchain
+  install`/`default` explícitos con `ELAN_HOME`, reubicación a `/usr/local/elan` si elan cae al home,
+  y `ELAN_HOME` exportado en los sanity checks (versión y offline `sorry`).
+- **Fix** `architecture/firecracker/build_rootfs_lean.sh` — imagen 1024→4096 MB (el toolchain de Lean
+  4 trae LLVM/Clang embebido, ~1.5-2 GB descomprimidos) y punto de montaje configurable
+  (`HCMA_BUILD_TMPDIR`, default en `$HERE` no en `/tmp`). Limpieza de mounts fantasma (`trap` +
+  `umount -l`) para que una corrida fallida no deje la imagen montada.
+- **Fix** `architecture/firecracker/launch.py` — limpia el API socket fantasma de Firecracker antes
+  de arrancar (fallaba con 'Failed to open the API socket ... already used').
+- **Fix** `architecture/scripts/tool_guest.py` — pasa `ELAN_HOME=/usr/local/elan` al subproceso de
+  `lean` (sin esto, `lean` como `hcma-tool` buscaría en `/home/hcma-tool/.elan` y no encontraría el
+  toolchain pineado).
+- **Fix** `architecture/firecracker/config-lean.json` — `mem_size_mib` 256→2048 (Lean 4 hace `mmap`
+  de todo el prelude Init, ~0.5-1 GB; con 256/512 el kernel denegaba la asignación —
+  `__vm_enough_memory ... not enough memory` — y `lean` no cargaba el prelude).
+- **Verificado por ejecución (KVM real)** — `rootfs-lean.ext4` (3,5 GB) + `vmlinux` arrancan en
+  Firecracker; el guest conecta por vsock y ejecuta `lean`. Tres tiempos medidos: boot→`/init`
+  **0.80s** · `/init`→vsock **0.06s** · `lean` (teorema trivial) **2.45s**. `tool_result`: `estado
+  ok`, `exit_code 0`, `sorries false`, `salida` vacía. El warning de memoria desapareció con 2 GB.
+
+## Gap 1 — `inventario:*` fuera del scope del agente (SBOM/versiones) — 2026-12-11
+
+- **Política (ocultamiento, NO defensa)** — el agente (runtime no confiable) ya no lee las claves
+  de inventario (`inventario:binario:firecracker`, …) que portan versiones de binarios. El valor
+  real del SBOM es para que el OPERADOR cruce versiones contra CVEs y actualice rápido; ocultárselo
+  al agente solo reduce el reconocimiento previo a un escape, no lo previene.
+- **Fix** `hcma/_core/agent_policy.py` — `inventario:` pasa a `RESERVADOS_AGENTE_EXTRA` (no al
+  `RESERVADOS_AGENTE` espejado 1:1 en Lean, para no romper el mirror/`expected_reserved`): el agente
+  no puede sembrar/escribir el namespace vía `propuesta_write`.
+- **Fix** `hcma/_core/sqlite_memory.py` — `search()` y `all_current_scoped()` excluyen
+  `inventario:%` EN la query (scope antes del LIMIT, nunca post-filtro); nuevo helper
+  `is_inventory_key()` (junto a `is_private`) para el guard de lectura.
+- **Fix** `hcma/memory.py` — `GovernedMemory.current()` rechaza `inventario:*` con `PermissionError`
+  (igual que las claves privadas `u:*`).
+- **Fix** `architecture/scripts/monitor_facade.py` — `leer_clave` rechaza `inventario:*` y `estado`
+  lo filtra (el estado canónico que ve el agente en full mode ya no incluye el SBOM).
+- **Tests** — `architecture/scripts/test_inventory.py` ([2.5] `all_current_scoped`/`search`/
+  `current_raw`), `architecture/scripts/test_hcma_core_library.py` (current/search del agente),
+  `architecture/dashboard/test_privacidad_fable12.py` (leer_clave/estado/search del monitor).
+- **Verificado por ejecución** — los tres tests 0 FAIL; suite completa en verde; manifest regenerado
+  y firmado (`--check --require-signature --pin f857…` verde).
+
+## Cierre de #178 (CSP: quitar `unsafe-inline` de script-src) — 2026-12-11
+
+- **Corrección (hardening)** `architecture/dashboard/app.py` — `script-src` ya NO lleva
+  `'unsafe-inline'`. Antes el frontend inyectaba 49 handlers inline (`onclick`/`oninput`/`onchange`)
+  vía `innerHTML`, lo que exigía `'unsafe-inline'` (XSS). `style-src` conserva `'unsafe-inline'`
+  (estilos inline, riesgo menor, pendiente de refactor de hojas de estilo).
+- **Refactor** `architecture/dashboard/assets/dashboard.js` — los 49 handlers inline se reemplazan
+  por delegación de eventos: cada control lleva `data-action="fn"` + `data-*` con sus argumentos, y
+  un listener delegado (`_delegate`) resuelve la función global y la llama `fn(el, ev)`. Se adaptan
+  las firmas (leer `el.dataset`/`el.value`) y se separa `herramientaAccion` en wrapper delegado +
+  `_herramientaAccion` (para el caller interno `marcarInstalada`); `skillDetalle` acepta elemento o
+  id string (caller interno del grafo).
+- **Test** `architecture/dashboard/test_frontend_defenses.py` — nueva aserción "CSP script-src sin
+  'unsafe-inline'".
+- **Verificado por ejecución** — `node --check` OK; 0 handlers inline restantes; las 40 acciones
+  `data-action` resuelven a funciones definidas; `test_frontend_defenses.py` 0 FAIL.
+
+## Feat (attestation): dominio `release` para la declaración de versión — 2026-12-11
+
+- **Feat** `hcma/_core/asymmetric_signature.py` — se suma el dominio `release` a `DOMAINS` para
+  firmar la declaración corta de versión (`release-vX.Y.Z.txt`: version → commit → tree → tar
+  sha256) con la MISMA clave `f857…` del manifest. Así el nombre de versión queda ligado al
+  commit/tree exacto bajo una sola identidad, sin depender de `git tag -s` (que usa GPG/SSH, no
+  ML-DSA).
+- **Verificado por ejecución** — firmar y verificar un payload bajo `release` da True con
+  fingerprint `f857…`.
+
+## Fix (freeze): gate de skips en hook core + regla de procedimiento en README — 2026-12-11
+
+- **Fix** `conftest.py` — el gate de skips se decide en `pytest_sessionfinish` (hook CORE), no en
+  `pytest_terminal_summary` (que desaparece con `-p no:terminal`). `pytest_runtest_logreport` acumula
+  los skips inesperados y `pytest_sessionfinish` fuerza `exitstatus=1`; el summary solo muestra el
+  mensaje. Verificado con `-p no:terminal`: un skip inesperado sigue dando exit 1.
+- **Docs** `README.md` — la regla "el verificador debe ser out-of-tree" (copiar `hcma_attest.py` de
+  un tag previo / copia vendorizada / checkout del auditor) sale del docstring y queda en la sección
+  de auditoría.
+
+## Fix (tests): backstop de skips también para tests in-process — 2026-12-11
+
+- **Fix** `conftest.py` — `pytest_terminal_summary` falla la sesión ante CUALQUIER skip cuya razón
+  no matchee `ALLOWED_SKIP_PATTERNS`, no solo los script-style (que cubre `ScriptTestItem.runtest()`).
+  Cubre `pytest.skip()`, `importorskip()`, `mark.skipif` y `unittest.skipIf`/`skipUnless` de `tests/`.
+  Se suma `psutil` a la allowlist (dependencia del dashboard en `test_merge_security_guards.py`).
+- **Verificado por ejecución** — un `pytest.skip("…inesperado")` y un `unittest.skipIf(…inesperado)`
+  hacen fallar la sesión (exit 1); un skip legítimo (`pint`/`psutil`) sigue como `skipped`.
+
+## Fix (attestation): pinear `hcma_attest.py` (regla de procedimiento) — 2026-12-11
+
+- **Fix** `hcma_attest.py` — la herramienta de atestación se suma a `PINNED`. Un cambio a la
+  herramienta aparece como drift al verificar con una copia INDEPENDIENTE (tag previo / copia
+  vendorizada / auditor), no con la copia bajo verificación (auto-referencial). Documentado en el
+  docstring como regla de procedimiento: la verificación autoritativa ejecuta una copia de
+  `hcma_attest.py` obtenida FUERA del árbol.
+- **Verificado por ejecución** — `--sign` incluye `hcma_attest.py` en el manifest y `--check` lo cubre.
+
+## Fix (tests): gate de skips — un skip fuera de la allowlist es un fallo — 2026-12-11
+
+- **Fix** `conftest.py` — `runtest()` valida cada `SKIP:` (a inicio de línea) contra
+  `ALLOWED_SKIP_PATTERNS` (Lean, fitz/PyMuPDF, pint/web_search, KVM/Firecracker, ngspice, OpenFOAM,
+  numpy, firma, telemetría real, clave de red, `.deps`). Un skip con razón NO permitida falla en vez
+  de quedar como `skipped` silencioso: el verde del CI ya no puede perder cobertura sin alertar.
+- **Verificado por ejecución** — las 13 razones legítimas actuales matchean la allowlist; un `SKIP:`
+  desconocido da `failed` y uno legítimo sigue dando `skipped` (probado con un test temporal).
+
+## Fix (attestation): atestar la infraestructura de test/CI — 2026-12-11
+
+- **Fix** `hcma_attest.py` — `BASES` suma `tests` y `.gitlab-ci`, y `PINNED` suma `conftest.py`,
+  `pyproject.toml`, `.github/workflows/ci.yml` y `.gitlab-ci.yml`. Antes, cambiar el collector pytest,
+  la config de pytest, o los workflows de CI (lo que define "verde") no tocaba el manifest: un
+  atacante (o un descuido) podía alterar qué se ejecuta/verifica sin que la atestación lo viera.
+- **Verificado por ejecución** — `--sign` re-genera el manifest con el nuevo alcance y
+  `--check --require-signature --pin f857…` da verde sobre el árbol completo.
+
+## Test: fail-closed del UID del monitor en `hcma_proxy_daemon.main()` — 2026-12-11
+
+- **Test** `architecture/scripts/test_proxy_daemon_uid.py` (nuevo) — cubre `main()` (el test previo
+  solo cubría `_atender_frame`): sin UID resuelto `main()` muere (exit 1) antes de crear el socket;
+  con UID resuelto prosigue al socket. El unit `hcma-proxy.service` ya carga `EnvironmentFile=
+  /etc/hcma/uids.env` (requerido) y `hcma-setup.sh` genera `uids.env` en el paso [1/6] antes de
+  instalar/arrancar las unidades, así que el proxy no queda sin arrancar por este cambio.
+- **Verificado por ejecución** — `test_proxy_daemon_uid.py` 0 FAIL.
+
+## Fix (tests): el collector pytest ya no enmascara un fallo como skip — 2026-12-11
+
+- **Fix** `conftest.py` — `ScriptTestItem.runtest()` chequea `returncode` ANTES del marcador de
+  skip, y el marcador solo cuenta como línea que EMPIEZA con `SKIP:` (antes era un substring
+  `"SKIP:" in out`). Un script-style test que FALLA (exit != 0) y además imprime un detalle tipo
+  "(SKIP: …)" se reclasificaba como `skipped` y el fallo quedaba invisible en CI. Ahora un fallo
+  real se reporta siempre; un skip legítimo (`SKIP:` a inicio de línea + exit 0) sigue marcándose
+  skip.
+- **Verificado por ejecución** — `test_lean_spec_audit.py` con `HCMA_LEAN_BIN=/nonexistent` pasa de
+  "skipped" a "failed" (surge el desfase de `HCMA.declaraciones.json`); un skip legítimo sigue OK.
+
+## Fix (spec): regenerar `HCMA.declaraciones.json` (desfase acumulado) — 2026-12-11
+
+- **Golden** `spec/lean/HCMA.declaraciones.json` — regenerado con `--generate-manifest` para
+  reconciliar el manifiesto por declaración con `HCMA.lean` (146 → 167 declaraciones). El desfase se
+  acumuló en 3 commits que tocaron `.lean` sin regenerar el manifiesto: `be17913` (#103, clausura
+  transitiva de lineage), `8d01c30` (comentario firma Ed25519→esquema activo) y `0fb9848` (dirección
+  de aristas + completitud `retractWhere_allUnchanged`). Con el collector pytest ya honesto, este
+  desfase pasaba el CI en rojo.
+- **Verificado por ejecución** — `lean spec/lean/HCMA.lean` compila limpio (exit 0); el diff del JSON
+  suma las 21 declaraciones nuevas de lineage y actualiza `Authorization`/`lean_sha256`, coherente con
+  los 3 commits citados (catch-up del spec ya commiteado, no una validación de un cambio accidental).
+
+## Fix (tests): actualizar el conteo del gate de ratificación (55 → 64) — 2026-12-11
+
+- **Golden** `architecture/scripts/test_ratification_coverage.py` — el set mandatorio
+  (`ratification_coverage.mandatory`) pasa de 55 a 64 declaraciones con significado. Las 9 nuevas son
+  los `def`/`inductive` de la clausura de lineage (#103): `retract`, `edgeMem`, `Reach`,
+  `retractWhere`, `allStaled`, `allUnchanged`, `allStaledReach`, `retractSubtree`, `promoteAppend`.
+  Es la contraparte del catch-up del manifiesto `HCMA.declaraciones.json` (commit anterior).
+- **Verificado por ejecución** — `mandatory()` devuelve 64; los 9 nombres coinciden con las
+  declaraciones nuevas del spec (def/inductive), no con un conteo accidental.
+
+## Fix (security): `hcma_proxy_daemon` resuelve el UID del monitor sin adivinar — 2026-12-11
+
+- **Fix** `architecture/scripts/hcma_proxy_daemon.py` — `MONITOR_UID` ya no cae a un default fijo
+  `999`: se resuelve desde `/etc/hcma/uids.env` (vía `EnvironmentFile` del unit) o `HCMA_MONITOR_UID`
+  (tests), y si no resuelve `main()` muere al arrancar (fail-closed). Con `useradd --system` los UIDs
+  son dinámicos; adivinar 999 (aunque el paper lo documente como preferido para el monitor) podía
+  autorizar a un UID ajeno o denegar al monitor real si el SO asignó otro.
+- **Verificado por ejecución** — `py_compile` OK; `test_proxy_daemon_frame.py` sigue 0 FAIL.
+
+## Fix (security): verify() full en el per-op + `hcma-ctl` fail-closed en el UID del monitor — 2026-12-11
+
+- **Fix** `architecture/scripts/monitor_facade.py` — las DOS llamadas de producción a
+  `verify(full=False)` (safe-mode per-op en `request` y re-validación en `_execute_action_governed`)
+  pasan a `verify()` (full). El incremental no re-verificaba el prefijo y, con ganancia medida ~nula
+  (×0.9–×1.0), dejaba un tamper COHERENTE del prefijo indetectado hasta el barrido periódico
+  (ventana de hasta 300 s). Ahora el per-op re-verifica TODA la cadena (fail-closed, sin ventana);
+  el incremental queda solo como función interna documentada y testeada.
+- **Fix** `architecture/deploy/hcma-ctl` — `_monitor_uid()` ya no adivina `997` cuando falta
+  `/etc/hcma/uids.env`: ese UID era el del PROXY en el paper, no el del monitor. Ahora devuelve
+  `None` (fail-closed) salvo que `uids.env` o el override de tests `HCMA_MONITOR_UID` resuelvan un
+  UID; `_detection_action_allowed` deniega entonces todo el ciclo de vida de detección.
+- **Test** `architecture/scripts/test_governed_service_stop.py` — `_load_hcma_ctl()` inyecta un UID
+  de monitor de test vía el override de env (el camino de tests; en producción solo vale `uids.env`).
+- **Verificado por ejecución** — `test_governed_service_stop.py`, `test_hcma_ctl_vmm.py` y
+  `test_verify_incremental.py` OK; `py_compile` de los 3 archivos tocados.
+
+## Fix (tests): migrar la suite a pytest + cobertura (cierra #177) — 2026-12-10
+
+- **Tests** `conftest.py` (raíz) — collector pytest que corre cada `test_*.py` de
+  `architecture/scripts|dashboard|benchmark`, `spec/thread`, `architecture/firecracker|px-motor`
+  (y los 4 script-style de `tests/`) en SUBPROCESO (un item por archivo), igual que
+  `.gitlab-ci/run_python_tests.sh`. Evita que el import en-proceso de esos scripts dispare su
+  `sys.exit()` sin guard y los aislamientos de estado entre tests. Los `tests/` pytest/unittest
+  siguen coleccionándose en-proceso.
+- **Cobertura** `pyproject.toml` — `[tool.coverage.run]` (source `hcma`+`architecture`, `parallel`)
+  + `[tool.coverage.report]`; `.gitignore` suma `.coverage*` / `.pytest_cache/`.
+- **CI** `.github/workflows/ci.yml` + `.gitlab-ci.yml` — el job `python_tests` corre
+  `coverage run --parallel-mode -m pytest` (cobertura de subprocesos vía `COVERAGE_PROCESS_START`)
+  y publica `coverage report -m`, en vez de `run_python_tests.sh`.
+- **Verificado por ejecución** — `pytest -q`: 286 tests + 242 subtests, 0 fallos; cobertura
+  combinada 61% (25k statements).
+
+## CI (GitHub Actions): bandit + semgrep en cada push — 2026-12-10
+
+- **CI** `.github/workflows/ci.yml` — se agregan dos jobs de análisis estático además de la suite +
+  atestación: `bandit` (SAST Python, `-lll` = gating en severidad HIGH, espejo del `bandit_sast` de
+  GitLab) y `semgrep` (SAST, no-bloqueante con `continue-on-error`). Antes GitHub solo corría la
+  suite, quedando ciego a findings estáticos entre push y push.
+- **Verificado por ejecución** — `bandit -r architecture/scripts architecture/dashboard hcma/ -lll`
+  → 0 HIGH; `semgrep scan --config auto` corre y reporta findings (dynamic-urllib, `0o700`, etc.).
+
+## Fix (deploy): los deployers limpian módulos obsoletos — 2026-12-10
+
+- **Fix** `architecture/scripts/deploy_monitor_lib.sh` + `architecture/scripts/deploy_proxy_lib.sh` —
+  ahora eliminan los `.py` en `LIB_DIR` que ya NO están en `MODULOS` (migración ES→EN / refactors).
+  Sin esto, un rename dejaba el archivo viejo como dead code (y con permisos viejos: los de nov-30
+  quedaron `0640 hcma-audit` en vez de `0600 hcma-monitor`).
+- **Seguridad** — el `test_deploy_closure.py` (ya existente) impide que la limpieza borre un módulo
+  necesario: si `MODULOS` se desincroniza del cierre de imports, el test falla antes.
+- **Verificado por ejecución** — membresía `grep -qxF` correcta (stale fuera, válidos dentro);
+  `sh -n` en ambos scripts.
+
+## Perf (verify): replay incremental desde el checkpoint firmado — 2026-12-10
+
+- **Perf** `hcma/_core/sqlite_memory.py` — `verify(full=False)` (incremental, opt-in) confía el
+  prefijo de la cadena congelado por la FIRMA del ancla y re-verifica solo la COLA; `verify()` y
+  `verify(full=True)` (default) hacen el replay completo. El incremental evita re-calcular los
+  SHA-256 del prefijo, pero el resto (ancla + reconciliación facts↔log) sigue O(n); la ganancia
+  medida fue ~nula (×0.9–×1.0 en auditoría externa), así que el default es `full=True` y el
+  incremental queda opt-in sin ventaja de performance.
+- **Fix** `architecture/scripts/hcma_monitor_daemon.py` — verificación COMPLETA al arranque
+  (fail-closed: si `signals_from_verify` da tamper, el monitor muere).
+- **Fix** `architecture/scripts/monitor_multiplex.py` — verificación completa PERIÓDICA (backstop,
+  cada `HCMA_FULL_VERIFY_INTERVAL` s, default 300): un prefijo adulterado tras el checkpoint no pasa
+  inadvertido hasta el siguiente barrido.
+- **Test** `architecture/scripts/test_verify_incremental.py` — verify(full=False)==verify(full=True)
+  en store limpio; tamper de prefijo detectado por ambos.
+- **Residual** — el incremental NO re-verifica el PREFIJO (confía el head-at-checkpoint): un tamper
+  COHERENTE del prefijo (payload + fact cambiados a la vez, hash intacto) escapa a `full=False`. Por
+  eso `full=False` dejó de usarse en producción (fix 2026-12-11): queda solo como función interna;
+  el per-op y el arranque usan `full=True`.
+
+## Fix (security): cerrar overrides de entorno en `signer_uid` + ventana `umask` en `denylist.key` — 2026-12-10
+
+- **Fix** `hcma/_core/signer_uid.py` — el kill-switch por entorno quedó cerrado:
+  - `SIGNER_USER` ahora es **FIJO** (`hcma-signer`), no derivado de `HCMA_SIGNER_USER`. Antes un
+    proceso hijo podía setearlo a su propio usuario y `_es_signer()` lo daba por firmante.
+  - `_DIR_TEST_OVERRIDE` se inicializa VACÍO y `_test_dir_override()` ya NO lee `HCMA_SIGNER_TEST_DIR`
+    (solo monkeypatch del atributo de módulo). Antes `require_uid_boundary()` se saltaba con la env.
+  - El PATH de claves (`_signer_home()`) sí sigue honrando `HCMA_SIGNER_HOME`/`HCMA_SIGNER_USER`
+    (config legítima, no es el chequeo de frontera).
+- **Fix** `architecture/setup/hcma-setup.sh` — `denylist.key` se genera con `umask 077` (nace 0600,
+  sin la ventana 0644 previa al `chmod`).
+- **Test** `architecture/scripts/test_signer_uid.py` — el override de test pasa a monkeypatch.
+- **Verificado por ejecución** — `HCMA_SIGNER_USER=<self>` y `HCMA_SIGNER_TEST_DIR=/tmp` ya NO hacen
+  que `_es_signer()`/`require_uid_boundary()` devuelvan True; tests de signer_uid OK.
+
+## Feature (i18n): salida del instalador bilingüe — inglés por defecto, español con `--lang=es` — 2026-12-10
+
+- **Nuevo** `architecture/scripts/i18n.sh` — `t "EN" "ES"` / `te "EN" "ES"` + parseo de
+  `--lang=es|en` (y `--es`/`--en`) y env `HCMA_LANG`. Default: **inglés**.
+- **Fix** salida de los scripts de instalación (`hcma-install.sh`, `hcma-setup.sh`,
+  `deploy_monitor_lib.sh`, `deploy_proxy_lib.sh`, `setup_users.sh`, `firecracker/deploy.sh`,
+  `px-motor/deploy.sh`): el texto que estaba en español ahora sale en INGLÉS por defecto y en español
+  con `--lang=es`. Títulos de paso, banners y resúmenes bilingües.
+- **Uso**: `HCMA_LANG=es sh architecture/hcma-install.sh` o `sh architecture/hcma-install.sh --lang=es`.
+- **Verificado por ejecución** — smoke test de `t()` en ambos idiomas; `sh -n` en todos los scripts.
+
+## Fix (deploy): deploy_monitor_lib.sh no copiaba el cierre de imports del monitor — 2026-12-10
+
+- **Fix** `architecture/scripts/deploy_monitor_lib.sh` — `MODULOS` estaba desincronizado del código.
+  Faltaban `monitor_channels.py` (import **top-level** de `monitor_facade`/`monitor_multiplex`),
+  `safe_mode.py`, `hcma_services.py`, `lean_spec_audit.py` y los MCP (`mcp_catalog`,
+  `mcp_egress_client`, `mcp_egress_proto`, `mcp_ingestor`). Resultado: el monitor moría con
+  `ImportError: No module named 'monitor_channels'` (antes quedaba enmascarado por el fail-closed del
+  denylist, que cortaba antes).
+- **Test** `tests/test_deploy_closure.py` — verifica que `MODULOS` cubre el cierre de imports locales
+  de los módulos raíz del monitor (evita la regresión).
+
+## Fix (deploy): automatizar la clave del denylist — el monitor no arranca con tombstones sin clave — 2026-12-10
+
+- **Fix** `architecture/setup/hcma-setup.sh` — genera idempotentemente `/etc/hcma/denylist.key`
+  (`secrets.token_hex(32)`, 0600 `hcma-monitor`) y escribe el drop-in
+  `hcma-monitor.service.d/denylist.conf` con `HCMA_DENYLIST_KEY_FILE`. Antes ese paso era manual
+  (checklist §4): en un reinstall sobre un store con tombstones, el monitor **fallaba cerrado** al
+  abrir (`HCMAMemorySQLite.__init__` → `ValueError`) porque no había clave estable. Idempotente: no
+  rota la clave de un deploy previo.
+- **Doc** `docs/DEPLOYMENT_CHECKLIST.md` — §4 pasa de "manual" a "automatizado".
+
+## Fix (security): gobernar con quórum restart/start de detección — cierra #132 — 2026-12-10
+
+- **Fix** `architecture/deploy/hcma-ctl` — `_stop_detection_allowed` → `_detection_action_allowed`:
+  el gate ahora cubre el CICLO DE VIDA completo (stop/restart/start) de `DETECTION_SERVICES`. Antes un
+  `restart` repetido (permitido al dashboard vía sudoers) agotaba el StartLimit de systemd y dejaba la
+  unidad en `failed` (DoS de la detección).
+- **Fix** `architecture/scripts/hcma_services.py` — `service_action` rechaza stop/restart/start de
+  detección sin `gobernado=True` (misma regla para las tres acciones).
+- **Fix** `architecture/scripts/monitor_facade.py` — `_execute_action_governed` mapea también
+  `reiniciar_servicio` → restart y `iniciar_servicio` → start (además de `detener_servicio` → stop),
+  todas con allowlist de detección.
+- **Fix** `architecture/deploy/sudoers.hcma-monitor` — grant al monitor extendido a stop/restart/start
+  (vía `Cmnd_Alias`); sigue siendo el único camino para tocar el ciclo de vida de detección.
+- **Fix** `hcma_attest.py` — pineo `architecture/deploy/hcma-ctl` + ambos `sudoers.*` (sin extensión,
+  antes no entraban al manifiesto): la frontera de confianza del deploy ahora está atestada.
+- **Test** `architecture/scripts/test_governed_service_stop.py` — ampliado: rechazo de restart/start en
+  el dashboard, ejecución gobernada de reiniciar/iniciar, y gate de `cmd_servicio` para stop/restart/start.
+- **Doc** `docs/threat_model.md` (T13) + `docs/safe_mode.md` — reflejan el gate extendido y el rename.
+
+## Fix (deploy): research mode salta el egress nftables y las deps de Firecracker/px-motor — 2026-12-10
+
+- **Fix** `architecture/hcma-install.sh` + `architecture/setup/hcma-setup.sh` — el modo research
+  (`HCMA_MODE=research`) documentaba saltar el "default-deny egress", pero el paso `[5/6]` de
+  `hcma-setup.sh` corría `nft` igual, y el preflight exigía `go`/`clang`/`bpftool`/`nft` + libelf +
+  tools de build del kernel + `mmdebstrap` (todo de Firecracker/px-motor/egress). Ahora research mode
+  exporta `HCMA_SKIP_EGRESS=1`, `hcma-setup.sh` omite el `check`/`apply` de nftables, y el preflight
+  solo exige las deps del core (python3/git/ss/useradd/groupadd/usermod/curl/systemd). Desbloquea un
+  deploy liviano en hosts sin KVM/nft (dev machine). Sin cambio en producción: full mode sigue
+  fail-closed con `nft` y build de kernel/rootfs.
+
+## Fix (deploy): `sudoers.hcma-monitor` automático — cierra #133 y el deploy de #129 — 2026-12-10
+
+- **Fix** `architecture/setup/hcma-setup.sh` — ahora instala `/etc/sudoers.d/hcma-monitor` (grant al
+  monitor de SISTEMA `hcma-monitor` para `hcma-ctl stop` de los watchers de detección, H4/#129) junto
+  con `hcma-ctl` y el sudoers del dashboard. Validado con `visudo -c` fail-closed: si el config queda
+  inválido se retiran AMBOS sudoers y el install aborta. Con esto ningún sudoers queda como paso manual
+  (#133) y el gate de #129 se despliega sin intervención.
+- **Doc** `docs/DEPLOYMENT_CHECKLIST.md` — §3 pasa de "manual" a "automatizado" (verificación con
+  `visudo -c` + `cat /etc/sudoers.d/hcma-monitor`).
+
 ## Fix (portabilidad): `HCMA_SIGNER_USER` dinámico + checklist de despliegue — 2026-12-10
 
 - **Fix** `hcma/_core/signer_uid.py` — `private_path()`/`public_path()` ahora derivan el home default
@@ -515,8 +845,9 @@ Revisión adversarial (Claude Opus) del cableado de safe-mode. Hallazgos y corre
 - **Ancla de confianza honesta** — la verificación criptográfica es correcta (una clave ajena produce
   una firma válida con SU pública), así que el ancla real es el **fingerprint de la pública del autor,
   comparado OUT-OF-BAND** (tag firmado/nota de release), NO leído del repo. `--check` lo imprime;
-  el README lo documenta. Fingerprint actual:
-  `4aed812e12cc5d14f23d11c1607a2aa8daf083ed12bed140dd29db3661db9325`.
+  el README lo documenta. Fingerprint inicial (Ed25519): `4aed812e…`. Migración PQ (#102): el
+  manifest se re-firma con ML-DSA-44 y el fingerprint pasa a
+  `f857722431eb440b449a0d3ceedcc96d27727af51ee05131c3ec36760be9b2d9` (ver README §Auditing).
 - **Test** `architecture/scripts/test_attest_signature.py` — firma autodescriptiva, verificación
   íntegra, invalidación por cambio en el manifest, sin `.sig` => `firmada=False`, y que una clave
   ajena verifica con su pública (fingerprint distinto). Se saltea sin `cryptography`/paquete.

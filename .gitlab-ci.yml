@@ -202,8 +202,12 @@ python_tests:
     - apt-get update && apt-get install -y --no-install-recommends texlive-latex-recommended
     - python3 -m pip install --upgrade pip
     - python3 -m pip install -r requirements.txt
+    - python3 -m pip install pytest coverage
   script:
-    - sh .gitlab-ci/run_python_tests.sh
+    - |
+      COVERAGE_PROCESS_START=pyproject.toml coverage run --parallel-mode -m pytest -q
+      coverage combine
+      coverage report -m
     # Atestación firmada (gating): exige firma + pin. El fingerprint debe venir de una variable CI
     # (FUERA del repo; el del README es solo referencia, no es autoritativo porque un atacante puede
     # reescribirlo). Sin la variable el job FALLA (fail-closed).

@@ -158,5 +158,16 @@ check("10a. sanitize multimeter name", SD._sanitize_filename("multimetro_digital
 check("10b. sanitize removes accents and spaces", SD._sanitize_filename("diseño parlante 20W") == "dise_o_parlante_20w")
 check("10c. empty name falls back to 'sin_dominio'", SD._sanitize_filename("!!!") == "sin_dominio")
 
+print("\n[11] escape_latex escapes in a single pass (no re-escaped braces)")
+from prototype import escape_latex
+# Regresión: la cadena de str.replace re-escapeaba las llaves que \textbackslash{}/\^{}/\~{}
+# introducen (los replaces finales de {/} las rompían en \textbackslash\{\}).
+check("11a. backslash -> \\textbackslash{} intact",
+      escape_latex("a\\b") == "a\\textbackslash{}b", repr(escape_latex("a\\b")))
+check("11b. caret -> \\^{} intact", escape_latex("a^b") == "a\\^{}b", repr(escape_latex("a^b")))
+check("11c. tilde -> \\~{} intact", escape_latex("a~b") == "a\\~{}b", repr(escape_latex("a~b")))
+check("11d. braces escaped", escape_latex("{x}") == "\\{x\\}", repr(escape_latex("{x}")))
+check("11e. underscore/percent/ampersand", escape_latex("a_b 50% x&y") == "a\\_b 50\\% x\\&y")
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

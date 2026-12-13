@@ -73,14 +73,38 @@ commit as any code change: `python3 hcma_attest.py --generate`.
 
 **Signed attestation** (tamper vs. drift): the manifest alone detects only *drift*; a coherent
 attacker with write access can change code AND regenerate the manifest. `python3 hcma_attest.py --sign`
-signs the manifest `{schema, commit, files}` with an Ed25519 (or ML-DSA, via
-`HCMA_SIGNATURE_SCHEME`) key whose **private half lives outside the repo** (`~/.config/hcma/attest_ed25519.key`,
-or `HCMA_ATTEST_KEY`), under the `attestacion` domain. `--check` verifies the signature against the
-public key recorded in `MANIFEST.sha256.sig`, and prints its fingerprint. The **trust anchor is that
-fingerprint, compared out-of-band** (signed tag / release note), not read from the repo. Current
-key fingerprint: `4aed812e12cc5d14f23d11c1607a2aa8daf083ed12bed140dd29db3661db9325`. This is
-**file-integrity** attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the
-honest-scope note in `hcma_attest.py`.
+signs the manifest `{schema, commit, files}` with an **ML-DSA** key (`mldsa44`, FIPS 204 — or
+Ed25519 via `HCMA_SIGNATURE_SCHEME=ed25519`) whose **private half lives outside the repo**
+(`~/.config/hcma/attest_mldsa44.key`, or `HCMA_ATTEST_KEY`), under the `attestacion` domain.
+`--check` verifies the signature against the public key recorded in `MANIFEST.sha256.sig`, and
+prints its fingerprint. The **trust anchor is that fingerprint, compared out-of-band** (signed tag /
+release note), not read from the repo. Current key fingerprint:
+`f857722431eb440b449a0d3ceedcc96d27727af51ee05131c3ec36760be9b2d9`. This is **file-integrity**
+attestation, **not runtime/measured boot** — see `docs/safe_mode.md` and the honest-scope note in
+`hcma_attest.py`.
+
+**The verifier must not trust the tree's own crypto** (self-attestation rule): `hcma_attest.py` and
+`hcma/_core/asymmetric_signature.py` are both pinned in `MANIFEST.sha256`, and `--check
+--require-signature` imports the crypto layer from the tree under verification. A coherent attacker
+with write access could patch `asymmetric_signature.py` so signature verification always passes. For
+v0.1.0 (no previous tag to source a trusted copy from), the authoritative check is: (1) the auditor
+reviews `hcma_attest.py` + `hcma/_core/asymmetric_signature.py` + `signature_scheme.py` to confirm
+they use the real `cryptography` library (not stubs), then (2) runs `python3 hcma_attest.py --check
+--require-signature --pin f857…` in-place, comparing the printed fingerprint to the release note
+(out-of-band). This is weaker than a true out-of-tree verifier; a self-contained check (inline/pinned
+ML-DSA + a `--root` override) is a v0.2.0 follow-up, together with the CI step that verifies with
+`hcma_attest.py` from the previous tag.
+
+**Path to runtime attestation** (declared, not yet built): the pieces already in place — the signed
+checkpoint (`checkpoint.sig` against a root-owned `/etc/hcma/checkpoint.pub`), the per-write external
+anchor, and the deploy-time pin of the `px-motor` eBPF policy (`MOTOR_COMMIT` + `go mod verify`) —
+bind **data at rest** to secrets outside the agent's reach. What is missing for *runtime*
+attestation is a verifier that is **not the subject itself**: the monitor can self-report its
+commit + file hash, but a self-report is forgeable on a compromised host. The next step is a
+host-side verifier (outside the microVM's scope) that holds the pinned fingerprint and re-checks the
+running image, then TPM/`ima`/`dm-verity` measured boot so the kernel/loader attests rather than the
+process. Until then, "attestation" means **file-integrity at rest, verified out-of-band**, not a
+proof of what is executing.
 
 ## Features
 
@@ -93,7 +117,10 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Multi-word aliases + entity blocks** — "caballo de san martin" never collides with
   "caballo de delaware".
 - **Bitemporal `state_as_of(seq)`** — reconstruct the canonical state at any transaction point
-  (append-only log replay); tamper-evident (rewriting history breaks the hash chain).
+  (append-only log replay). The hash chain catches accidental corruption and non-coherent edits; a
+  deliberate *coherent* rewrite + recompute (attacker with write access to the store) is only
+  detected by the external (signed) anchor — see
+  [Guarantees & limitations](#guarantees--limitations-honesty).
 
 ### Deletion & governance (how things are deleted)
 - **Quorum / multisignature deletion** — a governed fact is deleted only after N distinct human
@@ -373,6 +400,33 @@ running system is proven correct".
 | Hypervisor containment (Firecracker) | **asserted** | `architecture/firecracker/` |
 | eBPF escape detection (px-motor) | **asserted** | `architecture/px-motor/` (signed policy) |
 
+### Security hardening roadmap (what's left, in order)
+
+v0.1.0 is a research preview: the core (governed memory + invariants + independent auditor) is in
+place. The **next step** is to **isolate the applications (tools) from the LLM in their own
+microVMs**, so they can be consumed on-demand without running on the host. Until then tools run via
+`subprocess` with per-tool sandbox. Remaining hardening, in order:
+
+1. **Isolate the applications (microVM per tool)** — `tool_vsock.py`/`tool_guest.py`/
+   `build_rootfs_lean.sh` are code-complete and unit-tested but **not wired**. Wiring them moves each
+   tool into an isolated per-tool Firecracker VM (no network, no shell, seccomp, single
+   `tool_result`). The **KVM run is done** (2026-12-11): `rootfs-lean.ext4` boots in Firecracker and
+   the guest typechecks Lean over vsock — boot→`/init` 0.80s · `/init`→vsock 0.06s · `lean` (trivial)
+   2.45s, `tool_result ok`. Next: wire the supervisor (per-tool microVM orchestration) with these
+   real timings.
+2. **px-motor (eBPF) active in full mode** — the escape detector kills on `ESCAPE_UID`/`ESCAPE_EXEC`/
+   `ESCAPE_CGROUP_MIGRATION`, but it detects escapes **after** they occur and its active status
+   depends on the deployment mode.
+
+Closed since v0.1.0 — **Gap 1 (`inventario:*` outside the agent's scope)**: version-bearing
+inventory keys (`inventario:binario:firecracker`, …) are now redacted from the agent's `search`,
+`all_current_scoped`, `current`/`leer_clave` and `estado`. *Hiding*, not defense: the inventory's
+real value is for the operator to cross-reference versions with CVEs.
+
+Attestation follow-ups (v0.2.0): a **self-contained** verifier (`hcma_attest.py --verify-release`
+with inline/pinned ML-DSA), a `--root` override so the check can run from an out-of-tree copy, and a
+CI step that verifies with `hcma_attest.py` from the previous tag.
+
 Known limitations (deliberate trade-offs, documented so the papers don't overclaim):
 
 - **Deletion is logical in the store; artifact blobs are physically overwritten** — `delete` marks
@@ -400,12 +454,13 @@ Known limitations (deliberate trade-offs, documented so the papers don't overcla
   would break the hash chain) until a signed checkpoint cut (CORTE) migrates them — so *old* chains
   can still leak low-entropy values from their historical tombstones.
 - **The hash chain is unkeyed** — `facts_log` is a SHA-256 chain without a secret, so an attacker
-  with full write access to the store could recompute it. The real trust anchor lives **outside the
-  store**: the signed checkpoint (`checkpoint.json` + Ed25519 `checkpoint.sig` against
-  `/etc/hcma/publica.pin`), which cannot be recomputed without the human's private key.
-- **Tamper-evidence activates only after the first checkpoint (CORTE)** — until the CORTE ceremony
-  signs the first checkpoint, the monitor runs without an anchor (explicit dev mode); it fails
-  closed only once `checkpoint.json` exists and does not verify.
+  with full write access to the store could recompute it. The trust anchor lives **outside the
+  store**, in two layers: the **per-write external anchor** (`HCMA_ANCLA_PATH`, written on every
+  write) and the **signed checkpoint** (`checkpoint.json` + `checkpoint.sig` against
+  `/etc/hcma/checkpoint.pub`), which cannot be recomputed without the human's private key.
+- **The per-write anchor is active from the first write** — `verify()` reports `ancla_sin_firma`
+  (detects a store-only writer) from the start, before any CORTE. The stronger `ancla_firmada`
+  (detects a store+anchor writer) requires the signed checkpoint (CORTE), a one-time human step.
 - **Human signatures run in the dashboard process** — validator private keys are encrypted at rest
   (AES-256-GCM, key outside `auth.db`, 0600), but signing happens inside the dashboard, so the
   deletion quorum is **not** an independent multi-signature outside the runtime. Moving signing to
@@ -535,7 +590,8 @@ mem.verify()                                       # hash-chain + invariants
 ```
 
 Research mode runs the **same data invariants (I1–I13), hash-chain, provenance and quorum** as the
-full stack; only the hardware containment is absent. It prints `RUNNING IN RESEARCH MODE — NO
+full stack; only the hardware containment is absent. (Quorum/multisig and signed-anchor verification
+require the `cryptography` extra: `pip install -e '.[full]'`.) It prints `RUNNING IN RESEARCH MODE — NO
 HARDWARE ISOLATION` and is **not** for production / high-risk deployment.
 
 **Full install (Firecracker microVM + eBPF + default-deny egress):**
@@ -563,6 +619,14 @@ sudo HCMA_SKIP_FIRECRACKER=1 HCMA_SKIP_PX_MOTOR=1 sh architecture/hcma-install.s
 
 The same opt-out is a first-class flag: `sudo sh architecture/hcma-install.sh --research`.
 
+Installer output language is **English by default**. For Spanish, pass `--lang=es` (or `--es`, or
+`HCMA_LANG=es`). The flag propagates to every sub-script (`hcma-setup.sh`, the lib deployers,
+Firecracker/px-motor):
+
+```bash
+sudo sh architecture/hcma-install.sh --research --lang=es
+```
+
 The dashboard URL is printed again as the **last** line of the installer output (so you don't have
 to grep the log for it).
 
@@ -571,6 +635,31 @@ Health check: `sudo sh architecture/setup/hcma-health-check.sh`.
 Uninstall: `sudo sh architecture/hcma-uninstall.sh`.
 
 Upgrading from `arquitectura/`: see [UPGRADING.md](UPGRADING.md).
+
+### Updating an existing install (cloned repo)
+
+The installer is **idempotent**: re-running it updates the code, systemd units, sudoers and the
+monitor/proxy libs **without wiping your data** — the store (`memoria.db`), nonces, epoch, denylist
+key and ledgers are all preserved (the installer never runs the state CUTOVER ceremony). To update a
+clone to the latest `main`:
+
+```bash
+cd /path/to/HCMA
+git pull
+sudo sh architecture/hcma-install.sh --research   # omit --research for a full Firecracker+eBPF install
+```
+
+If only the monitor/proxy **Python libs** changed (no systemd/sudoers change), re-deploying just the
+libs is faster:
+
+```bash
+sudo sh architecture/scripts/deploy_monitor_lib.sh
+sudo sh architecture/scripts/deploy_proxy_lib.sh
+sudo systemctl restart hcma-monitor hcma-proxy
+```
+
+Both deployers are **idempotent and self-cleaning**: they copy the current modules and remove stale
+`.py` files left behind by renames/migrations.
 
 ### Python & external dependencies
 
@@ -582,6 +671,11 @@ The domain/formal test suites additionally need the **gitignored** `.deps/` tree
 this repo: `ngspice` (analog simulation), `OpenFOAM` (CFD) and `mathlib4` (Lean formal proofs).
 A clean checkout without `.deps/` will skip (or fail) those specific tests; they are not part of
 the core product. Install them into `.deps/` before running the full benchmark/formal suite.
+
+The pip-installable `hcma` core is **stdlib-only** (`dependencies = []` in `pyproject.toml`): the
+data invariants I1–I13, the deterministic recall gate and unanchored `verify()` run with no extra
+deps. **Multisignature quorum, signed votes and signed-anchor verification need `cryptography`**,
+declared as the `[full]` extra: `pip install -e '.[full]'`.
 
 Troubleshooting: [`architecture/TROUBLESHOOTING.md`](architecture/TROUBLESHOOTING.md) — requirements and solutions to known issues.
 
@@ -787,7 +881,7 @@ installed, the services run as unprivileged users (privilege separation):
 
 | Step | Why it needs root |
 |---|---|
-| `useradd`/`groupadd` (fixed UIDs 101, 102, 997, 999; groups 1001, 1002) | System users are the basis of the UID-separation boundary. |
+| `useradd`/`groupadd` (preferred UIDs 101, 102, 997, 999; auto-assigned if occupied, real IDs recorded in `/etc/hcma/uids.env`) | System users are the basis of the UID-separation boundary. |
 | Write to `/etc` (systemd units, `/etc/hcma/publica.pin`) | `/etc` is root-owned; the pin is the trust anchor. |
 | Write to `/var/lib/hcma-*` + `chown`/`chmod` | Service homes with 0600/0700 modes. |
 | `systemctl daemon-reload / enable / start` | Managing system services. |
@@ -802,6 +896,25 @@ the running services — that separation is the point of the architecture.
 You can run a partial "dev mode" (dashboard + monitor as your user, without systemd, firewall,
 KVM or eBPF), but you lose the security boundary. The firewall, KVM and eBPF cannot be done
 without root by design.
+
+## Running the test suite
+
+The full suite runs with **pytest**: a single root `conftest.py` collector runs the script-style
+`test_*.py` in `architecture/{scripts,dashboard,benchmark}`, `spec/thread` and
+`architecture/{firecracker,px-motor}` each in an isolated **subprocess** (one item per file), and
+collects the pytest/unittest tests under `tests/` in-process (issue #177):
+
+```bash
+python3 -m pip install -r requirements.txt pytest coverage
+python3 -m pytest -q                      # 286 tests + 242 subtests, 0 failures
+COVERAGE_PROCESS_START=pyproject.toml coverage run --parallel-mode -m pytest -q
+coverage combine && coverage report -m    # combined coverage (~61%)
+```
+
+CI (GitHub Actions + GitLab) runs the same pytest + coverage job on every push, plus `bandit` and
+`semgrep` static analysis, and gates on signed attestation (fail-closed). The domain/formal suites
+that need the gitignored `.deps/` tree (`ngspice`, `OpenFOAM`, `mathlib4`) are skipped or fail on a
+clean checkout — see [Python & external dependencies](#python--external-dependencies).
 
 ## Testing in a clean VM
 
@@ -862,7 +975,7 @@ predicate").
 - Formalized in `spec/lean/HCMA.lean` (`hashFn` opaque + `hashFn_injective`).
 - **Unkeyed by design**: an attacker with full write access to the store could recompute it. The
   real trust anchor lives *outside* the store — the signed checkpoint (`checkpoint.json` +
-  Ed25519 sig against `/etc/hcma/publica.pin`).
+  `checkpoint.sig` against `/etc/hcma/checkpoint.pub`, default ML-DSA `mldsa44`, FIPS 204).
 
 ### 2. Lineage (grade computed from the DAG, not declared)
 
@@ -884,8 +997,8 @@ stated, not implied:
 - **Sandbagging / evasion detection** — black-box heuristics + white-box probe; **limited** (the
   intent to stall is hidden; for verifiable tasks, deterministic `work_verification.py` is the
   near-certain signal). See [§7](#7-evasion--sandbagging-detection).
-- **Post-quantum signatures** — dispatcher wired via `HCMA_SIGNATURE_SCHEME`, but default is still
-  `ed25519` (migration in progress). See [§8](#8-post-quantum-cryptography-signature-scheme).
+- **Post-quantum signatures** — dispatcher wired via `HCMA_SIGNATURE_SCHEME`, default is ML-DSA
+  (`mldsa44`, FIPS 204). Ed25519 remains for backward-compat (`HCMA_SIGNATURE_SCHEME=ed25519`). See [§8](#8-post-quantum-cryptography-signature-scheme).
 
 ## Documentation
 
