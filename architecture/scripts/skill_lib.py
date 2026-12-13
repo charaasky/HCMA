@@ -78,7 +78,7 @@ _PELIGROSOS = {"open", "exec", "eval", "compile", "globals", "locals", "vars", "
                "breakpoint", "input", "reload"}
 
 
-def _validate_ast(codigo: str):
+def _validate_ast(code: str):
     """AST allowlist (finding 12): closes the escape from the isolated `exec`.
 
     El exec con builtins recortados NO es sandbox: se escapa con atributos arbitrarios
@@ -87,7 +87,7 @@ def _validate_ast(codigo: str):
     lambdas/generators/comprehensions, imports, clases, yield/await y nombres peligrosos.
     """
     try:
-        tree = ast.parse(codigo)
+        tree = ast.parse(code)
     except SyntaxError as e:
         raise ValueError(f"impl no parsea: {e!r}") from e
     for node in ast.walk(tree):

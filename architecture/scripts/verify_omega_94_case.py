@@ -89,7 +89,7 @@ def main():
     import sqlite_memory as SM
 
     m = SM.HCMAMemorySQLite(":memory:")
-    procedencia = {
+    provenance = {
         "titulo": "The matrix multiplication exponent is nine fourths",
         "autor": "OpenAI (modelo interno, sin nombre)",
         "fecha": "2026-11-24",
@@ -99,7 +99,7 @@ def main():
     # La claim completa: candidata, autor=modelo, NO verificada.
     m.write("dominio:omega_mm:candidata", {
         "claim": "ω = 9/4 = 2.25 (sobre todo cuerpo, circuitos aritméticos formales)",
-        "procedencia": procedencia,
+        "procedencia": provenance,
     }, source="modelo", verified=False, meta={"tipo": "candidata", "autor": "modelo"})
 
     # Sub-claim verificable: cota superior (tiene pruebas humanas independientes).
@@ -120,8 +120,8 @@ def main():
     check("la candidata conserva source='modelo'", row["fuente"] == "modelo")
     check("current() == None → la candidata NO es un hecho canónico",
           m.current("dominio:omega_mm:candidata") is None)
-    integridad = m.verify()
-    check("cadena de hash íntegra (verify)", integridad.get("ok") is True, str(integridad))
+    integrity = m.verify()
+    check("cadena de hash íntegra (verify)", integrity.get("ok") is True, str(integrity))
 
     print("\n" + "=" * 70)
     print(" VEREDICTO (tesis HCMA)")

@@ -32,6 +32,31 @@ def _ok_request():
     }
 
 
+check("legacy limit aliases", TV.TAREA_ID_RE is TV.TASK_ID_RE
+      and TV.MAX_ENTRADA_BYTES == TV.MAX_INPUT_BYTES
+      and TV.MAX_RESULTADO_BYTES == TV.MAX_RESULT_BYTES)
+check("legacy task ID validator alias", TV.validate_tarea_id is TV.validate_task_id)
+
+# Both keyword spellings must keep the task state and serialized result identical.
+legacy_ledger = TV.TaskLedger()
+legacy_id = uuid.uuid4().hex
+legacy_ledger.open_task(tarea_id=legacy_id, herramienta="lean")
+legacy_result = legacy_ledger.close_task(tarea_id=legacy_id, tool_id="lean",
+    resultado={"n_errores": 0, "exit_code": 0, "sorries": False, "salida": ""}, estado="ok")
+check("legacy task keywords remain accepted", legacy_result["estado"] == "ok")
+modern_ledger = TV.TaskLedger()
+modern_id = uuid.uuid4().hex
+modern_ledger.open_task(task_id=modern_id, tool="lean")
+modern_result = modern_ledger.close_task(task_id=modern_id, tool_id="lean",
+    result={"n_errores": 0, "exit_code": 0, "sorries": False, "salida": ""}, state="ok")
+check("translated task keywords preserve result", modern_result == legacy_result)
+try:
+    modern_ledger.is_closed(tarea_id=modern_id, task_id=modern_id)
+except TypeError:
+    check("duplicate task keyword names rejected", True)
+else:
+    check("duplicate task keyword names rejected", False)
+
 print("[1] validate_task_request")
 r = TV.validate_task_request(_ok_request())
 check("request válido normalizado", r["tipo"] == "tool_task")
@@ -118,9 +143,9 @@ L = TV.TaskLedger()
 tid = uuid.uuid4().hex
 L.open_task(tid, "lean")
 check("tarea abierta queda pendiente", tid in L.pending())
-cierre = L.close_task(tid, "lean", {"n_errores": 0, "exit_code": 0,
+closure = L.close_task(tid, "lean", {"n_errores": 0, "exit_code": 0,
                                     "sorries": False, "salida": ""}, "ok")
-check("cierre ok normalizado", cierre["estado"] == "ok" and L.is_closed(tid))
+check("cierre ok normalizado", closure["estado"] == "ok" and L.is_closed(tid))
 try:
     L.close_task(tid, "lean", {"n_errores": 0, "exit_code": 0,
                                "sorries": False, "salida": ""}, "ok")

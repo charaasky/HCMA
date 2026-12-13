@@ -66,10 +66,10 @@ def _es_signer():
     entorno del servicio), NO contra `HCMA_SIGNER_USER` en runtime (spoofeable por un hijo)."""
     import pwd
     try:
-        nombre = pwd.getpwuid(os.getuid()).pw_name
+        name = pwd.getpwuid(os.getuid()).pw_name
     except KeyError:
         return False  # UID sin entrada en /etc/passwd: NO es el firmante (fail-closed)
-    return nombre == SIGNER_USER
+    return name == SIGNER_USER
 
 
 def _signer_home():

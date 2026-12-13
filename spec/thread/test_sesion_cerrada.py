@@ -118,7 +118,7 @@ def test_reference_profile():
           any(v.get("invariante") == "profile_reference" for v in r["violaciones"]))
 
 
-def test_registry_scope_consistencia():
+def test_registry_scope_consistency():
     s = _session()
     s["registry"]["scope"] = "global"  # design sigue en "partial"
     r = SC.validate(s)
@@ -126,7 +126,7 @@ def test_registry_scope_consistencia():
           any(v.get("invariante") == "registry_scope_consistency" for v in r["violaciones"]))
 
 
-def test_scope_global_incompleto():
+def test_incomplete_global_scope():
     s = _session()
     s["design"]["registry_scope"] = "global"
     s["registry"]["scope"] = "global"
@@ -144,7 +144,7 @@ def test_empty_partial_scope():
           any(v.get("invariante") == "registry_scope" for v in r["violaciones"]))
 
 
-def test_scope_partial_completo():
+def test_complete_partial_scope():
     s = _session()
     s["registry"]["claim_ids"] = ["c1", "c2"]  # == all_ids, no es estricto
     r = SC.validate(s)
@@ -167,7 +167,7 @@ def test_generador_todas_combinaciones():
     detalle = []
     for scope in ["global", "partial", "none"]:
         for arm in ["blocked", "unblocked"]:
-            s = G.generar({"registry_scope": scope, "blocking_arm": arm})
+            s = G.generate({"registry_scope": scope, "blocking_arm": arm})
             r = SC.validate(s)
             if not r["ok"]:
                 ok = False
@@ -175,8 +175,8 @@ def test_generador_todas_combinaciones():
     check("generador produce sesión válida para las 3x2 combinaciones", ok, str(detalle))
 
 
-def test_generador_sello_tamper():
-    s = G.generar({"registry_scope": "global", "blocking_arm": "blocked"})
+def test_generator_seal_tamper():
+    s = G.generate({"registry_scope": "global", "blocking_arm": "blocked"})
     s["claims"][0]["statement"] = "editado tras cerrar"
     r = SC.validate(s)
     check("generador: tamper de claim detecta sello",
@@ -184,8 +184,8 @@ def test_generador_sello_tamper():
 
 
 def test_generador_determinista():
-    a = G.generar({"registry_scope": "partial", "blocking_arm": "unblocked"}, seed=7)
-    b = G.generar({"registry_scope": "partial", "blocking_arm": "unblocked"}, seed=7)
+    a = G.generate({"registry_scope": "partial", "blocking_arm": "unblocked"}, seed=7)
+    b = G.generate({"registry_scope": "partial", "blocking_arm": "unblocked"}, seed=7)
     check("generador determinista (mismo seed => mismo sello)", a["seal_hash"] == b["seal_hash"])
 
 
@@ -199,13 +199,13 @@ if __name__ == "__main__":
     test_ground_truth_hash()
     test_schedule_monotonia()
     test_reference_profile()
-    test_registry_scope_consistencia()
-    test_scope_global_incompleto()
+    test_registry_scope_consistency()
+    test_incomplete_global_scope()
     test_empty_partial_scope()
-    test_scope_partial_completo()
+    test_complete_partial_scope()
     test_scope_dangling()
     test_generador_todas_combinaciones()
-    test_generador_sello_tamper()
+    test_generator_seal_tamper()
     test_generador_determinista()
     print("\nRESULTADO:", "OK" if not FAIL else f"FALLOS: {FAIL}")
     sys.exit(1 if FAIL else 0)

@@ -377,20 +377,20 @@ def _lean_connector_microvm(name, enunciado, test, context, content):
 
     sv = ToolSupervisor()
     r = sv.run_task(
-        tarea_id=uuid.uuid4().hex,
-        herramienta="lean",
-        entrada={"contenido": content, "nombre": name},
-        imagen="sha256:" + "0" * 64,
+        task_id=uuid.uuid4().hex,
+        tool="lean",
+        input_data={"contenido": content, "nombre": name},
+        image="sha256:" + "0" * 64,
         timeout_ms=120000,
     )
     if r.get("estado") != "ok":
         return _res(SANDBOX_UNAVAILABLE,
                     f"microVM no completó: {r.get('estado')} {r.get('motivo') or ''}".strip())
 
-    resultado = r.get("resultado", {})
-    sorries = resultado.get("sorries", False)
-    axiomas = resultado.get("axiomas")
-    recheck_ok = resultado.get("recheck_ok", False)
+    result = r.get("resultado", {})
+    sorries = result.get("sorries", False)
+    axiomas = result.get("axiomas")
+    recheck_ok = result.get("recheck_ok", False)
 
     if sorries:
         return _res(KERNEL_REJECTED, "prueba con 'sorry' (placeholder, no es una demostración)",

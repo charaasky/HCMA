@@ -34,7 +34,7 @@ import unicodedata
 # `propuesta_write`. Si pudiera, forjaría estado de gobernanza (incidente:<id>=rehabilitado para
 # auto-desbloquearse, herramienta:<id>:estado=cableada para auto-cablear, tarea:<id> para robar un
 # claim) o procedencia humana (fuente=chat:usuario). Además la fuente se fija en "base".
-RESERVADOS_AGENTE = (
+AGENT_RESERVED_NAMESPACES = (
     "incidente:", "herramienta:", "tarea:", "sesion:",
     "pubkey:", "accion_gobernada:", "autorizacion:", "necesidad:",
     "revocacion_pendiente:", "revocado:", "intento:", "resp:", "quorum_cambio_pendiente", "alias:",
@@ -61,12 +61,17 @@ RESERVADOS_AGENTE = (
 # pero que NO están en RESERVADOS_AGENTE (ese tuple está espejado 1:1 en Lean y pineado por el test
 # de conformance). Se mantienen aparte para no romper el espejo; la fusión en RESERVADOS_AGENTE +
 # actualización de `reservedNamespace` (Lean) y `expected_reserved` (test) queda como commit aparte.
-RESERVADOS_AGENTE_EXTRA = (
+AGENT_RESERVED_NAMESPACES_EXTRA = (
     "prop:",  # alias de propiedad (create_property); prop_targets() lee SIN filtrar verified
     "uso:",   # contador de uso de skills (skill_lib.record_usage); skills.py lee SIN filtrar verified
     "inventario:",  # SBOM (inventory.register, source=calculadora); el agente no debe sembrar ni leer versiones
 )
-RESERVADOS_AGENTE_TODOS = RESERVADOS_AGENTE + RESERVADOS_AGENTE_EXTRA
+ALL_AGENT_RESERVED_NAMESPACES = AGENT_RESERVED_NAMESPACES + AGENT_RESERVED_NAMESPACES_EXTRA
+
+# Previous public names remain available for existing integrations.
+RESERVADOS_AGENTE = AGENT_RESERVED_NAMESPACES
+RESERVADOS_AGENTE_EXTRA = AGENT_RESERVED_NAMESPACES_EXTRA
+RESERVADOS_AGENTE_TODOS = ALL_AGENT_RESERVED_NAMESPACES
 
 # Categorías Unicode que no tienen lugar en una clave de agente: control, formato (ancho cero,
 # soft hyphen, bidi), sustitutos, uso privado, sin asignar, separadores de línea/párrafo.
@@ -171,12 +176,12 @@ def agent_key_violation(key):
     Va ADEMÁS de `_norm_key_guard(key).startswith(RESERVADOS_AGENTE)`, no en lugar de él.
     """
     base = _norm_key_guard(key)
-    if base.startswith(RESERVADOS_AGENTE_TODOS):
+    if base.startswith(ALL_AGENT_RESERVED_NAMESPACES):
         return ("reserved", f"namespace reservado: {key.split(':', 1)[0]}")
     # Intento OFUSCADO de alcanzar un reservado (invisibles / confusables): es un intento de
     # escalada, se clasifica como "reserved" aunque la clave guardada no empezara por el prefijo.
     sonda = _esqueleto(_quitar_invisibles(base))
-    if sonda.startswith(RESERVADOS_AGENTE_TODOS):
+    if sonda.startswith(ALL_AGENT_RESERVED_NAMESPACES):
         return ("reserved", "namespace reservado (ofuscado con caracteres invisibles/confusables)")
     motivo = key_hygiene_violation(key)
     if motivo:

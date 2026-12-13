@@ -73,7 +73,7 @@ def test_read_raw_fail_loud_on_corrupt():
         LC.CONFIG_PATH = orig
 
 
-def test_save_no_pisa_corrupt():
+def test_save_does_not_overwrite_corrupt():
     tmp = tempfile.mkdtemp()
     cfg = os.path.join(tmp, "llm_config.json")
     key_path = os.path.join(tmp, "k", "llm_config.key")
@@ -99,6 +99,6 @@ def test_save_no_pisa_corrupt():
 if __name__ == "__main__":
     test_master_key_first_wins_concurrent()
     test_read_raw_fail_loud_on_corrupt()
-    test_save_no_pisa_corrupt()
+    test_save_does_not_overwrite_corrupt()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

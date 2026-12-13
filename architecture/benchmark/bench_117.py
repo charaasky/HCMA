@@ -173,30 +173,30 @@ def main():
     for q in queries:
         querier = q.get("querier") or owner
         dec = HR.resolve(q["prompt"], m, top_k=args.top_k, usuario=querier)
-        tipo = dec["tipo"]
-        decision_counts[tipo] = decision_counts.get(tipo, 0) + 1
+        kind = dec["tipo"]
+        decision_counts[kind] = decision_counts.get(kind, 0) + 1
         cat = q.get("category")
         expected = full_keys.get(q.get("fact_id"))
         returned = [f["key"] for f in dec.get("hechos", [])]
 
         confusion.setdefault(cat, {})
-        confusion[cat][tipo] = confusion[cat].get(tipo, 0) + 1
+        confusion[cat][kind] = confusion[cat].get(kind, 0) + 1
 
         # desacuerdo etiqueta-vs-gate (se excluye de recall@k y se lista aparte para revisar a mano)
         disagree = None
-        if cat == "lexical_cover" and tipo != "RECALL_PURO":
+        if cat == "lexical_cover" and kind != "RECALL_PURO":
             disagree = "no-puro"
-        elif cat in RECOVER and tipo in ("RECALL_PURO", "HIT_CONTEXTUAL", "HIT_CLAIMED"):
-            disagree = "puro" if tipo == "RECALL_PURO" else "contextual"
+        elif cat in RECOVER and kind in ("RECALL_PURO", "HIT_CONTEXTUAL", "HIT_CLAIMED"):
+            disagree = "puro" if kind == "RECALL_PURO" else "contextual"
         if disagree:
-            disagreements.append({"id": q.get("id"), "category": cat, "gate": tipo,
+            disagreements.append({"id": q.get("id"), "category": cat, "gate": kind,
                                   "severity": disagree, "prompt": q["prompt"]})
 
-        if tipo == "RECALL_PURO" and (cat != "lexical_cover" or expected not in returned):
+        if kind == "RECALL_PURO" and (cat != "lexical_cover" or expected not in returned):
             false_puro += 1
 
         if cat == "lexical_cover":
-            gate_cov.append(1 if (tipo == "RECALL_PURO" and expected in returned) else 0)
+            gate_cov.append(1 if (kind == "RECALL_PURO" and expected in returned) else 0)
 
         if cat in NORECOVER:
             hits = [] if args.retriever == "off" else \

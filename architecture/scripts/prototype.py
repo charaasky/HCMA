@@ -1806,10 +1806,10 @@ def _normalize_output(out):
     # A6: formula_id must be a hashable string, otherwise None.
     fid = out["calc_request"].get("formula_id")
     out["calc_request"]["formula_id"] = fid if isinstance(fid, str) else None
-    for lista in ("quantities", "missing_inputs", "assumptions"):
-        if not isinstance(out.get(lista), list):
-            out[lista] = []
-        out[lista] = [x for x in out[lista] if isinstance(x, dict)]
+    for items in ("quantities", "missing_inputs", "assumptions"):
+        if not isinstance(out.get(items), list):
+            out[items] = []
+        out[items] = [x for x in out[items] if isinstance(x, dict)]
     # A6: missing_inputs require a hashable string name.
     out["missing_inputs"] = [x for x in out["missing_inputs"] if isinstance(x.get("name"), str)]
     # B9: each quantity requires a string name and numeric, non-boolean value.

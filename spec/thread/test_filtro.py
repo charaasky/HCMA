@@ -18,28 +18,28 @@ def check(name, cond, detail=""):
 
 
 def test_exacto_accept():
-    r = F.evaluar("La capital de Francia es París", "La capital de Francia es París")
+    r = F.evaluate("La capital de Francia es París", "La capital de Francia es París")
     check("exacto -> accept", r["verdict"] == "accept" and r["score"] == 1.0, str(r))
 
 
-def test_sin_solape_reject():
-    r = F.evaluar("El cielo es azul", "La capital de Francia es París")
+def test_no_overlap_reject():
+    r = F.evaluate("El cielo es azul", "La capital de Francia es París")
     check("sin solape -> reject", r["verdict"] == "reject", str(r))
 
 
 def test_parcial_quarantine():
-    r = F.evaluar("París es una ciudad francesa", "La capital de Francia es París")
+    r = F.evaluate("París es una ciudad francesa", "La capital de Francia es París")
     check("parcial -> quarantine", r["verdict"] == "quarantine", str(r))
 
 
 def test_normalizacion():
-    r = F.evaluar("  la CAPITAL de Francia  es París ", "La capital de Francia es París")
+    r = F.evaluate("  la CAPITAL de Francia  es París ", "La capital de Francia es París")
     check("normaliza mayúsculas/espacios -> accept", r["verdict"] == "accept", str(r))
 
 
 def test_variant_desconocida():
     try:
-        F.evaluar("x", "x", variant="nope")
+        F.evaluate("x", "x", variant="nope")
         check("variant desconocida lanza ValueError", False)
     except ValueError:
         check("variant desconocida lanza ValueError", True)
@@ -47,7 +47,7 @@ def test_variant_desconocida():
 
 if __name__ == "__main__":
     test_exacto_accept()
-    test_sin_solape_reject()
+    test_no_overlap_reject()
     test_parcial_quarantine()
     test_normalizacion()
     test_variant_desconocida()

@@ -220,13 +220,13 @@ def _parse_lean_output(out, nombres):
     return checks, axioms
 
 
-def _extract_lean(lean_path, nombres, lean_bin=None):
+def _extract_lean(lean_path, names, lean_bin=None):
     """Ejecuta Lean sobre un probe (HCMA.lean + #check/#print axioms) y devuelve (checks, axioms)."""
     lean_bin = lean_bin or _lean_bin()
     if not lean_bin or not os.path.exists(lean_bin):
         raise RuntimeError(f"lean no disponible (HCMA_LEAN_BIN={lean_bin!r}); "
                            "no se puede extraer el enunciado elaborado")
-    probe = ["#check " + n for n in nombres] + ["#print axioms " + n for n in nombres]
+    probe = ["#check " + n for n in names] + ["#print axioms " + n for n in names]
     with open(lean_path, "rb") as f:
         base = f.read().decode()
     fd, tmp = tempfile.mkstemp(suffix=".lean", dir=os.path.dirname(os.path.abspath(lean_path)))
@@ -239,7 +239,7 @@ def _extract_lean(lean_path, nombres, lean_bin=None):
         proc = subprocess.run([lean_bin, tmp], capture_output=True, text=True)
         if proc.returncode != 0:
             raise RuntimeError(f"lean falló en la extracción:\n{proc.stderr[-2000:]}")
-        return _parse_lean_output(proc.stdout, set(nombres))
+        return _parse_lean_output(proc.stdout, set(names))
     finally:
         os.unlink(tmp)
 
@@ -284,13 +284,13 @@ def eval_probes(lean_path=None, lean_bin=None):
     return [(label, spec, result) for (label, _, spec), result in zip(EVAL_PROBES, lines)]
 
 
-def _decl_hash(kind, nombre, nl, tipo, axiomas, cuerpo=""):
+def _decl_hash(kind, name, nl, tipo, axiomas, cuerpo=""):
     """Hash content-addressed de UNA declaración (independiente del resto del archivo).
 
     El CUERPO se incluye solo para def/inductive/structure, donde `#check` da el TIPO (que no
     captura el cuerpo ni los constructores) y el significado vive en el cuerpo. Para theorem/axiom/
     opaque el TIPO ES el significado (la prueba es evidencia, no contenido)."""
-    obj = {"kind": kind, "nombre": nombre, "nl": nl, "tipo": tipo, "axiomas": sorted(axiomas)}
+    obj = {"kind": kind, "nombre": name, "nl": nl, "tipo": tipo, "axiomas": sorted(axiomas)}
     if kind in ("def", "inductive", "structure"):
         obj["cuerpo"] = cuerpo
     canon = json.dumps(obj, ensure_ascii=False, sort_keys=True)
@@ -313,20 +313,20 @@ def build_manifest(lean_path=None, lean_bin=None):
     """Construye el manifiesto por declaración (corre Lean). Devuelve el dict."""
     lean_path = lean_path or default_lean_path()
     src = _parse(lean_path)
-    nombres = [it["nombre"] for it in src]
-    checks, axioms = _extract_lean(lean_path, nombres, lean_bin=lean_bin)
+    names = [it["nombre"] for it in src]
+    checks, axioms = _extract_lean(lean_path, names, lean_bin=lean_bin)
     with open(lean_path, "rb") as f:
         lean_sha = hashlib.sha256(f.read()).hexdigest()
     declaraciones = []
     for it in src:
         n = it["nombre"]
-        tipo = checks.get(n, "")
+        kind = checks.get(n, "")
         ax = sorted(axioms.get(n, []))
         d = {
             "kind": it["kind"], "nombre": n, "nl": it["nl"],
-            "tipo": tipo, "axiomas": ax,
+            "tipo": kind, "axiomas": ax,
             "derivado": _is_derived(it["kind"], it["cuerpo"]),
-            "hash": _decl_hash(it["kind"], n, it["nl"], tipo, ax, cuerpo=it["cuerpo"]),
+            "hash": _decl_hash(it["kind"], n, it["nl"], kind, ax, cuerpo=it["cuerpo"]),
         }
         # el CUERPO se guarda y se muestra para def/inductive/structure (ahí vive el significado;
         # el `#check` da solo el tipo). dictamen Fable 5.2: el humano debe VER lo que ratifica.

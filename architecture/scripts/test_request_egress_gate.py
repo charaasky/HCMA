@@ -104,7 +104,7 @@ def test_authorization_passes_gate():
           r.get("detalle", "")[:60])
 
 
-def test_authorization_consumida_no_reusable():
+def test_consumed_authorization_not_reusable():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     k, _ = GA.declare_need(m, "obj", "http", "egreso web", GA.RISK_REVERSIBLE)
@@ -117,7 +117,7 @@ def test_authorization_consumida_no_reusable():
           r2.get("detalle", "")[:60])
 
 
-def test_intent_cambiado_no_reusa_authorization():
+def test_changed_intent_does_not_reuse_authorization():
     # firmar para un intent; pedir OTRO intent => la autorización no aplica => bloqueado
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
@@ -172,8 +172,8 @@ def test_mcp_forwards_bound_epoch_and_nonce():
 if __name__ == "__main__":
     test_without_authorization_blocked()
     test_authorization_passes_gate()
-    test_authorization_consumida_no_reusable()
-    test_intent_cambiado_no_reusa_authorization()
+    test_consumed_authorization_not_reusable()
+    test_changed_intent_does_not_reuse_authorization()
     test_mcp_blocked_without_authorization()
     test_mcp_authorized_passes_gate()
     test_mcp_forwards_bound_epoch_and_nonce()

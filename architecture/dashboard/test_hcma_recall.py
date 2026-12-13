@@ -60,12 +60,12 @@ def main():
     # RECALL_PURO = la key cubre la query y NO sobra nada (lookup puro, template sin LLM).
     # HIT_CONTEXTUAL = la key está cubierta (HIT) pero la pregunta pide ALGO MÁS (residuo ≠ ∅):
     # opinión, otro atributo, "por qué", etc. El hecho se inyecta como contexto y responde el LLM.
-    frontera = [
+    boundary = [
         ("color del perro", "RECALL_PURO"),
         ("de qué color es mi perro y cuánto pesa", "HIT_CONTEXTUAL"),
         ("qué opinás del color de mi perro", "HIT_CONTEXTUAL"),
     ]
-    for q, expected in frontera:
+    for q, expected in boundary:
         d = R.resolve(q, m, top_k=5)
         pass_ = (d["tipo"] == expected)
         ok &= pass_

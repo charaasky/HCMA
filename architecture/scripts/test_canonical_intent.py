@@ -67,7 +67,7 @@ def test_rejects_url_destination():
         check("rejects url/destino (two sources of truth)", True)
 
 
-def test_rechaza_post_y_http_plano():
+def test_rejects_post_and_plain_http():
     for mal in [
         dict(HTTP_OK, metodo="POST"),
         dict(HTTP_OK, scheme="http"),
@@ -103,7 +103,7 @@ def test_http_connector_does_not_access_network():
     check("HTTP connector blocks invalid intent", r2["ok"] is False)
 
 
-def test_risk_no_bajable():
+def test_risk_cannot_be_lowered():
     # el agente declara riesgo 0, pero el conector http tiene piso 1 => efectivo 1
     eff = CNX.effective_risk("http", HTTP_OK, declared_risk=0)
     check("declared risk cannot lower HTTP risk (effective=1)", eff == 1)
@@ -123,13 +123,13 @@ def test_strict_path_and_key():
             check(f"path rejected: {path!r}", False)
         except IC.InvalidIntentError:
             check(f"path rejected: {path!r}", True)
-    for clave in ["a=1&b", "a b", "a?x", "a#frag"]:
+    for key in ["a=1&b", "a b", "a?x", "a#frag"]:
         try:
-            IC.validate_http(dict(HTTP_OK, query=[{"clave": clave, "valor": "1",
+            IC.validate_http(dict(HTTP_OK, query=[{"clave": key, "valor": "1",
                                                    "tipo": "string", "max_len": 256}]))
-            check(f"key rejected: {clave!r}", False)
+            check(f"key rejected: {key!r}", False)
         except IC.InvalidIntentError:
-            check(f"key rejected: {clave!r}", True)
+            check(f"key rejected: {key!r}", True)
     # path/clave legítimos siguen pasando
     check("valid path and key accepted", IC.validate_http(HTTP_OK)["path"] == "/v1/data")
 
@@ -184,11 +184,11 @@ if __name__ == "__main__":
     test_http_valid()
     test_rejects_field_descriptive()
     test_rejects_url_destination()
-    test_rechaza_post_y_http_plano()
+    test_rejects_post_and_plain_http()
     test_rejects_host_invalid()
     test_canon_determinista()
     test_http_connector_does_not_access_network()
-    test_risk_no_bajable()
+    test_risk_cannot_be_lowered()
     test_valid_mcp_and_rejection()
     test_strict_path_and_key()
     test_mcp_endurecido()

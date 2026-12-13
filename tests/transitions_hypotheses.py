@@ -74,7 +74,7 @@ def h2():
 def h3():
     mem = GovernedMemory(tmpdb())   # vista del agente
     v = mem.write("k", "rojo")       # claim base (0/0): propuesta del agente
-    agente_tiene_promote = hasattr(mem, "promote_claim")
+    agent_has_promote = hasattr(mem, "promote_claim")
     op = Operator(mem.path, name="humano")
     # el Operator firma con SU nombre; no acepta author arbitrario
     try:
@@ -88,10 +88,10 @@ def h3():
         promueve_base = True
     except ValueError:
         promueve_base = False
-    cerrado = (not agente_tiene_promote) and (not acepta_autor) and (not promueve_base)
+    cerrado = (not agent_has_promote) and (not acepta_autor) and (not promueve_base)
     report("3", "research mode permite promote_claim con author no humano (autoridad por etiqueta).",
            cerrado,
-           f"agente expone promote_claim={agente_tiene_promote}, "
+           f"agente expone promote_claim={agent_has_promote}, "
            f"Operator acepta author arbitrario={acepta_autor}, promueve propuesta 'base'={promueve_base}")
     # Nota: la hipótesis original ("research permite promover a cualquiera") queda REFUTADA
     # por la separación GovernedMemory/Operator; cerrado=True es el resultado deseado.

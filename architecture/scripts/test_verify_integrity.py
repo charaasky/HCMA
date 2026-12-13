@@ -106,7 +106,7 @@ def test_deleted_nonce_detected():
     print("  ✔ nonce borrado detectado (hallazgo 11)")
 
 
-def test_nonce_meta_tamper_detectado():
+def test_nonce_meta_tamper_detected():
     """(H-002) reescribir tool_id/hash_accion del nonce en `nonces_consumidos` se detecta."""
     m = HCMAMemorySQLite(_tmp())
     m.write("autorizacion:k", {"tool_id": "openfoam", "hash_accion": "h", "nonce": "n1",
@@ -160,7 +160,7 @@ if __name__ == "__main__":
     test_divergencia_fact_log()
     test_legitimate_consumption_does_not_diverge()
     test_deleted_nonce_detected()
-    test_nonce_meta_tamper_detectado()
+    test_nonce_meta_tamper_detected()
     test_appendonly_triggers_block_update_delete()
     test_marcador_idempotente()
     print("\nTODOS LOS TESTS DE INTEGRIDAD (verify) PASARON")

@@ -92,14 +92,14 @@ def ingestar(m, contenido, recetas_pineadas):
         if not isinstance(result, dict):
             raise ValueError("result MCP no es objeto: %s/%s" % (sid, tool))
         proy = receta.get("proyeccion") or {}
-        campo_lista = proy.get("campo_lista")
-        if not campo_lista:
+        list_field = proy.get("campo_lista")
+        if not list_field:
             raise ValueError("receta sin proyeccion.campo_lista: %s/%s" % (sid, tool))
         id_campo = proy.get("id_campo")
         campos = proy.get("campos") or []
-        arr = _navegar(result, campo_lista)
+        arr = _navegar(result, list_field)
         if not isinstance(arr, list):
-            raise ValueError("campo_lista no apunta a un array: %s/%s -> %s" % (sid, tool, campo_lista))
+            raise ValueError("campo_lista no apunta a un array: %s/%s -> %s" % (sid, tool, list_field))
         # snapshot content-addressed (key por args_hash de la receta)
         args_hash = hashlib.sha256(
             json.dumps(receta.get("args") or {}, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:32]

@@ -27,6 +27,7 @@ Reglas fail-closed (espejo de monitor_ipc):
     reintento silencioso.
 """
 import json
+from functools import wraps
 import re
 import sys
 
@@ -43,11 +44,16 @@ TYPE_TASK = "tool_task"
 TYPE_RESULT = "tool_result"
 VALID_TYPES = (TYPE_TASK, TYPE_RESULT)
 
-TAREA_ID_RE = re.compile(r"^[0-9a-f]{32}$")   # uuid4().hex
+TASK_ID_RE = re.compile(r"^[0-9a-f]{32}$")   # uuid4().hex
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
-MAX_ENTRADA_BYTES = 1 << 20      # 1 MiB (entrada serializada)
-MAX_RESULTADO_BYTES = 1 << 20    # 1 MiB (resultado serializado)
+MAX_INPUT_BYTES = 1 << 20      # 1 MiB (entrada serializada)
+MAX_RESULT_BYTES = 1 << 20    # 1 MiB (resultado serializado)
+
+# Historical public names remain available.
+TAREA_ID_RE = TASK_ID_RE
+MAX_ENTRADA_BYTES = MAX_INPUT_BYTES
+MAX_RESULTADO_BYTES = MAX_RESULT_BYTES
 MAX_LOG_BYTES = 4096             # resumen de log acotado
 MAX_TIMEOUT_MS = 60 * 60 * 1000  # 1 h
 MIN_TIMEOUT_MS = 1
@@ -81,12 +87,15 @@ def _require_str(obj, field, max_len=None, allow_empty=False):
     return obj
 
 
-def validate_tarea_id(v):
+def validate_task_id(v):
     v = _require_str(v, "tarea_id", max_len=32)
-    if not TAREA_ID_RE.fullmatch(v):
+    if not TASK_ID_RE.fullmatch(v):
         raise ToolProtocolError("tarea_id debe ser uuid4 hex (32 chars [0-9a-f])")
     return v
 
+
+# Preserve the previous public helper name for existing callers.
+validate_tarea_id = validate_task_id
 
 def validate_tool_id(v):
     v = _require_str(v, "herramienta", max_len=128)
@@ -170,12 +179,12 @@ def validate_task_request(obj):
     obj = _require_dict(obj, "tool_task")
     if obj.get("tipo") != TYPE_TASK:
         raise ToolProtocolError(f"tipo esperado: {TYPE_TASK!r}")
-    validate_tarea_id(obj.get("tarea_id"))
+    validate_task_id(obj.get("tarea_id"))
     validate_tool_id(obj.get("herramienta"))
     validate_image(obj.get("imagen"))
     validate_timeout_ms(obj.get("timeout_ms"))
-    entrada = obj.get("entrada", {})
-    validate_payload(entrada, "entrada", MAX_ENTRADA_BYTES)
+    input_value = obj.get("entrada", {})
+    validate_payload(input_value, "entrada", MAX_INPUT_BYTES)
     if "guest_cid" in obj and (not isinstance(obj["guest_cid"], int) or obj["guest_cid"] < 3):
         raise ToolProtocolError("guest_cid debe ser entero >= 3 (CID 0-2 reservados)")
     return obj
@@ -186,12 +195,12 @@ def validate_task_result(obj):
     obj = _require_dict(obj, "tool_result")
     if obj.get("tipo") != TYPE_RESULT:
         raise ToolProtocolError(f"tipo esperado: {TYPE_RESULT!r}")
-    tarea_id = validate_tarea_id(obj.get("tarea_id"))
-    estado = obj.get("estado")
-    if estado not in ("ok", "error"):
+    task_id = validate_task_id(obj.get("tarea_id"))
+    state = obj.get("estado")
+    if state not in ("ok", "error"):
         raise ToolProtocolError("estado debe ser 'ok' | 'error'")
-    resultado = obj.get("resultado", {})
-    validate_payload(resultado, "resultado", MAX_RESULTADO_BYTES)
+    result = obj.get("resultado", {})
+    validate_payload(result, "resultado", MAX_RESULT_BYTES)
     # validador específico por herramienta (el supervisor lo aplica con el tool_id de la tarea)
     # (acá no conocemos el tool_id: se aplica en close_task del TaskLedger)
     artefacto_hash = obj.get("artefacto_hash")
@@ -213,51 +222,74 @@ STATE_RUNNING = "en_curso"
 STATE_CLOSED = "cerrada"
 
 
+_LEGACY_TASK_KEYWORDS = {
+    "tarea_id": "task_id", "herramienta": "tool", "resultado": "result",
+    "estado": "state", "motivo": "reason", "entrada": "input_data", "imagen": "image",
+}
+
+
+def _accept_legacy_task_keywords(function):
+    """Accept historical keyword names while keeping the wire format unchanged."""
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_TASK_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
 class TaskLedger:
     """Lleva el ciclo de vida por tarea y rechaza la doble respuesta / respuestas huérfanas."""
 
     def __init__(self):
         self._tasks = {}  # tarea_id -> {"estado": ..., "herramienta": ..., "cierre": ...}
 
-    def open_task(self, tarea_id, herramienta):
+    @_accept_legacy_task_keywords
+    def open_task(self, task_id, tool):
         """Abre una tarea (creada -> en_curso). Lanza si la tarea ya existe."""
-        if tarea_id in self._tasks:
-            raise ToolProtocolError(f"tarea duplicada: {tarea_id}")
-        self._tasks[tarea_id] = {"estado": STATE_RUNNING, "herramienta": herramienta,
+        if task_id in self._tasks:
+            raise ToolProtocolError(f"tarea duplicada: {task_id}")
+        self._tasks[task_id] = {"estado": STATE_RUNNING, "herramienta": tool,
                                  "cierre": None}
-        return tarea_id
+        return task_id
 
-    def close_task(self, tarea_id, tool_id, resultado, estado):
+    @_accept_legacy_task_keywords
+    def close_task(self, task_id, tool_id, result, state):
         """Cierra una tarea con el resultado validado. ALERTA si es huérfana o ya estaba cerrada.
 
         Aplica el validador específico de la herramienta (`_RESULT_VALIDATORS`). Devuelve el
         cierre normalizado {estado, resultado}."""
-        t = self._tasks.get(tarea_id)
+        t = self._tasks.get(task_id)
         if t is None:
-            raise ToolProtocolError(f"resultado huérfano: tarea {tarea_id} no abierta (ALERTA)")
+            raise ToolProtocolError(f"resultado huérfano: tarea {task_id} no abierta (ALERTA)")
         if t["estado"] == STATE_CLOSED:
-            raise ToolProtocolError(f"segunda respuesta para tarea {tarea_id} (ALERTA)")
+            raise ToolProtocolError(f"segunda respuesta para tarea {task_id} (ALERTA)")
         # validador específico por herramienta
         validator = _RESULT_VALIDATORS.get(tool_id)
         if validator is not None:
-            resultado = validator(resultado)
-        validate_payload(resultado, "resultado", MAX_RESULTADO_BYTES)
-        if estado not in ("ok", "error"):
+            result = validator(result)
+        validate_payload(result, "resultado", MAX_RESULT_BYTES)
+        if state not in ("ok", "error"):
             raise ToolProtocolError("estado inválido en el cierre")
         t["estado"] = STATE_CLOSED
-        t["cierre"] = {"estado": estado, "resultado": resultado}
+        t["cierre"] = {"estado": state, "resultado": result}
         return t["cierre"]
 
-    def mark_timeout_or_crash(self, tarea_id, motivo):
+    @_accept_legacy_task_keywords
+    def mark_timeout_or_crash(self, task_id, reason):
         """El supervisor cierra la tarea sin mensaje del guest (timeout/crash)."""
-        t = self._tasks.get(tarea_id)
+        t = self._tasks.get(task_id)
         if t is None or t["estado"] == STATE_CLOSED:
             return
         t["estado"] = STATE_CLOSED
-        t["cierre"] = {"estado": "error", "resultado": {}, "motivo": motivo}
+        t["cierre"] = {"estado": "error", "resultado": {}, "motivo": reason}
 
-    def is_closed(self, tarea_id):
-        t = self._tasks.get(tarea_id)
+    @_accept_legacy_task_keywords
+    def is_closed(self, task_id):
+        t = self._tasks.get(task_id)
         return t is None or t["estado"] == STATE_CLOSED
 
     def pending(self):

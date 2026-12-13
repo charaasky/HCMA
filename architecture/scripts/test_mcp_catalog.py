@@ -18,10 +18,10 @@ import mcp_catalog as MC  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 SCHEMA = {"type": "object", "properties": {"q": {"type": "string"}}}
@@ -114,7 +114,7 @@ INP = {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["
 OUT = {"type": "object", "properties": {"resultados": {"type": "array"}}}
 
 
-def test_recetas():
+def test_recipes():
     """M1 (dictamen Fable): receta de ingesta con outputSchema en el hash + ciclo de vida."""
     m = nuevo()
     # hash de receta cubre outputSchema => cambio de salida => deriva
@@ -148,9 +148,9 @@ def test_recetas():
     check("receta revocada no pineada", not MC.esta_pineada_receta(m, "proveedor-docs", "search_docs"))
 
 
-def test_receta_validaciones():
+def test_recipe_validation():
     m = nuevo()
-    for nombre, kw in [
+    for name, kw in [
         ("ttl 0", {"ttl": 0}),
         ("args no-dict", {"args": "x"}),
         ("output_schema no-dict", {"output_schema": "x"}),
@@ -160,9 +160,9 @@ def test_receta_validaciones():
         base.update(kw)
         try:
             MC.register_recipe(m, "proveedor-docs", "search_docs", **base, session_id="op")
-            check("rechaza receta inválida: %s" % nombre, False)
+            check("rechaza receta inválida: %s" % name, False)
         except ValueError:
-            check("rechaza receta inválida: %s" % nombre, True)
+            check("rechaza receta inválida: %s" % name, True)
 
 
 if __name__ == "__main__":
@@ -170,7 +170,7 @@ if __name__ == "__main__":
     test_tool_lifecycle_y_hash()
     test_snapshot_solo_pineado()
     test_validaciones()
-    test_recetas()
-    test_receta_validaciones()
+    test_recipes()
+    test_recipe_validation()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

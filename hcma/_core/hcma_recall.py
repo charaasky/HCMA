@@ -96,7 +96,7 @@ def _sin_prefijo(key):
     return key
 
 
-def _search(memory, method, q, top_k, usuario, strict=False):
+def _search(memory, method, q, top_k, user, strict=False):
     """Calls memory.search / search_claimed with SCOPE. If there is a `usuario` and the backend
     does not accept `usuario` (e.g. the RAM prototype), returns [] (fail-closed: no scope, no
     search).
@@ -110,8 +110,8 @@ def _search(memory, method, q, top_k, usuario, strict=False):
         # solo no hay candidatos claimed. `strict` no cambia esto.
         return []
     kwargs = {"top_k": top_k}
-    if usuario is not None:
-        kwargs["usuario"] = usuario
+    if user is not None:
+        kwargs["usuario"] = user
     if strict:
         kwargs["strict"] = True
     try:
@@ -299,9 +299,9 @@ def render_claimed(decision, usuario=None):
         label = autor if autor else "a user"
         trozos.append("According to %s (not yet verified): %s" % (label, "; ".join(items)))
     base = " · ".join(trozos)
-    fuentes = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
-    if fuentes:
-        base += " [source: " + ", ".join(fuentes) + "]"
+    sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    if sources:
+        base += " [source: " + ", ".join(sources) + "]"
     base += " (claim: human validation is pending)"
     return base
 

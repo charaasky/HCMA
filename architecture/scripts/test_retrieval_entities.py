@@ -27,10 +27,10 @@ import hcma_recall as HR  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 # ── entidades (caballos de figuras históricas, nombres multi-palabra) ──
@@ -209,8 +209,8 @@ def main():
               lr_ok < cos_ok, f"{lr_ok}/{len(TEST)} vs cosine {cos_ok}/{len(TEST)}")
 
     # ambigüedad: "caballo" no debe decidir; "libertador" debe marcar san_martin Y bolivar
-    ents, tipo = _rank_gate(m, "caballo")
-    check("gate abstiene en 'caballo' (NO_HIT)", tipo == "NO_HIT", tipo)
+    ents, kind = _rank_gate(m, "caballo")
+    check("gate abstiene en 'caballo' (NO_HIT)", kind == "NO_HIT", kind)
     top2 = _rank_cosine("color del caballo del libertador")[:2]
     check("cosine marca 'libertador' ambiguo (san_martin + bolivar)",
           set(top2) == {"caballo_san_martin", "caballo_bolivar"}, str(top2))

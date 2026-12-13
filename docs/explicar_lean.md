@@ -158,6 +158,6 @@ canónico `spec_ratificacion:*` con validación de hash) **no** está formalizad
 ### 2B — firma de la atestación (IMPLEMENTADO, Ed25519 default)
 - `autor` = usuario validador registrado (`pubkey:<autor>`); nuevo campo `firma` obligatorio.
 - Mensaje canónico: `canon({teorema, hash_declaracion, estado, idioma, nota, autor})` con dominio
-  `spec_ratificacion` (`multisignatures.message_ratificacion`/`sign_ratificacion`/`verify_ratificacion`).
+  `spec_ratificacion` (`multisignatures.message_ratification`/`sign_ratification`/`verify_ratification`).
 - El monitor (`_op_ratify_theorem`) exige pubkey registrada + firma válida (fail-closed).
 - CLI `architecture/scripts/sign_ratification.py` (`--generar-clave` + firma). Esquema: `HCMA_SIGNATURE_SCHEME`.

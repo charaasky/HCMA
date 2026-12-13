@@ -21,10 +21,10 @@ import llm_gateway as LG  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 # (entrada, esperado) — esperado True = código, False = NO código
@@ -55,9 +55,9 @@ CASOS = [
 
 
 def main():
-    for i, (entrada, esperado) in enumerate(CASOS, 1):
-        got = LG._looks_like_code(entrada)
-        check(f"#{i} {'código' if esperado else 'NO código'}: {entrada[:40]!r}",
+    for i, (input_value, esperado) in enumerate(CASOS, 1):
+        got = LG._looks_like_code(input_value)
+        check(f"#{i} {'código' if esperado else 'NO código'}: {input_value[:40]!r}",
               got is esperado,
               f"esperado={esperado} obtuve={got}")
 

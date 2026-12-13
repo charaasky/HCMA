@@ -75,7 +75,7 @@ if os.path.exists(TG.LEAN_BIN):
 
     estado, out = TG._run_lean({"contenido": "this is not lean syntax\n"})
     check("sintaxis inválida => error", estado == "error")
-    check("salida acotada", len(out.get("salida", "")) <= TG.MAX_SALIDA_BYTES)
+    check("salida acotada", len(out.get("salida", "")) <= TG.MAX_OUTPUT_BYTES)
 
     estado, out = TG._run_lean({})
     check("entrada sin contenido => error", estado == "error")

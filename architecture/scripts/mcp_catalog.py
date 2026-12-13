@@ -106,9 +106,9 @@ def _validate_ids(server_id, tool=None):
         raise ValueError("invalid tool: %r" % (tool,))
 
 
-def _validate_risk(riesgo):
-    if isinstance(riesgo, bool) or riesgo not in RIESGOS_VALIDOS:
-        raise ValueError("invalid risk: %r (must be 0|1|2)" % (riesgo,))
+def _validate_risk(risk):
+    if isinstance(risk, bool) or risk not in RIESGOS_VALIDOS:
+        raise ValueError("invalid risk: %r (must be 0|1|2)" % (risk,))
 
 
 def _validate_schema(input_schema):
@@ -157,9 +157,9 @@ def descubrir_server(m, server_id, descripcion="", session_id=""):
         m.log_op("mcp.descubrir_server.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrado"})
         raise ValueError("server MCP '%s' already registered" % server_id)
-    valor = {"server_id": server_id, "estado": S_DESCUBIERTO,
+    value = {"server_id": server_id, "estado": S_DESCUBIERTO,
              "descripcion": descripcion or "", "descubierto_por": session_id or "operador"}
-    version = m.write(key, valor, unit="", source="monitor", verified=False,
+    version = m.write(key, value, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_catalogo"})
     m.log_op("mcp.descubrir_server", key=key, session_id=session_id,
              payload={"version": version})
@@ -201,14 +201,14 @@ def register_tool(m, server_id, tool, input_schema, descripcion="", riesgo=1, se
         m.log_op("mcp.register_tool.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrada"})
         raise ValueError("tool MCP '%s/%s' already registered" % (server_id, tool))
-    valor = {"server_id": server_id, "tool": tool, "estado": T_DESCUBIERTA,
+    value = {"server_id": server_id, "tool": tool, "estado": T_DESCUBIERTA,
              "hash_schema": hash_tool(tool, descripcion, input_schema),
              "input_schema": input_schema, "descripcion": descripcion or "",
              "riesgo": riesgo, "registrada_por": session_id or "operador"}
-    version = m.write(key, valor, unit="", source="monitor", verified=False,
+    version = m.write(key, value, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_catalogo"})
     m.log_op("mcp.register_tool", key=key, session_id=session_id,
-             payload={"version": version, "hash_schema": valor["hash_schema"]})
+             payload={"version": version, "hash_schema": value["hash_schema"]})
     return key
 
 
@@ -323,7 +323,7 @@ def register_recipe(m, server_id, tool, input_schema, output_schema, args,
         m.log_op("mcp.register_recipe.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrada"})
         raise ValueError("MCP recipe '%s/%s' already registered" % (server_id, tool))
-    valor = {"kind": "receta", "server_id": server_id, "tool": tool,
+    value = {"kind": "receta", "server_id": server_id, "tool": tool,
              "estado": T_DESCUBIERTA,
              "hash_schema": hash_receta(tool, descripcion, input_schema, output_schema),
              "input_schema": input_schema, "output_schema": output_schema,
@@ -331,10 +331,10 @@ def register_recipe(m, server_id, tool, input_schema, output_schema, args,
              "plantilla_key": plantilla_key or "", "ttl": ttl,
              "topes": topes or {"max_bytes": 1 << 20, "max_registros": 100},
              "descripcion": descripcion or "", "registrada_por": session_id or "operador"}
-    version = m.write(key, valor, unit="", source="monitor", verified=False,
+    version = m.write(key, value, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_receta"})
     m.log_op("mcp.register_recipe", key=key, session_id=session_id,
-             payload={"version": version, "hash_schema": valor["hash_schema"]})
+             payload={"version": version, "hash_schema": value["hash_schema"]})
     return key
 
 

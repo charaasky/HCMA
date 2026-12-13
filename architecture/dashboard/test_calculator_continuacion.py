@@ -28,10 +28,10 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def test_looks_like_calculation():
@@ -81,7 +81,7 @@ def test_continuidad_end_to_end():
         LG._LAST_CALCULATION.clear()
 
 
-def test_continuidad_sin_contexto():
+def test_continuation_without_context():
     LG._LAST_CALCULATION.clear()
     original_decomp = LG._decompose_calculation
     original_write = LG._write_monitor
@@ -100,11 +100,11 @@ def test_search_filters_internal():
     m.write("skill:demo:spec", {"nombre": "demo"}, source="ingeniero", verified=True)
     m.write("test:demo:h:caso", {"pass": True}, source="ingeniero", verified=True)
     m.write("perra:color", "negra", source="ingeniero", verified=True)
-    claves_skill = {f["key"] for f in m.search("demo", top_k=20)}
+    skill_keys = {f["key"] for f in m.search("demo", top_k=20)}
     check("buscar NO trae skill:/test: internos",
-          not any(k.startswith(("skill:", "test:")) for k in claves_skill), str(claves_skill))
-    claves_color = {f["key"] for f in m.search("color", top_k=20)}
-    check("buscar SÍ trae hechos de usuario", "perra:color" in claves_color, str(claves_color))
+          not any(k.startswith(("skill:", "test:")) for k in skill_keys), str(skill_keys))
+    color_keys = {f["key"] for f in m.search("color", top_k=20)}
+    check("buscar SÍ trae hechos de usuario", "perra:color" in color_keys, str(color_keys))
     m.close()
 
 
@@ -142,7 +142,7 @@ if __name__ == "__main__":
     test_looks_like_calculation()
     test_continuacion_deteccion()
     test_continuidad_end_to_end()
-    test_continuidad_sin_contexto()
+    test_continuation_without_context()
     test_search_filters_internal()
     test_anafora()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

@@ -394,8 +394,8 @@ expected_reserved = {
     "chat:", "artefacto:", "spec_ratificacion:",
 }
 check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 31 prefijos (mirror 1:1 del Lean)",
-      set(MF.RESERVADOS_AGENTE) == expected_reserved,
-      set(MF.RESERVADOS_AGENTE) ^ expected_reserved)
+      set(MF.AGENT_RESERVED_NAMESPACES) == expected_reserved,
+      set(MF.AGENT_RESERVED_NAMESPACES) ^ expected_reserved)
 
 # Enforcement real (no solo la tupla): propuesta_write rechaza un key reservado fail-closed.
 mf = MF.MonitorFacade(HCMAMemorySQLite(_tmp()))

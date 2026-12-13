@@ -21,18 +21,18 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _tmp():
     return os.path.join(tempfile.mkdtemp(), "hcma.db")
 
 
-def _claim(m, key, value, usuario):
-    return m.write(key, value, source="chat:usuario", meta={"usuario": usuario})
+def _claim(m, key, value, user):
+    return m.write(key, value, source="chat:usuario", meta={"usuario": user})
 
 
 def test_reextraccion_idempotente():
@@ -51,7 +51,7 @@ def test_changed_value_same_author():
     check("la versión anterior del mismo autor queda stale", m.get_version("perra:color", v1)["stale"] is True)
 
 
-def test_dos_autores_no_se_pisan():
+def test_two_authors_do_not_overwrite_each_other():
     m = HCMAMemorySQLite(_tmp())
     _claim(m, "perra:color", "negra", "mauro")
     _claim(m, "perra:color", "marrón", "ana")
@@ -60,7 +60,7 @@ def test_dos_autores_no_se_pisan():
     check("dos autores => ambos vigentes", [r["u"] for r in vig] == ["mauro", "ana"], str([tuple(r) for r in vig]))
 
 
-def test_simultaneo_no_se_pisan():
+def test_concurrent_claims_do_not_overwrite_each_other():
     path = _tmp()
     HCMAMemorySQLite(path).close()
     def w(u, val):
@@ -77,7 +77,7 @@ def test_simultaneo_no_se_pisan():
     check("escrituras simultáneas de 2 autores => ambas vigentes", n == 2, "vigentes=%d" % n)
 
 
-def test_no_pisa_verified():
+def test_does_not_overwrite_verified():
     m = HCMAMemorySQLite(_tmp())
     m.write("perra:nombre", "luna", source="usuario", verified=True)
     v = _claim(m, "perra:nombre", "luna", "mauro")
@@ -88,8 +88,8 @@ def test_no_pisa_verified():
 if __name__ == "__main__":
     test_reextraccion_idempotente()
     test_changed_value_same_author()
-    test_dos_autores_no_se_pisan()
-    test_simultaneo_no_se_pisan()
-    test_no_pisa_verified()
+    test_two_authors_do_not_overwrite_each_other()
+    test_concurrent_claims_do_not_overwrite_each_other()
+    test_does_not_overwrite_verified()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

@@ -234,8 +234,8 @@ def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=N
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = {"content-type": "application/json", "accept": "application/json, text/event-stream",
                "user-agent": "hcma-mcp-egress/" + VERSION, "connection": "close"}
-    key, fuente = _credencial(server)
-    if fuente == "custodia":
+    key, source = _credencial(server)
+    if source == "custodia":
         if server["auth"] == "bearer":
             headers["authorization"] = "Bearer " + key
         elif server["auth"] == "x-api-key":
@@ -339,21 +339,21 @@ def _audit(rec, path=None):
         print("[mcp-egress] WARNING: audit log is not writable: %s" % e, file=sys.stderr, flush=True)
 
 
-def _register_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):
+def _register_ledger(intent, nonce, epoch, action_hash, tool_id="mcp"):
     import execution_ledger as LE
-    if hash_accion is None:
-        hash_accion = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
+    if action_hash is None:
+        action_hash = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
     try:
-        LE.register_if_configured(tool_id, hash_accion, nonce, epoca)
+        LE.register_if_configured(tool_id, action_hash, nonce, epoch)
     except OSError as e:
         print("[mcp-egress] WARNING: execution ledger is not writable: %s" % e, file=sys.stderr, flush=True)
 
 
-def _register_ledger_ingest(nonce, epoca, hash_accion):
+def _register_ledger_ingest(nonce, epoch, action_hash):
     """Ledger de una INGESTA (manifiesto): tool_id='mcp_ingesta', hash del manifiesto."""
     import execution_ledger as LE
     try:
-        LE.register_if_configured("mcp_ingesta", hash_accion or "", nonce, epoca)
+        LE.register_if_configured("mcp_ingesta", action_hash or "", nonce, epoch)
     except OSError as e:
         print("[mcp-egress] WARNING: ingestion ledger is not writable: %s" % e, file=sys.stderr, flush=True)
 
@@ -466,7 +466,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
             recetas = meta.get("recetas")
             if not isinstance(recetas, list) or not recetas:
                 raise Blocked("ingest requiere 'recetas' (lista no vacía)")
-            resultados = []
+            results = []
             contenido = []
             for r in recetas:
                 if not isinstance(r, dict):
@@ -487,7 +487,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                 if args != pinned.get("args"):
                     raise Blocked("args difieren del pineado: %s/%s" % (sid, tool))
                 st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
-                resultados.append({
+                results.append({
                     "server_id": sid, "tool": tool, "hash_schema": hs,
                     "sha256_result": hashlib.sha256(body).hexdigest(),
                     "n_bytes": len(body), "status": st,
@@ -504,7 +504,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                         "total_ms": round((time.monotonic() - t0) * 1000, 1)}, audit_path)
             # efecto REAL ejecutado => ledger externo (tool_id='mcp_ingesta', hash del manifiesto)
             _register_ledger_ingest(meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
-            return ({"ok": True, "resultados": resultados},
+            return ({"ok": True, "resultados": results},
                     json.dumps(contenido, ensure_ascii=False).encode("utf-8"))
 
         raise Blocked("op desconocida")

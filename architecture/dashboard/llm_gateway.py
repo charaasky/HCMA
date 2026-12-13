@@ -911,8 +911,8 @@ def _cap_max_tokens(body):
 def _render_candidate(spec):
     """Renders a declarative candidate spec to readable text. `formulas` are CITATIONS
     (descriptive strings, not executable code), per generate_domain_candidate's contract."""
-    nombre = spec.get("nombre") or "Diseño"
-    lines = [f"{nombre} — CANDIDATA (autor=modelo, NO verificada)", ""]
+    name = spec.get("nombre") or "Diseño"
+    lines = [f"{name} — CANDIDATA (autor=modelo, NO verificada)", ""]
     ins = spec.get("inputs") or []
     if ins:
         lines.append("Entradas:")
@@ -927,10 +927,10 @@ def _render_candidate(spec):
         for f in formulas:
             lines.append(f"  - {f}")
         lines.append("")
-    fuentes = spec.get("fuentes_citadas") or []
-    if fuentes:
+    sources = spec.get("fuentes_citadas") or []
+    if sources:
         lines.append("Fuentes citadas (autoridad cero):")
-        for f in fuentes:
+        for f in sources:
             lines.append(f"  - {f}")
         lines.append("")
     lines.append("Borrador del modelo. No está verificado ni ratificado por un humano (autor=modelo).")
@@ -1466,10 +1466,10 @@ def resolve_letter_count(query):
     n = palabra.lower().count(letra)
     en = bool(_re.search(r"how\s+many|count\s+the", q, _re.IGNORECASE))
     if en:
-        texto = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
+        text = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
     else:
-        texto = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
-    return {"ok": True, "n": n, "letra": letra, "palabra": palabra, "texto": texto}
+        text = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
+    return {"ok": True, "n": n, "letra": letra, "palabra": palabra, "texto": text}
 
 
 # ── Verificación híbrida (paper 1: "SLM propone + script determinista valida") ──────────────
@@ -1509,7 +1509,7 @@ _register_verifier(_count_verifier)
 
 def _verify_response(q, content):
     """Corre TODOS los verificadores no-LLM. Devuelve 'ok' | 'fallo' | None."""
-    resultado = None
+    result = None
     for fn in VERIFICADORES:
         try:
             r = fn(q, content)
@@ -1518,8 +1518,8 @@ def _verify_response(q, content):
         if r == "fallo":
             return "fallo"
         if r == "ok":
-            resultado = "ok"
-    return resultado
+            result = "ok"
+    return result
 
 
 def _forward_llm(base, key, provider, body, model):
@@ -1597,11 +1597,11 @@ def _has_number(q):
     return any(t in _NUM_PALABRAS for t in toks)
 
 
-def _number(texto):
+def _number(text):
     """Parsea un número: dígito ('25', '3.5') o palabra numérica ES/EN ('cinco' -> 5, 'veinticinco' -> 25).
 
     Devuelve float o None. Multi-palabra ('veinte y cinco') -> None: lo resuelve el descomponedor."""
-    s = (texto or "").strip().lower().replace(",", ".")
+    s = (text or "").strip().lower().replace(",", ".")
     if not s:
         return None
     try:

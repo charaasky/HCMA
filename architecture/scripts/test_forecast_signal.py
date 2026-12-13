@@ -24,10 +24,10 @@ from monitor_facade import MonitorFacade  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _tmp_telemetry(rows):
@@ -76,7 +76,7 @@ def test_write_forecast():
         check("promoción de forecast a verified BLOQUEADA", True)
 
 
-def test_key_invalida():
+def test_invalid_key():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
     mf = MonitorFacade(m)
     r = mf.request({"tipo": "escribir_forecast", "key": "noforecast:x", "value": 1})
@@ -92,7 +92,7 @@ def test_allowlist():
 if __name__ == "__main__":
     test_forecast_signal()
     test_write_forecast()
-    test_key_invalida()
+    test_invalid_key()
     test_allowlist()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

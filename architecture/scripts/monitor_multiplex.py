@@ -96,6 +96,15 @@ def _extract_frame(peer):
 class LoopMultiagente:
     """Event loop: multiplexa N peers y ejecuta una op completa por vez (single-writer)."""
 
+    @property
+    def n_agentes(self):
+        """Compatibility alias for the historical agent counter."""
+        return self.agent_count
+
+    @n_agentes.setter
+    def n_agentes(self, value):
+        self.agent_count = value
+
     def __init__(self, facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
                  max_gob=8, vsock_sock=None, frame_deadline=10.0):
         self.facade = facade
@@ -119,7 +128,7 @@ class LoopMultiagente:
         self.frame_deadline = frame_deadline
         self.sel = selectors.DefaultSelector()
         self.peers = {}          # sock -> Peer
-        self.n_agentes = 0       # contadores SEPARADOS (#2): los agentes no pueden ahogar gobernanza
+        self.agent_count = 0       # contadores SEPARADOS (#2): los agentes no pueden ahogar gobernanza
         self.n_gob = 0
         self._seq = 0            # contador de sesión (reinicia por proceso, ver _nueva_sesion)
         self._boot_id = self._leer_boot_id()  # irrepetible entre reinicios (P0 Fable)
@@ -154,7 +163,7 @@ class LoopMultiagente:
         # (#2) límites SEPARADOS: un agente que satura su tope no debe dejar sin servicio al socket
         # de gobernanza (por donde el humano rehabilita incident_lifecycle / revoca hechos).
         limite = self.max_gob if governance else self.max_conns
-        ocupados = self.n_gob if governance else self.n_agentes
+        ocupados = self.n_gob if governance else self.agent_count
         if ocupados >= limite:
             try:
                 IPC.send_frame(conn, {"ok": False, "detalle": "connection limit reached"})
@@ -186,7 +195,7 @@ class LoopMultiagente:
         if governance:
             self.n_gob += 1
         else:
-            self.n_agentes += 1
+            self.agent_count += 1
         self.sel.register(conn, selectors.EVENT_READ, data=peer)
         if not governance:
             self._open_session(peer)
@@ -268,10 +277,10 @@ class LoopMultiagente:
             return
         # Allowlist SIMETRICA (revision de seguridad): cada canal solo invoca sus ops. Antes SOLO
         # se filtraba la gobernanza; el socket de agente despachaba CUALQUIER op (ver AGENT_OPS).
-        tipo = op.get("tipo")
+        kind = op.get("tipo")
         # (revisión Fable fresca, H7) un tipo no-string (lista/objeto) hacía TypeError en el
         # `in permitidas` y cerraba el peer sin respuesta. Se deniega de forma limpia.
-        if not isinstance(tipo, str):
+        if not isinstance(kind, str):
             try:
                 IPC.send_frame(peer.sock, {"ok": False, "denegado": True,
                                              "detalle": "operation type is not a string"})
@@ -300,7 +309,7 @@ class LoopMultiagente:
             allowed = WATCHER_OPS
             canal = "watcher"
             detail = "agent socket: only detection ops until greeted"
-        if tipo not in allowed:
+        if kind not in allowed:
             try:
                 IPC.send_frame(peer.sock, {"ok": False, "denegado": True, "detalle": detail})
             except (OSError, IPC.FrameError):
@@ -430,7 +439,7 @@ class LoopMultiagente:
         if getattr(peer, "governance", False):
             self.n_gob = max(0, self.n_gob - 1)
         else:
-            self.n_agentes = max(0, self.n_agentes - 1)
+            self.agent_count = max(0, self.agent_count - 1)
         try:
             peer.sock.close()
         except OSError:

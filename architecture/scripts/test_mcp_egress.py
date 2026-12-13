@@ -24,10 +24,10 @@ import mcp_catalog as MC  # noqa: E402  (para reusar hash_tool)
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 SCHEMA = {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}
@@ -88,7 +88,7 @@ def test_config():
         "tools": {"a": {}}}) is not None)
     check("config con servers vacío compila (deploy limpio)", MD._compilar_config(
         {"servers": {}, "tools": {}}) is not None)
-    for nombre, mal in [
+    for name, mal in [
         ("sin servers", {"tools": {}}),
         ("server_id inválido", {"servers": {"A:b": {"host": "x.com"}}, "tools": {}}),
         ("host inválido", {"servers": {"a": {"host": "x y.com"}}, "tools": {"a": {}}}),
@@ -100,12 +100,12 @@ def test_config():
     ]:
         try:
             MD._compilar_config(mal)
-            check("rechaza config inválida: %s" % nombre, False)
+            check("rechaza config inválida: %s" % name, False)
         except ValueError:
-            check("rechaza config inválida: %s" % nombre, True)
+            check("rechaza config inválida: %s" % name, True)
 
 
-def test_decision_no_red():
+def test_decision_without_network():
     cfg = _cfg()
     with tempfile.TemporaryDirectory() as d:
         audit = os.path.join(d, "audit.jsonl")
@@ -179,9 +179,9 @@ def test_tools_call_ok_y_ledger():
     check("ledger registra hash_accion/nonce/epoca", ledger == {"hash_accion": "ha1", "nonce": "n1", "epoca": 3})
 
 
-def test_config_recetas():
+def test_recipe_configuration():
     check("config con recetas válida compila", "recetas" in _cfg_receta())
-    for nombre, mal in [
+    for name, mal in [
         ("receta hash inválido", {"servers": {"a": {"host": "x.com"}}, "tools": {"a": {}},
                                    "recetas": {"a": {"t": {"hash_schema": "sha256:zz", "args": {}}}}}),
         ("receta args no-dict", {"servers": {"a": {"host": "x.com"}}, "tools": {"a": {}},
@@ -191,9 +191,9 @@ def test_config_recetas():
     ]:
         try:
             MD._compilar_config(mal)
-            check("rechaza config receta inválida: %s" % nombre, False)
+            check("rechaza config receta inválida: %s" % name, False)
         except ValueError:
-            check("rechaza config receta inválida: %s" % nombre, True)
+            check("rechaza config receta inválida: %s" % name, True)
 
 
 def test_ingest_ok_y_ledger():
@@ -230,7 +230,7 @@ def test_ingest_ok_y_ledger():
           ledger == {"nonce": "n1", "epoca": 3, "hash_accion": "ha1"})
 
 
-def test_ingest_deriva_y_args_bloqueados():
+def test_ingest_drift_and_args_blocked():
     cfg = _cfg_receta()
     with tempfile.TemporaryDirectory() as d:
         audit = os.path.join(d, "audit.jsonl")
@@ -289,11 +289,11 @@ def test_parse_jsonrpc():
 
 if __name__ == "__main__":
     test_config()
-    test_decision_no_red()
+    test_decision_without_network()
     test_tools_call_ok_y_ledger()
-    test_config_recetas()
+    test_recipe_configuration()
     test_ingest_ok_y_ledger()
-    test_ingest_deriva_y_args_bloqueados()
+    test_ingest_drift_and_args_blocked()
     test_ledger_real_registra()
     test_parse_jsonrpc()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
