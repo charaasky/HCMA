@@ -129,7 +129,7 @@ def validate_payload(obj, field, limit):
 
 
 # ── per-tool result schemas ──────────────────────────────────────────────────
-def _validate_lean_resultado(res):
+def _validate_lean_result(res):
     """Resultado de la herramienta `lean` (guest one-shot, ver tool_guest.py).
 
     Forma real del guest:
@@ -160,7 +160,7 @@ def _validate_lean_resultado(res):
 
 # Por herramienta: validador de la forma de `resultado`. None => genérico (dict JSON-safe).
 _RESULT_VALIDATORS = {
-    "lean": _validate_lean_resultado,
+    "lean": _validate_lean_result,
 }
 
 

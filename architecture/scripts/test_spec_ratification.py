@@ -45,13 +45,13 @@ AUTOR = "mauro"
 _PRIV_PEM, _PUB_HEX = FM.generate_key_pair()
 
 
-def _firma(teorema, estado, hash_lean, idioma="es", nota="", autor=AUTOR):
+def _signature(teorema, estado, hash_lean, idioma="es", nota="", autor=AUTOR):
     return FM.sign_ratificacion(teorema, hash_lean, estado, idioma, nota, autor, _PRIV_PEM)
 
 
 def _op(teorema, estado, hash_lean=HASH, idioma="es", nota="", autor=AUTOR, firma=None):
     if firma is None:
-        firma = _firma(teorema, estado, hash_lean, idioma, nota, autor)
+        firma = _signature(teorema, estado, hash_lean, idioma, nota, autor)
     return {"tipo": "ratificar_teorema", "teorema": teorema, "estado": estado,
             "hash_lean": hash_lean, "idioma": idioma, "nota": nota,
             "autor": autor, "firma": firma}
@@ -75,7 +75,7 @@ def main():
     check("T6 en el manifiesto", "T6_recall_puro_iff" in NOMBRES)
     check("firma válida con la propia pubkey",
           FM.verify_ratificacion("T6_recall_puro_iff", HASH, "ratificado", "es", "", AUTOR,
-                                 _firma("T6_recall_puro_iff", "ratificado", HASH), _PUB_HEX))
+                                 _signature("T6_recall_puro_iff", "ratificado", HASH), _PUB_HEX))
 
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)

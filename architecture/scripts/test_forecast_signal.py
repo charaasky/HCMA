@@ -58,7 +58,7 @@ def test_forecast_signal():
     check("forecast_signal tier observed", sig is not None and sig["tier"] == "observed", str(sig))
 
 
-def test_escribir_forecast():
+def test_write_forecast():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
     mf = MonitorFacade(m)
     r = mf.request({"tipo": "escribir_forecast", "key": "forecast:drift:deteccion",
@@ -91,7 +91,7 @@ def test_allowlist():
 
 if __name__ == "__main__":
     test_forecast_signal()
-    test_escribir_forecast()
+    test_write_forecast()
     test_key_invalida()
     test_allowlist()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

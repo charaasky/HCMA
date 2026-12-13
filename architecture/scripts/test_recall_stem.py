@@ -50,7 +50,7 @@ def test_misma_funcion():
     check("el gate usa EXACTAMENTE stem_token del store", HR._stem("perras") == stem_token("perras") == "perr")
 
 
-def test_invariante_candidatos_cubren_gate():
+def test_candidate_coverage_gate_invariant():
     """Para cada par (palabra consultada, token de key) que el gate considera iguales (mismo stem),
     el FTS debe devolver el hecho como candidato."""
     palabras = ["perra", "perro", "perras", "perros", "gata", "gatos", "casa", "casas", "sol", "sola",
@@ -78,7 +78,7 @@ def test_sin_ruido_en_el_gate():
 if __name__ == "__main__":
     test_caso_real()
     test_misma_funcion()
-    test_invariante_candidatos_cubren_gate()
+    test_candidate_coverage_gate_invariant()
     test_sin_ruido_en_el_gate()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

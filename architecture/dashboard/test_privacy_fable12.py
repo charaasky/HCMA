@@ -57,7 +57,7 @@ def test_entidad_rechaza_namespace_u():
 
 
 # ── #3: tombstone con alcance + HMAC sin shingles + buscar sin tombstones ──
-def test_tombstone_alcance_y_buscar():
+def test_tombstone_scope_and_search():
     m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
     m.write("publico:nota", "reunion a las 5", source="usuario", verified=True)
@@ -105,7 +105,7 @@ def test_denylist_por_dueno():
 
 
 # ── #5: el agente no lee privados (leer_clave / estado) ─────────────────────
-def test_agente_no_lee_privado():
+def test_agent_cannot_read_private():
     m = HCMAMemorySQLite(_tmp())
     mf = MonitorFacade(m)
     mf.request({"tipo": "escribir_hecho", "key": "banco:pin", "value": "1234",
@@ -119,7 +119,7 @@ def test_agente_no_lee_privado():
 
 
 # ── gap 1: el agente no lee inventario:* (SBOM/versiones) ────────────────────
-def test_agente_no_lee_inventario():
+def test_agent_cannot_read_inventory():
     m = HCMAMemorySQLite(_tmp())
     mf = MonitorFacade(m)
     # como inventory.register: source=calculadora, verified=True (authority=1)
@@ -137,7 +137,7 @@ def test_agente_no_lee_inventario():
 
 
 # ── #6: cálculo con alcance (privado antepone u:<dueño>:) ───────────────────
-def test_escribir_calculo_alcance():
+def test_write_calculation_scope():
     m = HCMAMemorySQLite(_tmp())
     mf = MonitorFacade(m)
     m.write("u:mauro:calc:x:in:a", 2, source="usuario", verified=True)
@@ -163,7 +163,7 @@ def test_skill_binding_rechaza_privado():
 
 
 # ── #8: propuesta_write rechaza namespace u: ────────────────────────────────
-def test_propuesta_write_rechaza_u():
+def test_proposed_write_rejects_u():
     m = HCMAMemorySQLite(_tmp())
     mf = MonitorFacade(m)
     r = mf.request({"tipo": "propuesta_write", "key": "u:ana:banco:pin", "value": "1234"})
@@ -171,7 +171,7 @@ def test_propuesta_write_rechaza_u():
 
 
 # ── #9a: alias público ajeno no bloquea write privado ───────────────────────
-def test_alias_publico_ajeno_no_bloquea_privado():
+def test_other_public_alias_does_not_block_private():
     m = HCMAMemorySQLite(_tmp())
     mf = MonitorFacade(m)
     m.create_alias("perro", "ana_perro", source="chat:usuario", verified=False,
@@ -184,7 +184,7 @@ def test_alias_publico_ajeno_no_bloquea_privado():
 
 
 # ── #9b: bloque de entidad vacío (el caller lo debe saltear) ────────────────
-def test_bloque_entidad_vacio():
+def test_empty_entity_block():
     m = HCMAMemorySQLite(_tmp())
     mf = MonitorFacade(m)
     mf.request({"tipo": "escribir_hecho", "key": "mascota:apodo", "value": "nina",
@@ -226,15 +226,15 @@ def test_no_user_gateway():
 
 if __name__ == "__main__":
     test_entidad_rechaza_namespace_u()
-    test_tombstone_alcance_y_buscar()
+    test_tombstone_scope_and_search()
     test_denylist_por_dueno()
-    test_agente_no_lee_privado()
-    test_agente_no_lee_inventario()
-    test_escribir_calculo_alcance()
+    test_agent_cannot_read_private()
+    test_agent_cannot_read_inventory()
+    test_write_calculation_scope()
     test_skill_binding_rechaza_privado()
-    test_propuesta_write_rechaza_u()
-    test_alias_publico_ajeno_no_bloquea_privado()
-    test_bloque_entidad_vacio()
+    test_proposed_write_rejects_u()
+    test_other_public_alias_does_not_block_private()
+    test_empty_entity_block()
     test_claim_sin_autor_neutro()
     test_autor_anonimo()
     test_no_user_gateway()

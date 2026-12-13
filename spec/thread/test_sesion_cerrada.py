@@ -19,7 +19,7 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def _sesion():
+def _session():
     s = {
         "session_id": "s1",
         "status": "open",
@@ -48,13 +48,13 @@ def _sesion():
 
 
 def test_valida_ok():
-    s = _sesion()
+    s = _session()
     r = SC.validate(s)
     check("sesión cerrada válida", r["ok"] is True, str(r["violaciones"]))
 
 
-def test_invariante_estructural():
-    s = _sesion()
+def test_structural_invariant():
+    s = _session()
     s["design"]["registry_scope"] = "fuera_de_enum"
     r = SC.validate(s)
     check("registry_scope fuera de enum detectado",
@@ -62,7 +62,7 @@ def test_invariante_estructural():
 
 
 def test_sello_roto():
-    s = _sesion()
+    s = _session()
     s["claims"][0]["statement"] = "cambiado tras cerrar"
     r = SC.validate(s)
     check("seal roto detectado",
@@ -70,7 +70,7 @@ def test_sello_roto():
 
 
 def test_contaminacion():
-    s = _sesion()
+    s = _session()
     s["claims"][0]["contaminated"] = True
     # c2 deriva de c1 (contaminado) pero no está marcado
     r = SC.validate(s)
@@ -79,7 +79,7 @@ def test_contaminacion():
 
 
 def test_aislamiento_celda():
-    s = _sesion()
+    s = _session()
     s["claims"][1]["cell"] = "global:unblocked"  # distinta celda que c1
     r = SC.validate(s)
     check("aislamiento de celda detectado",
@@ -87,7 +87,7 @@ def test_aislamiento_celda():
 
 
 def test_claim_seed_consistencia():
-    s = _sesion()
+    s = _session()
     s["claims"][1]["statement"] = "Y"  # mismo seed, distinto statement
     r = SC.validate(s)
     check("inconsistencia claim_seed_id detectada",
@@ -95,7 +95,7 @@ def test_claim_seed_consistencia():
 
 
 def test_ground_truth_hash():
-    s = _sesion()
+    s = _session()
     s["ground_truth"][0]["hash"] = "f" * 64
     r = SC.validate(s)
     check("hash de ground truth detectado",
@@ -103,15 +103,15 @@ def test_ground_truth_hash():
 
 
 def test_schedule_monotonia():
-    s = _sesion()
+    s = _session()
     s["schedule"]["arms"] = [{"ts": 5}, {"ts": 3}]  # decrece
     r = SC.validate(s)
     check("monotonicidad del schedule detectada",
           any(v.get("invariante") == "schedule_monotonicity" for v in r["violaciones"]))
 
 
-def test_perfil_referencia():
-    s = _sesion()
+def test_reference_profile():
+    s = _session()
     s["claims"][0]["profile_id"] = "inexistente"
     r = SC.validate(s)
     check("referencia a perfil inexistente detectada",
@@ -119,7 +119,7 @@ def test_perfil_referencia():
 
 
 def test_registry_scope_consistencia():
-    s = _sesion()
+    s = _session()
     s["registry"]["scope"] = "global"  # design sigue en "partial"
     r = SC.validate(s)
     check("registry.scope != design.registry_scope detectado",
@@ -127,7 +127,7 @@ def test_registry_scope_consistencia():
 
 
 def test_scope_global_incompleto():
-    s = _sesion()
+    s = _session()
     s["design"]["registry_scope"] = "global"
     s["registry"]["scope"] = "global"
     s["registry"]["claim_ids"] = ["c1"]  # falta c2
@@ -136,8 +136,8 @@ def test_scope_global_incompleto():
           any(v.get("invariante") == "registry_scope" for v in r["violaciones"]))
 
 
-def test_scope_partial_vacio():
-    s = _sesion()
+def test_empty_partial_scope():
+    s = _session()
     s["registry"]["claim_ids"] = []
     r = SC.validate(s)
     check("partial vacío detectado",
@@ -145,7 +145,7 @@ def test_scope_partial_vacio():
 
 
 def test_scope_partial_completo():
-    s = _sesion()
+    s = _session()
     s["registry"]["claim_ids"] = ["c1", "c2"]  # == all_ids, no es estricto
     r = SC.validate(s)
     check("partial que registra todo detectado",
@@ -153,7 +153,7 @@ def test_scope_partial_completo():
 
 
 def test_scope_dangling():
-    s = _sesion()
+    s = _session()
     s["design"]["registry_scope"] = "global"
     s["registry"]["scope"] = "global"
     s["registry"]["claim_ids"] = ["c1", "c2", "c999"]
@@ -191,17 +191,17 @@ def test_generador_determinista():
 
 if __name__ == "__main__":
     test_valida_ok()
-    test_invariante_estructural()
+    test_structural_invariant()
     test_sello_roto()
     test_contaminacion()
     test_aislamiento_celda()
     test_claim_seed_consistencia()
     test_ground_truth_hash()
     test_schedule_monotonia()
-    test_perfil_referencia()
+    test_reference_profile()
     test_registry_scope_consistencia()
     test_scope_global_incompleto()
-    test_scope_partial_vacio()
+    test_empty_partial_scope()
     test_scope_partial_completo()
     test_scope_dangling()
     test_generador_todas_combinaciones()

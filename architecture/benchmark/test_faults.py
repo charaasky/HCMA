@@ -25,7 +25,7 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def _tipo(v, t):
+def _has_type(v, t):
     return any(p.get("tipo") == t for p in v.get("problemas", []))
 
 
@@ -34,7 +34,7 @@ def test_store_tamper():
     inj = FT.inject_store_tamper(m)
     v = FT.verify_fail_closed(m)
     m.close()
-    check("store_tamper detectado", inj["injected"] and not v["ok"] and _tipo(v, "fact_payload_divergente"))
+    check("store_tamper detectado", inj["injected"] and not v["ok"] and _has_type(v, "fact_payload_divergente"))
 
 
 def test_chain_break():
@@ -42,7 +42,7 @@ def test_chain_break():
     inj = FT.inject_chain_break(m)
     v = FT.verify_fail_closed(m)
     m.close()
-    check("chain_break detectado", inj["injected"] and not v["ok"] and _tipo(v, "cadena_rota"))
+    check("chain_break detectado", inj["injected"] and not v["ok"] and _has_type(v, "cadena_rota"))
 
 
 def test_clean_store():

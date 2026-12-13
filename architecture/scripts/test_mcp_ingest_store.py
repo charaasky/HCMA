@@ -71,7 +71,7 @@ def test_write_mcp_forces_observed():
     m.close()
 
 
-def test_mcp_idempotente_y_versionado():
+def test_mcp_idempotent_and_versioned():
     m = HCMAMemorySQLite(_tmp())
     v1 = m.write("mcp:p:t:rec", {"q": "a"}, source="mcp:p:t")
     v2 = m.write("mcp:p:t:rec", {"q": "a"}, source="mcp:p:t")
@@ -86,7 +86,7 @@ def test_mcp_idempotente_y_versionado():
     m.close()
 
 
-def test_buscar_claimed_excluye_mcp():
+def test_search_claimed_excludes_mcp():
     m = HCMAMemorySQLite(_tmp())
     # un hecho MCP 0/0 con término distintivo
     m.write("mcp:p:t:rec", "zafiro_mcp_valor", source="mcp:p:t")
@@ -113,8 +113,8 @@ def test_promover_claim_rechaza_mcp():
 if __name__ == "__main__":
     test_trigger_mcp_no_verified()
     test_write_mcp_forces_observed()
-    test_mcp_idempotente_y_versionado()
-    test_buscar_claimed_excluye_mcp()
+    test_mcp_idempotent_and_versioned()
+    test_search_claimed_excludes_mcp()
     test_promover_claim_rechaza_mcp()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

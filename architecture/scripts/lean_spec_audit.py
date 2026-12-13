@@ -145,7 +145,7 @@ def _parse(lean_path):
     return out
 
 
-def _es_derivado(kind, cuerpo):
+def _is_derived(kind, cuerpo):
     """Corolario trivial: un teorema cuya prueba no usa razonamiento sustantivo (heurística)."""
     if kind == "example":
         return True
@@ -325,7 +325,7 @@ def build_manifest(lean_path=None, lean_bin=None):
         d = {
             "kind": it["kind"], "nombre": n, "nl": it["nl"],
             "tipo": tipo, "axiomas": ax,
-            "derivado": _es_derivado(it["kind"], it["cuerpo"]),
+            "derivado": _is_derived(it["kind"], it["cuerpo"]),
             "hash": _decl_hash(it["kind"], n, it["nl"], tipo, ax, cuerpo=it["cuerpo"]),
         }
         # el CUERPO se guarda y se muestra para def/inductive/structure (ahí vive el significado;

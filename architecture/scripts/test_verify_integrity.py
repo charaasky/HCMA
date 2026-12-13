@@ -78,7 +78,7 @@ def test_divergencia_fact_log():
     print("  ✔ divergencia fact↔log detectada")
 
 
-def test_consumo_legitimo_no_diverge():
+def test_legitimate_consumption_does_not_diverge():
     """(hallazgo 10) consumir una autorización NO muta el hecho => verify() sigue ok=True."""
     m = HCMAMemorySQLite(_tmp())
     m.write("autorizacion:k", {"tool_id": "openfoam", "hash_accion": "h", "nonce": "n1",
@@ -90,7 +90,7 @@ def test_consumo_legitimo_no_diverge():
     print("  ✔ consumo legítimo no diverge (hallazgo 10)")
 
 
-def test_nonce_borrado_detectado():
+def test_deleted_nonce_detected():
     """(hallazgo 11) borrar un nonce de la tabla revertible se detecta contra la cadena append-only."""
     m = HCMAMemorySQLite(_tmp())
     m.write("autorizacion:k", {"tool_id": "openfoam", "hash_accion": "h", "nonce": "n1",
@@ -158,8 +158,8 @@ if __name__ == "__main__":
     test_tampering_breaks_chain()
     test_payload_downgrade_detected()
     test_divergencia_fact_log()
-    test_consumo_legitimo_no_diverge()
-    test_nonce_borrado_detectado()
+    test_legitimate_consumption_does_not_diverge()
+    test_deleted_nonce_detected()
     test_nonce_meta_tamper_detectado()
     test_appendonly_triggers_block_update_delete()
     test_marcador_idempotente()

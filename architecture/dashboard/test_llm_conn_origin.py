@@ -67,7 +67,7 @@ def test_conn_for_explicit_base_no_permitido_raise():
             check("base_url explícito no permitido => raise (400)", e.status == 400)
 
 
-def test_conn_for_reusa_key_solo_origen_correcto():
+def test_conn_for_reuses_key_only_for_correct_origin():
     cfg = {"provider": "openai", "base_url": "https://api.openai.com/v1"}
 
     def fake_load():
@@ -91,6 +91,6 @@ def test_conn_for_reusa_key_solo_origen_correcto():
 if __name__ == "__main__":
     test_conn_no_leak_al_cambiar_base()
     test_conn_for_explicit_base_no_permitido_raise()
-    test_conn_for_reusa_key_solo_origen_correcto()
+    test_conn_for_reuses_key_only_for_correct_origin()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

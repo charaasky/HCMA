@@ -26,7 +26,7 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def _bloqueado(codigo):
+def _blocked(codigo):
     try:
         SL._compile_impl(codigo, "calcular")
         return False  # compiló => escape NO bloqueado
@@ -40,7 +40,7 @@ def test_impl_legitima_compila():
     check("impl legítima (aritmética + math) compila", fn({"x": 9.0}) == {"y": 3.0})
 
 
-def test_escape_bloqueado():
+def test_escape_blocked():
     casos = [
         ("atributo __class__", "def calcular(inputs):\n    return (1).__class__\n"),
         ("frame de generador (escape del review)",
@@ -53,7 +53,7 @@ def test_escape_bloqueado():
         ("clase", "def calcular(inputs):\n    class X: pass\n    return X\n"),
     ]
     for name, code in casos:
-        check(f"escape bloqueado: {name}", _bloqueado(code))
+        check(f"escape bloqueado: {name}", _blocked(code))
 
 
 def test_timeout_while_true():
@@ -86,7 +86,7 @@ def test_subprocess_timeout_while_true():
 
 if __name__ == "__main__":
     test_impl_legitima_compila()
-    test_escape_bloqueado()
+    test_escape_blocked()
     test_timeout_while_true()
     test_subprocess_timeout_while_true()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

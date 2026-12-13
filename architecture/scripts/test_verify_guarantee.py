@@ -65,7 +65,7 @@ def _coherent_rewrite_value(m, version, new_value):
     _recompute_chain(m)
 
 
-def test_sin_ancla():
+def test_without_anchor():
     d = _tmp()
     m = HCMAMemorySQLite(os.path.join(d, "hcma.db"))  # sin ancla
     v = m.write("color", "gris", source="usuario", verified=True)
@@ -83,7 +83,7 @@ def test_sin_ancla():
     print("  ✔ sin ancla: consistencia_interna (reescritura coherente indetectable, no tamper-evident)")
 
 
-def test_ancla_sin_firma():
+def test_anchor_without_signature():
     d = _tmp()
     os.environ.pop("HCMA_ANCLA_PUB", None)
     os.environ.pop("HCMA_ANCLA_SIG", None)
@@ -97,7 +97,7 @@ def test_ancla_sin_firma():
     print("  ✔ ancla sin firma: garantia=ancla_sin_firma, tamper_evident=True")
 
 
-def test_ancla_firmada():
+def test_signed_anchor():
     d = _tmp()
     db = os.path.join(d, "hcma.db")
     anchor = os.path.join(d, "ancla.log")
@@ -119,7 +119,7 @@ def test_ancla_firmada():
     print("  ✔ ancla firmada: garantia=ancla_firmada, tamper_evident=True")
 
 
-def test_ancla_firmada_con_cola_sin_firmar():
+def test_signed_anchor_with_unsigned_tail():
     """La firma es un checkpoint PERIÓDICO: cubre SOLO hasta firma_seq. Si hay hechos escritos
     DESPUÉS de firmar (cola sin firmar), 'ancla_firmada' se degrada a 'ancla_sin_firma': la cola
     NO está protegida por la firma (un escritor store+ancla la puede reescribir y recomputar)."""
@@ -146,7 +146,7 @@ def test_ancla_firmada_con_cola_sin_firmar():
     print("  ✔ ancla firmada con cola sin firmar degrada a ancla_sin_firma (cobertura honesta)")
 
 
-def test_reescritura_con_ancla_detectada():
+def test_rewrite_with_anchor_detected():
     d = _tmp()
     db = os.path.join(d, "hcma.db")
     anchor = os.path.join(d, "ancla.log")
@@ -196,11 +196,11 @@ def test_auditor_misma_garantia():
 
 
 if __name__ == "__main__":
-    test_sin_ancla()
-    test_ancla_sin_firma()
-    test_ancla_firmada()
-    test_ancla_firmada_con_cola_sin_firmar()
-    test_reescritura_con_ancla_detectada()
+    test_without_anchor()
+    test_anchor_without_signature()
+    test_signed_anchor()
+    test_signed_anchor_with_unsigned_tail()
+    test_rewrite_with_anchor_detected()
     test_auditor_misma_garantia()
     print("\nRESULTADO:", "OK" if not FAIL else f"FALLOS: {FAIL}")
     sys.exit(1 if FAIL else 0)

@@ -33,7 +33,7 @@ INTENT_HTTP = {
 }
 
 
-def test_atender_frame_mapea_epoca_a_epoch():
+def test_handle_frame_maps_epoca_to_epoch():
     capturado = {}
 
     def fake_egresar(intent, nonce=None, epoch=None, action_hash=None):
@@ -66,7 +66,7 @@ def test_atender_frame_sin_intent():
 
 
 if __name__ == "__main__":
-    test_atender_frame_mapea_epoca_a_epoch()
+    test_handle_frame_maps_epoca_to_epoch()
     test_atender_frame_sin_intent()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

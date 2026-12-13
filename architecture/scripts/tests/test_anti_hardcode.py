@@ -123,7 +123,7 @@ def _dict_es_literal_canonica(node):
     return False
 
 
-def _define_calcular(node):
+def _defines_calcular(node):
     """True si el string es código Python VÁLIDO que define `def calcular` (impl real).
 
     Reemplaza el chequeo por substring: un system prompt o un docstring que MENCIONE
@@ -182,7 +182,7 @@ def escanear():
                 violaciones.append(
                     f"{py.name}:{node.lineno} spec canónica hardcodeada (clave 'tests_dorados')")
             # impl hardcodeada: string que ES código Python definiendo def calcular (no prose/docstring)
-            if _define_calcular(node) and not exento_impl:
+            if _defines_calcular(node) and not exento_impl:
                 violaciones.append(f"{py.name}:{node.lineno} impl hardcodeada ('def calcular')")
     return violaciones, pragmas
 

@@ -27,7 +27,7 @@ EXTERNAL = {
 
 
 class DeployClosureTest(unittest.TestCase):
-    def _modulos(self):
+    def _modules(self):
         src = (SCRIPTS / "deploy_monitor_lib.sh").read_text(encoding="utf-8")
         m = re.search(r'MODULOS="(.*?)"', src, re.S)
         self.assertIsNotNone(m, "no se pudo parsear MODULOS en deploy_monitor_lib.sh")
@@ -48,32 +48,32 @@ class DeployClosureTest(unittest.TestCase):
         return deps
 
     def test_monitor_import_closure_covered(self):
-        modulos = self._modulos()
+        modules = self._modules()
         hcma = self._hcma_mods()
-        raices = ("hcma_monitor_daemon", "monitor_facade", "monitor_multiplex",
+        roots = ("hcma_monitor_daemon", "monitor_facade", "monitor_multiplex",
                   "monitor_channels", "monitor_ipc", "nonces_monitor", "safe_mode",
                   "hcma_services", "incident_lifecycle", "tool_lifecycle")
-        vistos = set()
-        faltan = set()
+        visited = set()
+        missing = set()
 
         def scan(mod):
-            if mod in vistos or mod in hcma or mod in EXTERNAL:
+            if mod in visited or mod in hcma or mod in EXTERNAL:
                 return
-            vistos.add(mod)
+            visited.add(mod)
             for dep in self._local_deps(mod):
-                if dep in hcma or dep in EXTERNAL or dep in modulos:
+                if dep in hcma or dep in EXTERNAL or dep in modules:
                     continue
                 if (SCRIPTS / f"{dep}.py").exists():
-                    faltan.add(dep)
+                    missing.add(dep)
                 scan(dep)
 
-        for r in raices:
+        for r in roots:
             scan(r)
 
-        reales = sorted(m for m in faltan if (SCRIPTS / f"{m}.py").exists())
+        actual = sorted(m for m in missing if (SCRIPTS / f"{m}.py").exists())
         self.assertEqual(
-            reales, [],
-            "deploy_monitor_lib.sh MODULOS le faltan módulos locales: " + ", ".join(reales))
+            actual, [],
+            "deploy_monitor_lib.sh MODULOS le faltan módulos locales: " + ", ".join(actual))
 
 
 if __name__ == "__main__":

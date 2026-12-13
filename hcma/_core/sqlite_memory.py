@@ -1382,10 +1382,10 @@ class HCMAMemorySQLite:
         Un alias privado de otro usuario nunca se consulta."""
         if usuario is not None and str(usuario).strip():
             pref = prefijo_privado(usuario)
-            r = self._alias_publico_o_legacy(surface, pref)
+            r = self._public_or_legacy_alias(surface, pref)
             if r is not None:
                 return r
-        return self._alias_publico_o_legacy(surface, "")
+        return self._public_or_legacy_alias(surface, "")
 
     def alias_privado(self, surface, usuario):
         """Alias PRIVADO SOLO del `usuario` (sin el fallback público). Para el guard de escritura
@@ -1393,9 +1393,9 @@ class HCMAMemorySQLite:
         distintas)."""
         if usuario is None or not str(usuario).strip():
             return None
-        return self._alias_publico_o_legacy(surface, prefijo_privado(usuario))
+        return self._public_or_legacy_alias(surface, prefijo_privado(usuario))
 
-    def _alias_publico_o_legacy(self, surface, prefijo):
+    def _public_or_legacy_alias(self, surface, prefijo):
         """Devuelve (target, tier) para una surface de alias tipada, o None (P0-B).
 
         La arista alias es un hecho `alias:<surface>` cuyo value es la ENTIDAD canónica. tier

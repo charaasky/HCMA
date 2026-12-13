@@ -95,7 +95,7 @@ def test_continuidad_sin_contexto():
         LG._write_monitor = original_write
 
 
-def test_buscar_filtra_internos():
+def test_search_filters_internal():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
     m.write("skill:demo:spec", {"nombre": "demo"}, source="ingeniero", verified=True)
     m.write("test:demo:h:caso", {"pass": True}, source="ingeniero", verified=True)
@@ -143,7 +143,7 @@ if __name__ == "__main__":
     test_continuacion_deteccion()
     test_continuidad_end_to_end()
     test_continuidad_sin_contexto()
-    test_buscar_filtra_internos()
+    test_search_filters_internal()
     test_anafora()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

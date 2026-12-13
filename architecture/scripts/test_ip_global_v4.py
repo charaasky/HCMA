@@ -52,7 +52,7 @@ def test_consistencia_predicado_vs_generador():
     check("predicado == generador (muestra)", mismatch == 0, f"{mismatch}/{checked}")
 
 
-def test_huecos_de_la_revision():
+def test_review_gaps():
     casos = [
         ("8.8.8.8", True),          # público
         ("169.254.169.254", False),  # link-local/metadata (antes el shell lo permitía)
@@ -168,7 +168,7 @@ def test_unidades_fail_closed():
 
 if __name__ == "__main__":
     test_consistencia_predicado_vs_generador()
-    test_huecos_de_la_revision()
+    test_review_gaps()
     test_proxy_delega()
     test_check_set()
     test_firewall_no_hardcodea()

@@ -33,7 +33,7 @@ def _unit(spec):
     return out[0]["unit"], out[0]["value"]
 
 
-def test_unidad_basura_descartada():
+def test_invalid_unit_discarded():
     # (bug reportado) unit numérico -> no debe contaminar "sum = 4"
     u, v = _unit({"inputs": {}, "formulas": [{"name": "sum", "expr": "2+2", "unit": 1}]})
     check("unit=1 (int) -> ''", u == "" and v == 4.0, f"unit={u!r} value={v!r}")
@@ -54,7 +54,7 @@ def test_unidad_basura_descartada():
     check("unit='n/a' -> ''", u == "", f"unit={u!r}")
 
 
-def test_unidad_valida_preservada():
+def test_valid_unit_preserved():
     u, _ = _unit({"inputs": {}, "formulas": [{"name": "v", "expr": "10/2", "unit": "m/s"}]})
     check("unit='m/s' preservado", u == "m/s", f"unit={u!r}")
 
@@ -77,8 +77,8 @@ def test_subproceso_tambien_normaliza():
 
 
 if __name__ == "__main__":
-    test_unidad_basura_descartada()
-    test_unidad_valida_preservada()
+    test_invalid_unit_discarded()
+    test_valid_unit_preserved()
     test_subproceso_tambien_normaliza()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

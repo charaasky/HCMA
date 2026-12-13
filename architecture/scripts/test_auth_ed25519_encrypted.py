@@ -35,7 +35,7 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def test_privada_cifrada_en_reposo():
+def test_private_key_encrypted_at_rest():
     auth.init()
     auth.create_user("val", "password123", role="usuario")
     pub = auth.ensure_ed25519("val")
@@ -69,6 +69,6 @@ def test_privada_cifrada_en_reposo():
 
 
 if __name__ == "__main__":
-    test_privada_cifrada_en_reposo()
+    test_private_key_encrypted_at_rest()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

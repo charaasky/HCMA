@@ -74,7 +74,7 @@ def test_resolve_calculation_no_decomposer():
         LG._decompose_calculation = original
 
 
-def test_escribir_chunk_raw_byte_exacto():
+def test_write_raw_chunk_exact_byte():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "h.db"))
     mf = MonitorFacade(m)
     cuerpo = "def f():\n    x = 1\n    return x"
@@ -89,6 +89,6 @@ def test_escribir_chunk_raw_byte_exacto():
 if __name__ == "__main__":
     test_looks_like_code()
     test_resolve_calculation_no_decomposer()
-    test_escribir_chunk_raw_byte_exacto()
+    test_write_raw_chunk_exact_byte()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
