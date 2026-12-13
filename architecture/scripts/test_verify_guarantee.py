@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_verify_garantia.py — verify() distingue consistencia interna de tamper-evidence.
+"""test_verify_guarantee.py — verify() distingue consistencia interna de tamper-evidence.
 
 Auditoría: verify() devolvía ok=True tanto sin ancla como con ancla firmada, presentando
 implícitamente la cadena como tamper-evident cuando en realidad una reescritura coherente

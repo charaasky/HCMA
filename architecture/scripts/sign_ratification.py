@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""sign_ratificacion.py — firma (humano) una ratificación del spec Lean.
+"""sign_ratification.py — firma (humano) una ratificación del spec Lean.
 
 El humano tiene la clave privada; el monitor SOLO verifica con la pública registrada
 (`pubkey:<autor>`). Genera la firma (esquema activo, default ML-DSA) sobre
@@ -10,9 +10,9 @@ El humano tiene la clave privada; el monitor SOLO verifica con la pública regis
 
 Uso:
   # 1) generar un par (una vez) y registrar la pública con registrar_pubkey_hecho
-  python3 architecture/scripts/sign_ratificacion.py --generar-clave
+  python3 architecture/scripts/sign_ratification.py --generar-clave
   # 2) firmar (el --hash se lee del manifiesto commiteado si se omite)
-  python3 architecture/scripts/sign_ratificacion.py --priv clave.pem --autor mauro \
+  python3 architecture/scripts/sign_ratification.py --priv clave.pem --autor mauro \
       --teorema T6_recall_puro_iff --estado ratificado [--idioma es] [--nota "..."]
 """
 import argparse

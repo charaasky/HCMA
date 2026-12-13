@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_privacidad_fable12.py — regresión de los 12 hallazgos de privacidad (dictamen Fable 5.2).
+"""test_privacy_fable12.py — regresión de los 12 hallazgos de privacidad (dictamen Fable 5.2).
 
 Cubre: #1 gateway sin usuario, #2 entidad u/u:*, #3 tombstone con alcance + HMAC sin shingles +
 buscar sin tombstones, #4 denylist por dueño (sin oráculo), #5 agente no lee privados, #6 cálculo

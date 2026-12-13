@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_checkpoint_firma.py — regresión del hallazgo #1: la firma del checkpoint se VERIFICA.
+"""test_checkpoint_signature.py — regresión del hallazgo #1: la firma del checkpoint se VERIFICA.
 
 Antes `verify_checkpoint()` solo comprobaba que `checkpoint.sig` EXISTIERA (un atacante que
 escribe en /etc/hcma podía forjar checkpoint.json + .sig). Ahora se valida la firma del esquema activo del
