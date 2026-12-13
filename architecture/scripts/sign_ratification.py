@@ -30,18 +30,18 @@ import multisignatures as FM  # noqa: E402
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--generar-clave", action="store_true",
+    ap.add_argument("--generar-clave", dest="generate_key", action="store_true",
                     help="generar un par (privada PEM + pública hex) y salir")
-    ap.add_argument("--priv", help="ruta de la clave privada (PEM)")
-    ap.add_argument("--autor", help="usuario validador (debe tener pubkey:<autor> registrada)")
-    ap.add_argument("--teorema")
-    ap.add_argument("--estado", choices=("ratificado", "ambiguo", "rechazado"))
-    ap.add_argument("--hash", help="hash de la declaración (default: del manifiesto)")
-    ap.add_argument("--idioma", default="es")
-    ap.add_argument("--nota", default="")
+    ap.add_argument("--priv", dest="private_key_path", help="ruta de la clave privada (PEM)")
+    ap.add_argument("--autor", dest="author", help="usuario validador (debe tener pubkey:<autor> registrada)")
+    ap.add_argument("--teorema", dest="theorem")
+    ap.add_argument("--estado", dest="state", choices=("ratificado", "ambiguo", "rechazado"))
+    ap.add_argument("--hash", dest="declaration_hash", help="hash de la declaración (default: del manifiesto)")
+    ap.add_argument("--idioma", dest="language", default="es")
+    ap.add_argument("--nota", dest="note", default="")
     a = ap.parse_args(argv)
 
-    if a.generar_clave:
+    if a.generate_key:
         priv_pem, pub_hex = FM.generate_key_pair()
         print("PÚBLICA (hex):", pub_hex)
         print("PRIVADA (PEM — guardala FUERA del repo):")
@@ -49,28 +49,28 @@ def main(argv):
         print("\nRegistrá la pública con registrar_pubkey_hecho (pubkey:<autor>).")
         return 0
 
-    for flag, val in (("--teorema", a.teorema), ("--estado", a.estado),
-                      ("--autor", a.autor), ("--priv", a.priv)):
+    for flag, val in (("--teorema", a.theorem), ("--estado", a.state),
+                      ("--autor", a.author), ("--priv", a.private_key_path)):
         if not val:
             print(f"ERROR: falta {flag}", file=sys.stderr)
             return 2
 
-    hash_decl = a.hash
+    hash_decl = a.declaration_hash
     if not hash_decl:
-        decl = LSA.explain_theorem(LSA.load_manifest(), a.teorema)
+        decl = LSA.explain_theorem(LSA.load_manifest(), a.theorem)
         if decl is None:
-            print(f"ERROR: teorema no existe en el manifiesto: {a.teorema}", file=sys.stderr)
+            print(f"ERROR: teorema no existe en el manifiesto: {a.theorem}", file=sys.stderr)
             return 2
         hash_decl = decl["hash"]
 
-    with open(a.priv, "rb") as f:
+    with open(a.private_key_path, "rb") as f:
         priv_pem = f.read()
 
-    signature = FM.sign_ratification(a.teorema, hash_decl, a.estado, a.idioma, a.nota,
-                                 a.autor, priv_pem)
-    op = {"tipo": "ratificar_teorema", "teorema": a.teorema, "estado": a.estado,
-          "hash_lean": hash_decl, "idioma": a.idioma, "nota": a.nota,
-          "autor": a.autor, "firma": signature}
+    signature = FM.sign_ratification(a.theorem, hash_decl, a.state, a.language, a.note,
+                                 a.author, priv_pem)
+    op = {"tipo": "ratificar_teorema", "teorema": a.theorem, "estado": a.state,
+          "hash_lean": hash_decl, "idioma": a.language, "nota": a.note,
+          "autor": a.author, "firma": signature}
     print(json.dumps(op, ensure_ascii=False))
     return 0
 

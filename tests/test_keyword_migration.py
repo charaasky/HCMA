@@ -2,10 +2,11 @@
 import os
 import hashlib
 import json
+import io
 import tempfile
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, mock_open
 
 SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'architecture', 'scripts')
 if SCRIPTS not in sys.path:
@@ -19,6 +20,8 @@ import tool_guest as guest
 import execution_ledger
 import lean_spec_audit as lean_audit
 import monitor_multiplex as multiplex
+import sign_ratification as signing_cli
+import orchestrator
 from hcma._core import sqlite_memory as storage
 from hcma._core import hcma_recall as recall
 
@@ -72,6 +75,20 @@ class KeywordMigrationTest(unittest.TestCase):
         self.assertEqual(guest.run_tool(herramienta='not-a-tool', entrada={}),
                          guest.run_tool(tool='not-a-tool', input_data={}))
 
+    def test_ratification_cli_keeps_existing_flags_and_wire_fields(self):
+        output = io.StringIO()
+        args = ["--priv", "unused.pem", "--autor", "alice", "--teorema", "example",
+                "--estado", "ratificado", "--hash", "abc", "--idioma", "es", "--nota", "ok"]
+        with patch("builtins.open", mock_open(read_data=b"private")), \
+             patch.object(signing_cli.FM, "sign_ratification", return_value="signed") as sign, \
+             patch("sys.stdout", output):
+            self.assertEqual(signing_cli.main(args), 0)
+        sign.assert_called_once_with("example", "abc", "ratificado", "es", "ok", "alice", b"private")
+        message = json.loads(output.getvalue())
+        self.assertEqual(message["estado"], "ratificado")
+        self.assertEqual(message["teorema"], "example")
+        self.assertEqual(message["firma"], "signed")
+
     def test_lean_declaration_hash_keeps_original_canonical_fields(self):
         payload = {"kind": "def", "nombre": "x", "nl": "description", "tipo": "Nat",
                    "axiomas": ["a", "b"], "cuerpo": "def x : Nat := 1"}
@@ -97,6 +114,11 @@ class KeywordMigrationTest(unittest.TestCase):
             self.assertEqual([entry["estado"] for entry in entries], ["enviado", "enviado"])
             with self.assertRaises(TypeError):
                 ledger.register("tool", "hash", "three", 1, estado="enviado", state="enviado")
+
+    def test_orchestrator_legacy_aliases(self):
+        self.assertIs(orchestrator.descomponer, orchestrator.decompose)
+        self.assertIs(orchestrator.descomponer_v2, orchestrator.decompose_v2)
+        self.assertIs(orchestrator.status_objective_orquestado, orchestrator.orchestrated_objective_status)
 
     def test_monitor_loop_legacy_aliases(self):
         self.assertIs(multiplex.LoopMultiagente, multiplex.MultiAgentLoop)
