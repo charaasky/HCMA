@@ -136,3 +136,7 @@ spec/lean/.lake/
 
 # artefactos de TLC (regenerables)
 spec/tla/states/
+
+# Local GitLab configuration is not part of this repository.
+/.gitlab-ci/
+/.gitlab-ci.yml
