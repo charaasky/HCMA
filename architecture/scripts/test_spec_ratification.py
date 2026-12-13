@@ -39,7 +39,7 @@ def _tmp():
 
 
 _MANIFEST = LSA.load_manifest()
-HASH = LSA.explicar_teorema(_MANIFEST, "T6_recall_puro_iff")["hash"]
+HASH = LSA.explain_theorem(_MANIFEST, "T6_recall_puro_iff")["hash"]
 NAMES = {it["nombre"] for it in _MANIFEST["declaraciones"]}
 AUTOR = "mauro"
 _PRIV_PEM, _PUB_HEX = FM.generate_key_pair()

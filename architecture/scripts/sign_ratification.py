@@ -57,7 +57,7 @@ def main(argv):
 
     hash_decl = a.hash
     if not hash_decl:
-        decl = LSA.explicar_teorema(LSA.load_manifest(), a.teorema)
+        decl = LSA.explain_theorem(LSA.load_manifest(), a.teorema)
         if decl is None:
             print(f"ERROR: teorema no existe en el manifiesto: {a.teorema}", file=sys.stderr)
             return 2

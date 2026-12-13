@@ -240,7 +240,26 @@ def service_status():
             "journal_helper": os.path.exists("/usr/local/sbin/hcma-ctl")}
 
 
-def service_action(service, action, gobernado=False):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'gobernado': 'governed'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def service_action(service, action, governed=False):
     """Relanza/mata un servicio HCMA vía helper privilegiado (allowlist cerrado).
 
     `gobernado=True` indica que la llamada proviene del ejecutor de una ACCIÓN GOBERNADA
@@ -258,7 +277,7 @@ def service_action(service, action, gobernado=False):
     # H4 (#129) + #132: el ciclo de vida (stop/restart/start) de un servicio de DETECCIÓN exige
     # quórum firmado. Sin la señal gobernada, se rechaza en el dashboard (la frontera real es
     # hcma-ctl + sudoers, defensa en profundidad).
-    if service in DETECTION_SERVICES and not gobernado:
+    if service in DETECTION_SERVICES and not governed:
         return {"ok": False, "error":
                 f"{action} {service} (detección) exige quórum firmado (acción gobernada)"}
     helper = "/usr/local/sbin/hcma-ctl"

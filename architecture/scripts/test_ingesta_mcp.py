@@ -60,18 +60,18 @@ RESULT = {"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual
 
 def _memory_with_recipe():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
-    MC.descubrir_server(m, "proveedor-docs", session_id="op")
-    MC.pinear_server(m, "proveedor-docs", "humano")
+    MC.discover_server(m, "proveedor-docs", session_id="op")
+    MC.pin_server(m, "proveedor-docs", "humano")
     MC.register_recipe(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
                         proyeccion=PROY, descripcion="busca docs", session_id="op")
-    MC.pinear_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
+    MC.pin_recipe(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
                      proyeccion=PROY, descripcion="busca docs", autor_humano="humano")
     return m
 
 
 def _manifesto():
     m = _memory_with_recipe()
-    snap = MC.snapshot_recetas(m)
+    snap = MC.snapshot_recipes(m)
     receta = snap["proveedor-docs"]["search_docs"]
     manif = {"recetas": [{"server_id": "proveedor-docs", "tool": "search_docs",
                           "hash_schema": receta["hash_schema"], "args": ARGS}],

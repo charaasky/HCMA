@@ -1,0 +1,131 @@
+"""Check translated Python keywords preserve historical APIs and wire fields."""
+import os
+import hashlib
+import json
+import tempfile
+import sys
+import unittest
+from unittest.mock import patch
+
+SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'architecture', 'scripts')
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+import mcp_egress_client as client
+import mcp_ingestor as ingestor
+import mcp_catalog as catalog
+import monitor_channels as channels
+import hcma_services as services
+import tool_guest as guest
+import execution_ledger
+import lean_spec_audit as lean_audit
+from hcma._core import sqlite_memory as storage
+from hcma._core import hcma_recall as recall
+
+
+class KeywordMigrationTest(unittest.TestCase):
+    def test_mcp_request_preserves_wire_fields(self):
+        with patch.object(client, '_request', side_effect=lambda meta, body, **kw: (meta, body)):
+            old = client.request_mcp({}, epoca=7, hash_accion='a')
+            new = client.request_mcp({}, epoch=7, action_hash='a')
+            self.assertEqual(old, new)
+            self.assertEqual(new[0]['epoca'], 7)
+            self.assertEqual(new[0]['hash_accion'], 'a')
+            with self.assertRaises(TypeError):
+                client.request_mcp({}, epoca=7, epoch=7)
+
+    def test_catalog_keeps_historical_author_and_risk_keywords(self):
+        self.assertIs(catalog.descubrir_server, catalog.discover_server)
+        self.assertIs(catalog.pinear_tool, catalog.pin_tool)
+        self.assertIs(catalog.snapshot_recetas, catalog.snapshot_recipes)
+        memory = storage.HCMAMemorySQLite(":memory:")
+        try:
+            catalog.discover_server(memory, "srv", session_id="operator")
+            self.assertTrue(catalog.pin_server(memory, "srv", human_author="human"))
+            catalog.register_tool(memory, "srv", "one", {"type": "object"}, riesgo=1)
+            catalog.register_tool(memory, "srv", "two", {"type": "object"}, risk=1)
+            one = catalog._read(memory, catalog._tool_key("srv", "one"))
+            two = catalog._read(memory, catalog._tool_key("srv", "two"))
+            self.assertEqual(one["riesgo"], two["riesgo"])
+            with self.assertRaises(TypeError):
+                catalog.pin_server(memory, "srv", autor_humano="a", human_author="b")
+        finally:
+            memory.close()
+
+    def test_mcp_ingest_preserves_wire_fields(self):
+        with patch.object(client, '_request', side_effect=lambda meta, body, **kw: (meta, body)):
+            old = client.ingest_mcp(recetas=[], epoca=7, hash_accion='a')
+            new = client.ingest_mcp(recipes=[], epoch=7, action_hash='a')
+            self.assertEqual(old, new)
+            self.assertEqual(new[0]['recetas'], [])
+
+    def test_channels_keep_legacy_and_new_keywords(self):
+        old = channels.allowed_for_channel(canal='vsock', tipo='leer_clave')
+        new = channels.allowed_for_channel(channel='vsock', operation_type='leer_clave')
+        self.assertEqual(old, new)
+        with self.assertRaises(TypeError):
+            channels.allowed_for_channel(canal='vsock', channel='vsock', tipo='leer_clave')
+
+    def test_service_and_tool_keep_legacy_keywords(self):
+        self.assertEqual(services.service_action('bad-service', 'restart', gobernado=True),
+                         services.service_action('bad-service', 'restart', governed=True))
+        self.assertEqual(guest.run_tool(herramienta='not-a-tool', entrada={}),
+                         guest.run_tool(tool='not-a-tool', input_data={}))
+
+    def test_lean_declaration_hash_keeps_original_canonical_fields(self):
+        payload = {"kind": "def", "nombre": "x", "nl": "description", "tipo": "Nat",
+                   "axiomas": ["a", "b"], "cuerpo": "def x : Nat := 1"}
+        encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()
+        expected = hashlib.sha256(encoded).hexdigest()
+        self.assertEqual(lean_audit._decl_hash("def", "x", "description", "Nat",
+                                              ["b", "a"], body="def x : Nat := 1"), expected)
+
+    def test_lean_explanation_alias_and_keywords(self):
+        manifest = lean_audit.load_manifest()
+        self.assertIs(lean_audit.explicar_teorema, lean_audit.explain_theorem)
+        self.assertEqual(lean_audit.explicar_teorema(manifest, nombre="T6_recall_puro_iff"),
+                         lean_audit.explain_theorem(manifest, name="T6_recall_puro_iff"))
+        self.assertIs(lean_audit.explicar_todos, lean_audit.explain_all)
+
+    def test_ledger_state_keywords_keep_wire_field(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = execution_ledger.ExecutionLedger(os.path.join(directory, "ledger.jsonl"))
+            ledger.register("tool", "hash", "one", 1, estado="enviado")
+            ledger.register("tool", "hash", "two", 1, state="enviado")
+            entries, valid = ledger.leer()
+            self.assertTrue(valid)
+            self.assertEqual([entry["estado"] for entry in entries], ["enviado", "enviado"])
+            with self.assertRaises(TypeError):
+                ledger.register("tool", "hash", "three", 1, estado="enviado", state="enviado")
+
+    def test_memory_user_keywords_preserve_private_scope(self):
+        memory = storage.HCMAMemorySQLite(":memory:")
+        try:
+            memory.write("u:alice:favorite", "saffron", source="usuario", verified=True)
+            memory.write("u:bob:favorite", "indigo", source="usuario", verified=True)
+            old = memory.all_current_scoped(usuario="alice")
+            new = memory.all_current_scoped(user="alice")
+            self.assertEqual(old, new)
+            keys = {item["key"] for item in new}
+            self.assertIn("u:alice:favorite", keys)
+            self.assertNotIn("u:bob:favorite", keys)
+            old_recall = recall.resolve("favorite", memory, usuario="alice")
+            new_recall = recall.resolve("favorite", memory, user="alice")
+            self.assertEqual(old_recall, new_recall)
+            self.assertNotIn("u:bob:favorite", {fact["key"] for fact in new_recall["hechos"]})
+            old_facts = memory.entity_facts("favorite", usuario="alice")
+            self.assertEqual(old_facts, memory.entity_facts("favorite", user="alice"))
+            self.assertEqual(storage.private_key(usuario="alice", key="favorite"),
+                             storage.private_key(user="alice", key="favorite"))
+            with self.assertRaises(TypeError):
+                memory.all_current_scoped(usuario="alice", user="bob")
+        finally:
+            memory.close()
+
+    def test_ingestor_preserves_empty_result(self):
+        self.assertIs(ingestor.ingestar, ingestor.ingest)
+        self.assertEqual(ingestor.ingestar(None, contenido=[], recetas_pineadas={}),
+                         ingestor.ingestar(None, content=[], pinned_recipes={}))
+
+
+if __name__ == '__main__':
+    unittest.main()

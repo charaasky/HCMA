@@ -169,12 +169,12 @@ def _lean_bin():
     return os.path.expanduser("~/.elan/bin/lean")
 
 
-def _parse_lean_output(out, nombres):
+def _parse_lean_output(out, declaration_names):
     """Parsea la salida de `lean` sobre el probe (#check + #print axioms intercalados).
 
     Devuelve (checks, axioms): checks[name] = texto elaborado del #check (con binders explícitos);
     axioms[name] = lista de axiomas (orden estable)."""
-    names_set = set(nombres)
+    names_set = set(declaration_names)
     lines = out.splitlines()
     checks = {}
     axioms = {}
@@ -284,15 +284,15 @@ def eval_probes(lean_path=None, lean_bin=None):
     return [(label, spec, result) for (label, _, spec), result in zip(EVAL_PROBES, lines)]
 
 
-def _decl_hash(kind, name, nl, tipo, axiomas, cuerpo=""):
+def _decl_hash(kind, name, nl, type_text, axioms, body=""):
     """Hash content-addressed de UNA declaración (independiente del resto del archivo).
 
     El CUERPO se incluye solo para def/inductive/structure, donde `#check` da el TIPO (que no
     captura el cuerpo ni los constructores) y el significado vive en el cuerpo. Para theorem/axiom/
     opaque el TIPO ES el significado (la prueba es evidencia, no contenido)."""
-    obj = {"kind": kind, "nombre": name, "nl": nl, "tipo": tipo, "axiomas": sorted(axiomas)}
+    obj = {"kind": kind, "nombre": name, "nl": nl, "tipo": type_text, "axiomas": sorted(axioms)}
     if kind in ("def", "inductive", "structure"):
-        obj["cuerpo"] = cuerpo
+        obj["cuerpo"] = body
     canon = json.dumps(obj, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(canon.encode()).hexdigest()
 
@@ -326,7 +326,7 @@ def build_manifest(lean_path=None, lean_bin=None):
             "kind": it["kind"], "nombre": n, "nl": it["nl"],
             "tipo": kind, "axiomas": ax,
             "derivado": _is_derived(it["kind"], it["cuerpo"]),
-            "hash": _decl_hash(it["kind"], n, it["nl"], kind, ax, cuerpo=it["cuerpo"]),
+            "hash": _decl_hash(it["kind"], n, it["nl"], kind, ax, body=it["cuerpo"]),
         }
         # el CUERPO se guarda y se muestra para def/inductive/structure (ahí vive el significado;
         # el `#check` da solo el tipo). dictamen Fable 5.2: el humano debe VER lo que ratifica.
@@ -343,15 +343,34 @@ def load_manifest(manifest_path=None):
         return json.load(f)
 
 
-def explicar_teorema(manifest, nombre):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'nombre': 'name'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def explain_theorem(manifest, name):
     """Devuelve la declaración `nombre` del manifiesto (nl + enunciado elaborado + axiomas + hash)."""
     for it in manifest["declaraciones"]:
-        if it["nombre"] == nombre:
+        if it["nombre"] == name:
             return it
     return None
 
 
-def explicar_todos(manifest):
+def explain_all(manifest):
     """Todas las declaraciones del manifiesto."""
     return manifest["declaraciones"]
 
@@ -457,7 +476,7 @@ def main(argv):
             for it in declaraciones:
                 sys.stdout.write(f"{it['kind']:9s} {it['nombre']}\n")
             return 0
-        it = explicar_teorema(manifest, a.teorema)
+        it = explain_theorem(manifest, a.teorema)
         if it is None:
             sys.stderr.write(f"no encontrado: {a.teorema}\n")
             return 2
@@ -489,6 +508,11 @@ def main(argv):
         print(f"\nmanifiesto JSON: {a.json} ({len(declaraciones)} declaraciones)", file=sys.stderr)
 
     return 0
+
+
+# Preserve legacy API names for existing callers.
+explicar_teorema = explain_theorem
+explicar_todos = explain_all
 
 
 if __name__ == "__main__":

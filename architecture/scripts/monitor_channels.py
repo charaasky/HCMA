@@ -107,16 +107,35 @@ CHANNEL_ALLOWLIST = {
 }
 
 
-def allowed_for_channel(canal, tipo):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'canal': 'channel', 'tipo': 'operation_type'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def allowed_for_channel(channel, operation_type):
     """True si `tipo` está permitido en `canal` (defensa en profundidad, fail-closed).
 
     `canal=None` => llamada directa en proceso (código confiable / tests): sin restricción, por
     compatibilidad hacia atrás. El transporte siempre inyecta un canal real, así que el guest no
     puede alcanzar esta excepción.
     """
-    if canal is None:
+    if channel is None:
         return True
-    allowed = CHANNEL_ALLOWLIST.get(canal)
+    allowed = CHANNEL_ALLOWLIST.get(channel)
     if allowed is None:
         return False  # canal desconocido: fail-closed
-    return tipo in allowed
+    return operation_type in allowed

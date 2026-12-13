@@ -284,11 +284,29 @@ PRIV_PREFIX = "u:"
 _RE_DUENO = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}\Z")
 
 
-def dueno_id(usuario):
+import functools as _user_compat_functools
+
+
+def _accept_legacy_user_keyword(function):
+    """Keep accepting the historical usuario keyword at the Python boundary."""
+    @_user_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in (("usuario", "user"), ("estado", "state"),
+                         ("fuente", "source"), ("usuario_privado", "private_user")):
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_user_keyword
+def dueno_id(user):
     """Id de dueño estable y seguro para la key. Username válido => tal cual; si no (mayúsculas,
     espacios, unicode…) => '~' + sha256 (el '~' no es válido en usernames crudos: inyectivo).
     Vacío/None => ValueError (fail-closed: un privado exige dueño autenticado)."""
-    u = str(usuario or "")
+    u = str(user or "")
     if not u.strip():
         raise ValueError("hecho privado sin usuario autenticado")
     # Valida el username RAW (sin strip): "bob " ≠ "bob" (issue #121). Un username con espacios
@@ -298,12 +316,14 @@ def dueno_id(usuario):
     return "~" + hashlib.sha256(u.encode("utf-8")).hexdigest()[:24]
 
 
-def prefijo_privado(usuario):
-    return PRIV_PREFIX + dueno_id(usuario) + ":"
+@_accept_legacy_user_keyword
+def prefijo_privado(user):
+    return PRIV_PREFIX + dueno_id(user) + ":"
 
 
-def private_key(usuario, key):
-    return prefijo_privado(usuario) + key
+@_accept_legacy_user_keyword
+def private_key(user, key):
+    return prefijo_privado(user) + key
 
 
 def is_private(key):
@@ -1142,7 +1162,8 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
             raise
 
-    def ratify_spec(self, teorema, estado, nota="", idioma="es", hash_lean="",
+    @_accept_legacy_user_keyword
+    def ratify_spec(self, teorema, state, nota="", idioma="es", hash_lean="",
                     author="humano", session_id=None):
         """Human ratification of a Lean theorem's NL<->formal intent (skill explicar_lean).
 
@@ -1159,7 +1180,7 @@ class HCMAMemorySQLite:
         """
         if not isinstance(teorema, str) or not re.fullmatch(r"[A-Za-z0-9_']+", teorema):
             raise ValueError("ratify_spec: teorema must match [A-Za-z0-9_']+")
-        if estado not in ("ratificado", "ambiguo", "rechazado"):
+        if state not in ("ratificado", "ambiguo", "rechazado"):
             raise ValueError("ratify_spec: estado must be 'ratificado' | 'ambiguo' | 'rechazado'")
         if not isinstance(nota, str):
             nota = str(nota)
@@ -1168,9 +1189,9 @@ class HCMAMemorySQLite:
         if hash_lean and (not isinstance(hash_lean, str)
                           or not re.fullmatch(r"[0-9a-fA-F]{64}", hash_lean)):
             raise ValueError("ratify_spec: hash_lean must be a 64-char hex sha256")
-        value = {"estado": estado, "nota": nota, "idioma": idioma, "hash_lean": hash_lean}
+        value = {"estado": state, "nota": nota, "idioma": idioma, "hash_lean": hash_lean}
         key = "spec_ratificacion:" + teorema
-        meta = {"tipo": "spec_ratificacion", "estado": estado, "idioma": idioma,
+        meta = {"tipo": "spec_ratificacion", "estado": state, "idioma": idioma,
                 "hash_lean": hash_lean, "ratificado_por": author}
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
@@ -1225,14 +1246,15 @@ class HCMAMemorySQLite:
             c.execute("ROLLBACK")
             raise
 
-    def mark_stale_source(self, fuente, exact=False, session_id=None):
+    @_accept_legacy_user_keyword
+    def mark_stale_source(self, source, exact=False, session_id=None):
         """Revocation cascade (Fable M3): mark stale=1 all CURRENT rows whose `fuente` starts with
         `fuente` (or is exact if exact=True). Used by revocar_server/tool of MCP to remove from
         retrieval everything ingested from a revoked channel. Kept in audit, not deleted.
 
         Devuelve el nº de filas retiradas."""
         c = self.conn
-        esc = fuente.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        esc = source.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         c.execute("BEGIN IMMEDIATE")
         try:
             # (fix) authority=0 junto con stale=1: una fila canónica (authority=1) con stale=1
@@ -1240,7 +1262,7 @@ class HCMAMemorySQLite:
             # Igual que retract()/delete().
             if exact:
                 n = c.execute("UPDATE facts SET stale=1, authority=0 WHERE fuente=? AND stale=0",
-                              (fuente,)).rowcount
+                              (source,)).rowcount
             else:
                 n = c.execute("UPDATE facts SET stale=1, authority=0 WHERE fuente LIKE ? ESCAPE '\\' AND stale=0",
                               (esc + "%",)).rowcount
@@ -1377,23 +1399,25 @@ class HCMAMemorySQLite:
             return (_dec(row["value"]), "claimed")
         return None
 
-    def alias_target(self, surface, usuario=None):
+    @_accept_legacy_user_keyword
+    def alias_target(self, surface, user=None):
         """Alcance: primero el alias PRIVADO del usuario (`u:<dueño>:alias:<s>`), luego el público.
         Un alias privado de otro usuario nunca se consulta."""
-        if usuario is not None and str(usuario).strip():
-            pref = prefijo_privado(usuario)
+        if user is not None and str(user).strip():
+            pref = prefijo_privado(user)
             r = self._public_or_legacy_alias(surface, pref)
             if r is not None:
                 return r
         return self._public_or_legacy_alias(surface, "")
 
-    def alias_privado(self, surface, usuario):
+    @_accept_legacy_user_keyword
+    def alias_privado(self, surface, user):
         """Alias PRIVADO SOLO del `usuario` (sin el fallback público). Para el guard de escritura
         privada: un alias PÚBLICO de otro usuario no debe bloquear un write privado (son entidades
         distintas)."""
-        if usuario is None or not str(usuario).strip():
+        if user is None or not str(user).strip():
             return None
-        return self._public_or_legacy_alias(surface, prefijo_privado(usuario))
+        return self._public_or_legacy_alias(surface, prefijo_privado(user))
 
     def _public_or_legacy_alias(self, surface, prefijo):
         """Devuelve (target, tier) para una surface de alias tipada, o None (P0-B).
@@ -1410,8 +1434,9 @@ class HCMAMemorySQLite:
             return self._alias_row(legacy, prefijo)
         return None
 
+    @_accept_legacy_user_keyword
     def create_alias(self, surface, target, source="extractor", verified=False,
-                    session_id=None, usuario_privado=None, meta_extra=None):
+                    session_id=None, private_user=None, meta_extra=None):
         """Escribe una arista alias tipada `alias:<surface>` -> target (P0-B).
 
         Se usa en la INGESTA (el extractor propone surface/target) y en el backfill. La surface
@@ -1423,14 +1448,14 @@ class HCMAMemorySQLite:
         surface = _norm_slug(surface)
         if not surface or not target or not _entidad_valida(target):
             return None
-        existing = self.alias_target(target, usuario=usuario_privado)
+        existing = self.alias_target(target, usuario=private_user)
         while existing is not None:
             target = existing[0]
-            existing = self.alias_target(target, usuario=usuario_privado)
+            existing = self.alias_target(target, usuario=private_user)
         key = "alias:" + surface
-        if usuario_privado is not None:
+        if private_user is not None:
             # PRIVATE alias: inherits the owner's scope (does not reveal nor resolve other entities)
-            key = private_key(usuario_privado, key)
+            key = private_key(private_user, key)
         meta = {"tipo": "alias", "target": target}
         meta.update(meta_extra or {})
         return self.write(key, target, source=source,
@@ -1469,7 +1494,8 @@ class HCMAMemorySQLite:
             out.add(r["key"][len(pref):])
         return out
 
-    def entity_facts(self, entidad, usuario=None):
+    @_accept_legacy_user_keyword
+    def entity_facts(self, entidad, user=None):
         """Devuelve TODOS los hechos vigentes (verified, authority=1, stale=0) de una ENTIDAD
         `<entidad>:*`, ordenados por key. Cada hecho lleva `prop` (sufijo tras '<entidad>:') para
         poder ordenar por hit literal sin hardcodear idioma.
@@ -1483,8 +1509,8 @@ class HCMAMemorySQLite:
         # Alcance: la entidad pública `<entidad>:*` + la privada PROPIA `u:<dueño>:<entidad>:*`.
         # Nunca la privada de otro (el prefijo exacto se compara con substr, no con LIKE).
         prefs = [entidad + ":"]
-        if usuario is not None and str(usuario).strip():
-            prefs.append(prefijo_privado(usuario) + entidad + ":")
+        if user is not None and str(user).strip():
+            prefs.append(prefijo_privado(user) + entidad + ":")
         for pref in prefs:
             for r in self.conn.execute(
                     "SELECT * FROM facts WHERE substr(key,1,?) = ? AND authority=1 AND stale=0 "
@@ -2393,7 +2419,8 @@ class HCMAMemorySQLite:
                     partes.append(x)
         return " OR ".join(partes)
 
-    def search(self, query, top_k=5, min_score=None, usuario=None, strict=False):
+    @_accept_legacy_user_keyword
+    def search(self, query, top_k=5, min_score=None, user=None, strict=False):
         """FTS over current facts. Scope: public + private of `usuario` (without user => only
         public). The filter goes in the SAME query, before the LIMIT.
 
@@ -2402,7 +2429,7 @@ class HCMAMemorySQLite:
         q = self._fts_query(query)
         if not q:
             return []
-        sc, sp = _scope_sql("f.key", usuario)
+        sc, sp = _scope_sql("f.key", user)
         try:
             rows = self.conn.execute(
                 "SELECT f.key, f.value, f.unit, f.fuente, f.version, bm25(facts_fts) AS r "
@@ -2433,11 +2460,12 @@ class HCMAMemorySQLite:
                         "fuente": r["fuente"], "version": r["version"], "score": score})
         return out
 
-    def all_current_scoped(self, usuario=None):
+    @_accept_legacy_user_keyword
+    def all_current_scoped(self, user=None):
         """Todos los hechos vigentes (authority=1, stale=0) visibles a `usuario` (público + privado
         propio), excluyendo namespaces internos. Para construir índices de recuperación semántica
         respetando el scope EN la query (nunca post-filtro)."""
-        sc, sp = _scope_sql("key", usuario)
+        sc, sp = _scope_sql("key", user)
         rows = self.conn.execute(
             "SELECT key, value, unit, fuente, version FROM facts "
             "WHERE authority=1 AND stale=0 "
@@ -2451,7 +2479,8 @@ class HCMAMemorySQLite:
         return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
                  "fuente": r["fuente"], "version": r["version"]} for r in rows]
 
-    def search_claimed(self, query, top_k=5, usuario=None, strict=False):
+    @_accept_legacy_user_keyword
+    def search_claimed(self, query, top_k=5, user=None, strict=False):
         """Same as `search` but over the CLAIMS index (verified=0, authority=0, stale=0).
 
         Devuelve hechos con `tier='claimed'` (no verificados). El recall los usa como contexto
@@ -2461,7 +2490,7 @@ class HCMAMemorySQLite:
         q = self._fts_query(query)
         if not q:
             return []
-        sc, sp = _scope_sql("f.key", usuario)
+        sc, sp = _scope_sql("f.key", user)
         try:
             rows = self.conn.execute(
                 "SELECT f.key, f.value, f.unit, f.fuente, f.version, f.meta, bm25(facts_fts_claimed) AS r "

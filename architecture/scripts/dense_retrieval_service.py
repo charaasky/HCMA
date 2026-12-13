@@ -268,11 +268,27 @@ def _get_index(user):
     return built["docs"], built["embs"]
 
 
-def retrieve(query, top_k, usuario):
+import functools as _user_compat_functools
+
+
+def _accept_legacy_user_keyword(function):
+    """Keep accepting the historical usuario keyword at the Python boundary."""
+    @_user_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if "usuario" in kwargs:
+            if "user" in kwargs:
+                raise TypeError(f"{function.__name__} received both usuario and user")
+            kwargs["user"] = kwargs.pop("usuario")
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_user_keyword
+def retrieve(query, top_k, user):
     """Devuelve top-k hechos por similitud. El índice se captura DENTRO del lock para que una
     request no lea el índice de OTRO usuario que otro hilo acaba de construir (carrera alice/bob)."""
     with _lock:
-        docs, embs = _get_index(usuario)
+        docs, embs = _get_index(user)
     if docs is None:
         return []
     import numpy as np

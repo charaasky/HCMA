@@ -47,7 +47,7 @@ def _content(result=None):
 
 def test_proyeccion_basica():
     m = _tmp()
-    r = MI.ingestar(m, _content(), RECETAS)
+    r = MI.ingest(m, _content(), RECETAS)
     check("ingesta ok + 1 registro", r["ok"] and r["escritos"] == 1)
     reg = m.current_raw("mcp:proveedor-docs:search_docs:doc-1")
     check("registro con proyección tipada", reg is not None and reg["value"] ==
@@ -67,7 +67,7 @@ def test_record_id_hash():
     rec = copy.deepcopy(RECETAS)
     rec["proveedor-docs"]["search_docs"]["proyeccion"] = {"campo_lista": "structuredContent.resultados",
                                                            "campos": ["nombre"]}  # sin id_campo
-    MI.ingestar(m, _content(), rec)
+    MI.ingest(m, _content(), rec)
     keys = m.raw_keys("mcp:proveedor-docs:search_docs:")
     check("record_id = hash del registro (32 hex)", len(keys) == 1 and len(keys[0].rsplit(":", 1)[1]) == 32)
 
@@ -82,7 +82,7 @@ def test_rejects_structure():
     ]:
         m = _tmp()
         try:
-            MI.ingestar(m, content, RECETAS)
+            MI.ingest(m, content, RECETAS)
             check("rechaza estructura inválida: %s" % name, False)
         except ValueError:
             check("rechaza estructura inválida: %s" % name, True)
@@ -99,7 +99,7 @@ def test_rejects_types():
     for name, result in malos:
         m = _tmp()
         try:
-            MI.ingestar(m, _content(result), RECETAS)
+            MI.ingest(m, _content(result), RECETAS)
             check("rechaza tipo inválido: %s" % name, False)
         except ValueError:
             check("rechaza tipo inválido: %s" % name, True)
@@ -107,22 +107,22 @@ def test_rejects_types():
 
 def test_idempotencia():
     m = _tmp()
-    MI.ingestar(m, _content(), RECETAS)
-    MI.ingestar(m, _content(), RECETAS)  # re-ingesta idéntica
+    MI.ingest(m, _content(), RECETAS)
+    MI.ingest(m, _content(), RECETAS)  # re-ingesta idéntica
     n = m.conn.execute("SELECT COUNT(*) c FROM facts WHERE key LIKE 'mcp:%'").fetchone()["c"]
     check("re-ingesta idéntica => sin filas nuevas (M0 dedup)", n == 1)
     # contenido distinto => nueva versión (previa stale)
-    MI.ingestar(m, _content({"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual v2", "precio": 12.5, "activo": True}]}}), RECETAS)
+    MI.ingest(m, _content({"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual v2", "precio": 12.5, "activo": True}]}}), RECETAS)
     n2 = m.conn.execute("SELECT COUNT(*) c FROM facts WHERE key='mcp:proveedor-docs:search_docs:doc-1' AND stale=0").fetchone()["c"]
     check("contenido distinto => solo la última vigente", n2 == 1)
 
 
 def test_cascading_revocation():
     m = _tmp()
-    MI.ingestar(m, _content(), RECETAS)
-    MC.descubrir_server(m, "proveedor-docs", session_id="op")
-    MC.pinear_server(m, "proveedor-docs", "humano")
-    ok = MC.revocar_server(m, "proveedor-docs", "humano", "off")
+    MI.ingest(m, _content(), RECETAS)
+    MC.discover_server(m, "proveedor-docs", session_id="op")
+    MC.pin_server(m, "proveedor-docs", "humano")
+    ok = MC.revoke_server(m, "proveedor-docs", "humano", "off")
     check("revocar server ok", ok is True)
     reg = m.current_raw("mcp:proveedor-docs:search_docs:doc-1")
     check("registro stale tras revocar server", reg["stale"] is True)

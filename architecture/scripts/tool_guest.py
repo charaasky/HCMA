@@ -196,12 +196,31 @@ def _run_lean(input_value):
     }
 
 
-def run_tool(herramienta, entrada):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'herramienta': 'tool', 'entrada': 'input_data'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def run_tool(tool, input_data):
     """Dispatcher por herramienta. Solo `lean` está soportada en este guest mínimo."""
-    if herramienta == "lean":
-        return _run_lean(entrada)
+    if tool == "lean":
+        return _run_lean(input_data)
     return "error", {"n_errores": 1,
-                     "salida": f"herramienta no soportada en este guest: {herramienta!r}"}
+                     "salida": f"herramienta no soportada en este guest: {tool!r}"}
 
 
 def handle_one_task(sock, run=run_tool):

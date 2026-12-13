@@ -79,19 +79,19 @@ def main():
              f"lean_bin={lean_bin}")
 
     # impl determinista del skill explicar_lean
-    uno = LA.explicar_teorema(manifest, "T6_recall_puro_iff")
+    uno = LA.explain_theorem(manifest, "T6_recall_puro_iff")
     check("explicar_teorema devuelve NL + enunciado elaborado + hash",
           uno is not None and uno["nombre"] == "T6_recall_puro_iff"
           and uno["nl"].strip() and uno["tipo"].strip() and uno["hash"],
           f"{uno and uno['nombre']} nl={bool(uno and uno['nl'])}")
     check("explicar_teorema(None) para nombre inexistente",
-          LA.explicar_teorema(manifest, "no_existe_xyz") is None)
-    todos = LA.explicar_todos(manifest)
+          LA.explain_theorem(manifest, "no_existe_xyz") is None)
+    todos = LA.explain_all(manifest)
     check("explicar_todos devuelve todas las declaraciones",
           len(todos) == len(decls) and todos[0]["nombre"] == decls[0]["nombre"])
 
     # golden del parser/extractor: pina la atribución NL y el enunciado elaborado de un teorema
-    g = LA.explicar_teorema(manifest, "T6_recall_puro_iff")
+    g = LA.explain_theorem(manifest, "T6_recall_puro_iff")
     check("golden: T6 kind=theorem", g is not None and g["kind"] == "theorem")
     check("golden: T6 tipo elaborado referencia gateDecision/RecallDecision",
           g is not None and "gateDecision" in g["tipo"] and "RecallDecision" in g["tipo"],

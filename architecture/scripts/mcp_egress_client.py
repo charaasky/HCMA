@@ -68,7 +68,26 @@ def ping(sock_path=None, timeout=3.0):
         s.close()
 
 
-def request_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoca=None, hash_accion=None):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'epoca': 'epoch', 'hash_accion': 'action_hash', 'recetas': 'recipes'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def request_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoch=None, action_hash=None):
     """Envía un tools/call MCP ya decidido al daemon. Devuelve (meta, body bytes).
 
     El intent canónico (con args) viaja en meta; nonce/época/hash_accion SEPARADOS (el intent no
@@ -76,25 +95,26 @@ def request_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoca=None, ha
     meta = {"v": 1, "op": "tools/call", "intent": intent}
     if nonce is not None:
         meta["nonce"] = nonce
-    if epoca is not None:
-        meta["epoca"] = epoca
-    if hash_accion is not None:
-        meta["hash_accion"] = hash_accion
+    if epoch is not None:
+        meta["epoca"] = epoch
+    if action_hash is not None:
+        meta["hash_accion"] = action_hash
     return _request(meta, b"", sock_path=sock_path, timeout=timeout)
 
 
-def ingest_mcp(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
+@_accept_legacy_api_keywords
+def ingest_mcp(recipes, sock_path=None, timeout=120.0, nonce=None, epoch=None, action_hash=None):
     """Envía un MANIFIESTO de ingesta (lista de recetas pineadas) al daemon. Devuelve (meta, body).
 
     El manifiesto viaja en meta.recetas; nonce/época/hash_accion SEPARADOS. El daemon valida cada
     receta (hash_schema + args pineadas) y devuelve snapshots content-addressed."""
-    meta = {"v": 1, "op": "ingest", "recetas": recetas}
+    meta = {"v": 1, "op": "ingest", "recetas": recipes}
     if nonce is not None:
         meta["nonce"] = nonce
-    if epoca is not None:
-        meta["epoca"] = epoca
-    if hash_accion is not None:
-        meta["hash_accion"] = hash_accion
+    if epoch is not None:
+        meta["epoca"] = epoch
+    if action_hash is not None:
+        meta["hash_accion"] = action_hash
     return _request(meta, b"", sock_path=sock_path, timeout=timeout)
 
 

@@ -74,7 +74,26 @@ def _record_id(reg, id_campo):
     return hashlib.sha256(json.dumps(reg, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:32]
 
 
-def ingestar(m, contenido, recetas_pineadas):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'contenido': 'content', 'recetas_pineadas': 'pinned_recipes'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def ingest(m, content, pinned_recipes):
     """Proyecta el contenido del daemon ingest y escribe las dos capas.
 
     contenido = [{server_id, tool, result}] (el `result` JSON-RPC ya parseado).
@@ -82,11 +101,11 @@ def ingestar(m, contenido, recetas_pineadas):
     Devuelve {ok, escritos, registros}. Lanza ValueError ante estructura/tipo inválido (rechaza
     toda la corrida: no hay escritura parcial)."""
     escritos = []
-    for item in contenido:
+    for item in content:
         sid = item.get("server_id")
         tool = item.get("tool")
         result = item.get("result")
-        receta = (recetas_pineadas.get(sid) or {}).get(tool)
+        receta = (pinned_recipes.get(sid) or {}).get(tool)
         if receta is None:
             raise ValueError("receta no pineada: %s/%s" % (sid, tool))
         if not isinstance(result, dict):
@@ -126,6 +145,10 @@ def ingestar(m, contenido, recetas_pineadas):
     return {"ok": True, "escritos": len(escritos), "registros": escritos}
 
 
+# Preserve the original public API for existing callers.
+ingestar = ingest
+
+
 if __name__ == "__main__":
     from sqlite_memory import HCMAMemorySQLite
     m = HCMAMemorySQLite(":memory:")
@@ -137,7 +160,7 @@ if __name__ == "__main__":
     contenido = [{"server_id": "proveedor-docs", "tool": "search_docs",
                   "result": {"structuredContent": {"resultados": [
                       {"id": "doc-1", "nombre": "Manual", "precio": 12.5, "activo": True}]}}}]
-    r = ingestar(m, contenido, recetas)
+    r = ingest(m, contenido, recetas)
     print("ingesta:", r)
     print("registro:", m.current_raw("mcp:proveedor-docs:search_docs:doc-1")["value"])
     print("fuente:", m.current_raw("mcp:proveedor-docs:search_docs:doc-1")["fuente"])
