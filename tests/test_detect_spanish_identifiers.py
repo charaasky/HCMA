@@ -21,6 +21,18 @@ class IdentifierDetectionTests(unittest.TestCase):
             self.assertIn(('attribute', 'tarjetas'), names)
             self.assertEqual(result['errors'], [])
 
+    def test_english_resolver_is_not_flagged(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'example.py').write_text(
+                'def _failing_resolver(resolver):\n    return resolver\n'
+                'def resolver_calculo(valor):\n    return valor\n')
+            result = json.loads(subprocess.check_output([sys.executable, str(SCRIPT), str(root), '--json'], text=True))
+            names = {item['name'] for item in result['matches']}
+            self.assertNotIn('_failing_resolver', names)
+            self.assertNotIn('resolver', names)
+            self.assertIn('resolver_calculo', names)
+
     def test_syntax_error_is_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -47,7 +47,7 @@ def _loop_with_memory():
     """Construye un LoopMultiagente con una fachada que tiene memoria real (con conexión SQLite)."""
     m = HCMAMemorySQLite(":memory:")
     facade = MonitorFacade(m, current_epoch=0)
-    loop = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
+    loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = facade
     return loop, m
 
@@ -70,7 +70,7 @@ def test_denies_if_transaction_already_open():
     sock = FakeSock()
     peer.sock = sock
 
-    loop._despachar(peer, {"tipo": "estado"})
+    loop._dispatch(peer, {"tipo": "estado"})
 
     # el loop debió denegar sin llamar a la fachada (el resultado no es un estado válido)
     # y cerrar/revertir la transacción
@@ -97,7 +97,7 @@ def test_rolls_back_if_transaction_remains_open():
     sock = FakeSock()
     peer.sock = sock
 
-    loop._despachar(peer, {"tipo": "estado"})
+    loop._dispatch(peer, {"tipo": "estado"})
 
     # el check debe revertir la transacción y denegar
     check("revierte la transacción abierta DESPUÉS", conn.in_transaction is False)
@@ -127,10 +127,10 @@ def test_no_transaction_between_healthy_operations():
     sock = FakeSock()
     peer.sock = sock
 
-    loop._despachar(peer, {"tipo": "estado"})
+    loop._dispatch(peer, {"tipo": "estado"})
     check("tras op sana 1: sin transacción abierta", conn.in_transaction is False)
 
-    loop._despachar(peer, {"tipo": "estado"})
+    loop._dispatch(peer, {"tipo": "estado"})
     check("tras op sana 2: sin transacción abierta", conn.in_transaction is False)
 
 

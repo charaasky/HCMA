@@ -79,7 +79,7 @@ def _autor(f):
 
 def _key_vista(k):
     import sqlite_memory as SM
-    return SM.sin_prefijo(k or "")
+    return SM.strip_private_prefix(k or "")
 
 
 def facts_payload(facts):

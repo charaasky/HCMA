@@ -35,7 +35,7 @@ def main():
 
     # dueño con caracteres raros (espacios/unicode → ~sha256) borra su privado → direct
     raro = "bob garcía"
-    key_raro = "u:" + SM.dueno_id(raro) + ":banco:pin"
+    key_raro = "u:" + SM.canonical_owner_id(raro) + ":banco:pin"
     check("dueño (unicode → ~sha256) borra su privado → direct",
           SM.deletion_route(key_raro, raro, n_users_active=5) == "direct")
 

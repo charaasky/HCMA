@@ -93,7 +93,7 @@ def _extract_frame(peer):
     return obj
 
 
-class LoopMultiagente:
+class MultiAgentLoop:
     """Event loop: multiplexa N peers y ejecuta una op completa por vez (single-writer)."""
 
     @property
@@ -131,7 +131,7 @@ class LoopMultiagente:
         self.agent_count = 0       # contadores SEPARADOS (#2): los agentes no pueden ahogar gobernanza
         self.n_gob = 0
         self._seq = 0            # contador de sesión (reinicia por proceso, ver _nueva_sesion)
-        self._boot_id = self._leer_boot_id()  # irrepetible entre reinicios (P0 Fable)
+        self._boot_id = self._read_boot_id()  # irrepetible entre reinicios (P0 Fable)
         self._instancia = uuid.uuid4().hex[:8]  # irrepetible entre RESTARTS (#3): boot_id es por SO
         for s in self.lsocks:
             s.setblocking(False)
@@ -141,7 +141,7 @@ class LoopMultiagente:
             self.sel.register(gov_sock, selectors.EVENT_READ, data="gobernanza")
 
     @staticmethod
-    def _leer_boot_id():
+    def _read_boot_id():
         """Read the kernel boot ID, using a deterministic fallback when unavailable. Boot ID plus counter prevents session identifiers from recurring across monitor restarts and inheriting old persisted session state."""
         try:
             with open("/proc/sys/kernel/random/boot_id", "r") as f:
@@ -158,7 +158,7 @@ class LoopMultiagente:
         inst = getattr(self, "_instancia", "") or ""
         return f"{self._boot_id[:8]}:{inst}:{self._seq}" if inst else f"{self._boot_id[:8]}:{self._seq}"
 
-    def _aceptar(self, listen_sock, governance=False):
+    def _accept(self, listen_sock, governance=False):
         conn, _ = listen_sock.accept()
         # (#2) límites SEPARADOS: un agente que satura su tope no debe dejar sin servicio al socket
         # de gobernanza (por donde el humano rehabilita incident_lifecycle / revoca hechos).
@@ -201,7 +201,7 @@ class LoopMultiagente:
             self._open_session(peer)
 
     @staticmethod
-    def _leer(peer):
+    def _read(peer):
         """Read available data without blocking and return complete frames."""
         frames = []
         try:
@@ -242,7 +242,7 @@ class LoopMultiagente:
             return None
         return getattr(mem, "conn", None)
 
-    def _despachar(self, peer, op):
+    def _dispatch(self, peer, op):
         """Ejecuta UNA op en la fachada y responde.
 
         CONDICIÓN P0 #2 (Fable multiagente): con conexión SQLite compartida, NINGUNA transacción
@@ -358,7 +358,7 @@ class LoopMultiagente:
             except Exception:
                 pass
 
-    def _saludar(self, peer, frame):
+    def _greet(self, peer, frame):
         """Process the launcher's initial identity frame and complete the session identity.
 
         The greeting is fire-and-forget. An extra response would disrupt the
@@ -470,20 +470,20 @@ class LoopMultiagente:
                 if isinstance(key.data, tuple) and key.data[0] == "agente":
                     # Agent listening socket (regular or vsock).
                     try:
-                        self._aceptar(key.data[1], governance=False)
+                        self._accept(key.data[1], governance=False)
                     except OSError:
                         continue
                     continue
                 if key.data == "gobernanza":
                     # Human governance listening socket.
                     try:
-                        self._aceptar(self.gov_sock, governance=True)
+                        self._accept(self.gov_sock, governance=True)
                     except OSError:
                         continue
                     continue
                 peer = key.data
                 try:
-                    frames = LoopMultiagente._leer(peer)
+                    frames = MultiAgentLoop._read(peer)
                 except PeerClosed:
                     # Normal EOF/reset is not an escape attempt. Close the session and reclaim tasks
                     # without recording an incident.
@@ -499,13 +499,13 @@ class LoopMultiagente:
                     # before starting the agent. A late greeting is rejected as an unknown op.
                     if op.get("tipo") == "saludo_sesion" and not peer.saludado and peer.ops == 0:
                         try:
-                            self._saludar(peer, op)
+                            self._greet(peer, op)
                         except Exception:
                             self._close(peer)
                             break
                         continue
                     try:
-                        self._despachar(peer, op)
+                        self._dispatch(peer, op)
                     except Exception:
                         # transporte/protocolo O excepción inesperada: cierra SOLO este peer, nunca
                         # el loop (regresión #1: un op no-dict podía llegar a op.get() fuera del try
@@ -522,7 +522,18 @@ class LoopMultiagente:
                     self._close(peer)
 
 
-def servir(facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
+    # Legacy method aliases for integrations that referenced the monitor internals.
+    _leer_boot_id = _read_boot_id
+    _aceptar = _accept
+    _leer = _read
+    _despachar = _dispatch
+    _saludar = _greet
+
+
+LoopMultiagente = MultiAgentLoop
+
+
+def serve(facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
            vsock_sock=None):
     """Punto de entrada: corre el event loop multiagente (agente + gobernanza) hasta el cierre.
 
@@ -530,7 +541,11 @@ def servir(facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
     incident_lifecycle (allowlist GOBERNANZA_OPS). `vsock_sock` es el socket del virtio-vsock (opcional):
     los peers que entran por ahí reciben la identidad estable de canal "vsock" (#21). Corre en el
     MISMO hilo/selector: nunca hay un segundo escritor SQLite."""
-    loop = LoopMultiagente(facade, listen_sock, gov_sock=gov_sock,
+    loop = MultiAgentLoop(facade, listen_sock, gov_sock=gov_sock,
                            max_conns=max_conns, idle_timeout=idle_timeout,
                            vsock_sock=vsock_sock)
     loop.run()
+
+
+# Historical public entry point.
+servir = serve

@@ -145,11 +145,11 @@ def test_decision_without_network():
 
 def test_tools_call_ok_y_ledger():
     cfg = _cfg()
-    llamadas = []
+    calls = []
     ledger = {}
 
     def fake_post(server, payload, session_id=None, resolver=None, ssl_context=None):
-        llamadas.append((payload.get("method"), session_id))
+        calls.append((payload.get("method"), session_id))
         if payload.get("method") == "initialize":
             return 200, {"Mcp-Session-Id": "sess-1"}, b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}'
         if payload.get("method") == "tools/call":
@@ -173,8 +173,8 @@ def test_tools_call_ok_y_ledger():
         MD._post_jsonrpc, MD._register_ledger = orig_post, orig_ledger
 
     check("tools/call ok", r.get("ok") is True)
-    check("flujo initialize -> tools/call", [c[0] for c in llamadas] == ["initialize", "tools/call"])
-    check("session id capturado y reenviado", llamadas[1][1] == "sess-1")
+    check("flujo initialize -> tools/call", [c[0] for c in calls] == ["initialize", "tools/call"])
+    check("session id capturado y reenviado", calls[1][1] == "sess-1")
     check("contenido devuelto", b"ok" in body)
     check("ledger registra hash_accion/nonce/epoca", ledger == {"hash_accion": "ha1", "nonce": "n1", "epoca": 3})
 
@@ -198,11 +198,11 @@ def test_recipe_configuration():
 
 def test_ingest_ok_y_ledger():
     cfg = _cfg_receta()
-    llamadas = []
+    calls = []
     ledger = {}
 
     def fake_post(server, payload, session_id=None, resolver=None, ssl_context=None):
-        llamadas.append(payload.get("method"))
+        calls.append(payload.get("method"))
         if payload.get("method") == "initialize":
             return 200, {"Mcp-Session-Id": "sess-1"}, b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"x"}}'
         if payload.get("method") == "tools/call":
@@ -223,7 +223,7 @@ def test_ingest_ok_y_ledger():
         MD._post_jsonrpc, MD._register_ledger_ingest = orig_post, orig_ledger
 
     check("ingest ok", r.get("ok") is True)
-    check("ingest flujo initialize->tools/call por receta", llamadas == ["initialize", "tools/call"])
+    check("ingest flujo initialize->tools/call por receta", calls == ["initialize", "tools/call"])
     check("ingest devuelve snapshot content-addressed", r["resultados"][0]["sha256_result"]
           == hashlib.sha256(b'{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}').hexdigest())
     check("ingest ledger tool_id implícito (hash_accion del manifiesto)",

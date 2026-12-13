@@ -18,6 +18,7 @@ import hcma_services as services
 import tool_guest as guest
 import execution_ledger
 import lean_spec_audit as lean_audit
+import monitor_multiplex as multiplex
 from hcma._core import sqlite_memory as storage
 from hcma._core import hcma_recall as recall
 
@@ -96,6 +97,23 @@ class KeywordMigrationTest(unittest.TestCase):
             self.assertEqual([entry["estado"] for entry in entries], ["enviado", "enviado"])
             with self.assertRaises(TypeError):
                 ledger.register("tool", "hash", "three", 1, estado="enviado", state="enviado")
+
+    def test_monitor_loop_legacy_aliases(self):
+        self.assertIs(multiplex.LoopMultiagente, multiplex.MultiAgentLoop)
+        self.assertIs(multiplex.servir, multiplex.serve)
+        self.assertIs(multiplex.MultiAgentLoop._leer, multiplex.MultiAgentLoop._read)
+        self.assertIs(multiplex.MultiAgentLoop._despachar, multiplex.MultiAgentLoop._dispatch)
+        self.assertIs(multiplex.MultiAgentLoop._saludar, multiplex.MultiAgentLoop._greet)
+
+    def test_memory_helper_legacy_aliases(self):
+        self.assertIs(storage.dueno_id, storage.canonical_owner_id)
+        self.assertIs(storage.prefijo_privado, storage.private_key_prefix)
+        self.assertIs(storage.sin_prefijo, storage.strip_private_prefix)
+        self.assertIs(storage.dueno_de, storage.owner_from_key)
+        self.assertEqual(storage.strip_private_prefix("u:alice:favorite"), "favorite")
+        self.assertEqual(storage.owner_from_key("u:alice:favorite"), "alice")
+        self.assertEqual(storage.private_key_prefix(user="alice"), "u:alice:")
+        self.assertTrue(storage._es_tombstone_key("u:alice:revocado:favorite"))
 
     def test_memory_user_keywords_preserve_private_scope(self):
         memory = storage.HCMAMemorySQLite(":memory:")

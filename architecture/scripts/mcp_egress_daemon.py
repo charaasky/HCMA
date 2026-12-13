@@ -467,7 +467,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
             if not isinstance(recetas, list) or not recetas:
                 raise Blocked("ingest requiere 'recetas' (lista no vacía)")
             results = []
-            contenido = []
+            ingested_content = []
             for r in recetas:
                 if not isinstance(r, dict):
                     raise Blocked("cada receta del manifiesto debe ser dict")
@@ -493,7 +493,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                     "n_bytes": len(body), "status": st,
                     "ok": err is None, "error": str(err)[:300] if err else None,
                 })
-                contenido.append({"server_id": sid, "tool": tool, "result": result})
+                ingested_content.append({"server_id": sid, "tool": tool, "result": result})
                 _audit({"ts": round(time.time(), 3), "peer_uid": peer_uid, "op": op,
                         "server_id": sid, "tool": tool, "hash_schema": hs,
                         "arg_keys": _arg_keys(args),
@@ -505,7 +505,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
             # efecto REAL ejecutado => ledger externo (tool_id='mcp_ingesta', hash del manifiesto)
             _register_ledger_ingest(meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
             return ({"ok": True, "resultados": results},
-                    json.dumps(contenido, ensure_ascii=False).encode("utf-8"))
+                    json.dumps(ingested_content, ensure_ascii=False).encode("utf-8"))
 
         raise Blocked("op desconocida")
     except Blocked as e:

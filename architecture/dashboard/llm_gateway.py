@@ -1829,12 +1829,12 @@ _ANAFORA_RE = re.compile(
     re.IGNORECASE)
 
 
-def _resolve_anaphora(query, valor):
+def _resolve_anaphora(query, previous_value):
     """Substitutes the reference to the previous result ('that', 'the result', ...) with its numeric
     value, so the decomposer continues the previous calculation.
 
     "y eso sumado a veintiuno menos dos?" -> "y -2 sumado a veintiuno menos dos?"."""
-    return _ANAFORA_RE.sub(f"{valor:.4g}", query or "")
+    return _ANAFORA_RE.sub(f"{previous_value:.4g}", query or "")
 
 
 import functools as _user_compat_functools

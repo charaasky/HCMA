@@ -302,7 +302,7 @@ def _accept_legacy_user_keyword(function):
 
 
 @_accept_legacy_user_keyword
-def dueno_id(user):
+def canonical_owner_id(user):
     """Id de dueño estable y seguro para la key. Username válido => tal cual; si no (mayúsculas,
     espacios, unicode…) => '~' + sha256 (el '~' no es válido en usernames crudos: inyectivo).
     Vacío/None => ValueError (fail-closed: un privado exige dueño autenticado)."""
@@ -317,13 +317,13 @@ def dueno_id(user):
 
 
 @_accept_legacy_user_keyword
-def prefijo_privado(user):
-    return PRIV_PREFIX + dueno_id(user) + ":"
+def private_key_prefix(user):
+    return PRIV_PREFIX + canonical_owner_id(user) + ":"
 
 
 @_accept_legacy_user_keyword
 def private_key(user, key):
-    return prefijo_privado(user) + key
+    return private_key_prefix(user) + key
 
 
 def is_private(key):
@@ -343,7 +343,7 @@ def is_inventory_key(key):
     return isinstance(key, str) and key.casefold().startswith("inventario:")
 
 
-def sin_prefijo(key):
+def strip_private_prefix(key):
     """Key sin el prefijo de dueño (para mostrar y para la cobertura del gate)."""
     if is_private(key):
         partes = key.split(":", 2)
@@ -352,7 +352,7 @@ def sin_prefijo(key):
     return key
 
 
-def dueno_de(key):
+def owner_from_key(key):
     """Dueño (dueno_id) de una key privada, o None si es pública."""
     if is_private(key):
         partes = key.split(":", 2)
@@ -372,10 +372,10 @@ def deletion_route(key, author, n_users_active):
 
     Público (`dueno_de` = None) cae en 'quorum' (salvo mono-usuario): no hay dueño que pueda
     reclamar self-deletion."""
-    dueno = dueno_de(key)
+    dueno = owner_from_key(key)
     if dueno is not None:
         try:
-            if dueno_id(author) == dueno:
+            if canonical_owner_id(author) == dueno:
                 return "direct"
         except ValueError:
             pass
@@ -384,7 +384,7 @@ def deletion_route(key, author, n_users_active):
     return "quorum"
 
 
-def _es_tombstone_key(key):
+def _is_tombstone_key(key):
     """¿`key` es la key de un tombstone de revocación? Público `revocado:<k>` o privado
     `u:<dueño>:revocado:<k>`. Se usa para no auto-bloquear los propios tombstones."""
     if not isinstance(key, str):
@@ -397,12 +397,12 @@ def _es_tombstone_key(key):
     return False
 
 
-def _es_internal_key(key):
+def _is_internal_key(key):
     """¿`key` es una clave INTERNA (tombstone `revocado:` o memo `intento:`), no un hecho de usuario?
 
     `purge_user` la usa para NO re-tombstonear claves internas al borrar la cuenta: un `delete()`
     sobre `u:<dueño>:revocado:<k>` crearía un tombstone anidado `u:<dueño>:revocado:revocado:<k>`."""
-    if _es_tombstone_key(key):
+    if _is_tombstone_key(key):
         return True
     if key.startswith("intento:"):
         return True
@@ -423,7 +423,7 @@ def _tombstone_key(key):
     return "revocado:" + key
 
 
-def _original_key_de_tombstone(tkey):
+def _key_from_tombstone(tkey):
     """Reconstruye la key ORIGINAL desde la key del tombstone (para citar en la negativa)."""
     if tkey.startswith("revocado:"):
         return tkey[len("revocado:"):]
@@ -444,7 +444,7 @@ def _intent_key(key):
     return "intento:" + key
 
 
-def _entidad_valida(entidad):
+def _is_valid_entity(entidad):
     """Una ENTIDAD es una key raíz (`<entidad>:*`). `u` o `u:*` NO lo son: son el namespace
     privado y permitirlas como target/entidad volcaría los privados de TODOS los usuarios."""
     return (isinstance(entidad, str) and bool(entidad.strip())
@@ -463,7 +463,7 @@ def _scope_sql(col, user):
     Usa substr (comparación exacta, case-sensitive) en vez de LIKE (case-insensitive en SQLite)."""
     if user is None or str(user).strip() == "":
         return "substr(%s,1,2) <> 'u:'" % col, []
-    pref = prefijo_privado(user)
+    pref = private_key_prefix(user)
     return "(substr(%s,1,2) <> 'u:' OR substr(%s,1,%d) = ?)" % (col, col, len(pref)), [pref]
 
 
@@ -493,6 +493,17 @@ def _enc(v):
 
 def _dec(s):
     return json.loads(s)
+
+
+# Keep historical helper names for integrations and existing imports.
+dueno_id = canonical_owner_id
+prefijo_privado = private_key_prefix
+sin_prefijo = strip_private_prefix
+dueno_de = owner_from_key
+_es_tombstone_key = _is_tombstone_key
+_es_internal_key = _is_internal_key
+_original_key_de_tombstone = _key_from_tombstone
+_entidad_valida = _is_valid_entity
 
 
 class HCMAMemorySQLite:
@@ -1404,7 +1415,7 @@ class HCMAMemorySQLite:
         """Alcance: primero el alias PRIVADO del usuario (`u:<dueño>:alias:<s>`), luego el público.
         Un alias privado de otro usuario nunca se consulta."""
         if user is not None and str(user).strip():
-            pref = prefijo_privado(user)
+            pref = private_key_prefix(user)
             r = self._public_or_legacy_alias(surface, pref)
             if r is not None:
                 return r
@@ -1417,7 +1428,7 @@ class HCMAMemorySQLite:
         distintas)."""
         if user is None or not str(user).strip():
             return None
-        return self._public_or_legacy_alias(surface, prefijo_privado(user))
+        return self._public_or_legacy_alias(surface, private_key_prefix(user))
 
     def _public_or_legacy_alias(self, surface, prefijo):
         """Devuelve (target, tier) para una surface de alias tipada, o None (P0-B).
@@ -1446,7 +1457,7 @@ class HCMAMemorySQLite:
         La DETECCIÓN de la relación de alias NO se hace acá (sería dependiente de idioma): la
         propone el LLM en escritura (agnóstico de idioma) y queda claimed hasta confirmación."""
         surface = _norm_slug(surface)
-        if not surface or not target or not _entidad_valida(target):
+        if not surface or not target or not _is_valid_entity(target):
             return None
         existing = self.alias_target(target, usuario=private_user)
         while existing is not None:
@@ -1503,14 +1514,14 @@ class HCMAMemorySQLite:
         Se usa en el salto 2 de alias (bloque de mundo cerrado, dictamen
         fable_propiedad_llm_fable.md): la PROPIEDAD es semántica y la selecciona el LLM, pero la
         evidencia inyectada es determinista (conjunto + orden)."""
-        if not _entidad_valida(entidad):
+        if not _is_valid_entity(entidad):
             return []
         out = []
         # Alcance: la entidad pública `<entidad>:*` + la privada PROPIA `u:<dueño>:<entidad>:*`.
         # Nunca la privada de otro (el prefijo exacto se compara con substr, no con LIKE).
         prefs = [entidad + ":"]
         if user is not None and str(user).strip():
-            prefs.append(prefijo_privado(user) + entidad + ":")
+            prefs.append(private_key_prefix(user) + entidad + ":")
         for pref in prefs:
             for r in self.conn.execute(
                     "SELECT * FROM facts WHERE substr(key,1,?) = ? AND authority=1 AND stale=0 "
@@ -1518,7 +1529,7 @@ class HCMAMemorySQLite:
                 f = self._fact(r)
                 f["prop"] = f["key"][len(pref):]
                 out.append(f)
-        out.sort(key=lambda f: sin_prefijo(f["key"]))
+        out.sort(key=lambda f: strip_private_prefix(f["key"]))
         return out
 
     def get_version(self, key, version):
@@ -1701,7 +1712,7 @@ class HCMAMemorySQLite:
         otra, se saltea (no se re-escribe tombstone)."""
         if not isinstance(owner, str) or not owner.strip():
             raise ValueError("owner is required")
-        owner_id = dueno_id(owner)
+        owner_id = canonical_owner_id(owner)
         c = self.conn
         # cualquier versión NO-stale (verified O claimed) del dueño: un claim privado también es
         # dato del usuario y debe irse con la cuenta.
@@ -1710,7 +1721,7 @@ class HCMAMemorySQLite:
             ("u:" + owner_id + ":%",)).fetchall()]
         # (fix) no purgar claves INTERNAS del dueño (tombstone `revocado:` / memo `intento:`):
         # delete() sobre ellas crearía un tombstone anidado (`u:<dueño>:revocado:revocado:...`).
-        priv = [k for k in priv if not _es_internal_key(k)]
+        priv = [k for k in priv if not _is_internal_key(k)]
         pub = []
         if delete_public:
             pub = [r["key"] for r in c.execute(
@@ -1770,9 +1781,9 @@ class HCMAMemorySQLite:
             "(key LIKE 'revocado:%' OR key LIKE 'u:%:revocado:%') AND authority=1").fetchall()
         out = []
         for r in rows:
-            out.append({"key": _original_key_de_tombstone(r["key"]),
+            out.append({"key": _key_from_tombstone(r["key"]),
                         "value": _dec(r["value"]),
-                        "dueno": dueno_de(r["key"])})
+                        "dueno": owner_from_key(r["key"])})
         self._revocaciones_cache = out
         return out
 
@@ -1819,7 +1830,7 @@ class HCMAMemorySQLite:
         """True si el write a una key revocada es ambiguo (value distinto al revocado, sin intent
         ni memo): el humano debe declarar 'supersede' (valor nuevo) o 'relearn' (mismo contenido).
         Es la señal que la FACHADA usa para 'repreguntar'; el store sigue deny-by-(key,value)."""
-        if _es_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
+        if _is_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
             return False
         t = self.current(_tombstone_key(key))
         if t is None:
@@ -1839,7 +1850,7 @@ class HCMAMemorySQLite:
 
         Alcance (dictamen Fable #3/#4): el tombstone vive bajo el MISMO dueño; NO hay comparación
         cross-key (una revocación de A no bloquea la escritura de B, ni siquiera con el mismo value)."""
-        if _es_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
+        if _is_tombstone_key(key) or key.startswith("revocacion_pendiente:"):
             return None
         t = self.current(_tombstone_key(key))
         if t is None:
@@ -3005,9 +3016,9 @@ class HCMAMemorySQLite:
                 if signature_seq is not None:
                     row = self.conn.execute(
                         "SELECT hash FROM facts_log WHERE seq=?", (int(signature_seq),)).fetchone()
-                    store_head_at_firma = row[0] if row else None
-                    detached_signature = bool(store_head_at_firma is None
-                                              or store_head_at_firma != signature_head)
+                    store_head_at_signature = row[0] if row else None
+                    detached_signature = bool(store_head_at_signature is None
+                                              or store_head_at_signature != signature_head)
             return {"integra": integra, "ancla_seq": anchor_seq, "ancla_head": anchor_head,
                     "store_seq": seq_max, "store_head": head,
                     "store_head_at_anchor": store_head_at_anchor,

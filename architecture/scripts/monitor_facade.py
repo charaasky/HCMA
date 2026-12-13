@@ -400,7 +400,7 @@ class MonitorFacade:
             # (fail-closed: nunca cae al genérico "humano" ni al session_id).
             import sqlite_memory as SM
             try:
-                SM.dueno_id(op.get("usuario"))
+                SM.canonical_owner_id(op.get("usuario"))
             except ValueError as e:
                 return {"ok": False, "detalle": f"write rejected: {e}"}
             privado_de = op.get("usuario")
@@ -604,7 +604,7 @@ class MonitorFacade:
         if alcance == "privado":
             import sqlite_memory as SM
             try:
-                SM.dueno_id(user)
+                SM.canonical_owner_id(user)
             except ValueError as e:
                 return {"ok": False, "detalle": f"write rejected: {e}"}
             key = SM.private_key(user, key)
