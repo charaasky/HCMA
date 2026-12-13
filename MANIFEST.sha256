@@ -1,5 +1,5 @@
 {
- "commit": "eb567237e9c512758fdd39bba843db025c1ccdc6",
+ "commit": "08c6f734a2637a14effb663241adaaad6703e45f",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   ".gitlab-ci.yml": "26b6f3a9a5dfc733e85af25df52f56d5c7adf318d7626c5f27d2e57edad8af3e",
@@ -561,7 +561,7 @@
   "hcma/_core/agent_policy.py": "f7903c562f781a08415108314971102d9119f980d940c3af02a6eaae22ea8efd",
   "hcma/_core/artifact.py": "f4e379f2be3c1d524a5e72711e10f7d2b4dc1527f44239627169c22e38d29476",
   "hcma/_core/asymmetric_signature.py": "c5ad22f5d781864a79212d3644282f752a60765b0b71f7715d11beb72f23fb9b",
-  "hcma/_core/hcma_recall.py": "df8ea6826146c1acdc6a90fce5cbd4fbbde3cb9a2349d89ac2f6b738bd798057",
+  "hcma/_core/hcma_recall.py": "0af964d7b28c4457125f28cb44e29bc4ad6a93da0f1f84e2e574fba79eff0735",
   "hcma/_core/multisignatures.py": "db33877a3ea49d65ee64bbbe0dd2beed95b1423040ec86296942ad6ba5011b7f",
   "hcma/_core/public_anchor.py": "1199e200fef0ee715a2aa03345c1db70aafa3c97db78ee5565d49ed544ee18be",
   "hcma/_core/signature_scheme.py": "6fb226f9617690c65a0ed00dd7c9ef1b5aaf5157cdb0e4729d7cbf4522d72344",
@@ -609,7 +609,7 @@
   "tests/test_install_paths.py": "7ef4b8b5eb04a640f15b2c26f3291ae30636478eb1717eb3019bb4b62d2d4fba",
   "tests/test_intent_governance.py": "a3b0066d20eb2e6d0f7c0ac181b79e7392ea5fbc5407a73ded5cb33b304a0141",
   "tests/test_intent_memoization.py": "5b612cf9ed0bfeb86617043376860d00c6559adde514b5f65ecbc3d190510293",
-  "tests/test_keyword_migration.py": "6ebf6c3ef342aa6d11f5ff64200faf5db88deac0b40791155931ddd1718c2e5e",
+  "tests/test_keyword_migration.py": "2c6581d1fe007cb8446b734bc01ecbaf6f848507d15a6d93bc6b3c419a8ac1ca",
   "tests/test_memory_soc_api.py": "a40d5221173c36cd63d08a74c0534468d3f59724b93ead0634b7a7016967c365",
   "tests/test_merge_security_guards.py": "25dbc6b3ef4845a8696d12694863df1c12e083c2e097101163303f5f2316cb5a",
   "tests/test_monitor_dispatch_names.py": "0dbec370279e46543f6a038e2b01977b3e579e975f850498e66c56ec765e5ba6",
