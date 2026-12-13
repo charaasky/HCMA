@@ -72,7 +72,9 @@ def main():
 
 # Historical function names remain available.
 _limpiar_uds_stale = _cleanup_stale_uds
+_legacy_limpiar_uds_stale = _limpiar_uds_stale
 _limpiar_api_stale = _cleanup_stale_api
+_legacy_limpiar_api_stale = _limpiar_api_stale
 
 
 if __name__ == "__main__":

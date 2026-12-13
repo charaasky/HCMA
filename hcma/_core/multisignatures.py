@@ -31,6 +31,7 @@ DOMAIN_VOTE_ACTION = "voto_accion_gobernada"
 DOMAIN_ROTATE_PUBKEY = "rotar_pubkey"
 DOMAIN_SPEC_RATIFICATION = "spec_ratificacion"
 DOMAIN_SPEC_RATIFICACION = DOMAIN_SPEC_RATIFICATION  # Legacy public alias.
+LEGACY_DOMAIN_SPEC_RATIFICACION = DOMAIN_SPEC_RATIFICACION
 DOMAINS = (DOMAIN_VOTE_REVOCATION, DOMAIN_VOTE_CHANGE_QUORUM, DOMAIN_VOTE_ACTION,
            DOMAIN_ROTATE_PUBKEY, DOMAIN_SPEC_RATIFICATION)
 
@@ -195,8 +196,11 @@ def verify_ratification(theorem, declaration_hash, state, language, note, author
 
 # Legacy API aliases preserve callers that imported the Spanish names.
 message_ratificacion = message_ratification
+legacy_message_ratificacion = message_ratificacion
 sign_ratificacion = sign_ratification
+legacy_sign_ratificacion = sign_ratificacion
 verify_ratificacion = verify_ratification
+legacy_verify_ratificacion = verify_ratificacion
 
 
 if __name__ == "__main__":

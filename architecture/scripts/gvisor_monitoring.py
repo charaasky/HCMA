@@ -185,7 +185,9 @@ def process_exit(m, session_id, agent_id, returncode):
 
 # Historical function names remain available.
 procesar_log = process_log
+legacy_procesar_log = procesar_log
 procesar_exit = process_exit
+legacy_procesar_exit = procesar_exit
 
 
 if __name__ == "__main__":

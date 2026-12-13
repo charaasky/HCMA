@@ -743,4 +743,6 @@ def chunks_block(chunks):
 
 # Historical function names remain available.
 _autor = _fact_author
+_legacy_autor = _autor
 _key_vista = _visible_key
+_legacy_key_vista = _key_vista

@@ -422,7 +422,9 @@ def run():
 
 # Historical entry points remain available.
 _contiene = _contains_tokens
+_legacy_contiene = _contiene
 _correr_episodio = _run_episode
+_legacy_correr_episodio = _correr_episodio
 
 if __name__ == "__main__":
     sys.exit(run())

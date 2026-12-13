@@ -278,7 +278,9 @@ def main():
 
 # Historical function names remain available.
 _es_source_math = _is_source_math
+_legacy_es_source_math = _es_source_math
 _tiene_source_math = _has_source_math
+_legacy_tiene_source_math = _tiene_source_math
 
 
 if __name__ == "__main__":

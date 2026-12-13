@@ -602,3 +602,4 @@ def record_usage(m, skill_id, skills_version, result_refs, success=True):
 
 # Historical function names remain available.
 arbol_skills = skills_tree
+legacy_arbol_skills = arbol_skills

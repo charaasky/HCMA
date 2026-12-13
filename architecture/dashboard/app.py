@@ -2911,18 +2911,23 @@ def main():
 
 # Historical function names remain available.
 _es_ip_private = _is_private_ip
+_legacy_es_ip_private = _es_ip_private
 
 
 # Historical function names remain available.
 _memory_arbol = _memory_tree
+_legacy_memory_arbol = _memory_arbol
 _persistir_forecast = _persist_forecast
+_legacy_persistir_forecast = _persistir_forecast
 
 
 # Historical private helper name for existing integrations.
 _incidente_op_via_monitor = _incident_op_via_monitor
+_legacy_incidente_op_via_monitor = _incidente_op_via_monitor
 
 
 _parchar_rehabilitar_via_monitor = _patch_and_rehabilitate_via_monitor  # Historical private alias.
+_legacy_parchar_rehabilitar_via_monitor = _parchar_rehabilitar_via_monitor
 
 
 if __name__ == "__main__":

@@ -146,8 +146,11 @@ def verify(fresh=False, fresh_check=None):
 
 # Legacy Python API names; command-line verbs stay unchanged.
 generar_clave = generate_key
+legacy_generar_clave = generar_clave
 firmar = sign
+legacy_firmar = firmar
 verificar = verify
+legacy_verificar = verificar
 
 if __name__ == "__main__":
     args = sys.argv[1:]

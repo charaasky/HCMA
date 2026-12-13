@@ -58,6 +58,7 @@ class InvalidIntentError(ValueError):
 _PATH_RE = re.compile(r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*\Z")
 _KEY_RE = re.compile(r"^[A-Za-z0-9._~-]+\Z")
 _CLAVE_RE = _KEY_RE  # Legacy private alias.
+_legacy_CLAVE_RE = _CLAVE_RE
 
 # (MCP, Fable M0) IDs del catálogo gobernado: allowlist POSITIVA (no denylist). server_id y tool
 # son IDs catalogados, no URLs ni metadatos de red. hash_schema es el digest del schema PINEADO

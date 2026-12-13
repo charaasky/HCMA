@@ -74,6 +74,7 @@ def process_px(m, session_id, agent_id, lines):
 
 # Historical function names remain available.
 procesar_px = process_px
+legacy_procesar_px = procesar_px
 
 
 if __name__ == "__main__":

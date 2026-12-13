@@ -71,6 +71,7 @@ def process_audit(m, session_id, agent_id, lines):
 
 # Historical function names remain available.
 procesar_audit = process_audit
+legacy_procesar_audit = procesar_audit
 
 
 if __name__ == "__main__":

@@ -326,8 +326,11 @@ def render_claimed(decision, user=None):
 
 # Historical helper names remain available.
 _sin_prefijo = _strip_private_prefix
+_legacy_sin_prefijo = _sin_prefijo
 autor_de = author_of
+legacy_autor_de = autor_de
 es_propio = is_own_fact
+legacy_es_propio = es_propio
 
 
 if __name__ == "__main__":

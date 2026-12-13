@@ -70,8 +70,11 @@ ALL_AGENT_RESERVED_NAMESPACES = AGENT_RESERVED_NAMESPACES + AGENT_RESERVED_NAMES
 
 # Previous public names remain available for existing integrations.
 RESERVADOS_AGENTE = AGENT_RESERVED_NAMESPACES
+LEGACY_RESERVADOS_AGENTE = RESERVADOS_AGENTE
 RESERVADOS_AGENTE_EXTRA = AGENT_RESERVED_NAMESPACES_EXTRA
+LEGACY_RESERVADOS_AGENTE_EXTRA = RESERVADOS_AGENTE_EXTRA
 RESERVADOS_AGENTE_TODOS = ALL_AGENT_RESERVED_NAMESPACES
+LEGACY_RESERVADOS_AGENTE_TODOS = RESERVADOS_AGENTE_TODOS
 
 # Categorías Unicode que no tienen lugar en una clave de agente: control, formato (ancho cero,
 # soft hyphen, bidi), sustitutos, uso privado, sin asignar, separadores de línea/párrafo.
@@ -191,7 +194,9 @@ def agent_key_violation(key):
 
 # Historical function names remain available.
 _es_letra_o_marca = _is_letter_or_mark
+_legacy_es_letra_o_marca = _es_letra_o_marca
 
 
 # Historical function names remain available.
 _quitar_invisibles = _remove_invisibles
+_legacy_quitar_invisibles = _quitar_invisibles

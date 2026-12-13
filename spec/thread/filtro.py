@@ -147,6 +147,7 @@ def evaluate(statement, truth_content, variant="determinista", **kwargs):
 
 # Legacy API name for existing integrations.
 evaluar = evaluate
+legacy_evaluar = evaluar
 
 if __name__ == "__main__":
     print(evaluate("La capital de Francia es París", "La capital de Francia es París"))

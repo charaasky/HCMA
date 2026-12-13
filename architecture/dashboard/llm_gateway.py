@@ -1587,6 +1587,7 @@ _NUMBER_WORDS = {
     "hundred": 100, "thousand": 1000, "million": 1000000, "billion": 1000000000,
 }
 _NUM_PALABRAS = _NUMBER_WORDS  # Historical alias.
+_legacy_NUM_PALABRAS = _NUM_PALABRAS
 
 
 def _has_number(q):
@@ -2171,3 +2172,4 @@ def extract_facts(messages):
 
 # Historical names remain available for existing integrations.
 _parece_conteo_letras = _looks_like_letter_count
+_legacy_parece_conteo_letras = _parece_conteo_letras

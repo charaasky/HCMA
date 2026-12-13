@@ -106,6 +106,7 @@ def _norm_ascii(s) -> str:
 
 # Historical helper name.
 _sin_prefijo = _strip_private_prefix
+_legacy_sin_prefijo = _sin_prefijo
 
 
 def _char_ngrams(s, n=(3, 4)):

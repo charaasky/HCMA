@@ -347,12 +347,19 @@ def main():
 
 # Historical Python API names; command-line commands are unchanged.
 _VMM_ACTIVO = _ACTIVE_VMM
+_legacy_VMM_ACTIVO = _VMM_ACTIVO
 SERVICIO_VM = VM_SERVICE
+LEGACY_SERVICIO_VM = SERVICIO_VM
 SERVICIOS = SERVICES
+LEGACY_SERVICIOS = SERVICIOS
 SERVICIOS_JOURNAL = JOURNAL_SERVICES
+LEGACY_SERVICIOS_JOURNAL = SERVICIOS_JOURNAL
 ACCIONES = ACTIONS
+LEGACY_ACCIONES = ACCIONES
 cmd_servicio = cmd_service
+legacy_cmd_servicio = cmd_servicio
 _leer_config = _read_config
+_legacy_leer_config = _leer_config
 
 
 if __name__ == "__main__":

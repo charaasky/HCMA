@@ -440,6 +440,7 @@ def resolve_clarification(clarif_id, intent):
 
 # Historical function names remain available.
 grupos_por_alcance = groups_by_scope
+legacy_grupos_por_alcance = grupos_por_alcance
 
 
 if __name__ == "__main__":

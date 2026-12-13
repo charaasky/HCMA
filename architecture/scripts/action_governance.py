@@ -435,6 +435,7 @@ def mark_used(m, key_authorization, session_id=None):
 
 # Historical function names remain available.
 marcar_usada = mark_used
+legacy_marcar_usada = marcar_usada
 
 
 if __name__ == "__main__":

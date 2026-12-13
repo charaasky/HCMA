@@ -45,6 +45,7 @@ import skills as S  # noqa: E402
 
 OLD_SKILL = "skill_viejo"
 SKILL_VIEJO = OLD_SKILL  # Historical fixture alias.
+LEGACY_SKILL_VIEJO = SKILL_VIEJO
 
 
 def _uses_no_stale(m, sid):

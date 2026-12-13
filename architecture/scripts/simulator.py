@@ -337,6 +337,7 @@ def thd_tanque_resonante(L_mH, C_uF, f_fund=50.0, decimales=1):
 
 # Historical entry points remain available.
 _correr_raw = _run_raw
+_legacy_correr_raw = _correr_raw
 
 if __name__ == "__main__":
     import math

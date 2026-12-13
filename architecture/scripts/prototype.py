@@ -3312,6 +3312,7 @@ def main():
 
 # Historical function names remain available.
 _es_metadata = _is_metadata
+_legacy_es_metadata = _es_metadata
 
 
 if __name__ == "__main__":

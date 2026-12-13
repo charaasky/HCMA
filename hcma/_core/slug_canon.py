@@ -98,3 +98,4 @@ def tokens(s):
 
 # Historical function names remain available.
 contiene_no_latino = contains_non_latin
+legacy_contiene_no_latino = contiene_no_latino

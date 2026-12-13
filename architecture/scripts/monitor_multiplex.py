@@ -70,6 +70,9 @@ class Peer:
     def es_vsock(self, value):
         self.is_vsock = value
 
+    legacy_saludado = saludado
+    legacy_es_vsock = es_vsock
+
     def __init__(self, sock, session_id, governance=False):
         self.sock = sock
         self.buffer = b""            # bytes waiting to form a complete frame
@@ -86,6 +89,7 @@ class Peer:
 
 MAX_FRAMES_PER_RECV = 64
 MAX_FRAMES_POR_RECV = MAX_FRAMES_PER_RECV  # Legacy public alias.
+LEGACY_MAX_FRAMES_POR_RECV = MAX_FRAMES_POR_RECV
 
 
 def _extract_frame(peer):
@@ -132,6 +136,9 @@ class MultiAgentLoop:
     @n_agentes.setter
     def n_agentes(self, value):
         self.agent_count = value
+
+    legacy_n_agentes = n_agentes
+    _legacy_instancia = _instancia
 
     def __init__(self, facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
                  max_gob=8, vsock_sock=None, frame_deadline=10.0):
@@ -552,10 +559,15 @@ class MultiAgentLoop:
 
     # Legacy method aliases for integrations that referenced the monitor internals.
     _leer_boot_id = _read_boot_id
+    _legacy_leer_boot_id = _leer_boot_id
     _aceptar = _accept
+    _legacy_aceptar = _aceptar
     _leer = _read
+    _legacy_leer = _leer
     _despachar = _dispatch
+    _legacy_despachar = _despachar
     _saludar = _greet
+    _legacy_saludar = _saludar
 
 
 LoopMultiagente = MultiAgentLoop
@@ -577,3 +589,4 @@ def serve(facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
 
 # Historical public entry point.
 servir = serve
+legacy_servir = servir

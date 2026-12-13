@@ -29,6 +29,7 @@ _RE_DE = re.compile(
 # Form 4 (S:es_E)
 _IS_ENTITY_RE = re.compile(r"^(.+):es_(.+)$")
 _RE_ES_ENTIDAD = _IS_ENTITY_RE  # Historical alias.
+_legacy_RE_ES_ENTIDAD = _RE_ES_ENTIDAD
 
 
 def _value(raw):

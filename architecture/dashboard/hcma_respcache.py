@@ -220,8 +220,11 @@ def candidate(user, q, facts, provider, model, resp):
 
 # Historical function names remain available.
 _es_negativa = _is_negative
+_legacy_es_negativa = _es_negativa
 _es_deixis = _is_deixis
+_legacy_es_deixis = _es_deixis
 
 
 # Historical names remain available for existing integrations.
 candidato = candidate
+legacy_candidato = candidato

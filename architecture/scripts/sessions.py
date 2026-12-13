@@ -114,3 +114,4 @@ def identificar(m, session_id, agent_id=None, model=None, lanzamiento=None):
 
 # Historical exported constant names.
 PREFIJO = SESSION_PREFIX
+LEGACY_PREFIJO = PREFIJO
