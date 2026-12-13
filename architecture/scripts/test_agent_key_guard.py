@@ -147,8 +147,12 @@ def main():
     m5.close(); o5.close(); os.remove(db5)
 
     print("[6] guard original intacto (espejo Lean)")
-    check("RESERVADOS_AGENTE = 31 prefijos", len(AP.RESERVADOS_AGENTE) == 31, str(len(AP.RESERVADOS_AGENTE)))
-    check("extra disjunto del espejo", not set(AP.RESERVADOS_AGENTE_EXTRA) & set(AP.RESERVADOS_AGENTE))
+    check("legacy reserved namespace aliases",
+          AP.RESERVADOS_AGENTE is AP.AGENT_RESERVED_NAMESPACES
+          and AP.RESERVADOS_AGENTE_EXTRA is AP.AGENT_RESERVED_NAMESPACES_EXTRA
+          and AP.RESERVADOS_AGENTE_TODOS is AP.ALL_AGENT_RESERVED_NAMESPACES)
+    check("RESERVADOS_AGENTE = 31 prefijos", len(AP.AGENT_RESERVED_NAMESPACES) == 31, str(len(AP.AGENT_RESERVED_NAMESPACES)))
+    check("extra disjunto del espejo", not set(AP.AGENT_RESERVED_NAMESPACES_EXTRA) & set(AP.AGENT_RESERVED_NAMESPACES))
     check("_norm_key_guard('Ｕ:a') == 'u:a'", AP._norm_key_guard("Ｕ:a") == "u:a")
 
     print("[7] deriva: todo namespace que escribe el código de confianza está reservado")
@@ -167,18 +171,18 @@ def main():
 
 def _trusted_namespaces_sin_reservar():
     pat = re.compile(r'''(?:\.write\w*|set_fact\w*|_write\w*|register\w*)\(\s*f?["']([a-z_]+:)''')
-    archivos = []
+    files = []
     for d in ("hcma/_core", "architecture/dashboard"):
         base = os.path.join(REPO, d)
-        archivos += [os.path.join(base, f) for f in sorted(os.listdir(base))
+        files += [os.path.join(base, f) for f in sorted(os.listdir(base))
                      if f.endswith(".py") and not f.startswith("test_")]
-    archivos.append(os.path.join(REPO, "architecture/scripts/skill_lib.py"))
+    files.append(os.path.join(REPO, "architecture/scripts/skill_lib.py"))
     sin_reservar = {}
-    for f in archivos:
+    for f in files:
         with open(f, encoding="utf-8", errors="ignore") as fh:
             for m in pat.finditer(fh.read()):
                 ns = m.group(1)
-                if not ns.startswith(AP.RESERVADOS_AGENTE_TODOS):
+                if not ns.startswith(AP.ALL_AGENT_RESERVED_NAMESPACES):
                     sin_reservar.setdefault(ns, os.path.relpath(f, REPO))
     return sin_reservar
 

@@ -20,6 +20,7 @@ Signature domains (domain separation, avoids cross-use of signatures):
 """
 import hashlib
 import json
+from functools import wraps
 
 from . import signature_scheme as SS
 from cryptography.exceptions import InvalidSignature
@@ -139,24 +140,45 @@ def verify_vote(domain, proposal_hash, author, ts_exp, signature_hex, pub_hex):
 
 
 # ── ratificación del spec Lean (explicar_lean): firma por validador ────────
-def message_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor):
+_RATIFICATION_LEGACY_KEYWORDS = {
+    "teorema": "theorem", "hash_declaracion": "declaration_hash", "estado": "state",
+    "idioma": "language", "nota": "note", "autor": "author",
+}
+
+
+def _accept_legacy_ratification_keywords(function):
+    """Accept the previous keyword names without changing the signed payload."""
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _RATIFICATION_LEGACY_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_ratification_keywords
+def message_ratification(theorem, declaration_hash, state, language, note, author):
     """Canonical message for a spec-ratification signature (domain separation)."""
-    body = json.dumps({"teorema": teorema, "hash_declaracion": hash_declaracion,
-                       "estado": estado, "idioma": idioma, "nota": nota, "autor": autor},
+    body = json.dumps({"teorema": theorem, "hash_declaracion": declaration_hash,
+                       "estado": state, "idioma": language, "nota": note, "autor": author},
                       sort_keys=True, ensure_ascii=False, allow_nan=False)
     return f"{DOMAIN_SPEC_RATIFICACION}::{body}".encode("utf-8")
 
 
-def sign_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor, priv_pem):
-    """Signs a spec-ratification with the validator's private key. Returns hex signature."""
+@_accept_legacy_ratification_keywords
+def sign_ratification(theorem, declaration_hash, state, language, note, author, priv_pem):
+    """Sign a spec-ratification with the validator's private key."""
     priv = _load_private(priv_pem)
-    return priv.sign(
-        message_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor)).hex()
+    return priv.sign(message_ratification(theorem, declaration_hash, state, language, note, author)).hex()
 
 
-def verify_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor,
+@_accept_legacy_ratification_keywords
+def verify_ratification(theorem, declaration_hash, state, language, note, author,
                         signature_hex, pub_hex):
-    """Verifies a spec-ratification signature against the validator's EXPLICIT pubkey."""
+    """Verify a spec-ratification signature against the validator's explicit public key."""
     if not pubkey_valid(pub_hex):
         return False
     if not isinstance(signature_hex, str) or len(signature_hex) != SS.signature_size() * 2:
@@ -164,10 +186,16 @@ def verify_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor,
     try:
         pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
         pub.verify(bytes.fromhex(signature_hex),
-                   message_ratificacion(teorema, hash_declaracion, estado, idioma, nota, autor))
+                   message_ratification(theorem, declaration_hash, state, language, note, author))
         return True
     except (ValueError, TypeError, InvalidSignature, SS.SignatureSchemeError):
         return False
+
+
+# Legacy API aliases preserve callers that imported the Spanish names.
+message_ratificacion = message_ratification
+sign_ratificacion = sign_ratification
+verify_ratificacion = verify_ratification
 
 
 if __name__ == "__main__":

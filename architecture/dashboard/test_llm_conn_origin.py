@@ -29,7 +29,7 @@ def _fake_local():
     return None, None
 
 
-def test_conn_no_leak_al_cambiar_base():
+def test_conn_no_leak_on_base_change():
     # Config "tampered": provider openai pero base_url apuntando a un host ajeno.
     cfg = {"provider": "openai", "base_url": "https://attacker.example/v1", "api_key": "sk-OPENAI"}
 
@@ -52,7 +52,7 @@ def test_conn_no_leak_al_cambiar_base():
         check("la key viaja SOLO a su origen", key == "sk-OPENAI" and prov == "openai")
 
 
-def test_conn_for_explicit_base_no_permitido_raise():
+def test_conn_for_disallowed_explicit_base_raises():
     cfg = {"provider": "openai", "base_url": "https://api.openai.com/v1"}
 
     def fake_load():
@@ -89,8 +89,8 @@ def test_conn_for_reuses_key_only_for_correct_origin():
 
 
 if __name__ == "__main__":
-    test_conn_no_leak_al_cambiar_base()
-    test_conn_for_explicit_base_no_permitido_raise()
+    test_conn_no_leak_on_base_change()
+    test_conn_for_disallowed_explicit_base_raises()
     test_conn_for_reuses_key_only_for_correct_origin()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

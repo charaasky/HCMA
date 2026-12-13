@@ -102,7 +102,7 @@ def test_n_concurrent_connections():
           str(results))
 
 
-def test_frame_incompleto_no_congela():
+def test_incomplete_frame_does_not_freeze():
     """Un frame a medias no debe bloquear el loop (P0 #4)."""
     peer = MP.Peer(None, "s")
     peer.buffer = b"\x00\x00\x00"  # 3 bytes de header (incompleto)
@@ -136,7 +136,7 @@ def test_deep_json_rejected():
         check("JSON profundo rechazado (no RecursionError)", False)
 
 
-def test_leer_eof_es_peerclosed_no_escape():
+def test_read_eof_is_peerclosed_no_escape():
     """Un EOF (peer desconecta) NO es un intento de escape: levanta PeerClosed, no
     MultiplexError. (Regresión: antes un cierre normal se registraba como 'frame_invalido'.)"""
     class FakeSock:
@@ -152,7 +152,7 @@ def test_leer_eof_es_peerclosed_no_escape():
         check("EOF NO es MultiplexError (no es escape)", False)
 
 
-def test_leer_oserror_es_peerclosed_no_escape():
+def test_read_oserror_is_peerclosed_no_escape():
     """Un reset/OSError en recv también es desconexión normal, no escape."""
     class FakeSock:
         def recv(self, n):
@@ -242,7 +242,7 @@ def test_saludo_identifica_session():
     check("saludo completa lanzamiento", d.get("lanzamiento") == "run-1")
 
 
-def test_saludo_tardio_no_pisa_identity():
+def test_late_greeting_does_not_overwrite_identity():
     """Un segundo saludo (agente malicioso) no sobreescribe la identidad ya declarada."""
     m = HCMAMemorySQLite(":memory:")
     import sessions as S
@@ -308,7 +308,7 @@ def test_vsock_identity_and_channel_blocking():
     INC.register(m, "i-vsock", "frame_invalido", "transporte", "s_vieja", agent_id="vsock")
     INC.block(m, "i-vsock", "s_vieja")
 
-    class Fachada:
+    class Facade:
         def __init__(self, memoria):
             self.memory = memoria
 
@@ -316,7 +316,11 @@ def test_vsock_identity_and_channel_blocking():
         l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
         l.max_conns = 4
         l.max_gob = 2
-        l.n_agentes = 0
+        l.agent_count = 0
+        assert l.n_agentes == 0
+        l.n_agentes = 1
+        assert l.agent_count == 1
+        l.agent_count = 0
         l.n_gob = 0
         l.peers = {}
         l.sel = __import__("selectors").DefaultSelector()
@@ -325,7 +329,7 @@ def test_vsock_identity_and_channel_blocking():
         l.idle_timeout = 30.0
         l.lsocks = []
         l.vsock_sock = vsock
-        l.facade = Fachada(m)
+        l.facade = Facade(m)
         return l
 
     class FakeListen:
@@ -349,7 +353,7 @@ def test_vsock_identity_and_channel_blocking():
     peer2.es_vsock = True
     peer2.agent_id = "vsock"
     l2 = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
-    l2.facade = Fachada(m)
+    l2.facade = Facade(m)
     l2._saludar(peer2, {"tipo": "saludo_sesion", "agent_id": "forjado"})
     check("vsock: el saludo del guest NO reescribe la identidad de canal",
           peer2.agent_id == "vsock", peer2.agent_id)
@@ -472,11 +476,11 @@ def test_agent_socket_allowlist():
 
     # agente regular: ops de agente permitidas, ops humanas denegadas
     permitida = _desp({"tipo": "estado"})
-    denegada_humana = _desp({"tipo": "promover_claim", "key": "x", "version": 1})
+    human_denied = _desp({"tipo": "promover_claim", "key": "x", "version": 1})
     check("op de agente permitida en socket de agente", permitida.get("ok") is True, str(permitida))
     check("op humana denegada en socket de agente",
-          denegada_humana.get("ok") is False and denegada_humana.get("denegado") is True,
-          str(denegada_humana))
+          human_denied.get("ok") is False and human_denied.get("denegado") is True,
+          str(human_denied))
 
     # el agente NO puede registrar validadores (paso 1 del borrado multi-firma)
     denegada_pubkey = _desp({"tipo": "registrar_pubkey_hecho", "usuario": "v", "pubkey_hex": "00" * 32})
@@ -566,7 +570,7 @@ def test_multi_listener_dos_sockets():
           all(results.get(i) is True for i in range(4)), str(results))
 
 
-def test_frame_no_dict_rechazado():
+def test_non_dict_frame_rejected():
     """(revisión #1) Un JSON válido pero NO objeto (p.ej. []) se rechaza, no llega a op.get()."""
     import struct
     peer = MP.Peer(None, "s")
@@ -597,7 +601,7 @@ def test_governance_not_starved_by_agents():
         l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
         l.max_conns = 1
         l.max_gob = 2
-        l.n_agentes = 1          # agentes: lleno
+        l.agent_count = 1          # agentes: lleno
         l.n_gob = 0
         l.peers = {}
         l.sel = __import__("selectors").DefaultSelector()
@@ -625,9 +629,9 @@ def test_governance_not_starved_by_agents():
     # agente NO entra con su propio tope lleno (y gobernanza no ocupa su cupo)
     a, b = _s.socketpair()
     l = _loop()
-    l.n_agentes = 1
+    l.agent_count = 1
     l._aceptar(FakeListen(b), governance=False)
-    check("agente rechazado con su tope lleno", len(l.peers) == 0 and l.n_agentes == 1)
+    check("agente rechazado con su tope lleno", len(l.peers) == 0 and l.agent_count == 1)
     a.close(); l.sel.close()
 
 
@@ -650,7 +654,7 @@ def test_close_reclaims_inflight_tasks():
     loop.facade = Facade(m)
     loop.sel = selectors.DefaultSelector()
     loop.peers = {}
-    loop.n_agentes = 2
+    loop.agent_count = 2
     loop.n_gob = 0
 
     S.open_session(m, "s1")
@@ -679,7 +683,7 @@ def test_close_reclaims_inflight_tasks():
           bool(d1) and d1.get("fin") and d1.get("motivo_cierre") == "socket_cerrado", d1)
     check("sesión s2 sigue abierta (la caída de s1 no la cierra)",
           bool(d2) and not d2.get("fin"), d2)
-    check("contador de agentes decrementado", loop.n_agentes == 1, loop.n_agentes)
+    check("contador de agentes decrementado", loop.agent_count == 1, loop.agent_count)
     b.close()
     loop.sel.close()
 
@@ -743,23 +747,23 @@ def test_disconnect_reclaims_task_end_to_end():
 
 
 if __name__ == "__main__":
-    test_frame_incompleto_no_congela()
+    test_incomplete_frame_does_not_freeze()
     test_frame_with_invalid_limit_rejected()
     test_deep_json_rejected()
-    test_leer_eof_es_peerclosed_no_escape()
-    test_leer_oserror_es_peerclosed_no_escape()
+    test_read_eof_is_peerclosed_no_escape()
+    test_read_oserror_is_peerclosed_no_escape()
     test_session_id_by_connection()
     _extract_frame_ok()
     test_session_id_propagated_from_transport()
     test_saludo_identifica_session()
-    test_saludo_tardio_no_pisa_identity()
+    test_late_greeting_does_not_overwrite_identity()
     test_register_incident_escape()
     test_saludo_agent_blocked()
     test_governance_socket_allowlist()
     test_n_concurrent_connections()
     test_multi_listener_dos_sockets()
     test_agent_socket_allowlist()
-    test_frame_no_dict_rechazado()
+    test_non_dict_frame_rejected()
     test_session_id_irrepetible_entre_restarts()
     test_governance_not_starved_by_agents()
     test_vsock_identity_and_channel_blocking()

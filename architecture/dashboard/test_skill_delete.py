@@ -32,14 +32,14 @@ def _tmp():
 def main():
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)
-    fachada = MF.MonitorFacade(m)
+    facade = MF.MonitorFacade(m)
 
     ok = True
 
-    def check(nombre, cond, detalle=""):
+    def check(name, cond, detail=""):
         nonlocal ok
         ok &= cond
-        print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f"  ({detalle})" if detalle else ""))
+        print(f"  [{'OK' if cond else 'FALLA'}] {name}" + (f"  ({detail})" if detail else ""))
 
     # skill candidata (autor=modelo, unverified), como la crea _op_crear_skill
     m.write("skill:hola_mundo_c", {"descripcion": "hola mundo en C", "inputs": [], "formulas": []},
@@ -50,7 +50,7 @@ def main():
     check("skill listada antes del borrado", "hola_mundo_c" in ids, f"ids={ids}")
 
     # 2) eliminar_hecho directo (mono-usuario)
-    r = fachada.request({"tipo": "eliminar_hecho", "key": "skill:hola_mundo_c",
+    r = facade.request({"tipo": "eliminar_hecho", "key": "skill:hola_mundo_c",
                        "autor": "admin", "motivo": "skill trivial", "categoria": "error"})
     check("eliminar_hecho ejecuta directo", r.get("ok") and r.get("ejecutada") is True, f"r={r}")
 

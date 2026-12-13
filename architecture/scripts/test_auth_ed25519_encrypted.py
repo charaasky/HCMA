@@ -59,9 +59,9 @@ def test_private_key_encrypted_at_rest():
     m.register_pubkey("val", pub, author="admin")
     hp = m._pending_revocation("k")["value"]["hash_propuesta"]
     ts_exp = int(time.time()) + 300
-    firma = auth.sign_vote("val", "voto_revocacion", hp, ts_exp)
+    signature = auth.sign_vote("val", "voto_revocacion", hp, ts_exp)
     check("round-trip firma con privada cifrada ok",
-          FM.verify_vote("voto_revocacion", hp, "val", ts_exp, firma, pub))
+          FM.verify_vote("voto_revocacion", hp, "val", ts_exp, signature, pub))
     m.close()
 
     mode = os.stat(os.environ["HCMA_DASH_AUTH_DB"]).st_mode & 0o777

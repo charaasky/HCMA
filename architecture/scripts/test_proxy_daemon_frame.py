@@ -21,10 +21,10 @@ import hcma_proxy_daemon as DA
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 INTENT_HTTP = {
@@ -60,13 +60,13 @@ def test_handle_frame_maps_epoca_to_epoch():
     check("hash_accion llega al egreso", capturado.get("hash_accion") == "h1")
 
 
-def test_atender_frame_sin_intent():
+def test_handle_frame_without_intent():
     r = DA._atender_frame(None, {"nonce": "n", "epoca": 1, "hash_accion": "h"})
     check("frame sin intent => bloqueado fail-closed", r.get("bloqueado") is True and r.get("ok") is False)
 
 
 if __name__ == "__main__":
     test_handle_frame_maps_epoca_to_epoch()
-    test_atender_frame_sin_intent()
+    test_handle_frame_without_intent()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

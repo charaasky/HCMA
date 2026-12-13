@@ -179,7 +179,7 @@ def semantic_block(facts):
     return "\n".join(lines)
 
 
-def _dense_remote(query, top_k, usuario):
+def _dense_remote(query, top_k, user):
     """Llama al servicio dense (proceso aparte, en .venv-semantic) por Unix socket + SO_PEERCRED.
     Devuelve hechos o [] si el servicio no responde (el gateway degrada a sparse). El `usuario` ya
     viene autenticado por el dashboard; el servicio solo lo acepta del UID del gateway."""
@@ -192,7 +192,7 @@ def _dense_remote(query, top_k, usuario):
     s.settimeout(5.0)
     try:
         s.connect(_DENSE_SOCK)
-        IPC.send_frame(s, {"query": query, "top_k": top_k, "usuario": usuario})
+        IPC.send_frame(s, {"query": query, "top_k": top_k, "usuario": user})
         resp = IPC.receive_frame(s)
         return resp.get("facts", []) if isinstance(resp, dict) else []
     except Exception:

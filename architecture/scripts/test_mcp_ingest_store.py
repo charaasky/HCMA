@@ -24,10 +24,10 @@ from sqlite_memory import HCMAMemorySQLite, _enc  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _tmp():
@@ -99,7 +99,7 @@ def test_search_claimed_excludes_mcp():
     m.close()
 
 
-def test_promover_claim_rechaza_mcp():
+def test_promote_claim_rejects_mcp():
     m = HCMAMemorySQLite(_tmp())
     v = m.write("mcp:p:t:rec", {"q": "a"}, source="mcp:p:t")
     try:
@@ -115,6 +115,6 @@ if __name__ == "__main__":
     test_write_mcp_forces_observed()
     test_mcp_idempotent_and_versioned()
     test_search_claimed_excludes_mcp()
-    test_promover_claim_rechaza_mcp()
+    test_promote_claim_rejects_mcp()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

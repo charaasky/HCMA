@@ -40,21 +40,21 @@ def _tmp():
 
 _MANIFEST = LSA.load_manifest()
 HASH = LSA.explicar_teorema(_MANIFEST, "T6_recall_puro_iff")["hash"]
-NOMBRES = {it["nombre"] for it in _MANIFEST["declaraciones"]}
+NAMES = {it["nombre"] for it in _MANIFEST["declaraciones"]}
 AUTOR = "mauro"
 _PRIV_PEM, _PUB_HEX = FM.generate_key_pair()
 
 
-def _signature(teorema, estado, hash_lean, idioma="es", nota="", autor=AUTOR):
-    return FM.sign_ratificacion(teorema, hash_lean, estado, idioma, nota, autor, _PRIV_PEM)
+def _signature(teorema, state, hash_lean, idioma="es", nota="", autor=AUTOR):
+    return FM.sign_ratification(teorema, hash_lean, state, idioma, nota, autor, _PRIV_PEM)
 
 
-def _op(teorema, estado, hash_lean=HASH, idioma="es", nota="", autor=AUTOR, firma=None):
-    if firma is None:
-        firma = _signature(teorema, estado, hash_lean, idioma, nota, autor)
-    return {"tipo": "ratificar_teorema", "teorema": teorema, "estado": estado,
+def _op(teorema, state, hash_lean=HASH, idioma="es", nota="", autor=AUTOR, signature=None):
+    if signature is None:
+        signature = _signature(teorema, state, hash_lean, idioma, nota, autor)
+    return {"tipo": "ratificar_teorema", "teorema": teorema, "estado": state,
             "hash_lean": hash_lean, "idioma": idioma, "nota": nota,
-            "autor": autor, "firma": firma}
+            "autor": autor, "firma": signature}
 
 
 def main():
@@ -65,6 +65,27 @@ def main():
         ok &= cond
         print(f"  [{'OK' if cond else 'FAIL'}] {name}" + (f"  ({detail})" if detail else ""))
 
+    check("legacy ratification API aliases",
+          FM.message_ratificacion is FM.message_ratification
+          and FM.sign_ratificacion is FM.sign_ratification
+          and FM.verify_ratificacion is FM.verify_ratification)
+
+    legacy = {"teorema": "T6_recall_puro_iff", "hash_declaracion": HASH,
+              "estado": "ratificado", "idioma": "es", "nota": "", "autor": AUTOR}
+    modern = {"theorem": legacy["teorema"], "declaration_hash": HASH,
+              "state": "ratificado", "language": "es", "note": "", "author": AUTOR}
+    check("ratification keyword compatibility",
+          FM.message_ratificacion(**legacy) == FM.message_ratification(**modern))
+    sig = FM.sign_ratificacion(**legacy, priv_pem=_PRIV_PEM)
+    check("legacy signature verifies with modern keywords",
+          FM.verify_ratification(**modern, signature_hex=sig, pub_hex=_PUB_HEX))
+    try:
+        FM.message_ratification(**legacy, state="ratificado")
+    except TypeError:
+        check("duplicate legacy and modern keyword rejected", True)
+    else:
+        check("duplicate legacy and modern keyword rejected", False)
+
     # gating por canal (política, sin DB)
     check("ratificar_teorema es op de gobernanza", "ratificar_teorema" in MC.GOVERNANCE_OPS)
     check("ratificar_teorema NO es op del agente", "ratificar_teorema" not in MC.AGENT_OPS)
@@ -72,9 +93,9 @@ def main():
           MC.allowed_for_channel("gobernanza", "ratificar_teorema"))
     check("allowlist: vsock rechaza ratificar_teorema (fail-closed)",
           not MC.allowed_for_channel("vsock", "ratificar_teorema"))
-    check("T6 en el manifiesto", "T6_recall_puro_iff" in NOMBRES)
+    check("T6 en el manifiesto", "T6_recall_puro_iff" in NAMES)
     check("firma válida con la propia pubkey",
-          FM.verify_ratificacion("T6_recall_puro_iff", HASH, "ratificado", "es", "", AUTOR,
+          FM.verify_ratification("T6_recall_puro_iff", HASH, "ratificado", "es", "", AUTOR,
                                  _signature("T6_recall_puro_iff", "ratificado", HASH), _PUB_HEX))
 
     db = _tmp()

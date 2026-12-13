@@ -388,14 +388,14 @@ def _conn_clarif():
     return c
 
 
-def _record_clarification(key, value, alcance, usuario, detalle):
+def _record_clarification(key, value, alcance, user, detalle):
     """Registra una clarificación pendiente (key revocada + value distinto) para resolución humana."""
     c = _conn_clarif()
     try:
         c.execute("INSERT OR IGNORE INTO clarificaciones(id, key, value, alcance, usuario, detalle, status, created_at) "
                   "VALUES(?,?,?,?,?,?,'pendiente',?)",
                   (uuid.uuid4().hex, key, json.dumps(value, ensure_ascii=False),
-                   alcance, usuario, detalle or "", time.time()))
+                   alcance, user, detalle or "", time.time()))
         c.commit()
     finally:
         c.close()
@@ -428,9 +428,9 @@ def resolve_clarification(clarif_id, intent):
     key = row["key"]
     value = json.loads(row["value"])
     alcance = row["alcance"]
-    usuario = row["usuario"]
+    user = row["usuario"]
     c.close()
-    r = _write_fact(key, value, "", usuario, alcance, intent=intent)
+    r = _write_fact(key, value, "", user, alcance, intent=intent)
     c = _conn_clarif()
     c.execute("UPDATE clarificaciones SET status='resuelta' WHERE id=?", (clarif_id,))
     c.commit()

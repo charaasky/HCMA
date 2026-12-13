@@ -21,10 +21,10 @@ import mcp_catalog as MC  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _tmp():
@@ -72,8 +72,8 @@ def test_record_id_hash():
     check("record_id = hash del registro (32 hex)", len(keys) == 1 and len(keys[0].rsplit(":", 1)[1]) == 32)
 
 
-def test_rechaza_estructura():
-    for nombre, contenido in [
+def test_rejects_structure():
+    for name, content in [
         ("result no dict", _content("no-dict")),
         ("campo_lista no array", _content({"structuredContent": {"resultados": "no-array"}})),
         ("campo_lista ausente", _content({"structuredContent": {}})),
@@ -82,13 +82,13 @@ def test_rechaza_estructura():
     ]:
         m = _tmp()
         try:
-            MI.ingestar(m, contenido, RECETAS)
-            check("rechaza estructura inválida: %s" % nombre, False)
+            MI.ingestar(m, content, RECETAS)
+            check("rechaza estructura inválida: %s" % name, False)
         except ValueError:
-            check("rechaza estructura inválida: %s" % nombre, True)
+            check("rechaza estructura inválida: %s" % name, True)
 
 
-def test_rechaza_tipos():
+def test_rejects_types():
     malos = [
         ("precio NaN", {"structuredContent": {"resultados": [{"id": "a", "precio": float("nan")}]}}),
         ("campo anidado", {"structuredContent": {"resultados": [{"id": "a", "nombre": {"x": 1}}]}}),
@@ -96,13 +96,13 @@ def test_rechaza_tipos():
         ("valor None", {"structuredContent": {"resultados": [{"id": "a", "nombre": None}]}}),
         ("id_campo inválido", {"structuredContent": {"resultados": [{"id": "doc con espacio", "nombre": "a"}]}}),
     ]
-    for nombre, result in malos:
+    for name, result in malos:
         m = _tmp()
         try:
             MI.ingestar(m, _content(result), RECETAS)
-            check("rechaza tipo inválido: %s" % nombre, False)
+            check("rechaza tipo inválido: %s" % name, False)
         except ValueError:
-            check("rechaza tipo inválido: %s" % nombre, True)
+            check("rechaza tipo inválido: %s" % name, True)
 
 
 def test_idempotencia():
@@ -133,8 +133,8 @@ def test_cascading_revocation():
 if __name__ == "__main__":
     test_proyeccion_basica()
     test_record_id_hash()
-    test_rechaza_estructura()
-    test_rechaza_tipos()
+    test_rejects_structure()
+    test_rejects_types()
     test_idempotencia()
     test_cascading_revocation()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

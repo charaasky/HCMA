@@ -159,21 +159,21 @@ def test_hcma_ctl_service_command_gates_restart_start():
     _orig_run = _sp.run
     _sp.run = lambda cmd, **kw: _CP()
     try:
-        for accion in ("restart", "start", "stop"):
+        for action in ("restart", "start", "stop"):
             os.environ.pop("SUDO_UID", None)
             denied = False
             try:
-                mod.cmd_servicio(accion, "hcma-monitor")
+                mod.cmd_servicio(action, "hcma-monitor")
             except SystemExit as e:
                 denied = (e.code == 2)
-            check(f"cmd_servicio {accion} detección sin sudo denegado", denied)
+            check(f"cmd_servicio {action} detección sin sudo denegado", denied)
             # con SUDO_UID == monitor pasa el gate (no lanza _fail)
             os.environ["SUDO_UID"] = str(mod.MONITOR_UID)
             try:
-                mod.cmd_servicio(accion, "hcma-monitor")
-                check(f"cmd_servicio {accion} detección con monitor UID permitido", True)
+                mod.cmd_servicio(action, "hcma-monitor")
+                check(f"cmd_servicio {action} detección con monitor UID permitido", True)
             except SystemExit as e:
-                check(f"cmd_servicio {accion} detección con monitor UID permitido", False, f"exit {e.code}")
+                check(f"cmd_servicio {action} detección con monitor UID permitido", False, f"exit {e.code}")
         # no-detección siempre permitido (sin sudo)
         os.environ.pop("SUDO_UID", None)
         try:

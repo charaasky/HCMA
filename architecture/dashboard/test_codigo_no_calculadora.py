@@ -26,14 +26,14 @@ from monitor_facade import MonitorFacade  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def test_looks_like_code():
-    casos_codigo = [
+    code_cases = [
         "def foo():\n    return 1",
         "import os\nos.system('ls')",
         "print('hola')",
@@ -43,16 +43,16 @@ def test_looks_like_code():
         "for i in range(10):\n    print(i)",
         "def f(): x = {1, 2, 3}; return x",
     ]
-    for s in casos_codigo:
+    for s in code_cases:
         check(f"código detectado: {s[:24]!r}", LG._looks_like_code(s))
 
-    casos_no_codigo = [
+    non_code_cases = [
         "E = m*c**2",
         "calcular tiempo 10 kg a 5 m/s",
         "cuánto pesa un auto de 1000 kg en la luna",
         "energia cinetica de 2 kg a 3 m/s",
     ]
-    for s in casos_no_codigo:
+    for s in non_code_cases:
         check(f"NO código: {s[:24]!r}", not LG._looks_like_code(s))
 
 

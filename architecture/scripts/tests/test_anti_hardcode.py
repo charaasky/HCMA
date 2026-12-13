@@ -55,7 +55,7 @@ LEGADO_DOMAIN = {
 # Scripts de REGISTRO/SEED humanos: la spec+impl hardcodeada es el CANAL LEGÍTIMO de ratificación
 # humana (el humano escribe spec+impl, la evalúa contra tests dorados y la despliega), NO el
 # anti-patrón del LLM hardcodeando en runtime. El lint blinda el hardcode del RUNTIME, no el del humano.
-REGISTRO_HUMANO = {
+HUMAN_REGISTRY = {
     "register_selector.py",   # deploy del skill selector_capacitor (spec humana + impl + eval)
     "seed_demo_skills.py",    # seeder de skills demo (impls de dominio escritas por un humano)
 }
@@ -170,9 +170,9 @@ def escanear():
                 pragmas.add((py.name, getattr(node, "lineno", None)))
                 continue
             keys = _dict_keys(node)
-            exento_spec = py.name in ALLOWLIST_SPEC or py.name in REGISTRO_HUMANO
+            exento_spec = py.name in ALLOWLIST_SPEC or py.name in HUMAN_REGISTRY
             exento_impl = (py.name in ALLOWLIST_IMPL or py.name in LEGADO_DOMAIN
-                           or py.name in REGISTRO_HUMANO)
+                           or py.name in HUMAN_REGISTRY)
             # spec candidata hardcodeada: dict literal con inputs+formulas y formulas no vacía
             if _dict_es_literal_de_domain(node) and not exento_spec:
                 violaciones.append(

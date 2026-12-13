@@ -54,8 +54,8 @@ def main():
         check(f"declaración presente: {t}", t in names)
 
     # toda declaración debe tener enunciado ELABORADO no vacío (corrección #1: no texto fuente)
-    sin_tipo = [it["nombre"] for it in decls if not (it.get("tipo") or "").strip()]
-    check("todas con enunciado elaborado", not sin_tipo, str(sin_tipo[:5]))
+    without_type = [it["nombre"] for it in decls if not (it.get("tipo") or "").strip()]
+    check("todas con enunciado elaborado", not without_type, str(without_type[:5]))
 
     # hash por declaración (no por archivo): todas tienen hash de 64 hex
     sin_hash = [it["nombre"] for it in decls

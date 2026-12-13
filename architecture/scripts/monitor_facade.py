@@ -44,7 +44,10 @@ from monitor_channels import allowed_for_channel  # noqa: E402
 _REPO = os.path.dirname(os.path.dirname(SCRIPTS))
 if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
-from hcma._core.agent_policy import RESERVADOS_AGENTE, _norm_key_guard, agent_key_violation, key_hygiene_violation  # noqa: E402
+from hcma._core.agent_policy import AGENT_RESERVED_NAMESPACES, _norm_key_guard, agent_key_violation, key_hygiene_violation  # noqa: E402
+
+# Preserve the facade's historical re-export.
+RESERVADOS_AGENTE = AGENT_RESERVED_NAMESPACES
 
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB
@@ -534,10 +537,10 @@ class MonitorFacade:
             raise OpError("escribir_forecast requires value")
         if not isinstance(metodo, str) or not metodo:
             metodo = "ewma"
-        fuente = "forecast:" + metodo.replace(" ", "_")
+        source = "forecast:" + metodo.replace(" ", "_")
         meta = {"tipo": "forecast", "metodo": metodo, "ts": ts}
         try:
-            version = self.memory.write(key, value, unit="", source=fuente, verified=False,
+            version = self.memory.write(key, value, unit="", source=source, verified=False,
                                          meta=meta, session_id=session_id or "humano")
         except Exception as e:
             return {"ok": False, "detalle": f"write rejected: {e}"}
@@ -583,7 +586,7 @@ class MonitorFacade:
         key = op.get("key")
         value = op.get("value")
         unit = op.get("unit", "")
-        usuario = op.get("usuario") or ""
+        user = op.get("usuario") or ""
         alcance = op.get("alcance", "publico")
         derived_from = op.get("derived_from") or {}
         if not isinstance(key, str) or not key:
@@ -601,10 +604,10 @@ class MonitorFacade:
         if alcance == "privado":
             import sqlite_memory as SM
             try:
-                SM.dueno_id(usuario)
+                SM.dueno_id(user)
             except ValueError as e:
                 return {"ok": False, "detalle": f"write rejected: {e}"}
-            key = SM.private_key(usuario, key)
+            key = SM.private_key(user, key)
         try:
             version = self.memory.write(key, value, unit=unit, source="calculadora",
                                          verified=True, derived_from=derived_from,
@@ -661,15 +664,15 @@ class MonitorFacade:
         cannot invoke this op (GOVERNANCE_OPS) nor write the reserved spec_ratificacion: namespace."""
         import re
         teorema = op.get("teorema")
-        estado = op.get("estado")
+        state = op.get("estado")
         nota = op.get("nota", "")
         idioma = op.get("idioma")
         hash_lean = op.get("hash_lean")
         author = op.get("autor")
-        firma = op.get("firma")
+        signature = op.get("firma")
         if not isinstance(teorema, str) or not teorema:
             raise OpError("ratificar_teorema requires teorema str")
-        if estado not in ("ratificado", "ambiguo", "rechazado"):
+        if state not in ("ratificado", "ambiguo", "rechazado"):
             raise OpError("ratificar_teorema: estado must be 'ratificado' | 'ambiguo' | 'rechazado'")
         if not isinstance(nota, str):
             nota = str(nota)
@@ -681,7 +684,7 @@ class MonitorFacade:
             raise OpError("ratificar_teorema: hash_lean must be a string")
         if not isinstance(author, str) or not author.strip():
             raise OpError("ratificar_teorema: autor (validador) es obligatorio")
-        if not isinstance(firma, str) or not firma.strip():
+        if not isinstance(signature, str) or not signature.strip():
             raise OpError("ratificar_teorema: firma es obligatoria")
         # Manifiesto por declaración (commiteado + atestado): fuente de verdad, sin correr Lean.
         # Fail-closed si no está disponible (no se ratifica a ciegas).
@@ -697,7 +700,7 @@ class MonitorFacade:
         if hash_lean and hash_lean.casefold() != decl["hash"].casefold():
             return {"ok": False,
                     "detalle": "ratificar_teorema: hash_lean no coincide con la declaración"}
-        if estado == "ratificado" and not hash_lean:
+        if state == "ratificado" and not hash_lean:
             raise OpError("ratificar_teorema: hash_lean es obligatorio para estado 'ratificado'")
         # canonicalizar: guardar siempre el hash de la declaración (versiona la decisión)
         hash_lean = decl["hash"]
@@ -707,17 +710,17 @@ class MonitorFacade:
             return {"ok": False,
                     "detalle": f"ratificar_teorema: autor no es un validador registrado: {author}"}
         import multisignatures as FM
-        if not FM.verify_ratificacion(teorema, hash_lean, estado, idioma, nota,
-                                      author.strip(), firma, pub_hex):
+        if not FM.verify_ratification(teorema, hash_lean, state, idioma, nota,
+                                      author.strip(), signature, pub_hex):
             return {"ok": False, "detalle": "ratificar_teorema: firma inválida"}
         try:
-            version = self.memory.ratify_spec(teorema, estado, nota=nota, idioma=idioma,
+            version = self.memory.ratify_spec(teorema, state, nota=nota, idioma=idioma,
                                               hash_lean=hash_lean, author=author.strip(),
                                               session_id=session_id or "humano")
         except Exception as e:
             return {"ok": False, "detalle": f"ratification rejected: {e}"}
         return {"ok": True, "version": version, "key": "spec_ratificacion:" + teorema,
-                "detalle": (f"theorem {teorema} ratified as {estado} by {author.strip()} "
+                "detalle": (f"theorem {teorema} ratified as {state} by {author.strip()} "
                             f"(source ratificacion:humano, hash {hash_lean[:12]}...)")}
 
     def _op_create_skill(self, op, session_id=None):
@@ -1020,13 +1023,13 @@ class MonitorFacade:
             # acción si viene del dashboard sin quórum. `objective` es el nombre del servicio
             # (allowlist en hcma_services).
             import hcma_services as HCS
-            accion = {"detener_servicio": "stop",
+            action = {"detener_servicio": "stop",
                       "reiniciar_servicio": "restart",
                       "iniciar_servicio": "start"}[action_type]
             if objective not in HCS.DETECTION_SERVICES:
                 return {"ok": False,
                         "detalle": f"{objective} no es un servicio de detección gobernable"}
-            return HCS.service_action(objective, accion, gobernado=True)
+            return HCS.service_action(objective, action, gobernado=True)
         return {"ok": False, "detalle": f"governed action cannot be executed: {action_type}"}
 
     def _op_propose_governed_action(self, op, session_id=None):
@@ -1325,7 +1328,7 @@ class MonitorFacade:
         tool = op.get("tool")
         input_schema = op.get("input_schema")
         descripcion = op.get("descripcion", "")
-        riesgo = op.get("riesgo", 1)
+        risk = op.get("riesgo", 1)
         if not isinstance(server_id, str) or not isinstance(tool, str):
             raise OpError("registrar_mcp_tool requires string server_id/tool")
         if not isinstance(input_schema, dict):
@@ -1333,7 +1336,7 @@ class MonitorFacade:
         import mcp_catalog as MCPC
         try:
             key = MCPC.register_tool(self.memory, server_id, tool, input_schema,
-                                      descripcion=descripcion, riesgo=riesgo,
+                                      descripcion=descripcion, riesgo=risk,
                                       session_id=session_id or "humano")
         except ValueError as e:
             raise OpError(str(e))
@@ -1344,7 +1347,7 @@ class MonitorFacade:
         tool = op.get("tool")
         input_schema = op.get("input_schema")
         descripcion = op.get("descripcion", "")
-        riesgo = op.get("riesgo", 1)
+        risk = op.get("riesgo", 1)
         if not isinstance(server_id, str) or not isinstance(tool, str):
             raise OpError("pinear_mcp_tool requires string server_id/tool")
         if not isinstance(input_schema, dict):
@@ -1352,7 +1355,7 @@ class MonitorFacade:
         import mcp_catalog as MCPC
         try:
             ok = MCPC.pinear_tool(self.memory, server_id, tool, input_schema,
-                                  descripcion=descripcion, riesgo=riesgo,
+                                  descripcion=descripcion, riesgo=risk,
                                   autor_humano=session_id or "humano")
         except ValueError as e:
             raise OpError(str(e))
@@ -1398,15 +1401,15 @@ class MonitorFacade:
             raise OpError("manifesto.recetas must be a nonempty list")
         if not isinstance(tope, dict):
             raise OpError("manifesto.tope must be a dictionary")
-        llamadas = tope.get("llamadas", 5)
+        calls = tope.get("llamadas", 5)
         max_bytes = tope.get("max_bytes_total", 1 << 20)
-        if not isinstance(llamadas, int) or isinstance(llamadas, bool) or llamadas <= 0:
+        if not isinstance(calls, int) or isinstance(calls, bool) or calls <= 0:
             raise OpError("invalid tope.llamadas")
         if not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0:
             raise OpError("invalid tope.max_bytes_total")
-        if len(recetas) > llamadas:
+        if len(recetas) > calls:
             return {"ok": False, "bloqueado": True,
-                    "detalle": f"manifest exceeds tope.llamadas ({llamadas})"}
+                    "detalle": f"manifest exceeds tope.llamadas ({calls})"}
         if self.memory is None:
             return {"ok": False, "bloqueado": True, "detalle": "monitor has no governed memory"}
         # validar cada receta contra el catálogo (pineada + hash + args EXACTAS)
@@ -1428,11 +1431,11 @@ class MonitorFacade:
         import action_governance as GA
         try:
             import epoch as EP
-            epoca_vigente = EP.current_epoch()
+            current_epoch = EP.current_epoch()
         except EP.EpochError:
-            epoca_vigente = None
+            current_epoch = None
         autorizada = GA.current_authorization(self.memory, "mcp_ingesta", manifesto,
-                                              current_epoch=epoca_vigente,
+                                              current_epoch=current_epoch,
                                               session_id=session_id)
         if autorizada is None:
             return {"ok": False, "bloqueado": True,
@@ -1452,8 +1455,8 @@ class MonitorFacade:
         except MEC.McpEgressError as e:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"MCP ingestion blocked ({e.stage}): {e}"}
-        resultados = meta.get("resultados") or []
-        total_bytes = sum(x.get("n_bytes") or 0 for x in resultados)
+        results = meta.get("resultados") or []
+        total_bytes = sum(x.get("n_bytes") or 0 for x in results)
         if total_bytes > max_bytes:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"ingestion exceeds tope.max_bytes_total ({max_bytes}): {total_bytes}"}
@@ -1461,13 +1464,13 @@ class MonitorFacade:
         import json as _json
         import mcp_ingestor as MI
         try:
-            contenido = _json.loads(body.decode("utf-8")) if body else []
-            ing = MI.ingestar(self.memory, contenido, pineadas)
+            content = _json.loads(body.decode("utf-8")) if body else []
+            ing = MI.ingestar(self.memory, content, pineadas)
         except (ValueError, UnicodeDecodeError, TypeError) as e:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"projection rejected: {e}"}
-        return {"ok": True, "resultados": resultados, "ingesta": ing,
-                "detalle": f"ingestion completed ({len(resultados)} snapshots, {total_bytes} bytes, "
+        return {"ok": True, "resultados": results, "ingesta": ing,
+                "detalle": f"ingestion completed ({len(results)} snapshots, {total_bytes} bytes, "
                            f"{ing.get('escritos')} records)"}
 
     def _op_report_agent_exit(self, op, session_id=None):
@@ -1543,15 +1546,15 @@ class MonitorFacade:
         _auth = self.memory.current(authorized)
         _val = (_auth.get("value") or {}) if _auth else {}
         nonce = _val.get("nonce")
-        epoca = _val.get("epoca", _val.get("epoch"))
-        hash_accion = _val.get("hash_accion")
+        epoch = _val.get("epoca", _val.get("epoch"))
+        action_hash = _val.get("hash_accion")
         if kind == "http":
             import proxy_client as PC
-            return PC.request_egress(intent, nonce=nonce, epoch=epoca, action_hash=hash_accion)
+            return PC.request_egress(intent, nonce=nonce, epoch=epoch, action_hash=action_hash)
         # mcp: daemon aparte (hcma-mcp-egress), NO el proxy http (POST+body, devuelve contenido).
         import mcp_egress_client as MEC
         try:
-            meta, body = MEC.request_mcp(intent, nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+            meta, body = MEC.request_mcp(intent, nonce=nonce, epoca=epoch, hash_accion=action_hash)
         except MEC.McpEgressError as e:
             return {"ok": False, "bloqueado": True,
                     "detalle": f"MCP egress blocked ({e.stage}): {e}"}

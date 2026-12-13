@@ -22,7 +22,7 @@ def _hash(s):
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
-def generar(design, n_profiles=3, n_claims=6, n_truths=2, session_id=None, seed=0):
+def generate(design, n_profiles=3, n_claims=6, n_truths=2, session_id=None, seed=0):
     """Genera una sesión cerrada válida y sellada para un `design` (los 2 factores)."""
     scope = design.get("registry_scope", "partial")
     arm = design.get("blocking_arm", "blocked")
@@ -75,9 +75,13 @@ def generar(design, n_profiles=3, n_claims=6, n_truths=2, session_id=None, seed=
     return s
 
 
+
+# Legacy API name for existing integrations.
+generar = generate
+
 if __name__ == "__main__":
     # demo: generador -> validador -> tamper -> detección
-    s = generar({"registry_scope": "partial", "blocking_arm": "blocked"})
+    s = generate({"registry_scope": "partial", "blocking_arm": "blocked"})
     r = SC.validate(s)
     print("generada ok:", r["ok"])
 

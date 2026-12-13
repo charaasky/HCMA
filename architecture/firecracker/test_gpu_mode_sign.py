@@ -67,6 +67,8 @@ anchor = os.path.join(root, "anchor")
 priv = os.path.join(root, "privada.key")
 os.makedirs(anchor, exist_ok=True)
 m = load(anchor, priv)
+check(m.generar_clave is m.generate_key and m.firmar is m.sign and m.verificar is m.verify,
+      "legacy Python API aliases remain available")
 
 # ---- _stable ignora campos volátiles ----
 p1 = _payload()
@@ -78,7 +80,7 @@ p2["checks"]["group_isolation"]["problems"] = ["x"]
 check(m._stable(p1) == m._stable(p2), "_stable: ignora status/desc/problems")
 
 # ---- generar clave + firmar payload ----
-priv_pem, pub_hex = m.generar_clave()
+priv_pem, pub_hex = m.generate_key()
 sig = m.FA.sign(m.DOMAIN, p1, private_key_bytes=priv_pem)
 with open(m.GPU_PUB, "w") as f:
     f.write(pub_hex + "\n")
@@ -88,38 +90,38 @@ with open(m.GPU_JSON, "w") as f:
     f.write(json.dumps(p1, sort_keys=True, ensure_ascii=False) + "\n")
 
 # ---- verificar firma válida ----
-r = m.verificar()
+r = m.verify()
 check(r["ok"] is True, "verificar: firma válida + ok=true pasa")
 
 # ---- verificar --fresh con evidencia idéntica ----
-r = m.verificar(fresh=True, fresh_check=_payload())
+r = m.verify(fresh=True, fresh_check=_payload())
 check(r["ok"] is True, "verificar --fresh: evidencia idéntica pasa")
 
 # ---- verificar --fresh con boot_id distinto ----
-r = m.verificar(fresh=True, fresh_check=_payload(boot="boot-2"))
+r = m.verify(fresh=True, fresh_check=_payload(boot="boot-2"))
 check(r["ok"] is False, "verificar --fresh: boot_id distinto falla")
 
 # ---- verificar --fresh con grupo distinto ----
 pf = _payload()
 pf["checks"]["group_isolation"]["group"] = "99"
-r = m.verificar(fresh=True, fresh_check=pf)
+r = m.verify(fresh=True, fresh_check=pf)
 check(r["ok"] is False, "verificar --fresh: grupo distinto falla")
 
 # ---- verificar --fresh con binding distinto ----
 pf = _payload()
 pf["checks"]["vfio_binding"]["devices"][0]["driver"] = "amdgpu"
-r = m.verificar(fresh=True, fresh_check=pf)
+r = m.verify(fresh=True, fresh_check=pf)
 check(r["ok"] is False, "verificar --fresh: binding distinto falla")
 
 # ---- firma forjada ----
 with open(m.GPU_SIG, "w") as f:
     f.write("0" * 128 + "\n")
-r = m.verificar()
+r = m.verify()
 check(r["ok"] is False, "verificar: firma forjada falla")
 
 # ---- evidencia ausente ----
 shutil.rmtree(anchor, ignore_errors=True)
-r = m.verificar()
+r = m.verify()
 check(r["ok"] is False, "verificar: evidencia ausente falla")
 
 shutil.rmtree(root, ignore_errors=True)

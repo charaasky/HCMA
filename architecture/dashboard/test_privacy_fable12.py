@@ -32,22 +32,22 @@ import llm_gateway as LG  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _tmp():
     return os.path.join(tempfile.mkdtemp(), "hcma.db")
 
 
-def _priv(m, key, value, usuario):
-    return m.write("u:%s:%s" % (usuario, key), value, source="usuario", verified=True)
+def _priv(m, key, value, user):
+    return m.write("u:%s:%s" % (user, key), value, source="usuario", verified=True)
 
 
 # ── #2: facts_entidad no vuelca el namespace u: ─────────────────────────────
-def test_entidad_rechaza_namespace_u():
+def test_entity_rejects_u_namespace():
     m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
     check("facts_entidad('u') vacío", m.entity_facts("u") == [])
@@ -152,7 +152,7 @@ def test_write_calculation_scope():
 
 
 # ── #7: binding de skill rechaza key privada ────────────────────────────────
-def test_skill_binding_rechaza_privado():
+def test_skill_binding_rejects_private():
     m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
     spec = {"inputs": {"pin": {"key": "u:alice:banco:pin"}},
@@ -196,7 +196,7 @@ def test_empty_entity_block():
 
 
 # ── #10: claim sin autor no rinde "You told me" ──────────────────────────────
-def test_claim_sin_autor_neutro():
+def test_claim_without_author_is_neutral():
     m = HCMAMemorySQLite(_tmp())
     m.write("perra:nombre", "luna", source="chat:usuario", meta={"tipo": "claimed"})
     d = HR.resolve("como se llama mi perra", m, usuario="mauro")
@@ -225,17 +225,17 @@ def test_no_user_gateway():
 
 
 if __name__ == "__main__":
-    test_entidad_rechaza_namespace_u()
+    test_entity_rejects_u_namespace()
     test_tombstone_scope_and_search()
     test_denylist_por_dueno()
     test_agent_cannot_read_private()
     test_agent_cannot_read_inventory()
     test_write_calculation_scope()
-    test_skill_binding_rechaza_privado()
+    test_skill_binding_rejects_private()
     test_proposed_write_rejects_u()
     test_other_public_alias_does_not_block_private()
     test_empty_entity_block()
-    test_claim_sin_autor_neutro()
+    test_claim_without_author_is_neutral()
     test_autor_anonimo()
     test_no_user_gateway()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

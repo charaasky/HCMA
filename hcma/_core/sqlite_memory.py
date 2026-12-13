@@ -437,13 +437,13 @@ def _shingles_hash(value):
     return [hashlib.sha256(s.encode("utf-8")).hexdigest() for s in _shingles(value)]
 
 
-def _scope_sql(col, usuario):
+def _scope_sql(col, user):
     """Predicado SQL de visibilidad: lo público + lo privado PROPIO. Sin usuario => solo público.
 
     Usa substr (comparación exacta, case-sensitive) en vez de LIKE (case-insensitive en SQLite)."""
-    if usuario is None or str(usuario).strip() == "":
+    if user is None or str(user).strip() == "":
         return "substr(%s,1,2) <> 'u:'" % col, []
-    pref = prefijo_privado(usuario)
+    pref = prefijo_privado(user)
     return "(substr(%s,1,2) <> 'u:' OR substr(%s,1,%d) = ?)" % (col, col, len(pref)), [pref]
 
 
@@ -1694,9 +1694,9 @@ class HCMAMemorySQLite:
         keys = sorted(set(priv) | set(pub))
         borradas = []
         for k in keys:
-            vigente = c.execute(
+            current = c.execute(
                 "SELECT 1 FROM facts WHERE key=? AND stale=0 LIMIT 1", (k,)).fetchone()
-            if vigente is None:
+            if current is None:
                 continue  # ya invalidada por la cascada de otra key
             self.delete(k, author=author or owner, reason=reason, category=category)
             borradas.append(k)
@@ -2769,15 +2769,15 @@ class HCMAMemorySQLite:
         for nonce in nonces_en_cadena:
             if nonce not in nonce_rows:
                 problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
-        for nonce, (tool_id, hash_accion) in nonce_rows.items():
+        for nonce, (tool_id, action_hash) in nonce_rows.items():
             if nonce not in nonces_en_cadena:
                 problemas.append({"tipo": "nonce_huerfano", "nonce": nonce})
             else:
                 c_tool, c_hash = nonces_en_cadena[nonce]
-                if c_tool != tool_id or c_hash != hash_accion:
+                if c_tool != tool_id or c_hash != action_hash:
                     problemas.append({"tipo": "nonce_meta_divergente", "nonce": nonce,
                                       "tool_id_registro": tool_id, "tool_id_cadena": c_tool,
-                                      "hash_accion_registro": hash_accion, "hash_accion_cadena": c_hash})
+                                      "hash_accion_registro": action_hash, "hash_accion_cadena": c_hash})
         # 5) I10 (claim identity): a lo sumo UN claim activo (stale=0) por identidad (key, autor)
         # en chat:*. La identidad de un claim es (key, meta.usuario); write() stalea el claim previo
         # del MISMO autor antes de insertar el nuevo (dedup por identidad), así que dos claims
@@ -2868,8 +2868,8 @@ class HCMAMemorySQLite:
                 # firmar (seq_total > firma_seq), 'ancla_firmada' se degrada a 'ancla_sin_firma': la
                 # cola NO está protegida por la firma (un escritor store+ancla puede reescribirla y
                 # recomputar sin ser detectado por la firma, solo por el ancla sin firmar).
-                firma_seq = anchor.get("firma_seq")
-                if firma_seq is not None and seq_total > int(firma_seq):
+                signature_seq = anchor.get("firma_seq")
+                if signature_seq is not None and seq_total > int(signature_seq):
                     garantia = "ancla_sin_firma"
                 else:
                     garantia = "ancla_firmada"
@@ -2950,47 +2950,47 @@ class HCMAMemorySQLite:
             seq_max = self.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
             head = self.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             head = head[0] if head else ""
-            ancla_seq = last.get("seq") if last else None
-            ancla_head = last.get("head_hash") if last else None
+            anchor_seq = last.get("seq") if last else None
+            anchor_head = last.get("head_hash") if last else None
             # H-003: vincular la cadena local a la referencia externa. Si el store alcanza (o
             # supera) el seq anclado, el hash del store EN ESE seq debe coincidir con el ancla.
             # Si no coincide, la historia previa fue recomputada/divergida aunque la cola se haya
             # re-extendido por encima del ancla (una truncación + re-escritura es indetectable por
             # el solo chequeo `truncada`, que solo mira seq_max < ancla_seq).
             store_head_at_anchor = None
-            if ancla_seq is not None:
+            if anchor_seq is not None:
                 row = self.conn.execute(
-                    "SELECT hash FROM facts_log WHERE seq=?", (int(ancla_seq),)).fetchone()
+                    "SELECT hash FROM facts_log WHERE seq=?", (int(anchor_seq),)).fetchone()
                 store_head_at_anchor = row[0] if row else None
-            desvinculada = bool(ancla_head is not None and store_head_at_anchor is not None
-                                and store_head_at_anchor != ancla_head)
+            desvinculada = bool(anchor_head is not None and store_head_at_anchor is not None
+                                and store_head_at_anchor != anchor_head)
             # H1 (firma del ancla): si una clave pública está configurada, la firma del head se
             # EXIGE. Congela el checkpoint (seq, head_hash) del store; un escritor del store+ancla
             # no puede forjarla sin la privada offline. Si el store diverge en el seq firmado
             # (historia recomputada), queda `firma_desvinculada`.
-            firma = a.signed_head()
-            firma_seq = firma.get("seq")
-            firma_head = firma.get("head_hash")
-            firma_desvinculada = False
-            if firma.get("esperado") and firma.get("presente") and firma.get("valida"):
-                if firma_seq is not None:
+            signature = a.signed_head()
+            signature_seq = signature.get("seq")
+            signature_head = signature.get("head_hash")
+            detached_signature = False
+            if signature.get("esperado") and signature.get("presente") and signature.get("valida"):
+                if signature_seq is not None:
                     row = self.conn.execute(
-                        "SELECT hash FROM facts_log WHERE seq=?", (int(firma_seq),)).fetchone()
+                        "SELECT hash FROM facts_log WHERE seq=?", (int(signature_seq),)).fetchone()
                     store_head_at_firma = row[0] if row else None
-                    firma_desvinculada = bool(store_head_at_firma is None
-                                              or store_head_at_firma != firma_head)
-            return {"integra": integra, "ancla_seq": ancla_seq, "ancla_head": ancla_head,
+                    detached_signature = bool(store_head_at_firma is None
+                                              or store_head_at_firma != signature_head)
+            return {"integra": integra, "ancla_seq": anchor_seq, "ancla_head": anchor_head,
                     "store_seq": seq_max, "store_head": head,
                     "store_head_at_anchor": store_head_at_anchor,
                     "truncada": bool(last and seq_max < int(last.get("seq", 0))),
                     "desvinculada": desvinculada,
-                    "firma_esperada": firma.get("esperado"),
-                    "firma_presente": firma.get("presente"),
-                    "firma_valida": firma.get("valida"),
-                    "firma_seq": firma_seq,
-                    "firma_head": firma_head,
-                    "firma_error": firma.get("error"),
-                    "firma_desvinculada": firma_desvinculada}
+                    "firma_esperada": signature.get("esperado"),
+                    "firma_presente": signature.get("presente"),
+                    "firma_valida": signature.get("valida"),
+                    "firma_seq": signature_seq,
+                    "firma_head": signature_head,
+                    "firma_error": signature.get("error"),
+                    "firma_desvinculada": detached_signature}
         except Exception as e:
             return {"error": str(e)}
 

@@ -171,17 +171,18 @@ class ToolSupervisor:
             pass  # un fallo de log no debe convertir un resultado ok en fallo
 
     # ── core ──────────────────────────────────────────────────────────────
-    def run_task(self, tarea_id, herramienta, entrada, imagen, timeout_ms):
+    @TV._accept_legacy_task_keywords
+    def run_task(self, task_id, tool, input_data, image, timeout_ms):
         """Ejecuta UNA tarea en una VM efímera. Devuelve el cierre normalizado + estado.
 
         Garantías: la VM se destruye SIEMPRE (success/error/timeout/crash); un timeout no es un
         retry silencioso (queda en el ledger con `motivo`)."""
         task = TV.validate_task_request({
-            "tipo": TV.TYPE_TASK, "tarea_id": tarea_id, "herramienta": herramienta,
-            "imagen": imagen, "timeout_ms": timeout_ms, "entrada": entrada,
+            "tipo": TV.TYPE_TASK, "tarea_id": task_id, "herramienta": tool,
+            "imagen": image, "timeout_ms": timeout_ms, "entrada": input_data,
         })
-        tarea_id = task["tarea_id"]
-        herramienta = task["herramienta"]
+        task_id = task["tarea_id"]
+        tool = task["herramienta"]
         exec_timeout = task["timeout_ms"] / 1000.0
 
         cid = self._alloc_cid()
@@ -191,12 +192,12 @@ class ToolSupervisor:
         srv = None
         config_path = None
         self._active[cid] = None
-        self._ledger.open_task(tarea_id, herramienta)
+        self._ledger.open_task(task_id, tool)
 
-        estado = "error"
+        state = "error"
         resultado = {}
         motivo = None
-        inicio = time.time()
+        start = time.time()
         try:
             # 1) config + bind del vsock ANTES de lanzar (el guest conecta al arrancar).
             os.makedirs(os.path.dirname(uds), exist_ok=True)
@@ -216,7 +217,7 @@ class ToolSupervisor:
             # 3) esperar el connect del guest (boot -> /init -> tool_guest.py connect).
             conn = self._accept(srv, self.boot_timeout)
             if conn is None:
-                estado, motivo = "timeout", "boot: guest no conectó por vsock a tiempo"
+                state, motivo = "timeout", "boot: guest no conectó por vsock a tiempo"
             else:
                 try:
                     IPC.send_frame(conn, task)
@@ -226,30 +227,30 @@ class ToolSupervisor:
                     except IPC.FrameError as e:
                         # monitor_ipc convierte el timeout de recv en FrameError("timeout").
                         if str(e) == "timeout":
-                            estado, motivo = "timeout", "exec: tool_result no llegó a tiempo"
+                            state, motivo = "timeout", "exec: tool_result no llegó a tiempo"
                         else:
-                            estado, motivo = "error", "guest cerró sin tool_result válido (%s)" % e
+                            state, motivo = "error", "guest cerró sin tool_result válido (%s)" % e
                     else:
                         if result.get("tipo") != TV.TYPE_RESULT:
-                            estado, motivo = "error", "tipo inesperado del guest (no tool_result)"
+                            state, motivo = "error", "tipo inesperado del guest (no tool_result)"
                         else:
                             validated = TV.validate_task_result(result)
-                            cierre = self._ledger.close_task(
-                                tarea_id, herramienta,
+                            closure = self._ledger.close_task(
+                                task_id, tool,
                                 validated.get("resultado", {}), validated.get("estado"))
-                            estado = "ok" if cierre["estado"] == "ok" else "error"
-                            resultado = cierre["resultado"]
+                            state = "ok" if closure["estado"] == "ok" else "error"
+                            resultado = closure["resultado"]
                             motivo = None
                 finally:
                     conn.close()
         except Exception as e:
-            estado, motivo = "crash", "%s: %s" % (type(e).__name__, e)
+            state, motivo = "crash", "%s: %s" % (type(e).__name__, e)
         finally:
             fin = time.time()
             self._log({
-                "tarea_id": tarea_id, "herramienta": herramienta, "imagen": task.get("imagen"),
-                "guest_cid": cid, "inicio": round(inicio, 3), "fin": round(fin, 3),
-                "duracion_ms": int((fin - inicio) * 1000), "estado": estado, "motivo": motivo,
+                "tarea_id": task_id, "herramienta": tool, "imagen": task.get("imagen"),
+                "guest_cid": cid, "inicio": round(start, 3), "fin": round(fin, 3),
+                "duracion_ms": int((fin - start) * 1000), "estado": state, "motivo": motivo,
                 "resultado": resultado,
             })
             if srv is not None:
@@ -264,7 +265,7 @@ class ToolSupervisor:
                     pass
             self._destroy(cid, proc, api, uds)
             self._active.pop(cid, None)
-        return {"estado": estado, "resultado": resultado, "motivo": motivo, "guest_cid": cid}
+        return {"estado": state, "resultado": resultado, "motivo": motivo, "guest_cid": cid}
 
     # ── orphan sweep (al arranque) ────────────────────────────────────────
     def sweep_orphans(self):

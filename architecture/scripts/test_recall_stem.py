@@ -21,10 +21,10 @@ import hcma_recall as HR  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def _m():
@@ -67,7 +67,7 @@ def test_candidate_coverage_gate_invariant():
     check("invariante: candidatos FTS ⊇ lo que el gate une por stem", not fallas, str(fallas[:5]))
 
 
-def test_sin_ruido_en_el_gate():
+def test_no_noise_in_gate():
     m = _m()
     m.write("perrera:direccion", "calle 1", source="chat:usuario", meta={"usuario": "u"})
     d = HR.resolve("de que color es mi perra", m)
@@ -79,6 +79,6 @@ if __name__ == "__main__":
     test_caso_real()
     test_misma_funcion()
     test_candidate_coverage_gate_invariant()
-    test_sin_ruido_en_el_gate()
+    test_no_noise_in_gate()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

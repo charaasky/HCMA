@@ -87,7 +87,7 @@ def test_check_set():
     check("check_set(rechaza no-CIDR)", not G.check_set(["garbage"]))
 
 
-def test_firewall_no_hardcodea():
+def test_firewall_does_not_hardcode():
     raiz = os.path.join(SCRIPTS, "..")
     scripts = ("scripts/firewall_hcma_proxy.sh",
                "llm-egress/firewall_llm_egress.sh",
@@ -152,7 +152,7 @@ def test_nft_sintaxis():
     check("nft -c: ruleset sin errores de sintaxis", not err, err[:1])
 
 
-def test_unidades_fail_closed():
+def test_units_fail_closed():
     raiz = os.path.join(SCRIPTS, "..")
     unidades = ("scripts/hcma-proxy.service",
                 "llm-egress/hcma-llm-egress.service",
@@ -171,8 +171,8 @@ if __name__ == "__main__":
     test_review_gaps()
     test_proxy_delega()
     test_check_set()
-    test_firewall_no_hardcodea()
+    test_firewall_does_not_hardcode()
     test_nft_sintaxis()
-    test_unidades_fail_closed()
+    test_units_fail_closed()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

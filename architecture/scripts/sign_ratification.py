@@ -66,11 +66,11 @@ def main(argv):
     with open(a.priv, "rb") as f:
         priv_pem = f.read()
 
-    firma = FM.sign_ratificacion(a.teorema, hash_decl, a.estado, a.idioma, a.nota,
+    signature = FM.sign_ratification(a.teorema, hash_decl, a.estado, a.idioma, a.nota,
                                  a.autor, priv_pem)
     op = {"tipo": "ratificar_teorema", "teorema": a.teorema, "estado": a.estado,
           "hash_lean": hash_decl, "idioma": a.idioma, "nota": a.nota,
-          "autor": a.autor, "firma": firma}
+          "autor": a.autor, "firma": signature}
     print(json.dumps(op, ensure_ascii=False))
     return 0
 

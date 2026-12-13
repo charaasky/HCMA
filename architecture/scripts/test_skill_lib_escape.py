@@ -26,9 +26,9 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def _blocked(codigo):
+def _blocked(code):
     try:
-        SL._compile_impl(codigo, "calcular")
+        SL._compile_impl(code, "calcular")
         return False  # compiló => escape NO bloqueado
     except ValueError:
         return True

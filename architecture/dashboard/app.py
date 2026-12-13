@@ -2313,7 +2313,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(r, dict):
                 return self._send(500, {"ok": False, "error": "resolución de dominio devolvió un resultado inválido"})
             pdf_b64 = None
-            pdf_nombre = None
+            pdf_name = None
             try:
                 import tempfile
                 name_safe = SD._sanitize_filename(str(r.get("dominio_id") or "sin_dominio"))
@@ -2325,14 +2325,14 @@ class Handler(BaseHTTPRequestHandler):
                         import base64
                         with open(pdf_path, "rb") as fh:
                             pdf_b64 = base64.b64encode(fh.read()).decode("ascii")
-                        pdf_nombre = os.path.basename(pdf_path)
+                        pdf_name = os.path.basename(pdf_path)
             except Exception as e:
                 observabilidad.register_error("dashboard", e, "domain_fabricar_pdf", ERROR_LEDGER)
             gate = r.get("gate") or {}
-            modelo = "desconocido"
+            model = "desconocido"
             try:
                 import llm_config as _lc
-                modelo = os.environ.get("ARQ_CLAUDE") or _lc.load().get("model") or "default"
+                model = os.environ.get("ARQ_CLAUDE") or _lc.load().get("model") or "default"
             except Exception:
                 pass
             payload = {
@@ -2343,9 +2343,9 @@ class Handler(BaseHTTPRequestHandler):
                 "gate": gate,
                 "canonico": bool(gate.get("es_canonico")),
                 "ratificado": False,  # este endpoint nunca ratifica: siempre entregable candidato
-                "modelo": modelo,
+                "modelo": model,
                 "pdf": pdf_b64,
-                "pdf_nombre": pdf_nombre,
+                "pdf_nombre": pdf_name,
                 "honestidad": ("entregable candidato (autor=modelo, sin ratificación humana): "
                                "no es fabricable hasta que un humano ratifique la spec y las "
                                "pruebas doradas pasen de forma determinista."),

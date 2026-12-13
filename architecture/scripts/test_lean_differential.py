@@ -48,7 +48,7 @@ def _norm(result):
 
 
 def _reserved(key):
-    return MF._norm_key_guard(key).startswith(MF.RESERVADOS_AGENTE)
+    return MF._norm_key_guard(key).startswith(MF.AGENT_RESERVED_NAMESPACES)
 
 
 def _cobertura(m, k):

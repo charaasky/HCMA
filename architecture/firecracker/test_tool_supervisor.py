@@ -56,8 +56,8 @@ class FakeProc:
         return 0
 
 
-def _result(tarea_id):
-    return {"tipo": "tool_result", "tarea_id": tarea_id, "estado": "ok",
+def _result(task_id):
+    return {"tipo": "tool_result", "tarea_id": task_id, "estado": "ok",
             "resultado": {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": ""},
             "artefacto_hash": None, "log_resumen": ""}
 
@@ -116,8 +116,8 @@ def _task(timeout_ms=5000):
 def test_happy_path():
     tmp = tempfile.mkdtemp()
     sv, proc = _make(tmp)
-    herramienta, entrada, imagen, timeout_ms = _task()
-    r = sv.run_task("0" * 32, herramienta, entrada, imagen, timeout_ms)
+    tool, input_value, imagen, timeout_ms = _task()
+    r = sv.run_task("0" * 32, tool, input_value, imagen, timeout_ms)
     check("happy: estado ok", r["estado"] == "ok", r)
     check("happy: resultado exit_code 0", r["resultado"].get("exit_code") == 0, r["resultado"])
     check("happy: VM destruida (always-destroy)", proc.dead is True)
@@ -130,8 +130,8 @@ def test_happy_path():
 def test_exec_timeout():
     tmp = tempfile.mkdtemp()
     sv, proc = _make(tmp, respond=False, silent=10.0)
-    herramienta, entrada, imagen, _ = _task()
-    r = sv.run_task("0" * 32, herramienta, entrada, imagen, 100)  # 100 ms de exec
+    tool, input_value, imagen, _ = _task()
+    r = sv.run_task("0" * 32, tool, input_value, imagen, 100)  # 100 ms de exec
     check("timeout: estado timeout", r["estado"] == "timeout", r)
     check("timeout: motivo exec", "tool_result" in (r["motivo"] or ""), r["motivo"])
     check("timeout: VM destruida (always-destroy)", proc.dead is True)
