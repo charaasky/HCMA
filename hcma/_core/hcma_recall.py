@@ -87,7 +87,7 @@ def _flatten(v):
         yield "" if v is None else str(v)
 
 
-def _sin_prefijo(key):
+def _strip_private_prefix(key):
     """`u:<dueño>:perra:color` -> `perra:color` (misma regla que sqlite_memory.sin_prefijo)."""
     if isinstance(key, str) and key.startswith("u:"):
         partes = key.split(":", 2)
@@ -141,7 +141,7 @@ def _evaluate(cands, Q):
     for c in cands:
         key = c.get("key") or ""
         # el prefijo de dueño (u:<dueño>:) no es contenido: no debe bajar la cobertura de la key
-        K = set(_norm_tokens(_sin_prefijo(key)))
+        K = set(_norm_tokens(_strip_private_prefix(key)))
         V = set(_norm_tokens(_plain(c.get("value"))))
         if not K:
             continue
@@ -269,7 +269,7 @@ def render_recall(decision):
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        parts.append(f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else ""))
+        parts.append(f"{_strip_private_prefix(f['key'])} = {val}" + (f" {unit}" if unit else ""))
     base = "According to your memory (hippocampus, verified): " + "; ".join(parts)
     sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
     if sources:
@@ -277,21 +277,21 @@ def render_recall(decision):
     return base
 
 
-def autor_de(fact):
+def author_of(fact):
     """Autor de un claim: meta.usuario (o None)."""
     meta = fact.get("meta") or {}
     return meta.get("usuario") if isinstance(meta, dict) else None
 
 
 @_accept_legacy_user_keyword
-def es_propio(fact, user):
+def is_own_fact(fact, user):
     """¿El hecho es del usuario actual? Privado => siempre propio (el alcance ya lo filtró).
 
     Un claim SIN autor (meta.usuario ausente) NO es propio de nadie: no se rinde "Me dijiste" a
     cualquiera."""
-    if _sin_prefijo(fact.get("key") or "") != (fact.get("key") or ""):
+    if _strip_private_prefix(fact.get("key") or "") != (fact.get("key") or ""):
         return True
-    a = autor_de(fact)
+    a = author_of(fact)
     return a is not None and user is not None and a == user
 
 
@@ -305,11 +305,11 @@ def render_claimed(decision, user=None):
     for f in decision.get("hechos", []):
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        txt = f"{_sin_prefijo(f['key'])} = {val}" + (f" {unit}" if unit else "")
-        if es_propio(f, user):
+        txt = f"{_strip_private_prefix(f['key'])} = {val}" + (f" {unit}" if unit else "")
+        if is_own_fact(f, user):
             propios.append(txt)
         else:
-            ajenos.setdefault(autor_de(f), []).append(txt)
+            ajenos.setdefault(author_of(f), []).append(txt)
     trozos = []
     if propios:
         trozos.append("You told me (not yet verified): " + "; ".join(propios))
@@ -322,6 +322,12 @@ def render_claimed(decision, user=None):
         base += " [source: " + ", ".join(sources) + "]"
     base += " (claim: human validation is pending)"
     return base
+
+
+# Historical helper names remain available.
+_sin_prefijo = _strip_private_prefix
+autor_de = author_of
+es_propio = is_own_fact
 
 
 if __name__ == "__main__":

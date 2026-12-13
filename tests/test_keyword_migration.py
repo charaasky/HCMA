@@ -137,6 +137,12 @@ class KeywordMigrationTest(unittest.TestCase):
         self.assertFalse(peer.saludado)
         self.assertFalse(peer.es_vsock)
 
+    def test_recall_helper_legacy_aliases(self):
+        self.assertIs(recall.autor_de, recall.author_of)
+        self.assertIs(recall.es_propio, recall.is_own_fact)
+        self.assertIs(recall._sin_prefijo, recall._strip_private_prefix)
+        self.assertEqual(recall._strip_private_prefix("u:alice:favorite"), "favorite")
+
     def test_memory_helper_legacy_aliases(self):
         self.assertIs(storage.dueno_id, storage.canonical_owner_id)
         self.assertIs(storage.prefijo_privado, storage.private_key_prefix)
