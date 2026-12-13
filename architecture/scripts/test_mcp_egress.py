@@ -266,7 +266,7 @@ def test_ledger_real_registra():
                 os.environ.pop("HCMA_EJECUCION_LEDGER", None)
             else:
                 os.environ["HCMA_EJECUCION_LEDGER"] = prev
-        entries, integra = LE.ExecutionLedger(path).leer()
+        entries, integra = LE.ExecutionLedger(path).read()
         check("ledger REAL: 2 entradas y cadena íntegra",
               len(entries) == 2 and integra, (len(entries), integra))
         check("ledger REAL: tool_id mcp y mcp_ingesta",

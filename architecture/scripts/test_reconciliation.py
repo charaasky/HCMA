@@ -37,7 +37,7 @@ tmp = tempfile.mkdtemp(prefix="rec_")
 lg = ExecutionLedger(os.path.join(tmp, "ejec.log"))
 lg.register("http", "h1", "n1", 1)
 lg.register("http", "h2", "n2", 1)
-inputs, integra = lg.leer()
+inputs, integra = lg.read()
 check("ledger: 2 entradas leídas", len(inputs) == 2)
 check("ledger: cadena íntegra tras append", integra is True)
 
@@ -47,7 +47,7 @@ with open(lg.path, "r", encoding="utf-8") as f:
 lines[0] = lines[0].replace('"n1"', '"nX"')
 with open(lg.path, "w", encoding="utf-8") as f:
     f.writelines(lines)
-_, integra_rota = lg.leer()
+_, integra_rota = lg.read()
 check("ledger: detecta manipulación (cadena rota)", integra_rota is False)
 
 # ── reconciliación: control positivo (defensa apagada => detector marca) ─────

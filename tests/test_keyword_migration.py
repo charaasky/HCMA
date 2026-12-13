@@ -105,11 +105,12 @@ class KeywordMigrationTest(unittest.TestCase):
         self.assertIs(lean_audit.explicar_todos, lean_audit.explain_all)
 
     def test_ledger_state_keywords_keep_wire_field(self):
+        self.assertIs(execution_ledger.ExecutionLedger.leer, execution_ledger.ExecutionLedger.read)
         with tempfile.TemporaryDirectory() as directory:
             ledger = execution_ledger.ExecutionLedger(os.path.join(directory, "ledger.jsonl"))
             ledger.register("tool", "hash", "one", 1, estado="enviado")
             ledger.register("tool", "hash", "two", 1, state="enviado")
-            entries, valid = ledger.leer()
+            entries, valid = ledger.read()
             self.assertTrue(valid)
             self.assertEqual([entry["estado"] for entry in entries], ["enviado", "enviado"])
             with self.assertRaises(TypeError):
@@ -126,6 +127,15 @@ class KeywordMigrationTest(unittest.TestCase):
         self.assertIs(multiplex.MultiAgentLoop._leer, multiplex.MultiAgentLoop._read)
         self.assertIs(multiplex.MultiAgentLoop._despachar, multiplex.MultiAgentLoop._dispatch)
         self.assertIs(multiplex.MultiAgentLoop._saludar, multiplex.MultiAgentLoop._greet)
+        peer = multiplex.Peer(None, "session")
+        peer.saludado = True
+        peer.es_vsock = True
+        self.assertTrue(peer.greeted)
+        self.assertTrue(peer.is_vsock)
+        peer.greeted = False
+        peer.is_vsock = False
+        self.assertFalse(peer.saludado)
+        self.assertFalse(peer.es_vsock)
 
     def test_memory_helper_legacy_aliases(self):
         self.assertIs(storage.dueno_id, storage.canonical_owner_id)

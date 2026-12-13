@@ -98,7 +98,7 @@ class ExecutionLedger:
                 fcntl.flock(f, fcntl.LOCK_UN)
         return h
 
-    def leer(self):
+    def read(self):
         """Reads all entries. Returns (entries, cadena_integra: bool)."""
         if not os.path.exists(self.path):
             return [], True
@@ -130,6 +130,10 @@ class ExecutionLedger:
         return inputs, integra
 
 
+    # Historical public name.
+    leer = read
+
+
 def get_ledger_path():
     """Path of the execution ledger configured via the environment, or '' if not set."""
     return os.environ.get("HCMA_EJECUCION_LEDGER", "")
@@ -157,5 +161,5 @@ if __name__ == "__main__":
         lg = ExecutionLedger(os.path.join(d, "ejecucion.log"))
         h1 = lg.register("http", "abc123", "n1", 1)
         h2 = lg.register("openfoam", "def456", "n2", 1)
-        entries, integra = lg.leer()
+        entries, integra = lg.read()
         print("entradas:", len(entries), "integra:", integra, "h1==h2:", h1 == h2)

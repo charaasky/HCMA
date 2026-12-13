@@ -89,7 +89,7 @@ def main():
 
     # 1. execution ledger (proxy)
     try:
-        inputs, integra_ej = ExecutionLedger(ej).leer()
+        inputs, integra_ej = ExecutionLedger(ej).read()
     except OSError as e:
         hallazgo(f"cannot read the execution ledger (did you run with sudo?): {e}")
         sys.exit(1)
