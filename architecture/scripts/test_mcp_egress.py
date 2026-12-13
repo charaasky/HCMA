@@ -54,7 +54,7 @@ class _NoRed(Exception):
     pass
 
 
-def _resolver_que_falla(host, port):
+def _failing_resolver(host, port):
     raise _NoRed("no debería llegar a la red")
 
 
@@ -112,28 +112,28 @@ def test_decision_no_red():
         # deriva de hash_schema => bloqueado SIN red
         r, _ = MD.atender({"v": 1, "op": "tools/call",
                            "intent": _intent(hs="sha256:" + "f" * 64)},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("deriva hash_schema => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # tool no pineada => bloqueado
         r, _ = MD.atender({"v": 1, "op": "tools/call",
                            "intent": _intent(HS, {"q": "x"}) and dict(_intent(HS, {"q": "x"}), tool="otra")},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("tool no pineada => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # server no pineado => bloqueado
         r, _ = MD.atender({"v": 1, "op": "tools/call",
                            "intent": dict(_intent(HS, {"q": "x"}), server_id="otro-server")},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("server no pineado => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # args incompletas (falta required) => bloqueado SIN red
         r, _ = MD.atender({"v": 1, "op": "tools/call", "intent": _intent(HS, {})},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("args incompletas => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # intent inválido => bloqueado
         r, _ = MD.atender({"v": 1, "op": "tools/call", "intent": {"schema": 1, "tipo": "mcp"}},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("intent inválido => bloqueado", r.get("ok") is False)
         # op desconocida
-        r, _ = MD.atender({"v": 1, "op": "nope"}, cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+        r, _ = MD.atender({"v": 1, "op": "nope"}, cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("op desconocida => bloqueado", r.get("ok") is False)
         # auditoría registró los bloqueos (con arg_keys, sin valores)
         with open(audit, encoding="utf-8") as f:
@@ -236,15 +236,15 @@ def test_ingest_deriva_y_args_bloqueados():
         audit = os.path.join(d, "audit.jsonl")
         # deriva (hash distinto) => bloqueado SIN red
         r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta(hs="sha256:" + "f" * 64)]},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("ingest deriva hash => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # args distintas al pineado => bloqueado
         r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta(args={"q": "OTRA"})]},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("ingest args difieren => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # receta no pineada => bloqueado
         r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta() and dict(_receta(), tool="otra")]},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("ingest receta no pineada => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
 
 

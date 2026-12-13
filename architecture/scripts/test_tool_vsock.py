@@ -74,39 +74,39 @@ for bad, name in [
 
 print("[3] per-tool result (lean: forma real del guest tool_guest.py)")
 try:
-    TV._validate_lean_resultado(
+    TV._validate_lean_result(
         {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": ""})
     check("lean resultado del guest pasa", True)
 except TV.ToolProtocolError:
     check("lean resultado del guest pasa", False)
 try:
-    TV._validate_lean_resultado(
+    TV._validate_lean_result(
         {"n_errores": 0, "exit_code": 0, "sorries": "si", "salida": ""})
     check("lean sorries no-bool rechazado", False)
 except TV.ToolProtocolError:
     check("lean sorries no-bool rechazado", True)
 try:
-    TV._validate_lean_resultado(
+    TV._validate_lean_result(
         {"n_errores": "0", "exit_code": 0, "sorries": False, "salida": ""})
     check("lean n_errores no-entero rechazado", False)
 except TV.ToolProtocolError:
     check("lean n_errores no-entero rechazado", True)
 try:
-    TV._validate_lean_resultado(
+    TV._validate_lean_result(
         {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": "",
          "axiomas": [], "recheck_ok": True})
     check("lean forma formal (axiomas+recheck) pasa", True)
 except TV.ToolProtocolError:
     check("lean forma formal (axiomas+recheck) pasa", False)
 try:
-    TV._validate_lean_resultado(
+    TV._validate_lean_result(
         {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": "",
          "axiomas": "no-lista", "recheck_ok": True})
     check("lean axiomas no-lista rechazado", False)
 except TV.ToolProtocolError:
     check("lean axiomas no-lista rechazado", True)
 try:
-    TV._validate_lean_resultado(
+    TV._validate_lean_result(
         {"n_errores": 0, "exit_code": 0, "sorries": False, "salida": "",
          "axiomas": None, "recheck_ok": "si"})
     check("lean recheck_ok no-bool rechazado", False)

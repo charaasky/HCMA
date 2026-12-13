@@ -45,7 +45,7 @@ max_activos = 0
 _med = threading.Lock()
 
 
-def _trabajo():
+def _work():
     global activos, max_activos
     with _med:
         activos += 1
@@ -55,8 +55,8 @@ def _trabajo():
         activos -= 1
 
 
-serial_trabajo = app._serial(_trabajo)
-threads = [threading.Thread(target=serial_trabajo) for _ in range(8)]
+serial_work = app._serial(_work)
+threads = [threading.Thread(target=serial_work) for _ in range(8)]
 for t in threads:
     t.start()
 for t in threads:

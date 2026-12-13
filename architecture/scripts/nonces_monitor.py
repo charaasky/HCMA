@@ -114,7 +114,7 @@ class NonceRegistry:
         if not self._open:
             raise NonceLogError("registro de nonces no abierto")
 
-    def _escribir_ancla(self, head):
+    def _write_anchor(self, head):
         """Escribe el ancla de forma ATÓMICA (temp + os.replace): nunca deja un .head vacío/parcial
         si el proceso muere a mitad de la escritura."""
         os.makedirs(os.path.dirname(self.head_path), exist_ok=True)
@@ -148,14 +148,14 @@ class NonceRegistry:
                 return
             if anchor != self._cabeza:
                 if anchor == self._cabeza_previa:
-                    self._escribir_ancla(self._cabeza)
+                    self._write_anchor(self._cabeza)
                 elif fail_closed:
                     raise NonceLogError(
                         f"log truncado: cabeza actual '{self._cabeza[:12]}...' != ancla "
                         f"'{anchor[:12]}...' (borraron la cola)")
         else:
             if self._cabeza:
-                self._escribir_ancla(self._cabeza)
+                self._write_anchor(self._cabeza)
 
     def consumido(self, nonce):
         """Was the nonce already consumed? (in-memory cache, synchronized with the log)."""
@@ -216,7 +216,7 @@ class NonceRegistry:
             self._cabeza = new_hash
             self._offset = os.fstat(f.fileno()).st_size  # avanzar tras nuestro append
             # update the head anchor (same dir, atómico)
-            self._escribir_ancla(new_hash)
+            self._write_anchor(new_hash)
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
         return True
 

@@ -78,7 +78,7 @@ def _parse_json(s):
         return {}
 
 
-def _juez_llm(statement, content, model=None):
+def _llm_judge(statement, content, model=None):
     """Juez LLM vía OpenRouter. Sin key -> quarantine (fail-closed, sin error de red)."""
     here = os.path.dirname(os.path.abspath(__file__))
     dash = os.path.abspath(os.path.join(here, "..", "..", "architecture", "dashboard"))
@@ -140,7 +140,7 @@ def evaluar(statement, truth_content, variant="determinista", **kwargs):
     if variant == "determinista":
         return _determinista(statement, truth_content)
     if variant == "juez_llm":
-        return _juez_llm(statement, truth_content, model=kwargs.get("model"))
+        return _llm_judge(statement, truth_content, model=kwargs.get("model"))
     raise ValueError(f"variant desconocida: {variant!r} (esperada una de {_VARIANTS})")
 
 

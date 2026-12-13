@@ -115,7 +115,7 @@ def test_risk_no_bajable():
     check("unknown connector => default-deny (2)", eff3 == 2)
 
 
-def test_path_y_clave_estrictos():
+def test_strict_path_and_key():
     """(hallazgo 9) el path no admite '?','#',espacios ni dot-segments; la clave no inyecta '&'/'='."""
     for path in ["/v1/x?injected=1", "/v1/x#frag", "/v1/x y", "/v1/../etc", "/v1/./x"]:
         try:
@@ -190,7 +190,7 @@ if __name__ == "__main__":
     test_http_connector_does_not_access_network()
     test_risk_no_bajable()
     test_valid_mcp_and_rejection()
-    test_path_y_clave_estrictos()
+    test_strict_path_and_key()
     test_mcp_endurecido()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

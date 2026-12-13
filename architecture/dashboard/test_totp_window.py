@@ -26,7 +26,7 @@ def check(nombre, cond, detalle=""):
         FAIL.append(nombre)
 
 
-def test_ventana():
+def test_window():
     secret = auth.new_totp_secret()
     now = int(time.time()) // 30
     for i in (-2, -1, 0, 1, 2):
@@ -69,7 +69,7 @@ def test_antireuso():
 
 
 if __name__ == "__main__":
-    test_ventana()
+    test_window()
     test_offset_diagnostico()
     test_antireuso()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

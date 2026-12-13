@@ -297,7 +297,7 @@ def test_saludo_agent_blocked():
     check("saludo de agente bloqueado marca peer.blocked", peer.blocked is True)
 
 
-def test_vsock_identidad_y_bloqueo_canal():
+def test_vsock_identity_and_channel_blocking():
     """(revisión #21) El canal vsock ES el agente: identidad fija "vsock" y bloqueo por canal que
     sobrevive a la reconexión, aunque el guest no envíe saludo (y no la pueda reescribir)."""
     import incident_lifecycle as INC
@@ -386,7 +386,7 @@ def test_frame_deadline_y_tope_por_recv():
     a.close(); b.close()
 
 
-def test_bloqueo_identidad_reevaluado_por_op():
+def test_identity_block_rechecked_per_operation():
     """(hallazgo 4) un incidente registrado DESPUÉS del saludo bloquea al peer en la op siguiente."""
     import monitor_facade as MF
     import incident_lifecycle as INC
@@ -445,7 +445,7 @@ def test_governance_socket_allowlist():
           denied.get("ok") is False and denied.get("denegado") is True, str(denied))
 
 
-def test_socket_agente_allowlist():
+def test_agent_socket_allowlist():
     """(revision de seguridad) El socket de AGENTE tiene allowlist POSITIVA: un agente (regular o
     vsock) NO puede invocar ops humanas ni privadas del monitor. Es el gate simetrico al de
     gobernanza. Antes el socket de agente despachaba cualquier op."""
@@ -591,7 +591,7 @@ def test_session_id_irrepetible_entre_restarts():
           sa != sb, f"{sa} vs {sb}")
 
 
-def test_gobernanza_no_ahogada_por_agentes():
+def test_governance_not_starved_by_agents():
     """(revisión #2) Con el tope de agentes lleno, el socket de gobernanza sigue aceptando."""
     def _loop():
         l = MP.LoopMultiagente.__new__(MP.LoopMultiagente)
@@ -758,13 +758,13 @@ if __name__ == "__main__":
     test_governance_socket_allowlist()
     test_n_concurrent_connections()
     test_multi_listener_dos_sockets()
-    test_socket_agente_allowlist()
+    test_agent_socket_allowlist()
     test_frame_no_dict_rechazado()
     test_session_id_irrepetible_entre_restarts()
-    test_gobernanza_no_ahogada_por_agentes()
-    test_vsock_identidad_y_bloqueo_canal()
+    test_governance_not_starved_by_agents()
+    test_vsock_identity_and_channel_blocking()
     test_frame_deadline_y_tope_por_recv()
-    test_bloqueo_identidad_reevaluado_por_op()
+    test_identity_block_rechecked_per_operation()
     test_close_reclaims_inflight_tasks()
     test_disconnect_reclaims_task_end_to_end()
     print("\nRESULT: %d FAIL" % len(FAIL))

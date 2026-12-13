@@ -40,14 +40,14 @@ RESULT = {"structuredContent": {"resultados": [
     {"id": "doc-1", "nombre": "Manual", "precio": 12.5, "activo": True}]}}
 
 
-def _contenido(result=None):
+def _content(result=None):
     return [{"server_id": "proveedor-docs", "tool": "search_docs",
              "result": result if result is not None else RESULT}]
 
 
 def test_proyeccion_basica():
     m = _tmp()
-    r = MI.ingestar(m, _contenido(), RECETAS)
+    r = MI.ingestar(m, _content(), RECETAS)
     check("ingesta ok + 1 registro", r["ok"] and r["escritos"] == 1)
     reg = m.current_raw("mcp:proveedor-docs:search_docs:doc-1")
     check("registro con proyección tipada", reg is not None and reg["value"] ==
@@ -67,16 +67,16 @@ def test_record_id_hash():
     rec = copy.deepcopy(RECETAS)
     rec["proveedor-docs"]["search_docs"]["proyeccion"] = {"campo_lista": "structuredContent.resultados",
                                                            "campos": ["nombre"]}  # sin id_campo
-    MI.ingestar(m, _contenido(), rec)
+    MI.ingestar(m, _content(), rec)
     keys = m.raw_keys("mcp:proveedor-docs:search_docs:")
     check("record_id = hash del registro (32 hex)", len(keys) == 1 and len(keys[0].rsplit(":", 1)[1]) == 32)
 
 
 def test_rechaza_estructura():
     for nombre, contenido in [
-        ("result no dict", _contenido("no-dict")),
-        ("campo_lista no array", _contenido({"structuredContent": {"resultados": "no-array"}})),
-        ("campo_lista ausente", _contenido({"structuredContent": {}})),
+        ("result no dict", _content("no-dict")),
+        ("campo_lista no array", _content({"structuredContent": {"resultados": "no-array"}})),
+        ("campo_lista ausente", _content({"structuredContent": {}})),
         ("registro no dict", [{"server_id": "proveedor-docs", "tool": "search_docs",
                                "result": {"structuredContent": {"resultados": ["x"]}}}]),
     ]:
@@ -99,7 +99,7 @@ def test_rechaza_tipos():
     for nombre, result in malos:
         m = _tmp()
         try:
-            MI.ingestar(m, _contenido(result), RECETAS)
+            MI.ingestar(m, _content(result), RECETAS)
             check("rechaza tipo inválido: %s" % nombre, False)
         except ValueError:
             check("rechaza tipo inválido: %s" % nombre, True)
@@ -107,19 +107,19 @@ def test_rechaza_tipos():
 
 def test_idempotencia():
     m = _tmp()
-    MI.ingestar(m, _contenido(), RECETAS)
-    MI.ingestar(m, _contenido(), RECETAS)  # re-ingesta idéntica
+    MI.ingestar(m, _content(), RECETAS)
+    MI.ingestar(m, _content(), RECETAS)  # re-ingesta idéntica
     n = m.conn.execute("SELECT COUNT(*) c FROM facts WHERE key LIKE 'mcp:%'").fetchone()["c"]
     check("re-ingesta idéntica => sin filas nuevas (M0 dedup)", n == 1)
     # contenido distinto => nueva versión (previa stale)
-    MI.ingestar(m, _contenido({"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual v2", "precio": 12.5, "activo": True}]}}), RECETAS)
+    MI.ingestar(m, _content({"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual v2", "precio": 12.5, "activo": True}]}}), RECETAS)
     n2 = m.conn.execute("SELECT COUNT(*) c FROM facts WHERE key='mcp:proveedor-docs:search_docs:doc-1' AND stale=0").fetchone()["c"]
     check("contenido distinto => solo la última vigente", n2 == 1)
 
 
-def test_revocacion_cascada():
+def test_cascading_revocation():
     m = _tmp()
-    MI.ingestar(m, _contenido(), RECETAS)
+    MI.ingestar(m, _content(), RECETAS)
     MC.descubrir_server(m, "proveedor-docs", session_id="op")
     MC.pinear_server(m, "proveedor-docs", "humano")
     ok = MC.revocar_server(m, "proveedor-docs", "humano", "off")
@@ -136,6 +136,6 @@ if __name__ == "__main__":
     test_rechaza_estructura()
     test_rechaza_tipos()
     test_idempotencia()
-    test_revocacion_cascada()
+    test_cascading_revocation()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

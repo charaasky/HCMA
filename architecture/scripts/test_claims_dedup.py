@@ -43,7 +43,7 @@ def test_reextraccion_idempotente():
     check("re-extracción idéntica => 1 sola fila", n == 1, "filas=%d" % n)
 
 
-def test_cambio_de_valor_mismo_autor():
+def test_changed_value_same_author():
     m = HCMAMemorySQLite(_tmp())
     v1 = _claim(m, "perra:color", "negra", "mauro")
     v2 = _claim(m, "perra:color", "negra y blanca", "mauro")
@@ -87,7 +87,7 @@ def test_no_pisa_verified():
 
 if __name__ == "__main__":
     test_reextraccion_idempotente()
-    test_cambio_de_valor_mismo_autor()
+    test_changed_value_same_author()
     test_dos_autores_no_se_pisan()
     test_simultaneo_no_se_pisan()
     test_no_pisa_verified()

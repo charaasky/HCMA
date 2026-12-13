@@ -67,7 +67,7 @@ def test_baselines():
     check("ewma(0.5) = 6.25", abs(FC.forecast_ewma(vals, alpha=0.5) - 6.25) < 1e-9)
 
 
-def test_evaluar():
+def test_evaluate():
     e = FC.evaluate([10.0, 20.0], [12.0, 18.0])
     check("evaluate MAE=2.0", e["mae"] == 2.0, str(e))
     check("evaluate RMSE=2.0", e["rmse"] == 2.0, str(e))
@@ -83,7 +83,7 @@ def test_timesfm_degradacion():
 if __name__ == "__main__":
     test_agregar()
     test_baselines()
-    test_evaluar()
+    test_evaluate()
     test_timesfm_degradacion()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

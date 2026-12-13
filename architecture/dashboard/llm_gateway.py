@@ -1365,7 +1365,7 @@ def chat_completions(body):
                         # (safe-mode) además de telemetría, EMITE el incidente `vector=contaminacion`
                         # al monitor (canal watcher) para que `incident_signals` degrade a DEGRADED.
                         # Best-effort: un fallo de conexión NO interrumpe la respuesta del LLM.
-                        _r = _registrar_incidente_soc(model, _regla,
+                        _r = _register_soc_incident(model, _regla,
                                                       detalle=_f.get("detalle") or "")
                         if not _r.get("ok"):
                             print("[llm-gateway] AVISO: SOC no pudo registrar incidente: %s" % _r,
@@ -1713,7 +1713,7 @@ def _soc_incident_op(model, regla, detalle=""):
     }
 
 
-def _registrar_incidente_soc(model, regla, detalle=""):
+def _register_soc_incident(model, regla, detalle=""):
     """SOC -> MONITOR: emite el incidente `vector=contaminacion` por el canal de DETECCIÓN.
 
     El SOC es un detector del host (TCB), igual que `kernel_observer`: conecta al socket REGULAR

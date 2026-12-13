@@ -58,7 +58,7 @@ PROY = {"campo_lista": "structuredContent.resultados", "id_campo": "id", "campos
 RESULT = {"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual"}]}}
 
 
-def _memoria_con_receta():
+def _memory_with_recipe():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
     MC.descubrir_server(m, "proveedor-docs", session_id="op")
     MC.pinear_server(m, "proveedor-docs", "humano")
@@ -70,7 +70,7 @@ def _memoria_con_receta():
 
 
 def _manifesto():
-    m = _memoria_con_receta()
+    m = _memory_with_recipe()
     snap = MC.snapshot_recetas(m)
     receta = snap["proveedor-docs"]["search_docs"]
     manif = {"recetas": [{"server_id": "proveedor-docs", "tool": "search_docs",
@@ -79,7 +79,7 @@ def _manifesto():
     return m, manif
 
 
-def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):
+def _sign_as_human(clave_necesidad, tool_id, artifacto, nonce=None):
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
@@ -91,12 +91,12 @@ def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):
 
 def _autorizar(m, manif):
     k, _ = GA.declare_need(m, "obj", "mcp_ingesta", "ingesta MCP", GA.RISK_REVERSIBLE)
-    firma, exp, nonce = _firmar_como_humano(k, "mcp_ingesta", manif)
+    firma, exp, nonce = _sign_as_human(k, "mcp_ingesta", manif)
     GA.autorizar(m, k, "mcp_ingesta", manif, firma, nonce=nonce, epoch=_EPOCH)
     return k
 
 
-def _mock_ingesta(resultados=None, n_bytes=10):
+def _mock_ingestion(resultados=None, n_bytes=10):
     capturado = {}
 
     def fake(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
@@ -109,7 +109,7 @@ def _mock_ingesta(resultados=None, n_bytes=10):
     return fake, capturado
 
 
-def test_sin_autorizacion_bloqueado():
+def test_blocked_without_authorization():
     m, manif = _manifesto()
     mf = MonitorFacade(m, current_epoch=0)
     r = mf.request({"tipo": "ingestar_mcp", "manifesto": manif})
@@ -117,10 +117,10 @@ def test_sin_autorizacion_bloqueado():
           r.get("detalle", "")[:60])
 
 
-def test_con_autorizacion_pasa_gate():
+def test_authorized_passes_gate():
     m, manif = _manifesto()
     _autorizar(m, manif)
-    fake, cap = _mock_ingesta()
+    fake, cap = _mock_ingestion()
     orig = MEC.ingest_mcp
     MEC.ingest_mcp = fake
     try:
@@ -138,10 +138,10 @@ def test_con_autorizacion_pasa_gate():
           and reg["verified"] is False)
 
 
-def test_replay_bloqueado():
+def test_replay_blocked():
     m, manif = _manifesto()
     _autorizar(m, manif)
-    fake, _ = _mock_ingesta()
+    fake, _ = _mock_ingestion()
     orig = MEC.ingest_mcp
     MEC.ingest_mcp = fake
     try:
@@ -174,9 +174,9 @@ def test_tope_y_receta_invalida():
 
 
 if __name__ == "__main__":
-    test_sin_autorizacion_bloqueado()
-    test_con_autorizacion_pasa_gate()
-    test_replay_bloqueado()
+    test_blocked_without_authorization()
+    test_authorized_passes_gate()
+    test_replay_blocked()
     test_tope_y_receta_invalida()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

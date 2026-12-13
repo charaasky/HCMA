@@ -148,7 +148,7 @@ def test_hcma_ctl_detection_lifecycle_gate():
     print("  ✔ hcma-ctl niega el ciclo de vida de detección salvo al monitor (SUDO_UID)")
 
 
-def test_hcma_ctl_cmd_servicio_gates_restart_start():
+def test_hcma_ctl_service_command_gates_restart_start():
     """#132: cmd_servicio aplica el gate a restart/start, no solo a stop (StartLimit DoS)."""
     import subprocess as _sp
     class _CP:
@@ -191,6 +191,6 @@ if __name__ == "__main__":
     test_dashboard_cannot_manage_detection_lifecycle()
     test_governed_lifecycle_executes()
     test_hcma_ctl_detection_lifecycle_gate()
-    test_hcma_ctl_cmd_servicio_gates_restart_start()
+    test_hcma_ctl_service_command_gates_restart_start()
     print("\nRESULTADO:", "OK" if not FAIL else f"FALLOS: {FAIL}")
     sys.exit(1 if FAIL else 0)

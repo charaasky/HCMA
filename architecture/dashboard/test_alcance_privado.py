@@ -46,7 +46,7 @@ def hecho(key, value, usuario, alcance):
                      "usuario": usuario, "alcance": alcance})
 
 
-def test_escritura():
+def test_write():
     r = hecho("perra:color", "negra", "mauro", "privado")
     check("privado se guarda bajo u:mauro:", r.get("ok") and r.get("key") == "u:mauro:perra:color", str(r.get("key")))
     r = hecho("perra:color", "marrón", "ana", "privado")
@@ -63,7 +63,7 @@ def test_escritura():
     check("alcance inválido => rechazado", r.get("ok") is False)
 
 
-def test_lectura_store():
+def test_store_read():
     vis = lambda u: {f["key"] for f in m.search_claimed("perra color", top_k=20, usuario=u)}
     check("canario search_claimed: mauro ve SOLO su privado", vis("mauro") == {"u:mauro:perra:color"}, str(vis("mauro")))
     check("canario search_claimed: ana ve SOLO su privado", vis("ana") == {"u:ana:perra:color"}, str(vis("ana")))
@@ -132,8 +132,8 @@ def test_writeback_por_alcance():
 
 
 if __name__ == "__main__":
-    test_escritura()
-    test_lectura_store()
+    test_write()
+    test_store_read()
     test_gate_y_atribucion()
     test_alias_y_entidad()
     test_writeback_por_alcance()

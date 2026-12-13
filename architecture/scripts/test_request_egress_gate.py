@@ -131,7 +131,7 @@ def test_intent_cambiado_no_reusa_authorization():
           r.get("detalle", "")[:60])
 
 
-def test_mcp_sin_autorizacion_bloqueado():
+def test_mcp_blocked_without_authorization():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
@@ -139,7 +139,7 @@ def test_mcp_sin_autorizacion_bloqueado():
           r.get("detalle", "")[:60])
 
 
-def test_mcp_con_autorizacion_pasa_gate():
+def test_mcp_authorized_passes_gate():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     k, _ = GA.declare_need(m, "obj", "mcp", "consulta MCP", GA.RISK_REVERSIBLE)
@@ -174,8 +174,8 @@ if __name__ == "__main__":
     test_authorization_passes_gate()
     test_authorization_consumida_no_reusable()
     test_intent_cambiado_no_reusa_authorization()
-    test_mcp_sin_autorizacion_bloqueado()
-    test_mcp_con_autorizacion_pasa_gate()
+    test_mcp_blocked_without_authorization()
+    test_mcp_authorized_passes_gate()
     test_mcp_forwards_bound_epoch_and_nonce()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

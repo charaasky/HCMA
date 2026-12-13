@@ -29,7 +29,7 @@ def check(nombre, cond, detalle=""):
         FAIL.append(nombre)
 
 
-def _escribir_ancla(tmp, pub_hex, sig_hex, ckp):
+def _write_anchor(tmp, pub_hex, sig_hex, ckp):
     pub = os.path.join(tmp, "checkpoint.pub")
     sig = os.path.join(tmp, "checkpoint.sig")
     js = os.path.join(tmp, "checkpoint.json")
@@ -51,7 +51,7 @@ def main():
     sig = FA.sign("manifiesto", {"checkpoint": ckp}, private_key_bytes=priv_pem)
 
     # 1) firma válida
-    _escribir_ancla(tmp, pub_hex, sig, ckp)
+    _write_anchor(tmp, pub_hex, sig, ckp)
     check("firma válida verifica", MD._verify_checkpoint_signature(ckp) is True)
 
     # 2) checkpoint alterado (mismo .sig, contenido distinto)
@@ -60,17 +60,17 @@ def main():
 
     # 3) firma forjada (clave pública equivocada)
     _, pub_mala = FA.generate_key_pair()
-    _escribir_ancla(tmp, pub_mala, sig, ckp)
+    _write_anchor(tmp, pub_mala, sig, ckp)
     check("clave pública equivocada NO verifica", MD._verify_checkpoint_signature(ckp) is False)
 
     # 4) firma forjada (firma de otro payload)
-    _escribir_ancla(tmp, pub_hex, sig, ckp)
+    _write_anchor(tmp, pub_hex, sig, ckp)
     sig_mala = FA.sign("manifiesto", {"checkpoint": dict(ckp, n_facts=999)}, private_key_bytes=priv_pem)
-    _escribir_ancla(tmp, pub_hex, sig_mala, ckp)
+    _write_anchor(tmp, pub_hex, sig_mala, ckp)
     check("firma de otro checkpoint NO verifica", MD._verify_checkpoint_signature(ckp) is False)
 
     # 5) falta de checkpoint.pub
-    _escribir_ancla(tmp, pub_hex, sig, ckp)
+    _write_anchor(tmp, pub_hex, sig, ckp)
     os.remove(MD.CKP_PUB)
     check("sin checkpoint.pub NO verifica (fail-closed)", MD._verify_checkpoint_signature(ckp) is False)
 

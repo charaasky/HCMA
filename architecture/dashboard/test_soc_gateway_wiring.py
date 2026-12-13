@@ -50,8 +50,8 @@ import llm_gateway as LG  # noqa: E402
 import monitor_channels as MC  # noqa: E402
 
 # contrato estático: el gateway DEBE emitir el incidente, no solo telemetría.
-check("llm_gateway emite el incidente (_registrar_incidente_soc)",
-      "_registrar_incidente_soc(" in src)
+check("llm_gateway emite el incidente (_register_soc_incident)",
+      "_register_soc_incident(" in src)
 check("llm_gateway usa vector=contaminacion", '"vector": "contaminacion"' in src)
 
 # el op es correcto (puro, sin socket).
