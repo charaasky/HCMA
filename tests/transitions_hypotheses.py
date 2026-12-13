@@ -79,20 +79,20 @@ def h3():
     # el Operator firma con SU nombre; no acepta author arbitrario
     try:
         op.promote_claim("k", v, author="agente")
-        acepta_autor = True
+        accepts_author = True
     except TypeError:
-        acepta_autor = False
+        accepts_author = False
     # y la propuesta 'base' del agente NO es promovible (promote_claim exige chat:*)
     try:
         op.promote_claim("k", v)
         promueve_base = True
     except ValueError:
         promueve_base = False
-    cerrado = (not agent_has_promote) and (not acepta_autor) and (not promueve_base)
+    cerrado = (not agent_has_promote) and (not accepts_author) and (not promueve_base)
     report("3", "research mode permite promote_claim con author no humano (autoridad por etiqueta).",
            cerrado,
            f"agente expone promote_claim={agent_has_promote}, "
-           f"Operator acepta author arbitrario={acepta_autor}, promueve propuesta 'base'={promueve_base}")
+           f"Operator acepta author arbitrario={accepts_author}, promueve propuesta 'base'={promueve_base}")
     # Nota: la hipótesis original ("research permite promover a cualquiera") queda REFUTADA
     # por la separación GovernedMemory/Operator; cerrado=True es el resultado deseado.
 

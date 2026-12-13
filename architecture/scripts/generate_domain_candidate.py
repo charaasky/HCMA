@@ -322,9 +322,9 @@ if __name__ == "__main__":
     for f in spec["formulas"]:
         print(f"      - {f}")
 
-    canonico = is_canonical(m, did)
+    is_canonical_result = is_canonical(m, did)
     ok, reason = invariant_without_model_to_authority_path(m, did)
-    print(f"\n[2] Is it canonical? {canonico}")
+    print(f"\n[2] Is it canonical? {is_canonical_result}")
     print(f"    Falsification invariant: {'OK' if ok else 'VIOLATED'} — {reason}")
 
     print("\n" + "=" * 70)

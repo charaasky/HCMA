@@ -79,7 +79,7 @@ def test_tombstone_scope_and_search():
 
 
 # ── #4: denylist por dueño (sin oráculo ni bloqueo cross-user) ──────────────
-def test_denylist_por_dueno():
+def test_denylist_by_owner():
     m = HCMAMemorySQLite(_tmp())
     _priv(m, "banco:pin", "1234", "alice")
     m.delete("u:alice:banco:pin", author="alice", reason="pii", category="pii")
@@ -96,12 +96,12 @@ def test_denylist_por_dueno():
         ok_alice = False
     check("alice NO re-escribe el MISMO valor revocado", not ok_alice)
     # deny-by-(key,value): un valor DISTINTO bajo la key revocada se permite (pide clarificación).
-    ok_nuevo = True
+    new_value_allowed = True
     try:
         _priv(m, "banco:pin", "9999", "alice")
     except ValueError:
-        ok_nuevo = False
-    check("alice SÍ escribe un valor NUEVO (deny-by-(key,value))", ok_nuevo)
+        new_value_allowed = False
+    check("alice SÍ escribe un valor NUEVO (deny-by-(key,value))", new_value_allowed)
 
 
 # ── #5: el agente no lee privados (leer_clave / estado) ─────────────────────
@@ -206,14 +206,14 @@ def test_claim_without_author_is_neutral():
 
 
 # ── #11: write público sin usuario => autor centinela ~anon ────────────────
-def test_autor_anonimo():
+def test_anonymous_author():
     m = HCMAMemorySQLite(_tmp())
     mf = MonitorFacade(m)
     r = mf.request({"tipo": "escribir_hecho", "key": "publico:nota", "value": "x",
                   "alcance": "publico"})
     claim = r.get("claim") or {}
-    autor = (claim.get("meta") or {}).get("usuario")
-    check("write público sin usuario => autor ~anon", autor == "~anon", str(autor))
+    author = (claim.get("meta") or {}).get("usuario")
+    check("write público sin usuario => autor ~anon", author == "~anon", str(author))
 
 
 # ── #1: gateway sin usuario (helper) ────────────────────────────────────────
@@ -227,7 +227,7 @@ def test_no_user_gateway():
 if __name__ == "__main__":
     test_entity_rejects_u_namespace()
     test_tombstone_scope_and_search()
-    test_denylist_por_dueno()
+    test_denylist_by_owner()
     test_agent_cannot_read_private()
     test_agent_cannot_read_inventory()
     test_write_calculation_scope()
@@ -236,7 +236,7 @@ if __name__ == "__main__":
     test_other_public_alias_does_not_block_private()
     test_empty_entity_block()
     test_claim_without_author_is_neutral()
-    test_autor_anonimo()
+    test_anonymous_author()
     test_no_user_gateway()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

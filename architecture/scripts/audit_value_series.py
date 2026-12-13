@@ -169,10 +169,10 @@ def verdict(values, source='argumento', scan_hi=None):
         ce_scan = _min_ce(dp, coins, lo, hi_scan)
         # The bound is a scan prefix; a counterexample within it is the same minimum.
         ce_cota = ce_scan if (ce_scan is not None and ce_scan[0] <= hi_cota) else None
-        canonico = ce_cota is None
-        scan_canonico = ce_scan is None
-        discrepancia = canonico and not scan_canonico
-        scan = {'limite': hi_scan, 'canonico': scan_canonico,
+        canonical = ce_cota is None
+        scan_is_canonical = ce_scan is None
+        discrepancia = canonical and not scan_is_canonical
+        scan = {'limite': hi_scan, 'canonico': scan_is_canonical,
                 'contraejemplo_minimo': _fmt_ce(ce_scan, g),
                 'discrepancia_con_cota': discrepancia}
         nota = None
@@ -180,12 +180,12 @@ def verdict(values, source='argumento', scan_hi=None):
         # The bound fits but the safety net does not; report this explicitly.
         dp = dp_table(hi_cota, coins)
         ce_cota = _min_ce(dp, coins, lo, hi_cota)
-        canonico = ce_cota is None
+        canonical = ce_cota is None
         scan = None
         discrepancia = None
         nota = f'safety net omitted: hi_scan {hi_scan} exceeds TABLE_CAP {TABLE_CAP}'
     else:
-        canonico = None
+        canonical = None
         ce_cota = None
         scan = None
         discrepancia = None
@@ -195,7 +195,7 @@ def verdict(values, source='argumento', scan_hi=None):
             'cota_inferior': lo,
             'cota_superior_kozen_zaks': hi_cota,
             'cota_chang_gill': cg,
-            'canonico': canonico,
+            'canonico': canonical,
             'contraejemplo_minimo': _fmt_ce(ce_cota, g),
             'scan': scan,
             'discrepancia': discrepancia,

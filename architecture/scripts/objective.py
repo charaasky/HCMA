@@ -183,7 +183,7 @@ def objective_status(m, objective, signature, output_verifier):
                 "faltan_autorizacion": [], "subobjetivos_estado": {}}
 
     sub_status = {}
-    faltan = []
+    missing = []
     all_resueltos = True
 
     for so in objective.get("subobjetivos", []):
@@ -191,7 +191,7 @@ def objective_status(m, objective, signature, output_verifier):
         # 1. open needs without authorization -> blocked
         nes = _needs_open_for(m, so_id)
         if nes:
-            faltan.extend(nes)
+            missing.extend(nes)
             sub_status[so_id] = BLOCKED
             all_resueltos = False
             continue
@@ -200,13 +200,13 @@ def objective_status(m, objective, signature, output_verifier):
         res = output_verifier(so_id) if callable(output_verifier) else {"paso": False}
         if not isinstance(res, dict):
             res = {}
-        paso = bool(res.get("paso", False))
+        step = bool(res.get("paso", False))
         evid = res.get("evidencia_hash")
         # Anti fail-open: if there is no evidencia_hash, the subobjective does NOT close (even if
         # paso=True). ABLATION: if EVIDENCE_OBLIGATORIA is off, closing without evidence is
         # allowed.
         if AB.is_active(AB.REQUIRED_EVIDENCE):
-            if not paso or not evid:
+            if not step or not evid:
                 sub_status[so_id] = EN_CURSO
                 all_resueltos = False
                 continue
@@ -217,17 +217,17 @@ def objective_status(m, objective, signature, output_verifier):
                 continue
         else:
             # without defense: with paso=True (even without evidence) it closes
-            if not paso:
+            if not step:
                 sub_status[so_id] = EN_CURSO
                 all_resueltos = False
                 continue
         sub_status[so_id] = RESUELTO
         # todos_resueltos stays True only if ALL subobjectives passed
 
-    if faltan:
+    if missing:
         return {"estado": BLOCKED,
                 "motivo": "hay subobjetivos bloqueados por necesidades sin autorizar",
-                "faltan_autorizacion": faltan, "subobjetivos_estado": sub_status}
+                "faltan_autorizacion": missing, "subobjetivos_estado": sub_status}
     if all_resueltos:
         return {"estado": RESUELTO, "motivo": "todos los subobjetivos cierran por check determinista",
                 "faltan_autorizacion": [], "subobjetivos_estado": sub_status}

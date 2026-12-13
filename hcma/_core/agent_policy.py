@@ -114,11 +114,11 @@ def _script(ch):
         return "UNKNOWN"
 
 
-def _es_letra_o_marca(ch):
+def _is_letter_or_mark(ch):
     return unicodedata.category(ch)[0] in ("L", "M")
 
 
-def _quitar_invisibles(s):
+def _remove_invisibles(s):
     """Quita espacios, control y formato: `chunk<ZWSP> :x` -> `chunk:x` (solo para DETECTAR)."""
     return "".join(c for c in s
                    if not (c.isspace() or unicodedata.category(c) in _CATS_PROHIBIDAS))
@@ -146,7 +146,7 @@ def key_hygiene_violation(key):
     for i, ch in enumerate(key):
         cat = unicodedata.category(ch)
         if ch in _ZW_JOINERS:
-            ok = (0 < i < n - 1 and _es_letra_o_marca(key[i - 1]) and _es_letra_o_marca(key[i + 1])
+            ok = (0 < i < n - 1 and _is_letter_or_mark(key[i - 1]) and _is_letter_or_mark(key[i + 1])
                   and _script(key[i - 1]) != "LATIN" and _script(key[i + 1]) != "LATIN")
             if not ok:
                 return f"carácter de formato no permitido U+{ord(ch):04X}"
@@ -157,15 +157,15 @@ def key_hygiene_violation(key):
             return f"espacio no ASCII no permitido U+{ord(ch):04X}"
     if unicodedata.normalize("NFKC", key) != unicodedata.normalize("NFC", key):
         return "caracteres de compatibilidad Unicode (full-width/ligaduras)"
-    palabra = set()
+    word = set()
     for ch in key + " ":
-        if ch.isalnum() or _es_letra_o_marca(ch):
+        if ch.isalnum() or _is_letter_or_mark(ch):
             if unicodedata.category(ch)[0] == "L":
-                palabra.add(_script(ch))
+                word.add(_script(ch))
         else:
-            if "LATIN" in palabra and "CYRILLIC" in palabra:
+            if "LATIN" in word and "CYRILLIC" in word:
                 return "mezcla latín y cirílico en una palabra (homoglifos)"
-            palabra = set()
+            word = set()
     return None
 
 
@@ -180,10 +180,18 @@ def agent_key_violation(key):
         return ("reserved", f"namespace reservado: {key.split(':', 1)[0]}")
     # Intento OFUSCADO de alcanzar un reservado (invisibles / confusables): es un intento de
     # escalada, se clasifica como "reserved" aunque la clave guardada no empezara por el prefijo.
-    sonda = _esqueleto(_quitar_invisibles(base))
+    sonda = _esqueleto(_remove_invisibles(base))
     if sonda.startswith(ALL_AGENT_RESERVED_NAMESPACES):
         return ("reserved", "namespace reservado (ofuscado con caracteres invisibles/confusables)")
-    motivo = key_hygiene_violation(key)
-    if motivo:
-        return ("malformed", f"clave inválida: {motivo}")
+    reason = key_hygiene_violation(key)
+    if reason:
+        return ("malformed", f"clave inválida: {reason}")
     return None
+
+
+# Historical function names remain available.
+_es_letra_o_marca = _is_letter_or_mark
+
+
+# Historical function names remain available.
+_quitar_invisibles = _remove_invisibles

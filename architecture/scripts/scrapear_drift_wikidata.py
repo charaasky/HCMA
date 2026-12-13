@@ -58,7 +58,7 @@ OFICIOS = [
 
 def main():
     out = []
-    for entidad, office, prop in OFICIOS:
+    for entity, office, prop in OFICIOS:
         qid = _search(office)
         if not qid:
             print(f"  ✗ {office}: cargo no encontrado")
@@ -69,9 +69,9 @@ def main():
             continue
         (new_value, start_new), (old_value, _) = holders[0], holders[1]
         change = start_new[:4] if start_new else "?"
-        out.append({"entidad": entidad, "propiedad": prop, "viejo": old_value,
+        out.append({"entidad": entity, "propiedad": prop, "viejo": old_value,
                     "nuevo": new_value, "cambio": change, "timestamp": start_new})
-        print(f"  ✓ {prop} de {entidad}: «{old_value}» → «{new_value}» ({change})")
+        print(f"  ✓ {prop} de {entity}: «{old_value}» → «{new_value}» ({change})")
         time.sleep(0.3)
 
     destination = os.path.join(os.path.dirname(os.path.abspath(__file__)),

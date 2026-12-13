@@ -47,8 +47,11 @@ PUBLIC_SIGNER = os.path.join(SIGNER_HOME, "humano_ed25519.pub")
 _DIR_TEST_OVERRIDE = ""
 
 
-def _uid_actual():
+def _current_uid():
     return os.getuid()
+
+
+_uid_actual = _current_uid  # Historical alias.
 
 
 def _test_dir_override():
@@ -57,7 +60,7 @@ def _test_dir_override():
     return _DIR_TEST_OVERRIDE
 
 
-def _es_signer():
+def _is_signer():
     """Does this process run as the signer user? (determines whether it can read the private key).
 
     Deriva el nombre del UID REAL (`pwd.getpwuid(os.getuid())`), NO de variables de entorno:
@@ -70,6 +73,9 @@ def _es_signer():
     except KeyError:
         return False  # UID sin entrada en /etc/passwd: NO es el firmante (fail-closed)
     return name == SIGNER_USER
+
+
+_es_signer = _is_signer  # Historical alias.
 
 
 def _signer_home():
@@ -113,12 +119,12 @@ def verify_uid_boundary():
     ok=False if the current process (non-signer) can read the private key => the boundary is BROKEN.
     """
     priv_path = private_path()
-    if not _es_signer():
+    if not _is_signer():
         if os.path.exists(priv_path):
             try:
                 with open(priv_path, "rb") as f:
                     f.read(1)
-                return False, f"el UID actual ({_uid_actual()}) PUEDE leer la privada de {SIGNER_USER}"
+                return False, f"el UID actual ({_current_uid()}) PUEDE leer la privada de {SIGNER_USER}"
             except PermissionError:
                 return True, "frontera UID OK: este UID no puede leer la privada"
             except OSError:

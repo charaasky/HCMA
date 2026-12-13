@@ -99,8 +99,8 @@ def test_authorization_passes_gate():
     GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce, epoch=_EPOCH)
     # ahora pedir_egreso debe PASAR el gate y reenviar (proxy no corre => inalcanzable)
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})
-    paso_gate = ("requires current human authorization" not in r.get("detalle", ""))
-    check("con autorización SÍ pasa el gate (no bloquea por falta de permiso)", paso_gate,
+    gate_step = ("requires current human authorization" not in r.get("detalle", ""))
+    check("con autorización SÍ pasa el gate (no bloquea por falta de permiso)", gate_step,
           r.get("detalle", "")[:60])
 
 
@@ -148,8 +148,8 @@ def test_mcp_authorized_passes_gate():
     # pasa el gate y reenvía al daemon MCP (que NO corre => proxy_down). Que llegue a proxy_down
     # prueba que PASÓ el gate (no quedó bloqueado por falta de autorización).
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
-    paso_gate = "proxy_down" in r.get("detalle", "")
-    check("mcp con autorización SÍ pasa el gate (llega a proxy_down)", paso_gate,
+    gate_step = "proxy_down" in r.get("detalle", "")
+    check("mcp con autorización SÍ pasa el gate (llega a proxy_down)", gate_step,
           r.get("detalle", "")[:60])
 
 

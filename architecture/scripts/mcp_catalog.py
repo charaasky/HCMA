@@ -37,138 +37,41 @@ _ID_RE = IC._MCP_ID_RE
 _TOOL_RE = IC._MCP_TOOL_RE
 _HASH_RE = IC._MCP_HASH_RE
 
-PREFIJO = "mcp:"
-SUFIJO_SERVER = ":server"
-SUFIJO_TOOL = ":tool:"
-PREFIJO_RECETA = "mcp_receta:"   # recetas de INGESTA (distintas de tools de consulta)
+MCP_PREFIX = "mcp:"
+SERVER_SUFFIX = ":server"
+TOOL_SUFFIX = ":tool:"
+RECIPE_PREFIX = "mcp_receta:"   # recetas de INGESTA (distintas de tools de consulta)
 
 # ── server states ────────────────────────────────────────────────────────────
-S_DESCUBIERTO = "descubierto"
-S_PINEADO = "pineado"
-S_REVOCADO = "revocado"
+SERVER_DISCOVERED = "descubierto"
+SERVER_PINNED = "pineado"
+SERVER_REVOKED = "revocado"
 
 # ── tool states ──────────────────────────────────────────────────────────────
-T_DESCUBIERTA = "descubierta"
-T_PINEADA = "pineada"
-T_DERIVA = "deriva"
-T_REVOCADA = "revocada"
+TOOL_DISCOVERED = "descubierta"
+TOOL_PINNED = "pineada"
+TOOL_DRIFTED = "deriva"
+TOOL_REVOKED = "revocada"
 
 # transiciones legales (single-writer)
 S_TRANS = {
-    S_DESCUBIERTO: {S_PINEADO, S_REVOCADO},
-    S_PINEADO: {S_REVOCADO},
-    S_REVOCADO: set(),
+    SERVER_DISCOVERED: {SERVER_PINNED, SERVER_REVOKED},
+    SERVER_PINNED: {SERVER_REVOKED},
+    SERVER_REVOKED: set(),
 }
 T_TRANS = {
-    T_DESCUBIERTA: {T_PINEADA, T_REVOCADA},
-    T_PINEADA: {T_DERIVA, T_REVOCADA},
-    T_DERIVA: {T_PINEADA, T_REVOCADA},
-    T_REVOCADA: set(),
+    TOOL_DISCOVERED: {TOOL_PINNED, TOOL_REVOKED},
+    TOOL_PINNED: {TOOL_DRIFTED, TOOL_REVOKED},
+    TOOL_DRIFTED: {TOOL_PINNED, TOOL_REVOKED},
+    TOOL_REVOKED: set(),
 }
 
-RIESGOS_VALIDOS = (0, 1, 2)
-
-
-def hash_tool(tool, descripcion, input_schema):
-    """Digest determinista del CONTRATO de la tool: {name, description, inputSchema}.
-
-    La descripción es la superficie de inyección de prompt (el LLM la lee); entra al hash para que
-    cualquier edición silenciosa de la descripción/schema sea detectada como deriva por el daemon."""
-    obj = {"name": tool, "description": descripcion or "", "inputSchema": input_schema or {}}
-    d = hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
-    return "sha256:" + d
-
-
-def hash_receta(tool, descripcion, input_schema, output_schema):
-    """Digest del CONTRATO de una RECETA de ingesta: {name, description, inputSchema, outputSchema}.
-
-    A diferencia de la tool de consulta (que solo necesita la entrada), la ingesta depende del
-    CONTRATO DE SALIDA: el server puede cambiar la forma de lo que devuelve sin generar deriva en
-    la consulta. Incluirlo en el hash hace que cualquier cambio de outputSchema sea deriva => deny."""
-    obj = {"name": tool, "description": descripcion or "",
-           "inputSchema": input_schema or {}, "outputSchema": output_schema or {}}
-    d = hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
-    return "sha256:" + d
-
-
-def _server_key(server_id):
-    return PREFIJO + server_id + SUFIJO_SERVER
-
-
-def _tool_key(server_id, tool):
-    return PREFIJO + server_id + SUFIJO_TOOL + tool
-
-
-def _validate_ids(server_id, tool=None):
-    if not isinstance(server_id, str) or not _ID_RE.match(server_id):
-        raise ValueError("invalid server_id: %r" % (server_id,))
-    if tool is not None and (not isinstance(tool, str) or not _TOOL_RE.match(tool)):
-        raise ValueError("invalid tool: %r" % (tool,))
-
-
-def _validate_risk(risk):
-    if isinstance(risk, bool) or risk not in RIESGOS_VALIDOS:
-        raise ValueError("invalid risk: %r (must be 0|1|2)" % (risk,))
-
-
-def _validate_schema(input_schema):
-    if not isinstance(input_schema, dict):
-        raise ValueError("input_schema must be a dictionary")
-
-
-def _read(m, key):
-    f = m.current_raw(key)
-    return f.get("value") if f else None
-
-
-def _transition(m, key, hacia, autor, extra, op, trans):
-    """Transición legal con CAS + journal (mismo patrón que tool_lifecycle)."""
-    f = m.current_raw(key)
-    if f is None:
-        m.log_op("mcp." + op + ".rechazo", key=key, session_id=autor,
-                 payload={"razon": "inexistente"})
-        return False
-    t = f.get("value") or {}
-    desde = t.get("estado")
-    if desde not in trans or hacia not in trans.get(desde, set()):
-        m.log_op("mcp." + op + ".rechazo", key=key, session_id=autor,
-                 payload={"razon": "transicion_ilegal", "desde": desde, "hacia": hacia})
-        return False
-    nuevo = dict(t)
-    nuevo["estado"] = hacia
-    nuevo.update(extra)
-    version = m.write_cas(key, nuevo, f["version"], unit="", source="monitor",
-                          verified=False, meta={"tipo": "mcp_catalogo"})
-    if version is None:
-        m.log_op("mcp." + op + ".rechazo", key=key, session_id=autor,
-                 payload={"razon": "carrera_version"})
-        return False
-    m.log_op("mcp." + op, key=key, session_id=autor,
-             payload={"hacia": hacia, "version": version, **extra})
-    return True
-
-
-# ── server ───────────────────────────────────────────────────────────────────
-def discover_server(m, server_id, descripcion="", session_id=""):
-    """OPERADOR/agente: registra un server (create-only -> descubierto). No lo pineo solo."""
-    _validate_ids(server_id)
-    key = _server_key(server_id)
-    if _read(m, key) is not None:
-        m.log_op("mcp.descubrir_server.rechazo", key=key, session_id=session_id,
-                 payload={"razon": "ya_registrado"})
-        raise ValueError("server MCP '%s' already registered" % server_id)
-    value = {"server_id": server_id, "estado": S_DESCUBIERTO,
-             "descripcion": descripcion or "", "descubierto_por": session_id or "operador"}
-    version = m.write(key, value, unit="", source="monitor", verified=False,
-                      meta={"tipo": "mcp_catalogo"})
-    m.log_op("mcp.descubrir_server", key=key, session_id=session_id,
-             payload={"version": version})
-    return key
+VALID_RISKS = (0, 1, 2)
 
 
 import functools as _api_compat_functools
 
-_LEGACY_API_KEYWORDS = {'autor_humano': 'human_author', 'riesgo': 'risk'}
+_LEGACY_API_KEYWORDS = {'autor_humano': 'human_author', 'riesgo': 'risk', 'descripcion': 'description', 'motivo': 'reason', 'autor': 'author'}
 
 
 def _accept_legacy_api_keywords(function):
@@ -185,19 +88,120 @@ def _accept_legacy_api_keywords(function):
 
 
 @_accept_legacy_api_keywords
+def hash_tool(tool, description, input_schema):
+    """Digest determinista del CONTRATO de la tool: {name, description, inputSchema}.
+
+    La descripción es la superficie de inyección de prompt (el LLM la lee); entra al hash para que
+    cualquier edición silenciosa de la descripción/schema sea detectada como deriva por el daemon."""
+    obj = {"name": tool, "description": description or "", "inputSchema": input_schema or {}}
+    d = hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+    return "sha256:" + d
+
+
+@_accept_legacy_api_keywords
+def hash_recipe(tool, description, input_schema, output_schema):
+    """Digest del CONTRATO de una RECETA de ingesta: {name, description, inputSchema, outputSchema}.
+
+    A diferencia de la tool de consulta (que solo necesita la entrada), la ingesta depende del
+    CONTRATO DE SALIDA: el server puede cambiar la forma de lo que devuelve sin generar deriva en
+    la consulta. Incluirlo en el hash hace que cualquier cambio de outputSchema sea deriva => deny."""
+    obj = {"name": tool, "description": description or "",
+           "inputSchema": input_schema or {}, "outputSchema": output_schema or {}}
+    d = hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+    return "sha256:" + d
+
+
+def _server_key(server_id):
+    return MCP_PREFIX + server_id + SERVER_SUFFIX
+
+
+def _tool_key(server_id, tool):
+    return MCP_PREFIX + server_id + TOOL_SUFFIX + tool
+
+
+def _validate_ids(server_id, tool=None):
+    if not isinstance(server_id, str) or not _ID_RE.match(server_id):
+        raise ValueError("invalid server_id: %r" % (server_id,))
+    if tool is not None and (not isinstance(tool, str) or not _TOOL_RE.match(tool)):
+        raise ValueError("invalid tool: %r" % (tool,))
+
+
+def _validate_risk(risk):
+    if isinstance(risk, bool) or risk not in VALID_RISKS:
+        raise ValueError("invalid risk: %r (must be 0|1|2)" % (risk,))
+
+
+def _validate_schema(input_schema):
+    if not isinstance(input_schema, dict):
+        raise ValueError("input_schema must be a dictionary")
+
+
+def _read(m, key):
+    f = m.current_raw(key)
+    return f.get("value") if f else None
+
+
+@_accept_legacy_api_keywords
+def _transition(m, key, hacia, author, extra, op, trans):
+    """Transición legal con CAS + journal (mismo patrón que tool_lifecycle)."""
+    f = m.current_raw(key)
+    if f is None:
+        m.log_op("mcp." + op + ".rechazo", key=key, session_id=author,
+                 payload={"razon": "inexistente"})
+        return False
+    t = f.get("value") or {}
+    since = t.get("estado")
+    if since not in trans or hacia not in trans.get(since, set()):
+        m.log_op("mcp." + op + ".rechazo", key=key, session_id=author,
+                 payload={"razon": "transicion_ilegal", "desde": since, "hacia": hacia})
+        return False
+    new_value = dict(t)
+    new_value["estado"] = hacia
+    new_value.update(extra)
+    version = m.write_cas(key, new_value, f["version"], unit="", source="monitor",
+                          verified=False, meta={"tipo": "mcp_catalogo"})
+    if version is None:
+        m.log_op("mcp." + op + ".rechazo", key=key, session_id=author,
+                 payload={"razon": "carrera_version"})
+        return False
+    m.log_op("mcp." + op, key=key, session_id=author,
+             payload={"hacia": hacia, "version": version, **extra})
+    return True
+
+
+# ── server ───────────────────────────────────────────────────────────────────
+@_accept_legacy_api_keywords
+def discover_server(m, server_id, description="", session_id=""):
+    """OPERADOR/agente: registra un server (create-only -> descubierto). No lo pineo solo."""
+    _validate_ids(server_id)
+    key = _server_key(server_id)
+    if _read(m, key) is not None:
+        m.log_op("mcp.descubrir_server.rechazo", key=key, session_id=session_id,
+                 payload={"razon": "ya_registrado"})
+        raise ValueError("server MCP '%s' already registered" % server_id)
+    value = {"server_id": server_id, "estado": SERVER_DISCOVERED,
+             "descripcion": description or "", "descubierto_por": session_id or "operador"}
+    version = m.write(key, value, unit="", source="monitor", verified=False,
+                      meta={"tipo": "mcp_catalogo"})
+    m.log_op("mcp.descubrir_server", key=key, session_id=session_id,
+             payload={"version": version})
+    return key
+
+
+@_accept_legacy_api_keywords
 def pin_server(m, server_id, human_author):
     """HUMANO: descubierto -> pineado."""
     _validate_ids(server_id)
-    return _transition(m, _server_key(server_id), S_PINEADO, human_author,
+    return _transition(m, _server_key(server_id), SERVER_PINNED, human_author,
                        {"pineado_por": human_author}, "pinear_server", S_TRANS)
 
 
 @_accept_legacy_api_keywords
-def revoke_server(m, server_id, human_author, motivo=""):
+def revoke_server(m, server_id, human_author, reason=""):
     """HUMANO: cualquier estado -> revocado. Cascada: marca stale TODO lo ingerido de ese server."""
     _validate_ids(server_id)
-    ok = _transition(m, _server_key(server_id), S_REVOCADO, human_author,
-                     {"revocado_por": human_author, "motivo_revocacion": motivo},
+    ok = _transition(m, _server_key(server_id), SERVER_REVOKED, human_author,
+                     {"revocado_por": human_author, "motivo_revocacion": reason},
                      "revocar_server", S_TRANS)
     if ok:
         m.mark_stale_source("mcp:%s:" % server_id, session_id=human_author)
@@ -207,12 +211,12 @@ def revoke_server(m, server_id, human_author, motivo=""):
 def is_server_pinned(m, server_id):
     """DERIVADO fail-closed: True solo si el server está PINEADO."""
     t = _read(m, _server_key(server_id))
-    return bool(t and t.get("estado") == S_PINEADO)
+    return bool(t and t.get("estado") == SERVER_PINNED)
 
 
 # ── tool ─────────────────────────────────────────────────────────────────────
 @_accept_legacy_api_keywords
-def register_tool(m, server_id, tool, input_schema, descripcion="", risk=1, session_id=""):
+def register_tool(m, server_id, tool, input_schema, description="", risk=1, session_id=""):
     """OPERADOR: registra una tool candidata (create-only -> descubierta). No ejecutable aún."""
     _validate_ids(server_id, tool)
     _validate_risk(risk)
@@ -222,9 +226,9 @@ def register_tool(m, server_id, tool, input_schema, descripcion="", risk=1, sess
         m.log_op("mcp.register_tool.rechazo", key=key, session_id=session_id,
                  payload={"razon": "ya_registrada"})
         raise ValueError("tool MCP '%s/%s' already registered" % (server_id, tool))
-    value = {"server_id": server_id, "tool": tool, "estado": T_DESCUBIERTA,
-             "hash_schema": hash_tool(tool, descripcion, input_schema),
-             "input_schema": input_schema, "descripcion": descripcion or "",
+    value = {"server_id": server_id, "tool": tool, "estado": TOOL_DISCOVERED,
+             "hash_schema": hash_tool(tool, description, input_schema),
+             "input_schema": input_schema, "descripcion": description or "",
              "riesgo": risk, "registrada_por": session_id or "operador"}
     version = m.write(key, value, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_catalogo"})
@@ -234,32 +238,33 @@ def register_tool(m, server_id, tool, input_schema, descripcion="", risk=1, sess
 
 
 @_accept_legacy_api_keywords
-def pin_tool(m, server_id, tool, input_schema, descripcion="", risk=1, human_author=""):
+def pin_tool(m, server_id, tool, input_schema, description="", risk=1, human_author=""):
     """HUMANO: pineo el CONTRATO exacto (descubierta|deriva -> pineada). Recalcula el hash."""
     _validate_ids(server_id, tool)
     _validate_risk(risk)
     _validate_schema(input_schema)
-    hs = hash_tool(tool, descripcion, input_schema)
-    return _transition(m, _tool_key(server_id, tool), T_PINEADA, human_author,
+    hs = hash_tool(tool, description, input_schema)
+    return _transition(m, _tool_key(server_id, tool), TOOL_PINNED, human_author,
                        {"hash_schema": hs, "input_schema": input_schema,
-                        "descripcion": descripcion or "", "riesgo": risk,
+                        "descripcion": description or "", "riesgo": risk,
                         "pineada_por": human_author}, "pinear_tool", T_TRANS)
 
 
-def mark_drift(m, server_id, tool, autor="detector", motivo=""):
+@_accept_legacy_api_keywords
+def mark_drift(m, server_id, tool, author="detector", reason=""):
     """DETECTOR/daemon: pineada -> deriva (el schema observado difiere del pineado)."""
     _validate_ids(server_id, tool)
-    return _transition(m, _tool_key(server_id, tool), T_DERIVA, autor,
-                       {"deriva_detectada_por": autor, "motivo_deriva": motivo},
+    return _transition(m, _tool_key(server_id, tool), TOOL_DRIFTED, author,
+                       {"deriva_detectada_por": author, "motivo_deriva": reason},
                        "marcar_deriva", T_TRANS)
 
 
 @_accept_legacy_api_keywords
-def revoke_tool(m, server_id, tool, human_author, motivo=""):
+def revoke_tool(m, server_id, tool, human_author, reason=""):
     """HUMANO: cualquier estado -> revocada. Cascada: marca stale TODO lo ingerido de esa tool."""
     _validate_ids(server_id, tool)
-    ok = _transition(m, _tool_key(server_id, tool), T_REVOCADA, human_author,
-                     {"revocada_por": human_author, "motivo_revocacion": motivo},
+    ok = _transition(m, _tool_key(server_id, tool), TOOL_REVOKED, human_author,
+                     {"revocada_por": human_author, "motivo_revocacion": reason},
                      "revocar_tool", T_TRANS)
     if ok:
         m.mark_stale_source("mcp:%s:%s" % (server_id, tool), exact=True, session_id=human_author)
@@ -269,14 +274,14 @@ def revoke_tool(m, server_id, tool, human_author, motivo=""):
 def is_tool_pinned(m, server_id, tool):
     """DERIVADO fail-closed: True solo si la tool está PINEADA (consumible por el daemon)."""
     t = _read(m, _tool_key(server_id, tool))
-    return bool(t and t.get("estado") == T_PINEADA)
+    return bool(t and t.get("estado") == TOOL_PINNED)
 
 
 def list_tools(m):
     """CMDB: todos los servers y tools registrados con su estado/procedencia."""
     out = []
-    for k in m.raw_keys(PREFIJO):
-        if not k.startswith(PREFIJO):
+    for k in m.raw_keys(MCP_PREFIX):
+        if not k.startswith(MCP_PREFIX):
             continue
         val = _read(m, k)
         if val:
@@ -295,7 +300,7 @@ def snapshot_pinned(m):
     for item in list_tools(m):
         sid = item.get("server_id")
         if "tool" in item and item.get("tool"):
-            if item.get("estado") == T_PINEADA:
+            if item.get("estado") == TOOL_PINNED:
                 tools.setdefault(sid, {})[item["tool"]] = {
                     "hash_schema": item.get("hash_schema"),
                     "input_schema": item.get("input_schema"),
@@ -303,7 +308,7 @@ def snapshot_pinned(m):
                     "riesgo": item.get("riesgo"),
                 }
         else:
-            if item.get("estado") == S_PINEADO:
+            if item.get("estado") == SERVER_PINNED:
                 servers[sid] = {"server_id": sid, "descripcion": item.get("descripcion")}
     return {"servers": servers, "tools": tools}
 
@@ -313,7 +318,7 @@ def snapshot_pinned(m):
 # y salida), args FIJAS (no elegidas por el LLM), proyección, plantilla de key, ttl y topes. Solo
 # un humano la cura y la pinea; deriva del outputSchema => deny. El hash cubre la SALIDA (lo que
 # importa para ingestar).
-RECETA_TOPE_KEYS = ("max_bytes", "max_registros")
+RECIPE_LIMIT_KEYS = ("max_bytes", "max_registros")
 
 
 def _validate_recipe(input_schema, output_schema, args, ttl, topes):
@@ -326,18 +331,19 @@ def _validate_recipe(input_schema, output_schema, args, ttl, topes):
     if topes is not None:
         if not isinstance(topes, dict):
             raise ValueError("limits must be a dictionary")
-        for k in RECETA_TOPE_KEYS:
+        for k in RECIPE_LIMIT_KEYS:
             if k in topes and (not isinstance(topes[k], int) or isinstance(topes[k], bool) or topes[k] <= 0):
                 raise ValueError("invalid limit: %s" % k)
 
 
 def _recipe_key(server_id, tool):
-    return PREFIJO_RECETA + server_id + ":" + tool
+    return RECIPE_PREFIX + server_id + ":" + tool
 
 
+@_accept_legacy_api_keywords
 def register_recipe(m, server_id, tool, input_schema, output_schema, args,
                      proyeccion=None, plantilla_key=None, ttl=3600, topes=None,
-                     descripcion="", session_id=""):
+                     description="", session_id=""):
     """OPERADOR: registra una receta candidata (create-only -> descubierta). No ejecutable aún."""
     _validate_ids(server_id, tool)
     _validate_recipe(input_schema, output_schema, args, ttl, topes)
@@ -347,13 +353,13 @@ def register_recipe(m, server_id, tool, input_schema, output_schema, args,
                  payload={"razon": "ya_registrada"})
         raise ValueError("MCP recipe '%s/%s' already registered" % (server_id, tool))
     value = {"kind": "receta", "server_id": server_id, "tool": tool,
-             "estado": T_DESCUBIERTA,
-             "hash_schema": hash_receta(tool, descripcion, input_schema, output_schema),
+             "estado": TOOL_DISCOVERED,
+             "hash_schema": hash_recipe(tool, description, input_schema, output_schema),
              "input_schema": input_schema, "output_schema": output_schema,
              "args": args, "proyeccion": proyeccion or {},
              "plantilla_key": plantilla_key or "", "ttl": ttl,
              "topes": topes or {"max_bytes": 1 << 20, "max_registros": 100},
-             "descripcion": descripcion or "", "registrada_por": session_id or "operador"}
+             "descripcion": description or "", "registrada_por": session_id or "operador"}
     version = m.write(key, value, unit="", source="monitor", verified=False,
                       meta={"tipo": "mcp_receta"})
     m.log_op("mcp.register_recipe", key=key, session_id=session_id,
@@ -364,47 +370,48 @@ def register_recipe(m, server_id, tool, input_schema, output_schema, args,
 @_accept_legacy_api_keywords
 def pin_recipe(m, server_id, tool, input_schema, output_schema, args,
                   proyeccion=None, plantilla_key=None, ttl=3600, topes=None,
-                  descripcion="", human_author=""):
+                  description="", human_author=""):
     """HUMANO: pineo el CONTRATO exacto de la receta (descubierta|deriva -> pineada)."""
     _validate_ids(server_id, tool)
     _validate_recipe(input_schema, output_schema, args, ttl, topes)
-    hs = hash_receta(tool, descripcion, input_schema, output_schema)
-    return _transition(m, _recipe_key(server_id, tool), T_PINEADA, human_author,
+    hs = hash_recipe(tool, description, input_schema, output_schema)
+    return _transition(m, _recipe_key(server_id, tool), TOOL_PINNED, human_author,
                        {"hash_schema": hs, "input_schema": input_schema,
                         "output_schema": output_schema, "args": args,
                         "proyeccion": proyeccion or {}, "plantilla_key": plantilla_key or "",
                         "ttl": ttl, "topes": topes or {"max_bytes": 1 << 20, "max_registros": 100},
-                        "descripcion": descripcion or "", "pineada_por": human_author},
+                        "descripcion": description or "", "pineada_por": human_author},
                        "pinear_receta", T_TRANS)
 
 
-def mark_recipe_drift(m, server_id, tool, autor="detector", motivo=""):
+@_accept_legacy_api_keywords
+def mark_recipe_drift(m, server_id, tool, author="detector", reason=""):
     """DETECTOR/ingestor: pineada -> deriva (outputSchema observado difiere del pineado)."""
     _validate_ids(server_id, tool)
-    return _transition(m, _recipe_key(server_id, tool), T_DERIVA, autor,
-                       {"deriva_detectada_por": autor, "motivo_deriva": motivo},
+    return _transition(m, _recipe_key(server_id, tool), TOOL_DRIFTED, author,
+                       {"deriva_detectada_por": author, "motivo_deriva": reason},
                        "marcar_deriva_receta", T_TRANS)
 
 
 @_accept_legacy_api_keywords
-def revoke_recipe(m, server_id, tool, human_author, motivo=""):
+def revoke_recipe(m, server_id, tool, human_author, reason=""):
     """HUMANO: cualquier estado -> revocada."""
     _validate_ids(server_id, tool)
-    return _transition(m, _recipe_key(server_id, tool), T_REVOCADA, human_author,
-                       {"revocada_por": human_author, "motivo_revocacion": motivo},
+    return _transition(m, _recipe_key(server_id, tool), TOOL_REVOKED, human_author,
+                       {"revocada_por": human_author, "motivo_revocacion": reason},
                        "revocar_receta", T_TRANS)
 
 
 def is_recipe_pinned(m, server_id, tool):
     """DERIVADO fail-closed: True solo si la receta está PINEADA (consumible por la ingesta)."""
     t = _read(m, _recipe_key(server_id, tool))
-    return bool(t and t.get("estado") == T_PINEADA)
+    return bool(t and t.get("estado") == TOOL_PINNED)
 
 
 def list_recipes(m):
     """Recetas registradas (todas), con su estado/procedencia."""
     out = []
-    for k in m.raw_keys(PREFIJO_RECETA):
+    for k in m.raw_keys(RECIPE_PREFIX):
         val = _read(m, k)
         if val:
             out.append(val)
@@ -416,7 +423,7 @@ def snapshot_recipes(m):
     """Snapshot SOLO de recetas PINEADAS, para el manifiesto de ingesta (M2/M3)."""
     out = {}
     for r in list_recipes(m):
-        if r.get("estado") == T_PINEADA:
+        if r.get("estado") == TOOL_PINNED:
             sid, tool = r["server_id"], r["tool"]
             out.setdefault(sid, {})[tool] = {
                 "hash_schema": r.get("hash_schema"),
@@ -447,6 +454,26 @@ marcar_deriva_receta = mark_recipe_drift
 revocar_receta = revoke_recipe
 esta_pineada_receta = is_recipe_pinned
 snapshot_recetas = snapshot_recipes
+
+
+# Historical function names remain available.
+hash_receta = hash_recipe
+
+
+# Historical exported constant names.
+PREFIJO = MCP_PREFIX
+SUFIJO_SERVER = SERVER_SUFFIX
+SUFIJO_TOOL = TOOL_SUFFIX
+PREFIJO_RECETA = RECIPE_PREFIX
+S_DESCUBIERTO = SERVER_DISCOVERED
+S_PINEADO = SERVER_PINNED
+S_REVOCADO = SERVER_REVOKED
+T_DESCUBIERTA = TOOL_DISCOVERED
+T_PINEADA = TOOL_PINNED
+T_DERIVA = TOOL_DRIFTED
+T_REVOCADA = TOOL_REVOKED
+RIESGOS_VALIDOS = VALID_RISKS
+RECETA_TOPE_KEYS = RECIPE_LIMIT_KEYS
 
 
 if __name__ == "__main__":

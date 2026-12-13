@@ -60,10 +60,10 @@ def _failing_resolver(host, port):
 
 OUT_SCHEMA = {"type": "object", "properties": {"resultados": {"type": "array"}}}
 ARGS_R = {"q": "hola"}
-HS_R = MC.hash_receta("search_docs", "busca docs", SCHEMA, OUT_SCHEMA)
+HS_R = MC.hash_recipe("search_docs", "busca docs", SCHEMA, OUT_SCHEMA)
 
 
-def _cfg_receta():
+def _recipe_config():
     return MD._compilar_config({
         "servers": {"proveedor-docs": {"host": "mcp.example.com", "port": 443,
                                        "path": "/mcp", "auth": "bearer"}},
@@ -77,7 +77,7 @@ def _cfg_receta():
     })
 
 
-def _receta(hs=HS_R, args=None):
+def _recipe(hs=HS_R, args=None):
     return {"server_id": "proveedor-docs", "tool": "search_docs",
             "hash_schema": hs, "args": args if args is not None else ARGS_R}
 
@@ -156,10 +156,10 @@ def test_tools_call_ok_y_ledger():
             return 200, {}, b'{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}'
         return 500, {}, b'{}'
 
-    def fake_ledger(intent, nonce, epoca, hash_accion):
-        ledger["hash_accion"] = hash_accion
+    def fake_ledger(intent, nonce, epoch, action_hash):
+        ledger["hash_accion"] = action_hash
         ledger["nonce"] = nonce
-        ledger["epoca"] = epoca
+        ledger["epoca"] = epoch
 
     orig_post, orig_ledger = MD._post_jsonrpc, MD._register_ledger
     MD._post_jsonrpc, MD._register_ledger = fake_post, fake_ledger
@@ -180,7 +180,7 @@ def test_tools_call_ok_y_ledger():
 
 
 def test_recipe_configuration():
-    check("config con recetas válida compila", "recetas" in _cfg_receta())
+    check("config con recetas válida compila", "recetas" in _recipe_config())
     for name, mal in [
         ("receta hash inválido", {"servers": {"a": {"host": "x.com"}}, "tools": {"a": {}},
                                    "recetas": {"a": {"t": {"hash_schema": "sha256:zz", "args": {}}}}}),
@@ -197,7 +197,7 @@ def test_recipe_configuration():
 
 
 def test_ingest_ok_y_ledger():
-    cfg = _cfg_receta()
+    cfg = _recipe_config()
     calls = []
     ledger = {}
 
@@ -209,14 +209,14 @@ def test_ingest_ok_y_ledger():
             return 200, {}, b'{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}'
         return 500, {}, b'{}'
 
-    def fake_ledger(nonce, epoca, hash_accion):
-        ledger.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+    def fake_ledger(nonce, epoch, action_hash):
+        ledger.update(nonce=nonce, epoca=epoch, hash_accion=action_hash)
 
     orig_post, orig_ledger = MD._post_jsonrpc, MD._register_ledger_ingest
     MD._post_jsonrpc, MD._register_ledger_ingest = fake_post, fake_ledger
     try:
         with tempfile.TemporaryDirectory() as d:
-            r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta()],
+            r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_recipe()],
                                "nonce": "n1", "epoca": 3, "hash_accion": "ha1"},
                               cfg=cfg, audit_path=os.path.join(d, "audit.jsonl"))
     finally:
@@ -231,19 +231,19 @@ def test_ingest_ok_y_ledger():
 
 
 def test_ingest_drift_and_args_blocked():
-    cfg = _cfg_receta()
+    cfg = _recipe_config()
     with tempfile.TemporaryDirectory() as d:
         audit = os.path.join(d, "audit.jsonl")
         # deriva (hash distinto) => bloqueado SIN red
-        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta(hs="sha256:" + "f" * 64)]},
+        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_recipe(hs="sha256:" + "f" * 64)]},
                           cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("ingest deriva hash => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # args distintas al pineado => bloqueado
-        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta(args={"q": "OTRA"})]},
+        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_recipe(args={"q": "OTRA"})]},
                           cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("ingest args difieren => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # receta no pineada => bloqueado
-        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta() and dict(_receta(), tool="otra")]},
+        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_recipe() and dict(_recipe(), tool="otra")]},
                           cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("ingest receta no pineada => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
 

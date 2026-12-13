@@ -58,7 +58,7 @@ def objective_v2_signed():
     return obj, OBJ.sign_objective(obj)
 
 
-def _rechaza(fn):
+def _rejects(fn):
     try:
         fn()
         return False
@@ -210,7 +210,7 @@ obj2e = OBJ.build_objective_v2("oid2", "pedido demo", "interp demo", "criterio d
                                   sub_edit, "merge")
 check("10e. editar el DAG invalida la firma", OBJ.verify_objective(obj2e, f2) is False)
 check("10f. descomponer_v2 sobre schema != 2 -> ValueError",
-      _rechaza(lambda: O.decompose_v2(m, obj1, f1)))
+      _rejects(lambda: O.decompose_v2(m, obj1, f1)))
 check("10g. descomponer_v2 idempotente", O.decompose_v2(m, obj2, f2).get("idempotente") is True)
 
 _completar_pool(m)

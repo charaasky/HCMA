@@ -49,13 +49,13 @@ def _load(vmm):
 print("== test_hcma_ctl_vmm (resolución de VMM) ==")
 
 m = _load("cloud-hypervisor")
-check(m.SERVICIO_VM == "hcma-cloud-hypervisor.service",
+check(m.VM_SERVICE == "hcma-cloud-hypervisor.service",
       "cloud-hypervisor: SERVICIO_VM = hcma-cloud-hypervisor.service")
 check(m.DROPIN_DIR == "/etc/systemd/system/hcma-cloud-hypervisor.service.d",
       "cloud-hypervisor: DROPIN_DIR correcto")
 
 m = _load("firecracker")
-check(m.SERVICIO_VM == "hcma-firecracker.service",
+check(m.VM_SERVICE == "hcma-firecracker.service",
       "firecracker: SERVICIO_VM = hcma-firecracker.service")
 check(m.DROPIN_DIR == "/etc/systemd/system/hcma-firecracker.service.d",
       "firecracker: DROPIN_DIR correcto")

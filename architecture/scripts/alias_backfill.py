@@ -27,7 +27,8 @@ _RE_APODO_DE = re.compile(
 _RE_DE = re.compile(
     r"^de\s+(?:mi\s+|la\s+|el\s+|su\s+)?([a-záéíóúñü]+)$", re.IGNORECASE)
 # Form 4 (S:es_E)
-_RE_ES_ENTIDAD = re.compile(r"^(.+):es_(.+)$")
+_IS_ENTITY_RE = re.compile(r"^(.+):es_(.+)$")
+_RE_ES_ENTIDAD = _IS_ENTITY_RE  # Historical alias.
 
 
 def _value(raw):
@@ -52,7 +53,7 @@ def detectar_aliases_legacy(m):
         v = val.lower()
 
         # form 4: S:es_E = 'sí' (e.g. 'guiya:es_perra' = 'sí')
-        m_es = _RE_ES_ENTIDAD.match(key)
+        m_es = _IS_ENTITY_RE.match(key)
         if m_es and v in ("sí", "si", "yes"):
             s, e = _norm_slug(m_es.group(1)), _norm_slug(m_es.group(2))
             if s and e:
@@ -110,7 +111,7 @@ a write shaped like an alias to `create_alias` (edge) instead of a legacy fact."
     val = value.strip() if isinstance(value, str) else ""
     v = val.lower()
 
-    m_es = _RE_ES_ENTIDAD.match(key)
+    m_es = _IS_ENTITY_RE.match(key)
     if m_es and v in ("sí", "si", "yes"):
         s, e = _norm_slug(m_es.group(1)), _norm_slug(m_es.group(2))
         if s and e:

@@ -21,6 +21,16 @@ class IdentifierDetectionTests(unittest.TestCase):
             self.assertIn(('attribute', 'tarjetas'), names)
             self.assertEqual(result['errors'], [])
 
+    def test_detects_extensionless_python_shebang(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'control').write_text('#!/usr/bin/env python3\ndef crear_tarea():\n    pass\n')
+            (root / 'notes').write_text('not Python')
+            result = json.loads(subprocess.check_output([sys.executable, str(SCRIPT), str(root), '--json'], text=True))
+            self.assertTrue(any(item['path'] == 'control' and item['name'] == 'crear_tarea'
+                                for item in result['matches']))
+            self.assertEqual(result['errors'], [])
+
     def test_english_resolver_is_not_flagged(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

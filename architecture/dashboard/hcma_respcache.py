@@ -126,7 +126,7 @@ def lookup(user, norm_q, memory, ctx_fp_actual, model_fp_actual):
             "modelo": meta.get("modelo"), "ts": meta.get("ts"), "meta": meta}
 
 
-def _es_negativa(content):
+def _is_negative(content):
     """Do not cache an 'I don't know'/'I don't have' (it would freeze a false negative). ES/EN heuristic."""
     t = content.strip().lower()
     for m in ("no sé", "no se", "no lo sé", "no lo se", "no tengo", "no lo tengo",
@@ -137,7 +137,7 @@ def _es_negativa(content):
     return False
 
 
-def _es_deixis(q):
+def _is_deixis(q):
     return bool(_tokens(q) & _DEIXIS)
 
 
@@ -180,16 +180,16 @@ def eligible(body, resp, q):
         return False, "respuesta vacía"
     if len(content.encode("utf-8")) > MAX_RESPONSE_BYTES:
         return False, "respuesta excede %d bytes" % MAX_RESPONSE_BYTES
-    if _es_negativa(content):
+    if _is_negative(content):
         return False, "respuesta negativa (no sé)"
-    if _es_deixis(q):
+    if _is_deixis(q):
         return False, "deixis temporal"
     if _is_without_question(q):
         return False, "no es una pregunta consultable"
     return True, ""
 
 
-def candidato(user, q, facts, provider, model, resp):
+def candidate(user, q, facts, provider, model, resp):
     """Builds the cache_candidate payload that `app._chat` enqueues into writeback_queue.
 
     `derived_from` ties to the injected facts (verified AND claimed) for inheritance-based deletion
@@ -216,3 +216,12 @@ def candidato(user, q, facts, provider, model, resp):
         "derived_from": df,
         "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
+
+
+# Historical function names remain available.
+_es_negativa = _is_negative
+_es_deixis = _is_deixis
+
+
+# Historical names remain available for existing integrations.
+candidato = candidate

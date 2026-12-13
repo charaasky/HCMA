@@ -48,7 +48,7 @@ SPECS_HELADERA = {
 DESIGN_APPARENT_POWER_VA = 1500.0
 
 
-def correr():
+def run_experiment():
     print("=" * 74)
     print("ESTABILIZADOR FERRORESONANTE — Heladera Gafa HGW311P (319L)")
     print("=" * 74)
@@ -133,5 +133,10 @@ def correr():
     return 0
 
 
+
+
+# Historical entry points remain available.
+correr = run_experiment
+
 if __name__ == "__main__":
-    sys.exit(correr())
+    sys.exit(run_experiment())

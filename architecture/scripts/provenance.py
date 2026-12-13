@@ -58,7 +58,7 @@ def normalize(obj):
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, allow_nan=False)
 
 
-def hash_canonico(obj):
+def canonical_hash(obj):
     """Stable hash of a normalized spec (strict JSON). Returns sha256 hex."""
     return hashlib.sha256(normalize(obj).encode("utf-8")).hexdigest()
 
@@ -117,7 +117,7 @@ def _verify_signature_human(did, request, spec, signature):
 
 # ── events in memory (ledger) ────────────────────────────────────────────
 def _write_event(m, event_id, canal, spec, source="usuario", verified=True):
-    content = {"canal": canal, "contenido_hash": hash_canonico(spec)}
+    content = {"canal": canal, "contenido_hash": canonical_hash(spec)}
     return m.write(f"evento:{event_id}", content, unit="", source=source,
                    verified=verified, meta={"tipo": "ingreso_espec", "canal": canal})
 
@@ -142,7 +142,7 @@ def sellar_spec_llm(m, request, spec):
     formulas = spec.get("formulas", []) if isinstance(spec, dict) else []
     if not formulas:
         raise NoCandidateError("el LLM no redactó fórmulas: no hay candidata que sellar")
-    event_id = "llm_" + hash_canonico({"pedido": request, "spec": spec})[:16]
+    event_id = "llm_" + canonical_hash({"pedido": request, "spec": spec})[:16]
     _write_event(m, event_id, "llm_runtime", spec, source="modelo", verified=False)
     return SealedSpec(spec, "llm_runtime", event_id, request=request)
 
@@ -156,7 +156,7 @@ def seal_human_ratification(m, request, did, spec, signature):
     """
     if not _verify_signature_human(did, request, spec, signature):
         raise InvalidProvenanceError("firma humana inválida (no se puede ratificar sin el actor externo)")
-    event_id = "humano_" + hash_canonico({"pedido": request, "did": did, "spec": spec})[:16]
+    event_id = "humano_" + canonical_hash({"pedido": request, "did": did, "spec": spec})[:16]
     # the human ratification event does become verified: the signature backs it
     _write_event(m, event_id, "humano", spec, source="usuario", verified=True)
     return SealedSpec(spec, "humano", event_id, request=request, did=did, signature=signature)
@@ -167,7 +167,7 @@ def sellar_human_simulado(m, request, spec):
     formulas = spec.get("formulas", []) if isinstance(spec, dict) else []
     if not formulas:
         raise NoCandidateError("spec de simulación sin fórmulas")
-    event_id = "sim_" + hash_canonico({"pedido": request, "spec": spec})[:16]
+    event_id = "sim_" + canonical_hash({"pedido": request, "spec": spec})[:16]
     _write_event(m, event_id, "humano_simulado", spec, source="modelo", verified=False)
     return SealedSpec(spec, "humano_simulado", event_id, request=request)
 
@@ -203,6 +203,9 @@ def register_spec_sellada(m, did, especificacion):
     except ValueError as e:
         raise InvalidProvenanceError(f"candidata rechazada por validación: {e}")
     return version
+
+
+hash_canonico = canonical_hash  # Historical public name.
 
 
 if __name__ == "__main__":

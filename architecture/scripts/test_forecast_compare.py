@@ -53,9 +53,9 @@ def main():
 
     print("\n=== 3) TimesFM (opcional) ===")
     if len(vals) >= 2:
-        val, motivo = FC.forecast_timesfm(vals, horizonte=1)
+        val, reason = FC.forecast_timesfm(vals, horizonte=1)
         if val is None:
-            print(f"  ⏭  no disponible acá: {motivo}")
+            print(f"  ⏭  no disponible acá: {reason}")
         else:
             print(f"  timesfm forecast: {val}")
 

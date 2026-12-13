@@ -53,15 +53,15 @@ def test_misma_funcion():
 def test_candidate_coverage_gate_invariant():
     """Para cada par (palabra consultada, token de key) que el gate considera iguales (mismo stem),
     el FTS debe devolver el hecho como candidato."""
-    palabras = ["perra", "perro", "perras", "perros", "gata", "gatos", "casa", "casas", "sol", "sola",
+    words = ["perra", "perro", "perras", "perros", "gata", "gatos", "casa", "casas", "sol", "sola",
                 "auto", "autos", "color", "colores", "mesa", "mesas"]
     m = _m()
-    for i, w in enumerate(palabras):
+    for i, w in enumerate(words):
         m.write("k%d:%s" % (i, w), "v%d" % i, source="chat:usuario", meta={"usuario": "u"})
     fallas = []
-    for q in palabras:
+    for q in words:
         keys = {f["key"] for f in m.search_claimed(q, top_k=50)}
-        for i, w in enumerate(palabras):
+        for i, w in enumerate(words):
             if stem_token(w) == stem_token(q) and ("k%d:%s" % (i, w)) not in keys:
                 fallas.append((q, w))
     check("invariante: candidatos FTS ⊇ lo que el gate une por stem", not fallas, str(fallas[:5]))

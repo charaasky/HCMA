@@ -116,6 +116,15 @@ class MultiAgentLoop:
     """Event loop: multiplexa N peers y ejecuta una op completa por vez (single-writer)."""
 
     @property
+    def _instancia(self):
+        """Compatibility alias for the monitor instance identifier."""
+        return self._instance_id
+
+    @_instancia.setter
+    def _instancia(self, value):
+        self._instance_id = value
+
+    @property
     def n_agentes(self):
         """Compatibility alias for the historical agent counter."""
         return self.agent_count
@@ -151,7 +160,7 @@ class MultiAgentLoop:
         self.n_gob = 0
         self._seq = 0            # contador de sesión (reinicia por proceso, ver _nueva_sesion)
         self._boot_id = self._read_boot_id()  # irrepetible entre reinicios (P0 Fable)
-        self._instancia = uuid.uuid4().hex[:8]  # irrepetible entre RESTARTS (#3): boot_id es por SO
+        self._instance_id = uuid.uuid4().hex[:8]  # irrepetible entre RESTARTS (#3): boot_id es por SO
         for s in self.lsocks:
             s.setblocking(False)
             self.sel.register(s, selectors.EVENT_READ, data=("agente", s))
@@ -174,7 +183,7 @@ class MultiAgentLoop:
         # boot-id (por arranque del SO) + instancia (uuid por proceso) + contador monótono.
         # (#3) boot_id NO cambia con un `systemctl restart` sin reboot, así que el contador renacía
         # y repetía session_id; la instancia por proceso lo rompe.
-        inst = getattr(self, "_instancia", "") or ""
+        inst = getattr(self, "_instance_id", "") or ""
         return f"{self._boot_id[:8]}:{inst}:{self._seq}" if inst else f"{self._boot_id[:8]}:{self._seq}"
 
     def _accept(self, listen_sock, governance=False):

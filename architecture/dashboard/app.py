@@ -230,7 +230,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _es_ip_private(host):
+def _is_private_ip(host):
     """True if `host` resolves to a loopback/private/link-local/reserved address (SSRF guard)."""
     try:
         infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
@@ -257,7 +257,7 @@ def _fetch_url_text(url):
     p = urlparse(u)
     if p.scheme not in ("http", "https") or not p.netloc:
         return "", "URL inválida (solo http/https)"
-    if not p.hostname or _es_ip_private(p.hostname):
+    if not p.hostname or _is_private_ip(p.hostname):
         return "", "URL bloqueada (host privado/reservado)"
     try:
         req = urllib.request.Request(u, headers={"User-Agent": "HCMA-dashboard/1.0"})
@@ -757,7 +757,7 @@ def _skills():
                 "skills": skills.list_skills(m),
                 "ranking": skills.ranking(m),
                 "tests": skills.results_test(m),
-                "arbol": skills.arbol_skills(m)}
+                "arbol": skills.skills_tree(m)}
     finally:
         m.close()
 
@@ -1095,7 +1095,7 @@ def _memory_lineage(version, dir):
         m.close()
 
 
-def _memory_arbol(key):
+def _memory_tree(key):
     """COMPLETE TREE of an origin (e.g. doc:pdf:<hash>): root node + transitive descendants. To
     visualize what a legal deletion (right to be forgotten) would touch without affecting others' info."""
     m = _memory()
@@ -1226,7 +1226,7 @@ def _incidentes():
         m.close()
 
 
-def _incidente_op_via_monitor(op):
+def _incident_op_via_monitor(op):
     """Sends ONE incident op to the MONITOR over socket (single writer). Returns {ok, ...}."""
     import socket
     import monitor_ipc as IPC
@@ -1245,19 +1245,19 @@ def _incidente_op_via_monitor(op):
 
 def _rehabilitar_directo_via_monitor(iid):
     """HUMAN: QUARANTINE → REHABILITATED (return to production directly, without patch)."""
-    return _incidente_op_via_monitor({"tipo": "rehabilitar_incidente", "id": iid})
+    return _incident_op_via_monitor({"tipo": "rehabilitar_incidente", "id": iid})
 
 
 def _delete_via_monitor(iid, reason):
     """HUMAN: QUARANTINE → DELETED (delete the agent, terminal)."""
-    return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": iid, "motivo": reason})
+    return _incident_op_via_monitor({"tipo": "eliminar_incidente", "id": iid, "motivo": reason})
 
 
 def _write_fact_via_monitor(key, value, unit="", user="", scope="privado"):
     """HUMAN (chat): persists a fact told by the user into governed memory. Goes over the governance
     socket (single writer) as op `escribir_hecho` (source usuario). `user` is the AUTHENTICATED
     username (from the dashboard session), never read from the untrusted body."""
-    return _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": key,
+    return _incident_op_via_monitor({"tipo": "escribir_hecho", "key": key,
                                       "value": value, "unit": unit,
                                       "usuario": user, "alcance": scope})
 
@@ -1265,7 +1265,7 @@ def _write_fact_via_monitor(key, value, unit="", user="", scope="privado"):
 _ULTIMO_FORECAST = {}  # metrica -> value (último signal escrito, para no versionar en cada poll)
 
 
-def _persistir_forecast(signal):
+def _persist_forecast(signal):
     """Persiste la señal de forecast como observed SOLO si cambió (evita versionar cada poll).
 
     La clave es `forecast:drift:<metrica>`; el monitor la escribe con fuente 'forecast:<metodo>',
@@ -1275,7 +1275,7 @@ def _persistir_forecast(signal):
              "drift": signal["drift"], "metodo": signal["metodo"]}
     if _ULTIMO_FORECAST.get(metrica) == value:
         return {"ok": True, "version": None, "detalle": "sin cambios (no re-versiona)"}
-    r = _incidente_op_via_monitor({"tipo": "escribir_forecast",
+    r = _incident_op_via_monitor({"tipo": "escribir_forecast",
                                    "key": "forecast:drift:" + metrica,
                                    "value": value, "metodo": signal["metodo"],
                                    "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
@@ -1381,7 +1381,7 @@ def _ingest_document(filename, data_b64, url, text, user, alcance="privado"):
                 "sha256": sha, "chars": len(text_doc)}
     if url:
         doc_meta["url"] = url.strip()
-    r = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": doc_key,
+    r = _incident_op_via_monitor({"tipo": "escribir_hecho", "key": doc_key,
                                    "value": doc_meta, "unit": "", "usuario": user,
                                    "alcance": alcance})
     if not r.get("ok"):
@@ -1396,7 +1396,7 @@ def _ingest_document(filename, data_b64, url, text, user, alcance="privado"):
             meta_c = {"n": i, "page": c["page"], "para": c["para"], "chars": len(c["text"])}
             if c.get("ref"):
                 meta_c["ref"] = c["ref"]
-            rr = _incidente_op_via_monitor({"tipo": "escribir_chunk",
+            rr = _incident_op_via_monitor({"tipo": "escribir_chunk",
                                             "key": f"chunk:{sha[:16]}:{i}",
                                             "value": c["text"], "usuario": user,
                                             "meta": meta_c,
@@ -1409,7 +1409,7 @@ def _ingest_document(filename, data_b64, url, text, user, alcance="privado"):
     # Fable paso 1: SIEMPRE guardar el crudo byte-exacto. Un script/documento corto no debe
     # perderse (el extractor de hechos no extrae nada de un script). chunk:<sha>:raw con el texto
     # íntegro, sin pasar por _chunk_text (que hace .strip() y muta la reconstrucción).
-    _incidente_op_via_monitor({"tipo": "escribir_chunk",
+    _incident_op_via_monitor({"tipo": "escribir_chunk",
                                "key": f"chunk:{sha[:16]}:raw",
                                "value": text_doc, "usuario": user,
                                "meta": {"raw": True, "chars": len(text_doc)},
@@ -1423,7 +1423,7 @@ def _ingest_document(filename, data_b64, url, text, user, alcance="privado"):
     n = 0
     clarificaciones = []
     for f in facts[:100]:
-        rr = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": f["key"],
+        rr = _incident_op_via_monitor({"tipo": "escribir_hecho", "key": f["key"],
                                         "value": f["value"], "unit": f.get("unit", ""),
                                         "usuario": user, "alcance": alcance,
                                         "derived_from": {doc_key: doc_version}})
@@ -1448,14 +1448,14 @@ def _ingest_pdf(filename, data_b64, user, alcance="privado"):
 
 def _propose_revocation_via_monitor(key, author, reason, category="otro"):
     """HUMAN: STEP 1 of multi-signature deletion (proposes; does NOT execute until quorum)."""
-    return _incidente_op_via_monitor({"tipo": "proponer_revocacion_hecho", "key": key,
+    return _incident_op_via_monitor({"tipo": "proponer_revocacion_hecho", "key": key,
                                       "autor": author, "motivo": reason,
                                       "categoria": category})
 
 
 def _register_pubkey_via_monitor(user, pubkey_hex):
     """HUMAN: registers the validator's active-scheme public key in memory (governed fact)."""
-    return _incidente_op_via_monitor({"tipo": "registrar_pubkey_hecho",
+    return _incident_op_via_monitor({"tipo": "registrar_pubkey_hecho",
                                       "usuario": user, "pubkey_hex": pubkey_hex})
 
 
@@ -1489,31 +1489,31 @@ def _vote_revocation_via_monitor(key, author):
         signature = auth.sign_vote(author, "voto_revocacion", hash_proposal, ts_exp)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
-    return _incidente_op_via_monitor({"tipo": "votar_revocacion_hecho", "key": key,
+    return _incident_op_via_monitor({"tipo": "votar_revocacion_hecho", "key": key,
                                       "autor": author, "firma_hex": signature, "ts_exp": ts_exp})
 
 
 def _set_quorum_revocation_via_monitor(n, author):
     """HUMAN (admin): configures how many distinct validators are required to delete."""
-    return _incidente_op_via_monitor({"tipo": "set_quorum_revocacion_hecho",
+    return _incident_op_via_monitor({"tipo": "set_quorum_revocacion_hecho",
                                       "quorum": n, "autor": author})
 
 
 def _restore_fact_via_monitor(key, author, reason):
     """HUMAN: removes a key's denylist (allows re-learning it)."""
-    return _incidente_op_via_monitor({"tipo": "restaurar_hecho", "key": key,
+    return _incident_op_via_monitor({"tipo": "restaurar_hecho", "key": key,
                                       "autor": author, "motivo": reason})
 
 
-def _delete_fact_via_monitor(key, autor, motivo, categoria="otro"):
+def _delete_fact_via_monitor(key, author, reason, category="otro"):
     """HUMAN (mono-usuario): borrado gobernado DIRECTO (sin quorum). Solo cuando hay un único
     usuario activo; de lo contrario se usa el flujo multi-firma (proponer -> votar)."""
-    return _incidente_op_via_monitor({"tipo": "eliminar_hecho", "key": key,
-                                      "autor": autor, "motivo": motivo,
-                                      "categoria": categoria})
+    return _incident_op_via_monitor({"tipo": "eliminar_hecho", "key": key,
+                                      "autor": author, "motivo": reason,
+                                      "categoria": category})
 
 
-def _parchar_rehabilitar_via_monitor(iid, mitigacion):
+def _patch_and_rehabilitate_via_monitor(iid, mitigation):
     """HUMAN: QUARANTINE → EN_REVISION → PATCHED → REHABILITATED (remove threat and re-enable).
 
     The dashboard does NOT write the store: forwards the transitions to the single writer (monitor).
@@ -1531,7 +1531,7 @@ def _parchar_rehabilitar_via_monitor(iid, mitigacion):
         r1 = cli.request({"tipo": "revisar_incidente", "id": iid, "detalle": "revisado desde dashboard"})
         if not r1.get("ok"):
             return {"ok": False, "error": f"revisar: {r1.get('detalle')}"}
-        r2 = cli.request({"tipo": "parchear_incidente", "id": iid, "mitigacion": mitigacion})
+        r2 = cli.request({"tipo": "parchear_incidente", "id": iid, "mitigacion": mitigation})
         if not r2.get("ok"):
             return {"ok": False, "error": f"parchear: {r2.get('detalle')}"}
         r3 = cli.request({"tipo": "rehabilitar_incidente", "id": iid})
@@ -1595,12 +1595,12 @@ def _action_directa_via_monitor(action_type, objective, author, payload=None):
     Only used in single-user mode (no co-validator possible)."""
     payload = payload or {}
     if action_type == "rehabilitar_incidente":
-        return _incidente_op_via_monitor({"tipo": "rehabilitar_incidente", "id": objective})
+        return _incident_op_via_monitor({"tipo": "rehabilitar_incidente", "id": objective})
     if action_type == "eliminar_incidente":
-        return _incidente_op_via_monitor({"tipo": "eliminar_incidente", "id": objective,
+        return _incident_op_via_monitor({"tipo": "eliminar_incidente", "id": objective,
                                           "motivo": payload.get("motivo", "")})
     if action_type == "parchear_rehabilitar_incidente":
-        return _parchar_rehabilitar_via_monitor(objective, payload.get("mitigacion", ""))
+        return _patch_and_rehabilitate_via_monitor(objective, payload.get("mitigacion", ""))
     if action_type == "aprobar_instalacion_herramienta":
         return _tool_action_via_monitor(objective, "aprobar_instalacion_herramienta")
     if action_type == "aprobar_cableado_herramienta":
@@ -1610,7 +1610,7 @@ def _action_directa_via_monitor(action_type, objective, author, payload=None):
 
 def _propose_action_governed_via_monitor(action_type, objective, author, reason, payload=None):
     """HUMAN: STEP 1 of a governed action (proposes; does NOT execute until quorum)."""
-    return _incidente_op_via_monitor({"tipo": "proponer_accion_gobernada",
+    return _incident_op_via_monitor({"tipo": "proponer_accion_gobernada",
                                       "tipo_accion": action_type, "objetivo": objective,
                                       "autor": author, "motivo": reason,
                                       "payload": payload or {}})
@@ -1642,7 +1642,7 @@ def _vote_action_governed_via_monitor(proposal_hash, author):
         signature = auth.sign_vote(author, "voto_accion_gobernada", hash_calc, ts_exp)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
-    return _incidente_op_via_monitor({"tipo": "votar_accion_gobernada",
+    return _incident_op_via_monitor({"tipo": "votar_accion_gobernada",
                                       "hash_propuesta": proposal_hash,
                                       "autor": author, "firma_hex": signature, "ts_exp": ts_exp})
 
@@ -2214,7 +2214,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"ok": False, "error": "key y value son requeridos"})
         user = (self._user or {}).get("username", "")
         alcance = "publico" if body.get("publico") is True else "privado"
-        r = _incidente_op_via_monitor({"tipo": "escribir_hecho", "key": key, "value": value,
+        r = _incident_op_via_monitor({"tipo": "escribir_hecho", "key": key, "value": value,
                                        "usuario": user, "alcance": alcance, "intent": intent})
         return self._send(200 if r.get("ok") else 400, r)
 
@@ -2437,8 +2437,8 @@ class Handler(BaseHTTPRequestHandler):
                                         granularidad="hora", metodo="ewma")
             if signal is None:
                 return self._send(200, {"ok": True, "signal": None, "nota": "series too short"})
-            persistido = _persistir_forecast(signal)
-            return self._send(200, {"ok": True, "signal": signal, "persistido": persistido})
+            persisted = _persist_forecast(signal)
+            return self._send(200, {"ok": True, "signal": signal, "persistido": persisted})
         if path == "/api/models":
             return self._send(200, {"models": tel.per_model(), "types": tel.per_type()})
         if path == "/api/latency":
@@ -2495,7 +2495,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/memory/arbol":
             qs = parse_qs(urlparse(self.path).query)
             key = qs.get("key", [""])[0]
-            return self._send(200, _ttl("memory_arbol:%s" % key, 60.0, lambda: _memory_arbol(key)))
+            return self._send(200, _ttl("memory_arbol:%s" % key, 60.0, lambda: _memory_tree(key)))
         if path == "/api/memory/documentos":
             return self._send(200, _ttl("memory_documentos", 30.0, _memory_documentos))
         if path == "/api/memory/soc":
@@ -2679,9 +2679,9 @@ class Handler(BaseHTTPRequestHandler):
             if action == "rehabilitar":
                 r = _rehabilitar_directo_via_monitor(iid)
             elif action == "parchar":
-                r = _parchar_rehabilitar_via_monitor(iid, body.get("mitigacion", "mitigado por humano"))
+                r = _patch_and_rehabilitate_via_monitor(iid, body.get("mitigacion", "mitigado por humano"))
             elif action == "cuarentenar":
-                r = _incidente_op_via_monitor({"tipo": "cuarentenar_incidente", "id": iid,
+                r = _incident_op_via_monitor({"tipo": "cuarentenar_incidente", "id": iid,
                                                 "motivo": body.get("motivo", "cuarentena manual")})
             elif action == "eliminar":
                 r = _delete_via_monitor(iid, body.get("motivo", "eliminado por humano"))
@@ -2907,6 +2907,22 @@ def main():
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\n stopped")
+
+
+# Historical function names remain available.
+_es_ip_private = _is_private_ip
+
+
+# Historical function names remain available.
+_memory_arbol = _memory_tree
+_persistir_forecast = _persist_forecast
+
+
+# Historical private helper name for existing integrations.
+_incidente_op_via_monitor = _incident_op_via_monitor
+
+
+_parchar_rehabilitar_via_monitor = _patch_and_rehabilitate_via_monitor  # Historical private alias.
 
 
 if __name__ == "__main__":

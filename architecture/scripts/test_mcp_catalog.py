@@ -27,7 +27,7 @@ def check(name, cond, detail=""):
 SCHEMA = {"type": "object", "properties": {"q": {"type": "string"}}}
 
 
-def nuevo():
+def new_catalog_fixture():
     m = HCMAMemorySQLite(":memory:")
     MC.discover_server(m, "proveedor-docs", session_id="op")
     MC.pin_server(m, "proveedor-docs", "humano")
@@ -44,13 +44,13 @@ def test_server_lifecycle():
     check("server pineado", MC.is_server_pinned(m, "s1"))
     # transición ilegal: pineado -> descubierto
     check("transición ilegal server rechazada", MC._transition(
-        m, MC._server_key("s1"), MC.S_DESCUBIERTO, "humano", {}, "x", MC.S_TRANS) is False)
+        m, MC._server_key("s1"), MC.SERVER_DISCOVERED, "humano", {}, "x", MC.S_TRANS) is False)
     check("revocar server ok", MC.revoke_server(m, "s1", "humano", "off") is True)
     check("server revocado no pineado", not MC.is_server_pinned(m, "s1"))
 
 
 def test_tool_lifecycle_y_hash():
-    m = nuevo()
+    m = new_catalog_fixture()
     check("tool descubierta no pineada", not MC.is_tool_pinned(m, "proveedor-docs", "search_docs"))
     check("tool inexistente no pineada (fail-closed)", not MC.is_tool_pinned(m, "proveedor-docs", "nope"))
     h1 = MC.hash_tool("search_docs", "busca docs", SCHEMA)
@@ -71,8 +71,8 @@ def test_tool_lifecycle_y_hash():
     check("tool revocada no pineada", not MC.is_tool_pinned(m, "proveedor-docs", "search_docs"))
 
 
-def test_snapshot_solo_pineado():
-    m = nuevo()
+def test_snapshot_only_pinned():
+    m = new_catalog_fixture()
     # registrar una segunda tool SIN pinear
     MC.register_tool(m, "proveedor-docs", "secret_tool", SCHEMA, session_id="op")
     snap = MC.snapshot_pinned(m)
@@ -116,10 +116,10 @@ OUT = {"type": "object", "properties": {"resultados": {"type": "array"}}}
 
 def test_recipes():
     """M1 (dictamen Fable): receta de ingesta con outputSchema en el hash + ciclo de vida."""
-    m = nuevo()
+    m = new_catalog_fixture()
     # hash de receta cubre outputSchema => cambio de salida => deriva
-    h1 = MC.hash_receta("search_docs", "busca", INP, OUT)
-    h2 = MC.hash_receta("search_docs", "busca", INP, {"type": "object"})
+    h1 = MC.hash_recipe("search_docs", "busca", INP, OUT)
+    h2 = MC.hash_recipe("search_docs", "busca", INP, {"type": "object"})
     check("hash_receta cubre outputSchema", h1 != h2)
     # registrar (descubierta) -> no pineada
     MC.register_recipe(m, "proveedor-docs", "search_docs", INP, OUT, {"q": "{{q}}"},
@@ -149,7 +149,7 @@ def test_recipes():
 
 
 def test_recipe_validation():
-    m = nuevo()
+    m = new_catalog_fixture()
     for name, kw in [
         ("ttl 0", {"ttl": 0}),
         ("args no-dict", {"args": "x"}),
@@ -168,7 +168,7 @@ def test_recipe_validation():
 if __name__ == "__main__":
     test_server_lifecycle()
     test_tool_lifecycle_y_hash()
-    test_snapshot_solo_pineado()
+    test_snapshot_only_pinned()
     test_validaciones()
     test_recipes()
     test_recipe_validation()

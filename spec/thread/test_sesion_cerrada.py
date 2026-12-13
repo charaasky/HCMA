@@ -61,7 +61,7 @@ def test_structural_invariant():
           any(v["tipo"] == "estructural" for v in r["violaciones"]), str(r["violaciones"]))
 
 
-def test_sello_roto():
+def test_broken_seal():
     s = _session()
     s["claims"][0]["statement"] = "cambiado tras cerrar"
     r = SC.validate(s)
@@ -192,7 +192,7 @@ def test_generador_determinista():
 if __name__ == "__main__":
     test_valida_ok()
     test_structural_invariant()
-    test_sello_roto()
+    test_broken_seal()
     test_contaminacion()
     test_aislamiento_celda()
     test_claim_seed_consistencia()

@@ -34,7 +34,7 @@ def canon(s):
     return " ".join(unicodedata.normalize("NFKC", s).casefold().split())
 
 
-def contiene_no_latino(s):
+def contains_non_latin(s):
     """True if there is at least one alphanumeric character of NON-latin script
     (CJK/arabic/devanagari/…).
 
@@ -57,7 +57,7 @@ def slug(s):
     c = canon(s)
     if not any(ch.isalnum() for ch in c):
         return None
-    if not contiene_no_latino(c):
+    if not contains_non_latin(c):
         legacy = _slug_legacy_ascii(s)
         if legacy:
             return legacy
@@ -94,3 +94,7 @@ def tokens(s):
             for i in range(len(w) - 1):
                 out.add(w[i:i + 2])
     return out
+
+
+# Historical function names remain available.
+contiene_no_latino = contains_non_latin

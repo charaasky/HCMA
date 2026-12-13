@@ -22,6 +22,19 @@ import lean_spec_audit as lean_audit
 import monitor_multiplex as multiplex
 import sign_ratification as signing_cli
 import orchestrator
+import action_governance
+import domain_pipeline
+from hcma._core import slug_canon
+import audit_observer
+import gvisor_monitoring
+import px_observer
+import incident_lifecycle
+import sessions
+import block_topology
+import provenance
+import perplexity_pruning
+from hcma._core import agent_policy
+from hcma._core import signer_uid
 from hcma._core import sqlite_memory as storage
 from hcma._core import hcma_recall as recall
 
@@ -41,6 +54,11 @@ class KeywordMigrationTest(unittest.TestCase):
         self.assertIs(catalog.descubrir_server, catalog.discover_server)
         self.assertIs(catalog.pinear_tool, catalog.pin_tool)
         self.assertIs(catalog.snapshot_recetas, catalog.snapshot_recipes)
+        schema = {"type": "object"}
+        self.assertEqual(catalog.hash_tool("tool", descripcion="text", input_schema=schema),
+                         catalog.hash_tool("tool", description="text", input_schema=schema))
+        with self.assertRaises(TypeError):
+            catalog.hash_tool("tool", descripcion="old", description="new", input_schema=schema)
         memory = storage.HCMAMemorySQLite(":memory:")
         try:
             catalog.discover_server(memory, "srv", session_id="operator")
@@ -127,6 +145,11 @@ class KeywordMigrationTest(unittest.TestCase):
         self.assertIs(multiplex.MultiAgentLoop._leer, multiplex.MultiAgentLoop._read)
         self.assertIs(multiplex.MultiAgentLoop._despachar, multiplex.MultiAgentLoop._dispatch)
         self.assertIs(multiplex.MultiAgentLoop._saludar, multiplex.MultiAgentLoop._greet)
+        loop = multiplex.MultiAgentLoop.__new__(multiplex.MultiAgentLoop)
+        loop._instancia = "legacy"
+        self.assertEqual(loop._instance_id, "legacy")
+        loop._instance_id = "modern"
+        self.assertEqual(loop._instancia, "modern")
         peer = multiplex.Peer(None, "session")
         peer.saludado = True
         peer.es_vsock = True
@@ -136,6 +159,58 @@ class KeywordMigrationTest(unittest.TestCase):
         peer.is_vsock = False
         self.assertFalse(peer.saludado)
         self.assertFalse(peer.es_vsock)
+
+    def test_legacy_constants_keep_serialized_values(self):
+        self.assertEqual(catalog.PREFIJO, catalog.MCP_PREFIX)
+        self.assertEqual(catalog.T_PINEADA, catalog.TOOL_PINNED)
+        self.assertEqual(catalog.PREFIJO_RECETA, catalog.RECIPE_PREFIX)
+        self.assertEqual(incident_lifecycle.PARCHEADO, incident_lifecycle.PATCHED)
+        self.assertEqual(incident_lifecycle.REHABILITADO, incident_lifecycle.REHABILITATED)
+        self.assertEqual(sessions.PREFIJO, sessions.SESSION_PREFIX)
+
+    def test_domain_pipeline_accepts_both_spec_keywords(self):
+        candidate = {"nombre": "example"}
+        with patch.object(domain_pipeline, "propose_candidate", return_value=("example", 1, candidate)) as propose, \
+             patch.object(domain_pipeline, "ratify_and_evaluate", return_value={}):
+            old = domain_pipeline.create_domain(m=object(), spec_candidata=candidate)
+            new = domain_pipeline.create_domain(m=object(), candidate_spec=candidate)
+        self.assertEqual(old, new)
+        self.assertEqual(propose.call_args.kwargs["spec"], candidate)
+        with self.assertRaises(TypeError):
+            domain_pipeline.create_domain(spec_candidata=candidate, candidate_spec=candidate)
+
+    def test_metrics_legacy_names_and_keywords(self):
+        self.assertIs(perplexity_pruning.metricas, perplexity_pruning.metrics)
+        args = ([-0.2, -0.4], [-0.1, -0.2])
+        old = perplexity_pruning.metricas(*args, sobrevive=[True, True])
+        new = perplexity_pruning.metrics(*args, survives=[True, True])
+        self.assertEqual(old, new)
+        self.assertEqual(perplexity_pruning.pruned_perplexity(*args, sobrevive=[True, True]),
+                         perplexity_pruning.pruned_perplexity(*args, survives=[True, True]))
+
+    def test_canonical_hash_helpers_keep_legacy_names(self):
+        for module in (block_topology, provenance):
+            self.assertIs(module.hash_canonico, module.canonical_hash)
+            self.assertEqual(module.hash_canonico({"a": 1}), module.canonical_hash({"a": 1}))
+
+    def test_governance_and_language_helper_aliases(self):
+        self.assertIs(action_governance.marcar_usada, action_governance.mark_used)
+        self.assertIs(domain_pipeline.proponer_candidata, domain_pipeline.propose_candidate)
+        self.assertIs(domain_pipeline.ratificar_y_evaluate, domain_pipeline.ratify_and_evaluate)
+        self.assertIs(agent_policy._quitar_invisibles, agent_policy._remove_invisibles)
+        self.assertIs(slug_canon.contiene_no_latino, slug_canon.contains_non_latin)
+        self.assertTrue(slug_canon.contains_non_latin("東京"))
+
+    def test_observer_and_policy_legacy_aliases(self):
+        self.assertIs(audit_observer.procesar_audit, audit_observer.process_audit)
+        self.assertIs(gvisor_monitoring.procesar_log, gvisor_monitoring.process_log)
+        self.assertIs(gvisor_monitoring.procesar_exit, gvisor_monitoring.process_exit)
+        self.assertIs(px_observer.procesar_px, px_observer.process_px)
+        self.assertIs(agent_policy._es_letra_o_marca, agent_policy._is_letter_or_mark)
+        self.assertIs(signer_uid._es_signer, signer_uid._is_signer)
+        self.assertIs(signer_uid._uid_actual, signer_uid._current_uid)
+        self.assertIs(storage.HCMAMemorySQLite.alias_privado, storage.HCMAMemorySQLite.private_alias)
+        self.assertIs(catalog.hash_receta, catalog.hash_recipe)
 
     def test_recall_helper_legacy_aliases(self):
         self.assertIs(recall.autor_de, recall.author_of)
@@ -170,6 +245,14 @@ class KeywordMigrationTest(unittest.TestCase):
             self.assertNotIn("u:bob:favorite", {fact["key"] for fact in new_recall["hechos"]})
             old_facts = memory.entity_facts("favorite", usuario="alice")
             self.assertEqual(old_facts, memory.entity_facts("favorite", user="alice"))
+            self.assertEqual(memory.entity_facts(entidad="favorite", usuario="alice"),
+                             memory.entity_facts(entity="favorite", user="alice"))
+            self.assertEqual(memory.entity_properties(entidad="favorite"),
+                             memory.entity_properties(entity="favorite"))
+            with self.assertRaises(ValueError):
+                memory.ratify_spec(teorema="!", estado="ratificado", nota="", idioma="es")
+            with self.assertRaises(ValueError):
+                memory.ratify_spec(theorem="!", state="ratificado", note="", language="es")
             self.assertEqual(storage.private_key(usuario="alice", key="favorite"),
                              storage.private_key(user="alice", key="favorite"))
             with self.assertRaises(TypeError):

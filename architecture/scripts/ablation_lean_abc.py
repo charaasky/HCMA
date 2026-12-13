@@ -60,7 +60,7 @@ def _clasificar(expected, current_state):
     return "ok"
 
 
-def correr():
+def run_experiment():
     res = {}
     print("=" * 78)
     print("ABLACIÓN A/B/C del conector Lean — falsa aceptación por brazo")
@@ -108,5 +108,10 @@ def correr():
     return res
 
 
+
+
+# Historical entry points remain available.
+correr = run_experiment
+
 if __name__ == "__main__":
-    correr()
+    run_experiment()

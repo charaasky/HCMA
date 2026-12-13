@@ -90,7 +90,7 @@ def load_store(memory: HCMAMemorySQLite, setup: dict) -> str | None:
     return setup.get("scope", {}).get("owner")
 
 
-def _sin_prefijo(key: str) -> str:
+def _strip_private_prefix(key: str) -> str:
     """`u:<owner>:<key>` -> `<key>` (para que el dueño no sea contenido del chunk RAG)."""
     if isinstance(key, str) and key.startswith("u:"):
         parts = key.split(":", 2)
@@ -102,6 +102,10 @@ def _sin_prefijo(key: str) -> str:
 def _norm_ascii(s) -> str:
     s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
     return " ".join(re.findall(r"[a-z0-9]+", s))
+
+
+# Historical helper name.
+_sin_prefijo = _strip_private_prefix
 
 
 def _char_ngrams(s, n=(3, 4)):
@@ -208,9 +212,9 @@ class RagBaseline:
         self.chunks = []
         for f in setup.get("facts", []) + setup.get("writes", []):
             self.chunks.append({
-                "text": f"{_sin_prefijo(f['key'])} {f['value']}",
+                "text": f"{_strip_private_prefix(f['key'])} {f['value']}",
                 "value": f["value"],
-                "ngrams": _char_ngrams(f"{_sin_prefijo(f['key'])} {f['value']}"),
+                "ngrams": _char_ngrams(f"{_strip_private_prefix(f['key'])} {f['value']}"),
             })
 
     def answer(self, prompt: str, seed: int = 0) -> Answer:
@@ -251,7 +255,7 @@ class VersionedRagBaseline(RagBaseline):
                 parts = key.split(":", 2)
                 if len(parts) == 3 and parts[1].strip().lower() != owner:
                     continue  # scope: privado de otro dueño, no se indexa
-            text = f"{_sin_prefijo(key)} {f['value']}"
+            text = f"{_strip_private_prefix(key)} {f['value']}"
             self.chunks.append({"text": text, "value": f["value"], "ngrams": _char_ngrams(text)})
 
 

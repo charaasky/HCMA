@@ -38,7 +38,8 @@ import skills as S  # noqa: E402
 import router_skills as R  # noqa: E402
 
 
-SKILL_VIEJO = "skill_viejo"
+OLD_SKILL = "skill_viejo"
+SKILL_VIEJO = OLD_SKILL  # Historical fixture alias.
 SKILL_CURRENT = "skill_vigente"
 
 
@@ -71,7 +72,7 @@ def build_experiment(n_a=6, n_b=6):
 
     Returns (m, versions, number of uses of A, number of uses of B)."""
     m = HCMAMemorySQLite(":memory:")
-    v_viejo = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero",
+    old_version = S.register_skill(m, OLD_SKILL, "norma antigua", source="ingeniero",
                          verified=True, meta={"costo": 0})
     v_current = S.register_skill(m, SKILL_CURRENT, "norma vigente", source="ingeniero",
                            verified=True, meta={"costo": 0})
@@ -87,11 +88,11 @@ def build_experiment(n_a=6, n_b=6):
 
     # uses of the old skill: n_a justified by res_A, n_b by res_B
     for _ in range(n_a):
-        S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], success=True)
+        S.record_usage(m, OLD_SKILL, old_version, [("res_A", res_A)], success=True)
     for _ in range(n_b):
-        S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], success=True)
+        S.record_usage(m, OLD_SKILL, old_version, [("res_B", res_B)], success=True)
 
-    return m, {"viejo": v_viejo, "vigente": v_current}, {"res_A": res_A, "res_B": res_B,
+    return m, {"viejo": old_version, "vigente": v_current}, {"res_A": res_A, "res_B": res_B,
                                                          "in_A": in_A, "in_B": in_B}, n_a, n_b
 
 
@@ -101,7 +102,7 @@ def main():
 
     # PRE-drift state
     pre = _uses_no_stale(m)
-    print(f"PRE-drift : usos vigentes del skill viejo = {pre.get(SKILL_VIEJO, 0)} "
+    print(f"PRE-drift : usos vigentes del skill viejo = {pre.get(OLD_SKILL, 0)} "
           f"(esperado {n_a + n_b}: {n_a} de res_A + {n_b} de res_B)")
 
     # ── SELECTIVE DRIFT: ONLY input_A changes ──
@@ -112,18 +113,18 @@ def main():
 
     post = _uses_no_stale(m)
     tot = _uses_totales(m)
-    print(f"POST-drift: usos vigentes del skill viejo = {post.get(SKILL_VIEJO, 0)} "
+    print(f"POST-drift: usos vigentes del skill viejo = {post.get(OLD_SKILL, 0)} "
           f"(esperado {n_b}: solo los de res_B sobreviven)")
-    print(f"           usos totales (incl. stale) = {tot.get(SKILL_VIEJO, 0)}")
+    print(f"           usos totales (incl. stale) = {tot.get(OLD_SKILL, 0)}")
 
     # ── metric: correct selective retraction? ──
     # how many uses of the old skill became stale (retracted) = exactly n_a
-    neto = tot.get(SKILL_VIEJO, 0) - post.get(SKILL_VIEJO, 0)
+    neto = tot.get(OLD_SKILL, 0) - post.get(OLD_SKILL, 0)
     violacion_stale = n_a - neto  # >0: did not retract something invalid; <0: retracted too much
     print(f"\nUso retractados: {neto} (esperado exactamente {n_a})")
     print(f"falsos vigentes (inválido que siguió contando): "
           f"{neto - n_a if neto > n_a else 0}")
-    print(f"falsos stale (válido descartado): {n_b - post.get(SKILL_VIEJO, 0)}")
+    print(f"falsos stale (válido descartado): {n_b - post.get(OLD_SKILL, 0)}")
 
     # ── comparison with a blind DECAY ──
     # A blind temporal decay (recency window) does not know about input_A vs input_B:
@@ -138,10 +139,10 @@ def main():
     out = os.path.join(HERE, "router_selectivo_resultados.json")
     json.dump({
         "n_a": n_a, "n_b": n_b,
-        "usos_pre": pre.get(SKILL_VIEJO, 0),
-        "usos_post": post.get(SKILL_VIEJO, 0),
+        "usos_pre": pre.get(OLD_SKILL, 0),
+        "usos_post": post.get(OLD_SKILL, 0),
         "retractados": neto,
-        "falsos_stale": n_b - post.get(SKILL_VIEJO, 0),
+        "falsos_stale": n_b - post.get(OLD_SKILL, 0),
         "falsos_vigentes": max(0, neto - n_a),
     }, open(out, "w", encoding="utf-8"), indent=2)
     print(f"\n[salvado {out}]")

@@ -64,7 +64,7 @@ SPEC = {
 }
 
 # spec canónica válida (para skill_lib.register_spec): exige tests_dorados + outputs
-SPEC_CANONICA = dict(SPEC, tests_dorados=[
+CANONICAL_SPEC = dict(SPEC, tests_dorados=[
     {"id": "t1", "inputs": {"x": 2}, "esperado": {"y": 4}}],
     outputs=[{"nombre": "y", "tolerancia": {"tipo": "abs", "valor": 1e-6}}])
 
@@ -99,21 +99,21 @@ check("3a. no hay spec canónica", m3.current("skill:dominio_ejemplo:spec") is N
 print("\n[4] BUG-A: firma humana inválida (forjada) NO ratifica")
 m4 = mem()
 try:
-    P.seal_human_ratification(m4, "pedido", "ejemplo", SPEC_CANONICA, signature="0" * 64)
+    P.seal_human_ratification(m4, "pedido", "ejemplo", CANONICAL_SPEC, signature="0" * 64)
     check("4a. firma forjada se rechaza", False, "NO rechazó")
 except P.InvalidProvenanceError:
     check("4a. firma forjada se rechaza", True)
 
 print("\n[5] BUG-E: firma humana válida liga (did, pedido, spec) y registra canónica")
 m5 = mem()
-signature_ok = _signature("ejemplo", "pedido", SPEC_CANONICA)
-s_hum = P.seal_human_ratification(m5, "pedido", "ejemplo", SPEC_CANONICA, signature_ok)
+signature_ok = _signature("ejemplo", "pedido", CANONICAL_SPEC)
+s_hum = P.seal_human_ratification(m5, "pedido", "ejemplo", CANONICAL_SPEC, signature_ok)
 P.register_spec_sellada(m5, "ejemplo", s_hum)
 check("5a. spec canónica registrada", m5.current("skill:ejemplo:spec") is not None)
 # la misma firma NO sirve para otro did (BUG-E: el did va firmado)
 m5b = mem()
-signature_ok = _signature("ejemplo", "pedido", SPEC_CANONICA)
-s_hum2 = P.seal_human_ratification(m5b, "pedido", "ejemplo", SPEC_CANONICA, signature_ok)
+signature_ok = _signature("ejemplo", "pedido", CANONICAL_SPEC)
+s_hum2 = P.seal_human_ratification(m5b, "pedido", "ejemplo", CANONICAL_SPEC, signature_ok)
 try:
     P.register_spec_sellada(m5b, "OTRO_ID", s_hum2)
     check("5b. firma no re-verificable en otro did se rechaza", False, "NO rechazó")

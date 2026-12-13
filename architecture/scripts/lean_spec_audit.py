@@ -131,7 +131,7 @@ def _parse(lean_path):
         body = list(lines[i:end])
         while body and (not body[-1].strip() or body[-1].strip().startswith("--")):
             body.pop()
-        cuerpo = "\n".join(body).strip()
+        source_text = "\n".join(body).strip()
         # comentario NL = bloque '--' CONTIGUO inmediatamente anterior (sin saltar líneas en blanco:
         # evita fusionar un encabezado de sección o un comentario suelto con la declaración).
         j = i - 1
@@ -141,20 +141,20 @@ def _parse(lean_path):
             j -= 1
         cmts.reverse()
         out.append({"kind": kind, "nombre": name, "nl": "\n".join(cmts).strip(),
-                    "cuerpo": cuerpo})
+                    "cuerpo": source_text})
     return out
 
 
-def _is_derived(kind, cuerpo):
+def _is_derived(kind, declaration_body):
     """Corolario trivial: un teorema cuya prueba no usa razonamiento sustantivo (heurística)."""
     if kind == "example":
         return True
     if kind != "theorem":
         return False
-    idx = cuerpo.find(":=")
+    idx = declaration_body.find(":=")
     if idx == -1:
         return False
-    proof = cuerpo[idx + 2:]
+    proof = declaration_body[idx + 2:]
     return not any(t in proof for t in _TACTICAS_SUSTANTIVAS)
 
 
@@ -458,7 +458,7 @@ def main(argv):
     ap.add_argument("--lean-bin", default=None, help="ruta del binario lean (def: HCMA_LEAN_BIN/PATH)")
     ap.add_argument("--out-md")
     ap.add_argument("--json")
-    ap.add_argument("--teorema", help="explicar un único teorema/def por nombre")
+    ap.add_argument("--teorema", dest="theorem", help="explicar un único teorema/def por nombre")
     ap.add_argument("--list", action="store_true", help="listar nombres de todas las declaraciones")
     ap.add_argument("--generate-manifest", action="store_true",
                     help="(re)escribir el manifiesto content-addressed por declaración")
@@ -468,7 +468,7 @@ def main(argv):
     # de Lean (el enunciado elaborado ya está en el manifiesto por declaración). Así la CLI de
     # ratificación humana funciona en un entorno sin Lean (p. ej. CI). `--generate-manifest` y el
     # reporte completo SÍ corren Lean (build_manifest).
-    if a.list or a.teorema:
+    if a.list or a.theorem:
         manifest = load_manifest(a.manifest)
         declaraciones = manifest["declaraciones"]
         lean_sha = manifest["lean_sha256"]
@@ -476,9 +476,9 @@ def main(argv):
             for it in declaraciones:
                 sys.stdout.write(f"{it['kind']:9s} {it['nombre']}\n")
             return 0
-        it = explain_theorem(manifest, a.teorema)
+        it = explain_theorem(manifest, a.theorem)
         if it is None:
-            sys.stderr.write(f"no encontrado: {a.teorema}\n")
+            sys.stderr.write(f"no encontrado: {a.theorem}\n")
             return 2
         sys.stdout.write(_report_md([it], lean_sha))
         return 0

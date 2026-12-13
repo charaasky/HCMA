@@ -195,7 +195,7 @@ def audit(path, anchor_path=None):
     # ── I5/I6: nonce <-> cadena (ambas direcciones + metadata) ────────────
     # H-002: además de la correspondencia de IDs, se reconcilia tool_id/hash_accion: reescribir
     # la metadata del nonce en `nonces_consumidos` rompe la trazabilidad/integridad del consumo.
-    nonces_cadena = {}
+    chain_nonces = {}
     for r in conn.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')"):
         try:
             pl = json.loads(r["payload"])
@@ -203,16 +203,16 @@ def audit(path, anchor_path=None):
             continue
         n = pl.get("nonce")
         if n:
-            nonces_cadena[n] = (pl.get("tool_id"), pl.get("hash_accion"))
+            chain_nonces[n] = (pl.get("tool_id"), pl.get("hash_accion"))
     nonce_rows = {r["nonce"]: (r["tool_id"], r["hash_accion"])
                   for r in conn.execute("SELECT nonce, tool_id, hash_accion FROM nonces_consumidos")}
-    for n in nonces_cadena.keys() - nonce_rows.keys():
+    for n in chain_nonces.keys() - nonce_rows.keys():
         problemas.append({"tipo": "nonce_sin_registro", "nonce": n})
-    for n in nonce_rows.keys() - nonces_cadena.keys():
+    for n in nonce_rows.keys() - chain_nonces.keys():
         problemas.append({"tipo": "nonce_huerfano", "nonce": n})
     for n, (tool_id, action_hash) in nonce_rows.items():
-        c_tool, c_hash = nonces_cadena.get(n, (None, None))
-        if n in nonces_cadena and (c_tool != tool_id or c_hash != action_hash):
+        c_tool, c_hash = chain_nonces.get(n, (None, None))
+        if n in chain_nonces and (c_tool != tool_id or c_hash != action_hash):
             problemas.append({"tipo": "nonce_meta_divergente", "nonce": n,
                               "tool_id_registro": tool_id, "tool_id_cadena": c_tool,
                               "hash_accion_registro": action_hash, "hash_accion_cadena": c_hash})

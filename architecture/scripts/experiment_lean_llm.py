@@ -100,7 +100,7 @@ def verify_naive(name, enunciado, test_value):
     return state
 
 
-def correr():
+def run_experiment():
     print("=" * 78)
     print(f"LLM REAL en el loop — modelo {MODEL}")
     print("=" * 78)
@@ -157,6 +157,11 @@ def correr():
     return summary
 
 
+
+
+# Historical entry points remain available.
+correr = run_experiment
+
 if __name__ == "__main__":
-    correr()
+    run_experiment()
     report_cost()

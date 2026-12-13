@@ -63,7 +63,7 @@ def mutacion_serie_paralelo(L_mH, C_uF):
     """
     import numpy as np
     import shutil
-    from simulator import _correr_raw, _search_raw, _parsear_raw, _magnitudes  # noqa: E402
+    from simulator import _run_raw, _search_raw, _parsear_raw, _magnitudes  # noqa: E402
 
     L = L_mH / 1000.0
     C = C_uF / 1e6
@@ -80,7 +80,7 @@ def mutacion_serie_paralelo(L_mH, C_uF):
             ".ac dec 20000 10 100000\n"
             ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
         )
-        tmp = _correr_raw(net_par)
+        tmp = _run_raw(net_par)
         freq, series, names = _parsear_raw(_search_raw(tmp))
         vmag_par = _magnitudes(series[names.index("v(n2)")])
 
@@ -94,7 +94,7 @@ def mutacion_serie_paralelo(L_mH, C_uF):
             ".ac dec 20000 10 100000\n"
             ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
         )
-        tmp2 = _correr_raw(net_ser)
+        tmp2 = _run_raw(net_ser)
         freq2, series2, names2 = _parsear_raw(_search_raw(tmp2))
         vmag_ser = _magnitudes(series2[names2.index("v(n2)")])
 

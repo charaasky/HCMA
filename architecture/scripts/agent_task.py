@@ -30,7 +30,7 @@ NGSPICE = "/usr/local/bin/ngspice"
 GUEST_FD = int(os.environ.get("HCMA_AGENT_FD", "3"))
 
 
-def correr_ngspice_rc(R_ohm=1000.0, C_uF=1.0):
+def run_ngspice_rc(R_ohm=1000.0, C_uF=1.0):
     """Runs ngspice on an RC and returns REAL and robust observables.
 
     Returns {n_filas, raw_existe, fc_analitica} — observables derived from the tool
@@ -73,7 +73,7 @@ def main():
     client = IPC.MonitorClient(sock=sock)
 
     print("[agente] ejecutando tarea benigna: RC 1000Ω + 1µF", flush=True)
-    obs = correr_ngspice_rc(1000.0, 1.0)
+    obs = run_ngspice_rc(1000.0, 1.0)
     if obs["ngspice_rc"] != 0 or not obs["raw_existe"]:
         print("[agente] FALLO: ngspice no produjo observable", flush=True)
         sock.close()
@@ -106,6 +106,11 @@ def main():
     print("[agente] tarea benigna COMPLETA", flush=True)
     sys.exit(0)
 
+
+
+
+# Historical entry points remain available.
+correr_ngspice_rc = run_ngspice_rc
 
 if __name__ == "__main__":
     main()
