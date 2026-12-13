@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """test_lean_spec_audit.py — smoke del extractor en Lean + manifiesto por declaración.
 
-Verifica que el manifiesto commiteado (`spec/lean/HCMA.declaraciones.json`) es consistente con el
+Verifica que el manifiesto commiteado (`spec/lean/HCMA.declarations.json`) es consistente con el
 `.lean` actual: cada declaración tiene su enunciado ELABORADO (no el texto fuente), sus axiomas y
 su hash POR DECLARACIÓN (dictamen Fable 5.2, corrección #1). Es el chequeo de que la herramienta de
 ratificación humana sigue funcionando y de que el manifiesto no está desincronizado.

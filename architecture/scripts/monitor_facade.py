@@ -653,7 +653,7 @@ class MonitorFacade:
         Writes spec_ratificacion:<teorema> = {estado, nota, idioma, hash_lean} as a CANONICAL
         human attestation (source ratificacion:humano, verified=1, authority=1) via
         memory.ratify_spec. The monitor reads the committed PER-DECLARATION manifest
-        (spec/lean/HCMA.declaraciones.json, content-addressed and attested) and FAILS CLOSED
+        (spec/lean/HCMA.declarations.json, content-addressed and attested) and FAILS CLOSED
         unless the theorem exists and hash_lean matches ITS declaration hash. The attestation is
         SIGNED: `autor` must be a registered validator (pubkey:<autor>) and `firma` must be a
         valid active-scheme signature over (teorema, hash, estado, idioma, nota, autor) with domain

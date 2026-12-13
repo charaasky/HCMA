@@ -16,7 +16,7 @@ invalida solo SU ratificación, no las demás (dictamen Fable 5.2, corrección #
 Emite:
   1) un reporte Markdown con la intención NL, el enunciado elaborado, los axiomas y el hash por
      declaración, más un casillero [ ] ratificado · [ ] ambiguo · [ ] rechazado.
-  2) un manifiesto JSON content-addressed por declaración (spec/lean/HCMA.declaraciones.json),
+  2) un manifiesto JSON content-addressed por declaración (spec/lean/HCMA.declarations.json),
      que es lo que el monitor consulta en tiempo de ratificación (sin correr Lean).
 
 Uso:
@@ -306,7 +306,7 @@ def default_lean_path():
 def default_manifest_path():
     """Ruta por defecto del manifiesto content-addressed por declaración."""
     REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    return os.path.join(REPO, "spec", "lean", "HCMA.declaraciones.json")
+    return os.path.join(REPO, "spec", "lean", "HCMA.declarations.json")
 
 
 def build_manifest(lean_path=None, lean_bin=None):

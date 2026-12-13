@@ -71,7 +71,7 @@ PINNED = (
     "architecture/scripts/hcma-dense-model.manifest.json",
     "architecture/benchmark/data/issue117_seed.json",
     # manifiesto por declaración del spec Lean (explicar_lean): el monitor lo consulta al ratificar.
-    "spec/lean/HCMA.declaraciones.json",
+    "spec/lean/HCMA.declarations.json",
     # Frontera de confianza del deploy (helper privilegiado + sudoers): sin extensión .py/.sh,
     # el scan por extensión no las cubre; pinearlas evita que un cambio en el gate de hcma-ctl
     # o en los sudoers pase desapercibido para la atestación.

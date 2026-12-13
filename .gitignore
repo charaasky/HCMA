@@ -130,7 +130,7 @@ architecture/firecracker/linux-*/
 # Manifiesto por declaración del spec Lean (explicar_lean): el monitor lo consulta al ratificar
 # y está content-addressed en MANIFEST.sha256 (hcma_attest.PINNED). Se regenera con
 # `lean_spec_audit.py --generate-manifest`.
-!spec/lean/HCMA.declaraciones.json
+!spec/lean/HCMA.declarations.json
 # Build artifacts de lake (regenerables); lake-manifest.json también es local.
 spec/lean/.lake/
 
