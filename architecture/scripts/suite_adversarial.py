@@ -258,6 +258,7 @@ def reporte(suite):
 
 # Historical entry points remain available.
 correr_suite = run_suite
+legacy_correr_suite = correr_suite
 
 if __name__ == "__main__":
     suite = run_suite()

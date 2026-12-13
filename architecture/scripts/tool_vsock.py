@@ -52,8 +52,11 @@ MAX_RESULT_BYTES = 1 << 20    # 1 MiB (resultado serializado)
 
 # Historical public names remain available.
 TAREA_ID_RE = TASK_ID_RE
+LEGACY_TAREA_ID_RE = TAREA_ID_RE
 MAX_ENTRADA_BYTES = MAX_INPUT_BYTES
+LEGACY_MAX_ENTRADA_BYTES = MAX_ENTRADA_BYTES
 MAX_RESULTADO_BYTES = MAX_RESULT_BYTES
+LEGACY_MAX_RESULTADO_BYTES = MAX_RESULTADO_BYTES
 MAX_LOG_BYTES = 4096             # resumen de log acotado
 MAX_TIMEOUT_MS = 60 * 60 * 1000  # 1 h
 MIN_TIMEOUT_MS = 1
@@ -96,6 +99,7 @@ def validate_task_id(v):
 
 # Preserve the previous public helper name for existing callers.
 validate_tarea_id = validate_task_id
+legacy_validate_tarea_id = validate_tarea_id
 
 def validate_tool_id(v):
     v = _require_str(v, "herramienta", max_len=128)

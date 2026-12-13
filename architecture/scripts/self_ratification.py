@@ -575,3 +575,4 @@ __all__ = [
 
 # Historical function names remain available.
 _pide_reintento = _requests_retry
+_legacy_pide_reintento = _pide_reintento

@@ -141,6 +141,7 @@ def main():
 
 # Historical function names remain available.
 leer_nonces = read_nonces
+legacy_leer_nonces = leer_nonces
 
 
 if __name__ == "__main__":

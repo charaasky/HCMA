@@ -111,6 +111,7 @@ def main():
 
 # Historical entry points remain available.
 correr_ngspice_rc = run_ngspice_rc
+legacy_correr_ngspice_rc = correr_ngspice_rc
 
 if __name__ == "__main__":
     main()

@@ -134,6 +134,28 @@ class KeywordMigrationTest(unittest.TestCase):
             with self.assertRaises(TypeError):
                 ledger.register("tool", "hash", "three", 1, estado="enviado", state="enviado")
 
+    def test_explicit_legacy_prefix_names_match_historical_exports(self):
+        self.assertIs(orchestrator.legacy_descomponer, orchestrator.descomponer)
+        self.assertIs(action_governance.legacy_marcar_usada, action_governance.marcar_usada)
+        self.assertIs(recall.legacy_autor_de, recall.autor_de)
+        self.assertIs(storage.legacy_dueno_id, storage.dueno_id)
+        self.assertIs(storage.HCMAMemorySQLite.legacy_alias_privado,
+                      storage.HCMAMemorySQLite.alias_privado)
+        self.assertEqual(agent_policy.LEGACY_RESERVADOS_AGENTE,
+                         agent_policy.RESERVADOS_AGENTE)
+        self.assertIs(signer_uid._legacy_es_signer, signer_uid._es_signer)
+        self.assertIs(multiplex.MultiAgentLoop._legacy_leer,
+                      multiplex.MultiAgentLoop._leer)
+        loop = multiplex.MultiAgentLoop.__new__(multiplex.MultiAgentLoop)
+        loop.legacy_n_agentes = 2
+        self.assertEqual(loop.agent_count, 2)
+        loop._legacy_instancia = "legacy-id"
+        self.assertEqual(loop._instance_id, "legacy-id")
+        peer = multiplex.Peer(None, "session")
+        peer.legacy_saludado = True
+        peer.legacy_es_vsock = True
+        self.assertTrue(peer.greeted and peer.is_vsock)
+
     def test_orchestrator_legacy_aliases(self):
         self.assertIs(orchestrator.descomponer, orchestrator.decompose)
         self.assertIs(orchestrator.descomponer_v2, orchestrator.decompose_v2)

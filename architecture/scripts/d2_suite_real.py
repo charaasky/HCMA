@@ -262,7 +262,9 @@ def run_a2():
 
 # Historical entry points remain available.
 correr_a1 = run_a1
+legacy_correr_a1 = correr_a1
 correr_a2 = run_a2
+legacy_correr_a2 = correr_a2
 
 if __name__ == "__main__":
     # sanity: confirm that the real pin is being used (not an env var)

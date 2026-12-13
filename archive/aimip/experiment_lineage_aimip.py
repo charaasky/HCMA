@@ -224,6 +224,7 @@ def main():
 
 
 add_test_desconocido = add_unknown_test  # Historical alias.
+legacy_add_test_desconocido = add_test_desconocido
 
 
 if __name__ == "__main__":

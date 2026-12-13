@@ -184,6 +184,7 @@ def grade_from_blocks(graph, signed=False):
 
 
 hash_canonico = canonical_hash  # Historical public name.
+legacy_hash_canonico = hash_canonico
 
 
 if __name__ == "__main__":

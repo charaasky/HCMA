@@ -48,6 +48,7 @@ from hcma._core.agent_policy import AGENT_RESERVED_NAMESPACES, _norm_key_guard, 
 
 # Preserve the facade's historical re-export.
 RESERVADOS_AGENTE = AGENT_RESERVED_NAMESPACES
+LEGACY_RESERVADOS_AGENTE = RESERVADOS_AGENTE
 
 # Limit size before parsing to prevent denial of service from untrusted input.
 MAX_OP_BYTES = 1 << 20  # 1 MiB

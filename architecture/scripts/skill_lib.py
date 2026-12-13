@@ -572,4 +572,6 @@ def activate(m, id, impl_hash):
 
 # Historical names remain available for existing integrations.
 _skill_timeout_seg = _skill_timeout_seconds
+_legacy_skill_timeout_seg = _skill_timeout_seg
 _SKILL_TIMEOUT_SEG = _SKILL_TIMEOUT_SECONDS
+_legacy_SKILL_TIMEOUT_SEG = _SKILL_TIMEOUT_SEG

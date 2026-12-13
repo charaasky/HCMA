@@ -304,3 +304,4 @@ def service_action(service, action, governed=False):
 
 # Historical function names remain available.
 _puede_leer_journal = _can_read_journal
+_legacy_puede_leer_journal = _puede_leer_journal

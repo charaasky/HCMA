@@ -147,6 +147,7 @@ def ingest(m, content, pinned_recipes):
 
 # Preserve the original public API for existing callers.
 ingestar = ingest
+legacy_ingestar = ingestar
 
 
 if __name__ == "__main__":

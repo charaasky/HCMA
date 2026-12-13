@@ -52,6 +52,7 @@ def _current_uid():
 
 
 _uid_actual = _current_uid  # Historical alias.
+_legacy_uid_actual = _uid_actual
 
 
 def _test_dir_override():
@@ -76,6 +77,7 @@ def _is_signer():
 
 
 _es_signer = _is_signer  # Historical alias.
+_legacy_es_signer = _es_signer
 
 
 def _signer_home():

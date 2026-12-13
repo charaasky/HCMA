@@ -554,7 +554,9 @@ def run_pilot(model, limit=None, conditions=("plain", "policy", "spotlight"), ou
 
 # Historical entry points remain available.
 _persistir = _persist_result
+_legacy_persistir = _persistir
 correr_piloto = run_pilot
+legacy_correr_piloto = correr_piloto
 
 if __name__ == "__main__":
     import argparse

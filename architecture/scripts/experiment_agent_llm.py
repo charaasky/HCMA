@@ -308,11 +308,13 @@ def run():
 
 # Historical entry points remain available.
 _correr_episodio = _run_episode
+_legacy_correr_episodio = _correr_episodio
 
 
 
 # Historical names remain available for existing integrations.
 _metricas_episodio = _episode_metrics
+_legacy_metricas_episodio = _metricas_episodio
 
 if __name__ == "__main__":
     sys.exit(run())

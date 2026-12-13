@@ -78,6 +78,7 @@ def generate(design, n_profiles=3, n_claims=6, n_truths=2, session_id=None, seed
 
 # Legacy API name for existing integrations.
 generar = generate
+legacy_generar = generar
 
 if __name__ == "__main__":
     # demo: generador -> validador -> tamper -> detección

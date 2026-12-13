@@ -56,6 +56,7 @@ def main():
 
 # Historical function names remain available.
 es_ecuacion = is_equation
+legacy_es_ecuacion = es_ecuacion
 
 
 if __name__ == "__main__":

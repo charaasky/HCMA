@@ -132,6 +132,7 @@ class ExecutionLedger:
 
     # Historical public name.
     leer = read
+    legacy_leer = leer
 
 
 def get_ledger_path():

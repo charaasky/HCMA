@@ -70,6 +70,7 @@ MAX_OUTPUT_BYTES = 4096
 
 # Historical public name remains available.
 MAX_SALIDA_BYTES = MAX_OUTPUT_BYTES
+LEGACY_MAX_SALIDA_BYTES = MAX_SALIDA_BYTES
 
 
 def _find_leanchecker():

@@ -43,6 +43,7 @@ import skills as S  # noqa: E402
 
 OLD_SKILL = "skill_viejo"
 SKILL_VIEJO = OLD_SKILL  # Historical fixture alias.
+LEGACY_SKILL_VIEJO = SKILL_VIEJO
 SKILL_CURRENT = "skill_vigente"
 
 

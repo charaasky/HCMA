@@ -441,39 +441,67 @@ def snapshot_recipes(m):
 
 # Retain historical callable names for existing integrations.
 descubrir_server = discover_server
+legacy_descubrir_server = descubrir_server
 pinear_server = pin_server
+legacy_pinear_server = pinear_server
 revocar_server = revoke_server
+legacy_revocar_server = revocar_server
 esta_pineado_server = is_server_pinned
+legacy_esta_pineado_server = esta_pineado_server
 pinear_tool = pin_tool
+legacy_pinear_tool = pinear_tool
 marcar_deriva = mark_drift
+legacy_marcar_deriva = marcar_deriva
 revocar_tool = revoke_tool
+legacy_revocar_tool = revocar_tool
 esta_pineada = is_tool_pinned
+legacy_esta_pineada = esta_pineada
 snapshot_pineado = snapshot_pinned
+legacy_snapshot_pineado = snapshot_pineado
 pinear_receta = pin_recipe
+legacy_pinear_receta = pinear_receta
 marcar_deriva_receta = mark_recipe_drift
+legacy_marcar_deriva_receta = marcar_deriva_receta
 revocar_receta = revoke_recipe
+legacy_revocar_receta = revocar_receta
 esta_pineada_receta = is_recipe_pinned
+legacy_esta_pineada_receta = esta_pineada_receta
 snapshot_recetas = snapshot_recipes
+legacy_snapshot_recetas = snapshot_recetas
 
 
 # Historical function names remain available.
 hash_receta = hash_recipe
+legacy_hash_receta = hash_receta
 
 
 # Historical exported constant names.
 PREFIJO = MCP_PREFIX
+LEGACY_PREFIJO = PREFIJO
 SUFIJO_SERVER = SERVER_SUFFIX
+LEGACY_SUFIJO_SERVER = SUFIJO_SERVER
 SUFIJO_TOOL = TOOL_SUFFIX
+LEGACY_SUFIJO_TOOL = SUFIJO_TOOL
 PREFIJO_RECETA = RECIPE_PREFIX
+LEGACY_PREFIJO_RECETA = PREFIJO_RECETA
 S_DESCUBIERTO = SERVER_DISCOVERED
+LEGACY_S_DESCUBIERTO = S_DESCUBIERTO
 S_PINEADO = SERVER_PINNED
+LEGACY_S_PINEADO = S_PINEADO
 S_REVOCADO = SERVER_REVOKED
+LEGACY_S_REVOCADO = S_REVOCADO
 T_DESCUBIERTA = TOOL_DISCOVERED
+LEGACY_T_DESCUBIERTA = T_DESCUBIERTA
 T_PINEADA = TOOL_PINNED
+LEGACY_T_PINEADA = T_PINEADA
 T_DERIVA = TOOL_DRIFTED
+LEGACY_T_DERIVA = T_DERIVA
 T_REVOCADA = TOOL_REVOKED
+LEGACY_T_REVOCADA = T_REVOCADA
 RIESGOS_VALIDOS = VALID_RISKS
+LEGACY_RIESGOS_VALIDOS = RIESGOS_VALIDOS
 RECETA_TOPE_KEYS = RECIPE_LIMIT_KEYS
+LEGACY_RECETA_TOPE_KEYS = RECETA_TOPE_KEYS
 
 
 if __name__ == "__main__":

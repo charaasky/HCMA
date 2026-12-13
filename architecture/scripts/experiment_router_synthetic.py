@@ -55,6 +55,7 @@ import skills as S  # noqa: E402
 
 OLD_SKILL = "dimensionar_cable_norma_antigua"
 SKILL_VIEJO = OLD_SKILL  # Historical fixture alias.
+LEGACY_SKILL_VIEJO = SKILL_VIEJO
 SKILL_CURRENT = "dimensionar_cable_norma_vigente"
 IDS = [OLD_SKILL, SKILL_CURRENT]
 CORRECTO = SKILL_CURRENT  # post-drift

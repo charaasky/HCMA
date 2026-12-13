@@ -262,7 +262,12 @@ def orchestrated_objective_status(m, objective, signature, criterion_verifier=No
 
 # Legacy entry points remain available for existing integrations.
 _marcador = _marker
+_legacy_marcador = _marcador
 _ciclo_plan = _plan_has_cycle
+_legacy_ciclo_plan = _ciclo_plan
 descomponer = decompose
+legacy_descomponer = descomponer
 descomponer_v2 = decompose_v2
+legacy_descomponer_v2 = descomponer_v2
 status_objective_orquestado = orchestrated_objective_status
+legacy_status_objective_orquestado = status_objective_orquestado

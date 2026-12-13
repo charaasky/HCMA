@@ -150,4 +150,6 @@ def create_domain(m=None, request="", candidate_spec=None, canonical_spec=None,
 
 # Historical function names remain available.
 proponer_candidata = propose_candidate
+legacy_proponer_candidata = proponer_candidata
 ratificar_y_evaluate = ratify_and_evaluate
+legacy_ratificar_y_evaluate = ratificar_y_evaluate

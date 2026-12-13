@@ -154,12 +154,14 @@ def main(argv):
 
 
 extract_secuencia_logprobs = extract_sequence_logprobs  # Historical public name.
+legacy_extract_secuencia_logprobs = extract_secuencia_logprobs
 
 
 
 
 # Historical names remain available for existing integrations.
 metricas = metrics
+legacy_metricas = metricas
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

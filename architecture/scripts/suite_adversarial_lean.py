@@ -165,6 +165,7 @@ def run_experiment():
 
 # Historical entry points remain available.
 correr = run_experiment
+legacy_correr = correr
 
 if __name__ == "__main__":
     res = run_experiment()

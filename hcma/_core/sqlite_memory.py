@@ -500,13 +500,21 @@ def _dec(s):
 
 # Keep historical helper names for integrations and existing imports.
 dueno_id = canonical_owner_id
+legacy_dueno_id = dueno_id
 prefijo_privado = private_key_prefix
+legacy_prefijo_privado = prefijo_privado
 sin_prefijo = strip_private_prefix
+legacy_sin_prefijo = sin_prefijo
 dueno_de = owner_from_key
+legacy_dueno_de = dueno_de
 _es_tombstone_key = _is_tombstone_key
+_legacy_es_tombstone_key = _es_tombstone_key
 _es_internal_key = _is_internal_key
+_legacy_es_internal_key = _es_internal_key
 _original_key_de_tombstone = _key_from_tombstone
+_legacy_original_key_de_tombstone = _original_key_de_tombstone
 _entidad_valida = _is_valid_entity
+_legacy_entidad_valida = _entidad_valida
 
 
 class HCMAMemorySQLite:
@@ -1436,6 +1444,7 @@ class HCMAMemorySQLite:
 
     # Historical method name.
     alias_privado = private_alias
+    legacy_alias_privado = alias_privado
 
     @_accept_legacy_user_keyword
     def _public_or_legacy_alias(self, surface, prefix):

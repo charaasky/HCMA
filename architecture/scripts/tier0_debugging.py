@@ -198,6 +198,7 @@ def run():
 
 # Historical entry points remain available.
 _correr = _run_arm
+_legacy_correr = _correr
 
 if __name__ == "__main__":
     sys.exit(run())

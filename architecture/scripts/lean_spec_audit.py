@@ -512,7 +512,9 @@ def main(argv):
 
 # Preserve legacy API names for existing callers.
 explicar_teorema = explain_theorem
+legacy_explicar_teorema = explicar_teorema
 explicar_todos = explain_all
+legacy_explicar_todos = explicar_todos
 
 
 if __name__ == "__main__":

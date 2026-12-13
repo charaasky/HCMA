@@ -148,6 +148,7 @@ def main():
 
 # Historical function names remain available.
 descubrir = discover
+legacy_descubrir = descubrir
 
 
 if __name__ == "__main__":

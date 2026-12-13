@@ -206,6 +206,7 @@ def register_spec_sellada(m, did, especificacion):
 
 
 hash_canonico = canonical_hash  # Historical public name.
+legacy_hash_canonico = hash_canonico
 
 
 if __name__ == "__main__":
