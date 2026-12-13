@@ -58,7 +58,7 @@ MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
 SIG = MANIFEST + ".sig"
 ATTEST_DOMAIN = "attestacion"
 DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_mldsa44.key")
-BASES = ("architecture", "hcma", "spec", "tests", ".gitlab-ci")
+BASES = ("architecture", "hcma", "spec", "tests")
 EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.old",
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
                  "rootfs-firecracker", "rootfs-lean"}  # build artifacts (rootfs Debian de build_*.sh)
@@ -84,7 +84,6 @@ PINNED = (
     "conftest.py",
     "pyproject.toml",
     ".github/workflows/ci.yml",
-    ".gitlab-ci.yml",
     # La HERRAMIENTA de atestación también se pinea: un cambio acá aparece como drift al verificar
     # con una copia independiente (tag previo / copia vendorizada / auditor). No la puede verificar
     # la propia copia bajo verificación (auto-referencial); ver docstring "Self-attestation".

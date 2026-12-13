@@ -1,14 +1,5 @@
-# CI — GitHub Actions (espejo del job `python_tests` de .gitlab-ci.yml).
-#
-# El repo vive en github.com (remote `github.com-hmca:charaasky/HMCA`), pero el CI solo estaba
-# definido en .gitlab-ci.yml, que GitHub NO ejecuta. Este workflow reproduce el JOB DE GATE:
-# suite Python completa + atestación firmada con pin. Si también hay un espejo en GitLab, ambos
-# corren lo mismo (sin conflicto).
-#
-# Análisis de código en cada push (además de la suite), para no quedar ciegos a findings estáticos:
-#   - bandit  (SAST Python): gating en severidad HIGH (espejo del job `bandit_sast` de GitLab).
-#   - semgrep (SAST): no bloqueante (visible, no rompe el gate).
-# snyk/trivy requieren token/docker y siguen solo en el espejo GitLab (.gitlab-ci.yml).
+# CI — GitHub Actions: tests, attestation, and static analysis.
+# Bandit gates high-severity findings; Semgrep reports findings without blocking.
 #
 # Falla (fail-closed) si el secret HCMA_ATTEST_PUB_FP no está definido: el pin de atestación debe
 # venir de un secret (FUERA del repo; el fingerprint del README es solo referencia).
