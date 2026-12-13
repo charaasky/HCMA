@@ -63,38 +63,38 @@ check("sin excepción en el guest", "exc" not in res)
 
 print("[2] _run_lean contra el binario real (si existe)")
 if os.path.exists(TG.LEAN_BIN):
-    estado, out = TG._run_lean({"contenido": "theorem t : True := by trivial\n"})
-    check("teorema trivial => ok", estado == "ok" and out["n_errores"] == 0)
+    state, out = TG._run_lean({"contenido": "theorem t : True := by trivial\n"})
+    check("teorema trivial => ok", state == "ok" and out["n_errores"] == 0)
     check("teorema trivial sin sorries", out["sorries"] is False)
 
-    estado, out = TG._run_lean({"contenido": "theorem t : True := by sorry\n"})
+    state, out = TG._run_lean({"contenido": "theorem t : True := by sorry\n"})
     check("sorry detectado", out["sorries"] is True)
     # IMPORTANTE: lean sale 0 con `sorry` (placeholder válido, solo warning). El host DEBE
     # rechazar sorries=True; el guest solo reporta el flag.
     check("sorry NO hace fallar a lean (exit 0), lo decide el host", out["exit_code"] == 0)
 
-    estado, out = TG._run_lean({"contenido": "this is not lean syntax\n"})
-    check("sintaxis inválida => error", estado == "error")
+    state, out = TG._run_lean({"contenido": "this is not lean syntax\n"})
+    check("sintaxis inválida => error", state == "error")
     check("salida acotada", len(out.get("salida", "")) <= TG.MAX_OUTPUT_BYTES)
 
-    estado, out = TG._run_lean({})
-    check("entrada sin contenido => error", estado == "error")
+    state, out = TG._run_lean({})
+    check("entrada sin contenido => error", state == "error")
 else:
     print("  (lean no disponible; se salta la parte real)")
 
 print("[3] _run_lean verificación formal (3 fases, con nombre)")
 if os.path.exists(TG.LEAN_BIN) and TG._find_leanchecker():
-    estado, out = TG._run_lean({
+    state, out = TG._run_lean({
         "contenido": ("theorem t_comm : ∀ p q : Prop, p ∧ q → q ∧ p := "
                        "fun p q h => And.intro h.right h.left\n"),
         "nombre": "t_comm",
     })
-    check("formal: estado ok", estado == "ok")
+    check("formal: estado ok", state == "ok")
     check("formal: sin axiomas", out.get("axiomas") == [])
     check("formal: recheck_ok", out.get("recheck_ok") is True)
     check("formal: sin sorries", out.get("sorries") is False)
 
-    estado, out = TG._run_lean({
+    state, out = TG._run_lean({
         "contenido": "theorem t_sorry : True := by sorry\n",
         "nombre": "t_sorry",
     })

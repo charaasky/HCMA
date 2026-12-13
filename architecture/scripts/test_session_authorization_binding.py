@@ -98,13 +98,13 @@ def test_cas_not_consumed_from_other_session():
     signature, nonce = _sign(k, "openfoam", ART)
     ak, _ = GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     # B (sesión ajena) intenta consumir lo de A
-    r_b = GA.marcar_usada(m, ak, session_id="boot1:31")
+    r_b = GA.mark_used(m, ak, session_id="boot1:31")
     check("B (sesión ajena) NO consume la autorización de A", r_b is False, str(r_b))
     # la autorización de A sigue intacta y consumible por A
     check("A sigue viendo su autorización vigente",
           GA.current_authorization(m, "openfoam", ART, session_id="boot1:30") is not None)
     # A la consume correctamente
-    r_a = GA.marcar_usada(m, ak, session_id="boot1:30")
+    r_a = GA.mark_used(m, ak, session_id="boot1:30")
     check("A consume su autorización correctamente", r_a is True, str(r_a))
     # tras consumir A, ya no está vigente
     check("tras consumir A, la autorización ya no está vigente",

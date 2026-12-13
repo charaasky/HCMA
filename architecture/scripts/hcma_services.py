@@ -149,7 +149,7 @@ def _cpu_delta_pid(svc, pid):
         return round(max(0.0, (sec - p_sec) / dt * 100.0), 2)
 
 
-def _puede_leer_journal():
+def _can_read_journal():
     """¿Este proceso puede leer el journal del sistema (otros usuarios)?"""
     try:
         import grp
@@ -166,7 +166,7 @@ def _journal_tail(svc, limit=40):
     Intenta leer directo (si el proceso está en adm/systemd-journal); si no, por el helper
     privilegiado hcma-ctl (sudo NOPASSWD + allowlist). [] si ninguna vía está disponible.
     """
-    if _puede_leer_journal():
+    if _can_read_journal():
         try:
             r = subprocess.run(
                 ["journalctl", "-u", svc, "-n", str(limit), "--no-pager", "-o", "short"],
@@ -201,7 +201,7 @@ def _parse_active_since(ts):
 def service_status():
     """Estado read-only de todos los servicios HCMA. Nunca lanza."""
     services = []
-    journal_legible = _puede_leer_journal()
+    journal_legible = _can_read_journal()
     for svc in SERVICES:
         s = _show_cached(svc)
         active = s.get("ActiveState") == "active"
@@ -300,3 +300,7 @@ def service_action(service, action, governed=False):
     detail = (r.stdout or "ok").strip()[:500]
     print(f"[servicio] {action} {service} ok", file=sys.stderr, flush=True)
     return {"ok": True, "detalle": detail}
+
+
+# Historical function names remain available.
+_puede_leer_journal = _can_read_journal

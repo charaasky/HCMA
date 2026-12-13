@@ -46,7 +46,7 @@ import skill_lib  # noqa: E402
 import generate_domain_candidate as GDC  # noqa: E402
 
 
-def proponer_candidata(m, request, spec=None):
+def propose_candidate(m, request, spec=None):
     """Step 1: the LLM (external) drafts the candidate spec and registers it UNVERIFIED.
 
     If `spec` is provided (e.g. by a test stub without network), it uses it; otherwise it calls the
@@ -57,7 +57,26 @@ def proponer_candidata(m, request, spec=None):
     return did, v, spec
 
 
-def ratificar_y_evaluate(m, did, spec_canonica, implementation_code, test_source=None):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'spec_canonica': 'canonical_spec', 'spec_candidata': 'candidate_spec'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def ratify_and_evaluate(m, did, canonical_spec, implementation_code, test_source=None):
     """Steps 2-5: human ratifies spec, impl is proposed, evaluated, activated.
 
     - `spec_canonica`: dict with `tests_dorados` (with optional `fuente` in each test to give
@@ -71,7 +90,7 @@ def ratificar_y_evaluate(m, did, spec_canonica, implementation_code, test_source
     out = {"did": did, "pasos": {}}
 
     # Step 2: human ratifies the spec ('ingeniero' source is MANDATORY; 'modelo' fails)
-    v_spec = skill_lib.register_spec(m, did, spec_canonica, source="ingeniero")
+    v_spec = skill_lib.register_spec(m, did, canonical_spec, source="ingeniero")
     out["pasos"]["spec_canonica"] = {"version": v_spec}
 
     # Step 3 (optional but recommended): register independent sources/oracles
@@ -106,7 +125,8 @@ def ratificar_y_evaluate(m, did, spec_canonica, implementation_code, test_source
     return out
 
 
-def create_domain(m=None, request="", spec_candidata=None, spec_canonica=None,
+@_accept_legacy_api_keywords
+def create_domain(m=None, request="", candidate_spec=None, canonical_spec=None,
                  implementation_code="", test_source=None):
     """Generic end-to-end flow: candidate -> human -> impl -> evaluate -> active.
 
@@ -119,10 +139,15 @@ def create_domain(m=None, request="", spec_candidata=None, spec_canonica=None,
     if m is None:
         m = HCMAMemorySQLite(":memory:")
 
-    did, v, spec = proponer_candidata(m, request, spec=spec_candidata)
+    did, v, spec = propose_candidate(m, request, spec=candidate_spec)
     result = {"did": did, "candidata_version": v, "candidata": spec}
 
-    if spec_canonica is None:
-        spec_canonica = {"nombre": spec["nombre"], "outputs": [], "tests_dorados": []}
-    result.update(ratificar_y_evaluate(m, did, spec_canonica, implementation_code, test_source))
+    if canonical_spec is None:
+        canonical_spec = {"nombre": spec["nombre"], "outputs": [], "tests_dorados": []}
+    result.update(ratify_and_evaluate(m, did, canonical_spec, implementation_code, test_source))
     return result
+
+
+# Historical function names remain available.
+proponer_candidata = propose_candidate
+ratificar_y_evaluate = ratify_and_evaluate

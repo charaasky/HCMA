@@ -164,7 +164,7 @@ def test_persistence_rebuild_from_disk():
 
         # reset memoria + prohibir rebuild: retrieve debe cargar del disco (B) y responder.
         _reset()
-        D._build = lambda usuario: (_ for _ in ()).throw(AssertionError("no debe rebuild"))
+        D._build = lambda user: (_ for _ in ()).throw(AssertionError("no debe rebuild"))
         r1 = D.retrieve("color perro", top_k=3, usuario=None)
         check(any(f["key"] == "color_perro" for f in r1),
               "persistencia: tras reset, carga del disco SIN rebuild y responde")

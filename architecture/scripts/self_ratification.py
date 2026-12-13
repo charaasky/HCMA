@@ -166,8 +166,8 @@ def resolve_oracle(m, afirmacion):
     # The sources register lives as `fuente:<id>` facts (canonical iff authority=True) or
     # as `registro_fuentes:<id>`. We look for the canonical source first.
     f = None
-    for prefijo in (ORACULO_PREFIX, REGISTRATION_PREFIX):
-        cand = m.current(prefijo + key)
+    for prefix in (ORACULO_PREFIX, REGISTRATION_PREFIX):
+        cand = m.current(prefix + key)
         if cand is not None:
             f = cand
             break
@@ -459,7 +459,7 @@ def retry_cycle(m, domain, artifacts, n_max,
             break
         progress[-1]["motivo"] = reason
         # do we retry? requires consent (safe stop if none)
-        if not _pide_reintento(consent, reason):
+        if not _requests_retry(consent, reason):
             break
 
     # determine cutoff
@@ -474,7 +474,7 @@ def retry_cycle(m, domain, artifacts, n_max,
                   f"early cutoff on attempt {n}", [], progress)
 
 
-def _pide_reintento(consent, reason):
+def _requests_retry(consent, reason):
     if consent is None:
         return False
     try:
@@ -571,3 +571,7 @@ __all__ = [
     "retry_cycle", "deliver", "escalate", "invalidate_by_oracle",
     "TRUSTED_SOURCES",
 ]
+
+
+# Historical function names remain available.
+_pide_reintento = _requests_retry

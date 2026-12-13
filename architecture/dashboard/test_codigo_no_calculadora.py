@@ -77,13 +77,13 @@ def test_resolve_calculation_no_decomposer():
 def test_write_raw_chunk_exact_byte():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "h.db"))
     mf = MonitorFacade(m)
-    cuerpo = "def f():\n    x = 1\n    return x"
-    r = mf.request({"tipo": "escribir_chunk", "key": "chunk:abc:raw", "value": cuerpo,
-                  "meta": {"raw": True, "chars": len(cuerpo)}})
+    body = "def f():\n    x = 1\n    return x"
+    r = mf.request({"tipo": "escribir_chunk", "key": "chunk:abc:raw", "value": body,
+                  "meta": {"raw": True, "chars": len(body)}})
     check("chunk raw se escribe", r.get("ok") is True, r.get("detalle", ""))
     f = m.current_raw("chunk:abc:raw")
     check("contenido byte-exacto (indentación y saltos preservados)",
-          f is not None and f["value"] == cuerpo, repr(f["value"] if f else None))
+          f is not None and f["value"] == body, repr(f["value"] if f else None))
 
 
 if __name__ == "__main__":

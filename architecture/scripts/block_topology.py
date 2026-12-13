@@ -53,7 +53,7 @@ class InvalidTopologyError(ValueError):
     """The block graph does not pass the structural validator."""
 
 
-def hash_canonico(obj):
+def canonical_hash(obj):
     return hashlib.sha256(
         json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
     ).hexdigest()
@@ -181,6 +181,9 @@ def grade_from_blocks(graph, signed=False):
     if state == T.ASUMIDA:
         missing_topology = ["block topology proposed by the model without human ratification"] + defects
     return grade, missing_topology
+
+
+hash_canonico = canonical_hash  # Historical public name.
 
 
 if __name__ == "__main__":

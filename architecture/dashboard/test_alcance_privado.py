@@ -41,25 +41,25 @@ m = HCMAMemorySQLite(DB)
 mf = MonitorFacade(m)
 
 
-def hecho(key, value, user, scope):
+def write_fact(key, value, user, scope):
     return mf.request({"tipo": "escribir_hecho", "key": key, "value": value,
                      "usuario": user, "alcance": scope})
 
 
 def test_write():
-    r = hecho("perra:color", "negra", "mauro", "privado")
+    r = write_fact("perra:color", "negra", "mauro", "privado")
     check("privado se guarda bajo u:mauro:", r.get("ok") and r.get("key") == "u:mauro:perra:color", str(r.get("key")))
-    r = hecho("perra:color", "marrón", "ana", "privado")
+    r = write_fact("perra:color", "marrón", "ana", "privado")
     check("misma key privada de otro usuario no colisiona", r.get("ok") and r.get("key") == "u:ana:perra:color")
-    r = hecho("oficina:horario", "abre a las 9", "mauro", "publico")
+    r = write_fact("oficina:horario", "abre a las 9", "mauro", "publico")
     check("público se guarda sin prefijo", r.get("ok") and r.get("key") == "oficina:horario")
-    r = hecho("u:ana:perra:color", "blanca", "mauro", "publico")
+    r = write_fact("u:ana:perra:color", "blanca", "mauro", "publico")
     check("namespace u: reservado (no se escribe a mano)", r.get("ok") is False, r.get("detalle", "")[:60])
-    r = hecho("U:ana:perra:color", "blanca", "mauro", "privado")
+    r = write_fact("U:ana:perra:color", "blanca", "mauro", "privado")
     check("namespace u: reservado (case-insensitive)", r.get("ok") is False)
     r = mf.request({"tipo": "escribir_hecho", "key": "x:y", "value": "z", "alcance": "privado"})
     check("privado sin usuario autenticado => rechazado (fail-closed)", r.get("ok") is False)
-    r = hecho("x:y", "z", "mauro", "secreto")
+    r = write_fact("x:y", "z", "mauro", "secreto")
     check("alcance inválido => rechazado", r.get("ok") is False)
 
 
@@ -95,7 +95,7 @@ def test_gate_y_atribucion():
     check("público propio: 'Me dijiste'", HR.render_claimed(d, usuario="mauro").startswith("You told me"))
 
 
-def test_alias_y_entidad():
+def test_alias_and_entity():
     # `perra:apodo = guiya` tiene forma de alias => arista PRIVADA u:mauro:alias:guiya -> perra
     r2 = mf.request({"tipo": "escribir_hecho", "key": "perra:apodo", "value": "guiya",
                    "usuario": "mauro", "alcance": "privado"})
@@ -115,18 +115,18 @@ def test_alias_y_entidad():
     check("bloque inyectado sin prefijo de dueño", "u:mauro" not in blk, blk[:80])
 
 
-def test_writeback_por_alcance():
+def test_writeback_by_scope():
     msgs = [{"role": "user", "content": "mi perra es negra", "publico": False},
             {"role": "assistant", "content": "ok"},
             {"role": "user", "content": "la oficina abre a las 9", "publico": True},
             {"role": "user", "content": "sin marca"}]
-    g = WB.grupos_por_alcance(msgs)
+    g = WB.groups_by_scope(msgs)
     check("writeback: turno privado solo en pasada privada",
           [x["content"] for x in g["privado"]] == ["mi perra es negra", "sin marca"], str(g["privado"]))
     check("writeback: pasada pública ve SOLO turnos públicos",
           [x["content"] for x in g["publico"]] == ["la oficina abre a las 9"], str(g["publico"]))
     check("writeback: 'publico' truthy no-bool => privado",
-          WB.grupos_por_alcance([{"role": "user", "content": "x", "publico": "yes"}])["publico"] == [])
+          WB.groups_by_scope([{"role": "user", "content": "x", "publico": "yes"}])["publico"] == [])
     check("writeback: la marca no viaja al extractor",
           all(set(x) == {"role", "content"} for x in g["privado"] + g["publico"]))
 
@@ -135,7 +135,7 @@ if __name__ == "__main__":
     test_write()
     test_store_read()
     test_gate_y_atribucion()
-    test_alias_y_entidad()
-    test_writeback_por_alcance()
+    test_alias_and_entity()
+    test_writeback_by_scope()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

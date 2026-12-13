@@ -106,12 +106,12 @@ try:
 except ValueError:
     check("4b. register_spec with source 'modelo' fails", True)
 # registrar spec con fuente humana sí lo vuelve canónico
-spec_canonica = {
+canonical_spec = {
     "nombre": "parlante SEALED de 1 vía",
     "tests_dorados": [{"id": "t1", "inputs": {}, "esperado": {}}],
     "outputs": [{"nombre": "spl_1m_dB", "tolerancia": {"tipo": "abs", "valor": 0.01}}],
 }
-skill_lib.register_spec(m, did, spec_canonica, source="ingeniero")
+skill_lib.register_spec(m, did, canonical_spec, source="ingeniero")
 check("4c. human register_spec => es_canonico True", G.is_canonical(m, did) is True)
 
 print("\n" + "=" * 74)

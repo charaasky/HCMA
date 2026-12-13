@@ -50,7 +50,7 @@ check("1e. incidente activo (cuarentena)",
 
 print("\n=== [2] salida 1: rehabilitar directo (volver a producción) ===")
 check("2a. rehabilitar directo desde cuarentena", INC.rehabilitate(m, "i1", "humano") is True)
-check("2b. estado rehabilitado", INC.status(m, "i1") == INC.REHABILITADO)
+check("2b. estado rehabilitado", INC.status(m, "i1") == INC.REHABILITATED)
 check("2c. agente desbloqueado", INC.agent_blocked(m, agent_id="agente-a") is False)
 
 print("\n=== [3] salida 2: parchar y rehabilitar (quitar amenaza) ===")

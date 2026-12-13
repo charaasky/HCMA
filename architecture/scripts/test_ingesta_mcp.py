@@ -72,9 +72,9 @@ def _memory_with_recipe():
 def _manifesto():
     m = _memory_with_recipe()
     snap = MC.snapshot_recipes(m)
-    receta = snap["proveedor-docs"]["search_docs"]
+    recipe = snap["proveedor-docs"]["search_docs"]
     manif = {"recetas": [{"server_id": "proveedor-docs", "tool": "search_docs",
-                          "hash_schema": receta["hash_schema"], "args": ARGS}],
+                          "hash_schema": recipe["hash_schema"], "args": ARGS}],
              "tope": {"llamadas": 5, "max_bytes_total": 1 << 20}}
     return m, manif
 
@@ -96,14 +96,14 @@ def _autorizar(m, manif):
     return k
 
 
-def _mock_ingestion(resultados=None, n_bytes=10):
+def _mock_ingestion(mock_results=None, n_bytes=10):
     capturado = {}
 
-    def fake(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
-        capturado.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+    def fake(recipes, sock_path=None, timeout=120.0, nonce=None, epoch=None, action_hash=None):
+        capturado.update(nonce=nonce, epoca=epoch, hash_accion=action_hash)
         body = json.dumps([{"server_id": "proveedor-docs", "tool": "search_docs", "result": RESULT}]).encode()
-        return ({"ok": True, "resultados": resultados or [
-            {"server_id": "proveedor-docs", "tool": "search_docs", "hash_schema": recetas[0]["hash_schema"],
+        return ({"ok": True, "resultados": mock_results or [
+            {"server_id": "proveedor-docs", "tool": "search_docs", "hash_schema": recipes[0]["hash_schema"],
              "sha256_result": "ab" * 32, "n_bytes": n_bytes, "status": 200, "ok": True}]}, body)
 
     return fake, capturado

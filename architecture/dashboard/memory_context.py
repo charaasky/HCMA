@@ -72,12 +72,12 @@ def _alcance(f):
     return "privado" if k.startswith("u:") else "publico"
 
 
-def _autor(f):
+def _fact_author(f):
     meta = f.get("meta") or {}
     return meta.get("usuario") if isinstance(meta, dict) else None
 
 
-def _key_vista(k):
+def _visible_key(k):
     import sqlite_memory as SM
     return SM.strip_private_prefix(k or "")
 
@@ -85,9 +85,9 @@ def _key_vista(k):
 def facts_payload(facts):
     """Shape for showing provenance to the user: {key, value, unit, fuente, score, alcance, autor}.
     La key se muestra SIN el prefijo de dueño (u:<dueño>:); el alcance va aparte."""
-    return [{"key": _key_vista(f["key"]), "value": _val(f.get("value")), "unit": f.get("unit") or "",
+    return [{"key": _visible_key(f["key"]), "value": _val(f.get("value")), "unit": f.get("unit") or "",
              "fuente": f.get("fuente") or "", "score": f.get("score"),
-             "alcance": _alcance(f), "autor": _autor(f)} for f in facts]
+             "alcance": _alcance(f), "autor": _fact_author(f)} for f in facts]
 
 
 def context_block(facts):
@@ -111,7 +111,7 @@ def context_block(facts):
         "Current facts (with provenance):",
     ]
     for f in facts:
-        lines.append("- %s = %s [source: %s]" % (_key_vista(f["key"]), _val(f.get("value")),
+        lines.append("- %s = %s [source: %s]" % (_visible_key(f["key"]), _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
@@ -147,11 +147,11 @@ def claimed_block(facts, user=None):
         "User claims (unverified):",
     ]
     for f in facts:
-        autor = _autor(f)
-        ajeno = (_alcance(f) == "publico" and user and autor and autor != user)
+        author = _fact_author(f)
+        ajeno = (_alcance(f) == "publico" and user and author and author != user)
         lines.append("- %s = %s [source: %s%s]" % (
-            _key_vista(f["key"]), _val(f.get("value")), f.get("fuente") or "?",
-            (" · said by %s, NOT the current user" % autor) if ajeno else ""))
+            _visible_key(f["key"]), _val(f.get("value")), f.get("fuente") or "?",
+            (" · said by %s, NOT the current user" % author) if ajeno else ""))
     return "\n".join(lines)
 
 
@@ -190,7 +190,7 @@ def semantic_block(facts):
         "Semantically-close facts (advisory, not a lexical match):",
     ]
     for f in facts:
-        lines.append("- %s = %s [source: %s]" % (_key_vista(f["key"]), _val(f.get("value")),
+        lines.append("- %s = %s [source: %s]" % (_visible_key(f["key"]), _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
@@ -353,7 +353,7 @@ def render_held(facts):
 
     Fable opinion: 'there are no facts' and 'there are facts but I cannot send them' are distinct
     states; collapsing them into no_memory_block fabricates the denial."""
-    parts = [f"{_key_vista(f['key'])} = {_val(f.get('value'))}" for f in facts]
+    parts = [f"{_visible_key(f['key'])} = {_val(f.get('value'))}" for f in facts]
     sources = sorted({f.get("fuente") for f in facts if f.get("fuente")})
     base = "Your HCMA memory contains (not sent to the model for privacy): " + "; ".join(parts)
     if sources:
@@ -461,14 +461,14 @@ def entity_block(res, facts=None):
 
     The answer is never labeled verified: the mapping (which fact answers the question) is advisory,
     the provenance of the evidence remains verified."""
-    entidad = res.get("entidad")
+    entity = res.get("entidad")
     surface = res.get("surface")
     complete = bool(res.get("complete"))
     facts = facts if facts is not None else (res.get("facts") or [])
     lines = ["[VERIFIED MEMORY · entity=%s (alias: %s) · complete=%s]"
-             % (entidad, surface, "true" if complete else "false")]
+             % (entity, surface, "true" if complete else "false")]
     for f in facts:
-        lines.append("%s = %s" % (_key_vista(f["key"]), _val(f.get("value"))))
+        lines.append("%s = %s" % (_visible_key(f["key"]), _val(f.get("value"))))
     if complete:
         lines.append("[END · These are ALL facts for this entity. If the requested item is absent, "
                      "say it is not registered and cite the key used.]")
@@ -488,7 +488,7 @@ def validate_used_key(used_key, res):
     if not used_key:
         return False
     keys = {f["key"] for f in (res.get("facts") or [])}
-    keys |= {_key_vista(k) for k in keys}
+    keys |= {_visible_key(k) for k in keys}
     return used_key in keys
 
 
@@ -739,3 +739,8 @@ def chunks_block(chunks):
         lines.append(str(c.get("value") or ""))
         lines.append("")
     return "\n".join(lines)
+
+
+# Historical function names remain available.
+_autor = _fact_author
+_key_vista = _visible_key

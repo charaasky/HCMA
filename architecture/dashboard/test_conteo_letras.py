@@ -48,9 +48,9 @@ for q, n in [
     check(f"conteo {q!r} = {n}", r.get("ok") and r.get("n") == n, r)
 
 # 2) heurística sin falsos positivos
-check("heuristic: '¿qué es la entropía?' no es conteo", LG._parece_conteo_letras("¿qué es la entropía?") is False)
-check("heuristic: 'hola mundo' no es conteo", LG._parece_conteo_letras("hola mundo") is False)
-check("heuristic: strawberry sí es conteo", LG._parece_conteo_letras("¿Cuántas letras 'r' hay en 'strawberry'?") is True)
+check("heuristic: '¿qué es la entropía?' no es conteo", LG._looks_like_letter_count("¿qué es la entropía?") is False)
+check("heuristic: 'hola mundo' no es conteo", LG._looks_like_letter_count("hola mundo") is False)
+check("heuristic: strawberry sí es conteo", LG._looks_like_letter_count("¿Cuántas letras 'r' hay en 'strawberry'?") is True)
 
 # 3) integración: chat_completions responde determinista sin LLM
 LG._conn = lambda: ("https://openrouter.ai/api/v1", "test-key", "openrouter")

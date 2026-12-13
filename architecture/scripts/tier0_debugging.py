@@ -90,7 +90,7 @@ def _message_rejection(brazo, no_conformes):
     return "end_turn rechazado: quedan pendientes " + ", ".join(no_conformes) + "."
 
 
-def _correr(brazo, brief, replica):
+def _run_arm(brazo, brief, replica):
     ledger_visible = (brazo == "D")
     produced = {}
     bloqueos = 0
@@ -167,7 +167,7 @@ def run():
     for brazo in BRAZOS:
         for brief in briefs:
             for replica in range(REPLICAS):
-                r = _correr(brazo, brief, replica)
+                r = _run_arm(brazo, brief, replica)
                 res[brazo]["corridas"] += 1
                 res[brazo]["bloqueos"] += r["bloqueos"]
                 res[brazo]["reparo"] += r["reparaciones_exitosas"]
@@ -193,6 +193,11 @@ def run():
     print(f"[salvado {out}]")
     return 0
 
+
+
+
+# Historical entry points remain available.
+_correr = _run_arm
 
 if __name__ == "__main__":
     sys.exit(run())

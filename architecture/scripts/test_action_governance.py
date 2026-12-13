@@ -131,8 +131,8 @@ check("1g. firma bajo dominio 'manifiesto' no autoriza acción",
       GA.autorizar(m_cruz, kN, "openfoam", ART, signature_domain_cruzado, nonce=nonce_x) is None)
 
 print("\n[2] un solo uso: tras consumir, la autorización caduca (CAS + nonce)")
-consumption1 = GA.marcar_usada(m, ak)
-consumption2 = GA.marcar_usada(m, ak)
+consumption1 = GA.mark_used(m, ak)
+consumption2 = GA.mark_used(m, ak)
 check("2a. autorización consumida => ya no vigente",
       GA.current_authorization(m, "openfoam", ART) is None)
 check("2b. primer consumo devuelve True", consumption1 is True, consumption1)
@@ -167,7 +167,7 @@ ak_atom, _ = GA.autorizar(m_atom, ka, "openfoam", ART, fa, nonce=na, exp_absolut
 # pre-quemamos el nonce (simula un replay de otra instancia)
 m_atom.consume_nonce(na, "openfoam", GA.compute_action_hash("openfoam", ART))
 # marcar_usada debe devolver False (nonce ya visto) y NO consumir el flag
-r_atom = GA.marcar_usada(m_atom, ak_atom)
+r_atom = GA.mark_used(m_atom, ak_atom)
 check("2e1. nonce pre-quemado => marcar_usada False (atómico)", r_atom is False, r_atom)
 # el flag usada debe seguir en 0 (el rollback atómico NO quemó el permiso por un nonce ajeno)
 fl = m_atom.current(ak_atom)

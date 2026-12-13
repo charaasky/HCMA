@@ -115,7 +115,7 @@ CASOS = [
 ]
 
 
-def correr():
+def run_experiment():
     print("=" * 78)
     print("SUITE ADVERSARIAL — conector_lean (Fable 5.2, paso 2)")
     print("=" * 78)
@@ -161,8 +161,13 @@ def correr():
             "falsos_negativos": falsos_negativos}
 
 
+
+
+# Historical entry points remain available.
+correr = run_experiment
+
 if __name__ == "__main__":
-    res = correr()
+    res = run_experiment()
     out = os.path.join(HERE, "..", "resultados", "suite_adversarial_resultado.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=2)

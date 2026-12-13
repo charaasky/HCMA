@@ -76,8 +76,8 @@ def test_evaluate():
 
 
 def test_timesfm_degradacion():
-    val, motivo = FC.forecast_timesfm([1.0, 2.0, 3.0])
-    check("timesfm no instalado -> (None, motivo)", val is None and isinstance(motivo, str), str(motivo))
+    val, reason = FC.forecast_timesfm([1.0, 2.0, 3.0])
+    check("timesfm no instalado -> (None, motivo)", val is None and isinstance(reason, str), str(reason))
 
 
 if __name__ == "__main__":

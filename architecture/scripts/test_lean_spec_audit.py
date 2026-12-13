@@ -86,9 +86,9 @@ def main():
           f"{uno and uno['nombre']} nl={bool(uno and uno['nl'])}")
     check("explicar_teorema(None) para nombre inexistente",
           LA.explain_theorem(manifest, "no_existe_xyz") is None)
-    todos = LA.explain_all(manifest)
+    all_items = LA.explain_all(manifest)
     check("explicar_todos devuelve todas las declaraciones",
-          len(todos) == len(decls) and todos[0]["nombre"] == decls[0]["nombre"])
+          len(all_items) == len(decls) and all_items[0]["nombre"] == decls[0]["nombre"])
 
     # golden del parser/extractor: pina la atribución NL y el enunciado elaborado de un teorema
     g = LA.explain_theorem(manifest, "T6_recall_puro_iff")

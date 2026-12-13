@@ -77,8 +77,8 @@ def test_signer_uid_ignora_env():
         os.environ["USERNAME"] = FU.SIGNER_USER
         esperado = real == os.environ.get("HCMA_SIGNER_USER", FU.SIGNER_USER)
         check("_es_signer usa el UID real (pwd), no USER/LOGNAME",
-              FU._es_signer() is esperado,
-              "real=%s _es_signer=%s" % (real, FU._es_signer()))
+              FU._is_signer() is esperado,
+              "real=%s _es_signer=%s" % (real, FU._is_signer()))
     finally:
         for k, v in old.items():
             if v is None:

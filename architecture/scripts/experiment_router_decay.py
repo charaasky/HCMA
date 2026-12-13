@@ -43,7 +43,8 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import skills as S  # noqa: E402
 
 
-SKILL_VIEJO = "skill_viejo"
+OLD_SKILL = "skill_viejo"
+SKILL_VIEJO = OLD_SKILL  # Historical fixture alias.
 
 
 def _uses_no_stale(m, sid):
@@ -80,7 +81,7 @@ def build_experiment(n_a=6, n_b=6, intercalado=True):
     `intercalado=True` alternates A and B so that the window/decay CANNOT separate them by
     simple temporal position (it is the hard case for blind forgetting)."""
     m = HCMAMemorySQLite(":memory:")
-    v_viejo = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero",
+    old_version = S.register_skill(m, OLD_SKILL, "norma antigua", source="ingeniero",
                          verified=True, meta={"costo": 0})
     in_A = m.write("input_A", 1, unit="u", source="usuario", verified=True)
     in_B = m.write("input_B", 1, unit="u", source="usuario", verified=True)
@@ -93,22 +94,22 @@ def build_experiment(n_a=6, n_b=6, intercalado=True):
         # A B A B ... so that blind forgetting cannot separate by age
         for i in range(max(n_a, n_b)):
             if i < n_a:
-                S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], success=True)
+                S.record_usage(m, OLD_SKILL, old_version, [("res_A", res_A)], success=True)
             if i < n_b:
-                S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], success=True)
+                S.record_usage(m, OLD_SKILL, old_version, [("res_B", res_B)], success=True)
     else:
         for _ in range(n_a):
-            S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_A", res_A)], success=True)
+            S.record_usage(m, OLD_SKILL, old_version, [("res_A", res_A)], success=True)
         for _ in range(n_b):
-            S.record_usage(m, SKILL_VIEJO, v_viejo, [("res_B", res_B)], success=True)
+            S.record_usage(m, OLD_SKILL, old_version, [("res_B", res_B)], success=True)
 
-    return m, in_A, in_B, res_A, res_B, v_viejo
+    return m, in_A, in_B, res_A, res_B, old_version
 
 
 def _eval_lineage(m):
     """Applies the drift and counts the lineage result (real selective retraction)."""
     # the drift is controlled outside; here we only count post-drift
-    hist = _historia_tipada(m, SKILL_VIEJO)
+    hist = _historia_tipada(m, OLD_SKILL)
     falsos_vig = sum(1 for h in hist if h["res_key"] == "res_A" and not h["stale"])
     falsos_stale = sum(1 for h in hist if h["res_key"] == "res_B" and h["stale"])
     return falsos_vig, falsos_stale
@@ -151,7 +152,7 @@ def main():
     fv_l, fs_l = _eval_lineage(m)
     print("=== LINaje (version collapse) tras drift selectivo ===")
     print(f"  falsos vigentes = {fv_l}   falsos stale = {fs_l}   error total = {fv_l + fs_l}")
-    hist = _historia_tipada(m, SKILL_VIEJO)
+    hist = _historia_tipada(m, OLD_SKILL)
     m.close()
 
     # ── sliding window (on the SAME typed history, without lineage) ──

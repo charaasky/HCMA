@@ -292,7 +292,9 @@ def _accept_legacy_user_keyword(function):
     @_user_compat_functools.wraps(function)
     def wrapper(*args, **kwargs):
         for old, new in (("usuario", "user"), ("estado", "state"),
-                         ("fuente", "source"), ("usuario_privado", "private_user")):
+                         ("fuente", "source"), ("usuario_privado", "private_user"),
+                         ("entidad", "entity"), ("teorema", "theorem"),
+                         ("nota", "note"), ("idioma", "language"), ("prefijo", "prefix")):
             if old in kwargs:
                 if new in kwargs:
                     raise TypeError(f"{function.__name__} received both {old} and {new}")
@@ -444,11 +446,12 @@ def _intent_key(key):
     return "intento:" + key
 
 
-def _is_valid_entity(entidad):
+@_accept_legacy_user_keyword
+def _is_valid_entity(entity):
     """Una ENTIDAD es una key raíz (`<entidad>:*`). `u` o `u:*` NO lo son: son el namespace
     privado y permitirlas como target/entidad volcaría los privados de TODOS los usuarios."""
-    return (isinstance(entidad, str) and bool(entidad.strip())
-            and entidad != "u" and not entidad.startswith("u:"))
+    return (isinstance(entity, str) and bool(entity.strip())
+            and entity != "u" and not entity.startswith("u:"))
 
 
 def _shingles_hash(value):
@@ -1030,18 +1033,18 @@ class HCMAMemorySQLite:
                 # del MISMO autor (antes comparaba solo contra el verified => toda re-extracción del
                 # historial creaba una fila nueva). El stale tampoco es global por key: un claim de
                 # otro usuario sobre la misma key queda vigente (atribuido), no se pisa.
-                autor = (meta or {}).get("usuario")
+                author = (meta or {}).get("usuario")
                 prev = c.execute(
                     "SELECT version, value, unit FROM facts WHERE key=? AND verified=0 AND authority=0 "
                     "AND stale=0 AND json_extract(meta,'$.usuario') IS ? ORDER BY version DESC LIMIT 1",
-                    (key, autor)).fetchone()
+                    (key, author)).fetchone()
                 if prev is not None and _dec(prev["value"]) == value and prev["unit"] == unit:
                     c.execute("ROLLBACK")
                     return prev["version"]
                 c.execute(
                     "UPDATE facts SET stale=1 WHERE key=? AND verified=0 AND authority=0 AND stale=0 "
                     "AND json_extract(meta,'$.usuario') IS ?",
-                    (key, autor))
+                    (key, author))
                 meta = dict(meta or {})
                 meta["tipo"] = "claimed"
                 if cur is not None:
@@ -1174,7 +1177,7 @@ class HCMAMemorySQLite:
             raise
 
     @_accept_legacy_user_keyword
-    def ratify_spec(self, teorema, state, nota="", idioma="es", hash_lean="",
+    def ratify_spec(self, theorem, state, note="", language="es", hash_lean="",
                     author="humano", session_id=None):
         """Human ratification of a Lean theorem's NL<->formal intent (skill explicar_lean).
 
@@ -1189,20 +1192,20 @@ class HCMAMemorySQLite:
         exact audited spec (sha256 of spec/lean/HCMA.lean). The value is the human-readable
         payload; meta carries the typed fields (estado/idioma/hash_lean) for querying.
         """
-        if not isinstance(teorema, str) or not re.fullmatch(r"[A-Za-z0-9_']+", teorema):
+        if not isinstance(theorem, str) or not re.fullmatch(r"[A-Za-z0-9_']+", theorem):
             raise ValueError("ratify_spec: teorema must match [A-Za-z0-9_']+")
         if state not in ("ratificado", "ambiguo", "rechazado"):
             raise ValueError("ratify_spec: estado must be 'ratificado' | 'ambiguo' | 'rechazado'")
-        if not isinstance(nota, str):
-            nota = str(nota)
-        if not isinstance(idioma, str) or not idioma:
-            idioma = "es"
+        if not isinstance(note, str):
+            note = str(note)
+        if not isinstance(language, str) or not language:
+            language = "es"
         if hash_lean and (not isinstance(hash_lean, str)
                           or not re.fullmatch(r"[0-9a-fA-F]{64}", hash_lean)):
             raise ValueError("ratify_spec: hash_lean must be a 64-char hex sha256")
-        value = {"estado": state, "nota": nota, "idioma": idioma, "hash_lean": hash_lean}
-        key = "spec_ratificacion:" + teorema
-        meta = {"tipo": "spec_ratificacion", "estado": state, "idioma": idioma,
+        value = {"estado": state, "nota": note, "idioma": language, "hash_lean": hash_lean}
+        key = "spec_ratificacion:" + theorem
+        meta = {"tipo": "spec_ratificacion", "estado": state, "idioma": language,
                 "hash_lean": hash_lean, "ratificado_por": author}
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
@@ -1396,10 +1399,11 @@ class HCMAMemorySQLite:
             "SELECT * FROM facts WHERE key=? AND authority=1 LIMIT 1", (key,)).fetchone()
         return self._fact(row) if row else None
 
-    def _alias_row(self, surface, prefijo=""):
+    @_accept_legacy_user_keyword
+    def _alias_row(self, surface, prefix=""):
         """Lookup de una arista alias por surface exacta: (target, tier) o None.
         `prefijo` = '' (alias público) o 'u:<dueño>:' (alias privado del dueño)."""
-        key = prefijo + "alias:" + surface
+        key = prefix + "alias:" + surface
         f = self.current(key)
         if f is not None:
             return (f["value"], "verified")
@@ -1422,7 +1426,7 @@ class HCMAMemorySQLite:
         return self._public_or_legacy_alias(surface, "")
 
     @_accept_legacy_user_keyword
-    def alias_privado(self, surface, user):
+    def private_alias(self, surface, user):
         """Alias PRIVADO SOLO del `usuario` (sin el fallback público). Para el guard de escritura
         privada: un alias PÚBLICO de otro usuario no debe bloquear un write privado (son entidades
         distintas)."""
@@ -1430,19 +1434,23 @@ class HCMAMemorySQLite:
             return None
         return self._public_or_legacy_alias(surface, private_key_prefix(user))
 
-    def _public_or_legacy_alias(self, surface, prefijo):
+    # Historical method name.
+    alias_privado = private_alias
+
+    @_accept_legacy_user_keyword
+    def _public_or_legacy_alias(self, surface, prefix):
         """Devuelve (target, tier) para una surface de alias tipada, o None (P0-B).
 
         La arista alias es un hecho `alias:<surface>` cuyo value es la ENTIDAD canónica. tier
         ∈ {'verified','claimed'} según el estado de la arista. Un salto de alias, no recursivo.
         P1 multi-idioma: intenta la surface nueva (Unicode) y luego la LEGACY (sin acentos/ASCII)
         para no romper aliases persistidos antes del fix."""
-        r = self._alias_row(surface, prefijo)
+        r = self._alias_row(surface, prefix)
         if r is not None:
             return r
         legacy = _norm_slug_legacy(surface)
         if legacy and legacy != surface:
-            return self._alias_row(legacy, prefijo)
+            return self._alias_row(legacy, prefix)
         return None
 
     @_accept_legacy_user_keyword
@@ -1495,10 +1503,11 @@ class HCMAMemorySQLite:
                 pass
         return out
 
-    def entity_properties(self, entidad):
+    @_accept_legacy_user_keyword
+    def entity_properties(self, entity):
         """Return the property suffixes after `<entity>:` for current facts."""
         out = set()
-        pref = entidad + ":"
+        pref = entity + ":"
         for r in self.conn.execute(
                 "SELECT key FROM facts WHERE substr(key,1,?)=? AND authority=1 AND stale=0",
                 (len(pref), pref)).fetchall():
@@ -1506,7 +1515,7 @@ class HCMAMemorySQLite:
         return out
 
     @_accept_legacy_user_keyword
-    def entity_facts(self, entidad, user=None):
+    def entity_facts(self, entity, user=None):
         """Devuelve TODOS los hechos vigentes (verified, authority=1, stale=0) de una ENTIDAD
         `<entidad>:*`, ordenados por key. Cada hecho lleva `prop` (sufijo tras '<entidad>:') para
         poder ordenar por hit literal sin hardcodear idioma.
@@ -1514,14 +1523,14 @@ class HCMAMemorySQLite:
         Se usa en el salto 2 de alias (bloque de mundo cerrado, dictamen
         fable_propiedad_llm_fable.md): la PROPIEDAD es semántica y la selecciona el LLM, pero la
         evidencia inyectada es determinista (conjunto + orden)."""
-        if not _is_valid_entity(entidad):
+        if not _is_valid_entity(entity):
             return []
         out = []
         # Alcance: la entidad pública `<entidad>:*` + la privada PROPIA `u:<dueño>:<entidad>:*`.
         # Nunca la privada de otro (el prefijo exacto se compara con substr, no con LIKE).
-        prefs = [entidad + ":"]
+        prefs = [entity + ":"]
         if user is not None and str(user).strip():
-            prefs.append(private_key_prefix(user) + entidad + ":")
+            prefs.append(private_key_prefix(user) + entity + ":")
         for pref in prefs:
             for r in self.conn.execute(
                     "SELECT * FROM facts WHERE substr(key,1,?) = ? AND authority=1 AND stale=0 "
@@ -2793,7 +2802,7 @@ class HCMAMemorySQLite:
         #   - row without event  => someone inserted a spurious nonce (would deny a legit auth).
         #   - tool_id/hash_accion divergen => someone rewrote the nonce metadata in place (H-002):
         #     pérdida de integridad/trazabilidad del consumo aunque por sí solo no re-abra el gate.
-        nonces_en_cadena = {}
+        nonces_in_chain = {}
         for r in c.execute("SELECT payload FROM facts_log WHERE op IN ('consumir_autorizacion','nonce')").fetchall():
             try:
                 pl = json.loads(r["payload"])
@@ -2803,17 +2812,17 @@ class HCMAMemorySQLite:
             if nonce:
                 # última ocurrencia gana (un nonce debería aparecer una sola vez; duplicados ya
                 # se detectan por el otro sentido como huerfano/sin_registro).
-                nonces_en_cadena[nonce] = (pl.get("tool_id"), pl.get("hash_accion"))
+                nonces_in_chain[nonce] = (pl.get("tool_id"), pl.get("hash_accion"))
         nonce_rows = {r["nonce"]: (r["tool_id"], r["hash_accion"])
                       for r in c.execute("SELECT nonce, tool_id, hash_accion FROM nonces_consumidos").fetchall()}
-        for nonce in nonces_en_cadena:
+        for nonce in nonces_in_chain:
             if nonce not in nonce_rows:
                 problemas.append({"tipo": "nonce_sin_registro", "nonce": nonce})
         for nonce, (tool_id, action_hash) in nonce_rows.items():
-            if nonce not in nonces_en_cadena:
+            if nonce not in nonces_in_chain:
                 problemas.append({"tipo": "nonce_huerfano", "nonce": nonce})
             else:
-                c_tool, c_hash = nonces_en_cadena[nonce]
+                c_tool, c_hash = nonces_in_chain[nonce]
                 if c_tool != tool_id or c_hash != action_hash:
                     problemas.append({"tipo": "nonce_meta_divergente", "nonce": nonce,
                                       "tool_id_registro": tool_id, "tool_id_cadena": c_tool,

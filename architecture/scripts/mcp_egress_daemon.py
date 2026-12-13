@@ -73,12 +73,12 @@ def _compilar_config(raw):
     if not isinstance(raw, dict):
         raise ValueError("config: must be an object")
     servers, tools = raw.get("servers"), raw.get("tools")
-    recetas = raw.get("recetas", {})
+    recipes = raw.get("recetas", {})
     if not isinstance(servers, dict):
         raise ValueError("config: 'servers' is required (server_id to network map; {} means no servers yet)")
     if not isinstance(tools, dict):
         raise ValueError("config: 'tools' is required (server_id to pinned tool map)")
-    if not isinstance(recetas, dict):
+    if not isinstance(recipes, dict):
         raise ValueError("config: 'recetas' must be an object (server_id to pinned recipe map)")
 
     out_servers = {}
@@ -132,13 +132,13 @@ def _compilar_config(raw):
                 "descripcion": ts.get("descripcion", "") or "",
                 "riesgo": ts.get("riesgo", 1),
             }
-    out_recetas = {}
-    for sid, rmap in recetas.items():
+    recipe_output = {}
+    for sid, rmap in recipes.items():
         if sid not in out_servers:
             raise ValueError("config: recetas[%s] has no corresponding server" % sid)
         if not isinstance(rmap, dict):
             raise ValueError("recetas[%s]: must be an object" % sid)
-        out_recetas[sid] = {}
+        recipe_output[sid] = {}
         for tool, rs in rmap.items():
             if not isinstance(tool, str) or not _RE_TOOL.match(tool):
                 raise ValueError("recetas[%s]: invalid tool %r" % (sid, tool))
@@ -150,13 +150,13 @@ def _compilar_config(raw):
             args = rs.get("args")
             if not isinstance(args, dict):
                 raise ValueError("recetas[%s][%s]: args must be a dictionary" % (sid, tool))
-            out_recetas[sid][tool] = {
+            recipe_output[sid][tool] = {
                 "hash_schema": hs,
                 "args": args,
                 "input_schema": rs.get("input_schema") if isinstance(rs.get("input_schema"), dict) else {},
                 "output_schema": rs.get("output_schema") if isinstance(rs.get("output_schema"), dict) else {},
             }
-    return {"servers": out_servers, "tools": out_tools, "recetas": out_recetas}
+    return {"servers": out_servers, "tools": out_tools, "recetas": recipe_output}
 
 
 _CFG_CACHE = {"mtime": None, "cfg": None}
@@ -254,11 +254,11 @@ def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=N
         while True:
             if time.monotonic() > deadline:
                 raise Upstream("timeout", "deadline total excedido")
-            dato = resp.read(65536)
-            if not dato:
+            datum = resp.read(65536)
+            if not datum:
                 break
-            chunks.append(dato)
-            total += len(dato)
+            chunks.append(datum)
+            total += len(datum)
             if total > P.MAX_RESP_BODY:
                 raise Upstream("excede_tope", "respuesta excede %d bytes" % P.MAX_RESP_BODY)
         return resp.status, dict(resp.getheaders()), b"".join(chunks)
@@ -441,9 +441,9 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
             # light input check (los 'required' del schema pineado deben estar presentes)
             req = (pinned["input_schema"] or {}).get("required")
             if isinstance(req, list):
-                faltan = [r for r in req if r not in args]
-                if faltan:
-                    raise Blocked("faltan argumentos requeridos: %s" % sorted(faltan))
+                missing = [r for r in req if r not in args]
+                if missing:
+                    raise Blocked("faltan argumentos requeridos: %s" % sorted(missing))
 
             # flujo: initialize (capturar session) -> tools/call
             st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
@@ -463,12 +463,12 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                      "sha256_in": hashlib.sha256(content).hexdigest()}, content)
 
         if op == "ingest":
-            recetas = meta.get("recetas")
-            if not isinstance(recetas, list) or not recetas:
+            recipes = meta.get("recetas")
+            if not isinstance(recipes, list) or not recipes:
                 raise Blocked("ingest requiere 'recetas' (lista no vacía)")
             results = []
             ingested_content = []
-            for r in recetas:
+            for r in recipes:
                 if not isinstance(r, dict):
                     raise Blocked("cada receta del manifiesto debe ser dict")
                 sid, tool, hs, args = r.get("server_id"), r.get("tool"), r.get("hash_schema"), r.get("args")

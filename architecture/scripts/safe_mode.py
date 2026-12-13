@@ -101,7 +101,7 @@ def incident_signals(memory):
     escape = False
     contaminacion = False
     for inc in INC.list_incidents(memory):
-        if inc.get("estado") == INC.REHABILITADO:
+        if inc.get("estado") == INC.REHABILITATED:
             continue
         vector = inc.get("vector") or ""
         modo = inc.get("modo_escape") or ""

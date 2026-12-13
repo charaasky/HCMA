@@ -115,9 +115,9 @@ def _validate_plan(objective, plan):
                 raise ValueError(f"dependency does not exist: {d}")
     # coverage: each signed subobjective maps to at least one task
     cubiertos = {t["subobjetivo_idx"] for t in tasks}
-    faltan = sorted(set(range(n_sub)) - cubiertos)
-    if faltan:
-        raise ValueError(f"uncovered subobjectives: {faltan}")
+    missing = sorted(set(range(n_sub)) - cubiertos)
+    if missing:
+        raise ValueError(f"uncovered subobjectives: {missing}")
     # acyclic
     ady = {t["id"]: (t.get("depends_on") or []) for t in tasks}
     if _plan_has_cycle(ids, ady):

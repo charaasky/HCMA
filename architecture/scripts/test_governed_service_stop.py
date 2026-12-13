@@ -108,8 +108,8 @@ def test_dashboard_cannot_manage_detection_lifecycle():
 def test_governed_lifecycle_executes():
     calls = []
     orig = hcma_services.service_action
-    hcma_services.service_action = (lambda svc, act, gobernado=False:
-                                    (calls.append((svc, act, gobernado))
+    hcma_services.service_action = (lambda svc, act, governed=False:
+                                    (calls.append((svc, act, governed))
                                      or {"ok": True, "detalle": "mocked"}))
     try:
         m = HCMAMemorySQLite(_tmp())
@@ -163,21 +163,39 @@ def test_hcma_ctl_service_command_gates_restart_start():
             os.environ.pop("SUDO_UID", None)
             denied = False
             try:
-                mod.cmd_servicio(action, "hcma-monitor")
+                mod.cmd_service(action, "hcma-monitor")
             except SystemExit as e:
                 denied = (e.code == 2)
             check(f"cmd_servicio {action} detección sin sudo denegado", denied)
             # con SUDO_UID == monitor pasa el gate (no lanza _fail)
             os.environ["SUDO_UID"] = str(mod.MONITOR_UID)
             try:
-                mod.cmd_servicio(action, "hcma-monitor")
+                mod.cmd_service(action, "hcma-monitor")
                 check(f"cmd_servicio {action} detección con monitor UID permitido", True)
             except SystemExit as e:
                 check(f"cmd_servicio {action} detección con monitor UID permitido", False, f"exit {e.code}")
+        # Both Python keyword spellings must use the same authorization gate.
+        check("legacy command alias", mod.cmd_servicio is mod.cmd_service)
+        check("legacy service constant", mod.SERVICIO_VM == mod.VM_SERVICE)
+        os.environ.pop("SUDO_UID", None)
+        for kwargs in ({"accion": "restart", "servicio": "hcma-monitor"},
+                       {"action": "restart", "service": "hcma-monitor"}):
+            try:
+                mod.cmd_service(**kwargs)
+            except SystemExit as exc:
+                check("keyword variant enforces detection gate", exc.code == 2)
+            else:
+                check("keyword variant enforces detection gate", False)
+        try:
+            mod.cmd_service(accion="restart", action="restart", service="hcma-firecracker")
+        except TypeError:
+            check("duplicate command keyword rejected", True)
+        else:
+            check("duplicate command keyword rejected", False)
         # no-detección siempre permitido (sin sudo)
         os.environ.pop("SUDO_UID", None)
         try:
-            mod.cmd_servicio("restart", "hcma-firecracker")
+            mod.cmd_service("restart", "hcma-firecracker")
             check("cmd_servicio restart no-detección siempre permitido", True)
         except SystemExit as e:
             check("cmd_servicio restart no-detección siempre permitido", False, f"exit {e.code}")

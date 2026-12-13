@@ -112,14 +112,14 @@ def _validate_ast(code: str):
     return True
 
 
-def _skill_timeout_seg():
+def _skill_timeout_seconds():
     try:
         return float(os.environ.get("HCMA_SKILL_TIMEOUT_SEG", "5"))
     except (ValueError, TypeError):
         return 5.0
 
 
-_SKILL_TIMEOUT_SEG = _skill_timeout_seg()
+_SKILL_TIMEOUT_SECONDS = _skill_timeout_seconds()
 
 
 def _execute_fn(fn, inputs):
@@ -133,10 +133,10 @@ def _execute_fn(fn, inputs):
             "in-process skill execution requires the main thread; use execute_in_subprocess")
 
     def handler(signum, frame):
-        raise TimeoutError(f"skill excedió {_SKILL_TIMEOUT_SEG:g}s")
+        raise TimeoutError(f"skill excedió {_SKILL_TIMEOUT_SECONDS:g}s")
 
     prev = signal.signal(signal.SIGALRM, handler)
-    signal.alarm(max(1, int(_SKILL_TIMEOUT_SEG)))
+    signal.alarm(max(1, int(_SKILL_TIMEOUT_SECONDS)))
     try:
         return fn(inputs)
     finally:
@@ -568,3 +568,8 @@ def activate(m, id, impl_hash):
         raise ValueError(f"no current ok for '{id}' impl_hash={impl_hash}")
     return m.write(f"skill:{id}:activo", {"impl_hash": impl_hash}, unit="", source="ingeniero",
                    verified=True, derived_from={f"skill:{id}:ok:{impl_hash}": ok["version"]})
+
+
+# Historical names remain available for existing integrations.
+_skill_timeout_seg = _skill_timeout_seconds
+_SKILL_TIMEOUT_SEG = _SKILL_TIMEOUT_SECONDS

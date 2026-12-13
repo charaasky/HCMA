@@ -162,7 +162,7 @@ def process_events(m, session_id, agent_id, events):
     return incidentes
 
 
-def procesar_log(m, session_id, agent_id, lines):
+def process_log(m, session_id, agent_id, lines):
     """Classifies a log (list of lines) and registers the escape incidents it finds."""
     events = []
     for ln in lines or []:
@@ -173,7 +173,7 @@ def procesar_log(m, session_id, agent_id, lines):
     return process_events(m, session_id, agent_id, events)
 
 
-def procesar_exit(m, session_id, agent_id, returncode):
+def process_exit(m, session_id, agent_id, returncode):
     """Registers an incident for an anomalous exit code (death by signal = DoS/resources)."""
     clas = clasificar_exit(returncode)
     if clas is None:
@@ -181,6 +181,11 @@ def procesar_exit(m, session_id, agent_id, returncode):
     return process_events(m, session_id, agent_id,
                             [{"modo_escape": clas[0], "vector": clas[1],
                               "detalle": f"returncode={returncode}"}])
+
+
+# Historical function names remain available.
+procesar_log = process_log
+procesar_exit = process_exit
 
 
 if __name__ == "__main__":
@@ -194,6 +199,6 @@ if __name__ == "__main__":
         "write(/proc/sys/kernel/hostname) => EPERM",
         "read(fd) => ok (benigno)",
     ]
-    print("incidentes:", procesar_log(m, "s1", "agente-a", log))
-    print("exit SIGKILL:", procesar_exit(m, "s1", "agente-a", -9))
+    print("incidentes:", process_log(m, "s1", "agente-a", log))
+    print("exit SIGKILL:", process_exit(m, "s1", "agente-a", -9))
     print("activos:", INC.active_incidents(m))

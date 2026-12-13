@@ -324,7 +324,7 @@ def test_vsock_identity_and_channel_blocking():
         l.n_gob = 0
         l.peers = {}
         l.sel = __import__("selectors").DefaultSelector()
-        l._boot_id = "b"; l._instancia = "i"; l._seq = 0
+        l._boot_id = "b"; l._instance_id = "i"; l._seq = 0
         l.gov_sock = None
         l.idle_timeout = 30.0
         l.lsocks = []
@@ -359,7 +359,7 @@ def test_vsock_identity_and_channel_blocking():
           peer2.agent_id == "vsock", peer2.agent_id)
 
 
-def test_frame_deadline_y_tope_por_recv():
+def test_frame_deadline_and_per_receive_limit():
     """(hallazgo 5) _leer marca frame_started (anti slow-drip) y acota frames por recv."""
     import struct
     import socket as _s
@@ -483,29 +483,29 @@ def test_agent_socket_allowlist():
           str(human_denied))
 
     # el agente NO puede registrar validadores (paso 1 del borrado multi-firma)
-    denegada_pubkey = _desp({"tipo": "registrar_pubkey_hecho", "usuario": "v", "pubkey_hex": "00" * 32})
+    denied_pubkey = _desp({"tipo": "registrar_pubkey_hecho", "usuario": "v", "pubkey_hex": "00" * 32})
     check("registrar_pubkey denegada en socket de agente",
-          denegada_pubkey.get("ok") is False and denegada_pubkey.get("denegado") is True,
-          str(denegada_pubkey))
+          denied_pubkey.get("ok") is False and denied_pubkey.get("denegado") is True,
+          str(denied_pubkey))
 
     # vsock (guest no confiable): NI ops humanas NI ops de deteccion del host
     permitida_vsock = _desp({"tipo": "leer_clave", "key": "x"}, is_vsock=True)
-    denegada_watcher = _desp({"tipo": "procesar_log_px", "agent_id": "host", "lineas": []}, is_vsock=True)
-    denegada_inc = _desp({"tipo": "rehabilitar_incidente", "id": "i"}, is_vsock=True)
+    denied_watcher = _desp({"tipo": "procesar_log_px", "agent_id": "host", "lineas": []}, is_vsock=True)
+    denied_incident = _desp({"tipo": "rehabilitar_incidente", "id": "i"}, is_vsock=True)
     check("op de agente permitida en vsock", permitida_vsock.get("ok") is True, str(permitida_vsock))
     check("op de watcher denegada en vsock",
-          denegada_watcher.get("ok") is False and denegada_watcher.get("denegado") is True,
-          str(denegada_watcher))
+          denied_watcher.get("ok") is False and denied_watcher.get("denegado") is True,
+          str(denied_watcher))
     check("op humana denegada en vsock",
-          denegada_inc.get("ok") is False and denegada_inc.get("denegado") is True,
-          str(denegada_inc))
+          denied_incident.get("ok") is False and denied_incident.get("denegado") is True,
+          str(denied_incident))
 
     # (H2) peer SALUDADO (agente gVisor legacy) NO puede mandar ops de detección; el watcher
     # (sin saludo) SÍ. Evita que el agente bloquee el canal "vsock" u otro agente.
-    denegada_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, greeted=True)
+    denied_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, greeted=True)
     permitida_h2 = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []}, greeted=False)
     check("H2: peer saludado denegado para op de detección",
-          denegada_h2.get("ok") is False and denegada_h2.get("denegado") is True, str(denegada_h2))
+          denied_h2.get("ok") is False and denied_h2.get("denegado") is True, str(denied_h2))
     check("H2: watcher (sin saludo) permitido para op de detección",
           permitida_h2.get("ok") is True, str(permitida_h2))
 
@@ -587,9 +587,9 @@ def test_session_id_irrepetible_entre_restarts():
     """(revisión #3) boot_id es por arranque del SO; la instancia por proceso hace que un
     systemctl restart sin reboot NO repita session_id."""
     a = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
-    a._seq = 0; a._boot_id = "testboot"; a._instancia = "aaaaaaaa"
+    a._seq = 0; a._boot_id = "testboot"; a._instance_id = "aaaaaaaa"
     b = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
-    b._seq = 0; b._boot_id = "testboot"; b._instancia = "bbbbbbbb"
+    b._seq = 0; b._boot_id = "testboot"; b._instance_id = "bbbbbbbb"
     sa = a._new_session(); sb = b._new_session()
     check("session_id irrepetible entre restarts (mismo boot_id, mismo contador)",
           sa != sb, f"{sa} vs {sb}")
@@ -605,7 +605,7 @@ def test_governance_not_starved_by_agents():
         l.n_gob = 0
         l.peers = {}
         l.sel = __import__("selectors").DefaultSelector()
-        l._boot_id = "b"; l._instancia = "i"; l._seq = 0
+        l._boot_id = "b"; l._instance_id = "i"; l._seq = 0
         l.gov_sock = None
         l.idle_timeout = 30.0
         l.lsocks = []
@@ -767,7 +767,7 @@ if __name__ == "__main__":
     test_session_id_irrepetible_entre_restarts()
     test_governance_not_starved_by_agents()
     test_vsock_identity_and_channel_blocking()
-    test_frame_deadline_y_tope_por_recv()
+    test_frame_deadline_and_per_receive_limit()
     test_identity_block_rechecked_per_operation()
     test_close_reclaims_inflight_tasks()
     test_disconnect_reclaims_task_end_to_end()

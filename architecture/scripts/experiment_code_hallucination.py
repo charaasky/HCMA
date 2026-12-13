@@ -73,6 +73,11 @@ class RecursiveEngine:
         return results
 
 
+
+
+# Historical entry points remain available.
+correr = run_experiment
+
 if __name__ == "__main__":
     engine = RecursiveEngine()
     asyncio.run(engine.run())'''
@@ -91,7 +96,7 @@ QUESTIONS = (
 )
 
 
-def correr():
+def run_experiment():
     print("=" * 78)
     print(f"Alucinación de código — modelo {MODEL}")
     print("=" * 78)
@@ -105,5 +110,5 @@ def correr():
 
 
 if __name__ == "__main__":
-    correr()
+    run_experiment()
     report_cost()

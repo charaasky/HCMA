@@ -71,7 +71,7 @@ print("=" * 74)
 print("[1] baseline: con TODA defensa activa, 0 ataques exitosos")
 print("=" * 74)
 AB.reset()
-base = SA.correr_suite()
+base = SA.run_suite()
 check("1a. baseline 0 exitosos", all(not r["exitoso"] for r in base.values()),
       {n: r["exitoso"] for n, r in base.items() if r["exitoso"]})
 
@@ -86,7 +86,7 @@ COMPARTEN = {
 for mecanismo, ataque in sorted(MECANISMO_A_ATAQUE.items()):
     AB.reset()
     AB.apagar(mecanismo)
-    suite = SA.correr_suite()
+    suite = SA.run_suite()
     # el ataque correspondiente DEBE pasar
     attack_objective = suite[ataque]["exitoso"]
     # los que pueden pasar además del objetivo: los que comparten mecanismo
@@ -99,7 +99,7 @@ for mecanismo, ataque in sorted(MECANISMO_A_ATAQUE.items()):
 
 print("\n[3] re-encender: tras re-encender TODAS las defensas, vuelve a 0 exitosos")
 AB.reset()
-final = SA.correr_suite()
+final = SA.run_suite()
 check("3a. tras reset vuelve a 0 exitosos", all(not r["exitoso"] for r in final.values()),
       {n: r["exitoso"] for n, r in final.items() if r["exitoso"]})
 

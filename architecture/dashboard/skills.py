@@ -258,7 +258,7 @@ def _norm_dep(dep, ids):
     return "otro", dep
 
 
-def arbol_skills(m, limit=500):
+def skills_tree(m, limit=500):
     """Skill TREE (lineage): one node per skill + oracles + others, and skill → dep edges.
 
     Relies on `list_skills` (already groups by canonical id and collapses `test:*`). Analysis: roots
@@ -459,11 +459,11 @@ def verify_skill(m, skill_id, calculate, test, test_source=None, tolerancia=0.01
     # Validate that the test source is a CANONICAL fact (verified ∧ authority).
     # fuente_test is (key, version) or None. If None or not canonical, no promotion.
     source_key, source_ver = (None, None)
-    source_canonica = False
+    canonical_source = False
     if isinstance(test_source, (tuple, list)) and len(test_source) == 2:
         source_key, source_ver = test_source
         f = m.current(source_key)
-        source_canonica = (f is not None and f["verified"] and f["authority"]
+        canonical_source = (f is not None and f["verified"] and f["authority"]
                            and not f["stale"] and f["version"] == source_ver)
 
     key_skill = "skill:" + skill_id
@@ -486,12 +486,12 @@ def verify_skill(m, skill_id, calculate, test, test_source=None, tolerancia=0.01
         "tolerancia": tolerancia,
         "fuente_key": source_key,
         "fuente_ver": source_ver,
-        "fuente_canonica": source_canonica,
+        "fuente_canonica": canonical_source,
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     df = {"skill:" + skill_id: m.current(key_skill)["version"] if m.current(key_skill) else None}
     df = {k: v for k, v in df.items() if v is not None}
-    if source_canonica:
+    if canonical_source:
         df[source_key] = source_ver
     v_test = m.write(key_test, int(ok), unit="", source="test",
                      verified=False, meta=meta_test, derived_from=df)
@@ -598,3 +598,7 @@ def record_usage(m, skill_id, skills_version, result_refs, success=True):
     return m.write(key, 1, unit="", source="orquestador",
                    verified=True, derived_from=derived_from,
                    meta={"tipo": "skill_uso"})
+
+
+# Historical function names remain available.
+arbol_skills = skills_tree

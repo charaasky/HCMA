@@ -105,12 +105,12 @@ def ingest(m, content, pinned_recipes):
         sid = item.get("server_id")
         tool = item.get("tool")
         result = item.get("result")
-        receta = (pinned_recipes.get(sid) or {}).get(tool)
-        if receta is None:
+        recipe = (pinned_recipes.get(sid) or {}).get(tool)
+        if recipe is None:
             raise ValueError("receta no pineada: %s/%s" % (sid, tool))
         if not isinstance(result, dict):
             raise ValueError("result MCP no es objeto: %s/%s" % (sid, tool))
-        proy = receta.get("proyeccion") or {}
+        proy = recipe.get("proyeccion") or {}
         list_field = proy.get("campo_lista")
         if not list_field:
             raise ValueError("receta sin proyeccion.campo_lista: %s/%s" % (sid, tool))
@@ -121,7 +121,7 @@ def ingest(m, content, pinned_recipes):
             raise ValueError("campo_lista no apunta a un array: %s/%s -> %s" % (sid, tool, list_field))
         # snapshot content-addressed (key por args_hash de la receta)
         args_hash = hashlib.sha256(
-            json.dumps(receta.get("args") or {}, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:32]
+            json.dumps(recipe.get("args") or {}, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:32]
         snap_key = "mcp_obs:%s:%s:%s" % (sid, tool, args_hash)
         payload = json.dumps(result, sort_keys=True, ensure_ascii=False, default=str)
         snap_v = m.write(snap_key, {"payload_hash": hashlib.sha256(payload.encode()).hexdigest(),
@@ -152,7 +152,7 @@ ingestar = ingest
 if __name__ == "__main__":
     from sqlite_memory import HCMAMemorySQLite
     m = HCMAMemorySQLite(":memory:")
-    recetas = {"proveedor-docs": {"search_docs": {
+    recipes = {"proveedor-docs": {"search_docs": {
         "args": {"q": "hola"},
         "proyeccion": {"campo_lista": "structuredContent.resultados", "id_campo": "id",
                        "campos": ["nombre", "precio", "activo"]},
@@ -160,7 +160,7 @@ if __name__ == "__main__":
     sample_content = [{"server_id": "proveedor-docs", "tool": "search_docs",
                   "result": {"structuredContent": {"resultados": [
                       {"id": "doc-1", "nombre": "Manual", "precio": 12.5, "activo": True}]}}}]
-    r = ingest(m, sample_content, recetas)
+    r = ingest(m, sample_content, recipes)
     print("ingesta:", r)
     print("registro:", m.current_raw("mcp:proveedor-docs:search_docs:doc-1")["value"])
     print("fuente:", m.current_raw("mcp:proveedor-docs:search_docs:doc-1")["fuente"])

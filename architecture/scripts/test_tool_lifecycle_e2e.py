@@ -46,9 +46,9 @@ def _dashboard_view(m):
     return out
 
 
-def _approve_button_visible(vista, tool_id):
+def _approve_button_visible(dashboard_view, tool_id):
     """El botón «aprobar instalación» aparece sii la fila está en estado `solicitada`."""
-    for row in vista:
+    for row in dashboard_view:
         if row["id"] == tool_id:
             return row["estado"] == HR.REQUESTED
     return False
@@ -76,10 +76,10 @@ check("2a. agente solicita → ok", r.get("ok") is True, str(r))
 check("2b. estado solicitada", HR.status(m, "kicad") == HR.REQUESTED)
 
 # 2c. DASHBOARD lee: la solicitud aparece y el botón «aprobar instalación» es visible
-vista = _dashboard_view(m)
-check("2c. dashboard ve la solicitud", any(x["id"] == "kicad" for x in vista), str(vista))
+dashboard_view = _dashboard_view(m)
+check("2c. dashboard ve la solicitud", any(x["id"] == "kicad" for x in dashboard_view), str(dashboard_view))
 check("2d. botón «aprobar instalación» visible (estado solicitada)",
-      _approve_button_visible(vista, "kicad"))
+      _approve_button_visible(dashboard_view, "kicad"))
 
 # 2e. HUMANO aprueba instalación (gobernanza)
 r = f.request({"tipo": "aprobar_instalacion_herramienta", "tool_id": "kicad"})

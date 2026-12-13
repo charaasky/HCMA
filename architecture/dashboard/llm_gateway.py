@@ -988,7 +988,6 @@ def chat_completions(body):
     if not model:
         raise GatewayError("'model' is required in the request", status=400)
     user = body.get("usuario") or ""
-    usuario = user
     alcance = body.get("alcance") or "privado"
 
     # Attached documents (PDF): text already extracted by the dashboard. Injected as document
@@ -1003,14 +1002,14 @@ def chat_completions(body):
     tier = None
     egress_info = None
     alias_legacy_unresolved = None
-    alias_entidad = None
+    entity_alias = None
     q = _last_user_text(body)
     # Diseño/fabricación (tilde explícito): el usuario marcó que quiere un diseño, no una respuesta
     # de chat. Borra una CANDIDATA de dominio (autor=modelo, nunca canónica) — ver _design_candidate.
     if body.get("diseno"):
         return _design_candidate(q, model)
     # Deterministic letter/character counter (no LLM, no hallucination): '¿cuántas r hay en strawberry?'.
-    if _parece_conteo_letras(q):
+    if _looks_like_letter_count(q):
         cnt = resolve_letter_count(q)
         if cnt.get("ok"):
             resp = _synthetic_response(model, cnt["texto"])
@@ -1022,7 +1021,7 @@ def chat_completions(body):
 
     if use_memory:
         import memory_context as MC
-        dec = MC.resolve(q, top_k=5, usuario=usuario or None)
+        dec = MC.resolve(q, top_k=5, usuario=user or None)
         tier = dec.get("tier")
         # Fail-closed (audit): a store READ failure must NOT be read as NO_HIT ("no memory") and
         # must NOT let the LLM answer from a broken store. `resolve` returns tipo='STORE_UNAVAILABLE'
@@ -1038,7 +1037,7 @@ def chat_completions(body):
         if dec.get("tipo") == "NO_HIT" and not dec.get("hechos"):
             q2 = _last_user_text(body, window=2)
             if q2 and q2 != q:
-                dec2 = MC.resolve(q2, top_k=5, usuario=usuario or None)
+                dec2 = MC.resolve(q2, top_k=5, usuario=user or None)
                 if dec2.get("tipo") == "STORE_UNAVAILABLE":
                     raise GatewayError(
                         "HCMA memory store is unavailable (read failed); refusing to answer without memory",
@@ -1061,7 +1060,7 @@ def chat_completions(body):
         # selected by the consuming LLM. If an alias edge resolves, a closed-world BLOCK (verified
         # facts of the entity) is injected and the answer is ADVISORY (not deterministic). A verified
         # edge beats the claim and the weak context.
-        alias_res = MC.resolve_alias(q, dec, usuario=usuario or None)
+        alias_res = MC.resolve_alias(q, dec, usuario=user or None)
         # (dictamen Fable #9) un bloque de entidad VACÍO no pisa un hit propio (HIT_CLAIMED /
         # contexto relevante): sin facts, el alias no aporta nada y se sigue por la vía del recall.
         if alias_res is not None and alias_res.get("facts"):
@@ -1080,12 +1079,12 @@ def chat_completions(body):
             body = _inject_memory(body, MC.entity_block(alias_res, inject))
             facts = alias_res["facts"]
             tier = "verified"
-            alias_entidad = {"surface": alias_res["surface"], "entidad": alias_res["entidad"],
+            entity_alias = {"surface": alias_res["surface"], "entidad": alias_res["entidad"],
                              "complete": alias_res["complete"]}
         elif dec.get("tipo") == "HIT_CLAIMED":
             # HIT_CLAIMED without a resolved entity: UNVERIFIED chat fact -> deterministic ATTRIBUTED
             # answer (not canon), without LLM.
-            resp = _synthetic_response(model, MC.render_claimed(dec, usuario=usuario or None))
+            resp = _synthetic_response(model, MC.render_claimed(dec, usuario=user or None))
             resp["hcma_facts"] = MC.facts_payload(dec.get("hechos", []))
             resp["origen"] = "hipocampo"
             resp["llm_llamado"] = False
@@ -1120,7 +1119,7 @@ def chat_completions(body):
                     resp["hcma_egress"] = egress_info
                     return resp
                 if tier == "claimed":
-                    body = _inject_memory(body, MC.claimed_block(inject, usuario=usuario or None))
+                    body = _inject_memory(body, MC.claimed_block(inject, usuario=user or None))
                 else:
                     body = _inject_memory(body, MC.context_block(inject))
             else:
@@ -1129,7 +1128,7 @@ def chat_completions(body):
                 # advisory. No toca el gate (ya decidió NO_HIT); rellena el hueco donde el léxico
                 # no vio nada. Solo facts del propio usuario (scope) vía retrieve_semantic.
                 _sem_mode = os.environ.get("HCMA_SEMANTIC_NOHIT", "off")
-                sem_facts = (MC.retrieve_semantic(q, top_k=5, usuario=usuario or None, modo=_sem_mode)
+                sem_facts = (MC.retrieve_semantic(q, top_k=5, usuario=user or None, modo=_sem_mode)
                              if _sem_mode != "off" else [])
                 if sem_facts:
                     inject = _egress_facts(sem_facts, base, provider)
@@ -1193,12 +1192,12 @@ def chat_completions(body):
             resp["procedencia"] = "skill"
             return resp
         if ex is not None and not ex.get("ok"):
-            faltan = [f.get("name") for f in (ex.get("falta") or [])]
+            missing = [f.get("name") for f in (ex.get("falta") or [])]
             msg = "Missing input(s) for skill '%s': %s" % (
-                sk_id, ", ".join(faltan) if faltan else (ex.get("razon") or "error"))
+                sk_id, ", ".join(missing) if missing else (ex.get("razon") or "error"))
             resp = _synthetic_response(model, msg)
             resp["origen"] = "skill"
-            resp["hcma_skill"] = {"id": sk_id, "nivel": "explicito", "ejecutado": False, "falta": faltan}
+            resp["hcma_skill"] = {"id": sk_id, "nivel": "explicito", "ejecutado": False, "falta": missing}
             resp["llm_llamado"] = False
             resp["procedencia"] = "skill"
             return resp
@@ -1243,12 +1242,12 @@ def chat_completions(body):
                 return resp
             if ex is not None and not ex.get("ok"):
                 # declarative but without inputs/error: ask for the missing input, do not invent.
-                faltan = [f.get("name") for f in (ex.get("falta") or [])]
+                missing = [f.get("name") for f in (ex.get("falta") or [])]
                 msg = "Missing input(s) for skill '%s': %s" % (
-                    sk[1], ", ".join(faltan) if faltan else (ex.get("razon") or "error"))
+                    sk[1], ", ".join(missing) if missing else (ex.get("razon") or "error"))
                 resp = _synthetic_response(model, msg)
                 resp["origen"] = "skill"
-                resp["hcma_skill"] = {"id": sk[1], "nivel": sk[2], "ejecutado": False, "falta": faltan}
+                resp["hcma_skill"] = {"id": sk[1], "nivel": sk[2], "ejecutado": False, "falta": missing}
                 resp["llm_llamado"] = False
                 resp["procedencia"] = "skill"
                 return resp
@@ -1402,19 +1401,19 @@ def chat_completions(body):
             resp["hcma_alias_unresolved"] = alias_legacy_unresolved
         # Entity block resolved via alias (hop 2, fable_propiedad_llm_fable.md opinion): exposes the
         # injected evidence (entidad/complete) for transparency/audit.
-        if alias_entidad is not None:
-            resp["hcma_alias"] = alias_entidad
+        if entity_alias is not None:
+            resp["hcma_alias"] = entity_alias
         # Advisory response cache (P0, Fable opinion): return the candidate so app._chat ENQUEUES it
         # (write outside the gateway, via monitor op `escribir_respuesta`).
         if user and not skill_inyectado:
             import hcma_respcache as RC
             ok_cache, _reason = RC.eligible(body, resp, q)
             if ok_cache:
-                resp["cache_candidate"] = RC.candidato(user, q, facts, provider, model, resp)
+                resp["cache_candidate"] = RC.candidate(user, q, facts, provider, model, resp)
     return resp
 
 
-def _parece_conteo_letras(query):
+def _looks_like_letter_count(query):
     """Heurística barata: ¿el pedido pide CONTAR letras/caracteres de una palabra? (determinista,
     sin LLM: el LLM alucina el conteo de letras, p.ej. 'strawberry' → 2 en vez de 3).
 
@@ -1433,7 +1432,7 @@ def resolve_letter_count(query):
     import re as _re
     q = query or ""
     letra = None
-    palabra = None
+    word = None
     # forma con comillas: la letra (1 char) y la palabra (>=2 chars)
     for tok in _re.findall(r"['\"\u201c\u201d]([^'\"\u201c\u201d]+?)['\"\u201c\u201d]", q):
         t = tok.strip()
@@ -1441,35 +1440,35 @@ def resolve_letter_count(query):
             continue
         if letra is None and len(t) == 1 and t.isalpha():
             letra = t.lower()
-        elif palabra is None and len(t) >= 2 and t.isalpha():
-            palabra = t
+        elif word is None and len(t) >= 2 and t.isalpha():
+            word = t
     # forma sin comillas: "how many r's in strawberry" / "cuántas r hay en strawberry"
-    if letra is None or palabra is None:
+    if letra is None or word is None:
         m = _re.search(
             r"(?:how\s+many|cu[aá]nt[oa]s?|count\s+the|contar)\s+['\"]?([a-záéíóúñ])['\"]?(?:'s)?\s+"
             r"(?:are\s+(?:there\s+)?|hay\s+|en\s+|in\s+|letters?\s+in\s+|letras?\s+(?:hay\s+)?en\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",
             q, _re.IGNORECASE)
         if m:
             letra = letra or m.group(1).lower()
-            palabra = palabra or m.group(2)
+            word = word or m.group(2)
     # "cuántas r tiene strawberry" / "how many r has strawberry"
-    if letra is None or palabra is None:
+    if letra is None or word is None:
         m2 = _re.search(
             r"(?:cu[aá]nt[oa]s?|how\s+many)\s+['\"]?([a-záéíóúñ])['\"]?(?:'s)?\s+"
             r"(?:tiene\s+|tienen\s+|has\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",
             q, _re.IGNORECASE)
         if m2:
             letra = letra or m2.group(1).lower()
-            palabra = palabra or m2.group(2)
-    if letra is None or palabra is None:
+            word = word or m2.group(2)
+    if letra is None or word is None:
         return {"ok": False, "razon": "no_extraible"}
-    n = palabra.lower().count(letra)
+    n = word.lower().count(letra)
     en = bool(_re.search(r"how\s+many|count\s+the", q, _re.IGNORECASE))
     if en:
-        text = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
+        text = f"The word '{word}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
     else:
-        text = f"The word '{palabra}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
-    return {"ok": True, "n": n, "letra": letra, "palabra": palabra, "texto": text}
+        text = f"The word '{word}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
+    return {"ok": True, "n": n, "letra": letra, "palabra": word, "texto": text}
 
 
 # ── Verificación híbrida (paper 1: "SLM propone + script determinista valida") ──────────────
@@ -1565,7 +1564,7 @@ _ARIT_VERBOS = ("mas", "más", "menos", "suma", "sumar", "sumado", "sumale",
 
 # Números escritos con palabras (ES/EN): el descomponedor LLM los entiende ("veintiuno" = 21), pero
 # la heurística exigía un dígito literal. Cubre los comunes; otros idiomas los resuelve el LLM.
-_NUM_PALABRAS = {
+_NUMBER_WORDS = {
     # ES
     "cero": 0, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
     "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
@@ -1587,6 +1586,7 @@ _NUM_PALABRAS = {
     "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
     "hundred": 100, "thousand": 1000, "million": 1000000, "billion": 1000000000,
 }
+_NUM_PALABRAS = _NUMBER_WORDS  # Historical alias.
 
 
 def _has_number(q):
@@ -1594,7 +1594,7 @@ def _has_number(q):
     if re.search(r"\d", q):
         return True
     toks = set(re.findall(r"[a-záéíóúüñ]+", q))
-    return any(t in _NUM_PALABRAS for t in toks)
+    return any(t in _NUMBER_WORDS for t in toks)
 
 
 def _number(text):
@@ -1608,7 +1608,7 @@ def _number(text):
         return float(s)
     except ValueError:
         pass
-    return _NUM_PALABRAS.get(s)
+    return _NUMBER_WORDS.get(s)
 
 
 def _looks_like_calculation(query):
@@ -1946,7 +1946,7 @@ def execute_skill(skill_id, spec, memory=None):
     Returns {ok, texto, resultados, tier, faltan} or {ok:False, falta|razon}."""
     import calculator as CALC
     inputs = {}
-    faltan = []
+    missing = []
     all_verified = True
     for name, src in (spec.get("inputs") or {}).items():
         if isinstance(src, dict) and "key" in src:
@@ -1957,7 +1957,7 @@ def execute_skill(skill_id, spec, memory=None):
                 return {"ok": False, "razon": f"input '{name}': private key not allowed in binding"}
             f = memory.current(k) if memory is not None else None
             if f is None:
-                faltan.append({"name": name, "key": k})
+                missing.append({"name": name, "key": k})
                 continue
             inputs[name] = f["value"]
             if not f.get("verified"):
@@ -1968,8 +1968,8 @@ def execute_skill(skill_id, spec, memory=None):
         else:
             inputs[name] = src
             all_verified = False
-    if faltan:
-        return {"ok": False, "falta": faltan, "razon": "verified inputs are missing"}
+    if missing:
+        return {"ok": False, "falta": missing, "razon": "verified inputs are missing"}
     formulas = spec.get("formulas") or []
     if not formulas:
         return {"ok": False, "razon": "specification has no formulas"}
@@ -2167,3 +2167,7 @@ def extract_facts(messages):
     except Exception:
         return []
     return _parse_facts_json(content)
+
+
+# Historical names remain available for existing integrations.
+_parece_conteo_letras = _looks_like_letter_count

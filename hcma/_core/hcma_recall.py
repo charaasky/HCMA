@@ -313,8 +313,8 @@ def render_claimed(decision, user=None):
     trozos = []
     if propios:
         trozos.append("You told me (not yet verified): " + "; ".join(propios))
-    for autor, items in ajenos.items():
-        label = autor if autor else "a user"
+    for author, items in ajenos.items():
+        label = author if author else "a user"
         trozos.append("According to %s (not yet verified): %s" % (label, "; ".join(items)))
     base = " · ".join(trozos)
     sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})

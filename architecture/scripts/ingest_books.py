@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from prototype import (load_key, call_llm, parse_json, get_model_max_tokens,
-                       report_cost, HCMAMemory, MODEL, _es_metadata)
+                       report_cost, HCMAMemory, MODEL, _is_metadata)
 import hcma_ingest  # reuse: _host_private (SSRF), SYS_EXTRACTOR, fetch_pdf
 
 STORE_DIR = os.path.join(HERE, "..", "resultados", "conocimiento")
@@ -145,7 +145,7 @@ def trocear(text, chunk=6000, solape=400):
     n = len(text)
     if n <= chunk:
         return [text]
-    paso = chunk - solape
+    step = chunk - solape
     chunks = []
     start = 0
     while start < n:
@@ -153,7 +153,7 @@ def trocear(text, chunk=6000, solape=400):
         if end < n:
             # cut at the last '\n' in the window, but never before
             # `inicio + paso` (guarantees minimum advance and non-tiny chunks).
-            cutoff = text.rfind("\n", start + paso, end)
+            cutoff = text.rfind("\n", start + step, end)
             if cutoff != -1:
                 end = cutoff + 1
         chunks.append(text[start:end])
@@ -190,7 +190,7 @@ def _merge_uno(store, e, idx):
     if not isinstance(e, dict):
         return
     for k, v in (e.get("hechos") or {}).items():
-        destination = "metadata" if _es_metadata(k) else "hechos"
+        destination = "metadata" if _is_metadata(k) else "hechos"
         store[destination].append({"clave": k, "valor": v, "chunk": idx})
     for f in (e.get("formulas") or []):
         if isinstance(f, dict):

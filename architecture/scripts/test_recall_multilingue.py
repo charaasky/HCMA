@@ -48,10 +48,10 @@ def test_strip_accents():
           repr(_strip_accents("क्या")))
 
 
-def _store(entidad, color, surface):
+def _store(entity_name, color, surface):
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "h.db"))
-    m.write(f"{entidad}:color", color, source="usuario", verified=True)
-    m.create_alias(surface, entidad, source="usuario", verified=True)
+    m.write(f"{entity_name}:color", color, source="usuario", verified=True)
+    m.create_alias(surface, entity_name, source="usuario", verified=True)
     return m
 
 

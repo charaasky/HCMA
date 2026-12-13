@@ -121,7 +121,7 @@ def _retry(task_id, attempts, reason):
           file=sys.stderr, flush=True)
 
 
-def grupos_por_alcance(messages):
+def groups_by_scope(messages):
     """Separa los turnos del USUARIO por alcance: {'privado': [...], 'publico': [...]}.
 
     Invariante de privacidad: el alcance de un hecho es el del turno del que salió, y cada pasada
@@ -144,7 +144,7 @@ def _process(task_id, messages, attempts, user=""):
     import llm_gateway as LG
     lotes = []
     try:
-        for alcance, msgs in grupos_por_alcance(messages).items():
+        for alcance, msgs in groups_by_scope(messages).items():
             if msgs:
                 lotes.append((alcance, LG.extract_facts(msgs)))
     except Exception as e:
@@ -436,6 +436,10 @@ def resolve_clarification(clarif_id, intent):
     c.commit()
     c.close()
     return {"ok": True, "key": key, "intent": intent, "resultado": r}
+
+
+# Historical function names remain available.
+grupos_por_alcance = groups_by_scope
 
 
 if __name__ == "__main__":

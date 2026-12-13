@@ -110,7 +110,7 @@ keys_dir = os.path.join(tmp, "keys"); os.makedirs(keys_dir)
 RES = lambda h, p: ["127.0.0.1"]
 
 
-def llamar(meta_extra=None, body=body_value, method="POST", path="/v1/chat/completions", **kw):
+def call_request(meta_extra=None, body=body_value, method="POST", path="/v1/chat/completions", **kw):
     meta = {"v": 1, "op": "request", "trace_id": T, "method": method, "host": "llm.test", "path": path,
             "headers": {"content-type": "application/json"} if method == "POST" else {}}
     meta.update(meta_extra or {})
@@ -119,7 +119,7 @@ def llamar(meta_extra=None, body=body_value, method="POST", path="/v1/chat/compl
                      keys_dir=keys_dir, audit_path=audit)
 
 
-m, b = llamar({"key": "SECRETO-REQ-123"})
+m, b = call_request({"key": "SECRETO-REQ-123"})
 eco = json.loads(b) if b else {}
 check("POST 200 con eco", m.get("ok") and m["status"] == 200 and eco.get("method") == "POST", m)
 check("el daemon puso Authorization: Bearer (estilo bearer)", eco.get("headers", {}).get("authorization") == "Bearer SECRETO-REQ-123", eco.get("headers"))
@@ -129,23 +129,23 @@ check("tiempos por etapa presentes (dns/connect/tls/ttfb/total)", all(isinstance
 check("User-Agent propio, no el del cliente", eco["headers"].get("user-agent", "").startswith("hcma-llm-egress/"))
 
 h_ak = K.hosts_de_test(up.port, auth="x-api-key")
-m, b = llamar({"key": "K-AK"}, hosts=h_ak)
+m, b = call_request({"key": "K-AK"}, hosts=h_ak)
 check("estilo x-api-key", json.loads(b)["headers"].get("x-api-key") == "K-AK")
 h_g = K.hosts_de_test(up.port, auth="x-goog-api-key")
-m, b = llamar({"key": "K-G"}, hosts=h_g)
+m, b = call_request({"key": "K-G"}, hosts=h_g)
 v = json.loads(b)
 check("estilo x-goog-api-key y SIN key en la URL", v["headers"].get("x-goog-api-key") == "K-G" and "key=" not in v["path"], v["path"])
 
 open(os.path.join(keys_dir, "llm.test"), "w").write("CUSTODIADA-999\n")
-m, b = llamar({"key": "LA-DEL-CLIENTE"})
+m, b = call_request({"key": "LA-DEL-CLIENTE"})
 check("custodia: gana la key del archivo, se ignora la del request", json.loads(b)["headers"]["authorization"] == "Bearer CUSTODIADA-999" and m["key_source"] == "custodia", m)
 os.remove(os.path.join(keys_dir, "llm.test"))
 
-m, b = llamar(method="GET", path="/v1/models")
+m, b = call_request(method="GET", path="/v1/models")
 check("GET models 200", m.get("ok") and m["status"] == 200 and json.loads(b)["method"] == "GET", m)
-m, b = llamar(path="/v1/chunked")
+m, b = call_request(path="/v1/chunked")
 check("respuesta chunked decodificada", b == b'{"a":"chunked"}', b)
-m, b = llamar(path="/v1/429")
+m, b = call_request(path="/v1/429")
 check("HTTP 429 del proveedor se DEVUELVE (ok:true, status 429)", m.get("ok") and m["status"] == 429 and b"rate limited" in b, m)
 
 aud = [json.loads(l) for l in open(audit)]
@@ -155,33 +155,33 @@ check("auditoría SIN key ni body", "SECRETO-REQ-123" not in txt and "CUSTODIADA
 check("auditoría con sha256 de salida y trace_id", aud[0]["sha256_out"] and aud[0]["trace_id"] == T)
 
 print("\n=== [4] fallos de red clasificados por etapa ===")
-m, _ = llamar(ssl_context=__import__("ssl").create_default_context())
+m, _ = call_request(ssl_context=__import__("ssl").create_default_context())
 check("cert no confiable => stage tls", m.get("stage") == "tls", m)
 port_closed = socket.socket(); port_closed.bind(("127.0.0.1", 0)); pc = port_closed.getsockname()[1]; port_closed.close()
-m, _ = llamar(hosts=K.hosts_de_test(pc))
+m, _ = call_request(hosts=K.hosts_de_test(pc))
 check("puerto cerrado => stage connect", m.get("stage") == "connect", m)
 def dns_fails(h, p):
     raise D.Upstream("dns", "no resolvió")
-m, _ = llamar(resolver=dns_fails)
+m, _ = call_request(resolver=dns_fails)
 check("DNS falla => stage dns", m.get("stage") == "dns", m)
 real_gai = socket.getaddrinfo
 socket.getaddrinfo = lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 443))]
 try:
-    m, _ = llamar(resolver=D.resolve_public)
+    m, _ = call_request(resolver=D.resolve_public)
 finally:
     socket.getaddrinfo = real_gai
 check("hostname que resuelve a 169.254.169.254 => bloqueado", m.get("stage") == "bloqueado", m)
 up.slow_s = 3
-m, _ = llamar({"timeout_s": 1}, path="/v1/slow")
+m, _ = call_request({"timeout_s": 1}, path="/v1/slow")
 check("timeout (deadline) => stage timeout", m.get("stage") == "timeout", m)
 orig = P.MAX_RESP_BODY
 P.MAX_RESP_BODY = 1000
 try:
-    m, _ = llamar(path="/v1/big")
+    m, _ = call_request(path="/v1/big")
 finally:
     P.MAX_RESP_BODY = orig
 check("respuesta > tope => stage excede_tope", m.get("stage") == "excede_tope", m)
-m, _ = llamar({"host": "otro.com"})
+m, _ = call_request({"host": "otro.com"})
 check("host no listado => stage bloqueado (nunca toca la red)", m.get("stage") == "bloqueado", m)
 
 print("\n=== [5] canal unix: ping, request, peer no autorizado, daemon caído ===")
