@@ -4,7 +4,7 @@ set -eu
 # Trivy Scan Script for Corvus Cornix
 # This script performs both image scanning and filesystem scanning.
 
-e1_version="$(sh .gitlab-ci/resolve-version.sh e1)"
+e1_version="$(sh .gitlab-ci/resolve-version.sh e2)"
 IMAGE_NAME="${1:-$CI_REGISTRY_IMAGE:${e1_version}-$CI_COMMIT_SHORT_SHA}"
 
 echo "INFO: Starting Trivy Filesystem Scan..."

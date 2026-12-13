@@ -48,8 +48,8 @@ variables:
   DOCKER_BUILDKIT: 1
   # Set to 1 only for intentional builds using E1_VERSION/E2_VERSION/E3_VERSION.
   VERSION_OVERRIDE: "0"
-  # POSIX TZ signs are inverted: UTC+3 means UTC-03:00.
-  VERSION_TIMEZONE: "UTC+3"
+  # Shared organization time zone used for HVer allocations.
+  VERSION_TIMEZONE: "America/Argentina/Cordoba"
   TZ: "UTC+3"
   NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/"
   # Host allowed to run pipelines (defaults to git.opdo.group).
@@ -60,6 +60,8 @@ variables:
 # Control global de ejecución de pipelines
 workflow:
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     # 1. Si CI_DISABLED está en 'true', nunca ejecuta
     - if: '$CI_DISABLED == "true"'
       when: never
@@ -104,27 +106,26 @@ workflow:
 
 # --- STAGE: version-update ---
 
-update-version-main:
+hver-version:
+  image: node:25
   stage: version-update
   tags:
-    - e1-ar-hw
+    - selfhosted
+  resource_group: hver-version
+  variables:
+    GIT_DEPTH: "0"
   script:
-    - node .gitlab-ci/update-release-version.mjs
+    - node .gitlab-ci/hver-version.mjs
+  artifacts:
+    reports:
+      dotenv: hver.env
   rules:
-    # Daily versions are calculated at runtime; environment variables are overrides only.
-    - when: never
-
-update-version-daily:
-  stage: version-update
-  tags:
-    - e1-ar-hw
-  script:
-    - cd .gitlab-ci && chmod +x ./pull-upv-push.sh
-    - ./pull-upv-push.sh
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "develop" || $CI_COMMIT_BRANCH == "testing" || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
 # --- STAGE: testing ---
+
 
 install_deps:
   image: node:25
@@ -221,7 +222,7 @@ python_tests:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: never
-    - if: "$CI_COMMIT_BRANCH =~ /.*testing$/"
+    - if: '$CI_COMMIT_BRANCH == "testing"'
 
 # Python SAST (bandit) gating on HIGH severity (0 findings at baseline). A future
 # High-severity issue (eval/exec/hardcoded secrets/SQL injection) blocks deploy.
@@ -240,13 +241,14 @@ bandit_sast:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: never
-    - if: "$CI_COMMIT_BRANCH =~ /.*testing$/"
+    - if: '$CI_COMMIT_BRANCH == "testing"'
 
 # --- STAGE: build-image ---
 
 docker_build:
   image: docker:latest
   stage: build-image
+  resource_group: hver-image-publication
   tags:
     - selfhosted
   variables:
@@ -317,8 +319,15 @@ snyk_scan:
       when: never
     - if: "$CI_COMMIT_TAG"
       when: never
-    - if: "$CI_COMMIT_BRANCH =~ /.*testing$/ && $SNYK_TOKEN"
+    - if: '$CI_COMMIT_BRANCH == "testing" && $SNYK_TOKEN'
+      exists:
+        - Dockerfile
   needs:
+    - job: docker_build
+      artifacts: false
+      optional: true
+    - job: hver-version
+      artifacts: true
     - lint
 
 trivy_scan:
@@ -346,11 +355,18 @@ trivy_scan:
       container_scanning: trivy-report.json
     when: always
   needs:
+    - job: docker_build
+      artifacts: false
+      optional: true
+    - job: hver-version
+      artifacts: true
     - lint
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: never
-    - if: "$CI_COMMIT_BRANCH =~ /.*testing$/"
+    - if: '$CI_COMMIT_BRANCH == "testing"'
+      exists:
+        - Dockerfile
 
 # --- STAGE: image-pull-* ---
 
@@ -359,6 +375,8 @@ docker-image-e1:
   tags:
     - develop
   needs:
+    - job: hver-version
+      artifacts: true
     - docker_build
   before_script:
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
@@ -371,11 +389,15 @@ docker-image-e1:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: never
     - if: '$CI_COMMIT_BRANCH == "develop"'
+      exists:
+        - Dockerfile
 
 update-e1-infra-repo:
   stage: image-pull-dev
   services: []
   needs:
+    - job: hver-version
+      artifacts: true
     - docker-image-e1
   tags:
     - e1-ar-hw
@@ -395,6 +417,8 @@ update-e1-infra-repo:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: never
     - if: '$CI_COMMIT_BRANCH == "develop"'
+      exists:
+        - Dockerfile
 
 docker-image-e3:
   stage: image-pull-prod
@@ -411,11 +435,15 @@ docker-image-e3:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: never
     - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+      exists:
+        - Dockerfile
       when: on_success
 
 create_production_release:
   stage: release
   needs:
+    - job: hver-version
+      artifacts: true
     - docker-image-e3
   tags:
     - e1-ar-hw
@@ -435,10 +463,14 @@ create_production_release:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: never
     - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+      exists:
+        - Dockerfile
 
 update_production_environment:
   stage: release
   needs:
+    - job: hver-version
+      artifacts: true
     - job: create_production_release
       artifacts: true
   tags:
@@ -454,6 +486,24 @@ update_production_environment:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: never
     - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+      exists:
+        - Dockerfile
+
+hver-qa-gate:
+  image: node:25
+  stage: post-security
+  tags:
+    - selfhosted
+  resource_group: hver-version
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - node .gitlab-ci/hver-version.mjs qa
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "testing"'
+
 
 create-testing-merge-request:
   image: alpine:3
@@ -463,12 +513,16 @@ create-testing-merge-request:
   variables:
     GIT_DEPTH: 0
   needs:
+    - job: hver-qa-gate
+      artifacts: false
     - job: semgrep
       artifacts: false
     - job: snyk_scan
       artifacts: false
+      optional: true
     - job: trivy_scan
       artifacts: false
+      optional: true
   before_script:
     - bash .gitlab-ci/install-ci-tools.sh
     - whoami

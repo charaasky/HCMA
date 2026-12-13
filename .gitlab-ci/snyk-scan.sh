@@ -168,5 +168,5 @@ snyk auth "${SNYK_TOKEN}"
 # Run Snyk and generate the JSON report, allowing failure to proceed to the next step
 snyk test --all-projects --severity-threshold=medium --json > snyk-report.json || true
 snyk test --all-projects --severity-threshold=medium || true
-e1_version="$(sh .gitlab-ci/resolve-version.sh e1)"
+e1_version="$(sh .gitlab-ci/resolve-version.sh e2)"
 snyk container test "${CI_REGISTRY_IMAGE}:${e1_version}-${CI_COMMIT_SHORT_SHA}" --severity-threshold=medium || true

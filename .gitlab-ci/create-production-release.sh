@@ -6,23 +6,7 @@ git config --global --add safe.directory "$(pwd)"
 git fetch --tags --quiet
 
 year=$(date +%Y)
-doy=$(date +%j)
-prefix="${year}.${doy}."
-
-existing_number=$(
-  git tag --list "${prefix}*" |
-    awk -F '.' '{print $3}' |
-    sort -nr |
-    head -n1
-)
-
-if [ -n "${existing_number:-}" ]; then
-  next_number=$((existing_number + 1))
-else
-  next_number=0
-fi
-
-new_tag="${prefix}${next_number}"
+new_tag="$(sh .gitlab-ci/resolve-version.sh e3)"
 
 release_date=$(date +%F)
 offset=$((year - 1984))
@@ -165,8 +149,16 @@ release_name="${animal_emoji} ${chinese_name} :: ${zodiac_emoji} ${zodiac_name} 
 git config user.email "bb-8@hks.ar"
 git config user.name "bb-8"
 
-git tag -a "${new_tag}" -m "${release_name}"
-git push "https://oauth2:${GITLAB_PERSONAL_ACCESS_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "${new_tag}"
+if git rev-parse -q --verify "refs/tags/${new_tag}" >/dev/null; then
+  tag_commit="$(git rev-list -n 1 "${new_tag}")"
+  if [ "$tag_commit" != "${CI_COMMIT_SHA}" ]; then
+    echo "ERROR: Existing release tag points to a different commit." >&2
+    exit 1
+  fi
+else
+  git tag -a "${new_tag}" -m "${release_name}"
+  git push "https://oauth2:${GITLAB_PERSONAL_ACCESS_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "${new_tag}"
+fi
 
 
 auth_header="JOB-TOKEN: ${CI_JOB_TOKEN}"
@@ -174,11 +166,17 @@ if [ -n "${GITLAB_PERSONAL_ACCESS_TOKEN:-}" ]; then
   auth_header="PRIVATE-TOKEN: ${GITLAB_PERSONAL_ACCESS_TOKEN}"
 fi
 
-curl --fail --request POST --header "${auth_header}" \
-  --data-urlencode "name=${release_name}" \
-  --data-urlencode "tag_name=${new_tag}" \
-  --data-urlencode "description=Automated production release for ${release_date}" \
-  "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases"
+release_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/${new_tag}"
+status="$(curl --silent --output /dev/null --write-out '%{http_code}' --header "${auth_header}" "${release_url}")"
+case "$status" in
+  200) echo "Release ${new_tag} already exists." ;;
+  404) curl --fail --request POST --header "${auth_header}" \
+    --data-urlencode "name=${release_name}" \
+    --data-urlencode "tag_name=${new_tag}" \
+    --data-urlencode "description=Automated production release for ${release_date}" \
+    "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases" ;;
+  *) echo "ERROR: Unable to check existing release (HTTP ${status})." >&2; exit 1 ;;
+esac
 
 cat <<EOF > release.env
 NEW_PRODUCTION_TAG=${new_tag}
