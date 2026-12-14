@@ -8,6 +8,19 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Doc (tool_isolation): corregir desfase opt-in vs auto-selección — 2026-12-14
+
+- **Divergencia detectada (inspección)** — `docs/tool_isolation.md` §5 describía el aislamiento de
+  Lean como un switch **opt-in** (`HCMA_TOOL_ISOLATION=vm`), pero `lean_connector`
+  (`lean_verifier.py`) ya **auto-selecciona** el aislamiento más fuerte disponible (microVM →
+  gVisor(runsc) → bwrap → rechazo), sin flag de entorno. El header ("Status: Pendiente"), el §1
+  ("Gap") y el Residual ("sin el supervisor… sigue corriendo en el host") también describían Lean
+  como no cableado.
+- **Corrección (doc, sin cambio de comportamiento)** — `tool_isolation.md` ahora refleja el estado
+  real: Lean cableado y fail-closed; pendiente el aislamiento de proceso de openfoam/kicad. Se
+  documenta la salvedad de root (`_microvm_available()` exige `euid==0` + `firecracker` + imagen) y
+  que `tool_result.observables.sandbox` registra el nivel usado (`firecracker`/`runsc`/`bwrap`).
+
 ## Fix (test): test_scale no filtra temporales ni depende de /tmp — 2026-12-12
 
 - **Fix** `architecture/scripts/test_scale.py` — dos causas de `sqlite3.OperationalError:

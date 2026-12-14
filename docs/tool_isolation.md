@@ -5,8 +5,10 @@
 host** (`connectors.py`, `lean_verifier.py`, `lean_spec_audit.py`, `simulator.py`, `agent_task.py`,
 `calculator.py`). Un bug en KiCad/ngspice/Lean corre con el privilegio del monitor, no confinado.
 
-**Status:** diseño documentado + contrato tipado (`tool_vsock.py`) + test. **Pendiente:** supervisor,
-guest init, imágenes por-tool y re-cableado.
+**Status (actualizado 2026-12-14):** para **Lean** el aislamiento ya está cableado y es el camino
+**preferido** (fail-closed): `lean_connector` auto-selecciona microVM → gVisor(runsc) → bwrap, y
+rechaza (`SANDBOX_UNAVAILABLE`) si no hay ningún sandbox. **Pendiente:** aislamiento de proceso para
+openfoam/kicad (hoy `subprocess.run`) y rotación de imágenes por CVE.
 
 ---
 
@@ -21,9 +23,10 @@ guest init, imágenes por-tool y re-cableado.
 | catálogo de tools | ✅ | `capabilities.py::TOOLS` (lean, kicad, ngspice, graphviz, moldex3d, openfoam) |
 | vigilante de escape | ✅ (para el agente) | `px-motor` (eBPF) + `auditd.rules` + `audit_observer.py` + `kernel_observer.py` |
 
-**Gap:** la microVM actual es **una** VM persistente para el agente (config estática `guest_cid=3`,
-rootfs único, read-only). Las herramientas corren **fuera** de esa VM, en el host. No existe un
-supervisor que arranque una VM **efímera por tarea** con el rootfs de UNA herramienta.
+**Gap (cerrado para Lean, abierto para el resto):** la microVM del *agente* es una VM persistente
+(`guest_cid=3`). Para herramientas ya existe `tool_supervisor.py`, que arranca una VM **efímera por
+tarea** con el rootfs de UNA herramienta, y está cableado a `lean_connector` (fail-closed). Quedan
+**sin** aislamiento de proceso: ngspice (allowlist, no proceso), openfoam y kicad (`subprocess.run`).
 
 **Lo que ya cubre `tool_vsock.py` (contrato, no transporte):**
 - esquema `tool_task` / `tool_result` con validación fail-closed (tarea_id uuid4 hex, herramienta ∈
@@ -33,8 +36,9 @@ supervisor que arranque una VM **efímera por tarea** con el rootfs de UNA herra
   ALERTA, no retry).
 - validador específico por-tool (ej. `lean`: `teoremas` + `sorry`).
 
-**Lo que NO cubre:** arranque de VMs, mapeo guest_cid/rootfs/vsock-port por tarea, rotación de
-imágenes, señales de escape específicas de tool, y el re-cableado de `connectors.py`.
+**Lo que aún NO cubre:** rotación de imágenes por CVE, señales de escape específicas de tool, y el
+aislamiento de proceso de openfoam/kicad. (Lean ya cubre arranque de VM + mapeo por tarea +
+re-cableado.)
 
 ---
 
@@ -144,35 +148,40 @@ nada). El vigilante mata la VM específica (SIGKILL al proceso Firecracker de es
 
 ---
 
-## 5. Re-cableado de `connectors.py` (sin romper lo que usa `subprocess.run` hoy)
+## 5. Re-cableado de `connectors.py` (Lean cableado; ngspice/openfoam/kicad pendiente)
 
-`connectors.py` (y `simulator.py`, `lean_verifier.py`) invocan las tools con `subprocess.run`. El
-cambio debe **convivir**, no ser corte limpio, por tres razones:
+**Divergencia corregida (2026-12-14):** el borrador de esta sección proponía un switch **opt-in**
+(`HCMA_TOOL_ISOLATION=vm`). El código real **no usa flag**: `lean_connector` (`lean_verifier.py`)
+**auto-selecciona** el aislamiento más fuerte disponible. No hay que setear nada para activarlo.
 
-1. El camino por microVM depende de `/dev/kvm` + Firecracker + rootfs por-tool, que **no existen**
-   en un checkout de desarrollo ni en CI.
-2. Los tests actuales (`test_connectors.py`, `test_simulator.py`, …) ejercitan el camino host; no
-   hay que romperlos.
-3. Permite validar la nueva ruta de a una tool sin congelar el resto.
-
-Forma concreta:
+Dispatch real (`lean_verifier.py::lean_connector`):
 
 ```python
-# connectors.py — derivar(artifacto) elige el transporte por flag/env:
-#   HCMA_TOOL_ISOLATION=vm  -> supervisor (tool_vsock)   [nuevo, opt-in]
-#   (default)               -> subprocess.run            [actual, sin cambios]
-def derivar(artifacto, *, aislado=False):
-    if aislado or os.environ.get("HCMA_TOOL_ISOLATION") == "vm":
-        return _derivar_aislado(artifacto)      # habla tool_vsock con el supervisor
-    return _derivar_subprocess(artifacto)       # camino host actual
+# 1. microVM Firecracker (PREFERIDO) — core-Lean, sin Mathlib.
+if not mathlib and _microvm_available():
+    return _lean_connector_microvm(...)
+
+# 2. fallback a sandbox: gVisor(runsc) si hay; si no, bwrap.
+runsc_ok = lean_runsc_available()
+bwrap_ok = lean_sandbox_available()
+if not runsc_ok and not bwrap_ok:
+    return _res(SANDBOX_UNAVAILABLE, "no hay sandbox ... fail-closed")
 ```
 
-El switch es **por herramienta** y **por tarea**, y el resultado es el MISMO dict `{ok, observables,
-detalle, extract_hash}` para que `physical_verifier.register_simulation` / el orchestrator no cambien.
+Cadena: **microVM → gVisor(runsc) → bwrap → rechazo**. Nunca `subprocess` desnudo.
 
-**Orden de corte:** primero Lean (validación de salida más simple: teoremas + `sorry`), de punta a
-punta con el supervisor + guest init; después ngspice (allowlist ya existe), y recién al final KiCad
-(artefactos grandes, la más compleja). Cada tool se migra con su propio commit + su test end-to-end.
+**Salvedad (root):** `_microvm_available()` exige `os.geteuid() == 0` + binario `firecracker` +
+`/var/lib/hcma-firecracker/{vmlinux,rootfs-lean.ext4}`. En producción lo invoca el monitor (root);
+en dev (no-root) siempre cae a bwrap. El boundary de hardware solo está activo como root: diseño
+razonable, pero conviene que sea visible en el log (ver "auditabilidad").
+
+**Auditabilidad:** `tool_result.observables.sandbox` ya registra el nivel usado en cada corrida
+(`"firecracker"`, `"runsc"` o `"bwrap"`). En fallos, el `estado`/`detalle` identifica el camino
+(p. ej. `SANDBOX_UNAVAILABLE` o "microVM no completó"), aunque sin el campo `sandbox` explícito.
+
+**Pendiente (sin cablear):** ngspice (sandbox por allowlist, no proceso), openfoam y kicad
+(`subprocess.run` + rlimits). Orden propuesto: openfoam (bwrap alcanzaría) → kicad (evaluar microVM
+por su mayor radio de daño: motor de scripting embebido + parsers de formatos binarios).
 
 ---
 
@@ -212,8 +221,9 @@ es real". Ver `tool_guest.py::_run_lean`.
 
 - La microVM eleva la barrera a "requiere un bug de KVM/Firecracker", **no** a "imposible" (mismo
   statement que `firecracker/README.md` §Honesty).
-- `tool_vsock.py` es el **contrato**, no el aislamiento: sin el supervisor que realmente arranca la
-  VM, una tool sigue corriendo en el host.
+- `tool_vsock.py` es el **contrato**, no el aislamiento; el aislamiento real lo da
+  `tool_supervisor.py` (arranca la VM efímera). Para Lean ya está cableado (fail-closed); openfoam/
+  kicad siguen corriendo en el host vía `subprocess.run`.
 - La rotación por CVE y el kill de tareas en vuelo están **diseñados pero no implementados**.
 - El perfil por-tool del vigilante (§4) es diseño; hay que implementarlo como política verificable.
 
