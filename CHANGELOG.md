@@ -8,6 +8,19 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (security): kicad corría sin rlimits ni env aislado — 2026-12-14
+
+- **Fix** `architecture/scripts/connectors.py` — `connector_kicad` ejecutaba `kicad-cli` con
+  `subprocess.run` **sin** `_resource_limits()` y **sin** `env=` (heredaba todo `os.environ`,
+  incluido el PATH/HOME/API keys del host). Ahora: (1) resuelve la ruta **absoluta** de `kicad-cli`
+  vía `shutil.which` ANTES de restringir el env (para no perder la resolución por PATH); (2) ejecuta
+  con `env` aislado (`HOME`/`TMPDIR` = `/tmp`, calcado de `connector_openfoam`) + `preexec_fn=_resource_limits()`.
+- **Límite honesto** — esto es aislamiento "cosmético" (env + rlimits), NO proceso (bwrap/microVM).
+  El aislamiento de proceso para kicad queda pendiente (Qt + fontconfig + HOME escribible); este
+  parche solo cierra el hueco de "cero límites + env completo heredado".
+- **Verificado por ejecución** — `test_connectors.py` 30 PASS/0 FAIL (kicad deriva PDF con `HOME=/tmp`
+  + rlimits).
+
 ## Doc (tool_isolation): corregir desfase opt-in vs auto-selección — 2026-12-14
 
 - **Divergencia detectada (inspección)** — `docs/tool_isolation.md` §5 describía el aislamiento de

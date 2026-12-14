@@ -1,5 +1,5 @@
 {
- "commit": "04c3012880682a6c306ad111dcf7b6baba1327af",
+ "commit": "a81a651dfbb365ccb9e9cb6d29391f71fae2c2e7",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
@@ -178,7 +178,7 @@
   "architecture/scripts/capabilities.py": "198b3921cc6dc44b4af50d55456be0eadb6e165685e4a0053565511f86e4eea1",
   "architecture/scripts/checkpoint_cutover.py": "6094140d329cb0917cd64e24370cb556973a587e1059024e53820350c672bbca",
   "architecture/scripts/component_selector.py": "a0ae32d5a1ef51a2cb2d71d82472defb96e3349adf85c5e05a3dec24211f5dea",
-  "architecture/scripts/connectors.py": "73fd7014acb74cc406c1788fa45aba1970833b75a4eb913fd677167a6ea2e7b9",
+  "architecture/scripts/connectors.py": "d76b4ddbcec714159367a2bfc42f351e936c01e60e64e0dee79855c5d31a716a",
   "architecture/scripts/cross_check.py": "467a259334ba7948aac03546c5fa841c231c6edfcb2c2915fbb0149c82bc6181",
   "architecture/scripts/cvt_circuit.py": "44b7232e067af1a64ae5c31eb3166adcf5bd7df598b6511703572c5b86dc74ae",
   "architecture/scripts/cvt_domain.py": "e61a6af80291569e67d6750b0e9e51049da2fc10a8b8c5ed6e176f929bcd9f38",

@@ -338,7 +338,13 @@ def connector_kicad(artifacto):
         if not isinstance(c, dict):
             return {"ok": False, "detalle": "componente inválido (se espera un dict)", "herramienta": "kicad"}
 
-    KICAD_CLI = "kicad-cli"
+    # Resolver la ruta ABSOLUTA de kicad-cli ANTES de restringir el env: el binario se busca por
+    # PATH; si limpiáramos el env antes, no lo encontraríamos. El subprocess recibe la ruta
+    # absoluta (no el nombre relativo) con el env ya restringido.
+    kicad_cli = shutil.which("kicad-cli")
+    if kicad_cli is None:
+        return {"ok": False, "detalle": "kicad-cli no instalado (no resuelto por PATH)",
+                "herramienta": "kicad"}
     tmp = tempfile.mkdtemp(prefix="kicad_")
     sch = os.path.join(tmp, "esq.kicad_sch")
     pdf = os.path.join(tmp, "esq.pdf")
@@ -420,10 +426,16 @@ def connector_kicad(artifacto):
     with open(sch, "w", encoding="utf-8") as f:
         f.write("\n".join(content))
 
+    # Entorno aislado (calcado de connector_openfoam): no heredar HOME/TMPDIR del plano confiable.
+    env = dict(os.environ)
+    env["HOME"] = "/tmp"
+    env["TMPDIR"] = "/tmp"
+
     # export to PDF
     try:
-        r = subprocess.run([KICAD_CLI, "sch", "export", "pdf", "-o", pdf, sch],
-                           capture_output=True, text=True, timeout=120)
+        r = subprocess.run([kicad_cli, "sch", "export", "pdf", "-o", pdf, sch],
+                           capture_output=True, text=True, timeout=120,
+                           env=env, preexec_fn=_resource_limits())
     except FileNotFoundError as e:
         shutil.rmtree(tmp, ignore_errors=True)
         return {"ok": False, "detalle": f"kicad-cli no instalado: {e}", "herramienta": "kicad"}
