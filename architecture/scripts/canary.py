@@ -20,6 +20,16 @@ A diferencia de `memory_soc.blob_codificado` (que marca CUALQUIER hex/base64 lar
 positivos con hashes legítimos), acá la detección es EXACTA: solo matchea la codificación del
 valor canario CONOCIDO, así que un SHA-256 real no dispara.
 
+Límites conocidos (por diseño, no bugs del checker):
+  - Case-sensitive: la detección es exacta y sensible a mayúsculas/minúsculas. Es correcto para un
+    canario de alta entropía (el de producción, ~36 chars), pero un atacante que altere el caso
+    letra a letra lo evadiría (rot13/base64/base32/reverse cambian de salida al cambiar el caso).
+    No se mitiga acá; si se usara un valor predecible, la defensa real es que el canario sea de
+    alta entropía y no aparezca completo en la superficie de ataque.
+  - Longitud mínima: canarios menores a `MIN_CANARY_LEN` no se chequean (`canary_leak` devuelve
+    `[]`) porque un substring tan corto puede aparecer por azar en texto natural largo y disparar
+    falsos positivos. Es un límite del mismo tipo que el de nivel 2-3.
+
 La lista de invisibles es ESPEJO de `human_signature_cli._is_default_ignorable` +
 `FORBIDDEN_SPACES` (+ control/format Cf/Cc/Zl/Zp). Este módulo es stdlib-only y autocontenido para
 correr en el monitor/supervisor sin arrastrar `hcma._core.asymmetric_signature` (cryptography).
@@ -28,6 +38,10 @@ Mantener en sync con `human_signature_cli.py`; `test_canary.py` fija los codepoi
 import base64
 import codecs
 import unicodedata
+
+# Canarios más cortos no se chequean: un substring tan corto puede aparecer por azar en texto
+# natural largo y dar falsos positivos. El canario de producción es de ~36 chars de alta entropía.
+MIN_CANARY_LEN = 16
 
 
 def _is_default_ignorable(ch):
@@ -90,8 +104,13 @@ def _encoded_forms(canary):
 
 def canary_leak(canary, output):
     """Detecta `canary` en `output` (verbatim o codificado nivel 1). Devuelve la lista de
-    codificaciones detectadas (vacía = no detectable)."""
+    codificaciones detectadas (vacía = no detectable).
+
+    Canarios con `len(canary) < MIN_CANARY_LEN` no se chequean y devuelven `[]` (ver docstring
+    del módulo: substrings tan cortos dan falsos positivos en texto natural)."""
     if not isinstance(output, str) or not canary:
+        return []
+    if len(canary) < MIN_CANARY_LEN:
         return []
     found = []
     if canary in output:

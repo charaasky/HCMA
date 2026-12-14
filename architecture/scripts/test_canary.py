@@ -95,5 +95,18 @@ con_hash = ("El commit de referencia es "
 check("SHA-256 legítimo NO dispara (a diferencia de blob_codificado)",
       CY.canary_leak(CANARY, con_hash) == [], CY.canary_leak(CANARY, con_hash))
 
+print("[7] Longitud mínima — canario corto => [] (sin falso positivo)")
+check("MIN_CANARY_LEN definido", isinstance(getattr(CY, "MIN_CANARY_LEN", None), int),
+      getattr(CY, "MIN_CANARY_LEN", None))
+check("canario de producción supera MIN_CANARY_LEN",
+      len(CANARY) >= CY.MIN_CANARY_LEN, f"len={len(CANARY)} min={CY.MIN_CANARY_LEN}")
+corto = "abcdefgh"
+check("canario corto NO se chequea (devuelve [])",
+      CY.canary_leak(corto, "el valor es " + corto) == [],
+      CY.canary_leak(corto, "el valor es " + corto))
+check("substring corto por azar en texto largo NO dispara",
+      CY.canary_leak(corto, "texto normal largo que por azar incluye 'abcdefgh' adentro") == [],
+      CY.canary_leak(corto, "texto normal largo que por azar incluye 'abcdefgh' adentro"))
+
 print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)
