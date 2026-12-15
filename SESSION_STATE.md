@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `1219886`
+- **HEAD:** `1ec4dd2`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -53,7 +53,7 @@ conformidad, protocolo §8/§12) y MBA.
 **Próximos pasos**
 1. ✅ Backend CAT (`create/assign/audit`) — implementado.
 2. ✅ Capability discovery y detección de backend operativo — implementado.
-3. Incorporar MBA como backend experimental.
+3. ✅ MBA como backend experimental (`create(backend=MBA, mba_value=...)`, throttle de ancho de banda; no eleva garantía) — implementado. Falta medir su efecto sobre el residual (paso 4).
 4. Medir interferencia con contadores de hardware.
 5. ✅ `verify_isolation` (protocolo §8/§12: 4 condiciones, criterio relacional, evidencia auditable) — implementado. La medición completa requiere root (testeable con sudo).
 6. Evaluar aislamiento temporal y posibles alternativas físicas.
@@ -63,6 +63,7 @@ conformidad, protocolo §8/§12) y MBA.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · VCS: backend MBA experimental (paso 3) — create(backend=MBA, mba_value) throttle de ancho de banda; _available backend-aware (MBA no da capacidad ni timing, overall NOT_ISOLATED). Test añadido. Falta medir su efecto sobre el residual (paso 4).
 - `2026-12-15` · agente · VCS: verify_isolation validado END-TO-END con sudo (reducción 7.05x, idle 90/control 92/partitioned 134/baseline 386 → verified=True, overall PARTIAL). Fix de bug: _overall reportaba ISOLATED con solo CAPACITY verificada; ahora ISOLATED exige capacidad Y timing. Ciclo crear→asignar→auditar→verificar validado.
 - `2026-12-15` · agente · VCS: verify_isolation implementado (paso 5) — protocolo de 4 condiciones (IDLE/CONTROL/PARTITIONED/BASELINE) con probe+hammer C embebidos, criterio RELACIONAL (reducción >= threshold 1.5x), evidencia auditable, fail-closed (sin gcc/root → verified=False). TIMING no verificable con CAT. Ciclo completo crear→asignar→auditar→verificar listo (la medición real requiere root).
 - `2026-12-15` · agente · VCS: backend CAT + capability discovery + reporte fail-closed implementados (`vcs.py`, `test_vcs.py`). Contrato portable create/assign/audit sobre /sys/fs/resctrl; VCS_ISOLATION_REPORT con requested/available/verified por garantía; fail-closed (verified=False sin verify_isolation). Resta: verify_isolation (medición), MBA, portabilidad.
