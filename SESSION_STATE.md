@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `c9cce06`
+- **HEAD:** `410cb46`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -21,14 +21,14 @@ _(vacío)_
 - **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
   necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap). · Reproducibilidad **cross-day**
   (pin snapshot Debian + pin `elan-init.sh`) — ✅ verificada a 1 día (red-hoy == `a155d978`); el pin
-  de snapshot queda para ventanas más largas (semanas/meses). · **Rotación por CVE** (complemento del
-  pinning): mecanismo para detectar CVEs nuevas en las versiones pineadas (lean `4.36.0`, kicad
-  `10.0.6`, openfoam hash `b9a4ba62…`) y actualizar el pin **deliberadamente** (no silencioso).
-  Conecta con el inventario (`inventario:binario:*`) de Gap 1 — la señal para que el operador cruce
-  versiones con CVEs.
+  de snapshot queda para ventanas más largas (semanas/meses). · **Rotación por CVE**: proceso
+  **documentado** en `docs/cve_rotation.md` (disparador manual, registro con formato, flujo de
+  actualización que repite el pin inicial, conexión con `inventario:binario:*`). Revisión periódica
+  del operador.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · rotación por CVE DOCUMENTADA: `docs/cve_rotation.md` (disparador manual, registro, flujo de actualización, conexión con inventario). Pendiente: revisión periódica del operador.
 - `2026-12-15` · agente · cross-day VERIFICADO a 1 día: build por red hoy == `a155d978` (mirror Debian + elan-init.sh no driftaron). Pin de snapshot queda para ventanas largas.
 - `2026-12-15` · agente · ngspice aislado en bwrap (run_sandboxed, fail-closed) (`c9cce06`): simulator.py (_correr_raw + parsear_netlist) + connector_ngspice. Test: simulator 5/0 + connectors 30/0.
 - `2026-12-15` · agente · cross-source RESUELTO: cache vs red = content-equivalente (toolchain idéntico) pero no bit-idéntico (mtimes + env/tmp). Decisión: red es el camino autoritativo para el pin; cache solo dev-local.
