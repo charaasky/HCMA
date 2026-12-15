@@ -20,6 +20,11 @@ Backend inicial: CAT (partición de vías de L3 vía /sys/fs/resctrl). MBA queda
 experimental (hipótesis, no garantía — ver docs/vcs_spec.md §6).
 """
 import os
+import shutil
+import statistics
+import subprocess
+import tempfile
+import time
 
 RESCTRL = "/sys/fs/resctrl"
 
@@ -180,11 +185,182 @@ def audit(space, *, requested=(CAPACITY_ISOLATION,)):
     }
 
 
-def verify_isolation(space_a, space_b, *, garantia=CAPACITY_ISOLATION):
-    """Protocolo de verificación (docs/vcs_spec.md §8, §12): 4 condiciones (idle/control/particionado/
-    baseline) con probe+hammer. NO implementado todavía — devuelve evidencia vacía, sin elevar
-    `verified` (fail-closed). Es el próximo paso 5 del plan (tests de conformidad automatizados).
+# ── verificación experimental (paso 5) ─────────────────────────────────────────
+
+# probe: latencia de caché (rdtsc) de un buffer de <size_kb> KB, acceso aleatorio. args: <size_kb> <iters> <cpu>
+_PROBE_C = r'''
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <sched.h>
+#include <x86intrin.h>
+static uint8_t *buf;
+static inline uint64_t rd(void *p){ unsigned aux; uint64_t t0,t1; _mm_mfence(); t0=__rdtscp(&aux); asm volatile("lfence":::"memory"); volatile uint8_t v=*(volatile uint8_t*)p; asm volatile("lfence":::"memory"); t1=__rdtscp(&aux); (void)v; return t1-t0; }
+int main(int argc, char**argv){
+    int size_kb=(argc>1)?atoi(argv[1]):1024, iters=(argc>2)?atoi(argv[2]):1000000, cpu=(argc>3)?atoi(argv[3]):0;
+    cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpu,&s); sched_setaffinity(0,sizeof(s),&s);
+    size_t sz=(size_t)size_kb*1024; buf=malloc(sz);
+    for(size_t i=0;i<sz;i++) buf[i]=(uint8_t)i;
+    uint64_t sum=0; size_t x=12345; size_t n=sz/64;
+    for(int i=0;i<iters;i++){ x=x*6364136223846793005ULL+1442695040888963407ULL; size_t idx=(x>>32)%n; sum+=rd(&buf[idx*64]); }
+    printf("size=%dKB avg=%lu\n", size_kb, (unsigned long)(sum/iters));
+    return 0;
+}
+'''
+
+# hammer: tritura <mb> MB (thrash L3 + DRAM). args: <mb> <secs> <cpu>
+_HAMMER_C = r'''
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <sched.h>
+#include <time.h>
+int main(int argc, char**argv){
+    int mb=(argc>1)?atoi(argv[1]):32, secs=(argc>2)?atoi(argv[2]):3, cpu=(argc>3)?atoi(argv[3]):1;
+    cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpu,&s); sched_setaffinity(0,sizeof(s),&s);
+    size_t sz=(size_t)mb*1024*1024; volatile char *b=malloc(sz);
+    for(size_t i=0;i<sz;i++) b[i]=(char)i;
+    time_t end=time(NULL)+secs; long acc=0;
+    while(time(NULL)<end){ for(size_t i=0;i<sz;i+=64) acc+=b[i]; }
+    printf("hammer done acc=%ld\n", acc);
+    return 0;
+}
+'''
+
+
+def _compile(gcc, tmp, name, src):
+    path = os.path.join(tmp, name)
+    with open(path + ".c", "w", encoding="utf-8") as f:
+        f.write(src)
+    rc = subprocess.run([gcc, "-O2", "-o", path, path + ".c"], capture_output=True, text=True)
+    return path if rc.returncode == 0 else None
+
+
+def _assign_pid(group_path, pid):
+    """Asigna un PID al grupo resctrl (o al default si group_path == RESCTRL). Best-effort."""
+    try:
+        with open(f"{group_path}/tasks", "w", encoding="utf-8") as f:
+            f.write(f"{pid}\n")
+        return True
+    except OSError:
+        return False
+
+
+def _probe_sample(probe_exe, size_kb, iters, cpu, group_path):
+    p = subprocess.Popen([probe_exe, str(size_kb), str(iters), str(cpu)],
+                         stdout=subprocess.PIPE, text=True)
+    if group_path:
+        _assign_pid(group_path, p.pid)
+    out, _ = p.communicate()
+    for t in out.split():
+        if t.startswith("avg="):
+            try:
+                return float(t[4:])
+            except ValueError:
+                return None
+    return None
+
+
+def _run_condition(probe_exe, hammer_exe, probe_group, hammer_group, reps, size_kb, iters,
+                   probe_cpu, hammer_cpu):
+    hammer = None
+    if hammer_exe:
+        hammer = subprocess.Popen([hammer_exe, "32", "40", str(hammer_cpu)])
+        if hammer_group:
+            _assign_pid(hammer_group, hammer.pid)
+        time.sleep(0.6)
+    vals = []
+    for _ in range(reps):
+        v = _probe_sample(probe_exe, size_kb, iters, probe_cpu, probe_group)
+        if v is not None:
+            vals.append(v)
+    if hammer:
+        hammer.terminate()
+        hammer.wait()
+    return vals
+
+
+def _validity_conditions():
+    cond = {}
+    for path, key in (("/proc/cpuinfo", "cpuinfo"),):
+        try:
+            with open(path) as f:
+                txt = f.read()
+        except OSError:
+            txt = ""
+        for line in txt.splitlines():
+            if line.startswith("model name"):
+                cond["cpu"] = line.split(":", 1)[1].strip()
+            if line.startswith("microcode"):
+                cond["microcode"] = line.split(":", 1)[1].strip()
+    cond["kernel"] = _read("/proc/sys/kernel/osrelease")
+    caps = capability_discovery()
+    cond["l3_cbm"] = caps["l3"].get("cbm_mask")
+    cond["l3_closids"] = caps["l3"].get("num_closids")
+    return cond
+
+
+def verify_isolation(space_a, space_b, *, garantia=CAPACITY_ISOLATION, reps=15, threshold=1.5,
+                     probe_kb=1024, probe_iters=2000000, probe_cpu=0, hammer_cpu=1):
+    """Protocolo de verificación (docs/vcs_spec.md §8, §12): 4 condiciones + criterio RELACIONAL.
+
+    IDLE (probe solo, default) · CONTROL (probe en space_a, sin hammer) · PARTITIONED (probe en
+    space_a + hammer en space_b) · BASELINE (ambos en default). Criterio de CAPACITY_ISOLATION:
+    reducción = (baseline-idle)/(partitioned-control) >= threshold. Es RELACIONAL (no exige valores
+    absolutos de una CPU concreta). Devuelve evidencia auditable y, si pasa, marca `verified` en
+    space_a. TIMING_ISOLATION queda sin verificar (CAT no la da).
+
+    Inconcluso (sin gcc / sin root / sin muestras) => verified=False, sin elevar el nivel.
     """
-    # Placeholder honesto: no se finge verificación. La medición (probe_sz + hammer + resctrl) se
-    # cableará acá como el primer conformance test de CAPACITY_ISOLATION.
-    return {"verified": False, "detail": "verificación no implementada (fail-closed)", "garantia": garantia}
+    gcc = shutil.which("gcc")
+    if gcc is None:
+        return {"verified": False, "detail": "inconcluso: gcc ausente", "garantia": garantia}
+    if os.geteuid() != 0:
+        return {"verified": False, "detail": "inconcluso: requiere root (escribir resctrl/tasks)",
+                "garantia": garantia}
+
+    tmp = tempfile.mkdtemp(prefix="vcs_verify_")
+    probe_exe = _compile(gcc, tmp, "probe", _PROBE_C)
+    hammer_exe = _compile(gcc, tmp, "hammer", _HAMMER_C)
+    if not probe_exe or not hammer_exe:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return {"verified": False, "detail": "inconcluso: compile fail", "garantia": garantia}
+
+    default_group = RESCTRL  # /sys/fs/resctrl/tasks es el grupo default
+    idle = _run_condition(probe_exe, None, None, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+    control = _run_condition(probe_exe, None, space_a.group_path, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+    partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path, space_b.group_path, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+    baseline = _run_condition(probe_exe, hammer_exe, default_group, default_group, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+    shutil.rmtree(tmp, ignore_errors=True)
+
+    def _med(xs):
+        return statistics.median(xs) if xs else None
+    m_idle, m_control, m_part, m_base = _med(idle), _med(control), _med(partitioned), _med(baseline)
+    if any(m is None for m in (m_idle, m_control, m_part, m_base)):
+        return {"verified": False, "detail": "inconcluso: sin muestras", "garantia": garantia}
+
+    contention_unpartitioned = m_base - m_idle
+    residual_partitioned = m_part - m_control
+    reduction = contention_unpartitioned / residual_partitioned if residual_partitioned > 0 else 0.0
+    verified = residual_partitioned >= 0 and reduction >= threshold
+
+    if verified:
+        space_a.mark_verified(CAPACITY_ISOLATION)
+
+    return {
+        "garantia": garantia,
+        "verified": verified,
+        "measurement": {
+            "idle": m_idle, "control": m_control, "partitioned": m_part, "baseline": m_base,
+            "contention_unpartitioned": contention_unpartitioned,
+            "residual_partitioned": residual_partitioned,
+            "reduction": round(reduction, 2), "threshold": threshold,
+        },
+        "conditions": _validity_conditions(),
+        "guarantees": {
+            CAPACITY_ISOLATION: {"verified": verified, "available": True},
+            TIMING_ISOLATION: {"verified": False, "available": False},
+        },
+        "overall_status": PARTIAL if verified else NOT_ISOLATED,
+    }
