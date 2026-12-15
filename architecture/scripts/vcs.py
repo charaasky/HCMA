@@ -111,23 +111,39 @@ class CacheSpace:
             self._verified[garantia] = True
 
 
-def create(domain, *, name=None, cache_levels=("LLC",), policy="partitioned", mask=None):
+def create(domain, *, name=None, cache_levels=("LLC",), policy="partitioned",
+           backend=BACKEND_CAT, mask=None, mba_value=None):
     """Crea un cache_space (grupo resctrl) para `domain`.
 
-    Fail-closed: sin CAT operativo, lanza VCSUnavailable (no crea un espacio falso). `mask` = máscara
-    de vías L3 (hex); por defecto usa el cbm completo (sin partición — el caller debe partir).
+    - `backend=BACKEND_CAT`: partición de vías de L3 (`mask` hex). Da CAPACITY_ISOLATION.
+    - `backend=BACKEND_MBA`: throttle de ancho de banda (`mba_value`, vendor-specific).
+      **Experimental**: NO eleva ninguna garantía (TIMING_ISOLATION sigue sin verificar).
+
+    Fail-closed: sin backend operativo, lanza VCSUnavailable (no crea un espacio falso).
     """
     caps = capability_discovery()
-    cat = caps["backends"][BACKEND_CAT]
-    if not cat["available"]:
-        raise VCSUnavailable(f"CAT no operativo: {cat['detail']}")
     name = name or domain
     group = f"{RESCTRL}/{name}"
-    os.makedirs(group, exist_ok=True)
-    cbm = mask or caps["l3"].get("cbm_mask", "ffff")
-    with open(f"{group}/schemata", "w", encoding="utf-8") as f:
-        f.write(f"L3:0={cbm}\n")
-    return CacheSpace(name, domain, cache_levels, policy, BACKEND_CAT, group)
+    if backend == BACKEND_CAT:
+        cat = caps["backends"][BACKEND_CAT]
+        if not cat["available"]:
+            raise VCSUnavailable(f"CAT no operativo: {cat['detail']}")
+        os.makedirs(group, exist_ok=True)
+        cbm = mask or caps["l3"].get("cbm_mask", "ffff")
+        with open(f"{group}/schemata", "w", encoding="utf-8") as f:
+            f.write(f"L3:0={cbm}\nMB:0=2048\n")
+        return CacheSpace(name, domain, cache_levels, policy, BACKEND_CAT, group)
+    if backend == BACKEND_MBA:
+        mba = caps["backends"][BACKEND_MBA]
+        if not mba["available"]:
+            raise VCSUnavailable(f"MBA no operativo: {mba['detail']}")
+        if mba_value is None:
+            raise ValueError("backend MBA requiere mba_value (throttle de ancho de banda)")
+        os.makedirs(group, exist_ok=True)
+        with open(f"{group}/schemata", "w", encoding="utf-8") as f:
+            f.write(f"L3:0=ffff\nMB:0={mba_value}\n")
+        return CacheSpace(name, domain, cache_levels, policy, BACKEND_MBA, group)
+    raise ValueError(f"backend desconocido: {backend}")
 
 
 def assign(space, pid):
@@ -140,11 +156,12 @@ def assign(space, pid):
         return False
 
 
-def _available(garantia, caps):
+def _available(garantia, space, caps):
     if garantia == CAPACITY_ISOLATION:
-        return caps["backends"][BACKEND_CAT]["available"]
+        # solo CAT particiona capacidad; MBA es throttle de ancho de banda, no da capacidad.
+        return space.backend == BACKEND_CAT and caps["backends"][BACKEND_CAT]["available"]
     if garantia == TIMING_ISOLATION:
-        # CAT no la provee (evidencia: residual +114 ciclos). MBA sin verificar.
+        # CAT no la provee (evidencia: residual +114 ciclos); MBA sin verificar (hipótesis).
         return False
     return False
 
@@ -171,7 +188,7 @@ def audit(space, *, requested=(CAPACITY_ISOLATION,)):
     for g in GUARANTEES:
         guarantees[g] = {
             "requested": g in requested,
-            "available": _available(g, caps),
+            "available": _available(g, space, caps),
             "verified": bool(space._verified.get(g)),
         }
     return {

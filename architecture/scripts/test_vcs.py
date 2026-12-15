@@ -76,6 +76,18 @@ def main():
             rep = VCS.audit(space, requested=(VCS.CAPACITY_ISOLATION,))
             check("audit: CAPACITY available=True", rep["guarantees"][VCS.CAPACITY_ISOLATION]["available"] is True, rep)
             check("audit: CAPACITY verified=False (recién creado)", rep["guarantees"][VCS.CAPACITY_ISOLATION]["verified"] is False, rep)
+            # backend MBA: experimental, NO eleva ninguna garantía
+            if caps["backends"][VCS.BACKEND_MBA]["available"]:
+                mspace = VCS.create("vcs_mba", name="vcs_mba", backend=VCS.BACKEND_MBA, mba_value=2048)
+                check("create MBA crea grupo", mspace.backend == VCS.BACKEND_MBA
+                      and os.path.isdir(mspace.group_path), mspace.group_path)
+                mrep = VCS.audit(mspace, requested=(VCS.TIMING_ISOLATION,))
+                check("MBA: CAPACITY available=False (no particiona capacidad)",
+                      mrep["guarantees"][VCS.CAPACITY_ISOLATION]["available"] is False, mrep["guarantees"][VCS.CAPACITY_ISOLATION])
+                check("MBA: TIMING available=False (hipótesis sin verificar)",
+                      mrep["guarantees"][VCS.TIMING_ISOLATION]["available"] is False, mrep["guarantees"][VCS.TIMING_ISOLATION])
+                check("MBA: overall NOT_ISOLATED (no eleva garantía)",
+                      mrep["overall_status"] == VCS.NOT_ISOLATED, mrep["overall_status"])
             # limpieza: devolver el PID al grupo default (no dejar tasks colgando)
             try:
                 with open(f"{VCS.RESCTRL}/tasks", "w", encoding="utf-8") as f:
