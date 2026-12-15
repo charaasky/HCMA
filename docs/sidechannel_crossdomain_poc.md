@@ -103,6 +103,16 @@ y control de ruido/SMT.
 **Eviction set: CONSTRUÍDO y validado.** Reducción por halving (group testing) sobre un pool de 8MB
 encontró 16 direcciones que evacuan el target con **100/100 fiabilidad**, sin conocer el slice hashing.
 
+**Calibración PMU (medida 2026-12-15, `perf` + contadores):**
+- El contador **`l2_cache_req_stat.ic_dc_miss_in_l2` distingue L2 de L3/RAM de forma DEFINITIVA**:
+  buffer 256K → **52K misses (2.6%)**; buffer 4M → **1.82M misses (91%)**; buffer 32M → 2.24M misses.
+  Esto **explica el fallo del Prime+Probe**: mi eviction set (16 líneas = 1KB) cabe en L1/L2, así que el
+  `probe` relee de L1/L2 y NUNCA mide L3. Para medir L3, el buffer del probe debe **exceder L2 (512K)**
+  → monitorear ~512+ sets a la vez.
+- El contador **de miss de L3 (`amd_l3` PMU) NO está expuesto** por este kernel de `perf` (tanto los
+  eventos nombrados `l3_cache_accesses`/`l3_misses` como los raw `amd_l3/event=N/` fallan con "not
+  supported"). Para L3 vs RAM hay que usar latencia (que se solapa), no contador.
+
 **Prime+Probe de un solo set: NO funciona en Zen 3.** Dos intentos medidos: (a) prime inclusivo
 clásico → **0/100 señal**; (b) víctima-cache-aware (prime E + flush L2 con dummy 4MB + probe) →
 **7/150 vs 4/150 ≈ ruido**. El `prime` deja las líneas del eviction set residentes en L1/L2 y el

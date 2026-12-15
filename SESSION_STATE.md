@@ -39,6 +39,7 @@ _(vacío)_
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · calibración PMU con `perf`: `l2_cache_req_stat.ic_dc_miss_in_l2` distingue L2 de L3/RAM DEFINITIVAMENTE (256K→2.6% miss, 4M→91% miss). Explica el fallo del Prime+Probe: el eviction set (1KB) cabe en L1/L2, el probe nunca mide L3 → para medir L3 el buffer debe exceder L2 (512K), monitorear ~512+ sets. El contador de miss de L3 (`amd_l3` PMU) NO está expuesto por este kernel (named+raw fallan).
 - `2026-12-15` · agente · Prime+Probe víctima-cache-aware (flush L2 con dummy 4MB) también falla: 7/150 vs 4/150 ≈ ruido. Resultado NEGATIVO encuadrado en §8 (no demuestra ausencia, demuestra que las técnicas estándar no se trasladan a la L3 víctima de Zen 3). La víctima-cache es defense-in-depth, riesgo residual documentado.
 - `2026-12-15` · agente · prerequisito 2 del escenario B (cache): L3 caracterizada (8MiB/16-way/8192 sets/4 slices), eviction set CONSTRUÍDO (reducción por halving, 100/100), pero Prime+Probe de un set NO funciona en Zen 3 (L3 víctima, L2 enmascara; 0/100 señal). Falta Prime+Probe víctima-cache-aware + set alignment guest↔host.
 - `2026-12-15` · agente · prerequisito 1 del escenario B CERRADO: binario C estático `sidechannel_probe` (rdtsc) dentro del rootfs-lean (build_rootfs_lean.sh) + re-pin `LEAN_IMAGE_SHA256` a155d978→dfaa9876. Resta prerequisito 2 (eviction set + set mapping LLC Zen 3).
