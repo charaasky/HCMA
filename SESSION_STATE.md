@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `1ec4dd2`
+- **HEAD:** `f27739a`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -39,9 +39,11 @@ _(vacío)_
 
 ## Próximo frente: VCS (Verified Compute Separation)
 
-**Estado:** especificación v0.1 completada · **implementación iniciada** (`vcs.py` + `test_vcs.py`:
-backend CAT + capability discovery + reporte fail-closed). Falta: `verify_isolation` (medición de
-conformidad, protocolo §8/§12) y MBA.
+**Estado:** especificación v0.1 completada · **implementación avanzada** (`vcs.py` + `test_vcs.py`):
+backend CAT + capability discovery + reporte fail-closed + `verify_isolation` (protocolo 4 condiciones)
++ `verify_bandwidth` (efecto MBA sobre residual de timing). Ciclo crear→asignar→auditar→verificar
+validado end-to-end con sudo. Falta: correr la medición MBA real (requiere root) e interpretar el
+resultado, y los pasos 6-7 (timing isolation físico, portabilidad).
 
 **Completado**
 - Contrato portable `create/assign/audit/verify_isolation`.
@@ -53,8 +55,8 @@ conformidad, protocolo §8/§12) y MBA.
 **Próximos pasos**
 1. ✅ Backend CAT (`create/assign/audit`) — implementado.
 2. ✅ Capability discovery y detección de backend operativo — implementado.
-3. ✅ MBA como backend experimental (`create(backend=MBA, mba_value=...)`, throttle de ancho de banda; no eleva garantía) — implementado. Falta medir su efecto sobre el residual (paso 4).
-4. Medir interferencia con contadores de hardware.
+3. ✅ MBA como backend experimental (`create(backend=MBA, mba_value=...)`, throttle de ancho de banda; no eleva garantía) — implementado.
+4. ⏳ `verify_bandwidth` (medir efecto del throttle MBA sobre el residual de timing) — **código implementado**; falta correr la medición real (root) e interpretar si MBA baja el residual. Contadores PMU para identificar el mecanismo: solo `l2_cache_req_stat.ic_dc_miss_in_l2` expuesto (`amd_l3` no).
 5. ✅ `verify_isolation` (protocolo §8/§12: 4 condiciones, criterio relacional, evidencia auditable) — implementado. La medición completa requiere root (testeable con sudo).
 6. Evaluar aislamiento temporal y posibles alternativas físicas.
 7. Probar portabilidad en otra arquitectura.
@@ -62,6 +64,8 @@ conformidad, protocolo §8/§12) y MBA.
 **Criterio de aceptación:** ningún backend puede elevar el nivel de aislamiento declarado sin evidencia verificable.
 
 ## Historial de ediciones
+
+- `2026-12-15` · agente · VCS: `verify_bandwidth` (paso 4) — mide efecto del throttle MBA sobre el residual de timing (setea `MB` en schemata de space_b sin tocar L3, mide residual=partitioned-control por valor 2048/1024/512). Devuelve evidencia, NO eleva garantías (MBA sin verificar para TIMING). Fail-closed sin gcc/root. Código validado (syntax + test_vcs 0 FAIL no-root); la medición real requiere root (sudo) y está pendiente de correr e interpretar.
 
 - `2026-12-15` · agente · VCS: backend MBA experimental (paso 3) — create(backend=MBA, mba_value) throttle de ancho de banda; _available backend-aware (MBA no da capacidad ni timing, overall NOT_ISOLATED). Test añadido. Falta medir su efecto sobre el residual (paso 4).
 - `2026-12-15` · agente · VCS: verify_isolation validado END-TO-END con sudo (reducción 7.05x, idle 90/control 92/partitioned 134/baseline 386 → verified=True, overall PARTIAL). Fix de bug: _overall reportaba ISOLATED con solo CAPACITY verificada; ahora ISOLATED exige capacidad Y timing. Ciclo crear→asignar→auditar→verificar validado.
