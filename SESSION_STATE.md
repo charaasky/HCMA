@@ -20,7 +20,8 @@ _(vacío)_
   `env`/`tmp`), no usar para el artefacto canónico.
 - **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
   necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap). · Reproducibilidad **cross-day**
-  (pin snapshot Debian + pin `elan-init.sh`) — sin probar. · **Rotación por CVE** (complemento del
+  (pin snapshot Debian + pin `elan-init.sh`) — ✅ verificada a 1 día (red-hoy == `a155d978`); el pin
+  de snapshot queda para ventanas más largas (semanas/meses). · **Rotación por CVE** (complemento del
   pinning): mecanismo para detectar CVEs nuevas en las versiones pineadas (lean `4.36.0`, kicad
   `10.0.6`, openfoam hash `b9a4ba62…`) y actualizar el pin **deliberadamente** (no silencioso).
   Conecta con el inventario (`inventario:binario:*`) de Gap 1 — la señal para que el operador cruce
@@ -28,6 +29,7 @@ _(vacío)_
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · cross-day VERIFICADO a 1 día: build por red hoy == `a155d978` (mirror Debian + elan-init.sh no driftaron). Pin de snapshot queda para ventanas largas.
 - `2026-12-15` · agente · ngspice aislado en bwrap (run_sandboxed, fail-closed) (`c9cce06`): simulator.py (_correr_raw + parsear_netlist) + connector_ngspice. Test: simulator 5/0 + connectors 30/0.
 - `2026-12-15` · agente · cross-source RESUELTO: cache vs red = content-equivalente (toolchain idéntico) pero no bit-idéntico (mtimes + env/tmp). Decisión: red es el camino autoritativo para el pin; cache solo dev-local.
 - `2026-12-15` · agente · 3º fix del cache: settings.toml con clave `version` (el printf manual la omitía → "missing key: version") (`a919736`). Sigue pendiente: prueba cross-source red-vs-cache.

@@ -8,6 +8,12 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Verificación: reproducibilidad cross-day (1 día) — 2026-12-15
+
+- **Verificado por ejecución** — build por red al día siguiente da el mismo hash (`sha256:a155d978…`):
+  el mirror Debian y `elan-init.sh` no driftaron en un día. El pin de snapshot Debian + `elan-init.sh`
+  queda para ventanas más largas (semanas/meses), no como bloqueante actual.
+
 ## Feat (security): ngspice en bwrap (aislamiento de proceso) — 2026-12-15
 
 - **Feat** `simulator.py` — `_correr_raw` y `parsear_netlist` corren `ngspice -b` en
