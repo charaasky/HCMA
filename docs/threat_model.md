@@ -242,3 +242,30 @@ MBA medido: residual no monótono 52.5/26.0/43.5 → inconcluso). La causa del r
 memoria/interconexión, **no** aislada causalmente). O sea, `CAPACITY_ISOLATION` sí, `TIMING_ISOLATION`
 no. El **paso 6 de VCS queda cerrado por alcance** (aislamiento temporal no prometido en single-host;
 separación física como alternativa futura). Especificación: `docs/vcs_spec.md` (VCS, §8.1).
+
+### Conexión VCS ↔ camino de ejecución (2026-12-15)
+
+**Mapa garantías → propiedades de aislamiento → camino de ejecución:**
+
+| Capa | Qué aísla | Mecanismo | ¿Consulta VCS? |
+|---|---|---|---|
+| Proceso | UID/capabilities/red/fs | bwrap (`run_sandboxed`) | No |
+| Memoria | páginas físicas separadas | microVM Firecracker | No |
+| Microarquitectura (capacidad) | desalojo de líneas L3 | VCS/CAT (`CAPACITY_ISOLATION`, verificado) | **No (hoy)** |
+| Microarquitectura (timing) | perturbación temporal | — (`TIMING_ISOLATION`, no provisto) | No aplica |
+
+**Hallazgo central (integración):** VCS es hoy una **librería standalone con conformidad**
+(`docs/vcs_spec.md`), pero **ningún camino de ejecución de HCMA la consulta**. Las decisiones de
+ejecución (`run_sandboxed` bwrap vs microVM Firecracker) se toman por aislamiento de **proceso** y
+**memoria**, no por la garantía microarquitectónica que VCS declara. Por tanto hoy **no existe** un
+punto donde HCMA "crea" estar ejecutando una carga aislada porque VCS lo dice: VCS declara, pero
+nada lo consume. Es **fail-closed por omisión** (HCMA no sobre-declara aislamiento microarquitectónico),
+pero también significa que la capa VCS está **sin integrar**.
+
+**Próximo hito (auditoría adversarial end-to-end, #179):** comprobar que un atacante no pueda hacer
+que HCMA crea estar ejecutando una carga aislada cuando VCS no puede demostrarlo. **Precondición
+pendiente: integrar VCS en un único punto de decisión de ejecución** (objetivo 2). Antes de esa
+integración no hay superficie que auditar ("HCMA cree X porque VCS dice Y") — solo una librería sin
+consumidor. Orden correcto: (1) revisión adversarial del reporte VCS — hecho: `verified` implica
+`available`, `create` solo escribe el recurso disponible; (2) integrar VCS fail-closed en la ejecución;
+(3) red-team de evasión sobre esa integración.
