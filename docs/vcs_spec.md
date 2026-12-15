@@ -1,0 +1,156 @@
+# VCS — Verified Compute Separation Specification · v0.1
+
+**Estado:** especificación (no implementación). Nace de la evidencia experimental de
+`docs/sidechannel_crossdomain_poc.md` y `docs/threat_model.md` §8. No es un wrapper de CAT: es una
+**abstracción portable** con garantías explícitas y verificables, independiente del fabricante.
+
+> **Principio rector:** VCS no declara lo que el hardware *promete*; declara lo que el sistema
+> *pudo verificar*. Si mañana se agrega Intel CAT, AMD QoS, otro particionamiento o aislamiento
+> físico, el contrato conceptual no cambia.
+
+---
+
+## 1. Scope y objetivos
+
+Proveer una capa de **aislamiento de recursos microarquitectónicos** (caché/LLC, y en el futuro
+ancho de banda) entre **dominios de seguridad** (host, microVM, sandbox, proceso), con:
+
+- garantías **explícitas** por dominio (no una sola bandera `ISOLATED`);
+- garantías **verificables** (cada una con un estado de evidencia);
+- **fallback que nunca degrada en silencio** las garantías solicitadas.
+
+**Fuera de alcance:** aislamiento de proceso y de memoria (ya provistos por bwrap/microVM, ver
+`threat_model.md` §8), y canales de ejecución especulativa (Spectre/Meltdown/MDS, que son
+Intel-específicos y aquí "Not affected").
+
+## 2. Modelo de amenazas
+
+El atacante ejecuta código en un dominio no confiable e intenta **observar o inferir** el estado de
+caché de otro dominio (canal lateral). Evidencia de esta sesión:
+
+| Canal | Mecanismo | Señal medida |
+|---|---|---|
+| bwrap→host | Flush+Reload vía **libc compartida** (páginas físicas) | **395 ciclos** |
+| guest→host | contención de **L3 compartida** (sin páginas) | **+20 ciclos** |
+
+La **LLC es un recurso compartido** entre dominios aunque las páginas de memoria estén separadas. VCS
+ataca esta superficie.
+
+## 3. Abstracción de aislamiento
+
+```
+cache_space = vcs.create(domain=..., cache_levels=["LLC"], policy="partitioned")
+vcs.assign(cache_space, proceso_o_vcpu)
+vcs.audit(cache_space)
+vcs.verify_isolation(domain_a=..., domain_b=...)
+```
+
+- `create` declara la **intención** (qué niveles de caché, qué política). No implica aislamiento.
+- `assign` vincula un dominio (proceso/vCPU/CLOS) al espacio.
+- `audit` reporta el estado real de las garantías (ver §7).
+- `verify_isolation` ejecuta el protocolo de verificación (§8) y devuelve evidencia.
+
+## 4. Capability discovery
+
+VCS detecta qué puede ofrecer el hardware **antes** de prometer nada:
+
+- flags de CPU (`cat_l3`, `cdp_l3`, `mba`, `rdt_a`, `cqm_llc` en AMD QoS; equivalentes Intel RDT);
+- interfaz del kernel (`/sys/fs/resctrl` montada, `info/L3/*`, `num_closids`, `cbm_mask`);
+- capacidad de medición (contadores PMU para verificación — p. ej. `l2_cache_req_stat.ic_dc_miss_in_l2`).
+
+**Regla:** la *presencia* de un flag no es *disponibilidad* operativa. Se confirma montando `resctrl`
+y leyendo capacidades reales (esta sesión lo verificó: flags presentes pero `resctrl` desmontado).
+
+## 5. Backend CAT (AMD QoS / Intel RDT)
+
+Partición de **vías de la LLC** por clase de servicio (CLOS), con máscaras disjuntas.
+
+- **Qué da:** `CAPACITY_ISOLATION` — un dominio no puede **desalojar** las líneas asignadas a otro.
+- **Evidencia (medida):** contención +306 → +114 ciclos (**~2.7x de reducción**).
+- **Qué NO da:** `TIMING_ISOLATION` — queda residual **+114 ciclos** (ver §7).
+
+## 6. Backend MBA (Memory Bandwidth Allocation)
+
+Limita el **ancho de banda** de DRAM por clase de servicio.
+
+- **Hipótesis a verificar:** puede reducir la contención de ancho de banda (parte del residual +114).
+- **NO prometer** que MBA garantiza `TIMING_ISOLATION`: su eficacia **debe verificarse
+  experimentalmente** antes de declararla.
+
+## 7. Garantías y niveles de aislamiento
+
+`VERIFIED_ISOLATION` **no es una tercera modalidad** equivalente a las otras dos: es un **estado de
+evidencia** aplicado **individualmente a cada garantía**.
+
+```
+VCS_ISOLATION_REPORT
+├── CAPACITY_ISOLATION
+│   ├── requested: true
+│   ├── available: true
+│   └── verified: true        # CAT medido (+306→+114)
+├── TIMING_ISOLATION
+│   ├── requested: true
+│   ├── available: false      # CAT no la provee; MBA sin verificar
+│   └── verified: false       # residual +114 ciclos
+└── OVERALL_STATUS: PARTIAL
+```
+
+Un sistema **nunca** informa `ISOLATED` por haber conseguido solo `CAPACITY_ISOLATION`. El estado
+global es el mínimo de las garantías solicitadas y verificadas.
+
+## 8. Verification protocol
+
+Cada garantía se verifica con un experimento reproducible (condiciones de validez registradas: CPU,
+microcódigo, kernel, SMT, pinning, máscaras):
+
+1. **Control** (probe en su partición, sin actividad del otro dominio) — descarta confundido de
+   capacidad.
+2. **Particionado** (actividad del otro dominio en vías disjuntas) — mide el residual.
+3. **Baseline** (ambos sin partición) — mide la contención total.
+4. **Idle** (probe solo) — referencia.
+
+**Criterio:** `CAPACITY_ISOLATION` verificada si el residual particionado **baja significativamente**
+respecto del baseline. `TIMING_ISOLATION` verificada **solo si el residual particionado desaparece**
+respecto del control. Resultado inconcluso = no declarar ni éxito ni fracaso.
+
+## 9. Degradación y fallback
+
+- Si una garantía solicitada **no está disponible**, VCS **declara el dominio como no aislado**
+  respecto de esa garantía (no lo reporta como aislado parcialmente en silencio).
+- El fallback (page coloring, separación temporal) **no** sustituye silenciosamente a CAT: si se usa,
+  se reporta el mecanismo real y su garantía efectiva.
+
+## 10. Auditabilidad y evidencia
+
+VCS emite un **registro de evidencia** por verificación: condiciones de validez, máscaras, señales
+medidas y conclusión por garantía. La evidencia es **medible y reproducible** (no una promesa del
+hardware). Limitación conocida: el contador de miss de L3 (`amd_l3` PMU) no está expuesto por este
+kernel, así que L3-vs-DRAM se mide por latencia (con su solapamiento).
+
+## 11. Portabilidad entre arquitecturas
+
+El contrato (`create/assign/audit/verify_isolation` + `VCS_ISOLATION_REPORT`) es **independiente del
+fabricante**. Los backends (CAT, MBA, y futuros) son intercambiables; un backend nuevo solo aporta si
+pasa el mismo protocolo de verificación.
+
+## 12. Conformance tests
+
+El experimento CAT de esta sesión es el **primer test de conformidad** de `CAPACITY_ISOLATION`:
+
+| Condición | Resultado (med) |
+|---|---|
+| Idle | 107 |
+| Control (probe `00ff`, sin hammer) | 114 |
+| Particionado (hammer `ff00` + probe `00ff`) | 228 |
+| Baseline (ambos `ffff`) | 420 |
+
+Conclusión de conformidad: `CAPACITY_ISOLATION` ✅ (2.7x), `TIMING_ISOLATION` ❌ (residual +114).
+
+---
+
+## Normas (no negociables)
+
+1. **Mitigación ≠ aislamiento absoluto.** 420→228 es reducción, no ausencia.
+2. **No atribuir todo el residual a DRAM todavía.** Es consistente con los datos, pero exige
+   contadores de LLC misses/tráfico/ancho de banda para identificar los mecanismos.
+3. **MBA no promete `TIMING_ISOLATION`** hasta verificarlo experimentalmente.

@@ -238,4 +238,4 @@ distribuciones no solapadas; control negativo host +17). La microVM **reduce** l
 **no elimina** la interferencia microarquitectónica: la LLC sigue siendo compartida. **Partición de
 vías (CAT/AMD QoS)**: mitiga la *capacidad* (+306→+114, ~2.7x) pero **no** el *timing* (residual +114
 por controlador de memoria/interconexión). O sea, `CAPACITY_ISOLATION` sí, `TIMING_ISOLATION` no — el
-límite es de hardware, no de API.
+límite es de hardware, no de API. Especificación de la capa de aislamiento: `docs/vcs_spec.md` (VCS).
