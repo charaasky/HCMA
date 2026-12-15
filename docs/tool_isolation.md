@@ -179,6 +179,15 @@ razonable, pero conviene que sea visible en el log (ver "auditabilidad").
 (`"firecracker"`, `"runsc"` o `"bwrap"`). En fallos, el `estado`/`detalle` identifica el camino
 (p. ej. `SANDBOX_UNAVAILABLE` o "microVM no completó"), aunque sin el campo `sandbox` explícito.
 
+**Salvedad (pin de versión, hallazgo 2026-12-14):** el camino bwrap/host NO verifica en runtime que
+la versión de `lean` resuelta coincida con la pineada (`v4.36.0`): asume que `~/.elan` del host está
+en el estado correcto. Un `elan update`/`elan default` que mueva el default (p. ej. a v4.37.0) rompe
+la garantía sin tocar el repo, y el síntoma es un "incompatible header" del `.olean` (confuso), no un
+"versión esperada v4.36.0, resuelta v4.37.0". A diferencia del camino microVM (que empaqueta el
+toolchain exacto en el `.ext4`), acá el pin es una ilusión si el entorno deriva. Fix pendiente (no
+bloqueante): chequeo explícito de versión antes de ejecutar (`lean --version` vs la esperada) y
+fail-closed con mensaje legible si no coincide.
+
 **Pendiente (sin cablear):** ngspice (sandbox por allowlist, no proceso), openfoam y kicad
 (`subprocess.run` + rlimits). Orden propuesto: openfoam (bwrap alcanzaría) → kicad (evaluar microVM
 por su mayor radio de daño: motor de scripting embebido + parsers de formatos binarios).
