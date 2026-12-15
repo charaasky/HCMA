@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `d3f6ed0`
+- **HEAD:** `1775d2b`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -55,7 +55,7 @@ conformidad, protocolo §8/§12) y MBA.
 2. ✅ Capability discovery y detección de backend operativo — implementado.
 3. Incorporar MBA como backend experimental.
 4. Medir interferencia con contadores de hardware.
-5. Implementar `verify_isolation` (medición de conformidad automatizada, protocolo §8/§12).
+5. ✅ `verify_isolation` (protocolo §8/§12: 4 condiciones, criterio relacional, evidencia auditable) — implementado. La medición completa requiere root (testeable con sudo).
 6. Evaluar aislamiento temporal y posibles alternativas físicas.
 7. Probar portabilidad en otra arquitectura.
 
@@ -63,6 +63,7 @@ conformidad, protocolo §8/§12) y MBA.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · VCS: verify_isolation implementado (paso 5) — protocolo de 4 condiciones (IDLE/CONTROL/PARTITIONED/BASELINE) con probe+hammer C embebidos, criterio RELACIONAL (reducción >= threshold 1.5x), evidencia auditable, fail-closed (sin gcc/root → verified=False). TIMING no verificable con CAT. Ciclo completo crear→asignar→auditar→verificar listo (la medición real requiere root).
 - `2026-12-15` · agente · VCS: backend CAT + capability discovery + reporte fail-closed implementados (`vcs.py`, `test_vcs.py`). Contrato portable create/assign/audit sobre /sys/fs/resctrl; VCS_ISOLATION_REPORT con requested/available/verified por garantía; fail-closed (verified=False sin verify_isolation). Resta: verify_isolation (medición), MBA, portabilidad.
 - `2026-12-15` · agente · VCS registrado como PRÓXIMO FRENTE en SESSION_STATE (espec v0.1 hecha, implementación pendiente): 7 próximos pasos (backend CAT, capability discovery, MBA experimental, medición con contadores, tests de conformidad, aislamiento temporal, portabilidad). Criterio: ningún backend eleva aislamiento sin evidencia.
 - `2026-12-15` · agente · VCS v0.1 especificado (docs/vcs_spec.md): abstracción portable de aislamiento de recursos microarquitectónicos. Garantías CAPACITY_ISOLATION / TIMING_ISOLATION + VERIFIED como estado de evidencia por garantía (no tercera modalidad). Backend CAT (capacidad ✅, timing ❌), MBA como hipótesis a verificar. El experimento CAT es el primer test de conformidad. Principio: VCS declara lo verificado, no lo prometido.
