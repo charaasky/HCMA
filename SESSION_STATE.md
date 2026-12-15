@@ -27,15 +27,16 @@ _(vacío)_
   del operador. · **Evidencia experimental de aislamiento:** ✅ bwrap (openfoam/kicad/ngspice) cubierto
   por `test_sandbox_escape.py` (red-team conductual, 7 vectores CONTAINED); ✅ guest Firecracker (Lean)
   cubierto por `test_tool_guest_escape.py` (5 vectores: net/hcma/dev/proc/root CONTAINED). · **Side-channels
-  microarquitectónicos (baseline verificado):** `sidechannel_flush_reload.py` (Flush+Reload self-observation)
-  confirma canal de cache OBSERVABLE en este host (accuracy 40-68% vs azar 0.4%). Pendiente (no urgente):
-  **exposición cross-domain** (VM↔host / bwrap↔host) — **diseño en `docs/sidechannel_crossdomain_poc.md`**
-  (escenario A: Flush+Reload bwrap↔host vía libc compartida; B: Prime+Probe guest↔host). Tres
-  resultados a conservar como evidencia **independiente**: capacidad de explotación (✅ baseline), eficacia
-  de una mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
+  microarquitectónicos (baseline + cross-domain bwrap verificado):** `sidechannel_flush_reload.py`
+  (Flush+Reload self-observation, canal OBSERVABLE, accuracy 40-68%) + `sidechannel_crossdomain_bwrap.py`
+  (Flush+Reload **bwrap↔host** vía libc compartida, gap 395 ciclos, observable). Pendiente (no urgente):
+  **escenario B guest↔host (Firecracker)** — Prime+Probe, en `docs/sidechannel_crossdomain_poc.md` §5. Tres
+  resultados a conservar como evidencia **independiente**: capacidad de explotación (✅), eficacia de una
+  mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · sidechannel_crossdomain_bwrap.py: PoC cross-domain bwrap↔host (Flush+Reload vía libc compartida) — gap 395 ciclos (bit1=114 vs bit0=509), canal OBSERVABLE. Escenario A de #179 cerrado; resta escenario B (guest↔host). §8 y diseño actualizados. Manifest re-firmado.
 - `2026-12-15` · agente · docs/sidechannel_crossdomain_poc.md: DISEÑO del PoC cross-domain (escenario A Flush+Reload bwrap↔host vía libc compartida; B Prime+Probe guest↔host). Cierra la especificación del último hueco experimental de #179. Puntero añadido en §8.
 - `2026-12-15` · agente · sidechannel_flush_reload.py: PoC Flush+Reload (C embebido) + baseline en §8 — canal de cache OBSERVABLE en este host AMD (accuracy 40-68% vs azar 0.4%). Es self-observation (no cross-domain). Medusa/MDS/Spectre-PHT Intel-específicos ("Not affected" acá). Manifest re-firmado.
 - `2026-12-15` · agente · test_tool_guest_escape.py: red-team CONDUCTUAL del guest Firecracker (Lean) — bootea VM real y corre un `.lean` hostil dentro del guest (5 vectores: net=NO_NET, hcma=HCMA_ABSENT, dev=DEV_MINIMAL, proc<200, root=RO_MOUNT). Hallazgo: el guest arranca SIN PATH (probe usa /bin/sh absoluto); devtmpfs trae /dev/mem propio y sit0 (falsos positivos descartados). Manifest re-firmado.
