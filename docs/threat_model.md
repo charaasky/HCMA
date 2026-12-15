@@ -198,6 +198,17 @@ multi-tenant). El canal lateral microarquitectónico **no** es parte de la garan
 > CPU comparten los workloads), T3 (una comprobación reproducible de mitigaciones activas) y T4 (la
 > aceptación debe tener vencimiento o condición de revisión).
 
+**Criterios de cierre de la verificación experimental (T3)** — *operativos, no conceptuales: aplican
+cuando se ejecute un PoC o prueba de mitigación, para que el resultado sea concluyente sin exponer
+información sensible:*
+1. **Datos sintéticos**: secretos canario sin valor real, en entornos aislados (demostrar la
+   capacidad de recuperación sin filtrar información sensible).
+2. **Condiciones de validez registradas**: modelo/revisión del procesador, microcódigo, kernel,
+   configuración de SMT, topología/asignación de CPU, condiciones de sincronización, y versión +
+   limitaciones del PoC.
+3. **Alcance limitado**: una mitigación validada en un procesador/configuración **no** se extrapola
+   automáticamente a otros hosts.
+
 **Separación de dominios:** este riesgo es **independiente** de la arquitectura de memoria, auditoría
 y persistencia de HCMA. Una memoria perfectamente versionada y auditada **no** impide que el
 procesador filtre información *antes* de que llegue a cualquier mecanismo de auditoría — no confundir
