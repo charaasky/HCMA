@@ -127,6 +127,13 @@ L3 compartida**, no ruido de scheduler/frecuencia. Es ~20x más débil que el ca
 Flush+Reload (395 ciclos), pero es una **detección preliminar consistente**, no una extracción de
 información. La recuperación de canario (Prime+Probe multi-set) sigue sin reproducirse.
 
+**Experimento CAT (AMD QoS) vs contención (medido 2026-12-15):** partición de vías de L3 con
+`resctrl` (`host=00ff`, `guest=ff00`), probe de 1MB (sin confundido de capacidad). Resultados:
+IDLE 107 · CONTROL (probe en 00ff, sin hammer) 114 · **PARTITIONED (hammer ff00 + probe 00ff) 228** ·
+BASELINE (ambos ffff) 420. **CAT da `CAPACITY_ISOLATION`** (+306→+114, ~2.7x de reducción) pero **NO
+`TIMING_ISOLATION`** (residual +114 ciclos por controlador de memoria/interconexión compartidos).
+Para VCS: la partición de vías mitiga capacidad, no timing — el límite es de hardware, no de API.
+
 **Interpretación (honesta, §8):** esto es un resultado **NEGATIVO** — el Prime+Probe estándar no se
 reproduce en este hardware. **NO** demuestra ausencia de canal (un PoC que no logra explotar no
 demuestra que esté mitigado, §8); demuestra que las técnicas estándar (diseñadas para L3 inclusiva

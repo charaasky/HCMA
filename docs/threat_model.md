@@ -235,4 +235,7 @@ forma **independiente**, y la evidencia experimental de esta sesión
 **Evidencia medida (2026-12-15):** bwrap→host (libc compartida) = Flush+Reload **395 ciclos**;
 guest Firecracker→host (memoria separada) = contención L3 **+20 ciclos** (idle 70 vs hammer 90,
 distribuciones no solapadas; control negativo host +17). La microVM **reduce** la señal (~20x) pero
-**no elimina** la interferencia microarquitectónica: la LLC sigue siendo compartida.
+**no elimina** la interferencia microarquitectónica: la LLC sigue siendo compartida. **Partición de
+vías (CAT/AMD QoS)**: mitiga la *capacidad* (+306→+114, ~2.7x) pero **no** el *timing* (residual +114
+por controlador de memoria/interconexión). O sea, `CAPACITY_ISOLATION` sí, `TIMING_ISOLATION` no — el
+límite es de hardware, no de API.
