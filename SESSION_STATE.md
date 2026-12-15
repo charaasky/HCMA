@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `7d61277`
+- **HEAD:** `974c4ec`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -26,13 +26,16 @@ _(vacío)_
   actualización que repite el pin inicial, conexión con `inventario:binario:*`). Revisión periódica
   del operador. · **Evidencia experimental de aislamiento:** ✅ bwrap (openfoam/kicad/ngspice) cubierto
   por `test_sandbox_escape.py` (red-team conductual, 7 vectores CONTAINED); ✅ guest Firecracker (Lean)
-  cubierto por `test_tool_guest_escape.py` (5 vectores: net/hcma/dev/proc/root CONTAINED). Pendiente (no
-  urgente): **side-channels microarquitectónicos** (PoC contra el host), con los criterios de cierre de §8 —
-  tarea **distinta** de la suite funcional. Tres resultados a conservar como evidencia **independiente**:
-  capacidad de explotación, eficacia de una mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
+  cubierto por `test_tool_guest_escape.py` (5 vectores: net/hcma/dev/proc/root CONTAINED). · **Side-channels
+  microarquitectónicos (baseline verificado):** `sidechannel_flush_reload.py` (Flush+Reload self-observation)
+  confirma canal de cache OBSERVABLE en este host (accuracy 40-68% vs azar 0.4%). Pendiente (no urgente):
+  **exposición cross-domain** (VM↔host / bwrap↔host) — el baseline self-observation no la demuestra. Tres
+  resultados a conservar como evidencia **independiente**: capacidad de explotación (✅ baseline), eficacia
+  de una mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · sidechannel_flush_reload.py: PoC Flush+Reload (C embebido) + baseline en §8 — canal de cache OBSERVABLE en este host AMD (accuracy 40-68% vs azar 0.4%). Es self-observation (no cross-domain). Medusa/MDS/Spectre-PHT Intel-específicos ("Not affected" acá). Manifest re-firmado.
 - `2026-12-15` · agente · test_tool_guest_escape.py: red-team CONDUCTUAL del guest Firecracker (Lean) — bootea VM real y corre un `.lean` hostil dentro del guest (5 vectores: net=NO_NET, hcma=HCMA_ABSENT, dev=DEV_MINIMAL, proc<200, root=RO_MOUNT). Hallazgo: el guest arranca SIN PATH (probe usa /bin/sh absoluto); devtmpfs trae /dev/mem propio y sit0 (falsos positivos descartados). Manifest re-firmado.
 - `2026-12-15` · agente · test_sandbox_escape.py: red-team CONDUCTUAL del sandbox bwrap (run_sandboxed) — 7 vectores (leer canario host, red, escribir fuera de /work, capabilities, env, /proc, /dev) con payload sintético dentro del sandbox; todos CONTAINED. Evidencia experimental para #179 (frente aislamiento bwrap). Manifest re-firmado. Pendiente aún: escape del guest Firecracker + side-channels microarquitectónicos.
 - `2026-12-15` · agente · threat_model.md §8: criterios de cierre de la verificación experimental (T3) — datos sintéticos (canarios sin valor real), condiciones de validez registradas (CPU/microcódigo/kernel/SMT/topología/sincronización/versión+límites del PoC), alcance limitado (no extrapolar a otros hosts). Operativos, no conceptuales. Próximo paso (no urgente): evidencia experimental, distinta de la suite funcional.
