@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `8fc33c9`
+- **HEAD:** `aacd909`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -37,8 +37,31 @@ _(vacío)_
   resultados a conservar como evidencia **independiente**: capacidad de explotación (✅), eficacia de una
   mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
 
+## Próximo frente: VCS (Verified Compute Separation)
+
+**Estado:** especificación v0.1 completada (`docs/vcs_spec.md`) · **implementación pendiente**.
+
+**Completado**
+- Contrato portable `create/assign/audit/verify_isolation`.
+- Backend CAT documentado.
+- Test experimental de `CAPACITY_ISOLATION` (420→228, ~2.7x).
+- Distinción normativa entre capacidad y timing.
+- Modelo de evidencia por garantía (`requested/available/verified`).
+
+**Próximos pasos**
+1. Implementar el backend CAT.
+2. Desarrollar capability discovery y detección de backend operativo.
+3. Incorporar MBA como backend experimental.
+4. Medir interferencia con contadores de hardware.
+5. Implementar tests de conformidad automatizados.
+6. Evaluar aislamiento temporal y posibles alternativas físicas.
+7. Probar portabilidad en otra arquitectura.
+
+**Criterio de aceptación:** ningún backend puede elevar el nivel de aislamiento declarado sin evidencia verificable.
+
 ## Historial de ediciones
 
+- `2026-12-15` · agente · VCS registrado como PRÓXIMO FRENTE en SESSION_STATE (espec v0.1 hecha, implementación pendiente): 7 próximos pasos (backend CAT, capability discovery, MBA experimental, medición con contadores, tests de conformidad, aislamiento temporal, portabilidad). Criterio: ningún backend eleva aislamiento sin evidencia.
 - `2026-12-15` · agente · VCS v0.1 especificado (docs/vcs_spec.md): abstracción portable de aislamiento de recursos microarquitectónicos. Garantías CAPACITY_ISOLATION / TIMING_ISOLATION + VERIFIED como estado de evidencia por garantía (no tercera modalidad). Backend CAT (capacidad ✅, timing ❌), MBA como hipótesis a verificar. El experimento CAT es el primer test de conformidad. Principio: VCS declara lo verificado, no lo prometido.
 - `2026-12-15` · agente · experimento CAT (AMD QoS) vs contención: partición de vías L3 (host=00ff, guest=ff00). CAT da CAPACITY_ISOLATION (+306→+114, ~2.7x) pero NO TIMING_ISOLATION (residual +114 por controlador de memoria/interconexión). Hallazgo para VCS: la partición mitiga capacidad, no timing — límite de hardware. Documentado en sidechannel_crossdomain_poc.md + threat_model §8.
 - `2026-12-15` · agente · validación estadística del +20: 15 muestras, distribuciones NO solapadas (idle 70 [69-72] vs guest hammer 90 [85-97]). Control negativo: host hammer en otro núcleo +17 (87) → confirma contención de L3 compartida, no ruido. Corregido el +6 (subestimación de 1 muestra). Tres propiedades de aislamiento (proceso/memoria/microarquitectónico) añadidas a threat_model.md §8: microVM da memoria separada (reduce señal ~20x) pero NO aislamiento microarquitectónico.
