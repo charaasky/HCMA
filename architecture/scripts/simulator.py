@@ -24,10 +24,13 @@ import subprocess
 import tempfile
 import hashlib
 
+from sandbox import run_sandboxed, sandbox_available
+
 DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
-NGSPICE_BIN = os.path.join(DEP, "ngspice", "usr", "bin", "ngspice")
-NGSPICE_LIB = os.path.join(DEP, "ngspice", "usr", "lib", "x86_64-linux-gnu")
-NGSPICE_SCRIPTS = os.path.join(DEP, "ngspice", "usr", "share", "ngspice", "scripts")
+NGSPICE_ROOT = os.path.join(DEP, "ngspice")
+NGSPICE_BIN = os.path.join(NGSPICE_ROOT, "usr", "bin", "ngspice")
+NGSPICE_LIB = os.path.join(NGSPICE_ROOT, "usr", "lib", "x86_64-linux-gnu")
+NGSPICE_SCRIPTS = os.path.join(NGSPICE_ROOT, "usr", "share", "ngspice", "scripts")
 
 
 def _environment():
@@ -35,6 +38,13 @@ def _environment():
     env["LD_LIBRARY_PATH"] = NGSPICE_LIB + ":" + env.get("LD_LIBRARY_PATH", "")
     env["SPICE_SCRIPTS"] = NGSPICE_SCRIPTS
     return env
+
+
+def _bwrap_env():
+    """Env mínimo para el sandbox bwrap. `run_sandboxed` usa --clearenv, así que solo pasamos
+    lo que ngspice necesita (libs vendoreadas + scripts), sin heredar el env del proceso
+    (evita leaks de API keys / HOME real)."""
+    return {"LD_LIBRARY_PATH": NGSPICE_LIB, "SPICE_SCRIPTS": NGSPICE_SCRIPTS}
 
 
 def _resource_limits():
@@ -65,20 +75,19 @@ def version_ngspice() -> str:
 
 
 def _correr_raw(netlist, timeout=60):
-    """Runs ngspice -b on `netlist` in a temp dir, with SANDBOX (resource limits and
-    isolated environment). Returns the temp directory."""
+    """Runs ngspice -b on `netlist` in a temp dir, in bwrap (process isolation) + resource limits.
+    Returns the temp directory. Fail-closed: sin bwrap, no corre."""
     tmp = tempfile.mkdtemp(prefix="ngspice_")
     try:
         cir = os.path.join(tmp, "net.cir")
         with open(cir, "w") as f:
             f.write(netlist)
-        env = _environment()
-        # isolation: HOME to a temp dir (not the real home, where the key is)
-        env["HOME"] = tmp
-        env["TMPDIR"] = tmp
-        subprocess.run([NGSPICE_BIN, "-b", cir], capture_output=True, text=True,
-                       env=env, cwd=tmp, timeout=timeout,
-                       preexec_fn=_resource_limits())
+        if not sandbox_available():
+            raise RuntimeError("ngspice: bwrap no disponible (sandbox fail-closed)")
+        run_sandboxed(tmp, [NGSPICE_BIN, "-b", "net.cir"],
+                      ro_bind=[(NGSPICE_ROOT, NGSPICE_ROOT)],
+                      env=_bwrap_env(), timeout=timeout,
+                      preexec_fn=_resource_limits())
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -113,12 +122,14 @@ def parsear_netlist(netlist, timeout=30):
         cir = os.path.join(tmp, "net.cir")
         with open(cir, "w") as f:
             f.write(netlist)
-        env = _environment()
-        env["HOME"] = tmp
-        env["TMPDIR"] = tmp
-        r = subprocess.run([NGSPICE_BIN, "-b", cir], capture_output=True, text=True,
-                           env=env, cwd=tmp, timeout=timeout,
-                           preexec_fn=_resource_limits())
+        if not sandbox_available():
+            return {"parse_ok": False, "returncode": -1,
+                    "stdout": "", "stderr": "ngspice: bwrap no disponible (sandbox fail-closed)",
+                    "error_linea": None}
+        r = run_sandboxed(tmp, [NGSPICE_BIN, "-b", "net.cir"],
+                          ro_bind=[(NGSPICE_ROOT, NGSPICE_ROOT)],
+                          env=_bwrap_env(), timeout=timeout,
+                          preexec_fn=_resource_limits())
         stdout = r.stdout or ""
         stderr = r.stderr or ""
         out = stdout + "\n" + stderr

@@ -1,5 +1,5 @@
 {
- "commit": "fa6ce7f41558365bddaddbc7f04d51a88e881d26",
+ "commit": "d5cb8f0f38ec275df7641150f532040b9d14575e",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
@@ -178,7 +178,7 @@
   "architecture/scripts/capabilities.py": "a550be5bc71a9559ccbd6bce08c4cd1bab5224b044712aab769d81401b9319aa",
   "architecture/scripts/checkpoint_cutover.py": "6094140d329cb0917cd64e24370cb556973a587e1059024e53820350c672bbca",
   "architecture/scripts/component_selector.py": "a0ae32d5a1ef51a2cb2d71d82472defb96e3349adf85c5e05a3dec24211f5dea",
-  "architecture/scripts/connectors.py": "9b7246cf14d9ae773ffab45a6e761c96efe461e6fbb319485a172b70988bc064",
+  "architecture/scripts/connectors.py": "2e3fd4a6ffb02d3434ff4e46fcb54734fdbc5376997ec7323e1b4090b77da8be",
   "architecture/scripts/cross_check.py": "467a259334ba7948aac03546c5fa841c231c6edfcb2c2915fbb0149c82bc6181",
   "architecture/scripts/cvt_circuit.py": "44b7232e067af1a64ae5c31eb3166adcf5bd7df598b6511703572c5b86dc74ae",
   "architecture/scripts/cvt_domain.py": "e61a6af80291569e67d6750b0e9e51049da2fc10a8b8c5ed6e176f929bcd9f38",
@@ -343,7 +343,7 @@
   "architecture/scripts/signature_scheme.py": "1101fbcd8568cb077d0beab9a394a98ed4447cd28020611ab01de07a7b0e58f5",
   "architecture/scripts/signed_manifest.py": "d8d5898f3fabcc5f23661c29a5596a96b55ec5f2784c5027f378bb7af4bde491",
   "architecture/scripts/signer_uid.py": "c46660735b2de4022e85b3e23ed87a84d83dcaae04918140167aeaec70dc22e5",
-  "architecture/scripts/simulator.py": "b7a07ed4ecfcdf95127702317ae95aa75fd223068da51fa31c0d59135192b672",
+  "architecture/scripts/simulator.py": "79ccc1ae7662ba130def6d063f5f4456b5126915a95fd6e3fefd226171a7ba0d",
   "architecture/scripts/skill_builder.py": "a195d82ffd9af93e71cc940298fece72c84bff62a47df69dc0d73f9f7e16b6c6",
   "architecture/scripts/skill_lib.py": "74e86f9076f96b5964f8fd73d38af0b05402fa27cdb5ce116a1b1391ea10e7fd",
   "architecture/scripts/slug_canon.py": "25cefa72df424a6884aab1565dec7814481d1e5711fdd3a1be48c365877d3a4b",

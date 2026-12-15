@@ -158,6 +158,10 @@ def connector_ngspice(artifacto):
     (fc, resonancia, THD) la hace `physical_verifier.py` con plantillas de topología conocida,
     no este conector genérico (que no conoce el observable)."""
     try:
+        # Sandbox bwrap (fail-closed): sin bwrap, ngspice NO corre fuera del host.
+        if not sandbox_available():
+            return {"ok": False, "detalle": "ngspice: bwrap no disponible (sandbox fail-closed)",
+                    "herramienta": "ngspice"}
         import simulator as SIM
         netlist = artifacto.get("netlist", "")
         if not netlist:
