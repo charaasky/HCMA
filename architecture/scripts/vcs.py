@@ -150,11 +150,10 @@ def _available(garantia, caps):
 
 
 def _overall(guarantees):
-    requested = [g for g, st in guarantees.items() if st["requested"]]
-    if not requested:
-        return NOT_ISOLATED
-    verified = [g for g in requested if guarantees[g]["verified"]]
-    if len(verified) == len(requested):
+    # ISOLATED requiere TODAS las garantías verificadas (capacidad Y timing), no solo las
+    # `requested`. Un sistema nunca informa ISOLATED por haber conseguido solo CAPACITY_ISOLATION.
+    verified = [g for g in GUARANTEES if guarantees[g].get("verified")]
+    if len(verified) == len(GUARANTEES):
         return ISOLATED
     if verified:
         return PARTIAL

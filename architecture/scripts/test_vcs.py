@@ -56,6 +56,15 @@ def main():
     v = VCS.verify_isolation(fake, fake)
     check("verify_isolation no eleva verified (no implementado)", v["verified"] is False, v)
 
+    # regression: marcar CAPACITY verificada NO debe reportar ISOLATED (solo PARTIAL).
+    fake.mark_verified(VCS.CAPACITY_ISOLATION)
+    rep2 = VCS.audit(fake, requested=(VCS.CAPACITY_ISOLATION,))
+    check("CAPACITY verified -> overall PARTIAL (no ISOLATED)",
+          rep2["overall_status"] == VCS.PARTIAL, rep2["overall_status"])
+    check("CAPACITY verified -> verified=True",
+          rep2["guarantees"][VCS.CAPACITY_ISOLATION]["verified"] is True,
+          rep2["guarantees"][VCS.CAPACITY_ISOLATION])
+
     # ── backend CAT real (solo root + resctrl montado) ──
     if os.geteuid() == 0 and mounted:
         caps = VCS.capability_discovery()
