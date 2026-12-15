@@ -70,6 +70,17 @@ def main():
           rep2["guarantees"][VCS.CAPACITY_ISOLATION]["verified"] is True,
           rep2["guarantees"][VCS.CAPACITY_ISOLATION])
 
+    # adversarial (objetivo #1): marcar una garantía NO disponible (TIMING) como verificada NO debe
+    # reportarse verified=True ni ISOLATED — `verified` implica `available` (fail-closed del reporte).
+    fake2 = VCS.CacheSpace("fake2", "fake2", ["LLC"], "partitioned", VCS.BACKEND_CAT, "/nonexistent")
+    fake2.mark_verified(VCS.TIMING_ISOLATION)
+    rep3 = VCS.audit(fake2, requested=(VCS.TIMING_ISOLATION,))
+    check("adversarial: TIMING marcada pero available=False -> verified=False",
+          rep3["guarantees"][VCS.TIMING_ISOLATION]["verified"] is False,
+          rep3["guarantees"][VCS.TIMING_ISOLATION])
+    check("adversarial: overall NO es ISOLATED aunque se marque TIMING",
+          rep3["overall_status"] != VCS.ISOLATED, rep3["overall_status"])
+
     # ── portabilidad (paso 7): fail-closed en hardware SIN backend + parseo vendor-neutral ──
     _orig_resctrl = VCS.RESCTRL
     _orig_mounted = VCS._resctrl_mounted
@@ -116,6 +127,31 @@ def main():
     finally:
         VCS.RESCTRL = _orig_resctrl
         VCS._resctrl_mounted = _orig_mounted
+
+    # adversarial (objetivo #1): create() solo escribe el recurso disponible (CAT sin MBA => sin MB).
+    _saved_cd = VCS.capability_discovery
+    _saved_resctrl = VCS.RESCTRL
+    tmp_cat = tempfile.mkdtemp(prefix="vcs_catonly_")
+    try:
+        VCS.RESCTRL = tmp_cat
+        VCS.capability_discovery = lambda: {
+            "resctrl_mounted": True,
+            "l3": {"cbm_mask": "ffff", "num_closids": "16"},
+            "mba": {},
+            "backends": {
+                VCS.BACKEND_CAT: {"available": True, "detail": "L3 cbm=ffff"},
+                VCS.BACKEND_MBA: {"available": False, "detail": "MB no operativo"},
+            },
+        }
+        sp = VCS.create("catonly", name="catonly", mask="00ff")
+        with open(f"{tmp_cat}/catonly/schemata", encoding="utf-8") as f:
+            schema = f.read()
+        check("create CAT sin MBA: no escribe MB", "MB:0=" not in schema, schema)
+        check("create CAT sin MBA: escribe L3", "L3:0=00ff" in schema, schema)
+    finally:
+        VCS.capability_discovery = _saved_cd
+        VCS.RESCTRL = _saved_resctrl
+        shutil.rmtree(tmp_cat, ignore_errors=True)
 
     # ── backend CAT real (solo root + resctrl montado) ──
     if os.geteuid() == 0 and mounted:

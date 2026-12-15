@@ -130,8 +130,12 @@ def create(domain, *, name=None, cache_levels=("LLC",), policy="partitioned",
             raise VCSUnavailable(f"CAT no operativo: {cat['detail']}")
         os.makedirs(group, exist_ok=True)
         cbm = mask or caps["l3"].get("cbm_mask", "ffff")
+        # Solo se escribe el recurso que existe: en HW con CAT sin MBA, "MB:0=..." sería EINVAL.
+        lines = [f"L3:0={cbm}"]
+        if caps["backends"][BACKEND_MBA]["available"]:
+            lines.append("MB:0=2048")
         with open(f"{group}/schemata", "w", encoding="utf-8") as f:
-            f.write(f"L3:0={cbm}\nMB:0=2048\n")
+            f.write("\n".join(lines) + "\n")
         return CacheSpace(name, domain, cache_levels, policy, BACKEND_CAT, group)
     if backend == BACKEND_MBA:
         mba = caps["backends"][BACKEND_MBA]
@@ -140,8 +144,11 @@ def create(domain, *, name=None, cache_levels=("LLC",), policy="partitioned",
         if mba_value is None:
             raise ValueError("backend MBA requiere mba_value (throttle de ancho de banda)")
         os.makedirs(group, exist_ok=True)
+        lines = [f"MB:0={mba_value}"]
+        if caps["backends"][BACKEND_CAT]["available"]:
+            lines.insert(0, "L3:0=ffff")
         with open(f"{group}/schemata", "w", encoding="utf-8") as f:
-            f.write(f"L3:0=ffff\nMB:0={mba_value}\n")
+            f.write("\n".join(lines) + "\n")
         return CacheSpace(name, domain, cache_levels, policy, BACKEND_MBA, group)
     raise ValueError(f"backend desconocido: {backend}")
 
@@ -186,10 +193,13 @@ def audit(space, *, requested=(CAPACITY_ISOLATION,)):
     caps = capability_discovery()
     guarantees = {}
     for g in GUARANTEES:
+        avail = _available(g, space, caps)
         guarantees[g] = {
             "requested": g in requested,
-            "available": _available(g, space, caps),
-            "verified": bool(space._verified.get(g)),
+            "available": avail,
+            # `verified` IMPLICA `available`: una garantía no disponible nunca se reporta verificada,
+            # aunque alguien llame mark_verified() directamente (fail-closed del reporte).
+            "verified": avail and bool(space._verified.get(g)),
         }
     return {
         "domain": space.domain,
