@@ -106,3 +106,35 @@ Cada invariante tiene un **test adversarial** en el repo y/o una **falla inyecta
 (`architecture/benchmark/faults.py`). El criterio de aceptación es: `FalseAcceptance == 0` y
 `FalseRejection == 0` en las familias GOVERN/VERIFY, y la detección de escape medida como
 **tasa de atribución** (no de prevención).
+
+## 8. Hardware side-channels (fuera del alcance lógico)
+
+El aislamiento construido (vsock controlado, rootfs RO, bwrap, microVM con pin fail-closed) ataca
+**canales lógicos y explícitos**: red, filesystem, syscalls, ejecución de tools. **Ninguna** de esas
+capas toca los **canales físicos** entre VMs del mismo host, que no pasan por ningún socket, archivo
+ni syscall monitoreable — viven en el hardware compartido (caché, DRAM, buffers internos de la CPU).
+
+| Canal | Mecanismo | Relevancia para microVMs |
+|---|---|---|
+| Caché (Flush+Reload, Prime+Probe) | Dos VMs en el mismo host comparten L3; patrones de acceso filtran señal | ✅ aplica a microVMs colocalizadas |
+| Rowhammer | Acceso repetido a filas adyacentes de DRAM altera bits | ⚠️ parcial (ECC/TRR mitigan; variantes persisten) |
+| Ejecución especulativa (Meltdown, Spectre, MDS/RIDL/ZombieLoad) | Leer memoria de otro contexto vía buffers internos de la CPU | ✅ la familia más relevante: cruza contextos sin canal monitoreable |
+
+**Evidencia concreta (no solo riesgo teórico):** el paper *"Microarchitectural Security of AWS
+Firecracker VMM"* demuestra **Medusa**, una variante explotable **entre microVMs distintas**, que
+las mitigaciones recomendadas por la propia documentación de Firecracker no cubren, y que persiste
+en 1.0.0 y 1.4.0. *(Pregunta abierta: verificar si AWS respondió/patcheó públicamente.)*
+
+**Mitigaciones aplicables (costo creciente):**
+
+1. **SMT off** — barato, alto impacto contra cache side-channels.
+2. **Microcódigo/kernel actualizados** — mantenimiento continuo (mitiga ejecución especulativa), no
+   una solución única.
+3. **Partición de caché (Intel CAT)** — aísla L3 entre VMs (más esfuerzo).
+4. **Aislamiento físico completo** (máquinas separadas) — el techo, solo si el riesgo lo justifica.
+
+**Decisión de alcance (aceptación de riesgo):** hoy todo corre en **un solo host de desarrollo** (no
+multi-tenant). El canal físico entre VMs del mismo host **no** es parte de la garantía actual: queda
+**aceptado y documentado** como residual. Si el proyecto pasa a multi-tenant (varios tenants no
+confiables en un mismo host), este modelo debe **revisarse**: el canal físico deja de ser un riesgo
+teórico y se vuelve el ataque primario.

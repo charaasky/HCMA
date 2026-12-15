@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `410cb46`
+- **HEAD:** `2729a52`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -28,6 +28,7 @@ _(vacío)_
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · hardware side-channels DOCUMENTADOS en `threat_model.md` §8: canal físico (caché/Rowhammer/ejecución especulativa) fuera del alcance lógico; Medusa (Firecracker) citado como evidencia con pregunta abierta (respuesta AWS); aceptado para single-host, revisar si multi-tenant.
 - `2026-12-15` · agente · rotación por CVE DOCUMENTADA: `docs/cve_rotation.md` (disparador manual, registro, flujo de actualización, conexión con inventario). Pendiente: revisión periódica del operador.
 - `2026-12-15` · agente · cross-day VERIFICADO a 1 día: build por red hoy == `a155d978` (mirror Debian + elan-init.sh no driftaron). Pin de snapshot queda para ventanas largas.
 - `2026-12-15` · agente · ngspice aislado en bwrap (run_sandboxed, fail-closed) (`c9cce06`): simulator.py (_correr_raw + parsear_netlist) + connector_ngspice. Test: simulator 5/0 + connectors 30/0.
