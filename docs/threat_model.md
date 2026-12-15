@@ -122,19 +122,19 @@ ni syscall monitoreable — viven en el hardware compartido (caché, DRAM, buffe
 
 **Evidencia concreta (no solo riesgo teórico):** el paper *"Microarchitectural Security of AWS
 Firecracker VMM for Serverless Cloud Platforms"* (arXiv:2311.15999, Weissman, Tiemann, Eisenbarth,
-Sunar — WPI + U. Lübeck, 2023) demuestra **Medusa**, una variante de MDS explotable **desde dentro
-de VMs de Firecracker** aunque el host no la tenga presente, y que la mitigación de kernel
-correspondiente **no figura** en las recomendaciones de configuración de host de AWS para
-Firecracker. Conclusión del paper: la virtualización de Firecracker tiene **poco efecto** sobre los
-ataques microarquitectónicos y las guías de seguridad de AWS son **insuficientes**. **No se encontró
-respuesta pública formal de AWS** al paper; un trabajo posterior (2026, sobre sandboxes de código
-para IA) cita el mismo hallazgo y lo **excluye de su propio alcance** con el mismo criterio que
-usamos acá: aceptable en single-tenant, a revisar en multi-tenant.
+Sunar — WPI + U. Lübeck, 2023) prueba dos casos concretos: **(1)** una variante de **Medusa** (MDS)
+que amenaza a VMs de Firecracker pero no a procesos fuera de ellas, y no está mitigada por las
+defensas que AWS recomienda; **(2)** una variante de **Spectre-PHT** que sigue explotable incluso
+con las contramedidas recomendadas y **SMT deshabilitado**. Conclusión del paper: AWS **sobrestima**
+la seguridad inherente de Firecracker y da guías **incompletas**. **No se encontró respuesta pública
+formal de AWS** al paper; un trabajo posterior (2026, sobre sandboxes de código para IA) cita el
+mismo hallazgo y lo **excluye de su propio alcance** con el mismo criterio que usamos acá: aceptable
+en single-tenant, a revisar en multi-tenant.
 
 **Mitigaciones aplicables (costo creciente):**
 
 1. **SMT off** — reduce la superficie de cache side-channels, pero **insuficiente por sí solo** (el
-   propio paper de Medusa muestra que deshabilitar SMT no basta contra las variantes de MDS).
+   paper muestra una variante Spectre-PHT explotable incluso con SMT deshabilitado).
 2. **Microcódigo/kernel actualizados** — mantenimiento continuo (mitiga ejecución especulativa), no
    una solución única.
 3. **Partición de caché (Intel CAT)** — aísla L3 entre VMs (más esfuerzo).
