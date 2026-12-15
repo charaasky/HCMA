@@ -12,11 +12,17 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `a66722c`
+- **HEAD:** `63bf6de`
 - **en-vuelo:** _(nada)_
-- **pendiente:** decisión microVM/gVisor para kicad · reproducibilidad del build de Lean · chequeo de versión fail-closed (nota en `docs/tool_isolation.md` §5)
+- **pendiente:**
+  1. reproducibilidad del build de Lean
+  2. chequeo de versión fail-closed (nota en `docs/tool_isolation.md` §5)
+  3. unificar `lean_verifier._bwrap` con `run_sandboxed()` (dedupe; re-correr tests de Lean)
+- **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
+  necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap).
 
 ## Historial de ediciones
 
+- `2026-12-14` · agente · ítem 2 hecho: kicad en bwrap (`sch export pdf` verificado; microVM/gVisor a reserva futura).
 - `2026-12-14` · agente · ítem 1 hecho: `run_sandboxed()` genérico + `connector_openfoam` en bwrap (`a66722c`).
 - `2026-12-14` · agente (sesión de cierre) · creado. Tanda cerrada: gap 1, Lean (tiempos KVM), benchmark canary, kicad parcheado, 2 incidentes resueltos (force-push + drift de versión Lean).
