@@ -343,6 +343,9 @@ def connector_kicad(artifacto):
     if kicad_cli is None:
         return {"ok": False, "detalle": "kicad-cli no instalado (no resuelto por PATH)",
                 "herramienta": "kicad"}
+    if not sandbox_available():
+        return {"ok": False, "detalle": "bwrap no disponible (sandbox fail-closed)",
+                "herramienta": "kicad"}
     tmp = tempfile.mkdtemp(prefix="kicad_")
     sch = os.path.join(tmp, "esq.kicad_sch")
     pdf = os.path.join(tmp, "esq.pdf")
@@ -424,19 +427,14 @@ def connector_kicad(artifacto):
     with open(sch, "w", encoding="utf-8") as f:
         f.write("\n".join(content))
 
-    # Entorno aislado (calcado de connector_openfoam): no heredar HOME/TMPDIR del plano confiable.
-    env = dict(os.environ)
-    env["HOME"] = "/tmp"
-    env["TMPDIR"] = "/tmp"
-
-    # export to PDF
+    # export to PDF en bwrap: el run_dir (tmp) se monta en /work; kicad-cli está en /usr/bin
+    # (ro-bound vía /usr) y fontconfig usa /etc/fonts (ro-bound en run_sandboxed).
     try:
-        r = subprocess.run([kicad_cli, "sch", "export", "pdf", "-o", pdf, sch],
-                           capture_output=True, text=True, timeout=120,
-                           env=env, preexec_fn=_resource_limits())
+        r = run_sandboxed(tmp, [kicad_cli, "sch", "export", "pdf", "-o", "/work/esq.pdf", "/work/esq.kicad_sch"],
+                          timeout=120, preexec_fn=_resource_limits())
     except FileNotFoundError as e:
         shutil.rmtree(tmp, ignore_errors=True)
-        return {"ok": False, "detalle": f"kicad-cli no instalado: {e}", "herramienta": "kicad"}
+        return {"ok": False, "detalle": f"kicad-cli/bwrap no disponible: {e}", "herramienta": "kicad"}
     except subprocess.TimeoutExpired as e:
         shutil.rmtree(tmp, ignore_errors=True)
         return {"ok": False, "detalle": f"kicad-cli timeout: {e}", "herramienta": "kicad"}

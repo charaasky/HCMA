@@ -8,6 +8,17 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (security): kicad corre en bwrap (no subprocess desnudo) — 2026-12-14
+
+- **Fix** `architecture/scripts/connectors.py` — `connector_kicad` ejecuta `kicad-cli sch export pdf`
+  en bwrap (`run_sandboxed`), en vez de `subprocess.run` con `dict(os.environ)`. Fail-closed si bwrap
+  falta; se elimina el env heredado.
+- **Fix** `architecture/scripts/sandbox.py` — `/etc/fonts` al ro-bind default (fontconfig, que lo va a
+  necesitar cualquier tool gráfica).
+- **Verificado por ejecución** — `test_connectors.py` 30 PASS/0 FAIL. Probe empírico: `kicad-cli sch
+  export pdf` dentro de bwrap da rc 0 y PDF válido (1 página), sin XDG/GL; solo faltaba `/etc/fonts`.
+  El conector NO expone pcbnew/3D/GL (esa ruta no está cubierta y requeriría su propio probe).
+
 ## Fix (security): openfoam corre en bwrap (no subprocess desnudo) — 2026-12-14
 
 - **Fix** `architecture/scripts/sandbox.py` (NUEVO) — `run_sandboxed()` + `sandbox_available()`:

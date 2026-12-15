@@ -51,7 +51,7 @@ def _command(run_dir, cmd_args, ro_bind=None, env=None):
     ]
     # ro-bind SOLO las entradas de /etc que el loader necesita (no /etc completo).
     for _etc in ("/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
-                 "/etc/alternatives", "/etc/localtime"):
+                 "/etc/alternatives", "/etc/localtime", "/etc/fonts"):
         if os.path.exists(_etc):
             cmd += ["--ro-bind", _etc, _etc]
     for k, v in (env or {}).items():

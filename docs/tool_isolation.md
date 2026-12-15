@@ -7,8 +7,9 @@ host** (`connectors.py`, `lean_verifier.py`, `lean_spec_audit.py`, `simulator.py
 
 **Status (actualizado 2026-12-14):** para **Lean** el aislamiento ya está cableado y es el camino
 **preferido** (fail-closed): `lean_connector` auto-selecciona microVM → gVisor(runsc) → bwrap, y
-rechaza (`SANDBOX_UNAVAILABLE`) si no hay ningún sandbox. **Pendiente:** aislamiento de proceso para
-openfoam/kicad (hoy `subprocess.run`) y rotación de imágenes por CVE.
+rechaza (`SANDBOX_UNAVAILABLE`) si no hay ningún sandbox. **openfoam y kicad** corren en bwrap
+(`run_sandboxed`, fail-closed). **Pendiente:** aislamiento de proceso de ngspice y rotación de
+imágenes por CVE.
 
 ---
 
@@ -23,10 +24,10 @@ openfoam/kicad (hoy `subprocess.run`) y rotación de imágenes por CVE.
 | catálogo de tools | ✅ | `capabilities.py::TOOLS` (lean, kicad, ngspice, graphviz, moldex3d, openfoam) |
 | vigilante de escape | ✅ (para el agente) | `px-motor` (eBPF) + `auditd.rules` + `audit_observer.py` + `kernel_observer.py` |
 
-**Gap (cerrado para Lean, abierto para el resto):** la microVM del *agente* es una VM persistente
-(`guest_cid=3`). Para herramientas ya existe `tool_supervisor.py`, que arranca una VM **efímera por
-tarea** con el rootfs de UNA herramienta, y está cableado a `lean_connector` (fail-closed). Quedan
-**sin** aislamiento de proceso: ngspice (allowlist, no proceso), openfoam y kicad (`subprocess.run`).
+**Gap (cerrado para Lean, openfoam y kicad; abierto para ngspice):** la microVM del *agente* es una
+VM persistente (`guest_cid=3`). Para herramientas existe `tool_supervisor.py` (VM efímera por tarea,
+cableado a `lean_connector`, fail-closed) y `sandbox.py` (bwrap genérico, usado por openfoam y kicad,
+fail-closed). Queda **sin** aislamiento de proceso: ngspice (allowlist, no proceso).
 
 **Lo que ya cubre `tool_vsock.py` (contrato, no transporte):**
 - esquema `tool_task` / `tool_result` con validación fail-closed (tarea_id uuid4 hex, herramienta ∈
@@ -37,8 +38,7 @@ tarea** con el rootfs de UNA herramienta, y está cableado a `lean_connector` (f
 - validador específico por-tool (ej. `lean`: `teoremas` + `sorry`).
 
 **Lo que aún NO cubre:** rotación de imágenes por CVE, señales de escape específicas de tool, y el
-aislamiento de proceso de openfoam/kicad. (Lean ya cubre arranque de VM + mapeo por tarea +
-re-cableado.)
+aislamiento de proceso de ngspice. (Lean cubre microVM; openfoam/kicad cubren bwrap.)
 
 ---
 
@@ -188,9 +188,11 @@ toolchain exacto en el `.ext4`), acá el pin es una ilusión si el entorno deriv
 bloqueante): chequeo explícito de versión antes de ejecutar (`lean --version` vs la esperada) y
 fail-closed con mensaje legible si no coincide.
 
-**Pendiente (sin cablear):** ngspice (sandbox por allowlist, no proceso), openfoam y kicad
-(`subprocess.run` + rlimits). Orden propuesto: openfoam (bwrap alcanzaría) → kicad (evaluar microVM
-por su mayor radio de daño: motor de scripting embebido + parsers de formatos binarios).
+**Pendiente (sin cablear):** ngspice (sandbox por allowlist, no proceso). openfoam y kicad ya corren
+en bwrap (`run_sandboxed`, fail-closed). **Nota kicad:** verificado solo `sch export pdf` (la única
+operación del conector; `pcbnew`/3D/GL NO es parte de él — si se agrega, requiere su propio probe).
+**microVM/gVisor queda como reserva futura**, condicionada a una operación real que necesite
+GL/hardware, no como trabajo pendiente genérico.
 
 ---
 
