@@ -12,17 +12,18 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `63bf6de`
+- **HEAD:** `9e4fc9d`
 - **en-vuelo:** _(nada)_
 - **pendiente:**
-  1. reproducibilidad del build de Lean
-  2. chequeo de versión fail-closed (nota en `docs/tool_isolation.md` §5)
-  3. unificar `lean_verifier._bwrap` con `run_sandboxed()` (dedupe; re-correr tests de Lean)
+  1. chequeo de versión fail-closed (nota en `docs/tool_isolation.md` §5)
+  2. reproducibilidad del build de Lean
+  3. ngspice sin aislamiento de proceso (baja prioridad: allowlist + simulador Python, no binario host directo)
 - **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
   necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap).
 
 ## Historial de ediciones
 
+- `2026-12-14` · agente · ítem 3 hecho: unificación `_bwrap` → `run_sandboxed()` (`9e4fc9d`).
 - `2026-12-14` · agente · ítem 2 hecho: kicad en bwrap (`sch export pdf` verificado; microVM/gVisor a reserva futura).
 - `2026-12-14` · agente · ítem 1 hecho: `run_sandboxed()` genérico + `connector_openfoam` en bwrap (`a66722c`).
 - `2026-12-14` · agente (sesión de cierre) · creado. Tanda cerrada: gap 1, Lean (tiempos KVM), benchmark canary, kicad parcheado, 2 incidentes resueltos (force-push + drift de versión Lean).
