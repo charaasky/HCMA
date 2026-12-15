@@ -8,6 +8,16 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Feat (security): ngspice en bwrap (aislamiento de proceso) — 2026-12-15
+
+- **Feat** `simulator.py` — `_correr_raw` y `parsear_netlist` corren `ngspice -b` en
+  `run_sandboxed` (bwrap): fail-closed si no hay bwrap, env mínimo (`--clearenv` +
+  `LD_LIBRARY_PATH`/`SPICE_SCRIPTS` de `.deps/ngspice`), árbol ro-bindeado, resource limits.
+- **Fix** `connectors.py` — `connector_ngspice` agrega check `sandbox_available()` fail-closed
+  (igual que openfoam/kicad).
+- **Verificado por ejecución** — `test_simulator.py` 5/0 + `test_connectors.py` 30/0; parse y
+  métricas (fc=159.15 == analítico) corren dentro de bwrap.
+
 ## Fix (build): reproducibilidad bit a bit de rootfs-lean.ext4 — 2026-12-15
 
 - **Fix** `architecture/firecracker/build_rootfs_lean.sh` — dos causas de no-determinismo del `.ext4`:

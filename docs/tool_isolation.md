@@ -5,11 +5,10 @@
 host** (`connectors.py`, `lean_verifier.py`, `lean_spec_audit.py`, `simulator.py`, `agent_task.py`,
 `calculator.py`). Un bug en KiCad/ngspice/Lean corre con el privilegio del monitor, no confinado.
 
-**Status (actualizado 2026-12-14):** para **Lean** el aislamiento ya está cableado y es el camino
+**Status (actualizado 2026-12-15):** para **Lean** el aislamiento ya está cableado y es el camino
 **preferido** (fail-closed): `lean_connector` auto-selecciona microVM → gVisor(runsc) → bwrap, y
-rechaza (`SANDBOX_UNAVAILABLE`) si no hay ningún sandbox. **openfoam y kicad** corren en bwrap
-(`run_sandboxed`, fail-closed). **Pendiente:** aislamiento de proceso de ngspice y rotación de
-imágenes por CVE.
+rechaza (`SANDBOX_UNAVAILABLE`) si no hay ningún sandbox. **openfoam, kicad y ngspice** corren en
+bwrap (`run_sandboxed`, fail-closed). **Pendiente:** rotación de imágenes por CVE.
 
 ---
 
@@ -24,10 +23,10 @@ imágenes por CVE.
 | catálogo de tools | ✅ | `capabilities.py::TOOLS` (lean, kicad, ngspice, graphviz, moldex3d, openfoam) |
 | vigilante de escape | ✅ (para el agente) | `px-motor` (eBPF) + `auditd.rules` + `audit_observer.py` + `kernel_observer.py` |
 
-**Gap (cerrado para Lean, openfoam y kicad; abierto para ngspice):** la microVM del *agente* es una
+**Gap (cerrado para Lean, openfoam, kicad y ngspice):** la microVM del *agente* es una
 VM persistente (`guest_cid=3`). Para herramientas existe `tool_supervisor.py` (VM efímera por tarea,
-cableado a `lean_connector`, fail-closed) y `sandbox.py` (bwrap genérico, usado por openfoam y kicad,
-fail-closed). Queda **sin** aislamiento de proceso: ngspice (allowlist, no proceso).
+cableado a `lean_connector`, fail-closed) y `sandbox.py` (bwrap genérico, usado por openfoam, kicad
+y ngspice, fail-closed). No queda ninguna herramienta sin aislamiento de proceso.
 
 **Lo que ya cubre `tool_vsock.py` (contrato, no transporte):**
 - esquema `tool_task` / `tool_result` con validación fail-closed (tarea_id uuid4 hex, herramienta ∈
@@ -37,8 +36,8 @@ fail-closed). Queda **sin** aislamiento de proceso: ngspice (allowlist, no proce
   ALERTA, no retry).
 - validador específico por-tool (ej. `lean`: `teoremas` + `sorry`).
 
-**Lo que aún NO cubre:** rotación de imágenes por CVE, señales de escape específicas de tool, y el
-aislamiento de proceso de ngspice. (Lean cubre microVM; openfoam/kicad cubren bwrap.)
+**Lo que aún NO cubre:** rotación de imágenes por CVE y señales de escape específicas de tool.
+(Lean cubre microVM; openfoam/kicad/ngspice cubren bwrap.)
 
 ---
 

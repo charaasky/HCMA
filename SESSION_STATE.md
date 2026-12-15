@@ -12,11 +12,9 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `5beba25`
+- **HEAD:** `c9cce06`
 - **en-vuelo:** _(nada)_
-- **pendiente:**
-  1. reproducibilidad del build de Lean — ✅ cerrado: 2 builds **por red mismo-día** byte-idénticos (`a155d978…`), re-pin (`d2a482f`), imagen desplegada + boot validado (`DEMOSTRADO`)
-  2. ngspice sin aislamiento de proceso (baja prioridad: allowlist + simulador Python, no binario host directo)
+- **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -26,6 +24,7 @@ _(vacío)_
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · ngspice aislado en bwrap (run_sandboxed, fail-closed) (`c9cce06`): simulator.py (_correr_raw + parsear_netlist) + connector_ngspice. Test: simulator 5/0 + connectors 30/0.
 - `2026-12-15` · agente · cross-source RESUELTO: cache vs red = content-equivalente (toolchain idéntico) pero no bit-idéntico (mtimes + env/tmp). Decisión: red es el camino autoritativo para el pin; cache solo dev-local.
 - `2026-12-15` · agente · 3º fix del cache: settings.toml con clave `version` (el printf manual la omitía → "missing key: version") (`a919736`). Sigue pendiente: prueba cross-source red-vs-cache.
 - `2026-12-15` · agente · 2º fix del cache: `ELAN_HOME` explícito en el sanity check (el shim `lean` resolvía `/root/.elan` bajo sudo → versión vacía) (`253ff26`). Sigue pendiente: prueba cross-source red-vs-cache.
