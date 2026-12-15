@@ -187,11 +187,15 @@ fail-closed ("versión esperada X, resuelta Y") en el camino host; la microVM si
 `LEAN_IMAGE_SHA256`. openfoam usa `check_tree_hash` y kicad `check_version` (pins en
 `capabilities.TOOLS`).
 
-**Pendiente (sin cablear):** ngspice (sandbox por allowlist, no proceso). openfoam y kicad ya corren
-en bwrap (`run_sandboxed`, fail-closed). **Nota kicad:** verificado solo `sch export pdf` (la única
-operación del conector; `pcbnew`/3D/GL NO es parte de él — si se agrega, requiere su propio probe).
-**microVM/gVisor queda como reserva futura**, condicionada a una operación real que necesite
-GL/hardware, no como trabajo pendiente genérico.
+**Estado de cableado (2026-12-15):** ngspice, openfoam y kicad ya corren en bwrap (`run_sandboxed`,
+fail-closed). **Nota ngspice:** todas las rutas de producción pasan por `_correr_raw` (AC:
+`rc_cutoff_frequency`/`resonancia_lc`; TRAN: `thd_tanque_resonante`; y `cross_check.py` que usa
+`_correr_raw` directo) o por `parsear_netlist` (conector), ambas en bwrap con env mínimo + `ro_bind`
+del árbol `.deps/ngspice`. `version_ngspice` es solo `--version` host-side (benigno, análogo a
+`check_version`). **Nota kicad:** verificado solo `sch export pdf` (la única operación del conector;
+`pcbnew`/3D/GL NO es parte de él — si se agrega, requiere su propio probe). **microVM/gVisor queda
+como reserva futura**, condicionada a una operación real que necesite GL/hardware, no como trabajo
+pendiente genérico.
 
 ---
 

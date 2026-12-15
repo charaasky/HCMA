@@ -20,7 +20,11 @@ _(vacío)_
   `env`/`tmp`), no usar para el artefacto canónico.
 - **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
   necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap). · Reproducibilidad **cross-day**
-  (pin snapshot Debian + pin `elan-init.sh`) — sin probar.
+  (pin snapshot Debian + pin `elan-init.sh`) — sin probar. · **Rotación por CVE** (complemento del
+  pinning): mecanismo para detectar CVEs nuevas en las versiones pineadas (lean `4.36.0`, kicad
+  `10.0.6`, openfoam hash `b9a4ba62…`) y actualizar el pin **deliberadamente** (no silencioso).
+  Conecta con el inventario (`inventario:binario:*`) de Gap 1 — la señal para que el operador cruce
+  versiones con CVEs.
 
 ## Historial de ediciones
 
