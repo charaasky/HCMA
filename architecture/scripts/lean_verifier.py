@@ -31,8 +31,10 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in __import__("sys").path:
     __import__("sys").path.insert(0, SCRIPTS)
 
+from sandbox import run_sandboxed  # noqa: E402
 
-# ── states (Fable 5.2 ruling) ──────────────────────────────────────────────
+
+# ── states (Fable 5.2 ruling) ─────────────────────────────────────────────────
 DEMOSTRADO = "DEMOSTRADO"
 STATEMENT_MISMATCH = "ENUNCIADO_NO_COINCIDE"
 AXIOMAS_NO_PERMITIDOS = "AXIOMAS_NO_PERMITIDOS"
@@ -187,50 +189,19 @@ def _resource_limits():
 
 
 def _bwrap(run_dir, troot, cmd_args, env_extra=None, timeout=60, mathlib=False):
-    """Runs `cmd_args` in bwrap: no network, read-only rootfs except /work (the run_dir).
+    """Runs `cmd_args` in bwrap (delegates to `sandbox.run_sandboxed`).
 
     Returns the CompletedProcess. The subprocess exit code is that of the internal command (bwrap
     propagates it); a code != 0 is fail-closed for the caller. `troot` is the toolchain root
     (ro-bound at its original path) and `env_extra` are extra variables for the internal process.
     `mathlib=True` ro-binds the Mathlib build (frozen LEAN_PATH, Fable ruling)."""
+    ro_bind = [(troot, troot)]
+    if mathlib and os.path.isdir(MATHLIB_LAKE):
+        ro_bind.append((MATHLIB_LAKE, MATHLIB_LAKE))
     env = {"LEAN_NUM_THREADS": "1", "LEAN_SRC_PATH": ""}
     env.update(env_extra or {})
-    cmd = [
-        "bwrap",
-        "--die-with-parent",
-        "--unshare-all",       # user+ipc+pid+net+uts+cgroup (complete namespace isolation)
-        "--new-session",
-        "--clearenv",          # do NOT inherit the verifier's environment (avoids API key leaks)
-        "--cap-drop", "ALL",   # no capabilities inside the sandbox
-        # read-only rootfs (libc/ld + the toolchain). NOT the whole /etc (it exposed
-        # /etc/hcma/*: firewall scripts, publica.pin trust anchor, dash.env).
-        "--ro-bind", "/usr", "/usr",
-        "--ro-bind", "/lib", "/lib",
-        "--ro-bind", "/lib64", "/lib64",
-        "--ro-bind", "/bin", "/bin",
-        "--ro-bind", troot, troot,
-        # run dir (rw) mounted at /work; private /tmp (does not leak between runs)
-        "--bind", run_dir, "/work",
-        "--tmpfs", "/tmp",
-        "--proc", "/proc",
-        "--dev", "/dev",
-        "--chdir", "/work",
-        "--setenv", "HOME", "/work",
-        "--setenv", "TMPDIR", "/work",
-    ]
-    # (issue #38) bind ONLY the /etc entries the loader needs, not the whole /etc.
-    for _etc in ("/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
-                 "/etc/alternatives", "/etc/localtime"):
-        if os.path.exists(_etc):
-            cmd += ["--ro-bind", _etc, _etc]
-    if mathlib and os.path.isdir(MATHLIB_LAKE):
-        cmd += ["--ro-bind", MATHLIB_LAKE, MATHLIB_LAKE]
-    for k, v in env.items():
-        cmd += ["--setenv", k, v]
-    cmd += ["--"] + list(cmd_args)
-    return subprocess.run(cmd, capture_output=True, text=True,
-                          timeout=timeout, start_new_session=True,
-                          preexec_fn=_resource_limits())
+    return run_sandboxed(run_dir, cmd_args, ro_bind=ro_bind, env=env,
+                         timeout=timeout, preexec_fn=_resource_limits())
 
 
 def _execute_sandbox(binary, run_dir, file_path="Proof.lean", output="Proof.olean", timeout=60,

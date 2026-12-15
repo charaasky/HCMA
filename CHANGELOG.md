@@ -8,6 +8,16 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Refactor (sandbox): _bwrap delega en run_sandboxed (dedupe) — 2026-12-14
+
+- **Refactor** `architecture/scripts/lean_verifier.py` — `_bwrap` delega en `sandbox.run_sandboxed()`
+  (mismo patrón que openfoam/kicad). Se elimina la implementación paralela del bwrap: la restricción
+  de /etc (y cualquier fix futuro de sandbox) vive en UN solo lugar. Sin cambio de comportamiento.
+- **Test** `architecture/scripts/test_lean_hardening.py` — inspecciona `sandbox._command` (no `_bwrap`)
+  y agrega `/etc/fonts` + el check de que `_bwrap` delega.
+- **Verificado por ejecución** — `lean_connector` (demo_comm) DEMOSTRADO; `test_lean_spec_audit.py` y
+  `test_lean_hardening.py` 0 FAIL.
+
 ## Fix (security): kicad corre en bwrap (no subprocess desnudo) — 2026-12-14
 
 - **Fix** `architecture/scripts/connectors.py` — `connector_kicad` ejecuta `kicad-cli sch export pdf`

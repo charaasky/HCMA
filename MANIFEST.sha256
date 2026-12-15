@@ -1,5 +1,5 @@
 {
- "commit": "4070b1189103f35e33a89d2039056034919b10d0",
+ "commit": "bc21acabb577406856df5c7548e23133e640ac38",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
@@ -274,7 +274,7 @@
   "architecture/scripts/ip_global_v4.py": "d4d9465aa5b04ae2fe42eaf5a3e76aa3e4dd81358e569b577daa000db39551ca",
   "architecture/scripts/kernel_observer.py": "2b0969fa3e57d6dabf99ad56c49fd8e087614fc0ae8b6dfbadfc3c14e00e36e4",
   "architecture/scripts/lean_spec_audit.py": "fb4f623b596b97c1649c7f484d90eb474fd5cd926effbebc64701be208e16947",
-  "architecture/scripts/lean_verifier.py": "802de089956e81fc01879f036270ca3857f95378f3c0973fa90a61f7cd9610b5",
+  "architecture/scripts/lean_verifier.py": "fb1e770dd1db22e5f2c8c9280465da121bb3420ac70bd39f357a03c44fe640fd",
   "architecture/scripts/led_luminaire_domain.py": "5ff3cb32631c6d3704574daeb8f853c882f02e40e3e29cb28ea3a71bc4dc990d",
   "architecture/scripts/lineage.py": "dab23cf3b2ce6ed40b51171b28fb8e79fa0fc8b61a15ed4b3cecda53baa57667",
   "architecture/scripts/llm_egress_client.py": "39ded2c250b23aba999d29fc4478441e21e65b99fdacf7a12fd99af0010abc3a",
@@ -428,7 +428,7 @@
   "architecture/scripts/test_kernel_observer.py": "3af6cb7d017dc347b7f455448533c05732fd51eff470f8559fbf366fd32c199e",
   "architecture/scripts/test_lean_connector.py": "74f74d71ca2db094d97eca049c95435d84355648d0b381a163deeeec710f05fc",
   "architecture/scripts/test_lean_differential.py": "cc53666460d4647531233aac18841389d91f49932b23c9adee06877484922097",
-  "architecture/scripts/test_lean_hardening.py": "8e1fae30d533375cc773fc62cf5aa682a8f757f81bafd040e77bac1293413dac",
+  "architecture/scripts/test_lean_hardening.py": "1924bd6170ac24559300d63761bedfc6bd5e6cffa2bf85dc25ebcefea36dbead",
   "architecture/scripts/test_lean_spec_audit.py": "07510ebf71b00faecca000ef621350d5747e68c0df06ed023d99ba377f3d094c",
   "architecture/scripts/test_lineage.py": "b69dd9419c72923845e057c336eb17e3eba073af43458339e161b28848b0484e",
   "architecture/scripts/test_lineage_closure.py": "73702fd1e45e06e578a7df2cd5983595777ef4aa7f26e44f7bd995c648f47b42",

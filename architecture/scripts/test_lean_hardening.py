@@ -19,6 +19,7 @@ if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
 import lean_verifier as LV  # noqa: E402
+import sandbox as SBOX  # noqa: E402
 
 FAIL = []
 
@@ -39,12 +40,15 @@ def main():
     # 2) sin RLIMIT_NPROC (per-UID rompe bwrap; el límite es cgroup TasksMax en gVisor).
     check("_resource_limits NO setea RLIMIT_NPROC", "RLIMIT_NPROC" not in res_src, "")
 
-    # 3) /etc restringido.
-    bwrap_src = inspect.getsource(LV._bwrap)
+    # 3) /etc restringido (en sandbox._command, el builder genérico de bwrap).
+    bwrap_src = inspect.getsource(SBOX._command)
     check("no se bindea TODO /etc", '"--ro-bind", "/etc", "/etc"' not in bwrap_src, "")
     check("se bindea /etc/ld.so.cache (mínimo)", '"/etc/ld.so.cache"' in bwrap_src, "")
     check("se bindean ld.so.conf/alternatives/localtime",
           all(x in bwrap_src for x in ('"/etc/ld.so.conf"', '"/etc/alternatives"', '"/etc/localtime"')), "")
+    check("se bindea /etc/fonts (fontconfig)", '"/etc/fonts"' in bwrap_src, "")
+    # _bwrap (Lean) delega en el helper genérico: la restricción de /etc aplica también a Lean.
+    check("_bwrap delega en run_sandboxed", "run_sandboxed" in inspect.getsource(LV._bwrap), "")
 
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
