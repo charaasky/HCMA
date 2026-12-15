@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `f27739a`
+- **HEAD:** `35f479f`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -42,8 +42,8 @@ _(vacío)_
 **Estado:** especificación v0.1 completada · **implementación avanzada** (`vcs.py` + `test_vcs.py`):
 backend CAT + capability discovery + reporte fail-closed + `verify_isolation` (protocolo 4 condiciones)
 + `verify_bandwidth` (efecto MBA sobre residual de timing). Ciclo crear→asignar→auditar→verificar
-validado end-to-end con sudo. Falta: correr la medición MBA real (requiere root) e interpretar el
-resultado, y los pasos 6-7 (timing isolation físico, portabilidad).
+validado end-to-end con sudo. **MBA medido: residual no monótono (52.5/26.0/43.5), inconcluso** — sin
+evidencia de que reduzca la interferencia temporal. Falta: pasos 6-7 (timing isolation físico, portabilidad).
 
 **Completado**
 - Contrato portable `create/assign/audit/verify_isolation`.
@@ -56,7 +56,7 @@ resultado, y los pasos 6-7 (timing isolation físico, portabilidad).
 1. ✅ Backend CAT (`create/assign/audit`) — implementado.
 2. ✅ Capability discovery y detección de backend operativo — implementado.
 3. ✅ MBA como backend experimental (`create(backend=MBA, mba_value=...)`, throttle de ancho de banda; no eleva garantía) — implementado.
-4. ⏳ `verify_bandwidth` (medir efecto del throttle MBA sobre el residual de timing) — **código implementado**; falta correr la medición real (root) e interpretar si MBA baja el residual. Contadores PMU para identificar el mecanismo: solo `l2_cache_req_stat.ic_dc_miss_in_l2` expuesto (`amd_l3` no).
+4. ✅ `verify_bandwidth` (medir efecto del throttle MBA sobre el residual de timing) — **medido** (Ryzen 3 5425U, reps=12): residual 52.5 (2048) / 26.0 (1024) / 43.5 (512) — **no monótono, inconcluso**. Sin evidencia de que MBA reduzca la interferencia temporal (consistente con interconexión/coherencia, no solo ancho de banda). MBA queda como throttle sin garantía. Contadores PMU para identificar el mecanismo: solo `l2_cache_req_stat.ic_dc_miss_in_l2` expuesto (`amd_l3` no).
 5. ✅ `verify_isolation` (protocolo §8/§12: 4 condiciones, criterio relacional, evidencia auditable) — implementado. La medición completa requiere root (testeable con sudo).
 6. Evaluar aislamiento temporal y posibles alternativas físicas.
 7. Probar portabilidad en otra arquitectura.
@@ -64,6 +64,8 @@ resultado, y los pasos 6-7 (timing isolation físico, portabilidad).
 **Criterio de aceptación:** ningún backend puede elevar el nivel de aislamiento declarado sin evidencia verificable.
 
 ## Historial de ediciones
+
+- `2026-12-15` · agente · VCS: medición MBA (paso 4) CERRADA — `verify_bandwidth` corrido con sudo (Ryzen 3 5425U, reps=12). Residual partitioned-control por throttle: 52.5 (2048) / 26.0 (1024) / 43.5 (512). **No monótono, inconcluso**: sin evidencia de que MBA reduzca la interferencia temporal; el control de base es ruidoso (90.5–105.0). MBA queda como throttle sin garantía (`TIMING_ISOLATION` sigue verified:false). Documentado en docs/vcs_spec.md §6/§7 + Normas 3.
 
 - `2026-12-15` · agente · VCS: `verify_bandwidth` (paso 4) — mide efecto del throttle MBA sobre el residual de timing (setea `MB` en schemata de space_b sin tocar L3, mide residual=partitioned-control por valor 2048/1024/512). Devuelve evidencia, NO eleva garantías (MBA sin verificar para TIMING). Fail-closed sin gcc/root. Código validado (syntax + test_vcs 0 FAIL no-root); la medición real requiere root (sudo) y está pendiente de correr e interpretar.
 
