@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `253ff26`
+- **HEAD:** `a919736`
 - **en-vuelo:** _(nada)_
 - **pendiente:**
   1. reproducibilidad del build de Lean — ✅ cerrado: 2 builds **por red mismo-día** byte-idénticos (`a155d978…`), re-pin (`d2a482f`), imagen desplegada + boot validado (`DEMOSTRADO`)
@@ -24,6 +24,7 @@ _(vacío)_
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · 3º fix del cache: settings.toml con clave `version` (el printf manual la omitía → "missing key: version") (`a919736`). Sigue pendiente: prueba cross-source red-vs-cache.
 - `2026-12-15` · agente · 2º fix del cache: `ELAN_HOME` explícito en el sanity check (el shim `lean` resolvía `/root/.elan` bajo sudo → versión vacía) (`253ff26`). Sigue pendiente: prueba cross-source red-vs-cache.
 - `2026-12-15` · agente · fix del cache: `HOST_ELAN` resuelve el home real vía `SUDO_USER`+`getent` (defensivo ante root directo) (`6ab0819`). Pendiente: prueba cross-source red-vs-cache.
 - `2026-12-15` · agente · reproducibilidad CERRADA: 2 builds por red mismo-día byte-idénticos (`a155d978…`), re-pin + imagen desplegada + boot validado (`DEMOSTRADO`). Honesto: el cache nunca pegó (mira `/root/.elan`), así que NO se probó red-vs-cache.
