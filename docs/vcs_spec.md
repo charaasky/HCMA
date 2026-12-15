@@ -88,9 +88,11 @@ nivel de throttle.
 
 **Conclusión: inconcluso.** El residual **no es monótono** respecto del throttle (52.5 → 26.0 → 43.5);
 el control de base también es ruidoso (90.5–105.0, ~±7 ciclos). No hay evidencia de que MBA reduzca
-la interferencia temporal de forma reproducible — consistente con que el residual viene de
-interconexión/coherencia, no solo de ancho de banda. MBA queda como **throttle sin garantía**
-(`TIMING_ISOLATION` sigue `verified: false`).
+la interferencia temporal de forma reproducible. La causa del residual se registra como
+**`LIKELY_SHARED_MICROARCHITECTURAL_CONTENTION` — `CAUSE_UNCONFIRMED`**: las mediciones son
+*compatibles* con contención en interconexión/coherencia (y no solo ancho de banda), pero **no** se ha
+aislado causalmente el mecanismo. MBA queda como **throttle sin garantía** (`TIMING_ISOLATION` sigue
+`verified: false`).
 
 ## 7. Garantías y niveles de aislamiento
 
@@ -127,6 +129,33 @@ microcódigo, kernel, SMT, pinning, máscaras):
 **Criterio:** `CAPACITY_ISOLATION` verificada si el residual particionado **baja significativamente**
 respecto del baseline. `TIMING_ISOLATION` verificada **solo si el residual particionado desaparece**
 respecto del control. Resultado inconcluso = no declarar ni éxito ni fracaso.
+
+### 8.1 Cierre del paso 6 — aislamiento temporal (decisión de alcance, 2026-12-15)
+
+El protocolo para `TIMING_ISOLATION` dio **inconcluso** (CAT: residual +114; MBA: residual no
+monótono 52.5/26.0/43.5). En vez de seguir agregando mitigaciones **sin eficacia demostrada**, VCS
+cierra el paso 6 **por alcance**:
+
+- **CAT** mitiga la **capacidad**; **MBA** da *throttling* sin reducción temporal reproducible.
+- `TIMING_ISOLATION` queda `verified: false` — **no se promete** aislamiento temporal en el
+  despliegue single-host actual.
+- La **separación física** (máquinas distintas) queda como alternativa **futura** para entornos que
+  exijan garantías temporales más fuertes.
+
+**Causa del residual — hipótesis, no hecho:** `LIKELY_SHARED_MICROARCHITECTURAL_CONTENTION` —
+`CAUSE_UNCONFIRMED`. Las mediciones son compatibles con contención en interconexión/coherencia (y
+controlador de memoria), pero **no** se ha aislado causalmente el mecanismo.
+
+**Tres anclas para que la decisión de alcance no se convierta en una garantía accidental:**
+
+1. **Amenazas aceptadas en single-host:** canal lateral de timing/caché entre dominios del mismo host
+   (contención LLC residual), aceptado y documentado como riesgo residual.
+2. **Qué obligaría a rechazar el despliegue:** (a) pasar a **multi-tenant** (tenants no confiables en
+   un mismo host), o (b) ejecutar **código no confiable** (p. ej. generado por el modelo) **junto a
+   activos sensibles** en el mismo host. Ver `docs/threat_model.md` §8 (decisión de alcance + T1–T4).
+3. **Qué evidencia reabriría el paso 6:** una **extracción temporal cross-domain reproducible**
+   (recuperación de canario/secret sintético entre dominios), o nueva capacidad de hardware/kernel
+   (partición de interconexión/coherencia) que permita re-verificar `TIMING_ISOLATION`.
 
 ## 9. Degradación y fallback
 

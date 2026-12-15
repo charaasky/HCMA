@@ -236,6 +236,9 @@ forma **independiente**, y la evidencia experimental de esta sesión
 guest Firecracker→host (memoria separada) = contención L3 **+20 ciclos** (idle 70 vs hammer 90,
 distribuciones no solapadas; control negativo host +17). La microVM **reduce** la señal (~20x) pero
 **no elimina** la interferencia microarquitectónica: la LLC sigue siendo compartida. **Partición de
-vías (CAT/AMD QoS)**: mitiga la *capacidad* (+306→+114, ~2.7x) pero **no** el *timing* (residual +114
-por controlador de memoria/interconexión). O sea, `CAPACITY_ISOLATION` sí, `TIMING_ISOLATION` no — el
-límite es de hardware, no de API. Especificación de la capa de aislamiento: `docs/vcs_spec.md` (VCS).
+vías (CAT/AMD QoS)**: mitiga la *capacidad* (+306→+114, ~2.7x) pero **no** el *timing* (residual +114;
+MBA medido: residual no monótono 52.5/26.0/43.5 → inconcluso). La causa del residual se registra como
+**`LIKELY_SHARED_MICROARCHITECTURAL_CONTENTION` — `CAUSE_UNCONFIRMED`** (compatible con controlador de
+memoria/interconexión, **no** aislada causalmente). O sea, `CAPACITY_ISOLATION` sí, `TIMING_ISOLATION`
+no. El **paso 6 de VCS queda cerrado por alcance** (aislamiento temporal no prometido en single-host;
+separación física como alternativa futura). Especificación: `docs/vcs_spec.md` (VCS, §8.1).
