@@ -12,18 +12,19 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `d2a482f`
+- **HEAD:** `6ab0819`
 - **en-vuelo:** _(nada)_
 - **pendiente:**
   1. reproducibilidad del build de Lean — ✅ cerrado: 2 builds **por red mismo-día** byte-idénticos (`a155d978…`), re-pin (`d2a482f`), imagen desplegada + boot validado (`DEMOSTRADO`)
   2. ngspice sin aislamiento de proceso (baja prioridad: allowlist + simulador Python, no binario host directo)
 - **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
   necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap). · Reproducibilidad **cross-day**
-  (pin snapshot Debian + pin `elan-init.sh`). · Bug del cache (mira `/root/.elan` en vez del home del
-  usuario) → **no se probó red-vs-cache, solo red-vs-red**.
+  (pin snapshot Debian + pin `elan-init.sh`) + prueba **cross-source** (red-vs-cache; cache arreglado
+  en `6ab0819`).
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · fix del cache: `HOST_ELAN` resuelve el home real vía `SUDO_USER`+`getent` (defensivo ante root directo) (`6ab0819`). Pendiente: prueba cross-source red-vs-cache.
 - `2026-12-15` · agente · reproducibilidad CERRADA: 2 builds por red mismo-día byte-idénticos (`a155d978…`), re-pin + imagen desplegada + boot validado (`DEMOSTRADO`). Honesto: el cache nunca pegó (mira `/root/.elan`), así que NO se probó red-vs-cache.
 - `2026-12-14` · agente · reproducibilidad: test 3-builds dio 3 hashes distintos => 2ª causa confirmada (mount/unmount escribe s_mtime/s_wtime con reloj kernel, no SOURCE_DATE_EPOCH). Fix mkfs.ext4 -d (sin mount) aplicado (`16492ee`), verificado byte-idéntico. Falta: re-test + drift de contenido (mmdebstrap/elan).
 - `2026-12-14` · agente · reproducibilidad build Lean: diagnóstico (mkfs.ext4 NO determinista por UUID+hash_seed; SOURCE_DATE_EPOCH solo fija mtimes) + fix `-U`/`-E hash_seed` aplicado (`e69fb45`), manifest re-firmado. Falta: correr test 3-builds (sudo) y re-pinear `LEAN_IMAGE_SHA256`.
