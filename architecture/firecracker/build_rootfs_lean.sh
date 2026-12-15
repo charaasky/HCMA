@@ -29,10 +29,6 @@ SUITE="${HCMA_DEBIAN_SUITE:-trixie}"
 # descomprimidos. 4 GB deja margen sobre el rootfs base (debian minbase + python3 + git) y la
 # reserva de ext4 (~5%).
 SIZE_MB="${HCMA_ROOTFS_SIZE_MB:-4096}"
-# Punto de montaje para volcar el rootfs a la imagen. Por defecto en $HERE (mismo filesystem que
-# la imagen y el rootfs, con espacio en /home), no en /tmp (que en algunos hosts es un tmpfs chico).
-# Configurable: HCMA_BUILD_TMPDIR=/ruta/grande sudo sh build_rootfs_lean.sh
-BUILD_TMP="${HCMA_BUILD_TMPDIR:-$HERE}"
 SCRIPTS="$HERE/../scripts"
 
 # PINNED (no 'latest'): debe coincidir con spec/lean/lean-toolchain.
@@ -193,22 +189,14 @@ cp "$HERE/tool_guest_init"     "$ROOTFS/init"
 chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_tool/tool_guest.py"
 
 echo "==> creating $IMG (${SIZE_MB}M) ..."
-# limpiar un mount fantasma de una corrida anterior (si `cp` falla, la imagen queda montada)
+# limpiar un mount fantasma de una corrida anterior (defensivo)
 umount -l "$IMG" 2>/dev/null || true
 rm -f "$IMG"
 truncate -s "${SIZE_MB}M" "$IMG"
-mkfs.ext4 -F -U "$LEAN_IMAGE_UUID" -E "hash_seed=$LEAN_IMAGE_UUID" "$IMG" >/dev/null 2>&1
-
-TMP_MNT="$(mktemp -d "$BUILD_TMP/.mnt.XXXXXX")"
-_cleanup_img() {
-  umount "$TMP_MNT" 2>/dev/null || umount -l "$TMP_MNT" 2>/dev/null || true
-  rmdir "$TMP_MNT" 2>/dev/null || true
-}
-trap _cleanup_img EXIT
-mount -o loop "$IMG" "$TMP_MNT"
-cp -a "$ROOTFS/." "$TMP_MNT/"
-_cleanup_img
-trap - EXIT
+# mke2fs -d copia el rootfs directo al filesystem en UN solo paso (sin mount/cp/umount).
+# El ciclo mount->cp->umount escribía s_mtime/s_wtime con el reloj del kernel (no
+# SOURCE_DATE_EPOCH) y rompía la reproducibilidad bit a bit. -d lo evita.
+mkfs.ext4 -F -U "$LEAN_IMAGE_UUID" -E "hash_seed=$LEAN_IMAGE_UUID" -d "$ROOTFS" "$IMG" >/dev/null 2>&1
 
 echo "==> rootfs-lean.ext4 ready: $IMG ($(du -sh "$IMG" | cut -f1))"
 echo "    hash: sha256:$(sha256sum "$IMG" | cut -d' ' -f1)"
