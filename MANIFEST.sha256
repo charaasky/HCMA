@@ -1,5 +1,5 @@
 {
- "commit": "d5cb8f0f38ec275df7641150f532040b9d14575e",
+ "commit": "547ad8b3eb8104e5e1022bf8b72dffd0dfbd4dd4",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
@@ -474,6 +474,7 @@
   "architecture/scripts/test_review_fixes_2026.py": "ac4bd297d15968646066de0a1e9e4160e34a3aa0937a1eb99da45e8e04879525",
   "architecture/scripts/test_safe_mode.py": "bb3d8ffadecd66333fb9bf1f004c340952e63fba8f1fbe42daf4d7ba77507854",
   "architecture/scripts/test_safe_mode_enforced.py": "e03d4b9549344c5a4b9a083cbd6a28cf8ff26cb9a4a70e064b0a7ef6c059778d",
+  "architecture/scripts/test_sandbox_escape.py": "11b9b18aa5bafe6ad444a79150e909f58d86554110435ba009a89c85f0d2a512",
   "architecture/scripts/test_scale.py": "dca5709d1e62dfc1de6722e6ec39d11159b76806cdc10dc31484dbdca0472462",
   "architecture/scripts/test_scope_router.py": "d59802831cdb0ea39fabdf64c12791424203e2ff01ed09d6f64b167a34c10b20",
   "architecture/scripts/test_second_order.py": "f70ac0e0ec08565dba70c842bfd856347df254321294f61cb9c7ae89edb13a22",
