@@ -12,18 +12,21 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `a919736`
+- **HEAD:** `5beba25`
 - **en-vuelo:** _(nada)_
 - **pendiente:**
   1. reproducibilidad del build de Lean — ✅ cerrado: 2 builds **por red mismo-día** byte-idénticos (`a155d978…`), re-pin (`d2a482f`), imagen desplegada + boot validado (`DEMOSTRADO`)
   2. ngspice sin aislamiento de proceso (baja prioridad: allowlist + simulador Python, no binario host directo)
+- **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
+  (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
+  `env`/`tmp`), no usar para el artefacto canónico.
 - **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
   necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap). · Reproducibilidad **cross-day**
-  (pin snapshot Debian + pin `elan-init.sh`) + prueba **cross-source** (red-vs-cache; cache arreglado
-  en `6ab0819`).
+  (pin snapshot Debian + pin `elan-init.sh`) — sin probar.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · cross-source RESUELTO: cache vs red = content-equivalente (toolchain idéntico) pero no bit-idéntico (mtimes + env/tmp). Decisión: red es el camino autoritativo para el pin; cache solo dev-local.
 - `2026-12-15` · agente · 3º fix del cache: settings.toml con clave `version` (el printf manual la omitía → "missing key: version") (`a919736`). Sigue pendiente: prueba cross-source red-vs-cache.
 - `2026-12-15` · agente · 2º fix del cache: `ELAN_HOME` explícito en el sanity check (el shim `lean` resolvía `/root/.elan` bajo sudo → versión vacía) (`253ff26`). Sigue pendiente: prueba cross-source red-vs-cache.
 - `2026-12-15` · agente · fix del cache: `HOST_ELAN` resuelve el home real vía `SUDO_USER`+`getent` (defensivo ante root directo) (`6ab0819`). Pendiente: prueba cross-source red-vs-cache.

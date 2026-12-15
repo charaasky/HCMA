@@ -220,6 +220,13 @@ es real". Ver `tool_guest.py::_run_lean`.
    qué (timestamps, `SOURCE_DATE_EPOCH`, orden de archivos) antes de pinear el hash. El script ya
    exporta `SOURCE_DATE_EPOCH` (default epoch) y la caché verifica el **árbol completo** del
    toolchain (`HCMA_LEAN_TOOLCHAIN_SHA256`), no solo el binario `elan`.
+
+   **Camino autoritativo (pin):** el `LEAN_IMAGE_SHA256` firmado y desplegado se genera SIEMPRE por
+   el camino de **red** (sin `HCMA_BUILD_CACHE`). El cache (`HCMA_BUILD_CACHE=1`) es solo conveniencia
+   de desarrollo local para iterar más rápido: produce un `.ext4` **content-equivalente pero no
+   bit-idéntico** (mtimes del toolchain del host + `env`/`tmp`), así que NO debe usarse para generar
+   el artefacto que se firma y despliega. No es un hueco de seguridad: la garantía real es que el
+   `.ext4` desplegado coincide con el pin, y esa se genera y verifica por red.
 2. Arrancar a mano: copiar `rootfs-lean.ext4` a `/var/lib/hcma-firecracker/`, crear el dir del
    api-sock (`sudo mkdir -p /run/hcma-firecracker`, que en producción lo crea el unit), arrancar
    Firecracker con `config-lean.json` (`guest_cid=4`, **256 MiB**, vsock base
