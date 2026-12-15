@@ -107,21 +107,23 @@ Cada invariante tiene un **test adversarial** en el repo y/o una **falla inyecta
 `FalseRejection == 0` en las familias GOVERN/VERIFY, y la detección de escape medida como
 **tasa de atribución** (no de prevención).
 
-## 8. Hardware side-channels (fuera del alcance lógico)
+## 8. Hardware-level attacks and microarchitectural side-channels (fuera del alcance lógico)
 
 El aislamiento construido (vsock controlado, rootfs RO, bwrap, microVM con pin fail-closed) ataca
 **canales lógicos y explícitos**: red, filesystem, syscalls, ejecución de tools. **Ninguna** de esas
-capas toca los **canales laterales microarquitectónicos**, que explotan estados internos del
-procesador (caché, DRAM, buffers, predictores) compartidos entre VMs del mismo host — no pasan por
-ningún socket, archivo ni syscall monitoreable. No es una vulnerabilidad del código de HCMA ni
-requiere vulnerar el kernel; las barreras de aislamiento lógico no garantizan protección, pero sí
-existen contramedidas de hardware/microcódigo/SO según la variante.
+capas toca los **ataques a nivel de hardware y canales laterales microarquitectónicos** (caché,
+buffers, predictores, DRAM/Rowhammer) compartidos entre VMs del mismo host — no pasan por ningún
+socket, archivo ni syscall monitoreable. No es una vulnerabilidad del código de HCMA ni requiere
+vulnerar el kernel; las barreras de aislamiento lógico no garantizan protección, pero sí existen
+contramedidas de hardware/microcódigo/SO según la variante.
 
-| Canal | Mecanismo | Relevancia para microVMs |
+| Amenaza | Mecanismo | Tipo / relevancia |
 |---|---|---|
-| Caché (Flush+Reload, Prime+Probe) | Dos VMs en el mismo host comparten L3; patrones de acceso filtran señal | ✅ aplica a microVMs colocalizadas |
-| Rowhammer | Acceso repetido a filas adyacentes de DRAM altera bits | ⚠️ parcial (ECC/TRR mitigan; variantes persisten) |
-| Ejecución especulativa (Meltdown, Spectre, MDS/RIDL/ZombieLoad) | Leer memoria de otro contexto vía buffers internos de la CPU | ✅ la familia más relevante: cruza contextos sin canal monitoreable |
+| Caché (Flush+Reload, Prime+Probe) | Patrones de acceso a la LLC compartida filtran señal | canal lateral · aplica **si** las vCPU comparten LLC (topología/asignación/particiones) |
+| Spectre (PHT, BTB) | Manipulación de predictores de salto (condicional / destino) | canal lateral (ejecución especulativa) |
+| Meltdown | Ejecución transitoria que lee datos protegidos y los codifica en un canal observable | canal lateral (ejecución especulativa) |
+| MDS (RIDL/ZombieLoad/Medusa) | Muestreo de datos residuales de buffers microarquitectónicos | canal lateral · la más relevante para microVMs |
+| Rowhammer | Acceso repetido a filas adyacentes de DRAM altera bits | **fault attack (perturbación), no canal lateral** · parcial (ECC/TRR mitigan; variantes persisten) |
 
 **Evidencia concreta (no solo riesgo teórico):** el paper *"Microarchitectural Security of AWS
 Firecracker VMM for Serverless Cloud Platforms"* (arXiv:2311.15999, Weissman, Tiemann, Eisenbarth,
@@ -129,25 +131,34 @@ Sunar — WPI + U. Lübeck, 2023) prueba dos casos concretos: **(1)** una varian
 que amenaza a VMs de Firecracker pero no a procesos fuera de ellas, y no está mitigada por las
 defensas que AWS recomienda; **(2)** una variante de **Spectre-PHT** que sigue explotable incluso
 con las contramedidas recomendadas y **SMT deshabilitado**. Conclusión del paper: AWS **sobrestima**
-la seguridad inherente de Firecracker y da guías **incompletas**. **No se encontró respuesta pública
-formal de AWS** al paper; un trabajo posterior (2026, sobre sandboxes de código para IA) cita el
-mismo hallazgo y lo **excluye de su propio alcance** con el mismo criterio que usamos acá: aceptable
-en single-tenant, a revisar en multi-tenant.
+la seguridad inherente de Firecracker y da guías **incompletas**.
+**Responsible disclosure (sección 1.1 del paper):** los autores informaron al equipo de seguridad de
+AWS; AWS afirmó que sus servicios **no estaban afectados** (medidas adicionales), reconoció que
+Firecracker **no** provee protección microarquitectónica por sí mismo, y manifestó intención de
+actualizar sus recomendaciones. Esto **no** equivale a una validación independiente de las garantías
+de AWS. Un trabajo posterior (2026, sobre sandboxes de código para IA) cita el mismo hallazgo y lo
+**excluye de su propio alcance** con el mismo criterio que usamos acá: aceptable en single-tenant, a
+revisar en multi-tenant.
 
 **Mitigaciones aplicables (costo creciente):**
 
-1. **SMT off** — reduce la superficie de cache side-channels, pero **insuficiente por sí solo**: el
-   paper muestra que no basta contra **Spectre-PHT** ni contra la variante **Medusa** (MDS) estudiada.
+1. **SMT off** — reduce la superficie de cache side-channels (elimina la ejecución concurrente de
+   hilos hermanos), pero **insuficiente por sí solo**: el paper muestra que **Spectre-PHT** sigue
+   explotable con SMT off cuando atacante y víctima comparten núcleo físico por **time-slicing**
+   (reutilización temporal de recursos microarquitectónicos); tampoco basta contra **Medusa** (MDS).
 2. **Microcódigo/kernel actualizados** — mantenimiento continuo (mitiga ejecución especulativa), no
    una solución única.
-3. **Partición de caché (Intel CAT)** — aísla L3 entre VMs (más esfuerzo).
+3. **Partición de caché (Intel CAT)** — controla la asignación de vías de LLC en hardware
+   compatible; no es aislamiento general de caché ni resuelve Spectre/MDS (más esfuerzo).
 4. **Aislamiento físico completo** (máquinas separadas) — la separación más fuerte frente a recursos
    microarquitectónicos compartidos.
 
-**Matices (qué NO asumir):** `Intel CAT` aísla L3 pero **no resuelve Spectre/MDS**; la **microVM no
-garantiza inmunidad** (justamente lo que demuestra el paper); `bwrap`/`vsock` no son defensas
-específicas contra estos canales. El paper estudia **Firecracker** específicamente: es **evidencia**
-relevante para el modelo, **no** una prueba de explotación contra HCMA si usara otra arquitectura.
+**Matices (qué NO asumir):** `Intel CAT` controla vías de LLC pero **no resuelve Spectre/MDS**; la
+**microVM no garantiza inmunidad** (justamente lo que demuestra el paper); `bwrap`/`vsock` no son
+defensas específicas contra estos canales. El paper estudia **Firecracker 1.0.0/1.4.0 en su
+plataforma experimental**: es **evidencia** relevante, **no** una prueba de que toda microVM,
+configuración, CPU o nube sea vulnerable. Esto refuerza mantener el riesgo como **residual**, no
+como vulnerabilidad demostrada de HCMA.
 
 **Decisión de alcance (aceptación de riesgo):** hoy todo corre en **un solo host de desarrollo** (no
 multi-tenant). El canal lateral microarquitectónico **no** es parte de la garantía actual: queda
