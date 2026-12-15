@@ -12,16 +12,17 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `e69fb45`
+- **HEAD:** `16492ee`
 - **en-vuelo:** _(nada)_
 - **pendiente:**
-  1. reproducibilidad del build de Lean — fix mkfs.ext4 determinista aplicado (`e69fb45`); pendiente: test 3-builds (sudo) + re-pinear `LEAN_IMAGE_SHA256` tras rebuild determinista
+  1. reproducibilidad del build de Lean — 2 fixes aplicados (`e69fb45` UUID+hash_seed; `16492ee` mkfs.ext4 -d sin mount); pendiente: re-test 3-builds (sudo) para confirmar + aislar drift de contenido (mmdebstrap/apt, elan-init.sh de master)
   2. ngspice sin aislamiento de proceso (baja prioridad: allowlist + simulador Python, no binario host directo)
 - **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
   necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap).
 
 ## Historial de ediciones
 
+- `2026-12-14` · agente · reproducibilidad: test 3-builds dio 3 hashes distintos => 2ª causa confirmada (mount/unmount escribe s_mtime/s_wtime con reloj kernel, no SOURCE_DATE_EPOCH). Fix mkfs.ext4 -d (sin mount) aplicado (`16492ee`), verificado byte-idéntico. Falta: re-test + drift de contenido (mmdebstrap/elan).
 - `2026-12-14` · agente · reproducibilidad build Lean: diagnóstico (mkfs.ext4 NO determinista por UUID+hash_seed; SOURCE_DATE_EPOCH solo fija mtimes) + fix `-U`/`-E hash_seed` aplicado (`e69fb45`), manifest re-firmado. Falta: correr test 3-builds (sudo) y re-pinear `LEAN_IMAGE_SHA256`.
 - `2026-12-14` · agente · cierre auditoría: push a origin (`fd3649a`), suite 292/0. Confirmado: `arquitectura/TOPOLOGIA_CONEXION.md` NO existe en disco (el grep lo reportaba por índice stale) — nada que borrar.
 - `2026-12-14` · agente · auditoría doc/código (docs-only): README roadmap "subprocess"→bwrap (openfoam/kicad), containment_modes Lean sandbox, tool_isolation pin de versión resuelto, conteo teoremas 68/~87→103. `arquitectura/TOPOLOGIA_CONEXION.md` = gitignored/untracked (fuera de manifest), sin acción.
