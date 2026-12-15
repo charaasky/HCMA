@@ -82,7 +82,16 @@ _tree_sha256() {
   # hash determinista de un árbol: sha256( lista ordenada de "<sha256>  <ruta_relativa>" ).
   (cd "$1" && find . -type f -print | sort | xargs sha256sum) | sha256sum | cut -d' ' -f1
 }
-HOST_ELAN="$HOME/.elan"
+# Resolver el home del usuario REAL bajo sudo (SUDO_USER), no el de root. El cache del
+# toolchain vive en ~/.elan del usuario que invocó sudo. Defensivo: si SUDO_USER no está
+# seteado (root directo, p. ej. contenedor) o getent no lo resuelve, se usa $HOME
+# (=/root/.elan) explícitamente; el cache fallará a red con mensaje legible (abajo).
+if [ "$(id -u)" = "0" ] && [ -n "${SUDO_USER:-}" ]; then
+  _sudo_home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6)"
+  HOST_ELAN="${_sudo_home:-$HOME}/.elan"
+else
+  HOST_ELAN="$HOME/.elan"
+fi
 TOOLCHAIN_DIR="leanprover--lean4---${LEAN_VERSION}"   # leanprover/lean4:v4.36.0 -> dir name
 
 # Guard de release: la caché NO es reproducible, así que no puede usarse en un build de release.
@@ -115,7 +124,7 @@ if [ "${HCMA_BUILD_CACHE:-0}" = "1" ]; then
       *) echo "  ERROR: ~/.elan/bin/lean no reporta ${LEAN_VERSION} ($ver)" >&2; exit 1 ;;
     esac
   else
-    echo "  (HCMA_BUILD_CACHE=1 pero no hay toolchain en $HOST_ELAN; uso red)"
+    echo "  (HCMA_BUILD_CACHE=1: sin toolchain en $HOST_ELAN [SUDO_USER=${SUDO_USER:-<root-directo>}]; uso red)"
   fi
 fi
 

@@ -1,5 +1,5 @@
 {
- "commit": "99d9c703dbdf2d5e81010d9e06b0fab5cc81da48",
+ "commit": "7109ea1234fb92b1e0d8283ac3d120964e6bd479",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
@@ -98,7 +98,7 @@
   "architecture/firecracker/agent_supervisor.py": "7799eb5ac94d833c7c00c2510bd4c356bb47aa5046bf3f98cdcda0f4550cf211",
   "architecture/firecracker/build_llama_server.sh": "78fed27d6e1a1e243c48e5e8ea765ed4d77ef573ccad115002646292a9573cf9",
   "architecture/firecracker/build_rootfs_firecracker.sh": "2eb0ed7e04b8fc57afb08c822431f90be7cd9c87f12f1e475f113fada0d0f3d1",
-  "architecture/firecracker/build_rootfs_lean.sh": "03a5fa771cfbc0cd64fbad5de4ffdd17ec6a5915f8b0879989c0e0ffa59ff9ab",
+  "architecture/firecracker/build_rootfs_lean.sh": "07cd6b451bc962a50192efb7ec63af247b1c8556a733efa294e72c0dd96140e2",
   "architecture/firecracker/build_vmlinux.sh": "396b6b223a75961c4f121970bb6e0ad429cdc9c0dae59012bd2cc33dac7e283f",
   "architecture/firecracker/build_weights_disk.sh": "4ffd0ea01c3cbfd589acf65ee6c72a99834db325302b6cb0c9454f38ef28d729",
   "architecture/firecracker/deploy.sh": "4a5a1f2a65f0a0f2601cd914f3c088448ae9ae2aa7887ba581357b616441c2f7",
