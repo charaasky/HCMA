@@ -12,16 +12,19 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `16492ee`
+- **HEAD:** `d2a482f`
 - **en-vuelo:** _(nada)_
 - **pendiente:**
-  1. reproducibilidad del build de Lean — 2 fixes aplicados (`e69fb45` UUID+hash_seed; `16492ee` mkfs.ext4 -d sin mount); pendiente: re-test 3-builds (sudo) para confirmar + aislar drift de contenido (mmdebstrap/apt, elan-init.sh de master)
+  1. reproducibilidad del build de Lean — ✅ cerrado: 2 builds byte-idénticos (`a155d978…`), re-pin `LEAN_IMAGE_SHA256` (`d2a482f`). Pendiente: `sudo cp` de la imagen a `/var/lib/hcma-firecracker` + validar boot (microVM)
   2. ngspice sin aislamiento de proceso (baja prioridad: allowlist + simulador Python, no binario host directo)
 - **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
-  necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap).
+  necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap). · Reproducibilidad cross-day (pin
+  snapshot Debian + pin `elan-init.sh`); bug del cache de build (mira `/root/.elan` en vez del home
+  del usuario).
 
 ## Historial de ediciones
 
+- `2026-12-14` · agente · reproducibilidad CERRADA: 2 builds byte-idénticos (`a155d978…`), re-pin `LEAN_IMAGE_SHA256` (`d2a482f`). Falta desplegar imagen (sudo cp) + validar boot. Cross-day y cache quedan en reserva futura.
 - `2026-12-14` · agente · reproducibilidad: test 3-builds dio 3 hashes distintos => 2ª causa confirmada (mount/unmount escribe s_mtime/s_wtime con reloj kernel, no SOURCE_DATE_EPOCH). Fix mkfs.ext4 -d (sin mount) aplicado (`16492ee`), verificado byte-idéntico. Falta: re-test + drift de contenido (mmdebstrap/elan).
 - `2026-12-14` · agente · reproducibilidad build Lean: diagnóstico (mkfs.ext4 NO determinista por UUID+hash_seed; SOURCE_DATE_EPOCH solo fija mtimes) + fix `-U`/`-E hash_seed` aplicado (`e69fb45`), manifest re-firmado. Falta: correr test 3-builds (sudo) y re-pinear `LEAN_IMAGE_SHA256`.
 - `2026-12-14` · agente · cierre auditoría: push a origin (`fd3649a`), suite 292/0. Confirmado: `arquitectura/TOPOLOGIA_CONEXION.md` NO existe en disco (el grep lo reportaba por índice stale) — nada que borrar.
