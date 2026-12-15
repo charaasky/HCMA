@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `cbee182`
+- **HEAD:** `9c25db5`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -24,14 +24,16 @@ _(vacío)_
   de snapshot queda para ventanas más largas (semanas/meses). · **Rotación por CVE**: proceso
   **documentado** en `docs/cve_rotation.md` (disparador manual, registro con formato, flujo de
   actualización que repite el pin inicial, conexión con `inventario:binario:*`). Revisión periódica
-  del operador. · **Verificación experimental de side-channels (próximo paso, no urgente):** pasar de
-  documentación a evidencia experimental (PoC sintético contra el host), con los criterios de cierre
-  de §8 — tarea **distinta** de la suite funcional. Tres resultados a conservar como evidencia
-  **independiente**: capacidad de explotación, eficacia de una mitigación, y regresión tras actualizar
-  kernel/microcódigo/configuración.
+  del operador. · **Evidencia experimental de aislamiento:** ✅ bwrap (openfoam/kicad/ngspice) cubierto
+  por `test_sandbox_escape.py` (red-team conductual, 7 vectores CONTAINED). Pendiente (no urgente): PoC
+  de escape del **guest Firecracker** y **side-channels microarquitectónicos** (contra el host), con los
+  criterios de cierre de §8 — tarea **distinta** de la suite funcional. Tres resultados a conservar como
+  evidencia **independiente**: capacidad de explotación, eficacia de una mitigación, y regresión tras
+  actualizar kernel/microcódigo/configuración.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · test_sandbox_escape.py: red-team CONDUCTUAL del sandbox bwrap (run_sandboxed) — 7 vectores (leer canario host, red, escribir fuera de /work, capabilities, env, /proc, /dev) con payload sintético dentro del sandbox; todos CONTAINED. Evidencia experimental para #179 (frente aislamiento bwrap). Manifest re-firmado. Pendiente aún: escape del guest Firecracker + side-channels microarquitectónicos.
 - `2026-12-15` · agente · threat_model.md §8: criterios de cierre de la verificación experimental (T3) — datos sintéticos (canarios sin valor real), condiciones de validez registradas (CPU/microcódigo/kernel/SMT/topología/sincronización/versión+límites del PoC), alcance limitado (no extrapolar a otros hosts). Operativos, no conceptuales. Próximo paso (no urgente): evidencia experimental, distinta de la suite funcional.
 - `2026-12-15` · agente · threat_model.md §8: T3 reformulado tras revisión — tres afirmaciones distintas (clase existe / HCMA reúne condiciones / mitigación funciona) con evidencias distintas; exposición potencial por análisis (no solo PoC); PoC fallido ≠ mitigado; T3 = evidencia reproducible de controles activos con efecto esperado, sin exigir PoC para cada control ni convertir un PoC fallido en prueba de mitigación.
 - `2026-12-15` · agente · threat_model.md §8: añadido bloque «Evidencia vs. exposición» — el paper prueba que la *clase* existe (Firecracker), no que HCMA esté expuesto; la exposición real exige un PoC ejecutado contra el host (no corrido hoy); T3 no es solo `lscpu`/`sysfs`, es el PoC que ejercita la vulnerabilidad.
