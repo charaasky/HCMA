@@ -1,5 +1,5 @@
 {
- "commit": "542553c5539f82dd11c023f671e7a5767e4fd005",
+ "commit": "2515afb8afeb1ebcbc258f9225391614bdc40505",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
@@ -510,7 +510,7 @@
   "architecture/scripts/test_tool_lifecycle_e2e.py": "140efe3265b8d7f57a39c270ed344b4685fa6417879665b5a3a707c33140e336",
   "architecture/scripts/test_tool_vsock.py": "2388251f1335a65c50ff42b52e5379dcfbfd0e8467f88d218506f0f53b5735fe",
   "architecture/scripts/test_topology.py": "befed8fe48e6bb0372773c51eb332fffa709628a6dfe6188d78405970e0d9b3e",
-  "architecture/scripts/test_vcs.py": "4dd22e5e65d402faec602cdc50584503c5348d0ae91f582424ac2f395325e07e",
+  "architecture/scripts/test_vcs.py": "c1c5f6a0efcefc4144182a95bc38316ceef3a047df90e7c1bd3ecf2a2a778d61",
   "architecture/scripts/test_verify_garantia.py": "5a1bb5871a0f974aea325ea97adad603e8a2d397459ffb91607299486318dd73",
   "architecture/scripts/test_verify_incremental.py": "3d05eb0c429e5b8d860ae45ed26ecf9fded2ea8a45c7769513fc0e3837cad591",
   "architecture/scripts/test_verify_integrity.py": "4bf0c4cd6c6102bd132a6839dab1cfa73134b9b74c40e39506c7baef5693003b",

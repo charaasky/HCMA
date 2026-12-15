@@ -7,13 +7,18 @@ Verifica, sin fingir aislamiento:
   1. `capability_discovery()` devuelve estructura y (si resctrl está montado) lee capacidades reales.
   2. **Fail-closed**: un espacio recién creado NUNCA se reporta verificado (verified=False) ni
      `ISOLATED`, aunque el backend esté disponible. `verify_isolation` no eleva `verified`.
-  3. (solo root + resctrl montado) backend CAT: create/assign/audit real.
+  3. **Portabilidad (paso 7)**: fail-closed en hardware SIN backend (`create` lanza `VCSUnavailable`,
+     nunca fabrica aislamiento) y parseo vendor-neutral de la interfaz `resctrl` (no hardcodea valores
+     de un fabricante).
+  4. (solo root + resctrl montado) backend CAT: create/assign/audit real.
 
 Exit 0 = OK, 1 = FAIL. No usa "SKIP:" (siempre corre las comprobaciones fail-closed que no
 dependen de root); las partes que requieren root se saltan silenciosamente.
 """
 import os
+import shutil
 import sys
+import tempfile
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
@@ -64,6 +69,53 @@ def main():
     check("CAPACITY verified -> verified=True",
           rep2["guarantees"][VCS.CAPACITY_ISOLATION]["verified"] is True,
           rep2["guarantees"][VCS.CAPACITY_ISOLATION])
+
+    # ── portabilidad (paso 7): fail-closed en hardware SIN backend + parseo vendor-neutral ──
+    _orig_resctrl = VCS.RESCTRL
+    _orig_mounted = VCS._resctrl_mounted
+    try:
+        # (a) sin resctrl montado: ningún backend disponible; create() lanza VCSUnavailable.
+        VCS.RESCTRL = "/nonexistent/vcs_no_resctrl"
+        caps_none = VCS.capability_discovery()
+        check("portabilidad: sin resctrl, resctrl_mounted=False",
+              caps_none["resctrl_mounted"] is False, "")
+        check("portabilidad: sin resctrl, CAT/MBA available=False",
+              caps_none["backends"][VCS.BACKEND_CAT]["available"] is False
+              and caps_none["backends"][VCS.BACKEND_MBA]["available"] is False,
+              caps_none["backends"])
+        raised = False
+        try:
+            VCS.create("port", mask="00ff")
+        except VCS.VCSUnavailable:
+            raised = True
+        check("portabilidad: create() sin backend lanza VCSUnavailable", raised)
+
+        # (b) parseo vendor-neutral: resctrl simulado con valores NO de este host (20-bit cbm, 8 closids).
+        tmp = tempfile.mkdtemp(prefix="vcs_parse_")
+        try:
+            os.makedirs(f"{tmp}/info/L3")
+            os.makedirs(f"{tmp}/info/MB")
+            with open(f"{tmp}/info/L3/cbm_mask", "w", encoding="utf-8") as f:
+                f.write("fffff\n")   # 20-bit (estilo Intel RDT); este host es 16-bit
+            with open(f"{tmp}/info/L3/num_closids", "w", encoding="utf-8") as f:
+                f.write("8\n")
+            with open(f"{tmp}/info/MB/num_closids", "w", encoding="utf-8") as f:
+                f.write("8\n")
+            with open(f"{tmp}/info/MB/bandwidth_gran", "w", encoding="utf-8") as f:
+                f.write("10\n")
+            VCS.RESCTRL = tmp
+            VCS._resctrl_mounted = lambda: True
+            caps_sim = VCS.capability_discovery()
+            check("portabilidad: parsea cbm_mask vendor-neutral",
+                  caps_sim["l3"].get("cbm_mask") == "fffff", caps_sim["l3"])
+            check("portabilidad: CAT available con cbm_mask+closids (20-bit/8)",
+                  caps_sim["backends"][VCS.BACKEND_CAT]["available"] is True,
+                  caps_sim["backends"][VCS.BACKEND_CAT])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    finally:
+        VCS.RESCTRL = _orig_resctrl
+        VCS._resctrl_mounted = _orig_mounted
 
     # ── backend CAT real (solo root + resctrl montado) ──
     if os.geteuid() == 0 and mounted:
