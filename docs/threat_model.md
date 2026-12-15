@@ -160,12 +160,17 @@ plataforma experimental**: es **evidencia** relevante, **no** una prueba de que 
 configuración, CPU o nube sea vulnerable. Esto refuerza mantener el riesgo como **residual**, no
 como vulnerabilidad demostrada de HCMA.
 
-**Evidencia vs. exposición:** el paper es evidencia de que la **clase de vulnerabilidad** existe
-(contra Firecracker en su plataforma experimental). **No** es evidencia de que HCMA esté expuesto:
-eso requiere un **PoC ejecutado contra el host de HCMA** (p. ej. un test de canal lateral entre dos
-VMs, o un PoC de Medusa/Spectre-PHT sobre el despliegue concreto). Hoy **no se corrió ningún PoC**:
-la exposición real de HCMA está **sin verificar**. Verificar (T3) no es solo chequear `lscpu`/`sysfs`
-— la evidencia real es el PoC que ejercita la vulnerabilidad.
+**Evidencia vs. exposición — tres afirmaciones distintas, tres evidencias distintas:**
+1. **La vulnerabilidad existe** (clase): lo demuestra el paper, contra Firecracker en su plataforma
+   experimental.
+2. **HCMA reúne las condiciones para explotarla** (exposición potencial): se establece por **análisis**
+   — requisitos de explotación, microarquitectura, topología de CPU, configuración de virtualización,
+   fronteras de confianza. Un **PoC contra el host** (test de canal lateral entre VMs, o PoC de
+   Medusa/Spectre-PHT sobre el despliegue concreto) **valida esa hipótesis experimentalmente**; hoy
+   **no se corrió ninguno**, así que la exposición real de HCMA queda **sin verificar**.
+3. **Una mitigación funciona**: ver T3. Un PoC que **no** logra explotar **no** demuestra por sí solo
+   que la vulnerabilidad esté mitigada (puede fallar por entorno, microarquitectura distinta,
+   sincronización, límites del PoC — o porque la mitigación realmente funcionó).
 
 **Decisión de alcance (aceptación de riesgo):** hoy todo corre en **un solo host de desarrollo** (no
 multi-tenant). El canal lateral microarquitectónico **no** es parte de la garantía actual: queda
@@ -179,8 +184,13 @@ multi-tenant). El canal lateral microarquitectónico **no** es parte de la garan
 - **T1 — Trust boundaries:** identificar qué procesos son confiables y cuáles no (el código generado
   por el modelo es no confiable por definición).
 - **T2 — Microarchitectural isolation:** documentar si comparten núcleo, recursos SMT o caché.
-- **T3 — Mitigation verification:** comprobar que las mitigaciones están **efectivamente activas**
-  (`lscpu`/`sysfs`, microcódigo, flags de kernel), no solo instaladas.
+- **T3 — Mitigation verification:** evidencia **reproducible** de que los controles aplicables están
+  **activos y producen el efecto de seguridad esperado**. Combina: identificación de
+  hardware/microarquitectura, verificación de microcódigo y mitigaciones del SO, confirmación de la
+  configuración efectiva del aislamiento, pruebas de explotación controladas **cuando exista un PoC
+  aplicable**, y pruebas de regresión que comprueben que la mitigación bloquea el comportamiento
+  vulnerable. **Ninguna prueba negativa aislada demuestra ausencia universal de vulnerabilidad** (no
+  exige un PoC para cada control, pero tampoco convierte un PoC fallido en prueba de mitigación).
 - **T4 — Risk acceptance:** registrar responsable, justificación, impacto y condiciones de reapertura.
 
 > **Documentar T1–T4 no equivale a implementarlos.** Son **requisitos de proceso**, no controles
