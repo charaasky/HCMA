@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `1775d2b`
+- **HEAD:** `1219886`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -63,6 +63,7 @@ conformidad, protocolo §8/§12) y MBA.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · VCS: verify_isolation validado END-TO-END con sudo (reducción 7.05x, idle 90/control 92/partitioned 134/baseline 386 → verified=True, overall PARTIAL). Fix de bug: _overall reportaba ISOLATED con solo CAPACITY verificada; ahora ISOLATED exige capacidad Y timing. Ciclo crear→asignar→auditar→verificar validado.
 - `2026-12-15` · agente · VCS: verify_isolation implementado (paso 5) — protocolo de 4 condiciones (IDLE/CONTROL/PARTITIONED/BASELINE) con probe+hammer C embebidos, criterio RELACIONAL (reducción >= threshold 1.5x), evidencia auditable, fail-closed (sin gcc/root → verified=False). TIMING no verificable con CAT. Ciclo completo crear→asignar→auditar→verificar listo (la medición real requiere root).
 - `2026-12-15` · agente · VCS: backend CAT + capability discovery + reporte fail-closed implementados (`vcs.py`, `test_vcs.py`). Contrato portable create/assign/audit sobre /sys/fs/resctrl; VCS_ISOLATION_REPORT con requested/available/verified por garantía; fail-closed (verified=False sin verify_isolation). Resta: verify_isolation (medición), MBA, portabilidad.
 - `2026-12-15` · agente · VCS registrado como PRÓXIMO FRENTE en SESSION_STATE (espec v0.1 hecha, implementación pendiente): 7 próximos pasos (backend CAT, capability discovery, MBA experimental, medición con contadores, tests de conformidad, aislamiento temporal, portabilidad). Criterio: ningún backend eleva aislamiento sin evidencia.
