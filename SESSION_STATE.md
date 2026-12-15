@@ -29,12 +29,14 @@ _(vacío)_
   cubierto por `test_tool_guest_escape.py` (5 vectores: net/hcma/dev/proc/root CONTAINED). · **Side-channels
   microarquitectónicos (baseline verificado):** `sidechannel_flush_reload.py` (Flush+Reload self-observation)
   confirma canal de cache OBSERVABLE en este host (accuracy 40-68% vs azar 0.4%). Pendiente (no urgente):
-  **exposición cross-domain** (VM↔host / bwrap↔host) — el baseline self-observation no la demuestra. Tres
+  **exposición cross-domain** (VM↔host / bwrap↔host) — **diseño en `docs/sidechannel_crossdomain_poc.md`**
+  (escenario A: Flush+Reload bwrap↔host vía libc compartida; B: Prime+Probe guest↔host). Tres
   resultados a conservar como evidencia **independiente**: capacidad de explotación (✅ baseline), eficacia
   de una mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · docs/sidechannel_crossdomain_poc.md: DISEÑO del PoC cross-domain (escenario A Flush+Reload bwrap↔host vía libc compartida; B Prime+Probe guest↔host). Cierra la especificación del último hueco experimental de #179. Puntero añadido en §8.
 - `2026-12-15` · agente · sidechannel_flush_reload.py: PoC Flush+Reload (C embebido) + baseline en §8 — canal de cache OBSERVABLE en este host AMD (accuracy 40-68% vs azar 0.4%). Es self-observation (no cross-domain). Medusa/MDS/Spectre-PHT Intel-específicos ("Not affected" acá). Manifest re-firmado.
 - `2026-12-15` · agente · test_tool_guest_escape.py: red-team CONDUCTUAL del guest Firecracker (Lean) — bootea VM real y corre un `.lean` hostil dentro del guest (5 vectores: net=NO_NET, hcma=HCMA_ABSENT, dev=DEV_MINIMAL, proc<200, root=RO_MOUNT). Hallazgo: el guest arranca SIN PATH (probe usa /bin/sh absoluto); devtmpfs trae /dev/mem propio y sit0 (falsos positivos descartados). Manifest re-firmado.
 - `2026-12-15` · agente · test_sandbox_escape.py: red-team CONDUCTUAL del sandbox bwrap (run_sandboxed) — 7 vectores (leer canario host, red, escribir fuera de /work, capabilities, env, /proc, /dev) con payload sintético dentro del sandbox; todos CONTAINED. Evidencia experimental para #179 (frente aislamiento bwrap). Manifest re-firmado. Pendiente aún: escape del guest Firecracker + side-channels microarquitectónicos.

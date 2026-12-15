@@ -171,8 +171,8 @@ como vulnerabilidad demostrada de HCMA.
    confirmó que el canal de **cache timing** es **observable** en este host (AMD Ryzen 3 5425U,
    microcódigo `0xa500014`, kernel `7.2.12`): accuracy 40–68% vs azar 0.4%. Esto fija la **capacidad de
    explotación**, pero es self-observation: la exposición **cross-domain** (VM↔host / bwrap↔host) sigue
-   **sin verificar**. Medusa/MDS/Spectre-PHT (el paper) son **Intel-específicos**; este host AMD los
-   reporta "Not affected".
+   **sin verificar** (diseño del PoC: `docs/sidechannel_crossdomain_poc.md`). Medusa/MDS/Spectre-PHT
+   (el paper) son **Intel-específicos**; este host AMD los reporta "Not affected".
 3. **Una mitigación funciona**: ver T3. Un PoC que **no** logra explotar **no** demuestra por sí solo
    que la vulnerabilidad esté mitigada (puede fallar por entorno, microarquitectura distinta,
    sincronización, límites del PoC — o porque la mitigación realmente funcionó).
