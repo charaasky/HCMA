@@ -166,8 +166,13 @@ como vulnerabilidad demostrada de HCMA.
 2. **HCMA reúne las condiciones para explotarla** (exposición potencial): se establece por **análisis**
    — requisitos de explotación, microarquitectura, topología de CPU, configuración de virtualización,
    fronteras de confianza. Un **PoC contra el host** (test de canal lateral entre VMs, o PoC de
-   Medusa/Spectre-PHT sobre el despliegue concreto) **valida esa hipótesis experimentalmente**; hoy
-   **no se corrió ninguno**, así que la exposición real de HCMA queda **sin verificar**.
+   Medusa/Spectre-PHT sobre el despliegue concreto) **valida esa hipótesis experimentalmente**.
+   **Baseline verificado (2026-12-15):** `sidechannel_flush_reload.py` (Flush+Reload self-observation)
+   confirmó que el canal de **cache timing** es **observable** en este host (AMD Ryzen 3 5425U,
+   microcódigo `0xa500014`, kernel `7.2.12`): accuracy 40–68% vs azar 0.4%. Esto fija la **capacidad de
+   explotación**, pero es self-observation: la exposición **cross-domain** (VM↔host / bwrap↔host) sigue
+   **sin verificar**. Medusa/MDS/Spectre-PHT (el paper) son **Intel-específicos**; este host AMD los
+   reporta "Not affected".
 3. **Una mitigación funciona**: ver T3. Un PoC que **no** logra explotar **no** demuestra por sí solo
    que la vulnerabilidad esté mitigada (puede fallar por entorno, microarquitectura distinta,
    sincronización, límites del PoC — o porque la mitigación realmente funcionó).
