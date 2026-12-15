@@ -93,16 +93,29 @@ y control de ruido/SMT.
 - **Contención L3 naïve (host↔host) ≈ 10 ciclos** (79 idle vs 89 con hammer de 32MB). Un orden de
   magnitud más débil que Flush+Reload (395 ciclos). La contención por ocupación es una señal
   **gradual**, no binaria (hit vs miss), así que no sirve para recuperar un canario sin eviction set.
-- **El guest no tiene primitivo de timing preciso**: `rootfs-lean` trae busybox + python3 + Lean,
-  **sin gcc**. Python (`perf_counter_ns`) tiene overhead ~50ns que se come la diferencia
-  cache/memoria (~10-100 ciclos). Para Prime+Probe se necesita un binario C con `rdtsc` DENTRO del
-  guest.
+- **El guest no tiene primitivo de timing preciso** (resuelto, prerequisito 1): `rootfs-lean` trae
+  busybox + python3 + Lean, **sin gcc**. Solución: binario C **estático** `sidechannel_probe` (rdtsc)
+  compilado en el build e instalado en el guest.
 
-**Bloqueos concretos para B:**
-1. **Timing en el guest**: agregar un binario C (rdtsc/clflush) al `rootfs-lean` (vía
-   `build_rootfs_lean.sh`) — requiere rebuild + re-pin de `LEAN_IMAGE_SHA256`.
-2. **Eviction set + set mapping**: AMD Zen 3 usa hashing de slices en L3; construir un eviction set
-   (16 vías de un set) exige reverse-engineering de ese mapeo. La contención naïve no alcanza.
+**Geometría de cache caracterizada (host):** L3 = **8 MiB, 16-way, 64B líneas → 8192 sets, 4 slices**
+(4 cores), THP `always`. Curva de latencia: L1 ~76, L2 ~90, L3 ~106-270, DRAM ~350-400 ciclos.
+
+**Eviction set: CONSTRUÍDO y validado.** Reducción por halving (group testing) sobre un pool de 8MB
+encontró 16 direcciones que evacuan el target con **100/100 fiabilidad**, sin conocer el slice hashing.
+
+**Prime+Probe de un solo set: NO funciona en Zen 3 (0/100 señal).** El `prime` de las 16 líneas del
+eviction set las deja residentes en L1/L2 (del mismo core), y el `probe` las relee de L1/L2 (rápido)
+ignorando la evicción de L3. Consistente con que la **L3 de Zen 3 es víctima** (la L2 es la primaria;
+la L3 se puebla con víctimas de L2), no inclusiva como Intel. El Prime+Probe clásico (inclusivo) no
+se traslada directo.
+
+**Estado de los prerequisitos:**
+1. ✅ **Timing en el guest**: resuelto — binario C estático `sidechannel_probe` (rdtsc) en `rootfs-lean`
+   + re-pin `LEAN_IMAGE_SHA256=dfaa9876` (validado en el guest, avg 88 ciclos).
+2. ⏳ **Eviction set**: CONSTRUÍDO (100/100), pero el **Prime+Probe de un solo set no funciona en Zen 3**
+   (víctima cache). Falta un Prime+Probe **víctima-cache-aware**: llenar L3 forzando evicciones de L2
+   (acceder >L2 por set monitoreado), no el prime clásico inclusivo. Y para cross-domain, **set
+   alignment** guest↔host.
 
 ## 6. Condiciones de validez (común a ambos)
 
