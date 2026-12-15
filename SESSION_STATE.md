@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `2f77b14`
+- **HEAD:** `a4b0e95`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -67,7 +67,31 @@ alcance**: no prometido en single-host; separación física como alternativa fut
 
 **Criterio de aceptación:** ningún backend puede elevar el nivel de aislamiento declarado sin evidencia verificable.
 
+## Próximo frente: auditoría adversarial end-to-end (HCMA + VCS, #179)
+
+**Estado:** conexión VCS ↔ threat model establecida (`docs/threat_model.md` §8, subsección "Conexión
+VCS ↔ camino de ejecución"). **Hallazgo central: VCS es standalone con conformidad, pero NINGÚN
+camino de ejecución de HCMA la consulta** — las decisiones de ejecución (bwrap vs microVM) se toman
+por aislamiento de proceso/memoria, no por la garantía microarquitectónica. Fail-closed por omisión
+(HCMA no sobre-declara), pero la capa VCS está **sin integrar**.
+
+**Objetivos (en orden):**
+1. **Revisión adversarial del reporte VCS** — ✅ iniciada: dos hallazgos corregidos (a) `verified`
+   ahora implica `available` (marcar TIMING no disponible como verificada NO produce ISOLATED);
+   (b) `create()` solo escribe el recurso disponible (CAT sin MBA no escribe `MB:0=` → no EINVAL en
+   HW CAT-only). Tests de regresión en `test_vcs.py`.
+2. **Integración con HCMA** — ⏳ pendiente: definir UN único punto de decisión de ejecución que
+   consulte `vcs.audit()` y solo declare `CAPACITY_ISOLATION` (nunca `TIMING_ISOLATION`) cuando esté
+   `verified`; fail-closed si VCS no puede demostrar.
+3. **Red-team de evasión** — ⏳ pendiente, post-integración: bypasses, degradación silenciosa,
+   errores de asignación, discrepancia configuración-declarada vs efectiva.
+
+**Criterio de aceptación del hito:** un atacante no puede hacer que HCMA crea estar ejecutando una
+carga aislada cuando VCS no puede demostrarlo.
+
 ## Historial de ediciones
+
+- `2026-12-15` · agente · #179: conexión VCS↔threat model establecida + revisión adversarial del reporte VCS (objetivo 1 iniciado). Hallazgo central: VCS standalone, NINGÚN camino de ejecución la consulta (fail-closed por omisión, pero sin integrar). Dos fixes adversariales en vcs.py: (a) `verified` implica `available` (marcar TIMING no disponible ya NO produce ISOLATED); (b) `create()` solo escribe el recurso disponible (CAT sin MBA no escribe MB:0=). Tests de regresión en test_vcs.py. Documentado en docs/threat_model.md §8 (subsección conexión) + SESSION_STATE (próximo frente: auditoría adversarial). Próximo: integrar VCS en un punto de decisión de ejecución (objetivo 2).
 
 - `2026-12-15` · agente · VCS: paso 7 (portabilidad) CERRADO A NIVEL DE CONFORMANCE. test_vcs.py con dos pruebas deterministas (a) fail-closed sin resctrl: capability_discovery reporta backends no disponibles + create() lanza VCSUnavailable (nunca fabrica aislamiento); (b) parseo vendor-neutral de un resctrl simulado (cbm_mask 20-bit, 8 closids ≠ de este host) → CAT available. Docs §11.1/§11.2: verificado por diseño vs pendiente de segunda máquina (checklist 5 pasos). Frente VCS completo (7/7).
 
