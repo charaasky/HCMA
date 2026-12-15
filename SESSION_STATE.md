@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `a2e58c1`
+- **HEAD:** `fd3649a`
 - **en-vuelo:** _(nada)_
 - **pendiente:**
   1. reproducibilidad del build de Lean
@@ -22,6 +22,7 @@ _(vacío)_
 
 ## Historial de ediciones
 
+- `2026-12-14` · agente · cierre auditoría: push a origin (`fd3649a`), suite 292/0. Confirmado: `arquitectura/TOPOLOGIA_CONEXION.md` NO existe en disco (el grep lo reportaba por índice stale) — nada que borrar.
 - `2026-12-14` · agente · auditoría doc/código (docs-only): README roadmap "subprocess"→bwrap (openfoam/kicad), containment_modes Lean sandbox, tool_isolation pin de versión resuelto, conteo teoremas 68/~87→103. `arquitectura/TOPOLOGIA_CONEXION.md` = gitignored/untracked (fuera de manifest), sin acción.
 - `2026-12-14` · agente · pin de versión/hash de tools (fail-closed) (`119667c`). Aprendizaje transversal: 3 veces hoy "documentado pero no implementado" (tool_isolation.md opt-in, version_minima en capabilities, /etc en _bwrap).
 - `2026-12-14` · agente · ítem 3 hecho: unificación `_bwrap` → `run_sandboxed()` (`9e4fc9d`).
