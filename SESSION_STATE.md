@@ -12,17 +12,17 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `119667c`
+- **HEAD:** `a2e58c1`
 - **en-vuelo:** _(nada)_
 - **pendiente:**
   1. reproducibilidad del build de Lean
   2. ngspice sin aislamiento de proceso (baja prioridad: allowlist + simulador Python, no binario host directo)
-  3. auditar "documentado pero no implementado" en el repo (aprendizaje transversal: 3 casos hoy)
 - **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
   necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap).
 
 ## Historial de ediciones
 
+- `2026-12-14` · agente · auditoría doc/código (docs-only): README roadmap "subprocess"→bwrap (openfoam/kicad), containment_modes Lean sandbox, tool_isolation pin de versión resuelto, conteo teoremas 68/~87→103. `arquitectura/TOPOLOGIA_CONEXION.md` = gitignored/untracked (fuera de manifest), sin acción.
 - `2026-12-14` · agente · pin de versión/hash de tools (fail-closed) (`119667c`). Aprendizaje transversal: 3 veces hoy "documentado pero no implementado" (tool_isolation.md opt-in, version_minima en capabilities, /etc en _bwrap).
 - `2026-12-14` · agente · ítem 3 hecho: unificación `_bwrap` → `run_sandboxed()` (`9e4fc9d`).
 - `2026-12-14` · agente · ítem 2 hecho: kicad en bwrap (`sch export pdf` verificado; microVM/gVisor a reserva futura).
