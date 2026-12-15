@@ -29,13 +29,16 @@ _(vacío)_
   cubierto por `test_tool_guest_escape.py` (5 vectores: net/hcma/dev/proc/root CONTAINED). · **Side-channels
   microarquitectónicos (baseline + cross-domain bwrap verificado):** `sidechannel_flush_reload.py`
   (Flush+Reload self-observation, canal OBSERVABLE, accuracy 40-68%) + `sidechannel_crossdomain_bwrap.py`
-  (Flush+Reload **bwrap↔host** vía libc compartida, gap 395 ciclos, observable). Pendiente (no urgente):
-  **escenario B guest↔host (Firecracker)** — Prime+Probe, en `docs/sidechannel_crossdomain_poc.md` §5. Tres
-  resultados a conservar como evidencia **independiente**: capacidad de explotación (✅), eficacia de una
-  mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
+  (Flush+Reload **bwrap↔host** vía libc compartida, gap 395 ciclos, observable). **Escenario B guest↔host
+  BLOQUEADO** (no pendiente): (1) binario C con `rdtsc` dentro de `rootfs-lean` (rebuild + re-pin de
+  `LEAN_IMAGE_SHA256`); (2) eviction set + set mapping de la LLC de Zen 3 (la contención naïve da ~10
+  ciclos, insuficiente). Ver `docs/sidechannel_crossdomain_poc.md` §5. Tres resultados a conservar como
+  evidencia **independiente**: capacidad de explotación (✅), eficacia de una mitigación, y regresión tras
+  actualizar kernel/microcódigo/configuración.
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · escenario B (guest↔host) evaluado por factibilidad: contención L3 naïve host↔host ≈ 10 ciclos (insuficiente vs 395 de Flush+Reload); el guest no tiene gcc (timing preciso bloqueado). BLOQUEADO en 2 prerequisitos (binario C en rootfs-lean + eviction set/set mapping Zen 3). Documentado en sidechannel_crossdomain_poc.md §5.
 - `2026-12-15` · agente · sidechannel_crossdomain_bwrap.py: PoC cross-domain bwrap↔host (Flush+Reload vía libc compartida) — gap 395 ciclos (bit1=114 vs bit0=509), canal OBSERVABLE. Escenario A de #179 cerrado; resta escenario B (guest↔host). §8 y diseño actualizados. Manifest re-firmado.
 - `2026-12-15` · agente · docs/sidechannel_crossdomain_poc.md: DISEÑO del PoC cross-domain (escenario A Flush+Reload bwrap↔host vía libc compartida; B Prime+Probe guest↔host). Cierra la especificación del último hueco experimental de #179. Puntero añadido en §8.
 - `2026-12-15` · agente · sidechannel_flush_reload.py: PoC Flush+Reload (C embebido) + baseline en §8 — canal de cache OBSERVABLE en este host AMD (accuracy 40-68% vs azar 0.4%). Es self-observation (no cross-domain). Medusa/MDS/Spectre-PHT Intel-específicos ("Not affected" acá). Manifest re-firmado.

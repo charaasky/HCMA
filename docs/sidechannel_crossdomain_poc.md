@@ -78,7 +78,7 @@ for (trial) {
 - Si el resultado es indistinguible del azar, **no** se concluye "no hay canal" (PoC negativo ≠
   ausencia, §8): se reporta "no reproducible en estas condiciones".
 
-## 5. Escenario B — Prime+Probe guest↔host (diseño)
+## 5. Escenario B — Prime+Probe guest↔host (diseño + hallazgos de factibilidad)
 
 Sin páginas compartidas, el guest solo comparte **L3** con el host. El attacker (guest) usa su
 propio buffer (Prime+Probe):
@@ -87,7 +87,22 @@ propio buffer (Prime+Probe):
 3. **Probe**: el attacker mide qué set quedó más lento → infiere el acceso del victim.
 
 Requisitos adicionales: geometría de L3 (sets/ways/slicing de la LLC de Zen 3), pinning de cores,
-y control de ruido/SMT. Es un proyecto en sí; se especifica aparte cuando A esté cerrado.
+y control de ruido/SMT.
+
+**Hallazgos de factibilidad (medidos 2026-12-15, no asumidos):**
+- **Contención L3 naïve (host↔host) ≈ 10 ciclos** (79 idle vs 89 con hammer de 32MB). Un orden de
+  magnitud más débil que Flush+Reload (395 ciclos). La contención por ocupación es una señal
+  **gradual**, no binaria (hit vs miss), así que no sirve para recuperar un canario sin eviction set.
+- **El guest no tiene primitivo de timing preciso**: `rootfs-lean` trae busybox + python3 + Lean,
+  **sin gcc**. Python (`perf_counter_ns`) tiene overhead ~50ns que se come la diferencia
+  cache/memoria (~10-100 ciclos). Para Prime+Probe se necesita un binario C con `rdtsc` DENTRO del
+  guest.
+
+**Bloqueos concretos para B:**
+1. **Timing en el guest**: agregar un binario C (rdtsc/clflush) al `rootfs-lean` (vía
+   `build_rootfs_lean.sh`) — requiere rebuild + re-pin de `LEAN_IMAGE_SHA256`.
+2. **Eviction set + set mapping**: AMD Zen 3 usa hashing de slices en L3; construir un eviction set
+   (16 vías de un set) exige reverse-engineering de ese mapeo. La contención naïve no alcanza.
 
 ## 6. Condiciones de validez (común a ambos)
 
@@ -106,5 +121,9 @@ topología LLC, y versión/límites del PoC. Ver criterios de cierre de §8.
 
 ✅ **Escenario A implementado y verificado**: `sidechannel_crossdomain_bwrap.py` (victim host +
 attacker `run_sandboxed`, Flush+Reload vía `puts` de libc compartida). Resultado: gap 395 ciclos
-(bit1=114 vs bit0=509), canal cross-domain **observable**. Queda **escenario B** (guest↔host) como
-follow-up.
+(bit1=114 vs bit0=509), canal cross-domain **observable**.
+
+⏳ **Escenario B (guest↔host) bloqueado** en dos prerequisitos concretos (ver §5): (1) binario C
+con `rdtsc` dentro del `rootfs-lean` (rebuild + re-pin de `LEAN_IMAGE_SHA256`); (2) eviction set +
+set mapping de la LLC de Zen 3 (la contención naïve da ~10 ciclos, insuficiente). No se finge un
+PoC que no se puede medir todavía.
