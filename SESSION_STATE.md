@@ -26,7 +26,9 @@ _(vacío)_
   actualización que repite el pin inicial, conexión con `inventario:binario:*`). Revisión periódica
   del operador. · **Verificación experimental de side-channels (próximo paso, no urgente):** pasar de
   documentación a evidencia experimental (PoC sintético contra el host), con los criterios de cierre
-  de §8 — tarea **distinta** de la suite funcional.
+  de §8 — tarea **distinta** de la suite funcional. Tres resultados a conservar como evidencia
+  **independiente**: capacidad de explotación, eficacia de una mitigación, y regresión tras actualizar
+  kernel/microcódigo/configuración.
 
 ## Historial de ediciones
 
