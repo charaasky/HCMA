@@ -77,6 +77,21 @@ Limita el **ancho de banda** de DRAM por clase de servicio.
 - **NO prometer** que MBA garantiza `TIMING_ISOLATION`: su eficacia **debe verificarse
   experimentalmente** antes de declararla.
 
+**Medición (Ryzen 3 5425U, `verify_bandwidth`, reps=12):** residual = partitioned − control por
+nivel de throttle.
+
+| MB value | control | partitioned | residual |
+|---|---|---|---|
+| 2048 (sin throttle) | 90.5 | 143.0 | 52.5 |
+| 1024 (50%) | 105.0 | 131.0 | 26.0 |
+| 512 (25%) | 91.5 | 135.0 | 43.5 |
+
+**Conclusión: inconcluso.** El residual **no es monótono** respecto del throttle (52.5 → 26.0 → 43.5);
+el control de base también es ruidoso (90.5–105.0, ~±7 ciclos). No hay evidencia de que MBA reduzca
+la interferencia temporal de forma reproducible — consistente con que el residual viene de
+interconexión/coherencia, no solo de ancho de banda. MBA queda como **throttle sin garantía**
+(`TIMING_ISOLATION` sigue `verified: false`).
+
 ## 7. Garantías y niveles de aislamiento
 
 `VERIFIED_ISOLATION` **no es una tercera modalidad** equivalente a las otras dos: es un **estado de
@@ -90,7 +105,7 @@ VCS_ISOLATION_REPORT
 │   └── verified: true        # CAT medido (+306→+114)
 ├── TIMING_ISOLATION
 │   ├── requested: true
-│   ├── available: false      # CAT no la provee; MBA sin verificar
+│   ├── available: false      # CAT no la provee; MBA medido, inconcluso
 │   └── verified: false       # residual +114 ciclos
 └── OVERALL_STATUS: PARTIAL
 ```
@@ -153,4 +168,5 @@ Conclusión de conformidad: `CAPACITY_ISOLATION` ✅ (2.7x), `TIMING_ISOLATION` 
 1. **Mitigación ≠ aislamiento absoluto.** 420→228 es reducción, no ausencia.
 2. **No atribuir todo el residual a DRAM todavía.** Es consistente con los datos, pero exige
    contadores de LLC misses/tráfico/ancho de banda para identificar los mecanismos.
-3. **MBA no promete `TIMING_ISOLATION`** hasta verificarlo experimentalmente.
+3. **MBA no promete `TIMING_ISOLATION`**: medido (`verify_bandwidth`), el residual es **no monótono**
+   (52.5→26.0→43.5) e inconcluso; no hay evidencia reproducible de reducción de interferencia.
