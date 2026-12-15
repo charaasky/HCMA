@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""sandbox.py — helper genérico de bwrap (aislamiento de proceso por tool).
+
+Extraído del patrón de `lean_verifier._bwrap` para reusarlo en otras tools (openfoam, kicad, …).
+Propiedades del sandbox:
+  - sin red (`--unshare-all` incluye net)
+  - sin capabilities (`--cap-drop ALL`)
+  - rootfs read-only salvo `/work` (el `run_dir`) y `/tmp` privado (tmpfs)
+  - env limpio (`--clearenv`): no hereda el env del proceso (evita leaks de API keys)
+  - `HOME`/`TMPDIR` apuntan a `/work`
+
+Sin `bwrap` el sandbox no está disponible: el caller debe fallar cerrado (ver `sandbox_available`).
+"""
+import os
+import shutil
+import subprocess
+
+
+def sandbox_available():
+    """¿Hay bwrap? Sin él, el sandbox no está disponible (fail-closed)."""
+    return shutil.which("bwrap") is not None
+
+
+def _command(run_dir, cmd_args, ro_bind=None, env=None):
+    """Construye el argv de bwrap (sin ejecutar)."""
+    cmd = [
+        "bwrap",
+        "--die-with-parent",
+        "--unshare-all",       # user+ipc+pid+net+uts+cgroup (aislamiento completo)
+        "--new-session",
+        "--clearenv",          # no heredar el env (evita leaks de API keys)
+        "--cap-drop", "ALL",   # sin capabilities dentro del sandbox
+        # read-only rootfs (libc/ld + libs de sistema). NO /etc completo (expuso /etc/hcma/*).
+        "--ro-bind", "/usr", "/usr",
+        "--ro-bind", "/lib", "/lib",
+        "--ro-bind", "/lib64", "/lib64",
+        "--ro-bind", "/bin", "/bin",
+    ]
+    for src, dst in (ro_bind or []):
+        cmd += ["--ro-bind", src, dst]
+    cmd += [
+        "--bind", run_dir, "/work",   # run dir (rw) montado en /work
+        "--tmpfs", "/tmp",            # /tmp privado (no filtra entre runs)
+        "--proc", "/proc",
+        "--dev", "/dev",
+        "--chdir", "/work",
+        "--setenv", "HOME", "/work",
+        "--setenv", "TMPDIR", "/work",
+    ]
+    # ro-bind SOLO las entradas de /etc que el loader necesita (no /etc completo).
+    for _etc in ("/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
+                 "/etc/alternatives", "/etc/localtime"):
+        if os.path.exists(_etc):
+            cmd += ["--ro-bind", _etc, _etc]
+    for k, v in (env or {}).items():
+        cmd += ["--setenv", k, v]
+    cmd += ["--"] + list(cmd_args)
+    return cmd
+
+
+def run_sandboxed(run_dir, cmd_args, *, ro_bind=None, env=None, timeout=60, preexec_fn=None):
+    """Ejecuta `cmd_args` en bwrap. Devuelve el `CompletedProcess` (el exit code es el del comando
+    interno; bwrap lo propaga). `ro_bind` = iterable de (src, dst) extra; `env` = variables extra
+    (HOME/TMPDIR ya apuntan a /work)."""
+    cmd = _command(run_dir, cmd_args, ro_bind=ro_bind, env=env)
+    return subprocess.run(cmd, capture_output=True, text=True, check=False,
+                          timeout=timeout, start_new_session=True,
+                          preexec_fn=preexec_fn)

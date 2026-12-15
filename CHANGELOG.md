@@ -8,6 +8,19 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (security): openfoam corre en bwrap (no subprocess desnudo) — 2026-12-14
+
+- **Fix** `architecture/scripts/sandbox.py` (NUEVO) — `run_sandboxed()` + `sandbox_available()`:
+  helper genérico de bwrap extraído de `lean_verifier._bwrap` (sin red, sin capabilities, rootfs ro
+  salvo `/work`, `--clearenv`, `/tmp` privado).
+- **Fix** `architecture/scripts/connectors.py` — `connector_openfoam` ejecuta `blockMesh`/`checkMesh`
+  en bwrap (`-case /work`, ro-bind del árbol `.deps/openfoam/usr`, env solo `WM_PROJECT_DIR`), en vez
+  de `subprocess.run` con `dict(os.environ)` (que heredaba el env del host — leak). Fail-closed si
+  bwrap falta.
+- **Verificado por ejecución** — `test_connectors.py` 30 PASS/0 FAIL: openfoam deriva `n_celdas=64`
+  determinísticamente dentro del sandbox. Confirmado que blockMesh resuelve sus libs por `/usr/lib` +
+  `ld.so.cache` (sin RPATH ni LD_LIBRARY_PATH) y solo necesita `WM_PROJECT_DIR` bajo `--clearenv`.
+
 ## Fix (security): kicad corría sin rlimits ni env aislado — 2026-12-14
 
 - **Fix** `architecture/scripts/connectors.py` — `connector_kicad` ejecutaba `kicad-cli` con

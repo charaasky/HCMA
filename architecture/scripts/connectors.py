@@ -32,9 +32,12 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
+from sandbox import run_sandboxed, sandbox_available  # noqa: E402
+
 
 FOAM_BIN = os.path.join(DEP, "openfoam", "usr", "bin")
 FOAM_DIR = os.path.join(DEP, "openfoam", "usr", "share", "openfoam")
+FOAM_ROOT = os.path.join(DEP, "openfoam", "usr")
 # FOAM_ETC = $FOAM_DIR/etc (OpenFOAM's global controlDict lives here).
 # NOTE empirical finding: the global controlDict is read from $WM_PROJECT_DIR/etc/controlDict,
 # where WM_PROJECT_DIR must point to FOAM_DIR (not FOAM_ETC).
@@ -192,17 +195,10 @@ def connector_ngspice(artifacto):
 # 0 errors, the connector is wired. The foaming physics is wired separately.
 def connector_openfoam(artifacto):
     """Runs a minimal case (blockMesh + checkMesh) in a temp dir. Returns the result."""
-    # (fix) entorno AISLADO: no heredar el HOME del plano confiable (donde vive la config del
-    # operador). Se conserva PATH/LD_LIBRARY_PATH (openfoam necesita sus libs) y se apunta
-    # HOME/TMPDIR a /tmp.
-    env = dict(os.environ)
-    env["WM_PROJECT_DIR"] = FOAM_DIR
-    env["HOME"] = "/tmp"
-    env["TMPDIR"] = "/tmp"
-    # NOTE (empirical finding): OpenFOAM Foundation reads its global controlDict from
-    # $WM_PROJECT_DIR/etc/controlDict (NOT from a FOAM_ETC variable). The
-    # allowSystemOperations safety switch lives there. In the production rootfs this controlDict
-    # will go on a ro FS with allowSystemOperations 0.
+    # Sandbox bwrap (fail-closed): sin bwrap, openfoam NO corre fuera del host.
+    if not sandbox_available():
+        return {"ok": False, "observables": {"n_celdas": None},
+                "detalle": "bwrap no disponible (sandbox fail-closed)", "herramienta": "openfoam"}
 
     tmp = tempfile.mkdtemp(prefix="openfoam_")
     # system/controlDict + system/fvSchemes + system/fvSolution + constant + blockMeshDict
@@ -238,20 +234,22 @@ boundary ( movingWall { type wall; faces ( (3 7 6 2) ); }
            frontAndBack { type empty; faces ( (0 3 2 1) (4 5 6 7) ); } );
 mergePatchPairs ();
 """)
-    # blockMesh
+    # blockMesh + checkMesh en bwrap: el run_dir (tmp) se monta en /work, y el árbol de openfoam
+    # (FOAM_ROOT) se ro-bindea. WM_PROJECT_DIR apunta a FOAM_DIR para que OpenFOAM lea su
+    # controlDict global ($WM_PROJECT_DIR/etc/controlDict).
+    env = {"WM_PROJECT_DIR": FOAM_DIR}
     try:
-        r1 = subprocess.run([os.path.join(FOAM_BIN, "blockMesh"), "-case", tmp],
-                            capture_output=True, text=True, env=env, timeout=120,
-                            preexec_fn=_resource_limits())
-        r2 = subprocess.run([os.path.join(FOAM_BIN, "checkMesh"), "-case", tmp],
-                            capture_output=True, text=True, env=env, timeout=120,
-                            preexec_fn=_resource_limits())
+        r1 = run_sandboxed(tmp, [os.path.join(FOAM_BIN, "blockMesh"), "-case", "/work"],
+                           ro_bind=[(FOAM_ROOT, FOAM_ROOT)], env=env, timeout=120,
+                           preexec_fn=_resource_limits())
+        r2 = run_sandboxed(tmp, [os.path.join(FOAM_BIN, "checkMesh"), "-case", "/work"],
+                           ro_bind=[(FOAM_ROOT, FOAM_ROOT)], env=env, timeout=120,
+                           preexec_fn=_resource_limits())
     except FileNotFoundError as e:
-        # binario de OpenFOAM ausente (deps no instaladas): fail-closed, no un crash que tumbe
-        # el proceso llamador. El test y el demo de este módulo ya no mueren por esto.
+        # bwrap ausente (ya chequeado arriba) o binario de openfoam ausente: fail-closed.
         shutil.rmtree(tmp, ignore_errors=True)
         return {"ok": False, "observables": {"n_celdas": None},
-                "detalle": f"openfoam no instalado: {e}", "herramienta": "openfoam"}
+                "detalle": f"openfoam/bwrap no disponible: {e}", "herramienta": "openfoam"}
     except subprocess.TimeoutExpired as e:
         shutil.rmtree(tmp, ignore_errors=True)
         return {"ok": False, "observables": {"n_celdas": None},
