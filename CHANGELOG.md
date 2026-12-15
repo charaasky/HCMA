@@ -8,6 +8,19 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Feat (security): pin de versión/hash de tools (fail-closed) — 2026-12-14
+
+- **Política (pin)** `capabilities.py::TOOLS` — `version` exacta para lean (`4.36.0`) y kicad
+  (`10.0.6`); `hash` del árbol vendoreado para openfoam (`sha256:b9a4ba62…`, 419 MB / 1078 archivos,
+  0.74s por verificación).
+- **Feat** `sandbox.py` — `check_version(expected, version_cmd)` (string, fail-closed con "versión
+  esperada X, resuelta Y") y `check_tree_hash(root, expected)` (hash, "hash esperado X, resuelto Y").
+- **Fix** `connectors.py` — `connector_openfoam` verifica el hash del árbol; `connector_kicad`
+  verifica la versión. `lean_verifier.py` verifica `LEAN_VERSION` en el camino bwrap/runsc (la microVM
+  ya está cubierta por `LEAN_IMAGE_SHA256`).
+- **Verificado por ejecución** — `test_connectors.py` 30/0; `test_lean_hardening.py` 0 FAIL
+  (pins declarados + `check_version` fail-closed con mensaje legible).
+
 ## Refactor (sandbox): _bwrap delega en run_sandboxed (dedupe) — 2026-12-14
 
 - **Refactor** `architecture/scripts/lean_verifier.py` — `_bwrap` delega en `sandbox.run_sandboxed()`

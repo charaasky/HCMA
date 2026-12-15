@@ -31,7 +31,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in __import__("sys").path:
     __import__("sys").path.insert(0, SCRIPTS)
 
-from sandbox import run_sandboxed  # noqa: E402
+from sandbox import run_sandboxed, check_version  # noqa: E402
 
 
 # ── states (Fable 5.2 ruling) ─────────────────────────────────────────────────
@@ -48,6 +48,10 @@ RECHECK_FAILED = "RECHECK_FALLO"
 # The 3 core Lean 4 axioms (sound). Any other (sorryAx, Lean.ofReduceBool,
 # an `axiom` declared by the LLM, ...) is default-deny.
 AXIOMAS_PERMITIDOS = {"propext", "Classical.choice", "Quot.sound"}
+
+# PIN de la versión de Lean para el camino host (bwrap/runsc): debe coincidir con el toolchain
+# pineado (`build_rootfs_lean.sh` default v4.36.0) y con capabilities.TOOLS["lean"]["version"].
+LEAN_VERSION = "4.36.0"
 
 # PIN de la imagen de la microVM Lean: sha256 de /var/lib/hcma-firecracker/rootfs-lean.ext4
 # (build_rootfs_lean.sh, Lean v4.36.0). El supervisor (tool_supervisor.py) verifica fail-closed que
@@ -460,6 +464,12 @@ def lean_connector(artifacto):
                     "lean no está instalado (elan which lean no resolvió). "
                     "Instalación: curl https://raw.githubusercontent.com/leanprover/elan/master/"
                     "elan-init.sh -sSf | sh")
+
+    # Pin de versión (fail-closed) en el camino host (bwrap/runsc): detecta drift de elan
+    # (p. ej. default movido a 4.37.0). La microVM ya está cubierta por LEAN_IMAGE_SHA256.
+    ok_v, detail_v = check_version(LEAN_VERSION, [binary, "--version"])
+    if not ok_v:
+        return _res(SANDBOX_UNAVAILABLE, f"versión de Lean no coincide: {detail_v}")
 
     run_dir = tempfile.mkdtemp(prefix="hcma_lean_")
     # Phase 1: Proof.lean (context + theorem + proof), WITHOUT `#print axioms`. The LLM only contributes

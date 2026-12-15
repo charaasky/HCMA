@@ -13,6 +13,7 @@ Propiedades del sandbox:
 
 Sin `bwrap` el sandbox no está disponible: el caller debe fallar cerrado (ver `sandbox_available`).
 """
+import hashlib
 import os
 import shutil
 import subprocess
@@ -68,3 +69,44 @@ def run_sandboxed(run_dir, cmd_args, *, ro_bind=None, env=None, timeout=60, pree
     return subprocess.run(cmd, capture_output=True, text=True, check=False,
                           timeout=timeout, start_new_session=True,
                           preexec_fn=preexec_fn)
+
+
+def check_version(expected, version_cmd, *, timeout=30):
+    """Ejecuta `version_cmd` (p. ej. `["lean", "--version"]`) y verifica que el output contenga
+    `expected` (versión EXACTA). Devuelve `(ok, detalle)`; fail-closed: si no coincide, el detalle
+    es "versión esperada X, resuelta Y"."""
+    try:
+        r = subprocess.run(list(version_cmd), capture_output=True, text=True,
+                           timeout=timeout, check=False)
+    except FileNotFoundError:
+        return False, f"comando de versión no encontrado: {list(version_cmd)[0]}"
+    except subprocess.TimeoutExpired:
+        return False, f"timeout ({timeout}s) obteniendo la versión"
+    out = " ".join(((r.stdout or "") + " " + (r.stderr or "")).split())
+    if expected in out:
+        return True, out[:120]
+    return False, f"versión esperada {expected}, resuelta {out[:120]}"
+
+
+def tree_sha256(root):
+    """sha256 del árbol `root`: hash ordenado de (ruta_relativa + contenido) de cada archivo."""
+    h = hashlib.sha256()
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        for fn in sorted(filenames):
+            p = os.path.join(dirpath, fn)
+            rel = os.path.relpath(p, root)
+            h.update(rel.encode()); h.update(b"\0")
+            with open(p, "rb") as f:
+                h.update(f.read())
+            h.update(b"\0")
+    return "sha256:" + h.hexdigest()
+
+
+def check_tree_hash(root, expected):
+    """Verifica que el sha256 del árbol `root` coincida con `expected` (pin por hash).
+    Devuelve `(ok, detalle)`; fail-closed si no coincide."""
+    actual = tree_sha256(root)
+    if actual == expected:
+        return True, actual
+    return False, f"hash esperado {expected}, resuelto {actual}"

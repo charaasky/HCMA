@@ -36,6 +36,7 @@ TOOLS = {
     "kicad": {
         "binario": "kicad-cli",
         "comando_verificacion": ["kicad-cli", "version"],
+        "version": "10.0.6",
         "proposito": "esquematico + netlist + layout de PCB (EDA)",
         "instalacion": "apt install kicad  (o binario en .deps/ como hicimos con ngspice)",
         "alternativa": "render_esquematico_vectorial",
@@ -62,6 +63,7 @@ TOOLS = {
     "openfoam": {
         "binario": os.path.join(DEP, "openfoam", "usr", "bin", "blockMesh"),
         "comando_verificacion": None,  # verified via fixed path + WM_PROJECT_DIR
+        "hash": "sha256:b9a4ba62709bf8053ba785c97e60c5929a8abafebb240d4d003c0d8d0127855b",
         "proposito": "CFD (Computational Fluid Dynamics) para simulacion de flujo/espumado de polimeros",
         "instalacion": None,  # already installed in .deps/openfoam
         "alternativa": "solver_numerico_cinetica_curado",
@@ -70,6 +72,7 @@ TOOLS = {
     "lean": {
         "binario": "lean",
         "comando_verificacion": ["lean", "--version"],
+        "version": "4.36.0",
         "proposito": "verificacion formal de teoremas (proof assistant, kernel de Lean 4)",
         "instalacion": ("curl https://raw.githubusercontent.com/leanprover/elan/master/"
                         "elan-init.sh -sSf | sh  (deja ~/.elan/bin/lean)"),

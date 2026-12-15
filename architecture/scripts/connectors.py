@@ -32,7 +32,8 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from sandbox import run_sandboxed, sandbox_available  # noqa: E402
+from sandbox import run_sandboxed, sandbox_available, check_version, check_tree_hash  # noqa: E402
+import capabilities as CAP  # noqa: E402
 
 
 FOAM_BIN = os.path.join(DEP, "openfoam", "usr", "bin")
@@ -200,6 +201,13 @@ def connector_openfoam(artifacto):
         return {"ok": False, "observables": {"n_celdas": None},
                 "detalle": "bwrap no disponible (sandbox fail-closed)", "herramienta": "openfoam"}
 
+    # Pin por hash del árbol vendoreado (fail-closed): detecta drift de la versión de openfoam.
+    ok_h, detail_h = check_tree_hash(FOAM_ROOT, CAP.TOOLS["openfoam"]["hash"])
+    if not ok_h:
+        return {"ok": False, "observables": {"n_celdas": None},
+                "detalle": f"árbol de openfoam no coincide con el pin: {detail_h}",
+                "herramienta": "openfoam"}
+
     tmp = tempfile.mkdtemp(prefix="openfoam_")
     # system/controlDict + system/fvSchemes + system/fvSolution + constant + blockMeshDict
     os.makedirs(os.path.join(tmp, "system"))
@@ -346,6 +354,13 @@ def connector_kicad(artifacto):
     if not sandbox_available():
         return {"ok": False, "detalle": "bwrap no disponible (sandbox fail-closed)",
                 "herramienta": "kicad"}
+
+    # Pin de versión (fail-closed): detecta drift del binario instalado.
+    ok_v, detail_v = check_version(CAP.TOOLS["kicad"]["version"], [kicad_cli, "version"])
+    if not ok_v:
+        return {"ok": False, "detalle": f"versión de kicad no coincide: {detail_v}",
+                "herramienta": "kicad"}
+
     tmp = tempfile.mkdtemp(prefix="kicad_")
     sch = os.path.join(tmp, "esq.kicad_sch")
     pdf = os.path.join(tmp, "esq.pdf")
