@@ -45,6 +45,12 @@ ELAN_INIT_URL="https://raw.githubusercontent.com/leanprover/elan/master/elan-ini
 # así dos builds dan el mismo .ext4 (bit a bit). Fijar explícito para firmar la imagen.
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}"
 
+# UUID determinista del .ext4 (NO aleatorio). mke2fs genera UUID + hash_seed de directorios
+# aleatorios por defecto; sin -U/-E hash_seed el .ext4 NO es bit-reproducible (dos builds dan
+# sha256 distintos aunque el contenido sea idéntico). Fijado => LEAN_IMAGE_SHA256 es re-pineable.
+# Cambiar este valor cambia el hash de la imagen => hay que actualizar LEAN_IMAGE_SHA256.
+LEAN_IMAGE_UUID="${HCMA_LEAN_IMAGE_UUID:-00000000-0000-0000-0000-000000000001}"
+
 command -v mmdebstrap >/dev/null 2>&1 || { echo "  missing mmdebstrap" >&2; exit 1; }
 command -v mkfs.ext4 >/dev/null 2>&1 || { echo "  missing mkfs.ext4 (e2fsprogs)" >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || { echo "  missing curl" >&2; exit 1; }
@@ -191,7 +197,7 @@ echo "==> creating $IMG (${SIZE_MB}M) ..."
 umount -l "$IMG" 2>/dev/null || true
 rm -f "$IMG"
 truncate -s "${SIZE_MB}M" "$IMG"
-mkfs.ext4 -F "$IMG" >/dev/null 2>&1
+mkfs.ext4 -F -U "$LEAN_IMAGE_UUID" -E "hash_seed=$LEAN_IMAGE_UUID" "$IMG" >/dev/null 2>&1
 
 TMP_MNT="$(mktemp -d "$BUILD_TMP/.mnt.XXXXXX")"
 _cleanup_img() {
