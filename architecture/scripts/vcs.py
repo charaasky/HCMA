@@ -380,3 +380,52 @@ def verify_isolation(space_a, space_b, *, garantia=CAPACITY_ISOLATION, reps=15, 
         },
         "overall_status": PARTIAL if verified else NOT_ISOLATED,
     }
+
+
+def verify_bandwidth(space_a, space_b, *, mba_values=(2048, 1024, 512), reps=12,
+                     probe_kb=1024, probe_iters=2000000, probe_cpu=0, hammer_cpu=1):
+    """Mide el efecto del throttle MBA sobre el residual de timing (hipótesis §6, paso 4).
+
+    Para cada `mba_value`, setea el throttle de `space_b` (escribe MB en su schemata, sin tocar
+    L3) y mide `residual = partitioned - control`. Si el residual **baja** al subir el throttle,
+    MBA contribuye a la interferencia (el ancho de banda es parte del mecanismo). Si **no baja**,
+    la interferencia viene de otro recurso compartido (interconexión/coherencia).
+
+    Devuelve evidencia; NO eleva garantías (MBA sigue sin verificar para TIMING). Requiere root.
+    """
+    gcc = shutil.which("gcc")
+    if gcc is None:
+        return {"error": "gcc ausente"}
+    if os.geteuid() != 0:
+        return {"error": "requiere root (escribir resctrl/schemata)"}
+    tmp = tempfile.mkdtemp(prefix="vcs_mba_")
+    probe_exe = _compile(gcc, tmp, "probe", _PROBE_C)
+    hammer_exe = _compile(gcc, tmp, "hammer", _HAMMER_C)
+    if not probe_exe or not hammer_exe:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return {"error": "compile fail"}
+
+    results = {}
+    for mv in mba_values:
+        with open(f"{space_b.group_path}/schemata", "w", encoding="utf-8") as f:
+            f.write(f"MB:0={mv}\n")   # resctrl: escribir solo MB deja L3 intacto
+        control = _run_condition(probe_exe, None, space_a.group_path, None, reps,
+                                 probe_kb, probe_iters, probe_cpu, hammer_cpu)
+        partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path,
+                                     space_b.group_path, reps, probe_kb, probe_iters,
+                                     probe_cpu, hammer_cpu)
+        mc = statistics.median(control) if control else None
+        mp = statistics.median(partitioned) if partitioned else None
+        results[str(mv)] = {
+            "control": mc,
+            "partitioned": mp,
+            "residual": round(mp - mc, 1) if (mc is not None and mp is not None) else None,
+        }
+    # restaurar el throttle default (2048 = sin throttle)
+    try:
+        with open(f"{space_b.group_path}/schemata", "w", encoding="utf-8") as f:
+            f.write("MB:0=2048\n")
+    except OSError:
+        pass
+    shutil.rmtree(tmp, ignore_errors=True)
+    return {"conditions": _validity_conditions(), "results": results}
