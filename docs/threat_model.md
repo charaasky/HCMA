@@ -165,6 +165,11 @@ multi-tenant). El canal lateral microarquitectónico **no** es parte de la garan
   (`lscpu`/`sysfs`, microcódigo, flags de kernel), no solo instaladas.
 - **T4 — Risk acceptance:** registrar responsable, justificación, impacto y condiciones de reapertura.
 
+> **Documentar T1–T4 no equivale a implementarlos.** Son **requisitos de proceso**, no controles
+> automatizados. Su cierre queda **condicionado a evidencia de implementación**: T2 (qué recursos de
+> CPU comparten los workloads), T3 (una comprobación reproducible de mitigaciones activas) y T4 (la
+> aceptación debe tener vencimiento o condición de revisión).
+
 **Separación de dominios:** este riesgo es **independiente** de la arquitectura de memoria, auditoría
 y persistencia de HCMA. Una memoria perfectamente versionada y auditada **no** impide que el
 procesador filtre información *antes* de que llegue a cualquier mecanismo de auditoría — no confundir
