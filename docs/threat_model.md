@@ -160,6 +160,13 @@ plataforma experimental**: es **evidencia** relevante, **no** una prueba de que 
 configuración, CPU o nube sea vulnerable. Esto refuerza mantener el riesgo como **residual**, no
 como vulnerabilidad demostrada de HCMA.
 
+**Evidencia vs. exposición:** el paper es evidencia de que la **clase de vulnerabilidad** existe
+(contra Firecracker en su plataforma experimental). **No** es evidencia de que HCMA esté expuesto:
+eso requiere un **PoC ejecutado contra el host de HCMA** (p. ej. un test de canal lateral entre dos
+VMs, o un PoC de Medusa/Spectre-PHT sobre el despliegue concreto). Hoy **no se corrió ningún PoC**:
+la exposición real de HCMA está **sin verificar**. Verificar (T3) no es solo chequear `lscpu`/`sysfs`
+— la evidencia real es el PoC que ejercita la vulnerabilidad.
+
 **Decisión de alcance (aceptación de riesgo):** hoy todo corre en **un solo host de desarrollo** (no
 multi-tenant). El canal lateral microarquitectónico **no** es parte de la garantía actual: queda
 **aceptado y documentado** como residual. **Reapertura (cualquiera de estas condiciones):**
