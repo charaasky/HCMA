@@ -135,7 +135,13 @@ if [ "$USE_CACHE" = "1" ]; then
   mkdir -p "$ROOTFS$ELAN_HOME/toolchains" "$ROOTFS$ELAN_HOME/bin"
   cp -a "$HOST_ELAN/toolchains/$TOOLCHAIN_DIR" "$ROOTFS$ELAN_HOME/toolchains/"
   cp -a "$HOST_ELAN/bin/." "$ROOTFS$ELAN_HOME/bin/"
-  printf 'default_toolchain = "%s"\ntelemetry = false\n' "$TOOLCHAIN" > "$ROOTFS$ELAN_HOME/settings.toml"
+  # El binario de elan (copiado del host) exige la clave `version` (schema) en settings.toml.
+  # Copiamos el settings.toml del host (trae version + overrides correctos) forzando solo el
+  # default_toolchain al toolchain pineado (el default del host puede haber drift).
+  {
+    printf 'default_toolchain = "%s"\n' "$TOOLCHAIN"
+    grep -v '^default_toolchain' "$HOST_ELAN/settings.toml" 2>/dev/null || true
+  } > "$ROOTFS$ELAN_HOME/settings.toml"
 else
   # elan resuelve su home con ELAN_HOME; si no lo honra, cae a $HOME/.elan (/root/.elan).
   # Instalamos el BINARIO sin --default-toolchain (ese flag solo escribe settings.toml, no
