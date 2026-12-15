@@ -220,3 +220,19 @@ información sensible:*
 y persistencia de HCMA. Una memoria perfectamente versionada y auditada **no** impide que el
 procesador filtre información *antes* de que llegue a cualquier mecanismo de auditoría — no confundir
 este canal con un fallo del store o de la cadena de evidencia.
+
+**Tres propiedades de aislamiento (no confundir):** un mecanismo de sandbox puede cumplirlas de
+forma **independiente**, y la evidencia experimental de esta sesión
+(`docs/sidechannel_crossdomain_poc.md`) las separa:
+1. **Aislamiento de proceso** — el código hostil no corre con los privilegios/UIDs del host
+   (`--unshare-all`, microVM, drop de UID). ✅ en bwrap y microVM.
+2. **Aislamiento de memoria** — las páginas del dominio hostil son **distintas** de las del host
+   (sin página física compartida). ✅ en la **microVM Firecracker** (memoria separada); ❌ en **bwrap**,
+   que ro-bindea `/usr`/`/lib` y por tanto **comparte páginas físicas de libc** con el host.
+3. **Aislamiento de recursos microarquitectónicos** — no compartir LLC/caché/DRAM/ejecución
+   especulativa. **Ninguno de los dos lo garantiza**: ambos comparten la LLC del host.
+
+**Evidencia medida (2026-12-15):** bwrap→host (libc compartida) = Flush+Reload **395 ciclos**;
+guest Firecracker→host (memoria separada) = contención L3 **+20 ciclos** (idle 70 vs hammer 90,
+distribuciones no solapadas; control negativo host +17). La microVM **reduce** la señal (~20x) pero
+**no elimina** la interferencia microarquitectónica: la LLC sigue siendo compartida.

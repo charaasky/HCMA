@@ -119,11 +119,13 @@ clásico → **0/100 señal**; (b) víctima-cache-aware (prime E + flush L2 con 
 `probe` las relee de ahí, enmascarando la evicción de L3. Consistente con que la **L3 de Zen 3 es
 víctima** (la L2 es la primaria; la L3 se puebla con víctimas de L2), no inclusiva como Intel.
 
-**Detección cross-domain (medida 2026-12-15):** la contención guest↔host **SÍ se detecta**: latencia
-L3 del host = **78 ciclos idle vs 84 con el guest martillando 32MB (+6 ciclos)**. Es **~60x más débil**
-que el canal bwrap→host Flush+Reload (395 ciclos). Causa: el guest Firecracker tiene **memoria separada**
-(sin páginas compartidas), así que solo queda contención de L3 (Prime+Probe), débil en la L3 víctima de
-Zen 3. La recuperación de canario (Prime+Probe multi-set) sigue sin reproducirse.
+**Detección cross-domain (medida 2026-12-15, validación estadística):** la contención guest↔host
+**SÍ se detecta**. 15 muestras por condición, **distribuciones no solapadas**: idle med **70** (69-72)
+vs guest martillando 32MB med **90** (85-97) = **+20 ciclos**. Control negativo: martillo **host** en
+otro núcleo (mismo LLC) da med **87** (87-91) = +17 ciclos → confirma que la señal es **contención de
+L3 compartida**, no ruido de scheduler/frecuencia. Es ~20x más débil que el canal bwrap→host
+Flush+Reload (395 ciclos), pero es una **detección preliminar consistente**, no una extracción de
+información. La recuperación de canario (Prime+Probe multi-set) sigue sin reproducirse.
 
 **Interpretación (honesta, §8):** esto es un resultado **NEGATIVO** — el Prime+Probe estándar no se
 reproduce en este hardware. **NO** demuestra ausencia de canal (un PoC que no logra explotar no
