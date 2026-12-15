@@ -39,6 +39,7 @@ _(vacío)_
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · Prime+Probe víctima-cache-aware (flush L2 con dummy 4MB) también falla: 7/150 vs 4/150 ≈ ruido. Resultado NEGATIVO encuadrado en §8 (no demuestra ausencia, demuestra que las técnicas estándar no se trasladan a la L3 víctima de Zen 3). La víctima-cache es defense-in-depth, riesgo residual documentado.
 - `2026-12-15` · agente · prerequisito 2 del escenario B (cache): L3 caracterizada (8MiB/16-way/8192 sets/4 slices), eviction set CONSTRUÍDO (reducción por halving, 100/100), pero Prime+Probe de un set NO funciona en Zen 3 (L3 víctima, L2 enmascara; 0/100 señal). Falta Prime+Probe víctima-cache-aware + set alignment guest↔host.
 - `2026-12-15` · agente · prerequisito 1 del escenario B CERRADO: binario C estático `sidechannel_probe` (rdtsc) dentro del rootfs-lean (build_rootfs_lean.sh) + re-pin `LEAN_IMAGE_SHA256` a155d978→dfaa9876. Resta prerequisito 2 (eviction set + set mapping LLC Zen 3).
 - `2026-12-15` · agente · escenario B (guest↔host) evaluado por factibilidad: contención L3 naïve host↔host ≈ 10 ciclos (insuficiente vs 395 de Flush+Reload); el guest no tiene gcc (timing preciso bloqueado). BLOQUEADO en 2 prerequisitos (binario C en rootfs-lean + eviction set/set mapping Zen 3). Documentado en sidechannel_crossdomain_poc.md §5.

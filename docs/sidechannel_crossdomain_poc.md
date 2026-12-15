@@ -103,11 +103,17 @@ y control de ruido/SMT.
 **Eviction set: CONSTRUÍDO y validado.** Reducción por halving (group testing) sobre un pool de 8MB
 encontró 16 direcciones que evacuan el target con **100/100 fiabilidad**, sin conocer el slice hashing.
 
-**Prime+Probe de un solo set: NO funciona en Zen 3 (0/100 señal).** El `prime` de las 16 líneas del
-eviction set las deja residentes en L1/L2 (del mismo core), y el `probe` las relee de L1/L2 (rápido)
-ignorando la evicción de L3. Consistente con que la **L3 de Zen 3 es víctima** (la L2 es la primaria;
-la L3 se puebla con víctimas de L2), no inclusiva como Intel. El Prime+Probe clásico (inclusivo) no
-se traslada directo.
+**Prime+Probe de un solo set: NO funciona en Zen 3.** Dos intentos medidos: (a) prime inclusivo
+clásico → **0/100 señal**; (b) víctima-cache-aware (prime E + flush L2 con dummy 4MB + probe) →
+**7/150 vs 4/150 ≈ ruido**. El `prime` deja las líneas del eviction set residentes en L1/L2 y el
+`probe` las relee de ahí, enmascarando la evicción de L3. Consistente con que la **L3 de Zen 3 es
+víctima** (la L2 es la primaria; la L3 se puebla con víctimas de L2), no inclusiva como Intel.
+
+**Interpretación (honesta, §8):** esto es un resultado **NEGATIVO** — el Prime+Probe estándar no se
+reproduce en este hardware. **NO** demuestra ausencia de canal (un PoC que no logra explotar no
+demuestra que esté mitigado, §8); demuestra que las técnicas estándar (diseñadas para L3 inclusiva
+de Intel) no se trasladan directo a la L3 víctima de Zen 3. La víctima-cache es defense-in-depth
+(hace el canal más difícil), pero el riesgo residual queda documentado, no "descartado".
 
 **Estado de los prerequisitos:**
 1. ✅ **Timing en el guest**: resuelto — binario C estático `sidechannel_probe` (rdtsc) en `rootfs-lean`
