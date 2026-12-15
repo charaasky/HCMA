@@ -111,8 +111,11 @@ Cada invariante tiene un **test adversarial** en el repo y/o una **falla inyecta
 
 El aislamiento construido (vsock controlado, rootfs RO, bwrap, microVM con pin fail-closed) ataca
 **canales lógicos y explícitos**: red, filesystem, syscalls, ejecución de tools. **Ninguna** de esas
-capas toca los **canales físicos** entre VMs del mismo host, que no pasan por ningún socket, archivo
-ni syscall monitoreable — viven en el hardware compartido (caché, DRAM, buffers internos de la CPU).
+capas toca los **canales laterales microarquitectónicos**, que explotan estados internos del
+procesador (caché, DRAM, buffers, predictores) compartidos entre VMs del mismo host — no pasan por
+ningún socket, archivo ni syscall monitoreable. No es una vulnerabilidad del código de HCMA ni
+requiere vulnerar el kernel; las barreras de aislamiento lógico no garantizan protección, pero sí
+existen contramedidas de hardware/microcódigo/SO según la variante.
 
 | Canal | Mecanismo | Relevancia para microVMs |
 |---|---|---|
@@ -133,15 +136,36 @@ en single-tenant, a revisar en multi-tenant.
 
 **Mitigaciones aplicables (costo creciente):**
 
-1. **SMT off** — reduce la superficie de cache side-channels, pero **insuficiente por sí solo** (el
-   paper muestra una variante Spectre-PHT explotable incluso con SMT deshabilitado).
+1. **SMT off** — reduce la superficie de cache side-channels, pero **insuficiente por sí solo**: el
+   paper muestra que no basta contra **Spectre-PHT** ni contra la variante **Medusa** (MDS) estudiada.
 2. **Microcódigo/kernel actualizados** — mantenimiento continuo (mitiga ejecución especulativa), no
    una solución única.
 3. **Partición de caché (Intel CAT)** — aísla L3 entre VMs (más esfuerzo).
-4. **Aislamiento físico completo** (máquinas separadas) — el techo, solo si el riesgo lo justifica.
+4. **Aislamiento físico completo** (máquinas separadas) — la separación más fuerte frente a recursos
+   microarquitectónicos compartidos.
+
+**Matices (qué NO asumir):** `Intel CAT` aísla L3 pero **no resuelve Spectre/MDS**; la **microVM no
+garantiza inmunidad** (justamente lo que demuestra el paper); `bwrap`/`vsock` no son defensas
+específicas contra estos canales. El paper estudia **Firecracker** específicamente: es **evidencia**
+relevante para el modelo, **no** una prueba de explotación contra HCMA si usara otra arquitectura.
 
 **Decisión de alcance (aceptación de riesgo):** hoy todo corre en **un solo host de desarrollo** (no
-multi-tenant). El canal físico entre VMs del mismo host **no** es parte de la garantía actual: queda
-**aceptado y documentado** como residual. Si el proyecto pasa a multi-tenant (varios tenants no
-confiables en un mismo host), este modelo debe **revisarse**: el canal físico deja de ser un riesgo
-teórico y se vuelve el ataque primario.
+multi-tenant). El canal lateral microarquitectónico **no** es parte de la garantía actual: queda
+**aceptado y documentado** como residual. **Reapertura (cualquiera de estas condiciones):**
+1. el proyecto pasa a **multi-tenant** (varios tenants no confiables en un mismo host); o
+2. se ejecuta **código no confiable** (p. ej. generado por el modelo) **junto a activos sensibles**
+   en el mismo host — *single-tenant no implica que todos los procesos sean confiables*.
+
+**Requisitos si se reabre o se endurece el despliegue:**
+
+- **T1 — Trust boundaries:** identificar qué procesos son confiables y cuáles no (el código generado
+  por el modelo es no confiable por definición).
+- **T2 — Microarchitectural isolation:** documentar si comparten núcleo, recursos SMT o caché.
+- **T3 — Mitigation verification:** comprobar que las mitigaciones están **efectivamente activas**
+  (`lscpu`/`sysfs`, microcódigo, flags de kernel), no solo instaladas.
+- **T4 — Risk acceptance:** registrar responsable, justificación, impacto y condiciones de reapertura.
+
+**Separación de dominios:** este riesgo es **independiente** de la arquitectura de memoria, auditoría
+y persistencia de HCMA. Una memoria perfectamente versionada y auditada **no** impide que el
+procesador filtre información *antes* de que llegue a cualquier mecanismo de auditoría — no confundir
+este canal con un fallo del store o de la cadena de evidencia.

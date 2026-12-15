@@ -28,6 +28,7 @@ _(vacío)_
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · threat_model.md §8 revisado tras review: "canal físico"→"canal lateral microarquitectónico", SMT insuficiente para Medusa+Spectre-PHT, matices de mitigaciones (CAT/microVM), reapertura también por código no confiable junto a activos sensibles, requisitos T1–T4 + separación de dominios (memoria/auditoría).
 - `2026-12-15` · agente · threat_model.md §8 precisado: Medusa identificado (arXiv:2311.15999), SMT corregido (insuficiente), sin respuesta pública AWS + trabajo 2026 que lo excluye con criterio single-tenant.
 - `2026-12-15` · agente · hardware side-channels DOCUMENTADOS en `threat_model.md` §8: canal físico (caché/Rowhammer/ejecución especulativa) fuera del alcance lógico; Medusa (Firecracker) citado como evidencia con pregunta abierta (respuesta AWS); aceptado para single-host, revisar si multi-tenant.
 - `2026-12-15` · agente · rotación por CVE DOCUMENTADA: `docs/cve_rotation.md` (disparador manual, registro, flujo de actualización, conexión con inventario). Pendiente: revisión periódica del operador.
