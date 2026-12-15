@@ -118,10 +118,12 @@ if [ "${HCMA_BUILD_CACHE:-0}" = "1" ]; then
     fi
     USE_CACHE=1
     # 2) sanity (débil, NO es seguridad: la imprime el propio binario). Va DESPUÉS del hash.
-    ver=$("$HOST_ELAN/bin/lean" --version 2>/dev/null | head -1 || true)
+    # ELAN_HOME explícito: bajo sudo $HOME=/root, y el shim `lean` (=elan) resolvería /root/.elan
+    # en vez del home real del usuario (mismo bug que HOST_ELAN) -> versión vacía.
+    ver=$(ELAN_HOME="$HOST_ELAN" "$HOST_ELAN/bin/lean" --version 2>/dev/null | head -1 || true)
     case "$ver" in
       *"${LEAN_VERSION#v}"*) ;;
-      *) echo "  ERROR: ~/.elan/bin/lean no reporta ${LEAN_VERSION} ($ver)" >&2; exit 1 ;;
+      *) echo "  ERROR: $HOST_ELAN/bin/lean no reporta ${LEAN_VERSION} ($ver)" >&2; exit 1 ;;
     esac
   else
     echo "  (HCMA_BUILD_CACHE=1: sin toolchain en $HOST_ELAN [SUDO_USER=${SUDO_USER:-<root-directo>}]; uso red)"
