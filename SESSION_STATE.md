@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `35f479f`
+- **HEAD:** `942f0bf`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -43,7 +43,9 @@ _(vacío)_
 backend CAT + capability discovery + reporte fail-closed + `verify_isolation` (protocolo 4 condiciones)
 + `verify_bandwidth` (efecto MBA sobre residual de timing). Ciclo crear→asignar→auditar→verificar
 validado end-to-end con sudo. **MBA medido: residual no monótono (52.5/26.0/43.5), inconcluso** — sin
-evidencia de que reduzca la interferencia temporal. Falta: pasos 6-7 (timing isolation físico, portabilidad).
+evidencia de que reduzca la interferencia temporal. **Paso 6 (aislamiento temporal) cerrado por
+alcance**: no prometido en single-host; separación física como alternativa futura. Falta: paso 7
+(portabilidad).
 
 **Completado**
 - Contrato portable `create/assign/audit/verify_isolation`.
@@ -56,14 +58,16 @@ evidencia de que reduzca la interferencia temporal. Falta: pasos 6-7 (timing iso
 1. ✅ Backend CAT (`create/assign/audit`) — implementado.
 2. ✅ Capability discovery y detección de backend operativo — implementado.
 3. ✅ MBA como backend experimental (`create(backend=MBA, mba_value=...)`, throttle de ancho de banda; no eleva garantía) — implementado.
-4. ✅ `verify_bandwidth` (medir efecto del throttle MBA sobre el residual de timing) — **medido** (Ryzen 3 5425U, reps=12): residual 52.5 (2048) / 26.0 (1024) / 43.5 (512) — **no monótono, inconcluso**. Sin evidencia de que MBA reduzca la interferencia temporal (consistente con interconexión/coherencia, no solo ancho de banda). MBA queda como throttle sin garantía. Contadores PMU para identificar el mecanismo: solo `l2_cache_req_stat.ic_dc_miss_in_l2` expuesto (`amd_l3` no).
+4. ✅ `verify_bandwidth` (medir efecto del throttle MBA sobre el residual de timing) — **medido** (Ryzen 3 5425U, reps=12): residual 52.5 (2048) / 26.0 (1024) / 43.5 (512) — **no monótono, inconcluso**. MBA queda como throttle sin garantía. Causa del residual: `LIKELY_SHARED_MICROARCHITECTURAL_CONTENTION — CAUSE_UNCONFIRMED` (hipótesis, no hecho). Contadores PMU: solo `l2_cache_req_stat.ic_dc_miss_in_l2` expuesto (`amd_l3` no).
 5. ✅ `verify_isolation` (protocolo §8/§12: 4 condiciones, criterio relacional, evidencia auditable) — implementado. La medición completa requiere root (testeable con sudo).
-6. Evaluar aislamiento temporal y posibles alternativas físicas.
+6. ✅ Aislamiento temporal — **cerrado por alcance** (2026-12-15): CAT mitiga capacidad; MBA no reduce timing de forma reproducible; `TIMING_ISOLATION` queda `verified:false` (no prometido en single-host). Separación física = alternativa futura. Ver `docs/vcs_spec.md` §8.1 + `docs/threat_model.md` §8.
 7. Probar portabilidad en otra arquitectura.
 
 **Criterio de aceptación:** ningún backend puede elevar el nivel de aislamiento declarado sin evidencia verificable.
 
 ## Historial de ediciones
+
+- `2026-12-15` · agente · VCS: paso 6 (aislamiento temporal) CERRADO POR ALCANCE. Decisión: CAT mitiga capacidad; MBA da throttling sin reducción temporal reproducible; `TIMING_ISOLATION` queda verified:false (no prometido en single-host); separación física como alternativa futura. Causa del residual marcada como hipótesis `LIKELY_SHARED_MICROARCHITECTURAL_CONTENTION — CAUSE_UNCONFIRMED` (no aislada causalmente). Tres anclas documentadas (amenazas aceptadas / qué obliga a rechazar el despliegue / qué evidencia reabre el paso 6). Registrado en docs/vcs_spec.md §8.1 + docs/threat_model.md §8.
 
 - `2026-12-15` · agente · VCS: medición MBA (paso 4) CERRADA — `verify_bandwidth` corrido con sudo (Ryzen 3 5425U, reps=12). Residual partitioned-control por throttle: 52.5 (2048) / 26.0 (1024) / 43.5 (512). **No monótono, inconcluso**: sin evidencia de que MBA reduzca la interferencia temporal; el control de base es ruidoso (90.5–105.0). MBA queda como throttle sin garantía (`TIMING_ISOLATION` sigue verified:false). Documentado en docs/vcs_spec.md §6/§7 + Normas 3.
 
