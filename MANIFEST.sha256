@@ -1,5 +1,5 @@
 {
- "commit": "e949145100f7538a559a7a6fa1fb711dc9178eae",
+ "commit": "99d9c703dbdf2d5e81010d9e06b0fab5cc81da48",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
@@ -274,7 +274,7 @@
   "architecture/scripts/ip_global_v4.py": "d4d9465aa5b04ae2fe42eaf5a3e76aa3e4dd81358e569b577daa000db39551ca",
   "architecture/scripts/kernel_observer.py": "2b0969fa3e57d6dabf99ad56c49fd8e087614fc0ae8b6dfbadfc3c14e00e36e4",
   "architecture/scripts/lean_spec_audit.py": "fb4f623b596b97c1649c7f484d90eb474fd5cd926effbebc64701be208e16947",
-  "architecture/scripts/lean_verifier.py": "c0a2556576a21397496d6070fcc89dfbefe3a7be9bf2b5a38484a42ed82def80",
+  "architecture/scripts/lean_verifier.py": "9328b5a514f192e696a23c515f75bdd51faff2870fd192d368d0f196d895c374",
   "architecture/scripts/led_luminaire_domain.py": "5ff3cb32631c6d3704574daeb8f853c882f02e40e3e29cb28ea3a71bc4dc990d",
   "architecture/scripts/lineage.py": "dab23cf3b2ce6ed40b51171b28fb8e79fa0fc8b61a15ed4b3cecda53baa57667",
   "architecture/scripts/llm_egress_client.py": "39ded2c250b23aba999d29fc4478441e21e65b99fdacf7a12fd99af0010abc3a",

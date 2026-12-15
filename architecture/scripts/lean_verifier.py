@@ -57,7 +57,7 @@ LEAN_VERSION = "4.36.0"
 # (build_rootfs_lean.sh, Lean v4.36.0). El supervisor (tool_supervisor.py) verifica fail-closed que
 # el .ext4 físico coincide con este hash ANTES de arrancar la VM. Como este archivo está en el
 # manifest firmado, editar el hash aquí se detecta en atestación.
-LEAN_IMAGE_SHA256 = "sha256:2b13bcbd1c20fc059e67fd4fcb24cd3bffcbbf5c654449a8f6c50051ccf49378"
+LEAN_IMAGE_SHA256 = "sha256:a155d978c4cd295a0d8156ba471d81d590a57b1d9a5cd783294e4afd9fc60d29"
 
 # Top-level declaration/command keywords that the PROOF cannot inject (defense in
 # depth). The confirmed vector (adversarial suite) is `#print`/`#exit`/`#eval`, which
