@@ -1,9 +1,7 @@
-# PoC cross-domain de canal lateral de cache — diseño
+# PoC cross-domain de canal lateral de cache — diseño y estado
 
-Estado: **diseño** (no implementado). Cierra el último hueco experimental del frente
-"aislamiento" (#179): el baseline `sidechannel_flush_reload.py` confirmó que el canal de cache es
-**observable en self-observation**, pero **no** demuestra fuga entre dominios de confianza. Este
-documento especifica cómo probar esa fuga.
+Estado: **escenario A implementado y verificado** (`sidechannel_crossdomain_bwrap.py`); escenario B
+sigue como diseño. Cierra el último hueco experimental del frente "aislamiento" (#179).
 
 ## 1. Objetivo y alcance
 
@@ -106,5 +104,7 @@ topología LLC, y versión/límites del PoC. Ver criterios de cierre de §8.
 
 ## 8. Siguiente paso
 
-Implementar **escenario A** como `test_sidechannel_crossdomain_bwrap.py` (victim host + attacker
-`run_sandboxed`), con canario sintético y las condiciones de §6. B queda como follow-up.
+✅ **Escenario A implementado y verificado**: `sidechannel_crossdomain_bwrap.py` (victim host +
+attacker `run_sandboxed`, Flush+Reload vía `puts` de libc compartida). Resultado: gap 395 ciclos
+(bit1=114 vs bit0=509), canal cross-domain **observable**. Queda **escenario B** (guest↔host) como
+follow-up.
