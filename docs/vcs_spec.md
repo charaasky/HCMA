@@ -177,6 +177,28 @@ El contrato (`create/assign/audit/verify_isolation` + `VCS_ISOLATION_REPORT`) es
 fabricante**. Los backends (CAT, MBA, y futuros) son intercambiables; un backend nuevo solo aporta si
 pasa el mismo protocolo de verificación.
 
+### 11.1 Verificado por diseño (conformance, 2026-12-15)
+
+- **Interfaz vendor-neutral:** VCS solo habla con `/sys/fs/resctrl` (la interfaz estándar del kernel,
+  compartida por Intel RDT y AMD QoS); no hay rutas ni valores hardcodeados de un fabricante.
+- **Fail-closed en hardware sin backend:** sin `resctrl` montado (o sin CAT/MBA), `capability_discovery`
+  reporta `available: false` y `create()` lanza `VCSUnavailable` — **nunca** fabrica un espacio
+  "aislado". Cubierto por `test_vcs.py`: parsea un `resctrl` simulado con `cbm_mask` de 20 bits y 8
+  closids (distinto de este host AMD: `cbm_mask=ffff`, 16 closids), y verifica `create()` fail-closed
+  sin backend.
+
+### 11.2 NO verificado todavía (requiere una segunda máquina)
+
+El *comportamiento* de los backends (que CAT particione vías y `verify_isolation` mida la reducción de
+contención) **solo está verificado en este host** (AMD Ryzen 3 5425U, kernel 7.2.12). La evidencia de
+`CAPACITY_ISOLATION` **no se extrapola** a otras CPU/kernels (criterio de alcance limitado, §8/T3).
+**Checklist para la próxima arquitectura** (Intel RDT u otra AMD/kernel):
+1. `capability_discovery()` → confirmar `cat` disponible y leer `cbm_mask`/`num_closids` reales.
+2. `create(host, mask)` + `create(guest, mask)` con máscaras disjuntas.
+3. `verify_isolation(space_a, space_b)` → registrar el `measurement` completo (idle/control/partitioned/baseline).
+4. Registrar `_validity_conditions()` (CPU/microcódigo/kernel/cbm) junto al resultado.
+5. Declarar `CAPACITY_ISOLATION` verificado **solo** si el criterio relacional (reducción ≥ threshold) se cumple en esa máquina.
+
 ## 12. Conformance tests
 
 El experimento CAT de esta sesión es el **primer test de conformidad** de `CAPACITY_ISOLATION`:
