@@ -8,6 +8,24 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (build): reproducibilidad bit a bit de rootfs-lean.ext4 — 2026-12-15
+
+- **Fix** `architecture/firecracker/build_rootfs_lean.sh` — dos causas de no-determinismo del `.ext4`:
+  1. `mke2fs` genera UUID + `hash_seed` de directorios aleatorios → `-U "$LEAN_IMAGE_UUID"` +
+     `-E "hash_seed=$LEAN_IMAGE_UUID"` (UUID fijo `00000000-…-000001`, configurable vía
+     `HCMA_LEAN_IMAGE_UUID`).
+  2. El ciclo `mount`→`cp -a`→`umount` escribía `s_mtime`/`s_wtime` con el reloj del kernel (no
+     `SOURCE_DATE_EPOCH`) → reemplazado por `mkfs.ext4 -d "$ROOTFS"` (copia el rootfs al filesystem
+     en un solo paso, sin montar). Se elimina `BUILD_TMP` (punto de montaje muerto).
+- **Fix (pin)** `lean_verifier.py` — `LEAN_IMAGE_SHA256` re-pineado a `sha256:a155d978…` (el hash del
+  build determinista; el anterior `sha256:2b13bcbd…` era del build con UUID aleatorio).
+- **Verificado por ejecución** — dos builds **por red, mismo día, contra el mismo mirror** dan hash
+  byte-idéntico (`sha256:a155d978…`); boot en microVM → `DEMOSTRADO` (`sandbox: firecracker`).
+- **Alcance honesto** — NO se probó red-vs-cache: `HCMA_BUILD_CACHE=1` mira `/root/.elan` (el `$HOME`
+  de root bajo `sudo`) en vez del home del usuario, así que el cache nunca pegó y todas las corridas
+  bajaron por red. Reproducibilidad **cross-day** (pin de snapshot Debian + `elan-init.sh` pineado)
+  queda pendiente.
+
 ## Feat (security): pin de versión/hash de tools (fail-closed) — 2026-12-14
 
 - **Política (pin)** `capabilities.py::TOOLS` — `version` exacta para lean (`4.36.0`) y kicad
