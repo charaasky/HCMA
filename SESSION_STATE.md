@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `8972149`
+- **HEAD:** `e65969b`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -28,6 +28,7 @@ _(vacío)_
 
 ## Historial de ediciones
 
+- `2026-12-15` · agente · threat_model.md §8: T3 reformulado tras revisión — tres afirmaciones distintas (clase existe / HCMA reúne condiciones / mitigación funciona) con evidencias distintas; exposición potencial por análisis (no solo PoC); PoC fallido ≠ mitigado; T3 = evidencia reproducible de controles activos con efecto esperado, sin exigir PoC para cada control ni convertir un PoC fallido en prueba de mitigación.
 - `2026-12-15` · agente · threat_model.md §8: añadido bloque «Evidencia vs. exposición» — el paper prueba que la *clase* existe (Firecracker), no que HCMA esté expuesto; la exposición real exige un PoC ejecutado contra el host (no corrido hoy); T3 no es solo `lscpu`/`sysfs`, es el PoC que ejercita la vulnerabilidad.
 - `2026-12-15` · agente · §8 corregido tras revisión adversarial: Rowhammer separado como fault attack, Spectre/Meltdown/MDS distinguidos, SMT con condición de time-slicing, Responsible Disclosure de AWS (no "sin respuesta"), cache/CAT precisados, no-universalidad explícita.
 - `2026-12-15` · agente · threat_model.md §8 revisado tras review: "canal físico"→"canal lateral microarquitectónico", SMT insuficiente para Medusa+Spectre-PHT, matices de mitigaciones (CAT/microVM), reapertura también por código no confiable junto a activos sensibles, requisitos T1–T4 + separación de dominios (memoria/auditoría).
