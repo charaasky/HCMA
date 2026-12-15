@@ -121,13 +121,20 @@ ni syscall monitoreable — viven en el hardware compartido (caché, DRAM, buffe
 | Ejecución especulativa (Meltdown, Spectre, MDS/RIDL/ZombieLoad) | Leer memoria de otro contexto vía buffers internos de la CPU | ✅ la familia más relevante: cruza contextos sin canal monitoreable |
 
 **Evidencia concreta (no solo riesgo teórico):** el paper *"Microarchitectural Security of AWS
-Firecracker VMM"* demuestra **Medusa**, una variante explotable **entre microVMs distintas**, que
-las mitigaciones recomendadas por la propia documentación de Firecracker no cubren, y que persiste
-en 1.0.0 y 1.4.0. *(Pregunta abierta: verificar si AWS respondió/patcheó públicamente.)*
+Firecracker VMM for Serverless Cloud Platforms"* (arXiv:2311.15999, Weissman, Tiemann, Eisenbarth,
+Sunar — WPI + U. Lübeck, 2023) demuestra **Medusa**, una variante de MDS explotable **desde dentro
+de VMs de Firecracker** aunque el host no la tenga presente, y que la mitigación de kernel
+correspondiente **no figura** en las recomendaciones de configuración de host de AWS para
+Firecracker. Conclusión del paper: la virtualización de Firecracker tiene **poco efecto** sobre los
+ataques microarquitectónicos y las guías de seguridad de AWS son **insuficientes**. **No se encontró
+respuesta pública formal de AWS** al paper; un trabajo posterior (2026, sobre sandboxes de código
+para IA) cita el mismo hallazgo y lo **excluye de su propio alcance** con el mismo criterio que
+usamos acá: aceptable en single-tenant, a revisar en multi-tenant.
 
 **Mitigaciones aplicables (costo creciente):**
 
-1. **SMT off** — barato, alto impacto contra cache side-channels.
+1. **SMT off** — reduce la superficie de cache side-channels, pero **insuficiente por sí solo** (el
+   propio paper de Medusa muestra que deshabilitar SMT no basta contra las variantes de MDS).
 2. **Microcódigo/kernel actualizados** — mantenimiento continuo (mitiga ejecución especulativa), no
    una solución única.
 3. **Partición de caché (Intel CAT)** — aísla L3 entre VMs (más esfuerzo).
