@@ -1,5 +1,5 @@
 {
- "commit": "547ad8b3eb8104e5e1022bf8b72dffd0dfbd4dd4",
+ "commit": "6ab0bd99e349ea7f659886d2da8516f5612a8e73",
  "files": {
   ".github/workflows/ci.yml": "67b136098c3ec76fee8dcd52754c7de25e9e2a7081027089f8c9866a78cc7202",
   "architecture/benchmark/baselines.py": "b6ceaf05e613cd14886fcd617090e850009acedb3116c6ba2916d3d21fdbc616",
@@ -115,6 +115,7 @@
   "architecture/firecracker/test_launch_vmm.py": "5b943dd9e68ed26e6f5b2c15a956f071a9171c970dc6e17938a559cee2078889",
   "architecture/firecracker/test_llm_vsock_forward.py": "2453160d360739fd611929b36f7370def4f4a921dcf5a6c1d34eaf92302f84dc",
   "architecture/firecracker/test_llm_vsock_shim.py": "c8a6323d9bd4f6a61923c4f38711e5358b2e1b76d326431d0045b719d85f4ac7",
+  "architecture/firecracker/test_tool_guest_escape.py": "4cd532d2f2ec692f5fd8f313da76048f9edc1873b53c8c38f2f0efb25fb9b060",
   "architecture/firecracker/test_tool_supervisor.py": "86b5fb436b88e1cc81dab8c80039c0ccde15081b87d47e1f57d5aaf3bb467ae4",
   "architecture/firecracker/tool_listener.py": "2d11bbe9009c500c3c79aa628507a197c49c76aa1715d6661d36910267cd42fe",
   "architecture/firecracker/tool_supervisor.py": "f25e936dd6411b1d8d79af97a29fdfab39acce2fad5fe2145d4c611e8031f4d8",
