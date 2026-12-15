@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `942f0bf`
+- **HEAD:** `2f77b14`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -44,8 +44,10 @@ backend CAT + capability discovery + reporte fail-closed + `verify_isolation` (p
 + `verify_bandwidth` (efecto MBA sobre residual de timing). Ciclo crear→asignar→auditar→verificar
 validado end-to-end con sudo. **MBA medido: residual no monótono (52.5/26.0/43.5), inconcluso** — sin
 evidencia de que reduzca la interferencia temporal. **Paso 6 (aislamiento temporal) cerrado por
-alcance**: no prometido en single-host; separación física como alternativa futura. Falta: paso 7
-(portabilidad).
+alcance**: no prometido en single-host; separación física como alternativa futura. **Paso 7
+(portabilidad) cerrado a nivel de conformance**: fail-closed sin backend + parseo vendor-neutral
+(`test_vcs.py`); queda residual explícito: validación de comportamiento en una segunda máquina
+(`docs/vcs_spec.md` §11.2, checklist de 5 pasos). **Frente VCS cerrado** (7/7).
 
 **Completado**
 - Contrato portable `create/assign/audit/verify_isolation`.
@@ -61,11 +63,13 @@ alcance**: no prometido en single-host; separación física como alternativa fut
 4. ✅ `verify_bandwidth` (medir efecto del throttle MBA sobre el residual de timing) — **medido** (Ryzen 3 5425U, reps=12): residual 52.5 (2048) / 26.0 (1024) / 43.5 (512) — **no monótono, inconcluso**. MBA queda como throttle sin garantía. Causa del residual: `LIKELY_SHARED_MICROARCHITECTURAL_CONTENTION — CAUSE_UNCONFIRMED` (hipótesis, no hecho). Contadores PMU: solo `l2_cache_req_stat.ic_dc_miss_in_l2` expuesto (`amd_l3` no).
 5. ✅ `verify_isolation` (protocolo §8/§12: 4 condiciones, criterio relacional, evidencia auditable) — implementado. La medición completa requiere root (testeable con sudo).
 6. ✅ Aislamiento temporal — **cerrado por alcance** (2026-12-15): CAT mitiga capacidad; MBA no reduce timing de forma reproducible; `TIMING_ISOLATION` queda `verified:false` (no prometido en single-host). Separación física = alternativa futura. Ver `docs/vcs_spec.md` §8.1 + `docs/threat_model.md` §8.
-7. Probar portabilidad en otra arquitectura.
+7. ✅ Portabilidad — **cerrada a nivel de conformance** (2026-12-15): fail-closed en hardware sin backend (`create` lanza `VCSUnavailable`, nunca fabrica aislamiento) + parseo vendor-neutral de `resctrl` (`test_vcs.py`: simula cbm_mask 20-bit/8 closids ≠ de este host). Residual explícito: validación de comportamiento (CAT/`verify_isolation`) en una segunda máquina — checklist en `docs/vcs_spec.md` §11.2.
 
 **Criterio de aceptación:** ningún backend puede elevar el nivel de aislamiento declarado sin evidencia verificable.
 
 ## Historial de ediciones
+
+- `2026-12-15` · agente · VCS: paso 7 (portabilidad) CERRADO A NIVEL DE CONFORMANCE. test_vcs.py con dos pruebas deterministas (a) fail-closed sin resctrl: capability_discovery reporta backends no disponibles + create() lanza VCSUnavailable (nunca fabrica aislamiento); (b) parseo vendor-neutral de un resctrl simulado (cbm_mask 20-bit, 8 closids ≠ de este host) → CAT available. Docs §11.1/§11.2: verificado por diseño vs pendiente de segunda máquina (checklist 5 pasos). Frente VCS completo (7/7).
 
 - `2026-12-15` · agente · VCS: paso 6 (aislamiento temporal) CERRADO POR ALCANCE. Decisión: CAT mitiga capacidad; MBA da throttling sin reducción temporal reproducible; `TIMING_ISOLATION` queda verified:false (no prometido en single-host); separación física como alternativa futura. Causa del residual marcada como hipótesis `LIKELY_SHARED_MICROARCHITECTURAL_CONTENTION — CAUSE_UNCONFIRMED` (no aislada causalmente). Tres anclas documentadas (amenazas aceptadas / qué obliga a rechazar el despliegue / qué evidencia reabre el paso 6). Registrado en docs/vcs_spec.md §8.1 + docs/threat_model.md §8.
 
