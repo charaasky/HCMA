@@ -50,6 +50,7 @@ LEAN_IMAGE_UUID="${HCMA_LEAN_IMAGE_UUID:-00000000-0000-0000-0000-000000000001}"
 command -v mmdebstrap >/dev/null 2>&1 || { echo "  missing mmdebstrap" >&2; exit 1; }
 command -v mkfs.ext4 >/dev/null 2>&1 || { echo "  missing mkfs.ext4 (e2fsprogs)" >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || { echo "  missing curl" >&2; exit 1; }
+command -v gcc >/dev/null 2>&1 || { echo "  missing gcc (side-channel probe)" >&2; exit 1; }
 
 echo "==> building Debian rootfs ($SUITE) with python3 + busybox-static + elan deps ..."
 rm -rf "$ROOTFS"
@@ -204,6 +205,51 @@ cp "$SCRIPTS/monitor_ipc.py"  "$ROOTFS/usr/local/lib/hcma_tool/"
 cp "$SCRIPTS/tool_guest.py"   "$ROOTFS/usr/local/lib/hcma_tool/"
 cp "$HERE/tool_guest_init"     "$ROOTFS/init"
 chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_tool/tool_guest.py"
+
+echo "==> installing static side-channel probe (rdtsc timing) ..."
+# Binario C ESTÁTICO con rdtsc/clflush para el PoC de canal lateral en el guest (escenario B).
+# Estático porque rootfs-lean NO trae gcc ni libc dinámica (usa busybox): se compila acá (host)
+# y se copia. Determinista para un gcc dado (sin timestamps embebidos).
+gcc -static -O2 -o "$ROOTFS/usr/local/lib/hcma_tool/sidechannel_probe" -x c - <<'CEOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <sched.h>
+#include <x86intrin.h>
+
+static inline uint64_t rd(void *p) {
+    unsigned aux; uint64_t t0, t1;
+    _mm_mfence();
+    t0 = __rdtscp(&aux); asm volatile("lfence" ::: "memory");
+    volatile uint8_t v = *(volatile uint8_t *)p;
+    asm volatile("lfence" ::: "memory"); t1 = __rdtscp(&aux); (void)v;
+    return t1 - t0;
+}
+
+int main(int argc, char **argv) {
+    int size_mb = (argc > 1) ? atoi(argv[1]) : 4;
+    int stride  = (argc > 2) ? atoi(argv[2]) : 64;
+    int iters   = (argc > 3) ? atoi(argv[3]) : 100000;
+    int cpu     = (argc > 4) ? atoi(argv[4]) : -1;
+    if (cpu >= 0) { cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpu, &s); sched_setaffinity(0, sizeof(s), &s); }
+    size_t sz = (size_t)size_mb * 1024 * 1024;
+    uint8_t *buf = malloc(sz);
+    if (!buf) { fprintf(stderr, "malloc fail\n"); return 2; }
+    for (size_t i = 0; i < sz; i++) buf[i] = (uint8_t)i;
+    uint64_t sum = 0, mn = ~0ULL, mx = 0;
+    int j = 0;
+    for (int i = 0; i < iters; i++) {
+        uint64_t d = rd(&buf[((size_t)j * stride) % sz]);
+        sum += d; if (d < mn) mn = d; if (d > mx) mx = d;
+        j = (j + 1) % (int)(sz / stride);
+    }
+    printf("size_mb=%d stride=%d iters=%d avg=%lu min=%lu max=%lu\n",
+           size_mb, stride, iters, sum / iters, mn, mx);
+    return 0;
+}
+CEOF
+chmod 755 "$ROOTFS/usr/local/lib/hcma_tool/sidechannel_probe"
 
 echo "==> creating $IMG (${SIZE_MB}M) ..."
 # limpiar un mount fantasma de una corrida anterior (defensivo)
