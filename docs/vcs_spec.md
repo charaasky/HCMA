@@ -214,6 +214,39 @@ Conclusión de conformidad: `CAPACITY_ISOLATION` ✅ (2.7x), `TIMING_ISOLATION` 
 
 ---
 
+## 13. Política de ejecución (integración con HCMA)
+
+Cómo HCMA **decide** si ejecutar una carga dado el reporte VCS. La decisión se toma en **un único
+punto centralizado** (`enforce_execution_policy`), antes de ejecutar la tool; ningún adaptador
+individual puede saltársela.
+
+**Modo COMPATIBLE (default):** continúa siempre, declara honestamente. **Modo STRICT:** rechaza
+(`BLOCKED`) si falta alguna garantía requerida.
+
+| Estado VCS | COMPATIBLE | STRICT (garantía requerida) |
+|---|---|---|
+| `CAPACITY_ISOLATION` verificada | Continuar → `CAPACITY_ISOLATION` | Continuar → `CAPACITY_ISOLATION` |
+| CAPACITY no disponible / no verificada | Continuar → `NOT_ISOLATED` | Rechazar → `BLOCKED` |
+| VCS inaccesible | Continuar → `UNKNOWN` | Rechazar → `BLOCKED` |
+| TIMING no verificada | Continuar → `timing_isolated: false` | Rechazar si requerida |
+
+**Contrato:**
+
+```python
+ExecutionPolicy(mode="COMPATIBLE", required_guarantees=[], on_unverified="CONTINUE_WITH_REPORT")
+ExecutionPolicy(mode="STRICT", required_guarantees=["CAPACITY_ISOLATION"], on_unverified="REJECT")
+```
+
+**Sensibilidad por carga:** la política no depende solo del hardware disponible, sino de la
+sensibilidad de la carga. Una tool que procesa info pública corre con aislamiento de proceso/memoria
+aunque CAT no esté disponible; una tool que procesa secretos de alto valor puede exigir
+`CAPACITY_ISOLATION` (y, si correspondiera, `TIMING_ISOLATION`), y si el hardware no puede
+demostrarlas, se **rechaza** la ejecución.
+
+**Invariante:** HCMA puede funcionar con aislamiento parcial, pero **nunca** presenta aislamiento
+parcial como aislamiento completo. `enforce_execution_policy` declara `CAPACITY_ISOLATION` solo si
+está `verified`; si no, `NOT_ISOLATED`/`UNKNOWN`; `timing_isolated` siempre `false` en v0.1.
+
 ## Normas (no negociables)
 
 1. **Mitigación ≠ aislamiento absoluto.** 420→228 es reducción, no ausencia.
