@@ -53,7 +53,7 @@ AXIOMAS_PERMITIDOS = {"propext", "Classical.choice", "Quot.sound"}
 # pineado (`build_rootfs_lean.sh` default v4.36.0) y con capabilities.TOOLS["lean"]["version"].
 LEAN_VERSION = "4.36.0"
 
-# PIN de la imagen de la microVM Lean: sha256 de /var/lib/hcma-firecracker/rootfs-lean.ext4
+# PIN de la imagen de la microVM Lean: sha256 de architecture/firecracker/rootfs-lean.ext4
 # (build_rootfs_lean.sh, Lean v4.36.0). El supervisor (tool_supervisor.py) verifica fail-closed que
 # el .ext4 físico coincide con este hash ANTES de arrancar la VM. Como este archivo está en el
 # manifest firmado, editar el hash aquí se detecta en atestación.
@@ -339,8 +339,10 @@ def _microvm_available():
         return False
     if shutil.which("firecracker") is None:
         return False
+    _img = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "..", "firecracker", "rootfs-lean.ext4")
     return (os.path.exists("/var/lib/hcma-firecracker/vmlinux")
-            and os.path.exists("/var/lib/hcma-firecracker/rootfs-lean.ext4"))
+            and os.path.exists(_img))
 
 
 def _lean_connector_microvm(name, enunciado, test, context, content):
@@ -348,7 +350,7 @@ def _lean_connector_microvm(name, enunciado, test, context, content):
     leanchecker) dentro de Firecracker; el HOST decide (axiomas ⊆ permitidos, sorries).
 
     La imagen del toolchain está pineada por hash (`LEAN_IMAGE_SHA256`, sha256 de
-    /var/lib/hcma-firecracker/rootfs-lean.ext4). El supervisor verifica fail-closed que el .ext4
+    architecture/firecracker/rootfs-lean.ext4). El supervisor verifica fail-closed que el .ext4
     físico coincide antes de arrancar la VM."""
     import uuid
     _fc = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firecracker")

@@ -36,7 +36,11 @@ import tool_vsock as TV     # noqa: E402
 
 FIRECRACKER = os.environ.get("HCMA_FIRECRACKER", "/usr/bin/firecracker")
 KERNEL = os.environ.get("HCMA_TOOL_KERNEL", "/var/lib/hcma-firecracker/vmlinux")
-IMAGE = os.environ.get("HCMA_TOOL_IMAGE", "/var/lib/hcma-firecracker/rootfs-lean.ext4")
+# Imagen del toolchain: por defecto junto al supervisor (repo), NO una copia duplicada en /var.
+# La copia en /var/lib/hcma-firecracker/rootfs-lean.ext4 (3,5G) era redundante del repo y llenaba
+# el LV de /var. `HCMA_TOOL_IMAGE` sigue disponible para sobreescribir en un despliegue distinto.
+IMAGE = os.environ.get("HCMA_TOOL_IMAGE",
+                       os.path.join(os.path.dirname(os.path.abspath(__file__)), "rootfs-lean.ext4"))
 VSOCK_BASE = os.environ.get("HCMA_TOOL_VSOCK_BASE", "/run/hcma/tool")
 API_BASE = os.environ.get("HCMA_TOOL_API_BASE", "/run/hcma-firecracker/tool")
 LOG_PATH = os.environ.get("HCMA_TOOL_LOG", "/var/lib/hcma-firecracker/tool_ledger.jsonl")
