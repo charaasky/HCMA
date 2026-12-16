@@ -153,6 +153,41 @@ def main():
         VCS.RESCTRL = _saved_resctrl
         shutil.rmtree(tmp_cat, ignore_errors=True)
 
+    # ── política de ejecución (integración / #179 objetivo 2) ──
+    pol_c = VCS.ExecutionPolicy()  # COMPATIBLE, required=[], on_unverified=CONTINUE_WITH_REPORT
+    rep_none = {"overall_status": VCS.NOT_ISOLATED,
+                "guarantees": {VCS.CAPACITY_ISOLATION: {"verified": False},
+                               VCS.TIMING_ISOLATION: {"verified": False}}}
+    d = VCS.enforce_execution_policy(pol_c, rep_none)
+    check("policy COMPATIBLE: continua sin garantías", d["decision"] == VCS.DECISION_CONTINUE, d)
+    check("policy COMPATIBLE: declara NOT_ISOLATED (sin CAPACITY verificada)",
+          d["declaration"] == VCS.NOT_ISOLATED, d)
+    check("policy COMPATIBLE: timing_isolated False", d["timing_isolated"] is False, d)
+
+    rep_c = {"overall_status": VCS.PARTIAL,
+             "guarantees": {VCS.CAPACITY_ISOLATION: {"verified": True},
+                            VCS.TIMING_ISOLATION: {"verified": False}}}
+    d2 = VCS.enforce_execution_policy(pol_c, rep_c)
+    check("policy COMPATIBLE: CAPACITY verificada -> declara CAPACITY_ISOLATION",
+          d2["declaration"] == VCS.CAPACITY_ISOLATION, d2)
+
+    pol_s = VCS.ExecutionPolicy(mode=VCS.MODE_STRICT, required_guarantees=[VCS.CAPACITY_ISOLATION])
+    d3 = VCS.enforce_execution_policy(pol_s, rep_none)
+    check("policy STRICT: rechaza si CAPACITY no verificada", d3["decision"] == VCS.DECISION_REJECT, d3)
+    check("policy STRICT: declaration BLOCKED", d3["declaration"] == VCS.DECL_BLOCKED, d3)
+    check("policy STRICT: missing=[CAPACITY]", d3["missing"] == [VCS.CAPACITY_ISOLATION], d3)
+
+    pol_t = VCS.ExecutionPolicy(mode=VCS.MODE_STRICT, required_guarantees=[VCS.TIMING_ISOLATION])
+    d4 = VCS.enforce_execution_policy(pol_t, rep_c)
+    check("policy STRICT: TIMING requerida -> rechaza (no provista)",
+          d4["decision"] == VCS.DECISION_REJECT, d4)
+
+    d5 = VCS.enforce_execution_policy(pol_c, None)
+    check("policy: VCS inaccesible (COMPATIBLE) -> UNKNOWN + CONTINUE",
+          d5["declaration"] == VCS.DECL_UNKNOWN and d5["decision"] == VCS.DECISION_CONTINUE, d5)
+    d6 = VCS.enforce_execution_policy(pol_s, None)
+    check("policy: VCS inaccesible (STRICT) -> REJECT", d6["decision"] == VCS.DECISION_REJECT, d6)
+
     # ── backend CAT real (solo root + resctrl montado) ──
     if os.geteuid() == 0 and mounted:
         caps = VCS.capability_discovery()

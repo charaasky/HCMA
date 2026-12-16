@@ -439,3 +439,80 @@ def verify_bandwidth(space_a, space_b, *, mba_values=(2048, 1024, 512), reps=12,
         pass
     shutil.rmtree(tmp, ignore_errors=True)
     return {"conditions": _validity_conditions(), "results": results}
+
+
+# ── política de ejecución (integración con HCMA / #179 objetivo 2) ─────────────────
+
+MODE_COMPATIBLE = "COMPATIBLE"
+MODE_STRICT = "STRICT"
+DECISION_CONTINUE = "CONTINUE"
+DECISION_REJECT = "REJECT"
+ON_UNVERIFIED_CONTINUE = "CONTINUE_WITH_REPORT"
+ON_UNVERIFIED_REJECT = "REJECT"
+DECL_BLOCKED = "BLOCKED"
+DECL_UNKNOWN = "UNKNOWN"
+
+
+class ExecutionPolicy:
+    """Política de ejecución: qué hace HCMA ante el reporte VCS de una carga.
+
+    - `mode=COMPATIBLE` (default): continúa SIEMPRE; declara honestamente (nunca presenta parcial
+      como completo). `required_guarantees` vacío, `on_unverified=CONTINUE_WITH_REPORT`.
+    - `mode=STRICT`: rechaza (`BLOCKED`) si alguna `required_guarantees` no está `verified`.
+
+    La decisión se toma en UN punto (`enforce_execution_policy`), antes de ejecutar la tool; ningún
+    adaptador individual debe saltársela.
+    """
+
+    def __init__(self, *, mode=MODE_COMPATIBLE, required_guarantees=(), on_unverified=None):
+        if mode not in (MODE_COMPATIBLE, MODE_STRICT):
+            raise ValueError(f"mode desconocido: {mode}")
+        required_guarantees = tuple(required_guarantees)
+        for g in required_guarantees:
+            if g not in GUARANTEES:
+                raise ValueError(f"garantía desconocida: {g}")
+        if on_unverified is None:
+            on_unverified = (ON_UNVERIFIED_CONTINUE if mode == MODE_COMPATIBLE
+                             else ON_UNVERIFIED_REJECT)
+        if on_unverified not in (ON_UNVERIFIED_CONTINUE, ON_UNVERIFIED_REJECT):
+            raise ValueError(f"on_unverified desconocido: {on_unverified}")
+        self.mode = mode
+        self.required_guarantees = required_guarantees
+        self.on_unverified = on_unverified
+
+
+def _decision(decision, declaration, missing, report, timing_isolated):
+    return {
+        "decision": decision,
+        "declaration": declaration,
+        "timing_isolated": timing_isolated,
+        "missing": missing,
+        "report": report,
+    }
+
+
+def enforce_execution_policy(policy, audit_report):
+    """Punto único de decisión de ejecución (fail-closed).
+
+    Regla rectora: NUNCA declara aislamiento completo a partir de aislamiento parcial. `declaration`
+    es `CAPACITY_ISOLATION` solo si CAPACITY está `verified`; si no, `NOT_ISOLATED`; si VCS es
+    inaccesible (reporte inválido), `UNKNOWN`. `timing_isolated` refleja `TIMING_ISOLATION` verificado
+    (siempre `false` en v0.1: ningún backend lo provee).
+    """
+    if not isinstance(audit_report, dict) or "guarantees" not in audit_report:
+        decision = (DECISION_REJECT if policy.on_unverified == ON_UNVERIFIED_REJECT
+                    else DECISION_CONTINUE)
+        return _decision(decision, DECL_UNKNOWN, list(policy.required_guarantees),
+                         audit_report, False)
+
+    guarantees = audit_report.get("guarantees", {})
+    missing = [g for g in policy.required_guarantees
+               if not guarantees.get(g, {}).get("verified")]
+
+    if policy.on_unverified == ON_UNVERIFIED_REJECT and missing:
+        return _decision(DECISION_REJECT, DECL_BLOCKED, missing, audit_report, False)
+
+    decl = (CAPACITY_ISOLATION if guarantees.get(CAPACITY_ISOLATION, {}).get("verified")
+            else NOT_ISOLATED)
+    timing_isolated = bool(guarantees.get(TIMING_ISOLATION, {}).get("verified"))
+    return _decision(DECISION_CONTINUE, decl, missing, audit_report, timing_isolated)
