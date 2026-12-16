@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `5d7e7d8`
+- **HEAD:** `bddd9f8`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -93,6 +93,8 @@ por aislamiento de proceso/memoria, no por la garantía microarquitectónica. Fa
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-16` · agente · infra/espacio: imagen Lean por defecto en el repo, no duplicada en /var. tool_supervisor.py `IMAGE` default = `<repo>/architecture/firecracker/rootfs-lean.ext4` (junto al supervisor); lean_verifier.py `_microvm_available()` comprueba la imagen en el repo. La copia en /var/lib/hcma-firecracker (3,5G) era redundante y llenaba el LV de /var (83%). `HCMA_TOOL_IMAGE` sigue sobreescribible; el kernel (vmlinux, 44M) queda en /var. Hash pineado sin cambios. Nota: config-lean.json (arnés manual tool_listener) sigue apuntando a /var — es legacy, no el camino de producción.
 
 - `2026-12-15` · agente · #179 objetivo 2 (integración): contrato de política de ejecución implementado en vcs.py — `ExecutionPolicy` (COMPATIBLE default / STRICT) + `enforce_execution_policy` (punto único de decisión fail-closed). Modo COMPATIBLE continúa y declara honesto (NOT_ISOLATED/UNKNOWN/CAPACITY_ISOLATION según verificación); STRICT rechaza BLOCKED si falta garantía requerida; TIMING siempre false en v0.1. Regla rectora: nunca presentar parcial como completo. Tests de conformance en test_vcs.py (0 FAIL). Docs §13 (política de ejecución) en vcs_spec.md. Pendiente: cablear el punto único (run_sandboxed + supervisor Firecracker).
 
