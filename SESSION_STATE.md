@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `a4b0e95`
+- **HEAD:** `5d7e7d8`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -80,9 +80,12 @@ por aislamiento de proceso/memoria, no por la garantía microarquitectónica. Fa
    ahora implica `available` (marcar TIMING no disponible como verificada NO produce ISOLATED);
    (b) `create()` solo escribe el recurso disponible (CAT sin MBA no escribe `MB:0=` → no EINVAL en
    HW CAT-only). Tests de regresión en `test_vcs.py`.
-2. **Integración con HCMA** — ⏳ pendiente: definir UN único punto de decisión de ejecución que
-   consulte `vcs.audit()` y solo declare `CAPACITY_ISOLATION` (nunca `TIMING_ISOLATION`) cuando esté
-   `verified`; fail-closed si VCS no puede demostrar.
+2. **Integración con HCMA** — ⏳ en curso: contrato `ExecutionPolicy` + `enforce_execution_policy`
+   implementados en `vcs.py` (modo COMPATIBLE default: continúa y declara honesto; modo STRICT:
+   rechaza BLOCKED si falta garantía requerida; VCS inaccesible → UNKNOWN). Regla rectora: nunca
+   presentar parcial como completo. Tests de conformance en `test_vcs.py`. **Pendiente: cablear el
+   punto único de ejecución** (`run_sandboxed` bwrap + supervisor Firecracker) para que consulte
+   `enforce_execution_policy` antes de ejecutar la tool.
 3. **Red-team de evasión** — ⏳ pendiente, post-integración: bypasses, degradación silenciosa,
    errores de asignación, discrepancia configuración-declarada vs efectiva.
 
@@ -90,6 +93,8 @@ por aislamiento de proceso/memoria, no por la garantía microarquitectónica. Fa
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-15` · agente · #179 objetivo 2 (integración): contrato de política de ejecución implementado en vcs.py — `ExecutionPolicy` (COMPATIBLE default / STRICT) + `enforce_execution_policy` (punto único de decisión fail-closed). Modo COMPATIBLE continúa y declara honesto (NOT_ISOLATED/UNKNOWN/CAPACITY_ISOLATION según verificación); STRICT rechaza BLOCKED si falta garantía requerida; TIMING siempre false en v0.1. Regla rectora: nunca presentar parcial como completo. Tests de conformance en test_vcs.py (0 FAIL). Docs §13 (política de ejecución) en vcs_spec.md. Pendiente: cablear el punto único (run_sandboxed + supervisor Firecracker).
 
 - `2026-12-15` · agente · #179: conexión VCS↔threat model establecida + revisión adversarial del reporte VCS (objetivo 1 iniciado). Hallazgo central: VCS standalone, NINGÚN camino de ejecución la consulta (fail-closed por omisión, pero sin integrar). Dos fixes adversariales en vcs.py: (a) `verified` implica `available` (marcar TIMING no disponible ya NO produce ISOLATED); (b) `create()` solo escribe el recurso disponible (CAT sin MBA no escribe MB:0=). Tests de regresión en test_vcs.py. Documentado en docs/threat_model.md §8 (subsección conexión) + SESSION_STATE (próximo frente: auditoría adversarial). Próximo: integrar VCS en un punto de decisión de ejecución (objetivo 2).
 
