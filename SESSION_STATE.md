@@ -12,13 +12,13 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `29ace65`
+- **HEAD:** `cdd7c8c`
 - **en-vuelo:** _(nada)_
 - **pendiente:** issues abiertas de la auditoría: **#192** (firmas fuera del dashboard, refactor
   mayor), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas: **#182**/**#183** (P0),
   **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0), **#191** (atestación
   contención), **#186** (UID hcma-dash + loopback-only; finding #1 → #192), **#190** (Chrome→pymupdf
-  + calculator→bwrap).
+  + calculator→bwrap), **skill_lib** (impl LLM→bwrap, sin issue propio).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -127,6 +127,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · skill_lib **CERRADO** (mismo patrón que calculator, sin issue propio): `execute_in_subprocess` ya no corre `sys.executable -c _SKILL_WORKER_SRC` desnudo (y ese worker hace `compile`+`exec` de código LLM). Ahora pasa por `run_sandboxed` (bwrap: `--unshare-all`, sin red/capabilities, rootfs read-only, ro-bind del dir de scripts) y falla cerrado sin bwrap; RLIMIT_CPU/AS se mantienen. Verificado: `_execute_fn` (in-process) solo lo invoca `test_skill_lib_escape.py` (test) — `evaluate()` ya iba por subproceso; imports del worker bajo `--clearenv` son stdlib-only (sin `.deps`/estado). Tests: `test_skill_lib` 18/0 + `test_skill_lib_escape` 0 FAIL; manifest re-firmado (632 archivos). Suite 336 passed / 253 subtests.
 
 - `2026-12-17` · agente · #190 residual calculator **CERRADO**: `compute_in_subprocess` ya no corre `sys.executable -c` desnudo sobre el host con el UID del monitor. Ahora ejecuta el worker dentro de bwrap (`run_sandboxed`, `--unshare-all`, sin red/capabilities, rootfs read-only, ro-bind del dir de scripts) y falla cerrado (CalcError) sin bwrap; RLIMIT_CPU/AS se mantienen como defensa en profundidad. `run_sandboxed` gana `input=` (stdin por pipe). README corregido: "bwrap-sandboxed ... fail-closed without bwrap". Tests: `test_calculator_subprocess`/`test_calculator_unit` 0 FAIL; manifest re-firmado (632 archivos). Suite 336 passed / 253 subtests.
 
