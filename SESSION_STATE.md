@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `6073d50`
+- **HEAD:** `ffac438`
 - **en-vuelo:** _(nada)_
 - **pendiente:** backlog P1 en `docs/external_audit_2026-12-16.md` (ttyS0, checkpoint firmado
   obligatorio, calculator/chrome subprocess, E2E real, aislamiento de firmas). Los dos P0 **CERRADOS**:
@@ -50,8 +50,14 @@ Los dos P0 **cerrados**:
    política propia (independiente del flag); `hcma-setup.sh` con `pipefail` + validación del pin +
    escritura atómica. Test en `test_ablation.py` (`[4]`).
 Backlog P1 (sin issue aún): ttyS0 sin monitoreo (#7), checkpoint firmado obligatorio (#6),
-calculator/chrome subprocess desnudo (#3), E2E real firma/nftables/systemd (#5), aislamiento de
-firmas + UID dashboard (#2).
+calculator/chrome subprocess desnudo (#3), E2E real firma/nftables/systemd (#5).
+
+**Segunda pasada (2026-12-17, sección 3 del doc de auditoría):** triage de notas de diseño + tests.
+2 hallazgos **ya-cerrados** (época fail-open → `EpochError`/`_EPOCH_UNSET`; Firecracker `MemoryMax`
+ya con margen) y 2 **forward-looking** (GPU gate-only; LLM local parcial). Issues nuevos:
+- **#186** aislamiento de firmas + UID dashboard (`hcma-dash` + `skuid`) — P1, confirmado.
+- **#184** wire protocol IPC español/inglés (congelar/versionar esquema) — P1, confirmado.
+- **#185** `_HEAVY_LOCK` O(n) full-table en dashboard — P2, confirmado.
 
 ## Próximo frente: VCS (Verified Compute Separation)
 
@@ -118,6 +124,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · segunda pasada de auditoría (notas de diseño + tests) triageada en `docs/external_audit_2026-12-16.md` §3: 2 ya-cerrados (época fail-open; Firecracker MemoryMax), 2 forward-looking (GPU gate-only; LLM local parcial), 3 confirmados con issue nuevo — #186 (aislamiento de firmas + UID dashboard `hcma-dash`/`skuid`), #184 (wire protocol IPC español/inglés), #185 (`_HEAVY_LOCK` O(n)). Nota menor registrada: divergencia `+64M` (hcma-ctl) vs `+256M` (deploy.sh). Sin cambios de código (docs-only).
 
 - `2026-12-17` · agente · #183 (ARTIFACT_HASH, P0) **CERRADO** + #182 endurecido: `current_authorization` exige el `hash_accion` almacenado incondicionalmente (política propia del monitor, no flag ablatable del firmante); `hcma-setup.sh` con `set -euo pipefail` + validación de formato/longitud de la clave pública antes del pin + escritura atómica del epoch; `hcma_attest.py` gana `--root <path>` (copia out-of-tree audita un árbol objetivo) y `ci.yml` gate bootstrap-hardened (verifica con `hcma_attest.py` del tag anterior). Tests: `test_ablation.py` `[4]` + `test_attest.py` `test_check_root_out_of_tree`. Manifest re-firmado (pin `f8577224…`). Suite 335 passed / 253 subtests.
 
