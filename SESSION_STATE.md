@@ -12,12 +12,11 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `d08ac20`
+- **HEAD:** `6073d50`
 - **en-vuelo:** _(nada)_
-- **pendiente:** #183 (flag `ARTIFACT_HASH`, P0) — con el flag deshabilitado una firma humana
-  autoriza cualquier artefacto para ese `tool_id`. Backlog P1 en `docs/external_audit_2026-12-16.md`
-  (ttyS0, checkpoint firmado obligatorio, calculator/chrome subprocess, E2E real, aislamiento de
-  firmas). #182 (auto-atestación) **CERRADO**.
+- **pendiente:** backlog P1 en `docs/external_audit_2026-12-16.md` (ttyS0, checkpoint firmado
+  obligatorio, calculator/chrome subprocess, E2E real, aislamiento de firmas). Los dos P0 **CERRADOS**:
+  #182 (auto-atestación) y #183 (flag `ARTIFACT_HASH`).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -43,13 +42,13 @@ _(vacío)_
 ## Próximo frente: hallazgos de auditoría externa (#182, #183)
 
 **Estado:** auditoría Gemini (2026-12-16) **verificada** contra el repo (`docs/external_audit_2026-12-16.md`).
-Prioridad:
-1. ~~**#182 auto-atestación**~~ **CERRADO** — `verify_signature()` ya no importa el shim del árbol;
-   verifica INLINE con `cryptography`, infiriendo el esquema por la longitud de la pub del `.sig`.
-   `_import_signing()` queda solo para `--sign`. Tests de regresión en `test_attest.py`.
-2. **#183 flag `ARTIFACT_HASH`** — con el flag deshabilitado, una firma humana autoriza cualquier
-   artefacto para ese `tool_id`. Remediación: monitor exige `hash_accion` por política propia +
-   `set -euo pipefail` + pin atómico en `hcma-setup.sh`.
+Los dos P0 **cerrados**:
+1. **#182 auto-atestación** — `verify_signature()` verifica INLINE con `cryptography` (no importa el
+   shim del árbol); `--root <path>` para copias out-of-tree; gate de CI con el `hcma_attest.py` del
+   tag anterior. Tests en `test_attest.py`.
+2. **#183 flag `ARTIFACT_HASH`** — `current_authorization` exige el `hash_accion` almacenado por
+   política propia (independiente del flag); `hcma-setup.sh` con `pipefail` + validación del pin +
+   escritura atómica. Test en `test_ablation.py` (`[4]`).
 Backlog P1 (sin issue aún): ttyS0 sin monitoreo (#7), checkpoint firmado obligatorio (#6),
 calculator/chrome subprocess desnudo (#3), E2E real firma/nftables/systemd (#5), aislamiento de
 firmas + UID dashboard (#2).
@@ -119,6 +118,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #183 (ARTIFACT_HASH, P0) **CERRADO** + #182 endurecido: `current_authorization` exige el `hash_accion` almacenado incondicionalmente (política propia del monitor, no flag ablatable del firmante); `hcma-setup.sh` con `set -euo pipefail` + validación de formato/longitud de la clave pública antes del pin + escritura atómica del epoch; `hcma_attest.py` gana `--root <path>` (copia out-of-tree audita un árbol objetivo) y `ci.yml` gate bootstrap-hardened (verifica con `hcma_attest.py` del tag anterior). Tests: `test_ablation.py` `[4]` + `test_attest.py` `test_check_root_out_of_tree`. Manifest re-firmado (pin `f8577224…`). Suite 335 passed / 253 subtests.
 
 - `2026-12-17` · agente · #182 (auto-atestación `hcma_attest.py`, P0) **CERRADO**: `verify_signature()` ya no importa el shim del árbol (`hcma._core.asymmetric_signature`/`signature_scheme`); verifica **INLINE** con `cryptography`, infiriendo el esquema por la longitud de la pub del `.sig` (32=ed25519, 1312=mldsa44, 1952=mldsa65, 2592=mldsa87). `_import_signing()` queda solo para `--sign` (humano con la privada). Superficie de bootstrap reducida de 3 archivos a 1 (`hcma_attest.py`, cubierto por la regla de copia out-of-tree). Tests de regresión en `test_attest.py` (`test_verify_does_not_trust_tree_shim` + `test_verify_inline_roundtrip`); manifest re-firmado (pin `f8577224…`). Suite 335 passed / 253 subtests.
 
