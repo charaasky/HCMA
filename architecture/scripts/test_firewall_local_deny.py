@@ -90,8 +90,8 @@ def main():
           "policy accept" in out, out)
     check("drop egreso signer (skuid 102)", "meta skuid 102 drop" in out, out)
     check("drop egreso monitor (skuid 999)", "meta skuid 999 drop" in out, out)
-    check("dashboard loopback-only (skuid 998, drop no-loopback)",
-          "meta skuid 998 ip daddr != 127.0.0.0/8 drop" in out, out)
+    check("dashboard loopback-only IPv4+IPv6 (skuid 998: lo accept + drop)",
+          "meta skuid 998 oifname \"lo\" accept" in out and "meta skuid 998 drop" in out, out)
 
     # 2) fail-closed: `id` no resuelve al usuario => aborta (no emite ruleset).
     out2, rc2 = _run({"HCMA_SIGNER_UID": "", "HCMA_MONITOR_UID": ""}, fake_id=True)

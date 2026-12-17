@@ -47,9 +47,10 @@ emit_ruleset() {
   echo "add chain inet ${TABLE} egreso_local { type filter hook output priority 0; policy accept; }"
   echo "add rule inet ${TABLE} egreso_local meta skuid ${SIGNER_UID} drop"
   echo "add rule inet ${TABLE} egreso_local meta skuid ${MONITOR_UID} drop"
-  # dashboard (#186): SOLO loopback (responde a clientes 127.0.0.1), drop al resto. A diferencia
-  # de signer/monitor (default-deny total), el dashboard SIRVE en loopback y necesita responder.
-  echo "add rule inet ${TABLE} egreso_local meta skuid ${DASH_UID} ip daddr != 127.0.0.0/8 drop"
+  # dashboard (#186): SOLO loopback, en AMBAS familias (IPv4 127.x e IPv6 ::1 via oifname "lo").
+  # A diferencia de signer/monitor (default-deny total), el dashboard SIRVE en loopback y responde.
+  echo "add rule inet ${TABLE} egreso_local meta skuid ${DASH_UID} oifname \"lo\" accept"
+  echo "add rule inet ${TABLE} egreso_local meta skuid ${DASH_UID} drop"
 }
 
 apply() {
