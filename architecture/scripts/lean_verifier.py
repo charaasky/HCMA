@@ -31,8 +31,11 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in __import__("sys").path:
     __import__("sys").path.insert(0, SCRIPTS)
 
+from sandbox import run_sandboxed, check_version  # noqa: E402
+import vcs  # noqa: E402
 
-# ── states (Fable 5.2 ruling) ──────────────────────────────────────────────
+
+# ── states (Fable 5.2 ruling) ─────────────────────────────────────────────────
 DEMOSTRADO = "DEMOSTRADO"
 STATEMENT_MISMATCH = "ENUNCIADO_NO_COINCIDE"
 AXIOMAS_NO_PERMITIDOS = "AXIOMAS_NO_PERMITIDOS"
@@ -46,6 +49,16 @@ RECHECK_FAILED = "RECHECK_FALLO"
 # The 3 core Lean 4 axioms (sound). Any other (sorryAx, Lean.ofReduceBool,
 # an `axiom` declared by the LLM, ...) is default-deny.
 AXIOMAS_PERMITIDOS = {"propext", "Classical.choice", "Quot.sound"}
+
+# PIN de la versión de Lean para el camino host (bwrap/runsc): debe coincidir con el toolchain
+# pineado (`build_rootfs_lean.sh` default v4.36.0) y con capabilities.TOOLS["lean"]["version"].
+LEAN_VERSION = "4.36.0"
+
+# PIN de la imagen de la microVM Lean: sha256 de architecture/firecracker/rootfs-lean.ext4
+# (build_rootfs_lean.sh, Lean v4.36.0). El supervisor (tool_supervisor.py) verifica fail-closed que
+# el .ext4 físico coincide con este hash ANTES de arrancar la VM. Como este archivo está en el
+# manifest firmado, editar el hash aquí se detecta en atestación.
+LEAN_IMAGE_SHA256 = "sha256:dfaa98767b47e177054fbf830d534c39689c4d830f7a1074a8b961ac8db75fcf"
 
 # Top-level declaration/command keywords that the PROOF cannot inject (defense in
 # depth). The confirmed vector (adversarial suite) is `#print`/`#exit`/`#eval`, which
@@ -181,50 +194,19 @@ def _resource_limits():
 
 
 def _bwrap(run_dir, troot, cmd_args, env_extra=None, timeout=60, mathlib=False):
-    """Runs `cmd_args` in bwrap: no network, read-only rootfs except /work (the run_dir).
+    """Runs `cmd_args` in bwrap (delegates to `sandbox.run_sandboxed`).
 
     Returns the CompletedProcess. The subprocess exit code is that of the internal command (bwrap
     propagates it); a code != 0 is fail-closed for the caller. `troot` is the toolchain root
     (ro-bound at its original path) and `env_extra` are extra variables for the internal process.
     `mathlib=True` ro-binds the Mathlib build (frozen LEAN_PATH, Fable ruling)."""
+    ro_bind = [(troot, troot)]
+    if mathlib and os.path.isdir(MATHLIB_LAKE):
+        ro_bind.append((MATHLIB_LAKE, MATHLIB_LAKE))
     env = {"LEAN_NUM_THREADS": "1", "LEAN_SRC_PATH": ""}
     env.update(env_extra or {})
-    cmd = [
-        "bwrap",
-        "--die-with-parent",
-        "--unshare-all",       # user+ipc+pid+net+uts+cgroup (complete namespace isolation)
-        "--new-session",
-        "--clearenv",          # do NOT inherit the verifier's environment (avoids API key leaks)
-        "--cap-drop", "ALL",   # no capabilities inside the sandbox
-        # read-only rootfs (libc/ld + the toolchain). NOT the whole /etc (it exposed
-        # /etc/hcma/*: firewall scripts, publica.pin trust anchor, dash.env).
-        "--ro-bind", "/usr", "/usr",
-        "--ro-bind", "/lib", "/lib",
-        "--ro-bind", "/lib64", "/lib64",
-        "--ro-bind", "/bin", "/bin",
-        "--ro-bind", troot, troot,
-        # run dir (rw) mounted at /work; private /tmp (does not leak between runs)
-        "--bind", run_dir, "/work",
-        "--tmpfs", "/tmp",
-        "--proc", "/proc",
-        "--dev", "/dev",
-        "--chdir", "/work",
-        "--setenv", "HOME", "/work",
-        "--setenv", "TMPDIR", "/work",
-    ]
-    # (issue #38) bind ONLY the /etc entries the loader needs, not the whole /etc.
-    for _etc in ("/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
-                 "/etc/alternatives", "/etc/localtime"):
-        if os.path.exists(_etc):
-            cmd += ["--ro-bind", _etc, _etc]
-    if mathlib and os.path.isdir(MATHLIB_LAKE):
-        cmd += ["--ro-bind", MATHLIB_LAKE, MATHLIB_LAKE]
-    for k, v in env.items():
-        cmd += ["--setenv", k, v]
-    cmd += ["--"] + list(cmd_args)
-    return subprocess.run(cmd, capture_output=True, text=True,
-                          timeout=timeout, start_new_session=True,
-                          preexec_fn=_resource_limits())
+    return run_sandboxed(run_dir, cmd_args, ro_bind=ro_bind, env=env,
+                         timeout=timeout, preexec_fn=_resource_limits())
 
 
 def _execute_sandbox(binary, run_dir, file_path="Proof.lean", output="Proof.olean", timeout=60,
@@ -339,6 +321,9 @@ def lean_runsc_available():
 def _execute_runsc(run_dir, timeout=60):
     """Runs the gVisor bundle: copies the candidate to GVISOR_WORK (bind-mount to /work in config.json)
     and runs `runsc run`. Memory is capped by the systemd unit (MemoryMax), not the OCI spec."""
+    # Gate VCS centralizado (fail-closed): misma decisión que bwrap/microVM. Sin esto el camino
+    # gVisor/runsc era un bypass del gate (red-team #179 objetivo 3).
+    vcs.execution_gate()
     try:
         os.makedirs(GVISOR_WORK, exist_ok=True)
     except OSError:
@@ -358,17 +343,19 @@ def _microvm_available():
         return False
     if shutil.which("firecracker") is None:
         return False
+    _img = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "..", "firecracker", "rootfs-lean.ext4")
     return (os.path.exists("/var/lib/hcma-firecracker/vmlinux")
-            and os.path.exists("/var/lib/hcma-firecracker/rootfs-lean.ext4"))
+            and os.path.exists(_img))
 
 
 def _lean_connector_microvm(name, enunciado, test, context, content):
     """Verificación formal en la microVM: el guest corre las 3 fases (compile + axiom audit +
     leanchecker) dentro de Firecracker; el HOST decide (axiomas ⊆ permitidos, sorries).
 
-    La imagen del toolchain está pineada en el deploy (/var/lib/hcma-firecracker/rootfs-lean.ext4);
-    el `imagen` del task es un placeholder (el supervisor usa la ruta configurada — el pin por hash
-    contra el manifiesto es un follow-up)."""
+    La imagen del toolchain está pineada por hash (`LEAN_IMAGE_SHA256`, sha256 de
+    architecture/firecracker/rootfs-lean.ext4). El supervisor verifica fail-closed que el .ext4
+    físico coincide antes de arrancar la VM."""
     import uuid
     _fc = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firecracker")
     if _fc not in __import__("sys").path:
@@ -380,7 +367,7 @@ def _lean_connector_microvm(name, enunciado, test, context, content):
         task_id=uuid.uuid4().hex,
         tool="lean",
         input_data={"contenido": content, "nombre": name},
-        image="sha256:" + "0" * 64,
+        image=LEAN_IMAGE_SHA256,
         timeout_ms=120000,
     )
     if r.get("estado") != "ok":
@@ -483,6 +470,12 @@ def lean_connector(artifacto):
                     "lean no está instalado (elan which lean no resolvió). "
                     "Instalación: curl https://raw.githubusercontent.com/leanprover/elan/master/"
                     "elan-init.sh -sSf | sh")
+
+    # Pin de versión (fail-closed) en el camino host (bwrap/runsc): detecta drift de elan
+    # (p. ej. default movido a 4.37.0). La microVM ya está cubierta por LEAN_IMAGE_SHA256.
+    ok_v, detail_v = check_version(LEAN_VERSION, [binary, "--version"])
+    if not ok_v:
+        return _res(SANDBOX_UNAVAILABLE, f"versión de Lean no coincide: {detail_v}")
 
     run_dir = tempfile.mkdtemp(prefix="hcma_lean_")
     # Phase 1: Proof.lean (context + theorem + proof), WITHOUT `#print axioms`. The LLM only contributes

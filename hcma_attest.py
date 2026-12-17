@@ -45,6 +45,16 @@ a vendored copy in CI, or the external auditor's checkout) — NOT by the very c
 verification, which an attacker could modify to skip its own checks. REGLA DE PROCEDIMIENTO: la
 verificación autoritativa debe ejecutar una copia de `hcma_attest.py` obtenida FUERA del árbol bajo
 verificación.
+
+Self-contained verification (issue #182): `--check` does NOT import the signing shim
+(`hcma._core.asymmetric_signature` / `signature_scheme`), which lives INSIDE the audited tree and
+which a write-capable attacker could patch to always return True. `verify_signature` reimplements
+the public-key check INLINE using only `cryptography` (an external, site-installed dependency, not
+our code), inferring the scheme from the public-key length recorded in the .sig. This narrows the
+bootstrap attack from "patch any of hcma_attest.py / asymmetric_signature.py / signature_scheme.py"
+to "patch hcma_attest.py alone" — which is exactly the single point the out-of-tree-copy rule above
+already covers. The SIGNING half (`--sign`) still uses the shim: it runs as a human with the private
+key, outside the agent runtime.
 """
 import argparse
 import hashlib
@@ -54,8 +64,31 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
-SIG = MANIFEST + ".sig"
+
+
+def _manifest_path(root):
+    return os.path.join(root, "MANIFEST.sha256")
+
+
+def _sig_path(root):
+    return _manifest_path(root) + ".sig"
+
+
+def _set_root(root):
+    """Re-apunta el tool a un árbol objetivo arbitrario (issue #182, bootstrap-hardening).
+
+    Permite que una copia INDEPENDIENTE de `hcma_attest.py` (tag previo / copia vendorizada en CI /
+    checkout del auditor) audite un directorio DISTINTO vía `--root <path>`. Sin esto el tool solo
+    podía escanear su propio directorio, lo que hacía inaplicable en CI la regla de copia out-of-tree.
+    """
+    global ROOT, MANIFEST, SIG
+    ROOT = os.path.abspath(root)
+    MANIFEST = _manifest_path(ROOT)
+    SIG = _sig_path(ROOT)
+
+
+MANIFEST = _manifest_path(ROOT)
+SIG = _sig_path(ROOT)
 ATTEST_DOMAIN = "attestacion"
 DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_mldsa44.key")
 BASES = ("architecture", "hcma", "spec", "tests")
@@ -159,8 +192,9 @@ def generate():
 def _import_signing():
     """Importa la capa de firma (hcma._core.asymmetric_signature + signature_scheme).
 
-    Devuelve (FA, SS) o (None, None) si no está disponible (sin `cryptography` / sin el paquete).
-    La importación es OPCIONAL: la integridad de archivos (--check sin firma) sigue siendo stdlib.
+    SOLO la usa el camino de FIRMA (`--sign`): un humano con la clave privada, fuera del runtime
+    del agente. Devuelve (FA, SS) o (None, None) si no está disponible (sin `cryptography` / sin el
+    paquete). La VERIFICACIÓN (`--check`) NO pasa por acá: usa `_verify_inline` (issue #182).
     """
     try:
         if ROOT not in sys.path:
@@ -188,11 +222,76 @@ def _fingerprint(pub_hex):
     return hashlib.sha256(bytes.fromhex(pub_hex)).hexdigest()
 
 
-def sign(manifest_path=MANIFEST, sig_path=SIG, private_key_path=None):
+# ─────────────────────────────────────────────────────────────────────────────
+# Verificación INLINE (issue #182): el verificador NO importa hcma._core.* (que vive
+# DENTRO del árbol verificado y un atacante con escritura podría parchear para que
+# siempre valide). Reimplementa el check de clave pública con `cryptography` (dep
+# externa instalada, no nuestro código). El esquema se infiere por la longitud de la
+# clave pública del .sig, NUNCA por HCMA_SIGNATURE_SCHEME (que un atacante podría fijar).
+# ─────────────────────────────────────────────────────────────────────────────
+# Longitudes de clave pública (bytes) → esquema (FIPS 204 ML-DSA niveles + ed25519 legacy).
+_PUB_LEN_SCHEMES = {32: "ed25519", 1312: "mldsa44", 1952: "mldsa65", 2592: "mldsa87"}
+
+
+def _action_message(domain, payload):
+    """Serialización canónica firmada: espejo de asymmetric_signature.action_message con
+    domain-separation SIEMPRE activa (comportamiento de runtime; un firmado sin dominio sería una
+    configuración rota que acá se rechaza fail-closed)."""
+    body = json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False)
+    return f"{domain}::{body}".encode("utf-8")
+
+
+def _public_key_from_bytes(pub_bytes):
+    """Devuelve el objeto de clave pública de `cryptography` para el esquema inferido por la
+    longitud de `pub_bytes`. Levanta ValueError si la longitud no corresponde a ningún esquema;
+    devuelve None si el esquema existe pero no se puede cargar acá (p.ej. ML-DSA sin `cryptography`
+    >= 45)."""
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    n = len(pub_bytes)
+    if n == 32:
+        return ed25519.Ed25519PublicKey.from_public_bytes(pub_bytes)
+    if n not in _PUB_LEN_SCHEMES:
+        raise ValueError(f"longitud de clave pública no reconocida: {n} bytes")
+    try:
+        from cryptography.hazmat.primitives.asymmetric import mldsa
+    except ImportError:
+        mldsa = None
+    if mldsa is None:
+        return None
+    if n == 1312:
+        return mldsa.MLDSA44PublicKey.from_public_bytes(pub_bytes)
+    if n == 1952:
+        return mldsa.MLDSA65PublicKey.from_public_bytes(pub_bytes)
+    if n == 2592:
+        return mldsa.MLDSA87PublicKey.from_public_bytes(pub_bytes)
+    raise ValueError(f"longitud de clave pública no reconocida: {n} bytes")
+
+
+def _verify_inline(pub_bytes, message, signature_bytes):
+    """Verifica `signature_bytes` sobre `message` con `pub_bytes`, sin importar hcma._core.*.
+
+    Devuelve True (válida), False (inválida) o None (no se pudo verificar acá: sin ML-DSA)."""
+    from cryptography.exceptions import InvalidSignature
+    try:
+        key = _public_key_from_bytes(pub_bytes)
+    except (ValueError, TypeError):
+        return False
+    if key is None:
+        return None
+    try:
+        key.verify(signature_bytes, message)
+        return True
+    except (ValueError, InvalidSignature):
+        return False
+
+
+def sign(manifest_path=None, sig_path=None, private_key_path=None):
     """Firma el manifest bajo el dominio `attestacion` y escribe `sig_path` (JSON autodescriptivo).
 
     Devuelve el dict de la firma {schema, commit, domain, firma, pub}. Levanta si no hay clave o
     si no está disponible la capa de firma (cryptography / paquete hcma)."""
+    manifest_path = manifest_path or MANIFEST
+    sig_path = sig_path or SIG
     FA, _SS = _import_signing()
     if FA is None:
         raise RuntimeError(
@@ -220,11 +319,12 @@ def sign(manifest_path=MANIFEST, sig_path=SIG, private_key_path=None):
     return sig
 
 
-def verify_signature(manifest, sig_path=SIG):
+def verify_signature(manifest, sig_path=None):
     """Verifica la firma sobre `manifest` contra la clave pública del .sig. Nunca lanza.
 
     Devuelve {firmada, valida, pub, fingerprint, error}. `valida` es True/False/None (None = no se
     pudo verificar acá, p.ej. sin cryptography; NO es un PASS)."""
+    sig_path = sig_path or SIG
     out = {"firmada": False, "valida": None, "pub": None, "fingerprint": None, "error": None}
     if not os.path.isfile(sig_path):
         return out
@@ -249,17 +349,22 @@ def verify_signature(manifest, sig_path=SIG):
         out["valida"] = False
         out["error"] = "clave pública no es hex válido"
         return out
-    FA, SS = _import_signing()
-    if FA is None:
-        out["valida"] = None
-        out["error"] = "no verificada acá (falta cryptography: pip install -e .[full])"
-        return out
+    # Verificación INLINE (issue #182): NO se importa el shim hcma._core.* del árbol (un atacante
+    # con escritura podría parchear asymmetric_signature.verify / signature_scheme.verify para que
+    # siempre devuelva True). Se verifica con `cryptography` directamente, infiriendo el esquema por
+    # la longitud de la clave pública del .sig.
     try:
-        msg = FA.action_message(ATTEST_DOMAIN, _signature_payload(manifest))
-        ok = SS.verify(None, bytes.fromhex(pub), msg, bytes.fromhex(signature))
-    except Exception as e:
+        msg = _action_message(ATTEST_DOMAIN, _signature_payload(manifest))
+        pub_bytes = bytes.fromhex(pub)
+        sig_bytes = bytes.fromhex(signature)
+    except ValueError as e:
         out["valida"] = False
-        out["error"] = str(e)
+        out["error"] = f"firma o clave pública no es hex válido: {e}"
+        return out
+    ok = _verify_inline(pub_bytes, msg, sig_bytes)
+    if ok is None:
+        out["valida"] = None
+        out["error"] = "no verificada acá (falta cryptography o soporte ML-DSA)"
         return out
     out["valida"] = ok
     if not ok:
@@ -340,7 +445,12 @@ def main(argv):
                     help="con --check: exit 3 si MANIFEST.sha256.sig está ausente")
     ap.add_argument("--pin", default=os.environ.get("HCMA_ATTEST_PUB_FP", ""),
                     help="fingerprint esperado (sha256 de la clave pública); desajuste => exit 3")
+    ap.add_argument("--root", default=None,
+                    help="auditar un árbol DISTINTO del directorio del script: una copia out-of-tree "
+                         "(tag previo / copia vendorizada / auditor) verifica el repo objetivo (#182)")
     a = ap.parse_args(argv)
+    if a.root:
+        _set_root(a.root)
     if a.generate:
         generate()
         return 0

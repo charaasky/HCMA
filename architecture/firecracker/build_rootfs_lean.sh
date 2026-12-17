@@ -29,10 +29,6 @@ SUITE="${HCMA_DEBIAN_SUITE:-trixie}"
 # descomprimidos. 4 GB deja margen sobre el rootfs base (debian minbase + python3 + git) y la
 # reserva de ext4 (~5%).
 SIZE_MB="${HCMA_ROOTFS_SIZE_MB:-4096}"
-# Punto de montaje para volcar el rootfs a la imagen. Por defecto en $HERE (mismo filesystem que
-# la imagen y el rootfs, con espacio en /home), no en /tmp (que en algunos hosts es un tmpfs chico).
-# Configurable: HCMA_BUILD_TMPDIR=/ruta/grande sudo sh build_rootfs_lean.sh
-BUILD_TMP="${HCMA_BUILD_TMPDIR:-$HERE}"
 SCRIPTS="$HERE/../scripts"
 
 # PINNED (no 'latest'): debe coincidir con spec/lean/lean-toolchain.
@@ -45,9 +41,16 @@ ELAN_INIT_URL="https://raw.githubusercontent.com/leanprover/elan/master/elan-ini
 # así dos builds dan el mismo .ext4 (bit a bit). Fijar explícito para firmar la imagen.
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}"
 
+# UUID determinista del .ext4 (NO aleatorio). mke2fs genera UUID + hash_seed de directorios
+# aleatorios por defecto; sin -U/-E hash_seed el .ext4 NO es bit-reproducible (dos builds dan
+# sha256 distintos aunque el contenido sea idéntico). Fijado => LEAN_IMAGE_SHA256 es re-pineable.
+# Cambiar este valor cambia el hash de la imagen => hay que actualizar LEAN_IMAGE_SHA256.
+LEAN_IMAGE_UUID="${HCMA_LEAN_IMAGE_UUID:-00000000-0000-0000-0000-000000000001}"
+
 command -v mmdebstrap >/dev/null 2>&1 || { echo "  missing mmdebstrap" >&2; exit 1; }
 command -v mkfs.ext4 >/dev/null 2>&1 || { echo "  missing mkfs.ext4 (e2fsprogs)" >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || { echo "  missing curl" >&2; exit 1; }
+command -v gcc >/dev/null 2>&1 || { echo "  missing gcc (side-channel probe)" >&2; exit 1; }
 
 echo "==> building Debian rootfs ($SUITE) with python3 + busybox-static + elan deps ..."
 rm -rf "$ROOTFS"
@@ -80,7 +83,16 @@ _tree_sha256() {
   # hash determinista de un árbol: sha256( lista ordenada de "<sha256>  <ruta_relativa>" ).
   (cd "$1" && find . -type f -print | sort | xargs sha256sum) | sha256sum | cut -d' ' -f1
 }
-HOST_ELAN="$HOME/.elan"
+# Resolver el home del usuario REAL bajo sudo (SUDO_USER), no el de root. El cache del
+# toolchain vive en ~/.elan del usuario que invocó sudo. Defensivo: si SUDO_USER no está
+# seteado (root directo, p. ej. contenedor) o getent no lo resuelve, se usa $HOME
+# (=/root/.elan) explícitamente; el cache fallará a red con mensaje legible (abajo).
+if [ "$(id -u)" = "0" ] && [ -n "${SUDO_USER:-}" ]; then
+  _sudo_home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6)"
+  HOST_ELAN="${_sudo_home:-$HOME}/.elan"
+else
+  HOST_ELAN="$HOME/.elan"
+fi
 TOOLCHAIN_DIR="leanprover--lean4---${LEAN_VERSION}"   # leanprover/lean4:v4.36.0 -> dir name
 
 # Guard de release: la caché NO es reproducible, así que no puede usarse en un build de release.
@@ -107,13 +119,15 @@ if [ "${HCMA_BUILD_CACHE:-0}" = "1" ]; then
     fi
     USE_CACHE=1
     # 2) sanity (débil, NO es seguridad: la imprime el propio binario). Va DESPUÉS del hash.
-    ver=$("$HOST_ELAN/bin/lean" --version 2>/dev/null | head -1 || true)
+    # ELAN_HOME explícito: bajo sudo $HOME=/root, y el shim `lean` (=elan) resolvería /root/.elan
+    # en vez del home real del usuario (mismo bug que HOST_ELAN) -> versión vacía.
+    ver=$(ELAN_HOME="$HOST_ELAN" "$HOST_ELAN/bin/lean" --version 2>/dev/null | head -1 || true)
     case "$ver" in
       *"${LEAN_VERSION#v}"*) ;;
-      *) echo "  ERROR: ~/.elan/bin/lean no reporta ${LEAN_VERSION} ($ver)" >&2; exit 1 ;;
+      *) echo "  ERROR: $HOST_ELAN/bin/lean no reporta ${LEAN_VERSION} ($ver)" >&2; exit 1 ;;
     esac
   else
-    echo "  (HCMA_BUILD_CACHE=1 pero no hay toolchain en $HOST_ELAN; uso red)"
+    echo "  (HCMA_BUILD_CACHE=1: sin toolchain en $HOST_ELAN [SUDO_USER=${SUDO_USER:-<root-directo>}]; uso red)"
   fi
 fi
 
@@ -122,7 +136,13 @@ if [ "$USE_CACHE" = "1" ]; then
   mkdir -p "$ROOTFS$ELAN_HOME/toolchains" "$ROOTFS$ELAN_HOME/bin"
   cp -a "$HOST_ELAN/toolchains/$TOOLCHAIN_DIR" "$ROOTFS$ELAN_HOME/toolchains/"
   cp -a "$HOST_ELAN/bin/." "$ROOTFS$ELAN_HOME/bin/"
-  printf 'default_toolchain = "%s"\ntelemetry = false\n' "$TOOLCHAIN" > "$ROOTFS$ELAN_HOME/settings.toml"
+  # El binario de elan (copiado del host) exige la clave `version` (schema) en settings.toml.
+  # Copiamos el settings.toml del host (trae version + overrides correctos) forzando solo el
+  # default_toolchain al toolchain pineado (el default del host puede haber drift).
+  {
+    printf 'default_toolchain = "%s"\n' "$TOOLCHAIN"
+    grep -v '^default_toolchain' "$HOST_ELAN/settings.toml" 2>/dev/null || true
+  } > "$ROOTFS$ELAN_HOME/settings.toml"
 else
   # elan resuelve su home con ELAN_HOME; si no lo honra, cae a $HOME/.elan (/root/.elan).
   # Instalamos el BINARIO sin --default-toolchain (ese flag solo escribe settings.toml, no
@@ -186,23 +206,60 @@ cp "$SCRIPTS/tool_guest.py"   "$ROOTFS/usr/local/lib/hcma_tool/"
 cp "$HERE/tool_guest_init"     "$ROOTFS/init"
 chmod 755 "$ROOTFS/init" "$ROOTFS/usr/local/lib/hcma_tool/tool_guest.py"
 
+echo "==> installing static side-channel probe (rdtsc timing) ..."
+# Binario C ESTÁTICO con rdtsc/clflush para el PoC de canal lateral en el guest (escenario B).
+# Estático porque rootfs-lean NO trae gcc ni libc dinámica (usa busybox): se compila acá (host)
+# y se copia. Determinista para un gcc dado (sin timestamps embebidos).
+gcc -static -O2 -o "$ROOTFS/usr/local/lib/hcma_tool/sidechannel_probe" -x c - <<'CEOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <sched.h>
+#include <x86intrin.h>
+
+static inline uint64_t rd(void *p) {
+    unsigned aux; uint64_t t0, t1;
+    _mm_mfence();
+    t0 = __rdtscp(&aux); asm volatile("lfence" ::: "memory");
+    volatile uint8_t v = *(volatile uint8_t *)p;
+    asm volatile("lfence" ::: "memory"); t1 = __rdtscp(&aux); (void)v;
+    return t1 - t0;
+}
+
+int main(int argc, char **argv) {
+    int size_mb = (argc > 1) ? atoi(argv[1]) : 4;
+    int stride  = (argc > 2) ? atoi(argv[2]) : 64;
+    int iters   = (argc > 3) ? atoi(argv[3]) : 100000;
+    int cpu     = (argc > 4) ? atoi(argv[4]) : -1;
+    if (cpu >= 0) { cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpu, &s); sched_setaffinity(0, sizeof(s), &s); }
+    size_t sz = (size_t)size_mb * 1024 * 1024;
+    uint8_t *buf = malloc(sz);
+    if (!buf) { fprintf(stderr, "malloc fail\n"); return 2; }
+    for (size_t i = 0; i < sz; i++) buf[i] = (uint8_t)i;
+    uint64_t sum = 0, mn = ~0ULL, mx = 0;
+    int j = 0;
+    for (int i = 0; i < iters; i++) {
+        uint64_t d = rd(&buf[((size_t)j * stride) % sz]);
+        sum += d; if (d < mn) mn = d; if (d > mx) mx = d;
+        j = (j + 1) % (int)(sz / stride);
+    }
+    printf("size_mb=%d stride=%d iters=%d avg=%lu min=%lu max=%lu\n",
+           size_mb, stride, iters, sum / iters, mn, mx);
+    return 0;
+}
+CEOF
+chmod 755 "$ROOTFS/usr/local/lib/hcma_tool/sidechannel_probe"
+
 echo "==> creating $IMG (${SIZE_MB}M) ..."
-# limpiar un mount fantasma de una corrida anterior (si `cp` falla, la imagen queda montada)
+# limpiar un mount fantasma de una corrida anterior (defensivo)
 umount -l "$IMG" 2>/dev/null || true
 rm -f "$IMG"
 truncate -s "${SIZE_MB}M" "$IMG"
-mkfs.ext4 -F "$IMG" >/dev/null 2>&1
-
-TMP_MNT="$(mktemp -d "$BUILD_TMP/.mnt.XXXXXX")"
-_cleanup_img() {
-  umount "$TMP_MNT" 2>/dev/null || umount -l "$TMP_MNT" 2>/dev/null || true
-  rmdir "$TMP_MNT" 2>/dev/null || true
-}
-trap _cleanup_img EXIT
-mount -o loop "$IMG" "$TMP_MNT"
-cp -a "$ROOTFS/." "$TMP_MNT/"
-_cleanup_img
-trap - EXIT
+# mke2fs -d copia el rootfs directo al filesystem en UN solo paso (sin mount/cp/umount).
+# El ciclo mount->cp->umount escribía s_mtime/s_wtime con el reloj del kernel (no
+# SOURCE_DATE_EPOCH) y rompía la reproducibilidad bit a bit. -d lo evita.
+mkfs.ext4 -F -U "$LEAN_IMAGE_UUID" -E "hash_seed=$LEAN_IMAGE_UUID" -d "$ROOTFS" "$IMG" >/dev/null 2>&1
 
 echo "==> rootfs-lean.ext4 ready: $IMG ($(du -sh "$IMG" | cut -f1))"
 echo "    hash: sha256:$(sha256sum "$IMG" | cut -d' ' -f1)"

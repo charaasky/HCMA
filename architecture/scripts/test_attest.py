@@ -52,8 +52,87 @@ def test_detect_drift():
     print("  ✔ drift detectado (hash incorrecto => exit 1)")
 
 
+def test_verify_does_not_trust_tree_shim():
+    """#182: verify_signature NO importa el shim hcma._core.* del árbol. Un shim parcheado para
+    devolver siempre True no cambia el veredicto (el check se hace inline con `cryptography`)."""
+    mod = _load()
+
+    class FakeFA:
+        @staticmethod
+        def action_message(domain, payload):
+            import json as _json
+            return f"{domain}::{_json.dumps(payload, sort_keys=True, ensure_ascii=False)}".encode()
+
+    class FakeSS:
+        @staticmethod
+        def verify(*_a, **_k):
+            return True  # shim COMPROMETIDO: siempre valida
+
+    orig = mod._import_signing
+    mod._import_signing = lambda: (FakeFA(), FakeSS())
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        key = ed25519.Ed25519PrivateKey.generate()
+        pub_hex = key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+        manifest = {"schema": 1, "commit": "deadbeef", "files": {"a.py": "0" * 64}}
+        sig = {"schema": 1, "commit": "deadbeef", "domain": "attestacion",
+               "firma": "00" * 64, "pub": pub_hex}  # firma basura sobre clave real
+        d = tempfile.mkdtemp()
+        sp = os.path.join(d, "M.sig")
+        with open(sp, "w") as fh:
+            json.dump(sig, fh)
+        out = mod.verify_signature(manifest, sig_path=sp)
+        assert out["valida"] is False, f"el shim comprometido alteró el veredicto: {out}"
+    finally:
+        mod._import_signing = orig
+    print("  ✔ verify_signature ignora el shim del árbol (issue #182)")
+
+
+def test_verify_inline_roundtrip():
+    """#182: la verificación inline valida una firma genuina y rechaza un manifest alterado,
+    sin depender de hcma._core.*."""
+    mod = _load()
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    key = ed25519.Ed25519PrivateKey.generate()
+    pub_bytes = key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    manifest = {"schema": 1, "commit": "c0ffee", "files": {"a.py": "ab" * 32}}
+    msg = mod._action_message("attestacion", mod._signature_payload(manifest))
+    sig = {"schema": 1, "commit": "c0ffee", "domain": "attestacion",
+           "firma": key.sign(msg).hex(), "pub": pub_bytes.hex()}
+    d = tempfile.mkdtemp()
+    sp = os.path.join(d, "M.sig")
+    with open(sp, "w") as fh:
+        json.dump(sig, fh)
+    out = mod.verify_signature(manifest, sig_path=sp)
+    assert out["valida"] is True, out
+    manifest["files"]["a.py"] = "cd" * 32  # alteración => firma debe fallar
+    out2 = mod.verify_signature(manifest, sig_path=sp)
+    assert out2["valida"] is False, out2
+    print("  ✔ verify_signature inline: firma genuina válida + rechazo de alteración (#182)")
+
+
+def test_check_root_out_of_tree():
+    """#182: una copia OUT-OF-TREE de hcma_attest.py verifica el repo objetivo con --root (gate CI)."""
+    import shutil
+    src = os.path.join(REPO, "hcma_attest.py")
+    d = tempfile.mkdtemp()
+    copy = os.path.join(d, "hcma_attest.py")
+    shutil.copyfile(src, copy)
+    r = subprocess.run(["python3", copy, "--check", "--root", REPO],
+                       capture_output=True, text=True, cwd="/")
+    assert r.returncode == 0, r.stdout + r.stderr
+    print("  ✔ --root: copia out-of-tree verifica el repo objetivo (gate CI, #182)")
+
+
 if __name__ == "__main__":
     test_manifest_in_sync()
     test_scan_deterministic()
     test_detect_drift()
+    test_verify_does_not_trust_tree_shim()
+    test_verify_inline_roundtrip()
+    test_check_root_out_of_tree()
     print("\nTEST_ATTEST OK")

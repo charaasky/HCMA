@@ -32,9 +32,13 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
+from sandbox import run_sandboxed, sandbox_available, check_version, check_tree_hash  # noqa: E402
+import capabilities as CAP  # noqa: E402
+
 
 FOAM_BIN = os.path.join(DEP, "openfoam", "usr", "bin")
 FOAM_DIR = os.path.join(DEP, "openfoam", "usr", "share", "openfoam")
+FOAM_ROOT = os.path.join(DEP, "openfoam", "usr")
 # FOAM_ETC = $FOAM_DIR/etc (OpenFOAM's global controlDict lives here).
 # NOTE empirical finding: the global controlDict is read from $WM_PROJECT_DIR/etc/controlDict,
 # where WM_PROJECT_DIR must point to FOAM_DIR (not FOAM_ETC).
@@ -154,6 +158,10 @@ def connector_ngspice(artifacto):
     (fc, resonancia, THD) la hace `physical_verifier.py` con plantillas de topología conocida,
     no este conector genérico (que no conoce el observable)."""
     try:
+        # Sandbox bwrap (fail-closed): sin bwrap, ngspice NO corre fuera del host.
+        if not sandbox_available():
+            return {"ok": False, "detalle": "ngspice: bwrap no disponible (sandbox fail-closed)",
+                    "herramienta": "ngspice"}
         import simulator as SIM
         netlist = artifacto.get("netlist", "")
         if not netlist:
@@ -192,17 +200,17 @@ def connector_ngspice(artifacto):
 # 0 errors, the connector is wired. The foaming physics is wired separately.
 def connector_openfoam(artifacto):
     """Runs a minimal case (blockMesh + checkMesh) in a temp dir. Returns the result."""
-    # (fix) entorno AISLADO: no heredar el HOME del plano confiable (donde vive la config del
-    # operador). Se conserva PATH/LD_LIBRARY_PATH (openfoam necesita sus libs) y se apunta
-    # HOME/TMPDIR a /tmp.
-    env = dict(os.environ)
-    env["WM_PROJECT_DIR"] = FOAM_DIR
-    env["HOME"] = "/tmp"
-    env["TMPDIR"] = "/tmp"
-    # NOTE (empirical finding): OpenFOAM Foundation reads its global controlDict from
-    # $WM_PROJECT_DIR/etc/controlDict (NOT from a FOAM_ETC variable). The
-    # allowSystemOperations safety switch lives there. In the production rootfs this controlDict
-    # will go on a ro FS with allowSystemOperations 0.
+    # Sandbox bwrap (fail-closed): sin bwrap, openfoam NO corre fuera del host.
+    if not sandbox_available():
+        return {"ok": False, "observables": {"n_celdas": None},
+                "detalle": "bwrap no disponible (sandbox fail-closed)", "herramienta": "openfoam"}
+
+    # Pin por hash del árbol vendoreado (fail-closed): detecta drift de la versión de openfoam.
+    ok_h, detail_h = check_tree_hash(FOAM_ROOT, CAP.TOOLS["openfoam"]["hash"])
+    if not ok_h:
+        return {"ok": False, "observables": {"n_celdas": None},
+                "detalle": f"árbol de openfoam no coincide con el pin: {detail_h}",
+                "herramienta": "openfoam"}
 
     tmp = tempfile.mkdtemp(prefix="openfoam_")
     # system/controlDict + system/fvSchemes + system/fvSolution + constant + blockMeshDict
@@ -238,20 +246,22 @@ boundary ( movingWall { type wall; faces ( (3 7 6 2) ); }
            frontAndBack { type empty; faces ( (0 3 2 1) (4 5 6 7) ); } );
 mergePatchPairs ();
 """)
-    # blockMesh
+    # blockMesh + checkMesh en bwrap: el run_dir (tmp) se monta en /work, y el árbol de openfoam
+    # (FOAM_ROOT) se ro-bindea. WM_PROJECT_DIR apunta a FOAM_DIR para que OpenFOAM lea su
+    # controlDict global ($WM_PROJECT_DIR/etc/controlDict).
+    env = {"WM_PROJECT_DIR": FOAM_DIR}
     try:
-        r1 = subprocess.run([os.path.join(FOAM_BIN, "blockMesh"), "-case", tmp],
-                            capture_output=True, text=True, env=env, timeout=120,
-                            preexec_fn=_resource_limits())
-        r2 = subprocess.run([os.path.join(FOAM_BIN, "checkMesh"), "-case", tmp],
-                            capture_output=True, text=True, env=env, timeout=120,
-                            preexec_fn=_resource_limits())
+        r1 = run_sandboxed(tmp, [os.path.join(FOAM_BIN, "blockMesh"), "-case", "/work"],
+                           ro_bind=[(FOAM_ROOT, FOAM_ROOT)], env=env, timeout=120,
+                           preexec_fn=_resource_limits())
+        r2 = run_sandboxed(tmp, [os.path.join(FOAM_BIN, "checkMesh"), "-case", "/work"],
+                           ro_bind=[(FOAM_ROOT, FOAM_ROOT)], env=env, timeout=120,
+                           preexec_fn=_resource_limits())
     except FileNotFoundError as e:
-        # binario de OpenFOAM ausente (deps no instaladas): fail-closed, no un crash que tumbe
-        # el proceso llamador. El test y el demo de este módulo ya no mueren por esto.
+        # bwrap ausente (ya chequeado arriba) o binario de openfoam ausente: fail-closed.
         shutil.rmtree(tmp, ignore_errors=True)
         return {"ok": False, "observables": {"n_celdas": None},
-                "detalle": f"openfoam no instalado: {e}", "herramienta": "openfoam"}
+                "detalle": f"openfoam/bwrap no disponible: {e}", "herramienta": "openfoam"}
     except subprocess.TimeoutExpired as e:
         shutil.rmtree(tmp, ignore_errors=True)
         return {"ok": False, "observables": {"n_celdas": None},
@@ -338,7 +348,23 @@ def connector_kicad(artifacto):
         if not isinstance(c, dict):
             return {"ok": False, "detalle": "componente inválido (se espera un dict)", "herramienta": "kicad"}
 
-    KICAD_CLI = "kicad-cli"
+    # Resolver la ruta ABSOLUTA de kicad-cli ANTES de restringir el env: el binario se busca por
+    # PATH; si limpiáramos el env antes, no lo encontraríamos. El subprocess recibe la ruta
+    # absoluta (no el nombre relativo) con el env ya restringido.
+    kicad_cli = shutil.which("kicad-cli")
+    if kicad_cli is None:
+        return {"ok": False, "detalle": "kicad-cli no instalado (no resuelto por PATH)",
+                "herramienta": "kicad"}
+    if not sandbox_available():
+        return {"ok": False, "detalle": "bwrap no disponible (sandbox fail-closed)",
+                "herramienta": "kicad"}
+
+    # Pin de versión (fail-closed): detecta drift del binario instalado.
+    ok_v, detail_v = check_version(CAP.TOOLS["kicad"]["version"], [kicad_cli, "version"])
+    if not ok_v:
+        return {"ok": False, "detalle": f"versión de kicad no coincide: {detail_v}",
+                "herramienta": "kicad"}
+
     tmp = tempfile.mkdtemp(prefix="kicad_")
     sch = os.path.join(tmp, "esq.kicad_sch")
     pdf = os.path.join(tmp, "esq.pdf")
@@ -420,13 +446,14 @@ def connector_kicad(artifacto):
     with open(sch, "w", encoding="utf-8") as f:
         f.write("\n".join(content))
 
-    # export to PDF
+    # export to PDF en bwrap: el run_dir (tmp) se monta en /work; kicad-cli está en /usr/bin
+    # (ro-bound vía /usr) y fontconfig usa /etc/fonts (ro-bound en run_sandboxed).
     try:
-        r = subprocess.run([KICAD_CLI, "sch", "export", "pdf", "-o", pdf, sch],
-                           capture_output=True, text=True, timeout=120)
+        r = run_sandboxed(tmp, [kicad_cli, "sch", "export", "pdf", "-o", "/work/esq.pdf", "/work/esq.kicad_sch"],
+                          timeout=120, preexec_fn=_resource_limits())
     except FileNotFoundError as e:
         shutil.rmtree(tmp, ignore_errors=True)
-        return {"ok": False, "detalle": f"kicad-cli no instalado: {e}", "herramienta": "kicad"}
+        return {"ok": False, "detalle": f"kicad-cli/bwrap no disponible: {e}", "herramienta": "kicad"}
     except subprocess.TimeoutExpired as e:
         shutil.rmtree(tmp, ignore_errors=True)
         return {"ok": False, "detalle": f"kicad-cli timeout: {e}", "herramienta": "kicad"}

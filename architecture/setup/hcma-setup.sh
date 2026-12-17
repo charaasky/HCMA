@@ -16,7 +16,7 @@
 # human step — see README.md. This script CHECKS it but does not execute it destructively.
 #
 # Usage:  sudo sh hcma-setup.sh
-set -eu
+set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${REPO}/architecture/scripts/i18n.sh"
@@ -137,8 +137,31 @@ PIN_FILE="/etc/hcma/publica.pin"
 # Canonical pin: SHA-256 of the BINARY bytes of the public key (NOT the ASCII hex), for whatever
 # scheme is active (Ed25519 = 32 bytes, ML-DSA = 1.3–2.6 KB). `bytes.fromhex` fails closed on
 # invalid hex. The legacy pin (SHA-256 of hex) is used ONLY to migrate old installs.
-PIN_RAW="$(python3 -c 'import sys,hashlib; print(hashlib.sha256(bytes.fromhex(sys.stdin.read().strip())).hexdigest())' < "${PUB}")" \
-  || { echo "ERROR: invalid public key in ${PUB}" >&2; exit 1; }
+# (#183) Validar el formato de la clave pública ANTES de calcular el pin: evita el pin silencioso
+# sobre cadena vacía (sha256("")) y la aceptación de claves malformadas o de longitud incorrecta.
+PIN_RAW="$(
+  HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME}" python3 - "${PUB}" <<'PY'
+import sys, os, hashlib, re
+scheme = os.environ.get("HCMA_SIGNATURE_SCHEME", "mldsa44")
+expected = {"ed25519": 32, "mldsa44": 1312, "mldsa65": 1952, "mldsa87": 2592}.get(scheme)
+def fail(msg):
+    print(msg, file=sys.stderr); sys.exit(1)
+if expected is None:
+    fail("ERROR: unknown signature scheme: %r" % scheme)
+with open(sys.argv[1]) as f:
+    raw = f.read().strip()
+if not raw:
+    fail("ERROR: public key is empty (would produce a sha256('') pin)")
+if not re.fullmatch(r"[0-9a-fA-F]+", raw):
+    fail("ERROR: public key is not valid hex")
+if len(raw) % 2 != 0:
+    fail("ERROR: public key has odd-length hex")
+nbytes = len(raw) // 2
+if nbytes != expected:
+    fail("ERROR: public key length %d bytes != expected %d (%s)" % (nbytes, expected, scheme))
+print(hashlib.sha256(bytes.fromhex(raw)).hexdigest())
+PY
+)" || { echo "ERROR: invalid public key in ${PUB}" >&2; exit 1; }
 PIN_LEGACY="$(tr -d '\n' < "${PUB}" | sha256sum | cut -d' ' -f1)"
 install -d -m 0755 /etc/hcma
 if [ -f "${PIN_FILE}" ]; then
@@ -190,7 +213,15 @@ install -d -m 0750 -o hcma-proxy -g hcma-audit /var/lib/hcma-proxy/ledger
 # actual store cutover) remains manual; this only leaves a minimal
 # bootable state and is idempotent (does not overwrite existing state).
 install -d -m 0750 -o hcma-monitor -g hcma-audit /var/lib/hcma-monitor/store
-[ -f /var/lib/hcma-monitor/epoca ] || printf '0\n' | install -m 0640 -o hcma-monitor -g hcma-monitor /dev/stdin /var/lib/hcma-monitor/epoca
+# (#183) escritura ATÓMICA del epoch (mktemp en el mismo filesystem + chown/chmod + mv), en vez
+# de `install /dev/stdin` (no atómico: podía dejar un archivo truncado ante interrupción).
+if [ ! -f /var/lib/hcma-monitor/epoca ]; then
+  TMP_EPOCA="$(mktemp /var/lib/hcma-monitor/.epoca.XXXXXX)"
+  printf '0\n' > "${TMP_EPOCA}"
+  chown hcma-monitor:hcma-monitor "${TMP_EPOCA}"
+  chmod 0640 "${TMP_EPOCA}"
+  mv -f "${TMP_EPOCA}" /var/lib/hcma-monitor/epoca
+fi
 [ -f /var/lib/hcma-monitor/nonces.log ] || install -m 0640 -o hcma-monitor -g hcma-audit /dev/null /var/lib/hcma-monitor/nonces.log
 # nonces.log (authorizations) lives in the monitor home: grant traverse+read ONLY to the
 # audit group. The store (memoria.db 0600) and lib/ (0600) remain inaccessible to the group.

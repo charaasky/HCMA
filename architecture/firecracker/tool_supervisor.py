@@ -18,6 +18,7 @@ Measured timings (2026-12-11, KVM): boot->/init 0.80s, /init->vsock 0.06s, lean 
 The defaults below are generous margins over those numbers; override via HCMA_TOOL_* env vars.
 """
 import glob
+import hashlib
 import json
 import os
 import socket
@@ -32,10 +33,15 @@ if SCRIPTS not in sys.path:
 
 import monitor_ipc as IPC  # noqa: E402
 import tool_vsock as TV     # noqa: E402
+import vcs                  # noqa: E402
 
 FIRECRACKER = os.environ.get("HCMA_FIRECRACKER", "/usr/bin/firecracker")
 KERNEL = os.environ.get("HCMA_TOOL_KERNEL", "/var/lib/hcma-firecracker/vmlinux")
-IMAGE = os.environ.get("HCMA_TOOL_IMAGE", "/var/lib/hcma-firecracker/rootfs-lean.ext4")
+# Imagen del toolchain: por defecto junto al supervisor (repo), NO una copia duplicada en /var.
+# La copia en /var/lib/hcma-firecracker/rootfs-lean.ext4 (3,5G) era redundante del repo y llenaba
+# el LV de /var. `HCMA_TOOL_IMAGE` sigue disponible para sobreescribir en un despliegue distinto.
+IMAGE = os.environ.get("HCMA_TOOL_IMAGE",
+                       os.path.join(os.path.dirname(os.path.abspath(__file__)), "rootfs-lean.ext4"))
 VSOCK_BASE = os.environ.get("HCMA_TOOL_VSOCK_BASE", "/run/hcma/tool")
 API_BASE = os.environ.get("HCMA_TOOL_API_BASE", "/run/hcma-firecracker/tool")
 LOG_PATH = os.environ.get("HCMA_TOOL_LOG", "/var/lib/hcma-firecracker/tool_ledger.jsonl")
@@ -63,12 +69,21 @@ def _append_log(path, entry):
         os.fsync(f.fileno())
 
 
+def _sha256_file(path):
+    """sha256 hex de un archivo (streaming, sin cargarlo entero en memoria)."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 class ToolSupervisor:
     """Orquestador de una microVM efímera por tarea. Fail-closed: la VM SIEMPRE se destruye."""
 
     def __init__(self, firecracker=FIRECRACKER, kernel=KERNEL, image=IMAGE,
                  vsock_base=VSOCK_BASE, api_base=API_BASE, log_path=LOG_PATH,
-                 boot_timeout=BOOT_TIMEOUT_S, spawn=None):
+                 boot_timeout=BOOT_TIMEOUT_S, spawn=None, hash_file=None):
         self.firecracker = firecracker
         self.kernel = kernel
         self.image = image
@@ -77,9 +92,11 @@ class ToolSupervisor:
         self.log_path = log_path
         self.boot_timeout = boot_timeout
         self._spawn = spawn or self._spawn_impl   # inyectable para tests (sin KVM)
+        self._hash_file = hash_file or _sha256_file  # inyectable para tests (sin imagen real)
         self._ledger = TV.TaskLedger()
         self._next_cid = GUEST_CID_MIN
         self._active = {}  # cid -> firecracker proc
+        self._image_hash_cache = {}  # (path, mtime_ns, size) -> sha256 hex
 
     # ── cid / paths ───────────────────────────────────────────────────────
     def _alloc_cid(self):
@@ -170,6 +187,26 @@ class ToolSupervisor:
         except OSError:
             pass  # un fallo de log no debe convertir un resultado ok en fallo
 
+    def _image_matches(self, expected):
+        """True si el sha256 del `.ext4` físico coincide con `expected` (`sha256:<hex>`).
+
+        Cache keyed por (path, mtime_ns, size): si el archivo cambia (p.ej. un re-deploy con otra
+        imagen) se re-hashea. Cualquier fallo de lectura => False (fail-closed: nunca arrancar una
+        VM desde una imagen no verificada)."""
+        if not isinstance(expected, str) or not expected.startswith("sha256:"):
+            return False
+        want = expected[len("sha256:"):]
+        try:
+            st = os.stat(self.image)
+            key = (self.image, st.st_mtime_ns, st.st_size)
+            got = self._image_hash_cache.get(key)
+            if got is None:
+                got = self._hash_file(self.image)
+                self._image_hash_cache[key] = got
+            return got == want
+        except OSError:
+            return False
+
     # ── core ──────────────────────────────────────────────────────────────
     @TV._accept_legacy_task_keywords
     def run_task(self, task_id, tool, input_data, image, timeout_ms):
@@ -184,6 +221,30 @@ class ToolSupervisor:
         task_id = task["tarea_id"]
         tool = task["herramienta"]
         exec_timeout = task["timeout_ms"] / 1000.0
+
+        # Gate VCS centralizado (fail-closed): punto único de decisión ANTES de arrancar la VM.
+        # Default COMPATIBLE (continúa y declara honesto); STRICT bloquea si falta la garantía.
+        try:
+            vcs_decision = vcs.execution_gate()
+        except (vcs.ExecutionBlocked, ValueError) as e:
+            reason = f"vcs: {e}"
+            self._log({
+                "tarea_id": task_id, "herramienta": tool, "imagen": task.get("imagen"),
+                "guest_cid": None, "inicio": None, "fin": None, "duracion_ms": 0,
+                "estado": "error", "motivo": reason, "resultado": {},
+            })
+            return {"estado": "error", "resultado": {}, "motivo": reason, "guest_cid": None}
+
+        # fail-closed: la imagen física DEBE coincidir con el hash pineado del task ANTES de
+        # arrancar ninguna VM. (Sin esto, un re-deploy con la imagen vieja pasa en silencio.)
+        if not self._image_matches(task["imagen"]):
+            reason = "imagen: sha256 del .ext4 no coincide con el hash pineado del task"
+            self._log({
+                "tarea_id": task_id, "herramienta": tool, "imagen": task.get("imagen"),
+                "guest_cid": None, "inicio": None, "fin": None, "duracion_ms": 0,
+                "estado": "error", "motivo": reason, "resultado": {},
+            })
+            return {"estado": "error", "resultado": {}, "motivo": reason, "guest_cid": None}
 
         cid = self._alloc_cid()
         uds = self._uds(cid)
@@ -251,7 +312,7 @@ class ToolSupervisor:
                 "tarea_id": task_id, "herramienta": tool, "imagen": task.get("imagen"),
                 "guest_cid": cid, "inicio": round(start, 3), "fin": round(fin, 3),
                 "duracion_ms": int((fin - start) * 1000), "estado": state, "motivo": reason,
-                "resultado": outcome_payload,
+                "resultado": outcome_payload, "vcs": vcs_decision["declaration"],
             })
             if srv is not None:
                 try:

@@ -1,0 +1,190 @@
+# SESSION_STATE — estado compartido entre sesiones
+
+> **Regla de uso (obligatoria, vive acá — no depende de que la sesión se acuerde):**
+> toda sesión **lee este archivo antes de tocar git** (commit/push/rebase/reset/force-push) y lo
+> **actualiza antes de cada push** (cambia los campos y agrega una línea al historial).
+> Un solo agente con permiso de push por rama a la vez.
+
+## no-tocar  ←  si no está vacío, FRENÁ: no operes esa rama/acción hasta que se libere
+
+_(vacío)_
+
+## Estado
+
+- **branch:** `feature/security-hardening`
+- **HEAD:** `6073d50`
+- **en-vuelo:** _(nada)_
+- **pendiente:** backlog P1 en `docs/external_audit_2026-12-16.md` (ttyS0, checkpoint firmado
+  obligatorio, calculator/chrome subprocess, E2E real, aislamiento de firmas). Los dos P0 **CERRADOS**:
+  #182 (auto-atestación) y #183 (flag `ARTIFACT_HASH`).
+- **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
+  (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
+  `env`/`tmp`), no usar para el artefacto canónico.
+- **reserva futura (no pendiente):** microVM/gVisor para kicad solo si aparece una operación real que
+  necesite GL/hardware (hoy `sch export pdf`, cubierto por bwrap). · Reproducibilidad **cross-day**
+  (pin snapshot Debian + pin `elan-init.sh`) — ✅ verificada a 1 día (red-hoy == `a155d978`); el pin
+  de snapshot queda para ventanas más largas (semanas/meses). · **Rotación por CVE**: proceso
+  **documentado** en `docs/cve_rotation.md` (disparador manual, registro con formato, flujo de
+  actualización que repite el pin inicial, conexión con `inventario:binario:*`). Revisión periódica
+  del operador. · **Evidencia experimental de aislamiento:** ✅ bwrap (openfoam/kicad/ngspice) cubierto
+  por `test_sandbox_escape.py` (red-team conductual, 7 vectores CONTAINED); ✅ guest Firecracker (Lean)
+  cubierto por `test_tool_guest_escape.py` (5 vectores: net/hcma/dev/proc/root CONTAINED). · **Side-channels
+  microarquitectónicos (baseline + cross-domain bwrap verificado):** `sidechannel_flush_reload.py`
+  (Flush+Reload self-observation, canal OBSERVABLE, accuracy 40-68%) + `sidechannel_crossdomain_bwrap.py`
+  (Flush+Reload **bwrap↔host** vía libc compartida, gap 395 ciclos, observable). **Escenario B guest↔host:
+  prerequisito 1 CERRADO** (binario C `sidechannel_probe` con rdtsc + re-pin `LEAN_IMAGE_SHA256=dfaa9876`).
+  **Prerequisito 2 parcial**: L3 caracterizada (8MiB/16-way/8192 sets/4 slices) + eviction set CONSTRUÍDO
+  (100/100), pero Prime+Probe de un set NO funciona en Zen 3 (L3 víctima, L2 enmascara). Falta Prime+Probe
+  víctima-cache-aware + set alignment guest↔host. Ver `docs/sidechannel_crossdomain_poc.md` §5. Tres
+  resultados a conservar como evidencia **independiente**: capacidad de explotación (✅), eficacia de una
+  mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
+
+## Próximo frente: hallazgos de auditoría externa (#182, #183)
+
+**Estado:** auditoría Gemini (2026-12-16) **verificada** contra el repo (`docs/external_audit_2026-12-16.md`).
+Los dos P0 **cerrados**:
+1. **#182 auto-atestación** — `verify_signature()` verifica INLINE con `cryptography` (no importa el
+   shim del árbol); `--root <path>` para copias out-of-tree; gate de CI con el `hcma_attest.py` del
+   tag anterior. Tests en `test_attest.py`.
+2. **#183 flag `ARTIFACT_HASH`** — `current_authorization` exige el `hash_accion` almacenado por
+   política propia (independiente del flag); `hcma-setup.sh` con `pipefail` + validación del pin +
+   escritura atómica. Test en `test_ablation.py` (`[4]`).
+Backlog P1 (sin issue aún): ttyS0 sin monitoreo (#7), checkpoint firmado obligatorio (#6),
+calculator/chrome subprocess desnudo (#3), E2E real firma/nftables/systemd (#5), aislamiento de
+firmas + UID dashboard (#2).
+
+## Próximo frente: VCS (Verified Compute Separation)
+
+**Estado:** especificación v0.1 completada · **implementación avanzada** (`vcs.py` + `test_vcs.py`):
+backend CAT + capability discovery + reporte fail-closed + `verify_isolation` (protocolo 4 condiciones)
++ `verify_bandwidth` (efecto MBA sobre residual de timing). Ciclo crear→asignar→auditar→verificar
+validado end-to-end con sudo. **MBA medido: residual no monótono (52.5/26.0/43.5), inconcluso** — sin
+evidencia de que reduzca la interferencia temporal. **Paso 6 (aislamiento temporal) cerrado por
+alcance**: no prometido en single-host; separación física como alternativa futura. **Paso 7
+(portabilidad) cerrado a nivel de conformance**: fail-closed sin backend + parseo vendor-neutral
+(`test_vcs.py`); queda residual explícito: validación de comportamiento en una segunda máquina
+(`docs/vcs_spec.md` §11.2, checklist de 5 pasos). **Frente VCS cerrado** (7/7).
+
+**Completado**
+- Contrato portable `create/assign/audit/verify_isolation`.
+- Backend CAT documentado.
+- Test experimental de `CAPACITY_ISOLATION` (420→228, ~2.7x).
+- Distinción normativa entre capacidad y timing.
+- Modelo de evidencia por garantía (`requested/available/verified`).
+
+**Próximos pasos**
+1. ✅ Backend CAT (`create/assign/audit`) — implementado.
+2. ✅ Capability discovery y detección de backend operativo — implementado.
+3. ✅ MBA como backend experimental (`create(backend=MBA, mba_value=...)`, throttle de ancho de banda; no eleva garantía) — implementado.
+4. ✅ `verify_bandwidth` (medir efecto del throttle MBA sobre el residual de timing) — **medido** (Ryzen 3 5425U, reps=12): residual 52.5 (2048) / 26.0 (1024) / 43.5 (512) — **no monótono, inconcluso**. MBA queda como throttle sin garantía. Causa del residual: `LIKELY_SHARED_MICROARCHITECTURAL_CONTENTION — CAUSE_UNCONFIRMED` (hipótesis, no hecho). Contadores PMU: solo `l2_cache_req_stat.ic_dc_miss_in_l2` expuesto (`amd_l3` no).
+5. ✅ `verify_isolation` (protocolo §8/§12: 4 condiciones, criterio relacional, evidencia auditable) — implementado. La medición completa requiere root (testeable con sudo).
+6. ✅ Aislamiento temporal — **cerrado por alcance** (2026-12-15): CAT mitiga capacidad; MBA no reduce timing de forma reproducible; `TIMING_ISOLATION` queda `verified:false` (no prometido en single-host). Separación física = alternativa futura. Ver `docs/vcs_spec.md` §8.1 + `docs/threat_model.md` §8.
+7. ✅ Portabilidad — **cerrada a nivel de conformance** (2026-12-15): fail-closed en hardware sin backend (`create` lanza `VCSUnavailable`, nunca fabrica aislamiento) + parseo vendor-neutral de `resctrl` (`test_vcs.py`: simula cbm_mask 20-bit/8 closids ≠ de este host). Residual explícito: validación de comportamiento (CAT/`verify_isolation`) en una segunda máquina — checklist en `docs/vcs_spec.md` §11.2.
+
+**Criterio de aceptación:** ningún backend puede elevar el nivel de aislamiento declarado sin evidencia verificable.
+
+## Próximo frente: auditoría adversarial end-to-end (HCMA + VCS, #179)
+
+**Estado:** conexión VCS ↔ threat model establecida (`docs/threat_model.md` §8, subsección "Conexión
+VCS ↔ camino de ejecución"). **Cableado cerrado (2026-12-16):** el gate central `vcs.execution_gate()`
+se invoca antes de ejecutar en `sandbox.run_sandboxed` (bwrap), `lean_verifier._execute_runsc`
+(gVisor) y `tool_supervisor.run_task` (microVM Firecracker). Default COMPATIBLE (continúa y declara
+honesto `NOT_ISOLATED`); STRICT bloquea con `ExecutionBlocked` si falta la garantía requerida.
+Política por env (`HCMA_VCS_MODE`, `HCMA_VCS_REQUIRED`). **Objetivo 3 (red-team de evasión) CERRADO
+(2026-12-16):** `test_vcs_redteam.py`, 10 vectores, todos CONTAINED; hallazgo corregido: runsc/gVisor
+no pasaba por el gate.
+
+**Objetivos (en orden):**
+1. **Revisión adversarial del reporte VCS** — ✅ iniciada: dos hallazgos corregidos (a) `verified`
+   ahora implica `available` (marcar TIMING no disponible como verificada NO produce ISOLATED);
+   (b) `create()` solo escribe el recurso disponible (CAT sin MBA no escribe `MB:0=` → no EINVAL en
+   HW CAT-only). Tests de regresión en `test_vcs.py`.
+2. **Integración con HCMA** — ✅ **cerrada (2026-12-16)**: contrato `ExecutionPolicy` +
+   `enforce_execution_policy` + gate central `execution_gate()` en `vcs.py`; cableado en
+   `sandbox.run_sandboxed` (bwrap: openfoam/kicad/ngspice/lean-bwrap) y
+   `tool_supervisor.ToolSupervisor.run_task` (microVM Firecracker, la VM no arranca si el gate
+   rechaza; declaración en el ledger). Modo COMPATIBLE default: continúa y declara honesto;
+   STRICT: rechaza BLOCKED si falta garantía requerida; VCS inaccesible → UNKNOWN. Regla rectora:
+   nunca presentar parcial como completo. Tests en `test_vcs.py` + `test_tool_supervisor.py`.
+3. **Red-team de evasión** — ✅ **cerrada (2026-12-16)**: `test_vcs_redteam.py` (10 vectores,
+todos CONTAINED): default/STRICT, no degradación por env del hijo, config inválida fail-closed,
+forja MBA, reporte forjado verified+available=false, bypass gVisor/runsc (corregido: ahora pasa
+por el gate), microVM sin spawnear, vcs_decision adjunta. Hardening: `enforce_execution_policy`
+exige que la garantía no esté `available:false`; `tool_supervisor` convierte config inválida en
+`estado=error`. Límite de confianza documentado: la política `HCMA_VCS_*` es del entorno del
+orquestador (no del hijo).
+
+**Criterio de aceptación del hito:** un atacante no puede hacer que HCMA crea estar ejecutando una
+carga aislada cuando VCS no puede demostrarlo.
+
+## Historial de ediciones
+
+- `2026-12-17` · agente · #183 (ARTIFACT_HASH, P0) **CERRADO** + #182 endurecido: `current_authorization` exige el `hash_accion` almacenado incondicionalmente (política propia del monitor, no flag ablatable del firmante); `hcma-setup.sh` con `set -euo pipefail` + validación de formato/longitud de la clave pública antes del pin + escritura atómica del epoch; `hcma_attest.py` gana `--root <path>` (copia out-of-tree audita un árbol objetivo) y `ci.yml` gate bootstrap-hardened (verifica con `hcma_attest.py` del tag anterior). Tests: `test_ablation.py` `[4]` + `test_attest.py` `test_check_root_out_of_tree`. Manifest re-firmado (pin `f8577224…`). Suite 335 passed / 253 subtests.
+
+- `2026-12-17` · agente · #182 (auto-atestación `hcma_attest.py`, P0) **CERRADO**: `verify_signature()` ya no importa el shim del árbol (`hcma._core.asymmetric_signature`/`signature_scheme`); verifica **INLINE** con `cryptography`, infiriendo el esquema por la longitud de la pub del `.sig` (32=ed25519, 1312=mldsa44, 1952=mldsa65, 2592=mldsa87). `_import_signing()` queda solo para `--sign` (humano con la privada). Superficie de bootstrap reducida de 3 archivos a 1 (`hcma_attest.py`, cubierto por la regla de copia out-of-tree). Tests de regresión en `test_attest.py` (`test_verify_does_not_trust_tree_shim` + `test_verify_inline_roundtrip`); manifest re-firmado (pin `f8577224…`). Suite 335 passed / 253 subtests.
+
+- `2026-12-16` · agente · auditoría externa (Gemini 2026-12-16) verificada contra el repo y registrada en `docs/external_audit_2026-12-16.md`. 7/9 hallazgos confirmados con evidencia, 2 parciales (rate-limit global y NFKC ya existían; `_validar_ip_no_bloqueada` ya migrado). Los 2 P0 no cerrados -> issues #182 (auto-atestación hcma_attest.py) y #183 (flag ARTIFACT_HASH). Backlog P1 en SESSION_STATE.
+
+- `2026-12-16` · agente · MERGE de `origin/main` (migración de identificadores a inglés, PR #180) en `feature/security-hardening`. Conflictos resueltos: gate VCS + pin de imagen re-aplicados sobre nombres migrados (tool_supervisor/lean_verifier); CSP + i18n en index.html; MANIFEST re-firmado. 5 fixes de la migración que el merge dejó expuestos (egress "no response", snapshot recent, epoch, delete_incident real, alias gov en mirror Lean). Suite 335 passed / 253 subtests.
+
+- `2026-12-16` · agente · #179 objetivo 3 (red-team de evasión) CERRADO: `test_vcs_redteam.py` 10 vectores CONTAINED. Hallazgo real corregido: `lean_verifier._execute_runsc` (gVisor/runsc) no pasaba por el gate VCS — ahora llama `vcs.execution_gate()`. Hardening de `enforce_execution_policy` (verified solo cuenta si no está available:false → reporte forjado no declara aislamiento); `tool_supervisor.run_task` convierte ValueError de config en estado=error. Límite de confianza documentado en vcs_spec §13.2 (política HCMA_VCS_* del entorno del orquestador).
+
+- `2026-12-16` · agente · #179 objetivo 2 (integración) CERRADO: cableado del gate VCS central. `vcs.execution_gate()` (punto único) + `policy_from_env` (`HCMA_VCS_MODE` COMPATIBLE default / STRICT, `HCMA_VCS_REQUIRED`) + `report_for_execution`; invocado en `sandbox.run_sandboxed` (bwrap; decisión en `result.vcs_decision`) y `tool_supervisor.run_task` (microVM: si rechaza, estado=error sin arrancar VM; `vcs` en el ledger). Sin space verificado el reporte honesto es NOT_ISOLATED. Tests en test_vcs.py + test_tool_supervisor.py (0 FAIL). Docs vcs_spec §13.1 + threat_model §8 actualizado (ya no es standalone). Próximo: objetivo 3 (red-team de evasión).
+
+- `2026-12-16` · agente · infra/espacio: imagen Lean por defecto en el repo, no duplicada en /var. tool_supervisor.py `IMAGE` default = `<repo>/architecture/firecracker/rootfs-lean.ext4` (junto al supervisor); lean_verifier.py `_microvm_available()` comprueba la imagen en el repo. La copia en /var/lib/hcma-firecracker (3,5G) era redundante y llenaba el LV de /var (83%). `HCMA_TOOL_IMAGE` sigue sobreescribible; el kernel (vmlinux, 44M) queda en /var. Hash pineado sin cambios. Nota: config-lean.json (arnés manual tool_listener) sigue apuntando a /var — es legacy, no el camino de producción.
+
+- `2026-12-15` · agente · #179 objetivo 2 (integración): contrato de política de ejecución implementado en vcs.py — `ExecutionPolicy` (COMPATIBLE default / STRICT) + `enforce_execution_policy` (punto único de decisión fail-closed). Modo COMPATIBLE continúa y declara honesto (NOT_ISOLATED/UNKNOWN/CAPACITY_ISOLATION según verificación); STRICT rechaza BLOCKED si falta garantía requerida; TIMING siempre false en v0.1. Regla rectora: nunca presentar parcial como completo. Tests de conformance en test_vcs.py (0 FAIL). Docs §13 (política de ejecución) en vcs_spec.md. Pendiente: cablear el punto único (run_sandboxed + supervisor Firecracker).
+
+- `2026-12-15` · agente · #179: conexión VCS↔threat model establecida + revisión adversarial del reporte VCS (objetivo 1 iniciado). Hallazgo central: VCS standalone, NINGÚN camino de ejecución la consulta (fail-closed por omisión, pero sin integrar). Dos fixes adversariales en vcs.py: (a) `verified` implica `available` (marcar TIMING no disponible ya NO produce ISOLATED); (b) `create()` solo escribe el recurso disponible (CAT sin MBA no escribe MB:0=). Tests de regresión en test_vcs.py. Documentado en docs/threat_model.md §8 (subsección conexión) + SESSION_STATE (próximo frente: auditoría adversarial). Próximo: integrar VCS en un punto de decisión de ejecución (objetivo 2).
+
+- `2026-12-15` · agente · VCS: paso 7 (portabilidad) CERRADO A NIVEL DE CONFORMANCE. test_vcs.py con dos pruebas deterministas (a) fail-closed sin resctrl: capability_discovery reporta backends no disponibles + create() lanza VCSUnavailable (nunca fabrica aislamiento); (b) parseo vendor-neutral de un resctrl simulado (cbm_mask 20-bit, 8 closids ≠ de este host) → CAT available. Docs §11.1/§11.2: verificado por diseño vs pendiente de segunda máquina (checklist 5 pasos). Frente VCS completo (7/7).
+
+- `2026-12-15` · agente · VCS: paso 6 (aislamiento temporal) CERRADO POR ALCANCE. Decisión: CAT mitiga capacidad; MBA da throttling sin reducción temporal reproducible; `TIMING_ISOLATION` queda verified:false (no prometido en single-host); separación física como alternativa futura. Causa del residual marcada como hipótesis `LIKELY_SHARED_MICROARCHITECTURAL_CONTENTION — CAUSE_UNCONFIRMED` (no aislada causalmente). Tres anclas documentadas (amenazas aceptadas / qué obliga a rechazar el despliegue / qué evidencia reabre el paso 6). Registrado en docs/vcs_spec.md §8.1 + docs/threat_model.md §8.
+
+- `2026-12-15` · agente · VCS: medición MBA (paso 4) CERRADA — `verify_bandwidth` corrido con sudo (Ryzen 3 5425U, reps=12). Residual partitioned-control por throttle: 52.5 (2048) / 26.0 (1024) / 43.5 (512). **No monótono, inconcluso**: sin evidencia de que MBA reduzca la interferencia temporal; el control de base es ruidoso (90.5–105.0). MBA queda como throttle sin garantía (`TIMING_ISOLATION` sigue verified:false). Documentado en docs/vcs_spec.md §6/§7 + Normas 3.
+
+- `2026-12-15` · agente · VCS: `verify_bandwidth` (paso 4) — mide efecto del throttle MBA sobre el residual de timing (setea `MB` en schemata de space_b sin tocar L3, mide residual=partitioned-control por valor 2048/1024/512). Devuelve evidencia, NO eleva garantías (MBA sin verificar para TIMING). Fail-closed sin gcc/root. Código validado (syntax + test_vcs 0 FAIL no-root); la medición real requiere root (sudo) y está pendiente de correr e interpretar.
+
+- `2026-12-15` · agente · VCS: backend MBA experimental (paso 3) — create(backend=MBA, mba_value) throttle de ancho de banda; _available backend-aware (MBA no da capacidad ni timing, overall NOT_ISOLATED). Test añadido. Falta medir su efecto sobre el residual (paso 4).
+- `2026-12-15` · agente · VCS: verify_isolation validado END-TO-END con sudo (reducción 7.05x, idle 90/control 92/partitioned 134/baseline 386 → verified=True, overall PARTIAL). Fix de bug: _overall reportaba ISOLATED con solo CAPACITY verificada; ahora ISOLATED exige capacidad Y timing. Ciclo crear→asignar→auditar→verificar validado.
+- `2026-12-15` · agente · VCS: verify_isolation implementado (paso 5) — protocolo de 4 condiciones (IDLE/CONTROL/PARTITIONED/BASELINE) con probe+hammer C embebidos, criterio RELACIONAL (reducción >= threshold 1.5x), evidencia auditable, fail-closed (sin gcc/root → verified=False). TIMING no verificable con CAT. Ciclo completo crear→asignar→auditar→verificar listo (la medición real requiere root).
+- `2026-12-15` · agente · VCS: backend CAT + capability discovery + reporte fail-closed implementados (`vcs.py`, `test_vcs.py`). Contrato portable create/assign/audit sobre /sys/fs/resctrl; VCS_ISOLATION_REPORT con requested/available/verified por garantía; fail-closed (verified=False sin verify_isolation). Resta: verify_isolation (medición), MBA, portabilidad.
+- `2026-12-15` · agente · VCS registrado como PRÓXIMO FRENTE en SESSION_STATE (espec v0.1 hecha, implementación pendiente): 7 próximos pasos (backend CAT, capability discovery, MBA experimental, medición con contadores, tests de conformidad, aislamiento temporal, portabilidad). Criterio: ningún backend eleva aislamiento sin evidencia.
+- `2026-12-15` · agente · VCS v0.1 especificado (docs/vcs_spec.md): abstracción portable de aislamiento de recursos microarquitectónicos. Garantías CAPACITY_ISOLATION / TIMING_ISOLATION + VERIFIED como estado de evidencia por garantía (no tercera modalidad). Backend CAT (capacidad ✅, timing ❌), MBA como hipótesis a verificar. El experimento CAT es el primer test de conformidad. Principio: VCS declara lo verificado, no lo prometido.
+- `2026-12-15` · agente · experimento CAT (AMD QoS) vs contención: partición de vías L3 (host=00ff, guest=ff00). CAT da CAPACITY_ISOLATION (+306→+114, ~2.7x) pero NO TIMING_ISOLATION (residual +114 por controlador de memoria/interconexión). Hallazgo para VCS: la partición mitiga capacidad, no timing — límite de hardware. Documentado en sidechannel_crossdomain_poc.md + threat_model §8.
+- `2026-12-15` · agente · validación estadística del +20: 15 muestras, distribuciones NO solapadas (idle 70 [69-72] vs guest hammer 90 [85-97]). Control negativo: host hammer en otro núcleo +17 (87) → confirma contención de L3 compartida, no ruido. Corregido el +6 (subestimación de 1 muestra). Tres propiedades de aislamiento (proceso/memoria/microarquitectónico) añadidas a threat_model.md §8: microVM da memoria separada (reduce señal ~20x) pero NO aislamiento microarquitectónico.
+- `2026-12-15` · agente · detección cross-domain guest↔host: la contención SÍ se detecta (L3 host 78 idle vs 84 con guest martillando 32MB, +6 ciclos), ~60x más débil que bwrap→host (395). Causa: guest Firecracker tiene memoria separada (sin páginas compartidas), solo queda contención L3 (Prime+Probe) débil en víctima-cache. Recuperación de canario sigue sin reproducirse.
+- `2026-12-15` · agente · calibración PMU con `perf`: `l2_cache_req_stat.ic_dc_miss_in_l2` distingue L2 de L3/RAM DEFINITIVAMENTE (256K→2.6% miss, 4M→91% miss). Explica el fallo del Prime+Probe: el eviction set (1KB) cabe en L1/L2, el probe nunca mide L3 → para medir L3 el buffer debe exceder L2 (512K), monitorear ~512+ sets. El contador de miss de L3 (`amd_l3` PMU) NO está expuesto por este kernel (named+raw fallan).
+- `2026-12-15` · agente · Prime+Probe víctima-cache-aware (flush L2 con dummy 4MB) también falla: 7/150 vs 4/150 ≈ ruido. Resultado NEGATIVO encuadrado en §8 (no demuestra ausencia, demuestra que las técnicas estándar no se trasladan a la L3 víctima de Zen 3). La víctima-cache es defense-in-depth, riesgo residual documentado.
+- `2026-12-15` · agente · prerequisito 2 del escenario B (cache): L3 caracterizada (8MiB/16-way/8192 sets/4 slices), eviction set CONSTRUÍDO (reducción por halving, 100/100), pero Prime+Probe de un set NO funciona en Zen 3 (L3 víctima, L2 enmascara; 0/100 señal). Falta Prime+Probe víctima-cache-aware + set alignment guest↔host.
+- `2026-12-15` · agente · prerequisito 1 del escenario B CERRADO: binario C estático `sidechannel_probe` (rdtsc) dentro del rootfs-lean (build_rootfs_lean.sh) + re-pin `LEAN_IMAGE_SHA256` a155d978→dfaa9876. Resta prerequisito 2 (eviction set + set mapping LLC Zen 3).
+- `2026-12-15` · agente · escenario B (guest↔host) evaluado por factibilidad: contención L3 naïve host↔host ≈ 10 ciclos (insuficiente vs 395 de Flush+Reload); el guest no tiene gcc (timing preciso bloqueado). BLOQUEADO en 2 prerequisitos (binario C en rootfs-lean + eviction set/set mapping Zen 3). Documentado en sidechannel_crossdomain_poc.md §5.
+- `2026-12-15` · agente · sidechannel_crossdomain_bwrap.py: PoC cross-domain bwrap↔host (Flush+Reload vía libc compartida) — gap 395 ciclos (bit1=114 vs bit0=509), canal OBSERVABLE. Escenario A de #179 cerrado; resta escenario B (guest↔host). §8 y diseño actualizados. Manifest re-firmado.
+- `2026-12-15` · agente · docs/sidechannel_crossdomain_poc.md: DISEÑO del PoC cross-domain (escenario A Flush+Reload bwrap↔host vía libc compartida; B Prime+Probe guest↔host). Cierra la especificación del último hueco experimental de #179. Puntero añadido en §8.
+- `2026-12-15` · agente · sidechannel_flush_reload.py: PoC Flush+Reload (C embebido) + baseline en §8 — canal de cache OBSERVABLE en este host AMD (accuracy 40-68% vs azar 0.4%). Es self-observation (no cross-domain). Medusa/MDS/Spectre-PHT Intel-específicos ("Not affected" acá). Manifest re-firmado.
+- `2026-12-15` · agente · test_tool_guest_escape.py: red-team CONDUCTUAL del guest Firecracker (Lean) — bootea VM real y corre un `.lean` hostil dentro del guest (5 vectores: net=NO_NET, hcma=HCMA_ABSENT, dev=DEV_MINIMAL, proc<200, root=RO_MOUNT). Hallazgo: el guest arranca SIN PATH (probe usa /bin/sh absoluto); devtmpfs trae /dev/mem propio y sit0 (falsos positivos descartados). Manifest re-firmado.
+- `2026-12-15` · agente · test_sandbox_escape.py: red-team CONDUCTUAL del sandbox bwrap (run_sandboxed) — 7 vectores (leer canario host, red, escribir fuera de /work, capabilities, env, /proc, /dev) con payload sintético dentro del sandbox; todos CONTAINED. Evidencia experimental para #179 (frente aislamiento bwrap). Manifest re-firmado. Pendiente aún: escape del guest Firecracker + side-channels microarquitectónicos.
+- `2026-12-15` · agente · threat_model.md §8: criterios de cierre de la verificación experimental (T3) — datos sintéticos (canarios sin valor real), condiciones de validez registradas (CPU/microcódigo/kernel/SMT/topología/sincronización/versión+límites del PoC), alcance limitado (no extrapolar a otros hosts). Operativos, no conceptuales. Próximo paso (no urgente): evidencia experimental, distinta de la suite funcional.
+- `2026-12-15` · agente · threat_model.md §8: T3 reformulado tras revisión — tres afirmaciones distintas (clase existe / HCMA reúne condiciones / mitigación funciona) con evidencias distintas; exposición potencial por análisis (no solo PoC); PoC fallido ≠ mitigado; T3 = evidencia reproducible de controles activos con efecto esperado, sin exigir PoC para cada control ni convertir un PoC fallido en prueba de mitigación.
+- `2026-12-15` · agente · threat_model.md §8: añadido bloque «Evidencia vs. exposición» — el paper prueba que la *clase* existe (Firecracker), no que HCMA esté expuesto; la exposición real exige un PoC ejecutado contra el host (no corrido hoy); T3 no es solo `lscpu`/`sysfs`, es el PoC que ejercita la vulnerabilidad.
+- `2026-12-15` · agente · §8 corregido tras revisión adversarial: Rowhammer separado como fault attack, Spectre/Meltdown/MDS distinguidos, SMT con condición de time-slicing, Responsible Disclosure de AWS (no "sin respuesta"), cache/CAT precisados, no-universalidad explícita.
+- `2026-12-15` · agente · threat_model.md §8 revisado tras review: "canal físico"→"canal lateral microarquitectónico", SMT insuficiente para Medusa+Spectre-PHT, matices de mitigaciones (CAT/microVM), reapertura también por código no confiable junto a activos sensibles, requisitos T1–T4 + separación de dominios (memoria/auditoría).
+- `2026-12-15` · agente · threat_model.md §8 precisado: Medusa identificado (arXiv:2311.15999), SMT corregido (insuficiente), sin respuesta pública AWS + trabajo 2026 que lo excluye con criterio single-tenant.
+- `2026-12-15` · agente · hardware side-channels DOCUMENTADOS en `threat_model.md` §8: canal físico (caché/Rowhammer/ejecución especulativa) fuera del alcance lógico; Medusa (Firecracker) citado como evidencia con pregunta abierta (respuesta AWS); aceptado para single-host, revisar si multi-tenant.
+- `2026-12-15` · agente · rotación por CVE DOCUMENTADA: `docs/cve_rotation.md` (disparador manual, registro, flujo de actualización, conexión con inventario). Pendiente: revisión periódica del operador.
+- `2026-12-15` · agente · cross-day VERIFICADO a 1 día: build por red hoy == `a155d978` (mirror Debian + elan-init.sh no driftaron). Pin de snapshot queda para ventanas largas.
+- `2026-12-15` · agente · ngspice aislado en bwrap (run_sandboxed, fail-closed) (`c9cce06`): simulator.py (_correr_raw + parsear_netlist) + connector_ngspice. Test: simulator 5/0 + connectors 30/0.
+- `2026-12-15` · agente · cross-source RESUELTO: cache vs red = content-equivalente (toolchain idéntico) pero no bit-idéntico (mtimes + env/tmp). Decisión: red es el camino autoritativo para el pin; cache solo dev-local.
+- `2026-12-15` · agente · 3º fix del cache: settings.toml con clave `version` (el printf manual la omitía → "missing key: version") (`a919736`). Sigue pendiente: prueba cross-source red-vs-cache.
+- `2026-12-15` · agente · 2º fix del cache: `ELAN_HOME` explícito en el sanity check (el shim `lean` resolvía `/root/.elan` bajo sudo → versión vacía) (`253ff26`). Sigue pendiente: prueba cross-source red-vs-cache.
+- `2026-12-15` · agente · fix del cache: `HOST_ELAN` resuelve el home real vía `SUDO_USER`+`getent` (defensivo ante root directo) (`6ab0819`). Pendiente: prueba cross-source red-vs-cache.
+- `2026-12-15` · agente · reproducibilidad CERRADA: 2 builds por red mismo-día byte-idénticos (`a155d978…`), re-pin + imagen desplegada + boot validado (`DEMOSTRADO`). Honesto: el cache nunca pegó (mira `/root/.elan`), así que NO se probó red-vs-cache.
+- `2026-12-14` · agente · reproducibilidad: test 3-builds dio 3 hashes distintos => 2ª causa confirmada (mount/unmount escribe s_mtime/s_wtime con reloj kernel, no SOURCE_DATE_EPOCH). Fix mkfs.ext4 -d (sin mount) aplicado (`16492ee`), verificado byte-idéntico. Falta: re-test + drift de contenido (mmdebstrap/elan).
+- `2026-12-14` · agente · reproducibilidad build Lean: diagnóstico (mkfs.ext4 NO determinista por UUID+hash_seed; SOURCE_DATE_EPOCH solo fija mtimes) + fix `-U`/`-E hash_seed` aplicado (`e69fb45`), manifest re-firmado. Falta: correr test 3-builds (sudo) y re-pinear `LEAN_IMAGE_SHA256`.
+- `2026-12-14` · agente · cierre auditoría: push a origin (`fd3649a`), suite 292/0. Confirmado: `arquitectura/TOPOLOGIA_CONEXION.md` NO existe en disco (el grep lo reportaba por índice stale) — nada que borrar.
+- `2026-12-14` · agente · auditoría doc/código (docs-only): README roadmap "subprocess"→bwrap (openfoam/kicad), containment_modes Lean sandbox, tool_isolation pin de versión resuelto, conteo teoremas 68/~87→103. `arquitectura/TOPOLOGIA_CONEXION.md` = gitignored/untracked (fuera de manifest), sin acción.
+- `2026-12-14` · agente · pin de versión/hash de tools (fail-closed) (`119667c`). Aprendizaje transversal: 3 veces hoy "documentado pero no implementado" (tool_isolation.md opt-in, version_minima en capabilities, /etc en _bwrap).
+- `2026-12-14` · agente · ítem 3 hecho: unificación `_bwrap` → `run_sandboxed()` (`9e4fc9d`).
+- `2026-12-14` · agente · ítem 2 hecho: kicad en bwrap (`sch export pdf` verificado; microVM/gVisor a reserva futura).
+- `2026-12-14` · agente · ítem 1 hecho: `run_sandboxed()` genérico + `connector_openfoam` en bwrap (`a66722c`).
+- `2026-12-14` · agente (sesión de cierre) · creado. Tanda cerrada: gap 1, Lean (tiempos KVM), benchmark canary, kicad parcheado, 2 incidentes resueltos (force-push + drift de versión Lean).

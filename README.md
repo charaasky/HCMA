@@ -381,7 +381,7 @@ Verification levels — **proven** = the *model* is checked (Lean 4 / TLA+); **t
 is exercised by an adversarial/conformance test; **asserted** = documented and relied upon, but not
 yet formally verified.
 
-**Scope of the formal models (small, abstract):** the Lean spec (`spec/lean/HCMA.lean`, ~87
+**Scope of the formal models (small, abstract):** the Lean spec (`spec/lean/HCMA.lean`, ~103
 theorems, no `sorry`) and the TLA+ spec model a *small, abstract mirror* of the system — TLA+ runs
 with 3 keys, a single nonce, one trusted + one untrusted source and quorum 2 (a "small scope
 hypothesis"), and several Lean theorems are near-tautologies about the model's own definitions
@@ -404,16 +404,24 @@ running system is proven correct".
 
 v0.1.0 is a research preview: the core (governed memory + invariants + independent auditor) is in
 place. The **next step** is to **isolate the applications (tools) from the LLM in their own
-microVMs**, so they can be consumed on-demand without running on the host. Until then tools run via
-`subprocess` with per-tool sandbox. Remaining hardening, in order:
+microVMs**, so they can be consumed on-demand without running on the host. The **pilot (Lean,
+core) is wired** end-to-end: `lean_connector` → `tool_supervisor` → a per-task Firecracker microVM
+with the toolchain image pinned by hash (fail-closed). **OpenFOAM and KiCad now run in a `bwrap`
+sandbox** (`run_sandboxed`, fail-closed, version/hash-pinned); **ngspice** is the only tool still
+without process isolation. Remaining hardening, in order:
 
-1. **Isolate the applications (microVM per tool)** — `tool_vsock.py`/`tool_guest.py`/
-   `build_rootfs_lean.sh` are code-complete and unit-tested but **not wired**. Wiring them moves each
-   tool into an isolated per-tool Firecracker VM (no network, no shell, seccomp, single
-   `tool_result`). The **KVM run is done** (2026-12-11): `rootfs-lean.ext4` boots in Firecracker and
-   the guest typechecks Lean over vsock — boot→`/init` 0.80s · `/init`→vsock 0.06s · `lean` (trivial)
-   2.45s, `tool_result ok`. Next: wire the supervisor (per-tool microVM orchestration) with these
-   real timings.
+1. **Isolate the applications (microVM per tool)** — **Lean (core) is wired**: `lean_connector`
+   dispatches to `tool_supervisor`, which boots a per-task Firecracker VM (`tool_vsock.py` contract,
+   `tool_guest.py` guest) and verifies the image sha256 against `LEAN_IMAGE_SHA256` **before**
+   booting (fail-closed — a re-deploy with a stale image is rejected, not silently used). The
+   3-phase formal verification (compile → axiom audit → `leanchecker` re-check) runs inside the VM;
+   the host decides `DEMOSTRADO`/`AXIOMAS_NO_PERMITIDOS`/`RECHECK_FALLO` over the guest's report.
+   Validated end-to-end on KVM (2026-12-11): boot→`/init` 0.80s · `/init`→vsock 0.06s · `lean`
+   (trivial) 2.45s; `lean_connector(demo_comm)` → `DEMOSTRADO` (`sandbox: firecracker`). **Not yet
+   wired**: Mathlib (the core guest is Mathlib-free, falls back to bwrap/runsc) and **ngspice**
+   (still no process isolation — allowlist + Python simulator, no host binary). **OpenFOAM and
+   KiCad already run in `bwrap`** (`run_sandboxed`, fail-closed); a microVM/gVisor for KiCad is a
+   future reserve only if a GL/hardware operation needs it.
 2. **px-motor (eBPF) active in full mode** — the escape detector kills on `ESCAPE_UID`/`ESCAPE_EXEC`/
    `ESCAPE_CGROUP_MIGRATION`, but it detects escapes **after** they occur and its active status
    depends on the deployment mode.

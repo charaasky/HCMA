@@ -162,7 +162,7 @@ def snapshot(window_s=3600, last=40, now=None):
     by_status = {}
     for e in win:
         st = e.get("status")
-        k = ("%dxx" % (st // 100)) if isinstance(st, int) else "sin respuesta"
+        k = ("%dxx" % (st // 100)) if isinstance(st, int) else "no response"
         by_status[k] = by_status.get(k, 0) + 1
 
     groups = {}
