@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `5652704`
+- **HEAD:** `c891d91`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -71,10 +71,12 @@ alcance**: no prometido en single-host; separación física como alternativa fut
 
 **Estado:** conexión VCS ↔ threat model establecida (`docs/threat_model.md` §8, subsección "Conexión
 VCS ↔ camino de ejecución"). **Cableado cerrado (2026-12-16):** el gate central `vcs.execution_gate()`
-se invoca antes de ejecutar en `sandbox.run_sandboxed` (bwrap) y `tool_supervisor.run_task`
-(microVM Firecracker). Default COMPATIBLE (continúa y declara honesto `NOT_ISOLATED`); STRICT bloquea
-con `ExecutionBlocked` si falta la garantía requerida. Política por env (`HCMA_VCS_MODE`,
-`HCMA_VCS_REQUIRED`).
+se invoca antes de ejecutar en `sandbox.run_sandboxed` (bwrap), `lean_verifier._execute_runsc`
+(gVisor) y `tool_supervisor.run_task` (microVM Firecracker). Default COMPATIBLE (continúa y declara
+honesto `NOT_ISOLATED`); STRICT bloquea con `ExecutionBlocked` si falta la garantía requerida.
+Política por env (`HCMA_VCS_MODE`, `HCMA_VCS_REQUIRED`). **Objetivo 3 (red-team de evasión) CERRADO
+(2026-12-16):** `test_vcs_redteam.py`, 10 vectores, todos CONTAINED; hallazgo corregido: runsc/gVisor
+no pasaba por el gate.
 
 **Objetivos (en orden):**
 1. **Revisión adversarial del reporte VCS** — ✅ iniciada: dos hallazgos corregidos (a) `verified`
@@ -88,13 +90,20 @@ con `ExecutionBlocked` si falta la garantía requerida. Política por env (`HCMA
    rechaza; declaración en el ledger). Modo COMPATIBLE default: continúa y declara honesto;
    STRICT: rechaza BLOCKED si falta garantía requerida; VCS inaccesible → UNKNOWN. Regla rectora:
    nunca presentar parcial como completo. Tests en `test_vcs.py` + `test_tool_supervisor.py`.
-3. **Red-team de evasión** — ⏳ pendiente, post-integración: bypasses, degradación silenciosa,
-   errores de asignación, discrepancia configuración-declarada vs efectiva.
+3. **Red-team de evasión** — ✅ **cerrada (2026-12-16)**: `test_vcs_redteam.py` (10 vectores,
+todos CONTAINED): default/STRICT, no degradación por env del hijo, config inválida fail-closed,
+forja MBA, reporte forjado verified+available=false, bypass gVisor/runsc (corregido: ahora pasa
+por el gate), microVM sin spawnear, vcs_decision adjunta. Hardening: `enforce_execution_policy`
+exige que la garantía no esté `available:false`; `tool_supervisor` convierte config inválida en
+`estado=error`. Límite de confianza documentado: la política `HCMA_VCS_*` es del entorno del
+orquestador (no del hijo).
 
 **Criterio de aceptación del hito:** un atacante no puede hacer que HCMA crea estar ejecutando una
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-16` · agente · #179 objetivo 3 (red-team de evasión) CERRADO: `test_vcs_redteam.py` 10 vectores CONTAINED. Hallazgo real corregido: `lean_verifier._execute_runsc` (gVisor/runsc) no pasaba por el gate VCS — ahora llama `vcs.execution_gate()`. Hardening de `enforce_execution_policy` (verified solo cuenta si no está available:false → reporte forjado no declara aislamiento); `tool_supervisor.run_task` convierte ValueError de config en estado=error. Límite de confianza documentado en vcs_spec §13.2 (política HCMA_VCS_* del entorno del orquestador).
 
 - `2026-12-16` · agente · #179 objetivo 2 (integración) CERRADO: cableado del gate VCS central. `vcs.execution_gate()` (punto único) + `policy_from_env` (`HCMA_VCS_MODE` COMPATIBLE default / STRICT, `HCMA_VCS_REQUIRED`) + `report_for_execution`; invocado en `sandbox.run_sandboxed` (bwrap; decisión en `result.vcs_decision`) y `tool_supervisor.run_task` (microVM: si rechaza, estado=error sin arrancar VM; `vcs` en el ledger). Sin space verificado el reporte honesto es NOT_ISOLATED. Tests en test_vcs.py + test_tool_supervisor.py (0 FAIL). Docs vcs_spec §13.1 + threat_model §8 actualizado (ya no es standalone). Próximo: objetivo 3 (red-team de evasión).
 
