@@ -12,9 +12,12 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `c71799b`
+- **HEAD:** `d08ac20`
 - **en-vuelo:** _(nada)_
-- **pendiente:** auditoría externa (Gemini 2026-12-16) verificada → issues #182 (auto-atestación `hcma_attest.py`, P0) y #183 (flag `ARTIFACT_HASH`, P0). Backlog P1 en `docs/external_audit_2026-12-16.md` (ttyS0, checkpoint firmado obligatorio, calculator/chrome subprocess, E2E real, aislamiento de firmas).
+- **pendiente:** #183 (flag `ARTIFACT_HASH`, P0) — con el flag deshabilitado una firma humana
+  autoriza cualquier artefacto para ese `tool_id`. Backlog P1 en `docs/external_audit_2026-12-16.md`
+  (ttyS0, checkpoint firmado obligatorio, calculator/chrome subprocess, E2E real, aislamiento de
+  firmas). #182 (auto-atestación) **CERRADO**.
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -41,9 +44,9 @@ _(vacío)_
 
 **Estado:** auditoría Gemini (2026-12-16) **verificada** contra el repo (`docs/external_audit_2026-12-16.md`).
 Prioridad:
-1. **#182 auto-atestación** — `hcma_attest.py` importa `hcma._core.asymmetric_signature` del árbol que
-   verifica (bootstrap circular). Remediación: verificador autocontenido fuera del árbol + CI con el
-   `hcma_attest.py` del tag anterior.
+1. ~~**#182 auto-atestación**~~ **CERRADO** — `verify_signature()` ya no importa el shim del árbol;
+   verifica INLINE con `cryptography`, infiriendo el esquema por la longitud de la pub del `.sig`.
+   `_import_signing()` queda solo para `--sign`. Tests de regresión en `test_attest.py`.
 2. **#183 flag `ARTIFACT_HASH`** — con el flag deshabilitado, una firma humana autoriza cualquier
    artefacto para ese `tool_id`. Remediación: monitor exige `hash_accion` por política propia +
    `set -euo pipefail` + pin atómico en `hcma-setup.sh`.
@@ -116,6 +119,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #182 (auto-atestación `hcma_attest.py`, P0) **CERRADO**: `verify_signature()` ya no importa el shim del árbol (`hcma._core.asymmetric_signature`/`signature_scheme`); verifica **INLINE** con `cryptography`, infiriendo el esquema por la longitud de la pub del `.sig` (32=ed25519, 1312=mldsa44, 1952=mldsa65, 2592=mldsa87). `_import_signing()` queda solo para `--sign` (humano con la privada). Superficie de bootstrap reducida de 3 archivos a 1 (`hcma_attest.py`, cubierto por la regla de copia out-of-tree). Tests de regresión en `test_attest.py` (`test_verify_does_not_trust_tree_shim` + `test_verify_inline_roundtrip`); manifest re-firmado (pin `f8577224…`). Suite 335 passed / 253 subtests.
 
 - `2026-12-16` · agente · auditoría externa (Gemini 2026-12-16) verificada contra el repo y registrada en `docs/external_audit_2026-12-16.md`. 7/9 hallazgos confirmados con evidencia, 2 parciales (rate-limit global y NFKC ya existían; `_validar_ip_no_bloqueada` ya migrado). Los 2 P0 no cerrados -> issues #182 (auto-atestación hcma_attest.py) y #183 (flag ARTIFACT_HASH). Backlog P1 en SESSION_STATE.
 
