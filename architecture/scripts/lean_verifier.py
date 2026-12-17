@@ -32,6 +32,7 @@ if SCRIPTS not in __import__("sys").path:
     __import__("sys").path.insert(0, SCRIPTS)
 
 from sandbox import run_sandboxed, check_version  # noqa: E402
+import vcs  # noqa: E402
 
 
 # ── states (Fable 5.2 ruling) ─────────────────────────────────────────────────
@@ -320,6 +321,9 @@ def lean_runsc_available():
 def _execute_runsc(run_dir, timeout=60):
     """Runs the gVisor bundle: copies the candidate to GVISOR_WORK (bind-mount to /work in config.json)
     and runs `runsc run`. Memory is capped by the systemd unit (MemoryMax), not the OCI spec."""
+    # Gate VCS centralizado (fail-closed): misma decisión que bwrap/microVM. Sin esto el camino
+    # gVisor/runsc era un bypass del gate (red-team #179 objetivo 3).
+    vcs.execution_gate()
     try:
         os.makedirs(GVISOR_WORK, exist_ok=True)
     except OSError:

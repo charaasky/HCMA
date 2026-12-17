@@ -506,15 +506,20 @@ def enforce_execution_policy(policy, audit_report):
                          audit_report, False)
 
     guarantees = audit_report.get("guarantees", {})
-    missing = [g for g in policy.required_guarantees
-               if not guarantees.get(g, {}).get("verified")]
+
+    def _is_verified(g):
+        entry = guarantees.get(g) or {}
+        # `verified` cuenta solo si no está explícitamente NO disponible: un reporte forjado con
+        # verified=True + available=False nunca declara aislamiento (defensa en profundidad).
+        return bool(entry.get("verified")) and entry.get("available", True) is not False
+
+    missing = [g for g in policy.required_guarantees if not _is_verified(g)]
 
     if policy.on_unverified == ON_UNVERIFIED_REJECT and missing:
         return _decision(DECISION_REJECT, DECL_BLOCKED, missing, audit_report, False)
 
-    decl = (CAPACITY_ISOLATION if guarantees.get(CAPACITY_ISOLATION, {}).get("verified")
-            else NOT_ISOLATED)
-    timing_isolated = bool(guarantees.get(TIMING_ISOLATION, {}).get("verified"))
+    decl = CAPACITY_ISOLATION if _is_verified(CAPACITY_ISOLATION) else NOT_ISOLATED
+    timing_isolated = _is_verified(TIMING_ISOLATION)
     return _decision(DECISION_CONTINUE, decl, missing, audit_report, timing_isolated)
 
 

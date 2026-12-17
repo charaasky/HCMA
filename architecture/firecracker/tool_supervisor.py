@@ -225,7 +225,7 @@ class ToolSupervisor:
         # Default COMPATIBLE (continúa y declara honesto); STRICT bloquea si falta la garantía.
         try:
             vcs_decision = vcs.execution_gate()
-        except vcs.ExecutionBlocked as e:
+        except (vcs.ExecutionBlocked, ValueError) as e:
             motivo = f"vcs: {e}"
             self._log({
                 "tarea_id": tarea_id, "herramienta": herramienta, "imagen": task.get("imagen"),
