@@ -1,6 +1,8 @@
 # Auditoría externa (Gemini) — 2026-12-16
 
 **Fuente:** análisis adversarial generado por Gemini (web) sobre las fuentes del repo.
+**Naturaleza:** revisión de **modelo** (IA), no auditoría humana independiente — igual que las
+revisiones de Fable. No presentar como "auditoría externa" sin calificar su naturaleza.
 **Estado:** verificado ítem por ítem contra el código por el agente de sesión. Cada hallazgo
 lleva su veredicto y evidencia (archivo:línea). Los dos más graves **no cerrados** se convirtieron
 en issues de GitHub (ver §Priorización).
