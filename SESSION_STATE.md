@@ -12,13 +12,13 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `f7b65ed`
+- **HEAD:** `29ace65`
 - **en-vuelo:** _(nada)_
 - **pendiente:** issues abiertas de la auditoría: **#192** (firmas fuera del dashboard, refactor
   mayor), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas: **#182**/**#183** (P0),
   **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0), **#191** (atestación
-  contención), **#186** (UID hcma-dash + loopback-only; finding #1 → #192), **#190** (Chrome→pymupdf;
-  residual calculator bajo riesgo).
+  contención), **#186** (UID hcma-dash + loopback-only; finding #1 → #192), **#190** (Chrome→pymupdf
+  + calculator→bwrap).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -127,6 +127,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #190 residual calculator **CERRADO**: `compute_in_subprocess` ya no corre `sys.executable -c` desnudo sobre el host con el UID del monitor. Ahora ejecuta el worker dentro de bwrap (`run_sandboxed`, `--unshare-all`, sin red/capabilities, rootfs read-only, ro-bind del dir de scripts) y falla cerrado (CalcError) sin bwrap; RLIMIT_CPU/AS se mantienen como defensa en profundidad. `run_sandboxed` gana `input=` (stdin por pipe). README corregido: "bwrap-sandboxed ... fail-closed without bwrap". Tests: `test_calculator_subprocess`/`test_calculator_unit` 0 FAIL; manifest re-firmado (632 archivos). Suite 336 passed / 253 subtests.
 
 - `2026-12-17` · agente · #190 **CERRADO** (parte Chrome): `schematic_svg.svg_to_pdf()` ya no invoca `google-chrome --headless --no-sandbox`; ahora usa `pymupdf` (MuPDF, pineado en requirements.txt), in-process (sin subprocess ni imagen multi-GB). Chrome desaparece del repo. Residual bajo riesgo: `calculator.py` sigue con subprocess `sys.executable -c`, pero es un evaluador AST puro + RLIMIT (sin file/network). Suite 336 passed / 253 subtests.
 
