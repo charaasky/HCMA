@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `c891d91`
+- **HEAD:** `b1502cb`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -102,6 +102,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-16` · agente · MERGE de `origin/main` (migración de identificadores a inglés, PR #180) en `feature/security-hardening`. Conflictos resueltos: gate VCS + pin de imagen re-aplicados sobre nombres migrados (tool_supervisor/lean_verifier); CSP + i18n en index.html; MANIFEST re-firmado. 5 fixes de la migración que el merge dejó expuestos (egress "no response", snapshot recent, epoch, delete_incident real, alias gov en mirror Lean). Suite 335 passed / 253 subtests.
 
 - `2026-12-16` · agente · #179 objetivo 3 (red-team de evasión) CERRADO: `test_vcs_redteam.py` 10 vectores CONTAINED. Hallazgo real corregido: `lean_verifier._execute_runsc` (gVisor/runsc) no pasaba por el gate VCS — ahora llama `vcs.execution_gate()`. Hardening de `enforce_execution_policy` (verified solo cuenta si no está available:false → reporte forjado no declara aislamiento); `tool_supervisor.run_task` convierte ValueError de config en estado=error. Límite de confianza documentado en vcs_spec §13.2 (política HCMA_VCS_* del entorno del orquestador).
 
