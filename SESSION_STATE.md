@@ -12,12 +12,13 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `14af22d`
+- **HEAD:** `f7b65ed`
 - **en-vuelo:** _(nada)_
 - **pendiente:** issues abiertas de la auditoría: **#192** (firmas fuera del dashboard, refactor
-  mayor), **#190** (calculator/chrome), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas:
-  **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0),
-  **#191** (atestación contención), **#186** (UID hcma-dash + loopback-only; finding #1 → #192).
+  mayor), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas: **#182**/**#183** (P0),
+  **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0), **#191** (atestación
+  contención), **#186** (UID hcma-dash + loopback-only; finding #1 → #192), **#190** (Chrome→pymupdf;
+  residual calculator bajo riesgo).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -126,6 +127,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #190 **CERRADO** (parte Chrome): `schematic_svg.svg_to_pdf()` ya no invoca `google-chrome --headless --no-sandbox`; ahora usa `pymupdf` (MuPDF, pineado en requirements.txt), in-process (sin subprocess ni imagen multi-GB). Chrome desaparece del repo. Residual bajo riesgo: `calculator.py` sigue con subprocess `sys.executable -c`, pero es un evaluador AST puro + RLIMIT (sin file/network). Suite 336 passed / 253 subtests.
 
 - `2026-12-17` · agente · #186 fix IPv6: la regla skuid de `hcma-dash` era `ip daddr != 127.0.0.0/8 drop` (IPv4-only, dejaba pasar egreso IPv6 en la tabla inet). Ahora `oifname "lo" accept` (loopback IPv4+IPv6) + `drop` (resto). Test actualizado. Suite 336 passed / 253 subtests.
 
