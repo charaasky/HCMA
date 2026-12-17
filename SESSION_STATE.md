@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `a468b8b`
+- **HEAD:** `6c14618`
 - **en-vuelo:** _(nada)_
 - **pendiente:** issues abiertas de la auditoría: **#192** (firmas fuera del dashboard, refactor
   mayor), **#190** (calculator/chrome), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas:
@@ -126,6 +126,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #185 paso parcial: `_memory_stats` usa UNA pasada `SUM(CASE)` en vez de 4 `COUNT(*)` full-scan (5→2 scans; resultado idéntico verificado). No cierra #185 (faltan contadores incrementales/vistas materializadas). Suite 336 passed / 253 subtests.
 
 - `2026-12-17` · agente · #191 + #186 (finding #2) **CERRADOS**, #192 abierto: `hcma_attest.py` cubre `.service` por extensión + `PINNED` suma `config.json`/`auditd.rules` (#191); `hcma-setup.sh` crea `hcma-dash` (998) y `DASH_USER` default = `hcma-dash`, `hcma-dashboard.service` con `IPAddressDeny=any`/`IPAddressAllow=localhost`, `firewall_local_deny.sh` regla skuid loopback-only para el dashboard (#186 SO_PEERCRED). Finding #1 de #186 (firmas fuera del dashboard, `sign_vote`/`_decrypt_priv` dentro del dashboard) es un refactor mayor documentado (CHANGELOG #19) → **#192**. Tests: `test_containment_surface_attested` + `test_firewall_local_deny` loopback. Manifest re-firmado (632 archivos). Suite 336 passed / 253 subtests.
 
