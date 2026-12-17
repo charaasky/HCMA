@@ -57,7 +57,7 @@ def run_checker():
     return json.loads(out.stdout)
 
 
-def generar_clave():
+def generate_key():
     priv_pem, pub_hex = FA.generate_key_pair()
     os.makedirs(os.path.dirname(PRIVATE_PATH), exist_ok=True)
     if os.path.exists(PRIVATE_PATH):
@@ -75,7 +75,7 @@ def _load_private():
         return f.read()
 
 
-def firmar():
+def sign():
     """Corre el chequeo, firma su JSON bajo 'gpu_mode' y escribe /etc/hcma/gpu_mode.*."""
     check = run_checker()
     priv_pem = _load_private()
@@ -112,7 +112,7 @@ def _stable(js):
     }
 
 
-def verificar(fresh=False, fresh_check=None):
+def verify(fresh=False, fresh_check=None):
     """Verifica la firma contra la pública del modo GPU y exige ok==true (fail-closed).
 
     Con `fresh=True` además re-ejecuta el checker y compara la proyección estable contra el JSON
@@ -143,20 +143,29 @@ def verificar(fresh=False, fresh_check=None):
     return {"ok": True, "check": payload}
 
 
+
+# Legacy Python API names; command-line verbs stay unchanged.
+generar_clave = generate_key
+legacy_generar_clave = generar_clave
+firmar = sign
+legacy_firmar = firmar
+verificar = verify
+legacy_verificar = verificar
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if not args:
         print("uso: gpu_mode_sign.py generar-clave | firmar | verificar [--fresh]", file=sys.stderr)
         sys.exit(2)
     if args[0] == "generar-clave":
-        _priv, pub_hex = generar_clave()
+        _priv, pub_hex = generate_key()
         print(f"clave del modo GPU GENERADA y custodiada:")
         print(f"  privada -> {PRIVATE_PATH} (600, FUERA del repo y del agente)")
         print(f"  pública (hex) -> {pub_hex}")
         print("CUSTODIÁ la privada fuera de la máquina. No la regeneres: es UNA.")
         sys.exit(0)
     if args[0] == "firmar":
-        check, sig, pub_hex = firmar()
+        check, sig, pub_hex = sign()
         print(f"evidencia firmada:")
         print(f"  chequeo ok={check.get('ok')} gpu={check.get('gpu')}")
         print(f"  pública -> {GPU_PUB}")
@@ -164,7 +173,7 @@ if __name__ == "__main__":
         print(f"  json    -> {GPU_JSON}")
         sys.exit(0 if check.get("ok") else 1)
     if args[0] == "verificar":
-        r = verificar(fresh="--fresh" in args[1:])
+        r = verify(fresh="--fresh" in args[1:])
         print(json.dumps(r, ensure_ascii=False, indent=2))
         sys.exit(0 if r["ok"] else 1)
     print(f"comando desconocido: {args[0]}", file=sys.stderr)

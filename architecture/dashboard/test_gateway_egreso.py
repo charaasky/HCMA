@@ -52,7 +52,7 @@ URL = "https://llm.test/v1/chat/completions"
 
 
 def latest_event():
-    return EM.snapshot()["ultimas"][0]
+    return EM.snapshot()["recent"][0]
 
 
 print("=== [1] modo por defecto = proxy (fail-closed) y valores raros no abren nada ===")

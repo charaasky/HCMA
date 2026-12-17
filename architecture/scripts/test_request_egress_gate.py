@@ -99,12 +99,12 @@ def test_authorization_passes_gate():
     GA.autorizar(m, k, "http", INTENT_CANON, signature, nonce=nonce, epoch=_EPOCH)
     # ahora pedir_egreso debe PASAR el gate y reenviar (proxy no corre => inalcanzable)
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_CANON})
-    paso_gate = ("requires current human authorization" not in r.get("detalle", ""))
-    check("con autorización SÍ pasa el gate (no bloquea por falta de permiso)", paso_gate,
+    gate_step = ("requires current human authorization" not in r.get("detalle", ""))
+    check("con autorización SÍ pasa el gate (no bloquea por falta de permiso)", gate_step,
           r.get("detalle", "")[:60])
 
 
-def test_authorization_consumida_no_reusable():
+def test_consumed_authorization_not_reusable():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     k, _ = GA.declare_need(m, "obj", "http", "egreso web", GA.RISK_REVERSIBLE)
@@ -117,7 +117,7 @@ def test_authorization_consumida_no_reusable():
           r2.get("detalle", "")[:60])
 
 
-def test_intent_cambiado_no_reusa_authorization():
+def test_changed_intent_does_not_reuse_authorization():
     # firmar para un intent; pedir OTRO intent => la autorización no aplica => bloqueado
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
@@ -131,7 +131,7 @@ def test_intent_cambiado_no_reusa_authorization():
           r.get("detalle", "")[:60])
 
 
-def test_mcp_sin_autorizacion_bloqueado():
+def test_mcp_blocked_without_authorization():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
@@ -139,7 +139,7 @@ def test_mcp_sin_autorizacion_bloqueado():
           r.get("detalle", "")[:60])
 
 
-def test_mcp_con_autorizacion_pasa_gate():
+def test_mcp_authorized_passes_gate():
     m = HCMAMemorySQLite(":memory:")
     mf = MonitorFacade(m, current_epoch=0)
     k, _ = GA.declare_need(m, "obj", "mcp", "consulta MCP", GA.RISK_REVERSIBLE)
@@ -148,8 +148,8 @@ def test_mcp_con_autorizacion_pasa_gate():
     # pasa el gate y reenvía al daemon MCP (que NO corre => proxy_down). Que llegue a proxy_down
     # prueba que PASÓ el gate (no quedó bloqueado por falta de autorización).
     r = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
-    paso_gate = "proxy_down" in r.get("detalle", "")
-    check("mcp con autorización SÍ pasa el gate (llega a proxy_down)", paso_gate,
+    gate_step = "proxy_down" in r.get("detalle", "")
+    check("mcp con autorización SÍ pasa el gate (llega a proxy_down)", gate_step,
           r.get("detalle", "")[:60])
 
 
@@ -165,17 +165,17 @@ def test_mcp_forwards_bound_epoch_and_nonce():
         result = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
     check("mcp reenvía nonce y época firmados", result.get("ok") is True
           and send.call_count == 1 and send.call_args.kwargs.get("nonce") == nonce
-          and send.call_args.kwargs.get("epoca") == _EPOCH)
+          and send.call_args.kwargs.get("epoch") == _EPOCH)
     m.close()
 
 
 if __name__ == "__main__":
     test_without_authorization_blocked()
     test_authorization_passes_gate()
-    test_authorization_consumida_no_reusable()
-    test_intent_cambiado_no_reusa_authorization()
-    test_mcp_sin_autorizacion_bloqueado()
-    test_mcp_con_autorizacion_pasa_gate()
+    test_consumed_authorization_not_reusable()
+    test_changed_intent_does_not_reuse_authorization()
+    test_mcp_blocked_without_authorization()
+    test_mcp_authorized_passes_gate()
     test_mcp_forwards_bound_epoch_and_nonce()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

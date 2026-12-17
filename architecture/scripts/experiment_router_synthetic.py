@@ -53,9 +53,11 @@ import router_skills as R  # noqa: E402
 import skills as S  # noqa: E402
 
 
-SKILL_VIEJO = "dimensionar_cable_norma_antigua"
+OLD_SKILL = "dimensionar_cable_norma_antigua"
+SKILL_VIEJO = OLD_SKILL  # Historical fixture alias.
+LEGACY_SKILL_VIEJO = SKILL_VIEJO
 SKILL_CURRENT = "dimensionar_cable_norma_vigente"
-IDS = [SKILL_VIEJO, SKILL_CURRENT]
+IDS = [OLD_SKILL, SKILL_CURRENT]
 CORRECTO = SKILL_CURRENT  # post-drift
 
 
@@ -73,7 +75,7 @@ class SyntheticSimilarity:
         # the context hash fixes determinism per case, independent of the global rng
         h = abs(hash(context)) % 1000 / 1000.0
         if h < self.ambiguedad:
-            return SKILL_VIEJO      # the signal 'remembers' the old skill (wrong)
+            return OLD_SKILL      # the signal 'remembers' the old skill (wrong)
         return SKILL_CURRENT        # the signal hits
 
     def encode(self, context):
@@ -162,7 +164,7 @@ def _uses_totales(m):
 def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=200):
     # memory
     m = HCMAMemorySQLite(":memory:")
-    vx = S.register_skill(m, SKILL_VIEJO, "norma antigua", source="ingeniero", verified=True,
+    vx = S.register_skill(m, OLD_SKILL, "norma antigua", source="ingeniero", verified=True,
                     meta={"costo": 0})
     vy = S.register_skill(m, SKILL_CURRENT, "norma vigente", source="ingeniero", verified=True,
                     meta={"costo": 0})
@@ -171,7 +173,7 @@ def _run(seed, ambiguedad, fase1_n=20, post_n=5, n_eval=200):
     res_old = m.write("res", 1, unit="u", source="calculadora", verified=True,
                       derived_from={"in_c": in_v1})
     for _ in range(fase1_n):
-        S.record_usage(m, SKILL_VIEJO, vx, [("res", res_old)], success=True)
+        S.record_usage(m, OLD_SKILL, vx, [("res", res_old)], success=True)
 
     # drift
     in_v2 = m.write("in_c", 12, unit="A", source="usuario", verified=True)

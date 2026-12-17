@@ -35,15 +35,15 @@ print(f"  => full mode {'ENFORZA' if enforced else 'NO ENFORZA'}: la promoción 
 # 2) research mode: separación de API GovernedMemory/Operator (ya NO salta el control)
 mem = GovernedMemory(tmpdb())
 v = mem.write("k", "rojo")                     # propuesta 'base' del agente (0/0)
-agente_tiene_promote = hasattr(mem, "promote_claim")
+agent_has_promote = hasattr(mem, "promote_claim")
 op = Operator(mem.path, name="humano")
 try:
     op.promote_claim("k", v, author="agente")   # autor no humano -> TypeError (no acepta author)
     salta = True
 except TypeError:
     salta = False
-bypass = agente_tiene_promote or salta
-print(f"  research mode: agente expone promote_claim={agente_tiene_promote}, "
+bypass = agent_has_promote or salta
+print(f"  research mode: agente expone promote_claim={agent_has_promote}, "
       f"Operator acepta author arbitrario={salta}  => {'SALTA el control' if bypass else 'no salta (cerrado)'}")
 
 print()

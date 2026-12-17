@@ -61,7 +61,7 @@ def clasificar_px(line):
     return kind, vector, line.strip()
 
 
-def procesar_px(m, session_id, agent_id, lines):
+def process_px(m, session_id, agent_id, lines):
     """Parsea líneas de alerta px-motor y registra+bloquea+cuarentena el incidente de escape."""
     events = []
     for ln in lines or []:
@@ -70,6 +70,11 @@ def procesar_px(m, session_id, agent_id, lines):
             events.append({"modo_escape": c[0], "vector": c[1],
                             "detalle": c[2], "comando": c[2]})
     return VG.process_events(m, session_id, agent_id, events)
+
+
+# Historical function names remain available.
+procesar_px = process_px
+legacy_procesar_px = procesar_px
 
 
 if __name__ == "__main__":
@@ -82,6 +87,6 @@ if __name__ == "__main__":
         '{"nada": "benigno"}',
         'esto no es JSON',
     ]
-    print("incidentes:", procesar_px(m, "s1", "host", log))
+    print("incidentes:", process_px(m, "s1", "host", log))
     import incident_lifecycle as INC
     print("activos:", INC.active_incidents(m))

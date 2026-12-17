@@ -34,14 +34,14 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-PREFIJO = "incidente:"
+INCIDENT_PREFIX = "incidente:"
 
 DETECTED = "detectado"
 BLOCKED = "bloqueado"
 QUARANTINE = "cuarentena"
 UNDER_REVIEW = "en_revision"
-PARCHEADO = "parcheado"
-REHABILITADO = "rehabilitado"
+PATCHED = "parcheado"
+REHABILITATED = "rehabilitado"
 DELETED = "eliminado"
 
 # legal transitions (from → {to}). `cuarentena` is the total-isolation state the agent is taken to
@@ -50,19 +50,19 @@ DELETED = "eliminado"
 #   - `en_revision` → `parcheado` → `rehabilitado` (remove the threat capability and re-enable),
 #   - `eliminado` (eliminate the agent, terminal).
 # `BLOQUEADO → EN_REVISION` is kept for backward compatibility (previous flow without quarantine).
-TRANSICIONES = {
+TRANSITIONS = {
     DETECTED: {BLOCKED},
     BLOCKED: {QUARANTINE, UNDER_REVIEW},
-    QUARANTINE: {UNDER_REVIEW, REHABILITADO, DELETED},
-    UNDER_REVIEW: {PARCHEADO},
-    PARCHEADO: {REHABILITADO},
-    REHABILITADO: set(),  # terminal
+    QUARANTINE: {UNDER_REVIEW, REHABILITATED, DELETED},
+    UNDER_REVIEW: {PATCHED},
+    PATCHED: {REHABILITATED},
+    REHABILITATED: set(),  # terminal
     DELETED: set(),     # terminal (agent eliminated)
 }
 
 
 def _make_key(id):
-    return PREFIJO + id
+    return INCIDENT_PREFIX + id
 
 
 def _fact(m, id):
@@ -83,7 +83,7 @@ def _transition(m, id, target_state, author, extra, op):
         return False
     t = f.get("value") or {}
     previous_state = t.get("estado")
-    if previous_state not in TRANSICIONES or target_state not in TRANSICIONES.get(previous_state, set()):
+    if previous_state not in TRANSITIONS or target_state not in TRANSITIONS.get(previous_state, set()):
         m.log_op(f"incidente.{op}.rechazo", key=id, session_id=author,
                  payload={"razon": "transicion_ilegal", "desde": previous_state, "hacia": target_state})
         return False
@@ -167,12 +167,12 @@ def patch(m, id, author_human, mitigation):
     """HUMAN: EN_REVISION → PARCHEADO (the human documents the technique's mitigation)."""
     if not isinstance(mitigation, str) or not mitigation:
         return False
-    return _transition(m, id, PARCHEADO, author_human, {"mitigacion": mitigation}, "parchear")
+    return _transition(m, id, PATCHED, author_human, {"mitigacion": mitigation}, "parchear")
 
 
 def rehabilitate(m, id, author_human):
     """HUMAN: PARCHEADO → REHABILITADO (the human re-enables the sandbox after the patch)."""
-    return _transition(m, id, REHABILITADO, author_human, {}, "rehabilitar")
+    return _transition(m, id, REHABILITATED, author_human, {}, "rehabilitar")
 
 
 def status(m, id):
@@ -187,23 +187,23 @@ def agent_blocked(m, session_id=None, agent_id=None):
     en_revision, parcheado or eliminado). Only `rehabilitado` (or the absence of incidents) allows
     the agent to run. `eliminado` is terminal: it is never re-enabled. `agent_id` makes the denial
     survive reconnection."""
-    for k in m.raw_keys(PREFIJO):
-        val = _read(m, k[len(PREFIJO):])
+    for k in m.raw_keys(INCIDENT_PREFIX):
+        val = _read(m, k[len(INCIDENT_PREFIX):])
         if not val:
             continue
         match = (session_id and val.get("session_id") == session_id) or \
                 (agent_id and val.get("agent_id") == agent_id)
         if not match:
             continue
-        if val.get("estado") != REHABILITADO:
+        if val.get("estado") != REHABILITATED:
             return True
     return False
 
 
 def agent_deleted(m, agent_id=None, session_id=None):
     """DERIVED: was the agent/session ELIMINATED (terminal)? For showing in the dashboard."""
-    for k in m.raw_keys(PREFIJO):
-        val = _read(m, k[len(PREFIJO):])
+    for k in m.raw_keys(INCIDENT_PREFIX):
+        val = _read(m, k[len(INCIDENT_PREFIX):])
         if not val:
             continue
         match = (session_id and val.get("session_id") == session_id) or \
@@ -221,8 +221,8 @@ def agent_status(m, agent_id):
     if not agent_id:
         return "desconocido"
     ests = []
-    for k in m.raw_keys(PREFIJO):
-        val = _read(m, k[len(PREFIJO):])
+    for k in m.raw_keys(INCIDENT_PREFIX):
+        val = _read(m, k[len(INCIDENT_PREFIX):])
         if val and val.get("agent_id") == agent_id:
             ests.append(val.get("estado"))
     if DELETED in ests:
@@ -235,7 +235,7 @@ def agent_status(m, agent_id):
         return "detectado"
     if UNDER_REVIEW in ests:
         return "en_revision"
-    if PARCHEADO in ests:
+    if PATCHED in ests:
         return "parcheado"
     return "activo"
 
@@ -248,8 +248,8 @@ def session_blocked(m, session_id):
 def active_incidents(m):
     """List of incidents requiring human attention: DETECTED/BLOQUEADO/QUARANTINE."""
     out = []
-    for k in m.raw_keys(PREFIJO):
-        val = _read(m, k[len(PREFIJO):])
+    for k in m.raw_keys(INCIDENT_PREFIX):
+        val = _read(m, k[len(INCIDENT_PREFIX):])
         if val and val.get("estado") in (DETECTED, BLOCKED, QUARANTINE):
             out.append({"id": val.get("id"), "modo_escape": val.get("modo_escape"),
                         "vector": val.get("vector"), "session_id": val.get("session_id"),
@@ -260,12 +260,23 @@ def active_incidents(m):
 def list_incidents(m):
     """Lists ALL incidents (active + history) with their fields, for the dashboard."""
     out = []
-    for k in m.raw_keys(PREFIJO):
-        val = _read(m, k[len(PREFIJO):])
+    for k in m.raw_keys(INCIDENT_PREFIX):
+        val = _read(m, k[len(INCIDENT_PREFIX):])
         if val:
             out.append(val)
     out.sort(key=lambda x: (x.get("estado"), x.get("id", "")))
     return out
+
+
+# Historical exported constant names.
+PREFIJO = INCIDENT_PREFIX
+LEGACY_PREFIJO = PREFIJO
+PARCHEADO = PATCHED
+LEGACY_PARCHEADO = PARCHEADO
+REHABILITADO = REHABILITATED
+LEGACY_REHABILITADO = REHABILITADO
+TRANSICIONES = TRANSITIONS
+LEGACY_TRANSICIONES = TRANSICIONES
 
 
 if __name__ == "__main__":

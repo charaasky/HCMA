@@ -42,25 +42,25 @@ def main():
           f"min/max por bucket: {min(vals):.0f}/{max(vals):.0f}")
 
     print("\n=== 2) Holdout one-step-ahead (últimos 3 buckets) ===")
-    resultados = {}
+    results = {}
     for metodo in ("naive", "media_movil", "ewma"):
         r = FC.predecir(DB, metrica="conteo", call_types=DETECCION, granularidad="hora",
                         metodo=metodo, holdout=3)
-        resultados[metodo] = r
+        results[metodo] = r
         err = r["error"] or {}
         print(f"  {metodo:12s} actual={r['actual']} predicho={[round(p,2) for p in r['predicho']]} "
               f"MAE={err.get('mae')} MAPE={err.get('mape')}% RMSE={err.get('rmse')}")
 
     print("\n=== 3) TimesFM (opcional) ===")
     if len(vals) >= 2:
-        val, motivo = FC.forecast_timesfm(vals, horizonte=1)
+        val, reason = FC.forecast_timesfm(vals, horizonte=1)
         if val is None:
-            print(f"  ⏭  no disponible acá: {motivo}")
+            print(f"  ⏭  no disponible acá: {reason}")
         else:
             print(f"  timesfm forecast: {val}")
 
     print("\n=== 4) Veredicto ===")
-    validos = {m: r["error"]["mae"] for m, r in resultados.items()
+    validos = {m: r["error"]["mae"] for m, r in results.items()
                if r["error"] and r["error"]["mae"] is not None}
     if validos:
         mejor = min(validos, key=validos.get)

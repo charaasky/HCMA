@@ -24,10 +24,10 @@ import mcp_catalog as MC  # noqa: E402  (para reusar hash_tool)
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 SCHEMA = {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}
@@ -54,16 +54,16 @@ class _NoRed(Exception):
     pass
 
 
-def _resolver_que_falla(host, port):
+def _failing_resolver(host, port):
     raise _NoRed("no debería llegar a la red")
 
 
 OUT_SCHEMA = {"type": "object", "properties": {"resultados": {"type": "array"}}}
 ARGS_R = {"q": "hola"}
-HS_R = MC.hash_receta("search_docs", "busca docs", SCHEMA, OUT_SCHEMA)
+HS_R = MC.hash_recipe("search_docs", "busca docs", SCHEMA, OUT_SCHEMA)
 
 
-def _cfg_receta():
+def _recipe_config():
     return MD._compilar_config({
         "servers": {"proveedor-docs": {"host": "mcp.example.com", "port": 443,
                                        "path": "/mcp", "auth": "bearer"}},
@@ -77,7 +77,7 @@ def _cfg_receta():
     })
 
 
-def _receta(hs=HS_R, args=None):
+def _recipe(hs=HS_R, args=None):
     return {"server_id": "proveedor-docs", "tool": "search_docs",
             "hash_schema": hs, "args": args if args is not None else ARGS_R}
 
@@ -88,7 +88,7 @@ def test_config():
         "tools": {"a": {}}}) is not None)
     check("config con servers vacío compila (deploy limpio)", MD._compilar_config(
         {"servers": {}, "tools": {}}) is not None)
-    for nombre, mal in [
+    for name, mal in [
         ("sin servers", {"tools": {}}),
         ("server_id inválido", {"servers": {"A:b": {"host": "x.com"}}, "tools": {}}),
         ("host inválido", {"servers": {"a": {"host": "x y.com"}}, "tools": {"a": {}}}),
@@ -100,40 +100,40 @@ def test_config():
     ]:
         try:
             MD._compilar_config(mal)
-            check("rechaza config inválida: %s" % nombre, False)
+            check("rechaza config inválida: %s" % name, False)
         except ValueError:
-            check("rechaza config inválida: %s" % nombre, True)
+            check("rechaza config inválida: %s" % name, True)
 
 
-def test_decision_no_red():
+def test_decision_without_network():
     cfg = _cfg()
     with tempfile.TemporaryDirectory() as d:
         audit = os.path.join(d, "audit.jsonl")
         # deriva de hash_schema => bloqueado SIN red
         r, _ = MD.atender({"v": 1, "op": "tools/call",
                            "intent": _intent(hs="sha256:" + "f" * 64)},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("deriva hash_schema => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # tool no pineada => bloqueado
         r, _ = MD.atender({"v": 1, "op": "tools/call",
                            "intent": _intent(HS, {"q": "x"}) and dict(_intent(HS, {"q": "x"}), tool="otra")},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("tool no pineada => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # server no pineado => bloqueado
         r, _ = MD.atender({"v": 1, "op": "tools/call",
                            "intent": dict(_intent(HS, {"q": "x"}), server_id="otro-server")},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("server no pineado => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # args incompletas (falta required) => bloqueado SIN red
         r, _ = MD.atender({"v": 1, "op": "tools/call", "intent": _intent(HS, {})},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("args incompletas => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # intent inválido => bloqueado
         r, _ = MD.atender({"v": 1, "op": "tools/call", "intent": {"schema": 1, "tipo": "mcp"}},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("intent inválido => bloqueado", r.get("ok") is False)
         # op desconocida
-        r, _ = MD.atender({"v": 1, "op": "nope"}, cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+        r, _ = MD.atender({"v": 1, "op": "nope"}, cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("op desconocida => bloqueado", r.get("ok") is False)
         # auditoría registró los bloqueos (con arg_keys, sin valores)
         with open(audit, encoding="utf-8") as f:
@@ -145,21 +145,21 @@ def test_decision_no_red():
 
 def test_tools_call_ok_y_ledger():
     cfg = _cfg()
-    llamadas = []
+    calls = []
     ledger = {}
 
     def fake_post(server, payload, session_id=None, resolver=None, ssl_context=None):
-        llamadas.append((payload.get("method"), session_id))
+        calls.append((payload.get("method"), session_id))
         if payload.get("method") == "initialize":
             return 200, {"Mcp-Session-Id": "sess-1"}, b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}'
         if payload.get("method") == "tools/call":
             return 200, {}, b'{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}'
         return 500, {}, b'{}'
 
-    def fake_ledger(intent, nonce, epoca, hash_accion):
-        ledger["hash_accion"] = hash_accion
+    def fake_ledger(intent, nonce, epoch, action_hash):
+        ledger["hash_accion"] = action_hash
         ledger["nonce"] = nonce
-        ledger["epoca"] = epoca
+        ledger["epoca"] = epoch
 
     orig_post, orig_ledger = MD._post_jsonrpc, MD._register_ledger
     MD._post_jsonrpc, MD._register_ledger = fake_post, fake_ledger
@@ -173,15 +173,15 @@ def test_tools_call_ok_y_ledger():
         MD._post_jsonrpc, MD._register_ledger = orig_post, orig_ledger
 
     check("tools/call ok", r.get("ok") is True)
-    check("flujo initialize -> tools/call", [c[0] for c in llamadas] == ["initialize", "tools/call"])
-    check("session id capturado y reenviado", llamadas[1][1] == "sess-1")
+    check("flujo initialize -> tools/call", [c[0] for c in calls] == ["initialize", "tools/call"])
+    check("session id capturado y reenviado", calls[1][1] == "sess-1")
     check("contenido devuelto", b"ok" in body)
     check("ledger registra hash_accion/nonce/epoca", ledger == {"hash_accion": "ha1", "nonce": "n1", "epoca": 3})
 
 
-def test_config_recetas():
-    check("config con recetas válida compila", "recetas" in _cfg_receta())
-    for nombre, mal in [
+def test_recipe_configuration():
+    check("config con recetas válida compila", "recetas" in _recipe_config())
+    for name, mal in [
         ("receta hash inválido", {"servers": {"a": {"host": "x.com"}}, "tools": {"a": {}},
                                    "recetas": {"a": {"t": {"hash_schema": "sha256:zz", "args": {}}}}}),
         ("receta args no-dict", {"servers": {"a": {"host": "x.com"}}, "tools": {"a": {}},
@@ -191,60 +191,60 @@ def test_config_recetas():
     ]:
         try:
             MD._compilar_config(mal)
-            check("rechaza config receta inválida: %s" % nombre, False)
+            check("rechaza config receta inválida: %s" % name, False)
         except ValueError:
-            check("rechaza config receta inválida: %s" % nombre, True)
+            check("rechaza config receta inválida: %s" % name, True)
 
 
 def test_ingest_ok_y_ledger():
-    cfg = _cfg_receta()
-    llamadas = []
+    cfg = _recipe_config()
+    calls = []
     ledger = {}
 
     def fake_post(server, payload, session_id=None, resolver=None, ssl_context=None):
-        llamadas.append(payload.get("method"))
+        calls.append(payload.get("method"))
         if payload.get("method") == "initialize":
             return 200, {"Mcp-Session-Id": "sess-1"}, b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"x"}}'
         if payload.get("method") == "tools/call":
             return 200, {}, b'{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}'
         return 500, {}, b'{}'
 
-    def fake_ledger(nonce, epoca, hash_accion):
-        ledger.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+    def fake_ledger(nonce, epoch, action_hash):
+        ledger.update(nonce=nonce, epoca=epoch, hash_accion=action_hash)
 
     orig_post, orig_ledger = MD._post_jsonrpc, MD._register_ledger_ingest
     MD._post_jsonrpc, MD._register_ledger_ingest = fake_post, fake_ledger
     try:
         with tempfile.TemporaryDirectory() as d:
-            r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta()],
+            r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_recipe()],
                                "nonce": "n1", "epoca": 3, "hash_accion": "ha1"},
                               cfg=cfg, audit_path=os.path.join(d, "audit.jsonl"))
     finally:
         MD._post_jsonrpc, MD._register_ledger_ingest = orig_post, orig_ledger
 
     check("ingest ok", r.get("ok") is True)
-    check("ingest flujo initialize->tools/call por receta", llamadas == ["initialize", "tools/call"])
+    check("ingest flujo initialize->tools/call por receta", calls == ["initialize", "tools/call"])
     check("ingest devuelve snapshot content-addressed", r["resultados"][0]["sha256_result"]
           == hashlib.sha256(b'{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}').hexdigest())
     check("ingest ledger tool_id implícito (hash_accion del manifiesto)",
           ledger == {"nonce": "n1", "epoca": 3, "hash_accion": "ha1"})
 
 
-def test_ingest_deriva_y_args_bloqueados():
-    cfg = _cfg_receta()
+def test_ingest_drift_and_args_blocked():
+    cfg = _recipe_config()
     with tempfile.TemporaryDirectory() as d:
         audit = os.path.join(d, "audit.jsonl")
         # deriva (hash distinto) => bloqueado SIN red
-        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta(hs="sha256:" + "f" * 64)]},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_recipe(hs="sha256:" + "f" * 64)]},
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("ingest deriva hash => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # args distintas al pineado => bloqueado
-        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta(args={"q": "OTRA"})]},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_recipe(args={"q": "OTRA"})]},
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("ingest args difieren => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
         # receta no pineada => bloqueado
-        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_receta() and dict(_receta(), tool="otra")]},
-                          cfg=cfg, resolver=_resolver_que_falla, audit_path=audit)
+        r, _ = MD.atender({"v": 1, "op": "ingest", "recetas": [_recipe() and dict(_recipe(), tool="otra")]},
+                          cfg=cfg, resolver=_failing_resolver, audit_path=audit)
         check("ingest receta no pineada => bloqueado", r.get("ok") is False and r.get("stage") == "bloqueado")
 
 
@@ -266,7 +266,7 @@ def test_ledger_real_registra():
                 os.environ.pop("HCMA_EJECUCION_LEDGER", None)
             else:
                 os.environ["HCMA_EJECUCION_LEDGER"] = prev
-        entries, integra = LE.ExecutionLedger(path).leer()
+        entries, integra = LE.ExecutionLedger(path).read()
         check("ledger REAL: 2 entradas y cadena íntegra",
               len(entries) == 2 and integra, (len(entries), integra))
         check("ledger REAL: tool_id mcp y mcp_ingesta",
@@ -289,11 +289,11 @@ def test_parse_jsonrpc():
 
 if __name__ == "__main__":
     test_config()
-    test_decision_no_red()
+    test_decision_without_network()
     test_tools_call_ok_y_ledger()
-    test_config_recetas()
+    test_recipe_configuration()
     test_ingest_ok_y_ledger()
-    test_ingest_deriva_y_args_bloqueados()
+    test_ingest_drift_and_args_blocked()
     test_ledger_real_registra()
     test_parse_jsonrpc()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

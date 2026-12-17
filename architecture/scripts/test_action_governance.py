@@ -131,8 +131,8 @@ check("1g. firma bajo dominio 'manifiesto' no autoriza acción",
       GA.autorizar(m_cruz, kN, "openfoam", ART, signature_domain_cruzado, nonce=nonce_x) is None)
 
 print("\n[2] un solo uso: tras consumir, la autorización caduca (CAS + nonce)")
-consumption1 = GA.marcar_usada(m, ak)
-consumption2 = GA.marcar_usada(m, ak)
+consumption1 = GA.mark_used(m, ak)
+consumption2 = GA.mark_used(m, ak)
 check("2a. autorización consumida => ya no vigente",
       GA.current_authorization(m, "openfoam", ART) is None)
 check("2b. primer consumo devuelve True", consumption1 is True, consumption1)
@@ -167,7 +167,7 @@ ak_atom, _ = GA.autorizar(m_atom, ka, "openfoam", ART, fa, nonce=na, exp_absolut
 # pre-quemamos el nonce (simula un replay de otra instancia)
 m_atom.consume_nonce(na, "openfoam", GA.compute_action_hash("openfoam", ART))
 # marcar_usada debe devolver False (nonce ya visto) y NO consumir el flag
-r_atom = GA.marcar_usada(m_atom, ak_atom)
+r_atom = GA.mark_used(m_atom, ak_atom)
 check("2e1. nonce pre-quemado => marcar_usada False (atómico)", r_atom is False, r_atom)
 # el flag usada debe seguir en 0 (el rollback atómico NO quemó el permiso por un nonce ajeno)
 fl = m_atom.current(ak_atom)
@@ -223,18 +223,18 @@ check("6e. objective inexistente = 0", len(GA.open_needs(m5, "nadie")) == 0)
 print("\n[7] expiración ABSOLUTA firmada (revisión #6): se verifica contra la firmada, no se recalcula")
 m6 = mem()
 k6, _ = GA.declare_need(m6, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
-firma6, exp6, nonce6 = sign_como_human(k6, "openfoam", ART, ttl_seg=3600)
+signature6, exp6, nonce6 = sign_como_human(k6, "openfoam", ART, ttl_seg=3600)
 # flujo real: el humano firma (exp_absoluta acuñada) y el registro llega DESPUÉS. Con el código
 # viejo autorizar recalculaba exp con el reloj actual y la firma legítima fallaba.
-ak6, _ = GA.autorizar(m6, k6, "openfoam", ART, firma6, nonce=nonce6, exp_absoluta=exp6, epoch=_EPOCH)
+ak6, _ = GA.autorizar(m6, k6, "openfoam", ART, signature6, nonce=nonce6, exp_absoluta=exp6, epoch=_EPOCH)
 check("7a. exp_absoluta firmada => autoriza (firmar→registrar real)", ak6 is not None)
 check("7b. autorización vigente con exp_absoluta firmada", GA.current_authorization(m6, "openfoam", ART) is not None)
 
 m7 = mem()
 k7, _ = GA.declare_need(m7, "eva", "openfoam", "simular", GA.RISK_REVERSIBLE)
-firma7, exp7, nonce7 = sign_como_human(k7, "openfoam", ART, ttl_seg=-3600)  # ya venció
+signature7, exp7, nonce7 = sign_como_human(k7, "openfoam", ART, ttl_seg=-3600)  # ya venció
 check("7c. exp_absoluta vencida => rechazada (la firma es válida, la ventana cerró)",
-      GA.autorizar(m7, k7, "openfoam", ART, firma7, nonce=nonce7, exp_absoluta=exp7) is None)
+      GA.autorizar(m7, k7, "openfoam", ART, signature7, nonce=nonce7, exp_absoluta=exp7) is None)
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

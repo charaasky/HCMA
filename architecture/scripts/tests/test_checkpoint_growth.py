@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_checkpoint_crecimiento.py — el verificador tolera crecimiento append-only, detecta tampering.
+"""test_checkpoint_growth.py — el verificador tolera crecimiento append-only, detecta tampering.
 
 El store es append-only: crece legítimamente entre cortes de estado. El verificador fail-closed
 no debe morir por crecimiento, pero SÍ debe detectar:

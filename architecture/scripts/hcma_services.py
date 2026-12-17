@@ -78,7 +78,7 @@ _PROPS = [
 ]
 
 # Cache del CPU% (delta entre dos muestras). Protegido: el dashboard es
-# ThreadingHTTPServer, así que /api/servicios puede correr en paralelo.
+# ThreadingHTTPServer, así que /api/services puede correr en paralelo.
 _CPU_CACHE = {}
 _CPU_LOCK = threading.Lock()
 
@@ -149,7 +149,7 @@ def _cpu_delta_pid(svc, pid):
         return round(max(0.0, (sec - p_sec) / dt * 100.0), 2)
 
 
-def _puede_leer_journal():
+def _can_read_journal():
     """¿Este proceso puede leer el journal del sistema (otros usuarios)?"""
     try:
         import grp
@@ -166,7 +166,7 @@ def _journal_tail(svc, limit=40):
     Intenta leer directo (si el proceso está en adm/systemd-journal); si no, por el helper
     privilegiado hcma-ctl (sudo NOPASSWD + allowlist). [] si ninguna vía está disponible.
     """
-    if _puede_leer_journal():
+    if _can_read_journal():
         try:
             r = subprocess.run(
                 ["journalctl", "-u", svc, "-n", str(limit), "--no-pager", "-o", "short"],
@@ -201,7 +201,7 @@ def _parse_active_since(ts):
 def service_status():
     """Estado read-only de todos los servicios HCMA. Nunca lanza."""
     services = []
-    journal_legible = _puede_leer_journal()
+    journal_legible = _can_read_journal()
     for svc in SERVICES:
         s = _show_cached(svc)
         active = s.get("ActiveState") == "active"
@@ -220,7 +220,7 @@ def service_status():
         if not sano:
             journal = _journal_tail(svc)
         services.append({
-            "servicio": svc,
+            "service": svc,
             "active": active,
             "sub": sub,
             "result": result,
@@ -236,11 +236,30 @@ def service_status():
             "unit_state": s.get("UnitFileState") or s.get("LoadState"),
             "journal": journal,
         })
-    return {"servicios": services, "journal_legible": journal_legible,
+    return {"services": services, "journal_readable": journal_legible,
             "journal_helper": os.path.exists("/usr/local/sbin/hcma-ctl")}
 
 
-def service_action(service, action, gobernado=False):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'gobernado': 'governed'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def service_action(service, action, governed=False):
     """Relanza/mata un servicio HCMA vía helper privilegiado (allowlist cerrado).
 
     `gobernado=True` indica que la llamada proviene del ejecutor de una ACCIÓN GOBERNADA
@@ -258,7 +277,7 @@ def service_action(service, action, gobernado=False):
     # H4 (#129) + #132: el ciclo de vida (stop/restart/start) de un servicio de DETECCIÓN exige
     # quórum firmado. Sin la señal gobernada, se rechaza en el dashboard (la frontera real es
     # hcma-ctl + sudoers, defensa en profundidad).
-    if service in DETECTION_SERVICES and not gobernado:
+    if service in DETECTION_SERVICES and not governed:
         return {"ok": False, "error":
                 f"{action} {service} (detección) exige quórum firmado (acción gobernada)"}
     helper = "/usr/local/sbin/hcma-ctl"
@@ -280,4 +299,9 @@ def service_action(service, action, gobernado=False):
         return {"ok": False, "error": msg}
     detail = (r.stdout or "ok").strip()[:500]
     print(f"[servicio] {action} {service} ok", file=sys.stderr, flush=True)
-    return {"ok": True, "detalle": detail}
+    return {"ok": True, "detail": detail}
+
+
+# Historical function names remain available.
+_puede_leer_journal = _can_read_journal
+_legacy_puede_leer_journal = _puede_leer_journal

@@ -57,17 +57,17 @@ def densidad_matematica(text):
     return len(RE_MATEMATICA.findall(text))
 
 
-def _es_source_math(name):
+def _is_source_math(name):
     """Detects math fonts by name (without 'symbol', which Word uses for bullets)."""
     name = (name or "").lower()
     return any(s in name for s in
                ("math", "cmsy", "cmmi", "mtextra", "stix", "xits", "latinmodern"))
 
 
-def _tiene_source_math(page):
+def _has_source_math(page):
     """Detects math fonts even when their ToUnicode is broken (Cambria Math-Identity-H
     returns garbage/PUA in the text layer; the font signal is there)."""
-    return any(_es_source_math(f[3]) for f in page.get_fonts())
+    return any(_is_source_math(f[3]) for f in page.get_fonts())
 
 
 def _ratio_pua(text):
@@ -87,7 +87,7 @@ def detectar_paginas(pdf, max_paginas=8):
     for i, p in enumerate(doc):
         text = p.get_text()
         score = densidad_matematica(text)
-        if _tiene_source_math(p):
+        if _has_source_math(p):
             score += 10
         if _ratio_pua(text) > 0.02:
             score += 10
@@ -274,6 +274,13 @@ def main():
             json.dump(r, f, ensure_ascii=False, indent=2)
         print(f"\n[guardado en {args.out}]")
     report_cost()
+
+
+# Historical function names remain available.
+_es_source_math = _is_source_math
+_legacy_es_source_math = _es_source_math
+_tiene_source_math = _has_source_math
+_legacy_tiene_source_math = _tiene_source_math
 
 
 if __name__ == "__main__":

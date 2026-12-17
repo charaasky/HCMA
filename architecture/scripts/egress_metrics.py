@@ -9,7 +9,7 @@ Un evento por llamada saliente (nunca prompts, bodies ni keys):
    error_stage, error}
 
 Guarda un ring buffer en memoria (N=2000) y lo persiste en JSONL (rotado) para sobrevivir a los
-reinicios del dashboard. Los errores además se vuelcan al ledger común (/api/errores) para que
+reinicios del dashboard. Los errores además se vuelcan al ledger común (/api/errors) para que
 aparezcan en "Errores recientes" del Resumen, con el trace_id en el contexto.
 
 Todas las funciones son fail-open: observar no puede romper lo observado.
@@ -162,7 +162,7 @@ def snapshot(window_s=3600, last=40, now=None):
     by_status = {}
     for e in win:
         st = e.get("status")
-        k = ("%dxx" % (st // 100)) if isinstance(st, int) else "sin respuesta"
+        k = ("%dxx" % (st // 100)) if isinstance(st, int) else "no response"
         by_status[k] = by_status.get(k, 0) + 1
 
     groups = {}
@@ -196,20 +196,20 @@ def snapshot(window_s=3600, last=40, now=None):
              for i in range(59, -1, -1)]
 
     return {
-        "ventana_s": window_s,
-        "total": len(win), "ok": len(ok), "errores": len(err),
-        "tasa_error_pct": round(100.0 * len(err) / len(win), 1) if win else 0.0,
-        "por_metodo": count_by("method", win),
-        "por_via": count_by("via", win),
-        "por_tipo": count_by("kind", win),
-        "por_status": by_status,
-        "errores_por_etapa": count_by("error_stage", err),
-        "latencia_ms": {"p50": _pct(lat, 50), "p95": _pct(lat, 95), "max": round(max(lat), 1) if lat else None,
+        "window_s": window_s,
+        "total": len(win), "ok": len(ok), "errors": len(err),
+        "error_rate_pct": round(100.0 * len(err) / len(win), 1) if win else 0.0,
+        "by_method": count_by("method", win),
+        "by_route": count_by("via", win),
+        "by_type": count_by("kind", win),
+        "by_status": by_status,
+        "errors_by_stage": count_by("error_stage", err),
+        "latency_ms": {"p50": _pct(lat, 50), "p95": _pct(lat, 95), "max": round(max(lat), 1) if lat else None,
                         "chat_p50": _pct(lat_chat, 50), "chat_p95": _pct(lat_chat, 95)},
         "bytes": {"out": sum(e.get("bytes_out") or 0 for e in win),
                   "in": sum(e.get("bytes_in") or 0 for e in win)},
-        "por_destino": by_destination,
-        "serie_1m": serie,
-        "ultimas": list(reversed(evs[-last:])),
+        "by_destination": by_destination,
+        "series_1m": serie,
+        "recent": list(reversed(evs[-last:])),
         "buffer": {"n": len(evs), "max": RING},
     }

@@ -51,10 +51,10 @@ log = [
     'type=AVC msg=audit(1:3): avc: denied { connect } for pid=42 comm="runsc"',
     'type=SYSCALL msg=audit(1:4): syscall=257 (openat) success=no exit=-13',
 ]
-inc = OA.procesar_audit(m, "s1", "agente-x", log)
+inc = OA.process_audit(m, "s1", "agente-x", log)
 check("2a. 4 incidentes registrados", len(inc) == 4, inc)
 check("2b. agente bloqueado", INC.agent_blocked(m, agent_id="agente-x") is True)
-inc2 = OA.procesar_audit(m, "s1", "agente-x", log)
+inc2 = OA.process_audit(m, "s1", "agente-x", log)
 check("2c. idempotente", len(inc2) == 0)
 
 print(f"\nRESULT: {len(FAIL)} FAIL")

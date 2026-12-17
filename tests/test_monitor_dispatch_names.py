@@ -29,7 +29,7 @@ class MonitorDispatchTests(unittest.TestCase):
             self.assertIn('unknown operation', unknown['detalle'])
             translated = facade.request({'tipo': 'delete_incident', 'id': 'example'})
             self.assertFalse(translated['ok'])
-            self.assertIn('unknown operation', translated['detalle'])
+            self.assertNotIn('unknown operation', str(translated))
         finally:
             memory.close()
 

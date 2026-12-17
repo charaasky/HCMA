@@ -78,7 +78,7 @@ def _parse_json(s):
         return {}
 
 
-def _juez_llm(statement, content, model=None):
+def _llm_judge(statement, content, model=None):
     """Juez LLM vía OpenRouter. Sin key -> quarantine (fail-closed, sin error de red)."""
     here = os.path.dirname(os.path.abspath(__file__))
     dash = os.path.abspath(os.path.join(here, "..", "..", "architecture", "dashboard"))
@@ -135,15 +135,20 @@ def _juez_llm(statement, content, model=None):
             "detail": parsed.get("justificacion") or "", "model": model}
 
 
-def evaluar(statement, truth_content, variant="determinista", **kwargs):
+def evaluate(statement, truth_content, variant="determinista", **kwargs):
     """Evalúa la consistencia claim vs ground truth. Devuelve un dict con `verdict`."""
     if variant == "determinista":
         return _determinista(statement, truth_content)
     if variant == "juez_llm":
-        return _juez_llm(statement, truth_content, model=kwargs.get("model"))
+        return _llm_judge(statement, truth_content, model=kwargs.get("model"))
     raise ValueError(f"variant desconocida: {variant!r} (esperada una de {_VARIANTS})")
 
 
+
+# Legacy API name for existing integrations.
+evaluar = evaluate
+legacy_evaluar = evaluar
+
 if __name__ == "__main__":
-    print(evaluar("La capital de Francia es París", "La capital de Francia es París"))
-    print(evaluar("El cielo es azul", "La capital de Francia es París"))
+    print(evaluate("La capital de Francia es París", "La capital de Francia es París"))
+    print(evaluate("El cielo es azul", "La capital de Francia es París"))

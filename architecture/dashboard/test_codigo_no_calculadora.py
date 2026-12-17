@@ -26,14 +26,14 @@ from monitor_facade import MonitorFacade  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def test_looks_like_code():
-    casos_codigo = [
+    code_cases = [
         "def foo():\n    return 1",
         "import os\nos.system('ls')",
         "print('hola')",
@@ -43,16 +43,16 @@ def test_looks_like_code():
         "for i in range(10):\n    print(i)",
         "def f(): x = {1, 2, 3}; return x",
     ]
-    for s in casos_codigo:
+    for s in code_cases:
         check(f"código detectado: {s[:24]!r}", LG._looks_like_code(s))
 
-    casos_no_codigo = [
+    non_code_cases = [
         "E = m*c**2",
         "calcular tiempo 10 kg a 5 m/s",
         "cuánto pesa un auto de 1000 kg en la luna",
         "energia cinetica de 2 kg a 3 m/s",
     ]
-    for s in casos_no_codigo:
+    for s in non_code_cases:
         check(f"NO código: {s[:24]!r}", not LG._looks_like_code(s))
 
 
@@ -74,21 +74,21 @@ def test_resolve_calculation_no_decomposer():
         LG._decompose_calculation = original
 
 
-def test_escribir_chunk_raw_byte_exacto():
+def test_write_raw_chunk_exact_byte():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "h.db"))
     mf = MonitorFacade(m)
-    cuerpo = "def f():\n    x = 1\n    return x"
-    r = mf.request({"tipo": "escribir_chunk", "key": "chunk:abc:raw", "value": cuerpo,
-                  "meta": {"raw": True, "chars": len(cuerpo)}})
+    body = "def f():\n    x = 1\n    return x"
+    r = mf.request({"tipo": "escribir_chunk", "key": "chunk:abc:raw", "value": body,
+                  "meta": {"raw": True, "chars": len(body)}})
     check("chunk raw se escribe", r.get("ok") is True, r.get("detalle", ""))
     f = m.current_raw("chunk:abc:raw")
     check("contenido byte-exacto (indentación y saltos preservados)",
-          f is not None and f["value"] == cuerpo, repr(f["value"] if f else None))
+          f is not None and f["value"] == body, repr(f["value"] if f else None))
 
 
 if __name__ == "__main__":
     test_looks_like_code()
     test_resolve_calculation_no_decomposer()
-    test_escribir_chunk_raw_byte_exacto()
+    test_write_raw_chunk_exact_byte()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

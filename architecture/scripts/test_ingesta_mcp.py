@@ -45,10 +45,10 @@ os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(_PUB_HEX)).hexdige
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + str(detalle)) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + str(detail)) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 INP = {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}
@@ -58,58 +58,58 @@ PROY = {"campo_lista": "structuredContent.resultados", "id_campo": "id", "campos
 RESULT = {"structuredContent": {"resultados": [{"id": "doc-1", "nombre": "Manual"}]}}
 
 
-def _memoria_con_receta():
+def _memory_with_recipe():
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "hcma.db"))
-    MC.descubrir_server(m, "proveedor-docs", session_id="op")
-    MC.pinear_server(m, "proveedor-docs", "humano")
+    MC.discover_server(m, "proveedor-docs", session_id="op")
+    MC.pin_server(m, "proveedor-docs", "humano")
     MC.register_recipe(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
                         proyeccion=PROY, descripcion="busca docs", session_id="op")
-    MC.pinear_receta(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
+    MC.pin_recipe(m, "proveedor-docs", "search_docs", INP, OUT, ARGS,
                      proyeccion=PROY, descripcion="busca docs", autor_humano="humano")
     return m
 
 
 def _manifesto():
-    m = _memoria_con_receta()
-    snap = MC.snapshot_recetas(m)
-    receta = snap["proveedor-docs"]["search_docs"]
+    m = _memory_with_recipe()
+    snap = MC.snapshot_recipes(m)
+    recipe = snap["proveedor-docs"]["search_docs"]
     manif = {"recetas": [{"server_id": "proveedor-docs", "tool": "search_docs",
-                          "hash_schema": receta["hash_schema"], "args": ARGS}],
+                          "hash_schema": recipe["hash_schema"], "args": ARGS}],
              "tope": {"llamadas": 5, "max_bytes_total": 1 << 20}}
     return m, manif
 
 
-def _firmar_como_humano(clave_necesidad, tool_id, artifacto, nonce=None):
+def _sign_as_human(need_key, tool_id, artifacto, nonce=None):
     if nonce is None:
         nonce = uuid.uuid4().hex
     exp = int(time.time()) + 3600
-    payload = GA._action_payload(clave_necesidad, tool_id, artifacto, exp, nonce, epoch=_EPOCH)
+    payload = GA._action_payload(need_key, tool_id, artifacto, exp, nonce, epoch=_EPOCH)
     priv = FA._load_ed25519_private(_PRIV_PEM)
-    firma = priv.sign(FA.action_message("autorizacion", payload)).hex()
-    return firma, exp, nonce
+    signature = priv.sign(FA.action_message("autorizacion", payload)).hex()
+    return signature, exp, nonce
 
 
 def _autorizar(m, manif):
     k, _ = GA.declare_need(m, "obj", "mcp_ingesta", "ingesta MCP", GA.RISK_REVERSIBLE)
-    firma, exp, nonce = _firmar_como_humano(k, "mcp_ingesta", manif)
-    GA.autorizar(m, k, "mcp_ingesta", manif, firma, nonce=nonce, epoch=_EPOCH)
+    signature, exp, nonce = _sign_as_human(k, "mcp_ingesta", manif)
+    GA.autorizar(m, k, "mcp_ingesta", manif, signature, nonce=nonce, epoch=_EPOCH)
     return k
 
 
-def _mock_ingesta(resultados=None, n_bytes=10):
+def _mock_ingestion(mock_results=None, n_bytes=10):
     capturado = {}
 
-    def fake(recetas, sock_path=None, timeout=120.0, nonce=None, epoca=None, hash_accion=None):
-        capturado.update(nonce=nonce, epoca=epoca, hash_accion=hash_accion)
+    def fake(recipes, sock_path=None, timeout=120.0, nonce=None, epoch=None, action_hash=None):
+        capturado.update(nonce=nonce, epoca=epoch, hash_accion=action_hash)
         body = json.dumps([{"server_id": "proveedor-docs", "tool": "search_docs", "result": RESULT}]).encode()
-        return ({"ok": True, "resultados": resultados or [
-            {"server_id": "proveedor-docs", "tool": "search_docs", "hash_schema": recetas[0]["hash_schema"],
+        return ({"ok": True, "resultados": mock_results or [
+            {"server_id": "proveedor-docs", "tool": "search_docs", "hash_schema": recipes[0]["hash_schema"],
              "sha256_result": "ab" * 32, "n_bytes": n_bytes, "status": 200, "ok": True}]}, body)
 
     return fake, capturado
 
 
-def test_sin_autorizacion_bloqueado():
+def test_blocked_without_authorization():
     m, manif = _manifesto()
     mf = MonitorFacade(m, current_epoch=0)
     r = mf.request({"tipo": "ingestar_mcp", "manifesto": manif})
@@ -117,10 +117,10 @@ def test_sin_autorizacion_bloqueado():
           r.get("detalle", "")[:60])
 
 
-def test_con_autorizacion_pasa_gate():
+def test_authorized_passes_gate():
     m, manif = _manifesto()
     _autorizar(m, manif)
-    fake, cap = _mock_ingesta()
+    fake, cap = _mock_ingestion()
     orig = MEC.ingest_mcp
     MEC.ingest_mcp = fake
     try:
@@ -138,10 +138,10 @@ def test_con_autorizacion_pasa_gate():
           and reg["verified"] is False)
 
 
-def test_replay_bloqueado():
+def test_replay_blocked():
     m, manif = _manifesto()
     _autorizar(m, manif)
-    fake, _ = _mock_ingesta()
+    fake, _ = _mock_ingestion()
     orig = MEC.ingest_mcp
     MEC.ingest_mcp = fake
     try:
@@ -155,13 +155,13 @@ def test_replay_bloqueado():
           r2.get("detalle", "")[:60])
 
 
-def test_tope_y_receta_invalida():
+def test_limit_and_invalid_recipe():
     m, manif = _manifesto()
     # excede tope.llamadas
-    manif_llamadas = dict(manif, tope={"llamadas": 1, "max_bytes_total": 1 << 20},
+    manifest_calls = dict(manif, tope={"llamadas": 1, "max_bytes_total": 1 << 20},
                           recetas=manif["recetas"] * 2)
     mf = MonitorFacade(m, current_epoch=0)
-    r = mf.request({"tipo": "ingestar_mcp", "manifesto": manif_llamadas})
+    r = mf.request({"tipo": "ingestar_mcp", "manifesto": manifest_calls})
     check("excede tope.llamadas => bloqueado", r.get("bloqueado") is True, r.get("detalle", "")[:50])
     # receta no pineada (tool distinta)
     manif_bad = dict(manif, recetas=[dict(manif["recetas"][0], tool="otra")])
@@ -174,9 +174,9 @@ def test_tope_y_receta_invalida():
 
 
 if __name__ == "__main__":
-    test_sin_autorizacion_bloqueado()
-    test_con_autorizacion_pasa_gate()
-    test_replay_bloqueado()
-    test_tope_y_receta_invalida()
+    test_blocked_without_authorization()
+    test_authorized_passes_gate()
+    test_replay_blocked()
+    test_limit_and_invalid_recipe()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

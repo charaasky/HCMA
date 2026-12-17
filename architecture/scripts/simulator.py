@@ -74,7 +74,7 @@ def version_ngspice() -> str:
     return lines[1].strip() if len(lines) > 1 else "?"
 
 
-def _correr_raw(netlist, timeout=60):
+def _run_raw(netlist, timeout=60):
     """Runs ngspice -b on `netlist` in a temp dir, in bwrap (process isolation) + resource limits.
     Returns the temp directory. Fail-closed: sin bwrap, no corre."""
     tmp = tempfile.mkdtemp(prefix="ngspice_")
@@ -225,7 +225,7 @@ def rc_cutoff_frequency(R_ohm, C_uF, start=10.0, stop=1e6, puntos=20000, decimal
         f".ac dec {puntos} {start} {stop}\n"
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
-    tmp = _correr_raw(netlist)
+    tmp = _run_raw(netlist)
     try:
         raw = _search_raw(tmp)
         freq, series, names = _parsear_raw(raw)
@@ -267,7 +267,7 @@ def resonancia_lc(L_mH, C_uF, start=10.0, stop=1e5, puntos=20000, decimales=2):
         f".ac dec {puntos} {start} {stop}\n"
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
-    tmp = _correr_raw(netlist)
+    tmp = _run_raw(netlist)
     try:
         raw = _search_raw(tmp)
         freq, series, names = _parsear_raw(raw)
@@ -315,7 +315,7 @@ def thd_tanque_resonante(L_mH, C_uF, f_fund=50.0, decimales=1):
         ".tran 5u 60m 0 5u\n"
         ".control\nset filetype=ascii\nrun\nwrite out.raw\nquit\n.endc\n.end\n"
     )
-    tmp = _correr_raw(netlist)
+    tmp = _run_raw(netlist)
     try:
         raw = _search_raw(tmp)
         freq, series, names = _parsear_raw(raw)
@@ -343,6 +343,12 @@ def thd_tanque_resonante(L_mH, C_uF, f_fund=50.0, decimales=1):
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+
+
+
+# Historical entry points remain available.
+_correr_raw = _run_raw
+_legacy_correr_raw = _correr_raw
 
 if __name__ == "__main__":
     import math

@@ -48,10 +48,10 @@ def _norm(result):
 
 
 def _reserved(key):
-    return MF._norm_key_guard(key).startswith(MF.RESERVADOS_AGENTE)
+    return MF._norm_key_guard(key).startswith(MF.AGENT_RESERVED_NAMESPACES)
 
 
-def _cobertura(m, k):
+def _coverage(m, k):
     if k == 0:
         return False
     if k <= 2:
@@ -62,7 +62,7 @@ def _cobertura(m, k):
 def _gate(q, m, k, r):
     if q:
         return "no_hit"
-    if not _cobertura(m, k):
+    if not _coverage(m, k):
         return "no_hit"
     if r:
         return "hit_contextual"
@@ -72,7 +72,7 @@ def _gate(q, m, k, r):
 def _gate_tier(v, q, m, k, r):
     if q:
         return "no_hit"
-    if not _cobertura(m, k):
+    if not _coverage(m, k):
         return "no_hit"
     if r:
         return "hit_contextual"
@@ -97,7 +97,7 @@ def python_for(spec):
     if kind == "trusted":
         return spec[1] in SM.TRUSTED_SOURCES
     if kind == "cobertura":
-        return _cobertura(spec[1], spec[2])
+        return _coverage(spec[1], spec[2])
     if kind == "gate":
         return _gate(spec[1], spec[2], spec[3], spec[4])
     if kind == "gate_tier":
@@ -111,7 +111,12 @@ def _complete_mirror():
     """Chequea el mirror COMPLETO: toda op de AGENT_OPS/GOVERNANCE_OPS (Python) debe matchear
     agentAllows/governanceOp (Lean), en ambas direcciones, y ser disjunta. Cierra el residual E9
     (antes agentAllows/governanceOp eran listas parciales)."""
-    ops = sorted(MC.AGENT_OPS | MC.GOVERNANCE_OPS)
+    # Los alias canónicos en inglés mapean al MISMO handler que su nombre legado en español; la
+    # spec formal Lean modela el conjunto LEGADO (español). Colapsamos los alias para que el mirror
+    # compare los nombres canónicos que la spec realmente declara (la migración agregó los alias en
+    # Python pero no en la spec Lean).
+    _canon_to_legacy = {canonical: legacy for legacy, canonical in MF._CANONICAL_GOVERNANCE_OPS.items()}
+    ops = sorted({_canon_to_legacy.get(op, op) for op in (MC.AGENT_OPS | MC.GOVERNANCE_OPS)})
     exprs = []
     cases = []  # (kind, op)
     for op in ops:

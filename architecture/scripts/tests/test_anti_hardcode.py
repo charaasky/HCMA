@@ -40,7 +40,7 @@ ALLOWLIST_IMPL = {
 }
 
 KEYS_SPEC_CANDIDATE = {"inputs", "formulas"}
-KEY_SPEC_CANONICA = {"tests_dorados"}
+CANONICAL_SPEC_KEYS = {"tests_dorados"}
 
 # Módulos de dominio declarativo LEGADOS (etapa vieja, pre-camino-A). No son casos nuevos
 # de dominio: son los dominios hardcodeados que ya sabemos que existen y que no borramos en
@@ -55,7 +55,7 @@ LEGADO_DOMAIN = {
 # Scripts de REGISTRO/SEED humanos: la spec+impl hardcodeada es el CANAL LEGÍTIMO de ratificación
 # humana (el humano escribe spec+impl, la evalúa contra tests dorados y la despliega), NO el
 # anti-patrón del LLM hardcodeando en runtime. El lint blinda el hardcode del RUNTIME, no el del humano.
-REGISTRO_HUMANO = {
+HUMAN_REGISTRY = {
     "register_selector.py",   # deploy del skill selector_capacitor (spec humana + impl + eval)
     "seed_demo_skills.py",    # seeder de skills demo (impls de dominio escritas por un humano)
 }
@@ -89,7 +89,7 @@ def _dict_keys(node):
     return keys
 
 
-def _dict_es_literal_de_domain(node):
+def _is_literal_domain_dict(node):
     """True si un dict literal declara inputs/formulas con VALORES literales (no accesos).
 
     Distingue un hardcode de dominio real (p. ej. {'inputs': [...], 'formulas': [...]})
@@ -108,14 +108,14 @@ def _dict_es_literal_de_domain(node):
     return False
 
 
-def _dict_es_literal_canonica(node):
+def _is_literal_canonical_dict(node):
     """True si el dict literal declara `tests_dorados` con una LISTA literal (no una variable).
 
     Distingue un hardcode real ({"tests_dorados": [{"id": ...}]}) de una composición
     ({"tests_dorados": tests_candidatos}), que no es hardcode sino re-envasado.
     """
     keys = _dict_keys(node)
-    if not (KEY_SPEC_CANONICA <= (keys or set())):
+    if not (CANONICAL_SPEC_KEYS <= (keys or set())):
         return False
     for k, v in zip(node.keys, node.values):
         if isinstance(k, ast.Constant) and k.value == "tests_dorados":
@@ -123,7 +123,7 @@ def _dict_es_literal_canonica(node):
     return False
 
 
-def _define_calcular(node):
+def _defines_skill_entrypoint(node):
     """True si el string es código Python VÁLIDO que define `def calcular` (impl real).
 
     Reemplaza el chequeo por substring: un system prompt o un docstring que MENCIONE
@@ -137,7 +137,7 @@ def _define_calcular(node):
     return any(isinstance(n, ast.FunctionDef) and n.name == "calcular" for n in ast.walk(t))
 
 
-def _tiene_pragma(src_lines, lineno):
+def _has_pragma(src_lines, lineno):
     """True si la línea del nodo o la inmediatamente anterior lleva el pragma auditable."""
     if lineno is None:
         return False
@@ -166,23 +166,23 @@ def escanear():
             continue
         for node in ast.walk(tree):
             # pragma puntual: exime UNA violación (p. ej. un guard de seguridad), no el archivo.
-            if _tiene_pragma(src_lines, getattr(node, "lineno", None)):
+            if _has_pragma(src_lines, getattr(node, "lineno", None)):
                 pragmas.add((py.name, getattr(node, "lineno", None)))
                 continue
             keys = _dict_keys(node)
-            exento_spec = py.name in ALLOWLIST_SPEC or py.name in REGISTRO_HUMANO
+            exento_spec = py.name in ALLOWLIST_SPEC or py.name in HUMAN_REGISTRY
             exento_impl = (py.name in ALLOWLIST_IMPL or py.name in LEGADO_DOMAIN
-                           or py.name in REGISTRO_HUMANO)
+                           or py.name in HUMAN_REGISTRY)
             # spec candidata hardcodeada: dict literal con inputs+formulas y formulas no vacía
-            if _dict_es_literal_de_domain(node) and not exento_spec:
+            if _is_literal_domain_dict(node) and not exento_spec:
                 violaciones.append(
                     f"{py.name}:{node.lineno} spec candidata hardcodeada (inputs+formulas con contenido)")
             # spec canónica hardcodeada: dict literal con tests_dorados como LISTA literal
-            if _dict_es_literal_canonica(node) and not exento_spec:
+            if _is_literal_canonical_dict(node) and not exento_spec:
                 violaciones.append(
                     f"{py.name}:{node.lineno} spec canónica hardcodeada (clave 'tests_dorados')")
             # impl hardcodeada: string que ES código Python definiendo def calcular (no prose/docstring)
-            if _define_calcular(node) and not exento_impl:
+            if _defines_skill_entrypoint(node) and not exento_impl:
                 violaciones.append(f"{py.name}:{node.lineno} impl hardcodeada ('def calcular')")
     return violaciones, pragmas
 

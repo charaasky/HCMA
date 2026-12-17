@@ -50,19 +50,19 @@ def _resolve_vmm():
     return v if v in ("firecracker", "cloud-hypervisor") else "firecracker"
 
 
-_VMM_ACTIVO = _resolve_vmm()
-SERVICIO_VM = ("hcma-cloud-hypervisor.service" if _VMM_ACTIVO == "cloud-hypervisor"
+_ACTIVE_VMM = _resolve_vmm()
+VM_SERVICE = ("hcma-cloud-hypervisor.service" if _ACTIVE_VMM == "cloud-hypervisor"
                else "hcma-firecracker.service")
-DROPIN_DIR = "/etc/systemd/system/" + SERVICIO_VM + ".d"
+DROPIN_DIR = "/etc/systemd/system/" + VM_SERVICE + ".d"
 DROPIN = os.path.join(DROPIN_DIR, "10-limits.conf")
 
-SERVICIOS = {
+SERVICES = {
     "hcma-monitor", "hcma-proxy", "hcma-firecracker",
     "hcma-px-motor", "hcma-px-watcher", "hcma-llm-egress", "hcma-audit-watcher",
 }
 # The dashboard journal can also be read (read-only); restart/stop is NOT allowed.
-SERVICIOS_JOURNAL = SERVICIOS | {"hcma-dashboard"}
-ACCIONES = {"restart", "start", "stop"}
+JOURNAL_SERVICES = SERVICES | {"hcma-dashboard"}
+ACTIONS = {"restart", "start", "stop"}
 
 # H4 (#129) + #132: el CICLO DE VIDA (stop/restart/start) de un servicio de DETECCIÓN degrada la
 # capa que vigila al agente; NO es una acción de un solo admin. Se exige quórum firmado (acciones
@@ -103,7 +103,25 @@ MONITOR_UID = _monitor_uid()
 MIB = 1024 * 1024
 
 
-def _detection_action_allowed(servicio):
+import functools as _ctl_compat_functools
+
+
+def _accept_legacy_ctl_keywords(function):
+    """Accept the original parameter names for Python callers."""
+    @_ctl_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in (("servicio", "service"), ("accion", "action"),
+                         ("nombre", "name"), ("motivo", "reason")):
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_ctl_keywords
+def _detection_action_allowed(service):
     """¿El stop/restart/start de `servicio` está permitido para esta invocación?
 
     - No-detección: sí (el dashboard puede reiniciar/detener su propio stack no-crítico).
@@ -111,7 +129,7 @@ def _detection_action_allowed(servicio):
       que es el ejecutor de la acción gobernada (`detener_servicio`/`reiniciar_servicio`/
       `iniciar_servicio`) tras alcanzar quórum. #132: cubre también restart/start.
     """
-    if servicio not in DETECTION_SERVICES:
+    if service not in DETECTION_SERVICES:
         return True
     sudo_uid = os.environ.get("SUDO_UID")
     try:
@@ -125,9 +143,10 @@ def _fail(msg):
     sys.exit(2)
 
 
-def _int(s, nombre):
+@_accept_legacy_ctl_keywords
+def _int(s, name):
     if not isinstance(s, str) or not s.isdigit():
-        _fail(f"{nombre} must be a positive integer, received: {s!r}")
+        _fail(f"{name} must be a positive integer, received: {s!r}")
     return int(s)
 
 
@@ -139,14 +158,15 @@ def _memtotal_mib():
     return 0
 
 
-def cmd_servicio(accion, servicio):
-    if accion not in ACCIONES:
-        _fail(f"invalid action: {accion}")
-    if servicio not in SERVICIOS:
-        _fail(f"service not allowed: {servicio}")
-    if not _detection_action_allowed(servicio):
-        _fail(f"{accion} de {servicio} (detección) exige quórum firmado; denegado para esta invocación")
-    r = subprocess.run(["systemctl", accion, servicio + ".service"],
+@_accept_legacy_ctl_keywords
+def cmd_service(action, service):
+    if action not in ACTIONS:
+        _fail(f"invalid action: {action}")
+    if service not in SERVICES:
+        _fail(f"service not allowed: {service}")
+    if not _detection_action_allowed(service):
+        _fail(f"{action} de {service} (detección) exige quórum firmado; denegado para esta invocación")
+    r = subprocess.run(["systemctl", action, service + ".service"],
                        capture_output=True, text=True)
     if r.returncode != 0:
         sys.stderr.write((r.stderr or r.stdout or f"exit {r.returncode}").strip())
@@ -154,15 +174,16 @@ def cmd_servicio(accion, servicio):
     print("ok")
 
 
-def cmd_journal(servicio):
+@_accept_legacy_ctl_keywords
+def cmd_journal(service):
     """Return the tail of a service journal (why it failed or stopped).
 
     Runs as root (via sudo NOPASSWD), so it can read the system journal even if the
     dashboard is not in the adm/systemd-journal group. Allowlist: the same controlled services.
     """
-    if servicio not in SERVICIOS_JOURNAL:
-        _fail(f"service not allowed: {servicio}")
-    r = subprocess.run(["journalctl", "-u", servicio + ".service", "-n", "40",
+    if service not in JOURNAL_SERVICES:
+        _fail(f"service not allowed: {service}")
+    r = subprocess.run(["journalctl", "-u", service + ".service", "-n", "40",
                         "--no-pager", "-o", "short"],
                        capture_output=True, text=True, timeout=10)
     if r.returncode != 0:
@@ -171,7 +192,7 @@ def cmd_journal(servicio):
     sys.stdout.write(r.stdout)
 
 
-def _leer_config():
+def _read_config():
     with open(CONFIG, encoding="utf-8") as f:
         return json.load(f)
 
@@ -200,7 +221,7 @@ def cmd_gpu_status():
 
 
 def cmd_vm_get():
-    cfg = _leer_config()
+    cfg = _read_config()
     mc = cfg.get("machine-config", {})
     # also expose the actual limit so the dashboard can show bounds
     techo = max(256, _memtotal_mib() - 2048)
@@ -233,7 +254,7 @@ def cmd_vm_set(vcpu_s, mem_s, smt_s):
     if mem % 64 != 0:
         _fail("mem_size_mib must be a multiple of 64")
 
-    cfg = _leer_config()
+    cfg = _read_config()
     cfg["machine-config"] = {"vcpu_count": vcpu, "mem_size_mib": mem, "smt": smt}
 
     # 1) back up the current config (for rollback)
@@ -263,7 +284,7 @@ def cmd_vm_set(vcpu_s, mem_s, smt_s):
     r = subprocess.run(["systemctl", "daemon-reload"], capture_output=True, text=True)
     if r.returncode != 0:
         _rollback(backup, r.stderr or r.stdout or f"daemon-reload exit {r.returncode}")
-    r = subprocess.run(["systemctl", "restart", SERVICIO_VM],
+    r = subprocess.run(["systemctl", "restart", VM_SERVICE],
                        capture_output=True, text=True)
     if r.returncode != 0:
         _rollback(backup, r.stderr or r.stdout or f"exit {r.returncode}")
@@ -272,7 +293,7 @@ def cmd_vm_set(vcpu_s, mem_s, smt_s):
     import time
     for _ in range(20):
         time.sleep(0.25)
-        a = subprocess.run(["systemctl", "is-active", SERVICIO_VM],
+        a = subprocess.run(["systemctl", "is-active", VM_SERVICE],
                            capture_output=True, text=True).stdout.strip()
         if a == "active":
             print(json.dumps({"ok": True, "vcpu_count": vcpu,
@@ -281,7 +302,8 @@ def cmd_vm_set(vcpu_s, mem_s, smt_s):
     _rollback(backup, "the VM did not remain active after restart")
 
 
-def _rollback(backup, motivo):
+@_accept_legacy_ctl_keywords
+def _rollback(backup, reason):
     try:
         if os.path.exists(backup):
             os.replace(backup, CONFIG)
@@ -293,8 +315,8 @@ def _rollback(backup, motivo):
     except Exception:
         pass
     subprocess.run(["systemctl", "daemon-reload"], check=False)
-    subprocess.run(["systemctl", "restart", SERVICIO_VM], check=False)
-    sys.stderr.write(f"vm-set failed ({motivo}); rollback applied\n")
+    subprocess.run(["systemctl", "restart", VM_SERVICE], check=False)
+    sys.stderr.write(f"vm-set failed ({reason}); rollback applied\n")
     sys.exit(1)
 
 
@@ -303,10 +325,10 @@ def main():
     if not argv:
         _fail("usage: hcma-ctl <restart|start|stop> <service> | journal <service> | vm-get | vm-set <vcpu> <mem_mib> <smt>")
     cmd = argv[0]
-    if cmd in ACCIONES:
+    if cmd in ACTIONS:
         if len(argv) != 2:
             _fail("usage: hcma-ctl <restart|start|stop> <service>")
-        cmd_servicio(cmd, argv[1])
+        cmd_service(cmd, argv[1])
     elif cmd == "journal":
         if len(argv) != 2:
             _fail("usage: hcma-ctl journal <service>")
@@ -321,6 +343,23 @@ def main():
         cmd_gpu_status()
     else:
         _fail(f"unknown command: {cmd}")
+
+
+# Historical Python API names; command-line commands are unchanged.
+_VMM_ACTIVO = _ACTIVE_VMM
+_legacy_VMM_ACTIVO = _VMM_ACTIVO
+SERVICIO_VM = VM_SERVICE
+LEGACY_SERVICIO_VM = SERVICIO_VM
+SERVICIOS = SERVICES
+LEGACY_SERVICIOS = SERVICIOS
+SERVICIOS_JOURNAL = JOURNAL_SERVICES
+LEGACY_SERVICIOS_JOURNAL = SERVICIOS_JOURNAL
+ACCIONES = ACTIONS
+LEGACY_ACCIONES = ACCIONES
+cmd_servicio = cmd_service
+legacy_cmd_servicio = cmd_servicio
+_leer_config = _read_config
+_legacy_leer_config = _leer_config
 
 
 if __name__ == "__main__":

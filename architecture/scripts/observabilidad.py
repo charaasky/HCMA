@@ -4,7 +4,7 @@
 """Observabilidad mínima: ledger de errores/eventos en JSON-lines, por componente.
 
 Un registro por línea: {ts, componente, nivel, error, contexto}. Apend-only y legible
-por el dashboard vía /api/errores. No es un tracing completo: es el piso honesto para
+por el dashboard vía /api/errors. No es un tracing completo: es el piso honesto para
 dejar de estar ciego a los errores que hoy se tragan (except ... pass) o se pierden
 en stderr sin estructura.
 

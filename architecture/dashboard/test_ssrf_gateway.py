@@ -32,7 +32,7 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def _resolver(mapping):
+def _make_resolver(mapping):
     def fake(host, port, *a, **k):
         ips = mapping[host.lower()]
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in ips]
@@ -45,7 +45,7 @@ PRIVADOS = ["https://127.0.0.1/x", "https://localhost/x", "https://169.254.169.2
 
 print("=== [1] _ssrf_target_allowed: destinos privados bloqueados, públicos permitidos ===")
 real = socket.getaddrinfo
-socket.getaddrinfo = _resolver({"openrouter.ai": ["104.18.2.115"], "api.openai.com": ["162.159.140.245"]})
+socket.getaddrinfo = _make_resolver({"openrouter.ai": ["104.18.2.115"], "api.openai.com": ["162.159.140.245"]})
 try:
     for u in PRIVADOS:
         check("bloquea " + u, G._ssrf_target_allowed(u) is False)
@@ -57,7 +57,7 @@ finally:
     socket.getaddrinfo = real
 
 print("\n=== [2] hostname público que RESUELVE a IP privada (DNS interno) ===")
-socket.getaddrinfo = _resolver({"evil.example": ["10.0.0.9"], "mixto.example": ["93.184.216.34", "127.0.0.1"]})
+socket.getaddrinfo = _make_resolver({"evil.example": ["10.0.0.9"], "mixto.example": ["93.184.216.34", "127.0.0.1"]})
 try:
     check("evil.example -> 10.0.0.9 bloqueado", G._ssrf_target_allowed("https://evil.example/x") is False)
     check("mixto (pública + 127.0.0.1) bloqueado", G._ssrf_target_allowed("https://mixto.example/x") is False)
@@ -100,7 +100,7 @@ def espia(addr, *a, **k):
     visto["addr"] = addr
     raise OSError("espía")
 socket.create_connection = espia
-socket.getaddrinfo = _resolver({"ok.example": ["93.184.216.34"]})
+socket.getaddrinfo = _make_resolver({"ok.example": ["93.184.216.34"]})
 try:
     try:
         G._PinnedHTTPSConnection("ok.example", 443, timeout=3).connect()
@@ -135,7 +135,7 @@ def espia2(addr, *a, **k):
     visto2["addr"] = addr
     raise OSError("espía")
 socket.create_connection = espia2
-socket.getaddrinfo = _resolver({"llm.local": ["127.0.0.1"]})
+socket.getaddrinfo = _make_resolver({"llm.local": ["127.0.0.1"]})
 try:
     try:
         G._PinnedHTTPConnection("llm.local", 8080, timeout=3).connect()

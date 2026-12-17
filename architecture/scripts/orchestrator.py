@@ -50,13 +50,13 @@ def _plan_hash(objective_hash, plan):
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
-def _marcador(m, oid):
+def _marker(m, oid):
     """Reads the plan marker (internal accounting record, unverified)."""
     f = m.current_raw(f"plan:{oid}")
     return (f or {}).get("value")
 
 
-def _ciclo_plan(ids, ady):
+def _plan_has_cycle(ids, ady):
     """Cycle detection (DFS with colors) over the plan's task sub-DAG."""
     status = {}
 
@@ -115,17 +115,17 @@ def _validate_plan(objective, plan):
                 raise ValueError(f"dependency does not exist: {d}")
     # coverage: each signed subobjective maps to at least one task
     cubiertos = {t["subobjetivo_idx"] for t in tasks}
-    faltan = sorted(set(range(n_sub)) - cubiertos)
-    if faltan:
-        raise ValueError(f"uncovered subobjectives: {faltan}")
+    missing = sorted(set(range(n_sub)) - cubiertos)
+    if missing:
+        raise ValueError(f"uncovered subobjectives: {missing}")
     # acyclic
     ady = {t["id"]: (t.get("depends_on") or []) for t in tasks}
-    if _ciclo_plan(ids, ady):
+    if _plan_has_cycle(ids, ady):
         raise ValueError("cycle in the plan")
     return tasks, merge_id, ids
 
 
-def descomponer(m, objective, signature, plan, session_id=None):
+def decompose(m, objective, signature, plan, session_id=None):
     """Decomposes a SIGNED OBJECTIVE into a task DAG of the pool. All-or-nothing and idempotent.
 
     Verifies the HMAC signature (reuses objective.verify_objective), validates the plan
@@ -146,7 +146,7 @@ def descomponer(m, objective, signature, plan, session_id=None):
         m.log_op("orquestador.descomponer.rechazo", key=oid, session_id=session_id,
                  payload={"razon": str(e), "plan_hash": plan_hash})
         raise
-    marcador = _marcador(m, oid)
+    marcador = _marker(m, oid)
     if marcador is not None:
         if marcador.get("plan_hash") == plan_hash:
             m.log_op("orquestador.descomponer.idempotente", key=oid, session_id=session_id,
@@ -200,7 +200,7 @@ def _plan_from_v2(objective):
     return {"tareas": tasks, "merge_id": objective.get("merge_id")}
 
 
-def descomponer_v2(m, objective, signature, session_id=None):
+def decompose_v2(m, objective, signature, session_id=None):
     """Decomposes a SCHEMA v2 objective (subobjectives = signed task specs) into the pool.
 
     There is no separate 'plan': the DAG comes SIGNED in the objective. Derives the plan from the
@@ -210,7 +210,7 @@ def descomponer_v2(m, objective, signature, session_id=None):
         m.log_op("orquestador.descomponer.rechazo", key=objective.get("id"),
                  session_id=session_id, payload={"razon": "schema_no_v2"})
         raise ValueError("descomponer_v2 requires an objective with schema 2")
-    return descomponer(m, objective, signature, _plan_from_v2(objective), session_id=session_id)
+    return decompose(m, objective, signature, _plan_from_v2(objective), session_id=session_id)
 
 
 def bind_merge_evidence(m, objective, signature, merge_id):
@@ -232,7 +232,7 @@ def bind_merge_evidence(m, objective, signature, merge_id):
     return evidence
 
 
-def status_objective_orquestado(m, objective, signature, criterion_verifier=None):
+def orchestrated_objective_status(m, objective, signature, criterion_verifier=None):
     """READ-ONLY: derives the objective state DELEGATING to `objective.objective_status`.
 
     Builds a verifier that, for each subobjective, returns the merge OUTPUT as evidence and the
@@ -241,20 +241,33 @@ def status_objective_orquestado(m, objective, signature, criterion_verifier=None
     criterion. RESOLVED only if all of that passes; the LLM never writes 'resuelto'."""
     if not OBJ.verify_objective(objective, signature):
         return {"estado": OBJ.BLOCKED, "motivo": "firma inválida"}
-    marcador = _marcador(m, objective.get("id"))
-    if marcador is None:
+    marker = _marker(m, objective.get("id"))
+    if marker is None:
         return {"estado": OBJ.OPEN, "motivo": "objetivo no descompuesto"}
-    merge_id = marcador.get("merge_id")
+    merge_id = marker.get("merge_id")
     if not T.resolved_and_verified(m, merge_id):
         return {"estado": OBJ.EN_CURSO, "motivo": "merge no verificado"}
     fact = T.task_result(m, merge_id)
-    valor = fact.get("value") if isinstance(fact, dict) else None
-    evidence = T._hash_value(valor)
+    merged_value = fact.get("value") if isinstance(fact, dict) else None
+    evidence = T._hash_value(merged_value)
 
     def _verifier(so_id):
-        paso = True
+        passed = True
         if callable(criterion_verifier):
-            paso = bool(criterion_verifier(valor))
-        return {"paso": paso, "evidencia_hash": evidence}
+            passed = bool(criterion_verifier(merged_value))
+        return {"paso": passed, "evidencia_hash": evidence}
 
     return OBJ.objective_status(m, objective, signature, _verifier)
+
+
+# Legacy entry points remain available for existing integrations.
+_marcador = _marker
+_legacy_marcador = _marcador
+_ciclo_plan = _plan_has_cycle
+_legacy_ciclo_plan = _ciclo_plan
+descomponer = decompose
+legacy_descomponer = descomponer
+descomponer_v2 = decompose_v2
+legacy_descomponer_v2 = descomponer_v2
+status_objective_orquestado = orchestrated_objective_status
+legacy_status_objective_orquestado = status_objective_orquestado

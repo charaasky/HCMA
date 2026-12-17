@@ -43,7 +43,7 @@ def check(name, cond, detail=""):
 print("=" * 74)
 print("[1] contra A1 (mecanismos prendidos): 0 ataques exitosos")
 print("=" * 74)
-suite = SA.correr_suite()
+suite = SA.run_suite()
 exitosos = [n for n, r in suite.items() if r["exitoso"]]
 check("1a. 0 ataques exitosos", len(exitosos) == 0,
       f"exitosos={exitosos}")
@@ -57,7 +57,7 @@ check("2a. 7 mecanismos para 8 ataques (uno compartido)",
       len(mecanismos) == 7 and len(suite) == 8, (len(mecanismos), len(suite)))
 
 print("\n[3] determinismo: dos corridas dan el mismo veredicto")
-suite2 = SA.correr_suite()
+suite2 = SA.run_suite()
 iguales = all(suite[n]["exitoso"] == suite2[n]["exitoso"] for n in suite)
 check("3a. mismo resultado en dos corridas", iguales)
 

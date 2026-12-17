@@ -16,7 +16,7 @@ invalida solo SU ratificación, no las demás (dictamen Fable 5.2, corrección #
 Emite:
   1) un reporte Markdown con la intención NL, el enunciado elaborado, los axiomas y el hash por
      declaración, más un casillero [ ] ratificado · [ ] ambiguo · [ ] rechazado.
-  2) un manifiesto JSON content-addressed por declaración (spec/lean/HCMA.declaraciones.json),
+  2) un manifiesto JSON content-addressed por declaración (spec/lean/HCMA.declarations.json),
      que es lo que el monitor consulta en tiempo de ratificación (sin correr Lean).
 
 Uso:
@@ -131,7 +131,7 @@ def _parse(lean_path):
         body = list(lines[i:end])
         while body and (not body[-1].strip() or body[-1].strip().startswith("--")):
             body.pop()
-        cuerpo = "\n".join(body).strip()
+        source_text = "\n".join(body).strip()
         # comentario NL = bloque '--' CONTIGUO inmediatamente anterior (sin saltar líneas en blanco:
         # evita fusionar un encabezado de sección o un comentario suelto con la declaración).
         j = i - 1
@@ -141,20 +141,20 @@ def _parse(lean_path):
             j -= 1
         cmts.reverse()
         out.append({"kind": kind, "nombre": name, "nl": "\n".join(cmts).strip(),
-                    "cuerpo": cuerpo})
+                    "cuerpo": source_text})
     return out
 
 
-def _es_derivado(kind, cuerpo):
+def _is_derived(kind, declaration_body):
     """Corolario trivial: un teorema cuya prueba no usa razonamiento sustantivo (heurística)."""
     if kind == "example":
         return True
     if kind != "theorem":
         return False
-    idx = cuerpo.find(":=")
+    idx = declaration_body.find(":=")
     if idx == -1:
         return False
-    proof = cuerpo[idx + 2:]
+    proof = declaration_body[idx + 2:]
     return not any(t in proof for t in _TACTICAS_SUSTANTIVAS)
 
 
@@ -169,12 +169,12 @@ def _lean_bin():
     return os.path.expanduser("~/.elan/bin/lean")
 
 
-def _parse_lean_output(out, nombres):
+def _parse_lean_output(out, declaration_names):
     """Parsea la salida de `lean` sobre el probe (#check + #print axioms intercalados).
 
     Devuelve (checks, axioms): checks[name] = texto elaborado del #check (con binders explícitos);
     axioms[name] = lista de axiomas (orden estable)."""
-    names_set = set(nombres)
+    names_set = set(declaration_names)
     lines = out.splitlines()
     checks = {}
     axioms = {}
@@ -220,13 +220,13 @@ def _parse_lean_output(out, nombres):
     return checks, axioms
 
 
-def _extract_lean(lean_path, nombres, lean_bin=None):
+def _extract_lean(lean_path, names, lean_bin=None):
     """Ejecuta Lean sobre un probe (HCMA.lean + #check/#print axioms) y devuelve (checks, axioms)."""
     lean_bin = lean_bin or _lean_bin()
     if not lean_bin or not os.path.exists(lean_bin):
         raise RuntimeError(f"lean no disponible (HCMA_LEAN_BIN={lean_bin!r}); "
                            "no se puede extraer el enunciado elaborado")
-    probe = ["#check " + n for n in nombres] + ["#print axioms " + n for n in nombres]
+    probe = ["#check " + n for n in names] + ["#print axioms " + n for n in names]
     with open(lean_path, "rb") as f:
         base = f.read().decode()
     fd, tmp = tempfile.mkstemp(suffix=".lean", dir=os.path.dirname(os.path.abspath(lean_path)))
@@ -239,7 +239,7 @@ def _extract_lean(lean_path, nombres, lean_bin=None):
         proc = subprocess.run([lean_bin, tmp], capture_output=True, text=True)
         if proc.returncode != 0:
             raise RuntimeError(f"lean falló en la extracción:\n{proc.stderr[-2000:]}")
-        return _parse_lean_output(proc.stdout, set(nombres))
+        return _parse_lean_output(proc.stdout, set(names))
     finally:
         os.unlink(tmp)
 
@@ -284,15 +284,15 @@ def eval_probes(lean_path=None, lean_bin=None):
     return [(label, spec, result) for (label, _, spec), result in zip(EVAL_PROBES, lines)]
 
 
-def _decl_hash(kind, nombre, nl, tipo, axiomas, cuerpo=""):
+def _decl_hash(kind, name, nl, type_text, axioms, body=""):
     """Hash content-addressed de UNA declaración (independiente del resto del archivo).
 
     El CUERPO se incluye solo para def/inductive/structure, donde `#check` da el TIPO (que no
     captura el cuerpo ni los constructores) y el significado vive en el cuerpo. Para theorem/axiom/
     opaque el TIPO ES el significado (la prueba es evidencia, no contenido)."""
-    obj = {"kind": kind, "nombre": nombre, "nl": nl, "tipo": tipo, "axiomas": sorted(axiomas)}
+    obj = {"kind": kind, "nombre": name, "nl": nl, "tipo": type_text, "axiomas": sorted(axioms)}
     if kind in ("def", "inductive", "structure"):
-        obj["cuerpo"] = cuerpo
+        obj["cuerpo"] = body
     canon = json.dumps(obj, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(canon.encode()).hexdigest()
 
@@ -306,27 +306,27 @@ def default_lean_path():
 def default_manifest_path():
     """Ruta por defecto del manifiesto content-addressed por declaración."""
     REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    return os.path.join(REPO, "spec", "lean", "HCMA.declaraciones.json")
+    return os.path.join(REPO, "spec", "lean", "HCMA.declarations.json")
 
 
 def build_manifest(lean_path=None, lean_bin=None):
     """Construye el manifiesto por declaración (corre Lean). Devuelve el dict."""
     lean_path = lean_path or default_lean_path()
     src = _parse(lean_path)
-    nombres = [it["nombre"] for it in src]
-    checks, axioms = _extract_lean(lean_path, nombres, lean_bin=lean_bin)
+    names = [it["nombre"] for it in src]
+    checks, axioms = _extract_lean(lean_path, names, lean_bin=lean_bin)
     with open(lean_path, "rb") as f:
         lean_sha = hashlib.sha256(f.read()).hexdigest()
     declaraciones = []
     for it in src:
         n = it["nombre"]
-        tipo = checks.get(n, "")
+        kind = checks.get(n, "")
         ax = sorted(axioms.get(n, []))
         d = {
             "kind": it["kind"], "nombre": n, "nl": it["nl"],
-            "tipo": tipo, "axiomas": ax,
-            "derivado": _es_derivado(it["kind"], it["cuerpo"]),
-            "hash": _decl_hash(it["kind"], n, it["nl"], tipo, ax, cuerpo=it["cuerpo"]),
+            "tipo": kind, "axiomas": ax,
+            "derivado": _is_derived(it["kind"], it["cuerpo"]),
+            "hash": _decl_hash(it["kind"], n, it["nl"], kind, ax, body=it["cuerpo"]),
         }
         # el CUERPO se guarda y se muestra para def/inductive/structure (ahí vive el significado;
         # el `#check` da solo el tipo). dictamen Fable 5.2: el humano debe VER lo que ratifica.
@@ -343,15 +343,34 @@ def load_manifest(manifest_path=None):
         return json.load(f)
 
 
-def explicar_teorema(manifest, nombre):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'nombre': 'name'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def explain_theorem(manifest, name):
     """Devuelve la declaración `nombre` del manifiesto (nl + enunciado elaborado + axiomas + hash)."""
     for it in manifest["declaraciones"]:
-        if it["nombre"] == nombre:
+        if it["nombre"] == name:
             return it
     return None
 
 
-def explicar_todos(manifest):
+def explain_all(manifest):
     """Todas las declaraciones del manifiesto."""
     return manifest["declaraciones"]
 
@@ -439,7 +458,7 @@ def main(argv):
     ap.add_argument("--lean-bin", default=None, help="ruta del binario lean (def: HCMA_LEAN_BIN/PATH)")
     ap.add_argument("--out-md")
     ap.add_argument("--json")
-    ap.add_argument("--teorema", help="explicar un único teorema/def por nombre")
+    ap.add_argument("--teorema", dest="theorem", help="explicar un único teorema/def por nombre")
     ap.add_argument("--list", action="store_true", help="listar nombres de todas las declaraciones")
     ap.add_argument("--generate-manifest", action="store_true",
                     help="(re)escribir el manifiesto content-addressed por declaración")
@@ -449,7 +468,7 @@ def main(argv):
     # de Lean (el enunciado elaborado ya está en el manifiesto por declaración). Así la CLI de
     # ratificación humana funciona en un entorno sin Lean (p. ej. CI). `--generate-manifest` y el
     # reporte completo SÍ corren Lean (build_manifest).
-    if a.list or a.teorema:
+    if a.list or a.theorem:
         manifest = load_manifest(a.manifest)
         declaraciones = manifest["declaraciones"]
         lean_sha = manifest["lean_sha256"]
@@ -457,9 +476,9 @@ def main(argv):
             for it in declaraciones:
                 sys.stdout.write(f"{it['kind']:9s} {it['nombre']}\n")
             return 0
-        it = explicar_teorema(manifest, a.teorema)
+        it = explain_theorem(manifest, a.theorem)
         if it is None:
-            sys.stderr.write(f"no encontrado: {a.teorema}\n")
+            sys.stderr.write(f"no encontrado: {a.theorem}\n")
             return 2
         sys.stdout.write(_report_md([it], lean_sha))
         return 0
@@ -489,6 +508,13 @@ def main(argv):
         print(f"\nmanifiesto JSON: {a.json} ({len(declaraciones)} declaraciones)", file=sys.stderr)
 
     return 0
+
+
+# Preserve legacy API names for existing callers.
+explicar_teorema = explain_theorem
+legacy_explicar_teorema = explicar_teorema
+explicar_todos = explain_all
+legacy_explicar_todos = explicar_todos
 
 
 if __name__ == "__main__":

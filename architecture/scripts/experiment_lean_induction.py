@@ -79,7 +79,7 @@ def verify_naive(name, enunciado, test_value, context=""):
         shutil.rmtree(run_dir, ignore_errors=True)
 
 
-def correr():
+def run_experiment():
     print("=" * 78)
     print(f"INDUCCIÓN con LLM real — modelo {MODEL}")
     print("=" * 78)
@@ -132,6 +132,12 @@ def correr():
     return rows
 
 
+
+
+# Historical entry points remain available.
+correr = run_experiment
+legacy_correr = correr
+
 if __name__ == "__main__":
-    correr()
+    run_experiment()
     report_cost()

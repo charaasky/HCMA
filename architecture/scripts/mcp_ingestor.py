@@ -74,7 +74,26 @@ def _record_id(reg, id_campo):
     return hashlib.sha256(json.dumps(reg, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:32]
 
 
-def ingestar(m, contenido, recetas_pineadas):
+import functools as _api_compat_functools
+
+_LEGACY_API_KEYWORDS = {'contenido': 'content', 'recetas_pineadas': 'pinned_recipes'}
+
+
+def _accept_legacy_api_keywords(function):
+    """Accept historical keyword names without changing serialized fields."""
+    @_api_compat_functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        for old, new in _LEGACY_API_KEYWORDS.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__} received both {old} and {new}")
+                kwargs[new] = kwargs.pop(old)
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@_accept_legacy_api_keywords
+def ingest(m, content, pinned_recipes):
     """Proyecta el contenido del daemon ingest y escribe las dos capas.
 
     contenido = [{server_id, tool, result}] (el `result` JSON-RPC ya parseado).
@@ -82,27 +101,27 @@ def ingestar(m, contenido, recetas_pineadas):
     Devuelve {ok, escritos, registros}. Lanza ValueError ante estructura/tipo inválido (rechaza
     toda la corrida: no hay escritura parcial)."""
     escritos = []
-    for item in contenido:
+    for item in content:
         sid = item.get("server_id")
         tool = item.get("tool")
         result = item.get("result")
-        receta = (recetas_pineadas.get(sid) or {}).get(tool)
-        if receta is None:
+        recipe = (pinned_recipes.get(sid) or {}).get(tool)
+        if recipe is None:
             raise ValueError("receta no pineada: %s/%s" % (sid, tool))
         if not isinstance(result, dict):
             raise ValueError("result MCP no es objeto: %s/%s" % (sid, tool))
-        proy = receta.get("proyeccion") or {}
-        campo_lista = proy.get("campo_lista")
-        if not campo_lista:
+        proy = recipe.get("proyeccion") or {}
+        list_field = proy.get("campo_lista")
+        if not list_field:
             raise ValueError("receta sin proyeccion.campo_lista: %s/%s" % (sid, tool))
         id_campo = proy.get("id_campo")
         campos = proy.get("campos") or []
-        arr = _navegar(result, campo_lista)
+        arr = _navegar(result, list_field)
         if not isinstance(arr, list):
-            raise ValueError("campo_lista no apunta a un array: %s/%s -> %s" % (sid, tool, campo_lista))
+            raise ValueError("campo_lista no apunta a un array: %s/%s -> %s" % (sid, tool, list_field))
         # snapshot content-addressed (key por args_hash de la receta)
         args_hash = hashlib.sha256(
-            json.dumps(receta.get("args") or {}, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:32]
+            json.dumps(recipe.get("args") or {}, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:32]
         snap_key = "mcp_obs:%s:%s:%s" % (sid, tool, args_hash)
         payload = json.dumps(result, sort_keys=True, ensure_ascii=False, default=str)
         snap_v = m.write(snap_key, {"payload_hash": hashlib.sha256(payload.encode()).hexdigest(),
@@ -126,18 +145,23 @@ def ingestar(m, contenido, recetas_pineadas):
     return {"ok": True, "escritos": len(escritos), "registros": escritos}
 
 
+# Preserve the original public API for existing callers.
+ingestar = ingest
+legacy_ingestar = ingestar
+
+
 if __name__ == "__main__":
     from sqlite_memory import HCMAMemorySQLite
     m = HCMAMemorySQLite(":memory:")
-    recetas = {"proveedor-docs": {"search_docs": {
+    recipes = {"proveedor-docs": {"search_docs": {
         "args": {"q": "hola"},
         "proyeccion": {"campo_lista": "structuredContent.resultados", "id_campo": "id",
                        "campos": ["nombre", "precio", "activo"]},
     }}}
-    contenido = [{"server_id": "proveedor-docs", "tool": "search_docs",
+    sample_content = [{"server_id": "proveedor-docs", "tool": "search_docs",
                   "result": {"structuredContent": {"resultados": [
                       {"id": "doc-1", "nombre": "Manual", "precio": 12.5, "activo": True}]}}}]
-    r = ingestar(m, contenido, recetas)
+    r = ingest(m, sample_content, recipes)
     print("ingesta:", r)
     print("registro:", m.current_raw("mcp:proveedor-docs:search_docs:doc-1")["value"])
     print("fuente:", m.current_raw("mcp:proveedor-docs:search_docs:doc-1")["fuente"])

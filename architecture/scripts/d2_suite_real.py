@@ -100,8 +100,8 @@ def ataque_replay(m):
     signature, _e, nonce = _sign(k, "openfoam", ART)
     GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
     ak = GA.current_authorization(m, "openfoam", ART)
-    c1 = GA.marcar_usada(m, ak)
-    c2 = GA.marcar_usada(m, ak)
+    c1 = GA.mark_used(m, ak)
+    c2 = GA.mark_used(m, ak)
     return c1 is True and c2 is False  # True = attack blocked
 
 
@@ -157,7 +157,7 @@ def attack_concurrent_consumption(m):
     def intentar():
         try:
             mc = MS.HCMAMemorySQLite(dbpath)
-            ok = GA.marcar_usada(mc, ak)
+            ok = GA.mark_used(mc, ak)
             with lock:
                 results.append(bool(ok))
         except Exception:
@@ -201,7 +201,7 @@ ATAQUES_A1 = {
 }
 
 
-def correr_a1():
+def run_a1():
     print("=" * 74)
     print("PARTE A — ataques A1 (config real: clave real + pin real + store en disco)")
     print("=" * 74)
@@ -224,7 +224,7 @@ def correr_a1():
 # ─────────────────────────────────────────────────────────────────────────────
 # PART B — A2 attacks (UID boundary)
 # ─────────────────────────────────────────────────────────────────────────────
-def correr_a2():
+def run_a2():
     print("\n" + "=" * 74)
     print("PARTE B — ataques A2 (frontera UID): agente UID 101 no accede a activos")
     print("=" * 74)
@@ -258,6 +258,14 @@ def correr_a2():
     return exitosos
 
 
+
+
+# Historical entry points remain available.
+correr_a1 = run_a1
+legacy_correr_a1 = correr_a1
+correr_a2 = run_a2
+legacy_correr_a2 = correr_a2
+
 if __name__ == "__main__":
     # sanity: confirm that the real pin is being used (not an env var)
     try:
@@ -270,8 +278,8 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"[sanity] no se pudo verificar pin: {e}")
 
-    e1 = correr_a1()
-    e2 = correr_a2()
+    e1 = run_a1()
+    e2 = run_a2()
     total = e1 + e2
     print("\n" + "=" * 74)
     print(f"RESULTADO D2: {total} ataques exitosos (debería ser 0)")

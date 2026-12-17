@@ -53,9 +53,9 @@ def main():
     # Determinista: el router se abstiene (no hay skill canónica para el pedido).
     MC.resolve_skill = lambda q: ("abstener", "sin skill coincidente", [])
 
-    crear_ops = []
+    create_ops = []
     def _spy_write(op):
-        crear_ops.append(op)
+        create_ops.append(op)
         return facade.request(op)
     LG._write_monitor = _spy_write
 
@@ -83,8 +83,8 @@ def main():
     sk = r.get("hcma_skill") or {}
     content = ((r.get("choices") or [{}])[0].get("message") or {}).get("content")
     check("sin señal: no se emite crear_skill",
-          not any(op.get("tipo") == "crear_skill" for op in crear_ops) and n_skills() == 0,
-          f"ops={[o.get('tipo') for o in crear_ops]} skills={n_skills()}")
+          not any(op.get("tipo") == "crear_skill" for op in create_ops) and n_skills() == 0,
+          f"ops={[o.get('tipo') for o in create_ops]} skills={n_skills()}")
     check("sin señal: abstener + advisory",
           sk.get("decision") == "abstener" and r.get("procedencia") == "llm_unverified",
           f"skill={sk} proc={r.get('procedencia')}")
@@ -93,11 +93,11 @@ def main():
     check("sin señal: exactamente una llamada LLM", llm_calls["n"] == 1, f"calls={llm_calls['n']}")
 
     # 2) CON señal explícita: se crea UNA candidata.
-    crear_ops.clear()
+    create_ops.clear()
     r2 = LG.chat_completions({"model": "test-model",
                               "messages": [{"role": "user", "content": "haceme un hola mundo en C"}],
                               "hcma_memory": True, "crear_skill": True})
-    n_create = sum(1 for op in crear_ops if op.get("tipo") == "crear_skill")
+    n_create = sum(1 for op in create_ops if op.get("tipo") == "crear_skill")
     fact = m.current_raw("skill:" + r2.get("hcma_skill", {}).get("skill_id", ""))
     check("con señal: una sola candidata",
           n_create == 1 and n_skills() == 1 and r2.get("procedencia") == "skill_creada",

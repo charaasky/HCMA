@@ -101,11 +101,11 @@ def test_default_verify_detects_coherent_prefix_tamper():
     fact cambiados a la vez, hash intacto), que el incremental (full=False) NO ve."""
     d = tempfile.mkdtemp()
     m, anchor = _setup(d)
-    firma_seq = m.verify(full=True)["ancla"]["firma_seq"]
+    signature_seq = m.verify(full=True)["ancla"]["firma_seq"]
     m._drop_appendonly_triggers()
     row = m.conn.execute(
         "SELECT seq, version, payload FROM facts_log WHERE op='write' AND version>0 AND seq<? "
-        "ORDER BY seq LIMIT 1", (firma_seq,)).fetchone()
+        "ORDER BY seq LIMIT 1", (signature_seq,)).fetchone()
     p = json.loads(row["payload"])
     p["val"] = "TAMPERED"
     m.conn.execute("UPDATE facts_log SET payload=? WHERE seq=?",

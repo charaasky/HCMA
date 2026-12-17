@@ -24,10 +24,10 @@ import hcma_recall as HR  # noqa: E402
 FAIL = []
 
 
-def check(nombre, cond, detalle=""):
-    print(("  ✅ " if cond else "  ❌ ") + nombre + (("  " + detalle) if detalle else ""))
+def check(name, cond, detail=""):
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  " + detail) if detail else ""))
     if not cond:
-        FAIL.append(nombre)
+        FAIL.append(name)
 
 
 def test_tokenizacion():
@@ -48,10 +48,10 @@ def test_strip_accents():
           repr(_strip_accents("क्या")))
 
 
-def _store(entidad, color, surface):
+def _store(entity_name, color, surface):
     m = HCMAMemorySQLite(os.path.join(tempfile.mkdtemp(), "h.db"))
-    m.write(f"{entidad}:color", color, source="usuario", verified=True)
-    m.create_alias(surface, entidad, source="usuario", verified=True)
+    m.write(f"{entity_name}:color", color, source="usuario", verified=True)
+    m.create_alias(surface, entity_name, source="usuario", verified=True)
     return m
 
 

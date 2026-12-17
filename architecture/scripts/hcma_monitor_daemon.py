@@ -358,7 +358,7 @@ def main():
     # (#21) identificar el socket vsock por su ruta para que el monitor le dé identidad de canal.
     vsock_sock = next((s for s, path in sockets if path == VSOCK_UDS), None)
     try:
-        MP.servir(facade, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock)
+        MP.serve(facade, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock)
     finally:
         # on exit, close and unlink the sockets (do not leave orphaned listeners)
         for sock, path in sockets + [(g, GOVERNANZA_SOCK)]:

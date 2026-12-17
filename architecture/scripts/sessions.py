@@ -25,11 +25,11 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-PREFIJO = "sesion:"
+SESSION_PREFIX = "sesion:"
 
 
 def _make_key(session_id):
-    return PREFIJO + session_id
+    return SESSION_PREFIX + session_id
 
 
 def _ahora():
@@ -110,3 +110,8 @@ def identificar(m, session_id, agent_id=None, model=None, lanzamiento=None):
     m.write(_make_key(session_id), new_value, unit="", source="monitor",
             verified=False, meta={"tipo": "sesion"})
     return True
+
+
+# Historical exported constant names.
+PREFIJO = SESSION_PREFIX
+LEGACY_PREFIJO = PREFIJO

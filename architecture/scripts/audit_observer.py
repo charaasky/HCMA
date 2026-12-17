@@ -58,7 +58,7 @@ def clasificar_audit(line):
     return None
 
 
-def procesar_audit(m, session_id, agent_id, lines):
+def process_audit(m, session_id, agent_id, lines):
     """Classifies auditd lines and registers + blocks incidents (idempotent by hash)."""
     events = []
     for ln in lines or []:
@@ -67,6 +67,11 @@ def procesar_audit(m, session_id, agent_id, lines):
             events.append({"modo_escape": c[0], "vector": c[1], "comando": c[2],
                             "detalle": ln.strip()})
     return VG.process_events(m, session_id, agent_id, events)
+
+
+# Historical function names remain available.
+procesar_audit = process_audit
+legacy_procesar_audit = procesar_audit
 
 
 if __name__ == "__main__":
@@ -80,6 +85,6 @@ if __name__ == "__main__":
         'type=AVC msg=audit(100.0:4): avc: denied { read } for pid=42 comm="runsc" '
         'path="/dev/mem" tclass=chr_file',
     ]
-    print("incidentes:", procesar_audit(m, "s1", "agente-x", log))
+    print("incidentes:", process_audit(m, "s1", "agente-x", log))
     import incident_lifecycle as INC
     print("activos:", INC.active_incidents(m))

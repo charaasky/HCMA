@@ -73,12 +73,12 @@ def _compilar_config(raw):
     if not isinstance(raw, dict):
         raise ValueError("config: must be an object")
     servers, tools = raw.get("servers"), raw.get("tools")
-    recetas = raw.get("recetas", {})
+    recipes = raw.get("recetas", {})
     if not isinstance(servers, dict):
         raise ValueError("config: 'servers' is required (server_id to network map; {} means no servers yet)")
     if not isinstance(tools, dict):
         raise ValueError("config: 'tools' is required (server_id to pinned tool map)")
-    if not isinstance(recetas, dict):
+    if not isinstance(recipes, dict):
         raise ValueError("config: 'recetas' must be an object (server_id to pinned recipe map)")
 
     out_servers = {}
@@ -132,13 +132,13 @@ def _compilar_config(raw):
                 "descripcion": ts.get("descripcion", "") or "",
                 "riesgo": ts.get("riesgo", 1),
             }
-    out_recetas = {}
-    for sid, rmap in recetas.items():
+    recipe_output = {}
+    for sid, rmap in recipes.items():
         if sid not in out_servers:
             raise ValueError("config: recetas[%s] has no corresponding server" % sid)
         if not isinstance(rmap, dict):
             raise ValueError("recetas[%s]: must be an object" % sid)
-        out_recetas[sid] = {}
+        recipe_output[sid] = {}
         for tool, rs in rmap.items():
             if not isinstance(tool, str) or not _RE_TOOL.match(tool):
                 raise ValueError("recetas[%s]: invalid tool %r" % (sid, tool))
@@ -150,13 +150,13 @@ def _compilar_config(raw):
             args = rs.get("args")
             if not isinstance(args, dict):
                 raise ValueError("recetas[%s][%s]: args must be a dictionary" % (sid, tool))
-            out_recetas[sid][tool] = {
+            recipe_output[sid][tool] = {
                 "hash_schema": hs,
                 "args": args,
                 "input_schema": rs.get("input_schema") if isinstance(rs.get("input_schema"), dict) else {},
                 "output_schema": rs.get("output_schema") if isinstance(rs.get("output_schema"), dict) else {},
             }
-    return {"servers": out_servers, "tools": out_tools, "recetas": out_recetas}
+    return {"servers": out_servers, "tools": out_tools, "recetas": recipe_output}
 
 
 _CFG_CACHE = {"mtime": None, "cfg": None}
@@ -234,8 +234,8 @@ def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=N
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = {"content-type": "application/json", "accept": "application/json, text/event-stream",
                "user-agent": "hcma-mcp-egress/" + VERSION, "connection": "close"}
-    key, fuente = _credencial(server)
-    if fuente == "custodia":
+    key, source = _credencial(server)
+    if source == "custodia":
         if server["auth"] == "bearer":
             headers["authorization"] = "Bearer " + key
         elif server["auth"] == "x-api-key":
@@ -254,11 +254,11 @@ def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=N
         while True:
             if time.monotonic() > deadline:
                 raise Upstream("timeout", "deadline total excedido")
-            dato = resp.read(65536)
-            if not dato:
+            datum = resp.read(65536)
+            if not datum:
                 break
-            chunks.append(dato)
-            total += len(dato)
+            chunks.append(datum)
+            total += len(datum)
             if total > P.MAX_RESP_BODY:
                 raise Upstream("excede_tope", "respuesta excede %d bytes" % P.MAX_RESP_BODY)
         return resp.status, dict(resp.getheaders()), b"".join(chunks)
@@ -339,21 +339,21 @@ def _audit(rec, path=None):
         print("[mcp-egress] WARNING: audit log is not writable: %s" % e, file=sys.stderr, flush=True)
 
 
-def _register_ledger(intent, nonce, epoca, hash_accion, tool_id="mcp"):
+def _register_ledger(intent, nonce, epoch, action_hash, tool_id="mcp"):
     import execution_ledger as LE
-    if hash_accion is None:
-        hash_accion = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
+    if action_hash is None:
+        action_hash = hashlib.sha256(IC.canon_intent(intent).encode("utf-8")).hexdigest()
     try:
-        LE.register_if_configured(tool_id, hash_accion, nonce, epoca)
+        LE.register_if_configured(tool_id, action_hash, nonce, epoch)
     except OSError as e:
         print("[mcp-egress] WARNING: execution ledger is not writable: %s" % e, file=sys.stderr, flush=True)
 
 
-def _register_ledger_ingest(nonce, epoca, hash_accion):
+def _register_ledger_ingest(nonce, epoch, action_hash):
     """Ledger de una INGESTA (manifiesto): tool_id='mcp_ingesta', hash del manifiesto."""
     import execution_ledger as LE
     try:
-        LE.register_if_configured("mcp_ingesta", hash_accion or "", nonce, epoca)
+        LE.register_if_configured("mcp_ingesta", action_hash or "", nonce, epoch)
     except OSError as e:
         print("[mcp-egress] WARNING: ingestion ledger is not writable: %s" % e, file=sys.stderr, flush=True)
 
@@ -441,9 +441,9 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
             # light input check (los 'required' del schema pineado deben estar presentes)
             req = (pinned["input_schema"] or {}).get("required")
             if isinstance(req, list):
-                faltan = [r for r in req if r not in args]
-                if faltan:
-                    raise Blocked("faltan argumentos requeridos: %s" % sorted(faltan))
+                missing = [r for r in req if r not in args]
+                if missing:
+                    raise Blocked("faltan argumentos requeridos: %s" % sorted(missing))
 
             # flujo: initialize (capturar session) -> tools/call
             st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
@@ -463,12 +463,12 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                      "sha256_in": hashlib.sha256(content).hexdigest()}, content)
 
         if op == "ingest":
-            recetas = meta.get("recetas")
-            if not isinstance(recetas, list) or not recetas:
+            recipes = meta.get("recetas")
+            if not isinstance(recipes, list) or not recipes:
                 raise Blocked("ingest requiere 'recetas' (lista no vacía)")
-            resultados = []
-            contenido = []
-            for r in recetas:
+            results = []
+            ingested_content = []
+            for r in recipes:
                 if not isinstance(r, dict):
                     raise Blocked("cada receta del manifiesto debe ser dict")
                 sid, tool, hs, args = r.get("server_id"), r.get("tool"), r.get("hash_schema"), r.get("args")
@@ -487,13 +487,13 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                 if args != pinned.get("args"):
                     raise Blocked("args difieren del pineado: %s/%s" % (sid, tool))
                 st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
-                resultados.append({
+                results.append({
                     "server_id": sid, "tool": tool, "hash_schema": hs,
                     "sha256_result": hashlib.sha256(body).hexdigest(),
                     "n_bytes": len(body), "status": st,
                     "ok": err is None, "error": str(err)[:300] if err else None,
                 })
-                contenido.append({"server_id": sid, "tool": tool, "result": result})
+                ingested_content.append({"server_id": sid, "tool": tool, "result": result})
                 _audit({"ts": round(time.time(), 3), "peer_uid": peer_uid, "op": op,
                         "server_id": sid, "tool": tool, "hash_schema": hs,
                         "arg_keys": _arg_keys(args),
@@ -504,8 +504,8 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                         "total_ms": round((time.monotonic() - t0) * 1000, 1)}, audit_path)
             # efecto REAL ejecutado => ledger externo (tool_id='mcp_ingesta', hash del manifiesto)
             _register_ledger_ingest(meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
-            return ({"ok": True, "resultados": resultados},
-                    json.dumps(contenido, ensure_ascii=False).encode("utf-8"))
+            return ({"ok": True, "resultados": results},
+                    json.dumps(ingested_content, ensure_ascii=False).encode("utf-8"))
 
         raise Blocked("op desconocida")
     except Blocked as e:

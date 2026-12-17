@@ -50,7 +50,7 @@ def _hash_nonce_line(prev, nonce, tool_id, action_hash, ts, epoch):
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
-def leer_nonces(path):
+def read_nonces(path):
     """Reads the nonces log (hash-chained JSONL) and returns (registros, integra)."""
     if not os.path.exists(path):
         return [], False  # absent => finding (the fail-closed monitor would block it)
@@ -89,7 +89,7 @@ def main():
 
     # 1. execution ledger (proxy)
     try:
-        inputs, integra_ej = ExecutionLedger(ej).leer()
+        inputs, integra_ej = ExecutionLedger(ej).read()
     except OSError as e:
         hallazgo(f"cannot read the execution ledger (did you run with sudo?): {e}")
         sys.exit(1)
@@ -100,7 +100,7 @@ def main():
 
     # 2. nonces log (monitor)
     try:
-        nonces, integra_no = leer_nonces(no)
+        nonces, integra_no = read_nonces(no)
     except OSError as e:
         hallazgo(f"cannot read the nonce log (sudo?): {e}")
         sys.exit(1)
@@ -137,6 +137,11 @@ def main():
     print("RESULT: clean (no violations or broken chains)")
     print("=" * 74)
     sys.exit(0)
+
+
+# Historical function names remain available.
+leer_nonces = read_nonces
+legacy_leer_nonces = leer_nonces
 
 
 if __name__ == "__main__":

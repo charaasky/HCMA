@@ -77,7 +77,7 @@ class MergeSecurityGuardsTest(unittest.TestCase):
 
     @unittest.skipIf(app is None, "dashboard dependency psutil is unavailable")
     def test_private_document_never_reaches_shared_chunk_storage(self):
-        with patch.object(app, "_incidente_op_via_monitor") as write:
+        with patch.object(app, "_incident_op_via_monitor") as write:
             result = app._ingest_document("note.txt", "", "", "private text", "alice")
         self.assertFalse(result["ok"])
         write.assert_not_called()

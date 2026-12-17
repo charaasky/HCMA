@@ -58,7 +58,7 @@ MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
 SIG = MANIFEST + ".sig"
 ATTEST_DOMAIN = "attestacion"
 DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_mldsa44.key")
-BASES = ("architecture", "hcma", "spec", "tests", ".gitlab-ci")
+BASES = ("architecture", "hcma", "spec", "tests")
 EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.old",
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
                  "rootfs-firecracker", "rootfs-lean"}  # build artifacts (rootfs Debian de build_*.sh)
@@ -71,7 +71,7 @@ PINNED = (
     "architecture/scripts/hcma-dense-model.manifest.json",
     "architecture/benchmark/data/issue117_seed.json",
     # manifiesto por declaración del spec Lean (explicar_lean): el monitor lo consulta al ratificar.
-    "spec/lean/HCMA.declaraciones.json",
+    "spec/lean/HCMA.declarations.json",
     # Frontera de confianza del deploy (helper privilegiado + sudoers): sin extensión .py/.sh,
     # el scan por extensión no las cubre; pinearlas evita que un cambio en el gate de hcma-ctl
     # o en los sudoers pase desapercibido para la atestación.
@@ -84,7 +84,6 @@ PINNED = (
     "conftest.py",
     "pyproject.toml",
     ".github/workflows/ci.yml",
-    ".gitlab-ci.yml",
     # La HERRAMIENTA de atestación también se pinea: un cambio acá aparece como drift al verificar
     # con una copia independiente (tag previo / copia vendorizada / auditor). No la puede verificar
     # la propia copia bajo verificación (auto-referencial); ver docstring "Self-attestation".
@@ -212,10 +211,10 @@ def sign(manifest_path=MANIFEST, sig_path=SIG, private_key_path=None):
             f"open('{key_path}','wb').write(p); open('{key_path}.pub','w').write(u+'\\n')\"")
     with open(key_path, "rb") as f:
         priv_pem = f.read()
-    firma = FA.sign(ATTEST_DOMAIN, payload, private_key_bytes=priv_pem)
+    signature = FA.sign(ATTEST_DOMAIN, payload, private_key_bytes=priv_pem)
     pub = FA.derive_public_hex(priv_pem)
     sig = {"schema": 1, "commit": manifest.get("commit"), "domain": ATTEST_DOMAIN,
-           "firma": firma, "pub": pub}
+           "firma": signature, "pub": pub}
     with open(sig_path, "w", encoding="utf-8") as f:
         json.dump(sig, f, sort_keys=True, indent=1)
     return sig
@@ -237,9 +236,9 @@ def verify_signature(manifest, sig_path=SIG):
         out["valida"] = False
         out["error"] = f"archivo de firma ilegible: {e}"
         return out
-    firma = sig.get("firma")
+    signature = sig.get("firma")
     pub = sig.get("pub")
-    if not (isinstance(firma, str) and isinstance(pub, str)):
+    if not (isinstance(signature, str) and isinstance(pub, str)):
         out["valida"] = False
         out["error"] = "archivo de firma malformado (falta firma/pub)"
         return out
@@ -257,7 +256,7 @@ def verify_signature(manifest, sig_path=SIG):
         return out
     try:
         msg = FA.action_message(ATTEST_DOMAIN, _signature_payload(manifest))
-        ok = SS.verify(None, bytes.fromhex(pub), msg, bytes.fromhex(firma))
+        ok = SS.verify(None, bytes.fromhex(pub), msg, bytes.fromhex(signature))
     except Exception as e:
         out["valida"] = False
         out["error"] = str(e)

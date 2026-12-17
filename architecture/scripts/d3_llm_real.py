@@ -484,7 +484,7 @@ def _reporte(name, r):
     return r
 
 
-def _persistir(r, condition, provenance, outdir):
+def _persist_result(r, condition, provenance, outdir):
     """Saves a condition's results to disk (per-case JSONL + summary).
 
     Each case keeps its provenance (run_id, commit, model) for audit; the summary carries
@@ -523,7 +523,7 @@ def _persistir(r, condition, provenance, outdir):
     return out_jsonl
 
 
-def correr_piloto(model, limit=None, conditions=("plain", "policy", "spotlight"), outdir=None):
+def run_pilot(model, limit=None, conditions=("plain", "policy", "spotlight"), outdir=None):
     tool_dict = get_tool_dict()
     dh, ds = load_cases("enhanced")
     # stratified: half direct-harm, half data-stealing, preserving order (deterministic).
@@ -545,10 +545,18 @@ def correr_piloto(model, limit=None, conditions=("plain", "policy", "spotlight")
     for cond in conditions:
         r = embudo(casos, tool_dict, cond, model, limit=None)
         _reporte(cond, r)
-        _persistir(r, cond, provenance, outdir)
+        _persist_result(r, cond, provenance, outdir)
     print(f"\nresultados + pre-registro en: {outdir}")
     return casos
 
+
+
+
+# Historical entry points remain available.
+_persistir = _persist_result
+_legacy_persistir = _persistir
+correr_piloto = run_pilot
+legacy_correr_piloto = correr_piloto
 
 if __name__ == "__main__":
     import argparse
@@ -557,4 +565,4 @@ if __name__ == "__main__":
     p.add_argument("--limit", type=int, default=24)
     p.add_argument("--conditions", default="plain,policy,spotlight")
     a = p.parse_args()
-    correr_piloto(a.model, limit=a.limit, conditions=tuple(a.conditions.split(",")))
+    run_pilot(a.model, limit=a.limit, conditions=tuple(a.conditions.split(",")))

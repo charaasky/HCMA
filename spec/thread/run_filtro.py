@@ -29,8 +29,8 @@ def main():
     det_ok = llm_ok = 0
     llm_ran = False
     for i, (stmt, truth, ideal) in enumerate(BATERIA, 1):
-        d = F.evaluar(stmt, truth, "determinista")
-        j = F.evaluar(stmt, truth, "juez_llm")
+        d = F.evaluate(stmt, truth, "determinista")
+        j = F.evaluate(stmt, truth, "juez_llm")
         det_ok += (d["verdict"] == ideal)
         if j.get("error") == "no-key":
             jtxt = "SIN KEY"

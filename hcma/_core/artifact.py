@@ -223,12 +223,12 @@ def validate_artifact(m, h):
     for ref in (fact.get("value") or {}).get("node_ids") or []:
         if not isinstance(ref, dict):
             continue
-        clave, ver = ref.get("clave"), ref.get("version")
-        if not clave:
+        key, ver = ref.get("clave"), ref.get("version")
+        if not key:
             continue
-        cur = m.current_raw(clave)
+        cur = m.current_raw(key)
         if cur is None or cur.get("version") != ver or cur.get("stale"):
-            stale.append(clave)
+            stale.append(key)
     if stale:
         return {"ok": False, "detalle": "linaje obsoleto", "lineage_stale": stale}
 

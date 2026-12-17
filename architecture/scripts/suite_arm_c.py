@@ -50,7 +50,7 @@ def _fields_arm_c(obs):
     return fields
 
 
-def correr():
+def run_experiment():
     proc = PR.compute("deterministico", [0])
     res = {"casos": {}, "arm_b": {"falsas_aceptaciones": 0, "falsos_negativos": 0,
                                   "campos_procedencia": 0},
@@ -120,5 +120,11 @@ def correr():
     return res
 
 
+
+
+# Historical entry points remain available.
+correr = run_experiment
+legacy_correr = correr
+
 if __name__ == "__main__":
-    correr()
+    run_experiment()

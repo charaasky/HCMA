@@ -32,15 +32,20 @@ def normal(word):
 def scan(root):
     vocab = ({normal(w) for w in SPANISH_WORDS} | {normal(w) for w in EXTRA_WORDS})
     # These are ordinary English technical terms and produce excessive noise.
-    vocab -= {'error', 'hash', 'version', 'demo', 'normal', 'actual'}
+    vocab -= {'error', 'hash', 'version', 'demo', 'normal', 'actual', 'resolver'}
     results, errors = [], []
     for directory, dirs, files in os.walk(root, followlinks=False, onerror=lambda e: errors.append(str(e))):
         dirs[:] = sorted(d for d in dirs if d not in DEFAULT_EXCLUDED and not (Path(directory) / d).is_symlink())
         for filename in sorted(files):
             path = Path(directory) / filename
-            if path.suffix != '.py' or path.is_symlink():
+            if path.is_symlink():
                 continue
             try:
+                if path.suffix != '.py':
+                    with open(path, 'rb') as source:
+                        first_line = source.readline(512).lower()
+                    if not (first_line.startswith(b'#!') and b'python' in first_line):
+                        continue
                 with open(path, encoding='utf-8') as source:
                     tree = ast.parse(source.read(), filename=str(path))
             except (SyntaxError, UnicodeError, OSError) as error:

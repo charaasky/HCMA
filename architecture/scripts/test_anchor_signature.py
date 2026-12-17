@@ -119,7 +119,7 @@ def test_recomputed_store_and_anchor_caught():
     d = _tmp()
     m, anchor, pub, sig = _setup(d)
     st = m._anchor_status()
-    firma_head = st["firma_head"]
+    signature_head = st["firma_head"]
     # atacante con escritura: cambia el valor del hecho 1, rehace la cadena y re-ancla TODO coherente
     m._drop_appendonly_triggers()
     row = m.conn.execute("SELECT payload FROM facts_log WHERE seq=1").fetchone()
@@ -142,7 +142,7 @@ def test_recomputed_store_and_anchor_caught():
     check("store DESVINCULADO del checkpoint firmado",
           st2["firma_desvinculada"] is True, str(st2))
     check("head firmado difiere del head recomputado",
-          st2["firma_head"] == firma_head and st2["firma_head"] != st2["store_head_at_anchor"],
+          st2["firma_head"] == signature_head and st2["firma_head"] != st2["store_head_at_anchor"],
           f"firma_head={st2['firma_head']} store_head_at_anchor={st2['store_head_at_anchor']}")
     r = m.verify()
     check("verify() rechaza la reescritura coherente", r["ok"] is False)

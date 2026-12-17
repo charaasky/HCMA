@@ -77,8 +77,8 @@ def test_signer_uid_ignora_env():
         os.environ["USERNAME"] = FU.SIGNER_USER
         esperado = real == os.environ.get("HCMA_SIGNER_USER", FU.SIGNER_USER)
         check("_es_signer usa el UID real (pwd), no USER/LOGNAME",
-              FU._es_signer() is esperado,
-              "real=%s _es_signer=%s" % (real, FU._es_signer()))
+              FU._is_signer() is esperado,
+              "real=%s _es_signer=%s" % (real, FU._is_signer()))
     finally:
         for k, v in old.items():
             if v is None:
@@ -129,7 +129,7 @@ def test_signer_home_dinamico():
             os.environ["HCMA_SIGNER_USER"] = old_user
 
 
-def test_attest_pin_sin_firma():
+def test_attest_pin_without_signature():
     # --pin debe FALLAR (exit 3) si no hay fingerprint (firma ausente), no ignorarlo en silencio.
     import importlib.util
     import json as _json
@@ -172,7 +172,7 @@ if __name__ == "__main__":
     test_public_anchor_head_atomico()
     test_signer_uid_ignora_env()
     test_signer_home_dinamico()
-    test_attest_pin_sin_firma()
+    test_attest_pin_without_signature()
     test_mark_stale_source_canonical()
     test_purge_user_no_nested_tombstone()
     print("\nRESULTADO: %d FAIL" % len(FAIL))

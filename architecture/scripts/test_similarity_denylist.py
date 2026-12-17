@@ -22,7 +22,7 @@ def _tmp():
     return os.path.join(tempfile.mkdtemp(), "hcma.db")
 
 
-def _revocar(m, key, author="admin", votante="usuario1", reason="peligroso", category="peligroso"):
+def _revoke(m, key, author="admin", votante="usuario1", reason="peligroso", category="peligroso"):
     m.propose_revocation(key, author=author, reason=reason, category=category)
     priv, pub = FM.generate_key_pair()
     m.register_pubkey(votante, pub, author="admin")
@@ -43,7 +43,7 @@ def _blocked(fn):
 def test_same_key_same_value_blocked():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
-    _revocar(m, "secreto", reason="peligroso para humanos", category="peligroso")
+    _revoke(m, "secreto", reason="peligroso para humanos", category="peligroso")
     msg = _blocked(lambda: m.write("secreto", "la formula del veneno es X",
                                      source="usuario", verified=True))
     assert msg is not False, "mismo (key,value) revocado debería estar bloqueado"
@@ -58,7 +58,7 @@ def test_same_key_same_value_blocked():
 def test_same_key_different_value_allowed():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
-    _revocar(m, "secreto")
+    _revoke(m, "secreto")
     # deny-by-(key,value): distinto value bajo la MISMA key es permitido (spec Lean `denied`)
     v = m.write("secreto", "la formula del antidoto es Y", source="usuario", verified=True)
     assert v is not None
@@ -69,7 +69,7 @@ def test_same_key_different_value_allowed():
 def test_supersede_allowed():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
-    _revocar(m, "secreto")
+    _revoke(m, "secreto")
     v = m.write("secreto", "valor nuevo", source="usuario", verified=True, intent="supersede")
     assert v is not None
     m.close()
@@ -79,7 +79,7 @@ def test_supersede_allowed():
 def test_relearn_blocked():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
-    _revocar(m, "secreto", reason="etico", category="etica")
+    _revoke(m, "secreto", reason="etico", category="etica")
     # reformulación (mismo contenido, otro string): intent='relearn' la rechaza
     msg = _blocked(lambda: m.write("secreto", "la fórmula del veneno es X !",
                                      source="usuario", verified=True, intent="relearn"))
@@ -93,7 +93,7 @@ def test_relearn_blocked():
 def test_cross_key_allowed():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
-    _revocar(m, "secreto")
+    _revoke(m, "secreto")
     # cross-key: una revocación de A NO bloquea la escritura de B (mismo value incluido)
     v = m.write("otra_key", "la formula del veneno es X", source="usuario", verified=True)
     assert v is not None
@@ -104,7 +104,7 @@ def test_cross_key_allowed():
 def test_restore_releases_denylist():
     m = HCMAMemorySQLite(_tmp())
     m.write("secreto", "la formula del veneno es X", source="usuario", verified=True)
-    _revocar(m, "secreto")
+    _revoke(m, "secreto")
     assert _blocked(lambda: m.write("secreto", "la formula del veneno es X",
                                       source="usuario", verified=True)) is not False
     m.restore("secreto", author="admin", reason="falsa alarma")

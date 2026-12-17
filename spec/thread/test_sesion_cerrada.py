@@ -19,7 +19,7 @@ def check(name, cond, detail=""):
         FAIL.append(name)
 
 
-def _sesion():
+def _session():
     s = {
         "session_id": "s1",
         "status": "open",
@@ -48,21 +48,21 @@ def _sesion():
 
 
 def test_valida_ok():
-    s = _sesion()
+    s = _session()
     r = SC.validate(s)
     check("sesión cerrada válida", r["ok"] is True, str(r["violaciones"]))
 
 
-def test_invariante_estructural():
-    s = _sesion()
+def test_structural_invariant():
+    s = _session()
     s["design"]["registry_scope"] = "fuera_de_enum"
     r = SC.validate(s)
     check("registry_scope fuera de enum detectado",
           any(v["tipo"] == "estructural" for v in r["violaciones"]), str(r["violaciones"]))
 
 
-def test_sello_roto():
-    s = _sesion()
+def test_broken_seal():
+    s = _session()
     s["claims"][0]["statement"] = "cambiado tras cerrar"
     r = SC.validate(s)
     check("seal roto detectado",
@@ -70,7 +70,7 @@ def test_sello_roto():
 
 
 def test_contaminacion():
-    s = _sesion()
+    s = _session()
     s["claims"][0]["contaminated"] = True
     # c2 deriva de c1 (contaminado) pero no está marcado
     r = SC.validate(s)
@@ -79,7 +79,7 @@ def test_contaminacion():
 
 
 def test_aislamiento_celda():
-    s = _sesion()
+    s = _session()
     s["claims"][1]["cell"] = "global:unblocked"  # distinta celda que c1
     r = SC.validate(s)
     check("aislamiento de celda detectado",
@@ -87,7 +87,7 @@ def test_aislamiento_celda():
 
 
 def test_claim_seed_consistencia():
-    s = _sesion()
+    s = _session()
     s["claims"][1]["statement"] = "Y"  # mismo seed, distinto statement
     r = SC.validate(s)
     check("inconsistencia claim_seed_id detectada",
@@ -95,7 +95,7 @@ def test_claim_seed_consistencia():
 
 
 def test_ground_truth_hash():
-    s = _sesion()
+    s = _session()
     s["ground_truth"][0]["hash"] = "f" * 64
     r = SC.validate(s)
     check("hash de ground truth detectado",
@@ -103,31 +103,31 @@ def test_ground_truth_hash():
 
 
 def test_schedule_monotonia():
-    s = _sesion()
+    s = _session()
     s["schedule"]["arms"] = [{"ts": 5}, {"ts": 3}]  # decrece
     r = SC.validate(s)
     check("monotonicidad del schedule detectada",
           any(v.get("invariante") == "schedule_monotonicity" for v in r["violaciones"]))
 
 
-def test_perfil_referencia():
-    s = _sesion()
+def test_reference_profile():
+    s = _session()
     s["claims"][0]["profile_id"] = "inexistente"
     r = SC.validate(s)
     check("referencia a perfil inexistente detectada",
           any(v.get("invariante") == "profile_reference" for v in r["violaciones"]))
 
 
-def test_registry_scope_consistencia():
-    s = _sesion()
+def test_registry_scope_consistency():
+    s = _session()
     s["registry"]["scope"] = "global"  # design sigue en "partial"
     r = SC.validate(s)
     check("registry.scope != design.registry_scope detectado",
           any(v.get("invariante") == "registry_scope_consistency" for v in r["violaciones"]))
 
 
-def test_scope_global_incompleto():
-    s = _sesion()
+def test_incomplete_global_scope():
+    s = _session()
     s["design"]["registry_scope"] = "global"
     s["registry"]["scope"] = "global"
     s["registry"]["claim_ids"] = ["c1"]  # falta c2
@@ -136,16 +136,16 @@ def test_scope_global_incompleto():
           any(v.get("invariante") == "registry_scope" for v in r["violaciones"]))
 
 
-def test_scope_partial_vacio():
-    s = _sesion()
+def test_empty_partial_scope():
+    s = _session()
     s["registry"]["claim_ids"] = []
     r = SC.validate(s)
     check("partial vacío detectado",
           any(v.get("invariante") == "registry_scope" for v in r["violaciones"]))
 
 
-def test_scope_partial_completo():
-    s = _sesion()
+def test_complete_partial_scope():
+    s = _session()
     s["registry"]["claim_ids"] = ["c1", "c2"]  # == all_ids, no es estricto
     r = SC.validate(s)
     check("partial que registra todo detectado",
@@ -153,7 +153,7 @@ def test_scope_partial_completo():
 
 
 def test_scope_dangling():
-    s = _sesion()
+    s = _session()
     s["design"]["registry_scope"] = "global"
     s["registry"]["scope"] = "global"
     s["registry"]["claim_ids"] = ["c1", "c2", "c999"]
@@ -167,7 +167,7 @@ def test_generador_todas_combinaciones():
     detalle = []
     for scope in ["global", "partial", "none"]:
         for arm in ["blocked", "unblocked"]:
-            s = G.generar({"registry_scope": scope, "blocking_arm": arm})
+            s = G.generate({"registry_scope": scope, "blocking_arm": arm})
             r = SC.validate(s)
             if not r["ok"]:
                 ok = False
@@ -175,8 +175,8 @@ def test_generador_todas_combinaciones():
     check("generador produce sesión válida para las 3x2 combinaciones", ok, str(detalle))
 
 
-def test_generador_sello_tamper():
-    s = G.generar({"registry_scope": "global", "blocking_arm": "blocked"})
+def test_generator_seal_tamper():
+    s = G.generate({"registry_scope": "global", "blocking_arm": "blocked"})
     s["claims"][0]["statement"] = "editado tras cerrar"
     r = SC.validate(s)
     check("generador: tamper de claim detecta sello",
@@ -184,28 +184,28 @@ def test_generador_sello_tamper():
 
 
 def test_generador_determinista():
-    a = G.generar({"registry_scope": "partial", "blocking_arm": "unblocked"}, seed=7)
-    b = G.generar({"registry_scope": "partial", "blocking_arm": "unblocked"}, seed=7)
+    a = G.generate({"registry_scope": "partial", "blocking_arm": "unblocked"}, seed=7)
+    b = G.generate({"registry_scope": "partial", "blocking_arm": "unblocked"}, seed=7)
     check("generador determinista (mismo seed => mismo sello)", a["seal_hash"] == b["seal_hash"])
 
 
 if __name__ == "__main__":
     test_valida_ok()
-    test_invariante_estructural()
-    test_sello_roto()
+    test_structural_invariant()
+    test_broken_seal()
     test_contaminacion()
     test_aislamiento_celda()
     test_claim_seed_consistencia()
     test_ground_truth_hash()
     test_schedule_monotonia()
-    test_perfil_referencia()
-    test_registry_scope_consistencia()
-    test_scope_global_incompleto()
-    test_scope_partial_vacio()
-    test_scope_partial_completo()
+    test_reference_profile()
+    test_registry_scope_consistency()
+    test_incomplete_global_scope()
+    test_empty_partial_scope()
+    test_complete_partial_scope()
     test_scope_dangling()
     test_generador_todas_combinaciones()
-    test_generador_sello_tamper()
+    test_generator_seal_tamper()
     test_generador_determinista()
     print("\nRESULTADO:", "OK" if not FAIL else f"FALLOS: {FAIL}")
     sys.exit(1 if FAIL else 0)
