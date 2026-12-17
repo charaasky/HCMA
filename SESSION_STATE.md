@@ -12,11 +12,11 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `ffac438`
+- **HEAD:** `d615251`
 - **en-vuelo:** _(nada)_
-- **pendiente:** backlog P1 en `docs/external_audit_2026-12-16.md` (ttyS0, checkpoint firmado
-  obligatorio, calculator/chrome subprocess, E2E real, aislamiento de firmas). Los dos P0 **CERRADOS**:
-  #182 (auto-atestación) y #183 (flag `ARTIFACT_HASH`).
+- **pendiente:** issues abiertas de la auditoría: **#186** (aislamiento de firmas + UID dashboard),
+  **#189** (ttyS0), **#188** (checkpoint firmado), **#190** (calculator/chrome), **#187** (E2E real),
+  **#185** (`_HEAVY_LOCK`, P2). Cerradas: **#182**/**#183** (P0) y **#184** (wire protocol IPC).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -57,7 +57,7 @@ desnudo (#190), E2E real firma/nftables/systemd (#187).
 2 hallazgos **ya-cerrados** (época fail-open → `EpochError`/`_EPOCH_UNSET`; Firecracker `MemoryMax`
 ya con margen) y 2 **forward-looking** (GPU gate-only; LLM local parcial). Issues nuevos:
 - **#186** aislamiento de firmas + UID dashboard (`hcma-dash` + `skuid`) — P1, confirmado.
-- **#184** wire protocol IPC español/inglés (congelar/versionar esquema) — P1, confirmado.
+- **#184** wire protocol IPC español/inglés (congelar/versionar esquema) — P1, **CERRADO** (envelope v1 en inglés + intent schema:1 congelado).
 - **#185** `_HEAVY_LOCK` O(n) full-table en dashboard — P2, confirmado.
 
 ## Próximo frente: VCS (Verified Compute Separation)
@@ -125,6 +125,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #184 (wire protocol IPC) **CERRADO**: `docs/ipc_frame_schema.md` congela/versiona el schema. Envelope v1 en inglés (`"v":1`, `epoch`/`action_hash`, response `detail`/`blocked`/`snapshot.redirect_not_followed`) con dual-accept legacy (`epoca`/`hash_accion`) fail-closed si llegan ambos; coordinado en `proxy_client`/`hcma_proxy_daemon`/`hcma_proxy` + `mcp_egress_client`/`mcp_egress_daemon`. Intent canónico (`tipo`/`metodo`/`puerto`/`clave`/`valor`) CONGELADO en schema:1 (rompería firmas), rename a schema:2. Tests: `test_ipc_frame_schema.py` (contrato) + `test_proxy_daemon_frame.py` (dual-accept) + `test_hcma_proxy.py` + `test_keyword_migration.py`. Manifest re-firmado. Suite 335 passed / 253 subtests (test_lean_connector flaky standalone OK).
 
 - `2026-12-17` · agente · 4 issues P1 restantes de la primera pasada abiertos: #187 (E2E real), #188 (checkpoint firmado/`ancla_firmada`), #189 (ttyS0 serie guest→host), #190 (calculator/chrome subprocess desnudo). Verificados contra el código: ttyS0 en `config.json` `boot_args console=ttyS0` (salida guest→journal sin acotar); `verify()`/`hcma_audit.py` reportan `garantia` pero el health-check no exige `ancla_firmada`; `calculator.py:221` + `schematic_svg.py:320` corren `subprocess.run` en el host. Tabla de priorización actualizada con los números. El 100% de la auditoría Gemini queda reflejado en GitHub.
 
