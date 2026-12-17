@@ -12,9 +12,9 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `b1502cb`
+- **HEAD:** `c71799b`
 - **en-vuelo:** _(nada)_
-- **pendiente:** _(nada)_
+- **pendiente:** auditoría externa (Gemini 2026-12-16) verificada → issues #182 (auto-atestación `hcma_attest.py`, P0) y #183 (flag `ARTIFACT_HASH`, P0). Backlog P1 en `docs/external_audit_2026-12-16.md` (ttyS0, checkpoint firmado obligatorio, calculator/chrome subprocess, E2E real, aislamiento de firmas).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -36,6 +36,20 @@ _(vacío)_
   víctima-cache-aware + set alignment guest↔host. Ver `docs/sidechannel_crossdomain_poc.md` §5. Tres
   resultados a conservar como evidencia **independiente**: capacidad de explotación (✅), eficacia de una
   mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
+
+## Próximo frente: hallazgos de auditoría externa (#182, #183)
+
+**Estado:** auditoría Gemini (2026-12-16) **verificada** contra el repo (`docs/external_audit_2026-12-16.md`).
+Prioridad:
+1. **#182 auto-atestación** — `hcma_attest.py` importa `hcma._core.asymmetric_signature` del árbol que
+   verifica (bootstrap circular). Remediación: verificador autocontenido fuera del árbol + CI con el
+   `hcma_attest.py` del tag anterior.
+2. **#183 flag `ARTIFACT_HASH`** — con el flag deshabilitado, una firma humana autoriza cualquier
+   artefacto para ese `tool_id`. Remediación: monitor exige `hash_accion` por política propia +
+   `set -euo pipefail` + pin atómico en `hcma-setup.sh`.
+Backlog P1 (sin issue aún): ttyS0 sin monitoreo (#7), checkpoint firmado obligatorio (#6),
+calculator/chrome subprocess desnudo (#3), E2E real firma/nftables/systemd (#5), aislamiento de
+firmas + UID dashboard (#2).
 
 ## Próximo frente: VCS (Verified Compute Separation)
 
@@ -102,6 +116,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-16` · agente · auditoría externa (Gemini 2026-12-16) verificada contra el repo y registrada en `docs/external_audit_2026-12-16.md`. 7/9 hallazgos confirmados con evidencia, 2 parciales (rate-limit global y NFKC ya existían; `_validar_ip_no_bloqueada` ya migrado). Los 2 P0 no cerrados -> issues #182 (auto-atestación hcma_attest.py) y #183 (flag ARTIFACT_HASH). Backlog P1 en SESSION_STATE.
 
 - `2026-12-16` · agente · MERGE de `origin/main` (migración de identificadores a inglés, PR #180) en `feature/security-hardening`. Conflictos resueltos: gate VCS + pin de imagen re-aplicados sobre nombres migrados (tool_supervisor/lean_verifier); CSP + i18n en index.html; MANIFEST re-firmado. 5 fixes de la migración que el merge dejó expuestos (egress "no response", snapshot recent, epoch, delete_incident real, alias gov en mirror Lean). Suite 335 passed / 253 subtests.
 
