@@ -1,5 +1,5 @@
 {
- "commit": "86791c2fbc3fedafe731eabc3d87ad9908db25a2",
+ "commit": "67a91496833bfd8d07db43d9ee0403a40203077d",
  "files": {
   ".github/workflows/ci.yml": "734eea9239ed9a5034c785357e6a38a4b2b30c2570dc63cb537fc398a7cc6d75",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -182,7 +182,7 @@
   "architecture/scripts/benchmark_stale_use.py": "e01dedd892f9e4c509508598c99270521d3936aaf4b66ba818fae44bcd00f51e",
   "architecture/scripts/block_topology.py": "bf10b86ef98a9b8f19d0ca59deb1fa57730595cc49052cc41c8c2ab622095967",
   "architecture/scripts/bom_cvt.py": "1128f29effdcb346df41c0a86c036dd69c37c200edc1f6a1735b0cb217ef6268",
-  "architecture/scripts/calculator.py": "14757cf16b48af650283a5f2fc345977ae0c54b880e5a0456e9778f1e00076ef",
+  "architecture/scripts/calculator.py": "386b061eeaf3fe2ebb605aee2757517b5c2b38140f497aca6a58063ffd4aebb3",
   "architecture/scripts/calibrate_A.py": "09464e3e3efec3a582ff77520a95cb4f83106dda7b56d761bdd4f781496c7706",
   "architecture/scripts/calibrate_agent.py": "594e5a314f8ea8b41ce8420adc38d5e498a2fe8efd8cb6f886e39da859486959",
   "architecture/scripts/calibrate_agent2.py": "782e2d0813eccd640a021724d98d099aadd37700181bfc836d52186d602a8966",
@@ -339,7 +339,7 @@
   "architecture/scripts/safe_mode.py": "1e478352315b188326934f277b278eb96cf436031c3294b27e12d6df7f001115",
   "architecture/scripts/sandbagging_organism.py": "daf35f59221a35aab34ee0c4dcd60f79aba7f43f0b671c1fb41a0f87be8d7851",
   "architecture/scripts/sandbagging_probe.py": "77d0b4c7a205a6ff3dbb6fa68375e53b466e888195aba46188ebb9a909b9704c",
-  "architecture/scripts/sandbox.py": "d92a3058e367e8d324fc65381dd434cbc84e561260f00da196bfd20c8bf79bbc",
+  "architecture/scripts/sandbox.py": "799b257da0852a0007434734d73566713cc6c43547e5baba04ac3a0b75144afc",
   "architecture/scripts/schematic_svg.py": "3bf4706aa1f531e344a9f2ee11164033ab63201dfe8f87ba26fb2e8fe3c45630",
   "architecture/scripts/scope_router.py": "3c41951dfdd3cc64d916d896f8b3e15f26f06ad7785662a2aad7b0f53276e3f1",
   "architecture/scripts/scrapear_drift_wikidata.py": "f0ba4a527097bc7be4e88293f857a31b4ce411725d0c7228ff2f043237a4a757",

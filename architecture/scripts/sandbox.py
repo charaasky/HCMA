@@ -68,10 +68,12 @@ def _command(run_dir, cmd_args, ro_bind=None, env=None):
     return cmd
 
 
-def run_sandboxed(run_dir, cmd_args, *, ro_bind=None, env=None, timeout=60, preexec_fn=None):
+def run_sandboxed(run_dir, cmd_args, *, ro_bind=None, env=None, timeout=60, preexec_fn=None,
+                  input=None):
     """Ejecuta `cmd_args` en bwrap. Devuelve el `CompletedProcess` (el exit code es el del comando
     interno; bwrap lo propaga). `ro_bind` = iterable de (src, dst) extra; `env` = variables extra
-    (HOME/TMPDIR ya apuntan a /work).
+    (HOME/TMPDIR ya apuntan a /work). `input` = texto a escribir en stdin del comando interno
+    (bwrap lo propaga por pipe), opcional.
 
     Gate VCS centralizado (fail-closed) ANTES de ejecutar: `vcs.execution_gate()`. Política por
     env (default COMPATIBLE => continúa y declara honesto; STRICT => bloquea si falta la garantía).
@@ -80,7 +82,7 @@ def run_sandboxed(run_dir, cmd_args, *, ro_bind=None, env=None, timeout=60, pree
     cmd = _command(run_dir, cmd_args, ro_bind=ro_bind, env=env)
     r = subprocess.run(cmd, capture_output=True, text=True, check=False,
                        timeout=timeout, start_new_session=True,
-                       preexec_fn=preexec_fn)
+                       preexec_fn=preexec_fn, input=input)
     try:
         r.vcs_decision = vcs_decision
     except AttributeError:
