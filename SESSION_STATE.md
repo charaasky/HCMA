@@ -15,8 +15,9 @@ _(vacío)_
 - **HEAD:** `6a2c019`
 - **en-vuelo:** _(nada)_
 - **pendiente:** issues abiertas de la auditoría: **#186** (aislamiento de firmas + UID dashboard),
-  **#190** (calculator/chrome), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas:
-  **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0).
+  **#190** (calculator/chrome), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2), **#191**
+  (atestación no cubre `.service`/`config.json`/`auditd.rules`). Cerradas: **#182**/**#183** (P0),
+  **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -125,6 +126,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · issue #191 (P1) abierto: la atestación NO cubre la superficie de contención del deploy — 14 `.service` + `architecture/firecracker/config.json` + `auditd.rules` quedan fuera de `MANIFEST.sha256` (`_scan()` solo matchea `.py/.sh/.lean/.tla` + `PINNED` fijo). nftables sí cubierta (`.sh`). Remediación: ampliar cobertura + re-firmar.
 
 - `2026-12-17` · agente · #188 + #189 **CERRADOS**: `hcma_audit.py` gana `--garantia` (imprime solo el nivel de tamper-evidence) y `hcma-health-check.sh` exige `ancla_firmada` en producción (alerta `ancla_sin_firma`/indeterminada). Consola serie `ttyS0` aislada/acotada: `LogNamespace=hcma-firecracker` + `LogRateLimitIntervalSec`/`LogRateLimitBurst` en `hcma-firecracker.service` y `hcma-cloud-hypervisor.service`. Tests: `test_hcma_audit.py` (`--garantia`) + `test_firecracker_containment.py` (LogNamespace/rate-limit). Manifest re-firmado. Suite 336 passed / 253 subtests.
 
