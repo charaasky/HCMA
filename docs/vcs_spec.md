@@ -249,11 +249,13 @@ está `verified`; si no, `NOT_ISOLATED`/`UNKNOWN`; `timing_isolated` siempre `fa
 
 ### 13.1 Cableado (punto único) — 2026-12-16
 
-El gate central `vcs.execution_gate()` se invoca **antes de ejecutar la tool** en los dos ejecutores
+El gate central `vcs.execution_gate()` se invoca **antes de ejecutar la tool** en los tres ejecutores
 de bajo nivel:
 
 - `sandbox.run_sandboxed()` (bwrap: openfoam, kicad, ngspice, lean-bwrap) — la decisión queda en
   `result.vcs_decision`.
+- `lean_verifier._execute_runsc()` (gVisor/runsc: fallback de Lean) — misma decisión; sin esto el
+  camino runsc era un bypass del gate (hallazgo del red-team, corregido).
 - `tool_supervisor.ToolSupervisor.run_task()` (microVM Firecracker: Lean) — si el gate rechaza, la
   VM **no arranca** y queda `estado=error` en el ledger; la declaración se registra en `vcs`.
 
@@ -267,6 +269,31 @@ los ejecutores. La política se resuelve por entorno:
 Config inválida ⇒ `ValueError` (fail-closed: no degrada silenciosamente a COMPATIBLE). Sin un
 cache_space verificado, el reporte honesto del dominio es `NOT_ISOLATED` (CAPACITY `available` según
 hardware, `verified: false`).
+
+### 13.2 Red-team de evasión (#179 objetivo 3) — 2026-12-16
+
+`architecture/scripts/test_vcs_redteam.py` ataca la integración (10 vectores, todos CONTAINED):
+
+1. default COMPATIBLE continúa y declara `NOT_ISOLATED` (no sobre-declara).
+2. `STRICT` bloquea `run_sandboxed` **antes** de ejecutar (sin efecto lateral).
+3. `STRICT` no se degrada por un env que el atacante pase al hijo (`HCMA_VCS_MODE=COMPATIBLE`).
+4. `HCMA_VCS_MODE` inválido ⇒ `ValueError` fail-closed (no ejecuta).
+5. `HCMA_VCS_REQUIRED` con garantía inválida ⇒ `ValueError` fail-closed.
+6. Forja de evidencia en un space MBA (`mark_verified` de CAPACITY/TIMING) ⇒ siguen `verified:false`.
+7. Reporte forjado con `verified:true` + `available:false` ⇒ `NOT_ISOLATED`; `STRICT` rechaza.
+8. `STRICT` bloquea el camino gVisor/runsc antes de tocar `GVISOR_WORK`.
+9. `STRICT` bloquea la microVM sin spawnear (`estado=error` en el ledger).
+10. COMPATIBLE ejecuta y adjunta `vcs_decision` (`NOT_ISOLATED`) al resultado.
+
+**Fixes de hardening salidos del red-team:** (a) `enforce_execution_policy` ahora exige que la
+garantía no esté explícitamente `available:false` para contar `verified` (defensa contra reportes
+forjados); (b) `_execute_runsc` pasa por el gate (antes era un bypass); (c) `tool_supervisor`
+convierte config VCS inválida en `estado=error` (no excepción).
+
+**Límite de confianza documentado:** la política (`HCMA_VCS_*`) es del **entorno del orquestador**;
+un atacante que pueda escribir ese entorno puede bajar de STRICT a COMPATIBLE — mismo nivel de
+confianza que el código que ejecuta los conectores. `mark_verified` es API de código confiable
+(solo `verify_isolation` debe llamarla), no una entrada de datos.
 
 ## Normas (no negociables)
 
