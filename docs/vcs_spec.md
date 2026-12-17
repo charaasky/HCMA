@@ -247,6 +247,27 @@ demostrarlas, se **rechaza** la ejecución.
 parcial como aislamiento completo. `enforce_execution_policy` declara `CAPACITY_ISOLATION` solo si
 está `verified`; si no, `NOT_ISOLATED`/`UNKNOWN`; `timing_isolated` siempre `false` en v0.1.
 
+### 13.1 Cableado (punto único) — 2026-12-16
+
+El gate central `vcs.execution_gate()` se invoca **antes de ejecutar la tool** en los dos ejecutores
+de bajo nivel:
+
+- `sandbox.run_sandboxed()` (bwrap: openfoam, kicad, ngspice, lean-bwrap) — la decisión queda en
+  `result.vcs_decision`.
+- `tool_supervisor.ToolSupervisor.run_task()` (microVM Firecracker: Lean) — si el gate rechaza, la
+  VM **no arranca** y queda `estado=error` en el ledger; la declaración se registra en `vcs`.
+
+Ningún adaptador individual llama al gate por su cuenta ni puede saltearlo: el gate vive dentro de
+los ejecutores. La política se resuelve por entorno:
+
+- `HCMA_VCS_MODE`: `COMPATIBLE` (default) | `STRICT`.
+- `HCMA_VCS_REQUIRED`: garantías exigidas, separadas por coma (en `STRICT` sin explicitarlo ⇒
+  `CAPACITY_ISOLATION`).
+
+Config inválida ⇒ `ValueError` (fail-closed: no degrada silenciosamente a COMPATIBLE). Sin un
+cache_space verificado, el reporte honesto del dominio es `NOT_ISOLATED` (CAPACITY `available` según
+hardware, `verified: false`).
+
 ## Normas (no negociables)
 
 1. **Mitigación ≠ aislamiento absoluto.** 420→228 es reducción, no ausencia.

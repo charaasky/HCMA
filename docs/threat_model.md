@@ -249,23 +249,17 @@ separación física como alternativa futura). Especificación: `docs/vcs_spec.md
 
 | Capa | Qué aísla | Mecanismo | ¿Consulta VCS? |
 |---|---|---|---|
-| Proceso | UID/capabilities/red/fs | bwrap (`run_sandboxed`) | No |
-| Memoria | páginas físicas separadas | microVM Firecracker | No |
-| Microarquitectura (capacidad) | desalojo de líneas L3 | VCS/CAT (`CAPACITY_ISOLATION`, verificado) | **No (hoy)** |
-| Microarquitectura (timing) | perturbación temporal | — (`TIMING_ISOLATION`, no provisto) | No aplica |
+| Proceso | UID/capabilities/red/fs | bwrap (`run_sandboxed`) | **Sí** (gate central) |
+| Memoria | páginas físicas separadas | microVM Firecracker | **Sí** (gate central) |
+| Microarquitectura (capacidad) | desalojo de líneas L3 | VCS/CAT (`CAPACITY_ISOLATION`, verificado) | **Sí** (gate central) |
+| Microarquitectura (timing) | perturbación temporal | — (`TIMING_ISOLATION`, no provisto) | **Sí** (declara `false`) |
 
-**Hallazgo central (integración):** VCS es hoy una **librería standalone con conformidad**
-(`docs/vcs_spec.md`), pero **ningún camino de ejecución de HCMA la consulta**. Las decisiones de
-ejecución (`run_sandboxed` bwrap vs microVM Firecracker) se toman por aislamiento de **proceso** y
-**memoria**, no por la garantía microarquitectónica que VCS declara. Por tanto hoy **no existe** un
-punto donde HCMA "crea" estar ejecutando una carga aislada porque VCS lo dice: VCS declara, pero
-nada lo consume. Es **fail-closed por omisión** (HCMA no sobre-declara aislamiento microarquitectónico),
-pero también significa que la capa VCS está **sin integrar**.
+**Cableado (2026-12-16):** el gate central `execution_gate()` se invoca en los dos ejecutores
+(`run_sandboxed` y `tool_supervisor.run_task`) antes de ejecutar la tool; política por entorno
+(`HCMA_VCS_MODE`: COMPATIBLE default / STRICT; `HCMA_VCS_REQUIRED`). Sin un cache_space verificado
+el reporte honesto es `NOT_ISOLATED`, y en STRICT la ejecución se rechaza (`BLOCKED`). Ver
+`docs/vcs_spec.md` §13.1.
 
 **Próximo hito (auditoría adversarial end-to-end, #179):** comprobar que un atacante no pueda hacer
-que HCMA crea estar ejecutando una carga aislada cuando VCS no puede demostrarlo. **Precondición
-pendiente: integrar VCS en un único punto de decisión de ejecución** (objetivo 2). Antes de esa
-integración no hay superficie que auditar ("HCMA cree X porque VCS dice Y") — solo una librería sin
-consumidor. Orden correcto: (1) revisión adversarial del reporte VCS — hecho: `verified` implica
-`available`, `create` solo escribe el recurso disponible; (2) integrar VCS fail-closed en la ejecución;
-(3) red-team de evasión sobre esa integración.
+que HCMA crea estar ejecutando una carga aislada cuando VCS no puede demostrarlo. Con el gate
+cableado ya existe la superficie a auditar; falta el red-team de evasión (objetivo 3).
