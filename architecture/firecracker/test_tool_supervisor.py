@@ -246,6 +246,26 @@ def test_image_match_proceeds():
     check("match: VM destruida (always-destroy)", proc.dead is True)
 
 
+def test_vcs_strict_blocks_before_vm():
+    """Gate VCS centralizado: en STRICT sin CAPACITY verificada, NO se arranca la VM."""
+    tmp = tempfile.mkdtemp()
+    sv, proc = _make(tmp)
+    os.environ["HCMA_VCS_MODE"] = "STRICT"
+    os.environ["HCMA_VCS_REQUIRED"] = "CAPACITY_ISOLATION"
+    try:
+        herramienta, entrada, imagen, timeout_ms = _task()
+        r = sv.run_task("0" * 32, herramienta, entrada, imagen, timeout_ms)
+    finally:
+        os.environ.pop("HCMA_VCS_MODE", None)
+        os.environ.pop("HCMA_VCS_REQUIRED", None)
+    check("vcs STRICT: bloquea antes de arrancar VM (estado error)", r["estado"] == "error", r)
+    check("vcs STRICT: motivo menciona vcs", "vcs" in (r["motivo"] or "").lower(), r["motivo"])
+    check("vcs STRICT: VM no arranca (proc.dead False)", proc.dead is False)
+    lines = open(sv.log_path, encoding="utf-8").read().splitlines()
+    check("vcs STRICT: ledger 1 línea estado error",
+          len(lines) == 1 and json.loads(lines[0])["estado"] == "error")
+
+
 if __name__ == "__main__":
     test_happy_path()
     test_exec_timeout()
@@ -253,5 +273,6 @@ if __name__ == "__main__":
     test_crash_always_destroy()
     test_image_mismatch_fail_closed()
     test_image_match_proceeds()
+    test_vcs_strict_blocks_before_vm()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

@@ -17,6 +17,13 @@ import hashlib
 import os
 import shutil
 import subprocess
+import sys
+
+_SANDBOX_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SANDBOX_DIR not in sys.path:
+    sys.path.insert(0, _SANDBOX_DIR)
+
+import vcs as _vcs  # noqa: E402
 
 
 def sandbox_available():
@@ -64,11 +71,21 @@ def _command(run_dir, cmd_args, ro_bind=None, env=None):
 def run_sandboxed(run_dir, cmd_args, *, ro_bind=None, env=None, timeout=60, preexec_fn=None):
     """Ejecuta `cmd_args` en bwrap. Devuelve el `CompletedProcess` (el exit code es el del comando
     interno; bwrap lo propaga). `ro_bind` = iterable de (src, dst) extra; `env` = variables extra
-    (HOME/TMPDIR ya apuntan a /work)."""
+    (HOME/TMPDIR ya apuntan a /work).
+
+    Gate VCS centralizado (fail-closed) ANTES de ejecutar: `vcs.execution_gate()`. Política por
+    env (default COMPATIBLE => continúa y declara honesto; STRICT => bloquea si falta la garantía).
+    La decisión queda en `result.vcs_decision` (declaration/decision/missing)."""
+    vcs_decision = _vcs.execution_gate()
     cmd = _command(run_dir, cmd_args, ro_bind=ro_bind, env=env)
-    return subprocess.run(cmd, capture_output=True, text=True, check=False,
-                          timeout=timeout, start_new_session=True,
-                          preexec_fn=preexec_fn)
+    r = subprocess.run(cmd, capture_output=True, text=True, check=False,
+                       timeout=timeout, start_new_session=True,
+                       preexec_fn=preexec_fn)
+    try:
+        r.vcs_decision = vcs_decision
+    except AttributeError:
+        pass
+    return r
 
 
 def check_version(expected, version_cmd, *, timeout=30):

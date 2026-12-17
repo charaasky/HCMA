@@ -33,6 +33,7 @@ if SCRIPTS not in sys.path:
 
 import monitor_ipc as IPC  # noqa: E402
 import tool_vsock as TV     # noqa: E402
+import vcs                  # noqa: E402
 
 FIRECRACKER = os.environ.get("HCMA_FIRECRACKER", "/usr/bin/firecracker")
 KERNEL = os.environ.get("HCMA_TOOL_KERNEL", "/var/lib/hcma-firecracker/vmlinux")
@@ -220,6 +221,19 @@ class ToolSupervisor:
         herramienta = task["herramienta"]
         exec_timeout = task["timeout_ms"] / 1000.0
 
+        # Gate VCS centralizado (fail-closed): punto único de decisión ANTES de arrancar la VM.
+        # Default COMPATIBLE (continúa y declara honesto); STRICT bloquea si falta la garantía.
+        try:
+            vcs_decision = vcs.execution_gate()
+        except vcs.ExecutionBlocked as e:
+            motivo = f"vcs: {e}"
+            self._log({
+                "tarea_id": tarea_id, "herramienta": herramienta, "imagen": task.get("imagen"),
+                "guest_cid": None, "inicio": None, "fin": None, "duracion_ms": 0,
+                "estado": "error", "motivo": motivo, "resultado": {},
+            })
+            return {"estado": "error", "resultado": {}, "motivo": motivo, "guest_cid": None}
+
         # fail-closed: la imagen física DEBE coincidir con el hash pineado del task ANTES de
         # arrancar ninguna VM. (Sin esto, un re-deploy con la imagen vieja pasa en silencio.)
         if not self._image_matches(task["imagen"]):
@@ -297,7 +311,7 @@ class ToolSupervisor:
                 "tarea_id": tarea_id, "herramienta": herramienta, "imagen": task.get("imagen"),
                 "guest_cid": cid, "inicio": round(inicio, 3), "fin": round(fin, 3),
                 "duracion_ms": int((fin - inicio) * 1000), "estado": estado, "motivo": motivo,
-                "resultado": resultado,
+                "resultado": resultado, "vcs": vcs_decision["declaration"],
             })
             if srv is not None:
                 try:

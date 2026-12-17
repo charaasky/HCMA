@@ -516,3 +516,64 @@ def enforce_execution_policy(policy, audit_report):
             else NOT_ISOLATED)
     timing_isolated = bool(guarantees.get(TIMING_ISOLATION, {}).get("verified"))
     return _decision(DECISION_CONTINUE, decl, missing, audit_report, timing_isolated)
+
+
+# ── cableado: gate central de ejecución (punto único) ──────────────────────────────
+
+DEFAULT_EXECUTION_DOMAIN = "sandbox"
+
+
+class ExecutionBlocked(RuntimeError):
+    """La política de ejecución (VCS) rechazó la ejecución (fail-closed: la tool NO corre)."""
+
+
+def policy_from_env(env=None):
+    """Resuelve la ExecutionPolicy desde el entorno (rechazo configurable).
+
+    - `HCMA_VCS_MODE`: `COMPATIBLE` (default: continúa y declara honesto) | `STRICT`.
+    - `HCMA_VCS_REQUIRED`: garantías exigidas, separadas por coma (p.ej. `CAPACITY_ISOLATION`).
+      En STRICT, si no se especifica, exige `CAPACITY_ISOLATION`.
+    Config inválida => ValueError (fail-closed: no degrada silenciosamente a COMPATIBLE).
+    """
+    env = os.environ if env is None else env
+    mode = (env.get("HCMA_VCS_MODE") or MODE_COMPATIBLE).strip().upper()
+    if mode not in (MODE_COMPATIBLE, MODE_STRICT):
+        raise ValueError(f"HCMA_VCS_MODE inválido: {mode!r} (esperado COMPATIBLE|STRICT)")
+    raw = env.get("HCMA_VCS_REQUIRED") or ""
+    required = tuple(g.strip().upper() for g in raw.split(",") if g.strip())
+    if mode == MODE_STRICT and not required:
+        required = (CAPACITY_ISOLATION,)
+    return ExecutionPolicy(mode=mode, required_guarantees=required)
+
+
+def report_for_execution(space=None, domain=DEFAULT_EXECUTION_DOMAIN):
+    """Reporte VCS honesto del dominio de ejecución.
+
+    Sin un `space` verificado el reporte es NOT_ISOLATED (available según HW, verified False):
+    VCS declara lo VERIFICADO, no lo prometido. Cualquier fallo inesperado => None (UNKNOWN).
+    """
+    try:
+        if space is None:
+            space = CacheSpace(domain, domain, ("LLC",), "shared", BACKEND_CAT,
+                               f"{RESCTRL}/{domain}")
+        return audit(space, requested=(CAPACITY_ISOLATION,))
+    except Exception:
+        return None
+
+
+def execution_gate(policy=None, space=None, env=None):
+    """Punto ÚNICO de decisión VCS antes de ejecutar una tool (fail-closed).
+
+    - Política: explícita o `policy_from_env(env)` (default COMPATIBLE => continúa y declara).
+    - Reporte: `report_for_execution(space)` (sin space verificado => NOT_ISOLATED / UNKNOWN).
+    - Si la decisión es REJECT, lanza `ExecutionBlocked` (la tool NO se ejecuta).
+    Devuelve el dict de decisión (decision/declaration/timing_isolated/missing/report).
+    """
+    if policy is None:
+        policy = policy_from_env(env)
+    decision = enforce_execution_policy(policy, report_for_execution(space))
+    if decision["decision"] == DECISION_REJECT:
+        raise ExecutionBlocked(
+            "VCS bloqueó la ejecución: declaration=%s missing=%s"
+            % (decision["declaration"], decision["missing"]))
+    return decision

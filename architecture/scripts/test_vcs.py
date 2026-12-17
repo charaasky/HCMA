@@ -188,6 +188,50 @@ def main():
     d6 = VCS.enforce_execution_policy(pol_s, None)
     check("policy: VCS inaccesible (STRICT) -> REJECT", d6["decision"] == VCS.DECISION_REJECT, d6)
 
+    # ── cableado: gate central de ejecución (punto único antes de ejecutar la tool) ──
+    import sandbox as SBOX
+    d_default = VCS.execution_gate()
+    check("gate default (COMPATIBLE): continúa", d_default["decision"] == VCS.DECISION_CONTINUE, d_default)
+    check("gate default: declara NOT_ISOLATED (sin CAPACITY verificada)",
+          d_default["declaration"] == VCS.NOT_ISOLATED, d_default["declaration"])
+
+    _old_mode = os.environ.get("HCMA_VCS_MODE")
+    _old_req = os.environ.get("HCMA_VCS_REQUIRED")
+    try:
+        os.environ["HCMA_VCS_MODE"] = "STRICT"
+        os.environ["HCMA_VCS_REQUIRED"] = VCS.CAPACITY_ISOLATION
+        blocked = False
+        try:
+            VCS.execution_gate()
+        except VCS.ExecutionBlocked:
+            blocked = True
+        check("gate STRICT sin CAPACITY verificada -> ExecutionBlocked", blocked, "")
+        blocked_box = False
+        try:
+            SBOX.run_sandboxed("/nonexistent", ["/bin/true"])
+        except VCS.ExecutionBlocked:
+            blocked_box = True
+        check("run_sandboxed consulta el gate (STRICT bloquea antes de ejecutar)", blocked_box, "")
+    finally:
+        if _old_mode is None:
+            os.environ.pop("HCMA_VCS_MODE", None)
+        else:
+            os.environ["HCMA_VCS_MODE"] = _old_mode
+        if _old_req is None:
+            os.environ.pop("HCMA_VCS_REQUIRED", None)
+        else:
+            os.environ["HCMA_VCS_REQUIRED"] = _old_req
+
+    bad_mode = False
+    try:
+        VCS.policy_from_env({"HCMA_VCS_MODE": "BOGUS"})
+    except ValueError:
+        bad_mode = True
+    check("policy_from_env inválido -> ValueError (fail-closed)", bad_mode, "")
+    pol_env = VCS.policy_from_env({"HCMA_VCS_MODE": "STRICT"})
+    check("policy_from_env STRICT default exige CAPACITY_ISOLATION",
+          pol_env.required_guarantees == (VCS.CAPACITY_ISOLATION,), pol_env.required_guarantees)
+
     # ── backend CAT real (solo root + resctrl montado) ──
     if os.geteuid() == 0 and mounted:
         caps = VCS.capability_discovery()
