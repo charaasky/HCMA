@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `6c14618`
+- **HEAD:** `14af22d`
 - **en-vuelo:** _(nada)_
 - **pendiente:** issues abiertas de la auditoría: **#192** (firmas fuera del dashboard, refactor
   mayor), **#190** (calculator/chrome), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas:
@@ -126,6 +126,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #186 fix IPv6: la regla skuid de `hcma-dash` era `ip daddr != 127.0.0.0/8 drop` (IPv4-only, dejaba pasar egreso IPv6 en la tabla inet). Ahora `oifname "lo" accept` (loopback IPv4+IPv6) + `drop` (resto). Test actualizado. Suite 336 passed / 253 subtests.
 
 - `2026-12-17` · agente · #185 paso parcial: `_memory_stats` usa UNA pasada `SUM(CASE)` en vez de 4 `COUNT(*)` full-scan (5→2 scans; resultado idéntico verificado). No cierra #185 (faltan contadores incrementales/vistas materializadas). Suite 336 passed / 253 subtests.
 
