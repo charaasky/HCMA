@@ -346,11 +346,13 @@ def current_authorization(m, tool_id, artifacto, current_epoch=_EPOCH_UNSET, ses
         # asks to filter by session (session_id not-None) and it does not match, it is discarded.
         if session_id is not None and val.get("session_id") != session_id:
             continue
-        # hash_accion ABLATION: if off, the hash match is IGNORED -> an authorization signed for
-        # ONE artifact is valid for ANOTHER (artefacto_cambiado attack).
-        if AB.is_active(AB.ARTIFACT_HASH):
-            if val.get("hash_accion") != ha:
-                continue
+        # hash_accion PRODUCTION INVARIANT (#183): the stored action hash MUST match the current
+        # artifact. This is a monitor-own policy, INDEPENDENT of the ablation flag — `ARTIFACT_HASH`
+        # only controls whether the SIGNED PAYLOAD covers the content (checked below via
+        # verify_action), NOT this stored-hash gate. Missing or mismatched => reject (fail-closed):
+        # no authorization is ever valid for a different artifact.
+        if val.get("hash_accion") != ha:
+            continue
         if val.get("usada"):
             continue
         # signed ABSOLUTE expiration (not extensible 'emitida+ttl'). ABLATION: switchable off.

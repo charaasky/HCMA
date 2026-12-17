@@ -64,8 +64,31 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
-SIG = MANIFEST + ".sig"
+
+
+def _manifest_path(root):
+    return os.path.join(root, "MANIFEST.sha256")
+
+
+def _sig_path(root):
+    return _manifest_path(root) + ".sig"
+
+
+def _set_root(root):
+    """Re-apunta el tool a un árbol objetivo arbitrario (issue #182, bootstrap-hardening).
+
+    Permite que una copia INDEPENDIENTE de `hcma_attest.py` (tag previo / copia vendorizada en CI /
+    checkout del auditor) audite un directorio DISTINTO vía `--root <path>`. Sin esto el tool solo
+    podía escanear su propio directorio, lo que hacía inaplicable en CI la regla de copia out-of-tree.
+    """
+    global ROOT, MANIFEST, SIG
+    ROOT = os.path.abspath(root)
+    MANIFEST = _manifest_path(ROOT)
+    SIG = _sig_path(ROOT)
+
+
+MANIFEST = _manifest_path(ROOT)
+SIG = _sig_path(ROOT)
 ATTEST_DOMAIN = "attestacion"
 DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_mldsa44.key")
 BASES = ("architecture", "hcma", "spec", "tests")
@@ -262,11 +285,13 @@ def _verify_inline(pub_bytes, message, signature_bytes):
         return False
 
 
-def sign(manifest_path=MANIFEST, sig_path=SIG, private_key_path=None):
+def sign(manifest_path=None, sig_path=None, private_key_path=None):
     """Firma el manifest bajo el dominio `attestacion` y escribe `sig_path` (JSON autodescriptivo).
 
     Devuelve el dict de la firma {schema, commit, domain, firma, pub}. Levanta si no hay clave o
     si no está disponible la capa de firma (cryptography / paquete hcma)."""
+    manifest_path = manifest_path or MANIFEST
+    sig_path = sig_path or SIG
     FA, _SS = _import_signing()
     if FA is None:
         raise RuntimeError(
@@ -294,11 +319,12 @@ def sign(manifest_path=MANIFEST, sig_path=SIG, private_key_path=None):
     return sig
 
 
-def verify_signature(manifest, sig_path=SIG):
+def verify_signature(manifest, sig_path=None):
     """Verifica la firma sobre `manifest` contra la clave pública del .sig. Nunca lanza.
 
     Devuelve {firmada, valida, pub, fingerprint, error}. `valida` es True/False/None (None = no se
     pudo verificar acá, p.ej. sin cryptography; NO es un PASS)."""
+    sig_path = sig_path or SIG
     out = {"firmada": False, "valida": None, "pub": None, "fingerprint": None, "error": None}
     if not os.path.isfile(sig_path):
         return out
@@ -419,7 +445,12 @@ def main(argv):
                     help="con --check: exit 3 si MANIFEST.sha256.sig está ausente")
     ap.add_argument("--pin", default=os.environ.get("HCMA_ATTEST_PUB_FP", ""),
                     help="fingerprint esperado (sha256 de la clave pública); desajuste => exit 3")
+    ap.add_argument("--root", default=None,
+                    help="auditar un árbol DISTINTO del directorio del script: una copia out-of-tree "
+                         "(tag previo / copia vendorizada / auditor) verifica el repo objetivo (#182)")
     a = ap.parse_args(argv)
+    if a.root:
+        _set_root(a.root)
     if a.generate:
         generate()
         return 0

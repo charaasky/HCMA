@@ -45,12 +45,16 @@ en issues de GitHub (ver §Priorización).
 - Remediación: microVM por tool (ya arrancado para Lean) + pin `.ext4` por SHA-256 en manifiesto
   firmado + paso por `vcs.execution_gate()`.
 
-### 4. Pin criptográfico + flag de ablación `ARTIFACT_HASH` — ✅ CONFIRMADO (P0)
-- `architecture/setup/hcma-setup.sh:19` es `set -eu` (falta `pipefail`).
-- `architecture/setup/hcma-setup.sh:193` usa `install ... /dev/stdin` (no atómico).
-- Riesgo `ARTIFACT_HASH` documentado en `architecture/review-notes/fable_pin_epoch.md:80`:
-  con el flag deshabilitado, una firma humana autoriza **cualquier** artefacto para ese `tool_id`.
-  Remediación: el monitor debe exigir `hash_accion` por política propia, independiente del flag.
+### 4. Pin criptográfico + flag de ablación `ARTIFACT_HASH` — ✅ CONFIRMADO (P0) — 🔒 CERRADO (#183)
+- `architecture/setup/hcma-setup.sh:19` era `set -eu` (falta `pipefail`) → ahora `set -euo pipefail`.
+- `architecture/setup/hcma-setup.sh:193` usaba `install ... /dev/stdin` (no atómico) → ahora escritura
+  atómica con `mktemp` + `chown`/`chmod` + `mv -f`.
+- **Mitigación aplicada (issue #183):** (a) `hcma-setup.sh` valida el formato y la longitud de la
+  clave pública (hex, longitud según `HCMA_SIGNATURE_SCHEME`: 32/1312/1952/2592 bytes) ANTES de
+  calcular el pin, evitando el pin silencioso sobre `sha256("")`; (b) `action_governance.py`
+  `current_authorization` ahora exige el `hash_accion` **almacenado** incondicionalmente (política
+  propia del monitor), independiente del flag ablatable `ARTIFACT_HASH` (que solo controla si la
+  FIRMA cubre el contenido). Test de regresión en `test_ablation.py` (`[4]`).
 
 ### 5. Flujos críticos sin E2E real — ⚠️ PLAUSIBLE (a confirmar)
 Firma→verificación→consumo contra monitor real, apply real de nftables, despliegue de unidades
@@ -100,7 +104,7 @@ systemd: no confirmado/negado sin correr los arneses. Propuesta: suite E2E en `h
 | # | Ítem | Severidad | Estado | Issue |
 |---|---|---|---|---|
 | 1 | Auto-atestación (`hcma_attest.py`) | P0 | cerrado | #182 |
-| 4 | Flag `ARTIFACT_HASH` (firma humana autoriza artefacto arbitrario) | P0 | abierto | #183 |
+| 4 | Flag `ARTIFACT_HASH` (firma humana autoriza artefacto arbitrario) | P0 | cerrado | #183 |
 | 7 | ttyS0 sin monitoreo (exfiltración/log-injection) | P1 | abierto | — |
 | 6 | Checkpoint firmado no obligatorio en health-check | P1 | a confirmar | — |
 | 3 | calculator/chrome como subprocess desnudo en host | P1 | abierto | — |

@@ -115,10 +115,24 @@ def test_verify_inline_roundtrip():
     print("  ✔ verify_signature inline: firma genuina válida + rechazo de alteración (#182)")
 
 
+def test_check_root_out_of_tree():
+    """#182: una copia OUT-OF-TREE de hcma_attest.py verifica el repo objetivo con --root (gate CI)."""
+    import shutil
+    src = os.path.join(REPO, "hcma_attest.py")
+    d = tempfile.mkdtemp()
+    copy = os.path.join(d, "hcma_attest.py")
+    shutil.copyfile(src, copy)
+    r = subprocess.run(["python3", copy, "--check", "--root", REPO],
+                       capture_output=True, text=True, cwd="/")
+    assert r.returncode == 0, r.stdout + r.stderr
+    print("  ✔ --root: copia out-of-tree verifica el repo objetivo (gate CI, #182)")
+
+
 if __name__ == "__main__":
     test_manifest_in_sync()
     test_scan_deterministic()
     test_detect_drift()
     test_verify_does_not_trust_tree_shim()
     test_verify_inline_roundtrip()
+    test_check_root_out_of_tree()
     print("\nTEST_ATTEST OK")
