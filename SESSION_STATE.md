@@ -49,8 +49,9 @@ Los dos P0 **cerrados**:
 2. **#183 flag `ARTIFACT_HASH`** — `current_authorization` exige el `hash_accion` almacenado por
    política propia (independiente del flag); `hcma-setup.sh` con `pipefail` + validación del pin +
    escritura atómica. Test en `test_ablation.py` (`[4]`).
-Backlog P1 (sin issue aún): ttyS0 sin monitoreo (#7), checkpoint firmado obligatorio (#6),
-calculator/chrome subprocess desnudo (#3), E2E real firma/nftables/systemd (#5).
+Backlog P1 **con issue propio** (los 7 hallazgos de la primera pasada ya tienen issue):
+ttyS0 sin monitoreo (#189), checkpoint firmado obligatorio (#188), calculator/chrome subprocess
+desnudo (#190), E2E real firma/nftables/systemd (#187).
 
 **Segunda pasada (2026-12-17, sección 3 del doc de auditoría):** triage de notas de diseño + tests.
 2 hallazgos **ya-cerrados** (época fail-open → `EpochError`/`_EPOCH_UNSET`; Firecracker `MemoryMax`
@@ -124,6 +125,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · 4 issues P1 restantes de la primera pasada abiertos: #187 (E2E real), #188 (checkpoint firmado/`ancla_firmada`), #189 (ttyS0 serie guest→host), #190 (calculator/chrome subprocess desnudo). Verificados contra el código: ttyS0 en `config.json` `boot_args console=ttyS0` (salida guest→journal sin acotar); `verify()`/`hcma_audit.py` reportan `garantia` pero el health-check no exige `ancla_firmada`; `calculator.py:221` + `schematic_svg.py:320` corren `subprocess.run` en el host. Tabla de priorización actualizada con los números. El 100% de la auditoría Gemini queda reflejado en GitHub.
 
 - `2026-12-17` · agente · segunda pasada de auditoría (notas de diseño + tests) triageada en `docs/external_audit_2026-12-16.md` §3: 2 ya-cerrados (época fail-open; Firecracker MemoryMax), 2 forward-looking (GPU gate-only; LLM local parcial), 3 confirmados con issue nuevo — #186 (aislamiento de firmas + UID dashboard `hcma-dash`/`skuid`), #184 (wire protocol IPC español/inglés), #185 (`_HEAVY_LOCK` O(n)). Nota menor registrada: divergencia `+64M` (hcma-ctl) vs `+256M` (deploy.sh). Sin cambios de código (docs-only).
 

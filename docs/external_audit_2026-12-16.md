@@ -105,10 +105,10 @@ systemd: no confirmado/negado sin correr los arneses. Propuesta: suite E2E en `h
 |---|---|---|---|---|
 | 1 | Auto-atestación (`hcma_attest.py`) | P0 | cerrado | #182 |
 | 4 | Flag `ARTIFACT_HASH` (firma humana autoriza artefacto arbitrario) | P0 | cerrado | #183 |
-| 7 | ttyS0 sin monitoreo (exfiltración/log-injection) | P1 | abierto | — |
-| 6 | Checkpoint firmado no obligatorio en health-check | P1 | a confirmar | — |
-| 3 | calculator/chrome como subprocess desnudo en host | P1 | abierto | — |
-| 5 | E2E real (firma/nftables/systemd) sin arnés | P1 | a confirmar | — |
+| 7 | ttyS0 sin monitoreo (exfiltración/log-injection) | P1 | abierto | #189 |
+| 6 | Checkpoint firmado no obligatorio en health-check | P1 | confirmado | #188 |
+| 3 | calculator/chrome como subprocess desnudo en host | P1 | confirmado | #190 |
+| 5 | E2E real (firma/nftables/systemd) sin arnés | P1 | a confirmar | #187 |
 | 2 | Aislamiento de firmas + UID dashboard | P1 | confirmado | #186 |
 
 ## Sección 3 — Segunda pasada (revisión de notas de diseño + tests de regresión)
