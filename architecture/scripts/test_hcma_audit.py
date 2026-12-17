@@ -140,6 +140,22 @@ def test_duplicate_claim_and_scope():
     print("  ✔ claim duplicado + scope inválido detectados")
 
 
+def test_garantia_flag():
+    """(#188) la CLI --garantia imprime SOLO el nivel de tamper-evidence (para el health-check)."""
+    import io
+    import contextlib
+    m = HCMAMemorySQLite(_tmp())
+    m.write("color", "gris", source="usuario", verified=True)
+    db = m.path
+    m.close()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = hcma_audit.main([db, "--garantia"])
+    assert rc == 0, rc
+    assert buf.getvalue().strip() == "consistencia_interna", buf.getvalue()
+    print("  ✔ --garantia devuelve el nivel de tamper-evidence")
+
+
 if __name__ == "__main__":
     test_clean_ok()
     test_broken_chain()
@@ -148,4 +164,5 @@ if __name__ == "__main__":
     test_duplicate_claim_and_scope()
     test_downgrade_payload()
     test_nonce_meta_divergente()
+    test_garantia_flag()
     print("\nTEST_HCMA_AUDIT OK")

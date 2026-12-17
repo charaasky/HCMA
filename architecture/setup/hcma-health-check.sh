@@ -88,6 +88,18 @@ fi
   && ok "monitor store present" \
   || bad "monitor store present (is the cutover ceremony missing?)"
 
+# (#188) tamper-evidence en producción: exigir 'ancla_firmada' (checkpoint firmado), no solo
+# 'consistencia_interna' (una reescritura coherente store+ancla recomputaría la cadena sin firma).
+if [ -f /var/lib/hcma-monitor/store/memoria.db ]; then
+  GARANTIA="$(HCMA_ANCLA_PATH=/var/lib/hcma-monitor/ancla.log \
+    python3 "$SCRIPTS/hcma_audit.py" /var/lib/hcma-monitor/store/memoria.db --garantia 2>/dev/null || true)"
+  if [ "$GARANTIA" = "ancla_firmada" ]; then
+    ok "tamper-evidence: ancla firmada (checkpoint firmado)"
+  else
+    bad "tamper-evidence: garantia=${GARANTIA:-indeterminada} — producción exige 'ancla_firmada' (ceremonia CORTE / sign_anchor.py)"
+  fi
+fi
+
 # UID boundary: the AGENT must not be able to read the signer's private key.
 if su -s /bin/sh hcma-agent -c 'cat /var/lib/hcma-signer/humano_ed25519.key' >/dev/null 2>&1; then
   bad "agent can read signer private key (boundary BROKEN)"
