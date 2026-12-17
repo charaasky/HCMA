@@ -11,14 +11,21 @@ en issues de GitHub (ver §Priorización).
 
 ## Sección 1 — Bugs / brechas de seguridad
 
-### 1. Auto-atestación vulnerable en `hcma_attest.py` — ✅ CONFIRMADO (P0)
-- `hcma_attest.py:168` importa `from hcma._core import asymmetric_signature as FA` dentro de
-  `_import_signing()`. El verificador usa la capa criptográfica **del mismo árbol que verifica**
+### 1. Auto-atestación vulnerable en `hcma_attest.py` — ✅ CONFIRMADO (P0) — 🔒 CERRADO (#182)
+- `hcma_attest.py` importaba `from hcma._core import asymmetric_signature as FA` dentro de
+  `_import_signing()`, y `verify_signature()` usaba esa capa **del mismo árbol que verifica**
   (y `hcma/_core/asymmetric_signature.py` está dentro del manifest). Bootstrap circular: un atacante
-  con escritura puede parchear la capa criptográfica para que siempre valide.
-- Remediación propuesta: verificador autocontenido fuera del árbol (`--verify-release` con ML-DSA
-  embebido/pineado + `--root`), y paso CI que verifique el repo usando el `hcma_attest.py` del tag
-  anterior.
+  con escritura podía parchear `asymmetric_signature.verify()` / `signature_scheme.verify()` para
+  que siempre validen.
+- **Mitigación aplicada (issue #182):** `verify_signature()` ahora verifica **INLINE** con
+  `cryptography` (dependencia externa instalada, no código del árbol), infiriendo el esquema por la
+  longitud de la clave pública del `.sig` (32=ed25519, 1312=mldsa44, 1952=mldsa65, 2592=mldsa87). Ya
+  NO importa `hcma._core.*` en el camino de verificación; `_import_signing()` queda solo para
+  `--sign` (humano con la privada, fuera del runtime del agente). La superficie de bootstrap se
+  reduce de "parchear 3 archivos" a "parchear solo `hcma_attest.py`", que es exactamente el punto
+  cubierto por la regla de correr una copia FUERA del árbol. Tests de regresión en
+  `architecture/scripts/test_attest.py` (`test_verify_does_not_trust_tree_shim`,
+  `test_verify_inline_roundtrip`).
 
 ### 2. Aislamiento de firmas humanas + UID del dashboard — ⚠️ PARCIAL (a verificar)
 - Confirmado: modo `direct` con `urllib` en `llm_gateway.py:557` (`HCMA_LLM_EGRESS_MODE=direct`),
@@ -92,7 +99,7 @@ systemd: no confirmado/negado sin correr los arneses. Propuesta: suite E2E en `h
 
 | # | Ítem | Severidad | Estado | Issue |
 |---|---|---|---|---|
-| 1 | Auto-atestación (`hcma_attest.py`) | P0 | abierto | #182 |
+| 1 | Auto-atestación (`hcma_attest.py`) | P0 | cerrado | #182 |
 | 4 | Flag `ARTIFACT_HASH` (firma humana autoriza artefacto arbitrario) | P0 | abierto | #183 |
 | 7 | ttyS0 sin monitoreo (exfiltración/log-injection) | P1 | abierto | — |
 | 6 | Checkpoint firmado no obligatorio en health-check | P1 | a confirmar | — |
