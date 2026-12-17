@@ -12,11 +12,11 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `d615251`
+- **HEAD:** `6a2c019`
 - **en-vuelo:** _(nada)_
 - **pendiente:** issues abiertas de la auditoría: **#186** (aislamiento de firmas + UID dashboard),
-  **#189** (ttyS0), **#188** (checkpoint firmado), **#190** (calculator/chrome), **#187** (E2E real),
-  **#185** (`_HEAVY_LOCK`, P2). Cerradas: **#182**/**#183** (P0) y **#184** (wire protocol IPC).
+  **#190** (calculator/chrome), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas:
+  **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -50,8 +50,8 @@ Los dos P0 **cerrados**:
    política propia (independiente del flag); `hcma-setup.sh` con `pipefail` + validación del pin +
    escritura atómica. Test en `test_ablation.py` (`[4]`).
 Backlog P1 **con issue propio** (los 7 hallazgos de la primera pasada ya tienen issue):
-ttyS0 sin monitoreo (#189), checkpoint firmado obligatorio (#188), calculator/chrome subprocess
-desnudo (#190), E2E real firma/nftables/systemd (#187).
+ttyS0 sin monitoreo (#189, **CERRADO**), checkpoint firmado obligatorio (#188, **CERRADO**),
+calculator/chrome subprocess desnudo (#190), E2E real firma/nftables/systemd (#187).
 
 **Segunda pasada (2026-12-17, sección 3 del doc de auditoría):** triage de notas de diseño + tests.
 2 hallazgos **ya-cerrados** (época fail-open → `EpochError`/`_EPOCH_UNSET`; Firecracker `MemoryMax`
@@ -125,6 +125,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #188 + #189 **CERRADOS**: `hcma_audit.py` gana `--garantia` (imprime solo el nivel de tamper-evidence) y `hcma-health-check.sh` exige `ancla_firmada` en producción (alerta `ancla_sin_firma`/indeterminada). Consola serie `ttyS0` aislada/acotada: `LogNamespace=hcma-firecracker` + `LogRateLimitIntervalSec`/`LogRateLimitBurst` en `hcma-firecracker.service` y `hcma-cloud-hypervisor.service`. Tests: `test_hcma_audit.py` (`--garantia`) + `test_firecracker_containment.py` (LogNamespace/rate-limit). Manifest re-firmado. Suite 336 passed / 253 subtests.
 
 - `2026-12-17` · agente · #184 (wire protocol IPC) **CERRADO**: `docs/ipc_frame_schema.md` congela/versiona el schema. Envelope v1 en inglés (`"v":1`, `epoch`/`action_hash`, response `detail`/`blocked`/`snapshot.redirect_not_followed`) con dual-accept legacy (`epoca`/`hash_accion`) fail-closed si llegan ambos; coordinado en `proxy_client`/`hcma_proxy_daemon`/`hcma_proxy` + `mcp_egress_client`/`mcp_egress_daemon`. Intent canónico (`tipo`/`metodo`/`puerto`/`clave`/`valor`) CONGELADO en schema:1 (rompería firmas), rename a schema:2. Tests: `test_ipc_frame_schema.py` (contrato) + `test_proxy_daemon_frame.py` (dual-accept) + `test_hcma_proxy.py` + `test_keyword_migration.py`. Manifest re-firmado. Suite 335 passed / 253 subtests (test_lean_connector flaky standalone OK).
 
