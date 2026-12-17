@@ -1,5 +1,5 @@
 {
- "commit": "20825afdcf8906df53c5104b902d3929adf22803",
+ "commit": "f55bdd0e6f9becc3510ed0094276e1a19254b893",
  "files": {
   ".github/workflows/ci.yml": "734eea9239ed9a5034c785357e6a38a4b2b30c2570dc63cb537fc398a7cc6d75",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -28,7 +28,7 @@
   "architecture/benchmark/test_faults.py": "f3cce16ffe32ac14d48e9fd112899c063cdb90d4b688fe4172d57a80809b0f32",
   "architecture/benchmark/test_rag_versioned.py": "ae717240ff1f7a5b8a99562ae29ef8aeaf35cb4dc9e4f46be561469bfd417f2e",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "e144f0934db6235819068544c30e32a767bf0e902758883e95afcf96eddafa6c",
+  "architecture/dashboard/app.py": "9262f599992880586c4fb433824a43036ba65f7ae5477d9f9fb94fc6c7d2c2ce",
   "architecture/dashboard/auth.py": "f2c13bc8ae74d88d7fce5f8b614a875bb9cc98f1d594ece1a5df0277c5f7e76d",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma-dashboard.service": "55759056df4dfc44de5f20687d7710a0ca5e13cafc01892c8b95026f5d4eaf30",

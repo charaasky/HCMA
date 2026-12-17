@@ -821,10 +821,13 @@ def _memory_stats():
         return {"available": False}
     try:
         c = m.conn
-        n_facts = c.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
-        n_current = c.execute("SELECT COUNT(*) FROM facts WHERE authority=1").fetchone()[0]
-        n_stale = c.execute("SELECT COUNT(*) FROM facts WHERE stale=1").fetchone()[0]
-        n_verified = c.execute("SELECT COUNT(*) FROM facts WHERE verified=1").fetchone()[0]
+        # (#185) UNA pasada sobre `facts` (SUM(CASE)) en vez de 4 COUNT(*) full-scan separados.
+        n_facts, n_current, n_stale, n_verified = c.execute(
+            "SELECT COUNT(*), "
+            "COALESCE(SUM(CASE WHEN authority=1 THEN 1 ELSE 0 END), 0), "
+            "COALESCE(SUM(CASE WHEN stale=1 THEN 1 ELSE 0 END), 0), "
+            "COALESCE(SUM(CASE WHEN verified=1 THEN 1 ELSE 0 END), 0) "
+            "FROM facts").fetchone()
         n_log = c.execute("SELECT COUNT(*) FROM facts_log").fetchone()[0]
         last = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
         pending = len(m.pending_unverified())
