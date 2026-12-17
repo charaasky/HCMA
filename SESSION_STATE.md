@@ -12,12 +12,12 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `6a2c019`
+- **HEAD:** `a468b8b`
 - **en-vuelo:** _(nada)_
-- **pendiente:** issues abiertas de la auditoría: **#186** (aislamiento de firmas + UID dashboard),
-  **#190** (calculator/chrome), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2), **#191**
-  (atestación no cubre `.service`/`config.json`/`auditd.rules`). Cerradas: **#182**/**#183** (P0),
-  **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0).
+- **pendiente:** issues abiertas de la auditoría: **#192** (firmas fuera del dashboard, refactor
+  mayor), **#190** (calculator/chrome), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas:
+  **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0),
+  **#191** (atestación contención), **#186** (UID hcma-dash + loopback-only; finding #1 → #192).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -57,7 +57,7 @@ calculator/chrome subprocess desnudo (#190), E2E real firma/nftables/systemd (#1
 **Segunda pasada (2026-12-17, sección 3 del doc de auditoría):** triage de notas de diseño + tests.
 2 hallazgos **ya-cerrados** (época fail-open → `EpochError`/`_EPOCH_UNSET`; Firecracker `MemoryMax`
 ya con margen) y 2 **forward-looking** (GPU gate-only; LLM local parcial). Issues nuevos:
-- **#186** aislamiento de firmas + UID dashboard (`hcma-dash` + `skuid`) — P1, confirmado.
+- **#186** aislamiento de firmas + UID dashboard (`hcma-dash` + `skuid`) — P1, **CERRADO** (UID+loopback-only; finding #1 firmas → #192).
 - **#184** wire protocol IPC español/inglés (congelar/versionar esquema) — P1, **CERRADO** (envelope v1 en inglés + intent schema:1 congelado).
 - **#185** `_HEAVY_LOCK` O(n) full-table en dashboard — P2, confirmado.
 
@@ -126,6 +126,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #191 + #186 (finding #2) **CERRADOS**, #192 abierto: `hcma_attest.py` cubre `.service` por extensión + `PINNED` suma `config.json`/`auditd.rules` (#191); `hcma-setup.sh` crea `hcma-dash` (998) y `DASH_USER` default = `hcma-dash`, `hcma-dashboard.service` con `IPAddressDeny=any`/`IPAddressAllow=localhost`, `firewall_local_deny.sh` regla skuid loopback-only para el dashboard (#186 SO_PEERCRED). Finding #1 de #186 (firmas fuera del dashboard, `sign_vote`/`_decrypt_priv` dentro del dashboard) es un refactor mayor documentado (CHANGELOG #19) → **#192**. Tests: `test_containment_surface_attested` + `test_firewall_local_deny` loopback. Manifest re-firmado (632 archivos). Suite 336 passed / 253 subtests.
 
 - `2026-12-17` · agente · issue #191 (P1) abierto: la atestación NO cubre la superficie de contención del deploy — 14 `.service` + `architecture/firecracker/config.json` + `auditd.rules` quedan fuera de `MANIFEST.sha256` (`_scan()` solo matchea `.py/.sh/.lean/.tla` + `PINNED` fijo). nftables sí cubierta (`.sh`). Remediación: ampliar cobertura + re-firmar.
 
