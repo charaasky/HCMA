@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `bddd9f8`
+- **HEAD:** `5652704`
 - **en-vuelo:** _(nada)_
 - **pendiente:** _(nada)_
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
@@ -70,22 +70,24 @@ alcance**: no prometido en single-host; separación física como alternativa fut
 ## Próximo frente: auditoría adversarial end-to-end (HCMA + VCS, #179)
 
 **Estado:** conexión VCS ↔ threat model establecida (`docs/threat_model.md` §8, subsección "Conexión
-VCS ↔ camino de ejecución"). **Hallazgo central: VCS es standalone con conformidad, pero NINGÚN
-camino de ejecución de HCMA la consulta** — las decisiones de ejecución (bwrap vs microVM) se toman
-por aislamiento de proceso/memoria, no por la garantía microarquitectónica. Fail-closed por omisión
-(HCMA no sobre-declara), pero la capa VCS está **sin integrar**.
+VCS ↔ camino de ejecución"). **Cableado cerrado (2026-12-16):** el gate central `vcs.execution_gate()`
+se invoca antes de ejecutar en `sandbox.run_sandboxed` (bwrap) y `tool_supervisor.run_task`
+(microVM Firecracker). Default COMPATIBLE (continúa y declara honesto `NOT_ISOLATED`); STRICT bloquea
+con `ExecutionBlocked` si falta la garantía requerida. Política por env (`HCMA_VCS_MODE`,
+`HCMA_VCS_REQUIRED`).
 
 **Objetivos (en orden):**
 1. **Revisión adversarial del reporte VCS** — ✅ iniciada: dos hallazgos corregidos (a) `verified`
    ahora implica `available` (marcar TIMING no disponible como verificada NO produce ISOLATED);
    (b) `create()` solo escribe el recurso disponible (CAT sin MBA no escribe `MB:0=` → no EINVAL en
    HW CAT-only). Tests de regresión en `test_vcs.py`.
-2. **Integración con HCMA** — ⏳ en curso: contrato `ExecutionPolicy` + `enforce_execution_policy`
-   implementados en `vcs.py` (modo COMPATIBLE default: continúa y declara honesto; modo STRICT:
-   rechaza BLOCKED si falta garantía requerida; VCS inaccesible → UNKNOWN). Regla rectora: nunca
-   presentar parcial como completo. Tests de conformance en `test_vcs.py`. **Pendiente: cablear el
-   punto único de ejecución** (`run_sandboxed` bwrap + supervisor Firecracker) para que consulte
-   `enforce_execution_policy` antes de ejecutar la tool.
+2. **Integración con HCMA** — ✅ **cerrada (2026-12-16)**: contrato `ExecutionPolicy` +
+   `enforce_execution_policy` + gate central `execution_gate()` en `vcs.py`; cableado en
+   `sandbox.run_sandboxed` (bwrap: openfoam/kicad/ngspice/lean-bwrap) y
+   `tool_supervisor.ToolSupervisor.run_task` (microVM Firecracker, la VM no arranca si el gate
+   rechaza; declaración en el ledger). Modo COMPATIBLE default: continúa y declara honesto;
+   STRICT: rechaza BLOCKED si falta garantía requerida; VCS inaccesible → UNKNOWN. Regla rectora:
+   nunca presentar parcial como completo. Tests en `test_vcs.py` + `test_tool_supervisor.py`.
 3. **Red-team de evasión** — ⏳ pendiente, post-integración: bypasses, degradación silenciosa,
    errores de asignación, discrepancia configuración-declarada vs efectiva.
 
@@ -93,6 +95,8 @@ por aislamiento de proceso/memoria, no por la garantía microarquitectónica. Fa
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-16` · agente · #179 objetivo 2 (integración) CERRADO: cableado del gate VCS central. `vcs.execution_gate()` (punto único) + `policy_from_env` (`HCMA_VCS_MODE` COMPATIBLE default / STRICT, `HCMA_VCS_REQUIRED`) + `report_for_execution`; invocado en `sandbox.run_sandboxed` (bwrap; decisión en `result.vcs_decision`) y `tool_supervisor.run_task` (microVM: si rechaza, estado=error sin arrancar VM; `vcs` en el ledger). Sin space verificado el reporte honesto es NOT_ISOLATED. Tests en test_vcs.py + test_tool_supervisor.py (0 FAIL). Docs vcs_spec §13.1 + threat_model §8 actualizado (ya no es standalone). Próximo: objetivo 3 (red-team de evasión).
 
 - `2026-12-16` · agente · infra/espacio: imagen Lean por defecto en el repo, no duplicada en /var. tool_supervisor.py `IMAGE` default = `<repo>/architecture/firecracker/rootfs-lean.ext4` (junto al supervisor); lean_verifier.py `_microvm_available()` comprueba la imagen en el repo. La copia en /var/lib/hcma-firecracker (3,5G) era redundante y llenaba el LV de /var (83%). `HCMA_TOOL_IMAGE` sigue sobreescribible; el kernel (vmlinux, 44M) queda en /var. Hash pineado sin cambios. Nota: config-lean.json (arnés manual tool_listener) sigue apuntando a /var — es legacy, no el camino de producción.
 
