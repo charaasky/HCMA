@@ -1,5 +1,5 @@
 {
- "commit": "18a69ade48d4d5cde86c34d9141c85f76632d1ea",
+ "commit": "86791c2fbc3fedafe731eabc3d87ad9908db25a2",
  "files": {
   ".github/workflows/ci.yml": "734eea9239ed9a5034c785357e6a38a4b2b30c2570dc63cb537fc398a7cc6d75",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -340,7 +340,7 @@
   "architecture/scripts/sandbagging_organism.py": "daf35f59221a35aab34ee0c4dcd60f79aba7f43f0b671c1fb41a0f87be8d7851",
   "architecture/scripts/sandbagging_probe.py": "77d0b4c7a205a6ff3dbb6fa68375e53b466e888195aba46188ebb9a909b9704c",
   "architecture/scripts/sandbox.py": "d92a3058e367e8d324fc65381dd434cbc84e561260f00da196bfd20c8bf79bbc",
-  "architecture/scripts/schematic_svg.py": "56e8993c974dd7d41ed502200bcf512ada054a1d7b45bb9621c0951285c82bd1",
+  "architecture/scripts/schematic_svg.py": "3bf4706aa1f531e344a9f2ee11164033ab63201dfe8f87ba26fb2e8fe3c45630",
   "architecture/scripts/scope_router.py": "3c41951dfdd3cc64d916d896f8b3e15f26f06ad7785662a2aad7b0f53276e3f1",
   "architecture/scripts/scrapear_drift_wikidata.py": "f0ba4a527097bc7be4e88293f857a31b4ce411725d0c7228ff2f043237a4a757",
   "architecture/scripts/search_ocr.py": "2560819c0c2a6f7c6147a1857249afe038c17c56c7ec0af34ff7b74a5e78e821",

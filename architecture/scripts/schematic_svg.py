@@ -5,8 +5,8 @@
 
 Use standard symbols for each block type, readable typography, generous spacing, and pin labels
 that do not overlap component bodies. The netlist has `componentes` with refs, names and pins,
-and `conexiones` with source and destination ref/pin pairs. Convert SVG to PDF with headless
-Chrome's print-to-PDF mode.
+and `conexiones` with source and destination ref/pin pairs. Convert SVG to PDF with pymupdf
+(MuPDF), a pinned project dependency — no browser (#190).
 """
 import os
 import sys
@@ -318,21 +318,23 @@ def render_svg(netlist, output_svg, title="Schematic"):
 
 
 def svg_to_pdf(svg, pdf):
-    """Convert SVG to PDF using headless Chrome's print-to-PDF mode."""
-    import subprocess
-    for print_cmd in (
-        ["google-chrome", "--headless", "--disable-gpu", "--no-sandbox",
-         f"--print-to-pdf={pdf}", svg],
-        ["google-chrome-stable", "--headless", "--disable-gpu", "--no-sandbox",
-         f"--print-to-pdf={pdf}", svg],
-    ):
+    """Convert SVG to PDF with pymupdf (MuPDF), a pinned project dependency (#190).
+
+    Replaces the previous headless-Chrome (`--no-sandbox`) path: a full browser is
+    disproportionate for converting this minimal SVG (rect/line/polyline/circle/text/path) to PDF.
+    pymupdf renders it in-process — no subprocess, no browser, no multi-GB image. Returns the PDF
+    path, or None on failure.
+    """
+    import pymupdf
+    try:
+        doc = pymupdf.open(svg)
         try:
-            r = subprocess.run(print_cmd, capture_output=True, text=True, timeout=60)
-            if os.path.exists(pdf):
-                return pdf
-        except Exception:
-            continue
-    return None
+            doc.save(pdf)
+        finally:
+            doc.close()
+    except Exception:
+        return None
+    return pdf if os.path.exists(pdf) else None
 
 
 if __name__ == "__main__":
