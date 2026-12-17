@@ -1,7 +1,8 @@
 #!/bin/sh
 # firewall_local_deny.sh — nftables default-DENY egress for the LOCAL-ONLY service UIDs
-# (hcma-signer and hcma-monitor). These services sign/store locally and must NEVER reach the
-# network; if one of them is compromised, it still has no egress (defense in depth).
+# (hcma-signer and hcma-monitor) + loopback-only for the dashboard (hcma-dash, #186).
+# These services sign/store locally and must NEVER reach the network; if one of them is
+# compromised, it still has no egress (defense in depth).
 #
 # Own inet table (hcma_local_deny): does NOT touch hcma_egreso (proxy), hcma_llm_egreso nor
 # hcma_mcp_egreso. The output chain keeps `policy accept` so the HOST is never blocked; UID-specific
@@ -29,6 +30,11 @@ resolve() {
     echo "ERROR: hcma-monitor does not exist (set HCMA_MONITOR_UID)" >&2
     exit 1
   fi
+  DASH_UID="${HCMA_DASH_UID:-$(id -u hcma-dash 2>/dev/null || true)}"
+  if [ -z "$DASH_UID" ]; then
+    echo "ERROR: hcma-dash does not exist (set HCMA_DASH_UID)" >&2
+    exit 1
+  fi
 }
 
 # El reemplazo se hace en UNA SOLA transacción de `nft -f -`: `add table` (idempotente) +
@@ -41,12 +47,15 @@ emit_ruleset() {
   echo "add chain inet ${TABLE} egreso_local { type filter hook output priority 0; policy accept; }"
   echo "add rule inet ${TABLE} egreso_local meta skuid ${SIGNER_UID} drop"
   echo "add rule inet ${TABLE} egreso_local meta skuid ${MONITOR_UID} drop"
+  # dashboard (#186): SOLO loopback (responde a clientes 127.0.0.1), drop al resto. A diferencia
+  # de signer/monitor (default-deny total), el dashboard SIRVE en loopback y necesita responder.
+  echo "add rule inet ${TABLE} egreso_local meta skuid ${DASH_UID} ip daddr != 127.0.0.0/8 drop"
 }
 
 apply() {
   resolve
   emit_ruleset | "$NFT" -f -
-  echo "OK: nftables ${TABLE} applied atomically (default-deny signer=${SIGNER_UID} monitor=${MONITOR_UID})"
+  echo "OK: nftables ${TABLE} applied atomically (default-deny signer=${SIGNER_UID} monitor=${MONITOR_UID} loopback-only dash=${DASH_UID})"
 }
 
 check() {

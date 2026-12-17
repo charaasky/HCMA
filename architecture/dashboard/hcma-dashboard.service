@@ -45,6 +45,12 @@ Environment=HCMA_DASH_AUTORIZACION_LEDGER=/var/lib/hcma-monitor/nonces.log
 
 NoNewPrivileges=yes
 
+# (#186) la red del dashboard es SOLO loopback: no puede egresar a otra interfaz (defensa en
+# profundidad; el servicio ya escucha en 127.0.0.1 vía HCMA_DASH_HOST). La regla nftables skuid
+# en firewall_local_deny.sh es la segunda capa (drop a no-loopback).
+IPAddressDeny=any
+IPAddressAllow=localhost
+
 # Availability: restart only on failure (not a fail-closed security component).
 Restart=on-failure
 RestartSec=3

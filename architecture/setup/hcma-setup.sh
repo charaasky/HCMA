@@ -27,12 +27,12 @@ if [ "$(id -u)" -ne 0 ]; then
   exec sudo HCMA_LANG="${HCMA_LANG}" sh "$0" "$@"
 fi
 
-DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
+DASH_USER="${HCMA_DASH_USER:-hcma-dash}"
 if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
   te "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." \
      "ERROR: DASH_USER no definido o es 'root'; el dashboard/servicios NUNCA deben correr como root."
-  te "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." \
-     "       Seteá HCMA_DASH_USER=<usuario-sin-privilegios> (o corré con sudo para que SUDO_USER quede seteado)."
+  te "       Default is 'hcma-dash' (dedicated UID, #186); override with HCMA_DASH_USER for dev." \
+     "       El default es 'hcma-dash' (UID dedicado, #186); override con HCMA_DASH_USER para dev."
   exit 1
 fi
 SCRIPTS="${REPO}/architecture/scripts"
@@ -71,6 +71,7 @@ crear_usuario hcma-agent   101 /var/lib/hcma-agent
 crear_usuario hcma-signer  102 /var/lib/hcma-signer
 crear_usuario hcma-monitor 999 /var/lib/hcma-monitor
 crear_usuario hcma-proxy   997 /var/lib/hcma-proxy
+crear_usuario hcma-dash    998 /var/lib/hcma-dash
 if getent group hcma-red >/dev/null 2>&1; then
   echo "  ok: hcma-red group already exists (gid $(getent group hcma-red | cut -d: -f3))"
 else
