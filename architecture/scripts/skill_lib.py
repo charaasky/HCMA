@@ -25,9 +25,11 @@ import hashlib
 import json as _json
 import math
 import os
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 
 
@@ -170,10 +172,11 @@ def _compile_impl(code: str, entrypoint: str):
 
 
 # ── subprocess sandbox (hardening) ───────────────────────────────────────────
-# The skill impl is LLM-written (untrusted). compile+exec runs in a SUBPROCESS with
-# RLIMIT_CPU + RLIMIT_AS (mirror of calculator.compute_in_subprocess), so a crash/runaway
-# cannot kill or OOM the monitor/dashboard process. AST allowlist + restricted namespace
-# are the first line; the subprocess rlimits are defense in depth.
+# The skill impl is LLM-written (untrusted). compile+exec runs inside BWRAP (--unshare-all,
+# no network/capabilities, read-only rootfs) with RLIMIT_CPU + RLIMIT_AS on top (mirror of
+# calculator.compute_in_subprocess), so a crash/runaway cannot kill or OOM the monitor/dashboard
+# process nor escape the process boundary. AST allowlist + restricted namespace are the first
+# line; bwrap + RLIMIT are defense in depth.
 SKILL_SUBPROCESS_CPU = float(os.environ.get("HCMA_SKILL_CPU_SEG", "2.0"))
 SKILL_SUBPROCESS_MEM_MIB = int(os.environ.get("HCMA_SKILL_MEM_MIB", "512"))
 SKILL_SUBPROCESS_TIMEOUT = float(os.environ.get("HCMA_SKILL_TIMEOUT_SEG", "5.0"))
@@ -219,10 +222,14 @@ _SKILL_WORKER_SRC = (
 
 
 def execute_in_subprocess(code, entrypoint, cases, cpu=None, mem_mib=None, timeout=None):
-    """Runs the skill impl (compile + all cases) in a subprocess with RLIMIT_CPU + RLIMIT_AS.
+    """Runs the skill impl (compile + all cases) in a bwrap sandbox (fail-closed) with RLIMIT.
 
     Returns {ok, results|error}. On subprocess failure (timeout/OOM/signal) returns
     {ok: False, error}. Each result is {ok, obtained} or {ok: False, error}."""
+    # import perezoso: el worker (`import skill_lib` bajo --clearenv) NO necesita sandbox/vcs.
+    from sandbox import run_sandboxed, sandbox_available
+    if not sandbox_available():
+        return {"ok": False, "error": "skill: bwrap no disponible (sandbox fail-closed)"}
     cpu = float(cpu if cpu is not None else SKILL_SUBPROCESS_CPU)
     mem_mib = int(mem_mib if mem_mib is not None else SKILL_SUBPROCESS_MEM_MIB)
     timeout = float(timeout if timeout is not None else SKILL_SUBPROCESS_TIMEOUT)
@@ -230,21 +237,28 @@ def execute_in_subprocess(code, entrypoint, cases, cpu=None, mem_mib=None, timeo
     scripts = os.path.dirname(os.path.abspath(__file__))
     arg = _json.dumps([cpu, mem, scripts])
     payload = _json.dumps({"code": code, "entrypoint": entrypoint, "cases": cases})
+    run_dir = tempfile.mkdtemp(prefix="hcma-skill-")
     try:
-        r = subprocess.run([sys.executable, "-c", _SKILL_WORKER_SRC, arg],
-                           input=payload.encode("utf-8"),
-                           capture_output=True, timeout=timeout)
+        r = run_sandboxed(
+            run_dir,
+            [sys.executable, "-c", _SKILL_WORKER_SRC, arg],
+            ro_bind=[(scripts, scripts)],
+            timeout=timeout,
+            input=payload,
+        )
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "límite de tiempo excedido (subproceso de skill)"}
+    finally:
+        shutil.rmtree(run_dir, ignore_errors=True)
     if r.returncode != 0:
         err = None
         try:
-            err = _json.loads((r.stdout or b"").decode("utf-8", "replace")).get("error")
+            err = _json.loads(r.stdout or "").get("error")
         except Exception:
             pass
         return {"ok": False, "error": err or f"subproceso de skill falló (rc={r.returncode})"}
     try:
-        return _json.loads((r.stdout or b"").decode("utf-8", "replace"))
+        return _json.loads(r.stdout or "")
     except Exception:
         return {"ok": False, "error": "respuesta inválida del subproceso de skill"}
 
