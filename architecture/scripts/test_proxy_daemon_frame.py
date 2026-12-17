@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""test_proxy_daemon_frame.py — regresión del bug epoca/epoch en hcma_proxy_daemon._atender_frame.
+"""test_proxy_daemon_frame.py — contrato del envelope IPC v1 de hcma-proxy (issue #184).
 
-El daemon leía frame['epoca'] y llamaba egresar_intent(..., epoca=...) pero la firma es
-epoch=. Eso reventaba con TypeError y mataba al daemon en el primer frame. Este test prueba que
-el frame viaja con 'epoca' (igual que proxy_client) y el daemon lo mapea a 'epoch' sin romper.
+El daemon acepta el frame {v, intent, nonce, epoch, action_hash} (keys canónicas en inglés),
+con fallback legacy a {epoca, hash_accion} (dual-accept), y falla cerrado si llegan ambos en el
+mismo frame. Regresión del bug epoca/epoch (TypeError en el primer frame, ya corregido).
 Exit 0 = OK, 1 = FAIL.
 """
 import os
@@ -33,40 +33,61 @@ INTENT_HTTP = {
 }
 
 
-def test_handle_frame_maps_legacy_epoch_to_epoch():
+def _fake_egresar():
     capturado = {}
 
-    def fake_egresar(intent, nonce=None, epoch=None, action_hash=None):
-        capturado["nonce"] = nonce
-        capturado["epoch"] = epoch
-        capturado["hash_accion"] = action_hash
+    def fake(intent, nonce=None, epoch=None, action_hash=None):
+        capturado.update(nonce=nonce, epoch=epoch, action_hash=action_hash)
         return {"ok": True, "snapshot": {}}
 
     original = PROXY.egresar_intent
-    PROXY.egresar_intent = fake_egresar
+    PROXY.egresar_intent = fake
+    return capturado, original
+
+
+def test_canonical_english_keys():
+    cap, orig = _fake_egresar()
     try:
         r = DA._atender_frame(None, {
-            "intent": INTENT_HTTP,
-            "nonce": "n1",
-            "epoca": 7,
-            "hash_accion": "h1",
+            "v": 1, "intent": INTENT_HTTP, "nonce": "n1", "epoch": 7, "action_hash": "h1",
         })
     finally:
-        PROXY.egresar_intent = original
+        PROXY.egresar_intent = orig
+    check("frame canónico (epoch/action_hash) => ok", r.get("ok") is True)
+    check("epoch llega al egreso", cap.get("epoch") == 7)
+    check("action_hash llega al egreso", cap.get("action_hash") == "h1")
 
-    check("no lanza TypeError y devuelve ok", r.get("ok") is True)
-    check("nonce llega al egreso", capturado.get("nonce") == "n1")
-    check("epoca del frame se mapea a epoch", capturado.get("epoch") == 7)
-    check("hash_accion llega al egreso", capturado.get("hash_accion") == "h1")
+
+def test_legacy_spanish_fallback():
+    cap, orig = _fake_egresar()
+    try:
+        r = DA._atender_frame(None, {
+            "intent": INTENT_HTTP, "nonce": "n1", "epoca": 7, "hash_accion": "h1",
+        })
+    finally:
+        PROXY.egresar_intent = orig
+    check("fallback legacy (epoca/hash_accion) => ok (dual-accept)", r.get("ok") is True)
+    check("epoca legacy se mapea a epoch", cap.get("epoch") == 7)
+    check("hash_accion legacy se mapea a action_hash", cap.get("action_hash") == "h1")
+
+
+def test_both_keys_fail_closed():
+    r1 = DA._atender_frame(None, {"intent": INTENT_HTTP, "epoch": 7, "epoca": 8})
+    check("epoch + epoca a la vez => blocked", r1.get("ok") is False and r1.get("blocked") is True)
+    r2 = DA._atender_frame(None, {"intent": INTENT_HTTP, "action_hash": "a", "hash_accion": "b"})
+    check("action_hash + hash_accion a la vez => blocked",
+          r2.get("ok") is False and r2.get("blocked") is True)
 
 
 def test_handle_frame_without_intent():
-    r = DA._atender_frame(None, {"nonce": "n", "epoca": 1, "hash_accion": "h"})
-    check("frame sin intent => bloqueado fail-closed", r.get("bloqueado") is True and r.get("ok") is False)
+    r = DA._atender_frame(None, {"nonce": "n", "epoch": 1, "action_hash": "h"})
+    check("frame sin intent => blocked fail-closed", r.get("blocked") is True and r.get("ok") is False)
 
 
 if __name__ == "__main__":
-    test_handle_frame_maps_legacy_epoch_to_epoch()
+    test_canonical_english_keys()
+    test_legacy_spanish_fallback()
+    test_both_keys_fail_closed()
     test_handle_frame_without_intent()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

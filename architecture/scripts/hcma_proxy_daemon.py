@@ -8,8 +8,9 @@ the agent, owner of the egress network. It has NO access to the store nor the ke
 already-decided intents from the monitor (never direct agent connections).
 
 Transport protocol: framed stream (uint32 BE + JSON) over the Unix socket /run/hcma-proxy.sock,
-identical to monitor_ipc framing (strict send/recv). Each frame is {intent: {...}}. The proxy
-responds with the snapshot or {ok:False, bloqueado:True, detalle}.
+identical to monitor_ipc framing (strict send/recv). Each frame is {v, intent: {...}}. The proxy
+responds with the snapshot or {ok:False, blocked:True, detail}. Envelope schema v1 (English keys):
+see docs/ipc_frame_schema.md.
 
 FAIL-CLOSED like the monitor: creates its OWN socket at runtime (the listener dies with the
 process), without socket-activation, Restart=no. The socket is 0660 (group) and the daemon ALSO
@@ -87,19 +88,26 @@ def _create_socket_own():
 
 
 def _atender_frame(conn, frame):
-    """Processes a frame {intent: {...}} and returns the result."""
+    """Processes a frame {v, intent, nonce, epoch, action_hash} and returns the result."""
     if not isinstance(frame, dict):
-        return {"ok": False, "bloqueado": True, "detalle": "frame no es dict"}
+        return {"ok": False, "blocked": True, "detail": "frame no es dict"}
     intent = frame.get("intent")
     if intent is None:
-        return {"ok": False, "bloqueado": True, "detalle": "frame sin 'intent'"}
-    # nonce/epoch/hash_accion travel SEPARATE from the intent (not inside): the canonical intent
+        return {"ok": False, "blocked": True, "detail": "frame sin 'intent'"}
+    # (#184) dual-accept: canonical English keys (epoch/action_hash), legacy Spanish fallback
+    # (epoca/hash_accion), fail-closed if BOTH are present in the same frame.
+    if "epoch" in frame and "epoca" in frame:
+        return {"ok": False, "blocked": True, "detail": "frame contiene 'epoch' y 'epoca' a la vez"}
+    if "action_hash" in frame and "hash_accion" in frame:
+        return {"ok": False, "blocked": True,
+                "detail": "frame contiene 'action_hash' y 'hash_accion' a la vez"}
+    # nonce/epoch/action_hash travel SEPARATE from the intent (not inside): the canonical intent
     # does not admit extra fields (execution by reconstruction). The monitor provides them after
     # consuming the authorization.
     nonce = frame.get("nonce")
-    epoch = frame.get("epoca")
-    hash_action = frame.get("hash_accion")
-    return PROXY.egresar_intent(intent, nonce=nonce, epoch=epoch, action_hash=hash_action)
+    epoch = frame.get("epoch", frame.get("epoca"))
+    action_hash = frame.get("action_hash", frame.get("hash_accion"))
+    return PROXY.egresar_intent(intent, nonce=nonce, epoch=epoch, action_hash=action_hash)
 
 
 def _atender_conn(conn):
@@ -137,8 +145,8 @@ def main():
                 if uid != MONITOR_UID:
                     # refuse to serve any other UID (fail-closed)
                     try:
-                        IPC.send_frame(conn, {"ok": False, "bloqueado": True,
-                                                "detalle": f"par no autorizado (uid={uid})"})
+                        IPC.send_frame(conn, {"ok": False, "blocked": True,
+                                                "detail": f"par no autorizado (uid={uid})"})
                     except (OSError, IPC.FrameError):
                         pass
                     conn.close()
