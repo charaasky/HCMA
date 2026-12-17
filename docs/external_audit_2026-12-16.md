@@ -109,4 +109,24 @@ systemd: no confirmado/negado sin correr los arneses. Propuesta: suite E2E en `h
 | 6 | Checkpoint firmado no obligatorio en health-check | P1 | a confirmar | — |
 | 3 | calculator/chrome como subprocess desnudo en host | P1 | abierto | — |
 | 5 | E2E real (firma/nftables/systemd) sin arnés | P1 | a confirmar | — |
-| 2 | Aislamiento de firmas + UID dashboard | P1 | a verificar | — |
+| 2 | Aislamiento de firmas + UID dashboard | P1 | confirmado | #186 |
+
+## Sección 3 — Segunda pasada (revisión de notas de diseño + tests de regresión)
+
+Revisión adicional sobre notas de diseño, tests y limitaciones documentadas. Columna de estado:
+`confirmado` / `ya-cerrado` / `forward-looking` / `a-verificar`.
+
+| Hallazgo | Estado | Issue | Nota |
+|---|---|---|---|
+| Época fail-open (falta `/var/lib/hcma-monitor/epoca`) | ya-cerrado | — | `epoch.py` fail-closed (`EpochError`), `action_governance.py` sentinel `_EPOCH_UNSET`; issue #105/H-001 |
+| Firecracker `MemoryMax=512M` sin margen | ya-cerrado | — | `hcma-firecracker.service` `768M`, `deploy.sh` `+256`, `hcma-ctl` `+64` |
+| `SO_PEERCRED` + UID dashboard (firmas dentro del dashboard) | confirmado | #186 | dashboard como `charasky`; remediación `hcma-dash` + `skuid` |
+| Wire protocol IPC español/inglés | confirmado | #184 | `clave`/`valor`/`bloqueado`/`detalle`/`hash_accion` en `hcma_proxy.py` |
+| `_HEAVY_LOCK` O(n) full-table | confirmado | #185 | `app.py:347` serializa `_memory_stats`/`_memory_soc` (O(n)) |
+| `launch.py` TOCTOU (GPU) | forward-looking | — | modo GPU *gate only, not integrated* |
+| LLM local vsock→loopback + px-motor acoplado a VMM | forward-looking | — | `launch_vmm.py`/`test_llm_vsock_forward.py` ya existen (parcial) |
+| Crypto-shredding vs borrado físico best-effort | a-verificar | — | limitación SSD/CoW; evaluar DEK por artefacto |
+
+**Nota menor (no bug):** divergencia de margen de memoria — `hcma-ctl vm-set` usa `mem + 64M`,
+mientras `deploy.sh` y `hcma-firecracker.service` usan `+ 256M`. Unificar la fórmula para evitar
+confusión (el bug de "cero overhead" ya está cerrado).
