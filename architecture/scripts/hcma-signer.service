@@ -31,9 +31,11 @@ RuntimeDirectory=hcma-signer
 RuntimeDirectoryMode=0750
 
 NoNewPrivileges=yes
-# full (no strict): el daemon DEBE escribir su master key en /var/lib/hcma-signer;
-# strict monta /var read-only y el signer falla en el arranque.
-ProtectSystem=full
+# strict (no full): /var queda read-only salvo el dir de la master key (ReadWritePaths), igual
+# que hcma-px-motor.service (ReadWritePaths=/var/lib/px-motor). El daemon solo escribe
+# hcma_validators.key en /var/lib/hcma-signer.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hcma-signer
 ProtectHome=yes
 PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX

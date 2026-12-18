@@ -1,5 +1,5 @@
 {
- "commit": "bb7df1ad609a45333c74043b1ccc391cfbca7a18",
+ "commit": "e08f87659827029e24e9a786ffeb6606f309fd3d",
  "files": {
   ".github/workflows/ci.yml": "734eea9239ed9a5034c785357e6a38a4b2b30c2570dc63cb537fc398a7cc6d75",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -276,7 +276,7 @@
   "architecture/scripts/hcma-dense.service": "4881710ad1aea84e6ca5d2dd4000cbb06fb11dd145a869148223a9adbdb9f64d",
   "architecture/scripts/hcma-monitor.service": "2c9d92efc15cc85853a80a849cde4b3bf03e8631f7ce8a4907b8e2db67251468",
   "architecture/scripts/hcma-proxy.service": "e3115d47cfbe3f339552ba327c00f404b20a42a3d93aa4676046003aae670ce4",
-  "architecture/scripts/hcma-signer.service": "d1269d2319d09157e2e5f035a127f9b4443d9e9a1545860904bb69a9d605f0f3",
+  "architecture/scripts/hcma-signer.service": "46767281aa0d88a4fad78f7384da086ec6a8f308a73111842a97bfae6e3bfb07",
   "architecture/scripts/hcma_audit.py": "f002e6592136a112ef49b62fa1cbdebebbb55ed34ac4b48ec61a470860cd867a",
   "architecture/scripts/hcma_ingest.py": "9ca6b92c1e3fba38cd25a8a0aed4b3f9866c4cd814ce8665c90b0acb200e05f6",
   "architecture/scripts/hcma_monitor_daemon.py": "70d0b9d795ce193ab763785957cef3de1a56f79bd5e9a9800f295e21f1d504ee",
