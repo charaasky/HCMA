@@ -12,9 +12,10 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `24054f4`
+- **HEAD:** `c371562`
 - **en-vuelo:** _(nada)_
-- **pendiente:** issues abiertas de la auditoría: **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2).
+- **pendiente:** issues abiertas de la auditoría: **#187** (arnés E2E escrito, pendiente corrida en
+  KVM — `hcma-vm-e2e.sh` checks A–E), **#185** (`_HEAVY_LOCK`, P2).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189**
   (ttyS0), **#191** (atestación contención), **#186** (UID hcma-dash + loopback-only; finding #1),
   **#190** (Chrome→pymupdf + calculator→bwrap), **#192** (firmas fuera del dashboard → daemon
@@ -127,6 +128,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #187 (arnés E2E, primera versión): `hcma-vm-e2e.sh` (NUEVO) con checks A–E contra el sistema instalado — A (UID/grupos/signer socket/auth.py sin descifrar), C (bwrap calculator/skill_lib, ttyS0 LogNamespace, nft skuid IPv4/IPv6), B (ciclo firma→current_authorization→nonce→replay→época vía test_epoch_binding + test_action_governance), D (ancla_firmada con `sign_anchor.py`, orden pre-firma→escrituras→firmar→post-firma), E (negativos: curl directo hcma-dash falla, signer stop/start). Cableado desde `hcma-vm-provision.sh` (bloqueante) sin tocar `hcma-vm-test.sh` (test literal del scp/ssh). `bash -n` OK; manifest re-firmado (636 archivos). **Pendiente: corrida real en KVM** (no validable acá, sin /dev/kvm) + camino B "contra el monitor real" a iterar en VM.
 
 - `2026-12-17` · agente · #192 (pendiente menor **CERRADO**): socket del signer a 0660 + grupo `hcma-audit` (doble control, como `hcma-dense`) en vez de 0666; `hcma-signer.service` con `Group=hcma-audit` + `RuntimeDirectoryMode=0750`; `serve_connection` devuelve `{blocked, detail}` (paridad con #184). Manifest re-firmado (635 archivos). `test_signer_service` 0 FAIL. Próximo: arnés #187 (`hcma-vm-test.sh`) con checklist A–E + B (current_authorization) + D (pre/post-CORTE).
 
