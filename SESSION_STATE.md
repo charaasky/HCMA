@@ -12,11 +12,12 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `48ad55f`
+- **HEAD:** `fc1ebbb`
 - **en-vuelo:** _(nada)_
-- **pendiente:** **#187** (E2E en VM **en validación**: 19 PASS/5 FAIL destapó 4 bugs de despliegue
-  ya commiteados — `pipefail` dash, signer sin arrancar, `mldsa44` roto en Ubuntu 24.04, bwrap
-  ausente; bloque D ajustado a `hcma_audit --garantia`), **#185** (`_HEAVY_LOCK`, P2).
+- **pendiente:** **#187** (E2E **VALIDADO en VM** — 22 PASS/1 FAIL, único rojo `ttyS0` esperado por
+  opt-out de Firecracker; canario `ok`, ciclo pre-firma→canario→firmar→post-firma `ancla_firmada`
+  verde; signer 0660+SO_PEERCRED y ciclo firma→nonce→época OK. Queda **merge a `main`** + teardown),
+  **#185** (`_HEAVY_LOCK`, P2).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189**
   (ttyS0), **#191** (atestación contención), **#186** (UID hcma-dash + loopback-only; finding #1),
   **#190** (Chrome→pymupdf + calculator→bwrap), **#192** (firmas fuera del dashboard → daemon
@@ -129,6 +130,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #187 (E2E **VALIDADO en VM**): re-corrida limpia en la VM (`feature/security-hardening` en `/opt/hcma`) → **22 PASS / 1 FAIL**, único rojo `ttyS0` (esperado: `hcma-firecracker.service` ausente por `HCMA_SKIP_FIRECRACKER=1`). Fijado el `.service` del signer (sustitución `__HCMA_REPO__`/`__HCMA_DASH_USER__`→`hcma-dash`); socket 0660+SO_PEERCRED OK. Ciclo D verde: pre-firma `ancla_sin_firma` → canario `escribir_hecho` por gobernanza `ok` → `sign_anchor firmar` → post-firma `ancla_firmada`. Nota: resetear solo `ancla.sig` (dejando `ancla.pub`) congela el monitor (`ancla_firma_ausente`→`tamper`→FROZEN, fail-closed correcto); para la corrida limpia se quitaron `ancla.pub`+`ancla.sig`. Queda merge a `main` + teardown.
 
 - `2026-12-17` · agente · #187 (bloque D ajustado): pre-firma y post-firma ahora miran `hcma_audit.py --garantia` (exige `ancla_firmada`/`ancla_sin_firma`/`consistencia_interna`), NO el health-check completo (que tiene fallos esperados por los skips de Firecracker/audit-watcher); `sign_anchor.py generar-clave` queda idempotente (`|| true`, falla correcta en re-run si la clave ya existe). Manifest re-firmado (636 archivos).
 
