@@ -1,5 +1,5 @@
 {
- "commit": "cffec739b02a372cdc4025a750ffe775650446d3",
+ "commit": "f8c2cb845156ffc99d953eb621c9f944d158f433",
  "files": {
   ".github/workflows/ci.yml": "734eea9239ed9a5034c785357e6a38a4b2b30c2570dc63cb537fc398a7cc6d75",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -31,7 +31,7 @@
   "architecture/dashboard/app.py": "9262f599992880586c4fb433824a43036ba65f7ae5477d9f9fb94fc6c7d2c2ce",
   "architecture/dashboard/auth.py": "102781fcaae46ac96b911606f55017b3bd275b37f3df58185ae3ae5d0d0dd042",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
-  "architecture/dashboard/hcma-dashboard.service": "55759056df4dfc44de5f20687d7710a0ca5e13cafc01892c8b95026f5d4eaf30",
+  "architecture/dashboard/hcma-dashboard.service": "8650ffa32afe0d8c31000b473e6f0da0fd4beff53e99960f78a318b1e455dc48",
   "architecture/dashboard/hcma_respcache.py": "b0068e8787694f6887bea456f5b747f2612b1a9403ccd270a0e35428148cd2d9",
   "architecture/dashboard/llm_config.py": "a33fe90dcd76d301950e9d2ce7f04abffa4964f96d3e429e321abdca81172ce4",
   "architecture/dashboard/llm_gateway.py": "d46f3e2511557e193198a7051ad1d4f5e6f39adc05c46f4aad0ffae589a4f064",
@@ -563,7 +563,7 @@
   "architecture/scripts/verify_omega_94_case.py": "49607aa8bc0f0f7b308e973225b3d9db5f6e1dddfea8ec3a35df385071479209",
   "architecture/scripts/vm_config.py": "ba05ed021c66f4a0adaef0515889ab5f2c81310e08e7d2b9ceb14a05eaa4ff16",
   "architecture/scripts/work_verification.py": "8978a2eb63a5c9bdca1900018d954e64bab37d2796039e95949efc27517baee8",
-  "architecture/setup/hcma-health-check.sh": "4fd68608909a3ea60896abf6f5ae573a92e646689e0e8ee9ec0ddba82829137b",
+  "architecture/setup/hcma-health-check.sh": "7408374b96e1f3d67d165cabf50f8b912d6eba4e27eec3e7ea958f94a2525404",
   "architecture/setup/hcma-setup.sh": "3190b30b869564a33ac0ae944f0fb95c4c02771b858a72992431d376c8258ef6",
   "architecture/vm/hcma-vm-boot-ch.sh": "5164c81c2e268de9b1f25524a1da376847def1981b5cbfb258a835d213ba2a3c",
   "architecture/vm/hcma-vm-provision.sh": "eb6537703c4bad83df039ce57fb95c26504d7e2a1922f98aba0d44cb78b2dc3b",

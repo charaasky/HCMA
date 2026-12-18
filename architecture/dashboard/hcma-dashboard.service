@@ -18,7 +18,7 @@
 
 [Unit]
 Description=HCMA dashboard (observability, audit, and human actions)
-After=hcma-monitor.service hcma-proxy.service
+After=hcma-monitor.service hcma-proxy.service hcma-signer.service
 
 [Service]
 Type=simple

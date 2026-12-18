@@ -8,6 +8,25 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (security): firmas de validadores fuera del dashboard (daemon hcma-signer) — 2026-12-17
+
+- **Fix** `architecture/scripts/signer_service.py` (NUEVO) + `hcma-signer.service` — daemon UID
+  `hcma-signer`, dueño de la master key AES-256-GCM de las privadas de validadores; expone Unix
+  socket + `SO_PEERCRED` (solo el UID del dashboard pide). Ops `generate`/`sign`, fail-closed sin
+  peer UID.
+- **Fix** `dashboard/auth.py` — elimina `_validators_key`/`_encrypt_priv`/`_decrypt_priv`;
+  `ensure_ed25519`/`sign_vote` piden al signer por IPC. El dashboard ya NO lee la master key ni
+  descifra las privadas.
+- **Fix (arranque)** `hcma-dashboard.service` `After=hcma-signer.service` + health-check verifica
+  la unidad `hcma-signer` activa.
+- **Verificado por ejecución** — `test_signer_service.py` + `test_auth_ed25519{,_encrypted}.py`
+  (signer en hilo); suite 337 passed / 253 subtests; manifest 635 archivos.
+- **Alcance honesto (modelo de amenazas)** — esto separa la CUSTODIA de claves (un dashboard
+  comprometido no puede robar las privadas para firmar offline), pero NO es un quórum humano
+  out-of-band: mientras un dashboard comprometido controle el proceso, puede usar a `hcma-signer`
+  como *signing oracle* (`SO_PEERCRED == hcma-dash`). La independencia total del quórum sigue
+  siendo firmar en TTY/token fuera del runtime (`human_signature_cli`), no esto.
+
 ## Verificación: reproducibilidad cross-day (1 día) — 2026-12-15
 
 - **Verificado por ejecución** — build por red al día siguiente da el mismo hash (`sha256:a155d978…`):

@@ -50,6 +50,7 @@ runsc --version >/dev/null 2>&1 \
 systemctl is-enabled --quiet hcma-monitor.service  && ok "hcma-monitor  enabled" || bad "hcma-monitor  enabled"
 systemctl is-enabled --quiet hcma-proxy.service    && ok "hcma-proxy    enabled" || bad "hcma-proxy    enabled"
 systemctl is-enabled --quiet hcma-dashboard.service && ok "hcma-dashboard enabled" || bad "hcma-dashboard enabled"
+systemctl is-enabled --quiet hcma-signer.service && ok "hcma-signer   enabled" || bad "hcma-signer   enabled"
 if [ "${HCMA_SKIP_FIRECRACKER:-0}" = "1" ]; then
   echo "  · ${VMM_UNIT} omitted (dev mode, HCMA_SKIP_FIRECRACKER=1)"
 else
