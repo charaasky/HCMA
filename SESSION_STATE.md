@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `9b54062`
+- **HEAD:** `165d66e`
 - **en-vuelo:** _(nada)_
 - **pendiente:** **#187** (E2E **VALIDADO en VM** — 22 PASS/1 FAIL, único rojo `ttyS0` esperado por
   opt-out de Firecracker; canario `ok`, ciclo pre-firma→canario→firmar→post-firma `ancla_firmada`
@@ -130,6 +130,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · CI #193 (fix `test_vcs.py`): los checks de regresión (`mark_verified(CAPACITY) -> verified=True/overall PARTIAL`) dependían de `available=True` (resctrl montado) y fallaban en CI (2 FAIL) donde `available=False` (fail-closed "verified implica available"). Ahora mockean `VCS.capability_discovery` con CAT disponible, quedando deterministas e independientes del entorno. `conftest.py` trunca a 30 líneas la salida del script, por eso el rojo no mostraba los ❌. Manifest re-firmado (636 archivos).
 
 - `2026-12-17` · agente · CI #193 (fix worker bwrap): `sandbox.python_interpreter()` (NUEVO) resuelve un python3 bajo `/usr`/`/bin` (montados en el sandbox) y `calculator.py`/`skill_lib.py` lo usan en vez de `sys.executable`. Causa: con `setup-python@v5` en CI, `sys.executable` apunta a `/opt/hostedtoolcache` (NO montado por `--ro-bind /usr /lib /lib64 /bin`) y bwrap falla al ejecutar el worker. Mismo patrón que `test_sandbox_escape._interpreter()`. Manifest re-firmado (636 archivos). Tests afectados 0 FAIL local.
 
