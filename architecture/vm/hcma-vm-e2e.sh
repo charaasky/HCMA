@@ -82,12 +82,9 @@ chk $? "ciclo: firma → current_authorization → nonce (test_action_governance
 
 echo ""
 echo "=== D. ancla_firmada (#188): fail-closed pre-firma, OK post-firma ==="
-# (1) PRE-FIRMA: en VM virgen, sin ancla firmada, el health-check DEBE fallar.
-if bash architecture/setup/hcma-health-check.sh >/dev/null 2>&1; then
-  bad "pre-firma: health-check PASÓ (debería fallar sin ancla_firmada)"
-else
-  ok "pre-firma: health-check falla (fail-closed sin ancla_firmada)"
-fi
+# (1) PRE-FIRMA: sin ancla firmada, la garantía NO debe ser ancla_firmada (fail-closed #188).
+GARANTIA="$(HCMA_ANCLA_PATH="$MON_ANCLA" python3 "$SCRIPTS/hcma_audit.py" /var/lib/hcma-monitor/store/memoria.db --garantia 2>/dev/null || true)"
+[ "$GARANTIA" != "ancla_firmada" ]; chk $? "pre-firma: garantía no es ancla_firmada (fail-closed)"
 # (3) FIRMA del ancla (sign_anchor.py, NO sign_checkpoint.py — clave distinta, head del ancla.log).
 # (2) CANARIO: sembrar un hecho contra el monitor (socket del agente) para que ancla.log tenga head
 # que firmar. Best-effort: si el op/canal no está disponible en esta VM, imprime una pista y el
@@ -111,14 +108,15 @@ PY
 else
   bad "governance socket ausente (/run/hcma/gobernanza.sock) — no se pudo sembrar el canario"
 fi
-python3 "$SCRIPTS/sign_anchor.py" generar-clave >/dev/null 2>&1
-chk $? "sign_anchor generar-clave"
+# generar-clave es de una sola vez: falla si ya existe (re-run), lo cual es correcto.
+python3 "$SCRIPTS/sign_anchor.py" generar-clave >/dev/null 2>&1 || true
 if [ -f "$MON_ANCLA" ]; then
   python3 "$SCRIPTS/sign_anchor.py" firmar "$MON_ANCLA" >/dev/null 2>&1
   chk $? "sign_anchor firmar $MON_ANCLA"
-  # (4) POST-FIRMA: ahora el health-check DEBE pasar (ancla_firmada).
-  bash architecture/setup/hcma-health-check.sh >/dev/null 2>&1
-  chk $? "post-firma: health-check pasa (ancla_firmada)"
+  # (4) POST-FIRMA: el ancla DEBE reportar ancla_firmada (no el health-check completo, que tiene
+  # otros fallos esperados por los skips de Firecracker/audit-watcher).
+  GARANTIA="$(HCMA_ANCLA_PATH="$MON_ANCLA" python3 "$SCRIPTS/hcma_audit.py" /var/lib/hcma-monitor/store/memoria.db --garantia 2>/dev/null || true)"
+  [ "$GARANTIA" = "ancla_firmada" ]; chk $? "post-firma: ancla_firmada (sign_anchor ok)"
 else
   bad "ancla.log ausente (no hay head que firmar: escribir un hecho por el monitor primero)"
 fi
