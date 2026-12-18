@@ -1,7 +1,7 @@
 {
- "commit": "ad292a22ce3c54f93a7b6f60ce95b37be63f9598",
+ "commit": "30cc10a927dc1d6f70d3a11716b149f84c8c13ac",
  "files": {
-  ".github/workflows/ci.yml": "3e2ba38fc9925ce608390722e652433f7b86cb6b7b9f985730876dd6949dd973",
+  ".github/workflows/ci.yml": "8f5c3fa9acf3ae6100d456e3500b299eeac5eb04aeb467094febf658ebfc9df4",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
   "architecture/benchmark/bench_117.py": "48e00a4a5f4f06edb6863aeb89714490ad1f7075067c0fd5c729176bbff5a704",
   "architecture/benchmark/bench_canary.py": "3f0a5fa18c8509210cb77f8014b97a1dc4587c8dff5553de4c02457daaf9af36",
@@ -594,7 +594,7 @@
   "hcma/memory.py": "19ab620a33329f282adcbe257c5003edaf755cfedadab0c6899b2a06302df958",
   "hcma/recall.py": "d2a984f6e208303140ec78d95575c7fac9c2fcc6d49184169eba06bb4297ccc7",
   "hcma_attest.py": "7a87937eb5ed5d7de0cff4ea77b0a7422582e409df534849b94f93acd0c8c4fb",
-  "pyproject.toml": "5dc0d20754454ae51a6aec129bbed8c36e1be33059460a1b35228ffd4912a62c",
+  "pyproject.toml": "a4b5d955f24c497a91f2514b2c1c4030013912cff68a9e8c49a9f399b1255137",
   "spec/lean/HCMA.declarations.json": "2c145b8075075afe58bde2a84c4a08e22a530028db973170a64219d02b927a07",
   "spec/lean/HCMA.lean": "26ed0bec298d85fc25d18fb2f9c2b00526391b3a70a4e7f0db0b4314d3fdbed9",
   "spec/lean/lakefile.lean": "8a894526f8c70a329abeb82a90486e44b798b2bf5f4306558fda983ec20a97d0",
