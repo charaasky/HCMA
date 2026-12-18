@@ -59,6 +59,12 @@ EVAL_PROBES = [
      ("reserved", "Chunk:x")),
     ("reservedNamespace 'U:alice:x' (mayúscula)", 'reservedNamespace "U:alice:x"',
      ("reserved", "U:alice:x")),
+    ("reservedNamespace 'mcp:evil:tool'", 'reservedNamespace "mcp:evil:tool"',
+     ("reserved", "mcp:evil:tool")),
+    ("reservedNamespace 'mcp_receta:p:t'", 'reservedNamespace "mcp_receta:p:t"',
+     ("reserved", "mcp_receta:p:t")),
+    ("reservedNamespace 'mcp_obs:p:t:h'", 'reservedNamespace "mcp_obs:p:t:h"',
+     ("reserved", "mcp_obs:p:t:h")),
     # ── allowlist por canal (↔ monitor_channels.AGENT_OPS / GOVERNANCE_OPS) ──
     ("agentAllows 'propuesta_write'", 'agentAllows "propuesta_write"', ("agent", "propuesta_write")),
     ("agentAllows 'tomar_tarea'", 'agentAllows "tomar_tarea"', ("agent", "tomar_tarea")),

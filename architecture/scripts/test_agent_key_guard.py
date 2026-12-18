@@ -151,7 +151,7 @@ def main():
           AP.RESERVADOS_AGENTE is AP.AGENT_RESERVED_NAMESPACES
           and AP.RESERVADOS_AGENTE_EXTRA is AP.AGENT_RESERVED_NAMESPACES_EXTRA
           and AP.RESERVADOS_AGENTE_TODOS is AP.ALL_AGENT_RESERVED_NAMESPACES)
-    check("RESERVADOS_AGENTE = 31 prefijos", len(AP.AGENT_RESERVED_NAMESPACES) == 31, str(len(AP.AGENT_RESERVED_NAMESPACES)))
+    check("RESERVADOS_AGENTE = 34 prefijos", len(AP.AGENT_RESERVED_NAMESPACES) == 34, str(len(AP.AGENT_RESERVED_NAMESPACES)))
     check("extra disjunto del espejo", not set(AP.AGENT_RESERVED_NAMESPACES_EXTRA) & set(AP.AGENT_RESERVED_NAMESPACES))
     check("_norm_key_guard('Ｕ:a') == 'u:a'", AP._norm_key_guard("Ｕ:a") == "u:a")
 

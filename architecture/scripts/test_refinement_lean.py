@@ -391,9 +391,10 @@ expected_reserved = {
     "quorum_cambio_pendiente", "alias:", "u:", "chunk:", "forecast:", "skill:", "test:",
     "skill_test:", "skill_uso:",
     "doc:", "cota:", "fuente:", "tool:", "entregable:", "verificacion:", "manifiesto:",
-    "chat:", "artefacto:", "spec_ratificacion:",
+    "chat:", "artefacto:", "spec_ratificacion:", "mcp:", "mcp_receta:", "mcp_obs:",
 }
-check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 31 prefijos (mirror 1:1 del Lean)",
+
+check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 34 prefijos (mirror 1:1 del Lean)",
       set(MF.AGENT_RESERVED_NAMESPACES) == expected_reserved,
       set(MF.AGENT_RESERVED_NAMESPACES) ^ expected_reserved)
 

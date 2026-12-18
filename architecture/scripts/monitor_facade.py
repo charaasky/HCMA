@@ -180,6 +180,16 @@ _CANONICAL_GOVERNANCE_OPS = {
     "escanear_instalar_herramienta": "scan_install_tool",
     "aprobar_cableado_herramienta": "approve_tool_wiring",
     "rechazar_herramienta": "reject_tool",
+    # catálogo MCP gobernado (aliases canónicos en inglés; legados en español mapean al MISMO handler)
+    "descubrir_mcp_server": "discover_mcp_server",
+    "pinear_mcp_server": "pin_mcp_server",
+    "revocar_mcp_server": "revoke_mcp_server",
+    "registrar_mcp_tool": "register_mcp_tool",
+    "pinear_mcp_tool": "pin_mcp_tool",
+    "revocar_mcp_tool": "revoke_mcp_tool",
+    "marcar_deriva_mcp_tool": "mark_mcp_tool_drift",
+    "listar_mcp": "list_mcp",
+    "ingestar_mcp": "ingest_mcp",
 }
 for _legacy_op, _canonical_op in _CANONICAL_GOVERNANCE_OPS.items():
     _OPERATION_HANDLERS[_canonical_op] = _OPERATION_HANDLERS[_legacy_op]
@@ -1040,6 +1050,29 @@ class MonitorFacade:
         if action_type in ("approve_tool_wiring", "aprobar_cableado_herramienta"):
             import tool_lifecycle as HR
             return {"ok": HR.approve_wiring(self.memory, objective, author)}
+        if action_type in ("pin_mcp_server", "pinear_mcp_server"):
+            # pin de un server MCP abre superficie nueva => gobernado con quórum. `objective` = server_id.
+            import mcp_catalog as MCPC
+            try:
+                ok = MCPC.pin_server(self.memory, objective, author)
+            except ValueError as e:
+                return {"ok": False, "detalle": str(e)}
+            return {"ok": ok}
+        if action_type in ("pin_mcp_tool", "pinear_mcp_tool"):
+            # pin de una tool MCP (contrato exacto). `objective` = server_id; payload trae tool/schema/riesgo.
+            import mcp_catalog as MCPC
+            tool = payload.get("tool")
+            input_schema = payload.get("input_schema", {})
+            descripcion = payload.get("descripcion", payload.get("description", ""))
+            riesgo = payload.get("riesgo", payload.get("risk", 1))
+            if not isinstance(tool, str) or not isinstance(input_schema, dict):
+                return {"ok": False, "detalle": "pin_mcp_tool requiere tool e input_schema (payload)"}
+            try:
+                ok = MCPC.pin_tool(self.memory, objective, tool, input_schema,
+                                    descripcion=descripcion, riesgo=riesgo, autor_humano=author)
+            except ValueError as e:
+                return {"ok": False, "detalle": str(e)}
+            return {"ok": ok}
         if action_type in ("detener_servicio", "reiniciar_servicio", "iniciar_servicio"):
             # H4 (#129) + #132: el ciclo de vida (stop/restart/start) de un servicio de DETECCIÓN
             # exige quórum firmado. Al alcanzarlo, el monitor dispara la acción vía el helper

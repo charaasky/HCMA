@@ -966,7 +966,7 @@ theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by si
 -- (full-width/homoglifos, ej. `Ｃｈｕｎｋ:`) es un endurecimiento del CÓDIGO que Lean NO modela
 -- (gap de fidelidad documentado: el código es estrictamente más estricto que el modelo).
 
--- ¿La key empieza por un namespace reservado? (solo ASCII toLower, sin NFKC; 31 prefijos, mirror de RESERVADOS_AGENTE).
+-- ¿La key empieza por un namespace reservado? (solo ASCII toLower, sin NFKC; 34 prefijos, mirror de RESERVADOS_AGENTE).
 def reservedNamespace (key : String) : Bool :=
   let k := key.toLower
   k.startsWith "incidente:" || k.startsWith "herramienta:" || k.startsWith "tarea:"
@@ -980,6 +980,7 @@ def reservedNamespace (key : String) : Bool :=
     || k.startsWith "fuente:" || k.startsWith "tool:" || k.startsWith "entregable:"
     || k.startsWith "verificacion:" || k.startsWith "manifiesto:" || k.startsWith "chat:"
     || k.startsWith "artefacto:" || k.startsWith "spec_ratificacion:"
+    || k.startsWith "mcp:" || k.startsWith "mcp_receta:" || k.startsWith "mcp_obs:"
 
 -- ¿El agente puede escribir la key? = NO empieza por un namespace reservado (solo ASCII toLower, sin NFKC).
 def agentWriteAllowed (key : String) : Bool := ! reservedNamespace key
