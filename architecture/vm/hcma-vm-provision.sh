@@ -52,9 +52,13 @@ bash architecture/setup/hcma-health-check.sh || true
 
 echo ""
 echo "==> service status"
-for s in hcma-monitor hcma-proxy hcma-dashboard hcma-firecracker hcma-px-motor; do
+for s in hcma-monitor hcma-proxy hcma-dashboard hcma-signer hcma-firecracker hcma-px-motor; do
   printf '  %-22s %s\n' "$s" "$(systemctl is-active "$s.service" 2>/dev/null || echo inactive)"
 done
+
+echo ""
+echo "==> E2E checks (A–E: hardening block — firmas/signer, nft, ttyS0, ancla_firmada, negativos)"
+bash architecture/vm/hcma-vm-e2e.sh
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 if [ -f /etc/hcma/dash.env ]; then
