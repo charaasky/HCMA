@@ -11,13 +11,14 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/mcp-m3-governance`
-- **HEAD:** `9666299`
-- **en-vuelo:** M3 gobernanza (POST) — wire protocol EN + reserva `mcp:*` + panel `/api/mcp/action` (quórum selectivo) + drift. Pendiente PR a `main`.
+- **branch:** `main`
+- **HEAD:** `d8971fa`
+- **en-vuelo:** _(nada)_
 - **pendiente:** _(automatizar materialización de /etc/hcma/mcp.json)_ el pin desde la UI todavía
-  requiere exportar `snapshot_pineado` + restart del daemon; el panel lo expone como `drift.desincronizado`
-  (o cablear vía `hcma-ctl`). `ingest_mcp` queda fuera del panel (frontera UID hcma-signer). · _(segunda
-  pasada fitz)_ render `_vision`/`extract_pdf_formulas` + `glyph_atlas` y `pdftotext` (issue #198).
+  requiere exportar `snapshot_pineado` + restart del daemon (hoy el panel lo expone como
+  `drift.desincronizado`; cableable vía `hcma-ctl`). `ingest_mcp` queda fuera del panel (frontera UID
+  hcma-signer). · _(segunda pasada fitz)_ render `_vision`/`extract_pdf_formulas` + `glyph_atlas` y
+  `pdftotext` (issue #198).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
@@ -131,6 +132,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · M3 gobernanza **CERRADO** (merge #200 a `main`, merge commit `d8971fa`, no squash): wire protocol EN + reserva `mcp:*` (mirror Lean 34 prefijos) + panel `POST /api/mcp/action` (quórum selectivo) + drift por hash. Revisión pre-merge cerró contrato pin_tool + drift re-pin + negativos de canal. Manifest firmado (`798a261`) alcanzable desde `main`. CI verde (8 checks). Follow-up: automatizar `/etc/hcma/mcp.json` (hcma-ctl) + issue #198 (fitz render + pdftotext).
 
 - `2026-12-18` · agente · M3 gobernanza (revisión pre-merge del PR #200): validación de `tool`/`input_schema` antes de proponer el quórum de `pin_mcp_tool`; `drift` por `hash_schema` (re-pin tras `mark_drift` con mismo server/tool y distinto hash ya no da falso `desincronizado:False`); `drift=None` cuando el daemon está caído; negativos de canal (agente/vsock rechazan los alias EN y ES). Manifest re-firmado (642 archivos). Suite 341 passed / 262 subtests.
 
