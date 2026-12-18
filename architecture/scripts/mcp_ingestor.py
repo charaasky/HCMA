@@ -128,7 +128,7 @@ def ingest(m, content, pinned_recipes):
         snap_key = "mcp_obs:%s:%s:%s" % (sid, tool, args_hash)
         payload = json.dumps(result, sort_keys=True, ensure_ascii=False, default=str)
         # content-addressing del payload (dedup/integridad); NO es hash de secretos/credenciales.
-        payload_hash = hashlib.sha256(payload.encode()).hexdigest()  # lgtm[py/weak-sensitive-data-hashing]
+        payload_hash = hashlib.sha256(payload.encode()).hexdigest()
         snap_value = {"payload_hash": payload_hash, "n_bytes": len(payload.encode("utf-8"))}
         records = []
         for reg in arr:
