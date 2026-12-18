@@ -129,6 +129,8 @@ carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
 
+- `2026-12-18` · agente · CVE (primera revisión formal en `docs/cve_rotation.md`): pins sin rotación. Sin CVEs nuevas en kicad 10.0.6 / ngspice 47 / cryptography 51.0.1 / sympy 1.14.0 / defusedxml 0.7.1. Dos hallazgos mitigados: openfoam v1912 (CVE-2025-61982 Code Stream, ejecución de código — NVD marca 2506; mitigado por bwrap) y pymupdf 2.2/MuPDF 1.28.6 (CVE-2026-7233; mitigado por input acotado). lean 4.36.0 sin CVEs conocidas (revisión upstream pendiente).
+
 - `2026-12-18` · agente · #195 **CERRADO** (merge #196 a `main`, merge commit `7d3e361`, no squash): watermark `_memory_soc`/`_memory_events` cacheado por `MAX(seq)`. Manifest firmado (`80d3497`) alcanzable desde `main`. Suite 338 passed / 253 subtests.
 
 - `2026-12-18` · agente · #195 (watermark en rama, pendiente PR): `_memory_soc` y `_memory_events` cachean por `(db_path, MAX(seq) de facts_log)`. `_memory_soc`: hit sin cambios O(1), delta incremental (re-escanea solo las keys tocadas: `write`/`retirar`/`restore`/`degradar_chat` directas + `stale`→`affected` versiones), rescan completo ante `delete`/rollback/cambio de DB. `_memory_events`: poll por defecto (`before_seq=None`) cacheado; micro-fix `SELECT 1 ... LIMIT 1` para detectar paginación previa sin contar todo. Conserva `@_serial` en ambos. Nuevo `test_memory_watermark.py` (12 checks). Manifest re-firmado (638 archivos). Suite 338 passed / 253 subtests (test_ablation flaky standalone OK).
