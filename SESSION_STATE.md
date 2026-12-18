@@ -11,14 +11,13 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `d8971fa`
-- **en-vuelo:** _(nada)_
+- **branch:** `feature/fitz-render-pdftotext`
+- **HEAD:** `266c365`
+- **en-vuelo:** #198 (segunda pasada fitz) — render PyMuPDF + pdftotext en bwrap. Pendiente PR a `main`.
 - **pendiente:** _(automatizar materialización de /etc/hcma/mcp.json)_ el pin desde la UI todavía
   requiere exportar `snapshot_pineado` + restart del daemon (hoy el panel lo expone como
   `drift.desincronizado`; cableable vía `hcma-ctl`). `ingest_mcp` queda fuera del panel (frontera UID
-  hcma-signer). · _(segunda pasada fitz)_ render `_vision`/`extract_pdf_formulas` + `glyph_atlas` y
-  `pdftotext` (issue #198).
+  hcma-signer). `schematic_svg.svg_to_pdf` sigue in-process con input acotado (SVG mínimo).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
@@ -132,6 +131,10 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · #198 (cierre de revisión): añadido `test_pdf_extract.py` (fail-closed sin bwrap + happy path pdftotext en bwrap) para `dashboard._extract_pdf_text`, y corregido `docs/cve_rotation.md` (pymupdf **mitigado por bwrap** con salvedad de canal lateral Flush+Reload 395 ciclos; CVE-2026-7233 sigue abierta upstream en MuPDF 1.28.6; `pdftotext` marcado resuelto). Manifest re-firmado (643 archivos). Suite 343 passed / 262 subtests.
+
+- `2026-12-18` · agente · #198 (segunda pasada fitz, en rama `feature/fitz-render-pdftotext`): **render PyMuPDF aislado** — `fitz_worker` gana `detect_pages`/`render_pages`/`render_math`/`render_svg`; `extraction._vision` y `extract_pdf_formulas` delegan el render (el OCR `call_vision` queda en el host); `glyph_atlas._render_gid` delega a `render_svg`. **pdftotext aislado** — `dashboard._extract_pdf_text` corre `pdftotext` dentro de `sandbox.run_sandboxed` (fail-closed sin bwrap ni pdftotext). `docs/cve_rotation.md` pymupdf pasa a **mitigado**. Manifest re-firmado (642 archivos). Suite 341 passed / 262 subtests. (Corregido: primero commitié a `main` por error; movido a rama.)
 
 - `2026-12-18` · agente · M3 gobernanza **CERRADO** (merge #200 a `main`, merge commit `d8971fa`, no squash): wire protocol EN + reserva `mcp:*` (mirror Lean 34 prefijos) + panel `POST /api/mcp/action` (quórum selectivo) + drift por hash. Revisión pre-merge cerró contrato pin_tool + drift re-pin + negativos de canal. Manifest firmado (`798a261`) alcanzable desde `main`. CI verde (8 checks). Follow-up: automatizar `/etc/hcma/mcp.json` (hcma-ctl) + issue #198 (fitz render + pdftotext).
 

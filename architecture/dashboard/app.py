@@ -28,6 +28,7 @@ import html
 import json
 import os
 import re
+import shutil
 import sqlite3
 import ssl
 import subprocess
@@ -167,10 +168,12 @@ MAX_PDF_BYTES = int(os.environ.get("HCMA_DASH_PDF_BYTES", str(20 * 1024 * 1024))
 
 
 def _extract_pdf_text(data_b64):
-    """Extracts text from a PDF (base64) via pdftotext (poppler-utils). Returns (text, error).
+    """Extracts text from a PDF (base64) via pdftotext (poppler-utils), aislado en bwrap.
 
     The chat attaches PDFs (those produced by HCMA or any other); the extracted text is injected as
-    document context (NOT as memory). It is capped to MAX_PDF_CHARS to avoid blowing the LLM context."""
+    document context (NOT as memory). It is capped to MAX_PDF_CHARS to avoid blowing the LLM context.
+    pdftotext corre dentro de `sandbox.run_sandboxed` (fail-closed): sin bwrap ni pdftotext NO se
+    parsea el PDF en el proceso del dashboard."""
     if not data_b64:
         return "", "sin datos (archivo vacío)"
     try:
@@ -179,29 +182,29 @@ def _extract_pdf_text(data_b64):
         return "", f"invalid base64: {e}"
     if len(raw) > MAX_PDF_BYTES:
         return "", f"PDF demasiado grande (máx {MAX_PDF_BYTES // (1024*1024)} MB)"
-    tmp = None
     try:
-        fd, tmp = tempfile.mkstemp(suffix=".pdf")
-        os.write(fd, raw)
-        os.close(fd)
-        out = subprocess.run(["pdftotext", "-layout", tmp, "-"],
-                             capture_output=True, text=True, timeout=60)
-    except FileNotFoundError:
+        from sandbox import run_sandboxed, sandbox_available
+    except Exception as e:
+        return "", f"aislamiento pdftotext no disponible: {e}"
+    if not sandbox_available():
+        return "", "bwrap no disponible (aislamiento pdftotext fail-closed)"
+    if not shutil.which("pdftotext"):
         return "", "pdftotext no está instalado (poppler-utils)"
+    run_dir = tempfile.mkdtemp(prefix="hcma-pdftxt-")
+    try:
+        with open(os.path.join(run_dir, "in.pdf"), "wb") as f:
+            f.write(raw)
+        r = run_sandboxed(run_dir, ["pdftotext", "-layout", "/work/in.pdf", "-"],
+                          timeout=60)
     except subprocess.TimeoutExpired:
         return "", "pdftotext agotó el tiempo de extracción"
     except Exception as e:
         return "", f"extracción de PDF: {e}"
     finally:
-        if tmp and os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-    if out.returncode != 0:
-        return "", (out.stderr or "pdftotext no pudo leer el PDF").strip()[:300]
-    text = out.stdout
-    return text[:MAX_PDF_CHARS], ""
+        shutil.rmtree(run_dir, ignore_errors=True)
+    if r.returncode != 0:
+        return "", (r.stderr or "pdftotext no pudo leer el PDF").strip()[:300]
+    return r.stdout[:MAX_PDF_CHARS], ""
 
 
 MAX_URL_CHARS = int(os.environ.get("HCMA_DASH_URL_CHARS", "30000"))
