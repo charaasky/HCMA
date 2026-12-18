@@ -11,14 +11,13 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `b28c279`
-- **en-vuelo:** _(nada)_
-- **pendiente:** _(M3 gobernanza)_ acciones de gobernanza MCP (`descubrir/pinear/revocar` server/tool,
-  `ingestar_mcp`) vía POST en el panel — requieren alinear el wire protocol español/inglés de
-  `monitor_facade._OPERATION_HANDLERS` (solo canal `gobernanza`, sin debilitar vsock/agente) antes de
-  cablearlas. · _(segunda pasada fitz)_ render `_vision`/`extract_pdf_formulas` + `glyph_atlas` y
-  `pdftotext` (issue #198).
+- **branch:** `feature/mcp-m3-governance`
+- **HEAD:** `ea20332`
+- **en-vuelo:** M3 gobernanza (POST) — wire protocol EN + reserva `mcp:*` + panel `/api/mcp/action` (quórum selectivo) + drift. Pendiente PR a `main`.
+- **pendiente:** _(automatizar materialización de /etc/hcma/mcp.json)_ el pin desde la UI todavía
+  requiere exportar `snapshot_pineado` + restart del daemon; el panel lo expone como `drift.desincronizado`
+  (o cablear vía `hcma-ctl`). `ingest_mcp` queda fuera del panel (frontera UID hcma-signer). · _(segunda
+  pasada fitz)_ render `_vision`/`extract_pdf_formulas` + `glyph_atlas` y `pdftotext` (issue #198).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
@@ -132,6 +131,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · M3 gobernanza (en rama `feature/mcp-m3-governance`): **wire protocol EN** (alias canónicos `discover/pin/revoke` server, `register/pin/revoke` tool, `mark_drift`, `list_mcp`, `ingest_mcp` en `GOVERNANCE_OPS` + `_CANONICAL_GOVERNANCE_OPS`, solo canal `gobernanza`); **reserva `mcp:`/`mcp_receta:`/`mcp_obs:`** en `AGENT_RESERVED_NAMESPACES` con mirror en `spec/lean/HCMA.lean` (34 prefijos) + `HCMA.declarations.json` regenerado; **panel `POST /api/mcp/action`** (directos: discover/register/revoke/mark_drift; pin con quórum si `_n_users_active()>1` vía `_execute_action_governed`); **drift indicator** en `GET /api/mcp` (catálogo pineado vs daemon). `ingest_mcp` fuera del panel (frontera UID). Nuevo `test_mcp_governance.py`. Manifest re-firmado (642 archivos). Suite 340 passed / 262 subtests.
 
 - `2026-12-18` · agente · MCP M3/M4 **CERRADO parcial** (merge #199 a `main`, merge commit `b28c279`, no squash): M4 grounding (body["mcp"] → mcp_block → llm_grounded_mcp, sin cache) + M3 lectura (`GET /api/mcp`). Revisión pre-merge cerrada la superficie de `body["mcp"]` (no_user_gateway descarta mcp; eligible lo rechaza; ping con TTL; sin fuga de secretos). Manifest firmado (`c145cd0`) alcanzable desde `main`. CI verde (8 checks). Follow-up: M3 gobernanza (POST) en rama fresca.
 
