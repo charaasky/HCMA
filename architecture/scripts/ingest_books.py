@@ -26,6 +26,7 @@ sys.path.insert(0, HERE)
 from prototype import (load_key, call_llm, parse_json, get_model_max_tokens,
                        report_cost, HCMAMemory, MODEL, _is_metadata)
 import hcma_ingest  # reuse: _host_private (SSRF), SYS_EXTRACTOR, fetch_pdf
+import fitz_worker  # _text_from_pdf aislado en bwrap (PDFs externos)
 
 STORE_DIR = os.path.join(HERE, "..", "resultados", "conocimiento")
 
@@ -122,12 +123,8 @@ def _sha256(path):
 
 
 def _text_from_pdf(path):
-    import fitz  # pymupdf
-    doc = fitz.open(path)
-    parts = []
-    for page in doc:
-        parts.append(page.get_text())
-    return {"paginas": doc.page_count, "texto": "\n".join(parts)}
+    """Texto plano de un PDF externo, aislado en bwrap (fitz_worker, fail-closed)."""
+    return fitz_worker.text_from_pdf(path)
 
 
 def _text_from_txt(path):
