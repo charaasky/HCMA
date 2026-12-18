@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/mcp-adversarial-e2e`
-- **HEAD:** `d188581`
-- **en-vuelo:** auditoría adversarial MCP E2E — suite `test_mcp_adversarial_e2e.py` (transporte real hostil). Pendiente PR a `main`.
+- **branch:** `main`
+- **HEAD:** `6e15fec`
+- **en-vuelo:** _(nada)_
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
@@ -146,6 +146,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · auditoría adversarial MCP E2E **CERRADO** (merge #204 a `main`, merge commit `6e15fec`, no squash): suite `test_mcp_adversarial_e2e.py` (644 archivos, fingerprint `f8577224…`). Gate out-of-tree de `v0.2.0` confirmado EN VIVO (log CI: "verificando con hcma_attest.py del tag v0.2.0 (out-of-tree)"). CodeQL `py/insecure-protocol` (#74) descartado *used in tests*. CI 8/8 verde. **Follow-ups (sin issue propio):** (1) test de DNS rebinding SECUENCIAL (1ª resolución pública → 2ª privada, para verificar que `_ConnPinned` conecta a la IP pineada y no re-resuelve; hoy solo cubre lista mixta); (2) cerrar `hostile.stop()`/`_Daemon.stop()`/`mkdtemp` en `finally` (robustez anti-flake) + docstring explícito de que `tools/call` hace `initialize -> tools/call` contra el `hash_schema` pineado sin re-consultar `tools/list`.
 
 - `2026-12-18` · agente · auditoría adversarial MCP E2E (en rama `feature/mcp-adversarial-e2e`): NUEVO `test_mcp_adversarial_e2e.py` (script-style, reproducible en CI) — levanta `hcma-mcp-egress` contra un HTTPS local hostil (self-signed) y verifica la superficie REAL que los unit no cubren: redirect no seguido + credencial no filtrada, SSRF (IP privada), DNS rebinding (lista mixta), TLS inválido, slow-drip (deadline), body > tope, respuestas vacías/no-JSON/sin result, SO_PEERCRED no autorizado, framing hostil, higiene de auditoría (sin key_file ni valores), ledger solo-efectos, e ingesta hostil rechazada entera + tier observed + revocación en cascada. Primera corrida que activa el gate out-of-tree de `v0.2.0` en CI. CodeQL `py/insecure-protocol` (#74) descartado como *used in tests* (el `http://169.254.169.254/steal` es el destino malicioso del redirect, nunca contactado).
 
