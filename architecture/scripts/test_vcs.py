@@ -61,14 +61,30 @@ def main():
     v = VCS.verify_isolation(fake, fake)
     check("verify_isolation no eleva verified (no implementado)", v["verified"] is False, v)
 
-    # regression: marcar CAPACITY verificada NO debe reportar ISOLATED (solo PARTIAL).
-    fake.mark_verified(VCS.CAPACITY_ISOLATION)
-    rep2 = VCS.audit(fake, requested=(VCS.CAPACITY_ISOLATION,))
-    check("CAPACITY verified -> overall PARTIAL (no ISOLATED)",
-          rep2["overall_status"] == VCS.PARTIAL, rep2["overall_status"])
-    check("CAPACITY verified -> verified=True",
-          rep2["guarantees"][VCS.CAPACITY_ISOLATION]["verified"] is True,
-          rep2["guarantees"][VCS.CAPACITY_ISOLATION])
+    # regression: marcar CAPACITY verificada NO debe reportar ISOLATED (solo PARTIAL). `verified`
+    # IMPLICA `available`, así que para probar la transición a PARTIAL hay que simular CAT disponible
+    # (independiente del entorno: en CI no hay resctrl montado y `available` sería False => verified
+    # seguiría False, y estos checks fallarían sin motivo real).
+    _saved_cd2 = VCS.capability_discovery
+    try:
+        VCS.capability_discovery = lambda: {
+            "resctrl_mounted": True,
+            "l3": {"cbm_mask": "ffff", "num_closids": "16"},
+            "mba": {},
+            "backends": {
+                VCS.BACKEND_CAT: {"available": True, "detail": "L3 cbm=ffff"},
+                VCS.BACKEND_MBA: {"available": False, "detail": "MB no operativo"},
+            },
+        }
+        fake.mark_verified(VCS.CAPACITY_ISOLATION)
+        rep2 = VCS.audit(fake, requested=(VCS.CAPACITY_ISOLATION,))
+        check("CAPACITY verified -> overall PARTIAL (no ISOLATED)",
+              rep2["overall_status"] == VCS.PARTIAL, rep2["overall_status"])
+        check("CAPACITY verified -> verified=True",
+              rep2["guarantees"][VCS.CAPACITY_ISOLATION]["verified"] is True,
+              rep2["guarantees"][VCS.CAPACITY_ISOLATION])
+    finally:
+        VCS.capability_discovery = _saved_cd2
 
     # adversarial (objetivo #1): marcar una garantía NO disponible (TIMING) como verificada NO debe
     # reportarse verified=True ni ISOLATED — `verified` implica `available` (fail-closed del reporte).

@@ -128,6 +128,19 @@ def test_check_root_out_of_tree():
     print("  ✔ --root: copia out-of-tree verifica el repo objetivo (gate CI, #182)")
 
 
+def test_containment_surface_attested():
+    """#191: la superficie de contención del deploy (.service, config.json, auditd.rules) está atestada."""
+    mod = _load()
+    files = mod._scan()
+    services = sorted(f for f in files if f.endswith(".service"))
+    assert len(services) >= 14, f"solo {len(services)} .service atestadas: {services}"
+    assert "architecture/firecracker/hcma-firecracker.service" in files
+    assert "architecture/scripts/hcma-monitor.service" in files
+    assert "architecture/firecracker/config.json" in files
+    assert "architecture/firecracker/auditd.rules" in files
+    print(f"  ✔ superficie de contención atestada ({len(services)} .service + config.json + auditd.rules)")
+
+
 if __name__ == "__main__":
     test_manifest_in_sync()
     test_scan_deterministic()
@@ -135,4 +148,5 @@ if __name__ == "__main__":
     test_verify_does_not_trust_tree_shim()
     test_verify_inline_roundtrip()
     test_check_root_out_of_tree()
+    test_containment_surface_attested()
     print("\nTEST_ATTEST OK")

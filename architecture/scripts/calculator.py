@@ -15,8 +15,10 @@ import json
 import math
 import operator
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 # Allowed operators. No calls, attributes, subscripts, or comprehensions.
 _OPS = {
@@ -207,33 +209,47 @@ _WORKER_SRC = (
 
 
 def compute_in_subprocess(spec, cpu=SUBPROCESS_CPU, mem_mib=SUBPROCESS_MEM_MIB,
-                           timeout=SUBPROCESS_TIMEOUT):
-    """Ejecuta `compute(spec)` en un subproceso con RLIMIT de CPU y memoria.
+                          timeout=SUBPROCESS_TIMEOUT):
+    """Ejecuta `compute(spec)` en un sandbox bwrap (fail-closed) con RLIMIT de CPU/memoria.
 
     Defensa en profundidad: el spec (inputs + formulas) se origina en la descomposición de un LLM
-    (no confiable). El hijo se limita con RLIMIT_CPU (`cpu` segundos) y RLIMIT_AS (`mem_mib` MiB), y
-    el padre impone además un timeout de wall-clock. Devuelve la lista de resultados (float) o lanza
-    CalcError (denegación determinista) ante cualquier fallo, incluido CPU/memoria/tiempo.
+    (no confiable). El worker corre dentro de bwrap (`--unshare-all`, sin red, sin capabilities,
+    rootfs read-only) — el mismo sandbox que openfoam/kicad/ngspice — y además se limita con
+    RLIMIT_CPU (`cpu` segundos) y RLIMIT_AS (`mem_mib` MiB); el padre impone un timeout de
+    wall-clock. Sin bwrap, falla cerrado (CalcError): el worker nunca corre desnudo sobre el host
+    con el UID del monitor. Devuelve la lista de resultados (float) o lanza CalcError (denegación
+    determinista) ante cualquier fallo, incluido CPU/memoria/tiempo.
     """
+    # import perezoso: mantiene `compute`/`evaluate` stdlib-only (no acopla el módulo a sandbox/vcs).
+    from sandbox import run_sandboxed, sandbox_available, python_interpreter
+    if not sandbox_available():
+        raise CalcError("calculator: bwrap no disponible (sandbox fail-closed)")
     mem = int(mem_mib) * 1024 * 1024
     scripts = os.path.dirname(os.path.abspath(__file__))
     arg = json.dumps([cpu, mem, scripts])
+    run_dir = tempfile.mkdtemp(prefix="hcma-calc-")
     try:
-        r = subprocess.run([sys.executable, "-c", _WORKER_SRC, arg],
-                           input=json.dumps(spec).encode("utf-8"),
-                           capture_output=True, timeout=timeout)
+        r = run_sandboxed(
+            run_dir,
+            [python_interpreter(), "-c", _WORKER_SRC, arg],
+            ro_bind=[(scripts, scripts)],
+            timeout=timeout,
+            input=json.dumps(spec),
+        )
     except subprocess.TimeoutExpired:
         raise CalcError("calculation subprocess timed out")
+    finally:
+        shutil.rmtree(run_dir, ignore_errors=True)
     if r.returncode != 0:
         # señal (SIGXCPU/SIGSEGV/SIGKILL) o exit != 0 del worker: leer el error del stdout.
         err = None
         try:
-            err = json.loads((r.stdout or b"").decode("utf-8", "replace")).get("error")
+            err = json.loads(r.stdout or "").get("error")
         except Exception:
             pass
         raise CalcError(err or f"calculation subprocess failed (rc={r.returncode})")
     try:
-        data = json.loads((r.stdout or b"").decode("utf-8", "replace"))
+        data = json.loads(r.stdout or "")
     except Exception:
         raise CalcError("invalid response from calculation subprocess")
     if not data.get("ok"):

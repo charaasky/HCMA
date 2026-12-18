@@ -247,7 +247,7 @@ def audit(path, anchor_path=None):
 
 def main(argv):
     if not argv:
-        print("usage: python3 hcma_audit.py <store.db> [--json] [--anchor <path>]", file=sys.stderr)
+        print("usage: python3 hcma_audit.py <store.db> [--json] [--garantia] [--anchor <path>]", file=sys.stderr)
         return 2
     path = argv[0]
     anchor_path = None
@@ -262,6 +262,11 @@ def main(argv):
     except sqlite3.Error as e:
         print(f"❌ audit failed (open/read): {e}", file=sys.stderr)
         return 2
+    if "--garantia" in argv[1:]:
+        # (#188) solo el nivel de tamper-evidence (consistencia_interna/ancla_sin_firma/ancla_firmada)
+        # para que el health-check exija 'ancla_firmada' sin parsear JSON.
+        print(r["garantia"])
+        return 0
     if "--json" in argv[1:]:
         print(json.dumps(r, ensure_ascii=False, sort_keys=True))
     else:

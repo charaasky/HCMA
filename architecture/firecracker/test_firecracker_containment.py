@@ -64,11 +64,17 @@ def main():
           "consola serie ttyS0 presente (canal diagnóstico guest->host, no llega al monitor)")
 
     # 4b) hardening: el host NO inyecta en la consola del guest (StandardInput=null en las unidades)
+    # 4c) (#189) aislar/acotar la SALIDA de la consola (guest->host): journal namespace separado
+    #     + rate-limit, para que un guest comprometido no inunde el journal principal.
     for svc in ("hcma-firecracker.service", "hcma-cloud-hypervisor.service"):
         p = os.path.join(HERE, svc)
         txt = open(p, encoding="utf-8").read() if os.path.exists(p) else ""
         check("StandardInput=null" in txt,
               f"StandardInput=null en {svc} (host no inyecta en la consola del guest)")
+        check("LogNamespace=hcma-firecracker" in txt,
+              f"LogNamespace aislado en {svc} (#189: consola fuera del journal principal)")
+        check("LogRateLimitIntervalSec=" in txt and "LogRateLimitBurst=" in txt,
+              f"rate-limit de consola en {svc} (#189)")
 
     # 5) recursos acotados
     mc = cfg.get("machine-config", {})

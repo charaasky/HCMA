@@ -101,6 +101,8 @@ check_dep groupadd  "${SHADOW_PKG}"
 check_dep usermod   "${SHADOW_PKG}"
 check_dep curl      curl
 check_dep systemctl systemd
+check_dep pip3      python3-pip
+check_dep bwrap     bubblewrap
 
 # ── Firecracker (kernel/rootfs) + px-motor (eBPF) + egress (nftables) ──
 # research mode skips these three layers: sus dependencias NO se exigen ni se instalan.
@@ -189,6 +191,22 @@ if [ -n "${MISSING_PACKAGES}" ]; then
   fi
 fi
 
+# ── Python deps (pineadas + hash-verificadas): cryptography>=45 (ML-DSA), pymupdf, etc. ──
+# Ubuntu 24.04 marca el Python del sistema como externally-managed (PEP 668): usar
+# --break-system-packages. Sin esto, el esquema activo mldsa44 falla con cryptography<45.
+if [ -f "${REPO}/requirements.lock" ]; then
+  echo "  installing pinned Python requirements (requirements.lock)"
+  python3 -m pip install --break-system-packages --ignore-installed --require-hashes -r "${REPO}/requirements.lock"
+else
+  echo "  ⚠️  requirements.lock missing — el esquema activo (${HCMA_SIGNATURE_SCHEME}) puede fallar sin cryptography>=45"
+fi
+# Verificar que el esquema activo importe (fail-closed ANTES de [2/6]): ML-DSA exige cryptography>=45.
+if ! PYTHONPATH="${REPO}" python3 -c "from hcma._core import signature_scheme as _SS; _SS.get()"; then
+  echo "  ❌ el esquema activo '${HCMA_SIGNATURE_SCHEME}' no carga (¿cryptography>=45 para ML-DSA?)." >&2
+  exit 1
+fi
+echo "  ok: esquema activo '${HCMA_SIGNATURE_SCHEME}' importa"
+
 # ── microVM artifacts (vmlinux + rootfs.ext4) ──
 FC_DIR="${REPO}/architecture/firecracker"
 if [ -f "${FC_DIR}/vmlinux" ] && [ -f "${FC_DIR}/rootfs.ext4" ]; then
@@ -207,7 +225,7 @@ step "[2/6] HCMA core (monitor / proxy / dashboard / signing)" "[2/6] Núcleo HC
 # hcma-setup.sh prints the dashboard access info at its end; as the outer installer we print the
 # full ACCESS block at the very end, so suppress setup's copy to avoid printing the URL twice.
 export HCMA_ACCESS_SUPPRESS=1
-sh "${REPO}/architecture/setup/hcma-setup.sh"
+bash "${REPO}/architecture/setup/hcma-setup.sh"
 if [ "${HCMA_MODE:-}" = "research" ]; then
   # Propagar research mode al dashboard (EnvironmentFile=/etc/hcma/dash.env).
   if grep -q "^HCMA_MODE=" /etc/hcma/dash.env 2>/dev/null; then
@@ -346,8 +364,8 @@ fi
 
 # 4e. Dashboard + proxy (the dashboard serves the link and console). Use `restart` so a
 #     reinstall loads the new code (`start` would be a no-op if they are already running).
-systemctl restart hcma-dashboard.service hcma-proxy.service
-echo "  ok: dashboard + proxy started (reloaded)"
+systemctl restart hcma-dashboard.service hcma-proxy.service hcma-signer.service
+echo "  ok: dashboard + proxy + signer started (reloaded)"
 
 # 4f. Semantic NO_HIT dense service (hybrid only; advisory, fail-graceful → degrada a sparse).
 #     La unidad se instaló en el paso [2/6]; el daemon-reload ya corrió arriba.

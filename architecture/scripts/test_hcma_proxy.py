@@ -93,7 +93,7 @@ def test_exact_host_without_wildcard():
 def test_egress_rejects_noncanonical():
     # intent con campo descriptivo => ProxyError/valida falla, nunca egresa
     r = PX.egresar_intent(dict(HTTP_OK, resumen="x"))
-    check("egresar_intent rechaza campo descriptivo", r["ok"] is False and r.get("bloqueado") is True)
+    check("egresar_intent rechaza campo descriptivo", r["ok"] is False and r.get("blocked") is True)
 
 
 def test_snapshot_determinista():
@@ -146,7 +146,7 @@ def test_sent_but_failed_records_ledger():
     os.environ["HCMA_EJECUCION_LEDGER"] = os.path.join(tmp, "ejecucion.log")
     try:
         r = PX.egresar_intent(HTTP_OK, nonce="n-b2", epoch=1, action_hash="h-b2")
-        check("sent-but-oversized => bloqueado", r["ok"] is False and r.get("bloqueado") is True)
+        check("sent-but-oversized => blocked", r["ok"] is False and r.get("blocked") is True)
         lg = LE.ExecutionLedger(os.path.join(tmp, "ejecucion.log"))
         entries, integra = lg.read()
         check("ledger registra la exfiltración", len(entries) == 1 and integra)

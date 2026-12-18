@@ -96,7 +96,7 @@ EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.o
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
                  "rootfs-firecracker", "rootfs-lean"}  # build artifacts (rootfs Debian de build_*.sh)
 
-# Archivos PINEADOS que también deben quedar en la atestación (no matchean .py/.sh/.lean/.tla):
+# Archivos PINEADOS que también deben quedar en la atestación (no matchean .py/.sh/.lean/.tla/.service):
 # el manifiesto del modelo dense (revision + hash por archivo), los datasets congelados de #117 y la
 # FRONTERA DE CONFIANZA del deploy (hcma-ctl + sudoers, sin extensión). Si no existen aún se omiten;
 # una vez commiteados, se cubren.
@@ -111,6 +111,11 @@ PINNED = (
     "architecture/deploy/hcma-ctl",
     "architecture/deploy/sudoers.hcma-dashboard",
     "architecture/deploy/sudoers.hcma-monitor",
+    # Superficie de contención del microVM (#191): config.json (red/readonly/pci/smt) y
+    # auditd.rules (señal fuera de banda) no matchean las extensiones del scan; pinearlas evita
+    # que un cambio en el boundary pase desapercibido. Las .service se cubren por extensión.
+    "architecture/firecracker/config.json",
+    "architecture/firecracker/auditd.rules",
     # Infraestructura de test/CI (vive en la raíz, fuera de BASES): definir qué significa "verde"
     # también debe estar atestado. Si alguien cambia el collector pytest, la config de pytest, o los
     # workflows de CI, cambia qué se ejecuta y qué se da por verificado, sin tocar el código.
@@ -147,7 +152,7 @@ def _scan():
                 p = os.path.join(dirpath, fn)
                 if os.path.islink(p):
                     continue
-                if fn.endswith((".py", ".sh", ".lean", ".tla")):
+                if fn.endswith((".py", ".sh", ".lean", ".tla", ".service")):
                     rel = os.path.relpath(p, ROOT)
                     with open(p, "rb") as fh:
                         files[rel] = hashlib.sha256(fh.read()).hexdigest()

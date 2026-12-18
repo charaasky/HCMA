@@ -337,11 +337,11 @@ def _snapshot(intent, req, body_bytes):
             "n_bytes": len(body_bytes),
             "status": status,
             "content_type": content_type,
-            "redirect_no_seguido": redirect_no_seguido,
+            "redirect_not_followed": redirect_no_seguido,
             "hash_intent": hashlib.sha256(canon.encode("utf-8")).hexdigest(),
             "timestamp": int(time.time()),
         },
-        "detalle": "egreso completado (snapshot hasheado)",
+        "detail": "egreso completado (snapshot hasheado)",
     }
 
 
@@ -397,12 +397,12 @@ def egresar_intent(intent, nonce=None, epoch=None, action_hash=None):
             # response failed (too large / timed out). Without this, a successful exfiltration whose
             # response is oversized would be reported 'bloqueado' and vanish from the ledger.
             _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="enviado")
-        return {"ok": False, "bloqueado": True, "detalle": f"proxy: {e}"}
+        return {"ok": False, "blocked": True, "detail": f"proxy: {e}"}
     except Exception as e:  # noexcept: any exception => denial
         if _sent["enviado"]:
             _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="enviado")
-        return {"ok": False, "bloqueado": True,
-                "detalle": f"proxy: {type(e).__name__}: {e}"}
+        return {"ok": False, "blocked": True,
+                "detail": f"proxy: {type(e).__name__}: {e}"}
     if result.get("ok"):
         _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="completado")
     return result

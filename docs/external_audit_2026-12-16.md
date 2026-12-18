@@ -1,6 +1,8 @@
 # Auditoría externa (Gemini) — 2026-12-16
 
 **Fuente:** análisis adversarial generado por Gemini (web) sobre las fuentes del repo.
+**Naturaleza:** revisión de **modelo** (IA), no auditoría humana independiente — igual que las
+revisiones de Fable. No presentar como "auditoría externa" sin calificar su naturaleza.
 **Estado:** verificado ítem por ítem contra el código por el agente de sesión. Cada hallazgo
 lleva su veredicto y evidencia (archivo:línea). Los dos más graves **no cerrados** se convirtieron
 en issues de GitHub (ver §Priorización).
@@ -105,8 +107,28 @@ systemd: no confirmado/negado sin correr los arneses. Propuesta: suite E2E en `h
 |---|---|---|---|---|
 | 1 | Auto-atestación (`hcma_attest.py`) | P0 | cerrado | #182 |
 | 4 | Flag `ARTIFACT_HASH` (firma humana autoriza artefacto arbitrario) | P0 | cerrado | #183 |
-| 7 | ttyS0 sin monitoreo (exfiltración/log-injection) | P1 | abierto | — |
-| 6 | Checkpoint firmado no obligatorio en health-check | P1 | a confirmar | — |
-| 3 | calculator/chrome como subprocess desnudo en host | P1 | abierto | — |
-| 5 | E2E real (firma/nftables/systemd) sin arnés | P1 | a confirmar | — |
-| 2 | Aislamiento de firmas + UID dashboard | P1 | a verificar | — |
+| 7 | ttyS0 sin monitoreo (exfiltración/log-injection) | P1 | cerrado | #189 |
+| 6 | Checkpoint firmado no obligatorio en health-check | P1 | cerrado | #188 |
+| 3 | calculator/chrome como subprocess desnudo en host | P1 | cerrado | #190 |
+| 5 | E2E real (firma/nftables/systemd) sin arnés | P1 | validado (E2E en VM, pendiente merge) | #187 |
+| 2 | Aislamiento de firmas + UID dashboard | P1 | cerrado | #186 |
+
+## Sección 3 — Segunda pasada (revisión de notas de diseño + tests de regresión)
+
+Revisión adicional sobre notas de diseño, tests y limitaciones documentadas. Columna de estado:
+`confirmado` / `ya-cerrado` / `forward-looking` / `a-verificar`.
+
+| Hallazgo | Estado | Issue | Nota |
+|---|---|---|---|
+| Época fail-open (falta `/var/lib/hcma-monitor/epoca`) | ya-cerrado | — | `epoch.py` fail-closed (`EpochError`), `action_governance.py` sentinel `_EPOCH_UNSET`; issue #105/H-001 |
+| Firecracker `MemoryMax=512M` sin margen | ya-cerrado | — | `hcma-firecracker.service` `768M`, `deploy.sh` `+256`, `hcma-ctl` `+64` |
+| `SO_PEERCRED` + UID dashboard (firmas dentro del dashboard) | confirmado | #186 | dashboard como `charasky`; remediación `hcma-dash` + `skuid` |
+| Wire protocol IPC español/inglés | confirmado | #184 | `clave`/`valor`/`bloqueado`/`detalle`/`hash_accion` en `hcma_proxy.py` |
+| `_HEAVY_LOCK` O(n) full-table | confirmado | #185 | `app.py:347` serializa `_memory_stats`/`_memory_soc` (O(n)) |
+| `launch.py` TOCTOU (GPU) | forward-looking | — | modo GPU *gate only, not integrated* |
+| LLM local vsock→loopback + px-motor acoplado a VMM | forward-looking | — | `launch_vmm.py`/`test_llm_vsock_forward.py` ya existen (parcial) |
+| Crypto-shredding vs borrado físico best-effort | a-verificar | — | limitación SSD/CoW; evaluar DEK por artefacto |
+
+**Nota menor (no bug):** divergencia de margen de memoria — `hcma-ctl vm-set` usa `mem + 64M`,
+mientras `deploy.sh` y `hcma-firecracker.service` usan `+ 256M`. Unificar la fórmula para evitar
+confusión (el bug de "cero overhead" ya está cerrado).

@@ -12,11 +12,16 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `6073d50`
+- **HEAD:** `165d66e`
 - **en-vuelo:** _(nada)_
-- **pendiente:** backlog P1 en `docs/external_audit_2026-12-16.md` (ttyS0, checkpoint firmado
-  obligatorio, calculator/chrome subprocess, E2E real, aislamiento de firmas). Los dos P0 **CERRADOS**:
-  #182 (auto-atestación) y #183 (flag `ARTIFACT_HASH`).
+- **pendiente:** **#187** (E2E **VALIDADO en VM** — 22 PASS/1 FAIL, único rojo `ttyS0` esperado por
+  opt-out de Firecracker; canario `ok`, ciclo pre-firma→canario→firmar→post-firma `ancla_firmada`
+  verde; signer 0660+SO_PEERCRED y ciclo firma→nonce→época OK. Queda **merge a `main`** + teardown),
+  **#185** (`_HEAVY_LOCK`, P2).
+  Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189**
+  (ttyS0), **#191** (atestación contención), **#186** (UID hcma-dash + loopback-only; finding #1),
+  **#190** (Chrome→pymupdf + calculator→bwrap), **#192** (firmas fuera del dashboard → daemon
+  hcma-signer), **skill_lib** (impl LLM→bwrap, sin issue propio).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -49,9 +54,16 @@ Los dos P0 **cerrados**:
 2. **#183 flag `ARTIFACT_HASH`** — `current_authorization` exige el `hash_accion` almacenado por
    política propia (independiente del flag); `hcma-setup.sh` con `pipefail` + validación del pin +
    escritura atómica. Test en `test_ablation.py` (`[4]`).
-Backlog P1 (sin issue aún): ttyS0 sin monitoreo (#7), checkpoint firmado obligatorio (#6),
-calculator/chrome subprocess desnudo (#3), E2E real firma/nftables/systemd (#5), aislamiento de
-firmas + UID dashboard (#2).
+Backlog P1 **con issue propio** (los 7 hallazgos de la primera pasada ya tienen issue):
+ttyS0 sin monitoreo (#189, **CERRADO**), checkpoint firmado obligatorio (#188, **CERRADO**),
+calculator/chrome subprocess desnudo (#190), E2E real firma/nftables/systemd (#187).
+
+**Segunda pasada (2026-12-17, sección 3 del doc de auditoría):** triage de notas de diseño + tests.
+2 hallazgos **ya-cerrados** (época fail-open → `EpochError`/`_EPOCH_UNSET`; Firecracker `MemoryMax`
+ya con margen) y 2 **forward-looking** (GPU gate-only; LLM local parcial). Issues nuevos:
+- **#186** aislamiento de firmas + UID dashboard (`hcma-dash` + `skuid`) — P1, **CERRADO** (UID+loopback-only; finding #1 firmas → #192).
+- **#184** wire protocol IPC español/inglés (congelar/versionar esquema) — P1, **CERRADO** (envelope v1 en inglés + intent schema:1 congelado).
+- **#185** `_HEAVY_LOCK` O(n) full-table en dashboard — P2, confirmado.
 
 ## Próximo frente: VCS (Verified Compute Separation)
 
@@ -118,6 +130,52 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · CI #193 (fix `test_vcs.py`): los checks de regresión (`mark_verified(CAPACITY) -> verified=True/overall PARTIAL`) dependían de `available=True` (resctrl montado) y fallaban en CI (2 FAIL) donde `available=False` (fail-closed "verified implica available"). Ahora mockean `VCS.capability_discovery` con CAT disponible, quedando deterministas e independientes del entorno. `conftest.py` trunca a 30 líneas la salida del script, por eso el rojo no mostraba los ❌. Manifest re-firmado (636 archivos).
+
+- `2026-12-17` · agente · CI #193 (fix worker bwrap): `sandbox.python_interpreter()` (NUEVO) resuelve un python3 bajo `/usr`/`/bin` (montados en el sandbox) y `calculator.py`/`skill_lib.py` lo usan en vez de `sys.executable`. Causa: con `setup-python@v5` en CI, `sys.executable` apunta a `/opt/hostedtoolcache` (NO montado por `--ro-bind /usr /lib /lib64 /bin`) y bwrap falla al ejecutar el worker. Mismo patrón que `test_sandbox_escape._interpreter()`. Manifest re-firmado (636 archivos). Tests afectados 0 FAIL local.
+
+- `2026-12-17` · agente · CI #193 (pre-merge): `.github/workflows/ci.yml` instala `bubblewrap` y relaja `kernel.apparmor_restrict_unprivileged_userns=0` (best-effort). Causa: `calculator`/`skill_lib` ahora corren en bwrap *fail-closed* (`CalcError`/`ok:false` sin bwrap) y sus tests (`test_calculator_subprocess`, `test_skill_lib`) FALLAN sin bwrap, a diferencia de `test_sandbox_escape.py` que hace SKIP. Manifest re-firmado (636 archivos).
+
+- `2026-12-17` · agente · #192 (endurecimiento final del `.service`): `hcma-signer.service` pasa de `ProtectSystem=full` a `ProtectSystem=strict` + `ReadWritePaths=/var/lib/hcma-signer` (igual que `hcma-px-motor.service`), dejando `/var` read-only salvo el dir de la master key. Manifest re-firmado (636 archivos). Pendiente: re-verificar en VM + abrir PR a `main`.
+
+- `2026-12-17` · agente · #187 (E2E **VALIDADO en VM**): re-corrida limpia en la VM (`feature/security-hardening` en `/opt/hcma`) → **22 PASS / 1 FAIL**, único rojo `ttyS0` (esperado: `hcma-firecracker.service` ausente por `HCMA_SKIP_FIRECRACKER=1`). Fijado el `.service` del signer (sustitución `__HCMA_REPO__`/`__HCMA_DASH_USER__`→`hcma-dash`); socket 0660+SO_PEERCRED OK. Ciclo D verde: pre-firma `ancla_sin_firma` → canario `escribir_hecho` por gobernanza `ok` → `sign_anchor firmar` → post-firma `ancla_firmada`. Nota: resetear solo `ancla.sig` (dejando `ancla.pub`) congela el monitor (`ancla_firma_ausente`→`tamper`→FROZEN, fail-closed correcto); para la corrida limpia se quitaron `ancla.pub`+`ancla.sig`. Queda merge a `main` + teardown.
+
+- `2026-12-17` · agente · #187 (bloque D ajustado): pre-firma y post-firma ahora miran `hcma_audit.py --garantia` (exige `ancla_firmada`/`ancla_sin_firma`/`consistencia_interna`), NO el health-check completo (que tiene fallos esperados por los skips de Firecracker/audit-watcher); `sign_anchor.py generar-clave` queda idempotente (`|| true`, falla correcta en re-run si la clave ya existe). Manifest re-firmado (636 archivos).
+
+- `2026-12-17` · agente · #187 (ajustes pre-corrida): `hcma-vm-provision.sh` clona con `-b "$HCMA_BRANCH"` (default main) para validar el E2E verde antes del merge; `hcma-vm-e2e.sh` siembra un hecho canario (`propuesta_write` contra `/run/hcma/monitor.sock`) antes de `sign_anchor.py firmar` (ancla.log con head; best-effort con pista). Manifest re-firmado (636 archivos).
+
+- `2026-12-17` · agente · #187 (arnés E2E, primera versión): `hcma-vm-e2e.sh` (NUEVO) con checks A–E contra el sistema instalado — A (UID/grupos/signer socket/auth.py sin descifrar), C (bwrap calculator/skill_lib, ttyS0 LogNamespace, nft skuid IPv4/IPv6), B (ciclo firma→current_authorization→nonce→replay→época vía test_epoch_binding + test_action_governance), D (ancla_firmada con `sign_anchor.py`, orden pre-firma→escrituras→firmar→post-firma), E (negativos: curl directo hcma-dash falla, signer stop/start). Cableado desde `hcma-vm-provision.sh` (bloqueante) sin tocar `hcma-vm-test.sh` (test literal del scp/ssh). `bash -n` OK; manifest re-firmado (636 archivos). **Pendiente: corrida real en KVM** (no validable acá, sin /dev/kvm) + camino B "contra el monitor real" a iterar en VM.
+
+- `2026-12-17` · agente · #192 (pendiente menor **CERRADO**): socket del signer a 0660 + grupo `hcma-audit` (doble control, como `hcma-dense`) en vez de 0666; `hcma-signer.service` con `Group=hcma-audit` + `RuntimeDirectoryMode=0750`; `serve_connection` devuelve `{blocked, detail}` (paridad con #184). Manifest re-firmado (635 archivos). `test_signer_service` 0 FAIL. Próximo: arnés #187 (`hcma-vm-test.sh`) con checklist A–E + B (current_authorization) + D (pre/post-CORTE).
+
+- `2026-12-17` · agente · #192 (refinamiento de revisión): CHANGELOG deja explícita la distinción de amenaza (separación de CUSTODIA vs. quórum humano out-of-band — un dashboard comprometido sigue pudiendo usar a `hcma-signer` como *signing oracle* vía SO_PEERCRED); `hcma-dashboard.service` gana `After=hcma-signer.service` y `hcma-health-check.sh` verifica la unidad `hcma-signer` enabled (antes solo `id hcma-signer`). Manifest re-firmado (635 archivos). Pendiente menor (no bloqueante): paridad 0660+grupo del socket + `blocked`/`detail` (#184).
+
+- `2026-12-17` · agente · #192 (P1) **CERRADO**: las firmas de validadores salen del proceso del dashboard. `auth.py` deja de importar/descifrar (`_validators_key`/`_encrypt_priv`/`_decrypt_priv` eliminados); `ensure_ed25519`/`sign_vote` ahora piden al daemon `hcma-signer` (UID separado, dueño de la master key AES-256-GCM) por Unix socket + SO_PEERCRED (solo el UID del dashboard). Nuevo `signer_service.py` (ops generate/sign, fail-closed sin peer UID) + `hcma-signer.service` (sin red, socket `/run/hcma-signer`). `hcma-setup.sh` instala la unidad y migra la master key del home del dashboard al del signer. Tests: `test_signer_service.py` (NUEVO, generate/sign/SO_PEERCRED/fail-closed) + `test_auth_ed25519{,_encrypted}.py` levantan el signer en un hilo. Manifest re-firmado (635 archivos). Suite 337 passed / 253 subtests.
+
+- `2026-12-17` · agente · skill_lib (refinamiento): `execute_in_subprocess` ahora captura `ExecutionBlocked` (gate VCS en STRICT) y devuelve `{"ok": False, "error": "ejecución bloqueada por VCS: …"}` en vez de propagarlo, manteniendo el contrato `{ok,error}` que `evaluate()`/`_evaluate_direct()` esperan (sin romper callers). Verificado con smoke STRICT + `test_skill_lib` 18/0 + `test_skill_lib_escape` 0 FAIL. Manifest re-firmado (632 archivos).
+
+- `2026-12-17` · agente · skill_lib **CERRADO** (mismo patrón que calculator, sin issue propio): `execute_in_subprocess` ya no corre `sys.executable -c _SKILL_WORKER_SRC` desnudo (y ese worker hace `compile`+`exec` de código LLM). Ahora pasa por `run_sandboxed` (bwrap: `--unshare-all`, sin red/capabilities, rootfs read-only, ro-bind del dir de scripts) y falla cerrado sin bwrap; RLIMIT_CPU/AS se mantienen. Verificado: `_execute_fn` (in-process) solo lo invoca `test_skill_lib_escape.py` (test) — `evaluate()` ya iba por subproceso; imports del worker bajo `--clearenv` son stdlib-only (sin `.deps`/estado). Tests: `test_skill_lib` 18/0 + `test_skill_lib_escape` 0 FAIL; manifest re-firmado (632 archivos). Suite 336 passed / 253 subtests.
+
+- `2026-12-17` · agente · #190 residual calculator **CERRADO**: `compute_in_subprocess` ya no corre `sys.executable -c` desnudo sobre el host con el UID del monitor. Ahora ejecuta el worker dentro de bwrap (`run_sandboxed`, `--unshare-all`, sin red/capabilities, rootfs read-only, ro-bind del dir de scripts) y falla cerrado (CalcError) sin bwrap; RLIMIT_CPU/AS se mantienen como defensa en profundidad. `run_sandboxed` gana `input=` (stdin por pipe). README corregido: "bwrap-sandboxed ... fail-closed without bwrap". Tests: `test_calculator_subprocess`/`test_calculator_unit` 0 FAIL; manifest re-firmado (632 archivos). Suite 336 passed / 253 subtests.
+
+- `2026-12-17` · agente · #190 **CERRADO** (parte Chrome): `schematic_svg.svg_to_pdf()` ya no invoca `google-chrome --headless --no-sandbox`; ahora usa `pymupdf` (MuPDF, pineado en requirements.txt), in-process (sin subprocess ni imagen multi-GB). Chrome desaparece del repo. Residual bajo riesgo: `calculator.py` sigue con subprocess `sys.executable -c`, pero es un evaluador AST puro + RLIMIT (sin file/network). Suite 336 passed / 253 subtests.
+
+- `2026-12-17` · agente · #186 fix IPv6: la regla skuid de `hcma-dash` era `ip daddr != 127.0.0.0/8 drop` (IPv4-only, dejaba pasar egreso IPv6 en la tabla inet). Ahora `oifname "lo" accept` (loopback IPv4+IPv6) + `drop` (resto). Test actualizado. Suite 336 passed / 253 subtests.
+
+- `2026-12-17` · agente · #185 paso parcial: `_memory_stats` usa UNA pasada `SUM(CASE)` en vez de 4 `COUNT(*)` full-scan (5→2 scans; resultado idéntico verificado). No cierra #185 (faltan contadores incrementales/vistas materializadas). Suite 336 passed / 253 subtests.
+
+- `2026-12-17` · agente · #191 + #186 (finding #2) **CERRADOS**, #192 abierto: `hcma_attest.py` cubre `.service` por extensión + `PINNED` suma `config.json`/`auditd.rules` (#191); `hcma-setup.sh` crea `hcma-dash` (998) y `DASH_USER` default = `hcma-dash`, `hcma-dashboard.service` con `IPAddressDeny=any`/`IPAddressAllow=localhost`, `firewall_local_deny.sh` regla skuid loopback-only para el dashboard (#186 SO_PEERCRED). Finding #1 de #186 (firmas fuera del dashboard, `sign_vote`/`_decrypt_priv` dentro del dashboard) es un refactor mayor documentado (CHANGELOG #19) → **#192**. Tests: `test_containment_surface_attested` + `test_firewall_local_deny` loopback. Manifest re-firmado (632 archivos). Suite 336 passed / 253 subtests.
+
+- `2026-12-17` · agente · issue #191 (P1) abierto: la atestación NO cubre la superficie de contención del deploy — 14 `.service` + `architecture/firecracker/config.json` + `auditd.rules` quedan fuera de `MANIFEST.sha256` (`_scan()` solo matchea `.py/.sh/.lean/.tla` + `PINNED` fijo). nftables sí cubierta (`.sh`). Remediación: ampliar cobertura + re-firmar.
+
+- `2026-12-17` · agente · #188 + #189 **CERRADOS**: `hcma_audit.py` gana `--garantia` (imprime solo el nivel de tamper-evidence) y `hcma-health-check.sh` exige `ancla_firmada` en producción (alerta `ancla_sin_firma`/indeterminada). Consola serie `ttyS0` aislada/acotada: `LogNamespace=hcma-firecracker` + `LogRateLimitIntervalSec`/`LogRateLimitBurst` en `hcma-firecracker.service` y `hcma-cloud-hypervisor.service`. Tests: `test_hcma_audit.py` (`--garantia`) + `test_firecracker_containment.py` (LogNamespace/rate-limit). Manifest re-firmado. Suite 336 passed / 253 subtests.
+
+- `2026-12-17` · agente · #184 (wire protocol IPC) **CERRADO**: `docs/ipc_frame_schema.md` congela/versiona el schema. Envelope v1 en inglés (`"v":1`, `epoch`/`action_hash`, response `detail`/`blocked`/`snapshot.redirect_not_followed`) con dual-accept legacy (`epoca`/`hash_accion`) fail-closed si llegan ambos; coordinado en `proxy_client`/`hcma_proxy_daemon`/`hcma_proxy` + `mcp_egress_client`/`mcp_egress_daemon`. Intent canónico (`tipo`/`metodo`/`puerto`/`clave`/`valor`) CONGELADO en schema:1 (rompería firmas), rename a schema:2. Tests: `test_ipc_frame_schema.py` (contrato) + `test_proxy_daemon_frame.py` (dual-accept) + `test_hcma_proxy.py` + `test_keyword_migration.py`. Manifest re-firmado. Suite 335 passed / 253 subtests (test_lean_connector flaky standalone OK).
+
+- `2026-12-17` · agente · 4 issues P1 restantes de la primera pasada abiertos: #187 (E2E real), #188 (checkpoint firmado/`ancla_firmada`), #189 (ttyS0 serie guest→host), #190 (calculator/chrome subprocess desnudo). Verificados contra el código: ttyS0 en `config.json` `boot_args console=ttyS0` (salida guest→journal sin acotar); `verify()`/`hcma_audit.py` reportan `garantia` pero el health-check no exige `ancla_firmada`; `calculator.py:221` + `schematic_svg.py:320` corren `subprocess.run` en el host. Tabla de priorización actualizada con los números. El 100% de la auditoría Gemini queda reflejado en GitHub.
+
+- `2026-12-17` · agente · segunda pasada de auditoría (notas de diseño + tests) triageada en `docs/external_audit_2026-12-16.md` §3: 2 ya-cerrados (época fail-open; Firecracker MemoryMax), 2 forward-looking (GPU gate-only; LLM local parcial), 3 confirmados con issue nuevo — #186 (aislamiento de firmas + UID dashboard `hcma-dash`/`skuid`), #184 (wire protocol IPC español/inglés), #185 (`_HEAVY_LOCK` O(n)). Nota menor registrada: divergencia `+64M` (hcma-ctl) vs `+256M` (deploy.sh). Sin cambios de código (docs-only).
 
 - `2026-12-17` · agente · #183 (ARTIFACT_HASH, P0) **CERRADO** + #182 endurecido: `current_authorization` exige el `hash_accion` almacenado incondicionalmente (política propia del monitor, no flag ablatable del firmante); `hcma-setup.sh` con `set -euo pipefail` + validación de formato/longitud de la clave pública antes del pin + escritura atómica del epoch; `hcma_attest.py` gana `--root <path>` (copia out-of-tree audita un árbol objetivo) y `ci.yml` gate bootstrap-hardened (verifica con `hcma_attest.py` del tag anterior). Tests: `test_ablation.py` `[4]` + `test_attest.py` `test_check_root_out_of_tree`. Manifest re-firmado (pin `f8577224…`). Suite 335 passed / 253 subtests.
 

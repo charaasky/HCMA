@@ -45,8 +45,9 @@ class KeywordMigrationTest(unittest.TestCase):
             old = client.request_mcp({}, epoca=7, hash_accion='a')
             new = client.request_mcp({}, epoch=7, action_hash='a')
             self.assertEqual(old, new)
-            self.assertEqual(new[0]['epoca'], 7)
-            self.assertEqual(new[0]['hash_accion'], 'a')
+            # (#184) el envelope v1 emite keys canónicas en inglés (epoch/action_hash).
+            self.assertEqual(new[0]['epoch'], 7)
+            self.assertEqual(new[0]['action_hash'], 'a')
             with self.assertRaises(TypeError):
                 client.request_mcp({}, epoca=7, epoch=7)
 

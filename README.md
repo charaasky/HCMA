@@ -145,8 +145,8 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Skills** — learned knowledge written once and reused. A candidate skill is created by the model
   (`author=modelo, unverified`), ratifiable by a human, then executable. Deletion is governed and
   versioned (hidden after acceptance, tombstoned).
-- **Deterministic calculator** — arithmetic via a sandboxed AST interpreter in a subprocess with
-  CPU/memory RLIMIT; rejects inf/nan/complex and code escape.
+- **Deterministic calculator** — arithmetic via a bwrap-sandboxed AST interpreter in a subprocess
+  with CPU/memory RLIMIT; rejects inf/nan/complex and code escape; fail-closed without bwrap.
 - **Content classification** — code is stored byte-exact and **never executed**; documents are
   chunked; formulas go to the calculator.
 

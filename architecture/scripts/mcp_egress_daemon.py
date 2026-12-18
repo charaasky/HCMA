@@ -387,6 +387,14 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
     op = meta.get("op")
     rec = {"ts": round(time.time(), 3), "peer_uid": peer_uid, "op": op}
     try:
+        # (#184) dual-accept: canonical English keys, legacy Spanish fallback, fail-closed si ambos.
+        if "epoch" in meta and "epoca" in meta:
+            raise Blocked("meta contiene 'epoch' y 'epoca' a la vez")
+        if "action_hash" in meta and "hash_accion" in meta:
+            raise Blocked("meta contiene 'action_hash' y 'hash_accion' a la vez")
+        epoch = meta.get("epoch", meta.get("epoca"))
+        action_hash = meta.get("action_hash", meta.get("hash_accion"))
+        nonce = meta.get("nonce")
         if op == "ping":
             return ({"ok": True, "version": VERSION,
                      "servers": sorted(cfg["servers"]),
@@ -457,7 +465,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
             if err is not None:
                 return ({"ok": False, "stage": "upstream", "error": str(err)[:300]}, b"")
             # efecto REAL ejecutado => ledger externo (tool_id='mcp')
-            _register_ledger(intent, meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
+            _register_ledger(intent, nonce, epoch, action_hash)
             return ({"ok": True, "status": st, "server_id": sid, "tool": tool,
                      "content_type": "application/json", "bytes_in": len(content),
                      "sha256_in": hashlib.sha256(content).hexdigest()}, content)
@@ -503,7 +511,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                         "error": str(err)[:300] if err else None,
                         "total_ms": round((time.monotonic() - t0) * 1000, 1)}, audit_path)
             # efecto REAL ejecutado => ledger externo (tool_id='mcp_ingesta', hash del manifiesto)
-            _register_ledger_ingest(meta.get("nonce"), meta.get("epoca"), meta.get("hash_accion"))
+            _register_ledger_ingest(nonce, epoch, action_hash)
             return ({"ok": True, "resultados": results},
                     json.dumps(ingested_content, ensure_ascii=False).encode("utf-8"))
 

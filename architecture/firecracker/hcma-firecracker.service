@@ -85,9 +85,15 @@ ProtectHome=yes
 NoNewPrivileges=yes
 
 # (consola serie) el host NO inyecta en la consola del guest (ttyS0): StandardInput=null evita
-# sysrq/debug-shell por serial. La SALIDA de la consola (guest->journal del host) es un canal
-# DIAGNÓSTICO separado que NO llega al monitor ni al store; ver docs/threat_model.md §6.
+# sysrq/debug-shell por serial. La SALIDA de la consola (guest->host) es un canal DIAGNÓSTICO
+# separado que NO llega al monitor ni al store; ver docs/threat_model.md §6.
 StandardInput=null
+# (#189) aislar/acotar la consola serie guest→host: journal namespace separado + rate-limit, para
+# que un guest comprometido no pueda volcar bytes arbitrarios al journal principal (exfiltración
+# esteganográfica / log-injection) sin límite.
+LogNamespace=hcma-firecracker
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=1000
 
 # (hallazgo 23) defensa en profundidad extra (Firecracker ya trae su propio seccomp):
 # solo AF_UNIX (vsock UDS + api-sock), sin red, sin ver otros procesos, sin namespaces, W^X.

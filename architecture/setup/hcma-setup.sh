@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # hcma-setup.sh — HCMA architecture setup orchestrator (idempotent).
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -15,7 +15,7 @@
 # The state CUTOVER ceremony (signed checkpoint + store cutover to the monitor) is a separate
 # human step — see README.md. This script CHECKS it but does not execute it destructively.
 #
-# Usage:  sudo sh hcma-setup.sh
+# Usage:  sudo bash hcma-setup.sh
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -27,12 +27,12 @@ if [ "$(id -u)" -ne 0 ]; then
   exec sudo HCMA_LANG="${HCMA_LANG}" sh "$0" "$@"
 fi
 
-DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
+DASH_USER="${HCMA_DASH_USER:-hcma-dash}"
 if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
   te "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." \
      "ERROR: DASH_USER no definido o es 'root'; el dashboard/servicios NUNCA deben correr como root."
-  te "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." \
-     "       Seteá HCMA_DASH_USER=<usuario-sin-privilegios> (o corré con sudo para que SUDO_USER quede seteado)."
+  te "       Default is 'hcma-dash' (dedicated UID, #186); override with HCMA_DASH_USER for dev." \
+     "       El default es 'hcma-dash' (UID dedicado, #186); override con HCMA_DASH_USER para dev."
   exit 1
 fi
 SCRIPTS="${REPO}/architecture/scripts"
@@ -71,6 +71,7 @@ crear_usuario hcma-agent   101 /var/lib/hcma-agent
 crear_usuario hcma-signer  102 /var/lib/hcma-signer
 crear_usuario hcma-monitor 999 /var/lib/hcma-monitor
 crear_usuario hcma-proxy   997 /var/lib/hcma-proxy
+crear_usuario hcma-dash    998 /var/lib/hcma-dash
 if getent group hcma-red >/dev/null 2>&1; then
   echo "  ok: hcma-red group already exists (gid $(getent group hcma-red | cut -d: -f3))"
 else
@@ -269,13 +270,28 @@ install -m 0644 "${SCRIPTS}/hcma-monitor.service"  /etc/systemd/system/hcma-moni
 install -m 0644 "${SCRIPTS}/hcma-proxy.service"    /etc/systemd/system/hcma-proxy.service
 instalar_servicio "${REPO}/architecture/dashboard/hcma-dashboard.service" \
   /etc/systemd/system/hcma-dashboard.service
+# (#192) el signer de votos de validadores corre FUERA del dashboard (UID hcma-signer). Instala su
+# unidad y migra la master key de las privadas de validadores desde el home del dashboard al del
+# signer (idempotente: no regenera la key, solo la reubica si el signer aún no la tiene).
+instalar_servicio "${SCRIPTS}/hcma-signer.service" \
+  /etc/systemd/system/hcma-signer.service
+SIGNER_VKEY="${SIGNER_HOME}/hcma_validators.key"
+if [ ! -f "${SIGNER_VKEY}" ]; then
+  DASH_HOME_DIR="$(getent passwd "${DASH_USER}" 2>/dev/null | cut -d: -f6)"
+  OLD_VKEY="${DASH_HOME_DIR}/.keys/hcma_validators.key"
+  if [ -f "${OLD_VKEY}" ]; then
+    install -m 0600 -o hcma-signer -g hcma-signer "${OLD_VKEY}" "${SIGNER_VKEY}"
+    echo "  master key migrada: ${OLD_VKEY} -> ${SIGNER_VKEY}"
+  fi
+fi
+chown hcma-signer:hcma-signer "${SIGNER_HOME}" 2>/dev/null || true
 # The dashboard writes its state (telemetry.db, auth.db, certs, llm_config.json) in its
 # directory; assign it to the dashboard user so it can write (the repository may
 # be cloned as root, e.g. in the VM test).
 chown -R "$DASH_USER":"$DASH_USER" "${REPO}/architecture/dashboard"
 systemctl daemon-reload
-systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service
-echo "  units enabled (monitor, proxy, dashboard)"
+systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service hcma-signer.service
+echo "  units enabled (monitor, proxy, dashboard, signer)"
 
 # Root helper (closed allowlist) + dashboard sudoers generated from the chosen DASH_USER
 # (no hardcoded author user). `visudo -c` validates the whole config fail-closed before leaving

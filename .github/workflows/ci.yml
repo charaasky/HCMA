@@ -25,7 +25,12 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends texlive-latex-recommended
+          sudo apt-get install -y --no-install-recommends texlive-latex-recommended bubblewrap
+          # bwrap (calculator/skill_lib/run_sandboxed) usa --unshare-all (user namespace). En
+          # Ubuntu 24.04 el sysctl apparmor_restrict_unprivileged_userns=1 puede bloquear el
+          # --unshare-user; el perfil AppArmor de bubblewrap cubre el caso habitual, pero relajamos
+          # best-effort para no depender de la config del runner (si falla, lo revela el pytest).
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt
           python3 -m pip install pytest coverage

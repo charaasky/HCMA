@@ -6,6 +6,7 @@
 El firewall anterior solo acotaba hcma-proxy (997); signer (102) y monitor (999) tenían salida
 libre a internet. Este test verifica el ruleset nft GENERADO por firewall_local_deny.sh:
   - default-deny egreso para signer y monitor (meta skuid <uid> drop),
+  - dashboard loopback-only (meta skuid <uid> ip daddr != 127.0.0.0/8 drop, #186),
   - policy accept en output (nunca bloquea el host),
   - fail-closed: un UID faltante aborta.
 
@@ -72,6 +73,7 @@ def _run_apply_atomic():
     env["NFT_STDIN"] = stdin_file
     env["HCMA_SIGNER_UID"] = "102"
     env["HCMA_MONITOR_UID"] = "999"
+    env["HCMA_DASH_UID"] = "998"
     p = subprocess.run(["sh", SCRIPT, "apply"], env=env, capture_output=True, text=True)
     invocations = open(log).read().strip().split("\n") if os.path.exists(log) else []
     ruleset = open(stdin_file).read() if os.path.exists(stdin_file) else ""
@@ -82,12 +84,14 @@ def _run_apply_atomic():
 
 def main():
     # 1) ruleset correcto: drop para signer(102) y monitor(999), policy accept.
-    out, rc = _run({"HCMA_SIGNER_UID": "102", "HCMA_MONITOR_UID": "999"})
+    out, rc = _run({"HCMA_SIGNER_UID": "102", "HCMA_MONITOR_UID": "999", "HCMA_DASH_UID": "998"})
     check("check genera ruleset (exit 0)", rc == 0, rc)
     check("output chain policy accept (no bloquea el host)",
           "policy accept" in out, out)
     check("drop egreso signer (skuid 102)", "meta skuid 102 drop" in out, out)
     check("drop egreso monitor (skuid 999)", "meta skuid 999 drop" in out, out)
+    check("dashboard loopback-only IPv4+IPv6 (skuid 998: lo accept + drop)",
+          "meta skuid 998 oifname \"lo\" accept" in out and "meta skuid 998 drop" in out, out)
 
     # 2) fail-closed: `id` no resuelve al usuario => aborta (no emite ruleset).
     out2, rc2 = _run({"HCMA_SIGNER_UID": "", "HCMA_MONITOR_UID": ""}, fake_id=True)
