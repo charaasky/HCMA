@@ -150,14 +150,18 @@ canónico `spec_ratificacion:*` con validación de hash) **no** está formalizad
 - El reporte renderiza `origen: modelo`. **No rompe la circularidad** (solo higiene/auditabilidad).
 
 ### 3A — gate de presencia (IMPLEMENTADO)
-- `architecture/scripts/ratification_coverage.py --db <store>`: exige, para las 54 con significado
-  (opaque/axiom/inductive/structure/def), un `spec_ratificacion:<nombre>` con `estado=ratificado` y
-  `hash_lean == hash` actual. Exit 1 si falta o está stale. `--include-sustantivos` suma los 20
-  teoremas sustantivos (→ 74). Es PRESENCIA, no fidelidad. Host-side (lee el store vivo).
+- `architecture/scripts/ratification_coverage.py --db <store>`: exige, para TODAS las declaraciones
+  con significado (`opaque`/`axiom`/`inductive`/`structure`/`def`, hoy 64 tras #103), un
+  `spec_ratificacion:<nombre>` con `estado=ratificado` y `hash_lean == hash` actual. Exit 1 si falta
+  o está stale. `--include-sustantivos` suma los teoremas con `derivado: false` (total DINÁMICO desde
+  `HCMA.declarations.json`, NO el conteo fijo 74 viejo). Es PRESENCIA, no fidelidad. Host-side.
+- Nuevo (2B): `--export SNAP` (vuelca el payload completo firmado) y `--check-snapshot SNAP
+  --pubkeys ...` (re-verifica presencia + vigencia + firma contra pubkeys autorizadas).
 
-### 2B — firma de la atestación (IMPLEMENTADO, Ed25519 default)
+### 2B — firma de la atestación (IMPLEMENTADO, default ML-DSA `mldsa44`)
 - `autor` = usuario validador registrado (`pubkey:<autor>`); nuevo campo `firma` obligatorio.
 - Mensaje canónico: `canon({teorema, hash_declaracion, estado, idioma, nota, autor})` con dominio
   `spec_ratificacion` (`multisignatures.message_ratification`/`sign_ratification`/`verify_ratification`).
 - El monitor (`_op_ratify_theorem`) exige pubkey registrada + firma válida (fail-closed).
-- CLI `architecture/scripts/sign_ratification.py` (`--generar-clave` + firma). Esquema: `HCMA_SIGNATURE_SCHEME`.
+- CLI `architecture/scripts/sign_ratification.py` (`--generar-clave` + firma). Esquema: `HCMA_SIGNATURE_SCHEME`
+  (default `mldsa44`; el docstring de `sign_ratification.py` lo menciona, `signature_scheme` lo fija).

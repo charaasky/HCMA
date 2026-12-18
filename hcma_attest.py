@@ -105,6 +105,8 @@ PINNED = (
     "architecture/benchmark/data/issue117_seed.json",
     # manifiesto por declaración del spec Lean (explicar_lean): el monitor lo consulta al ratificar.
     "spec/lean/HCMA.declarations.json",
+    # snapshot firmado de ratificaciones (2B): commiteado + re-verificado en CI (--check-snapshot).
+    "spec/lean/HCMA.ratifications.json",
     # Frontera de confianza del deploy (helper privilegiado + sudoers): sin extensión .py/.sh,
     # el scan por extensión no las cubre; pinearlas evita que un cambio en el gate de hcma-ctl
     # o en los sudoers pase desapercibido para la atestación.

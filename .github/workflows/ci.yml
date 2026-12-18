@@ -64,6 +64,21 @@ jobs:
             echo "sin tag previo con --root: verificando con la copia actual (bootstrap inicial)"
             python3 hcma_attest.py --check --require-signature --pin "$HCMA_ATTEST_PUB_FP"
           fi
+      - name: Ratification snapshot (informativo, 2B)
+        env:
+          HCMA_RATIFY_PUBKEYS: ${{ secrets.HCMA_RATIFY_PUBKEYS }}
+        run: |
+          # 2B: gate de cobertura del spec Lean. NO bloqueante (informativo) hasta cubrir el
+          # piso de Fase 1 (64 declaraciones con significado firmadas); pasará a gating cuando el
+          # snapshot base esté completo y el secret HCMA_RATIFY_PUBKEYS fije las pubkeys autorizadas.
+          SNAP="spec/lean/HCMA.ratifications.json"
+          if [ ! -f "$SNAP" ]; then
+            echo "ℹ️  sin snapshot de ratificaciones aún (Fase 1 de 2B en curso)."
+            exit 0
+          fi
+          python3 architecture/scripts/ratification_coverage.py \
+            --check-snapshot "$SNAP" --pubkeys "${HCMA_RATIFY_PUBKEYS:-}" \
+            || echo "ℹ️  snapshot de ratificación incompleto (informativo; pasará a gating al cubrir el piso)."
 
   bandit:
     name: Bandit SAST (Python security)
