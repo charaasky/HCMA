@@ -107,5 +107,7 @@ Repetir **el mismo flujo que el pin inicial**, de forma deliberada (no *drift* s
 
   **Pendiente próxima revisión (fuera de este barrido):** `pdftotext` (poppler-utils) — binario real de
   `dashboard/app.py` (`_extract_pdf_text`) sobre PDFs adjuntos del chat, no listado en §1; infra
-  microVM (`firecracker 1.18.0` en `deploy.sh`, kernel guest `6.6.62` en `build_vmlinux.sh`); tabla de
-  `requirements.txt`/`requirements.lock` en §1; revisión upstream de Lean 4.36.0.
+  microVM (`firecracker 1.18.0` en `deploy.sh`, kernel guest `6.6.62` en `build_vmlinux.sh`); imágenes
+  base de rootfs (`trixie` en Firecracker, `forky` en gVisor — `HCMA_DEBIAN_SUITE`); tabla de
+  `requirements.txt`/`requirements.lock` en §1 (más `architecture/benchmark/reproduce/requirements.txt`,
+  `cryptography==51.0.1`, verificado alineado hoy); revisión upstream de Lean 4.36.0.
