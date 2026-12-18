@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/185-memory-stats`
-- **HEAD:** `098369e`
+- **HEAD:** `4bb5d70`
 - **en-vuelo:** _(nada)_
 - **pendiente:** **#185** resuelto en rama (pendiente PR/merge): `_memory_stats` O(1) vía contadores
   incrementales (`facts_counters` con triggers en el write path) y desacoplado de `_serial`. Follow-up
@@ -130,6 +130,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · #185 (refinamiento revisión): `pending_unverified_count()` en SQL puro (`COUNT(DISTINCT key)` + LEFT JOIN `authority=1`, sin `SELECT *` ni `json.loads`) para que `_memory_stats` no reintroduzca CPU por deserialización. `_memory_stats` usa `m.pending_unverified_count()` en vez de `len(m.pending_unverified())`. `test_memory_counters.py` suma caso de write rechazado por sentinel (rollback, contadores intactos) + equivalencia count==len. `facts_counters_au` confirmado acotado a `AFTER UPDATE OF authority, stale, verified` (un update de solo `value` no toca contadores). Manifest re-firmado (637 archivos). Suite 338 passed / 253 subtests.
 
 - `2026-12-18` · agente · #185 (resuelto, pendiente PR): `_memory_stats` pasa a O(1) con contadores incrementales. Nuevo `facts_counters` (fila única) + triggers `facts_counters_ai/au/ad` sobre `facts` y `facts_log_counters_ai` sobre `facts_log`, mantenidos por el monitor (single writer) de forma transaccional; backfill idempotente (`INSERT OR IGNORE` + `changes()`) para DBs existentes. Índices `ix_facts_stale`/`ix_facts_verified` para `pending_unverified`. `_memory_stats` lee los 5 contadores con fallback full-scan en la ventana de migración, y deja de estar decorada con `_serial`. `test_cpu_serial.py` ajustado (solo `_memory_events`/`_memory_soc` siguen serializadas) + nuevo `test_memory_counters.py` (sync insert/update/delete + backfill). Manifest re-firmado (637 archivos). Suite 337 passed / 253 subtests (único rojo el drift de attest pre-firma).
 
