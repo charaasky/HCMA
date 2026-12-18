@@ -46,7 +46,9 @@ git clone --depth 1 -b "$HCMA_BRANCH" https://github.com/charaasky/HMCA.git /opt
 
 echo "==> running installer (preflight + steps 1..6)"
 cd /opt/hcma
-bash architecture/hcma-install.sh
+# El installer propaga el exit del health-check (fail-closed): en dev (skips) sale non-zero.
+# El E2E debe correr IGUAL para reportar el estado real; no abortamos acá.
+bash architecture/hcma-install.sh || true
 
 echo ""
 echo "==> health check"
