@@ -144,7 +144,7 @@ def _run_fitz(op, path, **kwargs):
     (sin la clave "ok") o lanza FitZError ante cualquier fallo (bwrap ausente, fitz ausente,
     timeout, VCS STRICT, error del worker)."""
     # import perezoso: mantiene el worker (stdlib-only) sin acoplar el módulo a sandbox/vcs.
-    from sandbox import run_sandboxed, sandbox_available, python_interpreter, python_site_packages
+    from sandbox import run_sandboxed, sandbox_available, python_site_packages
     from vcs import ExecutionBlocked
     if not sandbox_available():
         raise FitZError("fitz: bwrap no disponible (sandbox fail-closed)")
@@ -154,6 +154,27 @@ def _run_fitz(op, path, **kwargs):
     scripts = os.path.dirname(os.path.abspath(__file__))
     mem = _FITZ_MEM_MIB * 1024 * 1024  # RLIMIT_AS se fija en BYTES
     arg = json.dumps([_FITZ_CPU, mem, scripts, sp])
+
+    # El worker necesita importar fitz (dependencia third-party). A diferencia de calculator/skill_lib
+    # (stdlib-only → python_interpreter()=/usr/bin/python3), acá usamos el MISMO intérprete del host
+    # (sys.executable), que ya importó fitz en python_site_packages(), y montamos su prefix para poder
+    # ejecutarlo. En CI, setup-python deja el intérprete + fitz bajo /opt/hostedtoolcache (fuera de
+    # los mounts base /usr /lib /lib64 /bin); ro-bind de ese prefix lo hace ejecutable y cargable.
+    interpreter = sys.executable
+    base_prefix = getattr(sys, "base_prefix", None) or sys.prefix
+    ro_bind = [(scripts, scripts), (sp, sp)]
+    env = {}
+
+    def _already_mounted(p):
+        # Ya cubierto por los mounts base de _command (/usr /lib /lib64 /bin), con o sin barra final.
+        return any(p == m or p.startswith(m + "/") for m in ("/usr", "/lib", "/lib64", "/bin"))
+
+    for prefix in {sys.prefix, base_prefix}:
+        if prefix and not _already_mounted(prefix):
+            ro_bind.append((prefix, prefix))
+    if base_prefix and not _already_mounted(base_prefix):
+        env["LD_LIBRARY_PATH"] = os.path.join(base_prefix, "lib")
+
     run_dir = tempfile.mkdtemp(prefix="hcma-fitz-")
     try:
         basename = os.path.basename(path) or "input.pdf"
@@ -161,8 +182,9 @@ def _run_fitz(op, path, **kwargs):
         payload = json.dumps({"op": op, "path": os.path.join("/work", basename), **kwargs})
         r = run_sandboxed(
             run_dir,
-            [python_interpreter(), "-c", _FITZ_WORKER_SRC, arg],
-            ro_bind=[(scripts, scripts), (sp, sp)],
+            [interpreter, "-c", _FITZ_WORKER_SRC, arg],
+            ro_bind=ro_bind,
+            env=env,
             timeout=_FITZ_TIMEOUT,
             input=payload,
         )
@@ -181,7 +203,8 @@ def _run_fitz(op, path, **kwargs):
             err = json.loads(r.stdout or "").get("error")
         except Exception:
             pass
-        raise FitZError(err or f"fitz: subproceso falló (rc={r.returncode})")
+        detail = err or (r.stderr or "").strip()[-500:] or f"subproceso falló (rc={r.returncode})"
+        raise FitZError(f"fitz: {detail}")
     try:
         data = json.loads(r.stdout or "")
     except Exception:
