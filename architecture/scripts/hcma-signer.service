@@ -13,7 +13,7 @@ After=network.target
 [Service]
 Type=simple
 User=hcma-signer
-Group=hcma-signer
+Group=hcma-audit
 
 WorkingDirectory=__HCMA_REPO__/architecture/scripts
 ExecStart=/usr/bin/python3 __HCMA_REPO__/architecture/scripts/signer_service.py
@@ -24,10 +24,11 @@ Environment=HCMA_SIGNER_VALIDATORS_KEY=/var/lib/hcma-signer/hcma_validators.key
 Environment=HCMA_SIGNER_PEER_USER=__HCMA_DASH_USER__
 Environment=HOME=/var/lib/hcma-signer
 
-# /run/hcma-signer (owner hcma-signer, 0755): el dashboard (otro UID/grupo) necesita atravesar el
-# dir para conectar al socket 0666. El daemon verifica SO_PEERCRED == dashboard en cada conexión.
+# /run/hcma-signer (owner hcma-signer, group hcma-audit, 0750): el dashboard (en hcma-audit) puede
+# atravesar el dir y conectar al socket 0660. El daemon además verifica SO_PEERCRED == dashboard en
+# cada conexión (doble control: permiso de grupo + par).
 RuntimeDirectory=hcma-signer
-RuntimeDirectoryMode=0755
+RuntimeDirectoryMode=0750
 
 NoNewPrivileges=yes
 ProtectSystem=strict

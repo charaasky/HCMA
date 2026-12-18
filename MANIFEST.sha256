@@ -1,5 +1,5 @@
 {
- "commit": "f8c2cb845156ffc99d953eb621c9f944d158f433",
+ "commit": "6ec03c2c478947df2bcfde39117dd41c96d5b511",
  "files": {
   ".github/workflows/ci.yml": "734eea9239ed9a5034c785357e6a38a4b2b30c2570dc63cb537fc398a7cc6d75",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -276,7 +276,7 @@
   "architecture/scripts/hcma-dense.service": "4881710ad1aea84e6ca5d2dd4000cbb06fb11dd145a869148223a9adbdb9f64d",
   "architecture/scripts/hcma-monitor.service": "2c9d92efc15cc85853a80a849cde4b3bf03e8631f7ce8a4907b8e2db67251468",
   "architecture/scripts/hcma-proxy.service": "e3115d47cfbe3f339552ba327c00f404b20a42a3d93aa4676046003aae670ce4",
-  "architecture/scripts/hcma-signer.service": "327b41528c5b92e32867b2d8e9dc1c7feb0d494dc6c02dccd748d82eca2f965b",
+  "architecture/scripts/hcma-signer.service": "4f51c956ec4824ffff38a64ad195aadb9f9c7a960a097d19d1a41297ced5fdda",
   "architecture/scripts/hcma_audit.py": "f002e6592136a112ef49b62fa1cbdebebbb55ed34ac4b48ec61a470860cd867a",
   "architecture/scripts/hcma_ingest.py": "9ca6b92c1e3fba38cd25a8a0aed4b3f9866c4cd814ce8665c90b0acb200e05f6",
   "architecture/scripts/hcma_monitor_daemon.py": "70d0b9d795ce193ab763785957cef3de1a56f79bd5e9a9800f295e21f1d504ee",
@@ -362,7 +362,7 @@
   "architecture/scripts/signature_render.py": "69240b2bef08abc40f887f175d04e891710d449b0c635243ff4d8816311096a8",
   "architecture/scripts/signature_scheme.py": "1101fbcd8568cb077d0beab9a394a98ed4447cd28020611ab01de07a7b0e58f5",
   "architecture/scripts/signed_manifest.py": "d8d5898f3fabcc5f23661c29a5596a96b55ec5f2784c5027f378bb7af4bde491",
-  "architecture/scripts/signer_service.py": "6ede7de6432dbf165dad68cf966094648f9161eacb8470a368eefe868759f07b",
+  "architecture/scripts/signer_service.py": "1f0c4ba8be63c30dfebbed2e807b482e17bb51adee24eb1b0948ed2040190c9a",
   "architecture/scripts/signer_uid.py": "c46660735b2de4022e85b3e23ed87a84d83dcaae04918140167aeaec70dc22e5",
   "architecture/scripts/simulator.py": "b4418c1fad53a988108e6d893fbd43ca8ea12b922baa7698b8fb27da083dc649",
   "architecture/scripts/skill_builder.py": "a195d82ffd9af93e71cc940298fece72c84bff62a47df69dc0d73f9f7e16b6c6",
@@ -510,7 +510,7 @@
   "architecture/scripts/test_signature_render.py": "4e5b9a4137a8eec9aa0b562f9b63a317f158f1cd9b5c0b58e30fed2721159cf1",
   "architecture/scripts/test_signature_scheme.py": "9c851daac941ea3ffbab9284a8d17e01ef461d2d9ad76e7037cb3226049692ac",
   "architecture/scripts/test_signer_oracle.py": "d41933a816fb74fe66cd18bd7178b217abdce4b9bb518f34269d0cec688d956a",
-  "architecture/scripts/test_signer_service.py": "6220529d0539f6babaeed683e1e2306fa146defcf2a300df8159697352445c29",
+  "architecture/scripts/test_signer_service.py": "ba397d568941a55a1ba113d16c8742cd8f9b6cf4d870086d2f25fd6e6791614d",
   "architecture/scripts/test_signer_uid.py": "86cd8150de4698a1ec0d31a364385f52f276b8e8ca2a5b51b105914a1baccbc1",
   "architecture/scripts/test_signer_uid_guard.py": "6ca6a9bc08713eeeaba8367b05fe2370d647e3204620773b1af749affb52f7dc",
   "architecture/scripts/test_similarity_denylist.py": "962524f12b0048782d4c895e99f86786be2d1251774b188106f1faf58a83c9cd",

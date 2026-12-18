@@ -137,8 +137,8 @@ def serve_connection(conn, peer_uid):
         uid = _peer_uid(conn)
         if uid != peer_uid:
             try:
-                IPC.send_frame(conn, {"ok": False, "bloqueado": True,
-                                      "detalle": f"par no autorizado (uid={uid})"})
+                IPC.send_frame(conn, {"ok": False, "blocked": True,
+                                      "detail": f"par no autorizado (uid={uid})"})
             except (OSError, IPC.FrameError):
                 pass
             return
@@ -173,10 +173,10 @@ def create_socket(sock_path=SOCK):
         os.makedirs(d, mode=0o750, exist_ok=True)
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.bind(sock_path)
-    # 0666: el dashboard corre con OTRO UID/grupo (hcma-dash), así que el permiso del socket solo
-    # debe permitirle CONECTAR; la autenticación real es SO_PEERCRED == dashboard en cada conexión.
+    # 0660 + grupo hcma-audit (doble control, como hcma-dense): solo el dashboard (en hcma-audit)
+    # puede CONECTAR; además SO_PEERCRED == dashboard autentica el par en cada conexión.
     try:
-        os.chmod(sock_path, 0o666)
+        os.chmod(sock_path, 0o660)
     except OSError:
         pass
     s.listen(16)

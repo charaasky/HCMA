@@ -85,7 +85,7 @@ def test_peer_uid_mismatch_rejected():
     try:
         SS.serve_connection(b, os.getuid() + 99999)  # peer_uid que NO es este proceso
         resp = IPC.receive_frame(a)
-        check("peer no autorizado -> bloqueado:True", resp.get("bloqueado") is True, resp)
+        check("peer no autorizado -> blocked:True", resp.get("blocked") is True, resp)
     finally:
         a.close()
         b.close()
