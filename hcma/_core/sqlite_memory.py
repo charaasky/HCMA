@@ -575,6 +575,21 @@ class HCMAMemorySQLite:
         );
         CREATE INDEX IF NOT EXISTS ix_facts_key ON facts(key, version);
         CREATE UNIQUE INDEX IF NOT EXISTS ux_auth ON facts(key) WHERE authority=1;
+        -- (#185) índices para `pending_unverified` (WHERE verified=0 OR stale=1): permiten la
+        -- OR-optimization del planificador (dos index-scan en vez de un full-table scan).
+        CREATE INDEX IF NOT EXISTS ix_facts_stale ON facts(stale);
+        CREATE INDEX IF NOT EXISTS ix_facts_verified ON facts(verified);
+        -- (#185) contadores incrementales mantenidos por triggers del MONITOR (single writer).
+        -- El dashboard (read-only) los LEE en O(1) para _memory_stats, sin re-escanear facts ni
+        -- facts_log. Una sola fila (id=1).
+        CREATE TABLE IF NOT EXISTS facts_counters (
+            id          INTEGER PRIMARY KEY CHECK(id = 1),
+            n_facts     INTEGER NOT NULL DEFAULT 0,
+            n_authority INTEGER NOT NULL DEFAULT 0,
+            n_stale     INTEGER NOT NULL DEFAULT 0,
+            n_verified  INTEGER NOT NULL DEFAULT 0,
+            n_log       INTEGER NOT NULL DEFAULT 0
+        );
         CREATE TABLE IF NOT EXISTS lineage (
             child_version INTEGER NOT NULL REFERENCES facts(version),
             dep_key       TEXT NOT NULL,
@@ -722,6 +737,35 @@ class HCMAMemorySQLite:
         CREATE TRIGGER IF NOT EXISTS facts_fts_admin_ad AFTER DELETE ON facts BEGIN
             DELETE FROM facts_fts_admin WHERE rowid = OLD.version;
         END;
+        -- (#185) contadores incrementales para _memory_stats (O(1) en el dashboard). Mantenidos
+        -- por el monitor (single writer) de forma transaccional: cualquier rollback deshace el
+        -- UPDATE del contador junto con el write. facts_log es append-only (solo INSERT).
+        CREATE TRIGGER IF NOT EXISTS facts_counters_ai AFTER INSERT ON facts BEGIN
+            UPDATE facts_counters SET
+                n_facts     = n_facts + 1,
+                n_authority = n_authority + NEW.authority,
+                n_stale     = n_stale + NEW.stale,
+                n_verified  = n_verified + NEW.verified
+            WHERE id = 1;
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_counters_au AFTER UPDATE OF authority, stale, verified ON facts BEGIN
+            UPDATE facts_counters SET
+                n_authority = n_authority - OLD.authority + NEW.authority,
+                n_stale     = n_stale - OLD.stale + NEW.stale,
+                n_verified  = n_verified - OLD.verified + NEW.verified
+            WHERE id = 1;
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_counters_ad AFTER DELETE ON facts BEGIN
+            UPDATE facts_counters SET
+                n_facts     = n_facts - 1,
+                n_authority = n_authority - OLD.authority,
+                n_stale     = n_stale - OLD.stale,
+                n_verified  = n_verified - OLD.verified
+            WHERE id = 1;
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_log_counters_ai AFTER INSERT ON facts_log BEGIN
+            UPDATE facts_counters SET n_log = n_log + 1 WHERE id = 1;
+        END;
         """)
         # Idempotently backfill the claims index for existing databases.
         c.execute("INSERT INTO facts_fts_claimed(rowid, key, texto) "
@@ -733,6 +777,20 @@ class HCMAMemorySQLite:
         c.execute("INSERT INTO facts_fts_admin(rowid, key, texto) "
                   "SELECT version, key, key || ' ' || value || ' ' || unit "
                   "FROM facts WHERE version NOT IN (SELECT rowid FROM facts_fts_admin)")
+        # (#185) contadores incrementales: fila única + backfill UNA vez (cuando se crea recién).
+        # En DBs existentes el INSERT se ignora (changes()==0) y los triggers ya mantienen los
+        # contadores desde acá en adelante.
+        c.execute("INSERT OR IGNORE INTO facts_counters(id) VALUES (1)")
+        if c.execute("SELECT changes()").fetchone()[0] == 1:
+            c.execute("""
+                UPDATE facts_counters SET
+                    n_facts     = (SELECT COUNT(*) FROM facts),
+                    n_authority = (SELECT COUNT(*) FROM facts WHERE authority=1),
+                    n_stale     = (SELECT COUNT(*) FROM facts WHERE stale=1),
+                    n_verified  = (SELECT COUNT(*) FROM facts WHERE verified=1),
+                    n_log       = (SELECT COUNT(*) FROM facts_log)
+                WHERE id = 1
+            """)
         c.commit()
 
     # ── helpers ────────────────────────────────────────────────────────────────
@@ -1626,6 +1684,21 @@ class HCMAMemorySQLite:
             if cv is None or f["version"] > cv:
                 out.setdefault(f["key"], []).append(f)
         return out
+
+    def pending_unverified_count(self):
+        """(perf #185) COUNT de claves con hechos pendientes de revisión, en SQL puro.
+
+        Misma semántica que `len(pending_unverified())` (claves con algún hecho unverified/stale
+        más nuevo que la versión autoritativa, o sin autoritativa), pero SIN `SELECT *` ni
+        `json.loads` por fila: `ux_auth` garantiza a lo sumo UNA fila `authority=1` por key, así que
+        el LEFT JOIN no infla el conteo. Independiente del esquema de contadores (funciona en DBs
+        viejas, durante la ventana de migración)."""
+        row = self.conn.execute(
+            "SELECT COUNT(DISTINCT f.key) FROM facts f "
+            "LEFT JOIN facts a ON a.key = f.key AND a.authority = 1 "
+            "WHERE (f.verified = 0 OR f.stale = 1) "
+            "  AND (a.version IS NULL OR f.version > a.version)").fetchone()
+        return row[0] if row else 0
 
     def delete(self, key, author=None, reason=None, category="otro"):
         """Audited governed deletion: remove key from canonical state and the index, and append

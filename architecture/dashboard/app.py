@@ -814,23 +814,31 @@ def _integrity_cached():
     return _ttl("integrity_chain", 300.0, _run)
 
 
-@_serial
 def _memory_stats():
     m = _memory()
     if m is None:
         return {"available": False}
     try:
         c = m.conn
-        # (#185) UNA pasada sobre `facts` (SUM(CASE)) en vez de 4 COUNT(*) full-scan separados.
-        n_facts, n_current, n_stale, n_verified = c.execute(
-            "SELECT COUNT(*), "
-            "COALESCE(SUM(CASE WHEN authority=1 THEN 1 ELSE 0 END), 0), "
-            "COALESCE(SUM(CASE WHEN stale=1 THEN 1 ELSE 0 END), 0), "
-            "COALESCE(SUM(CASE WHEN verified=1 THEN 1 ELSE 0 END), 0) "
-            "FROM facts").fetchone()
-        n_log = c.execute("SELECT COUNT(*) FROM facts_log").fetchone()[0]
+        # (#185) O(1): contadores incrementales mantenidos por triggers del monitor (facts_counters).
+        # Fallback a full-scan solo en la ventana de migración (DB anterior sin la tabla aún).
+        row = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='facts_counters'").fetchone()
+        if row:
+            row = c.execute(
+                "SELECT n_facts, n_authority, n_stale, n_verified, n_log "
+                "FROM facts_counters WHERE id=1").fetchone()
+        if not row:
+            n_facts, n_current, n_stale, n_verified = c.execute(
+                "SELECT COUNT(*), "
+                "COALESCE(SUM(CASE WHEN authority=1 THEN 1 ELSE 0 END), 0), "
+                "COALESCE(SUM(CASE WHEN stale=1 THEN 1 ELSE 0 END), 0), "
+                "COALESCE(SUM(CASE WHEN verified=1 THEN 1 ELSE 0 END), 0) "
+                "FROM facts").fetchone()
+            n_log = c.execute("SELECT COUNT(*) FROM facts_log").fetchone()[0]
+        else:
+            n_facts, n_current, n_stale, n_verified, n_log = row
         last = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
-        pending = len(m.pending_unverified())
+        pending = m.pending_unverified_count()
         return {"available": True, "facts": n_facts, "current": n_current,
                 "stale": n_stale, "verified": n_verified, "log_entries": n_log,
                 "pending_unverified": pending,
