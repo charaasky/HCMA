@@ -270,13 +270,28 @@ install -m 0644 "${SCRIPTS}/hcma-monitor.service"  /etc/systemd/system/hcma-moni
 install -m 0644 "${SCRIPTS}/hcma-proxy.service"    /etc/systemd/system/hcma-proxy.service
 instalar_servicio "${REPO}/architecture/dashboard/hcma-dashboard.service" \
   /etc/systemd/system/hcma-dashboard.service
+# (#192) el signer de votos de validadores corre FUERA del dashboard (UID hcma-signer). Instala su
+# unidad y migra la master key de las privadas de validadores desde el home del dashboard al del
+# signer (idempotente: no regenera la key, solo la reubica si el signer aún no la tiene).
+instalar_servicio "${SCRIPTS}/hcma-signer.service" \
+  /etc/systemd/system/hcma-signer.service
+SIGNER_VKEY="${SIGNER_HOME}/hcma_validators.key"
+if [ ! -f "${SIGNER_VKEY}" ]; then
+  DASH_HOME_DIR="$(getent passwd "${DASH_USER}" 2>/dev/null | cut -d: -f6)"
+  OLD_VKEY="${DASH_HOME_DIR}/.keys/hcma_validators.key"
+  if [ -f "${OLD_VKEY}" ]; then
+    install -m 0600 -o hcma-signer -g hcma-signer "${OLD_VKEY}" "${SIGNER_VKEY}"
+    echo "  master key migrada: ${OLD_VKEY} -> ${SIGNER_VKEY}"
+  fi
+fi
+chown hcma-signer:hcma-signer "${SIGNER_HOME}" 2>/dev/null || true
 # The dashboard writes its state (telemetry.db, auth.db, certs, llm_config.json) in its
 # directory; assign it to the dashboard user so it can write (the repository may
 # be cloned as root, e.g. in the VM test).
 chown -R "$DASH_USER":"$DASH_USER" "${REPO}/architecture/dashboard"
 systemctl daemon-reload
-systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service
-echo "  units enabled (monitor, proxy, dashboard)"
+systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service hcma-signer.service
+echo "  units enabled (monitor, proxy, dashboard, signer)"
 
 # Root helper (closed allowlist) + dashboard sudoers generated from the chosen DASH_USER
 # (no hardcoded author user). `visudo -c` validates the whole config fail-closed before leaving

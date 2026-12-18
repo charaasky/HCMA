@@ -12,6 +12,7 @@ Cierra el lazo del "multi-firma real" a nivel de módulos (sin server/socket):
 import os
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,14 +20,25 @@ DASH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dashboard
 if DASH not in sys.path:
     sys.path.insert(0, DASH)
 
+_TMP = tempfile.mkdtemp(prefix="hcma_auth_")
 # auth.py lee HCMA_DASH_AUTH_DB al import: hay que setearlo ANTES de importar.
-os.environ["HCMA_DASH_AUTH_DB"] = os.path.join(tempfile.mkdtemp(prefix="hcma_auth_"), "auth.db")
+os.environ["HCMA_DASH_AUTH_DB"] = os.path.join(_TMP, "auth.db")
 # Este test ejercita el camino ED25519 (nombre + tamaño de clave 64 B); el default global es ahora
 # mldsa44, así que lo fijamos explícito para que ensure_ed25519/sign_vote sigan siendo ed25519.
 os.environ["HCMA_SIGNATURE_SCHEME"] = "ed25519"
+# (#192) la firma ahora va al daemon hcma-signer: lo levantamos en un hilo sobre un socket temporal.
+os.environ["HCMA_SIGNER_SOCK"] = os.path.join(_TMP, "sign.sock")
+os.environ["HCMA_SIGNER_VALIDATORS_KEY"] = os.path.join(_TMP, "validators.key")
+os.environ["HCMA_SIGNER_PEER_UID"] = str(os.getuid())
 
+import signer_service as _SS  # noqa: E402
 import auth  # noqa: E402
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
+
+_signer_sock = _SS.create_socket()
+_signer_thread = threading.Thread(target=_SS.serve_forever,
+                                  args=(_signer_sock, os.getuid()), daemon=True)
+_signer_thread.start()
 
 
 def test_ed25519_user_dashboard_signature_y_vota():

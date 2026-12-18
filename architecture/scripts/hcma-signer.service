@@ -1,0 +1,41 @@
+# hcma-signer.service — daemon que firma votos de validadores FUERA del dashboard (#192).
+#
+# Frontera de confianza: UID DEDICADO `hcma-signer` (no el del dashboard). Es dueño de la master
+# key (AES-256-GCM) de las privadas de validadores y expone un UNIX SOCKET con SO_PEERCRED == UID
+# del dashboard. El dashboard solo tiene el blob cifrado + la pública: para descifrar/firmar se lo
+# pide a este daemon. Un proceso local arbitrario no puede pedir una firma (el par se autentica por
+# UID). Sin red (RestrictAddressFamilies=AF_UNIX).
+
+[Unit]
+Description=HCMA validator-vote signer (unix socket + SO_PEERCRED, UID hcma-signer)
+After=network.target
+
+[Service]
+Type=simple
+User=hcma-signer
+Group=hcma-signer
+
+WorkingDirectory=__HCMA_REPO__/architecture/scripts
+ExecStart=/usr/bin/python3 __HCMA_REPO__/architecture/scripts/signer_service.py
+
+Environment=PYTHONPATH=__HCMA_REPO__:__HCMA_REPO__/architecture/scripts
+Environment=HCMA_SIGNER_SOCK=/run/hcma-signer/sign.sock
+Environment=HCMA_SIGNER_VALIDATORS_KEY=/var/lib/hcma-signer/hcma_validators.key
+Environment=HCMA_SIGNER_PEER_USER=__HCMA_DASH_USER__
+Environment=HOME=/var/lib/hcma-signer
+
+# /run/hcma-signer (owner hcma-signer, 0755): el dashboard (otro UID/grupo) necesita atravesar el
+# dir para conectar al socket 0666. El daemon verifica SO_PEERCRED == dashboard en cada conexión.
+RuntimeDirectory=hcma-signer
+RuntimeDirectoryMode=0755
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
