@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `46f548a`
+- **HEAD:** `9b54062`
 - **en-vuelo:** _(nada)_
 - **pendiente:** **#187** (E2E **VALIDADO en VM** — 22 PASS/1 FAIL, único rojo `ttyS0` esperado por
   opt-out de Firecracker; canario `ok`, ciclo pre-firma→canario→firmar→post-firma `ancla_firmada`
@@ -130,6 +130,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · CI #193 (fix worker bwrap): `sandbox.python_interpreter()` (NUEVO) resuelve un python3 bajo `/usr`/`/bin` (montados en el sandbox) y `calculator.py`/`skill_lib.py` lo usan en vez de `sys.executable`. Causa: con `setup-python@v5` en CI, `sys.executable` apunta a `/opt/hostedtoolcache` (NO montado por `--ro-bind /usr /lib /lib64 /bin`) y bwrap falla al ejecutar el worker. Mismo patrón que `test_sandbox_escape._interpreter()`. Manifest re-firmado (636 archivos). Tests afectados 0 FAIL local.
 
 - `2026-12-17` · agente · CI #193 (pre-merge): `.github/workflows/ci.yml` instala `bubblewrap` y relaja `kernel.apparmor_restrict_unprivileged_userns=0` (best-effort). Causa: `calculator`/`skill_lib` ahora corren en bwrap *fail-closed* (`CalcError`/`ok:false` sin bwrap) y sus tests (`test_calculator_subprocess`, `test_skill_lib`) FALLAN sin bwrap, a diferencia de `test_sandbox_escape.py` que hace SKIP. Manifest re-firmado (636 archivos).
 
