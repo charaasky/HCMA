@@ -12,10 +12,11 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `317da9e`
+- **HEAD:** `48ad55f`
 - **en-vuelo:** _(nada)_
-- **pendiente:** issues abiertas de la auditoría: **#187** (arnés E2E escrito, pendiente corrida en
-  KVM — `hcma-vm-e2e.sh` checks A–E), **#185** (`_HEAVY_LOCK`, P2).
+- **pendiente:** **#187** (E2E en VM **en validación**: 19 PASS/5 FAIL destapó 4 bugs de despliegue
+  ya commiteados — `pipefail` dash, signer sin arrancar, `mldsa44` roto en Ubuntu 24.04, bwrap
+  ausente; bloque D ajustado a `hcma_audit --garantia`), **#185** (`_HEAVY_LOCK`, P2).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189**
   (ttyS0), **#191** (atestación contención), **#186** (UID hcma-dash + loopback-only; finding #1),
   **#190** (Chrome→pymupdf + calculator→bwrap), **#192** (firmas fuera del dashboard → daemon
@@ -128,6 +129,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #187 (bloque D ajustado): pre-firma y post-firma ahora miran `hcma_audit.py --garantia` (exige `ancla_firmada`/`ancla_sin_firma`/`consistencia_interna`), NO el health-check completo (que tiene fallos esperados por los skips de Firecracker/audit-watcher); `sign_anchor.py generar-clave` queda idempotente (`|| true`, falla correcta en re-run si la clave ya existe). Manifest re-firmado (636 archivos).
 
 - `2026-12-17` · agente · #187 (ajustes pre-corrida): `hcma-vm-provision.sh` clona con `-b "$HCMA_BRANCH"` (default main) para validar el E2E verde antes del merge; `hcma-vm-e2e.sh` siembra un hecho canario (`propuesta_write` contra `/run/hcma/monitor.sock`) antes de `sign_anchor.py firmar` (ancla.log con head; best-effort con pista). Manifest re-firmado (636 archivos).
 
