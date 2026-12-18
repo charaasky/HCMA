@@ -346,8 +346,8 @@ fi
 
 # 4e. Dashboard + proxy (the dashboard serves the link and console). Use `restart` so a
 #     reinstall loads the new code (`start` would be a no-op if they are already running).
-systemctl restart hcma-dashboard.service hcma-proxy.service
-echo "  ok: dashboard + proxy started (reloaded)"
+systemctl restart hcma-dashboard.service hcma-proxy.service hcma-signer.service
+echo "  ok: dashboard + proxy + signer started (reloaded)"
 
 # 4f. Semantic NO_HIT dense service (hybrid only; advisory, fail-graceful → degrada a sparse).
 #     La unidad se instaló en el paso [2/6]; el daemon-reload ya corrió arriba.

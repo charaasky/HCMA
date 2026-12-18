@@ -21,7 +21,7 @@ PASS=0
 FAIL=0
 ok()   { echo "  ✅ $1"; PASS=$((PASS + 1)); }
 bad()  { echo "  ❌ $1${2:+ — $2}"; FAIL=$((FAIL + 1)); }
-chk()  { if [ "$1" -eq 0 ]; then ok "$2"; else bad "$2" "$3"; fi; }
+chk()  { if [ "$1" -eq 0 ]; then ok "$2"; else bad "$2" "${3:-}"; fi; }
 
 echo ""
 echo "=== A. identidad / frontera de confianza ==="
