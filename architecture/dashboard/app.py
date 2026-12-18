@@ -958,82 +958,100 @@ def _flags(f, prev):
     return flags
 
 
+# (#195) caché watermark para _memory_events (poll por defecto, before_seq=None): evita re-ejecutar
+# SOC.scan/_flags sobre la ventana si no hubo escrituras nuevas.
+_EVENTS_CACHE = {"db_path": None, "limit": None, "last_seq": None, "result": None}
+
+
+def _events_compute(c, SOC, limit, before_seq):
+    """Timeline de eventos (ventana reciente + facts de las keys referenciadas). Sin caché."""
+    if before_seq is not None:
+        rows = c.execute("SELECT * FROM facts_log WHERE seq < ? ORDER BY seq DESC LIMIT ?",
+                         (before_seq, limit)).fetchall()
+    else:
+        rows = c.execute("SELECT * FROM facts_log ORDER BY seq DESC LIMIT ?",
+                         (limit,)).fetchall()
+    rows = list(reversed(rows))
+    oldest_seq = rows[0]["seq"] if rows else None
+    keys = {r["key"] for r in rows if r["op"] == "write" and r["key"]}
+    facts = {}
+    by_key = {}
+    if keys:
+        ph = ",".join("?" * len(keys))
+        for r in c.execute(f"SELECT * FROM facts WHERE key IN ({ph}) ORDER BY version",
+                           tuple(keys)):
+            f = _fjson(r)
+            f["_prev"] = by_key.get(f["key"])
+            by_key[f["key"]] = f
+            facts[f["version"]] = f
+    events = []
+    for r in rows:
+        op, key, version = r["op"], r["key"], r["version"]
+        payload = json.loads(r["payload"]) if r["payload"] else {}
+        ev = {"seq": r["seq"], "ts": r["ts"], "op": op, "key": key,
+              "version": version, "hash": (r["hash"] or "")[:16]}
+        if op == "write" and version in facts:
+            f = facts[version]
+            prev = f.get("_prev")
+            ev.update({"value": f["value"], "unit": f["unit"], "verified": f["verified"],
+                       "authority": f["authority"], "stale": f["stale"], "fuente": f["fuente"],
+                       "derived_from": f["derived_from"]})
+            if prev:
+                ev["prev_version"] = prev["version"]
+                ev["prev_value"] = prev["value"]
+                ev["prev_fuente"] = prev["fuente"]
+                ev["prev_authority"] = prev["authority"]
+            ev["flags"] = _flags(f, prev)
+            ev["soc"] = SOC.scan(f)
+        else:
+            ev["fuente"] = payload.get("f", "")
+            ev["value"] = payload.get("val")
+            ev["unit"] = payload.get("u", "")
+            ev["verified"] = payload.get("ver")
+            ev["derived_from"] = {}
+            ev["session_id"] = payload.get("session_id")
+            ev["flags"] = []
+            ev["soc"] = []
+        events.append(ev)
+    flagged = [e for e in events if e.get("flags")]
+    # ¿hay más historia anterior? (para paginar hacia atrás) — sin contar todo el historial.
+    older = None
+    if oldest_seq is not None:
+        if c.execute("SELECT 1 FROM facts_log WHERE seq < ? LIMIT 1", (oldest_seq,)).fetchone():
+            older = oldest_seq
+    return {"available": True, "events": events,
+            "n_events": len(events), "n_flagged": len(flagged),
+            "n_write": sum(1 for e in events if e["op"] == "write"),
+            "before_seq": older}
+
+
 @_serial
 def _memory_events(limit=500, before_seq=None):
     """TIMELINE: events (writes + rejections) joining facts_log with facts, with diff (prev→new) and
     anomaly flags. Causal order by `seq` (ts is wall clock).
 
     (hallazgo memoria) ANTES hacía `SELECT * FROM facts` + `SELECT * FROM facts_log` (dos full
-    scans) cada 120s: con ~75k filas encriptadas eso llevaba el RSS del dashboard a >1 GB. Ahora
-    solo trae la ventana reciente de `facts_log` (limit, paginable por `before_seq`) y los facts de
-    SOLO las keys referenciadas por esa ventana (no toda la tabla)."""
+    scans) cada 120s. Ahora solo trae la ventana reciente de `facts_log` (limit, paginable por
+    `before_seq`) y los facts de SOLO las keys de esa ventana. (#195) El poll por defecto
+    (before_seq=None) además se cachea por (db_path, limit, MAX(seq)): sin escrituras nuevas
+    retorna el snapshot sin re-ejecutar SOC.scan/_flags sobre la ventana."""
     m = _memory()
     if m is None:
         return {"available": False, "events": []}
     try:
         import memory_soc as SOC
         c = m.conn
-        # ventana reciente (más nuevo primero) -> cronológico
-        if before_seq is not None:
-            rows = c.execute("SELECT * FROM facts_log WHERE seq < ? ORDER BY seq DESC LIMIT ?",
-                             (before_seq, limit)).fetchall()
-        else:
-            rows = c.execute("SELECT * FROM facts_log ORDER BY seq DESC LIMIT ?",
-                             (limit,)).fetchall()
-        rows = list(reversed(rows))
-        oldest_seq = rows[0]["seq"] if rows else None
-        # facts SOLO de las keys de la ventana (no toda la tabla)
-        keys = {r["key"] for r in rows if r["op"] == "write" and r["key"]}
-        facts = {}
-        by_key = {}
-        if keys:
-            ph = ",".join("?" * len(keys))
-            for r in c.execute(f"SELECT * FROM facts WHERE key IN ({ph}) ORDER BY version",
-                               tuple(keys)):
-                f = _fjson(r)
-                f["_prev"] = by_key.get(f["key"])
-                by_key[f["key"]] = f
-                facts[f["version"]] = f
-        events = []
-        for r in rows:
-            op, key, version = r["op"], r["key"], r["version"]
-            payload = json.loads(r["payload"]) if r["payload"] else {}
-            ev = {"seq": r["seq"], "ts": r["ts"], "op": op, "key": key,
-                  "version": version, "hash": (r["hash"] or "")[:16]}
-            if op == "write" and version in facts:
-                f = facts[version]
-                prev = f.get("_prev")
-                ev.update({"value": f["value"], "unit": f["unit"], "verified": f["verified"],
-                           "authority": f["authority"], "stale": f["stale"], "fuente": f["fuente"],
-                           "derived_from": f["derived_from"]})
-                if prev:
-                    ev["prev_version"] = prev["version"]
-                    ev["prev_value"] = prev["value"]
-                    ev["prev_fuente"] = prev["fuente"]
-                    ev["prev_authority"] = prev["authority"]
-                ev["flags"] = _flags(f, prev)
-                ev["soc"] = SOC.scan(f)
-            else:
-                ev["fuente"] = payload.get("f", "")
-                ev["value"] = payload.get("val")
-                ev["unit"] = payload.get("u", "")
-                ev["verified"] = payload.get("ver")
-                ev["derived_from"] = {}
-                ev["session_id"] = payload.get("session_id")
-                ev["flags"] = []
-                ev["soc"] = []
-            events.append(ev)
-        flagged = [e for e in events if e.get("flags")]
-        # ¿hay más historia anterior? (para paginar hacia atrás)
-        older = None
-        if oldest_seq is not None:
-            old = c.execute("SELECT COUNT(*) AS n FROM facts_log WHERE seq < ?",
-                            (oldest_seq,)).fetchone()["n"]
-            older = oldest_seq if old else None
-        return {"available": True, "events": events,
-                "n_events": len(events), "n_flagged": len(flagged),
-                "n_write": sum(1 for e in events if e["op"] == "write"),
-                "before_seq": older}
+        if before_seq is None:
+            db_path = m.path or ""
+            max_seq = c.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
+            cache = _EVENTS_CACHE
+            if (cache["db_path"] == db_path and cache["limit"] == limit
+                    and cache["last_seq"] == max_seq):
+                return cache["result"]
+            result = _events_compute(c, SOC, limit, None)
+            _EVENTS_CACHE.update(db_path=db_path, limit=limit, last_seq=max_seq, result=result)
+            return result
+        return _events_compute(c, SOC, limit, before_seq)
     finally:
         m.close()
 
@@ -1146,38 +1164,115 @@ def _memory_documentos():
         m.close()
 
 
+# (#195) caché watermark para _memory_soc: evita re-escanear toda la tabla en cada TTL.
+# flaggeados/sin_cob son dicts version -> entry. Invalidación completa ante delete/rollback/cambio
+# de DB; delta incremental (solo keys tocadas desde last_seq) en el resto.
+_SOC_CACHE = {"db_path": None, "last_seq": None, "flaggeados": {}, "sin_cob": {}}
+
+
+def _soc_scan_one(r, SOC):
+    """Devuelve (kind, entry) para una fila de `facts`: 'flagged', 'sin_cob' o (None, None)."""
+    f = _fjson(r)
+    flags = SOC.scan(f)
+    if flags:
+        return "flagged", {"key": f["key"], "version": f["version"], "value": f["value"],
+                           "fuente": f["fuente"], "verified": f["verified"],
+                           "authority": f["authority"], "stale": f["stale"], "flags": flags}
+    cov = SOC.coverage(f)
+    if cov.get("regex_semantica") == "n/a":
+        return "sin_cob", {"key": f["key"], "version": f["version"],
+                           "fuente": f["fuente"], "verified": f["verified"],
+                           "stale": f["stale"], "cobertura": cov}
+    return None, None
+
+
+def _soc_full_scan(c, SOC):
+    flaggeados, sin_cob = {}, {}
+    for r in c.execute("SELECT * FROM facts"):
+        kind, entry = _soc_scan_one(r, SOC)
+        if kind == "flagged":
+            flaggeados[entry["version"]] = entry
+        elif kind == "sin_cob":
+            sin_cob[entry["version"]] = entry
+    return flaggeados, sin_cob
+
+
+def _soc_delta_keys(c, last_seq):
+    """Keys tocadas desde `last_seq`. write/retirar/restore/degradar_chat traen la key directo;
+    `stale` trae las versiones `affected` (que mapeo a sus keys). Ignora ops que no mutan facts."""
+    keys = set()
+    affected_versions = []
+    for r in c.execute("SELECT op, key, payload FROM facts_log WHERE seq > ?", (last_seq,)):
+        op = r["op"]
+        if op in ("write", "retirar", "restore", "degradar_chat") and r["key"]:
+            keys.add(r["key"])
+        elif op == "stale":
+            try:
+                affected_versions.extend(json.loads(r["payload"] or "{}").get("affected") or [])
+            except Exception:
+                pass
+    if affected_versions:
+        ph = ",".join("?" * len(affected_versions))
+        for kr in c.execute(f"SELECT key FROM facts WHERE version IN ({ph})",
+                            tuple(affected_versions)):
+            keys.add(kr["key"])
+    return keys
+
+
+def _soc_result(cache):
+    out = sorted(cache["flaggeados"].values(),
+                 key=lambda x: (not any(fl["severidad"] == "P0" for fl in x["flags"]), x["key"]))
+    without_cob = sorted(cache["sin_cob"].values(), key=lambda x: x["key"])
+    return {"available": True, "flaggeados": out, "n": len(out),
+            "sin_cobertura": without_cob[:200], "n_sin_cobertura": len(without_cob)}
+
+
 @_serial
 def _memory_soc():
     """MEMORY SOC: scans all facts with the deterministic structural detector (soc_memoria). Returns
     the flagged ones + those with NO semantic coverage (multi-language), so a fact in another language
-    does not stay silently 'clean'."""
+    does not stay silently 'clean'.
+
+    (#195) watermark: el resultado se materializa por (db_path, MAX(seq) de facts_log). Sin cambios
+    retorna O(1); delta incremental re-escanea SOLO las keys tocadas; rescan completo únicamente en
+    arranque en frío, cambio de DB, `delete` o rollback (MAX(seq) < last_seq)."""
     m = _memory()
     if m is None:
         return {"available": False, "flaggeados": [], "sin_cobertura": []}
     try:
         import memory_soc as SOC
-        out = []
-        without_cob = []
-        # (hallazgo memoria) streaming en vez de .fetchall(): no carga las ~75k filas decodificadas
-        # a la vez; solo acumula los flaggeados y sin-cobertura (subconjunto chico).
-        for r in m.conn.execute("SELECT * FROM facts"):
-            f = _fjson(r)
-            flags = SOC.scan(f)
-            if flags:
-                out.append({"key": f["key"], "version": f["version"], "value": f["value"],
-                            "fuente": f["fuente"], "verified": f["verified"],
-                            "authority": f["authority"], "stale": f["stale"],
-                            "flags": flags})
-            elif SOC.coverage(f).get("regex_semantica") == "n/a":
-                # structurally 'clean' but the semantic detector cannot see it (language).
-                without_cob.append({"key": f["key"], "version": f["version"],
-                                "fuente": f["fuente"], "verified": f["verified"],
-                                "stale": f["stale"],
-                                "cobertura": SOC.coverage(f)})
-        out.sort(key=lambda x: (not any(fl["severidad"] == "P0" for fl in x["flags"]), x["key"]))
-        without_cob.sort(key=lambda x: x["key"])
-        return {"available": True, "flaggeados": out, "n": len(out),
-                "sin_cobertura": without_cob[:200], "n_sin_cobertura": len(without_cob)}
+        c = m.conn
+        db_path = m.path or ""
+        max_seq = c.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
+        cache = _SOC_CACHE
+        needs_full = (cache["db_path"] != db_path or cache["last_seq"] is None
+                      or max_seq < cache["last_seq"])
+        if not needs_full and max_seq > cache["last_seq"]:
+            needs_full = c.execute(
+                "SELECT 1 FROM facts_log WHERE seq > ? AND op = 'delete' LIMIT 1",
+                (cache["last_seq"],)).fetchone() is not None
+        if needs_full:
+            flaggeados, sin_cob = _soc_full_scan(c, SOC)
+            cache.update(db_path=db_path, last_seq=max_seq,
+                         flaggeados=flaggeados, sin_cob=sin_cob)
+            return _soc_result(cache)
+        if max_seq == cache["last_seq"]:
+            return _soc_result(cache)
+        # delta incremental: re-escanea SOLO las keys tocadas desde last_seq.
+        keys = list(_soc_delta_keys(c, cache["last_seq"]))
+        if keys:
+            ph = ",".join("?" * len(keys))
+            for r in c.execute(f"SELECT * FROM facts WHERE key IN ({ph})", tuple(keys)):
+                v = r["version"]
+                cache["flaggeados"].pop(v, None)
+                cache["sin_cob"].pop(v, None)
+                kind, entry = _soc_scan_one(r, SOC)
+                if kind == "flagged":
+                    cache["flaggeados"][v] = entry
+                elif kind == "sin_cob":
+                    cache["sin_cob"][v] = entry
+        cache["last_seq"] = max_seq
+        return _soc_result(cache)
     finally:
         m.close()
 
