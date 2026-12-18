@@ -78,6 +78,21 @@ def main():
     m.delete("doc:pdf:abc", author="usuario", reason="test")
     _assert_sync(m, "delete")
 
+    # 4b) write rechazado por sentinel => ROLLBACK sin tocar los contadores.
+    rejected = False
+    try:
+        m.write("clave:x", "desconocido", source="usuario", verified=True)
+    except ValueError:
+        rejected = True
+    check("write sentinel rechazado (ValueError)", rejected)
+    _assert_sync(m, "sentinel rechazado no altera contadores")
+
+    # 4c) pending_unverified_count() (SQL puro) == len(pending_unverified()) (misma semántica).
+    n_count = m.pending_unverified_count()
+    n_len = len(m.pending_unverified())
+    check("pending_unverified_count == len(pending_unverified())",
+          n_count == n_len, f"count={n_count} len={n_len}")
+
     # 5) backfill de una DB existente: DROP de la tabla de contadores y re-apertura => el backfill
     #    la recrea y la puebla con el conteo real.
     m.close()

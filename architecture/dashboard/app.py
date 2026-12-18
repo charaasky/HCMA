@@ -838,7 +838,7 @@ def _memory_stats():
         else:
             n_facts, n_current, n_stale, n_verified, n_log = row
         last = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
-        pending = len(m.pending_unverified())
+        pending = m.pending_unverified_count()
         return {"available": True, "facts": n_facts, "current": n_current,
                 "stale": n_stale, "verified": n_verified, "log_entries": n_log,
                 "pending_unverified": pending,

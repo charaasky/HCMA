@@ -1685,6 +1685,21 @@ class HCMAMemorySQLite:
                 out.setdefault(f["key"], []).append(f)
         return out
 
+    def pending_unverified_count(self):
+        """(perf #185) COUNT de claves con hechos pendientes de revisión, en SQL puro.
+
+        Misma semántica que `len(pending_unverified())` (claves con algún hecho unverified/stale
+        más nuevo que la versión autoritativa, o sin autoritativa), pero SIN `SELECT *` ni
+        `json.loads` por fila: `ux_auth` garantiza a lo sumo UNA fila `authority=1` por key, así que
+        el LEFT JOIN no infla el conteo. Independiente del esquema de contadores (funciona en DBs
+        viejas, durante la ventana de migración)."""
+        row = self.conn.execute(
+            "SELECT COUNT(DISTINCT f.key) FROM facts f "
+            "LEFT JOIN facts a ON a.key = f.key AND a.authority = 1 "
+            "WHERE (f.verified = 0 OR f.stale = 1) "
+            "  AND (a.version IS NULL OR f.version > a.version)").fetchone()
+        return row[0] if row else 0
+
     def delete(self, key, author=None, reason=None, category="otro"):
         """Audited governed deletion: remove key from canonical state and the index, and append
         immutable author and reason to the hash chain. Write a human-sourced `revocado:<key>`
