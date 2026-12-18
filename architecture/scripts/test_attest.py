@@ -141,6 +141,48 @@ def test_containment_surface_attested():
     print(f"  ✔ superficie de contención atestada ({len(services)} .service + config.json + auditd.rules)")
 
 
+def test_generate_fails_closed_on_absolute_cap():
+    """v0.2.0: el techo ABSOLUTO de archivos aborta generate() en vez de firmar a ciegas un árbol
+    con un artefacto de build colado."""
+    mod = _load()
+    orig_manifest = mod.MANIFEST
+    mod.MANIFEST = os.path.join(tempfile.mkdtemp(), "M.sha256")
+    os.environ["HCMA_ATTEST_MAX_FILES"] = "1"  # imposible: _scan() real devuelve > 1
+    try:
+        try:
+            mod.generate()
+        except SystemExit as e:
+            assert e.code == 2, e.code
+        else:
+            raise AssertionError("generate() no abortó con el techo absoluto")
+    finally:
+        mod.MANIFEST = orig_manifest
+        os.environ.pop("HCMA_ATTEST_MAX_FILES", None)
+    print("  ✔ generate() fail-closed ante techo absoluto de archivos (v0.2.0)")
+
+
+def test_generate_fails_closed_on_absolute_delta():
+    """v0.2.0: el delta ABSOLUTO de archivos aborta generate() (además del umbral relativo 10%)."""
+    mod = _load()
+    tmp = os.path.join(tempfile.mkdtemp(), "M.sha256")
+    with open(tmp, "w") as fh:
+        json.dump({"schema": 1, "commit": "x", "files": {"a.py": "0" * 64}}, fh)
+    orig_manifest = mod.MANIFEST
+    mod.MANIFEST = tmp
+    os.environ["HCMA_ATTEST_MAX_DELTA"] = "2"  # delta real (~642) >> 2
+    try:
+        try:
+            mod.generate()
+        except SystemExit as e:
+            assert e.code == 2, e.code
+        else:
+            raise AssertionError("generate() no abortó con el delta absoluto")
+    finally:
+        mod.MANIFEST = orig_manifest
+        os.environ.pop("HCMA_ATTEST_MAX_DELTA", None)
+    print("  ✔ generate() fail-closed ante delta absoluto (v0.2.0)")
+
+
 if __name__ == "__main__":
     test_manifest_in_sync()
     test_scan_deterministic()
@@ -149,4 +191,6 @@ if __name__ == "__main__":
     test_verify_inline_roundtrip()
     test_check_root_out_of_tree()
     test_containment_surface_attested()
+    test_generate_fails_closed_on_absolute_cap()
+    test_generate_fails_closed_on_absolute_delta()
     print("\nTEST_ATTEST OK")
