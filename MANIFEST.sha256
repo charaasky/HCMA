@@ -1,5 +1,5 @@
 {
- "commit": "4b34312841accc1383bf614b7785537af6c4bd03",
+ "commit": "c63370eedcdca07f497800ec55e15a2b4e77da06",
  "files": {
   ".github/workflows/ci.yml": "3e2ba38fc9925ce608390722e652433f7b86cb6b7b9f985730876dd6949dd973",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -261,7 +261,7 @@
   "architecture/scripts/ferroresonant_example.py": "8d09be98b2fcdd7906c8d6225157cc8c2b0480eef4a76b5acd4995f12a31c35c",
   "architecture/scripts/firewall_hcma_proxy.sh": "89791a08dd1d4f16ac4411d85723cb0b8abbfb81cc835a968c106737b1333e81",
   "architecture/scripts/firewall_local_deny.sh": "aa57987ab19efd459600647b44da20bcff0333f73cb0b281eaa11bb6c2c9e65c",
-  "architecture/scripts/fitz_worker.py": "81c7abf680d32349e0c66a23a6ec1b1a5a6ebb5d58bd627cc72772e7b589ba78",
+  "architecture/scripts/fitz_worker.py": "1a70f10470acf4e4842802888e3ef1acef6dd1f3d90cd53e9d6bccd718e37cf4",
   "architecture/scripts/forecast.py": "94b91eda9382132d2133b4fedbb7f0f7f21051ce4dacabdafd7a4f26058a9a37",
   "architecture/scripts/functional_mechanism.py": "6be3363f73a7207d1cb29c2ceff65dd0f152968e4c7d995075f361f0843f326a",
   "architecture/scripts/gafa_fridge.py": "1a40a4616adb364b8ad0c10a6df298af184757a7cba56b270e91543acd7be576",
