@@ -11,13 +11,14 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/mcp-m3-m4`
-- **HEAD:** `7503e28`
-- **en-vuelo:** MCP M3/M4 — grounding pre-LLM (M4 ✅) + panel `/api/mcp` (M3: lectura ✅, gobernanza pendiente). Pendiente PR a `main`.
+- **branch:** `main`
+- **HEAD:** `b28c279`
+- **en-vuelo:** _(nada)_
 - **pendiente:** _(M3 gobernanza)_ acciones de gobernanza MCP (`descubrir/pinear/revocar` server/tool,
-  `ingestar_mcp`) vía POST en el panel — requieren resolver el wire protocol español/inglés en
-  `monitor_facade._OPERATION_HANDLERS` antes de cablearlas. · _(segunda pasada fitz)_ render
-  `_vision`/`extract_pdf_formulas` + `glyph_atlas` y `pdftotext` (issue #198).
+  `ingestar_mcp`) vía POST en el panel — requieren alinear el wire protocol español/inglés de
+  `monitor_facade._OPERATION_HANDLERS` (solo canal `gobernanza`, sin debilitar vsock/agente) antes de
+  cablearlas. · _(segunda pasada fitz)_ render `_vision`/`extract_pdf_formulas` + `glyph_atlas` y
+  `pdftotext` (issue #198).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
@@ -131,6 +132,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · MCP M3/M4 **CERRADO parcial** (merge #199 a `main`, merge commit `b28c279`, no squash): M4 grounding (body["mcp"] → mcp_block → llm_grounded_mcp, sin cache) + M3 lectura (`GET /api/mcp`). Revisión pre-merge cerrada la superficie de `body["mcp"]` (no_user_gateway descarta mcp; eligible lo rechaza; ping con TTL; sin fuga de secretos). Manifest firmado (`c145cd0`) alcanzable desde `main`. CI verde (8 checks). Follow-up: M3 gobernanza (POST) en rama fresca.
 
 - `2026-12-18` · agente · MCP M3/M4 (revisión pre-merge del PR #199): cerrada la superficie de `body["mcp"]` — `no_user_gateway()` ahora descarta `mcp` (el endpoint `/v1` con gateway key no puede inyectar evidencia ni falsificar `llm_grounded_mcp`; `_chat()` ya no lo propaga por allowlist), `hcma_respcache.eligible()` rechaza body con `mcp` (defensa en profundidad), y `GET /api/mcp` envuelve el ping del daemon en `_ttl("mcp_ping", 5s)`. Confirmado sin fuga de secretos (el ping devuelve solo IDs+conteos, sin `key_file`/`auth`). Manifest re-firmado (641 archivos).
 
