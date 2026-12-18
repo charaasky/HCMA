@@ -31,7 +31,9 @@ RuntimeDirectory=hcma-signer
 RuntimeDirectoryMode=0750
 
 NoNewPrivileges=yes
-ProtectSystem=strict
+# full (no strict): el daemon DEBE escribir su master key en /var/lib/hcma-signer;
+# strict monta /var read-only y el signer falla en el arranque.
+ProtectSystem=full
 ProtectHome=yes
 PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX

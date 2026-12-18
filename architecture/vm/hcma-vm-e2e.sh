@@ -74,9 +74,10 @@ echo "=== B. ciclo firma → current_authorization → nonce → replay → épo
 # son in-process con clave efímera + store en memoria: validan la LÓGICA del ciclo. El camino
 # "contra el monitor real vía socket de gobernanza" es un refinamiento a iterar en el VM.
 cd "$REPO" || exit 1
-python3 architecture/scripts/test_epoch_binding.py >/dev/null 2>&1
+# require_uid_boundary() falla como root (root lee la privada del signer): correr el ciclo como no-root.
+sudo -u ubuntu python3 architecture/scripts/test_epoch_binding.py >/dev/null 2>&1
 chk $? "ciclo: época binding + replay + invalidation (test_epoch_binding)"
-python3 architecture/scripts/test_action_governance.py >/dev/null 2>&1
+sudo -u ubuntu python3 architecture/scripts/test_action_governance.py >/dev/null 2>&1
 chk $? "ciclo: firma → current_authorization → nonce (test_action_governance)"
 
 echo ""
@@ -91,7 +92,7 @@ fi
 # (2) CANARIO: sembrar un hecho contra el monitor (socket del agente) para que ancla.log tenga head
 # que firmar. Best-effort: si el op/canal no está disponible en esta VM, imprime una pista y el
 # chequeo de abajo reporta "ancla.log ausente" (a ajustar en la primera corrida).
-if [ -S /run/hcma/monitor.sock ]; then
+if [ -S /run/hcma/gobernanza.sock ]; then
   HCMA_SCRIPTS="$SCRIPTS" python3 - <<'PY'
 import os, socket, sys
 sys.path.insert(0, os.environ["HCMA_SCRIPTS"])
@@ -99,8 +100,8 @@ import monitor_ipc as IPC
 try:
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(10)
-    s.connect("/run/hcma/monitor.sock")
-    IPC.send_frame(s, {"tipo": "propuesta_write", "key": "e2e:canario", "value": "ok"})
+    s.connect("/run/hcma/gobernanza.sock")
+    IPC.send_frame(s, {"tipo": "escribir_hecho", "key": "e2e:canario", "value": "ok", "derived_from": {}})
     r = IPC.receive_frame(s)
     s.close()
     print("canario:", "ok" if r.get("ok") else r.get("detalle"))
@@ -108,7 +109,7 @@ except Exception as e:
     print("canario FAIL:", e)
 PY
 else
-  bad "monitor agent socket ausente (/run/hcma/monitor.sock) — no se pudo sembrar el canario"
+  bad "governance socket ausente (/run/hcma/gobernanza.sock) — no se pudo sembrar el canario"
 fi
 python3 "$SCRIPTS/sign_anchor.py" generar-clave >/dev/null 2>&1
 chk $? "sign_anchor generar-clave"
