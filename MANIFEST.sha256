@@ -1,5 +1,5 @@
 {
- "commit": "96746f703c5e026a6220f728040be22fb022bbf1",
+ "commit": "d6c4675514eed5ba6f7ccf754a8bebe7adfd0edc",
  "files": {
   ".github/workflows/ci.yml": "3e2ba38fc9925ce608390722e652433f7b86cb6b7b9f985730876dd6949dd973",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -182,7 +182,7 @@
   "architecture/scripts/benchmark_stale_use.py": "e01dedd892f9e4c509508598c99270521d3936aaf4b66ba818fae44bcd00f51e",
   "architecture/scripts/block_topology.py": "bf10b86ef98a9b8f19d0ca59deb1fa57730595cc49052cc41c8c2ab622095967",
   "architecture/scripts/bom_cvt.py": "1128f29effdcb346df41c0a86c036dd69c37c200edc1f6a1735b0cb217ef6268",
-  "architecture/scripts/calculator.py": "386b061eeaf3fe2ebb605aee2757517b5c2b38140f497aca6a58063ffd4aebb3",
+  "architecture/scripts/calculator.py": "80c3da8a8edf0d8d75f3734fc6076cb0871843900f875db4b4ae50f85184750e",
   "architecture/scripts/calibrate_A.py": "09464e3e3efec3a582ff77520a95cb4f83106dda7b56d761bdd4f781496c7706",
   "architecture/scripts/calibrate_agent.py": "594e5a314f8ea8b41ce8420adc38d5e498a2fe8efd8cb6f886e39da859486959",
   "architecture/scripts/calibrate_agent2.py": "782e2d0813eccd640a021724d98d099aadd37700181bfc836d52186d602a8966",
@@ -340,7 +340,7 @@
   "architecture/scripts/safe_mode.py": "1e478352315b188326934f277b278eb96cf436031c3294b27e12d6df7f001115",
   "architecture/scripts/sandbagging_organism.py": "daf35f59221a35aab34ee0c4dcd60f79aba7f43f0b671c1fb41a0f87be8d7851",
   "architecture/scripts/sandbagging_probe.py": "77d0b4c7a205a6ff3dbb6fa68375e53b466e888195aba46188ebb9a909b9704c",
-  "architecture/scripts/sandbox.py": "799b257da0852a0007434734d73566713cc6c43547e5baba04ac3a0b75144afc",
+  "architecture/scripts/sandbox.py": "499296343a0102abd8a4cfee64a79fea194bf70ebe07f7633e219ee251a494c1",
   "architecture/scripts/schematic_svg.py": "3bf4706aa1f531e344a9f2ee11164033ab63201dfe8f87ba26fb2e8fe3c45630",
   "architecture/scripts/scope_router.py": "3c41951dfdd3cc64d916d896f8b3e15f26f06ad7785662a2aad7b0f53276e3f1",
   "architecture/scripts/scrapear_drift_wikidata.py": "f0ba4a527097bc7be4e88293f857a31b4ce411725d0c7228ff2f043237a4a757",
@@ -366,7 +366,7 @@
   "architecture/scripts/signer_uid.py": "c46660735b2de4022e85b3e23ed87a84d83dcaae04918140167aeaec70dc22e5",
   "architecture/scripts/simulator.py": "b4418c1fad53a988108e6d893fbd43ca8ea12b922baa7698b8fb27da083dc649",
   "architecture/scripts/skill_builder.py": "a195d82ffd9af93e71cc940298fece72c84bff62a47df69dc0d73f9f7e16b6c6",
-  "architecture/scripts/skill_lib.py": "e38463a6388508bd6854b3df89457fbadfc11442db6468c908c9962fafb2f839",
+  "architecture/scripts/skill_lib.py": "9f1a92d0a1d46fe2950439e8ccf59d065e5da5c10f2fc825cad514b5695f9ffb",
   "architecture/scripts/slug_canon.py": "25cefa72df424a6884aab1565dec7814481d1e5711fdd3a1be48c365877d3a4b",
   "architecture/scripts/speaker_circuit.py": "0f6b9f97d1984e13ee541e1544499a4c03c7be2b1bd6b2de37a89133a46ddbdc",
   "architecture/scripts/speaker_sizing.py": "b58e18c37b9608e6638b2a41e4b05f278da1d72bcd0ded59bd7fc1936760b169",
