@@ -11,17 +11,15 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/security-hardening`
-- **HEAD:** `165d66e`
+- **branch:** `main`
+- **HEAD:** `8f8f9f2`
 - **en-vuelo:** _(nada)_
-- **pendiente:** **#187** (E2E **VALIDADO en VM** — 22 PASS/1 FAIL, único rojo `ttyS0` esperado por
-  opt-out de Firecracker; canario `ok`, ciclo pre-firma→canario→firmar→post-firma `ancla_firmada`
-  verde; signer 0660+SO_PEERCRED y ciclo firma→nonce→época OK. Queda **merge a `main`** + teardown),
-  **#185** (`_HEAVY_LOCK`, P2).
-  Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189**
-  (ttyS0), **#191** (atestación contención), **#186** (UID hcma-dash + loopback-only; finding #1),
-  **#190** (Chrome→pymupdf + calculator→bwrap), **#192** (firmas fuera del dashboard → daemon
-  hcma-signer), **skill_lib** (impl LLM→bwrap, sin issue propio).
+- **pendiente:** **#185** (`_HEAVY_LOCK` O(n), P2 — contadores incrementales/vistas materializadas en el
+  write path del monitor).
+  Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#186** (UID hcma-dash + loopback),
+  **#187** (E2E en VM, 22/1), **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf +
+  calculator→bwrap), **#191** (atestación contención), **#192** (firmas fuera del dashboard → daemon
+  hcma-signer), **skill_lib** (impl LLM→bwrap, sin issue propio). Sprint mergeado a `main` (PR #193).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -130,6 +128,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · **MERGE a `main` (PR #193, merge commit `8f8f9f2`, no squash)** + cierre de #187. El manifest firmado (`commit=48faf61`) queda alcanzable desde `main`. CI de push en `main` verde (Core suite + atestación/Bandit/Semgrep). VM teardown ejecutado (~40 GB liberados). Sprint de hardening cerrado; queda #185 (P2) para rama nueva desde `main`.
 
 - `2026-12-17` · agente · CI #193 (fix `test_vcs.py`): los checks de regresión (`mark_verified(CAPACITY) -> verified=True/overall PARTIAL`) dependían de `available=True` (resctrl montado) y fallaban en CI (2 FAIL) donde `available=False` (fail-closed "verified implica available"). Ahora mockean `VCS.capability_discovery` con CAT disponible, quedando deterministas e independientes del entorno. `conftest.py` trunca a 30 líneas la salida del script, por eso el rojo no mostraba los ❌. Manifest re-firmado (636 archivos).
 
