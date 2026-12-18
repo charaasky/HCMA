@@ -11,11 +11,12 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `69bb96a`
+- **branch:** `feature/195-memory-watermark`
+- **HEAD:** `324b267`
 - **en-vuelo:** _(nada)_
-- **pendiente:** **#195** (follow-up #185: watermark por `MAX(seq)` para `_memory_soc`/`_memory_events`,
-  siguen O(n) regex/timeline serializados + TTL).
+- **pendiente:** **#195** en rama (pendiente PR/merge): watermark para `_memory_soc`/`_memory_events`
+  (cache por `MAX(seq)` de `facts_log` + delta incremental; rescan completo ante delete/rollback/cambio
+  de DB).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
@@ -129,6 +130,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · #195 (watermark en rama, pendiente PR): `_memory_soc` y `_memory_events` cachean por `(db_path, MAX(seq) de facts_log)`. `_memory_soc`: hit sin cambios O(1), delta incremental (re-escanea solo las keys tocadas: `write`/`retirar`/`restore`/`degradar_chat` directas + `stale`→`affected` versiones), rescan completo ante `delete`/rollback/cambio de DB. `_memory_events`: poll por defecto (`before_seq=None`) cacheado; micro-fix `SELECT 1 ... LIMIT 1` para detectar paginación previa sin contar todo. Conserva `@_serial` en ambos. Nuevo `test_memory_watermark.py` (12 checks). Manifest re-firmado (638 archivos). Suite 338 passed / 253 subtests (test_ablation flaky standalone OK).
 
 - `2026-12-18` · agente · #185 **CERRADO** (merge #194 a `main`, merge commit `69bb96a`, no squash): `_memory_stats` O(1) + `pending_unverified_count()` SQL + desacople de `_serial`. Follow-up abierto como **#195** (watermark `_memory_soc`/`_memory_events`). Manifest firmado (`110f791`) alcanzable desde `main`. Suite 338 passed / 253 subtests.
 
