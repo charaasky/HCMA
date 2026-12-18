@@ -11,17 +11,16 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/185-memory-stats`
-- **HEAD:** `4bb5d70`
+- **branch:** `main`
+- **HEAD:** `69bb96a`
 - **en-vuelo:** _(nada)_
-- **pendiente:** **#185** resuelto en rama (pendiente PR/merge): `_memory_stats` O(1) vía contadores
-  incrementales (`facts_counters` con triggers en el write path) y desacoplado de `_serial`. Follow-up
-  opcional: watermark por `MAX(seq)` para `_memory_soc`/`_memory_events` (siguen O(n) regex/timeline,
-  serializados + TTL).
-  Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#186** (UID hcma-dash + loopback),
-  **#187** (E2E en VM, 22/1), **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf +
-  calculator→bwrap), **#191** (atestación contención), **#192** (firmas fuera del dashboard → daemon
-  hcma-signer), **skill_lib** (impl LLM→bwrap, sin issue propio). Sprint mergeado a `main` (PR #193).
+- **pendiente:** **#195** (follow-up #185: watermark por `MAX(seq)` para `_memory_soc`/`_memory_events`,
+  siguen O(n) regex/timeline serializados + TTL).
+  Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
+  `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
+  **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
+  (atestación contención), **#192** (firmas fuera del dashboard → daemon hcma-signer), **skill_lib**
+  (impl LLM→bwrap, sin issue propio).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -130,6 +129,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · #185 **CERRADO** (merge #194 a `main`, merge commit `69bb96a`, no squash): `_memory_stats` O(1) + `pending_unverified_count()` SQL + desacople de `_serial`. Follow-up abierto como **#195** (watermark `_memory_soc`/`_memory_events`). Manifest firmado (`110f791`) alcanzable desde `main`. Suite 338 passed / 253 subtests.
 
 - `2026-12-18` · agente · #185 (refinamiento revisión): `pending_unverified_count()` en SQL puro (`COUNT(DISTINCT key)` + LEFT JOIN `authority=1`, sin `SELECT *` ni `json.loads`) para que `_memory_stats` no reintroduzca CPU por deserialización. `_memory_stats` usa `m.pending_unverified_count()` en vez de `len(m.pending_unverified())`. `test_memory_counters.py` suma caso de write rechazado por sentinel (rollback, contadores intactos) + equivalencia count==len. `facts_counters_au` confirmado acotado a `AFTER UPDATE OF authority, stale, verified` (un update de solo `value` no toca contadores). Manifest re-firmado (637 archivos). Suite 338 passed / 253 subtests.
 
