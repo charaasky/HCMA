@@ -11,11 +11,13 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `8f8f9f2`
+- **branch:** `feature/185-memory-stats`
+- **HEAD:** `098369e`
 - **en-vuelo:** _(nada)_
-- **pendiente:** **#185** (`_HEAVY_LOCK` O(n), P2 — contadores incrementales/vistas materializadas en el
-  write path del monitor).
+- **pendiente:** **#185** resuelto en rama (pendiente PR/merge): `_memory_stats` O(1) vía contadores
+  incrementales (`facts_counters` con triggers en el write path) y desacoplado de `_serial`. Follow-up
+  opcional: watermark por `MAX(seq)` para `_memory_soc`/`_memory_events` (siguen O(n) regex/timeline,
+  serializados + TTL).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#186** (UID hcma-dash + loopback),
   **#187** (E2E en VM, 22/1), **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf +
   calculator→bwrap), **#191** (atestación contención), **#192** (firmas fuera del dashboard → daemon
@@ -128,6 +130,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · #185 (resuelto, pendiente PR): `_memory_stats` pasa a O(1) con contadores incrementales. Nuevo `facts_counters` (fila única) + triggers `facts_counters_ai/au/ad` sobre `facts` y `facts_log_counters_ai` sobre `facts_log`, mantenidos por el monitor (single writer) de forma transaccional; backfill idempotente (`INSERT OR IGNORE` + `changes()`) para DBs existentes. Índices `ix_facts_stale`/`ix_facts_verified` para `pending_unverified`. `_memory_stats` lee los 5 contadores con fallback full-scan en la ventana de migración, y deja de estar decorada con `_serial`. `test_cpu_serial.py` ajustado (solo `_memory_events`/`_memory_soc` siguen serializadas) + nuevo `test_memory_counters.py` (sync insert/update/delete + backfill). Manifest re-firmado (637 archivos). Suite 337 passed / 253 subtests (único rojo el drift de attest pre-firma).
 
 - `2026-12-17` · agente · **MERGE a `main` (PR #193, merge commit `8f8f9f2`, no squash)** + cierre de #187. El manifest firmado (`commit=48faf61`) queda alcanzable desde `main`. CI de push en `main` verde (Core suite + atestación/Bandit/Semgrep). VM teardown ejecutado (~40 GB liberados). Sprint de hardening cerrado; queda #185 (P2) para rama nueva desde `main`.
 
