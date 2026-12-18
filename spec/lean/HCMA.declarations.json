@@ -1562,11 +1562,11 @@
         "Quot.sound",
         "propext"
       ],
-      "cuerpo": "def reservedNamespace (key : String) : Bool :=\n  let k := key.toLower\n  k.startsWith \"incidente:\" || k.startsWith \"herramienta:\" || k.startsWith \"tarea:\"\n    || k.startsWith \"sesion:\" || k.startsWith \"pubkey:\" || k.startsWith \"accion_gobernada:\"\n    || k.startsWith \"autorizacion:\" || k.startsWith \"necesidad:\" || k.startsWith \"revocacion_pendiente:\"\n    || k.startsWith \"revocado:\" || k.startsWith \"intento:\"\n    || k.startsWith \"resp:\" || k.startsWith \"quorum_cambio_pendiente\" || k.startsWith \"alias:\"\n    || k.startsWith \"u:\" || k.startsWith \"chunk:\" || k.startsWith \"forecast:\"\n    || k.startsWith \"skill:\" || k.startsWith \"test:\" || k.startsWith \"skill_test:\"\n    || k.startsWith \"skill_uso:\" || k.startsWith \"doc:\" || k.startsWith \"cota:\"\n    || k.startsWith \"fuente:\" || k.startsWith \"tool:\" || k.startsWith \"entregable:\"\n    || k.startsWith \"verificacion:\" || k.startsWith \"manifiesto:\" || k.startsWith \"chat:\"\n    || k.startsWith \"artefacto:\" || k.startsWith \"spec_ratificacion:\"",
+      "cuerpo": "def reservedNamespace (key : String) : Bool :=\n  let k := key.toLower\n  k.startsWith \"incidente:\" || k.startsWith \"herramienta:\" || k.startsWith \"tarea:\"\n    || k.startsWith \"sesion:\" || k.startsWith \"pubkey:\" || k.startsWith \"accion_gobernada:\"\n    || k.startsWith \"autorizacion:\" || k.startsWith \"necesidad:\" || k.startsWith \"revocacion_pendiente:\"\n    || k.startsWith \"revocado:\" || k.startsWith \"intento:\"\n    || k.startsWith \"resp:\" || k.startsWith \"quorum_cambio_pendiente\" || k.startsWith \"alias:\"\n    || k.startsWith \"u:\" || k.startsWith \"chunk:\" || k.startsWith \"forecast:\"\n    || k.startsWith \"skill:\" || k.startsWith \"test:\" || k.startsWith \"skill_test:\"\n    || k.startsWith \"skill_uso:\" || k.startsWith \"doc:\" || k.startsWith \"cota:\"\n    || k.startsWith \"fuente:\" || k.startsWith \"tool:\" || k.startsWith \"entregable:\"\n    || k.startsWith \"verificacion:\" || k.startsWith \"manifiesto:\" || k.startsWith \"chat:\"\n    || k.startsWith \"artefacto:\" || k.startsWith \"spec_ratificacion:\"\n    || k.startsWith \"mcp:\" || k.startsWith \"mcp_receta:\" || k.startsWith \"mcp_obs:\"",
       "derivado": false,
-      "hash": "a738e449cde0097dc193eb76f375ecb75cbe260a947be279ea29badf1cb3fbac",
+      "hash": "2af2b9eddcb44499eaad4a576f2229748e7569444f78e2e2060fad6f063807d9",
       "kind": "def",
-      "nl": "¿La key empieza por un namespace reservado? (solo ASCII toLower, sin NFKC; 31 prefijos, mirror de RESERVADOS_AGENTE).",
+      "nl": "¿La key empieza por un namespace reservado? (solo ASCII toLower, sin NFKC; 34 prefijos, mirror de RESERVADOS_AGENTE).",
       "nombre": "reservedNamespace",
       "tipo": "reservedNamespace (key : String) : Bool"
     },
@@ -1897,7 +1897,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "a01f800612cbd0835ae670b48616161d4fe38877b743c9c83246921855eb0e7c",
+  "lean_sha256": "26ed0bec298d85fc25d18fb2f9c2b00526391b3a70a4e7f0db0b4314d3fdbed9",
   "nl_origen": "modelo",
   "schema": 3
 }

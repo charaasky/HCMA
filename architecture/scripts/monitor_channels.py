@@ -72,6 +72,11 @@ GOVERNANCE_OPS.update({
     "review_incident", "patch_incident", "rehabilitate_incident", "quarantine_incident",
     "delete_incident", "approve_tool_installation", "mark_tool_installed", "scan_install_tool",
     "approve_tool_wiring", "reject_tool",
+    # catálogo MCP gobernado: aliases canónicos en inglés (los legados en español están arriba en
+    # el set principal). Solo canal `gobernanza`: vsock/agente NO pueden administrar el catálogo.
+    "discover_mcp_server", "pin_mcp_server", "revoke_mcp_server",
+    "register_mcp_tool", "pin_mcp_tool", "revoke_mcp_tool", "mark_mcp_tool_drift",
+    "list_mcp", "ingest_mcp",
 })
 
 

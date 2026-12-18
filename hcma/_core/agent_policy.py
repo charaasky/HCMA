@@ -55,6 +55,9 @@ AGENT_RESERVED_NAMESPACES = (
     # (ratificacion del spec Lean) el humano firma la intencion NL<->formal de cada teorema como
     # spec_ratificacion:<teorema>. Gobernanza exclusiva: el agente no puede forjar una ratificacion.
     "spec_ratificacion:",
+    # (MCP gobernado) namespaces del catálogo MCP (servers/tools/recetas/snapshots): solo el monitor
+    # los escribe (mcp_catalog/mcp_ingestor). El agente NO debe sembrar hechos en mcp:*.
+    "mcp:", "mcp_receta:", "mcp_obs:",
 )
 
 # (auditoría externa) namespaces que escribe CÓDIGO DE CONFIANZA y que el agente no debe sembrar,
