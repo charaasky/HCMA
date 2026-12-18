@@ -1050,6 +1050,29 @@ class MonitorFacade:
         if action_type in ("approve_tool_wiring", "aprobar_cableado_herramienta"):
             import tool_lifecycle as HR
             return {"ok": HR.approve_wiring(self.memory, objective, author)}
+        if action_type in ("pin_mcp_server", "pinear_mcp_server"):
+            # pin de un server MCP abre superficie nueva => gobernado con quórum. `objective` = server_id.
+            import mcp_catalog as MCPC
+            try:
+                ok = MCPC.pin_server(self.memory, objective, author)
+            except ValueError as e:
+                return {"ok": False, "detalle": str(e)}
+            return {"ok": ok}
+        if action_type in ("pin_mcp_tool", "pinear_mcp_tool"):
+            # pin de una tool MCP (contrato exacto). `objective` = server_id; payload trae tool/schema/riesgo.
+            import mcp_catalog as MCPC
+            tool = payload.get("tool")
+            input_schema = payload.get("input_schema", {})
+            descripcion = payload.get("descripcion", payload.get("description", ""))
+            riesgo = payload.get("riesgo", payload.get("risk", 1))
+            if not isinstance(tool, str) or not isinstance(input_schema, dict):
+                return {"ok": False, "detalle": "pin_mcp_tool requiere tool e input_schema (payload)"}
+            try:
+                ok = MCPC.pin_tool(self.memory, objective, tool, input_schema,
+                                    descripcion=descripcion, riesgo=riesgo, autor_humano=author)
+            except ValueError as e:
+                return {"ok": False, "detalle": str(e)}
+            return {"ok": ok}
         if action_type in ("detener_servicio", "reiniciar_servicio", "iniciar_servicio"):
             # H4 (#129) + #132: el ciclo de vida (stop/restart/start) de un servicio de DETECCIÓN
             # exige quórum firmado. Al alcanzarlo, el monitor dispara la acción vía el helper

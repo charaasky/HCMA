@@ -1672,9 +1672,13 @@ def _mcp():
     """MCP CMDB (servers/tools/recipes del catálogo gobernado) + estado del daemon de egreso.
 
     Lectura pura: el dashboard NO gobierna acá (las transiciones descrubrir/pinear/revocar van por
-    el monitor, single-writer, vía gobernanza). Solo expone el estado para el panel."""
+    el monitor, single-writer, vía gobernanza). Expone el estado + un indicador de DRIFT: el catálogo
+    PINEADO en el store vs lo que el daemon tiene activo (lee /etc/hcma/mcp.json, root-owned). Un pin
+    recién hecho en la UI todavía requiere materializar /etc/hcma/mcp.json + restart del daemon para
+    quedar activo; `drift.desincronizado` lo hace visible."""
     m = _memory()
     tools, recipes = [], []
+    pinned_servers, pinned_tools, pinned_recipes = [], 0, 0
     available = m is not None
     if m is not None:
         try:
@@ -1683,6 +1687,11 @@ def _mcp():
                                             "riesgo": "risk"}) for t in MC.list_tools(m)]
             recipes = [_rename_api_fields(r, {"estado": "status", "descripcion": "description"})
                        for r in MC.list_recipes(m)]
+            snap = MC.snapshot_pinned(m)
+            pinned_servers = sorted((snap.get("servers") or {}).keys())
+            pinned_tools = sum(len(t) for t in (snap.get("tools") or {}).values())
+            rsnap = MC.snapshot_recipes(m)
+            pinned_recipes = sum(len(r) for r in rsnap.values())
         finally:
             m.close()
     daemon = {"ok": False, "error": "hcma-mcp-egress no consultable"}
@@ -1692,7 +1701,20 @@ def _mcp():
         daemon = _ttl("mcp_ping", 5.0, lambda: EC.ping())
     except Exception as e:
         daemon = {"ok": False, "error": str(e)}
-    return {"available": available, "tools": tools, "recipes": recipes, "daemon": daemon}
+    drift = None
+    if available and daemon.get("ok"):
+        daemon_servers = sorted(daemon.get("servers") or [])
+        drift = {
+            "catalogo_pineado": {"servers": pinned_servers, "tools": pinned_tools,
+                                 "recipes": pinned_recipes},
+            "daemon_activo": {"servers": daemon_servers,
+                              "tools": daemon.get("tools", 0),
+                              "recipes": daemon.get("recetas", 0)},
+            "desincronizado": (pinned_servers != daemon_servers
+                               or pinned_tools != daemon.get("tools", 0)),
+        }
+    return {"available": available, "tools": tools, "recipes": recipes, "daemon": daemon,
+            "drift": drift}
 
 
 def _tool_action_via_monitor(tool_id, type_op, extra=None):
@@ -1746,6 +1768,14 @@ def _action_directa_via_monitor(action_type, objective, author, payload=None):
         return _tool_action_via_monitor(objective, "approve_tool_installation")
     if action_type == "approve_tool_wiring":
         return _tool_action_via_monitor(objective, "approve_tool_wiring")
+    if action_type in ("pin_mcp_server", "pinear_mcp_server"):
+        return _incident_op_via_monitor({"operation_type": "pin_mcp_server", "server_id": objective})
+    if action_type in ("pin_mcp_tool", "pinear_mcp_tool"):
+        return _incident_op_via_monitor({"operation_type": "pin_mcp_tool", "server_id": objective,
+                                         "tool": payload.get("tool"),
+                                         "input_schema": payload.get("input_schema", {}),
+                                         "descripcion": payload.get("descripcion", ""),
+                                         "riesgo": payload.get("riesgo", 1)})
     return {"ok": False, "error": f"acción de seguridad desconocida: {action_type}"}
 
 
@@ -2792,6 +2822,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._can_act():
                 return
             return self._tool_action()
+        if path == "/api/mcp/action":
+            if not self._can_act():
+                return
+            return self._mcp_action()
         if path == "/api/actions/propose":
             if not self._can_act():
                 return
@@ -2965,6 +2999,65 @@ class Handler(BaseHTTPRequestHandler):
             type_op, extra = mapping[action]
             r = _tool_action_via_monitor(tool_id, type_op, extra)
             return self._send(200 if r.get("ok") else 400, r)
+        except Exception as e:
+            return self._send(400, {"ok": False, "error": str(e)})
+
+    def _mcp_action(self):
+        # HUMAN MCP-catalog governance ACTION (discover/register/revoke/mark_drift directos; pin con
+        # quórum si hay >1 validador). Va por el MONITOR (single writer). `ingest_mcp` NO va por acá:
+        # exige una autorización humana firmada fuera del dashboard (frontera UID hcma-signer).
+        try:
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            if n < 0 or n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
+            body = json.loads(self.rfile.read(n) or b"{}")
+            action = body.get("action")
+            server_id = body.get("server_id")
+            if not isinstance(action, str) or not isinstance(server_id, str) or not server_id:
+                return self._send(400, {"ok": False, "error": "action y server_id requeridos"})
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            # acciones directas (sin quórum): descubrir/registrar/revocar/marcar deriva
+            direct = {
+                "discover_server": {"operation_type": "discover_mcp_server",
+                                     "descripcion": body.get("descripcion", "")},
+                "register_tool": {"operation_type": "register_mcp_tool",
+                                  "tool": body.get("tool"),
+                                  "input_schema": body.get("input_schema"),
+                                  "descripcion": body.get("descripcion", ""),
+                                  "riesgo": body.get("riesgo", 1)},
+                "revoke_server": {"operation_type": "revoke_mcp_server",
+                                  "reason": body.get("reason", "")},
+                "revoke_tool": {"operation_type": "revoke_mcp_tool",
+                                "tool": body.get("tool"),
+                                "reason": body.get("reason", "")},
+                "mark_drift": {"operation_type": "mark_mcp_tool_drift",
+                               "tool": body.get("tool"),
+                               "reason": body.get("reason", "")},
+            }
+            if action in direct:
+                op = {"server_id": server_id}
+                op.update(direct[action])
+                r = _incident_op_via_monitor(op)
+                return self._send(200 if r.get("ok") else 400, r)
+            # pin: abre superficie nueva => quórum multi-firma si hay co-validador, directo si no.
+            if action in ("pin_server", "pin_tool"):
+                action_type = "pin_mcp_server" if action == "pin_server" else "pin_mcp_tool"
+                payload = {}
+                if action == "pin_tool":
+                    payload = {"tool": body.get("tool"),
+                               "input_schema": body.get("input_schema", {}),
+                               "descripcion": body.get("descripcion", ""),
+                               "riesgo": body.get("riesgo", 1)}
+                if _n_users_active() <= 1:
+                    r = _action_directa_via_monitor(action_type, server_id, author, payload)
+                    r["direct"] = True
+                    return self._send(200 if r.get("ok") else 400, r)
+                reason = body.get("reason", "")
+                if not isinstance(reason, str) or not reason.strip():
+                    return self._send(400, {"ok": False, "error": "reason requerido para quórum"})
+                r = _propose_action_governed_via_monitor(action_type, server_id, author, reason, payload)
+                return self._send(200 if r.get("ok") else 400, r)
+            return self._send(400, {"ok": False, "error": f"acción MCP desconocida: {action}"})
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
 
