@@ -1,5 +1,5 @@
 {
- "commit": "f1aa3b72edfb4dfe4b0896abbc58728295af7012",
+ "commit": "798a261a886ffcc28d17968144ab21e8efd9e91f",
  "files": {
   ".github/workflows/ci.yml": "3e2ba38fc9925ce608390722e652433f7b86cb6b7b9f985730876dd6949dd973",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -28,7 +28,7 @@
   "architecture/benchmark/test_faults.py": "f3cce16ffe32ac14d48e9fd112899c063cdb90d4b688fe4172d57a80809b0f32",
   "architecture/benchmark/test_rag_versioned.py": "ae717240ff1f7a5b8a99562ae29ef8aeaf35cb4dc9e4f46be561469bfd417f2e",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "aab17cf189a9716065ede34ef5ccf53be5364aceb7304e0312eb2f426e16257f",
+  "architecture/dashboard/app.py": "100255f7478bfaf6de7ad47f5006ea3fad9fb54cdba201454d0821004c5390c2",
   "architecture/dashboard/auth.py": "102781fcaae46ac96b911606f55017b3bd275b37f3df58185ae3ae5d0d0dd042",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma-dashboard.service": "8650ffa32afe0d8c31000b473e6f0da0fd4beff53e99960f78a318b1e455dc48",
@@ -464,7 +464,7 @@
   "architecture/scripts/test_logprobs.py": "b8ba248987582049ff5444ec8ceef77482f976f12ddb3a6348fafff7cca52fdf",
   "architecture/scripts/test_mcp_catalog.py": "d7b6f31f823100a4a4efe2c93c21561ec6492add1be22ace07346c3efa0fea47",
   "architecture/scripts/test_mcp_egress.py": "015e3f4bf420807d82258e970476e74614e9de2ad4d21e7f822433e4a69c1943",
-  "architecture/scripts/test_mcp_governance.py": "f3e1f90abe2566a44b1028d323e0f80e36da9946e29f626c08b1133f2617363c",
+  "architecture/scripts/test_mcp_governance.py": "4488fa5fc464ff6084fccb6352b1ffa48ccfb85ac544527ab1033d2258bc271a",
   "architecture/scripts/test_mcp_ingest_store.py": "f204c2c8b30cf8552d6946cf58df451ddd76bb65f8dfedb7c66bb72dbb8dfe41",
   "architecture/scripts/test_mcp_ingestor.py": "9698984fcad6051a219275ca2c05a2cad413eca837ed9635900834e22a822431",
   "architecture/scripts/test_memory_read_fail_closed.py": "4276e7acf02de6d0fc4d4c5a6ca274891a4f75517f46cb512204e9d265aa812c",
