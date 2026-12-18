@@ -12,13 +12,13 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `2f19646`
+- **HEAD:** `3f05b16`
 - **en-vuelo:** _(nada)_
-- **pendiente:** issues abiertas de la auditoría: **#192** (firmas fuera del dashboard, refactor
-  mayor), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas: **#182**/**#183** (P0),
-  **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189** (ttyS0), **#191** (atestación
-  contención), **#186** (UID hcma-dash + loopback-only; finding #1 → #192), **#190** (Chrome→pymupdf
-  + calculator→bwrap), **skill_lib** (impl LLM→bwrap, sin issue propio).
+- **pendiente:** issues abiertas de la auditoría: **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2).
+  Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189**
+  (ttyS0), **#191** (atestación contención), **#186** (UID hcma-dash + loopback-only; finding #1),
+  **#190** (Chrome→pymupdf + calculator→bwrap), **#192** (firmas fuera del dashboard → daemon
+  hcma-signer), **skill_lib** (impl LLM→bwrap, sin issue propio).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -127,6 +127,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #192 (P1) **CERRADO**: las firmas de validadores salen del proceso del dashboard. `auth.py` deja de importar/descifrar (`_validators_key`/`_encrypt_priv`/`_decrypt_priv` eliminados); `ensure_ed25519`/`sign_vote` ahora piden al daemon `hcma-signer` (UID separado, dueño de la master key AES-256-GCM) por Unix socket + SO_PEERCRED (solo el UID del dashboard). Nuevo `signer_service.py` (ops generate/sign, fail-closed sin peer UID) + `hcma-signer.service` (sin red, socket `/run/hcma-signer`). `hcma-setup.sh` instala la unidad y migra la master key del home del dashboard al del signer. Tests: `test_signer_service.py` (NUEVO, generate/sign/SO_PEERCRED/fail-closed) + `test_auth_ed25519{,_encrypted}.py` levantan el signer en un hilo. Manifest re-firmado (635 archivos). Suite 337 passed / 253 subtests.
 
 - `2026-12-17` · agente · skill_lib (refinamiento): `execute_in_subprocess` ahora captura `ExecutionBlocked` (gate VCS en STRICT) y devuelve `{"ok": False, "error": "ejecución bloqueada por VCS: …"}` en vez de propagarlo, manteniendo el contrato `{ok,error}` que `evaluate()`/`_evaluate_direct()` esperan (sin romper callers). Verificado con smoke STRICT + `test_skill_lib` 18/0 + `test_skill_lib_escape` 0 FAIL. Manifest re-firmado (632 archivos).
 
