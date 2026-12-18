@@ -167,10 +167,21 @@ def _scan():
     return files
 
 
+# Topes ABSOLUTOS de atestación (defensa en profundidad, v0.2.0): el umbral RELATIVO del 10% en
+# generate() puede dejar pasar un artefacto de build moderado; estos topes duros lo frenan
+# fail-closed. Ajustables por env SOLO para incorporaciones legítimas grandes (nunca silencioso).
+def _max_attested_files():
+    return int(os.environ.get("HCMA_ATTEST_MAX_FILES", "800"))
+
+
+def _max_attested_delta():
+    return int(os.environ.get("HCMA_ATTEST_MAX_DELTA", "100"))
+
+
 def generate():
-    # Guard no bloqueante: si el conteo de archivos cambia mucho vs. el manifest existente, avisar.
-    # Evita inflar la atestación por un árbol de build-artifact colado (p.ej. rootfs-lean/ con
-    # cientos de .py/.sh) que `_scan()` no excluya y que `--sign` a ciegas aceptaría.
+    # Guard fail-closed: si el conteo excede el techo absoluto, o el delta supera el tope absoluto
+    # (o el relativo 10%), se ABORTA. Evita firmar a ciegas un árbol con un artefacto de build colado
+    # (p.ej. rootfs-lean/ con cientos de .py/.sh) que `_scan()` no excluya.
     prev = 0
     if os.path.isfile(MANIFEST):
         try:
@@ -180,12 +191,19 @@ def generate():
             prev = 0
     manifest = {"schema": 1, "commit": _git_commit(), "files": _scan()}
     cur = len(manifest["files"])
+    _max_files = _max_attested_files()
+    if cur > _max_files:
+        print(f"❌ {cur} archivos > techo absoluto {_max_files}: posible artefacto de build colado. "
+              f"Revisá EXCLUDED_DIRS/BASES o ajustá HCMA_ATTEST_MAX_FILES.", file=sys.stderr)
+        raise SystemExit(2)
     if prev and cur:
         delta = abs(cur - prev)
-        if delta > max(50, prev // 10):
-            print(f"WARNING: el conteo de archivos cambió mucho ({prev} → {cur}, Δ {delta}). "
-                  f"Revisá que no se haya incluido un árbol de build-artifact (EXCLUDED_DIRS).",
-                  file=sys.stderr)
+        _max_delta = _max_attested_delta()
+        if delta > _max_delta or delta > max(50, prev // 10):
+            print(f"❌ delta de archivos {delta} excede el tope (absoluto {_max_delta} / relativo 10%): "
+                  f"posible artefacto de build colado. Revisá EXCLUDED_DIRS/BASES o ajustá "
+                  f"HCMA_ATTEST_MAX_DELTA.", file=sys.stderr)
+            raise SystemExit(2)
     with open(MANIFEST, "w") as f:
         json.dump(manifest, f, sort_keys=True, indent=1)
     print(f"MANIFEST.sha256 escrito: commit={manifest['commit']} · {cur} archivos")
