@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `4a249d4`
+- **HEAD:** `685405a`
 - **en-vuelo:** _(nada)_
 - **pendiente:** **#187** (E2E **VALIDADO en VM** — 22 PASS/1 FAIL, único rojo `ttyS0` esperado por
   opt-out de Firecracker; canario `ok`, ciclo pre-firma→canario→firmar→post-firma `ancla_firmada`
@@ -130,6 +130,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #192 (endurecimiento final del `.service`): `hcma-signer.service` pasa de `ProtectSystem=full` a `ProtectSystem=strict` + `ReadWritePaths=/var/lib/hcma-signer` (igual que `hcma-px-motor.service`), dejando `/var` read-only salvo el dir de la master key. Manifest re-firmado (636 archivos). Pendiente: re-verificar en VM + abrir PR a `main`.
 
 - `2026-12-17` · agente · #187 (E2E **VALIDADO en VM**): re-corrida limpia en la VM (`feature/security-hardening` en `/opt/hcma`) → **22 PASS / 1 FAIL**, único rojo `ttyS0` (esperado: `hcma-firecracker.service` ausente por `HCMA_SKIP_FIRECRACKER=1`). Fijado el `.service` del signer (sustitución `__HCMA_REPO__`/`__HCMA_DASH_USER__`→`hcma-dash`); socket 0660+SO_PEERCRED OK. Ciclo D verde: pre-firma `ancla_sin_firma` → canario `escribir_hecho` por gobernanza `ok` → `sign_anchor firmar` → post-firma `ancla_firmada`. Nota: resetear solo `ancla.sig` (dejando `ancla.pub`) congela el monitor (`ancla_firma_ausente`→`tamper`→FROZEN, fail-closed correcto); para la corrida limpia se quitaron `ancla.pub`+`ancla.sig`. Queda merge a `main` + teardown.
 
