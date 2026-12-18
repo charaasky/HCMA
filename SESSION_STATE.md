@@ -14,13 +14,21 @@ _(vacío)_
 - **branch:** `main`
 - **HEAD:** `010f7ed`
 - **en-vuelo:** _(nada)_
-- **pendiente:** _(automatizar materialización de /etc/hcma/mcp.json)_ el pin desde la UI todavía
-  requiere exportar `snapshot_pineado` + restart del daemon (hoy el panel lo expone como
-  `drift.desincronizado`; cableable vía `hcma-ctl`). `ingest_mcp` queda fuera del panel (frontera UID
-  hcma-signer). `schematic_svg.svg_to_pdf` sigue in-process con input acotado (SVG mínimo).
+- **pendiente:**
+  · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
+  snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
+  `tools`; `servers` (host/port/auth/key_file, root-owned) queda inmutable para el plano web (si no, un
+  dashboard comprometido redirige el egreso MCP a un host propio).
+  · _(signing oracle, residual #192)_ cerrarlo de verdad exige aprobación **out-of-band** (CLI TTY bajo
+  UID/sesión separado, como `sign_checkpoint.py`, o token hardware/WebAuthn). Si el quórum del dashboard
+  opera sin interacción TTY, asumirlo explícitamente como límite del modelo de amenazas.
+  · _(verificador externo, P1)_ **acotado a atestación `v0.2.0` out-of-tree** (verificación ML-DSA
+  autocontenida sin importar `hcma._core` del objetivo + `--root` + gate CI con el script del tag
+  previo). *Remote/runtime attestation* (TPM/IMA/SEV-SNP) FUERA de alcance (raíz de confianza HW).
+  Estado desplegado ya cubierto (`hcma_audit.py` + `hcma-health-check.sh` + `px-motor`).
+  · `ingest_mcp` fuera del panel (frontera UID). `schematic_svg.svg_to_pdf` in-process (SVG mínimo).
   · _(residual `mcp_ingestor`, sin issue propio)_ fase 2 no transaccional: si `sqlite_memory.write()`
-  fallara a mitad del lote (sentinela/denylist/DB) quedarían escrituras previas; acotado (tier
-  `observed` 0/0 + dedup M0 idempotente), pospuesto.
+  fallara a mitad del lote quedarían escrituras previas; acotado (tier `observed` 0/0 + dedup M0), pospuesto.
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
