@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/attest-v020`
-- **HEAD:** `6594324`
-- **en-vuelo:** atestación `v0.2.0` — guard fail-closed + topes absolutos en `generate()`. Pendiente PR a `main`.
+- **branch:** `main`
+- **HEAD:** `0873ccf`
+- **en-vuelo:** _(nada)_
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
@@ -146,6 +146,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · atestación v0.2.0 **CERRADO** (merge #203 a `main`, merge commit `0873ccf`, no squash; tag `v0.2.0` cortado y pusheado): guard fail-closed + topes absolutos en `generate()` (techo archivos + delta), ci.yml `fetch-depth: 0` (activa el gate out-of-tree), `pyproject.toml` 0.2.0. Manifest firmado (`30cc10a`) alcanzable desde `main`. CI 8/8 verde. El gate out-of-tree queda ACTIVO: el próximo PR verifica con el `hcma_attest.py` de `v0.2.0` (que ya tiene `--root`).
 
 - `2026-12-18` · agente · atestación v0.2.0 (en rama `feature/attest-v020`): guard fail-closed + topes absolutos en `generate()` — el guard era un WARNING relativo (`max(50, prev//10)`); ahora `raise SystemExit(2)` con techo ABSOLUTO de archivos (`HCMA_ATTEST_MAX_FILES`, 800) y delta ABSOLUTO (`HCMA_ATTEST_MAX_DELTA`, 100) además del relativo 10%. Tests `test_generate_fails_closed_on_absolute_cap`/`_delta`. (El verificador autocontenido + `--root` + gate CI out-of-tree ya venían de #182/#183; falta cortar el tag v0.2.0 para activar la verificación out-of-tree.) · También: ci.yml `fetch-depth: 0` (el shallow clone no bajaba tags → el gate caía al bootstrap en silencio) y `pyproject.toml` 0.1.0→0.2.0 (alinear versión con el tag).
 
