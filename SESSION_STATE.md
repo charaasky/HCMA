@@ -11,11 +11,13 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/fitz-isolation`
-- **HEAD:** `ae56202`
-- **en-vuelo:** fitz-isolation — aislar `fitz`/pymupdf (PDFs externos) en bwrap (text-layer). Pendiente PR a `main`.
-- **pendiente:** _(segunda pasada)_ render a imagen (`extraction._vision`,
-  `extract_pdf_formulas.extract_ecuaciones`) y `glyph_atlas._render_gid` siguen usando fitz in-process.
+- **branch:** `main`
+- **HEAD:** `9a1b67c`
+- **en-vuelo:** _(nada)_
+- **pendiente:** _(segunda pasada)_ aislar el render a imagen de fitz/pymupdf: `extraction._vision`,
+  `extract_pdf_formulas.extract_ecuaciones` (`get_pixmap`) y `glyph_atlas._render_gid` (SVG→pixmap
+  interno) siguen usando fitz in-process sobre PDFs externos; y `pdftotext` (poppler-utils) en
+  `dashboard/app.py` corre en `subprocess.run` sin bwrap.
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
@@ -129,6 +131,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · fitz-isolation **CERRADO** (merge #197 a `main`, merge commit `9a1b67c`, no squash): text-layer de PDFs externos aislado en bwrap. Fix CI incluido (`sys.executable` + prefix ro-bind + stderr). Manifest firmado (`c63370e`) alcanzable desde `main`. CI verde (8 checks). Residual segunda pasada: render `_vision`/`extract_pdf_formulas` + `glyph_atlas` y `pdftotext` (dashboard).
 
 - `2026-12-18` · agente · fitz-isolation (fix CI): el check gating de #197 falló en `test_fitz_isolation.py` — en CI fitz/pymupdf se instala para setup-python bajo `/opt/hostedtoolcache` (fuera de /usr), y el worker corría `/usr/bin/python3` (no podía importar ese fitz → rc=1 opaco). Ahora `fitz_worker` usa `sys.executable` (el intérprete que ya importó fitz) + ro-bind de `sys.prefix`/`base_prefix` cuando están fuera de los mounts base + `LD_LIBRARY_PATH` al lib del prefix; y surfea `stderr` en el error. Corregido el check de prefix (maneja `/usr` exacto, sin re-bind duplicado). Verificado local + simulación de venv (bwrap ejecuta `sys.executable` de prefix no-/usr con ro-bind). Manifest re-firmado (640 archivos).
 
