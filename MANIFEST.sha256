@@ -1,5 +1,5 @@
 {
- "commit": "4cfc055ff56b6cfb76a6c7a4fc8dddccd6603c76",
+ "commit": "f023f980dcd2bebb9af2926e48c097fc8602bbf5",
  "files": {
   ".github/workflows/ci.yml": "3e2ba38fc9925ce608390722e652433f7b86cb6b7b9f985730876dd6949dd973",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -309,7 +309,7 @@
   "architecture/scripts/mcp_egress_client.py": "6b51a13609536d97c5485482ca7bcb449b4ee01328d680ad3e6dd53187269788",
   "architecture/scripts/mcp_egress_daemon.py": "dbf00c8990ea0b46ee2ed0108b93a83363f67994ba8a6abc8b7ab1ac6a843bde",
   "architecture/scripts/mcp_egress_proto.py": "b1eddf4ed2d5021718d13c536e9dafa8f06aaa2ec055f4e6ab1f45ac09be731c",
-  "architecture/scripts/mcp_ingestor.py": "9b3413015f5fa52d2e0f793360a3c93050a01d643edcf681c3f68e57913faa97",
+  "architecture/scripts/mcp_ingestor.py": "3831d6d0abfcde2852e328adf19c63fefe236968616c70c2d521c904027e9a46",
   "architecture/scripts/memory_soc.py": "378f5f273fd558ac39606a60c91f4083b0199b91d972c2d2d24875e7c75c2e26",
   "architecture/scripts/migrate_a2_chat_claimed.py": "e4e9c4086094c76f511e05ddb324a52d8a56263ff454620fe0b1f93035e21376",
   "architecture/scripts/migrate_domains.py": "0c4545bed4d829998dee246edf13f22ae64710dadbc83b96f63fed3577f836de",
