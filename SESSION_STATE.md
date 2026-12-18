@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `685405a`
+- **HEAD:** `46f548a`
 - **en-vuelo:** _(nada)_
 - **pendiente:** **#187** (E2E **VALIDADO en VM** — 22 PASS/1 FAIL, único rojo `ttyS0` esperado por
   opt-out de Firecracker; canario `ok`, ciclo pre-firma→canario→firmar→post-firma `ancla_firmada`
@@ -130,6 +130,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · CI #193 (pre-merge): `.github/workflows/ci.yml` instala `bubblewrap` y relaja `kernel.apparmor_restrict_unprivileged_userns=0` (best-effort). Causa: `calculator`/`skill_lib` ahora corren en bwrap *fail-closed* (`CalcError`/`ok:false` sin bwrap) y sus tests (`test_calculator_subprocess`, `test_skill_lib`) FALLAN sin bwrap, a diferencia de `test_sandbox_escape.py` que hace SKIP. Manifest re-firmado (636 archivos).
 
 - `2026-12-17` · agente · #192 (endurecimiento final del `.service`): `hcma-signer.service` pasa de `ProtectSystem=full` a `ProtectSystem=strict` + `ReadWritePaths=/var/lib/hcma-signer` (igual que `hcma-px-motor.service`), dejando `/var` read-only salvo el dir de la master key. Manifest re-firmado (636 archivos). Pendiente: re-verificar en VM + abrir PR a `main`.
 
