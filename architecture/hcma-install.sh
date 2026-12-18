@@ -196,7 +196,7 @@ fi
 # --break-system-packages. Sin esto, el esquema activo mldsa44 falla con cryptography<45.
 if [ -f "${REPO}/requirements.lock" ]; then
   echo "  installing pinned Python requirements (requirements.lock)"
-  python3 -m pip install --break-system-packages --require-hashes -r "${REPO}/requirements.lock"
+  python3 -m pip install --break-system-packages --ignore-installed --require-hashes -r "${REPO}/requirements.lock"
 else
   echo "  ⚠️  requirements.lock missing — el esquema activo (${HCMA_SIGNATURE_SCHEME}) puede fallar sin cryptography>=45"
 fi
