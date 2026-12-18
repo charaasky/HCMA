@@ -1,5 +1,5 @@
 {
- "commit": "d6c4675514eed5ba6f7ccf754a8bebe7adfd0edc",
+ "commit": "48faf616742dba41047dd7d6d84cab94a3b4777e",
  "files": {
   ".github/workflows/ci.yml": "3e2ba38fc9925ce608390722e652433f7b86cb6b7b9f985730876dd6949dd973",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -530,7 +530,7 @@
   "architecture/scripts/test_tool_lifecycle_e2e.py": "ca891e05310b642a1990c6d272e5582265c8627e744968d9ac1e44065a0ad3c1",
   "architecture/scripts/test_tool_vsock.py": "fac1b5dca3eb128882077e538e057ab25d2d3b560093e306eb9cc9401a3d1f17",
   "architecture/scripts/test_topology.py": "befed8fe48e6bb0372773c51eb332fffa709628a6dfe6188d78405970e0d9b3e",
-  "architecture/scripts/test_vcs.py": "b527ca71b6a2e3b56912248d66df7d172b360ae6304c6fedf2ef29c0c90f118f",
+  "architecture/scripts/test_vcs.py": "b18f18b3f5a55150ecf134f24fae5c804a483a79eab452cee073e9318da9bb48",
   "architecture/scripts/test_vcs_redteam.py": "f00a1b6c95ef91c97f176941f6377b61a6f6ef386d5d8afbd964242421f0ae39",
   "architecture/scripts/test_verify_guarantee.py": "8e4147c46cad71892569f89cc7ecfdd5c58e0e6986fa75c6316724cfac3381bf",
   "architecture/scripts/test_verify_incremental.py": "fa79c8b55ee921c8faff421fe092ef8da385c27e05945efc03eec260aba40ff9",
