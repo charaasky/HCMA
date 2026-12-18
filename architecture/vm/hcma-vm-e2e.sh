@@ -78,6 +78,28 @@ else
   ok "pre-firma: health-check falla (fail-closed sin ancla_firmada)"
 fi
 # (3) FIRMA del ancla (sign_anchor.py, NO sign_checkpoint.py — clave distinta, head del ancla.log).
+# (2) CANARIO: sembrar un hecho contra el monitor (socket del agente) para que ancla.log tenga head
+# que firmar. Best-effort: si el op/canal no está disponible en esta VM, imprime una pista y el
+# chequeo de abajo reporta "ancla.log ausente" (a ajustar en la primera corrida).
+if [ -S /run/hcma/monitor.sock ]; then
+  HCMA_SCRIPTS="$SCRIPTS" python3 - <<'PY'
+import os, socket, sys
+sys.path.insert(0, os.environ["HCMA_SCRIPTS"])
+import monitor_ipc as IPC
+try:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10)
+    s.connect("/run/hcma/monitor.sock")
+    IPC.send_frame(s, {"op": "propuesta_write", "key": "e2e:canario", "value": 1, "unit": ""})
+    r = IPC.receive_frame(s)
+    s.close()
+    print("canario:", "ok" if r.get("ok") else r.get("detalle"))
+except Exception as e:
+    print("canario FAIL:", e)
+PY
+else
+  bad "monitor agent socket ausente (/run/hcma/monitor.sock) — no se pudo sembrar el canario"
+fi
 python3 "$SCRIPTS/sign_anchor.py" generar-clave >/dev/null 2>&1
 chk $? "sign_anchor generar-clave"
 if [ -f "$MON_ANCLA" ]; then
