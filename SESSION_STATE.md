@@ -11,17 +11,15 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/195-memory-watermark`
-- **HEAD:** `324b267`
+- **branch:** `main`
+- **HEAD:** `7d3e361`
 - **en-vuelo:** _(nada)_
-- **pendiente:** **#195** en rama (pendiente PR/merge): watermark para `_memory_soc`/`_memory_events`
-  (cache por `MAX(seq)` de `facts_log` + delta incremental; rescan completo ante delete/rollback/cambio
-  de DB).
+- **pendiente:** _(nada)_ — sprint de hardening + optimización de dashboard cerrados.
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
-  (atestación contención), **#192** (firmas fuera del dashboard → daemon hcma-signer), **skill_lib**
-  (impl LLM→bwrap, sin issue propio).
+  (atestación contención), **#192** (firmas fuera del dashboard → daemon hcma-signer), **#195**
+  (watermark `_memory_soc`/`_memory_events`), **skill_lib** (impl LLM→bwrap, sin issue propio).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -130,6 +128,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · #195 **CERRADO** (merge #196 a `main`, merge commit `7d3e361`, no squash): watermark `_memory_soc`/`_memory_events` cacheado por `MAX(seq)`. Manifest firmado (`80d3497`) alcanzable desde `main`. Suite 338 passed / 253 subtests.
 
 - `2026-12-18` · agente · #195 (watermark en rama, pendiente PR): `_memory_soc` y `_memory_events` cachean por `(db_path, MAX(seq) de facts_log)`. `_memory_soc`: hit sin cambios O(1), delta incremental (re-escanea solo las keys tocadas: `write`/`retirar`/`restore`/`degradar_chat` directas + `stale`→`affected` versiones), rescan completo ante `delete`/rollback/cambio de DB. `_memory_events`: poll por defecto (`before_seq=None`) cacheado; micro-fix `SELECT 1 ... LIMIT 1` para detectar paginación previa sin contar todo. Conserva `@_serial` en ambos. Nuevo `test_memory_watermark.py` (12 checks). Manifest re-firmado (638 archivos). Suite 338 passed / 253 subtests (test_ablation flaky standalone OK).
 
