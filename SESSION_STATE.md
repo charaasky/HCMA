@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `0873ccf`
-- **en-vuelo:** _(nada)_
+- **branch:** `feature/mcp-adversarial-e2e`
+- **HEAD:** `d188581`
+- **en-vuelo:** auditoría adversarial MCP E2E — suite `test_mcp_adversarial_e2e.py` (transporte real hostil). Pendiente PR a `main`.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
@@ -146,6 +146,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · auditoría adversarial MCP E2E (en rama `feature/mcp-adversarial-e2e`): NUEVO `test_mcp_adversarial_e2e.py` (script-style, reproducible en CI) — levanta `hcma-mcp-egress` contra un HTTPS local hostil (self-signed) y verifica la superficie REAL que los unit no cubren: redirect no seguido + credencial no filtrada, SSRF (IP privada), DNS rebinding (lista mixta), TLS inválido, slow-drip (deadline), body > tope, respuestas vacías/no-JSON/sin result, SO_PEERCRED no autorizado, framing hostil, higiene de auditoría (sin key_file ni valores), ledger solo-efectos, e ingesta hostil rechazada entera + tier observed + revocación en cascada. Primera corrida que activa el gate out-of-tree de `v0.2.0` en CI. CodeQL `py/insecure-protocol` (#74) descartado como *used in tests* (el `http://169.254.169.254/steal` es el destino malicioso del redirect, nunca contactado).
 
 - `2026-12-18` · agente · atestación v0.2.0 **CERRADO** (merge #203 a `main`, merge commit `0873ccf`, no squash; tag `v0.2.0` cortado y pusheado): guard fail-closed + topes absolutos en `generate()` (techo archivos + delta), ci.yml `fetch-depth: 0` (activa el gate out-of-tree), `pyproject.toml` 0.2.0. Manifest firmado (`30cc10a`) alcanzable desde `main`. CI 8/8 verde. El gate out-of-tree queda ACTIVO: el próximo PR verifica con el `hcma_attest.py` de `v0.2.0` (que ya tiene `--root`).
 
