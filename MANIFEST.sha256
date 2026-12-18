@@ -1,5 +1,5 @@
 {
- "commit": "c2a27db6d279232439e8fb94e51d99e5d198b3d5",
+ "commit": "110f79180b7ac2df423f6bb76a9270de9299bf28",
  "files": {
   ".github/workflows/ci.yml": "3e2ba38fc9925ce608390722e652433f7b86cb6b7b9f985730876dd6949dd973",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -28,7 +28,7 @@
   "architecture/benchmark/test_faults.py": "f3cce16ffe32ac14d48e9fd112899c063cdb90d4b688fe4172d57a80809b0f32",
   "architecture/benchmark/test_rag_versioned.py": "ae717240ff1f7a5b8a99562ae29ef8aeaf35cb4dc9e4f46be561469bfd417f2e",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "465a0feb75daf47c8aaeca8999c7efde6147c29471e4976abd97e6e0cd21a7ad",
+  "architecture/dashboard/app.py": "8c73676731237afe3bb58004efccb5e6dfb17b815e9dd50381e0021ffdac39aa",
   "architecture/dashboard/auth.py": "102781fcaae46ac96b911606f55017b3bd275b37f3df58185ae3ae5d0d0dd042",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma-dashboard.service": "8650ffa32afe0d8c31000b473e6f0da0fd4beff53e99960f78a318b1e455dc48",
@@ -70,7 +70,7 @@
   "architecture/dashboard/test_llm_conn_origin.py": "5155fbeae93cbee7bf36260db1a5e27f5d335fc8f3cc1efba0622635ea0016f3",
   "architecture/dashboard/test_login_global_cap.py": "29ab2cc73257e203fdcd7d6a7024863fd28090ec5ce92cfcea5d2bc691706d2b",
   "architecture/dashboard/test_memory_context_silent.py": "07b82f4354983f38255aeb55755c2e58b46586d613713b7343d727e8bfdb7ecf",
-  "architecture/dashboard/test_memory_counters.py": "3c12f4d562711b1f9bebe281df0a36f64d6075e20252b2fc31558f33cd4e746c",
+  "architecture/dashboard/test_memory_counters.py": "eeaf586bfe4747a768d7ad02135c643b47c443c9157d4d0b4e2a09a722f76a11",
   "architecture/dashboard/test_must_change_password_gate.py": "8ccc5a9ea619dbede17a8dfc4a5e77316909dc36351247a3a681cafdbe75159c",
   "architecture/dashboard/test_pipeline_orchestration.py": "7e5112b4851bd2b61d36e684d301132ea097d281febbd30b95721ab113cbe142",
   "architecture/dashboard/test_privacy_fable12.py": "7507a063fe02ce214492f1df8d92573217b68b4422e56eaa45fad4af021d4e89",
@@ -584,7 +584,7 @@
   "hcma/_core/signature_scheme.py": "6fb226f9617690c65a0ed00dd7c9ef1b5aaf5157cdb0e4729d7cbf4522d72344",
   "hcma/_core/signer_uid.py": "da49021f6362619866ca7367a6c8c6fc8f82626a1f30e50abd8a3c3a6ea004ab",
   "hcma/_core/slug_canon.py": "b4739735b54469f535af629d2427358de52e43f142c910c9cb3fe35cb4b5316a",
-  "hcma/_core/sqlite_memory.py": "ea5d4eaf5b7937630caf96f8ee59958d530877a5b00a16ed687e094e9859f293",
+  "hcma/_core/sqlite_memory.py": "d7883dba4bff10b04bd8a8a0d78be1e3710a64b7b58691033ab9041f72362e96",
   "hcma/memory.py": "19ab620a33329f282adcbe257c5003edaf755cfedadab0c6899b2a06302df958",
   "hcma/recall.py": "d2a984f6e208303140ec78d95575c7fac9c2fcc6d49184169eba06bb4297ccc7",
   "hcma_attest.py": "45f869c7b24a4e2a5a2d06e3139b3d24887b2b6e23310f4332191fdcdca0c0f6",
