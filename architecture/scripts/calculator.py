@@ -221,7 +221,7 @@ def compute_in_subprocess(spec, cpu=SUBPROCESS_CPU, mem_mib=SUBPROCESS_MEM_MIB,
     determinista) ante cualquier fallo, incluido CPU/memoria/tiempo.
     """
     # import perezoso: mantiene `compute`/`evaluate` stdlib-only (no acopla el módulo a sandbox/vcs).
-    from sandbox import run_sandboxed, sandbox_available
+    from sandbox import run_sandboxed, sandbox_available, python_interpreter
     if not sandbox_available():
         raise CalcError("calculator: bwrap no disponible (sandbox fail-closed)")
     mem = int(mem_mib) * 1024 * 1024
@@ -231,7 +231,7 @@ def compute_in_subprocess(spec, cpu=SUBPROCESS_CPU, mem_mib=SUBPROCESS_MEM_MIB,
     try:
         r = run_sandboxed(
             run_dir,
-            [sys.executable, "-c", _WORKER_SRC, arg],
+            [python_interpreter(), "-c", _WORKER_SRC, arg],
             ro_bind=[(scripts, scripts)],
             timeout=timeout,
             input=json.dumps(spec),

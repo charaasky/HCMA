@@ -227,7 +227,7 @@ def execute_in_subprocess(code, entrypoint, cases, cpu=None, mem_mib=None, timeo
     Returns {ok, results|error}. On subprocess failure (timeout/OOM/signal) returns
     {ok: False, error}. Each result is {ok, obtained} or {ok: False, error}."""
     # import perezoso: el worker (`import skill_lib` bajo --clearenv) NO necesita sandbox/vcs.
-    from sandbox import run_sandboxed, sandbox_available
+    from sandbox import run_sandboxed, sandbox_available, python_interpreter
     from vcs import ExecutionBlocked
     if not sandbox_available():
         return {"ok": False, "error": "skill: bwrap no disponible (sandbox fail-closed)"}
@@ -242,7 +242,7 @@ def execute_in_subprocess(code, entrypoint, cases, cpu=None, mem_mib=None, timeo
     try:
         r = run_sandboxed(
             run_dir,
-            [sys.executable, "-c", _SKILL_WORKER_SRC, arg],
+            [python_interpreter(), "-c", _SKILL_WORKER_SRC, arg],
             ro_bind=[(scripts, scripts)],
             timeout=timeout,
             input=payload,

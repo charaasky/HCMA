@@ -31,6 +31,24 @@ def sandbox_available():
     return shutil.which("bwrap") is not None
 
 
+def python_interpreter():
+    """Resuelve un python3 bajo /usr o /bin (montados en el sandbox) para los workers stdlib-only.
+
+    calculator/skill_lib ejecutan un worker inline (stdlib-only) con `[<python>, "-c", ...]`. Ese
+    intérprete DEBE estar montado en el sandbox (`--ro-bind /usr /lib /lib64 /bin`). En CI con
+    `setup-python@v5`, `sys.executable` apunta a `/opt/hostedtoolcache` (NO montado) y bwrap fallaría
+    al ejecutarlo. Devuelve una ruta bajo /usr o /bin si existe; si no, cae a `sys.executable` (el
+    caller detectará el fallo al ejecutar dentro del sandbox).
+    """
+    for cand in (shutil.which("python3"), "/usr/bin/python3", "/bin/python3"):
+        if cand and os.path.exists(cand) and (cand.startswith("/usr/") or cand.startswith("/bin/")):
+            return cand
+    exe = sys.executable
+    if exe.startswith(("/usr/", "/bin/")):
+        return exe
+    return shutil.which("python3") or exe
+
+
 def _command(run_dir, cmd_args, ro_bind=None, env=None):
     """Construye el argv de bwrap (sin ejecutar)."""
     cmd = [
