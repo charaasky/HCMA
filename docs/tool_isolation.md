@@ -8,10 +8,11 @@ host** (`connectors.py`, `lean_verifier.py`, `lean_spec_audit.py`, `simulator.py
 **Status (actualizado 2026-12-15):** para **Lean** el aislamiento ya está cableado y es el camino
 **preferido** (fail-closed): `lean_connector` auto-selecciona microVM → gVisor(runsc) → bwrap, y
 rechaza (`SANDBOX_UNAVAILABLE`) si no hay ningún sandbox. **openfoam, kicad y ngspice** corren en
-bwrap (`run_sandboxed`, fail-closed). **fitz/pymupdf (2026-12-18):** las rutas deterministas de lectura
-del text-layer de PDFs externos (`parse_pdf`, `_text_from_pdf`, `_fallback_pdf`, `extract_lines`)
-también corren en bwrap vía `fitz_worker.py` (fail-closed, RLIMIT); las rutas de render a imagen
-(`_vision`, `extract_pdf_formulas`) quedan como segunda pasada. **Pendiente:** rotación de imágenes por CVE.
+bwrap (`run_sandboxed`, fail-closed). **fitz/pymupdf (2026-12-18):** todas las rutas de fitz sobre
+PDFs externos corren en bwrap vía `fitz_worker.py` (fail-closed, RLIMIT): text-layer (`parse_pdf`,
+`_text_from_pdf`, `_fallback_pdf`, `extract_lines`) + render (`detect_pages`/`render_pages`/`render_math`
+en `_vision`/`extract_pdf_formulas`) + `render_svg` (`glyph_atlas`). `schematic_svg.svg_to_pdf` sigue
+in-process con input acotado (SVG mínimo). **Pendiente:** rotación de imágenes por CVE.
 
 ---
 

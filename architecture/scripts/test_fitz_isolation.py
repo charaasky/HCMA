@@ -65,6 +65,24 @@ with tempfile.TemporaryDirectory(prefix="hcma_fitz_iso_") as tmp:
     assert r4["motor"] == "fallback_texto" and r4["calidad"] == "baja", r4
     assert any("M = P" in l for l in r4["ecuaciones_candidatas"]), r4
 
+    # render (segunda pasada #198): páginas completas, detección y render de regiones, SVG→pixmap
+    rp = fitz_worker.render_pages(pdf, [0, 1], dpi=72)
+    assert rp["page_count"] == 2 and len(rp["images"]) == 2, rp
+    assert rp["images"][0]["png_b64"].startswith("iVBOR"), rp  # magic PNG
+    assert fitz_worker.render_pages(pdf, None, dpi=72)["paginas"] == [0, 1]  # default primeras 6
+
+    dp = fitz_worker.detect_pages(pdf, max_paginas=8)
+    assert isinstance(dp, list) and 0 in dp, dp
+
+    rm = fitz_worker.render_math(pdf, max_paginas=8, dpi=72, recortar=True)
+    assert "imagenes" in rm and "areas" in rm and len(rm["imagenes"]) >= 1, rm
+    assert rm["imagenes"][0]["png_b64"].startswith("iVBOR"), rm
+
+    rs = fitz_worker.render_svg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">'
+        '<path d="M4 4 L28 4 L28 28 Z" fill="black"/></svg>', cell=32)
+    assert rs["width"] == 32 and rs["height"] == 32 and rs["samples_b64"], rs
+
     # fail-closed: con bwrap simulado ausente, el worker se niega en vez de degradar silencioso.
     with patch.object(sandbox, "sandbox_available", return_value=False):
         try:
