@@ -1,7 +1,7 @@
 {
- "commit": "2a02a0542fbd4e7e889bf9cedeca9e4989446dc9",
+ "commit": "96746f703c5e026a6220f728040be22fb022bbf1",
  "files": {
-  ".github/workflows/ci.yml": "734eea9239ed9a5034c785357e6a38a4b2b30c2570dc63cb537fc398a7cc6d75",
+  ".github/workflows/ci.yml": "3e2ba38fc9925ce608390722e652433f7b86cb6b7b9f985730876dd6949dd973",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
   "architecture/benchmark/bench_117.py": "48e00a4a5f4f06edb6863aeb89714490ad1f7075067c0fd5c729176bbff5a704",
   "architecture/benchmark/bench_canary.py": "3f0a5fa18c8509210cb77f8014b97a1dc4587c8dff5553de4c02457daaf9af36",
