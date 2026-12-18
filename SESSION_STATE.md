@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `cdd7c8c`
+- **HEAD:** `2f19646`
 - **en-vuelo:** _(nada)_
 - **pendiente:** issues abiertas de la auditoría: **#192** (firmas fuera del dashboard, refactor
   mayor), **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2). Cerradas: **#182**/**#183** (P0),
@@ -127,6 +127,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · skill_lib (refinamiento): `execute_in_subprocess` ahora captura `ExecutionBlocked` (gate VCS en STRICT) y devuelve `{"ok": False, "error": "ejecución bloqueada por VCS: …"}` en vez de propagarlo, manteniendo el contrato `{ok,error}` que `evaluate()`/`_evaluate_direct()` esperan (sin romper callers). Verificado con smoke STRICT + `test_skill_lib` 18/0 + `test_skill_lib_escape` 0 FAIL. Manifest re-firmado (632 archivos).
 
 - `2026-12-17` · agente · skill_lib **CERRADO** (mismo patrón que calculator, sin issue propio): `execute_in_subprocess` ya no corre `sys.executable -c _SKILL_WORKER_SRC` desnudo (y ese worker hace `compile`+`exec` de código LLM). Ahora pasa por `run_sandboxed` (bwrap: `--unshare-all`, sin red/capabilities, rootfs read-only, ro-bind del dir de scripts) y falla cerrado sin bwrap; RLIMIT_CPU/AS se mantienen. Verificado: `_execute_fn` (in-process) solo lo invoca `test_skill_lib_escape.py` (test) — `evaluate()` ya iba por subproceso; imports del worker bajo `--clearenv` son stdlib-only (sin `.deps`/estado). Tests: `test_skill_lib` 18/0 + `test_skill_lib_escape` 0 FAIL; manifest re-firmado (632 archivos). Suite 336 passed / 253 subtests.
 
