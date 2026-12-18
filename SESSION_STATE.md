@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/mcp-m3-m4`
-- **HEAD:** `a9d2fa9`
+- **HEAD:** `7503e28`
 - **en-vuelo:** MCP M3/M4 — grounding pre-LLM (M4 ✅) + panel `/api/mcp` (M3: lectura ✅, gobernanza pendiente). Pendiente PR a `main`.
 - **pendiente:** _(M3 gobernanza)_ acciones de gobernanza MCP (`descubrir/pinear/revocar` server/tool,
   `ingestar_mcp`) vía POST en el panel — requieren resolver el wire protocol español/inglés en
@@ -131,6 +131,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · MCP M3/M4 (revisión pre-merge del PR #199): cerrada la superficie de `body["mcp"]` — `no_user_gateway()` ahora descarta `mcp` (el endpoint `/v1` con gateway key no puede inyectar evidencia ni falsificar `llm_grounded_mcp`; `_chat()` ya no lo propaga por allowlist), `hcma_respcache.eligible()` rechaza body con `mcp` (defensa en profundidad), y `GET /api/mcp` envuelve el ping del daemon en `_ttl("mcp_ping", 5s)`. Confirmado sin fuga de secretos (el ping devuelve solo IDs+conteos, sin `key_file`/`auth`). Manifest re-firmado (641 archivos).
 
 - `2026-12-18` · agente · MCP M3/M4 (en rama `feature/mcp-m3-m4`): **M4 grounding CERRADO** — la señal `body["mcp"]` (resultados MCP proyectados por `mcp_ingestor`) se inyecta ANTES del LLM vía `memory_context.mcp_block()` como evidencia externa NO verificada; la respuesta queda `procedencia=llm_grounded_mcp` + `hcma_mcp` (resumen server/tool + conteos) y se **excluye de la cache** advisory (lookup y `cache_candidate`). **M3 panel (lectura) CERRADO** — `GET /api/mcp` expone servidores/tools/recetas (`mcp_catalog`) + ping del daemon (`mcp_egress_client`); lectura pura. **M3 gobernanza PENDIENTE** — POST `descubrir/pinear/revocar`/`ingestar_mcp` requieren resolver el wire protocol español/inglés de `monitor_facade._OPERATION_HANDLERS` antes de cablearlas. Nuevo `test_mcp_grounding.py` (bloque + integración grounded/control). Manifest re-firmado (641 archivos). Suite 340 passed / 253 subtests.
 
