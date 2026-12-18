@@ -1688,7 +1688,8 @@ def _mcp():
     daemon = {"ok": False, "error": "hcma-mcp-egress no consultable"}
     try:
         import mcp_egress_client as EC
-        daemon = EC.ping()
+        # TTL (single-flight): no golpear el socket del daemon en cada refresco del panel.
+        daemon = _ttl("mcp_ping", 5.0, lambda: EC.ping())
     except Exception as e:
         daemon = {"ok": False, "error": str(e)}
     return {"available": available, "tools": tools, "recipes": recipes, "daemon": daemon}

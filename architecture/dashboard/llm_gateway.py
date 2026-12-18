@@ -882,9 +882,12 @@ def no_user_gateway(body):
     """Endpoint /v1 (solo gateway key, SIN sesión de usuario): el `usuario` del body es
     controlable por el cliente y abriría la lectura de privados ajenos vía recall con alcance.
     El dashboard autenticado (`_chat`) no pasa por acá: construye su propio req con el usuario
-    de la sesión. Devuelve el body SIN usuario (solo lo público)."""
+    de la sesión. Devuelve el body SIN usuario (solo lo público) y SIN `mcp` (M4): la evidencia
+    MCP es una señal INTERNA del flujo gobernado (pedir_egreso → daemon → ingestor), no un campo
+    que un cliente con la gateway key pueda inyectar para falsificar llm_grounded_mcp."""
     body = dict(body or {})
     body["usuario"] = ""
+    body.pop("mcp", None)
     return body
 
 

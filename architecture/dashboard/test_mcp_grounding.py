@@ -105,8 +105,27 @@ def test_grounding_in_chat():
     os.remove(db)
 
 
+# ── superficie del gateway: mcp no es inyectable por clientes no gobernados ────────────
+def test_gateway_surface():
+    import hcma_respcache as RC
+    # no_user_gateway descarta mcp: el endpoint /v1 (gateway key, sin sesión) no puede inyectar
+    # evidencia externa ni falsificar procedencia=llm_grounded_mcp.
+    clean = LG.no_user_gateway({"usuario": "mauro",
+                                "mcp": [{"server_id": "s", "tool": "t", "records": []}]})
+    check("no_user_gateway: fuerza usuario='' y descarta mcp",
+          clean.get("usuario") == "" and "mcp" not in clean, clean)
+    # eligible() rechaza turns con mcp (defensa en profundidad; un caller no debe cachear grounding).
+    body = {"messages": [{"role": "user", "content": "hola"}],
+            "mcp": [{"server_id": "s", "tool": "t", "records": []}]}
+    resp = {"choices": [{"message": {"role": "assistant", "content": "respuesta"},
+                         "finish_reason": "stop"}]}
+    ok, reason = RC.eligible(body, resp, "hola")
+    check("eligible: rechaza body con mcp", ok is False and "grounding" in reason, (ok, reason))
+
+
 if __name__ == "__main__":
     test_mcp_block()
     test_grounding_in_chat()
+    test_gateway_surface()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
