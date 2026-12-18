@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `010f7ed`
-- **en-vuelo:** _(nada)_
+- **branch:** `feature/attest-v020`
+- **HEAD:** `bc5e9a3`
+- **en-vuelo:** atestación `v0.2.0` — guard fail-closed + topes absolutos en `generate()`. Pendiente PR a `main`.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
@@ -146,6 +146,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · atestación v0.2.0 (en rama `feature/attest-v020`): guard fail-closed + topes absolutos en `generate()` — el guard era un WARNING relativo (`max(50, prev//10)`); ahora `raise SystemExit(2)` con techo ABSOLUTO de archivos (`HCMA_ATTEST_MAX_FILES`, 800) y delta ABSOLUTO (`HCMA_ATTEST_MAX_DELTA`, 100) además del relativo 10%. Tests `test_generate_fails_closed_on_absolute_cap`/`_delta`. (El verificador autocontenido + `--root` + gate CI out-of-tree ya venían de #182/#183; falta cortar el tag v0.2.0 para activar la verificación out-of-tree.)
 
 - `2026-12-18` · agente · merge #201 + #202 a `main` (merge commits `a8e3378` + `010f7ed`, no squash): #198 (render PyMuPDF + pdftotext en bwrap) y fix MCP `mcp_ingestor.ingest` (rechazo atómico de corrida). Manifiesto re-firmado sobre el árbol combinado (commit `ed6e488` alcanzable, 643 archivos, fingerprint `f8577224…`). Issue #198 cerrado. CI 8/8 verde en ambos PRs.
 
