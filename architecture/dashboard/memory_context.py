@@ -741,6 +741,45 @@ def chunks_block(chunks):
     return "\n".join(lines)
 
 
+def mcp_block(evidence):
+    """Context block to inject governed MCP tool results (external, UNVERIFIED evidence).
+
+    `evidence` = [{server_id, tool, records: [dict]}] — the projected records already produced by
+    `mcp_ingestor.ingest` (typed scalars only: bool, finite number, short NFC string). It is NOT
+    the user's memory: it is external evidence that grounds the answer but remains unverified
+    (provenance `llm_grounded_mcp`). The block must never present MCP output as verified/canonical.
+
+    The caller is responsible for passing projected records (the ingestor's allowlist), not raw MCP
+    bytes; this is a prompt-injection surface and is only rendered defensively (cap per tool)."""
+    if not evidence:
+        return ""
+    lines = [
+        "Resultados de herramientas MCP externas (egreso gobernado; evidencia NO verificada, "
+        "NO es un hecho de la memoria HCMA). Usalos para fundamentar la respuesta y citá el "
+        "servidor/herramienta. NO los presentes como verificados ni canónicos.",
+        "",
+    ]
+    for item in evidence:
+        if not isinstance(item, dict):
+            continue
+        sid = str(item.get("server_id") or "?")[:80]
+        tool = str(item.get("tool") or "?")[:80]
+        records = item.get("records") or []
+        lines.append(f"--- [{sid} / {tool}] ---")
+        if not isinstance(records, list) or not records:
+            lines.append("(sin registros)")
+            lines.append("")
+            continue
+        for rec in records[:20]:  # cap defensivo: no inundar el prompt con un result enorme
+            if isinstance(rec, dict):
+                parts = [f"{k}={v}" for k, v in rec.items()]
+                lines.append(", ".join(parts) if parts else str(rec))
+            else:
+                lines.append(str(rec))
+        lines.append("")
+    return "\n".join(lines)
+
+
 # Historical function names remain available.
 _autor = _fact_author
 _legacy_autor = _autor
