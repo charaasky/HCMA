@@ -93,20 +93,26 @@ Repetir **el mismo flujo que el pin inicial**, de forma deliberada (no *drift* s
     con el host (canal lateral Flush+Reload bwrap↔host verificado, 395 ciclos); pendiente verificar que
     `#codeStream` se rechace antes de ejecutar.
   - **pymupdf 2.2 (MuPDF 1.28.6)**: CVEs MuPDF 2025-2026 — CVE-2026-7233 (marcada "vulnerable" en todas
-    las versiones de Debian), resto fixed en 1.27-1.28. **Mitigado (2026-12-18)**: TODAS las rutas de
+    las versiones de Debian; **sigue abierta upstream en MuPDF 1.28.6**), resto fixed en 1.27-1.28.
+    **Mitigado por bwrap (2026-12-18)**: TODAS las rutas de
     fitz corren en bwrap vía `fitz_worker.py` (`run_sandboxed`, fail-closed, RLIMIT_CPU/AS): text-layer
     (`parse_pdf`, `_text_from_pdf`, `_fallback_pdf`, `extract_lines`) y render (`detect_pages`,
     `render_pages`/`render_math` en `_vision`/`extract_pdf_formulas.extract_ecuaciones`) + `render_svg`
-    (`glyph_atlas`, SVG interno). Salvedad menor: `schematic_svg.svg_to_pdf()` sigue in-process pero con
-    input acotado (SVG mínimo, no PDF externo).
+    (`glyph_atlas`, SVG interno). Salvedad: bwrap comparte kernel + libc con el host (canal lateral
+    Flush+Reload bwrap↔host verificado, 395 ciclos). Salvedad menor: `schematic_svg.svg_to_pdf()` sigue
+    in-process pero con input acotado (SVG mínimo, no PDF externo).
   - **lean 4.36.0**: no empaquetado en Debian (instalado vía elan); sin CVEs conocidas en esta pasada.
     Revisión upstream (release notes Lean 4) pendiente.
   **resultado**: sin CVEs nuevas que obliguen a rotar pin; 2 hallazgos a vigilar (openfoam Code Stream,
-  MuPDF). openfoam mitigado por bwrap (con salvedad de canal lateral); MuPDF **mitigado** (text-layer +
-  render aislados en bwrap; `schematic_svg.svg_to_pdf` in-process con input acotado).
+  MuPDF). openfoam mitigado por bwrap (con salvedad de canal lateral); MuPDF **mitigado por bwrap**
+  (text-layer + render aislados en bwrap; `schematic_svg.svg_to_pdf` in-process con input acotado);
+  `pdftotext` (poppler-utils) ahora también corre bajo bwrap.
 
-  **Pendiente próxima revisión (fuera de este barrido):** `pdftotext` (poppler-utils) — binario real de
-  `dashboard/app.py` (`_extract_pdf_text`) sobre PDFs adjuntos del chat, no listado en §1; infra
+  **Resuelto en esta pasada (2026-12-18):** `pdftotext` (poppler-utils) — el binario real de
+  `dashboard/app.py` (`_extract_pdf_text`) sobre PDFs adjuntos del chat ahora también corre en bwrap
+  (`run_sandboxed`, fail-closed), cerrando el residual pendiente de la pasada anterior.
+
+  **Pendiente próxima revisión (fuera de este barrido):** infra
   microVM (`firecracker 1.18.0` en `deploy.sh`, kernel guest `6.6.62` en `build_vmlinux.sh`); imágenes
   base de rootfs (`trixie` en Firecracker, `forky` en gVisor — `HCMA_DEBIAN_SUITE`); tabla de
   `requirements.txt`/`requirements.lock` en §1 (más `architecture/benchmark/reproduce/requirements.txt`,
