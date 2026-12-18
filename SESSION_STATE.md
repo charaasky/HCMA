@@ -26,9 +26,13 @@ _(vacío)_
   autocontenida sin importar `hcma._core` del objetivo + `--root` + gate CI con el script del tag
   previo). *Remote/runtime attestation* (TPM/IMA/SEV-SNP) FUERA de alcance (raíz de confianza HW).
   Estado desplegado ya cubierto (`hcma_audit.py` + `hcma-health-check.sh` + `px-motor`).
+  · al tocar `hcma_attest.py` en v0.2.0: sumar tope absoluto de delta de archivos (o lista de rutas
+  permitidas) en `_scan()`, para que un artefacto de build no se cuele bajo el umbral relativo del 10%.
   · `ingest_mcp` fuera del panel (frontera UID). `schematic_svg.svg_to_pdf` in-process (SVG mínimo).
   · _(residual `mcp_ingestor`, sin issue propio)_ fase 2 no transaccional: si `sqlite_memory.write()`
   fallara a mitad del lote quedarían escrituras previas; acotado (tier `observed` 0/0 + dedup M0), pospuesto.
+  · _(orden P2)_ **auditoría adversarial MCP E2E** primero (corre en el mismo host, sin dependencias
+  externas); **validación VCS en segunda máquina** a la espera de otra CPU (Intel L3 inclusiva / MBA).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
