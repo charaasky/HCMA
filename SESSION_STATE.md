@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `fix/mcp-ingestor-atomicity`
-- **HEAD:** `0d969b0`
+- **HEAD:** `603856a`
 - **en-vuelo:** fix MCP `mcp_ingestor.ingest` — rechazo atómico de corrida (sin escritura parcial). Pendiente PR a `main`.
 - **pendiente:** _(automatizar materialización de /etc/hcma/mcp.json)_ el pin desde la UI todavía
   requiere exportar `snapshot_pineado` + restart del daemon (hoy el panel lo expone como
@@ -133,7 +133,7 @@ carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
 
-- `2026-12-18` · agente · fix MCP (en rama `fix/mcp-ingestor-atomicity`): **rechazo atómico de corrida** en `mcp_ingestor.ingest` — el contrato prometía "registro inválido ⇒ rechaza la corrida ENTERA", pero escribía snapshot + registros a medida que validaba (escritura parcial si un registro a mitad fallaba). Refactor en dos fases (validar todo + plan, después escribir). Nuevo `test_no_partial_write` (registro inválido + multi-item). Falso positivo de CodeQL `py/weak-sensitive-data-hashing` suprimido inline (sha256 es content-addressing, no hash de secretos). Manifest re-firmado (642 archivos). Suite 342 passed / 262 subtests.
+- `2026-12-18` · agente · fix MCP (en rama `fix/mcp-ingestor-atomicity`): **rechazo atómico de corrida** en `mcp_ingestor.ingest` — el contrato prometía "registro inválido ⇒ rechaza la corrida ENTERA", pero escribía snapshot + registros a medida que validaba (escritura parcial si un registro a mitad fallaba). Refactor en dos fases (validar todo + plan, después escribir). Nuevo `test_no_partial_write` (registro inválido + multi-item). Falso positivo de CodeQL `py/weak-sensitive-data-hashing` **descartado** como false positive (sha256 es content-addressing del payload MCP, no hash de secretos; la supresión inline `# lgtm` no aplica en el default setup de CodeQL). Manifest re-firmado (642 archivos). Suite 342 passed / 262 subtests.
 
 - `2026-12-18` · agente · M3 gobernanza **CERRADO** (merge #200 a `main`, merge commit `d8971fa`, no squash): wire protocol EN + reserva `mcp:*` (mirror Lean 34 prefijos) + panel `POST /api/mcp/action` (quórum selectivo) + drift por hash. Revisión pre-merge cerró contrato pin_tool + drift re-pin + negativos de canal. Manifest firmado (`798a261`) alcanzable desde `main`. CI verde (8 checks). Follow-up: automatizar `/etc/hcma/mcp.json` (hcma-ctl) + issue #198 (fitz render + pdftotext).
 
