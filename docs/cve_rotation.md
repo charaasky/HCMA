@@ -93,19 +93,23 @@ Repetir **el mismo flujo que el pin inicial**, de forma deliberada (no *drift* s
     con el host (canal lateral Flush+Reload bwrap↔host verificado, 395 ciclos); pendiente verificar que
     `#codeStream` se rechace antes de ejecutar.
   - **pymupdf 2.2 (MuPDF 1.28.6)**: CVEs MuPDF 2025-2026 — CVE-2026-7233 (marcada "vulnerable" en todas
-    las versiones de Debian), resto fixed en 1.27-1.28. **EXPUEESTA**: `fitz` no solo convierte el SVG
-    mínimo de `schematic_svg.svg_to_pdf()`; también ingiere/extrae PDFs externos o de terceros
-    (`hcma_ingest.py`, `extraction.py`, `extract_pdf_formulas.py` con `fitz.open(path_pdf)`,
-    `_text_from_pdf`, `parse_pdf` sobre PDFs descargados por `fetch_pdf(url, ...)`). Esas rutas corren
-    in-process y NO están cubiertas por bwrap ni microVM en `docs/tool_isolation.md`. **Pendiente:
-    aislar (bwrap/microVM) o seguimiento upstream de MuPDF.**
+    las versiones de Debian), resto fixed en 1.27-1.28. **Mitigado (parcial, 2026-12-18)**: las rutas
+    deterministas de lectura del text-layer (`hcma_ingest.parse_pdf`, `ingest_books._text_from_pdf`,
+    `extraction._fallback_pdf`, `extract_local.extract_lines`) ahora corren en bwrap vía `fitz_worker.py`
+    (`run_sandboxed`, fail-closed, RLIMIT_CPU/AS). **Residual**: las rutas de render a imagen
+    (`extraction._vision`, `extract_pdf_formulas.extract_ecuaciones` con `get_pixmap`) y
+    `glyph_atlas._render_gid` (SVG→pixmap interno) siguen usando fitz in-process; son la segunda pasada
+    del aislamiento. `schematic_svg.svg_to_pdf()` sigue in-process pero con input acotado (SVG mínimo,
+    no PDF externo).
   - **lean 4.36.0**: no empaquetado en Debian (instalado vía elan); sin CVEs conocidas en esta pasada.
     Revisión upstream (release notes Lean 4) pendiente.
   **resultado**: sin CVEs nuevas que obliguen a rotar pin; 2 hallazgos a vigilar (openfoam Code Stream,
-  MuPDF). openfoam mitigado por bwrap (con salvedad de canal lateral); MuPDF **expuesta** (pendiente de
-  aislamiento o seguimiento upstream).
+  MuPDF). openfoam mitigado por bwrap (con salvedad de canal lateral); MuPDF **parcialmente mitigado**
+  (text-layer aislado en bwrap; render `_vision`/`extract_pdf_formulas` pendiente de segunda pasada).
 
   **Pendiente próxima revisión (fuera de este barrido):** `pdftotext` (poppler-utils) — binario real de
   `dashboard/app.py` (`_extract_pdf_text`) sobre PDFs adjuntos del chat, no listado en §1; infra
-  microVM (`firecracker 1.18.0` en `deploy.sh`, kernel guest `6.6.62` en `build_vmlinux.sh`); tabla de
-  `requirements.txt`/`requirements.lock` en §1; revisión upstream de Lean 4.36.0.
+  microVM (`firecracker 1.18.0` en `deploy.sh`, kernel guest `6.6.62` en `build_vmlinux.sh`); imágenes
+  base de rootfs (`trixie` en Firecracker, `forky` en gVisor — `HCMA_DEBIAN_SUITE`); tabla de
+  `requirements.txt`/`requirements.lock` en §1 (más `architecture/benchmark/reproduce/requirements.txt`,
+  `cryptography==51.0.1`, verificado alineado hoy); revisión upstream de Lean 4.36.0.

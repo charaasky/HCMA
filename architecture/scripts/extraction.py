@@ -18,6 +18,7 @@ import fitz  # pymupdf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from prototype import call_llm, parse_json, MODEL, call_vision
+import fitz_worker  # _fallback_pdf aislado en bwrap (PDFs externos)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -157,17 +158,8 @@ def _vision(path_pdf, paginas=None, dpi=150):
 
 
 def _fallback_pdf(path_pdf):
-    """PDF text layer: extracts equation-like lines (low quality)."""
-    doc = fitz.open(path_pdf)
-    lines = []
-    for page in doc:
-        for l in page.get_text().splitlines():
-            if re.search(r"[=×÷√∑∫±·]|[α-ωΑ-Ω]|\b(MPa|kN|mm|cm|m²|mm²|kPa)\b", l):
-                lines.append(l)
-    return {"motor": "fallback_texto", "calidad": "baja",
-            "ecuaciones_candidatas": lines[:50], "nota":
-            "Ecuaciones reconstruidas de la capa de texto del PDF (se pierde la estructura "
-            "simbólica). Para exactitud usar LaTeX (camino 1) o un OCR matemático real."}
+    """PDF text layer: extracts equation-like lines (low quality), aislado en bwrap."""
+    return fitz_worker.fallback_pdf(path_pdf)
 
 
 def extract_ecuaciones_pdf(path_pdf, motor="auto", paginas=None):

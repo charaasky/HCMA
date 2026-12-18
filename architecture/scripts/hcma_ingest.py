@@ -13,10 +13,9 @@ import json, os, re, sys, socket, ipaddress, urllib.request
 from urllib.request import Request, urlopen, build_opener
 from urllib.parse import urlparse
 
-import fitz  # pymupdf
-
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from prototype import web_search, call_llm, parse_json, MODEL
+import fitz_worker  # parse_pdf aislado en bwrap (PDFs externos)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -84,14 +83,8 @@ def fetch_pdf(url, destination):
 
 
 def parse_pdf(path):
-    doc = fitz.open(path)
-    text, tables = [], []
-    for page in doc:
-        text.append(page.get_text())
-        for t in page.find_tables():
-            tables.append(t.extract())
-    return {"paginas": doc.page_count, "texto": "\n".join(text),
-            "tablas": tables, "n_tablas": len(tables)}
+    """Texto + tablas de un PDF externo, aislado en bwrap (fitz_worker, fail-closed)."""
+    return fitz_worker.parse_pdf(path)
 
 
 def detectar_ecuaciones(text):

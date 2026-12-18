@@ -49,6 +49,30 @@ def python_interpreter():
     return shutil.which("python3") or exe
 
 
+def python_site_packages():
+    """Devuelve el directorio site-packages que contiene a fitz (pymupdf), para ro-bind + sys.path
+    en el sandbox. fitz vive FUERA de /usr (p. ej. ~/.local/lib/python3.14/site-packages), así que sin
+    este ro-bind el worker bwrap no puede importarlo. Devuelve None si fitz no es importable (el
+    caller debe fallar cerrado).
+
+    Importar fitz acá solo carga el módulo (no parsea PDFs): el riesgo de MuPDF está en `fitz.open()`
+    sobre bytes no confiables, que es lo que el worker ejecuta DENTRO del sandbox.
+    """
+    try:
+        import fitz
+    except Exception:
+        return None
+    f = getattr(fitz, "__file__", None)
+    if not f:
+        return None
+    d = os.path.dirname(os.path.abspath(f))
+    # fitz es un paquete (…/site-packages/fitz/__init__.py) → subir al site-packages;
+    # si fuera un módulo suelto (…/site-packages/fitz.py) → el directorio ya es site-packages.
+    if os.path.basename(f).startswith("__init__."):
+        d = os.path.dirname(d)
+    return d
+
+
 def _command(run_dir, cmd_args, ro_bind=None, env=None):
     """Construye el argv de bwrap (sin ejecutar)."""
     cmd = [

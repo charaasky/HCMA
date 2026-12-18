@@ -11,10 +11,11 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `7d3e361`
-- **en-vuelo:** _(nada)_
-- **pendiente:** _(nada)_ — sprint de hardening + optimización de dashboard cerrados.
+- **branch:** `feature/fitz-isolation`
+- **HEAD:** `ae56202`
+- **en-vuelo:** fitz-isolation — aislar `fitz`/pymupdf (PDFs externos) en bwrap (text-layer). Pendiente PR a `main`.
+- **pendiente:** _(segunda pasada)_ render a imagen (`extraction._vision`,
+  `extract_pdf_formulas.extract_ecuaciones`) y `glyph_atlas._render_gid` siguen usando fitz in-process.
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
@@ -128,6 +129,10 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · fitz-isolation (fix CI): el check gating de #197 falló en `test_fitz_isolation.py` — en CI fitz/pymupdf se instala para setup-python bajo `/opt/hostedtoolcache` (fuera de /usr), y el worker corría `/usr/bin/python3` (no podía importar ese fitz → rc=1 opaco). Ahora `fitz_worker` usa `sys.executable` (el intérprete que ya importó fitz) + ro-bind de `sys.prefix`/`base_prefix` cuando están fuera de los mounts base + `LD_LIBRARY_PATH` al lib del prefix; y surfea `stderr` en el error. Corregido el check de prefix (maneja `/usr` exacto, sin re-bind duplicado). Verificado local + simulación de venv (bwrap ejecuta `sys.executable` de prefix no-/usr con ro-bind). Manifest re-firmado (640 archivos).
+
+- `2026-12-18` · agente · fitz-isolation (aislar fitz/pymupdf en bwrap): las rutas deterministas de lectura del text-layer de PDFs externos (`hcma_ingest.parse_pdf`, `ingest_books._text_from_pdf`, `extraction._fallback_pdf`, `extract_local.extract_lines`) corrían `fitz.open()` in-process con el UID del gateway (CVE-2026-7233). NUEVO `fitz_worker.py`: worker stdlib+fitz dentro de `sandbox.run_sandboxed` (bwrap `--unshare-all`, sin red/caps, rootfs read-only, RLIMIT_CPU/AS); el host copia el PDF al run_dir y parsea el JSON de stdout (fail-closed `FitZError`). `sandbox.python_site_packages()` resuelve el site-packages de fitz (fuera de /usr) para ro-bind. Delegadas las 4 funciones; `extract_local.py` pierde `import fitz`. NUEVO `test_fitz_isolation.py` (happy path + fail-closed sin bwrap). Residual (segunda pasada): render `_vision`/`extract_pdf_formulas` y `glyph_atlas` siguen in-process. `docs/cve_rotation.md` reclasifica pymupdf a mitigado parcial. Manifest re-firmado (640 archivos). Suite 339 passed / 253 subtests (único rojo el drift de attest pre-firma).
 
 - `2026-12-18` · agente · CVE (corrección del registro): reclasifiqué pymupdf 2.2/MuPDF 1.28.6 de "mitigado por input acotado" a **EXPUEESTA** (fitz ingiere/extrae PDFs externos in-process, no cubierto por bwrap/microVM). Actualicé §1: `LEAN_IMAGE_SHA256` a155d978→dfaa9876, openfoam `v1912`, ngspice `47`+`894e6496…`. Confirmado: `hcma-install.sh` ya instala `requirements.lock` (fix #187/#193). Anoté pendientes próxima revisión (pdftotext/poppler-utils, firecracker 1.18.0 + kernel 6.6.62, tabla de deps Python, upstream Lean).
 
