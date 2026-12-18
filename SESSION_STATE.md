@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/security-hardening`
-- **HEAD:** `163a174`
+- **HEAD:** `24054f4`
 - **en-vuelo:** _(nada)_
 - **pendiente:** issues abiertas de la auditoría: **#187** (E2E real), **#185** (`_HEAVY_LOCK`, P2).
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#188** (ancla_firmada), **#189**
@@ -127,6 +127,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-17` · agente · #192 (pendiente menor **CERRADO**): socket del signer a 0660 + grupo `hcma-audit` (doble control, como `hcma-dense`) en vez de 0666; `hcma-signer.service` con `Group=hcma-audit` + `RuntimeDirectoryMode=0750`; `serve_connection` devuelve `{blocked, detail}` (paridad con #184). Manifest re-firmado (635 archivos). `test_signer_service` 0 FAIL. Próximo: arnés #187 (`hcma-vm-test.sh`) con checklist A–E + B (current_authorization) + D (pre/post-CORTE).
 
 - `2026-12-17` · agente · #192 (refinamiento de revisión): CHANGELOG deja explícita la distinción de amenaza (separación de CUSTODIA vs. quórum humano out-of-band — un dashboard comprometido sigue pudiendo usar a `hcma-signer` como *signing oracle* vía SO_PEERCRED); `hcma-dashboard.service` gana `After=hcma-signer.service` y `hcma-health-check.sh` verifica la unidad `hcma-signer` enabled (antes solo `id hcma-signer`). Manifest re-firmado (635 archivos). Pendiente menor (no bloqueante): paridad 0660+grupo del socket + `blocked`/`detail` (#184).
 
