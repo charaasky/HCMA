@@ -1,5 +1,5 @@
 {
- "commit": "63e152ca7b25e77492be53bb32984f654b0b5ca3",
+ "commit": "ed6e488705544533962e8a0ba75a2b314b8ca538",
  "files": {
   ".github/workflows/ci.yml": "3e2ba38fc9925ce608390722e652433f7b86cb6b7b9f985730876dd6949dd973",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -310,7 +310,7 @@
   "architecture/scripts/mcp_egress_client.py": "6b51a13609536d97c5485482ca7bcb449b4ee01328d680ad3e6dd53187269788",
   "architecture/scripts/mcp_egress_daemon.py": "dbf00c8990ea0b46ee2ed0108b93a83363f67994ba8a6abc8b7ab1ac6a843bde",
   "architecture/scripts/mcp_egress_proto.py": "b1eddf4ed2d5021718d13c536e9dafa8f06aaa2ec055f4e6ab1f45ac09be731c",
-  "architecture/scripts/mcp_ingestor.py": "72bef6ec81476e96f1473d3a1f98af3f8bccb21fc85b11df5bde34ddce36291f",
+  "architecture/scripts/mcp_ingestor.py": "3831d6d0abfcde2852e328adf19c63fefe236968616c70c2d521c904027e9a46",
   "architecture/scripts/memory_soc.py": "378f5f273fd558ac39606a60c91f4083b0199b91d972c2d2d24875e7c75c2e26",
   "architecture/scripts/migrate_a2_chat_claimed.py": "e4e9c4086094c76f511e05ddb324a52d8a56263ff454620fe0b1f93035e21376",
   "architecture/scripts/migrate_domains.py": "0c4545bed4d829998dee246edf13f22ae64710dadbc83b96f63fed3577f836de",
@@ -467,7 +467,7 @@
   "architecture/scripts/test_mcp_egress.py": "015e3f4bf420807d82258e970476e74614e9de2ad4d21e7f822433e4a69c1943",
   "architecture/scripts/test_mcp_governance.py": "4488fa5fc464ff6084fccb6352b1ffa48ccfb85ac544527ab1033d2258bc271a",
   "architecture/scripts/test_mcp_ingest_store.py": "f204c2c8b30cf8552d6946cf58df451ddd76bb65f8dfedb7c66bb72dbb8dfe41",
-  "architecture/scripts/test_mcp_ingestor.py": "9698984fcad6051a219275ca2c05a2cad413eca837ed9635900834e22a822431",
+  "architecture/scripts/test_mcp_ingestor.py": "daea9560f1040ca4c915d69d3a2e52799102530ba4cef302ec6bd142b288cab1",
   "architecture/scripts/test_memory_read_fail_closed.py": "4276e7acf02de6d0fc4d4c5a6ca274891a4f75517f46cb512204e9d265aa812c",
   "architecture/scripts/test_memory_soc.py": "36fad9adf83fa44381e6b64fecd0f170ee9032ee81900c85b1b66a9d230ebdf8",
   "architecture/scripts/test_monitor_facade.py": "2982c3e75527ad22890fbf4d8979ec39804cf888a05e902db61b60c22667d120",
