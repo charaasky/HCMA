@@ -35,6 +35,13 @@ for op in ("discover_mcp_server", "pin_mcp_server", "revoke_mcp_server",
            "register_mcp_tool", "pin_mcp_tool", "revoke_mcp_tool", "ingest_mcp"):
     check(f"{op} en GOVERNANCE_OPS (no AGENT)", op in MCH.GOVERNANCE_OPS and op not in MCH.AGENT_OPS)
 
+# negativos de canal: los alias EN (y los legados ES) solo se aceptan en gobernanza, nunca en vsock/agente
+for op in ("discover_mcp_server", "pin_mcp_server", "pin_mcp_tool", "ingest_mcp",
+           "descubrir_mcp_server", "pinear_mcp_server"):
+    check(f"{op} rechazado en canal agente", not MCH.allowed_for_channel("agente", op))
+    check(f"{op} rechazado en canal vsock", not MCH.allowed_for_channel("vsock", op))
+    check(f"{op} aceptado en canal gobernanza", MCH.allowed_for_channel("gobernanza", op))
+
 db = tempfile.mkdtemp(prefix="mcp_gov_")
 m = HCMAMemorySQLite(os.path.join(db, "m.db"), create_schema=True)
 MCPC.discover_server(m, "proveedor-docs", session_id="op")

@@ -1679,6 +1679,7 @@ def _mcp():
     m = _memory()
     tools, recipes = [], []
     pinned_servers, pinned_tools, pinned_recipes = [], 0, 0
+    pinned_hashes = {}  # (server_id, tool) -> hash_schema pineado en el store
     available = m is not None
     if m is not None:
         try:
@@ -1690,28 +1691,49 @@ def _mcp():
             snap = MC.snapshot_pinned(m)
             pinned_servers = sorted((snap.get("servers") or {}).keys())
             pinned_tools = sum(len(t) for t in (snap.get("tools") or {}).values())
+            for sid, tmap in (snap.get("tools") or {}).items():
+                for tool, t in tmap.items():
+                    pinned_hashes[(sid, tool)] = t.get("hash_schema")
             rsnap = MC.snapshot_recipes(m)
             pinned_recipes = sum(len(r) for r in rsnap.values())
         finally:
             m.close()
     daemon = {"ok": False, "error": "hcma-mcp-egress no consultable"}
+    daemon_tools = []
     try:
         import mcp_egress_client as EC
         # TTL (single-flight): no golpear el socket del daemon en cada refresco del panel.
         daemon = _ttl("mcp_ping", 5.0, lambda: EC.ping())
     except Exception as e:
         daemon = {"ok": False, "error": str(e)}
+    if daemon.get("ok"):
+        try:
+            import mcp_egress_client as EC
+            _meta, _body = _ttl("mcp_tools_list", 30.0, lambda: EC.list_tools())
+            daemon_tools = _meta.get("tools") or []
+        except Exception:
+            daemon_tools = []  # sin hash para comparar (best-effort; el conteo ya viajó en ping)
     drift = None
     if available and daemon.get("ok"):
+        import mcp_catalog as MC
         daemon_servers = sorted(daemon.get("servers") or [])
+        daemon_hashes = {}
+        for dt in daemon_tools:
+            sid, tool = dt.get("server_id"), dt.get("tool")
+            if sid and tool:
+                daemon_hashes[(sid, tool)] = MC.hash_tool(
+                    tool, dt.get("descripcion", ""), dt.get("input_schema", {}) or {})
+        hash_drift = pinned_hashes != daemon_hashes
         drift = {
             "catalogo_pineado": {"servers": pinned_servers, "tools": pinned_tools,
                                  "recipes": pinned_recipes},
             "daemon_activo": {"servers": daemon_servers,
                               "tools": daemon.get("tools", 0),
                               "recipes": daemon.get("recetas", 0)},
+            "hash_desincronizado": hash_drift,
             "desincronizado": (pinned_servers != daemon_servers
-                               or pinned_tools != daemon.get("tools", 0)),
+                               or pinned_tools != daemon.get("tools", 0)
+                               or hash_drift),
         }
     return {"available": available, "tools": tools, "recipes": recipes, "daemon": daemon,
             "drift": drift}
@@ -3044,8 +3066,15 @@ class Handler(BaseHTTPRequestHandler):
                 action_type = "pin_mcp_server" if action == "pin_server" else "pin_mcp_tool"
                 payload = {}
                 if action == "pin_tool":
-                    payload = {"tool": body.get("tool"),
-                               "input_schema": body.get("input_schema", {}),
+                    tool = body.get("tool")
+                    input_schema = body.get("input_schema")
+                    # Validación ANTES de proponer: no crear una propuesta de quórum con un contrato
+                    # vacío/malformado (el hash_schema ataría un contrato degenerado).
+                    if not isinstance(tool, str) or not tool:
+                        return self._send(400, {"ok": False, "error": "tool requerido (pin_tool)"})
+                    if not isinstance(input_schema, dict):
+                        return self._send(400, {"ok": False, "error": "input_schema requerido (dict)"})
+                    payload = {"tool": tool, "input_schema": input_schema,
                                "descripcion": body.get("descripcion", ""),
                                "riesgo": body.get("riesgo", 1)}
                 if _n_users_active() <= 1:
