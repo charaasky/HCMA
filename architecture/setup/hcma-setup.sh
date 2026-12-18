@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # hcma-setup.sh — HCMA architecture setup orchestrator (idempotent).
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -15,7 +15,7 @@
 # The state CUTOVER ceremony (signed checkpoint + store cutover to the monitor) is a separate
 # human step — see README.md. This script CHECKS it but does not execute it destructively.
 #
-# Usage:  sudo sh hcma-setup.sh
+# Usage:  sudo bash hcma-setup.sh
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
