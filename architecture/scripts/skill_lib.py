@@ -228,6 +228,7 @@ def execute_in_subprocess(code, entrypoint, cases, cpu=None, mem_mib=None, timeo
     {ok: False, error}. Each result is {ok, obtained} or {ok: False, error}."""
     # import perezoso: el worker (`import skill_lib` bajo --clearenv) NO necesita sandbox/vcs.
     from sandbox import run_sandboxed, sandbox_available
+    from vcs import ExecutionBlocked
     if not sandbox_available():
         return {"ok": False, "error": "skill: bwrap no disponible (sandbox fail-closed)"}
     cpu = float(cpu if cpu is not None else SKILL_SUBPROCESS_CPU)
@@ -248,6 +249,9 @@ def execute_in_subprocess(code, entrypoint, cases, cpu=None, mem_mib=None, timeo
         )
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "límite de tiempo excedido (subproceso de skill)"}
+    except ExecutionBlocked as e:
+        # STRICT: el gate VCS rechazó la ejecución. Mismo contrato fail-closed (no rompe callers).
+        return {"ok": False, "error": f"ejecución bloqueada por VCS: {e}"}
     finally:
         shutil.rmtree(run_dir, ignore_errors=True)
     if r.returncode != 0:
