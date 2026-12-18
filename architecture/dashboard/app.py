@@ -1668,6 +1668,33 @@ def _tools():
         m.close()
 
 
+def _mcp():
+    """MCP CMDB (servers/tools/recipes del catálogo gobernado) + estado del daemon de egreso.
+
+    Lectura pura: el dashboard NO gobierna acá (las transiciones descrubrir/pinear/revocar van por
+    el monitor, single-writer, vía gobernanza). Solo expone el estado para el panel."""
+    m = _memory()
+    tools, recipes = [], []
+    available = m is not None
+    if m is not None:
+        try:
+            import mcp_catalog as MC
+            tools = [_rename_api_fields(t, {"estado": "status", "descripcion": "description",
+                                            "riesgo": "risk"}) for t in MC.list_tools(m)]
+            recipes = [_rename_api_fields(r, {"estado": "status", "descripcion": "description"})
+                       for r in MC.list_recipes(m)]
+        finally:
+            m.close()
+    daemon = {"ok": False, "error": "hcma-mcp-egress no consultable"}
+    try:
+        import mcp_egress_client as EC
+        # TTL (single-flight): no golpear el socket del daemon en cada refresco del panel.
+        daemon = _ttl("mcp_ping", 5.0, lambda: EC.ping())
+    except Exception as e:
+        daemon = {"ok": False, "error": str(e)}
+    return {"available": available, "tools": tools, "recipes": recipes, "daemon": daemon}
+
+
 def _tool_action_via_monitor(tool_id, type_op, extra=None):
     """Sends a HUMAN tool-governance ACTION to the MONITOR over socket.
 
@@ -2644,6 +2671,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _incidentes())
         if path in ("/api/tools", "/api/tool_lifecycle"):
             return self._send(200, _tools())
+        if path == "/api/mcp":
+            return self._send(200, _mcp())
         if path == "/api/actions":
             return self._send(200, _actions_gobernadas())
         if path == "/api/inventory":

@@ -166,6 +166,8 @@ def eligible(body, resp, q):
         return False, "con adjuntos"
     if body.get("skill") or body.get("crear_skill"):
         return False, "comando explícito de skill"
+    if body.get("mcp"):
+        return False, "con grounding MCP"
 
     choices = resp.get("choices") or []
     content = ""
