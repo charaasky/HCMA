@@ -22,6 +22,8 @@ _(vacío)_
   · _(signing oracle → **#205**)_ cerrarlo de verdad exige aprobación **out-of-band** (CLI TTY bajo
   UID/sesión separado, como `sign_checkpoint.py`, o token hardware/WebAuthn). Si el quórum del dashboard
   opera sin interacción TTY, asumirlo explícitamente como límite del modelo de amenazas.
+  · _(2B ratificación Lean)_ política de cobertura CI: ver sección «2B — política de CI» (Fase 1 piso
+  `opaque/axiom/inductive/structure/def`; Fase 2 `--include-sustantivos`; snapshot firmado + `--check-snapshot`).
   · `ingest_mcp` fuera del panel (frontera UID). `schematic_svg.svg_to_pdf` in-process (SVG mínimo).
   · _(residual #178, sin issue propio)_ `style-src 'unsafe-inline'` (CSS injection, riesgo menor) pendiente de refactor de hojas de estilo.
   · _(residual `mcp_ingestor`, sin issue propio)_ fase 2 no transaccional: si `sqlite_memory.write()`
@@ -139,6 +141,40 @@ orquestador (no del hijo).
 
 **Criterio de aceptación del hito:** un atacante no puede hacer que HCMA crea estar ejecutando una
 carga aislada cuando VCS no puede demostrarlo.
+
+## Próximo frente: 2B ratificación Lean — política de CI (cobertura + snapshot)
+
+**Estado (verificado contra código):** 1B (`nl_origen`), 2B (firma out-of-band por validador vía
+`sign_ratification.py`, desconectada del signing oracle de #205) y 3A (`ratification_coverage.py`)
+YA están implementados. Lo único abierto es la **política de cobertura** y su **cableado a git-CI**.
+
+### Alcance del gate (por categoría, no por techo fijo)
+- **Fase 1 (piso):** toda declaración `opaque` / `axiom` / `inductive` / `structure` / `def` (hoy
+  64, tras #103). Son el trust root (axiomas) + la semántica (ops, modelo de datos, invariantes).
+- **Fase 2 (techo):** activar `--include-sustantivos` (teoremas con `derivado: false`). Totales
+  dinámicos desde `spec/lean/HCMA.declarations.json` — NO fijar `74` (viene del conteo viejo 54+20;
+  ya entraron sustantivos nuevos como `reach_trans`, `promoteAppend_length`). Al abrir la rama,
+  actualizar los números viejos de `docs/explicar_lean.md` §9.
+- Corolarios `[derivado]` exentos (cubiertos por el hash-del-cuerpo de su `def`).
+
+### Mecanismo de snapshot (garantía criptográfica de 2B)
+- `--export`: volcar el payload COMPLETO firmado por declaración: `teorema`, `hash_declaracion`,
+  `estado`, `idioma`, `nota`, `autor`, `firma`, `pub_hex`, `esquema` → `spec/lean/HCMA.ratifications.json`.
+  Chequear solo `estado`/`hash_lean` permitiría editar el snapshot a mano sin clave privada.
+- `--check-snapshot`: re-correr `verify_ratification` contra las pubkeys AUTORIZADAS (ancladas vía
+  secret/fingerprint de CI, igual que `HCMA_ATTEST_PUB_FP`). Registrar `esquema` en cada entrada
+  evita el choque ed25519(default) vs ML-DSA mencionado en `sign_ratification.py`.
+- Pin: añadir `spec/lean/HCMA.ratifications.json` a `PINNED` en `hcma_attest.py` (espejo de
+  `spec/lean/HCMA.declarations.json`).
+
+### Transición no bloqueante en `ci.yml`
+- Activar el paso en dos tiempos: (1) generar/firmar el snapshot base de Fase 1, o correr
+  `--check-snapshot` en modo INFORMATIVO hasta completar las 64 firmas iniciales; (2) pasarlo a
+  *gating* una vez cubierto el piso (no trabar otros PRs antes de tener el set base ratificado).
+
+### Fuera de alcance (decisiones aparte)
+- Circularidad del comentario `--` (captura humana a ciegas) — decisión UX/flujo.
+- Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 ## Historial de ediciones
 
