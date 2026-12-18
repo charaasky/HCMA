@@ -105,6 +105,36 @@ def test_rejects_types():
             check("rechaza tipo inválido: %s" % name, True)
 
 
+def test_no_partial_write():
+    # Contrato: un registro inválido rechaza la corrida ENTERA, sin escritura parcial
+    # (ni el snapshot, ni los registros ya procesados de la misma corrida).
+    bad = {"structuredContent": {"resultados": [
+        {"id": "doc-ok", "nombre": "Manual", "precio": 12.5, "activo": True},
+        {"id": "doc-bad", "nombre": None},  # inválido: campo None
+    ]}}
+    m = _tmp()
+    try:
+        MI.ingest(m, _content(bad), FIXTURE_RECIPES)
+        check("registro inválido => rechaza la corrida", False)
+    except ValueError:
+        check("registro inválido => rechaza la corrida", True)
+    check("sin escritura parcial de registros", m.raw_keys("mcp:") == [])
+    check("sin escritura parcial del snapshot", m.raw_keys("mcp_obs:") == [])
+
+    # Mismo invariante con múltiples items: el primero válido no debe quedar escrito si el segundo falla.
+    multi = [{"server_id": "proveedor-docs", "tool": "search_docs", "result": RESULT},
+             {"server_id": "proveedor-docs", "tool": "search_docs",
+              "result": {"structuredContent": {"resultados": [{"id": "doc-bad", "nombre": {"x": 1}}]}}}]
+    m2 = _tmp()
+    try:
+        MI.ingest(m2, multi, FIXTURE_RECIPES)
+        check("multi-item: 2do inválido => rechaza la corrida", False)
+    except ValueError:
+        check("multi-item: 2do inválido => rechaza la corrida", True)
+    check("multi-item: sin escritura parcial",
+          m2.raw_keys("mcp:") == [] and m2.raw_keys("mcp_obs:") == [])
+
+
 def test_idempotencia():
     m = _tmp()
     MI.ingest(m, _content(), FIXTURE_RECIPES)
@@ -135,6 +165,7 @@ if __name__ == "__main__":
     test_record_id_hash()
     test_rejects_structure()
     test_rejects_types()
+    test_no_partial_write()
     test_idempotencia()
     test_cascading_revocation()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
