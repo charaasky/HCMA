@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/mcp-m3-governance`
-- **HEAD:** `ea20332`
+- **HEAD:** `9666299`
 - **en-vuelo:** M3 gobernanza (POST) — wire protocol EN + reserva `mcp:*` + panel `/api/mcp/action` (quórum selectivo) + drift. Pendiente PR a `main`.
 - **pendiente:** _(automatizar materialización de /etc/hcma/mcp.json)_ el pin desde la UI todavía
   requiere exportar `snapshot_pineado` + restart del daemon; el panel lo expone como `drift.desincronizado`
@@ -131,6 +131,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · M3 gobernanza (revisión pre-merge del PR #200): validación de `tool`/`input_schema` antes de proponer el quórum de `pin_mcp_tool`; `drift` por `hash_schema` (re-pin tras `mark_drift` con mismo server/tool y distinto hash ya no da falso `desincronizado:False`); `drift=None` cuando el daemon está caído; negativos de canal (agente/vsock rechazan los alias EN y ES). Manifest re-firmado (642 archivos). Suite 341 passed / 262 subtests.
 
 - `2026-12-18` · agente · M3 gobernanza (en rama `feature/mcp-m3-governance`): **wire protocol EN** (alias canónicos `discover/pin/revoke` server, `register/pin/revoke` tool, `mark_drift`, `list_mcp`, `ingest_mcp` en `GOVERNANCE_OPS` + `_CANONICAL_GOVERNANCE_OPS`, solo canal `gobernanza`); **reserva `mcp:`/`mcp_receta:`/`mcp_obs:`** en `AGENT_RESERVED_NAMESPACES` con mirror en `spec/lean/HCMA.lean` (34 prefijos) + `HCMA.declarations.json` regenerado; **panel `POST /api/mcp/action`** (directos: discover/register/revoke/mark_drift; pin con quórum si `_n_users_active()>1` vía `_execute_action_governed`); **drift indicator** en `GET /api/mcp` (catálogo pineado vs daemon). `ingest_mcp` fuera del panel (frontera UID). Nuevo `test_mcp_governance.py`. Manifest re-firmado (642 archivos). Suite 340 passed / 262 subtests.
 
