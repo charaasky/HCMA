@@ -10,9 +10,8 @@ nonzero fill-rule and curves correctly) and PyMuPDF to rasterize the SVG.
 Then the vision oracle labels each GID only ONCE (single cost) and a local
 deterministic GID→Unicode/LaTeX dictionary is obtained, free forever.
 """
-import os, sys
+import base64, os, sys
 
-import fitz  # pymupdf
 from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
@@ -20,6 +19,7 @@ from fontTools.pens.boundsPen import BoundsPen
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fitz_worker  # render SVG→pixmap aislado en bwrap
 
 FONT_PATH = "/tmp/AXCKZK_Cambria_Math_Identity_H.ttf"
 
@@ -53,9 +53,9 @@ def _render_gid(font, gid, cell=64):
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{cell}" height="{cell}" '
            f'viewBox="0 0 {cell} {cell}">'
            f'<path d="{d}" fill="black" fill-rule="nonzero"/></svg>')
-    doc = fitz.open(stream=svg.encode(), filetype="svg")
-    pix = doc[0].get_pixmap(matrix=fitz.Matrix(1, 1), colorspace=fitz.csGRAY, alpha=False)
-    img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+    data = fitz_worker.render_svg(svg, cell)
+    img = Image.frombytes("L", (data["width"], data["height"]),
+                          base64.b64decode(data["samples_b64"]))
     if img.size != (cell, cell):
         img = img.resize((cell, cell))
     return img

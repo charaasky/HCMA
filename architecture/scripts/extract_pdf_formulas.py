@@ -5,24 +5,24 @@
 
 Pipeline:
   1. detect  → ranks pages by density of math symbols in the text layer (cheap).
-  2. regions  → locates the BOXES where there is math (deterministic, by glyph
-                 geometry) and crops only those zones instead of sending the whole page.
-                 This lowers the image tokens (cost) without losing quality.
-  3. render    → PyMuPDF renders each region (or full page as fallback) to PNG.
-  4. OCR       → a multimodal LLM (vision) transcribes the equations to LaTeX (the oracle).
-  5. validate   → deduplicates and filters empty/invalid equations; returns page + context.
+  2. regions → locates the BOXES where there is math (deterministic, by glyph geometry) and crops
+               only those zones instead of sending the whole page.
+  3. render  → PyMuPDF renders each region (or full page as fallback) to PNG.
+  4. OCR     → a multimodal LLM (vision) transcribes the equations to LaTeX (the oracle).
+  5. validate → deduplicates and filters empty/invalid equations; returns page + context.
 
-The crop (step 2) is optional and does NOT use any model: only the PDF text layer.
+Los pasos 1-3 (fitz/pymupdf: detectar páginas, regiones y render) corren DENTRO de bwrap vía
+`fitz_worker` (fail-closed, sin fitz in-process sobre PDFs externos). Acá queda solo la
+orquestación, el OCR (`call_vision`) y la validación/dedup.
 Usage:
   python3 extract_pdf_formulas.py documento.pdf [--max-paginas N] [--dpi DPI] [--out formulas.json]
   python3 extract_pdf_formulas.py documento.pdf --pagina-completa   # disables the crop
 """
-import argparse, base64, json, os, re, sys
-
-import fitz  # pymupdf
+import argparse, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from prototype import call_vision, parse_json, report_cost
+import fitz_worker  # detección + render de páginas/regiones aislados en bwrap
 
 SYS_VISION = (
     "Sos un extractor de ECUACIONES de una página de un documento de ingeniería. Devolvé SOLO "
@@ -37,124 +37,6 @@ SYS_VISION = (
     "triviales tipo 'ℓ = 7', 'x = 5' o '0 + 7 = 13'. Esos NO son ecuaciones.\n"
     "4. Si la página no tiene ecuaciones, devolvé ecuaciones=[]."
 )
-
-# Typical math symbols that appear (even as glyphs with degraded Unicode)
-# in the text layer. They serve to rank pages AND to locate regions.
-RE_MATEMATICA = re.compile(
-    r"[=≠≈<≤>≥×÷±∓·⋅√∛∜∑∏∫∂∇∞∈∉⊂⊆∪∩∅∧∨⊕⊗⊥∥∠→⇒↔−⁄°"
-    r"α-ωΑ-Ωℓ]"
-    r"|\b(?:MPa|GPa|kPa|kN|MN|mm|cm|m²|mm²|cm²|m³|kg|kgf|Pa|Hz|°C)\b"
-)
-
-# Cropping parameters (in PDF points, 1pt = 1/72 inch).
-PAD_REGION = 18.0        # margin around each math symbol
-MERGE_MARGIN = 20.0      # maximum distance to merge nearby symbols into the same region
-MAX_REGIONS_BY_PAGE = 10  # if there are more regions, it is better to send the full page
-
-
-def densidad_matematica(text):
-    """Cheap heuristic: count typical equation symbols in the text layer."""
-    return len(RE_MATEMATICA.findall(text))
-
-
-def _is_source_math(name):
-    """Detects math fonts by name (without 'symbol', which Word uses for bullets)."""
-    name = (name or "").lower()
-    return any(s in name for s in
-               ("math", "cmsy", "cmmi", "mtextra", "stix", "xits", "latinmodern"))
-
-
-def _has_source_math(page):
-    """Detects math fonts even when their ToUnicode is broken (Cambria Math-Identity-H
-    returns garbage/PUA in the text layer; the font signal is there)."""
-    return any(_is_source_math(f[3]) for f in page.get_fonts())
-
-
-def _ratio_pua(text):
-    if not text:
-        return 0.0
-    return sum(1 for ch in text if 0xE000 <= ord(ch) <= 0xF8FF or ch == "\ufffd") / len(text)
-
-
-def detectar_paginas(pdf, max_paginas=8):
-    """Returns the indices (0-based) of the pages with the greatest math signal.
-
-    Signal = symbol density + math font + proportion of PUA chars
-    (Word/Cambria Math-Identity-H PDFs do not give Unicode but do give the font and the PUA).
-    Only pages with signal > 0 are included (garbage is not sent to the OCR)."""
-    doc = fitz.open(pdf)
-    scored = []
-    for i, p in enumerate(doc):
-        text = p.get_text()
-        score = densidad_matematica(text)
-        if _has_source_math(p):
-            score += 10
-        if _ratio_pua(text) > 0.02:
-            score += 10
-        if score > 0:
-            scored.append((score, i))
-    scored.sort(reverse=True)
-    return [i for _, i in scored[:max_paginas]]
-
-
-def detectar_regiones_matematicas(doc, page_index, pad=PAD_REGION, margin=MERGE_MARGIN):
-    """Returns a list of fitz.Rect: boxes that enclose the math on the page.
-
-    Deterministic and without an LLM. It uses the whole LINE containing a math symbol
-    (not the word), so as not to cut the equation in half; then vertically close lines
-    are grouped (multi-line fractions/radicals)."""
-    page = doc[page_index]
-    lines = []
-    for b in page.get_text("dict").get("blocks", []):
-        if b.get("type") != 0:
-            continue
-        for l in b.get("lines", []):
-            spans = l.get("spans", [])
-            text = "".join(s.get("text", "") for s in spans)
-            # math if the line has symbols OR if it is PUA garbage (broken Identity-H)
-            if RE_MATEMATICA.search(text) or _ratio_pua(text) > 0.2:
-                lines.append(fitz.Rect(l["bbox"]))
-    if not lines:
-        return []
-
-    rects = [fitz.Rect(r.x0 - pad, r.y0 - pad, r.x1 + pad, r.y1 + pad) for r in lines]
-    # transitive union of nearby rectangles (union-find)
-    n = len(rects)
-    parent = list(range(n))
-
-    def find(a):
-        while parent[a] != a:
-            parent[a] = parent[parent[a]]
-            a = parent[a]
-        return a
-
-    def union(a, b):
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[rb] = ra
-
-    for i in range(n):
-        for j in range(i + 1, n):
-            r, s = rects[i], rects[j]
-            if (r.x0 <= s.x1 + margin and s.x0 <= r.x1 + margin and
-                    r.y0 <= s.y1 + margin and s.y0 <= r.y1 + margin):
-                union(i, j)
-
-    groups = {}
-    for i in range(n):
-        groups.setdefault(find(i), []).append(rects[i])
-
-    page_rect = page.rect
-    out = []
-    for g in groups.values():
-        r = fitz.Rect(min(x.x0 for x in g), min(x.y0 for x in g),
-                      max(x.x1 for x in g), max(x.y1 for x in g)) & page_rect
-        if not r.is_empty:
-            out.append(r)
-    # remove regions already contained in another (avoids sending duplicate pixels)
-    out = [r for r in out if not any(s.contains(r) and s != r for s in out)]
-    out.sort(key=lambda r: (r.y0, r.x0))
-    return out
 
 
 def _normalize_latex(s):
@@ -202,38 +84,27 @@ def _process_output(out, pagina, region, ecuaciones, vistos):
     return filtradas
 
 
+def detectar_paginas(pdf, max_paginas=8):
+    """Índices (0-based) de las páginas con mayor señal matemática, aislado en bwrap."""
+    return fitz_worker.detect_pages(pdf, max_paginas=max_paginas)
+
+
 def extract_ecuaciones(pdf, paginas=None, max_paginas=8, dpi=150, recortar=True):
-    """Extracts equations (LaTeX) from the PDF. Returns a dict with statistics + list."""
-    if paginas is None:
-        paginas = detectar_paginas(pdf, max_paginas)
-    doc = fitz.open(pdf)
+    """Extracts equations (LaTeX) from the PDF. Returns a dict with statistics + list.
+
+    La detección de páginas + regiones + render (get_pixmap) corre DENTRO de bwrap; acá solo se
+    hace el OCR (call_vision) y la validación/dedup (sin fitz in-process)."""
+    data = fitz_worker.render_math(pdf, paginas=paginas, max_paginas=max_paginas,
+                                   dpi=dpi, recortar=recortar)
+    paginas = data["paginas"]
+    areas = data["areas"]
     ecuaciones = []
     vistos = set()
     filtradas = 0
-    areas = {"pagina_completa": 0.0, "recortada": 0.0, "paginas_recortadas": 0}
-
-    for i in paginas:
-        if not (0 <= i < doc.page_count):
-            continue
-        page = doc[i]
-        pagina_1b = i + 1
-
-        regiones = detectar_regiones_matematicas(doc, i) if recortar else []
-        if regiones and len(regiones) <= MAX_REGIONS_BY_PAGE:
-            areas["paginas_recortadas"] += 1
-            for ri, rect in enumerate(regiones):
-                pix = page.get_pixmap(clip=rect, dpi=dpi)
-                img = base64.b64encode(pix.tobytes("png")).decode()
-                out = parse_json(call_vision(SYS_VISION, [img]))
-                filtradas += _process_output(out, pagina_1b, ri, ecuaciones, vistos)
-                areas["recortada"] += rect.width * rect.height
-        else:
-            pix = page.get_pixmap(dpi=dpi)
-            img = base64.b64encode(pix.tobytes("png")).decode()
-            out = parse_json(call_vision(SYS_VISION, [img]))
-            filtradas += _process_output(out, pagina_1b, None, ecuaciones, vistos)
-            areas["pagina_completa"] += page.rect.width * page.rect.height
-
+    for img in data["imagenes"]:
+        pagina_1b = img["page"] + 1
+        out = parse_json(call_vision(SYS_VISION, [img["png_b64"]]))
+        filtradas += _process_output(out, pagina_1b, img.get("region"), ecuaciones, vistos)
     return {"documento": os.path.basename(pdf),
             "paginas_analizadas": paginas,
             "total_ecuaciones": len(ecuaciones),
@@ -274,13 +145,6 @@ def main():
             json.dump(r, f, ensure_ascii=False, indent=2)
         print(f"\n[guardado en {args.out}]")
     report_cost()
-
-
-# Historical function names remain available.
-_es_source_math = _is_source_math
-_legacy_es_source_math = _es_source_math
-_tiene_source_math = _has_source_math
-_legacy_tiene_source_math = _tiene_source_math
 
 
 if __name__ == "__main__":

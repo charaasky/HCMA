@@ -93,19 +93,17 @@ Repetir **el mismo flujo que el pin inicial**, de forma deliberada (no *drift* s
     con el host (canal lateral Flush+Reload bwrap↔host verificado, 395 ciclos); pendiente verificar que
     `#codeStream` se rechace antes de ejecutar.
   - **pymupdf 2.2 (MuPDF 1.28.6)**: CVEs MuPDF 2025-2026 — CVE-2026-7233 (marcada "vulnerable" en todas
-    las versiones de Debian), resto fixed en 1.27-1.28. **Mitigado (parcial, 2026-12-18)**: las rutas
-    deterministas de lectura del text-layer (`hcma_ingest.parse_pdf`, `ingest_books._text_from_pdf`,
-    `extraction._fallback_pdf`, `extract_local.extract_lines`) ahora corren en bwrap vía `fitz_worker.py`
-    (`run_sandboxed`, fail-closed, RLIMIT_CPU/AS). **Residual**: las rutas de render a imagen
-    (`extraction._vision`, `extract_pdf_formulas.extract_ecuaciones` con `get_pixmap`) y
-    `glyph_atlas._render_gid` (SVG→pixmap interno) siguen usando fitz in-process; son la segunda pasada
-    del aislamiento. `schematic_svg.svg_to_pdf()` sigue in-process pero con input acotado (SVG mínimo,
-    no PDF externo).
+    las versiones de Debian), resto fixed en 1.27-1.28. **Mitigado (2026-12-18)**: TODAS las rutas de
+    fitz corren en bwrap vía `fitz_worker.py` (`run_sandboxed`, fail-closed, RLIMIT_CPU/AS): text-layer
+    (`parse_pdf`, `_text_from_pdf`, `_fallback_pdf`, `extract_lines`) y render (`detect_pages`,
+    `render_pages`/`render_math` en `_vision`/`extract_pdf_formulas.extract_ecuaciones`) + `render_svg`
+    (`glyph_atlas`, SVG interno). Salvedad menor: `schematic_svg.svg_to_pdf()` sigue in-process pero con
+    input acotado (SVG mínimo, no PDF externo).
   - **lean 4.36.0**: no empaquetado en Debian (instalado vía elan); sin CVEs conocidas en esta pasada.
     Revisión upstream (release notes Lean 4) pendiente.
   **resultado**: sin CVEs nuevas que obliguen a rotar pin; 2 hallazgos a vigilar (openfoam Code Stream,
-  MuPDF). openfoam mitigado por bwrap (con salvedad de canal lateral); MuPDF **parcialmente mitigado**
-  (text-layer aislado en bwrap; render `_vision`/`extract_pdf_formulas` pendiente de segunda pasada).
+  MuPDF). openfoam mitigado por bwrap (con salvedad de canal lateral); MuPDF **mitigado** (text-layer +
+  render aislados en bwrap; `schematic_svg.svg_to_pdf` in-process con input acotado).
 
   **Pendiente próxima revisión (fuera de este barrido):** `pdftotext` (poppler-utils) — binario real de
   `dashboard/app.py` (`_extract_pdf_text`) sobre PDFs adjuntos del chat, no listado en §1; infra
