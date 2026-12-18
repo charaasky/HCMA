@@ -11,13 +11,16 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `fix/mcp-ingestor-atomicity`
-- **HEAD:** `603856a`
-- **en-vuelo:** fix MCP `mcp_ingestor.ingest` — rechazo atómico de corrida (sin escritura parcial). Pendiente PR a `main`.
+- **branch:** `main`
+- **HEAD:** `010f7ed`
+- **en-vuelo:** _(nada)_
 - **pendiente:** _(automatizar materialización de /etc/hcma/mcp.json)_ el pin desde la UI todavía
   requiere exportar `snapshot_pineado` + restart del daemon (hoy el panel lo expone como
   `drift.desincronizado`; cableable vía `hcma-ctl`). `ingest_mcp` queda fuera del panel (frontera UID
   hcma-signer). `schematic_svg.svg_to_pdf` sigue in-process con input acotado (SVG mínimo).
+  · _(residual `mcp_ingestor`, sin issue propio)_ fase 2 no transaccional: si `sqlite_memory.write()`
+  fallara a mitad del lote (sentinela/denylist/DB) quedarían escrituras previas; acotado (tier
+  `observed` 0/0 + dedup M0 idempotente), pospuesto.
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
@@ -131,6 +134,8 @@ orquestador (no del hijo).
 carga aislada cuando VCS no puede demostrarlo.
 
 ## Historial de ediciones
+
+- `2026-12-18` · agente · merge #201 + #202 a `main` (merge commits `a8e3378` + `010f7ed`, no squash): #198 (render PyMuPDF + pdftotext en bwrap) y fix MCP `mcp_ingestor.ingest` (rechazo atómico de corrida). Manifiesto re-firmado sobre el árbol combinado (commit `ed6e488` alcanzable, 643 archivos, fingerprint `f8577224…`). Issue #198 cerrado. CI 8/8 verde en ambos PRs.
 
 - `2026-12-18` · agente · fix MCP (en rama `fix/mcp-ingestor-atomicity`): **rechazo atómico de corrida** en `mcp_ingestor.ingest` — el contrato prometía "registro inválido ⇒ rechaza la corrida ENTERA", pero escribía snapshot + registros a medida que validaba (escritura parcial si un registro a mitad fallaba). Refactor en dos fases (validar todo + plan, después escribir). Nuevo `test_no_partial_write` (registro inválido + multi-item). Falso positivo de CodeQL `py/weak-sensitive-data-hashing` **descartado** como false positive (sha256 es content-addressing del payload MCP, no hash de secretos; la supresión inline `# lgtm` no aplica en el default setup de CodeQL). Manifest re-firmado (642 archivos). Suite 342 passed / 262 subtests.
 
