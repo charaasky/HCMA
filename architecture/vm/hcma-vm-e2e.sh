@@ -23,6 +23,16 @@ ok()   { echo "  ✅ $1"; PASS=$((PASS + 1)); }
 bad()  { echo "  ❌ $1${2:+ — $2}"; FAIL=$((FAIL + 1)); }
 chk()  { if [ "$1" -eq 0 ]; then ok "$2"; else bad "$2" "${3:-}"; fi; }
 
+# Esperar a que el signer cree su socket (race de arranque tras systemctl start).
+_signaler_wait() {
+  local i=0
+  while [ "$i" -lt 10 ] && [ ! -S /run/hcma-signer/sign.sock ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+}
+_signaler_wait
+
 echo ""
 echo "=== A. identidad / frontera de confianza ==="
 id hcma-dash  >/dev/null 2>&1; chk $? "hcma-dash existe"
@@ -90,7 +100,7 @@ try:
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(10)
     s.connect("/run/hcma/monitor.sock")
-    IPC.send_frame(s, {"op": "propuesta_write", "key": "e2e:canario", "value": 1, "unit": ""})
+    IPC.send_frame(s, {"tipo": "propuesta_write", "key": "e2e:canario", "value": "ok"})
     r = IPC.receive_frame(s)
     s.close()
     print("canario:", "ok" if r.get("ok") else r.get("detalle"))
@@ -125,7 +135,7 @@ fi
 systemctl stop hcma-signer.service 2>/dev/null || true
 [ ! -S /run/hcma-signer/sign.sock ]; chk $? "signer stop: socket desaparece"
 systemctl start hcma-signer.service 2>/dev/null || true
-sleep 1
+_signaler_wait
 [ -S /run/hcma-signer/sign.sock ]; chk $? "signer start: socket reaparece"
 
 echo ""

@@ -1,5 +1,5 @@
 {
- "commit": "9a3ba27bc9016918983cdc1279f502872846f91f",
+ "commit": "ef55431b55f35700bb3892d258161b358780de25",
  "files": {
   ".github/workflows/ci.yml": "734eea9239ed9a5034c785357e6a38a4b2b30c2570dc63cb537fc398a7cc6d75",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -141,7 +141,7 @@
   "architecture/gvisor/hcma-test-memory.sh": "452e0e286c11252adbebcb35b94b9859e18dcb6fe5fcddd57d9c98256943bfa6",
   "architecture/gvisor/hcma-test-noexec.sh": "e947ef47412e45e76b1e08baff50292b81ea07e3da34f19d9dcb0ec019052d1a",
   "architecture/gvisor/hcma-test-python.sh": "a01fb467440a88aeac6ce59f1baa2702edeab592a6ff64757dbd2f796444fe7d",
-  "architecture/hcma-install.sh": "00dffd1b6d882047616331039fe64673da4a29433f951d2a2890c9c0c70e039a",
+  "architecture/hcma-install.sh": "1adc3d3c80e673986937f55cd916ca3d46876e834bd38dcd2dfa840eb43041d8",
   "architecture/hcma-uninstall.sh": "0d0c8fd631e16486418df7757aed39f0ca9bf1e956d655d879dc584a6e2a1547",
   "architecture/llm-egress/deploy.sh": "073e1d7d5d751781812cdf3dc065f1613e55c1f3bc57b5c96740c7da411c445e",
   "architecture/llm-egress/firewall_llm_egress.sh": "2c7a32bbb1040c4de76968fb50ef802d90f2f918ad7ec8cc6c50a6907e09acdc",
@@ -566,10 +566,10 @@
   "architecture/setup/hcma-health-check.sh": "7408374b96e1f3d67d165cabf50f8b912d6eba4e27eec3e7ea958f94a2525404",
   "architecture/setup/hcma-setup.sh": "98d1312bf9f7f143a780c871d7e3e82eabf14614aa25e570429e55d16025f2c5",
   "architecture/vm/hcma-vm-boot-ch.sh": "5164c81c2e268de9b1f25524a1da376847def1981b5cbfb258a835d213ba2a3c",
-  "architecture/vm/hcma-vm-e2e.sh": "401e8d69870d206297a1afbb1b5eaa362ed4a48fcebbaff80118923f8608cac6",
+  "architecture/vm/hcma-vm-e2e.sh": "fc1029b444fc13f7923845c1fb485b5dcc379c63cdfd6af1e66c2728e2b04382",
   "architecture/vm/hcma-vm-provision.sh": "74813a0d3bc3964c0f691f3431352ec501e4e3822f650cb2f42c43760b329fd1",
   "architecture/vm/hcma-vm-teardown.sh": "6f6b947659288dabb0954693369d8776439ad0d8c8ba5c997ec7f8944103723e",
-  "architecture/vm/hcma-vm-test.sh": "650caf2bdea51fb4c163ae41ba5c1e91484acd0e1a064cb00897cb6ba518119c",
+  "architecture/vm/hcma-vm-test.sh": "dc1044bd6aa93a223f69797d2a79e714226721ac0b3e928f8052bbf79be31b61",
   "conftest.py": "5db8a25746b2ea04ad6bb9edb5ef572363229d93bf8c678115c8f7421959addc",
   "hcma/__init__.py": "30e8cc6d3b0d943db22442f1c1b6b731d123bce663e377f8dc0d26b64295df6a",
   "hcma/_core/__init__.py": "69564ad1053cc79ecc9d965bcba962252fe5924c28fbe2444760b675ba9ddb7a",
