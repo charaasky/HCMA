@@ -14,10 +14,10 @@ valor del proceso es el rastro, no solo la actualización.
 
 | Tool | Pin | Dónde vive |
 |---|---|---|
-| lean | `4.36.0` (toolchain) + `LEAN_IMAGE_SHA256` `sha256:a155d978…` (imagen microVM) | `capabilities.TOOLS` + `lean_verifier.py` |
+| lean | `4.36.0` (toolchain) + `LEAN_IMAGE_SHA256` `sha256:dfaa9876…` (imagen microVM) | `capabilities.TOOLS` + `lean_verifier.py` |
 | kicad | `10.0.6` | `capabilities.TOOLS` |
-| openfoam | hash de árbol `sha256:b9a4ba62…` | `capabilities.TOOLS` |
-| ngspice | vendoreado en `.deps/ngspice` (sin pin explícito; el hash de árbol sería el pin) | `.deps/ngspice` |
+| openfoam | `v1912` + hash de árbol `sha256:b9a4ba62…` | `capabilities.TOOLS` |
+| ngspice | `47` + tarball `sha256:894e6496…` (build_ngspice.sh); binario vendoreado en `.deps/ngspice` | `architecture/gvisor/build_ngspice.sh` |
 
 **Fuente de verdad operativa:** el inventario de Gap 1 (`inventario:binario:*`), registrado por
 `inventory.py::register` con `{disponible, version, binario}`. Está **redactado del agente** (Gap 1)
@@ -79,18 +79,33 @@ Repetir **el mismo flujo que el pin inicial**, de forma deliberada (no *drift* s
 - `2026-12-18` · lean 4.36.0 / kicad 10.0.6 / openfoam v1912 (b9a4ba62) / ngspice 47 · fuentes: Debian
   security tracker + NVD (TALOS) + pins de `requirements.txt`/`requirements.lock`
   - **kicad 10.0.6**: sin CVEs nuevas (CVE-2022-23803/23804/23946/23947 resueltas en 10.x; sid va por 10.0.8).
-  - **ngspice 47**: sin CVEs conocidas (tracker Debian limpio).
+  - **ngspice 47**: sin CVEs conocidas (tracker Debian limpio). Pin: `VERSION=47` + tarball
+    `sha256:894e6496…` en `architecture/gvisor/build_ngspice.sh`; el binario vendoreado reporta
+    `ngspice-47`. Falta: `capabilities.TOOLS["ngspice"]` no tiene versión/hash explícitos.
   - **cryptography 51.0.1**: sin CVEs nuevas (las open de Debian quedan `fixed` en 49.0.0; 51.0.1 es posterior).
+    Runtime verificado: `hcma-install.sh` instala `requirements.lock` (`pip --break-system-packages
+    --require-hashes`), corregido en #187/#193 (antes dejaba el apt 41.0.7).
   - **sympy 1.14.0 / defusedxml 0.7.1 / pint 0.26.2 / psutil 7.2.2 / jsonschema 4.25.1**: sin CVEs en el tracker.
   - **openfoam v1912**: CVE-2025-61982 (CWE-94, CVSS 7.8 HIGH — ejecución de código vía directiva Code
     Stream). NVD marca OpenFOAM **2506** como afectado; v1912 expone la misma feature (Code Stream
     compila/ejecuta C++ del case por diseño). **Mitigado en HCMA**: openfoam corre en bwrap
-    (`run_sandboxed`, sin red/capabilities, rootfs read-only). Acción: aceptar riesgo con sandbox o
-    deshabilitar `#codeStream` en los cases que HCMA ingiere.
+    (`run_sandboxed`, sin red/capabilities, rootfs read-only). Salvedad: bwrap comparte kernel + libc
+    con el host (canal lateral Flush+Reload bwrap↔host verificado, 395 ciclos); pendiente verificar que
+    `#codeStream` se rechace antes de ejecutar.
   - **pymupdf 2.2 (MuPDF 1.28.6)**: CVEs MuPDF 2025-2026 — CVE-2026-7233 (marcada "vulnerable" en todas
-    las versiones de Debian), resto fixed en 1.27-1.28. A evaluar si 1.28.6 queda cubierta. **Mitigado**:
-    input acotado (SVG mínimo de una netlist → PDF; no se ingieren PDFs arbitrarios de terceros).
+    las versiones de Debian), resto fixed en 1.27-1.28. **EXPUEESTA**: `fitz` no solo convierte el SVG
+    mínimo de `schematic_svg.svg_to_pdf()`; también ingiere/extrae PDFs externos o de terceros
+    (`hcma_ingest.py`, `extraction.py`, `extract_pdf_formulas.py` con `fitz.open(path_pdf)`,
+    `_text_from_pdf`, `parse_pdf` sobre PDFs descargados por `fetch_pdf(url, ...)`). Esas rutas corren
+    in-process y NO están cubiertas por bwrap ni microVM en `docs/tool_isolation.md`. **Pendiente:
+    aislar (bwrap/microVM) o seguimiento upstream de MuPDF.**
   - **lean 4.36.0**: no empaquetado en Debian (instalado vía elan); sin CVEs conocidas en esta pasada.
     Revisión upstream (release notes Lean 4) pendiente.
   **resultado**: sin CVEs nuevas que obliguen a rotar pin; 2 hallazgos a vigilar (openfoam Code Stream,
-  MuPDF) — ambos mitigados por sandbox/input acotado.
+  MuPDF). openfoam mitigado por bwrap (con salvedad de canal lateral); MuPDF **expuesta** (pendiente de
+  aislamiento o seguimiento upstream).
+
+  **Pendiente próxima revisión (fuera de este barrido):** `pdftotext` (poppler-utils) — binario real de
+  `dashboard/app.py` (`_extract_pdf_text`) sobre PDFs adjuntos del chat, no listado en §1; infra
+  microVM (`firecracker 1.18.0` en `deploy.sh`, kernel guest `6.6.62` en `build_vmlinux.sh`); tabla de
+  `requirements.txt`/`requirements.lock` en §1; revisión upstream de Lean 4.36.0.
