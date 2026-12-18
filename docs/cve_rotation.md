@@ -75,3 +75,22 @@ Repetir **el mismo flujo que el pin inicial**, de forma deliberada (no *drift* s
 
 - `2026-12-15` · baseline: proceso documentado; pins de esta sesión (tabla §1). **Primera revisión
   de CVE pendiente del operador.**
+
+- `2026-12-18` · lean 4.36.0 / kicad 10.0.6 / openfoam v1912 (b9a4ba62) / ngspice 47 · fuentes: Debian
+  security tracker + NVD (TALOS) + pins de `requirements.txt`/`requirements.lock`
+  - **kicad 10.0.6**: sin CVEs nuevas (CVE-2022-23803/23804/23946/23947 resueltas en 10.x; sid va por 10.0.8).
+  - **ngspice 47**: sin CVEs conocidas (tracker Debian limpio).
+  - **cryptography 51.0.1**: sin CVEs nuevas (las open de Debian quedan `fixed` en 49.0.0; 51.0.1 es posterior).
+  - **sympy 1.14.0 / defusedxml 0.7.1 / pint 0.26.2 / psutil 7.2.2 / jsonschema 4.25.1**: sin CVEs en el tracker.
+  - **openfoam v1912**: CVE-2025-61982 (CWE-94, CVSS 7.8 HIGH — ejecución de código vía directiva Code
+    Stream). NVD marca OpenFOAM **2506** como afectado; v1912 expone la misma feature (Code Stream
+    compila/ejecuta C++ del case por diseño). **Mitigado en HCMA**: openfoam corre en bwrap
+    (`run_sandboxed`, sin red/capabilities, rootfs read-only). Acción: aceptar riesgo con sandbox o
+    deshabilitar `#codeStream` en los cases que HCMA ingiere.
+  - **pymupdf 2.2 (MuPDF 1.28.6)**: CVEs MuPDF 2025-2026 — CVE-2026-7233 (marcada "vulnerable" en todas
+    las versiones de Debian), resto fixed en 1.27-1.28. A evaluar si 1.28.6 queda cubierta. **Mitigado**:
+    input acotado (SVG mínimo de una netlist → PDF; no se ingieren PDFs arbitrarios de terceros).
+  - **lean 4.36.0**: no empaquetado en Debian (instalado vía elan); sin CVEs conocidas en esta pasada.
+    Revisión upstream (release notes Lean 4) pendiente.
+  **resultado**: sin CVEs nuevas que obliguen a rotar pin; 2 hallazgos a vigilar (openfoam Code Stream,
+  MuPDF) — ambos mitigados por sandbox/input acotado.
