@@ -12,8 +12,8 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/228-deploy-setup-containment`
-- **HEAD:** `35ba3ea`
-- **en-vuelo:** **#228** implementado (estado del dashboard → `/var/lib/hcma-dashboard/`; `agent_launcher` sin `/etc` completo + sin `RLIMIT_NPROC` + uid/gid dinámico; `store/` 2750; `dash.env` no sobrescrito; `key-custody` atómico + rechaza `.`). Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR pendiente de abrir → frenar para revisión humana + CI verde.**
+- **HEAD:** `9a0ca49`
+- **en-vuelo:** **#228** implementado + revisión pre-merge (round 2): cobertura completa del state dir (writeback.db/errores.log/egreso.log), `setup_admin.py` con env en `hcma-install.sh`, `--ro-bind-try` en `/etc`, `trap` + rechazo de `-` en key-custody, `/var/lib/hcma-dashboard` en uninstall. Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR #244 abierto, esperando CI 8/8 verde + revisión humana del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
