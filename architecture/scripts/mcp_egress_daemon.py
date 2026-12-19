@@ -215,8 +215,20 @@ def _credencial(server, keys_dir=None):
     keys_dir = keys_dir or KEYS_DIR
     kf = server.get("key_file")
     if kf:
+        if not isinstance(kf, str):
+            raise Blocked("key_file de %s inválido (no-string)" % server.get("host"))
+        # (issue #224) el key_file DEBE vivir estrictamente dentro de keys_dir (realpath). Bloquea
+        # tanto `../` (path traversal) como symlinks que escapen de /etc/hcma/mcp-keys.
+        real_base = os.path.realpath(keys_dir)
+        real_kf = os.path.realpath(kf)
         try:
-            with open(kf, encoding="utf-8") as f:
+            dentro = os.path.commonpath([real_base, real_kf]) == real_base
+        except ValueError:
+            dentro = False  # p. ej. mix de paths incompatibles: fail-closed
+        if real_kf == real_base or not dentro:
+            raise Blocked("key_file de %s fuera de keys_dir (%s)" % (server.get("host"), keys_dir))
+        try:
+            with open(real_kf, encoding="utf-8") as f:
                 k = f.read().strip()
             if k:
                 return k, "custodia"
@@ -225,7 +237,7 @@ def _credencial(server, keys_dir=None):
     return None, None
 
 
-def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=None):
+def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=None, keys_dir=None):
     """Un POST JSON-RPC. Devuelve (status, headers, body_bytes). Nunca sigue redirects."""
     resolver = resolver or resolve_public
     ctx = ssl_context or ssl.create_default_context()
@@ -234,7 +246,7 @@ def _post_jsonrpc(server, payload, session_id=None, resolver=None, ssl_context=N
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = {"content-type": "application/json", "accept": "application/json, text/event-stream",
                "user-agent": "hcma-mcp-egress/" + VERSION, "connection": "close"}
-    key, source = _credencial(server)
+    key, source = _credencial(server, keys_dir=keys_dir)
     if source == "custodia":
         if server["auth"] == "bearer":
             headers["authorization"] = "Bearer " + key
@@ -364,17 +376,18 @@ def _arg_keys(args):
     return sorted(str(k) for k in args.keys())
 
 
-def _tools_call_once(server, tool, args, resolver=None, ssl_context=None):
+def _tools_call_once(server, tool, args, resolver=None, ssl_context=None, keys_dir=None):
     """initialize (capturar session) -> tools/call. Devuelve (status, body, result, err)."""
     st_i, hd_i, _b = _post_jsonrpc(server, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
                                             "params": {"protocolVersion": "2025-03-26",
                                                        "capabilities": {},
                                                        "clientInfo": {"name": "hcma-mcp", "version": VERSION}}},
-                                   resolver=resolver, ssl_context=ssl_context)
+                                   resolver=resolver, ssl_context=ssl_context, keys_dir=keys_dir)
     sess = _session_id(hd_i)
     st, hd, body = _post_jsonrpc(server, {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                                           "params": {"name": tool, "arguments": args}},
-                                 session_id=sess, resolver=resolver, ssl_context=ssl_context)
+                                 session_id=sess, resolver=resolver, ssl_context=ssl_context,
+                                 keys_dir=keys_dir)
     msg = _parse_jsonrpc(body)
     result, err = _jsonrpc_result(msg)
     return st, body, result, err
@@ -420,7 +433,7 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                                                   "params": {"protocolVersion": "2025-03-26",
                                                              "capabilities": {},
                                                              "clientInfo": {"name": "hcma-mcp", "version": VERSION}}},
-                                         resolver=resolver, ssl_context=ssl_context)
+                                         resolver=resolver, ssl_context=ssl_context, keys_dir=keys_dir)
             msg = _parse_jsonrpc(body)
             result, err = _jsonrpc_result(msg)
             rec.update(status=st, ok=err is None, server_id=sid, n_in=len(body),
@@ -454,7 +467,8 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                     raise Blocked("faltan argumentos requeridos: %s" % sorted(missing))
 
             # flujo: initialize (capturar session) -> tools/call
-            st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
+            st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver,
+                                                     ssl_context=ssl_context, keys_dir=keys_dir)
             content = json.dumps(result, ensure_ascii=False).encode("utf-8") if result is not None else b""
             rec.update(status=st, ok=err is None, n_out=len(json.dumps(args).encode()),
                        sha256_args=hashlib.sha256(json.dumps(args, ensure_ascii=False, sort_keys=True).encode()).hexdigest(),
@@ -494,7 +508,8 @@ def atender(meta, peer_uid=None, cfg=None, resolver=None, ssl_context=None,
                 # args FIJAS de la receta: la firma humana ata EXACTAMENTE estas args (no hay args del LLM)
                 if args != pinned.get("args"):
                     raise Blocked("args difieren del pineado: %s/%s" % (sid, tool))
-                st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver, ssl_context=ssl_context)
+                st, body, result, err = _tools_call_once(server, tool, args, resolver=resolver,
+                                                         ssl_context=ssl_context, keys_dir=keys_dir)
                 results.append({
                     "server_id": sid, "tool": tool, "hash_schema": hs,
                     "sha256_result": hashlib.sha256(body).hexdigest(),

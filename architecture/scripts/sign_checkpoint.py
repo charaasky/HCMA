@@ -26,6 +26,7 @@ Usage:
 import json
 import os
 import sys
+import tempfile
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPTS)
@@ -46,14 +47,20 @@ PRIVATE_PATH = os.environ.get(
 
 def _generate_key():
     """Generates the checkpoint key pair ONCE. Writes ONLY the private key (600) in the human's
-    home. The public key is derived and written to /etc in the 'firmar' step (with sudo)."""
+    home, atomically (O_CREAT|O_EXCL con 0600 en la syscall: sin ventana 0644 bajo umask 022 ni
+    TOCTOU de os.path.exists). La pública se deriva y se escribe a /etc recién en 'firmar'."""
     priv_pem, pub_hex = FA.generate_key_pair()
-    os.makedirs(os.path.dirname(PRIVATE_PATH), exist_ok=True)
-    if os.path.exists(PRIVATE_PATH):
+    priv_dir = os.path.dirname(PRIVATE_PATH)
+    if priv_dir:
+        os.makedirs(priv_dir, exist_ok=True)
+    try:
+        fd = os.open(PRIVATE_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
         raise FileExistsError(f"la privada ya existe en {PRIVATE_PATH}. No la regeneres (es UNA).")
-    with open(PRIVATE_PATH, "wb") as f:
+    with os.fdopen(fd, "wb") as f:
         f.write(priv_pem)
-    os.chmod(PRIVATE_PATH, 0o600)
+        f.flush()
+        os.fsync(f.fileno())
     return priv_pem, pub_hex
 
 
@@ -80,18 +87,33 @@ def sign_checkpoint(checkpoint):
     return signature, pub_hex, check_canon
 
 
+def _atomic_write(path, data, mode=0o644):
+    """Escribe `data` atómicamente: temp en el mismo dir + flush + fsync + chmod + os.replace.
+    Si falla, limpia el temporal (sin dejar archivos truncados ni parciales)."""
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", dir=d or ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def write_anchor(signature_hex, pub_hex, check_canon):
-    """Writes the public key, the signature and the checkpoint to /etc/hcma (root-owned)."""
-    os.makedirs(ANCHOR_DIR, exist_ok=True)
-    with open(CHECKPOINT_PUB, "w") as f:
-        f.write(pub_hex + "\n")
-    os.chmod(CHECKPOINT_PUB, 0o644)
-    with open(CHECKPOINT_SIG, "w") as f:
-        f.write(signature_hex + "\n")
-    os.chmod(CHECKPOINT_SIG, 0o644)
-    with open(CHECKPOINT_JSON, "w") as f:
-        f.write(check_canon + "\n")
-    os.chmod(CHECKPOINT_JSON, 0o644)
+    """Writes pub/sig/json atómicamente a /etc/hcma (root-owned, 0644)."""
+    _atomic_write(CHECKPOINT_PUB, pub_hex + "\n")
+    _atomic_write(CHECKPOINT_SIG, signature_hex + "\n")
+    _atomic_write(CHECKPOINT_JSON, check_canon + "\n")
     return CHECKPOINT_PUB, CHECKPOINT_SIG, CHECKPOINT_JSON
 
 
@@ -106,8 +128,8 @@ if __name__ == "__main__":
         priv_pem, pub_hex = _generate_key()
         print(f"clave del checkpoint GENERADA y custodiada:")
         print(f"  privada -> {PRIVATE_PATH} (600, FUERA del repo y del agente)")
-        print(f"  pública -> {CHECKPOINT_PUB}")
         print(f"  pública (hex): {pub_hex}")
+        print(f"  (nota: {CHECKPOINT_PUB} se escribe recién al ejecutar 'firmar', con sudo)")
         print("CUSTODIÁ la privada fuera de la máquina (Fable: 'privada fuera de la máquina').")
         print("No la regeneres: es UNA clave de una sola vez para congelar el head.")
         sys.exit(0)
