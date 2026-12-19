@@ -142,10 +142,19 @@ fi
   clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/lsm.bpf.c   -o bpf/lsm.bpf.o   && \
   CGO_ENABLED=0 go build -o "${BUILD_TMP}/px-motor" . && \
   CGO_ENABLED=0 go build -o "${BUILD_TMP}/policygen" ./policygen)
-# policygen se instala SIEMPRE (herramienta de firma, no lleva ancla). px-motor se instala recién en
-# [2/5] con la pública de la clave de política correcta (no acá, donde se compila con la pública upstream).
+# policygen se instala SIEMPRE (herramienta de firma, no lleva ancla).
 install -m 0755 "${BUILD_TMP}/policygen"    "${POLICYGEN_BIN}"
 echo "  ok: ${POLICYGEN_BIN} installed"
+# (idempotencia, #220) px-motor se instala acá SOLO si aún no existe (host limpio con clave ya
+# provista/migrada cuyo público coincide con el upstream). En un re-deploy con clave rotada el binario
+# ya existe y se conserva (no se pisa con la pública upstream). La re-instalación con la pública de la
+# clave propia ocurre en [2/5] al generar una clave nueva.
+if [ ! -x "${INSTALL_BIN}" ]; then
+  install -m 0755 "${BUILD_TMP}/px-motor" "${INSTALL_BIN}"
+  echo "  ok: ${INSTALL_BIN} installed (no existía)"
+else
+  echo "  ok: ${INSTALL_BIN} ya existe; se conserva (no se pisa con la pública upstream)"
+fi
 
 # ---- 2. policy key ----
 step "[2/5] Policy key (separate from vendor.key)"
