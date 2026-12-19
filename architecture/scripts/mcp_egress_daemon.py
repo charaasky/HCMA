@@ -215,12 +215,17 @@ def _credencial(server, keys_dir=None):
     keys_dir = keys_dir or KEYS_DIR
     kf = server.get("key_file")
     if kf:
+        if not isinstance(kf, str):
+            raise Blocked("key_file de %s inválido (no-string)" % server.get("host"))
         # (issue #224) el key_file DEBE vivir estrictamente dentro de keys_dir (realpath). Bloquea
         # tanto `../` (path traversal) como symlinks que escapen de /etc/hcma/mcp-keys.
         real_base = os.path.realpath(keys_dir)
         real_kf = os.path.realpath(kf)
-        if (real_kf == real_base
-                or os.path.commonpath([real_base, real_kf]) != real_base):
+        try:
+            dentro = os.path.commonpath([real_base, real_kf]) == real_base
+        except ValueError:
+            dentro = False  # p. ej. mix de paths incompatibles: fail-closed
+        if real_kf == real_base or not dentro:
             raise Blocked("key_file de %s fuera de keys_dir (%s)" % (server.get("host"), keys_dir))
         try:
             with open(real_kf, encoding="utf-8") as f:
