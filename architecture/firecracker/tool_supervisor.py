@@ -25,6 +25,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
@@ -59,14 +60,21 @@ VCPU = 1
 MEM_MIB = 2048
 
 
+_LOG_LOCK = threading.Lock()
+
+
 def _append_log(path, entry):
-    """Append-only + fsync: el ledger sobrevive a un crash del supervisor (no a un crash del host)."""
+    """Append-only + fsync: el ledger sobrevive a un crash del supervisor (no a un crash del host).
+
+    (issue #223) las escrituras se serializan con `_LOG_LOCK`: con `run_task` potencialmente
+    concurrente, dos appends al mismo JSONL no pueden intercalar bytes (línea rota)."""
     if not path:
         return
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(entry, sort_keys=True) + "\n")
-        f.flush()
-        os.fsync(f.fileno())
+    with _LOG_LOCK:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
 
 
 def _sha256_file(path):
@@ -97,16 +105,21 @@ class ToolSupervisor:
         self._next_cid = GUEST_CID_MIN
         self._active = {}  # cid -> firecracker proc
         self._image_hash_cache = {}  # (path, mtime_ns, size) -> sha256 hex
+        # (issue #223) lock para _next_cid/_active/_image_hash_cache/_ledger; NUNCA se mantiene
+        # durante I/O bloqueante (_spawn, _accept, receive_frame, _hash_file).
+        self._lock = threading.Lock()
 
     # ── cid / paths ───────────────────────────────────────────────────────
     def _alloc_cid(self):
-        cid = self._next_cid
-        while cid in self._active and cid <= GUEST_CID_MAX:
-            cid += 1
-        if cid > GUEST_CID_MAX:
-            raise RuntimeError("guest_cid space exhausted")
-        self._next_cid = cid + 1
-        return cid
+        with self._lock:
+            cid = self._next_cid
+            while cid in self._active and cid <= GUEST_CID_MAX:
+                cid += 1
+            if cid > GUEST_CID_MAX:
+                raise RuntimeError("guest_cid space exhausted")
+            self._next_cid = cid + 1
+            self._active[cid] = None  # reservar el cid de forma atómica
+            return cid
 
     def _uds(self, cid):
         return "%s-%d.sock" % (self.vsock_base, cid)
@@ -141,20 +154,41 @@ class ToolSupervisor:
 
     # ── vsock transport ───────────────────────────────────────────────────
     def _bind_port_uds(self, uds):
-        """Bind+listen en <uds>_<port> (Firecracker reenvía CID=2:<port> a ese socket)."""
+        """Bind+listen en <uds>_<port> (Firecracker reenvía CID=2:<port> a ese socket).
+
+        (issue #223) el socket queda 0600: solo el supervisor (y Firecracker, que corre bajo su
+        MISMO UID) puede conectar."""
         port_uds = "%s_%d" % (uds, TOOL_PORT)
         if os.path.exists(port_uds):
             os.unlink(port_uds)
         srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         srv.bind(port_uds)
+        os.chmod(port_uds, 0o600)
         srv.listen(1)
         return srv, port_uds
+
+    @staticmethod
+    def _peer_uid(conn):
+        """UID del proceso que conectó (SO_PEERCRED), o None si no se puede determinar."""
+        try:
+            import struct
+            SO_PEERCRED = 17  # linux/socket.h
+            cred = conn.getsockopt(socket.SOL_SOCKET, SO_PEERCRED, struct.calcsize("3i"))
+            _pid, uid, _gid = struct.unpack("3i", cred)
+            return uid
+        except Exception:
+            return None
 
     def _accept(self, srv, timeout):
         srv.settimeout(timeout)
         try:
             conn, _ = srv.accept()
             conn.settimeout(timeout)
+            # (issue #223) el peer del vsock UDS debe ser este MISMO proceso (Firecracker corre bajo
+            # el mismo UID del supervisor). Fail-closed: un peer de otro UID se descarta.
+            if self._peer_uid(conn) != os.getuid():
+                conn.close()
+                return None
             return conn
         except socket.timeout:
             return None
@@ -199,10 +233,15 @@ class ToolSupervisor:
         try:
             st = os.stat(self.image)
             key = (self.image, st.st_mtime_ns, st.st_size)
-            got = self._image_hash_cache.get(key)
+            with self._lock:
+                got = self._image_hash_cache.get(key)
             if got is None:
+                # _hash_file es I/O: fuera del lock (no serializar tareas concurrentes).
                 got = self._hash_file(self.image)
-                self._image_hash_cache[key] = got
+                with self._lock:
+                    if key not in self._image_hash_cache:
+                        self._image_hash_cache[key] = got
+                    got = self._image_hash_cache[key]
             return got == want
         except OSError:
             return False
@@ -252,8 +291,9 @@ class ToolSupervisor:
         proc = None
         srv = None
         config_path = None
-        self._active[cid] = None
-        self._ledger.open_task(task_id, tool)
+        # (el cid ya quedó reservado de forma atómica en _alloc_cid)
+        with self._lock:
+            self._ledger.open_task(task_id, tool)
 
         state = "error"
         outcome_payload = {}
@@ -271,7 +311,8 @@ class ToolSupervisor:
 
             # 2) lanzar Firecracker (PID file para el barrido de huérfanos).
             proc = self._spawn(config_path, api)
-            self._active[cid] = proc
+            with self._lock:
+                self._active[cid] = proc
             with open(self._pidfile(cid), "w", encoding="utf-8") as f:
                 f.write(str(proc.pid))
 
@@ -296,9 +337,10 @@ class ToolSupervisor:
                             state, reason = "error", "tipo inesperado del guest (no tool_result)"
                         else:
                             validated = TV.validate_task_result(result)
-                            closure = self._ledger.close_task(
-                                task_id, tool,
-                                validated.get("resultado", {}), validated.get("estado"))
+                            with self._lock:
+                                closure = self._ledger.close_task(
+                                    task_id, tool,
+                                    validated.get("resultado", {}), validated.get("estado"))
                             state = "ok" if closure["estado"] == "ok" else "error"
                             outcome_payload = closure["resultado"]
                             reason = None
@@ -325,7 +367,8 @@ class ToolSupervisor:
                 except OSError:
                     pass
             self._destroy(cid, proc, api, uds)
-            self._active.pop(cid, None)
+            with self._lock:
+                self._active.pop(cid, None)
         return {"estado": state, "resultado": outcome_payload, "motivo": reason, "guest_cid": cid}
 
     # ── orphan sweep (al arranque) ────────────────────────────────────────
@@ -336,12 +379,13 @@ class ToolSupervisor:
         file nuestro que siga viva es un huérfano de un crash (nunca llegó al always-destroy)."""
         cleaned = []
         for pidfile in glob.glob(self.api_base + "-*.pid"):
-            cid = None
             try:
                 with open(pidfile, encoding="utf-8") as f:
                     pid = int(f.read().strip())
-                cid = pidfile.rsplit("-", 1)[-1][:-4]  # tool-<cid>.pid -> cid
-                if self._pid_is_firecracker(pid):
+                cid = int(pidfile.rsplit("-", 1)[-1][:-4])  # tool-<cid>.pid -> cid
+                # (issue #223) match EXACTO: solo matar si el cmdline es firecracker con NUESTRO
+                # --api-sock. Un PID reciclado o la microVM principal del agente no recibe SIGKILL.
+                if self._pid_is_firecracker(pid, self._api(cid)):
                     try:
                         os.kill(pid, 9)
                         cleaned.append(pid)
@@ -362,12 +406,35 @@ class ToolSupervisor:
         return cleaned
 
     @staticmethod
-    def _pid_is_firecracker(pid):
+    def _cmdline_is_firecracker(raw, api_sock):
+        """True si `raw` (bytes de /proc/<pid>/cmdline, NUL-separados) es firecracker con este --api-sock.
+
+        (issue #223) no se puede matar por substring: un PID reciclado o la microVM principal del
+        agente (hcma-firecracker.service) pueden contener 'firecracker' en cmdline sin ser NUESTRA
+        VM. Se exige argv[0] basename == 'firecracker' Y el par --api-sock == api_sock exacto."""
+        argv = raw.split(b"\x00")
+        if not argv:
+            return False
+        try:
+            argv0 = os.path.basename(argv[0].decode("utf-8", "replace"))
+        except Exception:
+            return False
+        if argv0 != "firecracker":
+            return False
+        for i, a in enumerate(argv):
+            if a == b"--api-sock" and i + 1 < len(argv):
+                return argv[i + 1].decode("utf-8", "replace") == api_sock
+        return False
+
+    @staticmethod
+    def _pid_is_firecracker(pid, api_sock):
+        """Lee /proc/<pid>/cmdline y delega en `_cmdline_is_firecracker` (match exacto)."""
         try:
             with open("/proc/%d/cmdline" % pid, "rb") as f:
-                return b"firecracker" in f.read()
+                raw = f.read()
         except OSError:
             return False
+        return ToolSupervisor._cmdline_is_firecracker(raw, api_sock)
 
 
 if __name__ == "__main__":
