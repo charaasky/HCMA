@@ -1,5 +1,5 @@
 {
- "commit": "47aaaf787ee88f518f7ff6f8125ab3aee5d51f38",
+ "commit": "c9fe587f8f6bf272655b048e28e69049792f27dd",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -126,9 +126,9 @@
   "architecture/firecracker/test_llm_vsock_forward.py": "2453160d360739fd611929b36f7370def4f4a921dcf5a6c1d34eaf92302f84dc",
   "architecture/firecracker/test_llm_vsock_shim.py": "c8a6323d9bd4f6a61923c4f38711e5358b2e1b76d326431d0045b719d85f4ac7",
   "architecture/firecracker/test_tool_guest_escape.py": "4cd532d2f2ec692f5fd8f313da76048f9edc1873b53c8c38f2f0efb25fb9b060",
-  "architecture/firecracker/test_tool_supervisor.py": "ab8c5afb8bc65e3c6ab06e0e6a4fc4401868ef7140be3491c8057a988975b246",
+  "architecture/firecracker/test_tool_supervisor.py": "27adfbfd9bbf469f3eb06f2c98bb356b5236734b1679d59539ba5baaa2780fe9",
   "architecture/firecracker/tool_listener.py": "2d11bbe9009c500c3c79aa628507a197c49c76aa1715d6661d36910267cd42fe",
-  "architecture/firecracker/tool_supervisor.py": "482cbf667248aebec081f8111a85d4ce722536d1e476591cd90edd0327443b8f",
+  "architecture/firecracker/tool_supervisor.py": "29f5021d1836b5689cfae22d9673653aad68fcf598e28d0a31604541539549a0",
   "architecture/gvisor/build_ngspice.sh": "dfd29025fe43423f35b0f8c48c4bce5163fd34bbf3c81a0da3d32b2211a907f8",
   "architecture/gvisor/build_rootfs.sh": "39772f3ed0fd0f0291ee6e6cd33c3f3d5f541280f59cbc0571f79f4a478a51f0",
   "architecture/gvisor/build_rootfs_agent.sh": "f13ed5d76b27fb6794d7faa295b2f1a930dbfd42603137103f016c7f14204f4a",
@@ -563,7 +563,7 @@
   "architecture/scripts/tests/test_signed_manifest.py": "1162e69bdb81795348c693e88f7361005d75a99333854281ca1f149d62e1c0bd",
   "architecture/scripts/tests/test_topology_ratification.py": "8e453082c222eff1634f6511c6dbb221624271336b495fec8512fbd19f088593",
   "architecture/scripts/tier0_debugging.py": "521540a2d70219627909d7a6815e9230880aa00b42d6a9c3d38443df760fbc9d",
-  "architecture/scripts/tool_guest.py": "ba4436c0ccf46a79437e773af826ad7321465bed990600b2ba1f93bd0eaf8cdd",
+  "architecture/scripts/tool_guest.py": "a10e2eb4a4aa5f839aaa29cc210290df4fd111596292f4b0299dd556e72ee400",
   "architecture/scripts/tool_lifecycle.py": "a7f3cb84320fd4e92207085a2f0076360263da07c68d6348429cd73d5c2da244",
   "architecture/scripts/tool_vsock.py": "0dc500b82902cbaab56765953d299a8dd08d3f0616a7b0777fa18ad123810936",
   "architecture/scripts/topology.py": "36d5039c8b6b1cff46456faa3c8a6b6d279381e7f325f973f4b2e291df68f1b1",
