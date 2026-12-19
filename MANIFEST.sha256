@@ -1,5 +1,5 @@
 {
- "commit": "d3f8871e29038bfc448839e6ef50b716a6e6f4a0",
+ "commit": "9722c9e5b2ae90a924ca7afee00aa9189ea72d9b",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -28,7 +28,7 @@
   "architecture/benchmark/test_faults.py": "f3cce16ffe32ac14d48e9fd112899c063cdb90d4b688fe4172d57a80809b0f32",
   "architecture/benchmark/test_rag_versioned.py": "ae717240ff1f7a5b8a99562ae29ef8aeaf35cb4dc9e4f46be561469bfd417f2e",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "e323c0bf82228153007888407bc3aee0e548047ae38176790eed915f0b4eaa62",
+  "architecture/dashboard/app.py": "65864ede18223bb62da1ad08c73440dab2e44046eef1a03706dfa6d0aab194d5",
   "architecture/dashboard/auth.py": "102781fcaae46ac96b911606f55017b3bd275b37f3df58185ae3ae5d0d0dd042",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma-dashboard.service": "8650ffa32afe0d8c31000b473e6f0da0fd4beff53e99960f78a318b1e455dc48",
@@ -623,6 +623,7 @@
   "tests/pawsx_denylist.py": "7372cce5d92fdfa61d393d23b9ee02e02201465a54237bd26197fea7093ea08f",
   "tests/test_dashboard_assets.py": "a4e1bd0563f962002ba5b439faafdad050bbd8d216b7aad88423279b5fc040b3",
   "tests/test_dashboard_english_api.py": "b0da34370423adeacddb0495e0860548589753c16e4d334e8d79777e5fe0acff",
+  "tests/test_dashboard_quorum_bypass.py": "2bb29b7a5bc54f47824d367d06469859e250585e22b00be304748464afd6b102",
   "tests/test_dashboard_roles.py": "b4e4266b701502d2de62336c76613f7798b4ffde70aef6e2788c602d1b07674e",
   "tests/test_denylist_intent.py": "77f5d359326a183cf041f95513267385ed927fd4230854189f7bbf65d17b6211",
   "tests/test_deploy_closure.py": "5905d839be0fd92ce43c7084628636a1d49e84de8bd375b6972b06cd8720af56",
