@@ -76,9 +76,13 @@ jobs:
             echo "ℹ️  sin snapshot de ratificaciones aún (Fase 1 de 2B en curso)."
             exit 0
           fi
+          # Fail-closed: una vez que el snapshot existe, exige pubkeys autorizadas (no degrada a exit 0).
+          if [ -z "$HCMA_RATIFY_PUBKEYS" ]; then
+            echo "ERROR: HCMA_RATIFY_PUBKEYS no definido (pubkeys autorizadas para --check-snapshot)" >&2
+            exit 1
+          fi
           python3 architecture/scripts/ratification_coverage.py \
-            --check-snapshot "$SNAP" --pubkeys "${HCMA_RATIFY_PUBKEYS:-}" \
-            || echo "ℹ️  snapshot de ratificación incompleto (informativo; pasará a gating al cubrir el piso)."
+            --check-snapshot "$SNAP" --pubkeys "$HCMA_RATIFY_PUBKEYS"
 
   bandit:
     name: Bandit SAST (Python security)

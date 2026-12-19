@@ -92,13 +92,17 @@ def export_snapshot(memory, manifest, out_path=None):
     return payload
 
 
-def check_snapshot(snapshot_path, manifest, authorized_pubkeys, include_sustantivos=False):
+def check_snapshot(snapshot_path, manifest, authorized_pubkeys, include_sustantivos=False,
+                   verify_signature=True):
     """Re-verify a committed snapshot: presence + vigencia + signature against authorized pubkeys.
 
-    Returns {ok, total, missing, badsig}. `authorized_pubkeys` = set of hex public keys allowed to
-    ratify (anchored out-of-band, e.g. a CI secret/fingerprint). Re-runs verify_ratification so a
-    hand-edited snapshot (sin clave privada) is rejected."""
+    Returns {ok, total, missing, badsig}. `authorized_pubkeys` = set of hex public keys (lowercase)
+    allowed to ratify (anchored out-of-band, e.g. a CI secret/fingerprint). Re-runs
+    verify_ratification so a hand-edited snapshot (sin clave privada) is rejected.
+    `verify_signature=False` es el modo INFORMATIVO (solo presencia + vigencia) y debe pasarse
+    EXPLÍCITAMENTE (--allow-unsigned), nunca como degradación silenciosa por falta de pubkeys."""
     import multisignatures as FM
+    import signature_scheme as SS
     with open(snapshot_path, encoding="utf-8") as f:
         snap = json.load(f)
     entries = snap.get("ratificaciones", {}) if isinstance(snap, dict) else {}
@@ -115,13 +119,19 @@ def check_snapshot(snapshot_path, manifest, authorized_pubkeys, include_sustanti
         if e.get("hash_declaracion") != d["hash"]:
             missing.append(f"{d['nombre']} (hash viejo)")
             continue
-        pub = e.get("pub_hex", "")
-        if authorized_pubkeys and pub not in authorized_pubkeys:
+        if not verify_signature:
+            continue
+        pub = (e.get("pub_hex") or "").strip().lower()
+        esquema = e.get("esquema", "")
+        if pub not in authorized_pubkeys:
             badsig.append(f"{d['nombre']} (pubkey no autorizada)")
             continue
-        if authorized_pubkeys and not FM.verify_ratification(d["nombre"], d["hash"], e.get("estado"),
-                                                              e.get("idioma"), e.get("nota", ""),
-                                                              e.get("autor", ""), e.get("firma", ""), pub):
+        if esquema not in SS.SCHEMES:
+            badsig.append(f"{d['nombre']} (esquema desconocido: {esquema!r})")
+            continue
+        if not FM.verify_ratification(d["nombre"], d["hash"], e.get("estado"), e.get("idioma"),
+                                      e.get("nota", ""), e.get("autor", ""), e.get("firma", ""),
+                                      pub, scheme=esquema):
             badsig.append(d["nombre"])
     return {"ok": not missing and not badsig, "total": len(mando),
             "missing": missing, "badsig": badsig}
@@ -138,14 +148,22 @@ def main(argv):
     ap.add_argument("--check-snapshot", metavar="SNAPSHOT_JSON",
                     help="re-verificar un snapshot commiteado (presencia + vigencia + firma)")
     ap.add_argument("--pubkeys", help="pubkeys autorizadas (hex, separadas por coma) para --check-snapshot")
+    ap.add_argument("--allow-unsigned", action="store_true",
+                    help="modo INFORMATIVO: --check-snapshot sin verificar firma (solo presencia + vigencia)")
     a = ap.parse_args(argv)
 
     manifest = LSA.load_manifest(a.manifest)
 
     if a.check_snapshot:
-        pubkeys = {p.strip() for p in (a.pubkeys or "").split(",") if p.strip()}
+        pubkeys = {p.strip().lower() for p in (a.pubkeys or "").split(",") if p.strip()}
+        if not a.allow_unsigned and not pubkeys:
+            print("ERROR: --check-snapshot requiere --pubkeys (o --allow-unsigned para el modo "
+                  "informativo). Fail-closed: no se verifica firma sin pubkeys autorizadas.",
+                  file=sys.stderr)
+            return 2
         r = check_snapshot(a.check_snapshot, manifest, pubkeys,
-                           include_sustantivos=a.include_sustantivos)
+                           include_sustantivos=a.include_sustantivos,
+                           verify_signature=not a.allow_unsigned)
         vigentes = r["total"] - len(r["missing"]) - len(r["badsig"])
         print(f"Snapshot: {vigentes}/{r['total']} ratificadas y firmadas "
               f"({len(r['missing'])} faltan, {len(r['badsig'])} firma inválida/no autorizada)")

@@ -102,9 +102,22 @@ def main():
         r_bad = RC.check_snapshot(snap, manifest, {other_pub})
         check("check-snapshot con pubkey no autorizada => FALLA",
               r_bad["ok"] is False and len(r_bad["badsig"]) == 64, str(r_bad)[:120])
-        r_info = RC.check_snapshot(snap, manifest, set())
-        check("check-snapshot sin pubkeys => presencia+vigencia OK (informativo)",
+        r_empty = RC.check_snapshot(snap, manifest, set())
+        check("check-snapshot sin pubkeys => fail-closed (badsig en todas)",
+              r_empty["ok"] is False and len(r_empty["badsig"]) == 64, str(r_empty)[:120])
+        r_info = RC.check_snapshot(snap, manifest, set(), verify_signature=False)
+        check("check-snapshot --allow-unsigned => presencia+vigencia OK (informativo)",
               r_info["ok"] is True, str(r_info))
+        with open(snap) as f:
+            bad_scheme = json.load(f)
+        bad_scheme["ratificaciones"][mando[0]["nombre"]]["esquema"] = "no-existe"
+        snap3 = snap + ".badscheme"
+        with open(snap3, "w") as f:
+            json.dump(bad_scheme, f)
+        r_sch = RC.check_snapshot(snap3, manifest, {pub_hex})
+        check("esquema desconocido => FALLA (badsig)",
+              r_sch["ok"] is False and any("esquema desconocido" in b for b in r_sch["badsig"]),
+              str(r_sch["badsig"][:1]))
         with open(snap) as f:
             tampered = json.load(f)
         tampered["ratificaciones"][mando[0]["nombre"]]["hash_declaracion"] = "0" * 64
