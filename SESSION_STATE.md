@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/225-concurrency-llm-vsock-lean`
-- **HEAD:** `642ab8b`
-- **en-vuelo:** **#225** implementado + revisión pre-merge (round 2): `_ConnPinned` recibe `remaining` tras DNS, `DefaultSelector` en `with`, `runsc delete --force` en `finally`, skip journal de unidades `not-found`, `watcher_uids` explícito (`{0, os.getuid()}`) y re-chequeo de bloqueo por `is_vsock|greeted`. Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR #240 abierto, esperando CI 8/8 verde + revisión humana del diff.**
+- **branch:** `main`
+- **HEAD:** `0a0e20e`
+- **en-vuelo:** _(nada)_ — #225 **mergeado** (#240, merge commit `0a0e20e`, no squash). **Próximo: #226** (Deploy: colisión `hcma-llm` usuario/grupo + `DASH_USER` firecracker + código self-owned monitor/proxy lib).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
