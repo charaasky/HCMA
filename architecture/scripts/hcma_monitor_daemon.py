@@ -323,6 +323,15 @@ def _resolve_gov_uids():
     return uids
 
 
+def _resolve_watcher_uids():
+    """UIDs autorizados para WATCHER_OPS (SO_PEERCRED) en el socket regular — fail-closed.
+
+    Producción: root (0) para los watchers de host que corren como root (hcma-audit-watcher,
+    hcma-px-watcher) + el propio UID del monitor. NO se incluye al dashboard: un watcher es la capa
+    de DETECCIÓN del host, no el plano web (#225)."""
+    return {0, os.getuid()}
+
+
 def main():
     print("hcma-monitor arrancando (UID %d)..." % os.getuid())
 
@@ -385,9 +394,11 @@ def main():
     vsock_sock = next((s for s, path in sockets if path == VSOCK_UDS), None)
     # (#220) gobernanza: SO_PEERCRED contra la lista explícita de UIDs autorizados (fail-closed).
     gov_uids = _resolve_gov_uids()
+    # (#225) watchers: SO_PEERCRED explícito (root + monitor) para WATCHER_OPS del socket regular.
+    watcher_uids = _resolve_watcher_uids()
     try:
         MP.serve(facade, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock,
-                 gov_uids=gov_uids)
+                 gov_uids=gov_uids, watcher_uids=watcher_uids)
     finally:
         # on exit, close and unlink the sockets (do not leave orphaned listeners)
         for sock, path in sockets + [(g, GOVERNANZA_SOCK)]:

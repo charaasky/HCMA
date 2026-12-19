@@ -301,7 +301,12 @@ def _send_upstream(req, key, resolver=None, ssl_context=None):
         t = time.monotonic()
         ips = resolver(req["host"], req["port"])
         st["dns_ms"] = (time.monotonic() - t) * 1000
-        conn = _ConnPinned(req["host"], req["port"], ips[0], ctx, req["timeout_s"], st)
+        # (issue #225) la conexión/TLS se acotan al tiempo RESTANTE tras el DNS, no al timeout
+        # total: una resolución lenta ya no regala otro timeout_s completo a connect()/TLS.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise socket.timeout("total deadline exceeded after DNS")
+        conn = _ConnPinned(req["host"], req["port"], ips[0], ctx, remaining, st)
         headers = {"accept": "application/json", "user-agent": "hcma-llm-egress/" + VERSION,
                    "connection": "close"}
         headers.update(req["headers"])

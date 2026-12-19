@@ -227,7 +227,9 @@ def service_status():
             uptime_s = max(0, int(time.time() - active_since))
         sano = active and result == "success" and restarts == 0
         journal = []
-        if not sano:
+        # (issue #225) unidades no instaladas (LoadState=not-found) no disparan `journalctl` en cada
+        # poll: no hay journal que leer y es un subproceso inútil por servicio ausente.
+        if not sano and s.get("LoadState") != "not-found":
             journal = _journal_tail(svc)
         services.append({
             "service": svc,

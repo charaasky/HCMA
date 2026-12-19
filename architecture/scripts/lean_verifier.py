@@ -353,6 +353,15 @@ def _execute_runsc(run_dir, timeout=60):
                             os.path.join(run_dir, "Proof.olean"))
             return r
         finally:
+            # limpieza best-effort: si `runsc run` venció por TimeoutExpired (o falló), forzar el
+            # borrado del contenedor para no dejar el estado de gVisor colgando; si terminó bien,
+            # `runsc delete` remueve el estado del contenedor ya salido.
+            try:
+                subprocess.run(["runsc", "delete", "--force", cid],
+                               capture_output=True, text=True, timeout=30)
+            except Exception:
+                pass
+            # borrar SOLO el contenido de GVISOR_WORK, no el directorio que monta config.json.
             for f in ("Proof.lean", "Proof.olean"):
                 try:
                     os.unlink(os.path.join(GVISOR_WORK, f))

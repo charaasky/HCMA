@@ -44,11 +44,10 @@ def pipe(a, b, timeout=IDLE_TIMEOUT_S):
     Cuando un lado hace EOF (recv -> b''), se propaga el half-close (shutdown(SHUT_WR)) al otro."""
     a.settimeout(timeout)
     b.settimeout(timeout)
-    sel = selectors.DefaultSelector()
     a_open = b_open = True
-    sel.register(a, selectors.EVENT_READ, b)
-    sel.register(b, selectors.EVENT_READ, a)
-    try:
+    with selectors.DefaultSelector() as sel:
+        sel.register(a, selectors.EVENT_READ, b)
+        sel.register(b, selectors.EVENT_READ, a)
         while a_open or b_open:
             events = sel.select(timeout=timeout)
             if not events:
@@ -79,8 +78,6 @@ def pipe(a, b, timeout=IDLE_TIMEOUT_S):
                         sel.unregister(s)
                     except Exception:
                         pass
-    finally:
-        sel.close()
 
 
 def handle(conn):
