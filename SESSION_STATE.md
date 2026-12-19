@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `main`
-- **HEAD:** `d51dd9d`
+- **HEAD:** `8b975ee`
 - **en-vuelo:** _(nada)_ — #207/#208 **mergeado** (bypass de quórum en rutas POST directas, merge commit, no squash).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
@@ -32,6 +32,17 @@ _(vacío)_
   fallara a mitad del lote quedarían escrituras previas; acotado (tier `observed` 0/0 + dedup M0), pospuesto.
   · _(orden P2)_ **auditoría adversarial MCP E2E** primero (corre en el mismo host, sin dependencias
   externas); **validación VCS en segunda máquina** a la espera de otra CPU (Intel L3 inclusiva / MBA).
+  · _(auditoría 3 pasadas → issues consolidados)_ **#209** (quórum monitor + binding de `payload`),
+    **#218** (Core/Auditoría: nonces `prev`, `_audit_anchor` truncamiento, checkpoint fail-open,
+    `busy_timeout`+URI, `sign_head` atómico, `artifact.py`), **#219** (Dashboard/Auth/DoS: `auth.py`,
+    `writeback.db`, deque rate limiter, `_TTL` monotonic, Slowloris, SSRF `_fetch_url_text`), **#220**
+    (Deploy/Privilegios/CI: `px-motor` /tmp+UID+sed, `DASH_USER`+`HCMA_DASH_UID`, `hcma-audit`
+    SO_PEERCRED, `test_hcma_ctl_vmm` huérfano, `skill_lib` bwrap). Orden sugerido: #209 → #218 → #219 → #220.
+  · _(P2, sin issue propio — nota consolidada)_ `memory_soc` (Unicode Bidi/Tags + ReDoS + invisibles);
+    `dense_retrieval_service` logging/head-of-line + `retrieve_semantic` O(N) + `llm_config` sobrelectura;
+    temp dirs kicad/ngspice; CI `requirements.lock`+`--require-hashes` + bandit coverage + `pyproject` 0.2.0;
+    Lean `AGENT_RESERVED_NAMESPACES_EXTRA`; gVisor UIDs hardcodeados + copia silenciosa; typo `HMCA.git` +
+    health-check/setup coverage + docs PQC `mldsa44`; metadato de esquema en `ancla.sig`/`checkpoint.sig`/`pubkey:`.
   Cerradas: **#182**/**#183** (P0), **#184** (wire protocol IPC), **#185** (`_memory_stats` O(1) +
   `pending_unverified_count` SQL), **#186** (UID hcma-dash + loopback), **#187** (E2E en VM, 22/1),
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
@@ -179,6 +190,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · **consolidación de auditoría (3 pasadas)**: abiertos **#218** (Core/Integridad y Auditoría), **#219** (Dashboard/Auth/DoS) y **#220** (Deploy/Privilegios/CI) + **#209** (quórum monitor + binding `payload`, verificado P0). Cerrados los 8 issues granulares previos (#210–#217) como *superseded*. P2 menores → nota consolidada en `pendiente` de este archivo (sin issue propio). Sin ramas ni código: `main` intacto en `8b975ee` (645 archivos, 8/8 verde).
 
 - `2026-12-18` · agente · **#207/#208 MERGEADO** (merge commit `d51dd9d`, no squash): bypass de quórum en rutas POST directas cerrado a nivel dashboard. CI 8/8 verde (Core Python + attestation 2m44s). Manifest firmado (`c98ecdb`) alcanzable en `main`, 645 archivos, fingerprint `f8577224…`. Rama borrada. **#209 ABIERTO** (follow-up): enforcement de quórum en el MONITOR + binding de `payload` en `hash_proposal_action_governed` (P0 verificado: el hash de propuesta omite `payload`, así que `mitigation`/`{tool,input_schema,...}` no quedan atados a la firma del voto).
 
