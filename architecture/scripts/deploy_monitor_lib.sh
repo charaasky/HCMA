@@ -83,6 +83,11 @@ for f in "${LIB_DIR}"/*.py; do
   fi
 done
 
+# (#226) limpiar también el __pycache__ del nivel raíz de LIB_DIR (bytecode de los módulos
+# top-level): en un upgrade no deben quedar .pyc viejos propiedad del daemon (cuando éste aún
+# podía escribir su propio código). El __pycache__ dentro de hcma/ se limpia más abajo.
+rm -rf "${LIB_DIR}/__pycache__"
+
 # El paquete hcma (librería core) es la fuente canónica de sqlite_memory/hcma_recall/etc.; los
 # shims de architecture/scripts re-exportan desde hcma._core, así que el monitor necesita el paquete
 # (incluido hcma/_core) junto a los módulos. Sin esto, `import sqlite_memory` no arranca.
@@ -93,9 +98,9 @@ if [ -d "${HCMA_PKG}" ]; then
   find "${LIB_DIR}/hcma" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
   # cp -r as root creates root-owned files; the monitor (UID hcma-monitor) must be able to read
   # hcma/_core (the shims do `from hcma._core import ...`). (#226) owner root, group hcma-monitor:
-  # legible (g+rX) pero NO escribible por el daemon. u+rwX,g+rX,o-rwx => dirs 0750 / files 0640.
+  # legible (g=rX) pero NO escribible por el daemon. u=rwX,g=rX,o= => dirs 0750 / files 0640.
   chown -R root:hcma-monitor "${LIB_DIR}/hcma"
-  chmod -R u+rwX,g+rX,o-rwx "${LIB_DIR}/hcma"
+  chmod -R u=rwX,g=rX,o= "${LIB_DIR}/hcma"
   t "  copied hcma/ package" "  copiado paquete hcma/"
 else
   t "  WARNING: ${HCMA_PKG} does not exist" "  AVISO: no existe ${HCMA_PKG}"

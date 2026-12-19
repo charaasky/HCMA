@@ -185,10 +185,15 @@ usermod -a -G hcma-audit "$DASH_USER" 2>/dev/null || echo "  WARNING: could not 
 # ---- 4. store permissions (read-only for the dashboard) ----
 paso "[4/6] Monitor store permissions (read-only hcma-audit)"
 if [ -d /var/lib/hcma-monitor ]; then
-  chgrp -R hcma-audit /var/lib/hcma-monitor 2>/dev/null || true
-  chmod 750 /var/lib/hcma-monitor /var/lib/hcma-monitor/store 2>/dev/null || true
-  [ -f /var/lib/hcma-monitor/store/memoria.db ] && chmod 640 /var/lib/hcma-monitor/store/memoria.db || true
-  [ -f /var/lib/hcma-monitor/nonces.log ] && chmod 640 /var/lib/hcma-monitor/nonces.log || true
+  # (#226) NO chgrp -R sobre TODO /var/lib/hcma-monitor: pisa el grupo de lib/ (root:hcma-monitor,
+  # 0750/0640) a hcma-audit y expone el código del monitor. Acotar: top dir (sin -R), store/ (setgid
+  # 2750 para que -wal/-shm nazcan bajo hcma-audit) y nonces.log. lib/ queda intacto.
+  chgrp hcma-audit /var/lib/hcma-monitor 2>/dev/null || true
+  chgrp -R hcma-audit /var/lib/hcma-monitor/store 2>/dev/null || true
+  chmod 750 /var/lib/hcma-monitor 2>/dev/null || true
+  chmod 2750 /var/lib/hcma-monitor/store 2>/dev/null || true
+  [ -f /var/lib/hcma-monitor/store/memoria.db ] && { chgrp hcma-audit /var/lib/hcma-monitor/store/memoria.db 2>/dev/null; chmod 640 /var/lib/hcma-monitor/store/memoria.db; } || true
+  [ -f /var/lib/hcma-monitor/nonces.log ] && { chgrp hcma-audit /var/lib/hcma-monitor/nonces.log 2>/dev/null; chmod 640 /var/lib/hcma-monitor/nonces.log; } || true
   echo "  ok: /var/lib/hcma-monitor readable by hcma-audit (writes remain restricted to the monitor UID)"
 else
   echo "  WARNING: /var/lib/hcma-monitor does not exist yet (has the architecture been set up?)"

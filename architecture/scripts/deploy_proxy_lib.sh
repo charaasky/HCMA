@@ -48,6 +48,10 @@ for f in "${LIB_DIR}"/*.py; do
     t "  removed stale: ${base}" "  eliminado obsoleto: ${base}"
   fi
 done
+
+# (#226) limpiar el __pycache__ del nivel raíz de LIB_DIR: en un upgrade no deben quedar .pyc
+# viejos propiedad del daemon (cuando éste aún podía escribir su propio código).
+rm -rf "${LIB_DIR}/__pycache__"
 t "==> proxy modules deployed to ${LIB_DIR}" "==> módulos del proxy desplegados en ${LIB_DIR}"
 ls -la "${LIB_DIR}"
 
