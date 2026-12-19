@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/fix-quorum-bypass`
-- **HEAD:** `c98ecdb`
-- **en-vuelo:** #207 — bypass de quórum multi-usuario en rutas POST directas (`_incident_action`/`_tool_action`). Fix dashboard-side (espejar el gate de `_action_propose`). Pendiente PR a `main`.
+- **branch:** `main`
+- **HEAD:** `d51dd9d`
+- **en-vuelo:** _(nada)_ — #207/#208 **mergeado** (bypass de quórum en rutas POST directas, merge commit, no squash).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -179,6 +179,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · **#207/#208 MERGEADO** (merge commit `d51dd9d`, no squash): bypass de quórum en rutas POST directas cerrado a nivel dashboard. CI 8/8 verde (Core Python + attestation 2m44s). Manifest firmado (`c98ecdb`) alcanzable en `main`, 645 archivos, fingerprint `f8577224…`. Rama borrada. **#209 ABIERTO** (follow-up): enforcement de quórum en el MONITOR + binding de `payload` en `hash_proposal_action_governed` (P0 verificado: el hash de propuesta omite `payload`, así que `mitigation`/`{tool,input_schema,...}` no quedan atados a la firma del voto).
 
 - `2026-12-18` · agente · **#207 ABIERTO** + fix (en rama `feature/fix-quorum-bypass`): bypass de quórum multi-usuario — `_incident_action` (rehabilitate/patch/delete) y `_tool_action` (approve_installation/approve_wiring) ejecutaban directo con solo `_can_act()`, saltándose el gate `_n_users_active()>1 → quórum` que sí aplica `/api/actions/propose`. Ahora espejan ese gate: multi-usuario → `reason` obligatorio + `propose_governed_action` (quórum); mono-usuario → directo. `quarantine`/`reject`/`scan_install`/`mark_installed` siguen directas. Regression `tests/test_dashboard_quorum_bypass.py` (10 casos). Manifest re-firmado (645 archivos, `f8577224…`). Suite 354 passed / 262 subtests. **Follow-up (issue aparte):** endurecer el MONITOR (hoy solo `_op_delete_fact` impone quórum vía `n_val>quorum`; falta en `rehabilitate_incident`/`delete_incident`/`approve_tool_installation`/`approve_tool_wiring`) para cerrar el bypass a cualquier caller, no solo el dashboard.
 
