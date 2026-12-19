@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `6f5c103`
-- **en-vuelo:** _(nada)_ — #221 **mergeado** (#236, merge commit `6f5c103`, no squash). **Próximo: #222** (`security_scan._clamscan` fail-open en `rc>=2`/timeout).
+- **branch:** `feature/222-clamscan-fail-closed`
+- **HEAD:** `440dda1`
+- **en-vuelo:** **#222** (`security_scan._clamscan` fail-open en `rc>=2`/timeout) — resuelto en la rama, **PR pendiente de abrir** (freno pre-merge).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#222 resuelto** (en rama `feature/222-clamscan-fail-closed`, PR pendiente): `_clamscan()` devuelve `{av_disponible, malware_encontrado, detalle, error}`; `error=True` solo si ClamAV está instalado y el escaneo falla (rc>=2/timeout/excepción); `scan()` devuelve `ok:False` + `detalle` (con `av_disponible=True`, `malware_encontrado=False`) → `tool_lifecycle` bloquea en `if not res["ok"]` sin escribir un falso evento `herramienta.escaneo.malware`. Degradación honesta intacta (clamscan ausente → `ok:True, av:False, malware:False`). argv con `--`. NUEVO `test_security_scan.py` (5 caminos deterministas). Manifest re-firmado (648 archivos, `f8577224…`). Suite 360 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
 
 - `2026-12-19` · agente · **#221 MERGEADO** (#236, merge commit `6f5c103`, no squash): Ingesta SSRF (`_public_v4_addrs` + `_Pinned{HTTP,HTTPS}Connection` + `_ingest_opener` NoRedirect/ProxyHandler/pinned, `fetch_pdf` ValueError en Content-Length, `_descargar` reutiliza `_download`) + zip-bomb `extract_omml` (`with` + file_size + read cap) + `_test_omml.docx` (tempfile + `git rm`). `_host_private` eliminado. Tests `test_ingest_ssrf` (TOCTOU mixto + `_NoRedirect` 3xx + literales privados + esquemas) y `test_zip_bomb_rejected`. CI 8/8 verde. Manifest firmado (`ddd448d`) alcanzable en `main`, 647 archivos, `f8577224…`. Rama borrada. **Próximo: #222** (security_scan fail-closed).
 
